@@ -292,7 +292,8 @@ def test_the_helpers_name_short_names_sizes_and_refusals_as_the_service_rules_sa
 def test_the_models_are_pure_and_the_mount_reaches_the_service_only_through_the_client():
     text = MODELS.read_text(encoding="utf-8")
     assert text.startswith("// @ts-check") and MOUNT.read_text(encoding="utf-8").startswith("// @ts-check")
-    assert not re.search(r"^import ", text, re.M), "the models import nothing: pure functions of the answers"
+    imports = re.findall(r"^import .*$", text, re.M)
+    assert imports in ([], ['import { routeMissing } from "./gaps.js";']), "the models import nothing but the pure gap rule of gaps.js: pure functions of the answers"
     for word in ("document.", "window.", "fetch(", "sessionStorage", "localStorage"):
         assert word not in text, f"the models never touch {word}"
     mount = MOUNT.read_text(encoding="utf-8")

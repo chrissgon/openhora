@@ -15,6 +15,8 @@
  * @typedef {{ value: unknown, error: ReadError | null, loaded: boolean }} ReadState
  */
 
+import { routeMissing } from "./gaps.js";
+
 /** The one sentence a part with no read draws (decision Q-1 of the interface plan), with no command. */
 export const NEWER = "This needs a newer openhora service.";
 
@@ -23,7 +25,7 @@ export const SUMMARY_READ = true;
 
 /** Whether a read's error is a route the service does not have (a 404 with no sentence of its own). @param {ReadError | null | undefined} error */
 export function missingRoute(error) {
-  return Boolean(error && error.status === 404 && (!error.message || error.message === error.word));
+  return routeMissing(error);
 }
 
 /**

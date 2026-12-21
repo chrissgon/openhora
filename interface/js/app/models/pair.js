@@ -8,6 +8,7 @@
 // The dialog is offered on the computer's loopback page only, at every width, and never on the LAN page (SCREEN-22 "Breakpoints").
 
 import { isLan } from "./settings.js";
+import { routeMissing } from "./gaps.js";
 
 /** @typedef {import("../../screens/pair_phone.js").PairPhoneModel} PairPhoneModel */
 /** @typedef {import("../../blocks/pairing.js").CodeState} CodeState */
@@ -41,7 +42,7 @@ export function offered(address) {
  */
 export function refusalOf(error) {
   if (!error) return UNREADABLE;
-  if (error.status === 404 && (!error.message || error.message === error.word)) return NEEDS_NEWER;
+  if (routeMissing(error)) return NEEDS_NEWER;
   return error.message || UNREADABLE;
 }
 

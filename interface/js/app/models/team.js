@@ -159,12 +159,13 @@ export function sendError(error) {
 /**
  * The Team column's model. `answer` is the last conversation answer (null before one was read: no row yet); `canSend` whether the page may send now
  * (a project, accepted, whose permissions allow `say`); `error` the last send's error word; `draft`, when given, the text the field is set to once.
- * `rail`, when given, gives the other agents' states (the rail's rows).
+ * `rail`, when given, gives the other agents' states (the rail's rows). `unavailable`, when a sentence, is the whole of the channel: nothing is read or sent.
  * @param {{ answer?: ConversationAnswer | null, agents?: Iterable<string>, state?: AgentState, canSend: boolean, error?: SendError | null,
- *   draft?: string, rail?: RailModel | null }} input
+ *   draft?: string, rail?: RailModel | null, unavailable?: string | null }} input
  * @returns {TeamModel}
  */
-export function teamModel({ answer = null, agents = [], state = "loading", canSend, error = null, draft, rail = null }) {
+export function teamModel({ answer = null, agents = [], state = "loading", canSend, error = null, draft, rail = null, unavailable = null }) {
+  if (typeof unavailable === "string") return { items: [], error: null, canSend: false, unavailable };
   /** @type {Record<string, AgentState>} */
   const states = {};
   if (rail && Array.isArray(rail.agents)) for (const row of rail.agents) if (row && row.state) states[String(row.id)] = /** @type {AgentState} */ (row.state);

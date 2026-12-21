@@ -10,6 +10,7 @@
 
 import { createScreen } from "../../screens/team_channel.js";
 import { CONVERSATION, agentHref, eraseOf } from "../models/team.js";
+import { threadsOpen } from "../models/gaps.js";
 
 /**
  * @typedef {import("./index.js").MountContext} MountContext
@@ -84,6 +85,7 @@ export function mount(first) {
   /** Hold the channel's conversation of the route's project (the panel's own read, so no second request), and let an earlier one go. */
   function hold() {
     const p = project();
+    if (!threadsOpen(ctx.api)) { if (held) held.handle.release(); held = null; return; }
     if (held && held.project === p) return;
     if (held) held.handle.release();
     erase = null;

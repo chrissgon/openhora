@@ -303,6 +303,7 @@ const calls = [];
 const reply = (v) => Promise.resolve(structuredClone(v));
 const record = (name, value) => (...args) => { calls.push([name, ...args]); return reply(typeof value === "function" ? value(...args) : value); };
 const api = {
+  threadsOpen: () => true,
   versions: () => reply({ projects: {} }), projects: () => reply(answers.projects), pollJob: (id) => reply({ job: id, state: "done" }),
   pending: record("pending", () => answers.pending), agents: record("agents", () => answers.agents), status: record("status", () => answers.status),
   profile: record("profile", () => answers.profile), conversation: record("conversation", () => answers.conversation),

@@ -26,6 +26,7 @@ import { createScreen as createArchiveScreen } from "../../screens/archive_panel
 import { createScreen as createSourceScreen } from "../../screens/source_panel.js";
 import { createScreen as createRemindersScreen } from "../../screens/reminders_panel.js";
 import { shows } from "../../screens/frame.js";
+import { routeMissing } from "../models/gaps.js";
 import { newSourceView, PICKERS } from "../../blocks/place-new-source.js";
 import { controlHash, objectHash } from "../routes.js";
 import * as M from "../models/places.js";
@@ -74,10 +75,9 @@ const without = (errors, id) => Object.fromEntries(Object.entries(errors).filter
 /** @param {unknown} value @returns {value is Record<string, unknown>} */
 const isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 
-/** Whether a refusal is a route the service does not have (404 with no sentence of its own): an older service. @param {unknown} e */
+/** Whether a refusal is a route the service does not have (a 404 with no sentence of its own, or a 405 method): an older service. @param {unknown} e */
 function missing(e) {
-  const found = /** @type {{ status?: unknown, word?: unknown, message?: unknown }} */ (e && typeof e === "object" ? e : {});
-  return found.status === 404 && (!found.message || found.message === found.word);
+  return routeMissing(/** @type {any} */ (e));
 }
 
 /** @type {import("./index.js").Mount} */

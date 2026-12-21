@@ -19,10 +19,22 @@
 // OPENHORA_MOCKS=off (`js/mocks/index.js` `mocksOff`).
 
 import { getToken } from "./token.js";
-import { transport } from "./transport.js";
+import { transport, ANSWERS_FROM_MEMORY } from "./transport.js";
 import { mockOf } from "./mocks/index.js";
 
 const PREFIX = "/api/v1";
+
+/** Whether the service has the threads of G-32 (the team channel, each agent's own thread). Turned to true by the package that lands G-32. */
+const THREADS = false;
+
+/**
+ * Whether the page may read and send in the threads of G-32: when the service has them, or while the answers of `conversation` come from the mock
+ * world (its line in MOCKS, or the transport that answers from memory), which has them.
+ * @returns {boolean}
+ */
+export function threadsOpen() {
+  return THREADS || ANSWERS_FROM_MEMORY || mockOf("conversation") !== null;
+}
 const TOKEN_FILE = "/token-file";   // the one path outside PREFIX: it needs no token, so the page can show where the token file is before it has one
 
 // The words the service gives an error (runtime/service.py WORDS), by status, for a body that carries none.

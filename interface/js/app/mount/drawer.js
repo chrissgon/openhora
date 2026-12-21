@@ -25,6 +25,7 @@ import { agentHash, auditHash, controlHash, guideHash, taskHash, teamHash } from
 import { openCard } from "./card.js";
 import { keepFieldEscape, openTask } from "./detail.js";
 import { PLANNING } from "../models/chrome.js";
+import { threadsOpen } from "../models/gaps.js";
 import { chatKey, drawerOf, fixedRow, isNarrower, modelWord } from "../models/drawer.js";
 import { ERASE_CANCELLED } from "../../blocks/agent-profile.js";
 
@@ -275,6 +276,7 @@ export function mount(first) {
         // follows ids written as text; a job that failed puts the line back among the unsent ones, which the chat draws as "not sent"
         onSend: (text) => {
           if (!text.trim()) return;
+          if (agent() !== PLANNING && !threadsOpen(ctx.api)) return;
           const p = project();
           const name = agent();
           const composer = screen.drawer.composer();
@@ -354,7 +356,7 @@ export function mount(first) {
       agents: use(reads, { project: p, read: "agents" }, api.agents, p),
       status: use(reads, { project: p, read: "status" }, api.status, p),
       profile: use(reads, { project: p, read: "profile" }, api.profile, p, name),
-      conversation: use(reads, { project: p, read: "conversation" }, api.conversation, p, { conversation: chatKey(name) }),
+      conversation: name !== PLANNING && !threadsOpen(api) ? MISSING : use(reads, { project: p, read: "conversation" }, api.conversation, p, { conversation: chatKey(name) }),
       timeline: use(reads, { project: p, read: "timeline" }, api.timeline, p, { agent: name }),
       memories: use(reads, { project: p, read: "memories" }, api.memories, p, name),
       standing: use(reads, { project: p, read: "standing-list" }, api.standingList, p),
@@ -385,7 +387,7 @@ export function mount(first) {
       timeline: stateOf(handles.timeline), memories: stateOf(handles.memories), standing: stateOf(handles.standing), autonomy: stateOf(handles.autonomy),
       delegations: stateOf(handles.delegations), holding: stateOf(handles.holding), states: stateOf(handles.states),
       pending: pending ? { value: /** @type {any} */ (pending.value) || null, error: pending.error, loaded: pending.loaded } : { value: null, error: null, loaded: false },
-      memory,
+      memory, threadClosed: agent() !== PLANNING && !threadsOpen(ctx.api),
     });
     drawnConsent = out.consent;
     drawnProfile = out.profile;
