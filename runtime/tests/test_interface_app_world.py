@@ -136,8 +136,8 @@ def test_the_module_is_type_checked_and_pure():
     assert text.startswith("// @ts-check\n"), "a new module of js/app carries the pragma"
     code = "\n".join(line for line in text.splitlines() if not line.lstrip().startswith(("//", "*", "/**")))
     imports = re.findall(r'^\s*import\b.*?from\s+"([^"]+)"', code, re.M)
-    assert imports == ["./models/chrome.js", "./models/card.js", "../blocks/bust.js", "../blocks/world-dress-date.js", "./routes.js", "../office/look.js", "../office/building/plan.js"], \
-        "the world reads the chrome's state rules, the card's open rows (the owl's oldest decision), the bust's owl marker (the reception's avatar), the dress's date rule, the routes, the office's looks and the building's plan, nothing else"
+    assert imports == ["./models/chrome.js", "./models/card.js", "../blocks/bust.js", "../blocks/world-dress-date.js", "./routes.js", "../office/look.js", "../office/building/plan.js", "./dress.js", "../office/idle-spots.js"], \
+        "the world reads the chrome's state rules, the card's open rows (the owl's oldest decision), the bust's owl marker (the reception's avatar), the dress's date rule, the routes, the office's looks, the building's plan, the dress's decor and the idle life's spots, nothing else"
     dress = (WORLD.parent.parent / "blocks" / "world-dress-date.js").read_text(encoding="utf-8")
     assert not re.findall(r'^\s*import\b', dress, re.M), "the dress's date rule is pure: it imports nothing"
     for word in ("document", "window", "location", "history", "localStorage", "sessionStorage", "fetch(", "setTimeout", "addEventListener", "api."):
@@ -514,3 +514,29 @@ def test_agents_sharing_a_room_each_get_a_desk_and_the_ones_past_the_fourth_are_
     six = world(tmp_path, reads(agents=shared(6)))
     assert len([f for f in six["figures"] if f["id"].startswith("s-") and "drawn" in f]) == 4
     assert six["notDrawn"] == 2, "the two agents with no desk are counted like the ones past the cap"
+
+
+@needs_node
+def test_the_world_carries_each_figures_room_and_the_idle_spots_in_world_pixels(tmp_path):
+    made = world(tmp_path)
+    assert all(isinstance(f["roomId"], str) and f["roomId"] for f in made["figures"]), "every figure names the room it belongs to (WP-IDLE)"
+    spots = made["idleSpots"]
+    assert spots and {s["kind"] for s in spots} >= {"coffee", "sofa", "pingpong", "talk", "water", "shelf"}
+    plan = plan_of(tmp_path)
+    kinds = node(tmp_path, "const p = W.worldOf({ entry: E, reads: READS }); out.k = p.plan.idle.length;", E=ENTRY, READS=reads())
+    assert kinds["k"] == 44
+    assert all(s["x"] == s["x"] and isinstance(s["depth"], (int, float)) for s in spots)
+    assert plan["idle"], "the plan still gives the homes"
+
+
+@needs_node
+def test_idle_figures_stand_on_the_break_rooms_homes(tmp_path):
+    agents = copy.deepcopy(AGENTS)
+    agents["agents"].extend(agent_row(n, "marketing") for n in ("i-1", "i-2", "i-3"))
+    own = reads(agents=agents)
+    made = world(tmp_path, own)
+    plan = plan_of(tmp_path, own)
+    idle = [f["drawn"] for f in made["figures"] if f["state"] == "idle"]
+    assert len(idle) >= 3
+    homes = {(p["x"], p["y"]) for p in map(point, plan["idle"])}
+    assert all((d["at"]["x"], d["at"]["y"]) in homes for d in idle), "each idle figure's place is one of the 44 homes"

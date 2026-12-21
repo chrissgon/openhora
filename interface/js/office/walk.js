@@ -1,9 +1,8 @@
 // @ts-check
-// The building's walking: a mover for the stage (WP-2's `Mover` seam) that follows A* paths over the plan's walk cells, and the wander of idle figures
-// in the break room. Pure: no DOM, no timer; the stage's frame loop calls it.
+// The building's walking: a mover for the stage (WP-2's `Mover` seam) that follows A* paths over the plan's walk cells, at the walking speed or, for a figure that
+// runs (the way back to its desk, far away), at the running one. Pure: no DOM, no timer; the stage's frame loop calls it.
 import { BLOCKED, FREE, SEAT, WalkGrid, PathFinder } from "./astar.js";
-import { FOOT_DX, FOOT_DY, TILE, WALK_SPEED } from "./building/constants.js";
-import { hash32, mulberry32 } from "./art/core/rng.js";
+import { FOOT_DX, FOOT_DY, RUN_SPEED, TILE, WALK_SPEED } from "./building/constants.js";
 import { BLOCKED as CELL_BLOCKED, FREE as CELL_FREE, SEAT as CELL_SEAT } from "./building/cells.js";
 
 /** @typedef {import("./stage.js").Actor} Actor */
@@ -15,8 +14,8 @@ if (BLOCKED !== CELL_BLOCKED || FREE !== CELL_FREE || SEAT !== CELL_SEAT) throw 
 
 /** Tiles a second: Habblaud's 3.2 (`WALK_SPEED` is 3.2 * TILE pixels a second; decision 12 of 2026-12-21). */
 export const SPEED = WALK_SPEED / TILE;
-/** An idle figure at rest about this long gets up (the old page's WANDER_MS); each rests between half and one and a half of it. */
-export const WANDER_MS = 8000;
+/** Tiles a second of a running figure: Habblaud's 6 (decision D4 of WP-IDLE). */
+export const RUN_TILES = RUN_SPEED / TILE;
 /** The longest step of one frame, so that a tab that slept does not jump a figure through walls. */
 export const MAX_STEP_MS = 100;
 
@@ -106,6 +105,7 @@ export function createMover({ reduced, anchorOf }) {
   function mover(actor, now) {
     if (reduced() || !grid || (actor.at.x === actor.target.x && actor.at.y === actor.target.y)) {
       actor.walk = null;
+      actor.run = false;
       paths.delete(actor.id);
       return false;
     }
@@ -114,13 +114,14 @@ export function createMover({ reduced, anchorOf }) {
       const made = pathOf(actor, now);
       if (!made) {
         actor.walk = null;
+        actor.run = false;
         paths.delete(actor.id);
         return false;
       }
       path = made;
       paths.set(actor.id, path);
     }
-    let left = (SPEED * TILE * Math.min(now - path.last, MAX_STEP_MS)) / 1000;
+    let left = ((actor.run ? RUN_SPEED : WALK_SPEED) * Math.min(now - path.last, MAX_STEP_MS)) / 1000;
     path.last = now;
     let x = actor.at.x;
     let y = actor.at.y;
@@ -152,6 +153,7 @@ export function createMover({ reduced, anchorOf }) {
     if (path.i >= path.points.length) {
       actor.at = { ...actor.target };
       actor.walk = null;
+      actor.run = false;
       paths.delete(actor.id);
       return false;
     }
@@ -160,61 +162,4 @@ export function createMover({ reduced, anchorOf }) {
   }
 
   return { mover, setGrid };
-}
-
-/**
- * The wander of idle figures: a resting one gets up after its rest and takes a free spot of the break room. `seed` is the project's id.
- * @param {{ seed: string, spots: Point[] }} deps
- */
-export function createWander({ seed, spots }) {
-  const random = mulberry32(hash32(seed));
-  let list = spots.map((s) => ({ x: s.x, y: s.y }));
-  /** @type {Map<string, number>} */
-  const restUntil = new Map();
-
-  /** @param {Point[]} next */
-  function setSpots(next) {
-    list = next.map((s) => ({ x: s.x, y: s.y }));
-  }
-
-  /**
-   * @param {Map<string, Actor>} actors @param {number} now @param {boolean} reduced
-   * @returns {boolean} true when a target changed
-   */
-  function tick(actors, now, reduced) {
-    if (reduced) return false;
-    for (const id of [...restUntil.keys()]) if (!actors.has(id)) restUntil.delete(id);
-    let changed = false;
-    for (const actor of actors.values()) {
-      // a figure on a trip (a hand-over) is the trips' own: the wander never moves it
-      const resting = actor.wander && !actor.onTrip && !actor.walk && actor.at.x === actor.target.x && actor.at.y === actor.target.y;
-      if (!resting) {
-        restUntil.delete(actor.id);
-        continue;
-      }
-      const until = restUntil.get(actor.id);
-      if (until === undefined) {
-        restUntil.set(actor.id, now + WANDER_MS * (0.5 + random()));
-        continue;
-      }
-      if (now < until) continue;
-      const free = list.filter((s) => {
-        for (const other of actors.values()) {
-          if ((other.target.x === s.x && other.target.y === s.y) || (other.at.x === s.x && other.at.y === s.y)) return false;
-        }
-        return true;
-      });
-      if (free.length === 0) {
-        restUntil.set(actor.id, now + WANDER_MS * (0.5 + random()));
-        continue;
-      }
-      const pick = free[Math.min(free.length - 1, Math.floor(random() * free.length))];
-      actor.target = { x: pick.x, y: pick.y };
-      restUntil.delete(actor.id);
-      changed = true;
-    }
-    return changed;
-  }
-
-  return { tick, setSpots };
 }

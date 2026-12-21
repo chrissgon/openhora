@@ -22,7 +22,8 @@ import { createOwl } from "../blocks/world-owl.js";
 import { createStage } from "../office/stage.js";
 import { createCameraControl } from "../office/camera-control.js";
 import { attachInput, keyAction } from "../blocks/world-input.js";
-import { createMover, createWander } from "../office/walk.js";
+import { createMover } from "../office/walk.js";
+import { createIdle } from "../office/idle.js";
 import { createOwlTrips } from "../office/owl-trips.js";
 import { createHandovers } from "../office/handovers.js";
 import { roomTab } from "../blocks/world-labels.js";
@@ -70,7 +71,7 @@ import { createDesktopFrame, createPhoneFrame } from "./frame.js";
  * `oldestCard` is the id of the oldest decision of the Reception (its raised wing opens it) and its `deliveries` are the open tasks of other agents (its trips).
  * @typedef {{ id: string, name: string, state: WorldState, room: string, decisions?: number, look?: Appearance | null, kind?: "agent" | "owl",
  *   oldestCard?: number | null, deliveries?: { task: string, to: string }[], reach?: Point,
- *   step?: { kind: string, target?: string | null } | null, costume?: string | null, drawn?: FigureFrame & { at: Point, wander?: boolean, depth?: number } }} WorldFigure
+ *   step?: { kind: string, target?: string | null } | null, costume?: string | null, roomId?: string, drawn?: FigureFrame & { at: Point, wander?: boolean, depth?: number } }} WorldFigure
  */
 
 /**
@@ -85,12 +86,12 @@ import { createDesktopFrame, createPhoneFrame } from "./frame.js";
  * lacks would stand (the area rooms of a project with no area agent), in art pixels.
  * @typedef {{ project: string, dress: Dress | null, scale: 2 | 3 | 4, camera?: Camera, building?: { x: number, y: number, w: number, h: number }, rooms: WorldRoom[], figures: WorldFigure[], setting: BubbleSetting,
  *   notes?: WorldNote[], markers?: Point[], plan?: import("../office/building/plan.js").Plan, notDrawn?: number, origin?: Point,
- *   cells?: import("../office/building/cells.js").Cells, idle?: Point[], seed?: string,
+ *   cells?: import("../office/building/cells.js").Cells, idle?: Point[], idleSpots?: import("../office/idle-spots.js").IdleSpot[], seed?: string,
  *   handovers?: { id: number, from: string, to: string, carrying: "envelope" | "box" }[] }} BuildingWorld
  * `camera` is the boards' fixed first frame; the live page leaves it out and starts at the overview. `building` is the building in art pixels (the whole art
  * when left out). `plan` is the interior the world was made from (a hand-made world has none); `notDrawn` is the number of agents the picture left out past its cap. The
  * walking fields are optional like the plan (a hand-made world has none, and then nobody walks): `origin` is the building's top left corner in the picture,
- * `cells` the plan's walk cells, `idle` the break room's idle spots as figure points (the wander's) and `seed` the project's id (the wander's random source).
+ * `cells` the plan's walk cells, `idle` the break room's homes as figure points, `idleSpots` the objects of the idle life as figure points (office/idle.js) and `seed` the project's id.
  * `handovers` are today's newest messages between agents (the feed day read), which the senders walk (WP-4).
  */
 
@@ -252,7 +253,7 @@ export function createBuildingWorld({ layout, paint, handlers = {}, clock = brow
   /** the pieces of the floor laid over the art, kept for the key (`currentKey`) they were made for @type {{ el: HTMLElement, x: number, y: number }[]} */
   let occluded = [];
   let occludedKey = "";
-  // the figures walk on the plan's cells (WP-3); the wander is made again when the project changes
+  // the figures walk on the plan's cells (WP-3); the idle life is made again when the project changes
   // an agent's foot point is its picture's anchor; the owl's feet are row 24 of its box
   const anchorOf = (/** @type {import("../office/stage.js").Actor} */ actor) => (actor.kind === "owl" ? { x: 13, y: 24 } : { x: 12, y: 31 });
   const walk = createMover({ reduced: clock.reduced, anchorOf });
@@ -267,8 +268,9 @@ export function createBuildingWorld({ layout, paint, handlers = {}, clock = brow
     if (owl && typeof owl.oldestCard === "number") onCard(owl.oldestCard);
     else onAgent(id);
   };
-  let wander = createWander({ seed: "", spots: [] });
+  let idle = createIdle({ spots: [], origin: { x: 0, y: 0 } });
   let gridKey = "";
+  let spotsKey = "";
   let seed = "";
   const stage = createStage({
     ...clock,
@@ -299,9 +301,9 @@ export function createBuildingWorld({ layout, paint, handlers = {}, clock = brow
       node.style.setProperty("--wb-z", String(zOf(depth !== null ? depth : p.y / (viewZoom || 1) + FIGURE_FOOT, true)));
     },
     mover: walk.mover,
-    // all three run every frame, never short-circuited: the wander's own, the owl's trips and the agents' hand-overs
+    // all three run every frame, never short-circuited: the idle life's, the owl's trips and the agents' hand-overs
     tick: (actors, now) => {
-      const a = wander.tick(actors, now, clock.reduced());
+      const a = idle.tick(actors, now, clock.reduced());
       const b = trips.tick(actors, now, clock.reduced());
       const c = handovers.tick(actors, now, clock.reduced());
       return a || b || c;
@@ -349,16 +351,23 @@ export function createBuildingWorld({ layout, paint, handlers = {}, clock = brow
     if (world.cells && world.origin && world.plan && world.plan.key !== gridKey) {
       gridKey = world.plan.key;
       walk.setGrid(world.cells, world.origin);
-      wander.setSpots(world.idle || []);
+    }
+    // the idle life's spots follow the plan and the dress (the date's decor stands where the dress puts it)
+    const nextSpotsKey = `${world.plan ? world.plan.key : "none"}|${world.dress || "plain"}`;
+    if (nextSpotsKey !== spotsKey) {
+      spotsKey = nextSpotsKey;
+      idle.setSpots(world.idleSpots || [], world.origin || { x: 0, y: 0 });
     }
     if (world.seed && world.seed !== seed) {
       // a new project's open tasks and messages are its state, not a change: no trip walks (decision 12), and the same agent ids of the last one are let go
       trips.clear(stage.actors);
       handovers.clear(stage.actors);
+      idle.clear(stage.actors);
       trips = createOwlTrips();
       handovers = createHandovers({ anchorOf });
       seed = world.seed;
-      wander = createWander({ seed, spots: world.idle || [] });
+      idle = createIdle({ spots: world.idleSpots || [], origin: world.origin || { x: 0, y: 0 } });
+      spotsKey = `${world.plan ? world.plan.key : "none"}|${world.dress || "plain"}`;
     }
     const dressKey = world.dress || "plain";
     const planKey = world.plan ? world.plan.key : "none";
@@ -434,7 +443,7 @@ export function createBuildingWorld({ layout, paint, handlers = {}, clock = brow
           model: { frame: figure.decisions ? "raise" : "idle", scale: z, decisions: figure.decisions || 0, marked: figure.id === followed }, ...(figure.reach ? { reach: figure.reach } : {}) };
       }
       const look = /** @type {Appearance} */ (figure.look);
-      return { id: figure.id, kind: /** @type {"agent"} */ ("agent"), pose: drawn.pose, at: drawn.at, wander: Boolean(drawn.wander), ...(drawn.depth !== undefined ? { depth: drawn.depth } : {}),
+      return { id: figure.id, kind: /** @type {"agent"} */ ("agent"), pose: drawn.pose, at: drawn.at, wander: Boolean(drawn.wander), ...(drawn.depth !== undefined ? { depth: drawn.depth } : {}), ...(figure.roomId ? { room: figure.roomId } : {}),
         model: { name: figure.name, state: figure.state, look, step: figure.step || null, pose: drawn.pose, dir: drawn.dir,
           held: drawn.held, seated: drawn.seated, scale: z, setting: world.setting, costume: figure.costume ?? null, marked: figure.id === followed } };
     });
@@ -489,6 +498,8 @@ export function createBuildingWorld({ layout, paint, handlers = {}, clock = brow
   /** `stage` is the scene's actors and counts, for a test that watches a figure walk */
   const made = {
     el, set, stage: { actors: stage.actors, stats: stage.stats }, wake: () => stage.wake(),
+    /** force a table tennis match or a talk among idle figures (a test, a trial by hand) @param {"pingpong" | "talk"} kind @param {string[]} ids */
+    forceIdle: (kind, ids) => idle.force(kind, ids, clock.now()),
     dispose: () => { detachInput(); stage.dispose(); },
     /** the frame's measure (WP-7); measured at once and again by `reframe` */
     setMeasure: (/** @type {typeof measure} */ fn) => { measure = fn; control.measure(measureNow()); },

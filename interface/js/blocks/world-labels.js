@@ -13,7 +13,7 @@ import { bust } from "./bust.js";
  * @typedef {"working" | "waiting" | "queued" | "idle" | "off" | "held" | "not-accepted"} WorldState
  * @typedef {"all" | "important" | "none"} BubbleSetting
  * @typedef {{ name: string, state: WorldState, look?: Appearance | null, failed?: boolean, reception?: boolean, step?: { kind: string, target?: string | null } | null,
- *   handing?: "envelope" | "box" | null }} WorldFigure
+ *   handing?: "envelope" | "box" | null, say?: string | null, scale?: number }} WorldFigure
  */
 
 /** The state words of the world (the boards' words, agents REQ-4). */
@@ -82,6 +82,15 @@ export function heldBubble() {
 }
 
 /**
+ * The bubble of a line an idle figure says (the idle life's talk and match lines): the line alone, cut at 170 px.
+ * @param {string} text
+ * @returns {HTMLElement}
+ */
+export function sayBubble(text) {
+  return h("div", { class: "wb-blk-wp-bubble wb-blk-wp-say", "aria-hidden": "true" }, h("span", { class: "wb-blk-wp-say-text", title: text, text }));
+}
+
+/**
  * Whether a figure is in an important state (agents REQ-16): it waits for the person, is held, had a failed run, is the reception on a step, or is handing a colleague an item.
  * @param {WorldFigure} figure
  */
@@ -100,13 +109,15 @@ export function showsLabel(setting, figure) {
 }
 
 /**
- * The bubble the setting draws over a figure, or null: a held figure's "!" bubble, else its step's bubble. A figure that waits for the person has no bubble
+ * The bubble the setting draws over a figure, or null: an idle figure's line, else a held figure's "!" bubble, else its step's bubble. A figure that waits for the person has no bubble
  * until OPEN-23 is answered; the waiting stage, the raised hand and the owl's wing are the art's own and show in every setting. A figure handing an item over shows the hand-over's bubble, even while it waits for the person.
  * @param {BubbleSetting} setting
  * @param {WorldFigure} figure
  * @returns {HTMLElement | null}
  */
 export function bubbleOf(setting, figure) {
+  // an idle figure's line shows at all and important (never at none, and not at the phone's half zoom, where a figure is too small for a bubble)
+  if (setting !== "none" && figure.say && (figure.scale ?? 1) >= 1 && !figure.handing && figure.state !== "held") return sayBubble(figure.say);
   if (!showsLabel(setting, figure)) return null;
   if (figure.handing) return stepBubble(figure.handing === "box" ? HANDING_OVER_STEP : ASKING_STEP);
   if (figure.state === "waiting") return null;

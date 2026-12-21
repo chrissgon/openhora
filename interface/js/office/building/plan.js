@@ -12,6 +12,7 @@ import { layoutProjectRoom } from "./room.js";
 import { layoutArchive, layoutControl } from "./rooms.js";
 import { SEATED_SORT_BIAS } from "./builder.js";
 import { cellsOf } from "./cells.js";
+import { homesOf } from "../idle-spots.js";
 /** @typedef {import("./types.js").AreaLayout} AreaLayout */
 /** @typedef {import("./types.js").SpotDef} SpotDef */
 /** @typedef {import("./cells.js").Cells} Cells */
@@ -44,7 +45,7 @@ import { cellsOf } from "./cells.js";
  * @property {number} w The building's width in px.
  * @property {number} h The building's height in px.
  * @property {PlanRoom[]} rooms
- * @property {SpotDef[]} idle The break room's spots that are not seated.
+ * @property {SpotDef[]} idle The homes of the idle figures: the break room's free floor tiles that no spot is approached from, on a chequer (`homesOf`).
  * @property {{ x: number, y: number }} receptionDesk The middle of the top of the Reception desk, in building pixels (WP-6 perches the owl there).
  * @property {number} receptionLine The sort line, in building pixels, of the owl perched on the Reception desk: the desk's foot line, and just after it (depth.js).
  * @property {{ x: number, y: number }} receptionFront The feet point, in building pixels, of a figure standing in front of the Reception desk, on the row under it, at its middle column (WP-4: where an agent hands the Reception something).
@@ -135,8 +136,11 @@ export function planBuilding(areas) {
     }
   }
 
-  const breakRoom = rooms[3].layout;
-  const idle = breakRoom.spots.filter((s) => !s.seated);
+  const cells = cellsOf(
+    rooms.map((r) => r.layout),
+    cols,
+  );
+  const idle = homesOf({ rooms, cells });
 
   const f = reception.furniture.find((p) => p.kind === "reception_desk");
   if (!f) throw new Error("the Reception has no desk");
@@ -157,9 +161,6 @@ export function planBuilding(areas) {
     receptionDesk,
     receptionLine: ay + SEATED_SORT_BIAS,
     receptionFront,
-    cells: cellsOf(
-      rooms.map((r) => r.layout),
-      cols,
-    ),
+    cells,
   };
 }

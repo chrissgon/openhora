@@ -388,10 +388,10 @@ def test_no_handover_under_reduced_motion_or_when_a_figure_is_not_drawn(tmp_path
     assert o["noReceiver"][:3] == [False, None, {"x": 100, "y": 100}] and o["noReceiver"][3] == {"running": 0, "waiting": 0}, "nor does a receiver that is not drawn"
 
 
-# ---- 8. a moved place, the wander
+# ---- 8. a moved place, the idle life
 
 PLACE = HANDOVER + r"""
-import { createWander, WANDER_MS } from "@JS@/office/walk.js";
+import { createIdle } from "@JS@/office/idle.js";
 {
   const h = createHandovers({ anchorOf });
   const ada = actor("ada", { x: 100, y: 100 }), clara = actor("clara", { x: 300, y: 40 });
@@ -404,27 +404,46 @@ import { createWander, WANDER_MS } from "@JS@/office/walk.js";
   ada.target = { x: 5, y: 5 };
   out.ends = [h.tick(actors, 10, false), ada.carrying, ada.onTrip, ada.face];
 }
-const moved = (onTrip) => {
-  const wander = createWander({ seed: "s", spots: [{ x: 10, y: 10 }, { x: 200, y: 10 }] });
-  const a = actor("ada", { x: 50, y: 50 }, { x: 50, y: 50 }, { wander: true, onTrip });
+const sofa = { id: "sofa-1", kind: "sofa", areaId: "break", tx: 12, ty: 3, dir: "down", seated: true, x: 200, y: 60, depth: 80 };
+const idler = (extra = {}) => actor("ada", { x: 50, y: 50 }, { x: 50, y: 50 }, { wander: true, room: "design", act: null, carry: "none", say: null, run: false, spotDepth: null, ...extra });
+// a figure in an act step that a hand-over takes: its plan drops, its spot is released, its target is the trip's
+{
+  const idle = createIdle({ spots: [sofa], origin: { x: 0, y: 0 }, weights: { lounge: 1 } });
+  const a = idler();
   const actors = map(a);
-  wander.tick(actors, 0, false);
-  wander.tick(actors, WANDER_MS * 1.5 + 1, false);
-  return a.target.x !== 50 || a.target.y !== 50;
-};
-out.wanderOnTrip = moved(true);
-out.wanderIdle = moved(false);
+  let step = null;
+  for (let t = 0; t <= 60000 && step !== "act"; t += 1000) {
+    idle.tick(actors, t, false);
+    a.at = { ...a.target }; a.walk = null;      // an instant mover
+    step = idle.state("ada").step;
+  }
+  out.inAct = [step, idle.state("ada").reserved];
+  a.onTrip = true; a.target = { x: 7, y: 7 };    // the hand-over took it
+  idle.tick(actors, 61000, false);
+  out.idleOnTrip = [idle.state("ada").plan, idle.state("ada").reserved, a.target, a.act, a.spotDepth];
+}
+// a resting idle figure gets a new target after its rest
+{
+  const idle = createIdle({ spots: [sofa], origin: { x: 0, y: 0 }, weights: { lounge: 1 } });
+  const a = idler();
+  const actors = map(a);
+  let changed = false;
+  const first = [];
+  for (let t = 0; t <= 40000 && !changed; t += 1000) { changed = idle.tick(actors, t, false); first.push(changed); }
+  out.idleRests = [first.slice(0, 5).some(Boolean), changed, a.target.x !== 50 || a.target.y !== 50];
+}
 console.log(JSON.stringify(out));
 """
 
 
 @needs_node
-def test_a_moved_place_ends_the_trip_and_the_wander_leaves_a_walker_alone(tmp_path):
+def test_a_moved_place_ends_the_trip_and_a_trip_takes_an_idle_figure_off_its_activity(tmp_path):
     o = run_node(tmp_path, PLACE)
     assert o["running"] == ["box", True]
     assert o["ends"] == [True, None, False, None], "a moved place ends the trip: no item, off the trip"
-    assert o["wanderOnTrip"] is False, "the wander never moves a figure on a trip"
-    assert o["wanderIdle"] is True, "and still moves a resting one"
+    assert o["inAct"][0] == "act" and o["inAct"][1] == ["sofa-1"], "the idle figure sat down and holds the sofa"
+    assert o["idleOnTrip"] == [False, [], {"x": 7, "y": 7}, None, None], "a trip drops the plan, gives the spot back and leaves the target to the trip (idleOnTrip)"
+    assert o["idleRests"] == [False, True, True], "a resting idle figure gets a new target after its rest, not before (idleRests)"
 
 
 # ---- 9. the stage

@@ -524,3 +524,23 @@ def test_a_dressed_figure_is_drawn_with_its_costume_on_every_frame(tmp_path):
     out = run_node(tmp_path, FIGURE_COSTUME)
     assert out["dressed"] != out["plain"], "a figure given a costume is drawn differently from the undressed one"
     assert out["dressedFrame1"] != out["plainFrame1"], "the costume stays on when the figure changes frame"
+
+
+SAY = r"""
+import "@FAKE@";
+import { bubbleOf } from "@JS@/blocks/world-labels.js";
+const f = (extra = {}) => ({ name: "Ada", state: "idle", step: null, say: "Coffee time!", ...extra });
+const text = (setting, fig) => { const b = bubbleOf(setting, fig); return b ? [b.textContent, b.attrs.class] : null; };
+console.log(JSON.stringify({ all: text("all", f()), important: text("important", f()), none: text("none", f()), half: text("all", f({ scale: 0.5 })), full: text("all", f({ scale: 1 })),
+  handing: text("all", f({ handing: "box" })), held: text("all", f({ state: "held" })), noSay: text("all", f({ say: null })) }));
+"""
+
+
+@needs_node
+def test_an_idle_figures_line_shows_at_all_and_important_and_not_at_none_or_half_zoom(tmp_path):
+    m = run_node(tmp_path, SAY)
+    line = ["Coffee time!", "wb-blk-wp-bubble wb-blk-wp-say"]
+    assert m["all"] == line and m["important"] == line and m["full"] == line
+    assert m["none"] is None and m["half"] is None, "never at none, and not at the phone's half zoom"
+    assert m["handing"][1] != line[1] and m["held"][1] != line[1], "a figure that hands an item or is held shows its own bubble, not the line"
+    assert m["noSay"] is None
