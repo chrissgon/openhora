@@ -68,14 +68,15 @@ import { agentHash, controlHash, objectHash, OBJECT_RULES } from "../routes.js";
  * @typedef {{ area?: string, agent?: string }} AreaRow
  * @typedef {{ areas?: AreaRow[], language?: string }} ConfigAnswer
  * @typedef {{ now?: string, offset_minutes?: number, zone?: string }} ClockAnswer
+ * @typedef {{ day?: string, lines?: Record<string, unknown>[] }} FeedDayAnswer
  */
 
 /**
  * One project's answers. A read not made yet is left out (or null); `notAccepted` is set when a read of the project answered 412. The reads of the routes
- * the service does not have yet (G-1, G-9, G-19, G-20, G-21, G-24) are left out while they are not read or failed.
+ * the service does not have yet (G-1, G-9, G-15, G-19, G-20, G-21, G-24) are left out while they are not read or failed.
  * @typedef {{ status?: StatusAnswer | null, agents?: AgentsAnswer | null, pending?: PendingAnswer | null, costs?: CostsAnswer | null, notAccepted?: boolean,
  *   agentStates?: AgentStatesAnswer | null, doingNow?: DoingNowAnswer | null, platforms?: PlatformsAnswer | null, credentials?: CredentialsAnswer | null,
- *   live?: LiveAnswer | null, configRead?: ConfigAnswer | null, clock?: ClockAnswer | null }} ProjectReads
+ *   live?: LiveAnswer | null, configRead?: ConfigAnswer | null, clock?: ClockAnswer | null, feedDay?: FeedDayAnswer | null }} ProjectReads
  */
 
 /**

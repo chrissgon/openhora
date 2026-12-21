@@ -55,7 +55,8 @@ export function canvasWorks(doc = typeof document === "undefined" ? null : docum
 
 /**
  * The route's project's reads a building holds: its status and agents, and the reads of the routes the service does not have yet that the world draws
- * (the live states, G-21; the doing-now steps, G-24; the configuration's areas and language, G-1; the runtime's clock, G-6, read once for the service),
+ * (the live states, G-21; the doing-now steps, G-24; the configuration's areas and language, G-1; the runtime's clock, G-6, read once for the service; today's feed, G-15,
+ * whose message lines drive the agents' hand-overs, ADR-0703),
  * registered when the route's project changes and let go when it changes again or the mount is disposed. `answers` gives them as the chrome and the world
  * take them, with the cache's pending decisions of the project; a gap read that failed (an older service's 404) is left out, so the world is v1's.
  */
@@ -87,6 +88,8 @@ export function createProjectReads() {
       if (typeof api.doingNow === "function") handles.set("doingNow", ctx.reads.use({ project: id, read: "doing-now" }, api.doingNow, id));
       if (typeof api.configRead === "function") handles.set("configRead", ctx.reads.use({ project: id, read: "config-read" }, api.configRead, id));
       if (typeof api.clock === "function") handles.set("clock", ctx.reads.use({ project: null, read: "clock" }, api.clock));
+      // today's feed (G-15): its message lines drive the hand-overs (ADR-0703). The same registration as the feed panel's read of today, so one read
+      if (typeof api.feedDay === "function") handles.set("feedDay", ctx.reads.use({ project: id, read: "feed-day" }, api.feedDay, id));
     },
     /** The held project's answers, or null when none is held. @param {MountContext} ctx @returns {ProjectReads | null} */
     answers(ctx) {

@@ -124,6 +124,32 @@ function series(words) {
   return words.length < 2 ? words.join("") : `${words.slice(0, -1).join(", ")} and ${words[words.length - 1]}`;
 }
 
+/** How many message lines of the feed day read the world passes on (the world is stringified on every read). */
+export const HANDOVER_WINDOW = 20;
+
+/**
+ * The hand-overs of the feed day read (ADR-0703: the feed's message lines drive the walk): the newest HANDOVER_WINDOW message lines by id, each
+ * `{ id, from, to, carrying }`, a delivery carried as a box and any other kind as an envelope (conversations REQ-57); undefined while the read is not there.
+ * @param {unknown} feed the `feed-day` answer
+ * @returns {{ id: number, from: string, to: string, carrying: "envelope" | "box" }[] | undefined}
+ */
+export function handoversOf(feed) {
+  const lines = feed && typeof feed === "object" ? /** @type {{ lines?: unknown }} */ (feed).lines : undefined;
+  if (!Array.isArray(lines)) return undefined;
+  /** @type {{ id: number, from: string, to: string, carrying: "envelope" | "box" }[]} */
+  const out = [];
+  for (const line of lines) {
+    if (!line || typeof line !== "object" || line.kind !== "message") continue;
+    const { agent, receiver, id } = line;
+    if (typeof agent !== "string" || !agent || agent === PLANNING) continue;
+    if (typeof receiver !== "string" || !receiver || receiver === agent) continue;
+    if (!Number.isFinite(Number(id))) continue;
+    out.push({ id: Number(id), from: agent, to: receiver, carrying: line.message_kind === "delivery" ? "box" : "envelope" });
+  }
+  out.sort((a, b) => a.id - b.id);
+  return out.slice(-HANDOVER_WINDOW);
+}
+
 /**
  * The point a figure's top left corner takes for a spot of the plan.
  * @param {{ x: number, y: number }} spot
@@ -224,6 +250,8 @@ export function worldOf({ entry, reads, setting = "important", dress = null }) {
         figure.kind = "owl";
         figure.drawn = { pose: "sit", dir: "down", at: { x: ORIGIN.x + plan.receptionDesk.x - OWL_AX, y: ORIGIN.y + plan.receptionDesk.y - OWL_AY + PERCH_SINK } };
         figure.oldestCard = oldest ? oldest.id : null;
+        // where an agent stands to hand the Reception something: the row under its desk, as an agent's figure point (WP-4)
+        figure.reach = { x: ORIGIN.x + plan.receptionFront.x - CHAR_AX, y: ORIGIN.y + plan.receptionFront.y - CHAR_AY };
         if (deliveries) figure.deliveries = deliveries;
       } else if (figure.look) {
         const place = placeOf(state, planRoom.role === "area" ? planRoom.desks[index] || null : null, planRoom.role === "area" && !boardTaken ? planRoom.board : null,
@@ -260,6 +288,8 @@ export function worldOf({ entry, reads, setting = "important", dress = null }) {
   /** @type {BuildingWorld} */
   const world = { project, dress, scale: SCALE, camera: CAMERA, rooms: worldRooms, figures, setting, plan, origin: { x: ORIGIN.x, y: ORIGIN.y }, cells: plan.cells,
     idle: plan.idle.map(pointOf), seed: entry.id };
+  const handovers = handoversOf(reads.feedDay);
+  if (handovers) world.handovers = handovers;
   if (taken.notDrawn > 0) world.notDrawn = taken.notDrawn;
   if (!areas.length) {
     world.markers = plan.rooms.filter((room) => room.marker).map((room) => {

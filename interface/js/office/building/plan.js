@@ -4,7 +4,7 @@ import { fnv1a32 } from "../hash.js";
 import { hash32 } from "../art/core/rng.js";
 import { roomTheme } from "../art/theme.js";
 import { renderFurniture } from "../art/furniture/index.js";
-import { BUILDING_H, COL_W, CORE_COLS, TILE } from "./constants.js";
+import { BUILDING_H, COL_W, CORE_COLS, FOOT_DY, TILE } from "./constants.js";
 import { layoutCorridor } from "./corridor.js";
 import { layoutLounge, layoutReception } from "./core.js";
 import { rectPx } from "./geometry.js";
@@ -45,6 +45,7 @@ import { cellsOf } from "./cells.js";
  * @property {PlanRoom[]} rooms
  * @property {SpotDef[]} idle The break room's spots that are not seated.
  * @property {{ x: number, y: number }} receptionDesk The middle of the top of the Reception desk, in building pixels (WP-6 perches the owl there).
+ * @property {{ x: number, y: number }} receptionFront The feet point, in building pixels, of a figure standing in front of the Reception desk, on the row under it, at its middle column (WP-4: where an agent hands the Reception something).
  * @property {Cells} cells
  */
 
@@ -142,6 +143,8 @@ export function planBuilding(areas) {
   const ay = (f.ty + 1) * TILE;
   const receptionDesk = { x: ax, y: ay - s.ay + (s.buf.bounds() || { y: 0 }).y };
 
+  const receptionFront = { x: ax, y: ay + FOOT_DY };
+
   return {
     key: JSON.stringify(areas.map((a) => [a.key, a.desks])),
     cols,
@@ -150,6 +153,7 @@ export function planBuilding(areas) {
     rooms,
     idle,
     receptionDesk,
+    receptionFront,
     cells: cellsOf(
       rooms.map((r) => r.layout),
       cols,

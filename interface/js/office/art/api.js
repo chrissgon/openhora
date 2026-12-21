@@ -94,8 +94,9 @@ export const TILE = 16;
  * - phone: a phone (with 'read' or 'sit': looking at the screen, the thumb scrolling; a bluish lit screen)
  * - lipstick: a lipstick (pose 'groom')
  * - comb: a comb (pose 'groom')
+ * - envelope: the hand-over's envelope (WP-4), held in both hands in front
  * @typedef {'none' | 'coffee' | 'water' | 'papers' | 'laptop' | 'book' | 'box' | 'paddle' | 'popcorn' | 'controller' | 'rock' | 'paper'
- *   | 'scissors' | 'phone' | 'lipstick' | 'comb'} HeldItem
+ *   | 'scissors' | 'phone' | 'lipstick' | 'comb' | 'envelope'} HeldItem
  */
 
 /**
