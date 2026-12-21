@@ -1,0 +1,24 @@
+{
+  "pieces": [
+    {"name": "owl", "frames": [
+      {"name": "idle", "file": "owl-idle-6264f397.png", "asset": "6264f39771a5f67dde11835515a445d1", "sha256": "9000ec96662d6a69b3e3757c27de95912263daa28317065a29be3429c3654f67"},
+      {"name": "raise", "file": "owl-raise-wing-62b1463d.png", "asset": "62b1463d9136ddfaa1a8a7b021e13aea", "sha256": "96c567982634020bbd817b076de11ca6a7833fa442c5dbf6a3f8432a63444a20"}]},
+    {"name": "owl-bust", "frames": [
+      {"name": "bust", "file": "owl-bust-c68b5489.png", "asset": "c68b5489e5e491a5480724f66195a249", "sha256": "bf825db1febd3bc0bcfe227977914991f7e166bd8159069086fde4c1acc4c850"}]},
+    {"name": "lock", "frames": [
+      {"name": "lock", "file": "lock-f0a42d83.png", "asset": "f0a42d83be79c72a5cd9b8f66fae944d", "sha256": "3939d19a00df515053f8cc7908ddbf828f4fe15edb927b5a6fceb664dc31b500"}]},
+    {"name": "hourglass", "frames": [
+      {"name": "hourglass", "file": "icon-hourglass-b2bd7e8a.png", "asset": "b2bd7e8a7d62ca30aa891de9ccf938e0", "sha256": "32e0f29c889691959fc414ff401e3c599aa3132eda00390ae5c2f44cc7261915"}]},
+    {"name": "zzz", "frames": [
+      {"name": "zzz", "file": "icon-zzz-2b94e99a.png", "asset": "2b94e99a3cdd35b6bc309d5c4fd391c3", "sha256": "abd5b98ba35f14c676edb3bac4a6a9653c589481da86f0530046d28459a20e43"}]},
+    {"name": "star", "frames": [
+      {"name": "star", "file": "icon-star-24ae16d0.png", "asset": "24ae16d0d831994c35ff38fd3544c5ed", "sha256": "cfea140bd0b971fcf57e032a503ef193ea80cc9facd0818e6f50cca1aac9f437"}]},
+    {"name": "rain-cloud", "frames": [
+      {"name": "0", "file": "rain-cloud-0-8f3474c9.png", "asset": "8f3474c9530139717c474c1fe40f86f9", "sha256": "dc25d28a462f5483d7204c4f369a58c408be859d1a5d08ff285901a3eb290071"},
+      {"name": "1", "file": "rain-cloud-1-7338e602.png", "asset": "7338e602583ff26dc8601050f46cd5f4", "sha256": "dc6fb04c46e5b1abcd0762626303dc271ec53c7acbd42b17ca818a41badbbc62"}]},
+    {"name": "confetti", "frames": [
+      {"name": "0", "file": "confetti-0-8814ba8d.png", "asset": "8814ba8dba3b7fa3cc5360f2f95e04e6", "sha256": "8462897611bef32b09621cd7b9e7ee20c731443f3eb1d03ed65a54c340701e80"},
+      {"name": "1", "file": "confetti-1-db69f94d.png", "asset": "db69f94d26da71a82f92781ed4e6b682", "sha256": "602da5a9dba0b0d02b318fe2176be3befcaea7a7d663ae378a43505fa269f69d"},
+      {"name": "2", "file": "confetti-2-4a7e95cc.png", "asset": "4a7e95ccd2a81e2c8eeb2aab972fb030", "sha256": "47a899f70c25249998a47faee8210cf7576431917c2becc14f73c92550c85d42"}]}
+  ]
+}
