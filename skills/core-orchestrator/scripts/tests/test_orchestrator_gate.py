@@ -462,7 +462,8 @@ def test_usage_error_writes_nothing(tmp_path):
 
 PROFILE_CHANGE = "docs/brand/profile.md"
 BRAND = {"docs/brand/profile.md": "# Profile\n", "docs/brand/voice.md": "# Voice\n", "README.md": "# Hi\n"}
-GO_NEXT = ("Next: load the skill brand-profile now, before any other file is written. Change an existing file in "
+GO_NEXT = ("Next: load the skill brand-profile now (when your list of skills does not hold it, read the File: line "
+           "above and follow it), before any other file is written. Change an existing file in "
            "place: the skill's Stop rules, its output template and its quality criteria hold for what you change; its "
            "steps are the default path, and you do only those the change needs; leave every other part of the file "
            "as it is. For a change to an existing file, that file and the person's words are the material the "

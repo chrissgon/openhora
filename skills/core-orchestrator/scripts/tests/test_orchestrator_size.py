@@ -20,7 +20,11 @@ def test_the_router_text_stays_under_its_word_ceiling():
     # description says how to find gate.py, since a file-pattern search skips the hidden skills folder (3268 words).
     # 6.7.0 (2026-12-17): step 9 lets Stop rule 2 alone reach the card of a code route, so a large change still
     # shows its plan (3279 words).
-    assert len(text.split()) <= 3280
+    # 2026-12-20 (EFF stage 2, item 2): step 4 says how to find out that a skill is installed and how to load one
+    # the session does not list (3301 words).
+    # 2026-12-21 (review of #1245): a flow route skips the script, a flow's step skills are loaded one by one
+    # (3326 words).
+    assert len(text.split()) <= 3326
 
 
 def test_the_router_description_stays_under_its_character_ceiling():

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Build an installable Claude Code plugin for one pack.
 
-Usage: python3 adapters/claude-code/build.py [--pack <name>] [--prune] [--dry-run]
+Usage: python3 adapters/claude-code/build.py [--pack <name>] [--listing full|short] [--prune] [--dry-run]
        python3 adapters/claude-code/build.py --clean [--dry-run]
 
 Creates build/<pack>/ inside this adapter:
@@ -13,6 +13,11 @@ Creates build/<pack>/ inside this adapter:
   hooks                        one symlink into this adapter's hooks/ when hooks/hooks.json exists (the skill
                                hook, hooks/skill_gate.py); the build writes nothing else for the pack
 
+--listing full|short   full (the default): one skill link per skill of the pack. short: skills/ holds only the
+          core-orchestrator link, so the session lists one skill and loads the others by reading their SKILL.md
+          from the checkout; agents, shared/references and hooks are built as with full. short needs
+          core-orchestrator in the pack (exit 2 otherwise). The printed JSON carries "listing" and "listed" (the
+          number of skill links)
 --prune   after the build, remove the builds of every other pack (install.sh does this: one pack
           is installed at a time, and an old build would keep skills the new pack dropped)
 --clean   remove every build and exit (install.sh --uninstall does this)
@@ -34,6 +39,7 @@ CORE_AGENTS = os.path.join(ROOT, "agents")
 CORE_SKILLS = os.path.join(ROOT, "skills")
 OVERRIDES = os.path.join(HERE, "overrides")
 HOOKS = os.path.join(HERE, "hooks")
+ORCHESTRATOR = "core-orchestrator"
 
 
 def read_overrides(name):
@@ -90,8 +96,9 @@ def main(argv):
         print(__doc__)
         return 0
     pack, dry = "default", "--dry-run" in argv
-    known = ("--pack", "--prune", "--clean", "--dry-run")
-    unknown = [a for i, a in enumerate(argv) if a not in known and not (i > 0 and argv[i - 1] == "--pack")]
+    known = ("--pack", "--listing", "--prune", "--clean", "--dry-run")
+    unknown = [a for i, a in enumerate(argv) if a not in known
+               and not (i > 0 and argv[i - 1] in ("--pack", "--listing"))]
     if unknown:
         print(f"Error: unknown option {unknown[0]!r}. See --help.", file=sys.stderr)
         return 2
@@ -107,11 +114,28 @@ def main(argv):
             print("Error: --pack needs a value.", file=sys.stderr)
             return 2
         pack = argv[i + 1]
+    listing = "full"
+    if "--listing" in argv:
+        i = argv.index("--listing")
+        if i + 1 >= len(argv):
+            print("Error: --listing needs a value.", file=sys.stderr)
+            return 2
+        listing = argv[i + 1]
+    if listing not in ("full", "short"):
+        print(f"Error: --listing takes full or short, not {listing!r}. See --help.", file=sys.stderr)
+        return 2
     try:
         names = resolve(pack=pack)
     except FileNotFoundError as e:
         print(f"Error: {e}", file=sys.stderr)
         return 2
+    if listing == "short":
+        if ORCHESTRATOR not in names:
+            print(f"Error: --listing short needs {ORCHESTRATOR} in pack {pack}", file=sys.stderr)
+            return 2
+        listed = [ORCHESTRATOR]
+    else:
+        listed = list(names)
     # resolve() accepts only a known pack name made of [a-z0-9-]; this check keeps the rmtree below
     # inside build/ even if that rule changes.
     build_root = os.path.realpath(os.path.join(HERE, "build"))
@@ -125,7 +149,7 @@ def main(argv):
         os.makedirs(os.path.join(out, "skills"))
         os.makedirs(os.path.join(out, "agents"))
         shutil.copy(os.path.join(HERE, "plugin.json"), os.path.join(out, ".claude-plugin", "plugin.json"))
-        for n in names:
+        for n in listed:
             target = os.path.relpath(os.path.join(CORE_SKILLS, n), os.path.join(out, "skills"))
             os.symlink(target, os.path.join(out, "skills", n))
         if os.path.isfile(os.path.join(HOOKS, "hooks.json")):
@@ -135,7 +159,7 @@ def main(argv):
                    os.path.join(out, "shared", "references"))
     agents = build_agents(os.path.join(out, "agents"), dry)
     pruned = remove_builds(build_root, pack, dry) if "--prune" in argv else []
-    print(json.dumps({"dry_run": dry, "pack": pack, "output": os.path.relpath(out, ROOT), "skills": len(names),
+    print(json.dumps({"dry_run": dry, "pack": pack, "output": os.path.relpath(out, ROOT), "skills": len(names), "listing": listing, "listed": len(listed),
                       "shared": ["references"], "agents": agents, "pruned": pruned}))
     return 0
 

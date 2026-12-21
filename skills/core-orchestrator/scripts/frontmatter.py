@@ -5,7 +5,8 @@ gate.py and verify.py use it to know which skill writes which path, which skills
 the installed pack holds. It runs from the skills folder of a checkout and from an installed copy, where the
 repository's scripts/ folder does not exist, so the few helpers it needs are copied here: the YAML subset parser
 and `split_frontmatter` of scripts/validate.py, `first_sentence` of scripts/skill_catalog.py and the pack rule of
-scripts/select_skills.py. A test keeps each copy equal to its original.
+scripts/select_skills.py. A test keeps each copy equal to its original. It has one command,
+`python3 frontmatter.py installed <name>`, which says whether a skill is installed and where its SKILL.md is.
 """
 import fnmatch
 import os
@@ -230,13 +231,40 @@ def in_pack(skills_folder):
     return chosen, pack
 
 
+def installed(skills_folder, name):
+    """The path of the SKILL.md of an installed skill, or None.
+
+    Installed means the file exists and the skill is in the pack (`in_pack`), or, outside a checkout, is any sibling.
+    """
+    if not re.fullmatch(r"[a-z0-9-]+", name):
+        return None
+    path = os.path.join(skills_folder, name, "SKILL.md")
+    if not os.path.isfile(path):
+        return None
+    names, _ = in_pack(skills_folder)
+    if names is not None and name not in names:
+        return None
+    return os.path.abspath(path)
+
+
 def main(argv=None):
-    """A library for gate.py and verify.py: the command line only documents that and refuses any argument."""
+    """`installed <name>`: print `installed: <path of SKILL.md>` (exit 0) or `not installed: <name>` (exit 1)."""
     import argparse
-    argparse.ArgumentParser(
+    parser = argparse.ArgumentParser(
         prog="frontmatter.py",
-        description="Library of gate.py and verify.py: reads the frontmatter of the skills next to it. It has no "
-                    "command of its own; import it.").parse_args(argv)
+        description="Library of gate.py and verify.py: reads the frontmatter of the skills next to it. Its one "
+                    "command is `installed <name>`: it prints `installed: <absolute path of the skill's SKILL.md>` "
+                    "and exits 0 when the skill is in the pack (any sibling folder outside a checkout), else prints "
+                    "`not installed: <name>` and exits 1.")
+    sub = parser.add_subparsers(dest="command", required=True)
+    sub.add_parser("installed", help="is this skill installed, and where is its SKILL.md").add_argument("name")
+    args = parser.parse_args(argv)
+    skills_folder = os.path.dirname(os.path.dirname(os.path.dirname(os.path.realpath(__file__))))
+    path = installed(skills_folder, args.name)
+    if path is None:
+        print(f"not installed: {args.name}")
+        return 1
+    print(f"installed: {path}")
     return 0
 
 

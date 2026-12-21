@@ -1224,7 +1224,8 @@ def render(res):
         if res["also_by"]:
             lines.append(f"Also written by: {', '.join(res['also_by'])}; if one of them fits the request better, write "
                          f"it in Skill: and run: {gate_cmd()}  {RUN_ALONE}")
-        lines.append(f"Next: load the skill {name} now, before any other file is written. Change an existing file in "
+        lines.append(f"Next: load the skill {name} now (when your list of skills does not hold it, read the File: line "
+                     "above and follow it), before any other file is written. Change an existing file in "
                      "place: the skill's Stop rules, its output template and its quality criteria hold for what you "
                      "change; its steps are the default path, and you do only those the change needs; leave every "
                      "other part of the file as it is. For a change to an existing file, that file and the person's "
