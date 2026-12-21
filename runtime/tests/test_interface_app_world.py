@@ -266,6 +266,27 @@ def test_the_art_runs_out_of_places_before_the_twin_list_does(tmp_path):
 
 
 @needs_node
+def test_an_agents_desk_does_not_depend_on_the_others_states(tmp_path):
+    agents = copy.deepcopy(AGENTS)
+    for name in ("m-1", "m-2", "m-3"):
+        row = agent_row(name, "marketing")
+        row["queued"] = 1
+        agents["agents"].append(row)
+    before = world(tmp_path, reads(agents=agents))
+    changed = copy.deepcopy(agents)
+    next(a for a in changed["agents"] if a["name"] == "m-1")["queued"] = 0
+    after = world(tmp_path, reads(agents=changed))
+
+    def drawn(made, name):
+        return next(f for f in made["figures"] if f["id"] == name).get("drawn")
+
+    assert drawn(before, "m-1") and drawn(before, "m-2") and drawn(before, "m-3"), "each queued agent has its own desk"
+    assert len({json.dumps(drawn(before, n)["at"]) for n in ("m-1", "m-2", "m-3")}) == 3
+    assert drawn(after, "m-1")["pose"] == "stand", "the agent that became idle goes to the break room"
+    assert drawn(after, "m-2")["at"] == drawn(before, "m-2")["at"] and drawn(after, "m-3")["at"] == drawn(before, "m-3")["at"], "the others keep their desks"
+
+
+@needs_node
 def test_a_project_not_accepted_draws_every_figure_not_accepted(tmp_path):
     made = world(tmp_path, {**reads(), "notAccepted": True})
     assert {f["state"] for f in made["figures"]} == {"not-accepted"}

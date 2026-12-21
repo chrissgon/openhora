@@ -17,7 +17,7 @@ import { brackets } from "./world-marks.js";
  * @typedef {import("./world-labels.js").BubbleSetting} BubbleSetting
  * @typedef {import("./pixel-art.js").FigureFrame} FigureFrame
  * @typedef {import("./pixel-art.js").Paint} Paint
- * @typedef {WorldFigure & FigureFrame & { look: import("../office/art/character/appearance.js").Appearance, scale?: number, setting?: BubbleSetting, marked?: boolean, dim?: boolean }} FigureModel
+ * @typedef {WorldFigure & FigureFrame & { look: import("../office/art/character/appearance.js").Appearance, scale?: number, setting?: BubbleSetting, marked?: boolean, dim?: boolean, costume?: string | null }} FigureModel
  */
 
 /**
@@ -31,22 +31,46 @@ export function createFigure({ onOpen = () => {}, onFollow = () => {}, onPoint =
   el.addEventListener("mouseenter", () => onPoint(true));
   el.addEventListener("mouseleave", () => onPoint(false));
 
+  /** @type {FigureModel | null} */
+  let current = null;
+  /** @type {HTMLCanvasElement | null} */
+  let art = null;
+  /** @type {HTMLElement | null} */
+  let head = null;
+  /** @type {HTMLElement | null} */
+  let ring = null;
+
   /**
    * Draw the figure. `setting` is the bubble setting (all by default here; the page's default is important); `marked` draws the brackets; `dim` is the
    * not-accepted look (the idle figure at half opacity).
    * @param {FigureModel} model
    */
   function set(model) {
-    const { look, pose, dir, frame = 0, held, seated, scale = 3, setting = "all", marked = false, dim = false } = model;
-    const art = figureCanvas(look, { pose, dir, frame, held, seated }, scale, paint ? { paint } : {});
+    const { look, pose, dir, frame = 0, held, seated, scale = 3, setting = "all", marked = false, dim = false, costume } = model;
+    current = model;
+    art = figureCanvas(look, { pose, dir, frame, held, seated, costume }, scale, paint ? { paint } : {});
     if (dim) art.classList.add("is-dim");
     const label = showsLabel(setting, model) ? nameLabel(model) : null;
     const bubble = bubbleOf(setting, model);
-    const head = label || bubble ? h("div", { class: "wb-blk-wp-head" }, bubble, label) : null;
+    head = label || bubble ? h("div", { class: "wb-blk-wp-head" }, bubble, label) : null;
     // the label's foot (or the bubble's, with no label) stands 4 px above the hair: the stack ends at the hair's top row, and its padding is the 4 px
     if (head) head.style.setProperty("--wb-y", `${hairRow(pose, seated) * scale}px`);
     el.classList.toggle("is-marked", marked);
-    fill(el, art, head, marked ? brackets() : null);
+    ring = marked ? brackets() : null;
+    fill(el, art, head, ring);
   }
-  return { el, set };
+
+  /**
+   * Draw another frame of the same figure: the art is made again, the label, the bubble and the brackets are kept.
+   * @param {number} frame
+   */
+  function setFrame(frame) {
+    if (!current) return;
+    const { look, pose, dir, held, seated, scale = 3, dim = false, costume } = current;
+    const next = figureCanvas(look, { pose, dir, frame, held, seated, costume }, scale, paint ? { paint } : {});
+    if (dim) next.classList.add("is-dim");
+    art = next;
+    fill(el, next, head, ring);
+  }
+  return { el, set, setFrame };
 }

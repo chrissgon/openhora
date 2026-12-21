@@ -355,11 +355,12 @@ const P = FIX.projects.projects[0].id;
 const m = mount(ctxOf(`#/p/${P}`));
 m.update(ctxOf(`#/p/${P}`));
 const art = m.el.querySelector(".wb-scr-03-art");
+const tab = all(m.el, "[data-room]")[0];
 m.update(ctxOf(`#/p/${P}`));
-const same = m.el.querySelector(".wb-scr-03-art") === art;
+const same = m.el.querySelector(".wb-scr-03-art") === art && all(m.el, "[data-room]")[0] === tab;
 STATES[`${P}|pending`] = answered({ pending: [] });
 m.update(ctxOf(`#/p/${P}`));
-console.log(JSON.stringify({ same, redrawn: m.el.querySelector(".wb-scr-03-art") !== art }));
+console.log(JSON.stringify({ same, redrawn: all(m.el, "[data-room]")[0] !== tab }));
 """)
     assert out == {"same": True, "redrawn": True}, "the world is painted again only when what it draws changed"
 
@@ -384,13 +385,14 @@ const kept = { popover: settings.attrs["aria-expanded"], figure: all(m.el, "[dat
 // the world changed: it is drawn again, and the popover still stands open
 STATES[`${P}|pending`] = answered({ pending: [] });
 m.update(next);
-const world = { popover: settings.attrs["aria-expanded"], figure: all(m.el, "[data-agent]")[0] !== figure };
+const world = { popover: settings.attrs["aria-expanded"], figure: all(m.el, "[data-agent]")[0] === figure, tab: all(m.el, "[data-room]")[0] !== tab };
 console.log(JSON.stringify({ opened, kept, world }));
 """)
     assert out["opened"] == "true"
     assert out["kept"] == {"popover": "true", "figure": True, "tab": True}, \
         "a change of the chrome alone neither closes the popover the person opened nor rebuilds the world's tabs and figures under the focus (B1)"
-    assert out["world"] == {"popover": "true", "figure": True}, "a change of the world redraws the world alone"
+    assert out["world"] == {"popover": "true", "figure": True, "tab": True}, \
+        "a change of the world redraws the world's tabs alone and keeps each figure's element (WP-2: the scene is persistent)"
 
 
 @needs_node
