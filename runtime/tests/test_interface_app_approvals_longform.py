@@ -4,8 +4,8 @@ REQ-88).
 
 Path 3, the routines' approval: "Approve this content" sends the sha256 of the `routines` answer whose preview was drawn (the block's `onApprove(name)`
 carries none, so the mount keeps the drawn answer's), and a changed preview refuses: content the service changed after the drawing is refused by the
-service with the drawn hash, and a newer answer the page read but has not drawn yet sends nothing. The routine's own consent sends the warning's
-sha256 given with the warning drawn. A preview whose hash is missing offers no approval.
+service with the drawn hash, and a newer answer the page read but has not drawn yet sends nothing. The routine's own consent sends the sha256 the
+page computes of the warning text it drew. A preview whose hash is missing offers no approval.
 
 Path 7, the instructions: a Save sends the base sha256 read with the text drawn, also when a later read brought another file while the person typed
 (the service then refuses, and the person's text stays with the reason); a file that was not there sends the word `none`.
@@ -145,8 +145,59 @@ await settle();
 console.log(JSON.stringify({ consent, preview: Boolean(panel().querySelector(".wb-blk-pl-preview")), approve: named(panel(), "Approve this content").length,
   approved: sent("routineApprove").length }));
 """.replace("@EMPTY@", json.dumps(preview_of(ROUTINES[0], ""))))
-    assert out["consent"] == [[PID, 1, {"consent": True, "warning_sha256": WARNING_SHA}]], "the consent covers the warning drawn, by the hash given with it"
+    assert out["consent"] == [[PID, 1, {"consent": True, "warning_sha256": WARNING_SHA}]], "the consent covers the warning drawn, by the hash of its text"
     assert out["preview"] is False and out["approve"] == 0 and out["approved"] == 0, "a preview with no hash draws no approval and sends none"
+
+
+CONSENT_LINE = "act(name, async () => ctx.api.routineChange(p, shown.id, { consent: true, warning_sha256: await sha256Hex(warning, subtle) }));"
+CONSENT_PLANT = ("act(name, async () => { const fresh = await ctx.api.routines(p, { id: shown.id }); "
+                 "return ctx.api.routineChange(p, shown.id, { consent: true, warning_sha256: fresh.approve.warning_sha256 }); });")
+GIVEN_ELSE = r"""
+press(rowOf(panel(), "morning"), "Review and approve");
+await settle();
+press(panel().querySelector(".wb-blk-pl-preview"), "Give this routine's consent");
+await settle();
+console.log(JSON.stringify({ consent: sent("routineChange") }));
+"""
+
+
+@needs_node
+def test_path_3_the_routines_consent_hashes_the_text_it_drew_never_the_hash_the_answer_gives(tmp_path):
+    given = preview_of(ROUTINES[0], HASH_A, consent=True)
+    given["approve"]["warning_sha256"] = "d" * 64          # the answer's hash is not the hash of the warning it carries
+    scenario = state_of(tmp_path, "routines", routine={"1": given})
+    out = node(tmp_path, scenario, GIVEN_ELSE)
+    assert out["consent"] == [[PID, 1, {"consent": True, "warning_sha256": WARNING_SHA}]], "the hash is the drawn text's, computed by the page"
+    plant = node(tmp_path, scenario, GIVEN_ELSE, mount_path=planted(tmp_path, CONSENT_LINE, CONSENT_PLANT))
+    assert plant["consent"] != out["consent"], "a mount that sends the answer's hash fails the same scenario"
+
+
+@needs_node
+def test_path_3_without_crypto_subtle_the_routines_consent_sends_nothing_and_names_the_terminal(tmp_path):
+    scenario = state_of(tmp_path, "routines", routine={"1": preview_of(ROUTINES[0], HASH_A, consent=True)})
+    out = node(tmp_path, scenario, r"""
+Object.defineProperty(globalThis, "crypto", { value: undefined, configurable: true });
+press(rowOf(panel(), "morning"), "Review and approve");
+await settle();
+press(panel().querySelector(".wb-blk-pl-preview"), "Give this routine's consent");
+await settle();
+console.log(JSON.stringify({ consent: sent("routineChange"), line: textOf(rowOf(panel(), "morning")), hash: NOT_HERE.hash }));
+""")
+    assert out["consent"] == [] and out["hash"] in out["line"] and "routine-change --consent" in out["line"]
+
+
+@needs_node
+def test_path_3_without_the_consent_group_the_routines_consent_sends_nothing(tmp_path):
+    scenario = state_of(tmp_path, "routines", routine={"1": preview_of(ROUTINES[0], HASH_A, consent=True)},
+                        allowed=["routine-approve", "routine-change", "routines", "flows"])
+    out = node(tmp_path, scenario, r"""
+press(rowOf(panel(), "morning"), "Review and approve");
+await settle();
+press(panel().querySelector(".wb-blk-pl-preview"), "Give this routine's consent");
+await settle();
+console.log(JSON.stringify({ consent: sent("routineChange"), line: textOf(rowOf(panel(), "morning")), said: NOT_HERE.consentGroup }));
+""")
+    assert out["consent"] == [] and out["said"] in out["line"]
 
 
 # --- path 7: the instructions ---------------------------------------------------------------------------------------------------------------------
@@ -207,3 +258,48 @@ await settle();
 console.log(JSON.stringify({ sent: sent("instructionsSet") }));
 """)
     assert out["sent"] == [[PID, "First words.", "none"]]
+
+
+@needs_node
+def test_path_3_a_newer_answer_not_drawn_yet_sends_no_consent_and_says_why(tmp_path):
+    scenario = state_of(tmp_path, "routines", routine={"1": preview_of(ROUTINES[0], HASH_A, consent=True)})
+    out = node(tmp_path, scenario, r"""
+press(rowOf(panel(), "morning"), "Review and approve");
+await settle();
+const button = named(panel().querySelector(".wb-blk-pl-preview"), "Give this routine's consent")[0];
+// the cache reads other content (another model), and the page is not drawn again before the click
+hold = true;
+S.answers.routine["1"] = @MOVED@;
+await reads.reload("write");
+await settle();
+button.click();
+await settle();
+console.log(JSON.stringify({ consent: sent("routineChange"), line: textOf(rowOf(panel(), "morning")), changed: CHANGED }));
+""".replace("@MOVED@", json.dumps(preview_of(ROUTINES[0], HASH_B, consent=True))))
+    assert out["consent"] == [] and out["changed"] in out["line"], "a consent for content not drawn is not sent, and the line says why"
+
+
+@needs_node
+def test_path_3_once_the_consent_is_given_the_preview_draws_no_consent_press(tmp_path):
+    scenario = state_of(tmp_path, "routines", routine={"1": preview_of(ROUTINES[0], HASH_A)})
+    out = node(tmp_path, scenario, r"""
+press(rowOf(panel(), "morning"), "Review and approve");
+await settle();
+const pv = panel().querySelector(".wb-blk-pl-preview");
+console.log(JSON.stringify({ consent: named(pv, "Give this routine's consent").length, approve: named(pv, "Approve this content").length }));
+""")
+    assert out["consent"] == 0 and out["approve"] == 1, "a preview that needs no consent draws none and keeps the approval"
+
+
+@needs_node
+def test_path_3_the_preview_draws_a_project_script_with_its_destinations_and_the_instructions_line(tmp_path):
+    row = preview_of(ROUTINES[0], HASH_A)
+    row["content"] = {**row["content"], "scripts": [{"script": "scripts/fetch.py", "sha256": "f" * 64, "destinations": ["api.example.com", "files.example.com"],
+                                                       "lock_sha256": None, "image_definition": "x"}], "instructions": "9" * 64}
+    out = node(tmp_path, state_of(tmp_path, "routines", routine={"1": row}), r"""
+press(rowOf(panel(), "morning"), "Review and approve");
+await settle();
+console.log(JSON.stringify({ text: textOf(panel().querySelector(".wb-blk-pl-preview")) }));
+""")
+    assert "Scripts" in out["text"] and "scripts/fetch.py (sends to api.example.com, files.example.com)" in out["text"], "the script and its destinations are drawn whole"
+    assert "Standing instructions" in out["text"] and "f" * 64 not in out["text"] and "9" * 64 not in out["text"], "no hash of a part is drawn"

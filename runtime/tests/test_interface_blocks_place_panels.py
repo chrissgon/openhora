@@ -70,6 +70,7 @@ RULES = {
     ".wb-blk-pl-sw.is-waiting, .wb-blk-pl-sw.is-held": "color: var(--wb-ink-warn);",
     ".wb-blk-pl-filerow": "display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 10px 0; border-top: 1px solid var(--pui-border);",
     ".wb-blk-pl-preview": "display: flex; flex-direction: column; gap: 8px; min-width: 0; margin-top: 4px; padding: 12px; border: 1px solid var(--pui-border); border-radius: var(--pui-radius); background-color: var(--wb-sunken);",
+    ".wb-blk-pl-preview .wb-blk-pl-kv > dd": "overflow: visible; text-overflow: clip; white-space: normal; overflow-wrap: anywhere;",
     ".wb-blk-pl-about": "margin-top: 16px; border-top: 1px solid var(--pui-border); padding-top: 4px;",
 }
 

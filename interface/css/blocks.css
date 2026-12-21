@@ -1493,6 +1493,7 @@
 .wb-blk-pl-rem-d { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .wb-blk-pl-preview { display: flex; flex-direction: column; gap: 8px; min-width: 0; margin-top: 4px; padding: 12px; border: 1px solid var(--pui-border); border-radius: var(--pui-radius); background-color: var(--wb-sunken); }
 .wb-blk-pl-preview p { margin: 0; }
+.wb-blk-pl-preview .wb-blk-pl-kv > dd { overflow: visible; text-overflow: clip; white-space: normal; overflow-wrap: anywhere; }
 .wb-blk-pl-new { margin-top: 8px; }
 .wb-blk-pl-new > summary { display: flex; align-items: center; gap: 6px; min-height: var(--wb-control-h); cursor: pointer; list-style: none; }
 .wb-blk-pl-new[open] > summary > .wb-icon { rotate: 90deg; }

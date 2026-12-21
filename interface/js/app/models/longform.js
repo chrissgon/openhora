@@ -230,6 +230,10 @@ export function scheduleWords(schedule) {
 /** The line of a routine's state; an active one says whether its content is still the approved one. @param {RoutineAnswer} r */
 export function stateWords(r) {
   if (r.state === "active") return r.current === false ? "active, but its content changed since you approved it" : "active";
+  if (r.state === "paused" && r.current === false && !r.problem) {
+    return `paused; its content changed since you approved it: resumed, it stops at its next slot (${scheduleWords(r.schedule)}) and asks you to approve the new content`;
+  }
+  if (r.state === "paused") return `paused; resumed, it fires at its next slot (${scheduleWords(r.schedule)}); the slots passed while paused are not made up`;
   /** @type {Record<string, string>} */
   const words = { draft: "draft: not approved", paused: "paused", stopped: "stopped: approve its new content", cancelled: "cancelled" };
   return words[text(r.state)] || text(r.state);
@@ -243,7 +247,8 @@ export function fireWords(fire) {
 
 /**
  * What an approval covers, as the person approves it: the schedule, the flow with its template's hash, the fixed arguments, the skills with their X.Y,
- * the eval image, the model and the consent, the providers. `content` is the service's, shown as it is.
+ * the eval image, the model and the consent, the providers, the project
+ * scripts with their destinations, and the standing instructions (by their file, never their hash). `content` is the service's, shown as it is.
  * @param {Record<string, any> | null | undefined} content
  * @returns {Array<[string, string]>}
  */
@@ -255,6 +260,13 @@ export function contentLines(content) {
   const consent = isObject(c.consent) && c.consent.given ? "given by you for this model" : "not given";
   const schedule = isObject(c.schedule) ? c.schedule : null;
   const window = schedule && schedule.window_seconds ? `, a missed slot is made up for ${schedule.window_seconds} s` : "";
+  const scripts = Array.isArray(c.scripts) ? c.scripts.filter(isObject).map((s) => {
+    const to = Array.isArray(s.destinations) && s.destinations.length ? `sends to ${s.destinations.map(text).join(", ")}` : "sends nowhere";
+    return `${text(s.script)} (${to})`;
+  }).join("; ") : "";
+  const instructions = typeof c.instructions === "string" && c.instructions
+    ? "the project's instructions file as it is now; a change to it stops the routine at its next slot and asks you"
+    : "none; adding an instructions file stops the routine at its next slot and asks you";
   return [
     ["Schedule", `${scheduleWords(schedule)}${window}`],
     ["Flow", `${text(flow.name)}${flow.template_sha256 ? ` (template ${flow.template_sha256})` : ""}`],
@@ -264,6 +276,8 @@ export function contentLines(content) {
     ["Model", text(c.model)],
     ["Consent", consent],
     ["Providers", Array.isArray(c.providers) && c.providers.length ? c.providers.map(text).join(", ") : "none"],
+    ["Scripts", scripts || "none"],
+    ["Standing instructions", instructions],
   ];
 }
 
