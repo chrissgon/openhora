@@ -38,7 +38,8 @@ def rounds_mod():
 
 def _env():
     env = dict(os.environ)
-    env.pop("ANTHROPIC_API_KEY", None)
+    for _k in ("CLAUDE_CONFIG_DIR", "ANTHROPIC_BASE_URL", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_API_KEY", "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX"):
+        env.pop(_k, None)
     return env
 
 
@@ -213,7 +214,8 @@ def stub_cli(tmp_path, monkeypatch):
     (bindir / "claude").write_text(STUB_CLAUDE)
     (bindir / "claude").chmod(0o755)
     monkeypatch.setenv("PATH", f"{bindir}:{os.environ['PATH']}")
-    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    for _k in ("CLAUDE_CONFIG_DIR", "ANTHROPIC_BASE_URL", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_API_KEY", "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX"):
+        monkeypatch.delenv(_k, raising=False)
 
 
 def test_a_stub_round_with_a_fixed_work_folder(tmp_path, monkeypatch, stub_cli):
@@ -255,7 +257,8 @@ def test_a_stub_round_with_a_fixed_work_folder(tmp_path, monkeypatch, stub_cli):
 def test_fixed_work_dry_run_builds_the_folders_and_moves_them(tmp_path, monkeypatch):
     mod = runner()
     mod.temp_roots = lambda: []
-    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    for _k in ("CLAUDE_CONFIG_DIR", "ANTHROPIC_BASE_URL", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_API_KEY", "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX"):
+        monkeypatch.delenv(_k, raising=False)
     fixed, out = tmp_path / "fix" / "a" / "work", tmp_path / "out"
     monkeypatch.setattr(sys, "argv", ["run_round.py", "--stage", "2", "--label", "base", "--arms", "A", "--fixtures", "f1",
                                       "--rounds", "1,2", "--jobs", "1", "--fixed-work", str(fixed), "--out", str(out), "--dry-run-setup"])
@@ -776,3 +779,91 @@ def test_arm_e_dry_run_with_a_plugin_ref_against_the_real_repository(tmp_path):
     assert list(folders) == ["base-E-f1-1", "workbench"]
     assert (Path(folders["workbench"]) / "adapters/claude-code/build/default").is_dir()
     assert "<!-- workbench:start -->" in (Path(folders["base-E-f1-1"]["work"]) / "AGENTS.md").read_text(encoding="utf-8")
+
+
+# ------------------------------------------------------------------ the child environment (the allow-list)
+
+def test_child_env_is_an_allow_list_and_a_foreign_route_is_refused(monkeypatch):
+    mod = runner("eff_s2_runner_env")
+    for k in mod.ENV_REFUSED:
+        monkeypatch.delenv(k, raising=False)
+    monkeypatch.setenv("CLAUDE_CODE_SOMETHING", "x")
+    monkeypatch.setenv("OPENROUTER_API_KEY", "x")
+    monkeypatch.setenv("GITHUB_TOKEN", "x")
+    monkeypatch.setenv("LC_ALL", "C")
+    env = mod.child_env("/h", WORKBENCH_ROOT="/w", TMPDIR=None)
+    assert env["HOME"] == "/h" and env["DISABLE_AUTOUPDATER"] == "1" and env["WORKBENCH_ROOT"] == "/w" and "TMPDIR" not in env
+    assert env["LC_ALL"] == "C" and "PATH" in env
+    assert not [k for k in env if k.startswith(("CLAUDE", "ANTHROPIC", "OPENROUTER")) or k == "GITHUB_TOKEN"]
+    assert mod.refused_env() == []
+    for k in mod.ENV_REFUSED:
+        monkeypatch.setenv(k, "x")
+    assert sorted(mod.refused_env()) == sorted(mod.ENV_REFUSED)
+    assert set(mod.ENV_REFUSED) == {"CLAUDE_CONFIG_DIR", "ANTHROPIC_BASE_URL", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_API_KEY",
+                                    "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX"}
+
+
+def test_a_pilot_round_call_inherits_no_claude_variable_and_passes_strict_mcp(tmp_path, monkeypatch):
+    mod = runner("eff_s2_runner_call")
+    seen = {}
+
+    def fake(cmd, **kw):
+        seen["cmd"], seen["env"] = cmd, kw["env"]
+        return subprocess.CompletedProcess(cmd, 0, stdout="{}", stderr="")
+
+    monkeypatch.setattr(mod.subprocess, "run", fake)
+    monkeypatch.setenv("CLAUDE_CODE_SOMETHING", "x")
+    monkeypatch.setenv("ANTHROPIC_FOO", "x")
+    home = tmp_path / "h"
+    home.mkdir()
+    mod.claude({"prompt": "p", "uuid": "u", "tmpdir": "/t"}, str(tmp_path), str(home), "E", str(tmp_path / "log"))
+    env = seen["env"]
+    assert not [k for k in env if k.startswith(("CLAUDE", "ANTHROPIC"))]
+    assert env["HOME"] == str(home) and env["TMPDIR"] == "/t" and env["WORKBENCH_ROOT"] and env["DISABLE_AUTOUPDATER"] == "1"
+    assert "--strict-mcp-config" in seen["cmd"]
+
+
+def test_pass_env_rules_and_child_env(monkeypatch):
+    mod = runner("eff_s2_runner_pass")
+    for k in mod.ENV_REFUSED:
+        monkeypatch.delenv(k, raising=False)
+    env = {"CLAUDE_CODE_OAUTH_TOKEN": "t", "ANTHROPIC_BASE_URL": "https://gw.example", "ANTHROPIC_AUTH_TOKEN": "OpenRouter-key",  # security-scan: allow secret-assignment -- a fake value in a test of the pass-through rules
+           "CLAUDE_CODE_X_TOKEN": "t", "ANTHROPIC_API_KEY": "k", "GITHUB_TOKEN": "g"}
+    assert mod.pass_env_problem(["CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_BASE_URL", "CLAUDE_CODE_X_TOKEN"], env) is None
+    assert "openrouter" in mod.pass_env_problem(["ANTHROPIC_AUTH_TOKEN"], env)
+    assert "never passed" in mod.pass_env_problem(["ANTHROPIC_API_KEY"], env)
+    assert "not allowed" in mod.pass_env_problem(["GITHUB_TOKEN"], env)
+    assert "not set" in mod.pass_env_problem(["CLAUDE_CODE_OAUTH_TOKEN"], {})
+    assert mod.refused_env(env, passed=["ANTHROPIC_BASE_URL"]) == ["ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_API_KEY"]
+    assert "ANTHROPIC_API_KEY" in mod.refused_env(env, passed=["ANTHROPIC_API_KEY"])
+    monkeypatch.setenv("CLAUDE_CODE_OAUTH_TOKEN", "t")
+    monkeypatch.setenv("CLAUDE_CODE_OTHER", "x")
+    mod.PASS_ENV[:] = ["CLAUDE_CODE_OAUTH_TOKEN"]
+    child = mod.child_env("/h")
+    assert child["CLAUDE_CODE_OAUTH_TOKEN"] == "t" and "CLAUDE_CODE_OTHER" not in child
+
+
+def test_a_pass_env_run_of_the_pilot_records_names_only_and_a_bad_name_is_refused(tmp_path, monkeypatch):
+    for k in ("CLAUDE_CONFIG_DIR", "ANTHROPIC_BASE_URL", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_API_KEY",
+              "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX"):
+        monkeypatch.delenv(k, raising=False)
+    monkeypatch.setenv("CLAUDE_CODE_OAUTH_TOKEN", "never-in-a-line")
+    r, _ = dry(tmp_path, "--pass-env", "GITHUB_TOKEN")
+    assert r.returncode == 2 and "not allowed" in r.stderr
+    r, _ = dry(tmp_path, "--pass-env", "ANTHROPIC_API_KEY")
+    assert r.returncode == 2
+    r, folders = dry(tmp_path, "--pass-env", "CLAUDE_CODE_OAUTH_TOKEN")
+    assert r.returncode == 0, r.stderr
+
+
+def test_keep_refuses_item_and_base_that_differ_in_passed_env(tmp_path):
+    rm = rounds_mod()
+    assert rm.check(line2(passed_env=["ANTHROPIC_BASE_URL"])) == []
+    assert rm.check(line2(passed_env=["B_X", "A_X"])) != []          # not sorted
+    assert rm.check(line2(passed_env=["secret value"])) != []        # a value is not a name
+    both = keep_lines(passed_env=["ANTHROPIC_BASE_URL"])
+    for l in both:
+        l["passed_env"] = ["ANTHROPIC_BASE_URL"]
+    assert run_keep(tmp_path, both).returncode == 0
+    p = run_keep(tmp_path, keep_lines(passed_env=["ANTHROPIC_BASE_URL"]))   # only the item passed it
+    assert p.returncode == 2 and "passed_env" in p.stderr

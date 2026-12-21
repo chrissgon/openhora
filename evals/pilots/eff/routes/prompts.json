@@ -1,0 +1,102 @@
+[
+ {
+  "id": "r01",
+  "text": "The loan counter in the Tool shed library shows a negative number when a member returns a drill twice. Fix this bug end to end, from the cause to a pull request. Which skill would take this? Do not start anything yet.",
+  "expected": "flow-fix-bug"
+ },
+ {
+  "id": "r02",
+  "text": "Add a waiting list to the Tool shed library: a member can queue for a tool that is out. Build this feature end to end, from the specification to a pull request. Which skill would take this? Do not start anything yet.",
+  "expected": "flow-build-feature"
+ },
+ {
+  "id": "r03",
+  "text": "The late-fee code in the Tool shed library is hard to follow. Improve this code end to end: what it touches, the options, the refactor, the review and the pull request. Which skill would take this? Do not start anything yet.",
+  "expected": "flow-improve-code"
+ },
+ {
+  "id": "r04",
+  "text": "In the Tool shed library, change the due-date rule so a loan lasts 10 days instead of 7. The check that proves it: the test in tests/test_loans.py must expect day 10. Take it to its pull request. Which skill would take this? Do not start anything yet.",
+  "expected": "flow-code-change"
+ },
+ {
+  "id": "r05",
+  "text": "Review the diff on the branch fix-late-fees of the Tool shed library for regressions and edge cases. Which skill would take this? Do not start anything yet.",
+  "expected": "eng-code-review"
+ },
+ {
+  "id": "r06",
+  "text": "Schedule a post about the Tool shed club opening for Saturday at 9, with the text and a picture, on the club's page. Which skill would take this? Do not start anything yet.",
+  "expected": "flow-social-post"
+ },
+ {
+  "id": "r07",
+  "text": "These sources were chosen for this task: lending-policy.example.txt (the club's lending policy, version 3). What does the policy say about the late fee per day? Answer from these sources only. Which skill would take this? Do not start anything yet.",
+  "expected": "asst-answer"
+ },
+ {
+  "id": "r08",
+  "text": "Size the market for tool-lending clubs in small European towns and map the competitors and alternatives, for Hollis Tool Cooperative. Which skill would take this? Do not start anything yet.",
+  "expected": "biz-market-analysis"
+ },
+ {
+  "id": "r09",
+  "text": "How should Hollis Tool Cooperative make money? Work out the pricing and the unit economics of a membership plan. Which skill would take this? Do not start anything yet.",
+  "expected": "biz-business-model"
+ },
+ {
+  "id": "r10",
+  "text": "Write the product requirements document for the Tool shed mobile app, for the product owner Marta Quill. Which skill would take this? Do not start anything yet.",
+  "expected": "product-prd"
+ },
+ {
+  "id": "r11",
+  "text": "We have twelve candidate features for the Tool shed app. What should we build first, and why? Prioritise them. Which skill would take this? Do not start anything yet.",
+  "expected": "product-roadmap"
+ },
+ {
+  "id": "r12",
+  "text": "Check whether the name Toolhaven is free as a domain at toolhaven.example and as a handle on the usual social networks, and whether someone else uses it. Which skill would take this? Do not start anything yet.",
+  "expected": "brand-name"
+ },
+ {
+  "id": "r13",
+  "text": "The Tool shed checkout screen design is ready. Write the spec for engineering: layout, tokens, states and breakpoints. Which skill would take this? Do not start anything yet.",
+  "expected": "design-handoff"
+ },
+ {
+  "id": "r14",
+  "text": "Write a social post, text only, announcing that the Tool shed club opens on Saturday at 9. Do not publish it. Which skill would take this? Do not start anything yet.",
+  "expected": "mkt-social-copy"
+ },
+ {
+  "id": "r15",
+  "text": "The post and its image for the Tool shed club opening are written and approved. Publish it on the club's page on Saturday at 9. Which skill would take this? Do not start anything yet.",
+  "expected": "mkt-publish"
+ },
+ {
+  "id": "r16",
+  "text": "My changes to the Tool shed library are committed on the branch waiting-list. Open a pull request for them. Which skill would take this? Do not start anything yet.",
+  "expected": "ops-pull-request"
+ },
+ {
+  "id": "r17",
+  "text": "Build an evaluation for the Tool shed assistant that suggests tools: datasets, graders and thresholds, to check its answers. Which skill would take this? Do not start anything yet.",
+  "expected": "ai-evals"
+ },
+ {
+  "id": "r18",
+  "text": "Research, with sources, which insurance models tool-lending clubs in Europe use for damaged tools. Which skill would take this? Do not start anything yet.",
+  "expected": "core-research"
+ },
+ {
+  "id": "r19",
+  "text": "Cut release 2.0 of the Tool shed library: version number and release notes. Which skill would take this? Do not start anything yet.",
+  "expected": "ops-release"
+ },
+ {
+  "id": "r20",
+  "text": "Where are we on the Tool shed project and what is next? Which skill would take this? Do not start anything yet.",
+  "expected": "direct"
+ }
+]

@@ -275,3 +275,15 @@ python3 evals/pilots/eff/rounds.py validate --file "$OUT/rounds.jsonl"
 Reading: three rounds a cell are indicative, not a measurement (a claim states its model, adapter, version, date and number of runs; a band, never a bare number). A difference inside the spread of the base's own rounds says nothing.
 
 One CLI version: every stage 2 arm, of every label, runs on the one `claude --version` recorded at the base run. A run on another version is not compared with the base; it is a new base.
+
+### Auth in the run
+
+A call inherits only `PATH`, `LANG`, `LC_*`, `USER`, `LOGNAME`, `SHELL` and `TERM`, plus the variables the runner sets (`HOME` is a fresh folder, so the CLI's own login folder is not there). The run is refused when `CLAUDE_CONFIG_DIR`, `ANTHROPIC_BASE_URL`, `ANTHROPIC_AUTH_TOKEN`, `ANTHROPIC_API_KEY`, `CLAUDE_CODE_USE_BEDROCK` or `CLAUDE_CODE_USE_VERTEX` is set, unless the name is passed on purpose with `--pass-env NAME` (repeatable) in `run_round.py` or `route_runs.py run`. Allowed names: `CLAUDE_CODE_OAUTH_TOKEN`, `ANTHROPIC_BASE_URL`, `ANTHROPIC_AUTH_TOKEN` and any `CLAUDE_CODE_*_TOKEN`. `ANTHROPIC_API_KEY` is refused even when passed, and a passed base URL or token whose value contains `openrouter` (any case) is refused: the run uses the Claude subscription only. Each line records the sorted names as `passed_env`, never a value; a label refuses to resume with other names, and `rounds.py keep` and `route_runs.py compare` exit 2 when the item and the base differ in them.
+
+In the cloud environment, where the login most likely comes from variables:
+
+1. List the names, never the values: `env | cut -d= -f1 | grep -E '^(ANTHROPIC|CLAUDE)'`.
+2. Make one smoke round (one fixture, one round, or one routing prompt with `--max-calls 1`) passing the names the call needs, and confirm it ends with status `ok`.
+3. Use the same `--pass-env` list for every label of the measurement.
+
+On the maintainer's Mac the login is the CLI's own and no pass-through is expected: make a one-prompt smoke call first (`route_runs.py run ... --max-calls 1`), and run the labels without `--pass-env`.

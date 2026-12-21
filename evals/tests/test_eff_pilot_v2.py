@@ -396,7 +396,7 @@ def test_default_rounds_and_models():
 @pytest.mark.parametrize("args,why", [(["--model", "openrouter/deepseek/deepseek-v4.1-flash"], "non-Claude"),
                                        (["--rounds", "6"], "round"), (["--extend-split"], "Sonnet")])
 def test_runner_refuses(tmp_path, args, why):
-    env = {k: v for k, v in os.environ.items() if k != "ANTHROPIC_API_KEY"}
+    env = {k: v for k, v in os.environ.items() if k not in ("CLAUDE_CONFIG_DIR", "ANTHROPIC_BASE_URL", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_API_KEY", "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX")}
     r = subprocess.run([sys.executable, str(EFF / "run_round.py"), "--out", str(tmp_path / "x"), "--fixtures", "v01", *args],
                        capture_output=True, text=True, env=env)
     assert r.returncode == 2 and r.stderr.startswith("refused:"), r.stderr

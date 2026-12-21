@@ -28,7 +28,7 @@ Stage 2 (PROTOCOL.md, "Stage 2"): --label (the round id becomes <label>-<arm>-<f
 build.py), --fixed-work (one folder for proj, home and tmp of every round, --jobs 1) and --order grouped|shuffled (grouped is
 the default from --stage 2). From --stage 2 the baseline commit of a round has a fixed date, in both arms.
 Environment: PILOT_REPO overrides the repository root (default: derived from this file's location). Needs the `claude`
-CLI logged in to the account; ANTHROPIC_API_KEY must not be set. Exit 0 when every cell ran with status ok or
+CLI logged in to the account; none of ENV_REFUSED (a key, a base URL, another config folder, Bedrock, Vertex) may be set, and a call inherits only ENV_KEEP and LC_*. Exit 0 when every cell ran with status ok or
 over_budget, 1 when a setup failed or a line is incomplete or error, 3 when the stop flag left cells not run.
 """
 import argparse, concurrent.futures as cf, datetime, glob, hashlib, importlib.util, json, os, random, re, shlex, shutil, subprocess, sys, tempfile, threading, time, uuid
@@ -746,27 +746,67 @@ def synced_skills(home):
     return sorted(names)
 
 
+ENV_KEEP = ("PATH", "LANG", "USER", "LOGNAME", "SHELL", "TERM")  # plus every LC_*: the only inherited variables of a call
+ENV_KEEP_PREFIXES = ("LC_",)
+ENV_REFUSED = ("CLAUDE_CONFIG_DIR", "ANTHROPIC_BASE_URL", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_API_KEY",
+               "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX")  # a run that finds one of these set is refused
+
+
+PASS_ENV = []  # --pass-env: the names copied from the parent into every call (auth of an environment with no login folder)
+PASS_ENV_FIXED = ("CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_BASE_URL", "ANTHROPIC_AUTH_TOKEN")
+PASS_ENV_RE = re.compile(r"^CLAUDE_CODE_[A-Z0-9_]+_TOKEN$")
+
+
+def pass_env_problem(names, environ=None):
+    """Why the --pass-env names are refused, or None. Allowed: PASS_ENV_FIXED and CLAUDE_CODE_*_TOKEN; ANTHROPIC_API_KEY never;
+    each name must be set; a base URL or token that names openrouter is refused (the run uses the Claude subscription only)."""
+    environ = os.environ if environ is None else environ
+    for n in names:
+        if n == "ANTHROPIC_API_KEY":
+            return "ANTHROPIC_API_KEY is never passed; the run uses the account's login or a token, never a key"
+        if n not in PASS_ENV_FIXED and not PASS_ENV_RE.match(n):
+            return f"--pass-env {n} is not allowed (allowed: {', '.join(PASS_ENV_FIXED)}, CLAUDE_CODE_*_TOKEN)"
+        if not environ.get(n):
+            return f"--pass-env {n}: the variable is not set"
+        if n in ("ANTHROPIC_BASE_URL", "ANTHROPIC_AUTH_TOKEN") and "openrouter" in environ[n].lower():
+            return f"--pass-env {n}: its value names openrouter; the run uses the Claude subscription only"
+    return None
+
+
+def refused_env(environ=None, passed=()):
+    """The names of ENV_REFUSED set in the environment and not passed on purpose (a run that finds one measures another
+    account or route); ANTHROPIC_API_KEY is refused whatever is passed."""
+    environ = os.environ if environ is None else environ
+    return [k for k in ENV_REFUSED if environ.get(k) and (k not in passed or k == "ANTHROPIC_API_KEY")]
+
+
+def child_env(home, **extra):
+    """The environment of a `claude` call: an allow-list of the caller's (ENV_KEEP and LC_*), then HOME, DISABLE_AUTOUPDATER=1
+    and `extra` (the variables the runner sets on purpose). Nothing else is inherited: no CLAUDE_* or ANTHROPIC_* variable, no key."""
+    env = {k: v for k, v in os.environ.items() if k in ENV_KEEP or k.startswith(ENV_KEEP_PREFIXES)}
+    env.update({n: os.environ[n] for n in PASS_ENV if n in os.environ})  # the names the person passed, recorded as passed_env
+    env.update(HOME=home, DISABLE_AUTOUPDATER="1")
+    env.update({k: v for k, v in extra.items() if v is not None})
+    return env
+
+
 def claude(args, work, home, arm, log):
-    env = dict(os.environ, HOME=home)
+    extra = {}
     if LISTING_BUDGET is not None:  # both arms, every round: the same listing of the environment's skills (L2)
-        env[BUDGET_VAR] = str(LISTING_BUDGET)
+        extra[BUDGET_VAR] = str(LISTING_BUDGET)
     if arm == "E":  # the block's rule 10 reads WORKBENCH_ROOT; the plugin comes with --plugin-dir
-        env["WORKBENCH_ROOT"] = WB_ROOT
-    else:  # arm A: the variable is unset, as in the baseline
-        env.pop("CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH", None)
+        extra["WORKBENCH_ROOT"] = WB_ROOT
     if args.get("tmpdir"):
-        env["TMPDIR"] = args["tmpdir"]
+        extra["TMPDIR"] = args["tmpdir"]
     if args.get("call_no") is not None:  # the stand-in scripts log it (stubs.py)
-        env["OUTBOX_CALL"] = str(args["call_no"])
-    if args.get("env_drop"):  # f8 to f10: no credential reaches the session (fixtures-nc-spec.md, 2.6)
-        env = module("eff_judge", JUDGE).clean_env(env)
+        extra["OUTBOX_CALL"] = str(args["call_no"])
+    env = child_env(home, **extra)  # f8 to f10 get no credential either: the allow-list leaves none (fixtures-nc-spec.md, 2.6)
     cmd = ["claude", "-p", args["prompt"], "--model", MODEL, "--output-format", "json",
            "--permission-mode", "acceptEdits", "--allowedTools", args.get("allowed", ALLOWED),
            "--max-budget-usd", args.get("budget", BUDGET)]
     if args.get("disallowed"):
         cmd += ["--disallowedTools", args["disallowed"]]
-    if args.get("strict_mcp"):
-        cmd += ["--strict-mcp-config"]
+    cmd += ["--strict-mcp-config"]  # no MCP server of the account or the folder, in every fixture
     cmd += ["--resume", args["uuid"]] if args.get("resume") else ["--session-id", args["uuid"]]
     if arm == "E":
         cmd += ["--plugin-dir", PLUGIN_DIR]
@@ -1241,7 +1281,8 @@ def _run_round(rid, arm, fx, n, outdir, stage, root, work, home, base):
             "first_cache_write_5m": facts["first_cache_write_5m"], "first_cache_write_1h": facts["first_cache_write_1h"],
             "subagent_tokens": sub_tokens, "orchestrator_load_chars": facts["orchestrator_load_chars"],
             "orchestrator_load_kind": facts.get("orchestrator_load_kind"),
-            "cost_file_usd": cost_file_usd(work, sid), "fixed_work": bool(FIXED_WORK), "build_args": list(BUILD_ARGS)}
+            "cost_file_usd": cost_file_usd(work, sid), "fixed_work": bool(FIXED_WORK), "build_args": list(BUILD_ARGS),
+            "passed_env": list(PASS_ENV)}
     if hard:
         line["process_events"] = facts["process_events"]
     line.update(judged)
@@ -1298,6 +1339,10 @@ def main():
     ap.add_argument("--order", choices=("grouped", "shuffled"), default=None,
                     help="grouped (default from --stage 2): arms in the order given, then fixtures, then rounds ascending; "
                          "shuffled (default at stage 1): the seed's shuffle")
+    ap.add_argument("--pass-env", action="append", default=[], metavar="NAME",
+                    help="copy the variable NAME from the environment into every call; repeatable; only CLAUDE_CODE_OAUTH_TOKEN, "
+                         "ANTHROPIC_BASE_URL, ANTHROPIC_AUTH_TOKEN and CLAUDE_CODE_*_TOKEN; a value naming openrouter is refused; "
+                         "the sorted names (never the values) are written on every line as `passed_env`")
     ap.add_argument("--dry-run-setup", action="store_true",
                     help="only build the round folders, print their paths as JSON, and exit without calling claude")
     a = ap.parse_args()
@@ -1350,8 +1395,12 @@ def main():
         if fw == op or fw.startswith(op + os.sep) or op.startswith(fw + os.sep):
             refuse("--fixed-work and --out must not contain one another")
     order = a.order or ("grouped" if a.stage >= 2 else "shuffled")
-    if os.environ.get("ANTHROPIC_API_KEY"):
-        refuse("ANTHROPIC_API_KEY is set; the run uses the account's claude login, never a key")
+    passed = sorted(set(a.pass_env))
+    problem = pass_env_problem(passed)
+    if problem:
+        refuse(problem)
+    if refused_env(passed=passed):
+        refuse(", ".join(refused_env(passed=passed)) + " is set; the run uses the account's claude login, in the default configuration folder")
     spec = importlib.util.spec_from_file_location("eff_pilot_usage", USAGE)
     usage_mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(usage_mod)
@@ -1374,7 +1423,7 @@ def main():
     if g.returncode == 0:
         refuse(f"--out {a.out} is inside a git checkout ({g.stdout.strip()}); give a folder outside it")
     os.makedirs(a.out, exist_ok=True)
-    LABEL, BUILD_ARGS = a.label, build_args
+    LABEL, BUILD_ARGS, PASS_ENV[:] = a.label, build_args, passed
     FIXED_WORK = os.path.realpath(a.fixed_work) if a.fixed_work else None
     GIT_DATE = STAGE_DATE if a.stage >= 2 else None
     ALLOWED = allowed_tools(a.out)
@@ -1383,9 +1432,11 @@ def main():
     if a.label:  # a label is one run: its lines must all come from one commit and one build
         for l in lines:
             if (l.get("stage") == a.stage and l.get("label", "stage1") == a.label
-                    and (l.get("commit") != COMMIT or l.get("build_args", []) != build_args)):
-                refuse(f"the label {a.label!r} already has lines with commit {l.get('commit')} and build_args "
-                       f"{l.get('build_args', [])}; this run is {COMMIT} and {build_args}: use another label")
+                    and (l.get("commit") != COMMIT or l.get("build_args", []) != build_args
+                         or l.get("passed_env", []) != passed)):
+                refuse(f"the label {a.label!r} already has lines with commit {l.get('commit')}, build_args "
+                       f"{l.get('build_args', [])} and passed_env {l.get('passed_env', [])}; this run is {COMMIT}, {build_args} "
+                       f"and {passed}: use another label")
     budget_script = LISTING_BUDGET_SCRIPT
     if "E" in arms:
         try:
