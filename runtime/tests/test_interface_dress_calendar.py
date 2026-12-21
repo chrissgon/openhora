@@ -45,6 +45,39 @@ def test_the_eight_dresses_keep_their_pixels(tmp_path):
     assert out == PIXELS
 
 
+GEO_RUN = r"""
+import { outsideWith, outsideGeo, DATES } from "@JS@/office/art/decor/scenes.js";
+import { DRESSES } from "@JS@/office/art/decor/dresses.js";
+const out = [];
+for (const bw of [768, 1792]) {
+  const geo = outsideGeo(bw, 464);
+  const inside = (p) => p.x >= geo.BUILDING.x && p.x < geo.BUILDING.x + geo.BUILDING.w && p.y >= geo.BUILDING.y && p.y < geo.BUILDING.y + geo.BUILDING.h;
+  const o = geo.OUTSIDE;
+  const lists = [o.frontTrees, o.lowerTrees, o.pines, o.hedges, o.upperLamps, o.lowerLamps, o.beds, o.umbrellas, [o.sign]];
+  const pieces = lists.flat();
+  const inPicture = [...o.frontTrees, ...o.lowerTrees, ...o.upperLamps, ...o.lowerLamps, ...o.hedges].every((p) => p.x >= 0 && p.x < geo.W && p.y >= 0 && p.y < geo.H);
+  const sizes = [];
+  for (const date of [null, ...DATES]) { const b = outsideWith(date ? DRESSES[date] : null, geo); sizes.push([b.w, b.h]); }
+  out.push({ W: geo.W, H: geo.H, sizes, insideCount: pieces.filter(inside).length, inPicture, trees: o.frontTrees.length, hedges: o.hedges.length });
+}
+console.log(JSON.stringify(out));
+"""
+
+
+@needs_node
+def test_the_outside_surrounds_a_building_of_any_width(tmp_path):
+    out = run_node(tmp_path, GEO_RUN)
+    assert [g["W"] for g in out] == [768 + 640, 1792 + 640]
+    for g in out:
+        assert g["H"] == 464 + 640
+        assert all(size == [g["W"], g["H"]] for size in g["sizes"]), "every date paints a picture of the geometry's size"
+        assert len(g["sizes"]) == 9
+        assert g["insideCount"] == 0, "no piece of the outside stands inside the building"
+        assert g["inPicture"], "every tree, lamp and hedge is inside the picture"
+        assert g["trees"] > 0 and g["hedges"] > 0
+    assert out[1]["hedges"] > out[0]["hedges"], "a wider building has more hedges"
+
+
 # --- the calendar's rules -------------------------------------------------------------------------------------------------------
 
 RULES_RUN = r"""
