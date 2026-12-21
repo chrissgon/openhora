@@ -254,7 +254,7 @@ import { createLeftList } from "@JS@/blocks/left-list.js";
 const calls = [];
 const rec = (name) => (...args) => calls.push([name, ...args]);
 const list = createLeftList({ onBack: rec("back"), onCounter: rec("counter"), onTab: rec("tab"), onSearch: rec("search"), onStateFilter: rec("state"),
-  onProjectFilter: rec("project-filter"), onClear: rec("clear"), onProject: rec("project"), onAgent: rec("agent"), onDecision: rec("decision"), onPlace: rec("place"),
+  onProjectFilter: rec("project-filter"), onClear: rec("clear"), onGroup: rec("group"), onAgent: rec("agent"), onDecision: rec("decision"), onPlace: rec("place"),
   onToggleList: rec("toggle") });
 const card = () => list.el.children[0];
 const head = () => card().children[0];
@@ -406,7 +406,7 @@ import { createLeftList } from "@JS@/blocks/left-list.js";
 const calls = [];
 const rec = (name) => (...args) => calls.push([name, ...args]);
 const list = createLeftList({ onBack: rec("back"), onCounter: rec("counter"), onTab: rec("tab"), onSearch: rec("search"), onStateFilter: rec("state"),
-  onProjectFilter: rec("project-filter"), onClear: rec("clear"), onProject: rec("project"), onAgent: rec("agent"), onDecision: rec("decision"), onPlace: rec("place"),
+  onProjectFilter: rec("project-filter"), onClear: rec("clear"), onGroup: rec("group"), onAgent: rec("agent"), onDecision: rec("decision"), onPlace: rec("place"),
   onToggleList: rec("toggle") });
 list.set({ ...BASE });
 const q = (s) => list.el.querySelector(s);
@@ -481,8 +481,8 @@ def test_every_press_calls_its_handler_and_the_keys_behave(tmp_path):
     # a click opens Places; Right, Left and End ask for Places (the open tab is still Rooms: the screen decides), Home is already Rooms
     assert calls[5:9] == [["tab", "places"], ["tab", "places"], ["tab", "places"], ["tab", "places"]]
     assert calls[9:12] == [["state", "waiting", True], ["state", "working", True], ["project-filter", "harbor-app", True]]
-    assert calls[12:14] == [["agent", "Ada"], ["decision", "Ada"]], "a press on the count opens the oldest decision (agents REQ-61)"
-    assert calls[14:16] == [["project", "harbor-app"], ["toggle"]]
+    assert calls[12:14] == [["agent", "Ada", "northwind-site"], ["decision", "Ada", "northwind-site"]], "a press on the count opens the oldest decision (agents REQ-61); a row gives its project (agents REQ-58)"
+    assert calls[14:16] == [["group", "harbor-app"], ["toggle"]], "a header press asks to open or close its group and nothing else (agents REQ-58)"
     assert o["inputKept"] == [True, True, "ad"]
     assert o["chipKept"] == [True, True, "false"]
     assert o["projectChipKept"] is True
@@ -590,7 +590,7 @@ import { createLeftList } from "@JS@/blocks/left-list.js";
 const HARBOR = { id: "harbor-app", name: "Harbor app", areas: [{ name: "Engineering", agents: [{ name: "Dan", state: "working" }] }], places: [{ key: "dock", name: "Dock board" }] };
 const projects = [NORTHWIND, HARBOR, { id: "atlas-docs", name: "Atlas docs" }];
 const none = () => {};
-const list = createLeftList({ onBack: none, onCounter: none, onTab: none, onSearch: none, onStateFilter: none, onProjectFilter: none, onClear: none, onProject: none,
+const list = createLeftList({ onBack: none, onCounter: none, onTab: none, onSearch: none, onStateFilter: none, onProjectFilter: none, onClear: none, onGroup: none,
   onAgent: none, onDecision: none, onPlace: none, onToggleList: none });
 const view = (changes) => { const r = listView({ ...BASE, projects, ...changes }); return [r.count, r.other, r.groups.map((g) => [g.project.id, g.expanded, g.areas.length])]; };
 list.set({ ...BASE, projects, query: "dan" });
@@ -599,19 +599,25 @@ list.set({ ...BASE, projects, chosen: "atlas-docs" });
 const emptyProject = [list.el.querySelectorAll(".wb-blk-ll-empty").length, list.el.querySelectorAll(".wb-blk-ll-project").length];
 console.log(JSON.stringify({ drawn, emptyProject,
   dan: view({ query: "dan" }), harbor: view({ query: "harbor" }), dock: view({ query: "dock" }), none: view({ chosen: null }),
+  accordion: view({ group: "harbor-app" })[2].map((g) => g.slice(0, 2)), closed: view({ group: null })[2].map((g) => g.slice(0, 2)),
+  cleared: view({ query: "" })[2].map((g) => g.slice(0, 2)),
 }));
 """
 
 
 @needs_node
-def test_a_match_only_in_a_collapsed_project_draws_the_empty_state(tmp_path):
+def test_a_match_in_another_project_shows_that_group_open(tmp_path):
     o = run_node(tmp_path, OTHER_MATCH)
-    # "dan" matches only an agent of Harbor app, a collapsed header: the open project shows nothing, so the tab counts nothing
-    assert o["dan"][0] == 0 and o["harbor"][0] == 0, "the count is the rows of the expanded project, never those of a collapsed one"
-    assert o["dock"][:2] == [0, 0], "the other tab is counted the same way"
-    assert o["drawn"] == [1, 0, "no agent matchesClear search and filters"], "never an expanded project with nothing under it and no message"
-    assert o["none"][0] == 5, "with no project expanded the headers stand for every project the filters leave"
+    # "dan" matches only an agent of Harbor app: while a search is on, every group with a match shows open (agents REQ-58), so no match is hidden
+    assert o["dan"][0] == 1 and o["harbor"][0] == 1, "the count is the rows of the groups the search leaves, open or not by the accordion"
+    assert [g[:2] for g in o["dan"][2]] == [["northwind-site", False], ["harbor-app", True], ["atlas-docs", False]], "only the group with a match opens"
+    assert o["dock"][:2] == [0, 1], "the other tab is counted the same way: Harbor app's Dock board is a place, found though its group is closed"
+    assert o["drawn"][0] == 0 and o["drawn"][1] == 3, "a match in another project is a list, never the empty state"
+    assert o["none"][0] == 5, "with no group open the headers stand for every project the filters leave"
     assert o["emptyProject"] == [0, 3], "a chosen project that holds nothing, with nothing narrowed, keeps the headers: another can be chosen"
+    assert o["accordion"] == [["northwind-site", False], ["harbor-app", True], ["atlas-docs", False]], "the group named opens, and only it"
+    assert o["closed"] == [["northwind-site", False], ["harbor-app", False], ["atlas-docs", False]], "the group open can be closed, so none is open"
+    assert o["cleared"] == [["northwind-site", True], ["harbor-app", False], ["atlas-docs", False]], "the accordion returns when the search is cleared"
 
 
 FOCUS_PROJECT = r"""
@@ -622,22 +628,25 @@ const HARBOR = { id: "harbor-app", name: "Harbor app", areas: [{ name: "Engineer
 const projects = [NORTHWIND, HARBOR, { id: "atlas-docs", name: "Atlas docs" }];
 let model = { ...BASE, projects };
 const none = () => {};
-// the screen keeps the chosen project: a press on a header chooses it and draws the list again, the chosen project first
+// the screen keeps the open group: a press on a header opens it and draws the list again; a row of Harbor app chooses it, so it moves to the top
 const list = createLeftList({ onBack: none, onCounter: none, onTab: none, onSearch: none, onStateFilter: none, onProjectFilter: none, onClear: none,
-  onProject: (id) => { model = { ...model, chosen: id }; list.set(model); }, onAgent: none, onDecision: none, onPlace: none, onToggleList: none });
+  onGroup: (id) => { model = { ...model, group: id }; list.set(model); },
+  onAgent: (name, id) => { model = { ...model, chosen: id, group: id }; list.set(model); }, onDecision: none, onPlace: none, onToggleList: none });
 list.set(model);
 const header = (name) => Array.from(list.el.querySelectorAll(".wb-blk-ll-project")).find((n) => n.textContent === name);
 const harbor = header("Harbor app");
 harbor.focus();
 harbor.click();
 const now = document.activeElement;
-const focused = [now.textContent, now.attrs["data-key"], list.el.contains(now), now !== harbor];
+const focused = [now.textContent, now.attrs["data-key"], list.el.contains(now), now.attrs["aria-expanded"], model.chosen];
 const row = list.el.querySelector(".wb-blk-ll-row").attrs["data-key"];
+list.el.querySelector(".wb-blk-ll-row").click();
+const moved = [model.chosen, model.group, Array.from(list.el.querySelectorAll(".wb-blk-ll-project")).map((n) => n.textContent)];
 const atlas = header("Atlas docs");
 atlas.focus();
-list.set({ ...model, chosen: "atlas-docs" });
+list.set({ ...model, chosen: "atlas-docs", group: "atlas-docs" });
 console.log(JSON.stringify({
-  focused,
+  focused, moved,
   atlas: [document.activeElement.textContent, document.activeElement.attrs["aria-expanded"]],
   keys: Array.from(list.el.querySelectorAll("[data-key]")).map((n) => n.attrs["data-key"]),
   row,
@@ -648,7 +657,8 @@ console.log(JSON.stringify({
 @needs_node
 def test_a_pressed_project_header_keeps_the_focus_when_it_moves_to_the_top(tmp_path):
     o = run_node(tmp_path, FOCUS_PROJECT)
-    assert o["focused"] == ["Harbor app", "project:harbor-app", True, True], "the focus follows the pressed header to its new place, by its key"
+    assert o["focused"] == ["Harbor app", "project:harbor-app", True, "true", "northwind-site"], "a header press opens its group, keeps the focus on it and chooses nothing (agents REQ-58)"
+    assert o["moved"][:2] == ["harbor-app", "harbor-app"] and o["moved"][2][0] == "Harbor app", "a row of the open group chooses its project, which moves to the top"
     assert o["atlas"] == ["Atlas docs", "true"]
     assert o["keys"] == ["project:atlas-docs", "project:northwind-site", "project:harbor-app"]
     assert o["row"] == "agent:harbor-app/Dan", "an agent row's key: its project and its id (the name when no id is given)"

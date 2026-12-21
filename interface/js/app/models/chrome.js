@@ -83,7 +83,8 @@ import { agentHash, controlHash, objectHash, OBJECT_RULES } from "../routes.js";
  * The page's own memory the chrome needs, kept by the shell for the session (agents REQ-86, ASSUMPTION-6: in memory, never in storage).
  * `selected`: the service name of the agent whose drawer is open (the route's agent). `follow`: the request the person chose to follow in the chosen project. `baseline`: the decision keys (`decisionKey`) open when the page loaded, which
  * raise no toast (decisions NFR-4: a toast is a decision that opened after the page loaded). `closed`: the decision keys whose toast the person closed.
- * @typedef {{ tab?: Tab, query?: string, stateFilters?: string[], projectFilters?: string[], open?: boolean, selected?: string | null, inboxOpen?: boolean,
+ * `group`: the project whose group is open in the list's accordion (agents REQ-58), null for none; not given, the chosen project's.
+ * @typedef {{ tab?: Tab, query?: string, stateFilters?: string[], projectFilters?: string[], group?: string | null, open?: boolean, selected?: string | null, inboxOpen?: boolean,
  *   follow?: number | null, baseline?: Iterable<string>, closed?: Iterable<string>, shifted?: boolean }} ChromeMemory
  */
 
@@ -636,7 +637,7 @@ export function chromeOf({ projects, reads = {}, chosen = null, memory = {}, pre
   const list = {
     state: !projects || (entry && (!own || !own.agents)) ? "loading" : "ready", open: memory.open !== false, tab: memory.tab || "rooms",
     query: memory.query || "", stateFilters: [...(memory.stateFilters || [])], projectFilters: [...(memory.projectFilters || [])],
-    projects: listProjects, chosen: selected, counters: entry ? countersOf(own, accepted) : null,
+    projects: listProjects, chosen: selected, ...(memory.group !== undefined ? { group: memory.group } : {}), counters: entry ? countersOf(own, accepted) : null,
     selected: memory.selected ? shownName(memory.selected) : null,
   };
   const follow = entry ? followOf(own, memory.follow, accepted) : followOf(undefined, null);

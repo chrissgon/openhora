@@ -599,6 +599,72 @@ console.log(JSON.stringify({ fresh, building, back, P, Q: second.id }));
     assert [fig for _, fig in back["figs"]] == [str(building["counters"][k]) for k in ("rooms", "agents", "working")]
 
 
+@needs_node
+def test_the_lists_project_headers_are_an_accordion_and_a_row_picks_its_project_in_one_press(tmp_path):
+    out = node(tmp_path, prelude("#/") + r"""
+const second = { ...structuredClone(ANSWERS.projects.projects[0]), id: "1".repeat(12), name: "second" };
+ANSWERS.projects.projects.push(second);
+const P = ANSWERS.projects.projects[0].id;
+const Q = second.id;
+// the Control room route mounts the control room, whose reads the stand-in client does not hold: empty answers stand in for them
+for (const name of ["skills", "connections", "importedSkills", "interpreterStatus", "chainHolding", "devices", "runs"]) api[name] = api[name] || (async () => ({}));
+const sel = ".wb-scr-list ";
+const headers = () => all(root, sel + ".wb-blk-ll-project");
+const header = (id) => headers().find((n) => n.attrs["data-key"] === "project:" + id);
+const open = () => headers().filter((n) => n.attrs["aria-expanded"] === "true").map((n) => n.attrs["data-key"]);
+const out = {};
+app.start();
+await settle();
+out.city = [app.state().chrome.list.group, open()];
+// a header press opens its group and does nothing else: no route change, no project chosen
+const hash0 = win.location.hash;
+header(Q).click(); await settle();
+out.openQ = [win.location.hash === hash0, app.state().chrome.list.chosen, app.state().chrome.list.group, open(), header(Q).attrs["aria-controls"] !== undefined,
+  all(root, sel + ".wb-blk-ll-group").some((g) => g.attrs.id === header(Q).attrs["aria-controls"])];
+header(P).click(); await settle();
+out.openP = [win.location.hash === hash0, open()];
+header(P).click(); await settle();
+out.noneOpen = [open(), all(root, sel + ".wb-blk-ll-row").length];
+// a row of another project's group picks that project and opens the agent's drawer, in one press
+header(Q).click(); await settle();
+all(root, sel + ".wb-blk-ll-row")[0].click(); await settle();
+out.row = [win.location.hash.startsWith("#/p/" + Q + "/agent/"), app.state().chrome.list.chosen, open()];
+// the shown project changing by the building route opens its group in place of the one open
+header(P).click(); await settle();
+out.pressed = open();
+app.go(routes.buildingHash(P)); await settle();
+out.switched = [app.state().chrome.list.chosen, open()];
+app.go(routes.buildingHash(Q)); await settle();
+out.switchedBack = open();
+// a Places row of another project's group picks that project and opens the place's route
+all(root, sel + "[role=tab]").find((t) => t.textContent.startsWith("Places")).click(); await settle();
+header(P).click(); await settle();
+const place = all(root, sel + ".wb-blk-ll-place").find((n) => n.textContent === "Control room");
+place.click(); await settle();
+out.place = [win.location.hash.startsWith("#/p/" + P + "/"), win.location.hash !== "#/p/" + P, app.state().chrome.list.chosen, open()];
+// the search opens every group with a match, and the accordion comes back when it is cleared
+const input = one(sel + "input");
+input.value = "e"; input.listeners.input.forEach((fn) => fn({})); await settle();
+out.search = [open().length, all(root, sel + ".wb-blk-ll-project").length];
+input.value = ""; input.listeners.input.forEach((fn) => fn({})); await settle();
+out.cleared = open();
+console.log(JSON.stringify({ ...out, P, Q }));
+""")
+    P, Q = out["P"], out["Q"]
+    assert out["city"] == [None, []], "on the city no project is shown, so no group is open"
+    assert out["openQ"][:3] == [True, None, Q] and out["openQ"][3] == [f"project:{Q}"] and out["openQ"][4:] == [True, True], \
+        "a header press opens its group, controls it, and changes neither the route nor the shown project (agents REQ-58)"
+    assert out["openP"] == [True, [f"project:{P}"]], "opening a group closes the one open before"
+    assert out["noneOpen"] == [[], 0], "the open group can be closed so that none is open"
+    assert out["row"] == [True, Q, [f"project:{Q}"]], "an agent row of another group makes its project the shown one and opens the drawer, in one press"
+    assert out["pressed"] == [f"project:{P}"], "a header press on the shown project's other group moves the open group only"
+    assert out["switched"] == [P, [f"project:{P}"]], "the shown project changing opens its group in place of the open one"
+    assert out["switchedBack"] == [f"project:{Q}"]
+    assert out["place"][0] and out["place"][2:] == [P, [f"project:{P}"]], "a Places row of another group picks its project and opens its route in one press"
+    assert out["search"][0] >= 1, "while the search is on every group with a match shows open"
+    assert out["cleared"] == [f"project:{P}"], "the accordion returns when the search is cleared, with the group that was open"
+
+
 # --- the entry gate's mount ----------------------------------------------------------------------------------------------------------------------
 
 
