@@ -294,7 +294,7 @@ def test_the_gallery_draws_every_state_of_the_board(tmp_path):
     assert [s for s in EXPECTED_STATES if s.startswith("ub-06/")] == STATES
     o = run_node(tmp_path, GALLERY.replace("@DEMO@", (INTERFACE / "demo").as_uri()))
     assert o["title"] == "UB-06 · Toasts"
-    group = ["Zoom out", "Zoom in", "Fit", "Edit the office"]
+    group = ["Zoom out", "Zoom in", "Fit the world", "Edit the office"]
     for mode in ("wb-gal-dark", "wb-gal-light"):
         cells = {c["state"]: c for c in o["cells"][mode]}
         assert list(cells) == STATES

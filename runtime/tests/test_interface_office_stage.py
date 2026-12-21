@@ -177,7 +177,7 @@ def test_reduced_motion_stands_every_figure_still_and_never_starts_the_loop(tmp_
 
 def test_the_stage_has_no_timer_and_no_dom():
     banned = ["setInterval", "setTimeout", "Date.now", "new Date(", "document", "window", "requestAnimationFrame"]
-    for name in ("stage.js", "loop.js", "poses.js"):
+    for name in ("stage.js", "loop.js", "poses.js", "camera.js", "viewport.js", "camera-control.js"):
         text = strip_js((OFFICE / name).read_text(encoding="utf-8"))
         for word in banned:
             assert word not in text, f"{name} holds {word}"

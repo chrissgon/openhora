@@ -16,10 +16,12 @@
 // in the follow bar's place. On a phone the states are the phone layout's (SCREEN-26), so this screen's phone frame draws the model as ready.
 
 import { h } from "../dom.js";
-import { artCanvas } from "../blocks/pixel-art.js";
+import { artCanvas, rescaleArt } from "../blocks/pixel-art.js";
 import { createFigure } from "../blocks/world-figure.js";
 import { createOwl } from "../blocks/world-owl.js";
 import { createStage } from "../office/stage.js";
+import { createCameraControl } from "../office/camera-control.js";
+import { attachInput, keyAction } from "../blocks/world-input.js";
 import { createMover, createWander } from "../office/walk.js";
 import { createOwlTrips } from "../office/owl-trips.js";
 import { createHandovers } from "../office/handovers.js";
@@ -58,7 +60,7 @@ import { createDesktopFrame, createPhoneFrame } from "./frame.js";
 
 /**
  * A room: its twin entry, and its tab where the camera shows its top edge (`at`, in art pixels; null when the camera does not show it).
- * @typedef {{ id: string, name: string, agents: number, waiting?: boolean, opens?: boolean, at: Point | null }} WorldRoom
+ * @typedef {{ id: string, name: string, agents: number, waiting?: boolean, opens?: boolean, at: Point | null, size?: { w: number, h: number } }} WorldRoom
  */
 
 /**
@@ -80,11 +82,12 @@ import { createDesktopFrame, createPhoneFrame } from "./frame.js";
  * The building's model: the project it belongs to, the date it is dressed for, the scale and camera of the art, its rooms and figures in the default
  * layout's order (each room, then its figures), the bubble setting, the captions of the art it lacks and the dashed markers where a part the building
  * lacks would stand (the area rooms of a project with no area agent), in art pixels.
- * @typedef {{ project: string, dress: Dress | null, scale: 2 | 3 | 4, camera: Camera, rooms: WorldRoom[], figures: WorldFigure[], setting: BubbleSetting,
+ * @typedef {{ project: string, dress: Dress | null, scale: 2 | 3 | 4, camera?: Camera, building?: { x: number, y: number, w: number, h: number }, rooms: WorldRoom[], figures: WorldFigure[], setting: BubbleSetting,
  *   notes?: WorldNote[], markers?: Point[], plan?: import("../office/building/plan.js").Plan, notDrawn?: number, origin?: Point,
  *   cells?: import("../office/building/cells.js").Cells, idle?: Point[], seed?: string,
  *   handovers?: { id: number, from: string, to: string, carrying: "envelope" | "box" }[] }} BuildingWorld
- * `plan` is the interior the world was made from (a hand-made world has none); `notDrawn` is the number of agents the picture left out past its cap. The
+ * `camera` is the boards' fixed first frame; the live page leaves it out and starts at the overview. `building` is the building in art pixels (the whole art
+ * when left out). `plan` is the interior the world was made from (a hand-made world has none); `notDrawn` is the number of agents the picture left out past its cap. The
  * walking fields are optional like the plan (a hand-made world has none, and then nobody walks): `origin` is the building's top left corner in the picture,
  * `cells` the plan's walk cells, `idle` the break room's idle spots as figure points (the wander's) and `seed` the project's id (the wander's random source).
  * `handovers` are today's newest messages between agents (the feed day read), which the senders walk (WP-4).
@@ -158,6 +161,39 @@ export function createBuildingWorld({ layout, paint, handlers = {}, clock = brow
     },
   });
   const twinBox = placeAt(h("div", { class: "wb-scr-03-twin" }, twin.el), TWIN_AT[layout].x, TWIN_AT[layout].y);
+  // the camera's layer (WP-7): the art and every piece placed over it move together; the twin list stays outside it
+  const cam = h("div", { class: "wb-scr-03-cam" });
+  el.replaceChildren(cam, twinBox);
+
+  /** the focus is on the world (its figures and tabs, not the twin list) or nowhere */
+  const panScope = (/** @type {any} */ target) => {
+    if (!target || target.tagName === "BODY" || target.tagName === "HTML") return true;
+    if (twinBox.contains(target)) return false;
+    return target === el || el.contains(target);
+  };
+  /** @type {() => import("../office/camera-control.js").Measure | null} the frame's measure; none until a mount gives one */
+  let measure = () => null;
+  /** @type {string | null} the agent whose drawer is open (the mount says) */
+  let selected = null;
+  let pendingMoveIn = false;
+  const control = createCameraControl({
+    minZoom: layout === "phone" ? 0.5 : 1,   // the phone's one extra level, 1/2, so that the fit shows the whole building (maintainer, 2026-12-21)
+    now: clock.now,
+    reduced: clock.reduced,
+    apply: (t) => {
+      cam.style.setProperty("--wb-cam-x", `${t.ox}px`);
+      cam.style.setProperty("--wb-cam-y", `${t.oy}px`);
+      cam.style.setProperty("--wb-cam-s", String(t.scale));
+    },
+    rezoom: () => { if (lastWorld) draw(); },
+    marked: () => { if (lastWorld) draw(); },
+    frames: () => stage.glide(),
+    remeasure: () => control.measure(measure()),
+    figures: () => /** @type {any} */ (stage.actors),
+    footOf: (f) => { const a = anchorOf(/** @type {any} */ (f)); return { x: f.at.x + a.x, y: f.at.y + a.y }; },
+    selected: () => selected,
+  });
+  const measureNow = () => measure();
   /** @type {Map<string, Pixels>} */
   const painted = new Map();
   /** the key painted before the current one: the two pictures kept (a dress changes at midnight, a plan with the agents) */
@@ -171,6 +207,7 @@ export function createBuildingWorld({ layout, paint, handlers = {}, clock = brow
   let handovers = createHandovers({ anchorOf });
   /** the world last drawn: the wing reads its owl's oldest card from it @type {BuildingWorld | null} */
   let lastWorld = null;
+  let lastPlanKey = "";
   /** @param {string} id */
   const wing = (id) => {
     const owl = lastWorld && lastWorld.figures.find((f) => f.id === id);
@@ -192,10 +229,10 @@ export function createBuildingWorld({ layout, paint, handlers = {}, clock = brow
     },
     makeFigure: (cast) => {
       if (cast.kind === "owl") {
-        const owl = createOwl({ onOpen: () => onAgent(cast.id), onWing: () => wing(cast.id), onFocusLost: () => el.focus() });
+        const owl = createOwl({ onOpen: () => { control.guard(cast.id); onAgent(cast.id); }, onWing: () => wing(cast.id), onFocusLost: () => el.focus() });
         return { el: owl.el, set: owl.set, setFrame: owl.setFrame };
       }
-      const made = createFigure({ onOpen: () => onAgent(cast.id), onFollow: () => onFollow(cast.id) });
+      const made = createFigure({ onOpen: () => { control.guard(cast.id); onAgent(cast.id); }, onFollow: () => {} });
       made.el.setAttribute("data-agent", cast.id);
       return { el: made.el, set: (model) => made.set(/** @type {import("../blocks/world-figure.js").FigureModel} */ (model)), setFrame: made.setFrame };
     },
@@ -208,16 +245,46 @@ export function createBuildingWorld({ layout, paint, handlers = {}, clock = brow
       const c = handovers.tick(actors, now, clock.reduced());
       return a || b || c;
     },
+    camera: (actors, now) => control.tick(/** @type {any} */ (actors), now),
     view: { scale: 2, origin: { x: 0, y: 0 } },
   });
-  /** the art element, kept while its dress, scale and camera stay the same */
+  /** the room a world point stands in (input.ts's pick, for a room: index.ts:197-198) @param {{ x: number, y: number }} w */
+  const roomAt = (w) => {
+    const room = lastWorld && lastWorld.rooms.find((r) => r.at && r.size && w.x >= r.at.x && w.x < r.at.x + r.size.w && w.y >= r.at.y && w.y < r.at.y + r.size.h);
+    return room ? room : null;
+  };
+  /** @param {{ at?: Point | null, size?: { w: number, h: number } }} room */
+  const rectOf = (room) => ({ x: /** @type {Point} */ (room.at).x, y: /** @type {Point} */ (room.at).y, w: /** @type {any} */ (room.size).w, h: /** @type {any} */ (room.size).h });
+  const detachInput = attachInput(el, control.input, {
+    // the twin list is the keyboard route and scrolls by itself: no drag, wheel or double-click of the camera starts in it (review minor 11)
+    ignore: (target) => twinBox.contains(/** @type {any} */ (target)),
+    // a figure by the element it holds; else the room under the point (index.ts:183-199)
+    pick: (e, at) => {
+      if (twinBox.contains(/** @type {any} */ (e.target))) return null;
+      for (const a of stage.actors.values()) if (a.figure.el.contains(/** @type {any} */ (e.target))) return { type: "agent", id: a.id };
+      const room = roomAt(control.camera.screenToWorld(at.x, at.y));
+      return room ? { type: "room", id: room.id } : null;
+    },
+    click: () => {},                                   // the figures and the tabs click by themselves
+    doubleClick: (hit) => {                            // index.ts:226-232
+      if (hit && hit.type === "agent") { control.focusAgent(hit.id, { follow: true }); onFollow(hit.id); }
+      else if (hit && hit.type === "room") { const room = lastWorld && lastWorld.rooms.find((r) => r.id === hit.id); if (room && room.at && room.size) control.focusRoom(rectOf(room)); }
+    },
+    hover: () => {},
+    interact: () => control.interact(),
+    overview: () => control.fit(),
+    zoomStep: (steps, sx, sy) => control.zoomStep(steps, sx, sy),
+  }, { now: clock.now });
+  /** the art element, kept while its dress and plan stay the same (the dress-and-plan key) */
   let artKey = "";
   /** @type {HTMLElement | null} */
   let artEl = null;
-  let viewKey = "";
+  let viewZoom = 0;
 
   /** @param {BuildingWorld} world */
   function set(world) {
+    // the layer is back if a clear or a caller took it out (review B1)
+    if (!el.contains(cam)) el.replaceChildren(cam, twinBox);
     if (world.cells && world.origin && world.plan && world.plan.key !== gridKey) {
       gridKey = world.plan.key;
       walk.setGrid(world.cells, world.origin);
@@ -233,26 +300,51 @@ export function createBuildingWorld({ layout, paint, handlers = {}, clock = brow
       wander = createWander({ seed, spots: world.idle || [] });
     }
     const dressKey = world.dress || "plain";
-    const key = `${dressKey}|${world.plan ? world.plan.key : "none"}`;
+    const planKey = world.plan ? world.plan.key : "none";
+    const key = `${dressKey}|${planKey}`;
     if (!painted.has(key)) painted.set(key, paint(world.dress, world.plan));
     if (key !== currentKey) {
       lastKey = currentKey;
       currentKey = key;
       for (const k of [...painted.keys()]) if (k !== currentKey && k !== lastKey) painted.delete(k);
     }
-    const camera = world.camera[layout];
-    const at = (/** @type {Point} */ p) => ({ x: camera.x + p.x * world.scale, y: camera.y + p.y * world.scale });
-    const nextArtKey = `${key}@${world.scale}@${camera.x},${camera.y}`;
-    if (!artEl || nextArtKey !== artKey) {
-      artKey = nextArtKey;
-      artEl = placeAt(h("div", { class: "wb-scr-03-art", "data-dress": dressKey }, artCanvas(/** @type {Pixels} */ (painted.get(key)), world.scale)), camera.x, camera.y);
+    const buf = /** @type {Pixels} */ (painted.get(currentKey));
+    const building = world.building || { x: 0, y: 0, w: buf.w, h: buf.h };
+    // another project starts its camera over; the same project with another plan keeps the person's view (decision 5, review M5)
+    const fresh = !lastWorld || world.seed !== lastWorld.seed || world.project !== lastWorld.project;
+    const replanned = !fresh && planKey !== lastPlanKey;
+    lastWorld = world;
+    lastPlanKey = planKey;
+    if (fresh) {
+      const given = world.camera ? { zoom: world.scale, ox: world.camera[layout].x, oy: world.camera[layout].y } : null;
+      control.measure(measureNow());
+      control.start(building, given, world.scale);
+      if (pendingMoveIn) { pendingMoveIn = false; control.moveIn(); }
+    } else if (replanned) {
+      control.replan(building);
     }
-    const art = artEl;
-    const nextViewKey = `${world.scale}@${camera.x},${camera.y}`;
-    if (nextViewKey !== viewKey) {
-      viewKey = nextViewKey;
-      stage.setView({ scale: world.scale, origin: { x: camera.x, y: camera.y } });
+    draw();
+    trips.see(world.figures.find((f) => f.kind === "owl")?.deliveries);
+    handovers.see(world.handovers);
+    twin.set({ title: world.project, entries: twinEntries(world) });
+    el.setAttribute("aria-label", `${world.project}, the building`);
+  }
+
+  /** Place the art and every piece at the camera's whole zoom into the layer (the pieces are in art pixels times the zoom). */
+  function draw() {
+    const world = /** @type {BuildingWorld} */ (lastWorld);
+    const lv = control.level();
+    const z = (Number.isInteger(lv) && lv >= 1) || (lv === 0.5 && layout === "phone") ? lv : viewZoom || world.scale;   // a fraction never reaches the art (WP-7 review B1)
+    const at = (/** @type {Point} */ p) => ({ x: p.x * z, y: p.y * z });
+    const dressKey = world.dress || "plain";
+    if (!artEl || artKey !== currentKey) {
+      artKey = currentKey;
+      artEl = placeAt(h("div", { class: "wb-scr-03-art", "data-dress": dressKey }, artCanvas(/** @type {Pixels} */ (painted.get(currentKey)), z)), 0, 0);
+    } else {
+      rescaleArt(/** @type {HTMLCanvasElement} */ (/** @type {unknown} */ (artEl.children[0])), z);
     }
+    if (viewZoom !== z) { viewZoom = z; stage.setView({ scale: z, origin: { x: 0, y: 0 } }); }
+    const followed = control.following();
 
     const tabs = world.rooms.filter((room) => room.at).map((room) => {
       const opens = room.opens !== false;
@@ -261,7 +353,8 @@ export function createBuildingWorld({ layout, paint, handlers = {}, clock = brow
       tab.setAttribute("data-room", room.id);
       if (opens) {
         tab.setAttribute("title", boardHint(room.name));
-        tab.addEventListener("click", () => onRoom(room.id));
+        // a double click frames the room and opens no board (as world-figure.js's figure)
+        tab.addEventListener("click", (/** @type {MouseEvent} */ event) => { if (!(event && event.detail > 1)) onRoom(room.id); });
       }
       return tab;
     });
@@ -273,24 +366,21 @@ export function createBuildingWorld({ layout, paint, handlers = {}, clock = brow
       const drawn = /** @type {FigureFrame & { at: Point, wander?: boolean }} */ (figure.drawn);
       if (figure.kind === "owl") {
         return { id: figure.id, kind: /** @type {"owl"} */ ("owl"), pose: drawn.pose, at: drawn.at,
-          model: { frame: figure.decisions ? "raise" : "idle", scale: world.scale, decisions: figure.decisions || 0 }, ...(figure.reach ? { reach: figure.reach } : {}) };
+          model: { frame: figure.decisions ? "raise" : "idle", scale: z, decisions: figure.decisions || 0, marked: figure.id === followed }, ...(figure.reach ? { reach: figure.reach } : {}) };
       }
       const look = /** @type {Appearance} */ (figure.look);
       return { id: figure.id, kind: /** @type {"agent"} */ ("agent"), pose: drawn.pose, at: drawn.at, wander: Boolean(drawn.wander),
         model: { name: figure.name, state: figure.state, look, step: figure.step || null, pose: drawn.pose, dir: drawn.dir,
-          held: drawn.held, seated: drawn.seated, scale: world.scale, setting: world.setting, costume: figure.costume ?? null } };
+          held: drawn.held, seated: drawn.seated, scale: z, setting: world.setting, costume: figure.costume ?? null, marked: figure.id === followed } };
     });
     const figures = stage.sync(casts);
-    lastWorld = world;
-    trips.see(world.figures.find((f) => f.kind === "owl")?.deliveries);
-    handovers.see(world.handovers);
 
     const notes = (world.notes || []).map((note) => {
       const point = at(note.at);
       // a gap is sized by an empty canvas inside its 1 px dashed border (the canvas's own width and height attributes: the script writes no size to a
       // style), so that the whole place is the missing art's size; the caption is laid over it
       const size = note.size;
-      const inner = (/** @type {number} */ n) => Math.max(0, Math.round(n * world.scale) - 2);
+      const inner = (/** @type {number} */ n) => Math.max(0, Math.round(n * z) - 2);
       const sizer = size ? h("canvas", { class: "wb-scr-03-sizer", width: inner(size.w), height: inner(size.h), "aria-hidden": "true" }) : null;
       const caption = size ? h("div", { class: "wb-scr-03-caption" }, missingArt(note.text)) : missingArt(note.text);
       const box = h("div", { class: size ? "wb-scr-03-gap" : "wb-scr-03-note" }, sizer, caption);
@@ -303,13 +393,49 @@ export function createBuildingWorld({ layout, paint, handlers = {}, clock = brow
       return placeAt(marker(), point.x, point.y);
     });
 
-    twin.set({ title: world.project, entries: twinEntries(world) });
-    el.setAttribute("aria-label", `${world.project}, the building`);
-    el.replaceChildren(art, ...tabs, ...figures, ...notes, ...markers, twinBox);
+    cam.replaceChildren(/** @type {HTMLElement} */ (artEl), ...tabs, ...figures, ...notes, ...markers);
   }
 
   /** `stage` is the scene's actors and counts, for a test that watches a figure walk */
-  const made = { el, set, stage: { actors: stage.actors, stats: stage.stats }, wake: () => stage.wake(), dispose: () => stage.dispose() };
+  const made = {
+    el, set, stage: { actors: stage.actors, stats: stage.stats }, wake: () => stage.wake(),
+    dispose: () => { detachInput(); stage.dispose(); },
+    /** the frame's measure (WP-7); measured at once and again by `reframe` */
+    setMeasure: (/** @type {typeof measure} */ fn) => { measure = fn; control.measure(measureNow()); },
+    /** measure again: a resize, a panel, the phone's sheet, the end of a page draw */
+    reframe: () => control.measure(measureNow()),
+    /** no world for this route (the phone before the projects answer, an unknown project): the layer empties and stays attached (review B1) */
+    clear: () => { cam.replaceChildren(); twin.set({ title: "", entries: [] }); lastWorld = null; lastPlanKey = ""; },
+    /** the agent whose drawer is open (ensureVisibleSoon reads it) @param {string | null} id */
+    select: (id) => { selected = id; },
+    zoomBy: (/** @type {number} */ steps) => control.zoomStep(steps),
+    fit: () => control.fit(),
+    follow: (/** @type {string} */ id) => control.focusAgent(id, { follow: true }),
+    unfollow: () => control.unfollow(),
+    following: () => control.following(),
+    /** move to a room by its area key or its name (decision 10); false when there is none @param {string} keyOrName */
+    showRoom: (keyOrName) => {
+      const room = lastWorld && (lastWorld.rooms.find((r) => r.id === keyOrName) || lastWorld.rooms.find((r) => r.name === keyOrName));
+      if (!room || !room.at || !room.size) return false;
+      control.focusRoom(rectOf(room));
+      return true;
+    },
+    /** a key press for the camera (the page's keydown listener, through the mount) @param {any} e @param {unknown} target */
+    key: (e, target) => {
+      const a = keyAction(e, target);
+      if (!a) return null;
+      // the arrows and W, A, S, D are the camera's only with the focus on the world or nowhere (the body): never on a link or button of the drawer, a panel, the list or the twin list (WP-7 review)
+      if ("pan" in a && !panScope(target)) return null;
+      if ("pan" in a) { control.interact(); control.input.panBy(a.pan[0], a.pan[1]); }
+      else if ("zoom" in a) control.zoomStep(a.zoom);
+      else control.fit();
+      if (typeof e.preventDefault === "function") e.preventDefault();
+      return a;
+    },
+    /** the city's move-in at the next first draw, or now */
+    moveIn: () => { if (lastWorld) control.moveIn(); else pendingMoveIn = true; },
+    control,
+  };
   live.set(el, made);
   return made;
 }

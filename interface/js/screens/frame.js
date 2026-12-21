@@ -20,6 +20,7 @@ import { createWorldControls } from "../blocks/world-controls.js";
 import { createFeed } from "../blocks/feed.js";
 import { createPhoneShell } from "../blocks/phone-shell.js";
 import { createPhoneMeters } from "../blocks/phone-spend.js";
+import { computeInsets } from "../office/viewport.js";
 
 /**
  * The world a screen is drawn over. The caller gives it: the screens page passes a plain placeholder, the live page the building (SCREEN-3).
@@ -84,6 +85,17 @@ function phoneHandlers() {
 }
 
 /**
+ * A part's client box, or null where it cannot be measured or is not shown. Our panels do not slide (only `.wb-scr-pworld` has a transition), so boxes are
+ * read with `getBoundingClientRect`, not with the source's `offset*`, which skips Habblaud's own open and close transitions.
+ * @param {Element | null | undefined} node
+ */
+function boxOf(node) {
+  if (!node || /** @type {any} */ (node).hidden || typeof node.getBoundingClientRect !== "function") return null;
+  const b = node.getBoundingClientRect();
+  return b.width > 0 && b.height > 0 ? b : null;
+}
+
+/**
  * The overlay slot: empty, or one node placed in it. `drawer` stands at the right, under the top bar (and the follow bar), left of the rail, above the bottom
  * panel, 380 px wide; `wide` is the same at 700 px; `full` takes the whole area under the top bar; `dialog` dims everything and centres the node; `free` leaves
  * the node where the screen's own stylesheet section puts it (a popover, a bubble, a sheet of its own).
@@ -133,15 +145,19 @@ export function createDesktopFrame({ backdrop, parts = {}, handlers = {}, agentL
   const overlay = overlaySlot();
   if (rail) rail.el.classList.add("is-placed");
 
+  const topWrap = top ? h("div", { class: "wb-scr-top" }, top.el) : null;
+  const followWrap = follow ? h("div", { class: "wb-scr-follow" }, follow.el) : null;
+  const listWrap = list ? h("div", { class: "wb-scr-list" }, list.el) : null;
+  const panelWrap = panel ? h("div", { class: "wb-scr-panel" }, panel.el) : null;
   const el = h("div", { class: "wb-scr-desk" },
     world,
-    top ? h("div", { class: "wb-scr-top" }, top.el) : null,
-    follow ? h("div", { class: "wb-scr-follow" }, follow.el) : null,
-    list ? h("div", { class: "wb-scr-list" }, list.el) : null,
+    topWrap,
+    followWrap,
+    listWrap,
     rail ? rail.el : null,
     toasts ? toasts.el : null,
     controls ? controls.el : null,
-    panel ? h("div", { class: "wb-scr-panel" }, panel.el) : null,
+    panelWrap,
     overlay.el);
   el.classList.toggle("has-follow", Boolean(follow));
   el.classList.toggle("has-panel", Boolean(panel));
@@ -160,7 +176,32 @@ export function createDesktopFrame({ backdrop, parts = {}, handlers = {}, agentL
     life.abort();
   }
 
-  return { el, world, top, follow, list, rail, toasts, controls, panel, overlay: overlay.el, setOverlay: overlay.set, setPanel, signal: life.signal, destroy };
+  return { el, world, top, follow, list, rail, toasts, controls, panel, overlay: overlay.el, setOverlay: overlay.set, setPanel, signal: life.signal, destroy,
+    /**
+     * The world's size and the insets its panels cover (WP-7), as Habblaud's computeInsets reads them: the bars, the list as the side bar, the right column
+     * (rail and world group, always covered at 900 px and more, REQ-9) and an open right-side panel as the drawer, the feed as the feed. Null where nothing
+     * can be measured.
+     * @param {HTMLElement} worldEl
+     */
+    measure: (worldEl) => {
+      const w = boxOf(worldEl);
+      if (!w) return null;
+      const side = overlay.el.classList.contains("is-drawer") || overlay.el.classList.contains("is-wide") ? overlay.el.children[0] : null;
+      const tops = /** @type {DOMRect[]} */ ([boxOf(topWrap), boxOf(followWrap)].filter(Boolean));
+      const listBox = boxOf(listWrap);
+      const rights = /** @type {DOMRect[]} */ ([boxOf(rail ? rail.el : null), boxOf(controls ? controls.el : null), boxOf(side)].filter(Boolean));
+      const feed = boxOf(panelWrap);
+      const g = {
+        vw: w.width, vh: w.height,
+        topBottom: tops.length ? Math.max(...tops.map((b) => b.bottom)) - w.top : 0,
+        sideRight: listBox ? listBox.right - w.left : 0,
+        drawerLeft: rights.length ? Math.min(...rights.map((b) => b.left)) - w.left : w.width,
+        drawerTop: 0, drawerSheet: false,
+        feedOpenH: feed ? feed.height : 0, feedClosedH: feed ? feed.height : 0, feedMargin: feed ? w.bottom - feed.bottom : 0,
+      };
+      return { w: w.width, h: w.height, insets: computeInsets(g, { sidebar: Boolean(listBox), feed: Boolean(feed), drawer: rights.length > 0, narrow: false }) };
+    },
+  };
 }
 
 /**
@@ -369,7 +410,25 @@ export function createPhoneFrame({ backdrop, parts = {}, handlers = {}, agentLoo
   }
 
   return { el, world, shell, follow, list, rail, toasts, panel, overlay: overlay.el, setOverlay: overlay.set, setPhone, showFollow, open, opened: () => opened, meters,
-    onSheetClose, signal: life.signal, destroy };
+    onSheetClose, signal: life.signal, destroy,
+    /**
+     * The world's size and insets on the phone (WP-7, phone REQ-7): the icon bar, the spend row and the follow bar or notice on top; the sheet as
+     * Habblaud's drawer-as-sheet, marked `sheet` (decision 16).
+     * @param {HTMLElement} worldEl
+     */
+    measure: (worldEl) => {
+      const w = boxOf(worldEl);
+      if (!w) return null;
+      const tops = /** @type {DOMRect[]} */ ([boxOf(shell.bar.el), boxOf(shell.spend.el), boxOf(shell.top)].filter(Boolean));
+      const sheet = boxOf(shell.sheet.el);
+      const g = {
+        vw: w.width, vh: w.height,
+        topBottom: tops.length ? Math.max(...tops.map((b) => b.bottom)) - w.top : 0,
+        sideRight: 0, drawerLeft: w.width, drawerTop: sheet ? sheet.top - w.top : w.height, drawerSheet: true,
+        feedOpenH: 0, feedClosedH: 0, feedMargin: 0,
+      };
+      return { w: w.width, h: w.height, insets: computeInsets(g, { sidebar: false, feed: false, drawer: Boolean(sheet), narrow: true }), sheet: true };
+    } };
 }
 
 /**

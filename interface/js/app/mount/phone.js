@@ -7,6 +7,7 @@
 // Costs tab. The world's handlers are the building's (a room's board or panel, an agent's drawer). The mount sends no write.
 
 import { createBuildingWorld } from "../../screens/building_view.js";
+import { modalOpen } from "../../blocks/world-input.js";
 import { createScreen } from "../../screens/phone_layout.js";
 import { agentLook } from "../world.js";
 import { paintPlan } from "../dress.js";
@@ -43,8 +44,16 @@ export function mount(first) {
       ...first.handlers,
       onView: (next) => { view = next; },
       meterHref: () => (ctx.route.project ? controlHash(ctx.route.project, "costs") : "#"),
+      phone: { ...(first.handlers && first.handlers.phone), onZoomIn: () => world?.zoomBy(1), onZoomOut: () => world?.zoomBy(-1), onFit: () => world?.fit(),
+        onSheetPosition: (/** @type {"collapsed" | "half" | "full"} */ p) => { world?.reframe(); first.handlers?.phone?.onSheetPosition?.(p); } },
+      follow: { ...(first.handlers && first.handlers.follow), onRoom: (/** @type {string} */ room) => { world?.showRoom(room); },
+        onStep: (/** @type {{ room: string }} */ step) => { world?.showRoom(step.room); } },
     },
   });
+  // `world` is set by the backdrop inside createScreen, which the type-checker does not see
+  const made0 = /** @type {ReturnType<typeof createBuildingWorld> | null} */ (/** @type {unknown} */ (world));
+  if (made0) made0.setMeasure(() => (screen.frame && screen.frame.measure ? screen.frame.measure(made0.el) : null));
+  if (first.from === "city" && made0) made0.moveIn();
   const held = createProjectReads();
   /** @type {string | null} */
   let drawnModel = null;
@@ -67,16 +76,38 @@ export function mount(first) {
     if (world && worldKey !== drawnWorld) {
       drawnWorld = worldKey;
       if (made.world) world.set(made.world);
-      else world.el.replaceChildren();     // no world read for this route: none drawn, never another project's
+      else world.clear();     // no world read for this route: none drawn, never another project's; the camera's layer stays attached (review B1)
     }
     const modelKey = JSON.stringify(made.model);
     if (modelKey !== drawnModel) { drawnModel = modelKey; screen.set(made.model); }
     const noticeKey = JSON.stringify(made.notice);
     if (screen.frame && noticeKey !== drawnNotice) { drawnNotice = noticeKey; screen.frame.shell.setNotice(made.notice); }
+    if (world) { world.select(next.route.name === "agent" ? next.route.agent || null : null); world.reframe(); }
     // a view whose host came late, or returned from away, starts its loops again
     if (world) world.wake();
   }
 
   // disposed, the frame's listeners leave the document with it (the page builds a new frame per base)
-  return { el: screen.el, frame: screen.frame, update, dispose() { held.release(); if (screen.frame) screen.frame.destroy(); } };
+  return {
+    el: screen.el, frame: screen.frame, update,
+    dispose() { if (world) world.dispose(); held.release(); if (screen.frame) screen.frame.destroy(); },
+    layers: () => (world && world.following() !== null ? [{ kind: "follow" }] : []),
+    escape: (/** @type {{ step: string }} */ step) => (step.step === "follow" && world ? world.unfollow() : false),
+    camera: {
+      follow: (/** @type {string} */ agent) => world?.follow(agent),
+      // F follows the agent whose drawer is open (REQ-8, not Habblaud's); every other key is keyAction's
+      key: (/** @type {any} */ e, /** @type {unknown} */ target) => {
+        const t = /** @type {any} */ (target);
+        const typing = t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName || ""));
+        if ((e.key === "f" || e.key === "F") && !typing && !e.ctrlKey && !e.metaKey && !e.altKey && !modalOpen(t || null)) {
+          if (ctx.route.name !== "agent" || !ctx.route.agent || !world) return null;
+          world.follow(ctx.route.agent);
+          return { follow: ctx.route.agent };
+        }
+        return world ? world.key(e, target) : null;
+      },
+      holds: (/** @type {unknown} */ node) => Boolean(world && node === world.el),
+      remeasure: () => { if (world) world.reframe(); },
+    },
+  };
 }

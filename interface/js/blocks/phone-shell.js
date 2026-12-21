@@ -140,7 +140,7 @@ export function createPhoneShell(handlers) {
     drawTop();
   }
 
-  return { el, set, put, setNotice, bar, spend, sheet, zoom };
+  return { el, set, put, setNotice, bar, spend, sheet, zoom, top };
 }
 
 /**

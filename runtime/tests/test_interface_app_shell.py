@@ -386,6 +386,84 @@ console.log(JSON.stringify({ opened, step, hash: win.location.hash, length: entr
 
 
 @needs_node
+def test_the_page_zooms_follows_and_escapes_the_follow_by_its_keys(tmp_path):
+    out = node(tmp_path, prelude(f"#/p/{PID}") + r"""
+const art = () => one(".wb-scr-03-art").children[0].getAttribute("class");
+const key = (k, extra = {}) => app.onCameraKey({ key: k, ...extra });
+app.start();
+await settle();
+const before = art();
+const plus = key("+");
+const after = art();
+const equals = key("=");
+const typed = key("+", { target: { tagName: "INPUT" } });
+const noDrawer = key("f");
+app.go(routes.agentHash(START.slice(4), "planning"));
+await settle();
+const followed = key("f");
+const esc = [];
+for (let i = 0; i < 3; i++) { const step = app.onKey({ key: "Escape", preventDefault() {} }); await settle(); esc.push([step.step, app.state().base]); }
+console.log(JSON.stringify({ before, after, plus, equals, typed, noDrawer, followed, esc }));
+""")
+    assert out["plus"] == {"zoom": 1} and out["equals"] == {"zoom": 1} and out["typed"] is None, "+ and = zoom in; a field keeps its keys"
+    assert out["before"].endswith("is-x2") and out["after"].endswith("is-x3"), "the fallback zoom steps from 2 to 3 (nothing is measured)"
+    assert out["noDrawer"] is None and out["followed"] == {"follow": "planning"}, "F follows the agent whose drawer is open, and nothing with no drawer"
+    assert out["esc"] == [["drawer", "building"], ["follow", "building"], ["city", "city"]], "Escape: the drawer, then the follow with the base unchanged, then the city"
+    # a drawer opened by route is measured in the same draw (review M3): a box for each class, the overlay's first child at left 982; installed before `start`.
+    # The harness exposes no control, so the measurement is read from what asks for it: the frame reads the drawer's box only while computing the insets, and
+    # the insets it computes from these boxes are test 13's (right 466), so the drawer's box must have been read once the route's draw is done.
+    m3 = node(tmp_path, prelude(f"#/p/{PID}") + r"""
+import { FakeNode } from "@FAKE@";
+const proto = FakeNode.prototype;
+const boxes = { "wb-scr-top": { bottom: 56 }, "wb-scr-follow": { bottom: 116 }, "wb-scr-list": { right: 308 }, "wb-blk-rail": { left: 1362 }, "wb-scr-panel": { top: 700, bottom: 892, height: 192 } };
+const asked = [];
+proto.getBoundingClientRect = function () {
+  const cls = ((this.getAttribute && this.getAttribute("class")) || "").split(" ");
+  const base = { left: 0, top: 0, right: 10, bottom: 10, width: 10, height: 10 };
+  const none = { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 };   // an unlisted part is not shown, so it is not measured
+  if (cls.includes("wb-scr-03-world")) return { left: 0, top: 0, right: 1440, bottom: 900, width: 1440, height: 900 };
+  for (const [name, box] of Object.entries(boxes)) if (cls.includes(name)) return { ...base, ...box };
+  const up = this.parent && this.parent.getAttribute ? (this.parent.getAttribute("class") || "").split(" ") : [];
+  if (up.includes("wb-scr-overlay")) { asked.push(this.getAttribute("class")); return { ...base, left: 982 }; }
+  return none;
+};
+globalThis.matchMedia = () => ({ matches: true, addEventListener() {}, removeEventListener() {} });   // reduced motion: a move lands in its call
+import * as W from "@JS@/app/world.js";
+import { Camera, overviewFrame } from "@JS@/office/camera.js";
+app.start();
+await settle();
+const layer = () => root.querySelector(".wb-scr-03-cam");
+const read = () => `${layer().style.props["--wb-cam-x"]}|${layer().style.props["--wb-cam-y"]}`;
+const before = asked.length;
+const closed = read();
+const d0 = app.state().draws;
+app.go(routes.agentHash(START.slice(4), "planning"));
+let spins = 0;
+while (app.state().draws === d0 && spins++ < 200) await Promise.resolve();
+const inDraw = { draws: app.state().draws - d0, at: read() };   // read the moment the first draw of the route is done, before any later one
+await settle();
+const WORLD = W.worldOf({ entry: ANSWERS.projects.projects[0], reads: { status: ANSWERS.status, agents: ANSWERS.agents, pending: ANSWERS.pending } });
+const overviewAt = (insets) => {
+  const b = WORLD.building;
+  const c = new Camera(); c.setView(1440, 900, 1); c.insets = { ...insets };
+  c.bounds = { x: b.x - 112, y: b.y - 96, w: b.w + 224, h: b.h + 288 };
+  const f = overviewFrame(b, 1440, 900, insets);
+  const z = Math.min(c.snapZoom(Math.max(1, f.zoom), "down"), 4);
+  const cc = c.centerFor(f.cx, f.cy, z);
+  c.x = cc.x; c.y = cc.y - f.dy / z; c.zoom = z; c.clamp();
+  const t = c.transform();
+  return `${t.ox}px|${t.oy}px`;
+};
+console.log(JSON.stringify({ before, inDraw, after: asked.length, closed, opened: read(), want: overviewAt({ top: 124, right: 466, bottom: 208, left: 316 }), wantClosed: overviewAt({ top: 124, right: 86, bottom: 208, left: 316 }) }));
+""")
+    assert m3["before"] == 0, "no drawer, no box of it read"
+    assert m3["opened"] == m3["want"] and m3["opened"] != m3["closed"], f"the camera has the drawer's right inset (466) once the page's draw that opens it is done, with moves landing at once {m3}"
+    assert m3["inDraw"]["draws"] == 1 and m3["inDraw"]["at"] == m3["want"], "and it has them in that very draw, not one draw later (review M3)"
+    assert m3["after"] >= 1, "the drawer opened by route is measured once its draw is done, so the camera frames the building left of it (review M3)"
+    assert "maximum-scale=1, user-scalable=no" in APP.read_text(encoding="utf-8"), "the page's viewport meta stops the browser's own zoom (decision 15)"
+
+
+@needs_node
 def test_the_chrome_handlers_open_routes_and_keep_the_lists_memory(tmp_path):
     out = node(tmp_path, prelude(f"#/p/{PID}") + r"""
 app.start();

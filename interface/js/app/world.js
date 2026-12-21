@@ -25,7 +25,6 @@ import { planBuilding } from "../office/building/plan.js";
 /**
  * @typedef {import("../screens/building_view.js").BuildingWorld} BuildingWorld
  * @typedef {import("../screens/building_view.js").BuildingPainter} BuildingPainter
- * @typedef {import("../screens/building_view.js").Camera} Camera
  * @typedef {import("../screens/building_view.js").Dress} Dress
  * @typedef {import("../screens/building_view.js").Pixels} Pixels
  * @typedef {import("../screens/building_view.js").Point} Point
@@ -51,13 +50,8 @@ export const ROOM_NAMES = Object.freeze({ archive: "Archive", control: "Control 
 /** The building's top left corner in the picture (the outside's west and north margins, `OUT_MARGIN`): the plan's points add it. */
 export const ORIGIN = Object.freeze({ x: 320, y: 256 });
 
-/** The scale of the art and its camera for each layout: the screens' default frames (s3-c, s3-p), a constant until the camera pans and fits (WP-7). */
+/** The art's default zoom: the camera's first view where the world cannot be measured (WP-7). */
 export const SCALE = 2;
-/** @type {Camera} */
-export const CAMERA = Object.freeze({
-  desk: Object.freeze({ x: -(ORIGIN.x - 24) * SCALE, y: -(ORIGIN.y - 48) * SCALE }),
-  phone: Object.freeze({ x: -(ORIGIN.x + 256 - 24) * SCALE, y: -(ORIGIN.y - 48) * SCALE }),
-});
 
 /** The most figures the picture draws (world-layout REQ-12); the others keep their twin entries. */
 export const MAX_FIGURES = 24;
@@ -280,7 +274,7 @@ export function worldOf({ entry, reads, setting = "important", dress = null }) {
       figures.push(figure);
     });
     /** @type {WorldRoom} */
-    const made = { id, name: room.name, agents: room.agents.length, at: placeOfRoom(planRoom) };
+    const made = { id, name: room.name, agents: room.agents.length, at: placeOfRoom(planRoom), size: { w: planRoom.px.w, h: planRoom.px.h } };
     if (waiting) made.waiting = true;
     if (!OBJECT_RULES.board(id) && id !== ROOM_IDS.archive && id !== ROOM_IDS.control) made.opens = false;
     worldRooms.push(made);
@@ -297,7 +291,7 @@ export function worldOf({ entry, reads, setting = "important", dress = null }) {
 
   const project = entry.name || entry.id;
   /** @type {BuildingWorld} */
-  const world = { project, dress, scale: SCALE, camera: CAMERA, rooms: worldRooms, figures, setting, plan, origin: { x: ORIGIN.x, y: ORIGIN.y }, cells: plan.cells,
+  const world = { project, dress, scale: SCALE, building: { x: ORIGIN.x, y: ORIGIN.y, w: plan.w, h: plan.h }, rooms: worldRooms, figures, setting, plan, origin: { x: ORIGIN.x, y: ORIGIN.y }, cells: plan.cells,
     idle: plan.idle.map(pointOf), seed: entry.id };
   const handovers = handoversOf(reads.feedDay);
   if (handovers) world.handovers = handovers;

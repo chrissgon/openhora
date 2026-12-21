@@ -103,6 +103,14 @@
 .wb-scr-03-world { position: absolute; inset: 0; overflow: hidden; background-color: var(--wb-ground); }
 .wb-scr-03-art { line-height: 0; pointer-events: none; }
 .wb-scr-03-twin { z-index: 1; }
+/* the camera's layer (WP-7): its properties are not inherited, so a frame of a move restyles the layer only, not every piece in it (review minor 4) */
+@property --wb-cam-x { syntax: "<length>"; inherits: false; initial-value: 0px; }
+@property --wb-cam-y { syntax: "<length>"; inherits: false; initial-value: 0px; }
+@property --wb-cam-s { syntax: "<number>"; inherits: false; initial-value: 1; }
+.wb-scr-03-cam { position: absolute; left: 0; top: 0; translate: var(--wb-cam-x) var(--wb-cam-y); scale: var(--wb-cam-s); transform-origin: 0 0; }
+/* world-input.js's classes: no inline style (decision 15, review minor 3) */
+.wb-scr-03-world.is-camera { touch-action: none; cursor: grab; user-select: none; }
+.wb-scr-03-world.is-camera.is-dragging { cursor: grabbing; }
 .wb-scr-03-gap { box-sizing: border-box; display: grid; place-items: end center; border: 1px dashed var(--pui-border); border-radius: var(--pui-radius); }
 .wb-scr-03-gap > * { grid-area: 1 / 1; }
 .wb-scr-03-sizer { display: block; }

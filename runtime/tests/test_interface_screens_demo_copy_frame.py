@@ -43,7 +43,7 @@ const reduced = texts(desk.ribbon.el);
 desk.ribbon.next.click();
 desk.set({ reduced: false });
 const back = texts(desk.ribbon.el);
-desk.frame.controls.el.querySelector('[aria-label="Fit"]').click();
+Array.from(desk.frame.controls.el.querySelectorAll("button")).find((b) => b.getAttribute("aria-label") === "Fit the world").click();   // the fake document splits a selector at its spaces
 const phone = createScreen({ layout: "phone", backdrop, words: RIBBON_WORDS, handlers, agentLook });
 phone.set({ reduced: false });
 dressPhone(phone.frame, { toasts: { ...CHROME.toasts, items: [] } });

@@ -75,7 +75,7 @@ console.log(JSON.stringify({
     assert all(word in out["list"] for word in ("Northwind site", "Reception", "Engineering", "Ada", "writing site/pricing.html", "Marketing", "Bruno",
                                                  "waiting for a reply", "Design", "Clara", "Harbor app", "Atlas docs", "Project"))
     assert "Bruno" in out["toast"] and "needs you in" in out["toast"] and "Answer" in out["toast"]
-    assert out["controls"] == ["Zoom out", "Zoom in", "Fit"], "the board's world controls: no Edit the office in the city"
+    assert out["controls"] == ["Zoom out", "Zoom in", "Fit the world"], "the board's world controls: no Edit the office in the city"
     assert all(word in out["panel"] for word in ("Feed", "Team", "Replay", "3 new", "10:42", "Ada", "writing site/pricing.html"))
     assert "is-panel-open" not in out["panelCls"] and "is-panel-hidden" not in out["panelCls"], "the bottom panel is closed on its line"
     assert out["overlay"] == {"hidden": True, "kids": 0}
