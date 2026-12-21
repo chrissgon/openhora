@@ -220,6 +220,9 @@ export function createApp(env) {
     open: true, follow: /** @type {number | null} */ (null), baseline: /** @type {string[] | null} */ (null), closed: new Set(/** @type {string[]} */ ([])),
     // the project last chosen in this page's life (decisions REQ-45): the city's counters and list group show it; null before any is chosen
     last: /** @type {string | null} */ (null),
+    // the project whose group is open in the list's accordion (agents REQ-58): the shown project's group, until the person presses a header; `shown` is the
+    // project the group last followed, so a change of the shown project opens its group in place of the open one
+    group: /** @type {string | null} */ (null), shown: /** @type {string | null} */ (null),
   };
 
   // --- routes ------------------------------------------------------------------------------------------------------------------------------------
@@ -342,10 +345,10 @@ export function createApp(env) {
       onStateFilter: (state, on) => { memory.stateFilters = toggle(state, on, memory.stateFilters); schedule(); },
       onProjectFilter: (id, on) => { memory.projectFilters = toggle(id, on, memory.projectFilters); schedule(); },
       onClear: () => { memory.query = ""; memory.stateFilters = []; memory.projectFilters = []; schedule(); },
-      onProject: (id) => go(routes.buildingHash(id)),
-      onAgent: (name) => openAgentRow(name),
-      onDecision: (name) => openRowDecision(name),
-      onPlace: (id, key) => { const hash = placeHash(id, key); if (hash) go(hash); },
+      onGroup: (id) => { memory.group = memory.group === id ? null : id; schedule(); },
+      onAgent: (name, id) => { memory.group = id; openAgentRow(name, id); },
+      onDecision: (name, id) => { memory.group = id; openRowDecision(name, id); },
+      onPlace: (id, key) => { memory.group = id; const hash = placeHash(id, key); if (hash) go(hash); else schedule(); },
       onToggleList: () => { memory.open = !memory.open; schedule(); },
     },
     follow: {
@@ -383,9 +386,9 @@ export function createApp(env) {
     },
   };
 
-  /** A list row's agent: its drawer in the chosen project. @param {string} name */
-  function openAgentRow(name) {
-    const p = project();
+  /** A list row's agent: its drawer, in the row's project, which becomes the shown one. @param {string} name @param {string | null} [of] the row's project; the shown one when not given */
+  function openAgentRow(name, of = null) {
+    const p = of || project();
     if (!p || !chrome) return;
     const hash = agentRowHash(chrome.list.projects, p, name);
     if (hash) go(hash);
@@ -393,10 +396,10 @@ export function createApp(env) {
 
   /**
    * A list row's decision count (FLOW-4 step 6, Q-25): the card of that agent's oldest open decision in the chosen project; its drawer when the pending
-   * decisions hold none of it (not read yet, or answered meanwhile). @param {string} name the row's name
+   * decisions hold none of it (not read yet, or answered meanwhile). @param {string} name the row's name @param {string | null} [of] the row's project; the shown one when not given
    */
-  function openRowDecision(name) {
-    const p = project();
+  function openRowDecision(name, of = null) {
+    const p = of || project();
     if (!p || !chrome || !reads) return;
     const agent = agentIdOf(chrome.list.projects, p, name);
     const pending = reads.pending(p);
@@ -406,7 +409,7 @@ export function createApp(env) {
       return (typeof owner === "string" && owner ? owner : PLANNING) === agent;
     });
     if (oldest) go(routes.cardHash(p, oldest.id));
-    else openAgentRow(name);
+    else openAgentRow(name, p);
   }
 
   /** The follow bar's previous (-1) or next (1) request. @param {1 | -1} delta */
@@ -427,6 +430,19 @@ export function createApp(env) {
   }
 
   // --- the reads ---------------------------------------------------------------------------------------------------------------------------------
+
+  /**
+   * The agents reads of the other projects whose group the list draws open (agents REQ-58): the open group's, and every project's while the search or a
+   * filter is on, so that a match in another project is found. A read held by a mount (the city's) is shared, never read twice.
+   * @type {Map<string, { release: () => void }>}
+   */
+  const groupReads = new Map();
+  /** @param {string[]} ids the projects whose agents the list needs besides the chosen one's */
+  function holdGroups(ids) {
+    if (!reads) return;
+    for (const [id, handle] of [...groupReads]) if (!ids.includes(id)) { handle.release(); groupReads.delete(id); }
+    for (const id of ids) if (!groupReads.has(id)) groupReads.set(id, reads.use({ project: id, read: "agents" }, api.agents, id));
+  }
 
   /** Hold the route's project's chrome reads (its status, agents and costs, and the gap reads the chrome draws), and let the earlier project's go. @param {string | null} id */
   function holdProject(id) {
@@ -508,13 +524,17 @@ export function createApp(env) {
     if (route.project && listed(route.project)) memory.last = route.project;
     const chosen = route.project || (listed(memory.last) ? memory.last : null);
     holdProject(chosen);
+    // the shown project's group opens when the shown project changes, by any way (agents REQ-58)
+    if (chosen !== memory.shown) { memory.shown = chosen; memory.group = chosen; }
+    const narrowed = Boolean(memory.query.trim() || memory.stateFilters.length || memory.projectFilters.length);
+    holdGroups((answer ? (answer.projects || []).map((p) => String(p.id)) : []).filter((id) => id !== chosen && (narrowed || id === memory.group)));
     const own = answers();
     if (answer && memory.baseline === null && pendingRead(answer, own)) memory.baseline = decisionKeys(answer, own);
     const baseline = memory.baseline === null ? decisionKeys(answer, own) : memory.baseline;
     chrome = chromeOf({
       projects: answer, reads: own, chosen,
       memory: {
-        tab: memory.tab, query: memory.query, stateFilters: memory.stateFilters, projectFilters: memory.projectFilters, open: memory.open,
+        tab: memory.tab, query: memory.query, stateFilters: memory.stateFilters, projectFilters: memory.projectFilters, group: memory.group, open: memory.open,
         selected: route.name === "agent" ? route.agent : null, inboxOpen: route.name === "inbox", follow: memory.follow, baseline, closed: memory.closed,
         shifted: besideDrawer(route, layout),
       },

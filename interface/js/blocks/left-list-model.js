@@ -108,16 +108,18 @@ export function avatarName(agent) {
 const has = (text, query) => text.toLowerCase().includes(query);
 
 /**
- * The groups of the open tab: the projects the project filters leave (all with none on), the chosen one first and expanded with its rows, the
- * others as headers; on Rooms the areas keep the agents the search and the state filters leave (an area left empty is dropped), on Places the
- * places whose name holds the search. `count` is the rows the tab shows, those of the expanded project (of every project the filters leave when
- * none is expanded): a search that matches only in a collapsed project draws the empty state, never an expanded project with nothing under it;
- * `other` is what the other tab would show for the same search, counted the same way.
- * @param {{ tab: Tab, query?: string, stateFilters?: string[], projectFilters?: string[], projects: Project[], chosen?: string | null }} model
+ * The groups of the open tab, an accordion (agents REQ-58): the projects the project filters leave (all with none on), the chosen one first; the
+ * group named by `group` is expanded with its rows (`group` undefined: the chosen project's, null: none), the others are headers. While the search,
+ * a state filter (Rooms only) or a project filter is on, every group with a row they leave is expanded instead, so no match is hidden; the
+ * accordion returns when they are cleared. On Rooms the areas keep the agents the search and the state filters leave (an area left empty is dropped),
+ * on Places the places whose name holds the search. `count` is the rows the tab shows, those of the expanded groups (of every project the filters
+ * leave when none is expanded); `other` is what the other tab would show for the same search, counted the same way.
+ * @param {{ tab: Tab, query?: string, stateFilters?: string[], projectFilters?: string[], projects: Project[], chosen?: string | null, group?: string | null }} model
  * @returns {{ groups: Group[], count: number, other: number }}
  */
-export function listView({ tab, query = "", stateFilters = [], projectFilters = [], projects, chosen = null }) {
+export function listView({ tab, query = "", stateFilters = [], projectFilters = [], projects, chosen = null, group }) {
   const q = query.trim().toLowerCase();
+  const open = group === undefined ? chosen : group;
   const kept = projects.filter((p) => !projectFilters.length || projectFilters.includes(p.id));
   const ordered = [...kept.filter((p) => p.id === chosen), ...kept.filter((p) => p.id !== chosen)];
   /** @param {Project} project */
@@ -128,15 +130,22 @@ export function listView({ tab, query = "", stateFilters = [], projectFilters = 
   })).filter((area) => area.agents.length > 0);
   /** @param {Project} project */
   const placesOf = (project) => (project.places || []).filter((place) => !q || has(place.name, q));
-  const expanded = ordered.filter((p) => p.id === chosen);
-  const counted = expanded.length ? expanded : ordered;
-  const countRooms = counted.reduce((n, p) => n + roomsOf(p).reduce((m, a) => m + a.agents.length, 0), 0);
-  const countPlaces = counted.reduce((n, p) => n + placesOf(p).length, 0);
+  /** @param {Project} p @param {Tab} t */
+  const rows = (p, t) => (t === "rooms" ? roomsOf(p).reduce((m, a) => m + a.agents.length, 0) : placesOf(p).length);
+  /** @param {Tab} t a state filter narrows Rooms only */
+  const narrowed = (t) => !!q || (t === "rooms" && stateFilters.length > 0) || projectFilters.length > 0;
+  /** @param {Project} p @param {Tab} t */
+  const isOpen = (p, t) => (narrowed(t) ? rows(p, t) > 0 : p.id === open);
+  /** @param {Tab} t */
+  const count = (t) => {
+    const expanded = ordered.filter((p) => isOpen(p, t));
+    return (expanded.length ? expanded : ordered).reduce((n, p) => n + rows(p, t), 0);
+  };
   const groups = ordered.map((project) => {
-    const expanded = project.id === chosen;
+    const expanded = isOpen(project, tab);
     return { project, expanded, areas: expanded && tab === "rooms" ? roomsOf(project) : [], places: expanded && tab === "places" ? placesOf(project) : [] };
   });
-  return tab === "rooms" ? { groups, count: countRooms, other: countPlaces } : { groups, count: countPlaces, other: countRooms };
+  return { groups, count: count(tab), other: count(tab === "rooms" ? "places" : "rooms") };
 }
 
 /**
