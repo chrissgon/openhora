@@ -14,9 +14,9 @@ import { ANIMATED, frameAt, phaseOf } from "./poses.js";
  * @typedef {{ el: HTMLElement, set: (model: object) => void, setFrame: (frame: number) => void }} Figure
  * @typedef {{ id: string, kind: ActorKind, figure: Figure, model: string, pose: import("./poses.js").Pose, poseSince: number, phase: number, frameShown: number,
  *   at: Point, target: Point, castAt: Point, placedAt: Point | null, carrying: "envelope" | "box" | null, walk: import("./art/api.js").Dir | null,
- *   walkShown: import("./art/api.js").Dir | null, wander: boolean, cast: object }} Actor
+ *   walkShown: import("./art/api.js").Dir | null, carryingShown: "envelope" | "box" | null, wander: boolean, cast: object }} Actor
  *   `castAt` is the last point a cast gave (a cast that gives the same point again leaves a wandering figure's target alone); `walk` is the direction the
- *   mover is walking it (null at rest) and `walkShown` the one its figure was last set with; `cast` is the model object the view gave
+ *   mover is walking it (null at rest) and `walkShown` the one its figure was last set with (and `carryingShown` the item it was last set carrying: the owl's trips change `carrying` with no read); `cast` is the model object the view gave
  * @typedef {(actor: Actor, now: number) => boolean} Mover
  *   Moves `actor.at` toward `actor.target` (the stage copies every point it is given, so `at`, `target` and the caller's point are three objects and a mover may change `at` in place); returns true while it is still moving. The stage's seam for walking (WP-3): an agent walks between its places;
  *   the owl walks from the Reception to a receiving agent with an envelope and walks back (decision 1), and a delegating agent walks to the receiver with
@@ -24,11 +24,16 @@ import { ANIMATED, frameAt, phaseOf } from "./poses.js";
  * @typedef {{ scale: number, origin: Point }} View   where art pixel (0, 0) stands in CSS pixels, and CSS pixels per art pixel (the seam for WP-7's camera)
  */
 
+/** How many frames a stage waits for its host to be attached to the page before it sleeps (about 5 seconds of the ambient rate). */
+export const ATTACH_FRAMES = 150;
+
 /**
  * @param {{ raf: (fn: (t: number) => void) => number, caf: (h: number) => void, now: () => number, reduced: () => boolean, hidden?: () => boolean,
- *   alive?: () => boolean, makeFigure: (cast: Cast) => Figure, place: (el: HTMLElement, point: Point) => void, mover?: Mover, view: View,
+ *   alive?: () => boolean, attaching?: () => boolean, makeFigure: (cast: Cast) => Figure, place: (el: HTMLElement, point: Point) => void, mover?: Mover, view: View,
  *   tick?: (actors: Map<string, Actor>, now: number) => boolean }} deps
- *   `tick` is a hook the frame loop calls (WP-3's wander): it returns true when it changed an actor's target
+ *   `tick` is a hook the frame loop calls (WP-3's wander): it returns true when it changed an actor's target. `attaching` says the figures' host is not in
+ *   the page yet (a view is made and set before its frame is attached): a frame that finds it so waits, up to ATTACH_FRAMES frames, with its loops armed,
+ *   instead of putting them to sleep for good (a stage that slept is woken only by the next read of the view, which may be far off)
  */
 export function createStage(deps) {
   /** @type {Map<string, Actor>} */
@@ -36,6 +41,7 @@ export function createStage(deps) {
   let view = deps.view;
   let renders = 0;
   let repaints = 0;
+  let attachWait = 0;
 
   /** @param {Point} p */
   const toCss = (p) => ({ x: view.origin.x + p.x * view.scale, y: view.origin.y + p.y * view.scale });
@@ -61,8 +67,11 @@ export function createStage(deps) {
     return moving;
   }
 
-  /** What the figure draws: the cast's model, or the walk pose while the actor walks. @param {Actor} actor @returns {object} */
-  const shown = (actor) => (actor.walk ? { ...actor.cast, pose: "walk", dir: actor.walk, seated: false } : actor.cast);
+  /** What the figure draws: the cast's model, or the walk pose while the actor walks; the owl's also says what it carries. @param {Actor} actor @returns {object} */
+  const shown = (actor) => {
+    const base = actor.kind === "owl" ? { ...actor.cast, carrying: actor.carrying } : actor.cast;
+    return actor.walk ? { ...base, pose: "walk", dir: actor.walk, seated: false } : base;
+  };
   /** @param {Actor} actor @returns {import("./poses.js").Pose} */
   const shownPose = (actor) => (actor.walk ? "walk" : actor.pose);
 
@@ -74,6 +83,7 @@ export function createStage(deps) {
     const model = shown(actor);
     const key = JSON.stringify(model);
     actor.walkShown = actor.walk;
+    actor.carryingShown = actor.carrying;
     if (key === actor.model) return;
     actor.figure.set(model);
     actor.model = key;
@@ -93,7 +103,8 @@ export function createStage(deps) {
   function redrawChanged(now, all = false) {
     for (const actor of actors.values()) {
       if (actor.walk !== actor.walkShown) actor.poseSince = now;
-      else if (!all) continue;
+      // the trips change what the owl carries with no read: it is drawn again, and its pose clock stays
+      else if (!all && actor.carrying === actor.carryingShown) continue;
       redraw(actor, now);
     }
   }
@@ -106,10 +117,15 @@ export function createStage(deps) {
   /** @param {number} _t */
   function render(_t) {
     if (deps.alive && !deps.alive()) {
+      if (deps.attaching && deps.attaching() && attachWait < ATTACH_FRAMES) {
+        attachWait += 1;
+        return;
+      }
       loop.stop("poses");
       loop.stop("move");
       return;
     }
+    attachWait = 0;
     renders += 1;
     const now = deps.now();
     const reduced = deps.reduced();
@@ -137,6 +153,7 @@ export function createStage(deps) {
    */
   function sync(casts) {
     const now = deps.now();
+    attachWait = 0;
     const seen = new Set();
     /** @type {HTMLElement[]} */
     const els = [];
@@ -146,7 +163,7 @@ export function createStage(deps) {
       if (!actor) {
         actor = { id: cast.id, kind: cast.kind, figure: deps.makeFigure(cast), model: "", pose: cast.pose, poseSince: now, phase: phaseOf(cast.id),
           frameShown: -1, at: { ...cast.at }, target: { ...cast.at }, castAt: { ...cast.at }, placedAt: null, carrying: null, walk: null, walkShown: null,
-          wander: false, cast: cast.model };
+          carryingShown: null, wander: false, cast: cast.model };
         actors.set(cast.id, actor);
       }
       actor.cast = cast.model;
@@ -160,7 +177,7 @@ export function createStage(deps) {
         actor.castAt = { ...cast.at };
       }
       actor.wander = Boolean(cast.wander);
-      actor.carrying = cast.carrying ?? null;
+      if (cast.carrying !== undefined) actor.carrying = cast.carrying;
       els.push(actor.figure.el);
     }
     for (const id of [...actors.keys()]) if (!seen.has(id)) actors.delete(id);
@@ -182,6 +199,16 @@ export function createStage(deps) {
     }
   }
 
+  /**
+   * The one that attached the host says so: the wait for it starts over and the loops start again if they slept (the bounded wait of `attaching` is only a
+   * fallback; a host attached late, or returned from away, is woken here). Cheap while the loops run.
+   */
+  function wake() {
+    attachWait = 0;
+    if (deps.alive && !deps.alive()) return;
+    if (!loop.isActive("poses") && !loop.isActive("move")) settle(deps.now());
+  }
+
   /** The camera's seam (WP-7): store the view and place every actor again. @param {View} next */
   function setView(next) {
     view = next;
@@ -197,5 +224,5 @@ export function createStage(deps) {
     actors.clear();
   }
 
-  return { sync, setView, actors, stats, dispose };
+  return { sync, setView, wake, actors, stats, dispose };
 }

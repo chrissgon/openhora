@@ -18,8 +18,10 @@
 import { h } from "../dom.js";
 import { artCanvas } from "../blocks/pixel-art.js";
 import { createFigure } from "../blocks/world-figure.js";
+import { createOwl } from "../blocks/world-owl.js";
 import { createStage } from "../office/stage.js";
 import { createMover, createWander } from "../office/walk.js";
+import { createOwlTrips } from "../office/owl-trips.js";
 import { roomTab } from "../blocks/world-labels.js";
 import { WORLD_WORDS, boardHint, emptyCard, marker, missingArt, placeAt } from "../blocks/world-marks.js";
 import { createWorldTwin } from "../blocks/world-twin.js";
@@ -60,8 +62,10 @@ import { createDesktopFrame, createPhoneFrame } from "./frame.js";
 
 /**
  * A figure: its twin entry, and where the picture draws it (`drawn`, in art pixels for the figure's top left corner; absent when the camera does not show it). Only a figure with a
- * look is drawn. `costume` is the renderer's costume of the day's dress (DRESS-1).
- * @typedef {{ id: string, name: string, state: WorldState, room: string, decisions?: number, look?: Appearance | null,
+ * look is drawn, or the Reception's owl (`kind: "owl"`, drawn from the canvas art). `costume` is the renderer's costume of the day's dress (DRESS-1). The owl's
+ * `oldestCard` is the id of the oldest decision of the Reception (its raised wing opens it) and its `deliveries` are the open tasks of other agents (its trips).
+ * @typedef {{ id: string, name: string, state: WorldState, room: string, decisions?: number, look?: Appearance | null, kind?: "agent" | "owl",
+ *   oldestCard?: number | null, deliveries?: { task: string, to: string }[],
  *   step?: { kind: string, target?: string | null } | null, costume?: string | null, drawn?: FigureFrame & { at: Point, wander?: boolean } }} WorldFigure
  */
 
@@ -85,8 +89,8 @@ import { createDesktopFrame, createPhoneFrame } from "./frame.js";
 
 /**
  * What a click in the world does: a room's tab or its twin entry opens the room's board, a figure (or its entry) opens the agent's drawer, a double-click
- * follows it.
- * @typedef {{ onRoom?: (id: string) => void, onAgent?: (id: string) => void, onFollow?: (id: string) => void }} WorldHandlers
+ * follows it, and the owl's raised wing opens the Reception's oldest decision.
+ * @typedef {{ onRoom?: (id: string) => void, onAgent?: (id: string) => void, onFollow?: (id: string) => void, onCard?: (decision: number) => void }} WorldHandlers
  */
 
 /** Where the twin list stands in the world while it holds the focus, for each layout (right of the left list on a computer, under the bars on a phone). */
@@ -103,7 +107,7 @@ export function twinEntries(world) {
   /** @type {TwinEntry[]} */
   const entries = [];
   if (world.notDrawn && world.notDrawn > 0) {
-    entries.push({ kind: "building", id: "building", name: world.project, agents: world.figures.filter((f) => f.drawn).length, notDrawn: world.notDrawn });
+    entries.push({ kind: "building", id: "building", name: world.project, agents: world.figures.filter((f) => f.drawn && f.kind !== "owl").length, notDrawn: world.notDrawn });
   }
   for (const room of world.rooms) {
     entries.push({ kind: "room", id: room.id, name: room.name, agents: room.agents, waiting: Boolean(room.waiting) });
@@ -141,8 +145,9 @@ const live = new WeakMap();
  * @param {{ layout: Layout, paint: BuildingPainter, handlers?: WorldHandlers, clock?: Clock }} options
  */
 export function createBuildingWorld({ layout, paint, handlers = {}, clock = browserClock() }) {
-  const { onRoom = none, onAgent = none, onFollow = none } = handlers;
-  const el = h("div", { class: `wb-scr-03-world is-${layout}`, "data-layout": layout });
+  const { onRoom = none, onAgent = none, onFollow = none, onCard = none } = handlers;
+  // tabindex -1: the owl's wing may hold the focus when it goes, and the focus then comes here (the twin list is the keyboard route to the Reception)
+  const el = h("div", { class: `wb-scr-03-world is-${layout}`, "data-layout": layout, tabindex: "-1" });
   const twin = createWorldTwin({
     onOpen: (entry) => {
       if (entry.kind === "figure") onAgent(entry.id);
@@ -156,12 +161,24 @@ export function createBuildingWorld({ layout, paint, handlers = {}, clock = brow
   let lastKey = "";
   let currentKey = "";
   // the figures walk on the plan's cells (WP-3); the wander is made again when the project changes
-  const walk = createMover({ reduced: clock.reduced, anchorOf: () => ({ x: 12, y: 31 }) });
+  // an agent's foot point is its picture's anchor; the owl's feet are row 24 of its box
+  const walk = createMover({ reduced: clock.reduced, anchorOf: (actor) => (actor.kind === "owl" ? { x: 13, y: 24 } : { x: 12, y: 31 }) });
+  const trips = createOwlTrips();
+  /** the world last drawn: the wing reads its owl's oldest card from it @type {BuildingWorld | null} */
+  let lastWorld = null;
+  /** @param {string} id */
+  const wing = (id) => {
+    const owl = lastWorld && lastWorld.figures.find((f) => f.id === id);
+    if (owl && typeof owl.oldestCard === "number") onCard(owl.oldestCard);
+    else onAgent(id);
+  };
   let wander = createWander({ seed: "", spots: [] });
   let gridKey = "";
   let seed = "";
   const stage = createStage({
     ...clock,
+    // a view is made and set before its frame is attached to the page: until then its stage waits for it, it does not sleep
+    attaching: () => /** @type {any} */ (el).isConnected === false,
     alive: () => {
       // the element is connected, no part of the frame that holds it is away, and every figure is still inside it (a loop never paints what nobody sees)
       if (/** @type {any} */ (el).isConnected === false || el.closest(".wb-scr-03-away")) return false;
@@ -169,13 +186,22 @@ export function createBuildingWorld({ layout, paint, handlers = {}, clock = brow
       return true;
     },
     makeFigure: (cast) => {
+      if (cast.kind === "owl") {
+        const owl = createOwl({ onOpen: () => onAgent(cast.id), onWing: () => wing(cast.id), onFocusLost: () => el.focus() });
+        return { el: owl.el, set: owl.set, setFrame: owl.setFrame };
+      }
       const made = createFigure({ onOpen: () => onAgent(cast.id), onFollow: () => onFollow(cast.id) });
       made.el.setAttribute("data-agent", cast.id);
       return { el: made.el, set: (model) => made.set(/** @type {import("../blocks/world-figure.js").FigureModel} */ (model)), setFrame: made.setFrame };
     },
     place: (node, p) => { placeAt(node, p.x, p.y); },
     mover: walk.mover,
-    tick: (actors, now) => wander.tick(actors, now, clock.reduced()),
+    // both run every frame, never short-circuited: the wander's own, and the owl's trips
+    tick: (actors, now) => {
+      const a = wander.tick(actors, now, clock.reduced());
+      const b = trips.tick(actors, now, clock.reduced());
+      return a || b;
+    },
     view: { scale: 2, origin: { x: 0, y: 0 } },
   });
   /** the art element, kept while its dress, scale and camera stay the same */
@@ -229,17 +255,23 @@ export function createBuildingWorld({ layout, paint, handlers = {}, clock = brow
       return tab;
     });
 
-    // a figure is drawn by the renderer from its look; one with no look (the owl's art is new, not drawn yet) stays in the twin list only. The stage keeps
+    // a figure is drawn by the renderer from its look, and the owl from its canvas art; one with neither stays in the twin list only. The stage keeps
     // each figure's element by its agent's id: a change updates it, it is not rebuilt
     /** @type {import("../office/stage.js").Cast[]} */
-    const casts = world.figures.filter((figure) => figure.drawn && figure.look).map((figure) => {
+    const casts = world.figures.filter((figure) => figure.drawn && (figure.look || figure.kind === "owl")).map((figure) => {
       const drawn = /** @type {FigureFrame & { at: Point, wander?: boolean }} */ (figure.drawn);
+      if (figure.kind === "owl") {
+        return { id: figure.id, kind: /** @type {"owl"} */ ("owl"), pose: drawn.pose, at: drawn.at,
+          model: { frame: figure.decisions ? "raise" : "idle", scale: world.scale, decisions: figure.decisions || 0 } };
+      }
       const look = /** @type {Appearance} */ (figure.look);
       return { id: figure.id, kind: /** @type {"agent"} */ ("agent"), pose: drawn.pose, at: drawn.at, wander: Boolean(drawn.wander),
         model: { name: figure.name, state: figure.state, look, step: figure.step || null, pose: drawn.pose, dir: drawn.dir,
           held: drawn.held, seated: drawn.seated, scale: world.scale, setting: world.setting, costume: figure.costume ?? null } };
     });
     const figures = stage.sync(casts);
+    lastWorld = world;
+    trips.see(world.figures.find((f) => f.kind === "owl")?.deliveries);
 
     const notes = (world.notes || []).map((note) => {
       const point = at(note.at);
@@ -264,7 +296,8 @@ export function createBuildingWorld({ layout, paint, handlers = {}, clock = brow
     el.replaceChildren(art, ...tabs, ...figures, ...notes, ...markers, twinBox);
   }
 
-  const made = { el, set, dispose: () => stage.dispose() };
+  /** `stage` is the scene's actors and counts, for a test that watches a figure walk */
+  const made = { el, set, stage: { actors: stage.actors, stats: stage.stats }, wake: () => stage.wake(), dispose: () => stage.dispose() };
   live.set(el, made);
   return made;
 }

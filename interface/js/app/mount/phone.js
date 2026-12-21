@@ -73,6 +73,8 @@ export function mount(first) {
     if (modelKey !== drawnModel) { drawnModel = modelKey; screen.set(made.model); }
     const noticeKey = JSON.stringify(made.notice);
     if (screen.frame && noticeKey !== drawnNotice) { drawnNotice = noticeKey; screen.frame.shell.setNotice(made.notice); }
+    // a view whose host came late, or returned from away, starts its loops again
+    if (world) world.wake();
   }
 
   // disposed, the frame's listeners leave the document with it (the page builds a new frame per base)

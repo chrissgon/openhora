@@ -15,6 +15,7 @@
 // configuration is not read (no season: the clock's zone gives no hemisphere the page can tell). A working figure carries its newest step (the doing-now read, G-24).
 
 import { PLANNING, RECEPTION, agentStates, areasOf, isAccepted, newestSteps, shownName } from "./models/chrome.js";
+import { openRows } from "./models/card.js";
 import { dressOn } from "../blocks/world-dress-date.js";
 import { OBJECT_RULES, controlHash, objectHash } from "./routes.js";
 import { lookFor } from "../office/look.js";
@@ -63,6 +64,13 @@ export const MAX_FIGURES = 24;
 /** The figure's anchor in its picture, in art pixels (`office/art/character/render.js`): a spot is where its feet stand. */
 const CHAR_AX = 12;
 const CHAR_AY = 31;
+/** The owl's feet stand this many art pixels into the Reception desk's top surface (open decision 13 of 2026-12-21: on the desk, not behind it). */
+const PERCH_SINK = 3;
+/** The owl's box (`office/carried.js` `OWL_BOX`) puts its feet on row 24; its width is 26, so its feet are at column 13. */
+const OWL_AX = 13;
+const OWL_AY = 24;
+/** A task of these states is no work a receiver has to do. */
+const SETTLED = new Set(["done", "failed", "cancelled"]);
 /** The empty state's dashed marker is 24 art pixels high (48 CSS pixels at scale 2): its bottom edge stands on the desk's spot. */
 const MARKER_H = 24;
 
@@ -71,7 +79,8 @@ const listOf = (list) => (Array.isArray(list) ? list : []);
 
 /**
  * The look of an agent's figure, avatar and bust: the office's look of its name (`lookFor`, the same for every caller whatever the case it gives the name
- * in), or none for the reception, whose owl the port does not draw yet (the blocks then draw their empty slot).
+ * in), or none for the reception, whose owl has no character look (its figure is drawn from the maintainer's canvas art, `kind: "owl"`; the blocks that take
+ * a look draw their empty slot).
  * @param {string} agent the service name, or the name a row shows
  * @returns {Appearance | undefined}
  */
@@ -186,6 +195,15 @@ export function worldOf({ entry, reads, setting = "important", dress = null }) {
 
   /** @type {WorldRoom[]} */
   const worldRooms = [];
+  /** The tasks of other agents that are open: what the Reception handed out (the owl's trips, WP-6); undefined while the status is not read. @type {{ task: string, to: string }[] | undefined} */
+  const deliveries = reads.status && Array.isArray(reads.status.requests) ? [] : undefined;
+  for (const request of listOf(reads.status && reads.status.requests)) {
+    for (const task of listOf(request && request.tasks)) {
+      if (task && typeof task.agent === "string" && task.agent !== PLANNING && !SETTLED.has(String(task.state))) /** @type {{ task: string, to: string }[]} */ (deliveries).push({ task: String(task.id), to: task.agent });
+    }
+  }
+  /** The id of the oldest decision of the Reception (a row with no agent is the Reception's, `decisionsOf`'s rule), or null. */
+  const oldest = /** @type {{ id: number, agent?: unknown }[]} */ (openRows({ pending: decisions })).find((row) => (typeof row.agent === "string" && row.agent ? row.agent : PLANNING) === PLANNING);
   /** @type {WorldFigure[]} */
   const figures = [];
   const taken = { idle: 0, drawn: 0, notDrawn: 0 };
@@ -201,7 +219,13 @@ export function worldOf({ entry, reads, setting = "important", dress = null }) {
       /** @type {WorldFigure} */
       const figure = { id: agent.name, name: shownName(agent.name), state, room: room.name, decisions: count, look: agentLook(agent.name) || null,
         step: step ? { kind: step.word, target: step.target || null } : null };
-      if (figure.look) {
+      if (agent.name === PLANNING) {
+        // the Reception's agent is the owl, on its desk, whatever its state: it is not counted among the drawn agents (REQ-12)
+        figure.kind = "owl";
+        figure.drawn = { pose: "sit", dir: "down", at: { x: ORIGIN.x + plan.receptionDesk.x - OWL_AX, y: ORIGIN.y + plan.receptionDesk.y - OWL_AY + PERCH_SINK } };
+        figure.oldestCard = oldest ? oldest.id : null;
+        if (deliveries) figure.deliveries = deliveries;
+      } else if (figure.look) {
         const place = placeOf(state, planRoom.role === "area" ? planRoom.desks[index] || null : null, planRoom.role === "area" && !boardTaken ? planRoom.board : null,
           plan.idle[taken.idle] || null);
         if (place.drawn) {

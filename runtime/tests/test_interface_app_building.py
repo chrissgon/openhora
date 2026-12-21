@@ -237,7 +237,7 @@ await settle();
 const el = m.el;
 const world = worldOf({ entry: FIX.projects.projects[0], reads: { status: FIX.status, agents: FIX.agents, pending: FIX.pending } });
 console.log(JSON.stringify({
-  placed: world.rooms.filter((r) => r.at).map((r) => r.id), drawn: world.figures.filter((f) => f.drawn && f.look).map((f) => f.id),
+  placed: world.rooms.filter((r) => r.at).map((r) => r.id), drawn: world.figures.filter((f) => f.drawn && (f.look || f.kind === "owl")).map((f) => f.id),
   state: el.attrs["data-state"], frame: Boolean(m.frame), figures: all(el, "[data-agent]").map((n) => n.attrs["data-agent"]),
   tabs: all(el, "[data-room]").map((n) => n.attrs["data-room"]), twin: text(el, ".wb-scr-03-twin"), label: el.querySelector(".wb-scr-03-world").attrs["aria-label"],
   used: reads.used, calls: calls.map((c) => c.join(" ")), writes: writes(),
@@ -265,7 +265,7 @@ m.update(ctxOf(`#/p/${P}`));
 const tabs = all(m.el, "[data-room]");
 const opening = tabs.filter((t) => roomHash(P, t.attrs["data-room"]));
 opening[0].click();
-const figure = all(m.el, "[data-agent]")[0];
+const figure = all(m.el, "[data-agent]").find((n) => !n.cls().includes("wb-blk-wp-owl"));   // the owl has no double-click: its wing and body are tested with it
 figure.click();
 for (const fn of figure.listeners.dblclick || []) fn({});
 const room = opening[0].attrs["data-room"];

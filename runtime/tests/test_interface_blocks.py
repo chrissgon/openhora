@@ -404,7 +404,9 @@ console.log(JSON.stringify({ a: d(spinner()), b: d(spinner(12)), threw, line: d(
     assert out["kids"] == [["SPAN", "wb-blk-spin", ""], ["SPAN", "", "Loading the projects..."]]
 
 
-ALLOWED_IMPORTS = {"../dom.js", "../format.js", "../frame/icons.js", "../frame/arrows.js", "../office/art/character/render.js", "../office/art/core/color.js"}
+# ../office/carried.js: the owl's and the envelope's pixels (WP-6), pure: it imports only the art buffer and the canvas modules.
+ALLOWED_IMPORTS = {"../dom.js", "../format.js", "../frame/icons.js", "../frame/arrows.js", "../office/art/character/render.js", "../office/art/core/color.js",
+                   "../office/carried.js"}
 FORBIDDEN_WORDS = ("fetch(", "XMLHttpRequest", "api.js", "transport.js", "token.js", "localStorage", "sessionStorage", "document.cookie")
 
 

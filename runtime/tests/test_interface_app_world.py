@@ -131,8 +131,8 @@ def test_the_module_is_type_checked_and_pure():
     assert text.startswith("// @ts-check\n"), "a new module of js/app carries the pragma"
     code = "\n".join(line for line in text.splitlines() if not line.lstrip().startswith(("//", "*", "/**")))
     imports = re.findall(r'^\s*import\b.*?from\s+"([^"]+)"', code, re.M)
-    assert imports == ["./models/chrome.js", "../blocks/world-dress-date.js", "./routes.js", "../office/look.js", "../office/building/plan.js"], \
-        "the world reads the chrome's state rules, the dress's date rule, the routes, the office's looks and the building's plan, nothing else"
+    assert imports == ["./models/chrome.js", "./models/card.js", "../blocks/world-dress-date.js", "./routes.js", "../office/look.js", "../office/building/plan.js"], \
+        "the world reads the chrome's state rules, the card's open rows (the owl's oldest decision), the dress's date rule, the routes, the office's looks and the building's plan, nothing else"
     dress = (WORLD.parent.parent / "blocks" / "world-dress-date.js").read_text(encoding="utf-8")
     assert not re.findall(r'^\s*import\b', dress, re.M), "the dress's date rule is pure: it imports nothing"
     for word in ("document", "window", "location", "history", "localStorage", "sessionStorage", "fetch(", "setTimeout", "addEventListener", "api."):
@@ -223,9 +223,11 @@ out.looks = Object.fromEntries(NAMES.map((n) => [n, n === "planning" ? null : L.
         assert figure["room"] == rooms[name]
         assert figure["state"] == out["states"][name], "the chrome's state words (activity REQ-42) until the live state read (G-21)"
         assert figure["decisions"] == sum(1 for d in PENDING["pending"] if owner(d) == name)
-        assert figure["look"] == out["looks"][name], "the office's look of the agent's name; the reception's owl is not drawn yet"
+        assert figure["look"] == out["looks"][name], "the office's look of the agent's name; the reception's owl has no character look"
         assert figure["step"] is None, "no step bubble until the doing-now read (G-24)"
-    assert "drawn" not in next(f for f in made["figures"] if f["id"] == PLANNING)
+    owl = next(f for f in made["figures"] if f["id"] == PLANNING)
+    assert owl["kind"] == "owl" and owl["drawn"]["pose"] == "sit", "the Reception's agent is the owl, drawn on its desk (WP-6)"
+    assert all("kind" not in f for f in made["figures"] if f["id"] != PLANNING), "every other figure is an agent"
 
 
 @needs_node
@@ -409,6 +411,8 @@ out.reception = [W.agentLook("planning"), W.agentLook("Reception"), W.agentLook(
 """, NAMES=names)
     assert out["same"] is True
     assert out["reception"] == [True, True, True]
+    figures = world(tmp_path, reads())["figures"]
+    assert next(f for f in figures if f["id"] == PLANNING)["kind"] == "owl", "the Reception has no look and is drawn as the owl"
 
 
 @needs_node
@@ -445,7 +449,7 @@ const el = buildingBackdrop({ world, paint: paintPlan })("desk");
 console.log(JSON.stringify({
   tabs: Array.from(el.querySelectorAll("[data-room]")).map((n) => n.getAttribute("data-room")),
   figures: Array.from(el.querySelectorAll("[data-agent]")).map((n) => n.getAttribute("data-agent")),
-  drawn: world.figures.filter((f) => f.drawn && f.look).map((f) => f.id),
+  drawn: world.figures.filter((f) => f.drawn && (f.look || f.kind === "owl")).map((f) => f.id),
   placed: world.rooms.filter((r) => r.at).map((r) => r.id),
   label: el.getAttribute("aria-label"),
 }));

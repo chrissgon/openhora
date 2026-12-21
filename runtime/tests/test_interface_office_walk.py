@@ -393,6 +393,43 @@ def test_the_loops_stop_while_the_world_is_away_or_its_figures_left_it(tmp_path)
     assert out["afterAway"] == 0, "an ancestor that has the away class stops both loops"
 
 
+LATE = CLOCK + r"""
+import "@FAKE@";
+import { createBuildingWorld } from "@JS@/screens/building_view.js";
+import { NORTHWIND_WORLD } from "@DEMO@/screen-building_view-data.js";
+const paint = () => ({ w: 4, h: 4, data: new Uint8ClampedArray(64) });
+const clone = (o) => JSON.parse(JSON.stringify(o));
+const w = createBuildingWorld({ layout: "desk", paint, clock: { raf, caf, now: () => T, reduced: () => false } });
+let attached = false;
+Object.defineProperty(w.el, "isConnected", { get: () => attached });
+w.set(clone(NORTHWIND_WORLD));          // set before the frame is attached to the page (the first load)
+for (let i = 0; i < 10; i++) tick(40);   // the first frames land while it is still not attached
+const out = { framesWhileDetached: frames.length };
+attached = true;
+const before = w.stage.stats().renders;
+for (let i = 0; i < 10; i++) tick(40);
+out.running = w.stage.stats().running;
+out.rendersAfter = w.stage.stats().renders - before;
+// a host that never comes sleeps after the wait, and a read of the view wakes it again
+const g = createBuildingWorld({ layout: "desk", paint, clock: { raf, caf, now: () => T, reduced: () => false } });
+Object.defineProperty(g.el, "isConnected", { get: () => false });
+g.set(clone(NORTHWIND_WORLD));
+for (let i = 0; i < 400; i++) tick(40);
+out.neverAttached = g.stage.stats().running;
+console.log(JSON.stringify(out));
+"""
+
+
+@needs_node
+def test_a_view_set_before_it_is_attached_waits_for_its_host_instead_of_sleeping(tmp_path):
+    """The WP-3 review's first-load stall: the stage's first frame found its element not yet in the page, put both loops to sleep, and nothing woke them
+    until the next read of the view (an unchanged read draws nothing), so a figure set to walk stood still."""
+    out = run_blocks_node(tmp_path, LATE.replace("@DEMO@", DEMO.as_uri()))
+    assert out["framesWhileDetached"] > 0, "the loops stay armed while the host is not attached"
+    assert out["running"] is True and out["rendersAfter"] > 0, "once attached, the figures are drawn and animate"
+    assert out["neverAttached"] is False, "the wait is bounded: a host that never comes lets the loops sleep"
+
+
 CACHE = r"""
 import "@FAKE@";
 import { createFigure } from "@JS@/blocks/world-figure.js";
