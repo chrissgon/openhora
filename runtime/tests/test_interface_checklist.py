@@ -1,4 +1,4 @@
-"""The page's part of the recording checklist (package VQ-P10c): the pure function `checklistOpen`, the block (`views/video-checklist.js`), and its place in the
+"""The page's part of the recording checklist (package VQ-P10c): the pure function `checklistOpen`, the block (`longform/video-checklist.js`), and its place in the
 Videos section (above the upload, open while no video has started and folded after, the person's own toggle winning, nothing drawn without the policy, a refused read
 leaving it hidden). Run with Node over the real modules, a fake document and a stand-in client. No browser, no service, no model. Every name below is invented.
 
@@ -8,10 +8,10 @@ from __future__ import annotations
 
 import pytest
 
-from test_interface_lobby import needs_node, run_node  # noqa: F401  (the Node runner and the fake document the Lobby's tests use)
+from interface_kit import needs_node, run_lobby_node as run_node  # noqa: F401  (the Node runner and the fake document the Lobby's tests use)
 
 MODEL = r"""
-import { checklistOpen } from "@JS@/views/lobby-video-model.js";
+import { checklistOpen } from "@JS@/longform/lobby-video-model.js";
 
 const out = {};
 out.none = [checklistOpen(null), checklistOpen(undefined), checklistOpen("x"), checklistOpen({}), checklistOpen({ recordings: "no" })];
@@ -24,7 +24,7 @@ console.log(JSON.stringify(out));
 
 BLOCK = r"""
 import { byClass, textOf } from "@FAKE@";
-import { createChecklist } from "@JS@/views/video-checklist.js";
+import { createChecklist } from "@JS@/longform/video-checklist.js";
 
 const out = {};
 const block = createChecklist();
@@ -50,7 +50,7 @@ console.log(JSON.stringify(out));
 
 SECTION = r"""
 import { byClass, textOf } from "@FAKE@";
-import { createVideos } from "@JS@/views/lobby-videos.js";
+import { createVideos } from "@JS@/longform/lobby-videos.js";
 
 const settle = async () => { for (let i = 0; i < 20; i++) await new Promise((r) => setTimeout(r, 0)); };
 const R = (media, task) => ({ media, created_at: "2026-10-01T09:00:00Z", updated_at: "2026-10-01T09:20:00Z", size: 1000, type: "video/mp4", raw_kept: true, task, task_state: task ? "ready" : null, delivered_at: null });

@@ -33,7 +33,7 @@ export function instructionsView(model, { onSave, onRetry }, prefix = "wb-blk-in
   return { ...base, body: [
     h("p", { class: "wb-blk-t-small wb-blk-t-muted wb-blk-pl-note", text: "Every model run of this project receives this text. It never replaces a skill's stop rules, a confirmation gate or an approval." }),
     made,
-    h("div", { class: "wb-blk-actions wb-blk-pl-btns" }, button("Save", () => { if (onSave) onSave(/** @type {HTMLTextAreaElement} */ (area).value); }, { kind: "solid" })),
+    h("div", { class: "wb-blk-actions wb-blk-pl-btns is-end" }, button("Save", () => { if (onSave) onSave(/** @type {HTMLTextAreaElement} */ (area).value); }, { kind: "solid" })),
   ] };
 }
 

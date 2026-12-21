@@ -7,12 +7,18 @@
 // The hash the card approves is bound to it in its markup (`data-hash`) when it is drawn and read back at the click; it is never shown. The same decision
 // read again with another hash or another exact content is not drawn over what the person is reading: the click checks the hash in the markup and the
 // exact content on the page against that later read, and a card that no longer matches sends nothing, draws the decision as it was read again and says
-// it is out of date (and asks the screen to read it again). It draws and calls its handlers: it sends nothing, reads nothing and holds only what the
-// person typed. Every word that came from data is set as text.
+// it is out of date (and asks the screen to read it again). A card drawn before its decision is read (`loading`: the head and the title the list gave)
+// shows a loading line in place of its content and no word to press; the read that follows draws the content in its place. It draws and calls its
+// handlers: it sends nothing, reads nothing and holds only what the person typed. Every word that came from data is set as text.
+// The body of a question, an acceptance, a review and the planning agent's reply of an unrecognised route is drawn by the page's Markdown renderer when
+// the host gives it (`handlers.markdown`, `js/markdown.js`: nodes only, raw HTML stays text), or as the text exactly as it came under "Plain text"; an
+// effect's exact content and a plan's text are never rendered. A deliver effect drawn on this computer's own page carries, under the delivery document,
+// the lines the host read for it there (the pictures' credits, the sounds' licence lines with the sha256 of their rows, the rows the scan of the finished
+// video read), each set as text. A field of the card that holds typed text keeps Escape (decisions REQ-19): the card neither goes back nor closes then.
 
 import { h } from "../dom.js";
 import { icon } from "../frame/icons.js";
-import { spinner } from "./spinner.js";
+import { loadingLine, spinner } from "./spinner.js";
 import { bust } from "./bust.js";
 import { keepFocus } from "./children.js";
 import { kindLower } from "./inbox-model.js";
@@ -23,6 +29,8 @@ import {
 
 /**
  * @typedef {import("./decision-card-model.js").CardAgent} CardAgent
+ * @typedef {{ variant: "publish" | "deliver", text: string, credits?: string[], sounds?: string[], soundsSha256?: string, scan?: string[] }} EffectContent
+ *   `credits`, `sounds` (with `soundsSha256`) and `scan`: the lines read on this computer's own page for a delivery (never over the local network)
  * @typedef {{ n: string, title: string, skill: string, agent: CardAgent | null, after: string, milestone: string, web: string }} PlanRow
  * @typedef {{ key: string, task: string, waitsFor: string }} PlanWait
  * @typedef {{ rows: PlanRow[], waits: PlanWait[], limits: string, text: string }} PlanContent
@@ -33,9 +41,9 @@ import {
  * @typedef {{ text: string, command?: string, word?: string }} Failure `word`: the word whose request failed (the card knows the last one it sent)
  * @typedef {{
  *   id: number, kind: string, title: string, hash: string, agent: CardAgent, projectName: string, age: string, actions: string[],
- *   back?: string | null, text?: string, effect?: { variant: "publish" | "deliver", text: string }, plan?: PlanContent, route?: RouteContent,
+ *   back?: string | null, text?: string, effect?: EffectContent, plan?: PlanContent, route?: RouteContent,
  *   review?: ReviewContent, busy?: string | null, failure?: Failure | null, withheld?: string[], lan?: boolean, plain?: boolean,
- *   resolved?: Resolved | null, phone?: boolean, typed?: { answer?: string, note?: string, comment?: string },
+ *   resolved?: Resolved | null, phone?: boolean, typed?: { answer?: string, note?: string, comment?: string }, loading?: boolean,
  * }} CardModel
  * @typedef {{ hash: string, note?: string, answer?: string, comment?: string, goAhead?: string[], flow?: string }} AnswerPayload
  * @typedef {{
@@ -43,8 +51,12 @@ import {
  *   agentHref: (agent: string) => string, onPlain?: (on: boolean) => void, onCopy?: (text: string) => void, onOpenPath?: (path: string) => void,
  *   onChooseFlow?: (id: number) => void, onHandFile?: (id: number, file: File) => void, onVerdict?: (id: number, word: string) => void,
  *   onNext?: () => void, onReopen?: (id: number) => void,
- *   agentLook?: (agent: string) => import("../office/art/character/appearance.js").Appearance | undefined,
+ *   agentLook?: (agent: string) => import("../office/art/character/appearance.js").Appearance | undefined, bare?: boolean,
+ *   markdown?: (text: string) => HTMLElement,
  * }} CardHandlers
+ * `bare`: the card stands inside another panel that names its project and closes it (the inbox's expanded decision, board s29): its head draws no
+ * project and no Close. `markdown`: the page's renderer of a body (`js/markdown.js` renderMarkdown); without it a body is drawn as text with its
+ * line breaks kept.
  */
 
 let counter = 0;
@@ -88,12 +100,28 @@ export function createDecisionCard(handlers) {
   let tips = {};
 
   el.addEventListener("keydown", (/** @type {KeyboardEvent} */ event) => {
-    if (event.key !== "Escape") return;
+    if (event.key !== "Escape" || event.defaultPrevented) return;
     const shown = Object.values(tips).filter((t) => !t.tip.hidden);
-    if (shown.length) { shown.forEach((t) => { t.tip.hidden = true; }); event.stopPropagation(); return; }
+    if (shown.length) { shown.forEach((t) => { t.tip.hidden = true; }); event.preventDefault(); event.stopPropagation(); return; }
+    // REQ-19: a field of the card that holds typed text keeps the press, and the page's own rule leaves it there: the draft is never thrown away
+    if (holdsTyped(event.target)) return;
+    // the card's own Escape: the page does not close a second layer for the same press
+    event.preventDefault();
     // REQ-29: a card opened over another panel goes back to it first; then the drawer closes
     if (model && model.back) handlers.onBack(); else handlers.onClose();
   });
+
+  /**
+   * Whether the target of a key is one of the card's typed fields (the note, the answer, the comment) and holds typed text.
+   * @param {EventTarget | null} target
+   */
+  function holdsTyped(target) {
+    const node = /** @type {HTMLInputElement | null} */ (target);
+    if (!node || !el.contains(node)) return false;
+    const tag = String(node.tagName || "").toUpperCase();
+    const field = tag === "TEXTAREA" || (tag === "INPUT" && String(node.type || "text").toLowerCase() === "text");
+    return field && typeof node.value === "string" && node.value !== "";
+  }
 
   // --- the parts -------------------------------------------------------------------------------------------------------------
 
@@ -150,12 +178,13 @@ export function createDecisionCard(handlers) {
     const close = h("button", { class: "pui-btn pui-link pui-surface wb-blk-icon-sm", type: "button", "aria-label": COPY.close, title: COPY.close }, icon("x", 16));
     close.addEventListener("click", () => handlers.onClose());
     const project = h("span", { class: "wb-blk-t-small wb-blk-t-muted wb-blk-dcd-proj", text: `· ${m.projectName}` });
+    const bare = Boolean(handlers.bare);
     const row = h("div", { class: "wb-blk-dcd-id" },
       h("span", { class: "pui-badge pui-soft pui-warn wb-blk-dcd-kind", text: kindLower(m.kind) }),
       h("span", { class: "wb-blk-dcd-who" }, avatar(m.agent), nameLink(m.agent),
-        withTip("project", project, m.projectName, "wb-blk-dcd-proj-host", " is-end")),
+        bare ? null : withTip("project", project, m.projectName, "wb-blk-dcd-proj-host", " is-end")),
       h("span", { class: "wb-blk-t-small wb-blk-t-muted wb-blk-dcd-age", text: m.age }),
-      close);
+      bare ? null : close);
     let back = null;
     if (m.back) {
       back = h("button", { class: "pui-btn pui-link pui-surface wb-blk-dcd-back", type: "button" }, icon("arrow-left", 16), h("span", { text: `Back to ${m.back}` }));
@@ -178,9 +207,25 @@ export function createDecisionCard(handlers) {
     return button;
   }
 
-  /** @param {CardModel} m */
+  /**
+   * A body: rendered by the page's Markdown renderer, or under "Plain text" (or with no renderer) the text exactly as it came, its line breaks kept.
+   * @param {CardModel} m
+   */
   function text(m) {
-    return h("p", { class: m.plain ? "wb-blk-dcd-text is-plain" : "wb-blk-dcd-text", text: m.text || "" });
+    const value = m.text || "";
+    if (m.plain || !handlers.markdown) return h("p", { class: m.plain ? "wb-blk-dcd-text is-plain" : "wb-blk-dcd-text", text: value });
+    return h("div", { class: "wb-blk-dcd-text wb-blk-dcd-md" }, handlers.markdown(value));
+  }
+
+  /**
+   * Lines read for a delivery on this computer's own page, each set as text under its label, with an optional line under them.
+   * @param {string} label @param {string} name @param {string[] | undefined} lines @param {string} [foot]
+   */
+  function readLines(label, name, lines, foot) {
+    if (!lines || !lines.length) return null;
+    return h("div", { class: "wb-blk-dcd-sec" }, h("span", { class: "wb-blk-t-small wb-blk-t-muted", text: label }),
+      h("ul", { class: "wb-blk-dcd-rows", "aria-label": name }, ...lines.map((line) => h("li", { text: line }))),
+      foot ? h("span", { class: "wb-blk-t-small wb-blk-t-muted wb-blk-dcd-rows-foot", text: foot }) : null);
   }
 
   /** @param {string} line */
@@ -280,11 +325,19 @@ export function createDecisionCard(handlers) {
 
   /** @param {CardModel} m @param {Failure | null} failure */
   function effectBody(m, failure) {
-    const effect = /** @type {{ variant: "publish" | "deliver", text: string }} */ (m.effect);
+    const effect = /** @type {EffectContent} */ (m.effect);
     const deliver = effect.variant === "deliver";
     const line = deliver ? (m.lan ? COPY.lanLine : COPY.deliverLine) : COPY.publishLine;
-    return [titleRow(m), deliver ? exactBlock(COPY.deliverLabel, COPY.deliverName, effect.text) : exactBlock(COPY.publishLabel, COPY.publishName, effect.text),
-      lineOf(line), typedField("note", Boolean(m.busy)), ...failureOf(failure), ...wordButtons(m)];
+    if (!deliver) {
+      return [titleRow(m), exactBlock(COPY.publishLabel, COPY.publishName, effect.text), lineOf(line), typedField("note", Boolean(m.busy)), ...failureOf(failure),
+        ...wordButtons(m)];
+    }
+    // what this computer's own page read for the delivery: never drawn over the local network, where the host reads none of it
+    const local = m.lan ? [] : [readLines(COPY.creditsLabel, COPY.creditsName, effect.credits),
+      readLines(COPY.soundsLabel, COPY.soundsName, effect.sounds, effect.soundsSha256 ? `sha256 of these rows: ${effect.soundsSha256}` : ""),
+      readLines(COPY.scanLabel, COPY.scanName, effect.scan)];
+    return [titleRow(m), exactBlock(COPY.deliverLabel, COPY.deliverName, effect.text), ...local, lineOf(line), typedField("note", Boolean(m.busy)),
+      ...failureOf(failure), ...wordButtons(m)];
   }
 
   /** @param {CardModel} m @param {Failure | null} failure */
@@ -325,7 +378,11 @@ export function createDecisionCard(handlers) {
   function routeBody(m, failure) {
     const route = /** @type {RouteContent} */ (m.route);
     const busy = m.busy || null;
-    const reply = disclosure(COPY.reply, h("pre", { class: "wb-blk-block wb-blk-dcd-exact", tabindex: "0", "aria-label": COPY.replyName, text: route.reply }));
+    // the planning agent's reply, rendered as the old card drew it; with no renderer (or under Plain text) the text exactly as it came
+    const rendered = handlers.markdown && !m.plain ? handlers.markdown(route.reply) : null;
+    if (rendered) { rendered.setAttribute("tabindex", "0"); rendered.setAttribute("aria-label", COPY.replyName); }
+    const reply = disclosure(COPY.reply, rendered ? h("div", { class: "wb-blk-block wb-blk-dcd-md" }, rendered)
+      : h("pre", { class: "wb-blk-block wb-blk-dcd-exact", tabindex: "0", "aria-label": COPY.replyName, text: route.reply }));
     const [cancel, choose] = [ROUTE_BUTTONS.cancel, ROUTE_BUTTONS.choose];
     const first = actionsRow([button(cancel[0], cancel[1], cancel[2], "pui-outline pui-surface", busy), button(choose[0], choose[1], choose[2], "pui-outline pui-theme", busy)], false);
     if (!route.choosing) return [titleRow(m), text(m), reply, ...failureOf(failure), first];
@@ -409,6 +466,11 @@ export function createDecisionCard(handlers) {
 
   /** @param {CardModel} m @param {Failure | null} failure */
   function openBody(m, failure) {
+    // not read yet: what the list gave (the title) and a loading line; no content, so no word to press
+    if (m.loading) {
+      const title = h("div", { class: "wb-blk-dcd-title-row" }, h("h3", { class: "wb-blk-dcd-title", title: m.title, text: m.title }));
+      return failure ? [title, ...failureOf(failure)] : [title, loadingLine(COPY.loading)];
+    }
     if (m.kind === "effect" && m.effect) return effectBody(m, failure);
     if (m.kind === "plan" && m.plan) return planBody(m, failure);
     if (m.kind === "question" && m.route) return routeBody(m, failure);
@@ -474,7 +536,7 @@ export function createDecisionCard(handlers) {
    */
   function press(word) {
     const m = model;
-    if (!m || m.busy || m.resolved) return;
+    if (!m || m.busy || m.resolved || m.loading) return;
     if (word === "answered" && m.kind === "question" && (!m.actions.includes("answered") || (m.withheld || []).includes("answered"))) return;
     if (word === ROUTE_BUTTONS.choose[0]) { if (handlers.onChooseFlow) handlers.onChooseFlow(m.id); return; }
     const now = latest || m;
@@ -522,7 +584,7 @@ export function createDecisionCard(handlers) {
     const focused = /** @type {HTMLElement | null} */ (document.activeElement);
     const inside = Boolean(focused && el.contains(focused));
     const drawn = model;
-    const changed = Boolean(drawn && same && !drawn.resolved && !next.resolved
+    const changed = Boolean(drawn && same && !drawn.resolved && !next.resolved && !drawn.loading && !next.loading
       && (drawn.hash !== next.hash || (drawn.effect ? drawn.effect.text : null) !== (next.effect ? next.effect.text : null)));
     latest = next;
     model = drawn && changed

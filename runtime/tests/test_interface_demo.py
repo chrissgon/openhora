@@ -23,6 +23,7 @@ import standin_tree as st
 REPO = st.REPO
 INTERFACE = REPO / "interface"
 DEMO = INTERFACE / "demo"
+MOCKS = INTERFACE / "js" / "mocks"
 NODE = shutil.which("node")
 needs_node = pytest.mark.skipif(NODE is None, reason="node is not installed: the demo's modules are tested only by their text")
 service = st.load("service")
@@ -49,27 +50,26 @@ def built(tmp_path_factory) -> Path:
 
 
 def js_files(root: Path, skip=()):
-    """The .js files under `root` except those under a skipped folder: each skip is the first parts of a path, such as ("vendor", "three")."""
+    """The .js files under `root` except those under a skipped folder: each skip is the first parts of a path, such as ("vendor",)."""
     return [p for p in sorted(root.rglob("*.js")) if not any(p.relative_to(root).parts[:len(prefix)] == prefix for prefix in skip)]
 
 
 # --- the built page makes no network call ---------------------------------------------------------------------------------------------
 
-THREE = ("vendor", "three")      # the one exemption of the scan, by path (the reason is in the first test below)
 NETWORK = re.compile(r"\bfetch\(|XMLHttpRequest|\bWebSocket\b|\bEventSource\b|sendBeacon|\bnew\s+Request\b|https?://|\bimport\(\s*[^\s\"'`]")
 
 
 def test_the_built_tree_holds_no_network_call_and_its_transport_is_the_demos(built):
-    # vendor/three/ is the one exception, by path: the 3D library carries loaders (file, image) that call the network and `http://` namespace
-    # names; the page loads no model, texture or file with it (the scene is built in code), and the browser's request log in the package's
-    # report shows the page asking for nothing but its own files. Every other JS file, the page's own and the demo's, holds none of these.
+    # Every JS file of the built tree, the page's own, the vendored library's and the demo's, holds none of these (the 3D library that was the one
+    # exception, vendor/three/, left with the old page at the switch, X-1).
+    assert not (built / "vendor" / "three").exists(), "the built tree carries no 3D library"
     offenders = []
-    for path in js_files(built, skip=(THREE,)):
+    for path in js_files(built):
         for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
             if NETWORK.search(line):
                 offenders.append(f"{path.relative_to(built)}:{number}: {line.strip()[:80]}")
     # the same for the built page's styles and documents: no absolute URL, but the SVG namespace name that the vendored library's own data URIs hold
-    for path in sorted(p for p in built.rglob("*") if p.suffix in (".css", ".html") and p.relative_to(built).parts[:len(THREE)] != THREE):
+    for path in sorted(p for p in built.rglob("*") if p.suffix in (".css", ".html")):
         text = path.read_text(encoding="utf-8")
         found = re.findall(r"https?:[^\s'\"]*", text)
         allowed = path.relative_to(built).parts[:2] == ("vendor", "perfectui") and all(f == "http://www.w3.org/2000/svg" for f in found)
@@ -80,7 +80,8 @@ def test_the_built_tree_holds_no_network_call_and_its_transport_is_the_demos(bui
     # the page's policy stays default-src 'self': no inline script, no inline style, no handler attribute in the page
     page = (built / "index.html").read_text(encoding="utf-8")
     assert not re.search(r"<script(?![^>]*\ssrc=)", page) and "style=" not in page and not re.search(r"\son[a-z]+=", page)
-    assert page.index("./demo/boot.js") < page.index("./js/main.js"), "boot.js runs before main.js"
+    assert page.index("./demo/boot.js") < page.index("./js/app/main.js"), "boot.js runs before the shell (js/app/main.js)"
+    assert page.index('href="./css/screens.css"') < page.index('href="./demo/demo.css"'), "the demo's sheet follows the page's last one"
     assert '<link rel="stylesheet" href="./demo/demo.css">' in page
 
 
@@ -129,8 +130,16 @@ def test_the_real_interface_has_one_transport_which_is_the_browsers_and_no_switc
     for path in js_files(INTERFACE, skip=(("vendor",), ("demo",))):
         if path.name != "transport.js":
             assert not re.search(r"\bfetch\(|XMLHttpRequest|\bWebSocket\b|\bEventSource\b|sendBeacon", path.read_text(encoding="utf-8")), path.name
-        if path.name != "transport.js":      # its comment says what the build does; its code is checked above
+        # its comment says what the build does; the mock world (js/mocks/, the mock rule of api.js) is the demo's world too and says so
+        if path.name != "transport.js" and path.relative_to(INTERFACE).parts[:2] != ("js", "mocks"):
             assert "demo" not in path.read_text(encoding="utf-8").lower().replace("demonstrat", ""), f"{path.name} names the demo"
+    # the mocks reach the client through one door: api.js imports the mock table, and only the table and the demo's own files hold the world
+    importers = sorted(p.relative_to(INTERFACE).as_posix() for p in js_files(INTERFACE, skip=(("vendor",),))
+                       if re.search(r"""from\s+["'][^"']*mocks/index\.js["']""", p.read_text(encoding="utf-8")))
+    assert importers == ["js/api.js"], importers
+    holders = sorted(p.relative_to(INTERFACE).as_posix() for p in js_files(INTERFACE, skip=(("vendor",),))
+                     if re.search(r"""from\s+["'][^"']*instance\.js["']""", p.read_text(encoding="utf-8")))
+    assert holders == ["demo/boot.js", "demo/transport.js", "js/mocks/index.js"], holders
     page = (INTERFACE / "index.html").read_text(encoding="utf-8")
     assert "demo" not in page.lower(), "the real page does not load the demo"
 
@@ -148,10 +157,12 @@ def test_the_service_never_serves_the_demos_files():
 
 # --- what is in the demo is fictional ---------------------------------------------------------------------------------------------------
 
-DOMAINS = {"northwind.example", "code.example", "prices.example"}
+DOMAINS = {"northwind.example", "code.example", "prices.example", "notes-tools.example"}   # notes-tools.example: the imported skill's origin on board s18-c
 DOMAIN = re.compile(r"\b(?:[a-z0-9-]+\.)+(?:com|org|net|io|dev|app|ai|co|example|test|local|edu|gov)\b")
 EMAIL = re.compile(r"[A-Za-z0-9._+-]+@[A-Za-z0-9.-]+")
 HANDLE = re.compile(r"(?<![\w.])@[A-Za-z0-9_]{2,}")
+# the type checker's pragma and the JSDoc tags of the type-checked modules (the screens page's) are words of the language, not handles
+JSDOC = re.compile(r"(?<![\w.])@(?:ts-check|typedef|type|param|returns|template|property|callback|satisfies)\b")
 # the words a real project or person would leave: built from pieces so that this file is not itself a hit
 REAL = re.compile("|".join(["open" + "hora-brand", "bt" + "j", "tel" + "ar", "kyr" + "ios", "chris" + "sgon", "/Us" + "ers/", "/ho" + "me/(?!demo)"]), re.I)
 
@@ -167,15 +178,22 @@ def test_everything_in_the_demo_is_fictional():
         assert not REAL.search(text), f"{path.relative_to(INTERFACE)} names a real project, person or path"
         for domain in {m.group(0) for m in DOMAIN.finditer(text)}:
             assert domain in DOMAINS and domain.endswith((".example", ".test")), f"{path.relative_to(INTERFACE)}: the domain {domain} is not on the list of fictional ones"
-        assert not EMAIL.findall(text) and (path.suffix == ".css" or not HANDLE.findall(text)), f"{path.relative_to(INTERFACE)} holds an address or a handle"
-    # the only person is "Demo Person"; the projects are the three fictional ones
-    content = (DEMO / "content.js").read_text(encoding="utf-8")
+        assert not EMAIL.findall(text) and (path.suffix == ".css" or not HANDLE.findall(JSDOC.sub("", text))), f"{path.relative_to(INTERFACE)} holds an address or a handle"
+    # the only person is "Demo Person"; the projects are the screens' three fictional ones (demo/screens-data.js: one dataset, onboarding REQ-39)
+    content = (MOCKS / "content.js").read_text(encoding="utf-8")
     assert 'PERSON = "Demo Person"' in content
-    assert set(re.findall(r'name: "([a-z0-9-]+-[a-z]+)",\n    folder', content)) == {"northwind-shop", "tinykv-docs", "lumen-notes"}
+    assert set(re.findall(r'name: "([a-z0-9-]+-[a-z]+)",\n    folder', content)) == {"northwind-site", "harbor-app", "atlas-docs"}
+    screens = (DEMO / "screens-data.js").read_text(encoding="utf-8")
+    for project in ("northwind-site", "harbor-app", "atlas-docs"):
+        assert f'id: "{project}"' in screens, f"{project} is a project of the screens' dataset"
+    agents = set(re.findall(r'\{ name: "([a-z]+)", pack: "[a-z]+"', content))
+    assert agents == {"planning", "ada", "bruno", "clara"}, "the Reception and the screens' Ada, Bruno and Clara"
+    for name in ("Ada", "Bruno", "Clara"):
+        assert f'name: "{name}"' in screens and f'profile("{name}",' in content, f"{name}'s profile gives the name the screens show"
 
 
 def test_the_skills_fixture_is_the_workbenchs_own_list_with_its_snapshot_commit():
-    fixture = json.loads((DEMO / "fixtures" / "skills.json").read_text(encoding="utf-8"))
+    fixture = json.loads((MOCKS / "fixtures" / "skills.json").read_text(encoding="utf-8"))
     inventory = (REPO / "docs" / "inventory.md").read_text(encoding="utf-8")
     commit = re.search(r"Generated at commit `([0-9a-f]+)`", inventory).group(1)
     assert fixture["snapshot"]["commit"] == commit, "regenerate the fixtures: python3 scripts/demo_fixtures.py --write"
@@ -190,7 +208,7 @@ def test_the_skills_fixture_is_the_workbenchs_own_list_with_its_snapshot_commit(
 
 def test_the_fixtures_have_the_keys_the_real_operations_answer_now():
     fixtures = demo_fixtures.build()
-    assert demo_fixtures.differences(DEMO / "fixtures", fixtures) == [], "run: python3 scripts/demo_fixtures.py --write"
+    assert demo_fixtures.differences(MOCKS / "fixtures", fixtures) == [], "run: python3 scripts/demo_fixtures.py --write"
     # the shapes the page reads are really there: every kind of decision, a request a router run holds, a task that runs
     kinds = {fixtures[f"pending-{k}"]["kind"] for k in ("plan", "question", "review", "effect", "acceptance")}
     assert kinds == {"plan", "question", "review", "effect", "acceptance"}
@@ -213,7 +231,7 @@ def test_the_build_script_prints_its_sizes_refuses_a_full_folder_and_replaces_on
     done = subprocess.run([sys.executable, str(REPO / "scripts" / "build_demo.py"), "--out", str(out)], capture_output=True, text=True, timeout=60)
     assert done.returncode == 0, done.stderr
     report = json.loads(done.stdout)
-    assert report["total_bytes"] > report["vendor_three_bytes"] > 1_000_000 and report["files"] > 100 and report["out"] == str(out.resolve())
+    assert set(report) == {"out", "files", "total_bytes"} and report["total_bytes"] > 1_000_000 and report["files"] > 100 and report["out"] == str(out.resolve())
     again = subprocess.run([sys.executable, str(REPO / "scripts" / "build_demo.py"), "--out", str(out)], capture_output=True, text=True, timeout=60)
     assert again.returncode == 1 and "not empty" in again.stderr and again.stdout == ""
     assert subprocess.run([sys.executable, str(REPO / "scripts" / "build_demo.py"), "--out", str(out), "--replace"], capture_output=True, text=True, timeout=60).returncode == 0
@@ -230,7 +248,7 @@ def test_the_build_script_prints_its_sizes_refuses_a_full_folder_and_replaces_on
 # --- the world, the story and the bridge, headless --------------------------------------------------------------------------------------
 
 HARNESS = r"""
-import { createWorld } from "@DEMO@/world.js";
+import { createWorld } from "@MOCKS@/world.js";
 import { createAutopilot, STEPS } from "@DEMO@/scenario.js";
 import { createBridge, commandOf } from "@DEMO@/bridge.js";
 
@@ -291,7 +309,7 @@ const out = {};
   await ap.play();
   for (let i = 0; i < 800 && !posts.some((m) => m.type === "ended"); i++) {
     await advance(100);
-    const state = (await summary(world))["northwind-shop"];
+    const state = (await summary(world))["northwind-site"];
     while (seen < posts.length) {
       const m = posts[seen++];
       if (before && m.type === "step") snaps.push({ at: "end:" + before.id, route: null, state: before.state });
@@ -337,10 +355,11 @@ const out = {};
   await advance(60000);
   const afterOne = [posts.length, routes.length, timers.length];
   await ap.play();
-  await ap.goto(5);
-  const snap = (await summary(world))["northwind-shop"];
+  await ap.goto(3);
+  const snap = (await summary(world))["northwind-site"];
+  const cardRoute = routes[routes.length - 1];
   await ap.goto(STEPS.length - 1);
-  out.reduced = { idle, afterOne, ids: posts.map((m) => m.type + ":" + m.id), goto5: snap, timers: timers.length, status: ap.status, last: routes[routes.length - 1] };
+  out.reduced = { idle, afterOne, ids: posts.map((m) => m.type + ":" + m.id), goto3: snap, goto3Route: cardRoute, timers: timers.length, status: ap.status, last: routes[routes.length - 1] };
 }
 
 // 4. the approvals: a hash that is not the content's is refused, the content's own is taken, an earlier approval covers nothing new
@@ -377,21 +396,22 @@ const out = {};
   const world = fresh();
   const answers = [];
   const note = (name, answer) => answers.push({ name, status: answer.status, body: answer.body });
-  const read = async (path, query) => { const a = await world.handle("GET", "/api/v1" + path, new URLSearchParams(query || "")); if (a.status === 200) note("GET " + path.replace(/\/p?[0-9a-f]{12}/, "/{p}").replace(/\/[0-9]+$/, "/{id}"), a); return a; };
+  const read = async (path, query) => { const a = await world.handle("GET", "/api/v1" + path, new URLSearchParams(query || "")); if (a.status === 200) note("GET " + path.replace(/\/p?[0-9a-f]{12}/, "/{p}").replace(/\/agents\/[a-z0-9-]+\//, "/agents/{name}/").replace(/\/[0-9]+$/, "/{id}"), a); return a; };
   const write = async (path, body, label) => { const a = await post(world, path, body); note("POST " + (label || path), a); if (a.status === 202) { await get(world, `/jobs/${a.body.job}`); note("GET /jobs/{id}", { status: 200, body: await get(world, `/jobs/${a.body.job}`) }); } return a; };
-  const projectPaths = ["status", "pending", "agents", "conversation", "skills", "costs", "connections", "artifacts", "flows", "progress", "version", "commands", "tasks/2", "tasks/1", "pending/1", "artifact?path=docs/design/alt-text.md"];
+  const projectPaths = ["status", "pending", "agents", "conversation", "skills", "costs", "connections", "artifacts", "flows", "progress", "version", "commands", "tasks/2", "tasks/1", "pending/1", "artifact?path=docs/design/pricing-cards.md",
+    "sources", "reminders", "agents/planning/profile", "agents/clara/profile"];
   const readAll = async () => { await read("/projects"); await read("/versions"); for (const p of ["3f9a1c07d2b4", "a84e6b2f0c19", "5c27d90e81fa"]) for (const path of projectPaths) { const [bare, query] = path.split("?"); await read(`/projects/${p}/${bare}`, query); } };
   await readAll();
   const B = "a84e6b2f0c19";
   const C = "5c27d90e81fa";
-  await write(`/projects/${C}/pending/1/answer`, { text: "Students." }, "answer");
+  await write(`/projects/${C}/pending/1/answer`, { text: "New users." }, "answer");
   await write(`/projects/${B}/pending/1/release`, {}, "release");
-  await write(`/projects/${B}/requests`, { text: "Write the backup page", flow: "write-docs" }, "request-flow");
-  const plain = await write(`/projects/${B}/requests`, { text: "Add a size guide." }, "request");
+  await write(`/projects/${B}/requests`, { text: "Write the sync page", flow: "write-docs" }, "request-flow");
+  const plain = await write(`/projects/${B}/requests`, { text: "Add a crash report screen." }, "request");
   await write(`/projects/${B}/requests/${plain.body.request}/route`, {}, "route");
   await write(`/projects/${B}/conversation`, { text: "Hello there" }, "say");
   await write(`/projects/${B}/conversation`, { text: "/status" }, "say-command");
-  await write(`/projects/${B}/agents/engineering/mode`, { mode: "stopped" }, "mode-down");
+  await write(`/projects/${B}/agents/ada/mode`, { mode: "stopped" }, "mode-down");
   const sayRequest = (await get(world, `/projects/${B}/conversation`)).messages.filter((m) => m.role === "assistant" && m.task_id).pop().task_id;
   await write(`/projects/${B}/requests/${sayRequest}/cancel`, {}, "cancel");
   for (const op of ["type-request", "open-plan"]) await world.apply({ op });
@@ -404,6 +424,12 @@ const out = {};
   await write(`/projects/${P}/pending/${effect.id}/reject`, {}, "reject-effect");
   const runs = (await get(world, `/projects/${P}/tasks/2`)).runs;
   await write(`/projects/${P}/runs/${runs[0].id}/verdict`, { word: "worked" }, "verdict");
+  // the places' writes: a profile written over the text the page read, a proposal rejected by its hash, a source described again
+  const ada = (await get(world, `/projects/${P}/agents/ada/profile`));
+  await write(`/projects/${P}/agents/ada/profile`, { text: ada.text + "- Asks Clara for the sizes before a page is built.\n", base_sha256: ada.sha256 }, "profile-set");
+  const reception = await get(world, `/projects/${P}/agents/planning/profile`);
+  await write(`/projects/${P}/agents/planning/profile/reject`, { sha256: reception.proposal.sha256 }, "profile-reject");
+  await write(`/projects/${P}/sources/pricing-plans/description`, { description: "The plans and their prices." }, "source-describe");
   const refusals = {};
   for (const [label, path, body] of [["answer-empty", `/projects/${P}/pending/${effect.id}/answer`, { text: "" }], ["go-ahead", `/projects/${P}/tasks/3/go-ahead`, {}], ["hand-over", `/projects/${P}/tasks/3/files`, { name: "a.txt", content_base64: "AA==" }],
     ["sync", `/projects/${P}/sync`, {}], ["dispatch", `/projects/${P}/dispatch`, {}], ["retry-ready", `/projects/${P}/tasks/3/retry`, {}], ["unknown-project", "/projects/ffffffffffff/status", null], ["unknown-route", `/projects/${P}/nothing`, null]]) {
@@ -412,7 +438,7 @@ const out = {};
   }
   const raw = await world.handle("GET", `/api/v1/projects/${P}/artifact/raw`, new URLSearchParams("path=docs/x.png"));
   refusals.raw = [raw.status, raw.body.error, raw.body.message];
-  const up = await post(world, `/projects/${P}/agents/engineering/mode`, { mode: "autonomous" });
+  const up = await post(world, `/projects/${P}/agents/ada/mode`, { mode: "autonomous" });
   note("POST mode-up", up);
   const after = await world.handle("GET", `/api/v1/projects/${P}/status`);
   refusals.unaccepted = [after.status, after.body.error, after.body.next && after.body.next.includes("accept-config"), after.body.message.includes("accepted one is")];
@@ -431,18 +457,20 @@ const out = {};
   const routes = [];
   const ap = createAutopilot({ world, setRoute: (h) => routes.push(h), schedule, cancel, post: () => {} });
   await ap.play();
-  await advance(7000);                      // the City step takes 6 s: now in the Lobby step, before the story types its request
+  await advance(7000);                      // the office step takes 6 s: now in the team step, before the story sends its message
   out.visitorTook = ap.takeOver();
   const sent = await post(world, `/projects/${P}/conversation`, { text: "Hello there" });
   await get(world, `/jobs/${sent.body.job}`);
   const mine = (await get(world, `/projects/${P}/conversation`)).messages.filter((m) => m.task_id).pop().task_id;
-  await ap.play();                          // resumes the Lobby step
-  await advance(14000);                     // through the plan step and its approval
+  await ap.play();                          // resumes the team step
+  await advance(14000);                     // through the team step: the message, its plan card and the plan's approval
   const d = await world.dump();
   const P1 = d.projects[P];
-  const story = P1.tasks.find((t) => t.parent_id === null && t.title === "Spring sale page");
+  const story = P1.tasks.find((t) => t.parent_id === null && t.title === "Add the pricing page");
+  const storyPlan = P1.pending.find((i) => i.kind === "plan" && story && i.task_id === story.id);
   out.visitor = {
-    mine, story: story && story.id, routing: P1.routing, plan: routes.filter((r) => r.includes("/request/")).pop(),
+    mine, story: story && story.id, routing: P1.routing, plan: routes.filter((r) => r.includes("/card/")).pop(), storyPlan: storyPlan && storyPlan.id,
+    otherPlans: P1.pending.filter((i) => i.kind === "plan" && i !== storyPlan).map((i) => i.id),
     visitorRuns: P1.runs.filter((r) => r.task_id === mine).map((r) => r.status),
     visitorState: P1.tasks.find((t) => t.id === mine).state,
     storyTasks: P1.tasks.filter((t) => t.parent_id === (story && story.id)).map((t) => t.state),
@@ -477,7 +505,7 @@ const out = {};
   send({ origin: "https://site.example", source: parent, data: "play" });
   send({ origin: "https://site.example", source: parent, data: null });
   send({ origin: "https://site.example", source: parent, data: { type: "goto", step: "3" } });
-  bridge.post({ type: "ready", steps: 9 });
+  bridge.post({ type: "ready", steps: STEPS.length });
   const alone = createBridge({ win, parent: win, origin: "https://site.example", autopilot: ap });
   alone.post({ type: "ready" });
   const opaque = createBridge({ win, parent, origin: "null", autopilot: ap });
@@ -485,6 +513,53 @@ const out = {};
   opaque.post({ type: "ready" });
   out.opaque = [heard.length, opaque.heard, bridge.heard];
   out.bridge = { heard, plain: [commandOf({ origin: "o", source: parent, data: { type: "pause" } }, "o", parent), commandOf({ origin: "o", source: parent, data: { type: "x" } }, "o", parent)] };
+}
+
+// 8. the long-form panels' routes are not carried (404 not_mocked, whatever the method); the places answer from the world, and their writes are
+// checked against the hash of the exact text the page drew
+{
+  const world = fresh(() => Date.UTC(2026, 9, 11, 12, 0, 0));
+  const status = async (method, path, body = {}) => { const a = await world.handle(method, "/api/v1" + path, new URLSearchParams(), body); return [a.status, a.body.error || null, a.body.message || null]; };
+  const longForms = {};
+  for (const [method, path] of [["GET", "instructions"], ["POST", "instructions"], ["POST", "instructions/add"], ["GET", "attachments"], ["POST", "attachments/1/add"],
+    ["GET", "routines"], ["POST", "routines"], ["POST", "routines/1/approve"], ["GET", "media"], ["POST", "media"], ["GET", "videos/900/captions"], ["POST", "videos"],
+    ["GET", "videos/900/still"], ["GET", "video-catalogue"], ["GET", "video-checklist"], ["POST", "video-storyboard"]]) {
+    longForms[`${method} ${path}`] = await status(method, `/projects/${P}/${path}`);
+  }
+  const refusals = { propose: await status("POST", `/projects/${P}/agents/planning/profile/propose`, { text: "x", base_sha256: "none" }) };
+  const first = await get(world, `/projects/${P}/agents/planning/profile`);
+  const proposal = first.proposal;
+  const guards = {};
+  guards.acceptOther = await status("POST", `/projects/${P}/agents/planning/profile/accept`, { sha256: first.sha256 });
+  guards.acceptNone = await status("POST", `/projects/${P}/agents/planning/profile/accept`, {});
+  guards.setStale = await status("POST", `/projects/${P}/agents/planning/profile`, { text: "# Reception\n", base_sha256: "0".repeat(64) });
+  guards.setBadBase = await status("POST", `/projects/${P}/agents/planning/profile`, { text: "# Reception\n", base_sha256: "yes" });
+  guards.unknownAgent = await status("GET", `/projects/${P}/agents/nobody/profile`);
+  guards.unchanged = (await get(world, `/projects/${P}/agents/planning/profile`)).text === first.text;
+  // the profile changes under the proposal: accepting it now would overwrite that change, so it is refused and the proposal is kept
+  const changed = await world.handle("POST", `/api/v1/projects/${P}/agents/planning/profile`, new URLSearchParams(), { text: first.text + "- One more line.\n", base_sha256: first.sha256 });
+  guards.acceptStale = await status("POST", `/projects/${P}/agents/planning/profile/accept`, { sha256: proposal.sha256 });
+  const kept = await get(world, `/projects/${P}/agents/planning/profile`);
+  out.places = {
+    longForms, refusals, guards, first, changed: [changed.status, changed.body.written, changed.body.sha256 === kept.sha256], keptProposal: kept.proposal && kept.proposal.sha256 === proposal.sha256,
+    sources: await get(world, `/projects/${P}/sources`), reminders: await get(world, `/projects/${P}/reminders`), otherSources: (await get(world, "/projects/a84e6b2f0c19/sources")).sources,
+    ada: await get(world, `/projects/${P}/agents/ada/profile`),
+  };
+  // the places' writes the page sends change the world (the mock rule: a flow runs end to end), read after the answers above
+  const placeWrites = {};
+  for (const [label, path, body] of [["source-add", "sources", { source_id: "faq", source_type: "file", origin: "faq.csv" }],
+    ["source-import", "sources/faq/files", { name: "faq.csv", content_base64: "cSxhCg==" }], ["source-refresh", "sources/pricing-plans/refresh", {}],
+    ["remind", "reminders", { when: "in 2h", text: "x", to: "telegram:1" }], ["forget", "reminders/1/forget", {}], ["restore", "reminders/1/restore", {}]]) {
+    placeWrites[label] = await status("POST", `/projects/${P}/${path}`, body);
+  }
+  out.places.writes = placeWrites;
+  out.places.afterWrites = { sources: (await get(world, `/projects/${P}/sources`)).sources.map((x) => x.id), reminders: await get(world, `/projects/${P}/reminders`) };
+  // the proposal accepted by its own hash, over the profile it was made against: the profile is the proposal's text, and no proposal is left
+  await world.reset();
+  const again = await get(world, `/projects/${P}/agents/planning/profile`);
+  const accepted = await world.handle("POST", `/api/v1/projects/${P}/agents/planning/profile/accept`, new URLSearchParams(), { sha256: again.proposal.sha256 });
+  const after = await get(world, `/projects/${P}/agents/planning/profile`);
+  out.places.accepted = { status: accepted.status, body: accepted.body, text: after.text === again.proposal.text, proposal: after.proposal, hash: after.sha256 === again.proposal.sha256 };
 }
 
 console.log(JSON.stringify(out));
@@ -497,47 +572,65 @@ def run(tmp_path_factory):
         pytest.skip("node is not installed")
     folder = tmp_path_factory.mktemp("harness")
     script = folder / "harness.mjs"
-    script.write_text(HARNESS.replace("@DEMO@", DEMO.as_uri()), encoding="utf-8")
+    script.write_text(HARNESS.replace("@DEMO@", DEMO.as_uri()).replace("@MOCKS@", MOCKS.as_uri()), encoding="utf-8")
     done = subprocess.run([NODE, str(script)], capture_output=True, text=True, timeout=300)
     assert done.returncode == 0, done.stderr
     return json.loads(done.stdout.strip().splitlines()[-1])
 
 
-STEP_IDS = ["city", "lobby", "plan", "building", "floor", "review", "effect", "request-done", "control-room"]
+STEP_IDS = ["office", "team", "agent", "card", "reception", "archive", "control-room", "spend"]
+P = "3f9a1c07d2b4"
 
 
 @needs_node
-def test_the_story_has_the_storyboards_nine_steps_in_order_with_its_durations_and_a_caption_key_each(run):
+def test_the_story_has_onboardings_eight_steps_in_order_with_their_durations_and_a_caption_key_each(run):
+    # onboarding REQ-38 over the new screens; the agent-to-agent feed line waits for its read (G-33), so eight steps play (the plan's Q-6)
     scenario = (DEMO / "scenario.js").read_text(encoding="utf-8")
     assert re.findall(r'\{\s*id: "([a-z-]+)", seconds: (\d+), caption: "tour\.([a-z-]+)"', scenario) == [
-        (i, s, i) for i, s in zip(STEP_IDS, ["6", "6", "7", "6", "6", "6", "8", "6", "6"])]
+        (i, s, i) for i, s in zip(STEP_IDS, ["6", "11", "6", "8", "8", "6", "6", "6"])]
     posts = run["posts"]
     assert [m["id"] for m in posts if m["type"] == "step"] == STEP_IDS
-    assert [m["step"] for m in posts if m["type"] == "step"] == list(range(9)) and posts[-1]["type"] == "ended" and posts[-1]["id"] == "control-room"
+    assert [m["step"] for m in posts if m["type"] == "step"] == list(range(8)) and posts[-1]["type"] == "ended" and posts[-1]["id"] == "spend"
     assert all(m["caption"] == f"tour.{m['id']}" for m in posts)
-    assert 56 <= run["ticks"] <= 58, "about a minute: 57 seconds"
-    assert run["routes"][0] == "#/city" and run["routes"][-1].endswith("/control/skills")
+    assert 56 <= run["ticks"] <= 58, "within 60 seconds: 57"
+
+
+@needs_node
+def test_the_story_shows_the_new_screens_routes_and_names_each_decision_by_its_number(run):
+    # the office, the team channel and the plan card it opens, Ada's drawer, Bruno's post card, the Reception's board and the acceptance card,
+    # the Archive, the control room and its spend meters: every route a route of js/app/routes.js, a decision named by the number the world gave it
+    d = run["routes"]
+    assert d[0] == f"#/p/{P}" and d[-1] == f"#/p/{P}/control/costs"
+    cards = [r for r in d if "/card/" in r]
+    assert d == [f"#/p/{P}", f"#/p/{P}/team", cards[0], f"#/p/{P}/agent/ada", cards[1], f"#/p/{P}/object/board/reception", cards[2],
+                 f"#/p/{P}/object/archive/sources", f"#/p/{P}/control/skills", f"#/p/{P}/control/costs"]
+    assert all(re.fullmatch(rf"#/p/{P}/card/[0-9]+", r) for r in cards) and len(set(cards)) == 3
+    by = {s["at"]: s["state"] for s in run["snaps"]}
+    pending = {p["id"]: p["kind"] for s in by.values() for p in s["pending"]}
+    assert [pending[int(r.rsplit("/", 1)[1])] for r in cards] == ["plan", "effect", "acceptance"]
 
 
 @needs_node
 def test_the_story_moves_the_world_through_valid_states_and_ends_with_the_request_done(run):
     by = {s["at"]: s["state"] for s in run["snaps"]}
-    spring = lambda s: next(r for r in s["requests"] if r[1] == "Spring sale page")  # noqa: E731
+    spring = lambda s: next(r for r in s["requests"] if r[1] == "Add the pricing page")  # noqa: E731
     tasks = lambda s: [t[3] for t in s["tasks"] if t[1] == spring(s)[0]]  # noqa: E731
-    assert not any(r[1] == "Spring sale page" for r in by["step:city"]["requests"]), "the City shows the project before the request"
-    assert spring(by["step:plan"])[2] == "requested" and any(p["kind"] == "plan" and p["status"] == "open" for p in by["step:plan"]["pending"])
-    assert (spring(by["step:building"])[2], tasks(by["step:building"])) == ("planned", ["running", "planned"])
-    assert tasks(by["step:floor"]) == ["running", "planned"]
-    assert tasks(by["step:review"]) == ["waiting", "planned"] and any(p["kind"] == "review" and p["status"] == "open" for p in by["step:review"]["pending"])
-    assert tasks(by["step:effect"]) == ["done", "running"], "the marketing task starts when the review is released"
-    assert tasks(by["end:effect"]) == ["done", "done"] and any(p["kind"] == "effect" and p["status"] == "resolved" for p in by["end:effect"]["pending"]), "the effect is approved by the end of its step"
-    assert tasks(by["step:request-done"]) == ["done", "done"] and any(p["kind"] == "acceptance" and p["status"] == "open" for p in by["step:request-done"]["pending"])
-    assert any(p["kind"] == "effect" for p in by["end:effect"]["pending"]) and spring(by["step:request-done"])[2] == "planned", "all tasks done, the request waits for its acceptance"
-    last = by["step:control-room"]
-    assert spring(last)[2] == "done" and not [p for p in last["pending"] if p["status"] == "open"], "the request is done and nothing waits in the project"
-    assert not [t for t in last["tasks"] if t[3] in ("running", "waiting", "ready")]
+    assert not any(r[1] == "Add the pricing page" for r in by["step:office"]["requests"]), "the office shows the project before the request"
+    assert not any(r[1] == "Add the pricing page" for r in by["step:team"]["requests"]), "the team message is sent inside the step"
+    plans = [p for p in by["end:team"]["pending"] if p["kind"] == "plan"]
+    assert plans and plans[-1]["status"] == "resolved", "the plan card opened by the message is approved by the end of its step"
+    assert (spring(by["end:team"])[2], tasks(by["end:team"])) == ("planned", ["running", "planned"])
+    assert tasks(by["step:agent"]) == ["running", "planned"], "Ada builds the page while her drawer is shown"
+    assert tasks(by["step:card"]) == ["done", "waiting"] and any(p["kind"] == "effect" and p["status"] == "open" for p in by["step:card"]["pending"]), \
+        "the build is reviewed and released, and the post stops at its gate"
+    assert tasks(by["end:card"]) == ["done", "done"] and any(p["kind"] == "effect" and p["status"] == "resolved" for p in by["end:card"]["pending"]), "the effect is approved by the end of its step"
+    assert spring(by["step:reception"])[2] == "planned" and any(p["kind"] == "acceptance" and p["status"] == "open" for p in by["step:reception"]["pending"]), \
+        "all tasks done, the request waits for its acceptance on the Reception's board"
+    for step in ("step:archive", "step:control-room", "step:spend"):
+        assert spring(by[step])[2] == "done" and not [p for p in by[step]["pending"] if p["status"] == "open"], f"{step}: the request is done and nothing waits"
+    assert not [t for t in by["step:spend"]["tasks"] if t[3] in ("running", "waiting", "ready")]
     assert run["changed"] and run["replayEqual"], "replay returns the world to its first state"
-    assert run["replayStatus"][1] == 0 and run["replayStatus"][2] == "#/city"
+    assert run["replayStatus"][1] == 0 and run["replayStatus"][2] == f"#/p/{P}"
 
 
 @needs_node
@@ -552,7 +645,7 @@ def test_every_open_decision_has_the_action_words_of_its_kind_as_the_runtime_giv
             real = ops._actions(store, {"kind": item["kind"], "status": item["status"]})
             assert item["actions"] == real, (snap["at"], item["kind"], item["status"])
             seen.add(item["kind"])
-    assert seen == {"plan", "review", "effect", "acceptance"}
+    assert seen == {"plan", "review", "effect", "acceptance", "question"}     # the question an agent answered under a delegation (world-gaps.js)
     for answer in run["answers"]:
         body = answer["body"]
         if answer["name"].startswith("GET /projects/{p}/pending") and isinstance(body, dict) and "kind" in body:
@@ -569,14 +662,14 @@ def test_an_approval_is_checked_against_the_hash_of_the_exact_content(run):
     assert a["good"] == [202, "done", "done"] and a["again"] == "failed", "approved once, and not again"
     text = re.search(r"Post:\n(.+)\n", a["effectBody"]).group(1)
     import hashlib
-    assert a["effectHash"] == hashlib.sha256(json.dumps({"account": "northwind-shop", "kind": "publish", "text": text}, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+    assert a["effectHash"] == hashlib.sha256(json.dumps({"account": "northwind-site", "kind": "publish", "text": text}, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
 
 
 @needs_node
 def test_a_visitors_own_request_does_not_break_the_story(run):
     v = run["visitor"]
     assert run["visitorTook"] is True and v["mine"] == 4 and v["story"] == 5, "the visitor's request took the number the story had assumed"
-    assert v["plan"].endswith("/request/5"), "the plan step opens the story's request, found by its title"
+    assert v["storyPlan"] and v["plan"] == f"#/p/{P}/card/{v['storyPlan']}", "the team step opens the plan card of the story's request, found by its title"
     assert v["routing"] is None and v["visitorRuns"] == ["ok"] and v["visitorState"] == "requested", "the visitor's router run ended; their request waits for its route"
     assert v["storyTasks"] == ["running", "planned"] and v["running"] == [6], "the story went on to its plan and its approval, and its first task runs"
     held, routing, runs = run["cancelled"]
@@ -596,23 +689,120 @@ def test_under_reduced_motion_the_autopilot_does_not_advance_by_itself(run):
     r = run["reduced"]
     assert r["idle"] == 0, "nothing at all until the parent moves it"
     assert r["afterOne"][0] == 1 and r["afterOne"][2] == 0, "play shows one step and leaves no timer"
-    assert r["ids"][:2] == ["step:city", "step:lobby"] and r["ids"][-2:] == ["step:control-room", "ended:control-room"]
-    assert r["timers"] == 0 and r["status"] == "ended" and r["last"].endswith("/control/skills")
-    spring = next(t for t in r["goto5"]["tasks"] if t[2] == "build-page")
-    assert spring[3] == "waiting", "goto the review step: the changes before it are there"
+    assert r["ids"][:2] == ["step:office", "step:team"] and r["ids"][-2:] == ["step:spend", "ended:spend"]
+    assert r["timers"] == 0 and r["status"] == "ended" and r["last"].endswith("/control/costs")
+    states = {t[2]: t[3] for t in r["goto3"]["tasks"] if t[2] in ("build-page", "launch-post")}
+    assert states == {"build-page": "done", "launch-post": "done"}, "goto the card step: its changes and those before it are there"
+    effect = next(p for p in r["goto3"]["pending"] if p["kind"] == "effect")
+    assert r["goto3Route"] == f"#/p/{P}/card/{effect['id']}", "the step is shown on the route it ends on, its card named by number"
 
 
 @needs_node
 def test_the_bridge_hears_only_the_same_origin_and_the_window_that_frames_the_demo(run):
     heard = run["bridge"]["heard"]
-    assert heard == ["play", "goto3", ["out", {"type": "ready", "steps": 9}, "https://site.example"]]
+    assert heard == ["play", "goto3", ["out", {"type": "ready", "steps": len(STEP_IDS)}, "https://site.example"]]
     assert run["bridge"]["plain"] == [{"type": "pause"}, None]
     assert run["opaque"] == [3, False, True], "an opaque origin hears nobody and says nothing; the bridge that heard a command says so"
 
 
+# --- the ribbon: boot.js mounts SCREEN-27's ribbon frame around the page ---------------------------------------------------------------
+
+BOOT = r"""
+class Text { constructor(t) { this.data = String(t); this.parent = null; } get textContent() { return this.data; } }
+class El {
+  constructor(tag) { this.tagName = tag.toUpperCase(); this.attrs = {}; this.children = []; this.parent = null; this.listeners = {}; this.disabled = false;
+    const me = this;
+    this.classList = { contains: (n) => me.cls().includes(n), toggle: (n, on) => { const s = new Set(me.cls()); (on === undefined ? !s.has(n) : on) ? s.add(n) : s.delete(n); me.attrs.class = [...s].join(" "); } }; }
+  cls() { return (this.attrs.class || "").split(/\s+/).filter(Boolean); }
+  get id() { return this.attrs.id || ""; }
+  setAttribute(n, v) { this.attrs[n] = String(v); }
+  getAttribute(n) { return n in this.attrs ? this.attrs[n] : null; }
+  addEventListener(type, fn) { (this.listeners[type] ||= []).push(fn); }
+  detach(n) { if (n.parent) n.parent.children = n.parent.children.filter((c) => c !== n); }
+  append(...items) { for (const it of items) { const n = it instanceof El || it instanceof Text ? it : new Text(it); this.detach(n); n.parent = this; this.children.push(n); } }
+  prepend(n) { this.detach(n); n.parent = this; this.children.unshift(n); }
+  insertBefore(n, ref) { this.detach(n); n.parent = this; this.children.splice(this.children.indexOf(ref), 0, n); }
+  remove() { this.detach(this); this.parent = null; }
+  contains(n) { for (let x = n; x; x = x.parent) if (x === this) return true; return false; }
+  set textContent(v) { this.children = [new Text(v)]; }
+  get textContent() { return this.children.map((c) => c.textContent).join(""); }
+  *walk() { yield this; for (const c of this.children) if (c instanceof El) yield* c.walk(); }
+  querySelector(sel) { const names = sel.split(",").map((s) => s.trim().replace(/^\./, "")); return [...this.walk()].find((n) => n !== this && names.some((c) => n.cls().includes(c))) || null; }
+  click() { for (const fn of this.listeners.click || []) fn({}); }
+}
+globalThis.Node = El;
+const body = new El("body");
+const app = new El("div");
+app.setAttribute("id", "app");
+app.setAttribute("class", "wb-scr-app");
+body.append(app);
+const listeners = [];
+let tick = null;
+const document = { readyState: "interactive", body, activeElement: null, createElement: (t) => new El(t), createElementNS: (ns, t) => new El(t),
+  getElementById: (id) => [...body.walk()].find((n) => n.id === id) || null, querySelectorAll: () => [], addEventListener() {} };
+globalThis.document = document;
+const reduced = @REDUCED@;
+const win = { location: { hash: "", origin: "https://site.example" }, matchMedia: (q) => ({ matches: q.includes("reduced-motion") ? reduced : false, addEventListener() {} }),
+  addEventListener: (type, fn, options) => listeners.push([type, Boolean(options && options.capture)]), removeEventListener() {},
+  setInterval: (fn) => { tick = fn; return 1; }, clearInterval: () => { tick = null; }, setTimeout: () => 0, clearTimeout() {},      // the story's own timers never fire here
+  sessionStorage: { setItem() {}, getItem() { return null; }, removeItem() {} } };
+win.parent = win;
+globalThis.window = win;
+await import("@DEMO@/boot.js");
+const frame = body.children[0];
+const ribbon = frame.children[0];
+const out = {
+  first: frame.cls(), order: frame.children.map((c) => c.cls()), page: frame.children[1].children.map((c) => c.id), bodyKids: body.children.length,
+  ribbon: ribbon.cls(), role: ribbon.getAttribute("role"), label: ribbon.getAttribute("aria-label"), parts: ribbon.children.map((c) => [c.tagName, c.textContent]),
+  listeners, hashBefore: win.location.hash,
+};
+tick();                                                  // the page has not drawn yet: the autopilot waits
+out.waited = [win.location.hash, Boolean(tick)];
+app.append(Object.assign(new El("div"), { attrs: { class: "wb-scr-desk" } }));
+tick();                                                  // the page drew its frame: the story starts on its first step (reduced motion: it waits)
+for (let i = 0; i < 50 && !win.location.hash; i++) await new Promise((r) => setTimeout(r, 10));
+out.started = [win.location.hash, tick === null];
+const startOver = ribbon.children.find((c) => c.textContent === "Start over");
+win.location.hash = "#/elsewhere";
+startOver.click();
+for (let i = 0; i < 200 && win.location.hash === "#/elsewhere"; i++) await new Promise((r) => setTimeout(r, 10));
+out.afterStartOver = win.location.hash;
+console.log(JSON.stringify(out));
+process.exit(0);
+"""
+
+
+def run_boot(tmp_path: Path, reduced: bool) -> dict:
+    script = tmp_path / f"boot-{reduced}.mjs"
+    script.write_text(BOOT.replace("@DEMO@", DEMO.as_uri()).replace("@REDUCED@", "true" if reduced else "false"), encoding="utf-8")
+    done = subprocess.run([NODE, str(script)], capture_output=True, text=True, timeout=120)
+    assert done.returncode == 0, done.stderr
+    return json.loads(done.stdout.strip().splitlines()[-1])
+
+
+@needs_node
+def test_boot_puts_the_page_in_screen_27s_ribbon_frame_with_the_strip_first(tmp_path):
+    played = run_boot(tmp_path, reduced=False)
+    assert played["bodyKids"] == 1 and "wb-blk-dm-frame" in played["first"], "the ribbon frame of blocks/ribbon-frame.js holds the page"
+    assert [c[0] for c in played["order"]] == ["wb-blk", "wb-blk-dm-page"] and "wb-blk-dm-ribbon" in played["ribbon"], "the strip first, so Tab reaches it first"
+    assert played["page"] == ["app"], "the page's own element stands in the height the strip leaves"
+    assert played["role"] == "note" and played["label"] == "This is a demo with fictional data"
+    assert played["parts"] == [["SPAN", "Demo · fictional data"], ["BUTTON", "Start over"]], "no Next step while motion is not reduced"
+    assert {tuple(x) for x in played["listeners"]} >= {(t, True) for t in ("pointerdown", "wheel", "keydown", "touchstart")}, "the visitor's input takes over"
+    assert played["waited"] == ["", True], "nothing plays before the page drew its frame"
+    assert played["started"] == [f"#/p/{P}", True] and played["afterStartOver"] == f"#/p/{P}", "the story starts on the office, and Start over plays it again"
+    reduced = run_boot(tmp_path, reduced=True)
+    assert reduced["parts"] == [["SPAN", "Demo · fictional data"], ["BUTTON", "Next step"], ["BUTTON", "Start over"]], "Next step between the badge and Start over"
+    assert reduced["started"] == ["", True], "under reduced motion the story waits for play"
+    css = (DEMO / "demo.css").read_text(encoding="utf-8")
+    boot = (DEMO / "boot.js").read_text(encoding="utf-8")
+    assert "wb-demo-ribbon" not in css + boot and 'from "../js/blocks/ribbon-frame.js"' in boot, "the demo draws the block's ribbon, never its own"
+    assert all(line.count("{") == line.count("}") <= 1 for line in css.splitlines() if "{" in line), "one-line rules"
+
+
 @needs_node
 def test_every_answer_and_write_of_the_world_has_only_keys_the_fixtures_have(run):
-    fixtures = {p.stem: json.loads(p.read_text(encoding="utf-8")) for p in (DEMO / "fixtures").glob("*.json")}
+    fixtures = {p.stem: json.loads(p.read_text(encoding="utf-8")) for p in (MOCKS / "fixtures").glob("*.json")}
     sk = demo_fixtures.skeleton
     merged = demo_fixtures.merge
 
@@ -623,6 +813,10 @@ def test_every_answer_and_write_of_the_world_has_only_keys_the_fixtures_have(run
         return out
 
     item = union(*[f"pending-{k}" for k in ("plan", "question", "review", "effect", "acceptance")])
+    # what the gaps add to two answers of today's routes (world-gaps.js): when each source was last checked and the removed sources (G-28)
+    sources_shape = union("sources")
+    sources_shape["sources"] = [{**sources_shape["sources"][0], "last_checked": None}]
+    sources_shape["removed"] = None
     shapes = {
         "GET /projects": union("projects"), "GET /versions": union("versions"), "GET /projects/{p}/status": {**union("status", "status-routing", "status-live"), "pending": union("pending")["pending"]},   # the same rows as `pending` (ops._listed)
         "GET /projects/{p}/pending": union("pending"), "GET /projects/{p}/pending/{id}": item, "GET /projects/{p}/agents": union("agents"),
@@ -630,11 +824,13 @@ def test_every_answer_and_write_of_the_world_has_only_keys_the_fixtures_have(run
         "GET /projects/{p}/costs": union("costs"), "GET /projects/{p}/connections": union("connections"), "GET /projects/{p}/artifacts": union("artifacts"),
         "GET /projects/{p}/flows": union("flows"), "GET /projects/{p}/progress": union("progress"), "GET /projects/{p}/version": union("version"),
         "GET /projects/{p}/commands": union("commands"), "GET /projects/{p}/tasks/{id}": {**union("task", "task-live"), "pending": [item]}, "GET /jobs/{id}": union("job"),
-        "GET /projects/{p}/artifact": union("artifact"),
+        "GET /projects/{p}/artifact": union("artifact"), "GET /projects/{p}/sources": sources_shape, "GET /projects/{p}/reminders": {**union("reminders"), "recently_cancelled": None},   # G-12
+        "GET /projects/{p}/agents/{name}/profile": union("profile"),
     }
     writes = fixtures["writes"]
     posts = {"answer": "answer", "release": "release", "request-flow": "request-flow", "request": "request", "route": "route", "say": "say", "say-command": "say",
-             "mode-down": "set-mode-down", "cancel": "cancel", "reject": "reject", "reject-effect": "release", "verdict": "verdict", "mode-up": "set-mode-up"}
+             "mode-down": "set-mode-down", "cancel": "cancel", "reject": "reject", "reject-effect": "release", "verdict": "verdict", "mode-up": "set-mode-up",
+             "profile-set": "profile-set", "profile-reject": "profile-reject", "source-describe": "source-describe"}
 
     def within(answer, allowed, where):
         if allowed is None or where.endswith((".result", ".error", ".by_model", ".by_failure")):
@@ -679,12 +875,13 @@ def test_every_answer_and_write_of_the_world_has_only_keys_the_fixtures_have(run
 @needs_node
 def test_what_the_demo_does_not_support_is_refused_in_the_services_own_shape(run):
     refusals = run["refusals"]
-    for label in ("go-ahead", "hand-over", "sync", "dispatch", "raw"):
+    for label in ("hand-over", "sync", "dispatch", "raw"):
         assert refusals[label][:2] == [409, "refused"], label
+    assert refusals["go-ahead"][0] == 200, "a go-ahead changes the mock world (the mock rule)"
     assert "not part of the demo" in refusals["raw"][2]
     assert refusals["answer-empty"][:2] == [400, "usage"] and refusals["retry-ready"][:2] == [409, "refused"]
     assert refusals["unknown-project"][:2] == [404, "not_found"] and refusals["unknown-route"][:2] == [404, "not_found"]
-    errors = json.loads((DEMO / "fixtures" / "errors.json").read_text(encoding="utf-8"))
+    errors = json.loads((MOCKS / "fixtures" / "errors.json").read_text(encoding="utf-8"))
     assert set(errors["refused"]) == {"error", "message"}
     word = {"refused": "refused", "usage": "usage", "not_found": "not_found"}
     assert all(errors[k]["error"] == word[k] for k in word)
@@ -701,3 +898,58 @@ def test_a_move_down_of_a_mode_applies_and_a_move_up_leaves_the_configuration_un
     assert listed["config"]["accepted"] is False and "message" in listed and "open_pending" not in listed
     assert run["unaccepted"]["versions"] == {"error": "not_configured"} and run["unaccepted"]["keepsOthers"] == 200
     assert run["afterReset"][0] == 200 and run["afterReset"][1] >= 100000, "reset starts the world again, and the change signal keeps growing"
+
+
+@needs_node
+def test_the_long_form_panels_routes_answer_not_mocked_whatever_the_method(run):
+    # the long forms open on the running service, never in the demo: every route of theirs is 404 not_mocked, with a sentence, so that each
+    # panel draws its own sentence and no write control (connections-control decision 28; js/app/models/longform.js NOT_MOCKED)
+    for route, answer in run["places"]["longForms"].items():
+        assert answer[:2] == [404, "not_mocked"] and answer[2], route
+
+
+@needs_node
+def test_the_places_answer_from_the_world_in_the_fixtures_shapes_and_refuse_what_the_demo_cannot_do(run):
+    places = run["places"]
+    for label, answer in places["refusals"].items():
+        assert answer[:2] == [409, "refused"] and "not part of the demo" in answer[2], label
+    # the places' writes change the mock world (the mock rule): a source added is listed, a reminder forgotten is in the recently cancelled
+    assert all(answer[0] == 200 for answer in places["writes"].values()), places["writes"]
+    assert places["afterWrites"]["sources"] == ["pricing-plans", "faq"]
+    assert [r["id"] for r in places["afterWrites"]["reminders"]["recently_cancelled"]] == []        # forgotten, then restored at once
+    assert len(places["afterWrites"]["reminders"]["open"]) == 2           # the one set, and the one restored as a new reminder
+    fixtures = {name: json.loads((MOCKS / "fixtures" / f"{name}.json").read_text(encoding="utf-8")) for name in ("profile", "sources", "reminders")}
+    first = places["first"]
+    assert set(first) == set(fixtures["profile"]) and set(first["proposal"]) == set(fixtures["profile"]["proposal"])
+    assert first["present"] and first["display_name"] == "Reception" and first["template"] is None and first["proposal"]["by"] == "agent:planning"
+    import hashlib
+    assert first["sha256"] == hashlib.sha256(first["text"].encode()).hexdigest(), "the hash is the hash of the exact text the page draws"
+    assert first["proposal"]["sha256"] == hashlib.sha256(first["proposal"]["text"].encode()).hexdigest()
+    assert first["proposal"]["base_sha256"] == first["sha256"] and first["characters"] == len(first["text"])
+    assert [c["agent"] for c in first["added"]["colleagues"]] == ["ada", "bruno", "clara"] and [c["display_name"] for c in first["added"]["colleagues"]] == ["Ada", "Bruno", "Clara"]
+    assert places["ada"]["display_name"] == "Ada" and places["ada"]["proposal"] is None and "eng-implement" in places["ada"]["added"]["skills"]
+    source = places["sources"]["sources"][0]
+    assert source["id"] == "pricing-plans" and source["catalog"]["sheets"][0]["rows"] == 3 and places["otherSources"] == []
+    assert [c["name"] for c in source["catalog"]["sheets"][0]["columns"]] == ["plan", "month", "year"]
+    assert places["sources"]["folder"] == "/home/demo/sources/northwind-site" and set(places["sources"]) - {"removed"} == set(fixtures["sources"])
+    reminders = places["reminders"]
+    assert set(reminders) - {"recently_cancelled"} == set(fixtures["reminders"]) and [r["status"] for r in reminders["open"]] == ["open"] and [r["status"] for r in reminders["not_sent"]] == ["missed"]
+    assert reminders["now"] == "2026-10-11 12:00" and reminders["open"][0]["due"] == "2026-10-11 14:00", "the reminders are dated from the world's clock"
+
+
+@needs_node
+def test_a_profile_is_written_only_over_the_text_read_and_a_proposal_only_by_the_hash_of_its_exact_text(run):
+    g = run["places"]["guards"]
+    assert g["acceptOther"][:2] == [409, "refused"] and "changed since you read it" in g["acceptOther"][2], "a hash that is not the proposal's accepts nothing"
+    assert g["acceptNone"][:2] == [409, "refused"]
+    assert g["setStale"][:2] == [409, "refused"] and "nothing was written" in g["setStale"][2], "a profile is written only over the text whose hash the page read"
+    assert g["setBadBase"][:2] == [400, "usage"] and g["unknownAgent"][:2] == [400, "usage"]
+    assert g["unchanged"], "nothing refused changed the profile"
+    assert run["places"]["changed"] == [200, True, True]
+    assert g["acceptStale"][:2] == [409, "refused"] and "the proposal is kept" in g["acceptStale"][2] and run["places"]["keptProposal"], \
+        "a proposal made against an older profile does not overwrite a newer one"
+    accepted = run["places"]["accepted"]
+    assert accepted["status"] == 200 and accepted["body"]["written"] and accepted["body"]["by"] == "agent:planning"
+    writes = json.loads((MOCKS / "fixtures" / "writes.json").read_text(encoding="utf-8"))
+    assert set(accepted["body"]) == set(writes["profile-accept"]), "the answer has the keys the operation gives"
+    assert accepted["text"] and accepted["hash"] and accepted["proposal"] is None, "accepted by its own hash: the profile is the proposal's text, and no proposal is left"

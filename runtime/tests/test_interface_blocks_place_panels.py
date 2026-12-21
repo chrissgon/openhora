@@ -23,6 +23,7 @@ ICONS = {
     "folder": '<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>',
     "hard-drive": '<line x1="22" x2="2" y1="12" y2="12"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/><line x1="6" x2="6.01" y1="16" y2="16"/><line x1="10" x2="10.01" y1="16" y2="16"/>',
     "mail": '<rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/>',
+    "notebook": '<path d="M2 6h4"/><path d="M2 10h4"/><path d="M2 14h4"/><path d="M2 18h4"/><rect width="16" height="20" x="4" y="2" rx="2"/><path d="M16 2v20"/>',   # a notion source (UB-18b, s13: R4-11)
     "pin": '<path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/>',
     "refresh-cw": '<path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/>',
     "search": '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',   # the file UB-11 added first
@@ -348,7 +349,7 @@ def test_the_archive_rows_search_removed_and_keys(tmp_path):
     assert o["rows"][0] == ["brand-guide, file, ok, 28 Nov", "brand-guide", ["ok|pui-badge pui-soft pui-success"], "wb-icon wb-icon-file-text wb-i16"]
     assert o["rows"][1] == ["pricing-notes, mail, ok, stale, 27 Nov", "pricing-notes", ["ok|pui-badge pui-soft pui-success", "stale|pui-badge pui-soft pui-muted"], "wb-icon wb-icon-mail wb-i16"]
     assert o["rows"][2] == ["launch-plan, notion, just added, ok, 30 Nov", "launch-plan", ["just added|pui-badge pui-soft pui-theme", "ok|pui-badge pui-soft pui-success"],
-                            "wb-icon wb-icon-users wb-i16"]
+                            "wb-icon wb-icon-notebook wb-i16"]
     assert o["rows"][3] == ["team-drive, drive, missing, 20 Nov", "team-drive", ["missing|pui-badge pui-soft pui-error"], "wb-icon wb-icon-hard-drive wb-i16"]
     assert "is-new" in o["isNew"] and o["added"] == "Source added: launch-plan."
     assert o["placeholder"] == ["Search sources", "Search sources", "search"]
@@ -906,3 +907,51 @@ def test_no_other_blocks_held_rule_borders_the_place_panels_mark():
             if selector.strip().endswith(".wb-blk-avatar-mark.is-held"):
                 scope = selector.strip()[: -len(".wb-blk-avatar-mark.is-held")].strip()
                 assert scope and "pl-" not in scope, f"{selector!r} borders every held mark, the 6 px one of the place panels too"
+
+
+PANEL_FOCUS = r"""
+import "@FAKE@";
+import { createPlacePanel } from "@JS@/blocks/place-panel.js";
+const panel = createPlacePanel({ onClose() {}, onBack() {} });
+const label = () => document.activeElement.attrs["aria-label"] || document.activeElement.textContent;
+panel.set({ title: "Engineering board", name: "Engineering board", body: [] });
+panel.focus();
+const plain = label();
+panel.set({ title: "brand-guide", name: "Source brand-guide", back: "Archive", body: [] });
+panel.focus();
+console.log(JSON.stringify({ plain, back: label() }));
+"""
+
+
+@needs_node
+def test_the_panel_takes_the_focus_on_back_or_close(tmp_path):
+    o = run_node(tmp_path, PANEL_FOCUS)
+    assert o == {"plain": "Close", "back": "Back to Archive"}, "focus() moves the focus into the panel: its Back to <opener>, else Close (R4-5)"
+
+
+BOARD_SLIPS = r"""
+import "@FAKE@";
+import { stateLook } from "@JS@/blocks/place-board.js";
+import { SOURCE_ICONS } from "@JS@/blocks/place-archive.js";
+import { instructionsView } from "@JS@/blocks/place-forms.js";
+import { remindersView } from "@JS@/blocks/place-reminders.js";
+import { REMINDERS } from "@DEMO@/screen-reminders_panel.js";
+const ins = instructionsView({ state: "ready", text: "Plain English." }, {});
+const save = ins.body.flatMap((n) => [n, ...n.walk()]).find((n) => n.tagName === "BUTTON" && n.textContent === "Save");
+const rem = remindersView(REMINDERS, {});
+const panels = [...new Set(rem.body.filter(Boolean).flatMap((n) => [n, ...n.walk()]))].filter((n) => n.attrs && n.attrs.role === "tabpanel");
+console.log(JSON.stringify({
+  working: stateLook("working", false), running: stateLook("running", false), idle: stateLook("planned", false),
+  notion: SOURCE_ICONS.notion, saveRow: save.parent.attrs.class,
+  panels: panels.map((p) => [p.attrs["aria-label"], p.querySelectorAll("h3").length]),
+}));
+"""
+
+
+@needs_node
+def test_the_views_draw_what_their_boards_draw(tmp_path):
+    o = run_node(tmp_path, BOARD_SLIPS.replace("@DEMO@", (INTERFACE / "demo").as_uri()))
+    assert [o["working"], o["running"], o["idle"]] == ["is-working", "is-working", "is-idle"], "\"working\" wears the green mark, as running does (s15, R4-4)"
+    assert o["notion"] == "notebook", "a notion source draws the notebook (UB-18b, s13, R4-11)"
+    assert o["saveRow"] == "wb-blk-actions wb-blk-pl-btns is-end", "Save at the right edge under the count (s16, R4-12)"
+    assert o["panels"] == [["Waiting", 0], ["Not sent", 0]], "the tab panels draw no heading of their own: the tab names them (UB-18e, s17, R4-7)"

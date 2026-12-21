@@ -1,0 +1,563 @@
+// @ts-check
+// The mount of SCREEN-16, the long-form panel (`#/p/<id>/object/<kind>/project` for the instructions, the held files, the routines and the videos;
+// FLOW-26). One screen (`screens/long_form_panel.js`) stands in the base's frame, in its right drawer or the phone's sheet, and shows the form of the
+// route; a route to another long form of the same project shows that form in the same panel. The instructions, the held files and the routines are the
+// built views of `blocks/place-forms.js` (the plan's Q-12), fed by `models/longform.js` from the reads this mount registers (`reads.use`); the videos
+// are the kept video modules (`js/longform/lobby-videos.js`, with the caption review of `lobby-captions.js`) mounted unchanged in the same panel, and
+// they read, write and follow their jobs for themselves.
+//
+// The hard limit of these forms (principle 11, the plan's 7.3 paths 3 and 7): a write bound to a hash sends the hash the service gave with the content
+// that was drawn, kept beside it when it was drawn, never a hash read at the click. A Save of the instructions sends the base sha256 of the answer
+// whose text the field was filled from (a file changed since is refused by the service, and the person's text stays with the refusal); "Approve this
+// content" sends the sha256 of the `routines` answer whose preview was drawn, and sends nothing when a newer answer came in and is not drawn yet; the
+// routine's own consent sends the warning's sha256 given with the warning drawn. No hash is shown (connections-control decision 31).
+//
+// The block's handlers carry names, never hashes: a held file's id and a routine's name, which the mount looks up in the answers it drew. A refusal is
+// the service's sentence, drawn where the block has room for it: under the instructions' field, after a held file's line, after a routine's state.
+// A write the page may not send (the project's `permissions`) is not sent; the line says so. Pause and Cancel are brakes and are always sent.
+
+import { h } from "../../dom.js";
+import { failureText } from "../../cards/plan-rows.js";
+import { button, field, note } from "../../blocks/place-panel.js";
+import { wordSelect, formLine, formButtons } from "../../blocks/routine-form.js";
+import { createScreen } from "../../screens/long_form_panel.js";
+import { createVideos } from "../../longform/lobby-videos.js";
+import { createCaptionReview } from "../../longform/lobby-captions.js";
+import { cardHash, inboxHash } from "../routes.js";
+import * as model from "../models/longform.js";
+import { keepFieldEscape } from "./detail.js";
+
+/**
+ * @typedef {import("./index.js").MountContext} MountContext
+ * @typedef {import("./index.js").Mounted} Mounted
+ * @typedef {import("../reads.js").ReadHandle} ReadHandle
+ * @typedef {import("../layers.js").Layer} Layer
+ * @typedef {import("../layers.js").EscapeStep} EscapeStep
+ * @typedef {import("../../screens/long_form_panel.js").LongForm} LongForm
+ * @typedef {import("../../screens/long_form_panel.js").LongFormScreenHandlers} LongFormScreenHandlers
+ * @typedef {import("../models/longform.js").InstructionsAnswer} InstructionsAnswer
+ * @typedef {import("../models/longform.js").RoutineAnswer} RoutineAnswer
+ */
+
+/**
+ * The routine preview as it was drawn: the routine, the sha256 of the content the preview showed, and the consent's warning sha256 given with the
+ * warning shown (null when no consent was asked). The approval and the consent send these, and nothing read later.
+ * @typedef {{ id: number, name: string, sha256: string, consent: boolean, warningSha256: string | null }} DrawnPreview
+ */
+
+/** The sentences of a write the page may not send, and of the checks the mount makes before a write. */
+export const NOT_HERE = Object.freeze({
+  instructions: "This page may not change the instructions of this project; write them in the terminal: instructions-set with --base-sha256.",
+  add: "This page may not add held files as sources in this project.",
+  discard: "This page may not discard held files in this project.",
+  saveOnly: "This picture is never added as a source: save it to a Drive or OneDrive from the messaging app, or discard it.",
+  resume: "This page may not resume routines in this project.",
+  approve: "This page may not approve routines in this project; approve it in the terminal with routine-approve.",
+  consent: "This page may not change routines in this project; give the routine's consent in the terminal with routine-change --consent.",
+  create: "This page may not create routines in this project; create one in the terminal with routine-create.",
+});
+
+/** A routine whose content moved after its preview was drawn: nothing is approved until the new content is drawn and approved. */
+export const CHANGED = "Its content changed since the preview was drawn: check the new content, then approve it.";
+
+/** A consent asked of a routine whose model needs none. */
+export const NO_CONSENT = "Its model needs no consent of its own.";
+
+/** What the panel says once a new routine is created. */
+export const CREATED = "Created as a draft: it fires nothing until you review and approve it in the list.";
+
+/** The videos' panel before the kept module draws: an empty list, replaced by the module's own section at once. */
+const VIDEOS_SEED = Object.freeze(/** @type {LongForm} */ ({ kind: "videos", model: { state: "ready", posts: [], videos: [] } }));
+
+/** @param {unknown} value @returns {value is Record<string, any>} */
+const isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
+
+let made = 0;
+
+/**
+ * The form "New routine" opens: the fields of a routine, sent as typed (the service checks the flow, the schedule and the model). One element for the
+ * life of the mount, so that what the person typed stays when the list is drawn again.
+ * @param {(fields: Record<string, unknown>) => Promise<string | null>} onCreate answers the sentence to show (a refusal), or null when it was created
+ */
+function newRoutineForm(onCreate) {
+  made += 1;
+  const id = (/** @type {string} */ name) => `wb-app-lf-${made}-${name}`;
+  const input = (/** @type {string} */ value = "") => h("input", { class: "pui-input", type: "text", autocomplete: "off", value });
+  const select = (/** @type {string[]} */ words) => wordSelect(words);
+  const name = /** @type {HTMLInputElement} */ (input());
+  const flow = /** @type {HTMLSelectElement} */ (select([]));
+  const every = /** @type {HTMLSelectElement} */ (select(["day", "week", "minutes"]));
+  const at = /** @type {HTMLInputElement} */ (input("08:00"));
+  const weekday = /** @type {HTMLInputElement} */ (input("1"));
+  const minutes = /** @type {HTMLInputElement} */ (input("60"));
+  const modelField = /** @type {HTMLInputElement} */ (input());
+  const providers = /** @type {HTMLInputElement} */ (input());
+  const params = /** @type {HTMLInputElement} */ (input());
+  const said = h("div", { role: "status" });
+  let busy = false;
+  let shown = "";
+  const send = button("Create the routine (a draft)", async () => {
+    if (busy) return;
+    busy = true;
+    said.replaceChildren();
+    const refused = await onCreate(model.routineFields({ name: name.value, flow: flow.value, every: every.value, at: at.value, weekday: weekday.value,
+      minutes: minutes.value, model: modelField.value, providers: providers.value, params: params.value }));
+    busy = false;
+    if (refused) said.replaceChildren(note("error", refused));
+    else {
+      name.value = "";
+      said.replaceChildren(formLine(CREATED));
+    }
+  }, { kind: "solid" });
+  const fields = h("div", {},
+    field({ label: "Name", control: name, id: id("name") }), field({ label: "Flow", control: flow, id: id("flow") }),
+    field({ label: "Every", control: every, id: id("every") }), field({ label: "At (HH:MM)", control: at, id: id("at") }),
+    field({ label: "Weekday (1 Monday to 7 Sunday)", control: weekday, id: id("weekday") }),
+    field({ label: "Minutes (15 to 720, dividing 1440)", control: minutes, id: id("minutes") }),
+    field({ label: "Model (an id, auto, or empty for the project's default)", control: modelField, id: id("model") }),
+    field({ label: "Providers for auto, separated by commas", control: providers, id: id("providers") }),
+    field({ label: "Fixed arguments, name=value separated by commas", control: params, id: id("params") }),
+    formButtons(send));
+  const terminal = formLine(NOT_HERE.create, { hidden: true });
+  const el = h("div", {}, fields, terminal, said);
+  return {
+    el,
+    /**
+     * The flows it offers (the answer of `flows`) and whether the page may create a routine.
+     * @param {Array<{ flow: string, title: string }>} offered
+     * @param {boolean} allowed
+     */
+    set(offered, allowed) {
+      fields.hidden = !allowed;
+      terminal.hidden = allowed;
+      const signature = JSON.stringify(offered);
+      if (signature === shown) return;
+      shown = signature;
+      const chosen = flow.value;
+      flow.replaceChildren(...offered.map((f) => h("option", { value: f.flow, text: f.title })));
+      if (offered.some((f) => f.flow === chosen)) flow.value = chosen;
+    },
+  };
+}
+
+/** @type {import("./index.js").Mount} */
+export function mount(first) {
+  let ctx = first;
+  /** @type {ReturnType<typeof createScreen> | null} */
+  let screen = null;
+  /** @type {string | null} */
+  let project = null;
+  /** @type {LongForm["kind"] | null} */
+  let form = null;
+  /** @type {Map<string, ReadHandle>} */
+  const handles = new Map();
+  /** @type {string | null} what the screen was last given, so that a draw that changes nothing does not draw the panel again */
+  let drawn = null;
+  let disposed = false;
+  let quiet = false;           // a close the mount makes itself (its dispose) tells nobody
+  /** @type {ReturnType<typeof setTimeout> | null} */
+  let pendingClose = null;     // the person closed the panel: the route closes once the key's own handling is over
+  let generation = 0;          // moves with each form or project shown: an answer that comes back after it moved draws nothing
+
+  // the instructions: the answer whose text the field was filled from (kept while the person types), the text sent while it is saved or after a
+  // refusal, and the refusal's sentence
+  const ins = { answer: /** @type {InstructionsAnswer | null} */ (null), typed: false, sent: /** @type {string | null} */ (null),
+    refused: /** @type {string | null} */ (null), saving: false };
+  // the held files: the sentence after each file's line, by its id
+  const held = { notes: /** @type {Record<string, string>} */ ({}), busy: false };
+  // the routines: the sentence after each routine's state, by its name; the preview open and what it drew
+  const rt = { notes: /** @type {Record<string, string>} */ ({}), busy: false, preview: /** @type {ReadHandle | null} */ (null),
+    drawn: /** @type {DrawnPreview | null} */ (null) };
+
+  /** @type {ReturnType<typeof createVideos> | null} */
+  let videos = null;
+  /** @type {ReturnType<typeof createCaptionReview> | null} */
+  let captions = null;
+
+  /** @param {string} read @param {(...args: any[]) => Promise<unknown>} fn @param {...unknown} args */
+  const use = (read, fn, ...args) => ctx.reads.use({ project, read }, fn, ...args);
+  /** @param {string} key */
+  const stateOf = (key) => { const handle = handles.get(key); return handle ? handle.state() : null; };
+
+  const newRoutine = newRoutineForm(async (fields) => {
+    const p = project;
+    if (!p) return null;
+    if (!ctx.can("routine-create")) return NOT_HERE.create;
+    try {
+      await ctx.api.routineCreate(p, fields);
+    } catch (e) {
+      return failureText(e);
+    }
+    const main = handles.get("main");
+    if (main && p === project) await main.reload();
+    return null;
+  });
+
+  /** @type {LongFormScreenHandlers} */
+  const handlers = {
+    onClose: () => panelClosed(),
+    onRetry: () => { for (const handle of handles.values()) handle.reload(); },
+    onSave: (text) => { save(text); },
+    onDiscard: (id) => { decide("discard", id); },
+    onAdd: (id) => { decide("add", id); },
+    onCancel: (name) => { brake("cancel", name); },
+    onPause: (name) => { brake("pause", name); },
+    onResume: (name) => { brake("resume", name); },
+    onReview: (name) => review(name),
+    onApprove: (name) => { approve(name); },
+    onConsent: (name) => { consent(name); },
+    onClosePreview: () => closePreview(),
+    newRoutine: newRoutine.el,
+  };
+
+  /** The person closed the panel (Close, Escape, the phone's sheet brought down): the route goes back to the building, after the key's own turn. */
+  function panelClosed() {
+    if (quiet || disposed || pendingClose !== null) return;
+    pendingClose = setTimeout(() => {
+      pendingClose = null;
+      if (!disposed) ctx.close();
+    }, 0);
+  }
+
+  // --- what each form registers, and the switch between forms ---------------------------------------------------------------------------------
+
+  function releaseAll() {
+    for (const handle of handles.values()) handle.release();
+    handles.clear();
+    if (rt.preview) rt.preview.release();
+    rt.preview = null;
+    rt.drawn = null;
+  }
+
+  /** Put the videos' modules away: their reads stop, their jobs are no longer followed, the caption review closes. */
+  function stopVideos() {
+    if (videos) videos.update(null, false);
+    if (captions && captions.el.open && typeof captions.el.close === "function") captions.el.close();
+  }
+
+  /** @param {string} id @param {LongForm["kind"]} next */
+  function show(id, next) {
+    generation += 1;
+    releaseAll();
+    if (form === "videos" && next !== "videos") stopVideos();
+    project = id;
+    form = next;
+    drawn = null;
+    Object.assign(ins, { answer: null, typed: false, sent: null, refused: null, saving: false });
+    Object.assign(held, { notes: {}, busy: false });
+    Object.assign(rt, { notes: {}, busy: false });
+    const api = ctx.api;
+    if (next === "instructions") handles.set("main", use("instructions", api.instructions, id));
+    else if (next === "held") handles.set("main", use("attachments", api.attachments, id));
+    else if (next === "routines") {
+      handles.set("main", use("routines", api.routines, id));
+      handles.set("flows", use("flows", api.flows, id));
+    } else {
+      handles.set("status", use("status", api.status, id));
+      // one read of the recordings before the kept modules draw: a transport that does not carry their routes gets the panel's own sentence
+      handles.set("probe", use("media", api.mediaList, id));
+    }
+  }
+
+  /**
+   * Give the screen a form, unless it is the one it shows already.
+   * @param {LongForm} shown
+   * @param {unknown} [extra] what else decides the drawing without being drawn (a preview's hash): a change of it draws again
+   * @returns {boolean} whether the screen was given it
+   */
+  function put(shown, extra = null) {
+    if (!screen) return false;
+    const signature = JSON.stringify([shown, extra]);
+    if (signature === drawn) return false;
+    drawn = signature;
+    screen.set({ form: shown });
+    return true;
+  }
+
+  function draw() {
+    if (!screen || disposed || pendingClose !== null || !form) return;
+    if (form === "instructions") drawInstructions();
+    else if (form === "held") drawHeld();
+    else if (form === "routines") drawRoutines();
+    else drawVideos();
+  }
+
+  // --- the instructions ---------------------------------------------------------------------------------------------------------------------
+
+  function drawInstructions() {
+    const state = stateOf("main");
+    if (!state || !state.loaded) return;
+    if (model.notMocked(state)) { put({ kind: "instructions", model: { state: "error", error: model.NOT_MOCKED.instructions, text: "" } }); return; }
+    // while the person has typed nothing and no Save is pending or refused, the field shows the newest answer, and that answer is the base of a Save
+    if (!ins.typed && ins.sent === null && isObject(state.value)) ins.answer = /** @type {InstructionsAnswer} */ (state.value);
+    const shown = model.instructionsModel({ state, answer: ins.answer, text: ins.sent, refused: ins.refused });
+    if (put({ kind: "instructions", model: shown }) && screen) {
+      // a key typed in the field keeps the answer it was filled from as the base, whatever a later read brings (the screen keeps the person's text)
+      const area = screen.panel.el.querySelector("textarea");
+      if (area) area.addEventListener("input", () => { ins.typed = true; });
+    }
+  }
+
+  /** @param {string} text */
+  async function save(text) {
+    if (ins.saving || !project) return;
+    const p = project;
+    const mine = generation;
+    const base = model.instructionsBase(ins.answer);      // the sha256 given with the text drawn, never one read now
+    ins.typed = false;
+    ins.sent = text;
+    if (!ctx.can("instructions-set")) {
+      ins.refused = NOT_HERE.instructions;
+      draw();
+      return;
+    }
+    ins.refused = null;
+    ins.saving = true;
+    draw();
+    let refused = null;
+    try {
+      await ctx.api.instructionsSet(p, text, base);
+      const main = handles.get("main");
+      if (main) await main.reload();
+    } catch (e) {
+      refused = failureText(e);
+    }
+    if (mine !== generation) return;
+    ins.saving = false;
+    if (refused) ins.refused = refused;      // the text stays in the field with the reason; its base stays the one it was drawn from
+    else {
+      ins.sent = null;
+      ins.answer = null;
+    }
+    draw();
+  }
+
+  // --- the held files -----------------------------------------------------------------------------------------------------------------------
+
+  function drawHeld() {
+    const state = stateOf("main");
+    if (!state || !state.loaded) return;
+    if (model.notMocked(state)) { put({ kind: "held", model: { state: "error", error: model.NOT_MOCKED.held, files: [], decisions: [] } }); return; }
+    put({ kind: "held", model: model.heldModel({ state, notes: held.notes }) });
+  }
+
+  /** @param {"add" | "discard"} word @param {string} id */
+  async function decide(word, id) {
+    if (held.busy || !project) return;
+    const p = project;
+    const mine = generation;
+    const row = model.heldRow(stateOf("main"), id);
+    if (!row) return;
+    if (word === "add" && row.save_only) { held.notes[id] = NOT_HERE.saveOnly; draw(); return; }
+    if (!ctx.can(word === "add" ? "attachment-add" : "attachment-discard")) { held.notes[id] = NOT_HERE[word]; draw(); return; }
+    held.busy = true;
+    delete held.notes[id];
+    try {
+      if (word === "add") await ctx.api.attachmentAdd(p, id);
+      else await ctx.api.attachmentDiscard(p, id);
+      const main = handles.get("main");
+      if (main) await main.reload();
+    } catch (e) {
+      if (mine === generation) held.notes[id] = failureText(e);
+    }
+    if (mine !== generation) return;
+    held.busy = false;
+    draw();
+  }
+
+  // --- the routines -------------------------------------------------------------------------------------------------------------------------
+
+  function drawRoutines() {
+    const state = stateOf("main");
+    if (!state || !state.loaded) return;
+    if (model.notMocked(state)) {
+      put({ kind: "routines", model: { state: "error", error: model.NOT_MOCKED.routines, routines: [], canWrite: false } });
+      return;
+    }
+    const canWrite = ctx.can("routine-approve");
+    /** @type {import("../models/longform.js").RoutinePreview | null} */
+    let preview = null;
+    /** @type {DrawnPreview | null} */
+    let next = null;
+    const answer = rt.preview ? /** @type {RoutineAnswer | undefined} */ (rt.preview.state().value) : undefined;
+    if (canWrite && isObject(answer) && typeof answer.id === "number") {
+      preview = model.routinePreview(answer);
+      const a = answer.approve;
+      if (preview && a && typeof a.sha256 === "string") {
+        next = { id: answer.id, name: preview.name, sha256: a.sha256, consent: preview.warning !== null,
+          warningSha256: preview.warning !== null && typeof a.warning_sha256 === "string" ? a.warning_sha256 : null };
+      }
+    }
+    const flows = stateOf("flows");
+    newRoutine.set(model.routineFlows(flows ? flows.value : null), ctx.can("routine-create"));
+    put({ kind: "routines", model: model.routinesModel({ state, preview, canWrite, notes: rt.notes }) }, next);
+    rt.drawn = next;      // what the preview shows now: the approval and the consent send its hashes
+  }
+
+  /** @param {string} name @param {string} text */
+  function noteRoutine(name, text) {
+    rt.notes[name] = text;
+    draw();
+  }
+
+  /** One write about a routine: the sentence of a refusal after its state, the list (and the preview) read again after it. @param {string} name @param {() => Promise<unknown>} call */
+  async function act(name, call) {
+    if (rt.busy) return;
+    const mine = generation;
+    rt.busy = true;
+    delete rt.notes[name];
+    try {
+      await call();
+    } catch (e) {
+      if (mine === generation) rt.notes[name] = failureText(e);
+    }
+    if (mine !== generation) return;
+    const main = handles.get("main");
+    await Promise.all([main ? main.reload() : null, rt.preview ? rt.preview.reload() : null]);
+    if (mine !== generation) return;
+    rt.busy = false;
+    draw();
+  }
+
+  /** @param {"pause" | "cancel" | "resume"} word @param {string} name */
+  function brake(word, name) {
+    const p = project;
+    const r = model.routineNamed(stateOf("main"), name);
+    if (!p || !r || typeof r.id !== "number") return;
+    const id = r.id;
+    if (word === "resume" && !ctx.can("routine-resume")) { noteRoutine(name, NOT_HERE.resume); return; }
+    act(name, () => (word === "pause" ? ctx.api.routinePause(p, id) : word === "cancel" ? ctx.api.routineCancel(p, id) : ctx.api.routineResume(p, id)));
+  }
+
+  /** Open one routine's preview: its content as the approval covers it, read with its id. @param {string} name */
+  function review(name) {
+    const r = model.routineNamed(stateOf("main"), name);
+    if (!project || !r || typeof r.id !== "number") return;
+    if (rt.preview) rt.preview.release();
+    delete rt.notes[name];
+    rt.drawn = null;
+    rt.preview = use("routines", ctx.api.routines, project, { id: r.id });
+    draw();
+  }
+
+  function closePreview() {
+    if (rt.preview) rt.preview.release();
+    rt.preview = null;
+    rt.drawn = null;
+    draw();
+  }
+
+  /** "Approve this content": the sha256 of the content the preview drew, kept when it was drawn. @param {string} name */
+  function approve(name) {
+    const shown = rt.drawn;
+    const p = project;
+    if (!p || !shown || shown.name !== name) return;
+    if (!ctx.can("routine-approve")) { noteRoutine(name, NOT_HERE.approve); return; }
+    // an answer that came in after the preview was drawn, and is not drawn yet, holds other content: nothing is sent for what the person did not see
+    const latest = rt.preview ? rt.preview.state().value : undefined;
+    const now = isObject(latest) && isObject(latest.approve) ? latest.approve.sha256 : null;
+    if (now !== shown.sha256) { noteRoutine(name, CHANGED); return; }
+    act(name, async () => {
+      await ctx.api.routineApprove(p, shown.id, shown.sha256);
+      if (rt.preview) rt.preview.release();
+      rt.preview = null;
+      rt.drawn = null;
+    });
+  }
+
+  /** "Give this routine's consent": the warning's sha256 given with the warning the preview drew; the approval is a second click on the new content. @param {string} name */
+  function consent(name) {
+    const shown = rt.drawn;
+    const p = project;
+    if (!p || !shown || shown.name !== name) return;
+    if (!shown.consent || !shown.warningSha256) { noteRoutine(name, NO_CONSENT); return; }
+    if (!ctx.can("routine-change")) { noteRoutine(name, NOT_HERE.consent); return; }
+    const warning = shown.warningSha256;
+    act(name, () => ctx.api.routineChange(p, shown.id, { consent: true, warning_sha256: warning }));
+  }
+
+  // --- the videos: the kept modules, unchanged ------------------------------------------------------------------------------------------------
+
+  function videoParts() {
+    if (videos && captions) return { videos, captions };
+    const env = {
+      api: ctx.api,
+      get project() { return project; },
+      entry: () => (project ? ctx.reads.project(project) : null),
+      refresh: async () => { await ctx.reads.reload("write"); },
+      openReview: (/** @type {unknown} */ task, /** @type {unknown} */ mode) => { if (captions) captions.open(task, mode); },
+      inboxHref: (/** @type {string} */ p, /** @type {number | undefined} */ pending) => (typeof pending === "number" ? cardHash(p, pending) : inboxHash(p)),
+    };
+    captions = createCaptionReview(env);
+    videos = createVideos(env);
+    return { videos, captions };
+  }
+
+  function drawVideos() {
+    if (!screen) return;
+    const probe = handles.get("probe");
+    if (probe) {
+      const state = probe.state();
+      if (!state.loaded) return;
+      if (model.notMocked(state)) { put({ kind: "videos", model: { state: "error", error: model.NOT_MOCKED.videos, posts: [], videos: [] } }); return; }
+      probe.release();
+      handles.delete("probe");
+    }
+    const parts = videoParts();
+    if (put(VIDEOS_SEED)) {
+      // the panel's body is the kept section itself; it is put there once, so that a redraw never takes a playing video out of the page
+      screen.panel.set({ title: "Videos", name: "Videos", body: [parts.videos.el] });
+      // the caption review is a dialog of its own: it stands in the frame, beside the panel, so that its Escape closes it and not the panel
+      if (ctx.frame && !ctx.frame.el.contains(parts.captions.el)) ctx.frame.el.append(parts.captions.el);
+    }
+    const status = stateOf("status");
+    const detail = status && status.loaded && isObject(status.value) ? { status: status.value } : null;
+    parts.videos.update(detail, ctx.service.state === "ready", ctx.reads.reloads());
+  }
+
+  // --- the mount's contract -----------------------------------------------------------------------------------------------------------------
+
+  /** @param {MountContext} next */
+  function update(next) {
+    if (disposed) return;
+    ctx = next;
+    const route = next.route;
+    const want = route.name === "object" ? model.formOf(route.kind) : null;
+    if (!next.frame || !route.project || !want) return;
+    if (!screen) {
+      screen = createScreen({ frame: next.frame, handlers });
+      keepFieldEscape(screen.panel.el);   // the instructions or a routine's fields, typed in, keep Escape: the panel does not close on it
+    }
+    if (route.project !== project || want !== form) show(route.project, want);
+    draw();
+  }
+
+  update(first);
+
+  return {
+    update,
+    /** A caption review open is a dialog of the page: Escape closes it first. @returns {Layer[]} */
+    layers: () => (captions && captions.el.open ? [{ kind: "dialog" }] : []),
+    /** @param {EscapeStep} step */
+    escape(step) {
+      // the dialog closes itself on Escape (or holds while it sends): the press is taken, and nothing under it closes
+      if (step.step === "dialog" && captions && captions.el.open) return true;
+      // the panel already took this press (its own Escape closed it): the route closes once, from the panel
+      return step.step === "drawer" && pendingClose !== null;
+    },
+    dispose() {
+      if (disposed) return;
+      disposed = true;
+      if (pendingClose !== null) clearTimeout(pendingClose);
+      pendingClose = null;
+      generation += 1;
+      releaseAll();
+      stopVideos();
+      if (captions) captions.el.remove();
+      if (screen) {
+        quiet = true;
+        screen.set({ form: null });
+      }
+    },
+  };
+}

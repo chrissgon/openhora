@@ -27,7 +27,7 @@ export const PHONE = {
 };
 
 const CAPTIONS = {
-  "ub-19/bar": "Icon bar, the default, left to right: help, settings, fit, the swap button, the project’s name with its chevron (it opens the list of projects), the list, the feed, and at the right end, nearest the finger, the inbox icon with its count (4 decisions in every accepted project, the badge in the theme colour). The most used controls sit on the right. Each control keeps the library’s 36 px height; the name is cut with an ellipsis and whole in its tooltip",
+  "ub-19/bar": "Icon bar, the default, left to right: help, settings, the swap button, the project’s name with its chevron (it opens the list of projects), the list, the feed, and at the right end, nearest the finger, the inbox icon with its count (4 decisions in every accepted project, the badge in the theme colour). The most used controls sit on the right. Each control keeps the library’s 36 px height; the name is cut with an ellipsis and whole in its tooltip",
   "ub-19/bar-nothing-waits": "Icon bar, nothing waits: the plain inbox icon, no badge",
   "ub-19/bar-inbox-loading": "Icon bar, the inbox loading: a thin ring arc in the theme colour at the icon’s corner, no count; under reduced motion the arc holds still",
   "ub-19/bar-focus-list": "Icon bar, focus-visible on the list button (keyboard): Tab goes through the bar in its order, the ordinary ring (2 px, offset 2 px)",
@@ -40,8 +40,8 @@ const CAPTIONS = {
   "ub-19/line": "The collapsed sheet, its one line: the handle on top (a bar 40 by 4 px on a 24 px strip; its 44 px touch area is an invisible hit area above it), then the feed panel’s closed line as on a computer: the Feed, Team and Replay tabs, “3 new” and the newest line as a marquee",
   "ub-19/line-still": "The same line under reduced motion, with a line longer than the room: the marquee does not move and cuts the line with an ellipsis; a tap shows the whole line in the feed (phone EDGE-24, EDGE-43)",
   "ub-19/line-focus": "Focus-visible on the handle (keyboard): a button named “Panel size, collapsed”; Enter or Space cycles the positions, the arrow keys move one position",
-  "ub-19/zoom": "The two zoom buttons float at the world’s bottom-right corner, above the marquee or the sheet: zoom out and zoom in at the library’s 36 px, each with a 44 px invisible hit area; fit is in the icon bar and the phone has no edit control",
-  "ub-19/narrow": "Below 344 px the icon bar’s eight controls no longer fit (8 × 36 px, 7 gaps and the bar’s padding); the docs do not say which control gives way, so 320 px is not drawn",
+  "ub-19/zoom": "The world controls float at the world’s bottom-right corner, above the marquee or the sheet: zoom out, zoom in and fit, in the computer’s order, at the library’s 36 px, each with a 44 px invisible hit area; fit always stands with the zoom buttons, never in the icon bar (maintainer, 2026-12-20), and the phone has no edit control",
+  "ub-19/narrow": "Below 304 px the icon bar’s seven controls no longer fit (7 × 36 px, 6 gaps, the bar’s padding and its 8 px margins), so 320 px fits; the docs do not say which control gives way below 304 px, so that is not drawn",
   "ub-19/collapsed": "SCREEN-26, the default: the sheet collapsed. From the top: the icon bar, the spend-today button, the world filling the rest edge to edge (no band under it), the zoom buttons at its bottom right with the agents’ row on their line, left of them, and the sheet’s one line with its handle on top. A tap on the handle, or a drag of 24 px or more up from it or from the line, opens the sheet at half; a tap on the marquee opens the feed at half",
   "ub-19/inbox-full": "Full: the inbox, opened by a tap on the inbox icon (phone REQ-4, REQ-11), the oldest decision of the first group expanded with its exact content and its action words in one scroll. The icon bar stays visible, the counter included; the world under the sheet is inert and paused, and the spend-today button, the zoom buttons and the toasts are hidden. A tap on the handle goes back to half; Escape closes what the sheet holds before going up a level",
   "ub-19/list": "View of SCREEN-26 (s26-p-list): the list as a drawer from the left, opened by the icon bar’s list button, on its Rooms tab as every time it opens; the rooms, agents and working counts at its head, then the tabs, the search and the filters, the grouped rows with each step’s target. Below its head the body scrolls inside. The icon bar, the agents’ row, the zoom buttons and the sheet’s line stay",
@@ -64,6 +64,7 @@ const CAPTIONS = {
   "ub-19/replay": "A replay on: the sheet’s collapsed line is the mini player, with the handle on top (UB-12b’s markup): play or pause, “previous change” and “next change” joined in a group, the replay’s time (“Replay HH:MM”), “Back to live” at the right end, and the progress line; the “Replay 09:30” badge stands over the world. A tap outside its buttons opens the sheet on its Replay tab",
   "ub-19/gate": "The entry gate on the phone (SCREEN-1, LAN page): before any route opens, the pairing sheet of UB-09b in place, with the owl beside “Pair this phone” (phone REQ-56), one column on the ground: the check code, its two statements as a bulleted list, then the code and label fields; no icon bar, no world. Enter sends",
   "ub-19/landscape": "Landscape (800 by 360 px, still 899 px or less): the same phone layout, the sheet opening collapsed (phone EDGE-32); the icon bar spans the width and the spend-today button spans it",
+  "ub-19/inbox-hosted": "The inbox at full on the live page: the expanded decision is the decision card itself (UB-15), put by the page in place of the drawer’s own card, so an answer sends the hash bound to the content the card drew; the drawer draws no answer button of its own there, and the other decisions stay rows",
 };
 
 /** The states, in the boards' order. */
@@ -82,8 +83,9 @@ const LINE_TEXT = "UB-05 · the feed’s closed line: the Feed, Team and Replay 
 const LINE = (text = LINE_TEXT, name = "Feed") => ({ el: slot(text, "is-line"), name });
 const FEED = () => ({ el: slot("UB-05 · the feed with its history by day", "is-fill"), name: "Feed" });
 
-function inboxDrawer(model) {
-  const inbox = createInbox({ onClose: none, onOpenItem: none, onAnswer: none, onRetry: none, agentHref: () => "#", agentLook: (agent) => LOOKS[agent] });
+/** The inbox drawer with `model`; `hosted`, when given, puts the caller's element in place of the expanded decision's card (the live page's decision card). */
+function inboxDrawer(model, hosted = undefined) {
+  const inbox = createInbox({ onClose: none, onOpenItem: none, onAnswer: none, onRetry: none, agentHref: () => "#", agentLook: (agent) => LOOKS[agent], ...(hosted ? { hosted } : {}) });
   inbox.set({ chosen: INBOX.chosen, now: new Date(INBOX.now), items: [], ...model });
   return inbox.el;
 }
@@ -98,7 +100,7 @@ function alone(cls, ...content) {
 }
 
 function bar(over = {}, focus = null) {
-  const b = createPhoneBar({ onHelp: none, onSettings: none, onFit: none, onNext: none, onChoose: none, onAdd: none, onLeave: none, onList: none, onFeed: none, onInbox: none });
+  const b = createPhoneBar({ onHelp: none, onSettings: none, onNext: none, onChoose: none, onAdd: none, onLeave: none, onList: none, onFeed: none, onInbox: none });
   b.set(barModel(over));
   if (focus) b.buttons[focus].classList.add("is-focus");
   return alone("", b.el);
@@ -171,7 +173,7 @@ function draw(col) {
     cell("ub-19/line-still", line({ text: "UB-05 · the marquee still, cut with an ellipsis: 10:44 Clara, Design · running npm run build -- --filter pricing-cards --report site/reports/pricing-cards.json" })),
     cell("ub-19/line-focus", line({ focus: true })),
     cell("ub-19/zoom", alone("", zoomAlone())),
-    cell("ub-19/narrow", h("div", { class: "wb-gal-needs", role: "note", text: "NEEDS-USER: what the icon bar keeps below 344 px (phone OPEN-26)" })),
+    cell("ub-19/narrow", h("div", { class: "wb-gal-needs", role: "note", text: "NEEDS-USER: what the icon bar keeps below 304 px (phone OPEN-26)" })),
     cell("ub-19/collapsed", frame()),
     cell("ub-19/inbox-full", frame({ open: { el: inboxDrawer({ state: "ready", items: INBOX.items }), name: "Waiting for you", kind: "list" } })),
     cell("ub-19/list", frame({ drawer: true })),
@@ -194,6 +196,9 @@ function draw(col) {
     cell("ub-19/replay", frame({ lineText: "UB-12b · the mini player: play or pause, previous change and next change, Replay 09:30, Back to live, the progress line", world: "World · the replay at 09:30, its badge over the world (stand-in)" })),
     cell("ub-19/gate", gate("UB-09b · the pairing sheet: the owl beside “Pair this phone”, the check code, its two statements, the code and label fields")),
     cell("ub-19/landscape", frame({ land: true })),
+    cell("ub-19/inbox-hosted", frame({ open: { el: inboxDrawer({ state: "ready", items: INBOX.items },
+      () => slot("UB-15 · the decision card of the expanded decision, its exact content, the note and its answer words, put in place by the page", "is-fill")),
+    name: "Waiting for you", kind: "list" } })),
   );
   col.append(grid);
 }

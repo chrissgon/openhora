@@ -259,6 +259,45 @@ def test_the_drawer_its_states_and_its_keys(tmp_path):
 
 # --- the parts: the command block, the dialogs, Profile, Settings -----------------------------------------------------------------
 
+
+KEEPER = r"""
+import "@FAKE@";
+import { createFieldKeeper } from "@JS@/blocks/agent-profile.js";
+const out = {};
+const look = (f) => ({ value: f.area.value, guard: f.guard });
+const type = (f, text) => { f.area.value = text; (f.area.listeners.input || []).forEach((fn) => fn({})); };
+// untouched and not focused: the field follows a newer text, and takes that text's guard with it
+let keeper = createFieldKeeper();
+out.first = look(keeper.field("profile", "Profile text", "A", 5, "", true, "hash-A"));
+out.followed = look(keeper.field("profile", "Profile text", "B", 5, "", true, "hash-B"));
+// a draft typed over B stays when C arrives, and keeps B's guard: the hash of the text it was typed over
+type(keeper.field("profile", "Profile text", "B", 5, "", true, "hash-B"), "B and a line typed");
+out.draft = look(keeper.field("profile", "Profile text", "C", 5, "", true, "hash-C"));
+// the draft saved: the newer answer is the draft's own text, so the field takes its guard
+out.saved = look(keeper.field("profile", "Profile text", "B and a line typed", 5, "", true, "hash-D"));
+// untouched but focused: the field still shows the older text, so it keeps the older guard; once left, it follows
+keeper = createFieldKeeper();
+const area = keeper.field("profile", "Profile text", "A", 5, "", true, "hash-A");
+area.area.focus();
+out.focused = look(keeper.field("profile", "Profile text", "B", 5, "", true, "hash-B"));
+document.activeElement = null;
+out.left = look(keeper.field("profile", "Profile text", "B", 5, "", true, "hash-B"));
+console.log(JSON.stringify(out));
+"""
+
+
+@needs_node
+def test_the_profile_field_keeps_the_guard_of_the_text_it_was_filled_from(tmp_path):
+    """SEC-1: a base hash belongs to the text it guards. A newer profile answer moves the field's guard only when the field shows that answer's text; a
+    draft, or an older text still shown in a focused field, keeps the guard of the text it came from, so a save of it over a changed file is refused."""
+    o = run_node(tmp_path, KEEPER)
+    assert o["first"] == {"value": "A", "guard": "hash-A"}
+    assert o["followed"] == {"value": "B", "guard": "hash-B"}, "an untouched field follows the newer text and its guard"
+    assert o["draft"] == {"value": "B and a line typed", "guard": "hash-B"}, "a draft keeps the guard of the text it was typed over, not the newer one"
+    assert o["saved"] == {"value": "B and a line typed", "guard": "hash-D"}, "the answer that holds the draft's own text gives the field its guard"
+    assert o["focused"] == {"value": "A", "guard": "hash-A"}, "a focused field still showing the older text keeps the older guard"
+    assert o["left"] == {"value": "B", "guard": "hash-B"}, "once left, the field follows the newer text and its guard"
+
 PARTS = r"""
 import "@FAKE@";
 import { commandBlock } from "@JS@/blocks/agent-parts.js";
@@ -306,7 +345,7 @@ const filtered = memorySection({ items, filter: true }, { name: "Ada" }, H);
 const memory = { pressed: toggle.attrs["aria-pressed"], text: mem.textContent, filtered: [filtered.querySelector(".wb-blk-agd-toggle").attrs["aria-pressed"], filtered.querySelectorAll(".wb-blk-agd-mem").length,
   filtered.querySelectorAll(".wb-blk-agd-btns").length], none: memorySection({ items: [] }, { name: "Ada" }, H).textContent, calls: calls.slice() };
 calls.length = 0;
-const prof = profileSection({ text: "Ada builds the pages.", error: "Not saved: the profile changed since you read it. Your text is kept; the new version is below.",
+const prof = profileSection({ text: "Ada builds the pages.", base: "BASE-OF-THE-TEXT", error: "Not saved: the profile changed since you read it. Your text is kept; the new version is below.",
   newVersion: "Ada builds the pages and asks Dana.", proposal: { by: "Clara", state: "idle", text: "Ada builds the pages and checks the copy." } }, H);
 const area = prof.querySelector("textarea"); area.value = "x".repeat(2001); (area.listeners.input || []).forEach((fn) => fn({}));
 prof.querySelectorAll("button").forEach((b) => b.click());
@@ -321,13 +360,19 @@ const mode = modeSection({ mode: "autonomous", description: "d", narrower: ["mil
   ended: [{ name: "docs-posts", how: "expired", date: "2 Nov" }] }, H);
 mode.querySelectorAll(".wb-blk-agd-mode").forEach((b) => b.click());
 const models = [{ id: "example-model-c", band: "needs a test", cost: "$0.01" }];
-const consent = modelSection({ fixed: "example-model-a", chosen: "example-model-c", models, consent: { model: "example-model-c", command: "openhora give-consent ada --model example-model-c" } }, H);
+const WARNING = "Each run of this agent on its fixed model <b>is</b> recorded as autonomy by consent.";
+const given = { model: "example-model-c", command: "openhora give-consent ada --model example-model-c", warning: WARNING };
+const consent = modelSection({ fixed: "example-model-a", chosen: "example-model-c", models, consent: { ...given, button: true } }, H);
 consent.querySelectorAll("button").filter((b) => b.textContent === "I consent")[0].click();
 (consent.querySelectorAll("input")[0].listeners.change || []).forEach((fn) => fn({}));
+const noButton = modelSection({ fixed: "example-model-a", chosen: "example-model-c", models, consent: { ...given, button: false } }, H);
+const drawn = (section) => ({ notes: section.querySelectorAll(".wb-blk-note-text").map((n) => n.textContent), buttons: section.querySelectorAll("button").map((b) => b.textContent),
+  command: section.textContent.includes("openhora give-consent ada --model example-model-c") });
+const consentDrawn = { withButton: drawn(consent), without: drawn(noButton) };
 const settings = { mode: mode.textContent, ended: [mode.querySelector("details").open || "open" in mode.querySelector("details").attrs, mode.querySelector(".wb-blk-agd-ended-row").attrs["aria-label"]],
   group: mode.querySelector("[role]").attrs.role, consent: consent.textContent, radios: consent.querySelectorAll("input").map((i) => [i.attrs["aria-label"], "checked" in i.attrs]),
   auto: modelSection({ fixed: "auto", chosen: "auto", models }, H).textContent, autonomyAuto: autonomySection({ onAuto: true, holders: "The terminal", project: "Northwind site" }, H).textContent,
-  noEstimate: autonomySection({ holders: "The terminal", project: "Northwind site" }, H).textContent, calls: calls.slice() };
+  noEstimate: autonomySection({ holders: "The terminal", project: "Northwind site" }, H).textContent, calls: calls.slice(), consentDrawn };
 console.log(JSON.stringify({ copied, back, failed, dialogs, memory, profile, fills, settings }));
 """
 
@@ -358,7 +403,7 @@ def test_the_command_block_the_dialogs_and_the_sections(tmp_path):
     p = o["profile"]
     assert p["alert"] == "alert" and p["count"] == "2,001 / 2,000" and "is-over" in p["over"] and p["card"] == "Proposal from Clara"
     assert "The new version" in p["text"] and "Proposed by" in p["text"]
-    assert p["calls"] == [["save", "x" * 2001], ["reject"], ["accept"]]
+    assert p["calls"] == [["save", "x" * 2001, "BASE-OF-THE-TEXT"], ["reject"], ["accept"]], "Save gives back the draft with the base of the text it was typed over"
     assert o["fills"] == [{"--wb-x": "0%", "--wb-share": "10%"}, {"--wb-x": "10%", "--wb-share": "5%"}]
     s = o["settings"]
     for words in ("A wider mode is set in the terminal, not on this page.", "openhora set-mode ada autonomous-with-policy", "Standing approvals", "does not cover now",
@@ -366,7 +411,13 @@ def test_the_command_block_the_dialogs_and_the_sections(tmp_path):
                   "Ended1", "Standing approvals this agent no longer holds", "expired · 2 Nov"):
         assert words in s["mode"], words
     assert s["ended"] == [False, "Ended standing approval docs-posts"], "Ended is closed by default"
-    assert "Runs of this agent on example-model-c, of a skill not proven on it, are released without a review by you." in s["consent"] and "I consent" in s["consent"]
+    # the Model section draws the warning it is given, verbatim and as text, and no sentence of its own (H-1: the consent covers the text the person read)
+    warning = "Each run of this agent on its fixed model <b>is</b> recorded as autonomy by consent."
+    c = s["consentDrawn"]
+    assert c["withButton"]["notes"] == [warning] and "I consent" in c["withButton"]["buttons"] and c["withButton"]["command"]
+    assert "Runs of this agent on example-model-c" not in s["consent"] and "I consent" in s["consent"]
+    # where the page cannot hash what it drew (no crypto.subtle), the block draws no consent button, only the command
+    assert c["without"]["notes"] == [warning] and "I consent" not in c["without"]["buttons"] and c["without"]["command"]
     assert s["radios"] == [["auto", False], ["default, auto", False], ["example-model-c", True]]
     assert "Consent does not apply to an agent on auto: only proof releases its plans." in s["auto"] and "I consent" not in s["auto"]
     assert s["autonomyAuto"].startswith("Autonomous workConsent does not apply to an agent on auto") and "Open the holders table" in s["autonomyAuto"]

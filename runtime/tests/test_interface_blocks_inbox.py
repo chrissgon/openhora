@@ -207,6 +207,55 @@ def test_the_drawer_stays_open_and_empty_when_the_count_drops_to_zero(tmp_path):
     assert e["badge"] == [["pui-badge pui-soft pui-muted pui-rounded-full", "0"]]
 
 
+HOSTED = ITEMS + r"""
+import "@FAKE@";
+import { createInbox } from "@JS@/blocks/inbox.js";
+const calls = [];
+const asked = [];
+const slot = document.createElement("section");
+slot.setAttribute("class", "hosted-card");
+slot.append("the caller's card");
+const hosted = (id) => { asked.push(id); return id === 21 || id === 11 ? slot : null; };
+const mk = (extra) => createInbox({ onClose: () => calls.push(["close"]), onOpenItem: (id) => calls.push(["open", id]), onAnswer: (id, v) => calls.push(["answer", id, v]),
+  onRetry: () => calls.push(["retry"]), agentHref: (a) => "#/agent/" + a, ...extra });
+const read = (d) => {
+  const body = d.el.children[1];
+  return { kids: body.children.map((c) => c.tagName + (c.attrs.class ? "." + c.attrs.class.split(" ")[0] : "")), holds: body.contains(slot),
+    actions: body.querySelectorAll("button").map((b) => b.textContent).filter((t) => t === "Approve this content" || t === "Reject"),
+    cards: body.querySelectorAll("article").length, rows: body.querySelectorAll(".wb-blk-inbox-row").length };
+};
+// the first decision, hosted: the caller's element stands in the expanded slot, in place of the block's card and its answer buttons
+const first = mk({ hosted }); first.set({ state: "ready", items: ITEMS, chosen: "northwind-site", now: NOW });
+const firstOut = { ...read(first), asked: asked.slice() };
+// a decision with no content of the block's, named by expandedId and hosted: it is expanded all the same
+asked.length = 0;
+const bare = ITEMS.map((i) => ({ ...i, content: undefined }));
+const named = mk({ hosted }); named.set({ state: "ready", items: bare, chosen: "northwind-site", now: NOW, expandedId: 21 });
+const namedOut = { ...read(named), asked: asked.slice() };
+// the caller hosts nothing for that id: the block's own card as before
+const own = mk({ hosted: () => null }); own.set({ state: "ready", items: ITEMS, chosen: "northwind-site", now: NOW });
+// null expands none: the caller is not asked
+asked.length = 0;
+const none = mk({ hosted }); none.set({ state: "ready", items: ITEMS, chosen: "northwind-site", now: NOW, expandedId: null });
+console.log(JSON.stringify({ first: firstOut, named: namedOut, own: read(own), none: { ...read(none), asked: asked.slice() }, calls }));
+"""
+
+
+@needs_node
+def test_a_hosted_element_stands_in_the_expanded_slot_and_the_block_draws_no_answer_button(tmp_path):
+    o = run_node(tmp_path, HOSTED)
+    f = o["first"]
+    assert f["asked"] == [11] and f["holds"], "the caller is asked for the expanded decision and its element stands in the drawer"
+    assert f["kids"][:3] == ["DIV.wb-blk-group-label", "SECTION.hosted-card", "UL.pui-list"], "the hosted element stands where the card stood, before the rows"
+    assert f["actions"] == [] and f["cards"] == 0, "the block draws no card and no answer button of its own where a hosted element is given"
+    assert f["rows"] == 3
+    n = o["named"]
+    assert n["asked"] == [21] and n["holds"] and n["actions"] == [] and n["rows"] == 3, "a hosted decision is expanded even without the block's content"
+    assert o["own"]["cards"] == 1 and o["own"]["actions"] == ["Reject", "Approve this content"] and not o["own"]["holds"], "no element given: the block's card"
+    assert o["none"]["asked"] == [] and o["none"]["cards"] == 0 and o["none"]["rows"] == 4 and not o["none"]["holds"]
+    assert o["calls"] == [], "drawing calls no handler"
+
+
 def strip_comments(text: str) -> str:
     text = re.sub(r"/\*.*?\*/", "", text, flags=re.S)
     return re.sub(r"(?m)//.*$", "", text)

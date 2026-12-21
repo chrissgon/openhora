@@ -57,9 +57,10 @@ export function remindersView(model, handlers) {
     ? [model.notSent.length > 1 ? h("p", { class: "wb-blk-t-small wb-blk-t-muted wb-blk-pl-note", text: "The last 7 days, newest first." }) : null,
       h("ul", { class: "pui-list wb-blk-pl-files" }, ...model.notSent.map((r) => row(r, "notSent")))]
     : [];   // OPEN: the boards draw no empty Not sent tab, so it holds no sentence until its words are given
-  const panels = { waiting: section("Waiting", {}, ...waiting), notSent: section("Not sent", {}, ...notSent) };
-  panels.waiting.setAttribute("role", "tabpanel");
-  panels.notSent.setAttribute("role", "tabpanel");
+  // the tab panels draw no heading of their own: the tab names them (UB-18e), and each keeps its name as the panel's label
+  /** @param {string} title @param {Array<HTMLElement | null>} children */
+  const tabPanel = (title, children) => h("section", { class: "wb-blk-pl-sect", role: "tabpanel", "aria-label": title }, ...children);
+  const panels = { waiting: tabPanel("Waiting", waiting), notSent: tabPanel("Not sent", notSent) };
 
   // the tabs: one Tab stop, the arrow keys between them, the selected tab's panel shown
   const tabs = /** @type {Array<["waiting" | "notSent", string, number]>} */ ([["waiting", "Waiting", model.waiting.length], ["notSent", "Not sent", model.notSent.length]]).map(([key, word, n]) => {
@@ -97,7 +98,8 @@ export function remindersView(model, handlers) {
 }
 
 /**
- * @typedef {{ time?: string, text?: string, recipient?: string, recipients: string[], error?: string | null, timeError?: string | null, recipientError?: string | null,
+ * `recipients`: the options, a reference with the words shown (or a word that is both).
+ * @typedef {{ time?: string, text?: string, recipient?: string, recipients: Array<string | { value: string, label: string }>, error?: string | null, timeError?: string | null, recipientError?: string | null,
  *   sheet?: "half" | "full" | null }} ReminderFormModel
  */
 
@@ -113,7 +115,10 @@ export function reminderFormView(model, { onBack, onSet }, prefix = "wb-blk-rem"
   const time = h("input", { class: "pui-input", type: "text", value: model.time || null });
   const text = h("textarea", { class: "pui-input wb-blk-pl-textarea", rows: "3", maxlength: String(REMINDER_MAX), text: model.text || "" });
   const recipient = h("select", { class: "pui-input wb-blk-pl-select" },
-    ...model.recipients.map((r) => h("option", { value: r, selected: r === model.recipient, text: r })));
+    ...model.recipients.map((r) => {
+      const option = typeof r === "string" ? { value: r, label: r } : r;
+      return h("option", { value: option.value, selected: option.value === model.recipient, text: option.label });
+    }));
   const counted = (/** @type {string} */ t) => `${t.length} / ${REMINDER_MAX}`;
   const textField = field({ label: "Text", control: text, error: model.error || null, count: counted(model.text || ""), id: `${prefix}-text` });
   const count = /** @type {HTMLElement} */ (textField.querySelector(".wb-blk-pl-count"));

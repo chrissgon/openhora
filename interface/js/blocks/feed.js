@@ -3,7 +3,8 @@
 // side, each half the width with a 1 px divider, the selected tab's column first; its header line holds the tabs Feed, Team and Replay (the clock icon before
 // its word, always the last) and the pill "<n> new". Closed it is one line high: the same tabs, the pill and the newest line as a still marquee. Hidden, only
 // its handle stays. The feed's column holds the day picker and the search field, then the day's lines, or its loading, empty, no-match, filtered, older-day,
-// not-accepted and read-failed states. It draws and calls its handlers: it sends nothing, reads nothing and holds nothing.
+// not-accepted and read-failed states; it is made alone too (`createFeedColumn`), for the phone's sheet at half under its own tabs. It draws and calls its
+// handlers: it sends nothing, reads nothing and holds nothing.
 
 import { h } from "../dom.js";
 import { icon } from "../frame/icons.js";
@@ -41,8 +42,11 @@ export const FEED_WORDS = Object.freeze({
  * The feed column's model. `state`: "ready" draws the lines (or the empty, no-match and filtered states), "loading" the loading line, "error" the read failure.
  * `older`: an older day than yesterday is shown (no doing-now line, the note says so). `filter`: the state word of the side list's filter while it hides lines.
  * `notAccepted`: the project's configuration is not accepted: the last lines dimmed and the band with the command. `days`: the picker's options, today first.
+ * `groups`: the lines under one heading each (a search's results, by day, newest day first), in place of `heading` and `lines`, which still hold every
+ * line. `error`: the sentence of the read-failed state when it is not the block's own (a read the service does not have).
  * @typedef {{ state: "ready" | "loading" | "error", days: { value: string, label: string }[], day: string, search?: string, heading?: string,
- *   lines: import("./feed-model.js").FeedLine[], older?: boolean, filter?: string | null, notAccepted?: { command: string } | null }} FeedModel
+ *   lines: import("./feed-model.js").FeedLine[], older?: boolean, filter?: string | null, notAccepted?: { command: string } | null,
+ *   groups?: { heading: string, lines: import("./feed-model.js").FeedLine[] }[], error?: string }} FeedModel
  */
 
 /**
@@ -161,27 +165,19 @@ function note(tone, text, tag = "p") {
 }
 
 /**
- * The feed panel.
- * @param {{ onTab: (tab: string) => void, onJumpNew: () => void, onHandle: () => void, onDay: (day: string) => void, onSearch: (text: string) => void,
- *   onOpenLine: (id: string) => void, onBackToToday: () => void, onRetry: () => void, onCopy: (command: string) => void, onErase: () => void,
- *   onSend: (text: string) => void, onDraft?: (text: string) => void, agentHref: (agent: string) => string, agentLook?: import("./feed-avatar.js").LookOf }} handlers
+ * The Feed column alone: the day picker and the search field, then the day's lines or its loading, empty, no-match, filtered, older-day, not-accepted and
+ * read-failed states. The panel holds it beside the Team; a phone's sheet at half holds it under its own tabs (SCREEN-6). It keeps the container its narrow
+ * layout reads, so at 560 px or less each line takes two rows: who sent it on the first, its icon and text on the second.
+ * @param {{ onDay: (day: string) => void, onSearch: (text: string) => void, onOpenLine: (id: string) => void, onBackToToday: () => void, onRetry: () => void,
+ *   onCopy: (command: string) => void, agentLook?: import("./feed-avatar.js").LookOf }} handlers
  */
-export function createFeed(handlers) {
-  const { onTab, onJumpNew, onHandle, onOpenLine, onBackToToday, onRetry, onCopy, agentHref, agentLook } = handlers;
-  const el = h("div", { class: "wb-blk wb-blk-feed-wrap" });
-  const card = h("section", { class: "pui-card wb-blk-feed", role: "region" });
-  const tabs = createTabs(onTab);
-  const gap = h("span", { class: "wb-blk-head-gap" });
-  const head = h("div", { class: "pui-card-header wb-blk-feed-head" }, tabs.el);
+export function createFeedColumn(handlers) {
+  const { onOpenLine, onBackToToday, onRetry, onCopy, agentLook } = handlers;
   const tools = createTools(handlers);
   const body = h("div", { class: "pui-card-content wb-blk-feed-body" });
-  const feedCol = h("div", { class: "wb-blk-feed-col wb-blk-feedcol", role: "region", "aria-label": FEED_WORDS.feedColumn }, tools.el, body);
-  const divider = h("div", { class: "wb-blk-feed-div", role: "separator", "aria-orientation": "vertical" });
-  const team = createTeam(handlers);
-  const cols = h("div", { class: "wb-blk-feed-cols" });
-  const handle = feedHandle("open", onHandle);
+  const el = h("div", { class: "wb-blk-feed-col wb-blk-feedcol", role: "region", "aria-label": FEED_WORDS.feedColumn }, tools.el, body);
   // the error notes are made once and stay in place while their state stands: a new node with role alert would be announced again on every redraw
-  const readFailed = note("error", FEED_WORDS.readFailed, "div");
+  let readFailed = note("error", FEED_WORDS.readFailed, "div");
   const notAccepted = note("error", FEED_WORDS.notAccepted, "div");
 
   /** @param {FeedModel} feed */
@@ -190,17 +186,23 @@ export function createFeed(handlers) {
     const out = [];
     if (feed.state === "loading") return [loadingLine(FEED_WORDS.loading)];
     if (feed.state === "error") {
+      const said = feed.error || FEED_WORDS.readFailed;
+      if (readFailed.textContent !== said) readFailed = note("error", said, "div");
       const retry = h("button", { class: "pui-btn pui-outline pui-surface wb-blk-feed-btn", type: "button", text: FEED_WORDS.tryAgain });
       retry.addEventListener("click", () => onRetry());
       return [readFailed, h("div", { class: "wb-blk-feed-empty" }, retry)];
     }
-    const list = () => {
+    const list = (lines = feed.lines) => {
       const ul = h("ul", { class: `pui-list wb-blk-feed-list${feed.notAccepted ? " is-dim" : ""}`, "aria-label": FEED_WORDS.lines },
-        ...feed.lines.map((line) => feedLine(line, { onOpen: onOpenLine, agentLook })));
+        ...lines.map((line) => feedLine(line, { onOpen: onOpenLine, agentLook })));
       arrowNav(ul, ".wb-blk-feed-line");
       return ul;
     };
-    const heading = () => h("div", { class: "wb-blk-group-label", role: "heading", "aria-level": "3", text: feed.heading || "" });
+    const heading = (text = feed.heading || "") => h("div", { class: "wb-blk-group-label", role: "heading", "aria-level": "3", text });
+    if (feed.groups && feed.groups.length && !feed.notAccepted) {
+      for (const group of feed.groups) out.push(heading(group.heading), list(group.lines));
+      return out;
+    }
     if (feed.notAccepted) {
       const command = feed.notAccepted.command;
       const copy = h("button", { class: "pui-btn pui-outline pui-surface wb-blk-feed-copy", type: "button", text: FEED_WORDS.copy });
@@ -226,6 +228,36 @@ export function createFeed(handlers) {
     return [empty];
   }
 
+  /** @param {FeedModel} feed */
+  function set(feed) {
+    tools.set(feed);
+    keepFocus(body, () => syncChildren(body, feedContent(feed)));   // a kept error note stays in place; a line keeps the focus by its key
+    if (feed.state === "loading") body.setAttribute("aria-busy", "true"); else body.removeAttribute("aria-busy");
+  }
+  return { el, set, tools };
+}
+
+/**
+ * The feed panel.
+ * @param {{ onTab: (tab: string) => void, onJumpNew: () => void, onHandle: () => void, onDay: (day: string) => void, onSearch: (text: string) => void,
+ *   onOpenLine: (id: string) => void, onBackToToday: () => void, onRetry: () => void, onCopy: (command: string) => void, onErase: () => void,
+ *   onSend: (text: string) => void, onDraft?: (text: string) => void, agentHref: (agent: string) => string, agentLook?: import("./feed-avatar.js").LookOf }} handlers
+ */
+export function createFeed(handlers) {
+  const { onTab, onJumpNew, onHandle, agentHref, agentLook } = handlers;
+  const el = h("div", { class: "wb-blk wb-blk-feed-wrap" });
+  const card = h("section", { class: "pui-card wb-blk-feed", role: "region" });
+  const tabs = createTabs(onTab);
+  const gap = h("span", { class: "wb-blk-head-gap" });
+  const head = h("div", { class: "pui-card-header wb-blk-feed-head" }, tabs.el);
+  const column = createFeedColumn(handlers);
+  const tools = column.tools;
+  const feedCol = column.el;
+  const divider = h("div", { class: "wb-blk-feed-div", role: "separator", "aria-orientation": "vertical" });
+  const team = createTeam(handlers);
+  const cols = h("div", { class: "wb-blk-feed-cols" });
+  const handle = feedHandle("open", onHandle);
+
   /** @param {PanelModel} model */
   function set({ view, tab, newCount, feed, team: teamModel }) {
     tabs.select(tab);
@@ -233,10 +265,8 @@ export function createFeed(handlers) {
     const newest = feed.lines.find((line) => line.kind !== "summary") || feed.lines[0];
     const line = view === "closed" && newest ? marquee(newest, { agentHref, agentLook }) : null;
     keepFocus(head, () => syncChildren(head, [tabs.el, ...(pill ? [pill] : []), line || gap]));
-    tools.set(feed);
+    column.set(feed);
     team.set(teamModel);
-    keepFocus(body, () => syncChildren(body, feedContent(feed)));   // a kept error note stays in place; a line keeps the focus by its key
-    if (feed.state === "loading") body.setAttribute("aria-busy", "true"); else body.removeAttribute("aria-busy");
     // the selected tab's column comes first, in the page's order as on screen, so the focus order is the order seen
     syncChildren(cols, tab === "team" ? [team.el, divider, feedCol] : [feedCol, divider, team.el]);
     card.setAttribute("class", `pui-card wb-blk-feed${view === "open" ? " is-open" : ""}${tab === "team" ? " is-team-first" : ""}`);

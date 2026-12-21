@@ -438,22 +438,24 @@ def skills(project: str) -> dict:
     ctx = core.context(project)
     cfg = ctx["cfg"]
     out, evidence = [], {}
-    for name in _scope(ctx):
+    scope = _scope(ctx)
+    try:  # the checkout and the machine, looked at once for the whole read: the same for every skill of it
+        problem, seen = lab.measurement_problem(), lab.image()
+    except lab.LabError as e:
+        raise core.OpsError(f"the proof's checks cannot be made: {e}", 1) from None
+    digest, keys = seen["digest"], core._keys()  # one lookup of each model's key for the read, as a round makes one
+    for name in scope:
         try:
             meta = skill_meta.declared(os.path.join(core.ROOT, "skills", name))
             entry = proof_rules.row(cfg, name)
         except (skill_meta.SkillError, lab.LabError, OSError, KeyError) as e:
             raise core.OpsError(f"the proof of {name} cannot be read: {e}", 1) from None
         evidence[name] = entry.get("evidence_images") or []
-        read = ops_models.models_read(ctx, name)
+        read = ops_models.models_read(ctx, name, keys=keys, machine=(problem, seen), entry=entry)
         out.append({"name": name, "version": meta["version"], "area": meta["area"],
                     "manifest": os.path.isfile(manifest.path(core.ROOT, name)),
                     "proof": read["pairs"], "recommended": read["recommended"],
                     "runs_here": len(core._stored(ctx, ctx["store"].task_runs_of_skill, name))})
-    try:
-        problem, digest = lab.measurement_problem(), lab.image()["digest"]
-    except lab.LabError as e:
-        raise core.OpsError(f"the proof's checks cannot be made: {e}", 1) from None
     others = sorted(name for name, images in evidence.items() if images and digest not in images)
     if digest is None:
         image = "the eval image is not on this machine"

@@ -12,8 +12,8 @@
 
 /**
  * Each write function of js/api.js and the operation it sends. A function in this map has controls on the page that ask `can` first
- * (floor/cards.js, cards/plan.js, cards/plan-waits.js, floor/task-actions.js, floor/agent-tab.js, views/lobby-composer.js, views/lobby.js,
- * views/lobby-request.js). A test ties this map and EXEMPT to the write functions of api.js, so a new one cannot be added without a decision.
+ * (app/reads.js, whose `can` the mounts of app/mount/ ask; app/models/card.js; longform/lobby-captions.js, lobby-videos.js, storyboard.js).
+ * A test ties this map and EXEMPT to the write functions of api.js, so a new one cannot be added without a decision.
  */
 export const OPS = Object.freeze({
   answer: "answer",
@@ -59,6 +59,28 @@ export const OPS = Object.freeze({
   verdict: "verdict",
   say: "say",
   giveConsent: "give-consent",
+  profileSet: "profile-set",
+  profileAccept: "profile-accept",
+  profileReject: "profile-reject",
+  sourceAdd: "source-add",
+  sourceImport: "source-import",
+  sourceRefresh: "source-refresh",
+  sourceDescribe: "source-describe",
+  remind: "remind",
+  reminderForget: "reminder-forget",
+  reminderRestore: "reminder-restore",
+  // the writes of the routes the service does not have yet (the gaps of the interface plan; api.js marks them), by the operation names their designs give
+  reopen: "reopen",
+  layoutSet: "layout-set",
+  sourceRemove: "source-remove",
+  sourceRestore: "source-restore",
+  sourceAddAndImport: "source-add",
+  memoryEdit: "memory-edit",
+  memoryErase: "memory-erase",
+  memoryEraseAll: "memory-erase-all",
+  threadErase: "thread-erase",
+  teamErase: "team-erase",
+  pairCode: "pair-code",
 });
 
 /** The write functions of api.js that are never withheld, or that the page has no control for, each with its reason. */
@@ -71,6 +93,8 @@ export const EXEMPT = Object.freeze({
   setModel: "the service decides: fixing a model needs the project's group set-mode; the consent that an autonomous agent needs is not given by this call (it has its own, giveConsent, and its own group, consent)",
   sync: "no control on the page",
   dispatch: "no control on the page",
+  feedSearch: "a read sent as a POST (the words stay out of the address): it changes nothing",
+  pairing: "the phone's own pairing on the LAN, before it has a token: the one-time code is its gate (G-38)",
 });
 
 /** Every plain name and pair that the controls ask about (the redraw key of a part is built from these). */

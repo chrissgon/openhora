@@ -1,5 +1,5 @@
 """The page's part of the caption review of a new video (package V1c-2): the pure model (the selection, the closed edit objects, the parameter form's rules) and the
-dialog (views/lobby-captions.js) under a fake document with a stand-in client: the words drawn by caption chunk, one exact edit per action, the stale revision, the
+dialog (longform/lobby-captions.js) under a fake document with a stand-in client: the words drawn by caption chunk, one exact edit per action, the stale revision, the
 catalogue view and "Add an animation", Continue and Render again, the read-only mode, the local network, the policy. Run with Node over the real modules. No browser, no
 service, no model. Every name below is invented.
 
@@ -13,12 +13,12 @@ import subprocess
 
 import pytest
 
-from test_interface_lobby import INTERFACE, needs_node, run_node  # noqa: F401  (the Node runner and the fake document the Lobby's tests use)
+from interface_kit import INTERFACE, needs_node, run_lobby_node as run_node  # noqa: F401  (the Node runner and the fake document the Lobby's tests use)
 
-VIEWS = INTERFACE / "js" / "views"
+VIEWS = INTERFACE / "js" / "longform"
 
 MODEL = r"""
-import * as m from "@JS@/views/lobby-captions-model.js";
+import * as m from "@JS@/longform/lobby-captions-model.js";
 const words = [
   { index: 0, text: "Aster", segment: 0 }, { index: 1, text: "Lane", segment: 0 }, { index: 2, text: "opens", segment: 0 },
   { index: 3, text: "a", segment: 1 }, { index: 4, text: "new", segment: 1 }, { index: 5, text: "shop", segment: 2 },
@@ -84,7 +84,7 @@ def test_the_model_selects_words_and_builds_only_the_closed_edits(tmp_path):
 
 PRELUDE = r"""
 import { byClass, click, textOf, find } from "@FAKE@";
-import { createCaptionReview, STALE_TEXT, NO_REVIEW, GATE_LINE, READ_ONLY_LINE, TERMINAL_LINE } from "@JS@/views/lobby-captions.js";
+import { createCaptionReview, STALE_TEXT, NO_REVIEW, GATE_LINE, READ_ONLY_LINE, TERMINAL_LINE } from "@JS@/longform/lobby-captions.js";
 import { LAN_MEDIA } from "@JS@/cards/deliver.js";
 const proto = Object.getPrototypeOf(document.createElement("dialog"));
 proto.showModal = function () { this.open = true; };
@@ -270,7 +270,7 @@ def test_the_dialog_draws_the_words_by_chunk_and_sends_exactly_one_closed_edit_p
 
 
 RETAKES = PRELUDE + r"""
-import * as model from "@JS@/views/lobby-captions-model.js";
+import * as model from "@JS@/longform/lobby-captions-model.js";
 const row = (extra) => ({ id: "r1", kind: "repeat", seconds: 1.4, word_from: 2, word_to: 3, keep_from: 4, confirmed: false, default: "keep", reason: null, decided: "rule", start: 2, ...extra });
 const cases = {
   ruleCut: row({ confirmed: true, default: "cut", reason: "hesitation" }),
@@ -421,7 +421,7 @@ def test_the_dialog_offers_the_directors_button_with_its_sentence_and_draws_mark
 
 def test_the_directors_view_keeps_only_strings_and_names_each_mark_with_the_services_label(tmp_path):
     got = run_node(tmp_path, r"""
-import { directorView } from "@JS@/views/lobby-captions-model.js";
+import { directorView } from "@JS@/longform/lobby-captions-model.js";
 const out = { none: directorView(null), bad: directorView({ available: "yes", items: { a1: 5, a2: { mark: "unknown", why: 7 } }, not_applied: [null, { op: 3 }, { op: "effect", code: "c" }] }),
   good: directorView({ available: true, revisable: true, items: { a1: { mark: "own", why: "r" } }, mark_labels: { own: "from your script" } }) };
 console.log(JSON.stringify(out));
@@ -615,7 +615,7 @@ def test_node_check_passes_on_both_modules():
 
 
 def test_the_stylesheet_has_the_review_rules_in_tokens_with_the_phone_band():
-    css = (INTERFACE / "css" / "lobby.css").read_text(encoding="utf-8")
+    css = (INTERFACE / "css" / "longform.css").read_text(encoding="utf-8")      # L-1: the review's rules were copied there from lobby.css, which X-1 deletes
     for selector in (".wb-cr-dialog", ".wb-cr-words", ".wb-cr-word", ".wb-cr-left-out", ".wb-cr-estimated", ".wb-cr-edited", ".wb-cr-list", ".wb-cr-catalogue", ".wb-cr-form", ".wb-cr-footer"):
         assert selector in css, selector
     rules = "\n".join(line for line in css.splitlines() if ".wb-cr-" in line)
@@ -626,7 +626,7 @@ def test_the_stylesheet_has_the_review_rules_in_tokens_with_the_phone_band():
 
 
 COUNTS = r"""
-import { countsText } from "@JS@/views/lobby-captions.js";
+import { countsText } from "@JS@/longform/lobby-captions.js";
 const c = (words, edited, retakes, beats, animations) => countsText({ words, edited, retakes, beats, animations });
 console.log(JSON.stringify([c(0, 0, 0, 0, 0), c(1, 1, 1, 1, 1), c(2, 2, 2, 2, 2), countsText(null)]));
 """
@@ -640,7 +640,7 @@ def test_each_count_of_the_summary_line_is_singular_at_one_and_plural_otherwise(
 
 
 LOOKS_PRELUDE = PRELUDE + r"""
-import * as model from "@JS@/views/lobby-captions-model.js";
+import * as model from "@JS@/longform/lobby-captions-model.js";
 const NAMES = ["Cool teal", "Warm daylight", "Mono clean", "Deep contrast", "Soft film", "Night blue", "Sun fade", "Clear steel", "Dusk rose", "Pale green", "Ink black"];
 const AVAILABLE = NAMES.map((name, i) => ({ id: `look-${i + 1}`, name }));
 const looksOf = (extra = {}) => ({ video: null, available: structuredClone(AVAILABLE), spans: [], stills: null, ...extra });

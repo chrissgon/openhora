@@ -8,7 +8,7 @@ import { createRibbon, createRibbonFrame, failureNote } from "../js/blocks/ribbo
 // The ribbon's words, verbatim from the board, handed to the block (no module under js/ names the demo).
 export const RIBBON_WORDS = { label: "This is a demo with fictional data", badge: "Demo · fictional data", next: "Next step", startOver: "Start over" };
 
-// The words of the stand-ins: the demo's 409 sentences (demo/util.js notInDemo, as demo/world.js words them), the card's own refusal sentence and the
+// The words of the stand-ins: the demo's 409 sentences (js/mocks/util.js notInDemo, as js/mocks/world.js words them), the card's own refusal sentence and the
 // card's parts around the note (UB-15's words, unchanged).
 export const DEMO_FRAME_DATA = {
   notInDemo: "Handing a file to a task is not part of the demo: nothing runs here, and nothing leaves this page.",

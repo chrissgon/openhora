@@ -1,0 +1,308 @@
+/* The screens of the interface (SCREEN-1 to SCREEN-29): the frames they share, then one section per screen in screen order. Every rule is in the wb-scr- namespace,
+   one line each, design tokens only. A screen's own rules go in its section and nowhere else; it composes the blocks (css/blocks.css) and never restyles one by
+   its classes. The only names of the blocks used here are the custom properties a block reads for its placing (--wb-blk-rail-top, --wb-blk-rail-bottom,
+   --wb-blk-wtools-bottom, --wb-blk-feed-h), set on the frame. */
+
+/* --- FRAME The chrome the screens share (js/screens/frame.js) --- */
+.wb-scr-app { height: 100vh; height: 100dvh; }
+.wb-scr-desk { --wb-scr-h: 100vh; --wb-scr-top: calc(var(--wb-bar-h) + 2 * var(--wb-edge)); --wb-scr-bot: calc(var(--wb-edge) + var(--wb-control-h) + 30px); --wb-scr-right: calc(var(--wb-edge) + var(--wb-rail-w) + var(--wb-rail-gap)); --wb-scr-feed-h: calc((var(--wb-scr-h) - var(--wb-bar-h) - 3 * var(--wb-edge)) / 2); --wb-blk-rail-top: var(--wb-scr-top); --wb-blk-rail-bottom: var(--wb-scr-bot); --wb-blk-wtools-bottom: var(--wb-scr-bot); --wb-blk-feed-h: var(--wb-scr-feed-h); position: relative; box-sizing: border-box; width: 100%; height: 100%; overflow: hidden; background-color: var(--wb-ground); color: var(--pui-text); }
+.wb-scr-desk.has-follow { --wb-scr-top: calc(var(--wb-edge) + var(--wb-bar-h) + 8px + var(--wb-control-h) + 8px); }
+.wb-scr-desk:not(.has-panel) { --wb-scr-bot: var(--wb-edge); }
+.wb-scr-desk.is-panel-open { --wb-scr-bot: calc(var(--wb-edge) + var(--wb-scr-feed-h) + 30px); }
+.wb-scr-desk.is-panel-hidden { --wb-scr-bot: calc(var(--wb-edge) + 30px); }
+.wb-scr-world { position: absolute; inset: 0; overflow: hidden; }
+.wb-scr-top { position: absolute; z-index: 5; top: var(--wb-edge); left: var(--wb-edge); right: var(--wb-edge); }
+.wb-scr-follow { position: absolute; z-index: 4; top: calc(var(--wb-edge) + var(--wb-bar-h) + 8px); left: var(--wb-edge); right: var(--wb-edge); }
+.wb-scr-list { position: absolute; z-index: 2; top: var(--wb-scr-top); bottom: var(--wb-scr-bot); left: var(--wb-edge); display: flex; }
+.wb-scr-panel { position: absolute; z-index: 2; left: var(--wb-edge); right: var(--wb-edge); bottom: var(--wb-edge); }
+.wb-scr-overlay { position: absolute; z-index: 4; inset: 0; pointer-events: none; }
+.wb-scr-overlay[hidden] { display: none; }
+.wb-scr-overlay > * { pointer-events: auto; }
+.wb-scr-overlay.is-drawer > *, .wb-scr-overlay.is-wide > * { position: absolute; top: var(--wb-scr-top); right: var(--wb-scr-right); bottom: var(--wb-scr-bot); box-sizing: border-box; width: var(--wb-panel-narrow); max-height: none; }
+.wb-scr-overlay.is-wide > * { width: var(--wb-panel-wide); }
+.wb-scr-overlay.is-full > * { position: absolute; top: calc(var(--wb-bar-h) + 2 * var(--wb-edge)); left: var(--wb-edge); right: var(--wb-edge); bottom: var(--wb-edge); box-sizing: border-box; width: auto; max-height: none; }
+.wb-scr-overlay.is-dialog { z-index: 7; display: grid; place-items: center; pointer-events: auto; background-color: color-mix(in srgb, var(--wb-shadow-ink) 45%, transparent); }
+.wb-scr-phone { position: relative; box-sizing: border-box; width: 100%; height: 100%; overflow: hidden; }
+.wb-scr-ptoasts > * { position: static; }
+.wb-scr-phone > .wb-scr-overlay.is-drawer > *, .wb-scr-phone > .wb-scr-overlay.is-wide > *, .wb-scr-phone > .wb-scr-overlay.is-full > * { top: 0; left: 0; right: 0; bottom: 0; width: auto; }
+.wb-scr-pworld { position: absolute; inset: 0; transition: transform 0.2s ease; }
+.wb-scr-phone.is-lifted .wb-scr-pworld { transform: translateY(calc(-1 * var(--wb-scr-lift, 0px))); }
+@media (prefers-reduced-motion: reduce) { .wb-scr-pworld { transition: none; } }
+
+
+/* --- SCREEN-01 Entry gate --- */
+.wb-scr-01 { box-sizing: border-box; position: relative; display: flex; justify-content: center; width: 100%; height: 100%; overflow: hidden; background-color: var(--wb-ground); background-image: radial-gradient(circle at 1px 1px, light-dark(color-mix(in srgb, var(--pui-text) 28%, transparent), color-mix(in srgb, var(--pui-text) 20%, transparent)) 0.9px, transparent 1.5px); background-size: 32px 32px; color: var(--pui-text); }
+.wb-scr-01-frame { box-sizing: border-box; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; width: 1040px; height: 100%; border-inline: 1px solid var(--pui-border); background-color: var(--wb-ground); }
+.wb-scr-01-bar { box-sizing: border-box; display: flex; align-items: center; gap: 16px; height: 56px; padding: 0 28px; border-bottom: 1px solid var(--pui-border); }
+.wb-scr-01-brand { display: flex; align-items: center; gap: 8px; }
+.wb-scr-01-mark { display: block; width: 20px; height: 20px; }
+.wb-scr-01-wordmark { font-family: var(--wb-font-brand); font-size: 1.125rem; line-height: 1.25; font-weight: 500; letter-spacing: -0.02em; }
+.wb-scr-01-meta, .wb-scr-01-eyebrow, .wb-scr-01-label { font-family: var(--wb-font-mono); font-size: 11px; line-height: 1.5; letter-spacing: 0.12em; text-transform: uppercase; color: var(--pui-text-muted); }
+.wb-scr-01-meta { margin-left: auto; }
+.wb-scr-01-mode { box-shadow: none; }
+.wb-scr-01-body { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 360px; align-items: center; min-height: 0; }
+.wb-scr-01-main { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-content: center; min-width: 0; padding: 48px 56px 48px 64px; }
+.wb-scr-01-main > *, .wb-scr-01-form > * { min-width: 0; }
+.wb-scr-01-title { margin: 0; max-width: 14ch; font-size: 52px; font-weight: 600; line-height: 1.04; letter-spacing: -0.03em; }
+.wb-scr-01-cmd { max-width: 520px; margin-top: 8px; }
+.wb-scr-01-form { display: grid; gap: 8px; max-width: 520px; margin-top: 6px; }
+.wb-scr-01-entry { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 8px; align-items: center; }
+.wb-scr-01-entry > :first-child { display: contents; }
+.wb-scr-01-entry > :first-child > label { grid-column: 1 / -1; grid-row: 1; }
+.wb-scr-01-entry > :first-child > input { grid-column: 1; grid-row: 2; }
+.wb-scr-01-entry > :first-child > small { grid-column: 1 / -1; grid-row: 3; }
+.wb-scr-01-go { grid-column: 2; grid-row: 2; height: var(--wb-control-h); padding-inline: 20px; font-weight: 600; }
+.wb-scr-01-side { display: grid; place-content: center; justify-items: center; align-self: stretch; }
+.wb-scr-01-owl { display: block; width: 160px; height: 160px; }
+.wb-scr-01-cross { position: absolute; z-index: 1; width: 13px; height: 13px; }
+.wb-scr-01-cross::before, .wb-scr-01-cross::after { content: ""; position: absolute; background-color: var(--pui-text); }
+.wb-scr-01-cross::before { top: 0; left: 6px; width: 1px; height: 13px; }
+.wb-scr-01-cross::after { top: 6px; left: 0; width: 13px; height: 1px; }
+.wb-scr-01-cross.is-tl { top: -7px; left: -7px; }
+.wb-scr-01-cross.is-tr { top: -7px; right: -7px; }
+.wb-scr-01-cross.is-bl { bottom: -7px; left: -7px; }
+.wb-scr-01-cross.is-br { bottom: -7px; right: -7px; }
+.wb-scr-01-foot { padding: 0 28px 28px; }
+.wb-scr-01.is-phone .wb-scr-01-foot { padding: 0 16px 16px; }
+.wb-scr-01.is-phone .wb-scr-01-frame { width: 100%; border-inline: 0; }
+.wb-scr-01.is-phone .wb-scr-01-bar { flex-wrap: wrap; gap: 0 12px; height: auto; padding: 0 16px 8px; }
+.wb-scr-01.is-phone .wb-scr-01-brand { height: 48px; }
+.wb-scr-01.is-phone .wb-scr-01-mode { margin-left: auto; }
+.wb-scr-01.is-phone .wb-scr-01-meta { order: 3; flex: 0 0 100%; margin: 0; font-size: 12px; letter-spacing: 0.06em; }
+.wb-scr-01.is-phone .wb-scr-01-body { grid-template-columns: minmax(0, 1fr); align-content: start; align-items: start; overflow-y: auto; }
+.wb-scr-01.is-phone .wb-scr-01-main { align-content: start; gap: 12px; padding: 16px; }
+.wb-scr-01.is-phone .wb-scr-01-eyebrow, .wb-scr-01.is-phone .wb-scr-01-label { font-size: 12px; }
+.wb-scr-01-titlerow { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.wb-scr-01.is-phone .wb-scr-01-owl { flex: none; width: 60px; height: 60px; }
+.wb-scr-01.is-phone .wb-scr-01-title { max-width: none; font-size: 34px; }
+.wb-scr-01.is-phone .wb-scr-01-cmd { max-width: 100%; margin-top: 0; }
+
+
+/* --- SCREEN-02 City view --- */
+.wb-scr-02-city { position: absolute; inset: 0; overflow: hidden; background-color: var(--wb-ground); color: var(--pui-text); }
+.wb-scr-02-cap { position: absolute; z-index: 1; left: 360px; top: 96px; box-sizing: border-box; width: max-content; max-width: calc(100% - 48px); padding: 2px 10px; border: 1px solid var(--pui-border); border-radius: var(--pui-radius); background-color: var(--wb-raised); }
+.wb-scr-02-city.is-phone > .wb-scr-02-cap { left: 50%; top: 134px; translate: -50% 0; }
+.wb-scr-02-blds { position: absolute; inset: 0; }
+.wb-scr-02-bld { position: absolute; left: var(--wb-x); top: var(--wb-y); box-sizing: border-box; padding: 0; border: 1px dashed var(--pui-text-muted); border-radius: var(--pui-radius); background-color: color-mix(in srgb, var(--wb-raised) 60%, transparent); color: var(--pui-text); font: inherit; cursor: pointer; }
+.wb-scr-02-bld:hover, .wb-scr-02-bld.is-pointed { background-color: var(--wb-sunken); }
+.wb-scr-02-bld:focus-visible { outline: 2px solid var(--pui-theme); outline-offset: 2px; }
+.wb-scr-02-bld > * { z-index: 1; }
+.wb-scr-02-sizer { display: block; }
+.wb-scr-02-twin { position: absolute; z-index: 3; top: var(--wb-scr-top); left: calc(2 * var(--wb-edge) + var(--wb-list-w)); }
+.wb-scr-02-state { position: absolute; z-index: 3; top: 240px; left: calc(2 * var(--wb-edge) + var(--wb-list-w)); }
+.wb-scr-02-city[data-state="no-canvas"] > .wb-scr-02-state { top: var(--wb-scr-top); }
+.wb-scr-02-city.is-phone > .wb-scr-02-twin, .wb-scr-02-city.is-phone > .wb-scr-02-state { top: 120px; left: var(--wb-edge); right: var(--wb-edge); }
+.wb-scr-02-cap[hidden], .wb-scr-02-twin[hidden], .wb-scr-02-state[hidden] { display: none; }
+.wb-scr-desk.wb-scr-02-banded { --wb-scr-top: calc(var(--wb-edge) + var(--wb-bar-h) + 8px + var(--wb-control-h) + 8px); }
+.wb-scr-02-band { position: absolute; top: calc(var(--wb-edge) + var(--wb-bar-h) + 8px); left: var(--wb-edge); right: var(--wb-edge); box-sizing: border-box; height: var(--wb-control-h); display: flex; align-items: stretch; gap: 8px; }
+.wb-scr-02-band > :first-child { flex: 1 1 auto; min-width: 0; }
+.wb-scr-02-band > :last-child { flex: 0 0 auto; background-color: var(--wb-raised); box-shadow: var(--wb-elev); }
+
+
+/* --- SCREEN-03 Building view, the main screen --- */
+.wb-scr-03-world { position: absolute; inset: 0; overflow: hidden; background-color: var(--wb-ground); }
+.wb-scr-03-art { line-height: 0; pointer-events: none; }
+.wb-scr-03-twin { z-index: 1; }
+.wb-scr-03-gap { box-sizing: border-box; display: grid; place-items: end center; border: 1px dashed var(--pui-border); border-radius: var(--pui-radius); }
+.wb-scr-03-gap > * { grid-area: 1 / 1; }
+.wb-scr-03-sizer { display: block; }
+.wb-scr-03-caption { max-width: 320px; margin: 8px; }
+.wb-scr-03-note { box-sizing: border-box; max-width: 280px; padding: 4px 8px; border: 1px solid var(--pui-border); border-radius: var(--pui-radius); background-color: var(--wb-raised); }
+.wb-scr-desk.wb-scr-03-screen > .wb-scr-03-away { display: none; }
+.wb-scr-desk.wb-scr-03-dim > .wb-scr-world { opacity: 0.5; }
+.wb-scr-desk.wb-scr-03-banded { --wb-scr-03-band-h: var(--wb-control-h); --wb-scr-top: calc(var(--wb-edge) + var(--wb-bar-h) + 8px + var(--wb-scr-03-band-h) + 8px); }
+.wb-scr-desk.wb-scr-03-banded.wb-scr-03-dim { --wb-scr-03-band-h: calc(var(--wb-control-h) + 12px); }
+.wb-scr-03-band { position: absolute; z-index: 4; top: calc(var(--wb-edge) + var(--wb-bar-h) + 8px); left: var(--wb-edge); right: var(--wb-edge); box-sizing: border-box; height: var(--wb-scr-03-band-h, var(--wb-control-h)); display: flex; align-items: stretch; gap: 8px; }
+.wb-scr-03-band > :first-child { flex: 1 1 auto; min-width: 0; }
+.wb-scr-03-retry { flex: 0 0 auto; background-color: var(--wb-raised); box-shadow: var(--wb-elev); }
+.wb-scr-03-cmd { flex: 0 1 480px; box-sizing: border-box; min-width: 0; padding: 4px; border-radius: var(--pui-radius); background-color: var(--wb-raised); box-shadow: var(--wb-elev); }
+.wb-scr-03-state { position: absolute; z-index: 3; top: 240px; left: calc(2 * var(--wb-edge) + var(--wb-list-w)); }
+.wb-scr-03-screen[data-state="no-canvas"] > .wb-scr-03-state { top: var(--wb-scr-top); }
+.wb-scr-03-band[hidden], .wb-scr-03-state[hidden] { display: none; }
+
+
+/* --- SCREEN-04 Agent drawer --- */
+.wb-scr-04 { position: relative; box-sizing: border-box; width: 100%; height: 100%; overflow: hidden; }
+.wb-scr-04-dialog { position: absolute; z-index: 7; inset: 0; display: grid; place-items: center; background-color: color-mix(in srgb, var(--wb-shadow-ink) 45%, transparent); }
+.wb-scr-04-dialog[hidden] { display: none; }
+
+
+/* --- SCREEN-05 Decision card --- */
+
+
+/* --- SCREEN-06 Activity feed, the bottom panel's Feed tab opened --- */
+.wb-scr-06-pfeed { display: grid; grid-template-rows: auto minmax(0, 1fr); grid-template-columns: minmax(0, 1fr); min-height: 0; overflow: hidden; color: var(--pui-text); }
+.wb-scr-06-phead { box-sizing: border-box; flex: none; display: flex; align-items: center; gap: 8px; height: calc(var(--wb-control-h) - 2 * var(--pui-border-width)); padding: 0 8px; border-bottom: var(--pui-border-width) solid var(--pui-border); background-color: transparent; color: var(--pui-text); }
+.wb-scr-06-phead > :first-child { align-self: stretch; margin-bottom: calc(-1 * var(--pui-border-width)); }
+.wb-scr-06-phead > :first-child > * { height: 100%; }
+.wb-scr-06-phead > :first-child > :focus-visible { outline-offset: -2px; }
+.wb-scr-06-gap { flex: 1 1 auto; }
+
+
+/* --- SCREEN-07 Team channel, the bottom panel's Team tab --- */
+.wb-scr-07-pcard { display: flex; flex-direction: column; min-height: 0; }
+.wb-scr-07-phead { box-sizing: border-box; flex: none; display: flex; align-items: stretch; gap: 8px; height: calc(var(--wb-control-h) - 2 * var(--pui-border-width)); padding: 0 8px; border-bottom: var(--pui-border-width) solid var(--pui-border); background-color: transparent; }
+.wb-scr-07-phead > :first-child { margin-bottom: -1px; }
+.wb-scr-07-phead > :first-child > * { height: 100%; }
+.wb-scr-07-phead > :last-child { align-self: center; }
+.wb-scr-07-gap { flex: 1 1 auto; }
+.wb-scr-07-pteam { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+.wb-scr-07-pteam > * { flex: 1 1 auto; min-height: 0; }
+
+
+/* --- SCREEN-08 Request and task detail --- */
+
+
+/* --- SCREEN-09 Chain audit view --- */
+
+
+/* --- SCREEN-10 Audit screen --- */
+.wb-scr-overlay > .wb-scr-10-full { display: flex; justify-content: center; pointer-events: none; }
+.wb-scr-10-full > * { box-sizing: border-box; height: 100%; max-height: 100%; pointer-events: auto; }
+
+
+/* --- SCREEN-11 Timelapse --- */
+.wb-scr-11-badge { position: absolute; z-index: 2; top: calc(var(--wb-bar-h) + 2 * var(--wb-edge) + 8px + var(--wb-control-h) + 8px); left: calc(50% + (var(--wb-list-w) - var(--wb-rail-w)) / 2); translate: -50% 0; pointer-events: none; }
+.wb-scr-desk.wb-scr-11-desk { --wb-scr-feed-h: 208px; }
+.wb-scr-11-world { position: absolute; inset: 0; overflow: hidden; }
+.wb-scr-11-world > .wb-scr-11-badge { top: 172px; left: 50%; }
+.wb-scr-11-card { box-sizing: border-box; display: flex; flex-direction: column; margin: 0; font-family: var(--wb-font-system); font-size: 14px; line-height: 1.5; background-color: var(--wb-raised); box-shadow: var(--wb-elev); color: var(--pui-text); }
+.wb-scr-11-card.is-open { height: var(--wb-scr-feed-h); }
+.wb-scr-11-card.is-open > .wb-scr-11-head, .wb-scr-11-sheet > .wb-scr-11-head { border-bottom: 1px solid var(--pui-border); }
+.wb-scr-11-card.is-open > :last-child, .wb-scr-11-sheet > :last-child { flex: 1 1 auto; min-height: 0; align-content: start; overflow-y: auto; }
+.wb-scr-11-head { position: relative; box-sizing: border-box; flex: none; display: flex; align-items: center; gap: 8px; height: calc(var(--wb-control-h) - 2 * var(--pui-border-width)); padding: 0 8px; background-color: transparent; color: var(--pui-text); }
+.wb-scr-11-head > :first-child { align-self: stretch; margin-bottom: -1px; }
+.wb-scr-11-head > :first-child > * { height: 100%; }
+.wb-scr-11-head > :first-child > :focus-visible { outline-offset: -2px; }
+.wb-scr-11-head.is-phone { height: auto; flex-wrap: wrap; row-gap: 0; padding-bottom: 8px; }
+.wb-scr-11-head.is-phone > :first-child { flex: 0 0 100%; height: calc(var(--wb-control-h) - 2 * var(--pui-border-width)); margin-bottom: 0; }
+.wb-scr-11-gap { flex: 1 1 auto; }
+.wb-scr-11-sheet { display: flex; flex-direction: column; min-height: 0; }
+.wb-scr-desk.wb-scr-11-desk > .wb-scr-panel[hidden] { display: none; }
+
+
+/* --- SCREEN-12 Channel panel --- */
+
+
+/* --- SCREEN-13 Archive panel --- */
+
+
+/* --- SCREEN-14 Source panel --- */
+
+
+/* --- SCREEN-15 Room board --- */
+
+
+/* --- SCREEN-16 Long-form panel (instructions, held files, routines, videos) --- */
+
+
+/* --- SCREEN-17 Reminders panel --- */
+
+
+/* --- SCREEN-18 Control room, Skills tab --- */
+/* The parts the Control room's three tabs share (control_skills-room.js: SCREEN-18, 19 and 20): the tab bar under the panel's head (Skills, Costs,
+   Connections), the tab panel that holds a tab's body (it keeps the spacing the panel's body gives its own children), and, while the room stands in the
+   700 px drawer, the decision toasts 16 px left of it. The toasts block offsets an open drawer by the narrow drawer's width only: until it has an offset
+   beside the wide drawer (an open question of the toasts block), the room's mark on the frame places the stack, only while the wide drawer stands (in a
+   frame the live page hosts the room in, another screen may take the drawer place before the room clears its mark). Then the small parts of the Skills tab
+   no block draws: the note with its words in code, the sub-headings, the bulleted lists, the muted words after a value and the band cell's marks. */
+.wb-scr-18-tabs { box-sizing: border-box; display: flex; align-items: center; gap: 2px; flex: none; width: 100%; padding: 0 8px; border-bottom: 1px solid var(--pui-border); }
+.wb-scr-18-tab { box-sizing: border-box; flex: 1 1 0; min-width: 0; height: var(--wb-control-h); justify-content: center; margin-bottom: -1px; padding: 0 12px; border: 0; border-bottom: 2px solid transparent; border-radius: 0; color: var(--pui-text-muted); text-decoration: none; }
+.wb-scr-18-tab[aria-selected="true"] { border-bottom-color: var(--pui-theme); color: var(--pui-text); font-weight: 600; }
+.wb-scr-18-tab:hover { background-color: var(--wb-sunken); color: var(--pui-text); text-decoration: none; }
+.wb-scr-18-tab:focus-visible { outline: 2px solid var(--pui-theme); outline-offset: -2px; }
+.wb-scr-18-panel { display: flex; flex-direction: column; min-width: 0; }
+.wb-scr-18-panel > * { min-width: 0; }
+.wb-scr-18-panel > :not(section) + * { margin-top: 12px; }
+.wb-scr-18-room:has(> .wb-scr-overlay.is-wide) > [role="region"][aria-live] { right: calc(var(--wb-scr-right) + var(--wb-panel-wide) + var(--wb-edge)); }
+.wb-scr-18-note, .wb-scr-18-sub, .wb-scr-18-para { margin: 0; font-size: 12px; line-height: 1.5; font-weight: 400; color: var(--pui-text-muted); }
+.wb-scr-18-sub { font-weight: 600; }
+.wb-scr-18-code { font-family: var(--wb-font-mono); font-size: 12px; line-height: 1.5; }
+.wb-scr-18-muted { color: var(--pui-text-muted); }
+.wb-scr-18-list { display: block; margin: 0; padding: 0 0 0 18px; list-style: disc; font-size: 12px; line-height: 1.5; }
+.wb-scr-18-list > li + li { margin-top: 5px; }
+.wb-scr-18-list > li::marker { color: var(--pui-text-muted); }
+.wb-scr-18-marks { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; min-width: 0; }
+
+
+/* --- SCREEN-19 Control room, Costs tab --- */
+.wb-scr-19-meters { display: flex; flex-direction: column; min-width: 0; }
+
+
+/* --- SCREEN-20 Control room, Connections tab --- */
+.wb-scr-20-note { margin: 0; font-size: 12px; line-height: 1.5; color: var(--pui-text-muted); }
+.wb-scr-20-muted { color: var(--pui-text-muted); }
+.wb-scr-20-status { white-space: normal; overflow-wrap: anywhere; }
+.wb-scr-20-lane { min-width: 0; border-top: 1px solid var(--pui-border); }
+.wb-scr-20-pair { display: flex; justify-content: flex-start; }
+
+
+/* --- SCREEN-21 Settings popover --- */
+.wb-scr-21-ppop { position: absolute; top: 68px; left: 8px; right: 8px; }
+.wb-scr-21-ppop > * { position: static; box-sizing: border-box; width: 100%; max-width: none; }
+
+
+/* --- SCREEN-22 Pair a phone dialog --- */
+.wb-scr-22-root > .wb-scr-overlay.is-dialog { background-color: transparent; pointer-events: none; }
+.wb-scr-22-root .wb-scr-22-stage { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; }
+.wb-scr-22-root .wb-scr-22-dim { position: absolute; inset: 0; pointer-events: auto; background-color: color-mix(in srgb, var(--wb-shadow-ink) 50%, transparent); clip-path: polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0, var(--wb-x) var(--wb-y), var(--wb-x) calc(var(--wb-y) + var(--wb-control-h)), calc(var(--wb-x) + var(--wb-control-h)) calc(var(--wb-y) + var(--wb-control-h)), calc(var(--wb-x) + var(--wb-control-h)) var(--wb-y), var(--wb-x) var(--wb-y), 0 0); }
+.wb-scr-22-root .wb-scr-22-dialog { position: relative; z-index: 1; box-sizing: border-box; display: flex; max-width: calc(100% - 2 * var(--wb-edge)); max-height: calc(100% - 2 * var(--wb-edge)); pointer-events: auto; }
+.wb-scr-22-root .wb-scr-22-dialog > * { position: static; max-width: 100%; max-height: 100%; }
+.wb-scr-22-phone .wb-scr-22-dialog { width: calc(100% - 2 * var(--wb-edge)); }
+.wb-scr-22-phone .wb-scr-22-dialog > * { width: 100%; }
+.wb-scr-22-root > .wb-scr-22-above { position: absolute; inset: 0; z-index: 8; pointer-events: none; }
+.wb-scr-22-root > .wb-scr-22-above > * { pointer-events: auto; }
+.wb-scr-22-lift > [aria-label="Decisions waiting"] { z-index: 8; }
+
+
+/* --- SCREEN-23 Editor --- */
+.wb-scr-23-room { position: absolute; inset: 0; pointer-events: none; }
+.wb-scr-23-dim { position: absolute; z-index: 3; inset: 0; pointer-events: none; }
+.wb-scr-23-dim > * { inset: 0; }
+.wb-scr-23-list { position: absolute; z-index: 3; top: var(--wb-scr-top); bottom: var(--wb-scr-bot); left: var(--wb-edge); display: flex; }
+.wb-scr-23-live { position: absolute; z-index: 8; inset: 0; pointer-events: none; }
+.wb-scr-23-live > * { pointer-events: auto; }
+.wb-scr-23-inbox { position: absolute; top: calc(var(--wb-edge) + (var(--wb-bar-h) - var(--wb-control-h)) / 2); right: 106px; }
+
+
+/* --- SCREEN-24 Setup guide --- */
+.wb-scr-24 { position: relative; box-sizing: border-box; width: 100%; height: 100%; overflow: hidden; }
+.wb-scr-24 > * { width: 100%; height: 100%; }
+
+
+/* --- SCREEN-25 Guided tour --- */
+.wb-scr-25-on > .wb-scr-overlay { z-index: 6; }
+.wb-scr-25-on > [aria-label="Decisions waiting"] { z-index: 7; }
+.wb-scr-25-spot { position: absolute; pointer-events: none; }
+.wb-scr-25-spot.is-desk { top: calc(var(--wb-edge) + (var(--wb-bar-h) - var(--wb-control-h)) / 2); right: calc(var(--wb-edge) + 10px + 2 * var(--wb-control-h) + 8px); }
+.wb-scr-25-spot.is-phone { top: calc(8px + (52px - var(--wb-control-h)) / 2); right: calc(8px + var(--pui-border-width) + 6px); }
+.wb-scr-25-hole { display: block; width: var(--wb-control-h); height: var(--wb-control-h); }
+.wb-scr-25-spot [role="dialog"] { pointer-events: auto; }
+.wb-scr-25-spot .wb-scr-25-pb { left: auto; right: 1px; }
+.wb-scr-25-spot .wb-scr-25-pb::before { left: auto; right: 12px; }
+.wb-scr-25-spot .is-focus { outline: 2px solid var(--pui-theme); outline-offset: 2px; }
+
+
+/* --- SCREEN-26 Phone layout --- */
+.wb-scr-26-phone { position: relative; box-sizing: border-box; width: 100%; height: 100%; overflow: hidden; }
+.wb-scr-26-desk { box-sizing: border-box; display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; padding: 0 var(--wb-edge); background-color: var(--wb-ground); }
+.wb-scr-26-note { box-sizing: border-box; max-width: 640px; padding: 20px; border: var(--pui-border-width) dashed var(--pui-border); border-radius: var(--pui-radius); background-color: var(--wb-raised); color: var(--pui-text-muted); font-style: italic; font-size: 13px; line-height: 1.5; }
+.wb-scr-26-line { margin: 0; }
+.wb-scr-26-line + .wb-scr-26-line { margin-top: 8px; }
+.wb-scr-26-link { color: var(--wb-link); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 2px; }
+.wb-scr-26-link:hover { text-decoration-thickness: 2px; }
+.wb-scr-26-code { font-family: var(--wb-font-mono); font-size: 12px; font-style: normal; }
+
+
+/* --- SCREEN-27 Demo copy frame --- */
+.wb-scr-27-root { --wb-scr-27-h: var(--wb-scr-h, 100vh); position: relative; box-sizing: border-box; width: 100%; height: 100%; overflow: hidden; }
+.wb-scr-27-page { position: absolute; inset: 0; }
+.wb-scr-27-page > .wb-scr-desk { --wb-scr-h: calc(var(--wb-scr-27-h) - 44px); }
+
+
+/* --- SCREEN-28 Decisions agents took on a day --- */
+
+
+/* --- SCREEN-29 Inbox --- */
+
+

@@ -1,0 +1,98 @@
+// @ts-check
+// The mount of SCREEN-9, the audit view of one chain (`#/p/<id>/chain/<n>`, FLOW-15), in the base's frame (its drawer on a computer, its sheet at full
+// on a phone; D-2). It registers one read, the chain (`api.chain`, G-34: the chain's head and its messages, G-33), and draws it with the agents' state
+// words of the rail and the project's pending decisions the chrome already reads (`reads.pending`, never a read of its own). A failed read draws the
+// error state, worded by `models/chain.js` (a route the service does not have: the one sentence of the plan's Q-1, no Try again). It sends nothing.
+// Close, Escape and the sheet put down close the view to its parent route.
+
+import { createScreen } from "../../screens/chain_audit.js";
+import { sayFailure } from "../../blocks/chain-view.js";
+import { agentHash } from "../routes.js";
+import { chainView } from "../models/chain.js";
+import { createHolds, keepEscape } from "./detail.js";
+
+/** @typedef {import("./index.js").MountContext} MountContext */
+
+/**
+ * The agents' state words of the rail (the route's project's agents, by key), or null while the agents are not read.
+ * @param {MountContext} ctx
+ * @returns {Map<string, string> | null}
+ */
+export function statesOf(ctx) {
+  const rail = ctx.chrome && ctx.chrome.rail;
+  if (!rail || !Array.isArray(rail.agents)) return null;
+  return new Map(rail.agents.map((a) => [a.id, String(a.state)]));
+}
+
+/**
+ * The project's pending decisions as the chrome reads them (`reads.pending`, the one read of them), or none before they are read.
+ * @param {MountContext} ctx @param {string} project
+ * @returns {import("../models/chain.js").PendingRow[]}
+ */
+export function pendingOf(ctx, project) {
+  const state = typeof ctx.reads.pending === "function" ? ctx.reads.pending(project) : null;
+  const value = /** @type {{ pending?: unknown } | null} */ (state && state.loaded ? state.value : null);
+  return value && Array.isArray(value.pending) ? /** @type {import("../models/chain.js").PendingRow[]} */ (value.pending) : [];
+}
+
+/** @type {import("./index.js").Mount} */
+export function mount(first) {
+  /** @type {MountContext} */
+  let ctx = first;
+  let alive = true;
+  const holds = createHolds(() => ctx);
+  /** @type {import("../reads.js").ReadHandle | null} */
+  let handle = null;
+  /** @type {{ project: string, screen: ReturnType<typeof createScreen> } | null} */
+  let built = null;
+
+  /** Close the view to its parent route, once, while the route still names a chain. */
+  function onClose() {
+    if (!alive) return;
+    if (ctx.route.name === "chain") ctx.close();
+  }
+
+  /** The screen of the route's project (its agents' links name the project). @param {string} project */
+  function screenFor(project) {
+    if (built && built.project === project) return built.screen;
+    if (built) built.screen.set({ open: false, auditHref: "#" });
+    built = null;
+    if (!ctx.frame) return null;
+    const screen = createScreen({
+      frame: ctx.frame, agentLook: ctx.agentLook,
+      handlers: { chain: { onClose, onBack: onClose, onRetry: () => { if (handle) handle.reload(); }, agentHref: (agent) => agentHash(project, agent), pathHref: () => "#" } },
+    });
+    keepEscape(screen.view.el);
+    built = { project, screen };
+    return screen;
+  }
+
+  function draw() {
+    if (!alive) return;
+    const { route } = ctx;
+    if (route.name !== "chain" || !route.project || route.chain === null) return;
+    const screen = screenFor(route.project);
+    if (!screen) return;
+    holds.begin();
+    handle = holds.use(route.project, "chain", ctx.api.chain, route.project, route.chain);
+    holds.end();
+    const read = handle.state();
+    const view = chainView({ project: route.project, chain: route.chain, read, states: statesOf(ctx), pending: pendingOf(ctx, route.project) });
+    screen.set(view);
+    if (view.notice) sayFailure(screen.view.el, view.notice.text, { retry: view.notice.retry });
+  }
+
+  return {
+    update(next) {
+      ctx = next;
+      draw();
+    },
+    dispose() {
+      alive = false;
+      holds.release();
+      handle = null;
+      if (built) built.screen.set({ open: false, auditHref: "#" });
+      built = null;
+    },
+  };
+}

@@ -6,10 +6,10 @@ Run: uv run --with pytest==9.1.1 pytest runtime/tests/test_interface_audio.py
 """
 from __future__ import annotations
 
-from test_interface_lobby import INTERFACE, needs_node, run_node  # noqa: F401
+from interface_kit import INTERFACE, needs_node, run_lobby_node as run_node  # noqa: F401
 
 MODEL = r"""
-import * as m from "@JS@/views/lobby-captions-model.js";
+import * as m from "@JS@/longform/lobby-captions-model.js";
 const out = {};
 out.edits = [m.audioBedEdit("calm-loop"), m.audioBedEdit(""), m.audioEventEdit("cut", "whoosh"), m.audioEventEdit("card", ""), m.audioSfxRemoveEdit("s2")];
 out.empty = m.soundView(undefined);
@@ -52,7 +52,7 @@ def test_the_edits_are_the_closed_objects_and_the_view_keeps_only_what_it_can_dr
     assert got["warns"] == ["libsrc: Check the licence.", "source: No source."] and got["warnsNone"] == []
     assert got["refusals"] == ["libsrc: not set up yet (no key, or its terms are not read)", "other: did not answer"] and got["refusalsNone"] == []
     assert got["fallback"] == got["fallback2"] == "Add a sound in the terminal with the audio-import command." and "cli.py" not in got["fallback"]
-    model = (INTERFACE / "js" / "views" / "lobby-captions-model.js").read_text(encoding="utf-8")
+    model = (INTERFACE / "js" / "longform" / "lobby-captions-model.js").read_text(encoding="utf-8")
     assert "cli.py" not in model and "--project" not in model, "a command is the service's, never built on the page"
 
 
@@ -61,18 +61,18 @@ def test_the_page_names_the_new_writes_and_the_api_calls_the_routes_of_the_servi
     permissions = (INTERFACE / "js" / "permissions.js").read_text(encoding="utf-8")
     assert '`/projects/${enc(p)}/audio`' in api and '/audio/${enc(id)}/remove' in api and '/videos/${enc(id)}/audio/approve' in api
     assert 'audioRemove: "audio-remove"' in permissions and 'videoAudioApprove: "video-audio-approve"' in permissions
-    section = (INTERFACE / "js" / "views" / "lobby-captions.js").read_text(encoding="utf-8")
+    section = (INTERFACE / "js" / "longform" / "lobby-captions.js").read_text(encoding="utf-8")
     assert 'mediaMay("video-audio-approve")' in section and "textContent" not in section.split("function soundSection")[1].split("function mediaSection")[0]
 
 
 def test_the_sound_section_draws_a_notice_and_no_picker_over_the_local_network():
-    section = (INTERFACE / "js" / "views" / "lobby-captions.js").read_text(encoding="utf-8").split("function soundSection")[1].split("function mediaSection")[0]
+    section = (INTERFACE / "js" / "longform" / "lobby-captions.js").read_text(encoding="utf-8").split("function soundSection")[1].split("function mediaSection")[0]
     assert section.index("if (!loopback())") < section.index("soundView(view.audio)") < section.index("pickOf("), "the notice is drawn before anything is built from the library"
     assert "SOUND_LAN" in section
 
 
 def test_the_page_draws_the_starter_hint_as_one_text_line_beside_the_import_line():
-    section = (INTERFACE / "js" / "views" / "lobby-captions.js").read_text(encoding="utf-8").split("function soundSection")[1].split("function mediaSection")[0]
+    section = (INTERFACE / "js" / "longform" / "lobby-captions.js").read_text(encoding="utf-8").split("function soundSection")[1].split("function mediaSection")[0]
     line = next(l for l in section.splitlines() if "data.audio_starter" in l)
     assert 'h("p"' in line and "text: data.audio_starter" in line and "innerHTML" not in line and "html:" not in line
     assert section.index("data.audio_starter") < section.index("data.audio_import"), "drawn for an empty library and for one that holds sounds"
@@ -85,10 +85,10 @@ def test_the_page_finds_listens_and_keeps_through_the_routes_of_the_service_on_t
         assert route in api, route
     assert 'audioFind: "audio-find"' in permissions and 'audioFetch: "audio-fetch"' in permissions and 'audioKeep: "audio-keep"' in permissions
     assert "/audio/${enc(id)}/role`" in api and "/audio/starter`" in api and 'audioRole: "audio-role"' in permissions and 'audioStarter: "audio-starter"' in permissions      # VQ-P5-4a
-    section = (INTERFACE / "js" / "views" / "lobby-captions.js").read_text(encoding="utf-8").split("function soundSection")[1].split("function mediaSection")[0]
+    section = (INTERFACE / "js" / "longform" / "lobby-captions.js").read_text(encoding="utf-8").split("function soundSection")[1].split("function mediaSection")[0]
     assert section.index("if (!loopback())") < section.index("searchParts"), "the search is drawn only after the notice for the local network"
     assert 'mediaMay("audio-find")' in section and "textContent" not in section and "innerHTML" not in section
-    page = (INTERFACE / "js" / "views" / "lobby-captions.js").read_text(encoding="utf-8")
+    page = (INTERFACE / "js" / "longform" / "lobby-captions.js").read_text(encoding="utf-8")
     search = page.split("function soundSearchParts")[1].split("function soundSection")[0]
     assert "Send the words and search" in search and '"Listen"' in search and '"Keep"' in search and "href" not in search, "words are previewed before they are sent; a page address is text, never a link"
     assert "URL.revokeObjectURL" in page.split("function dropListen")[1].split("}")[0]

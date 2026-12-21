@@ -12,9 +12,10 @@
 
 /**
  * One part of the setup read. `text` is the interface's explanation; a part with none (a part the interface has no text for) shows its id in the mono face,
- * no picture and no tour button. `agents` is given for the profile part only: each agent's name and whether it has a profile.
+ * no picture and no tour button. `agents` is given for the profile part only: each agent's name and whether it has a profile. `tour` false: the part has
+ * no tour written, so it shows no tour button (absent: the button follows the text and the state).
  * @typedef {{ id: string, title?: string, required: boolean, state: PartState, text?: string, reason?: string, commands?: Command[], link?: string,
- *   agents?: { name: string, hasProfile: boolean }[] | null }} Part
+ *   agents?: { name: string, hasProfile: boolean }[] | null, tour?: boolean }} Part
  */
 
 /**
@@ -62,9 +63,9 @@ export function partName(part) {
   return `${titleOf(part)}, ${STATES[part.state].word}, ${part.required ? "required" : "optional"}`;
 }
 
-/** Whether the part shows its tour button: it has an explanation and is available. @param {Part} part */
+/** Whether the part shows its tour button: it has an explanation, is available and has a tour. @param {Part} part */
 export function hasTour(part) {
-  return hasText(part) && part.state !== "not-available-yet";
+  return hasText(part) && part.state !== "not-available-yet" && part.tour !== false;
 }
 
 /** "2 of 3 agents have a profile. Without a profile:", or null when every agent has one (or the part lists none). @param {Part} part */

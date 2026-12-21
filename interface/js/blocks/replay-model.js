@@ -2,6 +2,8 @@
 // The replay tab's pure part (UB-12): the words, the times written HH:MM, the hours under the track, the lane chart's drawing (one column per 5 minutes),
 // each lane's summary for a screen reader, the side a task's tooltip opens toward, and the Agents filter's first choice. No DOM, no client.
 
+import { shownAgent } from "../format.js";
+
 /** The speeds of the replay, in order; 180x is the default. */
 export const SPEEDS = Object.freeze([60, 180, 600]);
 export const DEFAULT_SPEED = 180;
@@ -119,7 +121,7 @@ export function laneSummary(lane, gaps) {
     .map((s) => `${s.state === "working" ? "working" : "waiting for you"} from ${hhmm(s.from)} to ${hhmm(s.to)}`);
   parts.push("idle the rest of the time");
   for (const g of [...gaps].sort((a, b) => a.from - b.from)) parts.push(`not recorded from ${hhmm(g.from)} to ${hhmm(g.to)}`);
-  return `${lane.agent}: ${parts.join("; ")}.`;
+  return `${shownAgent(lane.agent)}: ${parts.join("; ")}.`;
 }
 
 /**

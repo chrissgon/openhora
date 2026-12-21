@@ -1,8 +1,9 @@
 // @ts-check
-// The phone's icon bar (UB-19): one row over the world, left to right help, settings, fit, the swap button (only with two projects or more), the project's
+// The phone's icon bar (UB-19): one row over the world, left to right help, settings, the swap button (only with two projects or more), the project's
 // name with its chevron (it opens the list of projects), the list, the feed and, at the right end nearest the finger, the inbox icon with its count. The page's
 // focus order is the order seen. The name opens the floating list of projects under it: the chosen project ticked, then Add and Leave at its foot. While it
-// is open, Tab goes round the projects, Add and Leave; Escape or a project chosen closes it, and so does a click outside the list and the name.
+// is open, Tab goes round the projects, Add and Leave; Escape or a project chosen closes it, and so does a click outside the list and the name. Fit is not in
+// the bar: it always stands with zoom in and zoom out, in the phone shell's world controls (maintainer, 2026-12-20).
 
 import { h } from "../dom.js";
 import { icon } from "../frame/icons.js";
@@ -15,7 +16,6 @@ let counter = 0;
 export const BAR_BUTTONS = Object.freeze({
   help: Object.freeze({ label: "Help", icon: "circle-help" }),
   settings: Object.freeze({ label: "Settings", icon: "settings" }),
-  fit: Object.freeze({ label: "Fit the world", icon: "maximize" }),
   next: Object.freeze({ label: "Go to the next project", icon: "arrow-left-right" }),
   list: Object.freeze({ label: "Show the list", icon: "list" }),
   feed: Object.freeze({ label: "Show the feed", icon: "message-square" }),
@@ -23,9 +23,9 @@ export const BAR_BUTTONS = Object.freeze({
 
 /**
  * `outsideClose: false` is for a static display (the gallery's cells that are drawn open), where no click closes the list.
- * @param {{ onHelp: () => void, onSettings: () => void, onFit: () => void, onNext: () => void, onChoose: (id: string) => void, onAdd: () => void, onLeave: () => void, onList: () => void, onFeed: () => void, onInbox: () => void, outsideClose?: boolean }} handlers
+ * @param {{ onHelp: () => void, onSettings: () => void, onNext: () => void, onChoose: (id: string) => void, onAdd: () => void, onLeave: () => void, onList: () => void, onFeed: () => void, onInbox: () => void, outsideClose?: boolean }} handlers
  */
-export function createPhoneBar({ onHelp, onSettings, onFit, onNext, onChoose, onAdd, onLeave, onList, onFeed, onInbox, outsideClose = true }) {
+export function createPhoneBar({ onHelp, onSettings, onNext, onChoose, onAdd, onLeave, onList, onFeed, onInbox, outsideClose = true }) {
   counter += 1;
   const listId = `wb-blk-pplist-${counter}`;
   /** @type {{ id: string, name: string }[]} */
@@ -43,7 +43,6 @@ export function createPhoneBar({ onHelp, onSettings, onFit, onNext, onChoose, on
   };
   const help = button("help", onHelp);
   const settings = button("settings", onSettings, { "aria-haspopup": "dialog", "aria-expanded": "false" });
-  const fit = button("fit", onFit);
   const next = button("next", onNext);
   const nameText = h("span", { class: "wb-blk-pname-text" });
   const name = h("button", { class: "pui-btn pui-outline pui-surface wb-blk-pname", type: "button", "aria-haspopup": "listbox", "aria-expanded": "false", "aria-controls": listId },
@@ -121,16 +120,19 @@ export function createPhoneBar({ onHelp, onSettings, onFit, onNext, onChoose, on
     stops[(at + (event.shiftKey ? stops.length - 1 : 1)) % stops.length].focus();
   });
   name.addEventListener("click", () => { if (opened) closeList(false); else openList(); });
-  // a click outside the list and the name closes it, as the computer's top bar closes its popovers
+  // a click outside the list and the name closes it, as the computer's top bar closes its popovers; `destroy` takes this listener off the document
+  const listening = new AbortController();
   if (outsideClose) document.addEventListener("click", (event) => {
     const target = /** @type {Node | null} */ (event.target);
     if (opened && !pop.contains(target) && !name.contains(target)) closeList(false);
-  });
+  }, { signal: listening.signal });
   add.addEventListener("click", () => onAdd());
   leave.addEventListener("click", () => onLeave());
 
   /**
-   * @param {{ projects: { id: string, name: string }[], selected: string | null, inbox: { state: "ready" | "loading", count: number }, listOpen?: boolean, settingsOpen?: boolean }} model
+   * `inboxOpen` says whether the inbox stands open in the sheet, so the inbox icon's aria-expanded follows it, as the top bar's does; left out, it is closed.
+   * @param {{ projects: { id: string, name: string }[], selected: string | null, inbox: { state: "ready" | "loading", count: number }, listOpen?: boolean, settingsOpen?: boolean,
+   *   inboxOpen?: boolean }} model
    */
   function set(model) {
     projects = model.projects;
@@ -148,10 +150,12 @@ export function createPhoneBar({ onHelp, onSettings, onFit, onNext, onChoose, on
     list.setAttribute("aria-expanded", String(Boolean(model.listOpen)));
     settings.setAttribute("aria-expanded", String(Boolean(model.settingsOpen)));
     inbox.set(model.inbox);
+    inbox.setExpanded(Boolean(model.inboxOpen));
     // the buttons stay in place across a re-render (a focused one keeps the focus); the swap button is drawn only with two projects or more
-    syncChildren(el, [help, settings, fit, ...(projects.length >= 2 ? [next] : []), name, list, feed, inbox.el, pop]);
+    syncChildren(el, [help, settings, ...(projects.length >= 2 ? [next] : []), name, list, feed, inbox.el, pop]);
     if (opened) mark();
   }
 
-  return { el, set, openList, closeList: () => closeList(false), isListOpen: () => opened, buttons: { help, settings, fit, next, name, list, feed, inbox: inbox.el }, list: pop };
+  return { el, set, openList, closeList: () => closeList(false), isListOpen: () => opened, buttons: { help, settings, next, name, list, feed, inbox: inbox.el }, list: pop,
+    destroy: () => listening.abort() };
 }

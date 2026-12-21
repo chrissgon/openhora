@@ -1,0 +1,159 @@
+// @ts-check
+// The mount of SCREEN-3, the building on a computer (`#/p/<id>` and the base of every overlay of a project; the editor's route draws it until the layout
+// read lands, G-27). It draws the building screen with the chrome the shell gives (`ctx.chrome`), the building's world (`js/app/world.js`, D-12) over the
+// project's agents, status and pending decisions, and the building's state (`models/building.js`): the service's (the plan's section 3.5: loading, the
+// service unreachable, not accepted with the accept command, an unknown project), then the canvas not available, no area agent, or ready.
+// The world's handlers open routes: a room's tab, or its twin entry, the room's board, the Archive panel or the control room (`roomHash`; the break room
+// opens nothing); a figure, or its entry, the agent's drawer; a double-click on a figure (follow) the same drawer, since the world's camera stands fixed on
+// the art (`world.js` `CAMERA`) until the stored layout lands (G-27), so there is no camera to move with a figure yet.
+// Try again asks one reload of every read. The mount sends no write. It holds the route's project's status and agents for as long as it shows that
+// project (the read cache shares them with the shell's chrome), and the pending decisions are the cache's own read of every project.
+
+import { createBuildingWorld, createScreen } from "../../screens/building_view.js";
+import { agentLook, paintBuilding, roomHash } from "../world.js";
+import { agentHash } from "../routes.js";
+import { buildingOf } from "../models/building.js";
+
+/**
+ * @typedef {import("./index.js").MountContext} MountContext
+ * @typedef {import("./index.js").Reads} Reads
+ * @typedef {import("../reads.js").ReadHandle} ReadHandle
+ * @typedef {import("../models/chrome.js").ProjectEntry} ProjectEntry
+ * @typedef {import("../models/chrome.js").ProjectReads} ProjectReads
+ * @typedef {import("../../screens/building_view.js").BuildingModel} BuildingModel
+ * @typedef {import("../../screens/building_view.js").WorldHandlers} WorldHandlers
+ * @typedef {import("../../blocks/world-labels.js").BubbleSetting} BubbleSetting
+ */
+
+/**
+ * Whether the browser draws on a canvas: false when its 2D context is refused (the canvas not available, flows.md SCREEN-2 and SCREEN-3 states). A
+ * document with no canvas API at all (a test's fake document) is drawn as one that has it.
+ * @param {{ createElement: (tag: string) => unknown } | null} [doc]
+ * @returns {boolean}
+ */
+export function canvasWorks(doc = typeof document === "undefined" ? null : document) {
+  if (!doc || typeof doc.createElement !== "function") return true;
+  const canvas = /** @type {{ getContext?: unknown }} */ (doc.createElement("canvas"));
+  if (!canvas || typeof canvas.getContext !== "function") return true;
+  try {
+    return Boolean(/** @type {(kind: string) => unknown} */ (canvas.getContext).call(canvas, "2d"));
+  } catch (e) {
+    return false;
+  }
+}
+
+/**
+ * The route's project's reads a building holds: its status and agents, and the reads of the routes the service does not have yet that the world draws
+ * (the live states, G-21; the doing-now steps, G-24; the configuration's areas and language, G-1; the runtime's clock, G-6, read once for the service),
+ * registered when the route's project changes and let go when it changes again or the mount is disposed. `answers` gives them as the chrome and the world
+ * take them, with the cache's pending decisions of the project; a gap read that failed (an older service's 404) is left out, so the world is v1's.
+ */
+export function createProjectReads() {
+  /** @type {string | null} */
+  let project = null;
+  /** @type {Map<string, ReadHandle>} */
+  let handles = new Map();
+
+  function release() {
+    for (const handle of handles.values()) handle.release();
+    handles = new Map();
+    project = null;
+  }
+
+  return {
+    /** Hold the reads of the context's route's project. @param {MountContext} ctx */
+    hold(ctx) {
+      const id = ctx.route.project;
+      if (id === project) return;
+      release();
+      if (!id) return;
+      project = id;
+      handles.set("status", ctx.reads.use({ project: id, read: "status" }, ctx.api.status, id));
+      handles.set("agents", ctx.reads.use({ project: id, read: "agents" }, ctx.api.agents, id));
+      // the gap reads, when the client has them (a test's stand-in client may not): a read missing leaves the world as v1 drew it
+      const api = ctx.api;
+      if (typeof api.agentStates === "function") handles.set("agentStates", ctx.reads.use({ project: id, read: "agent-states" }, api.agentStates, id));
+      if (typeof api.doingNow === "function") handles.set("doingNow", ctx.reads.use({ project: id, read: "doing-now" }, api.doingNow, id));
+      if (typeof api.configRead === "function") handles.set("configRead", ctx.reads.use({ project: id, read: "config-read" }, api.configRead, id));
+      if (typeof api.clock === "function") handles.set("clock", ctx.reads.use({ project: null, read: "clock" }, api.clock));
+    },
+    /** The held project's answers, or null when none is held. @param {MountContext} ctx @returns {ProjectReads | null} */
+    answers(ctx) {
+      if (!project) return null;
+      /** @type {ProjectReads} */
+      const own = {};
+      const pending = ctx.reads.pending(project);
+      if (pending && pending.loaded && pending.value) own.pending = /** @type {ProjectReads["pending"]} */ (pending.value);
+      if (pending && pending.error && pending.error.status === 412) own.notAccepted = true;
+      for (const [name, handle] of handles) {
+        const state = handle.state();
+        if (state.error && state.error.status === 412) own.notAccepted = true;
+        if (state.loaded && state.value) /** @type {Record<string, unknown>} */ (own)[name] = state.value;
+      }
+      return own;
+    },
+    release,
+  };
+}
+
+/** The route's project's entry of the list, or null. @param {MountContext} ctx @returns {ProjectEntry | null} */
+export function entryOf(ctx) {
+  return ctx.projects.find((p) => p.id === ctx.route.project) || null;
+}
+
+/** The bubbles preference. @param {MountContext} ctx @returns {BubbleSetting} */
+export function settingOf(ctx) {
+  return /** @type {BubbleSetting} */ (ctx.prefs.values().bubbles);
+}
+
+/**
+ * The world's handlers over the newest context: each opens a route of the route's project.
+ * @param {() => MountContext} now
+ * @returns {Required<WorldHandlers>}
+ */
+export function worldHandlers(now) {
+  /** @param {(project: string) => string | null} hashOf */
+  const open = (hashOf) => {
+    const ctx = now();
+    const project = ctx.route.project;
+    const hash = project ? hashOf(project) : null;
+    if (hash) ctx.go(hash);
+  };
+  return {
+    onRoom: (id) => open((p) => roomHash(p, id)),
+    onAgent: (id) => open((p) => agentHash(p, id)),
+    onFollow: (id) => open((p) => agentHash(p, id)),
+  };
+}
+
+/** @type {import("./index.js").Mount} */
+export function mount(first) {
+  /** @type {MountContext} */
+  let ctx = first;
+  const world = worldHandlers(() => ctx);
+  const backdrop = (/** @type {import("../../screens/frame.js").Layout} */ layout) => createBuildingWorld({ layout, paint: paintBuilding, handlers: world }).el;
+  const handlers = { ...first.handlers, onRetry: () => ctx.reload(), world };
+  const screen = createScreen({ layout: "desk", backdrop, handlers, agentLook: first.agentLook || agentLook });
+  const held = createProjectReads();
+  const canvas = canvasWorks();
+  /** @type {string | null} the model last drawn: a draw that changes nothing is not drawn again (the world is painted once per change) */
+  let drawn = null;
+
+  /** @param {MountContext} next */
+  function update(next) {
+    ctx = next;
+    held.hold(next);
+    /** @type {BuildingModel} */
+    const model = buildingOf({
+      entry: entryOf(next), reads: held.answers(next), service: next.service, canvas, setting: settingOf(next), chrome: next.chrome, panel: next.panel,
+      seasons: next.prefs.values().seasons !== false,
+    });
+    const key = JSON.stringify(model);
+    if (key === drawn) return;
+    drawn = key;
+    screen.set(model);
+  }
+
+  // disposed, the frame's listeners leave the document with it (the page builds a new frame per base)
+  return { el: screen.el, frame: screen.frame, update, dispose() { held.release(); screen.frame.destroy(); } };
+}

@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Type-check the office modules and the blocks (`interface/js/blocks/`) of the local interface (JavaScript with JSDoc types), with no build step.
+"""Type-check the office modules, the blocks (`interface/js/blocks/`) and the screens (`interface/js/screens/` and the screens page's modules in
+`interface/demo/`) of the local interface (JavaScript with JSDoc types), with no build step.
 
 Usage: python3 scripts/typecheck_interface.py [--typescript-version X.Y.Z] [--keep-cache]
 
-The files under interface/js/office/ and interface/js/blocks/ carry `// @ts-check` and JSDoc types; this runs the TypeScript compiler over them with
+The files under interface/js/office/, interface/js/blocks/ and interface/js/screens/ (and the screens page's modules) carry `// @ts-check` and JSDoc types; this runs the TypeScript compiler over them with
 `--noEmit` (scripts/typecheck/tsconfig.json) and writes nothing. The page itself is still served as the files are: nothing
 here is built, bundled or loaded by the page.
 

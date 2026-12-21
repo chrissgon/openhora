@@ -13,7 +13,7 @@ import types
 import pytest
 
 import standin_tree as st
-from test_interface_plates_meters import needs_node, run_node
+from interface_kit import needs_node, run_plates_node as run_node
 from test_service import PORT, TOKEN, api, call, world  # noqa: F401  (the service over a stand-in operations object)
 from test_service_conversation import Page, served  # noqa: F401  (the service started over the real operations layer)
 from test_chat import tree  # noqa: F401  (the conversation's stand-in project, its configuration accepted)
@@ -172,5 +172,6 @@ def test_the_client_reads_the_commands_with_one_get_and_the_token_in_the_header(
 
 def test_the_client_has_the_function_and_still_one_fetch_path():
     client = (JS / "api.js").read_text(encoding="utf-8")
-    assert re.search(r"export function commands\(p, options\) \{\n  return send\(\"GET\", `/projects/\$\{enc\(p\)\}/commands`, options\);\n\}", client)
+    # the mock rule of js/api.js: the real request is written out in full inside `mocked`, ready for the day its MOCKS line is deleted
+    assert re.search(r"export function commands\(p, options\) \{\n  return mocked\(\"commands\", \(\) => send\(\"GET\", `/projects/\$\{enc\(p\)\}/commands`, options\)\);\n\}", client)
     assert len(re.findall(r"\btransport\(", client)) == 1 and not re.search(r"\bfetch\(", client)

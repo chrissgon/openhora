@@ -1,4 +1,4 @@
-"""The page's side of the grants (package POL-1; interface/js/permissions.js and floor/cards.js): `can` reads the effect words the service lists
+"""The page's side of the grants (package POL-1; interface/js/permissions.js and the card's model, js/app/models/card.js): `can` reads the effect words the service lists
 (`approve:effect:<word>`), `grantsText` draws one line from the entry's `grants` and nothing when there are none, a three-part name is never split on
 `:` when it is asked as a pair, and the service lists the grants only when the project grants something. Node runs the real module; no browser, no
 model.
@@ -10,7 +10,7 @@ from __future__ import annotations
 import re
 
 import standin_tree as st
-from test_interface_floor import INTERFACE, needs_node, run_node
+from interface_kit import INTERFACE, needs_node, run_floor_node as run_node
 
 operations = st.load("operations")
 
@@ -47,8 +47,10 @@ def test_the_page_asks_by_word_draws_one_line_for_the_grants_and_a_project_witho
 
 
 def test_the_card_asks_the_policy_by_the_effects_word_and_the_words_are_the_operations_layers():
-    cards = (INTERFACE / "js" / "floor" / "cards.js").read_text(encoding="utf-8")
-    assert "`effect:${state.item.effect_word}`" in cards, "the card asks approve:effect:<word>, and `effect` when the decision names no word"
+    # the old Floor's card (floor/cards.js) is deleted with the old page (X-1); the new page's card asks through its model (C-2)
+    card = (INTERFACE / "js" / "app" / "models" / "card.js").read_text(encoding="utf-8")
+    assert "`effect:${item.effect_word}`" in card and 'return ["approve", kind || undefined];' in card, \
+        "the card asks approve:effect:<word>, and its kind when the decision names no word"
     asked = re.findall(r'\["approve", "(effect:[a-z-]+)"\]', (INTERFACE / "js" / "permissions.js").read_text(encoding="utf-8"))
     assert asked == [f"effect:{word}" for word in operations.EFFECT_APPROVAL_WORDS]
 

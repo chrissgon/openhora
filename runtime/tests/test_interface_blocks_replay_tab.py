@@ -61,6 +61,8 @@ def test_the_replay_tab_rules_are_one_line_namespaced_and_use_tokens_only():
 def test_the_key_rules_carry_the_boards_decisions():
     for selector, text in KEY_RULES.items():
         assert rule(selector) == declarations(text), selector
+    # the range lies over the lanes: with no colour of its own it takes the form-field colour of the dark scheme and hides every bar
+    assert rule(".wb-blk-rp-range")["background-color"] == "transparent"
     tip = rule(".wb-blk-rp-tips > .wb-blk-rp-tip")
     assert tip["position"] == "absolute" and tip["position-area"] == "none" and tip["inset"] == "auto", "the library's fixed tooltip stands in the block"
     assert tip["bottom"] == "calc(100% + 8px)" and tip["left"] == "calc(var(--wb-x) - 20px)", "above the lanes, its pointer at the task's notch"
@@ -109,6 +111,7 @@ console.log(JSON.stringify({
   today: m.hourTicks(960).map((t) => [t.label, t.at]), yesterday: m.hourTicks(1440).map((t) => t.label),
   paths: m.lanePaths(ada, 960), waiting: m.lanePaths(bruno, 960).waiting,
   summary: m.laneSummary(bruno, [{ from: 120, to: 300 }]), plain: m.laneSummary(ada, []),
+  reception: m.laneSummary({ agent: "planning", stretches: [], tasks: [] }, []),
   name: m.taskName(ada.tasks[1]), span: m.taskSpan(ada.tasks[1]),
   sides: [m.tipSide({ from: 520 }, 960), m.tipSide({ from: 820 }, 960), m.tipSide({ from: 720 }, 960)],
   active: m.mostActive(many), shown: m.shownWords(5, 12), speeds: [m.SPEEDS, m.DEFAULT_SPEED, m.MAX_LANES],
@@ -127,6 +130,7 @@ def test_the_model_writes_the_boards_hours_paths_and_words(tmp_path):
     assert o["waiting"] == "M112 0h34v1h-34z"
     assert o["summary"] == "Bruno: working from 08:30 to 09:20; waiting for you from 09:20 to 12:10; idle the rest of the time; not recorded from 02:00 to 05:00."
     assert o["plain"] == "Ada: working from 06:30 to 12:10; working from 13:20 to 16:00; idle the rest of the time."
+    assert o["reception"] == "Reception: idle the rest of the time.", "the planning agent's lane is named as the page names it (agents REQ-85)"
     assert o["name"] == "#12 · Build the pricing page" and o["span"] == "08:40–12:10"
     assert o["sides"] == ["start", "end", "end"], "a task starting in the last quarter of the span opens its tooltip toward the left"
     assert o["active"] == ["A", "B", "C", "E", "F"], "who waited first, then the most active, returned in the list's order"
@@ -456,3 +460,8 @@ def test_the_gallery_file_is_fictional_and_imported_once():
     assert gallery.count('{ id: "ub-12", title: "UB-12 · Replay tab", draw: ub12 },') == 1
     text = (INTERFACE / "demo" / "gallery-replay_tab.js").read_text(encoding="utf-8")
     assert "@" not in text and "http" not in text
+
+
+def test_the_badges_text_is_the_solid_fills_own_ink_in_both_schemes():
+    # the badge is a block's root, so the blocks' own text colour would win over the library's on-colour (layered): black on the dark brown in light mode
+    assert rule(".wb-blk-rp-badge")["color"] == "var(--pui-on-color)"

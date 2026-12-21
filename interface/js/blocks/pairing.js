@@ -9,6 +9,7 @@ import { h, svg } from "../dom.js";
 import { createField } from "./forms.js";
 import { createCopyField } from "./copy.js";
 import { bulletList, note } from "./dialog.js";
+import { loadingLine } from "./spinner.js";
 
 export const PAIR_TITLE = "Pair a phone";
 export const PAIR_LINES = Object.freeze(["Type this code on the phone only if the phone shows the same check code.", "Pair a phone only on a network you trust."]);
@@ -22,7 +23,8 @@ export const CONSENT_ON_AUTO = "Consent does not apply to an agent on auto: only
 
 /**
  * @typedef {"live" | "used" | "expired" | "cancelled"} CodeState
- * @typedef {{ state: CodeState, code: string, check: string, address: string, qr: string[], minutes?: number }} PairCode
+ * `qr` is the QR's rows; null while the page has no QR of the address, and then the address stands alone.
+ * @typedef {{ state: CodeState, code: string, check: string, address: string, qr: string[] | null, minutes?: number }} PairCode
  * @typedef {{ sentence: string, command?: string }} PairRefusal
  */
 
@@ -52,12 +54,16 @@ export function qrDrawing(rows) {
     svg("path", { d }))));
 }
 
+/** The line of the dialog while the service makes the code. */
+export const PAIR_LOADING = "Making a one-time code...";
+
 /**
- * The body of the "Pair a phone" dialog: the code with its state, or the refusal when no code is made.
+ * The body of the "Pair a phone" dialog: the code with its state, the refusal when no code is made, or the loading line while neither is known.
  * @param {{ code?: PairCode, refusal?: PairRefusal, copy?: (text: string) => Promise<boolean>, later?: (fn: () => void, ms: number) => unknown }} model
  * @returns {Node[]}
  */
 export function pairBody({ code, refusal, copy, later }) {
+  if (!refusal && !code) return [loadingLine(PAIR_LOADING)];
   if (refusal || !code) {
     const sentence = refusal ? refusal.sentence : "";
     return [note("error", sentence), refusal && refusal.command ? createCopyField({ command: refusal.command, copy, later }).el : null].filter((n) => n !== null);
@@ -69,7 +75,8 @@ export function pairBody({ code, refusal, copy, later }) {
       h("div", { class: "wb-blk-pair-line wb-blk-pair-state" }, h("span", { class: `pui-badge pui-soft ${tone}`, text: code.state }), h("span", { class: "wb-blk-t-small wb-blk-t-muted", text: stateLine(code.state, code.minutes) }))),
     h("div", { class: "wb-blk-pair-line" }, h("span", { class: "wb-blk-t-small wb-blk-t-muted", text: "Check code" }), h("span", { class: "wb-blk-code-mid", text: code.check })),
     bulletList([...PAIR_LINES]),
-    h("div", { class: "wb-blk-pair-qr" }, h("div", { class: "wb-blk-qr" }, qrDrawing(code.qr)), h("span", { class: "wb-blk-t-code wb-blk-t-small wb-blk-pair-addr", text: code.address })),
+    h("div", { class: "wb-blk-pair-qr" }, code.qr ? h("div", { class: "wb-blk-qr" }, qrDrawing(code.qr)) : null,
+      h("span", { class: "wb-blk-t-code wb-blk-t-small wb-blk-pair-addr", text: code.address })),
   ];
 }
 

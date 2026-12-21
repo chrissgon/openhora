@@ -142,6 +142,21 @@ export function stopLine(stop) {
 }
 
 /**
+ * Word the error state drawn in `root` (the chain view's, or the audit view's, which draws the same state): its note says `sentence` in place of "The
+ * read failed.", and its Try again is taken away unless `retry` (a read that cannot help, such as a route the service does not have, offers none). The
+ * block owns its classes, so a mount words the state through this and names none of them. Nothing else of the view is touched.
+ * @param {HTMLElement} root
+ * @param {string} sentence
+ * @param {{ retry?: boolean }} [options]
+ */
+export function sayFailure(root, sentence, { retry = false } = {}) {
+  for (const failed of Array.from(root.querySelectorAll(".wb-blk-tfail"))) {
+    for (const note of Array.from(failed.querySelectorAll(".wb-blk-note-text"))) note.textContent = sentence;
+    for (const button of Array.from(failed.querySelectorAll("button"))) /** @type {HTMLElement} */ (button).hidden = !retry;
+  }
+}
+
+/**
  * The chain view as a drawer. `onBack` is called by "Back to <opener>" and by Escape when the view was opened from another drawer content; else Escape
  * calls `onClose`, like Close. `size`: null for the drawer of a computer; the sheet's size on the phone ("full"), with its grip on top and the size after
  * the region's name.

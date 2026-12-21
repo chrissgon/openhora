@@ -25,7 +25,7 @@ export const COLUMNS = Object.freeze([
 export function stateLook(state, held) {
   if (state === "waiting for you") return "is-waiting";
   if (held) return "is-held";
-  if (state === "running") return "is-working";
+  if (state === "running" || state === "working") return "is-working";   // "working" is the boards' word for a task in progress (s15)
   return "is-idle";
 }
 

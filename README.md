@@ -62,9 +62,9 @@ scripts/            repository tooling: validate.py, security_scan.py, sync_copi
 runtime/            the task runtime: a request becomes tasks, each task runs one skill in the eval container (or, for a step task, code
                     with no model), a person decides through pending decisions; lab.py is the one file that imports the eval runner,
                     ops.py the operations, cli.py the shell (runtime/README.md lists the modules)
-interface/          the local interface the runtime's service serves: an isometric 3D scene (City, Building, floor) with plain panels as the
-                    equivalent of every scene action, vendored libraries only, no build step, and a demo mode with fictional data and no service
-                    (interface/README.md)
+interface/          the local interface the runtime's service serves: a city of the projects and each project's building, with its agents,
+                    their drawers, the decision cards, the place panels and the control room, the world with a twin list for the keyboard; vendored
+                    libraries only, no build step, and a demo mode with fictional data and no service (interface/README.md)
 site/               the public website: static pages, its own styles and fonts, its tests and tools (site/README.md); its Interface page embeds
                     the demo, which is built into site/demo/ at deploy time by scripts/build_demo.py and is not committed
 netlify.toml        how Netlify publishes site/ (the build command and the response headers, the content security policy among them)

@@ -39,7 +39,7 @@ ALLOWED = (
 
 # The surfaces a person or a model reads: the runtime (not the recorded corpus), the page, the site, the contracts and the platform map.
 SURFACES = (
-    "runtime/**/*.py", "interface/js/**/*.js", "interface/css/**/*.css", "interface/README.md", "site/*.html", "contracts/runtime.md",
+    "runtime/**/*.py", "interface/js/**/*.js", "interface/js/**/*.json", "interface/css/**/*.css", "interface/README.md", "site/*.html", "contracts/runtime.md",
     "docs/architecture/platform/*.md", "README.md", "runtime/README.md", "providers/store/sqlite.py", "interface/index.html",
     "interface/demo/**/*.js", "interface/demo/**/*.css", "interface/demo/**/*.html", "interface/demo/**/*.json",
 )

@@ -300,9 +300,10 @@ out.tokCopied = b(tok.button);
 const lan = createTokenCommand({ label: "Open on the phone", command: "192.0.2.10:8443/", name: "Copy the address" });
 out.lan = lan.el.children.map((n) => [n.tagName, n.attrs.class, n.textContent]);
 out.lanButton = b(lan.button);
-const two = tokenSteps(true), three = tokenSteps(false);
+const two = tokenSteps(true), three = tokenSteps(false), lanSteps = tokenSteps("lan");
 out.steps = [two.attrs.class, two.children.map((s) => s.children.map((c) => [c.attrs.class, c.textContent]))];
 out.three = [three.tagName, three.attrs.class, three.children.map((s) => s.children.map((c) => c.textContent))];
+out.lanSteps = [lanSteps.tagName, lanSteps.attrs.class, lanSteps.children.map((s) => s.children.map((c) => c.textContent))];
 console.log(JSON.stringify(out));
 """
 
@@ -338,6 +339,8 @@ def test_the_entry_sheets_command_block_and_its_foot_steps(tmp_path):
     assert cls == "wb-blk-tok-steps"
     assert steps == [[["wb-blk-tok-num", "01"], ["wb-blk-tok-cap", "copy the command, run it in a terminal"]], [["wb-blk-tok-num", "02"], ["wb-blk-tok-cap", "paste the token here"]]]
     assert o["three"] == ["FOOTER", "wb-blk-tok-steps is-three", [["01", "the service prints token_file"], ["02", "open that file"], ["03", "paste its one line"]]]
+    assert o["lanSteps"] == ["FOOTER", "wb-blk-tok-steps is-three", [["01", "compare the check code"], ["02", "type the one\u2011time code"], ["03", "open on the phone"]]], \
+        "the LAN page's foot, as board s1-p writes it (R1-7)"
 
 
 # --- the dialog ----------------------------------------------------------------------------------------------------------------

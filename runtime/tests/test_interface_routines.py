@@ -6,7 +6,7 @@ Run: uv run --with pytest==9.1.1 pytest runtime/tests/test_interface_routines.py
 """
 from __future__ import annotations
 
-from test_interface_lobby import needs_node, run_node  # noqa: F401  (the Node runner and the fake document the Lobby's tests use)
+from interface_kit import needs_node, run_lobby_node as run_node  # noqa: F401  (the Node runner and the fake document the Lobby's tests use)
 
 API = r"""
 import { setToken } from "@JS@/token.js";
@@ -40,7 +40,7 @@ def test_the_client_has_one_call_for_each_routine_verb(tmp_path):
 
 SECTION = r"""
 import { byClass, click, textOf } from "@FAKE@";
-import { createRoutines, scheduleWords, stateWords, fireWords } from "@JS@/views/lobby-routines.js";
+import { createRoutines, scheduleWords, stateWords, fireWords } from "@JS@/longform/lobby-routines.js";
 const settle = async () => { for (let i = 0; i < 10; i++) await new Promise((r) => setTimeout(r, 0)); };
 const tag = (root, name) => [...root.walk()].filter((n) => n.tagName === name.toUpperCase());
 const labelled = (root, text) => tag(root, "button").find((b) => textOf(b) === text);
@@ -125,43 +125,4 @@ def test_the_routines_section_lists_previews_the_whole_hash_with_the_consent_war
     assert got["withheld"]["form"] is True and got["notShown"] is True
 
 
-SCHEDULE = r"""
-import { byClass, click, textOf } from "@FAKE@";
-import { createSaveFlow } from "@JS@/cards/save-flow.js";
-const settle = async () => { for (let i = 0; i < 10; i++) await new Promise((r) => setTimeout(r, 0)); };
-const tag = (root, name) => [...root.walk()].filter((n) => n.tagName === name.toUpperCase());
-const approved = { id: 31, kind: "plan", status: "resolved", resolution: "approved", title: "Weekly report" };
-const calls = [];
-let refuse = false;
-const api = { flowSave: async (p, b) => ({ path: "docs/workbench/flows/weekly-report.json", split: false }),
-  routineCreate: async (p, f) => { calls.push(f); if (refuse) throw Object.assign(new Error("a routine on `auto` names the providers it may use"), { name: "ApiError", status: 409 }); } };
-const out = {};
-const el = createSaveFlow({ api, project: "p", item: approved });
-const box = byClass(el, "wb-save-flow-scheduler")[0];
-out.beforeSave = box.hidden;
-click(tag(el, "button")[0]); await settle();
-out.afterSave = box.hidden;
-const inputs = tag(box, "input");
-tag(box, "select")[0].value = "day";   // the fake document does not choose the first option
-inputs[0].value = "07:15";
-click(byClass(box, "wb-save-flow-schedule")[0]); await settle();
-out.created = { calls: calls.slice(), said: textOf(tag(box, "p")[0]) };
-refuse = true;
-click(byClass(box, "wb-save-flow-schedule")[0]); await settle();
-out.refused = textOf(byClass(box, "wb-card-error")[0]);
-const without = createSaveFlow({ api, project: "p", item: approved, can: (op) => op !== "routine-create" });
-out.noPolicy = byClass(without, "wb-save-flow-scheduler").length;
-const plain = createSaveFlow({ api: { flowSave: api.flowSave }, project: "p", item: approved });
-out.noClient = byClass(plain, "wb-save-flow-scheduler").length;
-console.log(JSON.stringify(out));
-"""
-
-
-@needs_node
-def test_a_saved_plan_can_be_scheduled_on_the_same_screen_as_a_draft_routine_and_the_policy_and_the_service_are_obeyed(tmp_path):
-    got = run_node(tmp_path, SCHEDULE)
-    assert got["beforeSave"] is True and got["afterSave"] is False
-    assert got["created"]["calls"] == [{"name": "weekly-report", "flow": "weekly-report", "every": "day", "at": "07:15"}]
-    assert "The routine weekly-report is a draft" in got["created"]["said"] and "fires nothing before" in got["created"]["said"]
-    assert "names the providers it may use" in got["refused"]
-    assert got["noPolicy"] == 0 and got["noClient"] == 0
+# "Schedule it" under "Save this plan as a flow" was the old plan card's (cards/save-flow.js), deleted with the old page (X-1).

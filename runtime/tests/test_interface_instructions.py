@@ -9,7 +9,7 @@ from __future__ import annotations
 import re
 
 import standin_tree as st
-from test_interface_lobby import INTERFACE, needs_node, run_node  # noqa: F401  (the Node runner and the fake document the Lobby's tests use)
+from interface_kit import INTERFACE, needs_node, run_lobby_node as run_node  # noqa: F401  (the Node runner and the fake document the Lobby's tests use)
 
 service = st.load("service")
 operations = st.load("operations")
@@ -50,7 +50,7 @@ def test_the_service_has_a_route_for_each_of_the_three_and_the_writes_are_rows_t
 
 SECTION = r"""
 import { byClass, click, textOf } from "@FAKE@";
-import { createInstructions, countOf, countWords, baseOf, HEAD, LEAD } from "@JS@/views/lobby-instructions.js";
+import { createInstructions, countOf, countWords, baseOf, HEAD, LEAD } from "@JS@/longform/lobby-instructions.js";
 const settle = async () => { for (let i = 0; i < 10; i++) await new Promise((r) => setTimeout(r, 0)); };
 const tag = (root, name) => [...root.walk()].filter((n) => n.tagName === name.toUpperCase());
 const labelled = (root, text) => tag(root, "button").find((b) => textOf(b) === text);
@@ -139,7 +139,7 @@ def test_the_instructions_section_shows_the_file_counts_it_and_saves_it_with_the
 
 PROPOSAL = r"""
 import { byClass, click, textOf } from "@FAKE@";
-import { createProposal } from "@JS@/views/lobby-instructions.js";
+import { createProposal } from "@JS@/longform/lobby-instructions.js";
 const settle = async () => { for (let i = 0; i < 10; i++) await new Promise((r) => setTimeout(r, 0)); };
 const tag = (root, name) => [...root.walk()].filter((n) => n.tagName === name.toUpperCase());
 const labelled = (root, text) => tag(root, "button").find((b) => textOf(b) === text);
@@ -187,14 +187,14 @@ def test_a_live_proposal_is_offered_with_add_to_instructions_and_nothing_else_is
 
 
 def test_the_module_is_text_only_stores_nothing_and_loads_nothing_from_another_host():
-    source = (INTERFACE / "js" / "views" / "lobby-instructions.js").read_text(encoding="utf-8")
+    source = (INTERFACE / "js" / "longform" / "lobby-instructions.js").read_text(encoding="utf-8")
     assert not re.search(r"innerHTML|outerHTML|insertAdjacentHTML|document\.write|localStorage|sessionStorage|\.style\b|https?://", source)
     assert "permissions.js" in source and re.search(r"\bmay\(", source)
     assert "instructionsSet" in source and "instructionsAdd" in source
 
 
 DEMO_WORLD = r"""
-import { createWorld } from "@DEMO@/world.js";
+import { createWorld } from "@MOCKS@/world.js";
 const timers = [];
 const world = createWorld({ now: () => Date.UTC(2026, 9, 11, 12, 0, 0), later: (fn, ms) => timers.push([fn, ms]) || timers.length, cancelLater: () => {} });
 const P = "3f9a1c07d2b4";
@@ -206,9 +206,8 @@ console.log(JSON.stringify({ read, wrote, added }));
 
 
 @needs_node
-def test_the_demo_answers_the_read_with_the_keys_of_the_operation_and_refuses_the_writes_as_not_part_of_it(tmp_path):
-    got = run_node(tmp_path, DEMO_WORLD.replace("@DEMO@", (INTERFACE / "demo").as_uri()))
-    assert got["read"]["status"] == 200 and set(got["read"]["body"]) == {"path", "present", "sha256", "characters", "cap", "problem", "text"}
-    assert got["read"]["body"]["present"] is False and got["read"]["body"]["text"] == ""
-    for key in ("wrote", "added"):
-        assert got[key]["status"] != 200 and "not part of the demo" in got[key]["body"]["message"]
+def test_the_demo_does_not_carry_the_instructions_so_the_read_and_the_writes_answer_not_mocked(tmp_path):
+    # the instructions are a long-form panel: it opens on the running service, never in the demo (connections-control decision 28)
+    got = run_node(tmp_path, DEMO_WORLD.replace("@MOCKS@", (INTERFACE / "js" / "mocks").as_uri()))
+    for key in ("read", "wrote", "added"):
+        assert got[key]["status"] == 404 and got[key]["body"]["error"] == "not_mocked" and got[key]["body"]["message"], key

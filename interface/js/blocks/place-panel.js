@@ -105,7 +105,12 @@ export function createPlacePanel({ onClose, onBack, onGrip, id }) {
     if (view.foot) parts.push(view.foot);
     keepFocus(el, () => syncChildren(el, parts));   // the body is rebuilt as a whole: a control in it keeps the focus at the same place
   }
-  return { el, set };
+
+  /** Move the focus into the panel, as a panel the person opens takes it: on "Back to <opener>" when the panel has one, else on Close. */
+  function focus() {
+    (back ? backBtn : close).focus({ preventScroll: true });
+  }
+  return { el, set, focus };
 }
 
 // --- the parts --------------------------------------------------------------------------------------------------------------------

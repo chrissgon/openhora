@@ -1,17 +1,23 @@
-// The demo's start, loaded before js/main.js by the built copy of the page: a token held in memory (so the token prompt never shows), a ribbon
-// that says this is the demo, the autopilot and the bridge to the page that frames it. The visitor's own input (a press, the wheel, a key,
-// a touch) stops the autopilot: from then on the page answers the visitor from the world as it stands.
+// The demo's start, loaded before js/app/main.js by the built copy of the page: a token held in memory (so the entry gate never shows), SCREEN-27's
+// ribbon frame around the page (blocks/ribbon-frame.js: the strip "Demo · fictional data" at the very top, in the page's flow, and the page in the
+// height it leaves), the autopilot and the bridge to the page that frames it. The visitor's own input (a press, the wheel, a key, a touch) stops the
+// autopilot: from then on the page answers the visitor from the world as it stands.
 
-import { h } from "../js/dom.js";
 import { setToken } from "../js/token.js";
+import { createRibbon, createRibbonFrame } from "../js/blocks/ribbon-frame.js";
 import { createBridge } from "./bridge.js";
 import { createAutopilot, STEPS } from "./scenario.js";
-import { world } from "./instance.js";
+import { world } from "../js/mocks/instance.js";
 
 // A string of the shape of the service's token (32 to 512 printable characters). It opens nothing: the demo has no service.
 const DEMO_TOKEN = "demo-token-not-a-secret-fictional-0000";   // security-scan: allow secret-assignment -- a fictional string of the right shape; the demo has no service to open
 const TAKE_OVER_EVENTS = ["pointerdown", "wheel", "keydown", "touchstart"];
-const reduced = Boolean(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+// The ribbon's words, verbatim from the board (UB-20); the block names nothing of the demo, so they come from here.
+export const RIBBON_WORDS = Object.freeze({ label: "This is a demo with fictional data", badge: "Demo · fictional data", next: "Next step", startOver: "Start over" });
+// The page's phone layout (js/app/main.js PHONE_QUERY, D-13): the ribbon's badge takes the phone's size there.
+const PHONE_QUERY = "(max-width: 899px)";
+const media = (query) => (typeof window.matchMedia === "function" ? window.matchMedia(query) : null);
+const reduced = Boolean(media("(prefers-reduced-motion: reduce)") && media("(prefers-reduced-motion: reduce)").matches);
 
 setToken(DEMO_TOKEN);
 
@@ -52,26 +58,27 @@ const autopilot = createAutopilot({
 });
 const bridge = createBridge({ win: window, parent: window.parent, origin: window.location.origin, autopilot });
 
-function ribbon() {
-  const start = h("button", { class: "pui-btn pui-surface pui-outline wb-small-button", type: "button", text: "Start over" });
-  start.addEventListener("click", () => { autopilot.replay(); });
-  const parts = [h("span", { class: "pui-badge pui-soft pui-warn", text: "Demo · fictional data" })];
-  if (reduced) {
-    const next = h("button", { class: "pui-btn pui-surface pui-outline wb-small-button", type: "button", text: "Next step" });
-    next.addEventListener("click", () => { autopilot.play(); });
-    parts.push(next);
-  }
-  parts.push(start);
-  return h("div", { class: "wb-demo-ribbon", role: "note", "aria-label": "This is a demo with fictional data" }, parts);
+/** The ribbon frame around the page's own element: the strip first, so Tab reaches it before the top bar, then #app in the height it leaves. */
+function frame() {
+  const ribbon = createRibbon({ words: RIBBON_WORDS, onNextStep: () => { autopilot.play(); }, onStartOver: () => { autopilot.replay(); } });
+  ribbon.set({ reduced });
+  const phone = media(PHONE_QUERY);
+  const app = document.getElementById("app");
+  if (!app) return null;
+  const framed = createRibbonFrame({ ribbon: ribbon.el, page: app, phone: Boolean(phone && phone.matches) });
+  if (phone && typeof phone.addEventListener === "function") phone.addEventListener("change", () => { framed.el.classList.toggle("is-phone", Boolean(phone.matches)); });
+  document.body.prepend(framed.el);
+  return framed;
 }
 
+/** The page drew its base screen (the computer frame or the phone frame), not the entry gate. */
 function drawn() {
   const app = document.getElementById("app");
-  return Boolean(app && app.firstElementChild && !app.querySelector(".tk-root"));
+  return Boolean(app && app.querySelector(".wb-scr-desk, .wb-scr-phone"));
 }
 
 function begin() {
-  document.body.prepend(ribbon());
+  frame();
   for (const type of TAKE_OVER_EVENTS) {
     window.addEventListener(type, (event) => {
       if (!event.isTrusted) return;    // the autopilot's own clicks and keystrokes are not the visitor's

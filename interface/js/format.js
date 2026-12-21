@@ -9,10 +9,18 @@ export function kindWord(kind) {
   return KIND_WORDS[kind] || (typeof kind === "string" && kind ? kind : "Decision");
 }
 
-/** "marketing" -> "Marketing": the display form of an agent's name (the planning agent is the Lobby). */
+/** The planning agent's shown name: the reception (agents REQ-85; `app/models/chrome.js` RECEPTION). */
+export const RECEPTION_NAME = "Reception";
+
+/** "marketing" -> "Marketing": the display form of an agent's name (the planning agent, and a decision with no agent, are the Reception). */
 export function agentWord(name) {
-  if (!name || name === "planning") return "Lobby";
+  if (!name || name === "planning") return RECEPTION_NAME;
   return name.charAt(0).toUpperCase() + name.slice(1);
+}
+
+/** An agent's name as a row or a lane shows it: the Reception for the planning agent, else the service's name as it came. @param {string} name */
+export function shownAgent(name) {
+  return name === "planning" ? RECEPTION_NAME : name;
 }
 
 /** "$3.82": a dollar amount with two decimals; a value that is not a number is "$0.00". */

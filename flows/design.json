@@ -45,7 +45,7 @@
       "key": "brief-building",
       "skill": "design-brief",
       "title": "Brief: Building screen",
-      "text": "the design system and the UX flows are done (the design system document and docs/design/flows.md, both under docs/design/). Write the design brief of the Building screen, which the request and the flows document describe (one building in cross-section, one floor per agent, with its mode, its lights and its use of the day): docs/design/briefs/building.md.",
+      "text": "the design system and the UX flows are done (the design system document and docs/design/flows.md, both under docs/design/). Write the design brief of the Building screen, which the request and the flows document describe (one project's building: the Reception, the Archive, the control room and one room per area, with each agent's figure, its state and the decisions waiting): docs/design/briefs/building.md.",
       "depends_on": [
         "system",
         "flows"
@@ -55,8 +55,8 @@
     {
       "key": "brief-floor",
       "skill": "design-brief",
-      "title": "Brief: Floor screen",
-      "text": "the design system and the UX flows are done (the design system document and docs/design/flows.md, both under docs/design/). Write the design brief of the Floor screen, which the request and the flows document describe (the inside of one floor: the agent at its desk, the project's documents and the inbox of pending decisions): docs/design/briefs/floor.md.",
+      "title": "Brief: Agent drawer screen",
+      "text": "the design system and the UX flows are done (the design system document and docs/design/flows.md, both under docs/design/). Write the design brief of the Agent drawer screen, which the request and the flows document describe (one agent's drawer over the building: what it does now, its decisions waiting, its tasks, its chat, its profile and its settings): docs/design/briefs/agent-drawer.md.",
       "depends_on": [
         "system",
         "flows"
@@ -66,8 +66,8 @@
     {
       "key": "brief-lobby",
       "skill": "design-brief",
-      "title": "Brief: Lobby screen",
-      "text": "the design system and the UX flows are done (the design system document and docs/design/flows.md, both under docs/design/). Write the design brief of the Lobby screen, which the request and the flows document describe (the planning floor: the conversation, the plans and the door to the control room): docs/design/briefs/lobby.md.",
+      "title": "Brief: Team channel screen",
+      "text": "the design system and the UX flows are done (the design system document and docs/design/flows.md, both under docs/design/). Write the design brief of the Team channel screen, which the request and the flows document describe (the project's conversation with the planning agent at the Reception, the plan cards it opens and the requests it follows): docs/design/briefs/team-channel.md.",
       "depends_on": [
         "system",
         "flows"

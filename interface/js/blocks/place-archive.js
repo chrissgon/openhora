@@ -8,7 +8,7 @@ import { icon } from "../frame/icons.js";
 import { section, badge, button, command, failure, emptyBlock, statusLine, disclosure } from "./place-panel.js";
 
 /** The icon of each source type. @type {Readonly<Record<string, string>>} */
-export const SOURCE_ICONS = Object.freeze({ file: "file-text", mail: "mail", notion: "users", drive: "hard-drive", calendar: "clock" });
+export const SOURCE_ICONS = Object.freeze({ file: "file-text", mail: "mail", notion: "notebook", drive: "hard-drive", calendar: "clock" });
 /** The tone of each source status. @type {Readonly<Record<string, import("./place-panel.js").Tone>>} */
 export const SOURCE_TONES = Object.freeze({ ok: "success", changed: "theme", missing: "error", empty: "muted" });
 /** How many sources the Archive room draws as objects. */
@@ -19,7 +19,7 @@ export const ROOM_DRAWS = 24;
  * @typedef {{ id: string, date: string }} RemovedRow
  * @typedef {{
  *   state: "ready" | "error", error?: string | null, sources?: SourceRow[], canWrite?: boolean, query?: string,
- *   added?: string | null, removed?: string | null, removedList?: RemovedRow[], removedOpen?: boolean,
+ *   added?: string | null, removed?: string | null, removedList?: RemovedRow[], removedOpen?: boolean, line?: string | null,
  *   addCommand?: { label: string, text: string }, sheet?: "half" | "full" | null
  * }} ArchiveModel
  */
@@ -67,6 +67,7 @@ export function archiveView(model, handlers) {
   const lines = [
     model.added ? statusLine(`Source added: ${model.added}.`) : null,
     model.removed ? statusLine(`${model.removed} was removed.`, button("Undo", handlers.onUndo, { kind: "link", cls: "wb-blk-pl-inline" })) : null,
+    model.line ? statusLine(model.line) : null,
   ];
   if (!total) {
     const add = model.addCommand || null;

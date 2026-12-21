@@ -1,0 +1,610 @@
+"""Tests of the new page's shell (package B-1 of the new interface): `interface/index.html` (built beside the old page as `app.html`, and
+renamed at the switch, X-1), `interface/js/app/main.js`, the registry of mounts
+(`interface/js/app/mount/index.js`) with the stubs it imports, and the entry gate's mount (`interface/js/app/mount/entry.js`).
+
+The page's document is read as text: its stylesheets in the cascade's order, one module script and nothing inline. The modules of `js/app/` are read
+as text for what the policy forbids. Then the shell runs under Node over the kit's fake document (`interface_kit.FAKE_DOM`, through the blocks' runner)
+with a fake window and a fake client that answers from the demo fixtures (`interface/js/mocks/fixtures/`, the real operations' answers): it asks the token
+while it holds none, draws the city frame with its chrome from the project list, draws the service unreachable, a 401, a project not accepted and an
+unknown project as the plan's section 3.5 says, switches to the phone layout at 899 px, and closes one layer per press of Escape. The names and ids a
+case checks are read from the fixture files, never typed (the plan's section 6, rule 3b). Last, the real service serves the page at `/` and
+`/index.html` with the page's policy, and every module the shell imports.
+
+Run: uv run --with pytest==9.1.1 pytest runtime/tests/test_interface_app_shell.py
+"""
+from __future__ import annotations
+
+import json
+import posixpath
+import re
+
+import pytest
+
+from test_interface_blocks import INTERFACE, needs_node, run_node
+
+APP = INTERFACE / "index.html"      # the page (X-1 renamed app.html)
+JS_APP = INTERFACE / "js" / "app"
+MOUNTS = JS_APP / "mount"
+FIXTURES = INTERFACE / "js" / "mocks" / "fixtures"
+WAVE_FOUR = {"city", "building", "phone", "card", "inbox", "day", "drawer", "feed", "team", "replay", "detail", "board", "chain", "audit", "places",
+             "longform", "control", "settings", "guide", "tour", "pair"}
+
+
+def fixture(name: str) -> dict:
+    return json.loads((FIXTURES / f"{name}.json").read_text(encoding="utf-8"))
+
+
+PROJECTS = fixture("projects")
+ENTRY = PROJECTS["projects"][0]
+PID = ENTRY["id"]
+
+
+# --- the document and the modules, as text -------------------------------------------------------------------------------------------------------
+
+
+def test_the_page_links_the_four_sheets_in_order_and_loads_one_module():
+    html = APP.read_text(encoding="utf-8")
+    sheets = re.findall(r'<link rel="stylesheet" href="\./([^"]+)">', html)
+    assert sheets == ["vendor/perfectui/perfectui.css", "css/base.css", "css/longform.css", "css/blocks.css", "css/screens.css"], \
+        "base, the long-form modules' rules, then the blocks' and the screens', which stay the last two (R3-05)"
+    scripts = re.findall(r"<script\b[^>]*>", html)
+    assert scripts == ['<script type="module" src="./js/app/main.js">'], "one module script, the shell; the library's script is not needed (Q-9)"
+    assert not re.search(r"<script\b[^>]*>[^<]+</script>", html), "no inline script"
+    assert not re.search(r"<style\b|\sstyle\s*=|\son[a-z]+\s*=", html), "no inline style and no event attribute"
+    assert '<div id="app" class="wb-scr-app">' in html and "<noscript>" in html and 'href="./favicon.svg"' in html and "<title>openhora</title>" in html
+    css = (INTERFACE / "css" / "screens.css").read_text(encoding="utf-8")
+    assert ".wb-scr-app { height: 100vh; height: 100dvh; }" in css.splitlines(), \
+        "the page's root holds the window's height: every base screen is height: 100% of it, and drew nothing in a browser without it"
+    for ref in re.findall(r'(?:href|src)="\./([^"]+)"', html):
+        assert (INTERFACE / ref).is_file(), ref
+
+
+FORBIDDEN = ((r"\bdata:", "a data: URL"), (r"\beval\s*\(", "eval("), (r"\bnew\s+Function\b", "new Function"),  # security-scan: allow dynamic-eval -- patterns the test forbids
+             (r"""setAttribute\(\s*["']style["']""", "an inline style"), (r"\.cssText\b", "cssText"), (r"\binnerHTML\b", "innerHTML"),
+             (r"\blocalStorage\b", "localStorage"), (r"\bsessionStorage\b", "sessionStorage"))
+
+
+def test_no_module_of_the_new_page_uses_what_the_policy_or_the_storage_rule_forbids():
+    for path in sorted(JS_APP.rglob("*.js")):
+        text = path.read_text(encoding="utf-8")
+        assert text.startswith("// @ts-check\n"), f"{path.name} is type-checked"
+        for pattern, name in FORBIDDEN:
+            if name == "sessionStorage" and path.name == "prefs.js":
+                continue    # the five preferences (A-3, guarded by test_interface_files.py)
+            assert not re.search(pattern, text), f"{path.relative_to(INTERFACE)} uses {name}"
+
+
+def test_the_registry_imports_every_mount_file_and_each_exports_its_mount():
+    index = (MOUNTS / "index.js").read_text(encoding="utf-8")
+    files = {p.stem for p in MOUNTS.glob("*.js")} - {"index"}
+    assert files == WAVE_FOUR | {"entry"}, "one stub per mount file of wave 4, and the entry gate's mount"
+    imported = set(re.findall(r'^import \* as \w+ from "\./([a-z]+)\.js";$', index, re.M))
+    assert imported == files, "the registry imports every mount file, so that no package of wave 4 edits it"
+    for name in files:
+        text = (MOUNTS / f"{name}.js").read_text(encoding="utf-8")
+        assert re.search(r"^export function mount\(", text, re.M), f"{name}.js exports its mount"
+        assert "api.js" not in text or name == "entry", f"{name}.js: a stub reaches no service of its own"
+
+
+def test_only_the_shell_and_the_mounts_import_the_client_and_only_the_entry_gate_keeps_the_token():
+    for path in sorted(JS_APP.rglob("*.js")):
+        text = path.read_text(encoding="utf-8")
+        rel = path.relative_to(JS_APP).as_posix()
+        if re.search(r'from "(?:\.\./)+api\.js"', text):
+            assert rel in ("main.js", "reads.js") or rel.startswith("mount/"), f"{rel} imports the client"
+        if re.search(r"\bsetToken\b", text):
+            assert rel == "mount/entry.js", f"{rel} names setToken"
+
+
+# --- the shell under Node ------------------------------------------------------------------------------------------------------------------------
+
+
+def prelude(start: str, *, matches: bool = False, failing: dict | None = None, token: bool = True) -> str:
+    """The fake window, document and client; `failing` maps a read's name to [status, word, message, next]."""
+    answers = {name: fixture(name) for name in ("projects", "versions", "pending", "status", "agents", "costs")}
+    return r"""
+import "@FAKE@";
+import { createApp, layoutOf, routeLayers, serviceStateOf, PHONE_QUERY } from "@JS@/app/main.js";
+import * as routes from "@JS@/app/routes.js";
+import { REFUSED } from "@JS@/app/mount/entry.js";
+const ANSWERS = """ + json.dumps(answers) + r""";
+const FAILING = """ + json.dumps(failing or {}) + r""";
+const START = """ + json.dumps(start) + r""";
+class ApiError extends Error { constructor(status, word, message, next = null) { super(message); this.name = "ApiError"; this.status = status; this.word = word; this.next = next; } }
+const calls = [];
+let auth = null;
+const api = { onAuthFailure(fn) { auth = fn; }, onWrite() {}, tokenFile: async () => ({ token_file: null, commands: {} }), pollJob: async (id) => ({ job: id, state: "done" }) };
+for (const name of Object.keys(ANSWERS)) {
+  api[name] = async (...args) => {
+    calls.push([name, ...args]);
+    const f = FAILING[name];
+    if (f) { const e = new ApiError(...f); if (e.status === 401 && auth) auth(); throw e; }
+    return structuredClone(ANSWERS[name]);
+  };
+}
+const listeners = {};
+const fire = (type, event) => (listeners[type] || []).slice().forEach((fn) => fn(event || {}));
+const media = { matches: """ + json.dumps(matches) + r""", fns: [], addEventListener(type, fn) { this.fns.push(fn); }, removeEventListener() {} };
+const entries = [START];
+let index = 0;
+const later = (fn) => Promise.resolve().then(fn);
+const win = {
+  location: {
+    get hash() { return entries[index]; },
+    set hash(v) { entries.splice(index + 1); entries.push(v); index += 1; later(() => fire("hashchange")); },
+    host: "127.0.0.1:8765",
+    replace(v) { entries[index] = v; later(() => fire("hashchange")); },
+  },
+  history: { back() { if (index > 0) { index -= 1; later(() => fire("hashchange")); } } },
+  matchMedia: (query) => { media.query = query; return media; },
+  addEventListener(type, fn) { (listeners[type] ||= []).push(fn); }, removeEventListener() {},
+  setTimeout: () => 0, clearTimeout() {},
+};
+const doc = { hidden: false, activeElement: null, addEventListener() {}, removeEventListener() {} };
+let held = """ + json.dumps("t" * 40 if token else None) + r""";
+const token = { getToken: () => held, clearToken: () => { held = null; } };
+const root = document.createElement("div");
+const app = createApp({ root, window: win, document: doc, api, token });
+const settle = async () => { for (let i = 0; i < 12; i++) await new Promise((r) => setTimeout(r, 0)); };
+const all = (node, sel) => Array.from(node.querySelectorAll(sel));
+const one = (sel) => root.querySelector(sel);
+const text = (sel) => { const n = one(sel); return n ? n.textContent : null; };
+"""
+
+
+def node(tmp_path, body: str) -> dict:
+    return run_node(tmp_path, body)
+
+
+@needs_node
+def test_with_no_token_the_page_draws_the_entry_gate_and_a_token_opens_the_city(tmp_path):
+    out = node(tmp_path, prelude("#/", token=False) + r"""
+app.start();
+await settle();
+const gate = { state: app.state().gate, base: app.state().base, sheet: Boolean(one(".wb-scr-01")), projectsRead: calls.filter((c) => c[0] === "projects").length,
+  title: text(".wb-scr-01-title") };
+const field = one(".wb-scr-01 input");
+field.value = "not a token";
+one(".wb-scr-01-go").click();
+await settle();
+const refused = { text: one(".wb-scr-01").textContent, gate: app.state().gate };
+one(".wb-scr-01 input").value = "x".repeat(40);
+one(".wb-scr-01-go").click();
+await settle();
+console.log(JSON.stringify({ gate, refused, after: { gate: app.state().gate, base: app.state().base, city: Boolean(one(".wb-scr-02-city")),
+  projectsRead: calls.filter((c) => c[0] === "projects").length } }));
+""")
+    assert out["gate"] == {"state": True, "base": None, "sheet": True, "projectsRead": 0, "title": "Paste the openhora service token"}, \
+        "no token: the entry gate stands in place of every base, and nothing of the service is read"
+    assert "That does not look like the token" in out["refused"]["text"] and out["refused"]["gate"], "text of the wrong shape is refused under the field"
+    assert out["after"]["gate"] is False and out["after"]["base"] == "city" and out["after"]["city"] and out["after"]["projectsRead"] >= 1, \
+        "a token of the right shape opens the route, the city, and reads the project list"
+
+
+@needs_node
+def test_the_city_frame_draws_its_chrome_from_the_project_list(tmp_path):
+    out = node(tmp_path, prelude("#/") + r"""
+app.start();
+await settle();
+const s = app.state();
+console.log(JSON.stringify({ base: s.base, overlay: s.overlay, layout: s.layout, query: media.query, state: one(".wb-scr-02-city").attrs["data-state"],
+  top: text(".wb-scr-top"), list: text(".wb-scr-list"), buildings: all(root, ".wb-scr-02-bld").map((b) => b.attrs["aria-label"]),
+  chromeProjects: s.chrome.top.projects, inbox: s.chrome.top.inbox, read: [...new Set(calls.map((c) => c[0]))].sort(), parts: s.parts }));
+""")
+    names = [p.get("name") or p["id"] for p in PROJECTS["projects"]]
+    assert out["base"] == "city" and out["overlay"] is None and out["layout"] == "desk" and out["query"] == "(max-width: 899px)"
+    assert out["state"] == "ready" and out["buildings"] == [f"Open {n}" for n in names[:3]], "one building per project of the list, named as the list names it"
+    assert out["chromeProjects"] == [{"id": p["id"], "name": p.get("name") or p["id"]} for p in PROJECTS["projects"]], "the switcher holds the list's projects"
+    assert all(n in out["top"] for n in names[:1]) and all(n in out["list"] for n in names), "the top bar and the left list show the projects read"
+    assert out["inbox"]["state"] == "ready", "the inbox counts once the list is read"
+    assert {"projects", "versions", "pending"} <= set(out["read"]) and "status" not in out["read"], \
+        "the city reads the list, the signal and each project's pending decisions, and no project's status"
+    assert sorted(out["parts"]) == ["feed", "pair", "settings", "tour"], "the parts with no route are built with the app"
+
+
+@needs_node
+def test_the_service_unreachable_draws_the_band_over_the_city(tmp_path):
+    out = node(tmp_path, prelude("#/", failing={"versions": [0, "network", "The service could not be reached. Is it still running?"],
+                                                "projects": [0, "network", "The service could not be reached. Is it still running?"]}) + r"""
+app.start();
+await settle();
+console.log(JSON.stringify({ base: app.state().base, state: one(".wb-scr-02-city").attrs["data-state"], band: text(".wb-scr-02-band") }))
+""")
+    assert out["base"] == "city" and out["state"] == "unreachable"
+    assert "The service could not be reached" in out["band"] and "Try again" in out["band"]
+
+
+@needs_node
+def test_a_401_takes_the_page_back_to_the_entry_gate_with_the_refusal(tmp_path):
+    out = node(tmp_path, prelude("#/", failing={"projects": [401, "token", "The token is not the service's current one."]}) + r"""
+app.start();
+await settle();
+console.log(JSON.stringify({ gate: app.state().gate, base: app.state().base, held, sheet: one(".wb-scr-01") ? one(".wb-scr-01").textContent : "", REFUSED }));
+""")
+    assert out["gate"] is True and out["base"] is None and out["held"] is None, "the token is forgotten and the gate stands in place of the city"
+    assert out["REFUSED"] in out["sheet"], "the refusal sentence is drawn under the field"
+
+
+@needs_node
+def test_a_project_not_accepted_draws_the_dimmed_building_with_the_accept_command(tmp_path):
+    refusal = [412, "not_configured", "The project's configuration is not accepted yet.", "openhora accept-config --project /home/demo/shop"]
+    out = node(tmp_path, prelude(f"#/p/{PID}", failing={"status": refusal, "agents": refusal, "costs": refusal, "pending": refusal}) + r"""
+app.start();
+await settle();
+const screen = one(".wb-scr-03-screen");
+console.log(JSON.stringify({ base: app.state().base, state: screen.attrs["data-state"], dim: screen.cls().includes("wb-scr-03-dim"), band: text(".wb-scr-03-band") }));
+""")
+    assert out["base"] == "building" and out["state"] == "not-accepted" and out["dim"]
+    assert "openhora accept-config --project /home/demo/shop" in out["band"], "the band carries the service's `next` command to copy"
+
+
+@needs_node
+def test_a_project_the_service_does_not_hold_draws_the_unknown_project_band(tmp_path):
+    unknown = "f" * 12 if PID != "f" * 12 else "e" * 12
+    out = node(tmp_path, prelude(f"#/p/{unknown}") + r"""
+app.start();
+await settle();
+const screen = one(".wb-scr-03-screen");
+console.log(JSON.stringify({ base: app.state().base, state: screen.attrs["data-state"], band: text(".wb-scr-03-band") }));
+""")
+    assert out["base"] == "building" and out["state"] == "unknown-project" and "The service has no such project." in out["band"]
+
+
+@needs_node
+def test_a_building_route_reads_its_projects_chrome_and_draws_it_ready(tmp_path):
+    out = node(tmp_path, prelude(f"#/p/{PID}") + r"""
+app.start();
+await settle();
+const s = app.state();
+console.log(JSON.stringify({ base: s.base, state: one(".wb-scr-03-screen").attrs["data-state"], chosen: s.chrome.list.chosen, selected: s.chrome.top.selected,
+  read: calls.filter((c) => ["status", "agents", "costs"].includes(c[0])).map((c) => c.join(" ")).sort() }));
+""")
+    assert out["base"] == "building" and out["state"] == "ready" and out["chosen"] == PID and out["selected"] == PID
+    assert sorted(set(out["read"])) == sorted(f"{name} {PID}" for name in ("agents", "costs", "status")), "the route's project's status, agents and costs"
+
+
+@needs_node
+def test_the_toasts_stand_beside_the_narrow_drawer_and_the_chrome_draws_the_agents_looks(tmp_path):
+    card = fixture("pending")["pending"][0]["id"]
+    out = node(tmp_path, prelude(f"#/p/{PID}/audit") + r"""
+app.start();
+await settle();
+// the audit screen has no world of its own: the rail's busts come from the looks the shell gives every mount (a browser drew empty slots without them)
+const busts = all(root, ".wb-blk-bust").length;
+const seen = {};
+const ROUTES = """ + json.dumps({"building": f"#/p/{PID}", "agent": f"#/p/{PID}/agent/design", "card": f"#/p/{PID}/card/{card}",
+                                 "inbox": f"#/p/{PID}/inbox", "day": f"#/p/{PID}/agent-decisions/2026-12-01", "control": f"#/p/{PID}/control/costs"}) + r""";
+for (const [name, hash] of Object.entries(ROUTES)) {
+  win.location.hash = hash;
+  await settle();
+  seen[name] = [app.state().chrome.toasts.shifted, Boolean(one(".wb-blk-toasts") && one(".wb-blk-toasts").attrs.class.includes("is-beside-panel"))];
+}
+media.matches = true;
+media.fns.forEach((fn) => fn());
+win.location.hash = ROUTES.agent;
+await settle();
+seen.phone = app.state().chrome.toasts.shifted;
+const { besideDrawer } = await import("@JS@/app/mount/index.js");
+const panel = ["team", "timelapse"].map((tail) => besideDrawer(routes.parse(`${ROUTES.building}/${tail}`), "desk"));
+console.log(JSON.stringify({ busts, seen, panel }));
+""")
+    assert out["busts"] > 0, "the shell gives the mounts the world's agent looks (js/app/world.js), so a rail, a drawer head or a toast draws the figure's bust"
+    seen = out["seen"]
+    for name in ("agent", "card", "inbox", "day"):
+        assert seen[name] == [True, True], f"{name}: a narrow right drawer is open, so the toasts stand left of it"
+    for name in ("building", "control"):
+        assert seen[name] == [False, False], f"{name}: no narrow drawer (the control room's wide drawer places the stack by its own rule)"
+    assert seen["phone"] is False, "on the phone every overlay opens in the sheet"
+    assert out["panel"] == [False, False], "the bottom panel's Team and Replay open no drawer"
+
+
+@needs_node
+def test_the_layout_follows_the_width_at_899_px(tmp_path):
+    out = node(tmp_path, prelude(f"#/p/{PID}", matches=True) + r"""
+app.start();
+await settle();
+const first = { layout: app.state().layout, base: app.state().base, phone: Boolean(one(".wb-scr-26-phone")) };
+media.matches = false;
+media.fns.forEach((fn) => fn());
+await settle();
+const wide = { layout: app.state().layout, base: app.state().base, phone: Boolean(one(".wb-scr-26-phone")), desk: Boolean(one(".wb-scr-03-screen")) };
+media.matches = true;
+media.fns.forEach((fn) => fn());
+await settle();
+console.log(JSON.stringify({ first, wide, back: { layout: app.state().layout, base: app.state().base }, pure: [layoutOf({ matches: true }), layoutOf(null)], PHONE_QUERY }));
+""")
+    assert out["first"] == {"layout": "phone", "base": "phone", "phone": True}, "at 899 px or less the building is the phone layout"
+    assert out["wide"] == {"layout": "desk", "base": "building", "phone": False, "desk": True}, "a change of width rebuilds the base"
+    assert out["back"] == {"layout": "phone", "base": "phone"} and out["pure"] == ["phone", "desk"] and out["PHONE_QUERY"] == "(max-width: 899px)"
+
+
+@needs_node
+def test_escape_closes_one_layer_per_press_back_or_replace_by_the_trail(tmp_path):
+    out = node(tmp_path, prelude(f"#/p/{PID}") + r"""
+app.start();
+await settle();
+const B = routes.buildingHash(START.slice(4));
+app.go(routes.agentHash(START.slice(4), "planning"));
+await settle();
+const opened = { overlay: app.state().overlay, hash: win.location.hash, length: entries.length };
+const typed = { tagName: "INPUT", type: "text", value: "a draft" };
+doc.activeElement = typed;
+const kept = app.onKey({ key: "Escape", preventDefault() {} });
+doc.activeElement = null;
+const first = app.onKey({ key: "Escape", preventDefault() {} });
+await settle();
+const closed = { hash: win.location.hash, overlay: app.state().overlay, length: entries.length, index };
+const second = app.onKey({ key: "Escape", preventDefault() {} });
+await settle();
+const city = { hash: win.location.hash, base: app.state().base, index, length: entries.length };
+const third = app.onKey({ key: "Escape", preventDefault() {} });
+console.log(JSON.stringify({ opened, kept, first, closed, second, city, third, B }));
+""")
+    assert out["opened"]["overlay"] == "drawer" and out["opened"]["length"] == 2
+    assert out["kept"] == {"step": "field"}, "a focused field with typed text keeps Escape"
+    assert out["first"]["step"] == "drawer" and out["closed"] == {"hash": out["B"], "overlay": None, "length": 2, "index": 0}, \
+        "the drawer closes by Back, since the entry before is its parent: Back never reopens it"
+    assert out["second"]["step"] == "city" and out["city"]["base"] == "city" and out["city"]["hash"] == "#/city" and out["city"]["length"] == 2, \
+        "the building goes back to the city by a replace, since no entry before is the city"
+    assert out["third"]["step"] == "none", "the city has no layer"
+
+
+@needs_node
+def test_a_deep_link_to_an_overlay_closes_by_a_replace_and_the_route_parts_are_pure(tmp_path):
+    out = node(tmp_path, prelude(f"#/p/{PID}/card/7") + r"""
+app.start();
+await settle();
+const opened = { base: app.state().base, overlay: app.state().overlay };
+const step = app.onKey({ key: "Escape", preventDefault() {} });
+await settle();
+const P = START.slice(4, 16);
+console.log(JSON.stringify({ opened, step, hash: win.location.hash, length: entries.length, P,
+  layers: {
+    city: routeLayers(routes.parse("#/city")), building: routeLayers(routes.parse(`#/p/${P}`)), team: routeLayers(routes.parse(`#/p/${P}/team`)),
+    replay: routeLayers(routes.parse(`#/p/${P}/timelapse`)), audit: routeLayers(routes.parse(`#/p/${P}/audit`)), edit: routeLayers(routes.parse(`#/p/${P}/edit`)),
+    inbox: routeLayers(routes.parse("#/inbox")),
+  },
+  states: {
+    loading: serviceStateOf({ route: routes.parse("#/"), list: null, failure: null }).state,
+    empty: serviceStateOf({ route: routes.parse("#/"), list: { loaded: true, value: { projects: [] }, error: null }, failure: null }).state,
+    lost: serviceStateOf({ route: routes.parse("#/"), list: { loaded: true, value: ANSWERS.projects, error: null }, failure: { status: 0, word: "network", message: "m", next: null } }).state,
+    loadingAgents: serviceStateOf({ route: routes.parse(`#/p/${P}`), list: { loaded: true, value: ANSWERS.projects, error: null }, failure: null, agents: false }).state,
+    notListedAccepted: serviceStateOf({ route: routes.parse(`#/p/${P}`), list: { loaded: true, value: { projects: [{ id: P, config: { accepted: false } }] }, error: null }, failure: null, agents: true }),
+  } }));
+""")
+    pid = out["P"]
+    assert out["opened"] == {"base": "building", "overlay": "card"}
+    assert out["step"]["step"] == "drawer" and out["hash"] == f"#/p/{pid}" and out["length"] == 1, "no entry before: the close replaces the route"
+    layers = out["layers"]
+    assert layers["city"] == [] and layers["building"] == [{"kind": "building", "parent": "#/city"}]
+    assert layers["team"][1] == {"kind": "team", "parent": f"#/p/{pid}"} and layers["replay"][1]["kind"] == "replay"
+    assert layers["audit"][1]["kind"] == "audit" and layers["edit"][1] == {"kind": "edit", "parent": f"#/p/{pid}", "changed": False}
+    assert layers["inbox"] == [{"kind": "drawer", "parent": "#/city"}], "the inbox over the city closes to the city"
+    assert out["states"]["loading"] == "loading" and out["states"]["empty"] == "empty" and out["states"]["lost"] == "unreachable"
+    assert out["states"]["loadingAgents"] == "loading"
+    assert out["states"]["notListedAccepted"] == {"state": "not-accepted", "command": None, "message": None}
+
+
+@needs_node
+def test_the_chrome_handlers_open_routes_and_keep_the_lists_memory(tmp_path):
+    out = node(tmp_path, prelude(f"#/p/{PID}") + r"""
+app.start();
+await settle();
+const tab = all(root, ".wb-scr-list [role=tab]").find((t) => t.textContent.startsWith("Places"));
+tab.click();
+await settle();
+const afterTab = app.state().memory.tab;
+const inbox = all(root, ".wb-scr-top button").find((b) => (b.attrs["aria-label"] || "").startsWith("Waiting for you"));
+inbox.click();
+await settle();
+console.log(JSON.stringify({ afterTab, hash: win.location.hash, overlay: app.state().overlay, keptTab: app.state().memory.tab }));
+""")
+    assert out["afterTab"] == "places" and out["keptTab"] == "places", "the list's tab is kept in the shell's memory across routes"
+    assert out["hash"] == f"#/p/{PID}/inbox" and out["overlay"] == "inbox", "the inbox icon opens the inbox over the building"
+
+
+@needs_node
+def test_the_rows_decision_count_opens_that_agents_oldest_decision_as_a_card(tmp_path):
+    agents = fixture("agents")["agents"]
+    area = next(a["name"] for a in agents if a["name"] != "planning")
+    out = node(tmp_path, prelude(f"#/p/{PID}") + r"""
+const AREA = """ + json.dumps(area) + r""";
+// two decisions of the area agent, the newer with the lower id, and one of the reception's
+ANSWERS.pending = { pending: [
+  { id: 6, kind: "effect", title: "newer", created_at: "2026-10-02T09:00:00Z", agent: AREA, actions: ["approved", "rejected"] },
+  { id: 7, kind: "effect", title: "older", created_at: "2026-10-01T09:00:00Z", agent: AREA, actions: ["approved", "rejected"] },
+  { id: 1, kind: "plan", title: "reception's", created_at: "2026-09-30T09:00:00Z", agent: null, actions: ["approved", "rejected"] },
+] };
+app.start();
+await settle();
+const badges = all(root, ".wb-scr-list .wb-blk-ll-trail");
+const row = badges.map((b) => b.parent).find((r) => (r.attrs["aria-label"] || "").toLowerCase().startsWith(AREA));
+const badge = row.querySelector(".pui-badge");
+(row.listeners.click || []).forEach((fn) => fn({ target: badge }));
+await settle();
+const card = win.location.hash;
+console.log(JSON.stringify({ count: badge.textContent, card, overlay: app.state().overlay, P: START.slice(4) }));
+""")
+    assert out["count"] == "2"
+    assert out["card"] == routes_card(out["P"], 7) and out["overlay"] == "card", \
+        "the count on an agent's row opens the card of that agent's oldest open decision (FLOW-4 step 6), not its drawer (B6)"
+
+
+def routes_card(project: str, decision: int) -> str:
+    return f"#/p/{project}/card/{decision}"
+
+
+@needs_node
+def test_back_to_an_opener_goes_back_by_the_close_rule_so_the_browsers_back_never_reopens_it(tmp_path):
+    out = node(tmp_path, prelude(f"#/p/{PID}") + r"""
+// the Archive's and the source panel's reads, answered empty (the panels' own tests draw them)
+for (const name of ["sources", "sourceVersions", "whatLeaves", "sourceConnections"]) api[name] = async () => (name === "sources" ? { sources: [], removed: [] } : {});
+app.start();
+await settle();
+const P = START.slice(4);
+const archive = routes.objectHash(P, "archive", "sources");
+app.go(archive);
+await settle();
+app.go(routes.objectHash(P, "source", "guide"));
+await settle();
+const before = { index, length: entries.length };
+app.close(archive);         // the source panel's "Back to Archive" (mount/places.js)
+await settle();
+const back = { hash: win.location.hash, index, length: entries.length };
+console.log(JSON.stringify({ before, back, archive }));
+""")
+    assert out["back"] == {"hash": out["archive"], "index": out["before"]["index"] - 1, "length": out["before"]["length"]}, \
+        "the entry before is the Archive: Back to Archive is the browser's Back, so its Back never reopens the source (B8)"
+
+
+@needs_node
+def test_a_frame_taken_away_takes_its_document_listeners_with_it(tmp_path):
+    out = node(tmp_path, prelude("#/") + r"""
+// every listener put on the document, with the signal it was given: a live one is one whose signal is not aborted
+const added = [];
+const put = document.addEventListener.bind(document);
+document.addEventListener = (type, fn, options) => { added.push({ type, signal: options && options.signal }); return put(type, fn, options); };
+const live = () => added.filter((a) => a.type === "click" && !(a.signal && a.signal.aborted)).length;
+app.start();
+await settle();
+const P = START === "#/" ? ANSWERS.projects.projects[0].id : null;
+const first = live();
+const counts = [];
+for (let i = 0; i < 4; i++) {
+  app.go(routes.buildingHash(P));
+  await settle();
+  app.go(routes.controlHash(P, "costs"));    // the Costs tab's Dates field puts one more on the document
+  await settle();
+  app.go(routes.buildingHash(P));
+  await settle();
+  app.go(routes.cityHash());
+  await settle();
+  counts.push(live());
+}
+console.log(JSON.stringify({ first, counts, base: app.state().base }));
+""")
+    assert out["base"] == "city"
+    assert out["counts"] == [out["first"]] * 4, \
+        "going between the city, a building and its control room leaves no listener of a frame or a field that was taken away (B3)"
+
+
+@needs_node
+def test_the_city_shows_the_project_last_chosen_and_the_counters_are_empty_before_any(tmp_path):
+    out = node(tmp_path, prelude("#/") + r"""
+// a second accepted project, so the city holds the agents of more than the one chosen
+const second = { ...structuredClone(ANSWERS.projects.projects[0]), id: "1".repeat(12), name: "second" };
+ANSWERS.projects.projects.push(second);
+const P = ANSWERS.projects.projects[0].id;
+const figs = () => all(root, ".wb-scr-list .wb-blk-ll-counter").map((c) => [c.attrs["aria-label"], c.children[1].textContent]);
+const look = () => { const list = app.state().chrome.list; return { chosen: list.chosen, counters: list.counters, figs: figs(),
+  areas: Object.fromEntries(list.projects.map((p) => [p.id, (p.areas || []).length])) }; };
+app.start();
+await settle();
+const fresh = look();
+app.go(routes.buildingHash(P));
+await settle();
+const building = look();
+app.go(routes.cityHash());
+await settle();
+const back = look();
+console.log(JSON.stringify({ fresh, building, back, P, Q: second.id }));
+""")
+    P, Q = out["P"], out["Q"]
+    fresh, building, back = out["fresh"], out["building"], out["back"]
+    assert fresh["chosen"] is None and fresh["counters"] is None, "no project chosen yet in this page's life"
+    assert [fig for _, fig in fresh["figs"]] == ["-", "-", "-"] and all(label.endswith("no project chosen") for label, _ in fresh["figs"]), \
+        "before any project is chosen the counters are empty, never the loading '...' (decisions REQ-45)"
+    assert fresh["areas"][P] > 0 and fresh["areas"][Q] > 0, "the city's agents reads of every accepted project reach the list's groups (F1)"
+    assert building["chosen"] == P and all(isinstance(v, int) for v in building["counters"].values())
+    assert back["chosen"] == P and back["counters"] == building["counters"], \
+        "back on the city, the counters and the list's group show the project last chosen (F1)"
+    assert [fig for _, fig in back["figs"]] == [str(building["counters"][k]) for k in ("rooms", "agents", "working")]
+
+
+# --- the entry gate's mount ----------------------------------------------------------------------------------------------------------------------
+
+
+@needs_node
+def test_the_entry_gate_shows_the_services_command_for_the_system_and_keeps_a_token_of_the_right_shape(tmp_path):
+    out = node(tmp_path, r"""
+import "@FAKE@";
+import { mount, systemOf, commandOf, MALFORMED } from "@JS@/app/mount/entry.js";
+import * as prefs from "@JS@/app/prefs.js";
+const settle = async () => { for (let i = 0; i < 6; i++) await new Promise((r) => setTimeout(r, 0)); };
+const answer = { token_file: "/home/demo/.local/state/openhora/token", commands: { macos: "pbcopy < /home/demo/token", linux: "cat /home/demo/token", powershell: "Get-Content t" } };
+const kept = [];
+let opened = 0;
+const gate = mount({ layout: "desk", api: { tokenFile: async () => answer }, prefs, platform: "MacIntel", hints: { touchPoints: 0 },
+  setToken: (t) => kept.push(t.length), onToken: () => { opened += 1; }, host: "127.0.0.1:8765" });
+await settle();
+const code = gate.el.querySelector(".wb-scr-01-cmd").textContent;
+const input = gate.el.querySelector("input");
+input.value = "short";
+gate.el.querySelector(".wb-scr-01-go").click();
+const refused = gate.el.textContent.includes(MALFORMED);
+gate.el.querySelector("input").value = "  " + "k".repeat(48) + "  ";
+gate.el.querySelector(".wb-scr-01-go").click();
+const unknown = mount({ layout: "phone", api: { tokenFile: async () => answer }, prefs, platform: "Linux armv8l", hints: { userAgent: "Mozilla/5.0 (Android 14)" },
+  setToken() {}, onToken() {}, error: "The token was not accepted." });
+await settle();
+const mode = gate.el.querySelector(".wb-scr-01-mode");
+const before = mode.attrs["aria-label"];
+mode.click();
+console.log(JSON.stringify({ code, refused, kept, opened, meta: gate.el.querySelector(".wb-scr-01-meta").textContent,
+  unknown: { code: unknown.el.querySelector(".wb-scr-01-cmd").textContent, error: unknown.el.textContent.includes("The token was not accepted.") },
+  systems: [systemOf("Win32"), systemOf("MacIntel"), systemOf("MacIntel", { touchPoints: 5 }), systemOf("Linux x86_64"), systemOf("Linux", { userAgent: "Android" }), systemOf(7)],
+  commands: [commandOf(answer, "windows"), commandOf(answer, null), commandOf({}, "linux")],
+  modes: [before, mode.attrs["aria-label"], gate.el.querySelector(".wb-scr-01-mode").attrs["aria-label"]] }));
+""")
+    assert "pbcopy < /home/demo/token" in out["code"] and "macOS" in out["code"], "the service's own command for the browser's system, with its name"
+    assert out["refused"] and out["kept"] == [48] and out["opened"] == 1, "text of the wrong shape is refused; a token is kept trimmed, then the shell is told"
+    assert out["meta"] == "local service · 127.0.0.1:8765"
+    assert out["unknown"]["error"] and "cat /home/demo/token" not in out["unknown"]["code"] and "Linux" not in out["unknown"]["code"], \
+        "a system the gate cannot tell apart gets no command and no system name, never a guess"
+    assert out["systems"] == ["windows", "macos", None, "linux", None, None]
+    assert out["commands"] == ["Get-Content t", "", ""]
+    assert out["modes"][0] != out["modes"][2], "the colour-mode button cycles the mode"
+
+
+# --- the service serves the page -----------------------------------------------------------------------------------------------------------------
+
+
+IMPORT = re.compile(r"""^\s*(?:import|export)\s[^;]*?\bfrom\s*["']([^"']+)["']|^\s*import\s*["']([^"']+)["']""", re.M)
+
+
+@pytest.fixture(scope="module")
+def served(tmp_path_factory):
+    from test_service import Standin, run_serve, service
+    import standin_tree as st
+    base = tmp_path_factory.mktemp("app-service")
+    project = base / "alpha"
+    project.mkdir()
+    holder = run_serve(Standin(base / "data"), [str(project)], service.Server, interface_dir=str(INTERFACE))
+    yield holder
+    assert holder.finish() == 0
+
+
+def test_the_service_serves_the_new_page_with_the_policy_and_every_module_it_imports(served):
+    from test_service_office_page import POLICY, get
+    for page in ("/", "/index.html"):
+        status, headers, body = get(served, page)
+        assert status == 200 and headers["content-security-policy"] == POLICY and headers["content-type"].startswith("text/html"), page
+        assert body == APP.read_bytes(), f"{page} is the new page"
+    assert get(served, "/app.html")[0] == 404, "the page was renamed at the switch: no second copy of it is served"
+    seen, todo = set(), ["js/app/main.js"]
+    while todo:
+        path = todo.pop()
+        if path in seen:
+            continue
+        seen.add(path)
+        got_status, got_headers, got_body = get(served, "/" + path)
+        if path.endswith(".json"):      # the mock world's fixtures (js/mocks/fixtures/), JSON modules imported `with { type: "json" }`
+            assert got_status == 200 and got_headers["content-type"].startswith("application/json"), path
+            continue
+        assert got_status == 200 and got_headers["content-type"].startswith("text/javascript"), path
+        for first, second in IMPORT.findall(got_body.decode("utf-8")):
+            ref = first or second
+            assert ref.startswith(("./", "../")), f"{path} imports {ref}"
+            todo.append(posixpath.normpath(posixpath.join(posixpath.dirname(path), ref)))
+    assert {"js/app/mount/index.js", "js/app/mount/entry.js", "js/screens/city_view.js", "js/api.js"} <= seen
+    assert not any(path.startswith("demo/") for path in seen), "the page imports nothing of the demo, which the service never serves"

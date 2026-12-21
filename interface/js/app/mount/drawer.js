@@ -1,0 +1,418 @@
+// @ts-check
+// The mount of SCREEN-4, the agent drawer (`#/p/<id>/agent/<name>`), owned by package C-3. It puts the drawer screen in the base's frame (D-2), registers
+// the reads it needs (`reads.use`: the project's agents and status, which the shell already holds, the agent's profile, and the project conversation for
+// every agent; the timeline, memory, standing approvals, autonomous work, delegations, holders of agent-chains and live states of the routes the service
+// does not have yet, read through their client functions under the client's mock rule), builds the drawer's model from them on every draw
+// (`models/drawer.js`) and wires the drawer's handlers to the client:
+//   - Mode: a narrower mode only (`set-mode`; agents REQ-80): a wider word is never sent, and Resume sends nothing, it opens the Settings tab where the
+//     wider modes are terminal commands to copy. Pause is `set-mode` with `stopped`.
+//   - Model: a row whose fixing needs no consent is `set-model`; one that needs it draws the service's warning, and "I consent" sends `give-consent`
+//     with the model, the mode and the configuration's hash of the `agents` answer that drew it, and the sha256 of the warning text it drew, hashed
+//     here with `crypto.subtle` (agents REQ-31, REQ-32). Without `crypto.subtle` no button is drawn, only the command.
+//   - Profile: Save is `profile-set` with the sha256 of the `profile` answer the field was filled from, which the block gives back with the text (a draft
+//     kept over a newer answer keeps the older hash, so the service refuses it rather than write over the change); Accept and Reject send the drawn
+//     proposal's sha256.
+//   - Chat: `say` in the agent's conversation (G-32): the planning agent's is the project conversation (D-10), any other's `agent:<name>`.
+//   - Memory (G-37): Edit saves with the drawn item's sha256 as its base; Erase sends the drawn item's sha256; Erase all memories and Erase the chat
+//     (with the memories made from it when the box is checked) are their own writes. The erase dialog stays open across redraws until it is confirmed or
+//     cancelled (the dialog's `ERASE_CANCELLED` event).
+// A hash or a configuration is never read at the click: what was drawn is what is sent (the plan's section 7.3, paths 5 and 6). A read the service answers
+// 404 (an older service) draws the one sentence of `NOT_AVAILABLE` in its part (D-4).
+
+import { lineText } from "../../permissions.js";
+import { createScreen } from "../../screens/agent_drawer.js";
+import { agentHash, auditHash, controlHash, guideHash, taskHash, teamHash } from "../routes.js";
+import { openCard } from "./card.js";
+import { keepFieldEscape, openTask } from "./detail.js";
+import { PLANNING } from "../models/chrome.js";
+import { chatKey, drawerOf, fixedRow, isNarrower, modelWord } from "../models/drawer.js";
+import { ERASE_CANCELLED } from "../../blocks/agent-profile.js";
+
+/**
+ * @typedef {import("./index.js").MountContext} MountContext
+ * @typedef {import("../models/drawer.js").DrawerMemory} DrawerMemory
+ * @typedef {import("../models/drawer.js").DrawnConsent} DrawnConsent
+ * @typedef {import("../models/drawer.js").DrawnProfile} DrawnProfile
+ * @typedef {import("../models/drawer.js").AgentsAnswer} AgentsAnswer
+ * @typedef {import("../models/drawer.js").AgentRow} AgentRow
+ * @typedef {import("../models/drawer.js").Read<any>} AnyRead
+ * @typedef {import("../models/drawer.js").DrawnMemory} DrawnMemory
+ * @typedef {import("../../screens/agent_drawer.js").EraseDialog} EraseDialog
+ */
+
+/** The names of the reads the drawer holds. */
+const READS = /** @type {const} */ (["agents", "status", "profile", "conversation", "timeline", "memories", "standing", "autonomy", "delegations", "holding", "states"]);
+
+/** The SubtleCrypto of the page, or null where the browser has none (a plain-http origin other than the loopback). */
+export function subtleOf() {
+  const found = /** @type {{ crypto?: { subtle?: SubtleCrypto } }} */ (globalThis).crypto;
+  return found && found.subtle && typeof found.subtle.digest === "function" ? found.subtle : null;
+}
+
+/**
+ * The sha256 of a text, in hexadecimal: the proof that the page drew the exact warning (give-consent). Ported from the old page's agent tab.
+ * @param {string} text @param {SubtleCrypto} subtle
+ */
+export async function sha256Hex(text, subtle) {
+  const bytes = await subtle.digest("SHA-256", new TextEncoder().encode(String(text)));
+  return Array.from(new Uint8Array(bytes)).map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+/** The sentence of a refused write: the service's own, else a plain one. @param {unknown} e @param {string} fallback */
+function refusal(e, fallback) {
+  const message = e && typeof e === "object" && "message" in e ? String(/** @type {{ message: unknown }} */ (e).message || "") : "";
+  return message || fallback;
+}
+
+/**
+ * A hold on one read: the cache's handle, or, for a read whose function the client lacks (an older client), a read that answered "not there" (404), which
+ * the model draws as its part's "not available" state.
+ * @typedef {{ state: () => import("../reads.js").ReadState, release: () => void }} Held
+ */
+
+/** The hold of a read the client has no function for. @type {Held} */
+const MISSING = Object.freeze({
+  state: () => ({ value: undefined, error: { status: 404, word: "not_found", message: "", next: null }, loaded: true }),
+  release: () => {},
+});
+
+/**
+ * Register a read with the cache when the client has its function, else the missing read.
+ * @param {MountContext["reads"]} reads @param {import("../reads.js").ReadKey} key @param {unknown} fn @param {...unknown} args
+ * @returns {Held}
+ */
+function use(reads, key, fn, ...args) {
+  return typeof fn === "function" ? reads.use(key, /** @type {(...a: any[]) => Promise<unknown>} */ (fn), ...args) : MISSING;
+}
+
+/** A hold's state as the model reads it. @param {Held | null} handle @returns {AnyRead} */
+function stateOf(handle) {
+  if (!handle) return { value: null, error: null, loaded: false };
+  const s = handle.state();
+  return { value: s.value === undefined ? null : s.value, error: s.error, loaded: s.loaded };
+}
+
+/** No read held. @returns {Record<typeof READS[number], Held | null>} */
+function emptyHandles() {
+  return /** @type {Record<typeof READS[number], Held | null>} */ (Object.fromEntries(READS.map((name) => [name, null])));
+}
+
+/** @type {import("./index.js").Mount} */
+export function mount(first) {
+  /** @type {MountContext} */
+  let ctx = first;
+  /** @type {string | null} the project and the agent the reads and the memory below belong to */
+  let held = null;
+  /** @type {Record<typeof READS[number], Held | null>} */
+  let handles = emptyHandles();
+  /** @type {DrawerMemory} */
+  let memory = {};
+  /** What the last draw bound the writes to (section 7.3): replaced on every draw, read at the click and never fetched there. */
+  /** @type {DrawnConsent | null} */
+  let drawnConsent = null;
+  /** @type {DrawnProfile | null} */
+  let drawnProfile = null;
+  /** @type {AgentRow | null} the agent row of the last draw */
+  let drawnAgent = null;
+  /** @type {DrawnMemory[]} the memory items the last draw drew, with their hashes */
+  let drawnMemories = [];
+  /** How many memories were made from the agent's chat, by the last draw. */
+  let chatMemories = 0;
+  let busy = false;
+
+  const project = () => /** @type {string} */ (ctx.route.project || "");
+  const agent = () => /** @type {string} */ (ctx.route.agent || "");
+
+  /** Copy a command: true when the clipboard took it. @param {string} text */
+  async function copy(text) {
+    const nav = typeof navigator === "undefined" ? null : navigator;
+    try {
+      if (nav && nav.clipboard) { await nav.clipboard.writeText(text); return true; }
+    } catch (e) {
+      // the clipboard refused: the command stays on the screen to select
+    }
+    return false;
+  }
+
+  /** @param {string} kind @param {string} value */
+  function href(kind, value) {
+    const p = project();
+    if (!p) return "#";
+    if (kind === "agent") return agentHash(p, value);
+    if (kind === "task") return taskHash(p, Number(value));
+    if (kind === "team") return teamHash(p);
+    if (kind === "guide") return guideHash(p);
+    if (kind === "audit") return auditHash(p, value ? { agent: value } : undefined);
+    if (kind === "holders") return controlHash(p, "connections");
+    return "#";
+  }
+
+  /** Run one write at a time; `fail` gets the service's sentence of a refusal. @param {() => Promise<unknown>} send @param {(text: string) => void} fail */
+  async function write(send, fail) {
+    if (busy) return false;
+    busy = true;
+    try {
+      await send();
+      return true;
+    } catch (e) {
+      fail(refusal(e, "The service refused it."));
+      return false;
+    } finally {
+      busy = false;
+      draw();
+    }
+  }
+
+  /** @param {string} op */
+  const allowed = (op) => ctx.can(op);
+
+  /**
+   * Follow a chat line's job to its end; when it failed, and the drawer still holds the agent it was sent to, the line goes back among the unsent ones.
+   * @param {import("../reads.js").Job} job @param {string} key the project and the agent the line was sent to @param {string} text
+   */
+  async function follow(job, key, text) {
+    /** @type {import("../reads.js").Job | null} */
+    let last = null;
+    try {
+      last = await ctx.reads.follow(job);
+    } catch (e) {
+      return;   // a poll that failed says nothing of the line: the conversation read shows whether it was stored
+    }
+    if (!last || last.state !== "failed" || held !== key) return;
+    memory.unsent = [...(memory.unsent || []), text];
+    draw();
+  }
+
+  const screen = createScreen({
+    frame: first.frame || undefined, layout: first.layout, agentLook: first.agentLook,
+    handlers: {
+      drawer: {
+        lookOf: first.agentLook,
+        href,
+        onCopy: (text) => copy(text),
+        onClose: () => ctx.close(),
+        onTab: (tab) => { memory.tab = tab; },
+        onFollow: () => {},
+        onShowMore: () => {},
+        // a decision or a task opened from the drawer names the drawer: its head shows "Back to <agent>", and Back or Escape returns here (FLOW-4 step 7)
+        onOpenDecision: (id) => openCard(ctx, project(), id, { name: agent(), hash: agentHash(project(), agent()) }),
+        onOpenTask: (id) => openTask(ctx, project(), id, { name: agent(), hash: agentHash(project(), agent()) }),
+        onPause: () => {
+          const row = drawnAgent;
+          if (!row || !isNarrower(row.mode, "stopped")) return;
+          const name = agent();
+          memory.settingsError = null;
+          write(() => ctx.api.setMode(project(), name, "stopped"), (text) => { memory.settingsError = text; });
+        },
+        // Resume sends nothing (agents REQ-80): a wider mode is set in the terminal, so the Settings tab opens on the Mode section and its commands
+        onResume: () => {
+          memory.tab = "Settings";
+          ctx.go(agentHash(project(), agent()));
+          draw();
+        },
+        onMode: (word) => {
+          const row = drawnAgent;
+          if (!row || !isNarrower(row.mode, word)) return;   // only a narrower mode is ever sent from the page
+          const name = agent();
+          memory.settingsError = null;
+          write(() => ctx.api.setMode(project(), name, word), (text) => { memory.settingsError = text; });
+        },
+        onModel: (id) => {
+          const row = drawnAgent;
+          if (!row) return;
+          const word = modelWord(id);
+          const entry = (row.model_commands || []).find((c) => c && c.model === word);
+          memory.chosen = id;
+          memory.settingsError = null;
+          if (entry && entry.consent === true) { draw(); return; }   // drawn with the warning; the consent is its own write
+          if (id === fixedRow(row)) { memory.chosen = null; draw(); return; }
+          const name = agent();
+          write(async () => { await ctx.api.setModel(project(), name, word); memory.chosen = null; },
+            (text) => { memory.chosen = null; memory.settingsError = text; });
+        },
+        onConsent: () => {
+          const drawn = drawnConsent;   // the warning, the model, the mode and the configuration of the answer that drew the section
+          if (!drawn) return;
+          const subtle = subtleOf();
+          if (!subtle) return;
+          const name = agent();
+          const p = project();
+          memory.settingsError = null;
+          write(async () => {
+            const warning = await sha256Hex(drawn.warning, subtle);
+            await ctx.api.giveConsent(p, name, { model: drawn.model, mode: drawn.mode, config_sha256: drawn.config, warning_sha256: warning });
+            memory.chosen = null;
+          }, (text) => { memory.settingsError = text; });
+        },
+        // the base is the one the field gives back, the hash of the text it was filled from: never the newest answer's (a base belongs to its text)
+        onSaveProfile: (text, base) => {
+          if (!drawnProfile || typeof base !== "string" || !base) { memory.profileError = "The profile is not read yet."; draw(); return; }
+          if (!allowed("profile-set")) { memory.profileError = lineText(["profile-set"]); draw(); return; }
+          const name = agent();
+          memory.profileError = null;
+          write(() => ctx.api.profileSet(project(), name, text, base), (t) => { memory.profileError = t; });
+        },
+        onAccept: () => {
+          const drawn = drawnProfile;
+          if (!drawn || !drawn.proposal) return;
+          if (!allowed("profile-accept")) { memory.profileError = lineText(["profile-accept"]); draw(); return; }
+          const sha = drawn.proposal;
+          const name = agent();
+          memory.profileError = null;
+          write(() => ctx.api.profileAccept(project(), name, sha), (t) => { memory.profileError = t; });
+        },
+        onReject: () => {
+          const drawn = drawnProfile;
+          if (!drawn || !drawn.proposal) return;
+          if (!allowed("profile-reject")) { memory.profileError = lineText(["profile-reject"]); draw(); return; }
+          const sha = drawn.proposal;
+          const name = agent();
+          memory.profileError = null;
+          write(() => ctx.api.profileReject(project(), name, sha), (t) => { memory.profileError = t; });
+        },
+        // the agent's own conversation (G-32): the planning agent's is the project conversation (D-10), any other's `agent:<name>`
+        // the job a `say` answers with (202) is followed to its end, as the feed's Team column does: the service gives its id as a number, the read cache
+        // follows ids written as text; a job that failed puts the line back among the unsent ones, which the chat draws as "not sent"
+        onSend: (text) => {
+          if (!text.trim()) return;
+          const p = project();
+          const name = agent();
+          const composer = screen.drawer.composer();
+          write(async () => {
+            const job = name === PLANNING ? await ctx.api.say(p, text) : await ctx.api.say(p, text, { conversation: chatKey(name) });
+            if (composer) composer.clear();
+            const id = job && typeof job === "object" ? /** @type {{ job?: unknown }} */ (job).job : undefined;
+            if (typeof id === "string" || typeof id === "number") follow({ .../** @type {object} */ (job), job: String(id), project: p }, `${p}/${name}`, text);
+          }, () => { memory.unsent = [...(memory.unsent || []), text]; if (composer) composer.clear(); });
+        },
+        // memory (G-37): the item in edit, the filter and the erase dialog are kept here, so that a redraw keeps them; the writes send what was drawn
+        onFilter: (on) => { memory.filter = on; draw(); },
+        onEditMemory: (id) => { memory.editing = { id, error: null }; memory.memoryError = null; draw(); },
+        onCancelMemory: () => { memory.editing = null; draw(); },
+        onSaveMemory: (text) => {
+          const editing = memory.editing;
+          const item = editing ? drawnMemories.find((m) => m.id === editing.id) : undefined;
+          if (!editing || !item) { memory.editing = null; draw(); return; }
+          const p = project();
+          const name = agent();
+          write(async () => { await ctx.api.memoryEdit(p, name, item.id, text, item.sha256); memory.editing = null; },
+            (t) => { memory.editing = { id: item.id, error: t }; });
+        },
+        onEraseChat: () => { memory.dialog = { kind: "chat", memories: chatMemories }; draw(); },
+        onEraseMemory: (id) => {
+          const item = drawnMemories.find((m) => m.id === id);
+          memory.dialog = item ? { kind: "memory", id, text: item.text } : null;
+          draw();
+        },
+        onEraseAll: () => { memory.dialog = { kind: "all", count: drawnMemories.length }; draw(); },
+      },
+      // an erase confirmed in its dialog: the chat (with the memories made from it when the box was checked), one memory by its drawn hash, or all
+      onErase: (spec, also) => {
+        memory.dialog = null;
+        memory.memoryError = null;
+        const p = project();
+        const name = agent();
+        /** @param {string} t */
+        const fail = (t) => { memory.memoryError = t; };
+        if (spec.kind === "chat") write(() => ctx.api.threadErase(p, name, { withMemories: also }), fail);
+        else if (spec.kind === "all") write(() => ctx.api.memoryEraseAll(p, name), fail);
+        else {
+          const item = drawnMemories.find((m) => m.id === spec.id);
+          if (item) write(() => ctx.api.memoryErase(p, name, item.id, item.sha256), fail);
+          else draw();
+        }
+      },
+    },
+  });
+
+  // an erase dialog cancelled (Cancel, Close, Escape): it is gone, and the next draw does not stand it up again
+  screen.el.addEventListener(ERASE_CANCELLED, () => { memory.dialog = null; });
+
+  // a focused field with typed text (the chat's composer, the Profile text, a memory in edit) keeps Escape: the press stops before the block closes
+  keepFieldEscape(screen.drawer.el);
+  // the drawer closes itself on Escape (its block calls onClose): the press is marked used, so that the shell's own Escape does not close a second layer
+  screen.drawer.el.addEventListener("keydown", (/** @type {KeyboardEvent} */ event) => {
+    if (event.key !== "Escape" || event.defaultPrevented || event.isComposing) return;
+    const target = /** @type {HTMLElement | null} */ (event.target);
+    if (target && typeof target.closest === "function" && target.closest("dialog, [role=dialog]")) return;
+    event.preventDefault();
+  });
+
+  /** Hold the reads of the route's project and agent, and let the earlier ones go. */
+  function hold() {
+    const p = project();
+    const name = agent();
+    const key = `${p}/${name}`;
+    if (held === key) return;
+    release();
+    held = key;
+    memory = {};
+    if (!p || !name) return;
+    const reads = ctx.reads;
+    const api = ctx.api;
+    handles = {
+      agents: use(reads, { project: p, read: "agents" }, api.agents, p),
+      status: use(reads, { project: p, read: "status" }, api.status, p),
+      profile: use(reads, { project: p, read: "profile" }, api.profile, p, name),
+      conversation: use(reads, { project: p, read: "conversation" }, api.conversation, p, { conversation: chatKey(name) }),
+      timeline: use(reads, { project: p, read: "timeline" }, api.timeline, p, { agent: name }),
+      memories: use(reads, { project: p, read: "memories" }, api.memories, p, name),
+      standing: use(reads, { project: p, read: "standing-list" }, api.standingList, p),
+      autonomy: use(reads, { project: p, read: "autonomous-work" }, api.autonomousWork, p, name),
+      delegations: use(reads, { project: p, read: "delegations" }, api.delegations, p),
+      holding: use(reads, { project: p, read: "chain-holding" }, api.chainHolding, p),
+      states: use(reads, { project: p, read: "agent-states" }, api.agentStates, p),
+    };
+  }
+
+  function release() {
+    for (const handle of Object.values(handles)) if (handle) handle.release();
+    handles = emptyHandles();
+    held = null;
+  }
+
+  /** Build the model from the reads and draw it; what it drew becomes what the writes send. */
+  function draw() {
+    const p = project();
+    const name = agent();
+    if (!p || !name) return;
+    const pending = ctx.reads.pending(p);
+    const entry = ctx.projects.find((e) => e.id === p);
+    const out = drawerOf({
+      project: p, projectName: entry && entry.name ? entry.name : p, agent: name, accepted: ctx.service.state !== "not-accepted", now: new Date(),
+      canConsent: Boolean(subtleOf()) && ctx.can("give-consent"),
+      agents: stateOf(handles.agents), status: stateOf(handles.status), profile: stateOf(handles.profile), conversation: stateOf(handles.conversation),
+      timeline: stateOf(handles.timeline), memories: stateOf(handles.memories), standing: stateOf(handles.standing), autonomy: stateOf(handles.autonomy),
+      delegations: stateOf(handles.delegations), holding: stateOf(handles.holding), states: stateOf(handles.states),
+      pending: pending ? { value: /** @type {any} */ (pending.value) || null, error: pending.error, loaded: pending.loaded } : { value: null, error: null, loaded: false },
+      memory,
+    });
+    drawnConsent = out.consent;
+    drawnProfile = out.profile;
+    drawnMemories = out.memories;
+    chatMemories = out.chatMemories;
+    const answer = /** @type {AgentsAnswer | null} */ (stateOf(handles.agents).value);
+    drawnAgent = answer && Array.isArray(answer.agents) ? answer.agents.find((a) => a && a.name === name) || null : null;
+    screen.set({ drawer: out.drawer, dialog: memory.dialog || null, chatMemories: out.chatMemories });
+  }
+
+  /** @param {MountContext} next */
+  function update(next) {
+    ctx = next;
+    hold();
+    draw();
+  }
+
+  update(first);
+
+  return {
+    update,
+    dispose() {
+      release();
+      drawnConsent = null;
+      drawnProfile = null;
+      drawnAgent = null;
+      screen.set({ drawer: null });
+    },
+  };
+}

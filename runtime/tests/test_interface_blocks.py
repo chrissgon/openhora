@@ -19,7 +19,7 @@ import pytest
 
 import standin_tree as st
 from interface_css import css_paths
-from test_interface_floor import FAKE_DOM
+from interface_kit import FAKE_DOM
 
 INTERFACE = st.REPO / "interface"
 BLOCKS = INTERFACE / "js" / "blocks"
@@ -224,6 +224,7 @@ EXPECTED_STATES += [
     "ub-19/narrow", "ub-19/collapsed", "ub-19/inbox-full", "ub-19/list", "ub-19/dragging", "ub-19/card-full", "ub-19/meters-half", "ub-19/feed-half",
     "ub-19/agent-half", "ub-19/city", "ub-19/projects", "ub-19/next", "ub-19/tracked", "ub-19/lan-card", "ub-19/inbox-empty", "ub-19/gate-ended",
     "ub-19/unreachable", "ub-19/keyboard", "ub-19/inbox-loading", "ub-19/not-accepted", "ub-19/replay", "ub-19/gate", "ub-19/landscape",
+    "ub-19/inbox-hosted",
 ]
 EXPECTED_STATES += [  # UB-20, the demo copy frame (runtime/tests/test_interface_blocks_demo_frame.py)
     "ub-20/ribbon", "ub-20/ribbon-reduced", "ub-20/ribbon-focus", "ub-20/phone-ribbon", "ub-20/phone-ribbon-reduced", "ub-20/phone-ribbon-focus",
@@ -273,10 +274,10 @@ def strip_comments(css: str) -> str:
 # --- the namespace and the tokens ------------------------------------------------------------------------------------------------
 
 
-def test_the_blocks_stylesheet_is_linked_last_before_the_scene():
-    assert css_paths()[-1].name == "blocks.css"
+def test_the_blocks_stylesheet_is_linked_last_before_the_screens():
+    assert [p.name for p in css_paths()][-2:] == ["blocks.css", "screens.css"]
     html = (INTERFACE / "index.html").read_text(encoding="utf-8")
-    assert html.index('href="./css/office.css"') < html.index('href="./css/blocks.css"') < html.index('href="./scene.css"')
+    assert html.index('href="./css/longform.css"') < html.index('href="./css/blocks.css"') < html.index('href="./css/screens.css"')
 
 
 def test_every_selector_of_the_blocks_stylesheet_is_in_the_namespace():
@@ -301,7 +302,10 @@ def test_every_selector_of_the_blocks_stylesheet_is_in_the_namespace():
 def test_no_other_file_names_a_block_class():
     for path in (INTERFACE / "css").glob("*.css"):
         if path.name != "blocks.css":
-            assert "wb-blk" not in path.read_text(encoding="utf-8"), path.name
+            text = path.read_text(encoding="utf-8")
+            if path.name == "screens.css":   # the screens' frame sets the custom properties a block reads for its placing (--wb-blk-rail-top...), and no class
+                text = re.sub(r"--wb-blk-[a-z-]+", "", text)
+            assert "wb-blk" not in text, path.name
     for path in (INTERFACE / "js").rglob("*.js"):
         if BLOCKS not in path.parents:
             assert "wb-blk" not in path.read_text(encoding="utf-8"), str(path)
@@ -491,7 +495,6 @@ def test_the_gallery_data_is_fictional():
 
 # A browser's querySelectorAll returns a NodeList and .children an HTMLCollection: neither has find, map, filter, some, every or reduce
 # (an HTMLCollection has no forEach either), while the fake DOM returns arrays, so a direct call passes the tests and throws in a browser.
-# The files under js/scene walk three.js objects, whose children are arrays, so only querySelectorAll is checked there.
 LIST_CALL = r"\s*\.\s*(find|findIndex|findLast|map|filter|some|every|reduce|reduceRight|flatMap|includes|indexOf|slice|at|{extra})\s*\("
 SELECTED = re.compile(r"querySelectorAll\((?:[^()]|\([^()]*\))*\)" + LIST_CALL.format(extra="__none__"))
 CHILDREN = re.compile(r"\.children" + LIST_CALL.format(extra="forEach"))
@@ -501,8 +504,7 @@ def test_no_array_method_is_called_on_a_node_list():
     found = []
     for path in sorted([*(INTERFACE / "js").rglob("*.js"), *DEMO.rglob("*.js")]):
         text = path.read_text(encoding="utf-8")
-        rules = [SELECTED] if "scene" in path.relative_to(INTERFACE).parts else [SELECTED, CHILDREN]
-        for rule in rules:
+        for rule in (SELECTED, CHILDREN):
             for match in rule.finditer(text):
                 found.append(f"{path.relative_to(INTERFACE)}:{text.count(chr(10), 0, match.start()) + 1}: {match.group(0)}")
     assert not found, "spread the list or use Array.from before an array method:\n" + "\n".join(found)

@@ -611,3 +611,68 @@ def test_a_name_leaves_out_the_parts_not_given_and_says_the_repeat(tmp_path):
     assert o["repeat"] == "10:12, Ada, Engineering: done, 3 identical lines", "the folded count reaches a screen reader through the row's name"
     assert o["once"] == "10:12, Ada, Engineering: done"
     assert o["marqueeNoArea"] == "Newest line: Ada, writing" and o["marqueeSummary"] == "Newest line: Decisions"
+
+
+COLUMN_ALONE = r"""
+import "@FAKE@";
+import { createFeed, createFeedColumn } from "@JS@/blocks/feed.js";
+import { FEED, TEAM } from "@DEMO@/gallery-feed.js";
+const said = [];
+const none = () => {};
+const col = createFeedColumn({ onDay: (d) => said.push(["day", d]), onSearch: none, onOpenLine: (id) => said.push(["line", id]), onBackToToday: () => said.push(["today"]),
+  onRetry: () => said.push(["retry"]), onCopy: (c) => said.push(["copy", c]) });
+const ready = { state: "ready", days: FEED.days, day: "today", heading: "Today", lines: FEED.lines };
+col.set(ready);
+const out = { cls: col.el.attrs.class, role: col.el.attrs.role, name: col.el.attrs["aria-label"], lines: col.el.querySelectorAll(".wb-blk-feed-line").length,
+  tools: col.el.children[0] === col.tools.el };
+col.el.querySelectorAll(".wb-blk-feed-line")[0].click();
+col.set({ ...ready, state: "error", lines: [] });
+const alert = col.el.querySelectorAll("[role=alert]")[0];
+col.set({ ...ready, state: "error", lines: [] });
+out.kept = col.el.querySelectorAll("[role=alert]")[0] === alert;
+col.el.querySelectorAll("button").filter((b) => b.textContent === "Try again")[0].click();
+col.set({ ...ready, day: FEED.days[1].value, lines: [] });
+col.el.querySelectorAll("button").filter((b) => b.textContent === "Back to today")[0].click();
+col.set({ ...ready, notAccepted: { command: "openhora accept" } });
+col.el.querySelectorAll("button").filter((b) => b.textContent === "Copy")[0].click();
+out.said = said;
+// the panel holds the same column: its Feed region is the column's markup
+const f = createFeed({ onTab: none, onJumpNew: none, onHandle: none, onDay: none, onSearch: none, onOpenLine: none, onBackToToday: none, onRetry: none, onCopy: none,
+  onErase: none, onSend: none, agentHref: (a) => `#${a}` });
+f.set({ view: "open", tab: "feed", newCount: 0, feed: ready, team: { items: TEAM.items } });
+const region = f.el.querySelectorAll("[role=region]").filter((r) => r.attrs["aria-label"] === "Feed")[0];
+out.panelCls = region.attrs.class;
+out.panelLines = region.querySelectorAll(".wb-blk-feed-line").length;
+console.log(JSON.stringify(out));
+"""
+
+
+@needs_node
+def test_the_feed_column_is_made_alone_with_its_states_and_the_panel_holds_the_same(tmp_path):
+    o = run_node(tmp_path, COLUMN_ALONE.replace("@DEMO@", DEMO.as_uri()))
+    assert o["cls"] == "wb-blk-feed-col wb-blk-feedcol", "the column keeps the container its two-row phone layout reads"
+    assert o["role"] == "region" and o["name"] == "Feed" and o["tools"] and o["lines"] > 0
+    assert o["kept"], "the read failure's alert is one node across redraws"
+    assert o["said"][0][0] == "line" and o["said"][1:] == [["retry"], ["today"], ["copy", "openhora accept"]]
+    assert o["panelCls"] == o["cls"] and o["panelLines"] == o["lines"], "the panel's Feed column is the same block"
+
+
+TEAM_HEAD = r"""
+import "@FAKE@";
+import { createTeam } from "@JS@/blocks/team.js";
+const said = [];
+const handlers = { onErase: () => said.push("erase"), onSend() {}, agentHref: () => "#" };
+const plain = createTeam(handlers);
+const bare = createTeam(handlers, { head: false });
+bare.erase.click();
+console.log(JSON.stringify({ plain: plain.el.children.map((c) => c.attrs.class), bare: bare.el.children.map((c) => c.attrs.class),
+  plainErase: plain.el.contains(plain.erase), bareErase: bare.el.contains(bare.erase), label: bare.erase.attrs["aria-label"], said }));
+"""
+
+
+@needs_node
+def test_the_team_column_may_leave_out_its_head_and_hands_its_erase_control_over(tmp_path):
+    o = run_node(tmp_path, TEAM_HEAD)
+    assert o["plain"][0] == "wb-blk-feed-tools wb-blk-team-head" and o["plainErase"], "without options the head is drawn as before"
+    assert "wb-blk-feed-tools wb-blk-team-head" not in o["bare"] and not o["bareErase"], "head: false draws no head row (s7-p, R2-5)"
+    assert o["label"] == "Erase the team channel" and o["said"] == ["erase"], "the caller places the erase control, which still calls onErase"

@@ -9,7 +9,7 @@ from __future__ import annotations
 import re
 
 import standin_tree as st
-from test_interface_lobby import INTERFACE, needs_node, run_node  # noqa: F401  (the Node runner and the fake document the Lobby's tests use)
+from interface_kit import INTERFACE, needs_node, run_lobby_node as run_node  # noqa: F401  (the Node runner and the fake document the Lobby's tests use)
 
 service = st.load("service")
 operations = st.load("operations")
@@ -51,7 +51,7 @@ def test_the_service_has_a_route_for_each_and_the_rows_are_the_pages_to_call_and
 
 SECTION = r"""
 import { byClass, click, textOf } from "@FAKE@";
-import { createAttachments, sizeWords, fromWords, becomesWords, decidedWords, HEAD, LEAD } from "@JS@/views/lobby-attachments.js";
+import { createAttachments, sizeWords, fromWords, becomesWords, decidedWords, HEAD, LEAD } from "@JS@/longform/lobby-attachments.js";
 const settle = async () => { for (let i = 0; i < 10; i++) await new Promise((r) => setTimeout(r, 0)); };
 const tag = (root, name) => [...root.walk()].filter((n) => n.tagName === name.toUpperCase());
 const labelled = (root, text) => tag(root, "button").find((b) => textOf(b) === text);
@@ -138,14 +138,15 @@ def test_the_section_lists_the_held_files_adds_or_discards_one_and_shows_a_refus
 
 
 def test_the_module_is_text_only_stores_nothing_and_loads_nothing_from_another_host():
-    source = (INTERFACE / "js" / "views" / "lobby-attachments.js").read_text(encoding="utf-8")
+    source = (INTERFACE / "js" / "longform" / "lobby-attachments.js").read_text(encoding="utf-8")
     assert not re.search(r"innerHTML|outerHTML|insertAdjacentHTML|document\.write|localStorage|sessionStorage|\.style\b|https?://", source)
     assert "permissions.js" in source and re.search(r"\bmay\(", source)
     assert "attachmentAdd" in source and "attachmentDiscard" in source
 
 
-def test_the_demo_has_no_messaging_app_so_it_lists_nothing_and_refuses_the_writes():
-    reads = (INTERFACE / "demo" / "world-reads.js").read_text(encoding="utf-8")
-    world = (INTERFACE / "demo" / "world.js").read_text(encoding="utf-8")
-    assert "export function attachments()" in reads and 'case "attachments": return get(reads.attachments());' in world
-    assert 'parts[0] === "attachments") throw notInDemo(' in world
+def test_the_demo_does_not_carry_the_held_files_so_their_routes_answer_not_mocked():
+    # the held files are a long-form panel: it opens on the running service, never in the demo (connections-control decision 28), so the demo's
+    # world answers every route of theirs 404 not_mocked, whatever the method (runtime/tests/test_interface_demo.py runs it)
+    world = (INTERFACE / "js" / "mocks" / "world.js").read_text(encoding="utf-8")
+    assert '"attachments"' in re.search(r"const LONG_FORMS = new Set\(\[(.*?)\]\)", world).group(1)
+    assert "if (LONG_FORMS.has(parts[0])) throw notMocked();" in world

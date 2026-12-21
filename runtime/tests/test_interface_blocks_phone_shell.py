@@ -21,13 +21,18 @@ RULES = [
     ".wb-blk-pspend-btn > .wb-blk-meter-track", ".wb-blk-ptop", ".wb-blk-pnotice", ".wb-blk-pcommand", ".wb-blk-pcommand-code", ".wb-blk-pcopy",
     ".wb-blk-pdrawer", ".wb-blk-pdrawer > *", ".wb-blk-prail", ".wb-blk-pzoom", ".wb-blk-pzoom .pui-btn", ".wb-blk-pzoom .pui-btn::before",
     ".wb-blk-ptoasts", ".wb-blk-ptoasts > *", ".wb-blk-psheet", ".wb-blk-psheet.is-half", ".wb-blk-psheet.is-full", ".wb-blk-psheet.is-drag",
-    ".wb-blk-grip", ".wb-blk-grip::before", ".wb-blk-grip-bar", ".wb-blk-psheet-line", ".wb-blk-psheet-body", ".wb-blk-psheet-body > *",
+    ".wb-blk-grip", ".wb-blk-grip::before", ".wb-blk-grip-bar", ".wb-blk-psheet-line", ".wb-blk-psheet-line .wb-blk-feed", ".wb-blk-psheet-line .wb-blk-feed-handle", ".wb-blk-psheet-line .wb-blk-feed-head",
+    ".wb-blk-psheet-line .wb-blk-feed-head > .wb-blk-feed-tabs", ".wb-blk-psheet-line .wb-blk-feed-head > .wb-blk-marquee", ".wb-blk-psheet-body", ".wb-blk-psheet-body > *", ".wb-blk-psheet-body .pui-card-header", ".wb-blk-psheet-body .wb-blk-pl-acts > .pui-btn",
     ".wb-blk-pmeters", ".wb-blk-pmeters-body",
     ".wb-blk-phone.is-sheet-full .wb-blk-pspend, .wb-blk-phone.is-sheet-full .wb-blk-pzoom, .wb-blk-phone.is-sheet-full .wb-blk-ptoasts, .wb-blk-phone.is-sheet-full .wb-blk-prail",
     ".wb-blk-phone.is-dragging .wb-blk-pzoom, .wb-blk-phone.is-dragging .wb-blk-prail",
     ".wb-blk-phone.is-dim .wb-blk-pworld, .wb-blk-phone.is-dim .wb-blk-pspend, .wb-blk-phone.is-dim .wb-blk-psheet, .wb-blk-phone.is-dim .wb-blk-pzoom, .wb-blk-phone.is-dim .wb-blk-prail",
     ".wb-blk-pgate", ".wb-blk-pgate > *",
     ".wb-blk-phone input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]), .wb-blk-phone textarea, .wb-blk-phone select",
+    ".wb-blk-phone .pui-input:not(textarea), .wb-blk-phone .wb-blk-select-sm, .wb-blk-phone .wb-blk-pg, .wb-blk-phone .wb-blk-rp-back-sm, .wb-blk-phone .wb-blk-copy, "
+    ".wb-blk-phone .wb-blk-au-copy, .wb-blk-phone .wb-blk-gd-copy, .wb-blk-phone .wb-blk-pl-copy, .wb-blk-phone .wb-blk-tk-copy",
+    ".wb-blk-phone .wb-blk-select-sm", ".wb-blk-phone .wb-blk-pg",
+    ".wb-blk-phone .wb-blk-icon-sm, .wb-blk-phone .wb-blk-tdisc, .wb-blk-phone .wb-blk-agd-send, .wb-blk-phone .wb-blk-tcomp .wb-blk-tcomp-send",
 ]
 
 
@@ -195,7 +200,7 @@ import "@FAKE@";
 import { createPhoneBar } from "@JS@/blocks/phone-bar.js";
 const calls = [];
 const on = (k) => (...a) => calls.push([k, ...a]);
-const b = createPhoneBar({ onHelp: on("help"), onSettings: on("settings"), onFit: on("fit"), onNext: on("next"), onChoose: on("choose"), onAdd: on("add"), onLeave: on("leave"),
+const b = createPhoneBar({ onHelp: on("help"), onSettings: on("settings"), onNext: on("next"), onChoose: on("choose"), onAdd: on("add"), onLeave: on("leave"),
   onList: on("list"), onFeed: on("feed"), onInbox: on("inbox") });
 const P = [{ id: "northwind-site", name: "Northwind site" }, { id: "harbor-app", name: "Harbor app" }, { id: "atlas-docs", name: "Atlas docs" }];
 const d = (n) => ({ tag: n.tagName, cls: n.attrs.class, label: n.attrs["aria-label"] || null, title: n.attrs.title || null, expanded: n.attrs["aria-expanded"] || null,
@@ -207,7 +212,7 @@ const keep = b.buttons.list;
 for (const n of b.el.children.filter((n) => n.tagName === "BUTTON" && n !== b.buttons.name)) n.click();
 b.set({ projects: P.slice(0, 1), selected: "northwind-site", inbox: { state: "ready", count: 0 }, listOpen: true });
 const one = b.el.children.filter((n) => n.tagName === "BUTTON").map(d);
-const kept = b.buttons.list === b.el.children[4] && keep.dropped === undefined;
+const kept = b.buttons.list === b.el.children[3] && keep.dropped === undefined;
 b.set({ projects: P, selected: "northwind-site", inbox: { state: "loading", count: 0 } });
 const loading = d(b.buttons.inbox);
 // the list of projects: it opens from the name, the chosen project ticked, Add and Leave at its foot, the listbox's keys
@@ -228,8 +233,8 @@ b.buttons.name.click(); b.list.children[1].children[0].click(); b.list.children[
 console.log(JSON.stringify({ root, three, one, kept, loading, before, opened, at, chosen, escaped, calls }));
 """
 
-LABELS = ["Help", "Settings", "Fit the world", "Go to the next project", None, "Show the list", "Show the feed", "Waiting for you, 4 decisions"]
-GLYPHS = ["circle-help", "settings", "maximize", "arrow-left-right", "chevron-down", "list", "message-square", "inbox"]
+LABELS = ["Help", "Settings", "Go to the next project", None, "Show the list", "Show the feed", "Waiting for you, 4 decisions"]
+GLYPHS = ["circle-help", "settings", "arrow-left-right", "chevron-down", "list", "message-square", "inbox"]
 
 
 @needs_node
@@ -237,23 +242,25 @@ def test_the_icon_bar_its_order_names_and_states(tmp_path):
     o = run_node(tmp_path, BAR)
     assert o["root"] == {"cls": "wb-blk wb-blk-panel wb-blk-pbar", "role": "group", "label": "Icon bar"}
     three = o["three"]
-    # left to right: help, settings, fit, the swap button, the name, the list, the feed, the inbox at the right end; the focus order is the order seen
+    # left to right: help, settings, the swap button, the name, the list, the feed, the inbox at the right end; the focus order is the order seen. Fit is not in
+    # the bar: it always stands with zoom in and zoom out (maintainer, 2026-12-20)
     assert [b["label"] for b in three] == LABELS
-    assert [b["title"] for b in three] == [*LABELS[:4], "Northwind site", *LABELS[5:]]
+    assert "Fit the world" not in [b["title"] for b in three] and not any("wb-icon-maximize" in " ".join(b["icon"]) for b in three)
+    assert [b["title"] for b in three] == [*LABELS[:3], "Northwind site", *LABELS[4:]]
     assert [b["icon"][0].split()[1] for b in three[:-1]] == [f"wb-icon-{g}" for g in GLYPHS[:-1]]
     assert all(b["tabindex"] is None for b in three)
     assert three[1]["popup"] == "dialog" and three[1]["expanded"] == "false"
-    assert three[4]["text"] == "Northwind site" and three[4]["popup"] == "listbox" and three[4]["cls"] == "pui-btn pui-outline pui-surface wb-blk-pname"
-    assert three[5]["expanded"] == "false" and three[6]["expanded"] is None
-    assert all(b["cls"] == "pui-btn pui-outline pui-surface wb-blk-icon-btn" for i, b in enumerate(three[:7]) if i != 4)
-    assert three[7]["cls"] == "pui-btn pui-link pui-muted wb-blk-inbox" and three[7]["text"] == "4"
+    assert three[3]["text"] == "Northwind site" and three[3]["popup"] == "listbox" and three[3]["cls"] == "pui-btn pui-outline pui-surface wb-blk-pname"
+    assert three[4]["expanded"] == "false" and three[5]["expanded"] is None
+    assert all(b["cls"] == "pui-btn pui-outline pui-surface wb-blk-icon-btn" for i, b in enumerate(three[:6]) if i != 3)
+    assert three[6]["cls"] == "pui-btn pui-link pui-muted wb-blk-inbox" and three[6]["text"] == "4"
     # one project: no swap button; the name still opens the list; nothing waits: the plain inbox icon
-    assert [b["label"] for b in o["one"]] == [*LABELS[:3], None, *LABELS[5:7], "Waiting for you, nothing waits"]
-    assert o["one"][3]["text"] == "Northwind site" and o["one"][3]["popup"] == "listbox"
-    assert o["one"][4]["expanded"] == "true" and o["one"][6]["text"] == ""
+    assert [b["label"] for b in o["one"]] == [*LABELS[:2], None, *LABELS[4:6], "Waiting for you, nothing waits"]
+    assert o["one"][2]["text"] == "Northwind site" and o["one"][2]["popup"] == "listbox"
+    assert o["one"][3]["expanded"] == "true" and o["one"][5]["text"] == ""
     assert o["kept"], "a re-render keeps the buttons in place"
     assert o["loading"]["label"] == "Waiting for you, loading" and o["loading"]["text"] == ""
-    assert [c[0] for c in o["calls"][:7]] == ["help", "settings", "fit", "next", "list", "feed", "inbox"]
+    assert [c[0] for c in o["calls"][:6]] == ["help", "settings", "next", "list", "feed", "inbox"]
 
 
 @needs_node
@@ -393,9 +400,10 @@ def test_the_shell_its_places_full_and_its_notices(tmp_path):
     assert [p[1] for p in o["empty"]] == [False, False, False, True, True, True, False, True], "an empty place is hidden"
     assert [p[2] for p in o["filled"]][3:6] == ["follow", "drawer", "rail"] and o["filled"][0][2] == "world" and o["filled"][7][2] == "toast"
     assert o["drawerGone"] is True
-    # the phone's zoom: zoom out and zoom in only; fit is in the icon bar and there is no edit control
-    assert o["zoom"] == {"role": "group", "label": "World controls", "buttons": [["Zoom out", "Zoom out", "wb-icon wb-icon-zoom-out wb-i16"], ["Zoom in", "Zoom in", "wb-icon wb-icon-zoom-in wb-i16"]]}
-    assert o["table"] == ["Zoom out", "Zoom in"]
+    # the phone's world controls in the computer's order: zoom out, zoom in and fit (fit always stands with the zoom buttons, maintainer 2026-12-20); no edit control
+    assert o["zoom"] == {"role": "group", "label": "World controls", "buttons": [["Zoom out", "Zoom out", "wb-icon wb-icon-zoom-out wb-i16"], ["Zoom in", "Zoom in", "wb-icon wb-icon-zoom-in wb-i16"],
+                                                                            ["Fit the world", "Fit the world", "wb-icon wb-icon-maximize wb-i16"]]}
+    assert o["table"] == ["Zoom out", "Zoom in", "Fit the world"]
     # at full: the world, the spend row, the follow bar, the agents' row, the zoom and the toasts are inert; the icon bar and the list drawer are not
     assert "is-sheet-full" in o["full"]["cls"]
     assert o["full"]["inert"] == [True, False, True, True, False, True, True, True]
@@ -410,7 +418,8 @@ def test_the_shell_its_places_full_and_its_notices(tmp_path):
     assert o["notAccepted"]["copy"] == ["Copy", "Copy: accept the configuration"]
     assert ["copy", "openhora accept-config --project northwind-site"] in o["calls"]
     assert "is-dim" not in o["after"]["cls"] and o["after"]["top"] == "follow", "without a notice the follow bar is back"
-    assert ["out"] in o["calls"] and ["in"] in o["calls"]
+    assert ["out"] in o["calls"] and ["in"] in o["calls"] and ["fit"] in o["calls"]
+    assert [c[0] for c in o["calls"]][:3] == ["out", "in", "fit"], "each button calls its own handler, in the order seen"
     assert o["gate"] == {"cls": "wb-blk wb-blk-phone wb-blk-pgate", "role": "group", "label": "Entry gate", "text": "pairing"}
 
 
@@ -421,7 +430,7 @@ STATES = [
     "ub-19/spend-limit", "ub-19/follow", "ub-19/toast", "ub-19/line", "ub-19/line-still", "ub-19/line-focus", "ub-19/zoom", "ub-19/narrow", "ub-19/collapsed",
     "ub-19/inbox-full", "ub-19/list", "ub-19/dragging", "ub-19/card-full", "ub-19/meters-half", "ub-19/feed-half", "ub-19/agent-half", "ub-19/city",
     "ub-19/projects", "ub-19/next", "ub-19/tracked", "ub-19/lan-card", "ub-19/inbox-empty", "ub-19/gate-ended", "ub-19/unreachable", "ub-19/keyboard",
-    "ub-19/inbox-loading", "ub-19/not-accepted", "ub-19/replay", "ub-19/gate", "ub-19/landscape",
+    "ub-19/inbox-loading", "ub-19/not-accepted", "ub-19/replay", "ub-19/gate", "ub-19/landscape", "ub-19/inbox-hosted",
 ]
 
 # the region each frame's sheet carries and its handle's name, as the boards draw them
@@ -430,6 +439,7 @@ REGIONS = {
     "ub-19/card-full": ("Decision of Bruno, full", "full"), "ub-19/meters-half": ("Spend today, half", "half"), "ub-19/feed-half": ("Feed, half", "half"),
     "ub-19/agent-half": ("Ada, agent drawer, half", "half"), "ub-19/keyboard": ("Ada, agent drawer, Chat, full", "full"), "ub-19/replay": ("Replay, one line", "collapsed"),
     "ub-19/inbox-empty": ("Waiting for you, full", "full"), "ub-19/inbox-loading": ("Waiting for you, full", "full"), "ub-19/lan-card": ("Decision of Bruno, full", "full"),
+    "ub-19/inbox-hosted": ("Waiting for you, full", "full"),
 }
 INBOX = {"ub-19/tracked": "Waiting for you, 5 decisions", "ub-19/inbox-empty": "Waiting for you, nothing waits", "ub-19/inbox-loading": "Waiting for you, loading",
          "ub-19/bar-nothing-waits": "Waiting for you, nothing waits", "ub-19/bar-inbox-loading": "Waiting for you, loading", "ub-19/collapsed": "Waiting for you, 4 decisions"}
@@ -487,8 +497,12 @@ def test_the_gallery_draws_every_state_of_the_boards(tmp_path):
         assert cells["ub-19/gate"]["phone"] == "wb-blk wb-blk-phone wb-blk-pgate" and cells["ub-19/gate-ended"]["phone"] == "wb-blk wb-blk-phone wb-blk-pgate"
         # the inbox at full is UB-02's drawer itself, its first decision expanded with "Approve this content"
         assert "Approve this content" in cells["ub-19/inbox-full"]["text"] and "Nothing waits for you." in cells["ub-19/inbox-empty"]["text"]
+        # the live page's inbox: the decision card it hosts stands in the expanded slot, and the drawer draws no answer button of its own there (H-1)
+        hosted = cells["ub-19/inbox-hosted"]
+        assert "UB-15 · the decision card of the expanded decision" in hosted["text"] and "Approve this content" not in hosted["text"]
+        assert "Which plans go on the pricing page?" in hosted["text"], "the other decisions stay rows"
         # the parts other blocks build are labelled slots, and the board's open question shows as one
-        assert cells["ub-19/narrow"]["text"].startswith("NEEDS-USER: what the icon bar keeps below 344 px (phone OPEN-26)")
+        assert cells["ub-19/narrow"]["text"].startswith("NEEDS-USER: what the icon bar keeps below 304 px (phone OPEN-26)")
         assert cells["ub-19/card-full"]["slots"] >= 1 and cells["ub-19/list"]["slots"] >= 1
         assert cells["ub-19/collapsed"]["caption"].startswith("SCREEN-26, the default: the sheet collapsed.")
 
@@ -543,7 +557,7 @@ s.setPosition("half");
 fire(s.el, "keydown", { key: "Escape" });
 out.escapeFeed = closes.length;
 // the phone's list of projects: Tab goes round the projects, Add and Leave and closes nothing; Escape on Add closes it; a click outside closes it
-const b = createPhoneBar({ onHelp() {}, onSettings() {}, onFit() {}, onNext() {}, onChoose() {}, onAdd() {}, onLeave() {}, onList() {}, onFeed() {}, onInbox() {} });
+const b = createPhoneBar({ onHelp() {}, onSettings() {}, onNext() {}, onChoose() {}, onAdd() {}, onLeave() {}, onList() {}, onFeed() {}, onInbox() {} });
 b.set({ projects: [{ id: "northwind-site", name: "Northwind site" }, { id: "harbor-app", name: "Harbor app" }], selected: "northwind-site", inbox: { state: "ready", count: 0 } });
 b.buttons.name.click();
 const box = b.list.children[0];
@@ -564,7 +578,7 @@ fire(document, "click", { target: b.buttons.name });
 out.onName = b.isListOpen();
 fire(document, "click", { target: b.buttons.help });
 out.outside = { open: b.isListOpen(), expanded: b.buttons.name.attrs["aria-expanded"] };
-const still = createPhoneBar({ onHelp() {}, onSettings() {}, onFit() {}, onNext() {}, onChoose() {}, onAdd() {}, onLeave() {}, onList() {}, onFeed() {}, onInbox() {}, outsideClose: false });
+const still = createPhoneBar({ onHelp() {}, onSettings() {}, onNext() {}, onChoose() {}, onAdd() {}, onLeave() {}, onList() {}, onFeed() {}, onInbox() {}, outsideClose: false });
 still.set({ projects: [{ id: "northwind-site", name: "Northwind site" }], selected: "northwind-site", inbox: { state: "ready", count: 0 } });
 still.openList();
 fire(document, "click", { target: still.buttons.help });
@@ -587,3 +601,99 @@ def test_after_a_review_drags_closes_and_the_list_of_projects(tmp_path):
     assert o["outside"] == {"open": False, "expanded": "false"}
     assert o["still"] is True, "a static display passes outsideClose: false"
     assert rule(".wb-blk-psheet-line")["touch-action"] == "none", "a drag from the line is the sheet's, not a pan of the page"
+
+
+def test_the_sheets_one_line_puts_the_newest_line_on_its_own_row_under_the_tabs():
+    # boards s23-p, s25-p and s27-p: "Feed Team Replay 3 new" on one row and the whole newest line on the row under it (openhora-bridge.css 2580-2582)
+    head = rule(".wb-blk-psheet-line .wb-blk-feed-head")
+    assert head["flex-wrap"] == "wrap" and head["height"] == "auto" and head["row-gap"] == "0"
+    assert rule(".wb-blk-psheet-line .wb-blk-feed-head > .wb-blk-marquee") == {"flex": "0 0 100%", "order": "3", "padding-bottom": "8px"}
+    assert head["padding-bottom"] == "0", "with no newest line the active tab's underline sits on the sheet's bottom edge"
+
+
+def test_the_sheets_line_is_one_container_with_the_sheets_grip_alone():
+    # board s3-p: the line is one card (wb-feed wb-sheet) whose grip is its only handle; the feed block's own card and its chevron handle do not stand in it
+    assert rule(".wb-blk-psheet-line .wb-blk-feed") == {"border": "0", "border-radius": "0", "box-shadow": "none", "background-color": "transparent"}
+    assert rule(".wb-blk-psheet-line .wb-blk-feed-handle") == {"display": "none"}
+
+
+def test_every_one_line_control_of_the_phone_is_one_control_high():
+    # the maintainer, 2026-12-20: on the phone every field and button is the standard height, 36 px, the fields keeping their 16 px text; the computer's
+    # compact controls (28 px copy buttons, pagination and small select, the 24 px close, the 32 px send) take it, and an icon-only one is 36 px square
+    lines = [ln.split(" {", 1)[0] for ln in strip_comments(ub19_section()).splitlines() if ln.strip()]
+    tall = next(ln for ln in lines if ln.startswith(".wb-blk-phone .pui-input:not(textarea)"))
+    assert rule(tall) == {"box-sizing": "border-box", "height": "var(--wb-control-h)"}
+    for name in ("select-sm", "pg", "rp-back-sm", "copy", "au-copy", "gd-copy", "pl-copy", "tk-copy"):
+        assert f".wb-blk-phone .wb-blk-{name}" in tall.split(", "), name
+    square = next(ln for ln in lines if ln.startswith(".wb-blk-phone .wb-blk-icon-sm"))
+    assert rule(square) == {"box-sizing": "border-box", "width": "var(--wb-control-h)", "height": "var(--wb-control-h)"}
+    assert rule(".wb-blk-phone .wb-blk-pg") == {"min-width": "var(--wb-control-h)"}
+    assert rule(".wb-blk-phone .wb-blk-select-sm") == {"line-height": "normal"}
+    # the text of a field stays 16 px, so a phone's browser does not zoom into it
+    assert rule(".wb-blk-phone input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]), .wb-blk-phone textarea, .wb-blk-phone select") == {"font-size": "16px"}
+
+
+def test_a_header_in_the_sheet_stands_on_the_sheets_own_ground():
+    # the maintainer, 2026-12-20: on the phone a header such as "Spend today" has no muted band; it is the sheet's ground, as a drawer's header is
+    assert rule(".wb-blk-psheet-body .pui-card-header") == {"background-color": "transparent", "color": "var(--pui-text)"}
+    assert rule(".wb-blk-psheet-line .wb-blk-feed-head > .wb-blk-feed-tabs")["height"] == "calc(var(--wb-control-h) - 2 * var(--pui-border-width))"
+
+
+SHELL_OPTIONS = r"""
+import "@FAKE@";
+import { createPhoneShell } from "@JS@/blocks/phone-shell.js";
+import { createPhoneMeters } from "@JS@/blocks/phone-spend.js";
+const none = () => {};
+const handlers = { onHelp: none, onSettings: none, onFit: none, onNext: none, onChoose: none, onAdd: none, onLeave: none, onList: none, onFeed: none, onInbox: none,
+  onSpend: none, onZoomOut: none, onZoomIn: none, onCopy: none };
+const heard = [];
+const shell = createPhoneShell({ ...handlers, onSheetPosition: (p) => heard.push(p) });
+shell.sheet.open({ el: document.createElement("div"), name: "Guide", kind: "panel" });
+shell.sheet.setPosition("full");
+shell.sheet.close();
+const quiet = createPhoneShell(handlers);
+quiet.sheet.open({ el: document.createElement("div"), name: "Guide", kind: "panel" });
+const credentials = [{ name: "main-key", unit: "usd", usdRecorded: 1.87, usdReserved: 0, runs: 0, limit: 4 }];
+const m = createPhoneMeters({ onClose: none, meterHref: () => "#" });
+m.set(credentials);
+const without = { text: m.el.textContent, kids: m.el.children[1].children.length };
+const rows = m.el.children[1].children[0];
+m.set(credentials, { usdPerMin: 0.04, tokPerMin: 18000 }, 2);
+const body = m.el.children[1];
+const live = { kids: body.children.map((c) => c.attrs.class), rowsKept: body.children[0] === rows, label: body.querySelector(".wb-blk-live").attrs["aria-label"],
+  text: body.children.slice(1).map((c) => c.textContent) };
+m.set(credentials, { usdPerMin: 0.04, tokPerMin: 18000 }, 0);
+const noneNotLive = m.el.children[1].children.length;
+m.set(credentials, null, 3);
+const back = m.el.children[1].children.length;
+console.log(JSON.stringify({ heard, without, live, noneNotLive, back }));
+"""
+
+
+@needs_node
+def test_the_shell_tells_the_sheets_position_and_the_meters_draw_the_live_rate(tmp_path):
+    o = run_node(tmp_path, SHELL_OPTIONS)
+    assert o["heard"] == ["half", "full", "collapsed"], "onSheetPosition, when given, hears every position the sheet moves to"
+    assert o["without"]["kids"] == 1 and "/min" not in o["without"]["text"], "without a live rate the meters are as before"
+    assert o["live"]["kids"] == ["wb-blk-meters", "wb-blk-live-row", "wb-blk-t-small wb-blk-t-muted"] and o["live"]["rowsKept"], \
+        "the live row and the runs not counted live under the rows, as the popover draws them (s26-p-spend)"
+    assert o["live"]["label"].startswith("Live:") and o["live"]["text"] == ["$0.04/min18k tok/min", "2 running runs not counted live"]
+    assert o["noneNotLive"] == 2 and o["back"] == 1, "no not-live line at 0, no live row without a rate"
+
+
+BAR_INBOX = r"""
+import "@FAKE@";
+import { createPhoneBar } from "@JS@/blocks/phone-bar.js";
+const none = () => {};
+const bar = createPhoneBar({ onHelp: none, onSettings: none, onNext: none, onChoose: none, onAdd: none, onLeave: none, onList: none, onFeed: none, onInbox: none });
+const model = { projects: [{ id: "a", name: "Northwind site" }], selected: "a", inbox: { state: "ready", count: 4 } };
+bar.set(model); const plain = bar.buttons.inbox.attrs["aria-expanded"];
+bar.set({ ...model, inboxOpen: true }); const open = bar.buttons.inbox.attrs["aria-expanded"];
+bar.set(model); const again = bar.buttons.inbox.attrs["aria-expanded"];
+console.log(JSON.stringify({ plain, open, again }));
+"""
+
+
+@needs_node
+def test_the_icon_bars_inbox_icon_says_whether_the_inbox_is_open(tmp_path):
+    assert run_node(tmp_path, BAR_INBOX) == {"plain": "false", "open": "true", "again": "false"}, "inboxOpen, as the top bar's (R2-3)"
