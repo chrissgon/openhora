@@ -785,8 +785,7 @@ def test_standard_go(tmp_path):
     repo = brand(tmp_path)
     r = run(repo, task_text(PROFILE_CHANGE, level="standard", skill="none", code=False))
     assert r.returncode == 0
-    assert ("Next: load the skill core-orchestrator and follow its route; at its step 5, read its "
-            "references/needs.md. On a code route, the card's Level: line is this level.") in r.stdout.splitlines()
+    assert ("Next: load the skill core-orchestrator and follow its route; follow its step 5. On a code route, the card's Level: line is this level.") in r.stdout.splitlines()
 
 
 def test_record(tmp_path):
@@ -1454,8 +1453,7 @@ def test_the_go_at_standard_points_to_needs_md_at_step_5(tmp_path):
     r = run(repo, task_text("none", request=ENGAGE_REQ, level="standard", code=False))
     assert r.returncode == 0, r.stdout
     nxt = [l for l in r.stdout.splitlines() if l.startswith("Next:")]
-    assert nxt == ["Next: load the skill core-orchestrator and follow its route; at its step 5, read its "
-                   "references/needs.md. On a code route, the card's Level: line is this level."]
+    assert nxt == ["Next: load the skill core-orchestrator and follow its route; follow its step 5. On a code route, the card's Level: line is this level."]
 
 
 def test_the_go_names_the_plan_for_a_none_form_closest_skill_without_voice(tmp_path):
