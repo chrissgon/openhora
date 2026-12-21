@@ -25,6 +25,8 @@
 // Since API-B4b the decisions go to the service too: answering, releasing and approving a decision
 // (the approval with the hash of the exact content the card drew), retrying a task, ending its waits, a request and its route, and the planning
 // agent's conversation (`say`); the team's and the other agents' threads stay closed until the service has G-32 (`api.threadsOpen`).
+// Since API-B5a the settings that narrow or wait go to the service too: narrowing an agent's mode (Pause included), fixing an agent's model (a model
+// id leaves the configuration not accepted until accept-config in the terminal) and creating a routine as a draft (it fires nothing until approved).
 //
 // Every mock off at once: a test sets OPENHORA_MOCKS=off in its process's environment (or the global OPENHORA_MOCKS to "off") before it imports
 // `api.js`; the runtime's tests do, so the tests of the real routes keep proving the real requests. Nothing a page, a URL or a stored value holds
@@ -74,13 +76,10 @@ export const CHECKED = Object.freeze({ answer: fromWorld, checks: true });
  */
 export const MOCKS = {
   // --- the writes (the shapes of fixtures/*.json) ---
-  routineCreate: WORLD,
   routineChange: WORLD,
   routineApprove: WORLD,
   routineResume: WORLD,
   remind: WORLD,
-  setMode: WORLD,
-  setModel: WORLD,
   giveConsent: WORLD,
   mediaIn: WORLD,
   videoNew: WORLD,

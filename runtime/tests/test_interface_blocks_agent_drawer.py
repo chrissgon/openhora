@@ -333,7 +333,7 @@ const dialogs = {
 };
 const H = { onCopy: () => true, href: () => "#", onSaveProfile: log("save"), onAccept: log("accept"), onReject: log("reject"), onFilter: log("filter"), onEditMemory: log("edit"),
   onEraseMemory: log("erasemem"), onSaveMemory: log("savemem"), onCancelMemory: log("cancelmem"), onEraseChat: log("erasechat"), onEraseAll: log("eraseall"),
-  onMode: log("mode"), onModel: log("model"), onConsent: log("consent") };
+  onMode: log("mode"), onModel: log("model"), onPick: log("pick"), onConsent: log("consent") };
 const items = [{ id: 1, text: "The pricing page shows three plans: Starter, Pro and Team.", date: "24 Nov", source: "chat with Dana", writer: { agent: "Ada" } },
   { id: 2, text: "The prices are listed in pricing-notes.", date: "24 Nov", source: "pricing-notes", writer: { agent: "Ada" }, external: true }, { tomb: "erased on 23 Nov by Dana" }];
 calls.length = 0;
@@ -373,7 +373,11 @@ const settings = { mode: mode.textContent, ended: [mode.querySelector("details")
   group: mode.querySelector("[role]").attrs.role, consent: consent.textContent, radios: consent.querySelectorAll("input").map((i) => [i.attrs["aria-label"], "checked" in i.attrs]),
   auto: modelSection({ fixed: "auto", chosen: "auto", models }, H).textContent, autonomyAuto: autonomySection({ onAuto: true, holders: "The terminal", project: "Northwind site" }, H).textContent,
   noEstimate: autonomySection({ holders: "The terminal", project: "Northwind site" }, H).textContent, calls: calls.slice(), consentDrawn };
-console.log(JSON.stringify({ copied, back, failed, dialogs, memory, profile, fills, settings }));
+calls.length = 0;
+const fixing = modelSection({ fixed: "auto", chosen: "example-model-c", models, fix: { label: "Fix example-model-c", note: "The fix's own sentence." } }, H);
+fixing.querySelectorAll("button").filter((b) => b.textContent === "Fix example-model-c")[0].click();
+const fixDrawn = { text: fixing.textContent, calls: calls.slice(), unfixed: modelSection({ fixed: "auto", chosen: "example-model-c", models }, H).querySelectorAll("button").length };
+console.log(JSON.stringify({ copied, back, failed, dialogs, memory, profile, fills, settings, fixDrawn }));
 """
 
 
@@ -422,7 +426,10 @@ def test_the_command_block_the_dialogs_and_the_sections(tmp_path):
     assert "Consent does not apply to an agent on auto: only proof releases its plans." in s["auto"] and "I consent" not in s["auto"]
     assert s["autonomyAuto"].startswith("Autonomous workConsent does not apply to an agent on auto") and "Open the holders table" in s["autonomyAuto"]
     assert "no estimate yet" in s["noEstimate"] and "give-consent" not in s["noEstimate"]
-    assert s["calls"] == [["mode", "milestones"], ["mode", "supervised"], ["mode", "stopped"], ["consent"], ["model", "auto"]]
+    assert s["calls"] == [["mode", "milestones"], ["mode", "supervised"], ["mode", "stopped"], ["consent"], ["pick", "auto"]]
+    f = o["fixDrawn"]
+    assert "The fix's own sentence." in f["text"] and f["calls"] == [["model", "example-model-c"]], "the Fix press sends the picked row, once"
+    assert f["unfixed"] == 0, "with nothing to fix, the section draws no button"
 
 
 # --- a redraw keeps what the person did -------------------------------------------------------------------------------------------

@@ -220,16 +220,24 @@ export function mount(first) {
           memory.settingsError = null;
           write(() => ctx.api.setMode(project(), name, word), (text) => { memory.settingsError = text; });
         },
+        // a pick only picks (decision D6 of API-B5): the row is drawn picked, with its Fix button, or with the consent's warning; nothing is sent
+        onPick: (id) => {
+          const row = drawnAgent;
+          if (!row) return;
+          memory.chosen = id === fixedRow(row) ? null : id;
+          memory.settingsError = null;
+          draw();
+        },
+        // the Fix press: the one write of a model; a row whose fixing needs the consent is never sent here (the consent is its own write)
         onModel: (id) => {
           const row = drawnAgent;
           if (!row) return;
           const word = modelWord(id);
           const entry = (row.model_commands || []).find((c) => c && c.model === word);
-          memory.chosen = id;
-          memory.settingsError = null;
-          if (entry && entry.consent === true) { draw(); return; }   // drawn with the warning; the consent is its own write
+          if (entry && entry.consent === true) return;
           if (id === fixedRow(row)) { memory.chosen = null; draw(); return; }
           const name = agent();
+          memory.settingsError = null;
           write(async () => { await ctx.api.setModel(project(), name, word); memory.chosen = null; },
             (text) => { memory.chosen = null; memory.settingsError = text; });
         },

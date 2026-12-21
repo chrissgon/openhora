@@ -604,6 +604,33 @@ out.text = body().textContent;
     assert refused in o["text"], "the refusal is said under the mode's line, in the service's words"
 
 
+@needs_node
+def test_picking_a_model_row_sends_nothing_and_only_the_fix_press_sends_it_once(tmp_path):
+    agent = OTHER
+    row = next(a for a in AGENTS["agents"] if a["name"] == agent)
+    target = next(c["model"] for c in row["model_commands"] if c["model"] not in ("auto", "default"))
+    o = drive(tmp_path, r"""
+await tab("Settings");
+const radio = (id) => Array.from(drawer().querySelectorAll("input")).filter((i) => i.attrs["aria-label"] === id)[0];
+const at = mark();
+// the arrow keys move the check through the rows, and each move fires the row's change
+for (const id of ["auto", "default, auto", TARGET]) { (radio(id).listeners.change || []).forEach((fn) => fn({})); await settle(); }
+out.picked = since(at).filter((c) => WRITES.includes(c[0]));
+out.text = body().textContent;
+const press = mark();
+const fix = byText(drawer(), "Fix " + TARGET);
+out.button = fix !== null;
+if (fix) { fix.click(); fix.click(); }
+await settle();
+out.sent = since(press).filter((c) => WRITES.includes(c[0]));
+out.after = byText(drawer(), "Fix " + TARGET) !== null;
+""".replace("TARGET", json.dumps(target)), agent=agent)
+    assert o["picked"] == [], "picking a row, by a click or an arrow key, sends nothing"
+    assert o["button"] and "the project then waits until you accept it in the terminal with accept-config" in o["text"]
+    assert o["sent"] == [["setModel", PID, agent, target]], "the Fix press sends set-model once, with the picked model"
+    assert o["after"] is False, "after the write the fixed row is drawn again, with no button"
+
+
 
 @needs_node
 def test_a_field_with_typed_text_keeps_escape_and_an_empty_one_lets_the_drawer_close(tmp_path):

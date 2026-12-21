@@ -18,11 +18,13 @@ import { BAND_TONES, approvalLine, chainsSentence } from "./agent-model.js";
  * The consent a model choice needs (agents REQ-31, REQ-32): `warning` is the service's own warning, drawn verbatim and never a sentence of the block's, since
  * the consent covers the text the person read; `button` false draws no "I consent" button, only the command (a page that cannot hash the warning it drew).
  * @typedef {{ model: string, command: string, warning: string, button: boolean }} ConsentData
- * @typedef {{ fixed: string, chosen: string, models: ModelRow[], consent?: ConsentData }} ModelData
+ * `fix`, when given, is the explicit press that fixes the picked row (a pick sends nothing): its label and the sentence said beside it.
+ * @typedef {{ label: string, note: string }} FixData
+ * @typedef {{ fixed: string, chosen: string, models: ModelRow[], consent?: ConsentData, fix?: FixData }} ModelData
  * @typedef {{ onAuto?: boolean, estimate?: { cost: string, prices: string, reviewer: string, tiebreaker: string, rounds: number, skills: string, command: string },
  *   peer?: { on: boolean, command: string }, holders: string, project: string, estimateNote?: string }} AutonomyData
  * `estimateNote`, when given, is said in place of "no estimate yet" (the estimate's read failed or is under way).
- * @typedef {{ onMode: (mode: string) => void, onModel: (id: string) => void, onConsent: () => void, onCopy: (text: string) => boolean | Promise<boolean>, href: HrefOf }} SettingsHandlers
+ * @typedef {{ onMode: (mode: string) => void, onModel: (id: string) => void, onPick?: (id: string) => void, onConsent: () => void, onCopy: (text: string) => boolean | Promise<boolean>, href: HrefOf }} SettingsHandlers
  */
 
 /** The fixed warning of Autonomous work (agents REQ-44). */
@@ -80,7 +82,7 @@ export function modelSection(model, handlers) {
   /** @param {string} id @param {HTMLElement | null} mark @param {HTMLElement | null} sub */
   const row = (id, mark, sub) => {
     const radio = h("input", { class: "pui-radio", type: "radio", name: group, "aria-label": id, checked: model.chosen === id });
-    radio.addEventListener("change", () => handlers.onModel(id));
+    radio.addEventListener("change", () => { if (handlers.onPick) handlers.onPick(id); });   // a pick, by a click or an arrow key, only picks: the Fix press writes
     return h("label", { class: "wb-blk-agd-row wb-blk-agd-model" }, radio,
       h("span", { class: "wb-blk-agd-model-line" }, h("span", { class: "wb-blk-t-code wb-blk-row-title", title: id, text: id }), mark),
       sub ? h("span", { class: "wb-blk-t-small wb-blk-t-muted wb-blk-agd-model-sub" }, sub) : null);
@@ -95,6 +97,11 @@ export function modelSection(model, handlers) {
   ];
   /** @type {HTMLElement[]} */
   const parts = [kv([["Fixed model", model.fixed, true]]), h("div", { class: "wb-blk-agd-models", role: "radiogroup", "aria-label": "Model" }, ...rows)];
+  if (model.fix) {
+    const fix = h("button", { class: "pui-btn pui-solid pui-theme wb-blk-agd-wide", type: "button", text: model.fix.label });
+    fix.addEventListener("click", () => handlers.onModel(model.chosen));
+    parts.push(muted(model.fix.note), fix);
+  }
   if (model.chosen === "auto") parts.push(muted("Consent does not apply to an agent on auto: only proof releases its plans."));
   else if (model.consent) {
     parts.push(note("warn", model.consent.warning));

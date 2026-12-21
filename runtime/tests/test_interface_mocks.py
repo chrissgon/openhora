@@ -83,7 +83,9 @@ LIVE_FILES = {"sourceAdd", "sourceImport", "sourceRefresh", "attachmentAdd", "at
 LIVE_STOPS = {"reject", "cancel", "stopTask"}
 # API-B4b: the decisions that start work (answer, release, approve, retry, go-ahead, a request and its route, the planning agent's conversation).
 LIVE_DECISIONS = {"answer", "release", "approve", "retry", "goAhead", "route", "request", "say"}
-LIVE = LIVE_READS | set(GAPS) | LIVE_WRITES | LIVE_FILES | LIVE_STOPS | LIVE_DECISIONS
+# API-B5a: the settings that narrow or wait (a mode narrowed, a model fixed, a routine created as a draft); none releases work by itself.
+LIVE_SETTINGS = {"setMode", "setModel", "routineCreate"}
+LIVE = LIVE_READS | set(GAPS) | LIVE_WRITES | LIVE_FILES | LIVE_STOPS | LIVE_DECISIONS | LIVE_SETTINGS
 P, H, A = "3f9a1c07d2b4", "a84e6b2f0c19", "5c27d90e81fa"     # the dataset's three projects (js/mocks/content.js)
 
 # How each function is called in the runs below (JavaScript, `api` the client). A function of a long-form panel's video or audio route is called too:
@@ -551,13 +553,13 @@ out.noWords = await take(() => api.feedSearch('{P}', '  '));
 
 
 def test_the_batches_live_set_is_the_reads_the_gaps_and_the_writes_so_far():
-    assert len(LIVE_READS) == 40 and len(GAPS) == 48 and len(LIVE_WRITES) == 12 and len(LIVE_FILES) == 7 and len(LIVE_STOPS) == 3 and len(LIVE_DECISIONS) == 8 and len(LIVE) == 118
+    assert len(LIVE_READS) == 40 and len(GAPS) == 48 and len(LIVE_WRITES) == 12 and len(LIVE_FILES) == 7 and len(LIVE_STOPS) == 3 and len(LIVE_DECISIONS) == 8 and len(LIVE_SETTINGS) == 3 and len(LIVE) == 121
     source = CLIENT.read_text(encoding="utf-8")
     for name in LIVE_READS:
         body = source[source.index(f"function {name}("):]
         body = body[:body.index("\n}\n")]
         assert 'send("GET"' in body or "send('GET'" in body, f"{name} is a read"
-    for name in LIVE_WRITES | LIVE_FILES | LIVE_STOPS | LIVE_DECISIONS:
+    for name in LIVE_WRITES | LIVE_FILES | LIVE_STOPS | LIVE_DECISIONS | LIVE_SETTINGS:
         body = source[source.index(f"function {name}("):]
         body = body[:body.index("\n}\n")]
         assert 'send("POST"' in body, f"{name} is a write"
@@ -650,4 +652,12 @@ def test_the_decisions_send_only_what_their_route_takes(tmp_path):
     # `say` goes with the planning agent's shape: the service's `say` takes only `text`; `{conversation}` is G-32 and is sent only while threadsOpen
     calls = {name: CALLS[name] for name in LIVE_DECISIONS}
     calls["say"] = f"api.say('{P}', 'Write the FAQ page')"
+    sent_matches_routes(tmp_path, calls)
+
+
+@needs_node
+def test_the_settings_send_only_what_their_route_takes(tmp_path):
+    # routineCreate goes with the fields the page's form sends (models/longform.js routineFields): the route requires a name and a flow
+    calls = {name: CALLS[name] for name in LIVE_SETTINGS}
+    calls["routineCreate"] = f"api.routineCreate('{P}', {{ name: 'evening', flow: 'weekly-report', every: 'minutes', minutes: 30 }})"
     sent_matches_routes(tmp_path, calls)
