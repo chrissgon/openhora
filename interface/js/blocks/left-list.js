@@ -66,7 +66,7 @@ function tone(runs, cap) {
 
 /**
  * One agent row: the avatar with its mark, the name (an agent name's look; the row is the one control, so no link is nested), the area, the
- * activity line, the meter and the decision count. A press on the count opens the agent's oldest decision; anywhere else, its drawer. The count is a
+ * activity (the state or the step, last on the name line, right-aligned), the meter and the decision count. A press on the count opens the agent's oldest decision; anywhere else, its drawer. The count is a
  * pointer shortcut only, as the board draws it (a badge inside the row's one button): Enter or Space on the row opens the drawer, and the keyboard reaches the
  * decision there or in the inbox; the row's name says the count.
  * @param {Agent} agent
@@ -82,7 +82,8 @@ export function agentRow(agent, area, { selected, agentLook, onAgent, onDecision
   if (!agent.reception) line.append(h("span", { class: "wb-blk-t-small wb-blk-t-muted", text: agent.role || area }));
   const plainState = agent.inConfig !== false && !agent.activity;
   const activity = h("span", { class: plainState ? `wb-blk-t-small wb-blk-t-muted wb-blk-row-title wb-blk-ll-sw is-${agent.state}` : "wb-blk-t-small wb-blk-t-muted wb-blk-row-title", text: activityOf(agent) });
-  const main = h("span", { class: "wb-blk-ll-main" }, line, activity);
+  line.append(activity);
+  const main = h("span", { class: "wb-blk-ll-main" }, line);
   if (agent.inConfig !== false && typeof agent.runs === "number" && typeof agent.cap === "number") {
     const fill = h("span", { class: `wb-blk-fill ${tone(agent.runs, agent.cap)}` });
     const share = agent.cap > 0 ? Math.min(100, Math.round((agent.runs / agent.cap) * 100)) : 100;

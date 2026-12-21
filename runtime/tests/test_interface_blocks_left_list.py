@@ -48,10 +48,12 @@ RULES = [
     (".wb-blk-ll-row .wb-blk-avatar-mark.is-working", "background-color: var(--pui-success);"),
     (".wb-blk-ll-row .wb-blk-avatar-mark.is-held, .wb-blk-ll-row .wb-blk-avatar-mark.is-not-accepted", "background-color: var(--wb-blk-ll-ring); border: 2px solid var(--pui-warn);"),
     (".wb-blk-ll-row .wb-blk-avatar-mark.is-loading", "background-color: var(--wb-blk-ll-ring); border: 2px solid var(--pui-muted);"),
-    (".wb-blk-ll-row.is-waiting .wb-blk-ll-main > .wb-blk-t-muted", f"color: {INK_WARN};"),
-    (".wb-blk-ll-main", "display: flex; flex-direction: column; gap: 2px; min-width: 0;"),
+    (".wb-blk-ll-row.is-waiting .wb-blk-ll-line > .wb-blk-row-title", f"color: {INK_WARN};"),
+    (".wb-blk-ll-main", "display: flex; flex-direction: column; min-width: 0;"),
     (".wb-blk-ll-line", "display: flex; align-items: baseline; gap: 6px; min-width: 0;"),
     (".wb-blk-ll-line > .wb-blk-t-small", "flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;"),
+    (".wb-blk-ll-line > .wb-blk-name-link", "flex: none;"),
+    (".wb-blk-ll-line > .wb-blk-row-title", "flex: 0 100 auto; margin-left: auto; text-align: right;"),
     (".wb-blk-ll-trail", "display: flex; align-items: center; gap: 8px; padding-top: 4px;"),
     (".wb-blk-ll-meter", "margin-top: 4px;"),
     (".wb-blk-ll-sw.is-working", f"color: {INK_SUCCESS};"),
@@ -279,7 +281,7 @@ const snap = () => ({
     const av = r.children[0], main = r.children[1], trail = r.children[2];
     const meter = main.querySelector(".wb-blk-ll-meter");
     return { ...btn(r), avatar: [av.attrs.role, av.attrs["aria-label"], av.attrs.title, av.children.map((x) => cls(x))], item: cls(r.parent), list: cls(r.parent.parent),
-      line: main.children[0].children.map((x) => [cls(x), x.textContent]), activity: [cls(main.children[1]), main.children[1].textContent],
+      line: main.children[0].children.slice(0, -1).map((x) => [cls(x), x.textContent]), activity: [cls(main.children[0].children.at(-1)), main.children[0].children.at(-1).textContent], mainKids: main.children.length,
       meter: meter ? [meter.attrs.role, meter.attrs["aria-label"], meter.attrs["aria-valuemin"], meter.attrs["aria-valuemax"], meter.attrs["aria-valuenow"], cls(meter.children[0])] : null,
       badge: trail ? [cls(trail), cls(trail.children[0]), trail.children[0].textContent] : null };
   }),
@@ -344,12 +346,23 @@ def test_the_list_draws_its_header_and_the_rooms_tab(tmp_path):
     assert rows["Ada"]["line"] == [["wb-blk-t-name wb-blk-name-link", "Ada"], ["wb-blk-t-small wb-blk-t-muted", "Engineering"]]
     assert rows["Ada"]["activity"] == ["wb-blk-t-small wb-blk-t-muted wb-blk-row-title", "writing site/pricing.html"]
     assert rows["Clara"]["activity"] == ["wb-blk-t-small wb-blk-t-muted wb-blk-row-title wb-blk-ll-sw is-idle", "idle"], "the state word takes its state's colour"
+    assert all(r["mainKids"] == (2 if r["meter"] else 1) for r in o["rows"]), "the main column holds the line, then the meter only: the activity left it"
     assert rows["Ada"]["meter"] == ["meter", "Ada, runs 2 of 4", "0", "4", "2", "wb-blk-fill wb-blk-tone-ok"]
     assert rows["Reception"]["meter"][1] == "Reception, runs 0 of 4"
     assert rows["Ada"]["badge"] == ["wb-blk-ll-trail", "pui-badge pui-soft pui-warn pui-rounded-full", "1"] and rows["Clara"]["badge"] is None
     assert o["places"] == [] and o["empty"] == []
     assert o["handle"] == {**o["handle"], "label": "Hide the list", "title": "Hide the list", "expanded": "true", "cls": "pui-btn pui-outline pui-surface wb-blk-ll-handle",
                            "icon": "wb-icon wb-icon-chevron-left wb-i16"}
+
+
+def test_the_activity_closes_the_name_line_pushed_right_and_cut_by_an_ellipsis():
+    css = (INTERFACE / "css" / "blocks.css").read_text()
+    js = (INTERFACE / "js" / "blocks" / "left-list.js").read_text()
+    assert "line.append(activity);" in js and js.index("line.append(activity);") < js.index('h("span", { class: "wb-blk-ll-main" }, line)')
+    assert ".wb-blk-ll-line > .wb-blk-row-title { flex: 0 100 auto; margin-left: auto; text-align: right; }" in css
+    assert ".wb-blk-ll-line > .wb-blk-name-link { flex: none; }" in css, "the name never shrinks"
+    assert ".wb-blk-row-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }" in css, "the activity is one line cut with an ellipsis"
+    assert "wb-blk-ll-main > .wb-blk-t-muted" not in css and "flex-direction: column; min-width: 0; }" in css
 
 
 @needs_node
