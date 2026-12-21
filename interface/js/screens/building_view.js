@@ -260,7 +260,7 @@ export function createBuildingWorld({ layout, paint, handlers = {}, clock = brow
   let occludedKey = "";
   // the figures walk on the plan's cells (WP-3); the idle life is made again when the project changes
   // an agent's foot point is its picture's anchor; the owl's feet are row 24 of its box
-  const anchorOf = (/** @type {import("../office/stage.js").Actor} */ actor) => (actor.kind === "owl" ? { x: 13, y: 24 } : { x: 12, y: 31 });
+  const anchorOf = (/** @type {import("../office/stage.js").Actor} */ actor) => (actor.kind === "owl" ? { x: 13, y: 24 } : { x: 12, y: 34 });
   const walk = createMover({ reduced: clock.reduced, anchorOf });
   let trips = createOwlTrips();
   let handovers = createHandovers({ anchorOf });

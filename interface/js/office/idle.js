@@ -422,10 +422,10 @@ export function createIdle({ spots, origin, weights = IDLE_WEIGHTS, hour = () =>
         if (!s) return null;
         goTo(s);
         if (rng() < (hasTrait(personaFor(id), "naps") ? 0.7 : 0.25)) {
-          // a nap: a short sit, then asleep with the zzz over its head for the whole sleep
+          // a nap: a short sit, then asleep (the eyes are closed; no emote)
           doAt(s, "sit", between(rng, 3000, 6000));
           const sleepMs = between(rng, 8000, 16000);
-          doAt(s, "sleep", sleepMs, "none", SOLO_EMOTES.nap, sleepMs);
+          doAt(s, "sleep", sleepMs);
         } else if (rng() < 0.3) doAt(s, "sit", between(rng, 9000, 22000), "none", SOLO_EMOTES.music, 3000);
         else doAt(s, "sit", between(rng, 9000, 22000));
         release(s);

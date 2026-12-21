@@ -95,7 +95,7 @@ function scarf(b) {
 }
 
 /**
- * A figure in a costume item, as a pixel buffer: 24 by 34, or 30 by 40 with the frevo umbrella.
+ * A figure in a costume item, as a pixel buffer: 24 by 37, or 30 by 40 with the frevo umbrella.
  * @param {Appearance} look
  * @param {Costume} costume
  * @returns {PixelBuf}

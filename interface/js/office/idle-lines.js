@@ -144,7 +144,7 @@ export const POOLS = Object.freeze({
 /** The emotes of the gatherings (section 3). */
 export const EMOTES = Object.freeze({ laugh: "😂", star: "⭐", clap: "👏", trophy: "🏆", surprise: "😮", heart: "💛" });
 /** The emotes of the solo activities (section 3). */
-export const SOLO_EMOTES = Object.freeze({ coffee: "☕", nap: "💤", music: "🎵", idea: "💡" });
+export const SOLO_EMOTES = Object.freeze({ coffee: "☕", music: "🎵", idea: "💡" });
 
 
 /**

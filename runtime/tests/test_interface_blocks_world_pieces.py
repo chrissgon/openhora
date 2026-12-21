@@ -214,7 +214,7 @@ def test_the_figure_its_head_its_brackets_and_its_events(tmp_path):
     o = run_node(tmp_path, FIGURE.replace("@DEMO@", DEMO.as_uri()))
     w = o["working"]
     assert w["cls"] == "wb-blk wb-blk-wp-fig" and w["kids"] == ["wb-blk-art is-x3", "wb-blk-wp-head"]
-    assert w["canvas"]["width"] == "24" and w["canvas"]["height"] == "34" and w["canvas"]["aria-hidden"] == "true"
+    assert w["canvas"]["width"] == "24" and w["canvas"]["height"] == "37" and w["canvas"]["aria-hidden"] == "true"
     assert w["headKids"] == ["wb-blk-wp-bubble", "wb-blk-wp-label"], "the bubble stands over the label"
     assert w["head"] == {"--wb-y": f"{o['rows'][0] * 3}px"}
     m = o["marked"]
@@ -223,9 +223,9 @@ def test_the_figure_its_head_its_brackets_and_its_events(tmp_path):
     assert o["waiting"]["headKids"] == ["wb-blk-wp-label"] and o["waiting"]["head"] == {"--wb-y": f"{o['rows'][2] * 2}px"}
     assert o["calls"] == ["in", "open", "follow", "out"]
     assert o["double"] == ["open", "follow"], "a double-click opens the drawer once (its second click is ignored), then follows"
-    assert o["painted"] == [[24, 34]] * 4
+    assert o["painted"] == [[24, 37]] * 4
     assert o["thrown"] == "a piece is shown at 1 to 6 times its size"
-    assert o["rows"] == [9, 9, 5, 9, 5], "seated, the hair drops SEAT_DROP rows"
+    assert o["rows"] == [12, 12, 8, 12, 8], "seated, the hair drops SEAT_DROP rows"
     assert o["frames"] == [
         {"frames": [{"frame": 0, "ms": 0}, {"frame": 1, "ms": 120}, {"frame": 2, "ms": 240}, {"frame": 3, "ms": 360}], "cycleMs": 480},
         {"frames": [{"frame": 0, "ms": 0}, {"frame": 1, "ms": 140}, {"frame": 2, "ms": 280}, {"frame": 3, "ms": 420}], "cycleMs": 560},

@@ -805,7 +805,7 @@ const reducedWorld = (layout, reduced) => {
   return w;
 };
 const centred = (w, a) => {
-  const c = w.control.camera; const p = c.worldToScreen(a.at.x + 12, a.at.y + 31 - 12);
+  const c = w.control.camera; const p = c.worldToScreen(a.at.x + 12, a.at.y + 34 - 12);
   const i = c.insets; return { dx: Math.abs(p.x - (i.left + (c.viewW - i.left - i.right) / 2)), dy: Math.abs(p.y - (i.top + (c.viewH - i.top - i.bottom) / 2)) };
 };
 const w = reducedWorld("desk", false);

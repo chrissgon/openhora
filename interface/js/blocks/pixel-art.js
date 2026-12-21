@@ -4,7 +4,7 @@
 // the figure is the renderer's own (js/office/art/character/render.js), as the office's sprites and UB-01's bust draw it. A piece the port does not hold
 // yet is not drawn at all: its place is captioned as missing (world-marks.js `missingArt`).
 
-import { CHAR_H, CHAR_W, POSE_DURATION, POSE_FRAMES, SEAT_DROP, isSeated, renderCharacter } from "../office/art/character/render.js";
+import { CHAR_H, CHAR_TOP, CHAR_W, POSE_DURATION, POSE_FRAMES, SEAT_DROP, isSeated, renderCharacter } from "../office/art/character/render.js";
 
 /**
  * @typedef {import("../office/art/character/appearance.js").Appearance} Appearance
@@ -26,7 +26,7 @@ export const FIGURE_W = CHAR_W;
 export const FIGURE_H = CHAR_H;
 
 /** The row of the figure's sheet where the hair starts when it stands (the office scene's HAIR_ROW); seated, the body drops SEAT_DROP rows. */
-export const HAIR_ROW = 5;
+export const HAIR_ROW = 5 + CHAR_TOP;
 
 /**
  * The row where the hair starts for a pose: a label or a bubble stands over the head, never over the empty rows above it.

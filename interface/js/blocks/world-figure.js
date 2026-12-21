@@ -21,7 +21,7 @@ import { brackets } from "./world-marks.js";
  */
 
 /** The figure's foot, in art pixels from the top of its picture (`FIGURE_FOOT` of world-marks.js). */
-const FOOT = 31;
+const FOOT = 34;
 
 /** @typedef {{ w: number, h: number }} Size */
 

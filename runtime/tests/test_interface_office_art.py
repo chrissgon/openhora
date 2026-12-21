@@ -19,23 +19,24 @@ OFFICE = st.REPO / "interface" / "js" / "office"
 ART = OFFICE / "art"
 
 OFFICE_POSES = ["stand", "walk", "type", "raise_hand", "sit", "wait"]
-EDGE_POSES = ["cheer/down", "cheer/left", "cheer/right", "cheer/up", "play/down", "play/up", "rps/left", "rps/right", "rps/up"]
-# sha256 of the RGBA buffer of one fixed look, measured on the port: a later edit of the painter that changes a pixel changes one of these
+EDGE_POSES = ["play/down", "play/up", "rps/left", "rps/right", "rps/up"]
+# sha256 of the RGBA buffer of one fixed look, measured on the port and again with the 3 rows of headroom (WP-CHAT): a later edit of the painter that changes a pixel changes one of these
 GOLDEN = {
-    "type/up/0": "333f9557fb8d1d2eabf50c427179044c9aa5dbf607da939e2c4dd725d4150e29",
-    "type/up/1": "16ee0070dab4f6f04502694b559cad1e2136116e7079c8cf7ae2f622bb8cd7a6",
-    "walk/down/2": "6f8d04e9bb50123bd1eba9ab06bfa441f2c66dd47597fdeb18598dfb2143d192",
-    "walk/left/1": "427fff999df2c3f99451c87c6668a7365b8836a91bca8c7a4f09fb15deb00a22",
-    "raise_hand/down/1": "30e11a91738238f88e6ab3f140ad60889517a427b8dd42b4f2fac7e7a731f986",
-    "sit/up/0": "cab2a308d8ab689503177fc59b0023275c719195d47e2a41a8076c7c7472f427",
-    "stand/down/0": "401c10ef57f4cf7bb62245f3ac1313408b7002a911cb37db1ebdfcc5c3b28b57",
+    "type/up/0": "2a46c5dae05cf1b1cca3d6f5a240e01ad21acc647a4bb58f9228f88d12d31e54",
+    "type/up/1": "60eda944032dfa4e9ffa9eedd952ea9eba747d9e35a4dd344a39c9becd3a18cc",
+    "walk/down/2": "4cb63c546a72d73a422f40e5d7198b6db91919b8f01934a7faf52a3a9090c1f4",
+    "walk/left/1": "5e5e7c81e123a902508d3b50ce750fd619063c7631942909b0b3c7ac906967c3",
+    "raise_hand/down/1": "ef5bc37cb8e9bebeb193908822390f63f1f6985121be5f3035c38f5e3e1fe4e9",
+    "sit/up/0": "6e038043bef1cf3f880bf39f07aad9de39a403cbaef8a2afc5d5ffcd1e4feb5b",
+    "stand/down/0": "4a43a7d9c7c228cce000ef20dbe4466633d11da2d155b411b6573f47feff61b0",
 }
 
 SCRIPT = r"""
-import { renderCharacter, POSE_FRAMES, POSE_DURATION, CHAR_W, CHAR_H, CHAR_AX, CHAR_AY } from "@JS@/office/art/character/render.js";
+import { renderCharacter, POSE_FRAMES, POSE_DURATION, CHAR_W, CHAR_H, CHAR_AX, CHAR_AY, CHAR_TOP } from "@JS@/office/art/character/render.js";
 import { appearanceKey, HAIR_STYLES } from "@JS@/office/art/character/appearance.js";
 import { HAIR } from "@JS@/office/art/character/hair.js";
 import { TILE } from "@JS@/office/art/api.js";
+import { ramp, mix, luminance, parseColor } from "@JS@/office/art/core/color.js";
 import { lookFor, hueOf } from "@JS@/office/look.js";
 import { fnv1a32 } from "@JS@/office/hash.js";
 import { createHash } from "node:crypto";
@@ -113,6 +114,45 @@ await section("golden", () => {
     .map(([pose, dir, frame]) => [`${pose}/${dir}/${frame}`, hash(pose, dir, frame)]));
 });
 
+// closed eyes read as closed on every skin: a 3 px "u" lid in an ink that contrasts with the skin (WP-CHAT)
+await section("eyes", () => {
+  const rows = {};
+  for (const [name, skin] of [["light", "#f6d7bd"], ["medium", "#b9835a"], ["dark", "#3a2218"], ["darker", "#24150e"]]) {
+    const look = { ...lookFor("design"), skin, facialHair: "none" };
+    const base = ramp(skin, 0.07).base;
+    const ink = luminance(skin) >= 0.38 ? mix(base, "#1d1826", 0.7) : mix(base, "#f4ecdf", 0.8);
+    const [ir, ig, ib] = parseColor(ink);
+    const find = (pose, dir, frame) => {
+      const { buf } = renderCharacter({ appearance: look, dir, pose, frame });
+      const hits = [];
+      for (let y = 0; y < buf.h; y++) for (let x = 0; x < buf.w; x++) {
+        const i = (y * buf.w + x) * 4;
+        if (buf.data[i + 3] === 255 && buf.data[i] === ir && buf.data[i + 1] === ig && buf.data[i + 2] === ib) hits.push([x, y]);
+      }
+      return hits;
+    };
+    rows[name] = { sleep: find("sleep", "down", 0), sleepSide: find("sleep", "left", 1), stretch: find("stretch", "down", 0), open: find("stand", "down", 0), back: find("sleep", "up", 0),
+      contrast: Math.abs(luminance(ink) - luminance(base)), inkLighter: luminance(ink) > luminance(base) };
+  }
+  return rows;
+});
+
+// no costume, hair or pose is cut at the top of the sheet: the topmost drawn row is 1 or more (WP-CHAT)
+await section("top", () => {
+  const worst = { row: 99, at: null, count: 0 };
+  const names = ["planning", "engineering", "design", "marketing", "finance", "legal", "ops-3", "ops-4"];
+  const styles = [...HAIR_STYLES];
+  const looks = [...names.map((n) => lookFor(n)), ...styles.map((hairStyle) => ({ ...lookFor("design"), hairStyle }))];
+  for (const costume of [undefined, "santa", "witch", "pumpkin", "vampire"]) for (const look of looks) for (const pose of Object.keys(POSE_FRAMES)) for (const dir of DIRS) for (let frame = 0; frame < POSE_FRAMES[pose]; frame++) {
+    const { buf } = renderCharacter({ appearance: look, dir, pose, frame, ...(costume ? { costume } : {}) });
+    worst.count += 1;
+    let top = buf.h;
+    for (let y = 0; y < buf.h && top === buf.h; y++) for (let x = 0; x < buf.w; x++) if (buf.data[(y * buf.w + x) * 4 + 3]) { top = y; break; }
+    if (top < worst.row) { worst.row = top; worst.at = `${costume}/${look.hairStyle}/${pose}/${dir}/${frame}`; }
+  }
+  return worst;
+});
+
 console.log(JSON.stringify(out));
 """
 
@@ -125,12 +165,12 @@ def got(tmp_path_factory):
 
 
 @needs_node
-def test_every_pose_direction_and_frame_draws_a_figure_inside_the_24_by_34_sheet(got):
+def test_every_pose_direction_and_frame_draws_a_figure_inside_the_24_by_37_sheet(got):
     f = got["frames"]
     assert len(f["poses"]) == 20 and f["durations"] == 20, "the twenty poses of the painter, each with its frame count and its duration"
     assert f["count"] == 4 * (2 + 4 + 4 + 2 + 4 + 15 * 2) == 184, "four directions of every frame of every pose"
-    assert f["constants"] == [24, 34, 12, 31, 16], "the sheet and the anchor are the painter's"
-    assert f["anchors"] == ["12,31"], "every frame, the right view included, has the anchor at the centre of the feet"
+    assert f["constants"] == [24, 37, 12, 34, 16], "the sheet (34 rows of drawing under 3 of headroom) and the anchor are the painter's"
+    assert f["anchors"] == ["12,34"], "every frame, the right view included, has the anchor at the centre of the feet"
     assert f["empty"] == [] and f["badSize"] == [], "no frame is empty and none is of another size"
     assert f["edge"] == EDGE_POSES, "only these poses of the painter reach the border of the sheet (as in the source); the six the office uses never do"
     assert not {e.split("/")[0] for e in f["edge"]} & set(OFFICE_POSES)
@@ -140,7 +180,7 @@ def test_every_pose_direction_and_frame_draws_a_figure_inside_the_24_by_34_sheet
 def test_the_same_request_gives_the_same_pixels_and_the_right_view_is_the_left_one_flipped(got):
     s = got["same"]
     assert s["same"] is True and s["flipped"] is True and s["differentFromFront"] is True
-    assert s["anchor"] == [12, 31, 12, 31]
+    assert s["anchor"] == [12, 34, 12, 34]
 
 
 @needs_node
@@ -193,3 +233,25 @@ def test_every_ported_file_names_its_source_commit_and_licence_keeps_the_notice_
     # the pieces left behind stay behind
     assert not list(ART.rglob("*.png")) and not list(ART.rglob("*.ts")) and not list(ART.rglob("*.json"))
     assert not re.search(r"editorOptions|editorConflict|fitToOptions|\btr\(|appearanceFromSeed", "\n".join(p.read_text(encoding="utf-8") for p in files)), "the editor and the translations are not ported"
+
+
+@needs_node
+def test_closed_eyes_are_a_lid_that_reads_on_every_skin(got):
+    for skin, row in got["eyes"].items():
+        assert len(row["sleep"]) == 6 and len(row["stretch"]) == 6, f"{skin}: two eyes of three pixels"
+        assert len(row["sleepSide"]) == 3, f"{skin}: one eye in the side view"
+        assert row["open"] == [] and row["back"] == [], f"{skin}: open eyes do not use the lid's ink, and the back view shows no eyes"
+        assert row["contrast"] > 0.25, f"{skin}: the lid is told from the skin"
+        for hits in (row["sleep"], row["stretch"]):
+            by_x = sorted(hits)
+            for k in (0, 3):
+                (x0, y0), (x1, y1), (x2, y2) = by_x[k:k + 3]
+                assert (x1 - x0, x2 - x1) == (1, 1) and y0 == y2 == y1 - 1, f"{skin}: a lid is a u: its ends one row above its middle"
+    assert got["eyes"]["light"]["inkLighter"] is False and got["eyes"]["dark"]["inkLighter"] is True, "darker than a light skin, lighter than a dark one"
+
+
+@needs_node
+def test_nothing_is_cut_at_the_top_of_the_sheet(got):
+    top = got["top"]
+    assert top["count"] > 5000
+    assert top["row"] >= 1, f"the topmost drawn row of every costume, hair and pose frame is 1 or more: {top}"

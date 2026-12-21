@@ -572,15 +572,14 @@ const watch = (opts, ms, fn) => {
   res.napIds = ids;
   const naps = [];
   for (const id of ids) {
-    let asleep = 0, withZ = 0, sleeps = 0, zAfter = 0, was = false, seated = true, sat = false;
+    let asleep = 0, withEmote = 0, sleeps = 0, was = false, seated = true, sat = false;
     watch({ ids: [id], weights: { lounge: 1 } }, 150000, (x) => {
       const sleeping = x.act && x.act.pose === "sleep";
       if (x.act && x.act.pose === "sit") sat = true;
-      if (sleeping) { asleep += 1; if (x.emote === "\u{1F4A4}") withZ += 1; if (!x.act.seated) seated = false; if (!was) sleeps += 1; }
-      if (was && !sleeping && x.emote === "\u{1F4A4}") zAfter += 1;
+      if (sleeping) { asleep += 1; if (x.emote) withEmote += 1; if (!x.act.seated) seated = false; if (!was) sleeps += 1; }
       was = Boolean(sleeping);
     });
-    naps.push({ id, asleep, withZ, sleeps, zAfter, seated, sat });
+    naps.push({ id, asleep, withEmote, sleeps, seated, sat });
   }
   res.naps = naps;
 }
@@ -606,7 +605,7 @@ def test_the_solo_emotes_and_the_nap(tmp_path):
     assert napped, f"a figure with the naps trait sleeps on the sofa: {out['naps']}"
     for n in napped:
         assert n["seated"] is True and n["sat"] is True, "it sits first, and sleeps seated"
-        assert n["withZ"] == n["asleep"] and n["zAfter"] == 0, "the zzz shows for the whole sleep and is cleared after"
+        assert n["asleep"] > 0 and n["withEmote"] == 0, "it sleeps with its eyes closed and shows no emote"
     assert out["idea"]["lights"] >= 1 and out["idea"]["longest"] <= 3000 + 48, "the idea shows for 3 seconds at most"
 
 
