@@ -51,10 +51,11 @@ import { PLANNING, shownName } from "./chrome.js";
  * address: a delivery is not approved there), the page's policy for the decision's project, the asking agent's state, the opener's name ("Back to <name>"),
  * how many other decisions stay open, the word in flight, the failure to draw, the flows to route with (null until read) and whether the person is
  * choosing one, the plain-text choice, the word that resolved an unrecognised route (its result words are its own), and for a delivery on this computer's
- * own page the answers of its two local reads (`credits`: `GET …/videos/{task}/media/credits`; `scan`: `GET …/videos/{task}/render-scan`), null until read.
+ * own page the answers of its two local reads (`credits`: `GET …/videos/{task}/media/credits`; `scan`: `GET …/videos/{task}/render-scan`), null until read, and the line after a file
+ * was handed over (`handed`).
  * @typedef {{ projectName: string, now: Date, lan?: boolean, can?: (op: string, kind?: string) => boolean, stateOf?: (agent: string) => string | undefined,
  *   back?: string | null, left?: number, busy?: string | null, failure?: Failure | null, flows?: string[] | null, choosing?: boolean, plain?: boolean,
- *   done?: string | null, reopened?: boolean, credits?: unknown, scan?: unknown }} CardOptions
+ *   done?: string | null, reopened?: boolean, credits?: unknown, scan?: unknown, handed?: string | null }} CardOptions
  */
 
 /**
@@ -71,6 +72,23 @@ export const HASHED_KINDS = Object.freeze(["plan", "effect"]);
 
 /** The most a file handed over to a task may weigh (`runtime/drop.py` MAX_BYTES; `runtime/service.py` UPLOAD_BYTES), and its words. */
 export const HAND_OVER = Object.freeze({ maxBytes: 25 * 1024 * 1024, limit: "25 MiB" });
+
+/**
+ * The line under the drop zone after a file was handed over (`POST …/tasks/{id}/files`): the name the service kept it under, when it is not the
+ * chosen file's own (the page sends a plain name, `models/upload-name.js`), and the note of a task whose skill uses the web (`runtime/drop.py`
+ * WEB_LINE, "for the page to show"); null when there is neither.
+ * @param {unknown} answer the answer of `hand-over`: {task, path, bytes, sha256, web?, note?}
+ * @param {string} chosen the chosen file's own name
+ * @returns {string | null}
+ */
+export function handedLine(answer, chosen) {
+  const a = isObject(answer) ? answer : {};
+  const saved = typeof a.path === "string" ? a.path.split("/").pop() || "" : "";
+  const parts = [];
+  if (saved && saved !== chosen) parts.push(`Handed over as ${saved}.`);
+  if (a.web === true && typeof a.note === "string" && a.note) parts.push(`Note: ${a.note}.`);
+  return parts.length ? parts.join(" ") : null;
+}
 
 /** The sentences of a failure, as the old card said them (`floor/widgets.js` errorText, `cards/plan-rows.js` BUSY_TEXT). */
 export const FAILURES = Object.freeze({
@@ -317,7 +335,7 @@ export function cardOf(item, options) {
     model.effect = effect;
   }
   else if (kind === "plan") model.plan = planOf(item, stateOf, can("approve", "go-ahead"));
-  else if (kind === "review") { model.review = reviewOf(item); model.text = text(item.body); }
+  else if (kind === "review") { const review = reviewOf(item); if (options.handed) review.handed = options.handed; model.review = review; model.text = text(item.body); }
   else if (route) model.route = { reply: text(item.body), choosing: Boolean(options.choosing && options.flows), flows: options.flows || [] };
   else model.text = text(item.body);
   if (!isOpen(item)) {

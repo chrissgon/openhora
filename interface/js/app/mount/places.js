@@ -27,6 +27,7 @@ import { createScreen as createSourceScreen } from "../../screens/source_panel.j
 import { createScreen as createRemindersScreen } from "../../screens/reminders_panel.js";
 import { shows } from "../../screens/frame.js";
 import { routeMissing } from "../models/gaps.js";
+import { plainFileName } from "../models/upload-name.js";
 import { newSourceView, PICKERS } from "../../blocks/place-new-source.js";
 import { controlHash, objectHash } from "../routes.js";
 import * as M from "../models/places.js";
@@ -384,6 +385,7 @@ export function mount(first) {
         if (item.refused) { left.push({ ...entry, refused: item.refused }); continue; }
         try {
           const content = await base64Of(entry.file);
+          const plain = plainFileName(item.name);
           /** @type {Record<string, string>} */
           const fields = { source_id: item.short, name: item.name, content_base64: content };
           if (item.description) fields.description = item.description;
@@ -393,7 +395,7 @@ export function mount(first) {
             if (!missing(e)) throw e;
             // a service that lacks the one-request add: the source is registered, then its file is sent
             await ctx.api.sourceAdd(p, item.short, "file", item.name, item.description ? { description: item.description } : {});
-            await ctx.api.sourceImport(p, item.short, item.name, content);
+            await ctx.api.sourceImport(p, item.short, plain, content);
           }
           done.push(item.short);
         } catch (e) {
@@ -569,7 +571,7 @@ export function mount(first) {
         const chosen = file;
         if (!chosen || !project || (memory.upload && memory.upload.error)) return;
         const p = project;
-        write(async () => ctx.api.sourceImport(p, id(), String(chosen.name), await base64Of(chosen)),
+        write(async () => ctx.api.sourceImport(p, id(), plainFileName(String(chosen.name)), await base64Of(chosen)),
           (answer) => { file = null; return { line: M.importWords(answer) }; },
           (sentence) => ({ ...memory, upload: { ...(memory.upload || {}), open: true, error: sentence } }));
       },

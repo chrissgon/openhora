@@ -19,6 +19,7 @@
 import { h } from "../../dom.js";
 import { failureText } from "../../cards/plan-rows.js";
 import { button, field, note } from "../../blocks/place-panel.js";
+import { createDialog } from "../../blocks/dialog.js";
 import { wordSelect, formLine, formButtons } from "../../blocks/routine-form.js";
 import { createScreen } from "../../screens/long_form_panel.js";
 import { createVideos } from "../../longform/lobby-videos.js";
@@ -55,6 +56,13 @@ export const NOT_HERE = Object.freeze({
   approve: "This page may not approve routines in this project; approve it in the terminal with routine-approve.",
   consent: "This page may not change routines in this project; give the routine's consent in the terminal with routine-change --consent.",
   create: "This page may not create routines in this project; create one in the terminal with routine-create.",
+});
+
+/** The words of the dialog Discard opens: a held file is deleted for good (runtime/ops_attachments.py attachment_discard). */
+export const DISCARD = Object.freeze({
+  title: "Discard this file", safe: "Cancel", act: "Discard", busy: "Discarding...",
+  wait: "A file is being added; discard this one when it is done.",
+  lead: (/** @type {string} */ name) => `This deletes ${name} for good. It is not added as a source, and it cannot be brought back.`,
 });
 
 /** A routine whose content moved after its preview was drawn: nothing is approved until the new content is drawn and approved. */
@@ -165,6 +173,8 @@ export function mount(first) {
     refused: /** @type {string | null} */ (null), saving: false };
   // the held files: the sentence after each file's line, by its id
   const held = { notes: /** @type {Record<string, string>} */ ({}), busy: false };
+  /** @type {ReturnType<typeof createDialog> | null} */
+  let discarding = null;   // the dialog that asks before a held file is discarded
   // the routines: the sentence after each routine's state, by its name; the preview open and what it drew
   const rt = { notes: /** @type {Record<string, string>} */ ({}), busy: false, preview: /** @type {ReadHandle | null} */ (null),
     drawn: /** @type {DrawnPreview | null} */ (null) };
@@ -198,7 +208,7 @@ export function mount(first) {
     onClose: () => panelClosed(),
     onRetry: () => { for (const handle of handles.values()) handle.reload(); },
     onSave: (text) => { save(text); },
-    onDiscard: (id) => { decide("discard", id); },
+    onDiscard: (id) => { askDiscard(id); },
     onAdd: (id) => { decide("add", id); },
     onCancel: (name) => { brake("cancel", name); },
     onPause: (name) => { brake("pause", name); },
@@ -237,6 +247,7 @@ export function mount(first) {
 
   /** @param {string} id @param {LongForm["kind"]} next */
   function show(id, next) {
+    dropDiscard();
     generation += 1;
     releaseAll();
     if (form === "videos" && next !== "videos") stopVideos();
@@ -363,6 +374,30 @@ export function mount(first) {
     if (mine !== generation) return;
     held.busy = false;
     draw();
+  }
+
+  /** "Discard": the dialog that asks first; its Discard sends the discard, its Cancel, Close and Escape send nothing. @param {string} id */
+  function askDiscard(id) {
+    if (held.busy || !project) return;
+    const row = model.heldRow(stateOf("main"), id);
+    if (!row) return;
+    if (!ctx.can("attachment-discard")) { held.notes[id] = NOT_HERE.discard; draw(); return; }
+    dropDiscard();
+    const dialog = createDialog({ title: DISCARD.title, safe: DISCARD.safe, act: { word: DISCARD.act, tone: "error", busy: DISCARD.busy },
+      onSafe: dropDiscard, onClose: dropDiscard,
+      onAct: () => { dropDiscard(); if (held.busy) { held.notes[id] = DISCARD.wait; draw(); return; } decide("discard", id); } });
+    dialog.set({ body: [h("p", { text: DISCARD.lead(String(row.name || "this file")) })] });
+    discarding = dialog;
+    if (ctx.frame) ctx.frame.el.append(dialog.el);
+    dialog.open();
+  }
+  /** Take the discard dialog away (after its answer, a Cancel, a form or project shown, or the dispose). */
+  function dropDiscard() {
+    if (!discarding) return;
+    const was = discarding;
+    discarding = null;
+    if (was.el.open) was.shut();
+    was.el.remove();
   }
 
   // --- the routines -------------------------------------------------------------------------------------------------------------------------
@@ -537,9 +572,11 @@ export function mount(first) {
   return {
     update,
     /** A caption review open is a dialog of the page: Escape closes it first. @returns {Layer[]} */
-    layers: () => (captions && captions.el.open ? [{ kind: "dialog" }] : []),
+    layers: () => ((captions && captions.el.open) || (discarding && discarding.el.open) ? [{ kind: "dialog" }] : []),
     /** @param {EscapeStep} step */
     escape(step) {
+      // the discard dialog: the shell cancelled this Escape keydown, so the dialog closes here; nothing is sent
+      if (step.step === "dialog" && discarding && discarding.el.open) { dropDiscard(); return true; }
       // the dialog closes itself on Escape (or holds while it sends): the press is taken, and nothing under it closes
       if (step.step === "dialog" && captions && captions.el.open) return true;
       // the panel already took this press (its own Escape closed it): the route closes once, from the panel
@@ -554,6 +591,7 @@ export function mount(first) {
       releaseAll();
       stopVideos();
       if (captions) captions.el.remove();
+      dropDiscard();
       if (screen) {
         quiet = true;
         screen.set({ form: null });

@@ -523,3 +523,47 @@ console.log(JSON.stringify({ typed, emptied, writes: writes() }));
         "a typed answer keeps Escape: the card stays open with the draft, and the shell's field rule keeps the press too"
     assert out["emptied"] == {"step": None, "hash": f"#/p/{PID}", "card": False}, "with nothing typed Escape closes the card once, to its building"
     assert out["writes"] == []
+
+
+@needs_node
+def test_a_file_handed_over_goes_under_its_plain_name_and_the_card_says_so(tmp_path):
+    r = ITEMS["review"]
+    out = node(tmp_path, app_prelude(f"#/p/{PID}/card/{r['id']}") + r"""
+api.handOver = async (p, task, name, body) => {
+  calls.push(["handOver", p, task, name, body]);
+  return { task, path: `.workbench-local/drop/${task}/${name}`, bytes: 2, sha256: "0".repeat(64), web: true, note: "this file will be visible to a run with the open network" };
+};
+app.start();
+await settle();
+const input = one(".wb-blk-dcd-drop-in");
+input.files = [{ name: "Relatório final (1).pdf", size: 2, arrayBuffer: async () => new Uint8Array([104, 105]).buffer }];
+(input.listeners.change || []).forEach((fn) => fn({ target: input }));
+await settle();
+const first = card().textContent;
+api.handOver = async (p, task, name, body) => {
+  calls.push(["handOver", p, task, name, body]);
+  return { task, path: `.workbench-local/drop/${task}/${name}`, bytes: 2, sha256: "0".repeat(64) };
+};
+const again = one(".wb-blk-dcd-drop-in");
+again.files = [{ name: "notes.txt", size: 2, arrayBuffer: async () => new Uint8Array([104, 105]).buffer }];
+(again.listeners.change || []).forEach((fn) => fn({ target: again }));
+await settle();
+console.log(JSON.stringify({ hand: calls.filter((c) => c[0] === "handOver"), first, second: card().textContent }));
+""")
+    assert out["hand"][0] == ["handOver", PID, r["task_id"], "Relatorio-final-1.pdf", "aGk="], out["hand"]
+    assert out["hand"][1] == ["handOver", PID, r["task_id"], "notes.txt", "aGk="], out["hand"]
+    assert "Handed over as Relatorio-final-1.pdf. Note: this file will be visible to a run with the open network." in out["first"]
+    assert "Handed over" not in out["second"], "a name kept as it was draws no line"
+
+
+@needs_node
+def test_the_handed_line_names_a_changed_name_and_the_web_note(tmp_path):
+    out = node(tmp_path, MODEL + r"""
+console.log(JSON.stringify({
+  same: m.handedLine({ path: "x/y/a.pdf" }, "a.pdf"),
+  changed: m.handedLine({ path: "x/y/a.pdf" }, "á.pdf"),
+  web: m.handedLine({ path: "x/a.pdf", web: true, note: "n" }, "a.pdf"),
+  none: m.handedLine(null, "a.pdf"),
+}));
+""")
+    assert out == {"same": None, "changed": "Handed over as a.pdf.", "web": "Note: n.", "none": None}, out

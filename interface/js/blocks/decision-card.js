@@ -35,7 +35,7 @@ import {
  * @typedef {{ key: string, task: string, waitsFor: string }} PlanWait
  * @typedef {{ rows: PlanRow[], waits: PlanWait[], limits: string, text: string }} PlanContent
  * @typedef {{ reply: string, choosing: boolean, flows: string[], flow?: string }} RouteContent
- * @typedef {{ returned: string[], kept: string[], ending: string, taskId: number, limit: string, maxBytes: number, drop?: "idle" | "over" | "refused" }} ReviewContent
+ * @typedef {{ returned: string[], kept: string[], ending: string, taskId: number, limit: string, maxBytes: number, drop?: "idle" | "over" | "refused", handed?: string | null }} ReviewContent
  * @typedef {{ how: "agent" | "delegation" | "peers", agent?: CardAgent, delegation?: string }} ResolvedBy
  * @typedef {{ outcome: string, by?: ResolvedBy, reopened?: boolean, left: number }} Resolved
  * @typedef {{ text: string, command?: string, word?: string }} Failure `word`: the word whose request failed (the card knows the last one it sent)
@@ -437,7 +437,8 @@ export function createDecisionCard(handlers) {
     input.addEventListener("change", () => take(input.files && input.files.length ? input.files[0] : null));
     return h("div", { class: "wb-blk-dcd-sec" }, h("span", { class: "wb-blk-t-small wb-blk-t-muted", text: COPY.handOver }),
       h("div", { class: "pui-field-group wb-blk-dcd-fld" }, zone,
-        drop === "refused" ? h("small", { id: errId, class: "wb-blk-dcd-err", role: refusedAlert ? "alert" : null, text: dropRefusal(review.limit) }) : null));
+        drop === "refused" ? h("small", { id: errId, class: "wb-blk-dcd-err", role: refusedAlert ? "alert" : null, text: dropRefusal(review.limit) }) : null,
+        review.handed ? h("small", { class: "wb-blk-t-small wb-blk-t-muted", role: "status", text: review.handed }) : null));
   }
 
   /** @param {CardModel} m @param {Failure | null} failure */

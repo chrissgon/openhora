@@ -29,6 +29,7 @@ REAL404 = {"status": 404, "word": "not_found", "message": NO_ROUTE}
 REAL405 = {"status": 405, "word": "method", "message": "this path does not take that method"}
 PROJ404 = {"status": 404, "word": "not_found", "message": "no such project"}
 CHOSEN_NAME = "Spring Prices.csv"
+PLAIN_NAME = "Spring-Prices.csv"     # the name the file goes under when it is sent (models/upload-name.js)
 CHOSEN_BYTES = b"item,price\nlinen apron,24.00\n"
 
 
@@ -110,8 +111,8 @@ out.text = t.panel().textContent;
     assert out["writes"] == [
         ["sourceAddAndImport", PID, {"source_id": "spring-prices", "name": CHOSEN_NAME, "content_base64": content}],
         ["sourceAdd", PID, "spring-prices", "file", CHOSEN_NAME, {}],
-        ["sourceImport", PID, "spring-prices", CHOSEN_NAME, content],
-    ]
+        ["sourceImport", PID, "spring-prices", PLAIN_NAME, content],
+    ], "the origin is the person's own name, the file goes under its plain name"
     assert "Source added: spring-prices." in out["text"]
 
 

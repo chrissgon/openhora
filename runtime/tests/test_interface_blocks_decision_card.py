@@ -634,6 +634,26 @@ def test_the_drop_zone_hands_a_file_over_or_refuses_it(tmp_path):
     assert o["still"]["cls"] == "wb-blk-dcd-drop is-over"
 
 
+HANDED = r"""
+import "@FAKE@";
+import { createDecisionCard } from "@JS@/blocks/decision-card.js";
+@MODELS@
+const c = createDecisionCard(handlers);
+const statuses = () => qa(c.el, ".wb-blk-dcd-fld").filter((g) => q(g, ".wb-blk-dcd-drop")).flatMap((g) => qa(g, "small")).filter((s) => s.attrs.role === "status").map((s) => s.textContent);
+c.set(review({ review: { ...review().review, handed: "Handed over as a.pdf." } }));
+const out = { with: statuses() };
+c.set(review());
+out.without = statuses();
+console.log(JSON.stringify(out));
+"""
+
+
+@needs_node
+def test_the_drop_zone_draws_the_handed_line_as_a_status(tmp_path):
+    o = run_node(tmp_path, HANDED.replace("@MODELS@", MODELS))
+    assert o == {"with": ["Handed over as a.pdf."], "without": []}, o
+
+
 # --- the gallery ---------------------------------------------------------------------------------------------------------------
 
 GALLERY = r"""

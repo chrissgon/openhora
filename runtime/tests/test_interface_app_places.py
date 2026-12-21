@@ -31,6 +31,7 @@ NEEDS_NEWER = "This needs a newer openhora service."
 MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 # the files a test chooses in the New source view: the person's input, not the fixtures' data
 CHOSEN_NAME = "Spring Prices.csv"
+PLAIN_NAME = "Spring-Prices.csv"     # the name the file goes under when it is sent (models/upload-name.js)
 CHOSEN_BYTES = b"item,price\nlinen apron,24.00\n"
 
 
@@ -433,9 +434,30 @@ out.text = t.panel().textContent;
     assert out["writes"] == [
         ["sourceAddAndImport", PID, {"source_id": "spring-prices", "name": CHOSEN_NAME, "content_base64": content}],
         ["sourceAdd", PID, "spring-prices", "file", CHOSEN_NAME, {}],
-        ["sourceImport", PID, "spring-prices", CHOSEN_NAME, content],
-    ], "a 404 with no sentence (an older service): source-add, then source-import with the file's bytes (the files route)"
+        ["sourceImport", PID, "spring-prices", PLAIN_NAME, content],
+    ], "a 404 with no sentence (an older service): source-add, then source-import with the file's bytes (the files route); the origin is the person's own name, the file goes under its plain name"
     assert "Source added: spring-prices." in out["text"]
+
+
+@needs_node
+def test_the_source_panels_upload_sends_the_chosen_file_under_its_plain_name(tmp_path):
+    out = mount_run(tmp_path, r"""
+const t = setup(R.objectHash(PID, "archive", "sources"));
+await settle(); t.redraw();
+all(t.panel()).find((n) => n.attrs && n.attrs["data-id"] === SID).click();
+t.go(t.nav[t.nav.length - 1][1]);
+await settle(); t.redraw();
+const p = () => t.panel();
+buttons(p(), "Upload new version")[0].click();
+choose(p(), [file(NAME, "x,y")]);
+replies.sourceImport = () => ({ imported: true, version: 2 });
+buttons(p(), "Upload")[0].click();
+await settle(); t.redraw();
+out.writes = calls.filter((c) => c[0] === "sourceImport");
+out.uploaded = p().textContent.includes("Version 2 kept.");
+""", NAME="Pre\u00e7os (novo).csv")
+    assert out["writes"] == [["sourceImport", PID, SID, "Precos-novo.csv", base64.b64encode(b"x,y").decode()]], out["writes"]
+    assert out["uploaded"], "the panel says the new version was kept"
 
 
 @needs_node
