@@ -513,8 +513,9 @@ def test_the_frames_measure_their_parts_into_habblauds_insets(tmp_path):
 # ../office/idle.js: the idle life of the figures (WP-IDLE), pure: no DOM, no timer, no clock of its own.
 # ../office/camera-control.js: the camera's driving (WP-7, ported from Habblaud), pure: no DOM, no timer, no clock of its own.
 # ../office/viewport.js: the free area's measures (WP-7, ported from Habblaud), pure.
+# ../office/overlay.js: the heads' placement (WP-CHAT, ported from Habblaud), pure: no DOM, no timer, no clock of its own.
 ALLOWED_IMPORTS = {"../dom.js", "../format.js", "../frame/icons.js", "../frame/arrows.js", "../office/stage.js", "../office/walk.js", "../office/owl-trips.js",
-                   "../office/handovers.js", "../office/idle.js", "../office/camera-control.js", "../office/viewport.js"}
+                   "../office/handovers.js", "../office/idle.js", "../office/camera-control.js", "../office/viewport.js", "../office/overlay.js"}
 FORBIDDEN_WORDS = ("fetch(", "XMLHttpRequest", "api.js", "transport.js", "token.js", "localStorage", "sessionStorage", "document.cookie", "wb-blk")
 
 

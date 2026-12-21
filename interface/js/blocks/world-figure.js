@@ -9,7 +9,7 @@
 
 import { fill, h } from "../dom.js";
 import { figureCanvas, hairRow } from "./pixel-art.js";
-import { bubbleOf, nameLabel, showsLabel } from "./world-labels.js";
+import { bubbleKind, bubbleOf, emoteOf, isImportant, nameLabel, showsLabel } from "./world-labels.js";
 import { brackets } from "./world-marks.js";
 
 /**
@@ -19,6 +19,11 @@ import { brackets } from "./world-marks.js";
  * @typedef {import("./pixel-art.js").Paint} Paint
  * @typedef {WorldFigure & FigureFrame & { look: import("../office/art/character/appearance.js").Appearance, scale?: number, setting?: BubbleSetting, marked?: boolean, dim?: boolean, costume?: string | null }} FigureModel
  */
+
+/** The figure's foot, in art pixels from the top of its picture (`FIGURE_FOOT` of world-marks.js). */
+const FOOT = 34;
+
+/** @typedef {{ w: number, h: number }} Size */
 
 /**
  * @param {{ onOpen?: () => void, onFollow?: () => void, onPoint?: (over: boolean) => void, paint?: Paint }} [handlers]
@@ -39,6 +44,17 @@ export function createFigure({ onOpen = () => {}, onFollow = () => {}, onPoint =
   let head = null;
   /** @type {HTMLElement | null} */
   let ring = null;
+  /** @type {HTMLElement | null} */
+  let emote = null;
+  /** @type {HTMLElement | null} */
+  let labelEl = null;
+  /** @type {HTMLElement | null} */
+  let bubbleEl = null;
+  /** The sizes read from the page, kept per element: only a measure is kept, never an estimate. @type {WeakMap<HTMLElement, Size>} */
+  const measured = new WeakMap();
+  /** What `arrange` last wrote, so that it writes only what differs. */
+  const wrote = { below: false, lifted: false, lift: 0, chip: false, hidden: false, left: false, emoteHidden: false };
+  const forget = () => { wrote.below = false; wrote.lifted = false; wrote.lift = 0; wrote.chip = false; wrote.hidden = false; wrote.left = false; wrote.emoteHidden = false; };
   /** under the pointer or focused through the twin list: the brackets, with no redraw of the art (`mark`) */
   let hot = false;
   /** The frames drawn for the current model, by frame number (a frame is drawn once per model). @type {Map<number, HTMLCanvasElement>} */
@@ -58,13 +74,24 @@ export function createFigure({ onOpen = () => {}, onFollow = () => {}, onPoint =
     frames.set(frame, art);
     const label = showsLabel(setting, model) ? nameLabel(model) : null;
     const bubble = bubbleOf(setting, model);
+    labelEl = label;
+    bubbleEl = bubble;
     head = label || bubble ? h("div", { class: "wb-blk-wp-head" }, bubble, label) : null;
     // the label's foot (or the bubble's, with no label) stands 4 px above the hair: the stack ends at the hair's top row, and its padding is the 4 px
     if (head) head.style.setProperty("--wb-y", `${hairRow(pose, seated) * scale}px`);
+    // under the feet the label stands 4 px below them: from the head's bottom (the hair row) down to the foot row
+    if (label) label.style.setProperty("--wb-y", `${(FOOT - hairRow(pose, seated)) * scale + 4}px`);
+    // a new head and a new emote carry none of the layout's classes: they are measured at their full size, and the layout (run in the same frame) puts them back
+    emote = emoteOf(setting, model);
+    if (emote) {
+      emote.style.setProperty("--wb-y", `${hairRow(pose, seated) * scale - 2}px`);
+      emote.style.setProperty("--wb-x", `${4 * scale + 6}px`);
+    }
+    forget();
     const on = marked || hot;
     el.classList.toggle("is-marked", on);
     ring = on ? brackets() : null;
-    fill(el, art, head, ring);
+    fill(el, art, head, ring, emote);
   }
 
   /**
@@ -81,7 +108,7 @@ export function createFigure({ onOpen = () => {}, onFollow = () => {}, onPoint =
       frames.set(frame, next);
     }
     art = next;
-    fill(el, next, head, ring);
+    fill(el, next, head, ring, emote);
   }
   /**
    * The brackets while the pointer is over the figure or its twin entry holds the focus (the followed figure keeps its own, through `marked`); the art is
@@ -94,7 +121,87 @@ export function createFigure({ onOpen = () => {}, onFollow = () => {}, onPoint =
     if (!current) return;
     el.classList.toggle("is-marked", Boolean(current.marked) || hot);
     ring = current.marked || hot ? brackets() : null;
-    fill(el, art, head, ring);
+    fill(el, art, head, ring, emote);
   }
-  return { el, set, setFrame, mark };
+
+  /**
+   * The size of a part of the head: read from the page the first time it is seen with a size (before `arrange` touches it) and kept; else null.
+   * @param {HTMLElement} node @returns {Size | null}
+   */
+  function sizeOf(node) {
+    const hit = measured.get(node);
+    if (hit) return hit;
+    if (node.classList.contains("is-chip")) return null;   // a chip is 28 by 20: never taken for the line's size
+    const w = node.offsetWidth;
+    const hh = node.offsetHeight;
+    if (typeof w === "number" && typeof hh === "number" && w > 0 && hh > 0) {
+      const size = { w, h: hh };
+      measured.set(node, size);
+      return size;
+    }
+    return null;
+  }
+
+  /**
+   * What the layout needs of the head: its offsets from the figure's top left corner and the sizes of its label, bubble and emote (measured, else estimated:
+   * a say bubble 7 px a character at most 220 px wide and 20 or 35 high, a step bubble 7 px a character at most 240, a label 7 px a letter of the name and 52
+   * of avatar and padding at most 160, and 40 high). Null with no head and no emote.
+   * @returns {import("../office/overlay.js").HeadSlots | null}
+   */
+  function slots() {
+    if (!current || (!head && !emote)) return null;
+    const { pose, dir, seated, scale = 3 } = current;
+    const label = labelEl ? sizeOf(labelEl) ?? { w: Math.min(160, 7 * current.name.length + 52), h: 40 } : null;
+    const kind = bubbleEl ? bubbleKind(current.setting ?? "all", current) : null;
+    /** @type {import("../office/overlay.js").HeadSlots["bubble"]} */
+    let bubble = null;
+    if (bubbleEl && kind) {
+      let size = sizeOf(bubbleEl);
+      if (!size) {
+        if (kind === "say") {
+          const n = [...String(current.say ?? "")].length;
+          size = { w: Math.min(220, 7 * n + 14), h: 7 * n + 14 > 220 ? 35 : 20 };
+        } else {
+          const n = kind === "step" ? (current.step?.kind.length ?? 0) + (current.step?.target?.length ?? 0) : kind === "held" ? 6 : 19;
+          size = { w: Math.min(240, 7 * n + 30), h: 20 };
+        }
+      }
+      bubble = { ...size, kind, chipW: 28, chipH: 20 };
+    }
+    return { cx: 12 * scale, hairY: hairRow(pose, seated) * scale, footY: FOOT * scale, side: dir === "left" ? -1 : 1, emoteDx: 4 * scale + 6, important: isImportant(current),
+      label, bubble, emote: emote ? { w: 24, h: 24 } : null };
+  }
+
+  /**
+   * Apply the layout's place for this head (`HeadPlace` of office/overlay.js): the label under the feet, a lifted bubble (its head over the brackets and under the
+   * other heads), the chip, a hidden bubble, the emote on its left. Only a class that differs from what was last written is written.
+   * @param {import("../office/overlay.js").HeadPlace | undefined} place
+   */
+  function arrange(place) {
+    if (!place) return;
+    const lift = place.bubble && !place.bubble.chip ? place.bubble.lift : 0;
+    const chip = Boolean(place.bubble && place.bubble.chip);
+    const hidden = place.bubble === null;
+    const below = place.label === "below";
+    if (head) {
+      if (below !== wrote.below) { head.classList.toggle("is-label-below", below); wrote.below = below; }
+      if ((lift > 0) !== wrote.lifted) { head.classList.toggle("is-lifted", lift > 0); wrote.lifted = lift > 0; }
+    }
+    if (bubbleEl) {
+      if (lift !== wrote.lift) {
+        bubbleEl.classList.toggle("is-lift-1", lift === 1);
+        bubbleEl.classList.toggle("is-lift-2", lift === 2);
+        wrote.lift = lift;
+      }
+      if (chip !== wrote.chip) { bubbleEl.classList.toggle("is-chip", chip); wrote.chip = chip; }
+      if (hidden !== wrote.hidden) { bubbleEl.classList.toggle("is-hidden", hidden); wrote.hidden = hidden; }
+    }
+    if (emote) {
+      const left = place.emote === -1;
+      const emoteHidden = place.emote === null;
+      if (left !== wrote.left) { emote.classList.toggle("is-left", left); wrote.left = left; }
+      if (emoteHidden !== wrote.emoteHidden) { emote.classList.toggle("is-hidden", emoteHidden); wrote.emoteHidden = emoteHidden; }
+    }
+  }
+  return { el, set, setFrame, mark, slots, arrange };
 }

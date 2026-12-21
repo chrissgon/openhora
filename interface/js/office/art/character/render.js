@@ -25,7 +25,7 @@
 // SOFTWARE.
 
 // Procedural rendering of the chibi characters (pure: it draws into a PixelBuf).
-// A 24x34 px sheet with its anchor at (12, 31), the centre of the feet. Standing: hair from y~5,
+// A 24x37 px sheet (3 rows of headroom over the 34 of the drawing) with its anchor at (12, 34), the centre of the feet. Standing: hair from y~5,
 // head y 7–17, torso 18–23, trousers 24–28, shoes 29–30. Seated: torso and head 4px lower.
 import { luminance, mix, ramp, shade } from '../core/color.js';
 import { PixelBuf } from '../core/pixbuf.js';
@@ -44,9 +44,11 @@ import { HAIR, HEAD_BASE, TEXTURED } from './hair.js';
  */
 
 export const CHAR_W = 24;
-export const CHAR_H = 34;
+/** Empty rows above the drawing's own grid: a hat, a raised arm or a hop never reaches the top of the sheet (every drawing call is shifted by them). */
+export const CHAR_TOP = 3;
+export const CHAR_H = 34 + CHAR_TOP;
 export const CHAR_AX = 12;
-export const CHAR_AY = 31;
+export const CHAR_AY = 31 + CHAR_TOP;
 /** Origin of the head's grid (column 0, row 0) when standing. */
 const HX = 5;
 const HY = 3;
@@ -687,7 +689,7 @@ function drawHead(/** @type {Dc} */ dc) {
     S: p.skin.dk,
     L: p.skin.lt,
     e: closed ? p.skin.base : half ? shade(p.skin.base, -0.16) : p.eyeTop,
-    E: closed ? shade(p.skin.base, -0.3) : half ? pupil : p.eyeBot,
+    E: closed ? p.skin.base : half ? pupil : p.eyeBot,
     b: p.blush,
     m: r.mouth === 'open' || r.mouth === 'wide' ? p.mouthOpen : dc.a.look === 'f' ? mix(p.mouth, '#c0505a', 0.25) : p.mouth,
     r: p.skin.dk,
@@ -695,6 +697,16 @@ function drawHead(/** @type {Dc} */ dc) {
   dc.b.stamp(tpl.rows, HX + tpl.x + r.lean, HY + tpl.y + dy, pal);
   const ox = HX + tpl.x + r.lean;
   const oy = HY + tpl.y + dy;
+  if (r.eyes === 'closed' && r.view !== 'up') {
+    // Sleeping eyes: a 3 px "u" lid in place of each eye (the ends one row above the middle), in an ink that contrasts with the skin: dark on a light skin,
+    // light on a dark one.
+    const ink = luminance(p.skin.base) >= 0.38 ? mix(p.skin.base, '#1d1826', 0.7) : mix(p.skin.base, '#f4ecdf', 0.8);
+    for (const cx of r.view === 'down' ? [4, 9] : [3]) {
+      dc.b.set(ox + cx - 1, oy + 6, ink);
+      dc.b.set(ox + cx + 1, oy + 6, ink);
+      dc.b.set(ox + cx, oy + 7, ink);
+    }
+  }
   if (r.eyes === 'happy' && r.view !== 'up') {
     // Laughing eyes: a 3 px "^" arc in place of each eye (the pupil becomes skin).
     const ink = mix(p.skin.base, '#1d1826', 0.7);
@@ -1611,6 +1623,7 @@ export function renderCharacter(/** @type {CharacterFrameRequest} */ req) {
   /** @type {HeadView} */
   const view = req.dir === 'up' ? 'up' : req.dir === 'down' ? 'down' : 'side';
   const b = new PixelBuf(CHAR_W, CHAR_H);
+  b.oy = CHAR_TOP;
   const a = req.appearance;
   /** @type {Dc} */
   const dc = { b, a, p: paletteOf(a), r: makeRig(req, view) };
@@ -1707,6 +1720,6 @@ export function renderCharacter(/** @type {CharacterFrameRequest} */ req) {
   }
 
   b.outline();
-  if (!r.seated) b.shadow(CHAR_AX, CHAR_AY - 0.5, 6, 2, '#1c2034', 0.2);
+  if (!r.seated) b.shadow(CHAR_AX, CHAR_AY - CHAR_TOP - 0.5, 6, 2, '#1c2034', 0.2);
   return { buf: b, ax: CHAR_AX, ay: CHAR_AY };
 }

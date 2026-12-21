@@ -70,9 +70,9 @@ console.log(JSON.stringify({
 def test_frame_at_follows_the_renderers_durations(tmp_path):
     out = run_node(tmp_path, FRAMES)
     assert (out["type0"], out["type1"], out["type4"]) == (0, 1, 0), "typing has 4 frames of 120 ms"
-    assert out["hand"] == 1 and out["reduced"] == 0 and out["sleep"] == 0
+    assert out["hand"] == 1 and out["reduced"] == 0 and out["sleep"] == 1   # sleep runs its 2 frames of 1,000 ms: at 5,000 ms it shows frame 1
     assert all(a == b and 0 <= a < 1000 for a, b in out["phase"]), "a phase is stable and under a second"
-    assert {"type", "raise_hand", "wait", "stand", "sit"} <= set(out["animated"])
+    assert {"type", "raise_hand", "wait", "stand", "sit", "sleep"} <= set(out["animated"])
 
 
 STAGE = CLOCK + r"""
@@ -121,6 +121,84 @@ def test_the_stage_keeps_one_figure_per_id_and_repaints_only_changed_frames(tmp_
     assert out["afterDrop"] == ["ada", "clara"] and out["made2"] == ["ada", "bruno", "clara"], "a figure leaves with its agent, a new one is made once"
     assert out["moved"] == ["ada", 20, 32] and out["view"] == ["ada", 15, 18], "a moved actor is placed again; a new view places every actor again"
     assert out["disposed"] == 0
+
+EMOTE = CLOCK + r"""
+import { createStage } from "@JS@/office/stage.js";
+const out = {};
+const models = [];
+const layouts = [];
+const makeFigure = (cast) => ({ el: { id: cast.id }, set: (m) => models.push(m), setFrame: () => {} });
+const mover = (a) => {
+  if (a.at.x < a.target.x) { a.at = { x: Math.min(a.target.x, a.at.x + 1), y: a.at.y }; return a.at.x < a.target.x; }
+  return false;
+};
+const make = (reduced) => createStage({ raf, caf, now: () => T, reduced: () => reduced, makeFigure, place: () => {}, mover, view: { scale: 2, origin: { x: 0.4, y: 0.6 } },
+  layout: (actors) => layouts.push([...actors.keys()]) });
+const cast = (id, x = 3) => ({ id, kind: "agent", model: { id }, pose: "stand", at: { x, y: 5.4 } });
+const stage = make(false);
+stage.sync([cast("ada")]);
+const actor = stage.actors.get("ada");
+out.fresh = [actor.emote, actor.emoteShown, "emote" in models[0]];
+out.afterSync = layouts.length;
+layouts.length = 0;
+// a frame in which nothing moved, was placed or redrew: no layout
+tick(40); tick(40);
+out.quiet = layouts.length;
+// the emote redraws the figure with it
+actor.emote = "\u{1F602}";
+tick(40);
+out.emote = [models.length, models[models.length - 1].emote, actor.emoteShown];
+const afterEmote = layouts.length;
+out.afterEmote = afterEmote;
+// a frame in which a figure moved: one layout
+layouts.length = 0;
+stage.sync([cast("ada", 7)]);
+const base = layouts.length;
+let spent = 0;
+while (actor.at.x < 7 && spent < 40) { tick(40); spent += 1; }
+out.moved = [layouts.length - base >= 1, actor.at.x];
+layouts.length = 0;
+tick(40);
+out.afterMove = layouts.length;
+// the view changed: the next frame lays out
+stage.setView({ scale: 3, origin: { x: 0, y: 0 } });
+layouts.length = 0;
+tick(40);
+out.view = layouts.length;
+// relayout runs at once, with no frame, also under reduced motion
+layouts.length = 0;
+stage.relayout();
+out.relayout = layouts.length;
+const still = make(true);
+still.sync([cast("bea")]);
+layouts.length = 0;
+still.relayout();
+out.reduced = layouts.length;
+const css = stage.cssOf(actor);
+out.css = [css.x, css.y];
+stage.dispose();
+layouts.length = 0;
+stage.relayout();
+out.disposed = layouts.length;
+console.log(JSON.stringify(out));
+"""
+
+
+@needs_node
+def test_the_stage_carries_the_emote_and_calls_the_layout(tmp_path):
+    out = run_node(tmp_path, EMOTE)
+    assert out["fresh"] == [None, None, False], "a new actor has no emote and the model its figure is set with has no emote key"
+    assert out["afterSync"] == 1, "a read of the view that placed a figure lays the heads out once"
+    assert out["quiet"] == 0, "a frame in which nothing moved, was placed or redrew calls no layout"
+    assert out["emote"] == [2, "\U0001F602", "\U0001F602"], "setting the emote redraws the figure with it"
+    assert out["afterEmote"] == 1, "and lays the heads out once"
+    assert out["moved"] == [True, 7]
+    assert out["afterMove"] == 0, "the frame after the move calls none"
+    assert out["view"] == 1, "a changed view lays the heads out in its next frame"
+    assert out["relayout"] == 1 and out["reduced"] == 1, "relayout() runs the layout at once, with no frame, also under reduced motion"
+    assert out["css"] == [21, 16], "cssOf is the point given to place, rounded: 7 and 5.4 at scale 3"
+    assert out["disposed"] == 0, "a disposed stage lays out nothing"
+
 
 POINTS = CLOCK + r"""
 import { createStage } from "@JS@/office/stage.js";

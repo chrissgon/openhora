@@ -6,6 +6,7 @@
 
 import { h } from "../dom.js";
 import { icon } from "../frame/icons.js";
+import { sayIcon } from "../office/overlay.js";
 import { bust } from "./bust.js";
 
 /**
@@ -13,7 +14,7 @@ import { bust } from "./bust.js";
  * @typedef {"working" | "waiting" | "queued" | "idle" | "off" | "held" | "not-accepted"} WorldState
  * @typedef {"all" | "important" | "none"} BubbleSetting
  * @typedef {{ name: string, state: WorldState, look?: Appearance | null, failed?: boolean, reception?: boolean, step?: { kind: string, target?: string | null } | null,
- *   handing?: "envelope" | "box" | null, say?: string | null, scale?: number }} WorldFigure
+ *   handing?: "envelope" | "box" | null, say?: string | null, emote?: string | null, scale?: number }} WorldFigure
  */
 
 /** The state words of the world (the boards' words, agents REQ-4). */
@@ -82,12 +83,26 @@ export function heldBubble() {
 }
 
 /**
- * The bubble of a line an idle figure says (the idle life's talk and match lines): the line alone, cut at 170 px.
+ * The bubble of a line an idle figure says (the idle life's talk and match lines): the line over at most two lines of at most 220 px; the layout shrinks it
+ * to its emoji (the chip) when it has no room.
  * @param {string} text
  * @returns {HTMLElement}
  */
 export function sayBubble(text) {
-  return h("div", { class: "wb-blk-wp-bubble wb-blk-wp-say", "aria-hidden": "true" }, h("span", { class: "wb-blk-wp-say-text", title: text, text }));
+  return h("div", { class: "wb-blk-wp-bubble wb-blk-wp-say", "aria-hidden": "true" },
+    h("span", { class: "wb-blk-wp-say-text", title: text, text }),
+    h("span", { class: "wb-blk-wp-say-chip", text: sayIcon(text) }));
+}
+
+/**
+ * The emote of a figure: one emoji in a round mini-bubble beside its head, or null (at the setting none, at the phone's half zoom, and for a figure that is held or hands an item over).
+ * @param {BubbleSetting} setting
+ * @param {WorldFigure} figure
+ * @returns {HTMLElement | null}
+ */
+export function emoteOf(setting, figure) {
+  if (setting === "none" || !figure.emote || (figure.scale ?? 1) < 1 || figure.handing || figure.state === "held") return null;
+  return h("span", { class: "wb-blk-wp-emote", "aria-hidden": "true", text: figure.emote });
 }
 
 /**
@@ -116,13 +131,27 @@ export function showsLabel(setting, figure) {
  * @returns {HTMLElement | null}
  */
 export function bubbleOf(setting, figure) {
-  // an idle figure's line shows at all and important (never at none, and not at the phone's half zoom, where a figure is too small for a bubble)
-  if (setting !== "none" && figure.say && (figure.scale ?? 1) >= 1 && !figure.handing && figure.state !== "held") return sayBubble(figure.say);
+  const kind = bubbleKind(setting, figure);
+  if (kind === "say") return sayBubble(/** @type {string} */ (figure.say));
+  if (kind === "handing") return stepBubble(figure.handing === "box" ? HANDING_OVER_STEP : ASKING_STEP);
+  if (kind === "held") return heldBubble();
+  return kind === "step" && figure.step ? stepBubble(figure.step) : null;
+}
+
+/**
+ * Which bubble the setting draws over a figure (`bubbleOf` draws it): its idle line, a figure handing an item over, a held figure's "!", a step; null for none.
+ * An idle figure's line shows at all and important (never at none, and not at the phone's half zoom, where a figure is too small for a bubble).
+ * @param {BubbleSetting} setting
+ * @param {WorldFigure} figure
+ * @returns {"say" | "handing" | "held" | "step" | null}
+ */
+export function bubbleKind(setting, figure) {
+  if (setting !== "none" && figure.say && (figure.scale ?? 1) >= 1 && !figure.handing && figure.state !== "held") return "say";
   if (!showsLabel(setting, figure)) return null;
-  if (figure.handing) return stepBubble(figure.handing === "box" ? HANDING_OVER_STEP : ASKING_STEP);
+  if (figure.handing) return "handing";
   if (figure.state === "waiting") return null;
-  if (figure.state === "held") return heldBubble();
-  return figure.step ? stepBubble(figure.step) : null;
+  if (figure.state === "held") return "held";
+  return figure.step ? "step" : null;
 }
 
 /**

@@ -3,7 +3,7 @@
 // avatarCanvas crops it), its bottom rounded in the art pixels (from the bottom the rows kept are 6, 12, 16 and 18 wide, the new edge closed in the renderer's outline colour),
 // and shown whole at 30 px (1.5x). Nothing is drawn, cropped or clipped by hand: the shape is in the art. The look comes from the caller; this module reads and sends nothing.
 
-import { renderCharacter } from "../office/art/character/render.js";
+import { CHAR_TOP, renderCharacter } from "../office/art/character/render.js";
 import { parseColor, OUTLINE } from "../office/art/core/color.js";
 import { paintOwl } from "../office/carried.js";
 
@@ -36,7 +36,7 @@ export function owlBuf() {
  * @returns {import("../office/art/core/pixbuf.js").PixelBuf}
  */
 export function bustBuf(look) {
-  const buf = renderCharacter({ appearance: look, dir: "down", pose: "stand", frame: 0 }).buf.crop(2, 2, BUST_ART, BUST_ART);
+  const buf = renderCharacter({ appearance: look, dir: "down", pose: "stand", frame: 0 }).buf.crop(2, 2 + CHAR_TOP, BUST_ART, BUST_ART);
   const edge = parseColor(OUTLINE);
   // 1) keep a centred run in each of the bottom rows, and remember which opaque pixels went
   /** @type {Set<number>} */

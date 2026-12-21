@@ -25,7 +25,7 @@ PLANNING = "planning"
 FIXED = {"archive": "place:archive", "control": "place:control", "break": "place:break-room"}
 BOARD = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
 ORIGIN = (320, 256)  # the building's top left in the picture (the outside's west and north margins)
-SPOT_TO_POINT = (12, 31)  # a figure's top left is its spot minus the anchor of the character's art
+SPOT_TO_POINT = (12, 34)  # a figure's top left is its spot minus the anchor of the character's art
 ROOM_PX = (256, 192)
 MAX_FIGURES = 24
 

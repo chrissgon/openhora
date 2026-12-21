@@ -60,7 +60,7 @@ export const MAX_FIGURES = 24;
 
 /** The figure's anchor in its picture, in art pixels (`office/art/character/render.js`): a spot is where its feet stand. */
 const CHAR_AX = 12;
-const CHAR_AY = 31;
+const CHAR_AY = 34;
 /** The owl's feet stand this many art pixels into the Reception desk's top surface (open decision 13 of 2026-12-21: on the desk, not behind it). */
 const PERCH_SINK = 3;
 /** The owl's box (`office/carried.js` `OWL_BOX`) puts its feet on row 24; its width is 26, so its feet are at column 13. */

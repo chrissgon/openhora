@@ -553,7 +553,7 @@ def test_the_world_gives_todays_handovers_delivery_as_a_box(tmp_path):
     assert o["empty"] == []
     assert o["noKey"] is False, "no feedDay gives no handovers key"
     assert o["withKey"] == [{"id": 1, "from": "ada", "to": "clara", "carrying": "envelope"}]
-    assert o["reach"] == {"x": o["origin"]["x"] + o["front"]["x"] - 12, "y": o["origin"]["y"] + o["front"]["y"] - 31}, "the owl's reach is the Reception's front, as an agent's figure point"
+    assert o["reach"] == {"x": o["origin"]["x"] + o["front"]["x"] - 12, "y": o["origin"]["y"] + o["front"]["y"] - 34}, "the owl's reach is the Reception's front, as an agent's figure point"
 
 
 # ---- 12. the plan

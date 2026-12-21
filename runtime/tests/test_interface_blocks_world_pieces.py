@@ -13,7 +13,7 @@ from test_interface_blocks import BLOCKS, CSS, DEMO, EXPECTED_STATES, INTERFACE,
 
 MODULES = {
     "pixel-art.js": ["../office/art/character/render.js"],
-    "world-labels.js": ["../dom.js", "../frame/icons.js", "./bust.js"],
+    "world-labels.js": ["../dom.js", "../frame/icons.js", "../office/overlay.js", "./bust.js"],
     "world-marks.js": ["../dom.js"],
     "world-figure.js": ["../dom.js", "./pixel-art.js", "./world-labels.js", "./world-marks.js"],
     "world-twin.js": ["../dom.js", "../frame/arrows.js", "../format.js", "./children.js", "./world-labels.js"],
@@ -28,14 +28,20 @@ RULES = [
     (".wb-blk-wp-dim", "opacity: 0.5;"),
     (".wb-blk-wp-at", "position: absolute; left: var(--wb-x, 0px); top: var(--wb-y, 0px);"),
     (".wb-blk-wp-label", "box-sizing: border-box; display: flex; align-items: center; gap: 6px; max-width: 160px; padding: 4px 8px 4px 6px; border: 1px solid var(--pui-border); border-radius: var(--pui-radius); background-color: var(--wb-raised); box-shadow: var(--wb-elev); color: var(--pui-text); font-size: 12px; line-height: 1.2; white-space: nowrap;"),
-    (".wb-blk-wp-bubble", "box-sizing: border-box; display: flex; align-items: center; gap: 4px; max-width: 240px; padding: 2px 6px; border: 1px solid var(--pui-border); border-radius: var(--pui-radius); background-color: var(--wb-raised); box-shadow: var(--wb-elev); color: var(--pui-text); font-size: 12px; line-height: 1.2; white-space: nowrap;"),
+    (".wb-blk-wp-bubble", "position: relative; box-sizing: border-box; display: flex; align-items: center; gap: 4px; max-width: 240px; padding: 2px 6px; border: 1px solid var(--pui-border); border-radius: var(--pui-radius); background-color: var(--wb-raised); box-shadow: var(--wb-elev); color: var(--pui-text); font-size: 12px; line-height: 1.2; white-space: nowrap;"),
     (".wb-blk-wp-tab", "box-sizing: border-box; display: flex; align-items: center; gap: 6px; max-width: 200px; height: 26px; padding: 0 8px; border: 1px solid var(--pui-border); border-bottom-width: 0; border-radius: var(--pui-radius) var(--pui-radius) 0 0; background-color: var(--wb-raised); color: var(--pui-text); font-size: 12px; line-height: 1.2; white-space: nowrap;"),
     (".wb-blk-wp-tab.is-hover", "background-color: var(--wb-sunken);"),
     (".wb-blk-wp-tab.is-selected", "border-color: var(--pui-theme);"),
     (".wb-blk-wp-dot", "flex: none; width: 8px; height: 8px; border-radius: 9999px; background-color: var(--pui-warn);"),
     (".wb-blk-wp-blabel.is-selected", "border-color: var(--pui-theme);"),
     (".wb-blk-wp-ring", "position: absolute; inset: -6px; pointer-events: none;"),
-    (".wb-blk-wp-br", "position: absolute; box-sizing: border-box; width: 10px; height: 10px; border: 0 solid var(--pui-theme);"),
+    (".wb-blk-wp-br", "position: absolute; box-sizing: border-box; width: 12px; height: 12px; border: 0 solid var(--wb-select); filter: drop-shadow(1px 0 0 var(--wb-select-halo)) drop-shadow(-1px 0 0 var(--wb-select-halo)) drop-shadow(0 1px 0 var(--wb-select-halo)) drop-shadow(0 -1px 0 var(--wb-select-halo));"),
+    (".wb-blk-wp-say", "max-width: 220px; white-space: normal; justify-content: center;"),
+    (".wb-blk-wp-say-text", "min-width: 0; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow-wrap: anywhere; text-align: center;"),
+    (".wb-blk-wp-say-chip", "display: none; font-family: var(--wb-font-emoji);"),
+    (".wb-blk-wp-say.is-chip", "width: 28px; height: 20px; padding: 0;"),
+    (".wb-blk-wp-emote", "position: absolute; top: var(--wb-y); left: calc(50% + var(--wb-x)); box-sizing: border-box; width: 24px; height: 24px; display: grid; place-items: center; border: 1px solid var(--pui-border); border-radius: 9999px; background-color: var(--wb-raised); box-shadow: var(--wb-elev); font-family: var(--wb-font-emoji); font-size: 14px; line-height: 1; pointer-events: none;"),
+    (".wb-blk-wp-emote.is-left", "left: auto; right: calc(50% + var(--wb-x));"),
     (".wb-blk-wp-marker", "display: block; box-sizing: border-box; width: 48px; height: 48px; border: 2px dashed var(--pui-muted); border-radius: 4px;"),
     (".wb-blk-wp-twin", "box-sizing: border-box; width: 260px; background-color: var(--wb-raised); box-shadow: var(--wb-elev);"),
     (".wb-blk-wp-twin.is-clipped:not(:focus-within)", "position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%);"),
@@ -208,7 +214,7 @@ def test_the_figure_its_head_its_brackets_and_its_events(tmp_path):
     o = run_node(tmp_path, FIGURE.replace("@DEMO@", DEMO.as_uri()))
     w = o["working"]
     assert w["cls"] == "wb-blk wb-blk-wp-fig" and w["kids"] == ["wb-blk-art is-x3", "wb-blk-wp-head"]
-    assert w["canvas"]["width"] == "24" and w["canvas"]["height"] == "34" and w["canvas"]["aria-hidden"] == "true"
+    assert w["canvas"]["width"] == "24" and w["canvas"]["height"] == "37" and w["canvas"]["aria-hidden"] == "true"
     assert w["headKids"] == ["wb-blk-wp-bubble", "wb-blk-wp-label"], "the bubble stands over the label"
     assert w["head"] == {"--wb-y": f"{o['rows'][0] * 3}px"}
     m = o["marked"]
@@ -217,9 +223,9 @@ def test_the_figure_its_head_its_brackets_and_its_events(tmp_path):
     assert o["waiting"]["headKids"] == ["wb-blk-wp-label"] and o["waiting"]["head"] == {"--wb-y": f"{o['rows'][2] * 2}px"}
     assert o["calls"] == ["in", "open", "follow", "out"]
     assert o["double"] == ["open", "follow"], "a double-click opens the drawer once (its second click is ignored), then follows"
-    assert o["painted"] == [[24, 34]] * 4
+    assert o["painted"] == [[24, 37]] * 4
     assert o["thrown"] == "a piece is shown at 1 to 6 times its size"
-    assert o["rows"] == [9, 9, 5, 9, 5], "seated, the hair drops SEAT_DROP rows"
+    assert o["rows"] == [12, 12, 8, 12, 8], "seated, the hair drops SEAT_DROP rows"
     assert o["frames"] == [
         {"frames": [{"frame": 0, "ms": 0}, {"frame": 1, "ms": 120}, {"frame": 2, "ms": 240}, {"frame": 3, "ms": 360}], "cycleMs": 480},
         {"frames": [{"frame": 0, "ms": 0}, {"frame": 1, "ms": 140}, {"frame": 2, "ms": 280}, {"frame": 3, "ms": 420}], "cycleMs": 560},
@@ -539,7 +545,7 @@ console.log(JSON.stringify({ all: text("all", f()), important: text("important",
 @needs_node
 def test_an_idle_figures_line_shows_at_all_and_important_and_not_at_none_or_half_zoom(tmp_path):
     m = run_node(tmp_path, SAY)
-    line = ["Coffee time!", "wb-blk-wp-bubble wb-blk-wp-say"]
+    line = ["Coffee time!💬", "wb-blk-wp-bubble wb-blk-wp-say"]   # the chip's emoji is in the bubble's text: "Coffee time!" has none of its own, so the chip shows the balloon
     assert m["all"] == line and m["important"] == line and m["full"] == line
     assert m["none"] is None and m["half"] is None, "never at none, and not at the phone's half zoom"
     assert m["handing"][1] != line[1] and m["held"][1] != line[1], "a figure that hands an item or is held shows its own bubble, not the line"

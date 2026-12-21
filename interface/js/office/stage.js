@@ -11,16 +11,17 @@ import { ANIMATED, frameAt, phaseOf } from "./poses.js";
  * @typedef {{ x: number, y: number }} Point
  * @typedef {{ id: string, kind: ActorKind, model: object, pose: import("./poses.js").Pose, at: Point, carrying?: "envelope" | "box" | null, wander?: boolean, reach?: Point, depth?: number, room?: string }} Cast
  *   one figure as the view gives it; `wander` marks an idle figure the idle life may take to the room's objects and back (false: it has a task); `reach` is where a colleague stands to hand this figure something, as a figure point (an agent's); without it, the hand-overs stand beside; `room` is the agent's area key (the idle life takes the shelf, the window and the decor of its own room); `depth` is the figure's sort line while it stands at its cast point (a seat's own, just after its furniture), in art pixels: without it, or once the figure has moved off the point, the line is where its feet are (`place`'s third argument says which)
- * @typedef {{ el: HTMLElement, set: (model: object) => void, setFrame: (frame: number) => void }} Figure
+ * @typedef {{ el: HTMLElement, set: (model: object) => void, setFrame: (frame: number) => void, slots?: () => (import("./overlay.js").HeadSlots | null), arrange?: (place: import("./overlay.js").HeadPlace | undefined) => void }} Figure
+ *   `slots` and `arrange` are the figure's head placement (WP-CHAT): its sizes and offsets for the layout, and the classes the layout chose
  * @typedef {{ id: string, kind: ActorKind, figure: Figure, model: string, pose: import("./poses.js").Pose, poseSince: number, phase: number, frameShown: number,
  *   at: Point, target: Point, castAt: Point, placedAt: Point | null, carrying: "envelope" | "box" | null, walk: import("./art/api.js").Dir | null,
  *   walkShown: import("./art/api.js").Dir | null, carryingShown: "envelope" | "box" | null, wander: boolean, cast: object,
  *   face: import("./art/api.js").Dir | null, faceShown: import("./art/api.js").Dir | null, onTrip: boolean, reach: Point | null, depth: number | null,
  *   room: string | null, act: { pose: import("./poses.js").Pose, held: import("./art/api.js").HeldItem, dir: import("./art/api.js").Dir, seated: boolean } | null, actShown: object | null,
- *   carry: import("./art/api.js").HeldItem, carryShown: import("./art/api.js").HeldItem, say: string | null, sayShown: string | null, run: boolean, runShown: boolean,
+ *   carry: import("./art/api.js").HeldItem, carryShown: import("./art/api.js").HeldItem, say: string | null, sayShown: string | null, emote: string | null, emoteShown: string | null, run: boolean, runShown: boolean,
  *   spotDepth: number | null, depthShown: number | null }} Actor
  *   The idle life's fields (idle.js): `act` is the pose an idle figure shows at rest (at a spot: a drink, a seat, a match), `carry` what it holds while it walks, `say` the line over
- *   its head, `run` whether it runs (the way back to its desk, far away), and `spotDepth` the sort line of the spot it stands at; each `...Shown` is the value its figure was last set with
+ *   its head, `emote` the emoji in the round mini-bubble beside it, `run` whether it runs (the way back to its desk, far away), and `spotDepth` the sort line of the spot it stands at; each `...Shown` is the value its figure was last set with
  *   (`depthShown`: the sort line it was last placed at).
  *   `face` is the way an agent on a trip stands while it hands its item over (faceShown: the one its figure was last set with), and a trip (`onTrip`) takes the figure off its idle activity; `reach` is the cast's.
  *   `castAt` is the last point a cast gave (a cast that gives the same point again leaves an idle figure's target alone); `walk` is the direction the
@@ -38,11 +39,13 @@ export const ATTACH_FRAMES = 150;
 /**
  * @param {{ raf: (fn: (t: number) => void) => number, caf: (h: number) => void, now: () => number, reduced: () => boolean, hidden?: () => boolean,
  *   alive?: () => boolean, attaching?: () => boolean, makeFigure: (cast: Cast) => Figure, place: (el: HTMLElement, point: Point, depth: number | null) => void, mover?: Mover, view: View,
- *   tick?: (actors: Map<string, Actor>, now: number) => boolean, camera?: (actors: Map<string, Actor>, now: number) => boolean }} deps
+ *   tick?: (actors: Map<string, Actor>, now: number) => boolean, camera?: (actors: Map<string, Actor>, now: number) => boolean,
+ *   layout?: (actors: Map<string, Actor>) => void }} deps
  *   `tick` is a hook the frame loop calls (WP-IDLE's idle life): it returns true when it changed an actor's target. `attaching` says the figures' host is not in
  *   the page yet (a view is made and set before its frame is attached): a frame that finds it so waits, up to ATTACH_FRAMES frames, with its loops armed,
  *   instead of putting them to sleep for good (a stage that slept is woken only by the next read of the view, which may be far off). `camera` is the
- *   camera's frame (WP-7): runs after the moves; true while it still moves
+ *   camera's frame (WP-7): runs after the moves; true while it still moves. `layout` places the figures' heads (WP-CHAT): it runs at the end of a frame in which a
+ *   figure was placed, redrawn or the view changed, and at once on `relayout()`
  */
 export function createStage(deps) {
   /** @type {Map<string, Actor>} */
@@ -53,6 +56,9 @@ export function createStage(deps) {
   let attachWait = 0;
   let rendering = false;
   let deferred = false;
+  /** Whether a head moved or changed since the last layout (WP-CHAT). */
+  let layoutDue = false;
+  let disposed = false;
 
   /** @param {Point} p */
   const toCss = (p) => ({ x: view.origin.x + p.x * view.scale, y: view.origin.y + p.y * view.scale });
@@ -71,6 +77,7 @@ export function createStage(deps) {
   function placeActor(actor) {
     const depth = effectiveDepth(actor);
     deps.place(actor.figure.el, toCss(actor.at), depth);
+    layoutDue = true;
     actor.placedAt = { x: actor.at.x, y: actor.at.y };
     actor.depthShown = depth;
   }
@@ -98,6 +105,7 @@ export function createStage(deps) {
     else {
       if (actor.carrying) base = { ...base, held: actor.carrying, handing: actor.carrying };
       if (actor.say) base = { ...base, say: actor.say };
+      if (actor.emote) base = { ...base, emote: actor.emote };
     }
     if (actor.walk) {
       const walking = { ...base, pose: actor.run ? "run" : "walk", dir: actor.walk, seated: false };
@@ -122,10 +130,12 @@ export function createStage(deps) {
     actor.faceShown = actor.face;
     actor.actShown = actor.act;
     actor.sayShown = actor.say;
+    actor.emoteShown = actor.emote;
     actor.carryShown = actor.carry;
     actor.runShown = actor.run;
     if (key === actor.model) return;
     actor.figure.set(model);
+    layoutDue = true;
     actor.model = key;
     const f = frameAt(shownPose(actor), now - actor.poseSince, deps.reduced(), actor.phase);
     if (f !== 0) {
@@ -144,7 +154,7 @@ export function createStage(deps) {
     for (const actor of actors.values()) {
       if (actor.walk !== actor.walkShown || actor.face !== actor.faceShown || actor.act !== actor.actShown || actor.run !== actor.runShown) actor.poseSince = now;
       // the trips change what the owl carries with no read, and the idle life changes a line or what a figure holds: it is drawn again, and its pose clock stays
-      else if (!all && actor.carrying === actor.carryingShown && actor.say === actor.sayShown && actor.carry === actor.carryShown) continue;
+      else if (!all && actor.carrying === actor.carryingShown && actor.say === actor.sayShown && actor.emote === actor.emoteShown && actor.carry === actor.carryShown) continue;
       redraw(actor, now);
     }
   }
@@ -192,6 +202,14 @@ export function createStage(deps) {
         repaints += 1;
       }
     }
+    runLayout();
+  }
+
+  /** Place the heads when something that moves them changed since the last time. */
+  function runLayout() {
+    if (!layoutDue || !deps.layout) return;
+    layoutDue = false;
+    deps.layout(actors);
   }
 
   const loop = createLoop({ raf: deps.raf, caf: deps.caf, render, hidden: deps.hidden, reduced: deps.reduced });
@@ -214,7 +232,7 @@ export function createStage(deps) {
         actor = { id: cast.id, kind: cast.kind, figure: deps.makeFigure(cast), model: "", pose: cast.pose, poseSince: now, phase: phaseOf(cast.id),
           frameShown: -1, at: { ...cast.at }, target: { ...cast.at }, castAt: { ...cast.at }, placedAt: null, carrying: null, walk: null, walkShown: null,
           carryingShown: null, wander: false, cast: cast.model, face: null, faceShown: null, onTrip: false, reach: null, depth: null,
-          room: null, act: null, actShown: null, carry: "none", carryShown: "none", say: null, sayShown: null, run: false, runShown: false, spotDepth: null, depthShown: null };
+          room: null, act: null, actShown: null, carry: "none", carryShown: "none", say: null, sayShown: null, emote: null, emoteShown: null, run: false, runShown: false, spotDepth: null, depthShown: null };
         actors.set(cast.id, actor);
       }
       actor.cast = cast.model;
@@ -253,6 +271,7 @@ export function createStage(deps) {
     } else {
       loop.stop("poses");
     }
+    runLayout();
   }
 
   /**
@@ -262,12 +281,14 @@ export function createStage(deps) {
   function wake() {
     attachWait = 0;
     if (deps.alive && !deps.alive()) return;
+    layoutDue = true;   // the host is attached now: the heads are measured again
     if (!loop.isActive("poses") && !loop.isActive("move")) settle(deps.now());
   }
 
   /** The camera's seam (WP-7): store the view and place every actor again. @param {View} next */
   function setView(next) {
     view = next;
+    layoutDue = true;
     for (const actor of actors.values()) placeActor(actor);
   }
 
@@ -281,10 +302,29 @@ export function createStage(deps) {
     return { renders, repaints, running: loop.isActive("poses"), walking: [...actors.values()].filter((a) => a.walk).length };
   }
 
+  /**
+   * Place the heads now, with no frame (a view just put its figures in the page and can measure them; a mark or the drawer changed the priorities).
+   * Runs under reduced motion and for figures that stand still too.
+   */
+  function relayout() {
+    layoutDue = false;
+    if (!disposed && deps.layout) deps.layout(actors);
+  }
+
+  /**
+   * The point `place` was given for an actor: its position in CSS pixels, rounded as the world's placement rounds it.
+   * @param {Actor} actor @returns {Point}
+   */
+  function cssOf(actor) {
+    const p = toCss(actor.at);
+    return { x: Math.round(p.x), y: Math.round(p.y) };
+  }
+
   function dispose() {
+    disposed = true;
     loop.dispose();
     actors.clear();
   }
 
-  return { sync, setView, wake, glide, actors, stats, dispose };
+  return { sync, setView, wake, glide, actors, stats, relayout, cssOf, dispose };
 }

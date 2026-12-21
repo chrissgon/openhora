@@ -805,7 +805,7 @@ const reducedWorld = (layout, reduced) => {
   return w;
 };
 const centred = (w, a) => {
-  const c = w.control.camera; const p = c.worldToScreen(a.at.x + 12, a.at.y + 31 - 12);
+  const c = w.control.camera; const p = c.worldToScreen(a.at.x + 12, a.at.y + 34 - 12);
   const i = c.insets; return { dx: Math.abs(p.x - (i.left + (c.viewW - i.left - i.right) / 2)), dy: Math.abs(p.y - (i.top + (c.viewH - i.top - i.bottom) / 2)) };
 };
 const w = reducedWorld("desk", false);
@@ -991,9 +991,73 @@ def test_the_building_lays_each_piece_over_the_figures_that_stand_higher_and_kee
     assert any(k.startswith("wb-blk-art") for k in o["kids"]), "the figure's picture is a direct child, beside its marks"
     assert all(o["tabs"]) and o["tabs"], "every room's tab has its own class"
     css = (INTERFACE / "css" / "blocks.css").read_text(encoding="utf-8") + (INTERFACE / "css" / "screens.css").read_text(encoding="utf-8")
-    # the figure has no stacking context: its picture carries the sort line, its marks sit above every piece, the tabs between
+    # the figure has no stacking context: its picture carries the sort line, its marks sit above every piece, the tabs between, the brackets under the heads
     assert ".wb-blk-wp-fig.wb-blk-wp-at { position: absolute; }" in css
     assert ".wb-blk-wp-fig.wb-blk-wp-at > .wb-blk-art { position: relative; z-index: var(--wb-z, auto); }" in css
-    assert ".wb-blk-wp-fig > .wb-blk-wp-head, .wb-blk-wp-fig > .wb-blk-wp-ring, .wb-blk-wp-fig > .wb-blk-wp-owl-wing { z-index: 10000; }" in css
+    assert ".wb-blk-wp-fig > .wb-blk-wp-ring { z-index: 9500; }" in css
+    assert ".wb-blk-wp-fig > .wb-blk-wp-head, .wb-blk-wp-fig > .wb-blk-wp-emote, .wb-blk-wp-fig > .wb-blk-wp-owl-wing { z-index: 10000; }" in css
+    assert ".wb-blk-wp-fig > .wb-blk-wp-head.is-lifted { z-index: 9999; }" in css
+    assert ".wb-scr-03-roommark { z-index: 9500; }" in css and ".wb-scr-03-gap, .wb-scr-03-note, .wb-scr-03-marker { z-index: 10000; }" in css
     assert ".wb-scr-03-tab { z-index: 9000; }" in css
     assert ".wb-scr-03-occ { line-height: 0; pointer-events: none; z-index: var(--wb-z, auto); }" in css
+
+
+STACK = r"""
+import "@FAKE@";
+import { createBuildingWorld } from "@JS@/screens/building_view.js";
+import { NORTHWIND_WORLD } from "@DEMO@/screen-building_view-data.js";
+let T = 0; const frames = []; const raf = (fn) => { frames.push(fn); return frames.length; }; const caf = () => {};
+const tick = (ms) => { T += ms; const run = frames.splice(0); for (const fn of run) fn(T); };
+const paint = () => ({ w: 4, h: 4, data: new Uint8ClampedArray(64) });
+const world = JSON.parse(JSON.stringify(NORTHWIND_WORLD));
+world.bubbles = "important";
+const clara = world.figures.find((f) => f.id === "clara");
+clara.drawn = { pose: "stand", dir: "down", at: { x: 200, y: 200 } };
+const dora = JSON.parse(JSON.stringify(clara));
+dora.id = "dora"; dora.name = "Dora"; dora.drawn.at = { x: 264, y: 200 };
+for (const f of [clara, dora]) { f.drawn.wander = true; f.roomId = "design"; }
+world.figures.push(dora);
+const spot = (id, x, dir) => ({ id, kind: "talk", group: "g", areaId: "break", tx: 0, ty: 0, dir, seated: false, x, y: clara.drawn.at.y + 40, depth: clara.drawn.at.y + 40 });
+world.idleSpots = [spot("t1", clara.drawn.at.x + 20, "right"), spot("t2", clara.drawn.at.x + 40, "left")];
+const w = createBuildingWorld({ layout: "desk", paint, clock: { raf, caf, now: () => T, reduced: () => false } });   // a clock with no hour: no greeting
+Object.defineProperty(w.el, "isConnected", { get: () => true });
+w.set(world);
+for (let i = 0; i < 3; i++) tick(100);
+// the layout runs once after a draw, with no frame: count the arrangements the figures receive when the world is drawn again
+let arranged = 0;
+for (const a of w.stage.actors.values()) { const f = a.figure.arrange; a.figure.arrange = (p) => { arranged += 1; return f(p); }; }
+w.set(world);
+const afterDraw = arranged;
+const forced = w.forceIdle("talk", ["clara", "dora"]);
+const walk = (n, f) => { if (!n) return null; if (f(n)) return n; for (const c of (n.children || [])) { const r = walk(c, f); if (r) return r; } return null; };
+const part = (id, name) => walk(w.stage.actors.get(id).figure.el, (n) => n.attrs && (n.attrs.class || "").split(/\s+/).includes(name));
+const first = {};
+const rows = [];
+for (let i = 0; i < 2500; i++) {
+  tick(16);
+  const seen = {};
+  for (const id of ["clara", "dora"]) {
+    const a = w.stage.actors.get(id);
+    if (a.say) first[id + "|" + a.say] ??= T;
+    const b = part(id, "wb-blk-wp-bubble");
+    seen[id] = a.say && b ? { at: first[id + "|" + a.say], lifted: b.attrs.class.includes("is-lift-1"), hidden: b.attrs.class.includes("is-hidden"), head: part(id, "wb-blk-wp-head").attrs.class.includes("is-lifted") } : null;
+  }
+  if (seen.clara && seen.dora) rows.push({ T, c: seen.clara, d: seen.dora });
+}
+console.log(JSON.stringify({ afterDraw, forced, rows }));
+"""
+
+
+@needs_node
+def test_a_talk_pair_is_stacked_in_the_building(tmp_path):
+    from test_interface_blocks import DEMO, run_node as run_blocks_node
+    out = run_blocks_node(tmp_path, STACK.replace("@DEMO@", DEMO.as_uri()))
+    assert out["forced"] is True
+    assert out["afterDraw"] >= 1, "the heads are laid out once after a draw, with no frame run"
+    assert len(out["rows"]) >= 20, "both lines are on screen together for many frames"
+    for row in out["rows"]:
+        c, d = row["c"], row["d"]
+        assert not c["hidden"] and not d["hidden"], row
+        assert c["lifted"] != d["lifted"], f"exactly one of the two bubbles is lifted a step: {row}"
+        older, newer = (c, d) if c["at"] < d["at"] else (d, c)
+        assert older["lifted"] and older["head"] and not newer["lifted"] and not newer["head"], f"the older line is the lifted one: {row}"

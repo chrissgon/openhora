@@ -50,7 +50,7 @@ RULES = {
     ".wb-blk-ed-tile.is-sel": "background-color: color-mix(in srgb, var(--pui-theme) 22%, transparent); outline: 2px solid var(--pui-theme); outline-offset: -2px;",  # 1143
     ".wb-blk-ed-tile.is-brush": "outline: 2px solid var(--pui-theme); outline-offset: -2px;",  # 1144
     ".wb-blk-ed-ghost": "opacity: 0.6; image-rendering: pixelated;",  # 1145
-    ".wb-blk-ed-br": "position: absolute; box-sizing: border-box; width: 10px; height: 10px; border: 0 solid var(--pui-theme);",  # 785
+    ".wb-blk-ed-br": "position: absolute; box-sizing: border-box; width: 12px; height: 12px; border: 0 solid var(--wb-select); filter: drop-shadow(1px 0 0 var(--wb-select-halo)) drop-shadow(-1px 0 0 var(--wb-select-halo)) drop-shadow(0 1px 0 var(--wb-select-halo)) drop-shadow(0 -1px 0 var(--wb-select-halo));",  # 785
     ".wb-blk-ed-dim": "position: absolute; z-index: 2; box-sizing: border-box; border-radius: var(--pui-radius); background-color: color-mix(in srgb, var(--wb-shadow-ink) 45%, transparent); pointer-events: none;",  # 1147
     ".wb-blk-ed-dialog": "box-sizing: border-box; width: var(--wb-panel-narrow); max-width: 100%; background-color: var(--wb-raised); box-shadow: var(--wb-elev); color: var(--pui-text);",  # 556
     ".wb-blk-ed-command": "box-sizing: border-box; display: flex; align-items: flex-start; gap: 8px; min-width: 0; padding: 6px 6px 6px 10px; border-radius: var(--pui-radius); background: var(--wb-sunken);",  # 452

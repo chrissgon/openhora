@@ -24,6 +24,7 @@ import { createCameraControl } from "../office/camera-control.js";
 import { attachInput, keyAction } from "../blocks/world-input.js";
 import { createMover } from "../office/walk.js";
 import { createIdle } from "../office/idle.js";
+import { layoutHeads } from "../office/overlay.js";
 import { createOwlTrips } from "../office/owl-trips.js";
 import { createHandovers } from "../office/handovers.js";
 import { roomTab } from "../blocks/world-labels.js";
@@ -128,8 +129,9 @@ export function twinEntries(world) {
 
 /**
  * The clock the building's scene runs on: the browser's animation frame and its cancel, the time in ms, whether motion is reduced (read each time it is
- * asked) and whether the page is hidden. The default is the browser's own; a test gives a fake one.
- * @typedef {{ raf: (fn: (t: number) => void) => number, caf: (h: number) => void, now: () => number, reduced: () => boolean, hidden?: () => boolean }} Clock
+ * asked), whether the page is hidden and the hour of the viewer's own clock (0 to 23: only the greeting of a talk reads it; a fake clock has none, so a test
+ * never depends on the wall clock). The default is the browser's own; a test gives a fake one.
+ * @typedef {{ raf: (fn: (t: number) => void) => number, caf: (h: number) => void, now: () => number, reduced: () => boolean, hidden?: () => boolean, hour?: () => number | null }} Clock
  */
 
 /** @returns {Clock} the browser's own clock; with no animation frame (the tests' fake document) the figures stand on their first frame */
@@ -142,6 +144,7 @@ function browserClock() {
     now: () => (g.performance ? g.performance.now() : 0),
     reduced: () => Boolean(g.matchMedia && g.matchMedia("(prefers-reduced-motion: reduce)").matches),
     hidden: () => false,
+    hour: () => new Date().getHours(),
   };
 }
 
@@ -200,6 +203,7 @@ export function createBuildingWorld({ layout, paint, handlers = {}, clock = brow
   /** Put the marks where the state says: the brackets on a figure and a room, the sunken fill on its tab. Nothing is drawn again. */
   function showMarks() {
     for (const [id, mark] of marks) mark(id === pointed.agent || id === focused.agent);
+    stage.relayout();
     const roomId = pointed.room || focused.room;
     const room = roomId && lastWorld ? lastWorld.rooms.find((r) => r.id === roomId && r.opens !== false && r.at && r.size) : null;
     for (const [id, tab] of tabsById) tab.classList.toggle("is-hover", Boolean(room) && id === pointed.room && tab.classList.contains("is-opens"));
@@ -244,6 +248,7 @@ export function createBuildingWorld({ layout, paint, handlers = {}, clock = brow
     const id = followDue;
     followDue = null;
     control.focusAgent(id, { follow: true });
+    stage.relayout();                                           // the followed figure's priority is 100 from now on
   }
   /** @type {Map<string, Pixels>} */
   const painted = new Map();
@@ -255,7 +260,7 @@ export function createBuildingWorld({ layout, paint, handlers = {}, clock = brow
   let occludedKey = "";
   // the figures walk on the plan's cells (WP-3); the idle life is made again when the project changes
   // an agent's foot point is its picture's anchor; the owl's feet are row 24 of its box
-  const anchorOf = (/** @type {import("../office/stage.js").Actor} */ actor) => (actor.kind === "owl" ? { x: 13, y: 24 } : { x: 12, y: 31 });
+  const anchorOf = (/** @type {import("../office/stage.js").Actor} */ actor) => (actor.kind === "owl" ? { x: 13, y: 24 } : { x: 12, y: 34 });
   const walk = createMover({ reduced: clock.reduced, anchorOf });
   let trips = createOwlTrips();
   let handovers = createHandovers({ anchorOf });
@@ -268,7 +273,7 @@ export function createBuildingWorld({ layout, paint, handlers = {}, clock = brow
     if (owl && typeof owl.oldestCard === "number") onCard(owl.oldestCard);
     else onAgent(id);
   };
-  let idle = createIdle({ spots: [], origin: { x: 0, y: 0 } });
+  let idle = createIdle({ spots: [], origin: { x: 0, y: 0 }, hour: clock.hour || (() => null) });
   let gridKey = "";
   let spotsKey = "";
   let seed = "";
@@ -293,7 +298,7 @@ export function createBuildingWorld({ layout, paint, handlers = {}, clock = brow
       made.el.setAttribute("data-agent", cast.id);
       pointable(made.el, cast.id);
       marks.set(cast.id, made.mark);
-      return { el: made.el, set: (model) => made.set(/** @type {import("../blocks/world-figure.js").FigureModel} */ (model)), setFrame: made.setFrame };
+      return { el: made.el, set: (model) => made.set(/** @type {import("../blocks/world-figure.js").FigureModel} */ (model)), setFrame: made.setFrame, slots: made.slots, arrange: made.arrange };
     },
     // a figure is sorted with the pieces of the floor by its foot line (`depth`: where its seat sorts it, else where its feet are)
     place: (node, p, depth) => {
@@ -309,8 +314,39 @@ export function createBuildingWorld({ layout, paint, handlers = {}, clock = brow
       return a || b || c;
     },
     camera: (actors, now) => control.tick(/** @type {any} */ (actors), now),
+    layout: (actors) => layoutHeadsOf(actors),
     view: { scale: 2, origin: { x: 0, y: 0 } },
   });
+  /** the last layout of the heads: a bubble keeps its lift while its line is the same @type {Map<string, import("../office/overlay.js").HeadPlace>} */
+  let lastLayout = new Map();
+  /**
+   * Place every figure's head (the name label, the bubble, the emote) so that none covers another: every figure's sizes and offsets are read first, then the
+   * layout chooses, then each figure writes its classes (reads before writes, so a frame forces one layout of the page at most).
+   * @param {Map<string, import("../office/stage.js").Actor>} actors
+   */
+  function layoutHeadsOf(actors) {
+    const followedId = control.following();
+    /** @type {import("../office/overlay.js").HeadItem[]} */
+    const items = [];
+    /** @type {import("../office/stage.js").Actor[]} */
+    const heads = [];
+    for (const actor of actors.values()) {
+      const sl = actor.figure.slots ? actor.figure.slots() : null;
+      if (!sl || !actor.figure.arrange) continue;
+      const css = stage.cssOf(actor);
+      const top = actor.id === selected || actor.id === followedId ? 100 : actor.id === pointed.agent || actor.id === focused.agent ? 95 : 0;
+      const kind = sl.bubble ? sl.bubble.kind : null;
+      const bubblePrio = top || (kind === "held" || kind === "handing" ? 90 : kind === "step" ? 70 : 50);
+      items.push({ id: actor.id, cx: css.x + sl.cx, hairY: css.y + sl.hairY, footY: css.y + sl.footY, side: sl.side, emoteDx: sl.emoteDx,
+        label: sl.label ? { w: sl.label.w, h: sl.label.h, prio: top || (sl.important ? 90 : 40) } : null,
+        bubble: sl.bubble ? { w: sl.bubble.w, h: sl.bubble.h, prio: bubblePrio, at: kind === "say" ? idle.sayAt(actor.id) : 0, say: kind === "say", chipW: sl.bubble.chipW, chipH: sl.bubble.chipH } : null,
+        emote: sl.emote });
+      heads.push(actor);
+    }
+    const result = layoutHeads(items, lastLayout);
+    for (const actor of heads) /** @type {NonNullable<typeof actor.figure.arrange>} */ (actor.figure.arrange)(result.get(actor.id));
+    lastLayout = result;
+  }
   /** the room a world point stands in (input.ts's pick, for a room: index.ts:197-198) @param {{ x: number, y: number }} w */
   const roomAt = (w) => {
     const room = lastWorld && lastWorld.rooms.find((r) => r.at && r.size && w.x >= r.at.x && w.x < r.at.x + r.size.w && w.y >= r.at.y && w.y < r.at.y + r.size.h);
@@ -330,7 +366,7 @@ export function createBuildingWorld({ layout, paint, handlers = {}, clock = brow
     },
     click: () => {},                                   // the figures and the tabs click by themselves
     doubleClick: (hit) => {                            // index.ts:226-232
-      if (hit && hit.type === "agent") { control.focusAgent(hit.id, { follow: true }); onFollow(hit.id); }
+      if (hit && hit.type === "agent") { control.focusAgent(hit.id, { follow: true }); stage.relayout(); onFollow(hit.id); }
       else if (hit && hit.type === "room") { const room = lastWorld && lastWorld.rooms.find((r) => r.id === hit.id); if (room && room.at && room.size) control.focusRoom(rectOf(room)); }
     },
     hover: () => {},
@@ -366,7 +402,7 @@ export function createBuildingWorld({ layout, paint, handlers = {}, clock = brow
       trips = createOwlTrips();
       handovers = createHandovers({ anchorOf });
       seed = world.seed;
-      idle = createIdle({ spots: world.idleSpots || [], origin: world.origin || { x: 0, y: 0 } });
+      idle = createIdle({ spots: world.idleSpots || [], origin: world.origin || { x: 0, y: 0 }, hour: clock.hour || (() => null) });
       spotsKey = `${world.plan ? world.plan.key : "none"}|${world.dress || "plain"}`;
     }
     const dressKey = world.dress || "plain";
@@ -488,6 +524,8 @@ export function createBuildingWorld({ layout, paint, handlers = {}, clock = brow
       return o.el;
     });
     cam.replaceChildren(/** @type {HTMLElement} */ (artEl), ...pieces, ...tabs, ...figures, ...notes, ...markers);
+    // the new figures are in the page now and can be measured: their heads are placed once, before the frame is painted
+    stage.relayout();
     // a redraw drops what the pointer was over (its nodes are new) and keeps what the twin list's focus names; a figure that left drops its mark
     tabsById = new Map(world.rooms.filter((room) => room.at).map((room, i) => [room.id, tabs[i]]));
     for (const id of [...marks.keys()]) if (!stage.actors.has(id)) marks.delete(id);
@@ -512,8 +550,9 @@ export function createBuildingWorld({ layout, paint, handlers = {}, clock = brow
       const prev = selected;
       selected = id;
       if (id === prev) return;                                  // a redraw or a poll names the same agent: nothing starts (world-layout REQ-8: once per opening)
+      stage.relayout();                                         // the drawer's figure comes first in the layout
       if (id) { followDue = id; followSelected(); }
-      else { followDue = null; control.unfollow(); }             // the drawer closed: the follow ends, the camera stays
+      else { followDue = null; control.unfollow(); stage.relayout(); }   // the drawer closed: the follow ends, the camera stays
     },
     zoomBy: (/** @type {number} */ steps) => control.zoomStep(steps),
     fit: () => control.fit(),

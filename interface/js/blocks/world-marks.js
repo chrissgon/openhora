@@ -22,7 +22,7 @@ export function boardHint(room) {
   return `Open the ${room} board`;
 }
 
-/** The corner brackets in the theme colour, one at each corner of the box they are put in (6 px outside it). @returns {HTMLElement} */
+/** The corner brackets in the selection blue (`--wb-select`), with a white halo, one at each corner of the box they are put in (6 px outside it). @returns {HTMLElement} */
 export function brackets() {
   return h("span", { class: "wb-blk-wp-ring", "aria-hidden": "true" },
     ...["tl", "tr", "bl", "br"].map((corner) => h("span", { class: `wb-blk-wp-br is-${corner}` })));
@@ -71,7 +71,7 @@ export function placeAt(node, x, y) {
 }
 
 /** The figure's feet below the top of its picture, in art pixels (`office/art/character/render.js`: where a spot is): a walking figure is sorted by its feet. */
-export const FIGURE_FOOT = 31;
+export const FIGURE_FOOT = 34;
 
 /**
  * The z-index of a figure whose sort line is `d` art pixels, and of a piece whose foot line is `d`: a figure whose line is the piece's or further south is over it, one whose line is further north (by a fraction of a pixel too) is behind it.
