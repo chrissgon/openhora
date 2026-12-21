@@ -417,6 +417,73 @@ out.text = t.panel().textContent;
 
 
 @needs_node
+def test_add_source_reads_adding_and_is_off_while_the_request_is_in_flight_and_is_restored_after(tmp_path):
+    out = mount_run(tmp_path, r"""
+const t = setup(R.objectHash(PID, "archive", "sources"));
+await settle(); t.redraw();
+let release;
+replies.sourceAddAndImport = () => new Promise((resolve) => { release = resolve; });
+buttons(t.panel(), "New source")[0].click();
+all(t.panel()).find((n) => n.tagName === "BUTTON" && n.textContent.includes("This computer")).click();
+choose(t.panel(), [file(NAME, TEXT)]);
+buttons(t.panel(), "Add source")[0].click();
+await settle();
+const busy = buttons(t.panel(), "Adding...")[0];
+out.during = { idle: buttons(t.panel(), "Add source").length, busy: Boolean(busy), disabled: busy ? ("disabled" in busy.attrs) : null,
+  aria: busy ? busy.attrs["aria-busy"] : null };
+release({});
+await settle(); t.redraw();
+out.after = { adding: buttons(t.panel(), "Adding...").length, text: t.panel().textContent };
+// a refusal restores the label too
+replies.sourceAddAndImport = () => { throw apiError(409, "refused", "spring-prices is already a source."); };
+buttons(t.panel(), "New source")[0].click();
+all(t.panel()).find((n) => n.tagName === "BUTTON" && n.textContent.includes("This computer")).click();
+choose(t.panel(), [file(NAME, TEXT)]);
+buttons(t.panel(), "Add source")[0].click();
+await settle(); t.redraw();
+const again = buttons(t.panel(), "Add source")[0];
+out.refused = { adding: buttons(t.panel(), "Adding...").length, again: Boolean(again), disabled: again ? ("disabled" in again.attrs) : null };
+""", NAME=CHOSEN_NAME, TEXT=CHOSEN_BYTES.decode())
+    assert out["during"] == {"idle": 0, "busy": True, "disabled": True, "aria": "true"}, out["during"]
+    assert out["after"]["adding"] == 0 and "Source added: spring-prices." in out["after"]["text"], out["after"]
+    assert out["refused"] == {"adding": 0, "again": True, "disabled": False}, out["refused"]
+
+
+@needs_node
+def test_upload_new_version_reads_uploading_while_the_request_is_in_flight_and_is_restored_after(tmp_path):
+    out = mount_run(tmp_path, r"""
+const t = setup(R.objectHash(PID, "archive", "sources"));
+await settle(); t.redraw();
+all(t.panel()).find((n) => n.attrs && n.attrs["data-id"] === SID).click();
+t.go(t.nav[t.nav.length - 1][1]);
+await settle(); t.redraw();
+const p = () => t.panel();
+buttons(p(), "Upload new version")[0].click();
+choose(p(), [file("new.csv", "x,y")]);
+let release;
+replies.sourceImport = () => new Promise((resolve) => { release = resolve; });
+buttons(p(), "Upload")[0].click();
+await settle();
+const busy = buttons(p(), "Uploading...")[0];
+out.during = { idle: buttons(p(), "Upload").length, busy: Boolean(busy), disabled: busy ? ("disabled" in busy.attrs) : null, aria: busy ? busy.attrs["aria-busy"] : null };
+release({ imported: true, version: 2 });
+await settle(); t.redraw();
+out.after = { uploading: buttons(p(), "Uploading...").length, kept: p().textContent.includes("Version 2 kept.") };
+// a refusal restores the label too
+buttons(p(), "Upload new version")[0].click();
+choose(p(), [file("again.csv", "x,y")]);
+replies.sourceImport = () => { throw apiError(409, "refused", "That file was refused."); };
+buttons(p(), "Upload")[0].click();
+await settle(); t.redraw();
+const again = buttons(p(), "Upload")[0];
+out.refused = { uploading: buttons(p(), "Uploading...").length, again: Boolean(again), disabled: again ? ("disabled" in again.attrs) : null };
+""")
+    assert out["during"] == {"idle": 0, "busy": True, "disabled": True, "aria": "true"}, out["during"]
+    assert out["after"] == {"uploading": 0, "kept": True}, out["after"]
+    assert out["refused"]["uploading"] == 0 and out["refused"]["again"] is True, out["refused"]
+
+
+@needs_node
 def test_a_service_without_add_and_import_gets_source_add_then_source_import(tmp_path):
     out = mount_run(tmp_path, r"""
 const t = setup(R.objectHash(PID, "archive", "sources"));

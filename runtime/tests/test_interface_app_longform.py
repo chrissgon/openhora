@@ -357,7 +357,8 @@ const id = S.answers.attachments.held[0].id;
 press(rowOf(panel(), name), "Discard");
 await settle();
 const asked = { sent: sent("attachmentDiscard"), title: textOf(dialogOf()).includes(DISCARD.title),
-  lead: textOf(dialogOf()).includes(DISCARD.lead(name)), layers: m.layers() };
+  lead: textOf(dialogOf()).includes(DISCARD.lead(name)), layers: m.layers(),
+  leadClass: [...dialogOf().walk()].some((n) => n.tagName === "P" && n.attrs && n.attrs.class === "wb-blk-lead" && n.textContent.includes(DISCARD.lead(name))) };
 const escaped = m.escape({ step: "dialog", kind: "dialog" });
 await settle();
 const afterEscape = { escaped, open: dialogOf() !== null, sent: sent("attachmentDiscard"), layers: m.layers() };
@@ -372,7 +373,7 @@ press(dialogOf(), DISCARD.act);
 await settle();
 console.log(JSON.stringify({ asked, afterEscape, afterCancel, discarded: sent("attachmentDiscard"), open: dialogOf() !== null, id }));
 """)
-    assert out["asked"] == {"sent": [], "title": True, "lead": True, "layers": [{"kind": "dialog"}]}, out["asked"]
+    assert out["asked"] == {"sent": [], "title": True, "lead": True, "layers": [{"kind": "dialog"}], "leadClass": True}, out["asked"]
     assert out["afterEscape"] == {"escaped": True, "open": False, "sent": [], "layers": []}, out["afterEscape"]
     assert out["afterCancel"] == {"open": False, "sent": []}, out["afterCancel"]
     assert out["discarded"] == [[PID, held[0]["id"]]] and out["open"] is False, out

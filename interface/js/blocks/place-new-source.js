@@ -40,7 +40,7 @@ const TYPES = "PDF, Word, Excel, PowerPoint, HTML, CSV or text · up to 25 MB";
  * @typedef {{
  *   place?: "computer" | "drive" | "onedrive" | "notion" | null, files?: ChosenFile[], over?: boolean,
  *   picker?: { state: "ready" | "not-connected" | "error", crumbs?: string[], query?: string, items?: PickItem[], command?: string },
- *   one?: OneSource | null, sheet?: "half" | "full" | null
+ *   one?: OneSource | null, sheet?: "half" | "full" | null, busy?: boolean
  * }} NewSourceModel
  */
 
@@ -116,7 +116,7 @@ export function newSourceView(model, handlers, prefix = "wb-blk-ns") {
       const made = oneFields(model.one, prefix);
       fields = made;
       pick = [dropZone({ id: `${prefix}-file`, label: "File", hint: `${TYPES} each`, files: [{ name: files[0].name, size: files[0].size }], onFiles: handlers.onFiles, onRemove: handlers.onRemoveFile }), ...made.nodes];
-      footer = foot(null, button("Add source", addOne, { kind: "solid" }));
+      footer = foot(null, button("Add source", addOne, { kind: "solid", busy: model.busy ? "Adding..." : null }));
     } else {
       const kept = files.filter((f) => !f.refused).length;
       pick = [dropZone({ id: `${prefix}-files`, label: "Files", hint: `${TYPES} each`, multiple: true, over: model.over, onFiles: handlers.onFiles })];
@@ -124,7 +124,7 @@ export function newSourceView(model, handlers, prefix = "wb-blk-ns") {
         pick.push(h("ul", { class: "wb-blk-pl-uplist", "aria-label": "Chosen files" }, ...files.map((f) => h("li", { class: `wb-blk-pl-up${f.refused ? " is-refused" : ""}` },
           fileRow({ name: f.name, size: f.size }, handlers.onRemoveFile),
           f.refused ? h("small", { class: "wb-blk-pl-error", role: "alert", text: f.refused }) : shortRow(f.name, f.short || "", handlers.onEditShort)))));
-        footer = foot(kept === 1 ? "1 file" : `${kept} files`, button(addWord(kept), addOne, { kind: "solid", disabled: kept === 0 }));
+        footer = foot(kept === 1 ? "1 file" : `${kept} files`, button(addWord(kept), addOne, { kind: "solid", disabled: kept === 0, busy: model.busy ? "Adding..." : null }));
       }
     }
   } else {
@@ -166,9 +166,9 @@ export function newSourceView(model, handlers, prefix = "wb-blk-ns") {
         const made = oneFields(model.one, prefix);
         fields = made;
         pick.push(...made.nodes);
-        footer = foot(null, button("Add source", addOne, { kind: "solid" }));
+        footer = foot(null, button("Add source", addOne, { kind: "solid", busy: model.busy ? "Adding..." : null }));
       } else if (chosen > 1) {
-        footer = foot(`${chosen} selected`, button(addWord(chosen), addOne, { kind: "solid" }));
+        footer = foot(`${chosen} selected`, button(addWord(chosen), addOne, { kind: "solid", busy: model.busy ? "Adding..." : null }));
       }
     }
   }

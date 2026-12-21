@@ -19,7 +19,7 @@
 import { h } from "../../dom.js";
 import { failureText } from "../../cards/plan-rows.js";
 import { button, field, note } from "../../blocks/place-panel.js";
-import { createDialog } from "../../blocks/dialog.js";
+import { createDialog, leadLine } from "../../blocks/dialog.js";
 import { wordSelect, formLine, formButtons } from "../../blocks/routine-form.js";
 import { createScreen } from "../../screens/long_form_panel.js";
 import { createVideos } from "../../longform/lobby-videos.js";
@@ -386,7 +386,7 @@ export function mount(first) {
     const dialog = createDialog({ title: DISCARD.title, safe: DISCARD.safe, act: { word: DISCARD.act, tone: "error", busy: DISCARD.busy },
       onSafe: dropDiscard, onClose: dropDiscard,
       onAct: () => { dropDiscard(); if (held.busy) { held.notes[id] = DISCARD.wait; draw(); return; } decide("discard", id); } });
-    dialog.set({ body: [h("p", { text: DISCARD.lead(String(row.name || "this file")) })] });
+    dialog.set({ body: [leadLine(DISCARD.lead(String(row.name || "this file")))] });
     discarding = dialog;
     if (ctx.frame) ctx.frame.el.append(dialog.el);
     dialog.open();

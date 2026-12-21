@@ -380,14 +380,15 @@ export function pickerModel({ place, connections = null, connectionsError = null
  * the fields of the one source; for Drive, OneDrive and Notion the picker (`pickerModel`, given as `picker`) and, for one item checked, its fields. `one`
  * is what the person typed in the one-source fields (kept when a redraw comes), `error` the refusal of the one source.
  * @param {{ place?: NewSourceModel["place"], files?: readonly PickedFile[], one?: { short?: string, description?: string } | null, error?: string | null,
- *   picker?: NewSourceModel["picker"] | null, pickedNames?: readonly string[] }} input
+ *   picker?: NewSourceModel["picker"] | null, pickedNames?: readonly string[], busy?: boolean }} input
  * @returns {NewSourceModel}
  */
-export function newSourceModel({ place = null, files = [], one = null, error = null, picker = null, pickedNames = [] }) {
+export function newSourceModel({ place = null, files = [], one = null, error = null, picker = null, pickedNames = [], busy = false }) {
   if (!place) return { place: null };
   if (place !== "computer") {
     /** @type {NewSourceModel} */
     const model = { place, picker: picker || { state: "ready", crumbs: [], items: [] } };
+    if (busy) model.busy = true;
     if (pickedNames.length === 1) {
       model.one = { short: one && typeof one.short === "string" ? one.short : shortNameOf(pickedNames[0]), description: one && one.description ? one.description : "",
         error: error || null };
@@ -398,6 +399,7 @@ export function newSourceModel({ place = null, files = [], one = null, error = n
   const chosen = files.map((f) => ({ name: f.name, size: sizeWords(f.size), short: shortNameOf(f.name), refused: f.refused || null }));
   /** @type {NewSourceModel} */
   const model = { place, files: chosen };
+  if (busy) model.busy = true;
   if (chosen.length === 1) {
     model.one = { short: one && typeof one.short === "string" ? one.short : chosen[0].short || "", description: one && one.description ? one.description : "",
       error: error || chosen[0].refused || null };
@@ -432,7 +434,7 @@ export function addPlan({ files, one = null, cap = null }) {
 /**
  * The page's memory of one source panel: the file chosen for Upload new version and its refusal, the description being written and its refusal, and the
  * line of the last write (the service's reply, or its refusal), and whether the last Open failed.
- * @typedef {{ upload?: { open?: boolean, file?: { name: string, size: number } | null, error?: string | null, warning?: string | null } | null,
+ * @typedef {{ upload?: { open?: boolean, file?: { name: string, size: number } | null, error?: string | null, warning?: string | null, busy?: boolean } | null,
  *   editing?: boolean, draft?: string | null, line?: string | null, openRefused?: boolean }} SourceMemory
  */
 
@@ -507,7 +509,7 @@ export function sourceModel({ id, sources, error = null, versions = null, versio
     // a file changed outside openhora is kept as the next version (`source-refresh` with no body)
     changed: type === "file" && status === "changed" && version !== null ? version + 1 : null,
     upload: upload ? { open: Boolean(upload.open), file: upload.file ? { name: upload.file.name, size: sizeWords(upload.file.size) } : null,
-      error: upload.error || null, warning: upload.warning || null } : null,
+      error: upload.error || null, warning: upload.warning || null, busy: Boolean(upload.busy) } : null,
     origin: String(found.origin || ""), newest, versions: rows, leave: out.leave, never: out.never, command: null, back,
   };
 }

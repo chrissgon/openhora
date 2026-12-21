@@ -8,6 +8,7 @@
 import { h } from "../dom.js";
 import { icon } from "../frame/icons.js";
 import { syncChildren, keepFocus } from "./children.js";
+import { spinner } from "./spinner.js";
 
 /** @typedef {HTMLElement | null | undefined | false} Part */
 /** @typedef {"success" | "error" | "warn" | "theme" | "muted"} Tone */
@@ -153,11 +154,13 @@ export function badge(word, tone) {
  * A button of the library: outline (the default), solid in the theme, or a link.
  * @param {string} word
  * @param {(() => void) | undefined} onPress
- * @param {{ kind?: "outline" | "solid" | "link", glyph?: string, name?: string, disabled?: boolean, cls?: string }} [options]
+ * With `busy` (its in-flight words, such as "Adding...") the button reads them with the small spinner, is disabled and is marked `aria-busy`.
+ * @param {{ kind?: "outline" | "solid" | "link", glyph?: string, name?: string, disabled?: boolean, cls?: string, busy?: string | null }} [options]
  */
-export function button(word, onPress, { kind = "outline", glyph, name, disabled = false, cls = "" } = {}) {
+export function button(word, onPress, { kind = "outline", glyph, name, disabled = false, cls = "", busy = null } = {}) {
   const look = kind === "solid" ? "pui-btn pui-solid pui-theme" : kind === "link" ? "pui-btn pui-link pui-surface" : "pui-btn pui-outline pui-surface";
-  const node = h("button", { class: `${look}${cls ? ` ${cls}` : ""}`, type: "button", "aria-label": name, disabled }, glyph ? icon(glyph, 16) : null, h("span", { text: word }));
+  const node = h("button", { class: `${look}${cls ? ` ${cls}` : ""}`, type: "button", "aria-label": name, "aria-busy": busy ? "true" : null, disabled: disabled || Boolean(busy) },
+    busy ? spinner(12) : glyph ? icon(glyph, 16) : null, h("span", { text: busy || word }));
   if (onPress) node.addEventListener("click", () => onPress());
   return node;
 }
