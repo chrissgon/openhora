@@ -22,7 +22,9 @@ def test_the_router_text_stays_under_its_word_ceiling():
     # shows its plan (3279 words).
     # 2026-12-20 (EFF stage 2, item 2): step 4 says how to find out that a skill is installed and how to load one
     # the session does not list (3301 words).
-    assert len(text.split()) <= 3301
+    # 2026-12-21 (review of #1245): a flow route skips the script, a flow's step skills are loaded one by one
+    # (3326 words).
+    assert len(text.split()) <= 3326
 
 
 def test_the_router_description_stays_under_its_character_ceiling():
