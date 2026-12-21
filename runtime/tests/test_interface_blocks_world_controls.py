@@ -29,7 +29,7 @@ ICONS = {
 
 # The boards' words, verbatim: the accessible names in order (equal to the titles; the edit control has no title, its tooltip is the library's), the group's
 # name and the tooltip.
-LABELS = ["Zoom out", "Zoom in", "Fit", "Edit the office"]
+LABELS = ["Zoom out", "Zoom in", "Fit the world", "Edit the office"]
 GLYPHS = ["zoom-out", "zoom-in", "maximize", "pencil"]
 
 STATES = ["ub-03/default", "ub-03/focus-zoom-in", "ub-03/no-layout-write", "ub-03/drawer-open", "ub-03/drawer-focus", "ub-03/drawer-edit-tip"]
@@ -114,7 +114,7 @@ console.log(JSON.stringify({ root: { cls: c.el.attrs.class, role: c.el.attrs.rol
 def test_the_stack_its_order_names_and_the_edit_control_only_with_can_edit(tmp_path):
     o = run_node(tmp_path, STACK)
     assert o["root"] == {"cls": "wb-blk pui-group-row wb-blk-wtools", "role": "group", "label": "World controls"}
-    assert o["table"] == [["zoomOut", "Zoom out", "zoom-out"], ["zoomIn", "Zoom in", "zoom-in"], ["fit", "Fit", "maximize"], ["edit", "Edit the office", "pencil"]]
+    assert o["table"] == [["zoomOut", "Zoom out", "zoom-out"], ["zoomIn", "Zoom in", "zoom-in"], ["fit", "Fit the world", "maximize"], ["edit", "Edit the office", "pencil"]]
     # before any `set`, and with canEdit false: the three camera buttons only, and nothing says the edit control is missing
     for state in (o["before"], o["without"]):
         assert [b["label"] for b in state] == LABELS[:3]

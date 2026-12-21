@@ -118,26 +118,30 @@ def test_the_phone_keeps_its_world_and_its_view_and_the_city_hands_its_key_on(tm
     out = node(tmp_path, r"""
 import { mount } from "@JS@/app/mount/phone.js";
 const P = FIX.projects.projects[0].id;
+globalThis.matchMedia = () => ({ matches: true, addEventListener() {}, removeEventListener() {} });   // reduced motion: every move lands in its call
+let bottom = 92;
+const SIZE = { w: 390, h: 844 };
 const m = mount(ctxOf(`#/p/${P}`, { layout: "phone" }));
+m.frame.measure = () => ({ ...SIZE, insets: { top: 92, right: 0, bottom, left: 0 }, sheet: true });
 m.update(ctxOf(`#/p/${P}`, { layout: "phone" }));
 await settle();
 const layer = () => m.el.querySelector(".wb-scr-03-cam");
-const view = () => { const l = layer(); return { x: l.style.props["--wb-cam-x"], y: l.style.props["--wb-cam-y"], s: l.style.props["--wb-cam-s"] }; };
-let bottom = 92;
-m.frame.measure = () => ({ w: 390, h: 844, insets: { top: 92, right: 0, bottom, left: 0 }, sheet: true });
-m.update(ctxOf(`#/p/${P}`, { layout: "phone" }));
+const view = () => { const l = layer(); return { x: l.style.props["--wb-cam-x"], y: l.style.props["--wb-cam-y"], s: l.style.props["--wb-cam-s"], art: m.el.querySelector("canvas").getAttribute("class") }; };
+// the person takes the camera: zoomed in twice and panned, so that it is nowhere near the overview
+m.camera.key({ key: "+" }, null); m.camera.key({ key: "+" }, null);
+for (let i = 0; i < 3; i++) m.camera.key({ key: "ArrowLeft" }, null);
 const start = view();
 bottom = 420;
 m.frame.shell.sheet.setPosition("half");
 const half = view();
-m.camera.key({ key: "+" }, null);
-const zoomed = view();
+bottom = 640;
+m.frame.shell.sheet.setPosition("full");
+const full = view();
 bottom = 92;
 m.frame.shell.sheet.setPosition("collapsed");
 const back = view();
-bottom = 420;
-m.frame.shell.sheet.setPosition("half");
-const half2 = view();
+m.camera.key({ key: "0" }, null);
+const overview = view();
 // B1: a moment with no project, then the fixtures' entry
 m.update(ctxOf(`#/p/${P}`, { layout: "phone", projects: [] }));
 const none = { layer: Boolean(layer()), attached: layer() && m.el.querySelector(".wb-scr-03-world") !== null, figures: all(m.el, "[data-agent]").length };
@@ -145,11 +149,14 @@ m.update(ctxOf(`#/p/${P}`, { layout: "phone" }));
 await settle();
 const world = m.el.querySelector(".wb-scr-03-world");
 const inLayer = all(layer(), "[data-agent]").length;
-console.log(JSON.stringify({ start, half, zoomed, back, half2, none, parent: Boolean(world && layer() && world.children.includes(layer())), figures: all(m.el, "[data-agent]").length, inLayer }));
+console.log(JSON.stringify({ start, half, full, back, overview, none, parent: Boolean(world && layer() && world.children.includes(layer())), figures: all(m.el, "[data-agent]").length, inLayer }));
 """)
-    assert out["half"] == out["start"], "the sheet moving to half keeps the camera's centre and zoom, only clamped (a camera that does not move is the clamp's answer)"
-    assert out["zoomed"]["s"] != out["half"]["s"] or out["zoomed"] != out["half"], "and a whole zoom step still moves it"
-    assert out["back"]["s"] == out["zoomed"]["s"] and out["half2"]["s"] == out["zoomed"]["s"], "after the zoom the sheet moves again and the zoom is kept"
+    st = out["start"]
+    assert st["art"] != out["overview"]["art"] or st["x"] != out["overview"]["x"], "the person's view is not the overview"
+    for key in ("half", "full", "back"):
+        v = out[key]
+        assert v["x"] == st["x"] and v["art"] == st["art"] and v["s"] == st["s"], f"{key}: the sheet keeps the camera's centre and zoom (decision 16); only the clamp may move it"
+        assert v["y"] != out["overview"]["y"] or v["x"] != out["overview"]["x"], f"{key}: the sheet did not frame the building again"
     assert out["none"]["layer"] and out["none"]["figures"] == 0, "a moment with no project: the layer stays attached and empty (review B1)"
     assert out["parent"] and out["figures"] > 0 and out["figures"] == out["inLayer"], "the layer is a child of the world's element, and the figures are found under it"
 
@@ -203,3 +210,20 @@ console.log(JSON.stringify({ s: layer() ? layer().style.props["--wb-cam-s"] : nu
     assert direct["s"] == "1", "a building opened directly starts at rest"
     assert moved["s"] is not None and float(moved["s"]) < 1, "from the city, the building mount's first context has from == city, and the camera's move-in starts (test 6 owns the move)"
     assert phone_moved["base"] == "phone" and phone_moved["s"] is not None and float(phone_moved["s"]) < 1, "the same on the phone layout"
+
+
+@needs_node
+def test_f_follows_the_phones_drawer_agent_and_does_nothing_behind_a_dialog(tmp_path):
+    out = node(tmp_path, r"""
+import { mount } from "@JS@/app/mount/phone.js";
+const P = FIX.projects.projects[0].id;
+const ctx = () => ctxOf(`#/p/${P}/agent/planning`, { layout: "phone" });
+const m = mount(ctx());
+m.update(ctx());
+await settle();
+const dialog = { tagName: "DIV", closest: (sel) => (sel.includes("dialog") ? {} : null) };
+console.log(JSON.stringify({ plain: m.camera.key({ key: "f" }, null), upper: m.camera.key({ key: "F" }, null), dialog: m.camera.key({ key: "f" }, dialog),
+  typing: m.camera.key({ key: "f" }, { tagName: "INPUT" }) }));
+""")
+    assert out["plain"] == {"follow": "planning"} and out["upper"] == {"follow": "planning"}, "F follows the agent whose drawer is open"
+    assert out["dialog"] is None and out["typing"] is None, "F does nothing behind a dialog, or in a field"

@@ -10,6 +10,7 @@
 // project (the read cache shares them with the shell's chrome), and the pending decisions are the cache's own read of every project.
 
 import { createBuildingWorld, createScreen } from "../../screens/building_view.js";
+import { modalOpen } from "../../blocks/world-input.js";
 import { agentLook, roomHash } from "../world.js";
 import { paintPlan } from "../dress.js";
 import { agentHash, cardHash } from "../routes.js";
@@ -199,7 +200,7 @@ export function mount(first) {
       key: (/** @type {any} */ e, /** @type {unknown} */ target) => {
         const t = /** @type {any} */ (target);
         const typing = t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName || ""));
-        if ((e.key === "f" || e.key === "F") && !typing && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        if ((e.key === "f" || e.key === "F") && !typing && !e.ctrlKey && !e.metaKey && !e.altKey && !modalOpen(t || null)) {
           if (ctx.route.name !== "agent" || !ctx.route.agent || !cam()) return null;
           cam().follow(ctx.route.agent);
           return { follow: ctx.route.agent };

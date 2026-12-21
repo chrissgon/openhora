@@ -732,6 +732,7 @@
 .wb-blk-name-link.is-hover { text-decoration-thickness: 2px; }
 /* --- UB-11 world pieces --- */
 .wb-blk-art { display: block; image-rendering: pixelated; }
+.wb-blk-art.is-xhalf { zoom: 0.5; }
 .wb-blk-art.is-x1 { zoom: 1; }
 .wb-blk-art.is-x2 { zoom: 2; }
 .wb-blk-art.is-x3 { zoom: 3; }

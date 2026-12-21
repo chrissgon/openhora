@@ -126,9 +126,9 @@ export function attachInput(el, camera, h, { now }) {
   };
 
   const onDown = (/** @type {PointerEvent} */ e) => {
+    swallow = false;   // before the twin list's early return: a pinch's swallow never outlives it (WP-7 review)
     if (h.ignore(e.target)) return;
     if (e.button !== 0 && e.pointerType === "mouse") return;
-    swallow = false;
     lastDownTouch = e.pointerType !== "mouse";
     const p = local(e);
     pointers.set(e.pointerId, p);

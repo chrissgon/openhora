@@ -7,6 +7,7 @@
 // Costs tab. The world's handlers are the building's (a room's board or panel, an agent's drawer). The mount sends no write.
 
 import { createBuildingWorld } from "../../screens/building_view.js";
+import { modalOpen } from "../../blocks/world-input.js";
 import { createScreen } from "../../screens/phone_layout.js";
 import { agentLook } from "../world.js";
 import { paintPlan } from "../dress.js";
@@ -98,7 +99,7 @@ export function mount(first) {
       key: (/** @type {any} */ e, /** @type {unknown} */ target) => {
         const t = /** @type {any} */ (target);
         const typing = t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName || ""));
-        if ((e.key === "f" || e.key === "F") && !typing && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        if ((e.key === "f" || e.key === "F") && !typing && !e.ctrlKey && !e.metaKey && !e.altKey && !modalOpen(t || null)) {
           if (ctx.route.name !== "agent" || !ctx.route.agent || !world) return null;
           world.follow(ctx.route.agent);
           return { follow: ctx.route.agent };

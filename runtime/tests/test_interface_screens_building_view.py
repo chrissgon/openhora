@@ -683,6 +683,11 @@ w.zoomBy(1); tick(12);
 out.keyFit = w.key({ key: "0" }, null); tick(40);
 const want = overviewOf(world.building);
 out.fitted = { zoom: w.control.camera.zoom, want: want.level };
+// the arrows are the camera's only with the focus on the world or nowhere (review): never on a button of the twin list or of a drawer or panel
+const twinBtn = document.createElement("button"); w.el.children[1].append(twinBtn);
+const outside = document.createElement("button");
+const pan = (target) => { const r = w.key({ key: "ArrowLeft" }, target); return r === null ? null : r.pan; };
+out.scope = { body: pan({ tagName: "BODY" }), nowhere: pan(null), world: pan(w.el), figure: pan(fig.figure.el), twin: pan(twinBtn), outside: pan(outside), zoomOutside: w.key({ key: "+" }, outside) };
 // the guard
 const w3 = make();
 w3.set(world); tick(3);
@@ -733,6 +738,8 @@ def test_the_world_follows_on_a_double_click_guards_its_drawer_and_frames_a_room
     assert o["drag"] == {"following": None, "marked": False}, "a drag ends the follow"
     assert o["twin"] is not None, "a drag that starts in the twin list is not the camera's"
     assert o["keyArrow"] == {"pan": [90, 0]} and o["keyEnds"] is None and o["keyOther"] is None, "an arrow pans and ends a follow; another key is not the camera's"
+    assert o["scope"] == {"body": [90, 0], "nowhere": [90, 0], "world": [90, 0], "figure": [90, 0], "twin": None, "outside": None, "zoomOutside": {"zoom": 1}}, \
+        "the arrows pan only from the world or nowhere, never from a button of the twin list, a drawer or a panel; + and - are not held to it"
     assert o["keyFit"] == {"overview": True} and o["fitted"]["zoom"] == o["fitted"]["want"], "0 fits"
     assert o["guard"] is True and o["guardWithDrawer"] is False, "a press with no drawer open begins the double-click guard; with a drawer open it does not"
     assert len(o["opened"]) == 2, "both presses opened their drawers"
@@ -741,3 +748,49 @@ def test_the_world_follows_on_a_double_click_guards_its_drawer_and_frames_a_room
     for key in ("byIdFrame", "byNameFrame"):
         got = o[key]
         assert got["zoom"] == o["want"]["zoom"] and abs(got["x"] - o["want"]["x"]) < 1e-6 and abs(got["y"] - o["want"]["y"]) < 1e-6, f"{key}: the room is framed"
+
+
+CAMERA_HALF = CAMERA_WORLD + r"""
+const out = {};
+const build = (layout, w, h, insets) => {
+  const v = createBuildingWorld({ layout, paint, clock: { raf, caf, now: () => T, reduced: () => false }, handlers: {} });
+  v.setMeasure(() => ({ w, h, insets }));
+  v.set(world);
+  tick(3);
+  return v;
+};
+const free = { top: 92, right: 0, bottom: 92, left: 0 };
+const phone = build("phone", 375, 700, { ...free });
+const canvas = () => phone.el.querySelector("canvas");
+out.phone = { level: phone.control.level(), cls: canvas().getAttribute("class"), buildingW: world.building.w, free: 375 };
+out.out = [];
+phone.zoomBy(1); tick(40); out.up = [phone.control.level(), canvas().getAttribute("class")];
+phone.zoomBy(-1); tick(40); out.back = [phone.control.level(), canvas().getAttribute("class")];
+phone.zoomBy(-1); tick(40); out.floor = phone.control.level();
+phone.zoomBy(1); tick(40); phone.zoomBy(1); tick(40);
+phone.fit(); tick(60); out.fit = phone.control.level();
+// a free zoom below the floor and a follow keep whole-or-half levels
+phone.control.interact(); phone.control.input.zoomAt(0.3, 100, 100, T, false);
+out.free = phone.control.camera.zoom;
+const fig = agentActor(phone);
+phone.follow(fig.id); tick(60); out.follow = phone.control.level();
+const desk = build("desk", 375, 700, { ...free });
+out.desk = [desk.control.level()];
+for (let i = 0; i < 4; i++) { desk.zoomBy(-1); tick(40); out.desk.push(desk.control.level()); }
+desk.fit(); tick(60); out.desk.push(desk.control.level());
+console.log(JSON.stringify(out));
+"""
+
+
+@needs_node
+def test_the_phone_camera_has_a_half_level_below_one_and_the_computer_stops_at_one(tmp_path):
+    consts = "".join(f"const {k} = {json.dumps(v)};\n" for k, v in {"E": ENTRY, "READS": reads()}.items())
+    o = node(tmp_path, consts + CAMERA_HALF)
+    p = o["phone"]
+    assert p["level"] == 0.5 and p["cls"].endswith("is-xhalf"), "on a 375 px phone the fit lands at 1/2, and the art is the half-size class"
+    # the fixtures' building is 1024 art pixels wide: at 1/2 it is 512 px, wider than the 375 px free area, so the fit is the floor and the camera pans the rest
+    assert p["buildingW"] * 0.5 > p["free"], "the building is wider than a 375 px phone even at 1/2 (the floor of the fit)"
+    assert o["up"] == [1, "wb-blk-art is-x1"] and o["back"] == [0.5, "wb-blk-art is-xhalf"] and o["floor"] == 0.5, "zoom in goes 1/2 to 1, zoom out back, and no lower"
+    assert o["fit"] == 0.5, "fit returns to 1/2"
+    assert o["free"] >= 0.5 and o["follow"] >= 3 and float(o["follow"]).is_integer(), "a free zoom floors at 1/2, and a follow lands on a whole step"
+    assert min(o["desk"]) == 1 and o["desk"][-1] == 1, "the computer never goes below 1"

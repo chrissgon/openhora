@@ -51,7 +51,7 @@ const END = Number.MAX_SAFE_INTEGER;
  * - `frames()` asks the stage for frames; `remeasure()` measures the world again;
  * - `figures()` is the stage's actors; `footOf(figure)` is a figure's foot point in art pixels; `selected()` is the agent whose drawer is open (null: none).
  * @param {{ now: () => number, reduced: () => boolean, apply: (t: LayerTransform) => void, rezoom: (level: number) => void, marked: (id: string | null) => void,
- *   frames: () => void, remeasure: () => void, figures: () => Map<string, Figure>, footOf: (f: Figure) => { x: number, y: number },
+ *   frames: () => void, remeasure: () => void, minZoom?: number, figures: () => Map<string, Figure>, footOf: (f: Figure) => { x: number, y: number },
  *   selected: () => string | null }} deps
  */
 export function createCameraControl(deps) {
@@ -77,9 +77,12 @@ export function createCameraControl(deps) {
   /** the whole zoom the pieces stand at: a move's end, the pinch's start, or the zoom itself */
   const level = () => (camera.anim ? camera.anim.tz : camera.freeZoom ? placed : camera.zoom);
 
+  /** a whole zoom, or 1/2 where the camera may go below 1 (the phone) */
+  const restLevel = (/** @type {number} */ v) => Number.isInteger(v) || (v === 0.5 && camera.minZoom === 0.5);
+
   function write() {
     const lv = level();
-    if (lv !== placed && Number.isInteger(lv)) { placed = lv; deps.rezoom(lv); }
+    if (lv !== placed && restLevel(lv)) { placed = lv; deps.rezoom(lv); }
     const t = camera.transform();
     const out = { ox: t.ox, oy: t.oy, scale: placed ? camera.zoom / placed : 1 };
     const key = `${out.ox}|${out.oy}|${out.scale}`;
@@ -130,7 +133,7 @@ export function createCameraControl(deps) {
   function updateBounds() {
     const b = /** @type {Bounds} */ (building);
     camera.bounds = { x: b.x - 7 * TILE, y: b.y - 6 * TILE, w: b.w + 14 * TILE, h: b.h + 18 * TILE };
-    camera.minZoom = ZOOM_MIN;                    // the source: Math.min(1, Math.max(0.25, camera.fitZoom(b, 16))); REQ-7 floors it at 1
+    camera.minZoom = deps.minZoom || ZOOM_MIN;    // the source: Math.min(1, Math.max(0.25, camera.fitZoom(b, 16))); REQ-7 floors it at 1, and the phone at 1/2 (maintainer, 2026-12-21)
     if (!given) camera.clamp();
   }
 
@@ -168,7 +171,10 @@ export function createCameraControl(deps) {
     if (!ch) return;
     userMoved = true;
     given = null;
-    const zoom = Math.max(camera.zoom, camera.snapZoom(3));
+    // a whole-step target: the source's `camera.zoom` is a fraction during a move or a pinch's free zoom, and the pieces only stand at whole zooms (WP-7 review B1)
+    const zoom = Math.max(camera.anim ? camera.anim.tz : camera.snapZoom(camera.zoom), camera.snapZoom(3));
+    camera.freeZoom = false;
+    settleAt = 0;
     const p = pointOf(ch);
     const c = camera.centerFor(p.x, p.y, zoom);
     camera.animateTo(c.x, c.y, zoom, deps.now(), FOCUS_MS);

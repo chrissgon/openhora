@@ -16,7 +16,7 @@ import { CHAR_H, CHAR_W, POSE_DURATION, POSE_FRAMES, SEAT_DROP, isSeated, render
  */
 
 /** The whole-number scales a piece is shown at: 3 by default in the world, 4 for a small piece alone, 2 for a large one; the camera's zoom (WP-7) uses 1 to 6. */
-export const SCALES = Object.freeze([1, 2, 3, 4, 5, 6]);
+export const SCALES = Object.freeze([0.5, 1, 2, 3, 4, 5, 6]);
 
 /** The costumes the renderer draws on a figure (render.js drawCostume); any other word is ignored. */
 const COSTUMES = ["santa", "witch", "pumpkin", "vampire"];
@@ -60,7 +60,7 @@ export function keyFrames(pose) {
 export function artCanvas(buf, scale, { paint = paintOnCanvas } = {}) {
   if (!SCALES.includes(scale)) throw new Error("a piece is shown at 1 to 6 times its size");
   const canvas = document.createElement("canvas");
-  canvas.setAttribute("class", `wb-blk-art is-x${scale}`);
+  canvas.setAttribute("class", `wb-blk-art is-x${scale === 0.5 ? "half" : scale}`);
   canvas.setAttribute("width", String(buf.w));
   canvas.setAttribute("height", String(buf.h));
   canvas.setAttribute("aria-hidden", "true");
@@ -71,7 +71,7 @@ export function artCanvas(buf, scale, { paint = paintOnCanvas } = {}) {
 /** Show a canvas made by `artCanvas` at another scale (the camera's zoom, WP-7): its class changes, its pixels and its node stay. @param {HTMLCanvasElement} canvas @param {number} scale */
 export function rescaleArt(canvas, scale) {
   if (!SCALES.includes(scale)) throw new Error("a piece is shown at 1 to 6 times its size");
-  canvas.setAttribute("class", `wb-blk-art is-x${scale}`);
+  canvas.setAttribute("class", `wb-blk-art is-x${scale === 0.5 ? "half" : scale}`);
 }
 
 /**

@@ -688,7 +688,7 @@ def test_the_gallery_draws_every_state_of_the_three_boards(tmp_path):
             assert c["caption"] == CAPTIONS[key], key
         assert cells["tab-focus"]["focus"] == ["Edit"] and cells["bar-undone"]["focus"] == ["Undo"] and cells["save-focus"]["focus"] == ["Save"]
         assert cells["item-focus"]["focus"] == ["Desk"] and cells["search-focus"]["focus"] == ["Search the catalog"] and cells["category-focus"]["focus"]
-        assert cells["entry"]["edit"] == [["Zoom out", "Zoom in", "Fit", "Edit the office"]]
+        assert cells["entry"]["edit"] == [["Zoom out", "Zoom in", "Fit the world", "Edit the office"]]
         assert "No piece matches “rocket”." in cells["search-none"]["text"] and "No picture yet" in cells["item-missing"]["text"]
         assert "Ada's seat would have no path to the door." in cells["placing-cut-off"]["text"] and "At most 64 tiles." in cells["room-size-error"]["text"]
         assert cells["world"]["tiles"] == [] and cells["world-removed"]["tiles"] == [] and cells["world-taken"]["tiles"] == ["is-bad"]
@@ -699,7 +699,7 @@ def test_the_gallery_draws_every_state_of_the_three_boards(tmp_path):
         for key in ("in-place", "in-place-placing", "in-place-taken", "in-place-selected", "in-place-painting", "in-place-leave", "in-place-saving", "in-place-refused", "in-place-card"):
             c = cells[key]
             assert c["tab"] and c["marks"] and c["dims"] >= 2 and c["inert"] == 2, key
-            assert c["edit"] == [["Zoom out", "Zoom in", "Fit"]], "while the editor is open the group holds no edit control"
+            assert c["edit"] == [["Zoom out", "Zoom in", "Fit the world"]], "while the editor is open the group holds no edit control"
             assert c["inbox"] == "Waiting for you, 4 decisions", "the inbox icon stays live"
         assert cells["in-place-leave"]["dialog"] is True and cells["in-place-leave"]["dims"] == 3 and cells["in-place-leave"]["focus"] == ["Keep editing"]
         assert "Saving the layout" in cells["in-place-saving"]["text"] and "Load the stored layout" in cells["in-place-refused"]["text"]

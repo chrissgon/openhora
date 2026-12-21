@@ -164,12 +164,20 @@ export function createBuildingWorld({ layout, paint, handlers = {}, clock = brow
   // the camera's layer (WP-7): the art and every piece placed over it move together; the twin list stays outside it
   const cam = h("div", { class: "wb-scr-03-cam" });
   el.replaceChildren(cam, twinBox);
+
+  /** the focus is on the world (its figures and tabs, not the twin list) or nowhere */
+  const panScope = (/** @type {any} */ target) => {
+    if (!target || target.tagName === "BODY" || target.tagName === "HTML") return true;
+    if (twinBox.contains(target)) return false;
+    return target === el || el.contains(target);
+  };
   /** @type {() => import("../office/camera-control.js").Measure | null} the frame's measure; none until a mount gives one */
   let measure = () => null;
   /** @type {string | null} the agent whose drawer is open (the mount says) */
   let selected = null;
   let pendingMoveIn = false;
   const control = createCameraControl({
+    minZoom: layout === "phone" ? 0.5 : 1,   // the phone's one extra level, 1/2, so that the fit shows the whole building (maintainer, 2026-12-21)
     now: clock.now,
     reduced: clock.reduced,
     apply: (t) => {
@@ -325,7 +333,8 @@ export function createBuildingWorld({ layout, paint, handlers = {}, clock = brow
   /** Place the art and every piece at the camera's whole zoom into the layer (the pieces are in art pixels times the zoom). */
   function draw() {
     const world = /** @type {BuildingWorld} */ (lastWorld);
-    const z = control.level() || world.scale;
+    const lv = control.level();
+    const z = (Number.isInteger(lv) && lv >= 1) || (lv === 0.5 && layout === "phone") ? lv : viewZoom || world.scale;   // a fraction never reaches the art (WP-7 review B1)
     const at = (/** @type {Point} */ p) => ({ x: p.x * z, y: p.y * z });
     const dressKey = world.dress || "plain";
     if (!artEl || artKey !== currentKey) {
@@ -357,7 +366,7 @@ export function createBuildingWorld({ layout, paint, handlers = {}, clock = brow
       const drawn = /** @type {FigureFrame & { at: Point, wander?: boolean }} */ (figure.drawn);
       if (figure.kind === "owl") {
         return { id: figure.id, kind: /** @type {"owl"} */ ("owl"), pose: drawn.pose, at: drawn.at,
-          model: { frame: figure.decisions ? "raise" : "idle", scale: z, decisions: figure.decisions || 0 }, ...(figure.reach ? { reach: figure.reach } : {}) };
+          model: { frame: figure.decisions ? "raise" : "idle", scale: z, decisions: figure.decisions || 0, marked: figure.id === followed }, ...(figure.reach ? { reach: figure.reach } : {}) };
       }
       const look = /** @type {Appearance} */ (figure.look);
       return { id: figure.id, kind: /** @type {"agent"} */ ("agent"), pose: drawn.pose, at: drawn.at, wander: Boolean(drawn.wander),
@@ -415,6 +424,8 @@ export function createBuildingWorld({ layout, paint, handlers = {}, clock = brow
     key: (e, target) => {
       const a = keyAction(e, target);
       if (!a) return null;
+      // the arrows and W, A, S, D are the camera's only with the focus on the world or nowhere (the body): never on a link or button of the drawer, a panel, the list or the twin list (WP-7 review)
+      if ("pan" in a && !panScope(target)) return null;
       if ("pan" in a) { control.interact(); control.input.panBy(a.pan[0], a.pan[1]); }
       else if ("zoom" in a) control.zoomStep(a.zoom);
       else control.fit();

@@ -141,6 +141,17 @@ const out = {};
   const p = r.fire("click", { detail: 1 });
   out.keyboardClick = { keyboard: [k.stopped, k.prevented], pointer: [p.stopped, p.prevented] };
 }
+{ // a pinch's swallow does not outlive it: the next press in the twin list (ignored) clears it (review minor 6)
+  const r = rig({ ignore: (t) => Boolean(t && t.twin) });
+  r.ptr("pointerdown", 1, 100, 100, "touch");
+  r.ptr("pointerdown", 2, 200, 100, "touch");
+  r.ptr("pointermove", 2, 250, 100, "touch");
+  r.ptr("pointerup", 2, 250, 100, "touch");
+  r.ptr("pointerup", 1, 250, 100, "touch");
+  r.fire("pointerdown", { target: { twin: true }, pointerId: 9, clientX: 5, clientY: 5, pointerType: "touch", button: 0 });
+  const c = r.fire("click", { detail: 1, target: { twin: true } });
+  out.twinTap = [c.stopped, c.prevented];
+}
 { // taps
   const r = rig();
   const tap = (x) => { r.ptr("pointerdown", 1, x, 50, "touch"); r.ptr("pointerup", 1, x, 50, "touch"); };
@@ -206,6 +217,7 @@ def test_attach_input_drags_pinches_wheels_and_double_taps_like_its_source(tmp_p
     assert o["keyboardClick"] == {"keyboard": [0, 0], "pointer": [0, 0]}, "a keyboard click is never swallowed, and it clears a swallow left by a pinch (review minor 9)"
     assert o["double"] == {"click": 1, "dbl": ["ada"]}, "two taps 200 ms and 10 px apart: one double tap and no click for the second"
     assert o["slow"] == {"click": 2, "dbl": []}, "400 ms apart: each is a click"
+    assert o["twinTap"] == [0, 0], "a pinch leaves no swallow behind for the twin list's next tap"
     assert o["afterTouch"] == 1, "the dblclick that follows a touch double tap reports nothing more (review minor 8)"
     assert o["mouseDbl"] == ["ada"]
     w = o["wheel"]

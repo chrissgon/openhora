@@ -427,14 +427,38 @@ proto.getBoundingClientRect = function () {
   if (up.includes("wb-scr-overlay")) { asked.push(this.getAttribute("class")); return { ...base, left: 982 }; }
   return none;
 };
+globalThis.matchMedia = () => ({ matches: true, addEventListener() {}, removeEventListener() {} });   // reduced motion: a move lands in its call
+import * as W from "@JS@/app/world.js";
+import { Camera, overviewFrame } from "@JS@/office/camera.js";
 app.start();
 await settle();
+const layer = () => root.querySelector(".wb-scr-03-cam");
+const read = () => `${layer().style.props["--wb-cam-x"]}|${layer().style.props["--wb-cam-y"]}`;
 const before = asked.length;
+const closed = read();
+const d0 = app.state().draws;
 app.go(routes.agentHash(START.slice(4), "planning"));
+let spins = 0;
+while (app.state().draws === d0 && spins++ < 200) await Promise.resolve();
+const inDraw = { draws: app.state().draws - d0, at: read() };   // read the moment the first draw of the route is done, before any later one
 await settle();
-console.log(JSON.stringify({ before, after: asked.length }));
+const WORLD = W.worldOf({ entry: ANSWERS.projects.projects[0], reads: { status: ANSWERS.status, agents: ANSWERS.agents, pending: ANSWERS.pending } });
+const overviewAt = (insets) => {
+  const b = WORLD.building;
+  const c = new Camera(); c.setView(1440, 900, 1); c.insets = { ...insets };
+  c.bounds = { x: b.x - 112, y: b.y - 96, w: b.w + 224, h: b.h + 288 };
+  const f = overviewFrame(b, 1440, 900, insets);
+  const z = Math.min(c.snapZoom(Math.max(1, f.zoom), "down"), 4);
+  const cc = c.centerFor(f.cx, f.cy, z);
+  c.x = cc.x; c.y = cc.y - f.dy / z; c.zoom = z; c.clamp();
+  const t = c.transform();
+  return `${t.ox}px|${t.oy}px`;
+};
+console.log(JSON.stringify({ before, inDraw, after: asked.length, closed, opened: read(), want: overviewAt({ top: 124, right: 466, bottom: 208, left: 316 }), wantClosed: overviewAt({ top: 124, right: 86, bottom: 208, left: 316 }) }));
 """)
     assert m3["before"] == 0, "no drawer, no box of it read"
+    assert m3["opened"] == m3["want"] and m3["opened"] != m3["closed"], f"the camera has the drawer's right inset (466) once the page's draw that opens it is done, with moves landing at once {m3}"
+    assert m3["inDraw"]["draws"] == 1 and m3["inDraw"]["at"] == m3["want"], "and it has them in that very draw, not one draw later (review M3)"
     assert m3["after"] >= 1, "the drawer opened by route is measured once its draw is done, so the camera frames the building left of it (review M3)"
     assert "maximum-scale=1, user-scalable=no" in APP.read_text(encoding="utf-8"), "the page's viewport meta stops the browser's own zoom (decision 15)"
 

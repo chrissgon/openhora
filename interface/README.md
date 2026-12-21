@@ -260,6 +260,7 @@ The building is a persistent scene (`js/office/stage.js`): each figure is kept b
 - Choosing a building in the city moves the camera in, on the computer and on the phone.
 - On the phone, moving the sheet keeps the view and only keeps it on the building.
 - Taking the camera during a move lands the move first, so the zoom never rests between two steps.
+- On the phone the camera has one extra level, 1/2, below 1, so the fit can show more of the building; the computer's lowest level is 1.
 - Every move lands at once under reduced motion.
 - A pan moves one layer. A zoom places the pieces again and changes the art's class; no canvas is made.
 

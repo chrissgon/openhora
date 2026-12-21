@@ -5,10 +5,11 @@
 
 import { fill, h } from "../dom.js";
 import { artCanvas } from "./pixel-art.js";
+import { brackets } from "./world-marks.js";
 import { paintOwl } from "../office/carried.js";
 
 /**
- * @typedef {{ frame: "idle" | "raise", pose?: string, dir?: string, carrying?: "envelope" | "box" | null, scale: number, decisions?: number }} OwlModel
+ * @typedef {{ frame: "idle" | "raise", pose?: string, dir?: string, carrying?: "envelope" | "box" | null, scale: number, decisions?: number, marked?: boolean }} OwlModel
  * @typedef {import("./pixel-art.js").Paint} Paint
  */
 
@@ -58,7 +59,8 @@ export function createOwl({ onOpen = () => {}, onWing = () => {}, onFocusLost = 
       art = artCanvas(buf, model.scale, paint ? { paint } : {});
       frames.set(hop, art);
     }
-    fill(el, art, wing);
+    el.classList.toggle("is-marked", Boolean(model.marked));   // followed: the brackets, as a figure's (WP-7 review)
+    fill(el, art, wing, model.marked ? brackets() : null);
   }
 
   /** @param {object} model */

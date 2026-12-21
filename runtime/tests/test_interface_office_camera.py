@@ -368,6 +368,22 @@ for (const how of ["interact", "pan"]) {
   if (how === "interact") c.interact(); else c.input.panBy(10, 0);
   out["rest_" + how] = { mid, level: c.level(), integer: Number.isInteger(c.level()), zoom: c.camera.zoom, animating: c.camera.animating };
 }
+// B1 of the review: a follow during a running step above 3, or during a pinch's free zoom, targets a whole step and nothing throws
+for (const how of ["step", "pinch"]) {
+  const { c, run } = setup();
+  c.zoomStep(1); run(500); c.zoomStep(1); run(500);          // 2 -> 3 -> 4
+  let error = null;
+  try {
+    if (how === "step") { c.zoomStep(1); run(80); }
+    else { c.interact(); c.input.zoomAt(4.6, 400, 300, T, false); }
+    const mid = c.camera.zoom;
+    c.focusAgent("ada", { follow: true });
+    const target = c.camera.anim ? c.camera.anim.tz : null;
+    run(16 * 60);
+    out["follow_" + how] = { mid, target, level: c.level(), zoom: c.camera.zoom, whole: Number.isInteger(c.level()) && Number.isInteger(c.camera.zoom), free: c.camera.freeZoom };
+  } catch (e) { error = String(e); }
+  out["follow_" + how + "_error"] = error;
+}
 console.log(JSON.stringify(out));
 """
 
@@ -392,6 +408,12 @@ def test_the_control_follows_like_focus_agent_and_lets_go(tmp_path):
         r = o["rest_" + how]
         assert 1 < r["mid"] < 2, "the move was running at a fraction"
         assert r["integer"] is True and r["zoom"] == 2 and r["animating"] is False, f"{how}: the zoom rests at the step's target (review M4)"
+    for how in ("step", "pinch"):
+        assert o[f"follow_{how}_error"] is None
+        f = o[f"follow_{how}"]
+        assert f["mid"] != int(f["mid"]), f"{how}: the camera was at a fraction when the follow began"
+        assert f["target"] == f["level"] == f["zoom"] and f["target"] >= 3 and f["target"] >= int(f["mid"]) and f["whole"] is True and f["free"] is False, \
+            f"{how}: a follow during a move or a free zoom targets a whole step (review B1) {f}"
 
 
 GUARD = RIG + r"""
@@ -620,7 +642,7 @@ console.log(JSON.stringify(out));
 @needs_node
 def test_a_piece_is_shown_at_one_to_six_times_and_rescaled_in_place(tmp_path):
     o = run_blocks_node(tmp_path, PIECES)
-    assert o["scales"] == [1, 2, 3, 4, 5, 6]
+    assert o["scales"] == [0.5, 1, 2, 3, 4, 5, 6], "1 to 6, and 1/2 for the phone (maintainer, 2026-12-21)"
     assert o["cls"] == ["wb-blk-art is-x1", "wb-blk-art is-x6"]
     assert o["rescaled"] == "wb-blk-art is-x5"
     assert o["thrown"] == "a piece is shown at 1 to 6 times its size"

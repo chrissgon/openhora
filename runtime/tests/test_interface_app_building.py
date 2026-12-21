@@ -433,3 +433,20 @@ const app = createApp({ root, window: win, document: doc, api, token: { getToken
 const settle = async () => { for (let i = 0; i < 12; i++) await new Promise((r) => setTimeout(r, 0)); };
 const all = (node, sel) => Array.from(node.querySelectorAll(sel));
 """
+
+
+@needs_node
+def test_f_follows_the_drawers_agent_and_does_nothing_behind_a_dialog_building(tmp_path):
+    out = node(tmp_path, r"""
+import { mount } from "@JS@/app/mount/building.js";
+const P = FIX.projects.projects[0].id;
+const ctx = () => ctxOf(`#/p/${P}/agent/planning`, { layout: "desk" });
+const m = mount(ctx());
+m.update(ctx());
+await settle();
+const dialog = { tagName: "DIV", closest: (sel) => (sel.includes("dialog") ? {} : null) };
+console.log(JSON.stringify({ plain: m.camera.key({ key: "f" }, null), upper: m.camera.key({ key: "F" }, null), dialog: m.camera.key({ key: "f" }, dialog),
+  typing: m.camera.key({ key: "f" }, { tagName: "INPUT" }) }));
+""")
+    assert out["plain"] == {"follow": "planning"} and out["upper"] == {"follow": "planning"}, "F follows the agent whose drawer is open"
+    assert out["dialog"] is None and out["typing"] is None, "F does nothing behind a dialog, or in a field"

@@ -13,7 +13,7 @@ let counter = 0;
 export const WORLD_CONTROLS = Object.freeze([
   Object.freeze({ key: "zoomOut", label: "Zoom out", icon: "zoom-out" }),
   Object.freeze({ key: "zoomIn", label: "Zoom in", icon: "zoom-in" }),
-  Object.freeze({ key: "fit", label: "Fit", icon: "maximize" }),
+  Object.freeze({ key: "fit", label: "Fit the world", icon: "maximize" }),
   Object.freeze({ key: "edit", label: "Edit the office", icon: "pencil" }),
 ]);
 
