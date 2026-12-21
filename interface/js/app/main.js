@@ -440,27 +440,45 @@ export function createApp(env) {
     ["agentStates", "agent-states", api.agentStates], ["doingNow", "doing-now", api.doingNow], ["platforms", "platforms", api.platforms],
     ["configRead", "config-read", api.configRead]]).filter(([, , fn]) => typeof fn === "function" && id);
 
-  /** The most projects besides the chosen one whose row reads the list holds at once (the open group, or the matches of a search). */
+  /** The most projects whose row reads the list has in flight at once for a search. */
   const GROUP_CAP = 4;
   /**
-   * The row reads of the other projects whose group the list draws open (agents REQ-58): the open group's, and, once a search or a filter has rested
-   * for a moment, those of the other projects, up to the cap, so that a match in another project is found. A read held by a mount (the city's) is shared.
-   * @type {Map<string, Map<string, { release: () => void }>>}
+   * The row reads of the other projects the list needs (agents REQ-58): the open group's at once, and, once a search or a filter has rested, every other
+   * project's, started in stages: at most `GROUP_CAP` in flight, each finished read letting the next project's start, each project once. A project read stays
+   * held while the search lasts, so its rows stay; all go when the search is cleared. A read a mount (the city's) holds is shared.
+   * @type {Map<string, Map<string, { release: () => void, state: () => { loaded?: boolean, error?: unknown } }>>}
    */
   const groupReads = new Map();
-  /** @param {string[]} ids the projects whose rows the list needs besides the chosen one's */
-  function holdGroups(ids) {
+  /** @param {string} id */
+  function startGroup(id) {
     if (!reads) return;
+    const handles = new Map();
+    for (const [name, read, fn] of rowReadsOf(id)) handles.set(name, reads.use({ project: id, read }, /** @type {import("./reads.js").ReadFunction} */ (fn), id));
+    groupReads.set(id, handles);
+  }
+  /** Whether a project's agents read is still on its way. @param {string} id */
+  function inFlight(id) {
+    const handle = (groupReads.get(id) || new Map()).get("agents");
+    const state = handle ? handle.state() : null;
+    return Boolean(state && !state.loaded && !state.error);
+  }
+  /** @param {string | null} open the open group's project, when it is not the chosen one @param {string[]} rest the other projects, to be read when `staged` @param {boolean} staged */
+  function holdGroups(open, rest, staged) {
+    if (!reads) return;
+    const keep = new Set([...(open ? [open] : []), ...(staged ? rest : [])]);
     for (const [id, handles] of [...groupReads]) {
-      if (ids.includes(id)) continue;
+      if (keep.has(id) && (id === open || groupReads.has(id))) continue;
       for (const handle of handles.values()) handle.release();
       groupReads.delete(id);
     }
-    for (const id of ids) {
+    if (open && !groupReads.has(open)) startGroup(open);
+    if (!staged) return;
+    let flying = [...groupReads.keys()].filter(inFlight).length;
+    for (const id of rest) {
+      if (flying >= GROUP_CAP) break;
       if (groupReads.has(id)) continue;
-      const handles = new Map();
-      for (const [name, read, fn] of rowReadsOf(id)) handles.set(name, reads.use({ project: id, read }, /** @type {import("./reads.js").ReadFunction} */ (fn), id));
-      groupReads.set(id, handles);
+      startGroup(id);
+      flying += 1;
     }
   }
 
@@ -573,9 +591,7 @@ export function createApp(env) {
     const narrowed = Boolean(memory.query.trim() || memory.stateFilters.length || memory.projectFilters.length);
     const rested = searchRest(narrowed, `${memory.query.trim()}|${memory.stateFilters.join()}|${memory.projectFilters.join()}`);
     const others = (answer ? (answer.projects || []).map((p) => String(p.id)) : []).filter((id) => id !== chosen);
-    const groupIds = others.filter((id) => id === memory.group);
-    if (rested) for (const id of others) if (groupIds.length < GROUP_CAP && !groupIds.includes(id)) groupIds.push(id);
-    holdGroups(groupIds);
+    holdGroups(others.includes(String(memory.group)) ? String(memory.group) : null, others, rested);
     const own = answers();
     if (answer && memory.baseline === null && pendingRead(answer, own)) memory.baseline = decisionKeys(answer, own);
     const baseline = memory.baseline === null ? decisionKeys(answer, own) : memory.baseline;

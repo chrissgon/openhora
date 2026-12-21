@@ -700,14 +700,26 @@ all(root, sel + "[role=tab]").find((t) => t.textContent.startsWith("Rooms")).cli
 // a search typed fast: nothing is read for the other projects until it has rested, then at most four projects are
 const input = one(sel + "input");
 const before = calls.length;
-for (const text of ["e", "ex", "ext", "extr", "extra"]) { input.value = text; input.listeners.input.forEach((fn) => fn({})); await settle(); }
+// the agents reads of the other projects wait for the test to answer them, so the reads in flight can be counted
+const waiting = [];
+let flying = 0, peak = 0;
+const answerAgents = api.agents;
+api.agents = (id, ...rest) => {
+  if (id === P || id === Q) return answerAgents(id, ...rest);
+  calls.push(["agents", id]);
+  flying += 1; peak = Math.max(peak, flying);
+  return new Promise((resolve) => waiting.push(() => { flying -= 1; resolve(structuredClone(ANSWERS.agents)); }));
+};
+for (const text of ["extra 5"]) { input.value = text; input.listeners.input.forEach((fn) => fn({})); await settle(); }
 out.during = calls.slice(before).filter((c) => c[0] === "agents" && c[1] !== P && c[1] !== Q).length;
-const rest = timers.filter(([, ms]) => ms === 300);
-out.timers = [rest.length, rest.filter(([, ms]) => ms === 300).length];
 for (const [fn, ms] of timers) if (ms === 300) fn();
 await settle();
+out.firstWave = [flying, waiting.length];
+// each answered read lets the next project's start, until every project has been read once
+for (let i = 0; i < 12 && waiting.length; i++) { waiting.shift()(); await settle(); }
 const asked = readsOf("agents");
-out.after = [new Set(asked).size, asked.length, new Set(readsOf("status")).size];
+out.after = [new Set(asked).size, asked.length, peak];
+out.last = open().includes("project:" + others[5]);
 // a header press while the search is on changes nothing, and the header says it is disabled
 const memoryBefore = app.state().chrome.list.group;
 const target = all(root, sel + ".wb-blk-ll-project")[1];
@@ -720,7 +732,9 @@ console.log(JSON.stringify({ ...out, Q }));
     assert "Telegram" in out["places"], f"and its channel rows, as the shown project's group does ({out['places']})"
     assert out["ids"][0].split("-g-")[1] == out["Q"] and out["ids"][1] >= 1, "a group's id is keyed by its project's id"
     assert out["during"] == 0, "nothing is read for other projects while the search is being typed"
-    assert out["after"][0] <= 4 and out["after"][1] == out["after"][0], "once it has rested, at most four projects are read, each once"
+    assert out["firstWave"] == [4, 4], "once it has rested, four projects are read at once, no more"
+    assert out["after"][2] <= 4 and out["after"][0] == 6 and out["after"][1] == 6, "at most four in flight at any time, and every other project is read once (Q's group was open already)"
+    assert out["last"] is True, "a match in the last project of the list shows, though it was past the first four"
     assert out["disabled"] == "true" and out["pressed"] is True, "a header press while the search is on changes nothing (agents REQ-58)"
 
 
