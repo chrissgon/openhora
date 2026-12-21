@@ -143,7 +143,7 @@ def pure_module(path: Path, allowed: list[str]) -> None:
 
 
 def test_the_model_is_type_checked_and_pure():
-    pure_module(JS_APP / "models" / "building.js", ["./chrome.js", "../world.js"])
+    pure_module(JS_APP / "models" / "building.js", ["./chrome.js", "../world.js", "../dress.js"])
 
 
 def test_the_fixtures_hold_what_the_cases_need():

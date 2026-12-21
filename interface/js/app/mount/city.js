@@ -12,7 +12,7 @@ import { createScreen } from "../../screens/city_view.js";
 import { agentLook } from "../world.js";
 import { buildingHash } from "../routes.js";
 import { agentReadsOf, cityOf } from "../models/city.js";
-import { canvasWorks } from "./building.js";
+import { browserClock, canvasWorks } from "./building.js";
 
 /**
  * @typedef {import("./index.js").MountContext} MountContext
@@ -44,6 +44,9 @@ export function mount(first) {
   let drawn = null;
   // the shell's own projects read (the cache holds one entry for it): the city reads its `service_start` (G-4) for the empty state's start line
   const list = typeof first.api.projects === "function" ? first.reads.use({ read: "projects" }, first.api.projects) : null;
+
+  // the service's clock (G-6), the read the building's mount holds under the same key: the city's dress is the calendar's on its day
+  const clock = typeof first.api.clock === "function" ? first.reads.use({ project: null, read: "clock" }, first.api.clock) : null;
 
   /** Hold the agents of the projects the list holds as accepted, and let the others go. @param {MountContext} next */
   function hold(next) {
@@ -84,6 +87,7 @@ export function mount(first) {
     const model = cityOf({
       projects: next.projects, reads: answers(next), service: next.service, canvas, address: next.address, chrome: next.chrome, panel: next.panel,
       start: list ? startOf(list.state().value) : null,
+      clock: (clock && clock.state().loaded && clock.state().value) || browserClock(), seasons: next.prefs.values().seasons !== false,
     });
     const key = JSON.stringify(model);
     if (key === drawn) return;
@@ -93,6 +97,7 @@ export function mount(first) {
 
   function dispose() {
     if (list) list.release();
+    if (clock) clock.release();
     for (const handle of agents.values()) handle.release();
     agents.clear();
     screen.frame.destroy();     // the frame's listeners leave the document with it (the page builds a new frame per base)

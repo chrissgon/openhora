@@ -12,6 +12,7 @@
 // today's service does not give; while the answer has none, the empty state draws its sentence with no start command.
 
 import { isAccepted } from "./chrome.js";
+import { dressFor } from "../dress.js";
 
 /**
  * @typedef {import("../../screens/city_view.js").CityModel} CityModel
@@ -81,15 +82,17 @@ export function cityStateOf(service, canvas) {
  * The city screen's model.
  * `start` is the projects answer's `service_start` (G-4) when it gives one.
  * @param {{ projects: ProjectEntry[], reads?: Record<string, ProjectReads>, service: ServiceState, canvas: boolean, address: string, chrome: ChromeModel,
- *   panel: PanelModel, start?: { label?: string, command?: string } | null }} input
+ *   panel: PanelModel, start?: { label?: string, command?: string } | null, clock?: import("../dress.js").DressClock | null, seasons?: boolean }} input
  * @returns {CityModel}
  */
-export function cityOf({ projects, reads = {}, service, canvas, address, chrome, panel, start = null }) {
+export function cityOf({ projects, reads = {}, service, canvas, address, chrome, panel, start = null, clock = null, seasons = true }) {
   /** @type {CityModel} */
   const model = {
     state: cityStateOf(service, canvas), projects: cityProjects(projects, reads), address,
     top: chrome.top, list: chrome.list, toasts: chrome.toasts, controls: chrome.controls, panel, phone: chrome.phone,
   };
+  // the city's dress: the season and the default region's festivities from the one calendar (no project language is read here)
+  model.dress = dressFor({ clock, language: null, seasons });
   if (start && typeof start.command === "string" && start.command) model.startCommand = start.command;
   return model;
 }

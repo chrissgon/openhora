@@ -8,10 +8,11 @@
 
 import { createBuildingWorld } from "../../screens/building_view.js";
 import { createScreen } from "../../screens/phone_layout.js";
-import { agentLook, paintBuilding } from "../world.js";
+import { agentLook } from "../world.js";
+import { paintDress } from "../dress.js";
 import { controlHash } from "../routes.js";
 import { phoneOf } from "../models/phone.js";
-import { createProjectReads, entryOf, settingOf, worldHandlers } from "./building.js";
+import { browserClock, createProjectReads, entryOf, settingOf, worldHandlers } from "./building.js";
 
 /**
  * @typedef {import("./index.js").MountContext} MountContext
@@ -33,7 +34,7 @@ export function mount(first) {
   /** @type {ReturnType<typeof createBuildingWorld> | null} */
   let world = null;
   const backdrop = (/** @type {Layout} */ layout) => {
-    world = createBuildingWorld({ layout, paint: paintBuilding, handlers });
+    world = createBuildingWorld({ layout, paint: paintDress, handlers });
     return world.el;
   };
   const screen = createScreen({
@@ -60,7 +61,7 @@ export function mount(first) {
     held.hold(next);
     const made = phoneOf({
       entry: entryOf(next), reads: held.answers(next), service: next.service, address: next.address, setting: settingOf(next), view,
-      chrome: next.chrome, panel: next.panel,
+      chrome: next.chrome, panel: next.panel, seasons: next.prefs.values().seasons !== false, fallbackClock: browserClock(),
     });
     const worldKey = JSON.stringify(made.world);
     if (world && worldKey !== drawnWorld) {

@@ -47,7 +47,7 @@ import { createDesktopFrame, createPhoneFrame } from "./frame.js";
  * The screen's model: the city's state, its projects in the city's order, the building pointed at (or null), the service's start line (the empty state) and
  * its address (the phone's notice), and the models of the chrome's blocks (a part the layout does not draw is not read).
  * @typedef {{
- *   state: CityState, projects: CityProject[], pointed?: string | null, startCommand?: string, address?: string,
+ *   state: CityState, projects: CityProject[], dress?: string | null, pointed?: string | null, startCommand?: string, address?: string,
  *   top: TopModel, list: ListModel, toasts: ToastsModel, controls: { canEdit: boolean }, panel: PanelModel, phone: PhoneModel,
  * }} CityModel
  */
@@ -140,6 +140,9 @@ function createCity(layout, { onOpen }) {
     if (!model) return;
     const { state: now, projects } = model;
     el.setAttribute("data-state", now);
+    // the city's dress (the calendar's id), for the art to come: nothing is drawn differently yet
+    if (model.dress) el.setAttribute("data-dress", model.dress);
+    else el.removeAttribute("data-dress");
     const drawn = now === "ready" || now === "unreachable";
     caption.hidden = now === "no-canvas";
     const slots = SLOTS[layout];

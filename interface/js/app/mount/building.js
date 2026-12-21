@@ -10,7 +10,8 @@
 // project (the read cache shares them with the shell's chrome), and the pending decisions are the cache's own read of every project.
 
 import { createBuildingWorld, createScreen } from "../../screens/building_view.js";
-import { agentLook, paintBuilding, roomHash } from "../world.js";
+import { agentLook, roomHash } from "../world.js";
+import { paintDress } from "../dress.js";
 import { agentHash } from "../routes.js";
 import { buildingOf } from "../models/building.js";
 
@@ -24,6 +25,16 @@ import { buildingOf } from "../models/building.js";
  * @typedef {import("../../screens/building_view.js").WorldHandlers} WorldHandlers
  * @typedef {import("../../blocks/world-labels.js").BubbleSetting} BubbleSetting
  */
+
+/**
+ * The browser's own clock in the shape of GET /clock (G-6), for the dress while the service gives none. `approximate` is true: it is the browser's day, not
+ * the runtime's.
+ * @param {Date} [d] the time; the page passes nothing
+ * @returns {{ zone: string | null, approximate: boolean, offset_minutes: number, now: string }}
+ */
+export function browserClock(d = new Date()) {
+  return { zone: Intl.DateTimeFormat().resolvedOptions().timeZone || null, approximate: true, offset_minutes: -d.getTimezoneOffset(), now: d.toISOString() };
+}
 
 /**
  * Whether the browser draws on a canvas: false when its 2D context is refused (the canvas not available, flows.md SCREEN-2 and SCREEN-3 states). A
@@ -131,7 +142,7 @@ export function mount(first) {
   /** @type {MountContext} */
   let ctx = first;
   const world = worldHandlers(() => ctx);
-  const backdrop = (/** @type {import("../../screens/frame.js").Layout} */ layout) => createBuildingWorld({ layout, paint: paintBuilding, handlers: world }).el;
+  const backdrop = (/** @type {import("../../screens/frame.js").Layout} */ layout) => createBuildingWorld({ layout, paint: paintDress, handlers: world }).el;
   const handlers = { ...first.handlers, onRetry: () => ctx.reload(), world };
   const screen = createScreen({ layout: "desk", backdrop, handlers, agentLook: first.agentLook || agentLook });
   const held = createProjectReads();
@@ -146,7 +157,7 @@ export function mount(first) {
     /** @type {BuildingModel} */
     const model = buildingOf({
       entry: entryOf(next), reads: held.answers(next), service: next.service, canvas, setting: settingOf(next), chrome: next.chrome, panel: next.panel,
-      seasons: next.prefs.values().seasons !== false,
+      seasons: next.prefs.values().seasons !== false, fallbackClock: browserClock(),
     });
     const key = JSON.stringify(model);
     if (key === drawn) return;
