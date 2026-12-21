@@ -408,7 +408,7 @@ console.log(JSON.stringify({ before, after, plus, equals, typed, noDrawer, follo
     assert out["plus"] == {"zoom": 1} and out["equals"] == {"zoom": 1} and out["typed"] is None, "+ and = zoom in; a field keeps its keys"
     assert out["before"].endswith("is-x2") and out["after"].endswith("is-x3"), "the fallback zoom steps from 2 to 3 (nothing is measured)"
     assert out["noDrawer"] is None and out["followed"] == {"follow": "planning"}, "F follows the agent whose drawer is open, and nothing with no drawer"
-    assert out["esc"] == [["drawer", "building"], ["follow", "building"], ["city", "city"]], "Escape: the drawer, then the follow with the base unchanged, then the city"
+    assert out["esc"] == [["drawer", "building"], ["city", "city"], ["none", "city"]], "Escape: the drawer (its close ends the follow it started, SELECT-FOLLOW), then the city"
     # a drawer opened by route is measured in the same draw (review M3): a box for each class, the overlay's first child at left 982; installed before `start`.
     # The harness exposes no control, so the measurement is read from what asks for it: the frame reads the drawer's box only while computing the insets, and
     # the insets it computes from these boxes are test 13's (right 466), so the drawer's box must have been read once the route's draw is done.
@@ -457,8 +457,10 @@ const overviewAt = (insets) => {
 console.log(JSON.stringify({ before, inDraw, after: asked.length, closed, opened: read(), want: overviewAt({ top: 124, right: 466, bottom: 208, left: 316 }), wantClosed: overviewAt({ top: 124, right: 86, bottom: 208, left: 316 }) }));
 """)
     assert m3["before"] == 0, "no drawer, no box of it read"
-    assert m3["opened"] == m3["want"] and m3["opened"] != m3["closed"], f"the camera has the drawer's right inset (466) once the page's draw that opens it is done, with moves landing at once {m3}"
-    assert m3["inDraw"]["draws"] == 1 and m3["inDraw"]["at"] == m3["want"], "and it has them in that very draw, not one draw later (review M3)"
+    # SELECT-FOLLOW: opening the drawer follows the agent, so the camera is no longer at the overview: the figure is centred in the free area (the unit
+    # test of the building view measures that); here, the move already landed in the draw that opens the drawer, with the drawer's inset read in it
+    assert m3["inDraw"]["at"] != m3["closed"] and m3["opened"] != m3["closed"] and m3["opened"] != m3["want"], f"the follow's move landed in the draw that opens the drawer {m3}"
+    assert m3["inDraw"]["draws"] == 1 and m3["inDraw"]["at"] == m3["opened"], "and it has them in that very draw, not one draw later (review M3)"
     assert m3["after"] >= 1, "the drawer opened by route is measured once its draw is done, so the camera frames the building left of it (review M3)"
     assert "maximum-scale=1, user-scalable=no" in APP.read_text(encoding="utf-8"), "the page's viewport meta stops the browser's own zoom (decision 15)"
 

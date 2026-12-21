@@ -235,6 +235,14 @@ export function createBuildingWorld({ layout, paint, handlers = {}, clock = brow
     selected: () => selected,
   });
   const measureNow = () => measure();
+  /** the agent whose drawer just opened, whose figure is not drawn yet: the follow starts when it is (none drawn: no follow, nothing thrown) @type {string | null} */
+  let followDue = null;
+  function followSelected() {
+    if (!followDue || !stage.actors.has(followDue)) return;
+    const id = followDue;
+    followDue = null;
+    control.focusAgent(id, { follow: true });
+  }
   /** @type {Map<string, Pixels>} */
   const painted = new Map();
   /** the key painted before the current one: the two pictures kept (a dress changes at midnight, a plan with the agents) */
@@ -369,6 +377,7 @@ export function createBuildingWorld({ layout, paint, handlers = {}, clock = brow
       control.replan(building);
     }
     draw();
+    followSelected();
     trips.see(world.figures.find((f) => f.kind === "owl")?.deliveries);
     handovers.see(world.handovers);
     twin.set({ title: world.project, entries: twinEntries(world) });
@@ -459,7 +468,13 @@ export function createBuildingWorld({ layout, paint, handlers = {}, clock = brow
     /** no world for this route (the phone before the projects answer, an unknown project): the layer empties and stays attached (review B1) */
     clear: () => { cam.replaceChildren(); roomRing = null; tabsById = new Map(); pointed.agent = pointed.room = focused.agent = focused.room = null; twin.set({ title: "", entries: [] }); lastWorld = null; lastPlanKey = ""; },
     /** the agent whose drawer is open (ensureVisibleSoon reads it) @param {string | null} id */
-    select: (id) => { selected = id; },
+    select: (id) => {
+      const prev = selected;
+      selected = id;
+      if (id === prev) return;                                  // a redraw or a poll names the same agent: nothing starts (world-layout REQ-8: once per opening)
+      if (id) { followDue = id; followSelected(); }
+      else { followDue = null; control.unfollow(); }             // the drawer closed: the follow ends, the camera stays
+    },
     zoomBy: (/** @type {number} */ steps) => control.zoomStep(steps),
     fit: () => control.fit(),
     follow: (/** @type {string} */ id) => control.focusAgent(id, { follow: true }),
