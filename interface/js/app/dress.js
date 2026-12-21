@@ -4,7 +4,8 @@
 // building, the phone and the city all read it. Pure: no page object, no clock of its own, no storage; the clock, the language and the preferences come from the caller.
 
 import { DEFAULT_REGION, rowOf, rowOn } from "../office/dress/calendar.js";
-import { outsideWith } from "../office/art/decor/scenes.js";
+import { outsideGeo, outsideWith } from "../office/art/decor/scenes.js";
+import { paintInterior } from "../office/building/paint.js";
 import { fnv1a32 } from "../office/hash.js";
 
 /**
@@ -77,6 +78,33 @@ export function paintDress(id) {
     const row = rowOf(id);
     pixels = /** @type {Pixels} */ (outsideWith(row ? row.art : null));
     painted.set(key, pixels);
+  }
+  return pixels;
+}
+
+/** @type {Map<string, Pixels>} */
+const paintedPlans = new Map();
+/** The building pictures kept at most (the oldest goes first). */
+const PLANS_KEPT = 8;
+
+/**
+ * The building of a plan dressed for a row (null: plain): the outside around the interior, painted once for an id and a plan and kept.
+ * @param {string | null} id
+ * @param {import("../office/building/plan.js").Plan} [plan] with none, the plain stand-in building of `paintDress`
+ * @returns {Pixels}
+ */
+export function paintPlan(id, plan) {
+  if (!plan) return paintDress(id);
+  const key = `${id || "plain"}|${plan.key}`;
+  let pixels = paintedPlans.get(key);
+  if (!pixels) {
+    const row = rowOf(id);
+    const geo = outsideGeo(plan.w, plan.h);
+    const out = outsideWith(row ? row.art : null, geo);
+    out.draw(paintInterior(plan, row && row.art.room ? row.art.room : null), geo.BUILDING.x, geo.BUILDING.y);
+    pixels = /** @type {Pixels} */ (out);
+    if (paintedPlans.size >= PLANS_KEPT) paintedPlans.delete(/** @type {string} */ (paintedPlans.keys().next().value));
+    paintedPlans.set(key, pixels);
   }
   return pixels;
 }

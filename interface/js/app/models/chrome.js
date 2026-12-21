@@ -50,7 +50,7 @@ import { agentHash, controlHash, objectHash, OBJECT_RULES } from "../routes.js";
  * @typedef {{ requests?: RequestRow[], pending?: PendingRow[], held?: HeldRow[] }} StatusAnswer
  * @typedef {{ name: string, pack?: string | null, enabled?: boolean, acting_mode?: string | null, queued?: number, max_runs_per_day?: number,
  *   max_usd_per_day?: number, runs_today?: number, usd_today?: number, usd_recorded?: number, usd_reserved?: number, runs_total_today?: number,
- *   caps_in_use?: { runs?: boolean, spend?: boolean } }} AgentRow
+ *   caps_in_use?: { runs?: boolean, spend?: boolean }, max_parallel?: number }} AgentRow
  * @typedef {{ agents?: AgentRow[] }} AgentsAnswer
  * @typedef {{ pending?: PendingRow[] }} PendingAnswer
  * @typedef {{ agent?: string | null, usd_recorded?: number, usd_reserved?: number, runs_total_today?: number }} CapRow

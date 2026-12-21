@@ -249,7 +249,7 @@ def test_the_mounts_paint_the_calendars_dress(tmp_path):
     mounts = INTERFACE / "js" / "app" / "mount"
     for name in ("building.js", "phone.js"):
         text = (mounts / name).read_text(encoding="utf-8")
-        assert "paint: paintDress" in text and "paintBuilding" not in text, name
+        assert "paint: paintPlan" in text and "paintBuilding" not in text, name
         assert "browserClock(" in text, name
     city = (mounts / "city.js").read_text(encoding="utf-8")
     assert "browserClock(" in city and "clock.release()" in city

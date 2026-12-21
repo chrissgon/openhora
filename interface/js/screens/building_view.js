@@ -47,7 +47,7 @@ import { createDesktopFrame, createPhoneFrame } from "./frame.js";
  * draws today are christmas, halloween, carnival, june (Festa Junina), spring, summer, autumn, winter.
  * @typedef {string} Dress
  * @typedef {{ w: number, h: number, data: Uint8ClampedArray<ArrayBuffer> }} Pixels
- * @typedef {(dress: Dress | null) => Pixels} BuildingPainter the outside of the building for a date, in art pixels; the caller paints it
+ * @typedef {(dress: Dress | null, plan?: import("../office/building/plan.js").Plan) => Pixels} BuildingPainter the building for a date and a plan, in art pixels; the caller paints it (with no plan: the stand-in)
  * @typedef {{ x: number, y: number }} Point
  * @typedef {{ desk: Point, phone: Point }} Camera where the art's top left corner stands in the world, in CSS pixels, for each layout
  */
@@ -75,7 +75,8 @@ import { createDesktopFrame, createPhoneFrame } from "./frame.js";
  * layout's order (each room, then its figures), the bubble setting, the captions of the art it lacks and the dashed markers where a part the building
  * lacks would stand (the area rooms of a project with no area agent), in art pixels.
  * @typedef {{ project: string, dress: Dress | null, scale: 2 | 3 | 4, camera: Camera, rooms: WorldRoom[], figures: WorldFigure[], setting: BubbleSetting,
- *   notes?: WorldNote[], markers?: Point[] }} BuildingWorld
+ *   notes?: WorldNote[], markers?: Point[], plan?: import("../office/building/plan.js").Plan, notDrawn?: number }} BuildingWorld
+ * `plan` is the interior the world was made from (a hand-made world has none); `notDrawn` is the number of agents the picture left out past its cap.
  */
 
 /**
@@ -97,6 +98,9 @@ const none = () => {};
 export function twinEntries(world) {
   /** @type {TwinEntry[]} */
   const entries = [];
+  if (world.notDrawn && world.notDrawn > 0) {
+    entries.push({ kind: "building", id: "building", name: world.project, agents: world.figures.filter((f) => f.drawn).length, notDrawn: world.notDrawn });
+  }
   for (const room of world.rooms) {
     entries.push({ kind: "room", id: room.id, name: room.name, agents: room.agents, waiting: Boolean(room.waiting) });
     for (const figure of world.figures.filter((f) => f.room === room.name)) {
@@ -142,7 +146,7 @@ export function createBuildingWorld({ layout, paint, handlers = {}, clock = brow
     },
   });
   const twinBox = placeAt(h("div", { class: "wb-scr-03-twin" }, twin.el), TWIN_AT[layout].x, TWIN_AT[layout].y);
-  /** @type {Map<Dress | "plain", Pixels>} */
+  /** @type {Map<string, Pixels>} */
   const painted = new Map();
   const stage = createStage({
     ...clock,
@@ -163,14 +167,15 @@ export function createBuildingWorld({ layout, paint, handlers = {}, clock = brow
 
   /** @param {BuildingWorld} world */
   function set(world) {
-    const key = world.dress || "plain";
-    if (!painted.has(key)) painted.set(key, paint(world.dress));
+    const dressKey = world.dress || "plain";
+    const key = `${dressKey}|${world.plan ? world.plan.key : "none"}`;
+    if (!painted.has(key)) painted.set(key, paint(world.dress, world.plan));
     const camera = world.camera[layout];
     const at = (/** @type {Point} */ p) => ({ x: camera.x + p.x * world.scale, y: camera.y + p.y * world.scale });
     const nextArtKey = `${key}@${world.scale}@${camera.x},${camera.y}`;
     if (!artEl || nextArtKey !== artKey) {
       artKey = nextArtKey;
-      artEl = placeAt(h("div", { class: "wb-scr-03-art", "data-dress": key }, artCanvas(/** @type {Pixels} */ (painted.get(key)), world.scale)), camera.x, camera.y);
+      artEl = placeAt(h("div", { class: "wb-scr-03-art", "data-dress": dressKey }, artCanvas(/** @type {Pixels} */ (painted.get(key)), world.scale)), camera.x, camera.y);
     }
     const art = artEl;
     const nextViewKey = `${world.scale}@${camera.x},${camera.y}`;

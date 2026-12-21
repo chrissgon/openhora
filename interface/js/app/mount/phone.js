@@ -9,7 +9,7 @@
 import { createBuildingWorld } from "../../screens/building_view.js";
 import { createScreen } from "../../screens/phone_layout.js";
 import { agentLook } from "../world.js";
-import { paintDress } from "../dress.js";
+import { paintPlan } from "../dress.js";
 import { controlHash } from "../routes.js";
 import { phoneOf } from "../models/phone.js";
 import { browserClock, createProjectReads, entryOf, settingOf, worldHandlers } from "./building.js";
@@ -34,7 +34,7 @@ export function mount(first) {
   /** @type {ReturnType<typeof createBuildingWorld> | null} */
   let world = null;
   const backdrop = (/** @type {Layout} */ layout) => {
-    world = createBuildingWorld({ layout, paint: paintDress, handlers });
+    world = createBuildingWorld({ layout, paint: paintPlan, handlers });
     return world.el;
   };
   const screen = createScreen({
