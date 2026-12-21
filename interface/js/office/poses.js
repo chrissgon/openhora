@@ -7,8 +7,8 @@ import { fnv1a32 } from "./hash.js";
 
 /** @typedef {import("./art/api.js").Pose} Pose */
 
-/** The poses whose frames run in the building: typing, the raised hand, waiting, standing (idle) and sitting; walk is WP-3's. */
-export const ANIMATED = new Set(["type", "raise_hand", "wait", "stand", "sit", "walk"]);
+/** The poses whose frames run in the building: typing, the raised hand, waiting, standing (idle) and sitting, walking and running, and the idle life's poses (use, drink, read, stretch, play, talk, cheer, laugh, sulk). */
+export const ANIMATED = new Set(["type", "raise_hand", "wait", "stand", "sit", "walk", "use", "drink", "read", "stretch", "play", "talk", "cheer", "laugh", "sulk", "run"]);
 
 /**
  * The frame of `pose` after `ms` in it, shifted by `phase` ms: its frames in turn, each for POSE_DURATION[pose]; frame 0 for a pose that does not

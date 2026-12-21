@@ -21,6 +21,8 @@ import { dressOn } from "../blocks/world-dress-date.js";
 import { OBJECT_RULES, controlHash, objectHash } from "./routes.js";
 import { lookFor } from "../office/look.js";
 import { planBuilding } from "../office/building/plan.js";
+import { decorOf } from "./dress.js";
+import { idleSpotsOf } from "../office/idle-spots.js";
 
 /**
  * @typedef {import("../screens/building_view.js").BuildingWorld} BuildingWorld
@@ -168,12 +170,12 @@ const depthOf = (/** @type {SpotDef} */ spot) => ORIGIN.y + (spot.sortY ?? spot.
  * Where the plan draws a figure, or nothing. An agent of an area room has its own home desk (`home`, by its place in the room's list; null past the room's last
  * desk): it types there while it works, waits its turn there while it is queued or held, sits there while it is off or not accepted, and raises its hand there
  * when it waits for the person and the board has no place left; an agent that waits for the person stands at its room's board while the board is free. An idle
- * agent, of any room, stands at the next free spot of the break room (not a home: it walks there and back, and wanders between the spots, WP-3). A state with no spot to draw it at is drawn
- * nowhere (the twin list holds it).
+ * agent, of any room, rests at the next free home of the break room (`plan.idle`): from there the idle life (office/idle.js) takes it to the room's objects, to a match or a talk
+ * and back, and a task sends it to its desk. A state with no spot to draw it at is drawn nowhere (the twin list holds it).
  * @param {WorldState} state
  * @param {SpotDef | null} home the agent's own desk of its room, or null
  * @param {SpotDef | null} board the room's board, or null when another agent has it
- * @param {SpotDef | null} idle the next free spot of the break room, or null
+ * @param {SpotDef | null} idle the next free home of the break room, or null
  * @returns {{ drawn: WorldFigure["drawn"] | undefined, board: boolean, idle: boolean }} the figure's place, and which shared spot it took
  */
 function placeOf(state, home, board, idle) {
@@ -251,7 +253,7 @@ export function worldOf({ entry, reads, setting = "important", dress = null }) {
       if (count > 0) waiting = true;
       const step = state === "working" ? steps.get(agent.name) : undefined;
       /** @type {WorldFigure} */
-      const figure = { id: agent.name, name: shownName(agent.name), state, room: room.name, decisions: count, look: characterLook(agent.name) || null,
+      const figure = { id: agent.name, name: shownName(agent.name), state, room: room.name, roomId: id, decisions: count, look: characterLook(agent.name) || null,
         step: step ? { kind: step.word, target: step.target || null } : null };
       if (agent.name === PLANNING) {
         // the Reception's agent is the owl, on its desk, whatever its state: it is not counted among the drawn agents (REQ-12)
@@ -296,7 +298,8 @@ export function worldOf({ entry, reads, setting = "important", dress = null }) {
   const project = entry.name || entry.id;
   /** @type {BuildingWorld} */
   const world = { project, dress, scale: SCALE, building: { x: ORIGIN.x, y: ORIGIN.y, w: plan.w, h: plan.h }, rooms: worldRooms, figures, setting, plan, origin: { x: ORIGIN.x, y: ORIGIN.y }, cells: plan.cells,
-    idle: plan.idle.map(pointOf), seed: entry.id };
+    idle: plan.idle.map(pointOf), idleSpots: idleSpotsOf(plan, decorOf(dress, plan)).map((s) => ({ ...s, x: ORIGIN.x + s.x - CHAR_AX, y: ORIGIN.y + s.y - CHAR_AY, depth: ORIGIN.y + s.depth })),
+    seed: entry.id };
   const handovers = handoversOf(reads.feedDay);
   if (handovers) world.handovers = handovers;
   if (taken.notDrawn > 0) world.notDrawn = taken.notDrawn;

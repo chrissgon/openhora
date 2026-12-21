@@ -144,7 +144,7 @@ function figures(col) {
       frames("bruno", "raise_hand", "down", (frame, ms, cycle, n) => (frame === n - 1 ? `${timed(frame, ms)}, then frame 0 at ${cycle} ms` : timed(frame, ms)))),
     cell("ub-11/fig-queued", "Queued · pose wait, at its seat, faces up, screen progress · the waiting stage's icon over the head is the renderer's own art, shown in every setting (agents REQ-100); the label sits above it",
       stage(264, 264, at(figure("clara", "wait", "up", { state: "queued" }), 96, 120), at(missingArt(MISSING.hourglass), 58, 236))),
-    cell("ub-11/fig-idle-wander", "Idle, wandering in the break room · pose stand, faces down, by the sofa · frame 0, still; walks there and back with walk",
+    cell("ub-11/fig-idle-wander", "Idle, at rest at its place in the break room · pose stand, faces down · frame 0, still; between rests it uses the room's objects or plays and talks with an idle colleague",
       stage(264, 264, at(figure("clara", "stand", "down", { state: "idle" }), 96, 120))),
     cell("ub-11/fig-idle-seat", "Idle · pose sit, at its seat, faces up, screen idle · frame 0, still",
       stage(264, 264, at(figure("clara", "sit", "up", { state: "idle" }), 96, 120), at(missingArt(MISSING.desk), 52, 236))),

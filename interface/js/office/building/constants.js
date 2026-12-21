@@ -1,6 +1,6 @@
 // @ts-check
 // Ported from habblaud (the repository marmottajr/habblaud on GitHub), commit faa1a01, client/src/world/constants.ts. MIT License, Copyright (c) 2026 Márcio Junior. // validate: allow english-only -- the copyright holder's name
-// Changes: TypeScript types moved into JSDoc, comments translated to English; only the building's dimensions, the door and foot constants and the walking speed are kept (not the zoom, the build or the dismantle times, the margins of the outside or the run speed); the walking speed is decision 12 of 2026-12-21
+// Changes: TypeScript types moved into JSDoc, comments translated to English; only the building's dimensions, the door and foot constants and the walking and running speeds are kept (not the zoom, the build or the dismantle times, or the margins of the outside); the walking and running speeds are kept: the walking speed is decision 12 of 2026-12-21 and the run speed is decision D4 of WP-IDLE
 //
 // MIT License
 //
@@ -49,6 +49,9 @@ export const DOOR_W = 2;
 
 /** Speed of a walking figure, in world px per second (decision 12 of 2026-12-21: 3.2 tiles a second, Habblaud's). */
 export const WALK_SPEED = 3.2 * TILE;
+
+/** Speed of a running figure, in world px per second: 6 tiles a second, Habblaud's (decision D4 of WP-IDLE: the way back to the desk past 12 tiles). */
+export const RUN_SPEED = 6 * TILE;
 
 /** Offset of the feet inside the tile a figure stands on. */
 export const FOOT_DX = TILE / 2;

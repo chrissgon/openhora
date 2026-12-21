@@ -132,6 +132,26 @@ export function occludersOf(id, plan) {
 paintPlan.occluders = occludersOf;
 
 /**
+ * Where the dress's decor stands in each area room: the box of the room's first floor prop as it is placed (off the furniture, `occludersOf`), by the room's key,
+ * in building pixels, with its foot line. Empty with no dress, and for a room whose prop no figure can stand behind. The idle life looks at it (`idleSpotsOf`).
+ * @param {string | null} id
+ * @param {import("../office/building/plan.js").Plan} plan
+ * @returns {Map<string, { x: number, y: number, w: number, h: number, foot: number }>}
+ */
+export function decorOf(id, plan) {
+  /** @type {Map<string, { x: number, y: number, w: number, h: number, foot: number }>} */
+  const out = new Map();
+  if (!roomArtOf(id)) return out;
+  const list = occludersOf(id, plan);
+  plan.rooms.forEach((room, ri) => {
+    if (room.role !== "area" || room.key === null) return;
+    const piece = list.find((o) => o.id === `prop:${ri}:0`);
+    if (piece) out.set(room.key, { x: piece.x, y: piece.y, w: piece.buf.w, h: piece.buf.h, foot: piece.ay });
+  });
+  return out;
+}
+
+/**
  * The art of a dress's rooms (the room generator draws it), or null.
  * @param {string | null} id
  * @returns {RoomArt | null}

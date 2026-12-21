@@ -202,3 +202,29 @@ console.log(JSON.stringify(out));
 """)
     assert out["first"] == [["seated", 120.25], ["walker", None]], "the seat's line, and none for a figure with no line"
     assert out["moved"] == ["seated", None], "a figure off its seat is sorted by its feet"
+
+
+IDLE_FIELDS = CLOCK + r"""
+import { createStage } from "@JS@/office/stage.js";
+const sets = [];
+const stage = createStage({ raf, caf, now: () => T, reduced: () => false, makeFigure: (c) => ({ el: { id: c.id }, set: (m) => sets.push(m), setFrame: () => {} }), place: () => {}, view: { scale: 1, origin: { x: 0, y: 0 } } });
+stage.sync([{ id: "ada", kind: "agent", model: {}, pose: "stand", at: { x: 1, y: 1 }, wander: true, room: "design" }]);
+const a = stage.actors.get("ada");
+const out = { room: a.room, fields: [a.act, a.carry, a.say, a.run, a.spotDepth] };
+a.say = "Hello!"; a.carry = "coffee"; a.act = { pose: "drink", dir: "up", held: "coffee" };
+stage.sync([{ id: "ada", kind: "agent", model: {}, pose: "stand", at: { x: 1, y: 1 }, wander: true, room: "design" }]);
+const last = sets.at(-1);
+out.shown = [last.pose, last.say, last.held];
+a.say = null; a.act = null; a.carry = "none";
+stage.sync([{ id: "ada", kind: "agent", model: {}, pose: "stand", at: { x: 1, y: 1 }, wander: true, room: "design" }]);
+out.cleared = [sets.at(-1).pose !== "drink", sets.at(-1).say ?? null];
+console.log(JSON.stringify(out));
+"""
+
+
+@needs_node
+def test_a_figure_carries_the_idle_lifes_fields_and_is_drawn_with_them(tmp_path):
+    o = run_node(tmp_path, IDLE_FIELDS)
+    assert o["room"] == "design" and o["fields"] == [None, "none", None, False, None]
+    assert o["shown"][:2] == ["drink", "Hello!"], "the act's pose and the line are drawn"
+    assert o["cleared"] == [True, None]

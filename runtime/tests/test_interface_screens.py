@@ -510,10 +510,11 @@ def test_the_frames_measure_their_parts_into_habblauds_insets(tmp_path):
 # ../office/walk.js: the mover and the wander (WP-3), pure like the stage: no DOM, no timer, no clock of its own.
 # ../office/owl-trips.js: the owl's trips (WP-6), pure: no DOM, no timer, no clock of its own.
 # ../office/handovers.js: the agents' hand-overs (WP-4), pure: no DOM, no timer, no clock of its own.
+# ../office/idle.js: the idle life of the figures (WP-IDLE), pure: no DOM, no timer, no clock of its own.
 # ../office/camera-control.js: the camera's driving (WP-7, ported from Habblaud), pure: no DOM, no timer, no clock of its own.
 # ../office/viewport.js: the free area's measures (WP-7, ported from Habblaud), pure.
 ALLOWED_IMPORTS = {"../dom.js", "../format.js", "../frame/icons.js", "../frame/arrows.js", "../office/stage.js", "../office/walk.js", "../office/owl-trips.js",
-                   "../office/handovers.js", "../office/camera-control.js", "../office/viewport.js"}
+                   "../office/handovers.js", "../office/idle.js", "../office/camera-control.js", "../office/viewport.js"}
 FORBIDDEN_WORDS = ("fetch(", "XMLHttpRequest", "api.js", "transport.js", "token.js", "localStorage", "sessionStorage", "document.cookie", "wb-blk")
 
 

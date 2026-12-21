@@ -575,7 +575,7 @@ const make = (extra = {}) => createStage({
   view: { scale: 2, origin: { x: 0, y: 0 } }, tick: () => { ticks += 1; return false; },
   camera: (a, now) => { calls.push(now); if (reenter) { const f = reenter; reenter = null; f(); } return moving; }, ...extra,
 });
-const casts = [{ id: "ada", kind: "agent", model: {}, pose: "read", at: { x: 1, y: 1 } }];
+const casts = [{ id: "ada", kind: "agent", model: {}, pose: "sleep", at: { x: 1, y: 1 } }];   // a pose that does not animate (`read` does since WP-IDLE)
 const stage = make();
 stage.sync(casts);
 out.afterSync = calls.length;

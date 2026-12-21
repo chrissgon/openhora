@@ -1,5 +1,5 @@
 """Tests of the building's walking (interface/js/office/astar.js, walk.js and the stage's walk pose, WP-3): the restored A* port and its old cases, the mover that
-follows a path over the plan's walk cells at 3.2 tiles a second, the wander of idle figures, reduced motion, and the minors of the WP-2 review (a model change
+follows a path over the plan's walk cells at 3.2 tiles a second (6 for a figure that runs), reduced motion, and the minors of the WP-2 review (a model change
 shows its right frame at once, the loops stop while nobody sees the figures, a figure draws each frame once per model). Offline: Node and a fake clock.
 
 Run: uv run --with pytest==9.1.1 pytest runtime/tests/test_interface_office_walk.py
@@ -258,73 +258,7 @@ def test_the_stage_draws_the_walk_pose_while_moving_and_the_cast_pose_after(tmp_
     assert out["moverCallsAfter"] == 0, "the move loop stops after arrival"
 
 
-# ---- 4. the wander
-
-WANDER = CLOCK + r"""
-import { createStage } from "@JS@/office/stage.js";
-import { createWander, WANDER_MS } from "@JS@/office/walk.js";
-const A = { x: 10, y: 10 }, B = { x: 50, y: 10 }, C = { x: 90, y: 10 };
-const make = (reduced) => {
-  const wander = createWander({ seed: "project-one", spots: [A, B] });
-  const makeFigure = (cast) => ({ el: { id: cast.id }, set: () => {}, setFrame: () => {} });
-  const stage = createStage({ raf, caf, now: () => T, reduced: () => reduced, makeFigure, place: () => {}, view: { scale: 1, origin: { x: 0, y: 0 } },
-    tick: (actors, now) => wander.tick(actors, now, reduced) });
-  return { wander, stage };
-};
-const cast = (at) => ({ id: "ada", kind: "agent", model: { id: "ada" }, pose: "stand", at, wander: true });
-const out = {};
-{
-  const { wander, stage } = make(false);
-  stage.sync([cast(A)]);
-  const actor = stage.actors.get("ada");
-  out.first = wander.tick(stage.actors, 1000, false);
-  out.stillAt = [actor.target.x, actor.target.y];
-  out.early = wander.tick(stage.actors, 1000 + 0.4 * WANDER_MS, false);
-  out.moved = wander.tick(stage.actors, 1000 + 1.5 * WANDER_MS + 1, false);
-  out.target = [actor.target.x, actor.target.y];
-  stage.sync([cast(A)]);
-  out.afterSame = [actor.target.x, actor.target.y];
-  stage.sync([cast(C)]);
-  out.afterNew = [actor.target.x, actor.target.y];
-}
-{
-  const { wander, stage } = make(true);
-  stage.sync([cast(A)]);
-  const actor = stage.actors.get("ada");
-  out.reducedTicks = [wander.tick(stage.actors, 1000, true), wander.tick(stage.actors, 1000 + 3 * WANDER_MS, true)];
-  out.reducedTarget = [actor.target.x, actor.target.y];
-}
-{
-  // a figure that is not a wanderer is never moved, and one that is walking is not at rest
-  const { wander, stage } = make(false);
-  stage.sync([{ ...cast(A), wander: false }]);
-  const actor = stage.actors.get("ada");
-  wander.tick(stage.actors, 0, false);
-  out.notWanderer = wander.tick(stage.actors, 3 * WANDER_MS, false);
-  actor.wander = true; actor.walk = "left";
-  wander.tick(stage.actors, 4 * WANDER_MS, false);
-  out.walkingMoved = wander.tick(stage.actors, 8 * WANDER_MS, false);
-}
-console.log(JSON.stringify({ ...out, interval: WANDER_MS }));
-"""
-
-
-@needs_node
-def test_an_unchanged_cast_does_not_undo_a_wander(tmp_path):
-    out = run_node(tmp_path, WANDER)
-    assert out["first"] is False and out["stillAt"] == [10, 10], "the first tick only starts the rest"
-    assert out["early"] is False, "the figure rests at least half the interval"
-    assert out["moved"] is True and out["target"] == [50, 10], "after its rest it takes the other free spot"
-    assert out["afterSame"] == [50, 10], "a read with the same casts does not send it back"
-    assert out["afterNew"] == [90, 10], "a read with a new point retargets it"
-    assert out["notWanderer"] is False and out["walkingMoved"] is False
-
-
-@needs_node
-def test_no_wander_under_reduced_motion(tmp_path):
-    out = run_node(tmp_path, WANDER)
-    assert out["reducedTicks"] == [False, False] and out["reducedTarget"] == [10, 10]
-
+# ---- 4. the wander is gone: the idle life (office/idle.js, WP-IDLE) replaces it, and test_interface_office_idle.py tests it
 
 # ---- 5. the minors of the WP-2 review
 
@@ -459,10 +393,12 @@ def test_a_figure_draws_each_frame_once_per_model(tmp_path):
 
 def test_the_walk_module_is_pure_and_the_stage_stringifies_a_model_only_through_redraw():
     banned = ["setInterval", "setTimeout", "Date.now", "new Date(", "document", "window", "requestAnimationFrame"]
-    for name in ("walk.js", "astar.js", "stage.js"):
+    for name in ("walk.js", "astar.js", "stage.js", "idle.js", "social.js", "spots.js", "idle-lines.js", "idle-spots.js"):
         text = strip_js((OFFICE / name).read_text(encoding="utf-8"))
         for word in banned:
-            assert word not in text, f"{name} holds {word}"
+            # `window` is also the name of an idle activity (a key or a string of idle.js): only the browser's global counts
+            found = re.search(r"(?<![\w\"'])window(?![\w\"':])", text) if word == "window" else word in text
+            assert not found, f"{name} holds {word}"
         assert (OFFICE / name).read_text(encoding="utf-8").startswith("// @ts-check")
     stage = strip_js((OFFICE / "stage.js").read_text(encoding="utf-8"))
     assert stage.count("JSON.stringify") == 1, "a model is stringified in one place, `redraw`"

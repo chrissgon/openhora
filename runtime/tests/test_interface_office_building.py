@@ -195,8 +195,8 @@ def test_the_break_room_holds_the_counter_and_no_arcade(got):
     b = got["break"]
     assert b["arcade"] == 0 and b["bookshelf"] == 0 and b["binder"] == 0
     assert (b["fridge"], b["sink"], b["coffee"], b["counter"]) == (1, 1, 2, 1)
-    assert b["idle"] == 10, b["idleKinds"]
-    assert b["idleKinds"] == ["coffee", "fridge", "pingpong", "sink", "talk", "watch"]
+    assert b["idle"] == 44, b["idleKinds"]
+    assert b["idleKinds"] == ["stand"], "the plan's idle spots are the homes of the idle figures (WP-IDLE); the objects are the idle life's own spots (idle-spots.js)"
 
 
 def test_the_building_modules_are_pure():

@@ -9,13 +9,19 @@ import { ANIMATED, frameAt, phaseOf } from "./poses.js";
 /**
  * @typedef {"agent" | "owl"} ActorKind   the owl is a figure of its own kind (its art: maintainer decision 3); WP-2 draws agents only
  * @typedef {{ x: number, y: number }} Point
- * @typedef {{ id: string, kind: ActorKind, model: object, pose: import("./poses.js").Pose, at: Point, carrying?: "envelope" | "box" | null, wander?: boolean, reach?: Point, depth?: number }} Cast
- *   one figure as the view gives it; `wander` marks an idle figure that may walk to another spot of the break room now and then; `reach` is where a colleague stands to hand this figure something, as a figure point (an agent's); without it, the hand-overs stand beside; `depth` is the figure's sort line while it stands at its cast point (a seat's own, just after its furniture), in art pixels: without it, or once the figure has moved off the point, the line is where its feet are (`place`'s third argument says which)
+ * @typedef {{ id: string, kind: ActorKind, model: object, pose: import("./poses.js").Pose, at: Point, carrying?: "envelope" | "box" | null, wander?: boolean, reach?: Point, depth?: number, room?: string }} Cast
+ *   one figure as the view gives it; `wander` marks an idle figure that may walk to another spot of the break room now and then; `reach` is where a colleague stands to hand this figure something, as a figure point (an agent's); without it, the hand-overs stand beside; `room` is the agent's area key (the idle life takes the shelf, the window and the decor of its own room); `depth` is the figure's sort line while it stands at its cast point (a seat's own, just after its furniture), in art pixels: without it, or once the figure has moved off the point, the line is where its feet are (`place`'s third argument says which)
  * @typedef {{ el: HTMLElement, set: (model: object) => void, setFrame: (frame: number) => void }} Figure
  * @typedef {{ id: string, kind: ActorKind, figure: Figure, model: string, pose: import("./poses.js").Pose, poseSince: number, phase: number, frameShown: number,
  *   at: Point, target: Point, castAt: Point, placedAt: Point | null, carrying: "envelope" | "box" | null, walk: import("./art/api.js").Dir | null,
  *   walkShown: import("./art/api.js").Dir | null, carryingShown: "envelope" | "box" | null, wander: boolean, cast: object,
- *   face: import("./art/api.js").Dir | null, faceShown: import("./art/api.js").Dir | null, onTrip: boolean, reach: Point | null, depth: number | null }} Actor
+ *   face: import("./art/api.js").Dir | null, faceShown: import("./art/api.js").Dir | null, onTrip: boolean, reach: Point | null, depth: number | null,
+ *   room: string | null, act: { pose: import("./poses.js").Pose, held: import("./art/api.js").HeldItem, dir: import("./art/api.js").Dir, seated: boolean } | null, actShown: object | null,
+ *   carry: import("./art/api.js").HeldItem, carryShown: import("./art/api.js").HeldItem, say: string | null, sayShown: string | null, run: boolean, runShown: boolean,
+ *   spotDepth: number | null, depthShown: number | null }} Actor
+ *   The idle life's fields (idle.js): `act` is the pose an idle figure shows at rest (at a spot: a drink, a seat, a match), `carry` what it holds while it walks, `say` the line over
+ *   its head, `run` whether it runs (the way back to its desk, far away), and `spotDepth` the sort line of the spot it stands at; each `...Shown` is the value its figure was last set with
+ *   (`depthShown`: the sort line it was last placed at).
  *   `face` is the way an agent on a trip stands while it hands its item over (faceShown: the one its figure was last set with), and `onTrip` keeps the wander away from it; `reach` is the cast's.
  *   `castAt` is the last point a cast gave (a cast that gives the same point again leaves a wandering figure's target alone); `walk` is the direction the
  *   mover is walking it (null at rest) and `walkShown` the one its figure was last set with (and `carryingShown` the item it was last set carrying: the owl's trips change `carrying` with no read); `cast` is the model object the view gave
@@ -51,12 +57,22 @@ export function createStage(deps) {
   /** @param {Point} p */
   const toCss = (p) => ({ x: view.origin.x + p.x * view.scale, y: view.origin.y + p.y * view.scale });
 
+  /**
+   * The sort line a figure is drawn at now: the sort line of the spot its idle activity stands at (a seat, a table's end, a machine) while it stands there; else its
+   * cast's, while it stands where the cast put it; else null, and the line is where its feet are.
+   * @param {Actor} actor @returns {number | null}
+   */
+  function effectiveDepth(actor) {
+    if (actor.spotDepth !== null && actor.at.x === actor.target.x && actor.at.y === actor.target.y) return actor.spotDepth;
+    return actor.depth !== null && actor.at.x === actor.castAt.x && actor.at.y === actor.castAt.y ? actor.depth : null;
+  }
+
   /** @param {Actor} actor */
   function placeActor(actor) {
-    // the figure's own sort line only while it stands where the cast put it; a walking or wandering figure is sorted by where its feet are
-    const parked = actor.depth !== null && actor.at.x === actor.castAt.x && actor.at.y === actor.castAt.y;
-    deps.place(actor.figure.el, toCss(actor.at), parked ? actor.depth : null);
+    const depth = effectiveDepth(actor);
+    deps.place(actor.figure.el, toCss(actor.at), depth);
     actor.placedAt = { x: actor.at.x, y: actor.at.y };
+    actor.depthShown = depth;
   }
 
   /** Move every actor that has a mover and still moves; true while one does. @param {number} now */
@@ -67,9 +83,10 @@ export function createStage(deps) {
       else {
         actor.at = { ...actor.target };
         actor.walk = null;
+        actor.run = false;
       }
       const p = actor.placedAt;
-      if (!p || p.x !== actor.at.x || p.y !== actor.at.y) placeActor(actor);
+      if (!p || p.x !== actor.at.x || p.y !== actor.at.y || effectiveDepth(actor) !== actor.depthShown) placeActor(actor);
     }
     return moving;
   }
@@ -78,13 +95,20 @@ export function createStage(deps) {
   const shown = (actor) => {
     let base = actor.cast;
     if (actor.kind === "owl") base = { ...base, carrying: actor.carrying };
-    else if (actor.carrying) base = { ...base, held: actor.carrying, handing: actor.carrying };
-    if (actor.walk) return { ...base, pose: "walk", dir: actor.walk, seated: false };
+    else {
+      if (actor.carrying) base = { ...base, held: actor.carrying, handing: actor.carrying };
+      if (actor.say) base = { ...base, say: actor.say };
+    }
+    if (actor.walk) {
+      const walking = { ...base, pose: actor.run ? "run" : "walk", dir: actor.walk, seated: false };
+      return actor.carry !== "none" && !actor.carrying ? { ...walking, held: actor.carry } : walking;
+    }
     if (actor.kind !== "owl" && actor.face) return { ...base, pose: "stand", dir: actor.face, seated: false };
+    if (actor.kind !== "owl" && actor.act) return { ...base, pose: actor.act.pose, dir: actor.act.dir, held: actor.act.held, seated: actor.act.seated };
     return base;
   };
   /** @param {Actor} actor @returns {import("./poses.js").Pose} */
-  const shownPose = (actor) => (actor.walk ? "walk" : actor.kind !== "owl" && actor.face ? "stand" : actor.pose);
+  const shownPose = (actor) => (actor.walk ? (actor.run ? "run" : "walk") : actor.kind !== "owl" && actor.face ? "stand" : actor.kind !== "owl" && actor.act ? actor.act.pose : actor.pose);
 
   /**
    * Set the figure again when what it shows changed (minor 2: its right frame at once).
@@ -96,6 +120,10 @@ export function createStage(deps) {
     actor.walkShown = actor.walk;
     actor.carryingShown = actor.carrying;
     actor.faceShown = actor.face;
+    actor.actShown = actor.act;
+    actor.sayShown = actor.say;
+    actor.carryShown = actor.carry;
+    actor.runShown = actor.run;
     if (key === actor.model) return;
     actor.figure.set(model);
     actor.model = key;
@@ -114,9 +142,9 @@ export function createStage(deps) {
    */
   function redrawChanged(now, all = false) {
     for (const actor of actors.values()) {
-      if (actor.walk !== actor.walkShown || actor.face !== actor.faceShown) actor.poseSince = now;
-      // the trips change what the owl carries with no read: it is drawn again, and its pose clock stays
-      else if (!all && actor.carrying === actor.carryingShown) continue;
+      if (actor.walk !== actor.walkShown || actor.face !== actor.faceShown || actor.act !== actor.actShown || actor.run !== actor.runShown) actor.poseSince = now;
+      // the trips change what the owl carries with no read, and the idle life changes a line or what a figure holds: it is drawn again, and its pose clock stays
+      else if (!all && actor.carrying === actor.carryingShown && actor.say === actor.sayShown && actor.carry === actor.carryShown) continue;
       redraw(actor, now);
     }
   }
@@ -185,7 +213,8 @@ export function createStage(deps) {
       if (!actor) {
         actor = { id: cast.id, kind: cast.kind, figure: deps.makeFigure(cast), model: "", pose: cast.pose, poseSince: now, phase: phaseOf(cast.id),
           frameShown: -1, at: { ...cast.at }, target: { ...cast.at }, castAt: { ...cast.at }, placedAt: null, carrying: null, walk: null, walkShown: null,
-          carryingShown: null, wander: false, cast: cast.model, face: null, faceShown: null, onTrip: false, reach: null, depth: null };
+          carryingShown: null, wander: false, cast: cast.model, face: null, faceShown: null, onTrip: false, reach: null, depth: null,
+          room: null, act: null, actShown: null, carry: "none", carryShown: "none", say: null, sayShown: null, run: false, runShown: false, spotDepth: null, depthShown: null };
         actors.set(cast.id, actor);
       }
       actor.cast = cast.model;
@@ -199,6 +228,7 @@ export function createStage(deps) {
         actor.castAt = { ...cast.at };
       }
       actor.depth = cast.depth === undefined ? null : cast.depth;
+      actor.room = cast.room === undefined ? null : cast.room;
       actor.wander = Boolean(cast.wander);
       actor.reach = cast.reach ? { ...cast.reach } : null;
       if (cast.carrying !== undefined) actor.carrying = cast.carrying;
@@ -211,12 +241,13 @@ export function createStage(deps) {
 
   /** @param {number} now @param {boolean} [hooks] false: no tick and no camera (a settle deferred inside a frame) */
   function settle(now, hooks = true) {
+    // the tick comes first: the idle life takes back the target a read gave to a figure that is busy (or drops its activity for a task), before the mover looks at it
+    const ticked = Boolean(hooks && deps.tick && deps.tick(actors, now));
     const moving = moveAll(now);
     redrawChanged(now, true);
-    const ticked = Boolean(hooks && deps.tick && deps.tick(actors, now));
     if ((moving || ticked) && !loop.isActive("move")) loop.start("move");
     if (hooks && deps.camera && deps.camera(actors, now) && !loop.isActive("camera")) loop.start("camera");
-    const animated = [...actors.values()].some((a) => ANIMATED.has(a.pose) || a.walk || a.face);
+    const animated = [...actors.values()].some((a) => ANIMATED.has(a.pose) || a.walk || a.face || a.act);
     if (animated && !deps.reduced()) {
       if (!loop.isActive("poses")) loop.start("poses", { ambient: true });
     } else {
