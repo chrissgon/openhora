@@ -258,6 +258,54 @@ def test_the_building_is_a_backdrop_every_screen_can_take(tmp_path):
     assert out["phone"]["marketing"] == ["230px", "324px"] and 0 < int(out["phone"]["bruno"][0][:-2]) < 390
 
 
+PERSIST = r"""
+import "@FAKE@";
+import { createBuildingWorld } from "@JS@/screens/building_view.js";
+import { NORTHWIND_WORLD } from "@DEMO@/screen-building_view-data.js";
+let T = 0; const frames = []; const raf = (fn) => { frames.push(fn); return frames.length; }; const caf = () => {};
+const tick = (ms) => { T += ms; const run = frames.splice(0); for (const fn of run) fn(T); };
+const paint = () => ({ w: 4, h: 4, data: new Uint8ClampedArray(64) });
+const w = createBuildingWorld({ layout: "desk", paint, clock: { raf, caf, now: () => T, reduced: () => false } });
+const at = (n) => [n.style.props["--wb-x"], n.style.props["--wb-y"]];
+const clone = (o) => JSON.parse(JSON.stringify(o));
+w.set(NORTHWIND_WORLD);
+const bruno = w.el.querySelector('[data-agent="bruno"]');
+const pos = at(bruno);
+const art = w.el.querySelector(".wb-scr-03-art");
+const other = clone(NORTHWIND_WORLD);
+other.figures.find((f) => f.id === "ada").state = "idle";
+w.set(other);
+const out = { same: w.el.querySelector('[data-agent="bruno"]') === bruno, samePos: JSON.stringify(at(bruno)) === JSON.stringify(pos), sameArt: w.el.querySelector(".wb-scr-03-art") === art };
+const without = clone(NORTHWIND_WORLD);
+without.figures = without.figures.filter((f) => f.id !== "bruno");
+w.set(without);
+out.removed = w.el.querySelector('[data-agent="bruno"]') === null;
+// a typing Bruno changes frame while the head stays
+const typing = clone(NORTHWIND_WORLD);
+typing.figures.find((f) => f.id === "bruno").drawn.pose = "type";
+const t = createBuildingWorld({ layout: "desk", paint, clock: { raf, caf, now: () => T, reduced: () => false } });
+t.set(typing);
+const fig = () => t.el.querySelector('[data-agent="bruno"]');
+const canvasOf = () => Array.from(fig().children).find((c) => c.tagName === "CANVAS" || c.tagName === "canvas");
+const head = () => Array.from(fig().children).find((c) => (c.getAttribute("class") || "").includes("wb-blk-wp-head")) || null;
+const canvas0 = canvasOf(), head0 = head();
+let changed = false;
+for (let i = 0; i < 40; i++) { tick(16); if (canvasOf() !== canvas0) changed = true; }
+out.canvasChanged = changed; out.headKept = head() === head0; out.hadHead = head0 !== null;
+console.log(JSON.stringify(out));
+"""
+
+
+@needs_node
+def test_the_building_keeps_its_figure_elements_across_sets_and_a_typing_figure_changes_frame(tmp_path):
+    out = node(tmp_path, PERSIST)
+    assert out["same"] and out["samePos"], "a figure's element survives a change of another agent, at the same place"
+    assert out["sameArt"], "the art element is kept while its dress, scale and camera stay"
+    assert out["removed"], "a figure whose agent left leaves"
+    assert out["canvasChanged"], "a typing figure paints another frame"
+    assert out["headKept"], "the label and the bubble are kept, not rebuilt"
+
+
 def test_the_screen_module_composes_blocks_and_names_none_of_their_classes():
     text = SCREEN.read_text(encoding="utf-8")
     assert text.startswith("// @ts-check")

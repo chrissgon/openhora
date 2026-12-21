@@ -483,3 +483,21 @@ def test_the_gallery_section_is_fictional_and_draws_no_art_by_hand():
             assert word in ALLOWED, f"{word!r} in {value!r} is not a known fictional name"
     gallery = (DEMO / "gallery.js").read_text(encoding="utf-8")
     assert 'import { ub11 } from "./gallery-world_pieces.js";' in gallery and '{ id: "ub-11", title: "UB-11 · World pieces", draw: ub11 },' in gallery
+
+
+COSTUME = r"""
+import "@FAKE@";
+import { figureCanvas } from "@JS@/blocks/pixel-art.js";
+import { lookFor } from "@JS@/office/look.js";
+const look = lookFor("ada");
+const sum = (buf) => { let h = 0; for (let i = 0; i < buf.data.length; i++) h = (Math.imul(h, 31) + buf.data[i]) | 0; return h; };
+const hash = (extra) => { const got = []; figureCanvas(look, { pose: "stand", dir: "down", ...extra }, 3, { paint: (c, buf) => got.push(sum(buf)) }); return got[0]; };
+console.log(JSON.stringify({ none: hash({}), santa: hash({ costume: "santa" }), mask: hash({ costume: "mask" }), vampire: hash({ costume: "vampire" }) }));
+"""
+
+
+@needs_node
+def test_a_costume_reaches_the_renderer(tmp_path):
+    out = run_node(tmp_path, COSTUME)
+    assert out["santa"] != out["none"] and out["vampire"] != out["none"], "a costume the renderer draws changes the figure"
+    assert out["mask"] == out["none"], "a word the renderer does not draw is ignored"

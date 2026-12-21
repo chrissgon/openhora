@@ -18,6 +18,7 @@
 import { h } from "../dom.js";
 import { artCanvas } from "../blocks/pixel-art.js";
 import { createFigure } from "../blocks/world-figure.js";
+import { createStage } from "../office/stage.js";
 import { roomTab } from "../blocks/world-labels.js";
 import { WORLD_WORDS, boardHint, emptyCard, marker, missingArt, placeAt } from "../blocks/world-marks.js";
 import { createWorldTwin } from "../blocks/world-twin.js";
@@ -42,8 +43,9 @@ import { createDesktopFrame, createPhoneFrame } from "./frame.js";
  */
 
 /**
- * The date the building is dressed for (the art's own names: `june` is Festa Junina), or null for no dress.
- * @typedef {"christmas" | "halloween" | "carnival" | "june" | "spring" | "summer" | "autumn" | "winter"} Dress
+ * The date the building is dressed for, or null for no dress: a dress id of the calendar (DRESS-1's `office/dress/calendar.js`); the eight ids the art
+ * draws today are christmas, halloween, carnival, june (Festa Junina), spring, summer, autumn, winter.
+ * @typedef {string} Dress
  * @typedef {{ w: number, h: number, data: Uint8ClampedArray<ArrayBuffer> }} Pixels
  * @typedef {(dress: Dress | null) => Pixels} BuildingPainter the outside of the building for a date, in art pixels; the caller paints it
  * @typedef {{ x: number, y: number }} Point
@@ -57,9 +59,9 @@ import { createDesktopFrame, createPhoneFrame } from "./frame.js";
 
 /**
  * A figure: its twin entry, and where the picture draws it (`drawn`, in art pixels for the figure's top left corner; absent when the camera does not show it). Only a figure with a
- * look is drawn.
+ * look is drawn. `costume` is the renderer's costume of the day's dress (DRESS-1).
  * @typedef {{ id: string, name: string, state: WorldState, room: string, decisions?: number, look?: Appearance | null,
- *   step?: { kind: string, target?: string | null } | null, drawn?: FigureFrame & { at: Point } }} WorldFigure
+ *   step?: { kind: string, target?: string | null } | null, costume?: string | null, drawn?: FigureFrame & { at: Point } }} WorldFigure
  */
 
 /**
@@ -104,14 +106,33 @@ export function twinEntries(world) {
   return entries;
 }
 
+/**
+ * The clock the building's scene runs on: the browser's animation frame and its cancel, the time in ms, whether motion is reduced (read each time it is
+ * asked) and whether the page is hidden. The default is the browser's own; a test gives a fake one.
+ * @typedef {{ raf: (fn: (t: number) => void) => number, caf: (h: number) => void, now: () => number, reduced: () => boolean, hidden?: () => boolean }} Clock
+ */
+
+/** @returns {Clock} the browser's own clock; with no animation frame (the tests' fake document) the figures stand on their first frame */
+function browserClock() {
+  const g = /** @type {any} */ (globalThis);
+  const frames = typeof g.requestAnimationFrame === "function" && typeof g.cancelAnimationFrame === "function";
+  return {
+    raf: frames ? (fn) => g.requestAnimationFrame(fn) : () => 0,
+    caf: frames ? (handle) => g.cancelAnimationFrame(handle) : () => {},
+    now: () => (g.performance ? g.performance.now() : 0),
+    reduced: () => Boolean(g.matchMedia && g.matchMedia("(prefers-reduced-motion: reduce)").matches),
+    hidden: () => false,
+  };
+}
+
 /** @type {WeakMap<HTMLElement, { set: (world: BuildingWorld) => void }>} */
 const live = new WeakMap();
 
 /**
  * The building in one layout: `{ el, set(world) }`. `el` fills the world; `set` draws a building model into it.
- * @param {{ layout: Layout, paint: BuildingPainter, handlers?: WorldHandlers }} options
+ * @param {{ layout: Layout, paint: BuildingPainter, handlers?: WorldHandlers, clock?: Clock }} options
  */
-export function createBuildingWorld({ layout, paint, handlers = {} }) {
+export function createBuildingWorld({ layout, paint, handlers = {}, clock = browserClock() }) {
   const { onRoom = none, onAgent = none, onFollow = none } = handlers;
   const el = h("div", { class: `wb-scr-03-world is-${layout}`, "data-layout": layout });
   const twin = createWorldTwin({
@@ -123,6 +144,22 @@ export function createBuildingWorld({ layout, paint, handlers = {} }) {
   const twinBox = placeAt(h("div", { class: "wb-scr-03-twin" }, twin.el), TWIN_AT[layout].x, TWIN_AT[layout].y);
   /** @type {Map<Dress | "plain", Pixels>} */
   const painted = new Map();
+  const stage = createStage({
+    ...clock,
+    alive: () => /** @type {any} */ (el).isConnected !== false,
+    makeFigure: (cast) => {
+      const made = createFigure({ onOpen: () => onAgent(cast.id), onFollow: () => onFollow(cast.id) });
+      made.el.setAttribute("data-agent", cast.id);
+      return { el: made.el, set: made.set, setFrame: made.setFrame };
+    },
+    place: (node, p) => { placeAt(node, p.x, p.y); },
+    view: { scale: 2, origin: { x: 0, y: 0 } },
+  });
+  /** the art element, kept while its dress, scale and camera stay the same */
+  let artKey = "";
+  /** @type {HTMLElement | null} */
+  let artEl = null;
+  let viewKey = "";
 
   /** @param {BuildingWorld} world */
   function set(world) {
@@ -130,7 +167,17 @@ export function createBuildingWorld({ layout, paint, handlers = {} }) {
     if (!painted.has(key)) painted.set(key, paint(world.dress));
     const camera = world.camera[layout];
     const at = (/** @type {Point} */ p) => ({ x: camera.x + p.x * world.scale, y: camera.y + p.y * world.scale });
-    const art = placeAt(h("div", { class: "wb-scr-03-art", "data-dress": key }, artCanvas(/** @type {Pixels} */ (painted.get(key)), world.scale)), camera.x, camera.y);
+    const nextArtKey = `${key}@${world.scale}@${camera.x},${camera.y}`;
+    if (!artEl || nextArtKey !== artKey) {
+      artKey = nextArtKey;
+      artEl = placeAt(h("div", { class: "wb-scr-03-art", "data-dress": key }, artCanvas(/** @type {Pixels} */ (painted.get(key)), world.scale)), camera.x, camera.y);
+    }
+    const art = artEl;
+    const nextViewKey = `${world.scale}@${camera.x},${camera.y}`;
+    if (nextViewKey !== viewKey) {
+      viewKey = nextViewKey;
+      stage.setView({ scale: world.scale, origin: { x: camera.x, y: camera.y } });
+    }
 
     const tabs = world.rooms.filter((room) => room.at).map((room) => {
       const opens = room.opens !== false;
@@ -144,17 +191,17 @@ export function createBuildingWorld({ layout, paint, handlers = {} }) {
       return tab;
     });
 
-    // a figure is drawn by the renderer from its look; one with no look (the owl's art is new, not drawn yet) stays in the twin list only
-    const figures = world.figures.filter((figure) => figure.drawn && figure.look).map((figure) => {
+    // a figure is drawn by the renderer from its look; one with no look (the owl's art is new, not drawn yet) stays in the twin list only. The stage keeps
+    // each figure's element by its agent's id: a change updates it, it is not rebuilt
+    /** @type {import("../office/stage.js").Cast[]} */
+    const casts = world.figures.filter((figure) => figure.drawn && figure.look).map((figure) => {
       const drawn = /** @type {FigureFrame & { at: Point }} */ (figure.drawn);
       const look = /** @type {Appearance} */ (figure.look);
-      const made = createFigure({ onOpen: () => onAgent(figure.id), onFollow: () => onFollow(figure.id) });
-      made.set({ name: figure.name, state: figure.state, look, step: figure.step || null, pose: drawn.pose, dir: drawn.dir,
-        frame: drawn.frame, held: drawn.held, seated: drawn.seated, scale: world.scale, setting: world.setting });
-      made.el.setAttribute("data-agent", figure.id);
-      const point = at(drawn.at);
-      return placeAt(made.el, point.x, point.y);
+      return { id: figure.id, kind: /** @type {"agent"} */ ("agent"), pose: drawn.pose, at: drawn.at,
+        model: { name: figure.name, state: figure.state, look, step: figure.step || null, pose: drawn.pose, dir: drawn.dir,
+          held: drawn.held, seated: drawn.seated, scale: world.scale, setting: world.setting, costume: figure.costume ?? null } };
     });
+    const figures = stage.sync(casts);
 
     const notes = (world.notes || []).map((note) => {
       const point = at(note.at);
@@ -179,7 +226,7 @@ export function createBuildingWorld({ layout, paint, handlers = {} }) {
     el.replaceChildren(art, ...tabs, ...figures, ...notes, ...markers, twinBox);
   }
 
-  const made = { el, set };
+  const made = { el, set, dispose: () => stage.dispose() };
   live.set(el, made);
   return made;
 }
