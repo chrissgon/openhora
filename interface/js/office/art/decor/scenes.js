@@ -8,14 +8,44 @@
 import { ramp, shade } from '../core/color.js';
 import { PixelBuf } from '../core/pixbuf.js';
 import { SHADOW, entranceSign, flowerBed, grain, hedge, lamp, make, monstera, patioUmbrella, pavement, pine, roundTree, wall } from './kit.js';
-import * as H from './holidays.js';
 import * as S from './seasons.js';
 import * as O from './outdoor.js';
+import { DRESSES } from './dresses.js';
 
 /** The dates a world is dressed for: the four holidays and the four seasons. */
 export const DATES = /** @type {const} */ (['christmas', 'halloween', 'carnival', 'june', 'spring', 'summer', 'autumn', 'winter']);
 /** @typedef {typeof DATES[number]} DressDate */
 /** @typedef {{x: number, y: number, w: number, h: number}} Box */
+
+/**
+ * The art of one dress: every hook is optional; a missing hook draws the plain picture's layer. The dress's own module (decor/dresses.js, or one of the
+ * calendar's festivity modules in js/office/dress/) holds them; `outsideWith` and `sampleRoomWith` call them in the drawing order below.
+ * @typedef {{
+ *   lawn?: 'snow' | 'flowers' | 'summer' | 'leaves' | 'plain',
+ *   leavesUnderTrees?: boolean,
+ *   ground?: (b: PixelBuf, geo: OutsideGeo) => void,
+ *   autumnBeds?: boolean,
+ *   hedge?: (b: PixelBuf, i: number, at: {x: number, y: number}) => PixelBuf | null,
+ *   afterHedges?: (b: PixelBuf, geo: OutsideGeo) => void,
+ *   tree?: (i: number, t: {x: number, y: number}, nearest: boolean) => string,
+ *   pine?: () => PixelBuf | null,
+ *   snowBanks?: boolean,
+ *   sign?: () => PixelBuf | null,
+ *   patio?: (b: PixelBuf, geo: OutsideGeo) => void,
+ *   lamp?: () => PixelBuf | null,
+ *   afterLamps?: (b: PixelBuf, geo: OutsideGeo) => void,
+ *   last?: (b: PixelBuf, geo: OutsideGeo) => void,
+ * }} OutsideArt
+ *   lawn: O.paintLawn's kind; ground: after the building, before the beds (confetti, leaves, towel, bonfire); hedge: draws what goes before a hedge and returns
+ *   the hedge (null: plain); tree: O.treeIn's word, or 'plain'; patio: after the umbrellas; afterLamps: lamp pairs, snowmen; last: over everything.
+ * @typedef {{ W: number, H: number, BUILDING: Box, ENTRANCE: { x: number, w: number }, PATIO: Box, UPPER_PAVE: { y: number, h: number },
+ *   LOWER_PAVE: { y: number, h: number }, OUTSIDE: typeof OUTSIDE }} OutsideGeo   the outside's geometry, which this module owns and passes to every hook that places a piece
+ * @typedef {{ kind: 'prop' | 'ceiling' | 'air', x: number, y: number, buf: PixelBuf }} RoomProp
+ * @typedef {{ wall?: () => PixelBuf, window?: () => PixelBuf, lightPatch?: boolean, rug?: () => PixelBuf, plantOverlay?: () => PixelBuf | null,
+ *   props?: () => RoomProp[], wash?: string | null }} RoomArt
+ * @typedef {'santa' | 'witch' | 'pumpkin' | 'vampire' | 'mask' | 'frevo' | 'straw' | 'crown' | 'sunglasses' | 'beanie' | 'scarf'} CostumeWord
+ * @typedef {{ id: string, outside?: OutsideArt, room?: RoomArt, costumes?: CostumeWord[] }} DressArt
+ */
 
 // ---------------------------------------------------------------- the sample room
 
@@ -40,56 +70,16 @@ const RUG_AT = { x: 64, y: 88 };
  * `prop` stands on free floor; `ceiling` hangs over the floor on a cord; `air` floats over the floor (the ghost, the bat). None may cross a piece of
  * furniture or the walk path (the tests check it).
  * @param {DressDate} date
- * @returns {{kind: 'prop' | 'ceiling' | 'air', x: number, y: number, buf: PixelBuf}[]}
+ * @returns {RoomProp[]}
  */
 export function roomProps(date) {
-  switch (date) {
-    case 'christmas':
-      return [{ kind: 'prop', x: 6, y: 90, buf: H.christmasTree() }, { kind: 'prop', x: 54, y: 136, buf: H.gifts() }, { kind: 'prop', x: 160, y: 140, buf: H.snowPile() }];
-    case 'halloween':
-      return [{ kind: 'prop', x: 10, y: 128, buf: H.pumpkin() }, { kind: 'air', x: 40, y: 96, buf: H.ghost(0) }, { kind: 'air', x: 124, y: 90, buf: H.bat(0) }];
-    case 'carnival':
-      return [{ kind: 'prop', x: 2, y: 100, buf: H.floorConfetti() }, { kind: 'air', x: 10, y: 96, buf: H.fallingConfetti(0) }, { kind: 'ceiling', x: 112, y: 84, buf: H.umbrellasCeiling() }];
-    case 'june':
-      return [{ kind: 'prop', x: 24, y: 118, buf: H.bonfire(0) }, { kind: 'ceiling', x: 112, y: 84, buf: H.lanternsCeiling() }];
-    case 'spring':
-      return [{ kind: 'prop', x: 16, y: 128, buf: S.wateringCan() }];
-    case 'summer':
-      return [{ kind: 'prop', x: 12, y: 112, buf: S.surfboard() }];
-    case 'autumn':
-      return [{ kind: 'prop', x: 10, y: 136, buf: S.leafDrift() }];
-    default:
-      return [{ kind: 'prop', x: 16, y: 108, buf: S.snowman() }, { kind: 'prop', x: 160, y: 140, buf: H.snowPile() }];
-  }
-}
-
-/** @param {DressDate} date */
-function roomRug(date) {
-  return date === 'christmas' ? H.christmasRug() : date === 'halloween' ? H.halloweenRug() : date === 'carnival' ? H.carnivalRug() : date === 'june' ? H.juneRug()
-    : date === 'spring' ? S.springRug() : date === 'summer' ? S.summerRug() : date === 'autumn' ? S.autumnRug() : S.winterRug();
-}
-
-/** @param {DressDate} date */
-function roomWall(date) {
-  return date === 'christmas' ? H.christmasWallLights(0) : date === 'halloween' ? H.halloweenWallLights(0) : date === 'carnival' ? H.pennantsWall() : date === 'june' ? H.flagsWall()
-    : S.wallTint(date);
-}
-
-/** @param {DressDate} date */
-function roomWindow(date) {
-  return date === 'christmas' ? H.christmasWindow(0) : date === 'spring' ? S.springWindow(0) : date === 'summer' ? S.summerWindow() : date === 'autumn' ? S.autumnWindow(0)
-    : date === 'winter' ? S.winterWindow(0) : plainWindow();
+  const room = DRESSES[date].room;
+  return room && room.props ? room.props() : [];
 }
 
 /** The plain window (no date): a day sky and a lawn. */
 function plainWindow() {
   return S.summerWindow();
-}
-
-/** @param {DressDate} date */
-function plantOverlay(date) {
-  return date === 'christmas' ? H.frostOverlay(2) : date === 'spring' ? S.springOverlay() : date === 'summer' ? S.summerOverlay() : date === 'autumn' ? S.autumnOverlay()
-    : date === 'winter' ? S.winterOverlay() : null;
 }
 
 /**
@@ -140,30 +130,39 @@ function seat(b, x, y) {
  * @param {DressDate | null} date
  */
 export function sampleRoom(date) {
+  return sampleRoomWith(date ? DRESSES[date] : null);
+}
+
+/**
+ * The sample room dressed with the art of a dress (null: plain). Each layer is the art's hook, or the plain picture's layer when the art has none.
+ * @param {DressArt | null} art
+ */
+export function sampleRoomWith(art) {
+  const room = art ? art.room || {} : null;
   return make(ROOM_W, ROOM_H, (b) => {
     // the floor: light porcelain tiles with a subtle grout
     for (let y = 32; y < ROOM_H; y++) for (let x = 0; x < ROOM_W; x++) b.set(x, y, (x % 16 === 0 || y % 16 === 0) ? '#cfcbc2' : grain(x, y, 5) < 0.05 ? '#e3e0d9' : '#dcd8d0');
-    // the wall, plain or the date's
-    const w = date ? roomWall(date) : wall();
+    // the wall, plain or the dress's
+    const w = room && room.wall ? room.wall() : wall();
     for (const x of [0, 96]) b.draw(w, x, 0);
     // the window on the wall
-    const win = date ? roomWindow(date) : plainWindow();
+    const win = room && room.window ? room.window() : plainWindow();
     b.draw(win, WINDOW_AT.x + (win.w === 24 ? 4 : 0), WINDOW_AT.y + (win.h === 15 ? 4 : 0));
-    // summer: the window's light patch lies on the floor, under the furniture
-    if (date === 'summer') S.lightPatch(b, WINDOW_AT.x - 4, 34);
-    // the rug of the date (the plain room has none)
-    if (date) b.draw(roomRug(date), RUG_AT.x, RUG_AT.y);
-    // the furniture, the same for every date
+    // the window's light patch lies on the floor, under the furniture
+    if (room && room.lightPatch) S.lightPatch(b, WINDOW_AT.x - 4, 34);
+    // the rug of the dress (the plain room has none)
+    if (room && room.rug) b.draw(room.rug(), RUG_AT.x, RUG_AT.y);
+    // the furniture, the same for every dress
     desk(b, 24, 32);
     seat(b, 32, 48);
     desk(b, 88, 32);
     seat(b, 96, 48);
     b.draw(monstera(), 162, 34);
-    const overlay = date ? plantOverlay(date) : null;
+    const overlay = room && room.plantOverlay ? room.plantOverlay() : null;
     if (overlay) b.draw(overlay, 162, 34);
     // the props on free floor, then what hangs or floats above
-    if (date) {
-      const props = roomProps(date);
+    if (room && room.props) {
+      const props = room.props();
       for (const p of props.filter((q) => q.kind === 'prop')) b.draw(p.buf, p.x, p.y);
       for (const p of props.filter((q) => q.kind !== 'prop')) b.draw(p.buf, p.x, p.y);
     }
@@ -171,8 +170,8 @@ export function sampleRoom(date) {
     b.rect(0, 32, 2, ROOM_H - 32, '#b9b1a1');
     b.rect(ROOM_W - 2, 32, 2, ROOM_H - 32, '#b9b1a1');
     b.rect(0, ROOM_H - 2, ROOM_W, 2, '#b9b1a1');
-    // winter: a very light cool wash over the whole room
-    if (date === 'winter') b.rect(0, 0, ROOM_W, ROOM_H, S.COOL_WASH);
+    // a very light wash over the whole room, when the dress has one (winter's cool one)
+    if (room && room.wash) b.rect(0, 0, ROOM_W, ROOM_H, room.wash);
   });
 }
 
@@ -237,11 +236,21 @@ function building(b) {
  * @param {DressDate | null} date
  */
 export function outside(date) {
+  return outsideWith(date ? DRESSES[date] : null);
+}
+
+/**
+ * The outside of the building dressed with the art of a dress (null: plain). Each layer is the art's hook, or the plain picture's layer when the art has none.
+ * @param {DressArt | null} art
+ */
+export function outsideWith(art) {
+  const dress = art && art.outside ? art.outside : {};
+  const GEO = Object.freeze({ W: OUT_W, H: OUT_H, BUILDING, ENTRANCE, PATIO, UPPER_PAVE, LOWER_PAVE, OUTSIDE });
   return make(OUT_W, OUT_H, (b) => {
-    const lawn = date === 'christmas' || date === 'winter' ? 'snow' : date === 'spring' ? 'flowers' : date === 'summer' ? 'summer' : date === 'autumn' ? 'leaves' : 'plain';
+    const lawn = dress.lawn || 'plain';
     // the lawn everywhere outside, then the pavements and the road
     O.paintLawn(b, 0, 0, OUT_W, OUT_H, /** @type {any} */ (lawn));
-    if (lawn === 'leaves') for (const t of [...OUTSIDE.frontTrees, ...OUTSIDE.lowerTrees]) O.scatter(b, t.x - 6, t.y + 30, 48, 22, 'leaves', 3);
+    if (dress.leavesUnderTrees) for (const t of [...OUTSIDE.frontTrees, ...OUTSIDE.lowerTrees]) O.scatter(b, t.x - 6, t.y + 30, 48, 22, 'leaves', 3);
     pavement(b, 0, UPPER_PAVE.y, OUT_W, UPPER_PAVE.h, UPPER_PAVE.y + UPPER_PAVE.h - 1);
     for (let yy = ROAD.y; yy < ROAD.y + ROAD.h; yy++) for (let xx = 0; xx < OUT_W; xx++) b.set(xx, yy, grain(xx, yy, 9) < 0.06 ? '#5a5e68' : '#4a4e58');
     for (let xx = 8; xx < OUT_W; xx += 32) b.rect(xx, ROAD.y + 23, 16, 2, '#e9e4d6');
@@ -254,40 +263,23 @@ export function outside(date) {
     b.rect(PATIO.x, PATIO.y + PATIO.h, PATIO.w, 3, deck.dd);
     building(b);
     // what lies on the ground, before the trees and lamps
-    if (date === 'autumn' || date === 'carnival') {
-      const dress = date === 'autumn' ? 'leaves' : 'confetti';
-      O.scatter(b, 0, UPPER_PAVE.y, OUT_W, UPPER_PAVE.h - 2, dress, date === 'autumn' ? 0.5 : 1);
-      O.scatter(b, 0, LOWER_PAVE.y + 2, OUT_W, LOWER_PAVE.h - 2, dress, date === 'autumn' ? 0.5 : 1);
-    }
-    if (date === 'summer') b.draw(O.beachTowel(), 1110, 238);
-    if (date === 'june') {
-      b.draw(H.bonfire(0), 1145, 170);
-    }
+    if (dress.ground) dress.ground(b, GEO);
     // the flower beds and the hedges
-    for (const bed of OUTSIDE.beds) b.draw(flowerBed(date === 'autumn'), bed.x, bed.y);
+    for (const bed of OUTSIDE.beds) b.draw(flowerBed(Boolean(dress.autumnBeds)), bed.x, bed.y);
     OUTSIDE.hedges.forEach((hh, i) => {
-      if (date === 'halloween' && i % 2 === 0) b.draw(O.hedgePumpkin(), hh.x + 12, hh.y + 12);
-      const autumn = /** @type {const} */ (['olive', 'rust', 'ochre', 'olive']);
-      const dress = date === 'christmas' || date === 'winter' ? 'snow' : date === 'autumn' ? autumn[i % 4] : date === 'halloween' && i % 3 === 0 ? 'cobweb' : null;
-      b.draw(dress ? O.hedgeIn(dress) : hedge(), hh.x, hh.y);
+      const dressed = dress.hedge ? dress.hedge(b, i, hh) : null;
+      b.draw(dressed || hedge(), hh.x, hh.y);
     });
-    if (date === 'summer') for (const x of [100, 260, 420, 620, 860]) b.draw(O.sunflower(), x, 312);
+    if (dress.afterHedges) dress.afterHedges(b, GEO);
     // the trees
-    const crowns = /** @type {const} */ (['orange', 'red', 'ochre', 'brown', 'orange', 'red']);
     const nearest = [...OUTSIDE.frontTrees].sort((p, q) => Math.abs(p.x - ENTRANCE.x) - Math.abs(q.x - ENTRANCE.x)).slice(0, 5);
     [...OUTSIDE.frontTrees, ...OUTSIDE.lowerTrees].forEach((t, i) => {
-      /** @type {'snow' | 'lights' | 'blossoms' | 'cobweb' | 'orange' | 'red' | 'ochre' | 'brown' | 'plain'} */
-      let dress = 'plain';
-      if (date === 'christmas') dress = nearest.includes(t) ? 'lights' : 'snow';
-      else if (date === 'winter') dress = 'snow';
-      else if (date === 'spring') dress = 'blossoms';
-      else if (date === 'autumn') dress = crowns[i % crowns.length];
-      else if (date === 'halloween' && i % 5 === 2) dress = 'cobweb';
-      b.draw(dress === 'plain' ? roundTree() : O.treeIn(dress), t.x, t.y);
+      const word = dress.tree ? dress.tree(i, t, nearest.includes(t)) : 'plain';
+      b.draw(word === 'plain' ? roundTree() : O.treeIn(/** @type {any} */ (word)), t.x, t.y);
     });
-    for (const p of OUTSIDE.pines) b.draw(date === 'christmas' || date === 'winter' ? O.pineIn('snow') : date === 'autumn' ? O.pineIn('olive') : pine(), p.x, p.y);
+    for (const p of OUTSIDE.pines) b.draw((dress.pine && dress.pine()) || pine(), p.x, p.y);
     // snow banks along the pavements' outer edges
-    if (date === 'christmas' || date === 'winter') {
+    if (dress.snowBanks) {
       for (let x = 0; x < OUT_W; x += 96) {
         b.draw(O.snowBank(), x, UPPER_PAVE.y - 16);
         b.draw(O.snowBank(), x, LOWER_PAVE.y + LOWER_PAVE.h - 4);
@@ -295,36 +287,16 @@ export function outside(date) {
     }
     // the sign by the entrance
     const sign = OUTSIDE.sign;
-    b.draw(date === 'christmas' ? O.signWithWreath() : entranceSign(), sign.x, sign.y);
+    b.draw((dress.sign && dress.sign()) || entranceSign(), sign.x, sign.y);
     // the umbrellas of the patio (they never move)
     for (const u of OUTSIDE.umbrellas) patioUmbrella(b, u.x, u.y);
-    if (date === 'june') b.draw(O.patioLine(PATIO.w - 8), PATIO.x + 4, PATIO.y - 30);
+    if (dress.patio) dress.patio(b, GEO);
     // the street lamps
-    const lamps = [...OUTSIDE.upperLamps, ...OUTSIDE.lowerLamps];
-    for (const l of lamps) b.draw(date === 'christmas' ? O.christmasLamp() : lamp(), l.x, l.y);
-    if (date === 'carnival') {
-      for (const row of [OUTSIDE.upperLamps, OUTSIDE.lowerLamps]) for (let i = 0; i + 1 < row.length; i++) b.draw(O.lampPairCarnival(row[i + 1].x - row[i].x + 10), row[i].x, row[i].y);
-    }
-    // Christmas: four snowmen on the lawn
-    if (date === 'christmas') for (const [x, y] of [[300, 336], [700, 340], [420, 520], [1060, 520]]) b.draw(S.snowman(), x, y);
-    // Halloween: the dusk grade over the whole outside (never the inside), then its pieces in their own colours
-    if (date === 'halloween') {
-      const inside = (/** @type {number} */ xx, /** @type {number} */ yy) => xx >= BUILDING.x + 8 && xx < BUILDING.x + BUILDING.w - 8 && yy < BUILDING.h - 12;
-      O.dusk(b, 0, 0, OUT_W, OUT_H, inside);
-      for (const l of lamps) b.draw(O.halloweenLamp(), l.x - 5, l.y);
-      for (const dy of [300, 330, 360]) {
-        b.draw(O.pathLantern(), ENTRANCE.x - 24, dy);
-        b.draw(O.pathLantern(), ENTRANCE.x + ENTRANCE.w + 1, dy);
-      }
-      for (const [x, y, kind] of TOMBSTONES) b.draw(O.tombstone(kind), x, y);
-      for (const [x, y] of [[84, 318], [226, 322], [366, 316], [628, 320], [768, 318]]) b.draw(O.smallBat(), x, y);
-    }
+    for (const l of [...OUTSIDE.upperLamps, ...OUTSIDE.lowerLamps]) b.draw((dress.lamp && dress.lamp()) || lamp(), l.x, l.y);
+    if (dress.afterLamps) dress.afterLamps(b, GEO);
+    if (dress.last) dress.last(b, GEO);
   });
 }
-
-/** Twelve tombstones on the lawn below the road and beside the building, some in groups of two or three, never on a path. */
-const TOMBSTONES = [[120, 530], [136, 534], [300, 548], [560, 520], [576, 526], [592, 520], [900, 540], [1080, 560], [1096, 556], [1004, 300], [1012, 330], [1300, 520]]
-  .map(([x, y], i) => /** @type {[number, number, 'rounded' | 'cross']} */ ([x, y, i % 3 === 1 ? 'cross' : 'rounded']));
 
 /** The box of a buffer placed at (x, y). @param {{x: number, y: number, buf: PixelBuf}} p @returns {Box} */
 export function boxOf(p) {

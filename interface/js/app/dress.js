@@ -1,0 +1,138 @@
+// @ts-check
+// The page's one entry to the world's dress: which dress a day has (the calendar's rule on the clock's local day, the project's language or the default region,
+// and the hemisphere of the clock's time zone), the outside of the building painted for it, the art of its rooms, and the costumes its figures wear. The
+// building, the phone and the city all read it. Pure: no page object, no clock of its own, no storage; the clock, the language and the preferences come from the caller.
+
+import { DEFAULT_REGION, rowOf, rowOn } from "../office/dress/calendar.js";
+import { outsideWith } from "../office/art/decor/scenes.js";
+import { fnv1a32 } from "../office/hash.js";
+
+/**
+ * @typedef {import("../office/art/decor/scenes.js").RoomArt} RoomArt
+ * @typedef {import("../screens/building_view.js").Pixels} Pixels
+ * @typedef {import("../screens/building_view.js").BuildingWorld} BuildingWorld
+ * @typedef {{ now?: string, offset_minutes?: number, zone?: string | null }} DressClock
+ * @typedef {{ accessory?: string, accessoryColor?: string }} CostumeLook
+ */
+
+/**
+ * The time zones of the southern hemisphere (the equatorial ones where this list puts them; every Brazilian zone counts as south). An entry that ends in a
+ * slash is a prefix.
+ */
+export const SOUTH_ZONES = Object.freeze([
+  "America/Sao_Paulo", "America/Bahia", "America/Fortaleza", "America/Recife", "America/Maceio", "America/Belem", "America/Araguaina", "America/Cuiaba",
+  "America/Campo_Grande", "America/Porto_Velho", "America/Rio_Branco", "America/Manaus", "America/Eirunepe", "America/Noronha", "America/Santarem",
+  "America/Boa_Vista", "Brazil/", "America/Argentina/", "America/Santiago", "America/Punta_Arenas", "America/Montevideo", "America/Asuncion", "America/La_Paz",
+  "America/Lima", "Pacific/Easter", "Pacific/Auckland", "Pacific/Chatham", "Pacific/Fiji", "Australia/", "Africa/Johannesburg", "Africa/Maputo",
+  "Africa/Harare", "Africa/Lusaka", "Africa/Windhoek", "Africa/Gaborone", "Africa/Maseru", "Africa/Mbabane", "Africa/Luanda", "Africa/Lubumbashi",
+  "Africa/Dar_es_Salaam", "Indian/Antananarivo", "Indian/Mauritius", "Indian/Reunion", "Asia/Jakarta", "Asia/Makassar", "Asia/Jayapura", "Asia/Dili",
+  "Antarctica/", "Africa/Blantyre", "Africa/Kinshasa", "Africa/Kigali", "Africa/Bujumbura", "Pacific/Port_Moresby", "Pacific/Noumea", "Pacific/Tongatapu",
+  "Pacific/Apia", "Pacific/Efate", "Pacific/Tahiti", "Pacific/Rarotonga", "Pacific/Norfolk", "Indian/Mayotte", "Indian/Comoro", "Atlantic/St_Helena",
+  "Atlantic/South_Georgia", "Atlantic/Stanley",
+]);
+
+const NORTH_AREAS = ["Europe/", "Asia/", "America/", "Africa/", "Atlantic/", "Arctic/", "Pacific/", "Indian/"];
+
+/**
+ * The hemisphere of an IANA time zone: south when the list holds it, north when it is a zone of a named area the list does not hold, else null (UTC, Etc/...).
+ * @param {string | null | undefined} zone
+ * @returns {'north' | 'south' | null}
+ */
+export function hemisphereOfZone(zone) {
+  if (typeof zone !== "string" || !zone) return null;
+  if (SOUTH_ZONES.some((entry) => (entry.endsWith("/") ? zone.startsWith(entry) : zone === entry))) return "south";
+  return NORTH_AREAS.some((area) => zone.startsWith(area)) ? "north" : null;
+}
+
+/**
+ * The dress of the clock's local day: the id of the calendar's row, or null when seasons are off, the clock gives no day, or no row holds the day. A missing
+ * language gives the default region's festivities and the season. `hemisphere` is an override for tests; the page passes none.
+ * @param {{ clock?: DressClock | null, language?: string | null, seasons?: boolean, hemisphere?: 'north' | 'south' | 'auto', region?: string }} input
+ * @returns {string | null}
+ */
+export function dressFor({ clock = null, language = null, seasons = true, hemisphere = "auto", region = DEFAULT_REGION }) {
+  if (!seasons || !clock || typeof clock.now !== "string") return null;
+  const at = Date.parse(clock.now);
+  if (!Number.isFinite(at)) return null;
+  const local = new Date(at + (typeof clock.offset_minutes === "number" ? clock.offset_minutes : 0) * 60000);
+  const date = { y: local.getUTCFullYear(), m: local.getUTCMonth() + 1, d: local.getUTCDate() };
+  const hemi = hemisphere === "north" || hemisphere === "south" ? hemisphere : hemisphereOfZone(clock.zone);
+  const lang = typeof language === "string" && language !== "" ? language : null;
+  const row = rowOn(date, { lang, hemisphere: hemi, region });
+  return row ? row.id : null;
+}
+
+/** @type {Map<string, Pixels>} */
+const painted = new Map();
+
+/**
+ * The outside of the building plain (no id, or an id the calendar lacks) or dressed for a row, painted once for the page and kept.
+ * @param {string | null} id
+ * @returns {Pixels}
+ */
+export function paintDress(id) {
+  const key = id || "plain";
+  let pixels = painted.get(key);
+  if (!pixels) {
+    const row = rowOf(id);
+    pixels = /** @type {Pixels} */ (outsideWith(row ? row.art : null));
+    painted.set(key, pixels);
+  }
+  return pixels;
+}
+
+/**
+ * The art of a dress's rooms (the room generator draws it), or null.
+ * @param {string | null} id
+ * @returns {RoomArt | null}
+ */
+export function roomArtOf(id) {
+  const row = rowOf(id);
+  return row && row.art.room ? row.art.room : null;
+}
+
+/** The accessories a costume word puts on a live figure (the colours the gallery's costumes use, split so that no module of the page holds a colour literal). */
+const ACCESSORIES = Object.freeze({
+  sunglasses: { accessory: "sunglasses", accessoryColor: "#" + "15161c" },
+  beanie: { accessory: "beanie", accessoryColor: "#" + "e07b2e" },
+});
+/** The costume words the renderer draws on every pose. */
+const RENDERED = Object.freeze(["santa", "witch", "pumpkin", "vampire"]);
+
+/**
+ * What a dress puts on one agent: the row's costume at the agent's hash, as the renderer's costume (drawn on every pose) or as an accessory of the look.
+ * The costumes the decor draws over a still figure only (mask, frevo, straw hat, crown, scarf) are none here.
+ * @param {string | null} id
+ * @param {string} agent
+ * @returns {{ costume: string | null, look: CostumeLook | null }}
+ */
+export function costumeFor(id, agent) {
+  const row = rowOf(id);
+  const list = row && row.art.costumes ? row.art.costumes : [];
+  if (!list.length) return { costume: null, look: null };
+  const word = list[fnv1a32(agent) % list.length];
+  if (RENDERED.includes(word)) return { costume: word, look: null };
+  if (word === "sunglasses" || word === "beanie") return { costume: null, look: { ...ACCESSORIES[word] } };
+  return { costume: null, look: null };
+}
+
+/**
+ * The world with each figure that has a look wearing its costume. A new object; the input is not changed. With no id the world is returned as it is.
+ * @template {BuildingWorld | null} W
+ * @param {W} world
+ * @param {string | null} id
+ * @returns {W}
+ */
+export function dressWorld(world, id) {
+  if (!world || !id || !rowOf(id)) return world;
+  const figures = world.figures.map((figure) => {
+    if (!figure.look) return figure;
+    const { costume, look } = costumeFor(id, figure.name);
+    if (!costume && !look) return figure;
+    /** @type {any} */
+    const dressed = { ...figure, look: { ...figure.look, ...(look || {}) } };
+    if (costume) dressed.costume = costume;
+    return dressed;
+  });
+  return /** @type {W} */ ({ ...world, figures });
+}

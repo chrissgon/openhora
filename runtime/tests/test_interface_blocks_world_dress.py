@@ -91,7 +91,7 @@ def test_the_world_dress_rules():
 
 def test_the_art_is_pure_code_and_the_block_draws_no_art():
     names = sorted(p.name for p in DECOR.glob("*.js"))
-    assert names == ["costumes.js", "holidays.js", "kit.js", "outdoor.js", "pieces.js", "scenes.js", "seasons.js"]
+    assert names == ["costumes.js", "dresses.js", "holidays.js", "kit.js", "outdoor.js", "pieces.js", "scenes.js", "seasons.js"]
     for path in DECOR.glob("*.js"):
         text = path.read_text(encoding="utf-8")
         assert text.startswith("// @ts-check"), path.name

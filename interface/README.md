@@ -255,6 +255,12 @@ Each agent's figure, bust and avatar is one of Habblaud's procedural characters 
 
 Left out on purpose: everything of Habblaud's `client/public/assets/`, `brand/`, `illustrations/`, `og-image.png` and `scripts/assets/` (AI-generated, licence unstated), and its `server/`, `shared/world/` and World service. Each ported file names the repository and the commit but links to nothing: the page's own files name no host (`runtime/tests/test_interface_files.py`). The pieces of `js/office/art/decor/` are new code in the style of Habblaud's art, not a port.
 
+### The dress of a date
+
+The world is dressed by one calendar, `js/office/dress/calendar.js`: one row per festivity or season, with its rule (a range of dates, a range of days around Easter, or a season), its languages and region, and its art. The rule: the first festivity of the project's language whose dates hold the clock's local day or, with no language (the city), the first festivity of the default region, Brazil; else the season of the hemisphere of the clock's time zone, with every Brazilian zone counting as south; else none; and none when the person turned seasons off. The clock is the runtime's (`GET /clock`), or the browser's own day and zone while the service gives none. `js/app/dress.js` is the page's one entry (`dressFor`, `paintDress`, `roomArtOf`, `costumeFor`, `dressWorld`). It dresses the outside of the building, the figures' costumes the renderer draws on every pose, the phone's world and the city's model (`data-dress` on the city); the rooms' art is exposed for the room generator to come.
+
+To add a festivity: add `js/office/dress/<id>.js` exporting its art (`DressArt`, `office/art/decor/scenes.js`), and in `calendar.js` one import line and one row; nothing else.
+
 ## The screens
 
 The screens (SCREEN-1 to SCREEN-29 of the index board) are built by composing the blocks of `js/blocks/` exactly as the screen boards draw them. The page mounts them through `js/app/mount/`; the screens page of the demo (`demo/screens.html`) shows every frame of every board with fictional data, beside the blocks' gallery.

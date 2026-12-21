@@ -10,10 +10,11 @@
 //
 // The world is `js/app/world.js`'s (D-12): built from the project's agents, status and pending decisions whenever its agents answered, so that the band of
 // the service unreachable or of a project not accepted stands over the world last read. Its rooms are the default layout's (the art's fixed rooms, whatever
-// the stored layout, G-27, holds); its dress is the clock's (G-6, `dressOf` of world.js) when the clock and the configuration read answered.
+// the stored layout, G-27, holds); its dress is the calendar's (`app/dress.js`) on the clock's day: the runtime's (G-6), else the browser's (`fallbackClock`).
 
 import { areasOf } from "./chrome.js";
-import { dressOf, worldOf } from "../world.js";
+import { worldOf } from "../world.js";
+import { dressFor, dressWorld } from "../dress.js";
 
 /**
  * @typedef {import("../../screens/building_view.js").BuildingModel} BuildingModel
@@ -52,14 +53,15 @@ export function buildingStateOf({ service, world, canvas, areas }) {
 
 /**
  * The building screen's model. `entry` is the route's project's entry of the list (null when the list does not hold it); `reads` its answers as the
- * chrome takes them; `setting` the bubbles preference; `seasons` the seasons and holidays preference (off: no dress).
+ * chrome takes them; `setting` the bubbles preference; `seasons` the seasons and holidays preference (off: no dress); `fallbackClock` the clock to use while the service's gives no value.
  * @param {{ entry: ProjectEntry | null, reads?: ProjectReads | null, service: ServiceState, canvas: boolean, setting?: BubbleSetting, chrome: ChromeModel,
- *   panel: PanelModel, seasons?: boolean }} input
+ *   panel: PanelModel, seasons?: boolean, fallbackClock?: import("../dress.js").DressClock | null }} input
  * @returns {BuildingModel}
  */
-export function buildingOf({ entry, reads = null, service, canvas, setting = "important", chrome, panel, seasons = true }) {
-  const dress = dressOf({ clock: reads ? reads.clock : null, language: reads && reads.configRead ? reads.configRead.language : null, seasons });
-  const world = entry ? worldOf({ entry, reads, setting, dress }) : null;
+export function buildingOf({ entry, reads = null, service, canvas, setting = "important", chrome, panel, seasons = true, fallbackClock = null }) {
+  const dress = dressFor({ clock: (reads && reads.clock) || fallbackClock, language: reads && reads.configRead ? reads.configRead.language : null, seasons });
+  const made = entry ? worldOf({ entry, reads, setting, dress: /** @type {any} */ (dress) }) : null;
+  const world = made ? dressWorld(made, dress) : null;
   const state = buildingStateOf({ service, world, canvas, areas: hasAreaAgent(reads) });
   /** @type {BuildingModel} */
   const model = {

@@ -17,7 +17,7 @@ from test_interface_app_building import AGENTS, JS_APP, PID, SHELL, fixture, nee
 
 
 def test_the_model_is_type_checked_and_pure():
-    pure_module(JS_APP / "models" / "phone.js", ["../world.js"])
+    pure_module(JS_APP / "models" / "phone.js", ["../world.js", "../dress.js"])
 
 
 @needs_node
