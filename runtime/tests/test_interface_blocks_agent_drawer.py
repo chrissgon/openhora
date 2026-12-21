@@ -211,7 +211,7 @@ const outside = { label: o.el.attrs["aria-label"], acts: o.el.querySelectorAll("
 const r = createAgentDrawer(handlers);
 r.set({ state: "ready", agent: { name: "Reception", role: "reception", state: "idle", reception: true }, tab: "Now", now: NOW });
 const links = r.el.querySelector(".wb-blk-agd-links");
-const reception = [links.attrs.role, links.attrs["aria-label"], links.children.map((a) => [a.textContent, a.attrs.href])];
+const reception = [links.attrs.role, links.attrs["aria-label"], links.children.map((a) => [a.textContent, a.attrs.href]), links.attrs.class, links.children.map((a) => [a.attrs["aria-label"], a.attrs.title])];
 console.log(JSON.stringify({ now, clicked, focus1, focus2, paused, chat, loading, outside, reception }));
 """
 
@@ -254,7 +254,7 @@ def test_the_drawer_its_states_and_its_keys(tmp_path):
     assert x["label"] == "Agent drawer" and x["acts"] == 0 and x["avatar"] == "Clara" and x["marks"] == 0
     assert "not in the configuration" in x["text"] and 'Clara is not in the configuration. Their open decision still counts in "waiting for you".' in x["text"]
     assert "Which banner goes on the guides?" in x["text"]
-    assert o["reception"] == ["group", "Reception links", [["Team", "#/team/Reception"], ["Setup guide", "#/guide/Reception"], ["Messages between agents", "#/audit/Reception"]]]
+    assert o["reception"] == ["group", "Reception links", [["Team", "#/team/Reception"], ["Setup guide", "#/guide/Reception"], ["Messages", "#/audit/Reception"]], "wb-blk-agd-links wb-blk-agd-links-row", [["Team", "Team"], ["Setup guide", "Setup guide"], ["Messages between agents", "Messages between agents"]]]
 
 
 # --- the parts: the command block, the dialogs, Profile, Settings -----------------------------------------------------------------

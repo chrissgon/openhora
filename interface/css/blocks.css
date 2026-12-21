@@ -349,6 +349,9 @@
 .wb-blk-agd-link { box-sizing: border-box; display: flex; justify-content: flex-start; align-items: center; gap: 8px; width: 100%; height: auto; min-height: var(--wb-control-h); padding: 0; min-width: 0; text-align: left; color: var(--wb-link); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 2px; }
 .wb-blk-agd-link:hover { text-decoration-thickness: 2px; }
 .wb-blk-agd-link > span { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+.wb-blk-agd-links-row { flex-direction: row; flex-wrap: wrap; align-items: center; column-gap: 16px; }
+.wb-blk-agd-links-row > .wb-blk-agd-link { width: auto; }
+.wb-blk-agd-links-row > .wb-blk-agd-link > span { white-space: nowrap; }
 .wb-blk-agd-sw.is-working { color: var(--pui-success-ink, color-mix(in oklab, var(--pui-success), var(--pui-text) 25%)); }
 .wb-blk-agd-sw.is-waiting, .wb-blk-agd-sw.is-held { color: var(--pui-warn-ink, color-mix(in oklab, var(--pui-warn), var(--pui-text) 25%)); }
 .wb-blk-agd-sw.is-failed { color: var(--pui-error-ink, color-mix(in oklab, var(--pui-error), var(--pui-text) 25%)); }
