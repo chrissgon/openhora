@@ -126,7 +126,7 @@ const pointOf = (spot) => ({ x: ORIGIN.x + spot.x - CHAR_AX, y: ORIGIN.y + spot.
  * Where the plan draws a figure, or nothing. An agent of an area room has its own home desk (`home`, by its place in the room's list; null past the room's last
  * desk): it types there while it works, waits its turn there while it is queued or held, sits there while it is off or not accepted, and raises its hand there
  * when it waits for the person and the board has no place left; an agent that waits for the person stands at its room's board while the board is free. An idle
- * agent, of any room, stands at the next free spot of the break room (not a home: the walk back and forth is WP-3's). A state with no spot to draw it at is drawn
+ * agent, of any room, stands at the next free spot of the break room (not a home: it walks there and back, and wanders between the spots, WP-3). A state with no spot to draw it at is drawn
  * nowhere (the twin list holds it).
  * @param {WorldState} state
  * @param {SpotDef | null} home the agent's own desk of its room, or null
@@ -136,7 +136,7 @@ const pointOf = (spot) => ({ x: ORIGIN.x + spot.x - CHAR_AX, y: ORIGIN.y + spot.
  */
 function placeOf(state, home, board, idle) {
   const none = { drawn: undefined, board: false, idle: false };
-  if (state === "idle") return idle ? { drawn: { pose: "stand", dir: idle.dir, at: pointOf(idle) }, board: false, idle: true } : none;
+  if (state === "idle") return idle ? { drawn: { pose: "stand", dir: idle.dir, at: pointOf(idle), wander: true }, board: false, idle: true } : none;
   if (state === "waiting") {
     if (board) return { drawn: { pose: "raise_hand", dir: "up", at: pointOf(board) }, board: true, idle: false };
     return home ? { drawn: { pose: "raise_hand", dir: home.dir, seated: true, at: pointOf(home) }, board: false, idle: false } : none;
@@ -234,7 +234,8 @@ export function worldOf({ entry, reads, setting = "important", dress = null }) {
 
   const project = entry.name || entry.id;
   /** @type {BuildingWorld} */
-  const world = { project, dress, scale: SCALE, camera: CAMERA, rooms: worldRooms, figures, setting, plan };
+  const world = { project, dress, scale: SCALE, camera: CAMERA, rooms: worldRooms, figures, setting, plan, origin: { x: ORIGIN.x, y: ORIGIN.y }, cells: plan.cells,
+    idle: plan.idle.map(pointOf), seed: entry.id };
   if (taken.notDrawn > 0) world.notDrawn = taken.notDrawn;
   if (!areas.length) {
     world.markers = plan.rooms.filter((room) => room.marker).map((room) => {

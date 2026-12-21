@@ -39,6 +39,8 @@ export function createFigure({ onOpen = () => {}, onFollow = () => {}, onPoint =
   let head = null;
   /** @type {HTMLElement | null} */
   let ring = null;
+  /** The frames drawn for the current model, by frame number (a frame is drawn once per model). @type {Map<number, HTMLCanvasElement>} */
+  const frames = new Map();
 
   /**
    * Draw the figure. `setting` is the bubble setting (all by default here; the page's default is important); `marked` draws the brackets; `dim` is the
@@ -48,8 +50,10 @@ export function createFigure({ onOpen = () => {}, onFollow = () => {}, onPoint =
   function set(model) {
     const { look, pose, dir, frame = 0, held, seated, scale = 3, setting = "all", marked = false, dim = false, costume } = model;
     current = model;
+    frames.clear();
     art = figureCanvas(look, { pose, dir, frame, held, seated, costume }, scale, paint ? { paint } : {});
     if (dim) art.classList.add("is-dim");
+    frames.set(frame, art);
     const label = showsLabel(setting, model) ? nameLabel(model) : null;
     const bubble = bubbleOf(setting, model);
     head = label || bubble ? h("div", { class: "wb-blk-wp-head" }, bubble, label) : null;
@@ -67,8 +71,12 @@ export function createFigure({ onOpen = () => {}, onFollow = () => {}, onPoint =
   function setFrame(frame) {
     if (!current) return;
     const { look, pose, dir, held, seated, scale = 3, dim = false, costume } = current;
-    const next = figureCanvas(look, { pose, dir, frame, held, seated, costume }, scale, paint ? { paint } : {});
-    if (dim) next.classList.add("is-dim");
+    let next = frames.get(frame);
+    if (!next) {
+      next = figureCanvas(look, { pose, dir, frame, held, seated, costume }, scale, paint ? { paint } : {});
+      if (dim) next.classList.add("is-dim");
+      frames.set(frame, next);
+    }
     art = next;
     fill(el, next, head, ring);
   }

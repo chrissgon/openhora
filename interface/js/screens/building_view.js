@@ -19,6 +19,7 @@ import { h } from "../dom.js";
 import { artCanvas } from "../blocks/pixel-art.js";
 import { createFigure } from "../blocks/world-figure.js";
 import { createStage } from "../office/stage.js";
+import { createMover, createWander } from "../office/walk.js";
 import { roomTab } from "../blocks/world-labels.js";
 import { WORLD_WORDS, boardHint, emptyCard, marker, missingArt, placeAt } from "../blocks/world-marks.js";
 import { createWorldTwin } from "../blocks/world-twin.js";
@@ -61,7 +62,7 @@ import { createDesktopFrame, createPhoneFrame } from "./frame.js";
  * A figure: its twin entry, and where the picture draws it (`drawn`, in art pixels for the figure's top left corner; absent when the camera does not show it). Only a figure with a
  * look is drawn. `costume` is the renderer's costume of the day's dress (DRESS-1).
  * @typedef {{ id: string, name: string, state: WorldState, room: string, decisions?: number, look?: Appearance | null,
- *   step?: { kind: string, target?: string | null } | null, costume?: string | null, drawn?: FigureFrame & { at: Point } }} WorldFigure
+ *   step?: { kind: string, target?: string | null } | null, costume?: string | null, drawn?: FigureFrame & { at: Point, wander?: boolean } }} WorldFigure
  */
 
 /**
@@ -75,8 +76,11 @@ import { createDesktopFrame, createPhoneFrame } from "./frame.js";
  * layout's order (each room, then its figures), the bubble setting, the captions of the art it lacks and the dashed markers where a part the building
  * lacks would stand (the area rooms of a project with no area agent), in art pixels.
  * @typedef {{ project: string, dress: Dress | null, scale: 2 | 3 | 4, camera: Camera, rooms: WorldRoom[], figures: WorldFigure[], setting: BubbleSetting,
- *   notes?: WorldNote[], markers?: Point[], plan?: import("../office/building/plan.js").Plan, notDrawn?: number }} BuildingWorld
- * `plan` is the interior the world was made from (a hand-made world has none); `notDrawn` is the number of agents the picture left out past its cap.
+ *   notes?: WorldNote[], markers?: Point[], plan?: import("../office/building/plan.js").Plan, notDrawn?: number, origin?: Point,
+ *   cells?: import("../office/building/cells.js").Cells, idle?: Point[], seed?: string }} BuildingWorld
+ * `plan` is the interior the world was made from (a hand-made world has none); `notDrawn` is the number of agents the picture left out past its cap. The
+ * walking fields are optional like the plan (a hand-made world has none, and then nobody walks): `origin` is the building's top left corner in the picture,
+ * `cells` the plan's walk cells, `idle` the break room's idle spots as figure points (the wander's) and `seed` the project's id (the wander's random source).
  */
 
 /**
@@ -151,15 +155,27 @@ export function createBuildingWorld({ layout, paint, handlers = {}, clock = brow
   /** the key painted before the current one: the two pictures kept (a dress changes at midnight, a plan with the agents) */
   let lastKey = "";
   let currentKey = "";
+  // the figures walk on the plan's cells (WP-3); the wander is made again when the project changes
+  const walk = createMover({ reduced: clock.reduced, anchorOf: () => ({ x: 12, y: 31 }) });
+  let wander = createWander({ seed: "", spots: [] });
+  let gridKey = "";
+  let seed = "";
   const stage = createStage({
     ...clock,
-    alive: () => /** @type {any} */ (el).isConnected !== false,
+    alive: () => {
+      // the element is connected, no part of the frame that holds it is away, and every figure is still inside it (a loop never paints what nobody sees)
+      if (/** @type {any} */ (el).isConnected === false || el.closest(".wb-scr-03-away")) return false;
+      for (const actor of stage.actors.values()) if (!el.contains(actor.figure.el)) return false;
+      return true;
+    },
     makeFigure: (cast) => {
       const made = createFigure({ onOpen: () => onAgent(cast.id), onFollow: () => onFollow(cast.id) });
       made.el.setAttribute("data-agent", cast.id);
-      return { el: made.el, set: made.set, setFrame: made.setFrame };
+      return { el: made.el, set: (model) => made.set(/** @type {import("../blocks/world-figure.js").FigureModel} */ (model)), setFrame: made.setFrame };
     },
     place: (node, p) => { placeAt(node, p.x, p.y); },
+    mover: walk.mover,
+    tick: (actors, now) => wander.tick(actors, now, clock.reduced()),
     view: { scale: 2, origin: { x: 0, y: 0 } },
   });
   /** the art element, kept while its dress, scale and camera stay the same */
@@ -170,6 +186,15 @@ export function createBuildingWorld({ layout, paint, handlers = {}, clock = brow
 
   /** @param {BuildingWorld} world */
   function set(world) {
+    if (world.cells && world.origin && world.plan && world.plan.key !== gridKey) {
+      gridKey = world.plan.key;
+      walk.setGrid(world.cells, world.origin);
+      wander.setSpots(world.idle || []);
+    }
+    if (world.seed && world.seed !== seed) {
+      seed = world.seed;
+      wander = createWander({ seed, spots: world.idle || [] });
+    }
     const dressKey = world.dress || "plain";
     const key = `${dressKey}|${world.plan ? world.plan.key : "none"}`;
     if (!painted.has(key)) painted.set(key, paint(world.dress, world.plan));
@@ -208,9 +233,9 @@ export function createBuildingWorld({ layout, paint, handlers = {}, clock = brow
     // each figure's element by its agent's id: a change updates it, it is not rebuilt
     /** @type {import("../office/stage.js").Cast[]} */
     const casts = world.figures.filter((figure) => figure.drawn && figure.look).map((figure) => {
-      const drawn = /** @type {FigureFrame & { at: Point }} */ (figure.drawn);
+      const drawn = /** @type {FigureFrame & { at: Point, wander?: boolean }} */ (figure.drawn);
       const look = /** @type {Appearance} */ (figure.look);
-      return { id: figure.id, kind: /** @type {"agent"} */ ("agent"), pose: drawn.pose, at: drawn.at,
+      return { id: figure.id, kind: /** @type {"agent"} */ ("agent"), pose: drawn.pose, at: drawn.at, wander: Boolean(drawn.wander),
         model: { name: figure.name, state: figure.state, look, step: figure.step || null, pose: drawn.pose, dir: drawn.dir,
           held: drawn.held, seated: drawn.seated, scale: world.scale, setting: world.setting, costume: figure.costume ?? null } };
     });
