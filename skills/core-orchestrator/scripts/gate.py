@@ -1234,8 +1234,8 @@ def render(res):
     elif level == "small":
         lines.append("Next: do the work in this session, with no skill; write only the files of Change at.")
     else:
-        lines.append("Next: load the skill core-orchestrator and follow its route; at its step 5, read its "
-                     "references/needs.md. On a code route, the card's Level: line is this level.")
+        lines.append("Next: load the skill core-orchestrator and follow its route; follow its step 5. "
+                     "On a code route, the card's Level: line is this level.")
         if res["plan"]:
             lines.append(res["plan"])
             if res.get("every_phase"):
