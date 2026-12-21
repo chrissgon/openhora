@@ -57,6 +57,59 @@ console.log(JSON.stringify({
 
 
 @needs_node
+def test_a_building_has_one_floor_per_area_room_clamped_to_one_to_four(tmp_path):
+    listing = two_projects()
+    out = node(tmp_path, r"""
+import { cityProjects } from "@JS@/app/models/city.js";
+const L = LISTING.projects;
+const row = (name, pack) => ({ name, pack });
+const reception = row("planning", "planning");
+const two = { agents: [reception, row("ada", "engineering"), row("bruno", "marketing"), row("carl", "marketing")] };
+const six = { agents: [reception, ...["a", "b", "c", "d", "e", "f"].map((n) => row(`agent-${n}`, `pack-${n}`))] };
+const alone = { agents: [reception] };
+const packs = { agents: [reception, row("dev", "dev"), row("qa", "qa")] };
+const config = { areas: [{ agent: "dev", area: "engineering" }, { agent: "qa", area: "engineering" }] };
+const floors = (agents, configRead) => cityProjects([L[0]], { [L[0].id]: { agents, ...(configRead ? { configRead } : {}) } })[0].floors;
+console.log(JSON.stringify({ two: floors(two), six: floors(six), alone: floors(alone), packs: floors(packs), mapped: floors(packs, config),
+  unread: cityProjects(L, {})[0], notAccepted: cityProjects(L, { [L[1].id]: { agents: two } })[1] }));
+""".replace("LISTING", json.dumps(listing)))
+    assert out["two"] == 2, "the areas engineering and marketing, the Reception left out"
+    assert out["six"] == 4, "six areas draw four floors"
+    assert out["alone"] == 1, "the Reception alone: the least, one floor"
+    assert out["packs"] == 2 and out["mapped"] == 1, "a configuration that maps two packs into one area gives one floor fewer than the packs"
+    assert "floors" not in out["unread"], "a project whose agents are not read has no floors"
+    assert "floors" not in out["notAccepted"], "a project not accepted has no floors"
+
+
+@needs_node
+def test_the_mount_reads_each_accepted_projects_configuration_for_its_floors(tmp_path):
+    listing = two_projects()
+    out = node(tmp_path, r"""
+import { mount } from "@JS@/app/mount/city.js";
+const L = LISTING.projects;
+api.configRead = async (...args) => { calls.push(["configRead", ...args]); return {}; };
+const heads = (m) => all(m.el, ".wb-scr-02-bld").length;
+const m = mount(ctxOf("#/", { projects: L }));
+m.update(ctxOf("#/", { projects: L }));
+await settle();
+const usedFirst = [...reads.used];
+m.update(ctxOf("#/", { projects: L.slice(1) }));
+const releasedOnLeave = [...reads.released];
+m.dispose();
+// a client without the read leaves the city as it was
+delete api.configRead;
+const calm = mount(ctxOf("#/", { projects: L }));
+calm.update(ctxOf("#/", { projects: L }));
+console.log(JSON.stringify({ usedFirst, releasedOnLeave, released: reads.released, calls: calls.map((c) => c.join(" ")), calm: heads(calm) }));
+""".replace("LISTING", json.dumps(listing)))
+    first = listing["projects"][0]
+    assert f"{first['id']}|config-read" in out["usedFirst"] and f"{first['id']}|agents" in out["usedFirst"], "each accepted project's configuration is read beside its agents"
+    assert f"{first['id']}|config-read" in out["releasedOnLeave"], "a project that leaves the list lets its configuration go"
+    assert out["released"].count(f"{first['id']}|config-read") == 1, "the city closing lets the rest go once"
+    assert f"configRead {first['id']}" in out["calls"] and out["calm"] == 2
+
+
+@needs_node
 def test_the_city_state_is_the_services_then_the_canvas(tmp_path):
     out = node(tmp_path, r"""
 import { cityStateOf } from "@JS@/app/models/city.js";

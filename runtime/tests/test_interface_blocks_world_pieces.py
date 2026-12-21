@@ -458,6 +458,8 @@ def test_the_gallery_section_draws_every_state_in_both_modes(tmp_path):
     assert cells["ub-11/figure-hover"]["rings"] == 1 and cells["ub-11/figure-click"]["rings"] == 0
     assert cells["ub-11/figure-focus"]["focus"] == ["Ada, working, in Engineering, 1 decision"]
     assert cells["ub-11/city-focus"]["focus"] == ["Atlas docs"] and cells["ub-11/city-hover"]["rings"] == 1
+    assert cells["ub-11/city-default"]["arts"] == 3 and cells["ub-11/city-one-building"]["arts"] == 1, "each city building is drawn by the city painter"
+    assert not any("city art" in m for c in dark for m in c["missing"]), "no city cell is captioned as missing"
     assert cells["ub-11/more-than-24"]["focus"] == ["Northwind site, 26 agents, 2 more agents are not drawn; they are listed below."]
     assert "No agent works in this room yet." in cells["ub-11/room-empty"]["text"]
     assert "No channel is set up yet." in cells["ub-11/reception-no-channel"]["text"]

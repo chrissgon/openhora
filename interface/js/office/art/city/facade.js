@@ -1,0 +1,360 @@
+// @ts-check
+// Ported from habblaud (the repository marmottajr/habblaud on GitHub), commit faa1a01, client/src/world/city/facade.ts. MIT License, Copyright (c) 2026 Márcio Junior. // validate: allow english-only -- the copyright holder's name
+// Changes: drawn at 72 by 10 + 9n + 16 art px instead of 192 by 26 + 11n + 30, every measure re-derived (ART-CITY section 2); one PixelBuf instead of a canvas and a glow canvas; the glow layer, the "+N" sign, the closed sign, the online and away state, the fire escape, the AC units on the wall, the bikes, the antenna, the back's roof sign and the pixel text are not ported; the wall is clipped to the facade; lit windows come from `lit` (0..8), not from agents; the theme moved to city/dresses.js; the style names translated; Habblaud's linear shade kept as the private `tone`, since color.js's shade shifts hue.
+// MIT License
+//
+// Copyright (c) 2026 Márcio Junior // validate: allow english-only -- the copyright holder's name
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
+// The facade of one project's building in the city: a procedural pixel-art front or back, 72 art px wide plus a 3 px shadow in the alley, 1 to 4 floors high,
+// in one of ten wall styles chosen by the project's id. Painted once into a PixelBuf (no DOM, no clock, no random but the seeded mulberry32), so a facade
+// is the same every time. `lit` (0 to 8 eighths) is the night hook: this package always paints day.
+import { make } from '../decor/kit.js';
+import { mulberry32 } from '../core/rng.js';
+
+/** @typedef {import('../core/pixbuf.js').PixelBuf} PixelBuf */
+/** @typedef {{ side: 'front' | 'back', variant: number, style: number, drawn: number, height: number, litLevel: number, lit: number[] }} FacadeSpec */
+/** @typedef {{ name: string, wall: [string, string, string, string], pattern: 'brick' | 'panel' | 'stucco' | 'glass' | 'stone', trim: [string, string], roof: [string, string], accent: [string, string], frame: string }} FacadeStyle */
+
+export const FACADE = Object.freeze({ w: 72, shadow: 3, roof: 10, floor: 9, ground: 16, maxFloors: 4, cols: 4, winX: 8, winPitch: 16, winW: 8, winH: 4 });
+export const FACADE_VARIANTS = 40;
+export const LIT_LEVELS = 8;
+export const OUTLINE = '#2e3648';
+export const WARM = Object.freeze(['#c98f3c', '#f2c66b', '#ffe3a0', '#fff4d2']);
+export const GLASS = Object.freeze(['#1f3550', '#2b4868', '#3c5f84', '#7fa6cc']);
+
+/** @type {readonly FacadeStyle[]} */
+export const FACADE_STYLES = Object.freeze([
+  { name: 'brick', wall: ['#7c3a2c', '#9c4935', '#b45a42', '#c87256'], pattern: 'brick', trim: ['#cfc3b0', '#ece4d6'], roof: ['#5d6470', '#7a828e'], accent: ['#2f6fa8', '#4f93cf'], frame: '#3a2a26' },
+  { name: 'light brick', wall: ['#9a7656', '#b48c66', '#c9a27a', '#dcb990'], pattern: 'brick', trim: ['#e6ddd0', '#f6f1e8'], roof: ['#646a74', '#848a94'], accent: ['#1f7f75', '#2fa597'], frame: '#4a3a2c' },
+  { name: 'concrete', wall: ['#6f7884', '#87909c', '#9ea7b2', '#b9c1ca'], pattern: 'panel', trim: ['#d6dce3', '#eef1f4'], roof: ['#4b525c', '#666d78'], accent: ['#d98a2b', '#f2a33a'], frame: '#2e3648' },
+  { name: 'stucco', wall: ['#c9c0b0', '#ddd5c6', '#ece6da', '#f8f4ec'], pattern: 'stucco', trim: ['#a8977c', '#c4b49a'], roof: ['#6f665e', '#8e857b'], accent: ['#a8322a', '#cf4a3c'], frame: '#4a4038' },
+  { name: 'glass', wall: ['#3f6f96', '#5587b0', '#6fa3c9', '#9cc6e4'], pattern: 'glass', trim: ['#cdd8e2', '#eef3f7'], roof: ['#353d48', '#4c5562'], accent: ['#7451b8', '#9a78dc'], frame: '#e8eef4' },
+  { name: 'dark brick', wall: ['#3e3433', '#4f4241', '#5f5150', '#73625f'], pattern: 'brick', trim: ['#bdae98', '#d8ccb8'], roof: ['#383b42', '#50545c'], accent: ['#c8902a', '#e8b04a'], frame: '#1f1a1a' },
+  { name: 'green panel', wall: ['#3a6e6a', '#467f7b', '#559491', '#6caba7'], pattern: 'panel', trim: ['#dfe9e7', '#f3f8f7'], roof: ['#3f4a53', '#58646e'], accent: ['#d8603f', '#f07c5a'], frame: '#24403e' },
+  { name: 'sandstone', wall: ['#b39b74', '#c6ae86', '#d8c39d', '#e8d6b4'], pattern: 'stone', trim: ['#7f6a4c', '#9c8562'], roof: ['#675e52', '#83796b'], accent: ['#2f66b8', '#3f7fd8'], frame: '#4a3d2c' },
+  { name: 'navy', wall: ['#1f2c4a', '#283a5e', '#314870', '#3d5884'], pattern: 'panel', trim: ['#d58a24', '#f2a33a'], roof: ['#262b36', '#3a404c'], accent: ['#d58a24', '#f2a33a'], frame: '#141b30' },
+  { name: 'mint', wall: ['#7fae96', '#93bea8', '#a9cdb8', '#c3dfcd'], pattern: 'stucco', trim: ['#f0ece2', '#fbf9f4'], roof: ['#5f6871', '#7b848d'], accent: ['#c95e8e', '#e47aa8'], frame: '#3d5a4c' },
+]);
+
+/** @param {string} c @returns {[number, number, number]} */
+function hexRgb(c) {
+  const n = parseInt(c.slice(1), 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+
+/** @param {number} r @param {number} g @param {number} b */
+function toHex(r, g, b) {
+  const v = (/** @type {number} */ x) => Math.max(0, Math.min(255, Math.round(x))).toString(16).padStart(2, '0');
+  return `#${v(r)}${v(g)}${v(b)}`;
+}
+
+/**
+ * Darkens (k < 0) or lightens (k > 0) a hex colour in a straight line, as the source does. (color.js's `shade` shifts the hue, so it is not used here.)
+ * @param {string} c @param {number} k
+ */
+function tone(c, k) {
+  const [r, g, b] = hexRgb(c);
+  if (k < 0) return toHex(r * (1 + k), g * (1 + k), b * (1 + k));
+  return toHex(r + (255 - r) * k, g + (255 - g) * k, b + (255 - b) * k);
+}
+
+/** @param {string} c @param {number} k */
+function lighten(c, k) {
+  return tone(c, Math.abs(k));
+}
+
+/** The floors drawn for a project's count: 1 to 4 (a value that is not a finite number counts as 1). @param {number} floors */
+export function drawnOf(floors) {
+  const n = Number.isFinite(floors) ? Math.floor(floors) : 1;
+  return Math.max(1, Math.min(FACADE.maxFloors, n));
+}
+
+/** The sprite's height in art px for `floors` floors: 35, 44, 53 or 62. @param {number} floors */
+export function facadeHeight(floors) {
+  return FACADE.roof + drawnOf(floors) * FACADE.floor + FACADE.ground;
+}
+
+/**
+ * The order in which the windows light, shuffled by the variant (a seeded Fisher-Yates).
+ * @param {number} variant @param {number} count
+ */
+export function windowOrder(variant, count) {
+  const order = Array.from({ length: count }, (_, i) => i);
+  const rng = mulberry32((variant * 2654435761) >>> 0);
+  for (let i = count - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [order[i], order[j]] = [order[j], order[i]];
+  }
+  return order;
+}
+
+/**
+ * What the facade shows of a building: its look from the seed, its floors, and the windows lit at `lit` eighths.
+ * @param {{ floors: number, lit?: number }} b @param {'front' | 'back'} side @param {number} seed
+ * @returns {FacadeSpec}
+ */
+export function facadeSpec({ floors, lit = 0 }, side, seed) {
+  const drawn = drawnOf(floors);
+  const variant = (seed >>> 0) % FACADE_VARIANTS;
+  const style = variant % FACADE_STYLES.length;
+  const height = facadeHeight(drawn);
+  const litLevel = Math.max(0, Math.min(LIT_LEVELS, Math.round(lit)));
+  const count = drawn * FACADE.cols;
+  const lights = windowOrder(variant, count).slice(0, Math.round((count * litLevel) / LIT_LEVELS));
+  return { side, variant, style, drawn, height, litLevel, lit: lights };
+}
+
+/** The window i of a building with `drawn` floors, i counting from the ground floor's west window. @param {number} drawn @param {number} i */
+export function windowRect(drawn, i) {
+  const col = i % FACADE.cols;
+  const fromBottom = Math.floor(i / FACADE.cols);
+  const k = drawn - 1 - fromBottom;
+  return { x: FACADE.winX + col * FACADE.winPitch, y: FACADE.roof + k * FACADE.floor + 2, w: FACADE.winW, h: FACADE.winH };
+}
+
+/** The key of a painted facade. @param {FacadeSpec} m */
+export function facadeKey(m) {
+  return `${m.side}|${m.variant}|${m.drawn}|${m.litLevel}`;
+}
+
+/**
+ * @param {PixelBuf} b @param {FacadeStyle} st @param {number} x @param {number} y @param {number} w @param {number} h @param {() => number} rng
+ */
+function paintWall(b, st, x, y, w, h, rng) {
+  const [d, base, l, hl] = st.wall;
+  b.rect(x, y, w, h, base);
+  switch (st.pattern) {
+    case 'brick':
+      for (let yy = y; yy < y + h; yy += 3) {
+        const off = ((yy - y) / 3) % 2 === 0 ? 0 : 3;
+        b.rect(x, yy + 2, w, 1, d);
+        for (let xx = x + off; xx < x + w; xx += 6) {
+          b.rect(xx, yy, 1, 2, d);
+          const r = rng();
+          if (r < 0.18) b.rect(xx + 1, yy, 5, 2, l);
+          else if (r < 0.26) b.rect(xx + 1, yy, 5, 2, tone(base, -0.06));
+        }
+      }
+      break;
+    case 'panel':
+      for (let xx = x; xx < x + w; xx += 18) b.rect(xx, y, 1, h, d);
+      for (let yy = y + 4; yy < y + h; yy += 9) b.rect(x, yy, w, 1, tone(base, -0.05));
+      b.rect(x, y, w, 1, l);
+      break;
+    case 'stucco':
+      for (let i = 0; i < (w * h) / 40; i++) {
+        const px = x + Math.floor(rng() * w);
+        const py = y + Math.floor(rng() * h);
+        b.rect(px, py, 1, 1, rng() < 0.5 ? l : tone(base, -0.04));
+      }
+      break;
+    case 'stone':
+      for (let yy = y; yy < y + h; yy += 5) {
+        b.rect(x, yy + 4, w, 1, d);
+        const off = ((yy - y) / 5) % 2 === 0 ? 0 : 7;
+        for (let xx = x + off; xx < x + w; xx += 14) {
+          b.rect(xx, yy, 1, 4, d);
+          if (rng() < 0.3) b.rect(xx + 1, yy, 13, 1, hl);
+        }
+      }
+      break;
+    case 'glass':
+      // a curtain wall: the glass is the wall, with light bands and a mullion at every window
+      b.rect(x, y, w, h, st.wall[1]);
+      for (let yy = y; yy < y + h; yy++) if ((yy - y) % 9 < 2) b.rect(x, yy, w, 1, st.wall[2]);
+      for (let xx = x + 3; xx < x + w; xx += 16) b.rect(xx, y, 1, h, st.frame);
+      // the sky's diagonal reflection
+      for (let i = 0; i < h; i++) b.rect(x + ((i * 2 + 24) % (w + 24)) - 12, y + i, 6, 1, 'rgba(255,255,255,0.12)');
+      break;
+  }
+}
+
+/** @param {PixelBuf} b @param {FacadeStyle} st @param {number} x @param {number} y @param {boolean} lit @param {number} v */
+function paintWindow(b, st, x, y, lit, v) {
+  const glass = st.pattern === 'glass';
+  if (!glass) {
+    b.rect(x - 1, y - 1, 10, 6, st.frame);
+    b.rect(x - 1, y + 5, 10, 1, st.trim[1]);
+  }
+  if (lit) {
+    b.rect(x, y, 8, 4, WARM[2]);
+    b.rect(x, y, 8, 1, WARM[3]);
+    b.rect(x, y + 3, 8, 1, WARM[1]);
+    b.rect(x + 1 + (v % 4), y + 2, 2, 1, '#5fb8f0');
+  } else {
+    b.rect(x, y, 8, 4, GLASS[1]);
+    b.rect(x, y, 8, 1, GLASS[0]);
+    b.rect(x, y + 3, 8, 1, GLASS[2]);
+    b.rect(x + 1 + (v % 3), y + 1, 1, 2, GLASS[3]);
+    if (v === 4) b.rect(x + 1, y, 6, 2, '#c9cfd9');
+  }
+  b.rect(x + 4, y, 1, 4, glass ? st.frame : tone(st.frame, 0.1));
+}
+
+/** The ground floor of a front: the shop band, its sign, two shop windows with awnings, the door, lamps, step and pots. @param {PixelBuf} b @param {FacadeStyle} st @param {number} H @param {boolean} on */
+function paintStorefront(b, st, H, on) {
+  const gt = H - 16;
+  b.rect(0, gt, 72, 16, st.trim[0]);
+  b.rect(0, gt, 72, 1, st.trim[1]);
+  b.rect(0, gt + 1, 72, 1, tone(st.trim[0], -0.2));
+  // the sign: no text, the label names the building
+  b.rect(23, gt + 1, 26, 4, OUTLINE);
+  b.rect(24, gt + 2, 24, 2, st.accent[0]);
+  b.rect(24, gt + 2, 24, 1, st.accent[1]);
+  const vy = gt + 8;
+  const vh = 5;
+  for (const [x0, x1] of [[4, 25], [47, 68]]) {
+    b.rect(x0 - 1, vy - 1, x1 - x0 + 2, vh + 2, OUTLINE);
+    if (on) {
+      b.rect(x0, vy, x1 - x0, vh, WARM[2]);
+      b.rect(x0, vy, x1 - x0, 1, WARM[3]);
+      b.rect(x0, vy + vh - 1, x1 - x0, 1, WARM[1]);
+    } else {
+      b.rect(x0, vy, x1 - x0, vh, GLASS[1]);
+      b.rect(x0, vy, x1 - x0, 1, GLASS[0]);
+      for (let x = x0 + 2; x < x1; x += 9) b.rect(x, vy + 1, 1, vh - 2, GLASS[2]);
+    }
+    for (let x = x0 + 10; x < x1 - 1; x += 10) b.rect(x, vy, 1, vh, st.frame === '#e8eef4' ? '#cdd8e2' : OUTLINE);
+    // the awning
+    b.rect(x0 - 1, vy - 3, x1 - x0 + 2, 2, st.accent[0]);
+    for (let x = x0; x < x1; x += 3) b.rect(x, vy - 3, 1, 2, st.accent[1]);
+  }
+  // the door, two leaves in an outline
+  b.rect(29, gt + 6, 14, 8, OUTLINE);
+  for (const x of [30, 37]) {
+    b.rect(x, gt + 7, 5, 7, on ? '#f6dd9a' : GLASS[1]);
+    b.rect(x, gt + 7, 5, 1, on ? WARM[3] : GLASS[0]);
+    b.rect(x + 1, gt + 8, 1, 5, on ? '#fff6dc' : GLASS[3]);
+    b.rect(x === 30 ? 34 : 37, gt + 10, 1, 2, '#c9cfd9');
+  }
+  b.rect(27, gt + 8, 1, 2, on ? '#fff1b8' : '#8b95a3');
+  b.rect(44, gt + 8, 1, 2, on ? '#fff1b8' : '#8b95a3');
+  // the step and the plinth
+  b.rect(27, gt + 14, 18, 1, '#c9cdd3');
+  b.rect(0, gt + 15, 72, 1, tone(st.trim[0], -0.25));
+  // the plant pots by the door
+  for (const x of [23, 46]) {
+    b.rect(x, H - 4, 3, 3, '#c97a4a');
+    b.rect(x - 1, H - 7, 5, 3, '#3f8550');
+    b.rect(x, H - 8, 3, 1, '#5aa45d');
+  }
+}
+
+/** The ground floor of a back: high windows, the service door, two bins. @param {PixelBuf} b @param {FacadeStyle} st @param {number} H @param {boolean} on */
+function paintServiceGround(b, st, H, on) {
+  const gt = H - 16;
+  b.rect(0, gt, 72, 1, tone(st.wall[0], -0.1));
+  for (const x of [8, 54]) {
+    b.rect(x - 1, gt + 3, 10, 4, st.frame);
+    b.rect(x, gt + 4, 8, 2, on ? WARM[2] : GLASS[1]);
+    b.rect(x, gt + 4, 8, 1, on ? WARM[3] : GLASS[0]);
+  }
+  b.rect(30, gt + 5, 12, 10, OUTLINE);
+  b.rect(31, gt + 6, 10, 9, '#7d8794');
+  b.rect(31, gt + 6, 10, 1, '#a9b2bd');
+  b.rect(33, gt + 8, 6, 1, '#5f6875');
+  b.rect(38, gt + 10, 1, 2, '#d9dee4');
+  b.rect(34, gt + 3, 4, 1, on ? '#fff1b8' : '#8b95a3');
+  /** @type {[number, string][]} */
+  const bins = [[12, '#3f7f4f'], [19, '#2f5f9e']];
+  for (const [x, c] of bins) {
+    b.rect(x - 1, gt + 9, 7, 6, OUTLINE);
+    b.rect(x, gt + 10, 5, 5, c);
+    b.rect(x, gt + 10, 5, 1, lighten(c, 0.2));
+  }
+  b.rect(0, gt + 15, 72, 1, tone(st.trim[0], -0.25));
+}
+
+/** The roof: its slab and gravel, the eave, and two pieces of equipment. @param {PixelBuf} b @param {FacadeStyle} st @param {'front' | 'back'} side @param {boolean} on @param {() => number} rng */
+function paintRoof(b, st, side, on, rng) {
+  b.rect(0, 0, 72, 5, OUTLINE);
+  b.rect(1, 1, 70, 4, st.roof[1]);
+  b.rect(2, 2, 68, 2, st.roof[0]);
+  for (let i = 0; i < 24; i++) {
+    const x = 2 + Math.floor(rng() * 68);
+    const y = 2 + Math.floor(rng() * 2);
+    b.rect(x, y, 1, 1, rng() < 0.5 ? st.roof[1] : tone(st.roof[0], -0.12));
+  }
+  b.rect(0, 5, 72, 4, st.trim[0]);
+  b.rect(0, 5, 72, 1, st.trim[1]);
+  b.rect(0, 8, 72, 1, tone(st.trim[0], -0.3));
+  b.rect(0, 9, 72, 1, 'rgba(28,36,52,0.35)');
+  for (const sx of side === 'front' ? [6, 40] : [4, 52]) {
+    const r = rng();
+    const x = sx + Math.floor(rng() * 6);
+    if (r < 0.35) {
+      b.rect(x, 0, 5, 5, OUTLINE);
+      b.rect(x + 1, 1, 3, 3, '#9aa6b4');
+      b.rect(x + 1, 1, 3, 1, '#c3ccd6');
+    } else if (r < 0.7) {
+      b.rect(x, 1, 6, 4, OUTLINE);
+      b.rect(x + 1, 2, 4, 2, '#d4dae1');
+      b.rect(x + 2, 2, 2, 2, '#8b95a3');
+    } else {
+      b.rect(x, 1, 7, 4, OUTLINE);
+      b.rect(x + 1, 2, 5, 2, on ? '#9cc6e4' : '#3c5f84');
+      b.rect(x + 1, 2, 5, 1, '#c8e2f4');
+      b.rect(x + 3, 2, 1, 2, OUTLINE);
+    }
+  }
+}
+
+/** The striped awning of the entrance, seen from above on a back's roof edge. @param {PixelBuf} b @param {FacadeStyle} st @param {boolean} on */
+function paintEntranceFromAbove(b, st, on) {
+  b.rect(26, 0, 20, 4, OUTLINE);
+  for (let x = 0; x < 18; x++) b.rect(27 + x, 0, 1, 3, Math.floor(x / 2) % 2 === 0 ? st.accent[1] : '#f6efe2');
+  b.rect(27, 0, 18, 1, 'rgba(255,255,255,0.35)');
+  b.set(28, 1, on ? '#fff1b8' : '#8b95a3');
+  b.set(43, 1, on ? '#fff1b8' : '#8b95a3');
+}
+
+/**
+ * The facade's pixels: 75 wide (the building and its shadow in the alley) and `m.height` high. `decor` is the city dress's facade hook, drawn last.
+ * @param {FacadeSpec} m
+ * @param {((b: PixelBuf, m: FacadeSpec) => void) | null} [decor]
+ * @returns {PixelBuf}
+ */
+export function paintFacade(m, decor = null) {
+  const H = m.height;
+  const st = FACADE_STYLES[m.style];
+  const on = m.litLevel > 0;
+  const rng = mulberry32(((m.variant + 1) * 0x9e3779b1) >>> 0);
+  return make(FACADE.w + FACADE.shadow, H, (b) => {
+    paintWall(b, st, 0, 10, 72, H - 10, rng);
+    // the wall's highlights never paint into the alley
+    b.clearRect(72, 10, 3, H - 10);
+    b.rect(72, 3, 3, H - 3, 'rgba(28,36,52,0.22)');
+    b.rect(72, 5, 1, H - 5, 'rgba(28,36,52,0.12)');
+    for (let k = 0; k <= m.drawn; k++) b.rect(0, 10 + k * 9 - 1, 72, 1, st.pattern === 'glass' ? st.trim[0] : tone(st.wall[0], -0.08));
+    b.rect(0, 10, 2, H - 10, st.trim[0]);
+    b.rect(70, 10, 2, H - 10, st.trim[0]);
+    b.rect(0, 10, 1, H - 10, st.trim[1]);
+    for (let i = 0; i < m.drawn * FACADE.cols; i++) {
+      const r = windowRect(m.drawn, i);
+      paintWindow(b, st, r.x, r.y, m.lit.includes(i), (m.variant * 31 + i) % 7);
+    }
+    if (m.side === 'front') paintStorefront(b, st, H, on);
+    else paintServiceGround(b, st, H, on);
+    paintRoof(b, st, m.side, on, rng);
+    if (m.side === 'back') paintEntranceFromAbove(b, st, on);
+    if (decor) decor(b, m);
+  });
+}

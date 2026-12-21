@@ -103,6 +103,7 @@
 .wb-gal-tipdown { min-width: 0; padding-bottom: 72px; }
 .wb-gal-mk { gap: 8px; }
 .wb-gal-stage { position: relative; box-sizing: border-box; flex: none; width: var(--wb-gal-w, 264px); max-width: 100%; height: var(--wb-gal-h, 264px); border-radius: var(--pui-radius); background-color: var(--pui-bg-emphasis); overflow: hidden; }
+.wb-gal-bld { box-sizing: border-box; width: var(--wb-gal-w); height: var(--wb-gal-h); line-height: 0; }
 .wb-gal-area { box-sizing: border-box; width: var(--wb-gal-w); height: var(--wb-gal-h); display: grid; place-items: end center; padding: 6px; border: 1px dashed var(--pui-text-muted); border-radius: var(--pui-radius); }
 .wb-gal-stage-label { position: absolute; left: 12px; bottom: 6px; margin: 0; font-size: 12px; line-height: 1.5; color: var(--pui-text-muted); }
 .wb-gal-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; min-height: 40px; padding: 8px 12px; border-radius: var(--pui-radius); background-color: var(--pui-bg-emphasis); }

@@ -11,7 +11,7 @@
 // Grounding (D-4): the empty city's start line (`startCommand`) comes from the service's `service_start` (G-4, T-rr-23), a field of `GET /projects` that
 // today's service does not give; while the answer has none, the empty state draws its sentence with no start command.
 
-import { isAccepted } from "./chrome.js";
+import { areasOf, isAccepted } from "./chrome.js";
 import { dressFor } from "../dress.js";
 
 /**
@@ -49,8 +49,8 @@ function waitingOf(entry, own) {
 }
 
 /**
- * The city's buildings: one per project, in the list's order, named as the list names it (its id when it has no name), with its agents counted when the
- * project is accepted and its agents answered, and its waiting signal when known.
+ * The city's buildings: one per project, in the list's order, named as the list names it (its id when it has no name), with its agents counted and its floors (its area rooms, 1 to 4) when
+ * the project is accepted and its agents answered, and its waiting signal when known.
  * @param {ProjectEntry[]} projects @param {Record<string, ProjectReads>} [reads]
  * @returns {CityProject[]}
  */
@@ -59,7 +59,11 @@ export function cityProjects(projects, reads = {}) {
     const own = reads[entry.id];
     /** @type {CityProject} */
     const project = { id: String(entry.id), name: entry.name || String(entry.id) };
-    if (isAccepted(entry, own) && own && own.agents && Array.isArray(own.agents.agents)) project.agents = own.agents.agents.length;
+    if (isAccepted(entry, own) && own && own.agents && Array.isArray(own.agents.agents)) {
+      project.agents = own.agents.agents.length;
+      // the building's floors: one per area room (the Reception left out), as the building counts its rooms, 1 to 4
+      project.floors = Math.max(1, Math.min(4, areasOf(own.agents.agents, own.configRead || null).filter((r) => !r.reception).length));
+    }
     const waiting = waitingOf(entry, own);
     if (waiting !== undefined) project.waiting = waiting;
     return project;
