@@ -125,15 +125,16 @@ export function placeRow(place, onPress) {
  * @param {boolean} expanded
  * @param {() => void} onPress
  * @param {string} [controls]
+ * @param {boolean} [disabled] the search or a filter is on: the groups follow the matches, and a press changes nothing
  * @returns {HTMLElement}
  */
-export function projectHeader(project, expanded, onPress, controls) {
+export function projectHeader(project, expanded, onPress, controls, disabled = false) {
   const chevron = icon(expanded ? "chevron-down" : "chevron-right", 16);
   chevron.classList.add("wb-blk-t-muted");
   const row = h("button", { class: "wb-blk-ll-project wb-blk-inset-focus", type: "button", "aria-expanded": String(expanded), title: project.name,
-    ...(controls ? { "aria-controls": controls } : {}) },
+    ...(controls ? { "aria-controls": controls } : {}), ...(disabled ? { "aria-disabled": "true" } : {}) },
     h("span", { class: "wb-blk-t-section wb-blk-grow wb-blk-row-title", text: project.name }), chevron);
-  row.addEventListener("click", () => onPress());
+  row.addEventListener("click", () => { if (!disabled) onPress(); });
   return row;
 }
 
@@ -211,6 +212,8 @@ let groupSeq = 0;
 export function createLeftList(handlers, layout = {}) {
   groupSeq += 1;
   const prefix = `wb-ll-${groupSeq}-g-`;
+  /** @param {string} id a project's id, as a part of an element id */
+  const part = (id) => id.replace(/[^A-Za-z0-9_-]/g, "_");
   const drawer = layout.drawer === true;
   const withBack = layout.back !== false;
   const { onBack, onCounter, onTab, onSearch, onStateFilter, onProjectFilter, onClear, onGroup, onAgent, onDecision, onPlace, onToggleList, agentLook } = handlers;
@@ -311,10 +314,10 @@ export function createLeftList(handlers, layout = {}) {
     // each project header, agent row and place row carries a key: the chosen project moves to the top, so the focus is given back by key, not by place
     /** @template {HTMLElement} T @param {T} node @param {string} key @returns {T} */
     const keyed = (node, key) => { node.setAttribute("data-key", key); return node; };
-    view.groups.forEach((group, at) => {
+    for (const group of view.groups) {
       const id = group.project.id;
-      const bodyId = `${prefix}${at}`;
-      parts.push(keyed(projectHeader(group.project, group.expanded, () => onGroup(id), bodyId), `project:${id}`));
+      const bodyId = `${prefix}${part(id)}`;
+      parts.push(keyed(projectHeader(group.project, group.expanded, () => onGroup(id), bodyId, view.narrowed), `project:${id}`));
       // the group's body: always drawn, hidden while the group is closed, so the header's aria-controls names an element
       const inner = h("div", { class: "wb-blk-ll-group", id: bodyId });
       inner.hidden = !group.expanded;
@@ -330,7 +333,7 @@ export function createLeftList(handlers, layout = {}) {
           keyed(placeRow(place, () => onPlace(id, place.key)), `place:${id}/${place.key}`)))));
       }
       parts.push(inner);
-    });
+    }
     return parts;
   }
 

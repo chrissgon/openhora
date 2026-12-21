@@ -432,16 +432,56 @@ export function createApp(env) {
   // --- the reads ---------------------------------------------------------------------------------------------------------------------------------
 
   /**
-   * The agents reads of the other projects whose group the list draws open (agents REQ-58): the open group's, and every project's while the search or a
-   * filter is on, so that a match in another project is found. A read held by a mount (the city's) is shared, never read twice.
-   * @type {Map<string, { release: () => void }>}
+   * The reads a project's rows need in the list: its status, agents, agent states, doing-now, platforms and configuration (the chrome's row reads;
+   * the costs, credentials and live figure are the chosen project's alone). Only the reads the client has.
+   * @param {string} id @returns {[string, string, unknown][]}
+   */
+  const rowReadsOf = (id) => /** @type {[string, string, unknown][]} */ ([["status", "status", api.status], ["agents", "agents", api.agents],
+    ["agentStates", "agent-states", api.agentStates], ["doingNow", "doing-now", api.doingNow], ["platforms", "platforms", api.platforms],
+    ["configRead", "config-read", api.configRead]]).filter(([, , fn]) => typeof fn === "function" && id);
+
+  /** The most projects besides the chosen one whose row reads the list holds at once (the open group, or the matches of a search). */
+  const GROUP_CAP = 4;
+  /**
+   * The row reads of the other projects whose group the list draws open (agents REQ-58): the open group's, and, once a search or a filter has rested
+   * for a moment, those of the other projects, up to the cap, so that a match in another project is found. A read held by a mount (the city's) is shared.
+   * @type {Map<string, Map<string, { release: () => void }>>}
    */
   const groupReads = new Map();
-  /** @param {string[]} ids the projects whose agents the list needs besides the chosen one's */
+  /** @param {string[]} ids the projects whose rows the list needs besides the chosen one's */
   function holdGroups(ids) {
     if (!reads) return;
-    for (const [id, handle] of [...groupReads]) if (!ids.includes(id)) { handle.release(); groupReads.delete(id); }
-    for (const id of ids) if (!groupReads.has(id)) groupReads.set(id, reads.use({ project: id, read: "agents" }, api.agents, id));
+    for (const [id, handles] of [...groupReads]) {
+      if (ids.includes(id)) continue;
+      for (const handle of handles.values()) handle.release();
+      groupReads.delete(id);
+    }
+    for (const id of ids) {
+      if (groupReads.has(id)) continue;
+      const handles = new Map();
+      for (const [name, read, fn] of rowReadsOf(id)) handles.set(name, reads.use({ project: id, read }, /** @type {import("./reads.js").ReadFunction} */ (fn), id));
+      groupReads.set(id, handles);
+    }
+  }
+
+  // a search or filter reads the other projects only after it has rested 300 ms: one timer, started by a change, ended by its own firing
+  let searchSign = "";
+  let searchRested = false;
+  /** @type {unknown} */
+  let searchTimer = null;
+  /** @param {boolean} narrowed @param {string} sign what the search and the filters are now */
+  function searchRest(narrowed, sign) {
+    if (!narrowed) {
+      if (searchTimer !== null) win.clearTimeout(searchTimer);
+      searchTimer = null; searchSign = ""; searchRested = false;
+      return false;
+    }
+    if (sign !== searchSign) {
+      if (searchTimer !== null) win.clearTimeout(searchTimer);
+      searchSign = sign; searchRested = false;
+      searchTimer = win.setTimeout(() => { searchTimer = null; searchRested = true; schedule(); }, 300);
+    }
+    return searchRested;
   }
 
   /** Hold the route's project's chrome reads (its status, agents and costs, and the gap reads the chrome draws), and let the earlier project's go. @param {string | null} id */
@@ -483,9 +523,13 @@ export function createApp(env) {
           if (state.loaded && state.value) /** @type {Record<string, unknown>} */ (own)[name] = state.value;
         }
       } else if (typeof reads.held === "function") {
-        const agents = reads.held({ project: id, read: "agents" }, id);
-        if (agents && agents.error && agents.error.status === 412) own.notAccepted = true;
-        if (agents && agents.loaded && agents.value) own.agents = /** @type {ProjectReads["agents"]} */ (agents.value);
+        // another project: the rows' reads a group of the list or a mount (the city's) holds
+        for (const [name, read] of [["agents", "agents"], ["status", "status"], ["agentStates", "agent-states"], ["doingNow", "doing-now"],
+          ["platforms", "platforms"], ["configRead", "config-read"]]) {
+          const state = reads.held({ project: id, read }, id);
+          if (state && state.error && state.error.status === 412) own.notAccepted = true;
+          if (state && state.loaded && state.value) /** @type {Record<string, unknown>} */ (own)[name] = state.value;
+        }
       }
       out[id] = own;
     }
@@ -527,7 +571,11 @@ export function createApp(env) {
     // the shown project's group opens when the shown project changes, by any way (agents REQ-58)
     if (chosen !== memory.shown) { memory.shown = chosen; memory.group = chosen; }
     const narrowed = Boolean(memory.query.trim() || memory.stateFilters.length || memory.projectFilters.length);
-    holdGroups((answer ? (answer.projects || []).map((p) => String(p.id)) : []).filter((id) => id !== chosen && (narrowed || id === memory.group)));
+    const rested = searchRest(narrowed, `${memory.query.trim()}|${memory.stateFilters.join()}|${memory.projectFilters.join()}`);
+    const others = (answer ? (answer.projects || []).map((p) => String(p.id)) : []).filter((id) => id !== chosen);
+    const groupIds = others.filter((id) => id === memory.group);
+    if (rested) for (const id of others) if (groupIds.length < GROUP_CAP && !groupIds.includes(id)) groupIds.push(id);
+    holdGroups(groupIds);
     const own = answers();
     if (answer && memory.baseline === null && pendingRead(answer, own)) memory.baseline = decisionKeys(answer, own);
     const baseline = memory.baseline === null ? decisionKeys(answer, own) : memory.baseline;
