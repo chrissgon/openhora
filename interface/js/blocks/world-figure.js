@@ -39,6 +39,8 @@ export function createFigure({ onOpen = () => {}, onFollow = () => {}, onPoint =
   let head = null;
   /** @type {HTMLElement | null} */
   let ring = null;
+  /** under the pointer or focused through the twin list: the brackets, with no redraw of the art (`mark`) */
+  let hot = false;
   /** The frames drawn for the current model, by frame number (a frame is drawn once per model). @type {Map<number, HTMLCanvasElement>} */
   const frames = new Map();
 
@@ -59,8 +61,9 @@ export function createFigure({ onOpen = () => {}, onFollow = () => {}, onPoint =
     head = label || bubble ? h("div", { class: "wb-blk-wp-head" }, bubble, label) : null;
     // the label's foot (or the bubble's, with no label) stands 4 px above the hair: the stack ends at the hair's top row, and its padding is the 4 px
     if (head) head.style.setProperty("--wb-y", `${hairRow(pose, seated) * scale}px`);
-    el.classList.toggle("is-marked", marked);
-    ring = marked ? brackets() : null;
+    const on = marked || hot;
+    el.classList.toggle("is-marked", on);
+    ring = on ? brackets() : null;
     fill(el, art, head, ring);
   }
 
@@ -80,5 +83,18 @@ export function createFigure({ onOpen = () => {}, onFollow = () => {}, onPoint =
     art = next;
     fill(el, next, head, ring);
   }
-  return { el, set, setFrame };
+  /**
+   * The brackets while the pointer is over the figure or its twin entry holds the focus (the followed figure keeps its own, through `marked`); the art is
+   * not made again.
+   * @param {boolean} on
+   */
+  function mark(on) {
+    if (hot === on) return;
+    hot = on;
+    if (!current) return;
+    el.classList.toggle("is-marked", Boolean(current.marked) || hot);
+    ring = current.marked || hot ? brackets() : null;
+    fill(el, art, head, ring);
+  }
+  return { el, set, setFrame, mark };
 }

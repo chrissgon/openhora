@@ -117,10 +117,12 @@ const s = make("desk", "ready");
 const boxes = () => all(s.el, ".wb-scr-02-bld");
 boxes()[1].click();
 const harbor = boxes()[1];
-for (const fn of harbor.listeners.mouseenter) fn({});
+for (const fn of harbor.listeners.pointerenter) fn({ pointerType: "touch" });
+const touched = bld(s);
+for (const fn of harbor.listeners.pointerenter) fn({ pointerType: "mouse" });
 const hovered = bld(s);
 const same = boxes()[1] === harbor;
-for (const fn of harbor.listeners.mouseleave) fn({});
+for (const fn of harbor.listeners.pointerleave) fn({});
 const left = bld(s);
 const twinButtons = all(s.el.querySelector(".wb-scr-02-twin"), "button");
 for (const fn of twinButtons[2].listeners.focus) fn({});
@@ -132,9 +134,10 @@ s.set({ ...cityModel("ready"), pointed: "northwind-site" });
 const given = bld(s);
 all(s.frame.controls.el, "button")[2].click();
 const labelClick = boxes()[0].querySelector(".wb-blk-wp-blabel");
-console.log(JSON.stringify({ calls, hovered, same, left, focused, blurred, given, labelInside: !!labelClick }));
+console.log(JSON.stringify({ calls, touched, hovered, same, left, focused, blurred, given, labelInside: !!labelClick }));
 """)
     assert out["calls"] == [["open", "harbor-app"], ["open", "atlas-docs"], ["fit"]], "a building and a twin entry open the project; the controls are the frame's"
+    assert [b["marked"] for b in out["touched"]] == [0, 0, 0], "a touch leaves no mark"
     assert [b["marked"] for b in out["hovered"]] == [0, 1, 0] and "is-pointed" in out["hovered"][1]["cls"]
     assert out["hovered"][1]["selected"] == ["wb-blk-wp-blabel is-selected wb-blk-wp-at"], "the pointed building's label takes the theme edge"
     assert out["same"], "marking keeps the building's box, so the pointer never leaves it by a redraw"

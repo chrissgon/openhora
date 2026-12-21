@@ -794,3 +794,82 @@ def test_the_phone_camera_has_a_half_level_below_one_and_the_computer_stops_at_o
     assert o["fit"] == 0.5, "fit returns to 1/2"
     assert o["free"] >= 0.5 and o["follow"] >= 3 and float(o["follow"]).is_integer(), "a free zoom floors at 1/2, and a follow lands on a whole step"
     assert min(o["desk"]) == 1 and o["desk"][-1] == 1, "the computer never goes below 1"
+
+
+HOVER_MARKS = CAMERA_WORLD + r"""
+const out = {};
+const w = make();
+w.set(world); tick(3);
+const cam = w.el.children[0];
+const ringOf = (el) => el.children.filter((n) => n.attrs.class === "wb-blk-wp-ring").length;
+const fire = (el, type, e) => (el.listeners[type] || []).forEach((fn) => fn(e || {}));
+const actors = [...w.stage.actors.values()];
+const fig = actors.find((a) => a.kind === "agent");
+const owl = actors.find((a) => a.kind === "owl");
+out.idle = { fig: ringOf(fig.figure.el), room: cam.querySelectorAll(".wb-scr-03-roommark").length };
+// the pointer over a figure: the brackets; away from it: none
+fire(fig.figure.el, "pointerenter", { pointerType: "touch" });
+out.touch = ringOf(fig.figure.el);
+fire(fig.figure.el, "pointerenter", { pointerType: "mouse" });
+out.over = { fig: ringOf(fig.figure.el), cls: fig.figure.el.attrs.class };
+fire(fig.figure.el, "pointerleave", { pointerType: "mouse" });
+out.left = ringOf(fig.figure.el);
+if (owl) { fire(owl.figure.el, "pointerenter", { pointerType: "mouse" }); out.owl = ringOf(owl.figure.el); fire(owl.figure.el, "pointerleave", {}); out.owlLeft = ringOf(owl.figure.el); }
+// the followed figure keeps its brackets whatever the pointer does
+fire(w.el, "dblclick", { target: fig.figure.el, clientX: 0, clientY: 0 }); tick(40);
+fire(fig.figure.el, "pointerenter", { pointerType: "mouse" }); fire(fig.figure.el, "pointerleave", {});
+out.followed = ringOf(fig.figure.el);
+w.unfollow(); tick(3);
+// a room's tab under the pointer: the fill and the brackets round the room
+const tabs = cam.children.filter((n) => n.attrs["data-room"]);
+const room = world.rooms.find((r) => r.at && r.size && r.opens !== false);
+const tab = tabs.find((n) => n.attrs["data-room"] === room.id);
+fire(tab, "pointerenter", { pointerType: "touch" });
+out.tabTouch = cam.querySelectorAll(".wb-scr-03-roommark").length;
+fire(tab, "pointerenter", { pointerType: "mouse" });
+const mark = cam.querySelectorAll(".wb-scr-03-roommark");
+out.tab = { marks: mark.length, hover: tab.attrs.class.includes("is-hover"), rings: mark.length ? mark[0].children.map((n) => n.attrs.class) : [], at: mark.length ? [mark[0].style.props["--wb-x"], mark[0].style.props["--wb-w"]] : null };
+fire(tab, "pointerleave", {});
+out.tabLeft = { marks: cam.querySelectorAll(".wb-scr-03-roommark").length, hover: tab.attrs.class.includes("is-hover") };
+// the break room's tab opens nothing: no hover, no listener
+const rest = world.rooms.find((r) => r.opens === false && r.at);
+const restTab = rest ? tabs.find((n) => n.attrs["data-room"] === rest.id) : null;
+out.rest = restTab ? { listeners: Object.keys(restTab.listeners || {}), marks: cam.querySelectorAll(".wb-scr-03-roommark").length } : null;
+// the twin list's focus: a figure's entry marks its figure, a room's entry its room, the break room's nothing
+const buttons = () => w.el.children[1].querySelectorAll("button");
+const entryOf = (text) => buttons().find((b) => b.textContent.startsWith(text));
+const focus = (b) => { fire(b, "focus"); };
+const blur = (b) => { fire(b, "blur"); };
+const fb = entryOf(world.figures.find((f) => f.id === fig.id).name);
+focus(fb); out.focusFigure = ringOf(fig.figure.el); blur(fb); out.blurFigure = ringOf(fig.figure.el);
+const rb = entryOf(room.name);
+focus(rb); out.focusRoom = cam.querySelectorAll(".wb-scr-03-roommark").length; blur(rb); out.blurRoom = cam.querySelectorAll(".wb-scr-03-roommark").length;
+if (rest) { const bb = entryOf(rest.name); focus(bb); out.focusRest = cam.querySelectorAll(".wb-scr-03-roommark").length; blur(bb); }
+// a zoom keeps the room's brackets on the room
+focus(rb); w.zoomBy(1); tick(40);
+const z = w.control.level();
+const again = cam.querySelectorAll(".wb-scr-03-roommark");
+out.zoomed = again.length ? [again[0].style.props["--wb-x"], `${Math.round(room.at.x * z)}px`] : null;
+console.log(JSON.stringify(out));
+"""
+
+
+@needs_node
+def test_the_pointer_and_the_twin_list_mark_a_figure_and_a_room_with_the_brackets(tmp_path):
+    consts = "".join(f"const {k} = {json.dumps(v)};\n" for k, v in {"E": ENTRY, "READS": reads()}.items())
+    o = node(tmp_path, consts + HOVER_MARKS)
+    assert o["idle"] == {"fig": 0, "room": 0}, "nothing is marked while nobody points or focuses"
+    assert o["touch"] == 0 and o["over"]["fig"] == 1 and "is-marked" in o["over"]["cls"], "a mouse over the figure draws its brackets; a touch never does"
+    assert o["left"] == 0, "the pointer leaving takes them away"
+    assert o.get("owl", 1) == 1 and o.get("owlLeft", 0) == 0, "the owl wears them too"
+    assert o["followed"] == 1, "the followed figure keeps its brackets"
+    assert o["tabTouch"] == 0
+    t = o["tab"]
+    assert t["marks"] == 1 and t["hover"] is True and t["rings"] == ["wb-blk-wp-ring"], "a room's tab under the pointer: the fill and the brackets round the room"
+    assert o["tabLeft"] == {"marks": 0, "hover": False}
+    if o["rest"] is not None:
+        assert "pointerenter" not in o["rest"]["listeners"] and o["rest"]["marks"] == 0, "the break room's tab opens nothing: no hover"
+        assert o["focusRest"] == 0, "nor does its twin entry mark anything"
+    assert o["focusFigure"] == 1 and o["blurFigure"] == 0, "a figure's twin entry in focus marks the figure"
+    assert o["focusRoom"] == 1 and o["blurRoom"] == 0, "a room's twin entry in focus marks the room"
+    assert o["zoomed"] is not None and o["zoomed"][0] == o["zoomed"][1], "under a zoom the brackets stay on their room"

@@ -113,8 +113,9 @@ function createCity(layout, { onOpen }) {
   function building(project, slot) {
     const box = h("button", { type: "button", class: "wb-scr-02-bld", tabindex: "-1", "aria-label": `Open ${project.name}`, title: project.name });
     box.addEventListener("click", () => onOpen(project.id));
-    box.addEventListener("mouseenter", () => point(project.id));
-    box.addEventListener("mouseleave", () => point(null));
+    // a mouse marks the building; a touch never does (a tap's emulated mouse events would leave the mark behind)
+    box.addEventListener("pointerenter", (/** @type {PointerEvent} */ e) => { if (e && e.pointerType === "mouse") point(project.id); });
+    box.addEventListener("pointerleave", () => point(null));
     return placeAt(box, slot.x, slot.y);
   }
 

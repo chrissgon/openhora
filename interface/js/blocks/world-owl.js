@@ -18,7 +18,7 @@ const WING = Object.freeze({ x: 0, y: 2, w: 5, h: 11 });
 
 /**
  * @param {{ onOpen?: () => void, onWing?: () => void, onFocusLost?: () => void, paint?: Paint }} [handlers]
- * @returns {{ el: HTMLElement, set: (model: object) => void, setFrame: (frame: number) => void }}
+ * @returns {{ el: HTMLElement, set: (model: object) => void, setFrame: (frame: number) => void, mark: (on: boolean) => void }}
  */
 export function createOwl({ onOpen = () => {}, onWing = () => {}, onFocusLost = () => {}, paint } = {}) {
   const el = h("div", { class: "wb-blk wb-blk-wp-fig wb-blk-wp-owl", "data-agent": "planning", "aria-label": "Reception" });
@@ -31,6 +31,9 @@ export function createOwl({ onOpen = () => {}, onWing = () => {}, onFocusLost = 
 
   /** The wing's button for the current model, or null: it opens the oldest decision while the owl sits with the wing raised; a walking owl has none. @type {HTMLElement | null} */
   let wing = null;
+  /** under the pointer or focused through the twin list: the brackets, with no redraw of the art (`mark`) */
+  let hot = false;
+  let shown = 0;
 
   /** The wing's button for a model: the one already there while it stays (its focus is kept), a new one, or none. @param {OwlModel} model @returns {HTMLElement | null} */
   function wingOf(model) {
@@ -59,8 +62,10 @@ export function createOwl({ onOpen = () => {}, onWing = () => {}, onFocusLost = 
       art = artCanvas(buf, model.scale, paint ? { paint } : {});
       frames.set(hop, art);
     }
-    el.classList.toggle("is-marked", Boolean(model.marked));   // followed: the brackets, as a figure's (WP-7 review)
-    fill(el, art, wing, model.marked ? brackets() : null);
+    shown = frame;
+    const on = Boolean(model.marked) || hot;   // followed, pointed at or focused: the brackets, as a figure's (WP-7 review)
+    el.classList.toggle("is-marked", on);
+    fill(el, art, wing, on ? brackets() : null);
   }
 
   /** @param {object} model */
@@ -80,5 +85,12 @@ export function createOwl({ onOpen = () => {}, onWing = () => {}, onFocusLost = 
     if (current) draw(current, frame);
   }
 
-  return { el, set, setFrame };
+  /** The brackets while the pointer is over the owl or its twin entry holds the focus; the picture is not drawn again. @param {boolean} on */
+  function mark(on) {
+    if (hot === on) return;
+    hot = on;
+    if (current) draw(current, shown);
+  }
+
+  return { el, set, setFrame, mark };
 }
