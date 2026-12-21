@@ -44,7 +44,7 @@ function body(g) {
     codes: Array.from(panel.querySelectorAll("code")).map((c) => c.textContent),
     copies: Array.from(panel.querySelectorAll("button")).filter((b) => b.textContent === "Copy").map((b) => b.attrs["aria-label"]),
     links: Array.from(panel.querySelectorAll("button")).filter((b) => b.textContent.startsWith("Open ")).map((b) => b.textContent),
-    pictures: Array.from(panel.querySelectorAll('[role="img"]')).map((p) => p.attrs["aria-label"]),
+    pictures: Array.from(panel.querySelectorAll('img.wb-blk-gd-shot.is-light')).map((p) => p.attrs.alt),
     tours: Array.from(panel.querySelectorAll("button")).filter((b) => b.textContent === "Tour this part").map((b) => b.attrs["aria-label"]),
     pills: Array.from(panel.querySelectorAll(".wb-blk-gd-head")).map((h) => h.textContent),
     head: g.querySelector("h2").textContent, close: g.querySelectorAll('[aria-label="Close"]').length,

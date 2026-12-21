@@ -964,7 +964,11 @@
 .wb-blk-gd-retry { align-self: flex-start; height: var(--wb-control-h); box-sizing: border-box; }
 .wb-blk-gd-pic { position: relative; flex: none; box-sizing: border-box; width: 100%; aspect-ratio: 16 / 9; overflow: hidden; border: 1px solid var(--pui-border); border-radius: var(--pui-radius); background-color: var(--wb-ground); }
 .wb-blk-gd-pic > .wb-blk-gd-shot { display: block; width: 100%; height: 100%; object-fit: cover; }
-.wb-blk-gd-pic.is-missing { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 12px; border-style: dashed; text-align: center; }
+.wb-blk-gd-pic > .wb-blk-gd-shot.is-dark { display: none; }
+:root[data-pui-mode="dark"] .wb-blk-gd-pic > .wb-blk-gd-shot.is-dark { display: block; }
+:root[data-pui-mode="dark"] .wb-blk-gd-pic > .wb-blk-gd-shot.is-light { display: none; }
+@media (prefers-color-scheme: dark) { :root:not([data-pui-mode]) .wb-blk-gd-pic > .wb-blk-gd-shot.is-dark { display: block; } }
+@media (prefers-color-scheme: dark) { :root:not([data-pui-mode]) .wb-blk-gd-pic > .wb-blk-gd-shot.is-light { display: none; } }
 .wb-blk-gd-sep { border-top: 1px solid var(--pui-border); margin: 12px 0 0; }
 .wb-blk-gd-lane { border-top: 0; padding-top: 12px; }
 .wb-blk-gd-kv { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 12px; margin: 0; font-size: 13px; line-height: 1.5; }
