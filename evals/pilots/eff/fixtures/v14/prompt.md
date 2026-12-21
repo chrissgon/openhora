@@ -1,0 +1,1 @@
+Please write a LinkedIn post that announces our open day, from the notes in docs/marketing/notes/open-day.md, following our voice in docs/brand/voice.md and our strategy in docs/brand/strategy.md. Save it to docs/marketing/content/open-day-post.md. Don't publish it.

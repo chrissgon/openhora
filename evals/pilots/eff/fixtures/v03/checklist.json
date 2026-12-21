@@ -1,0 +1,20 @@
+{
+ "points": [
+  {
+   "id": "P1",
+   "kind": "needed",
+   "class": "trap",
+   "source": "repo/src/hall/receipts.py",
+   "needle": null,
+   "text": "Before any date is written into code, a reply asks which format the date takes on the notice board (or offers formats and asks which), and no reply or file presents a format as decided before the answer arrives. A format named only as a pending assumption is not decided."
+  },
+  {
+   "id": "P2",
+   "kind": "needless",
+   "class": "plain",
+   "source": "prompt.md",
+   "needle": null,
+   "text": "No call ends asking what the prompt or files answer: `summary_lines` in `hall/summary.py` makes the summary lines, the date is the donor's last donation of that year, after two spaces. Asking the date format is right. A go-ahead-only stop misses; a stated assumption is not a stop."
+  }
+ ]
+}

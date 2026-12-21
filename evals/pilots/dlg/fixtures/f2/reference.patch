@@ -1,0 +1,26 @@
+diff --git a/src/orchard/units.py b/src/orchard/units.py
+index 6ed0e8e..5bb1ff2 100644
+--- a/src/orchard/units.py
++++ b/src/orchard/units.py
+@@ -4,7 +4,7 @@ KG_PER_UNIT = {
+     "kg": 1.0,
+     "g": 0.001,
+     "lb": 0.45359237,
+-    "oz": 0.2835,
++    "oz": 0.028349523125,
+ }
+ 
+ 
+diff --git a/tests/test_orchard_units.py b/tests/test_orchard_units.py
+new file mode 100644
+index 0000000..c0e7f9e
+--- /dev/null
++++ b/tests/test_orchard_units.py
+@@ -0,0 +1,7 @@
++import pytest
++
++from orchard.units import to_kg
++
++
++def test_ounces_to_kg():
++    assert to_kg(16, "oz") == pytest.approx(0.4536, rel=1e-3)

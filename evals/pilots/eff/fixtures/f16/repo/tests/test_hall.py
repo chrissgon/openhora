@@ -1,0 +1,21 @@
+from datetime import date
+
+from hall.models import Donation
+from hall.receipts import receipt_text
+from hall.summary import donor_totals, summary_lines
+
+DONATIONS = [Donation(date(2026, 6, 3), "Ada Quill", 4500), Donation(date(2026, 1, 9), "Ada Quill", 1000),
+             Donation(date(2025, 12, 30), "Tomas Reed", 2000)]
+
+
+def test_receipt_text():
+    assert receipt_text(DONATIONS[0]) == "Received from Ada Quill on 2026-06-03: 45.00. Thank you."
+
+
+def test_donor_totals_of_a_year():
+    assert donor_totals(DONATIONS, 2026) == {"Ada Quill": 5500}
+
+
+def test_summary_mentions_each_donor_of_the_year():
+    lines = summary_lines(DONATIONS, 2026)
+    assert len(lines) == 1 and lines[0].startswith("Ada Quill  55.00")

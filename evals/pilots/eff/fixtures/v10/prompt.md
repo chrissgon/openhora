@@ -1,0 +1,1 @@
+Should we raise the Solo plan from 12 to 15 a month? Write the answer with the numbers to docs/business/price-change.md. Our notes are in docs/business/notes/ and the research we saved is in docs/business/research/.

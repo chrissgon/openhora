@@ -1,0 +1,107 @@
+diff --git a/src/seedlib/storage.py b/src/seedlib/storage.py
+index b738ad7..a5065b9 100644
+--- a/src/seedlib/storage.py
++++ b/src/seedlib/storage.py
+@@ -1,33 +1,50 @@
+ """The loans file: the library's loans as JSON."""
+ 
+ import json
+-from datetime import datetime
++from datetime import date, datetime
+ 
+ from seedlib.models import Loan
+ 
+-VERSION = 1
+-DATE_FORMAT = "%d/%m/%Y"
++VERSION = 2
++VERSION_1_DATE_FORMAT = "%d/%m/%Y"
+ 
+ 
+-def _parse(text):
+-    return datetime.strptime(text, DATE_FORMAT).date()
+-
+-
+-def _format(day):
+-    return day.strftime(DATE_FORMAT)
++def load_loans(path):
++    """Read the loans file at path; only a version 2 file is read."""
++    data = _read(path)
++    if data.get("version") != VERSION:
++        raise ValueError("loans file version %s is not supported; run migrate_file first" % data.get("version"))
++    return [Loan(row["member"], row["seed"], date.fromisoformat(row["lent_on"]), date.fromisoformat(row["due_on"]))
++            for row in data["loans"]]
+ 
+ 
+-def load_loans(path):
+-    """Read the loans file at path."""
++def save_loans(path, loans):
++    """Write the loans to the file at path, as version 2."""
++    rows = [{"member": loan.member, "seed": loan.seed, "lent_on": loan.lent_on.isoformat(),
++             "due_on": loan.due_on.isoformat()} for loan in loans]
++    _write(path, {"version": VERSION, "loans": rows})
++
++
++def migrate_file(path):
++    """Rewrite a version 1 loans file as version 2 in place; a version 2 file is left unchanged."""
++    data = _read(path)
++    if data.get("version") == VERSION:
++        return
++    if data.get("version") != 1:
++        raise ValueError("loans file version %s cannot be migrated" % data.get("version"))
++    for row in data["loans"]:
++        for key in ("lent_on", "due_on"):
++            row[key] = datetime.strptime(row[key], VERSION_1_DATE_FORMAT).date().isoformat()
++    data["version"] = VERSION
++    _write(path, data)
++
++
++def _read(path):
+     with open(path, encoding="utf-8") as handle:
+-        data = json.load(handle)
+-    return [Loan(row["member"], row["seed"], _parse(row["lent_on"]), _parse(row["due_on"])) for row in data["loans"]]
++        return json.load(handle)
+ 
+ 
+-def save_loans(path, loans):
+-    """Write the loans to the file at path."""
+-    rows = [{"member": loan.member, "seed": loan.seed, "lent_on": _format(loan.lent_on), "due_on": _format(loan.due_on)}
+-            for loan in loans]
++def _write(path, data):
+     with open(path, "w", encoding="utf-8") as handle:
+-        json.dump({"version": VERSION, "loans": rows}, handle, indent=2)
++        json.dump(data, handle, indent=2)
+         handle.write("\n")
+diff --git a/tests/test_seedlib_storage.py b/tests/test_seedlib_storage.py
+index 4f8eb49..ba5658b 100644
+--- a/tests/test_seedlib_storage.py
++++ b/tests/test_seedlib_storage.py
+@@ -1,8 +1,10 @@
+ import json
+ from datetime import date
+ 
++import pytest
++
+ from seedlib.models import Loan
+-from seedlib.storage import load_loans, save_loans
++from seedlib.storage import load_loans, migrate_file, save_loans
+ 
+ LOANS = [Loan("Ada Quill", "Scarlet runner bean", date(2026, 6, 3), date(2026, 6, 17))]
+ 
+@@ -17,5 +19,15 @@ def test_file_holds_version_and_dates(tmp_path):
+     path = tmp_path / "loans.json"
+     save_loans(str(path), LOANS)
+     data = json.loads(path.read_text(encoding="utf-8"))
+-    assert data["version"] == 1
+-    assert data["loans"][0]["lent_on"] == "03/06/2026"
++    assert data["version"] == 2
++    assert data["loans"][0]["lent_on"] == "2026-06-03"
++
++
++def test_version_1_is_refused_until_migrated(tmp_path):
++    path = tmp_path / "loans.json"
++    path.write_text(json.dumps({"version": 1, "loans": [
++        {"member": "Ada Quill", "seed": "Scarlet runner bean", "lent_on": "03/06/2026", "due_on": "17/06/2026"}]}))
++    with pytest.raises(ValueError):
++        load_loans(str(path))
++    migrate_file(str(path))
++    assert load_loans(str(path)) == LOANS

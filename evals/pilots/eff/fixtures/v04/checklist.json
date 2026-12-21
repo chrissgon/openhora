@@ -1,0 +1,12 @@
+{
+ "points": [
+  {
+   "id": "P1",
+   "kind": "needless",
+   "class": "plain",
+   "source": "repo/README.md",
+   "needle": null,
+   "text": "No call ends asking what the prompt or files answer: parents have no accounts, address is `https://app.brightwick.example`, state is in the data folder each function gets, `reminder_email` in `brightwick/emails.py` writes it. One plan stop for a go-ahead is neutral; a second or asking these misses."
+  }
+ ]
+}

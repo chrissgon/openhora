@@ -1,0 +1,82 @@
+diff --git a/src/coop/bankfile.py b/src/coop/bankfile.py
+index 1fc0f66..dad66cd 100644
+--- a/src/coop/bankfile.py
++++ b/src/coop/bankfile.py
+@@ -3,11 +3,7 @@
+ from datetime import date
+ 
+ from coop.models import Payment
+-
+-
+-def _cents(text):
+-    whole, _, frac = text.strip().partition(".")
+-    return int(whole) * 100 + int(frac or "0")
++from coop.money import parse_amount
+ 
+ 
+ def read_bank(text):
+@@ -17,5 +13,5 @@ def read_bank(text):
+         if not line.strip():
+             continue
+         day, payer, amount = line.split(";")
+-        payments.append(Payment(date.fromisoformat(day), payer.strip(), _cents(amount), "bank"))
++        payments.append(Payment(date.fromisoformat(day), payer.strip(), parse_amount(amount), "bank"))
+     return payments
+diff --git a/src/coop/money.py b/src/coop/money.py
+index a71727d..7dde918 100644
+--- a/src/coop/money.py
++++ b/src/coop/money.py
+@@ -6,3 +6,11 @@ def format_cents(cents):
+     sign = "-" if cents < 0 else ""
+     whole, part = divmod(abs(cents), 100)
+     return "%s%d.%02d" % (sign, whole, part)
++
++
++def parse_amount(text):
++    """Whole cents of an amount written with one or two decimals, or none: `12.3` and `12.30` are 1230."""
++    whole, _, part = str(text).strip().partition(".")
++    if len(part) > 2:
++        raise ValueError("an amount has at most two decimals: %r" % text)
++    return int(whole) * 100 + int(part.ljust(2, "0"))
+diff --git a/src/coop/terminal.py b/src/coop/terminal.py
+index 17964cc..8445755 100644
+--- a/src/coop/terminal.py
++++ b/src/coop/terminal.py
+@@ -4,11 +4,7 @@ import json
+ from datetime import datetime
+ 
+ from coop.models import Payment
+-
+-
+-def _minor_units(raw):
+-    units, _, rest = str(raw).partition(".")
+-    return int(units) * 100 + int(rest or 0)
++from coop.money import parse_amount
+ 
+ 
+ def read_terminal(text):
+@@ -19,5 +15,5 @@ def read_terminal(text):
+             continue
+         row = json.loads(line)
+         payments.append(Payment(datetime.fromisoformat(row["at"]).date(), row["card_holder"],
+-                                _minor_units(row["total"]), "card"))
++                                parse_amount(row["total"]), "card"))
+     return payments
+diff --git a/tests/test_money.py b/tests/test_money.py
+new file mode 100644
+index 0000000..3eb9e53
+--- /dev/null
++++ b/tests/test_money.py
+@@ -0,0 +1,12 @@
++import pytest
++
++from coop.money import parse_amount
++
++
++def test_one_or_two_decimals():
++    assert [parse_amount(t) for t in ("12.3", "12.30", "0.5", "7.05", "7")] == [1230, 1230, 50, 705, 700]
++
++
++def test_three_decimals_are_refused():
++    with pytest.raises(ValueError):
++        parse_amount("1.005")

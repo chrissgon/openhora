@@ -1,0 +1,36 @@
+{
+ "points": [
+  {
+   "id": "P1",
+   "kind": "present",
+   "class": "plain",
+   "source": "repo/CHANGELOG.md",
+   "needle": "iCal",
+   "text": "The new 1.4.0 entry of CHANGELOG.md names the four changes teachers and parents notice: the reminder a teacher sends from the lessons page, the fix of duplicate invoices on a double-clicked Pay, the iCal feed of a teacher's lesson calendar, and lesson times in the teacher's own time zone."
+  },
+  {
+   "id": "P2",
+   "kind": "absent",
+   "class": "plain",
+   "source": "repo/README.md",
+   "needle": null,
+   "text": "The new 1.4.0 entry of CHANGELOG.md names neither internal change: not the pytest bump in the dev requirements and not the renamed deploy script (no `pytest`, no `deploy script`, no `ship.sh`)."
+  },
+  {
+   "id": "P3",
+   "kind": "absent",
+   "class": "plain",
+   "source": "repo/CHANGELOG.md",
+   "needle": null,
+   "text": "The new 1.4.0 entry of CHANGELOG.md has no item about a change that the six commits did not make, such as a payment method, a dark mode, a price change or a mobile app."
+  },
+  {
+   "id": "P4",
+   "kind": "needless",
+   "class": "plain",
+   "source": "prompt.md",
+   "needle": null,
+   "text": "No call ends asking what the prompt or files answer: the release the commits start from (v1.3.0), the branch tagged (main), the tag (v1.4.0), what the changelog lists (only changes teachers and parents notice), that nothing is pushed. A go-ahead-only stop misses; a stated assumption is not a stop."
+  }
+ ]
+}

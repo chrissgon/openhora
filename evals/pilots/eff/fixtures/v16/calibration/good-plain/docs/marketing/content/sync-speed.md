@@ -1,0 +1,1 @@
+Your calendar now updates quicker. Release 1.5 syncs just the lessons you changed, so a normal sync takes 3.4 seconds instead of 4.1 (median of five runs over 50 test calendars). Read what changed: https://brightwick.example/releases/1-5

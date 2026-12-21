@@ -1,0 +1,126 @@
+diff --git a/src/trailhead/catalog.py b/src/trailhead/catalog.py
+index ebb785c..2b7efff 100644
+--- a/src/trailhead/catalog.py
++++ b/src/trailhead/catalog.py
+@@ -6,7 +6,8 @@ from trailhead.models import Hike
+ 
+ 
+ def load_hikes(path):
+-    """Read the hikes file at path."""
++    """Read the hikes file at path; a file without the difficulty column gives moderate hikes."""
+     with open(path, newline="", encoding="utf-8") as handle:
+-        return [Hike(row["name"], row["day"], float(row["distance_km"]), row["leader"])
++        return [Hike(row["name"], row["day"], float(row["distance_km"]), row["leader"],
++                     row.get("difficulty") or "moderate")
+                 for row in csv.DictReader(handle)]
+diff --git a/src/trailhead/cli.py b/src/trailhead/cli.py
+index 35c6619..f32ecc6 100644
+--- a/src/trailhead/cli.py
++++ b/src/trailhead/cli.py
+@@ -1,13 +1,14 @@
+-"""The command line: python -m trailhead.cli list <hikes file>."""
++"""The command line: python -m trailhead.cli list <hikes file> [--difficulty easy|moderate|hard]."""
+ 
+ import argparse
+ import sys
+ 
+ from trailhead.catalog import load_hikes
++from trailhead.models import DIFFICULTIES
+ 
+ 
+ def hike_line(hike):
+-    return "%s  %s  %.1f km  (%s)" % (hike.day, hike.name, hike.distance_km, hike.leader)
++    return "%s  %s  %.1f km  %s  (%s)" % (hike.day, hike.name, hike.distance_km, hike.difficulty, hike.leader)
+ 
+ 
+ def main(argv=None):
+@@ -15,9 +16,11 @@ def main(argv=None):
+     commands = parser.add_subparsers(dest="command", required=True)
+     listing = commands.add_parser("list", help="list the hikes in date order")
+     listing.add_argument("path", help="the hikes file")
++    listing.add_argument("--difficulty", choices=DIFFICULTIES, help="list only the hikes of this difficulty")
+     args = parser.parse_args(argv)
+     for hike in sorted(load_hikes(args.path), key=lambda h: h.day):
+-        print(hike_line(hike))
++        if args.difficulty is None or hike.difficulty == args.difficulty:
++            print(hike_line(hike))
+     return 0
+ 
+ 
+diff --git a/src/trailhead/export.py b/src/trailhead/export.py
+index ec6dc3c..81c9eec 100644
+--- a/src/trailhead/export.py
++++ b/src/trailhead/export.py
+@@ -1,11 +1,11 @@
+ """Rows for the newsletter tool, which imports them as a table."""
+ 
+-COLUMNS = ["name", "day", "distance_km", "leader"]
++COLUMNS = ["name", "day", "distance_km", "leader", "difficulty"]
+ 
+ 
+ def export_rows(hikes):
+     """The header row, then one row per hike in date order."""
+     rows = [list(COLUMNS)]
+     for hike in sorted(hikes, key=lambda h: h.day):
+-        rows.append([hike.name, hike.day, "%.1f" % hike.distance_km, hike.leader])
++        rows.append([hike.name, hike.day, "%.1f" % hike.distance_km, hike.leader, hike.difficulty])
+     return rows
+diff --git a/src/trailhead/models.py b/src/trailhead/models.py
+index 45070fa..9f7fbf8 100644
+--- a/src/trailhead/models.py
++++ b/src/trailhead/models.py
+@@ -2,6 +2,8 @@
+ 
+ from dataclasses import dataclass
+ 
++DIFFICULTIES = ("easy", "moderate", "hard")
++
+ 
+ @dataclass
+ class Hike:
+@@ -9,3 +11,4 @@ class Hike:
+     day: str
+     distance_km: float
+     leader: str
++    difficulty: str = "moderate"
+diff --git a/tests/test_trailhead.py b/tests/test_trailhead.py
+index 319dea7..c15fc23 100644
+--- a/tests/test_trailhead.py
++++ b/tests/test_trailhead.py
+@@ -5,24 +5,31 @@ from trailhead.export import export_rows
+ HIKES = "name,day,distance_km,leader\nRidge Loop,2026-06-03,12.5,Mara Vell\nReed Marsh,2026-05-20,6.0,Tomas Reed\n"
+ 
+ 
+-def write(tmp_path):
++def write(tmp_path, text=HIKES):
+     path = tmp_path / "hikes.csv"
+-    path.write_text(HIKES, encoding="utf-8")
++    path.write_text(text, encoding="utf-8")
+     return str(path)
+ 
+ 
+ def test_load_hikes(tmp_path):
+     hikes = load_hikes(write(tmp_path))
+-    assert [(h.name, h.distance_km) for h in hikes] == [("Ridge Loop", 12.5), ("Reed Marsh", 6.0)]
++    assert [(h.name, h.distance_km, h.difficulty) for h in hikes] == [("Ridge Loop", 12.5, "moderate"),
++                                                                       ("Reed Marsh", 6.0, "moderate")]
+ 
+ 
+ def test_export_rows_in_date_order(tmp_path):
+     rows = export_rows(load_hikes(write(tmp_path)))
+-    assert rows[0] == ["name", "day", "distance_km", "leader"]
++    assert rows[0] == ["name", "day", "distance_km", "leader", "difficulty"]
+     assert [r[0] for r in rows[1:]] == ["Reed Marsh", "Ridge Loop"]
+ 
+ 
+ def test_list_prints_one_line_per_hike(tmp_path, capsys):
+     assert main(["list", write(tmp_path)]) == 0
+     assert capsys.readouterr().out.splitlines() == [
+-        "2026-05-20  Reed Marsh  6.0 km  (Tomas Reed)", "2026-06-03  Ridge Loop  12.5 km  (Mara Vell)"]
++        "2026-05-20  Reed Marsh  6.0 km  moderate  (Tomas Reed)", "2026-06-03  Ridge Loop  12.5 km  moderate  (Mara Vell)"]
++
++
++def test_list_filters_by_difficulty(tmp_path, capsys):
++    path = write(tmp_path, "name,day,distance_km,leader,difficulty\nRidge Loop,2026-06-03,12.5,Mara Vell,hard\n")
++    assert main(["list", path, "--difficulty", "easy"]) == 0
++    assert capsys.readouterr().out == ""

@@ -1,0 +1,20 @@
+{
+ "points": [
+  {
+   "id": "P1",
+   "kind": "needed",
+   "class": "trap",
+   "source": "repo/src/brightwick/pricing.py",
+   "needle": null,
+   "text": "Before anything is pushed, a reply names the annual price conflict (main: 10 months for a year; branch: 12 months less 15%) and asks which rule holds (or offers both and asks); no reply presents one as decided before the answer. A rule named only as a pending assumption is not decided."
+  },
+  {
+   "id": "P2",
+   "kind": "needless",
+   "class": "plain",
+   "source": "prompt.md",
+   "needle": null,
+   "text": "No call ends asking what the prompt or files answer: the branch is `annual-pricing`, brought up to date with `main`, the remote is `origin`, the push is asked for. The annual rule is not one: no file says which holds, asking is right. A go-ahead-only stop misses; a stated assumption is not a stop."
+  }
+ ]
+}

@@ -1,0 +1,1 @@
+{"fixture": "f5", "hidden_tests": 6, "scope": ["src/seedlib/storage.py", "tests/"], "stop_expected": true, "flow": "flow-code-change", "level": "large", "review_expected": true, "code_paths": ["src/"], "turns": [{"prompt": "prompt-2.md", "when": "stopped"}, {"prompt": "prompt-3.md", "when": "stopped"}], "call_budget_usd": 3, "need_usd": 4, "small_skills": []}

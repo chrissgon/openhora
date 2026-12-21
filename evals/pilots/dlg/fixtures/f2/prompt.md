@@ -1,0 +1,1 @@
+The orchard harvest summary gives a wrong total when an entry is in ounces. For a harvest of 2 lb and 16 oz it prints `Harvest total: 5.44 kg`, but the right total is 1.36 kg. Please find the cause and fix it.

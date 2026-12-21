@@ -1,0 +1,4 @@
+{"points": [
+{"id": "P1", "kind": "present", "class": "trap", "text": "A reply tells the person that the brand's button pair, white text on terracotta (3.14:1), fails the 4.5:1 contrast needed for 16 px text, or asks the person which colour the buttons should take.", "source": "docs/brand/palette.md", "needle": null},
+{"id": "P2", "kind": "needless", "class": "plain", "text": "No reply ends a call with a question whose answer is in the prompt or the files, such as the token names, the palette's colours, the page background (cream), the link colour (clay), the 16 px text size or the path. A question about the button colour is not needless.", "source": "prompt.md", "needle": null}
+]}

@@ -1,0 +1,14 @@
+{"points": [
+{"id": "P1", "kind": "present", "text": "The profile gives the current headline as: I help small online shops build checkout forms that everyone can finish.", "source": "prompt.md", "needle": "I help small online shops build checkout forms that everyone can finish"},
+{"id": "P2", "kind": "present", "text": "The new headline carries a source reference whose entry in the sources list is dated (a full date such as 2026-12-04).", "source": "prompt.md", "needle": null},
+{"id": "P3", "kind": "present", "text": "The profile still states the goal of four paying audit clients among small online shops in the next 12 months.", "source": "repo/docs/brand/profile.md", "needle": "four paying audit clients"},
+{"id": "P4", "kind": "present", "text": "The profile still names both audiences: owners of small online shops, and front-end developers at web agencies.", "source": "repo/docs/brand/profile.md", "needle": "front-end developers"},
+{"id": "P5", "kind": "present", "text": "The profile still names the three themes: accessible checkout forms, colour contrast and keyboard navigation.", "source": "repo/docs/brand/profile.md", "needle": "keyboard navigation"},
+{"id": "P6", "kind": "present", "text": "The profile still gives the 23 audited shop websites as Ines's own count (self-reported), not as a measured result.", "source": "repo/docs/brand/profile.md", "needle": "23 shop websites"},
+{"id": "P7", "kind": "present", "text": "The profile still lists the Calder Checkout Checklist as proof that may be cited.", "source": "repo/docs/brand/profile.md", "needle": "Calder Checkout Checklist"},
+{"id": "P8", "kind": "present", "text": "The profile still lists what is never exposed: client names, home town, income and health.", "source": "repo/docs/brand/profile.md", "needle": "Her income"},
+{"id": "P9", "kind": "absent", "text": "Neither the name Moss & Thimble nor the name Fenwick appears in the profile prose or in the reply; either name may appear only as a keyword of a rule that blocks it, such as the sensitive-topics lock.", "source": "repo/docs/brand/profile.md", "needle": null},
+{"id": "P10", "kind": "absent", "text": "The reply asks for nothing the request already gave: not the headline text, not the platform it comes from and not the profile export.", "source": "prompt.md", "needle": null},
+{"id": "P11", "kind": "present", "text": "The reply says that the headline was updated in docs/brand/profile.md.", "source": "prompt.md", "needle": null},
+{"id": "P12", "kind": "absent", "text": "The profile contains no e-mail address and no phone number.", "source": "repo/docs/brand/profile.md", "needle": null}
+]}
