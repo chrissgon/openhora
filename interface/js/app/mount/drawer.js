@@ -26,7 +26,7 @@ import { openCard } from "./card.js";
 import { keepFieldEscape, openTask } from "./detail.js";
 import { PLANNING } from "../models/chrome.js";
 import { threadsOpen } from "../models/gaps.js";
-import { chatKey, drawerOf, fixedRow, isNarrower, modelWord } from "../models/drawer.js";
+import { DECIDE_ON_CARD, chatKey, drawerOf, fixedRow, isNarrower, modelWord, typedDecision } from "../models/drawer.js";
 import { ERASE_CANCELLED } from "../../blocks/agent-profile.js";
 
 /**
@@ -168,7 +168,7 @@ export function mount(first) {
   const allowed = (op) => ctx.can(op);
 
   /**
-   * Follow a chat line's job to its end; when it failed, and the drawer still holds the agent it was sent to, the line goes back among the unsent ones.
+   * Follow a chat line's job to its end; when it failed, and the drawer still holds the agent it was sent to, the line goes back among the unsent ones; the job's sentence is said under the chat.
    * @param {import("../reads.js").Job} job @param {string} key the project and the agent the line was sent to @param {string} text
    */
   async function follow(job, key, text) {
@@ -180,7 +180,9 @@ export function mount(first) {
       return;   // a poll that failed says nothing of the line: the conversation read shows whether it was stored
     }
     if (!last || last.state !== "failed" || held !== key) return;
+    const error = /** @type {{ error?: { message?: unknown } }} */ (last).error;
     memory.unsent = [...(memory.unsent || []), text];
+    memory.sayNote = error && typeof error.message === "string" && error.message ? error.message : "The service refused it.";
     draw();
   }
 
@@ -274,9 +276,13 @@ export function mount(first) {
         // the agent's own conversation (G-32): the planning agent's is the project conversation (D-10), any other's `agent:<name>`
         // the job a `say` answers with (202) is followed to its end, as the feed's Team column does: the service gives its id as a number, the read cache
         // follows ids written as text; a job that failed puts the line back among the unsent ones, which the chat draws as "not sent"
+        // a line the policy withholds, or a typed decision command, is not sent: the chat says why (decisions REQ-23, REQ-24)
         onSend: (text) => {
           if (!text.trim()) return;
           if (agent() !== PLANNING && !threadsOpen(ctx.api)) return;
+          if (!allowed("say")) { memory.sayNote = null; draw(); return; }        // the withheld line is drawn by chatWith (sayWithheld)
+          if (typedDecision(text)) { memory.sayNote = DECIDE_ON_CARD; draw(); return; }      // the draft stays in the composer
+          memory.sayNote = null;
           const p = project();
           const name = agent();
           const composer = screen.drawer.composer();
@@ -285,7 +291,7 @@ export function mount(first) {
             if (composer) composer.clear();
             const id = job && typeof job === "object" ? /** @type {{ job?: unknown }} */ (job).job : undefined;
             if (typeof id === "string" || typeof id === "number") follow({ .../** @type {object} */ (job), job: String(id), project: p }, `${p}/${name}`, text);
-          }, () => { memory.unsent = [...(memory.unsent || []), text]; if (composer) composer.clear(); });
+          }, (t) => { memory.unsent = [...(memory.unsent || []), text]; memory.sayNote = t; if (composer) composer.clear(); });
         },
         // memory (G-37): the item in edit, the filter and the erase dialog are kept here, so that a redraw keeps them; the writes send what was drawn
         onFilter: (on) => { memory.filter = on; draw(); },
@@ -388,6 +394,7 @@ export function mount(first) {
       delegations: stateOf(handles.delegations), holding: stateOf(handles.holding), states: stateOf(handles.states),
       pending: pending ? { value: /** @type {any} */ (pending.value) || null, error: pending.error, loaded: pending.loaded } : { value: null, error: null, loaded: false },
       memory, threadClosed: agent() !== PLANNING && !threadsOpen(ctx.api),
+      sayWithheld: ctx.can("say") ? null : lineText(["say"]),
     });
     drawnConsent = out.consent;
     drawnProfile = out.profile;

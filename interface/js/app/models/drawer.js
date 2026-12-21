@@ -90,10 +90,10 @@ import { PLANNING, agentStates, areaOf } from "./chrome.js";
 /**
  * The mount's own memory for the open drawer (never stored): the open tab; the model row the person picked and that is not sent (a model whose fixing
  * needs the consent, drawn with the warning until the person consents); the last refusal of a Settings write and of a Profile write, in the service's
- * words; the messages to the planning agent that could not be sent.
+ * words; the messages to the planning agent that could not be sent and the sentence said under them (why the last line was not sent).
  * The memory item in edit (its id, and the service's refusal of the last save), the external-content filter of Memory, and the erase dialog open now
  * (the screen's own spec of it, so that a redraw keeps it standing).
- * @typedef {{ tab?: string, chosen?: string | null, settingsError?: string | null, profileError?: string | null, unsent?: string[],
+ * @typedef {{ tab?: string, chosen?: string | null, settingsError?: string | null, profileError?: string | null, unsent?: string[], sayNote?: string | null,
  *   editing?: { id: number, error?: string | null } | null, filter?: boolean, dialog?: import("../../screens/agent_drawer.js").EraseDialog | null,
  *   memoryError?: string | null }} DrawerMemory
  */
@@ -125,6 +125,7 @@ import { PLANNING, agentStates, areaOf } from "./chrome.js";
  *   delegations?: Read<DelegationsAnswer>, holding?: Read<HoldingAnswer>, states?: Read<StatesAnswer>,
  *   memory?: DrawerMemory,
  *   threadClosed?: boolean,
+ *   sayWithheld?: string | null,
  * }} DrawerInput
  * @typedef {{ drawer: DrawerModel, consent: DrawnConsent | null, profile: DrawnProfile | null, memories: DrawnMemory[], chatMemories: number }} DrawerOutput
  */
@@ -551,6 +552,40 @@ export function chatOf(agent, read, unsent, closed = false) {
   return { messages, lane: null };
 }
 
+/** What the chat says when a line typed to the planning agent is a decision command: decisions are taken on their card (decisions REQ-24), never by a typed line. */
+export const DECIDE_ON_CARD = "Decisions are taken on their card, in the inbox.";
+const DECISION_COMMAND = /^\s*\/(approve|reject|answer|release)(?=\s|$)/i;
+
+/**
+ * The decision command a typed line starts with ("approve", "reject", "answer" or "release"), or null: such a line is not sent.
+ * @param {string} text @returns {string | null}
+ */
+export function typedDecision(text) {
+  // What the service's parser sees (runtime/ops_core.py `_text`, line 198-202, with CONTROL at line 68: every C0 control but tab and newline, and DEL,
+  // becomes a space; then `.strip()`, which also takes U+0085) before `parse_chat` (runtime/operations.py, line 1946) splits on the first ASCII space.
+  // The page's `\s` lacks U+0085, so it is taken here. A full-width slash or a zero-width character before the slash is no command to the service.
+  const seen = String(text).replace(/[\x00-\x08\x0b-\x1f\x7f]/g, " ").replace(/^[\s\u0085]+/, "");
+  const found = DECISION_COMMAND.exec(seen);
+  return found ? found[1].toLowerCase() : null;
+}
+
+/**
+ * The Chat tab with the drawer's own lines under it: the sentence of the last line that was not sent, and the withheld line when the page's policy
+ * withholds `say` (the composer is then not drawn: `closed`). A closed thread (G-32) is returned as it is.
+ * @param {{ messages: Message[], lane: { text: string } | null, closed?: boolean }} chat @param {string | null} note @param {string | null} withheld
+ * @returns {{ messages: Message[], lane: { text: string } | null, closed?: boolean }}
+ */
+export function chatWith(chat, note, withheld) {
+  if (chat.closed) return chat;
+  const messages = [...chat.messages];
+  if (note) messages.push({ id: -1000, from: "system", text: note });
+  if (withheld) {
+    messages.push({ id: -1001, from: "system", text: withheld });
+    return { ...chat, messages, closed: true };
+  }
+  return { ...chat, messages };
+}
+
 /**
  * The drawer of one agent: the head, then the four tabs from the reads. Before the agents read answered: the loading head alone. An agent the read
  * does not list is "not in the configuration" (agents EDGE-5), with its open decisions still listed.
@@ -628,7 +663,7 @@ export function drawerOf(input) {
   const drawer = {
     state: "ready", agent: head, tab,
     now: { needs, now: nowData, tasks: taskRows, timeline },
-    chat: chatOf(name, input.conversation, listOf(memory.unsent), input.threadClosed === true),
+    chat: chatWith(chatOf(name, input.conversation, listOf(memory.unsent), input.threadClosed === true), memory.sayNote || null, input.sayWithheld || null),
     profile: { profile: profiled.profile, stats: statsOf(agent), memory: memoryData },
     settings: { mode: modeOf(agent, memory.settingsError, input.standing || GONE), model: modelled.model,
       autonomy: autonomyOf(agent, input.projectName || project, input.autonomy || GONE, input.holding || GONE) },
