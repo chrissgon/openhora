@@ -654,3 +654,30 @@ out.text = body().textContent;
     assert o["polls"] == [["pollJob", "7"]], "the numeric job id is followed, as text"
     assert o["left"] == "", "the composer was cleared when the service took the line"
     assert "Please check the pricing page." in o["text"] and "not sent" in o["text"], "the failed job puts the line back, drawn as not sent"
+    assert "The model call failed." in o["text"], "the failed job's sentence is said under the chat"
+
+
+@needs_node
+def test_a_page_that_may_not_say_draws_no_composer_and_says_the_withheld_line(tmp_path):
+    o = drive(tmp_path, r"""
+await tab("Chat");
+out.composer = drawer().querySelector(".wb-blk-agd-composer") !== null;
+out.text = body().textContent;
+out.sent = writes();
+""", agent=PLANNING, cannot=["say"])
+    assert o["composer"] is False and "Turned off for the page: say. Use the terminal." in o["text"] and o["sent"] == []
+
+
+@needs_node
+def test_a_typed_decision_command_is_not_sent_and_the_chat_says_where_decisions_are_taken(tmp_path):
+    o = drive(tmp_path, CHAT.replace("Please check the pricing page.", "/approve 12"), agent=PLANNING)
+    assert o["sent"] == [], "a decision is taken on its card, never by a typed line"
+    assert o["left"] == "/approve 12", "the draft stays"
+    o = drive(tmp_path, CHAT.replace("Please check the pricing page.", "/approved is a word I like") + "out.text = body().textContent;\n", agent=PLANNING)
+    assert o["sent"] == [["say", PID, "/approved is a word I like"]], "only the command itself is refused"
+
+
+@needs_node
+def test_a_typed_decision_line_says_decide_on_the_card(tmp_path):
+    o = drive(tmp_path, CHAT.replace("Please check the pricing page.", "  /Release 4") + "await settle();\nout.text = body().textContent;\n", agent=PLANNING)
+    assert o["sent"] == [] and "Decisions are taken on their card, in the inbox." in o["text"]

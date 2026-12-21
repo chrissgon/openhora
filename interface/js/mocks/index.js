@@ -22,6 +22,9 @@
 // request or a task) go to the service too; the page sends a chosen file under a plain name (`js/app/models/upload-name.js`).
 // Since API-B4a the stops go to the service too: rejecting a decision, cancelling a request and stopping a running task (the two last are brakes,
 // never withheld from the page).
+// Since API-B4b the decisions go to the service too: answering, releasing and approving a decision
+// (the approval with the hash of the exact content the card drew), retrying a task, ending its waits, a request and its route, and the planning
+// agent's conversation (`say`); the team's and the other agents' threads stay closed until the service has G-32 (`api.threadsOpen`).
 //
 // Every mock off at once: a test sets OPENHORA_MOCKS=off in its process's environment (or the global OPENHORA_MOCKS to "off") before it imports
 // `api.js`; the runtime's tests do, so the tests of the real routes keep proving the real requests. Nothing a page, a URL or a stored value holds
@@ -71,18 +74,11 @@ export const CHECKED = Object.freeze({ answer: fromWorld, checks: true });
  */
 export const MOCKS = {
   // --- the writes (the shapes of fixtures/*.json) ---
-  answer: WORLD,
-  release: WORLD,
-  approve: WORLD,
   routineCreate: WORLD,
   routineChange: WORLD,
   routineApprove: WORLD,
   routineResume: WORLD,
   remind: WORLD,
-  request: WORLD,
-  route: WORLD,
-  retry: WORLD,
-  goAhead: WORLD,
   setMode: WORLD,
   setModel: WORLD,
   giveConsent: WORLD,
@@ -107,7 +103,6 @@ export const MOCKS = {
   audioStarter: WORLD,
   videoAudioApprove: WORLD,
   videoDraftApprove: WORLD,
-  say: WORLD,
   sync: WORLD,
   dispatch: WORLD,
 };

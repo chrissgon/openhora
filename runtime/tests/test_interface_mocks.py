@@ -81,7 +81,9 @@ LIVE_WRITES = {"flowSave", "routinePause", "routineCancel", "instructionsSet", "
 LIVE_FILES = {"sourceAdd", "sourceImport", "sourceRefresh", "attachmentAdd", "attachmentDiscard", "stageFile", "handOver"}
 # API-B4a: the stops (a decision rejected, a request cancelled, a running task stopped); nothing starts from them.
 LIVE_STOPS = {"reject", "cancel", "stopTask"}
-LIVE = LIVE_READS | set(GAPS) | LIVE_WRITES | LIVE_FILES | LIVE_STOPS
+# API-B4b: the decisions that start work (answer, release, approve, retry, go-ahead, a request and its route, the planning agent's conversation).
+LIVE_DECISIONS = {"answer", "release", "approve", "retry", "goAhead", "route", "request", "say"}
+LIVE = LIVE_READS | set(GAPS) | LIVE_WRITES | LIVE_FILES | LIVE_STOPS | LIVE_DECISIONS
 P, H, A = "3f9a1c07d2b4", "a84e6b2f0c19", "5c27d90e81fa"     # the dataset's three projects (js/mocks/content.js)
 
 # How each function is called in the runs below (JavaScript, `api` the client). A function of a long-form panel's video or audio route is called too:
@@ -549,13 +551,13 @@ out.noWords = await take(() => api.feedSearch('{P}', '  '));
 
 
 def test_the_batches_live_set_is_the_reads_the_gaps_and_the_writes_so_far():
-    assert len(LIVE_READS) == 40 and len(GAPS) == 48 and len(LIVE_WRITES) == 12 and len(LIVE_FILES) == 7 and len(LIVE_STOPS) == 3 and len(LIVE) == 110
+    assert len(LIVE_READS) == 40 and len(GAPS) == 48 and len(LIVE_WRITES) == 12 and len(LIVE_FILES) == 7 and len(LIVE_STOPS) == 3 and len(LIVE_DECISIONS) == 8 and len(LIVE) == 118
     source = CLIENT.read_text(encoding="utf-8")
     for name in LIVE_READS:
         body = source[source.index(f"function {name}("):]
         body = body[:body.index("\n}\n")]
         assert 'send("GET"' in body or "send('GET'" in body, f"{name} is a read"
-    for name in LIVE_WRITES | LIVE_FILES | LIVE_STOPS:
+    for name in LIVE_WRITES | LIVE_FILES | LIVE_STOPS | LIVE_DECISIONS:
         body = source[source.index(f"function {name}("):]
         body = body[:body.index("\n}\n")]
         assert 'send("POST"' in body, f"{name} is a write"
@@ -641,3 +643,11 @@ def sent_matches_routes(tmp_path: Path, calls: dict) -> None:
 @needs_node
 def test_the_stops_send_only_what_their_route_takes(tmp_path):
     sent_matches_routes(tmp_path, {name: CALLS[name] for name in LIVE_STOPS})
+
+
+@needs_node
+def test_the_decisions_send_only_what_their_route_takes(tmp_path):
+    # `say` goes with the planning agent's shape: the service's `say` takes only `text`; `{conversation}` is G-32 and is sent only while threadsOpen
+    calls = {name: CALLS[name] for name in LIVE_DECISIONS}
+    calls["say"] = f"api.say('{P}', 'Write the FAQ page')"
+    sent_matches_routes(tmp_path, calls)
