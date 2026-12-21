@@ -26,7 +26,7 @@ import { createMover, createWander } from "../office/walk.js";
 import { createOwlTrips } from "../office/owl-trips.js";
 import { createHandovers } from "../office/handovers.js";
 import { roomTab } from "../blocks/world-labels.js";
-import { WORLD_WORDS, boardHint, emptyCard, marker, missingArt, placeAt } from "../blocks/world-marks.js";
+import { WORLD_WORDS, boardHint, brackets, emptyCard, marker, missingArt, placeAt } from "../blocks/world-marks.js";
 import { createWorldTwin } from "../blocks/world-twin.js";
 import { canvasFallback } from "../blocks/world-states.js";
 import { createCopyField } from "../blocks/copy.js";
@@ -154,10 +154,23 @@ export function createBuildingWorld({ layout, paint, handlers = {}, clock = brow
   const { onRoom = none, onAgent = none, onFollow = none, onCard = none } = handlers;
   // tabindex -1: the owl's wing may hold the focus when it goes, and the focus then comes here (the twin list is the keyboard route to the Reception)
   const el = h("div", { class: `wb-scr-03-world is-${layout}`, "data-layout": layout, tabindex: "-1" });
+  // what the pointer is over and what the twin list's focus names (the brackets; a room's tab also takes the sunken fill): CSS-cheap, no redraw
+  /** @type {{ agent: string | null, room: string | null }} */
+  const pointed = { agent: null, room: null };
+  /** @type {{ agent: string | null, room: string | null }} */
+  const focused = { agent: null, room: null };
   const twin = createWorldTwin({
     onOpen: (entry) => {
       if (entry.kind === "figure") onAgent(entry.id);
       else if (entry.kind === "room") onRoom(entry.id);
+    },
+    onFocusEntry: (entry) => {
+      // the keyboard's focus only (a click's focus is not a mark): the entry's :focus-visible says so
+      const visible = Boolean(entry) && /** @type {any} */ (document.activeElement) && typeof /** @type {any} */ (document.activeElement).matches === "function"
+        ? Boolean(/** @type {any} */ (document.activeElement).matches(":focus-visible")) : Boolean(entry);
+      focused.agent = entry && entry.kind === "figure" && visible ? entry.id : null;
+      focused.room = entry && entry.kind === "room" && visible ? entry.id : null;
+      showMarks();
     },
   });
   const twinBox = placeAt(h("div", { class: "wb-scr-03-twin" }, twin.el), TWIN_AT[layout].x, TWIN_AT[layout].y);
@@ -171,6 +184,34 @@ export function createBuildingWorld({ layout, paint, handlers = {}, clock = brow
     if (twinBox.contains(target)) return false;
     return target === el || el.contains(target);
   };
+  /** each figure's `mark`, by its agent's id @type {Map<string, (on: boolean) => void>} */
+  const marks = new Map();
+  /** the brackets round the room under the pointer or named by the twin list's focus: one element, put over the room and taken off when none is marked @type {HTMLElement | null} */
+  let roomRing = null;
+  /** the tabs of the last draw, by room id @type {Map<string, HTMLElement>} */
+  let tabsById = new Map();
+  /** a mouse over a figure marks it; a touch never does (the pointer's own type, so a tap leaves no mark) @param {HTMLElement} node @param {string} id */
+  function pointable(node, id) {
+    node.addEventListener("pointerenter", (/** @type {any} */ e) => { if (e && e.pointerType === "mouse") { pointed.agent = id; showMarks(); } });
+    node.addEventListener("pointerleave", () => { if (pointed.agent === id) { pointed.agent = null; showMarks(); } });
+  }
+  /** Put the marks where the state says: the brackets on a figure and a room, the sunken fill on its tab. Nothing is drawn again. */
+  function showMarks() {
+    for (const [id, mark] of marks) mark(id === pointed.agent || id === focused.agent);
+    const roomId = pointed.room || focused.room;
+    const room = roomId && lastWorld ? lastWorld.rooms.find((r) => r.id === roomId && r.opens !== false && r.at && r.size) : null;
+    for (const [id, tab] of tabsById) tab.classList.toggle("is-hover", Boolean(room) && id === pointed.room && tab.classList.contains("is-opens"));
+    if (!room || !room.at || !room.size) {
+      if (roomRing) roomRing.remove();
+      return;
+    }
+    const z = viewZoom || 1;
+    const ring = roomRing || (roomRing = h("div", { class: "wb-scr-03-roommark", "aria-hidden": "true" }, brackets()));
+    placeAt(ring, room.at.x * z, room.at.y * z);
+    ring.style.setProperty("--wb-w", `${room.size.w * z}px`);
+    ring.style.setProperty("--wb-h", `${room.size.h * z}px`);
+    if (ring.parentNode !== cam) cam.append(ring);
+  }
   /** @type {() => import("../office/camera-control.js").Measure | null} the frame's measure; none until a mount gives one */
   let measure = () => null;
   /** @type {string | null} the agent whose drawer is open (the mount says) */
@@ -230,10 +271,14 @@ export function createBuildingWorld({ layout, paint, handlers = {}, clock = brow
     makeFigure: (cast) => {
       if (cast.kind === "owl") {
         const owl = createOwl({ onOpen: () => { control.guard(cast.id); onAgent(cast.id); }, onWing: () => wing(cast.id), onFocusLost: () => el.focus() });
+        pointable(owl.el, cast.id);
+        marks.set(cast.id, owl.mark);
         return { el: owl.el, set: owl.set, setFrame: owl.setFrame };
       }
       const made = createFigure({ onOpen: () => { control.guard(cast.id); onAgent(cast.id); }, onFollow: () => {} });
       made.el.setAttribute("data-agent", cast.id);
+      pointable(made.el, cast.id);
+      marks.set(cast.id, made.mark);
       return { el: made.el, set: (model) => made.set(/** @type {import("../blocks/world-figure.js").FigureModel} */ (model)), setFrame: made.setFrame };
     },
     place: (node, p) => { placeAt(node, p.x, p.y); },
@@ -352,6 +397,8 @@ export function createBuildingWorld({ layout, paint, handlers = {}, clock = brow
       const tab = placeAt(roomTab({ name: room.name, agents: room.agents, waiting: Boolean(room.waiting), opens }), point.x, point.y);
       tab.setAttribute("data-room", room.id);
       if (opens) {
+        tab.addEventListener("pointerenter", (/** @type {any} */ e) => { if (e && e.pointerType === "mouse") { pointed.room = room.id; showMarks(); } });
+        tab.addEventListener("pointerleave", () => { if (pointed.room === room.id) { pointed.room = null; showMarks(); } });
         tab.setAttribute("title", boardHint(room.name));
         // a double click frames the room and opens no board (as world-figure.js's figure)
         tab.addEventListener("click", (/** @type {MouseEvent} */ event) => { if (!(event && event.detail > 1)) onRoom(room.id); });
@@ -394,6 +441,11 @@ export function createBuildingWorld({ layout, paint, handlers = {}, clock = brow
     });
 
     cam.replaceChildren(/** @type {HTMLElement} */ (artEl), ...tabs, ...figures, ...notes, ...markers);
+    // a redraw drops what the pointer was over (its nodes are new) and keeps what the twin list's focus names; a figure that left drops its mark
+    tabsById = new Map(world.rooms.filter((room) => room.at).map((room, i) => [room.id, tabs[i]]));
+    for (const id of [...marks.keys()]) if (!stage.actors.has(id)) marks.delete(id);
+    pointed.room = null;
+    showMarks();
   }
 
   /** `stage` is the scene's actors and counts, for a test that watches a figure walk */
@@ -405,7 +457,7 @@ export function createBuildingWorld({ layout, paint, handlers = {}, clock = brow
     /** measure again: a resize, a panel, the phone's sheet, the end of a page draw */
     reframe: () => control.measure(measureNow()),
     /** no world for this route (the phone before the projects answer, an unknown project): the layer empties and stays attached (review B1) */
-    clear: () => { cam.replaceChildren(); twin.set({ title: "", entries: [] }); lastWorld = null; lastPlanKey = ""; },
+    clear: () => { cam.replaceChildren(); roomRing = null; tabsById = new Map(); pointed.agent = pointed.room = focused.agent = focused.room = null; twin.set({ title: "", entries: [] }); lastWorld = null; lastPlanKey = ""; },
     /** the agent whose drawer is open (ensureVisibleSoon reads it) @param {string | null} id */
     select: (id) => { selected = id; },
     zoomBy: (/** @type {number} */ steps) => control.zoomStep(steps),

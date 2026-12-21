@@ -108,6 +108,7 @@
 @property --wb-cam-y { syntax: "<length>"; inherits: false; initial-value: 0px; }
 @property --wb-cam-s { syntax: "<number>"; inherits: false; initial-value: 1; }
 .wb-scr-03-cam { position: absolute; left: 0; top: 0; translate: var(--wb-cam-x) var(--wb-cam-y); scale: var(--wb-cam-s); transform-origin: 0 0; }
+.wb-scr-03-roommark { position: absolute; left: var(--wb-x, 0px); top: var(--wb-y, 0px); width: var(--wb-w); height: var(--wb-h); pointer-events: none; }
 /* world-input.js's classes: no inline style (decision 15, review minor 3) */
 .wb-scr-03-world.is-camera { touch-action: none; cursor: grab; user-select: none; }
 .wb-scr-03-world.is-camera.is-dragging { cursor: grabbing; }

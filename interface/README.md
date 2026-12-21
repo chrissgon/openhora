@@ -255,6 +255,7 @@ The building is a persistent scene (`js/office/stage.js`): each figure is kept b
 - The wheel, the floating group, and + and - zoom by whole steps from 1 to 6. A pinch zooms freely and snaps to the nearest step.
 - Fit (or 0) frames Habblaud's overview of the building in the area no panel covers. The frames measure it into `computeInsets`.
 - The view stays on the building and its street.
+- Marks (world-layout REQ-84): a figure or the owl under the mouse pointer, or whose twin-list entry holds the keyboard's focus, wears the corner brackets, and so does a room (not the break room) whose tab is under the pointer or whose twin entry is focused; the tab also takes the sunken fill. In the city the building under the pointer or focused wears them and its label the theme edge. The brackets are put on and taken off without redrawing the art and ride in the camera's layer, so they stay on their target under pan and zoom; a touch never leaves a mark.
 - A double-click on a figure (a double tap on the phone), F while its drawer is open, or the drawer's Follow moves to that figure and keeps it centred while it walks, with its brackets. The follow ends on a drag, a pinch, the wheel, an arrow key, fit, Escape, or the figure leaving.
 - The follow bar's room chips and steps frame their room.
 - Choosing a building in the city moves the camera in, on the computer and on the phone.
