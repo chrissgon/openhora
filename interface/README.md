@@ -48,11 +48,15 @@ The page is the redesigned interface: the 29 screens of `js/screens/` (SCREEN-1 
 | `js/office/look.js`, `js/office/hash.js`, `js/office/art/` | An agent's look from its name (`lookFor`, pure and deterministic, seeded by `hash.js`'s `fnv1a32`), and the art: the ported characters of Habblaud ("Ported code" below) and `art/decor/`, the holiday, season and outdoor pieces and the outside of the building, painted by code. |
 | `js/frame/icons.js`, `js/frame/arrows.js` | Icons drawn by a CSS mask from `icons/`, and arrow-key movement in a list. |
 | `css/` | The page's own rules ("Where a rule goes" below). `css/base.css` derives the page's own tokens (`--wb-raised`, `--wb-ground`, `--wb-elev`, ...) from the library's, with no colour literal but the brand pair and the closed list beside it ("The brand" below). A `url()` in a stylesheet is relative to `css/` (`../icons/`, `../vendor/fonts/`). |
-| `icons/` | One clean SVG file per icon (from the Lucide set), drawn by a CSS mask in the colour of the text. |
+| `icons/` | One clean SVG file per icon, drawn by a CSS mask in the colour of the text. The icons are Lucide's (ISC licence; `icons/LICENSE` holds its text); see "The icons' source" below. |
 | `brand/` | `brand/openhora-mark.svg`, the full mark, a drawing with no script, link or embedded data, shown by `js/brand.js`. |
 | `vendor/perfectui/` | The styling library, copied unchanged, with a README that records the package, the exact version, the licence and the sha256 of every file. |
 | `vendor/fonts/` | The brand typefaces: Inter 400 and 600 for text, JetBrains Mono 400 and 700 for code, hashes and commands, Space Grotesk 500 for the wordmark, Pixelify Sans 600 for titles (`--wb-font-title`), as woff2 latin subsets, with their SIL OFL 1.1 licence texts and a README that records the sha256 of every file. `css/base.css` declares them with `@font-face` (`font-display: swap`) by relative paths; `index.html` preloads nothing. |
 | `demo/` | The demo mode, the screens page and the blocks' gallery ("The demo mode" below). The service never serves it. |
+
+### The icons' source
+
+The icons of `icons/` are drawings of the Lucide icon set (the repository `lucide-icons/lucide`, compared at the release `1.94.0`), under the ISC licence, whose text is `icons/LICENSE` (with the MIT notice of the portions derived from Feather, where the file carries one). 44 of the 87 files are Lucide's drawing at that release. Drawn or changed here, or of another Lucide release: `ban, book-open, calendar, circle-check, clock, cloud, compass, credit-card, file, hard-drive, inbox, layers, list, log-out, mail, message-circle, message-square, moon, pause, play, radio, redo-2, route, search, send, settings, skip-back, skip-forward, sliders-horizontal, smartphone, sparkles, undo-2, upload, users, zoom-in, zoom-out`. With no Lucide icon of the same name: `building-2, check-mark, circle-alert, circle-help, octagon-square, trash-2, triangle-alert`. A new icon from Lucide keeps that licence; an icon drawn here is added to these lists.
 
 ## Where a rule goes
 
