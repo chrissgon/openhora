@@ -16,6 +16,7 @@ from __future__ import annotations
 import json
 
 from test_interface_app_settings import AGENTS, PID, mount_prelude, node
+from test_interface_mocks import LIVE
 from test_interface_blocks import needs_node
 
 NAMES = [a["name"] for a in AGENTS["agents"]]
@@ -27,6 +28,8 @@ delete process.env.OPENHORA_MOCKS;
 const { setToken } = await import("@JS@/token.js");
 setToken("t".repeat(64));
 const realApi = await import("@JS@/api.js");
+const { MOCKS, WORLD, CHECKED } = await import("@JS@/mocks/index.js");
+for (const n of @LIVE@) MOCKS[n] = n === "versions" ? CHECKED : WORLD;
 const readies = [];
 const reads = { use(key, fn, ...args) {
   calls.push(["use", key.read, ...args]);
@@ -35,7 +38,7 @@ const reads = { use(key, fn, ...args) {
   readies.push(ready);
   return { state: () => st, ready, release() { calls.push(["release", key.read]); } };
 } };
-"""
+""".replace("@LIVE@", json.dumps(sorted(LIVE)))
 
 
 @needs_node

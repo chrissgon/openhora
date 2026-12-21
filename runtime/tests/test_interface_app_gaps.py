@@ -136,8 +136,10 @@ const out = {
 def test_the_real_client_opens_the_threads_only_while_conversation_answers_from_the_world(tmp_path):
     on = node_module(tmp_path, r"""
 const api = await import("@JS@/api.js");
-const { MOCKS } = await import("@JS@/mocks/index.js");
-const out = { on: api.threadsOpen() };
+const { MOCKS, WORLD } = await import("@JS@/mocks/index.js");
+const out = { live: api.threadsOpen() };     // API-B1: the table holds no `conversation` line, the service answers it
+MOCKS.conversation = WORLD;
+out.on = api.threadsOpen();
 delete MOCKS.conversation;
 out.without = api.threadsOpen();
 """)
@@ -145,7 +147,7 @@ out.without = api.threadsOpen();
 const api = await import("@JS@/api.js");
 const out = { on: api.threadsOpen() };
 """, mocks=False)
-    assert on == {"on": True, "without": False}
+    assert on == {"live": False, "on": True, "without": False}
     assert off == {"on": False}
     demo = (INTERFACE / "demo" / "transport.js").read_text(encoding="utf-8")
     real = (JS / "transport.js").read_text(encoding="utf-8")

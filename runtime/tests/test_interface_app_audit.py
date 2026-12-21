@@ -211,7 +211,7 @@ def test_the_shell_draws_the_audit_route_as_its_own_base(tmp_path):
     out = node(tmp_path, shell_prelude(f"#/p/{PID}/audit") + r"""
 // every client function the shell's prelude does not answer is a route this older service lacks: a 404 with the service's default sentence
 const real = await import("@JS@/api.js");
-for (const name of Object.keys(real)) if (!(name in api)) api[name] = async () => { throw new ApiError(404, "not_found", "no such route, project or file"); };
+for (const name of Object.keys(real)) if (name !== "threadsOpen" && !(name in api)) api[name] = async () => { throw new ApiError(404, "not_found", "no such route, project or file"); };
 app.start();
 await settle();
 const s = app.state();

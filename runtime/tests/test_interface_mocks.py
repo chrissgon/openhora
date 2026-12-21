@@ -40,8 +40,6 @@ needs_node = pytest.mark.skipif(NODE is None, reason="node is not installed")
 
 NOT_MOCKED = {"onAuthFailure", "onWrite", "tokenFile", "pollJob", "threadsOpen"}   # threadsOpen: not a request, whether the G-32 threads are open
 
-# The functions whose MOCKS line was deleted on purpose (going live, batch by batch: D-api's B1..B6). Empty until API-B1.
-LIVE: set = set()
 # The functions of the routes the service does not have yet: their gap, method and route (the plan's section 5 and the designs' route tables).
 GAPS = {
     "configRead": ("G-1", "GET", "/projects/{p}/config"), "standingList": ("G-2", "GET", "/projects/{p}/standing"), "clock": ("G-6", "GET", "/clock"),
@@ -68,6 +66,13 @@ GAPS = {
     "pairCode": ("G-38", "POST", "/pair-code"), "phoneAccess": ("G-38", "GET", "/phone-access"), "devices": ("G-38", "GET", "/devices"),
     "pairingCheck": ("G-38", "GET", "/pairing-check"), "pairing": ("G-38", "POST", "/pairing"),
 }
+
+# API-B1: the reads whose route the service has, and every gap line (their routes answer 404 on today's service: the page draws Q-1's sentence).
+LIVE_READS = {"projects", "version", "versions", "status", "pending", "pendingItem", "flows", "flowCheck", "routines", "instructions", "profile",
+    "sources", "attachments", "reminders", "task", "progress", "agents", "conversation", "skills", "costs", "connections", "artifacts", "artifact",
+    "artifactRaw", "mediaList", "captionsRead", "videoDownload", "videoStill", "videoCatalogue", "videoChecklist", "videoLookStillFile",
+    "videoStoryboardFile", "videoWatch", "videoMediaFile", "videoCredits", "videoRenderScan", "audioList", "audioListenFile", "commands", "job"}
+LIVE = LIVE_READS | set(GAPS)
 P, H, A = "3f9a1c07d2b4", "a84e6b2f0c19", "5c27d90e81fa"     # the dataset's three projects (js/mocks/content.js)
 
 # How each function is called in the runs below (JavaScript, `api` the client). A function of a long-form panel's video or audio route is called too:
@@ -226,7 +231,8 @@ def test_each_gap_function_is_marked_with_its_gap_and_names_the_route_its_design
         call = re.search(r'send\("(GET|POST)", (["`])([^"`]*)\2', body)
         assert call and call.group(1) == method and shape(call.group(3)) == shape(route), (name, call and call.groups(), route)
         assert (method, shape(route)) not in routes, f"{name}: {method} {route} is a route of the service now; take its mark away"
-        assert f"// {gap}" in TABLE.read_text(encoding="utf-8").split(f"  {name}: ", 1)[1].split("\n", 1)[0], f"the table's line of {name} names {gap}"
+        if name not in LIVE:
+            assert f"// {gap}" in TABLE.read_text(encoding="utf-8").split(f"  {name}: ", 1)[1].split("\n", 1)[0], f"the table's line of {name} names {gap}"
 
 
 # --- the answers --------------------------------------------------------------------------------------------------------------------------
@@ -321,6 +327,8 @@ def test_every_mock_of_a_route_the_service_has_answers_with_the_keys_of_its_fixt
     for kind in ("plan", "question", "review", "effect"):
         pending = merged(pending, skeleton_of(fixtures[f"pending-{kind}"]))
     for name, fixture in FIXTURE_OF.items():
+        if name in LIVE:
+            continue
         got = answers[name]
         assert got["ok"], (name, got)
         if fixture is None:
@@ -338,7 +346,10 @@ def test_every_mock_of_a_route_the_service_has_answers_with_the_keys_of_its_fixt
         within(got["value"], allowed, name, ADDED)
         if isinstance(allowed, dict) and name in ("projects", "sources", "reminders", "profile", "costs"):     # the answers that always carry every key
             assert set(allowed) <= set(got["value"]), (name, set(allowed) - set(got["value"]))
-    assert {"removed"} <= set(answers["sources"]["value"]) and "recently_cancelled" in answers["reminders"]["value"]
+    if "sources" not in LIVE:
+        assert {"removed"} <= set(answers["sources"]["value"])
+    if "reminders" not in LIVE:
+        assert "recently_cancelled" in answers["reminders"]["value"]
 
 
 @needs_node
@@ -430,7 +441,7 @@ out.gone = await take(() => api.versions());
 out.sent = seen.map((s) => [s.url, s.auth === null]);
 """)
     assert got["tokenFile"]["ok"] and got["tokenFile"]["value"]["token_file"] == "/x"
-    assert got["accepted"]["ok"] and sorted(got["accepted"]["value"]["versions"]) == sorted([P, H, A]), "the service took the token: the world's numbers"
+    assert got["accepted"]["ok"] and got["accepted"]["value"] == {"versions": {}}, "versions is live: the service's own answer"
     assert not got["refused"]["ok"] and got["refused"]["status"] == 401 and got["refusedCount"] == 1, "a refused token is the page's 401: the gate comes back"
     assert not got["gone"]["ok"] and got["gone"]["status"] == 0, "no service, no answer: the mocks never stand in for the service's check"
     assert got["sent"] == [["/token-file", True], ["/api/v1/versions", False], ["/api/v1/versions", False], ["/api/v1/versions", False]]
@@ -456,6 +467,7 @@ out.sent = seen.length;
 @needs_node
 def test_a_plan_approved_by_its_exact_hash_leaves_the_inbox_and_its_tasks_appear_and_a_wrong_hash_is_refused(tmp_path):
     got = run_node(tmp_path, f"""
+useWorld(...{json.dumps(sorted(LIVE))});
 let writes = 0;
 api.onWrite(() => {{ writes += 1; }});
 const made = await api.request('{P}', 'Write the FAQ page');
@@ -481,6 +493,7 @@ out.writes = writes;
 @needs_node
 def test_writes_change_the_mock_world_so_each_flow_runs_end_to_end(tmp_path):
     got = run_node(tmp_path, f"""
+useWorld(...{json.dumps(sorted(LIVE))});
 await api.setMode('{P}', 'bruno', 'stopped');
 out.mode = (await api.agents('{P}')).agents.find((a) => a.name === 'bruno').mode;
 out.offState = (await api.agentStates('{P}')).agents.find((a) => a.agent === 'bruno').state;
@@ -524,3 +537,14 @@ out.noWords = await take(() => api.feedSearch('{P}', '  '));
     assert got["access"] == "live" and got["paired"]["ok"] and got["devices"] == 2
     assert "Call the printer." in got["reminders"]
     assert got["team"] == ["user", "assistant"] and got["found"] and got["noWords"]["status"] == 400
+
+
+def test_the_batches_live_set_is_the_reads_and_the_gaps():
+    assert len(LIVE_READS) == 40 and len(GAPS) == 48 and len(LIVE) == 88
+    source = CLIENT.read_text(encoding="utf-8")
+    for name in LIVE_READS:
+        body = source[source.index(f"function {name}("):]
+        body = body[:body.index("\n}\n")]
+        assert 'send("GET"' in body or "send('GET'" in body, f"{name} is a read"
+    assert {"sync", "dispatch"} <= set(table_names()), "sync and dispatch stay mocked until the maintainer decides (INDEX.md)"
+    assert all(n not in table_names() for n in LIVE)

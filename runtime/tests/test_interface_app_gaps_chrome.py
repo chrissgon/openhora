@@ -17,6 +17,7 @@ import subprocess
 from pathlib import Path
 
 from test_interface_blocks import BLOCKS_DOM, INTERFACE, NODE, needs_node
+from test_interface_mocks import LIVE
 
 JS = INTERFACE / "js"
 # The dataset's done tasks finished up to four hours before now: at noon UTC they are all of today, whatever the hour the test runs at.
@@ -29,6 +30,8 @@ import { setToken } from "@JS@/token.js";
 globalThis.fetch = async () => new Response(JSON.stringify({ versions: {} }), { status: 200, headers: { "Content-Type": "application/json" } });
 setToken("t".repeat(64));
 const api = await import("@JS@/app/../api.js");
+const { MOCKS, WORLD, CHECKED } = await import("@JS@/mocks/index.js");
+for (const n of @LIVE@) MOCKS[n] = n === "versions" ? CHECKED : WORLD;
 const chrome = await import("@JS@/app/models/chrome.js");
 const { values: prefValues } = await import("@JS@/app/prefs.js");
 const out = {};
@@ -49,7 +52,7 @@ def run(tmp_path: Path, body: str, now: str | None = None) -> dict:
     (tmp_path / "fake-dom.mjs").write_text(BLOCKS_DOM, encoding="utf-8")
     script = tmp_path / "gaps.mjs"
     pin = f'const PINNED = Date.parse("{now}"); Date.now = () => PINNED;\n' if now else ""
-    script.write_text((pin + HEAD + body + "\nconsole.log(JSON.stringify(out));\n").replace("@JS@", JS.as_uri()).replace("@FAKE@", (tmp_path / "fake-dom.mjs").as_uri()),
+    script.write_text((pin + HEAD + body + "\nconsole.log(JSON.stringify(out));\n").replace("@LIVE@", json.dumps(sorted(LIVE))).replace("@JS@", JS.as_uri()).replace("@FAKE@", (tmp_path / "fake-dom.mjs").as_uri()),
                       encoding="utf-8")
     env = dict(os.environ)
     env.pop("OPENHORA_MOCKS", None)
