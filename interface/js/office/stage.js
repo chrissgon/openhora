@@ -14,7 +14,7 @@ import { ANIMATED, frameAt, phaseOf } from "./poses.js";
  * @typedef {{ id: string, kind: ActorKind, figure: Figure, model: string, pose: import("./poses.js").Pose, poseSince: number, phase: number, frameShown: number,
  *   at: Point, target: Point, placedAt: Point | null, carrying: "envelope" | "box" | null }} Actor
  * @typedef {(actor: Actor, now: number) => boolean} Mover
- *   Moves `actor.at` toward `actor.target`; returns true while it is still moving. The stage's seam for walking (WP-3): an agent walks between its places;
+ *   Moves `actor.at` toward `actor.target` (the stage copies every point it is given, so `at`, `target` and the caller's point are three objects and a mover may change `at` in place); returns true while it is still moving. The stage's seam for walking (WP-3): an agent walks between its places;
  *   the owl walks from the Reception to a receiving agent with an envelope and walks back (decision 1), and a delegating agent walks to the receiver with
  *   an envelope or a box (decision 4). No lines or trails are drawn between rooms (decision 4). The default is none: every move snaps.
  * @typedef {{ scale: number, origin: Point }} View   where art pixel (0, 0) stands in CSS pixels, and CSS pixels per art pixel (the seam for WP-7's camera)
@@ -45,7 +45,7 @@ export function createStage(deps) {
     let moving = false;
     for (const actor of actors.values()) {
       if (deps.mover && deps.mover(actor, now)) moving = true;
-      else actor.at = actor.target;
+      else actor.at = { ...actor.target };
       const p = actor.placedAt;
       if (!p || p.x !== actor.at.x || p.y !== actor.at.y) placeActor(actor);
     }
@@ -90,7 +90,7 @@ export function createStage(deps) {
       let actor = actors.get(cast.id);
       if (!actor) {
         actor = { id: cast.id, kind: cast.kind, figure: deps.makeFigure(cast), model: "", pose: cast.pose, poseSince: now, phase: phaseOf(cast.id),
-          frameShown: -1, at: cast.at, target: cast.at, placedAt: null, carrying: null };
+          frameShown: -1, at: { ...cast.at }, target: { ...cast.at }, placedAt: null, carrying: null };
         actors.set(cast.id, actor);
       }
       const key = JSON.stringify(cast.model);
@@ -103,7 +103,7 @@ export function createStage(deps) {
         actor.pose = cast.pose;
         actor.poseSince = now;
       }
-      actor.target = cast.at;
+      actor.target = { ...cast.at };
       actor.carrying = cast.carrying ?? null;
       els.push(actor.figure.el);
     }
@@ -117,7 +117,7 @@ export function createStage(deps) {
     let moving = false;
     for (const actor of actors.values()) {
       if (deps.mover && deps.mover(actor, now)) moving = true;
-      else actor.at = actor.target;
+      else actor.at = { ...actor.target };
       const p = actor.placedAt;
       if (!p || p.x !== actor.at.x || p.y !== actor.at.y) placeActor(actor);
     }

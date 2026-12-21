@@ -292,6 +292,11 @@ const canvas0 = canvasOf(), head0 = head();
 let changed = false;
 for (let i = 0; i < 40; i++) { tick(16); if (canvasOf() !== canvas0) changed = true; }
 out.canvasChanged = changed; out.headKept = head() === head0; out.hadHead = head0 !== null;
+const before = canvasOf(), el0 = fig();
+const next = clone(typing);
+const nb = next.figures.find((f) => f.id === "bruno"); nb.state = nb.state === "idle" ? "working" : "idle";
+t.set(next);
+out.modelSameEl = fig() === el0; out.modelRedrawn = canvasOf() !== before;
 console.log(JSON.stringify(out));
 """
 
@@ -303,7 +308,9 @@ def test_the_building_keeps_its_figure_elements_across_sets_and_a_typing_figure_
     assert out["sameArt"], "the art element is kept while its dress, scale and camera stay"
     assert out["removed"], "a figure whose agent left leaves"
     assert out["canvasChanged"], "a typing figure paints another frame"
+    assert out["hadHead"], "the fixture's figure has a head, so the kept-head check is not vacuous"
     assert out["headKept"], "the label and the bubble are kept, not rebuilt"
+    assert out["modelSameEl"] and out["modelRedrawn"], "a kept figure whose model changes keeps its element and is drawn again"
 
 
 def test_the_screen_module_composes_blocks_and_names_none_of_their_classes():

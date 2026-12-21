@@ -122,6 +122,36 @@ def test_the_stage_keeps_one_figure_per_id_and_repaints_only_changed_frames(tmp_
     assert out["moved"] == ["ada", 20, 32] and out["view"] == ["ada", 15, 18], "a moved actor is placed again; a new view places every actor again"
     assert out["disposed"] == 0
 
+POINTS = CLOCK + r"""
+import { createStage } from "@JS@/office/stage.js";
+const sets = {};
+const makeFigure = (cast) => ({ el: { id: cast.id }, set: () => { sets[cast.id] = (sets[cast.id] || 0) + 1; }, setFrame: () => {} });
+const stage = createStage({ raf, caf, now: () => T, reduced: () => false, makeFigure, place: () => {}, view: { scale: 1, origin: { x: 0, y: 0 } } });
+const world = { id: "ada", kind: "agent", model: { id: "ada", state: "a" }, pose: "stand", at: { x: 3, y: 4 } };
+stage.sync([world]);
+const actor = stage.actors.get("ada");
+const out = { distinct: actor.at !== actor.target && actor.at !== world.at && actor.target !== world.at };
+actor.at.x += 10;
+out.targetKept = actor.target.x === 3; out.callerKept = world.at.x === 3;
+const next = { ...world, at: { x: 7, y: 8 } };
+stage.sync([next]);
+out.afterMove = [actor.at.x, actor.at.y, actor.at !== actor.target, actor.target !== next.at, actor.at !== next.at];
+stage.sync([next]);
+out.setsSame = sets.ada;
+stage.sync([{ ...next, model: { id: "ada", state: "b" } }]);
+out.setsChanged = sets.ada;
+console.log(JSON.stringify(out));
+"""
+
+
+@needs_node
+def test_the_stage_copies_the_points_it_is_given_and_sets_a_figure_again_when_its_model_changes(tmp_path):
+    out = run_node(tmp_path, POINTS)
+    assert out["distinct"], "at, target and the caller's point are three objects"
+    assert out["targetKept"] and out["callerKept"], "moving `at` in place leaves the target and the world model unchanged"
+    assert out["afterMove"] == [7, 8, True, True, True], "after a move the points are still copies"
+    assert out["setsSame"] == 1 and out["setsChanged"] == 2, "an unchanged model is not set again, a changed one is"
+
 
 REDUCED = CLOCK + r"""
 import { createStage } from "@JS@/office/stage.js";
