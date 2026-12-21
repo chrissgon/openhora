@@ -432,16 +432,74 @@ export function createApp(env) {
   // --- the reads ---------------------------------------------------------------------------------------------------------------------------------
 
   /**
-   * The agents reads of the other projects whose group the list draws open (agents REQ-58): the open group's, and every project's while the search or a
-   * filter is on, so that a match in another project is found. A read held by a mount (the city's) is shared, never read twice.
-   * @type {Map<string, { release: () => void }>}
+   * The reads a project's rows need in the list: its status, agents, agent states, doing-now, platforms and configuration (the chrome's row reads;
+   * the costs, credentials and live figure are the chosen project's alone). Only the reads the client has.
+   * @param {string} id @returns {[string, string, unknown][]}
+   */
+  const rowReadsOf = (id) => /** @type {[string, string, unknown][]} */ ([["status", "status", api.status], ["agents", "agents", api.agents],
+    ["agentStates", "agent-states", api.agentStates], ["doingNow", "doing-now", api.doingNow], ["platforms", "platforms", api.platforms],
+    ["configRead", "config-read", api.configRead]]).filter(([, , fn]) => typeof fn === "function" && id);
+
+  /** The most projects whose row reads the list has in flight at once for a search. */
+  const GROUP_CAP = 4;
+  /**
+   * The row reads of the other projects the list needs (agents REQ-58): the open group's at once, and, once a search or a filter has rested, every other
+   * project's, started in stages: at most `GROUP_CAP` in flight, each finished read letting the next project's start, each project once. A project read stays
+   * held while the search lasts, so its rows stay; all go when the search is cleared. A read a mount (the city's) holds is shared.
+   * @type {Map<string, Map<string, { release: () => void, state: () => { loaded?: boolean, error?: unknown } }>>}
    */
   const groupReads = new Map();
-  /** @param {string[]} ids the projects whose agents the list needs besides the chosen one's */
-  function holdGroups(ids) {
+  /** @param {string} id */
+  function startGroup(id) {
     if (!reads) return;
-    for (const [id, handle] of [...groupReads]) if (!ids.includes(id)) { handle.release(); groupReads.delete(id); }
-    for (const id of ids) if (!groupReads.has(id)) groupReads.set(id, reads.use({ project: id, read: "agents" }, api.agents, id));
+    const handles = new Map();
+    for (const [name, read, fn] of rowReadsOf(id)) handles.set(name, reads.use({ project: id, read }, /** @type {import("./reads.js").ReadFunction} */ (fn), id));
+    groupReads.set(id, handles);
+  }
+  /** Whether a project's agents read is still on its way. @param {string} id */
+  function inFlight(id) {
+    const handle = (groupReads.get(id) || new Map()).get("agents");
+    const state = handle ? handle.state() : null;
+    return Boolean(state && !state.loaded && !state.error);
+  }
+  /** @param {string | null} open the open group's project, when it is not the chosen one @param {string[]} rest the other projects, to be read when `staged` @param {boolean} staged */
+  function holdGroups(open, rest, staged) {
+    if (!reads) return;
+    const keep = new Set([...(open ? [open] : []), ...(staged ? rest : [])]);
+    for (const [id, handles] of [...groupReads]) {
+      if (keep.has(id) && (id === open || groupReads.has(id))) continue;
+      for (const handle of handles.values()) handle.release();
+      groupReads.delete(id);
+    }
+    if (open && !groupReads.has(open)) startGroup(open);
+    if (!staged) return;
+    let flying = [...groupReads.keys()].filter(inFlight).length;
+    for (const id of rest) {
+      if (flying >= GROUP_CAP) break;
+      if (groupReads.has(id)) continue;
+      startGroup(id);
+      flying += 1;
+    }
+  }
+
+  // a search or filter reads the other projects only after it has rested 300 ms: one timer, started by a change, ended by its own firing
+  let searchSign = "";
+  let searchRested = false;
+  /** @type {unknown} */
+  let searchTimer = null;
+  /** @param {boolean} narrowed @param {string} sign what the search and the filters are now */
+  function searchRest(narrowed, sign) {
+    if (!narrowed) {
+      if (searchTimer !== null) win.clearTimeout(searchTimer);
+      searchTimer = null; searchSign = ""; searchRested = false;
+      return false;
+    }
+    if (sign !== searchSign) {
+      if (searchTimer !== null) win.clearTimeout(searchTimer);
+      searchSign = sign; searchRested = false;
+      searchTimer = win.setTimeout(() => { searchTimer = null; searchRested = true; schedule(); }, 300);
+    }
+    return searchRested;
   }
 
   /** Hold the route's project's chrome reads (its status, agents and costs, and the gap reads the chrome draws), and let the earlier project's go. @param {string | null} id */
@@ -483,9 +541,13 @@ export function createApp(env) {
           if (state.loaded && state.value) /** @type {Record<string, unknown>} */ (own)[name] = state.value;
         }
       } else if (typeof reads.held === "function") {
-        const agents = reads.held({ project: id, read: "agents" }, id);
-        if (agents && agents.error && agents.error.status === 412) own.notAccepted = true;
-        if (agents && agents.loaded && agents.value) own.agents = /** @type {ProjectReads["agents"]} */ (agents.value);
+        // another project: the rows' reads a group of the list or a mount (the city's) holds
+        for (const [name, read] of [["agents", "agents"], ["status", "status"], ["agentStates", "agent-states"], ["doingNow", "doing-now"],
+          ["platforms", "platforms"], ["configRead", "config-read"]]) {
+          const state = reads.held({ project: id, read }, id);
+          if (state && state.error && state.error.status === 412) own.notAccepted = true;
+          if (state && state.loaded && state.value) /** @type {Record<string, unknown>} */ (own)[name] = state.value;
+        }
       }
       out[id] = own;
     }
@@ -527,7 +589,9 @@ export function createApp(env) {
     // the shown project's group opens when the shown project changes, by any way (agents REQ-58)
     if (chosen !== memory.shown) { memory.shown = chosen; memory.group = chosen; }
     const narrowed = Boolean(memory.query.trim() || memory.stateFilters.length || memory.projectFilters.length);
-    holdGroups((answer ? (answer.projects || []).map((p) => String(p.id)) : []).filter((id) => id !== chosen && (narrowed || id === memory.group)));
+    const rested = searchRest(narrowed, `${memory.query.trim()}|${memory.stateFilters.join()}|${memory.projectFilters.join()}`);
+    const others = (answer ? (answer.projects || []).map((p) => String(p.id)) : []).filter((id) => id !== chosen);
+    holdGroups(others.includes(String(memory.group)) ? String(memory.group) : null, others, rested);
     const own = answers();
     if (answer && memory.baseline === null && pendingRead(answer, own)) memory.baseline = decisionKeys(answer, own);
     const baseline = memory.baseline === null ? decisionKeys(answer, own) : memory.baseline;

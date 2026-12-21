@@ -115,7 +115,8 @@ const has = (text, query) => text.toLowerCase().includes(query);
  * on Places the places whose name holds the search. `count` is the rows the tab shows, those of the expanded groups (of every project the filters
  * leave when none is expanded); `other` is what the other tab would show for the same search, counted the same way.
  * @param {{ tab: Tab, query?: string, stateFilters?: string[], projectFilters?: string[], projects: Project[], chosen?: string | null, group?: string | null }} model
- * @returns {{ groups: Group[], count: number, other: number }}
+ * `narrowed` says the search or a filter is on: the groups then follow the matches and a header press changes nothing.
+ * @returns {{ groups: Group[], count: number, other: number, narrowed: boolean }}
  */
 export function listView({ tab, query = "", stateFilters = [], projectFilters = [], projects, chosen = null, group }) {
   const q = query.trim().toLowerCase();
@@ -145,7 +146,7 @@ export function listView({ tab, query = "", stateFilters = [], projectFilters = 
     const expanded = isOpen(project, tab);
     return { project, expanded, areas: expanded && tab === "rooms" ? roomsOf(project) : [], places: expanded && tab === "places" ? placesOf(project) : [] };
   });
-  return { groups, count: count(tab), other: count(tab === "rooms" ? "places" : "rooms") };
+  return { groups, count: count(tab), other: count(tab === "rooms" ? "places" : "rooms"), narrowed: narrowed(tab) };
 }
 
 /**

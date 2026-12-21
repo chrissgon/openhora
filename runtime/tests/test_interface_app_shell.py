@@ -667,6 +667,79 @@ console.log(JSON.stringify({ ...out, P, Q }));
     assert out["cleared"] == [f"project:{P}"], "the accordion returns when the search is cleared, with the group that was open"
 
 
+@needs_node
+def test_a_group_of_another_project_draws_its_live_rows_and_channels_and_a_search_reads_a_bounded_number(tmp_path):
+    agent = next(a["name"] for a in fixture("agents")["agents"] if a["name"] != "planning")
+    out = node(tmp_path, prelude(f"#/p/{PID}") + r"""
+const AGENT = """ + json.dumps(agent) + r""";
+const others = [];
+for (let i = 0; i < 6; i++) {
+  const clone = { ...structuredClone(ANSWERS.projects.projects[0]), id: String(i + 1).repeat(12), name: "extra " + i };
+  ANSWERS.projects.projects.push(clone); others.push(clone.id);
+}
+const P = ANSWERS.projects.projects[0].id;
+const Q = others[0];
+// the reads of the list's rows the stand-in client lacks: the live state of the agent and a channel
+api.agentStates = async (id) => { calls.push(["agentStates", id]); return { agents: [{ agent: AGENT, state: "working" }] }; };
+api.platforms = async (id) => { calls.push(["platforms", id]); return { platforms: [{ platform: "telegram" }] }; };
+const timers = [];
+win.setTimeout = (fn, ms) => { timers.push([fn, ms]); return timers.length; };
+win.clearTimeout = (id) => { if (timers[id - 1]) timers[id - 1] = [() => {}, -1]; };
+const sel = ".wb-scr-list ";
+const header = (id) => all(root, sel + ".wb-blk-ll-project").find((n) => n.attrs["data-key"] === "project:" + id);
+const open = () => all(root, sel + ".wb-blk-ll-project").filter((n) => n.attrs["aria-expanded"] === "true").map((n) => n.attrs["data-key"]);
+const readsOf = (name) => calls.filter((c) => c[0] === name && c[1] !== P).map((c) => c[1]);
+app.start();
+await settle();
+header(Q).click(); await settle();
+const out = {};
+const row = all(root, sel + ".wb-blk-ll-row").find((r) => (r.attrs["aria-label"] || "").toLowerCase().startsWith(AGENT.toLowerCase()));
+out.row = row ? row.attrs["aria-label"] : null;
+all(root, sel + "[role=tab]").find((t) => t.textContent.startsWith("Places")).click(); await settle();
+out.places = all(root, sel + ".wb-blk-ll-place").map((n) => n.textContent);
+out.ids = [header(Q).attrs["aria-controls"], all(root, sel + ".wb-blk-ll-group").length];
+all(root, sel + "[role=tab]").find((t) => t.textContent.startsWith("Rooms")).click(); await settle();
+// a search typed fast: nothing is read for the other projects until it has rested, then at most four projects are
+const input = one(sel + "input");
+const before = calls.length;
+// the agents reads of the other projects wait for the test to answer them, so the reads in flight can be counted
+const waiting = [];
+let flying = 0, peak = 0;
+const answerAgents = api.agents;
+api.agents = (id, ...rest) => {
+  if (id === P || id === Q) return answerAgents(id, ...rest);
+  calls.push(["agents", id]);
+  flying += 1; peak = Math.max(peak, flying);
+  return new Promise((resolve) => waiting.push(() => { flying -= 1; resolve(structuredClone(ANSWERS.agents)); }));
+};
+for (const text of ["extra 5"]) { input.value = text; input.listeners.input.forEach((fn) => fn({})); await settle(); }
+out.during = calls.slice(before).filter((c) => c[0] === "agents" && c[1] !== P && c[1] !== Q).length;
+for (const [fn, ms] of timers) if (ms === 300) fn();
+await settle();
+out.firstWave = [flying, waiting.length];
+// each answered read lets the next project's start, until every project has been read once
+for (let i = 0; i < 12 && waiting.length; i++) { waiting.shift()(); await settle(); }
+const asked = readsOf("agents");
+out.after = [new Set(asked).size, asked.length, peak];
+out.last = open().includes("project:" + others[5]);
+// a header press while the search is on changes nothing, and the header says it is disabled
+const memoryBefore = app.state().chrome.list.group;
+const target = all(root, sel + ".wb-blk-ll-project")[1];
+out.disabled = target.attrs["aria-disabled"];
+target.click(); await settle();
+out.pressed = app.state().chrome.list.group === memoryBefore;
+console.log(JSON.stringify({ ...out, Q }));
+""")
+    assert out["row"] and "working" in out["row"], f"a non-chosen project's open group draws the live state of its agents ({out['row']})"
+    assert "Telegram" in out["places"], f"and its channel rows, as the shown project's group does ({out['places']})"
+    assert out["ids"][0].split("-g-")[1] == out["Q"] and out["ids"][1] >= 1, "a group's id is keyed by its project's id"
+    assert out["during"] == 0, "nothing is read for other projects while the search is being typed"
+    assert out["firstWave"] == [4, 4], "once it has rested, four projects are read at once, no more"
+    assert out["after"][2] <= 4 and out["after"][0] == 6 and out["after"][1] == 6, "at most four in flight at any time, and every other project is read once (Q's group was open already)"
+    assert out["last"] is True, "a match in the last project of the list shows, though it was past the first four"
+    assert out["disabled"] == "true" and out["pressed"] is True, "a header press while the search is on changes nothing (agents REQ-58)"
+
+
 # --- the entry gate's mount ----------------------------------------------------------------------------------------------------------------------
 
 
