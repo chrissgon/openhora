@@ -178,7 +178,7 @@ def test_every_room_has_a_tab_at_its_plan_place_and_no_caption(tmp_path):
     by_id = {r["id"]: r for r in made["rooms"]}
     role_id = {"reception": "reception", "archive": FIXED["archive"], "control": FIXED["control"], "break": FIXED["break"]}
     for room in plan["rooms"]:
-        if room["role"] == "corridor":
+        if room["role"] == "corridor" or (room["role"] == "area" and room["key"] is None):  # the corridor, and the unused slot (WP-1e) which has no tab
             continue
         room_id = role_id.get(room["role"]) or room["key"]
         assert by_id[room_id]["at"] == {"x": ORIGIN[0] + room["px"]["x"], "y": ORIGIN[1] + room["px"]["y"]}, f"{room_id}'s tab stands at its room's top left corner"
@@ -480,3 +480,25 @@ console.log(JSON.stringify({
     assert out["notDrawn"] == 6 and out["ownNotDrawn"] == 0
     assert any("24 agents" in t and "6 more agents are not drawn; they are listed below." in t for t in out["crowded"]), out["crowded"][:2]
     assert not any("more agent" in t for t in out["own"]), "no entry says it when every agent is drawn or has no place by itself"
+
+
+@needs_node
+def test_agents_sharing_a_room_each_get_a_desk_and_the_ones_past_the_fourth_are_not_drawn(tmp_path):
+    def shared(count: int) -> dict:
+        agents = copy.deepcopy(AGENTS)
+        agents["agents"] = [a for a in agents["agents"] if a["name"] == PLANNING]
+        for i in range(count):
+            row = agent_row(f"s-{i}", "shared")
+            row["max_parallel"] = 1
+            row["queued"] = 1
+            agents["agents"].append(row)
+        return agents
+
+    three = world(tmp_path, reads(agents=shared(3)))
+    mine = [f for f in three["figures"] if f["id"].startswith("s-")]
+    assert len([f for f in mine if "drawn" in f]) == 3 and len({(f["drawn"]["at"]["x"], f["drawn"]["at"]["y"]) for f in mine}) == 3, "a desk each"
+    assert len([r for r in three["plan"]["rooms"] if r["key"] == "shared"][0]["desks"]) == 3
+    assert "notDrawn" not in three
+    six = world(tmp_path, reads(agents=shared(6)))
+    assert len([f for f in six["figures"] if f["id"].startswith("s-") and "drawn" in f]) == 4
+    assert six["notDrawn"] == 2, "the two agents with no desk are counted like the ones past the cap"

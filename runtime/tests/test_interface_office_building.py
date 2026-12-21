@@ -155,11 +155,11 @@ def test_the_plan_puts_the_fixed_rooms_and_the_areas_in_their_slots(got):
     assert [rects[k] for k in (("archive", None), ("control", None), ("break", None))] == [(0, 17, 16, 12), (16, 0, 16, 12), (16, 17, 16, 12)]
     assert rects[("area", "design")] == (32, 0, 16, 12) and rects[("area", "engineering")] == (32, 17, 16, 12) and rects[("area", "marketing")] == (48, 0, 16, 12)
     assert rects[("corridor", None)] == (0, 12, 64, 5)
-    assert [r["desks"] for r in t["rooms"] if r["role"] == "area"] == [1, 2, 4]
+    assert [r["desks"] for r in t["rooms"] if r["role"] == "area"] == [1, 2, 4, 0]  # the last is the unused slot (WP-1e)
     assert t["allInside"] is True
-    assert t["rows"] == [1, 1, 1], "the desk spots of each area room share one row (decision 8)"
-    assert t["columns"] == [1, 2, 4], "marketing's four desks have four different columns"
-    assert t["deskKinds"] == [1, 2, 4] and t["islandPieces"] == [0, 0, 0], "Habblaud's island of desks is gone"
+    assert t["rows"] == [1, 1, 1, 0], "the desk spots of each area room share one row (decision 8)"
+    assert t["columns"] == [1, 2, 4, 0], "marketing's four desks have four different columns"
+    assert t["deskKinds"] == [1, 2, 4, 0] and t["islandPieces"] == [0, 0, 0, 0], "Habblaud's island of desks is gone"
     assert all(b == "whiteboard" for b in t["boards"])
     assert t["px"][0] == {"x": 0, "y": 0, "w": 256, "h": 192}
     assert 0 < t["receptionDesk"]["x"] < 256 and 0 < t["receptionDesk"]["y"] < 192
