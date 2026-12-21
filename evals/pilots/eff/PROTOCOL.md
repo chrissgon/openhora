@@ -229,3 +229,43 @@ A round's items are the hidden tests (one each), the checklist items and the mec
 Haiku: rounds 1 to 5 on every fixture. Sonnet: rounds 1 to 3, then 4 and 5 on each fixture whose three rounds are split (the arms neither equal in total nor apart in every paired round); `run_round.py --extend-split` runs them. DeepSeek (optional, once the runner has an adapter for it): rounds 1 to 3.
 
 Trap calibration (2026-12-06, Haiku arm A, 3 rounds, before and after one hardening step): v08, v10, v17 and v24 never caught arm A and are plain work; their former trap items are kept as plain items.
+
+## Stage 2 (EFF minimal, issue #1126)
+
+Stage 2 measures each item of the minimal change set against a `base` run of arms A and E, on the current CLI. Stage 1's own figures are not comparable (a different `core-orchestrator`), so every item is compared with a `base` label run in the same way, never with stage 1. The tooling lives on the measurement branch `eff-s2/measure`, which is never merged.
+
+New options of `run_round.py` (each in `--help`):
+
+| option | what it does |
+|---|---|
+| `--label <word>` | `^[a-z0-9][a-z0-9-]{0,23}$`; required from `--stage 2`. The round id is `<label>-<arm>-<fixture>-<round>`; the line holds `label`. A line with no label reads as `stage1`. |
+| `--plugin-ref <git ref>` | Arm E's private copy is `git archive <ref>` (still without `evals/pilots`); the line's `commit` is `git rev-parse --short=12 <ref>`. Refused when the ref does not resolve. Required from `--stage 2` when E runs. |
+| `--build-arg="<args>"` | Split like a shell line and appended to the copy's `build.py --pack default`; given once, with `=`. Refused when the copy's `build.py --help` does not name an option given. Recorded as `build_args`. |
+| `--fixed-work <dir>` | Every round uses `<dir>/proj` as the session folder, `<dir>/home` as `HOME` and `<dir>/tmp` as `TMPDIR`. `<dir>` is absolute, has at least 3 path components, is outside every git checkout and the temporary folders, and needs `--jobs 1`; it holds the marker `.eff-fixed-work`. The three folders are moved under `<out>/work/<round id>/` after each round. |
+| `--order grouped\|shuffled` | `grouped` (default from stage 2): arms in the order given, then fixtures in the order given, then rounds ascending, the same in every label. `shuffled`: the seed's order (the stage 1 default). |
+
+From stage 2 the baseline commit of a round is made with `GIT_AUTHOR_DATE` and `GIT_COMMITTER_DATE` fixed (`2026-01-01T00:00:00+00:00`), in both arms, so the same content gives the same commit id. The listing budget is computed with the private copy's `listing_budget.py` when E runs.
+
+New fields of a line: `label`, `first_input`, `first_cache_read`, `first_cache_write_5m`, `first_cache_write_1h` (the usage of the first model call of the main session), `subagent_tokens`, `orchestrator_load_chars` (the characters of the tool result that loaded `core-orchestrator`), `cost_file_usd` (the `total_usd` of `<proj>/.workbench-local/costs/<session id>.json`, null when absent), `fixed_work`, `build_args`. `rounds.py` requires `label` and the four `first_*` fields from stage 2.
+
+The keep rule of one item is computed, never read by eye: `python3 evals/pilots/eff/rounds.py keep --file <rounds.jsonl> --label <item> --base base --rules evals/pilots/eff/keep-rules.json` prints one JSON object with the generic checks (hidden tests, level line, card on f4, denials, cost) and the item's metric; `keep` is true only when all pass. The item's rounds and the base's rounds of each fixture must be equal in number, else the command exits 2. `compare` takes `--num-label` and `--den-label`.
+
+Commands (cloud, on a clean checkout of `eff-s2/measure`; the supervisor runs them after the maintainer's yes to the cost):
+
+```bash
+cd /home/user/eff-measure || exit 1
+git fetch -q origin && git status --porcelain      # must print nothing
+claude --version                                   # record it; every stage 2 arm uses this version
+OUT=/home/user/effrun/s2; FIX=/home/user/effwork; BASE=<the sha recorded in the package's PR>
+# gate: check the new fields against a reading of the two transcripts
+python3 evals/pilots/eff/run_round.py --stage 2 --label gate --arms E --fixtures f1,f4 --rounds 1 --jobs 1 \
+  --fixed-work "$FIX" --plugin-ref "$BASE" --model claude-sonnet-5-5 --cap-usd 6 --out "$OUT"
+# base: the re-run of the baseline, arms A and E
+python3 evals/pilots/eff/run_round.py --stage 2 --label base --arms A,E --fixtures f1,f2,f3,f4 --rounds 1,2,3 \
+  --jobs 1 --fixed-work "$FIX" --plugin-ref "$BASE" --model claude-sonnet-5-5 --cap-usd 20 --out "$OUT"
+python3 evals/pilots/eff/rounds.py validate --file "$OUT/rounds.jsonl"
+```
+
+Reading: three rounds a cell are indicative, not a measurement (a claim states its model, adapter, version, date and number of runs; a band, never a bare number). A difference inside the spread of the base's own rounds says nothing.
+
+One CLI version: every stage 2 arm, of every label, runs on the one `claude --version` recorded at the base run. A run on another version is not compared with the base; it is a new base.

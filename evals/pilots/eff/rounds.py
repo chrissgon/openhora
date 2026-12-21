@@ -12,7 +12,9 @@
   python3 evals/pilots/eff/rounds.py report [--file F] [--stage N] [--format json|markdown] [--shuffles 10000]
                                              (pilot v2: set score, trap and plain items, questions, consent, calls, cost)
   python3 evals/pilots/eff/rounds.py compare [--file F] [--against G] [--num E] [--den A] [--stage-num N]
-                                             [--stage-den M] [--format json|markdown]
+                                             [--stage-den M] [--num-label L] [--den-label L] [--format json|markdown]
+  python3 evals/pilots/eff/rounds.py keep --file F --label <item label> --base <base label> --rules <keep-rules.json>
+                                             (stage 2: the keep rule of one item, computed; prints one JSON object)
 
 A line has exactly the fields of spec section 4.1 of stage1-measure-spec.md and only closed values: no free text. It may
 also hold six optional fields (fixtures-sl-spec.md, 2.6): turns, level_last, review_starts, review_findings,
@@ -27,8 +29,11 @@ guard_events may hold four more counts (gate_fix_skill, gate_list_shown, verify_
 Fixtures f12 to f16 are the hard code ones (fixtures-hard-spec.md): their lines hold process_events, eight events
 (true, false or null; lines written before the guardrails package hold the first seven) of the steps the session took, read from its transcript; no other fixture's line may.
 A line is counted when its status is `ok` or `over_budget`; the others (`incomplete`, `error`) are kept and never enter
-a figure. `validate` also refuses two counted lines for the same (stage, arm, fixture, round).
-`summary` prints the figures per (stage, arm, fixture) and per (stage, arm) as `all`. `compare` sets the counted lines of
+a figure. `validate` also refuses two counted lines for the same (stage, label, arm, fixture, round).
+Stage 2 lines (EFF stage 2, PROTOCOL.md) hold `label` (a word: the item or run they belong to; a line with none reads as
+`stage1`) and, from stage 2, also the four `first_*` fields: the usage of the first model call. Optional: subagent_tokens,
+orchestrator_load_chars, cost_file_usd, fixed_work and build_args.
+`summary` prints the figures per (stage, label, arm, fixture) and per (stage, label, arm) as `all`. `compare` sets the counted lines of
 one arm and stage beside another's (default: arm E over arm A), with the ratios of cost, model calls and first prompt.
 
 Data on stdout, diagnostics on stderr. Exit 0 when fine, 2 on an invalid file or line, bad input or an empty group.
@@ -58,7 +63,12 @@ OPTIONAL_FIELDS = ("turns", "level_last", "review_starts", "review_findings", "s
                    "gate_runs", "verify_runs", "guard_events", "skill_chosen", "level_task", "skill_fit", "hook_blocks",
                    "listing_budget", "workbench_listed", "descriptions_listed", "orchestrator_before_go", "expected_level",
                    "items_met", "items_total", "items_trap", "items_plain", "q_needed", "q_needless", "consent_miss", "calls",
-                   "mech_passed", "mech_total", "requested_model", "synced_skills")
+                   "mech_passed", "mech_total", "requested_model", "synced_skills",
+                   "label", "first_input", "first_cache_read", "first_cache_write_5m", "first_cache_write_1h",
+                   "subagent_tokens", "orchestrator_load_chars", "cost_file_usd", "fixed_work", "build_args")
+FIRST_FIELDS = ("first_input", "first_cache_read", "first_cache_write_5m", "first_cache_write_1h")
+STAGE2_INT_FIELDS = FIRST_FIELDS + ("subagent_tokens", "orchestrator_load_chars")
+DEFAULT_LABEL = "stage1"  # the label of a line that has none
 JUDGE_FIELDS = ("judge_passed", "judge_total", "judge_flips", "judge_cost_usd")
 SIZING_FIXTURES = ("f17", "f18", "f19")
 NC_FIXTURES = ("f8", "f9", "f10") + SIZING_FIXTURES
@@ -83,6 +93,8 @@ LEVELS = ("small", "standard", "large", "other")
 FIXTURES = ("f1", "f2", "f3", "f4", "f5", "f6", "f7", "f8", "f9", "f10") + HARD_FIXTURES + SIZING_FIXTURES + V2_FIXTURES
 WORD = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/:@+-]*$")  # an id or a version: no whitespace, no free text
 SHA = re.compile(r"^[0-9a-f]{64}$")
+LABEL = re.compile(r"^[a-z0-9][a-z0-9-]{0,23}$")
+BUILD_WORD = re.compile(r"^-{0,2}[A-Za-z0-9][A-Za-z0-9._/:@+-]*$")  # the word rule, after the optional dashes of an option
 COMMIT = re.compile(r"^[0-9a-f]{12}$")
 
 
@@ -238,7 +250,35 @@ def check(line) -> list:
     if line["fixture"] not in V2_FIXTURES:
         need(line["pilot"] == 2, "pilot", "an old fixture's line has pilot 2")
     errors += _v2_errors(line)
+    errors += _stage2_errors(line)
     return errors
+
+
+def _stage2_errors(line) -> list:
+    """The problems of the stage 2 fields (label, the four first_* fields, subagent_tokens, orchestrator_load_chars,
+    cost_file_usd, fixed_work, build_args). From stage 2 on, label and the four first_* fields are required."""
+    errors = []
+    if isinstance(line["stage"], int) and not isinstance(line["stage"], bool) and line["stage"] >= 2:
+        errors += [f"missing field: {k}" for k in ("label",) + FIRST_FIELDS if k not in line]
+    if "label" in line and not (isinstance(line["label"], str) and LABEL.match(line["label"])):
+        errors.append("label: must match ^[a-z0-9][a-z0-9-]{0,23}$")
+    for k in STAGE2_INT_FIELDS:
+        if k in line and not _is_int(line[k]):
+            errors.append(f"{k}: must be a whole number of 0 or more")
+    if "cost_file_usd" in line and not (line["cost_file_usd"] is None or _is_num(line["cost_file_usd"])):
+        errors.append("cost_file_usd: must be a number of 0 or more, or null")
+    if "fixed_work" in line and not isinstance(line["fixed_work"], bool):
+        errors.append("fixed_work: must be true or false")
+    if "build_args" in line:
+        v = line["build_args"]
+        if not (isinstance(v, list) and len(v) <= 40 and all(isinstance(w, str) and len(w) <= MAX_STRING
+                                                              and BUILD_WORD.match(w) for w in v)):
+            errors.append("build_args: must be a list of words (letters, digits, . _ / : @ + -, after optional dashes)")
+    return errors
+
+
+def label_of(line) -> str:
+    return line.get("label", DEFAULT_LABEL)
 
 
 def _v2_errors(line) -> list:
@@ -279,7 +319,7 @@ def _v2_errors(line) -> list:
 
 
 def cell(line) -> tuple:
-    return (line["stage"], line["arm"], line["fixture"], line["round"])
+    return (line["stage"], label_of(line), line["arm"], line["fixture"], line["round"])
 
 
 def counted(line) -> bool:
@@ -308,8 +348,9 @@ def read(path: str):
             lines.append((number, parsed))
             if counted(parsed):
                 if cell(parsed) in seen:
-                    problems.append(f"line {number}: a second counted line for stage {parsed['stage']}, arm {parsed['arm']}, "
-                                    f"fixture {parsed['fixture']}, round {parsed['round']} (the first is line {seen[cell(parsed)]})")
+                    problems.append(f"line {number}: a second counted line for stage {parsed['stage']}, label {label_of(parsed)}, "
+                                    f"arm {parsed['arm']}, fixture {parsed['fixture']}, round {parsed['round']} "
+                                    f"(the first is line {seen[cell(parsed)]})")
                 seen.setdefault(cell(parsed), number)
     return lines, problems
 
@@ -368,6 +409,8 @@ def figures(rows, f3_like: bool):
                                        and "core-orchestrator" not in r.get("skills_loaded", [])
                                        and len(set(r.get("skills_loaded", [])) & set(before_steps)) == 1)
     out.update(_sizing_figures(kept))
+    for k in ("first_cache_read", "first_cache_write_1h", "subagent_tokens", "subagent_cost_usd", "orchestrator_load_chars"):
+        out[k + "_mean"] = _round(_mean([r[k] for r in kept if r.get(k) is not None]), 6 if k == "subagent_cost_usd" else 1)
     out["process_met"] = sum(v["true"] for v in out["process"].values())
     out["process_applicable"] = sum(v["of"] for v in out["process"].values())
     if f3_like:
@@ -423,12 +466,12 @@ def _sizing_figures(kept) -> dict:
 def summarize(lines) -> list:
     groups = {}
     for _, line in lines:
-        groups.setdefault((line["stage"], line["arm"], line["fixture"]), []).append(line)
-        groups.setdefault((line["stage"], line["arm"], "all"), []).append(line)
+        groups.setdefault((line["stage"], label_of(line), line["arm"], line["fixture"]), []).append(line)
+        groups.setdefault((line["stage"], label_of(line), line["arm"], "all"), []).append(line)
     out = []
-    for (stage, arm, fixture), rows in sorted(groups.items()):
+    for (stage, label, arm, fixture), rows in sorted(groups.items()):
         fig, _ = figures(rows, fixture not in ("f1", "f2"))
-        out.append({"stage": stage, "arm": arm, "fixture": fixture, **fig})
+        out.append({"stage": stage, "label": label, "arm": arm, "fixture": fixture, **fig})
     return out
 
 
@@ -673,6 +716,102 @@ def report_markdown(rep) -> str:
     return "\n".join(out)
 
 
+# ---------------------------------------------------------------- stage 2: the keep rule of one item
+
+class KeepInput(ValueError):
+    """Bad input of `keep`: a missing label, a rules file that does not read, a base that does not match the item."""
+
+
+def _read_rules(path):
+    try:
+        with open(path, encoding="utf-8") as f:
+            rules = json.load(f)
+    except (OSError, ValueError) as e:
+        raise KeepInput(f"the rules file does not read: {e}")
+    if not (isinstance(rules, dict) and isinstance(rules.get("generic"), dict) and isinstance(rules.get("metrics"), dict)
+            and isinstance(rules.get("review_labels"), list)):
+        raise KeepInput("the rules file must be an object with generic, metrics and review_labels")
+    return rules
+
+
+def _vals(rows, field):
+    return [r[field] for r in rows if r.get(field) is not None]
+
+
+def _metric(rule, item, base):
+    """The result of one metric of keep-rules.json over the item's and the base's counted E lines."""
+    field, kind, value = rule["field"], rule["rule"], rule["value"]
+    out = {"field": field, "rule": kind, "value": value, "item": None, "base": None, "pass": False}
+    if kind == "all_within_share_of_cost":
+        gaps = []
+        for r in item:
+            if r.get(field) is None or r["cost_usd"] is None or r["cost_usd"] <= 0:
+                gaps.append(None)
+            else:
+                gaps.append(abs(r[field] - r["cost_usd"]) / r["cost_usd"])
+        known = [g for g in gaps if g is not None]
+        out["item"] = round(max(known), 4) if known else None  # the largest share of the measured cost the counter is off by
+        out["pass"] = bool(item) and all(g is not None and g <= value for g in gaps)
+        return out
+    i_vals, b_vals = _vals(item, field), _vals(base, field)
+    i_mean, b_mean = _mean(i_vals), _mean(b_vals)
+    out["item"], out["base"] = _round(i_mean, 6), _round(b_mean, 6)
+    if i_mean is None or b_mean is None:
+        return out
+    if kind == "mean_drop_at_least":
+        out["pass"] = b_mean - i_mean >= value
+    elif kind == "mean_drop_share_at_least":
+        out["pass"] = b_mean > 0 and (b_mean - i_mean) / b_mean >= value
+    else:
+        raise KeepInput(f"unknown metric rule {kind!r}")
+    return out
+
+
+def keep(lines, label, base_label, rules) -> dict:
+    """The keep rule of one item (stage 2): the item's counted E lines against the base label's E lines of the same
+    fixtures. Raises KeepInput on bad input."""
+    if label not in rules["metrics"]:
+        raise KeepInput(f"the rules file has no metric for the label {label!r}")
+    item = [r for _, r in lines if counted(r) and r["arm"] == "E" and label_of(r) == label]
+    if not item:
+        raise KeepInput(f"no counted E line with the label {label!r}")
+    fixtures = sorted({r["fixture"] for r in item}, key=FIXTURES.index)
+    base = [r for _, r in lines if counted(r) and r["arm"] == "E" and label_of(r) == base_label and r["fixture"] in fixtures]
+    for fx in fixtures:
+        n_item = sum(1 for r in item if r["fixture"] == fx)
+        n_base = sum(1 for r in base if r["fixture"] == fx)
+        if n_item != n_base:
+            raise KeepInput(f"{fx}: {n_item} counted E line(s) with the label {label!r} against {n_base} with {base_label!r}")
+    gen = rules["generic"]
+    checks = {}
+
+    def add(name, item_value, base_value, ok):
+        checks[name] = {"item": item_value, "base": base_value, "pass": bool(ok)}
+
+    h_item, h_base = sum(r["hidden_passed"] for r in item), sum(r["hidden_passed"] for r in base)
+    add("hidden", h_item, h_base, h_item >= h_base)
+    shown = lambda rows: sum(1 for r in rows if r["level_line"] is not None)
+    add("level_line", shown(item), shown(base), len(item) - shown(item) <= gen["level_line_misses_allowed"])
+    cfx = gen["card_fixture"]
+    on_card = [r for r in item if r["fixture"] == cfx]
+    if on_card:
+        cards = lambda rows: sum(1 for r in rows if r["fixture"] == cfx and r["card_shown"])
+        add("card", cards(item), cards(base), cards(item) >= gen["card_min_rounds"])
+    else:
+        add("card", None, None, True)  # the item has no round of the card fixture: nothing to check
+    d_item, d_base = sum(r["denials"] for r in item), sum(r["denials"] for r in base)
+    add("denials", d_item, d_base, d_item <= d_base)
+    c_item, c_base = _mean(_vals(item, "cost_usd")), _mean(_vals(base, "cost_usd"))
+    add("cost", _round(c_item, 6), _round(c_base, 6),
+        c_item is not None and c_base is not None and c_item <= c_base + gen["cost_margin_usd"])
+    if label in rules["review_labels"]:
+        once = lambda rows: sum(1 for r in rows if r["fixture"] == cfx and r.get("review_starts") == 1)
+        add("review", once(item), once(base), once(item) >= gen["review_min_rounds"])
+    metric = _metric(rules["metrics"][label], item, base)
+    return {"label": label, "fixtures": fixtures, "checks": checks, "metric": metric,
+            "keep": all(c["pass"] for c in checks.values()) and metric["pass"]}
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description="Validate, append, summarise and compare the measurement's result lines.")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -680,7 +819,8 @@ def main(argv=None) -> int:
                        ("summary", "print the figures per stage, arm and fixture"),
                        ("split", "the v2 fixtures whose first three rounds are split (the Sonnet extension)"),
                        ("report", "the pilot v2 figures and the test of the set difference"),
-                       ("compare", "set one arm and stage beside another")):
+                       ("compare", "set one arm and stage beside another"),
+                       ("keep", "stage 2: the keep rule of one item label against the base label")):
         p = sub.add_parser(name, help=text)
         p.add_argument("--file", default=DEFAULT_FILE, help="the result file (default: results/stage1-rounds.jsonl beside this script)")
         if name == "append":
@@ -692,7 +832,13 @@ def main(argv=None) -> int:
             p.add_argument("--den", default="A", choices=("A", "E"))
             p.add_argument("--shuffles", type=int, default=10000)
             p.add_argument("--format", default="json", choices=("json", "markdown"))
+        if name == "keep":
+            p.add_argument("--label", required=True, help="the item's label")
+            p.add_argument("--base", required=True, help="the base label the item is compared with")
+            p.add_argument("--rules", required=True, help="the rules file (evals/pilots/eff/keep-rules.json)")
         if name == "compare":
+            p.add_argument("--num-label", help="only the lines with this label in the numerator (default: no filter)")
+            p.add_argument("--den-label", help="only the lines with this label in the denominator (default: no filter)")
             p.add_argument("--against", help="the file of the denominator (default: --file)")
             p.add_argument("--num", default="E", choices=("A", "E"), help="the numerator's arm (default E)")
             p.add_argument("--den", default="A", choices=("A", "E"), help="the denominator's arm (default A)")
@@ -712,7 +858,7 @@ def main(argv=None) -> int:
         if not errors and counted(parsed):
             old, _ = read(args.file)
             if any(counted(r) and cell(r) == cell(parsed) for _, r in old):
-                errors = ["the file already has a counted line for this stage, arm, fixture and round"]
+                errors = ["the file already has a counted line for this stage, label, arm, fixture and round"]
         if errors:
             print("\n".join("rounds: " + e for e in errors), file=sys.stderr)
             return 2
@@ -731,6 +877,14 @@ def main(argv=None) -> int:
         return 0
     if args.command == "summary":
         print(json.dumps(summarize(lines), indent=2))
+        return 0
+    if args.command == "keep":
+        try:
+            result = keep(lines, args.label, args.base, _read_rules(args.rules))
+        except KeepInput as e:
+            print(f"rounds: {e}", file=sys.stderr)
+            return 2
+        print(json.dumps(result, indent=2))
         return 0
 
     if args.command == "split":
@@ -756,8 +910,10 @@ def main(argv=None) -> int:
         return 2
     stage_num = args.stage_num if args.stage_num is not None else max(r["stage"] for _, r in lines)
     stage_den = args.stage_den if args.stage_den is not None else stage_num
-    num = [(n, r) for n, r in lines if r["arm"] == args.num and r["stage"] == stage_num]
-    den = [(n, r) for n, r in other if r["arm"] == args.den and r["stage"] == stage_den]
+    num = [(n, r) for n, r in lines if r["arm"] == args.num and r["stage"] == stage_num
+           and (args.num_label is None or label_of(r) == args.num_label)]
+    den = [(n, r) for n, r in other if r["arm"] == args.den and r["stage"] == stage_den
+           and (args.den_label is None or label_of(r) == args.den_label)]
     try:
         rows = compare(num, den, args)
     except ValueError as e:

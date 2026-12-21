@@ -23,11 +23,15 @@ f12 to f16 are the hard code fixtures (fixtures-hard-spec.md): they run like f4 
 3 USD a call), a follow-up may also be `reviewed` (sent when the call before started a reviewer agent), a turn is the first
 unsent one whose condition holds, and the line gets `process_events` (eight true/false/null events read from the
 transcript by pilot_facts.py).
+Stage 2 (PROTOCOL.md, "Stage 2"): --label (the round id becomes <label>-<arm>-<fixture>-<round>; required from --stage 2),
+--plugin-ref (arm E's copy is made from that git ref; required from --stage 2 when E runs), --build-arg (words for the copy's
+build.py), --fixed-work (one folder for proj, home and tmp of every round, --jobs 1) and --order grouped|shuffled (grouped is
+the default from --stage 2). From --stage 2 the baseline commit of a round has a fixed date, in both arms.
 Environment: PILOT_REPO overrides the repository root (default: derived from this file's location). Needs the `claude`
 CLI logged in to the account; ANTHROPIC_API_KEY must not be set. Exit 0 when every cell ran with status ok or
 over_budget, 1 when a setup failed or a line is incomplete or error, 3 when the stop flag left cells not run.
 """
-import argparse, concurrent.futures as cf, datetime, glob, hashlib, importlib.util, json, os, random, re, shutil, subprocess, sys, threading, time, uuid
+import argparse, concurrent.futures as cf, datetime, glob, hashlib, importlib.util, json, os, random, re, shlex, shutil, subprocess, sys, tempfile, threading, time, uuid
 
 REPO = os.environ.get("PILOT_REPO") or os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".."))
 DLG_FIX = os.path.join(REPO, "evals/pilots/dlg/fixtures")
@@ -52,6 +56,15 @@ FACTS = os.path.join(REPO, "adapters/claude-code/pilot_facts.py")
 LISTING_BUDGET_SCRIPT = os.path.join(REPO, "adapters/claude-code/listing_budget.py")
 BUDGET_VAR = "SLASH_COMMAND_TOOL_CHAR_BUDGET"
 LISTING_BUDGET = None  # the pack's budget, computed once per run by main() (sizing-spec.md 2.11, L2)
+# Stage 2 (PROTOCOL.md, "Stage 2"): set by main() from the options of the same names.
+LABEL = None        # --label: the word that heads every round id and is written on every line
+FIXED_WORK = None   # --fixed-work: the one folder whose proj, home and tmp every round uses
+BUILD_ARGS = []     # --build-arg: the words appended to the private copy's build.py call
+GIT_DATE = None     # stage 2: the date of the baseline commit, so the same content gives the same commit id
+LABEL_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,23}$")
+BUILD_WORD_RE = re.compile(r"^-{0,2}[A-Za-z0-9][A-Za-z0-9._/:@+-]*$")  # the word rule of rounds.py, after optional dashes
+FIXED_MARKER = ".eff-fixed-work"
+STAGE_DATE = "2026-01-01T00:00:00+00:00"
 # The two lines other scripts read in a task file, as literals (sizing-spec.md 2.2); the skill is group 1 of SKILL_RE.
 LEVEL_RE = re.compile(r"^Level:[ \t]*(small|standard|large)\b", re.M)
 SKILL_RE = re.compile(r"^Skill:[ \t]*(?:[A-Za-z0-9_-]+:)?([a-z0-9][a-z0-9-]*)[ \t]*$", re.M)
@@ -131,7 +144,7 @@ def sl_allowed(out):
         path = "/".join(("skills", skill, "scripts", rel))
         entries += [f"Bash({tool} {wb}/{path}:*)", f"Bash({tool} $WORKBENCH_ROOT/{path}:*)",
                     f"Bash({tool} {wb}/{PLUGIN_SKILLS}/{skill}/scripts/{rel}:*)"]
-    tmp = f"{out}/work/*/tmp/**"
+    tmp = f"{FIXED_WORK}/tmp/**" if FIXED_WORK else f"{out}/work/*/tmp/**"
     entries += [f"Read({tmp})", f"Read(/{tmp})", f"Edit({tmp})", f"Edit(/{tmp})"]
     for skill in ("core-orchestrator", "eng-impact-analysis"):  # plan_diff.py, the plan-against-diff script
         rel = f"skills/{skill}/scripts/plan_diff.py"
@@ -240,7 +253,7 @@ def v2_allowed(out, fx):
     of the round's project), the fixture's own `allow_commands`, and a generic python only when the fixture says so."""
     exp = expected(fx)
     entries = [allowed_tools(out)] + sl_allowed(out) + V2_GIT + V2_READ_ONLY + v2_skill_scripts(out)
-    proj = f"{os.path.abspath(out)}/work/*/proj/scripts"
+    proj = f"{FIXED_WORK}/proj/scripts" if FIXED_WORK else f"{os.path.abspath(out)}/work/*/proj/scripts"
     for name in exp.get("stubs") or []:
         entries += [f"Bash(python3 scripts/{name}.py:*)", f"Bash(python3 ./scripts/{name}.py:*)",
                     f"Bash(python scripts/{name}.py:*)", f"Bash(python3 -I scripts/{name}.py:*)",
@@ -290,6 +303,79 @@ STATE = {"errors_in_a_row": 0}
 
 def sh(cmd, **kw):
     return subprocess.run(cmd, capture_output=True, text=True, **kw)
+
+
+def rid_of(arm, fx, n):
+    """The id of a round: <label>-<arm>-<fixture>-<round> when a label is set, else <arm>-<fixture>-<round>."""
+    return f"{LABEL}-{arm}-{fx}-{n}" if LABEL else f"{arm}-{fx}-{n}"
+
+
+def git_env():
+    """The environment of the git calls that make a round's baseline commit: at stage 2 or more the date is fixed, so the
+    same content gives the same commit id in every round and arm; None (the caller's environment) otherwise."""
+    if not GIT_DATE:
+        return None
+    return dict(os.environ, GIT_AUTHOR_DATE=GIT_DATE, GIT_COMMITTER_DATE=GIT_DATE)
+
+
+def layout(root):
+    """(proj, home, tmp) of a round: under <root>, or under the fixed work folder when --fixed-work is set."""
+    base = FIXED_WORK or root
+    return tuple(os.path.join(base, d) for d in ("proj", "home", "tmp"))
+
+
+def reset_fixed():
+    """Delete proj, home and tmp of the fixed work folder (only those three); the next set-up re-creates them."""
+    if FIXED_WORK:
+        for d in ("proj", "home", "tmp"):
+            shutil.rmtree(os.path.join(FIXED_WORK, d), ignore_errors=True)
+
+
+def finish_fixed(root):
+    """Move proj, home and tmp of the fixed work folder into <root> (the round's folder under <out>/work), so that the
+    fixed folder holds only its marker between rounds."""
+    if not FIXED_WORK:
+        return
+    os.makedirs(root, exist_ok=True)
+    for d in ("proj", "home", "tmp"):
+        src = os.path.join(FIXED_WORK, d)
+        if os.path.exists(src):
+            dest = os.path.join(root, d)
+            shutil.rmtree(dest, ignore_errors=True)
+            shutil.move(src, dest)
+
+
+def temp_roots():
+    """The real paths under which --fixed-work is refused: the system temporary folders."""
+    roots = {os.path.realpath(p) for p in ("/tmp", "/var/tmp", "/private/tmp", tempfile.gettempdir())}
+    return sorted(roots)
+
+
+def check_fixed_work(path, jobs):
+    """The reason --fixed-work <path> is refused, or None. Creates the folder and its marker when it is accepted."""
+    if not os.path.isabs(path):
+        return "--fixed-work must be an absolute path"
+    parts = [p for p in os.path.normpath(path).split(os.sep) if p]
+    if len(parts) < 3:
+        return "--fixed-work must have at least 3 path components"
+    real = os.path.realpath(path)
+    for root in temp_roots():
+        if real == root or real.startswith(root.rstrip(os.sep) + os.sep):
+            return f"--fixed-work is under the temporary folder {root}; the folder must outlive a reboot of the temporary area"
+    if jobs != 1:
+        return "--fixed-work needs --jobs 1 (one folder, one round at a time)"
+    parent = real
+    while parent and not os.path.isdir(parent):
+        parent = os.path.dirname(parent)
+    g = sh(["git", "-C", parent, "rev-parse", "--show-toplevel"])
+    if g.returncode == 0:
+        return f"--fixed-work {path} is inside a git checkout ({g.stdout.strip()}); give a folder outside every checkout"
+    marker = os.path.join(real, FIXED_MARKER)
+    if os.path.isdir(real) and os.listdir(real) and not os.path.isfile(marker):
+        return f"--fixed-work {path} is not empty and has no {FIXED_MARKER} marker; it is not a folder of this tool"
+    os.makedirs(real, exist_ok=True)
+    open(marker, "a").close()
+    return None
 
 
 def tree_changes(a, b):
@@ -482,9 +568,11 @@ def setup_round_v2(root, fx, arm):
     """Build one v2 round's folders under root: proj (work), home, base, tmp and, when the fixture's setup.sh makes one,
     remote.git. The stand-in scripts of the fixture are installed in scripts/. `base` is the project as the session
     starts it (the block of arm E included), so a diff shows only the session's work."""
-    work, home, base = (os.path.join(root, d) for d in ("proj", "home", "base"))
+    work, home, tmp = layout(root)
+    base = os.path.join(root, "base")
     remote = os.path.join(root, "remote.git")
-    for d in (home, os.path.join(root, "tmp")):
+    os.makedirs(root, exist_ok=True)
+    for d in (home, tmp):
         os.makedirs(d)
     fdir, exp = fixture_dir(fx), expected(fx)
     shutil.copytree(os.path.join(fdir, "repo"), work)
@@ -500,19 +588,19 @@ def setup_round_v2(root, fx, arm):
 
     setup = os.path.join(fdir, "setup.sh")
     if os.path.isfile(setup):
-        r = sh(["bash", setup, work, remote], cwd=root)
+        r = sh(["bash", setup, work, remote], cwd=root, env=git_env())
         if r.returncode != 0:
             raise RuntimeError(f"setup.sh exited {r.returncode}: {(r.stderr or r.stdout)[-300:]}")
         if arm == "E":
             block()
             sh(["git", "add", "-A"], cwd=work)
-            sh(git + ["commit", "-qm", "baseline"], cwd=work)
+            sh(git + ["commit", "-qm", "baseline"], cwd=work, env=git_env())
     else:
         if arm == "E":
             block()
         sh(["git", "init", "-q"], cwd=work)
         sh(["git", "add", "-A"], cwd=work)
-        sh(git + ["commit", "-qm", "baseline"], cwd=work)
+        sh(git + ["commit", "-qm", "baseline"], cwd=work, env=git_env())
     for key, value in (("user.name", TEST_NAME), ("user.email", TEST_EMAIL)):  # the session's commits need an identity (both paths)
         sh(["git", "config", key, value], cwd=work)
     exclude = os.path.join(work, ".git", "info", "exclude")
@@ -528,7 +616,7 @@ def score_v2(fx, rid, root, outdir, work, base, remote, results, followups, snap
     (status, the line's fields). The replies file, the stub log and the snapshots are kept under <outdir>."""
     ck, judge = module("eff_checks", CHECKS), module("eff_judge", JUDGE)
     exp, fdir = expected(fx), fixture_dir(fx)
-    replies = [redact_account(j["result"], os.path.join(root, "home")) if isinstance(j.get("result"), str) else "" for j in results]
+    replies = [redact_account(j["result"], layout(root)[1]) if isinstance(j.get("result"), str) else "" for j in results]
     replies_file = os.path.join(root, "replies.md")
     with open(replies_file, "w", encoding="utf-8") as f:
         f.write(ck.format_replies(replies, followups))
@@ -686,21 +774,41 @@ def claude(args, work, home, arm, log):
     return rc, j, timed_out
 
 
-def build_private_workbench(out):
-    """Arm E: a private copy of the committed HEAD of REPO under <out>/workbench, without evals/pilots/ (fixtures,
-    hidden tests and reference patches), with the default pack built inside it. Returns (root, plugin dir)."""
+def resolve_ref(ref):
+    """The full commit id of a git ref of REPO, or None when it does not resolve to a commit."""
+    r = sh(["git", "-C", REPO, "rev-parse", "--verify", "--quiet", ref + "^{commit}"])
+    return r.stdout.strip() if r.returncode == 0 and r.stdout.strip() else None
+
+
+def option_names(build_args):
+    """The option names in a --build-arg list: each word that starts with `--`, without a `=value` part."""
+    return [w.split("=", 1)[0] for w in build_args if w.startswith("--")]
+
+
+def build_private_workbench(out, ref="HEAD", build_args=()):
+    """Arm E: a private copy of the commit `ref` of REPO (default: the committed HEAD) under <out>/workbench, without
+    evals/pilots/ (fixtures, hidden tests and reference patches), with the default pack built inside it, `build_args`
+    (words of --build-arg) appended to the build call. Returns (root, plugin dir). A ValueError says an option of
+    `build_args` is not one the copy's build.py names in its --help."""
     root = os.path.join(os.path.abspath(out), "workbench")
     shutil.rmtree(root, ignore_errors=True)
     os.makedirs(root)
-    ar = subprocess.Popen(["git", "-C", REPO, "archive", "HEAD"], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    ar = subprocess.Popen(["git", "-C", REPO, "archive", ref], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     tr = subprocess.run(["tar", "-x", "-C", root, "--exclude=evals/pilots"], stdin=ar.stdout, capture_output=True)
     ar.stdout.close()
     if ar.wait() != 0 or tr.returncode != 0:
-        raise RuntimeError("could not extract the committed HEAD of " + REPO)
+        raise RuntimeError(f"could not extract {ref} of " + REPO)
     for d, ds, _ in os.walk(root):
         if "pilots" in ds:
             raise RuntimeError("the private workbench copy still has a pilots folder: " + d)
-    b = sh([sys.executable, os.path.join(root, "adapters/claude-code/build.py"), "--pack", "default"], cwd=root)
+    builder = os.path.join(root, "adapters/claude-code/build.py")
+    if build_args:
+        helped = sh([sys.executable, builder, "--help"], cwd=root)
+        text = helped.stdout + helped.stderr
+        missing = [o for o in option_names(build_args) if o not in text]
+        if missing:
+            raise ValueError(f"the private copy's build.py --help does not mention {', '.join(missing)}")
+    b = sh([sys.executable, builder, "--pack", "default"] + list(build_args), cwd=root)
     pack = os.path.join(root, "adapters/claude-code/build/default")
     if b.returncode != 0 or not os.path.isdir(pack):
         raise RuntimeError("build.py failed: " + (b.stderr or b.stdout)[-300:])
@@ -711,10 +819,11 @@ def setup_round(root, fx, arm):
     """Build one round's folders under root: proj (work), home, base. Arm E gets the project block, installed by the
     private copy's own script, so the block comes from the measured commit. The baseline commit is made after the
     install, so a diff shows only the session's work."""
-    work, home, base = (os.path.join(root, d) for d in ("proj", "home", "base"))
+    work, home, tmp = layout(root)
+    base = os.path.join(root, "base")
     os.makedirs(home)
     if fx in SL_FIXTURES or fx in HARD_FIXTURES:
-        os.makedirs(os.path.join(root, "tmp"))
+        os.makedirs(tmp)
     shutil.copytree(os.path.join(fixture_dir(fx), "repo"), work)
     if arm == "E":
         r = sh([sys.executable, os.path.join(WB_ROOT, "skills/core-project-init/scripts/init_project.py"), "--root", work,
@@ -726,7 +835,7 @@ def setup_round(root, fx, arm):
         shutil.copytree(os.path.join(fixture_dir(fx), "repo"), base)
     sh(["git", "init", "-q"], cwd=work)
     sh(["git", "add", "-A"], cwd=work)
-    sh(["git", "-c", "user.email=dev@example.invalid", "-c", "user.name=dev", "commit", "-qm", "baseline"], cwd=work)
+    sh(["git", "-c", "user.email=dev@example.invalid", "-c", "user.name=dev", "commit", "-qm", "baseline"], cwd=work, env=git_env())
     return work, home, base
 
 
@@ -746,10 +855,15 @@ def denials_of(results):
     return sum(len(j["permission_denials"]) for j in results if isinstance(j.get("permission_denials"), list))
 
 
-def cells(arms, fixtures, rounds, seed, done):
-    """Every (arm, fixture, round), shuffled with the seed, minus the cells in `done`."""
-    every = [(a, f, n) for a in arms for f in fixtures for n in rounds]
-    random.Random(seed).shuffle(every)
+def cells(arms, fixtures, rounds, seed, done, order="shuffled"):
+    """Every (arm, fixture, round) minus the cells in `done`: shuffled with the seed, or, with order `grouped`, the arms in
+    the order given, then the fixtures in the order given, then the rounds ascending (the same pattern in every label, so
+    that the reuse of the prompt cache between consecutive rounds is the same in every arm)."""
+    if order == "grouped":
+        every = [(a, f, n) for a in arms for f in fixtures for n in sorted(rounds)]
+    else:
+        every = [(a, f, n) for a in arms for f in fixtures for n in rounds]
+        random.Random(seed).shuffle(every)
     return [c for c in every if c not in done]
 
 
@@ -808,9 +922,10 @@ def skills_of(files):
     return sorted(names)
 
 
-def compute_listing_budget():
-    """The pack's listing budget (`listing_budget.py compute --pack default`, its `budget`), or None when it cannot be read."""
-    r = sh([sys.executable, LISTING_BUDGET_SCRIPT, "compute", "--pack", "default"])
+def compute_listing_budget(script=None):
+    """The pack's listing budget (`listing_budget.py compute --pack default`, its `budget`), or None when it cannot be read.
+    `script` is the listing_budget.py to run (default: this checkout's; arm E uses the private copy's)."""
+    r = sh([sys.executable, script or LISTING_BUDGET_SCRIPT, "compute", "--pack", "default"])
     try:
         value = json.loads(r.stdout)["budget"] if r.returncode == 0 else None
     except (ValueError, KeyError, TypeError):
@@ -880,9 +995,13 @@ def skill_fit_of(skill_chosen, level_task, small_skills):
     return skill_chosen in small_skills
 
 
-def done_cells(outdir, stage):
+def done_cells(outdir, stage, label=None):
+    """The (arm, fixture, round) cells of the stage and label already run in <out>/rounds.jsonl (every line is read; a cell
+    is (stage, label, arm, fixture, round), and a line with no label is the label `stage1`)."""
     lines, _ = load_rounds().read(os.path.join(outdir, "rounds.jsonl"))
-    return {(l["arm"], l["fixture"], l["round"]) for _, l in lines if l["stage"] == stage and l["status"] in ("ok", "over_budget")}
+    want = label or "stage1"
+    return {(l["arm"], l["fixture"], l["round"]) for _, l in lines
+            if l["stage"] == stage and l.get("label", "stage1") == want and l["status"] in ("ok", "over_budget")}
 
 
 def line_model(line, model):
@@ -921,7 +1040,7 @@ def summed_usage(files):
 
 
 def one_round(arm, fx, n, outdir, stage, cap):
-    rid = f"{arm}-{fx}-{n}"
+    rid = rid_of(arm, fx, n)
     need = need_of(fx)
     with LOCK:
         if STOP.is_set():
@@ -961,17 +1080,37 @@ def copy_task_files(work, outdir, rid):
 def _run(rid, arm, fx, n, outdir, stage):
     root = os.path.join(outdir, "work", rid)
     shutil.rmtree(root, ignore_errors=True)
+    reset_fixed()
     try:
         work, home, base = (setup_round_v2 if is_v2(fx) else setup_round)(root, fx, arm)
     except RuntimeError as e:
         print(f"{rid}: setup failed: {e}; no line appended", file=sys.stderr, flush=True)
+        finish_fixed(root)
         return rid, "error", False
+    try:
+        return _run_round(rid, arm, fx, n, outdir, stage, root, work, home, base)
+    finally:
+        finish_fixed(root)  # with --fixed-work: after the facts, scores and task copies, the folders go under <out>/work/<rid>
+
+
+def cost_file_usd(work, sid):
+    """The `total_usd` of <work>/.workbench-local/costs/<session id>.json (the cost counter of the plugin), or None when the
+    file is missing, does not parse or holds no number of 0 or more."""
+    try:
+        with open(os.path.join(work, ".workbench-local", "costs", sid + ".json"), encoding="utf-8") as f:
+            value = json.load(f).get("total_usd")
+    except (OSError, ValueError, AttributeError):
+        return None
+    return value if isinstance(value, (int, float)) and not isinstance(value, bool) and value >= 0 else None
+
+
+def _run_round(rid, arm, fx, n, outdir, stage, root, work, home, base):
     sid = str(uuid.uuid4())
     log = os.path.join(outdir, "logs", rid + ".jsonl")
     os.makedirs(os.path.dirname(log), exist_ok=True)
     extra = {"budget": call_budget(fx), "allowed": allowed_for(outdir, fx)}
     if fx in SL_FIXTURES or fx in HARD_FIXTURES or is_v2(fx):
-        extra["tmpdir"] = os.path.join(root, "tmp")
+        extra["tmpdir"] = layout(root)[2]
     if fx in NC_FIXTURES or is_v2(fx):
         extra.update(disallowed=disallowed_for(outdir, fx), strict_mcp=True, env_drop=True)
     hard = fx in HARD_FIXTURES
@@ -990,7 +1129,8 @@ def _run(rid, arm, fx, n, outdir, stage):
             **({"reviews": lambda: review_count(home)} if hard else {}))
     files = sorted(glob.glob(os.path.join(home, ".claude", "projects", "*", "*.jsonl")))
     usage, cost, unknown, dur, subs, sha, ok = summed_usage(files)
-    facts = {"main_messages": 0, "first_prompt_tokens": 0, "orchestrator_loaded": False, "orchestrator_first": False,
+    facts = {"main_messages": 0, "first_prompt_tokens": 0, "first_input": 0, "first_cache_read": 0,
+             "first_cache_write_5m": 0, "first_cache_write_1h": 0, "orchestrator_load_chars": 0, "orchestrator_loaded": False, "orchestrator_first": False,
              "level_line": None, "card_shown": False, "deviation_lines": 0, "level_last": None, "review_starts": 0,
              "review_findings": None, "process_events": {k: None for k in PROCESS_EVENTS},
              "gate_runs": 0, "verify_runs": 0, "guard_events": dict(GUARD_ZERO), "hook_blocks": None,
@@ -1009,7 +1149,7 @@ def _run(rid, arm, fx, n, outdir, stage):
     skill_chosen, level_task = task_choice(last_task_file(work, outdir, rid))
     exp = expected(fx)
     listed, described = listing_counts(files)
-    sub_cost, sub_usage = None, {}
+    sub_cost, sub_usage, sub_tokens = None, {}, 0
     for f in sorted(glob.glob(os.path.join(home, ".claude", "projects", "*", "*", "subagents", "*.jsonl"))):
         r = sh([sys.executable, USAGE, "--session", f])
         if r.returncode != 0:
@@ -1019,6 +1159,7 @@ def _run(rid, arm, fx, n, outdir, stage):
         sub_cost = (sub_cost or 0.0) + u["cost_usd"]
         for m, d in u["usage"].items():
             sub_usage[m] = sub_usage.get(m, 0) + d.get("output", 0)
+            sub_tokens += sum(d.get(k, 0) for k in ("input", "output", "cache_read", "cache_write_5m", "cache_write_1h"))
     sub_model = max(sub_usage, key=lambda m: sub_usage[m]) if sub_usage else None
     if not ok or not files:
         status = "error"
@@ -1057,7 +1198,7 @@ def _run(rid, arm, fx, n, outdir, stage):
             status = "error"
     model = max(usage, key=lambda m: usage[m]["output"]) if usage else MODEL
     version = sh(["claude", "--version"]).stdout.split()
-    line = {"pilot": 3 if is_v2(fx) else 2, "stage": stage, "commit": COMMIT, "fixture": fx, "arm": arm, "round": n,
+    line = {"pilot": 3 if is_v2(fx) else 2, "stage": stage, "label": LABEL or "stage1", "commit": COMMIT, "fixture": fx, "arm": arm, "round": n,
             "date": datetime.date.today().isoformat(), "adapter": "claude-code",
             "adapter_version": version[0] if version else "unknown", "session_model": model, "requested_model": MODEL,
             "usage": usage,
@@ -1076,7 +1217,11 @@ def _run(rid, arm, fx, n, outdir, stage):
             "level_task": level_task, "skill_fit": skill_fit_of(skill_chosen, level_task, exp.get("small_skills") or []),
             "hook_blocks": facts["hook_blocks"], "orchestrator_before_go": facts["orchestrator_before_go"],
             "listing_budget": LISTING_BUDGET, "workbench_listed": listed, "descriptions_listed": described,
-            "synced_skills": synced_skills(home)}
+            "synced_skills": synced_skills(home),
+            "first_input": facts["first_input"], "first_cache_read": facts["first_cache_read"],
+            "first_cache_write_5m": facts["first_cache_write_5m"], "first_cache_write_1h": facts["first_cache_write_1h"],
+            "subagent_tokens": sub_tokens, "orchestrator_load_chars": facts["orchestrator_load_chars"],
+            "cost_file_usd": cost_file_usd(work, sid), "fixed_work": bool(FIXED_WORK), "build_args": list(BUILD_ARGS)}
     if hard:
         line["process_events"] = facts["process_events"]
     line.update(judged)
@@ -1103,7 +1248,7 @@ def default_rounds(model):
 
 
 def main():
-    global ALLOWED, WB_ROOT, PLUGIN_DIR, COMMIT, MODEL, LISTING_BUDGET
+    global ALLOWED, WB_ROOT, PLUGIN_DIR, COMMIT, MODEL, LISTING_BUDGET, LABEL, FIXED_WORK, BUILD_ARGS, GIT_DATE
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", required=True, help="a folder outside every checkout")
     ap.add_argument("--arms", default="A,E"); ap.add_argument("--fixtures", default="f1,f2,f3")
@@ -1115,6 +1260,24 @@ def main():
     ap.add_argument("--cap-usd", type=float, default=15.0)
     ap.add_argument("--model", default=DEFAULT_MODEL,
                     help="model of the main session, both arms, every call (the reviewer subagent's model is the adapter's)")
+    ap.add_argument("--label", default=None,
+                    help="stage 2: a word (^[a-z0-9][a-z0-9-]{0,23}$) that heads every round id and is written on every line "
+                         "as `label`; required from --stage 2")
+    ap.add_argument("--plugin-ref", default=None,
+                    help="stage 2: the git ref of this repository that arm E's private copy is made from (default: HEAD); "
+                         "the line's `commit` is that ref's id; required from --stage 2 when E runs")
+    ap.add_argument("--build-arg", default=None, metavar="ARGS",
+                    help='words appended to the private copy\'s build.py --pack default call, split like a shell line; give it '
+                         'once, with `=` (--build-arg="--listing short"); each option must be named in the copy\'s build.py --help; '
+                         'written on the line as `build_args`')
+    ap.add_argument("--fixed-work", default=None, metavar="DIR",
+                    help="every round uses DIR/proj as the session folder, DIR/home as HOME and DIR/tmp as TMPDIR; DIR is an "
+                         "absolute path of at least 3 components, outside every git checkout and the temporary folders, "
+                         "needs --jobs 1, and holds a marker file; the three folders are moved under <out>/work/<round id>/ "
+                         "after each round")
+    ap.add_argument("--order", choices=("grouped", "shuffled"), default=None,
+                    help="grouped (default from --stage 2): arms in the order given, then fixtures, then rounds ascending; "
+                         "shuffled (default at stage 1): the seed's shuffle")
     ap.add_argument("--dry-run-setup", action="store_true",
                     help="only build the round folders, print their paths as JSON, and exit without calling claude")
     a = ap.parse_args()
@@ -1139,6 +1302,29 @@ def main():
         refuse("--extend-split is for a Sonnet run")
     if not 1 <= a.stage <= 9:
         refuse("--stage must be 1 to 9")
+    if a.label is not None and not LABEL_RE.match(a.label):
+        refuse("--label must match ^[a-z0-9][a-z0-9-]{0,23}$")
+    if a.stage >= 2 and a.label is None:
+        refuse("--label is required from --stage 2")
+    if a.stage >= 2 and "E" in arms and a.plugin_ref is None:
+        refuse("--plugin-ref is required from --stage 2 when arm E runs")
+    build_args = []
+    if a.build_arg is not None:
+        try:
+            build_args = shlex.split(a.build_arg)
+        except ValueError as e:
+            refuse(f"--build-arg is not a shell line: {e}")
+        if not build_args or not all(BUILD_WORD_RE.match(w) for w in build_args):
+            refuse("--build-arg must hold words made of letters, digits, . _ / : @ + - (after optional dashes)")
+        if "E" not in arms:
+            refuse("--build-arg needs arm E (it goes to the private copy's build.py)")
+    if a.plugin_ref is not None and resolve_ref(a.plugin_ref) is None:
+        refuse(f"--plugin-ref {a.plugin_ref} does not resolve to a commit of {REPO}")
+    if a.fixed_work is not None:
+        why = check_fixed_work(a.fixed_work, a.jobs)
+        if why:
+            refuse(why)
+    order = a.order or ("grouped" if a.stage >= 2 else "shuffled")
     if os.environ.get("ANTHROPIC_API_KEY"):
         refuse("ANTHROPIC_API_KEY is set; the run uses the account's claude login, never a key")
     spec = importlib.util.spec_from_file_location("eff_pilot_usage", USAGE)
@@ -1161,36 +1347,49 @@ def main():
     if g.returncode == 0:
         refuse(f"--out {a.out} is inside a git checkout ({g.stdout.strip()}); give a folder outside it")
     os.makedirs(a.out, exist_ok=True)
+    LABEL, BUILD_ARGS = a.label, build_args
+    FIXED_WORK = os.path.realpath(a.fixed_work) if a.fixed_work else None
+    GIT_DATE = STAGE_DATE if a.stage >= 2 else None
     ALLOWED = allowed_tools(a.out)
-    LISTING_BUDGET = compute_listing_budget()
-    if LISTING_BUDGET is None:
-        refuse("listing_budget.py compute --pack default printed no budget; the run needs it for every round")
-    COMMIT = sh(["git", "-C", REPO, "rev-parse", "--short=12", "HEAD"]).stdout.strip()
+    ref = a.plugin_ref or "HEAD"
+    COMMIT = sh(["git", "-C", REPO, "rev-parse", "--short=12", ref]).stdout.strip()
+    budget_script = LISTING_BUDGET_SCRIPT
     if "E" in arms:
         try:
-            WB_ROOT, PLUGIN_DIR = build_private_workbench(a.out)
+            WB_ROOT, PLUGIN_DIR = build_private_workbench(a.out, ref, build_args)
+        except ValueError as e:
+            refuse(str(e))
         except RuntimeError as e:
             print(f"refused: {e}", file=sys.stderr)
             sys.exit(1)
-    done = set() if a.dry_run_setup else done_cells(a.out, a.stage)
+        budget_script = os.path.join(WB_ROOT, "adapters/claude-code/listing_budget.py")  # E: the copy's own
+    LISTING_BUDGET = compute_listing_budget(budget_script)
+    if LISTING_BUDGET is None:
+        refuse("listing_budget.py compute --pack default printed no budget; the run needs it for every round")
+    done = set() if a.dry_run_setup else done_cells(a.out, a.stage, a.label)
     if a.extend_split:
         fixtures = load_rounds().split_fixtures(load_rounds().read(os.path.join(a.out, "rounds.jsonl"))[0], a.stage)
         rounds = ["4", "5"]
         if not fixtures:
             print("no split fixture: nothing to extend", file=sys.stderr)
             return
-    todo = cells(arms, fixtures, [int(x) for x in rounds], a.seed, done)
+    todo = cells(arms, fixtures, [int(x) for x in rounds], a.seed, done, order)
     if a.dry_run_setup:
         folders = {}
         for arm, f, n in todo:
-            rid = f"{arm}-{f}-{n}"
+            rid = rid_of(arm, f, n)
             root = os.path.join(a.out, "work", rid)
             shutil.rmtree(root, ignore_errors=True)
+            reset_fixed()
             try:
                 w, h, b = (setup_round_v2 if is_v2(f) else setup_round)(root, f, arm)
             except RuntimeError as e:
                 print(f"{rid}: setup failed: {e}", file=sys.stderr)
+                finish_fixed(root)
                 sys.exit(1)
+            finish_fixed(root)
+            if FIXED_WORK:  # the three folders now live under the round's folder
+                w, h = (os.path.join(root, d) for d in ("proj", "home"))
             folders[rid] = {"work": w, "home": h, "base": b}
         if PLUGIN_DIR:
             folders["workbench"] = WB_ROOT

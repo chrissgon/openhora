@@ -152,7 +152,8 @@ def test_compare_ratios_and_band(tmp_path):
 def test_compare_against_other_file_and_stage(tmp_path):
     s1 = write(tmp_path / "s1.jsonl", [line(arm=a, fixture=f, cost_usd=1.0 if a == "A" else 0.8, stage=1)
                                        for a in "AE" for f in ("f1", "f2", "f3")])
-    s2 = write(tmp_path / "s2.jsonl", [line(arm="E", fixture=f, cost_usd=0.4, stage=2) for f in ("f1", "f2", "f3")])
+    first = dict(label="s2", first_input=0, first_cache_read=0, first_cache_write_5m=0, first_cache_write_1h=0)  # required from stage 2
+    s2 = write(tmp_path / "s2.jsonl", [line(arm="E", fixture=f, cost_usd=0.4, stage=2, **first) for f in ("f1", "f2", "f3")])
     assert run("compare", "--file", s2, "--against", s1, "--den", "E").returncode == 2  # --stage-den defaults to stage 2
     p = run("compare", "--file", s2, "--against", s1, "--den", "E", "--stage-den", "1")
     assert p.returncode == 0, p.stderr

@@ -14,6 +14,11 @@ object (sorted keys) on stdout:
 
   main_messages         the number of model calls of the main session (one per message id)
   first_prompt_tokens   input + cache read + cache writes (5 minutes and 1 hour) of the first model call
+  first_input, first_cache_read, first_cache_write_5m, first_cache_write_1h
+                        the four parts of first_prompt_tokens: the usage of the first model call (one API message counts
+                        once, with the largest value of each field), 0 each when there is no model call
+  orchestrator_load_chars  the number of characters of the tool result of the first call that loaded core-orchestrator
+                        (the rule of orchestrator_loaded); 0 when it was not loaded or the call has no result
   orchestrator_loaded   true when the core-orchestrator skill was loaded (the Skill tool, or a Read of its SKILL.md)
   orchestrator_first    true when that load came before any tool call other than a load, Read, Grep or Glob
   level_line            small, standard, large or other (the word after `Level:`), null when no line has it
@@ -214,6 +219,11 @@ class Facts:
         first = next(iter(self.messages.values()), None)
         prompt = sum(first.get(k, 0) for k in ("input", "cache_read", "cache_write_5m", "cache_write_1h")) if first else 0
         loads = [i for i, (name, inp) in enumerate(self.calls.values()) if _is_load(name, inp)]
+        load_chars = 0
+        for call_key, (name, inp) in self.calls.items():
+            if _is_load(name, inp):
+                load_chars = len(self.results.get(call_key) or "")
+                break
         other = [i for i, (name, inp) in enumerate(self.calls.values())
                  if not _is_load(name, inp) and name not in READ_ONLY_TOOLS]
         level, last, card, deviations = None, None, False, 0
@@ -267,6 +277,9 @@ class Facts:
         blocks = sum(1 for body in self.results.values()
                      if body.lstrip().startswith(HOOK_BLOCK_START) and HOOK_BLOCK_TEXT in body)
         return {"main_messages": len(self.messages), "first_prompt_tokens": prompt,
+                "first_input": (first or {}).get("input", 0), "first_cache_read": (first or {}).get("cache_read", 0),
+                "first_cache_write_5m": (first or {}).get("cache_write_5m", 0),
+                "first_cache_write_1h": (first or {}).get("cache_write_1h", 0), "orchestrator_load_chars": load_chars,
                 "hook_blocks": blocks, "orchestrator_before_go": bool(loads) and first_go is not None and loads[0] < first_go,
                 "gate_runs": gate_runs, "verify_runs": verify_runs, "guard_events": guard,
                 "orchestrator_loaded": bool(loads),
