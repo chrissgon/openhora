@@ -7,7 +7,7 @@ import { hash32 } from "../art/core/rng.js";
 import { renderFurniture } from "../art/furniture/index.js";
 import { drawFloor, drawRug, drawSouthWall, drawWallFace, drawWallTop } from "../art/surfaces/draw.js";
 import { FURNITURE as FURNITURE_TABLE } from "../art/api.js";
-import { TILE } from "./constants.js";
+import { FOOT_DX, FOOT_DY, TILE } from "./constants.js";
 import { occupiedTiles, placeProps, sortByFoot } from "./depth.js";
 
 /** @typedef {import("./plan.js").Plan} Plan */
@@ -238,7 +238,9 @@ function rectTiles(px) {
  * @returns {Occluder[]}
  */
 export function paintOccluders(plan, roomArt) {
-  return floorPieces(plan, roomArt).map((p) => {
+  /** @type {Occluder[]} */
+  const out = [];
+  for (const p of floorPieces(plan, roomArt)) {
     const left = Math.min(p.x - p.base.ax, p.front ? p.x - p.front.ax : Infinity);
     const top = Math.min(p.y - p.base.ay, p.front ? p.y - p.front.ay : Infinity);
     const right = Math.max(p.x - p.base.ax + p.base.buf.w, p.front ? p.x - p.front.ax + p.front.buf.w : -Infinity);
@@ -247,21 +249,80 @@ export function paintOccluders(plan, roomArt) {
     sheet.draw(p.base.buf, p.x - p.base.ax - left, p.y - p.base.ay - top);
     if (p.front) sheet.draw(p.front.buf, p.x - p.front.ax - left, p.y - p.front.ay - top);
     const b = sheet.bounds() || { x: 0, y: 0, w: 1, h: 1 };
+    const box = { x: left + b.x, y: top + b.y, w: b.w, h: b.h };
+    if (!figureCanStandBehind(plan, box, p.ay)) continue;
     const buf = sheet.crop(b.x, b.y, b.w, b.h);
     for (let i = 3; i < buf.data.length; i += 4) if (buf.data[i] < 255) buf.data[i] = 0;
-    const art = p.room.role === "area" ? roomArt : null;
-    if (art && art.wash) tintOpaque(buf, art.wash);
-    if (!p.room.lit) tintOpaque(buf, DARK);
-    return { id: p.id, ay: p.ay, x: left + b.x, y: top + b.y, buf };
-  });
+    // what hangs or floats over the piece in the interior (the dress's ceiling and air pieces) is over its copy too, or a figure behind it would cut them
+    if (roomArt && roomArt.props) {
+      const hanging = roomArt.props().filter((q) => q.kind !== "prop");
+      for (const r of plan.rooms) if (r.role === "area") for (const h of hanging) layOverOpaque(buf, h.buf, r.px.x + 32 + h.x - box.x, r.px.y + h.y - box.y);
+    }
+    // the wash and the dark lie over each room's rectangle, whichever room owns the piece: a piece at a room's edge takes the tint of every room it reaches into
+    for (const r of plan.rooms) {
+      const area = { x: r.px.x - box.x, y: r.px.y - box.y, w: r.px.w, h: r.px.h };
+      const wash = r.role === "area" && roomArt ? roomArt.wash : null;
+      if (wash) tintOpaque(buf, wash, area);
+      if (!r.lit) tintOpaque(buf, DARK, area);
+    }
+    out.push({ id: p.id, ay: p.ay, x: box.x, y: box.y, buf });
+  }
+  return out;
 }
 
-/** Lays a colour over the opaque pixels of a buffer, as `rect` lays it over the interior. @param {PixelBuf} buf @param {string} color */
-function tintOpaque(buf, color) {
+/**
+ * Whether some figure could stand behind a piece: a tile a figure can be on (walkable or a seat) whose feet are above the piece's foot line, with the figure's
+ * picture (24 by 31 px over its feet) reaching the piece's box. A piece that none can be behind (against a wall, with only blocked tiles above it) needs no copy.
+ * @param {Plan} plan
+ * @param {{ x: number, y: number, w: number, h: number }} box the piece's drawn box in building pixels
+ * @param {number} ay the piece's foot line
+ * @returns {boolean}
+ */
+function figureCanStandBehind(plan, box, ay) {
+  const { w, h, cells } = plan.cells;
+  for (let ty = 0; ty < h; ty++) {
+    const foot = ty * TILE + FOOT_DY;
+    if (foot >= ay || foot < box.y) continue;
+    if (foot - FIGURE_H >= box.y + box.h) continue;
+    for (let tx = 0; tx < w; tx++) {
+      if (cells[ty * w + tx] === 0) continue;
+      const fx = tx * TILE + FOOT_DX;
+      if (fx + FIGURE_HALF > box.x && fx - FIGURE_HALF < box.x + box.w) return true;
+    }
+  }
+  return false;
+}
+
+/** A figure's picture: 31 px above its feet, and 12 px either side (`office/art/character/render.js`). */
+const FIGURE_H = 31;
+const FIGURE_HALF = 12;
+
+/**
+ * Lays a picture over the opaque pixels of a buffer only (the copy of a piece never grows).
+ * @param {PixelBuf} buf
+ * @param {PixelBuf} over
+ * @param {number} dx where the picture's corner falls on the buffer
+ * @param {number} dy
+ */
+function layOverOpaque(buf, over, dx, dy) {
+  for (let y = 0; y < over.h; y++) {
+    for (let x = 0; x < over.w; x++) {
+      const bx = dx + x;
+      const by = dy + y;
+      if (bx < 0 || by < 0 || bx >= buf.w || by >= buf.h) continue;
+      if (buf.data[(by * buf.w + bx) * 4 + 3] !== 255) continue;
+      const i = (y * over.w + x) * 4;
+      if (over.data[i + 3]) buf.blend(bx, by, over.data[i], over.data[i + 1], over.data[i + 2], over.data[i + 3]);
+    }
+  }
+}
+
+/** Lays a colour over the opaque pixels of a buffer inside a rectangle of it, as `rect` lays it over the interior. @param {PixelBuf} buf @param {string} color @param {{ x: number, y: number, w: number, h: number }} area */
+function tintOpaque(buf, color, area) {
   const mask = new PixelBuf(buf.w, buf.h);
   mask.rect(0, 0, buf.w, buf.h, color);
-  for (let y = 0; y < buf.h; y++) {
-    for (let x = 0; x < buf.w; x++) {
+  for (let y = Math.max(0, area.y); y < Math.min(buf.h, area.y + area.h); y++) {
+    for (let x = Math.max(0, area.x); x < Math.min(buf.w, area.x + area.w); x++) {
       const i = (y * buf.w + x) * 4;
       if (buf.data[i + 3] !== 255) continue;
       const a = mask.data[i + 3] / 255;

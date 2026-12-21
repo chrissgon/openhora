@@ -254,21 +254,56 @@ def test_the_occluders_are_the_pieces_of_the_floor_as_pictures_of_their_own(tmp_
 import { paintOccluders, paintInterior } from "@JS@/office/building/paint.js";
 import { zOf } from "@JS@/blocks/world-marks.js";
 const plan = planBuilding([{ key: "design", desks: 1 }, { key: "eng", desks: 4 }]);
-const art = ROWS.find((r) => r.id === "winter").art.room;
-const list = paintOccluders(plan, art);
-const inside = paintInterior(plan, art);
-let opaque = 0, same = 0;
-for (const o of list) for (let y = 0; y < o.buf.h; y++) for (let x = 0; x < o.buf.w; x++) {
-  const i = (y * o.buf.w + x) * 4;
-  if (o.buf.data[i + 3] !== 255) continue;
-  opaque++;
-  const j = ((o.y + y) * inside.w + o.x + x) * 4;
-  if (inside.data[j] === o.buf.data[i] && inside.data[j + 1] === o.buf.data[i + 1] && inside.data[j + 2] === o.buf.data[i + 2]) same++;
+const result = { dresses: {} };
+for (const id of ["winter", "carnival", "christmas"]) {
+  const art = ROWS.find((r) => r.id === id).art.room;
+  const pieces = floorPieces(plan, art);
+  const list = paintOccluders(plan, art);
+  const inside = paintInterior(plan, art);
+  // the pixels a later piece (any pixel of its sprite, a shadow too) lies over are the interior's own mix, not the copy's
+  const later = (index) => {
+    const covered = new Set();
+    for (const q of pieces.slice(index + 1)) for (const s of [q.base, q.front]) {
+      if (!s) continue;
+      for (let y = 0; y < s.buf.h; y++) for (let x = 0; x < s.buf.w; x++) if (s.buf.data[(y * s.buf.w + x) * 4 + 3]) covered.add((q.y - s.ay + y) * inside.w + (q.x - s.ax + x));
+    }
+    return covered;
+  };
+  let opaque = 0, differ = 0, hanging = 0;
+  const hangs = plan.rooms.filter((r) => r.role === "area").flatMap((r) => art.props().filter((p) => p.kind !== "prop").map((p) => ({ x: r.px.x + 32 + p.x, y: r.px.y + p.y, w: p.buf.w, h: p.buf.h })));
+  for (const o of list) {
+    const covered = later(pieces.findIndex((q) => q.id === o.id));
+    for (let y = 0; y < o.buf.h; y++) for (let x = 0; x < o.buf.w; x++) {
+      const i = (y * o.buf.w + x) * 4;
+      if (o.buf.data[i + 3] !== 255) continue;
+      const ax = o.x + x, ay = o.y + y;
+      if (covered.has(ay * inside.w + ax)) continue;
+      opaque++;
+      if (hangs.some((h) => ax >= h.x && ax < h.x + h.w && ay >= h.y && ay < h.y + h.h)) hanging++;
+      const j = (ay * inside.w + ax) * 4;
+      if (inside.data[j] !== o.buf.data[i] || inside.data[j + 1] !== o.buf.data[i + 1] || inside.data[j + 2] !== o.buf.data[i + 2]) differ++;
+    }
+  }
+  result.dresses[id] = { pieces: pieces.length, copies: list.length, opaque, differ, hanging };
 }
-out.count = list.length; out.opaque = opaque; out.same = same;
+out.result = result;
 out.z = [zOf(100, false), zOf(100, true), zOf(99.5, true)];
 """)
-    assert out["count"] > 30
-    # a piece's pixels are the interior's wherever nothing in front of it covers them: most of them, so the copy never shows against the interior
-    assert out["same"] / out["opaque"] > 0.85, out
+    for name, r in out["result"]["dresses"].items():
+        assert r["copies"] > 20 and r["copies"] <= r["pieces"], (name, r)
+        assert r["differ"] == 0, f"{name}: a copy shows against the interior where nothing covers it: {r}"
+    assert out["result"]["dresses"]["carnival"]["hanging"] > 0, "the carnival's hanging pieces lie over some copies (they are in them)"
     assert out["z"] == [200, 201, 199], "a figure on a piece's foot line is over it; one a half pixel above is not"
+
+
+@needs_node
+def test_a_piece_no_figure_can_stand_behind_has_no_copy(tmp_path):
+    out = run_depth(tmp_path, """
+import { paintOccluders } from "@JS@/office/building/paint.js";
+const plan = planBuilding([{ key: "design", desks: 1 }, { key: "eng", desks: 4 }]);
+const all = floorPieces(plan, null), copies = paintOccluders(plan, null);
+out.all = all.length; out.copies = copies.length;
+out.ids = new Set(copies.map((c) => c.id)).size;
+""")
+    assert 0 < out["copies"] < out["all"], "the pieces that stand against a wall, with nothing walkable above them, have no copy"
+    assert out["ids"] == out["copies"]

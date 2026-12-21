@@ -404,6 +404,7 @@ export function createBuildingWorld({ layout, paint, handlers = {}, clock = brow
       const point = at(/** @type {Point} */ (room.at));
       const tab = placeAt(roomTab({ name: room.name, agents: room.agents, waiting: Boolean(room.waiting), opens }), point.x, point.y);
       tab.setAttribute("data-room", room.id);
+      tab.classList.add("wb-scr-03-tab");
       if (opens) {
         tab.addEventListener("pointerenter", (/** @type {any} */ e) => { if (e && e.pointerType === "mouse") { pointed.room = room.id; showMarks(); } });
         tab.addEventListener("pointerleave", () => { if (pointed.room === room.id) { pointed.room = null; showMarks(); } });
@@ -462,7 +463,11 @@ export function createBuildingWorld({ layout, paint, handlers = {}, clock = brow
     }
     const pieces = occluded.map((o) => {
       rescaleArt(/** @type {HTMLCanvasElement} */ (o.el.children[0]), z);
-      return placeAt(o.el, o.x * z, o.y * z);
+      // placed at the art's own scale, not rounded: at the phone's half zoom an odd pixel stays on the art under it
+      placeAt(o.el, 0, 0);
+      o.el.style.setProperty("--wb-x", `${o.x * z}px`);
+      o.el.style.setProperty("--wb-y", `${o.y * z}px`);
+      return o.el;
     });
     cam.replaceChildren(/** @type {HTMLElement} */ (artEl), ...pieces, ...tabs, ...figures, ...notes, ...markers);
     // a redraw drops what the pointer was over (its nodes are new) and keeps what the twin list's focus names; a figure that left drops its mark
