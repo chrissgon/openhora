@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Build an installable Claude Code plugin for one pack.
 
-Usage: python3 adapters/claude-code/build.py [--pack <name>] [--prune] [--dry-run]
+Usage: python3 adapters/claude-code/build.py [--pack <name>] [--hooks standard|minimal] [--prune] [--dry-run]
        python3 adapters/claude-code/build.py --clean [--dry-run]
 
 Creates build/<pack>/ inside this adapter:
@@ -10,15 +10,17 @@ Creates build/<pack>/ inside this adapter:
   shared/references            one symlink into ../../shared, so that a skill's
                                ../../shared/references/<file> resolves by the installed path
   agents/<name>.md             core agents merged with overrides/<name>.yaml
-  hooks                        one symlink into this adapter's hooks/ when hooks/hooks.json exists (the skill
-                               hook, hooks/skill_gate.py); the build writes nothing else for the pack
+  hooks                        one symlink into this adapter's hooks/ when hooks/hooks.json exists and the profile
+                               is standard (the skill hook, hooks/skill_gate.py, and the cost counter,
+                               hooks/cost_counter.py); the build writes nothing else for the pack
+--hooks   the hook profile: standard (default) links hooks/; minimal builds no hooks entry
 
 --prune   after the build, remove the builds of every other pack (install.sh does this: one pack
           is installed at a time, and an old build would keep skills the new pack dropped)
 --clean   remove every build and exit (install.sh --uninstall does this)
 
 The build folder is ignored by git; the adapter tracks no symlinks. Default pack: default.
-Prints one JSON line. Exit codes: 0 ok, 2 usage error (unknown pack or option, a flag without its value).
+Prints one JSON line. Exit codes: 0 ok, 2 usage error (unknown pack, option or hook profile, a flag without its value).
 """
 import json
 import os
@@ -90,11 +92,21 @@ def main(argv):
         print(__doc__)
         return 0
     pack, dry = "default", "--dry-run" in argv
-    known = ("--pack", "--prune", "--clean", "--dry-run")
-    unknown = [a for i, a in enumerate(argv) if a not in known and not (i > 0 and argv[i - 1] == "--pack")]
+    known = ("--pack", "--hooks", "--prune", "--clean", "--dry-run")
+    unknown = [a for i, a in enumerate(argv) if a not in known and not (i > 0 and argv[i - 1] in ("--pack", "--hooks"))]
     if unknown:
         print(f"Error: unknown option {unknown[0]!r}. See --help.", file=sys.stderr)
         return 2
+    profile = "standard"
+    if "--hooks" in argv:
+        i = argv.index("--hooks")
+        if i + 1 >= len(argv):
+            print("Error: --hooks needs a value.", file=sys.stderr)
+            return 2
+        profile = argv[i + 1]
+        if profile not in ("standard", "minimal"):
+            print(f"Error: --hooks takes standard or minimal, not {profile!r}. See --help.", file=sys.stderr)
+            return 2
     if "--clean" in argv:
         removed = remove_builds(os.path.join(HERE, "build"), None, dry)
         if not dry and os.path.isdir(os.path.join(HERE, "build")):
@@ -128,7 +140,7 @@ def main(argv):
         for n in names:
             target = os.path.relpath(os.path.join(CORE_SKILLS, n), os.path.join(out, "skills"))
             os.symlink(target, os.path.join(out, "skills", n))
-        if os.path.isfile(os.path.join(HOOKS, "hooks.json")):
+        if profile == "standard" and os.path.isfile(os.path.join(HOOKS, "hooks.json")):
             os.symlink(os.path.relpath(HOOKS, out), os.path.join(out, "hooks"))
         os.makedirs(os.path.join(out, "shared"))
         os.symlink(os.path.relpath(os.path.join(ROOT, "shared", "references"), os.path.join(out, "shared")),
@@ -136,7 +148,7 @@ def main(argv):
     agents = build_agents(os.path.join(out, "agents"), dry)
     pruned = remove_builds(build_root, pack, dry) if "--prune" in argv else []
     print(json.dumps({"dry_run": dry, "pack": pack, "output": os.path.relpath(out, ROOT), "skills": len(names),
-                      "shared": ["references"], "agents": agents, "pruned": pruned}))
+                      "shared": ["references"], "agents": agents, "pruned": pruned, "hooks": profile}))
     return 0
 
 

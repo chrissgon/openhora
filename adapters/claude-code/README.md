@@ -55,6 +55,12 @@ WB="$PWD" S="$(mktemp -d)" OUT="$(mktemp -d)" && mkdir -p "$S/home" "$S/proj" \
 - **Lab runs never run it.** `run-prompt.sh` loads no plugin, so the eval runs and the agents-dir adapter have no hook.
 - **Other hooks.** When `origin/dlg/integration`'s `hooks/hooks.json` lands, its entries are merged into this file.
 
+## Hook profiles and the cost counter
+
+`install.sh --hooks standard|minimal` (and `build.py --hooks`) picks the hook profile. `standard`, the default, links `hooks/` into the build: the skill gate above and the cost counter. `minimal` installs no hook (no skill gate either). `strict` does not exist yet.
+
+`hooks/cost_counter.py` runs on `Stop`. For each session it writes `<project>/.workbench-local/costs/<session_id>.json`: the tokens and the cost so far by model and by skill, and the calls and result characters by tool, priced from `runtime/prices.json` of the checkout (a model with no price is counted in tokens and listed in `cost_unknown`). It writes only when the project holds `docs/workbench/state.md` or a `.workbench-local/` folder, and it creates `costs/.gitignore` holding `*`. The file holds no text of the transcript: only model ids, skill names, tool names and numbers. Skill attribution is by the skill loaded most recently before a message. The hook prints nothing and always exits 0.
+
 ## What lives here and nowhere else
 
 - `plugin.json`: the manifest source, copied into every build. It names no `agents` path: the build's `agents/` folder is the default place.
@@ -62,7 +68,7 @@ WB="$PWD" S="$(mktemp -d)" OUT="$(mktemp -d)" && mkdir -p "$S/home" "$S/proj" \
 - `run-text.sh`, `run_text.py`, `text_probe_stub.py`: the text runner and its probe ("Text runs", below); `adapter.json` lists them as `text_files`.
 - `listing_budget.py`: the skill-listing budget of a pack, written into a settings file or printed (above); `installed/`, git-ignored, holds its record of what it wrote.
 - `connectors.json` (when needed): which requirement classes this harness satisfies through connectors, read by `scripts/doctor.py --harness claude-code`.
-- `hooks/`: the skill hook and its `hooks.json` ("The skill hook", above), linked into every build.
+- `hooks/`: the skill hook, the cost counter and their `hooks.json` ("The skill hook" and "Hook profiles", above), linked into every `standard` build.
 
 ## Limitations
 

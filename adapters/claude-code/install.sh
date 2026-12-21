@@ -2,13 +2,14 @@
 # Install openhora into Claude Code as a plugin.
 #
 # Usage: bash adapters/claude-code/install.sh [--pack <name>] [--dry-run] [--uninstall]
-#          [--listing-budget print|write|skip] [--project <dir>] [--settings-scope project|local|user]
+#          [--hooks standard|minimal] [--listing-budget print|write|skip] [--project <dir>] [--settings-scope project|local|user]
 #
 # Builds build/<pack>/ (a plugin folder with symlinked skills, the shared references beside them
 # and generated agents), then symlinks it to ~/.claude/skills/openhora (CLAUDE_SKILLS_DIR
 # replaces ~/.claude/skills). Claude Code loads any folder under a skills directory that contains
 # .claude-plugin/plugin.json as a plugin on the next session.
 # Default pack: default (every area except optional ones). See packs/README.md.
+# --hooks standard (the default) installs the skill gate and the cost counter; minimal installs no hook.
 # One pack is installed at a time: an install removes the builds of other packs, --uninstall
 # removes the link and every build. A pack that selects no skill is reported and changes nothing.
 # When the linked folder is not picked up, load the build for one session instead:
@@ -29,17 +30,18 @@ ROOT="$(cd "$HERE/../.." && pwd)"
 SKILLS_HOME="${CLAUDE_SKILLS_DIR:-$HOME/.claude/skills}"
 TARGET="$SKILLS_HOME/openhora"
 BUDGET="$HERE/listing_budget.py"
-PACK="default" DRY=0 UNINSTALL=0 BUDGET_MODE="write" SCOPE="" PROJECT=""
+PACK="default" HOOKS="standard" DRY=0 UNINSTALL=0 BUDGET_MODE="write" SCOPE="" PROJECT=""
 need() { [[ $# -ge 2 ]] || { echo "Error: $1 needs a value. See --help." >&2; exit 2; }; }
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --pack) need "$@"; PACK="$2"; shift 2 ;;
+    --hooks) need "$@"; HOOKS="$2"; shift 2 ;;
     --dry-run) DRY=1; shift ;;
     --uninstall) UNINSTALL=1; shift ;;
     --listing-budget) need "$@"; BUDGET_MODE="$2"; shift 2 ;;
     --settings-scope) need "$@"; SCOPE="$2"; shift 2 ;;
     --project) need "$@"; PROJECT="$2"; shift 2 ;;
-    --help|-h) sed -n '2,25p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    --help|-h) sed -n '2,26p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "Error: unknown option '$1'. See --help." >&2; exit 2 ;;
   esac
 done
@@ -47,6 +49,7 @@ if [[ -z "$SCOPE" ]]; then
   if [[ -n "$PROJECT" ]]; then SCOPE="project"; else SCOPE="user"; fi
 fi
 case "$BUDGET_MODE" in print|write|skip) ;; *) echo "Error: --listing-budget takes print, write or skip. See --help." >&2; exit 2 ;; esac
+case "$HOOKS" in standard|minimal) ;; *) echo "Error: --hooks takes standard or minimal. See --help." >&2; exit 2 ;; esac
 case "$SCOPE" in project|local|user) ;; *) echo "Error: --settings-scope takes project, local or user. See --help." >&2; exit 2 ;; esac
 if [[ $BUDGET_MODE == write && $SCOPE != user && -z "$PROJECT" ]]; then
   echo "Error: --listing-budget write needs --project <dir> (or --settings-scope user). See --help." >&2; exit 2
@@ -101,7 +104,7 @@ budget() {
   python3 "$BUDGET" "${args[@]}"
 }
 if [[ $DRY -eq 1 ]]; then
-  python3 "$HERE/build.py" --pack "$PACK" --prune --dry-run
+  python3 "$HERE/build.py" --pack "$PACK" --hooks "$HOOKS" --prune --dry-run
   b="$(budget)" || exit $?
   [[ -n "$b" ]] && budget_arg=("listing_budget:=$b")
   emit "would_link=$TARGET" "to=$BUILD" ${budget_arg[@]+"${budget_arg[@]}"}; exit 0
@@ -112,7 +115,7 @@ fi
 # Before the build, so that a settings file it refuses leaves everything as it was.
 b="$(budget)" || exit $?
 [[ -n "$b" ]] && budget_arg=("listing_budget:=$b")
-python3 "$HERE/build.py" --pack "$PACK" --prune >/dev/null
+python3 "$HERE/build.py" --pack "$PACK" --hooks "$HOOKS" --prune >/dev/null
 mkdir -p "$(dirname "$TARGET")"
 ln -sfn "$BUILD" "$TARGET"
 emit "linked=$TARGET" "to=$BUILD" "pack=$PACK" \
