@@ -16,6 +16,8 @@
 // What stays real: the read of the token file (`api.tokenFile`, never in this table), and since API-B1 every read, `versions` included, and every gap:
 // they send their real request; a 401 is the page's 401, so the entry gate comes back as with any real read.
 // Since API-B1 every read and every gap answers from the service; the lines left are the writes (D-api's batches B2..B6 delete them).
+// Since API-B2 the writes that change one local file or row with no model (instructions, profiles, a source's description, a verdict, forgetting
+// and restoring a reminder, pausing and cancelling a routine, saving a flow) go to the service too.
 //
 // Every mock off at once: a test sets OPENHORA_MOCKS=off in its process's environment (or the global OPENHORA_MOCKS to "off") before it imports
 // `api.js`; the runtime's tests do, so the tests of the real routes keep proving the real requests. Nothing a page, a URL or a stored value holds
@@ -69,27 +71,16 @@ export const MOCKS = {
   release: WORLD,
   approve: WORLD,
   reject: WORLD,
-  flowSave: WORLD,
   routineCreate: WORLD,
   routineChange: WORLD,
   routineApprove: WORLD,
-  routinePause: WORLD,
   routineResume: WORLD,
-  routineCancel: WORLD,
-  instructionsSet: WORLD,
-  instructionsAdd: WORLD,
-  profileSet: WORLD,
-  profileAccept: WORLD,
-  profileReject: WORLD,
   sourceAdd: WORLD,
   sourceImport: WORLD,
   sourceRefresh: WORLD,
-  sourceDescribe: WORLD,
   attachmentAdd: WORLD,
   attachmentDiscard: WORLD,
   remind: WORLD,
-  reminderForget: WORLD,
-  reminderRestore: WORLD,
   request: WORLD,
   route: WORLD,
   stageFile: WORLD,
@@ -98,7 +89,6 @@ export const MOCKS = {
   retry: WORLD,
   goAhead: WORLD,
   handOver: WORLD,
-  verdict: WORLD,
   setMode: WORLD,
   setModel: WORLD,
   giveConsent: WORLD,

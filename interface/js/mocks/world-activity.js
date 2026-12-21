@@ -89,6 +89,7 @@ function beatOf(ctx, P, cycle, beat, projects) {
   const run = find(P.runs, base + 1);
   const item = P.pending.find((p) => p.id === base + 1 && isDriven(P, "pending", p.id)) || null;
 
+  // Old rows are pruned at a cycle's first beat only: a catch-up that skips that beat leaves them until the next cycle's beat 0, so the rows stay bounded (WP-12 review).
   if (beat === 0) {
     dropOld(P, cycle, projects);
     P.tasks.push(taskRow(ctx, { id: base, title, text: title, state: "planned" }));
@@ -185,6 +186,7 @@ function beatOf(ctx, P, cycle, beat, projects) {
  * The driver of one world. `play(ctx, state, touch)` plays the beats due at `ctx.now()`, at most CATCH_UP of them; `reset()` forgets the origin
  * (the next play starts at beat 0); `set(on)` turns it on or off; `on` says whether it plays at all.
  * Beat b is due once a full beat has passed since the origin, so the first answer moves nothing.
+ * A beat that throws turns the driver off: the world keeps answering.
  * @param {{ on?: boolean }} [options]
  */
 export function createActivity({ on = true } = {}) {
@@ -204,12 +206,16 @@ export function createActivity({ on = true } = {}) {
       const from = Math.max(done + 1, due - CATCH_UP + 1);
       const keys = Object.keys(state.projects);
       if (keys.length === 0) return;
-      for (let b = from; b <= due; b += 1) {
-        const cycle = Math.floor(b / BEATS);
-        const beat = b % BEATS;
-        const P = state.projects[keys[cycle % keys.length]];
-        if (beatOf(ctx, P, cycle, beat, keys.length)) touch(P);
-        done = b;
+      try {
+        for (let b = from; b <= due; b += 1) {
+          const cycle = Math.floor(b / BEATS);
+          const beat = b % BEATS;
+          const P = state.projects[keys[cycle % keys.length]];
+          if (beatOf(ctx, P, cycle, beat, keys.length)) touch(P);
+          done = b;
+        }
+      } catch {
+        playing = false;
       }
     },
     reset() {

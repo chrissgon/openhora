@@ -177,6 +177,50 @@ out.ids = d.projects[A].tasks.filter((t) => t.id >= 9000).map((t) => t.id);
 
 
 @needs_node
+def test_the_driven_rows_stay_bounded_over_a_hundred_cycles(tmp_path):
+    body = """
+const BEATS = 8; // world-activity.js:21
+await versions();                              // the origin: nothing is due yet
+const count = (d) => Object.fromEntries(Object.entries(d.projects).map(([k, P]) => [k, {
+  tasks: P.tasks.filter((x) => x.id >= 9000).length, runs: P.runs.filter((x) => x.id >= 9000).length,
+  pending: P.pending.filter((x) => x.id >= 9000).length, messages: (P.gap.messages || []).filter((x) => x.id >= 9000).length,
+  chains: (P.gap.chains || []).filter((x) => x.id >= 9000).length, steps: (P.gap.steps || []).filter((x) => x.task >= 9000).length,
+  driven: (P.gap.driven || []).length }]));
+for (let k = 1; k <= 97 * BEATS; k += 1) {
+  T += 6000; await versions();                 // after k steps, beats 0 to k - 1 are played
+  if (k === 49 * BEATS) out.first = count(await snap());    // cycles 0 to 48 complete
+}
+out.second = count(await snap());                            // cycles 0 to 96 complete
+"""
+    got = run_js(tmp_path, body)
+    assert got["first"] == got["second"], "the rows the driver adds do not grow with the cycles"
+    assert any(v > 0 for P in got["first"].values() for v in P.values()), "the driver ran"
+
+
+@needs_node
+def test_a_beat_that_throws_turns_the_driver_off_and_the_world_still_answers(tmp_path):
+    body = """
+const { createActivity, BEAT_MS } = await import(`${JS}/mocks/world-activity.js`);
+const driver = createActivity();
+const bad = new Proxy({}, { get() { throw new Error("a bad row"); } });
+const state = { projects: { x: bad } };
+let touched = 0;
+const ctx = { now: () => T };
+driver.play(ctx, state, () => { touched += 1; });            // the origin
+T += 2 * BEAT_MS;
+try { driver.play(ctx, state, () => { touched += 1; }); out.threw = false; } catch { out.threw = true; }
+out.on = driver.on;
+T += 2 * BEAT_MS;
+driver.play(ctx, state, () => { touched += 1; });
+out.touched = touched;
+out.status = (await versions()).status;
+"""
+    got = run_js(tmp_path, body)
+    assert got["threw"] is False and got["on"] is False and got["touched"] == 0
+    assert got["status"] == 200
+
+
+@needs_node
 def test_the_persons_change_wins(tmp_path):
     body = """
 await versions();
