@@ -190,6 +190,7 @@ def line(mid, inp, cr, out, **extra):
                        "message": dict({"id": mid, "model": "claude-sonnet-5-5", "content": [{"type": "text", "text": "done"}],
                                         "usage": {"input_tokens": inp, "output_tokens": out, "cache_read_input_tokens": cr,
                                                   "cache_creation": {"ephemeral_5m_input_tokens": 7, "ephemeral_1h_input_tokens": 9}}}, **extra)})
+open(os.path.join(os.environ["HOME"], "tmpdir.txt"), "w").write(os.environ.get("TMPDIR", ""))
 open(os.path.join(d, sid + ".jsonl"), "a").write(line("m1", 3, 100, 1) + "\n" + line("m1", 3, 100, 40) + "\n" + line("m2", 1, 500, 20) + "\n")
 open(os.path.join(d, sid, "subagents", "agent-1.jsonl"), "w").write(line("s1", 10, 20, 30) + "\n")
 os.makedirs(os.path.join(os.getcwd(), ".workbench-local", "costs"), exist_ok=True)
@@ -236,6 +237,9 @@ def test_a_stub_round_with_a_fixed_work_folder(tmp_path, monkeypatch, stub_cli):
     assert line["first_prompt_tokens"] == 119
     assert line["subagent_tokens"] == 10 + 20 + 30 + 7 + 9 and line["orchestrator_load_chars"] == 0
     assert line["cost_file_usd"] == 0.5 and line["status"] == "ok"
+    assert "synced_skills" not in line and line["synced_skills_count"] == 0 and len(line["synced_skills_sha256"]) == 64
+    # f1 is not a fixture with a tmp folder of its own: under --fixed-work every fixture gets one, and TMPDIR points at it
+    assert (work / "home" / "tmpdir.txt").read_text() == str(Path(os.path.realpath(fixed)) / "tmp") and (work / "tmp").is_dir()
     ok = subprocess.run([sys.executable, str(ROUNDS), "validate", "--file", str(out / "rounds.jsonl")], capture_output=True, text=True)
     assert ok.returncode == 0, ok.stderr
     # a second invocation of the same label runs only the cell that is not done; the folders are reset first
@@ -324,6 +328,10 @@ def result_line(tid, body):
     return {"type": "user", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": tid, "content": body}]}}
 
 
+def meta_line(source, body):
+    return {"type": "user", "isMeta": True, "sourceToolUseID": source, "message": {"role": "user", "content": body}}
+
+
 def run_facts(tmp_path, lines):
     path = tmp_path / "s.jsonl"
     path.write_text("\n".join(json.dumps(l) for l in lines) + "\n")
@@ -337,10 +345,18 @@ def test_first_call_split_counts_one_message_once_with_the_largest_values(tmp_pa
     first_b = amsg("m1", "2026-12-20T10:00:02Z", 3, 100, 7, 9, 40, [{"type": "tool_use", "id": "t1", "name": "Skill",
                                                                       "input": {"skill": "openhora:core-orchestrator"}}])
     second = amsg("m2", "2026-12-20T10:00:03Z", 1, 5000, 0, 0, 20)
-    f = run_facts(tmp_path, [first_a, first_b, result_line("t1", "x" * 1234), second])
+    # the real shape: the tool result of a Skill call is a launch message; the skill's text is the next user line (isMeta)
+    f = run_facts(tmp_path, [first_a, first_b, result_line("t1", "Launching skill: core-orchestrator"),
+                             meta_line("t1", "x" * 1234), second])
     assert (f["first_input"], f["first_cache_read"], f["first_cache_write_5m"], f["first_cache_write_1h"]) == (3, 100, 7, 9)
     assert f["first_prompt_tokens"] == 119 and f["main_messages"] == 2
-    assert f["orchestrator_loaded"] is True and f["orchestrator_load_chars"] == 1234
+    assert f["orchestrator_loaded"] is True and f["orchestrator_load_chars"] == 1234 and f["orchestrator_load_kind"] == "skill"
+    # the meta line may hold a list of text blocks; a meta line of another call is not counted
+    f = run_facts(tmp_path, [first_a, first_b, result_line("t1", "Launching skill: core-orchestrator"),
+                             meta_line("t9", "q" * 50), meta_line("t1", [{"type": "text", "text": "a" * 30}, {"type": "text", "text": "b" * 5}])])
+    assert f["orchestrator_load_chars"] == 36 and f["orchestrator_load_kind"] == "skill"
+    f = run_facts(tmp_path, [first_a, first_b, result_line("t1", "Launching skill: core-orchestrator")])
+    assert f["orchestrator_loaded"] is True and f["orchestrator_load_chars"] == 0  # no text line: nothing is guessed
 
 
 def test_orchestrator_load_chars_for_a_read_and_for_no_load(tmp_path):
@@ -350,11 +366,11 @@ def test_orchestrator_load_chars_for_a_read_and_for_no_load(tmp_path):
         {"type": "tool_use", "id": "t2", "name": "Skill", "input": {"skill": "core-orchestrator"}}])
     f = run_facts(tmp_path, [read, result_line("r1", [{"type": "text", "text": "a" * 40}, {"type": "text", "text": "b" * 10}]),
                              again, result_line("t2", "y" * 999)])
-    assert f["orchestrator_load_chars"] == 51  # the first load only (two text parts joined by a newline)
+    assert f["orchestrator_load_chars"] == 51 and f["orchestrator_load_kind"] == "read"  # the first load only
     other = amsg("m1", "2026-12-20T10:00:01Z", 1, 2, 3, 4, 5, [
         {"type": "tool_use", "id": "r1", "name": "Read", "input": {"file_path": "/x/README.md"}}])
     f = run_facts(tmp_path, [other, result_line("r1", "z" * 70)])
-    assert f["orchestrator_loaded"] is False and f["orchestrator_load_chars"] == 0
+    assert f["orchestrator_loaded"] is False and f["orchestrator_load_chars"] == 0 and f["orchestrator_load_kind"] is None
     f = run_facts(tmp_path, [{"type": "user", "message": {"role": "user", "content": "hello"}}])
     assert f["first_input"] == f["first_cache_read"] == f["first_cache_write_5m"] == f["first_cache_write_1h"] == 0
 
@@ -472,7 +488,8 @@ def run_keep(tmp_path, lines, label="item3", base="base", rules=None):
 def test_keep_rules_file_has_the_acceptance_values():
     rules = json.loads(RULES.read_text())
     assert rules["generic"] == {"cost_margin_usd": 0.01, "level_line_misses_allowed": 1, "card_fixture": "f4",
-                                "card_min_rounds": 2, "review_min_rounds": 2}
+                                "min_share": [2, 3]}
+    assert rules["metrics"]["item3"]["review_only"] is True and rules["metrics"]["item6"]["min_rounds"] == 2
     assert rules["metrics"]["item2"] == {"field": "first_prompt_tokens", "rule": "mean_drop_at_least", "value": 5000}
     assert rules["metrics"]["item5"]["rule"] == "all_within_share_of_cost" and rules["metrics"]["item6"]["value"] == 0.10
     assert rules["review_labels"] == ["item3", "item6", "orch"]
@@ -494,13 +511,17 @@ def test_keep_true_when_every_check_passes(tmp_path):
     ("level_line", dict(level_line=None)),
     ("denials", dict(denials=2)),
     ("cost", dict(cost_usd=0.52)),
-    ("review", dict(review_starts=0)),
     ("card", dict(card_shown=False)),
 ])
 def test_keep_false_for_each_failing_generic_check(tmp_path, name, change):
     r = json.loads(run_keep(tmp_path, keep_lines(**change)).stdout)
     assert r["checks"][name]["pass"] is False and r["keep"] is False
     assert [k for k, c in r["checks"].items() if not c["pass"]] == [name]
+
+
+def test_keep_review_check_fails_when_the_reviewer_did_not_start_once(tmp_path):
+    r = json.loads(run_keep(tmp_path, keep_lines("orch", review_starts=0), label="orch").stdout)
+    assert r["checks"]["review"]["pass"] is False and r["keep"] is False
 
 
 def test_keep_tolerances(tmp_path):
@@ -552,3 +573,206 @@ def test_keep_bad_input_exits_2(tmp_path):
     assert run_keep(tmp_path, only_a).returncode == 2
     p = run_keep(tmp_path, lines, base="other")
     assert p.returncode == 2 and "other" in p.stderr
+
+
+# ------------------------------------------------------------------ review round: keep, cache state, versions
+
+def test_keep_cost_reads_rounds_2_and_later_and_reports_round_1(tmp_path):
+    lines = keep_lines()
+    for l in lines:
+        if l["label"] == "item3" and l["round"] == 1:
+            l["cost_usd"] = 5.0  # a cold cache in round 1 of the item must not decide the cost check
+    r = json.loads(run_keep(tmp_path, lines).stdout)
+    c = r["checks"]["cost"]
+    assert c["pass"] is True and c["item"] == 0.5 and c["round1"]["item"] == 5.0 and c["round1"]["base"] == 0.5
+    lines = keep_lines()
+    for l in lines:
+        if l["label"] == "item3" and l["round"] == 3 and l["fixture"] == "f4":
+            l["cost_usd"] = 0.9
+    assert json.loads(run_keep(tmp_path, lines).stdout)["checks"]["cost"]["pass"] is False
+    only_round_1 = [l for l in keep_lines() if l["fixture"] == "f1"]
+    assert run_keep(tmp_path, only_round_1).returncode == 2
+
+
+def test_keep_card_and_review_thresholds_scale_with_the_rounds(tmp_path):
+    def five(**item):
+        out = []
+        for label in ("base", "item3"):
+            for n in range(1, 6):
+                over = dict(fixture="f4", round=n, label=label, card_shown=True, review_starts=1, subagent_tokens=9000,
+                            stopped=False, level_line="standard")
+                if label == "item3":
+                    over.update(subagent_tokens=5000)
+                    over.update({k: (v(n) if callable(v) else v) for k, v in item.items()})
+                out.append(line2(**over))
+        return out
+    ok = json.loads(run_keep(tmp_path, five(card_shown=lambda n: n <= 4)).stdout)  # 4 of 5 is at least two thirds (4)
+    assert ok["checks"]["card"]["pass"] is True and ok["keep"] is True
+    bad = json.loads(run_keep(tmp_path, five(card_shown=lambda n: n <= 3)).stdout)  # 3 of 5 is under 4
+    assert bad["checks"]["card"]["pass"] is False
+    bad = json.loads(run_keep(tmp_path, five(review_starts=lambda n: 1 if n <= 3 else 2)).stdout)
+    assert bad["checks"]["review"]["pass"] is False
+
+
+def test_keep_exits_2_when_the_lines_are_not_comparable(tmp_path):
+    for change in (dict(commit="ffffffffffff"), dict(adapter_version="1.0.0"), dict(requested_model="claude-haiku-5-5"),
+                   dict(synced_skills_sha256="b" * 64)):
+        lines = keep_lines()
+        for l in lines:
+            if l["label"] == "item3" and l["round"] == 1 and l["fixture"] == "f1":
+                l.update(change)
+        p = run_keep(tmp_path, lines)
+        assert p.returncode == 2, change
+    lines = keep_lines()  # the item lines hold two commits
+    next(l for l in lines if l["label"] == "item3" and l["round"] == 2)["commit"] = "ffffffffffff"
+    assert run_keep(tmp_path, lines).returncode == 2
+    lines = keep_lines()  # the base differs from the item in one value, for every line
+    for l in lines:
+        if l["label"] == "base":
+            l["adapter_version"] = "1.0.0"
+    p = run_keep(tmp_path, lines)
+    assert p.returncode == 2 and "adapter_version" in p.stderr
+
+
+def test_keep_item3_and_item6_read_only_rounds_with_a_review_and_need_two_each_side(tmp_path):
+    lines = keep_lines()  # the f4 rounds without a reviewer carry a big subagent cost: they must not count
+    for l in lines:
+        if l["label"] == "item3" and l["fixture"] == "f4":
+            l.update(review_starts=0, subagent_tokens=99999)
+    p = run_keep(tmp_path, lines)
+    assert p.returncode == 2 and "at least 2" in p.stderr  # only f1 round 1 is usable: one round on the item side
+    lines = keep_lines()
+    for l in lines:
+        if l["label"] == "item3" and l["fixture"] == "f4" and l["round"] == 3:
+            l.update(review_starts=0, subagent_tokens=99999)
+    r = json.loads(run_keep(tmp_path, lines).stdout)
+    assert r["metric"]["item"] == 5000 and r["metric"]["pass"] is True
+    lines = keep_lines("item6")
+    for l in lines:
+        if l["label"] == "item6":
+            l["subagent_cost_usd"] = 0.5 if l["fixture"] == "f1" else None
+    assert run_keep(tmp_path, lines, label="item6").returncode == 2  # one round with a cost on the item side
+
+
+def test_keep_orch_refuses_a_mix_of_load_kinds(tmp_path):
+    lines = keep_lines("orch", orchestrator_load_kind="skill")
+    for l in lines:
+        if l["label"] == "base":
+            l["orchestrator_load_kind"] = "skill"
+    assert run_keep(tmp_path, lines, label="orch").returncode == 0
+    for l in lines:
+        if l["label"] == "base":
+            l["orchestrator_load_kind"] = "read"
+    p = run_keep(tmp_path, lines, label="orch")
+    assert p.returncode == 2 and "more than one way" in p.stderr
+
+
+def test_load_kind_and_synced_fields_validate():
+    rm = rounds_mod()
+    assert rm.check(line2(orchestrator_load_kind="skill", synced_skills_sha256="c" * 64, synced_skills_count=3)) == []
+    assert rm.check(line2(orchestrator_load_kind=None)) == []
+    assert rm.check(line2(orchestrator_load_kind="meta")) and rm.check(line2(synced_skills_sha256="xyz")) and rm.check(line2(synced_skills_count=-1))
+    assert rm.check(line2(synced_skills=["pdf"])) == []  # old lines keep validating
+    mod = runner()
+    assert mod.synced_hash(["b", "a"]) == mod.synced_hash(["a", "b"]) and len(mod.synced_hash([])) == 64
+
+
+# ------------------------------------------------------------------ review round: the runner
+
+def test_a_refused_line_stops_the_run(tmp_path, monkeypatch, stub_cli):
+    mod = runner()
+    real = mod.sh
+    def fake(cmd, **kw):
+        if len(cmd) > 2 and cmd[1] == mod.ROUNDS and cmd[2] == "append":
+            return subprocess.CompletedProcess(cmd, 2, "", "refused")
+        return real(cmd, **kw)
+    mod.sh = fake
+    out = tmp_path / "out"
+    code = run_main(mod, ["--stage", "2", "--label", "gate", "--arms", "A", "--fixtures", "f1", "--rounds", "1,2", "--jobs", "1",
+                          "--model", "claude-sonnet-5-5", "--cap-usd", "6", "--out", str(out)], monkeypatch)
+    assert code == 1 and (out / "work/gate-A-f1-1").is_dir() and not (out / "work/gate-A-f1-2").exists()
+
+
+def test_baseline_commit_ignores_signing_and_a_failed_commit_stops_the_setup(tmp_path, monkeypatch):
+    gitconfig = tmp_path / "gitconfig"
+    gitconfig.write_text("[commit]\n\tgpgsign = true\n[gpg]\n\tprogram = /nonexistent/gpg\n")
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(gitconfig))
+    mod = runner()
+    work, _, _ = mod.setup_round(str(tmp_path / "r1"), "f1", "A")
+    assert subprocess.run(["git", "-C", work, "rev-parse", "HEAD"], capture_output=True).returncode == 0
+    real = mod.sh
+    mod.sh = lambda cmd, **kw: subprocess.CompletedProcess(cmd, 1, "", "hook said no") if "commit" in cmd else real(cmd, **kw)
+    with pytest.raises(RuntimeError, match="baseline commit failed"):
+        mod.setup_round(str(tmp_path / "r2"), "f1", "A")
+
+
+def test_option_names_in_help_are_matched_exactly(tmp_path):
+    repo, _, _ = make_repo(tmp_path, build_help="usage: build.py [--pack NAME] [--listing-mode short|full]")
+    mod = runner()
+    mod.REPO = str(repo)
+    with pytest.raises(ValueError, match="--listing"):  # --listing is only a prefix of --listing-mode
+        mod.build_private_workbench(str(tmp_path / "o"), "HEAD", ["--listing", "short"])
+    root, _ = mod.build_private_workbench(str(tmp_path / "o2"), "HEAD", ["--listing-mode=short"])
+    assert Path(root).is_dir()
+
+
+def test_resume_of_a_label_with_another_commit_or_build_is_refused(tmp_path):
+    out = tmp_path / "out"
+    out.mkdir()
+    (out / "rounds.jsonl").write_text(json.dumps(line2(arm="A", commit="0123456789ab", build_args=[])) + "\n")
+    head = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "--short=12", "HEAD"], capture_output=True, text=True).stdout.strip()
+    assert head != "0123456789ab"
+    r = subprocess.run([sys.executable, str(RUNNER), "--stage", "2", "--label", "base", "--arms", "A", "--fixtures", "f1", "--rounds", "1",
+                        "--out", str(out), "--model", "claude-sonnet-5-5"], capture_output=True, text=True, env=_env())
+    assert r.returncode == 2 and "use another label" in r.stderr
+    (out / "rounds.jsonl").write_text(json.dumps(line2(arm="A", commit=head, build_args=["--listing", "short"])) + "\n")
+    r = subprocess.run([sys.executable, str(RUNNER), "--stage", "2", "--label", "base", "--arms", "A", "--fixtures", "f1", "--rounds", "1",
+                        "--out", str(out), "--model", "claude-sonnet-5-5"], capture_output=True, text=True, env=_env())
+    assert r.returncode == 2 and "use another label" in r.stderr
+
+
+def test_extend_split_dry_run_and_container_refusals(tmp_path):
+    base = [sys.executable, str(RUNNER), "--arms", "A", "--fixtures", "f1", "--out", str(tmp_path / "o")]
+    r = subprocess.run(base + ["--stage", "2", "--label", "base", "--extend-split", "--model", "claude-sonnet-5-5"],
+                       capture_output=True, text=True, env=_env())
+    assert r.returncode == 2 and "--extend-split" in r.stderr
+    (tmp_path / "o").mkdir()
+    (tmp_path / "o/rounds.jsonl").write_text("")
+    r = subprocess.run(base + ["--rounds", "1", "--dry-run-setup"], capture_output=True, text=True, env=_env())
+    assert r.returncode == 2 and "rounds.jsonl exists" in r.stderr
+
+
+def test_fixed_work_and_out_must_not_contain_one_another(tmp_path, monkeypatch, capsys):
+    mod = runner()
+    mod.temp_roots = lambda: []
+    for n, (out, fixed) in enumerate(((tmp_path / "t1" / "a" / "out", tmp_path / "t1" / "a" / "out" / "in" / "x"),
+                                      (tmp_path / "t2" / "a" / "b" / "out", tmp_path / "t2" / "a" / "b"))):
+        monkeypatch.setattr(sys, "argv", ["run_round.py", "--arms", "A", "--fixtures", "f1", "--rounds", "1", "--jobs", "1",
+                                          "--fixed-work", str(fixed), "--out", str(out), "--dry-run-setup"])
+        fixed.mkdir(parents=True, exist_ok=True)
+        (fixed / ".eff-fixed-work").write_text("")  # a valid fixed folder, so that only the containment is in question
+        with pytest.raises(SystemExit) as e:
+            mod.main()
+        assert e.value.code == 2 and "contain one another" in capsys.readouterr().err
+
+
+def test_duplicate_fixtures_arms_and_rounds_run_once(tmp_path):
+    r, folders = dry(tmp_path, "--stage", "2", "--label", "dup")
+    assert r.returncode == 0
+    out = tmp_path / "out2"
+    r = subprocess.run([sys.executable, str(RUNNER), "--arms", "A,A", "--fixtures", "f1,f1", "--rounds", "1,1", "--out", str(out),
+                        "--dry-run-setup"], capture_output=True, text=True, env=_env())
+    assert r.returncode == 0, r.stderr
+    assert list(json.loads(r.stdout)) == ["A-f1-1"]
+
+
+def test_arm_e_dry_run_with_a_plugin_ref_against_the_real_repository(tmp_path):
+    head = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+    out = tmp_path / "out"
+    r = subprocess.run([sys.executable, str(RUNNER), "--stage", "2", "--label", "base", "--arms", "E", "--fixtures", "f1", "--rounds", "1",
+                        "--plugin-ref", head, "--out", str(out), "--dry-run-setup"], capture_output=True, text=True, env=_env())
+    assert r.returncode == 0, r.stderr
+    folders = json.loads(r.stdout)
+    assert list(folders) == ["base-E-f1-1", "workbench"]
+    assert (Path(folders["workbench"]) / "adapters/claude-code/build/default").is_dir()
+    assert "<!-- workbench:start -->" in (Path(folders["base-E-f1-1"]["work"]) / "AGENTS.md").read_text(encoding="utf-8")

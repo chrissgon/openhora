@@ -250,6 +250,12 @@ New fields of a line: `label`, `first_input`, `first_cache_read`, `first_cache_w
 
 The keep rule of one item is computed, never read by eye: `python3 evals/pilots/eff/rounds.py keep --file <rounds.jsonl> --label <item> --base base --rules evals/pilots/eff/keep-rules.json` prints one JSON object with the generic checks (hidden tests, level line, card on f4, denials, cost) and the item's metric; `keep` is true only when all pass. The item's rounds and the base's rounds of each fixture must be equal in number, else the command exits 2. `compare` takes `--num-label` and `--den-label`.
 
+Round 1 of a label does not start from the same cache state as the later rounds: the first session after a build or a new project folder writes the prompt cache, the following ones read it, and the cache the first round meets depends on what ran before it in the shared account. So `keep` reads the cost check on rounds 2 and later only, and reports round 1's cost beside it (`round1`) as information, never as a pass or a fail.
+
+Other rules of `keep`: it exits 2 when the item's lines hold more than one `commit`, or when the item and the base differ in `adapter_version`, `requested_model` or the synced-skills hash (`synced_skills_sha256`; a result line holds a hash and a count, never the names of the account's skills). The item3 and item6 metrics take their means only over rounds with `review_starts >= 1` (and, for item6, a non-null `subagent_cost_usd`), and need at least 2 such rounds on each side. The orch metric exits 2 when the lines mix `orchestrator_load_kind` values (`skill`: the text of the meta line after the `Skill` call, `read`: the result of a `Read`). `subagent_tokens` counts all subagents of the round, the reviewer's and any other. The card and review thresholds are at least two thirds of the item's rounds on f4 (2 of 3, 4 of 5).
+
+Extending an item to 5 rounds (decision D5): run the item's rounds 4 and 5 on that fixture with `--rounds`, and run `base` E rounds 4 and 5 on the same fixture, so `keep` finds equal counts. `--extend-split` is refused at stage 2. A label is one run: `run_round.py` refuses to resume a label whose existing lines hold another `commit` or `build_args`; use a new label. `--dry-run-setup` is refused when `<out>/rounds.jsonl` exists.
+
 Commands (cloud, on a clean checkout of `eff-s2/measure`; the supervisor runs them after the maintainer's yes to the cost):
 
 ```bash

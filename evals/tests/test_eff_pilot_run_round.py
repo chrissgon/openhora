@@ -332,7 +332,7 @@ def test_mixed_out_folder_refused(tmp_path):
     r, _ = _dry_run(tmp_path, "A")
     assert r.returncode == 2 and "claude-sonnet-5-5" in r.stderr
     r, _ = _dry_run(tmp_path, "A", extra=("--model", "claude-sonnet-5-5"))
-    assert r.returncode == 0, r.stderr
+    assert r.returncode == 2 and "already holds rounds" not in r.stderr and "rounds.jsonl exists" in r.stderr  # the model passes; a dry run over a folder with lines is refused
 
 def _folder_with(tmp_path, *lines):
     out = tmp_path / "out"
@@ -346,7 +346,7 @@ def test_folder_accepts_a_line_whose_subagent_out_wrote_the_session(tmp_path):
             "usage": {"claude-haiku-5-5": {"output": 18057}, "claude-sonnet-5-5": {"output": 16579}}}
     _folder_with(tmp_path, line)
     r, _ = _dry_run(tmp_path, "A", extra=("--model", "claude-sonnet-5-5"))
-    assert r.returncode == 0, r.stderr
+    assert r.returncode == 2 and "already holds rounds" not in r.stderr and "rounds.jsonl exists" in r.stderr  # the model passes; a dry run over a folder with lines is refused
     r, _ = _dry_run(tmp_path, "A", extra=("--model", "claude-opus-5-5"))
     assert r.returncode == 2 and "claude-haiku-5-5" in r.stderr
 
@@ -361,7 +361,7 @@ def test_folder_goes_by_requested_model_when_recorded(tmp_path):
     _folder_with(tmp_path, {"requested_model": "claude-sonnet-5-5", "session_model": "claude-haiku-5-5",
                             "usage": {"claude-haiku-5-5": {"output": 9}}})
     r, _ = _dry_run(tmp_path, "A", extra=("--model", "claude-sonnet-5-5"))
-    assert r.returncode == 0, r.stderr
+    assert r.returncode == 2 and "already holds rounds" not in r.stderr and "rounds.jsonl exists" in r.stderr  # the model passes; a dry run over a folder with lines is refused
     r, _ = _dry_run(tmp_path, "A", extra=("--model", "claude-haiku-5-5"))
     assert r.returncode == 2 and "claude-sonnet-5-5" in r.stderr
 

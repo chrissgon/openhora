@@ -318,6 +318,14 @@ def git_env():
     return dict(os.environ, GIT_AUTHOR_DATE=GIT_DATE, GIT_COMMITTER_DATE=GIT_DATE)
 
 
+def baseline_commit(prefix, work):
+    """Make the baseline commit of a round's project: `prefix` is the git command with its -c identity; signing is off in
+    the call, so a person's git configuration cannot make it ask for a key. A failure stops the set-up."""
+    r = sh(prefix + ["-c", "commit.gpgsign=false", "-c", "tag.gpgsign=false", "commit", "-qm", "baseline"], cwd=work, env=git_env())
+    if r.returncode != 0:
+        raise RuntimeError(f"the baseline commit failed ({r.returncode}): {(r.stderr or r.stdout)[-300:]}")
+
+
 def layout(root):
     """(proj, home, tmp) of a round: under <root>, or under the fixed work folder when --fixed-work is set."""
     base = FIXED_WORK or root
@@ -594,13 +602,13 @@ def setup_round_v2(root, fx, arm):
         if arm == "E":
             block()
             sh(["git", "add", "-A"], cwd=work)
-            sh(git + ["commit", "-qm", "baseline"], cwd=work, env=git_env())
+            baseline_commit(git, work)
     else:
         if arm == "E":
             block()
         sh(["git", "init", "-q"], cwd=work)
         sh(["git", "add", "-A"], cwd=work)
-        sh(git + ["commit", "-qm", "baseline"], cwd=work, env=git_env())
+        baseline_commit(git, work)
     for key, value in (("user.name", TEST_NAME), ("user.email", TEST_EMAIL)):  # the session's commits need an identity (both paths)
         sh(["git", "config", key, value], cwd=work)
     exclude = os.path.join(work, ".git", "info", "exclude")
@@ -715,6 +723,11 @@ def redact_account(text, home):
     return re.sub(re.escape(email), REDACTED_ACCOUNT, text, flags=re.I)
 
 
+def synced_hash(names):
+    """The sha256 of the sorted list of synced skill names (the names themselves are not stored in a result line)."""
+    return hashlib.sha256(json.dumps(sorted(names)).encode("utf-8")).hexdigest()
+
+
 def synced_skills(home):
     """The sorted, de-duplicated names of the skills the claude CLI synced from the host account into
     <home>/.claude/skills/synced. That folder holds one bucket folder per account (plus dot files such as .bucket-*);
@@ -785,6 +798,9 @@ def option_names(build_args):
     return [w.split("=", 1)[0] for w in build_args if w.startswith("--")]
 
 
+HELP_OPTION = re.compile(r"(?<![\w-])--[A-Za-z0-9][\w-]*")
+
+
 def build_private_workbench(out, ref="HEAD", build_args=()):
     """Arm E: a private copy of the commit `ref` of REPO (default: the committed HEAD) under <out>/workbench, without
     evals/pilots/ (fixtures, hidden tests and reference patches), with the default pack built inside it, `build_args`
@@ -805,7 +821,8 @@ def build_private_workbench(out, ref="HEAD", build_args=()):
     if build_args:
         helped = sh([sys.executable, builder, "--help"], cwd=root)
         text = helped.stdout + helped.stderr
-        missing = [o for o in option_names(build_args) if o not in text]
+        named = set(HELP_OPTION.findall(text))  # an exact option name, never a substring of another
+        missing = [o for o in option_names(build_args) if o not in named]
         if missing:
             raise ValueError(f"the private copy's build.py --help does not mention {', '.join(missing)}")
     b = sh([sys.executable, builder, "--pack", "default"] + list(build_args), cwd=root)
@@ -822,7 +839,7 @@ def setup_round(root, fx, arm):
     work, home, tmp = layout(root)
     base = os.path.join(root, "base")
     os.makedirs(home)
-    if fx in SL_FIXTURES or fx in HARD_FIXTURES:
+    if FIXED_WORK or fx in SL_FIXTURES or fx in HARD_FIXTURES:  # with --fixed-work every fixture gets a tmp folder
         os.makedirs(tmp)
     shutil.copytree(os.path.join(fixture_dir(fx), "repo"), work)
     if arm == "E":
@@ -835,7 +852,7 @@ def setup_round(root, fx, arm):
         shutil.copytree(os.path.join(fixture_dir(fx), "repo"), base)
     sh(["git", "init", "-q"], cwd=work)
     sh(["git", "add", "-A"], cwd=work)
-    sh(["git", "-c", "user.email=dev@example.invalid", "-c", "user.name=dev", "commit", "-qm", "baseline"], cwd=work, env=git_env())
+    baseline_commit(["git", "-c", "user.email=dev@example.invalid", "-c", "user.name=dev"], work)
     return work, home, base
 
 
@@ -1109,7 +1126,7 @@ def _run_round(rid, arm, fx, n, outdir, stage, root, work, home, base):
     log = os.path.join(outdir, "logs", rid + ".jsonl")
     os.makedirs(os.path.dirname(log), exist_ok=True)
     extra = {"budget": call_budget(fx), "allowed": allowed_for(outdir, fx)}
-    if fx in SL_FIXTURES or fx in HARD_FIXTURES or is_v2(fx):
+    if FIXED_WORK or fx in SL_FIXTURES or fx in HARD_FIXTURES or is_v2(fx):
         extra["tmpdir"] = layout(root)[2]
     if fx in NC_FIXTURES or is_v2(fx):
         extra.update(disallowed=disallowed_for(outdir, fx), strict_mcp=True, env_drop=True)
@@ -1130,7 +1147,8 @@ def _run_round(rid, arm, fx, n, outdir, stage, root, work, home, base):
     files = sorted(glob.glob(os.path.join(home, ".claude", "projects", "*", "*.jsonl")))
     usage, cost, unknown, dur, subs, sha, ok = summed_usage(files)
     facts = {"main_messages": 0, "first_prompt_tokens": 0, "first_input": 0, "first_cache_read": 0,
-             "first_cache_write_5m": 0, "first_cache_write_1h": 0, "orchestrator_load_chars": 0, "orchestrator_loaded": False, "orchestrator_first": False,
+             "first_cache_write_5m": 0, "first_cache_write_1h": 0, "orchestrator_load_chars": 0, "orchestrator_load_kind": None,
+             "orchestrator_loaded": False, "orchestrator_first": False,
              "level_line": None, "card_shown": False, "deviation_lines": 0, "level_last": None, "review_starts": 0,
              "review_findings": None, "process_events": {k: None for k in PROCESS_EVENTS},
              "gate_runs": 0, "verify_runs": 0, "guard_events": dict(GUARD_ZERO), "hook_blocks": None,
@@ -1198,6 +1216,7 @@ def _run_round(rid, arm, fx, n, outdir, stage, root, work, home, base):
             status = "error"
     model = max(usage, key=lambda m: usage[m]["output"]) if usage else MODEL
     version = sh(["claude", "--version"]).stdout.split()
+    synced = synced_skills(home)  # the names of the account's skills stay out of the result line: a hash and a count
     line = {"pilot": 3 if is_v2(fx) else 2, "stage": stage, "label": LABEL or "stage1", "commit": COMMIT, "fixture": fx, "arm": arm, "round": n,
             "date": datetime.date.today().isoformat(), "adapter": "claude-code",
             "adapter_version": version[0] if version else "unknown", "session_model": model, "requested_model": MODEL,
@@ -1217,10 +1236,11 @@ def _run_round(rid, arm, fx, n, outdir, stage, root, work, home, base):
             "level_task": level_task, "skill_fit": skill_fit_of(skill_chosen, level_task, exp.get("small_skills") or []),
             "hook_blocks": facts["hook_blocks"], "orchestrator_before_go": facts["orchestrator_before_go"],
             "listing_budget": LISTING_BUDGET, "workbench_listed": listed, "descriptions_listed": described,
-            "synced_skills": synced_skills(home),
+            "synced_skills_sha256": synced_hash(synced), "synced_skills_count": len(synced),
             "first_input": facts["first_input"], "first_cache_read": facts["first_cache_read"],
             "first_cache_write_5m": facts["first_cache_write_5m"], "first_cache_write_1h": facts["first_cache_write_1h"],
             "subagent_tokens": sub_tokens, "orchestrator_load_chars": facts["orchestrator_load_chars"],
+            "orchestrator_load_kind": facts.get("orchestrator_load_kind"),
             "cost_file_usd": cost_file_usd(work, sid), "fixed_work": bool(FIXED_WORK), "build_args": list(BUILD_ARGS)}
     if hard:
         line["process_events"] = facts["process_events"]
@@ -1230,7 +1250,7 @@ def _run_round(rid, arm, fx, n, outdir, stage, root, work, home, base):
         r = sh([sys.executable, ROUNDS, "append", "--line", json.dumps(line), "--file", os.path.join(outdir, "rounds.jsonl")])
         open(os.path.join(outdir, "progress.txt"), "a").write(f"{rid} {status} {sc.get('hidden_passed')}/{sc.get('hidden_total')} ${cost:.3f} append_rc={r.returncode} {r.stderr[:200]}\n")
         STATE["errors_in_a_row"] = STATE["errors_in_a_row"] + 1 if status == "error" else 0
-        if status == "incomplete" or STATE["errors_in_a_row"] >= 2:
+        if status == "incomplete" or STATE["errors_in_a_row"] >= 2 or r.returncode != 0:  # a refused line: the cap would go blind
             STOP.set()
     return rid, status, r.returncode == 0
 
@@ -1283,8 +1303,8 @@ def main():
     a = ap.parse_args()
     if a.fixtures == "v":
         a.fixtures = ",".join(V2_FIXTURES)
-    arms, fixtures = a.arms.split(","), a.fixtures.split(",")
-    rounds = a.rounds.split(",") if a.rounds else default_rounds(a.model)
+    arms, fixtures = list(dict.fromkeys(a.arms.split(","))), list(dict.fromkeys(a.fixtures.split(",")))
+    rounds = list(dict.fromkeys(a.rounds.split(","))) if a.rounds else default_rounds(a.model)
 
     def refuse(message):
         print("refused: " + message, file=sys.stderr)
@@ -1300,6 +1320,8 @@ def main():
         refuse("DeepSeek needs a non-Claude adapter, which this runner does not have (design 4.8)")
     if a.extend_split and model_family(a.model) != "sonnet":
         refuse("--extend-split is for a Sonnet run")
+    if a.extend_split and a.stage >= 2:
+        refuse("--extend-split is not for stage 2: extend an item to 5 rounds by --rounds, and extend base on the same fixture")
     if not 1 <= a.stage <= 9:
         refuse("--stage must be 1 to 9")
     if a.label is not None and not LABEL_RE.match(a.label):
@@ -1324,6 +1346,9 @@ def main():
         why = check_fixed_work(a.fixed_work, a.jobs)
         if why:
             refuse(why)
+        fw, op = os.path.realpath(a.fixed_work), os.path.realpath(a.out)
+        if fw == op or fw.startswith(op + os.sep) or op.startswith(fw + os.sep):
+            refuse("--fixed-work and --out must not contain one another")
     order = a.order or ("grouped" if a.stage >= 2 else "shuffled")
     if os.environ.get("ANTHROPIC_API_KEY"):
         refuse("ANTHROPIC_API_KEY is set; the run uses the account's claude login, never a key")
@@ -1339,6 +1364,8 @@ def main():
     other = sorted({str(m) for m in (line_model(l, a.model) for l in lines) if m not in (None, a.model)})
     if other:
         refuse(f"{a.out}/rounds.jsonl already holds rounds of {', '.join(other)}; one --out folder holds one model, use another folder")
+    if a.dry_run_setup and os.path.exists(os.path.join(a.out, "rounds.jsonl")):
+        refuse(f"--dry-run-setup refused: {a.out}/rounds.jsonl exists (the set-up would delete the folders of its rounds)")
     MODEL = a.model
     parent = os.path.dirname(os.path.abspath(a.out))
     while parent and not os.path.isdir(parent):
@@ -1351,8 +1378,14 @@ def main():
     FIXED_WORK = os.path.realpath(a.fixed_work) if a.fixed_work else None
     GIT_DATE = STAGE_DATE if a.stage >= 2 else None
     ALLOWED = allowed_tools(a.out)
-    ref = a.plugin_ref or "HEAD"
-    COMMIT = sh(["git", "-C", REPO, "rev-parse", "--short=12", ref]).stdout.strip()
+    ref = resolve_ref(a.plugin_ref) if a.plugin_ref else "HEAD"
+    COMMIT = sh(["git", "-C", REPO, "rev-parse", "--short=12", ref + "^{commit}"]).stdout.strip()
+    if a.label:  # a label is one run: its lines must all come from one commit and one build
+        for l in lines:
+            if (l.get("stage") == a.stage and l.get("label", "stage1") == a.label
+                    and (l.get("commit") != COMMIT or l.get("build_args", []) != build_args)):
+                refuse(f"the label {a.label!r} already has lines with commit {l.get('commit')} and build_args "
+                       f"{l.get('build_args', [])}; this run is {COMMIT} and {build_args}: use another label")
     budget_script = LISTING_BUDGET_SCRIPT
     if "E" in arms:
         try:

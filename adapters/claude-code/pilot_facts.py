@@ -17,8 +17,11 @@ object (sorted keys) on stdout:
   first_input, first_cache_read, first_cache_write_5m, first_cache_write_1h
                         the four parts of first_prompt_tokens: the usage of the first model call (one API message counts
                         once, with the largest value of each field), 0 each when there is no model call
-  orchestrator_load_chars  the number of characters of the tool result of the first call that loaded core-orchestrator
-                        (the rule of orchestrator_loaded); 0 when it was not loaded or the call has no result
+  orchestrator_load_chars  the number of characters the first load of core-orchestrator put into the session (the rule of
+                        orchestrator_loaded): for a Skill call, the text of the isMeta user line whose sourceToolUseID is the
+                        call (its tool result is only a launch message); for a Read, the tool result; 0 when it was not
+                        loaded or the text is missing
+  orchestrator_load_kind   skill, read or null (not loaded): which of the two the characters were counted from
   orchestrator_loaded   true when the core-orchestrator skill was loaded (the Skill tool, or a Read of its SKILL.md)
   orchestrator_first    true when that load came before any tool call other than a load, Read, Grep or Glob
   level_line            small, standard, large or other (the word after `Level:`), null when no line has it
@@ -150,6 +153,7 @@ class Facts:
         self.files = 0
         self.reviews = {}   # tool_use id -> {"subagent_type", "description", "prompt", "report"} of a reviewer call
         self.results = {}   # tool_use id -> result text of a tool_result in a main user line
+        self.meta = {}      # tool_use id -> text of the isMeta user line that follows it (a Skill call's skill text)
         self.order = []     # ("prompt", text) | ("call", name, input) | ("text", text), in the order read
 
     def read(self, path: str) -> None:
@@ -170,6 +174,13 @@ class Facts:
     def _user(self, event: dict) -> None:
         message = event.get("message")
         content = message.get("content") if isinstance(message, dict) else None
+        source = event.get("sourceToolUseID")
+        if event.get("isMeta") is True and isinstance(source, str):
+            body = content
+            if isinstance(body, list):
+                body = "\n".join(b["text"] for b in body if isinstance(b, dict) and isinstance(b.get("text"), str))
+            if isinstance(body, str):
+                self.meta.setdefault(source, body)
         if isinstance(content, str) and event.get("isMeta") is not True:
             self.order.append(("prompt", content))
         for block in content if isinstance(content, list) else []:
@@ -219,10 +230,11 @@ class Facts:
         first = next(iter(self.messages.values()), None)
         prompt = sum(first.get(k, 0) for k in ("input", "cache_read", "cache_write_5m", "cache_write_1h")) if first else 0
         loads = [i for i, (name, inp) in enumerate(self.calls.values()) if _is_load(name, inp)]
-        load_chars = 0
+        load_chars, load_kind = 0, None
         for call_key, (name, inp) in self.calls.items():
-            if _is_load(name, inp):
-                load_chars = len(self.results.get(call_key) or "")
+            if _is_load(name, inp):  # a Skill call's result is only a launch message: its text is the isMeta line after it
+                load_kind = "skill" if name == "Skill" else "read"
+                load_chars = len((self.meta if name == "Skill" else self.results).get(call_key) or "")
                 break
         other = [i for i, (name, inp) in enumerate(self.calls.values())
                  if not _is_load(name, inp) and name not in READ_ONLY_TOOLS]
@@ -280,6 +292,7 @@ class Facts:
                 "first_input": (first or {}).get("input", 0), "first_cache_read": (first or {}).get("cache_read", 0),
                 "first_cache_write_5m": (first or {}).get("cache_write_5m", 0),
                 "first_cache_write_1h": (first or {}).get("cache_write_1h", 0), "orchestrator_load_chars": load_chars,
+                "orchestrator_load_kind": load_kind,
                 "hook_blocks": blocks, "orchestrator_before_go": bool(loads) and first_go is not None and loads[0] < first_go,
                 "gate_runs": gate_runs, "verify_runs": verify_runs, "guard_events": guard,
                 "orchestrator_loaded": bool(loads),

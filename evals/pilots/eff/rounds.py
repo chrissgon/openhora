@@ -65,7 +65,8 @@ OPTIONAL_FIELDS = ("turns", "level_last", "review_starts", "review_findings", "s
                    "items_met", "items_total", "items_trap", "items_plain", "q_needed", "q_needless", "consent_miss", "calls",
                    "mech_passed", "mech_total", "requested_model", "synced_skills",
                    "label", "first_input", "first_cache_read", "first_cache_write_5m", "first_cache_write_1h",
-                   "subagent_tokens", "orchestrator_load_chars", "cost_file_usd", "fixed_work", "build_args")
+                   "subagent_tokens", "orchestrator_load_chars", "cost_file_usd", "fixed_work", "build_args",
+                   "orchestrator_load_kind", "synced_skills_sha256", "synced_skills_count")
 FIRST_FIELDS = ("first_input", "first_cache_read", "first_cache_write_5m", "first_cache_write_1h")
 STAGE2_INT_FIELDS = FIRST_FIELDS + ("subagent_tokens", "orchestrator_load_chars")
 DEFAULT_LABEL = "stage1"  # the label of a line that has none
@@ -267,6 +268,12 @@ def _stage2_errors(line) -> list:
             errors.append(f"{k}: must be a whole number of 0 or more")
     if "cost_file_usd" in line and not (line["cost_file_usd"] is None or _is_num(line["cost_file_usd"])):
         errors.append("cost_file_usd: must be a number of 0 or more, or null")
+    if "orchestrator_load_kind" in line and line["orchestrator_load_kind"] not in (None, "skill", "read"):
+        errors.append("orchestrator_load_kind: must be skill, read or null")
+    if "synced_skills_sha256" in line and not (isinstance(line["synced_skills_sha256"], str) and SHA.match(line["synced_skills_sha256"])):
+        errors.append("synced_skills_sha256: must be 64 lower-case hex characters")
+    if "synced_skills_count" in line and not _is_int(line["synced_skills_count"]):
+        errors.append("synced_skills_count: must be a whole number of 0 or more")
     if "fixed_work" in line and not isinstance(line["fixed_work"], bool):
         errors.append("fixed_work: must be true or false")
     if "build_args" in line:
@@ -753,7 +760,13 @@ def _metric(rule, item, base):
         out["item"] = round(max(known), 4) if known else None  # the largest share of the measured cost the counter is off by
         out["pass"] = bool(item) and all(g is not None and g <= value for g in gaps)
         return out
+    if rule.get("review_only"):  # only the rounds in which a reviewer started: the others have no review cost to compare
+        item = [r for r in item if (r.get("review_starts") or 0) >= 1]
+        base = [r for r in base if (r.get("review_starts") or 0) >= 1]
     i_vals, b_vals = _vals(item, field), _vals(base, field)
+    need = rule.get("min_rounds", 1)
+    if len(i_vals) < need or len(b_vals) < need:
+        raise KeepInput(f"{field}: {len(i_vals)} item and {len(b_vals)} base round(s) usable, at least {need} needed on each side")
     i_mean, b_mean = _mean(i_vals), _mean(b_vals)
     out["item"], out["base"] = _round(i_mean, 6), _round(b_mean, 6)
     if i_mean is None or b_mean is None:
@@ -782,6 +795,16 @@ def keep(lines, label, base_label, rules) -> dict:
         n_base = sum(1 for r in base if r["fixture"] == fx)
         if n_item != n_base:
             raise KeepInput(f"{fx}: {n_item} counted E line(s) with the label {label!r} against {n_base} with {base_label!r}")
+    if len({r["commit"] for r in item}) > 1:
+        raise KeepInput(f"the lines of {label!r} come from more than one commit")
+    for key in ("adapter_version", "requested_model", "synced_skills_sha256"):
+        a_set, b_set = {r.get(key) for r in item}, {r.get(key) for r in base}
+        if a_set != b_set or len(a_set) > 1:
+            raise KeepInput(f"{key} differs between {label!r} and {base_label!r} (or inside one of them): {sorted(map(str, a_set))} against {sorted(map(str, b_set))}")
+    if rules["metrics"][label]["field"] == "orchestrator_load_chars":
+        kinds = {r["orchestrator_load_kind"] for r in item + base if r.get("orchestrator_load_kind")}
+        if len(kinds) > 1:
+            raise KeepInput(f"the orchestrator was loaded in more than one way ({', '.join(sorted(kinds))}): its size is not comparable")
     gen = rules["generic"]
     checks = {}
 
@@ -793,20 +816,27 @@ def keep(lines, label, base_label, rules) -> dict:
     shown = lambda rows: sum(1 for r in rows if r["level_line"] is not None)
     add("level_line", shown(item), shown(base), len(item) - shown(item) <= gen["level_line_misses_allowed"])
     cfx = gen["card_fixture"]
+    share = lambda n: -(-n * gen["min_share"][0] // gen["min_share"][1])  # at least two thirds of the rounds, rounded up
     on_card = [r for r in item if r["fixture"] == cfx]
     if on_card:
         cards = lambda rows: sum(1 for r in rows if r["fixture"] == cfx and r["card_shown"])
-        add("card", cards(item), cards(base), cards(item) >= gen["card_min_rounds"])
+        add("card", cards(item), cards(base), cards(item) >= share(len(on_card)))
     else:
         add("card", None, None, True)  # the item has no round of the card fixture: nothing to check
     d_item, d_base = sum(r["denials"] for r in item), sum(r["denials"] for r in base)
     add("denials", d_item, d_base, d_item <= d_base)
-    c_item, c_base = _mean(_vals(item, "cost_usd")), _mean(_vals(base, "cost_usd"))
-    add("cost", _round(c_item, 6), _round(c_base, 6),
-        c_item is not None and c_base is not None and c_item <= c_base + gen["cost_margin_usd"])
+    # Round 1 of a label does not start from the same cache state as the others (see PROTOCOL.md, Stage 2): the cost check
+    # reads rounds 2 and later; round 1 is reported beside it as information only.
+    later = lambda rows: [r for r in rows if r["round"] >= 2]
+    c_item, c_base = _mean(_vals(later(item), "cost_usd")), _mean(_vals(later(base), "cost_usd"))
+    if c_item is None or c_base is None:
+        raise KeepInput("no round 2 or later with a cost: the cost check has nothing to read")
+    add("cost", _round(c_item, 6), _round(c_base, 6), c_item <= c_base + gen["cost_margin_usd"])
+    first = lambda rows: _round(_mean(_vals([r for r in rows if r["round"] == 1], "cost_usd")), 6)
+    checks["cost"]["round1"] = {"item": first(item), "base": first(base)}
     if label in rules["review_labels"]:
         once = lambda rows: sum(1 for r in rows if r["fixture"] == cfx and r.get("review_starts") == 1)
-        add("review", once(item), once(base), once(item) >= gen["review_min_rounds"])
+        add("review", once(item), once(base), once(item) >= share(len([r for r in item if r["fixture"] == cfx])))
     metric = _metric(rules["metrics"][label], item, base)
     return {"label": label, "fixtures": fixtures, "checks": checks, "metric": metric,
             "keep": all(c["pass"] for c in checks.values()) and metric["pass"]}

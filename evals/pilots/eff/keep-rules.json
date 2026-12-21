@@ -3,15 +3,14 @@
     "cost_margin_usd": 0.01,
     "level_line_misses_allowed": 1,
     "card_fixture": "f4",
-    "card_min_rounds": 2,
-    "review_min_rounds": 2
+    "min_share": [2, 3]
   },
   "review_labels": ["item3", "item6", "orch"],
   "metrics": {
     "item2": {"field": "first_prompt_tokens", "rule": "mean_drop_at_least", "value": 5000},
-    "item3": {"field": "subagent_tokens", "rule": "mean_drop_at_least", "value": 3000},
+    "item3": {"field": "subagent_tokens", "rule": "mean_drop_at_least", "value": 3000, "review_only": true, "min_rounds": 2},
     "item5": {"field": "cost_file_usd", "rule": "all_within_share_of_cost", "value": 0.02},
-    "item6": {"field": "subagent_cost_usd", "rule": "mean_drop_share_at_least", "value": 0.10},
+    "item6": {"field": "subagent_cost_usd", "rule": "mean_drop_share_at_least", "value": 0.10, "review_only": true, "min_rounds": 2},
     "orch": {"field": "orchestrator_load_chars", "rule": "mean_drop_at_least", "value": 1000}
   }
 }
