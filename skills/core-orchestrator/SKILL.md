@@ -118,5 +118,6 @@ Approve the route only if all of the following hold:
 - Every missing input and unsatisfied requirement is stated, each missing input with the skill that writes it; none blocked the route.
 - Every question in Next carries `Recommended:` with a reason; every requirement class is spelled exactly as in `references/requirement-classes.md`, with one of the three status words.
 - With a `Plan:` line, the checks of references/plan.md, section "Checks of a plan", hold.
+- When the routed skill's needs.md row has a missing input and an installed owner, the block has a `Plan:` line, unless the row's `Not planned when` fits the request.
 - On a code route of step 9, unless only the route was asked, the card of references/levels.md follows the block, with its one `Level:` line.
 - The reply ends as `asking.md` 5 says: no offer, no question the work does not wait for.

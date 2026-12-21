@@ -22,7 +22,8 @@ def test_the_router_text_stays_under_its_word_ceiling():
     # shows its plan (3279 words).
     # 6.8.0 (2026-12-20): the plan check, step 9's Plan: clause and the Plan: line's checks moved to the references
     # read in their case (3084 words).
-    assert len(text.split()) <= 3085
+    # Review (2026-12-21): the omission check of a missing input stays in the criteria, inline (3114 words)..
+    assert len(text.split()) <= 3114
 
 
 def test_the_router_description_stays_under_its_character_ceiling():

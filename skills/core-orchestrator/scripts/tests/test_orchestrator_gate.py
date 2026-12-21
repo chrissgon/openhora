@@ -1448,7 +1448,7 @@ PLAN_NOT_FIT = "none: mkt-engage does not fit, because the comment is only paste
 PLAN_LINE = "Plan: brand-voice writes docs/brand/voice.md, then mkt-engage; the routing block carries this line."
 
 
-def test_the_go_at_standard_points_to_needs_md_at_step_5(tmp_path):
+def test_the_go_at_standard_points_to_step_5_of_the_router(tmp_path):
     repo = engage_repo(tmp_path, {"docs/brand/voice.md": "# voice\n"})
     r = run(repo, task_text("none", request=ENGAGE_REQ, level="standard", code=False))
     assert r.returncode == 0, r.stdout

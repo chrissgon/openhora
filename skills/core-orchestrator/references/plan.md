@@ -1,6 +1,6 @@
 # Running a plan (step 9)
 
-With a `Plan:` line, on any route, ask nothing about it and never leave it out (no `Deviation:` line replaces a plan): read `references/plan.md` and start it in this turn, following its stops (under every-phase, or with no mode set, it ends after the owner's document with the review question and the `Next:` line)
+Follow this when `SKILL.md` step 9 sends you here. With a `Plan:` line, on any route, ask nothing about it and never leave it out (no `Deviation:` line replaces a plan): start it in this turn, following its stops (under every-phase, or with no mode set, it ends after the owner's document with the review question and the `Next:` line).
 
 No step of a plan, and no reply of it, waits for the record of a skill use that the project's instruction file asks for: when no workbench root is known (the state file has no `Workbench root:` line and `WORKBENCH_ROOT` is not set), skip that record and never ask for the root; a missing record lowers nothing.
 
@@ -23,4 +23,3 @@ If `Current flow` is a plan (`plan: <owner> → <skill>`) and the request answer
 ## Checks of a plan
 
 - A `Plan:` line names one installed owner from references/needs.md and the routed skill, never an owner's owner, and the route stays the requested skill; Next announces it and asks nothing.
-- When the routed skill's needs.md row has a missing input and an installed owner, the block has a `Plan:` line, unless the row's `Not planned when` fits the request.
