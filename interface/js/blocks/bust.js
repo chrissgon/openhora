@@ -5,6 +5,7 @@
 
 import { renderCharacter } from "../office/art/character/render.js";
 import { parseColor, OUTLINE } from "../office/art/core/color.js";
+import { paintOwl } from "../office/carried.js";
 
 /** The bust's size in art pixels, and the size it is shown at, in CSS pixels. */
 export const BUST_ART = 20;
@@ -12,6 +13,22 @@ export const BUST_SHOWN = 30;
 
 /** The widths of the rows kept at the bottom, from the bottom row up. */
 const KEPT = [6, 12, 16, 18];
+
+/**
+ * The Reception's look: the owl has no character look, so the lookup of the avatars hands this marker, and `bust` draws the owl in the bust's own frame.
+ * It is never given to the character renderer.
+ * @type {import("../office/art/character/appearance.js").Appearance}
+ */
+export const OWL_LOOK = /** @type {any} */ (Object.freeze({ owl: true }));
+
+/**
+ * The owl's 20 x 20 frame in art pixels, at the same crop and size as a bust: the maintainer's canvas owl, idle, from column 3 and row 1 (the head and the
+ * body, its feet left out), shown at the bust's 30 px (1.5x, pixelated).
+ * @returns {import("../office/art/core/pixbuf.js").PixelBuf}
+ */
+export function owlBuf() {
+  return paintOwl({}).crop(3, 2, BUST_ART, BUST_ART);
+}
 
 /**
  * The 20 x 20 bust of a look, as a pixel buffer: the crop, then the rounded bottom.
@@ -63,7 +80,7 @@ export function bust(look, { paint = paintOnCanvas } = {}) {
   canvas.setAttribute("width", String(BUST_ART));
   canvas.setAttribute("height", String(BUST_ART));
   canvas.setAttribute("aria-hidden", "true");
-  paint(canvas, bustBuf(look));
+  paint(canvas, look === OWL_LOOK ? owlBuf() : bustBuf(look));
   return canvas;
 }
 

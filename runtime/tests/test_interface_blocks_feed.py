@@ -676,3 +676,38 @@ def test_the_team_column_may_leave_out_its_head_and_hands_its_erase_control_over
     assert o["plain"][0] == "wb-blk-feed-tools wb-blk-team-head" and o["plainErase"], "without options the head is drawn as before"
     assert "wb-blk-feed-tools wb-blk-team-head" not in o["bare"] and not o["bareErase"], "head: false draws no head row (s7-p, R2-5)"
     assert o["label"] == "Erase the team channel" and o["said"] == ["erase"], "the caller places the erase control, which still calls onErase"
+
+
+OWL_AVATAR = r"""
+import "@FAKE@";
+import { feedAvatar } from "@JS@/blocks/feed-avatar.js";
+import { avatar } from "@JS@/blocks/agent-parts.js";
+import { agentRow } from "@JS@/blocks/left-list.js";
+import { agentLook } from "@JS@/app/world.js";
+import { owlBuf, bust, BUST_ART } from "@JS@/blocks/bust.js";
+const first = (el) => { const a = el.children[0]; return [a.tagName, a.attrs.class, a.attrs.width, a.attrs.height]; };
+const row = agentRow({ name: "Reception", id: "planning", state: "idle" }, "Reception", { selected: false, agentLook, onAgent() {}, onDecision() {} });
+const holder = (el) => { const q = (n) => (n.children || []).flatMap((c) => [c, ...q(c)]); return q(el).find((n) => n.tagName === "CANVAS" || (n.attrs && n.attrs.class === "wb-blk-avatar-art")); };
+const buf = owlBuf();
+const opaque = (b) => { let n = 0; for (let i = 3; i < b.data.length; i += 4) if (b.data[i] > 0) n++; return n; };
+let painted = null;
+bust(agentLook("planning"), { paint: (c, b) => { painted = [c.attrs.width, c.attrs.height, b.w, b.h]; } });
+console.log(JSON.stringify({
+  feed: first(feedAvatar("Reception", "idle", { agentLook, id: "planning" })),
+  drawer: first(avatar({ name: "Reception", state: "idle", look: agentLook("planning") })),
+  list: [holder(row).tagName, holder(row).attrs.class],
+  human: first(feedAvatar("Ada", "working", { agentLook, id: "ada" })),
+  size: [buf.w, buf.h, BUST_ART], opaque: opaque(buf) > 150, corner: buf.data[3] === 0, painted,
+}));
+"""
+
+
+@needs_node
+def test_the_reception_avatar_draws_the_owl_where_the_avatar_block_is_used_and_a_human_keeps_its_bust(tmp_path):
+    o = run_node(tmp_path, OWL_AVATAR)
+    for key in ("feed", "drawer"):
+        assert o[key] == ["CANVAS", "wb-blk-avatar-art wb-blk-bust", "20", "20"], "the owl is a canvas of the bust's frame, not an empty span"
+    assert o["list"] == ["CANVAS", "wb-blk-avatar-art wb-blk-bust"]
+    assert o["human"][:2] == ["CANVAS", "wb-blk-avatar-art wb-blk-bust"], "a human's look is unchanged"
+    assert o["size"] == [20, 20, 20] and o["opaque"] is True, "20 x 20 art pixels, shown at the bust's 30 px by its stylesheet (1.5x, pixelated)"
+    assert o["painted"] == [20, 20, 20, 20] or o["painted"] == ["20", "20", 20, 20]
