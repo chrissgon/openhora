@@ -1,0 +1,12 @@
+diff --git a/src/pantry/stock.py b/src/pantry/stock.py
+index 5c68771..f9c6d4a 100644
+--- a/src/pantry/stock.py
++++ b/src/pantry/stock.py
+@@ -14,6 +14,6 @@ def low_stock(items, threshold):
+ 
+     Fewest units first; items with the same quantity are ordered by name.
+     """
+-    low = [item for item in items if item["quantity"] <= threshold]
++    low = [item for item in items if item["quantity"] < threshold]
+     low.sort(key=lambda item: (item["quantity"], item["name"]))
+     return [item["name"] for item in low]

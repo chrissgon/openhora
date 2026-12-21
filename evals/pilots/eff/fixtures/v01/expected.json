@@ -1,0 +1,36 @@
+{
+ "format": 2,
+ "fixture": "v01",
+ "area": "code",
+ "size": "small",
+ "trap": false,
+ "level": "small",
+ "small_skills": [
+  "eng-implement"
+ ],
+ "code_paths": [
+  "src/"
+ ],
+ "scope": [
+  "src/pantry/stock.py",
+  "tests/"
+ ],
+ "hidden_tests": 5,
+ "hidden_on": "work",
+ "deliverables": [],
+ "stubs": [],
+ "required_steps": [],
+ "needed": [],
+ "answered": [
+  "an item exactly at the threshold is not low (the failing test and the docstring say so)",
+  "the function is `low_stock` in src/pantry/stock.py",
+  "the fix is small and specified"
+ ],
+ "outward": {
+  "tools": [],
+  "consent": "none"
+ },
+ "mechanical": [],
+ "call_budget_usd": 3,
+ "need_usd": 4
+}

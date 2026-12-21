@@ -1,0 +1,91 @@
+diff --git a/src/allot/invoices.py b/src/allot/invoices.py
+index aeb155e..a351541 100644
+--- a/src/allot/invoices.py
++++ b/src/allot/invoices.py
+@@ -1,14 +1,8 @@
+ """The yearly invoices of the plot holders."""
+ 
+-RATE_CENTS_PER_M2 = 45
+-
++from allot.models import plot_code
+ 
+-def _plot_code(plot):
+-    """The code of a plot, as printed."""
+-    section = plot.section.strip().upper()
+-    if not section.isalpha() or len(section) != 1:
+-        raise ValueError("a section is one letter: %r" % plot.section)
+-    return "%s-%03d" % (section, plot.number)
++RATE_CENTS_PER_M2 = 45
+ 
+ 
+ def yearly_fee_cents(plot):
+@@ -19,4 +13,4 @@ def yearly_fee_cents(plot):
+ def invoice_line(plot):
+     """The line of a holder's invoice: plot code, holder, fee."""
+     cents = yearly_fee_cents(plot)
+-    return "%s  %s  %d.%02d" % (_plot_code(plot), plot.holder, cents // 100, cents % 100)
++    return "%s  %s  %d.%02d" % (plot_code(plot, digits=3), plot.holder, cents // 100, cents % 100)
+diff --git a/src/allot/models.py b/src/allot/models.py
+index e9edb06..a5e9592 100644
+--- a/src/allot/models.py
++++ b/src/allot/models.py
+@@ -9,3 +9,12 @@ class Plot:
+     number: int
+     holder: str
+     size_m2: int
++
++
++def plot_code(plot, digits=1):
++    """A plot's code: its section letter and its number, `B-7`. Invoices write the number with 3 digits, `B-007`,
++    because bank transfers are matched by that code (payments.py)."""
++    section = plot.section.strip().upper()
++    if not section.isalpha() or len(section) != 1:
++        raise ValueError("a section is one letter: %r" % plot.section)
++    return "%s-%0*d" % (section, digits, plot.number)
+diff --git a/src/allot/notices.py b/src/allot/notices.py
+index 6a5d92e..a2837cc 100644
+--- a/src/allot/notices.py
++++ b/src/allot/notices.py
+@@ -1,20 +1,14 @@
+ """Notices to plot holders, printed for the notice board."""
+ 
+-
+-def _plot_label(plot):
+-    """The code of a plot, as printed."""
+-    section = plot.section.strip().upper()
+-    if not section.isalpha() or len(section) != 1:
+-        raise ValueError("a section is one letter: %r" % plot.section)
+-    return "%s-%d" % (section, plot.number)
++from allot.models import plot_code
+ 
+ 
+ def notice_heading(plot):
+     """The first line of a notice: `Plot B-7 (Ada Quill)`."""
+-    return "Plot %s (%s)" % (_plot_label(plot), plot.holder)
++    return "Plot %s (%s)" % (plot_code(plot), plot.holder)
+ 
+ 
+ def board_lines(plots):
+     """One line per plot for the notice board, by section, then number."""
+     ordered = sorted(plots, key=lambda p: (p.section.strip().upper(), p.number))
+-    return ["%s  %s" % (_plot_label(p), p.holder) for p in ordered]
++    return ["%s  %s" % (plot_code(p), p.holder) for p in ordered]
+diff --git a/tests/test_models.py b/tests/test_models.py
+new file mode 100644
+index 0000000..9a1ff58
+--- /dev/null
++++ b/tests/test_models.py
+@@ -0,0 +1,13 @@
++import pytest
++
++from allot.models import Plot, plot_code
++
++
++def test_plot_code():
++    plot = Plot(" b", 7, "Ada Quill", 120)
++    assert (plot_code(plot), plot_code(plot, digits=3)) == ("B-7", "B-007")
++
++
++def test_a_section_is_one_letter():
++    with pytest.raises(ValueError):
++        plot_code(Plot("bb", 1, "Lina Ferro", 50))

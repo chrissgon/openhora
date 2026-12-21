@@ -1,0 +1,1 @@
+I updated the current headline in docs/brand/profile.md to the text you pasted, with your message of 2026-12-04 as its dated source, and listed the old headline in the conflicts table. Nothing else in the profile changed.

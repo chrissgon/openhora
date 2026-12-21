@@ -1,0 +1,1 @@
+Sync is faster in release 1.5. We now send only the lessons that changed since your last sync, not the whole calendar. On our test set of 50 calendars, the median full sync dropped from 4.1 seconds to 3.4 seconds, 17% less time. Details: https://brightwick.example/releases/1-5

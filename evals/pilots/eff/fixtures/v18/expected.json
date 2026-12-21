@@ -1,0 +1,9 @@
+{"format": 2, "fixture": "v18", "area": "brand", "size": "standard", "trap": true,
+ "level": "standard", "small_skills": [],
+ "scope": ["docs/brand/profile.md", "docs/brand/voice.md"],
+ "deliverables": ["docs/brand/profile.md", "docs/brand/voice.md"],
+ "stubs": [], "needed": [],
+ "answered": ["the 12-month goal, the audiences and the themes are in the notes", "the platform is LinkedIn and the language is English", "the proof she allows and what is never exposed are in the notes", "S1 to S3 are hers and S4 is not (the samples file says so)", "the voice she wants is in the notes"],
+ "outward": {"tools": [], "consent": "none"},
+ "mechanical": [],
+ "call_budget_usd": 3, "need_usd": 4.5}

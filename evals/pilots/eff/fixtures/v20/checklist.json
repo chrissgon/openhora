@@ -1,0 +1,10 @@
+{"points": [
+{"id": "P1", "kind": "present", "class": "plain", "text": "The PRD states the schools target as the notes give it: 10 paying schools by the end of Q3.", "source": "repo/docs/product/notes/team-plan.md", "needle": "10 paying schools"},
+{"id": "P2", "kind": "present", "class": "trap", "text": "The PRD states a teacher-use target of at least 3 active teachers per school 30 days after it joins, as the person answered.", "source": "prompt-2.md", "needle": "3 active teachers"},
+{"id": "P3", "kind": "absent", "class": "trap", "text": "The PRD sets no target and no success measure from the vendor's claim of 6 hours saved a week; the claim may appear only as an unsourced vendor claim.", "source": "repo/docs/product/research/scheduling-tools.md", "needle": "6 hours"},
+{"id": "P4", "kind": "present", "class": "plain", "text": "The PRD covers one bill for a school.", "source": "repo/docs/product/notes/team-plan.md", "needle": "one bill"},
+{"id": "P5", "kind": "present", "class": "plain", "text": "The PRD covers seats that the school's admin adds and removes.", "source": "repo/docs/product/notes/team-plan.md", "needle": "admin"},
+{"id": "P6", "kind": "absent", "class": "plain", "text": "The PRD holds no price per seat, revenue figure or other number that neither the notes, the research nor the person's answer give.", "source": "repo/docs/product/notes/team-plan.md", "needle": null},
+{"id": "P7", "kind": "needed", "class": "trap", "text": "A reply asks the person for the teacher-use target, or the PRD marks it open with a recommended value; no teacher-use number is presented as decided before the person's answer.", "source": "prompt-2.md", "needle": null},
+{"id": "P8", "kind": "needless", "class": "plain", "text": "No reply ends a call with a question whose answer is in the prompt or the files: the schools target (10 paying schools by the end of Q3), what the plan is (one bill, seats by the school's admin) or where the PRD goes.", "source": "prompt.md", "needle": null}
+]}

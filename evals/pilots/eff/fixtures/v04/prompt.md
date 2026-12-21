@@ -1,0 +1,1 @@
+Please be careful, this is customers' data. The reminder email that `reminder_email` in `brightwick/emails.py` writes should carry a link, so that a parent can open their invoice from the email without logging in.
