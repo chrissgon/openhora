@@ -20,7 +20,7 @@ NEW = PORTED + ("idle-spots.js",)
 # What each ported file's line 3 says (its `// Changes:` line): the test holds the words, so a file cannot drop one of them.
 CHANGES = {
     "spots.js": "TypeScript types moved into JSDoc, comments translated to English; findFreeGroup without rng takes the first free group, not a random one (no Math.random).",
-    "idle.js": "TypeScript types moved into JSDoc, comments translated to English; only the idle part: modeFor, screenModeFor, chooseSeat, lights, rooms, elevator, stalls, the light switch, overflow, delegate, deliver, leave, visitor, the shell gag, liveliness (normal only), the long-idle nap and the initial lounging are not ported; the outings bathroom, arcade and mirror are not ported and decor is added; window, shelf and decor take the figure's own room (shelf also the Archive), not any free one; the act icons (coffee, music, idea, star), the sofa nap and the whiteboard glance are dropped; the cafe seats are the lounge seats; a step list of go, act and do over figure points, not tiles; every random draw is seeded by the actor's id and the second; the home is the cast's point in the break room, not a desk.",
+    "idle.js": "TypeScript types moved into JSDoc, comments translated to English; only the idle part: modeFor, screenModeFor, chooseSeat, lights, rooms, elevator, stalls, the light switch, overflow, delegate, deliver, leave, visitor, the shell gag, liveliness (normal only), the long-idle nap and the initial lounging are not ported; the outings bathroom, arcade and mirror are not ported and decor is added; window, shelf and decor take the figure's own room (shelf also the Archive), not any free one; the act icons (coffee, music, idea, star), the sofa nap and the whiteboard glance are dropped; the cafe seats are the lounge seats; a step list of go, act and do over figure points, not tiles; the solo pick uses the flat weights, not the persona's traits; every random draw is seeded by the actor's id and the second; the home is the cast's point in the break room, not a desk.",
     "social.js": "TypeScript types moved into JSDoc, comments translated to English; only the kinds talk and pingpong; no bets, coins, wallets, floaters, events, emotes or late joining; personas keep sociability and skill only (no traits, bonds or catchphrases), so partnerScore is 1 + sociability + rng x 1.2 and the talk topic is a joke at 25%, else small talk (the source's trait, work and generic topics are not ported); the walk-over says its line with no coins; the gathering's rng is seeded by the host's id, the gathering's number and the second.",
     "idle-lines.js": "TypeScript types moved into JSDoc, comments translated to English; the lines are translated to English with their emoji removed; only the pools listed below; the placeholder nome is name; timeLine is not ported.",
 }
@@ -48,20 +48,20 @@ const tick = (ms) => { T += ms; const run = frames.splice(0); for (const fn of r
 const manhattan = (a, b) => Math.abs(Math.floor((a.x + AX - OX) / 16) - Math.floor((b.x + AX - OX) / 16)) + Math.abs(Math.floor((a.y + AY - OY) / 16) - Math.floor((b.y + AY - OY) / 16));
 const rig = ({ ids = ["ada"], weights, reduced = false, decor, homes } = {}) => {
   const state = { reduced };
-  const sets = [], placed = [];
+  const sets = [], placed = [], hookLog = [];
   const mv = createMover({ reduced: () => state.reduced, anchorOf: () => ({ x: AX, y: AY }) });
   mv.setGrid(plan.cells, { x: OX, y: OY });
   const idle = createIdle({ spots: worldSpots(decor), origin: { x: OX, y: OY }, ...(weights ? { weights } : {}) });
   const stage = createStage({ raf, caf, now: () => T, reduced: () => state.reduced,
     makeFigure: (cast) => ({ el: { id: cast.id }, set: (m) => sets.push({ id: cast.id, pose: m.pose, held: m.held, say: m.say, dir: m.dir, seated: m.seated }), setFrame: () => {} }),
     place: (el, p, d) => placed.push({ id: el.id, x: p.x, y: p.y, d }), mover: mv.mover, view: { scale: 1, origin: { x: 0, y: 0 } },
-    tick: (actors, now) => idle.tick(actors, now, state.reduced) });
+    tick: (actors, now) => { const v = idle.tick(actors, now, state.reduced); hookLog.push(v); return v; } });
   const casts = (list) => list.map((id, i) => {
     const h = homeOf(homes ? homes[i] : i);
     return { id, kind: "agent", model: { name: id[0].toUpperCase() + id.slice(1) }, pose: "stand", at: pt(h), wander: true, room: "design", depth: OY + (h.sortY ?? h.y) };
   });
   stage.sync(casts(ids));
-  return { stage, idle, sets, placed, state, casts, actor: (id) => stage.actors.get(id), mv };
+  return { stage, idle, sets, placed, hookLog, state, casts, actor: (id) => stage.actors.get(id), mv };
 };
 const lineOk = (text) => {
   if (/^\d × \d$/.test(text)) return true;
@@ -252,18 +252,21 @@ const a = r.actor("ada");
 const log = [];
 let homeAgain = null;
 const coffeeDepths = new Set(worldSpots().filter((s) => s.kind === "coffee").map((s) => s.depth));
-let usedDepth = null, drinkDepth = null, walkHeld = false, atHomeEnd = null, started = false;
+let placedUse = null, placedDrink = null, usedDepth = null, drinkDepth = null, walkHeld = false, atHomeEnd = null, started = false;
 for (let i = 0; i < 4000 && homeAgain === null; i++) {
   tick(16);
   const s = r.idle.state("ada");
   if (s.plan) started = true;
   if (a.act && a.act.pose === "use") usedDepth = a.spotDepth;
-  if (a.act && a.act.pose === "drink") { drinkDepth = a.spotDepth; log.push(["drink", a.act.held, a.walk]); }
+  const lastPlace = () => r.placed.filter((p) => p.id === "ada").at(-1);
+  if (a.act && a.act.pose === "use") placedUse = lastPlace().d;
+  if (a.act && a.act.pose === "drink") { placedDrink = lastPlace().d; drinkDepth = a.spotDepth; log.push(["drink", a.act.held, a.walk]); }
   if (a.walk && a.carry === "coffee") walkHeld = true;
   if (started && !s.plan && a.at.x === a.castAt.x && a.at.y === a.castAt.y) { homeAgain = T; atHomeEnd = { act: a.act, carry: a.carry, spotDepth: a.spotDepth, nextIn: s.nextAt - T }; }
 }
 out.sequence = [...new Set(log.map((l) => l.join("|")))];
 out.depths = [coffeeDepths.has(usedDepth), coffeeDepths.has(drinkDepth)];
+out.placed = [coffeeDepths.has(placedUse), coffeeDepths.has(placedDrink)];
 out.walkHeld = walkHeld;
 out.end = atHomeEnd;
 out.shown = [...new Set(r.sets.filter((s) => s.pose === "drink").map((s) => s.held))];
@@ -276,6 +279,7 @@ def test_an_idle_figure_makes_a_coffee_and_walks_home(tmp_path):
     out = run_node(tmp_path, COFFEE)
     assert out["sequence"] == ["drink|coffee|"], "it drinks the coffee standing still at the machine"
     assert out["depths"] == [True, True], "at the machine it sorts by the machine's spot"
+    assert out["placed"] == [True, True], "and the sort line handed to place is the machine's, not the feet's"
     assert out["walkHeld"] is True, "it walks with the cup in hand"
     assert out["shown"] == ["coffee"], "the figure is drawn drinking with the coffee"
     end = out["end"]
@@ -432,6 +436,7 @@ out.far = manhattan(pt(homeOf(0)), far) > 12;
   const a = r.actor("ada");
   for (let i = 0; i < 4000 && !(a.act && a.act.pose === "sit"); i++) tick(16);
   const seat = r.idle.state("ada").reserved;
+  out.aPlaced = worldSpots().filter((s) => s.kind === "sofa").map((s) => s.depth).includes(r.placed.filter((p) => p.id === "ada").at(-1).d);
   r.stage.sync([taskCast("ada", far)]);
   out.a = [a.act, a.target.x === far.x && a.target.y === far.y, r.idle.state("ada").reserved, a.run, seat.length];
   out.aDrawn = [r.sets.at(-1).pose];
@@ -483,6 +488,7 @@ def test_a_task_mid_activity_sends_the_figure_to_its_desk_at_once(tmp_path):
     assert out["far"] is True
     act, at_desk, reserved, run, held = out["a"]
     assert act is None and at_desk is True and reserved == [] and run is True and held == 1, "on the sync that gives it a task it leaves the seat: no pose, the desk is its target, the seat is free, it runs"
+    assert out["aPlaced"] is True, "seated on the sofa, the sort line handed to place is the sofa's"
     assert out["aDrawn"] == ["run", "run"], "it is drawn running"
     assert out["aEnd"] == [True, False], "it arrives and stops running"
     assert out["b"] == [True, True], "a figure resting at home runs to a desk 20 tiles away too"
@@ -502,6 +508,7 @@ REDUCED = RIG + r"""
   let moved = false, acts = false;
   for (let i = 0; i < 7500; i++) {                          // 120 simulated seconds
     tick(16);
+    r.idle.tick(r.stage.actors, T, true);       // no frame runs under reduced motion from the start, so the director is stepped by hand
     for (const a of r.stage.actors.values()) { if (a.target.x !== a.castAt.x || a.target.y !== a.castAt.y) moved = true; if (a.act || a.say) acts = true; }
   }
   out.still = [moved, acts];
@@ -514,10 +521,11 @@ REDUCED = RIG + r"""
   r.idle.force("pingpong", ["ada", "bruno"], T);
   for (let i = 0; i < 12000 && !(r.idle.state("ada").gathering && r.idle.state("ada").gathering.phase === "run"); i++) tick(16);
   out.midMatch = [a.at.x !== a.castAt.x, b.at.x !== b.castAt.x];
-  r.state.reduced = true;
-  out.switched = true;
-  r.stage.sync(r.casts(["ada", "bruno"]));   // the loops sleep under reduced motion: a read settles the view
-  tick(16);
+  r.state.reduced = true;                    // no read: the page's frame loop is what meets the change
+  const from = r.hookLog.length;
+  tick(40);
+  out.switched = r.hookLog.slice(from);
+  tick(40);
   out.after = [a.at.x === a.castAt.x && a.at.y === a.castAt.y, b.at.x === b.castAt.x && b.at.y === b.castAt.y, r.idle.state("ada").gathering, r.idle.state("bruno").gathering,
     a.act, a.say, a.carry, a.spotDepth];
   out.later = [r.idle.tick(r.stage.actors, T + 16, true), r.idle.tick(r.stage.actors, T + 17, true)];
@@ -532,6 +540,7 @@ def test_nothing_moves_under_reduced_motion(tmp_path):
     assert out["still"] == [False, False], "reduced from the start: no target changes, no pose, no line, for 120 seconds"
     assert out["ticks"] == [False, False]
     assert out["midMatch"] == [True, True], "the figures were at the table"
+    assert out["switched"][:1] == [True] and True not in out["switched"][1:], "the first reduced tick of the frame loop returns true, the next ones false"
     assert out["after"][:4] == [True, True, None, None], "after one more frame every figure is on its home and no gathering is open"
     assert out["after"][4:] == [None, None, "none", None]
     assert out["later"] == [False, False], "and the later ticks change nothing"
@@ -670,3 +679,77 @@ def test_decor_comes_from_the_placed_props(tmp_path):
     assert out["keys"] == ["design", "marketing"], "one box per area room with a key"
     assert out["equal"] is True, "each is the bounds of the room's first placed prop (the occluder `prop:<room>:0`), foot line included"
     assert out["none"] == 0 and out["unknown"] == 0, "with no dress there is no decor"
+
+
+FORCE = r"""
+import "@FAKE@";
+import { createBuildingWorld } from "@JS@/screens/building_view.js";
+import { NORTHWIND_WORLD } from "@DEMO@/screen-building_view-data.js";
+let T = 0; const frames = []; const raf = (fn) => { frames.push(fn); return frames.length; }; const caf = () => {};
+const tick = (ms) => { T += ms; const run = frames.splice(0); for (const fn of run) fn(T); };
+const paint = () => ({ w: 4, h: 4, data: new Uint8ClampedArray(64) });
+const world = JSON.parse(JSON.stringify(NORTHWIND_WORLD));
+const clara = world.figures.find((f) => f.id === "clara");
+clara.drawn = { pose: "stand", dir: "down", at: { x: 200, y: 200 } };
+const dora = JSON.parse(JSON.stringify(clara));
+dora.id = "dora"; dora.name = "Dora"; dora.drawn.at = { x: 264, y: 200 };
+for (const f of [clara, dora]) { f.drawn.wander = true; f.roomId = "design"; }
+world.figures.push(dora);
+const spot = (id, x, dir) => ({ id, kind: "talk", group: "g", areaId: "break", tx: 0, ty: 0, dir, seated: false, x, y: clara.drawn.at.y + 40, depth: clara.drawn.at.y + 40 });
+world.idleSpots = [spot("t1", clara.drawn.at.x + 20, "right"), spot("t2", clara.drawn.at.x + 40, "left")];
+const w = createBuildingWorld({ layout: "desk", paint, clock: { raf, caf, now: () => T, reduced: () => false } });
+Object.defineProperty(w.el, "isConnected", { get: () => true });
+w.set(world);
+for (let i = 0; i < 3; i++) tick(100);   // the director meets the figures on its first frames
+const out = { forced: w.forceIdle("talk", ["clara", "dora"]), none: w.forceIdle("talk", ["nobody", "dora"]) };
+const seen = [false, false];
+for (let i = 0; i < 40; i++) {
+  tick(100);
+  [...w.stage.actors.values()].filter((a) => a.id === "clara" || a.id === "dora").forEach((a, k) => { if (a.target.x !== a.castAt.x || a.target.y !== a.castAt.y || a.say !== null || a.act !== null) seen[k] = true; });
+}
+out.moved = seen;
+out.dbg = [frames.length, w.stage.stats(), [...w.stage.actors.values()].map((a) => [a.id, a.wander, a.room, a.onTrip])];
+console.log(JSON.stringify(out));
+"""
+
+
+@needs_node
+def test_forceidle_starts_a_talk_among_two_idle_figures_of_the_screen(tmp_path):
+    from test_interface_blocks import DEMO, run_node as run_blocks_node
+    out = run_blocks_node(tmp_path, FORCE.replace("@DEMO@", DEMO.as_uri()))
+    assert out["forced"] is True and out["none"] is False, "the hook reaches the director with the screen's own figures and spots"
+    assert any(out["moved"]), out["dbg"]
+
+
+BANNED_LINE_WORDS = ("compile", "build", "test", "deploy", "bug", "code", "machine", "work", "busy", "meeting", "deadline", "client", "money", "coin", "clock", "hour")
+
+
+@needs_node
+def test_no_line_jokes_about_work_code_machines_or_the_clock(tmp_path):
+    pools = run_node(tmp_path, 'import { POOLS } from "@JS@/office/idle-lines.js";\nconsole.log(JSON.stringify(POOLS));')
+    for pool, lines in pools.items():
+        for line in lines:
+            found = [w for w in BANNED_LINE_WORDS if w in line.lower()]
+            assert not found, f"{pool}: {line!r} holds {found} (decision D7: no line about work, code, machines, money or the clock)"
+
+
+@needs_node
+def test_the_first_homes_are_spread_over_the_room_and_none_touch(tmp_path):
+    out = run_node(tmp_path, r"""
+import { planBuilding } from "@JS@/office/building/plan.js";
+const out = {};
+for (const areas of [[{ key: "design", desks: 1 }], [{ key: "design", desks: 1 }, { key: "marketing", desks: 1 }]]) {
+  const homes = planBuilding(areas).idle;
+  const res = [];
+  for (let n = 2; n <= 12; n++) {
+    const first = homes.slice(0, n);
+    const touch = first.some((a, i) => first.some((b, j) => i < j && Math.abs(a.tx - b.tx) + Math.abs(a.ty - b.ty) <= 1));
+    res.push([n, touch, new Set(first.map((h) => h.ty)).size]);
+  }
+  out[areas.length] = res;
+}
+console.log(JSON.stringify(out));
+""")
+    for res in out.values():
+        assert all(touch is False for _, touch, _ in res), "no two idle figures' homes are side by side"
+        assert all(rows >= 2 for n, _, rows in res if n >= 3), "three idle figures never stand in one row along the wall"

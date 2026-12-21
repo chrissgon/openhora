@@ -39,13 +39,13 @@ export const POOLS = Object.freeze({
   final: Object.freeze(["{a} to {b}!", "I won {a} to {b}!"]),
   lose: Object.freeze(["That one did not count!", "Lucky you...", "Fine, fine..."]),
   walkover: Object.freeze(["I win by walkover!"]),
-  smalltalk: Object.freeze(["Plans for the weekend?", "I need a holiday.", "What a day, huh.", "Busy day today.", "One step at a time.", "Breathe... it will all compile.",
-    "This coffee is strong!", "No coffee, no compile.", "I am reading a great book.", "I finished that book!"]),
-  jokes: Object.freeze(["Works on my machine!", "Why did the developer see a doctor? Too many bugs.", "There are 10 kinds of people...",
-    "Commit message: final tweaks (this time for real)", "My code has no bugs, only surprise features."]),
+  smalltalk: Object.freeze(["Plans for the weekend?", "I need a holiday.", "What a day, huh.", "Nice and quiet here.", "One step at a time.", "Breathe... all is well.",
+    "This coffee is strong!", "No coffee, no smile.", "I am reading a great book.", "I finished that book!"]),
+  jokes: Object.freeze(["What do you call a bear with no teeth? A gummy bear.", "Why don't eggs tell jokes? They'd crack up.", "I used to hate facial hair, but then it grew on me.",
+    "What do you call cheese that is not yours? Nacho cheese.", "I only know 25 letters of the alphabet. I don't know y."]),
   react: Object.freeze(["Really?!", "No way!", "True!", "Haha", "Tell me about it...", "Right.", "You're kidding!"]),
   laugh: Object.freeze(["Hahaha!", "Haha!"]),
-  called: Object.freeze(["Oops, I'm needed!", "Off I go, work's in!", "Back in a moment!", "Got to go!"]),
+  called: Object.freeze(["Oops, I'm needed!", "Off I go!", "Back in a moment!", "Got to go!"]),
 });
 
 /**

@@ -385,7 +385,7 @@ export function createSocial(host) {
    */
   function calledAway(actor, now) {
     const e = host.entry(actor.id);
-    if (!e || !e.gathering) return;
+    if (!e || !e.gathering || e.gathering.phase === "ended") return;
     say(actor, pick(POOLS.called, host.rngAt(actor.id, now)), now);
   }
 

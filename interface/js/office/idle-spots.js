@@ -37,9 +37,14 @@ function approachTiles(plan) {
   return taken;
 }
 
+/** @param {number} a @param {number} b @returns {number} */
+function gcd(a, b) {
+  return b === 0 ? a : gcd(b, a % b);
+}
+
 /**
  * Where an idle figure rests: every tile of the break room's floor (from local row 2) that is walkable, is no spot's approach tile and falls on the
- * chequer (x + y even), in row-major order, each as a standing spot.
+ * chequer (x + y even), each as a standing spot, listed in a spread order (a stride through the row-major list).
  * @param {PlanLike} plan
  * @returns {SpotDef[]}
  */
@@ -50,23 +55,29 @@ export function homesOf(plan) {
   const { x, y, w, h } = room.layout.rect;
   const { w: cw, cells } = plan.cells;
   /** @type {SpotDef[]} */
-  const out = [];
+  const rows = [];
   for (let ty = y + 2; ty < y + h; ty++) {
     for (let tx = x; tx < x + w; tx++) {
       if (cells[ty * cw + tx] !== FREE || taken.has(`${tx},${ty}`) || (tx + ty) % 2 !== 0) continue;
-      out.push({ id: `home:${tx},${ty}`, kind: "stand", areaId: BREAK_AREA, tx, ty, x: tx * TILE + FOOT_DX, y: ty * TILE + FOOT_DY, dir: "down" });
+      rows.push({ id: `home:${tx},${ty}`, kind: "stand", areaId: BREAK_AREA, tx, ty, x: tx * TILE + FOOT_DX, y: ty * TILE + FOOT_DY, dir: "down" });
     }
   }
+  // the agents take the homes in this order: a stride through the row-major list, so the first few are spread over the room and not in a row along its wall
+  let stride = Math.max(1, Math.round(rows.length * 0.39));
+  while (stride < rows.length && gcd(stride, rows.length) !== 1) stride += 1;
+  /** @type {SpotDef[]} */
+  const out = [];
+  for (let i = 0; i < rows.length; i++) out.push(rows[(i * stride) % rows.length]);
   return out;
 }
 
 /**
  * The tile nearest to a point where a figure may stand (a walkable cell that is no spot's approach tile): by rings of growing Manhattan distance, row-major
  * inside a ring.
- * @param {PlanLike} plan @param {Set<string>} taken @param {number} tx @param {number} ty
+ * @param {PlanLike} plan @param {Set<string>} taken @param {number} tx @param {number} ty @param {{ x: number, y: number, w: number, h: number }} rect the room's tiles: no tile outside them
  * @returns {{ tx: number, ty: number } | null}
  */
-function nearestFree(plan, taken, tx, ty) {
+function nearestFree(plan, taken, tx, ty, rect) {
   const { w, h, cells } = plan.cells;
   const limit = w + h;
   for (let d = 0; d <= limit; d++) {
@@ -76,7 +87,7 @@ function nearestFree(plan, taken, tx, ty) {
       for (const dx of dxs) {
         const x = tx + dx;
         const y = ty + dy;
-        if (x < 0 || y < 0 || x >= w || y >= h) continue;
+        if (x < rect.x || y < rect.y || x >= rect.x + rect.w || y >= rect.y + rect.h) continue;
         if (cells[y * w + x] !== FREE || taken.has(`${x},${y}`)) continue;
         return { tx: x, ty: y };
       }
@@ -109,7 +120,7 @@ export function idleSpotsOf(plan, decor = new Map()) {
     if (room.role === "area" && room.key !== null) {
       const box = decor.get(room.key);
       if (!box) continue;
-      const at = nearestFree(plan, taken, Math.floor((box.x + box.w / 2) / TILE), Math.floor((box.foot + 8) / TILE));
+      const at = nearestFree(plan, taken, Math.floor((box.x + box.w / 2) / TILE), Math.floor((box.foot + 8) / TILE), room.layout.rect);
       if (!at) continue;
       const y = at.ty * TILE + FOOT_DY;
       out.push({ id: `decor:${room.key}`, kind: "decor", areaId: room.key, tx: at.tx, ty: at.ty, dir: "up", seated: false, x: at.tx * TILE + FOOT_DX, y, depth: y });

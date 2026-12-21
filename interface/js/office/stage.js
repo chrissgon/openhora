@@ -10,7 +10,7 @@ import { ANIMATED, frameAt, phaseOf } from "./poses.js";
  * @typedef {"agent" | "owl"} ActorKind   the owl is a figure of its own kind (its art: maintainer decision 3); WP-2 draws agents only
  * @typedef {{ x: number, y: number }} Point
  * @typedef {{ id: string, kind: ActorKind, model: object, pose: import("./poses.js").Pose, at: Point, carrying?: "envelope" | "box" | null, wander?: boolean, reach?: Point, depth?: number, room?: string }} Cast
- *   one figure as the view gives it; `wander` marks an idle figure that may walk to another spot of the break room now and then; `reach` is where a colleague stands to hand this figure something, as a figure point (an agent's); without it, the hand-overs stand beside; `room` is the agent's area key (the idle life takes the shelf, the window and the decor of its own room); `depth` is the figure's sort line while it stands at its cast point (a seat's own, just after its furniture), in art pixels: without it, or once the figure has moved off the point, the line is where its feet are (`place`'s third argument says which)
+ *   one figure as the view gives it; `wander` marks an idle figure the idle life may take to the room's objects and back (false: it has a task); `reach` is where a colleague stands to hand this figure something, as a figure point (an agent's); without it, the hand-overs stand beside; `room` is the agent's area key (the idle life takes the shelf, the window and the decor of its own room); `depth` is the figure's sort line while it stands at its cast point (a seat's own, just after its furniture), in art pixels: without it, or once the figure has moved off the point, the line is where its feet are (`place`'s third argument says which)
  * @typedef {{ el: HTMLElement, set: (model: object) => void, setFrame: (frame: number) => void }} Figure
  * @typedef {{ id: string, kind: ActorKind, figure: Figure, model: string, pose: import("./poses.js").Pose, poseSince: number, phase: number, frameShown: number,
  *   at: Point, target: Point, castAt: Point, placedAt: Point | null, carrying: "envelope" | "box" | null, walk: import("./art/api.js").Dir | null,
@@ -22,8 +22,8 @@ import { ANIMATED, frameAt, phaseOf } from "./poses.js";
  *   The idle life's fields (idle.js): `act` is the pose an idle figure shows at rest (at a spot: a drink, a seat, a match), `carry` what it holds while it walks, `say` the line over
  *   its head, `run` whether it runs (the way back to its desk, far away), and `spotDepth` the sort line of the spot it stands at; each `...Shown` is the value its figure was last set with
  *   (`depthShown`: the sort line it was last placed at).
- *   `face` is the way an agent on a trip stands while it hands its item over (faceShown: the one its figure was last set with), and `onTrip` keeps the wander away from it; `reach` is the cast's.
- *   `castAt` is the last point a cast gave (a cast that gives the same point again leaves a wandering figure's target alone); `walk` is the direction the
+ *   `face` is the way an agent on a trip stands while it hands its item over (faceShown: the one its figure was last set with), and a trip (`onTrip`) takes the figure off its idle activity; `reach` is the cast's.
+ *   `castAt` is the last point a cast gave (a cast that gives the same point again leaves an idle figure's target alone); `walk` is the direction the
  *   mover is walking it (null at rest) and `walkShown` the one its figure was last set with (and `carryingShown` the item it was last set carrying: the owl's trips change `carrying` with no read); `cast` is the model object the view gave
  * @typedef {(actor: Actor, now: number) => boolean} Mover
  *   Moves `actor.at` toward `actor.target` (the stage copies every point it is given, so `at`, `target` and the caller's point are three objects and a mover may change `at` in place); returns true while it is still moving. The stage's seam for walking (WP-3): an agent walks between its places;
@@ -39,7 +39,7 @@ export const ATTACH_FRAMES = 150;
  * @param {{ raf: (fn: (t: number) => void) => number, caf: (h: number) => void, now: () => number, reduced: () => boolean, hidden?: () => boolean,
  *   alive?: () => boolean, attaching?: () => boolean, makeFigure: (cast: Cast) => Figure, place: (el: HTMLElement, point: Point, depth: number | null) => void, mover?: Mover, view: View,
  *   tick?: (actors: Map<string, Actor>, now: number) => boolean, camera?: (actors: Map<string, Actor>, now: number) => boolean }} deps
- *   `tick` is a hook the frame loop calls (WP-3's wander): it returns true when it changed an actor's target. `attaching` says the figures' host is not in
+ *   `tick` is a hook the frame loop calls (WP-IDLE's idle life): it returns true when it changed an actor's target. `attaching` says the figures' host is not in
  *   the page yet (a view is made and set before its frame is attached): a frame that finds it so waits, up to ATTACH_FRAMES frames, with its loops armed,
  *   instead of putting them to sleep for good (a stage that slept is woken only by the next read of the view, which may be far off). `camera` is the
  *   camera's frame (WP-7): runs after the moves; true while it still moves
@@ -149,7 +149,7 @@ export function createStage(deps) {
     }
   }
 
-  /** The wander's hook: true when it moved a target, which starts the move loop. @param {number} now */
+  /** The idle life's hook: true when it moved a target, which starts the move loop. @param {number} now */
   function tickAll(now) {
     if (deps.tick && deps.tick(actors, now) && !loop.isActive("move")) loop.start("move");
   }
@@ -170,7 +170,7 @@ export function createStage(deps) {
     renders += 1;
     const now = deps.now();
     const reduced = deps.reduced();
-    // the poses loop runs while any figure has an animated pose, and a standing figure is animated (`stand` has 2 frames): the wander's tick is called
+    // the poses loop runs while any figure has an animated pose, and a standing figure is animated (`stand` has 2 frames): the idle life's tick is called
     // here while idle figures stand, with no timer of its own
     tickAll(now);
     if (loop.isActive("move") && !moveAll(now)) loop.stop("move");
@@ -222,7 +222,7 @@ export function createStage(deps) {
         actor.pose = cast.pose;
         actor.poseSince = now;
       }
-      // only a cast that moved retargets: an unchanged one leaves a wandering figure where it went
+      // only a cast that moved retargets: an unchanged one leaves an idle figure where it went
       if (cast.at.x !== actor.castAt.x || cast.at.y !== actor.castAt.y) {
         actor.target = { ...cast.at };
         actor.castAt = { ...cast.at };

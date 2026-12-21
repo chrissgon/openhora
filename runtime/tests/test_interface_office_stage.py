@@ -206,18 +206,38 @@ console.log(JSON.stringify(out));
 
 IDLE_FIELDS = CLOCK + r"""
 import { createStage } from "@JS@/office/stage.js";
-const sets = [];
-const stage = createStage({ raf, caf, now: () => T, reduced: () => false, makeFigure: (c) => ({ el: { id: c.id }, set: (m) => sets.push(m), setFrame: () => {} }), place: () => {}, view: { scale: 1, origin: { x: 0, y: 0 } } });
-stage.sync([{ id: "ada", kind: "agent", model: {}, pose: "stand", at: { x: 1, y: 1 }, wander: true, room: "design" }]);
+const sets = [], frames2 = [], placed = [];
+const stage = createStage({ raf, caf, now: () => T, reduced: () => false, makeFigure: (c) => ({ el: { id: c.id }, set: (m) => sets.push(m), setFrame: (f) => frames2.push(f) }),
+  place: (el, p, d) => placed.push([p.x, p.y, d]), view: { scale: 1, origin: { x: 0, y: 0 } },
+  mover: (actor) => Boolean(actor.walk) } );
+const cast = [{ id: "ada", kind: "agent", model: {}, pose: "stand", at: { x: 1, y: 1 }, wander: true, room: "design", depth: 100 }];
+stage.sync(cast);
 const a = stage.actors.get("ada");
-const out = { room: a.room, fields: [a.act, a.carry, a.say, a.run, a.spotDepth] };
+const out = { room: a.room, fields: [a.act, a.carry, a.say, a.run, a.spotDepth], placedFirst: placed.at(-1)[2] };
+const last = () => sets.at(-1);
 a.say = "Hello!"; a.carry = "coffee"; a.act = { pose: "drink", dir: "up", held: "coffee" };
-stage.sync([{ id: "ada", kind: "agent", model: {}, pose: "stand", at: { x: 1, y: 1 }, wander: true, room: "design" }]);
-const last = sets.at(-1);
-out.shown = [last.pose, last.say, last.held];
-a.say = null; a.act = null; a.carry = "none";
-stage.sync([{ id: "ada", kind: "agent", model: {}, pose: "stand", at: { x: 1, y: 1 }, wander: true, room: "design" }]);
-out.cleared = [sets.at(-1).pose !== "drink", sets.at(-1).say ?? null];
+const nFrames = frames2.length;
+stage.sync(cast);
+out.shown = [last().pose, last().say, last().held];
+for (let i = 0; i < 40; i++) tick(40);
+out.drinkFrame = frames2.length > nFrames;
+a.say = null; a.act = null;
+a.walk = "up";                       // walking with the cup in hand
+stage.sync(cast);
+out.walk = [last().pose, last().held];
+a.run = true;
+stage.sync(cast);
+out.run = [last().pose, last().held];
+a.run = false; a.walk = null; a.carry = "none";
+stage.sync(cast);
+out.cleared = [last().pose !== "drink" && last().pose !== "walk" && last().pose !== "run", last().say ?? null, last().held ?? null];
+const n = placed.length;
+a.spotDepth = 500;                   // the director gave the figure a spot's sort line while it stands at rest
+stage.sync(cast);
+out.replaced = [placed.length > n, placed.at(-1)[2]];
+a.spotDepth = null;
+stage.sync(cast);
+out.back = placed.at(-1)[2];
 console.log(JSON.stringify(out));
 """
 
@@ -226,5 +246,10 @@ console.log(JSON.stringify(out));
 def test_a_figure_carries_the_idle_lifes_fields_and_is_drawn_with_them(tmp_path):
     o = run_node(tmp_path, IDLE_FIELDS)
     assert o["room"] == "design" and o["fields"] == [None, "none", None, False, None]
-    assert o["shown"][:2] == ["drink", "Hello!"], "the act's pose and the line are drawn"
-    assert o["cleared"] == [True, None]
+    assert o["shown"] == ["drink", "Hello!", "coffee"], "the act's pose, the line and what it holds are drawn"
+    assert o["drinkFrame"] is True, "a drink frame is painted"
+    assert o["walk"] == ["walk", "coffee"], "walking with a cup in hand holds it"
+    assert o["run"][0] == "run", "a figure that runs is drawn running"
+    assert o["cleared"] == [True, None, None]
+    assert o["replaced"] == [True, 500], "a change of the spot's sort line at rest places the figure again with the new line"
+    assert o["back"] == 100, "and with the cast's own line once it is gone"
