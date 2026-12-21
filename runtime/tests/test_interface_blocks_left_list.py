@@ -53,6 +53,7 @@ RULES = [
     (".wb-blk-ll-line", "display: flex; align-items: baseline; gap: 6px; min-width: 0;"),
     (".wb-blk-ll-line > .wb-blk-t-small", "flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;"),
     (".wb-blk-ll-line > .wb-blk-name-link", "flex: none;"),
+    (".wb-blk-ll-line > .wb-blk-t-small:not(.wb-blk-row-title)", "flex: 0 0 auto; max-width: 50%;"),
     (".wb-blk-ll-line > .wb-blk-row-title", "flex: 0 100 auto; margin-left: auto; text-align: right;"),
     (".wb-blk-ll-trail", "display: flex; align-items: center; gap: 8px; padding-top: 4px;"),
     (".wb-blk-ll-meter", "margin-top: 4px;"),
@@ -361,6 +362,7 @@ def test_the_activity_closes_the_name_line_pushed_right_and_cut_by_an_ellipsis()
     assert "line.append(activity);" in js and js.index("line.append(activity);") < js.index('h("span", { class: "wb-blk-ll-main" }, line)')
     assert ".wb-blk-ll-line > .wb-blk-row-title { flex: 0 100 auto; margin-left: auto; text-align: right; }" in css
     assert ".wb-blk-ll-line > .wb-blk-name-link { flex: none; }" in css, "the name never shrinks"
+    assert ".wb-blk-ll-line > .wb-blk-t-small:not(.wb-blk-row-title) { flex: 0 0 auto; max-width: 50%; }" in css, "the role never shrinks before the activity"
     assert ".wb-blk-row-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }" in css, "the activity is one line cut with an ellipsis"
     assert "wb-blk-ll-main > .wb-blk-t-muted" not in css and "flex-direction: column; min-width: 0; }" in css
 
