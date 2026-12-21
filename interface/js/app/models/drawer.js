@@ -561,7 +561,11 @@ const DECISION_COMMAND = /^\s*\/(approve|reject|answer|release)(?=\s|$)/i;
  * @param {string} text @returns {string | null}
  */
 export function typedDecision(text) {
-  const found = DECISION_COMMAND.exec(String(text));
+  // What the service's parser sees (runtime/ops_core.py `_text`, line 198-202, with CONTROL at line 68: every C0 control but tab and newline, and DEL,
+  // becomes a space; then `.strip()`, which also takes U+0085) before `parse_chat` (runtime/operations.py, line 1946) splits on the first ASCII space.
+  // The page's `\s` lacks U+0085, so it is taken here. A full-width slash or a zero-width character before the slash is no command to the service.
+  const seen = String(text).replace(/[\x00-\x08\x0b-\x1f\x7f]/g, " ").replace(/^[\s\u0085]+/, "");
+  const found = DECISION_COMMAND.exec(seen);
   return found ? found[1].toLowerCase() : null;
 }
 

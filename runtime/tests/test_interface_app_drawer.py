@@ -681,3 +681,34 @@ def test_a_typed_decision_command_is_not_sent_and_the_chat_says_where_decisions_
 def test_a_typed_decision_line_says_decide_on_the_card(tmp_path):
     o = drive(tmp_path, CHAT.replace("Please check the pricing page.", "  /Release 4") + "await settle();\nout.text = body().textContent;\n", agent=PLANNING)
     assert o["sent"] == [] and "Decisions are taken on their card, in the inbox." in o["text"]
+
+
+# The draft read back as code points: U+0085 and the like break the line the harness reads its answer from.
+ESCAPED = 'out.left = Array.from(field.value).map((c) => c.charCodeAt(0).toString(16).padStart(4, "0")).join(" ");\n'
+
+
+def escaped(text: str) -> str:
+    return " ".join(f"{ord(c):04x}" for c in text)
+
+
+@needs_node
+def test_a_typed_decision_is_refused_as_the_service_parser_reads_it(tmp_path):
+    """m1: the service turns C0 controls and DEL into a space and strips U+0085 (ops_core._text) before parse_chat; the page refuses what it would run.
+    A full-width slash and a zero-width character before the slash are no commands to parse_chat (the word must start with "/"): they are sent."""
+    for text in ["\u0001/approve 12", "\u0000/approve 12", "\u001b/release 4", "\u007f/approve 12", "\u0085/approve 12", "/approve\u000012", "/approve\u001f12",
+                 "\n/approve 12"]:
+        o = drive(tmp_path, CHAT.replace("Please check the pricing page.", json.dumps(text)[1:-1]) + ESCAPED, agent=PLANNING)
+        assert o["sent"] == [] and o["left"] == escaped(text), f"refused, draft kept: {text!r}"
+    for text in ["\uff0fapprove 12", "\u200b/approve 12"]:
+        o = drive(tmp_path, CHAT.replace("Please check the pricing page.", json.dumps(text)[1:-1]), agent=PLANNING)
+        assert o["sent"] == [["say", PID, text]], f"not a command to the service, so sent: {text!r}"
+
+
+@needs_node
+def test_a_say_refused_at_the_post_says_the_services_sentence_and_puts_the_line_back(tmp_path):
+    """m2: the POST itself is refused (HTTP 409 or 412): the sentence is said under the chat and the line is drawn as not sent."""
+    refused = "Say is turned off for this project."
+    plant = "(api) => ({ ...api, say: () => Promise.reject(new Error(" + json.dumps(refused) + ")) })"
+    o = drive(tmp_path, CHAT + "await settle();\nout.text = body().textContent;\n",
+              agent=PLANNING, plant=plant)
+    assert refused in o["text"] and "Please check the pricing page." in o["text"] and "not sent" in o["text"]
