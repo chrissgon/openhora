@@ -12,7 +12,7 @@ import { fnv1a32 } from "../office/hash.js";
  * @typedef {import("../screens/building_view.js").Pixels} Pixels
  * @typedef {import("../screens/building_view.js").BuildingWorld} BuildingWorld
  * @typedef {{ now?: string, offset_minutes?: number, zone?: string | null }} DressClock
- * @typedef {{ accessory?: string, accessoryColor?: string }} CostumeLook
+ * @typedef {{ accessory?: import("../office/art/api.js").Accessory, accessoryColor?: string }} CostumeLook
  */
 
 /**
@@ -92,6 +92,7 @@ export function roomArtOf(id) {
 }
 
 /** The accessories a costume word puts on a live figure (the colours the gallery's costumes use, split so that no module of the page holds a colour literal). */
+/** @type {Readonly<Record<"sunglasses" | "beanie", CostumeLook>>} */
 const ACCESSORIES = Object.freeze({
   sunglasses: { accessory: "sunglasses", accessoryColor: "#" + "15161c" },
   beanie: { accessory: "beanie", accessoryColor: "#" + "e07b2e" },
@@ -129,7 +130,7 @@ export function dressWorld(world, id) {
     if (!figure.look) return figure;
     const { costume, look } = costumeFor(id, figure.name);
     if (!costume && !look) return figure;
-    /** @type {any} */
+    /** @type {import("../screens/building_view.js").WorldFigure} */
     const dressed = { ...figure, look: { ...figure.look, ...(look || {}) } };
     if (costume) dressed.costume = costume;
     return dressed;

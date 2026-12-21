@@ -60,7 +60,7 @@ export function buildingStateOf({ service, world, canvas, areas }) {
  */
 export function buildingOf({ entry, reads = null, service, canvas, setting = "important", chrome, panel, seasons = true, fallbackClock = null }) {
   const dress = dressFor({ clock: (reads && reads.clock) || fallbackClock, language: reads && reads.configRead ? reads.configRead.language : null, seasons });
-  const made = entry ? worldOf({ entry, reads, setting, dress: /** @type {any} */ (dress) }) : null;
+  const made = entry ? worldOf({ entry, reads, setting, dress }) : null;
   const world = made ? dressWorld(made, dress) : null;
   const state = buildingStateOf({ service, world, canvas, areas: hasAreaAgent(reads) });
   /** @type {BuildingModel} */

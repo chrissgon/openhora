@@ -140,6 +140,10 @@ stage.sync([next]);
 out.setsSame = sets.ada;
 stage.sync([{ ...next, model: { id: "ada", state: "b" } }]);
 out.setsChanged = sets.ada;
+stage.sync([{ ...next, model: { id: "ada", state: "b", costume: "santa" } }]);
+out.setsCostume = sets.ada;
+stage.sync([{ ...next, model: { id: "ada", state: "b", costume: "santa" } }]);
+out.setsCostumeSame = sets.ada;
 console.log(JSON.stringify(out));
 """
 
@@ -151,6 +155,7 @@ def test_the_stage_copies_the_points_it_is_given_and_sets_a_figure_again_when_it
     assert out["targetKept"] and out["callerKept"], "moving `at` in place leaves the target and the world model unchanged"
     assert out["afterMove"] == [7, 8, True, True, True], "after a move the points are still copies"
     assert out["setsSame"] == 1 and out["setsChanged"] == 2, "an unchanged model is not set again, a changed one is"
+    assert out["setsCostume"] == 3 and out["setsCostumeSame"] == 3, "a figure is drawn again when only its costume changes, and not again when it does not"
 
 
 REDUCED = CLOCK + r"""

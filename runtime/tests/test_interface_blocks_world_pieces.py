@@ -501,3 +501,26 @@ def test_a_costume_reaches_the_renderer(tmp_path):
     out = run_node(tmp_path, COSTUME)
     assert out["santa"] != out["none"] and out["vampire"] != out["none"], "a costume the renderer draws changes the figure"
     assert out["mask"] == out["none"], "a word the renderer does not draw is ignored"
+
+
+FIGURE_COSTUME = r"""
+import "@FAKE@";
+import { createFigure } from "@JS@/blocks/world-figure.js";
+import { lookFor } from "@JS@/office/look.js";
+const sum = (buf) => { let h = 0; for (let i = 0; i < buf.data.length; i++) h = (Math.imul(h, 31) + buf.data[i]) | 0; return h; };
+const seen = [];
+const fig = createFigure({ paint: (c, buf) => seen.push(sum(buf)) });
+const model = { name: "Ada", state: "working", look: lookFor("ada"), pose: "type", dir: "up", scale: 3, costume: null };
+fig.set(model); const plain = seen.pop();
+fig.set({ ...model, costume: "santa" }); const dressed = seen.pop();
+fig.setFrame(1); const dressedFrame1 = seen.pop();
+fig.set(model); fig.setFrame(1); const plainFrame1 = seen.pop();
+console.log(JSON.stringify({ plain, dressed, dressedFrame1, plainFrame1 }));
+"""
+
+
+@needs_node
+def test_a_dressed_figure_is_drawn_with_its_costume_on_every_frame(tmp_path):
+    out = run_node(tmp_path, FIGURE_COSTUME)
+    assert out["dressed"] != out["plain"], "a figure given a costume is drawn differently from the undressed one"
+    assert out["dressedFrame1"] != out["plainFrame1"], "the costume stays on when the figure changes frame"

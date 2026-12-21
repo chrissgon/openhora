@@ -49,5 +49,5 @@ export function phoneOf({ entry, reads = null, service, address, setting = "impo
     phone: chrome.phone, follow: chrome.follow.request ? chrome.follow : null, rail: chrome.rail, toasts: chrome.toasts, panel, list: chrome.list,
     view,
   };
-  return { model, notice: noticeOf(service, address), world: entry ? dressWorld(worldOf({ entry, reads, setting, dress: /** @type {any} */ (dress) }), dress) : null };
+  return { model, notice: noticeOf(service, address), world: entry ? dressWorld(worldOf({ entry, reads, setting, dress }), dress) : null };
 }
