@@ -427,8 +427,8 @@ export function createSocial(host) {
     const m = g.members.find((x) => x.id === actor.id);
     if (!m || m.left) return;
     m.left = true;
-    // a talk that runs drops every line still to come: nobody answers someone who left, and nobody answers for someone who left
-    if (g.kind === "talk" && g.phase === "run") g.pending = [];
+    // a talk drops every line still to come, in any phase (the farewell's reply too), and a player who leaves a match takes the opponent's queued lines with it: nobody answers someone who left
+    if (g.kind === "talk" || (KINDS[g.kind].match && m.role === "player")) g.pending = [];
     else g.pending = g.pending.filter((p) => p.id !== actor.id);
     const rest = active(g);
     if (!rest.length) return end(g, now);
@@ -552,7 +552,7 @@ export function createSocial(host) {
       let last = 0;
       for (const p of g.pending) last = Math.max(last, p.at);
       for (const m of g.members) last = Math.max(last, host.entry(m.id)?.sayAt ?? 0);
-      g.nextAt = last > 0 ? Math.max(now + 400, last + 1400) : now + 400;
+      g.nextAt = last > 0 ? Math.max(now + 400, last + 1400 + 16) : now + 400;
     } else g.nextAt = now + between(rng, 1800, 3000);
   }
 

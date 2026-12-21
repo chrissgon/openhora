@@ -248,6 +248,7 @@ export function createBuildingWorld({ layout, paint, handlers = {}, clock = brow
     const id = followDue;
     followDue = null;
     control.focusAgent(id, { follow: true });
+    stage.relayout();                                           // the followed figure's priority is 100 from now on
   }
   /** @type {Map<string, Pixels>} */
   const painted = new Map();
@@ -365,7 +366,7 @@ export function createBuildingWorld({ layout, paint, handlers = {}, clock = brow
     },
     click: () => {},                                   // the figures and the tabs click by themselves
     doubleClick: (hit) => {                            // index.ts:226-232
-      if (hit && hit.type === "agent") { control.focusAgent(hit.id, { follow: true }); onFollow(hit.id); }
+      if (hit && hit.type === "agent") { control.focusAgent(hit.id, { follow: true }); stage.relayout(); onFollow(hit.id); }
       else if (hit && hit.type === "room") { const room = lastWorld && lastWorld.rooms.find((r) => r.id === hit.id); if (room && room.at && room.size) control.focusRoom(rectOf(room)); }
     },
     hover: () => {},
@@ -551,7 +552,7 @@ export function createBuildingWorld({ layout, paint, handlers = {}, clock = brow
       if (id === prev) return;                                  // a redraw or a poll names the same agent: nothing starts (world-layout REQ-8: once per opening)
       stage.relayout();                                         // the drawer's figure comes first in the layout
       if (id) { followDue = id; followSelected(); }
-      else { followDue = null; control.unfollow(); }             // the drawer closed: the follow ends, the camera stays
+      else { followDue = null; control.unfollow(); stage.relayout(); }   // the drawer closed: the follow ends, the camera stays
     },
     zoomBy: (/** @type {number} */ steps) => control.zoomStep(steps),
     fit: () => control.fit(),

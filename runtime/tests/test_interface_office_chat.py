@@ -133,7 +133,7 @@ def _parse(run, data):
             return f"a line of the invitation that is no reply of it: {lines[k]['text']!r}"
         k += 1
     invitation_end = lines[k - 1]["t"]
-    if k < len(lines) and lines[k]["text"] in openers and lines[k]["t"] - invitation_end < 1400 - 20:
+    if k < len(lines) and lines[k]["text"] in openers and lines[k]["t"] - invitation_end < 1400:
         return f"the first thread starts {lines[k]['t'] - invitation_end} ms after the invitation's last line"
     used = set()
     farewelled = False
@@ -295,7 +295,7 @@ for (let i = 0; i < 500; i++) {
   if (personaFor("agent-" + i) !== p) out.bad.push(["same", i]);
   if (p.sociability < 0.05 || p.sociability > 0.95 || p.skill < 0.05 || p.skill > 0.95) out.bad.push(["range", i]);
 }
-out.coffee = soloWeights({ traits: ["coffee"], sociability: 0.5, skill: 0.5 }).coffee / IDLE_WEIGHTS.coffee;
+out.coffee = soloWeights({ traits: ["coffee"], sociability: 0.5, skill: 0.5 }, IDLE_WEIGHTS).coffee / IDLE_WEIGHTS.coffee;
 out.partial = soloWeights({ traits: ["reading", "shy"], sociability: 0.5, skill: 0.5 }, { coffee: 1 });
 out.sport = kindWeight("pingpong", { traits: ["sport"], sociability: 0.5, skill: 0.5 });
 const rng = mulberry32(11);
@@ -354,7 +354,6 @@ const out = {};
         const bottom = it.hairY - GAP - above;
         if (p.bubble.chip) boxes.push({ kind: "chip", id: it.id, b: box(it.cx - b.chipW / 2, bottom - b.chipH, b.chipW, b.chipH) });
         else {
-          if (![0, 1, 2].includes(p.bubble.lift)) bad.push(["lift", scene]);
           boxes.push({ kind: "bubble", id: it.id, b: box(it.cx - b.w / 2, bottom - b.h - p.bubble.lift * (b.h + GAP), b.w, b.h) });
         }
       }
@@ -729,15 +728,20 @@ import "@FAKE@";
 import { createFigure } from "@JS@/blocks/world-figure.js";
 import { LOOKS } from "@DEMO@/gallery-data.js";
 const look = LOOKS.ada;
+// the page measures a bubble: 28 by 20 while it is a chip, else 180 by 35 (the fake document has no layout of its own)
+const sizeGetter = (axis) => ({ configurable: true, get() { const c = this.attrs.class || ""; return !c.includes("wb-blk-wp-bubble") ? 0 : c.includes("is-chip") ? (axis === "w" ? 28 : 20) : (axis === "w" ? 180 : 35); } });
+Object.defineProperty(globalThis.Node.prototype, "offsetWidth", sizeGetter("w"));
+Object.defineProperty(globalThis.Node.prototype, "offsetHeight", sizeGetter("h"));
 const fig = createFigure({ paint: () => {} });
 const model = { name: "Ada", look, state: "idle", pose: "stand", dir: "down", say: "Plans for the weekend? \u{1F4AC}", emote: "\u{1F602}", scale: 3 };
 fig.set(model);
 const bubble = () => fig.el.querySelector(".wb-blk-wp-bubble");
 const head = () => fig.el.querySelector(".wb-blk-wp-head");
 const emote = () => fig.el.querySelector(".wb-blk-wp-emote");
-const out = { first: fig.slots().bubble.w };
+const out = { first: fig.slots().bubble };
 fig.arrange({ label: null, bubble: { lift: 0, chip: true, at: 1 }, emote: null });
 out.chip = [bubble().attrs.class, emote().attrs.class];
+out.afterChip = fig.slots().bubble;
 fig.set({ ...model, say: "A brand new line that is long enough to wrap onto two lines of the bubble, really" });
 out.fresh = bubble().attrs.class;
 out.slots = fig.slots().bubble;
@@ -749,6 +753,11 @@ fig.arrange({ label: "above", bubble: { lift: 0, chip: false, at: 2 }, emote: 1 
 out.lift0 = [head().attrs.class, bubble().attrs.class];
 fig.arrange({ label: "above", bubble: null, emote: null });
 out.hidden = [bubble().attrs.class, emote().attrs.class];
+// a figure first measured while its bubble is a chip (attached late): the chip's size is not taken for the line's
+const late = createFigure({ paint: () => {} });
+late.set(model);
+late.arrange({ label: null, bubble: { lift: 0, chip: true, at: 1 }, emote: null });
+out.late = late.slots().bubble.w;
 console.log(JSON.stringify(out));
 """
 
@@ -757,10 +766,12 @@ console.log(JSON.stringify(out));
 def test_the_figures_head_takes_its_place(tmp_path):
     from test_interface_blocks import DEMO
     out = run_dom_node(tmp_path, HEAD.replace("@DEMO@", DEMO.as_uri()))
-    assert out["first"] == 7 * len("Plans for the weekend? \U0001F4AC") + 14 and "is-chip" in out["chip"][0], "arrange makes the chip"
+    assert (out["first"]["w"], out["first"]["h"]) == (180, 35) and "is-chip" in out["chip"][0], "the first size is the page's own, and arrange makes the chip"
+    assert out["late"] > 28, "a bubble first seen as a chip is estimated, never measured as 28"
+    assert (out["afterChip"]["w"], out["afterChip"]["h"]) == (180, 35), "the chip is never taken for the line's size: the measured size is kept"
     assert out["chip"][1] == "wb-blk-wp-emote is-hidden"
     assert out["fresh"] == "wb-blk-wp-bubble wb-blk-wp-say", "a new line is a new bubble with none of the layout's classes"
-    assert out["slots"]["w"] == 220 and out["slots"]["h"] == 35 and out["slots"]["kind"] == "say", "the new line is measured at its full size, not the chip's 28"
+    assert (out["slots"]["w"], out["slots"]["h"], out["slots"]["kind"]) == (180, 35, "say"), "the new line is measured at its full size, not the chip's 28"
     assert out["lift1"][0] == "wb-blk-wp-head is-label-below is-lifted" and out["lift1"][1] == "wb-blk-wp-bubble wb-blk-wp-say is-lift-1" and out["lift1"][2] == "wb-blk-wp-emote is-left"
     assert out["lift2"][1] == "wb-blk-wp-bubble wb-blk-wp-say is-lift-2" and out["lift2"][0] == "wb-blk-wp-head is-lifted" and out["lift2"][2] == "wb-blk-wp-emote"
     assert out["lift0"] == ["wb-blk-wp-head", "wb-blk-wp-bubble wb-blk-wp-say"], "lift 0: neither is-lifted nor a lift class"

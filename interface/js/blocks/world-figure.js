@@ -131,6 +131,7 @@ export function createFigure({ onOpen = () => {}, onFollow = () => {}, onPoint =
   function sizeOf(node) {
     const hit = measured.get(node);
     if (hit) return hit;
+    if (node.classList.contains("is-chip")) return null;   // a chip is 28 by 20: never taken for the line's size
     const w = node.offsetWidth;
     const hh = node.offsetHeight;
     if (typeof w === "number" && typeof hh === "number" && w > 0 && hh > 0) {

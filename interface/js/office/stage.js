@@ -281,6 +281,7 @@ export function createStage(deps) {
   function wake() {
     attachWait = 0;
     if (deps.alive && !deps.alive()) return;
+    layoutDue = true;   // the host is attached now: the heads are measured again
     if (!loop.isActive("poses") && !loop.isActive("move")) settle(deps.now());
   }
 

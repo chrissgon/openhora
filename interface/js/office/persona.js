@@ -27,7 +27,6 @@
 // The personalities of the building's figures: each agent has two or three traits, drawn from its id alone (the same agent is the same person in every
 // browser), which change what it prefers to do alone, which gathering it asks for, whom it asks and what it talks about. Pure: no DOM, no timer, no clock.
 import { hash32, mulberry32 } from "./art/core/rng.js";
-import { IDLE_WEIGHTS } from "./idle.js";
 
 /** @typedef {"competitive" | "games" | "shows" | "coffee" | "jokes" | "sport" | "shy" | "naps" | "calm" | "reading"} Trait */
 /** @typedef {{ traits: Trait[], sociability: number, skill: number }} Persona */
@@ -124,10 +123,10 @@ export function hasTrait(p, t) {
  * The weights of the solo outings for a persona: a copy of `base` in which only an outing that `base` holds is multiplied, so an outing the caller left out
  * stays out.
  * @param {Persona} persona
- * @param {Readonly<Record<string, number>>} [base]
+ * @param {Readonly<Record<string, number>>} base
  * @returns {Record<string, number>}
  */
-export function soloWeights(persona, base = IDLE_WEIGHTS) {
+export function soloWeights(persona, base) {
   /** @type {Record<string, number>} */
   const out = { ...base };
   for (const t of persona.traits) {
