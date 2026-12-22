@@ -32,6 +32,9 @@ python3 evals/pilots/path-b/compile.py --project <dir> [--pick <id>]... [--accep
   - `view_of` returns a fourth key, `flows`: the parsed project flow files, which `targets` needs because `view["files"]` holds only hashes.
   - A `new:` pick that binds into a preset node also binds its own placeholder to its slug in that node.
   - A pulled node binds `<feature>`, `<task>` and `<change>` to the process slug.
+  - The picks are put in the order of the target list, and the tasks are ordered by what each needs (ties: list order); `order-conflict` is only a true cycle; `unmet-row` is raised when nothing provides a required group.
+  - `AGENTS.md` and other paths outside `docs/` are not targets (`unknown-target`); `preset:design` is excluded; a dependent that would be refused when accepted is not offered (`report.dependents_refused`); a heading with " — " round-trips through `parse_pick`.
+  - A preset with a skill outside the default pack is dropped; a project flow with a workbench flow's name is shadowed and listed in `report.shadowed`; an invalid flow name raises `bad-slug`; `required_cells` is public.
   - `document-before-code-writes-tracked` means a non-code node that writes a tracked path and is not a transitive dependant of every code node; the compile adds no edge.
 
 ## Running the pilot

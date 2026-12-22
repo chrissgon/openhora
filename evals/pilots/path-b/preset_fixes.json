@@ -1,11 +1,33 @@
 {
   "build-feature": {
-    "depends_on": {"docs": ["integration"], "review": ["docs"], "pull-request": ["review"]},
-    "order": ["spec", "design", "tests", "implement", "integration", "docs", "review", "pull-request"],
+    "depends_on": {
+      "docs": [
+        "integration"
+      ],
+      "review": [
+        "docs"
+      ],
+      "pull-request": [
+        "review"
+      ]
+    },
+    "order": [
+      "spec",
+      "design",
+      "tests",
+      "implement",
+      "integration",
+      "docs",
+      "review",
+      "pull-request"
+    ],
     "text": {
       "docs": "the feature is implemented and tested (docs/engineering/plans/<task>.md). Update the documents the change made wrong or left without a mention (reference pages, guides, examples, the README), checking every edit by running code, and record each sentence before and after in the Docs section of the plan docs/engineering/plans/<task>.md.",
       "review": "the feature is implemented, tested and documented (docs/engineering/plans/<task>.md). Review the change on the current branch, its documents included, against the specification and the design (docs/product/specs/ and docs/engineering/designs/): run the project's checks, and write the review, docs/engineering/reviews/<change>.md, with only findings a developer can act on (the location, the quoted line, why it fails, how to fix it). Fix nothing in this task.",
       "pull-request": "the change is on the current branch, documented and reviewed. Prepare its pull request into the base branch and stop at the confirmation gate: show the payload and ask."
     }
+  },
+  "_excluded": {
+    "design": "the workbench's own interface flow (city, building, floor, lobby and control-room briefs); it is not work a project asks for"
   }
 }

@@ -27,7 +27,7 @@ _spec = importlib.util.spec_from_file_location("pilot_b_compile", COMPILE_PY)
 C = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(C)
 
-PRESETS = ["brand", "build-feature", "design", "fix-bug", "improve-code", "market-positioning", "new-project",
+PRESETS = ["brand", "build-feature", "fix-bug", "improve-code", "market-positioning", "new-project",
            "short-video", "website"]
 
 
@@ -227,8 +227,9 @@ def test_shape_build_feature(tmp_path):
     d = deps(r)
     assert "integration" in d["docs"] and "docs" in d["review"] and "review" in d["pull-request"]
     assert r["report"]["slug"] == "wholesale"
-    assert r["report"]["dependents"] == ["product-backlog"]
-    assert r["report"]["predicted_interruptions"] == 7
+    # product-backlog reads the spec, but accepted it would be refused (a tracked writer no code task precedes): not offered
+    assert r["report"]["dependents"] == [] and r["report"]["dependents_refused"] == ["product-backlog"]
+    assert r["report"]["predicted_interruptions"] == 6
     fixes = json.loads((COMPILE_PY.parent / "preset_fixes.json").read_text(encoding="utf-8"))["build-feature"]["text"]
     texts = {t["key"]: t["text"] for t in r["flow"]["tasks"]}
     for key in ("docs", "review"):
@@ -330,8 +331,9 @@ def test_refusals(tmp_path):
            "new:docs/product/specs/<feature>.md=beta"]
     assert refusal(v, root, two) == "two-slugs"
     tracked = view(tmp_path, {"docs/product/backlog.md": "", "orders.py": "x = 1\n"}, name="b")
-    assert refusal(tracked, root, ["preset:fix-bug", "doc:docs/product/backlog.md"]) == (
-        "document-before-code-writes-tracked")
+    with pytest.raises(C.CompileError) as e:
+        C.compile(tracked, root, ["preset:fix-bug", "doc:docs/product/backlog.md"])
+    assert e.value.code == "document-before-code-writes-tracked" and e.value.args[0].startswith("doc-1 (product-backlog)")
 
 
 def test_refusals_synthetic(tmp_path):
@@ -343,7 +345,7 @@ def test_refusals_synthetic(tmp_path):
     ordered = tmp_path / "ordered"
     ordered.mkdir()
     conflict = synth_root(ordered, {"sy-a": ("product", ["docs/x/b.md"], ["docs/x/a.md"], [("docs/x/b.md", "yes")]),
-                                    "sy-b": ("product", [], ["docs/x/b.md"], [])})
+                                    "sy-b": ("product", ["docs/x/a.md"], ["docs/x/b.md"], [("docs/x/a.md", "yes")])})
     assert refusal(empty, conflict, ["doc:docs/x/a.md", "doc:docs/x/b.md"]) == "order-conflict"
 
     pr = tmp_path / "pr"
@@ -471,3 +473,97 @@ def test_tracked_writer_ordered_after_every_code_task(tmp_path):
     ok = C.compile(v, root, ["doc:docs/x/c.md", "doc:docs/x/d.md"], name="pb-x-1")
     assert deps(ok)["doc-2"] == ["doc-1"]
     assert refusal(v, root, ["doc:docs/x/c.md", "doc:docs/x/f.md"]) == "document-before-code-writes-tracked"
+
+
+# ---- the order of the picks decides nothing (REVIEW-GB2 #1) ----------------------------------------------------
+
+PICK_ORDER_CASES = [
+    ["doc:docs/brand/identity.md", "doc:docs/brand/strategy.md"],
+    ["doc:docs/brand/guidelines.md", "doc:docs/brand/strategy.md", "doc:docs/brand/voice.md"],
+    ["doc:docs/design/flows.md", "doc:docs/product/prd.md"],
+    ["doc:docs/product/backlog.md", "new:docs/product/specs/<feature>.md=wholesale"],
+    ["preset:website"],
+]
+
+
+@pytest.mark.parametrize("picks", PICK_ORDER_CASES)
+def test_pick_order_decides_nothing(tmp_path, picks):
+    v = view(tmp_path)
+    forward = C.compile(v, str(ROOT), picks, name="pb-o-1")
+    backward = C.compile(v, str(ROOT), list(reversed(picks)), name="pb-o-1")
+    assert forward["report"]["closure_sha256"] == backward["report"]["closure_sha256"]
+    keys = [t["key"] for t in forward["flow"]["tasks"]]
+    for t in forward["flow"]["tasks"]:
+        assert all(keys.index(d) < keys.index(t["key"]) for d in t["depends_on"])
+    assert flow_files.problems(forward["flow"], "pb-o-1", str(ROOT)) == []
+
+
+def test_strategy_is_ordered_before_identity(tmp_path):
+    r = C.compile(view(tmp_path), str(ROOT), ["doc:docs/brand/identity.md", "doc:docs/brand/strategy.md"], name="pb-o-2")
+    skills = [n["skill"] for n in r["report"]["nodes"]]
+    assert skills.index("brand-strategy") < skills.index("brand-identity")
+
+
+def test_unmet_row_when_the_owner_writes_another_file(tmp_path):
+    picks = ["new:docs/product/specs/<feature>.md=alpha", "new:docs/engineering/designs/<feature>.md=beta"]
+    assert refusal(view(tmp_path), str(ROOT), picks) == "unmet-row"
+
+
+def test_agents_md_is_not_a_target(tmp_path):
+    v = view(tmp_path)
+    ids = [t["id"] for t in C.targets(v, str(ROOT))]
+    assert not any(i.startswith(("doc:AGENTS.md", "new:AGENTS.md")) for i in ids)
+    assert refusal(v, str(ROOT), ["doc:AGENTS.md#Commands"]) == "unknown-target"
+    with pytest.raises(C.PickError) as e:
+        C.parse_pick("Targets:\n- doc:AGENTS.md\nReason: x", C.targets(v, str(ROOT)), v)
+    assert e.value.code == "unknown-target"
+
+
+def test_a_dependent_that_would_be_refused_is_not_offered(tmp_path):
+    v = view(tmp_path, {"docs/product/backlog.md": "", "site/index.html": "x"})
+    picks = ["preset:build-feature", "new:docs/product/specs/<feature>.md=wholesale"]
+    r = C.compile(v, str(ROOT), picks, accept=["product-backlog"], name="pb-d-1")
+    assert r["report"]["dependents"] == []
+    assert r["report"]["dependents_refused"] == ["product-backlog"]
+    assert r["report"]["accept_ignored"] == ["product-backlog"]
+    assert r["report"]["predicted_interruptions"] == 6
+
+
+def test_a_fix_that_names_a_missing_key_is_an_error():
+    with pytest.raises(AssertionError):
+        C._fixed_tasks("build-feature", {"tasks": [{"key": "spec", "skill": "x", "title": "t", "text": "t"}]})
+
+
+def test_a_heading_with_a_dash_round_trips(tmp_path):
+    v = view(tmp_path, {"docs/brand/identity.md": ""}, {"docs/brand/identity.md": ["Colours — palette"]})
+    t = C.targets(v, str(ROOT))
+    assert any(x["id"] == "doc:docs/brand/identity.md#Colours — palette" for x in t)
+    reply = "Targets:\n- doc:docs/brand/identity.md#Colours — palette\n- preset:brand — the brand\nReason: x"
+    assert C.parse_pick(reply, t, v) == ["doc:docs/brand/identity.md#Colours — palette", "preset:brand"]
+    r = C.compile(v, str(ROOT), ["doc:docs/brand/identity.md#Colours — palette"], name="pb-h-1")
+    assert r["report"]["nodes"][-1]["skill"] == "brand-identity"
+
+
+def test_two_presets_rename_keys_and_rewrite_edges(tmp_path):
+    r = C.compile(view(tmp_path), str(ROOT), ["preset:market-positioning", "preset:brand"], name="pb-m-1")
+    d = deps(r)
+    assert d["market-positioning-positioning"] == ["market-positioning-market"]
+    assert "brand-strategy" in d and all(k.count("-") >= 1 for k in d)
+    assert flow_files.problems(r["flow"], "pb-m-1", str(ROOT)) == []
+
+
+def test_a_doc_on_an_existing_placeholder_file_binds_its_writes(tmp_path):
+    v = view(tmp_path, {"docs/product/specs/wholesale.md": "", "docs/product/backlog.md": ""})
+    t = C.targets(v, str(ROOT))
+    assert any(x["id"] == "doc:docs/product/specs/wholesale.md" and x["note"] == "exists" for x in t)
+    r = C.compile(v, str(ROOT), ["doc:docs/product/specs/wholesale.md"], name="pb-p-1")
+    assert "docs/product/specs/wholesale.md" in r["report"]["nodes"][-1]["writes"]
+    assert not any("<feature>" in w for w in r["report"]["nodes"][-1]["writes"])
+
+
+def test_accept_ignored_and_shadowed(tmp_path):
+    flow = json.loads((ROOT / "flows" / "market-positioning.json").read_text(encoding="utf-8"))
+    v = view(tmp_path, {"docs/workbench/flows/brand.json": json.dumps(dict(flow, flow="brand", title="Mine"))})
+    r = C.compile(v, str(ROOT), ["doc:docs/brand/strategy.md"], accept=["not-offered"], name="pb-s-1")
+    assert r["report"]["accept_ignored"] == ["not-offered"]
+    assert r["report"]["shadowed"] == ["brand"]

@@ -44,8 +44,9 @@ WORKBENCH = "docs/workbench/"
 PROCESS_TOKENS = ("<feature>", "<task>", "<change>")
 KIND_ORDER = {"preset": 0, "doc": 1, "section": 2, "new": 3}
 CODES = ("no-picks", "duplicate-pick", "not-a-member", "bad-slug", "slug-exists", "two-code-presets",
-         "pr-without-review", "unmet-row", "order-conflict", "document-before-code-writes-tracked", "too-large", "two-slugs")
-PICK_CODES = ("no-targets-line", "no-reason-line", "empty", "not-a-member", "bad-slug", "slug-exists", "duplicate-pick")
+         "pr-without-review", "unmet-row", "order-conflict", "document-before-code-writes-tracked", "too-large", "two-slugs",
+         "unknown-target")
+PICK_CODES = ("no-targets-line", "no-reason-line", "empty", "not-a-member", "bad-slug", "slug-exists", "duplicate-pick", "unknown-target")
 PROMPT_HEAD = ("You decide what a request changes in a project. Choose targets from the list below and nothing else.\n"
                "\n"
                "The request:\n")
@@ -275,7 +276,7 @@ def _fixed_tasks(name: str, data: dict) -> list:
     by = {t["key"]: t for t in tasks}
     needed = set(fix.get("depends_on", {})) | set(fix.get("text", {})) | set(fix.get("order", []))
     if not needed <= set(by):
-        return tasks
+        raise AssertionError(f"preset_fixes.json names {sorted(needed - set(by))} of the flow {name}, which it does not have")
     for key, dependencies in fix.get("depends_on", {}).items():
         by[key]["depends_on"] = list(dependencies)
     for key, text in fix.get("text", {}).items():
@@ -303,8 +304,9 @@ def _presets(view: dict, root: str, F: dict) -> dict:
         if not name.startswith("pb-") and name not in seen:
             sources.append((name, data))
     out = {}
+    excluded = _fixes().get("_excluded", {})
     for name, data in sources:
-        if not isinstance(data, dict) or "params" in data or flow_files.problems(data, name, root):
+        if name in excluded or not isinstance(data, dict) or "params" in data or flow_files.problems(data, name, root):
             continue
         if not all("skill" in t and t["skill"] in F for t in data["tasks"]):
             continue
@@ -317,9 +319,11 @@ def _presets(view: dict, root: str, F: dict) -> dict:
 
 
 def _owned_md(F: dict) -> list:
-    """[(skill, declared output)] of the .md outputs outside docs/workbench/, in skill order."""
+    """[(skill, declared output)] of the .md outputs outside docs/workbench/, in skill order. A path outside docs/
+    is left out unless a code task owns it: the runtime never returns such a file of a document task to the project."""
     return [(s, o) for s in sorted(F) for o in F[s]["declared"]["outputs"]
-            if o.endswith(".md") and not o.startswith(WORKBENCH)]
+            if o.endswith(".md") and not o.startswith(WORKBENCH)
+            and (o.startswith("docs/") or F[s]["declared"]["area"] in CODE_AREAS)]
 
 
 def _table(view: dict, root: str, F: dict) -> list:
@@ -370,6 +374,10 @@ def _member_code(item: str, target_list, view):
     """None when item is a member of the list, else the code of the refusal: not-a-member, bad-slug or slug-exists."""
     if item in {t["id"] for t in target_list if t["kind"] in ("preset", "doc", "section")}:
         return None
+    outside = item[4:] if item.startswith(("doc:", "new:")) else ""
+    if outside.endswith(".md") or ".md#" in outside or ".md=" in outside:
+        if not outside.startswith("docs/"):
+            return "unknown-target"
     if not item.startswith("new:") or "=" not in item:
         return "not-a-member"
     template, _, slug = item[4:].partition("=")
@@ -380,6 +388,17 @@ def _member_code(item: str, target_list, view):
     if PLACEHOLDER.sub(slug, template) in view["files"]:
         return "slug-exists"
     return None
+
+
+def _cut_note(item: str, target_list, view) -> str:
+    """The id of a bullet "<id> — <note>": the longest start that is a member, so an id that holds " — " (a heading)
+    survives; when none is, the text before the first separator."""
+    parts = item.split(" — ")
+    for k in range(len(parts), 0, -1):
+        candidate = " — ".join(parts[:k]).strip()
+        if _member_code(candidate, target_list, view) is None:
+            return candidate
+    return parts[0].strip()
 
 
 def parse_pick(reply, target_list, view) -> list:
@@ -396,7 +415,7 @@ def parse_pick(reply, target_list, view) -> list:
             closed = True
             break
         if text.startswith("- "):
-            items.append(text[2:].split(" — ", 1)[0].strip())
+            items.append(_cut_note(text[2:].strip(), target_list, view))
     if not closed:
         raise PickError("no-reason-line", "the reply has no line 'Reason:' after the targets")
     if not items:
@@ -440,8 +459,27 @@ def _node(F, skill, key, title, text, tag, mapping, milestone=False, deps=(), ex
             "deps": list(deps), "map": mapping, "extras": dict(extras or {}), "writes": writes, "reads": reads}
 
 
+def _topological(nodes: list, constraints: set, start: dict) -> list:
+    """The nodes in an order where each constraint (a, b) puts a before b; the first free node by `start` goes first.
+    A circle of constraints raises order-conflict."""
+    left = {n["key"]: n for n in nodes}
+    waiting = {k: {a for a, b in constraints if b == k and a in left} for k in left}
+    out = []
+    while left:
+        free = sorted((k for k in left if not waiting[k]), key=lambda k: start[k])
+        if not free:
+            raise CompileError("order-conflict", "the tasks need each other in a circle: " + ", ".join(sorted(left)))
+        k = free[0]
+        out.append(left.pop(k))
+        for w in waiting.values():
+            w.discard(k)
+    return out
+
+
 def compile(view, root, picks, accept=(), name="pb-x-0") -> dict:
-    """Compile picks into a project flow file and its report: {"flow", "report"}. Raises CompileError."""
+    """Compile picks into a project flow file and its report: {"flow", "report"}. Raises CompileError.
+    The order of the picks decides nothing: the picks are put in the order of the list of targets, and the tasks are
+    ordered by what each one needs. A dependent that would be refused when accepted is not offered."""
     F = facts(root)
     table = _table(view, root, F)
     listing = [{"id": e["id"], "kind": e["kind"], "note": e["note"]} for e in table]
@@ -456,6 +494,25 @@ def compile(view, root, picks, accept=(), name="pb-x-0") -> dict:
             raise CompileError(code, f"{item}: not a valid target ({code})")
     if not flow_files.NAME.fullmatch(name):
         raise CompileError("bad-slug", f"{name}: the flow name must be lowercase words joined by hyphens")
+    rank = {e["id"]: (KIND_ORDER[e["kind"]], e["id"]) for e in table}
+    picks.sort(key=lambda p: rank.get(p, (KIND_ORDER["new"], p)))
+    base = _close(view, root, F, table, picks, (), name, set())
+    blocked = set()
+    for candidate in base["report"]["dependents"]:
+        try:
+            _close(view, root, F, table, picks, [candidate], name, set())
+        except CompileError:
+            blocked.add(candidate)
+    out = _close(view, root, F, table, picks, accept, name, blocked) if (accept or blocked) else base
+    out["report"]["dependents_refused"] = sorted(blocked)
+    own = os.path.join(root, "flows")
+    out["report"]["shadowed"] = sorted(n for n in (view.get("flows") or {}) if not n.startswith("pb-")
+                                       and os.path.isfile(os.path.join(own, n + ".json")))
+    return out
+
+
+def _close(view, root, F, table, picks, accept, name, blocked) -> dict:
+    """The closure of the picks, which are already checked and in their fixed order."""
     by_id = {e["id"]: e for e in table if e["kind"] != "new"}
     files = view["files"]
     presets = _presets(view, root, F)
@@ -577,7 +634,7 @@ def compile(view, root, picks, accept=(), name="pb-x-0") -> dict:
         written = sorted({w for n in closure() for w in n["writes"] for r in reads if linked(w, r)})
         owned_files = sorted(f for f in files if f.endswith(".md") and not f.startswith(WORKBENCH) and any(
             f == o or (PLACEHOLDER.search(o) and _pattern(o).fullmatch(f)) for o in F[skill]["declared"]["outputs"]))
-        if written and owned_files:
+        if written and owned_files and skill not in blocked:
             offered[skill] = (written, owned_files)
     accepted = sorted(s for s in set(accept) if s in offered)
     ignored = sorted(s for s in set(accept) if s not in offered)
@@ -596,6 +653,31 @@ def compile(view, root, picks, accept=(), name="pb-x-0") -> dict:
     if len(nodes) > MAX_NODES:
         raise CompileError("too-large", f"the closure has {len(nodes)} tasks; at most {MAX_NODES}")
 
+    # the order: by what each task needs; the list order (pulled, preset, named, dependent) breaks ties
+    start = {n["key"]: i for i, n in enumerate(nodes)}
+    constraints = {(d, n["key"]) for n in nodes for d in n["deps"]}
+    unmet = []
+    for b in nodes:
+        for group in F[b["skill"]]["rows"]:
+            bound_paths = [_bind(g, b["map"]) for g in group]
+            if any(_exists(p, files) for p in bound_paths):
+                continue
+            providers = [a for a in nodes if a is not b and any(linked(w, p) for w in a["writes"] for p in bound_paths)]
+            if not providers:
+                raise CompileError("unmet-row", f"{b['key']} ({b['skill']}) needs {' or '.join(bound_paths)}, "
+                                                f"which no file and no task of this request provides")
+            unmet.append((b, providers))
+    for _ in range(len(unmet) + 1):
+        nodes = _topological(nodes, constraints, start)
+        place = {n["key"]: i for i, n in enumerate(nodes)}
+        late = next(((min(providers, key=lambda a: start[a["key"]]), b) for b, providers in unmet
+                     if not any(place[a["key"]] < place[b["key"]] for a in providers)), None)
+        if late is None:
+            break
+        constraints.add((late[0]["key"], late[1]["key"]))
+    else:
+        raise CompileError("order-conflict", "the tasks need each other in a circle")
+
     # 8.9 edges
     index = {n["key"]: i for i, n in enumerate(nodes)}
     for i, b in enumerate(nodes):
@@ -604,13 +686,6 @@ def compile(view, root, picks, accept=(), name="pb-x-0") -> dict:
             if any(linked(w, r) for w in a["writes"] for r in b["reads"]):
                 keys.add(a["key"])
         b["depends_on"] = sorted(keys, key=lambda k: index[k])
-    for i, b in enumerate(nodes):
-        for group in F[b["skill"]]["rows"]:
-            bound_paths = [_bind(g, b["map"]) for g in group]
-            if any(_exists(p, files) or any(linked(w, p) for a in nodes[:i] for w in a["writes"]) for p in bound_paths):
-                continue
-            if any(linked(w, p) for a in nodes[i + 1:] for w in a["writes"] for p in bound_paths):
-                raise CompileError("order-conflict", f"{b['key']} ({b['skill']}) needs a file that only a later task writes")
 
     # 8.10 refusals that look at the whole closure
     skill_of = {n["key"]: n["skill"] for n in nodes}

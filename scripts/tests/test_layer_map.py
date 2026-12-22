@@ -197,6 +197,8 @@ def edge_set(root=ROOT):
 CORE = ("skills/", "shared/", "providers/", "contracts/", "agents/", "templates/", "packs/")
 NOT_RUNTIME = CORE + ("scripts/", "evals/", "adapters/")
 NOT_RUNTIME_OR_LAB = CORE + ("scripts/", "adapters/")
+# the path B pilot's own files: named one by one, because a glob would also match the fixtures under its tasks/ folder
+PILOT_FILES = tuple(f"evals/pilots/path-b/{n}.py" for n in ("compile", "drive", "arms", "decide", "report"))
 
 # What a runtime module may reach outside runtime/: the resolver of providers, the store (a provider the runtime
 # owns), the secret resolver (rule R13: a credential is read through it), the scripts the runtime shares with the
@@ -223,7 +225,7 @@ ALLOWED = (
     # layer 4, the lab: never the runtime
     # the path B pilot (evals/pilots/path-b/, outside the measurement fingerprint): a harness of the runtime that drives it
     # in its own process; nothing imports the pilot, so no cycle is made (docs/decisions/2026-12-22-gb2-path-b-pilot.md)
-    ("evals/pilots/path-b/*.py", NOT_RUNTIME + ("runtime/",)),
+    *((f, NOT_RUNTIME + ("runtime/",)) for f in PILOT_FILES),
     ("evals/**", NOT_RUNTIME),
     # layer 5, adapters: never the runtime, never the lab
     ("adapters/**", NOT_RUNTIME_OR_LAB),
@@ -398,7 +400,7 @@ def test_the_rules_the_diagram_states_hold_for_the_code_as_it_is():
             assert not target.startswith(("evals/", "runtime/", "adapters/", "scripts/")), (file, target)
         if file.startswith("skills/"):
             assert not target.startswith(("evals/", "runtime/", "adapters/", "scripts/")), (file, target)
-        if (file.startswith("evals/") and not fnmatch.fnmatch(file, "evals/pilots/path-b/*.py")) or file.startswith("adapters/"):
+        if (file.startswith("evals/") and file not in PILOT_FILES) or file.startswith("adapters/"):
             assert not target.startswith("runtime/"), (file, target)
         if file.startswith("runtime/") and target.startswith("evals/"):
             assert file == "runtime/lab.py", (file, target)
@@ -542,3 +544,9 @@ if __name__ == "__main__":
             state = ("allowed" if allowed(source, target) else "tolerated" if (source, target) in TOLERATED
                      else "not a dependency" if (source, target) in NOT_A_DEPENDENCY else "REFUSED")
             print(f"{source} -> {target}  [{state}]")
+
+
+def test_the_pilot_row_does_not_reach_the_fixtures_under_its_tasks():
+    assert _row("evals/pilots/path-b/compile.py") == NOT_RUNTIME + ("runtime/",)
+    assert _row("evals/pilots/path-b/tasks/T3/fixture/app.py") == NOT_RUNTIME
+    assert _row("evals/pilots/path-b/tasks/T3/hidden/test_app.py") == NOT_RUNTIME

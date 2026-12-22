@@ -69,6 +69,8 @@ Measurement version 12, measurement floor 6.
 | `measurement_sha256` | text, not shown |
 <!-- /generated -->
 
+`evals/pilots/path-b/` is a pilot outside the measurement fingerprint: it writes no lab evidence and moves no band. It is the one place under `evals/` allowed to reach `runtime/`, through rows of `scripts/tests/test_layer_map.py` that name its own `.py` files one by one, because it drives the runtime in its own process. See [the decision record](../../decisions/2026-12-22-gb2-path-b-pilot.md).
+
 ## Abstractions
 
 **The execution kit.** `evals/execution.py` is the one piece the lab's runner and the runtime share: the container run of one model attempt, without any measuring. The runner loads it by path and binds its names; the runtime's facade loads it and reads only its `__all__`. Replacing the measurement runner (the event runner, the cases, the grading, the evidence) leaves the runtime's execution untouched, and the other way round. It stays outside the fingerprint (decision D1).
@@ -272,5 +274,3 @@ Closed on 2026-10-27: later changes are in `docs/decisions/`, one file per entry
 - 2026-10-15: the published image is verified before it is used (P2d review): the setup step is `python3 scripts/image_lock.py pull` (provenance first, then the executor pulls), the lock is checked with its provenance on every change by `.github/workflows/image-lock.yml`, only the exact manifest reference counts, a malformed lock and a stopped Docker daemon are reported as such.
 - 2026-10-16: a model on the person's machine is tested in the container (N14): a model server per run on the run's internal network, the person's configuration and the weights' identity (`evals/local_models.py`), `local_model` on the event line, the runtime refuses a `local/` id, the orphan sweep removes the server. The measurement change was of kind infrastructure, proved by the golden tests.
 - 2026-10-17: a skill from outside (IMPORT-CLI): `eval_run.py --skill-dir`, local evidence under `imported/<name>/` with `"imported": true`, the runner's refusals in code, `eval_status.py status --skill-dir`, `scripts/skill_import.py`; the runner warns, never refuses, on an unbumped edit at the start of a full or a quick test. No fingerprinted file changed.
-
-`evals/pilots/path-b/` is a pilot outside the measurement fingerprint: it writes no lab evidence and moves no band. It is the one place under `evals/` allowed to reach `runtime/`, through one row of `scripts/tests/test_layer_map.py`, because it drives the runtime in its own process. See [the decision record](../../decisions/2026-12-22-gb2-path-b-pilot.md).
