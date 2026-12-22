@@ -627,15 +627,31 @@ def test_budget_stop_is_capped_in_both_arms(pilot, monkeypatch, tmp_path):
 
     monkeypatch.setattr(drive.ops, "run_next", next_with("adapter", BUDGET))
     with pytest.raises(drive.Done) as stopped:
+        arm.tally = drive.Tally()
         arm.loop()
     assert (stopped.value.outcome, stopped.value.cause) == ("incomplete", "capped")
+    # R2-1: with no reported cost (the subscription), the CLI's own subtype alone is a budget stop in B too
+    (run_dir / "outputs").mkdir()
+    (run_dir / "outputs" / "raw.json").write_text(json.dumps({"type": "result", "subtype": "error_max_budget_usd"}), encoding="utf-8")
+    monkeypatch.setattr(drive.ops, "run_next", next_with("adapter", "the adapter failed"))
+    with pytest.raises(drive.Done) as stopped:
+        arm.tally = drive.Tally()
+        arm.loop()
+    assert (stopped.value.outcome, stopped.value.cause) == ("incomplete", "capped")
+    (run_dir / "outputs" / "raw.json").unlink()
+    with pytest.raises(drive.Done) as stopped:                # the control: the same failure with no sign of a budget stop
+        arm.tally = drive.Tally()
+        arm.loop()
+    assert (stopped.value.outcome, stopped.value.cause) == ("infrastructure", "infra-adapter")
     # ruling 2: a LabError of the node's run comes back as "internal"
     monkeypatch.setattr(drive.ops, "run_next", next_with("internal", "container: the daemon is down"))
     with pytest.raises(drive.Done) as stopped:
+        arm.tally = drive.Tally()
         arm.loop()
     assert (stopped.value.outcome, stopped.value.cause) == ("infrastructure", "infra-lab-error")
     monkeypatch.setattr(drive.ops, "run_next", next_with("internal", "KeyError: 'x'"))
     with pytest.raises(ValueError):
+        arm.tally = drive.Tally()
         arm.loop()
 
 
@@ -765,31 +781,6 @@ def test_process_files_are_never_deliverables(tmp_path):
     assert done["outcome"] == "completed"
     assert sorted(shown["delta"]["created"]) == ["docs/out/a.md", "docs/out/b.md", "src/app.py"]
     assert not any("workbench" in p or p.startswith("hidden/") for p in list(shown["delta"]["created"]) + list(shown["inputs"]))
-
-
-def test_a_blocked_turn_is_not_graded_unless_the_key_answers_it(pilot, monkeypatch, tmp_path):
-    graded = []
-    stub = drive.Stub(drive.load_task("T1"))
-    pilot["stubs"](stub)
-    monkeypatch.setattr(drive, "grade_call", lambda *a: graded.append(1) or stub.grade_call(*a))
-    tiny_task(tmp_path, key_match="(?i)nothing that fits")
-    stub = drive.Stub(drive.load_task("T1"))
-    pilot["stubs"](stub)
-    monkeypatch.setattr(drive, "grade_call", lambda *a: graded.append(1) or stub.grade_call(*a))
-    monkeypatch.setattr(drive.endings, "classify", lambda *a, **k: ("blocked", "a missing input"))
-    line = drive.run_one("P", "T1", 1, 1, pilot["out"], stub=True)
-    check_line(line)
-    assert (line["outcome"], line["cause"], line["counted"], line["turns"]) == ("incomplete", "node-blocked", True, 1)
-    assert graded == []
-    # a question the key covers is a question, not a block
-    tiny_task(tmp_path)
-    stub = drive.Stub(drive.load_task("T1"))
-    pilot["stubs"](stub)
-    seen = iter([("blocked", "x")])
-    monkeypatch.setattr(drive.endings, "classify", lambda *a, **k: next(seen, ("done", "ok")))
-    line = drive.run_one("P", "T1", 2, 1, pilot["out"], stub=True)
-    check_line(line)
-    assert (line["outcome"], line["cause"], line["turns"], line["interruptions"]["question"]) == ("completed", "ok", 2, 1)
 
 
 def test_git_is_isolated_from_the_persons_configuration(monkeypatch, tmp_path):
@@ -949,3 +940,76 @@ def test_a_deliverable_that_must_change_and_did_not(tmp_path):
     task = {"deliverables": must, "grader_files": [], "hidden": None}
     out = drive.assess(task, "r", ["a"], str(cwd), str(fixture), {}, "reply", grade=lambda *a: pytest.fail("graded"))
     assert (out["outcome"], out["cause"], out["deliverables_present"]) == ("incomplete", "deliverable-missing", False)
+
+
+@pytest.mark.parametrize("sig", ["SIGINT", "SIGTERM", "SIGHUP"])
+def test_the_parent_ends_its_children_on_a_signal(monkeypatch, tmp_path, sig):
+    import signal
+    import threading
+    import time
+
+    pids = [tmp_path / "pid-1", tmp_path / "pid-2"]
+
+    def child(job, out, stub, spent=0.0):
+        mark = pids[job[2] - 1]
+        return [sys.executable, "-c", f"import os, time; open({str(mark)!r}, 'w').write(str(os.getpid())); time.sleep(120)"]
+
+    monkeypatch.setattr(drive, "child", child)
+    monkeypatch.setattr(drive, "KILL_GRACE_S", 5)
+    out = tmp_path / "out"
+    out.mkdir()
+    args = argparse.Namespace(runs=2, tasks=["T1"], arms=["P"], jobs=2, max_infra=2, out=str(out))
+    before = signal.getsignal(getattr(signal, "SIGTERM"))
+
+    def fire():
+        deadline = time.time() + 20
+        while time.time() < deadline and not all(p.exists() and p.read_text() for p in pids):
+            time.sleep(0.1)
+        os.kill(os.getpid(), getattr(signal, sig))
+
+    threading.Thread(target=fire, daemon=True).start()
+    started = time.time()
+    assert drive.drive(args, True) == 130
+    assert time.time() - started < 30
+    for mark in pids:
+        with pytest.raises(ProcessLookupError):
+            os.kill(int(mark.read_text()), 0)
+    assert not drive.CHILDREN and signal.getsignal(signal.SIGTERM) == before       # the handlers are put back
+
+
+def test_the_spend_a_child_carries_is_its_guard_cost(pilot, monkeypatch, tmp_path):
+    """R2-4: the figure the next attempt starts from is guard_cost() (the child's spent.json), never only the token cost."""
+    pilot["stubs"](drive.Stub(drive.load_task("T1")))
+    real = arms.run_turn
+
+    def reporting(skills, prompt, files, dest, *, model=None, max_cost, timeout, retries=None):
+        made = real(skills, prompt, files, dest, model=model, max_cost=max_cost, timeout=timeout)
+        with open(os.path.join(dest, "outputs", "timing.json"), "w", encoding="utf-8") as f:
+            json.dump({"cost_usd": 0.7}, f)         # the attempts reported more than the tokens say
+        return made
+
+    monkeypatch.setattr(arms, "run_turn", reporting)
+    line = drive.run_one("P", "T1", 1, 1, pilot["out"], stub=True)
+    saved = json.loads((Path(pilot["out"]) / "runs" / "P-T1-r1-a1" / "spent.json").read_text(encoding="utf-8"))
+    assert saved["guard_usd"] >= 1.4 > line["cost_usd"]                    # two turns of 0.7
+    assert drive.spent_of(pilot["out"], ("P", "T1", 1, 1), line) == saved["guard_usd"]
+    # without the file (a crash), the line's own cost is what is carried
+    assert drive.spent_of(pilot["out"], ("P", "T9", 1, 1), {"cost_usd": 0.25}) == 0.25
+    # a child that stopped before its setup still leaves the file
+    capped = drive.run_one("P", "T1", 2, 1, pilot["out"], stub=True, spent_before=drive.CAP_USD)
+    assert drive.spent_of(pilot["out"], ("P", "T1", 2, 1), capped) == drive.CAP_USD
+
+
+def test_a_spent_before_that_is_not_finite_and_a_must_change_in_a_key_are_refused(pilot, capsys):
+    for bad in ("nan", "inf", "-inf"):
+        assert drive.main(["--one", "P:T1:1:1", "--out", pilot["out"], "--stub", f"--spent-before={bad}"]) == 2
+        assert "--spent-before" in capsys.readouterr().err
+    key_path = pilot["folder"] / "key.json"
+    key = json.loads(key_path.read_text(encoding="utf-8"))
+    key["must_change"] = ["docs/brand/identity.md"]
+    key_path.write_text(json.dumps(key), encoding="utf-8")
+    assert drive.main(["--one", "P:T1:1:1", "--out", pilot["out"], "--stub"]) == 2
+    err = capsys.readouterr().err
+    assert "T1" in err and "must_change" in err and "task.json" in err
+    with pytest.raises(drive.Refusal):
+        drive.recompile_problems(["T1"])

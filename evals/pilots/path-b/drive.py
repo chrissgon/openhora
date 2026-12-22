@@ -19,7 +19,7 @@ line (<out>/lines/) and its questions (<out>/questions/); the parent writes runs
 stand-ins) and refuses to start when a credential variable is set. The token is read only through the lab's own pass-env path:
 this file never reads, prints or stores it.
 
-Exit codes: 0 done; 2 usage or a refused preflight; 4 an arm run failed on infrastructure more than --max-infra times; 5 a child
+Exit codes: 0 done; 130 interrupted (SIGINT, SIGTERM or SIGHUP: the children are ended); 2 usage or a refused preflight; 4 an arm run failed on infrastructure more than --max-infra times; 5 a child
 crashed (an arm run that wrote no result line).
 """
 from __future__ import annotations
@@ -33,6 +33,7 @@ import glob
 import hashlib
 import importlib.util
 import json
+import math
 import os
 import re
 import shutil
@@ -40,6 +41,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -470,8 +472,11 @@ def load_task(task_id: str) -> dict:
     folder = os.path.join(TASKS, task_id)
     if not os.path.isdir(folder):
         raise Refusal(f"{task_id} is not a task of the pilot: {folder} does not exist")
+    key = read_json(os.path.join(folder, "key.json"))
+    if "must_change" in json.dumps(key):
+        raise Refusal(f"{task_id}: key.json holds must_change, which the driver would ignore; the flag belongs on a deliverable of task.json")
     return {"id": task_id, "dir": folder, "task": read_json(os.path.join(folder, "task.json")),
-            "key": read_json(os.path.join(folder, "key.json")),
+            "key": key,
             "assertions": read_json(os.path.join(folder, "assertions.json"))["assertions"],
             "expected": read_json(os.path.join(folder, "expected.json")), "fixture": os.path.join(folder, "fixture")}
 
@@ -618,6 +623,8 @@ class ArmRun:
                     failure = r.get("failure") or {}
                     if failure.get("kind") is None:
                         raise RuntimeError("a run failed with no failure kind (it was cancelled?)")
+                    if budget_stopped(r["run_dir"], NODE_CAP_USD):      # as in P: the reported cost or the CLI's subtype alone
+                        raise Done("incomplete", "capped")
                     raise_for_failure(failure["kind"], failure.get("reason"))
                 if r.get("pending_id") is not None:
                     remembered[r["pending_id"]] = r.get("ending")
@@ -734,13 +741,10 @@ class ArmRun:
             if answer is None and key.get("end_question") and any(re.search(key["end_question"], line) for line in asked):
                 self.ended = "end-question"
                 return self.finish_p()
-            if ending == "blocked" or ending in ("question", "draft_with_questions"):
+            # P has no "blocked" ending: its endings come from the first classifier (no facts), so a turn that names a missing
+            # input is a question when it asks, and is answered when the key fits (PILOT-SPEC 6.3)
+            if ending in ("question", "draft_with_questions"):
                 self.record(record)
-                if ending == "blocked":
-                    # a run that ends blocked is not graded, as in arm B; a question the key covers is not a block
-                    if answer is None:
-                        raise Done("incomplete", "node-blocked")
-                    ending = "question"
                 if answer is None and ending == "question":
                     raise Done("unanswered", "unanswered-question")
                 if answer is None:
@@ -812,10 +816,18 @@ class ArmRun:
                 result.update(outcome="infrastructure", cause="infra-lab-error")
         finally:
             self.write_questions()
+            self.write_spent()
         return self.line(result, facts)
 
     def final_cwd_graded(self) -> str:
         return os.path.join(self.base, "grade", "cwd")
+
+    def write_spent(self) -> None:
+        """What this arm run has spent in all, as the cap counts it (guard_cost, the earlier attempts' included): the parent carries
+        this figure to a re-run, never only the token cost the line states."""
+        os.makedirs(self.base, exist_ok=True)
+        with open(os.path.join(self.base, "spent.json"), "w", encoding="utf-8") as f:
+            json.dump({"guard_usd": round(self.total(), 4)}, f)
 
     def write_questions(self) -> None:
         folder = os.path.join(self.out, "questions")
@@ -1120,10 +1132,64 @@ def line_path(out: str, job: tuple) -> str:
     return os.path.join(out, "lines", "%s-%s-r%d-a%d.json" % job)
 
 
+CHILDREN = set()                # the process ids of the running children (each is the leader of a group of its own)
+CHILD_LOCK = threading.Lock()
+KILL_GRACE_S = 30               # between the TERM to the children's groups and the KILL of those still running
+INTERRUPTED = threading.Event()
+
+
+def spent_path(out: str, job: tuple) -> str:
+    return os.path.join(out, "runs", "%s-%s-r%d-a%d" % job, "spent.json")
+
+
+def spent_of(out: str, job: tuple, line: dict) -> float:
+    """What an attempt's arm run had spent in all (its spent.json), or, with no such file, the cost its line states."""
+    try:
+        return float(read_json(spent_path(out, job))["guard_usd"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return float(line.get("cost_usd") or 0.0)
+
+
+def alive(pid: int) -> bool:
+    try:
+        os.killpg(pid, 0)
+        return True
+    except OSError:
+        return False
+
+
+def stop_children() -> None:
+    """TERM to each child's process group (its own lab.session() stops its containers), a grace period, then KILL to what is left."""
+    with CHILD_LOCK:
+        pids = list(CHILDREN)
+    for pid in pids:
+        try:
+            os.killpg(pid, signal.SIGTERM)
+        except OSError:
+            pass
+    deadline = time.monotonic() + KILL_GRACE_S
+    while time.monotonic() < deadline and any(alive(pid) for pid in pids):
+        time.sleep(0.2)
+    for pid in pids:
+        if alive(pid):
+            try:
+                os.killpg(pid, signal.SIGKILL)
+            except OSError:
+                pass
+
+
 def run_child(job: tuple, out: str, stub: bool, spent: float = 0.0) -> dict:
-    """One child process, in a process group of its own; the parent ends the group when the child runs past CHILD_TIMEOUT_S."""
+    """One child process, in a process group of its own; the parent ends the group when the child runs past CHILD_TIMEOUT_S, and on a
+    signal (stop_children)."""
     proc = subprocess.Popen(child(job, out, stub, spent), stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
                             start_new_session=True)
+    with CHILD_LOCK:
+        CHILDREN.add(proc.pid)
+    if INTERRUPTED.is_set():                  # a signal came between the decision to start it and its start
+        try:
+            os.killpg(proc.pid, signal.SIGTERM)
+        except OSError:
+            pass
     try:
         stdout, stderr = proc.communicate(timeout=CHILD_TIMEOUT_S)
         returncode = proc.returncode
@@ -1142,6 +1208,9 @@ def run_child(job: tuple, out: str, stub: bool, spent: float = 0.0) -> dict:
             stdout, stderr = proc.communicate()
         stderr = f"the child timed out after {CHILD_TIMEOUT_S} s and was ended\n" + (stderr or "")
         returncode = "timeout"
+    finally:
+        with CHILD_LOCK:
+            CHILDREN.discard(proc.pid)
     name = "%s-%s-r%d-a%d" % job
     os.makedirs(os.path.join(out, "logs"), exist_ok=True)
     with open(os.path.join(out, "logs", name + ".log"), "w", encoding="utf-8") as f:
@@ -1152,41 +1221,67 @@ def run_child(job: tuple, out: str, stub: bool, spent: float = 0.0) -> dict:
     return {"job": job, "line": read_json(path), "stdout": stdout}
 
 
+def _raise_interrupt(signum, frame):
+    raise KeyboardInterrupt
+
+
 def drive(args, stub: bool) -> int:
     jobs = [(arm, task, run, 1) for run in range(1, args.runs + 1) for task in args.tasks for arm in args.arms]
     todo, running, stopping = collections.deque(jobs), {}, False
     failure = None
+    interrupted = False
     spent = collections.defaultdict(float)          # what the attempts of one (arm, task, run) have spent: the next one's cap counts it
-    with concurrent.futures.ThreadPoolExecutor(max_workers=args.jobs) as pool:
-        while todo or running:
-            while todo and len(running) < args.jobs and not stopping:
-                job = todo.popleft()
-                running[pool.submit(run_child, job, args.out, stub, spent[job[:3]])] = job
-            if not running:
-                break
-            finished, _ = concurrent.futures.wait(list(running), return_when=concurrent.futures.FIRST_COMPLETED)
-            for future in finished:
-                running.pop(future)
-                got = future.result()
-                arm, task, run, attempt = got["job"]
-                if got.get("crash"):
-                    stopping = True
-                    failure = failure or ("crash", got)
-                    continue
-                line = got["line"]
-                spent[(arm, task, run)] += line.get("cost_usd") or 0.0
-                for text in got["stdout"].splitlines():
-                    if text.startswith("missing_required"):
-                        print(f"{arm} {task} run {run}: {text}")
-                print(f"{arm} {task} run {run} attempt {attempt}: {line['outcome']}/{line['cause']}")
-                if line["outcome"] == "infrastructure":
-                    if attempt <= args.max_infra:
-                        todo.appendleft((arm, task, run, attempt + 1))
-                    else:
-                        stopping = True
-                        failure = failure or ("infra", f"Error: {arm} {task} run {run} failed on infrastructure "
-                                                       f"{args.max_infra + 1} times: {line['cause']}")
+    INTERRUPTED.clear()
+    previous = {}
+    if threading.current_thread() is threading.main_thread():
+        for name in ("SIGTERM", "SIGHUP"):          # Ctrl-C is a KeyboardInterrupt already; the children are in sessions of their own
+            if hasattr(signal, name):
+                previous[getattr(signal, name)] = signal.signal(getattr(signal, name), _raise_interrupt)
+    try:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=args.jobs) as pool:
+            try:
+                while todo or running:
+                    while todo and len(running) < args.jobs and not stopping:
+                        job = todo.popleft()
+                        running[pool.submit(run_child, job, args.out, stub, spent[job[:3]])] = job
+                    if not running:
+                        break
+                    finished, _ = concurrent.futures.wait(list(running), return_when=concurrent.futures.FIRST_COMPLETED)
+                    for future in finished:
+                        running.pop(future)
+                        got = future.result()
+                        arm, task, run, attempt = got["job"]
+                        if got.get("crash"):
+                            stopping = True
+                            failure = failure or ("crash", got)
+                            continue
+                        line = got["line"]
+                        if os.path.isfile(spent_path(args.out, got["job"])):
+                            spent[(arm, task, run)] = spent_of(args.out, got["job"], line)      # already the sum of every attempt
+                        else:
+                            spent[(arm, task, run)] += line.get("cost_usd") or 0.0
+                        for text in got["stdout"].splitlines():
+                            if text.startswith("missing_required"):
+                                print(f"{arm} {task} run {run}: {text}")
+                        print(f"{arm} {task} run {run} attempt {attempt}: {line['outcome']}/{line['cause']}")
+                        if line["outcome"] == "infrastructure":
+                            if attempt <= args.max_infra:
+                                todo.appendleft((arm, task, run, attempt + 1))
+                            else:
+                                stopping = True
+                                failure = failure or ("infra", f"Error: {arm} {task} run {run} failed on infrastructure "
+                                                               f"{args.max_infra + 1} times: {line['cause']}")
+            except KeyboardInterrupt:
+                interrupted = True
+                INTERRUPTED.set()
+                stop_children()         # the workers' waits end when their children do, and the pool's exit then returns
+    finally:
+        for number, handler in previous.items():
+            signal.signal(number, handler)
     collect(args.out)
+    if interrupted:
+        print("Error: interrupted; the children were ended and what they had written is collected", file=sys.stderr)
+        return 130
     if failure is None:
         return 0
     if failure[0] == "infra":
@@ -1241,6 +1336,8 @@ def main(argv=None) -> int:
             raise Refusal("--arms is a list of B, P and R")
         if "R" in args.arms:
             raise Refusal(R_REFUSAL)
+        if not math.isfinite(args.spent_before):
+            raise Refusal("--spent-before must be a finite number of dollars")
         if args.runs < 1 or args.jobs < 1 or args.max_infra < 0:
             raise Refusal("--runs and --jobs are at least 1 and --max-infra at least 0")
         if args.preflight:
