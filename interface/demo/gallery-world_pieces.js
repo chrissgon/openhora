@@ -456,7 +456,7 @@ function decorSizes(col) {
         ...pair(kitTree(), "36 by 48", STREET.tree(), row("tree"), "round tree"),
         ...pair(kitPine(), "28 by 48", STREET.pine(), row("pine"), "pine"),
         ...pair(kitHedge(), "34 by 16", STREET.hedge(), row("hedge"), "hedge"))),
-    cell("ub-32/bench-and-person", "The bench (26 by 14, the source's own size) next to a person, at 4x: a bench is 48 by 22, 1.3 figures wide and 0.6 of a figure's height, and the parasol table beside it stands above a person's head",
+    cell("ub-32/bench-and-person", "The bench (48 by 22, drawn new at natural size) next to a person, at 4x: it is 1.3 figures wide and 0.6 of a figure's height; the parasol table (32 by 52) stands above a person's head, and the flower bed, the sign and the bush keep the kit's sizes",
       pics(pic(figureBuf, 4, "a person · 24 by 37"), pic(STREET.bench(), 4, `bench · ${row("bench")}`), pic(STREET.parasol(0), 4, `parasol table · ${row("parasol")}`), pic(flowerBed(), 4, `flower bed · ${row("flowers")}`), pic(decorPiece("sign", null, null, 1), 4, `entrance sign · ${row("sign")}`), pic(decorPiece("bush", null, null, 1), 4, `bush · ${row("bush")}`))),
   );
 }
@@ -515,12 +515,12 @@ function chains(col) {
     strip("round tree", STREET.tree()), strip("pine", STREET.pine()), strip("facade, 3 columns", facadeOf(3, 2)))));
 }
 
-const DRESS_ROWS = [["lamp", "christmas"], ["lamp", "halloween"], ["sign", "christmas"], ["lantern", null], ["snowman", null], ["bonfire", null], ["towel", null], ["sunflower", null], ["patioLine", null]];
+const DRESS_ROWS = [["lamp", "christmas"], ["lamp", "halloween"], ["sign", "christmas"], ["lantern", null], ["snowman", null], ["bonfire", null], ["towel", null], ["sunflower", null], ["pumpkin", null], ["patioLine", null]];
 
 function dresses(col) {
   const art = { snowBanks: true, lawn: "snow" };
   col.append(
-    cell("ub-32/dress-pieces", "The dressed pieces and the dress items the size table lists, at 2x, each with its row: the Christmas and Halloween lamps drawn new at the lamp's height, the Christmas sign, the Halloween path lantern, the snowman, the June bonfire, the summer towel and sunflower, the June patio line (the east hooks stand only beside a patio)",
+    cell("ub-32/dress-pieces", "The dressed pieces and the dress items the size table lists, at 2x, each with its row: the Christmas and Halloween lamps drawn new at the lamp's height, the Christmas sign, the Halloween path lantern, the snowman, the Halloween pumpkin, the June bonfire, the summer towel and sunflower, the June patio line (the east hooks stand only beside a patio)",
       pics(...DRESS_ROWS.map(([kind, variant]) => pic(decorPiece(kind, variant, null, 1), 2, `${kind}${variant ? `:${variant}` : ""} · ${SIZES[variant ? `${kind}:${variant}` : kind].w} by ${SIZES[variant ? `${kind}:${variant}` : kind].h}`)),
         pic(decorPiece("tree", null, art, 3), 1, "a tree in snow, with its lights"), pic(OUTDOOR.treeIn("snow"), 2, "the kit's snow tree, 36 by 48 (for the size)"))),
     cell("ub-32/dress-facades", "The facade of a 3-column building in each of the eight dresses of the calendar: the hooks dress a facade of any width, at half size",
