@@ -442,7 +442,7 @@ def test_every_state_the_frame_sets_has_its_rule():
 
 def test_every_rule_of_the_stylesheet_is_one_line_in_the_namespace_with_tokens_only():
     text = re.sub(r"/\*.*?\*/", "", CSS.read_text(encoding="utf-8"), flags=re.S)
-    for line in (ln for ln in text.splitlines() if ln.strip() and not ln.startswith("@property --wb-cam-")):   # the camera's registered properties (WP-7) have no selector
+    for line in (ln for ln in text.splitlines() if ln.strip() and not ln.startswith(("@property --wb-cam-", "@property --wb-int-"))):   # the registered properties of the camera (WP-7) and of the interior (CITY-LOOK Z9) have no selector
         line = re.sub(r"^@media[^{]*\{\s*", "", line.strip())
         assert re.fullmatch(r"[^{}]+ \{ [^{}]* \}( \})?", line), f"one rule per line: {line!r}"
         for selector in line.split(" {", 1)[0].split(","):

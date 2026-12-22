@@ -481,3 +481,27 @@ def test_the_last_rest_can_be_seeded_and_a_pending_agent_is_framed_by_its_buildi
     assert o["rehomed"] is True and o["rehomeMoved"] is False, "`rehome` applies the home target again and sets no flag"
     assert o["earlyNear"] is True, "until the figure is known the camera frames the agent's building"
     assert abs(o["after"]["x"] - o["at"]["x"]) <= 1 and abs(o["after"]["y"] - o["at"]["y"]) <= 1, "after rehome the camera is on the agent"
+
+
+@needs_node
+def test_a_move_lands_exactly_on_its_target_and_the_zoom_is_the_targets(tmp_path):
+    """CITY-LOOK Z2: at the move's end the camera's zoom, x and y are the target's own numbers, not the last interpolated ones; a path ends on its last point."""
+    o = run_node(tmp_path, RIG + r"""
+const out = {};
+{
+  const { c, run } = rig();
+  c.start({ kind: "city" }, null, 0.25);
+  c.measure({ w: 1440, h: 900, insets: { ...ZERO } });
+  const cam = c.camera;
+  cam.animateTo(cam.x + 333.3333, cam.y - 217.7777, 0.5, T, 300);
+  const a = cam.anim ? { tz: cam.anim.tz, tx: cam.anim.tx, ty: cam.anim.ty } : null;
+  const at = cam.clampedAt(a.tx, a.ty, a.tz);
+  run(1200);
+  out.landed = { zoom: cam.zoom, x: cam.x, y: cam.y, animating: cam.animating, a, at };
+}
+console.log(JSON.stringify(out));
+""")
+    a = o["landed"]
+    assert a["animating"] is False and a["a"] is not None
+    assert a["zoom"] == a["a"]["tz"] == 0.5, "the zoom is the target's, exactly (a log2 interpolation ends a few ulp off)"
+    assert a["x"] == a["at"]["x"] and a["y"] == a["at"]["y"], "x and y land on the target, clamped as the camera clamps it"

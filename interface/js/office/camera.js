@@ -1,6 +1,6 @@
 // @ts-check
 // Ported from habblaud (the repository marmottajr/habblaud on GitHub), commit faa1a01, client/src/world/camera.ts. MIT License, Copyright (c) 2026 Márcio Junior. // validate: allow english-only -- the copyright holder's name
-// Changes: TypeScript types moved into JSDoc, comments translated to English; private fields are plain properties (the camera control reads `anim` and `freeZoom`); ZOOM_MIN and ZOOM_MAX of client/src/world/constants.ts are defined here and TILE is read from ./art/api.js; the zoom levels are the whole steps 1 to 6 only (no half levels, no device-pixel levels); for a camera built with an explicit set of levels (the city's world) `levels()` returns that set, the clamps use its ends, and, when the set holds a level below 1, snapping and stepping compare in log2, a move interpolates the zoom in log2 and may follow a path of waypoints (a flight of three segments); every camera built without levels is unchanged.
+// Changes: TypeScript types moved into JSDoc, comments translated to English; private fields are plain properties (the camera control reads `anim` and `freeZoom`); ZOOM_MIN and ZOOM_MAX of client/src/world/constants.ts are defined here and TILE is read from ./art/api.js; the zoom levels are the whole steps 1 to 6 only (no half levels, no device-pixel levels); for a camera built with an explicit set of levels (the city's world) `levels()` returns that set, the clamps use its ends, and, when the set holds a level below 1, snapping and stepping compare in log2, a move interpolates the zoom in log2 and may follow a path of waypoints (a flight of three segments); every camera built without levels is unchanged; a move lands exactly on its target (CITY-LOOK Z2) and `clampedAt` is `clamp`'s pure form.
 // MIT License
 //
 // Copyright (c) 2026 Márcio Junior // validate: allow english-only -- the copyright holder's name
@@ -235,7 +235,18 @@ export class Camera {
         this.x = a.fx + (a.tx - a.fx) * k;
         this.y = a.fy + (a.ty - a.fy) * k;
       }
-      if (t >= 1) this.anim = null;
+      if (t >= 1) {
+        // the move lands exactly (CITY-LOOK Z2): the log interpolation of the last frame can leave a hair short of the level (0.24999999999999997), which no level matches
+        this.anim = null;
+        this.zoom = a.tz;
+        this.x = a.tx;
+        this.y = a.ty;
+        if (a.path) {
+          const last = a.path[a.path.length - 1];
+          this.x = last.x;
+          this.y = last.y;
+        }
+      }
     } else if (followTarget) {
       const k = 1 - Math.exp(-dt * 6);
       this.x += (followTarget.x - this.x) * k;
@@ -246,17 +257,27 @@ export class Camera {
 
   /** Keeps the free area (outside the UI's panels) inside the bounds; if it fits whole, centres it. */
   clamp() {
+    const c = this.clampedAt(this.x, this.y, this.zoom);
+    this.x = c.x;
+    this.y = c.y;
+  }
+
+  /**
+   * Where the camera's centre would stand after `clamp` at the zoom `z`, for a centre (x, y): what a move's end really is (the world asks for the tiles of it first). Pure.
+   * @param {number} x @param {number} y @param {number} z
+   * @returns {{ x: number, y: number }}
+   */
+  clampedAt(x, y, z) {
     const b = this.bounds;
-    const z = this.zoom;
     const ins = this.insets;
     const l = (-this.viewW / 2 + ins.left) / z;
     const r = (this.viewW / 2 - ins.right) / z;
     const t = (-this.viewH / 2 + ins.top) / z;
     const btm = (this.viewH / 2 - ins.bottom) / z;
-    if (b.w <= r - l) this.x = b.x + b.w / 2 - (l + r) / 2;
-    else this.x = Math.max(b.x - l, Math.min(b.x + b.w - r, this.x));
-    if (b.h <= btm - t) this.y = b.y + b.h / 2 - (t + btm) / 2;
-    else this.y = Math.max(b.y - t, Math.min(b.y + b.h - btm, this.y));
+    return {
+      x: b.w <= r - l ? b.x + b.w / 2 - (l + r) / 2 : Math.max(b.x - l, Math.min(b.x + b.w - r, x)),
+      y: b.h <= btm - t ? b.y + b.h / 2 - (t + btm) / 2 : Math.max(b.y - t, Math.min(b.y + b.h - btm, y)),
+    };
   }
 
   /**

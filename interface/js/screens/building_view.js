@@ -175,6 +175,8 @@ export function createBuildingWorld({ layout, paint, handlers = {}, clock = brow
     },
     hover: () => {},
     interact: () => control.interact(),
+    // the wheel lets the follow go and lands no move (CITY-LOOK Z8); without it a wheel on a building's own world would have nothing to call
+    release: () => control.release(),
     overview: () => control.fit(),
     zoomStep: (steps, sx, sy) => control.zoomStep(steps, sx, sy),
   }, { now: clock.now });

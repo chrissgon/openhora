@@ -1,6 +1,6 @@
 // @ts-check
 // Ported from habblaud (the repository marmottajr/habblaud on GitHub), commit faa1a01, client/src/world/input.ts. MIT License, Copyright (c) 2026 Márcio Junior. // validate: allow english-only -- the copyright holder's name
-// Changes: TypeScript types moved into JSDoc, comments translated to English; attachInput listens on the world element, not a canvas, takes `now` in place of Date.now and performance.now, and drives the camera control's input face, which writes the page's layer; `pick` is given the event (the page's figures are elements); the pointer is captured when a drag starts, not on press (a capture on press would retarget the figures' clicks); a drag or a pinch swallows the pointer click that follows it, never a keyboard click (the page's figures click by themselves); the source's inline style.touchAction and style.cursor are the classes is-camera and is-dragging (the page writes no inline style); an ignore handler leaves the events of the twin list alone; a dblclick after a touch is ignored (the double tap reported it); modalOpen leaves out hidden and detached aria-modal nodes; the trackpad pinch's settle, timed by setTimeout(180) in the source, is the camera's settleAt; the numbers inline in the source are named; the keyboard is not a window listener here: keyAction returns what a key asks for, and the page's one keydown listener calls it; a key whose target is in a tab list, a menu, a list box, a tool bar or a grid is not the camera's, as the source's radio is not.
+// Changes: TypeScript types moved into JSDoc, comments translated to English; attachInput listens on the world element, not a canvas, takes `now` in place of Date.now and performance.now, and drives the camera control's input face, which writes the page's layer; `pick` is given the event (the page's figures are elements); the pointer is captured when a drag starts, not on press (a capture on press would retarget the figures' clicks); a drag or a pinch swallows the pointer click that follows it, never a keyboard click (the page's figures click by themselves); the source's inline style.touchAction and style.cursor are the classes is-camera and is-dragging (the page writes no inline style); an ignore handler leaves the events of the twin list alone; a dblclick after a touch is ignored (the double tap reported it); modalOpen leaves out hidden and detached aria-modal nodes; the trackpad pinch's settle, timed by setTimeout(180) in the source, is the camera's settleAt; the numbers inline in the source are named; the keyboard is not a window listener here: keyAction returns what a key asks for, and the page's one keydown listener calls it; a key whose target is in a tab list, a menu, a list box, a tool bar or a grid is not the camera's, as the source's radio is not; the wheel calls `release` (the follow and the home target are let go, a running move is not landed) in place of `interact`, normalises its delta to px, takes a notch of 100 px or more as exactly one level step and keeps the remainder of a smaller delta (CITY-LOOK Z8).
 // MIT License
 //
 // Copyright (c) 2026 Márcio Junior // validate: allow english-only -- the copyright holder's name
@@ -32,9 +32,10 @@
  * - `pick(e, at)`: what is under the event, and its local point (CSS px of the element);
  * - `click(hit, at)`: a click (or tap) without a drag: what was touched and where (CSS px of the element);
  * - `interact()`: the user moved the camera (cancels "follow");
+ * - `release()`: the wheel took the camera (cancels "follow" and the home target) without landing the move it is in (optional: a handler without it leaves the wheel with no release);
  * - `ignore(target)`: true for a target the camera leaves alone (our addition: the twin list).
  * @typedef {{ pick(e: any, at: { x: number, y: number }): Hit, click(hit: Hit, at: { x: number, y: number }): void, doubleClick(hit: Hit): void,
- *   hover(sx: number, sy: number, inside: boolean): void, interact(): void, overview(): void, zoomStep(steps: number, sx?: number, sy?: number): void,
+ *   hover(sx: number, sy: number, inside: boolean): void, interact(): void, release?(): void, overview(): void, zoomStep(steps: number, sx?: number, sy?: number): void,
  *   ignore(target: unknown): boolean }} InputHandlers
  */
 
@@ -51,6 +52,10 @@ export const DOUBLE_TAP_MS = 320;
 export const DOUBLE_TAP_PX = 24;
 /** the wheel's travel for one step (input.ts:238) */
 export const WHEEL_STEP = 50;
+/** a wheel event of this many px or more is a notch of a mouse: exactly one level step (CITY-LOOK Z8, W2-61) */
+export const WHEEL_NOTCH = 100;
+/** a wheel event in lines is this many px a line */
+export const WHEEL_LINE_PX = 40;
 /** the trackpad pinch settles after this quiet time (input.ts:235) */
 export const TRACKPAD_SETTLE_MS = 180;
 
@@ -223,18 +228,32 @@ export function attachInput(el, camera, h, { now }) {
     if (h.ignore(e.target)) return;
     e.preventDefault();
     const p = local(e);
-    h.interact();
-    const delta = e.deltaMode === 1 ? e.deltaY * 33 : e.deltaMode === 2 ? e.deltaY * 400 : e.deltaY;
+    // the wheel does not land the move it finds (that cut every step of a burst short): the follow and the home target go, the next step retargets the move
+    if (typeof h.release === "function") h.release();
+    else h.interact();
+    // the delta in px: a line is 40 px, a page the view's height
+    const high = typeof el.getBoundingClientRect === "function" ? el.getBoundingClientRect().height : 0;
+    const delta = e.deltaMode === 1 ? e.deltaY * WHEEL_LINE_PX : e.deltaMode === 2 ? e.deltaY * (high || 400) : e.deltaY;
     if (e.ctrlKey) {
       // trackpad pinch: a continuous zoom, snapped to a sharp level when it stops
       camera.zoomAt(camera.zoom * Math.exp(-delta * 0.012), p.x, p.y, now(), false);
       camera.settleAt(now() + TRACKPAD_SETTLE_MS);
       return;
     }
-    wheelAcc += delta;
-    if (Math.abs(wheelAcc) >= WHEEL_STEP) {
-      h.zoomStep(wheelAcc < 0 ? 1 : -1, p.x, p.y);
+    if (Math.abs(delta) >= WHEEL_NOTCH) {
+      // a mouse notch: one level step in its direction, whatever was left of smaller events
+      h.zoomStep(delta < 0 ? 1 : -1, p.x, p.y);
       wheelAcc = 0;
+      return;
+    }
+    // a smaller event (a trackpad's burst) adds up; a change of direction starts again; one step is taken for each 50 px crossed and the remainder is kept
+    if (wheelAcc * delta < 0) wheelAcc = 0;
+    wheelAcc += delta;
+    const steps = Math.trunc(Math.abs(wheelAcc) / WHEEL_STEP);
+    if (steps > 0) {
+      const dir = wheelAcc < 0 ? 1 : -1;
+      h.zoomStep(dir * steps, p.x, p.y);
+      wheelAcc -= -dir * steps * WHEEL_STEP;
     }
   };
 
