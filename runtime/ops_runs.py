@@ -283,11 +283,19 @@ def _record(args: list) -> "subprocess.CompletedProcess":
 
 def _use_start(ctx: dict, run_id: int, skill: str, routing: dict):
     """Record the start of a use of the skill with the recorder, with the model and adapter of the routing (the
-    gate file's ids, never a model's own account), and keep its id in the cursor use:<run id>. Returns the id, or
-    None when the use could not be recorded: that never stops a run."""
+    gate file's ids, never a model's own account), and keep its id in the cursor use:<run id>. The use also says whether
+    a language was chosen (the run's task or request row, or the project's `language` key), never which: a row that
+    cannot be read records the use without it. Returns the id, or None when the use could not be recorded: that never
+    stops a run."""
+    try:
+        run = core._stored(ctx, ctx["store"].task_run_get, run_id)
+        task = core._stored(ctx, ctx["store"].task_get, run["task_id"])
+        said = ["--language-set", "true" if task.get("language") or ctx["cfg"].get("language") else "false"]
+    except Exception:  # whatever the store raises (a locked database included): the use is recorded without it
+        said = []
     try:
         done = _record(["--start", "--skill-dir", os.path.join(core.ROOT, "skills", skill), "--project", ctx["cfg"]["project"],
-                        "--model", routing["model"], "--adapter", routing["adapter"]])
+                        "--model", routing["model"], "--adapter", routing["adapter"], *said])
     except (OSError, subprocess.SubprocessError) as e:
         print(f"the use of run {run_id} could not be recorded: {type(e).__name__}", file=sys.stderr)
         return None

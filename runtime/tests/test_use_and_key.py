@@ -12,6 +12,7 @@ import importlib.util
 import json
 import os
 import re
+import sqlite3
 import subprocess
 import sys
 from pathlib import Path
@@ -24,6 +25,7 @@ lab = st.load("lab")
 ops = st.load("ops")
 ops_core = st.load("ops_core")
 cli = st.load("cli")
+router = st.load("router")
 REPO = Path(__file__).resolve().parents[2]
 RECORDER = '''import sys
 with open(sys.argv[0] + ".calls", "a") as f:
@@ -70,6 +72,64 @@ def test_every_run_records_a_use_with_the_model_and_adapter_of_the_routing_befor
     ops.answer(tree["path"], out["pending_id"], "Portugal.")
     ops.run_next(tree["path"])
     assert len(recorded(tree)) == 2  # one use per run, also for a run made after an answer
+
+
+def language_set_of(line: str):
+    """The value after --language-set in a recorded call, or None when the flag is not there."""
+    args = line.split()
+    return args[args.index("--language-set") + 1] if "--language-set" in args else None
+
+
+def project_language(tree, value: str) -> None:
+    """Write the project's `language` key and accept the changed configuration."""
+    path = tree["project"] / "docs" / "workbench" / "runtime.json"
+    path.write_text(json.dumps({**json.loads(path.read_text(encoding="utf-8")), "language": value}), encoding="utf-8")
+    ops.accept_config(tree["path"], ops.project_config.load(tree["path"])["sha256"])
+
+
+@pytest.mark.parametrize("requested, key, expected", [
+    (None, None, "false"), ("pt-BR", None, "true"), ("en", None, "true"), (None, "pt-BR", "true"), (None, "en", "true"),
+    ("pt-BR", "en", "true")])
+def test_the_use_says_whether_a_language_was_chosen_and_never_which(tree, capsys, requested, key, expected):
+    """A language chosen by the request or by the project's key is `true`, `en` included; only the default is `false`."""
+    if key:
+        project_language(tree, key)
+    if requested:
+        made = ops.request(tree["path"], "Tell me which market to go after.", "demo", language=requested)
+        out = ops.run_task(tree["path"], made["tasks"][0]["id"])
+    else:
+        out = ops.run_next(tree["path"])
+    assert out["status"] == "ok"
+    [line] = recorded(tree)
+    assert language_set_of(line) == expected
+    assert not {"pt-BR", "en"} & set(line.split())
+    assert "pt-BR" not in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("requested, expected", [("pt-BR", "true"), (None, "false")])
+def test_the_routers_run_says_it_from_the_request(tree, requested, expected):
+    st.skill(tree["tree"], router.ROUTER_SKILL, "docs/workbench/state.md", "")
+    made = ops.request(tree["path"], "Which market first?", language=requested)
+    ops.route(tree["path"], made["request"])
+    [line] = recorded(tree)
+    assert router.ROUTER_SKILL in line and language_set_of(line) == expected
+
+
+@pytest.mark.parametrize("refusal", [lambda: ops_core.OpsError("the row cannot be read", 1), lambda: KeyError("task_id"),
+                                     lambda: sqlite3.OperationalError("database is locked")])
+def test_a_row_that_cannot_be_read_records_the_use_without_the_flag_and_the_run_goes_on(tree, monkeypatch, refusal):
+    real = ops_core._stored
+
+    def stored(ctx, function, *args, **kwargs):
+        if sys._getframe(1).f_code.co_name == "_use_start" and function.__name__ == "task_run_get":
+            raise refusal()
+        return real(ctx, function, *args, **kwargs)
+
+    monkeypatch.setattr(ops_core, "_stored", stored)
+    out = ops.run_next(tree["path"])
+    assert (out["status"], out["use"]) == ("ok", "0a1b2c3d")
+    [line] = recorded(tree)
+    assert language_set_of(line) is None
 
 
 def test_a_use_that_cannot_be_recorded_does_not_stop_the_run(tree, capsys):

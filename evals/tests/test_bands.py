@@ -376,6 +376,11 @@ def use(n, verdict=None, model="s-model", week="2030-W10", version="1.0.0", judg
     return out
 
 
+def totals(row, model):
+    """The uses, judged and mean of a model's field columns (their split by `language_set` is test_field_language's)."""
+    return {k: row["models"][model]["field"][k] for k in ("uses", "judged", "mean")}
+
+
 @pytest.fixture
 def repo(root):
     git(root, "init", "-q", "-b", "main")
@@ -399,7 +404,7 @@ def test_the_field_signal_counts_one_failed_per_contributor_and_every_failed_of_
     git(root, "commit", "-q", "-m", "field")  # the owner's own
     row = band(root, repo, authors=es.evidence_authors(str(root)))
     assert (row["band"], row["kind"], row["field"]["signal"]) == ("watch", "field signal", 3)
-    assert row["models"]["s-model"]["field"] == {"uses": 5, "judged": 5, "mean": 0.0}
+    assert totals(row, "s-model") == {"uses": 5, "judged": 5, "mean": 0.0}
     assert "mail.example" not in json.dumps(row)  # who contributed is never printed
 
 
@@ -412,7 +417,7 @@ def test_the_field_signal_counts_the_reference_model_the_current_x_y_and_the_wee
     row = band(root, repo, authors=es.evidence_authors(str(root)))
     # The lab event is dated 2030-01-01, week 2030-W01: only use 6 counts (a check's 0 is a failed verdict too).
     assert row["field"]["signal"] == 1
-    assert row["models"]["unknown"]["field"] == {"uses": 1, "judged": 1, "mean": 0.0}
+    assert totals(row, "unknown") == {"uses": 1, "judged": 1, "mean": 0.0}
     assert row["models"]["s-model"]["field"]["judged"] == 4 and row["models"]["s-model"]["field"]["mean"] == 0.125
 
 
@@ -424,7 +429,7 @@ def test_field_evidence_never_promotes_and_a_contributor_adds_at_most_20_uses(ro
     git(root, "commit", "-q", "-m", "field", author="Ana <ana@mail.example>")
     row = band(root, repo, authors=es.evidence_authors(str(root)))
     assert row["band"] == "watch" and row["kind"] == "no current run"
-    assert row["models"]["s-model"]["field"] == {"uses": 20, "judged": 20, "mean": 1.0}
+    assert totals(row, "s-model") == {"uses": 20, "judged": 20, "mean": 1.0}
 
 
 def test_a_person_s_verdict_is_shown_over_a_check_s_and_a_use_without_verdict_is_a_use(root, repo):
@@ -432,7 +437,7 @@ def test_a_person_s_verdict_is_shown_over_a_check_s_and_a_use_without_verdict_is
     git(root, "add", "-A")
     git(root, "commit", "-q", "-m", "field")
     row = band(root, repo, authors=es.evidence_authors(str(root)))
-    assert row["models"]["s-model"]["field"] == {"uses": 2, "judged": 1, "mean": 0.5}
+    assert totals(row, "s-model") == {"uses": 2, "judged": 1, "mean": 0.5}
 
 
 def test_without_history_the_field_columns_are_not_computed_and_the_signal_is_off(root):

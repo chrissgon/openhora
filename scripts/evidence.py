@@ -4,7 +4,7 @@ model, section 7). Export it from a project, and import a contributed file into 
 
 Usage:
   python3 <workbench root>/scripts/evidence.py record --start --skill-dir <installed skill folder> --project <dir>
-                                                [--model <id>] [--adapter <name>]
+                                                [--model <id>] [--adapter <name>] [--language-set true|false]
   python3 <workbench root>/scripts/evidence.py record --verdict worked|corrected|failed --use <id> --project <dir>
   python3 <workbench root>/scripts/evidence.py record --check-report <file> --use <id> --project <dir>
   python3 <workbench root>/scripts/evidence.py export --project <dir> --out <file> [--skill <name>]
@@ -17,6 +17,8 @@ content hash are read and computed from the installed skill folder (the installe
 copy has the hash of its source). The model id comes from --model only, never from a model's own account of
 what it is: an id or an alias of the gate file's model list (evals/eval-gate.json, "models") is written as the
 listed id, anything else, or no --model, as "unknown". --adapter names a folder of adapters/, else "unknown".
+--language-set says whether a language was chosen for the use, by the request or by the project's `language` key
+(true), or the default applied (false). Without the flag no key is written, and absent means unknown.
 
 record --verdict appends a person's verdict on that use: worked 1, corrected 0.5, failed 0 ("judge": "user").
 record --check-report appends the verdict of the skill's own check script, read from the report it wrote with
@@ -24,9 +26,9 @@ record --check-report appends the verdict of the skill's own check script, read 
 the one shown.
 
 A line holds closed keys and nothing else: record ("use" or "verdict"), skill, version, content_sha256, model,
-adapter, use, week (YYYY-Www: the week, never the day), and, for a verdict, score and judge. No free text and
-no count; no project, product, person or account name. evals/eval_status.py, field_line_problems, is the one
-definition of that form.
+adapter, use, week (YYYY-Www: the week, never the day), optionally language_set (true or false, never the
+language; a verdict copies its use's), and, for a verdict, score and judge. No free text and no count; no project,
+product, person or account name. evals/eval_status.py, field_line_problems, is the one definition of that form.
 
 export writes one file with the project's lines (of every skill, or of --skill) that have that form and whose
 content hash is the one the skill's version file in this workbench gives for that version: a line recorded on a
@@ -53,7 +55,7 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LOCAL_REL = os.path.join(".workbench-local", "evidence")
 VALUE_FLAGS = ("--skill-dir", "--project", "--model", "--adapter", "--verdict", "--use", "--check-report", "--out",
-               "--skill", "--file")
+               "--skill", "--file", "--language-set")
 
 
 def die(msg, code=2):
@@ -196,7 +198,9 @@ def record(opts):
     if len(modes) != 1:
         die("record takes exactly one of --start, --verdict and --check-report. See --help.")
     if modes[0] == "start":
-        need(opts, ("start", "skill-dir", "project", "model", "adapter"), ("skill-dir", "project"))
+        need(opts, ("start", "skill-dir", "project", "model", "adapter", "language-set"), ("skill-dir", "project"))
+        if opts.get("language-set") not in (None, "true", "false"):
+            die("--language-set is true or false.")
         project, skill_dir = project_dir(opts["project"]), opts["skill-dir"]
         name, version = frontmatter_name(skill_dir), es.skill_version(skill_dir)
         if not name or not es.NAME_RE.fullmatch(name) or version is None:
@@ -204,6 +208,8 @@ def record(opts):
         line = {"record": "use", "skill": name, "version": version, "content_sha256": es.content_hash(skill_dir),
                 "model": model_of(cfg, opts.get("model")), "adapter": adapter_of(opts.get("adapter")),
                 "use": os.urandom(4).hex(), "week": this_week()}
+        if "language-set" in opts:
+            line["language_set"] = opts["language-set"] == "true"
         append(project, name, line)
         print(line["use"])
         return 0
@@ -224,7 +230,7 @@ def record(opts):
         score, judge = (1 if report["ok"] else 0), "check"
     project = project_dir(opts["project"])
     use = find_use(project, opts["use"])
-    line = {**{k: use[k] for k in es.FIELD_USE_KEYS if k in use}, "record": "verdict", "week": this_week(),
+    line = {**{k: use[k] for k in es.FIELD_USE_KEYS + es.FIELD_OPTIONAL_KEYS if k in use}, "record": "verdict", "week": this_week(),
             "score": score, "judge": judge}
     problems = es.field_line_problems(line)
     if problems:
@@ -240,7 +246,11 @@ def known_hashes(es, skill):
 
 
 def canonical(es, line):
-    keys = es.FIELD_USE_KEYS if line["record"] == "use" else es.FIELD_VERDICT_KEYS
+    """The bytes of a contributed line: the required keys in their order, with the optional keys it has after "week". A
+    line without them gives the same bytes as before they existed (file names are hashes)."""
+    keys = list(es.FIELD_USE_KEYS if line["record"] == "use" else es.FIELD_VERDICT_KEYS)
+    after = keys.index("week") + 1
+    keys[after:after] = [k for k in es.FIELD_OPTIONAL_KEYS if k in line]
     return json.dumps({k: line[k] for k in keys})
 
 

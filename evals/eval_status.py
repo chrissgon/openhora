@@ -137,7 +137,10 @@ scripts/evidence.py and contributed as skills/<name>/evals/evidence/field-<id>.j
 characters of the file's sha256. Its lines have closed keys and no free text:
   {"record": "use"|"verdict", "skill", "version", "content_sha256", "model" (a listed id or "unknown"), "adapter"
    (an adapter's folder name or "unknown"), "use" (8 hex), "week" (YYYY-Www)[, "score": 1|0.5|0 and "judge":
-   "user"|"check", for a verdict]}
+   "user"|"check", for a verdict][, "language_set": true|false]}
+"language_set" says that a language was chosen for the use (by the request or the project's `language` key: true) or that
+the default applied (false); absent is unknown. It moves no score, band, cause, gate or signal. A line that gives one key
+twice is refused.
 Every line carries the content hash the skill's version file gives for its version. `evidence` validates these
 files too.
 
@@ -204,7 +207,8 @@ Commands:
              "mean", "runs" (N), "current_runs", "inherited_runs", "gate", "last_full_test", "guards": [{"case",
              "assertion", "state": "passed"|"failed"|"not run"}], "field": {"computed", "signal", "on"},
              "models": {model id: {"score", "mean", "runs", "current_runs", "inherited_runs", "band", "cause",
-             "kind", "command", "causes", "gate", "difference_not_format"[, "field": {"uses", "judged", "mean"}][, "platforms": {platform:
+             "kind", "command", "causes", "gate", "difference_not_format"[, "field": {"uses", "judged", "mean", "language_set": {"true",
+            "false", "unknown": {"uses", "judged", "mean"}}}][, "platforms": {platform:
              {"mean", "runs"}}]}}[, "assertions": [{"case",
              "assertion", "tags", "with": [passes, runs], "without": [passes, runs]}], "difference_not_format"]}.
              A model's "band", "cause", "kind", "command", "causes" and "gate" are the row's keys computed on that
@@ -2337,6 +2341,7 @@ def migrate_versions(root, date=None):
 FIELD_RECORDS = ("use", "verdict")
 FIELD_USE_KEYS = ("record", "skill", "version", "content_sha256", "model", "adapter", "use", "week")
 FIELD_VERDICT_KEYS = FIELD_USE_KEYS + ("score", "judge")
+FIELD_OPTIONAL_KEYS = ("language_set",)  # a bool; absent is unknown. It moves no score, band, cause, gate or signal
 FIELD_JUDGES = ("user", "check")
 FIELD_SCORES = {"worked": 1, "corrected": 0.5, "failed": 0}  # the verdict words a person answers with
 USE_ID_RE = re.compile(r"[0-9a-f]{8}")
@@ -2361,7 +2366,7 @@ def field_line_problems(line, models=None):
     if record not in FIELD_RECORDS:
         return ["record must be use or verdict"]
     keys = FIELD_USE_KEYS if record == "use" else FIELD_VERDICT_KEYS
-    out = _keys(line, keys, ())
+    out = _keys(line, keys, FIELD_OPTIONAL_KEYS)
     if out:
         return out
     bad = lambda key, form: out.append(f"{key} must be {form}")
@@ -2379,6 +2384,8 @@ def field_line_problems(line, models=None):
         bad("use", "8 hexadecimal characters")
     if not _is(WEEK_RE, line["week"]):
         bad("week", "YYYY-Www")
+    if "language_set" in line and not isinstance(line["language_set"], bool):
+        bad("language_set", "true or false")
     if record == "verdict":
         if line["judge"] not in FIELD_JUDGES:
             bad("judge", "user or check")
@@ -2387,10 +2394,22 @@ def field_line_problems(line, models=None):
     return out
 
 
+class _KeyTwice(ValueError):
+    """A field line that gives one key twice: json keeps the last, so a value could sit unread in the bytes of a committed file."""
+
+
+def _once(pairs):
+    found = dict(pairs)
+    if len(found) != len(pairs):
+        raise _KeyTwice()
+    return found
+
+
 def field_file_problems(path, root=ROOT, skill=None):
     """Why one contributed field evidence file is not valid: its name is field-<the first 12 characters of the
     sha256 of its bytes>.jsonl, every line has the closed form, names the folder's skill and carries the content
-    hash the skill's version file gives for that version (a locally edited skill is not evidence)."""
+    hash the skill's version file gives for that version (a locally edited skill is not evidence). A line that gives a key
+    twice is refused."""
     name = os.path.basename(path)
     parts = os.path.normpath(os.path.abspath(path)).split(os.sep)
     if skill is None and len(parts) >= 5 and parts[-3:-1] == ["evals", "evidence"] and parts[-5] == "skills":
@@ -2420,7 +2439,10 @@ def field_file_problems(path, root=ROOT, skill=None):
         problems.append("the file is empty")
     for n, item in enumerate(raw, 1):
         try:
-            line = json.loads(item)
+            line = json.loads(item, object_pairs_hook=_once)
+        except _KeyTwice:
+            problems.append(f"line {n}: a key is given twice")  # neither the key nor its value: either may be free text
+            continue
         except ValueError:
             problems.append(f"line {n}: not valid JSON")
             continue
@@ -2465,6 +2487,7 @@ INHERITED_CAP = 3  # everything inherited counts as at most this many runs, toge
 Y_CHANGES_FOR_FULL = 3  # Y changes since the newest full test from which the band is `watch`
 FIELD_SIGNAL_AT = 3  # `failed` verdicts on the current X.Y, on the model, that turn the field signal on
 FIELD_CAP = 20  # uses, and verdicts, one contributor adds to the field columns of one skill
+FIELD_GROUPS = ("true", "false", "unknown")  # the split of the field columns by a line's "language_set"
 BANDS = ("needs a test", "watch", "reliable")
 CAUSE_KINDS = ("no passing full test", "guard", "gate failed", "no result gain", "no platform rules", "no current run", "guard cases only", "score",
                "y changes", "field signal", "case pending", "thin baseline")
@@ -2930,7 +2953,9 @@ def field_view(root, skill_dir, cfg, authors, lab_events, version):
     """The field columns and the field signal of one skill (the model's section 7), from its contributed files.
 
     Columns, per model, over the lines of the current major version: uses, judged uses and the mean of their
-    verdicts (a person's verdict over a check's for one use). One contributor, the author of the commit that added
+    verdicts (a person's verdict over a check's for one use), and under "language_set" the same three figures for the lines
+    that say true, that say false and that do not say ("unknown"), each line by its own value; the three add up to the model's and are
+    shown only. One contributor, the author of the commit that added
     a file (authors), adds at most FIELD_CAP uses and FIELD_CAP verdicts, the newest. The signal counts the
     `failed` verdicts on the current X.Y, on the model, in the weeks after the newest lab event of that
     X.Y (all of them when it has none): at most one per contributor, except the repository's owner, the author
@@ -2963,16 +2988,20 @@ def field_view(root, skill_dir, cfg, authors, lab_events, version):
             elif line["judge"] == "user" or verdicts.get(line["use"], {}).get("judge") != "user":
                 verdicts[line["use"]] = line  # a person's verdict over a check's; the last one of each judge
         newest = lambda found: sorted(found.values(), key=lambda l: (l["week"], l["use"]))[-FIELD_CAP:]
+        column = lambda model: columns.setdefault(model, {g: {"uses": 0, "verdicts": []} for g in FIELD_GROUPS})
+        group = lambda line: {True: "true", False: "false", None: "unknown"}[line.get("language_set")]
         for line in newest(uses):
-            columns.setdefault(line["model"], {"uses": 0, "verdicts": []})["uses"] += 1
+            column(line["model"])[group(line)]["uses"] += 1
         for line in newest(verdicts):
-            columns.setdefault(line["model"], {"uses": 0, "verdicts": []})["verdicts"].append(line["score"])
+            column(line["model"])[group(line)]["verdicts"].append(line["score"])
         failed = sum(1 for l in verdicts.values() if l["score"] == 0 and _xy(l["version"]) == xy and l["model"] == ref
                      and (since is None or l["week"] > since))
         signal += failed if who in owners else min(failed, 1)
-    models = {m: {"uses": c["uses"], "judged": len(c["verdicts"]),
-                  "mean": round(sum(c["verdicts"]) / len(c["verdicts"]), 4) if c["verdicts"] else None}
-              for m, c in sorted(columns.items())}
+    figures = lambda uses, scores: {"uses": uses, "judged": len(scores),
+                                    "mean": round(sum(scores) / len(scores), 4) if scores else None}
+    models = {m: {**figures(sum(g["uses"] for g in by.values()), [s for g in by.values() for s in g["verdicts"]]),
+                  "language_set": {name: figures(g["uses"], g["verdicts"]) for name, g in by.items()}}
+              for m, by in sorted(columns.items())}
     return {"computed": True, "models": models, "signal": signal, "on": signal >= FIELD_SIGNAL_AT}
 
 
