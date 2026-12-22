@@ -271,6 +271,7 @@ def test_the_brackets_the_marker_the_card_and_the_hint(tmp_path):
         "cityFallback": "This browser cannot draw the city. Every project is listed below.",
         "officeFallback": "This browser cannot draw the office. Every agent is listed below.",
         "projects": "Projects",
+        "otherProjects": "Other projects",
     }
 
 
