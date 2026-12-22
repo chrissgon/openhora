@@ -33,18 +33,18 @@ Each `round-2/tasks/<T>/expected.json` is the output of this compile, printed by
 
 A resume requires these six files, `RULE.md` and every task file unchanged.
 
-Found before any real run: the stub validation of round 2 ended with exit 5, because the runtime manifest of `product-roadmap`, a skill of H2's expected compile, held only `skill` and `reply_phrases`, and the runtime builds no plan with a partial manifest. By the maintainer's decision of 2026-12-22 the manifest was completed before any real run. No frozen file and no task file changed. Of the two arms only B starts a node through a manifest (`ops.route` and the runtime's runs); arm P stages the skills without their `evals/` folder and reads no manifest to run them. The compile reads only whether the file exists, so no expected compile changed.
+Found before any real run, two skills whose runtime manifest held only `skill` and `reply_phrases`; the runtime builds no plan with a partial manifest. The stub validation of round 2 found the first: it ended with exit 5 on `product-roadmap`, a skill of H2's expected compile, and by the maintainer's decision of 2026-12-22 its manifest was completed before any real run. The second, `eng-security-review`, was found not by the stub but by reading which targets arm B can reach: a `new:` pick of its report reaches it in all 9 tasks; the supervisor had its manifest completed too. Two partial manifests stay, `core-agents-md` and `ops-branch-sync`, because no pick on the 9 fixtures reaches them. No frozen file and no task file changed. Of the two arms only B starts a node through a manifest (`ops.route` and the runtime's runs); arm P stages the skills without their `evals/` folder and reads no manifest to run them. The compile reads only whether the file exists, so no expected compile changed.
 
 Round 1 ran on two driver commits, `406e6e78` and `eed76ae2`, and was checked identical across them for the compile, the fixes, the rule and the tasks, not for the driver. Round 2 closes that gap.
 
 ### What else the runs use: recorded, not frozen
 
-The lines below record part of what the runs read besides the six files: the two trees at the base commit `d1b339df7933e27b152578d75d1f5ddbf99f7c07`, and the two manifest hashes at the run's commit, which holds the manifest completed after that base (below).
+The lines below record part of what the runs read besides the six files: the two trees at the base commit `d1b339df7933e27b152578d75d1f5ddbf99f7c07`, and the two manifest hashes at the run's commit, which holds the manifests completed after that base (below).
 
 - Recorded tree of `flows/`: git tree `ac83713cf7b1cdb345a1d0d7682ffe7155e9329a`
 - Recorded tree of `runtime/`: git tree `a14513b40bd1cfb9532d18264fd2227ed638dd47`
 - Recorded manifests of the skills of the expected compiles: 23 files, combined hash `89a5fb9d02b3b2a854c57647c5efc7e0bad08c41593e9176cee66be6c8a8cb9a`
-- Recorded manifests of every skill: 46 files, combined hash `5c94ca04838959b26f8307afc4e068cc00792756b95b3ed7214387760b764bbc`
+- Recorded manifests of every skill: 46 files, combined hash `00ff1b14763f71ad02a237bad209bfa8cbb4470ad16674402d90933a2f31669d`
 
 Which manifests a run uses, read from the code: arm P stages `report.skills` of the task's `expected.json` (or `p_skills` of `key.json` for a refused one; no task of this round is refused), and arm B runs the skills of whatever its own pick compiles to. The compile also reads, for every skill, whether it has a runtime manifest. So B can reach a skill outside the expected compiles, and the last line covers all of them.
 
@@ -67,8 +67,8 @@ What each kind of line means:
 
 This is an instruction to the operator, not a check of the driver: a resume from another commit passes when the frozen files and task files match.
 
-- The run's commit differs from `d1b339df7933e27b152578d75d1f5ddbf99f7c07` only by four files: `evals/pilots/path-b/round-2/RULE.md`, `evals/tests/test_pilot_b_r2_rule.py`, `skills/product-roadmap/evals/runtime-manifest.json` and `runtime/tests/test_runtime_manifest.py`. So the `runtime/` tree of the run's commit differs from the recorded one by that test alone.
-- Before the run and before each resume, this prints those four paths and nothing else: `git diff --name-only d1b339df7933e27b152578d75d1f5ddbf99f7c07 HEAD`
+- The run's commit differs from `d1b339df7933e27b152578d75d1f5ddbf99f7c07` only by five files: `evals/pilots/path-b/round-2/RULE.md`, `evals/tests/test_pilot_b_r2_rule.py`, `skills/product-roadmap/evals/runtime-manifest.json`, `skills/eng-security-review/evals/runtime-manifest.json` and `runtime/tests/test_runtime_manifest.py`. So the `runtime/` tree of the run's commit differs from the recorded one by that test alone.
+- Before the run and before each resume, this prints those five paths and nothing else: `git diff --name-only d1b339df7933e27b152578d75d1f5ddbf99f7c07 HEAD`
 - After the run, every `commit` in `runs.jsonl` is that one commit.
 - `drive.json` and each line record the commit, which fixes `skills/`, `adapters/`, `evals/`, `flows/` and `runtime/`.
 - Outside the commit: the hosted models behind their ids, the machine (Docker, CPU platform, Python), git-ignored files, and `WB_EVAL_EXTRA_CA` / `WB_EVAL_IMAGE_PLATFORM`.
