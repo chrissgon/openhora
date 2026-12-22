@@ -1,0 +1,90 @@
+// @ts-check
+// The paint Worker (CITY-WORLD, 4 and 8.3): the job table of the city's heavy painters. It lives in `app/`, so no `office/` module imports `app/` (R2-m10), and it
+// imports only pure painters (`office/art/**`, `office/building/paint.js`, `app/dress.js`'s uncached entry points): a test walks its import graph and fails on a
+// DOM name. It keeps no cache (R2-M2): every job paints again and its picture is the buffer it posts, which is transferred (the Worker holds nothing afterwards).
+//
+// A job is plain data, `{ kind, ...arguments }`; the answer to a picture job is `{ w, h, data }` (`data` a Uint8ClampedArray over 4 bytes a pixel), the answer to
+// `occluders` is `{ pieces }`, each piece the painter's `Occluder` with its `buf` as `{ w, h, data }`. A calendar dress is its id (a Worker job carries no function).
+//
+//   interior   { dress, plan }                                  the plan's interior, footprint-sized (`paintInteriorFresh`)
+//   occluders  { dress, plan }                                  the floor pieces a figure stands behind (`paintOccludersFresh`)
+//   facade     { w, seed, floors, lit, entranceX?, m?, dress }  `paintBuildingFacade`, already halved to the mip `m` (R3-M4)
+//   ground     { tx, ty, plan, decor, dress }                   `paintGroundTile`, 512 by 512 at 1:1
+//   low        { plan, decor, dress, m, rect }                  `paintCityLow`
+//
+// Light is not a job: light tiles are painted on the main thread (R2-M3).
+import { paintBuildingFacade } from "../office/art/city/facade.js";
+import { paintCityLow, paintGroundTile } from "../office/art/city/ground.js";
+import { PixelBuf } from "../office/art/core/pixbuf.js";
+import { paintInteriorFresh, paintOccludersFresh } from "./dress.js";
+
+/** @typedef {Pick<import("../office/art/core/pixbuf.js").PixelBuf, "w" | "h" | "data">} Painted a picture as plain data */
+/** @typedef {Painted & { pieces?: any[] }} Answer a picture, or (for `occluders`) an empty picture with the pieces */
+/** @typedef {{ kind: string, [key: string]: any }} Job */
+
+/** The kinds of job, in the order of the table above. */
+export const KINDS = Object.freeze(["interior", "occluders", "facade", "ground", "low"]);
+
+/** @param {Painted} buf @returns {Painted} */
+const picture = ({ w, h, data }) => ({ w, h, data });
+/** The picture of nothing: what `occluders` answers beside its pieces. @type {() => Painted} */
+const empty = () => picture(new PixelBuf(0, 0));
+
+/** @type {Record<string, (job: any) => Answer>} */
+const TABLE = {
+  interior: (job) => picture(paintInteriorFresh(job.dress ?? null, job.plan)),
+  occluders: (job) => ({ ...empty(), pieces: paintOccludersFresh(job.dress ?? null, job.plan).map((o) => ({ ...o, buf: picture(o.buf) })) }),
+  facade: (job) => picture(paintBuildingFacade({ w: job.w, seed: job.seed, floors: job.floors, lit: job.lit || [], entranceX: job.entranceX, m: job.m ?? 1, dress: job.dress ?? null })),
+  ground: (job) => picture(paintGroundTile({ tx: job.tx, ty: job.ty, plan: job.plan, decor: job.decor || [], dress: job.dress ?? null })),
+  low: (job) => picture(paintCityLow(job.plan, job.decor || [], job.dress ?? null, job.m, job.rect)),
+};
+
+/**
+ * The buffers of an answer, each once (a buffer in the list twice makes the transfer fail).
+ * @param {Answer} answer
+ * @returns {ArrayBuffer[]}
+ */
+export function transferOf(answer) {
+  /** @type {Set<ArrayBuffer>} */
+  const out = new Set();
+  if (answer.data && answer.data.byteLength) out.add(/** @type {ArrayBuffer} */ (answer.data.buffer));
+  for (const p of answer.pieces || []) if (p.buf.data.byteLength) out.add(p.buf.data.buffer);
+  return [...out];
+}
+
+/**
+ * Runs one job.
+ * @param {Job} job
+ * @returns {Answer}
+ */
+export function runJob(job) {
+  const paint = job && Object.prototype.hasOwnProperty.call(TABLE, job.kind) ? TABLE[job.kind] : null;
+  if (!paint) throw new Error(`unknown paint job: ${job && job.kind}`);
+  return paint(job);
+}
+
+/**
+ * Answers one message of the service, `{ id, job }`, with `{ id, result, ms }` (the transfer list is the answer's buffers) or `{ id, error }` when the painter threw.
+ * `ms` is the time the painter took, from `clock` (the Worker's own `performance.now`).
+ * @param {{ id: number, job: Job }} message
+ * @param {(answer: any, transfer?: ArrayBuffer[]) => void} post
+ * @param {() => number} [clock]
+ */
+export function handle(message, post, clock = () => (typeof performance !== "undefined" ? performance.now() : 0)) {
+  const t0 = clock();
+  /** @type {Answer} */
+  let result;
+  try {
+    result = runJob(message.job);
+  } catch (e) {
+    post({ id: message.id, error: e instanceof Error ? e.message : String(e) });
+    return;
+  }
+  post({ id: message.id, result, ms: clock() - t0 }, transferOf(result));
+}
+
+// In a Worker: answer the service. Anywhere else (the page's inline service, a test) importing this file starts nothing.
+const scope = /** @type {any} */ (globalThis);
+if (typeof scope.WorkerGlobalScope !== "undefined" && scope instanceof scope.WorkerGlobalScope) {
+  scope.onmessage = (/** @type {MessageEvent} */ e) => handle(e.data, (answer, transfer) => scope.postMessage(answer, transfer || []));
+}

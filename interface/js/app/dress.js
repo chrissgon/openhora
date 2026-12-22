@@ -232,3 +232,30 @@ export function dressWorld(world, id) {
   });
   return /** @type {W} */ ({ ...world, figures });
 }
+
+// ------------------------------------------------------------------ the entry points of the paint Worker (CITY-WORLD, 4 and 8.3; R2-M2)
+// The Worker keeps no cache: a buffer it posts is transferred, so it must never be one it still holds. These paint again on every call and return the picture
+// itself; the caches above stay on the main thread, where `paintPlan` and `occludersOf` use them. They read only the id and the plan, plain data.
+
+/**
+ * The interior of a plan alone, footprint-sized (`plan.w` by `plan.h`, no outside around it), dressed for a row (null: plain), painted again on every call. The
+ * glass of each window stays clear, as `paintPlan` keeps it. Not cached, for the Worker.
+ * @param {string | null} id
+ * @param {import("../office/building/plan.js").Plan} plan
+ * @returns {Pixels}
+ */
+export function paintInteriorFresh(id, plan) {
+  const interior = paintInterior(plan, roomArtOf(id));
+  keepGlass(interior, interior, glassOf(plan), 0, 0);
+  return /** @type {Pixels} */ (interior);
+}
+
+/**
+ * The pieces of a plan's floor a figure can stand behind, painted again on every call. Not cached, for the Worker.
+ * @param {string | null} id
+ * @param {import("../office/building/plan.js").Plan} plan
+ * @returns {import("../office/building/paint.js").Occluder[]}
+ */
+export function paintOccludersFresh(id, plan) {
+  return paintOccluders(plan, roomArtOf(id));
+}
