@@ -360,8 +360,8 @@ def _provider_path(cfg: dict, cls: str, platform: str | None = None) -> str:
 
 
 def _approve_effect(ctx: dict, item: dict, sha256, actor=None) -> dict:
-    """approve() for an `effect`: the approval row, then, holding the write lock, the checks and the execution by code,
-    then the effect is done and the state file gets the generated row. Refused, before anything is executed, while a code
+    """approve() for an `effect`: the checks of the document and of the payload file it records, then the approval row,
+    then, holding the write lock, the checks of what moved since the gate and the execution by code; then the effect is done and the state file gets the generated row. Refused, before anything is executed, while a code
     task of the effect's request is running (the checks read the project's tracked files and the request's change set)."""
     store, cfg, pending_id = ctx["store"], ctx["cfg"], item["id"]
     if sha256 is None:

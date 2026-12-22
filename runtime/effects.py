@@ -174,6 +174,7 @@ RESERVED_FLAGS = ("--confirmed", "--dry-run", "--allow", "--idempotency-key")
 
 EFFECT_FILE = "effect.json"
 PROVIDER_TIMEOUT = 600
+HASH_CHUNK = 1 << 16
 NOT_A_REGULAR_FILE = "the payload file is not a regular file"
 
 
@@ -256,15 +257,19 @@ def check_payload_file(doc: dict, payload_file) -> None:
     recorded = doc.get("payload_file_sha256")
     if not isinstance(recorded, str) or not re.fullmatch(r"[0-9a-f]{64}", recorded):
         raise EffectError("deviation", "the effect document records no hash of the payload the skill showed")
-    if not payload_file:
+    if not isinstance(payload_file, str) or not payload_file:
         raise EffectError("deviation", "the pending decision names no payload file")
     try:
         descriptor = os.open(payload_file, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
         try:
             if not stat.S_ISREG(os.fstat(descriptor).st_mode):
                 raise EffectError("deviation", NOT_A_REGULAR_FILE)
-            with open(descriptor, "rb", closefd=False) as f:
-                data = f.read()
+            digest = hashlib.sha256()
+            while True:  # in chunks: the file is never held whole in memory
+                chunk = os.read(descriptor, HASH_CHUNK)
+                if not chunk:
+                    break
+                digest.update(chunk)
         finally:
             os.close(descriptor)
     except FileNotFoundError:
@@ -273,7 +278,7 @@ def check_payload_file(doc: dict, payload_file) -> None:
         if getattr(e, "errno", None) in (errno.ELOOP, errno.EISDIR, errno.ENXIO):
             raise EffectError("deviation", NOT_A_REGULAR_FILE) from None
         raise EffectError("deviation", f"the payload file cannot be read ({type(e).__name__})") from None
-    if _sha(data) != recorded:
+    if digest.hexdigest() != recorded:
         raise EffectError("deviation", "the payload file is not the one the effect document records: their hashes differ")
 
 

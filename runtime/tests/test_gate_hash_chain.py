@@ -14,9 +14,11 @@ Run: uv run --with pytest==9.1.1 pytest runtime/tests/test_gate_hash_chain.py
 from __future__ import annotations
 
 import hashlib
+import contextlib
 import json
 import os
 import re
+import signal
 import subprocess
 from pathlib import Path
 
@@ -250,6 +252,19 @@ def pipe_in_place(file: Path) -> None:
     os.mkfifo(file)
 
 
+@contextlib.contextmanager
+def deadline(seconds: int):
+    """Fail, and do not hang, when the block is still running after `seconds`: opening a named pipe blocks without O_NONBLOCK.
+    pytest.fail raises outside Exception, so no `except OSError` of the code under test takes it."""
+    previous = signal.signal(signal.SIGALRM, lambda *_: pytest.fail(f"still running after {seconds} s", pytrace=False))
+    signal.alarm(seconds)
+    try:
+        yield
+    finally:
+        signal.alarm(0)
+        signal.signal(signal.SIGALRM, previous)
+
+
 @pytest.mark.parametrize("spoil, reason", [
     (edit_file, DIFFER), (remove_file, MISSING), (move_file, MISSING), (link_to_right_bytes, NOT_REGULAR),
     (dangling_link, NOT_REGULAR), (folder_in_place, NOT_REGULAR), (pipe_in_place, NOT_REGULAR),
@@ -257,7 +272,8 @@ def pipe_in_place(file: Path) -> None:
 def test_an_approval_is_refused_when_the_payload_file_is_not_the_one_shown(tree, spoil, reason):
     case = gate_run(tree)
     spoil(shown_file(case))
-    refused(tree, case, reason)
+    with deadline(10):
+        refused(tree, case, reason)
 
 
 def test_an_approval_is_refused_when_the_payload_file_cannot_be_read(tree, monkeypatch):
@@ -279,11 +295,40 @@ def test_an_approval_is_refused_when_the_document_records_no_usable_hash(tree, m
     refused(tree, gate_run(tree), NO_HASH)
 
 
-@pytest.mark.parametrize("payload_file", [None, ""], ids=["missing", "empty"])
+@pytest.mark.parametrize("payload_file", [None, "", 12, b"payload.md", ["payload.md"]],
+                         ids=["missing", "empty", "number", "bytes", "list"])
 def test_the_check_refuses_a_decision_that_names_no_payload_file(payload_file):
     with pytest.raises(effects.EffectError) as caught:
         effects.check_payload_file({"payload_file_sha256": "a" * 64}, payload_file)
     assert (caught.value.kind, caught.value.reason) == ("deviation", NO_FILE)
+
+
+def test_the_payload_file_is_hashed_in_chunks_and_never_read_whole(tmp_path, monkeypatch):
+    file = tmp_path / "payload.md"
+    file.write_bytes(b"0123456789abcdef" * (3 * 65536))  # 3 MiB
+    asked, real = [], os.read
+
+    def counted(descriptor, size):
+        asked.append(size)
+        return real(descriptor, size)
+    monkeypatch.setattr(effects.os, "read", counted)
+    effects.check_payload_file({"payload_file_sha256": sha(file)}, str(file))
+    assert len(asked) > 3 and max(asked) <= 1 << 20
+
+
+def test_an_effect_document_edited_after_its_first_read_is_not_executed(tree, monkeypatch):
+    case = gate_run(tree)
+    path, item = case["path"], case["item"]
+    effect_file = Path(item["payload"]["effect_file"])
+    real = effect_pull_request.describe
+
+    def edits_then_describes(doc):  # called between the two reads of the document
+        effects.write(str(effect_file.parent), {**doc, "title": doc["title"] + " (edited)"})
+        return real(doc)
+    monkeypatch.setattr(effect_pull_request, "describe", edits_then_describes)
+    with pytest.raises(ops.OpsError, match="its hash changed"):
+        ops.approve(path, item["id"], item["payload_sha256"], channel="terminal")
+    assert provider_calls(tree) == [] and ops.pending(path, item["id"])["status"] == "open"
 
 
 @pytest.mark.parametrize("with_payload", [False, True], ids=["document-alone", "document-and-payload-that-agree"])
