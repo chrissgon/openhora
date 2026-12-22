@@ -997,6 +997,8 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
 
   /** The person took the camera: a flight of the route's no longer decides the focus, and the settle reads it afresh (6.2). */
   function taken() {
+    // an interrupted flight of the route's leaves its target as the focus, so a settle below the building level tells the route (m2)
+    if (flying !== undefined) focus = flying;
     flying = undefined;
     pendingTarget = null;
     movedAt = clock.now();
@@ -1160,7 +1162,7 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
     },
     pick,
     /** what a test reads: the fade, the mode, the placed level and the attached counts */
-    stats: () => ({ a, mode, p, zoom: control.camera.zoom, models: Object.keys(model.interiors).length, asked: asked.size, tiles: tiles.size, lights: lightTiles.size, under: under.size, lightsHidden: lightLayer.hidden, lightSide: lightSide(), mip: mipOf(p, dpr()).m, glows: glowsOf().length, mounted: [...mountedOf.values()].filter((m) => m.interior && !m.hidden).length, uploads: uploads.length }),
+    stats: () => ({ a, mode, p, zoom: control.camera.zoom, x: control.camera.x, y: control.camera.y, following: control.following(), home: control.home(), focus, models: Object.keys(model.interiors).length, asked: asked.size, tiles: tiles.size, lights: lightTiles.size, under: under.size, lightsHidden: lightLayer.hidden, lightSide: lightSide(), mip: mipOf(p, dpr()).m, glows: glowsOf().length, mounted: [...mountedOf.values()].filter((m) => m.interior && !m.hidden).length, kept: [...mountedOf.values()].filter((m) => m.interior).length, uploads: uploads.length }),
     /** the interior of a building, for a test and for the mount @param {string} id */
     interiorOf: (id) => { const m = mountedOf.get(id); return m ? m.interior : null; },
     /** the light now */

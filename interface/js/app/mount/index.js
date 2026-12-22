@@ -83,7 +83,7 @@ import * as world from "./world.js";
  *   route: Route, layout: Layout, reads: Reads, api: Api, prefs: Prefs, service: ServiceState, chrome: ChromeModel, panel: PanelModel,
  *   projects: ProjectEntry[], address: string, frame: Frame | null, handlers: FrameHandlers, agentLook: LookOf | undefined,
  *   go: (hash: string) => void, replace: (hash: string) => void, close: (to?: string) => void, reload: () => void, can: (op: string, kind?: string) => boolean,
- *   follow?: (project: string, agent: string) => void,
+ *   follow?: (project: string, agent: string) => void, clock?: import("../../screens/building_view.js").Clock,
  *   showRoom?: (room: string) => boolean, showAgent?: (agent: string) => boolean, setListOpen?: (open: boolean) => boolean,
  *   showTab?: (agent: string, tab: "Profile" | "Settings") => boolean,
  * }} MountContext

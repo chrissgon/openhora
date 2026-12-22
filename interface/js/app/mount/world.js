@@ -21,7 +21,8 @@ import { agentHash, buildingHash, cardHash, cityFormOf, focusHash } from "../rou
 import { worldPainter } from "../city-art.js";
 import { createPaintService } from "../paint-service.js";
 import { paintPlan, lightOf } from "../dress.js";
-import { agentReadsOf, cityOf, cityStateOf, interiorOf } from "../models/city.js";
+import { agentReadsOf, cityOf, interiorOf } from "../models/city.js";
+import { hasAreaAgent } from "../models/building.js";
 
 /**
  * @typedef {import("./index.js").MountContext} MountContext
@@ -210,6 +211,12 @@ export function mount(first) {
   let fitted = false;
   const phone = first.layout === "phone";
 
+  /** Whether a project's agents answer holds the agent. @param {string} id @param {string} agent */
+  const hasAgentIn = (id, agent) => {
+    const own = agents.get(id);
+    const answer = own ? /** @type {any} */ (own.state().value) : null;
+    return Boolean(answer && Array.isArray(answer.agents) && answer.agents.some((/** @type {any} */ a) => a && a.name === agent));
+  };
   const pinned = () => Boolean(ctx.route.project && !UNPINNED.has(ctx.route.name));
   const hooks = {
     onOpen: (/** @type {string} */ id) => ctx.go(buildingHash(id)),
@@ -218,9 +225,7 @@ export function mount(first) {
     onFocus: (/** @type {string | null} */ id, /** @type {string | null} */ before) => {
       suspended = routeKey(ctx);
       if (id === null) { if (before !== null) ctx.close(cityFormOf(ctx.route)); return; }
-      const own = agents.get(id);
-      const list = own ? own.state().value : null;
-      const hasAgent = Boolean(ctx.route.agent && list && Array.isArray(/** @type {any} */ (list).agents) && /** @type {any} */ (list).agents.some((/** @type {any} */ a) => a && a.name === ctx.route.agent));
+      const hasAgent = Boolean(ctx.route.agent && hasAgentIn(id, ctx.route.agent));
       const hash = focusHash(ctx.route, id, hasAgent);
       if (before === null) ctx.go(hash); else ctx.replace(hash);
     },
@@ -255,7 +260,7 @@ export function mount(first) {
     world = made0.city.world;
     screen = made0;
   } else {
-    world = createWorld({ layout: first.layout, hooks, painter, service, dpr, glass: paintPlan.glass, cityRest: rest, store });
+    world = createWorld({ layout: first.layout, hooks, painter, service, dpr, glass: paintPlan.glass, cityRest: rest, store, ...(first.clock ? { clock: first.clock } : {}) });
     const el = h("div", { class: `wb-scr-02-city is-${first.layout}`, "data-state": "ready" }, world.el, world.twinPlace);
     cityEl = el;
     screen = createBuildingScreen({ layout: "desk", backdrop: () => el, handlers, agentLook: first.agentLook || agentLook });
@@ -368,10 +373,9 @@ export function mount(first) {
     const own = { ...footprint };
     for (const [name, read, fn] of NEAR_READS) {
       const call = /** @type {any} */ (next.api)[fn];
-      if (typeof call !== "function") continue;
-      const handle = next.reads.use({ project: id, read }, call, id);
-      const state = handle.state();
-      handle.release();
+      if (typeof call !== "function" || typeof next.reads.peek !== "function") continue;
+      const state = next.reads.peek({ project: id, read }, id);
+      if (!state) continue;
       if (state.error && state.error.status === 412) own.notAccepted = true;
       if (state.loaded && state.value) /** @type {Record<string, unknown>} */ (own)[name] = state.value;
     }
@@ -419,8 +423,8 @@ export function mount(first) {
     return s;
   }
 
-  /** @param {MountContext} next @param {ReturnType<typeof cityStateOf>} cityState @returns {BuildingState} */
-  function stateOf(next, cityState) {
+  /** @param {MountContext} next @param {string} cityState @param {Record<string, ProjectReads>} footprint @returns {BuildingState} */
+  function stateOf(next, cityState, footprint) {
     const s = next.service.state;
     if (s === "unreachable") return "unreachable";
     if (s === "unknown-project") return "unknown-project";
@@ -428,14 +432,10 @@ export function mount(first) {
     if (cityState === "empty") return "empty";
     if (cityState === "loading") return "loading";
     if (cityState === "no-canvas") return "no-canvas";
+    // the focused building has no agent of an area: its empty state, a state of that building alone (the supervisor's ruling W2-54)
+    const own = next.route.project ? footprint[next.route.project] : null;
+    if (own && own.agents && !hasAreaAgent(own)) return "empty";
     return "ready";
-  }
-
-  /** Whether the route's agent exists in a project's agents answer. @param {string} id @param {string} agent */
-  function hasAgentIn(id, agent) {
-    const own = agents.get(id);
-    const answer = own ? /** @type {any} */ (own.state().value) : null;
-    return Boolean(answer && Array.isArray(answer.agents) && answer.agents.some((/** @type {any} */ a) => a && a.name === agent));
   }
 
   /** Tie the camera to the route (6.3): the route's project, or its agent, or the city. @param {MountContext} next */
@@ -485,7 +485,7 @@ export function mount(first) {
       clock: read, seasons: next.prefs.values().seasons !== false, settled: settled(next), interiors: interiorsOf(next, light, footprint), light,
     });
     const place = route.project ? "building" : "city";
-    const state = stateOf(next, model.state);
+    const state = stateOf(next, model.state, footprint);
     // what decides a draw: the model without the plan, the decor and the worlds themselves (their keys stand for them, m14)
     const key = JSON.stringify({
       ...model, plan: model.plan ? model.plan.key : null, decor: model.decor ? model.decor.length : 0,
@@ -509,7 +509,7 @@ export function mount(first) {
         world.twinPlace.hidden = !showing;
         const chrome = next.chrome;
         screen.set(/** @type {BuildingModel} */ ({
-          top: chrome.top, list: chrome.list, follow: chrome.follow, rail: chrome.rail, toasts: chrome.toasts, controls: chrome.controls, panel: next.panel, phone: chrome.phone,
+          top: chrome.top, list: chrome.list, follow: chrome.follow, rail: chrome.rail, toasts: place === "city" ? { ...chrome.toasts, items: [] } : chrome.toasts, controls: chrome.controls, panel: next.panel, phone: chrome.phone,
           state, place, city: { projects: model.projects, ...(model.startCommand ? { startCommand: model.startCommand } : {}) },
         }));
       }

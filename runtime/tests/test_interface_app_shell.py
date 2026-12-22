@@ -492,6 +492,42 @@ console.log(JSON.stringify({ plus, equals, typed, noDrawer, followed, esc }));
 
 
 @needs_node
+def test_a_drawer_opened_by_route_is_measured_once_its_draw_is_done_and_the_camera_frames_the_agent_left_of_it(tmp_path):
+    """Review M3 on the world: the drawer's box is read only while computing the insets, so it must be read once the route's draw is done."""
+    out = node(tmp_path, prelude(f"#/p/{PID}") + r"""
+import { FakeNode } from "@FAKE@";
+globalThis.matchMedia = () => ({ matches: true, addEventListener() {}, removeEventListener() {} });   // reduced motion: a move lands in its call
+const frameQueue = [];
+globalThis.requestAnimationFrame = (fn) => { frameQueue.push(fn); return frameQueue.length; };
+globalThis.cancelAnimationFrame = () => {};
+const pump = async (n = 12) => { for (let i = 0; i < n; i++) { for (const f of frameQueue.splice(0)) f(performance.now()); await new Promise((r) => setTimeout(r, 4)); } };
+const boxes = { "wb-scr-top": { bottom: 56 }, "wb-scr-follow": { bottom: 116 }, "wb-scr-list": { right: 308 }, "wb-blk-rail": { left: 1362 }, "wb-scr-panel": { top: 700, bottom: 892, height: 192 } };
+const asked = [];
+FakeNode.prototype.getBoundingClientRect = function () {
+  const cls = ((this.getAttribute && this.getAttribute("class")) || "").split(" ");
+  const base = { left: 0, top: 0, right: 10, bottom: 10, width: 10, height: 10 };
+  const none = { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 };
+  if (cls.includes("wb-scr-02-world")) return { left: 0, top: 0, right: 1440, bottom: 900, width: 1440, height: 900 };
+  for (const [name, box] of Object.entries(boxes)) if (cls.includes(name)) return { ...base, ...box };
+  const up = this.parent && this.parent.getAttribute ? (this.parent.getAttribute("class") || "").split(" ") : [];
+  if (up.includes("wb-scr-overlay")) { asked.push(this.getAttribute("class")); return { ...base, left: 982 }; }
+  return none;
+};
+app.start();
+await settle(); await pump(30);
+const cam = () => { const l = root.querySelector(".wb-scr-02-world").querySelector("[style*='--wb-cam-x']"); return l ? `${l.style.props["--wb-cam-x"]}|${l.style.props["--wb-cam-y"]}` : null; };
+const before = asked.length;
+const closed = cam();
+app.go(routes.agentHash(START.slice(4), "planning"));
+await settle(); await pump(30);
+console.log(JSON.stringify({ before, after: asked.length, closed, opened: cam() }));
+""")
+    assert out["before"] == 0, "no drawer, no box of it read"
+    assert out["after"] >= 1, "the drawer opened by route is measured once its draw is done, so the camera frames the agent left of it"
+    assert out["opened"] != out["closed"], "and the camera moved to the agent"
+
+
+@needs_node
 def test_the_chrome_handlers_open_routes_and_keep_the_lists_memory(tmp_path):
     out = node(tmp_path, prelude(f"#/p/{PID}") + r"""
 app.start();
