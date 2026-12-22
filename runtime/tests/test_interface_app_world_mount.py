@@ -120,7 +120,7 @@ def test_the_settles_of_the_camera_push_replace_and_close_the_route_on_the_fake_
 await tick(500);
 const fit = m.camera.stats().zoom;
 const out = { fit };
-await wheelAt(A, 1, 3); await tick(900);
+await wheelAt(A, 1, 5); await tick(900);
 out.push = { log: log.slice(), route: current, zoom: m.camera.stats().zoom, focus: m.camera.stats().focus };
 await panTo(B); await tick(900);
 out.replace = { log: log.slice(), route: current, focus: m.camera.stats().focus };
@@ -164,7 +164,7 @@ console.log(JSON.stringify(out));
 def test_the_inbox_keeps_its_form_between_the_city_and_a_building(tmp_path):
     out = stage(tmp_path, "#/inbox", r"""
 await tick(500);
-await wheelAt(A, 1, 3); await tick(900);
+await wheelAt(A, 1, 5); await tick(900);
 const into = { log: log.slice(), route: current };
 await wheel(720, 450, -1, 5); await tick(900);
 console.log(JSON.stringify({ into, out: { log: log.slice(), route: current } }));
@@ -271,13 +271,14 @@ console.log(JSON.stringify({ items, plain, city, building, lost, refused: reject
 @needs_node
 def test_the_route_of_an_agent_follows_it_and_two_projects_with_the_same_agent_follow_the_routes_project(tmp_path):
     out = stage(tmp_path, f"#/p/{SECOND}/agent/ada", r"""
-await tick(2500);
+await tick(6000);
 const second = { following: m.camera.stats().following, layers: m.layers(), focus: m.camera.stats().focus };
 const gone = m.escape({ step: "follow" });
 await tick(100);
 const ended = { following: m.camera.stats().following, layers: m.layers() };
+// plan v2: the other project is a block away, so its interior is not mounted: the follow waits for the figure (pendingFollow) and starts when it is found
 current = `#/p/${A}/agent/ada`;
-await tick(3000);
+await tick(6000);
 console.log(JSON.stringify({ second, gone, ended, first: { following: m.camera.stats().following, focus: m.camera.stats().focus }, log: log.slice() }));
 """)
     assert out["second"]["following"] and SECOND in out["second"]["following"] and PID not in out["second"]["following"], "the agent of the route's project is the one followed (M15)"
@@ -335,7 +336,7 @@ reads.prefetch = (key) => { prefetched.push(`${key.project}|${key.read}`); };
 await tick(500);
 const atFit = prefetched.length;
 const at = screenOf(A);
-await wheel(at.sx, at.sy, 1, 1); await tick(1500);
+await wheel(at.sx, at.sy, 1, 3); await tick(1500);
 const first = prefetched.slice();
 const used = reads.used.length;
 const stats = m.camera.stats();

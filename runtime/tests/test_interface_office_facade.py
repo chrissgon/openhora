@@ -187,7 +187,6 @@ def test_the_yard_is_the_grounds_own_lawn_painted_at_the_world_origin_and_meets_
 const res = { diff: [], seam: [], keysDiffer: false, tops: [] };
 // two plans: the same two projects, and the same two moved (a replan puts each building at another origin, with another width)
 for (const plan of [cityPlan([{ id: "harbor-app", cols: 3 }, { id: "atlas-docs", cols: 3 }]), cityPlan([{ id: "atlas-docs", cols: 5 }, { id: "harbor-app", cols: 3 }])]) {
-const decor = cityDecor(plan, null);
 const pics = plan.buildings.map((f, i) => ({ f, pic: paintBuildingFacade({ w: f.w, seed: 5 + i, floors: 1, x: f.x, y: f.y }), pic2: paintBuildingFacade({ w: f.w, seed: 5 + i, floors: 1, x: f.x + 1152, y: f.y }) }));
 for (const { f, pic, pic2 } of pics) {
   const yard = yardRows(1);
@@ -201,7 +200,7 @@ for (const { f, pic, pic2 } of pics) {
   for (let y = 2; y < yard; y++) for (let x = 0; x < f.w; x++) { if (bushes.some((b) => x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h + 3)) continue; if (units.some((u) => x >= u.x && x < u.x + u.w + 3 && y >= u.y && y < u.y + u.h + 3)) continue; const k = (y * f.w + x) * 4; for (let c = 0; c < 4; c++) if (pic.data[k + c] !== ref.data[k + c]) { wrong++; break; } }
   res.diff.push(wrong);
   // the seam: the rows of lawn just above the footprint in the ground tile, and the first yard rows under the hedge line
-  const tx = Math.floor(f.x / 512), ty = Math.floor((f.y - 2) / 512), tile = paintGroundTile({ tx, ty, plan, decor, dress: null });
+  const tx = Math.floor(f.x / 512), ty = Math.floor((f.y - 2) / 512), tile = paintGroundTile({ tx, ty, slice: plan, dress: null });
   const groundRow = (y) => { const r = [0, 0, 0]; let n = 0; for (let x = f.x + 20; x < f.x + f.w - 20 && x - tx * 512 < 512; x++) { const k = ((y - ty * 512) * 512 + (x - tx * 512)) * 4; for (let c = 0; c < 3; c++) r[c] += tile.data[k + c]; n++; } return r.map((v) => v / n); };
   const yardRow = (b, y) => { const r = [0, 0, 0]; for (let x = 20; x < f.w - 20; x++) { const k = (y * f.w + x) * 4; for (let c = 0; c < 3; c++) r[c] += b.data[k + c]; } return r.map((v) => v / (f.w - 40)); };
   for (const [g0, y0] of [[f.y - 2, 2], [f.y - 1, 3]]) res.seam.push(groundRow(g0).reduce((s, v, c) => s + Math.abs(v - yardRow(pic, y0)[c]), 0) / 3);

@@ -21,7 +21,6 @@ import { createPaintService, SILENCE_MS } from "@JS@/app/paint-service.js";
 import { handle, runJob, KINDS } from "@JS@/app/paint-worker.js";
 import { createPictureCache, sliceOf, worldPainter } from "@JS@/app/city-art.js";
 import { cityPlan } from "@JS@/office/city/plan.js";
-import { cityDecor } from "@JS@/office/city/compose.js";
 import { planBuilding } from "@JS@/office/building/plan.js";
 import { paintBuildingFacade } from "@JS@/office/art/city/facade.js";
 import { paintGroundTile } from "@JS@/office/art/city/ground.js";
@@ -51,7 +50,6 @@ const stubs = (o) => ({ worker: true, spawn: () => new StubWorker(o) });
 const tick = () => new Promise((r) => setTimeout(r, 0));
 const plan = planBuilding([{ key: "design", desks: 1 }, { key: "engineering", desks: 2 }]);
 const city = cityPlan([{ id: "alpha", cols: 3 }, { id: "bravo", cols: 5 }]);
-const decor = cityDecor(city, null);
 const small = (seed = 3) => ({ kind: "facade", w: 768, seed, floors: 1, lit: [], m: 1 / 16, dress: null });
 """
 
@@ -93,8 +91,8 @@ const jobs = {
   interior: { kind: "interior", dress: "christmas", plan },
   occluders: { kind: "occluders", dress: "christmas", plan },
   facade: { kind: "facade", w: 768, seed: 5, floors: 2, lit: [1], m: 0.5, dress: "christmas" },
-  ground: { kind: "ground", tx: 0, ty: 0, plan: city, decor, dress: null },
-  low: { kind: "low", plan: city, decor, dress: null, m: 0.25, rect: { x: 0, y: 0, w: 1024, h: 512 } },
+  ground: { kind: "ground", tx: 0, ty: 0, slice: sliceOf(city, { x: 0, y: 0, w: 512, h: 512 }), dress: null },
+  low: { kind: "low", slice: sliceOf(city, { x: 0, y: 0, w: 1024, h: 512 }), dress: null, m: 0.25, rect: { x: 0, y: 0, w: 1024, h: 512 } },
 };
 for (const k of KINDS) {
   const a = await svc.paint(jobs[k]), b = await svc.paint(jobs[k]);
@@ -234,31 +232,32 @@ const svc = createPaintService({ worker: false });
 const wp = worldPainter(svc);
 const same = (a, b) => a.w === b.w && a.h === b.h && Buffer.compare(Buffer.from(a.data), Buffer.from(b.data)) === 0;
 const win = { x: 0, y: 0, w: 512, h: 512 };
-const cut = sliceOf(city, decor, win);
-const tile = await wp.ground({ plan: city, decor, dress: null, tx: 0, ty: 0 });
-const direct = paintGroundTile({ tx: 0, ty: 0, plan: city, decor });
-const far = await wp.ground({ plan: city, decor, dress: null, tx: 9, ty: 9 });
+const cut = sliceOf(city, win);
+const tile = await wp.ground({ plan: city, dress: null, tx: 0, ty: 0 });
+const direct = paintGroundTile({ tx: 0, ty: 0, slice: city, dress: null });
+const far = await wp.ground({ plan: city, dress: null, tx: 9, ty: 9 });
 const facade = await wp.facade({ w: 768, seed: 5, floors: 2, lit: [0, 2], m: 0.5, dress: "christmas" });
 const facadeDirect = paintBuildingFacade({ w: 768, seed: 5, floors: 2, lit: [0, 2], m: 0.5, dress: "christmas" });
-const low = await wp.low({ plan: city, decor, dress: null, m: 0.25, tx: 0, ty: 0 });
+const low = await wp.low({ plan: city, dress: null, m: 0.25, tx: 0, ty: 0 });
 const occ = await wp.occluders(null, plan);
-const k0 = wp.keys.tile(city, decor, null, 0, 0), k1 = wp.keys.tile(city, decor, null, 0, 0), k2 = wp.keys.tile(city, decor, "christmas", 0, 0), k3 = wp.keys.tile(city, decor, null, 1, 0, 0.5);
+const k0 = wp.keys.tile(city, null, 0, 0), k1 = wp.keys.tile(city, null, 0, 0), k2 = wp.keys.tile(city, "christmas", 0, 0), k3 = wp.keys.tile(city, null, 1, 0, 0.5);
 // a plan with another project far from tile (0, 0) leaves its key alone; a change under the tile changes it
 const wider = cityPlan([{ id: "alpha", cols: 3 }, { id: "bravo", cols: 5 }, { id: "charlie", cols: 3 }, { id: "delta", cols: 8 }, { id: "echo", cols: 3 }]);
 const solo = cityPlan([]);
-const kw = wp.keys.tile(solo, cityDecor(solo, null), null, 0, 0);
-const f0 = wp.keys.tile(city, decor, null, 40, 40), fw = wp.keys.tile(wider, cityDecor(wider, null), null, 40, 40);
+const bf = city.buildings[0], btx = Math.floor(bf.x / 512), bty = Math.floor(bf.y / 512);
+const kw = wp.keys.tile(solo, null, btx, bty), kb = wp.keys.tile(city, null, btx, bty), k00 = wp.keys.tile(solo, null, 0, 0);
+const f0 = wp.keys.tile(city, null, 40, 40), fw = wp.keys.tile(wider, null, 40, 40);
 const cache = createPictureCache({ free: (v) => { v.freed = true; } });
 const items = [1, 2, 3, 4, 5, 6].map((i) => ({ i }));
 items.forEach((v, i) => cache.set("k" + i, v));
 const evicted = cache.keep(new Set(["k4", "k5"]), 1);
 const left = cache.keys();
 console.log(JSON.stringify({
-  sliceSmaller: cut.plan.blocks.length < city.blocks.length || city.blocks.length === 1, decorSliced: cut.decor.length <= decor.length,
+  sliceSmaller: cut.blocks.length < city.blocks.length || city.blocks.length === 1, keySame: cut.key === city.key,
   tileSame: same(tile, direct), tileSize: [tile.w, tile.h], farSize: [far.w, far.h],
   facadeSame: same(facade, facadeDirect), lowSize: [low.w, low.h],
   pieces: occ.pieces.length, pieceKeys: Object.keys(occ.pieces[0]).sort(), pieceBuf: occ.pieces[0].buf.w > 0,
-  keys: [k0 === k1, k0 !== k2, k0 !== k3, k0 !== kw, f0 === fw, k0.split("|").length], evicted, left, freed: items.map((v) => Boolean(v.freed)),
+  keys: [k0 === k1, k0 !== k2, k0 !== k3, kb !== kw, f0 === fw, k0.split("|").length], evicted, left, freed: items.map((v) => Boolean(v.freed)),
   ids: [wp.keys.facade({ dress: "x", id: "a", lit: [2, 1], w: 768, floors: 2, m: 0.5 }), wp.keys.interior(null, { key: "k" }), wp.keys.light(3, "ab", 1, 2)],
   // CL3 (MJ-G): the footprint's world origin is in the key of a facade that has a back yard (A2: 1 to 3 floors), and in no other
   at: [wp.keys.facade({ id: "a", w: 768, floors: 2, x: 64, y: 32 }), wp.keys.facade({ id: "a", w: 768, floors: 2, x: 64, y: 656 }), wp.keys.facade({ id: "a", w: 768, floors: 4, x: 64, y: 32 }), wp.keys.facade({ id: "a", w: 768, floors: 4, x: 64, y: 656 })],
@@ -318,6 +317,10 @@ def test_the_service_names_the_worker_by_its_one_literal_and_keeps_no_timer_and_
     assert not re.search(r"\bset(?:Timeout|Interval)\b|\bdocument\b|\bwindow\b", service), "the page's loop is the clock: the service has no timer and no page object"
     worker = strip_js((APP / "paint-worker.js").read_text(encoding="utf-8"))
     assert not re.search(r"\bnew\s+(?:Map|WeakMap|Set)\b(?!\s*\(\s*\))|\bnew\s+Map\b|\bWeakMap\b", worker.replace("new Set()", "")), "the Worker keeps no cache (R2-M2)"
+    # CL2a amends R2-M2: the Worker keeps no picture buffers; compose.js holds one bounded memo of plain data (a block's items, never a picture)
+    compose = strip_js((JS / "office" / "city" / "compose.js").read_text(encoding="utf-8"))
+    assert not re.search(r"\b(?:ImageData|PixelBuf|ArrayBuffer|Uint8(?:Clamped)?Array|OffscreenCanvas)\b", compose), "compose.js retains no picture buffer"
+    assert "MEMO_BYTES = 2 * 1024 * 1024" in compose, "the block memo is bounded (2 MB)"
     art = strip_js((APP / "city-art.js").read_text(encoding="utf-8"))
     assert not re.search(r"\bdocument\b|\bwindow\b|createElement", art), "city-art.js holds no document: the screen makes the canvases"
 
@@ -435,22 +438,21 @@ const svc = createPaintService({ worker: false });
 const wp = worldPainter(svc);
 const six = cityPlan(Array.from({ length: 6 }, (_, i) => ({ id: "p" + i, cols: 3 })));
 const seven = cityPlan(Array.from({ length: 7 }, (_, i) => ({ id: "p" + i, cols: 3 })));
-const d6 = cityDecor(six, null), d7 = cityDecor(seven, null);
 const view = { x0: six.extent.x, y0: six.extent.y, x1: six.extent.x + six.extent.w, y1: six.extent.y + six.extent.h };
 const result = {};
 for (const m of [0.5, 0.25, 0.0625]) {
   const side = 512 / m;
   const tiles = chunksOf(view, m, 1, 1).tiles.slice(0, 400);
   let changedInside = 0, stale = 0, equalKeys = 0, n = 0;
-  const paintOf = async (plan, d, c) => (m === 0.5 ? await wp.ground({ plan, decor: d, tx: c.tx, ty: c.ty, m }) : await wp.low({ plan, decor: d, tx: c.tx, ty: c.ty, m }));
+  const paintOf = async (plan, c) => (m === 0.5 ? await wp.ground({ plan, tx: c.tx, ty: c.ty, m }) : await wp.low({ plan, tx: c.tx, ty: c.ty, m }));
   const eq = (x, y) => x.w === y.w && x.h === y.h && Buffer.compare(Buffer.from(x.data), Buffer.from(y.data)) === 0;
-  for (const c of tiles.slice(0, 14)) {
-    const a = wp.keys.tile(six, d6, null, c.tx, c.ty, m), b = wp.keys.tile(seven, d7, null, c.tx, c.ty, m);
+  for (const c of tiles.filter((_, i) => i % Math.max(1, Math.floor(tiles.length / 30)) === 0)) {
+    const a = wp.keys.tile(six, null, c.tx, c.ty, m), b = wp.keys.tile(seven, null, c.tx, c.ty, m);
     n++;
     if (a !== b) { changedInside++; continue; }
     equalKeys++;
     // a tile whose key did not change must paint the same pixels: the key reads the window the job paints
-    if (!eq(await paintOf(six, d6, c), await paintOf(seven, d7, c))) stale++;
+    if (!eq(await paintOf(six, c), await paintOf(seven, c))) stale++;
   }
   result[m] = { n, changedInside, equalKeys, stale };
 }
@@ -460,8 +462,8 @@ const ex = six.extent;
 let tilesChecked = 0, tilesBad = 0;
 for (let ty = Math.floor(ex.y / 512) - 1; ty <= Math.floor((ex.y + ex.h) / 512) + 1; ty++) {
   for (let tx = Math.floor(ex.x / 512) - 1; tx <= Math.floor((ex.x + ex.w) / 512) + 1; tx++) {
-    const a = await wp.ground({ plan: six, decor: d6, tx, ty });
-    const b = paintGroundTile({ tx, ty, plan: six, decor: d6 });
+    const a = await wp.ground({ plan: six, tx, ty });
+    const b = paintGroundTile({ tx, ty, slice: six, dress: null });
     tilesChecked++;
     if (!same(a, b)) tilesBad++;
   }
@@ -469,18 +471,18 @@ for (let ty = Math.floor(ex.y / 512) - 1; ty <= Math.floor((ex.y + ex.h) / 512) 
 const { paintCityLow } = await import("@JS@/office/art/city/ground.js");
 let lowBad = 0, lowN = 0;
 for (const [tx, ty] of [[-1, -1], [0, 0], [1, 0], [0, 1], [-2, 0]]) {
-  const a = await wp.low({ plan: six, decor: d6, tx, ty, m: 0.25 });
-  const b = paintCityLow(six, d6, null, 0.25, { x: tx * 2048, y: ty * 2048, w: 2048, h: 2048 });
+  const a = await wp.low({ plan: six, tx, ty, m: 0.25 });
+  const b = paintCityLow(six, null, 0.25, { x: tx * 2048, y: ty * 2048, w: 2048, h: 2048 });
   lowN++;
   if (!same(a, b)) lowBad++;
 }
 // the 1/2 ground tile is the halved 1:1 tiles
 import { halve } from "@JS@/office/art/city/mip.js";
-const h = await wp.ground({ plan: six, decor: d6, tx: 0, ty: 0, m: 0.5 });
-const q = halve(paintGroundTile({ tx: 1, ty: 1, plan: six, decor: d6 }));
+const h = await wp.ground({ plan: six, tx: 0, ty: 0, m: 0.5 });
+const q = halve(paintGroundTile({ tx: 1, ty: 1, slice: six, dress: null }));
 const half = [h.w, h.h, Array.from(h.data.slice(((256) * 512 + 256) * 4, ((256) * 512 + 256) * 4 + 4)).join() === Array.from(q.data.slice(0, 4)).join()];
 let tooLow = null;
-try { wp.ground({ plan: six, decor: d6, tx: 0, ty: 0, m: 0.25 }); } catch (e) { tooLow = e.message.length > 0; }
+try { wp.ground({ plan: six, tx: 0, ty: 0, m: 0.25 }); } catch (e) { tooLow = e.message.length > 0; }
 console.log(JSON.stringify({ result, tilesChecked, tilesBad, lowN, lowBad, half, tooLow, fall: [typeof wp.fallbacks.lawn(null), /^#|^rgb/.test(wp.fallbacks.lawn(null)), /^#/.test(wp.fallbacks.wall(7))] }));
 """)
     for m, r in out["result"].items():
@@ -509,3 +511,52 @@ console.log(JSON.stringify({ same, pieces: [occ.pieces.length, list.length], ids
     assert out["same"], "the Worker's interior bytes are the cached interior's"
     assert out["pieces"][0] == out["pieces"][1] and out["ids"]
     assert out["key"] and out["busy"] is False
+
+
+@needs_node
+def test_a_tile_key_moves_with_a_block_of_its_slice_and_with_nothing_outside_it_and_no_job_carries_decor(tmp_path):
+    out = run_node(tmp_path, HEAD + r"""
+const svc = createPaintService({ worker: false });
+const wp = worldPainter(svc);
+const mk = (floorsOfFirst) => cityPlan([{ id: "a", cols: 3, floors: floorsOfFirst }, { id: "b", cols: 4 }, { id: "c", cols: 5 }, { id: "d", cols: 3 }, { id: "e", cols: 8 }, { id: "f", cols: 3 }]);
+const one = mk(1), two = mk(2);
+const fa = one.buildings[0], fz = one.buildings[5];
+const at = (f) => [Math.floor(f.x / 512), Math.floor(f.y / 512)];
+const [ax, ay] = at(fa), [zx, zy] = at(fz);
+const jobs = [];
+const spy = { paint: (job, p) => { jobs.push(job); return svc.paint(job, p); }, cancel: (id) => svc.cancel(id) };
+const sp = worldPainter(spy);
+await sp.ground({ plan: one, tx: ax, ty: ay });
+await sp.low({ plan: one, tx: 0, ty: 0, m: 0.25 });
+console.log(JSON.stringify({
+  inside: wp.keys.tile(one, null, ax, ay) !== wp.keys.tile(two, null, ax, ay),
+  outside: wp.keys.tile(one, null, zx, zy) === wp.keys.tile(two, null, zx, zy),
+  sameAgain: wp.keys.tile(one, null, ax, ay) === wp.keys.tile(mk(1), null, ax, ay),
+  jobKeys: jobs.map((j) => Object.keys(j).sort()),
+  sliceKeys: Object.keys(jobs[0].slice).sort(),
+}));
+""")
+    assert out["inside"] and out["outside"] and out["sameAgain"], "a tile's key moves with a block of its slice (a building's floors) and with nothing outside it"
+    assert all("decor" not in k and "plan" not in k and "slice" in k for k in out["jobKeys"]), "a Worker job carries a slice and no decor"
+    assert "decor" not in out["sliceKeys"]
+
+
+@needs_node
+def test_the_lamps_of_a_rect_hold_every_lamp_whose_halo_meets_it(tmp_path):
+    """CL2a minor 2: the blocks are asked for the rect grown by the halo's reach (60 px sideways, 42 up and down), so no lamp near a tile's edge is missed."""
+    out = run_node(tmp_path, HEAD + r"""
+import { cityDecor } from "@JS@/office/city/compose.js";
+const p = cityPlan(Array.from({ length: 9 }, (_, i) => ({ id: "q" + i, cols: 3 + (i % 5) })));
+const painter = worldPainter(createPaintService({ worker: false }));
+const lamps = cityDecor(p, null).filter((it) => it.kind === "lamp");
+let s = 12345; const rnd = () => (s = (Math.imul(s, 1103515245) + 12345) >>> 0) / 2 ** 32;
+let missed = 0, checked = 0;
+for (let i = 0; i < 60; i++) {
+  const side = [512, 1024, 2048][i % 3], b = p.blocks[Math.floor(rnd() * p.blocks.length)];
+  const rect = { x: Math.round((b.x + (rnd() - 0.5) * 600) / 16) * 16, y: Math.round((b.y + (rnd() - 0.5) * 600) / 16) * 16, w: side, h: side };
+  const got = new Set(painter.lamps(p, null, rect).map((l) => l.x + "," + l.y));
+  for (const l of lamps) if (l.x + 60 > rect.x && l.x - 60 < rect.x + rect.w && l.y + 42 > rect.y && l.y - 42 < rect.y + rect.h) { checked++; if (!got.has(l.x + "," + l.y)) missed++; }
+}
+console.log(JSON.stringify({ missed, checked }));
+""")
+    assert out["checked"] > 50 and out["missed"] == 0

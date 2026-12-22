@@ -1,6 +1,6 @@
 // @ts-check
-// Ported from habblaud (the repository marmottajr/habblaud on GitHub), commit faa1a01, client/src/world/city/ground.ts (paintStreets, paintSidewalkRing, paintLotsGround, cellCanvas, plazaCanvas, gardenCanvas, fountainCanvas, planterCanvas). MIT License, Copyright (c) 2026 Márcio Junior. // validate: allow english-only -- the copyright holder's name
-// Changes: canvas-2D calls re-expressed on PixelBuf (aliased; dashes and clip by hand); the cell is the plan's one-row block (3 lots, 216 by 37 tiles) and the plaza is its middle lot, cut to one lot; the fountain is one still frame of the water and no clock; the grass's saturation blend is a pull toward the pixel's grey; every picture is a list of operations (surface.js) so one list paints a 1:1 tile and a low tile; gardenPicture takes gate: 'north' | 'south' | false (false draws no gate path); the lot and cell dimensions are the plan's, not the source's; the compass rose and the dashed mosaic are kept; Habblaud's own-language comments are translated.
+// Ported from habblaud (the repository marmottajr/habblaud on GitHub), commit faa1a01, client/src/world/city/ground.ts (paintStreets, paintSidewalkRing, paintLotsGround, cellCanvas, plazaCanvas, fountainCanvas, planterCanvas). MIT License, Copyright (c) 2026 Márcio Junior. // validate: allow english-only -- the copyright holder's name
+// Changes: canvas-2D calls re-expressed on PixelBuf (aliased; dashes and clip by hand); the cell is the plan's one-row block (3 lots, 216 by 37 tiles) and the plaza is its middle lot, cut to one lot; the fountain is one still frame of the water and no clock; the grass's saturation blend is a pull toward the pixel's grey; every picture is a list of operations (surface.js) so one list paints a 1:1 tile and a low tile; the cell's wall is optional (a project block has it, a park block and the square do not) and its gaps are `mouths`, the places a path meets the block's edge (CITY-LOOK CL2a); the garden cells (`gardenOps`, `gardenPicture`) are gone, the parks and gardens being composed whole by `compose.js`; the lot and cell dimensions are the plan's, not the source's; the compass rose and the dashed mosaic are kept; Habblaud's own-language comments are translated.
 // MIT License
 //
 // Copyright (c) 2026 Márcio Junior // validate: allow english-only -- the copyright holder's name
@@ -23,9 +23,8 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-// The city's paving and water: the cell of a block (its streets with their dashes and crossings, its sidewalk ring with its kerbs, the lots' lawn inside a low stone
-// wall), the plaza lot (stone paving, a marble ring round the fountain, the lawn beds in its corners, the paths in a cross), the floor of a garden cell (the path from
-// its gate, the park's round bed, the pond, the orchard's rows, the cafe's deck), the fountain and the planter. Each is written as a list of operations in world px
+// The city's paving and water: the cell of a block (its streets with their dashes and crossings, its sidewalk ring with its kerbs, the block's lawn inside a low stone
+// wall, for a project block), the plaza lot (stone paving, a marble ring round the fountain, the lawn beds in its corners, the paths in a cross), the fountain and the planter. Each is written as a list of operations in world px
 // (surface.js) so the same list paints a ground tile at 1:1 and a low tile at any mip; the pictures are those lists painted on a buffer of their own.
 import { mulberry32 } from '../core/rng.js';
 import { PixelBuf } from '../core/pixbuf.js';
@@ -33,8 +32,6 @@ import { ellipseOp, ringOp, inEllipse, paintOps } from './surface.js';
 
 /** @typedef {import('./surface.js').Op} Op */
 /** @typedef {{ x: number, y: number, w: number, h: number }} Rect */
-/** @typedef {'park' | 'pond' | 'orchard' | 'cafe'} GardenKind */
-/** @typedef {'north' | 'south' | false} Gate */
 
 const T = (/** @type {number} */ n) => n * 16;
 /** The sidewalk ring and the street of the source's cell, in world px (2 and 5 tiles). */
@@ -97,10 +94,11 @@ function streetOps(ox, oy, ow, oh, seed) {
 }
 
 /**
- * The cell of a block: the streets east and south of it, the sidewalk ring with its kerbs, and the lots' lawn inside a low stone wall, with a gap in the wall at each
- * gate. `lots` are the block's lots (their dividers are a slightly darker line of lawn).
+ * The cell of a block: the streets east and south of it, the sidewalk ring with its kerbs, and the block's lawn inside a low stone wall (a project block: `wall`), with a
+ * gap in the wall at each mouth (a door's path); a block with no wall (a park block, the square) has only its lawn. `lots` are the block's parcels (their dividers are a
+ * slightly darker line of lawn).
  * @param {Rect} blk the block, without its sidewalk
- * @param {{ lots: Rect[], gaps?: { n?: [number, number][], s?: [number, number][] }, seed?: number }} o
+ * @param {{ lots: Rect[], mouths?: { n?: [number, number][], s?: [number, number][] }, wall?: boolean, seed?: number }} o
  * @returns {Op[]}
  */
 export function cellOps(blk, o) {
@@ -108,7 +106,7 @@ export function cellOps(blk, o) {
   const oy = blk.y - RING;
   const ow = blk.w + 2 * RING;
   const oh = blk.h + 2 * RING;
-  const gaps = o.gaps || {};
+  const mouths = o.mouths || {};
   /** @type {Op[]} */
   const ops = [...streetOps(ox, oy, ow, oh, o.seed ?? 77)];
   ops.push({ t: 'floor', kind: 'sidewalk', x: ox, y: oy, w: ow, h: oh, seed: 12 });
@@ -118,13 +116,14 @@ export function cellOps(blk, o) {
     ops.push({ t: 'rect', x: r.x + r.w - 1, y: r.y, w: 1, h: r.h, c: 'rgba(40,70,40,0.18)' });
     ops.push({ t: 'rect', x: r.x, y: r.y + r.h - 1, w: r.w, h: 1, c: 'rgba(40,70,40,0.18)' });
   }
+  if (o.wall === false) return ops;
   const { x, y, w, h } = blk;
   for (const c of ['#9a968c', '#c9c5bb']) {
     const thick = c === '#9a968c' ? 2 : 1;
     ops.push({ t: 'rect', x, y, w, h: thick, c }, { t: 'rect', x, y: y + h - 2, w, h: thick, c }, { t: 'rect', x, y, w: thick, h, c }, { t: 'rect', x: x + w - 2, y, w: thick, h, c });
   }
-  for (const [g0, g1] of gaps.n || []) ops.push({ t: 'floor', kind: 'sidewalk', x: g0, y, w: g1 - g0, h: 2, seed: 12 });
-  for (const [g0, g1] of gaps.s || []) ops.push({ t: 'floor', kind: 'sidewalk', x: g0, y: y + h - 2, w: g1 - g0, h: 2, seed: 12 });
+  for (const [g0, g1] of mouths.n || []) ops.push({ t: 'floor', kind: 'sidewalk', x: g0, y, w: g1 - g0, h: 2, seed: 12 });
+  for (const [g0, g1] of mouths.s || []) ops.push({ t: 'floor', kind: 'sidewalk', x: g0, y: y + h - 2, w: g1 - g0, h: 2, seed: 12 });
   return ops;
 }
 
@@ -169,94 +168,6 @@ export function plazaOps(lot) {
   ops.push({ t: 'shape', x: sx - 12, y: sy - 4, w: 24, h: 8, c: rose, test: diamond(12, 4, sx, sy) });
   ops.push({ t: 'rect', x: sx - 1, y: sy - 11, w: 2, h: 6, c: '#f2a33a' });
   return ops;
-}
-
-/**
- * The floor of one garden cell (14 by 12 tiles) over the lawn: the path from the gate (`gate` is `north` or `south`; `false` draws none, as a middle row has no
- * gate), and the park's round bed and cross path, the pond with its lilies, the orchard's soil rows or the cafe's deck. Cell-local px, (0, 0) the cell's corner.
- * @param {GardenKind} kind @param {Gate} gate @param {number} seed @param {number} [ox] @param {number} [oy] where the cell stands, added to every operation
- * @returns {Op[]}
- */
-export function gardenOps(kind, gate, seed, ox = 0, oy = 0) {
-  const north = gate === 'north';
-  const gx = T(6);
-  const midY = T(6);
-  const H = T(12);
-  /** @type {Op[]} */
-  const ops = [];
-  /** @param {number} x @param {number} y @param {number} w @param {number} h */
-  const path = (x, y, w, h) => {
-    ops.push({ t: 'rect', x: ox + x - 1, y: oy + y - 1, w: w + 2, h: h + 2, c: '#9a968c' });
-    ops.push({ t: 'floor', kind: 'sidewalk', x: ox + x, y: oy + y, w, h, seed: 12 + (seed % 3) });
-  };
-  // everything that varies from one cell of a kind to the next is drawn from the cell's seed
-  const rnd = mulberry32(((seed >>> 0) ^ 0x5bd1e995) >>> 0);
-  const pick = (/** @type {number} */ n) => Math.floor(rnd() * n);
-  if (kind === 'park') {
-    if (gate) {
-      if (north) path(gx, 0, T(2), midY + 8);
-      else path(gx, midY - 8, T(2), H - midY + 8);
-    }
-    path(T(2), midY - 8, T(10), T(1));
-    const bx = ox + T(7) + pick(9) - 4;
-    ops.push(ellipseOp(bx, oy + midY + 14, 18, 7, '#6a4b35'), ringOp(bx, oy + midY + 14, 18, 7, 2, '#b9b5aa'));
-    const colours = [['#f07ab8', '#f2c14e', '#ffffff'], ['#e5423f', '#f2c14e', '#f28a2e'], ['#7b5be0', '#f07ab8', '#ffffff'], ['#3d7be0', '#ffffff', '#f2c14e']][pick(4)];
-    for (let i = 0; i < 9; i++) ops.push({ t: 'rect', x: bx - 14 + pick(28), y: oy + midY + 10 + pick(8), w: 2, h: 2, c: colours[i % 3] });
-  } else if (kind === 'pond') {
-    if (gate) path(gx, north ? 0 : H - T(2), T(2), T(2));
-    // (the pond's rocks and bushes are decor of the plan, placed on the ring of the unjittered pond: the centre moves a few px only)
-    const cx = ox + T(7) + pick(9) - 4;
-    const cy = oy + midY + (gate ? (north ? 4 : -4) : 0) + pick(9) - 4;
-    const rx = Math.round(T(4.6) * (0.95 + rnd() * 0.1));
-    const ry = Math.round(T(2.8) * (0.95 + rnd() * 0.1));
-    ops.push(ellipseOp(cx, cy, rx, ry, '#8d8a82'), ellipseOp(cx, cy, rx - 3, ry - 3, '#3f7fa8'), ellipseOp(cx - 6, cy - 6, Math.round(rx * 0.65), Math.round(ry * 0.5), '#5aa0c8'));
-    for (const [x, y] of [[cx - 30, cy - 4], [cx + 12, cy + 6], [cx + 28, cy - 8]]) ops.push({ t: 'rect', x, y, w: 5, h: 1, c: 'rgba(255,255,255,0.55)' });
-    const lilies = 1 + pick(4);
-    for (let i = 0; i < lilies; i++) {
-      const lx = cx + Math.round((rnd() * 1.4 - 0.7) * (rx - 10));
-      const ly = cy + Math.round((rnd() * 1.4 - 0.7) * (ry - 8));
-      ops.push(ellipseOp(lx, ly, 4, 2.5, '#4b8a45'));
-      if (i === 0) ops.push({ t: 'rect', x: lx - 1, y: ly - 1, w: 2, h: 1, c: '#f28fb0' });
-    }
-  } else if (kind === 'orchard') {
-    for (let j = 0; j < 2; j++) {
-      const ry = oy + T((north ? 3.4 : 2.4) + j * 4.4);
-      ops.push({ t: 'rect', x: ox + T(1), y: ry, w: T(12), h: 6, c: 'rgba(106,75,53,0.55)' });
-      // the rows are planted with low fruit bushes, a gap where the seed leaves one
-      const gap = pick(6);
-      for (let i = 0; i < 6; i++) {
-        if (i === gap) continue;
-        const px = ox + T(1) + 14 + i * 32;
-        ops.push(ellipseOp(px, ry - 1, 11, 7, '#2e6b3a'), ellipseOp(px - 2, ry - 3, 8, 4, '#3f8a49'));
-        for (const [dx, dy] of [[-5, -2], [3, -4], [6, 1]]) ops.push({ t: 'rect', x: px + dx, y: ry - 1 + dy, w: 2, h: 2, c: rnd() < 0.5 ? '#e5423f' : '#f2a33a' });
-      }
-    }
-    if (gate) {
-      if (north) path(gx, 0, T(2), T(1.4));
-      else path(gx, H - T(1.4), T(2), T(1.4));
-    }
-  } else {
-    const tiles = 10; // the plan's tables and parasols stand on a deck of ten tiles
-    const deckSeed = 8 + pick(3);
-    ops.push({ t: 'rect', x: ox + T(7 - tiles / 2) - 2, y: oy + midY - T(2) - 2, w: T(tiles) + 4, h: T(4) + 4, c: '#8d8a82' });
-    ops.push({ t: 'floor', kind: 'wood', x: ox + T(7 - tiles / 2), y: oy + midY - T(2), w: T(tiles), h: T(4), seed: deckSeed });
-    if (gate) {
-      if (north) path(gx, 0, T(2), midY - T(2));
-      else path(gx, midY + T(2), T(2), H - midY - T(2));
-    }
-  }
-  return ops;
-}
-
-/**
- * The picture of a garden cell, 224 by 192, transparent where the lawn shows through.
- * @param {GardenKind} kind @param {Gate} gate @param {number} seed
- * @returns {PixelBuf}
- */
-export function gardenPicture(kind, gate, seed) {
-  const b = new PixelBuf(T(14), T(12));
-  paintOps(b, gardenOps(kind, gate, seed), { x: 0, y: 0, s: 1 });
-  return b;
 }
 
 /**

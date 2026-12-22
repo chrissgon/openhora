@@ -5,7 +5,7 @@
 // changes. Every name is made up; nothing is fetched.
 
 import { CHROME, PROJECT, PROJECTS } from "./screens-data.js";
-import { cityProjects, decorOf, facadesOf, interiorOf, planOf } from "../js/app/models/city.js";
+import { cityProjects, facadesOf, interiorOf, planOf } from "../js/app/models/city.js";
 
 /** @typedef {import("../js/screens/city_view.js").CityModel} CityModel */
 /** @typedef {import("../js/screens/city_view.js").CityState} CityState */
@@ -113,7 +113,7 @@ export const PHONE_VIEWS = Object.freeze([
 ]);
 
 /**
- * The world's model for a view: the city's plan, decor, facades and the three buildings' interiors, with the camera's board frame (null: the fit).
+ * The world's model for a view: the city's plan, facades and the three buildings' interiors, with the camera's board frame (null: the fit).
  * @param {string} id a view's id of WORLD_VIEWS, or "fit"
  * @param {"desk" | "phone"} [layout] @param {string | null} [dress] @param {number} [count] how many of the three projects the city holds @param {number | null} [zoom] a zoom of the board's camera in place of the view's (the phone's interior level is 1/2)
  * @returns {{ model: CityModel, given: { zoom: number, ox: number, oy: number } | null }}
@@ -131,7 +131,7 @@ export function worldView(id, layout = "desk", dress = null, count = PROJECTS.le
   }));
   const base = cityModel("ready", layout);
   const model = {
-    ...base, projects: list, dress, plan, decor: decorOf(plan, dress), facades: facadesOf(plan, list, interiors), interiors,
+    ...base, projects: list, dress, plan, facades: facadesOf(plan, list, interiors), interiors,
     light: { mode: night ? "night" : "day", offset: 0 },
   };
   if (!view || (view.zoom === null && zoom === null)) return { model: /** @type {CityModel} */ (model), given: null };

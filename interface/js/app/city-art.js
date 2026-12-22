@@ -8,10 +8,11 @@ import { cityDressOf } from "../office/art/city/dresses.js";
 import { rowOf } from "../office/dress/calendar.js";
 import { hash32 } from "../office/art/core/rng.js";
 import { fnv1a32 } from "../office/hash.js";
-import { RING, STREET_W } from "../office/art/city/plaza.js";
 import { lawnColourOf } from "../office/art/city/ground.js";
 import { floorMean } from "../office/art/city/surface.js";
-import { sizeOf, yardRows } from "../office/city/sizes.js";
+import { COMPOSE_VERSION, blockDecor } from "../office/city/compose.js";
+import { blocksIn, sliceOf as planSlice } from "../office/city/plan.js";
+import { yardRows } from "../office/city/sizes.js";
 
 /**
  * @typedef {import("../screens/city_view.js").CityPainter} CityPainter
@@ -100,6 +101,7 @@ export function cityPainter(layout) {
 
 /** @typedef {import("../office/city/plan.js").CityPlan} CityPlan */
 /** @typedef {import("../office/city/plan.js").DecorItem} DecorItem */
+/** @typedef {import("../office/city/plan.js").PlanSlice} PlanSlice */
 /** @typedef {Pick<ReturnType<typeof import("./paint-service.js").createPaintService>, "paint" | "cancel">} PaintLike the part of the paint service the painter uses */
 
 /** The side of a ground or light tile, in world px (at mip 1). */
@@ -165,25 +167,14 @@ export function createPictureCache({ free } = {}) {
   };
 }
 
-/** @param {{ x: number, y: number, w: number, h: number }} a @param {{ x: number, y: number, w: number, h: number }} b */
-const meets = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
-
 /**
- * What a ground job needs of the city: the blocks, lots and buildings the window meets and the decor items whose picture meets it, as plain data (R2-M2: the job
- * carries what the tile reads, not the whole city). `paintGroundTile` reads exactly these, so the picture is the full plan's picture.
- * @param {CityPlan} plan @param {readonly DecorItem[]} decor @param {{ x: number, y: number, w: number, h: number }} win
- * @returns {{ plan: CityPlan, decor: DecorItem[] }}
+ * What a ground job needs of the city: the blocks the window meets, with their lots and buildings, as plain data (R2-M2: the job carries what the tile reads, not the
+ * whole city, and no decor: the Worker composes each block's decor from the slice, 6.5). `paintGroundTile` reads exactly these, so the picture is the full plan's picture.
+ * @param {CityPlan | PlanSlice} plan @param {{ x: number, y: number, w: number, h: number }} win
+ * @returns {PlanSlice}
  */
-export function sliceOf(plan, decor, win) {
-  const blocks = plan.blocks.filter((blk) => meets({ x: blk.x - RING, y: blk.y - RING, w: blk.w + 2 * RING + STREET_W, h: blk.h + 2 * RING + STREET_W }, win));
-  const at = new Set(blocks.map((b) => `${b.b.x},${b.b.y}`));
-  const lots = plan.lots.filter((l) => at.has(`${l.b.x},${l.b.y}`));
-  const buildings = plan.buildings.filter((f) => at.has(`${f.b.x},${f.b.y}`));
-  const items = decor.filter((it) => {
-    const row = sizeOf(it.kind, it.variant);
-    return Boolean(row) && meets({ x: it.x - /** @type {NonNullable<typeof row>} */ (row).ax, y: it.y - /** @type {NonNullable<typeof row>} */ (row).ay, w: /** @type {NonNullable<typeof row>} */ (row).w, h: /** @type {NonNullable<typeof row>} */ (row).h }, win);
-  });
-  return { plan: { ...plan, blocks, lots, buildings }, decor: items };
+export function sliceOf(plan, win) {
+  return planSlice(plan, win);
 }
 
 /**
@@ -195,7 +186,7 @@ export function windowOf(tx, ty, m) {
   return { x: tx * side, y: ty * side, w: side, h: side };
 }
 
-/** @type {WeakMap<object, WeakMap<object, Map<string, string>>>} */
+/** @type {WeakMap<object, Map<string, string>>} */
 const tileKeys = new WeakMap();
 
 /** The flat colours shown where a picture is not painted yet (8.3): the screen holds no art, so the painter gives them. */
@@ -214,6 +205,13 @@ export const fallbacks = Object.freeze({
  * @param {PaintLike} service
  */
 export function worldPainter(service) {
+  /** The job of a ground tile: a slice and no plan. @param {{ plan: CityPlan | PlanSlice, dress?: string | null, tx: number, ty: number, m?: 1 | 0.5 }} spec */
+  const groundJob = (spec) => {
+    const m = spec.m ?? 1;
+    if (m !== 1 && m !== 0.5) throw new Error(`a ground tile is painted at the mip 1 or 1/2, not ${m}: below that it is a low tile`);
+    const slice = sliceOf(spec.plan, windowOf(spec.tx, spec.ty, m));
+    return { kind: "ground", tx: spec.tx, ty: spec.ty, m, slice, dress: spec.dress ?? null };
+  };
   const caches = {
     /** Ground tiles (canvases): attached plus one ring (8.3). */
     tiles: createPictureCache(),
@@ -231,20 +229,18 @@ export function worldPainter(service) {
     fallbacks,
     keys: {
       /**
-       * A ground or low tile's key: the hash of the plan's blocks, lots, buildings and decor items that meet the tile's window at the mip `m` (M10), the dress, the tile
-       * and the mip. Memoised for a plan and a decor list (the tile is read every frame it is attached).
-       * @param {CityPlan} plan @param {readonly DecorItem[]} decor @param {string | null} dress @param {number} tx @param {number} ty @param {number} [m]
+       * A ground or low tile's key: the hash of the blocks (kind and place), lots and buildings (with their floors) of the tile's slice (6.5), `COMPOSE_VERSION`, the dress,
+       * the tile and the mip. `plan` is the plan or a slice of it; memoised for it (the tile is read every frame it is attached). A block outside the slice never moves it.
+       * @param {CityPlan | PlanSlice} plan @param {string | null} dress @param {number} tx @param {number} ty @param {number} [m]
        */
-      tile(plan, decor, dress, tx, ty, m = 1) {
-        let byDecor = tileKeys.get(plan);
-        if (!byDecor) tileKeys.set(plan, (byDecor = new WeakMap()));
-        let memo = byDecor.get(decor);
-        if (!memo) byDecor.set(decor, (memo = new Map()));
+      tile(plan, dress, tx, ty, m = 1) {
+        let memo = tileKeys.get(plan);
+        if (!memo) tileKeys.set(plan, (memo = new Map()));
         const at = `${dress || "plain"}|${tx},${ty}|${m}`;
         let key = memo.get(at);
         if (!key) {
-          const cut = sliceOf(plan, decor, windowOf(tx, ty, m));
-          const read = { blocks: cut.plan.blocks, lots: cut.plan.lots, buildings: cut.plan.buildings, decor: cut.decor };
+          const cut = sliceOf(plan, windowOf(tx, ty, m));
+          const read = { blocks: cut.blocks.map((b) => [b.b.x, b.b.y, b.kind]), lots: cut.lots, buildings: cut.buildings, v: COMPOSE_VERSION };
           key = `${fnv1a32(JSON.stringify(read)).toString(16).padStart(8, "0")}|${at}`;
           memo.set(at, key);
         }
@@ -277,22 +273,38 @@ export function worldPainter(service) {
     },
     /**
      * A ground tile at the mip 1 (512 world px) or 1/2 (1024 world px, made by halving the 1:1 tiles): the job carries only what the tile reads (`sliceOf`).
-     * @param {{ plan: CityPlan, decor: readonly DecorItem[], dress?: string | null, tx: number, ty: number, m?: 1 | 0.5 }} spec @param {number} [priority]
+     * @param {{ plan: CityPlan | PlanSlice, dress?: string | null, tx: number, ty: number, m?: 1 | 0.5 }} spec @param {number} [priority]
      */
     ground(spec, priority = 0) {
-      const m = spec.m ?? 1;
-      if (m !== 1 && m !== 0.5) throw new Error(`a ground tile is painted at the mip 1 or 1/2, not ${m}: below that it is a low tile`);
-      const cut = sliceOf(spec.plan, spec.decor, windowOf(spec.tx, spec.ty, m));
-      return service.paint({ kind: "ground", tx: spec.tx, ty: spec.ty, m, plan: cut.plan, decor: cut.decor, dress: spec.dress ?? null }, priority);
+      return service.paint(groundJob(spec), priority);
     },
     /**
-     * The low tile `(tx, ty)` at the mip `m` (1/4, 1/8 or 1/16): the key and the job read the same window (`windowOf`).
-     * @param {{ plan: CityPlan, decor: readonly DecorItem[], dress?: string | null, tx: number, ty: number, m: number }} spec @param {number} [priority]
+     * The job of a ground tile (what `ground` sends): a slice and no plan. The world's test hook builds the harness's job with it.
+     * @param {{ plan: CityPlan | PlanSlice, dress?: string | null, tx: number, ty: number, m?: 1 | 0.5 }} spec
+     */
+    groundJob,
+    /**
+     * The low tile `(tx, ty)` at the mip `m` (1/4 in the world): the key and the job read the same window (`windowOf`).
+     * @param {{ plan: CityPlan | PlanSlice, dress?: string | null, tx: number, ty: number, m: number }} spec @param {number} [priority]
      */
     low(spec, priority = 0) {
       const rect = windowOf(spec.tx, spec.ty, spec.m);
-      const cut = sliceOf(spec.plan, spec.decor, rect);
-      return service.paint({ kind: "low", plan: cut.plan, decor: cut.decor, dress: spec.dress ?? null, m: spec.m, rect }, priority);
+      const slice = sliceOf(spec.plan, rect);
+      return service.paint({ kind: "low", slice, dress: spec.dress ?? null, m: spec.m, rect }, priority);
+    },
+    /**
+     * The street lamps (feet, world px) of the blocks that meet `rect`, for the light tiles (6.5): the composer's memo of each block's decor, on the main thread, so it is
+     * asked at rest only.
+     * @param {CityPlan | PlanSlice} plan @param {string | null} dress @param {{ x: number, y: number, w: number, h: number }} rect
+     * @returns {{ x: number, y: number }[]}
+     */
+    lamps(plan, dress, rect) {
+      /** @type {{ x: number, y: number }[]} */
+      const out = [];
+      // a lamp's halo reaches 60 px sideways and 42 above, and its head glows: the blocks are asked for the rect grown by 64, so no lamp whose halo meets it is missed
+      const grown = { x: rect.x - 64, y: rect.y - 64, w: rect.w + 128, h: rect.h + 128 };
+      for (const blk of blocksIn(plan, grown)) for (const it of blockDecor(plan, blk.b, dress).items) if (it.kind === "lamp") out.push({ x: it.x, y: it.y });
+      return out;
     },
     /** A building's interior, footprint-sized. @param {string | null} dress @param {import("../office/building/plan.js").Plan} plan @param {number} [priority] */
     interior(dress, plan, priority = 0) {

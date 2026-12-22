@@ -10,12 +10,13 @@ import { PixelBuf } from '../core/pixbuf.js';
 import { BUILDING, facadeHeight } from './facade.js';
 import { dressOfId } from './dresses.js';
 import { spriteMip } from './mip.js';
-import { cellOps, fountainPicture, gardenPicture, planterPicture, plazaOps, RING, STREET_W } from './plaza.js';
+import { cellOps, fountainPicture, planterPicture, plazaOps, RING } from './plaza.js';
 import { floorMean, paintOps } from './surface.js';
 import * as S from './street.js';
 import { bench, bush, cafeTable, rock } from './props.js';
 import { sizeOf } from '../../city/sizes.js';
-import { CELL, LOT, cellGate, cellKind, cellSeed } from '../../city/plan.js';
+import { blocksIn, partsOf } from '../../city/plan.js';
+import { blockDecor } from '../../city/compose.js';
 
 /** @typedef {import('../decor/scenes.js').OutsideArt} OutsideArt */
 /** @typedef {{ x: number, y: number, w: number, h: number }} Box */
@@ -242,14 +243,13 @@ export function paintGround(layout, count, art, cityDress) {
 // ------------------------------------------------------------------ the world's ground (CITY-WORLD, 3.7)
 
 /** @typedef {import('../../city/plan.js').CityPlan} CityPlan */
+/** @typedef {import('../../city/plan.js').PlanSlice} PlanSlice */
 /** @typedef {import('../../city/plan.js').DecorItem} DecorItem */
 /** @typedef {import('./surface.js').Op} Op */
 /** The painters of the world's ground are given the dress as a calendar id (a string or null, which a Worker job can carry) and resolve its art and its city dress here. */
 
 /** A ground tile is this many world px on a side (tile (tx, ty) covers `[tx * 512, (tx + 1) * 512)` and the same in y). */
 export const TILE_PX = 512;
-/** A garden cell's gate, in the cell: the opening is the cell's door tiles 6 and 7. */
-const GATE = Object.freeze({ dx: 96, w: 32 });
 /** The cell of a sidewalk's world grid the dress's confetti is seeded by, in px. */
 const CONFETTI_CELL = 16;
 
@@ -374,38 +374,55 @@ function confettiOps(pick, blk, win) {
 }
 
 /**
- * The operations and the garden cells of the plan that meet a window of the world: each block's cell (its streets, sidewalk ring and walled lawn with the gates), the
- * plaza lot, and the garden cells' positions, kinds, gates and seeds.
- * @param {CityPlan} plan @param {WRect} win @param {CityDress | null} city the dress's city decor, for its confetti on the sidewalks
- * @returns {{ ops: Op[], gardens: { x: number, y: number, kind: import('./plaza.js').GardenKind, gate: import('./plaza.js').Gate, seed: number }[] }}
+ * The operations of the blocks of a slice that meet a window of the world: each block's cell (its streets, sidewalk ring and, for a project block, its lawn inside a
+ * low stone wall that is open at the door's path; a park block and the square have no wall) and the plaza lot.
+ * @param {PlanSlice | CityPlan} slice @param {WRect} win @param {CityDress | null} city the dress's city decor, for its confetti on the sidewalks
+ * @returns {Op[]}
  */
-function groundOf(plan, win, city) {
+function groundOf(slice, win, city) {
   /** @type {Op[]} */
   const ops = [];
-  /** @type {{ x: number, y: number, kind: import('./plaza.js').GardenKind, gate: import('./plaza.js').Gate, seed: number }[]} */
-  const gardens = [];
-  for (const blk of plan.blocks) {
-    const cell = { x: blk.x - RING, y: blk.y - RING, w: blk.w + 2 * RING + STREET_W, h: blk.h + 2 * RING + STREET_W };
-    if (!meets(cell, win)) continue;
-    const lots = plan.lots.filter((l) => l.b.x === blk.b.x && l.b.y === blk.b.y);
+  for (const blk of blocksIn(slice, win)) {
+    const { lots, buildings } = partsOf(slice, blk.b);
     /** @type {{ n: [number, number][], s: [number, number][] }} */
-    const gaps = { n: [], s: [] };
-    for (const f of plan.buildings) if (f.b.x === blk.b.x && f.b.y === blk.b.y) gaps.s.push([f.x + BUILDING.doorX, f.x + BUILDING.doorX + BUILDING.doorW]);
-    for (const lot of lots) {
-      if (!lot.garden) continue;
-      for (let c = 0; c < CELL.cols * CELL.rows; c++) {
-        const gate = cellGate(c);
-        const x = lot.x + (c % CELL.cols) * CELL.w;
-        const y = lot.y + Math.floor(c / CELL.cols) * CELL.h;
-        if (gate) (gate === 'n' ? gaps.n : gaps.s).push([x + GATE.dx, x + GATE.dx + GATE.w]);
-        gardens.push({ x, y, kind: /** @type {import('./plaza.js').GardenKind} */ (cellKind(lot.seed, c)), gate: gate === 'n' ? 'north' : gate === 's' ? 'south' : false, seed: cellSeed(lot.seed, c) });
-      }
-    }
-    ops.push(...cellOps({ x: blk.x, y: blk.y, w: blk.w, h: blk.h }, { lots: lots.map((l) => ({ x: l.x, y: l.y, w: LOT.w, h: LOT.h })), gaps, seed: 77 + blk.b.x * 7 + blk.b.y * 13 }));
-    for (const lot of lots) if (lot.plaza) ops.push(...plazaOps({ x: lot.x, y: lot.y, w: LOT.w, h: LOT.h }));
+    const mouths = { n: [], s: [] };
+    for (const f of buildings) mouths.s.push([f.x + BUILDING.doorX, f.x + BUILDING.doorX + BUILDING.doorW]);
+    const project = blk.kind === 'project';
+    ops.push(...cellOps({ x: blk.x, y: blk.y, w: blk.w, h: blk.h }, { lots: project ? lots.map((l) => ({ x: l.x, y: l.y, w: l.w, h: l.h })) : [], mouths, wall: project, seed: 77 + blk.b.x * 7 + blk.b.y * 13 }));
+    for (const lot of lots) if (lot.kind === 'plaza') ops.push(...plazaOps({ x: lot.x, y: lot.y, w: lot.w, h: lot.h }));
     if (city && city.confetti) ops.push(...confettiOps(city.confetti, blk, win));
   }
-  return { ops, gardens: gardens.filter((g) => meets({ x: g.x, y: g.y, w: CELL.w, h: CELL.h }, win)) };
+  return ops;
+}
+
+/**
+ * The operations of one ground feature of a block (CITY-LOOK 5.3), plain data. CL2a draws the building's `shadow`; the ground features of the parks and gardens come with
+ * CL2b, and a feature this function does not know draws nothing.
+ * @param {{ f: string, x?: number, y?: number, w?: number, h?: number, a?: number }} feature
+ * @returns {Op[]}
+ */
+export function featureOps(feature) {
+  if (feature.f === 'shadow') return [{ t: 'rect', x: /** @type {number} */ (feature.x), y: /** @type {number} */ (feature.y), w: /** @type {number} */ (feature.w), h: /** @type {number} */ (feature.h), c: `rgba(28,36,52,${feature.a ?? 0.22})` }];
+  return [];
+}
+
+/**
+ * The features and the items of the blocks of a slice that meet a window, for a dress: each block's `blockDecor` (memoised by the composer), the features as operations
+ * and the items in one list.
+ * @param {PlanSlice | CityPlan} slice @param {WRect} win @param {string | null} dress
+ * @returns {{ ops: Op[], items: DecorItem[] }}
+ */
+function decorOfWindow(slice, win, dress) {
+  /** @type {Op[]} */
+  const ops = [];
+  /** @type {DecorItem[]} */
+  const items = [];
+  for (const blk of blocksIn(slice, win)) {
+    const made = blockDecor(slice, blk.b, dress);
+    for (const f of made.features) ops.push(...featureOps(f));
+    for (const it of made.items) items.push(it);
+  }
+  return { ops, items };
 }
 
 /**
@@ -454,12 +471,12 @@ function lawnMean(art) {
 }
 
 /**
- * A ground tile at 1:1: the lawn, the cells of every block that meets the tile (streets, sidewalk ring, walled lawn), the plaza, the garden cells (each with its own
- * kind, seed and gate), and every decor item whose picture meets the tile, by foot y. It never paints a facade. Pure: no clock, no random.
- * @param {{ tx: number, ty: number, plan: CityPlan, decor: readonly DecorItem[], dress?: string | null }} spec
+ * A ground tile at 1:1: the lawn, the cell of every block that meets the tile (streets, sidewalk ring, and a project block's walled lawn), the plaza, the features of
+ * those blocks and every decor item whose picture meets the tile, by foot y over all the blocks met. It never paints a facade. Pure: no clock, no random.
+ * @param {{ tx: number, ty: number, slice: PlanSlice | CityPlan, dress?: string | null }} spec
  * @returns {PixelBuf} 512 by 512
  */
-export function paintGroundTile({ tx, ty, plan, decor, dress = null }) {
+export function paintGroundTile({ tx, ty, slice, dress = null }) {
   const art = artOfId(dress);
   const city = dressOfId(dress).city;
   const win = { x: tx * TILE_PX, y: ty * TILE_PX, w: TILE_PX, h: TILE_PX };
@@ -469,12 +486,11 @@ export function paintGroundTile({ tx, ty, plan, decor, dress = null }) {
   O.paintLawn(b, win.x, win.y, win.w, win.h, lawnOf(art));
   b.ox = 0;
   b.oy = 0;
-  const { ops, gardens } = groundOf(plan, win, city);
-  paintOps(b, ops, { x: win.x, y: win.y, s: 1 });
-  for (const g of gardens) b.draw(gardenPicture(g.kind, g.gate, g.seed), g.x - win.x, g.y - win.y);
+  const { ops: features, items } = decorOfWindow(slice, win, dress);
+  paintOps(b, [...groundOf(slice, win, city), ...features], { x: win.x, y: win.y, s: 1 });
   /** @type {Map<string, PixelBuf>} */
   const cache = new Map();
-  for (const { it, row } of decorIn(decor, win)) {
+  for (const { it, row } of decorIn(items, win)) {
     const piece = decorPiece(it.kind, it.variant, art, it.seed, cache);
     if (piece) b.draw(piece, it.x - row.ax - win.x, it.y - row.ay - win.y);
   }
@@ -491,14 +507,13 @@ export function lawnColourOf(dress) {
 }
 
 /**
- * A low tile: the ground of the world window `rect` (world px) at mip `m` (1/2, 1/4, 1/8 or 1/16), `ceil(w · m)` by `ceil(h · m)`, painted straight from the plan
- * (never from 1:1 tiles). The lawn, the roads, the sidewalks and the walls are their flat colours (thin lines weighed by the part of a pixel they cover); each garden
- * cell, the plaza's paving and the fountain are their 1:1 picture halved down to `m`; every decor sprite is its own mip, its foot rounded to the mip's pixel. The
- * It never paints a facade.
- * @param {CityPlan} plan @param {readonly DecorItem[]} decor @param {string | null} dress a calendar id @param {number} m @param {WRect} rect
+ * A low tile: the ground of the world window `rect` (world px) at mip `m` (1/4 in the world; any mip for a board), `ceil(w * m)` by `ceil(h * m)`, painted straight from the
+ * slice (never from 1:1 tiles). The lawn, the roads, the sidewalks and the walls are their flat colours (thin lines weighed by the part of a pixel they cover); the plaza's
+ * paving and the fountain are their 1:1 picture halved down to `m`; every decor sprite is its own mip, its foot rounded to the mip's pixel. It never paints a facade.
+ * @param {PlanSlice | CityPlan} slice @param {string | null} dress a calendar id @param {number} m @param {WRect} rect
  * @returns {PixelBuf}
  */
-export function paintCityLow(plan, decor, dress, m, rect) {
+export function paintCityLow(slice, dress, m, rect) {
   const art = artOfId(dress);
   const city = dressOfId(dress).city;
   const w = Math.ceil(rect.w * m);
@@ -506,14 +521,13 @@ export function paintCityLow(plan, decor, dress, m, rect) {
   const b = new PixelBuf(w, h);
   const view = { x: rect.x, y: rect.y, s: m };
   paintOps(b, [{ t: 'rect', x: rect.x, y: rect.y, w: rect.w, h: rect.h, c: lawnMean(art) }], view);
-  const { ops, gardens } = groundOf(plan, rect, city);
-  paintOps(b, ops, view);
-  for (const g of gardens) b.draw(spriteMip(gardenPicture(g.kind, g.gate, g.seed), m), Math.round((g.x - rect.x) * m), Math.round((g.y - rect.y) * m));
+  const { ops: features, items } = decorOfWindow(slice, rect, dress);
+  paintOps(b, [...groundOf(slice, rect, city), ...features], view);
   /** @type {Map<string, PixelBuf>} */
   const cache = new Map();
   /** @type {Map<PixelBuf, PixelBuf>} */
   const mips = new Map();
-  for (const { it, row } of decorIn(decor, rect)) {
+  for (const { it, row } of decorIn(items, rect)) {
     const full = decorPiece(it.kind, it.variant, art, it.seed, cache);
     if (!full) continue;
     let piece = mips.get(full);
