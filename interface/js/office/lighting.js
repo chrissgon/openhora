@@ -34,6 +34,7 @@ import { TILE } from "./building/constants.js";
 import { FURNITURE } from "./art/api.js";
 import { OUTSIDE, outsideGeo } from "./art/decor/scenes.js";
 import { lamp } from "./art/decor/kit.js";
+import { SIZES } from "./city/sizes.js";
 import { createLoop } from "./loop.js";
 import { WHITE, ambientAt, ambientDistance, approachAmbient, effectiveHour, isNeutral, localHourOf, mixRgb, rgbCss } from "./daylight.js";
 
@@ -317,9 +318,11 @@ export function paintLightTile(scene, tile) {
   };
   if (amb.night >= 0.12) {
     const k = Math.min(1, (amb.night - 0.12) / 0.5);
+    // a lamp is its foot; the head glow sits on the kit lamp's head (3 px under the top of the picture) and the pool on the ground at its foot (CITY-LOOK, M1)
+    const head = SIZES.lamp.ay - 3;
     for (const l of scene.lamps) {
-      add({ rgb: STREET_WARM, size: 64, cx: l.x, cy: l.y - 40, w: 160, h: 120, alpha: Math.min(1, k) });
-      add({ rgb: STREET_WARM, size: 64, cx: l.x, cy: l.y - 72, w: 40, h: 32, alpha: Math.min(1, 0.7 * k) });
+      add({ rgb: STREET_WARM, size: 64, cx: l.x, cy: l.y + 2, w: 120, h: 84, alpha: Math.min(1, k) });
+      add({ rgb: STREET_WARM, size: 64, cx: l.x, cy: l.y - head, w: 30, h: 24, alpha: Math.min(1, 0.7 * k) });
     }
     for (const hl of scene.spill) add(hl);
     for (const hl of scene.glows) add(hl);
