@@ -28,6 +28,7 @@
 .wb-gal-h796 { height: 796px; }
 .wb-gal-standin { display: flex; align-items: center; justify-content: flex-end; gap: 8px; height: 56px; padding: 0 10px; box-sizing: border-box; }
 .wb-gal-w380 { width: 380px; max-width: 100%; }
+.wb-gal-ptoasts > * { position: static; }
 .wb-gal-live-head { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
 .wb-gal-live-head > h2 { margin: 0; font-size: 18px; }
 .wb-gal-live-stage { position: relative; display: grid; gap: 12px; min-width: 0; padding: 16px; border-radius: var(--pui-radius); background-color: var(--wb-ground); color: var(--pui-text); }

@@ -85,14 +85,14 @@ export function cityStateOf(service, canvas) {
 /**
  * The city screen's model.
  * `start` is the projects answer's `service_start` (G-4) when it gives one.
- * @param {{ projects: ProjectEntry[], reads?: Record<string, ProjectReads>, service: ServiceState, canvas: boolean, address: string, chrome: ChromeModel,
+ * @param {{ projects: ProjectEntry[], reads?: Record<string, ProjectReads>, service: ServiceState, canvas: boolean, chrome: ChromeModel,
  *   panel: PanelModel, start?: { label?: string, command?: string } | null, clock?: import("../dress.js").DressClock | null, seasons?: boolean }} input
  * @returns {CityModel}
  */
-export function cityOf({ projects, reads = {}, service, canvas, address, chrome, panel, start = null, clock = null, seasons = true }) {
+export function cityOf({ projects, reads = {}, service, canvas, chrome, panel, start = null, clock = null, seasons = true }) {
   /** @type {CityModel} */
   const model = {
-    state: cityStateOf(service, canvas), projects: cityProjects(projects, reads), address,
+    state: cityStateOf(service, canvas), projects: cityProjects(projects, reads),
     top: chrome.top, list: chrome.list, toasts: chrome.toasts, controls: chrome.controls, panel, phone: chrome.phone,
   };
   // the city's dress: the season and the default region's festivities from the one calendar (no project language is read here)

@@ -4,17 +4,25 @@
 // its name a link to its drawer), the project and the kind, and carries Close and Answer; it has no timer. With more than three open, "+N more waiting"
 // stands at the top of the stack and its Answer opens the oldest of the N. The stack is a polite live region. It draws and calls its handlers: it opens no
 // route, reads nothing and keeps nothing (the screen keeps the closed ids). Every word that came from data is set as text.
+// The terminal toast (TERM-TOAST) is the stack's last child, the one in the corner: a notice about the state of the whole service or project that tells the
+// person to act outside the page (the configuration not accepted with its command and Copy, or the service unreachable with Try again), with a close. It takes one
+// of the three places, has no timer, and keeps its node while its key is the same, so that it is announced once and Copy's state and the focus stay.
 
 import { h } from "../dom.js";
 import { bust } from "./bust.js";
 import { syncChildren } from "./children.js";
-import { toastStack, toastSentence, toastRest, moreWords, waitingName } from "./toasts-model.js";
+import { toastStack, toastSentence, toastRest, moreWords, waitingName, noticeSentence, noticeTitle, NOTICE_WORDS, MAX_TOASTS } from "./toasts-model.js";
+import { icon } from "../frame/icons.js";
+import { createCopyButton } from "./copy.js";
 import * as format from "../format.js";
 
 /**
  * @typedef {import("./toasts-model.js").ToastItem} ToastItem
+ * @typedef {import("./toasts-model.js").TerminalNotice} TerminalNotice
  * @typedef {(agent: string) => import("../office/art/character/appearance.js").Appearance | undefined} LookOf  called with the agent's id, unchanged
- * @typedef {{ onAnswer: (item: ToastItem) => void, onClose: (item: ToastItem) => void, agentHref: (agent: string, project: string) => string, agentLook?: LookOf }} ToastHandlers
+ * @typedef {{ onAnswer: (item: ToastItem) => void, onClose: (item: ToastItem) => void, agentHref: (agent: string, project: string) => string, agentLook?: LookOf,
+ *   onCloseNotice?: (notice: TerminalNotice) => void, onRetry?: () => void, copy?: import("./copy.js").Copier, later?: import("./copy.js").Later,
+ *   focusAfter?: () => HTMLElement | null }} ToastHandlers  the last five are the terminal toast's: closing it, Try again, the clipboard and timer of Copy, and where the focus goes when it leaves with no decision toast left
  */
 
 /**
@@ -46,6 +54,38 @@ export function decisionToast(item, { onAnswer, onClose, agentHref, agentLook })
     h("div", { class: "pui-card-content wb-blk-toast-body" },
       h("div", { class: "wb-blk-toast-who" }, avatar, text),
       h("div", { class: "wb-blk-toast-actions" }, button("Close", () => onClose(item)), button("Answer", () => onAnswer(item)))));
+}
+
+/**
+ * The terminal toast, alone: one card in the error tone, a head (the error icon and the title), the sentence under it, and a row of buttons: Copy command
+ * (not accepted; its title and description carry the command) or Try again (unreachable, where the page can retry), then Dismiss, which closes the notice.
+ * @param {TerminalNotice} notice
+ * @param {ToastHandlers} handlers
+ * @returns {HTMLElement}
+ */
+export function terminalToast(notice, { onCloseNotice, onRetry, copy, later }) {
+  const title = noticeTitle(notice);
+  const sentence = noticeSentence(notice);
+  const dismiss = h("button", { class: "pui-btn pui-outline pui-surface", type: "button", text: NOTICE_WORDS.dismiss });
+  dismiss.addEventListener("click", () => { if (onCloseNotice) onCloseNotice(notice); });
+  /** @type {HTMLElement[]} */
+  const buttons = [];
+  /** @type {HTMLElement | null} */
+  let status = null;
+  if (notice.kind === "not-accepted") {
+    const field = createCopyButton({ command: notice.command, label: NOTICE_WORDS.copy, ...(copy ? { copy } : {}), ...(later ? { later } : {}) });
+    buttons.push(field.button);
+    status = field.status;
+  } else if (notice.retry) {
+    const retry = h("button", { class: "pui-btn pui-outline pui-surface", type: "button", text: NOTICE_WORDS.tryAgain });
+    retry.addEventListener("click", () => { if (onRetry) onRetry(); });
+    buttons.push(retry);
+  }
+  const body = h("div", { class: "pui-card-content wb-blk-toast-body" },
+    h("div", { class: "wb-blk-toast-head" }, icon("circle-alert", 16), h("p", { class: "wb-blk-toast-title", text: title })),
+    h("p", { class: "wb-blk-toast-text", text: sentence }),
+    h("div", { class: "wb-blk-toast-actions" }, ...buttons, dismiss), status);
+  return h("article", { class: "pui-card wb-blk-toast wb-blk-toast-term", role: "alert", "aria-label": title }, body);
 }
 
 /**
@@ -118,13 +158,15 @@ export function createToasts(handlers) {
   /** @type {ToastItem | null} */
   let oldest = null;
   const more = moreToast(1, () => /** @type {ToastItem} */ (oldest), { onAnswer: handlers.onAnswer });
+  /** the terminal toast drawn, with the key it was made for @type {{ key: string, node: HTMLElement } | null} */
+  let terminal = null;
 
   /**
-   * @param {{ items: ToastItem[], closed?: Iterable<number>, shifted?: boolean }} model
-   * `shifted`: a right drawer is open, and the stack stands 16 px left of it.
+   * @param {{ items: ToastItem[], closed?: Iterable<number>, shifted?: boolean, notice?: TerminalNotice | null }} model
+   * `shifted`: a right drawer is open, and the stack stands 16 px left of it. `notice`: the terminal toast, which takes one of the three places.
    */
-  function set({ items, closed = [], shifted = false }) {
-    const stack = toastStack(items, closed);
+  function set({ items, closed = [], shifted = false, notice = null }) {
+    const stack = toastStack(items, closed, notice ? MAX_TOASTS - 1 : MAX_TOASTS);
     el.classList.toggle("is-beside-panel", shifted);
     const keep = new Set(stack.shown.map((item) => item.id));
     for (const id of [...nodes.keys()]) if (!keep.has(id)) nodes.delete(id);
@@ -142,20 +184,46 @@ export function createToasts(handlers) {
       if (!nodes.has(item.id)) nodes.set(item.id, arriving(decisionToast(item, handlers)));
       wanted.push(/** @type {HTMLElement} */ (nodes.get(item.id)));
     }
+    // the terminal toast keeps its node while its key is the same; a new key makes a new one
+    const before = terminal;
+    if (!notice) terminal = null;
+    else if (!terminal || terminal.key !== notice.key) terminal = { key: notice.key, node: arriving(terminalToast(notice, handlers)) };
+    if (terminal) wanted.push(terminal.node);
     // where the focus is: the decision toast that holds it (the "+N" toast counts as the first place) and which control (the name link, Close or Answer)
     const active = /** @type {HTMLElement | null} */ (document.activeElement);
     let place = -1;
     let word = "";
+    let inNotice = false;
     if (active && el.contains(active)) {
       const card = Array.from(el.children).find((child) => child.contains(active));
-      place = card === more.el ? 0 : Array.from(el.children).filter((child) => child !== more.el).indexOf(/** @type {Element} */ (card));
-      word = active.tagName === "A" ? "A" : active.textContent || "";
+      if (before && card === before.node) inNotice = true;
+      else {
+        place = card === more.el ? 0 : Array.from(el.children).filter((child) => child !== more.el && !(before && child === before.node)).indexOf(/** @type {Element} */ (card));
+        word = active.tagName === "A" ? "A" : active.textContent || "";
+      }
     }
     syncChildren(el, wanted);
+    if (inNotice && active && !el.contains(active)) {
+      // the notice left with the focus. A new notice (its key changed): the same control in it. None: the nearest decision toast's first control, else where the frame says
+      const same = terminal && before && terminal.node !== before.node
+        ? focusables(terminal.node).find((c) => c.getAttribute("aria-label") === active.getAttribute("aria-label") && c.textContent === active.textContent) || focusables(terminal.node)[0]
+        : null;
+      const left = wanted.filter((node) => node !== more.el && !(terminal && node === terminal.node));
+      const last = left[left.length - 1];
+      const first = last ? focusables(last)[0] : null;
+      const target = same || first || (handlers.focusAfter ? handlers.focusAfter() : null);
+      if (target) target.focus({ preventScroll: true });
+      return;
+    }
     if (place >= 0 && active && !el.contains(active)) {
-      const left = wanted.filter((node) => node !== more.el);
+      const left = wanted.filter((node) => node !== more.el && !(terminal && node === terminal.node));
       const target = left[Math.min(place, left.length - 1)];
-      if (target) {
+      if (!target) {
+        // only the notice is left: its first control, else where the frame says
+        const own = terminal ? focusables(terminal.node)[0] : null;
+        const spot = own || (handlers.focusAfter ? handlers.focusAfter() : null);
+        if (spot) spot.focus({ preventScroll: true });
+      } else {
         const controls = focusables(target);
         const next = controls.find((c) => (word === "A" ? c.tagName === "A" : c.textContent === word)) || controls.find((c) => c.textContent === "Answer");
         if (next) next.focus({ preventScroll: true });

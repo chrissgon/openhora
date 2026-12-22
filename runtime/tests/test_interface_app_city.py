@@ -183,30 +183,40 @@ const L = FIX.projects.projects;
 const state = (m) => m.el.querySelector(".wb-scr-02-city").attrs["data-state"];
 const empty = mount(ctxOf("#/", { projects: [], service: { state: "empty", command: null, message: null } }));
 empty.update(ctxOf("#/", { projects: [], service: { state: "empty", command: null, message: null } }));
-const lost = mount(ctxOf("#/"));
-lost.update(ctxOf("#/", { service: { state: "unreachable", command: null, message: null } }));
-lost.el.querySelector(".wb-scr-02-band button").click();
+// the page puts the terminal toast in the chrome's toasts (main.js); the toasts block draws it, and its Try again is the toasts handler's
+const withNotice = (hash, options) => {
+  const made = ctxOf(hash, options);
+  made.chrome = { ...made.chrome, toasts: { ...made.chrome.toasts, notice: terminalNoticeOf(made.service, { project: null, layout: made.layout, address: made.address }) } };
+  return made;
+};
+const first = ctxOf("#/");
+first.handlers = { toasts: { onRetry: () => first.reload() } };
+const lost = mount(first);
+const lostCtx = withNotice("#/", { service: { state: "unreachable", command: null, message: null } });
+lost.update(lostCtx);
+all(lost.el, ".wb-blk-toast-term button").find((b) => b.textContent === "Try again").click();
 const create = document.createElement;
 document.createElement = (tag) => { const n = create(tag); if (tag === "canvas") n.getContext = () => null; return n; };
 const blank = mount(ctxOf("#/"));
 blank.update(ctxOf("#/"));
 document.createElement = create;
 const phone = mount(ctxOf("#/", { layout: "phone" }));
-phone.update(ctxOf("#/", { layout: "phone", service: { state: "unreachable", command: null, message: null } }));
+phone.update(withNotice("#/", { layout: "phone", service: { state: "unreachable", command: null, message: null } }));
 console.log(JSON.stringify({
   empty: { state: state(empty), card: text(empty.el, ".wb-scr-02-state"), code: text(empty.el, ".wb-scr-02-state code") },
-  lost: { state: state(lost), band: text(lost.el, ".wb-scr-02-band"), buildings: all(lost.el, ".wb-scr-02-bld").length, reloads },
+  lost: { state: state(lost), band: lost.el.querySelector(".wb-scr-02-band") ? "band" : null, toast: text(lost.el, ".wb-blk-toast-term"), buildings: all(lost.el, ".wb-scr-02-bld").length, reloads },
   blank: { state: state(blank), place: text(blank.el, ".wb-scr-02-state") },
-  phone: { notice: text(phone.el, ".wb-blk-pnotice") },
+  phone: { notice: text(phone.el, ".wb-blk-toast-term"), pnotice: phone.el.querySelector(".wb-blk-pnotice") === null, items: all(phone.el, ".wb-blk-toast").length },
 }));
 """)
     assert out["empty"]["state"] == "empty" and "The service has no project." in out["empty"]["card"]
     assert out["empty"]["code"] == "", "no start command until the service gives it in the project list (G-4): nothing is invented"
-    assert out["lost"]["state"] == "unreachable" and "Try again" in out["lost"]["band"] and out["lost"]["buildings"] == min(3, len(NAMES)), \
-        "the band over the city last read"
+    assert out["lost"]["state"] == "unreachable" and "Try again" in out["lost"]["toast"] and out["lost"]["band"] is None \
+        and out["lost"]["buildings"] == min(3, len(NAMES)), "the terminal toast over the city last read, no band"
     assert out["lost"]["reloads"] == 1, "Try again asks one reload"
     assert out["blank"]["state"] == "no-canvas" and all(n in out["blank"]["place"] for n in NAMES), "the canvas refused: the twin list in full"
-    assert "127.0.0.1:8765" in out["phone"]["notice"], "on a phone the shell's notice names the address the page was opened on"
+    assert "127.0.0.1:8765" in out["phone"]["notice"] and out["phone"]["pnotice"] and out["phone"]["items"] == 1, \
+        "on a phone the terminal toast, alone in the toasts place, names the address the page was opened on"
 
 
 @needs_node

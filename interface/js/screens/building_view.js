@@ -11,9 +11,10 @@
 // open. Everything else is the caller's: a project chosen, the next project, a link to another screen go to the handlers.
 // On a computer the screen draws the building's states (flows.md SCREEN-3 "States"; world-layout REQ-14, EDGE-14, EDGE-22, EDGE-37): loading (no world
 // until the read answers), empty (no area agent: the rooms the caller's world holds, its dashed markers and the sentence, no command), not accepted (the
-// world last read dimmed, the band with the accept command and Copy, no accept control), the service unreachable (the band with Try again over the world
-// last read), the canvas not available (the line and the twin list in full) and an unknown project (the band and the camera controls alone). A band stands
-// in the follow bar's place. On a phone the states are the phone layout's (SCREEN-26), so this screen's phone frame draws the model as ready.
+// world last read dimmed; the accept command and Copy are the terminal toast's, in the toasts stack at the bottom right), the service unreachable (the world
+// last read; the terminal toast with Try again), the canvas not available (the line and the twin list in full) and an unknown project (the band and the camera
+// controls alone). The unknown project's band stands in the follow bar's place. On a phone the states are the phone layout's (SCREEN-26), so this screen's phone
+// frame draws the model as ready.
 
 import { h } from "../dom.js";
 import { artCanvas, rescaleArt } from "../blocks/pixel-art.js";
@@ -33,9 +34,8 @@ import { roomTab } from "../blocks/world-labels.js";
 import { WORLD_WORDS, boardHint, brackets, emptyCard, marker, missingArt, placeAt, FIGURE_FOOT, zOf } from "../blocks/world-marks.js";
 import { createWorldTwin } from "../blocks/world-twin.js";
 import { canvasFallback } from "../blocks/world-states.js";
-import { createCopyField } from "../blocks/copy.js";
 import { note } from "../blocks/dialog.js";
-import { UNREACHABLE } from "./city_view.js";
+import { NOTICE_WORDS } from "../blocks/toasts-model.js";
 import { createDesktopFrame, createPhoneFrame } from "./frame.js";
 
 /**
@@ -48,8 +48,6 @@ import { createDesktopFrame, createPhoneFrame } from "./frame.js";
  * @typedef {import("../blocks/world-labels.js").WorldState} WorldState
  * @typedef {import("../blocks/world-labels.js").BubbleSetting} BubbleSetting
  * @typedef {import("../blocks/world-twin.js").TwinEntry} TwinEntry
- * @typedef {import("../blocks/copy.js").Copier} Copier
- * @typedef {import("../blocks/copy.js").Later} Later
  */
 
 /**
@@ -660,24 +658,25 @@ export function buildingBackdrop({ world, paint, handlers }) {
 /**
  * The building's states on a computer (flows.md SCREEN-3 "States", after the city's `CityState`): `ready`, the default; `loading`, no world until the read
  * answers; `empty`, no area agent (the caller's world holds the corridor, the Reception, the Archive, the control room and the break room alone, with its
- * markers) and the sentence; `not-accepted`, the world last read dimmed and the band with the accept command (`command`) and Copy; `unreachable`, the band
- * with Try again over the world last read; `no-canvas`, the line and the twin list in full; `unknown-project`, the band and the camera controls alone.
+ * markers) and the sentence; `not-accepted`, the world last read dimmed (the terminal toast, in the toasts, holds the accept command and Copy); `unreachable`, the
+ * world last read (the terminal toast holds Try again); `no-canvas`, the line and the twin list in full; `unknown-project`, the band and the camera controls alone.
  * @typedef {"ready" | "loading" | "empty" | "not-accepted" | "unreachable" | "no-canvas" | "unknown-project"} BuildingState
  */
 
 /**
- * The bands' sentences (world-layout EDGE-22, REQ-14 and EDGE-14) and the empty state's (WORLD_WORDS, the boards' words).
+ * The sentences of the states (world-layout EDGE-22, REQ-14 and EDGE-14: the first two are the terminal toast's, `NOTICE_WORDS`) and the empty state's
+ * (WORLD_WORDS, the boards' words).
  */
 export const BUILDING_WORDS = Object.freeze({
-  unreachable: UNREACHABLE,
-  notAccepted: "The project's configuration is not accepted yet. Accept it in the terminal.",
+  unreachable: NOTICE_WORDS.unreachable,
+  notAccepted: NOTICE_WORDS.notAccepted,
   unknownProject: "The service has no such project.",
   noAreaAgent: WORLD_WORDS.noAreaAgent,
 });
 
 /**
  * The screen's model: the frame's parts as the blocks take them, the building (redrawn when the backdrop is this module's), the top bar's popover
- * drawn open (the list of projects, the spend popover) or none, the building's state (none is `ready`) and the accept command of `not-accepted`.
+ * drawn open (the list of projects, the spend popover) or none and the building's state (none is `ready`).
  * @typedef {Parameters<ReturnType<typeof import("../blocks/topbar.js").createTopBar>["set"]>[0]} TopModel
  * @typedef {Parameters<ReturnType<typeof import("../blocks/left-list.js").createLeftList>["set"]>[0]} ListModel
  * @typedef {import("../blocks/follow-bar-model.js").FollowModel} FollowModel
@@ -686,13 +685,13 @@ export const BUILDING_WORDS = Object.freeze({
  * @typedef {import("../blocks/feed.js").PanelModel} PanelModel
  * @typedef {Parameters<ReturnType<typeof import("../blocks/phone-shell.js").createPhoneShell>["set"]>[0]} PhoneModel
  * @typedef {{ top: TopModel, list: ListModel, follow: FollowModel, rail: RailModel, toasts: ToastsModel, controls: { canEdit: boolean }, panel: PanelModel,
- *   phone: PhoneModel, world?: BuildingWorld, open?: "projects" | "spend" | null, state?: BuildingState, command?: string }} BuildingModel
+ *   phone: PhoneModel, world?: BuildingWorld, open?: "projects" | "spend" | null, state?: BuildingState }} BuildingModel
  */
 
 /**
- * The screen's handlers: the frame's (each block's), trying the service again (the unreachable band), what the twin list drawn in full opens (the canvas
- * not available: a room's board, an agent's drawer), and the clipboard and timer of the not-accepted band's Copy (the tests replace them).
- * @typedef {FrameHandlers & { onRetry?: () => void, world?: WorldHandlers, copy?: Copier, later?: Later }} BuildingHandlers
+ * The screen's handlers: the frame's (each block's, the toasts' among them: the terminal toast's Try again, Copy and close), and what the twin list drawn in
+ * full opens (the canvas not available: a room's board, an agent's drawer).
+ * @typedef {FrameHandlers & { world?: WorldHandlers }} BuildingHandlers
  */
 
 /**
@@ -812,19 +811,16 @@ export function createScreen({ layout, backdrop, handlers = {}, agentLook }) {
 }
 
 /**
- * The building's states on the computer frame: the band in the follow bar's place, the state's place right of the list (the empty state's sentence, the
- * canvas line with the twin list in full), and the screen's classes, all in this screen's namespace: `wb-scr-03-dim` dims the world, `wb-scr-03-banded`
- * moves the list and the rail under the band, and `wb-scr-03-away` takes a part of the frame away (the world, the follow bar, the list, the rail, the
- * toasts, the bottom panel). The band and the place are drawn again only when what they hold changes, so a redraw never takes the focus from Try again
- * or Copy.
+ * The building's states on the computer frame: the unknown project's band in the follow bar's place, the state's place right of the list (the empty state's
+ * sentence, the canvas line with the twin list in full), and the screen's classes, all in this screen's namespace: `wb-scr-03-dim` dims the world,
+ * `wb-scr-03-banded` moves the list and the rail under the band, and `wb-scr-03-away` takes a part of the frame away (the world, the follow bar, the list, the
+ * rail, the toasts, the bottom panel). The not-accepted and unreachable notices are not drawn here: they are the toasts block's terminal toast.
  * @param {ReturnType<typeof createDesktopFrame>} frame
  * @param {BuildingHandlers} handlers
  */
 function drawStates(frame, handlers) {
   const el = frame.el;
-  const onRetry = handlers.onRetry || none;
   const { onRoom = none, onAgent = none } = handlers.world || {};
-  const clip = { ...(handlers.copy ? { copy: handlers.copy } : {}), ...(handlers.later ? { later: handlers.later } : {}) };
   const band = h("div", { class: "wb-scr-03-band", hidden: true });
   const place = h("div", { class: "wb-scr-03-state", hidden: true });
   el.insertBefore(band, frame.overlay);
@@ -841,8 +837,7 @@ function drawStates(frame, handlers) {
     world: frame.world, follow: byClass("wb-scr-follow"),
     project: [byClass("wb-scr-list"), frame.rail ? frame.rail.el : null, frame.toasts ? frame.toasts.el : null, byClass("wb-scr-panel")],
   };
-  /** @type {string | null} */
-  let bandKey = null;
+  let bandOn = false;
   /** @type {BuildingState | null} */
   let placed = null;
   /** @type {HTMLElement | null} */
@@ -851,24 +846,13 @@ function drawStates(frame, handlers) {
   /** @param {HTMLElement | null} part @param {boolean} away */
   const away = (part, away) => { if (part) part.classList.toggle("wb-scr-03-away", away); };
 
-  /** @param {BuildingState} state @param {string} command */
-  function drawBand(state, command) {
-    const key = state === "not-accepted" ? `${state}|${command}` : state;
-    if (key === bandKey) return;
-    bandKey = key;
-    if (state === "unreachable") {
-      const retry = h("button", { type: "button", class: "pui-btn pui-outline pui-surface wb-scr-03-retry", text: "Try again" });
-      retry.addEventListener("click", () => onRetry());
-      band.replaceChildren(note("error", BUILDING_WORDS.unreachable), retry);
-    } else if (state === "not-accepted") {
-      const field = createCopyField({ command, name: "Copy: accept the configuration", ...clip });
-      band.replaceChildren(note("error", BUILDING_WORDS.notAccepted), h("div", { class: "wb-scr-03-cmd" }, field.el));
-    } else if (state === "unknown-project") {
-      band.replaceChildren(note("error", BUILDING_WORDS.unknownProject));
-    } else {
-      band.replaceChildren();
-    }
-    band.hidden = band.children.length === 0;
+  /** @param {BuildingState} state */
+  function drawBand(state) {
+    const now = state === "unknown-project";
+    if (now === bandOn) return;
+    bandOn = now;
+    if (now) band.replaceChildren(note("error", BUILDING_WORDS.unknownProject)); else band.replaceChildren();
+    band.hidden = !now;
   }
 
   /** @param {BuildingState} state @param {BuildingWorld | undefined} world */
@@ -890,14 +874,14 @@ function drawStates(frame, handlers) {
   /** @param {BuildingModel} model */
   function set(model) {
     const state = model.state || "ready";
-    const banded = state === "not-accepted" || state === "unreachable" || state === "unknown-project";
+    const banded = state === "unknown-project";
     el.setAttribute("data-state", state);
     el.classList.toggle("wb-scr-03-dim", state === "not-accepted");
     el.classList.toggle("wb-scr-03-banded", banded);
     away(parts.world, state === "loading" || state === "no-canvas" || state === "unknown-project");
     away(parts.follow, banded);
     for (const part of parts.project) away(part, state === "unknown-project");
-    drawBand(state, model.command || "");
+    drawBand(state);
     drawPlace(state, model.world);
   }
 

@@ -18,7 +18,7 @@ RULES = [
     ".wb-blk-phone", ".wb-blk-pstand", ".wb-blk-pworld", ".wb-blk-pbar", ".wb-blk-pbar > .pui-btn", ".wb-blk-pbar > .wb-blk-pname", ".wb-blk-pname-text",
     ".wb-blk-pplist", '.wb-blk-pplist [role="listbox"]', ".wb-blk-pplist .wb-blk-opt", ".wb-blk-pplist .wb-blk-opt-gap",
     ".wb-blk-pspend", ".wb-blk-pspend-btn", ".wb-blk-pspend-line", ".wb-blk-pspend-total", ".wb-blk-pspend-worst", ".wb-blk-pspend-name", ".wb-blk-pspend-pct",
-    ".wb-blk-pspend-btn > .wb-blk-meter-track", ".wb-blk-ptop", ".wb-blk-pnotice", ".wb-blk-pcommand", ".wb-blk-pcommand-code", ".wb-blk-pcopy",
+    ".wb-blk-pspend-btn > .wb-blk-meter-track", ".wb-blk-ptop",
     ".wb-blk-pdrawer", ".wb-blk-pdrawer > *", ".wb-blk-prail", ".wb-blk-pzoom", ".wb-blk-pzoom .pui-btn", ".wb-blk-pzoom .pui-btn::before",
     ".wb-blk-ptoasts", ".wb-blk-ptoasts > *", ".wb-blk-psheet", ".wb-blk-psheet.is-half", ".wb-blk-psheet.is-full", ".wb-blk-psheet.is-drag",
     ".wb-blk-grip", ".wb-blk-grip::before", ".wb-blk-grip-bar", ".wb-blk-psheet-line", ".wb-blk-psheet-line .wb-blk-feed", ".wb-blk-psheet-line .wb-blk-feed-handle", ".wb-blk-psheet-line .wb-blk-feed-head",
@@ -87,7 +87,7 @@ def test_the_modules_draw_with_icon_files_and_reach_nothing():
     for name in MODULES:
         used |= set(re.findall(r"""icon\(\s*["']([a-z0-9-]+)["']""", (BLOCKS / name).read_text(encoding="utf-8")))
         used |= set(re.findall(r"""icon: ["']([a-z0-9-]+)["']""", (BLOCKS / name).read_text(encoding="utf-8")))
-    assert used >= {"circle-help", "settings", "maximize", "arrow-left-right", "list", "message-square", "chevron-down", "zoom-in", "zoom-out", "check", "plus", "log-out", "x", "circle-alert"}
+    assert used >= {"circle-help", "settings", "maximize", "arrow-left-right", "list", "message-square", "chevron-down", "zoom-in", "zoom-out", "check", "plus", "log-out", "x"}
     for glyph in used:
         assert f'"{glyph}"' in listed, f"{glyph} is an icon of icons/"
 
@@ -351,7 +351,7 @@ import { createPhoneShell, createPhoneGate, PHONE_ZOOM } from "@JS@/blocks/phone
 const calls = [];
 const on = (k) => (...a) => calls.push([k, ...a]);
 const shell = createPhoneShell({ onHelp: on("help"), onSettings: on("settings"), onFit: on("fit"), onNext: on("next"), onChoose: on("choose"), onAdd: on("add"), onLeave: on("leave"),
-  onList: on("list"), onFeed: on("feed"), onInbox: on("inbox"), onSpend: on("spend"), onZoomOut: on("out"), onZoomIn: on("in"), onCopy: on("copy"), onFullChange: on("full"), onSheetClose: on("closed") });
+  onList: on("list"), onFeed: on("feed"), onInbox: on("inbox"), onSpend: on("spend"), onZoomOut: on("out"), onZoomIn: on("in"), onFullChange: on("full"), onSheetClose: on("closed") });
 shell.set({ projects: [{ id: "northwind-site", name: "Northwind site" }], selected: "northwind-site", inbox: { state: "ready", count: 4 },
   credentials: [{ name: "main-key", unit: "usd", usdRecorded: 1.87, usdReserved: 0, runs: 0, limit: 4 }] });
 const mk = (t) => { const n = document.createElement("div"); n.textContent = t; return n; };
@@ -375,18 +375,14 @@ shell.sheet.close();
 shell.sheet.dragTo(200);
 const dragging = shell.el.attrs.class;
 shell.sheet.release(0);
-// the notices: they take the follow bar's place and dim what the page last read
-shell.setNotice({ kind: "unreachable", address: "192.0.2.10:8443" });
-const unreachable = { cls: shell.el.attrs.class, text: stand.children[3].textContent, role: stand.children[3].children[0].children[0].attrs.role, box: stand.children[3].children[0].attrs.class };
-shell.setNotice({ kind: "not-accepted", command: "openhora accept-config --project northwind-site" });
-const cmd = stand.children[3].children[0].children[1];
-cmd.children[1].click();
-const notAccepted = { text: stand.children[3].children[0].children[0].textContent, code: cmd.children[0].tagName + ":" + cmd.children[0].textContent, copy: [cmd.children[1].textContent, cmd.children[1].attrs["aria-label"]] };
-shell.setNotice(null);
-const after = { cls: shell.el.attrs.class, top: stand.children[3].textContent };
+// the service's state dims what the page last read; the notice itself is the toasts place's (the terminal toast), not the shell's
+shell.setDim(true);
+const dimmed = { cls: shell.el.attrs.class, top: stand.children[3].textContent };
+shell.setDim(false);
+const after = { cls: shell.el.attrs.class, top: stand.children[3].textContent, hasNotice: "setNotice" in shell };
 const gate = createPhoneGate();
 gate.set(mk("pairing"));
-console.log(JSON.stringify({ root, empty, filled, drawerGone, zoom, table: PHONE_ZOOM.map((z) => z.label), full, half, dragging, unreachable, notAccepted, after,
+console.log(JSON.stringify({ root, empty, filled, drawerGone, zoom, table: PHONE_ZOOM.map((z) => z.label), full, half, dragging, dimmed, after,
   gate: { cls: gate.el.attrs.class, role: gate.el.attrs.role, label: gate.el.attrs["aria-label"], text: gate.el.textContent }, calls }));
 """
 
@@ -410,14 +406,9 @@ def test_the_shell_its_places_full_and_its_notices(tmp_path):
     assert "is-sheet-full" not in o["half"]["cls"] and not any(o["half"]["inert"])
     assert ["full", True] in o["calls"] and ["full", False] in o["calls"] and o["calls"].count(["full", True]) == 1
     assert "is-dragging" in o["dragging"]
-    # the boards' sentences, word for word
-    assert o["unreachable"]["text"] == "Cannot reach the service at 192.0.2.10:8443." and "is-dim" in o["unreachable"]["cls"]
-    assert o["unreachable"]["role"] == "alert" and o["unreachable"]["box"] == "wb-blk-panel wb-blk-pnotice"
-    assert o["notAccepted"]["text"] == "The project’s configuration is not accepted yet. Accept it in the terminal."
-    assert o["notAccepted"]["code"] == "CODE:openhora accept-config --project northwind-site"
-    assert o["notAccepted"]["copy"] == ["Copy", "Copy: accept the configuration"]
-    assert ["copy", "openhora accept-config --project northwind-site"] in o["calls"]
-    assert "is-dim" not in o["after"]["cls"] and o["after"]["top"] == "follow", "without a notice the follow bar is back"
+    # the dimmed column: the shell holds no notice (the terminal toast stands in the toasts place)
+    assert "is-dim" in o["dimmed"]["cls"] and o["dimmed"]["top"] == "follow", "dimmed, and the follow bar keeps its place: no notice takes it"
+    assert "is-dim" not in o["after"]["cls"] and o["after"]["top"] == "follow" and o["after"]["hasNotice"] is False
     assert ["out"] in o["calls"] and ["in"] in o["calls"] and ["fit"] in o["calls"]
     assert [c[0] for c in o["calls"]][:3] == ["out", "in", "fit"], "each button calls its own handler, in the order seen"
     assert o["gate"] == {"cls": "wb-blk wb-blk-phone wb-blk-pgate", "role": "group", "label": "Entry gate", "text": "pairing"}
@@ -460,7 +451,9 @@ for (const mode of ["wb-gal-dark", "wb-gal-light"]) {
     name: cell.querySelector(".wb-blk-pname") ? cell.querySelector(".wb-blk-pname").attrs.title : null,
     swap: cell.querySelectorAll(".wb-blk-pbar .wb-blk-icon-btn").map(lab).includes("Go to the next project"),
     spend: lab(cell.querySelector(".wb-blk-pspend-btn")), plist: cell.querySelector(".wb-blk-pplist") ? !cell.querySelector(".wb-blk-pplist").hidden : null,
-    notice: cell.querySelector(".wb-blk-pnotice") ? cell.querySelector(".wb-blk-pnotice").textContent : null,
+    notice: cell.querySelector(".wb-blk-toast-term") ? cell.querySelector(".wb-blk-toast-term").textContent : null,
+    noticePlace: cell.querySelector(".wb-blk-ptoasts") ? Boolean(cell.querySelector(".wb-blk-ptoasts .wb-blk-toast-term")) : false,
+    closeName: cell.querySelectorAll(".wb-blk-toast-term button").map((b) => b.textContent),
     focus: cell.querySelectorAll(".is-focus").map((n) => lab(n)), slots: cell.querySelectorAll(".wb-gal-slot").length,
     frame: cell.querySelector(".wb-gal-pframe") ? cell.querySelector(".wb-gal-pframe").attrs.class : null, text: cell.textContent,
   }));
@@ -488,8 +481,10 @@ def test_the_gallery_draws_every_state_of_the_boards(tmp_path):
         assert cells["ub-19/spend-limit"]["spend"] == "Spend today $4.12; main-key at 100%. Show every meter"
         assert cells["ub-19/projects"]["plist"] is True and cells["ub-19/collapsed"]["plist"] is False
         assert cells["ub-19/next"]["name"] == "Harbor app" and cells["ub-19/collapsed"]["name"] == "Northwind site"
-        assert cells["ub-19/unreachable"]["notice"] == "Cannot reach the service at 192.0.2.10:8443." and "is-dim" in cells["ub-19/unreachable"]["phone"]
-        assert cells["ub-19/not-accepted"]["notice"].startswith("The project’s configuration is not accepted yet. Accept it in the terminal.") and "is-dim" in cells["ub-19/not-accepted"]["phone"]
+        assert cells["ub-19/unreachable"]["notice"] == "Service unreachableCannot reach the service at 192.0.2.10:8443.Dismiss" and "is-dim" in cells["ub-19/unreachable"]["phone"]
+        assert cells["ub-19/unreachable"]["noticePlace"] and cells["ub-19/unreachable"]["closeName"] == ["Dismiss"], "the terminal toast stands in the toasts place, above the zoom row"
+        assert cells["ub-19/not-accepted"]["notice"].startswith("Configuration not acceptedAccept it in the terminal: copy the command and run it there.") and "is-dim" in cells["ub-19/not-accepted"]["phone"]
+        assert cells["ub-19/not-accepted"]["noticePlace"] and cells["ub-19/not-accepted"]["closeName"] == ["Copy command", "Dismiss"]
         for state in ("ub-19/inbox-full", "ub-19/card-full", "ub-19/keyboard", "ub-19/inbox-empty", "ub-19/inbox-loading", "ub-19/lan-card"):
             assert "is-sheet-full" in cells[state]["phone"], state
         assert "is-dragging" in cells["ub-19/dragging"]["phone"]
@@ -645,7 +640,7 @@ import { createPhoneShell } from "@JS@/blocks/phone-shell.js";
 import { createPhoneMeters } from "@JS@/blocks/phone-spend.js";
 const none = () => {};
 const handlers = { onHelp: none, onSettings: none, onFit: none, onNext: none, onChoose: none, onAdd: none, onLeave: none, onList: none, onFeed: none, onInbox: none,
-  onSpend: none, onZoomOut: none, onZoomIn: none, onCopy: none };
+  onSpend: none, onZoomOut: none, onZoomIn: none };
 const heard = [];
 const shell = createPhoneShell({ ...handlers, onSheetPosition: (p) => heard.push(p) });
 shell.sheet.open({ el: document.createElement("div"), name: "Guide", kind: "panel" });

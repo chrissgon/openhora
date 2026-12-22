@@ -4,7 +4,7 @@
 // project's answers the read cache holds, the state the shell worked out from them (the plan's section 3.5) and whether the browser draws on a canvas.
 //
 // The building's states (flows.md SCREEN-3 "States", line 85; package H-4 drew them): the service's state decides first (loading before the list or the
-// project's agents answered, the service unreachable, the project not accepted with the `next` command a 412 gave, a project the list does not hold);
+// project's agents answered, the service unreachable, the project not accepted (its `next` command, a 412's, is the terminal toast's), a project the list does not hold);
 // then, for a project the service holds and has read, the canvas not available (the line and the twin list in full), no area agent in the configuration
 // (the empty state: the Reception, the Archive, the control room and the break room alone, with the dashed markers), or ready.
 //
@@ -67,7 +67,7 @@ export function buildingOf({ entry, reads = null, service, canvas, setting = "im
   /** @type {BuildingModel} */
   const model = {
     top: chrome.top, list: chrome.list, follow: chrome.follow, rail: chrome.rail, toasts: chrome.toasts, controls: chrome.controls, panel,
-    phone: chrome.phone, state, command: state === "not-accepted" ? service.command || "" : "",
+    phone: chrome.phone, state,
   };
   if (world) model.world = world;
   return model;

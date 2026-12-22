@@ -1,7 +1,7 @@
 // @ts-check
 // The mount of SCREEN-26, the phone layout (every building route at 899 px wide or less, D-13). It draws the phone layout with the chrome the shell gives
-// (`ctx.chrome`) over the building in the phone's camera (`js/app/world.js`, D-12), and the shell's notice for the service's state (`models/phone.js`, the
-// plan's section 3.5): the service unreachable names the address the page was opened on, a project not accepted gives the accept command to copy.
+// (`ctx.chrome`) over the building in the phone's camera (`js/app/world.js`, D-12), and the column dimmed for the service's state (`models/phone.js`, the
+// plan's section 3.5); the notice itself, the terminal toast, is the toasts block's (`ctx.chrome.toasts.notice`).
 // The view open over the column (the list drawer, the projects under the name, every meter in the sheet) is kept here across draws, so that a reload
 // never closes it; a move to another route (a row of the list, a project chosen, a meter's link) closes it. A meter's row links to the control room's
 // Costs tab. The world's handlers are the building's (a room's board or panel, an agent's drawer). The mount sends no write.
@@ -59,8 +59,8 @@ export function mount(first) {
   let drawnModel = null;
   /** @type {string | null} */
   let drawnWorld = null;
-  /** @type {string | null} */
-  let drawnNotice = null;
+  /** @type {boolean | null} */
+  let drawnDim = null;
 
   /** @param {MountContext} next */
   function update(next) {
@@ -69,7 +69,7 @@ export function mount(first) {
     if (key !== at) { at = key; view = "default"; }
     held.hold(next);
     const made = phoneOf({
-      entry: entryOf(next), reads: held.answers(next), service: next.service, address: next.address, setting: settingOf(next), view,
+      entry: entryOf(next), reads: held.answers(next), service: next.service, setting: settingOf(next), view,
       chrome: next.chrome, panel: next.panel, seasons: next.prefs.values().seasons !== false, daylight: next.prefs.values().daylight, fallbackClock: browserClock(),
     });
     const worldKey = JSON.stringify(made.world);
@@ -80,8 +80,7 @@ export function mount(first) {
     }
     const modelKey = JSON.stringify(made.model);
     if (modelKey !== drawnModel) { drawnModel = modelKey; screen.set(made.model); }
-    const noticeKey = JSON.stringify(made.notice);
-    if (screen.frame && noticeKey !== drawnNotice) { drawnNotice = noticeKey; screen.frame.shell.setNotice(made.notice); }
+    if (screen.frame && made.dim !== drawnDim) { drawnDim = made.dim; screen.frame.shell.setDim(made.dim); }
     if (world) { world.select(next.route.name === "agent" ? next.route.agent || null : null); world.reframe(); }
     // a view whose host came late, or returned from away, starts its loops again
     if (world) world.wake();

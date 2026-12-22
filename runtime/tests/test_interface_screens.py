@@ -33,7 +33,7 @@ SCREENS = [
     (27, "demo_copy_frame", "Demo copy frame"), (28, "day_decisions", "Decisions agents took on a day"), (29, "inbox", "Inbox"),
 ]
 # The state frames (a screen that draws its states as frames), the view frames and the holiday frames of the index board, by screen.
-STATES = {3: ["s3-c-loading", "s3-c-empty", "s3-c-not-accepted", "s3-c-unreachable", "s3-c-no-canvas", "s3-c-unknown"]}
+STATES = {3: ["s3-c-loading", "s3-c-empty", "s3-c-not-accepted", "s3-c-not-accepted-drawer", "s3-c-unreachable", "s3-c-no-canvas", "s3-c-unknown"]}
 VIEWS = {3: ["s3-c-projects", "s3-c-next", "s3-c-spend", "s3-c-places"], 4: ["s4-c-chat", "s4-p-chat"], 11: ["s11-c-mini", "s11-p-mini"],
          26: ["s26-p-projects", "s26-p-list", "s26-p-next", "s26-p-spend", "s26-p-places"]}
 HOLIDAYS = {2: ["s2-c-christmas", "s2-c-carnival"], 3: ["s3-c-christmas", "s3-c-halloween", "s3-c-carnival", "s3-c-junina", "s3-c-spring", "s3-c-summer", "s3-c-autumn", "s3-c-winter"],
@@ -141,7 +141,7 @@ def test_the_page_draws_a_section_per_screen_and_shows_what_is_not_built(tmp_pat
     expected = []
     for n, _, _ in SCREENS:
         expected += [f"s{n}-c", f"s{n}-p", *STATES.get(n, []), *VIEWS.get(n, []), *HOLIDAYS.get(n, [])]
-    assert out["frames"] == expected and len(expected) == 88
+    assert out["frames"] == expected and len(expected) == 89
     assert out["boxes"] == ["wb-spg-box is-desk", "wb-spg-box is-phone", "wb-spg-box is-phone"]
     assert out["built"] == {"cls": "wb-spg-frame is-built", "text": "desks29-c · 1440 px, default"}
     assert out["drawnText"] == "desk", "a module draws its frames over the backdrop the page passes"

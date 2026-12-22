@@ -2,7 +2,7 @@
 // The mount of SCREEN-3, the building on a computer (`#/p/<id>` and the base of every overlay of a project; the editor's route draws it until the layout
 // read lands, G-27). It draws the building screen with the chrome the shell gives (`ctx.chrome`), the building's world (`js/app/world.js`, D-12) over the
 // project's agents, status and pending decisions, and the building's state (`models/building.js`): the service's (the plan's section 3.5: loading, the
-// service unreachable, not accepted with the accept command, an unknown project), then the canvas not available, no area agent, or ready.
+// service unreachable, not accepted, an unknown project; the first two notices are the terminal toast's), then the canvas not available, no area agent, or ready.
 // The world's handlers open routes: a room's tab, or its twin entry, the room's board, the Archive panel or the control room (`roomHash`; the break room
 // opens nothing); a figure, or its entry, the agent's drawer; a double-click on a figure (follow) the same drawer, the owl's raised wing the Reception's oldest decision (its card).
 // The camera (WP-7, Habblaud's, ported) pans, zooms by whole steps, fits and follows a figure; the floating group, the follow bar's room chips and steps, and the page's keys reach it here.
@@ -156,7 +156,7 @@ export function mount(first) {
     return made.el;
   };
   const handlers = {
-    ...first.handlers, onRetry: () => ctx.reload(), world,
+    ...first.handlers, world,
     controls: { ...(first.handlers && first.handlers.controls), onZoomIn: () => cam()?.zoomBy(1), onZoomOut: () => cam()?.zoomBy(-1), onFit: () => cam()?.fit() },
     follow: { ...(first.handlers && first.handlers.follow), onRoom: (/** @type {string} */ room) => { cam()?.showRoom(room); },
       onStep: (/** @type {{ room: string }} */ step) => { cam()?.showRoom(step.room); } },

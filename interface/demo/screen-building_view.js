@@ -7,10 +7,12 @@
 // are the screen's own. The data is fictional (screen-building_view-data.js); nothing is fetched.
 
 import { buildingBackdrop, createScreen } from "../js/screens/building_view.js";
+import { createScreen as createDrawerScreen } from "../js/screens/agent_drawer.js";
 import { outside } from "../js/office/art/decor/scenes.js";
 import { paintPiece } from "../js/office/art/decor/pieces.js";
 import { CHROME, agentLook } from "./screens-data.js";
-import { BY_PROJECT, HARBOR, HOLIDAYS, NORTHWIND, STATES, holidayWorld } from "./screen-building_view-data.js";
+import { BY_PROJECT, HARBOR, HOLIDAYS, NORTHWIND, NOT_ACCEPTED_DRAWER, STATES, holidayWorld } from "./screen-building_view-data.js";
+import { adaDrawer, CHAT_MEMORIES } from "./screen-agent_drawer-data.js";
 
 /** @typedef {import("../js/screens/building_view.js").BuildingModel} BuildingModel */
 /** @typedef {import("../js/screens/building_view.js").BuildingWorld} BuildingWorld */
@@ -83,6 +85,17 @@ function liveFrame(layout, first, adapt = (m) => m) {
   return made.el;
 }
 
+/**
+ * The building not accepted with Ada's drawer open in its frame (the screenshot's case): the agent drawer's screen puts the drawer in the building frame's
+ * overlay place, and the terminal toast stands 16 px left of it.
+ */
+function notAcceptedWithDrawer() {
+  const screen = draw("desk", NOT_ACCEPTED_DRAWER);
+  const drawer = createDrawerScreen({ layout: "desk", agentLook, frame: /** @type {NonNullable<ReturnType<typeof createScreen>["frame"]>} */ (screen.frame) });
+  drawer.set({ drawer: adaDrawer("Now"), chatMemories: CHAT_MEMORIES });
+  return screen.el;
+}
+
 /** The phone board draws no toast. @param {BuildingModel} model @returns {BuildingModel} */
 const onPhone = (model) => ({ ...model, toasts: { ...CHROME.toasts, items: [] } });
 
@@ -96,7 +109,10 @@ export function frames() {
     "s3-c": { el: liveFrame("desk", NORTHWIND), caption: "1440 px, default" },
     "s3-p": { el: liveFrame("phone", NORTHWIND, onPhone), caption: "390 px, default" },
   };
-  for (const [id, caption, model] of STATES) out[id] = { el: draw("desk", model).el, caption };
+  for (const [id, caption, model] of STATES) {
+    out[id] = { el: draw("desk", model).el, caption };
+    if (id === "s3-c-not-accepted") out["s3-c-not-accepted-drawer"] = { el: notAcceptedWithDrawer(), caption: "1440 px, not accepted with Ada's drawer open" };
+  }
   Object.assign(out, {
     "s3-c-projects": { el: draw("desk", { ...NORTHWIND, open: "projects" }, still).el, caption: "1440 px, the list of projects open" },
     "s3-c-next": { el: draw("desk", HARBOR).el, caption: "1440 px, the next project (Harbor app)" },

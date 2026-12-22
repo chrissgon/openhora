@@ -71,6 +71,7 @@ EXPECTED_STATES += [   # UB-05 the feed (test_interface_blocks_feed.py holds its
 ]
 EXPECTED_STATES += [
     "ub-06/one", "ub-06/three", "ub-06/more", "ub-06/drawer", "ub-06/motion", "ub-06/part-toast", "ub-06/part-more",
+    "ub-06/terminal-accept", "ub-06/terminal-unreachable", "ub-06/terminal-stack", "ub-06/terminal-drawer", "ub-06/terminal-copied", "ub-06/part-terminal",
 ]
 EXPECTED_STATES += [   # UB-07, the follow bar
     "ub-07/default", "ub-07/several", "ub-07/long", "ub-07/focus-room", "ub-07/focus-title",

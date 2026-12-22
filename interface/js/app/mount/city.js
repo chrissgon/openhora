@@ -36,7 +36,7 @@ export function startOf(answer) {
 export function mount(first) {
   /** @type {MountContext} */
   let ctx = first;
-  const handlers = { ...first.handlers, onOpen: (/** @type {string} */ id) => ctx.go(buildingHash(id)), onRetry: () => ctx.reload() };
+  const handlers = { ...first.handlers, onOpen: (/** @type {string} */ id) => ctx.go(buildingHash(id)) };
   const screen = createScreen({ layout: first.layout, backdrop: () => h("div"), handlers, agentLook: first.agentLook || agentLook, painter: cityPainter(first.layout) });
   const canvas = canvasWorks();
   /** @type {Map<string, ReadHandle>} the agents read of each accepted project */
@@ -101,7 +101,7 @@ export function mount(first) {
     hold(next);
     /** @type {CityModel} */
     const model = cityOf({
-      projects: next.projects, reads: answers(next), service: next.service, canvas, address: next.address, chrome: next.chrome, panel: next.panel,
+      projects: next.projects, reads: answers(next), service: next.service, canvas, chrome: next.chrome, panel: next.panel,
       start: list ? startOf(list.state().value) : null,
       clock: (clock && clock.state().loaded && clock.state().value) || browserClock(), seasons: next.prefs.values().seasons !== false,
     });

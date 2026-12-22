@@ -9,10 +9,24 @@ import { kindLower } from "./inbox-model.js";
 /**
  * @typedef {{ id: number, project: string, projectName: string, kind: string, agent: string, createdAt: string }} ToastItem
  * @typedef {{ shown: ToastItem[], more: { count: number, oldest: ToastItem } | null }} ToastStack
+ * @typedef {{ key: string, kind: "not-accepted", command: string } | { key: string, kind: "unreachable", address: string | null, retry: boolean }} TerminalNotice
+ *   a notice about the state of the whole service or project that tells the person to act outside the page; `key` names the state, so that a closed
+ *   notice stays closed until its state ends
  */
 
 /** At most three decision toasts at a time (decisions EDGE-7). */
 export const MAX_TOASTS = 3;
+
+/** The terminal toast's words: the building's not-accepted sentence (one string for both layouts), the city's unreachable line and the controls' names. */
+export const NOTICE_WORDS = Object.freeze({
+  notAcceptedTitle: "Configuration not accepted",
+  notAccepted: "Accept it in the terminal: copy the command and run it there.",
+  unreachableTitle: "Service unreachable",
+  unreachable: "The service could not be reached. Is it still running?",
+  copy: "Copy command",
+  dismiss: "Dismiss",
+  tryAgain: "Try again",
+});
 
 /** @param {string} a @param {string} b */
 const compare = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
@@ -22,14 +36,31 @@ const compare = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
  * rest are counted by "+N more waiting", whose Answer opens the oldest of them. A toast already shown keeps its place when another decision opens.
  * @param {ToastItem[]} items
  * @param {Iterable<number>} [closed]
+ * @param {number} [slots] the places the decisions may take: fewer than three while a terminal notice stands in one
  * @returns {ToastStack}
  */
-export function toastStack(items, closed = []) {
+export function toastStack(items, closed = [], slots = MAX_TOASTS) {
   const gone = new Set(closed);
   const open = items.filter((item) => !gone.has(item.id)).sort((a, b) => compare(a.createdAt, b.createdAt) || a.id - b.id);
-  const shown = open.slice(0, MAX_TOASTS);
-  const rest = open.slice(MAX_TOASTS);
+  const shown = open.slice(0, slots);
+  const rest = open.slice(slots);
   return { shown, more: rest.length ? { count: rest.length, oldest: rest[0] } : null };
+}
+
+/**
+ * The terminal toast's sentence and accessible name: not accepted gives the one sentence; unreachable with an address (the phone) names it, without one the
+ * city's line.
+ * @param {TerminalNotice} notice
+ * @returns {string}
+ */
+export function noticeSentence(notice) {
+  if (notice.kind === "not-accepted") return NOTICE_WORDS.notAccepted;
+  return notice.address ? `Cannot reach the service at ${notice.address}.` : NOTICE_WORDS.unreachable;
+}
+
+/** The terminal toast's title line. @param {TerminalNotice} notice @returns {string} */
+export function noticeTitle(notice) {
+  return notice.kind === "not-accepted" ? NOTICE_WORDS.notAcceptedTitle : NOTICE_WORDS.unreachableTitle;
 }
 
 /** "Bruno needs you in Northwind site: effect": the toast's sentence and its accessible name. @param {ToastItem} item @returns {string} */

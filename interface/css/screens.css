@@ -91,10 +91,6 @@
 .wb-scr-02-city[data-state="no-canvas"] > .wb-scr-02-state { top: var(--wb-scr-top); }
 .wb-scr-02-city.is-phone > .wb-scr-02-twin, .wb-scr-02-city.is-phone > .wb-scr-02-state { top: 120px; left: var(--wb-edge); right: var(--wb-edge); }
 .wb-scr-02-twin[hidden], .wb-scr-02-state[hidden] { display: none; }
-.wb-scr-desk.wb-scr-02-banded { --wb-scr-top: calc(var(--wb-edge) + var(--wb-bar-h) + 8px + var(--wb-control-h) + 8px); }
-.wb-scr-02-band { position: absolute; top: calc(var(--wb-edge) + var(--wb-bar-h) + 8px); left: var(--wb-edge); right: var(--wb-edge); box-sizing: border-box; height: var(--wb-control-h); display: flex; align-items: stretch; gap: 8px; }
-.wb-scr-02-band > :first-child { flex: 1 1 auto; min-width: 0; }
-.wb-scr-02-band > :last-child { flex: 0 0 auto; background-color: var(--wb-raised); box-shadow: var(--wb-elev); }
 
 
 /* --- SCREEN-03 Building view, the main screen --- */
@@ -123,11 +119,8 @@
 .wb-scr-desk.wb-scr-03-screen > .wb-scr-03-away { display: none; }
 .wb-scr-desk.wb-scr-03-dim > .wb-scr-world { opacity: 0.5; }
 .wb-scr-desk.wb-scr-03-banded { --wb-scr-03-band-h: var(--wb-control-h); --wb-scr-top: calc(var(--wb-edge) + var(--wb-bar-h) + 8px + var(--wb-scr-03-band-h) + 8px); }
-.wb-scr-desk.wb-scr-03-banded.wb-scr-03-dim { --wb-scr-03-band-h: calc(var(--wb-control-h) + 12px); }
 .wb-scr-03-band { position: absolute; z-index: 4; top: calc(var(--wb-edge) + var(--wb-bar-h) + 8px); left: var(--wb-edge); right: var(--wb-edge); box-sizing: border-box; height: var(--wb-scr-03-band-h, var(--wb-control-h)); display: flex; align-items: stretch; gap: 8px; }
 .wb-scr-03-band > :first-child { flex: 1 1 auto; min-width: 0; }
-.wb-scr-03-retry { flex: 0 0 auto; background-color: var(--wb-raised); box-shadow: var(--wb-elev); }
-.wb-scr-03-cmd { flex: 0 1 480px; box-sizing: border-box; min-width: 0; padding: 4px; border-radius: var(--pui-radius); background-color: var(--wb-raised); box-shadow: var(--wb-elev); }
 .wb-scr-03-state { position: absolute; z-index: 3; top: 240px; left: calc(2 * var(--wb-edge) + var(--wb-list-w)); }
 .wb-scr-03-screen[data-state="no-canvas"] > .wb-scr-03-state { top: var(--wb-scr-top); }
 .wb-scr-03-band[hidden], .wb-scr-03-state[hidden] { display: none; }

@@ -20,11 +20,11 @@ CSS = INTERFACE / "css" / "screens.css"
 SCREEN = INTERFACE / "js" / "screens" / "building_view.js"
 
 STATE_IDS = ["s3-c-loading", "s3-c-empty", "s3-c-not-accepted", "s3-c-unreachable", "s3-c-no-canvas", "s3-c-unknown"]
-FRAME_IDS = ["s3-c", "s3-p", *STATE_IDS, "s3-c-projects", "s3-c-next", "s3-c-spend", "s3-c-places", "s3-c-christmas", "s3-c-halloween", "s3-c-carnival", "s3-c-junina",
+FRAME_IDS = ["s3-c", "s3-p", *STATE_IDS[:3], "s3-c-not-accepted-drawer", *STATE_IDS[3:], "s3-c-projects", "s3-c-next", "s3-c-spend", "s3-c-places", "s3-c-christmas", "s3-c-halloween", "s3-c-carnival", "s3-c-junina",
              "s3-c-spring", "s3-c-summer", "s3-c-autumn", "s3-c-winter"]
 CAPTIONS = {
     "s3-c": "1440 px, default", "s3-p": "390 px, default", "s3-c-loading": "1440 px, loading", "s3-c-empty": "1440 px, empty: no area agent",
-    "s3-c-not-accepted": "1440 px, not accepted", "s3-c-unreachable": "1440 px, error: the service unreachable",
+    "s3-c-not-accepted": "1440 px, not accepted", "s3-c-not-accepted-drawer": "1440 px, not accepted with Ada's drawer open", "s3-c-unreachable": "1440 px, error: the service unreachable",
     "s3-c-no-canvas": "1440 px, error: canvas not available", "s3-c-unknown": "1440 px, unknown project", "s3-c-projects": "1440 px, the list of projects open",
     "s3-c-next": "1440 px, the next project (Harbor app)", "s3-c-spend": "1440 px, the spend popover open", "s3-c-places": "1440 px, the list on its Places tab",
     "s3-c-christmas": "1440 px · Christmas", "s3-c-halloween": "1440 px · Halloween", "s3-c-carnival": "1440 px · Carnival", "s3-c-junina": "1440 px · Festa Junina",
@@ -70,6 +70,9 @@ function read(el) {
     state: attr(el, "data-state"),
     band: (() => { const b = q(".wb-scr-03-band"); return b ? { hidden: b.hidden, text: b.textContent,
       buttons: Array.from(b.querySelectorAll("button")).map((n) => [n.textContent, n.getAttribute("aria-label")]), code: b.querySelector("code") ? b.querySelector("code").textContent : null } : null; })(),
+    terminal: (() => { const t = q(".wb-blk-toast-term"); return t ? { text: t.textContent, label: t.getAttribute("aria-label"), code: t.querySelector(".wb-blk-copy") ? t.querySelector(".wb-blk-copy").getAttribute("title") : null,
+      buttons: Array.from(t.querySelectorAll("button")).map((n) => [n.textContent, n.getAttribute("aria-label")]), inStack: Boolean(t.parent && t.parent.getAttribute("class").includes("wb-blk-toasts")),
+      last: Boolean(t.parent && t.parent.children[t.parent.children.length - 1] === t) } : null; })(),
     place: (() => { const s = q(".wb-scr-03-state"); return s ? { hidden: s.hidden, text: s.textContent, code: s.querySelectorAll("code").length,
       twin: Array.from(s.querySelectorAll("button")).map((n) => n.getAttribute("aria-label")), twinCls: s.querySelector("section") ? s.querySelector("section").getAttribute("class") : null } : null; })(),
     away: Array.from(el.children).filter((c) => c.classList.contains("wb-scr-03-away")).map((c) => c.getAttribute("class").split(" ")[0]),
@@ -387,7 +390,9 @@ def test_the_phones_next_project_draws_its_shell_too(tmp_path):
 
 # --- the building's states (flows.md SCREEN-3 "States"; world-layout REQ-14, EDGE-14, EDGE-22, EDGE-37) ---------------------------------------------
 
-NOT_ACCEPTED = "The project's configuration is not accepted yet. Accept it in the terminal."
+NOT_ACCEPTED = "Accept it in the terminal: copy the command and run it there."
+NOT_ACCEPTED_TITLE = "Configuration not accepted"
+UNREACHABLE_TITLE = "Service unreachable"
 UNREACHABLE = "The service could not be reached. Is it still running?"
 UNKNOWN = "The service has no such project."
 NO_AREA_AGENT = "This project has no area agents in its configuration."
@@ -428,23 +433,35 @@ def test_empty_draws_the_rooms_alone_with_dashed_markers_and_the_sentence_and_no
 
 
 @needs_node
-def test_not_accepted_dims_the_world_last_read_and_draws_the_band_with_the_command_and_copy(tmp_path):
+def test_not_accepted_dims_the_world_last_read_and_draws_the_toast_with_the_command_and_copy(tmp_path):
     f = node(tmp_path, FRAMES)["out"]["s3-c-not-accepted"]
-    assert f["state"] == "not-accepted" and "wb-scr-03-dim" in f["cls"] and "wb-scr-03-banded" in f["cls"]
-    assert f["away"] == ["wb-scr-follow"], "the band stands in the follow bar's place; the world last read stays, dimmed"
+    assert f["state"] == "not-accepted" and "wb-scr-03-dim" in f["cls"] and "wb-scr-03-banded" not in f["cls"], "dimmed, and nothing stands under the top bar"
+    assert f["away"] == [], "the follow bar keeps its place: the notice is no band"
     assert f["worldLabel"] == "Northwind site, the building" and f["art"] >= 2
-    assert not f["band"]["hidden"] and f["band"]["text"].startswith(NOT_ACCEPTED) and f["band"]["code"] == ACCEPT
-    assert f["band"]["buttons"] == [["Copy", "Copy: accept the configuration"]], "Copy alone: no accept control"
-    assert not any("accept" in (text or "").lower() for text, _ in f["band"]["buttons"])
+    assert f["band"]["hidden"] and f["band"]["text"] == "", "no band"
+    t = f["terminal"]
+    assert t["text"].startswith(NOT_ACCEPTED_TITLE + NOT_ACCEPTED) and t["code"] == ACCEPT and t["label"] == NOT_ACCEPTED_TITLE and t["inStack"] and t["last"], "the toast, the last of the stack, the corner's"
+    assert t["buttons"] == [["Copy command", None], ["Dismiss", None]], "Copy command then Dismiss: no accept control"
+    assert not any("accept" in (text or "").lower() for text, _ in t["buttons"])
     assert f["place"]["hidden"]
 
 
 @needs_node
-def test_unreachable_draws_the_band_with_try_again_over_the_world_last_read(tmp_path):
+def test_not_accepted_with_a_drawer_open_stands_the_toast_beside_it(tmp_path):
+    f = node(tmp_path, FRAMES)["out"]["s3-c-not-accepted-drawer"]
+    assert f["state"] == "not-accepted" and "wb-scr-03-dim" in f["cls"] and f["band"]["hidden"]
+    assert f["terminal"]["code"].startswith("python3 /home/demo/openhora/runtime/cli.py accept-config") and f["terminal"]["last"]
+    assert "Ada" in f["text"], "Ada's drawer is open in the frame"
+
+
+@needs_node
+def test_unreachable_draws_the_toast_with_try_again_over_the_world_last_read(tmp_path):
     f = node(tmp_path, FRAMES)["out"]["s3-c-unreachable"]
-    assert f["state"] == "unreachable" and "wb-scr-03-banded" in f["cls"] and "wb-scr-03-dim" not in f["cls"]
-    assert f["away"] == ["wb-scr-follow"] and f["worldLabel"] == "Northwind site, the building" and [a for a, _ in f["figures"]] == ["bruno"]
-    assert not f["band"]["hidden"] and f["band"]["text"] == UNREACHABLE + "Try again" and f["band"]["buttons"] == [["Try again", None]]
+    assert f["state"] == "unreachable" and "wb-scr-03-banded" not in f["cls"] and "wb-scr-03-dim" not in f["cls"]
+    assert f["away"] == [] and f["worldLabel"] == "Northwind site, the building" and [a for a, _ in f["figures"]] == ["bruno"]
+    assert f["band"]["hidden"] and f["band"]["text"] == ""
+    t = f["terminal"]
+    assert t["text"] == UNREACHABLE_TITLE + UNREACHABLE + "Try againDismiss" and t["buttons"] == [["Try again", None], ["Dismiss", None]] and t["last"]
     assert f["place"]["hidden"]
 
 
@@ -479,20 +496,25 @@ import { agentLook } from "@DEMO@/screens-data.js";
 const calls = [];
 const paint = () => ({ w: 4, h: 4, data: new Uint8ClampedArray(64) });
 const handlers = {
-  onRetry: () => calls.push(["retry"]),
+  toasts: { onRetry: () => calls.push(["retry"]), onCloseNotice: (n) => calls.push(["close", n.key]), copy: async (text) => { calls.push(["copy", text]); return true; }, later: () => 0 },
   world: { onRoom: (id) => calls.push(["room", id]), onAgent: (id) => calls.push(["agent", id]) },
-  copy: async (text) => { calls.push(["copy", text]); return true; }, later: () => 0,
 };
+const gone = { key: "unreachable", kind: "unreachable", address: null, retry: true };
+const refused = { key: "not-accepted\nnorthwind-site\n" + ACCEPT_COMMAND, kind: "not-accepted", command: ACCEPT_COMMAND };
+const withNotice = (state, notice) => ({ ...NORTHWIND, state, toasts: { ...NORTHWIND.toasts, items: [], notice } });
 const screen = createScreen({ layout: "desk", backdrop: buildingBackdrop({ world: NORTHWIND.world, paint }), handlers, agentLook });
 const el = screen.el;
-const band = () => el.querySelector(".wb-scr-03-band");
-screen.set({ ...NORTHWIND, state: "unreachable" });
-const retry = Array.from(band().querySelectorAll("button"))[0];
+const toast = () => el.querySelector(".wb-blk-toast-term");
+const press = (word) => Array.from(toast().querySelectorAll("button")).find((b) => b.textContent === word);
+screen.set(withNotice("unreachable", gone));
+const retry = press("Try again");
 retry.click();
-screen.set({ ...NORTHWIND, state: "unreachable" });
-const kept = Array.from(band().querySelectorAll("button"))[0] === retry;
-screen.set({ ...NORTHWIND, state: "not-accepted", command: ACCEPT_COMMAND });
-Array.from(band().querySelectorAll("button"))[0].click();
+screen.set(withNotice("unreachable", gone));
+const kept = press("Try again") === retry;
+const noBand = el.querySelector(".wb-scr-03-band").hidden;
+Array.from(toast().querySelectorAll("button")).pop().click();
+screen.set(withNotice("not-accepted", refused));
+press("Copy command").click();
 await new Promise((r) => setTimeout(r, 0));
 screen.set({ ...NORTHWIND, state: "no-canvas" });
 const place = el.querySelector(".wb-scr-03-state");
@@ -502,20 +524,21 @@ screen.set({ ...NORTHWIND, state: "unknown-project" });
 const unknown = read(el);
 screen.set(NORTHWIND);
 const back = read(el);
-console.log(JSON.stringify({ calls, kept, unknown, back }));
+console.log(JSON.stringify({ calls, kept, noBand, unknown, back, backToast: toast() === null }));
 """
 
 
 @needs_node
 def test_the_states_controls_reach_the_handlers_and_ready_clears_every_state(tmp_path):
     out = node(tmp_path, STATE_CONTROLS)
-    assert ["retry"] in out["calls"], "Try again asks the caller to read the service again"
-    assert out["kept"], "a redraw with the same band keeps Try again, so the focus stays on it"
+    assert ["retry"] in out["calls"], "the toast's Try again asks the caller to read the service again"
+    assert ["close", "unreachable"] in out["calls"], "× tells the caller which notice was closed"
+    assert out["kept"] and out["noBand"], "a redraw with the same notice keeps Try again, so the focus stays on it; no band"
     assert ["copy", "openhora accept-config --project northwind-site"] in out["calls"], "Copy copies the service's command verbatim"
     assert ["agent", "bruno"] in out["calls"] and ["room", "marketing"] in out["calls"], "the twin list in full opens a drawer and a board"
     assert len(out["unknown"]["away"]) == 6
     back = out["back"]
-    assert back["state"] == "ready" and back["away"] == [] and back["band"]["hidden"] and back["place"]["hidden"]
+    assert back["state"] == "ready" and back["away"] == [] and back["band"]["hidden"] and back["place"]["hidden"] and out["backToast"]
     assert not any(c in back["cls"] for c in STATE_CLASSES) and "has-follow" in back["cls"]
     assert back["worldLabel"] == "Northwind site, the building" and [a for a, _ in back["figures"]] == ["bruno"]
 
