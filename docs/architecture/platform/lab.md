@@ -69,6 +69,8 @@ Measurement version 12, measurement floor 6.
 | `measurement_sha256` | text, not shown |
 <!-- /generated -->
 
+`evals/pilots/path-b/` is a pilot outside the measurement fingerprint: it writes no lab evidence and moves no band. It is the one place under `evals/` allowed to reach `runtime/`, through rows of `scripts/tests/test_layer_map.py` that name its own `.py` files one by one, because it drives the runtime in its own process. See [the decision record](../../decisions/2026-12-22-gb2-path-b-pilot.md).
+
 ## Abstractions
 
 **The execution kit.** `evals/execution.py` is the one piece the lab's runner and the runtime share: the container run of one model attempt, without any measuring. The runner loads it by path and binds its names; the runtime's facade loads it and reads only its `__all__`. Replacing the measurement runner (the event runner, the cases, the grading, the evidence) leaves the runtime's execution untouched, and the other way round. It stays outside the fingerprint (decision D1).
