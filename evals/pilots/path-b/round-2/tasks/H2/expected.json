@@ -1,0 +1,67 @@
+{
+ "flow": {
+  "flow": "pb-h2-0",
+  "tasks": [
+   {
+    "depends_on": [],
+    "key": "doc-1",
+    "max_cost_usd": 1.0,
+    "milestone": false,
+    "skill": "design-ux-flows",
+    "text": "Write docs/design/flows.md for this request.",
+    "timeout_seconds": 1800,
+    "title": "Write docs/design/flows.md"
+   },
+   {
+    "depends_on": [],
+    "key": "doc-2",
+    "max_cost_usd": 1.0,
+    "milestone": false,
+    "skill": "product-roadmap",
+    "text": "Write docs/product/roadmap.md for this request.",
+    "timeout_seconds": 1800,
+    "title": "Write docs/product/roadmap.md"
+   }
+  ],
+  "title": "Pilot B pb-h2-0"
+ },
+ "report": {
+  "accept_ignored": [],
+  "accepted": [],
+  "bound_new": [],
+  "closure_sha256": "eff96bbf03be22d643ff1b505ed4ba15ee330d571f67afa1d6d7b94e0536bae9",
+  "dependents": [],
+  "dependents_refused": [],
+  "nodes": [
+   {
+    "area": "design",
+    "key": "doc-1",
+    "milestone": false,
+    "skill": "design-ux-flows",
+    "tag": "named",
+    "writes": [
+     "docs/design/flows.lint.json",
+     "docs/design/flows.md"
+    ]
+   },
+   {
+    "area": "product",
+    "key": "doc-2",
+    "milestone": false,
+    "skill": "product-roadmap",
+    "tag": "named",
+    "writes": [
+     "docs/product/roadmap.lint.json",
+     "docs/product/roadmap.md"
+    ]
+   }
+  ],
+  "predicted_interruptions": 1,
+  "shadowed": [],
+  "skills": [
+   "design-ux-flows",
+   "product-roadmap"
+  ],
+  "slug": "pb-h2-0"
+ }
+}
