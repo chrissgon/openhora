@@ -342,23 +342,33 @@ def test_limit_30_the_documents_service_a_step_kind_is_given_can_only_read_and_s
     assert {name for name in dir(files) if not name.startswith("_")} == {"write", "read"}, "the effect files are written and read, never executed"
 
 
-# What the kind `project-script` may reach in the sources module: the names it uses to check, stage and import a source, and no other.
-PROJECT_SCRIPT_SOURCES = {"SourcesError", "_make_staging", "_workcopy", "check_id", "collect_outputs", "import_version", "inside",
-                          "provider_convert", "public_row", "register"}
+# What the kind `project-script` may reach in the two modules of its row that lead further: in `sources`, the names it uses to check, stage and import a source; in
+# `ops_core` (read as `core`), the project's context and configuration and their error, not the modules it imports (`project_config` holds the resolver).
+PROJECT_SCRIPT_REACH = {"sources": {"SourcesError", "_make_staging", "_workcopy", "check_id", "collect_outputs", "import_version", "inside",
+                                    "provider_convert", "public_row", "register"},
+                        "core": {"OpsError", "_config_of", "context"}}
 
 
-def test_the_project_script_kind_reaches_a_closed_set_of_names_of_the_sources_module():
+def reached_names(source, name):
+    """(the attributes a module's text reads of `name`, the lines that use `name` in any other way: an alias, an argument of getattr)."""
     import ast
-    tree = ast.parse((st.REPO / "runtime" / "step_project_script.py").read_text(encoding="utf-8"))
-    reached = [n for n in ast.walk(tree) if isinstance(n, ast.Attribute) and isinstance(n.value, ast.Name) and n.value.id == "sources"]
-    names = {n.attr for n in reached}
-    assert names == PROJECT_SCRIPT_SOURCES
-    assert not names & {"_lazy", "_provider_env"}, "the provider is reached through ctx.services, never through the sources module"
+    tree = ast.parse(source)
+    reached = [n for n in ast.walk(tree) if isinstance(n, ast.Attribute) and isinstance(n.value, ast.Name) and n.value.id == name]
     bases = {id(n.value) for n in reached}
-    bare = [n.lineno for n in ast.walk(tree) if isinstance(n, ast.Name) and n.id == "sources" and id(n) not in bases]
-    assert bare == [], f"`sources` is used other than as `sources.<name>` (an alias, getattr) on lines {bare}"
-    assert not [n for n in ast.walk(tree) if isinstance(n, ast.ImportFrom) and n.module == "sources"], "no `from sources import`"
-    assert not [a for n in ast.walk(tree) if isinstance(n, ast.Import) for a in n.names if a.name == "sources" and a.asname], "no `import sources as`"
+    return {n.attr for n in reached}, [n.lineno for n in ast.walk(tree) if isinstance(n, ast.Name) and n.id == name and id(n) not in bases]
+
+
+def test_the_project_script_kind_reaches_a_closed_set_of_names_of_the_sources_module_and_of_the_core():
+    import ast
+    text = (st.REPO / "runtime" / "step_project_script.py").read_text(encoding="utf-8")
+    for name, allowed in PROJECT_SCRIPT_REACH.items():
+        assert reached_names(text, name) == (allowed, []), name
+    assert not PROJECT_SCRIPT_REACH["sources"] & {"_lazy", "_provider_env"}, "the provider is reached through ctx.services, never through the sources module"
+    tree = ast.parse(text)
+    assert not [n for n in ast.walk(tree) if isinstance(n, ast.ImportFrom) and n.module in ("sources", "ops_core")], "no `from <module> import`"
+    renamed = {(a.name, a.asname) for n in ast.walk(tree) if isinstance(n, ast.Import) for a in n.names if a.name in ("sources", "ops_core")}
+    assert renamed == {("sources", None), ("ops_core", "core")}, "each is imported once, under the name the sets above are read by"
+    assert reached_names("core.project_config.resolver('x')\ngetattr(core, 'lab')\n", "core") == ({"project_config"}, [2])
 
 
 def names_a_script_service(source):
