@@ -23,7 +23,11 @@ import { dressFor } from "../dress.js";
  * @typedef {import("./chrome.js").ProjectEntry} ProjectEntry
  * @typedef {import("./chrome.js").ProjectReads} ProjectReads
  * @typedef {import("../mount/index.js").ServiceState} ServiceState
+ * @typedef {CityProject & { cols?: number }} CityProjectCols a city project with its building's columns (`cols`, once its agents are read), which the city's plan takes
  */
+
+/** The columns of a building's core (the Reception and the Archive; the control room and the break room): `CORE_COLS` of `office/building/constants.js`, which this pure model does not import (a test holds the two equal). */
+const CORE_COLS = 2;
 
 /** @template T @param {T[] | null | undefined} list @returns {T[]} */
 const listOf = (list) => (Array.isArray(list) ? list : []);
@@ -51,18 +55,23 @@ function waitingOf(entry, own) {
 /**
  * The city's buildings: one per project, in the list's order, named as the list names it (its id when it has no name), with its agents counted and its floors (its area rooms, 1 to 4) when
  * the project is accepted and its agents answered, and its waiting signal when known.
+ * Each also holds `cols`, the building's columns once its agents are read: the core's two plus one for every two area rooms (the Reception left out), at least one,
+ * which is what `planBuilding` counts from the same areas, so `cols * 256` is the interior's width.
  * @param {ProjectEntry[]} projects @param {Record<string, ProjectReads>} [reads]
- * @returns {CityProject[]}
+ * @returns {CityProjectCols[]}
  */
 export function cityProjects(projects, reads = {}) {
   return listOf(projects).map((entry) => {
     const own = reads[entry.id];
-    /** @type {CityProject} */
+    /** @type {CityProjectCols} */
     const project = { id: String(entry.id), name: entry.name || String(entry.id) };
     if (isAccepted(entry, own) && own && own.agents && Array.isArray(own.agents.agents)) {
       project.agents = own.agents.agents.length;
       // the building's floors: one per area room (the Reception left out), as the building counts its rooms, 1 to 4
-      project.floors = Math.max(1, Math.min(4, areasOf(own.agents.agents, own.configRead || null).filter((r) => !r.reception).length));
+      const areas = areasOf(own.agents.agents, own.configRead || null).filter((r) => !r.reception).length;
+      project.floors = Math.max(1, Math.min(4, areas));
+      // the building's columns: `planBuilding`'s count from the same areas
+      project.cols = CORE_COLS + Math.max(1, Math.ceil(areas / 2));
     }
     const waiting = waitingOf(entry, own);
     if (waiting !== undefined) project.waiting = waiting;

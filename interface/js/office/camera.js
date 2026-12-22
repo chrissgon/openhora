@@ -1,6 +1,6 @@
 // @ts-check
 // Ported from habblaud (the repository marmottajr/habblaud on GitHub), commit faa1a01, client/src/world/camera.ts. MIT License, Copyright (c) 2026 Márcio Junior. // validate: allow english-only -- the copyright holder's name
-// Changes: TypeScript types moved into JSDoc, comments translated to English; private fields are plain properties (the camera control reads `anim` and `freeZoom`); ZOOM_MIN and ZOOM_MAX of client/src/world/constants.ts are defined here and TILE is read from ./art/api.js; the zoom levels are the whole steps 1 to 6 only (no half levels, no device-pixel levels).
+// Changes: TypeScript types moved into JSDoc, comments translated to English; private fields are plain properties (the camera control reads `anim` and `freeZoom`); ZOOM_MIN and ZOOM_MAX of client/src/world/constants.ts are defined here and TILE is read from ./art/api.js; the zoom levels are the whole steps 1 to 6 only (no half levels, no device-pixel levels); for a camera built with an explicit set of levels (the city's world) `levels()` returns that set, the clamps use its ends, and, when the set holds a level below 1, snapping and stepping compare in log2, a move interpolates the zoom in log2 and may follow a path of waypoints (a flight of three segments); every camera built without levels is unchanged.
 // MIT License
 //
 // Copyright (c) 2026 Márcio Junior // validate: allow english-only -- the copyright holder's name
@@ -53,8 +53,29 @@ export function overviewFrame(building, viewW, viewH, insets) {
 
 export const ease = (/** @type {number} */ t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 
+/**
+ * The point of a flight's path at a share `k` of its eased progress: x and y linear, the zoom in log2, between the waypoints `{ x, y, zoom, u }` whose
+ * `u` rise from 0 to 1 (new, only for a camera built with levels below 1). Pure.
+ * @param {{ x: number, y: number, zoom: number, u: number }[]} path @param {number} k
+ * @returns {{ x: number, y: number, zoom: number }}
+ */
+export function pathAt(path, k) {
+  let i = 0;
+  while (i < path.length - 2 && k > path[i + 1].u) i++;
+  const a = path[i];
+  const b = path[i + 1];
+  const span = b.u - a.u;
+  const f = span > 0 ? Math.max(0, Math.min(1, (k - a.u) / span)) : 1;
+  return { x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f, zoom: a.zoom * Math.pow(b.zoom / a.zoom, f) };
+}
+
 export class Camera {
-  constructor() {
+  /** @param {readonly number[] | null} [levels] the explicit set of rest levels (the city's world); none: the whole steps 1 to 6 and the phone's 1/2 */
+  constructor(levels = null) {
+    /** @type {number[] | null} */
+    this.given = levels && levels.length ? [...levels].sort((p, q) => p - q) : null;
+    /** Log2 snapping, stepping and moves: only for an explicit set that holds a level below 1 (the building's and the phone's cameras stay linear). */
+    this.log = this.given !== null && this.given[0] < 1;
     this.x = 0;
     this.y = 0;
     this.zoom = 2;
@@ -69,7 +90,7 @@ export class Camera {
     this.follow = null;
     /** Margins covered by the UI (CSS px): framings use only the free area. */
     this.insets = { top: 0, right: 0, bottom: 0, left: 0 };
-    /** @type {{ fx: number, fy: number, fz: number, tx: number, ty: number, tz: number, t0: number, dur: number } | null} */
+    /** @type {{ fx: number, fy: number, fz: number, tx: number, ty: number, tz: number, t0: number, dur: number, log?: boolean, path?: { x: number, y: number, zoom: number, u: number }[] } | null} */
     this.anim = null;
     /** A continuous zoom in progress (pinch); when it ends, it snaps to a sharp level. */
     this.freeZoom = false;
@@ -91,6 +112,7 @@ export class Camera {
    * @returns {number[]}
    */
   levels() {
+    if (this.given) return [...this.given];
     const min = Math.min(this.minZoom, ZOOM_MIN);
     const set = new Set();
     // the whole steps 1 to 6 only: one art pixel is a whole number of CSS pixels at rest (world-layout REQ-7, NFR-7)
@@ -113,6 +135,11 @@ export class Camera {
       return lv[lv.length - 1];
     }
     let best = lv[0];
+    if (this.log) {
+      const lz = Math.log2(Math.max(z, 1e-6));
+      for (const l of lv) if (Math.abs(Math.log2(l) - lz) < Math.abs(Math.log2(best) - lz)) best = l;
+      return best;
+    }
     for (const l of lv) if (Math.abs(l - z) < Math.abs(best - z)) best = l;
     return best;
   }
@@ -122,14 +149,32 @@ export class Camera {
     const lv = this.levels();
     const cur = this.anim ? this.anim.tz : this.zoom;
     let i = 0;
-    for (let k = 0; k < lv.length; k++) if (Math.abs(lv[k] - cur) < Math.abs(lv[i] - cur)) i = k;
+    if (this.log) {
+      const lc = Math.log2(Math.max(cur, 1e-6));
+      for (let k = 0; k < lv.length; k++) if (Math.abs(Math.log2(lv[k]) - lc) < Math.abs(Math.log2(lv[i]) - lc)) i = k;
+    } else {
+      for (let k = 0; k < lv.length; k++) if (Math.abs(lv[k] - cur) < Math.abs(lv[i] - cur)) i = k;
+    }
     return lv[Math.max(0, Math.min(lv.length - 1, i + steps))];
   }
 
-  /** @param {number} x @param {number} y @param {number} zoom @param {number} now @param {number} [dur] */
-  animateTo(x, y, zoom, now, dur = 400) {
-    const tz = Math.max(Math.min(this.minZoom, ZOOM_MIN), Math.min(ZOOM_MAX, zoom));
+  /** The lowest and the highest zoom a move may reach: the explicit set's ends, else the whole steps and the dynamic minimum. @returns {[number, number]} */
+  range() {
+    return this.given ? [this.given[0], this.given[this.given.length - 1]] : [Math.min(this.minZoom, ZOOM_MIN), ZOOM_MAX];
+  }
+
+  /**
+   * @param {number} x @param {number} y @param {number} zoom @param {number} now @param {number} [dur]
+   * @param {{ x: number, y: number, zoom: number, u: number }[] | null} [path] waypoints from the start to the end (only for a log camera): a flight of three segments
+   */
+  animateTo(x, y, zoom, now, dur = 400, path = null) {
+    const [lo, hi] = this.range();
+    const tz = Math.max(lo, Math.min(hi, zoom));
     this.anim = { fx: this.x, fy: this.y, fz: this.zoom, tx: x, ty: y, tz, t0: now, dur };
+    if (this.log) {
+      this.anim.log = true;
+      if (path && path.length > 1) this.anim.path = path.map((p) => ({ ...p }));
+    }
   }
 
   stop() {
@@ -146,7 +191,8 @@ export class Camera {
 
   /** Zoom anchored at a screen point (CSS px). @param {number} newZoom @param {number} sx @param {number} sy @param {number} now @param {boolean} [animate] */
   zoomAt(newZoom, sx, sy, now, animate = true) {
-    const z = Math.max(Math.min(this.minZoom, ZOOM_MIN), Math.min(ZOOM_MAX, newZoom));
+    const [lo, hi] = this.range();
+    const z = Math.max(lo, Math.min(hi, newZoom));
     const wx = this.x + (sx - this.viewW / 2) / this.zoom;
     const wy = this.y + (sy - this.viewH / 2) / this.zoom;
     const nx = wx - (sx - this.viewW / 2) / z;
@@ -175,9 +221,20 @@ export class Camera {
       const a = this.anim;
       const t = Math.min(1, (now - a.t0) / a.dur);
       const k = ease(t);
-      this.zoom = a.fz + (a.tz - a.fz) * k;
-      this.x = a.fx + (a.tx - a.fx) * k;
-      this.y = a.fy + (a.ty - a.fy) * k;
+      if (a.path) {
+        const p = pathAt(a.path, k);
+        this.zoom = p.zoom;
+        this.x = p.x;
+        this.y = p.y;
+      } else if (a.log) {
+        this.zoom = a.fz * Math.pow(a.tz / a.fz, k);
+        this.x = a.fx + (a.tx - a.fx) * k;
+        this.y = a.fy + (a.ty - a.fy) * k;
+      } else {
+        this.zoom = a.fz + (a.tz - a.fz) * k;
+        this.x = a.fx + (a.tx - a.fx) * k;
+        this.y = a.fy + (a.ty - a.fy) * k;
+      }
       if (t >= 1) this.anim = null;
     } else if (followTarget) {
       const k = 1 - Math.exp(-dt * 6);
