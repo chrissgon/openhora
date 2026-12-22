@@ -100,7 +100,7 @@ export function createPhoneShell(handlers) {
   /**
    * `live` and `notLive` are not drawn here: they are the figures the meters (`createPhoneMeters`) draw under their rows when the spend row opens them.
    * @param {{ projects: { id: string, name: string }[], selected: string | null, inbox: { state: "ready" | "loading", count: number }, credentials: import("./spend-model.js").Credential[], listOpen?: boolean, settingsOpen?: boolean,
-   *   inboxOpen?: boolean, live?: { usdPerMin: number, tokPerMin: number } | null, notLive?: number }} model
+   *   inboxOpen?: boolean, title?: string, live?: { usdPerMin: number, tokPerMin: number } | null, notLive?: number }} model
    */
   function set(model) {
     bar.set(model);

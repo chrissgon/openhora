@@ -132,13 +132,14 @@ export function createPhoneBar({ onHelp, onSettings, onNext, onChoose, onAdd, on
   /**
    * `inboxOpen` says whether the inbox stands open in the sheet, so the inbox icon's aria-expanded follows it, as the top bar's does; left out, it is closed.
    * @param {{ projects: { id: string, name: string }[], selected: string | null, inbox: { state: "ready" | "loading", count: number }, listOpen?: boolean, settingsOpen?: boolean,
-   *   inboxOpen?: boolean }} model
+   *   inboxOpen?: boolean, title?: string }} model
    */
   function set(model) {
     projects = model.projects;
     selected = model.selected;
     const current = projects.find((p) => p.id === selected) || projects[0];
-    const word = current ? current.name : "No project";
+    // away from a project the model names the title (the city's: "City"); else the chosen project's name
+    const word = model.title !== undefined && selected === null ? model.title : current ? current.name : "No project";
     name.setAttribute("title", word);
     nameText.textContent = word;
     box.replaceChildren(...projects.map((p, i) => {

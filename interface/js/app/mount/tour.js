@@ -189,7 +189,7 @@ export function mount(first) {
     if (tour) end(false);
     if (frame !== host || !screen) {
       host = frame;
-      screen = createScreen({ frame, handlers });
+      screen = createScreen({ frame, handlers, project: () => ctx.route.project || null });
     }
     ids = names;
     tour = next;

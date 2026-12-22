@@ -67,7 +67,7 @@ const frame = LAYOUT === "phone" ? createPhoneFrame({ backdrop, handlers }) : cr
 let hash = """ + json.dumps(hash_) + r""";
 const ctxOf = (over = {}) => {
   const route = routes.parse(hash);
-  const chrome = chromeOf({ projects: PROJECTS, chosen: route.project, prefs: prefs.values() });
+  const chrome = chromeOf({ projects: PROJECTS, chosen: route.project, city: !route.project, prefs: prefs.values() });
   return {
     route, layout: LAYOUT, reads: null, api, prefs, service: { state: "ready", command: null, message: null }, chrome, panel: null,
     projects: PROJECTS.projects, address: """ + json.dumps(address) + r""", frame, handlers, agentLook: undefined,
@@ -182,6 +182,24 @@ console.log(JSON.stringify({ link: pairLinkOf() ? true : false, text: block().te
 
 
 # --- the mount on the phone ------------------------------------------------------------------------------------------------------------------------
+
+
+@needs_node
+def test_the_settings_layer_draws_the_phone_bar_with_the_city_title_away_from_a_project(tmp_path):
+    # the settings layer draws the shell with the chrome's phone model: whoever draws last, the city's bar says City (CW5b review M1)
+    out = node(tmp_path, mount_prelude("#/city", layout="phone") + r"""
+const title = () => walk(frame.shell.bar.el).find((n) => n.cls && n.cls().includes("wb-blk-pname-text")).textContent;
+const model = ctxOf().chrome.phone.title;
+draw();
+const atFirst = title();
+handlers.phone.onSettings();
+draw();
+const open = title();
+const inProject = (() => { hash = `#/p/${PID}`; draw(); return title(); })();
+console.log(JSON.stringify({ atFirst, open, inProject, model }));
+""")
+    assert out["model"] == "City" and out["atFirst"] == "City" and out["open"] == "City", "the city's bar says City after the settings layer drew it"
+    assert out["inProject"] != "City", "inside a project the bar names the project"
 
 
 @needs_node

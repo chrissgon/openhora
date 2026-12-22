@@ -1446,7 +1446,11 @@ for (const layout of ["desk", "phone"]) {
     i.place(p, 0.6);
     const fp = i.figurePoint(agent, true), rf = i.roomFrame(room.id, true);
     const k = Math.max(p, 0.5) * (p < 0.5 ? p / 0.5 : 1);
-    steps.push({ p, cls: i.el.querySelector(".wb-scr-03-art").children[0].getAttribute("class"), a: i.el.style.props["--wb-int-a"], s: i.el.style.props["--wb-int-s"], inline: [i.el.style.props.opacity, i.el.style.props.scale],
+    // the tour lights the box under the room's tab (CW5b): the tab starts at the room's corner and carries the room's size, in the interior's pixels, so the room
+    // is the tab's own box times the scale below the half zoom; the interior's own room frame must say the same
+    const tab = i.el.querySelector(`[data-room="${room.id}"]`), f = p < 0.5 ? p / 0.5 : 1;
+    const tabBox = { x: Number(String(tab.style.props["--wb-x"]).replace("px", "")) * f, y: Number(String(tab.style.props["--wb-y"]).replace("px", "")) * f, w: tab.roomSize.w * f, h: tab.roomSize.h * f };
+    steps.push({ p, tabBox, frame: rf, cls: i.el.querySelector(".wb-scr-03-art").children[0].getAttribute("class"), a: i.el.style.props["--wb-int-a"], s: i.el.style.props["--wb-int-s"], inline: [i.el.style.props.opacity, i.el.style.props.scale],
       boxW: rf.w / box.w, boxP: fp.x / i.figurePoint(agent).x, k, pick: i.pick(i.el, { x: mid.x * p, y: mid.y * p }, true) });
   }
   const el = i.stage.actors.get(agent).figure.el;
@@ -1535,6 +1539,7 @@ def test_createinterior_draws_alone_with_no_hooks_and_asks_the_camera_through_it
             assert step["a"] == "0.6" and step["s"] == str(1 if p >= 0.5 else p / 0.5) and step["inline"] == [None, None], (layout, p, "custom properties only, no inline opacity or scale")
             assert step["cls"] == {2: "wb-blk-art is-x2", 1: "wb-blk-art is-x1"}.get(p, "wb-blk-art is-xhalf"), (layout, p, "the pieces are drawn at the placed zoom, never below the half zoom, whatever the camera's level says")
             assert abs(step["boxW"] - p) < 1e-9 and abs(step["boxP"] - p) < 1e-9, (layout, p, "the box is footprint times p, in the container's pixels")
+            assert all(abs(step["tabBox"][k] - step["frame"][k]) <= 1.5 for k in "xywh"), (layout, p, "the room's tab starts at the room's corner and carries its size: the box the tour lights is the room's rectangle", step["tabBox"], step["frame"])
             assert step["pick"]["type"] == "room", (layout, p, "a pick in the container's pixels finds the room")
         assert placed["pickAgent"]["type"] == "agent" and placed["pickTwin"] is None and placed["twinIn"] and placed["pickNothing"] is None
     many = out["many"]

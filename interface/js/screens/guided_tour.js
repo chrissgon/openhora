@@ -29,11 +29,12 @@ import { createDesktopFrame, createPhoneFrame, backdropOf } from "./frame.js";
 
 /**
  * Where a finder looks: the frame's element, the top bar (the icon bar on the phone), the panel a route opened (the overlay on a computer, the sheet's
- * content on the phone) and the layout.
- * @typedef {{ el: HTMLElement, bar: HTMLElement | null, panel: HTMLElement | null, desk: boolean }} Scope
+ * content on the phone), the layout and the world: the container of the focused building (`data-project`, CITY-WORLD R3-M8), where the world's finders look, or null when the
+ * route has no project or no container holds it (they then find nothing, so a tour never lands on a neighbouring building).
+ * @typedef {{ el: HTMLElement, bar: HTMLElement | null, panel: HTMLElement | null, desk: boolean, world: HTMLElement | null }} Scope
  */
 
-/** What a finder found: the element, the room or the agent it stands for (the camera moves to it), whether it is of the world, and whether its box takes its descendants'. @typedef {{ el: HTMLElement, room?: string, agent?: string, world: boolean, union?: boolean }} Found */
+/** What a finder found: the element, the room or the agent it stands for (the camera moves to it), whether it is of the world, and whether its box takes its descendants'. @typedef {{ el: HTMLElement, room?: string, agent?: string, world: boolean, union?: boolean, size?: { w: number, h: number } }} Found */
 
 /**
  * The screen's model: the chrome's parts (each drawn by its block's own `set`, those given only) and the tour's step, or null when no tour runs.
@@ -95,6 +96,12 @@ function shows(node, scope) {
   return true;
 }
 
+/** The room a tab belongs to is the box below the tab, of the size the interior put on the tab (a node property: no attribute in the page). @param {HTMLElement | null} tab @returns {{ size?: { w: number, h: number } }} */
+function sizeOf(tab) {
+  const size = tab && /** @type {any} */ (tab).roomSize;
+  return size ? { size } : {};
+}
+
 /** @param {Scope} scope @param {HTMLElement | null | undefined} node @param {Partial<Found>} [more] @returns {Found | null} */
 function found(scope, node, more = {}) {
   return node && shows(node, scope) ? { el: node, world: false, ...more } : null;
@@ -109,8 +116,8 @@ function pick(scope, root, selector, test) {
 const sectionOf = (label) => (scope) => found(scope, pick(scope, scope.panel, "section", (n) => attr(n, "aria-label") === label));
 /** @param {string} room @returns {(scope: Scope) => Found | null} */
 const roomOf = (room) => (scope) => {
-  const node = pick(scope, scope.el, "[data-room]", (n) => attr(n, "data-room") === room);
-  return found(scope, node, { room, world: true });
+  const node = pick(scope, scope.world, "[data-room]", (n) => attr(n, "data-room") === room);
+  return found(scope, node, { room, world: true, ...sizeOf(node) });
 };
 /** @param {string} tab @returns {(scope: Scope) => Found | null} */
 const drawerTab = (tab) => (scope) => {
@@ -127,14 +134,15 @@ export const TARGETS = Object.freeze(/** @type {Record<TargetName, (scope: Scope
   "world.archive": roomOf("place:archive"),
   "world.control": roomOf("place:control"),
   "world.area": (scope) => {
-    const node = pick(scope, scope.el, "[data-room]", (n) => { const room = attr(n, "data-room") || ""; return room !== "reception" && !room.startsWith("place:"); });
-    return found(scope, node, { room: node ? attr(node, "data-room") || undefined : undefined, world: true });
+    const node = pick(scope, scope.world, "[data-room]", (n) => { const room = attr(n, "data-room") || ""; return room !== "reception" && !room.startsWith("place:"); });
+    const room = node ? attr(node, "data-room") || undefined : undefined;
+    return found(scope, node, { room, world: true, ...sizeOf(node) });
   },
   "world.figure": (scope) => {
-    const node = pick(scope, scope.el, "[data-agent]", (n) => attr(n, "data-agent") !== "planning");
+    const node = pick(scope, scope.world, "[data-agent]", (n) => attr(n, "data-agent") !== "planning");
     return found(scope, node, { agent: node ? attr(node, "data-agent") || undefined : undefined, world: true });
   },
-  "world.marker": (scope) => found(scope, pick(scope, scope.el, ".wb-scr-03-marker", () => true), { world: true }),
+  "world.marker": (scope) => found(scope, pick(scope, scope.world, ".wb-scr-03-marker", () => true), { world: true }),
   "channel.details": sectionOf("Details"),
   "channel.senders": sectionOf("Senders"),
   "archive.sources": sectionOf("Sources"),
@@ -155,19 +163,22 @@ export const TARGETS = Object.freeze(/** @type {Record<TargetName, (scope: Scope
 
 /**
  * Where the finders look in a frame. On a computer the bar is the top bar and the panel the frame's overlay; on the phone the bar is the icon bar and the
- * panel the content of the bottom sheet.
+ * panel the content of the bottom sheet. The world is the container of `project`'s building, found by walking the frame's elements and comparing the `data-project` of each in
+ * code (a project's id is never put into a selector), or null with no project or none such.
  * @param {import("./frame.js").Frame} frame
+ * @param {string | null} [project]
  * @returns {Scope}
  */
-export function scopeOf(frame) {
+export function scopeOf(frame, project = null) {
   const desk = !("shell" in frame);
   const el = frame.el;
+  const world = project ? within(el, "[data-project]").find((n) => attr(n, "data-project") === project) || null : null;
   if ("shell" in frame) {
     const bar = within(el, "[role=group]").find((n) => attr(n, "aria-label") === "Icon bar") || null;
     const content = frame.shell.sheet.content();
-    return { el, bar, panel: content ? /** @type {HTMLElement | null} */ (content.el || null) : null, desk };
+    return { el, bar, panel: content ? /** @type {HTMLElement | null} */ (content.el || null) : null, desk, world };
   }
-  return { el, bar: frame.top ? frame.top.el : null, panel: frame.overlay, desk };
+  return { el, bar: frame.top ? frame.top.el : null, panel: frame.overlay, desk, world };
 }
 
 // --- the placement -----------------------------------------------------------------------------------------------------------------------------------
@@ -255,9 +266,10 @@ function browserClock() {
  * the screen builds its own over `backdrop`. `clock` is the animation frames' (the page's, by default); with none the screen takes one measure per `set` and
  * `relayout`, and never calls `onMissing`.
  * @param {{ layout?: import("./frame.js").Layout, backdrop?: import("./frame.js").Backdrop, handlers?: GuidedTourHandlers, agentLook?: import("./frame.js").LookOf,
- *   frame?: import("./frame.js").Frame, clock?: Clock | null }} options
+ *   frame?: import("./frame.js").Frame, clock?: Clock | null, project?: () => string | null }} options
+ * `project` gives the route's project when the world's finders are used: they look in that building's container alone (7.2).
  */
-export function createScreen({ layout = "desk", backdrop, handlers = {}, agentLook, frame: host, clock: given }) {
+export function createScreen({ layout = "desk", backdrop, handlers = {}, agentLook, frame: host, clock: given, project = () => null }) {
   const built = host || (layout === "phone" ? createPhoneFrame({ backdrop: backdropOf(backdrop), handlers, agentLook })
     : createDesktopFrame({ backdrop: backdropOf(backdrop), handlers, agentLook }));
   const phone = "shell" in built;
@@ -290,6 +302,8 @@ export function createScreen({ layout = "desk", backdrop, handlers = {}, agentLo
   /** @type {number | null} */
   let first = null;
   let deadline = 0;
+  /** the frame the target was last seen inside the layer: a world element that stood there and is gone for one frame (the camera changed level and its container is placed a frame later) is not missing */
+  let lastSeen = -Infinity;
   let rebudget = false;
   let still = 0;
   let last = "";
@@ -375,21 +389,26 @@ export function createScreen({ layout = "desk", backdrop, handlers = {}, agentLo
   function measure(ts) {
     const step = wanted;
     if (!step || !running) return true;
-    const scope = scopeOf(frame);
+    const scope = scopeOf(frame, project());
     const target = TARGETS[step.target](scope);
     if (target && !reportedFound) { reportedFound = true; events.onFound(target); }
     let box = null;
     if (target) {
       if (!scrolled && !target.world) { scrolled = true; scrollIn(target.el, scope); }
       box = boxIn(target.el, target.union, target.world ? null : visibleRect(target.el, scope));
+      if (box && target.size) {   // a room: the box under its tab, at the tab's own scale
+        const k = target.el.offsetWidth > 0 ? box.w / target.el.offsetWidth : 1;
+        box = { x: box.x, y: box.y + box.h, w: target.size.w * k, h: target.size.h * k };
+      }
     }
     const L = layerBox();
     const measurable = Boolean(L && box);
     const inside = !measurable || (box !== null && L !== null && box.w > 0 && box.h > 0 && box.x + box.w > 0 && box.x < L.w && box.y + box.h > 0 && box.y < L.h);
     if (!target || !inside) {
-      if (clock && !reportedMissing && ts >= deadline) { reportedMissing = true; events.onMissing(step); }
+      if (clock && !reportedMissing && ts >= deadline && ts >= lastSeen + MISSING_MS) { reportedMissing = true; events.onMissing(step); }
       return false;
     }
+    lastSeen = ts;
     const area = L ? { w: L.w, h: L.h } : { w: 0, h: 0 };
     const obstacles = [];
     if (L && desk && desk.toasts && desk.toasts.el.children.length) {
@@ -465,6 +484,7 @@ export function createScreen({ layout = "desk", backdrop, handlers = {}, agentLo
     if (pending && clock) clock.caf(pending);
     pending = 0;
     first = null;
+    lastSeen = -Infinity;
     el.removeEventListener("keydown", /** @type {any} */ (onKey), true);
     if (life) life.abort();
     life = null;
@@ -503,6 +523,7 @@ export function createScreen({ layout = "desk", backdrop, handlers = {}, agentLo
       reportedMissing = false;
       scrolled = false;
       first = null;
+      lastSeen = -Infinity;
     }
     kick();
   }

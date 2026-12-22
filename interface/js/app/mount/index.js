@@ -159,8 +159,8 @@ const OVERLAY_OF = Object.freeze(/** @type {Partial<Record<import("../routes.js"
 }));
 
 /**
- * The base of a route at a layout: the audit screen; a phone's building routes, which draw the phone layout (SCREEN-26); else the world, which draws the city and
- * every building of it (the phone's city stays the world's, in its phone layout, until CW5b puts the phone's city on the phone base). The editor's route draws the
+ * The base of a route at a layout: the audit screen; every route of a phone, which draws the world in the phone layout (SCREEN-26, CW5b: the city too); else the world on a
+ * computer, which draws the city and every building of it. The editor's route draws the
  * world (the editor is not offered until the layout read works, flows.md SCREEN-3 regions; under 900 px it is never offered, D-13).
  * @param {Route} route
  * @param {Layout} layout
@@ -168,7 +168,6 @@ const OVERLAY_OF = Object.freeze(/** @type {Partial<Record<import("../routes.js"
  */
 export function baseKey(route, layout) {
   if (route.base === "audit") return "audit";
-  if (route.base === "city") return "world";
   return layout === "phone" ? "phone" : "world";
 }
 

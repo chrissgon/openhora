@@ -100,22 +100,22 @@ def stage(tmp_path, start: str, body: str, listing: dict | None = None, pre: str
 
 
 @needs_node
-def test_the_base_of_a_route_is_the_world_on_a_computer_and_the_phone_keeps_its_building(tmp_path):
+def test_the_base_of_a_route_is_the_world_on_a_computer_and_the_phone_base_on_a_phone(tmp_path):
     out = run_node(tmp_path, r"""
 import { baseKey } from "@JS@/app/mount/index.js";
 import * as routes from "@JS@/app/routes.js";
 const keys = (hash) => [baseKey(routes.parse(hash), "desk"), baseKey(routes.parse(hash), "phone")];
 console.log(JSON.stringify({ city: keys("#/city"), root: keys("#/"), building: keys("#/p/a1b2c3d4e5f6"), agent: keys("#/p/a1b2c3d4e5f6/agent/ada"), audit: keys("#/p/a1b2c3d4e5f6/audit") }));
 """)
-    assert out["city"] == ["world", "world"] and out["root"] == ["world", "world"], "the city is the world's, and the phone's city stays on it until the phone base hosts it"
+    assert out["city"] == ["world", "phone"] and out["root"] == ["world", "phone"], "the city is the world's on a computer and the phone base's on a phone (CW5b)"
     assert out["building"] == ["world", "phone"] and out["agent"] == ["world", "phone"], "a building and its overlays are the world's on a computer, the phone base's on a phone"
     assert out["audit"][0] == "audit" and out["audit"][1] == "audit"
 
 
 @needs_node
-def test_the_histories_of_the_camera_and_the_route_on_the_fake_clock(tmp_path):
-    """6.3 (m18): a settle that reads a building pushes it, a settle on another replaces it, one below the building level closes to the city; the inbox keeps its
-    form; a route the person opens flies and writes nothing; a flight the person interrupts and lets go below the building level closes to the city (m2)."""
+def test_the_settles_of_the_camera_push_replace_and_close_the_route_on_the_fake_clock(tmp_path):
+    """6.3 (m18): a settle that reads a building pushes it, a settle on another replaces it, one below the building level closes to the city. (Split from the route's
+    own histories so that neither run nears the node timeout.)"""
     out = stage(tmp_path, "#/city", r"""
 await tick(500);
 const fit = m.camera.stats().zoom;
@@ -126,6 +126,20 @@ await panTo(B); await tick(900);
 out.replace = { log: log.slice(), route: current, focus: m.camera.stats().focus };
 await wheel(720, 450, -1, 5); await tick(900);
 out.close = { log: log.slice(), route: current, zoom: m.camera.stats().zoom, focus: m.camera.stats().focus };
+console.log(JSON.stringify(out));
+""")
+    assert out["fit"] < 1
+    assert out["push"]["log"] == [f"go #/p/{PID}"] and out["push"]["zoom"] >= 1 and out["push"]["focus"] == PID, "a settle in a building pushes its route, once"
+    assert out["replace"]["log"][1:] == [f"replace #/p/{SECOND}"] and out["replace"]["focus"] == SECOND, "a settle in another building replaces the entry"
+    assert out["close"]["log"][2:] == ["close #/city"] and out["close"]["zoom"] < 1 and out["close"]["focus"] is None, "below the building level the route closes to the city"
+
+
+@needs_node
+def test_a_route_the_person_opens_flies_and_writes_nothing_and_an_interrupted_flight_closes_to_the_city(tmp_path):
+    """6.3 (m18, m2): a route the person opens flies and writes nothing; a flight the person interrupts and lets go below the building level closes to the city."""
+    out = stage(tmp_path, "#/city", r"""
+await tick(500);
+const out = {};
 // the route's own: a link flies and writes nothing
 log.length = 0;
 current = `#/p/${A}`; await tick(1500);
@@ -141,11 +155,6 @@ await wheel(720, 450, -1, 6); await tick(1200);
 out.interrupted = { log: log.slice(), route: current, zoom: m.camera.stats().zoom };
 console.log(JSON.stringify(out));
 """)
-    print(out)
-    assert out["fit"] < 1
-    assert out["push"]["log"] == [f"go #/p/{PID}"] and out["push"]["zoom"] >= 1 and out["push"]["focus"] == PID, "a settle in a building pushes its route, once"
-    assert out["replace"]["log"][1:] == [f"replace #/p/{SECOND}"] and out["replace"]["focus"] == SECOND, "a settle in another building replaces the entry"
-    assert out["close"]["log"][2:] == ["close #/city"] and out["close"]["zoom"] < 1 and out["close"]["focus"] is None, "below the building level the route closes to the city"
     assert out["link"] == {"log": [], "zoom": out["link"]["zoom"], "focus": PID} and out["link"]["zoom"] >= 1, "a route the person opens flies and writes no route"
     assert out["link2"]["log"] == [] and out["link2"]["focus"] == SECOND and out["city"]["log"] == [] and out["city"]["zoom"] < 1 and out["city"]["focus"] is None
     assert out["interrupted"]["log"] == ["close #/city"] and out["interrupted"]["route"] == "#/city", "an interrupted flight let go below the building level closes to the city (m2)"

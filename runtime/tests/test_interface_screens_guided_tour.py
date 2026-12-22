@@ -280,7 +280,7 @@ import { paintBuilding } from "@DEMO@/screen-building_view.js";
 import { CHROME, dressDesk, dressPhone, agentLook } from "@DEMO@/screens-data.js";
 const backdrop = (layout) => { const n = document.createElement("div"); n.setAttribute("class", `ground is-${layout}`); return n; };
 const names = """ + json.dumps(NAMES) + r""";
-const found = (frame) => { const scope = scopeOf(frame); return Object.fromEntries(names.map((n) => { const f = TARGETS[n](scope); return [n, f ? [f.el.tagName, f.world, f.room || null, f.agent || null] : null]; })); };
+const found = (frame, project = null) => { const scope = scopeOf(frame, project); return Object.fromEntries(names.map((n) => { const f = TARGETS[n](scope); return [n, f ? [f.el.tagName, f.world, f.room || null, f.agent || null] : null]; })); };
 const only = (map, keys) => Object.fromEntries(keys.map((k) => [k, map[k]]));
 const out = {};
 for (const layout of ["desk", "phone"]) {
@@ -303,6 +303,9 @@ for (const layout of ["desk", "phone"]) {
   const empty = buildingView({ layout, backdrop: buildingBackdrop({ world: EMPTY_WORLD, paint: paintBuilding }), agentLook });
   empty.set(STATES.find((s) => s[0] === "s3-c-empty")[2]);
   if (layout === "phone") building.frame.open("list");
+  // the world finders look in the container of the route's project (R3-M8): the board's building stands in one
+  building.frame.world.setAttribute("data-project", "p1");
+  empty.frame.world.setAttribute("data-project", "p1");
   out[layout] = {
     channel: only(found(channel.frame), ["channel.details", "channel.senders", "archive.sources"]),
     connections: only(found(connections.frame), ["control.classes", "control.phones", "control.pair", "control.holders", "channel.details"]),
@@ -312,8 +315,8 @@ for (const layout of ["desk", "phone"]) {
     profile: only(found(profile.frame), ["drawer.tab-profile", "drawer.tab-settings", "drawer.profile", "drawer.autonomy", "drawer.chains"]),
     settings: only(found(settings.frame), ["drawer.tab-profile", "drawer.tab-settings", "drawer.profile", "drawer.autonomy", "drawer.chains"]),
     chrome: only(found(building.frame), ["top.inbox", "top.project", "list.card"]),
-    building: only(found(building.frame), ["world.reception", "world.area", "world.figure", "world.archive", "world.control", "world.marker"]),
-    empty: only(found(empty.frame), ["world.area", "world.figure", "world.marker"]),
+    building: only(found(building.frame, "p1"), ["world.reception", "world.area", "world.figure", "world.archive", "world.control", "world.marker"]),
+    empty: only(found(empty.frame, "p1"), ["world.area", "world.figure", "world.marker"]),
   };
 }
 console.log(JSON.stringify(out));
@@ -339,6 +342,52 @@ def test_each_named_target_is_found_on_the_real_screens_that_draw_it(tmp_path):
                                  "world.figure": ["DIV", True, None, "bruno"], "world.archive": ["DIV", True, "place:archive", None],
                                  "world.control": ["DIV", True, "place:control", None], "world.marker": None}
         assert o["empty"]["world.marker"] == ["SPAN", True, None, None] and o["empty"]["world.figure"] is None, f"{layout}: with no area agent the marker is lit"
+
+
+TWO_BUILDINGS = r"""
+import "@FAKE@";
+import { TARGETS, scopeOf } from "@JS@/screens/guided_tour.js";
+import { createScreen as buildingView } from "@JS@/screens/building_view.js";
+import { agentLook } from "@DEMO@/screens-data.js";
+// two building containers in the frame, B's ahead of A's in the document, each with a Reception, an area's room, the Archive and an agent; a label that carries a project's id too
+const container = (id, extra = "") => {
+  const box = document.createElement("div");
+  box.setAttribute("class", "wb-scr-02-bld"); box.setAttribute("data-project", id);
+  for (const room of ["reception", "marketing", "place:archive", "place:control"]) { const r = document.createElement("div"); r.setAttribute("data-room", room); r.setAttribute("data-owner", id); box.append(r); r.roomSize = { w: 100, h: 50 }; }
+  const a = document.createElement("div"); a.setAttribute("data-agent", `${id}-agent`); a.setAttribute("data-owner", id); box.append(a);
+  return box;
+};
+const out = {};
+for (const layout of ["desk", "phone"]) {
+  const holder = document.createElement("div");
+  const first = container("B"), second = container("A");
+  const label = document.createElement("div"); label.setAttribute("class", "wb-scr-02-blabel"); label.setAttribute("data-project", "A");
+  holder.append(first, second, label);
+  const screen = buildingView({ layout, backdrop: () => holder, agentLook });
+  const frame = screen.frame;
+  const of = (project) => { const scope = scopeOf(frame, project); return Object.fromEntries(["world.reception", "world.area", "world.figure", "world.archive", "world.control", "world.marker"].map((n) => {
+    const f = TARGETS[n](scope); return [n, f ? [f.room || null, f.agent || null, f.el.getAttribute("data-owner"), f.size ? "size" : null] : null]; })); };
+  // A's interior is asleep: its wrapper is hidden, and nothing of it is found
+  const wrapper = document.createElement("div"); wrapper.setAttribute("hidden", "");
+  const sleeper = container("C"); wrapper.append(...Array.from(sleeper.children)); sleeper.append(wrapper); holder.append(sleeper);
+  out[layout] = { a: of("A"), b: of("B"), none: of(null), unknown: of("Z"), asleep: of("C") };
+}
+console.log(JSON.stringify(out));
+"""
+
+
+@needs_node
+def test_the_worlds_finders_look_in_the_focused_buildings_container_only(tmp_path):
+    out = node(tmp_path, TWO_BUILDINGS)
+    for layout in ("desk", "phone"):
+        o = out[layout]
+        assert o["a"] == {"world.reception": ["reception", None, "A", "size"], "world.area": ["marketing", None, "A", "size"], "world.figure": [None, "A-agent", "A", None],
+                          "world.archive": ["place:archive", None, "A", "size"], "world.control": ["place:control", None, "A", "size"], "world.marker": None}, \
+            f"{layout}: with B's container ahead of A's in the document and the project A, every finder finds A's element, never B's (R3-M8); a room carries its own size, so the tour lights the room and not its tab"
+        assert o["b"]["world.figure"] == [None, "B-agent", "B", None] and o["b"]["world.reception"][2] == "B", f"{layout}: and the project B finds B's"
+        assert all(v is None for v in o["none"].values()), f"{layout}: with no project the world finders find nothing"
+        assert all(v is None for v in o["unknown"].values()), f"{layout}: nor for a project no container holds"
+        assert all(v is None for v in o["asleep"].values()), f"{layout}: a building whose interior wrapper is hidden shows nothing to light"
 
 
 HIDDEN = r"""

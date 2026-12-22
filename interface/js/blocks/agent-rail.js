@@ -257,7 +257,8 @@ export function createAgentRail({ onOpen, agentHref, taskHref, agentLook, layout
    */
   function set({ project, agents, accepted = true, statesRead = true, selected = null }) {
     model = { agents: agents ? agents.slice() : [], accepted, statesRead, selected };
-    rail.setAttribute("aria-label", railName(project));
+    if (project) rail.setAttribute("aria-label", railName(project));   // away from a project there is no row to name: no empty "Agents of " region
+    else rail.removeAttribute("aria-label");
     if (!model.agents.length) {
       hideCard();
       el.hidden = true;

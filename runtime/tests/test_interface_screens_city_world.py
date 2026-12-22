@@ -613,6 +613,71 @@ console.log(JSON.stringify({ n: labels.length, of: plan.buildings.length, covere
 
 
 @needs_node
+def test_a_building_cut_by_the_screens_edge_keeps_a_readable_label_inside_the_edge_on_the_phone(tmp_path):
+    out = node(tmp_path, RIG + r"""
+import { cityProjects, planOf, decorOf, facadesOf } from "@JS@/app/models/city.js";
+const entries = Array.from({ length: 4 }, (_, i) => ({ id: `project-${i}`, name: i === 0 ? "A project with a very long name indeed" : `Shop ${i}`, config: { accepted: true } }));
+const list = cityProjects(entries, {});
+const plan = planOf(list);
+const base = worldView("fit", "phone").model;
+const model = { ...base, projects: list, plan, decor: decorOf(plan, null), facades: facadesOf(plan, list, {}), interiors: {} };
+const meets = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+const rows = [];
+for (const dx of [-700, -500, -300, -100, 0, 100, 300, 500, 700]) {
+  const w = createWorld({ layout: "phone", painter, service, clock, dpr: () => 1, glass: paintPlan.glass, given: { zoom: 1 / 4, ox: 195 + dx, oy: 380 }, measure: measureOf("phone") });
+  w.set(model);
+  await run(12, 16, 3);
+  const cam = w.control.camera;
+  const z = cam.zoom;
+  const view = { x: 0, y: 0, w: cam.viewW, h: cam.viewH };
+  const feet = Object.fromEntries(plan.buildings.map((f) => [f.id, { x: (f.x - cam.x) * z + cam.viewW / 2, y: (f.y - cam.y) * z + cam.viewH / 2, w: f.w * z, h: f.h * z }]));
+  const labels = Object.fromEntries(all(w.el, ".wb-blk-wp-blabel").map((n) => [n.attrs["data-project"], { cx: Number(n.style.props["--wb-x"].replace("px", "")), max: Number(n.style.props["max-width"].replace("px", "")) }]));
+  for (const f of plan.buildings) {
+    const foot = feet[f.id];
+    if (!meets(foot, view)) { if (labels[f.id]) rows.push({ bad: "off", id: f.id }); continue; }
+    const cut = foot.x < 0 || foot.x + foot.w > cam.viewW;
+    const l = labels[f.id];
+    rows.push({ dx, id: f.id, cut, label: Boolean(l), inside: l ? l.cx - l.max / 2 >= 0 && l.cx + l.max / 2 <= cam.viewW : null, width: l ? l.max : null });
+  }
+  w.dispose();
+}
+console.log(JSON.stringify({ rows, view: PHONE_MEASURE.w }));
+""")
+    rows = out["rows"]
+    assert not [r for r in rows if r.get("bad")], "a building wholly off the screen has no label"
+    cut = [r for r in rows if r.get("cut") and r["label"]]
+    assert cut, "a building cut by the screen's edge keeps its label (the camera was moved across the plan to find one)"
+    assert all(r["inside"] for r in rows if r.get("label")), "every label stands wholly inside the screen's edges"
+    assert all(r["width"] >= 72 or r["width"] <= out["view"] for r in cut), "and is wide enough to read, or as wide as the screen allows"
+
+
+@needs_node
+def test_each_rooms_tab_carries_the_rooms_size_at_two_zooms_in_every_mounted_building(tmp_path):
+    # the tour lights the box under the tab (the tab hangs above the room's top edge) at this size, in the interior's pixels, so it follows the zoom
+    out = node(tmp_path, RIG + r"""
+const rows = [];
+for (const zoom of [1, 2]) {
+  const { world } = await make("s3-c-world", { zoom });
+  for (const int of ints(world).filter((n) => !n.hidden)) {
+    const project = int.parentElement.attrs["data-project"];
+    for (const tab of all(int, "[data-room]")) rows.push({ zoom, project, room: tab.attrs["data-room"], size: tab.roomSize || null });
+  }
+}
+console.log(JSON.stringify(rows));
+""")
+    assert {r["zoom"] for r in out} == {1, 2}
+    sized = [r for r in out if r["size"]]
+    assert sized, "rooms carry their size"
+    by = {(r["project"], r["room"], r["zoom"]): r["size"] for r in sized}
+    pairs = [(k, v) for k, v in by.items() if k[2] == 1 and (k[0], k[1], 2) in by]
+    assert pairs, "the same room is read at both zooms"
+    for (project, room, _), one in pairs:
+        two = by[(project, room, 2)]
+        assert one["w"] > 0 and one["h"] > 0
+        assert abs(two["w"] - 2 * one["w"]) <= 2 and abs(two["h"] - 2 * one["h"]) <= 2, f"{project}/{room}: the size follows the zoom"
+
+
+@needs_node
 def test_the_facades_are_tinted_with_the_ambient_colour_with_the_lit_windows_cut_out_and_glow_on_the_pavement(tmp_path):
     out = node(tmp_path, RIG + r"""
 const log = [];

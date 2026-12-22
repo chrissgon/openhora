@@ -226,9 +226,9 @@ console.log(JSON.stringify({
   dress: Object.fromEntries(Object.entries(drawn).map(([id, f]) => [id, f.el.querySelector(".wb-scr-02-city").attrs["data-dress"] || null])),
 }));
 """)
-    assert sorted(out["ids"]) == sorted(out["registered"]) and len(out["ids"]) == 20
+    assert sorted(out["ids"]) == sorted(out["registered"]) and len(out["ids"]) == 24
     for wanted in ("s2-c", "s2-p", "s2-c-christmas", "s2-c-carnival", "s2-c-fit", "s2-c-1-16", "s2-c-1-8", "s2-c-half", "s2-c-fade", "s3-c-world", "s3-c-night", "s2-c-night",
-                   "s2-c-dress-christmas", "s2-c-dress-winter"):
+                   "s2-p-city", "s3-p-world", "s2-p-fade", "s2-p-375", "s2-c-dress-christmas", "s2-c-dress-winter"):
         assert wanted in out["ids"], wanted
     assert out["captions"]["s2-c"] == "1440 px, default" and out["captions"]["s2-p"] == "390 px, default (phone layout of SCREEN-26)"
     assert out["captions"]["s2-c-christmas"] == "1440 px · Christmas" and out["captions"]["s2-c-carnival"] == "1440 px · Carnival"

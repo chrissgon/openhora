@@ -1,6 +1,6 @@
 // @ts-check
 // The mount of the world base (CITY-WORLD 7.2, CW5a): the city and every building are one world with one camera, so one mount draws `#/`, `#/inbox` and every
-// route of a project on a computer (the phone's building routes keep their own base until CW5b; the phone's city stays this mount's, in the city's phone layout).
+// route of a project on a computer; the phone base (`mount/phone.js`) is this same mount with the phone layout's screen (`mountWith`, CW5b).
 // It draws the screen with the chrome the shell gives (`ctx.chrome`) and the city's model (`models/city.js`): one building per project of the list, the state the
 // shell worked out from the reads (loading, empty, unreachable, not accepted, an unknown project) or the canvas not available, and what the twin list says of each
 // building. It reads each accepted project's agents and configuration (the Footprint) for as long as the world is shown, holds the full reads of each interior the
@@ -13,7 +13,6 @@
 
 import { h } from "../../dom.js";
 import { createScreen as createBuildingScreen } from "../../screens/building_view.js";
-import { createScreen as createCityScreen } from "../../screens/city_view.js";
 import { createStore, createWorld } from "../../screens/city_view-world.js";
 import { modalOpen } from "../../blocks/world-input.js";
 import { agentLook, roomHash } from "../world.js";
@@ -188,8 +187,45 @@ function paintOf() {
 /** The route as the page names it, for telling a move to another route from a draw of the same one. @param {MountContext} ctx */
 const routeKey = (ctx) => JSON.stringify(ctx.route);
 
+/**
+ * What a layout adds to the world mount (CW5b): its screen, the handlers that screen's blocks call, how a draw of the model reaches that screen, and what a draw depends on besides
+ * the model. The desk's is below; the phone base's is in `mount/phone.js`.
+ * @typedef {{
+ *   screen: (el: HTMLElement, handlers: any, look: any) => { el: HTMLElement, frame: any, set: (model: any) => void },
+ *   handlers?: Record<string, unknown>, key?: () => string, update?: (next: MountContext) => void, extra?: Record<string, unknown>,
+ *   draw: (given: { screen: any, next: MountContext, model: CityModel, state: BuildingState, place: "city" | "building", route: MountContext["route"],
+ *     footprint: Record<string, ProjectReads>, refusedAt: string | null, own: { world: any } | null, el: HTMLElement }) => void,
+ * }} Host
+ * @typedef {{ world: () => ReturnType<typeof createWorld>, ctx: () => MountContext }} HostLink
+ */
+
+/** The desk's screen: the building view's frame around the world, drawing the model as the states of 7.5 say. @param {MountContext} _first @param {HostLink} _link @returns {Host} */
+function deskHost(_first, _link) {
+  return {
+    screen: (el, handlers, look) => createBuildingScreen({ layout: "desk", backdrop: () => el, handlers, agentLook: look }),
+    draw({ screen, next, model, state, place, refusedAt, own }) {
+      const chrome = next.chrome;
+      screen.set(/** @type {BuildingModel} */ ({
+        top: chrome.top, list: chrome.list, follow: chrome.follow, rail: chrome.rail, toasts: place === "city" ? { ...chrome.toasts, items: [] } : chrome.toasts, controls: chrome.controls, panel: next.panel, phone: chrome.phone,
+        state, place, ...(own ? { world: own.world } : {}),
+        city: { projects: refusedAt ? model.projects.filter((p) => p.id !== refusedAt) : model.projects, ...(model.startCommand ? { startCommand: model.startCommand } : {}) },
+      }));
+    },
+  };
+}
+
 /** @type {import("./index.js").Mount} */
 export function mount(first) {
+  return mountWith(first, deskHost);
+}
+
+/**
+ * The world base's mount for a layout's host (the desk's, or the phone base's): the reads, the interiors, the route and the camera tied to each other (6.3), and the draw
+ * of the model, which the host's screen takes.
+ * @param {MountContext} first @param {(first: MountContext, link: HostLink) => Host} makeHost
+ * @returns {ReturnType<import("./index.js").Mount>}
+ */
+export function mountWith(first, makeHost) {
   /** @type {MountContext} */
   let ctx = first;
   const { painter, service } = paintOf();
@@ -209,7 +245,6 @@ export function mount(first) {
   let seen = false;
   let wasPinned = false;
   let fitted = false;
-  const phone = first.layout === "phone";
 
   /** Whether a project's agents answer holds the agent. @param {string} id @param {string} agent */
   const hasAgentIn = (id, agent) => {
@@ -235,6 +270,9 @@ export function mount(first) {
   };
   const dpr = () => (typeof window !== "undefined" && window.devicePixelRatio) || 1;
 
+  /** @type {ReturnType<typeof createWorld>} */
+  let world;
+  const host = makeHost(first, { world: () => world, ctx: () => ctx });
   const handlers = {
     ...first.handlers, onOpen: hooks.onOpen,
     controls: { ...(first.handlers && first.handlers.controls), onZoomIn: () => world.zoomBy(1), onZoomOut: () => world.zoomBy(-1), onFit: () => world.fit() },
@@ -243,28 +281,13 @@ export function mount(first) {
       onRoom: (/** @type {string} */ room) => { if (ctx.route.project) world.showRoom(ctx.route.project, room); },
       onStep: (/** @type {{ room: string }} */ step) => { if (ctx.route.project) world.showRoom(ctx.route.project, step.room); },
     },
+    ...host.handlers,
   };
 
-  /** the city's element of the desk: the world and the twin list of the projects, the screen's backdrop @type {HTMLElement | null} */
-  let cityEl = null;
-  /** @type {ReturnType<typeof createWorld>} */
-  let world;
-  /** @type {{ el: HTMLElement, frame: any, set: (model: any) => void }} */
-  let screen;
-  if (phone) {
-    // the phone's city keeps the city's phone layout until the phone base hosts the world (CW5b)
-    const made0 = createCityScreen({
-      layout: "phone", backdrop: () => h("div"), handlers: { ...handlers, world: hooks }, agentLook: first.agentLook || agentLook,
-      painter, service, dpr, glass: paintPlan.glass, cityRest: rest, view: { store },
-    });
-    world = made0.city.world;
-    screen = made0;
-  } else {
-    world = createWorld({ layout: first.layout, hooks, painter, service, dpr, glass: paintPlan.glass, cityRest: rest, store, ...(first.clock ? { clock: first.clock } : {}) });
-    const el = h("div", { class: `wb-scr-02-city is-${first.layout}`, "data-state": "ready" }, world.el, world.twinPlace);
-    cityEl = el;
-    screen = createBuildingScreen({ layout: "desk", backdrop: () => el, handlers, agentLook: first.agentLook || agentLook });
-  }
+  world = createWorld({ layout: first.layout, hooks, painter, service, dpr, glass: paintPlan.glass, cityRest: rest, store, ...(first.clock ? { clock: first.clock } : {}) });
+  /** the city's element: the world and the twin list of the projects, the screen's backdrop */
+  const cityEl = h("div", { class: `wb-scr-02-city is-${first.layout}`, "data-state": "ready" }, world.el, world.twinPlace);
+  const screen = host.screen(cityEl, handlers, first.agentLook || agentLook);
   world.setMeasure(() => (screen.frame && screen.frame.measure ? screen.frame.measure(world.el) : null));
   const canvas = canvasWorks();
   /** @type {Map<string, ReadHandle>} the agents read of each accepted project */
@@ -472,6 +495,7 @@ export function mount(first) {
   /** @param {MountContext} next */
   function update(next) {
     ctx = next;
+    if (host.update) host.update(next);
     hold(next);
     holdInteriors(next);
     const read = (clock && clock.state().loaded && clock.state().value) || browserClock();
@@ -490,40 +514,29 @@ export function mount(first) {
     const key = JSON.stringify({
       ...model, plan: model.plan ? model.plan.key : null, decor: model.decor ? model.decor.length : 0,
       interiors: Object.fromEntries(Object.entries(model.interiors || {}).map(([id, e]) => [id, `${e.key}|${e.ahead ? 1 : 0}`])),
-      place, state, follow: next.chrome.follow, rail: next.chrome.rail,
+      place, state, follow: next.chrome.follow, rail: next.chrome.rail, host: host.key ? host.key() : "",
     });
     if (key !== drawn) {
       drawn = key;
-      if (phone) {
-        screen.set(model);
-      } else {
-        const showing = model.state === "ready" || model.state === "unreachable";
-        if (cityEl) {
-          cityEl.setAttribute("data-state", model.state);
-          if (model.dress) cityEl.setAttribute("data-dress", model.dress); else cityEl.removeAttribute("data-dress");
-        }
-        world.set({
-          plan: showing && model.plan ? model.plan : null, decor: model.decor || [], dress: model.dress || null, facades: model.facades || {}, interiors: model.interiors || {},
-          projects: model.projects, ...(model.light ? { light: model.light } : {}),
-        });
-        world.twinPlace.hidden = !showing;
-        const chrome = next.chrome;
-        // the canvas refused at a building: its twin lists the focused building's rooms and agents, and the other projects follow
-        const refusedAt = place === "building" && state === "no-canvas" ? route.project : null;
-        const refusedEntry = refusedAt ? next.projects.find((p) => p.id === refusedAt) : null;
-        const own = refusedAt && refusedEntry ? interiorOf({ entry: refusedEntry, reads: footprint[refusedAt] || null,
-          setting: settingOf(next), seasons: next.prefs.values().seasons !== false, daylight: next.prefs.values().daylight, fallbackClock: browserClock() }) : null;
-        screen.set(/** @type {BuildingModel} */ ({
-          top: chrome.top, list: chrome.list, follow: chrome.follow, rail: chrome.rail, toasts: place === "city" ? { ...chrome.toasts, items: [] } : chrome.toasts, controls: chrome.controls, panel: next.panel, phone: chrome.phone,
-          state, place, ...(own ? { world: own.world } : {}),
-          city: { projects: refusedAt ? model.projects.filter((p) => p.id !== refusedAt) : model.projects, ...(model.startCommand ? { startCommand: model.startCommand } : {}) },
-        }));
-      }
+      const showing = model.state === "ready" || model.state === "unreachable";
+      cityEl.setAttribute("data-state", model.state);
+      if (model.dress) cityEl.setAttribute("data-dress", model.dress); else cityEl.removeAttribute("data-dress");
+      world.set({
+        plan: showing && model.plan ? model.plan : null, decor: model.decor || [], dress: model.dress || null, facades: model.facades || {}, interiors: model.interiors || {},
+        projects: model.projects, ...(model.light ? { light: model.light } : {}),
+      });
+      world.twinPlace.hidden = !showing;
+      // the canvas refused at a building: its twin lists the focused building's rooms and agents, and the other projects follow
+      const refusedAt = place === "building" && state === "no-canvas" ? route.project : null;
+      const refusedEntry = refusedAt ? next.projects.find((p) => p.id === refusedAt) : null;
+      const own = refusedAt && refusedEntry ? interiorOf({ entry: refusedEntry, reads: footprint[refusedAt] || null,
+        setting: settingOf(next), seasons: next.prefs.values().seasons !== false, daylight: next.prefs.values().daylight, fallbackClock: browserClock() }) : null;
+      host.draw({ screen, next, model, state, place, route, footprint, refusedAt, own, el: cityEl });
       world.reframe();
     }
     const dim = state === "not-accepted" ? route.project : null;
     world.setDim(dim);
-    if (cityEl) { if (dim) cityEl.setAttribute("data-dim", dim); else cityEl.removeAttribute("data-dim"); }
+    if (dim) cityEl.setAttribute("data-dim", dim); else cityEl.removeAttribute("data-dim");
     sync(next);
   }
 
@@ -542,6 +555,7 @@ export function mount(first) {
   }
 
   return {
+    ...host.extra,
     el: screen.el, frame: screen.frame, update, dispose,
     pulse: () => world.pulse(),
     layers: () => (world.followingKey() !== null ? [{ kind: "follow" }] : []),

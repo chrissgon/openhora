@@ -106,7 +106,7 @@ function ctxOf(hash, { service = READY, projects = FIX.projects.projects, layout
     for (const read of ["status", "agents", "pending", "costs"]) { const s = STATES[`${p.id}|${read}`]; if (s && s.loaded && s.value) r[read] = s.value; if (s && s.error && s.error.status === 412) r.notAccepted = true; }
     own[p.id] = r;
   }
-  const chrome = chromeOf({ projects: { projects }, reads: own, chosen: route.project, prefs: prefs.values() });
+  const chrome = chromeOf({ projects: { projects }, reads: own, chosen: route.project, city: !route.project, prefs: prefs.values() });
   return { route, layout, reads, api, prefs, service, chrome, panel: CLOSED, projects, address: "127.0.0.1:8765", frame: null, handlers: {},
     agentLook: undefined, go: (h) => goes.push(h), replace: (h) => goes.push(`replace ${h}`), close() {}, reload: () => { reloads += 1; }, can: () => false };
 }
