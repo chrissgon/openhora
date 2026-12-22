@@ -117,7 +117,7 @@ def test_the_routers_run_says_it_from_the_request(tree, requested, expected):
 
 @pytest.mark.parametrize("refusal", [lambda: ops_core.OpsError("the row cannot be read", 1), lambda: KeyError("task_id"),
                                      lambda: sqlite3.OperationalError("database is locked")])
-def test_a_row_that_cannot_be_read_records_the_use_without_the_flag_and_the_run_goes_on(tree, monkeypatch, refusal):
+def test_a_row_that_cannot_be_read_records_the_use_without_the_flag_and_the_run_goes_on(tree, monkeypatch, capsys, refusal):
     real = ops_core._stored
 
     def stored(ctx, function, *args, **kwargs):
@@ -130,6 +130,7 @@ def test_a_row_that_cannot_be_read_records_the_use_without_the_flag_and_the_run_
     assert (out["status"], out["use"]) == ("ok", "0a1b2c3d")
     [line] = recorded(tree)
     assert language_set_of(line) is None
+    assert f"could not be read: {type(refusal()).__name__}" in capsys.readouterr().err
 
 
 def test_a_use_that_cannot_be_recorded_does_not_stop_the_run(tree, capsys):

@@ -138,7 +138,7 @@ characters of the file's sha256. Its lines have closed keys and no free text:
   {"record": "use"|"verdict", "skill", "version", "content_sha256", "model" (a listed id or "unknown"), "adapter"
    (an adapter's folder name or "unknown"), "use" (8 hex), "week" (YYYY-Www)[, "score": 1|0.5|0 and "judge":
    "user"|"check", for a verdict][, "language_set": true|false]}
-"language_set" says that a language was chosen for the use (by the request or the project's `language` key: true) or that
+"language_set" says that a language was chosen for the use (by the task or request, or the project's `language` key: true) or that
 the default applied (false); absent is unknown. It moves no score, band, cause, gate or signal. A line that gives one key
 twice is refused.
 Every line carries the content hash the skill's version file gives for its version. `evidence` validates these

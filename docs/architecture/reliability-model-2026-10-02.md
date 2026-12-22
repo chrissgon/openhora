@@ -296,7 +296,7 @@ Field evidence is recorded from the first day and shown. It decides no band upwa
 | `adapter` | an adapter's folder name, or `unknown` |
 | `use` | 8 random hexadecimal characters: links a verdict to its use, and nothing to a person or a project |
 | `week` | `YYYY-Www`: the week, not the day, so that a contributed file does not publish when a person used each skill (MM2) |
-| `language_set` | optional, `true` or `false`: a language was chosen for the use (by the request or the project's `language` key), or the default `en` applied; never the language. Absent is unknown |
+| `language_set` | optional, `true` or `false`: a language was chosen for the use (by the run's task or request, or the project's `language` key), or the default `en` applied; never the language. Absent is unknown |
 | `score`, `judge` | verdict lines only: 1, 0.5 or 0; `user` or `check` |
 
 **The recorder.** `scripts/evidence.py`, flags only, no prompts:

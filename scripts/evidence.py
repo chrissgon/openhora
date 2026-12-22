@@ -17,7 +17,7 @@ content hash are read and computed from the installed skill folder (the installe
 copy has the hash of its source). The model id comes from --model only, never from a model's own account of
 what it is: an id or an alias of the gate file's model list (evals/eval-gate.json, "models") is written as the
 listed id, anything else, or no --model, as "unknown". --adapter names a folder of adapters/, else "unknown".
---language-set says whether a language was chosen for the use, by the request or by the project's `language` key
+--language-set says whether a language was chosen for the use, by the task or request or by the project's `language` key
 (true), or the default applied (false). Without the flag no key is written, and absent means unknown.
 
 record --verdict appends a person's verdict on that use: worked 1, corrected 0.5, failed 0 ("judge": "user").

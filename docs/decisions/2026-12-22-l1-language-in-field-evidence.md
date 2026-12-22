@@ -3,7 +3,7 @@
 **Decision.**
 
 1. A field line takes one optional key, `language_set`, a JSON bool and nothing else (`1`, `0`, `null`, `"true"` or any text are refused, and the refusal never repeats the value). Absent means unknown: an older recorder, or one that was not told. It is never written as `false` by default.
-2. `true` means that a language was chosen for the use, by the request's row or by the project's `language` key; `false` means that neither names one, so the default `en` applied (`runtime/language.py`, `effective`). An explicit `en` is a choice.
+2. `true` means that a language was chosen for the use, by the run's task or request row (a router's proposal the person approved on the plan included) or by the project's `language` key; `false` means that neither names one, so the default `en` applied (`runtime/language.py`, `effective`). An explicit `en` is a choice.
 3. The key moves no score, band, cause, gate or signal, and not the uses, judged or mean figures. A test runs the whole repository's status with a field signal on, with the key absent, `true` and `false`, and compares.
 4. It is shown by `eval_status.py status` only: each model's `field` carries `language_set` with the figures for `true`, `false` and `unknown`, which add up to the model's. The inventory tables do not change, because their snapshot has its own pull request and the site's tools parse their header.
 

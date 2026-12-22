@@ -291,7 +291,8 @@ def _use_start(ctx: dict, run_id: int, skill: str, routing: dict):
         run = core._stored(ctx, ctx["store"].task_run_get, run_id)
         task = core._stored(ctx, ctx["store"].task_get, run["task_id"])
         said = ["--language-set", "true" if task.get("language") or ctx["cfg"].get("language") else "false"]
-    except Exception:  # whatever the store raises (a locked database included): the use is recorded without it
+    except Exception as e:  # whatever the store raises (a locked database included): the use is recorded without it
+        print(f"whether a language was set for the use of run {run_id} could not be read: {type(e).__name__}", file=sys.stderr)
         said = []
     try:
         done = _record(["--start", "--skill-dir", os.path.join(core.ROOT, "skills", skill), "--project", ctx["cfg"]["project"],
