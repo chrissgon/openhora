@@ -102,12 +102,12 @@ export const DRESS_ITEMS = Object.freeze({
   christmas: places({ yard: { kind: "snowman", variant: null, k: 2, dy: 84 }, lawn: [at("snowman", 0, 0)] }),
   carnival: places({}),
   // the path lanterns on both sides of the door, at three heights, 24 to 84 px under the south edge; pumpkins in the yard (where the dress's pines were); on a
-  // lawn spot three tombstones and a pumpkin (the pumpkin's offset is CL2b's to tune)
+  // lawn spot three tombstones and a pumpkin (the pumpkin stands 44 px east of the spot's centre, clear of the three tombstones)
   halloween: places({
     door: [-35, 35].flatMap((dx) => [24, 54, 84].map((dy) => at("lantern", dx, dy))),
     yard: { kind: "pumpkin", variant: null, k: 4, dy: 84 },
     lawn: [{ kind: "tombstone", variant: null, dx: 0, dy: 0, pick: "tombstone" }, { kind: "tombstone", variant: null, dx: -18, dy: 6, pick: "tombstone" },
-      { kind: "tombstone", variant: null, dx: 16, dy: 8, pick: "tombstone" }, at("pumpkin", 36, 4)],
+      { kind: "tombstone", variant: null, dx: 16, dy: 8, pick: "tombstone" }, at("pumpkin", 44, 4)],
   }),
   // the bonfire and the patio line, on the patio (outside.ground at (1145, 170); outside.patio, 4 px in from its west edge and 30 above its top)
   june: places({ patio: [at("bonfire", 128, -99), at("patioLine", 130, -166)] }),

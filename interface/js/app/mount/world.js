@@ -511,9 +511,9 @@ export function mountWith(first, makeHost) {
     });
     const place = route.project ? "building" : "city";
     const state = stateOf(next, model.state, footprint);
-    // what decides a draw: the model without the plan, the decor and the worlds themselves (their keys stand for them, m14)
+    // what decides a draw: the model without the plan and the worlds themselves (their keys stand for them, m14)
     const key = JSON.stringify({
-      ...model, plan: model.plan ? model.plan.key : null, decor: model.decor ? model.decor.length : 0,
+      ...model, plan: model.plan ? model.plan.key : null,
       interiors: Object.fromEntries(Object.entries(model.interiors || {}).map(([id, e]) => [id, `${e.key}|${e.ahead ? 1 : 0}`])),
       place, state, follow: next.chrome.follow, rail: next.chrome.rail, host: host.key ? host.key() : "",
     });
@@ -523,7 +523,7 @@ export function mountWith(first, makeHost) {
       cityEl.setAttribute("data-state", model.state);
       if (model.dress) cityEl.setAttribute("data-dress", model.dress); else cityEl.removeAttribute("data-dress");
       world.set({
-        plan: showing && model.plan ? model.plan : null, decor: model.decor || [], dress: model.dress || null, facades: model.facades || {}, interiors: model.interiors || {},
+        plan: showing && model.plan ? model.plan : null, dress: model.dress || null, facades: model.facades || {}, interiors: model.interiors || {},
         projects: model.projects, ...(model.light ? { light: model.light } : {}),
       });
       world.twinPlace.hidden = !showing;

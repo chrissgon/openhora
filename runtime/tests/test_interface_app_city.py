@@ -43,7 +43,7 @@ def two_projects() -> dict:
 
 
 def test_the_model_is_type_checked_and_pure():
-    pure_module(JS_APP / "models" / "city.js", ["./chrome.js", "../dress.js", "../world.js", "../../office/city/plan.js", "../../office/city/compose.js", "../../office/art/city/facade.js",
+    pure_module(JS_APP / "models" / "city.js", ["./chrome.js", "../dress.js", "../world.js", "../../office/city/plan.js", "../../office/art/city/facade.js",
                                                 "../../office/art/core/rng.js", "../../office/hash.js"])
 
 

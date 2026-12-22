@@ -22,7 +22,7 @@ import { createLoop } from "../office/loop.js";
 import { buildingBox } from "../office/city/sizes.js";
 import { createLighting, LIGHT_TILE, paintLightTile } from "../office/lighting.js";
 import { isNeutral, rgbCss } from "../office/daylight.js";
-import { LEVELS, ASLEEP_MAX, LOT_PX, MOUNT_CAP, SETTLE_MS, chunksOf, fadeOf, flyPath, keep, labelMode, mipOf, nearOf, settledOf, wantedOf, zInt } from "../office/world-lod.js";
+import { LEVELS, ASLEEP_MAX, MOUNT_CAP, SETTLE_MS, chunksOf, fadeOf, flyPath, keep, labelMode, mipOf, nearOf, settledOf, wantedOf, zInt } from "../office/world-lod.js";
 import { createInterior, browserClock } from "./building_view-interior.js";
 
 /**
@@ -32,20 +32,20 @@ import { createInterior, browserClock } from "./building_view-interior.js";
  * @typedef {import("./building_view.js").WorldHandlers} WorldHandlers
  * @typedef {{ w: number, h: number, data: Uint8ClampedArray<ArrayBuffer> }} Pixels
  * @typedef {{ x: number, y: number, w: number, h: number }} Box
- * @typedef {{ id: string, x: number, y: number, w: number, h: number, b: { x: number, y: number }, i: number, span: number, wide: boolean }} Footprint
+ * @typedef {{ id: string, x: number, y: number, w: number, h: number, b: { x: number, y: number }, wide: boolean, floors: number }} Footprint
  * @typedef {import("../office/city/plan.js").CityPlan} Plan
  * @typedef {{ h: number, ground: number, bay: number, winW: number, winH: number, doorX: number, doorW: number, yard: number }} FacadeGeo the facade's rows and columns in its own px (the art's `BUILDING`), and the rows of back yard above the roof band (0 unless the facade's top is A2's)
  * @typedef {{ seed: number, floors: number, agents: number, w: number, bays: number, storeys: number[], nightBays: number[], geo: FacadeGeo }} FacadeData
- * What the world draws: the plan, the decor, the dress, the facades' data, the mounted interiors' worlds (with their key; `ahead` marks one only painted ahead) and the
+ * What the world draws: the plan, the dress, the facades' data, the mounted interiors' worlds (with their key; `ahead` marks one only painted ahead) and the
  * projects' names.
- * @typedef {{ plan: Plan | null, decor: any[], dress: string | null, facades: Record<string, FacadeData>, interiors: Record<string, { key: string, world: BuildingWorld, ahead?: boolean }>,
+ * @typedef {{ plan: Plan | null, dress: string | null, facades: Record<string, FacadeData>, interiors: Record<string, { key: string, world: BuildingWorld, ahead?: boolean }>,
  *   projects: { id: string, name: string, agents?: number, waiting?: boolean }[], light?: { mode: "auto" | "day" | "night", offset: number | null } }} WorldModel
  * The painter of the world (app/city-art.js `worldPainter`): each call resolves with a picture, or null when it was cancelled.
  * @typedef {{ caches: { interiors: { get: (k: string) => any, set: (k: string, v: any) => void, keep: (w: ReadonlySet<string>, m: number) => number } },
  *   fallbacks: { lawn: (dress: string | null) => string, yard: () => string, wall: (seed: number) => string },
- *   keys: { tile: (plan: any, decor: any, dress: string | null, tx: number, ty: number, m?: number) => string, facade: (spec: any) => string, interior: (dress: string | null, plan: { key: string }) => string },
+ *   keys: { tile: (plan: any, dress: string | null, tx: number, ty: number, m?: number) => string, facade: (spec: any) => string, interior: (dress: string | null, plan: { key: string }) => string },
  *   facade: (spec: any, priority?: number) => Promise<Pixels | null>, ground: (spec: any, priority?: number) => Promise<Pixels | null>, low: (spec: any, priority?: number) => Promise<Pixels | null>,
- *   interior: (dress: string | null, plan: any, priority?: number) => Promise<Pixels | null>, occluders: (dress: string | null, plan: any, priority?: number) => Promise<{ pieces?: any[] } | null> }} WorldPainter
+ *   lamps: (plan: any, dress: string | null, rect: { x: number, y: number, w: number, h: number }) => { x: number, y: number }[], interior: (dress: string | null, plan: any, priority?: number) => Promise<Pixels | null>, occluders: (dress: string | null, plan: any, priority?: number) => Promise<{ pieces?: any[] } | null> }} WorldPainter
  * What the mount gives the world: `onOpen` opens a building's route; `onFocus` tells the camera's focus change, and the focus before it (the settle read it, 6.2); `project` names the route's project (its building's interior is never detached, Z11); `pinned` says whether an overlay of the focused
  * project is open (the focus stays, 6.2); `onZoomedOut` that a zoom-out rested below the interior level while pinned (the mount closes the overlay); `onInteriors` and `onNear` the sets
  * of 5.3; `interiorHandlers` the routes an interior's clicks open, for a project.
@@ -207,7 +207,7 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
   const store = given_store || createStore();
   const desk = layout === "phone" ? "phone" : "desk";
   /** @type {WorldModel} */
-  let model = { plan: null, decor: [], dress: null, facades: {}, interiors: {}, projects: [] };
+  let model = { plan: null, dress: null, facades: {}, interiors: {}, projects: [] };
   /** @type {Plan | null} */
   let plan = null;
   let p = 1;
@@ -279,8 +279,8 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
       const at = figureAt(`${id}/${target.agent}`);
       return at ? { x: at.at.x, y: at.at.y, w: 1, h: 1 } : null;
     }
-    const lot = plan.lots.find((l) => l.b.x === f.b.x && l.b.y === f.b.y && l.i === f.i);
-    return { x: f.x, y: f.y, w: f.w, h: lot ? lot.y + LOT_PX.h - f.y : f.h };
+    const lot = plan.lots.find((l) => l.kind === "built" && l.project === f.id);
+    return { x: f.x, y: f.y, w: f.w, h: lot ? lot.y + lot.h - f.y : f.h };
   }
   /** A figure's key in the world: `project/agent` (M15). @param {string} project @param {string} agent */
   const keyOf = (project, agent) => `${project}/${agent}`;
@@ -409,8 +409,8 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
     return { el: box, canvas: null, tx, ty, m, side };
   }
 
-  /** The tile's key: the plan's blocks, lots and decor that meet its window, the dress, the tile and the mip (M10). @param {number} tx @param {number} ty @param {number} m */
-  const tileKey = (tx, ty, m) => (plan ? painter.keys.tile(plan, model.decor, dressed(), tx, ty, m) : `${tx},${ty},${m}`);
+  /** The tile's key: the plan's blocks, lots and buildings that meet its window, the dress, the tile and the mip (M10). @param {number} tx @param {number} ty @param {number} m */
+  const tileKey = (tx, ty, m) => (plan ? painter.keys.tile(plan, dressed(), tx, ty, m) : `${tx},${ty},${m}`);
 
   /** Mark a kept tile as used now. @param {string} key */
   const touch = (key) => { used.set(key, ++usedTick); };
@@ -521,7 +521,7 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
     if (!plan || kept.has(key) || jobs.has(key) || halves.has(key)) return;
     if ((fails.get(key) || 0) >= 2) return;
     if (m === 0.5 && halfFromCache(key, tx, ty)) return;
-    const spec = { plan, decor: model.decor, dress: dressed(), tx, ty };
+    const spec = { plan, dress: dressed(), tx, ty };
     /** @type {Promise<Pixels | null> & { id?: number }} */
     let job;
     try {
@@ -604,7 +604,8 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
     if (t && canvas && t.canvas !== canvas) {
       t.canvas = canvas;
       t.el.replaceChildren(canvas);
-      // a painted tile stands over an unpainted one and over the previous level's, finer over coarser
+      // a painted tile stands over an unpainted one and over the previous level's, finer over coarser; the ground layer is a stacking context of its own (its rule's
+      // `isolation: isolate`), so this z-index orders the tiles among themselves and never lifts one over the light tiles or a building's container
       t.el.style.setProperty("z-index", String(2 + Math.max(0, 5 + Math.round(Math.log2(t.m)))));
     }
   }
@@ -789,7 +790,6 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
 
   /** The scene of the outside light: the ambient, the street lamps and the windows' spill of the mounted interiors, in world px. */
   function lightScene() {
-    const lamps = model.decor.filter((it) => it.kind === "lamp").map((it) => ({ x: it.x, y: it.y }));
     /** @type {any[]} */
     const spill = [];
     for (const [id, m] of mountedOf) {
@@ -797,7 +797,7 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
       if (!f || !m.interior || m.hidden) continue;
       for (const hl of m.interior.spill()) spill.push({ ...hl, cx: hl.cx + f.x, cy: hl.cy + f.y });
     }
-    return { ambient: ambient(), lamps, spill, glows: glowsOf() };
+    return { ambient: ambient(), lamps: /** @type {{ x: number, y: number }[]} */ ([]), spill, glows: glowsOf() };
   }
 
   /** Attach, place and detach the light tiles the view meets, every frame (cheap style writes, M3); a new tile waits to be drawn, and is made only at rest, from the pool (Z11). @param {{ x0: number, y0: number, x1: number, y1: number }} view @param {boolean} atRest */
@@ -852,7 +852,7 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
     stale.delete(next);
     const t = /** @type {NonNullable<ReturnType<typeof lightTiles.get>>} */ (lightTiles.get(next));
     const ctx = pool.ctxOf(t.canvas) || contextOf(t.canvas);
-    if (ctx) drawLightMap(ctx, paintLightTile(scene, { x: t.tx * t.side, y: t.ty * t.side, w: t.side, h: t.side }), LIGHT_PX / t.side);
+    if (ctx) drawLightMap(ctx, paintLightTile({ ...scene, lamps: painter.lamps(/** @type {Plan} */ (plan), dressed(), { x: t.tx * t.side, y: t.ty * t.side, w: t.side, h: t.side }) }, { x: t.tx * t.side, y: t.ty * t.side, w: t.side, h: t.side }), LIGHT_PX / t.side);
     t.drawn = true;
     return stale.size > 0;
   }
@@ -1466,11 +1466,11 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
     el, twinPlace, twin, control,
     /** @param {WorldModel} next */
     set(next) {
-      const dressChanged = next.dress !== model.dress || next.plan !== model.plan || next.decor !== model.decor;
+      const dressChanged = next.dress !== model.dress || next.plan !== model.plan;
       model = next;
       const before = plan;
       plan = next.plan;
-      // the picture keys hold the plan, the decor and the dress, so a change makes new tiles and facades; the old ones show, scaled, until those are painted
+      // the picture keys hold the plan and the dress, so a change makes new tiles and facades; the old ones show, scaled, until those are painted
       if (dressChanged) { stale.clear(); lightDirty = true; }
       if (plan && plan !== before) {
         control.measure(measure());
@@ -1561,7 +1561,7 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
     /** the attached ground tiles with their pictures, and the job that makes one (the harness's checks compare the two) */
     groundOf: () => ({
       tiles: [...tiles.values()].map((t) => ({ tx: t.tx, ty: t.ty, m: t.m, canvas: t.canvas })),
-      job: (/** @type {number} */ tx, /** @type {number} */ ty, /** @type {number} */ m) => ({ kind: "ground", plan, decor: model.decor, dress: dressed(), tx, ty, m }),
+      job: (/** @type {number} */ tx, /** @type {number} */ ty, /** @type {number} */ m) => ({ kind: "ground", plan, dress: dressed(), tx, ty, m }),
     }),
     /** the interior of a building, for a test and for the mount @param {string} id */
     interiorOf: (id) => { const m = mountedOf.get(id); return m ? m.interior : null; },

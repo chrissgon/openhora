@@ -19,7 +19,6 @@ import { areasOf, isAccepted } from "./chrome.js";
 import { dressFor, dressWorld, lightOf } from "../dress.js";
 import { worldOf } from "../world.js";
 import { cityPlan } from "../../office/city/plan.js";
-import { cityDecor } from "../../office/city/compose.js";
 import { BUILDING, facadeMetrics, litBaysOf } from "../../office/art/city/facade.js";
 import { hash32 } from "../../office/art/core/rng.js";
 import { fnv1a32 } from "../../office/hash.js";
@@ -40,28 +39,17 @@ import { fnv1a32 } from "../../office/hash.js";
 /** The columns of a building's core (the Reception and the Archive; the control room and the break room): `CORE_COLS` of `office/building/constants.js`, which this pure model does not import (a test holds the two equal). */
 const CORE_COLS = 2;
 
-/** The last plan made, by what decides it (the list's ids and columns): the same object while they stay, so that the painter's memoised tile keys hold. @type {{ sig: string, plan: import("../../office/city/plan.js").CityPlan } | null} */
+/** The last plan made, by what decides it (the list's ids, columns and floors): the same object while they stay, so that the painter's memoised tile keys hold. @type {{ sig: string, plan: import("../../office/city/plan.js").CityPlan } | null} */
 let lastPlan = null;
-/** The last decor made, by the plan and the dress. @type {{ plan: import("../../office/city/plan.js").CityPlan, dress: string | null, decor: import("../../office/city/plan.js").DecorItem[] } | null} */
-let lastDecor = null;
 
 /**
  * The city's plan for the projects' columns, the same object while the list and the columns stay.
  * @param {CityProjectCols[]} projects
  */
 export function planOf(projects) {
-  const sig = projects.map((p) => `${p.id}:${p.cols ?? ""}`).join(",");
-  if (!lastPlan || lastPlan.sig !== sig) lastPlan = { sig, plan: cityPlan(projects.map((p) => ({ id: p.id, ...(p.cols !== undefined ? { cols: p.cols } : {}) }))) };
+  const sig = projects.map((p) => `${p.id}:${p.cols ?? ""}:${p.floors ?? ""}`).join(",");
+  if (!lastPlan || lastPlan.sig !== sig) lastPlan = { sig, plan: cityPlan(projects.map((p) => ({ id: p.id, ...(p.cols !== undefined ? { cols: p.cols } : {}), ...(p.floors !== undefined ? { floors: p.floors } : {}) }))) };
   return lastPlan.plan;
-}
-
-/**
- * The decor of a plan for a dress, the same array while the plan and the dress stay.
- * @param {import("../../office/city/plan.js").CityPlan} plan @param {string | null} dress
- */
-export function decorOf(plan, dress) {
-  if (!lastDecor || lastDecor.plan !== plan || lastDecor.dress !== dress) lastDecor = { plan, dress, decor: cityDecor(plan, dress) };
-  return lastDecor.decor;
 }
 
 /** @template T @param {T[] | null | undefined} list @returns {T[]} */
@@ -190,7 +178,6 @@ export function cityOf({ projects, reads = {}, service, canvas, chrome, panel, s
   // the city's dress: the season and the default region's festivities from the one calendar (no project language is read here)
   model.dress = dressFor({ clock, language: null, seasons });
   model.plan = settled && model.state !== "loading" && model.state !== "empty" && model.state !== "no-canvas" ? planOf(list) : null;
-  model.decor = model.plan ? decorOf(model.plan, model.dress) : [];
   model.interiors = interiors;
   model.facades = model.plan ? facadesOf(model.plan, list, interiors) : {};
   if (light) model.light = light;

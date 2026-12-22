@@ -1,6 +1,6 @@
 // @ts-check
 // Ported from habblaud (the repository marmottajr/habblaud on GitHub), commit faa1a01, client/src/world/city/layout.ts (`sidewalkDecor`, `lotDecor`, `plazaDecor`, `blockDecor`). MIT License, Copyright (c) 2026 Márcio Junior. // validate: allow english-only -- the copyright holder's name
-// Changes: per-block composition with features and a placer; park and garden templates, the square's wings, dress slots and tree rows are new; Habblaud's `blockDecor` (layout.ts:418) is a different function of the same name. In this first step (CITY-LOOK CL1) the composition is today's: sidewalk rows by the 96 px slot rule, the plaza, the garden cells and the built lot, every piece through one placer per block that keeps every keep-out and every other piece clear (the placer, the dress slots by kind of place and the invariant are new); the features, the templates and the slices come with the later steps.
+// Changes: per-block composition with features and a placer; park and garden templates, the square's wings, dress slots and tree rows are new; Habblaud's `blockDecor` (layout.ts:418) is a different function of the same name. In CITY-LOOK CL1 the placer, the dress slots by kind of place and the invariant are new; in CL2a `blockDecor` reads a slice of the plan (one block, its lots and buildings; memoised as plain data), the built parcel, the side gardens (`sideLawn`, `strip`, plain lawns) and the park blocks have perimeter tree rows and edge hedges, and a building has its shadow feature; the park and garden templates, the wings' beds and the ponds come with CL2b.
 // MIT License
 //
 // Copyright (c) 2026 Márcio Junior // validate: allow english-only -- the copyright holder's name
@@ -23,15 +23,15 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-// The city's decor, composed one block at a time (CITY-LOOK 3): the sidewalks, the plaza, the garden cells and the built lots of a block, each piece asked of one
+// The city's decor, composed one block at a time (CITY-LOOK 3): the sidewalks, the plaza, the park lawns, the side gardens and the built parcel of a block, each piece asked of one
 // placer in a fixed order (keep-outs, structure, dress items, furniture, trees, hedges and edge beds, low fill) that keeps every piece clear of every keep-out
 // and of every piece already placed. Pure: no page, no clock, no random source (every draw is a `mulberry32` of a hashed text); the same plan and dress give the
 // same list. Units are world px (art px at 1:1); TILE is 16.
 import { TILE } from "../art/api.js";
 import { mulberry32 } from "../art/core/rng.js";
 import { fnv1a32 } from "../hash.js";
-import { CELL, COL_PX, LOT, PATIO_NEED, SIDEWALK, SIGN_DX, cellGate, cellKind, cellSeed } from "./plan.js";
-import { DRESS_ITEMS, DRESS_VARIANTS, YARD_STEP, sizeOf } from "./sizes.js";
+import { COL_PX, LOT, PATIO_NEED, REACH, SIDEWALK, SIGN_DX, partsOf } from "./plan.js";
+import { DRESS_ITEMS, DRESS_VARIANTS, YARD_STEP, buildingBox, sizeOf } from "./sizes.js";
 
 /** @typedef {import("./plan.js").CityPlan} CityPlan */
 /** @typedef {import("./plan.js").PlanBuilding} PlanBuilding */
@@ -254,81 +254,111 @@ function plazaRequests(ask, lot, dressed) {
 }
 
 /**
- * A garden lot: 15 cells, each with its own kind and seed. A cell has the low decor of the source's empty-lot rule (beds, benches, umbrellas, bushes, rocks and
- * planters) with its edge hedge on the sidewalk side (a hedge every 36 px, a bed in every third slot, a gap at the gate), and the lot holds its tall decor (round
- * trees and pines) only on the interior cell corners where `(i + j + lotSeed)` is even.
- * @param {ReturnType<typeof asker>} ask @param {import("./plan.js").PlanLot} lot
+ * The edge of a lawn: a hedge every 36 px along its north row (foot y 30, block-local) and its south row (foot y 568), a flower bed in every third slot.
+ * @param {ReturnType<typeof asker>} ask @param {{ x: number, y: number, w: number, seed: number }} lot `y` is the block's north edge
  */
-function gardenRequests(ask, lot) {
-  for (let cell = 0; cell < CELL.cols * CELL.rows; cell++) {
-    const col = cell % CELL.cols;
-    const row = Math.floor(cell / CELL.cols);
-    const seed = cellSeed(lot.seed, cell);
-    const kind = cellKind(lot.seed, cell);
-    const gate = cellGate(cell);
-    const rng = mulberry32((seed ^ 0x5bd1e995) >>> 0);
-    const s = () => Math.floor(rng() * 1e9);
-    const ox = lot.x + col * CELL.w;
-    const oy = lot.y + row * CELL.h;
-    const X = (/** @type {number} */ t) => ox + t * TILE;
-    const Y = (/** @type {number} */ t) => oy + t * TILE;
-    if (gate) {
-      const edgeY = gate === "n" ? oy + 18 : oy + CELL.h - 12;
-      for (let k = 0; k < 6; k++) {
-        const x = ox + 18 + 36 * k;
-        if (x + 17 > ox + 80 && x - 17 < ox + 144) continue; // the gate's opening
-        ask(LAYER.hedges, k % 3 === 1 ? "flowers" : "hedge", null, x, edgeY, seed + k * 3);
-      }
-    }
-    const cxT = 7;
-    const cyT = 6;
-    switch (kind) {
-      case "park":
-        ask(LAYER.fill, "bush", null, X(3.5), Y(gate === "n" ? 9.2 : 8.4), s());
-        ask(LAYER.hedges, "flowers", null, X(cxT), Y(cyT + 0.6), s());
-        ask(LAYER.furniture, "bench", null, X(cxT), Y(cyT - 1.2), s());
-        break;
-      case "pond":
-        ask(LAYER.fill, "rock", null, X(3.2), Y(cyT + 2.2), s());
-        ask(LAYER.fill, "rock", null, X(10.4), Y(cyT - 1.8), s());
-        ask(LAYER.fill, "bush", null, X(4.6), Y(cyT - 2.6), s());
-        ask(LAYER.fill, "bush", null, X(9.5), Y(cyT + 2.8), s());
-        break;
-      case "cafe":
-        ask(LAYER.furniture, "table", null, X(4), Y(cyT + 0.5), s());
-        ask(LAYER.furniture, "table", null, X(10), Y(cyT + 0.5), s());
-        ask(LAYER.furniture, "planter", null, X(cxT), Y(cyT - 2.5), s());
-        break;
-      default:
-        break; // the orchard has trees only, and they stand on the lot's corners
-    }
+function edgeRequests(ask, lot) {
+  for (const dy of [30, 568]) {
+    for (let k = 0, x = lot.x + 18; x <= lot.x + lot.w - 18; k++, x += 36) ask(LAYER.hedges, k % 3 === 1 ? "flowers" : "hedge", null, x, lot.y + dy, lot.seed + k * 5 + dy);
   }
-  for (let i = 1; i < CELL.cols; i++) {
-    for (let j = 1; j < CELL.rows; j++) {
-      if ((i + j + lot.seed) % 2 !== 0) continue;
-      ask(LAYER.trees, ((lot.seed >>> 3) + i) % 4 === 0 ? "pine" : "tree", null, lot.x + CELL.w * i, lot.y + CELL.h * j, lot.seed + i * 7 + j * 13);
+}
+
+/**
+ * The tree rows of a lawn (the perimeter rows of 3.3 and 3.4): a tree every 72 px at foot y 96 and 540, one in four a pine by the seed.
+ * @param {ReturnType<typeof asker>} ask @param {{ x: number, y: number, w: number, seed: number }} lot
+ */
+function treeRows(ask, lot) {
+  for (const dy of [96, 540]) {
+    for (let k = 0, x = lot.x + 36; x <= lot.x + lot.w - 18; k++, x += 72) {
+      const seed = fnv1a32(`row:${lot.seed}:${dy}:${k}`);
+      ask(LAYER.trees, seed % 4 === 0 ? "pine" : "tree", null, x, lot.y + dy, seed);
     }
   }
 }
 
 /**
- * A built lot (3.4): a hedge row along the back yard, the entrance path and the sign (at the door + 60) in the front yard, hedges and beds along the front, the
- * patio east of the building when the free width is at least 290, and the dress's items by kind of place (`sizes.js`): lanterns by the door, items in the yard
- * slots, hooks on the patio. The building's door is 256 px from its west edge.
- * @param {ReturnType<typeof asker>} ask @param {PlanBuilding} f @param {CityPlan} plan @param {string | null} dress @param {(kind: string) => string | null} dressed
+ * Low fill for a lawn: bushes and rocks on a jittered grid of 288 by 148 px between the tree rows, each kept with chance 0.35 (the placer keeps them clear of everything).
+ * @param {ReturnType<typeof asker>} ask @param {{ x: number, y: number, w: number, seed: number }} lot
  */
-function builtRequests(ask, f, plan, dress, dressed) {
-  const lot = indexOf(plan).lots.get(`${f.b.x},${f.b.y},${f.i}`);
-  if (!lot) return;
-  const spanW = f.span * LOT.w;
-  const seed = lot.seed;
+function lawnFill(ask, lot) {
+  const rng = mulberry32((lot.seed ^ 0x2545f491) >>> 0);
+  for (let gy = 140; gy + 148 <= 500; gy += 148) {
+    for (let gx = 0; gx < lot.w - 100; gx += 288) {
+      const keep = rng();
+      const kind = rng() < 0.7 ? "bush" : "rock";
+      const jx = Math.floor(rng() * 200);
+      const jy = Math.floor(rng() * 100);
+      const x = lot.x + gx + 40 + jx;
+      if (keep < 0.35 && x < lot.x + lot.w - 40) ask(LAYER.fill, kind, null, x, lot.y + gy + 20 + jy, Math.floor(rng() * 1e9));
+    }
+  }
+}
+
+/**
+ * What stands on a lawn spot for the dress (3.6, `lawn`): each item of the dress's `lawn` list at its offset from the spot's centre, a tombstone's kind from its seed
+ * and a snow bank on the spot's north edge. `spot` is block-absolute.
+ * @param {ReturnType<typeof asker>} ask @param {string | null} dress @param {{ x: number, y: number, w: number, h: number }} spot @param {number} seed
+ */
+function spotRequests(ask, dress, spot, seed) {
+  const places = dress ? DRESS_ITEMS[dress] : null;
+  if (!places) return;
+  places.lawn.forEach((it, i) => {
+    const row = sizeOf(it.kind, it.variant);
+    if (!row) return;
+    const cx = spot.x + spot.w / 2;
+    const cy = it.kind === "snowBank" ? spot.y + row.h : spot.y + spot.h / 2;
+    ask(LAYER.dress, it.kind, it.variant, cx + it.dx, cy + it.dy, seed + i * 7 + 1);
+  });
+}
+
+/**
+ * A plain lawn (a park block, a wide side garden, a wing): the edge hedges, the perimeter tree rows, a little low fill and two lawn spots with the dress's lawn items.
+ * Block-local spots are given as `[x, y, w, h]` from the lawn's west edge.
+ * @param {ReturnType<typeof asker>} ask @param {{ x: number, y: number, w: number, seed: number }} lot @param {string | null} dress @param {[number, number, number, number][]} spots
+ */
+function lawnRequests(ask, lot, dress, spots) {
+  edgeRequests(ask, lot);
+  treeRows(ask, lot);
+  lawnFill(ask, lot);
+  spots.forEach(([x, y, w, h], i) => spotRequests(ask, dress, { x: lot.x + x, y: lot.y + y, w, h }, lot.seed + i * 31));
+}
+
+/**
+ * A side garden between 256 and 640 px wide (3.4, `sideLawn`): the tree rows, 2 flower beds, a bench and a lawn spot at `(W/2 - 64, 260, 128, 72)`. A narrower one
+ * (`strip`) is a lawn with its edge hedges only.
+ * @param {ReturnType<typeof asker>} ask @param {import("./plan.js").PlanLot} lot @param {string | null} dress
+ */
+function sideGardenRequests(ask, lot, dress) {
+  const W = lot.w;
+  if (W < 256) {
+    edgeRequests(ask, lot);
+    return;
+  }
+  if (W >= 640) {
+    lawnRequests(ask, lot, dress, [[48, 212, 128, 60], [W - 176, 212, 128, 60]]);
+    return;
+  }
+  edgeRequests(ask, lot);
+  treeRows(ask, lot);
+  ask(LAYER.hedges, "flowers", null, lot.x + 56, lot.y + 316, lot.seed + 1);
+  ask(LAYER.hedges, "flowers", null, lot.x + W - 56, lot.y + 316, lot.seed + 2);
+  ask(LAYER.furniture, "bench", null, lot.x + W / 2, lot.y + 232, lot.seed + 3);
+  spotRequests(ask, dress, { x: lot.x + W / 2 - 64, y: lot.y + 260, w: 128, h: 72 }, lot.seed);
+}
+
+/**
+ * The built parcel (3.4): the entrance path and the sign (at the door + 60) in the front yard, the patio east of the building when the east garden is at least 320
+ * wide, the dress's items by kind of place (`sizes.js`): lanterns by the door, items in the yard slots, hooks on the patio; a hedge row along the back (foot 28: the footprint's keep-out starts at 32 and a hedge's rect reaches 2 below its foot), hedges and
+ * beds along the front. The building's door is 256 px from its west edge.
+ * @param {ReturnType<typeof asker>} ask @param {PlanBuilding} f @param {import("./plan.js").PlanLot} parcel @param {number | null} patio the patio's west edge, or null @param {string | null} dress @param {(kind: string) => string | null} dressed
+ */
+function builtRequests(ask, f, parcel, patio, dress, dressed) {
+  const seed = parcel.seed;
   const bottom = f.y + f.h;
   const door = f.x + COL_PX;
   const owner = `approach:${f.id}`;
   ask(LAYER.structure, "path", null, door, bottom + 90, seed, { owner, ground: true });
   ask(LAYER.structure, "sign", dressed("sign"), door + SIGN_DX, bottom + 40, seed + 1);
-  const free = lot.x + spanW - (f.x + f.w);
-  const patio = free >= PATIO_NEED ? f.x + f.w + 30 : null;
   if (patio !== null) ask(LAYER.structure, "patio", null, patio + 130, bottom - 3, seed + 2, { ground: true, keepout: `patio:${f.id}` });
   const places = dress ? DRESS_ITEMS[dress] : null;
   if (places) {
@@ -345,7 +375,7 @@ function builtRequests(ask, f, plan, dress, dressed) {
     ask(LAYER.furniture, "parasol", null, patio + 60, bottom - 42, seed + 3);
     ask(LAYER.furniture, "parasol", null, patio + 190, bottom - 42, seed + 4);
   }
-  for (let x = 18; x <= spanW - 18; x += 36) ask(LAYER.hedges, "hedge", null, lot.x + x, lot.y + 28, seed + x);
+  for (let x = 18; x <= parcel.w - 18; x += 36) ask(LAYER.hedges, "hedge", null, parcel.x + x, parcel.y + 28, seed + x);
   for (let x = f.x + 21; x <= f.x + f.w - 40; x += 38) {
     if (Math.abs(x - door) < 54) continue;
     ask(LAYER.hedges, "hedge", null, x, bottom + 30, seed + x * 3);
@@ -367,46 +397,38 @@ function yardRequests(ask, f, yard, door, bottom, seed) {
   for (const x of slots) ask(LAYER.dress, yard.kind, yard.variant, x, bottom + yard.dy, seed + x, { pool: { id: `yard:${f.id}`, k: yard.k } });
 }
 
+/** The version of the composition: raised when a template changes, so a cache of its output is dropped (3.1). */
+export const COMPOSE_VERSION = 1;
+
+/** The decor of a block: the ground features and the items placed, and the items the placer refused. @typedef {{ features: any[], items: DecorItem[], dropped: DecorItem[] }} Composed */
+
 /**
- * The buildings and lots of a plan indexed by block (and the lots by building), made once per plan: `cityDecor` asks block after block, and a scan of every
- * building and lot for each one grows with the square of the plan.
- * @type {WeakMap<CityPlan, { buildings: Map<string, PlanBuilding[]>, lotsOf: Map<string, import("./plan.js").PlanLot[]>, lots: Map<string, import("./plan.js").PlanLot> }>}
+ * The features of a block (5.3): the shadow of each building, 6 wide along the footprint's east edge over the building's box (8.2) and 3 rows under its south edge.
+ * @param {PlanBuilding[]} here
  */
-const INDEX = new WeakMap();
-/** @param {CityPlan} plan */
-function indexOf(plan) {
-  let ix = INDEX.get(plan);
-  if (ix) return ix;
-  ix = { buildings: new Map(), lotsOf: new Map(), lots: new Map() };
-  for (const f of plan.buildings) {
-    const key = `${f.b.x},${f.b.y}`;
-    const list = ix.buildings.get(key);
-    if (list) list.push(f);
-    else ix.buildings.set(key, [f]);
+function featuresOf(here) {
+  /** @type {any[]} */
+  const out = [];
+  for (const f of here) {
+    const box = buildingBox(f, f.floors);
+    out.push({ f: "shadow", x: f.x + f.w, y: box.y, w: 6, h: box.h, a: 0.22 }, { f: "shadow", x: f.x, y: f.y + f.h, w: f.w + 6, h: 3, a: 0.22 });
   }
-  for (const l of plan.lots) {
-    const key = `${l.b.x},${l.b.y}`;
-    const list = ix.lotsOf.get(key);
-    if (list) list.push(l);
-    else ix.lotsOf.set(key, [l]);
-    if (!ix.lots.has(`${key},${l.i}`)) ix.lots.set(`${key},${l.i}`, l);
-  }
-  INDEX.set(plan, ix);
-  return ix;
+  return out;
 }
 
 /**
- * The decor of one block for a dress (a calendar row's id, or null): the pieces of its sidewalks, its plaza or its garden lots and its built lots, composed by
- * the placer. `features` is empty until the features of the later steps exist.
- * @param {CityPlan} plan @param {Rect & { b: { x: number, y: number } }} blk @param {string | null} dress
- * @returns {{ features: never[], items: DecorItem[], dropped: DecorItem[] }}
+ * Composes one block from the slice (no cache).
+ * @param {import("./plan.js").PlanSlice | CityPlan} slice @param {{ x: number, y: number }} at @param {string | null} dress
+ * @returns {Composed}
  */
-export function blockDecor(plan, blk, dress) {
+function compose(slice, at, dress) {
+  const i = slice.index.get(`${at.x},${at.y}`);
+  const blk = i === undefined ? null : slice.blocks[i];
+  if (!blk) return { features: [], items: [], dropped: [] };
   const id = typeof dress === "string" && Object.prototype.hasOwnProperty.call(DRESS_ITEMS, dress) ? dress : null;
   const variants = id ? DRESS_VARIANTS[id] || {} : {};
   const dressed = (/** @type {string} */ kind) => (variants[kind] && sizeOf(kind, variants[kind]) ? variants[kind] : null);
-  const index = indexOf(plan);
-  const here = index.buildings.get(`${blk.b.x},${blk.b.y}`) || [];
+  const { lots, buildings: here } = partsOf(slice, blk.b);
   /** @type {Keepout[]} */
   const keepouts = [];
   for (const f of here) {
@@ -419,19 +441,26 @@ export function blockDecor(plan, blk, dress) {
   const requests = [];
   const ask = asker(requests);
   sidewalkRequests(ask, blk, here.map((f) => f.x + COL_PX), dressed);
-  for (const lot of index.lotsOf.get(`${blk.b.x},${blk.b.y}`) || []) {
-    if (lot.plaza) plazaRequests(ask, lot, dressed);
-    else if (lot.garden) gardenRequests(ask, lot);
+  const east = lots.find((l) => l.kind === "garden" && l.side === 1);
+  const patio = east && east.w >= PATIO_NEED ? east.x : null;
+  for (const lot of lots) {
+    if (lot.kind === "plaza") plazaRequests(ask, lot, dressed);
+    else if (lot.kind === "wing") lawnRequests(ask, lot, id, [[320, 264, 128, 64], [704, 264, 128, 64]]);
+    else if (lot.kind === "park") lawnRequests(ask, lot, id, [[496, 100, 160, 96], [2800, 420, 160, 96]]);
+    else if (lot.kind === "garden") sideGardenRequests(ask, lot, id);
+    else if (lot.kind === "built") {
+      const f = here.find((g) => g.id === lot.project);
+      if (f) builtRequests(ask, f, lot, patio, id, dressed);
+    }
   }
-  for (const f of here) builtRequests(ask, f, plan, id, dressed);
   const placer = createPlacer({ keepouts, bounds: { x: blk.x - SIDEWALK, y: blk.y - SIDEWALK, w: blk.w + 2 * SIDEWALK, h: blk.h + 2 * SIDEWALK } });
   /** @type {Map<string, number>} */
   const taken = new Map();
   /** @type {Map<string, { k: number, refused: DecorItem[] }>} */
   const pools = new Map();
   requests
-    .map((r, i) => ({ r, i }))
-    .sort((a, b) => a.r.layer - b.r.layer || a.i - b.i)
+    .map((r, k) => ({ r, k }))
+    .sort((a, b) => a.r.layer - b.r.layer || a.k - b.k)
     .forEach(({ r }) => {
       const { pool, ...options } = r.options;
       if (pool && (taken.get(pool.id) || 0) >= pool.k) return;
@@ -447,20 +476,62 @@ export function blockDecor(plan, blk, dress) {
       }
     });
   // a pool's refusals count as dropped only for the places it did not fill in the end (3.6)
-  for (const [id, p] of pools) {
-    for (const it of p.refused.slice(0, Math.max(0, p.k - (taken.get(id) || 0)))) placer.dropped.push({ kind: it.kind, variant: it.variant, x: Math.round(it.x), y: Math.round(it.y), seed: it.seed >>> 0 });
+  for (const [pid, p] of pools) {
+    for (const it of p.refused.slice(0, Math.max(0, p.k - (taken.get(pid) || 0)))) placer.dropped.push({ kind: it.kind, variant: it.variant, x: Math.round(it.x), y: Math.round(it.y), seed: it.seed >>> 0 });
   }
-  return { features: [], items: placer.items, dropped: placer.dropped };
+  return { features: featuresOf(here), items: placer.items, dropped: placer.dropped };
+}
+
+/** The most bytes of composed blocks kept (estimated as the length of their JSON): the least recently used go first (6.5). */
+const MEMO_BYTES = 2 * 1024 * 1024;
+/** The composed blocks, plain data only (never a picture buffer), by `"<slice key>|<bx>,<by>|<dress>|<version>"`; emptied when a slice of another plan comes. @type {Map<string, { out: Composed, bytes: number }>} */
+const MEMO = new Map();
+let memoKey = "";
+let memoBytes = 0;
+
+/**
+ * The decor of one block for a dress (a calendar row's id, or null): a pure function of the block, its lots and buildings in the slice and the dress, so a slice of the
+ * plan that holds the block gives the block's share of `cityDecor`. `at` is the block's `{ x, y }` (a block record is read by its `b`). The answer is shared: callers
+ * never change it.
+ * @param {import("./plan.js").PlanSlice | CityPlan} slice @param {{ x: number, y: number, b?: { x: number, y: number } }} at @param {string | null} dress
+ * @returns {Composed}
+ */
+export function blockDecor(slice, at, dress) {
+  const p = at.b || at;
+  if (slice.key !== memoKey) {
+    MEMO.clear();
+    memoBytes = 0;
+    memoKey = slice.key;
+  }
+  const key = `${slice.key}|${p.x},${p.y}|${typeof dress === "string" ? dress : ""}|${COMPOSE_VERSION}`;
+  const kept = MEMO.get(key);
+  if (kept) {
+    MEMO.delete(key);
+    MEMO.set(key, kept);
+    return kept.out;
+  }
+  const out = compose(slice, p, dress);
+  const bytes = JSON.stringify(out).length;
+  MEMO.set(key, { out, bytes });
+  memoBytes += bytes;
+  while (memoBytes > MEMO_BYTES && MEMO.size > 1) {
+    const [oldest, e] = /** @type {[string, { out: Composed, bytes: number }]} */ (MEMO.entries().next().value);
+    MEMO.delete(oldest);
+    memoBytes -= e.bytes;
+  }
+  return out;
 }
 
 /**
- * The decor of the whole plan, for a dress: `blockDecor` over the plan's blocks, in the blocks' order (tests and boards; the page asks for what it paints).
+ * The decor of the whole plan, for a dress: `blockDecor` over the plan's blocks, in the blocks' order (tests and boards; the page asks for the blocks it paints).
  * @param {CityPlan} plan @param {string | null} dress
  * @returns {DecorItem[]}
  */
 export function cityDecor(plan, dress) {
   /** @type {DecorItem[]} */
   const out = [];
-  for (const blk of plan.blocks) for (const it of blockDecor(plan, blk, dress).items) out.push(it);
+  for (const blk of plan.blocks) for (const it of blockDecor(plan, blk.b, dress).items) out.push(it);
   return out;
 }
+
+export { REACH };

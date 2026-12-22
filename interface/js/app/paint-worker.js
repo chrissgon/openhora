@@ -1,7 +1,7 @@
 // @ts-check
 // The paint Worker (CITY-WORLD, 4 and 8.3): the job table of the city's heavy painters. It lives in `app/`, so no `office/` module imports `app/` (R2-m10), and it
 // imports only pure painters (`office/art/**`, `office/building/paint.js`, `app/dress.js`'s uncached entry points): a test walks its import graph and fails on a
-// DOM name. It keeps no cache (R2-M2): every job paints again and its picture is the buffer it posts, which is transferred (the Worker holds nothing afterwards).
+// DOM name. It keeps no picture buffer (R2-M2, amended by CITY-LOOK 6.5): every job paints again and its picture is the buffer it posts, which is transferred (the Worker holds nothing afterwards); the one thing it keeps is `compose.js`'s memo of each block's decor, plain data capped at 2 MB and dropped when a job of another plan comes.
 //
 // A job is plain data, `{ kind, ...arguments }`; the answer to a picture job is `{ w, h, data }` (`data` a Uint8ClampedArray over 4 bytes a pixel), the answer to
 // `occluders` is `{ pieces }`, each piece the painter's `Occluder` with its `buf` as `{ w, h, data }`. A calendar dress is its id (a Worker job carries no function).
@@ -9,9 +9,9 @@
 //   interior   { dress, plan }                                  the plan's interior, footprint-sized (`paintInteriorFresh`)
 //   occluders  { dress, plan }                                  the floor pieces a figure stands behind (`paintOccludersFresh`)
 //   facade     { w, seed, floors, lit, entranceX?, m?, dress, x?, y? }  `paintBuildingFacade`, already halved to the mip `m` (R3-M4)
-//   ground     { tx, ty, plan, decor, dress, m? }               `paintGroundTile`, 512 by 512 at 1:1; with `m` 1/2 the tile is 1024 world px square, its four 512 tiles
-//                                                               halved (`halve`) into one 512 by 512 picture (3.1)
-//   low        { plan, decor, dress, m, rect }                  `paintCityLow`
+//   ground     { tx, ty, slice, dress, m? }                     `paintGroundTile`, 512 by 512 at 1:1; with `m` 1/2 the tile is 1024 world px square, its four 512 tiles
+//                                                               halved (`halve`) into one 512 by 512 picture (3.1); `slice` is the part of the plan the window reads (no decor: the Worker composes it)
+//   low        { slice, dress, m, rect }                        `paintCityLow`
 //
 // Light is not a job: light tiles are painted on the main thread (R2-M3).
 import { paintBuildingFacade } from "../office/art/city/facade.js";
@@ -36,7 +36,7 @@ const empty = () => picture(new PixelBuf(0, 0));
 function halfGround(job) {
   const out = new PixelBuf(512, 512);
   for (let dy = 0; dy < 2; dy++) {
-    for (let dx = 0; dx < 2; dx++) out.draw(halve(paintGroundTile({ tx: job.tx * 2 + dx, ty: job.ty * 2 + dy, plan: job.plan, decor: job.decor || [], dress: job.dress ?? null })), dx * 256, dy * 256);
+    for (let dx = 0; dx < 2; dx++) out.draw(halve(paintGroundTile({ tx: job.tx * 2 + dx, ty: job.ty * 2 + dy, slice: job.slice, dress: job.dress ?? null })), dx * 256, dy * 256);
   }
   return out;
 }
@@ -46,8 +46,8 @@ const TABLE = {
   interior: (job) => picture(paintInteriorFresh(job.dress ?? null, job.plan)),
   occluders: (job) => ({ ...empty(), pieces: paintOccludersFresh(job.dress ?? null, job.plan).map((o) => ({ ...o, buf: picture(o.buf) })) }),
   facade: (job) => picture(paintBuildingFacade({ w: job.w, seed: job.seed, floors: job.floors, lit: job.lit || [], entranceX: job.entranceX, m: job.m ?? 1, dress: job.dress ?? null, x: job.x, y: job.y })),
-  ground: (job) => (job.m === 0.5 ? picture(halfGround(job)) : picture(paintGroundTile({ tx: job.tx, ty: job.ty, plan: job.plan, decor: job.decor || [], dress: job.dress ?? null }))),
-  low: (job) => picture(paintCityLow(job.plan, job.decor || [], job.dress ?? null, job.m, job.rect)),
+  ground: (job) => (job.m === 0.5 ? picture(halfGround(job)) : picture(paintGroundTile({ tx: job.tx, ty: job.ty, slice: job.slice, dress: job.dress ?? null }))),
+  low: (job) => picture(paintCityLow(job.slice, job.dress ?? null, job.m, job.rect)),
 };
 
 /**

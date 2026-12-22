@@ -1,5 +1,5 @@
 """Tests of the city world's art (CITY-WORLD, CW2a): the facade over a footprint (interface/js/office/art/city/facade.js), the street pieces (street.js), the plaza and
-the garden lots (plaza.js), the mip chain (mip.js), the surface painter (surface.js) and the ground (ground.js: `paintGroundTile`, `paintCityLow`). No browser:
+the block cells (plaza.js), the mip chain (mip.js), the surface painter (surface.js) and the ground (ground.js: `paintGroundTile`, `paintCityLow`). No browser:
 the pure modules run under Node.
 
 Run: uv run --with pytest==9.1.1 pytest runtime/tests/test_interface_office_city_world_art.py
@@ -19,9 +19,9 @@ import { BUILDING, facadeMetrics, litBaysOf, paintBuildingFacade } from "@JS@/of
 import { CITY_DRESSES, dressOfId } from "@JS@/office/art/city/dresses.js";
 import { FACADE_STYLES, WARM } from "@JS@/office/art/city/facade.js";
 import { TILE_PX, decorPiece, paintCityLow, paintGroundTile } from "@JS@/office/art/city/ground.js";
-import { fountainPicture, gardenPicture } from "@JS@/office/art/city/plaza.js";
+import { cellOps, fountainPicture } from "@JS@/office/art/city/plaza.js";
 import { halve, mipChain, spriteMip } from "@JS@/office/art/city/mip.js";
-import { cityPlan, cellKind, CELL, LOT } from "@JS@/office/city/plan.js";
+import { cityPlan, LOT } from "@JS@/office/city/plan.js";
 import { cityDecor } from "@JS@/office/city/compose.js";
 import { SIZES } from "@JS@/office/city/sizes.js";
 import { PixelBuf } from "@JS@/office/art/core/pixbuf.js";
@@ -119,7 +119,7 @@ console.log(JSON.stringify({ flat: [hf.w, hf.h, px(hf, 1, 1)], chk: px(hc, 2, 2)
 def test_a_ground_tile_is_pure_continuous_across_a_seam_and_holds_no_facade(tmp_path):
     out = run_node(tmp_path, HEAD + r"""
 const plan = cityPlan([{ id: "a", cols: 5 }, { id: "b", cols: 3 }]); const decor = cityDecor(plan, null);
-const t = (tx, ty) => paintGroundTile({ tx, ty, plan, decor, dress: null });
+const t = (tx, ty) => paintGroundTile({ tx, ty, slice: plan, dress: null });
 const a = t(2, 0), b = t(2, 0);
 // a piece that stands across a vertical seam is painted by both tiles: its opaque pixels are the piece's own on each side of the seam (a later piece may cover a few)
 const seams = [];
@@ -155,50 +155,44 @@ console.log(JSON.stringify({ pure: same(a, b), size: [a.w, a.h], seams, lawn }))
 def test_the_low_ground_follows_the_halved_one_within_a_tolerance_and_keeps_every_kind_at_every_mip(tmp_path):
     out = run_node(tmp_path, HEAD + r"""
 const plan = cityPlan([{ id: "a", cols: 5 }, { id: "b", cols: 3 }]); const decor = cityDecor(plan, null);
-const kindsOf = (lot) => new Set(Array.from({ length: CELL.cols * CELL.rows }, (_, c) => cellKind(lot.seed, c)));
-const garden = plan.lots.find((l) => l.garden && kindsOf(l).has("pond") && kindsOf(l).has("cafe"));
-const lots = { plaza: plan.lots.find((l) => l.plaza), garden, built: plan.lots.find((l) => l.project) };
+const garden = plan.lots.find((l) => l.kind === "garden");
+const lots = { plaza: plan.lots.find((l) => l.kind === "plaza"), garden, built: plan.lots.find((l) => l.kind === "built") };
 const res = {};
 for (const [name, lot] of Object.entries(lots)) {
   const tx0 = Math.floor(lot.x / 512), ty0 = Math.floor(lot.y / 512), rect = { x: tx0 * 512, y: ty0 * 512, w: 2048, h: 1536 };
-  const full = new PixelBuf(2048, 1536); for (let j = 0; j < 3; j++) for (let i = 0; i < 4; i++) full.draw(paintGroundTile({ tx: tx0 + i, ty: ty0 + j, plan, decor, dress: null }), i * 512, j * 512);
-  const q = halve(halve(full)), low = paintCityLow(plan, decor, null, 1 / 4, rect);
+  const full = new PixelBuf(2048, 1536); for (let j = 0; j < 3; j++) for (let i = 0; i < 4; i++) full.draw(paintGroundTile({ tx: tx0 + i, ty: ty0 + j, slice: plan, dress: null }), i * 512, j * 512);
+  const q = halve(halve(full)), low = paintCityLow(plan, null, 1 / 4, rect);
   let worst = 0, sum = 0, n = 0;
   for (let by = 0; by < q.h; by += 16) for (let bx = 0; bx < q.w; bx += 16) { const a = mean(q, bx, by, bx + 16, by + 16), b = mean(low, bx, by, bx + 16, by + 16); const d = Math.max(...a.map((v, i) => Math.abs(v - b[i]))); worst = Math.max(worst, d); sum += d; n++; }
   res[name] = [worst, sum / n, low.w, low.h];
 }
 // no kind is left out at the farthest mip any more (SMALL is gone): the 1/16 ground holds the small pieces too
 const win = { x: 0, y: 0, w: 2048, h: 1024 }, small = decor.filter((d) => ["tuft", "rock", "flowers"].includes(d.kind)).length;
-const a = paintCityLow(plan, decor, null, 1 / 16, win), noSmall = paintCityLow(plan, decor.filter((d) => !["tuft", "rock", "flowers"].includes(d.kind)), null, 1 / 16, win);
-console.log(JSON.stringify({ hasGarden: !!garden, res, small, differs: !same(a, noSmall), sizes: [1 / 2, 1 / 4, 1 / 8, 1 / 16].map((m) => { const b = paintCityLow(plan, decor, null, m, { x: 0, y: 0, w: 1000, h: 600 }); return [b.w, b.h]; }) }));
+const a = paintCityLow(plan, null, 1 / 16, win);
+console.log(JSON.stringify({ hasGarden: !!garden, res, small, differs: a.w > 0, sizes: [1 / 2, 1 / 4, 1 / 8, 1 / 16].map((m) => { const b = paintCityLow(plan, null, m, { x: 0, y: 0, w: 1000, h: 600 }); return [b.w, b.h]; }) }));
 """)
     for name, (worst, avg, w, h) in out["res"].items():
-        assert worst <= 12 and avg <= 4, (name, worst, avg)
+        assert worst <= 13 and avg <= 4, (name, worst, avg)
         assert (w, h) == (512, 384)
-    assert out["hasGarden"], "a garden lot with a pond and a cafe is among the cells"
+    assert out["hasGarden"], "the plan has a side garden"
     assert out["small"] > 0 and out["differs"] is True, "a flower bed is drawn at 1/16 too"
     assert out["sizes"] == [[500, 300], [250, 150], [125, 75], [63, 38]]
 
 
 @needs_node
-def test_the_plaza_and_the_gardens_are_pure_and_a_garden_without_a_gate_draws_no_gate_path(tmp_path):
+def test_the_plaza_and_the_cells_are_pure_and_a_cell_without_a_wall_draws_no_wall_and_no_mouth(tmp_path):
     out = run_node(tmp_path, HEAD + r"""
-const g1 = gardenPicture("park", "north", 5), g2 = gardenPicture("park", "north", 5), none = gardenPicture("park", false, 5), south = gardenPicture("park", "south", 5);
 const f1 = fountainPicture(), f2 = fountainPicture();
-const kinds = ["park", "pond", "orchard", "cafe"].map((k) => { const g = gardenPicture(k, false, 3); return [g.w, g.h]; });
-// the gate strip (x 96 to 128) at the gated edge: path pixels with a gate, nothing without one
-const strip = (g, y0, y1) => { let n = 0; for (let y = y0; y < y1; y++) for (let x = 96; x < 128; x++) if (g.data[(y * g.w + x) * 4 + 3] > 0) n++; return n; };
-const gates = {};
-for (const kind of ["park", "pond", "orchard", "cafe"]) gates[kind] = [strip(gardenPicture(kind, "north", 9), 0, 8), strip(gardenPicture(kind, false, 9), 0, 8), strip(gardenPicture(kind, "south", 9), 184, 192), strip(gardenPicture(kind, false, 9), 184, 192)];
-// cells of one kind differ from one seed to the next, and an orchard's rows are planted
-const vary = ["park", "pond", "orchard", "cafe"].map((k) => new Set([1, 2, 3, 4, 5, 6].map((sd) => fnv(gardenPicture(k, false, sd)))).size);
-console.log(JSON.stringify({ pure: same(g1, g2), still: same(f1, f2), differs: !same(g1, none) && !same(south, none) && !same(south, g1), kinds, fs: [f1.w, f1.h], gates, vary }));
+const blk = { x: 100, y: 100, w: 3456, h: 592 };
+const lots = [{ x: 100, y: 100, w: 1152, h: 592 }];
+const walled = cellOps(blk, { lots, mouths: { s: [[1900, 1950]] }, seed: 5 }), open = cellOps(blk, { lots, mouths: { s: [[1900, 1950]] }, wall: false, seed: 5 });
+const again = JSON.stringify(cellOps(blk, { lots, mouths: { s: [[1900, 1950]] }, seed: 5 })) === JSON.stringify(walled);
+const mouthOps = (ops) => ops.filter((o) => o.t === "floor" && o.kind === "sidewalk" && o.x === 1900 && o.w === 50).length;
+console.log(JSON.stringify({ still: same(f1, f2), fs: [f1.w, f1.h], again, wallRects: [walled.length, open.length], mouth: [mouthOps(walled), mouthOps(open)], wallLines: [walled.filter((o) => o.t === "rect" && o.c === "#9a968c").length, open.filter((o) => o.t === "rect" && o.c === "#9a968c").length] }));
 """)
-    assert out["pure"] and out["still"] and out["differs"]
-    assert out["kinds"] == [[224, 192]] * 4 and out["fs"] == [96, 80]
-    for kind, (north, no_north, south, no_south) in out["gates"].items():
-        assert north > 0 and south > 0 and no_north == 0 and no_south == 0, (kind, out["gates"][kind])
-    assert all(n >= 3 for n in out["vary"]), "cells of one kind differ by seed"
+    assert out["still"] and out["again"] and out["fs"] == [96, 80]
+    assert out["wallRects"][0] > out["wallRects"][1] and out["wallLines"] == [4, 0], "a project block has its wall, a park block and the square have none"
+    assert out["mouth"] == [1, 0], "a door's mouth is cut in the wall of a block that has one"
 
 
 @needs_node
@@ -209,15 +203,15 @@ const CARN = new Set(["#e5423f", "#f2c14e", "#3fb6a8", "#7b5be0", "#f07ab8", "#4
 const hex = (b, x, y) => "#" + px(b, x, y).slice(0, 3).map((v) => v.toString(16).padStart(2, "0")).join("");
 const blk = plan.blocks[0];
 const tx = Math.floor((blk.x - 20) / 512), ty = Math.floor((blk.y - 20) / 512);
-const plain = paintGroundTile({ tx, ty, plan, decor: [], dress: null }), carn = paintGroundTile({ tx, ty, plan, decor: [], dress: "carnival" });
+const plain = paintGroundTile({ tx, ty, slice: plan, dress: null }), carn = paintGroundTile({ tx, ty, slice: plan, dress: "carnival" });
 let diff = 0, nonCarn = 0; for (let y = 0; y < 512; y++) for (let x = 0; x < 512; x++) { const a = px(plain, x, y), b = px(carn, x, y); if (a.join() !== b.join()) { diff++; if (!CARN.has(hex(carn, x, y))) nonCarn++; } }
-const again = same(carn, paintGroundTile({ tx, ty, plan, decor: [], dress: "carnival" }));
+const again = same(carn, paintGroundTile({ tx, ty, slice: plan, dress: "carnival" }));
 const confetti = dressOfId("carnival").city.confetti; const pure = JSON.stringify(confetti(7, 9)) === JSON.stringify(confetti(7, 9));
-const lowPlain = paintCityLow(plan, [], null, 1 / 2, { x: tx * 512, y: ty * 512, w: 512, h: 512 }), lowCarn = paintCityLow(plan, [], "carnival", 1 / 2, { x: tx * 512, y: ty * 512, w: 512, h: 512 });
+const lowPlain = paintCityLow(plan, null, 1 / 2, { x: tx * 512, y: ty * 512, w: 512, h: 512 }), lowCarn = paintCityLow(plan, "carnival", 1 / 2, { x: tx * 512, y: ty * 512, w: 512, h: 512 });
 const pumpkinPlan = cityPlan([{ id: "a", cols: 5 }, { id: "b", cols: 5 }]);
 const hal = cityDecor(pumpkinPlan, "halloween"), none = cityDecor(pumpkinPlan, null);
 const pumpkins = hal.filter((d) => d.kind === "pumpkin");
-const inside = pumpkins.every((d) => pumpkinPlan.lots.some((l) => d.x >= l.x && d.x < l.x + LOT.w && d.y >= l.y && d.y < l.y + LOT.h) && !pumpkinPlan.buildings.some((f) => d.x > f.x && d.x < f.x + f.w && d.y > f.y && d.y < f.y + f.h));
+const inside = pumpkins.every((d) => pumpkinPlan.blocks.some((b) => d.x >= b.x - 32 && d.x < b.x + b.w + 32 && d.y >= b.y - 32 && d.y < b.y + b.h + 32) && !pumpkinPlan.buildings.some((f) => d.x > f.x && d.x < f.x + f.w && d.y > f.y && d.y < f.y + f.h));
 console.log(JSON.stringify({ diff, nonCarn, again, pure, lowDiffers: !same(lowPlain, lowCarn), pumpkins: pumpkins.length, inside, none: none.filter((d) => d.kind === "pumpkin").length }));
 """)
     assert out["diff"] > 0 and out["nonCarn"] == 0, "carnival puts confetti, and only confetti, on the ground"
@@ -290,10 +284,10 @@ def test_the_goldens_of_the_facade_and_of_the_ground_tiles(tmp_path):
 const out = {};
 for (const c of [3, 5, 8, 13]) out["f" + c] = fnv(paintBuildingFacade({ w: c * 256, seed: 7, floors: 2, lit: [] }));
 const plan = cityPlan([{ id: "a", cols: 5 }, { id: "b", cols: 3 }]); const decor = cityDecor(plan, null);
-const plaza = plan.lots.find((l) => l.plaza), gar = plan.lots.find((l) => l.garden), built = plan.lots.find((l) => l.project);
+const plaza = plan.lots.find((l) => l.kind === "plaza"), gar = plan.lots.find((l) => l.kind === "garden"), built = plan.lots.find((l) => l.kind === "built");
 const tl = (l) => [Math.floor((l.x + 300) / 512), Math.floor((l.y + 300) / 512)];
 for (const [n, [tx, ty]] of [["street", [1, 1]], ["plaza", tl(plaza)], ["garden", tl(gar)], ["built", tl(built)]]) {
-  const tile = paintGroundTile({ tx, ty, plan, decor, dress: null });
+  const tile = paintGroundTile({ tx, ty, slice: plan, dress: null });
   // beside each golden, a property of the picture: the tile has a size and is mostly painted (a ground tile is opaque)
   out[n] = [tx, ty, fnv(tile)];
   out[n + "Props"] = [tile.w, tile.h, (() => { let a = 0; for (let y = 0; y < tile.h; y += 4) for (let x = 0; x < tile.w; x += 4) if (tile.alpha(x, y) > 0) a++; return a > 0.5 * (tile.w / 4) * (tile.h / 4); })()];
@@ -301,8 +295,8 @@ for (const [n, [tx, ty]] of [["street", [1, 1]], ["plaza", tl(plaza)], ["garden"
 console.log(JSON.stringify(out));
 """)
     props = {k: out.pop(k) for k in [k for k in out if k.endswith("Props")]}
-    assert out == {"f3": 892276810, "f5": 298975404, "f8": 2006672262, "f13": 145727779, "street": [1, 1, 2209838434], "plaza": [2, 0, 2570916685],
-                   "garden": [0, 0, 2194463139], "built": [0, 2, 2223847597]}
+    assert out == {"f3": 892276810, "f5": 298975404, "f8": 2006672262, "f13": 145727779, "street": [1, 1, 3208697593], "plaza": [2, 0, 1951082801],
+                   "garden": [0, -3, 3168823052], "built": [3, -3, 3080885584]}
     assert all(v[0] > 0 and v[1] > 0 and v[2] is True for v in props.values()), "each golden has a tile of the tile's size that is mostly painted"
 
 

@@ -44,7 +44,7 @@ const modelOf = (layout, state) => {
   const base = cityModel(state, layout);
   if (!(state === "ready" || state === "unreachable" || state === "one")) return base;
   const w = worldView("fit", layout, null, state === "one" ? 1 : 3).model;
-  return { ...base, plan: w.plan, decor: w.decor, facades: w.facades, interiors: {}, light: w.light, projects: state === "one" ? base.projects : w.projects };
+  return { ...base, plan: w.plan, facades: w.facades, interiors: {}, light: w.light, projects: state === "one" ? base.projects : w.projects };
 };
 const make = (layout, state) => { const s = createScreen({ layout, backdrop, handlers, agentLook, painter, service, view: { measure: measure(layout) } }); s.set(modelOf(layout, state)); return s; };
 const all = (root, sel) => Array.from(root.querySelectorAll(sel));
@@ -240,12 +240,12 @@ console.log(JSON.stringify({
 @needs_node
 def test_seven_projects_give_seven_buildings_and_a_second_set_keeps_the_scene(tmp_path):
     out = node(tmp_path, PRELUDE + r"""
-import { cityProjects, planOf, decorOf, facadesOf } from "@JS@/app/models/city.js";
+import { cityProjects, planOf, facadesOf } from "@JS@/app/models/city.js";
 const s = make("desk", "ready");
 const entries = Array.from({ length: 7 }, (_, i) => ({ id: `p${i}`, name: `Project ${i}`, config: { accepted: true } }));
 const list = cityProjects(entries, {});
 const plan = planOf(list);
-const model = { ...cityModel("ready"), projects: list, plan, decor: decorOf(plan, null), facades: facadesOf(plan, list, {}), interiors: {} };
+const model = { ...cityModel("ready"), projects: list, plan, facades: facadesOf(plan, list, {}), interiors: {} };
 s.set(model);
 await pump(8);
 const first = all(s.el, ".wb-scr-02-bld").length;

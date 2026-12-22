@@ -59,7 +59,7 @@ import { WORLD_WORDS } from "../blocks/world-marks.js";
  * and the models of the chrome's blocks (a part the layout does not draw is not read).
  * @typedef {{
  *   state: CityState, projects: CityProject[], dress?: string | null, pointed?: string | null, startCommand?: string, plan?: import("./city_view-world.js").WorldModel["plan"],
- *   decor?: any[], interiors?: import("./city_view-world.js").WorldModel["interiors"], facades?: Record<string, FacadeData>, light?: import("./city_view-world.js").WorldModel["light"],
+ *   interiors?: import("./city_view-world.js").WorldModel["interiors"], facades?: Record<string, FacadeData>, light?: import("./city_view-world.js").WorldModel["light"],
  *   top: TopModel, list: ListModel, toasts: ToastsModel, controls: { canEdit: boolean }, panel: PanelModel, phone: PhoneModel,
  * }} CityModel
  */
@@ -106,7 +106,7 @@ function createCity(layout, { onOpen, painter, service, hooks, dpr, glass, clock
     else el.removeAttribute("data-dress");
     const drawn = now === "ready" || now === "unreachable";
     world.set({
-      plan: drawn && model.plan ? model.plan : null, decor: model.decor || [], dress: model.dress || null, facades: model.facades || {}, interiors: model.interiors || {},
+      plan: drawn && model.plan ? model.plan : null, dress: model.dress || null, facades: model.facades || {}, interiors: model.interiors || {},
       projects, ...(model.light ? { light: model.light } : {}),
     });
     world.twinPlace.hidden = !drawn;

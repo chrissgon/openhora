@@ -4,8 +4,7 @@
 //
 // The page starts by itself (add ?manual=1 to wait for the button, ?reps=N for the repeats of each job, default 5). When it finishes it POSTs one JSON document to
 // the page's own origin at /measure-result (the format is in README.md), shows it below and sets the document title to "measure done" (or "measure failed").
-import { cityPlan } from "./js/office/city/plan.js";
-import { cityDecor } from "./js/office/city/compose.js";
+import { cityPlan, sliceOf } from "./js/office/city/plan.js";
 import { planBuilding } from "./js/office/building/plan.js";
 import { createPaintService } from "./js/app/paint-service.js";
 import { drawLightMap } from "./js/blocks/world-light.js";
@@ -42,7 +41,8 @@ const AREAS = ["design", "engineering", "marketing", "sales", "product", "financ
 const planOf = (n) => planBuilding(AREAS.slice(0, n).map((key) => ({ key, desks: 3 })));
 const ids = Array.from({ length: 20 }, (_, i) => ({ id: `project-${i + 1}`, cols: [3, 4, 5, 6, 8][i % 5] }));
 const city = cityPlan(ids);
-const decor = cityDecor(city, null);
+/** The slice a ground job at the mip 1 carries (its 512 px window), and a low job's (its rect). */
+const cut = (tx, ty) => sliceOf(city, { x: tx * 512, y: ty * 512, w: 512, h: 512 });
 const christmas = "christmas";
 const built = city.buildings[0];
 const tileOf = (x, y) => [Math.floor(x / 512), Math.floor(y / 512)];
@@ -55,11 +55,11 @@ const JOBS = [
   ...[3, 5, 8, 13].map((c) => ({ name: `facade ${c} columns m=1`, job: { kind: "facade", w: c * 256, seed: 7, floors: 3, lit: [1, 3], m: 1, dress: null } })),
   { name: "facade 5 columns m=1/4", job: { kind: "facade", w: 1280, seed: 7, floors: 3, lit: [1, 3], m: 0.25, dress: null } },
   { name: "facade 5 columns m=1 christmas", job: { kind: "facade", w: 1280, seed: 7, floors: 3, lit: [1, 3], m: 1, dress: christmas } },
-  { name: "ground tile, plaza", job: { kind: "ground", tx: 0, ty: 0, plan: city, decor, dress: null } },
-  { name: "ground tile, in front of a building", job: { kind: "ground", tx: bx, ty: by, plan: city, decor, dress: null } },
-  { name: "ground tile, plaza, christmas", job: { kind: "ground", tx: 0, ty: 0, plan: city, decor: cityDecor(city, christmas), dress: christmas } },
-  { name: "low 1/4, 2048 by 1024", job: { kind: "low", plan: city, decor, dress: null, m: 0.25, rect: { x: -512, y: -256, w: 2048, h: 1024 } } },
-  { name: "low 1/16, 8192 by 4096", job: { kind: "low", plan: city, decor, dress: null, m: 1 / 16, rect: { x: -2048, y: -1024, w: 8192, h: 4096 } } },
+  { name: "ground tile, plaza", job: { kind: "ground", tx: 0, ty: 0, slice: cut(0, 0), dress: null } },
+  { name: "ground tile, in front of a building", job: { kind: "ground", tx: bx, ty: by, slice: cut(bx, by), dress: null } },
+  { name: "ground tile, plaza, christmas", job: { kind: "ground", tx: 0, ty: 0, slice: cut(0, 0), dress: christmas } },
+  { name: "low 1/4, 2048 by 1024", job: { kind: "low", slice: sliceOf(city, { x: -512, y: -256, w: 2048, h: 1024 }), dress: null, m: 0.25, rect: { x: -512, y: -256, w: 2048, h: 1024 } } },
+  { name: "low 1/16, 8192 by 4096", job: { kind: "low", slice: sliceOf(city, { x: -2048, y: -1024, w: 8192, h: 4096 }), dress: null, m: 1 / 16, rect: { x: -2048, y: -1024, w: 8192, h: 4096 } } },
 ];
 
 /** One Worker, spoken to directly (the page's own literal): each answer carries the painter's own time (`ms`). */
@@ -112,7 +112,7 @@ async function measureQueue(cores) {
   for (let i = 0; i < 9; i++) jobs.push(svc.paint({ kind: "facade", w: 1280, seed: i, floors: 3, lit: [1], m: 1, dress: null }, 1).then(mark("facades")));
   const tiles = [];
   for (let ty = 0; ty < 5; ty++) for (let tx = 0; tx < 6; tx++) tiles.push([tx, ty]);
-  for (const [tx, ty] of tiles) jobs.push(svc.paint({ kind: "ground", tx, ty, plan: city, decor, dress: null }, 2).then(mark("ground")));
+  for (const [tx, ty] of tiles) jobs.push(svc.paint({ kind: "ground", tx, ty, slice: cut(tx, ty), dress: null }, 2).then(mark("ground")));
   for (let i = 0; i < 9; i++) jobs.push(svc.paint({ kind: "interior", dress: null, plan: planOf(6) }, 3).then(mark("interiors")));
   await Promise.all(jobs);
   const workers = svc.workers;
