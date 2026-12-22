@@ -25,6 +25,7 @@ import lab  # noqa: E402
 
 MODEL = "claude-haiku-5-5"
 PICK_TIMEOUT_S = 600
+PICK_CAP_USD = "1.00"            # the pick call is a contained run: the 1.00 USD cap of PILOT-SPEC 9 (the text of a CLI flag)
 _EV = []
 
 
@@ -51,8 +52,9 @@ EV = _Lazy()
 
 
 def pick_call(prompt: str, dest: str, model: str = MODEL) -> dict:
-    """One call of the model, with no tools and no retry (evals/eval_run.py grading_call, one pass, with `model` in the
-    grader's place). Returns {"ok", "response", "failure_kind": None | "adapter" | "paused", "run_dir": dest}; the reply
+    """One call of the model, with no tools, no retry and a dollar cap (evals/eval_run.py grading_call, one pass, with `model` in the
+    grader's place). On the account limit it starts the pause every runner of the machine reads (as grading_call does), so that the
+    driver's re-run waits instead of meeting the same limit. Returns {"ok", "response", "failure_kind": None | "adapter" | "paused", "run_dir": dest}; the reply
     is <dest>/outputs/response.md, and the run's other files are in <dest>/outputs too."""
     ref = lab.reference(model)
     adapter = ref["adapter"]
@@ -76,7 +78,7 @@ def pick_call(prompt: str, dest: str, model: str = MODEL) -> dict:
                 f.write(text)
             ok = EV.run_prompt(runner, path, os.path.join(root, "case"), ref["model"], os.path.join(root, "out"),
                                env=EV.contained_env(root, pass_env), timeout=PICK_TIMEOUT_S, start_dir=root,
-                               no_tools=True,
+                               no_tools=True, max_cost=PICK_CAP_USD,
                                box={"root": root, "runner": runner, "pass": pass_env, "network": "proxy"})
         finally:
             EV.redact_folder(os.path.join(root, "out"), redact + list(measure.redaction_values(pass_env)))
@@ -85,6 +87,7 @@ def pick_call(prompt: str, dest: str, model: str = MODEL) -> dict:
     kind = None
     if EV.account_limit(out, markers):
         kind = "paused"
+        EV.start_pause(account["key"], "a pick call")
     elif not ok:
         kind = "adapter"
     return {"ok": bool(ok) and kind is None, "response": EV.read_text(os.path.join(out, "response.md"), lab.RESPONSE_LIMIT),
@@ -109,7 +112,7 @@ def stage_all(case_dir: str, eval_cfg: dict, skills: list) -> list:
 
 
 def run_turn(skills: list, prompt: str, files: list, dest: str, *, model: str = MODEL, max_cost: float,
-             timeout: int) -> dict:
+             timeout: int, retries=None) -> dict:
     """runtime/lab.py run_skill, with every skill of the list staged together instead of one (the `stage` hook and the
     names of the run are the only differences), on the open network never (web off), with no platform named in
     addition to those the skills cite. Returns run_skill's dict. Call it inside `with lab.session():`."""
@@ -120,7 +123,8 @@ def run_turn(skills: list, prompt: str, files: list, dest: str, *, model: str = 
     pass_env = list(ref["pass_env"])
     if isinstance(max_cost, bool) or not isinstance(max_cost, (int, float)) or not max_cost > 0:
         raise lab.LabError("config", "max_cost is a number of dollars above 0")
-    retries, control = ref["retries"], ref["control"]
+    retries = ref["retries"] if retries is None else retries
+    control = ref["control"]
     skills = list(skills)
     if not skills:
         raise lab.LabError("config", "no skill is named")

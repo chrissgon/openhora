@@ -5,6 +5,7 @@ Run: uv run --with pytest==9.1.1 pytest evals/tests/test_pilot_b_drive.py
 """
 from __future__ import annotations
 
+import argparse
 import importlib.util
 import json
 import math
@@ -179,10 +180,10 @@ def test_outcome_precedence(tmp_path):
     assert (low["outcome"], low["cause"], low["grade_mean"]) == ("incomplete", "below-threshold", 0.5) and calls == ["hidden", "grade"]
     edge = go(both, hidden(True), graded(4, total=5))
     assert (edge["outcome"], edge["cause"], edge["grade_mean"]) == ("completed", "ok", 0.8) and edge["hidden_checks"] == "passed"
-    again = go(both, hidden(True), graded(4, refused=2))
-    assert again["outcome"] == "completed" and calls.count("grade") == 3
+    again = go(both, hidden(True), graded(4, refused=1))          # one driver-level retry at most, on top of the grader's own
+    assert again["outcome"] == "completed" and calls.count("grade") == 2
     refused = go(both, hidden(True), graded(4, refused=5))
-    assert (refused["outcome"], refused["cause"]) == ("infrastructure", "infra-grade-refused") and calls.count("grade") == 3
+    assert (refused["outcome"], refused["cause"]) == ("infrastructure", "infra-grade-refused") and calls.count("grade") == 2
 
 
 # --- the cost -----------------------------------------------------------------------------------------------------
@@ -254,7 +255,7 @@ def test_preflight_messages(monkeypatch, tmp_path, capsys):
     assert "uncommitted" in capsys.readouterr().err
 
 
-def test_out_rules(tmp_path, capsys):
+def test_out_rules(monkeypatch, tmp_path, capsys):
     assert drive.main(["--out", "relative", "--stub"]) == 2
     assert drive.main(["--out", str(REPO / "somewhere"), "--stub"]) == 2          # inside the checkout
     full = tmp_path / "full"
@@ -264,6 +265,12 @@ def test_out_rules(tmp_path, capsys):
     err = capsys.readouterr().err
     assert "absolute" in err and "outside the checkout" in err and "empty or absent" in err
     assert drive.main(["--stub", "--out", str(tmp_path / "o"), "--arms", "R"]) == 2
+    # ruling 3: R is refused on a real run too, before any preflight
+    monkeypatch.setattr(drive, "preflight", lambda *a, **k: pytest.fail("the preflight ran for arm R"))
+    assert drive.main(["--out", str(tmp_path / "o2"), "--arms", "B,R"]) == 2
+    err = capsys.readouterr().err
+    assert "arm R" in err and "per-node spend cap" in err and "question" in err and not (tmp_path / "o2").exists()
+    assert drive.main(["--one", "R:T1:1:1", "--out", str(tmp_path / "o3")]) == 2
 
 
 def test_stub_refuses_a_set_credential(monkeypatch, tmp_path, capsys):
@@ -502,7 +509,11 @@ def test_report_and_decision():
     assert "rule 1" in zero and "infinity" in zero
     # infrastructure attempts are shown and never counted
     infra = dict(synthetic("B", 0)[0], counted=False, outcome="infrastructure", cause="infra-adapter")
-    assert "infrastructure attempts (never counted): 1" in report.render([infra] + synthetic("B", 10) + synthetic("P", 6), [])
+    shown = report.render([dict(infra, cost_usd=1.2345)] + synthetic("B", 10) + synthetic("P", 6), [])
+    assert "infrastructure attempts (never counted): 1" in shown
+    # ruling 5: the cost of the infrastructure attempts has a column of its own, per arm, and is never summed into the rule
+    assert "| B | 1 | 1.2345 |" in shown and "| P | 0 | 0.0000 |" in shown and "| R | 0 | 0.0000 |" in shown
+    assert "b = 10, p = 6, cb = 0.1500" in shown
     stub = report.render([dict(x, stub=True) for x in lines], [])
     assert stub.startswith("# STUB: not a result")
     asked = report.render(lines, [{"arm": "P", "task": "T2", "run": 1, "attempt": 1, "asked": ["Which colour?"], "answered": False}])
@@ -521,3 +532,379 @@ def test_report_command(tmp_path, capsys):
     assert report.main(["--results", str(results), "--write", str(target)]) == 0
     assert "rule 3" in target.read_text(encoding="utf-8") and capsys.readouterr().out == ""
     assert report.main(["--results", str(tmp_path / "missing.jsonl")]) == 2
+
+
+# --- the rulings after the review (REVIEW-GB3.md) -------------------------------------------------------------------------
+
+BUDGET = "the task's cost limit was reached: max_cost_usd 1.0"
+
+
+def test_budget_stop_and_lab_errors_by_kind_and_reason():
+    # ruling 1: a budget stop is capped whatever the kind says; ruling 2: a LabError that came back as "internal" is infrastructure
+    for kind in ("adapter", "early_end", "refused", "timeout", None):
+        assert drive.failure_outcome(kind, BUDGET) == ("incomplete", "capped")
+    for reason in ("config: no image", "container: the daemon is down", "copy: disk full"):
+        assert drive.failure_outcome("internal", reason) == ("infrastructure", "infra-lab-error")
+    for reason in (None, "", "KeyError: 'x'", "the container: is not a prefix"):
+        with pytest.raises(ValueError):
+            drive.failure_outcome("internal", reason)
+    assert drive.failure_outcome("adapter", "some other reason") == ("infrastructure", "infra-adapter")
+
+
+def test_budget_stopped_reads_the_reported_cost_and_the_cli_subtype(tmp_path):
+    dest = tmp_path / "turn"
+    (dest / "outputs").mkdir(parents=True)
+    assert drive.budget_stopped(str(dest), 2.0) is False
+    (dest / "outputs" / "timing.json").write_text(json.dumps({"cost_usd": 1.99}), encoding="utf-8")
+    assert drive.budget_stopped(str(dest), 2.0) is False
+    (dest / "outputs" / "timing.json").write_text(json.dumps({"cost_usd": 2.0}), encoding="utf-8")
+    assert drive.budget_stopped(str(dest), 2.0) is True
+    other = tmp_path / "other"
+    (other / "failed-1" / "outputs").mkdir(parents=True)       # an attempt the lab set aside
+    (other / "failed-1" / "outputs" / "raw.json").write_text(json.dumps({"type": "result", "subtype": "error_max_budget_usd"}),
+                                                              encoding="utf-8")
+    assert drive.budget_stopped(str(other), 2.0) is True
+    fine = tmp_path / "fine"
+    (fine / "outputs").mkdir(parents=True)
+    (fine / "outputs" / "raw.json").write_text(json.dumps({"type": "result", "subtype": "success"}), encoding="utf-8")
+    assert drive.budget_stopped(str(fine), 2.0) is False
+
+
+def failing_turn(kind, reason=None, cost=None, subtype=None):
+    def run_turn(skills, prompt, files, dest, *, model=None, max_cost, timeout, retries=None):
+        assert retries == 0              # ruling 1: a budget stop is never retried by the lab
+        out = os.path.join(dest, "outputs")
+        os.makedirs(out)
+        if cost is not None:
+            with open(os.path.join(out, "timing.json"), "w", encoding="utf-8") as f:
+                json.dump({"cost_usd": cost}, f)
+        if subtype is not None:
+            with open(os.path.join(out, "raw.json"), "w", encoding="utf-8") as f:
+                json.dump({"type": "result", "subtype": subtype}, f)
+        return {"status": "failed", "failure": {"kind": kind, "reason": reason, "detail": None}, "response": "", "changes": None,
+                "staged": [], "run_dir": dest, "cwd": os.path.join(dest, "cwd"), "outputs": out}
+    return run_turn
+
+
+def test_budget_stop_is_capped_in_both_arms(pilot, monkeypatch, tmp_path):
+    # P: the turn's budget is 2.00 (two nodes). A stop at it, seen in the reported cost or in the CLI's subtype, is a counted failure
+    pilot["stubs"](drive.Stub(drive.load_task("T1")))
+    for number, turn in enumerate((failing_turn("adapter", cost=2.0), failing_turn("adapter", subtype="error_max_budget_usd")), 1):
+        monkeypatch.setattr(arms, "run_turn", turn)
+        line = drive.run_one("P", "T1", number, 1, pilot["out"], stub=True)
+        check_line(line)
+        assert (line["outcome"], line["cause"], line["counted"]) == ("incomplete", "capped", True), line
+    # the control: the same adapter failure with no sign of a budget stop is infrastructure
+    monkeypatch.setattr(arms, "run_turn", failing_turn("adapter", cost=0.3))
+    line = drive.run_one("P", "T1", 3, 1, pilot["out"], stub=True)
+    check_line(line)
+    assert (line["outcome"], line["cause"], line["counted"]) == ("infrastructure", "infra-adapter", False)
+
+    # B: the runtime names the limit in the failure's reason
+    arm = drive.ArmRun("B", "T1", 1, 1, pilot["out"])
+    arm.project, arm.plan_keys = str(tmp_path / "project"), {}
+    run_dir = tmp_path / "node"
+    run_dir.mkdir()
+
+    def next_with(kind, reason):
+        return lambda project, model=None: {"ran": 1, "run_dir": str(run_dir), "status": "failed",
+                                            "failure": {"kind": kind, "reason": reason}}
+
+    monkeypatch.setattr(drive.ops, "run_next", next_with("adapter", BUDGET))
+    with pytest.raises(drive.Done) as stopped:
+        arm.loop()
+    assert (stopped.value.outcome, stopped.value.cause) == ("incomplete", "capped")
+    # ruling 2: a LabError of the node's run comes back as "internal"
+    monkeypatch.setattr(drive.ops, "run_next", next_with("internal", "container: the daemon is down"))
+    with pytest.raises(drive.Done) as stopped:
+        arm.loop()
+    assert (stopped.value.outcome, stopped.value.cause) == ("infrastructure", "infra-lab-error")
+    monkeypatch.setattr(drive.ops, "run_next", next_with("internal", "KeyError: 'x'"))
+    with pytest.raises(ValueError):
+        arm.loop()
+
+
+def test_tally_counts_what_the_attempts_reported(tmp_path):
+    def run(name, usage=None, reported=None):
+        folder = tmp_path / name
+        (folder / "outputs").mkdir(parents=True)
+        if usage:
+            (folder / "outputs" / "raw.json").write_text(json.dumps({"type": "result", "usage": usage}), encoding="utf-8")
+        if reported is not None:
+            (folder / "outputs" / "timing.json").write_text(json.dumps({"cost_usd": reported}), encoding="utf-8")
+        return str(folder)
+
+    tally = drive.Tally()
+    tally.add(run("metered", {"input_tokens": 1000000, "output_tokens": 0}))          # 0.10 from tokens
+    assert tally.cost() == tally.guard_cost() == 0.1
+    tally.add(run("more", {"input_tokens": 1000000, "output_tokens": 0}, reported=0.5))   # the attempts reported more than the last one's tokens
+    assert tally.cost() == 0.2 and tally.guard_cost() == round(0.2 + 0.4, 4)
+    tally.add(run("nothing"), ceiling=1.0)                  # no meter and no report: the run's cap counts
+    assert tally.cost() == 0.2 and tally.guard_cost() == 1.6 and tally.tokens["unknown_responses"] == 1
+    tally.add(run("nothing-either"))                         # with no ceiling, nothing is guessed
+    assert tally.guard_cost() == 1.6
+
+
+def test_spend_is_carried_across_infrastructure_reruns(pilot, monkeypatch, tmp_path):
+    argv = drive.child(("P", "T1", 1, 2), "/o", True, 3.5)
+    assert argv[argv.index("--spent-before") + 1] == "3.5"
+    assert "--spent-before" not in drive.child(("P", "T1", 1, 1), "/o", False)
+    calls = []
+
+    def fake(job, out, stub, spent=0.0):
+        calls.append((job, spent))
+        infra = job[3] < 3
+        return {"job": job, "stdout": "", "line": {"outcome": "infrastructure" if infra else "incomplete",
+                                                    "cause": "infra-adapter" if infra else "capped",
+                                                    "cost_usd": 3.0 if job[3] == 1 else 0.5}}
+
+    monkeypatch.setattr(drive, "run_child", fake)
+    args = argparse.Namespace(runs=1, tasks=["T1"], arms=["P"], jobs=1, max_infra=2, out=pilot["out"])
+    os.makedirs(pilot["out"])
+    assert drive.drive(args, True) == 0
+    assert calls == [(("P", "T1", 1, 1), 0.0), (("P", "T1", 1, 2), 3.0), (("P", "T1", 1, 3), 3.5)]
+
+    # the child that carries 4.00 or more does no work: its line is the counted failure "capped"
+    pilot["stubs"](drive.Stub(drive.load_task("T1")))
+    line = drive.run_one("P", "T1", 2, 1, pilot["out"], stub=True, spent_before=drive.CAP_USD)
+    check_line(line)
+    assert (line["outcome"], line["cause"], line["contained_runs"], line["turns"]) == ("incomplete", "capped", 0, None)
+    # a little left: the turn's budget is what is left, never more than one dollar per node
+    seen = []
+    real = arms.run_turn
+
+    def spy(skills, prompt, files, dest, *, model=None, max_cost, timeout, retries=None):
+        seen.append(max_cost)
+        return real(skills, prompt, files, dest, model=model, max_cost=max_cost, timeout=timeout)
+
+    monkeypatch.setattr(arms, "run_turn", spy)
+    drive.run_one("P", "T1", 3, 1, pilot["out"], stub=True, spent_before=drive.CAP_USD - 0.5)
+    assert seen and abs(seen[0] - 0.5) < 0.01 and all(x <= 2.0 for x in seen)
+
+
+def test_the_parent_times_out_a_child(monkeypatch, tmp_path):
+    monkeypatch.setattr(drive, "child", lambda job, out, stub, spent=0.0: [sys.executable, "-c", "import time; time.sleep(60)"])
+    monkeypatch.setattr(drive, "CHILD_TIMEOUT_S", 1)
+    got = drive.run_child(("P", "T1", 1, 1), str(tmp_path), False)
+    assert got["crash"] is True and "timed out" in got["stderr"]
+
+
+def test_lab_runs_of_the_pilot_are_never_retried():
+    seen = {}
+
+    def run_skill(skill, prompt, files, dest, **kw):
+        seen.update(kw)
+        return "done"
+
+    assert drive.no_retries(run_skill)("s", "p", [], "d", model="m", retries=2) == "done"
+    assert seen == {"model": "m", "retries": 0}
+
+
+def test_stub_plants_tripwires_and_never_chooses_by_order(pilot, monkeypatch):
+    ev = arms._ev()
+    for obj, name in ((drive.lab, "run_skill"), (drive.lab, "credential_missing"), (drive.lab.LAB, "resolve_pass_env"),
+                      (arms, "pick_call"), (arms, "run_turn"), (drive, "grade_call"), (ev, "run_prompt")):
+        monkeypatch.setattr(obj, name, getattr(obj, name))
+    stub = drive.Stub(drive.load_task("T1"))
+    stub.install()
+    with pytest.raises(RuntimeError, match="a model path was reached"):
+        drive.lab.LAB.resolve_pass_env(["CLAUDE_CODE_OAUTH_TOKEN"])
+    with pytest.raises(RuntimeError, match="a model path was reached"):
+        ev.run_prompt("runner", "prompt", "cwd", "model", "out")
+    # ruling 5: with no match by the node's text, it fails loudly; it never takes the next node of the skill in line
+    with pytest.raises(RuntimeError, match="no node"):
+        stub.choose("brand-identity", "a prompt that holds no node's text")
+    assert stub.choose("brand-identity", "before Do a. after")["key"] == "a"
+    assert stub.choose("brand-identity", "again") is None and stub.choose("a-skill-with-no-node", "x") is None
+
+
+def test_process_files_are_never_deliverables(tmp_path):
+    cwd = tmp_path / "grade" / "cwd"
+    for rel in ("docs/workbench/flows/pb-t1-1.json", "docs/workbench/notes.md", "docs/out/a.md", "hidden/test_x.py", "src/app.py"):
+        (cwd / rel).parent.mkdir(parents=True, exist_ok=True)
+        (cwd / rel).write_text("x\n", encoding="utf-8")
+    broad = [{"glob": "docs/**/*.md", "min_count": 1}]
+    assert drive.deliverable_counts(broad, drive.files_of(str(cwd))) == [(broad[0], 1)]
+    assert drive.wanted([{"glob": "**/*.py"}], "hidden/test_x.py") is False
+    assert drive.wanted([{"glob": "docs/**/*.md"}], "docs/workbench/notes.md") is False
+    assert drive.wanted([{"glob": "**/*.py"}], "src/app.py") is True
+    # through assess: the grader is never shown the hidden tests or a process file
+    task_dir = tmp_path / "task"
+    (task_dir / "hidden").mkdir(parents=True)
+    (task_dir / "hidden" / "test_y.py").write_text("", encoding="utf-8")
+    task = {"deliverables": [{"glob": "**/*.py", "min_count": 1}, {"glob": "docs/**/*.md", "min_count": 2}], "grader_files": [],
+            "hidden": "hidden"}
+    short = drive.assess(task, "r", ["a"], str(cwd), str(tmp_path), {}, "reply", task_dir=str(task_dir),
+                         hidden=lambda c: True, grade=lambda *a: pytest.fail("graded"))
+    assert (short["cause"], short["deliverables_present"]) == ("deliverable-missing", False)     # one md file only, not two
+    shown = {}
+
+    def grade(grade_dir, case, response, delta, inputs):
+        shown.update(delta=delta, inputs=inputs)
+        return {"assertion_results": [{"passed": True}]}
+
+    (cwd / "docs" / "out" / "b.md").write_text("x\n", encoding="utf-8")
+    shutil.rmtree(cwd / "hidden")           # a real graded folder holds no hidden checks until assess copies them in
+    done = drive.assess(task, "r", ["a"], str(cwd), str(tmp_path), {}, "reply", task_dir=str(task_dir),
+                        hidden=lambda c: True, grade=grade)
+    assert done["outcome"] == "completed"
+    assert sorted(shown["delta"]["created"]) == ["docs/out/a.md", "docs/out/b.md", "src/app.py"]
+    assert not any("workbench" in p or p.startswith("hidden/") for p in list(shown["delta"]["created"]) + list(shown["inputs"]))
+
+
+def test_a_blocked_turn_is_not_graded_unless_the_key_answers_it(pilot, monkeypatch, tmp_path):
+    graded = []
+    stub = drive.Stub(drive.load_task("T1"))
+    pilot["stubs"](stub)
+    monkeypatch.setattr(drive, "grade_call", lambda *a: graded.append(1) or stub.grade_call(*a))
+    tiny_task(tmp_path, key_match="(?i)nothing that fits")
+    stub = drive.Stub(drive.load_task("T1"))
+    pilot["stubs"](stub)
+    monkeypatch.setattr(drive, "grade_call", lambda *a: graded.append(1) or stub.grade_call(*a))
+    monkeypatch.setattr(drive.endings, "classify", lambda *a, **k: ("blocked", "a missing input"))
+    line = drive.run_one("P", "T1", 1, 1, pilot["out"], stub=True)
+    check_line(line)
+    assert (line["outcome"], line["cause"], line["counted"], line["turns"]) == ("incomplete", "node-blocked", True, 1)
+    assert graded == []
+    # a question the key covers is a question, not a block
+    tiny_task(tmp_path)
+    stub = drive.Stub(drive.load_task("T1"))
+    pilot["stubs"](stub)
+    seen = iter([("blocked", "x")])
+    monkeypatch.setattr(drive.endings, "classify", lambda *a, **k: next(seen, ("done", "ok")))
+    line = drive.run_one("P", "T1", 2, 1, pilot["out"], stub=True)
+    check_line(line)
+    assert (line["outcome"], line["cause"], line["turns"], line["interruptions"]["question"]) == ("completed", "ok", 2, 1)
+
+
+def test_git_is_isolated_from_the_persons_configuration(monkeypatch, tmp_path):
+    marker = tmp_path / "hook-ran"
+    hooks = tmp_path / "hooks"
+    hooks.mkdir()
+    (hooks / "pre-commit").write_text(f"#!/bin/sh\ntouch {marker}\n", encoding="utf-8")
+    os.chmod(hooks / "pre-commit", 0o755)
+    home = tmp_path / "home"
+    home.mkdir()
+    (home / ".gitconfig").write_text(f"[core]\n\thooksPath = {hooks}\n", encoding="utf-8")
+    monkeypatch.setenv("HOME", str(home))
+    control = tmp_path / "control"
+    control.mkdir()
+    (control / "f").write_text("x", encoding="utf-8")
+    plain = {"HOME": str(home), "PATH": os.environ["PATH"]}
+    for args in (["init", "-q"], ["add", "-A"], ["-c", "user.name=a", "-c", "user.email=a@b.example", "commit", "-q", "-m", "x"]):
+        subprocess.run(["git", *args], cwd=control, env=plain, capture_output=True)
+    assert marker.exists(), "the control: a plain git commit runs the hook of the person's configuration"
+    marker.unlink()
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    (repo / "f").write_text("x", encoding="utf-8")
+    drive.init_repo(str(repo))
+    assert not marker.exists()
+    env = drive.safe_env()
+    assert env["GIT_CONFIG_GLOBAL"] == os.devnull and env["GIT_CONFIG_NOSYSTEM"] == "1"
+    assert any(a.startswith("core.hooksPath=") for a in drive.GIT_IDENTITY) or any(
+        a.startswith("core.hooksPath=") for a in drive.git_options())
+
+
+def test_the_pick_has_a_dollar_cap_and_pauses_on_the_account_limit(monkeypatch, tmp_path):
+    import contextlib
+    import types
+
+    calls = {}
+    root = tmp_path / "root"
+    root.mkdir()
+
+    class Measure:
+        def redaction_values(self, names):
+            return []
+
+        def replace_values(self, text, values):
+            return text, 0
+
+    def run_prompt(*a, **k):
+        calls["run_prompt"] = k
+        return False
+
+    fake = types.SimpleNamespace(
+        probe_call=lambda *a, **k: True, adapter_eval=lambda adapter: {"account_limit": ["limit"]}, load_measure=Measure,
+        wait_while_paused=lambda *a: None, Slots=lambda *a, **k: contextlib.nullcontext(), new_run_root=lambda dest, out_name: str(root),
+        contained_env=lambda r, names: {}, run_prompt=run_prompt, redact_folder=lambda *a: None, return_run=lambda r: None,
+        account_limit=lambda out, markers: True, read_text=lambda path, limit: "",
+        start_pause=lambda key, what: calls.setdefault("pause", (key, what)))
+    monkeypatch.setattr(arms, "EV", fake)
+    monkeypatch.setattr(arms.lab, "_lab_call", lambda f, *a: None)
+    monkeypatch.setattr(arms.lab, "reference", lambda model: {"adapter": "claude-code", "pass_env": ["CLAUDE_CODE_OAUTH_TOKEN"],
+                                                              "control": {}, "model": model})
+    got = arms.pick_call("pick one", str(tmp_path / "dest"))
+    assert calls["run_prompt"]["max_cost"] == "1.00" and calls["run_prompt"]["no_tools"] is True
+    assert calls["pause"][0] == "claude-code" and got["failure_kind"] == "paused"
+
+
+def test_recompile_problems_and_the_preflight_that_reads_them(monkeypatch, tmp_path, capsys):
+    import standin_tree as st
+
+    lab, ops, ops_core = st.load("lab"), st.load("ops"), st.load("ops_core")
+    built = st.build(tmp_path, monkeypatch, lab)
+    tree = built["tree"]
+    st.skill(tree, "market-positioning", "docs/workbench/state.md", "docs/brand/positioning-<angle>.md", area="brand")
+    st.skill(tree, "brand-strategy", "docs/workbench/state.md", "docs/brand/strategy.md", area="brand")
+    monkeypatch.setattr(ops_core, "ROOT", str(tree))
+    assert drive.lab is lab
+    folder = tiny_task(tmp_path / "pilot")
+    targets = ["new:docs/brand/positioning-<angle>.md=bakery", "doc:docs/brand/strategy.md"]
+    probe = tmp_path / "probe"
+    shutil.copytree(folder / "fixture", probe)
+    drive.init_repo(str(probe))
+    expected = drive.C.compile(drive.C.view_of(str(probe)), str(tree), targets, [], "pb-t1-0")
+    key = json.loads((folder / "key.json").read_text(encoding="utf-8"))
+    key["expected_targets"] = targets
+    (folder / "key.json").write_text(json.dumps(key), encoding="utf-8")
+
+    def write_expected(data):
+        (folder / "expected.json").write_text(json.dumps(data), encoding="utf-8")
+
+    monkeypatch.setattr(drive, "TASKS", str(tmp_path / "pilot" / "tasks"))
+    monkeypatch.setattr(drive, "ROOT", str(tree))
+    write_expected(expected)
+    assert drive.recompile_problems(["T1"]) == []
+
+    def changed(edit):
+        data = json.loads(json.dumps(expected))
+        edit(data)
+        write_expected(data)
+        return drive.recompile_problems(["T1"])
+
+    hashed = changed(lambda d: d["report"].__setitem__("closure_sha256", "0" * 64))
+    assert len(hashed) == 1 and hashed[0].startswith("T1: ") and "differs" in hashed[0]
+    listed = changed(lambda d: d["report"]["nodes"].pop())
+    assert len(listed) == 1 and listed[0].startswith("T1: ")
+    write_expected(expected)
+    assert drive.recompile_problems(["T1"]) == []
+
+    # the preflight, with its other checks passing, refuses on a stale expected.json and passes on a fresh one
+    class Keys:
+        def __getitem__(self, model):
+            return {"value": None, "source": "lab", "reason": None}
+
+    real_git = drive.git
+    monkeypatch.setattr(drive, "git", lambda cwd, *a, **k: subprocess.CompletedProcess([], 0, "", "") if a[0] == "status"
+                        else real_git(cwd, *a, **k))
+    monkeypatch.setattr(drive.lab, "credential_missing", lambda model=None: [])
+    monkeypatch.setattr(drive.ops_core, "Keys", Keys)
+    monkeypatch.setattr(drive.lab, "image", lambda: {"digest": "sha256:" + "1" * 64})
+    monkeypatch.setattr(drive, "MODEL", "m")
+    monkeypatch.setattr(drive, "grader_of_gate", lambda: ("claude-sonnet-5-5", 12))
+    monkeypatch.setattr(drive, "ALL_TASKS", ("T1",))
+    monkeypatch.setattr(drive, "head_commit", lambda: "c" * 40)
+    changed(lambda d: d["report"].__setitem__("closure_sha256", "0" * 64))
+    assert drive.main(["--preflight"]) == 2
+    assert "out of date against this checkout" in capsys.readouterr().err
+    write_expected(expected)
+    assert drive.main(["--preflight"]) == 0
+
+
+def test_the_readme_and_the_report_command():
+    text = (PILOT / "README.md").read_text(encoding="utf-8")
+    command = [x for x in text.splitlines() if x.startswith("python3 evals/pilots/path-b/report.py --results evals/pilots")]
+    assert command and "--questions evals/pilots/path-b/results/questions.jsonl" in command[0]
+    assert "Arm R" in text and "refused on a real run" in text

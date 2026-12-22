@@ -138,6 +138,13 @@ def render(lines: list, questions: list = None, stub: bool = False) -> str:
            f"- Counted runs: {len(all_counted)} (B {len(arms['B'])}, P {len(arms['P'])}, R {len(arms['R'])}); infrastructure attempts "
            f"(never counted): {sum(1 for x in lines if not x.get('counted'))}",
            f"- {PROVENANCE}", ""]
+    out += ["## Infrastructure attempts (never counted)", "",
+            "Their cost is what each attempt's line states. It is shown here and never summed into an arm's cost or into the rule.", "",
+            "| Arm | Attempts | Cost (USD) |", "| --- | --- | --- |"]
+    for arm in ("B", "P", "R"):
+        spent = [x for x in lines if x.get("arm") == arm and not x.get("counted")]
+        out.append(f"| {arm} | {len(spent)} | {round(sum(x.get('cost_usd') or 0 for x in spent), 4):.4f} |")
+    out.append("")
     out += ["## Decision" if not stub else f"## Decision ({STUB_TITLE})", ""]
     out += decision_block(arms["B"], arms["P"])
     out += ["## The two arms", ""]

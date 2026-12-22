@@ -29,11 +29,13 @@ import collections
 import concurrent.futures
 import datetime
 import fnmatch
+import glob
 import importlib.util
 import json
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -74,8 +76,14 @@ ALL_ARMS = ("B", "P", "R")
 CAP_USD = 4.00                  # per arm run, recomputed from tokens
 TURN_CAP = 8
 ANSWER_CAP = 3
-GRADE_TRIES = 3                 # one grading and at most two more when it is refused
+GRADE_TRIES = 2                 # one grading and at most one more when it is refused (on top of the grader's own retries)
 THRESHOLD = 0.8
+NODE_CAP_USD = C.TASK_COST_USD  # the cap of one contained run of B (the compile writes it into every node)
+PICK_CAP_USD = 1.00             # the pick call's cap (PILOT-SPEC 9 lists it under the 1.00 USD per contained run)
+CHILD_TIMEOUT_S = 8 * 14400     # one arm run: eight P turns at their longest; the parent ends a child that runs longer
+BUDGET_REASON = "the task's cost limit was reached"
+LAB_ERROR_PREFIXES = ("config:", "container:", "copy:")      # how the runtime words a LabError that came back as kind "internal"
+PROCESS_PREFIXES = ("docs/workbench/", "hidden/")            # the runtime's own files and the hidden checks: never a deliverable
 INFRA_KINDS = ("adapter", "early_end", "refused", "auth", "stopped", "paused")
 CAUSES = ("ok", "unanswered-question", "pick-invalid", "compile-refused", "node-failed", "node-blocked", "node-cancelled",
           "node-other", "capped", "turn-cap", "question-loop", "settings-written", "deliverable-missing",
@@ -90,6 +98,10 @@ TOKEN_KEYS = ("input", "output", "cache_read", "cache_write", "unknown_responses
 GIT_IDENTITY = ["-c", "user.name=Pilot Person", "-c", "user.email=pilot@crumbandco.example", "-c", "commit.gpgsign=false"]
 CODE_BLOCK = {"provider": "github", "repo": "crumbandco/site", "base": "main", "branch_prefix": "wb/"}
 KEYRING_HINT = "uv run --with keyring==25.7.0 python3 evals/pilots/path-b/drive.py ..."
+
+
+R_REFUSAL = ("arm R is refused on a real run: it has no per-node spend cap (today's flows carry no max_cost_usd, and on the subscription "
+             "the runtime sets none) and no path for a question the router asks. It needs its own caps and its own question path first.")
 
 
 class Refusal(Exception):
@@ -115,11 +127,22 @@ def safe_env() -> dict:
     """The environment of a git command: a few names that git needs, never a credential, and no GIT_* variable."""
     env = {name: os.environ[name] for name in ("PATH", "HOME", "LANG", "LC_ALL", "TMPDIR") if name in os.environ}
     env["GIT_CONFIG_NOSYSTEM"] = "1"
+    env["GIT_CONFIG_GLOBAL"] = os.devnull      # the person's own ~/.gitconfig (its hooks, its signing) is never read
     return env
 
 
+_HOOKS = []
+
+
+def git_options() -> list:
+    """The options of every git command here: the identity, no signing, and core.hooksPath on an empty folder (no hook runs)."""
+    if not _HOOKS:
+        _HOOKS.append(tempfile.mkdtemp(prefix="pilot-b-nohooks-"))
+    return [*GIT_IDENTITY, "-c", f"core.hooksPath={_HOOKS[0]}"]
+
+
 def git(cwd: str, *args, check: bool = True):
-    done = subprocess.run(["git", *GIT_IDENTITY, *args], cwd=cwd, capture_output=True, text=True, env=safe_env())
+    done = subprocess.run(["git", *git_options(), *args], cwd=cwd, capture_output=True, text=True, env=safe_env())
     if check and done.returncode != 0:
         raise RuntimeError(f"git {args[0]} failed in {os.path.basename(cwd)}: {(done.stderr or done.stdout).strip()[:200]}")
     return done
@@ -182,13 +205,29 @@ def files_of(folder: str) -> list:
     return out
 
 
+def is_process(rel: str) -> bool:
+    """A file that is never a deliverable: the runtime's own files of arm B (docs/workbench/) and the hidden checks."""
+    return rel.startswith(PROCESS_PREFIXES)
+
+
+def wanted(deliverables: list, rel: str) -> bool:
+    """True when the file matches a deliverable glob and is not a process file."""
+    return not is_process(rel) and any(glob_matches(d["glob"], rel) for d in deliverables)
+
+
 def deliverable_counts(deliverables: list, files: list) -> list:
-    """[(deliverable, number of files that match its glob)]."""
-    return [(d, sum(1 for rel in files if glob_matches(d["glob"], rel))) for d in deliverables]
+    """[(deliverable, number of files that match its glob)], with no process file counted (ruling 5)."""
+    return [(d, sum(1 for rel in files if not is_process(rel) and glob_matches(d["glob"], rel))) for d in deliverables]
 
 
-def failure_outcome(kind) -> tuple:
-    """(outcome, cause) of a run that failed with this kind (PILOT-SPEC 6.6, step 9). ValueError for any other kind."""
+def failure_outcome(kind, reason=None) -> tuple:
+    """(outcome, cause) of a run that failed with this kind and reason (PILOT-SPEC 6.6, step 9). A stop at the run's own spend limit is
+    incomplete/capped whatever the kind says, in both arms (ruling 1); a LabError that came back from the runtime as kind "internal" is
+    infrastructure, as in P (ruling 2). ValueError for any other kind, and for any other "internal" failure: that is a bug."""
+    if isinstance(reason, str) and reason.startswith(BUDGET_REASON):
+        return "incomplete", "capped"
+    if kind == "internal" and isinstance(reason, str) and reason.startswith(LAB_ERROR_PREFIXES):
+        return "infrastructure", "infra-lab-error"
     if kind in INFRA_KINDS:
         return "infrastructure", "infra-" + ("adapter" if kind == "paused" else kind.replace("_", "-"))
     if kind == "timeout":
@@ -198,9 +237,27 @@ def failure_outcome(kind) -> tuple:
     raise ValueError(f"a failure of kind {kind!r} is not one the pilot knows")
 
 
-def raise_for_failure(kind) -> None:
-    outcome, cause = failure_outcome(kind)
+def raise_for_failure(kind, reason=None) -> None:
+    outcome, cause = failure_outcome(kind, reason)
     raise Done(outcome, cause)
+
+
+def budget_stopped(dest: str, max_cost: float) -> bool:
+    """True when a failed contained run stopped at its own spend limit: what its attempts reported (lab.reported_usage, every attempt
+    the lab set aside included) is at the limit, or an attempt's raw.json names the CLI's budget stop (subtype error_max_budget_usd)."""
+    reported = (lab.reported_usage(dest) or {}).get("cost_usd")
+    if isinstance(reported, (int, float)) and not isinstance(reported, bool) and reported >= max_cost:
+        return True
+    folders = [os.path.join(dest, "outputs")] + sorted(glob.glob(os.path.join(glob.escape(dest), "*", "outputs")))
+    for folder in folders:
+        try:
+            with open(os.path.join(folder, "raw.json"), encoding="utf-8") as f:
+                text = f.read()
+        except OSError:
+            continue
+        if "error_max_budget_usd" in text:
+            return True
+    return False
 
 
 def normal_target(target: str) -> str:
@@ -251,30 +308,50 @@ def run_facts() -> dict:
 # ---- tokens and cost --------------------------------------------------------------------------------------------
 
 class Tally:
-    """The tokens and the cost of the contained runs of one arm run (PILOT-SPEC step 8). Grading is never added."""
+    """The tokens and the cost of the contained runs of one arm run (PILOT-SPEC step 8). Grading is never added.
+
+    cost() is the rule's figure: recomputed from the tokens. guard_cost() is what the spend cap reads: cost() plus what the attempts
+    reported beyond the tokens of the last one (the lab sets aside the attempts it made again, and the token count reads only the last
+    unless a meter counted them all), and the run's own cap for a run that has no count and no report at all (ruling 1)."""
 
     def __init__(self):
         self.tokens = {k: 0 for k in TOKEN_KEYS}
         self.runs = 0
+        self.extra = 0.0
 
-    def add(self, run_dir: str) -> None:
-        self.runs += 1
-        usage = costs.usage_of(run_dir)
-        if usage is None:
-            self.tokens["unknown_responses"] += 1
-            return
-        for kind in costs.KINDS:
-            self.tokens[kind] += usage[kind]
-        self.tokens["unknown_responses"] += int(usage.get("unknown_responses") or 0)
-
-    def cost(self) -> float:
+    @staticmethod
+    def price():
         price = prices.price_of(prices.load(), [f"anthropic/{MODEL}", MODEL])
         if price is None:
             raise RuntimeError(f"the price table has no entry for {MODEL}: the rule's costs cannot be recomputed")
-        cost = costs.recompute({kind: self.tokens[kind] for kind in costs.KINDS}, price)
+        return price
+
+    def add(self, run_dir: str, ceiling: float = None) -> None:
+        self.runs += 1
+        usage = costs.usage_of(run_dir)
+        own = 0.0
+        if usage is None:
+            self.tokens["unknown_responses"] += 1
+        else:
+            for kind in costs.KINDS:
+                self.tokens[kind] += usage[kind]
+            self.tokens["unknown_responses"] += int(usage.get("unknown_responses") or 0)
+            own = costs.recompute({kind: usage[kind] for kind in costs.KINDS}, self.price()) or 0.0
+        reported = (lab.reported_usage(run_dir) or {}).get("cost_usd")
+        reported = reported if isinstance(reported, (int, float)) and not isinstance(reported, bool) else None
+        if reported is not None and reported > own:
+            self.extra += reported - own
+        elif reported is None and usage is None and ceiling:
+            self.extra += ceiling
+
+    def cost(self) -> float:
+        cost = costs.recompute({kind: self.tokens[kind] for kind in costs.KINDS}, self.price())
         if cost is None:
             raise RuntimeError("the price table has no price for a kind of token this run used")
         return round(cost, 4)
+
+    def guard_cost(self) -> float:
+        return round(self.cost() + self.extra, 4)
 
 
 # ---- the grading of one arm run ---------------------------------------------------------------------------------
@@ -290,8 +367,9 @@ def grade_call(grade_dir: str, case: dict, response: str, delta: dict, inputs: d
     account = {"key": ref["adapter"], "markers": ev.adapter_eval(ref["adapter"])["account_limit"],
                "probe": lambda: ev.probe_call(runner, grader, pass_env), "control": ref["control"], "model": grader}
     redact = ev.redaction_values(pass_env + list(haiku["pass_env"]))
-    return ev.grade(runner, grader, grade_dir, case, response, delta, inputs=inputs, pass_env=pass_env, account=account,
-                    redact=redact)
+    with lab.session():
+        return ev.grade(runner, grader, grade_dir, case, response, delta, inputs=inputs, pass_env=pass_env, account=account,
+                        redact=redact)
 
 
 def run_hidden(cwd: str) -> bool:
@@ -332,12 +410,12 @@ def assess(task_def: dict, request: str, assertions: list, cwd: str, fixture_dir
         out["hidden_checks"] = "none"
     ev = arms.EV
     raw = ev.changes(cwd, fixture_index)
-    wanted = lambda rel: any(glob_matches(d["glob"], rel) for d in deliverables)  # noqa: E731
-    delta = {"created": [p for p in raw["created"] if wanted(p)], "modified": [p for p in raw["modified"] if wanted(p)],
+    delta = {"created": [p for p in raw["created"] if wanted(deliverables, p)],
+             "modified": [p for p in raw["modified"] if wanted(deliverables, p)],
              "deleted": [], "unchanged": []}
     inputs = {p: ev.shown_in(fixture_dir, p) for p in task_def.get("grader_files") or []}
     for rel in raw["unchanged"]:
-        if wanted(rel):
+        if wanted(deliverables, rel):
             inputs[rel] = ev.shown_in(cwd, rel)
     case = {"prompt": request, "assertions": list(assertions)}
     res = None
@@ -372,8 +450,9 @@ def load_task(task_id: str) -> dict:
 class ArmRun:
     """One arm run: B, P or R on one task, run number and attempt, in a folder of its own under <out>/runs/."""
 
-    def __init__(self, arm: str, task_id: str, run: int, attempt: int, out: str, stub: bool = False):
+    def __init__(self, arm: str, task_id: str, run: int, attempt: int, out: str, stub: bool = False, spent_before: float = 0.0):
         self.arm, self.run, self.attempt, self.out, self.stub = arm, run, attempt, out, stub
+        self.spent_before = spent_before        # what the earlier attempts of this (arm, task, run) spent: the cap counts it too
         self.t = load_task(task_id)
         self.name = f"{arm}-{task_id}-r{run}-a{attempt}"
         self.base = os.path.join(out, "runs", self.name)
@@ -418,9 +497,13 @@ class ArmRun:
 
     # -- the cost, after every contained run
 
-    def count(self, run_dir: str) -> None:
-        self.tally.add(run_dir)
-        if self.tally.cost() > CAP_USD:
+    def total(self) -> float:
+        """What this arm run has spent, retries included: the earlier attempts', then this one's, as the cap counts it."""
+        return self.spent_before + self.tally.guard_cost()
+
+    def count(self, run_dir: str, ceiling: float = NODE_CAP_USD) -> None:
+        self.tally.add(run_dir, ceiling)
+        if self.total() > CAP_USD:
             raise Done("incomplete", "capped")
 
     def record(self, record: dict) -> None:
@@ -451,8 +534,9 @@ class ArmRun:
     def pick_and_compile(self) -> dict:
         view = C.view_of(self.project)
         listing = C.targets(view, ROOT)
-        got = arms.pick_call(C.pick_prompt(self.t["task"]["request"], listing), os.path.join(self.base, "pick"))
-        self.count(got["run_dir"])
+        with lab.session():
+            got = arms.pick_call(C.pick_prompt(self.t["task"]["request"], listing), os.path.join(self.base, "pick"))
+        self.count(got["run_dir"], PICK_CAP_USD)
         if got["failure_kind"]:
             raise Done("infrastructure", "infra-adapter")
         try:
@@ -505,7 +589,7 @@ class ArmRun:
                     failure = r.get("failure") or {}
                     if failure.get("kind") is None:
                         raise RuntimeError("a run failed with no failure kind (it was cancelled?)")
-                    raise_for_failure(failure["kind"])
+                    raise_for_failure(failure["kind"], failure.get("reason"))
                 if r.get("pending_id") is not None:
                     remembered[r["pending_id"]] = r.get("ending")
                 continue
@@ -587,24 +671,27 @@ class ArmRun:
         skills, n = report_["skills"], len(report_["nodes"])
         copy = os.path.join(self.base, "turn-0", "cwd")
         shutil.copytree(self.project, copy)
-        request, prompt, history, spent = task["request"], task["request"], [], 0.0
+        request, prompt, history = task["request"], task["request"], []
         staged_before = []
         self.turns = 0
         for turn in range(1, TURN_CAP + 1):
             files = [(os.path.join(copy, *rel.split("/")), rel) for rel in self.files_to_hand(copy, staged_before)]
-            left = CAP_USD - spent
+            left = CAP_USD - self.total()
             if left < 0.01:
                 raise Done("incomplete", "capped")
             dest = os.path.join(self.base, f"turn-{turn}")
+            max_cost = min(1.00 * n, left)
             with lab.session():
-                r = arms.run_turn(skills, prompt, files, dest, model=MODEL, max_cost=min(1.00 * n, left),
-                                  timeout=min(1800 * n, 14400))
+                r = arms.run_turn(skills, prompt, files, dest, model=MODEL, max_cost=max_cost, timeout=min(1800 * n, 14400),
+                                  retries=0)
             self.turns = turn
-            self.tally.add(dest)
-            spent = self.tally.cost()
+            self.tally.add(dest, max_cost)
             if r["status"] == "failed":
-                raise_for_failure((r.get("failure") or {}).get("kind"))
-            if spent > CAP_USD:
+                failure = r.get("failure") or {}
+                if budget_stopped(dest, max_cost):
+                    raise Done("incomplete", "capped")
+                raise_for_failure(failure.get("kind"), failure.get("reason"))
+            if self.total() > CAP_USD:
                 raise Done("incomplete", "capped")
             changed = r["changes"]
             if any(lab.carries_settings(p) for p in changed["created"] + changed["modified"]):
@@ -616,8 +703,13 @@ class ArmRun:
             if key.get("end_question") and any(re.search(key["end_question"], line) for line in asked):
                 self.ended = "end-question"
                 return self.finish_p()
-            if ending in ("question", "draft_with_questions"):
+            if ending == "blocked" or ending in ("question", "draft_with_questions"):
                 answer = self.ask_key(asked)
+                if ending == "blocked":
+                    # a run that ends blocked is not graded, as in arm B; a question the key covers is not a block
+                    if answer is None:
+                        raise Done("incomplete", "node-blocked")
+                    ending = "question"
                 if answer is None and ending == "question":
                     raise Done("unanswered", "unanswered-question")
                 if answer is None:
@@ -671,6 +763,8 @@ class ArmRun:
                   "grade_mean": None}
         try:
             try:
+                if self.spent_before >= CAP_USD:
+                    raise Done("incomplete", "capped")      # the earlier attempts spent the cap: no more is spent on this arm run
                 self.setup()
                 if self.arm == "P":
                     self.play_p()
@@ -717,9 +811,9 @@ class ArmRun:
         return {k: line[k] for k in LINE_KEYS}
 
 
-def run_one(arm: str, task_id: str, run: int, attempt: int, out: str, stub: bool = False) -> dict:
+def run_one(arm: str, task_id: str, run: int, attempt: int, out: str, stub: bool = False, spent_before: float = 0.0) -> dict:
     """One arm run: its result line, also written to <out>/lines/. A crash writes <base>/error.txt and is raised."""
-    arm_run = ArmRun(arm, task_id, run, attempt, out, stub)
+    arm_run = ArmRun(arm, task_id, run, attempt, out, stub, spent_before)
     facts = run_facts()
     try:
         line = arm_run.execute(facts)
@@ -744,6 +838,10 @@ def literal(path: str) -> bool:
     return not (any(c in path for c in "<>*") or path.endswith("/") or path in LITERAL_SKIP)
 
 
+def tripwire(*args, **kwargs):
+    raise RuntimeError("stub: a model path was reached that the stub does not replace")
+
+
 class Stub:
     """Stand-ins for the model: lab.run_skill, arms.pick_call, arms.run_turn and grade_call, and the runtime's lookup of a key
     (lab.credential_missing: with no token the runtime would refuse every run for want of one). Each is used for one arm run."""
@@ -766,6 +864,9 @@ class Stub:
         arms.pick_call = self.pick_call
         arms.run_turn = self.run_turn
         globals()["grade_call"] = self.grade_call
+        # tripwires: a model path the stand-ins above do not cover fails loudly instead of resolving a key from the secret store
+        lab.LAB.resolve_pass_env = tripwire
+        arms._ev().run_prompt = tripwire
 
     # -- the pick
 
@@ -843,15 +944,19 @@ class Stub:
         return self.make_run(skill, files, dest, kw.get("prepare"), act)
 
     def choose(self, skill: str, prompt: str):
-        """The node this call runs: of the skill's nodes not run yet, the one whose text the prompt holds, else the first."""
+        """The node this call runs: of the skill's nodes not run yet, the one whose text the prompt holds. Never the next one in line:
+        with no match it fails loudly, so that a stub run cannot pass or fail for the wrong node. None for a skill with no node."""
         queue = self.queues.get(skill) or []
+        if not queue:
+            return None
         pick = next((n for n in queue if (self.flow_tasks.get(n["key"]) or {}).get("text") and self.flow_tasks[n["key"]]["text"] in prompt),
-                    queue[0] if queue else None)
-        if pick is not None:
-            queue.remove(pick)
+                    None)
+        if pick is None:
+            raise RuntimeError(f"stub: no node of {skill} matches the prompt of this call (by its text); {len(queue)} node(s) not run yet")
+        queue.remove(pick)
         return pick
 
-    def run_turn(self, skills, prompt, files, dest, *, model=MODEL, max_cost=1.0, timeout=60) -> dict:
+    def run_turn(self, skills, prompt, files, dest, *, model=MODEL, max_cost=1.0, timeout=60, retries=None) -> dict:
         self.turn_no += 1
         turn, first = self.turn_no, self.first_question()
 
@@ -882,6 +987,15 @@ def stub_refusal() -> None:
     set_now = [name for name in credential_variables() if name in os.environ]
     if set_now:
         raise Refusal(f"--stub runs with no credential; unset {', '.join(set_now)} for the stub run.")
+
+
+def no_retries(run_skill):
+    """run_skill with retries=0: the lab never makes a contained run again by itself. A run that fails on infrastructure is run again
+    by the driver as a whole, with what it spent counted against the cap, and a stop at the spend limit is never run again (ruling 1)."""
+    def wrapped(*args, **kwargs):
+        kwargs["retries"] = 0
+        return run_skill(*args, **kwargs)
+    return wrapped
 
 
 def recompile_problems(tasks: list) -> list:
@@ -964,8 +1078,10 @@ def one_job(spec: str) -> tuple:
     return parts[0], parts[1], int(parts[2]), int(parts[3])
 
 
-def child(job: tuple, out: str, stub: bool) -> list:
+def child(job: tuple, out: str, stub: bool, spent: float = 0.0) -> list:
     argv = [sys.executable, os.path.abspath(__file__), "--one", "%s:%s:%d:%d" % job, "--out", out]
+    if spent > 0:
+        argv += ["--spent-before", repr(round(spent, 4))]
     return argv + (["--stub"] if stub else [])
 
 
@@ -973,27 +1089,48 @@ def line_path(out: str, job: tuple) -> str:
     return os.path.join(out, "lines", "%s-%s-r%d-a%d.json" % job)
 
 
-def run_child(job: tuple, out: str, stub: bool) -> dict:
-    done = subprocess.run(child(job, out, stub), capture_output=True, text=True)
+def run_child(job: tuple, out: str, stub: bool, spent: float = 0.0) -> dict:
+    """One child process, in a process group of its own; the parent ends the group when the child runs past CHILD_TIMEOUT_S."""
+    proc = subprocess.Popen(child(job, out, stub, spent), stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                            start_new_session=True)
+    try:
+        stdout, stderr = proc.communicate(timeout=CHILD_TIMEOUT_S)
+        returncode = proc.returncode
+    except subprocess.TimeoutExpired:
+        try:
+            os.killpg(proc.pid, signal.SIGTERM)
+        except OSError:
+            pass
+        try:
+            stdout, stderr = proc.communicate(timeout=30)
+        except subprocess.TimeoutExpired:
+            try:
+                os.killpg(proc.pid, signal.SIGKILL)
+            except OSError:
+                pass
+            stdout, stderr = proc.communicate()
+        stderr = f"the child timed out after {CHILD_TIMEOUT_S} s and was ended\n" + (stderr or "")
+        returncode = "timeout"
     name = "%s-%s-r%d-a%d" % job
     os.makedirs(os.path.join(out, "logs"), exist_ok=True)
     with open(os.path.join(out, "logs", name + ".log"), "w", encoding="utf-8") as f:
-        f.write(done.stdout + ("\n--- stderr ---\n" + done.stderr if done.stderr else ""))
+        f.write(stdout + ("\n--- stderr ---\n" + stderr if stderr else ""))
     path = line_path(out, job)
-    if done.returncode != 0 or not os.path.isfile(path):
-        return {"job": job, "crash": True, "stderr": done.stderr, "returncode": done.returncode}
-    return {"job": job, "line": read_json(path), "stdout": done.stdout}
+    if returncode != 0 or not os.path.isfile(path):
+        return {"job": job, "crash": True, "stderr": stderr, "returncode": returncode}
+    return {"job": job, "line": read_json(path), "stdout": stdout}
 
 
 def drive(args, stub: bool) -> int:
     jobs = [(arm, task, run, 1) for run in range(1, args.runs + 1) for task in args.tasks for arm in args.arms]
     todo, running, stopping = collections.deque(jobs), {}, False
     failure = None
+    spent = collections.defaultdict(float)          # what the attempts of one (arm, task, run) have spent: the next one's cap counts it
     with concurrent.futures.ThreadPoolExecutor(max_workers=args.jobs) as pool:
         while todo or running:
             while todo and len(running) < args.jobs and not stopping:
                 job = todo.popleft()
-                running[pool.submit(run_child, job, args.out, stub)] = job
+                running[pool.submit(run_child, job, args.out, stub, spent[job[:3]])] = job
             if not running:
                 break
             finished, _ = concurrent.futures.wait(list(running), return_when=concurrent.futures.FIRST_COMPLETED)
@@ -1006,6 +1143,7 @@ def drive(args, stub: bool) -> int:
                     failure = failure or ("crash", got)
                     continue
                 line = got["line"]
+                spent[(arm, task, run)] += line.get("cost_usd") or 0.0
                 for text in got["stdout"].splitlines():
                     if text.startswith("missing_required"):
                         print(f"{arm} {task} run {run}: {text}")
@@ -1063,12 +1201,15 @@ def main(argv=None) -> int:
     parser.add_argument("--stub", action="store_true")
     parser.add_argument("--preflight", action="store_true")
     parser.add_argument("--one")
+    parser.add_argument("--spent-before", type=float, default=0.0, dest="spent_before")
     args = parser.parse_args(argv)
     try:
         args.arms = [a for a in args.arms.split(",") if a]
         args.tasks = [t for t in args.tasks.split(",") if t]
         if not args.arms or any(a not in ALL_ARMS for a in args.arms):
             raise Refusal("--arms is a list of B, P and R")
+        if "R" in args.arms:
+            raise Refusal(R_REFUSAL)
         if args.runs < 1 or args.jobs < 1 or args.max_infra < 0:
             raise Refusal("--runs and --jobs are at least 1 and --max-infra at least 0")
         if args.preflight:
@@ -1077,14 +1218,16 @@ def main(argv=None) -> int:
             return 0
         if args.stub:
             stub_refusal()
-            if "R" in args.arms:
-                raise Refusal("--stub covers arms B and P only: R has no stand-in for the router")
         if args.one:
             job = one_job(args.one)
+            if job[0] == "R":
+                raise Refusal(R_REFUSAL)
             check_out(args.out, must_be_new=False)
             if args.stub:
                 Stub(load_task(job[1])).install()
-            run_one(*job, args.out, stub=args.stub)
+            else:
+                lab.run_skill = no_retries(lab.run_skill)
+            run_one(*job, args.out, stub=args.stub, spent_before=max(args.spent_before, 0.0))
             return 0
         if not args.out:
             raise Refusal("--out is required")
