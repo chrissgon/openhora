@@ -5,6 +5,7 @@ The tasks live in evals/pilots/path-b/tasks/<T>/. Each holds task.json, key.json
 unittest checks the model never sees. expected.json is the frozen compile's output, reproduced here by its command.
 """
 import hashlib
+import importlib.util
 import json
 import os
 import re
@@ -144,29 +145,28 @@ REALISTIC = {
 }
 
 
-def question_text(line):
-    """The part of an asked line a key entry is matched against, as the driver reads it: the text before its first
-    "?", and nothing from a "Recommended:" on."""
-    return line.split("?", 1)[0].split("Recommended:", 1)[0]
+def _load(name, path):
+    """Load a module of the pilot by path, as the driver's own tests do."""
+    spec = importlib.util.spec_from_file_location(name, path)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
+    spec.loader.exec_module(module)
+    return module
 
 
-def entry_for(key, line):
-    """The index of the first key entry that answers an asked line, or None."""
-    for index, entry in enumerate(key["questions"]):
-        if re.search(entry["match"], question_text(line)):
-            return index
-    return None
+sys.path.insert(0, os.path.join(ROOT, "runtime"))
+drive = _load("pilot_b_drive_for_cases", os.path.join(PILOT, "drive.py"))
+question_text = drive.matched_text
 
 
 def route_reply(key, lines):
-    """What the driver does with one reply's asked lines: the indexes of the entries that answer them, or END when no
-    line is answered and a line fits end_question, or None (unanswered)."""
-    answered = sorted({i for i in (entry_for(key, line) for line in lines) if i is not None})
-    if answered:
-        return answered
-    if key["end_question"] is not None and any(re.search(key["end_question"], line) for line in lines):
+    """What the driver does with one reply's asked lines: the indexes of the entries that answer them (drive.answer_for),
+    or END when no line is answered and a line fits end_question, or None (unanswered). The end_question check is
+    the driver's own expression (drive.py, the P turn loop), which is inline there and has no function to import."""
+    answer, record = drive.answer_for(key, lines)
+    if answer is None and key.get("end_question") and any(re.search(key["end_question"], line) for line in lines):
         return END
-    return None
+    return record["matched"] if answer is not None else None
 
 
 def route(key, line):
