@@ -19,7 +19,7 @@ import { areasOf, isAccepted } from "./chrome.js";
 import { dressFor, dressWorld, lightOf } from "../dress.js";
 import { worldOf } from "../world.js";
 import { cityDecor, cityPlan } from "../../office/city/plan.js";
-import { facadeMetrics, litBaysOf } from "../../office/art/city/facade.js";
+import { BUILDING, facadeMetrics, litBaysOf } from "../../office/art/city/facade.js";
 import { hash32 } from "../../office/art/core/rng.js";
 import { fnv1a32 } from "../../office/hash.js";
 
@@ -140,7 +140,10 @@ export function facadesOf(plan, projects, interiors) {
     const agents = (own && own.agents) || 0;
     const seed = hash32(f.id);
     const g = facadeMetrics(f.w, floors);
-    out[f.id] = { seed, floors, agents, w: f.w, bays: g.bays, storeys: g.storeys, nightBays: litBaysOf(seed, g.bays, agents) };
+    out[f.id] = {
+      seed, floors, agents, w: f.w, bays: g.bays, storeys: g.storeys, nightBays: litBaysOf(seed, g.bays, agents),
+      geo: { h: BUILDING.h, ground: g.ground, bay: BUILDING.bay, winW: BUILDING.winW, winH: BUILDING.winH, doorX: g.doorX, doorW: BUILDING.doorW },
+    };
   }
   return out;
 }

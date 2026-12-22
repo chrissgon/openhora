@@ -20,7 +20,8 @@ import { attachInput, keyAction } from "../blocks/world-input.js";
 import { createCameraControl } from "../office/camera-control.js";
 import { createLoop } from "../office/loop.js";
 import { createLighting, LIGHT_TILE, paintLightTile } from "../office/lighting.js";
-import { LEVELS, ASLEEP_MAX, LOT_PX, chunksOf, fadeOf, flyPath, keep, labelMode, mipOf, nearOf, settledOf, wantedOf, zInt } from "../office/world-lod.js";
+import { isNeutral, rgbCss } from "../office/daylight.js";
+import { LEVELS, ASLEEP_MAX, LOT_PX, MOUNT_CAP, chunksOf, fadeOf, flyPath, keep, labelMode, mipOf, nearOf, settledOf, wantedOf, zInt } from "../office/world-lod.js";
 import { createInterior, browserClock } from "./building_view-interior.js";
 
 /**
@@ -32,7 +33,8 @@ import { createInterior, browserClock } from "./building_view-interior.js";
  * @typedef {{ x: number, y: number, w: number, h: number }} Box
  * @typedef {{ id: string, x: number, y: number, w: number, h: number, b: { x: number, y: number }, i: number, span: number, wide: boolean }} Footprint
  * @typedef {import("../office/city/plan.js").CityPlan} Plan
- * @typedef {{ seed: number, floors: number, agents: number, w: number, bays: number, storeys: number[], nightBays: number[] }} FacadeData
+ * @typedef {{ h: number, ground: number, bay: number, winW: number, winH: number, doorX: number, doorW: number }} FacadeGeo the facade's rows and columns in its own px (the art's `BUILDING`)
+ * @typedef {{ seed: number, floors: number, agents: number, w: number, bays: number, storeys: number[], nightBays: number[], geo: FacadeGeo }} FacadeData
  * What the world draws: the plan, the decor, the dress, the facades' data, the mounted interiors' worlds (with their key; `ahead` marks one only painted ahead) and the
  * projects' names.
  * @typedef {{ plan: Plan | null, decor: any[], dress: string | null, facades: Record<string, FacadeData>, interiors: Record<string, { key: string, world: BuildingWorld, ahead?: boolean }>,
@@ -53,15 +55,23 @@ export const BUDGET_MS = 6;
 export const READY_MS = 150;
 /** A picture is uploaded in strips of at most this many pixels on a side (8.3). */
 const STRIP = 512;
-/** The light tiles' resolution against world px. */
-const LIGHT_SCALE = 0.25;
+/** A light tile's canvas side in px: it covers `LIGHT_TILE / mip` world px (6.8). */
+const LIGHT_PX = 512;
 /** The ground tiles kept past the attached ones, in tiles. */
 const TILE_MARGIN = 12;
-/** The label's size on the page, for the collision cull, and the clamp of its width. */
-const LABEL_H = 22;
+/** The facades' canvases kept, past the ones shown. */
+const FACADE_MARGIN = 24;
+/** The tint's resolution against the facade's px. */
+const TINT_SCALE = 0.25;
+/** The pictures kept for the interiors, by layout (8.3). */
+const PICTURES_MAX = Object.freeze({ desk: 12, phone: 7 });
+/** The label's size on the page, for the collision cull (the pill is 30 px tall), and the clamp of its width. */
+const LABEL_H = 30;
 const LABEL_W = Object.freeze({ min: 72, max: 200 });
 /** The city lot's height below a building's footprint: the south edge the interior's label stands under (the lot's 592). */
 const BELOW = 8;
+/** The twin's heading over the other projects, in a building's interior mode (6.6). */
+const OTHER_PROJECTS = "Other projects";
 
 /** @param {Pixels} px @returns {HTMLCanvasElement | null} a canvas holding no pixels yet, of the picture's size */
 function blank(px) {
@@ -100,6 +110,15 @@ function free(canvas) {
   canvas.height = 0;
 }
 
+/**
+ * The canvases a world keeps past its life, so that a visit to a building and back repaints nothing (M2): the ground tiles by key and the facades by key. A mount
+ * holds one for the page; a world given none makes its own and frees it on dispose.
+ * @returns {{ tiles: Map<string, HTMLCanvasElement>, facades: Map<string, HTMLCanvasElement> }}
+ */
+export function createStore() {
+  return { tiles: new Map(), facades: new Map() };
+}
+
 /** Whether two boxes meet. @param {Box} a @param {Box} b */
 const meets = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 
@@ -107,10 +126,13 @@ const meets = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h &&
  * The city's world: `{ el, set, ... }` (7.5). `el` fills the screen's backdrop; `set(model)` draws what the model says.
  * `service` is the paint service's `tick` and `busy` (paced work runs from the world's own frames, while the service is busy).
  * @param {{ layout: Layout, painter: WorldPainter, service?: { tick: () => void, busy: boolean }, hooks?: WorldHooks, clock?: Clock, dpr?: () => number, glass?: (dress: string | null, plan: any) => any[],
- *   cityRest?: { x: number, y: number, zoom: number } | null, given?: { zoom: number, ox: number, oy: number } | null,
- *   measure?: () => import("../office/camera-control.js").Measure | null }} options (`given` is a board's fixed first frame; `measure` the frame's measure from the start)
+ *   cityRest?: { x: number, y: number, zoom: number } | null, given?: { zoom: number, ox: number, oy: number } | null, store?: ReturnType<typeof createStore>,
+ *   measure?: () => import("../office/camera-control.js").Measure | null }} options (`given` is a board's fixed first frame; `measure` the frame's measure from the start; `store` the
+ *   canvases kept past this world)
  */
-export function createWorld({ layout, painter, service = { tick() {}, busy: false }, hooks = {}, clock = browserClock(), dpr = () => 1, glass = () => [], cityRest = null, given = null, measure: measureFrom = undefined }) {
+export function createWorld({ layout, painter, service = { tick() {}, busy: false }, hooks = {}, clock = browserClock(), dpr = () => 1, glass = () => [], cityRest = null, given = null, store: given_store = undefined, measure: measureFrom = undefined }) {
+  const ownStore = !given_store;
+  const store = given_store || createStore();
   const desk = layout === "phone" ? "phone" : "desk";
   /** @type {WorldModel} */
   let model = { plan: null, decor: [], dress: null, facades: {}, interiors: {}, projects: [] };
@@ -156,7 +178,14 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
   /** @param {import("../office/camera-control.js").HomeTarget} target @returns {Box | null} */
   function frameOf(target) {
     if (!plan) return null;
-    if (target.kind === "city") return { x: plan.extent.x - 80, y: plan.extent.y - 80, w: plan.extent.w + 160, h: plan.extent.h + 160 };
+    if (target.kind === "city") {
+      const box = { x: plan.extent.x - 80, y: plan.extent.y - 80, w: plan.extent.w + 160, h: plan.extent.h + 160 };
+      if (desk !== "phone") return box;
+      // the phone fits by the free area's height (never below 1/8) and leaves the width to dragging (W2-52): a one px wide frame, so that the height decides the level
+      const c = control.camera;
+      const freeH = Math.max(80, c.viewH - c.insets.top - c.insets.bottom);
+      return { x: box.x + box.w / 2 - 0.5, y: box.y, w: 1, h: Math.min(box.h, freeH * 8) };
+    }
     const id = target.kind === "building" ? target.id : target.project;
     const f = footOf(id);
     if (!f) return null;
@@ -197,11 +226,14 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
   let movedAt = 0;
 
   // --- the ground and the light tiles ----------------------------------------------------------------------------------------------------------------------
-  /** @type {Map<string, { el: HTMLElement, canvas: HTMLCanvasElement | null, tx: number, ty: number, m: number, asked: boolean }>} */
+  /** @typedef {{ el: HTMLElement, canvas: HTMLCanvasElement | null, tx: number, ty: number, m: number, side: number, asked: boolean }} Tile */
+  /** @type {Map<string, Tile>} the tiles attached for the live mip */
   const tiles = new Map();
-  /** @type {Map<string, HTMLCanvasElement>} the tiles' canvases kept past their attachment */
-  const kept = new Map();
-  /** @type {Map<string, { el: HTMLElement, canvas: HTMLCanvasElement, tx: number, ty: number }>} */
+  /** @type {Map<string, Tile>} the previous level's tiles, scaled, shown over the new ones until they are painted (8.3: no blank ground, M1) */
+  const under = new Map();
+  /** @type {Map<string, HTMLCanvasElement>} the tiles' canvases kept past their attachment (the store's, M2) */
+  const kept = store.tiles;
+  /** @type {Map<string, { el: HTMLElement, canvas: HTMLCanvasElement, tx: number, ty: number, side: number, drawn: boolean }>} the light tiles, by `side:tx,ty` */
   const lightTiles = new Map();
   /** The ring's tiles asked for and not kept yet. @type {Set<string>} */
   const asking = new Set();
@@ -209,14 +241,14 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
   const uploads = [];
   const dressed = () => model.dress;
 
-  /** Make the tile's element. @param {number} tx @param {number} ty @param {number} m */
-  function tileBox(tx, ty, m) {
+  /** Make the tile's element. @param {number} tx @param {number} ty @param {number} m @param {number} side @returns {Tile} */
+  function tileBox(tx, ty, m, side) {
     const box = h("div", { class: "wb-scr-02-tile", "data-mip": String(m) });
     box.style.setProperty("background-color", painter.fallbacks.lawn(dressed()));
-    return { el: box, canvas: null, tx, ty, m, asked: false };
+    return { el: box, canvas: null, tx, ty, m, side, asked: false };
   }
 
-  /** Ask for a ground or low tile's picture, once. @param {string} key @param {{ tx: number, ty: number, m: number, asked: boolean, el: HTMLElement, canvas: HTMLCanvasElement | null }} t @param {number} priority */
+  /** Ask for a ground or low tile's picture, once. @param {string} key @param {Tile} t @param {number} priority */
   function askTile(key, t, priority) {
     if (t.asked || !plan) return;
     t.asked = true;
@@ -260,9 +292,23 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
     return { view, free };
   }
 
+  /** The box of a tile in world px. @param {Tile} t */
+  const boxOfTile = (t) => ({ x: t.tx * t.side, y: t.ty * t.side, w: t.side, h: t.side });
+
+  /** Place a tile's element at the placed level, when it is not placed at it. @param {Tile} t @param {boolean} [styled] the mip's class too */
+  function placeTile(t, styled = true) {
+    if (t.el.getAttribute("data-p") === String(p)) return;
+    t.el.style.setProperty("left", `${t.tx * t.side * p}px`);
+    t.el.style.setProperty("top", `${t.ty * t.side * p}px`);
+    t.el.style.setProperty("width", `${t.side * p}px`);
+    t.el.style.setProperty("height", `${t.side * p}px`);
+    if (styled) t.el.className = `wb-scr-02-tile ${mipOf(p, dpr()).cls}`;
+    t.el.setAttribute("data-p", String(p));
+  }
+
   /** The tiles the view meets at the live zoom's mip, ring 1, attached and asked for; the rest detached (a canvas past the margin freed). @param {{ x0: number, y0: number, x1: number, y1: number }} view @param {number} z */
   function syncTiles(view, z) {
-    if (!plan) { groundLayer.replaceChildren(); tiles.clear(); return; }
+    if (!plan) { groundLayer.replaceChildren(); tiles.clear(); under.clear(); return; }
     const chunks = chunksOf(view, z, dpr(), 1);
     // the pieces attached are the tiles the view meets (at most (view / side + 2) a side); the ring around them is asked for and kept, never attached
     const inner = chunksOf(view, z, dpr(), 0);
@@ -280,114 +326,154 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
         if (t) { t.el.remove(); tiles.delete(key); }
         if (!kept.has(key) && !asking.has(key)) {
           asking.add(key);
-          const ghost = { el: h("div"), canvas: null, tx: spec.tx, ty: spec.ty, m: chunks.m, asked: false };
+          const ghost = { el: h("div"), canvas: null, tx: spec.tx, ty: spec.ty, m: chunks.m, side, asked: false };
           askTile(key, ghost, order + 100);
           ghost.asked = true;
         }
         return;
       }
       if (!t) {
-        t = tileBox(spec.tx, spec.ty, chunks.m);
+        const old = under.get(key);
+        if (old) { old.el.remove(); under.delete(key); }
+        t = tileBox(spec.tx, spec.ty, chunks.m, side);
         tiles.set(key, t);
         groundLayer.append(t.el);
         showTile(key);
       }
       if (!kept.has(key)) askTile(key, t, order);
       else showTile(key);
-      if (replace || !t.el.getAttribute("data-placed")) {
-        const at = spec.tx * side * p;
-        const to = spec.ty * side * p;
-        t.el.style.setProperty("left", `${at}px`);
-        t.el.style.setProperty("top", `${to}px`);
-        t.el.style.setProperty("width", `${side * p}px`);
-        t.el.style.setProperty("height", `${side * p}px`);
-        t.el.className = `wb-scr-02-tile ${mipOf(p, dpr()).cls}`;
-        t.el.setAttribute("data-placed", "");
-      }
+      placeTile(t);
     });
-    for (const [key, t] of tiles) if (!wanted.has(key)) { t.el.remove(); tiles.delete(key); }
-    // the canvases kept: the attached set plus a margin; the oldest past it is freed
+    // a tile that left the set keeps showing, scaled, over the new ones until the new ones that meet it are painted (the previous mip's picture, not the flat colour)
+    for (const [key, t] of tiles) {
+      if (wanted.has(key)) continue;
+      tiles.delete(key);
+      if (t.canvas) { under.set(key, t); t.el.style.setProperty("z-index", "1"); } else t.el.remove();
+    }
+    for (const [key, u] of under) {
+      const box = boxOfTile(u);
+      const covers = [...tiles.values()].filter((t) => meets(box, boxOfTile(t)));
+      const seen = meets(box, { x: view.x0, y: view.y0, w: view.x1 - view.x0, h: view.y1 - view.y0 });
+      if (!seen || !covers.length || covers.every((t) => t.canvas)) { u.el.remove(); under.delete(key); continue; }
+      placeTile(u, false);
+    }
+    // the canvases kept: the attached set plus a margin; the oldest past it is freed (never one still shown)
     if (kept.size > wanted.size + TILE_MARGIN) {
+      const shown = new Set([...under.values()].map((u) => u.canvas));
       for (const [key, canvas] of kept) {
         if (kept.size <= wanted.size + TILE_MARGIN) break;
-        if (wanted.has(key)) continue;
+        if (wanted.has(key) || shown.has(canvas)) continue;
         kept.delete(key);
         free(canvas);
       }
     }
-    // the placed level changed: every attached tile is re-placed with the new `p` on the next frame
   }
 
   // --- the light tiles (3.4, 6.8) ----------------------------------------------------------------------------------------------------------------------------
+  /** The world px a light tile covers at the live mip: its canvas stays 512 px. */
+  const lightSide = () => LIGHT_TILE / mipOf(p, dpr()).m;
+  /** @type {Set<string>} the light tiles to repaint */
+  const stale = new Set();
+  let lastNeutral = true;
+  let lastSceneKey = "";
+
+  /** The pavement's glow under each lit ground-storey window of the facades that are shown (3.6, 6.8), in world px. @returns {any[]} */
+  function glowsOf() {
+    /** @type {any[]} */
+    const glows = [];
+    const night = ambient().night;
+    if (night < 0.12) return glows;
+    const k = Math.min(1, (night - 0.12) / 0.5);
+    for (const [id, m] of mountedOf) {
+      const f = footOf(id);
+      const data = model.facades[id];
+      if (!f || !data || m.facade.hidden) continue;
+      const door = [data.geo.doorX - 14, data.geo.doorX + data.geo.doorW + 14];
+      for (const bay of data.nightBays) {
+        const x = bay * data.geo.bay + 6;
+        if (x + 52 > door[0] && x < door[1]) continue;
+        glows.push({ rgb: [255, 214, 140], size: 64, cx: f.x + x + 26, cy: f.y + f.h + 16, w: 96, h: 30, alpha: 0.35 * k });
+      }
+    }
+    return glows;
+  }
+
   /** The scene of the outside light: the ambient, the street lamps and the windows' spill of the mounted interiors, in world px. */
   function lightScene() {
     const lamps = model.decor.filter((it) => it.kind === "lamp").map((it) => ({ x: it.x, y: it.y }));
     /** @type {any[]} */
     const spill = [];
-    /** @type {any[]} */
-    const glows = [];
     for (const [id, m] of mountedOf) {
       const f = footOf(id);
       if (!f || !m.interior || m.hidden) continue;
       for (const hl of m.interior.spill()) spill.push({ ...hl, cx: hl.cx + f.x, cy: hl.cy + f.y });
     }
-    return { ambient: ambient(), lamps, spill, glows };
+    return { ambient: ambient(), lamps, spill, glows: glowsOf() };
   }
 
-  /** Repaint one light tile that is out of date, on the main thread with `drawLightMap`: the nearest the centre first. @param {{ x0: number, y0: number, x1: number, y1: number }} view */
-  function paintLight(view) {
-    if (!plan) return false;
-    const x0 = Math.floor(view.x0 / LIGHT_TILE) - 0;
-    const x1 = Math.floor(view.x1 / LIGHT_TILE);
-    const y0 = Math.floor(view.y0 / LIGHT_TILE);
-    const y1 = Math.floor(view.y1 / LIGHT_TILE);
-    const scene = lightScene();
+  /** Attach, place and detach the light tiles the view meets, every frame (cheap style writes, M3); a new tile waits to be drawn. @param {{ x0: number, y0: number, x1: number, y1: number }} view */
+  function placeLight(view) {
+    const neutral = isNeutral(ambient());
+    lightLayer.hidden = neutral;
+    if (lastNeutral && !neutral) lightDirty = true;
+    lastNeutral = neutral;
+    if (!plan || neutral) return;
+    const side = lightSide();
+    const x0 = Math.floor(view.x0 / side);
+    const x1 = Math.floor(view.x1 / side);
+    const y0 = Math.floor(view.y0 / side);
+    const y1 = Math.floor(view.y1 / side);
     const wanted = new Set();
-    const list = [];
-    for (let ty = y0; ty <= y1; ty++) for (let tx = x0; tx <= x1; tx++) list.push({ tx, ty });
-    for (const { tx, ty } of list) {
-      const key = `${tx},${ty}`;
-      wanted.add(key);
-      let t = lightTiles.get(key);
-      if (!t) {
+    for (let ty = y0; ty <= y1; ty++) {
+      for (let tx = x0; tx <= x1; tx++) {
+        const key = `${side}:${tx},${ty}`;
+        wanted.add(key);
+        if (lightTiles.has(key)) continue;
         const canvas = document.createElement("canvas");
-        canvas.width = Math.ceil(LIGHT_TILE * LIGHT_SCALE);
-        canvas.height = Math.ceil(LIGHT_TILE * LIGHT_SCALE);
+        canvas.width = LIGHT_PX;
+        canvas.height = LIGHT_PX;
         const box = h("div", { class: "wb-scr-02-light" }, canvas);
-        box.style.setProperty("left", `${tx * LIGHT_TILE * p}px`);
-        box.style.setProperty("top", `${ty * LIGHT_TILE * p}px`);
-        box.style.setProperty("width", `${LIGHT_TILE * p}px`);
-        box.style.setProperty("height", `${LIGHT_TILE * p}px`);
-        box.setAttribute("data-placed", String(p));
         lightLayer.append(box);
-        t = { el: box, canvas, tx, ty };
-        lightTiles.set(key, t);
+        lightTiles.set(key, { el: box, canvas, tx, ty, side, drawn: false });
         stale.add(key);
-      } else if (t.el.getAttribute("data-placed") !== String(p)) {
-        t.el.style.setProperty("left", `${tx * LIGHT_TILE * p}px`);
-        t.el.style.setProperty("top", `${ty * LIGHT_TILE * p}px`);
-        t.el.style.setProperty("width", `${LIGHT_TILE * p}px`);
-        t.el.style.setProperty("height", `${LIGHT_TILE * p}px`);
-        t.el.setAttribute("data-placed", String(p));
       }
     }
-    for (const [key, t] of lightTiles) if (!wanted.has(key)) { t.el.remove(); free(t.canvas); lightTiles.delete(key); stale.delete(key); }
-    if (lightDirty) { for (const key of lightTiles.keys()) stale.add(key); lightDirty = false; }
+    // a tile of another mip stays, scaled, until the new ones are drawn
+    const settled = [...lightTiles].filter(([k, t]) => t.side === side && wanted.has(k)).every(([, t]) => t.drawn);
+    for (const [key, t] of lightTiles) {
+      const keepIt = wanted.has(key) || (t.side !== side && !settled && meets({ x: t.tx * t.side, y: t.ty * t.side, w: t.side, h: t.side }, { x: view.x0, y: view.y0, w: view.x1 - view.x0, h: view.y1 - view.y0 }));
+      if (!keepIt) { t.el.remove(); free(t.canvas); lightTiles.delete(key); stale.delete(key); continue; }
+      if (t.el.getAttribute("data-p") !== String(p)) {
+        t.el.style.setProperty("left", `${t.tx * t.side * p}px`);
+        t.el.style.setProperty("top", `${t.ty * t.side * p}px`);
+        t.el.style.setProperty("width", `${t.side * p}px`);
+        t.el.style.setProperty("height", `${t.side * p}px`);
+        t.el.setAttribute("data-p", String(p));
+      }
+    }
+  }
+
+  /** Repaint one light tile that is out of date, on the main thread with `drawLightMap`: the nearest the centre first. Only at rest. Returns whether more wait. */
+  function paintLight() {
+    if (!plan || lightLayer.hidden) return false;
+    const scene = lightScene();
+    const sceneKey = scene.ambient.night >= 0.12 ? JSON.stringify([scene.spill, scene.glows]) : "";
+    if (sceneKey !== lastSceneKey) { lastSceneKey = sceneKey; lightDirty = true; }
+    if (lightDirty) { for (const [key, t] of lightTiles) if (t.side === lightSide()) stale.add(key); lightDirty = false; }
     const next = [...stale].find((key) => lightTiles.has(key));
     if (!next) return false;
     stale.delete(next);
     const t = /** @type {NonNullable<ReturnType<typeof lightTiles.get>>} */ (lightTiles.get(next));
     const ctx = contextOf(t.canvas);
-    if (ctx) drawLightMap(ctx, paintLightTile(scene, { x: t.tx * LIGHT_TILE, y: t.ty * LIGHT_TILE, w: LIGHT_TILE, h: LIGHT_TILE }), LIGHT_SCALE);
+    if (ctx) drawLightMap(ctx, paintLightTile(scene, { x: t.tx * t.side, y: t.ty * t.side, w: t.side, h: t.side }), LIGHT_PX / t.side);
+    t.drawn = true;
     return stale.size > 0;
   }
-  /** @type {Set<string>} the light tiles to repaint */
-  const stale = new Set();
 
   // --- the buildings ---------------------------------------------------------------------------------------------------------------------------------------
   /**
    * @typedef {{ id: string, box: HTMLElement, facade: HTMLElement, canvas: HTMLCanvasElement | null, facadeKey: string, asked: string, interior: ReturnType<typeof createInterior> | null,
-   *   key: string, ready: boolean, readyAt: number, asleep: boolean, hidden: boolean, wrap: HTMLElement | null, drawnKey: string, r: number, shown: boolean, tint: HTMLElement }} Mounted
+   *   key: string, ready: boolean, readyAt: number, asleep: boolean, hidden: boolean, wrap: HTMLElement | null, drawnKey: string, r: number, shown: boolean, tint: HTMLCanvasElement, tintKey: string, waited: number }} Mounted
    */
   /** @type {Map<string, Mounted>} every building with a container, mounted or not */
   const mountedOf = new Map();
@@ -404,39 +490,90 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
     if (m) return m;
     const box = h("div", { class: "wb-scr-02-bld", "data-project": id });
     const facade = h("div", { class: "wb-scr-02-facade", "aria-hidden": "true" });
-    const tint = h("div", { class: "wb-scr-02-tint", "aria-hidden": "true" });
+    const tint = /** @type {HTMLCanvasElement} */ (h("canvas", { class: "wb-scr-02-tint", "aria-hidden": "true" }));
     box.append(facade, tint);
-    m = { id, box, facade, canvas: null, facadeKey: "", asked: "", interior: null, key: "", ready: false, readyAt: 0, asleep: true, hidden: true, wrap: null, drawnKey: "", r: 0, shown: true, tint };
+    m = { id, box, facade, canvas: null, facadeKey: "", asked: "", interior: null, key: "", ready: false, readyAt: 0, asleep: true, hidden: true, wrap: null, drawnKey: "", r: 0, shown: true, tint, tintKey: "", waited: 0 };
     mountedOf.set(id, m);
     return m;
   }
 
-  /** The facade's picture, asked for at the mip of the live level and drawn when it comes. @param {Mounted} m @param {Footprint} f @param {number} priority */
+  /** The facade's picture, asked for at the mip of the live level and drawn when it comes; a picture kept in the store (a visit back) is shown at once. @param {Mounted} m @param {Footprint} f @param {number} priority */
   function facadeOf(m, f, priority) {
     const data = model.facades[f.id];
     if (!data) return;
-    const night = ambient().night >= 0.12;
-    const lit = night && !m.ready ? data.nightBays : night ? data.nightBays : [];
+    // lit windows are painted lit at night (3.6); by day none (the facade of a ready building lights the bays of the rooms WP-9 lights: CW6)
+    const lit = ambient().night >= 0.12 ? data.nightBays : [];
     const mip = mipOf(p, dpr()).m;
     const spec = { dress: dressed(), id: f.id, seed: data.seed, lit, w: f.w, floors: data.floors, m: mip };
     const key = painter.keys.facade(spec);
     if (key === m.facadeKey || key === m.asked) return;
+    const have = store.facades.get(key);
+    if (have && have.width > 0) {
+      m.asked = key;
+      m.canvas = have;
+      m.facadeKey = key;
+      m.facade.replaceChildren(have);
+      return;
+    }
     m.asked = key;
     painter.facade({ ...spec, entranceX: undefined }, priority).then((px) => {
       if (!px || disposed || m.asked !== key) return;
       const canvas = blank(px);
       if (!canvas) return;
-      const old = m.canvas;
       uploads.push(uploader(canvas, px));
       pending.push(() => {
         if (m.asked !== key) { free(canvas); return; }
+        store.facades.delete(key);
+        store.facades.set(key, canvas);
         m.canvas = canvas;
         m.facadeKey = key;
         m.facade.replaceChildren(canvas);
-        if (old) free(old);
+        // the facades kept past the ones shown: the oldest is freed
+        if (store.facades.size > mountedOf.size + FACADE_MARGIN) {
+          const shown = new Set([...mountedOf.values()].map((x) => x.canvas));
+          for (const [k, c] of store.facades) {
+            if (store.facades.size <= mountedOf.size + FACADE_MARGIN) break;
+            if (shown.has(c)) continue;
+            store.facades.delete(k);
+            free(c);
+          }
+        }
       });
       loop.requestRender();
     }, () => { if (m.asked === key) m.asked = ""; });
+  }
+
+  /**
+   * The facade's night tint (6.8): the ambient's outside colour (as the ground's light tiles wear it), multiplied over the facade picture, with the lit windows' rects cut out so
+   * that they stay warm. A canvas at a quarter of the facade's px, drawn again when the colour or the lit set changes; none while the ambient is neutral.
+   * @param {Mounted} m @param {Footprint} f
+   */
+  function drawTint(m, f) {
+    const data = model.facades[f.id];
+    const amb = ambient();
+    if (!data || isNeutral(amb)) { m.tintKey = ""; return; }
+    const lit = amb.night >= 0.12 ? data.nightBays : [];
+    const key = `${rgbCss(amb.outside)}|${lit.join(",")}|${f.w}|${data.floors}`;
+    if (key === m.tintKey) return;
+    m.tintKey = key;
+    const w = Math.ceil(f.w * TINT_SCALE);
+    const hh = Math.ceil(data.geo.h * TINT_SCALE);
+    if (m.tint.width !== w) m.tint.width = w;
+    if (m.tint.height !== hh) m.tint.height = hh;
+    const ctx = contextOf(m.tint);
+    if (!ctx) return;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, w, hh);
+    ctx.fillStyle = rgbCss(amb.outside);
+    ctx.fillRect(0, 0, w, hh);
+    const g = data.geo;
+    ctx.setTransform(TINT_SCALE, 0, 0, TINT_SCALE, 0, 0);
+    for (const bay of lit) {
+      for (const top of data.storeys) ctx.clearRect(bay * g.bay + 18, top + 20, g.winW, g.winH);
+      const x = bay * g.bay + 6;
+      if (!(x + 52 > g.doorX - 14 && x < g.doorX + g.doorW + 14)) ctx.clearRect(x, g.ground + 44, 52, 48);
+    }
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
   }
 
   /** The interior's pictures and its pieces, asked once for a key; resolves into the picture cache. @param {string} id @param {{ key: string, world: BuildingWorld }} entry @param {number} priority */
@@ -516,15 +653,19 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
     /** @type {Box[]} */
     const taken = [];
     const shown = new Set();
+    // the buildings' own facades on the screen: a label that would cover another building is dropped (6.5), the focused or pointed one excepted
+    const feet = new Map(plan.buildings.map((f) => [f.id, { x: (f.x - c.x) * z + c.viewW / 2, y: (f.y - c.y) * z + c.viewH / 2, w: f.w * z, h: f.h * z }]));
     for (const f of order) {
       const name = (model.projects.find((q) => q.id === f.id) || { name: f.id }).name;
-      const width = Math.min(LABEL_W.max, Math.max(LABEL_W.min, name.length * 8 + 36));
+      // the width is the name's, capped by the building's width on the screen (72 at the least) and by the clamp; the rest is an ellipsis (CSS)
+      const width = Math.min(LABEL_W.max, Math.max(LABEL_W.min, Math.min(name.length * 8 + 36, f.w * z)));
       const top = mode === "city";
       const sx = (f.x + f.w / 2 - c.x) * z + c.viewW / 2;
       const sy = ((top ? f.y : f.y + f.h) - c.y) * z + c.viewH / 2 + (top ? 0 : BELOW);
       const box = { x: sx - width / 2, y: top ? sy - LABEL_H : sy, w: width, h: LABEL_H };
       if (!meets(box, viewBox)) continue;
       if (taken.some((t) => meets(t, box))) continue;
+      if (f.id !== first && plan.buildings.some((g) => g.id !== f.id && meets(box, /** @type {Box} */ (feet.get(g.id))))) continue;
       taken.push(box);
       shown.add(f.id);
       let label = labelEls.get(f.id);
@@ -555,7 +696,9 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
     const others = projects.map((q) => /** @type {any} */ ({ kind: "project", id: q && q.id, name: q && q.name }));
     const m = focus ? mountedOf.get(focus) : null;
     if (mode === "interior" && focus && m && m.interior) {
-      twin.set({ title: (model.projects.find((q) => q.id === focus) || { name: focus }).name, entries: [...m.interior.twinEntries(), ...others.filter((e) => e.id !== focus)] });
+      const rest = others.filter((e) => e.id !== focus);
+      twin.set({ title: (model.projects.find((q) => q.id === focus) || { name: focus }).name,
+        entries: [...m.interior.twinEntries(), ...(rest.length ? [{ kind: "object", id: "other-projects", hint: OTHER_PROJECTS }] : []), ...rest] });
     } else {
       twin.set({ title: WORLD_WORDS.projects, entries: others });
     }
@@ -628,11 +771,12 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
         own.box.setAttribute("data-floors", String(data.floors));
       }
       facadeOf(own, f, 0);
-      own.tint.style.setProperty("opacity", String(Math.min(0.6, ambient().night * 0.6)));
+      drawTint(own, f);
     }
 
     // interiors: the wanted ones are mounted, kept asleep or disposed; those near are painted ahead
-    const wanted = wantedOf(mount, freeView, a, desk).filter((id) => model.interiors[id]);
+    // the set is the geometry's, whatever the model holds yet: the mount holds the reads of the ids it is told, so a plan that came after the first frame still mounts (B1)
+    const wanted = wantedOf(mount, freeView, a, desk);
     const kept3 = keep(recent, wanted, ASLEEP_MAX);
     recent = kept3.recent;
     for (const id of kept3.dispose) {
@@ -642,11 +786,17 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
     const signature = `${kept3.awake.join(",")}|${kept3.asleep.join(",")}`;
     if (signature !== lastMounted) { lastMounted = signature; if (hooks.onInteriors) hooks.onInteriors({ wanted: kept3.awake, near }); }
     for (const [id, entry] of Object.entries(model.interiors)) askInterior(id, entry, kept3.awake.includes(id) ? 0 : 5);
+    let created = 0;
     for (const id of kept3.awake) {
       const entry = model.interiors[id];
       const m = mountedOf.get(id);
       if (!entry || !m || !pictured(entry)) continue;
-      if (spent() && m.interior) continue;
+      // the frame's budget holds a new mount too: one a frame, and only while the budget lasts (it waits three frames at the most, so it is never starved)
+      if (!m.interior) {
+        if (created > 0 || (spent() && m.waited < 3)) { m.waited += 1; loop.requestRender(); continue; }
+        created += 1;
+      } else if (spent()) continue;
+      m.waited = 0;
       m.asleep = false;
       mountInterior(m, entry);
     }
@@ -666,18 +816,20 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
       m.wrap.hidden = m.hidden;
       if (!m.hidden) m.interior.place(p, a * ramp);
       // the facade stays visible until the interior covers it fully; a not-ready building shows it at every zoom
-      m.facade.hidden = !m.hidden && a * ramp >= 1 && !moving && !replace;
-      m.tint.hidden = m.facade.hidden;
+      m.facade.hidden = !m.hidden && a * ramp >= 1 && !moving && !redo;
     }
+    for (const [, m] of mountedOf) m.tint.hidden = m.facade.hidden || isNeutral(ambient());
     const readyMoving = [...mountedOf.values()].some((m) => m.interior && !m.hidden && m.r < 1 && a > 0 && !clock.reduced());
     if (!wasA && a > 0) lightDirty = true;
 
-    // the near buildings, at rest: their reads are held for the paint-ahead (once per rest)
+    // at rest at the half interior level, the buildings near the view (up to the cap) are prefetched and painted ahead, once per rest (5.1, 5.2); on the first move away they are let go
     if (!moving && restFrom !== movedAt) {
       restFrom = movedAt;
-      const sig = near.join(",");
-      if (sig !== lastNear) { lastNear = sig; if (hooks.onNear) hooks.onNear(near); }
-    }
+      const atHalf = Math.abs(z - zInt(desk) / 2) < 1e-6;
+      const ids = atHalf ? near.slice(0, MOUNT_CAP[desk]) : [];
+      const sig = ids.join(",");
+      if (sig !== lastNear) { lastNear = sig; if (hooks.onNear) hooks.onNear(ids); }
+    } else if (moving && lastNear !== "") { lastNear = ""; if (hooks.onNear) hooks.onNear([]); }
 
     // the focus: read once the camera has rested for SETTLE_MS after a move
     if (control.moved() && !moving) {
@@ -697,9 +849,10 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
     if (moving) movedAt = t;
     else if (!movedAt) movedAt = t;
 
-    // the light: one tile at most per frame, never during a move
+    // the light: the tiles are placed every frame (cheap); one is drawn at most per frame, never during a move
+    placeLight(view);
     let lightLeft = false;
-    if (!moving && !spent() && !replace) lightLeft = paintLight(view);
+    if (!moving && !spent() && !redo) lightLeft = paintLight();
     else if (lightDirty && !moving) lightLeft = true;
 
     // uploads, nearest first, while the budget lasts (the first always runs)
@@ -710,17 +863,19 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
       if (!step()) { uploads.shift(); const done = pending.shift(); if (done) done(); }
     }
 
-    // caches: the interiors' pictures are the mounted plus the asleep ones plus a margin
+    // caches: the interiors' pictures are the ones of the model plus a margin, up to 12 on the desk and 7 on the phone (8.3)
     const pictures = new Set();
     for (const [, entry] of Object.entries(model.interiors)) if (entry.world.plan) pictures.add(pictureKey(entry.world.dress ? String(entry.world.dress) : null, entry.world.plan));
-    painter.caches.interiors.keep(pictures, 6);
+    painter.caches.interiors.keep(pictures, Math.max(0, PICTURES_MAX[desk] - pictures.size));
 
-    // the loop entries: moving or waiting work is a frame on every browser frame, the settle is ambient
-    if (moving || uploads.length || busy || lightLeft || readyMoving) loop.start("move");
+    // the loop entries: moving or waiting work is a frame on every browser frame, the settle is ambient. The service's busy flag is read after this frame's work: a job
+    // posted in it holds the entries too
+    const busyNow = service.busy || busy;
+    if (moving || uploads.length || busyNow || lightLeft || readyMoving) loop.start("move");
     else loop.stop("move");
     if (control.moved()) loop.start("settle", { ambient: true });
     else loop.stop("settle");
-    if (busy) loop.start("paint");
+    if (busyNow) loop.start("paint");
     else loop.stop("paint");
   }
 
@@ -752,7 +907,7 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
     pick: (e, at) => /** @type {any} */ (pick(e.target, at)),
     click: (/** @type {any} */ hit) => { if (hit && hit.type === "building" && hooks.onOpen) hooks.onOpen(hit.id); },
     doubleClick: (/** @type {any} */ hit) => { if (hit && hit.type === "building") flyTo({ kind: "building", id: hit.id }); },
-    hover: (x, y, on) => { if (!on) { point(null); return; } const h2 = pick(null, { x, y }); point(h2 ? h2.id : null); },
+    hover: (x, y, on) => { if (!on) { point(null); return; } const h2 = pick(null, { x, y }); point(h2 ? h2.project || h2.id : null); },
     interact: () => { control.interact(); movedAt = clock.now(); loop.requestRender(); },
     overview: () => control.backToCity(),
     zoomStep: (steps, sx, sy) => control.zoomStep(steps, sx, sy),
@@ -776,7 +931,8 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
       model = next;
       const before = plan;
       plan = next.plan;
-      if (dressChanged) { for (const t of tiles.values()) t.asked = false; for (const [k, c] of kept) { free(c); kept.delete(k); } for (const t of tiles.values()) { t.canvas = null; t.el.replaceChildren(); } stale.clear(); lightDirty = true; }
+      // the picture keys hold the plan, the decor and the dress, so a change makes new tiles and facades; the old ones show, scaled, until those are painted
+      if (dressChanged) { stale.clear(); lightDirty = true; }
       if (plan && plan !== before) {
         control.measure(measure());
         control.start({ kind: "city" }, given, 0.25, { cityRest });
@@ -790,7 +946,7 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
     /** The frame's measure; measured at once and again by `reframe`. @param {typeof measure} fn */
     setMeasure(fn) { measure = fn; control.measure(measure()); loop.requestRender(); },
     reframe() { control.measure(measure()); loop.requestRender(); },
-    fit() { control.backToCity(); loop.requestRender(); },
+    fit() { control.fit(); loop.requestRender(); },
     /** @param {number} steps */
     zoomBy(steps) { control.zoomStep(steps); loop.requestRender(); },
     flyTo,
@@ -822,7 +978,7 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
     },
     pick,
     /** what a test reads: the fade, the mode, the placed level and the attached counts */
-    stats: () => ({ a, mode, p, zoom: control.camera.zoom, models: Object.keys(model.interiors).length, asked: asked.size, tiles: tiles.size, lights: lightTiles.size, mounted: [...mountedOf.values()].filter((m) => m.interior && !m.hidden).length, uploads: uploads.length }),
+    stats: () => ({ a, mode, p, zoom: control.camera.zoom, models: Object.keys(model.interiors).length, asked: asked.size, tiles: tiles.size, lights: lightTiles.size, under: under.size, lightsHidden: lightLayer.hidden, lightSide: lightSide(), mip: mipOf(p, dpr()).m, glows: glowsOf().length, mounted: [...mountedOf.values()].filter((m) => m.interior && !m.hidden).length, uploads: uploads.length }),
     /** the interior of a building, for a test and for the mount @param {string} id */
     interiorOf: (id) => { const m = mountedOf.get(id); return m ? m.interior : null; },
     /** the light now */
@@ -833,8 +989,18 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
       loop.dispose();
       lights.dispose();
       for (const m of mountedOf.values()) if (m.interior) m.interior.dispose();
-      for (const c of kept.values()) free(c);
-      kept.clear();
+      // the light tiles are this world's: freed. The ground tiles' and facades' canvases are the store's: kept for the page when the mount gave one (a Back repaints nothing), freed when the world made its own
+      for (const t of lightTiles.values()) free(t.canvas);
+      lightTiles.clear();
+      for (const m of mountedOf.values()) { m.canvas = null; if (m.tint) free(m.tint); }
+      tiles.clear();
+      under.clear();
+      if (ownStore) {
+        for (const c of store.tiles.values()) free(c);
+        for (const c of store.facades.values()) free(c);
+        store.tiles.clear();
+        store.facades.clear();
+      }
     },
   };
   return made;

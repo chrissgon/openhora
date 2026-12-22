@@ -12,6 +12,7 @@
 
 import { h } from "../../dom.js";
 import { createScreen } from "../../screens/city_view.js";
+import { createStore } from "../../screens/city_view-world.js";
 import { agentLook } from "../world.js";
 import { buildingHash } from "../routes.js";
 import { worldPainter } from "../city-art.js";
@@ -41,7 +42,9 @@ export function startOf(answer) {
 let paint = null;
 /** Where the camera last rested below the interior level, kept for the page's life so that the city comes back where it was. @type {{ x: number, y: number, zoom: number } | null} */
 let rest = null;
-/** The most interiors whose reads the city holds at once (the mounted ones and the ones painted ahead). */
+/** The ground tiles' and facades' canvases, kept for the page's life so that a Back from a building repaints nothing (M2). */
+const store = createStore();
+/** The most interiors whose reads the city holds at once (the ones shown and the ones prefetched at rest). */
 const HELD_MAX = 13;
 
 function paintOf() {
@@ -57,22 +60,28 @@ export function mount(first) {
   /** @type {MountContext} */
   let ctx = first;
   const { painter, service } = paintOf();
-  /** The interiors the world mounts now and those it paints ahead, as it told the mount last. @type {{ wanted: string[], near: string[] }} */
+  /** The interiors the world shows now (awake), as it told the mount last. @type {{ wanted: string[], near: string[] }} */
   let interest = { wanted: [], near: [] };
+  /** The buildings near the view, at rest at the half interior level: their reads are prefetched and their interiors painted ahead, until the camera moves (5.1, 5.2). @type {string[]} */
+  let ahead = [];
   /** The reads of each interior held: its project's status, agents, states, doing-now and feed. @type {Map<string, ReturnType<typeof createProjectReads>>} */
   const held = new Map();
   /** The worlds made for the interiors, by project, with what they were made from (so that an unchanged answer makes no new world). @type {Map<string, { refs: unknown[], entry: { key: string, world: any } | null }>} */
   const made = new Map();
   const handlers = {
     ...first.handlers, onOpen: (/** @type {string} */ id) => ctx.go(buildingHash(id)),
+    controls: {
+      ...(first.handlers && first.handlers.controls), onZoomIn: () => world.zoomBy(1), onZoomOut: () => world.zoomBy(-1), onFit: () => world.fit(),
+    },
     world: {
       onInteriors: (/** @type {{ wanted: string[], near: string[] }} */ next) => { interest = next; update(ctx); },
+      onNear: (/** @type {string[]} */ ids) => { ahead = ids; update(ctx); },
       interiorHandlers: (/** @type {string} */ id) => worldHandlers(() => ctx, id),
     },
   };
   const screen = createScreen({
     layout: first.layout, backdrop: () => h("div"), handlers, agentLook: first.agentLook || agentLook, painter, service,
-    dpr: () => (typeof window !== "undefined" && window.devicePixelRatio) || 1, glass: paintPlan.glass, cityRest: rest,
+    dpr: () => (typeof window !== "undefined" && window.devicePixelRatio) || 1, glass: paintPlan.glass, cityRest: rest, view: { store },
   });
   const world = screen.city.world;
   world.setMeasure(() => (screen.frame && screen.frame.measure ? screen.frame.measure(world.el) : null));
@@ -143,9 +152,9 @@ export function mount(first) {
     return agentReadsOf(next.projects).every((id) => done(agents.get(id)) && done(configs.get(id)));
   }
 
-  /** Hold the reads of the interiors the world mounts and the ones near, and let the others go. @param {MountContext} next */
+  /** Hold the reads of the interiors shown and of the ones prefetched at rest, and let the others go (those asleep are let go: m13). @param {MountContext} next */
   function holdInteriors(next) {
-    const ids = [...new Set([...interest.wanted, ...interest.near])].slice(0, HELD_MAX);
+    const ids = [...new Set([...interest.wanted, ...ahead])].slice(0, HELD_MAX);
     const accepted = new Set(agentReadsOf(next.projects));
     for (const [id, reads] of held) if (!ids.includes(id) || !accepted.has(id)) { reads.release(); held.delete(id); made.delete(id); }
     for (const id of ids) {

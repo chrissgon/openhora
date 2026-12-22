@@ -80,7 +80,7 @@ const PHONE_LIST = Object.freeze({ drawer: true, back: false });
  * and the place of the states' cards.
  * @param {Layout} layout
  * @param {{ onOpen: (id: string) => void, painter: WorldPainter, service?: { tick: () => void, busy: boolean }, hooks: WorldHooks, dpr?: () => number, glass?: (dress: string | null, plan: any) => any[], clock?: import("./building_view.js").Clock,
- *   cityRest?: { x: number, y: number, zoom: number } | null, view: { given?: { zoom: number, ox: number, oy: number } | null, measure?: () => import("../office/camera-control.js").Measure | null } }} options
+ *   cityRest?: { x: number, y: number, zoom: number } | null, view: { given?: { zoom: number, ox: number, oy: number } | null, measure?: () => import("../office/camera-control.js").Measure | null, store?: ReturnType<typeof import("./city_view-world.js").createStore> } }} options
  */
 function createCity(layout, { onOpen, painter, service, hooks, dpr, glass, clock, cityRest, view }) {
   /** @type {CityModel | null} */
@@ -139,7 +139,7 @@ function createCity(layout, { onOpen, painter, service, hooks, dpr, glass, clock
  * agents' row (s2-p draws none of them), its toasts place holding the terminal toast alone, never a decision toast. `backdrop` is not drawn: the city's world is the screen's own.
  * @param {{ layout: Layout, backdrop: Backdrop, handlers?: CityHandlers, agentLook?: LookOf, painter: WorldPainter, service?: { tick: () => void, busy: boolean }, dpr?: () => number, glass?: (dress: string | null, plan: any) => any[],
  *   clock?: import("./building_view.js").Clock, cityRest?: { x: number, y: number, zoom: number } | null,
- *   view?: { given?: { zoom: number, ox: number, oy: number } | null, measure?: () => import("../office/camera-control.js").Measure | null } }} options
+ *   view?: { given?: { zoom: number, ox: number, oy: number } | null, measure?: () => import("../office/camera-control.js").Measure | null, store?: ReturnType<typeof import("./city_view-world.js").createStore> } }} options
  */
 export function createScreen({ layout, handlers = {}, agentLook, painter, service, dpr, glass, clock, cityRest, view = {} }) {
   if (!painter) throw new Error("the city needs its painter");

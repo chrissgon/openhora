@@ -93,7 +93,7 @@
 .wb-scr-02-bld { position: absolute; isolation: isolate; overflow: hidden; line-height: 0; }
 .wb-scr-02-facade { position: absolute; inset: 0; z-index: 0; }
 .wb-scr-02-facade > canvas { display: block; width: 100%; height: 100%; image-rendering: pixelated; }
-.wb-scr-02-tint { position: absolute; inset: 0; z-index: 0; background: midnightblue; mix-blend-mode: multiply; pointer-events: none; opacity: 0; }
+.wb-scr-02-tint { position: absolute; inset: 0; z-index: 0; width: 100%; height: 100%; mix-blend-mode: multiply; pointer-events: none; image-rendering: pixelated; }
 .wb-scr-02-facade[hidden], .wb-scr-02-tint[hidden] { display: none; }
 .wb-scr-02-bld > .wb-scr-02-int { inset: auto; left: 0; top: 0; width: var(--wb-int-w); height: var(--wb-int-h); z-index: 1; }
 .wb-scr-02-labels { position: absolute; inset: 0; z-index: 2; overflow: hidden; pointer-events: none; }

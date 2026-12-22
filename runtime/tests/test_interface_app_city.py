@@ -286,3 +286,61 @@ console.log(JSON.stringify({ figures: figures.length, interiors: all(m.el, ".wb-
     assert out["interiors"] >= 1, "zoomed in, the interior of the building in view is mounted"
     assert out["figures"] >= 1 and len(out["goes"]) == 1 and out["goes"][0].startswith(f"#/p/{out['project']}/agent/"), \
         "a click on an agent pushes that project's agent route (the building base opens it)"
+
+
+STAGE = r"""
+globalThis.matchMedia = () => ({ matches: true, addEventListener() {}, removeEventListener() {} });
+import { mount } from "@JS@/app/mount/city.js";
+const L = LISTING.projects;
+STATES[`${L[0].id}|config-read`] = answered({});
+api.configRead = async () => ({});
+const m = mount(ctxOf("#/", { projects: L }));
+m.update(ctxOf("#/", { projects: L }));
+await settle(); await frames();
+m.el.querySelector(".wb-scr-02-world").getBoundingClientRect = () => ({ width: 1440, height: 900, top: 0, left: 0, right: 1440, bottom: 900 });
+m.camera.remeasure();
+const button = (label) => all(m.el, "button").find((b) => b.attrs["aria-label"] === label);
+const settleCity = async (n = 30) => { for (let i = 0; i < n; i++) { await frames(2); m.update(ctxOf("#/", { projects: L })); } };
+const statusReads = () => [...reads.used].filter((k) => k.endsWith("|status"));
+"""
+
+
+@needs_node
+def test_zoom_in_zoom_out_and_fit_work_in_the_city(tmp_path):
+    """B2: the world's three controls are wired in the city as the building wires them."""
+    out = node(tmp_path, STAGE.replace("LISTING", json.dumps(two_projects())) + r"""
+await settleCity(6);
+const z0 = m.camera.stats().zoom;
+button("Zoom in").click(); await settleCity(10);
+const zIn = m.camera.stats().zoom;
+button("Zoom in").click(); await settleCity(10);
+const zIn2 = m.camera.stats().zoom;
+button("Zoom out").click(); await settleCity(10);
+const zOut = m.camera.stats().zoom;
+button("Fit the world").click(); await settleCity(10);
+console.log(JSON.stringify({ z0, zIn, zIn2, zOut, zFit: m.camera.stats().zoom }));
+""")
+    assert out["zIn"] > out["z0"] and out["zIn2"] > out["zIn"], "Zoom in zooms in the city"
+    assert out["zOut"] < out["zIn2"], "Zoom out zooms out"
+    assert out["zFit"] == out["z0"], "Fit goes back to the city's fit"
+
+
+@needs_node
+def test_an_interior_is_mounted_when_the_plan_comes_after_the_first_frame_and_only_shown_interiors_hold_their_reads(tmp_path):
+    """B1 and M5: the set the geometry wants is told to the mount whatever the model holds, so a late plan still mounts; no interior's full reads are held while only facades
+    show, they are held while shown and let go after the building is left."""
+    out = node(tmp_path, STAGE.replace("LISTING", json.dumps(two_projects())) + r"""
+await settleCity(6);
+const atFit = { status: statusReads(), interiors: all(m.el, ".wb-scr-02-int").length };
+m.camera.flyTo({ kind: "building", id: L[0].id });
+await settleCity(60);
+const inside = { status: statusReads(), interiors: all(m.el, ".wb-scr-02-int").length, mounted: m.camera.stats().mounted };
+const releasedBefore = reads.released.filter((k) => k.endsWith("|status")).length;
+button("Fit the world").click();
+await settleCity(60);
+console.log(JSON.stringify({ atFit, inside, releasedBefore, released: reads.released.filter((k) => k.endsWith("|status")).length, id: L[0].id }));
+""")
+    assert out["atFit"]["status"] == [] and out["atFit"]["interiors"] == 0, "at the city's fit no interior's reads are held"
+    assert out["inside"]["interiors"] >= 1 and out["inside"]["mounted"] >= 1, "zoomed in, the interior mounts"
+    assert f"{out['id']}|status" in out["inside"]["status"], "and its full reads are held while it is shown"
+    assert out["released"] > out["releasedBefore"], "they are let go once the building is left (m13)"
