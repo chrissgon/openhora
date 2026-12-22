@@ -23,9 +23,10 @@ import {
  * @typedef {(agent: string) => import("../office/art/character/appearance.js").Appearance | undefined} AgentLook  called with the agent's id, unchanged
  * @typedef {{
  *   state?: "ready" | "loading", open?: boolean, tab?: Tab, query?: string, stateFilters?: string[], projectFilters?: string[],
- *   projects: Project[], chosen?: string | null, group?: string | null, counters?: Counters | null, selected?: string | null,
+ *   projects: Project[], chosen?: string | null, group?: string | null, counters?: Counters | null, selected?: string | null, back?: boolean,
  * }} ListModel
  * `group`: the project whose group is open in the accordion (agents REQ-58): none given, the chosen project's; null, no group.
+ * `back`: whether "Back to the city" is drawn; none given, the layout's (the world's city mode leaves it out, CITY-WORLD 7.5).
  * `counters: null` says no project is chosen yet (the city before any building was opened): the counters are drawn empty, not loading.
  */
 
@@ -383,7 +384,7 @@ export function createLeftList(handlers, layout = {}) {
     });
     for (const id of [...projectChips.keys()]) if (!model.projects.some((p) => p.id === id)) projectChips.delete(id);
     syncChildren(projectRow, [projectLabel, ...chips]);
-    syncChildren(head, [...(withBack ? [back] : []), counterRow, tabList, search, ...(tab === "rooms" ? [stateRow] : []), projectRow]);
+    syncChildren(head, [...((model.back !== undefined ? model.back : withBack) ? [back] : []), counterRow, tabList, search, ...(tab === "rooms" ? [stateRow] : []), projectRow]);
 
     body.setAttribute("aria-label", tab === "rooms" ? "Rooms" : "Places");
     keepFocus(body, () => body.replaceChildren(...bodyParts(model)));

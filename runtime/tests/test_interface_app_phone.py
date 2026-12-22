@@ -173,57 +173,6 @@ console.log(JSON.stringify({ start, half, full, back, overview, none, parent: Bo
     assert out["none"]["layer"] and out["none"]["figures"] == 0, "a moment with no project: the layer stays attached and empty (review B1)"
     assert out["parent"] and out["figures"] > 0 and out["figures"] == out["inLayer"], "the layer is a child of the world's element, and the figures are found under it"
 
-    # the city hands its key on (the move-in): the building mount's first context has `from == "city"`, observed by the move-in's start, a layer scaled
-    # below 1 until the move ends; the same route opened directly starts at rest
-    moved = run_node(tmp_path, prelude("#/city") + r"""
-import { FakeNode } from "@FAKE@";
-const SIZE = [1440, 900];
-FakeNode.prototype.getBoundingClientRect = function () {
-  const cls = ((this.getAttribute && this.getAttribute("class")) || "").split(" ");
-  const none = { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 };
-  return cls.includes("wb-scr-03-world") ? { left: 0, top: 0, right: SIZE[0], bottom: SIZE[1], width: SIZE[0], height: SIZE[1] } : none;
-};
-const P = ANSWERS.projects.projects[0].id;
-const layer = () => root.querySelector(".wb-scr-03-cam");
-app.start();
-await settle();
-app.go(routes.buildingHash(P));
-await settle();
-console.log(JSON.stringify({ s: layer() ? layer().style.props["--wb-cam-s"] : null }));
-""")
-    direct = run_node(tmp_path, prelude(f"#/p/{PID}") + r"""
-import { FakeNode } from "@FAKE@";
-const SIZE = [1440, 900];
-FakeNode.prototype.getBoundingClientRect = function () {
-  const cls = ((this.getAttribute && this.getAttribute("class")) || "").split(" ");
-  const none = { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 };
-  return cls.includes("wb-scr-03-world") ? { left: 0, top: 0, right: SIZE[0], bottom: SIZE[1], width: SIZE[0], height: SIZE[1] } : none;
-};
-const layer = () => root.querySelector(".wb-scr-03-cam");
-app.start();
-await settle();
-console.log(JSON.stringify({ s: layer() ? layer().style.props["--wb-cam-s"] : null }));
-""")
-    phone_moved = run_node(tmp_path, prelude("#/city", matches=True) + r"""
-import { FakeNode } from "@FAKE@";
-const SIZE = [390, 844];
-FakeNode.prototype.getBoundingClientRect = function () {
-  const cls = ((this.getAttribute && this.getAttribute("class")) || "").split(" ");
-  const none = { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 };
-  return cls.includes("wb-scr-03-world") ? { left: 0, top: 0, right: SIZE[0], bottom: SIZE[1], width: SIZE[0], height: SIZE[1] } : none;
-};
-const P = ANSWERS.projects.projects[0].id;
-const layer = () => root.querySelector(".wb-scr-03-cam");
-app.start();
-await settle();
-app.go(routes.buildingHash(P));
-await settle();
-console.log(JSON.stringify({ s: layer() ? layer().style.props["--wb-cam-s"] : null, base: app.state().base }));
-""")
-    assert direct["s"] == "1", "a building opened directly starts at rest"
-    assert moved["s"] is not None and float(moved["s"]) < 1, "from the city, the building mount's first context has from == city, and the camera's move-in starts (test 6 owns the move)"
-    assert phone_moved["base"] == "phone" and phone_moved["s"] is not None and float(phone_moved["s"]) < 1, "the same on the phone layout"
-
 
 @needs_node
 def test_f_follows_the_phones_drawer_agent_and_does_nothing_behind_a_dialog(tmp_path):
@@ -247,7 +196,7 @@ def test_the_day_and_night_choice_reaches_the_phones_world(tmp_path):
     out = node(tmp_path, r"""
 process.env.TZ = "Asia/Tokyo";
 const { phoneOf } = await import("@JS@/app/models/phone.js");
-const { browserClock } = await import("@JS@/app/mount/building.js");
+const { browserClock } = await import("@JS@/app/mount/world.js");
 const entry = FIX.projects.projects[0];
 const own = { status: FIX.status, agents: FIX.agents, pending: FIX.pending };
 const ctx = ctxOf(`#/p/${entry.id}`);

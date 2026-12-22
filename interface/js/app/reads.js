@@ -636,6 +636,19 @@ export function createReads(options = {}) {
       return entry && entry.users > 0 ? { value: entry.value, error: entry.error, loaded: entry.loaded } : null;
     },
 
+    /**
+     * The last answer of a read, held or parked, without registering it and without reading anything: null when the cache has none. A parked answer is returned
+     * whether or not it is current, so the world paints ahead from what a prefetch warmed and a later change of the project's mark asks nothing (R2-m11).
+     * @param {ReadKey} key @param {...unknown} args @returns {ReadState | null}
+     */
+    peek(key, ...args) {
+      const project = isObject(key) && typeof key.project === "string" && key.project ? key.project : null;
+      if (!isObject(key) || typeof key.read !== "string") return null;
+      const id = idOf(project, key.read, args);
+      const entry = entries.get(id) || parked.get(id);
+      return entry && entry.loaded ? { value: entry.value, error: entry.error, loaded: true } : null;
+    },
+
     /** The cached pending decisions of a project (the chrome's inbox and toasts), or null before they are read. @param {string} id @returns {ReadState | null} */
     pending(id) {
       const entry = entries.get(idOf(id, "pending", [id]));

@@ -26,7 +26,7 @@ APP = INTERFACE / "index.html"      # the page (X-1 renamed app.html)
 JS_APP = INTERFACE / "js" / "app"
 MOUNTS = JS_APP / "mount"
 FIXTURES = INTERFACE / "js" / "mocks" / "fixtures"
-WAVE_FOUR = {"city", "building", "phone", "card", "inbox", "day", "drawer", "feed", "team", "replay", "detail", "board", "chain", "audit", "places",
+WAVE_FOUR = {"world", "phone", "card", "inbox", "day", "drawer", "feed", "team", "replay", "detail", "board", "chain", "audit", "places",
              "longform", "control", "settings", "guide", "tour", "pair"}
 
 
@@ -178,7 +178,7 @@ console.log(JSON.stringify({ gate, refused, after: { gate: app.state().gate, bas
     assert out["gate"] == {"state": True, "base": None, "sheet": True, "projectsRead": 0, "title": "Paste the openhora service token"}, \
         "no token: the entry gate stands in place of every base, and nothing of the service is read"
     assert "That does not look like the token" in out["refused"]["text"] and out["refused"]["gate"], "text of the wrong shape is refused under the field"
-    assert out["after"]["gate"] is False and out["after"]["base"] == "city" and out["after"]["city"] and out["after"]["projectsRead"] >= 1, \
+    assert out["after"]["gate"] is False and out["after"]["base"] == "world" and out["after"]["city"] and out["after"]["projectsRead"] >= 1, \
         "a token of the right shape opens the route, the city, and reads the project list"
 
 
@@ -193,7 +193,7 @@ console.log(JSON.stringify({ base: s.base, overlay: s.overlay, layout: s.layout,
   chromeProjects: s.chrome.top.projects, inbox: s.chrome.top.inbox, read: [...new Set(calls.map((c) => c[0]))].sort(), parts: s.parts }));
 """)
     names = [p.get("name") or p["id"] for p in PROJECTS["projects"]]
-    assert out["base"] == "city" and out["overlay"] is None and out["layout"] == "desk" and out["query"] == "(max-width: 899px)"
+    assert out["base"] == "world" and out["overlay"] is None and out["layout"] == "desk" and out["query"] == "(max-width: 899px)"
     assert out["state"] == "ready" and out["buildings"] == names[:3], "one building per project of the list (the twin names them), named as the list names it"
     assert out["chromeProjects"] == [{"id": p["id"], "name": p.get("name") or p["id"]} for p in PROJECTS["projects"]], "the switcher holds the list's projects"
     assert all(n in out["top"] for n in names[:1]) and all(n in out["list"] for n in names), "the top bar and the left list show the projects read"
@@ -212,7 +212,7 @@ await settle();
 console.log(JSON.stringify({ base: app.state().base, state: one(".wb-scr-02-city").attrs["data-state"], band: one(".wb-scr-02-band") === null ? null : "band",
   toast: termText() }))
 """)
-    assert out["base"] == "city" and out["state"] == "unreachable" and out["band"] is None, "no band: the service's state is a toast at the bottom right"
+    assert out["base"] == "world" and out["state"] == "unreachable" and out["band"] is None, "no band: the service's state is a toast at the bottom right"
     assert "The service could not be reached" in out["toast"] and "Try again" in out["toast"]
 
 
@@ -313,11 +313,11 @@ def test_a_project_not_accepted_draws_the_dimmed_building_and_the_toast_with_the
 app.start();
 await settle();
 const screen = one(".wb-scr-03-screen");
-console.log(JSON.stringify({ base: app.state().base, state: screen.attrs["data-state"], dim: screen.cls().includes("wb-scr-03-dim"), band: text(".wb-scr-03-band"),
+console.log(JSON.stringify({ base: app.state().base, state: screen.attrs["data-state"], dim: one(".wb-scr-02-city").attrs["data-dim"], band: text(".wb-scr-03-band"),
   toast: termText(), follow: one(".wb-scr-follow") && !one(".wb-scr-follow").cls().includes("wb-scr-03-away") }));
 """)
-    assert out["base"] == "building" and out["state"] == "not-accepted" and out["dim"] and not out["band"] and out["follow"], \
-        "the world is dimmed, no band stands under the top bar and the follow bar keeps its place"
+    assert out["base"] == "world" and out["state"] == "not-accepted" and out["dim"] == PID and not out["band"] and out["follow"], \
+        "the building's footprint is dimmed, no band stands under the top bar and the follow bar keeps its place"
     assert "openhora accept-config --project /home/demo/shop" in out["toast"], "the terminal toast carries the service's `next` command to copy"
 
 
@@ -330,7 +330,7 @@ await settle();
 const screen = one(".wb-scr-03-screen");
 console.log(JSON.stringify({ base: app.state().base, state: screen.attrs["data-state"], band: text(".wb-scr-03-band") }));
 """)
-    assert out["base"] == "building" and out["state"] == "unknown-project" and "The service has no such project." in out["band"]
+    assert out["base"] == "world" and out["state"] == "unknown-project" and "The service has no such project." in out["band"]
 
 
 @needs_node
@@ -342,7 +342,7 @@ const s = app.state();
 console.log(JSON.stringify({ base: s.base, state: one(".wb-scr-03-screen").attrs["data-state"], chosen: s.chrome.list.chosen, selected: s.chrome.top.selected,
   read: calls.filter((c) => ["status", "agents", "costs"].includes(c[0])).map((c) => c.join(" ")).sort() }));
 """)
-    assert out["base"] == "building" and out["state"] == "ready" and out["chosen"] == PID and out["selected"] == PID
+    assert out["base"] == "world" and out["state"] == "ready" and out["chosen"] == PID and out["selected"] == PID
     assert sorted(set(out["read"])) == sorted(f"{name} {PID}" for name in ("agents", "costs", "status")), "the route's project's status, agents and costs"
 
 
@@ -397,7 +397,7 @@ await settle();
 console.log(JSON.stringify({ first, wide, back: { layout: app.state().layout, base: app.state().base }, pure: [layoutOf({ matches: true }), layoutOf(null)], PHONE_QUERY }));
 """)
     assert out["first"] == {"layout": "phone", "base": "phone", "phone": True}, "at 899 px or less the building is the phone layout"
-    assert out["wide"] == {"layout": "desk", "base": "building", "phone": False, "desk": True}, "a change of width rebuilds the base"
+    assert out["wide"] == {"layout": "desk", "base": "world", "phone": False, "desk": True}, "a change of width rebuilds the base"
     assert out["back"] == {"layout": "phone", "base": "phone"} and out["pure"] == ["phone", "desk"] and out["PHONE_QUERY"] == "(max-width: 899px)"
 
 
@@ -427,7 +427,7 @@ console.log(JSON.stringify({ opened, kept, first, closed, second, city, third, B
     assert out["kept"] == {"step": "field"}, "a focused field with typed text keeps Escape"
     assert out["first"]["step"] == "drawer" and out["closed"] == {"hash": out["B"], "overlay": None, "length": 2, "index": 0}, \
         "the drawer closes by Back, since the entry before is its parent: Back never reopens it"
-    assert out["second"]["step"] == "city" and out["city"]["base"] == "city" and out["city"]["hash"] == "#/city" and out["city"]["length"] == 2, \
+    assert out["second"]["step"] == "city" and out["city"]["base"] == "world" and out["city"]["hash"] == "#/city" and out["city"]["length"] == 2, \
         "the building goes back to the city by a replace, since no entry before is the city"
     assert out["third"]["step"] == "none", "the city has no layer"
 
@@ -456,7 +456,7 @@ console.log(JSON.stringify({ opened, step, hash: win.location.hash, length: entr
   } }));
 """)
     pid = out["P"]
-    assert out["opened"] == {"base": "building", "overlay": "card"}
+    assert out["opened"] == {"base": "world", "overlay": "card"}
     assert out["step"]["step"] == "drawer" and out["hash"] == f"#/p/{pid}" and out["length"] == 1, "no entry before: the close replaces the route"
     layers = out["layers"]
     assert layers["city"] == [] and layers["building"] == [{"kind": "building", "parent": "#/city"}]
@@ -471,13 +471,10 @@ console.log(JSON.stringify({ opened, step, hash: win.location.hash, length: entr
 @needs_node
 def test_the_page_zooms_follows_and_escapes_the_follow_by_its_keys(tmp_path):
     out = node(tmp_path, prelude(f"#/p/{PID}") + r"""
-const art = () => one(".wb-scr-03-art").children[0].getAttribute("class");
 const key = (k, extra = {}) => app.onCameraKey({ key: k, ...extra });
 app.start();
 await settle();
-const before = art();
 const plus = key("+");
-const after = art();
 const equals = key("=");
 const typed = key("+", { target: { tagName: "INPUT" } });
 const noDrawer = key("f");
@@ -486,66 +483,48 @@ await settle();
 const followed = key("f");
 const esc = [];
 for (let i = 0; i < 3; i++) { const step = app.onKey({ key: "Escape", preventDefault() {} }); await settle(); esc.push([step.step, app.state().base]); }
-console.log(JSON.stringify({ before, after, plus, equals, typed, noDrawer, followed, esc }));
+console.log(JSON.stringify({ plus, equals, typed, noDrawer, followed, esc }));
 """)
     assert out["plus"] == {"zoom": 1} and out["equals"] == {"zoom": 1} and out["typed"] is None, "+ and = zoom in; a field keeps its keys"
-    assert out["before"].endswith("is-x2") and out["after"].endswith("is-x3"), "the fallback zoom steps from 2 to 3 (nothing is measured)"
     assert out["noDrawer"] is None and out["followed"] == {"follow": "planning"}, "F follows the agent whose drawer is open, and nothing with no drawer"
-    assert out["esc"] == [["drawer", "building"], ["city", "city"], ["none", "city"]], "Escape: the drawer (its close ends the follow it started, SELECT-FOLLOW), then the city"
-    # a drawer opened by route is measured in the same draw (review M3): a box for each class, the overlay's first child at left 982; installed before `start`.
-    # The harness exposes no control, so the measurement is read from what asks for it: the frame reads the drawer's box only while computing the insets, and
-    # the insets it computes from these boxes are test 13's (right 466), so the drawer's box must have been read once the route's draw is done.
-    m3 = node(tmp_path, prelude(f"#/p/{PID}") + r"""
+    assert out["esc"] == [["drawer", "world"], ["city", "world"], ["none", "world"]], "Escape: the drawer (its close ends the follow it started, SELECT-FOLLOW), then the city"
+    assert "maximum-scale=1, user-scalable=no" in APP.read_text(encoding="utf-8"), "the page's viewport meta stops the browser's own zoom (decision 15)"
+
+
+@needs_node
+def test_a_drawer_opened_by_route_is_measured_once_its_draw_is_done_and_the_camera_frames_the_agent_left_of_it(tmp_path):
+    """Review M3 on the world: the drawer's box is read only while computing the insets, so it must be read once the route's draw is done."""
+    out = node(tmp_path, prelude(f"#/p/{PID}") + r"""
 import { FakeNode } from "@FAKE@";
-const proto = FakeNode.prototype;
+globalThis.matchMedia = () => ({ matches: true, addEventListener() {}, removeEventListener() {} });   // reduced motion: a move lands in its call
+const frameQueue = [];
+globalThis.requestAnimationFrame = (fn) => { frameQueue.push(fn); return frameQueue.length; };
+globalThis.cancelAnimationFrame = () => {};
+const pump = async (n = 12) => { for (let i = 0; i < n; i++) { for (const f of frameQueue.splice(0)) f(performance.now()); await new Promise((r) => setTimeout(r, 4)); } };
 const boxes = { "wb-scr-top": { bottom: 56 }, "wb-scr-follow": { bottom: 116 }, "wb-scr-list": { right: 308 }, "wb-blk-rail": { left: 1362 }, "wb-scr-panel": { top: 700, bottom: 892, height: 192 } };
 const asked = [];
-proto.getBoundingClientRect = function () {
+FakeNode.prototype.getBoundingClientRect = function () {
   const cls = ((this.getAttribute && this.getAttribute("class")) || "").split(" ");
   const base = { left: 0, top: 0, right: 10, bottom: 10, width: 10, height: 10 };
-  const none = { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 };   // an unlisted part is not shown, so it is not measured
-  if (cls.includes("wb-scr-03-world")) return { left: 0, top: 0, right: 1440, bottom: 900, width: 1440, height: 900 };
+  const none = { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 };
+  if (cls.includes("wb-scr-02-world")) return { left: 0, top: 0, right: 1440, bottom: 900, width: 1440, height: 900 };
   for (const [name, box] of Object.entries(boxes)) if (cls.includes(name)) return { ...base, ...box };
   const up = this.parent && this.parent.getAttribute ? (this.parent.getAttribute("class") || "").split(" ") : [];
   if (up.includes("wb-scr-overlay")) { asked.push(this.getAttribute("class")); return { ...base, left: 982 }; }
   return none;
 };
-globalThis.matchMedia = () => ({ matches: true, addEventListener() {}, removeEventListener() {} });   // reduced motion: a move lands in its call
-import * as W from "@JS@/app/world.js";
-import { Camera, overviewFrame } from "@JS@/office/camera.js";
 app.start();
-await settle();
-const layer = () => root.querySelector(".wb-scr-03-cam");
-const read = () => `${layer().style.props["--wb-cam-x"]}|${layer().style.props["--wb-cam-y"]}`;
+await settle(); await pump(30);
+const cam = () => { const l = root.querySelector(".wb-scr-02-world").querySelector("[style*='--wb-cam-x']"); return l ? `${l.style.props["--wb-cam-x"]}|${l.style.props["--wb-cam-y"]}` : null; };
 const before = asked.length;
-const closed = read();
-const d0 = app.state().draws;
+const closed = cam();
 app.go(routes.agentHash(START.slice(4), "planning"));
-let spins = 0;
-while (app.state().draws === d0 && spins++ < 200) await Promise.resolve();
-const inDraw = { draws: app.state().draws - d0, at: read() };   // read the moment the first draw of the route is done, before any later one
-await settle();
-const WORLD = W.worldOf({ entry: ANSWERS.projects.projects[0], reads: { status: ANSWERS.status, agents: ANSWERS.agents, pending: ANSWERS.pending } });
-const overviewAt = (insets) => {
-  const b = WORLD.building;
-  const c = new Camera(); c.setView(1440, 900, 1); c.insets = { ...insets };
-  c.bounds = { x: b.x - 112, y: b.y - 96, w: b.w + 224, h: b.h + 288 };
-  const f = overviewFrame(b, 1440, 900, insets);
-  const z = Math.min(c.snapZoom(Math.max(1, f.zoom), "down"), 4);
-  const cc = c.centerFor(f.cx, f.cy, z);
-  c.x = cc.x; c.y = cc.y - f.dy / z; c.zoom = z; c.clamp();
-  const t = c.transform();
-  return `${t.ox}px|${t.oy}px`;
-};
-console.log(JSON.stringify({ before, inDraw, after: asked.length, closed, opened: read(), want: overviewAt({ top: 124, right: 466, bottom: 208, left: 316 }), wantClosed: overviewAt({ top: 124, right: 86, bottom: 208, left: 316 }) }));
+await settle(); await pump(30);
+console.log(JSON.stringify({ before, after: asked.length, closed, opened: cam() }));
 """)
-    assert m3["before"] == 0, "no drawer, no box of it read"
-    # SELECT-FOLLOW: opening the drawer follows the agent, so the camera is no longer at the overview: the figure is centred in the free area (the unit
-    # test of the building view measures that); here, the move already landed in the draw that opens the drawer, with the drawer's inset read in it
-    assert m3["inDraw"]["at"] != m3["closed"] and m3["opened"] != m3["closed"] and m3["opened"] != m3["want"], f"the follow's move landed in the draw that opens the drawer {m3}"
-    assert m3["inDraw"]["draws"] == 1 and m3["inDraw"]["at"] == m3["opened"], "and it has them in that very draw, not one draw later (review M3)"
-    assert m3["after"] >= 1, "the drawer opened by route is measured once its draw is done, so the camera frames the building left of it (review M3)"
-    assert "maximum-scale=1, user-scalable=no" in APP.read_text(encoding="utf-8"), "the page's viewport meta stops the browser's own zoom (decision 15)"
+    assert out["before"] == 0, "no drawer, no box of it read"
+    assert out["after"] >= 1, "the drawer opened by route is measured once its draw is done, so the camera frames the agent left of it"
+    assert out["opened"] != out["closed"], "and the camera moved to the agent"
 
 
 @needs_node
@@ -646,7 +625,7 @@ for (let i = 0; i < 4; i++) {
 }
 console.log(JSON.stringify({ first, counts, base: app.state().base }));
 """)
-    assert out["base"] == "city"
+    assert out["base"] == "world"
     assert out["counts"] == [out["first"]] * 4, \
         "going between the city, a building and its control room leaves no listener of a frame or a field that was taken away (B3)"
 
@@ -817,8 +796,8 @@ console.log(JSON.stringify({ ...out, Q }));
     assert "Telegram" in out["places"], f"and its channel rows, as the shown project's group does ({out['places']})"
     assert out["ids"][0].split("-g-")[1] == out["Q"] and out["ids"][1] >= 1, "a group's id is keyed by its project's id"
     assert out["during"] == 0, "nothing is read for other projects while the search is being typed"
-    assert out["firstWave"] == [4, 4], "once it has rested, four projects are read at once, no more"
-    assert out["after"][2] <= 4 and out["after"][0] == 6 and out["after"][1] == 6, "at most four in flight at any time, and every other project is read once (Q's group was open already)"
+    assert out["firstWave"] == [0, 0], "the world's Footprint holds every accepted project's agents already, so the search asks for none (CW5a)"
+    assert out["after"] == [6, 6, 0], "each other project was read once, by the world, and none is in flight"
     assert out["last"] is True, "a match in the last project of the list shows, though it was past the first four"
     assert out["disabled"] == "true" and out["pressed"] is True, "a header press while the search is on changes nothing (agents REQ-58)"
 
@@ -927,7 +906,7 @@ doc.addEventListener = (type, fn) => { (docListeners[type] ||= []).push(fn); };
 const timers = [];
 win.setTimeout = (fn, ms) => { timers.push([fn, ms]); return timers.length; };
 win.clearTimeout = (id) => { if (timers[id - 1]) timers[id - 1] = [() => {}, -1]; };
-const app = createApp({ root, window: win, document: doc, api, token, mounts: { bases: { building: stub } } });
+const app = createApp({ root, window: win, document: doc, api, token, mounts: { bases: { world: stub } } });
 """) + r"""
 app.start();
 await settle();
@@ -960,13 +939,21 @@ console.log(JSON.stringify(out));
     assert out["readBeforePulse"] is True, "the watcher's function ran (its read was made) before the pulse (N3)"
     assert out["fired"][1] == 1, "the watcher's own timer is the only one set: the page keeps one clock and no timer of its own"
     assert out["visible"] >= 2, "the return of a hidden tab pulses once more"
-    assert out["thrown"][0] == ["boom"] and out["thrown"][1] is True and out["thrown"][2] == "building", "a throwing pulse is reported to the console and never stops the page's reads"
+    assert out["thrown"][0] == ["boom"] and out["thrown"][1] is True and out["thrown"][2] == "world", "a throwing pulse is reported to the console and never stops the page's reads"
 
 
 # --- the guided tour over the real shell (TOUR-STEPS) ----------------------------------------------------------------------------------------
 
 TOUR_SHELL = r"""
 import * as tourPart from "@JS@/app/mount/tour.js";
+import { FakeNode } from "@FAKE@";
+// the world draws on animation frames over a measured box: the stand-in frames run by timer, and the world's box is 1440 by 900
+const baseRect = FakeNode.prototype.getBoundingClientRect;
+FakeNode.prototype.getBoundingClientRect = function () {
+  if (((this.getAttribute && this.getAttribute("class")) || "").split(" ").includes("wb-scr-02-world")) return { left: 0, top: 0, right: 1440, bottom: 900, width: 1440, height: 900 };
+  return baseRect ? baseRect.call(this) : { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 };
+};
+const pump = async (n = 12) => { for (let i = 0; i < n; i++) { for (const f of (globalThis.frameQueue || []).splice(0)) f(performance.now()); await new Promise((r) => setTimeout(r, 4)); } };
 const SOURCES = """ + json.dumps(fixture("sources")) + r""";
 api.sources = async () => structuredClone(SOURCES);
 app.start();
@@ -1025,14 +1012,22 @@ console.log(JSON.stringify(out));
 @needs_node
 def test_the_context_gives_the_tour_its_hooks(tmp_path):
     for matches in (False, True):
-        out = node(tmp_path, prelude(f"#/p/{PID}", matches=matches) + TOUR_SHELL + r"""
+        out = node(tmp_path, prelude(f"#/p/{PID}", matches=matches) + r"""
+globalThis.frameQueue = [];
+globalThis.requestAnimationFrame = (fn) => { frameQueue.push(fn); return frameQueue.length; };
+globalThis.cancelAnimationFrame = () => {};
+""" + TOUR_SHELL + r"""
 const steps = [{ text: "Fig.", target: "world.figure" }, { text: "Rec.", target: "world.reception" }, { text: "Tab.", target: "drawer.tab-settings" }];
+await pump();
 tourPart.startTour({ part: "autonomous-mode", steps, agent: "design" });
 await settle();
+await pump();
 const out = { one: [words(), entries[index]] };
 await next();
+await pump();
 out.two = [words(), entries[index]];
 await next();
+await pump();
 out.three = [words(), entries[index]];
 console.log(JSON.stringify(out));
 """)

@@ -206,7 +206,7 @@ out.refused = {{ failure: refused.failure, reopened: refused.resolved.reopened |
 def test_the_city_draws_the_service_start_line_when_the_answer_gives_one(tmp_path):
     got = run(tmp_path, """
 const city = await import("@JS@/app/models/city.js");
-const { startOf } = await import("@JS@/app/mount/city.js");
+const { startOf } = await import("@JS@/app/mount/world.js");
 const chromeModel = chrome.chromeOf({ projects: { projects: [] }, prefs: prefValues() });
 const base = { projects: [], service: { state: "empty", command: null, message: null }, canvas: true, address: "", chrome: chromeModel, panel: null };
 out.with = city.cityOf({ ...base, start: startOf({ projects: [], service_start: { label: "Start the service", command: "python3 runtime/cli.py serve" } }) }).startCommand;

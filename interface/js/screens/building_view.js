@@ -21,7 +21,7 @@ import { createCameraControl } from "../office/camera-control.js";
 import { attachInput, keyAction } from "../blocks/world-input.js";
 import { WORLD_WORDS, emptyCard } from "../blocks/world-marks.js";
 import { createWorldTwin } from "../blocks/world-twin.js";
-import { canvasFallback } from "../blocks/world-states.js";
+import { canvasFallback, noProjectCard } from "../blocks/world-states.js";
 import { note } from "../blocks/dialog.js";
 import { NOTICE_WORDS } from "../blocks/toasts-model.js";
 import { createDesktopFrame, createPhoneFrame } from "./frame.js";
@@ -117,7 +117,6 @@ export function createBuildingWorld({ layout, paint, handlers = {}, clock = brow
   const { onFollow = none } = handlers;
   /** @type {() => import("../office/camera-control.js").Measure | null} the frame's measure; none until a mount gives one */
   let measure = () => null;
-  let pendingMoveIn = false;
   /** @type {ReturnType<typeof createInterior>} */
   let interior;
   const control = createCameraControl({
@@ -150,7 +149,6 @@ export function createBuildingWorld({ layout, paint, handlers = {}, clock = brow
           if (fresh) {
             control.measure(measure());
             control.start(building, given, scale);
-            if (pendingMoveIn) { pendingMoveIn = false; control.moveIn(); }
           } else if (replanned) control.replan(building);
         },
       },
@@ -225,8 +223,6 @@ export function createBuildingWorld({ layout, paint, handlers = {}, clock = brow
       if (typeof e.preventDefault === "function") e.preventDefault();
       return a;
     },
-    /** the city's move-in at the next first draw, or now */
-    moveIn: () => { if (interior.drawn()) control.moveIn(); else pendingMoveIn = true; },
     control,
   };
   live.set(el, made);
@@ -277,13 +273,18 @@ export const BUILDING_WORDS = Object.freeze({
  * @typedef {import("../blocks/feed.js").PanelModel} PanelModel
  * @typedef {Parameters<ReturnType<typeof import("../blocks/phone-shell.js").createPhoneShell>["set"]>[0]} PhoneModel
  * @typedef {{ top: TopModel, list: ListModel, follow: FollowModel, rail: RailModel, toasts: ToastsModel, controls: { canEdit: boolean }, panel: PanelModel,
- *   phone: PhoneModel, world?: BuildingWorld, open?: "projects" | "spend" | null, state?: BuildingState }} BuildingModel
+ *   phone: PhoneModel, world?: BuildingWorld, open?: "projects" | "spend" | null, state?: BuildingState, place?: "city" | "building",
+ *   city?: { projects: { id: string, name: string, agents?: number, waiting?: boolean }[], startCommand?: string } }} BuildingModel
+ * The world base (CITY-WORLD 7.5) gives `place`: `"city"` away from a project (the follow bar and the rail are away, the list's back control is off, and the states are the
+ * city's: `empty` is no project at all, with the service's start line, `no-canvas` the twin list of the projects, in `city`), `"building"` at one. With a place the world is
+ * drawn by the caller (no `world`), the dim of a project not accepted is the caller's, and an unknown project's band stands over the world, which stays.
  */
 
 /**
  * The screen's handlers: the frame's (each block's, the toasts' among them: the terminal toast's Try again, Copy and close), and what the twin list drawn in
  * full opens (the canvas not available: a room's board, an agent's drawer).
- * @typedef {FrameHandlers & { world?: WorldHandlers }} BuildingHandlers
+ * @typedef {FrameHandlers & { world?: WorldHandlers, onOpen?: (id: string) => void, copy?: import("../blocks/copy.js").Copier, later?: import("../blocks/copy.js").Later }} BuildingHandlers
+ * `onOpen` opens a project's building (the city's twin list), `copy` and `later` are the clipboard and timer of the empty state's Copy field (the tests replace them).
  */
 
 /**
@@ -391,7 +392,7 @@ export function createScreen({ layout, backdrop, handlers = {}, agentLook }) {
       frame.follow.set(model.follow);
       frame.el.classList.toggle("has-follow", Boolean(model.follow.request));   // no tracked request: the follow bar is hidden and the list and rail move up
     }
-    if (fresh("list", model.list)) { list = { ...model.list }; drawList(); }
+    if (fresh("list", [model.list, model.place || null])) { list = { ...model.list, ...(model.place ? { back: model.place === "building" } : {}) }; drawList(); }
     if (frame.rail && fresh("rail", model.rail)) frame.rail.set(model.rail);
     if (frame.toasts && fresh("toasts", model.toasts)) frame.toasts.set(model.toasts);
     if (frame.controls && fresh("controls", model.controls)) frame.controls.set(model.controls);
@@ -413,6 +414,7 @@ export function createScreen({ layout, backdrop, handlers = {}, agentLook }) {
 function drawStates(frame, handlers) {
   const el = frame.el;
   const { onRoom = none, onAgent = none } = handlers.world || {};
+  const onOpen = handlers.onOpen || none;
   const band = h("div", { class: "wb-scr-03-band", hidden: true });
   const place = h("div", { class: "wb-scr-03-state", hidden: true });
   el.insertBefore(band, frame.overlay);
@@ -424,13 +426,18 @@ function drawStates(frame, handlers) {
       else if (entry.kind === "room") onRoom(entry.id);
     },
   });
+  // the city's own: the projects' twin list drawn in full (the canvas not available) and the card of no project
+  const cityTwin = createWorldTwin({ clipped: false, onOpen: (entry) => onOpen(entry.id) });
+  /** @type {{ command: string, el: HTMLElement } | null} */
+  let card = null;
+  const clip = { ...(handlers.copy ? { copy: handlers.copy } : {}), ...(handlers.later ? { later: handlers.later } : {}) };
   const byClass = (/** @type {string} */ name) => /** @type {HTMLElement | null} */ (el.querySelector(`.${name}`));
   const parts = {
     world: frame.world, follow: byClass("wb-scr-follow"),
     project: [byClass("wb-scr-list"), frame.rail ? frame.rail.el : null, frame.toasts ? frame.toasts.el : null, byClass("wb-scr-panel")],
   };
   let bandOn = false;
-  /** @type {BuildingState | null} */
+  /** @type {string | null} */
   let placed = null;
   /** @type {HTMLElement | null} */
   let fallback = null;
@@ -447,16 +454,41 @@ function drawStates(frame, handlers) {
     band.hidden = !now;
   }
 
-  /** @param {BuildingState} state @param {BuildingWorld | undefined} world */
-  function drawPlace(state, world) {
-    if (state === "no-canvas") fullTwin.set({ title: world ? world.project : "", entries: world ? twinEntries(world) : [] });
-    if (state === placed) return;
-    placed = state;
-    if (state === "empty") {
+  /** @param {BuildingModel} model */
+  function drawPlace(model) {
+    const state = model.state || "ready";
+    const city = model.place === "city";
+    const world = model.world;
+    // with a place the canvas refused is the whole world's (7.5): the twin lists every project, whichever place the route is at
+    const listed = city || Boolean(model.place);
+    // at a building the page promises every agent: the focused building's rooms and agents first, then the other projects under their own heading
+    const withBuilding = listed && !city && Boolean(world);
+    if (state === "no-canvas") {
+      if (listed) cityTwin.set({ title: withBuilding ? WORLD_WORDS.otherProjects : WORLD_WORDS.projects, entries: ((model.city && model.city.projects) || []).map(({ id, name, agents, waiting }) => ({ kind: "project", id, name, agents, waiting })) });
+      if (withBuilding) fullTwin.set({ title: world ? world.project : "", entries: world ? twinEntries(world) : [] });
+      else if (!listed) fullTwin.set({ title: world ? world.project : "", entries: world ? twinEntries(world) : [] });
+    }
+    const command = city && state === "empty" ? (model.city && model.city.startCommand) || "" : "";
+    const sign = `${withBuilding ? "both" : listed ? "city" : "building"}|${state}|${command}`;
+    if (sign === placed) return;
+    placed = sign;
+    if (state === "empty" && city) {
+      if (!card || card.command !== command) card = { command, el: noProjectCard({ command, ...clip }) };
+      place.replaceChildren(card.el);
+    } else if (state === "empty") {
       place.replaceChildren(h("div", { role: "status" }, emptyCard(BUILDING_WORDS.noAreaAgent, { width: 220 })));
     } else if (state === "no-canvas") {
-      if (!fallback) fallback = canvasFallback("office", fullTwin.el);
-      place.replaceChildren(fallback);
+      if (withBuilding) {
+        // made again each time: the city's twin moves between this and the city's fallback
+        const both = canvasFallback("office", fullTwin.el);
+        both.append(cityTwin.el);
+        place.replaceChildren(both);
+      } else if (listed) {
+        place.replaceChildren(canvasFallback("city", cityTwin.el));
+      } else {
+        if (!fallback) fallback = canvasFallback("office", fullTwin.el);
+        place.replaceChildren(fallback);
+      }
     } else {
       place.replaceChildren();
     }
@@ -467,14 +499,17 @@ function drawStates(frame, handlers) {
   function set(model) {
     const state = model.state || "ready";
     const banded = state === "unknown-project";
+    const city = model.place === "city";
     el.setAttribute("data-state", state);
-    el.classList.toggle("wb-scr-03-dim", state === "not-accepted");
+    // with a place the world is drawn by the caller (its project's dim is the caller's, and an unknown project's band stands over the world, which stays)
+    el.classList.toggle("wb-scr-03-dim", state === "not-accepted" && !model.place);
     el.classList.toggle("wb-scr-03-banded", banded);
-    away(parts.world, state === "loading" || state === "no-canvas" || state === "unknown-project");
-    away(parts.follow, banded);
-    for (const part of parts.project) away(part, state === "unknown-project");
+    away(parts.world, state === "no-canvas" || (!model.place && (state === "loading" || banded)));
+    away(parts.follow, banded || city);
+    away(frame.rail ? frame.rail.el : null, banded || city);
+    for (const part of [parts.project[0], parts.project[2], parts.project[3]]) away(part, banded);
     drawBand(state);
-    drawPlace(state, model.world);
+    drawPlace(model);
   }
 
   return { set };

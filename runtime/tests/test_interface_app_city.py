@@ -1,4 +1,4 @@
-"""Tests of the city's model and mount (package C-1 of the new interface): `interface/js/app/models/city.js` and `interface/js/app/mount/city.js`,
+"""Tests of the city's model and mount (package C-1 of the new interface): `interface/js/app/models/city.js` and `interface/js/app/mount/world.js`,
 SCREEN-2 on a computer and on a phone, fed from the service's answers.
 
 The model is pure and runs under Node over the demo fixtures (`interface/js/mocks/fixtures/`): one building per project of the list, named as the list names
@@ -101,7 +101,7 @@ console.log(JSON.stringify({ two: floors(two), six: floors(six), alone: floors(a
 def test_the_mount_reads_each_accepted_projects_configuration_for_its_floors(tmp_path):
     listing = two_projects()
     out = node(tmp_path, r"""
-import { mount } from "@JS@/app/mount/city.js";
+import { mount } from "@JS@/app/mount/world.js";
 const L = LISTING.projects;
 api.configRead = async (...args) => { calls.push(["configRead", ...args]); return {}; };
 const heads = (m) => all(m.el, ".wb-scr-02-twin button").length;
@@ -131,7 +131,7 @@ console.log(JSON.stringify({ usedFirst, releasedOnLeave, released: reads.release
 def test_the_mount_draws_the_floors_its_configuration_gives_and_a_412_leaves_one(tmp_path):
     listing = two_projects()
     out = node(tmp_path, r"""
-import { mount } from "@JS@/app/mount/city.js";
+import { mount } from "@JS@/app/mount/world.js";
 const L = LISTING.projects;
 api.configRead = async (...args) => { calls.push(["configRead", ...args]); return {}; };
 const height = (m) => Number(m.el.querySelector(".wb-scr-02-bld").attrs["data-floors"]);
@@ -169,7 +169,7 @@ console.log(JSON.stringify(out));
 def test_the_mount_draws_the_buildings_opens_one_and_reads_the_accepted_projects_agents_only(tmp_path):
     listing = two_projects()
     out = node(tmp_path, r"""
-import { mount } from "@JS@/app/mount/city.js";
+import { mount } from "@JS@/app/mount/world.js";
 const L = LISTING.projects;
 const m = mount(ctxOf("#/", { projects: L }));
 m.update(ctxOf("#/", { projects: L }));
@@ -197,7 +197,7 @@ console.log(JSON.stringify({ state: m.el.querySelector(".wb-scr-02-city").attrs[
 @needs_node
 def test_the_states_empty_unreachable_and_the_canvas_refused(tmp_path):
     out = node(tmp_path, r"""
-import { mount } from "@JS@/app/mount/city.js";
+import { mount } from "@JS@/app/mount/world.js";
 const L = FIX.projects.projects;
 const state = (m) => m.el.querySelector(".wb-scr-02-city").attrs["data-state"];
 const empty = mount(ctxOf("#/", { projects: [], service: { state: "empty", command: null, message: null } }));
@@ -224,9 +224,9 @@ document.createElement = create;
 const phone = mount(ctxOf("#/", { layout: "phone" }));
 phone.update(withNotice("#/", { layout: "phone", service: { state: "unreachable", command: null, message: null } }));
 console.log(JSON.stringify({
-  empty: { state: state(empty), card: text(empty.el, ".wb-scr-02-state"), code: text(empty.el, ".wb-scr-02-state code") },
+  empty: { state: state(empty), card: text(empty.el, ".wb-scr-03-state"), code: text(empty.el, ".wb-scr-03-state code") },
   lost: { state: state(lost), band: lost.el.querySelector(".wb-scr-02-band") ? "band" : null, toast: text(lost.el, ".wb-blk-toast-term"), buildings: all(lost.el, ".wb-scr-02-twin button").length, reloads },
-  blank: { state: state(blank), place: text(blank.el, ".wb-scr-02-state") },
+  blank: { state: state(blank), place: text(blank.el, ".wb-scr-03-state") },
   phone: { notice: text(phone.el, ".wb-blk-toast-term"), pnotice: phone.el.querySelector(".wb-blk-pnotice") === null, items: all(phone.el, ".wb-blk-toast").length },
 }));
 """)
@@ -250,7 +250,7 @@ console.log(JSON.stringify({ base: app.state().base, state: root.querySelector("
   buildings: all(root, ".wb-scr-02-twin button").map((b) => b.textContent), agents: calls.filter((c) => c[0] === "agents").map((c) => c[1]) }));
 """)
     accepted = [p["id"] for p in PROJECTS["projects"] if p.get("config", {}).get("accepted")]
-    assert out["base"] == "city" and out["state"] == "ready" and out["buildings"] == NAMES[:3]
+    assert out["base"] == "world" and out["state"] == "ready" and out["buildings"] == NAMES[:3]
     assert sorted(set(out["agents"])) == sorted(accepted), "the city reads each accepted project's agents"
 
 
@@ -260,7 +260,7 @@ def test_clicking_an_agent_in_an_interior_opens_that_projects_agent_route(tmp_pa
     listing = two_projects()
     out = node(tmp_path, r"""
 globalThis.matchMedia = () => ({ matches: true, addEventListener() {}, removeEventListener() {} });
-import { mount } from "@JS@/app/mount/city.js";
+import { mount } from "@JS@/app/mount/world.js";
 const L = LISTING.projects;
 STATES[`${L[0].id}|config-read`] = answered({});
 api.configRead = async () => ({});
@@ -290,7 +290,7 @@ console.log(JSON.stringify({ figures: figures.length, interiors: all(m.el, ".wb-
 
 STAGE = r"""
 globalThis.matchMedia = () => ({ matches: true, addEventListener() {}, removeEventListener() {} });
-import { mount } from "@JS@/app/mount/city.js";
+import { mount } from "@JS@/app/mount/world.js";
 const L = LISTING.projects;
 STATES[`${L[0].id}|config-read`] = answered({});
 api.configRead = async () => ({});

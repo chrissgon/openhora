@@ -209,8 +209,6 @@ export function createApp(env) {
       console.error(error);
     }
   };
-  /** @type {string | null} the key of the base the page left when it built the current one (the city's move-in reads it, WP-7) */
-  let fromKey = null;
   /** @type {{ key: OverlayKey, under: Mounted, mounted: Mounted } | null} */
   let overlay = null;
   /** @type {Partial<Record<PartKey, Mounted>>} */
@@ -622,7 +620,7 @@ export function createApp(env) {
       projects: answer ? answer.projects || [] : [], address: win.location.host || "", frame, handlers, agentLook,
       go, replace, close, reload: () => { if (reads) reads.reload("retry"); },
       can: (op, kind) => Boolean(reads && route.project && reads.can(route.project, op, kind)),
-      from: fromKey, follow: (agent) => { if (base && base.mounted.camera) base.mounted.camera.follow(agent); },
+      follow: (project, agent) => { if (base && base.mounted.camera) base.mounted.camera.follow(project, agent); },
       // the tour's hooks (onboarding REQ-35): they only show what is already there
       showRoom: (room) => Boolean(base && base.mounted.camera && base.mounted.camera.showRoom && base.mounted.camera.showRoom(room)),
       showAgent: (agent) => Boolean(base && base.mounted.camera && base.mounted.camera.showAgent && base.mounted.camera.showAgent(agent)),
@@ -643,7 +641,6 @@ export function createApp(env) {
 
     const key = baseKey(route, layout);
     if (!base || base.key !== key || base.layout !== layout) {
-      fromKey = base ? base.key : null;
       if (overlay) dispose(overlay.mounted);
       overlay = null;
       if (base) dispose(base.mounted);

@@ -154,7 +154,7 @@ await settle();
 console.log(JSON.stringify({ empty, hash: win.location.hash, base: app.state().base, overlay: app.state().overlay }));
 """)
     assert out["empty"] == "Nothing waits for you."
-    assert out["hash"] == "#/city" and out["base"] == "city" and out["overlay"] is None, "the inbox over the city closes to the city"
+    assert out["hash"] == "#/city" and out["base"] == "world" and out["overlay"] is None, "the inbox over the city closes to the city"
 
 
 @needs_node
