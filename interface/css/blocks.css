@@ -998,6 +998,8 @@
 .wb-blk-tour-bubble.is-phone { width: 358px; }
 .wb-blk-tour-bubble.is-right { left: calc(100% + 18px); top: 8px; }
 .wb-blk-tour-bubble.is-below { top: calc(100% + 18px); left: 0; }
+.wb-blk-tour-bubble.is-above { bottom: calc(100% + 22px); left: 0; }
+.wb-blk-tour-bubble.is-left { right: calc(100% + 22px); top: 8px; }
 .wb-blk-tour-target > .wb-blk-tour-bubble.is-below { top: calc(100% + 22px); }
 .wb-blk-tour-bubble.is-below.is-end { left: auto; right: -14px; }
 .wb-blk-tour-bubble::before { content: ""; position: absolute; width: 10px; height: 10px; box-sizing: border-box; background-color: var(--wb-raised); border-left: 1px solid var(--pui-border); border-top: 1px solid var(--pui-border); }
@@ -1005,6 +1007,8 @@
 .wb-blk-tour-bubble.is-below::before { top: -6px; left: 24px; rotate: 45deg; }
 .wb-blk-tour-bubble.is-below.is-end::before { left: auto; right: 27px; }
 .wb-blk-tour-bubble.is-right::before { top: 20px; left: -6px; rotate: -45deg; }
+.wb-blk-tour-bubble.is-above::before { bottom: -6px; left: 24px; rotate: 225deg; }
+.wb-blk-tour-bubble.is-left::before { top: 20px; right: -6px; rotate: 135deg; }
 .wb-blk-tour-top { display: flex; align-items: flex-start; gap: 10px; min-width: 0; }
 .wb-blk-tour-text { flex: 1 1 auto; min-width: 0; margin: 0; padding: 4px 6px; border-radius: 4px; font-size: 14px; line-height: 1.5; }
 .wb-blk-tour-foot { display: flex; align-items: center; gap: 8px; }

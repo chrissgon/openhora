@@ -7,7 +7,7 @@ import { createScreen } from "../js/screens/guided_tour.js";
 import { CHROME, agentLook } from "./screens-data.js";
 
 /** The step the boards draw: the inbox icon, step 2 of 5. */
-export const STEP = Object.freeze({ step: 2, count: 5, text: "Everything that waits for you is counted here.", target: /** @type {"inbox"} */ ("inbox") });
+export const STEP = Object.freeze({ step: 2, count: 5, text: "Everything that waits for you is counted here.", target: /** @type {"top.inbox"} */ ("top.inbox") });
 
 /** @type {import("./screens.js").FramesOf} */
 export function frames({ backdrop }) {

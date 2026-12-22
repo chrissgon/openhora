@@ -144,6 +144,11 @@
 .wb-gal-gd-dock { position: absolute; z-index: 6; top: calc(var(--wb-bar-h) + 8px); bottom: var(--wb-edge); right: var(--wb-edge); width: var(--wb-panel-narrow); }
 .wb-gal-gd-half { position: absolute; z-index: 6; left: 0; right: 0; bottom: 0; height: 380px; }
 .wb-gal-fill { height: 100%; max-height: none; }
+.wb-gal-gd-stage { position: relative; box-sizing: border-box; width: 560px; max-width: 100%; height: 360px; border-radius: var(--pui-radius); background-color: var(--pui-bg-emphasis); }
+.wb-gal-gd-pa { position: absolute; left: 40px; bottom: 40px; }
+.wb-gal-gd-sa { width: 160px; height: 44px; }
+.wb-gal-gd-pl { position: absolute; right: 40px; top: 40px; }
+.wb-gal-gd-sl { width: 140px; height: 280px; }
 .wb-gal-gd-spot { box-sizing: border-box; border-radius: var(--pui-radius); background-color: var(--wb-raised); }
 .wb-gal-gd-spot.is-marker { border: 2px dashed var(--pui-border); background-color: transparent; }
 .wb-gal-gd-p3, .wb-gal-gd-p4, .wb-gal-gd-p5, .wb-gal-gd-pm3, .wb-gal-gd-pm4, .wb-gal-gd-pm5 { position: absolute; }

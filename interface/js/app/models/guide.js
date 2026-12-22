@@ -8,7 +8,7 @@
 // an older service that lacks the route among them, draws the block's error state with Try again, never parts of its own (onboarding EDGE-6).
 
 import * as routes from "../routes.js";
-import { stepsOf } from "./tour.js";
+import { NEEDS, stepsOf } from "./tour.js";
 
 /** @typedef {import("../../screens/setup_guide.js").GuideData} GuideData */
 /** @typedef {import("../../blocks/guide-model.js").Part} Part */
@@ -28,14 +28,14 @@ export const LINKS = Object.freeze(["profiles", "sources", "phone-pairing", "int
 const IDS = Object.freeze(/** @type {Record<string, string>} */ ({ phone: "phone-pairing" }));
 
 /**
- * The page's words of each part: its title, its explanation and its panel link (the approved copy of the guide, UB-13). The channels' explanation is
- * not in that copy, so the part shows its id and no explanation, as a part the page has no text for.
+ * The page's words of each part: its title, its explanation and its panel link (the approved copy of the guide, UB-13). Every part has an explanation, so
+ * every part that is available shows its tour button.
  */
 export const WORDS = Object.freeze(/** @type {Record<string, { title: string, text?: string, link?: string }>} */ ({
   "project": { title: "Project", text: "The project’s configuration exists and is accepted." },
   "areas": { title: "Areas", text: "The configuration lists at least one area." },
   "agents": { title: "Agents", text: "At least one agent works in an area." },
-  "channels": { title: "Communication channels" },
+  "channels": { title: "Communication channels", text: "At least one channel is configured." },
   "integrations": { title: "Integrations", text: "Each requirement class has a provider.", link: "Open the control room’s Connections tab" },
   "sources": { title: "Sources", text: "The Archive lists at least one source.", link: "Open the Archive’s sources" },
   "phone-pairing": { title: "Phone pairing", text: "At least one phone is paired.", link: "Open the control room’s Phones section" },
@@ -124,7 +124,29 @@ export function guideOf(read, at = null, tours) {
   if (read && !read.loaded && !read.error) return { state: "loading", at };
   if (!read || read.error || !isObject(read.value) || !Array.isArray(read.value.parts)) return { state: "error", at };
   const parts = read.value.parts.map((p) => partOf(p, tours)).filter((p) => p !== null);
+  // with no agent to light, a part whose every step is in an agent's drawer has no tour to start (the page's tours only; a tour table given is used as it is)
+  if (!tours && !agentOf((parts.find((p) => p.id === "profiles") || {}).agents)) {
+    for (const part of parts) if (part.tour && drawerOnly(part.id)) part.tour = false;
+  }
   return { state: "ready", parts, lane: laneOf(read.value.lane), at };
+}
+
+/** Whether every step of a part's tour (its fallbacks too) is in an agent's drawer. @param {string} part */
+function drawerOnly(part) {
+  const steps = stepsOf(part) || [];
+  return steps.every((s) => NEEDS[s.target].at === "agent" && (!s.fallback || NEEDS[s.fallback.target].at === "agent"));
+}
+
+/**
+ * The agent a tour's drawer steps light: the first agent of the profile part's list with no profile, else the first agent. The Reception's owl
+ * ("planning") is left out; with no agent it is null.
+ * @param {{ name: string, hasProfile: boolean }[] | null | undefined} agents
+ * @returns {string | null}
+ */
+export function agentOf(agents) {
+  const list = (agents || []).filter((a) => a.name !== "planning");
+  const agent = list.find((a) => !a.hasProfile) || list[0];
+  return agent ? agent.name : null;
 }
 
 /**

@@ -22,7 +22,7 @@ MODULES = ("guide-model.js", "guide.js", "tour.js")
 STATES = [
     "ub-13/tour-button", "ub-13/picture", "ub-13/link", "ub-13/tabs", "ub-13/state-pill", "ub-13/command", "ub-13/head",
     "ub-13/first-run", "ub-13/required-done", "ub-13/skipped", "ub-13/phone-first-run", "ub-13/phone-required-done",
-    "ub-13/bubble", "ub-13/bubble-last", "ub-13/spotlight", "ub-13/bubble-first", "ub-13/bubble-keyboard",
+    "ub-13/bubble", "ub-13/bubble-last", "ub-13/spotlight", "ub-13/bubble-first", "ub-13/bubble-keyboard", "ub-13/bubble-above", "ub-13/bubble-left",
     "ub-13/step-1", "ub-13/step-2", "ub-13/step-3", "ub-13/step-4", "ub-13/step-5",
     "ub-13/guide-basics", "ub-13/part-to-do", "ub-13/part-not-available", "ub-13/part-no-text", "ub-13/part-done", "ub-13/lane-off",
     "ub-13/guide-connections", "ub-13/part-no-command", "ub-13/part-not-read", "ub-13/error", "ub-13/guide-work", "ub-13/lane-answering",

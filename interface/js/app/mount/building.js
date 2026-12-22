@@ -210,6 +210,8 @@ export function mount(first) {
       },
       holds: (/** @type {unknown} */ node) => Boolean(cam() && node === cam().el),
       remeasure: () => { for (const view of views) view.reframe(); },
+      showRoom: (/** @type {string} */ room) => (cam() ? cam().showRoom(room) : false),
+      showAgent: (/** @type {string} */ agent) => (cam() ? cam().showAgent(agent) : false),
     },
   };
 }

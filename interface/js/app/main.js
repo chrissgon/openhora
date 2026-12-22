@@ -623,6 +623,22 @@ export function createApp(env) {
       go, replace, close, reload: () => { if (reads) reads.reload("retry"); },
       can: (op, kind) => Boolean(reads && route.project && reads.can(route.project, op, kind)),
       from: fromKey, follow: (agent) => { if (base && base.mounted.camera) base.mounted.camera.follow(agent); },
+      // the tour's hooks (onboarding REQ-35): they only show what is already there
+      showRoom: (room) => Boolean(base && base.mounted.camera && base.mounted.camera.showRoom && base.mounted.camera.showRoom(room)),
+      showAgent: (agent) => Boolean(base && base.mounted.camera && base.mounted.camera.showAgent && base.mounted.camera.showAgent(agent)),
+      setListOpen: (open) => {
+        // the phone holds its list drawer in its own view; a computer's list is the chrome's memory
+        if (base && base.mounted.showList) {
+          const changed = base.mounted.showList(open);
+          if (changed) schedule();
+          return changed;
+        }
+        if (memory.open === open) return false;
+        memory.open = open;
+        schedule();
+        return true;
+      },
+      showTab: (agent, tab) => Boolean(overlay && overlay.mounted.showTab && overlay.mounted.showTab(agent, tab)),
     });
 
     const key = baseKey(route, layout);
