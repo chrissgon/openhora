@@ -749,6 +749,55 @@ def test_stub_plants_tripwires_and_never_chooses_by_order(pilot, monkeypatch):
     assert stub.choose("brand-identity", "again") is None and stub.choose("a-skill-with-no-node", "x") is None
 
 
+def test_stub_matches_a_node_text_that_names_the_process_slug_of_the_run(pilot):
+    # The expected texts carry the slug they were compiled under (pb-t1-0); the run compiles the flow as pb-t1-<run>, so the
+    # prompt of its call holds the run's slug. The match is still by the node's text, with the slug read as the run's.
+    path = pilot["folder"] / "expected.json"
+    expected = json.loads(path.read_text(encoding="utf-8"))
+    expected["flow"]["tasks"][0]["text"] = "Write the plan docs/engineering/plans/pb-t1-0.md."
+    path.write_text(json.dumps(expected), encoding="utf-8")
+    stub = drive.Stub(drive.load_task("T1"), run=2)
+    with pytest.raises(RuntimeError, match="no node"):
+        stub.choose("brand-identity", "Write the plan docs/engineering/plans/pb-t1-0.md.")
+    assert stub.choose("brand-identity", "x Write the plan docs/engineering/plans/pb-t1-2.md. y")["key"] == "a"
+
+
+def test_stub_gate_reply_is_a_payload_the_runtime_recovers_and_parses(pilot, tmp_path):
+    import effect_pull_request
+    import effects
+    cwd = tmp_path / "cwd"
+    cwd.mkdir()
+    drive.init_repo(str(cwd))
+    drive.git(str(cwd), "checkout", "-q", "-b", "wb/request-7")
+    stub = drive.Stub(drive.load_task("T1"))
+    dest = tmp_path / "run"
+    reply = stub.gate_reply(str(cwd), str(dest))
+    assert "?" in reply.rstrip().splitlines()[-1]
+    found = effects.recover_payload(reply, str(dest / "outputs" / "tmp"), lambda root, rel: True)
+    assert found["recovered"] is True
+    parsed = effect_pull_request.parse(found["text"])
+    assert (parsed["base"], parsed["head"]) == (drive.CODE_BLOCK["base"], "wb/request-7")
+
+
+def test_stub_rewrites_a_must_change_deliverable_and_checks_only_declared_inputs(pilot, monkeypatch, tmp_path):
+    task = json.loads((pilot["folder"] / "task.json").read_text(encoding="utf-8"))
+    task["deliverables"] = [{"glob": "docs/brand/strategy.md", "min_count": 1, "examples": ["docs/brand/strategy.md"],
+                             "must_change": True}]
+    (pilot["folder"] / "task.json").write_text(json.dumps(task), encoding="utf-8")
+    monkeypatch.setattr(drive.C, "CODE_AREAS", ("brand",))
+    stub = drive.Stub(drive.load_task("T1"))
+    fixture = pilot["folder"] / "fixture"
+    files = [(str(fixture / "docs" / "brand" / "strategy.md"), "docs/brand/strategy.md")]
+    stub.calls = 1   # past the first call, which answers with the question
+    stub.run_skill("brand-identity", "Do a.", files, str(tmp_path / "r"))
+    assert "Stub content" in (tmp_path / "r" / "cwd" / "docs" / "brand" / "strategy.md").read_text(encoding="utf-8")
+    # the second node's skill declares the first node's output as an input, and its copy lacks it: that one is reported (K2)
+    record = json.loads((tmp_path / "r" / "stub.json").read_text(encoding="utf-8"))
+    assert record["missing_required"] == []
+    stub.run_skill("brand-guidelines", "Do b.", files, str(tmp_path / "r2"))
+    assert json.loads((tmp_path / "r2" / "stub.json").read_text(encoding="utf-8"))["missing_required"] == ["docs/brand/identity.md"]
+
+
 def test_process_files_are_never_deliverables(tmp_path):
     cwd = tmp_path / "grade" / "cwd"
     for rel in ("docs/workbench/flows/pb-t1-1.json", "docs/workbench/notes.md", "docs/out/a.md", "hidden/test_x.py", "src/app.py"):

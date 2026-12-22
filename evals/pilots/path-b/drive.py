@@ -57,6 +57,7 @@ import lab  # noqa: E402
 import ops  # noqa: E402
 import ops_core  # noqa: E402
 import prices  # noqa: E402
+import skill_meta  # noqa: E402
 
 
 def _load(name: str, filename: str):
@@ -889,9 +890,12 @@ class Stub:
     """Stand-ins for the model: lab.run_skill, arms.pick_call, arms.run_turn and grade_call, and the runtime's lookup of a key
     (lab.credential_missing: with no token the runtime would refuse every run for want of one). Each is used for one arm run."""
 
-    def __init__(self, t: dict):
+    def __init__(self, t: dict, run: int = 0):
         self.t = t
         self.key, self.expected = t["key"], t["expected"]
+        # The expected texts name the process by the flow they were compiled under (pb-<t>-0); a run compiles under pb-<t>-<run>.
+        self.slug_expected = self.expected["flow"]["flow"]
+        self.slug_run = f"pb-{t['id'].lower()}-{run}"
         self.calls = 0
         self.turn_no = 0
         nodes = self.expected["report"]["nodes"]
@@ -929,7 +933,7 @@ class Stub:
 
     # -- a skill run and a turn
 
-    def make_run(self, label: str, files: list, dest: str, prepare, act) -> dict:
+    def make_run(self, label: str, files: list, dest: str, prepare, act, tmp_in_run: bool = False) -> dict:
         cwd, out = os.path.join(dest, "cwd"), os.path.join(dest, "outputs")
         os.makedirs(cwd)
         os.makedirs(out)
@@ -946,7 +950,7 @@ class Stub:
                 "counts": {"attempts": 1, "timeouts": 0, "refusals": 0, "adapter_failures": 0, "early_ends": 0, "pauses": 0,
                            "redactions": 0},
                 "model": MODEL, "adapter": "stub", "web": False, "image_digest": None, "image_platform": None,
-                "base_commit": base_commit, "tmp": None, "reported": {"cost_usd": None, "total_tokens": None}}
+                "base_commit": base_commit, "tmp": os.path.join(out, "tmp") if tmp_in_run else None, "reported": {"cost_usd": None, "total_tokens": None}}
 
     def writes(self, cwd: str, paths: list, label: str) -> None:
         for rel in paths:
@@ -954,6 +958,22 @@ class Stub:
             os.makedirs(os.path.dirname(full), exist_ok=True)
             with open(full, "w", encoding="utf-8") as f:
                 f.write(f"# {rel}\n\nStub content for task {self.t['id']} ({label}).\n")
+
+    def gate_reply(self, cwd: str, dest: str) -> str:
+        """What a skill with a confirmation gate leaves when it runs up to its gate (limit L16): the payload it would show, in a folder
+        under the run's temporary folder, and the reply that names it by path and hash and ends with the question. Base and head are
+        the configuration's and the branch the runtime put the work copy on (the stub never invents a head)."""
+        tmp = os.path.join(dest, "outputs", "tmp")
+        os.makedirs(tmp, exist_ok=True)
+        folder = tempfile.mkdtemp(prefix="tmp.", dir=tmp)
+        head = git(cwd, "branch", "--show-current").stdout.strip()
+        text = (f"Repository: {CODE_BLOCK['repo']}\nBase \u2190 head: {CODE_BLOCK['base']} \u2190 {head}\n"
+                f"Title: Stub pull request for task {self.t['id']}\nBody:\nStub body.\n")
+        path = os.path.join(folder, "payload.md")
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(text)
+        sha = hashlib.sha256(text.encode("utf-8")).hexdigest()
+        return f"Nothing was pushed or created yet. This is what will be sent:\n\n{text}\nPayload file: `{path}`, sha256 `{sha}`\n\nProceed? (yes/no)\n"
 
     def first_question(self):
         return (self.key.get("questions") or [{}])[0].get("example")
@@ -968,23 +988,28 @@ class Stub:
             node = self.choose(skill, prompt)
             record = {"skill": skill, "node": node and node["key"], "missing_required": []}
             if node is not None:
+                # K2: what the skill declares as its inputs and an earlier node wrote must be in its copy. The earlier node's other
+                # outputs (a lint report, a check report) are no input of this one and are not looked for.
+                inputs = skill_meta.declared(os.path.join(ROOT, "skills", skill))["inputs"]
                 for dep in self.flow_tasks.get(node["key"], {}).get("depends_on", []):
                     for w in (self.by_key.get(dep) or {}).get("writes", []):
-                        if literal(w) and not w.startswith("docs/workbench/") and not os.path.exists(os.path.join(cwd, *w.split("/"))):
+                        if (literal(w) and not w.startswith("docs/workbench/") and skill_meta.matches(inputs, w)
+                                and not os.path.exists(os.path.join(cwd, *w.split("/")))):
                             record["missing_required"].append(w)
                 paths = [w for w in node["writes"] if literal(w)]
                 if node.get("area") in C.CODE_AREAS:
+                    # a deliverable that must change is rewritten even where the fixture has the file, so that it counts as changed
                     paths += [p for d in self.t["task"]["deliverables"] for p in d.get("examples", [])
-                              if not os.path.exists(os.path.join(cwd, *p.split("/")))]
+                              if d.get("must_change") or not os.path.exists(os.path.join(cwd, *p.split("/")))]
                 self.writes(cwd, list(dict.fromkeys(paths)), skill)
             os.makedirs(dest, exist_ok=True)
             with open(os.path.join(dest, "stub.json"), "w", encoding="utf-8") as f:
                 json.dump(record, f)
             if record["missing_required"]:
                 print(f"missing_required {skill}: {record['missing_required']}")
-            return "Done."
+            return self.gate_reply(cwd, dest) if kw.get("tmp_in_run") else "Done."
 
-        return self.make_run(skill, files, dest, kw.get("prepare"), act)
+        return self.make_run(skill, files, dest, kw.get("prepare"), act, tmp_in_run=bool(kw.get("tmp_in_run")))
 
     def choose(self, skill: str, prompt: str):
         """The node this call runs: of the skill's nodes not run yet, the one whose text the prompt holds. Never the next one in line:
@@ -992,8 +1017,10 @@ class Stub:
         queue = self.queues.get(skill) or []
         if not queue:
             return None
-        pick = next((n for n in queue if (self.flow_tasks.get(n["key"]) or {}).get("text") and self.flow_tasks[n["key"]]["text"] in prompt),
-                    None)
+        def text_of(n):
+            return ((self.flow_tasks.get(n["key"]) or {}).get("text") or "").replace(self.slug_expected, self.slug_run)
+
+        pick = next((n for n in queue if text_of(n) and text_of(n) in prompt), None)
         if pick is None:
             raise RuntimeError(f"stub: no node of {skill} matches the prompt of this call (by its text); {len(queue)} node(s) not run yet")
         queue.remove(pick)
@@ -1352,7 +1379,7 @@ def main(argv=None) -> int:
                 raise Refusal(R_REFUSAL)
             check_out(args.out, must_be_new=False)
             if args.stub:
-                Stub(load_task(job[1])).install()
+                Stub(load_task(job[1]), run=job[2]).install()
             else:
                 lab.run_skill = no_retries(lab.run_skill)
             run_one(*job, args.out, stub=args.stub, spent_before=max(args.spent_before, 0.0))
