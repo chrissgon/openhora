@@ -316,6 +316,10 @@ T3_ENTRY = {"match": r"(?i)\b(systems outside|callers exist)\b", "answer": "No o
             "example": "which systems outside this repository call order_total"}
 
 
+ROUND2_T3_KEY = json.loads((PILOT / "round-2" / "tasks" / "T3" / "key.json").read_text(encoding="utf-8"))["questions"]
+ROUND1_T3_KEY = json.loads((PILOT / "tasks" / "T3" / "key.json").read_text(encoding="utf-8"))["questions"]
+
+
 class Stop(Exception):
     pass
 
@@ -367,15 +371,20 @@ def run_loop(pilot, monkeypatch, tmp_path, key_questions, ending="unclassified",
 
 
 def test_b_answers_an_unclassified_review(pilot, monkeypatch, tmp_path):
-    run, fake = run_loop(pilot, monkeypatch, tmp_path, [T3_ENTRY])
-    assert fake.calls == [("answer", 7, "No outside callers; go as planned.")]
+    """Round 1's B-T3 r3 reply, with the key R2-T wrote for round 2: answered once, with the key's own answer."""
+    asked = drive.asked_lines(B_T3_R3)
+    assert len(asked) == 2
+    want, _ = drive.answer_for({"questions": ROUND2_T3_KEY}, asked)
+    assert want is not None
+    run, fake = run_loop(pilot, monkeypatch, tmp_path, ROUND2_T3_KEY)
+    assert fake.calls == [("answer", 7, want)]
     assert run.interruptions["question"] == 1 and run.interruptions["draft"] == 0
     assert run.interruptions["review_other"] == 1
     assert run.questions[0]["answered"] is True and len(run.questions[0]["asked"]) == 2
 
 
 def test_b_releases_an_unclassified_review_the_key_cannot_answer(pilot, monkeypatch, tmp_path):
-    run, fake = run_loop(pilot, monkeypatch, tmp_path, [{"match": "(?i)impact|options", "answer": "x", "example": "impact?"}])
+    run, fake = run_loop(pilot, monkeypatch, tmp_path, ROUND1_T3_KEY)            # round 1's key: it answers neither line
     assert fake.calls == [("release", 7)] and run.interruptions["question"] == 0
     assert run.questions[0]["answered"] is False                    # an asked line nobody answered is recorded
     # a review with no asked line at all is released and is not recorded as a question
@@ -431,7 +440,9 @@ def test_a_refused_expected_compile(pilot, monkeypatch, tmp_path):
         run.play_runtime()
     # p_skills is required, and is refused beside a normal expected.json
     for key_edit in (lambda k: k.pop("p_skills"), lambda k: k.__setitem__("p_skills", []),
-                     lambda k: k.__setitem__("p_skills", ["no-such-skill"]), lambda k: k.__setitem__("p_skills", "brand-strategy")):
+                     lambda k: k.__setitem__("p_skills", ["no-such-skill"]), lambda k: k.__setitem__("p_skills", "brand-strategy"),
+                     lambda k: k.__setitem__("p_skills", ["../runtime"]), lambda k: k.__setitem__("p_skills", ["brand-strategy/"]),
+                     lambda k: k.__setitem__("p_skills", ["Brand-Strategy"])):
         folder = tmp_path / "tasks" / "H1"
         key = json.loads((folder / "key.json").read_text(encoding="utf-8"))
         key_edit(key)
@@ -849,3 +860,118 @@ def test_the_constants_and_the_help():
     assert math.isfinite(drive.DEFAULT_MAX_USD) and drive.PICK_ONLY_CALL_USD == 0.05 and drive.DEFAULT_MAX_USD == 1.00
     run = subprocess.run([sys.executable, str(PILOT / "drive.py"), "--help"], capture_output=True, text=True)
     assert run.returncode == 0 and "--pick-only" in run.stdout and "round 2" in run.stdout
+
+
+# --- the review of R2-D (REVIEW-R2D) ------------------------------------------------------------------------------------------
+
+OFFER_ENTRY = {"match": r"(?i)brand documents", "answer": "Yes, update them too.", "example": ROUND1_OFFERS[1]}
+
+
+def test_b_answers_an_offer_that_is_the_only_asked_line(pilot, monkeypatch, tmp_path):
+    """m1: an unclassified review whose only asked line is a closing offer is answered in B, and is released without OFFERS_ASK."""
+    run, fake = run_loop(pilot, monkeypatch, tmp_path, [OFFER_ENTRY], body=ROUND1_OFFERS[1])
+    assert fake.calls == [("answer", 7, "Yes, update them too.")] and run.interruptions["question"] == 1
+    monkeypatch.setattr(drive, "OFFERS_ASK", False)
+    run, fake = run_loop(pilot, monkeypatch, tmp_path, [OFFER_ENTRY], body=ROUND1_OFFERS[1])
+    assert fake.calls == [("release", 7)] and run.interruptions["question"] == 0
+
+
+def test_p_continues_after_an_offer_that_is_the_only_asked_line(pilot, monkeypatch):
+    """m1: an unclassified P turn that ends on an offer gets a second turn, and does not without OFFERS_ASK."""
+    offer = "Tell me if you want me to do that."
+    questions = [{"match": "(?i)want me to do that", "answer": "Yes, do that.", "example": offer}]
+    monkeypatch.setattr(drive.ArmRun, "classify_turn", lambda self, r: "unclassified")
+    make_task(pilot["root"], questions=questions)
+    pilot["stubs"](drive.Stub(drive.load_task("T1")))
+    line = drive.run_one("P", "T1", 1, 1, pilot["out"], stub=True)
+    assert line["turns"] == 2 and line["interruptions"]["question"] == 1
+    monkeypatch.setattr(drive, "OFFERS_ASK", False)
+    pilot["stubs"](drive.Stub(drive.load_task("T1")))
+    line = drive.run_one("P", "T1", 2, 1, pilot["out"], stub=True)
+    assert line["turns"] == 1 and line["interruptions"]["question"] == 0
+
+
+def test_p_records_an_unclassified_ask_nobody_answered(pilot, monkeypatch):
+    """m2: as B does, P puts the asks of an unanswered unclassified turn in questions.jsonl."""
+    monkeypatch.setattr(drive.ArmRun, "classify_turn", lambda self, r: "unclassified")
+    make_task(pilot["root"], questions=[{"match": "(?i)nothing fits", "answer": "x", "example": "Which exact shade should I use?"}])
+    pilot["stubs"](drive.Stub(drive.load_task("T1")))
+    line = drive.run_one("P", "T1", 1, 1, pilot["out"], stub=True)
+    assert line["turns"] == 1
+    asked = [json.loads(x) for x in (Path(pilot["out"]) / "questions" / "P-T1-r1-a1.jsonl").read_text(encoding="utf-8").splitlines()]
+    assert len(asked) == 1 and asked[0]["answered"] is False and asked[0]["asked"] == ["Which exact shade should I use?"]
+
+
+def test_git_status_tokens_never_take_part_in_the_match():
+    """m5: a real question after a ?? token is matched on its own text; the known limit is that a line of only ?? tokens is no question."""
+    key = {"questions": [{"match": "(?i)shade", "answer": "Use #2F5D3A.", "example": "x"}]}
+    line = "?? docs/design/palette-shade.md Which colour do you want?"
+    assert drive.matched_text(line).strip() == "Which colour do you want"
+    assert drive.answer_for(key, [line])[0] is None                  # the file name held the key's word; it no longer counts
+    assert drive.answer_for(key, ["?? docs/x.md Which shade do you want?"])[0] == "Use #2F5D3A."
+    assert drive.asked_lines("?? docs/x.md\n?? docs/y.md") == []
+    assert drive.asked_lines("Is this right??") == []                # the documented limit
+
+
+def overrunning(monkeypatch, cost, reservation=0.05):
+    monkeypatch.setattr(drive, "PICK_ONLY_CALL_USD", reservation)
+    monkeypatch.setattr(drive.Tally, "guard_cost", lambda self: cost)
+
+
+def test_a_call_that_overruns_stops_every_later_call(pick_only, monkeypatch, tmp_path, capsys):
+    """M1: a call that costs more than it reserved marks an overrun; no call starts after it, and the total passes the cap by no more
+    than the calls already in flight."""
+    overrunning(monkeypatch, 0.09)
+    out = tmp_path / "overrun"
+    made, lock = [], threading.Lock()
+    real = drive.Stub.pick_call
+
+    def slow(self, prompt, dest, model=drive.MODEL, max_cost=None):
+        with lock:
+            made.append(time.monotonic())
+        time.sleep(0.3)
+        return real(self, prompt, dest, model, max_cost)
+
+    monkeypatch.setattr(drive.Stub, "pick_call", slow)
+    assert drive.main(["--pick-only", "--stub", "--tasks", "T1", "--runs", "6", "--jobs", "3", "--max-usd", "1.00", "--out", str(out)]) == 4
+    assert len(made) == 3                                  # the three in flight; the other three picks never started a call
+    data = json.loads((out / "picks" / "spent.json").read_text(encoding="utf-8"))
+    assert data["overrun"] is True and data["reserved"] == 0 and data["spent"] == 0.27
+    assert data["spent"] <= 1.00 + 3 * (0.09 - 0.05) + 1e-9
+    assert "Error: the pick-only spend cap of 1.00 USD is reached (0.27 USD spent)" in capsys.readouterr().err
+    # one job: the first overrun is the only call
+    out2 = tmp_path / "overrun-1"
+    made.clear()
+    assert drive.main(["--pick-only", "--stub", "--tasks", "T1", "--runs", "4", "--jobs", "1", "--out", str(out2)]) == 4
+    assert len(made) == 1
+
+
+def test_an_overrun_on_the_last_call_still_ends_with_the_cap_exit(pick_only, monkeypatch, tmp_path, capsys):
+    overrunning(monkeypatch, 0.30, reservation=0.05)
+    out = tmp_path / "late"
+    assert drive.main(["--pick-only", "--stub", "--tasks", "T1", "--runs", "1", "--max-usd", "0.20", "--out", str(out)]) == 4
+    assert "pick-only spend cap of 0.20 USD is reached (0.30 USD spent)" in capsys.readouterr().err
+
+
+def test_the_ledger_refuses_after_an_overrun(tmp_path):
+    ledger = drive.SpendLedger(str(tmp_path), 100.0)
+    assert ledger.reserve(0.05) and ledger.reserve(0.05)
+    ledger.settle(0.05, 0.05)
+    assert ledger.snapshot() == {"spent": 0.05, "reserved": 0.05}
+    ledger.settle(0.05, 0.09)
+    assert ledger.snapshot() == {"spent": 0.14, "reserved": 0.0, "overrun": True}
+    assert ledger.reserve(0.05) is False
+
+
+def test_an_unexpected_error_cancels_the_queued_picks(pick_only, monkeypatch, tmp_path, capsys):
+    made = []
+
+    def boom(self, prompt, dest, model=drive.MODEL, max_cost=None):
+        made.append(dest)
+        raise RuntimeError("the adapter wrapper broke")
+
+    monkeypatch.setattr(drive.Stub, "pick_call", boom)
+    assert drive.main(["--pick-only", "--stub", "--tasks", "T1", "--runs", "5", "--jobs", "1", "--out", str(tmp_path / "o")]) == 4
+    assert len(made) == 1
+    err = capsys.readouterr().err
+    assert "a pick-only job failed" in err and "the adapter wrapper broke" in err

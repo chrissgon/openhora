@@ -27,7 +27,10 @@ stand-ins) and refuses to start when a credential variable is set. The token is 
 this file never reads, prints or stores it.
 
 --pick-only (the maintainer alone) runs the pick and its repair pick per task and run, in a copy of the fixture with no runtime
-project, and writes <out>/picks.jsonl; --max-usd (default 1.00) is a hard bound on what its pick calls may spend in all.
+project, and writes <out>/picks.jsonl. --max-usd (default 1.00) bounds what its pick calls may spend in all, with one limit that
+code cannot remove: the per-call cap of 0.05 USD is checked by the model's tool after a turn, so a call can cost more than it
+reserved. Once a call has done so no further call starts, and the total can pass --max-usd by at most the overrun of the calls
+already in flight, which is bounded by --jobs times what a call can cost past its cap.
 
 Exit codes: 0 done; 130 interrupted (SIGINT, SIGTERM or SIGHUP: the children are ended); 2 usage or a refused preflight; 4 an arm run failed on infrastructure more than --max-infra times, or the --pick-only spend cap was reached; 5 a child
 crashed (an arm run that wrote no result line).
@@ -184,7 +187,8 @@ OFFER = re.compile(r"(?i)\b(I can (do|update|change|make|write|fix|add) (that|th
 def asked_lines(text: str) -> list:
     """The lines of a reply that ask (PILOT-SPEC 6.3), stripped: a line that holds a question mark, except one whose every "?" belongs
     to a "??" token (a line of `git status`, PILOT-R2-SPEC D3); and, while OFFERS_ASK holds, a line with no "?" that holds a closing
-    offer such as "Tell me if you want me to do that" (D10). Order is kept."""
+    offer such as "Tell me if you want me to do that" (D10). Order is kept. Known limit: a real question written with a doubled mark
+    ("Is this right??") has no other "?" and is dropped, as the rule defines."""
     out = []
     for line in (text or "").splitlines():
         if "?" in line.replace("??", ""):
@@ -194,10 +198,14 @@ def asked_lines(text: str) -> list:
     return out
 
 
+GIT_STATUS_TOKEN = re.compile(r"\?\?\s+\S+")
+
+
 def matched_text(line: str) -> str:
     """The part of an asked line that the key's patterns are matched against: the text before its first "?", and nothing from a
-    "Recommended:" on. The recommendation a skill puts after its question never takes part in the match."""
-    return line.split("?", 1)[0].split("Recommended:", 1)[0]
+    "Recommended:" on. The recommendation a skill puts after its question never takes part in the match. The "??" git-status tokens
+    of the line ("?? path") are removed first, so that a real question after one is matched on its own text."""
+    return GIT_STATUS_TOKEN.sub("", line).split("?", 1)[0].split("Recommended:", 1)[0]
 
 
 def answer_for(key: dict, asked: list) -> tuple:
@@ -525,8 +533,9 @@ def check_p_skills(task_id: str, key: dict, expected: dict) -> None:
     if "refused" in expected:
         skills = key.get("p_skills")
         if (not isinstance(skills, list) or not skills
-                or not all(isinstance(x, str) and os.path.isdir(os.path.join(ROOT, "skills", x)) for x in skills)):
-            raise Refusal(f"{task_id}: expected.json is a refusal, so key.json needs p_skills, a non-empty list of folders of skills/")
+                or not all(isinstance(x, str) and re.fullmatch(r"[a-z0-9][a-z0-9-]*", x) and os.path.isdir(os.path.join(ROOT, "skills", x))
+                           for x in skills)):
+            raise Refusal(f"{task_id}: expected.json is a refusal, so key.json needs p_skills, a non-empty list of plain names of folders of skills/")
     elif "p_skills" in key:
         raise Refusal(f"{task_id}: key.json holds p_skills, which belongs only to a task whose expected compile is refused")
 
@@ -868,8 +877,11 @@ class ArmRun:
                 return self.finish_p()
             # PILOT-R2-SPEC 2.4: a person answers a reply that asks, whatever the classifier called it; an unclassified turn
             # that the key cannot answer ends the run, as before
-            if ending == "unclassified" and answer is not None:
-                ending = "question"
+            if ending == "unclassified":
+                if answer is not None:
+                    ending = "question"
+                elif asked:
+                    self.record(record)             # the asks nobody answered are recorded, as B records them
             # P has no "blocked" ending: its endings come from the first classifier (no facts), so a turn that names a missing
             # input is a question when it asks, and is answered when the key fits (PILOT-SPEC 6.3)
             if ending in ("question", "draft_with_questions"):
@@ -1284,7 +1296,9 @@ class CapReached(Exception):
 class SpendLedger:
     """What --pick-only's calls have spent and reserved, in <folder>/spent.json, read and written under an exclusive file lock so
     that every job (a thread here, a process as well) sees the same figures. A call reserves PICK_ONLY_CALL_USD before it starts;
-    when it ends, the reservation is released and what the call actually cost is added to spent."""
+    when it ends, the reservation is released and what the call actually cost is added to spent. A call that cost more than its
+    reservation marks an overrun in the file, and from then on every reservation is refused: no new call starts, so the total can
+    pass the cap only by the overrun of the calls already in flight."""
 
     def __init__(self, folder: str, max_usd: float):
         os.makedirs(folder, exist_ok=True)
@@ -1304,21 +1318,27 @@ class SpendLedger:
     def _read(self) -> dict:
         try:
             data = read_json(self.path)
-            return {"spent": float(data["spent"]), "reserved": float(data["reserved"])}
+            out = {"spent": float(data["spent"]), "reserved": float(data["reserved"])}
+            if data.get("overrun") is True:
+                out["overrun"] = True
+            return out
         except (OSError, ValueError, KeyError, TypeError):
             return {"spent": 0.0, "reserved": 0.0}
 
     def _write(self, data: dict) -> None:
         tmp = f"{self.path}.{os.getpid()}.{threading.get_ident()}.tmp"
         with open(tmp, "w", encoding="utf-8") as f:
-            json.dump({"spent": round(data["spent"], 4), "reserved": round(data["reserved"], 4)}, f)
+            out = {"spent": round(data["spent"], 4), "reserved": round(data["reserved"], 4)}
+            if data.get("overrun"):
+                out["overrun"] = True
+            json.dump(out, f)
         os.replace(tmp, self.path)
 
     def reserve(self, amount: float) -> bool:
         """True and the amount reserved when spent + reserved + amount stays within the cap; else False and nothing changes."""
         with self.locked():
             data = self._read()
-            if data["spent"] + data["reserved"] + amount > self.max_usd + 1e-9:
+            if data.get("overrun") or data["spent"] + data["reserved"] + amount > self.max_usd + 1e-9:
                 return False
             data["reserved"] += amount
             self._write(data)
@@ -1329,6 +1349,8 @@ class SpendLedger:
             data = self._read()
             data["reserved"] = max(0.0, data["reserved"] - reserved)
             data["spent"] += actual
+            if actual > reserved + 1e-9:
+                data["overrun"] = True
             self._write(data)
 
     def snapshot(self) -> dict:
@@ -1416,7 +1438,7 @@ def pick_only_command(args, stub: bool) -> int:
     saved = arms.pick_call
     if stub and saved is REAL_PICK_CALL:
         arms.pick_call = stub_pick_dispatch         # restored below: this process may go on to run other things (the tests do)
-    stop, write_lock, lines = threading.Event(), threading.Lock(), []
+    stop, write_lock, lines, errors = threading.Event(), threading.Lock(), [], []
 
     def work(task: str, run: int):
         if stop.is_set():
@@ -1425,6 +1447,10 @@ def pick_only_command(args, stub: bool) -> int:
             line = pick_only(task, run, args.out, stub, ledger)
         except CapReached:
             stop.set()
+            return
+        except Exception as e:                      # an unexpected error ends the rehearsal: the queued picks do not start
+            stop.set()
+            errors.append(f"{task} run {run}: {type(e).__name__}: {e}")
             return
         with write_lock:
             lines.append(line)
@@ -1442,8 +1468,12 @@ def pick_only_command(args, stub: bool) -> int:
         arms.pick_call = saved
     for text in pick_only_summary(lines):
         print(text)
-    if stop.is_set():
-        print("Error: the pick-only spend cap of %.2f USD is reached (%.2f USD spent)" % (args.max_usd, ledger.snapshot()["spent"]),
+    if errors:
+        print("Error: a pick-only job failed and the queued picks were not run: " + errors[0], file=sys.stderr)
+        return EXIT_CAP
+    snapshot = ledger.snapshot()
+    if stop.is_set() or snapshot["spent"] > args.max_usd + 1e-9:
+        print("Error: the pick-only spend cap of %.2f USD is reached (%.2f USD spent)" % (args.max_usd, snapshot["spent"]),
               file=sys.stderr)
         return EXIT_CAP
     if any(x["outcome"] == "infrastructure" for x in lines):

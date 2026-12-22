@@ -100,12 +100,18 @@ The rule is `decide.py` (PILOT-SPEC section 7); `report.py` applies it only when
 
 **The rule and the report.** `decide.py` scales with N: F = N // 2 + 1 and M = ceil(N / 5), with the held-out rules 1b and 1c while `HELD_RULES` holds. With N = 15 it is round 1's rule exactly. `report.py` computes it when each of B and P has 3 counted lines for every task of `round-2/tasks`, prints the rule's lines with their numbers, and splits each arm into the original tasks (T*) and the held-out ones (H*), by cause, with `unanswered-question` on its own line.
 
-**The pick rehearsal (`--pick-only`), for the maintainer alone.** It runs the pick and its repair pick for each task and run, in a copy of the fixture, with no runtime project, no grading and no `runs.jsonl`, and writes `<out>/picks.jsonl`. Each call is capped at 0.05 USD, and `--max-usd` (default 1.00) bounds all of them: a call reserves its cap under a file lock before it starts, and when the next call would pass the bound the command stops, prints the cap message and exits 4. Nobody else runs it, and nobody runs `drive.py` without `--stub`:
+**The pick rehearsal (`--pick-only`), for the maintainer alone.** It runs the pick and its repair pick for each task and run, in a copy of the fixture, with no runtime project, no grading and no `runs.jsonl`, and writes `<out>/picks.jsonl`. Each call is capped at 0.05 USD, and `--max-usd` (default 1.00) bounds all of them: a call reserves its cap under a file lock before it starts, and when the next call would pass the bound the command stops, prints the cap message and exits 4. The bound has one limit that code cannot remove: the 0.05 USD cap of a call is checked by the model's tool after a turn, so a call can cost more than it reserved. Once one has, no new call starts, and the total can pass `--max-usd` by at most the overrun of the calls already in flight (at most `--jobs` of them, each by what it cost past its cap). The cap message and exit 4 follow in that case too. Nobody else runs it, and nobody runs `drive.py` without `--stub`:
 
 ```
 uv run --with keyring==25.7.0 python3 evals/pilots/path-b/drive.py --pick-only --runs 5 --tasks T1,T2,T3,T4,T5 --jobs 3 --max-usd 1.00 --out <folder outside the checkout>
 ```
 
-**The real run** is the command of `tasks/R2-RUN.md` step 2 (`drive.py --arms B,P --runs 3 --jobs 3 --out <a new folder outside the checkout>`), started by the maintainer. Its results go to `evals/pilots/path-b/results/round-2/`.
+**The real run** is the command of `tasks/R2-RUN.md` step 2, started by the maintainer:
+
+```
+uv run --with keyring==25.7.0 python3 evals/pilots/path-b/drive.py --arms B,P --runs 3 --jobs 3 --out "$HOME/.local/share/openhora/pilots/path-b/r2-$(date +%Y%m%d-%H%M%S)"
+```
+
+Its results go to `evals/pilots/path-b/results/round-2/`.
 
 **Resuming.** `--resume` needs the frozen files unchanged between the run's commit and this checkout: `round-2/compile.py`, `round-2/preset_fixes.json`, `round-2/RULE.md`, every file under `round-2/tasks/`, and `drive.py`, `arms.py`, `decide.py` and `report.py`. Otherwise it exits 2 and names the first file that differs.

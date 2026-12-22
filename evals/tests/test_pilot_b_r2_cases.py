@@ -473,10 +473,7 @@ def test_realistic_lines_reach_their_entry(task):
 
 @pytest.mark.parametrize("line", G5_LINES)
 def test_offer_lines_are_asked_lines(line):
-    """The closing offers of round 1's P-T1 replies count as asked lines under D10 (R2-D); round 1's driver, which
-    this module loads until R2-D is merged, does not know D10 yet, so the test skips until it does."""
-    if drive.asked_lines(line) != [line.strip()]:
-        pytest.skip("D10 (R2-D) is not in drive.py yet")
+    """The closing offers of round 1's P-T1 replies count as asked lines under D10."""
     assert drive.asked_lines(line) == [line.strip()]
 
 
