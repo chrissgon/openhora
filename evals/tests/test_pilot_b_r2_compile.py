@@ -262,12 +262,19 @@ How to choose:
 2. A doc target changes that whole document; a section target (path#heading) changes only that section.
 3. A new target writes one new document. Write one new line for each document to be written, each with its own slug: copy the line and replace <slug> with a short name of lowercase letters, digits and hyphens.
 4. Pick every target the request needs and none it does not need. Doc, section and new targets may be picked together with a preset.
+5. Pick a doc or section target only when the request asks to change what that document says. A document the request only reads from is not a target, and neither is a document that another picked target only records something in: that target's own step records it.
 
 Reply in exactly this form and nothing else:
 Targets:
 - <target>
 - <target>
 Reason: <one line>"""
+
+
+def test_rule_five_names_no_task_word():
+    rule = next(l for l in TAIL.splitlines() if l.startswith("5. "))
+    for word in ("post", "calendar", "wholesale", "positioning", "colour", "page", "bug"):
+        assert word not in rule.lower(), word
 
 
 def test_prompt_tail():
