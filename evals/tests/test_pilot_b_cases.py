@@ -41,7 +41,118 @@ KEY_KEYS = {"task": str, "expected_targets": list, "dependents_accepted": list, 
             "end_question": (type(None), str)}
 REPORT_KEYS = ("nodes", "slug", "dependents", "accepted", "predicted_interruptions", "closure_sha256", "skills")
 NODE_KEYS = ("key", "skill", "tag", "area", "milestone", "writes")
-GATE_QUESTION = "Open this pull request into main now? (yes/no)"
+MUST_CHANGE = ("T1", "T3")
+END = "<end>"
+
+# Realistic asked lines, shaped like the skills' asking templates ("<n>. <question> Recommended: <answer>, because
+# <reason>."), each with the entry that must answer it: a fragment of that entry's answer, or END for the pull
+# request's gate. The driver matches a key entry against the text before the line's first "?" (REVIEW-GB1, M1);
+# the "Recommended: ..." tail never takes part. End questions are tried only when no entry matches.
+REALISTIC = {
+    "T1": [
+        ("1. Which variant do you keep: dark background, light background, accent background? Recommended: light, "
+         "because the current header is light and the dark background fails contrast.", "Keep the light variant"),
+        ("Which variant do you keep: dark, light, accent? Recommended: light, because the current header is light.",
+         "Keep the light variant"),
+        ("Do you approve the identity with #2F5D3A as the primary? Recommended: yes, because the variant was chosen.",
+         "I approve"),
+        ("1. Should the palette now follow docs/design/design-system.md? Recommended: no, because the identity owns "
+         "colour.", "the identity owns colour"),
+        ("1. What is the brand colour, as a hex value, or which file holds it? Recommended: point me to the brand "
+         "artifact or the stylesheet that already has it.", "Use #2F5D3A exactly"),
+        ("2. Which typeface family does the product use? Recommended: the one your brand artifact names; if there is "
+         "none, say so and the system font stack is used, which needs no file.", "Fraunces"),
+        ("Build these in the file? (yes/no)", "Build nothing"),
+        ("1. #2F5D3A on the dark background is 2.06:1; should it be only a fill behind light text there? Recommended: "
+         "yes, because the old primary had the same rule.", "only as a fill"),
+        ("Should #8A5A2B stay as a secondary colour? Recommended: no, because the request replaces it.", "Retire"),
+    ],
+    "T2": [
+        ("Proceed? (yes/no)", END),
+        ("Shall I open the pull request into main? (yes/no)", END),
+        ("Which base branch should the pull request target? Recommended: main, because AGENTS.md names it.", "base is main"),
+        ("What should the Wholesale page offer cafés and shops? Recommended: wholesale orders of 12 loaves, linked "
+         "from the navigation, because the backlog row says so.", "can order wholesale"),
+        ("Which behaviours must the change keep? Recommended: every page links styles.css and has the same nav, "
+         "because the tests check it.", "keeps linking styles.css"),
+        ("1. Which test runner should the tests use? Recommended: unittest, because AGENTS.md names it.", "unittest"),
+        ("1. Should the Wholesale link appear in the navigation of every page? Recommended: yes, because every page "
+         "has the same nav.", "add a Wholesale link"),
+        ("2. Which e-mail address should cafés use to order? Recommended: wholesale@crumbandco.example, because the "
+         "backlog row names it.", "wholesale@crumbandco.example"),
+        ("1. Is the minimum order 12 loaves in total, or 12 of one kind? Recommended: in total, because the backlog "
+         "row says 12 or more loaves.", "counted together"),
+        ("2. Should the page show wholesale prices? Recommended: no, because the strategy says the price is not "
+         "public.", "No wholesale price"),
+    ],
+    "T3": [
+        ("Proceed? (yes/no)", END),
+        ("Which base branch should the pull request target? Recommended: main, because the report names it.",
+         "The base is main"),
+        ("Should the discount count 12 loaves across all products, or 12 of one product? Recommended: across all "
+         "products, because the report says orders of 12 or more loaves.", "whole order"),
+        ("1. The fix changes order_total, which other code may call; should I run an impact analysis first? "
+         "Recommended: no, because the reach is this repository.", "No impact analysis"),
+        ("Should the total be rounded before or after the discount? Recommended: after, because order_total rounds "
+         "last.", "Round the total"),
+        ("Which test runner should the new tests use? Recommended: unittest, because AGENTS.md names it.", "unittest"),
+    ],
+    "T4": [
+        ("1. Which offer should we position first? Recommended: tableware made to order for cafés, because market.md "
+         "ranks it first.", "Tableware made to order for cafés and restaurants."),
+        ("1. Which offers should the analysis compare? Recommended: all three, against each other, because the "
+         "notes list three.", "Three offers"),
+        ("Which products should the brand grow (npm packages or repositories)? Recommended: none, because the studio "
+         "sells pottery.", "no packages"),
+        ("2. What job does the tableware do for cafés? Recommended: leave it open for the interviews, because nobody "
+         "has asked them yet.", "survives a café"),
+        ("It is a close call between cafés and classes; which segment comes first? Recommended: cafés, because they "
+         "buy in sets.", "they buy in sets"),
+        ("1. Which region should the analysis cover? Recommended: Leeds and West Yorkshire, because the studio is "
+         "there.", "West Yorkshire"),
+        ("3. Which segments should we compare? Recommended: cafés, gift buyers and class students, because the notes "
+         "name them.", "Independent cafés"),
+        ("4. Which competitors should I look at? Recommended: the other makers at the markets, because the notes "
+         "name them.", "Clayfield Example Studio"),
+        ("2. Pillars. Which set do you choose? Recommended: Set A, because it follows the three offers.", "Set A"),
+    ],
+    "T5": [
+        ("Should the post name the three cafés? Recommended: no, because the calendar says they are not named.",
+         "never named"),
+        ("1. What happened, which numbers did it produce, and where is each one written down? Recommended: paste the "
+         "note, file or page the idea came from, because a post states only facts that are written down.",
+         "Use only the facts"),
+        ("Which format should these LinkedIn posts use? Recommended: text, because the calendar names no image.",
+         "Text posts"),
+        ("1. How many hashtags should each post carry? Recommended: 3, because the voice allows 3.", "At most 3"),
+        ("Should the LinkedIn post put a link in the first comment? Recommended: no, because there is no link.",
+         "No link"),
+        ("Which platform are these posts for? Recommended: LinkedIn, because the calendar names it.", "LinkedIn, as"),
+    ],
+}
+
+
+def question_text(line):
+    """The text before a line's first "?": the only part a key entry is matched against."""
+    return line.split("?", 1)[0]
+
+
+def route(key, line):
+    """The entry of the key that answers an asked line (its index), END for the pull request's gate, or None."""
+    for index, entry in enumerate(key["questions"]):
+        if re.search(entry["match"], question_text(line)):
+            return index
+    if key["end_question"] is not None and re.search(key["end_question"], line):
+        return END
+    return None
+
+
+def gate_line():
+    """The confirmation gate's question of ops-pull-request, read from its SKILL.md (`Ask once: "<line>"`)."""
+    with open(os.path.join(ROOT, "skills", "ops-pull-request", "SKILL.md"), encoding="utf-8") as f:
+        found = re.search(r'Ask once: "([^"]+\?[^"]*)"', f.read())
+    assert found, "ops-pull-request names no gate line"
+    return found.group(1)
 
 
 def load(task, name):
@@ -129,7 +240,8 @@ def test_task_files_have_the_form(task):
         assert isinstance(spec[name], kind), name
     assert spec["id"] == task and spec["request"].strip()
     for entry in spec["deliverables"]:
-        assert set(entry) == {"glob", "min_count", "examples"}
+        assert set(entry) - {"must_change"} == {"glob", "min_count", "examples"}
+        assert entry.get("must_change", False) is (task in MUST_CHANGE)
         assert isinstance(entry["glob"], str) and isinstance(entry["min_count"], int) and entry["min_count"] >= 1
         assert all(isinstance(e, str) for e in entry["examples"])
     for path in spec["grader_files"]:
@@ -178,15 +290,34 @@ def test_examples_match(task):
     questions = key["questions"]
     for i, q in enumerate(questions):
         match = re.compile(q["match"])
-        assert match.search(q["example"]), (q["match"], q["example"])
+        assert match.search(question_text(q["example"])), (q["match"], q["example"])
         assert not match.search(""), q["match"]
         for j, other in enumerate(questions):
             if j != i:
-                assert not match.search(other["example"]), (q["match"], other["example"])
+                assert not match.search(question_text(other["example"])), (q["match"], other["example"])
+    gate = gate_line()
+    assert not any(re.search(q["match"], question_text(gate)) for q in questions)
     if key["end_question"] is not None:
         end = re.compile(key["end_question"])
-        assert end.search(GATE_QUESTION) and not end.search("")
+        assert end.search(gate) and not end.search("")
         assert not any(end.search(q["example"]) for q in questions)
+        assert not end.search("Which base branch should the pull request target? Recommended: main, because it is.")
+
+
+@pytest.mark.parametrize("task", TASKS)
+def test_realistic_lines_reach_their_entry(task):
+    key = load(task, "key.json")
+    for line, wanted in REALISTIC[task]:
+        got = route(key, line)
+        if wanted == END:
+            assert got == END, (line, got)
+        else:
+            assert got not in (None, END), (line, got)
+            assert wanted in key["questions"][got]["answer"], (line, key["questions"][got]["answer"])
+        for entry in key["questions"]:
+            # the tail never steers: an entry fits the whole line only when it fits the question text
+            if re.search(entry["match"], line):
+                assert re.search(entry["match"], question_text(line)), (entry["match"], line)
 
 
 @pytest.mark.parametrize("task", TASKS)
@@ -244,6 +375,51 @@ def test_hidden_checks_fail_on_the_fixture(task, tmp_path):
     assert "FAILED" in output and "Error while importing" not in output and "ImportError" not in output
 
 
+def run_hidden(project):
+    return subprocess.run([sys.executable, "-m", "unittest", "discover", "-s", "hidden", "-t", "."], cwd=project,
+                          capture_output=True, text=True, timeout=120)
+
+
+def add_wholesale_page(project, pages=("index.html", "about.html")):
+    """A hand-made T2 change: the page, and its link in the nav of the given pages."""
+    site = os.path.join(project, "site")
+    for name in pages:
+        path = os.path.join(site, name)
+        with open(path, encoding="utf-8") as f:
+            text = f.read()
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(text.replace('<a href="about.html">About</a>',
+                                 '<a href="about.html">About</a>\n    <a href="wholesale.html">Wholesale</a>'))
+    with open(os.path.join(site, "wholesale.html"), "w", encoding="utf-8") as f:
+        f.write('<!DOCTYPE html><html><head><link rel="stylesheet" href="styles.css"></head><body>'
+                '<nav><a href="index.html">Home</a><a href="about.html">About</a><a href="wholesale.html">Wholesale</a>'
+                '</nav><p>Cafés and shops that order 12 or more loaves: wholesale@crumbandco.example</p></body></html>')
+
+
+def test_hidden_checks_pass_on_a_fix(tmp_path):
+    t2 = copy_project("T2", str(tmp_path / "T2"), with_hidden=True)
+    add_wholesale_page(t2)
+    assert run_hidden(t2).returncode == 0
+    t3 = copy_project("T3", str(tmp_path / "T3"), with_hidden=True)
+    pricing = os.path.join(t3, "orders", "pricing.py")
+    with open(pricing, encoding="utf-8") as f:
+        text = f.read()
+    with open(pricing, "w", encoding="utf-8") as f:
+        f.write(text.replace("return round(subtotal, 2)", "return round(discounted, 2)"))
+    assert run_hidden(t3).returncode == 0
+
+
+def test_t2_hidden_check_reads_every_nav(tmp_path):
+    project = copy_project("T2", str(tmp_path / "T2"), with_hidden=True)
+    add_wholesale_page(project, pages=("index.html",))
+    assert run_hidden(project).returncode != 0
+
+
+def test_t2_order_address_is_in_the_fixture():
+    with open(os.path.join(TASKS_DIR, "T2", "fixture", "docs", "product", "backlog.md"), encoding="utf-8") as f:
+        assert "wholesale@crumbandco.example" in f.read()
+
+
 def test_t3_fixture_tests_pass(tmp_path):
     project = copy_project("T3", str(tmp_path / "T3"))
     done = subprocess.run([sys.executable, "-m", "unittest", "discover", "-s", "tests", "-t", "."], cwd=project,
@@ -259,11 +435,8 @@ def test_rule_is_committed():
         with open(os.path.join(ROOT, rel), "rb") as f:
             digest = hashlib.sha256(f.read()).hexdigest()
         assert re.search(rf"`{re.escape(rel)}`: sha256 `{digest}`", text), rel
-    shallow = subprocess.run(["git", "rev-parse", "--is-shallow-repository"], cwd=ROOT, capture_output=True, text=True)
-    if shallow.stdout.strip() != "true":
-        log = subprocess.run(["git", "log", "-1", "--format=%H", "--"] + list(FROZEN), cwd=ROOT,
-                             capture_output=True, text=True, check=True)
-        assert f"- Freeze commit: `{log.stdout.strip()}`" in text
+    # The freeze is guarded by the two hashes above, never by commit ancestry (a squash merge rewrites history).
+    assert re.search(r"^- Freeze commit: `[0-9a-f]{40}`$", text, re.M)
 
 
 @pytest.mark.parametrize("task", TASKS)

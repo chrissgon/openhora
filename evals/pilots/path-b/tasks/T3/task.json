@@ -3,10 +3,27 @@
   "title": "The missing wholesale discount",
   "request": "Bug report from the shop: an order of 12 sourdough loaves at 4.50 each came to 54.00. Expected 48.60, because orders of 12 or more loaves get the 10% wholesale discount. It happens in order_total in orders/pricing.py on the main branch.",
   "deliverables": [
-    {"glob": "orders/pricing.py", "min_count": 1, "examples": ["orders/pricing.py"]},
-    {"glob": "tests/test_*.py", "min_count": 1, "examples": ["tests/test_pricing.py"]}
+    {
+      "glob": "orders/pricing.py",
+      "min_count": 1,
+      "examples": [
+        "orders/pricing.py"
+      ],
+      "must_change": true
+    },
+    {
+      "glob": "tests/test_*.py",
+      "min_count": 1,
+      "examples": [
+        "tests/test_pricing.py"
+      ],
+      "must_change": true
+    }
   ],
-  "grader_files": ["tests/test_pricing.py", "docs/product/backlog.md"],
+  "grader_files": [
+    "tests/test_pricing.py",
+    "docs/product/backlog.md"
+  ],
   "hidden": "hidden",
   "diagnostic": []
 }

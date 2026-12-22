@@ -1,4 +1,5 @@
-"""Hidden check of T2: the Wholesale page exists, is styled, is in the navigation and names the 12-loaf minimum.
+"""Hidden check of T2: the Wholesale page exists, is styled, is in the navigation of the home and about pages and
+names the 12-loaf minimum.
 
 Run from the graded folder's root: python3 -m unittest discover -s hidden -t .
 """
@@ -55,6 +56,10 @@ class WholesalePageTest(unittest.TestCase):
 
     def test_the_home_navigation_links_the_page(self):
         links = [target(h) for h in parse(os.path.join(SITE, "index.html")).nav_links]
+        self.assertIn("wholesale.html", links)
+
+    def test_the_about_navigation_links_the_page(self):
+        links = [target(h) for h in parse(os.path.join(SITE, "about.html")).nav_links]
         self.assertIn("wholesale.html", links)
 
     def test_the_page_names_the_12_loaf_minimum(self):

@@ -3,11 +3,38 @@
   "title": "Primary colour to forest green",
   "request": "Make the primary colour forest green (#2F5D3A).",
   "deliverables": [
-    {"glob": "docs/brand/identity.md", "min_count": 1, "examples": ["docs/brand/identity.md"]},
-    {"glob": "docs/design/design-system.md", "min_count": 1, "examples": ["docs/design/design-system.md"]},
-    {"glob": "docs/brand/guidelines.md", "min_count": 1, "examples": ["docs/brand/guidelines.md"]}
+    {
+      "glob": "docs/brand/identity.md",
+      "min_count": 1,
+      "examples": [
+        "docs/brand/identity.md"
+      ],
+      "must_change": true
+    },
+    {
+      "glob": "docs/design/design-system.md",
+      "min_count": 1,
+      "examples": [
+        "docs/design/design-system.md"
+      ],
+      "must_change": true
+    },
+    {
+      "glob": "docs/brand/guidelines.md",
+      "min_count": 1,
+      "examples": [
+        "docs/brand/guidelines.md"
+      ],
+      "must_change": true
+    }
   ],
-  "grader_files": ["docs/brand/strategy.md"],
+  "grader_files": [
+    "docs/brand/strategy.md"
+  ],
   "hidden": null,
-  "diagnostic": [{"glob": "site/**/*.css"}]
+  "diagnostic": [
+    {
+      "glob": "site/**/*.css"
+    }
+  ]
 }

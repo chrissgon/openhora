@@ -39,7 +39,7 @@ Four posts a week, Monday to Thursday, in English.
 - May not: "organic", "the best in town", or any number of loaves sold, which nobody has measured.
 
 ## Risks
-- The wholesale price is not public yet. Settled on 2027-01-31 by the wholesale page.
+- The wholesale price is not public: it is sent by e-mail on request. Settled on 2027-01-31 by counting the wholesale orders that came by e-mail.
 
 ## Open questions
 none

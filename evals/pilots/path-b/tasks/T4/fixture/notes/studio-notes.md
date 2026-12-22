@@ -20,6 +20,12 @@ Written by Ines Calloway and Tomas Reede, the two potters of Fernleaf Studio, on
 - About 40 class places sold in 2026; most people came from word of mouth.
 - Online and market buyers mostly buy gifts.
 
+## Who else sells what we sell
+
+- Café tableware: Glazeworks Example Ltd, a ceramics supplier that sells glazed sets to cafés, and mass-made catering tableware from wholesale suppliers.
+- Pieces online and at markets: Market Example Makers, the other potters at the same two Leeds markets, and shop-bought gifts.
+- Classes: Clayfield Example Studio, a pottery school with weekend courses, and evening classes at community centres.
+
 ## What customers say
 
 - "The mugs survive the café's dishwasher and still look handmade." (a café owner, 2026-09)

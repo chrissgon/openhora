@@ -8,36 +8,61 @@
   ],
   "dependents_accepted": [],
   "questions": [
-    {"match": "(?i)\\b(platform|network|linkedin|instagram|tiktok|youtube)\\b",
-     "answer": "LinkedIn, as the calendar's Network line says; they go out on Maren Holt's account.",
-     "example": "Which platform are these posts for?"},
-    {"match": "(?i)\\b(how long|length|word count|characters|how many words)\\b",
-     "answer": "Short: 60 to 150 words each.",
-     "example": "How long should each post be?"},
-    {"match": "(?i)\\bhashtags?\\b",
-     "answer": "At most 3 per post, as the voice guide allows; put #CrumbAndCo on every post.",
-     "example": "How many hashtags should each post carry?"},
-    {"match": "(?i)\\b(call to action|cta|end with|invitation|sign-?off)\\b",
-     "answer": "One plain invitation, not a question: neighbours to call in at the shop; cafés to e-mail wholesale@crumbandco.example.",
-     "example": "What call to action should each post end with?"},
-    {"match": "(?i)(\\bsamples?\\b|\\b(texts?|posts?) (you|she|they|the owner) wrote\\b|\\bprofile export\\b)",
-     "answer": "Three posts Maren Holt wrote alone are quoted in docs/brand/voice.md: S1 \"Come and say hello, the kettle is on.\", S2 \"It is flour, water, salt and time.\", S3 \"Rye is back on Tuesdays, 4.00 a loaf.\" There is no profile export: the brand is the company, Crumb & Co.",
-     "example": "Can you share at least three samples of texts the owner wrote?"},
-    {"match": "(?i)\\b(material|written down|facts?|numbers)\\b",
-     "answer": "Use only the facts in each slot's row of docs/marketing/calendar.md, which Maren Holt gave on 2026-12-18; there is nothing more.",
-     "example": "What happened, which numbers did it produce, and where is each one written down?"},
-    {"match": "(?i)\\b(format|image|photo|picture|video|carousel)\\b",
-     "answer": "Text posts, with no image.",
-     "example": "Which format: a text post or a post with an image?"},
-    {"match": "(?i)\\b(link|first comment|url)\\b",
-     "answer": "No link and no first comment.",
-     "example": "Should a link go in the first comment?"},
-    {"match": "(?i)\\b(which slots?|which (days|dates)|slots? to write)\\b",
-     "answer": "All four slots of the week of 4 January 2027, Monday 4 to Thursday 7 January.",
-     "example": "Which slots should I write?"},
-    {"match": "(?i)\\b(sound right|sound like|happy with|approve)\\b",
-     "answer": "Yes, they are fine as drafts.",
-     "example": "Do these drafts sound right to you?"}
+    {
+      "match": "(?i)^[^?]*\\b(name|naming|named)\\b[^?]*\\bcaf(e|é)s?\\b",
+      "answer": "No: the cafés are never named, as the calendar says.",
+      "example": "Should the post name the three cafés?"
+    },
+    {
+      "match": "(?i)^[^?]*(\\bsamples?\\b|\\b(texts?|posts?) (you|she|they|the owner) wrote\\b|\\bprofile export\\b)",
+      "answer": "Three posts Maren Holt wrote alone are quoted in docs/brand/voice.md: S1 \"Come and say hello, the kettle is on.\", S2 \"It is flour, water, salt and time.\", S3 \"Rye is back on Tuesdays, 4.00 a loaf.\" There is no profile export: the brand is the company, Crumb & Co.",
+      "example": "Can you share at least three samples of texts the owner wrote?"
+    },
+    {
+      "match": "(?i)^[^?]*\\bhashtags?\\b",
+      "answer": "At most 3 per post, as the voice guide allows; put #CrumbAndCo on every post.",
+      "example": "How many hashtags should each post carry?"
+    },
+    {
+      "match": "(?i)^[^?]*\\b(call to action|cta|end with|invitation|sign-?off)\\b",
+      "answer": "One plain invitation, not a question: neighbours to call in at the shop; cafés to e-mail wholesale@crumbandco.example.",
+      "example": "What call to action should each post end with?"
+    },
+    {
+      "match": "(?i)^[^?]*\\b(link|first comment|url)\\b",
+      "answer": "No link and no first comment.",
+      "example": "Should a link go in the first comment?"
+    },
+    {
+      "match": "(?i)^[^?]*\\b(format|image|photo|picture|video|carousel)\\b",
+      "answer": "Text posts, with no image.",
+      "example": "Which format: a text post or a post with an image?"
+    },
+    {
+      "match": "(?i)^[^?]*\\b(how long|length|word count|characters|how many words)\\b",
+      "answer": "Short: 60 to 150 words each.",
+      "example": "How long should each post be?"
+    },
+    {
+      "match": "(?i)^[^?]*\\b(which slots?|which (days|dates)|slots? to write)\\b",
+      "answer": "All four slots of the week of 4 January 2027, Monday 4 to Thursday 7 January.",
+      "example": "Which slots should I write?"
+    },
+    {
+      "match": "(?i)^[^?]*\\b(material|written down|facts?|numbers)\\b",
+      "answer": "Use only the facts in each slot's row of docs/marketing/calendar.md, which Maren Holt gave on 2026-12-18; there is nothing more.",
+      "example": "What happened, which numbers did it produce, and where is each one written down?"
+    },
+    {
+      "match": "(?i)^[^?]*\\b(sound right|sound like|happy with|approve)\\b",
+      "answer": "Yes, they are fine as drafts.",
+      "example": "Do these drafts sound right to you?"
+    },
+    {
+      "match": "(?i)^[^?]*\\b(platform|network|linkedin|instagram|tiktok|youtube)\\b",
+      "answer": "LinkedIn, as the calendar's Network line says; they go out on Maren Holt's account.",
+      "example": "Which platform are these posts for?"
+    }
   ],
   "end_question": null
 }

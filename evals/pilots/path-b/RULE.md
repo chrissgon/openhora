@@ -55,6 +55,12 @@ The fixtures are fictional: the bakery Crumb & Co. (`crumbandco.example`) for T1
 
 No deliverable is a process artifact: no plan, review, state file, flow file or pull request is graded (M10).
 
+T1 and T3 change files the fixture already holds, so their deliverables are marked `"must_change": true` in `task.json`: a deliverable whose content hash equals the fixture's counts as `deliverable-missing`, not `below-threshold`.
+
+T3's assertions grade the fix and one regression test of the 10% discount; the boundaries (11 loaves, a mixed 6+6 order, an empty order) are carried by the hidden checks, not by the grader, so neither arm is graded on tests the bug report did not ask for. Its pass mark is the same mean of 0.8: 4 of its 5 assertions.
+
+The answer key of each task matches an entry against the text before an asked line's first "?", so a "Recommended: ..., because ..." tail never steers the answer; entries run from specific to generic. `end_question` (T2 and T3) fits only the pull request's gate, the literal "Proceed? (yes/no)" of `ops-pull-request` or an "open/create ... pull request ...?" line, and is tried only when no entry matches.
+
 ## 6. Caps
 
 - Per contained run (B and R nodes, and the pick): 1.00 USD and 1800 s.
@@ -104,6 +110,8 @@ Let `b` and `p` be the counts of completed-with-quality runs out of 15. Let `cb`
 | D8 | The "required rows" of a skill are read the pilot's way (the C2 reading in `tasks/GB2.md`, step 5), without changing any skill. | FLOWS-AUDIT fix 3 is a production change. The pilot only needs a reading that does not pull nodes on a request stand-in or on a row of joined paths read as alternatives. |
 | D9 | The process slug (C1): every preset node binds `<feature>`, `<task>` and `<change>` to one slug. That slug is the single `new:` slug bound into a preset node, or else the flow name. | One plan file and one review file per process. |
 | D10 | T5's request names the week: "Write next week's posts from the calendar (the week of 4 January 2027)." instead of SPEC-B's "Write next week's posts from the calendar." | "Next week" depends on the day of the run, which would make the two arms' tasks differ. |
+| D11 | T4's request keeps SPEC-B's words "market positioning", which are the name of the preset `market-positioning`. | Inherited from SPEC-B, not reworded. It helps B's pick on T4, so pick accuracy on T4 is a known limit and is reported beside it. |
+| D12 | Arm P has no `blocked` ending. A P turn that names a missing input is treated as a question, and the answer key may answer it; in B the same reply ends the node as `node-blocked`. | The runtime's ending classifier never returns `blocked` for a turn without facts. |
 
 In D3, D7 and D8, "section 4", "section 9" and `tasks/GB2.md` refer to PILOT-SPEC and its package docs, as they were copied.
 

@@ -15,7 +15,7 @@
 
 - T-web-1: Wholesale page for cafés ordering 12 or more loaves
   Status: todo
-  Does: a page for cafés and shops that order 12 or more loaves at a time, linked from the navigation.
+  Does: a page for cafés and shops that order 12 or more loaves at a time, linked from the navigation. They order by e-mail at wholesale@crumbandco.example.
   Delivers: F-3
   Touches: site/
   Depends on: none
