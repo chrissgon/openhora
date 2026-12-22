@@ -297,6 +297,8 @@ list.set({ ...BASE, query: "Dora", stateFilters: ["held"] }); out.dora = snap();
 list.set({ ...BASE, query: "board" }); out.board = snap();
 list.set({ ...BASE, tab: "places", query: "Ada" }); out.ada = snap();
 list.set({ ...BASE, tab: "places", query: "Dora" }); out.doraPlaces = snap();
+list.set({ ...BASE, back: false }); out.noBack = snap();
+list.set({ ...BASE, back: true }); out.withBack = snap();
 list.set({ ...BASE, state: "loading" }); out.loading = snap();
 list.set({ ...BASE, open: false }); out.hidden = snap();
 list.set({ ...BASE, projects: [{ ...NORTHWIND, areas: [{ name: "Design", agents: [{ ...CLARA, decisions: 1, inConfig: false }, { ...CLARA, name: "Dana", state: "held", decisions: 3 }] }] }] }); out.edge = snap();
@@ -305,6 +307,12 @@ console.log(JSON.stringify(out));
 
 
 @needs_node
+def test_the_back_row_follows_the_models_back_field_the_city_leaves_it_out(tmp_path):
+    o = run_node(tmp_path, DRAW)
+    assert o["noBack"]["head"][0].startswith("wb-blk-ll-counters"), "back: false draws no Back to the city (the city's list, CITY-WORLD 7.5)"
+    assert o["withBack"]["head"][0].endswith("wb-blk-ll-back") and o["rooms"]["head"][0].endswith("wb-blk-ll-back"), "back: true, and the default, draw it"
+
+
 def test_the_list_draws_its_header_and_the_rooms_tab(tmp_path):
     o = run_node(tmp_path, DRAW)["rooms"]
     assert o["wrap"] == "wb-blk wb-blk-ll-wrap"

@@ -171,7 +171,7 @@ MODELS_RUN = r"""
 import { buildingOf } from "@JS@/app/models/building.js";
 import { phoneOf } from "@JS@/app/models/phone.js";
 import { cityOf } from "@JS@/app/models/city.js";
-import { browserClock } from "@JS@/app/mount/building.js";
+import { browserClock } from "@JS@/app/mount/world.js";
 const s = { state: "ready", command: null, message: null };
 const entry = FIX.projects.projects[0];
 const ctx = ctxOf(`#/p/${entry.id}`);
@@ -247,11 +247,11 @@ console.log(JSON.stringify({ winter: [sum(paintDress("winter").data), sum(outsid
 @needs_node
 def test_the_mounts_paint_the_calendars_dress(tmp_path):
     mounts = INTERFACE / "js" / "app" / "mount"
-    for name in ("building.js", "phone.js"):
+    for name in ("world.js", "phone.js"):
         text = (mounts / name).read_text(encoding="utf-8")
-        assert "paint: paintPlan" in text and "paintBuilding" not in text, name
+        assert ("paint: paintPlan" in text or "glass: paintPlan.glass" in text) and "paintBuilding" not in text, name
         assert "browserClock(" in text, name
-    city = (mounts / "city.js").read_text(encoding="utf-8")
+    city = (mounts / "world.js").read_text(encoding="utf-8")
     assert "browserClock(" in city and "clock.release()" in city
     out = run_node(tmp_path, PAINT_RUN)
     assert out["winter"][0] == out["winter"][1] and out["plain"][0] == out["plain"][1] and out["kept"]

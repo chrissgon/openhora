@@ -195,7 +195,7 @@ export function mount(first) {
         onCopy: (text) => copy(text),
         onClose: () => ctx.close(),
         onTab: (tab) => { memory.tab = tab; },
-        onFollow: () => { if (ctx.follow) ctx.follow(agent()); },
+        onFollow: () => { if (ctx.follow) ctx.follow(project(), agent()); },
         onShowMore: () => {},
         // a decision or a task opened from the drawer names the drawer: its head shows "Back to <agent>", and Back or Escape returns here (FLOW-4 step 7)
         onOpenDecision: (id) => openCard(ctx, project(), id, { name: agent(), hash: agentHash(project(), agent()) }),

@@ -1,7 +1,7 @@
 """Tests of the building's camera (WP-7, ported from Habblaud, commit faa1a01): the licence notices of the four ported files and that the office modules hold no
 timer, clock or DOM; the camera's arithmetic (`camera.js`, which has no test file at its source, so the cases are written here); the pure part of `viewport.js`
 with the cases of `viewport.test.ts`; the camera's driving (`camera-control.js`: the overview at a whole step, the boards' frame, a follow and what ends it,
-the double-click guard, ensureVisibleSoon, a room, the move-in, the input's face and the phone's sheet); the stage's camera hook; and the pieces' scales 1 to 6.
+the double-click guard, ensureVisibleSoon, a room, the input's face and the phone's sheet); the stage's camera hook; and the pieces' scales 1 to 6.
 `sameSelection` of `viewport.ts` is not ported (there is no selection model). Offline: Node and a fake clock.
 
 Run: uv run --with pytest==9.1.1 pytest runtime/tests/test_interface_office_camera.py
@@ -481,25 +481,6 @@ for (const [name, at, selected] of [["outside", { x: 3900, y: 3900 }, "ada"], ["
   const cc = probe.centerFor(200, 150, z);
   out.room = { dur: a.dur, tz: a.tz, want: z, tx: a.tx, ty: a.ty, wantC: cc };
 }
-// the move-in
-{
-  const { c, rec, run } = setup();
-  const before = rec.apply.length;
-  c.moveIn();
-  out.moveIn = { first: rec.apply[before].scale, rezoom: rec.rezoom[rec.rezoom.length - 1], level: c.level() };
-  run(210); const mid = rec.apply[rec.apply.length - 1].scale;
-  run(220);
-  out.moveInSeries = { mid, end: rec.apply[rec.apply.length - 1].scale, animating: c.camera.animating };
-}
-{
-  // reduced motion: the move-in lands at the overview in the call, so no apply ever carries the half scale
-  const r = rig();
-  r.st.reduced = true;
-  r.st.figures.set("ada", { at: { x: 500, y: 400 }, kind: "agent" });
-  r.c.start(B, null, 2); r.c.measure(M);
-  r.c.moveIn();
-  out.moveInReduced = { scales: r.rec.apply.map((a) => a.scale), animating: r.c.camera.animating };
-}
 // the input's face
 {
   const { c, rec, run } = setup();
@@ -549,11 +530,6 @@ def test_the_control_guards_the_double_click_runs_ensure_visible_moves_to_a_room
     r = o["room"]
     assert r["dur"] == 420 and r["tz"] == r["want"], "a room is framed at the whole step under its fit, over 420 ms"
     assert abs(r["tx"] - r["wantC"]["x"]) < 1e-9 and abs(r["ty"] - r["wantC"]["y"]) < 1e-9
-    m = o["moveIn"]
-    assert m["first"] == 0.5 and m["rezoom"] == m["level"], "the move-in starts at half the overview's zoom"
-    s = o["moveInSeries"]
-    assert 0.5 < s["mid"] < 1 and s["end"] == 1 and s["animating"] is False
-    assert set(o["moveInReduced"]["scales"]) == {1} and o["moveInReduced"]["animating"] is False, "under reduced motion it jumps"
     assert o["face"]["scale"] == o["face"]["want"] and o["face"]["free"] is True, "a free zoom scales the layer over the placed level"
     assert o["faceSettle"]["level"] == 3 and o["faceSettle"]["scale"] == 1 and o["faceSettle"]["free"] is False
     assert o["settleAt"]["early"] == {"free": True, "animating": False} and o["settleAt"]["animating"] is True and o["settleAt"]["free"] is False

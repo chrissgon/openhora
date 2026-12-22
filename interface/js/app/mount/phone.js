@@ -13,7 +13,7 @@ import { agentLook } from "../world.js";
 import { paintPlan } from "../dress.js";
 import { controlHash } from "../routes.js";
 import { phoneOf } from "../models/phone.js";
-import { browserClock, createProjectReads, entryOf, settingOf, worldHandlers } from "./building.js";
+import { browserClock, createProjectReads, entryOf, settingOf, worldHandlers } from "./world.js";
 
 /**
  * @typedef {import("./index.js").MountContext} MountContext
@@ -53,7 +53,6 @@ export function mount(first) {
   // `world` is set by the backdrop inside createScreen, which the type-checker does not see
   const made0 = /** @type {ReturnType<typeof createBuildingWorld> | null} */ (/** @type {unknown} */ (world));
   if (made0) made0.setMeasure(() => (screen.frame && screen.frame.measure ? screen.frame.measure(made0.el) : null));
-  if (first.from === "city" && made0) made0.moveIn();
   const held = createProjectReads();
   /** @type {string | null} */
   let drawnModel = null;
@@ -94,7 +93,7 @@ export function mount(first) {
     layers: () => (world && world.following() !== null ? [{ kind: "follow" }] : []),
     escape: (/** @type {{ step: string }} */ step) => (step.step === "follow" && world ? world.unfollow() : false),
     camera: {
-      follow: (/** @type {string} */ agent) => world?.follow(agent),
+      follow: (/** @type {string} */ _project, /** @type {string} */ agent) => world?.follow(agent),
       // F follows the agent whose drawer is open (REQ-8, not Habblaud's); every other key is keyAction's
       key: (/** @type {any} */ e, /** @type {unknown} */ target) => {
         const t = /** @type {any} */ (target);

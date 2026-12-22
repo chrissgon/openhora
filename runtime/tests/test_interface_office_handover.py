@@ -578,7 +578,7 @@ def test_the_plan_gives_the_receptions_front_on_a_walkable_cell(tmp_path):
 
 READ = r"""
 import "@FAKE@";
-import { createProjectReads } from "@JS@/app/mount/building.js";
+import { createProjectReads } from "@JS@/app/mount/world.js";
 const used = [];
 const handle = { release: () => {}, state: () => ({ loaded: false, error: null, value: null }) };
 const ctx = (api) => ({ route: { project: "p1" }, api, reads: { use: (key, fn, ...args) => { used.push([key.project, key.read, args]); return handle; }, pending: () => null } });

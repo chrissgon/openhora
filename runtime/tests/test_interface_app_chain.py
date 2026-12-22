@@ -214,4 +214,4 @@ const s = app.state();
 const drawer = one(".wb-scr-overlay");
 console.log(JSON.stringify({ base: s.base, overlay: s.overlay, place: drawer.attrs.class, note: drawer.querySelector(".wb-blk-note-text").textContent }));
 """)
-    assert out == {"base": "building", "overlay": "chain", "place": "wb-scr-overlay is-drawer", "note": NOT_AVAILABLE}
+    assert out == {"base": "world", "overlay": "chain", "place": "wb-scr-overlay is-drawer", "note": NOT_AVAILABLE}

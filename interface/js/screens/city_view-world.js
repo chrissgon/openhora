@@ -21,7 +21,7 @@ import { createCameraControl } from "../office/camera-control.js";
 import { createLoop } from "../office/loop.js";
 import { createLighting, LIGHT_TILE, paintLightTile } from "../office/lighting.js";
 import { isNeutral, rgbCss } from "../office/daylight.js";
-import { LEVELS, ASLEEP_MAX, LOT_PX, MOUNT_CAP, chunksOf, fadeOf, flyPath, keep, labelMode, mipOf, nearOf, settledOf, wantedOf, zInt } from "../office/world-lod.js";
+import { LEVELS, ASLEEP_MAX, LOT_PX, MOUNT_CAP, SETTLE_MS, chunksOf, fadeOf, flyPath, keep, labelMode, mipOf, nearOf, settledOf, wantedOf, zInt } from "../office/world-lod.js";
 import { createInterior, browserClock } from "./building_view-interior.js";
 
 /**
@@ -45,8 +45,12 @@ import { createInterior, browserClock } from "./building_view-interior.js";
  *   keys: { tile: (plan: any, decor: any, dress: string | null, tx: number, ty: number, m?: number) => string, facade: (spec: any) => string, interior: (dress: string | null, plan: { key: string }) => string },
  *   facade: (spec: any, priority?: number) => Promise<Pixels | null>, ground: (spec: any, priority?: number) => Promise<Pixels | null>, low: (spec: any, priority?: number) => Promise<Pixels | null>,
  *   interior: (dress: string | null, plan: any, priority?: number) => Promise<Pixels | null>, occluders: (dress: string | null, plan: any, priority?: number) => Promise<{ pieces?: any[] } | null> }} WorldPainter
- * @typedef {{ onOpen?: (id: string) => void, onFocus?: (id: string | null) => void, onInteriors?: (change: { wanted: string[], near: string[] }) => void,
- *   onNear?: (ids: string[]) => void, interiorHandlers?: (id: string) => WorldHandlers, onLevel?: (level: number) => void }} WorldHooks
+ * What the mount gives the world: `onOpen` opens a building's route; `onFocus` tells the camera's focus change, and the focus before it (the settle read it, 6.2); `pinned` says whether an overlay of the focused
+ * project is open (the focus stays, 6.2); `onZoomedOut` that a zoom-out rested below the interior level while pinned (the mount closes the overlay); `onInteriors` and `onNear` the sets
+ * of 5.3; `interiorHandlers` the routes an interior's clicks open, for a project.
+ * @typedef {{ onOpen?: (id: string) => void, onFocus?: (id: string | null, before: string | null) => void, pinned?: () => boolean, onZoomedOut?: () => void,
+ *   onInteriors?: (change: { wanted: string[], near: string[] }) => void, onNear?: (ids: string[]) => void, interiorHandlers?: (id: string) => WorldHandlers,
+ *   onLevel?: (level: number) => void }} WorldHooks
  */
 
 /** The frame's budget for the work of one frame, in ms (8.3): the first item always runs. */
@@ -153,6 +157,20 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
   let lastNear = "";
   let restFrom = -1;
   let level = 1;
+  /** The focus the camera is flying to: a project, null for the city, undefined when no flight of the route's is running (6.3 step 6). @type {string | null | undefined} */
+  let flying = undefined;
+  /** A target whose frame is not in the plan yet: the first plan that holds it is framed with a jump (M9). @type {import("../office/camera-control.js").HomeTarget | null} */
+  let pendingTarget = null;
+  /** The agent whose drawer is open: `{ project, agent }`; its interior selects it when it mounts. @type {{ project: string, agent: string } | null} */
+  let selection = null;
+  /** The project of the agent last followed, so that both interiors redraw when the follow moves (the marks). @type {string | null} */
+  let followedProject = null;
+  /** The project dimmed (not accepted: its footprint, 7.5), or null. @type {string | null} */
+  let dimmed = null;
+  /** The agent target already framed on its figure (once per target). */
+  let rehomedFor = "";
+  /** Whether the mount was told that a zoom-out rested below the interior level while an overlay was open (once per rest). */
+  let unpinAsked = false;
 
   const cam = h("div", { class: "wb-scr-03-cam" });
   const groundLayer = h("div", { class: "wb-scr-02-ground", "aria-hidden": "true" });
@@ -190,13 +208,39 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
     const f = footOf(id);
     if (!f) return null;
     if (target.kind === "agent") {
-      const mounted = mountedOf.get(id);
-      const at = mounted && mounted.interior ? mounted.interior.figurePoint(target.agent, true) : null;
-      return at ? { x: f.x + at.x / p, y: f.y + at.y / p, w: 1, h: 1 } : null;
+      const at = figureAt(`${id}/${target.agent}`);
+      return at ? { x: at.at.x, y: at.at.y, w: 1, h: 1 } : null;
     }
     const lot = plan.lots.find((l) => l.b.x === f.b.x && l.b.y === f.b.y && l.i === f.i);
     return { x: f.x, y: f.y, w: f.w, h: lot ? lot.y + LOT_PX.h - f.y : f.h };
   }
+  /** A figure's key in the world: `project/agent` (M15). @param {string} project @param {string} agent */
+  const keyOf = (project, agent) => `${project}/${agent}`;
+  /** The project of a figure's key. @param {string} key */
+  const projectOf = (key) => key.slice(0, Math.max(0, key.indexOf("/")));
+
+  /**
+   * A figure of a mounted, awake interior as the camera reads it: its foot in world px (the footprint's corner plus the foot in the interior's own px, which are the world's at
+   * the placed zoom), or undefined when the interior is not mounted or the figure is not drawn.
+   * @param {string} key @returns {{ at: { x: number, y: number }, kind: string } | undefined}
+   */
+  function figureAt(key) {
+    const at = key.indexOf("/");
+    if (at < 1) return undefined;
+    const id = key.slice(0, at);
+    const m = mountedOf.get(id);
+    const f = footOf(id);
+    if (!m || !m.interior || m.hidden || !f) return undefined;
+    const pt = m.interior.figurePoint(key.slice(at + 1));
+    return pt ? { at: { x: f.x + pt.x, y: f.y + pt.y }, kind: "agent" } : undefined;
+  }
+  /** The figures the camera follows and looks up, as a map by key: a lookup, since only the followed, the selected and the asked figure matter. */
+  const figureMap = /** @type {Map<string, any>} */ (/** @type {unknown} */ ({ get: figureAt }));
+  /** The agent the camera follows in a project, or null (a follow in another project is no follow here). @param {string} project */
+  const followingIn = (project) => { const k = control.following(); return k && projectOf(k) === project ? k.slice(project.length + 1) : null; };
+  /** The agent whose drawer is open, as the camera reads it (a key) or null. */
+  const selectedKey = () => (selection ? keyOf(selection.project, selection.agent) : null);
+
   const control = createCameraControl({
     now: clock.now, reduced: clock.reduced, levels: LEVELS, zInt: zInt(desk), flyPath, frameOf,
     bounds: () => {
@@ -210,12 +254,17 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
       loop.requestRender();
     },
     rezoom: (l) => { level = l; p = l; replace = true; if (hooks.onLevel) hooks.onLevel(l); loop.requestRender(); },
-    marked: () => {},
+    // the followed figure's mark and its priority are the interior's: the interiors of the follow before and after redraw
+    marked: (key) => {
+      const next = key ? projectOf(key) : null;
+      for (const id of new Set([followedProject, next])) { const m = id ? mountedOf.get(id) : null; if (m && m.interior) m.interior.redraw(); }
+      followedProject = next;
+    },
     frames: () => loop.requestRender(),
     remeasure: () => control.measure(measure()),
-    figures: () => new Map(),
-    footOf: (f) => ({ x: /** @type {any} */ (f).at ? /** @type {any} */ (f).at.x : 0, y: /** @type {any} */ (f).at ? /** @type {any} */ (f).at.y : 0 }),
-    selected: () => null,
+    figures: () => figureMap,
+    footOf: (f) => ({ x: /** @type {any} */ (f).at.x, y: /** @type {any} */ (f).at.y }),
+    selected: selectedKey,
   });
   if (cityRest) control.setCityRest(cityRest);
   /** a placed level changed: every piece is placed again at the frame's start */
@@ -616,14 +665,27 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
   /** Make or update the interior of a building that is wanted and pictured; one `set` per frame. @param {Mounted} m @param {{ key: string, world: BuildingWorld }} entry */
   function mountInterior(m, entry) {
     if (!m.interior) {
+      const id = m.id;
       const interior = createInterior({
-        layout: desk, paint, handlers: hooks.interiorHandlers ? hooks.interiorHandlers(m.id) : {}, clock, twin: false, outside: false, start: ambient(),
-        shown: () => !m.asleep, hooks: {},
+        layout: desk, paint, handlers: hooks.interiorHandlers ? hooks.interiorHandlers(id) : {}, clock, twin: false, outside: false, start: ambient(),
+        shown: () => !m.asleep,
+        hooks: {
+          // the one camera of the world, seen from one interior: its figures are `project/agent`, its rooms are the footprint's (6.4)
+          camera: {
+            following: () => followingIn(id),
+            focusAgent: (agent, how) => control.focusAgent(keyOf(id, agent), how),
+            focusRoom: (rect) => { const f = footOf(id); if (f) control.focusRoom({ x: f.x + rect.x, y: f.y + rect.y, w: rect.w, h: rect.h }); },
+            unfollow: () => { if (followingIn(id) !== null) control.unfollow(); },
+          },
+          figures: { opened: (agent) => control.guard(keyOf(id, agent)) },
+        },
       });
       interior.el.classList.add("wb-scr-02-int");
       m.interior = interior;
       m.wrap = interior.el;
       m.box.append(interior.el);
+      // placed before it draws, so that the pieces are made once, at the zoom they stand at
+      interior.place(p, 0);
     }
     if (m.key !== entry.key) {
       m.key = entry.key;
@@ -633,6 +695,8 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
       m.readyAt = clock.now();
       m.ready = true;
       m.drawnKey = entry.key;
+      // the drawer's agent of this project is selected as the interior comes, which follows it (REQ-8)
+      if (selection && selection.project === m.id) { m.hidden = false; m.interior.select(selection.agent); }
     }
   }
 
@@ -721,11 +785,38 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
     loop.requestRender();
   }
 
+  /**
+   * The focus, read from a settled camera (6.2). An overlay of the focused project pins it: pans and settles change nothing, but a zoom-out that rests below the interior
+   * level asks the mount to close the overlay, once (6.3, R2-m3). `restMs` is how long the camera has rested.
+   * @param {number} restMs
+   */
+  function readFocus(restMs) {
+    const c = control.camera;
+    const pinned = hooks.pinned ? hooks.pinned() : false;
+    const following = control.following();
+    const out = pinned && c.zoom < zInt(desk) - 1e-6 && Boolean(focus);
+    if (out && restMs >= SETTLE_MS) {
+      // the flag stays: the next settle, once the overlay is closed, clears the focus
+      if (!unpinAsked) { unpinAsked = true; if (hooks.onZoomedOut) hooks.onZoomedOut(); }
+      return;
+    }
+    if (!out) unpinAsked = false;
+    const read = settledOf({
+      restMs, moved: true, z: c.zoom, layout: desk, centre: { x: c.x, y: c.y }, buildings: plan ? plan.buildings : [], focus, pinned,
+      following: following ? projectOf(following) : null,
+    });
+    if (!read.read) return;
+    control.clearMoved();
+    if (read.focus !== focus) { const before = focus; focus = read.focus; if (hooks.onFocus) hooks.onFocus(focus, before); }
+    if (c.zoom < zInt(desk)) control.setCityRest({ x: c.x, y: c.y, zoom: c.zoom });
+    drawTwin();
+  }
+
   /** One frame (6.2, 8.3). @param {number} t */
   function frame(t) {
     if (disposed) return;
     const start = clock.now();
-    const moving = control.tick(new Map(), t);
+    const moving = control.tick(figureMap, t);
     const c = control.camera;
     const z = c.zoom;
     const wasA = a;
@@ -765,6 +856,7 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
         own.box.style.setProperty("--wb-int-h", `${f.h * Math.max(p, 0.5)}px`);
         own.box.setAttribute("data-placed", String(p));
       }
+      own.box.classList.toggle("is-dim", dimmed === f.id);
       const data = model.facades[f.id];
       if (data) {
         own.facade.style.setProperty("background-color", painter.fallbacks.wall(data.seed));
@@ -831,21 +923,22 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
       if (sig !== lastNear) { lastNear = sig; if (hooks.onNear) hooks.onNear(ids); }
     } else if (moving && lastNear !== "") { lastNear = ""; if (hooks.onNear) hooks.onNear([]); }
 
-    // the focus: read once the camera has rested for SETTLE_MS after a move
-    if (control.moved() && !moving) {
-      const rest = t - movedAt;
-      const read = settledOf({
-        restMs: rest, moved: true, z, layout: desk, centre: { x: c.x, y: c.y }, buildings: mount, focus,
-        following: null,
-      });
-      if (read.read) {
-        control.clearMoved();
-        if (read.focus !== focus) { focus = read.focus; if (hooks.onFocus) hooks.onFocus(focus); }
-        const rested = control.camera;
-        if (rested.zoom < zInt(desk)) control.setCityRest({ x: rested.x, y: rested.y, zoom: rested.zoom });
-        drawTwin();
-      }
+    // a flight the route asked for ends with the camera's animation, whatever ended it: the focus is then the target, and nobody is told (6.3 step 6)
+    if (flying !== undefined && !moving && !pendingTarget) {
+      focus = flying;
+      flying = undefined;
+      control.clearMoved();
+      drawTwin();
     }
+    // an agent's target waits for its figure (its interior mounts after the camera arrives): the camera is framed again once it is there, with no flag set (6.1)
+    const home = control.home();
+    if (home && home.kind === "agent" && !moving && rehomedFor !== keyOf(home.project, home.agent) && figureAt(keyOf(home.project, home.agent))) {
+      rehomedFor = keyOf(home.project, home.agent);
+      control.rehome({ animate: false });
+    }
+
+    // the focus: read once the camera has rested for SETTLE_MS after a move, and never during a flight of the route's (6.2)
+    if (control.moved() && !moving && flying === undefined) readFocus(t - movedAt);
     if (moving) movedAt = t;
     else if (!movedAt) movedAt = t;
 
@@ -871,7 +964,7 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
     // the loop entries: moving or waiting work is a frame on every browser frame, the settle is ambient. The service's busy flag is read after this frame's work: a job
     // posted in it holds the entries too
     const busyNow = service.busy || busy;
-    if (moving || uploads.length || busyNow || lightLeft || readyMoving) loop.start("move");
+    if (moving || uploads.length || busyNow || lightLeft || readyMoving || control.following() !== null) loop.start("move");
     else loop.stop("move");
     if (control.moved()) loop.start("settle", { ambient: true });
     else loop.stop("settle");
@@ -902,25 +995,74 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
     return { type: "building", id: f.id };
   }
 
+  /** The person took the camera: a flight of the route's no longer decides the focus, and the settle reads it afresh (6.2). */
+  function taken() {
+    flying = undefined;
+    pendingTarget = null;
+    movedAt = clock.now();
+    loop.requestRender();
+  }
+
+  /**
+   * A double click or a double tap (6.4): a building is flown to and opened; an agent is framed and followed, and its drawer opens; a room is framed.
+   * @param {{ type: string, id: string, project?: string } | null} hit
+   */
+  function doubleClick(hit) {
+    if (!hit) return;
+    if (hit.type === "building") { flyTo({ kind: "building", id: hit.id }); if (hooks.onOpen) hooks.onOpen(hit.id); return; }
+    const project = hit.project;
+    const m = project ? mountedOf.get(project) : null;
+    if (!project || !m || !m.interior) return;
+    if (hit.type === "agent") {
+      control.focusAgent(keyOf(project, hit.id), { follow: true });
+      m.interior.relayout();
+      taken();
+      const handlers = hooks.interiorHandlers ? hooks.interiorHandlers(project) : {};
+      if (handlers.onFollow) handlers.onFollow(hit.id);
+    } else if (hit.type === "room") {
+      const f = footOf(project);
+      const r = m.interior.roomFrame(hit.id);
+      if (f && r) { control.focusRoom({ x: f.x + r.x, y: f.y + r.y, w: r.w, h: r.h }); taken(); }
+    }
+  }
+
+  /** Whether the pointer's building is the one the camera is inside (a click on its floor, off a figure or a room, opens nothing). @param {string} id */
+  const inside = (id) => id === focus && a > 0.5;
+
   const detach = attachInput(el, control.input, {
     ignore: (target) => twin.el.contains(/** @type {any} */ (target)),
     pick: (e, at) => /** @type {any} */ (pick(e.target, at)),
-    click: (/** @type {any} */ hit) => { if (hit && hit.type === "building" && hooks.onOpen) hooks.onOpen(hit.id); },
-    doubleClick: (/** @type {any} */ hit) => { if (hit && hit.type === "building") flyTo({ kind: "building", id: hit.id }); },
+    click: (/** @type {any} */ hit) => { if (hit && hit.type === "building" && hooks.onOpen && !inside(hit.id)) hooks.onOpen(hit.id); },
+    doubleClick: (/** @type {any} */ hit) => doubleClick(hit),
     hover: (x, y, on) => { if (!on) { point(null); return; } const h2 = pick(null, { x, y }); point(h2 ? h2.project || h2.id : null); },
-    interact: () => { control.interact(); movedAt = clock.now(); loop.requestRender(); },
-    overview: () => control.backToCity(),
-    zoomStep: (steps, sx, sy) => control.zoomStep(steps, sx, sy),
+    interact: () => { control.interact(); taken(); },
+    overview: () => { control.fit(); flying = undefined; loop.requestRender(); },
+    zoomStep: (steps, sx, sy) => { control.zoomStep(steps, sx, sy); flying = undefined; },
   }, { now: clock.now });
 
-  /** @param {import("../office/camera-control.js").HomeTarget} target */
-  function flyTo(target) {
-    control.flyTo(target);
+  /**
+   * Fly the camera to a target the route names (6.3): a building's frame, the city, or an agent's figure. The focus becomes the target when the flight ends, by whatever end, and
+   * nobody is told. A target the plan does not hold yet is pending: the first plan that holds it frames it with a jump (M9). Returns whether the camera was framed.
+   * @param {import("../office/camera-control.js").HomeTarget} target @param {{ animate?: boolean }} [opts]
+   */
+  function flyTo(target, opts = {}) {
+    flying = target.kind === "city" ? null : target.kind === "building" ? target.id : target.project;
+    rehomedFor = "";
+    const framed = control.flyTo(target, opts);
+    pendingTarget = !framed && (!plan || !frameOf(target)) ? target : null;
     loop.requestRender();
+    return framed;
   }
 
   /** the world's key: the plan's, so that a mount keeps the camera for the same city */
   const key = () => (plan ? plan.key : "");
+
+  /** the focus is on the world (its figures and tabs, not the twin list) or nowhere @param {any} target */
+  const panScope = (target) => {
+    if (!target || target.tagName === "BODY" || target.tagName === "HTML") return true;
+    if (twinPlace.contains(target)) return false;
+    return target === el || el.contains(target);
+  };
 
   /** The world's API (7.5). */
   const made = {
@@ -935,7 +1077,17 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
       if (dressChanged) { stale.clear(); lightDirty = true; }
       if (plan && plan !== before) {
         control.measure(measure());
-        control.start({ kind: "city" }, given, 0.25, { cityRest });
+        if (!before) {
+          control.start({ kind: "city" }, given, 0.25, { cityRest });
+          // a target asked for before the plan came: framed at once, with no flight
+          if (pendingTarget) { const t = pendingTarget; pendingTarget = null; if (!flyTo(t, { animate: false })) pendingTarget = t; }
+        } else {
+          // another plan of the same page: the home target is framed in its new place, else the camera keeps its offset within the focused footprint
+          const old = focus ? before.buildings.find((f) => f.id === focus) : null;
+          const now = focus ? plan.buildings.find((f) => f.id === focus) : null;
+          control.replan(plan.extent, old && now ? { from: old, to: now } : null);
+          if (pendingTarget) { const t = pendingTarget; pendingTarget = null; if (!flyTo(t, { animate: false })) pendingTarget = t; }
+        }
         replace = true;
       }
       if (next.light) lights.setClock(next.light, clock.wall ? clock.wall() : null);
@@ -946,19 +1098,48 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
     /** The frame's measure; measured at once and again by `reframe`. @param {typeof measure} fn */
     setMeasure(fn) { measure = fn; control.measure(measure()); loop.requestRender(); },
     reframe() { control.measure(measure()); loop.requestRender(); },
-    fit() { control.fit(); loop.requestRender(); },
+    fit() { control.fit(); flying = undefined; loop.requestRender(); },
     /** @param {number} steps */
-    zoomBy(steps) { control.zoomStep(steps); loop.requestRender(); },
+    zoomBy(steps) { control.zoomStep(steps); flying = undefined; loop.requestRender(); },
     flyTo,
-    backToCity() { control.backToCity(); loop.requestRender(); },
+    backToCity() { flying = null; rehomedFor = ""; pendingTarget = null; control.backToCity(); loop.requestRender(); },
     focus: () => focus,
+    /** Dim a project's footprint (a project not accepted), or none. @param {string | null} id */
+    setDim(id) { if (id === dimmed) return; dimmed = id; loop.requestRender(); },
+    /** The focus the route names, set with nobody told (the camera is already there, or flies there). @param {string | null} id */
+    setFocus(id) { focus = id; drawTwin(); },
+    /** The focus is read at once from the camera where it rests (an overlay closed: the pin ends, 6.2); nothing while it moves or flies. */
+    evaluate() {
+      if (control.camera.animating || flying !== undefined) return false;
+      unpinAsked = false;
+      const before = focus;
+      readFocus(Infinity);
+      return focus !== before;
+    },
+    /** The focus the route's flight is going to (a project, null for the city), or undefined when none runs. */
+    flyingTo: () => flying,
+    /** The agent the camera follows, or null (a key `project/agent`). */
+    followingKey: () => control.following(),
     key: () => key,
     level: () => level,
-    /** @param {string} project @param {string} agent */
-    select(project, agent) { const m = mountedOf.get(project); if (m && m.interior) m.interior.select(agent); },
-    /** @param {string} project @param {string} agent */
-    follow(project, agent) { const m = mountedOf.get(project); if (m && m.interior) { m.interior.select(agent); flyTo({ kind: "agent", project, agent }); } },
-    unfollow() { control.unfollow(); },
+    /**
+     * The agent whose drawer is open, in a project (null: none): its interior selects it, which follows it (REQ-8); every other interior selects none. An interior that mounts
+     * later selects it as it comes.
+     * @param {string | null} project @param {string | null} agent
+     */
+    select(project, agent) {
+      selection = project && agent ? { project, agent } : null;
+      for (const [id, m] of mountedOf) if (m.interior) m.interior.select(selection && selection.project === id ? selection.agent : null);
+    },
+    /** Follow an agent's figure; one whose interior is not mounted yet is flown to, which frames it when it is. @param {string} project @param {string} agent */
+    follow(project, agent) {
+      const m = mountedOf.get(project);
+      if (!m || !m.interior || !figureAt(keyOf(project, agent))) { flyTo({ kind: "agent", project, agent }); return; }
+      control.focusAgent(keyOf(project, agent), { follow: true });
+      m.interior.relayout();
+      flying = undefined;
+    },
+    unfollow() { return control.unfollow(); },
     following: () => control.following(),
     /** @param {string} project @param {string} room */
     showRoom(project, room) { const m = mountedOf.get(project); return Boolean(m && m.interior && m.interior.showRoom(room)); },
@@ -967,11 +1148,12 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
     pulse() { for (const m of mountedOf.values()) if (m.interior) m.interior.pulse(); if (model.light) lights.minute(clock.wall ? clock.wall() : null); },
     wake() { for (const m of mountedOf.values()) if (m.interior && !m.asleep) m.interior.wake(); loop.requestRender(); },
     clear() { for (const m of mountedOf.values()) if (m.interior) m.interior.clear(); },
-    /** a key press for the camera @param {any} e @param {unknown} target */
+    /** a key press for the camera: the arrows and W, A, S, D are the camera's only with the focus on the world or nowhere (never on a link or a button of a drawer, a panel or the list) @param {any} e @param {unknown} target */
     keyPress(e, target) {
       const act = keyAction(e, target);
       if (!act) return null;
-      if ("pan" in act) { control.interact(); control.input.panBy(act.pan[0], act.pan[1]); } else if ("zoom" in act) control.zoomStep(act.zoom); else control.backToCity();
+      if ("pan" in act && !panScope(target)) return null;
+      if ("pan" in act) { control.interact(); taken(); control.input.panBy(act.pan[0], act.pan[1]); } else if ("zoom" in act) { control.zoomStep(act.zoom); flying = undefined; } else { control.fit(); flying = undefined; }
       if (typeof e.preventDefault === "function") e.preventDefault();
       loop.requestRender();
       return act;
