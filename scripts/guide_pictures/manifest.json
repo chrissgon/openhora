@@ -1,5 +1,5 @@
 {
-  "fingerprint": "c3d55fca4ab7cbbbf2961de2009cdc23a6973cabb923fe13b9bfe9ea02157bd2",
+  "fingerprint": "a860fa042489378881b437fef60fcd622c98399e4d6c82c866d71b49f6532df1",
   "playwright": "1.63.0",
   "browser": "chromium 153.0.8010.12",
   "platform": "darwin 27.2.0",
@@ -9,7 +9,7 @@
     810
   ],
   "scale": 2,
-  "places_sha256": "fe2e5fe315c815f9272766e8d6233b471fbf62991a9960a44c8db01c41610eb0",
+  "places_sha256": "c8ed0fb05d0bb92ba6ee33de2c7a6aa58c1b652cc69ff98c35c1453812b42b8a",
   "files": [
     {
       "id": "project",
@@ -79,13 +79,13 @@
       "id": "agents",
       "theme": "dark",
       "file": "interface/guide/agents-dark.webp",
-      "sha256": "359c8542dac6d7e758e2d532d629aa440eab374d67427c4093cca219b638597b",
-      "bytes": 35350,
+      "sha256": "e55729a0b98585e9e6bb82f4b2f619c8ff1bc733627a51ba6ceb80ac267b1021",
+      "bytes": 45758,
       "width": 720,
       "height": 405,
       "quality": 0.82,
       "crop": [
-        439.26,
+        480,
         44,
         960,
         540
@@ -95,13 +95,13 @@
       "id": "agents",
       "theme": "light",
       "file": "interface/guide/agents-light.webp",
-      "sha256": "98fcc34d5e226d351160c02220c7443d162dab743dfc5392b4be5605e3a8ec79",
-      "bytes": 35452,
+      "sha256": "cab859ab82aa98bbfa61dabdeeb40e65c8e3647b52d85574796e315807bda0fa",
+      "bytes": 47444,
       "width": 720,
       "height": 405,
       "quality": 0.82,
       "crop": [
-        439.26,
+        480,
         44,
         960,
         540

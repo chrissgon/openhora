@@ -31,7 +31,7 @@
     },
     {
       "id": "agents",
-      "route": "#/p/{project}",
+      "route": "#/p/a84e6b2f0c19",
       "steps": [],
       "ready": {
         "visible": "[data-room=\"engineering\"]"
