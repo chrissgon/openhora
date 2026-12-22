@@ -1,7 +1,8 @@
 // @ts-check
 // The phone shell (UB-19, SCREEN-26): the phone layout as one column, chosen at 899 px wide or less by the width alone. Over the world, from the top: the icon
-// bar, the spend-today button across the row under it, and the follow bar or the notice under that; the world fills the rest edge to edge, with the world
-// controls (zoom out, zoom in, fit) at its bottom right and the agents' row on their line left of them, the toasts above them; then the bottom sheet, its
+// bar, the spend-today button across the row under it, and the follow bar under that; the world fills the rest edge to edge, with the world
+// controls (zoom out, zoom in, fit) at its bottom right and the agents' row on their line left of them, the toasts above them (the terminal toast among them: the service
+// unreachable or the project not accepted, closable; the column is dimmed meanwhile); then the bottom sheet, its
 // handle on top in every position. The list opens as a drawer from the left. At full the sheet leaves the icon bar visible and makes the world inert; the
 // spend-today button, the world controls, the agents' row and the toasts are hidden, and the screen pauses the world's drawing. The other blocks' parts
 // (the world, the follow bar, the toasts, the agents' row, the list, the feed's line and what opens in the sheet) are put in their places as they are.
@@ -24,38 +25,14 @@ export const PHONE_ZOOM = Object.freeze([
 ]);
 
 /**
- * The notice under the spend row: the service cannot be reached, or the project's configuration is not accepted (with its command and Copy). Either dims what
- * the page last read.
- * @typedef {{ kind: "unreachable", address: string } | { kind: "not-accepted", command: string }} PhoneNotice
- */
-
-/**
- * @param {PhoneNotice} notice
- * @param {(command: string) => void} onCopy
- * @returns {HTMLElement}
- */
-function noticeOf(notice, onCopy) {
-  const words = notice.kind === "unreachable" ? `Cannot reach the service at ${notice.address}.` : "The project’s configuration is not accepted yet. Accept it in the terminal.";
-  const note = h("div", { class: "wb-blk-note pui-soft pui-error", role: "alert" }, icon("circle-alert", 16), h("span", { class: "wb-blk-note-text", text: words }));
-  const box = h("div", { class: "wb-blk-panel wb-blk-pnotice" }, note);
-  if (notice.kind === "not-accepted") {
-    const copy = h("button", { class: "pui-btn pui-outline pui-surface wb-blk-pcopy", type: "button", "aria-label": "Copy: accept the configuration", text: "Copy" });
-    const command = notice.command;
-    copy.addEventListener("click", () => onCopy(command));
-    box.append(h("div", { class: "wb-blk-pcommand" }, h("code", { class: "wb-blk-pcommand-code", text: command }), copy));
-  }
-  return box;
-}
-
-/**
  * @param {{
  *   onHelp: () => void, onSettings: () => void, onFit: () => void, onNext: () => void, onChoose: (id: string) => void, onAdd: () => void, onLeave: () => void,
- *   onList: () => void, onFeed: () => void, onInbox: () => void, onSpend: () => void, onZoomOut: () => void, onZoomIn: () => void, onCopy: (command: string) => void,
+ *   onList: () => void, onFeed: () => void, onInbox: () => void, onSpend: () => void, onZoomOut: () => void, onZoomIn: () => void,
  *   onFullChange?: (full: boolean) => void, onSheetClose?: () => void, onSheetPosition?: (position: "collapsed" | "half" | "full") => void, outsideClose?: boolean,
  * }} handlers  `onSheetPosition`, when given, hears every position the sheet moves to (the frame lifts the world while it stands at half)
  */
 export function createPhoneShell(handlers) {
-  const { onSpend, onZoomOut, onZoomIn, onFit, onCopy, onFullChange, onSheetClose, onSheetPosition } = handlers;
+  const { onSpend, onZoomOut, onZoomIn, onFit, onFullChange, onSheetClose, onSheetPosition } = handlers;
   const bar = createPhoneBar(handlers);
   const spend = createPhoneSpend({ onOpen: onSpend });
 
@@ -100,16 +77,12 @@ export function createPhoneShell(handlers) {
   });
   el.append(stand, sheet.el);
 
-  /** @type {PhoneNotice | null} */
-  let notice = null;
   /** @type {HTMLElement | null} */
   let follow = null;
 
   function drawTop() {
-    const content = notice ? noticeOf(notice, onCopy) : follow;
-    if (content) top.replaceChildren(content); else top.replaceChildren();
-    top.hidden = !content;
-    el.classList.toggle("is-dim", Boolean(notice));
+    if (follow) top.replaceChildren(follow); else top.replaceChildren();
+    top.hidden = !follow;
   }
 
   /**
@@ -134,13 +107,12 @@ export function createPhoneShell(handlers) {
     spend.set(model.credentials);
   }
 
-  /** @param {PhoneNotice | null} next */
-  function setNotice(next) {
-    notice = next;
-    drawTop();
+  /** The page's last reading is dimmed while the service cannot be reached or the project is not accepted; the terminal toast says why. @param {boolean} dim */
+  function setDim(dim) {
+    el.classList.toggle("is-dim", dim);
   }
 
-  return { el, set, put, setNotice, bar, spend, sheet, zoom, top };
+  return { el, set, put, setDim, bar, spend, sheet, zoom, top };
 }
 
 /**

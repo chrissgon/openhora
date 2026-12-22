@@ -23,7 +23,7 @@ import * as realPrefs from "./prefs.js";
 import { createReads } from "./reads.js";
 import * as routes from "./routes.js";
 import { agentLook } from "./world.js";
-import { PLANNING, agentIdOf, agentRowHash, chromeOf, decisionKey, decisionKeys, isAccepted, nextRequest, placeHash, trackedRequest } from "./models/chrome.js";
+import { PLANNING, agentIdOf, agentRowHash, chromeOf, decisionKey, decisionKeys, isAccepted, keptNotices, nextRequest, placeHash, terminalNoticeOf, trackedRequest } from "./models/chrome.js";
 import { openRows } from "./models/card.js";
 import { BASES, ENTRY, OVERLAYS, PARTS, baseKey, besideDrawer, overlayKey } from "./mount/index.js";
 import { REFUSED } from "./mount/entry.js";
@@ -226,6 +226,8 @@ export function createApp(env) {
   const memory = {
     tab: /** @type {"rooms" | "places"} */ ("rooms"), query: "", stateFilters: /** @type {string[]} */ ([]), projectFilters: /** @type {string[]} */ ([]),
     open: true, follow: /** @type {number | null} */ (null), baseline: /** @type {string[] | null} */ (null), closed: new Set(/** @type {string[]} */ ([])),
+    // the terminal notices the person closed (TERM-TOAST): forgotten when their state ends, kept in page memory only (decisions NFR-4)
+    closedNotices: new Set(/** @type {string[]} */ ([])),
     // the project last chosen in this page's life (decisions REQ-45): the city's counters and list group show it; null before any is chosen
     last: /** @type {string | null} */ (null),
     // the project whose group is open in the list's accordion (agents REQ-58): the shown project's group, until the person presses a header; `shown` is the
@@ -321,16 +323,6 @@ export function createApp(env) {
   /** @param {string} key @param {boolean} on @param {string[]} list */
   const toggle = (key, on, list) => (on ? [...new Set([...list, key])] : list.filter((k) => k !== key));
 
-  /** @param {string} text */
-  async function copyText(text) {
-    const nav = typeof navigator === "undefined" ? null : navigator;
-    try {
-      if (nav && nav.clipboard) await nav.clipboard.writeText(text);
-    } catch (e) {
-      // the clipboard refused: the command stays on the screen to select
-    }
-  }
-
   /** @type {FrameHandlers} */
   const handlers = {
     top: {
@@ -374,6 +366,8 @@ export function createApp(env) {
     toasts: {
       onAnswer: (item) => go(routes.cardHash(item.project, item.id)),
       onClose: (item) => { memory.closed.add(decisionKey(item.project, item.id)); schedule(); },
+      onCloseNotice: (notice) => { memory.closedNotices.add(notice.key); schedule(); },
+      onRetry: () => { if (reads) reads.reload("retry"); },
       agentHref: (agent, id) => routes.agentHash(id, agent),
     },
     controls: {
@@ -390,7 +384,6 @@ export function createApp(env) {
       onNext: () => { const next = nextProject(); if (next) switchTo(next); },
       onChoose: (id) => switchTo(id),
       onInbox: () => go(routes.inboxHash(project())),
-      onCopy: (command) => { copyText(command); },
     },
   };
 
@@ -618,6 +611,9 @@ export function createApp(env) {
       route, list, failure: reads.failure(), errors: handles.map((s) => s.error),
       agents: Boolean(agents && agents.state().loaded),
     });
+    // the terminal toast: the service's state as a notice in the toasts stack, unless the person closed it (a closed one is forgotten when its state ends)
+    memory.closedNotices = keptNotices(memory.closedNotices, { service, projects: answer, reads: own });
+    chrome = { ...chrome, toasts: { ...chrome.toasts, notice: terminalNoticeOf(service, { project: route.project, layout, address: win.location.host || "", closed: memory.closedNotices }) } };
     const feed = parts.feed;
     const panel = feed && feed.panel ? feed.panel() : NO_PANEL;
     /** @param {MountContext["frame"]} frame @returns {MountContext} */

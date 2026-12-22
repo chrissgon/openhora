@@ -24,7 +24,7 @@ def test_the_model_is_type_checked_and_pure():
 @needs_node
 def test_the_notice_the_follow_bar_the_view_and_the_world(tmp_path):
     out = node(tmp_path, r"""
-import { noticeOf, phoneOf } from "@JS@/app/models/phone.js";
+import { dimmedOf, phoneOf } from "@JS@/app/models/phone.js";
 const s = (state, command = null) => ({ state, command, message: null });
 const entry = FIX.projects.projects[0];
 const own = { status: FIX.status, agents: FIX.agents, pending: FIX.pending };
@@ -32,9 +32,9 @@ const ctx = ctxOf(`#/p/${entry.id}`);
 const made = phoneOf({ entry, reads: own, service: s("ready"), address: "a:1", view: "list", chrome: ctx.chrome, panel: ctx.panel });
 const noRequest = { ...ctx.chrome, follow: { ...ctx.chrome.follow, request: null } };
 console.log(JSON.stringify({
-  notices: [noticeOf(s("unreachable"), "a:1"), noticeOf(s("not-accepted", "accept it"), "a:1"), noticeOf(s("not-accepted"), "a:1"), noticeOf(s("ready"), "a:1"),
-    noticeOf(s("unknown-project"), "a:1"), noticeOf(s("loading"), "a:1")],
-  view: made.model.view, notice: made.notice, figures: made.world.figures.map((f) => f.id), follow: made.model.follow === ctx.chrome.follow || made.model.follow === null,
+  dims: [dimmedOf(s("unreachable")), dimmedOf(s("not-accepted", "accept it")), dimmedOf(s("not-accepted")), dimmedOf(s("ready")),
+    dimmedOf(s("unknown-project")), dimmedOf(s("loading"))],
+  view: made.model.view, dim: made.dim, figures: made.world.figures.map((f) => f.id), follow: made.model.follow === ctx.chrome.follow || made.model.follow === null,
   tracked: Boolean(ctx.chrome.follow.request),
   untracked: phoneOf({ entry, reads: own, service: s("ready"), address: "a:1", chrome: noRequest, panel: ctx.panel }).model.follow,
   unknown: phoneOf({ entry: null, reads: null, service: s("unknown-project"), address: "a:1", chrome: ctx.chrome, panel: ctx.panel }).world,
@@ -42,9 +42,9 @@ console.log(JSON.stringify({
   defaultView: phoneOf({ entry, reads: own, service: s("ready"), address: "a:1", chrome: ctx.chrome, panel: ctx.panel }).model.view,
 }));
 """)
-    assert out["notices"] == [{"kind": "unreachable", "address": "a:1"}, {"kind": "not-accepted", "command": "accept it"}, None, None, None, None], \
-        "the service unreachable names the address; a project not accepted gives the command once a 412 gave it; nothing else has a notice"
-    assert out["view"] == "list" and out["defaultView"] == "default" and out["notice"] is None
+    assert out["dims"] == [True, True, True, False, False, False], \
+        "the column is dimmed for the service unreachable and for a project not accepted (with or without its command); the notice itself is the toasts'"
+    assert out["view"] == "list" and out["defaultView"] == "default" and out["dim"] is False
     assert sorted(out["figures"]) == sorted(a["name"] for a in AGENTS["agents"]), "the building in the phone's camera holds every agent of the fixtures"
     assert out["follow"] and out["untracked"] is None, "the follow bar only while a request is tracked"
     assert out["unknown"] is None and out["unread"] is None, "no world for a project the list does not hold, or before its agents answered"
@@ -78,12 +78,22 @@ const kept = m.el.attrs["data-view"];
 m.update(ctx(`#/p/${P}/agent/planning`));
 const moved = m.el.attrs["data-view"];
 m.update(ctx(`#/p/${P}`, { service: { state: "unreachable", command: null, message: null } }));
-const lost = text(m.el, ".wb-blk-pnotice");
-m.update(ctx(`#/p/${P}`, { service: { state: "not-accepted", command: "openhora accept-config --project /x", message: null } }));
-const refusedNotice = text(m.el, ".wb-blk-pnotice");
+// the page puts the terminal toast in the chrome's toasts (main.js); the mount dims the column and the toasts place draws the notice
+const withNotice = (service) => {
+  const made = ctx(`#/p/${P}`, { service });
+  const notice = terminalNoticeOf(service, { project: P, layout: "phone", address: made.address });
+  made.chrome = { ...made.chrome, toasts: { ...made.chrome.toasts, notice } };
+  return made;
+};
+m.update(withNotice({ state: "unreachable", command: null, message: null }));
+const lost = { dim: Boolean(m.el.querySelector(".wb-blk-phone.is-dim")), toast: text(m.el, ".wb-blk-toast-term") };
+m.update(withNotice({ state: "not-accepted", command: "openhora accept-config --project /x", message: null }));
+const refusedNotice = { dim: Boolean(m.el.querySelector(".wb-blk-phone.is-dim")), toast: text(m.el, ".wb-blk-toast-term") };
+m.update(ctx(`#/p/${P}`));
+const back = Boolean(m.el.querySelector(".wb-blk-phone.is-dim")) || Boolean(m.el.querySelector(".wb-blk-toast-term"));
 const U = OTHER;
 m.update(ctx(`#/p/${U}`, { service: { state: "unknown-project", command: null, message: null } }));
-console.log(JSON.stringify({ figures, meters, spendView, spendKept, opened, kept, moved, lost, refusedNotice, unknownFigures: all(m.el, "[data-agent]").length,
+console.log(JSON.stringify({ figures, meters, spendView, spendKept, opened, kept, moved, lost, refusedNotice, back, unknownFigures: all(m.el, "[data-agent]").length,
   costs: routes.controlHash(P, "costs"), used: reads.used, released: reads.released, writes: writes() }));
 """.replace("OTHER", json.dumps(other_id(PID))))
     assert out["figures"] and set(out["figures"]) <= {a["name"] for a in AGENTS["agents"]}, "the fixtures' world in the phone's camera"
@@ -91,8 +101,11 @@ console.log(JSON.stringify({ figures, meters, spendView, spendKept, opened, kept
     assert out["meters"] == [out["costs"]], "a meter's row links to the control room's Costs tab"
     assert out["opened"] == "list" and out["kept"] == "list" and out["moved"] == "default", \
         "the list drawer stays open across a draw of the same route and closes on a move to another"
-    assert "127.0.0.1:8765" in out["lost"] and "openhora accept-config --project /x" not in out["lost"]
-    assert "not accepted" in out["refusedNotice"], "a project not accepted: the notice with its command to copy"
+    assert out["lost"]["dim"] and "Cannot reach the service at 127.0.0.1:8765." in out["lost"]["toast"] and "Try again" not in out["lost"]["toast"], \
+        "the service unreachable: the column dimmed, the terminal toast in the toasts place with the address and no Try again (the phone polls)"
+    assert out["refusedNotice"]["dim"] and "not accepted" in out["refusedNotice"]["toast"] and "openhora accept-config --project /x" in out["refusedNotice"]["toast"], \
+        "a project not accepted: the toast with its command to copy"
+    assert out["back"] is False, "when the state ends the column is clear and the toast leaves"
     assert out["unknownFigures"] == 0, "a project the list does not hold: no world, never the earlier project's"
     assert sorted(out["used"]) == sorted([f"{PID}|status", f"{PID}|agents", f"{other_id(PID)}|status", f"{other_id(PID)}|agents"])
     assert sorted(out["released"]) == sorted([f"{PID}|status", f"{PID}|agents"]) and out["writes"] == []

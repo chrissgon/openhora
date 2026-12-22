@@ -191,9 +191,9 @@ After any write the page sends it reloads at once, when the answer returns (`api
 
 | Case | What the page draws |
 |---|---|
-| The service unreachable | The city: the band with Try again over the city last read. The building: the band with Try again over the world last read. The phone: the shell's notice, "Cannot reach the service at <address>." |
+| The service unreachable | The terminal toast at the bottom right of the toasts stack (the last child, one of its three places), closable with "Close the notice": the city and the building show the service's sentence and Try again over the world last read; the phone shows it in its toasts place above the zoom row, with "Cannot reach the service at <address>." and no Try again (it polls each second), the column dimmed. A closed notice stays closed until the service is reached again or the page reloads, and nothing is stored. |
 | 401 | Back to the entry gate with the refusal sentence. |
-| 412, a configuration not accepted | The building: the world last read is dimmed and the band shows the service's sentence and its `next` command with Copy, with no accept control. The phone: the notice with the command. |
+| 412, a configuration not accepted | The world last read is dimmed (the building and the phone). The terminal toast at the bottom right shows the service's sentence and its `next` command, wrapped onto lines, with Copy and a close, and no accept control; it waits for the command a 412 gave. A closed notice stays closed until the project is accepted, the command changes or the page reloads. The feed keeps its own band, which says why its lines are dim. |
 | 409, refused or busy | The service's sentence in the control that sent it; what the person typed stays. |
 | A read the service lacks (404) | The part's "not available" state: "This needs a newer openhora service." |
 | No canvas | The line and the world's twin list in full. |

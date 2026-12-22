@@ -648,3 +648,46 @@ export function chromeOf({ projects, reads = {}, chosen = null, memory = {}, pre
   const phone = { projects: switcher, selected, inbox, credentials, live, notLive, inboxOpen: Boolean(memory.inboxOpen) };
   return { top, list, follow, rail, toasts, controls: { canEdit: false }, phone, spend: spendOf(projects, reads) };
 }
+
+/**
+ * The terminal toast's notice for the service's state (a notice about the whole service or project that tells the person to act outside the page), or null.
+ * The service unreachable has the key "unreachable": on the computer it carries Try again and no address, on the phone the address and no Try again (the phone
+ * polls each second). A project not accepted waits for the `next` command a 412 gave and is keyed by the project and that command, so a configuration changed
+ * again is a new notice. A closed key gives null: the person closed it, and it stays closed until its state ends (`keptNotices`) or the page reloads.
+ * @param {import("../mount/index.js").ServiceState} service
+ * @param {{ project: string | null, layout: "desk" | "phone", address: string, closed?: Iterable<string> }} input
+ * @returns {import("../../blocks/toasts-model.js").TerminalNotice | null}
+ */
+export function terminalNoticeOf(service, { project, layout, address, closed = [] }) {
+  const gone = new Set(closed);
+  /** @type {import("../../blocks/toasts-model.js").TerminalNotice | null} */
+  let notice = null;
+  if (service.state === "unreachable") {
+    notice = { key: "unreachable", kind: "unreachable", address: layout === "phone" ? address : null, retry: layout !== "phone" };
+  } else if (service.state === "not-accepted" && service.command && project) {
+    notice = { key: `not-accepted\n${project}\n${service.command}`, kind: "not-accepted", command: service.command };
+  }
+  return notice && !gone.has(notice.key) ? notice : null;
+}
+
+/**
+ * The closed notice keys that still stand. "unreachable" is forgotten as soon as the service is no longer unreachable, so a later outage shows again; a
+ * not-accepted key is forgotten as soon as its project is accepted (the list says so and no read answered 412), so a later 412 shows again. A project that
+ * is not in the list (or a list not read yet) keeps its key. Switching to another project and back forgets nothing.
+ * @param {Iterable<string>} closed
+ * @param {{ service: import("../mount/index.js").ServiceState, projects: ProjectsAnswer | null, reads: Record<string, ProjectReads> }} input
+ * @returns {Set<string>}
+ */
+export function keptNotices(closed, { service, projects, reads }) {
+  const kept = new Set(/** @type {string[]} */ ([]));
+  for (const key of closed) {
+    if (key === "unreachable") {
+      if (service.state === "unreachable") kept.add(key);
+    } else if (key.startsWith("not-accepted\n")) {
+      const id = key.split("\n")[1];
+      const entry = listOf(projects && projects.projects).find((p) => p.id === id);
+      if (!entry || !isAccepted(entry, reads[id])) kept.add(key);
+    }
+  }
+  return kept;
+}

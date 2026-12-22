@@ -24,7 +24,7 @@ import { NORTHWIND_WORLD } from "./screen-building_view-data.js";
 export const SCREENS = Object.freeze([
   { n: 1, slug: "entry_gate", name: "Entry gate", frames: ["s1-c", "s1-p"], views: [], holidays: [] },
   { n: 2, slug: "city_view", name: "City view", frames: ["s2-c", "s2-p"], views: [], holidays: ["s2-c-christmas", "s2-c-carnival"] },
-  { n: 3, slug: "building_view", name: "Building view, the main screen", frames: ["s3-c", "s3-p"], states: ["s3-c-loading", "s3-c-empty", "s3-c-not-accepted", "s3-c-unreachable", "s3-c-no-canvas", "s3-c-unknown"], views: ["s3-c-projects", "s3-c-next", "s3-c-spend", "s3-c-places"], holidays: ["s3-c-christmas", "s3-c-halloween", "s3-c-carnival", "s3-c-junina", "s3-c-spring", "s3-c-summer", "s3-c-autumn", "s3-c-winter"] },
+  { n: 3, slug: "building_view", name: "Building view, the main screen", frames: ["s3-c", "s3-p"], states: ["s3-c-loading", "s3-c-empty", "s3-c-not-accepted", "s3-c-not-accepted-drawer", "s3-c-unreachable", "s3-c-no-canvas", "s3-c-unknown"], views: ["s3-c-projects", "s3-c-next", "s3-c-spend", "s3-c-places"], holidays: ["s3-c-christmas", "s3-c-halloween", "s3-c-carnival", "s3-c-junina", "s3-c-spring", "s3-c-summer", "s3-c-autumn", "s3-c-winter"] },
   { n: 4, slug: "agent_drawer", name: "Agent drawer", frames: ["s4-c", "s4-p"], views: ["s4-c-chat", "s4-p-chat"], holidays: [] },
   { n: 5, slug: "decision_card", name: "Decision card", frames: ["s5-c", "s5-p"], views: [], holidays: [] },
   { n: 6, slug: "activity_feed", name: "Activity feed, the bottom panel's Feed tab opened", frames: ["s6-c", "s6-p"], views: [], holidays: [] },

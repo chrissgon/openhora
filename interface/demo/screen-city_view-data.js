@@ -20,7 +20,7 @@ export const CITY_PROJECTS = Object.freeze([
 
 /** The service's start line the empty city shows (UB-11c's words). */
 export const START_COMMAND = "openhora serve --project northwind-site";
-/** The address the phone's notice names when the service cannot be reached (a documentation address). */
+/** The address the phone's terminal toast names when the service cannot be reached (a documentation address). */
 export const ADDRESS = "192.0.2.10:8443";
 
 /** The default: the chrome of the building view without the follow bar and the rail, the world controls without "Edit the office". */
@@ -35,9 +35,10 @@ function base() {
 /**
  * The screen's model in one of its states.
  * @param {CityState | "one"} state `one`: the default with the one project the service holds
+ * @param {"desk" | "phone"} [layout] the terminal toast of the service unreachable: on a computer with Try again, on a phone with the address and no Try again
  * @returns {CityModel}
  */
-export function cityModel(state) {
+export function cityModel(state, layout = "desk") {
   const model = base();
   if (state === "loading") {
     return { ...model, state, projects: [],
@@ -61,6 +62,9 @@ export function cityModel(state) {
       top: { ...CHROME.top, projects: [PROJECT] },
       list: { ...CHROME.list, projects: [CHROME.list.projects[0]] },
       phone: { ...CHROME.phone, projects: [PROJECT] } };
+  }
+  if (state === "unreachable") {
+    return { ...model, state, toasts: { items: [], closed: [], shifted: false, notice: { key: "unreachable", kind: "unreachable", address: layout === "phone" ? ADDRESS : null, retry: layout !== "phone" } } };
   }
   return { ...model, state };
 }

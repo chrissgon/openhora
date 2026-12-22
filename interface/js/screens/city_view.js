@@ -17,7 +17,7 @@ import { WORLD_WORDS, brackets, placeAt } from "../blocks/world-marks.js";
 import { artCanvas } from "../blocks/pixel-art.js";
 import { createWorldTwin } from "../blocks/world-twin.js";
 import { canvasFallback, noProjectCard } from "../blocks/world-states.js";
-import { note } from "../blocks/dialog.js";
+import { NOTICE_WORDS } from "../blocks/toasts-model.js";
 import { createDesktopFrame, createPhoneFrame } from "./frame.js";
 
 /**
@@ -55,7 +55,7 @@ import { createDesktopFrame, createPhoneFrame } from "./frame.js";
 
 /**
  * The screen's model: the city's state, its projects in the city's order, the building pointed at (or null), the service's start line (the empty state) and
- * its address (the phone's notice), and the models of the chrome's blocks (a part the layout does not draw is not read).
+ * its address, and the models of the chrome's blocks (a part the layout does not draw is not read).
  * @typedef {{
  *   state: CityState, projects: CityProject[], dress?: string | null, pointed?: string | null, startCommand?: string, address?: string,
  *   top: TopModel, list: ListModel, toasts: ToastsModel, controls: { canEdit: boolean }, panel: PanelModel, phone: PhoneModel,
@@ -63,13 +63,13 @@ import { createDesktopFrame, createPhoneFrame } from "./frame.js";
  */
 
 /**
- * The screen's handlers: the frame's (each block's), opening a project's building, trying the service again, and the clipboard and timer of the empty
- * state's Copy field (the tests replace them).
- * @typedef {FrameHandlers & { onOpen?: (id: string) => void, onRetry?: () => void, copy?: Copier, later?: Later }} CityHandlers
+ * The screen's handlers: the frame's (each block's), opening a project's building, and the clipboard and timer of the empty
+ * state's Copy field (the tests replace them). Trying the service again is the terminal toast's, a handler of the toasts block.
+ * @typedef {FrameHandlers & { onOpen?: (id: string) => void, copy?: Copier, later?: Later }} CityHandlers
  */
 
-/** The band of the service unreachable (UB-11c), in the follow bar's place on a computer. */
-export const UNREACHABLE = "The service could not be reached. Is it still running?";
+/** The line of the service unreachable (UB-11c): the terminal toast's sentence on a computer (the phone's names the address). */
+export const UNREACHABLE = NOTICE_WORDS.unreachable;
 /** The phone's list drawer: across the column, no handle, no way back to the city it stands in. */
 const PHONE_LIST = Object.freeze({ drawer: true, back: false });
 
@@ -203,15 +203,14 @@ function createCity(layout, { onOpen, painter }) {
 }
 
 /**
- * The City view. On a computer it uses the desktop frame without the follow bar and the rail; on a phone the phone frame without the follow bar, the
- * agents' row and the toasts (s2-p draws none of them). `backdrop` is not drawn: the city's world is the screen's own.
+ * The City view. On a computer it uses the desktop frame without the follow bar and the rail; on a phone the phone frame without the follow bar and the
+ * agents' row (s2-p draws none of them), its toasts place holding the terminal toast alone, never a decision toast. `backdrop` is not drawn: the city's world is the screen's own.
  * @param {{ layout: Layout, backdrop: Backdrop, handlers?: CityHandlers, agentLook?: LookOf, painter: CityPainter }} options
  */
 export function createScreen({ layout, handlers = {}, agentLook, painter }) {
   if (!painter) throw new Error("the city needs its painter");
   const none = () => {};
   const onOpen = handlers.onOpen || none;
-  const onRetry = handlers.onRetry || none;
   const city = createCity(layout, { onOpen, painter });
   const cityBackdrop = () => city.el;
   const copier = { ...(handlers.copy ? { copy: handlers.copy } : {}), ...(handlers.later ? { later: handlers.later } : {}) };
@@ -219,14 +218,15 @@ export function createScreen({ layout, handlers = {}, agentLook, painter }) {
   if (layout === "phone") {
     // the icon bar's List button opens the list as a drawer and the spend row every meter in the sheet (the frame's `opens`, as SCREEN-26 draws them)
     // the drawer spans the column with no handle, and the city's list has no way back to the city
-    const frame = createPhoneFrame({ backdrop: cityBackdrop, parts: { follow: false, rail: false, toasts: false }, handlers, agentLook, opens: true, listLayout: PHONE_LIST });
+    const frame = createPhoneFrame({ backdrop: cityBackdrop, parts: { follow: false, rail: false }, handlers, agentLook, opens: true, listLayout: PHONE_LIST });
     frame.el.classList.add("wb-scr-02-phone");
     /** @param {CityModel} model */
     function set(model) {
       frame.setPhone(model.phone);
       if (frame.list) frame.list.set({ ...model.list, open: true });
       if (frame.panel) frame.panel.set(model.panel);
-      frame.shell.setNotice(model.state === "unreachable" ? { kind: "unreachable", address: model.address || "" } : null);
+      if (frame.toasts) frame.toasts.set({ ...model.toasts, items: [] });   // s2-p draws no decision toasts: only the terminal toast shows
+      frame.shell.setDim(model.state === "unreachable");
       city.set(model, copier);
     }
     return { el: frame.el, set, frame, city };
@@ -235,10 +235,6 @@ export function createScreen({ layout, handlers = {}, agentLook, painter }) {
   // in the city the list starts with its counters: "Back to the city" leads nowhere here (s2-c)
   const frame = createDesktopFrame({ backdrop: cityBackdrop, parts: { follow: false, rail: false }, handlers, agentLook, listLayout: { back: false } });
   frame.el.classList.add("wb-scr-02-desk");
-  const retry = h("button", { type: "button", class: "pui-btn pui-outline pui-surface", text: "Try again" });
-  retry.addEventListener("click", () => onRetry());
-  const band = h("div", { class: "wb-scr-02-band" }, note("error", UNREACHABLE), retry);
-
   /** @param {CityModel} model */
   function set(model) {
     if (frame.top) frame.top.set(model.top);
@@ -246,9 +242,6 @@ export function createScreen({ layout, handlers = {}, agentLook, painter }) {
     if (frame.toasts) frame.toasts.set(model.toasts);
     if (frame.controls) frame.controls.set(model.controls);
     if (frame.panel) { frame.panel.set(model.panel); frame.setPanel(model.panel.view); }
-    const unreachable = model.state === "unreachable";
-    frame.el.classList.toggle("wb-scr-02-banded", unreachable);
-    frame.setOverlay(unreachable ? band : null, "free");
     city.set(model, copier);
   }
   return { el: frame.el, set, frame, city };

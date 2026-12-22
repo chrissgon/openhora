@@ -307,6 +307,11 @@
 .wb-blk-toast-who .wb-blk-toast-text { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
 .wb-blk-toast-actions { display: flex; justify-content: flex-end; gap: 8px; }
 .wb-blk-toast .pui-btn { height: var(--wb-control-h); box-sizing: border-box; padding: 0 10px; }
+.wb-blk-toast .wb-blk-icon-sm { width: 24px; height: 24px; padding: 0; }
+.wb-blk-toast .wb-blk-copy { height: 28px; padding: 0 10px; }
+.wb-blk-toast-head { display: flex; align-items: flex-start; gap: 8px; min-width: 0; }
+.wb-blk-toast-head > .wb-blk-note { flex: 1 1 auto; min-width: 0; }
+.wb-blk-toast-head > .pui-btn { flex: none; }
 @keyframes wb-blk-toast-in { to { opacity: 0; translate: 0 8px; } }
 .wb-blk-toast.is-arriving { animation: wb-blk-toast-in 0.2s ease-in reverse; }
 @media (prefers-reduced-motion: reduce) { .wb-blk-toast.is-arriving { animation: none; } }
@@ -1558,10 +1563,6 @@
 .wb-blk-pspend-pct { flex: none; font-variant-numeric: tabular-nums; }
 .wb-blk-pspend-btn > .wb-blk-meter-track { flex: none; }
 .wb-blk-ptop { position: absolute; top: 128px; left: 8px; right: 8px; z-index: 2; }
-.wb-blk-pnotice { box-sizing: border-box; display: flex; flex-direction: column; gap: 8px; padding: 8px; }
-.wb-blk-pcommand { box-sizing: border-box; display: flex; align-items: flex-start; gap: 8px; min-width: 0; padding: 6px 6px 6px 10px; border-radius: var(--pui-radius); background: var(--wb-sunken); }
-.wb-blk-pcommand-code { flex: 1 1 auto; min-width: 0; margin: 0; padding-top: 3px; overflow-wrap: anywhere; white-space: pre-wrap; font-family: var(--wb-font-mono); font-size: 14px; line-height: 1.5; }
-.wb-blk-pcopy { box-sizing: border-box; height: 28px; padding: 0 10px; font-size: 12px; flex: none; }
 .wb-blk-pdrawer { position: absolute; z-index: 2; top: 68px; left: 8px; right: 8px; bottom: calc(var(--wb-edge) + var(--wb-control-h) + 8px); display: flex; flex-direction: column; }
 .wb-blk-pdrawer > * { flex: 1 1 auto; min-height: 0; box-sizing: border-box; width: 100%; }
 .wb-blk-prail { position: absolute; z-index: 2; bottom: var(--wb-edge); right: calc(var(--wb-edge) + 3 * var(--wb-control-h) - 2 * var(--pui-border-width) + 8px); max-width: calc(100% - 2 * var(--wb-edge) - 3 * var(--wb-control-h) + 2 * var(--pui-border-width) - 8px); display: flex; }

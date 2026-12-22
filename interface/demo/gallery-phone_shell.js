@@ -8,6 +8,7 @@ import { createPhoneBar } from "../js/blocks/phone-bar.js";
 import { createPhoneSpend, createPhoneMeters } from "../js/blocks/phone-spend.js";
 import { createPhoneSheet } from "../js/blocks/phone-sheet.js";
 import { createPhoneShell, createPhoneGate } from "../js/blocks/phone-shell.js";
+import { createToasts } from "../js/blocks/toasts.js";
 import { TOPBAR, INBOX, LOOKS } from "./gallery-data.js";
 
 const none = () => {};
@@ -57,10 +58,10 @@ const CAPTIONS = {
   "ub-19/lan-card": "LAN page: a delivery card at full on a phone paired over the local network. Approving a delivery crosses the loopback only, so the sentence stands in place of Approve and Reject stays (phone REQ-18); every other loopback-only control is replaced the same way",
   "ub-19/inbox-empty": "The inbox empty at full: “Nothing waits for you.”; the inbox icon is plain",
   "ub-19/gate-ended": "The entry gate after a revoke or the 12 hours: “This phone’s session ended. Ask a new code on the computer.” above the same sheet (the owl beside “Pair this phone”), the refusal under its field and the typed label kept (phone REQ-34)",
-  "ub-19/unreachable": "Error, the service cannot be reached (the phone left the wifi or the service stopped): the notice at the top, under the spend row; the last data stays drawn and dimmed, and the poll tries again each second (phone EDGE-22)",
+  "ub-19/unreachable": "Error, the service cannot be reached (the phone left the wifi or the service stopped): the terminal toast in the toasts place, above the zoom row, with “Cannot reach the service at <address>.” and ×; the last data stays drawn and dimmed, and the poll tries again each second (phone EDGE-22)",
   "ub-19/keyboard": "The soft keyboard open: the composer of Ada’s Chat holds the focus, so the sheet goes to full and the world pauses until the keyboard closes (phone EDGE-31). The phone’s own keyboard, under the sheet, is the system’s and is not drawn",
   "ub-19/inbox-loading": "The inbox loading at full: the scale’s spinner and one line before the first read answers; under reduced motion the spinner holds still",
-  "ub-19/not-accepted": "Not accepted: the service’s band with its command and Copy, the world it last read dimmed; the page never offers to accept, and controls the project withholds are not drawn (phone REQ-19)",
+  "ub-19/not-accepted": "Not accepted: the terminal toast in the toasts place, above the zoom row, with the sentence, the command, Copy and ×, the world it last read dimmed; the page never offers to accept, and controls the project withholds are not drawn (phone REQ-19)",
   "ub-19/replay": "A replay on: the sheet’s collapsed line is the mini player, with the handle on top (UB-12b’s markup): play or pause, “previous change” and “next change” joined in a group, the replay’s time (“Replay HH:MM”), “Back to live” at the right end, and the progress line; the “Replay 09:30” badge stands over the world. A tap outside its buttons opens the sheet on its Replay tab",
   "ub-19/gate": "The entry gate on the phone (SCREEN-1, LAN page): before any route opens, the pairing sheet of UB-09b in place, with the owl beside “Pair this phone” (phone REQ-56), one column on the ground: the check code, its two statements as a bulleted list, then the code and label fields; no icon bar, no world. Enter sends",
   "ub-19/landscape": "Landscape (800 by 360 px, still 899 px or less): the same phone layout, the sheet opening collapsed (phone EDGE-32); the icon bar spans the width and the spend-today button spans it",
@@ -127,7 +128,7 @@ function line({ focus = false, text = null } = {}) {
 function frame({ model = {}, open = null, position = null, follow = false, toast = false, drawer = false, notice = null, world = "World · the Northwind site building at 2x, Bruno waiting (stand-in)", lineText = null, land = false, projectsOpen = false, drag = null, rail = true } = {}) {
   const shell = createPhoneShell({
     onHelp: none, onSettings: none, onFit: none, onNext: none, onChoose: none, onAdd: none, onLeave: none, onList: none, onFeed: none, onInbox: none,
-    onSpend: none, onZoomOut: none, onZoomIn: none, onCopy: none, outsideClose: false,
+    onSpend: none, onZoomOut: none, onZoomIn: none, outsideClose: false,
   });
   shell.set({ ...barModel(), credentials: PHONE.sets.default, listOpen: drawer, ...model });
   shell.put("world", h("div", { class: "wb-gal-pground" }, h("span", { class: "wb-gal-pground-label", text: world })));
@@ -135,7 +136,13 @@ function frame({ model = {}, open = null, position = null, follow = false, toast
   if (follow) shell.put("follow", slot("UB-07 · the follow bar: #12, Add the pricing page, 2 of 5 steps done, now in Engineering", "is-follow"));
   if (toast) shell.put("toasts", slot("UB-06 · Bruno needs you in Northwind site: effect, Close, Answer", "is-toast"));
   if (drawer) shell.put("drawer", slot("UB-04 · the list, on its Rooms tab", "is-fill"));
-  if (notice) shell.setNotice(notice);
+  if (notice) {
+    // the terminal toast stands in the toasts place, and the column is dimmed (the page does both for the service's state)
+    const stack = createToasts({ onAnswer: none, onClose: none, agentHref: () => "#", onCloseNotice: none });
+    stack.set({ items: [], notice });
+    shell.put("toasts", h("div", { class: "wb-gal-ptoasts" }, stack.el));
+    shell.setDim(true);
+  }
   shell.sheet.setLine(lineText ? LINE(lineText, "Replay") : LINE(), FEED());
   if (open) shell.sheet.open(open);
   if (position) shell.sheet.setPosition(position);
@@ -189,10 +196,10 @@ function draw(col) {
     cell("ub-19/lan-card", frame({ open: { el: slot("UB-15 · a delivery card at full over the LAN: the sentence in place of Approve, and Reject", "is-fill"), name: "Decision of Bruno", kind: "card" } })),
     cell("ub-19/inbox-empty", frame({ model: { inbox: { state: "ready", count: 0 } }, open: { el: inboxDrawer({ state: "ready", items: [] }), name: "Waiting for you", kind: "list" } })),
     cell("ub-19/gate-ended", gate("UB-09b · the pairing sheet: “This phone’s session ended. Ask a new code on the computer.”, the owl beside “Pair this phone”, the check code, the code with its refusal and the label kept")),
-    cell("ub-19/unreachable", frame({ notice: { kind: "unreachable", address: PHONE.address } })),
+    cell("ub-19/unreachable", frame({ notice: { key: "unreachable", kind: "unreachable", address: PHONE.address, retry: false } })),
     cell("ub-19/keyboard", frame({ open: { el: slot("UB-08 · Ada’s Chat, its composer holding the focus", "is-fill"), name: "Ada, agent drawer, Chat", kind: "conversation" } })),
     cell("ub-19/inbox-loading", frame({ model: { inbox: { state: "loading", count: 0 } }, open: { el: inboxDrawer({ state: "loading" }), name: "Waiting for you", kind: "list" } })),
-    cell("ub-19/not-accepted", frame({ notice: { kind: "not-accepted", command: PHONE.command } })),
+    cell("ub-19/not-accepted", frame({ notice: { key: `not-accepted\nnorthwind-site\n${PHONE.command}`, kind: "not-accepted", command: PHONE.command } })),
     cell("ub-19/replay", frame({ lineText: "UB-12b · the mini player: play or pause, previous change and next change, Replay 09:30, Back to live, the progress line", world: "World · the replay at 09:30, its badge over the world (stand-in)" })),
     cell("ub-19/gate", gate("UB-09b · the pairing sheet: the owl beside “Pair this phone”, the check code, its two statements, the code and label fields")),
     cell("ub-19/landscape", frame({ land: true })),

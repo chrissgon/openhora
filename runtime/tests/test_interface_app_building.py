@@ -67,7 +67,7 @@ MOUNT_KIT = r"""
 import "@FAKE@";
 import * as routes from "@JS@/app/routes.js";
 import * as prefs from "@JS@/app/prefs.js";
-import { chromeOf } from "@JS@/app/models/chrome.js";
+import { chromeOf, terminalNoticeOf } from "@JS@/app/models/chrome.js";
 // the closed panel B-1's feed stub gave the bases; C-4's feed mount no longer exports it, so the kit carries it
 const CLOSED = Object.freeze({ view: "closed", tab: "feed", newCount: 0, feed: { state: "error", days: [], day: "", lines: [] }, team: { items: [], canSend: false } });
 const FIX = __FIX__;
@@ -175,7 +175,7 @@ console.log(JSON.stringify(out));
 
 
 @needs_node
-def test_the_model_carries_the_chrome_the_world_of_the_fixtures_and_the_command_of_a_refusal_only(tmp_path):
+def test_the_model_carries_the_chrome_and_the_world_of_the_fixtures_and_no_command(tmp_path):
     out = node(tmp_path, r"""
 import { buildingOf, hasAreaAgent } from "@JS@/app/models/building.js";
 const entry = FIX.projects.projects[0];
@@ -188,20 +188,20 @@ const lost = buildingOf({ entry, reads: own, service: { state: "unreachable", co
 const none = buildingOf({ entry: null, reads: null, service: { state: "unknown-project", command: null, message: null }, canvas: true, chrome: ctx.chrome, panel: ctx.panel });
 const empty = buildingOf({ entry, reads: { ...own, agents: EMPTY }, service: READY, canvas: true, chrome: ctx.chrome, panel: ctx.panel });
 console.log(JSON.stringify({
-  ready: { state: ready.state, command: ready.command, project: ready.world.project, figures: ready.world.figures.map((f) => f.id), same: ready.top === ctx.chrome.top && ready.list === ctx.chrome.list && ready.follow === ctx.chrome.follow && ready.rail === ctx.chrome.rail && ready.panel === ctx.panel },
-  refused: { state: refusedModel.state, command: refusedModel.command, states: [...new Set(refusedModel.world.figures.map((f) => f.state))] },
-  lost: { state: lost.state, command: lost.command, world: Boolean(lost.world) },
+  ready: { state: ready.state, hasCommand: "command" in ready, project: ready.world.project, figures: ready.world.figures.map((f) => f.id), same: ready.top === ctx.chrome.top && ready.list === ctx.chrome.list && ready.follow === ctx.chrome.follow && ready.rail === ctx.chrome.rail && ready.panel === ctx.panel },
+  refused: { state: refusedModel.state, hasCommand: "command" in refusedModel, states: [...new Set(refusedModel.world.figures.map((f) => f.state))] },
+  lost: { state: lost.state, hasCommand: "command" in lost, world: Boolean(lost.world) },
   none: { state: none.state, world: "world" in none },
   empty: { state: empty.state, markers: (empty.world.markers || []).length, areas: hasAreaAgent({ agents: EMPTY }), full: hasAreaAgent(own) },
 }));
 """.replace("EMPTY", json.dumps(only_reception(AGENTS))))
     names = [a["name"] for a in AGENTS["agents"]]
-    assert {k: v for k, v in out["ready"].items() if k != "figures"} == {"state": "ready", "command": "", "project": NAME, "same": True}, \
-        "the chrome is the shell's, the world is the project's, and no command outside a refusal"
+    assert {k: v for k, v in out["ready"].items() if k != "figures"} == {"state": "ready", "hasCommand": False, "project": NAME, "same": True}, \
+        "the chrome is the shell's, the world is the project's, and the model carries no command (the terminal toast's)"
     assert sorted(out["ready"]["figures"]) == sorted(names), "one figure per agent of the fixtures"
-    assert out["refused"] == {"state": "not-accepted", "command": "accept it", "states": ["not-accepted"]}, \
-        "a project not accepted: the band's command is the 412's `next`, and the world last read draws every figure not accepted"
-    assert out["lost"] == {"state": "unreachable", "command": "", "world": True}, "the service unreachable: the world last read stays, no command"
+    assert out["refused"] == {"state": "not-accepted", "hasCommand": False, "states": ["not-accepted"]}, \
+        "a project not accepted: the world last read draws every figure not accepted; the 412's `next` is the terminal toast's"
+    assert out["lost"] == {"state": "unreachable", "hasCommand": False, "world": True}, "the service unreachable: the world last read stays"
     assert out["none"] == {"state": "unknown-project", "world": False}, "an unknown project has no world"
     assert out["empty"]["state"] == "empty" and out["empty"]["markers"] > 0 and out["empty"]["areas"] is False and out["empty"]["full"] is True
 
@@ -255,12 +255,14 @@ console.log(JSON.stringify({
 
 
 @needs_node
-def test_a_room_tab_a_figure_and_try_again_open_their_routes_and_the_reload(tmp_path):
+def test_a_room_tab_a_figure_and_the_toasts_try_again_open_their_routes_and_the_reload(tmp_path):
     out = node(tmp_path, r"""
 import { mount } from "@JS@/app/mount/building.js";
 import { roomHash } from "@JS@/app/world.js";
 const P = FIX.projects.projects[0].id;
-const m = mount(ctxOf(`#/p/${P}`));
+const first = ctxOf(`#/p/${P}`);
+first.handlers = { toasts: { onRetry: () => first.reload() } };
+const m = mount(first);
 m.update(ctxOf(`#/p/${P}`));
 const tabs = all(m.el, "[data-room]");
 const opening = tabs.filter((t) => roomHash(P, t.attrs["data-room"]));
@@ -276,17 +278,20 @@ const before = goes.length;
 const twinRooms = all(m.el, ".wb-scr-03-twin .wb-blk-wp-twin-btn");
 twinRooms.forEach((b) => b.click());
 const fromTwin = goes.slice(before);
-m.update(ctxOf(`#/p/${P}`, { service: { state: "unreachable", command: null, message: null } }));
-const retry = m.el.querySelector(".wb-scr-03-retry");
+const lostCtx = ctxOf(`#/p/${P}`, { service: { state: "unreachable", command: null, message: null } });
+lostCtx.chrome = { ...lostCtx.chrome, toasts: { ...lostCtx.chrome.toasts, notice: terminalNoticeOf(lostCtx.service, { project: P, layout: "desk", address: lostCtx.address }) } };
+m.update(lostCtx);
+const retry = all(m.el, ".wb-blk-toast-term button").find((b) => b.textContent === "Try again");
+const noBand = m.el.querySelector(".wb-scr-03-retry") === null;
 retry.click();
 console.log(JSON.stringify({ room, agent, goes: goes.slice(0, before), fromTwin, reloads, expected: { room: roomHash(P, room), agent: routes.agentHash(P, agent),
-  breakRoom: roomHash(P, "place:break-room") }, writes: writes() }));
+  breakRoom: roomHash(P, "place:break-room") }, noBand, writes: writes() }));
 """)
     exp = out["expected"]
     assert out["goes"] == [exp["room"], exp["agent"], exp["agent"]], "a tab opens its room's route; a figure, and a double-click on it, the agent's drawer"
     assert exp["breakRoom"] is None and None not in out["fromTwin"] and exp["room"] in out["fromTwin"], \
         "the twin list's entries open the same routes, and the break room none"
-    assert out["reloads"] == 1 and out["writes"] == [], "Try again asks one reload and the mount sends no write"
+    assert out["noBand"] and out["reloads"] == 1 and out["writes"] == [], "Try again is the toast's, it asks one reload, no band stands and the mount sends no write"
 
 
 @needs_node
@@ -295,18 +300,25 @@ def test_the_states_the_service_gives_are_drawn_over_the_world_last_read(tmp_pat
 import { mount } from "@JS@/app/mount/building.js";
 const P = FIX.projects.projects[0].id;
 const m = mount(ctxOf(`#/p/${P}`));
-const look = () => ({ state: m.el.attrs["data-state"], dim: m.el.cls().includes("wb-scr-03-dim"), band: text(m.el, ".wb-scr-03-band"),
+const withNotice = (made) => {
+  made.chrome = { ...made.chrome, toasts: { ...made.chrome.toasts, notice: terminalNoticeOf(made.service, { project: made.route.project, layout: "desk", address: made.address }) } };
+  return made;
+};
+const look = () => ({ state: m.el.attrs["data-state"], dim: m.el.cls().includes("wb-scr-03-dim"), band: text(m.el, ".wb-scr-03-band"), bandShown: m.el.querySelector(".wb-scr-03-band") ? !m.el.querySelector(".wb-scr-03-band").hidden : false,
+  toast: text(m.el, ".wb-blk-toast-term"), follow: !m.el.querySelector(".wb-scr-follow").cls().includes("wb-scr-03-away"),
   figures: all(m.el, "[data-agent]").length, worldAway: m.el.querySelector(".wb-scr-world").cls().includes("wb-scr-03-away") });
 const out = {};
 m.update(ctxOf(`#/p/${P}`, { service: { state: "loading", command: null, message: null } }));
 out.loading = look();
 m.update(ctxOf(`#/p/${P}`));
 out.ready = look();
-m.update(ctxOf(`#/p/${P}`, { service: { state: "unreachable", command: null, message: null } }));
+m.update(withNotice(ctxOf(`#/p/${P}`, { service: { state: "unreachable", command: null, message: null } })));
 out.unreachable = look();
 STATES[`${P}|agents`] = refused(412, "openhora accept-config --project /x", FIX.agents);
-m.update(ctxOf(`#/p/${P}`, { service: { state: "not-accepted", command: "openhora accept-config --project /x", message: null } }));
+m.update(withNotice(ctxOf(`#/p/${P}`, { service: { state: "not-accepted", command: "openhora accept-config --project /x", message: null } })));
 out.notAccepted = look();
+m.update(withNotice(ctxOf(`#/p/${P}`, { service: { state: "not-accepted", command: null, message: null } })));
+out.waiting = look();
 const U = "f".repeat(12) === P ? "e".repeat(12) : "f".repeat(12);
 m.update(ctxOf(`#/p/${U}`, { service: { state: "unknown-project", command: null, message: null } }));
 out.unknown = look();
@@ -315,11 +327,15 @@ console.log(JSON.stringify(out));
 """)
     assert out["loading"]["state"] == "loading" and out["loading"]["worldAway"], "loading: no world until the read answers"
     assert out["ready"]["state"] == "ready" and out["ready"]["figures"] > 0 and not out["ready"]["worldAway"]
-    assert out["unreachable"]["state"] == "unreachable" and "Try again" in out["unreachable"]["band"] and out["unreachable"]["figures"] == out["ready"]["figures"], \
-        "the band with Try again over the world last read"
-    assert out["notAccepted"]["state"] == "not-accepted" and out["notAccepted"]["dim"] and "openhora accept-config --project /x" in out["notAccepted"]["band"]
+    assert out["unreachable"]["state"] == "unreachable" and not out["unreachable"]["bandShown"] and "Try again" in out["unreachable"]["toast"] \
+        and out["unreachable"]["figures"] == out["ready"]["figures"] and out["unreachable"]["follow"], \
+        "the terminal toast with Try again over the world last read: no band, and the follow bar keeps its place"
+    assert out["notAccepted"]["state"] == "not-accepted" and out["notAccepted"]["dim"] and not out["notAccepted"]["bandShown"] \
+        and "openhora accept-config --project /x" in out["notAccepted"]["toast"] and out["notAccepted"]["follow"]
+    assert out["waiting"]["toast"] is None and out["waiting"]["dim"], "no command yet: the world is dimmed and no toast is drawn (never an empty Copy field)"
     assert out["notAccepted"]["figures"] > 0, "the world last read stays, dimmed, its figures drawn not accepted (seated, so none stands in the break room)"
-    assert out["unknown"]["state"] == "unknown-project" and out["unknown"]["worldAway"] and "no such project" in out["unknown"]["band"]
+    assert out["unknown"]["state"] == "unknown-project" and out["unknown"]["worldAway"] and "no such project" in out["unknown"]["band"] and out["unknown"]["bandShown"] and not out["unknown"]["follow"], \
+        "an unknown project keeps its band"
     assert sorted(out["released"]) == sorted([f"{PID}|status", f"{PID}|agents"]), "a move to another project lets the earlier project's reads go"
 
 

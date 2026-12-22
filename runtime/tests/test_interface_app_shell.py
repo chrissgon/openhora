@@ -203,15 +203,92 @@ console.log(JSON.stringify({ base: s.base, overlay: s.overlay, layout: s.layout,
 
 
 @needs_node
-def test_the_service_unreachable_draws_the_band_over_the_city(tmp_path):
+def test_the_service_unreachable_draws_the_terminal_toast_over_the_city(tmp_path):
     out = node(tmp_path, prelude("#/", failing={"versions": [0, "network", "The service could not be reached. Is it still running?"],
                                                 "projects": [0, "network", "The service could not be reached. Is it still running?"]}) + r"""
 app.start();
 await settle();
-console.log(JSON.stringify({ base: app.state().base, state: one(".wb-scr-02-city").attrs["data-state"], band: text(".wb-scr-02-band") }))
+console.log(JSON.stringify({ base: app.state().base, state: one(".wb-scr-02-city").attrs["data-state"], band: one(".wb-scr-02-band") === null ? null : "band",
+  toast: text(".wb-blk-toast-term") }))
 """)
-    assert out["base"] == "city" and out["state"] == "unreachable"
-    assert "The service could not be reached" in out["band"] and "Try again" in out["band"]
+    assert out["base"] == "city" and out["state"] == "unreachable" and out["band"] is None, "no band: the service's state is a toast at the bottom right"
+    assert "The service could not be reached" in out["toast"] and "Try again" in out["toast"]
+
+
+def with_reload(source: str) -> str:
+    """The prelude with the client's write hook kept (`writeHook()` reloads the reads) and a storage that records every key written."""
+    return (source.replace("onWrite() {}", "onWrite(fn) { writeHook = fn; }").replace("let auth = null;", "let auth = null; let writeHook = null;")
+            + "\nconst stored = [];\nconst keep = { setItem: (k) => stored.push(k), getItem: () => null, removeItem() {}, clear() {} };\n"
+            "globalThis.localStorage = keep; globalThis.sessionStorage = keep;\n")
+
+
+@needs_node
+def test_a_closed_unreachable_toast_stays_closed_until_the_service_is_back_and_lost_again(tmp_path):
+    down = [0, "network", "The service could not be reached. Is it still running?"]
+    out = node(tmp_path, with_reload(prelude("#/", failing={"versions": down, "projects": down})) + r"""
+app.start();
+await settle();
+const toast = () => text(".wb-blk-toast-term");
+const log = { shown: toast(), tryAgain: all(root, ".wb-blk-toast-term button").map((b) => b.attrs["aria-label"] || b.textContent) };
+const before = stored.length;
+one(".wb-blk-toast-term button").click();
+await settle();
+log.closed = toast();
+log.keys = [...app.state().memory.closedNotices];
+writeHook(); await settle();
+log.stillDown = toast();                     // the reads fail again: the state has not ended
+const DOWN = { ...FAILING };
+delete FAILING.projects; delete FAILING.versions;
+writeHook(); await settle();
+log.back = { toast: toast(), keys: [...app.state().memory.closedNotices], state: one(".wb-scr-02-city").attrs["data-state"] };
+Object.assign(FAILING, DOWN);
+writeHook(); await settle();
+log.lostAgain = toast();
+log.writes = stored.length - before;
+console.log(JSON.stringify(log));
+""")
+    assert "Try again" in out["shown"] and out["tryAgain"] == ["Close the notice", "Try again"], "× first, then Try again"
+    assert out["closed"] is None and out["keys"] == ["unreachable"], "a close hides the toast and is kept in the page's memory"
+    assert out["stillDown"] is None, "a reload that still cannot reach the service does not bring it back"
+    assert out["back"] == {"toast": None, "keys": [], "state": "ready"}, "the service reached: the closed key is forgotten"
+    assert out["lostAgain"] and "Try again" in out["lostAgain"], "a later outage shows the toast again"
+    assert out["writes"] == 0, "a closed notice writes no storage key (decisions NFR-4)"
+
+
+@needs_node
+def test_a_closed_not_accepted_toast_returns_with_a_new_command_or_a_new_412_after_accepting(tmp_path):
+    refusal = lambda command: [412, "not_configured", "The project's configuration is not accepted yet.", command]  # noqa: E731
+    first, second = "openhora accept-config --project /home/demo/shop", "openhora accept-config --project /home/demo/shop --sha256 aa"
+    fail = {name: refusal(first) for name in ("status", "agents", "costs", "pending")}
+    out = node(tmp_path, with_reload(prelude(f"#/p/{PID}", failing=fail)) + r"""
+const FIRST = FAILING.status, SECOND = SECOND_REFUSAL;
+app.start();
+await settle();
+const toast = () => text(".wb-blk-toast-term");
+const log = { shown: toast() };
+one(".wb-blk-toast-term button").click();
+await settle();
+log.closed = toast();
+log.keys = app.state().memory.closedNotices.size;
+writeHook(); await settle();
+log.sameAgain = toast();                     // the same refusal again: still closed
+for (const name of ["status", "agents", "costs", "pending"]) FAILING[name] = SECOND;
+writeHook(); await settle();
+log.newCommand = toast();                    // a configuration changed again: a new notice
+const accepted = {};
+for (const name of ["status", "agents", "costs", "pending"]) { accepted[name] = FAILING[name]; delete FAILING[name]; }
+writeHook(); await settle();
+log.accepted = { toast: toast(), keys: app.state().memory.closedNotices.size, state: one(".wb-scr-03-screen").attrs["data-state"] };
+for (const name of ["status", "agents", "costs", "pending"]) FAILING[name] = FIRST;
+writeHook(); await settle();
+log.refused = toast();
+console.log(JSON.stringify(log));
+""".replace("SECOND_REFUSAL", json.dumps(refusal(second))))
+    assert first in out["shown"], "the toast carries the command"
+    assert out["closed"] is None and out["keys"] == 1 and out["sameAgain"] is None, "closed: it stays closed while the same refusal stands"
+    assert second in out["newCommand"], "a new command is a new notice"
+    assert out["accepted"] == {"toast": None, "keys": 0, "state": "ready"}, "accepted: nothing stands and the closed key is forgotten"
+    assert first in out["refused"], "a later 412 shows the toast again"
 
 
 @needs_node
@@ -226,16 +303,18 @@ console.log(JSON.stringify({ gate: app.state().gate, base: app.state().base, hel
 
 
 @needs_node
-def test_a_project_not_accepted_draws_the_dimmed_building_with_the_accept_command(tmp_path):
+def test_a_project_not_accepted_draws_the_dimmed_building_and_the_toast_with_the_accept_command(tmp_path):
     refusal = [412, "not_configured", "The project's configuration is not accepted yet.", "openhora accept-config --project /home/demo/shop"]
     out = node(tmp_path, prelude(f"#/p/{PID}", failing={"status": refusal, "agents": refusal, "costs": refusal, "pending": refusal}) + r"""
 app.start();
 await settle();
 const screen = one(".wb-scr-03-screen");
-console.log(JSON.stringify({ base: app.state().base, state: screen.attrs["data-state"], dim: screen.cls().includes("wb-scr-03-dim"), band: text(".wb-scr-03-band") }));
+console.log(JSON.stringify({ base: app.state().base, state: screen.attrs["data-state"], dim: screen.cls().includes("wb-scr-03-dim"), band: text(".wb-scr-03-band"),
+  toast: text(".wb-blk-toast-term"), follow: one(".wb-scr-follow") && !one(".wb-scr-follow").cls().includes("wb-scr-03-away") }));
 """)
-    assert out["base"] == "building" and out["state"] == "not-accepted" and out["dim"]
-    assert "openhora accept-config --project /home/demo/shop" in out["band"], "the band carries the service's `next` command to copy"
+    assert out["base"] == "building" and out["state"] == "not-accepted" and out["dim"] and not out["band"] and out["follow"], \
+        "the world is dimmed, no band stands under the top bar and the follow bar keeps its place"
+    assert "openhora accept-config --project /home/demo/shop" in out["toast"], "the terminal toast carries the service's `next` command to copy"
 
 
 @needs_node

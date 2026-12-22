@@ -68,9 +68,12 @@ function railHandlers(agentLook) {
   return { onOpen: none, agentHref: nowhere, taskHref: nowhere, agentLook };
 }
 
-/** @param {LookOf | undefined} agentLook */
-function toastHandlers(agentLook) {
-  return { onAnswer: none, onClose: none, agentHref: nowhere, agentLook };
+/**
+ * @param {LookOf | undefined} agentLook
+ * @param {() => HTMLElement | null} focusAfter where the focus goes when the terminal toast closes with no decision toast left: the world controls' first button
+ */
+function toastHandlers(agentLook, focusAfter) {
+  return { onAnswer: none, onClose: none, agentHref: nowhere, agentLook, onCloseNotice: none, onRetry: none, focusAfter };
 }
 
 /** @param {LookOf | undefined} agentLook */
@@ -81,7 +84,7 @@ function panelHandlers(agentLook) {
 
 function phoneHandlers() {
   return { onHelp: none, onSettings: none, onFit: none, onNext: none, onChoose: none, onAdd: none, onLeave: none, onList: none, onFeed: none, onInbox: none,
-    onSpend: none, onZoomOut: none, onZoomIn: none, onCopy: none };
+    onSpend: none, onZoomOut: none, onZoomIn: none };
 }
 
 /**
@@ -139,7 +142,7 @@ export function createDesktopFrame({ backdrop, parts = {}, handlers = {}, agentL
   const follow = on("follow") ? createFollowBar({ ...followHandlers(agentLook), ...handlers.follow }) : null;
   const list = on("list") ? createLeftList({ ...listHandlers(agentLook), ...handlers.list }, listLayout) : null;
   const rail = on("rail") ? createAgentRail({ ...railHandlers(agentLook), ...handlers.rail }) : null;
-  const toasts = on("toasts") ? createToasts({ ...toastHandlers(agentLook), ...handlers.toasts }) : null;
+  const toasts = on("toasts") ? createToasts({ ...toastHandlers(agentLook, () => (controls ? /** @type {HTMLElement | null} */ (controls.el.querySelector("button")) : null)), ...handlers.toasts }) : null;
   const controls = on("controls") ? createWorldControls({ onZoomOut: none, onZoomIn: none, onFit: none, onEdit: none, ...handlers.controls }) : null;
   const panel = on("panel") ? createFeed({ ...panelHandlers(agentLook), ...handlers.panel }) : null;
   const overlay = overlaySlot();
@@ -298,7 +301,7 @@ export function createPhoneFrame({ backdrop, parts = {}, handlers = {}, agentLoo
   const listWired = opens ? { onToggleList() { press("none"); if (listOwn.onToggleList) listOwn.onToggleList(); } } : {};
   const list = on("list") ? createLeftList({ ...listHandlers(agentLook), ...listOwn, ...listWired }, listLayout) : null;
   const rail = on("rail") ? createAgentRail({ ...railHandlers(agentLook), layout: "row", touch: true, ...handlers.rail }) : null;
-  const toasts = on("toasts") ? createToasts({ ...toastHandlers(agentLook), ...handlers.toasts }) : null;
+  const toasts = on("toasts") ? createToasts({ ...toastHandlers(agentLook, () => /** @type {HTMLElement | null} */ (shell.zoom.querySelector("button"))), ...handlers.toasts }) : null;
   const panel = on("panel") ? createFeed({ ...panelHandlers(agentLook), ...handlers.panel }) : null;
   const overlay = overlaySlot();
   const meters = opens ? createPhoneMeters({ onClose: () => press("none"), meterHref }) : null;

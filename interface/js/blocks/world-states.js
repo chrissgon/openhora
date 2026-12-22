@@ -1,7 +1,8 @@
 // @ts-check
 // The world's own parts of the city's and the building's states (UB-11c; world-layout REQ-14, REQ-55, EDGE-14, EDGE-20, EDGE-37): the line that stands
 // with the twin list when the browser cannot draw the picture, and the city's empty card with the service's start line and its Copy field (copy.js).
-// The bands (the service unreachable, not accepted, the stored layout, an unknown project) are the follow bar's place and not drawn here; the twin list
+// The bands (the stored layout, an unknown project) are the follow bar's place and not drawn here (the service unreachable and the project not accepted are
+// the terminal toast, blocks/toasts.js); the twin list
 // is world-twin.js.
 
 import { h } from "../dom.js";

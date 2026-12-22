@@ -29,9 +29,9 @@ import { cityModel, START_COMMAND } from "@DEMO@/screen-city_view-data.js";
 import { agentLook } from "@DEMO@/screens-data.js";
 const backdrop = (layout) => { const n = document.createElement("div"); n.setAttribute("class", `building is-${layout}`); return n; };
 const calls = [];
-const handlers = { onOpen: (id) => calls.push(["open", id]), onRetry: () => calls.push(["retry"]), controls: { onFit: () => calls.push(["fit"]) },
+const handlers = { onOpen: (id) => calls.push(["open", id]), toasts: { onRetry: () => calls.push(["retry"]) }, controls: { onFit: () => calls.push(["fit"]) },
   copy: async () => true, later: () => {} };
-const make = (layout, state) => { const s = createScreen({ layout, backdrop, handlers, agentLook, painter: cityPainter(layout) }); s.set(cityModel(state)); return s; };
+const make = (layout, state) => { const s = createScreen({ layout, backdrop, handlers, agentLook, painter: cityPainter(layout) }); s.set(cityModel(state, layout)); return s; };
 const all = (root, sel) => Array.from(root.querySelectorAll(sel));
 const cls = (n) => n.attrs.class;
 const bld = (s) => all(s.el, ".wb-scr-02-bld").map((b) => ({ label: b.attrs["aria-label"], cls: cls(b), name: b.textContent,
@@ -89,7 +89,7 @@ console.log(JSON.stringify({
 
 
 @needs_node
-def test_the_phone_frame_composes_the_shell_without_follow_bar_rail_or_toasts(tmp_path):
+def test_the_phone_frame_composes_the_shell_without_follow_bar_or_rail_and_with_a_toasts_place_for_the_notice(tmp_path):
     out = node(tmp_path, PRELUDE + r"""
 const s = make("phone", "ready");
 const f = s.frame;
@@ -97,10 +97,11 @@ console.log(JSON.stringify({
   parts: [f.follow, f.rail, f.toasts].map((p) => p === null), list: !!f.list, listShown: f.shell.el.textContent.includes("Back to the city"),
   cls: cls(s.el), world: all(f.shell.el, ".wb-scr-02-city").map(cls), backdropUsed: all(s.el, ".building").length,
   bar: all(f.shell.el, "button").map((b) => b.attrs["aria-label"]).filter(Boolean),
-  text: f.shell.el.textContent, buildings: bld(s), notice: f.shell.el.textContent.includes("Cannot reach"),
+  text: f.shell.el.textContent, buildings: bld(s), notice: f.shell.el.textContent.includes("Cannot reach"), decisions: all(f.shell.el, ".wb-blk-toast").length,
 }));
 """)
-    assert out["parts"] == [True, True, True], "s2-p draws no follow bar, no agents' row and no toasts"
+    assert out["parts"] == [True, True, False], "s2-p draws no follow bar and no agents' row; its toasts place holds the terminal toast alone"
+    assert out["decisions"] == 0, "no decision toast on the city's phone board"
     assert out["list"] and not out["listShown"], "the list is made, and opens in the shell's drawer only when asked"
     assert "wb-scr-phone" in out["cls"] and "wb-scr-02-phone" in out["cls"]
     assert out["world"] == ["wb-scr-02-city is-phone"] and out["backdropUsed"] == 0
@@ -161,15 +162,17 @@ const read = (layout, state) => {
     twinHidden: s.el.querySelector(".wb-scr-02-twin").hidden, stateHidden: st.hidden, stateText: st.textContent,
     stateCls: st.children.map(cls), fallbackTwin: all(st, "button").map((b) => b.attrs["aria-label"] || b.textContent),
     overlay: s.frame.overlay ? { cls: cls(s.frame.overlay), text: s.frame.overlay.textContent, hidden: s.frame.overlay.hidden } : null,
+    toast: (() => { const t = s.el.querySelector(".wb-blk-toast-term"); return t ? { text: t.textContent, place: Boolean(t.parent && t.parent.parent && cls(t.parent.parent).includes("ptoasts")) } : null; })(),
+    dim: cls(s.el).includes("is-dim") || Boolean(s.el.querySelector(".wb-blk-phone.is-dim")),
     frameCls: cls(s.el), text: s.el.textContent, s };
 };
 const strip = ({ s, ...rest }) => rest;
 const desk = {}; const phone = {};
 for (const state of ["ready", "loading", "one", "empty", "unreachable", "no-canvas"]) { desk[state] = read("desk", state); phone[state] = read("phone", state); }
-const retry = all(desk.unreachable.s.frame.overlay, "button").find((b) => b.textContent === "Try again");
+const retry = all(desk.unreachable.s.frame.toasts.el, "button").find((b) => b.textContent === "Try again");
 retry.click();
 const back = desk.unreachable.s; back.set(cityModel("ready"));
-const cleared = { overlay: back.frame.overlay.hidden, banded: cls(back.el).includes("wb-scr-02-banded") };
+const cleared = { overlay: back.frame.overlay.hidden, toast: all(back.el, ".wb-blk-toast-term").length, band: back.el.querySelector(".wb-scr-02-band") === null };
 const copy = all(desk.empty.s.el.querySelector(".wb-scr-02-state"), "button").map((b) => b.attrs["aria-label"]);
 const switcher = desk.one.s.frame.top.el.textContent;
 const swap = all(desk.one.s.frame.top.el, "button").map((b) => b.attrs["aria-label"]).filter(Boolean);
@@ -206,14 +209,14 @@ def test_every_state_the_boards_list_is_drawn(tmp_path):
     assert "Loading the agents..." in desk["loading"]["text"] and "10:42" not in desk["loading"]["text"]
     assert "10:42" not in desk["empty"]["text"] and "3 new" not in desk["empty"]["text"]
     assert out["copy"] == ["Copy: start the service"], "the start line's Copy field"
-    band = desk["unreachable"]["overlay"]
-    assert band["cls"] == "wb-scr-overlay is-free" and not band["hidden"] and out["unreachable"] in band["text"] and "Try again" in band["text"], \
-        "the band in the follow bar's place, with Try again"
-    assert "wb-scr-02-banded" in desk["unreachable"]["frameCls"], "the list stands under the band"
-    assert desk["ready"]["overlay"]["hidden"] and "wb-scr-02-banded" not in desk["ready"]["frameCls"]
-    assert ["retry"] in out["calls"] and out["cleared"] == {"overlay": True, "banded": False}
-    assert "Cannot reach the service at 192.0.2.10:8443." in phone["unreachable"]["text"], "the phone's notice under the spend row"
-    assert "Cannot reach" not in phone["ready"]["text"]
+    toast = desk["unreachable"]["toast"]
+    assert toast and out["unreachable"] in toast["text"] and "Try again" in toast["text"], "the terminal toast with Try again, in the toasts stack"
+    assert desk["unreachable"]["overlay"]["hidden"] and "wb-scr-02-banded" not in desk["unreachable"]["frameCls"], "no band, and nothing takes the overlay place"
+    assert desk["ready"]["toast"] is None and desk["ready"]["overlay"]["hidden"]
+    assert ["retry"] in out["calls"] and out["cleared"] == {"overlay": True, "toast": 0, "band": True}
+    assert "Cannot reach the service at 192.0.2.10:8443." in phone["unreachable"]["toast"]["text"] and "Try again" not in phone["unreachable"]["toast"]["text"], \
+        "the phone's terminal toast names the address and has no Try again (it polls)"
+    assert phone["unreachable"]["dim"] and phone["unreachable"]["toast"]["place"] and phone["ready"]["toast"] is None and not phone["ready"]["dim"]
     assert "Go to the next project" not in out["swap"] and "Go to the next project" in out["swapMany"], \
         "one project: the swap button is not drawn"
 
@@ -298,7 +301,7 @@ def test_the_stylesheet_section_is_one_line_rules_in_the_namespace_with_tokens_o
     assert any(ln.startswith(".wb-scr-02-ground {") for ln in lines)
     assert any(ln.startswith(".wb-scr-02-city.is-phone .wb-scr-02-blabel {") and "max-width: 176px" in ln for ln in lines), "a phone's labels are at most 176 px"
     assert not any(".wb-scr-02-cap" in ln or ".wb-scr-02-sizer" in ln for ln in lines)
-    assert any(ln.startswith(".wb-scr-02-band {") and "var(--wb-control-h)" in ln for ln in lines) and any(ln.startswith(".wb-scr-desk.wb-scr-02-banded {") for ln in lines)
+    assert not any(".wb-scr-02-band" in ln for ln in lines), "the service's state is the terminal toast: no band rules"
 
 
 PHONE_CONTROLS = r"""

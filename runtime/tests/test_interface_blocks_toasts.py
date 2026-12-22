@@ -24,6 +24,11 @@ RULES = [
     ('.wb-blk-toast-who .wb-blk-toast-text', 'flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere;'),
     ('.wb-blk-toast-actions', 'display: flex; justify-content: flex-end; gap: 8px;'),
     ('.wb-blk-toast .pui-btn', 'height: var(--wb-control-h); box-sizing: border-box; padding: 0 10px;'),
+    ('.wb-blk-toast .wb-blk-icon-sm', 'width: 24px; height: 24px; padding: 0;'),
+    ('.wb-blk-toast .wb-blk-copy', 'height: 28px; padding: 0 10px;'),
+    ('.wb-blk-toast-head', 'display: flex; align-items: flex-start; gap: 8px; min-width: 0;'),
+    ('.wb-blk-toast-head > .wb-blk-note', 'flex: 1 1 auto; min-width: 0;'),
+    ('.wb-blk-toast-head > .pui-btn', 'flex: none;'),
 ]
 MOTION = [
     "@keyframes wb-blk-toast-in { to { opacity: 0; translate: 0 8px; } }",
@@ -31,7 +36,8 @@ MOTION = [
     "@media (prefers-reduced-motion: reduce) { .wb-blk-toast.is-arriving { animation: none; } }",
 ]
 
-STATES = ["ub-06/one", "ub-06/three", "ub-06/more", "ub-06/drawer", "ub-06/motion", "ub-06/part-toast", "ub-06/part-more"]
+STATES = ["ub-06/one", "ub-06/three", "ub-06/more", "ub-06/drawer", "ub-06/motion", "ub-06/part-toast", "ub-06/part-more", "ub-06/terminal-accept",
+          "ub-06/terminal-unreachable", "ub-06/terminal-stack", "ub-06/terminal-drawer", "ub-06/terminal-copied", "ub-06/part-terminal"]
 # The boards' captions, verbatim.
 CAPTIONS = {
     "ub-06/one": "One toast, 16 px left of the floating world group's column, its bottom edge level with the group's",
@@ -41,7 +47,15 @@ CAPTIONS = {
     "ub-06/motion": "With motion: rises 8 px and fades in. Reduced motion: appears in place, no movement.",
     "ub-06/part-toast": "Decision toast",
     "ub-06/part-more": '"+N more waiting"',
+    "ub-06/terminal-accept": "Not accepted: the terminal toast alone, its sentence, the accept command wrapped onto lines with Copy, and ×",
+    "ub-06/terminal-unreachable": "The service unreachable: the sentence, Try again and ×",
+    "ub-06/terminal-stack": "The terminal toast in the corner with two decision toasts and “+1 more waiting” above it: it takes one of the three places",
+    "ub-06/terminal-drawer": "A 380 px drawer open: the terminal toast 16 px left of it, never over it",
+    "ub-06/terminal-copied": "Copy pressed: “Copied” with the check for 2 seconds",
+    "ub-06/part-terminal": "Terminal toast",
 }
+NOT_ACCEPTED_WORDS = "The project's configuration is not accepted yet. Accept it in the terminal."
+UNREACHABLE_WORDS = "The service could not be reached. Is it still running?"
 # The boards' sentences, in the order of the stack.
 BRUNO = "Bruno needs you in Northwind site: effect"
 ADA = "Ada needs you in Harbor app: review"
@@ -83,7 +97,7 @@ def test_the_stack_stands_level_with_the_group_and_only_its_arrival_moves():
 def test_the_modules_draw_with_the_dom_helper_and_reach_nothing():
     toasts = (BLOCKS / "toasts.js").read_text(encoding="utf-8")
     model = (BLOCKS / "toasts-model.js").read_text(encoding="utf-8")
-    assert re.findall(r"""from\s+["']([^"']+)["']""", toasts) == ["../dom.js", "./bust.js", "./children.js", "./toasts-model.js", "../format.js"]
+    assert re.findall(r"""from\s+["']([^"']+)["']""", toasts) == ["../dom.js", "./bust.js", "./children.js", "./toasts-model.js", "../frame/icons.js", "./copy.js", "./dialog.js", "../format.js"]
     assert re.findall(r"""from\s+["']([^"']+)["']""", model) == ["../format.js", "./inbox-model.js"]
     for text in (toasts, model):
         assert text.startswith("// @ts-check")
@@ -265,6 +279,7 @@ import "@FAKE@";
 import { buildGallery } from "@DEMO@/gallery.js";
 const main = document.createElement("main");
 buildGallery(main);
+await new Promise((r) => setTimeout(r, 0));   // the pressed Copy answers on the next tick
 const section = main.querySelector("#ub-06");
 const out = { title: section.children[0].textContent, cells: {} };
 for (const mode of ["wb-gal-dark", "wb-gal-light"]) {
@@ -313,10 +328,17 @@ def test_the_gallery_draws_every_state_of_the_board(tmp_path):
         drawn = cells["ub-06/drawer"]
         assert drawn["order"] == ["wb-gal-wdrawer", "wb-blk-toasts", "wb-blk-wtools"] and drawn["drawer"] == "drawer, 380 px" and drawn["shifted"] is True
         assert drawn["toasts"] == [BRUNO, ADA, CLARA] and drawn["world"] == "wb-gal-tworld is-h540"
-        assert all(cells[s]["drawer"] is None for s in STATES if s != "ub-06/drawer")
-        assert cells["ub-06/motion"]["toasts"] == [BRUNO]
-        assert cells["ub-06/part-toast"]["toasts"] == [BRUNO] and cells["ub-06/part-toast"]["world"] is None
-        assert cells["ub-06/part-more"]["toasts"] == ["+2 more waiting"] and cells["ub-06/part-more"]["buttons"] == ["Answer"]
+        assert all(cells[s]["drawer"] is None for s in STATES if s not in ("ub-06/drawer", "ub-06/terminal-drawer"))
+        # the terminal toast: the last child of the stack, the corner's, in the gallery's six states
+        assert cells["ub-06/terminal-accept"]["toasts"] == [NOT_ACCEPTED_WORDS] and cells["ub-06/terminal-accept"]["world"] == "wb-gal-tworld is-h500"
+        assert cells["ub-06/terminal-unreachable"]["toasts"] == [UNREACHABLE_WORDS] and cells["ub-06/terminal-unreachable"]["buttons"] == ["", "Try again"], "× first, then Try again"
+        assert cells["ub-06/terminal-stack"]["toasts"] == ["+1 more waiting", BRUNO, ADA, NOT_ACCEPTED_WORDS], "the notice takes one of the three places"
+        drawn = cells["ub-06/terminal-drawer"]
+        assert drawn["shifted"] is True and drawn["drawer"] == "drawer, 380 px" and drawn["toasts"] == [NOT_ACCEPTED_WORDS]
+        assert cells["ub-06/part-terminal"]["toasts"] == [NOT_ACCEPTED_WORDS] and cells["ub-06/part-terminal"]["world"] is None
+        for state in ("ub-06/terminal-accept", "ub-06/terminal-stack", "ub-06/terminal-drawer", "ub-06/part-terminal"):
+            assert cells[state]["buttons"][-2:] == ["", "Copy"], state + ": × first, then Copy"
+        assert cells["ub-06/terminal-copied"]["buttons"][-2:] == ["", "Copied"], "Copy pressed: Copied"
 
 
 def test_the_gallery_world_is_the_boards_868_px_area():
