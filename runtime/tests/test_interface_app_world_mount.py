@@ -276,9 +276,7 @@ const second = { following: m.camera.stats().following, layers: m.layers(), focu
 const gone = m.escape({ step: "follow" });
 await tick(100);
 const ended = { following: m.camera.stats().following, layers: m.layers() };
-// plan v2: the other project is a block away, so its interior is not mounted until the camera is in the building: the route goes by the building first
-current = `#/p/${A}`;
-await tick(6000);
+// plan v2: the other project is a block away, so its interior is not mounted: the follow waits for the figure (pendingFollow) and starts when it is found
 current = `#/p/${A}/agent/ada`;
 await tick(6000);
 console.log(JSON.stringify({ second, gone, ended, first: { following: m.camera.stats().following, focus: m.camera.stats().focus }, log: log.slice() }));

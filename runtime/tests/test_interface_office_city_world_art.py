@@ -168,14 +168,19 @@ for (const [name, lot] of Object.entries(lots)) {
 }
 // no kind is left out at the farthest mip any more (SMALL is gone): the 1/16 ground holds the small pieces too
 const win = { x: 0, y: 0, w: 2048, h: 1024 }, small = decor.filter((d) => ["tuft", "rock", "flowers"].includes(d.kind)).length;
-const a = paintCityLow(plan, null, 1 / 16, win);
-console.log(JSON.stringify({ hasGarden: !!garden, res, small, differs: a.w > 0, sizes: [1 / 2, 1 / 4, 1 / 8, 1 / 16].map((m) => { const b = paintCityLow(plan, null, m, { x: 0, y: 0, w: 1000, h: 600 }); return [b.w, b.h]; }) }));
+paintCityLow(plan, null, 1 / 16, win);
+// the small pieces are seen at the mip the world uses (1/4): the pixel at a flower bed's or a rock's foot, or one above it, is not the lawn's
+const rect4 = { x: 0, y: 0, w: 2048, h: 1536 }, low4 = paintCityLow(plan, null, 1 / 4, rect4);
+const med = [0, 1, 2].map((c) => { const v = []; for (let i = 0; i < low4.w * low4.h; i++) v.push(low4.data[i * 4 + c]); v.sort((p, q) => p - q); return v[v.length >> 1]; });
+const pieces = decor.filter((d) => (d.kind === "flowers" || d.kind === "rock") && d.x >= 8 && d.x < 2040 && d.y >= 8 && d.y < 1528);
+const seen = pieces.filter((d) => [0, -1].some((dy) => { const q = px(low4, Math.floor(d.x / 4), Math.floor(d.y / 4) + dy); return [0, 1, 2].some((c) => Math.abs(q[c] - med[c]) >= 10); })).length;
+console.log(JSON.stringify({ hasGarden: !!garden, res, small, differs: pieces.length > 0 && seen / pieces.length, sizes: [1 / 2, 1 / 4, 1 / 8, 1 / 16].map((m) => { const b = paintCityLow(plan, null, m, { x: 0, y: 0, w: 1000, h: 600 }); return [b.w, b.h]; }) }));
 """)
     for name, (worst, avg, w, h) in out["res"].items():
         assert worst <= 13 and avg <= 4, (name, worst, avg)
         assert (w, h) == (512, 384)
     assert out["hasGarden"], "the plan has a side garden"
-    assert out["small"] > 0 and out["differs"] is True, "a flower bed is drawn at 1/16 too"
+    assert out["small"] > 0 and out["differs"] >= 0.9, "at least 90 % of the flower beds and rocks in the window show on the 1/4 ground"
     assert out["sizes"] == [[500, 300], [250, 150], [125, 75], [63, 38]]
 
 
@@ -295,8 +300,8 @@ for (const [n, [tx, ty]] of [["street", [1, 1]], ["plaza", tl(plaza)], ["garden"
 console.log(JSON.stringify(out));
 """)
     props = {k: out.pop(k) for k in [k for k in out if k.endswith("Props")]}
-    assert out == {"f3": 892276810, "f5": 298975404, "f8": 2006672262, "f13": 145727779, "street": [1, 1, 3208697593], "plaza": [2, 0, 1951082801],
-                   "garden": [0, -3, 3168823052], "built": [3, -3, 3080885584]}
+    assert out == {"f3": 892276810, "f5": 298975404, "f8": 2006672262, "f13": 145727779, "street": [1, 1, 216227268], "plaza": [2, 0, 1812124221],
+                   "garden": [0, -3, 1351712868], "built": [3, -3, 3080885584]}
     assert all(v[0] > 0 and v[1] > 0 and v[2] is True for v in props.values()), "each golden has a tile of the tile's size that is mostly painted"
 
 

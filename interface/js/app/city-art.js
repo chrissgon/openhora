@@ -205,6 +205,13 @@ export const fallbacks = Object.freeze({
  * @param {PaintLike} service
  */
 export function worldPainter(service) {
+  /** The job of a ground tile: a slice and no plan. @param {{ plan: CityPlan | PlanSlice, dress?: string | null, tx: number, ty: number, m?: 1 | 0.5 }} spec */
+  const groundJob = (spec) => {
+    const m = spec.m ?? 1;
+    if (m !== 1 && m !== 0.5) throw new Error(`a ground tile is painted at the mip 1 or 1/2, not ${m}: below that it is a low tile`);
+    const slice = sliceOf(spec.plan, windowOf(spec.tx, spec.ty, m));
+    return { kind: "ground", tx: spec.tx, ty: spec.ty, m, slice, dress: spec.dress ?? null };
+  };
   const caches = {
     /** Ground tiles (canvases): attached plus one ring (8.3). */
     tiles: createPictureCache(),
@@ -269,11 +276,13 @@ export function worldPainter(service) {
      * @param {{ plan: CityPlan | PlanSlice, dress?: string | null, tx: number, ty: number, m?: 1 | 0.5 }} spec @param {number} [priority]
      */
     ground(spec, priority = 0) {
-      const m = spec.m ?? 1;
-      if (m !== 1 && m !== 0.5) throw new Error(`a ground tile is painted at the mip 1 or 1/2, not ${m}: below that it is a low tile`);
-      const slice = sliceOf(spec.plan, windowOf(spec.tx, spec.ty, m));
-      return service.paint({ kind: "ground", tx: spec.tx, ty: spec.ty, m, slice, dress: spec.dress ?? null }, priority);
+      return service.paint(groundJob(spec), priority);
     },
+    /**
+     * The job of a ground tile (what `ground` sends): a slice and no plan. The world's test hook builds the harness's job with it.
+     * @param {{ plan: CityPlan | PlanSlice, dress?: string | null, tx: number, ty: number, m?: 1 | 0.5 }} spec
+     */
+    groundJob,
     /**
      * The low tile `(tx, ty)` at the mip `m` (1/4 in the world): the key and the job read the same window (`windowOf`).
      * @param {{ plan: CityPlan | PlanSlice, dress?: string | null, tx: number, ty: number, m: number }} spec @param {number} [priority]
@@ -292,7 +301,9 @@ export function worldPainter(service) {
     lamps(plan, dress, rect) {
       /** @type {{ x: number, y: number }[]} */
       const out = [];
-      for (const blk of blocksIn(plan, rect)) for (const it of blockDecor(plan, blk.b, dress).items) if (it.kind === "lamp") out.push({ x: it.x, y: it.y });
+      // a lamp's halo reaches 60 px sideways and 42 above, and its head glows: the blocks are asked for the rect grown by 64, so no lamp whose halo meets it is missed
+      const grown = { x: rect.x - 64, y: rect.y - 64, w: rect.w + 128, h: rect.h + 128 };
+      for (const blk of blocksIn(plan, grown)) for (const it of blockDecor(plan, blk.b, dress).items) if (it.kind === "lamp") out.push({ x: it.x, y: it.y });
       return out;
     },
     /** A building's interior, footprint-sized. @param {string | null} dress @param {import("../office/building/plan.js").Plan} plan @param {number} [priority] */

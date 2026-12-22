@@ -44,7 +44,7 @@ import { createInterior, browserClock } from "./building_view-interior.js";
  * @typedef {{ caches: { interiors: { get: (k: string) => any, set: (k: string, v: any) => void, keep: (w: ReadonlySet<string>, m: number) => number } },
  *   fallbacks: { lawn: (dress: string | null) => string, yard: () => string, wall: (seed: number) => string },
  *   keys: { tile: (plan: any, dress: string | null, tx: number, ty: number, m?: number) => string, facade: (spec: any) => string, interior: (dress: string | null, plan: { key: string }) => string },
- *   facade: (spec: any, priority?: number) => Promise<Pixels | null>, ground: (spec: any, priority?: number) => Promise<Pixels | null>, low: (spec: any, priority?: number) => Promise<Pixels | null>,
+ *   facade: (spec: any, priority?: number) => Promise<Pixels | null>, ground: (spec: any, priority?: number) => Promise<Pixels | null>, groundJob: (spec: any) => any, low: (spec: any, priority?: number) => Promise<Pixels | null>,
  *   lamps: (plan: any, dress: string | null, rect: { x: number, y: number, w: number, h: number }) => { x: number, y: number }[], interior: (dress: string | null, plan: any, priority?: number) => Promise<Pixels | null>, occluders: (dress: string | null, plan: any, priority?: number) => Promise<{ pieces?: any[] } | null> }} WorldPainter
  * What the mount gives the world: `onOpen` opens a building's route; `onFocus` tells the camera's focus change, and the focus before it (the settle read it, 6.2); `project` names the route's project (its building's interior is never detached, Z11); `pinned` says whether an overlay of the focused
  * project is open (the focus stays, 6.2); `onZoomedOut` that a zoom-out rested below the interior level while pinned (the mount closes the overlay); `onInteriors` and `onNear` the sets
@@ -229,6 +229,8 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
   let flying = undefined;
   /** A target whose frame is not in the plan yet: the first plan that holds it is framed with a jump (M9). @type {import("../office/camera-control.js").HomeTarget | null} */
   let pendingTarget = null;
+  /** The agent (key `project/agent`) a route asked to follow while its interior was not mounted: the follow starts when its figure is found. @type {string | null} */
+  let pendingFollow = null;
   /** The agent whose drawer is open: `{ project, agent }`; its interior selects it when it mounts. @type {{ project: string, agent: string } | null} */
   let selection = null;
   /** The project of the agent last followed, so that both interiors redraw when the follow moves (the marks). @type {string | null} */
@@ -270,7 +272,10 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
       // the phone fits by the free area's height (never below 1/8) and leaves the width to dragging (W2-52): a one px wide frame, so that the height decides the level
       const c = control.camera;
       const freeH = Math.max(80, c.viewH - c.insets.top - c.insets.bottom);
-      return { x: box.x + box.w / 2 - 0.5, y: box.y, w: 1, h: Math.min(box.h, freeH * 8) };
+      const h = Math.min(box.h, freeH * 8);
+      // the strip is centred on the first buildings (the plan's home), not on the north rows of the fill (CL4 replaces this with the home's own frame)
+      const y = Math.max(box.y, Math.min(box.y + box.h - h, plan.home.y + plan.home.h / 2 - h / 2));
+      return { x: box.x + box.w / 2 - 0.5, y, w: 1, h };
     }
     const id = target.kind === "building" ? target.id : target.project;
     const f = footOf(id);
@@ -852,7 +857,7 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
     stale.delete(next);
     const t = /** @type {NonNullable<ReturnType<typeof lightTiles.get>>} */ (lightTiles.get(next));
     const ctx = pool.ctxOf(t.canvas) || contextOf(t.canvas);
-    if (ctx) drawLightMap(ctx, paintLightTile({ ...scene, lamps: painter.lamps(/** @type {Plan} */ (plan), dressed(), { x: t.tx * t.side, y: t.ty * t.side, w: t.side, h: t.side }) }, { x: t.tx * t.side, y: t.ty * t.side, w: t.side, h: t.side }), LIGHT_PX / t.side);
+    if (ctx) drawLightMap(ctx, paintLightTile({ ...scene, lamps: scene.ambient.night < 0.12 ? [] : painter.lamps(/** @type {Plan} */ (plan), dressed(), { x: t.tx * t.side, y: t.ty * t.side, w: t.side, h: t.side }) }, { x: t.tx * t.side, y: t.ty * t.side, w: t.side, h: t.side }), LIGHT_PX / t.side);
     t.drawn = true;
     return stale.size > 0;
   }
@@ -1312,6 +1317,8 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
       rehomedFor = keyOf(home.project, home.agent);
       control.rehome({ animate: false });
     }
+    // a follow the route asked for before the figure's interior was mounted starts once the figure is found, whether or not the home target is still the agent
+    if (pendingFollow && !moving && figureAt(pendingFollow)) { const k = pendingFollow; pendingFollow = null; control.focusAgent(k, { follow: true }); }
 
     // the focus: read once the camera has rested for SETTLE_MS after a move, and never during a flight of the route's (6.2)
     if (control.moved() && !moving && flying === undefined) readFocus(t - movedAt);
@@ -1395,6 +1402,7 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
     if (flying !== undefined) focus = flying;
     flying = undefined;
     pendingTarget = null;
+    pendingFollow = null;
     movedAt = clock.now();
     loop.requestRender();
   }
@@ -1445,8 +1453,11 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
   function flyTo(target, opts = {}) {
     flying = target.kind === "city" ? null : target.kind === "building" ? target.id : target.project;
     rehomedFor = "";
+    pendingFollow = null;
     const framed = control.flyTo(target, opts);
     pendingTarget = !framed && (!plan || !frameOf(target)) ? target : null;
+    // an agent whose interior is not mounted: the camera frames the building, and the follow starts when the figure is found (the frame loop)
+    if (target.kind === "agent" && !figureAt(keyOf(target.project, target.agent))) pendingFollow = keyOf(target.project, target.agent);
     loop.requestRender();
     return framed;
   }
@@ -1499,7 +1510,7 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
     /** @param {number} steps */
     zoomBy(steps) { control.zoomStep(steps); flying = undefined; loop.requestRender(); },
     flyTo,
-    backToCity() { flying = null; rehomedFor = ""; pendingTarget = null; control.backToCity(); loop.requestRender(); },
+    backToCity() { flying = null; rehomedFor = ""; pendingTarget = null; pendingFollow = null; control.backToCity(); loop.requestRender(); },
     focus: () => focus,
     /** Dim a project's footprint (a project not accepted), or none. @param {string | null} id */
     setDim(id) { if (id === dimmed) return; dimmed = id; loop.requestRender(); },
@@ -1536,7 +1547,7 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
       m.interior.relayout();
       flying = undefined;
     },
-    unfollow() { return control.unfollow(); },
+    unfollow() { pendingFollow = null; return control.unfollow(); },
     following: () => control.following(),
     /** @param {string} project @param {string} room */
     showRoom(project, room) { const m = mountedOf.get(project); return Boolean(m && m.interior && m.interior.showRoom(room)); },
@@ -1561,7 +1572,7 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
     /** the attached ground tiles with their pictures, and the job that makes one (the harness's checks compare the two) */
     groundOf: () => ({
       tiles: [...tiles.values()].map((t) => ({ tx: t.tx, ty: t.ty, m: t.m, canvas: t.canvas })),
-      job: (/** @type {number} */ tx, /** @type {number} */ ty, /** @type {number} */ m) => ({ kind: "ground", plan, dress: dressed(), tx, ty, m }),
+      job: (/** @type {number} */ tx, /** @type {number} */ ty, /** @type {number} */ m) => painter.groundJob({ plan: /** @type {Plan} */ (plan), dress: dressed(), tx, ty, m: /** @type {1 | 0.5} */ (m) }),
     }),
     /** the interior of a building, for a test and for the mount @param {string} id */
     interiorOf: (id) => { const m = mountedOf.get(id); return m ? m.interior : null; },

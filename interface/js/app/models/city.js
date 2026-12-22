@@ -9,7 +9,7 @@
 // accepted is not read: its agents answer 412, so the twin list says nothing of them (D-4: never an invented figure).
 //
 // The world (CITY-WORLD, CW4): the model also holds the city's plan (null until every accepted project's Footprint read has answered or failed, so that the first
-// view never reshuffles), its decor, the facades' data (the seed, the storeys, the bays and the bays lit at night, and the rooms each bay stands in) and the
+// view never reshuffles), the facades' data (the seed, the storeys, the bays and the bays lit at night, and the rooms each bay stands in) and the
 // interiors the mount made worlds for, each with its key (the plan's key and a hash of the reads it was made from), never a JSON copy of the world (m14).
 //
 // Grounding (D-4): the empty city's start line (`startCommand`) comes from the service's `service_start` (G-4, T-rr-23), a field of `GET /projects` that

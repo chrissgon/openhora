@@ -616,7 +616,10 @@ function builtLot(cols, dress) {
       for (let tx = Math.floor(lot.x / TILE_PX); tx <= Math.floor((lot.x + w - 1) / TILE_PX); tx++) out.draw(paintGroundTile({ tx, ty, slice: plan, dress }), tx * TILE_PX - lot.x, ty * TILE_PX - lot.y);
     }
     out.draw(paintBuildingFacade({ w: f.w, seed: seedOf("northwind-site"), floors: 2, lit: [], dress }), f.x - lot.x, f.y - lot.y);
-    for (const it of here.items) {
+    // the picture is the built parcel only: the counts are of what stands inside it (the patio and the summer hooks of the east garden are outside)
+    const inLot = (it) => it.x >= lot.x && it.x < lot.x + lot.w && it.y >= lot.y && it.y < lot.y + lot.h;
+    const shown = here.items.filter(inLot);
+    for (const it of shown) {
       const r = SIZES[it.variant ? `${it.kind}:${it.variant}` : it.kind];
       if (!r || it.kind === "path" || it.kind === "patio") continue;
       const x = Math.round(it.x - r.bw / 2 - lot.x);
@@ -626,14 +629,14 @@ function builtLot(cols, dress) {
       out.rect(x, y, 1, 6, "#ff2fd2");
       out.rect(x + r.bw - 1, y, 1, 6, "#ff2fd2");
     }
-    return { buf: out, dropped: here.dropped.length, placed: here.items.length };
+    return { buf: out, dropped: here.dropped.filter(inLot).length, placed: shown.length };
   });
 }
 
 function noOverlap(col) {
   const ids = [null, ...Object.keys(CITY_DRESSES)];
   col.append(
-    cell("ub-32/no-overlap", "A built lot of 3 and of 8 columns in the plain dress and in each of the eight dresses of the calendar, at 1:1, with the base rect of every piece outlined in pink and the number of pieces the placer dropped: no two pieces meet, nothing stands on the entrance path or on the patio but what belongs there, and a piece that has no free place is dropped, never drawn over another.",
+    cell("ub-32/no-overlap", "A built lot of 3 and of 8 columns in the plain dress and in each of the eight dresses of the calendar, at 1:1, with the base rect of every piece outlined in pink and the number of pieces the placer placed and dropped in the parcel (the picture is the built parcel only, the gardens and the patio are outside it): no two pieces meet, nothing stands on the entrance path but what belongs there, and a piece that has no free place is dropped, never drawn over another.",
       h("div", { class: "wb-gal-pics-col" }, ...[3, 8].flatMap((cols) => ids.map((id) => {
         const lot = builtLot(cols, id);
         return pics(pic(lot.buf, 1, `${cols} columns · ${id || "plain"} · ${lot.placed} placed, ${lot.dropped} dropped`));

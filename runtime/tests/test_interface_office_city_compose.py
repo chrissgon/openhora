@@ -403,3 +403,37 @@ console.log(JSON.stringify(res));
 """)
     assert all(bad == 0 for _, _, bad in out["equal"]) and len(out["equal"]) == 9, "a block's decor does not depend on the slice it is asked from"
     assert out["outside"] == 0 and out["meet"] == 0 and out["again"] is True
+
+
+@needs_node
+def test_every_side_garden_of_nine_ten_and_eleven_columns_holds_at_least_six_trees_with_and_without_a_dress(tmp_path):
+    """CL2a (spec 11, 3.5 minima): a 10-column building's east garden holds exactly 6 trees (the patio takes 4), the least any garden may hold."""
+    out = run_node(tmp_path, CHECK + r"""
+const plan = cityPlan([9, 10, 11].map((c, i) => ({ id: "p" + i, cols: c })));
+const rows = [];
+for (const dress of [null, "christmas", "halloween"]) {
+  const items = cityDecor(plan, dress);
+  for (const lot of plan.lots.filter((l) => l.kind === "garden")) {
+    const n = items.filter((it) => (it.kind === "tree" || it.kind === "pine") && it.x >= lot.x && it.x <= lot.x + lot.w && it.y >= lot.y + 28 && it.y <= lot.y + 568).length;
+    rows.push([String(dress), lot.project || lot.b.x + "," + lot.b.y, lot.side, lot.w, n]);
+  }
+}
+console.log(JSON.stringify({ rows }));
+""")
+    assert len(out["rows"]) >= 12, "gardens of 9, 10 and 11 columns, on both sides, for three dresses"
+    assert all(n >= 6 for *_, n in out["rows"]), f"every garden holds at least 6 trees: {[r for r in out['rows'] if r[-1] < 6]}"
+
+
+@needs_node
+def test_a_block_the_slice_does_not_hold_is_not_remembered_as_empty(tmp_path):
+    """CL2a minor 1: a miss is answered empty and never kept, so the plan's answer for the same block later is whole."""
+    out = run_node(tmp_path, CHECK + r"""
+import { sliceOf, blocksIn } from "@JS@/office/city/plan.js";
+const plan = cityPlan([4, 5, 8, 3, 9, 4].map((c, i) => ({ id: "p" + i, cols: c })));
+const far = plan.blocks[plan.blocks.length - 1];
+const cut = sliceOf(plan, { x: plan.blocks[0].x, y: plan.blocks[0].y, w: 10, h: 10 });
+const miss = blockDecor(cut, far.b, null);
+const whole = blockDecor(plan, far.b, null);
+console.log(JSON.stringify({ missEmpty: miss.items.length === 0, whole: whole.items.length }));
+""")
+    assert out["missEmpty"] is True and out["whole"] > 0

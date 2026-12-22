@@ -539,3 +539,24 @@ console.log(JSON.stringify({
     assert out["inside"] and out["outside"] and out["sameAgain"], "a tile's key moves with a block of its slice (a building's floors) and with nothing outside it"
     assert all("decor" not in k and "plan" not in k and "slice" in k for k in out["jobKeys"]), "a Worker job carries a slice and no decor"
     assert "decor" not in out["sliceKeys"]
+
+
+@needs_node
+def test_the_lamps_of_a_rect_hold_every_lamp_whose_halo_meets_it(tmp_path):
+    """CL2a minor 2: the blocks are asked for the rect grown by the halo's reach (60 px sideways, 42 up and down), so no lamp near a tile's edge is missed."""
+    out = run_node(tmp_path, HEAD + r"""
+import { cityDecor } from "@JS@/office/city/compose.js";
+const p = cityPlan(Array.from({ length: 9 }, (_, i) => ({ id: "q" + i, cols: 3 + (i % 5) })));
+const painter = worldPainter(createPaintService({ worker: false }));
+const lamps = cityDecor(p, null).filter((it) => it.kind === "lamp");
+let s = 12345; const rnd = () => (s = (Math.imul(s, 1103515245) + 12345) >>> 0) / 2 ** 32;
+let missed = 0, checked = 0;
+for (let i = 0; i < 60; i++) {
+  const side = [512, 1024, 2048][i % 3], b = p.blocks[Math.floor(rnd() * p.blocks.length)];
+  const rect = { x: Math.round((b.x + (rnd() - 0.5) * 600) / 16) * 16, y: Math.round((b.y + (rnd() - 0.5) * 600) / 16) * 16, w: side, h: side };
+  const got = new Set(painter.lamps(p, null, rect).map((l) => l.x + "," + l.y));
+  for (const l of lamps) if (l.x + 60 > rect.x && l.x - 60 < rect.x + rect.w && l.y + 42 > rect.y && l.y - 42 < rect.y + rect.h) { checked++; if (!got.has(l.x + "," + l.y)) missed++; }
+}
+console.log(JSON.stringify({ missed, checked }));
+""")
+    assert out["checked"] > 50 and out["missed"] == 0

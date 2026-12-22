@@ -175,6 +175,32 @@ console.log(JSON.stringify({ fitMounted: stats(fit.world).mounted, deskMounted: 
 
 
 @needs_node
+def test_a_phone_mid_fade_over_buildings_close_together_sees_more_than_four_and_mounts_four(tmp_path):
+    """CL2a minor 4: plan v2 stands the blocks 3600 px apart, so the world's cap of 4 is exercised on a planted plan whose buildings stand 200 px apart in one row."""
+    out = node(tmp_path, RIG + r"""
+import { cityProjects, planOf, facadesOf, interiorOf } from "@JS@/app/models/city.js";
+const ids = Array.from({ length: 8 }, (_, i) => `p${i}`);
+const entries = ids.map((id) => ({ id, name: id, config: { accepted: true } }));
+const reads = Object.fromEntries(ids.map((id) => [id, { agents: { agents: [{ name: "planning", pack: "planning" }, { name: "ada", pack: "engineering" }] } }]));
+const list = cityProjects(entries, reads);
+const real = planOf(list);
+const b0 = real.buildings[0];
+const plan = { ...real, buildings: real.buildings.map((f, i) => ({ ...f, x: b0.x + i * 200, y: b0.y })) };
+const interiors = Object.fromEntries(entries.map((e) => [e.id, { ...interiorOf({ entry: e, reads: reads[e.id], setting: "important", daylight: "day" }), ahead: false }]));
+const base = worldView("fit", "phone").model;
+const model = { ...base, projects: list, plan, facades: facadesOf(plan, list, interiors), interiors };
+const cx = b0.x + 700, cy = b0.y + 200;
+const phone = createWorld({ layout: "phone", painter, service, clock, dpr: () => 1, glass: paintPlan.glass, given: { zoom: 0.3, ox: 195 - cx * 0.3, oy: 300 - cy * 0.3 }, measure: measureOf("phone") });
+phone.set(model);
+await run(40, 16, 4);
+const c = phone.control.camera, z = c.zoom;
+const inView = plan.buildings.filter((f) => (f.x - c.x) * z + c.viewW / 2 < c.viewW && (f.x + f.w - c.x) * z + c.viewW / 2 > 0 && (f.y - c.y) * z + c.viewH / 2 < c.viewH && (f.y + f.h - c.y) * z + c.viewH / 2 > 0).length;
+console.log(JSON.stringify({ inView, mounted: stats(phone).mounted }));
+""")
+    assert out["inView"] > 4 and out["mounted"] == 4, "a phone mid-fade sees more than 4 buildings and mounts 4 (R2-M6)"
+
+
+@needs_node
 def test_the_tiles_attached_stay_within_the_view_plus_a_ring_and_the_mip_follows_the_zoom(tmp_path):
     out = node(tmp_path, RIG + r"""
 const res = {};
@@ -219,7 +245,7 @@ const below = (await make("s3-c-world")).world;
 const nearLabels = all(below.el, ".wb-blk-wp-blabel").map((n) => n.attrs.class);
 console.log(JSON.stringify({ buildings: plan.buildings.length, far, mode: below.stats().mode, nearLabels }));
 """)
-    assert 0 < out["far"] <= out["buildings"], "a label that would overlap another is culled (in plan v2 the blocks stand 225 px apart at 1/16 and a pill is no wider than its building, 72 px at the least: none meets)"
+    assert out["far"] == out["buildings"], "in plan v2 the blocks stand 225 px apart at 1/16 and a pill is no wider than its building, 72 px at the least: none meets, so none is culled (the planted plan below culls)"
     assert out["mode"] == "interior" and all("is-below" in c for c in out["nearLabels"]), "in interior mode each name sits under its building's south edge"
 
 
@@ -608,10 +634,40 @@ const covered = labels.filter((l) => plan.buildings.some((g) => g.id !== l.id &&
 const clash = labels.filter((l, i) => labels.some((o, j) => j !== i && meets({ x: l.x - l.max / 2, y: l.y - 30, w: l.max, h: 30 }, { x: o.x - o.max / 2, y: o.y - 30, w: o.max, h: 30 })));
 console.log(JSON.stringify({ n: labels.length, of: plan.buildings.length, covered: covered.length, clash: clash.length, caps: labels.map((l) => [l.max, feet[l.id].w]) }));
 """)
-    assert 0 < out["n"] <= out["of"], "labels are shown (and culled where they would meet: in plan v2 they stand 225 px apart at 1/16, so none is)"
+    assert out["n"] == out["of"], "in plan v2 the labels stand 225 px apart at 1/16, so none is culled (the planted plan below culls)"
     assert out["covered"] == 0, "no label covers another building's facade"
     assert out["clash"] == 0, "and none covers another label, by the pill's own 30 px height"
     assert all(cap <= max(72, width) + 1 for cap, width in out["caps"]), "each width is capped by its building's width on the screen (72 at the least)"
+
+
+@needs_node
+def test_labels_that_would_meet_are_culled_in_the_plans_order_on_a_planted_plan_and_never_overlap(tmp_path):
+    """CL2a M2: plan v2 stands the labels too far apart to meet, so the culling is tested on a copy of the plan whose buildings stand 200 px apart in one row."""
+    out = node(tmp_path, RIG + r"""
+import { cityProjects, planOf, facadesOf } from "@JS@/app/models/city.js";
+const ids = Array.from({ length: 8 }, (_, i) => `project-${i}`);
+const entries = ids.map((id, i) => ({ id, name: `A long project name number ${i}`, config: { accepted: true } }));
+const list = cityProjects(entries, {}).map((p) => ({ ...p, floors: 4 }));
+const real = planOf(list);
+const b0 = real.buildings[0];
+const plan = { ...real, buildings: real.buildings.map((f, i) => ({ ...f, x: b0.x + i * 200, y: b0.y })) };
+const base = worldView("fit").model;
+const model = { ...base, projects: list, plan, facades: facadesOf(plan, list, {}), interiors: {} };
+const cx = b0.x + 700, cy = b0.y + 200;
+const w = createWorld({ layout: "desk", painter, service, clock, dpr: () => 1, glass: paintPlan.glass, given: { zoom: 1 / 4, ox: 881 - cx / 4, oy: 377 - cy / 4 }, measure: measureOf("desk") });
+w.set(model);
+await run(20, 16, 3);
+const labels = all(w.el, ".wb-blk-wp-blabel").map((n) => ({ id: n.attrs["data-project"], x: Number(n.style.props["--wb-x"].replace("px", "")), y: Number(n.style.props["--wb-y"].replace("px", "")), max: Number(n.style.props["max-width"].replace("px", "")) }));
+const meets = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+const pill = (l) => ({ x: l.x - l.max / 2, y: l.y - 30, w: l.max, h: 30 });
+const clash = labels.filter((l, i) => labels.some((o, j) => j !== i && meets(pill(l), pill(o)))).length;
+const cam = w.control.camera, z = cam.zoom;
+const seen = plan.buildings.filter((f) => (f.x - cam.x) * z + cam.viewW / 2 < cam.viewW && (f.x + f.w - cam.x) * z + cam.viewW / 2 > 0).map((f) => f.id);
+console.log(JSON.stringify({ shown: labels.length, of: seen.length, clash, first: labels.length ? plan.buildings.findIndex((f) => f.id === labels[0].id) : -1, ids: labels.map((l) => plan.buildings.findIndex((f) => f.id === l.id)) }));
+""")
+    assert 0 < out["shown"] < out["of"], "labels that would meet are culled"
+    assert out["clash"] == 0, "and none covers another label"
+    assert out["ids"] == sorted(out["ids"]) and out["ids"][0] == min(out["ids"]), "the culling goes in the plan's order: the first in the order that is in view is shown"
 
 
 @needs_node
@@ -1361,3 +1417,46 @@ console.log(JSON.stringify({
     interior = _paint_key(out["interior"], rules)
     for tile in out["tiles"]:
         assert _above(interior, _paint_key(tile, rules)), f"the interior paints over the ground tile {tile[-1]}"
+
+
+@needs_node
+def test_the_worlds_test_hook_builds_a_ground_job_the_worker_runs(tmp_path):
+    """CL2a B1: `groundOf().job` is the job `painter.ground` makes (a slice, no plan), so the pixel checks of the harness can run it and get a whole tile."""
+    out = node(tmp_path, RIG + r"""
+import { runJob } from "@JS@/app/paint-worker.js";
+const { world } = await make("s3-c-world");
+const g = world.groundOf();
+const t = g.tiles[0];
+const job = g.job(t.tx, t.ty, t.m);
+const res = runJob(job);
+console.log(JSON.stringify({ keys: Object.keys(job).sort(), plan: "plan" in job, w: res.w, h: res.h, sliced: Array.isArray(job.slice.blocks) }));
+""")
+    assert out["plan"] is False and out["sliced"] is True and "slice" in out["keys"], "the job carries a slice and no plan"
+    assert out["w"] == 512 and out["h"] == 512, "the Worker paints a whole tile from it"
+
+
+@needs_node
+def test_a_buildings_frame_through_the_world_holds_its_footprint_and_yard_inside_the_free_area(tmp_path):
+    """CL2a minor 5: flying to each building of a mixed-column plan frames its footprint and its 560 px of parcel inside the free area's height, centred in its width (the zoom follows the height: a wide building runs past the sides)."""
+    out = node(tmp_path, RIG + r"""
+import { cityProjects, planOf, facadesOf } from "@JS@/app/models/city.js";
+const cols = [3, 4, 5, 8, 9, 13];
+const entries = cols.map((c, i) => ({ id: `p${i}`, name: `p${i}`, config: { accepted: true } }));
+const list = cityProjects(entries, {}).map((p, i) => ({ ...p, floors: 1 + (i % 4), cols: cols[i] }));
+const plan = planOf(list);
+const base = worldView("fit").model;
+const w = createWorld({ layout: "desk", painter, service, clock, dpr: () => 1, glass: paintPlan.glass, measure: measureOf("desk") });
+w.set({ ...base, projects: list, plan, facades: facadesOf(plan, list, {}), interiors: {} });
+await run(10, 16, 3);
+const m = measureOf("desk")();
+const rows = [];
+for (const f of plan.buildings) {
+  w.flyTo({ kind: "building", id: f.id }, { animate: false });
+  await run(5, 16, 2);
+  const c = w.control.camera, z = c.zoom;
+  const top = (f.y - c.y) * z + c.viewH / 2, bottom = (f.y + 560 - c.y) * z + c.viewH / 2, left = (f.x - c.x) * z + c.viewW / 2, right = (f.x + f.w - c.x) * z + c.viewW / 2;
+  rows.push({ id: f.id, ok: top >= m.insets.top - 1 && bottom <= c.viewH - m.insets.bottom + 1, mid: Math.abs((left + right) / 2 - (m.insets.left + (c.viewW - m.insets.right)) / 2) <= 2 });
+}
+console.log(JSON.stringify({ rows, insets: m.insets }));
+""")
+    assert len(out["rows"]) == 6 and all(r["ok"] and r["mid"] for r in out["rows"]), out["rows"]

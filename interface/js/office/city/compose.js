@@ -254,11 +254,11 @@ function plazaRequests(ask, lot, dressed) {
 }
 
 /**
- * The edge of a lawn: a hedge every 36 px along its north row (foot y 30, block-local) and its south row (foot y 568), a flower bed in every third slot.
+ * The edge of a lawn: a hedge every 36 px along its north row (foot y 28, block-local, level with the parcel's back hedge) and its south row (foot y 568), a flower bed in every third slot.
  * @param {ReturnType<typeof asker>} ask @param {{ x: number, y: number, w: number, seed: number }} lot `y` is the block's north edge
  */
 function edgeRequests(ask, lot) {
-  for (const dy of [30, 568]) {
+  for (const dy of [28, 568]) {
     for (let k = 0, x = lot.x + 18; x <= lot.x + lot.w - 18; k++, x += 36) ask(LAYER.hedges, k % 3 === 1 ? "flowers" : "hedge", null, x, lot.y + dy, lot.seed + k * 5 + dy);
   }
 }
@@ -419,12 +419,12 @@ function featuresOf(here) {
 /**
  * Composes one block from the slice (no cache).
  * @param {import("./plan.js").PlanSlice | CityPlan} slice @param {{ x: number, y: number }} at @param {string | null} dress
- * @returns {Composed}
+ * @returns {Composed | null} null when the slice does not hold the block
  */
 function compose(slice, at, dress) {
   const i = slice.index.get(`${at.x},${at.y}`);
   const blk = i === undefined ? null : slice.blocks[i];
-  if (!blk) return { features: [], items: [], dropped: [] };
+  if (!blk) return null;
   const id = typeof dress === "string" && Object.prototype.hasOwnProperty.call(DRESS_ITEMS, dress) ? dress : null;
   const variants = id ? DRESS_VARIANTS[id] || {} : {};
   const dressed = (/** @type {string} */ kind) => (variants[kind] && sizeOf(kind, variants[kind]) ? variants[kind] : null);
@@ -482,7 +482,7 @@ function compose(slice, at, dress) {
   return { features: featuresOf(here), items: placer.items, dropped: placer.dropped };
 }
 
-/** The most bytes of composed blocks kept (estimated as the length of their JSON): the least recently used go first (6.5). */
+/** The most bytes of composed blocks kept per realm (the main thread and each Worker hold one memo; estimated as the length of their JSON, a lower bound of the heap): the least recently used go first (6.5). */
 const MEMO_BYTES = 2 * 1024 * 1024;
 /** The composed blocks, plain data only (never a picture buffer), by `"<slice key>|<bx>,<by>|<dress>|<version>"`; emptied when a slice of another plan comes. @type {Map<string, { out: Composed, bytes: number }>} */
 const MEMO = new Map();
@@ -511,6 +511,8 @@ export function blockDecor(slice, at, dress) {
     return kept.out;
   }
   const out = compose(slice, p, dress);
+  // a block the slice does not hold answers empty and is never kept: a later slice that holds it would be given the miss for the life of the plan key
+  if (!out) return { features: [], items: [], dropped: [] };
   const bytes = JSON.stringify(out).length;
   MEMO.set(key, { out, bytes });
   memoBytes += bytes;
