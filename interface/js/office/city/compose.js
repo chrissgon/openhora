@@ -400,14 +400,24 @@ function yardRequests(ask, f, yard, door, bottom, seed) {
 /** The version of the composition: raised when a template changes, so a cache of its output is dropped (3.1). */
 export const COMPOSE_VERSION = 1;
 
-/** The decor of a block: the ground features and the items placed, and the items the placer refused. @typedef {{ features: any[], items: DecorItem[], dropped: DecorItem[] }} Composed */
+/** An ellipse in lot or world px: its centre and radii. @typedef {[number, number, number, number]} Ellipse */
+/**
+ * One ground feature of a block (5.3), plain data in world px; `art/city/ground.js` turns each into paint.
+ * @typedef {{ f: "shadow", x: number, y: number, w: number, h: number, a?: number }
+ *   | { f: "paving" | "lawn" | "stripes" | "deck" | "bed" | "treebed", x: number, y: number, w: number, h: number, seed: number }
+ *   | { f: "paths", rects: [number, number, number, number][], rounds: Ellipse[], seed: number }
+ *   | { f: "walk", outer: Ellipse[], inner: Ellipse[], seed: number }
+ *   | { f: "pond", parts: Ellipse[], island: Ellipse[], sig: number, seed: number }
+ *   | { f: "meadow", parts: Ellipse[], seed: number }} Feature
+ */
+/** The decor of a block: the ground features and the items placed, and the items the placer refused. @typedef {{ features: Feature[], items: DecorItem[], dropped: DecorItem[] }} Composed */
 
 /**
  * The features of a block (5.3): the shadow of each building, 6 wide along the footprint's east edge over the building's box (8.2) and 3 rows under its south edge.
  * @param {PlanBuilding[]} here
  */
 function featuresOf(here) {
-  /** @type {any[]} */
+  /** @type {Feature[]} */
   const out = [];
   for (const f of here) {
     const box = buildingBox(f, f.floors);

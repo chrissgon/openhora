@@ -240,6 +240,79 @@ console.log(JSON.stringify({ bad, n: Object.keys(SIZES).length }));
     assert out["bad"] == [] and out["n"] >= 24
 
 
+# The ground features of CL2b, made by hand: the painter is tested apart from the composer.
+FEATURES = r"""
+import { featureOps } from "@JS@/office/art/city/ground.js";
+import { paintOps } from "@JS@/office/art/city/surface.js";
+import { pavingOps, plazaOps } from "@JS@/office/art/city/plaza.js";
+const POND = { f: "pond", parts: [[470, 270, 130, 80], [590, 300, 110, 70], [520, 320, 80, 50]], island: [[520, 270, 40, 26]], sig: 3, seed: 91 };
+const grow = (parts, n) => parts.map(([x, y, a, b]) => [x, y, a + n, b + n]);
+const ALL = [
+  { f: "shadow", x: 10, y: 10, w: 6, h: 80, a: 0.22 },
+  { f: "paving", x: 20, y: 20, w: 300, h: 140, seed: 4 }, { f: "lawn", x: 60, y: 60, w: 120, h: 60, seed: 5 }, { f: "stripes", x: 700, y: 100, w: 200, h: 90, seed: 6 },
+  { f: "meadow", parts: [[760, 420, 120, 50], [860, 440, 90, 40]], seed: 7 },
+  { f: "paths", rects: [[0, 280, 1000, 32], [500, 0, 24, 592]], rounds: [[512, 296, 84, 62]], seed: 8 },
+  { f: "walk", outer: grow(POND.parts, 54), inner: grow(POND.parts, 30), seed: 9 }, POND,
+  { f: "deck", x: 40, y: 400, w: 200, h: 100, seed: 10 }, { f: "bed", x: 400, y: 480, w: 224, h: 40, seed: 11 }, { f: "treebed", x: 900, y: 200, w: 48, h: 48, seed: 12 },
+];
+"""
+
+
+@needs_node
+def test_the_water_of_a_lake_covers_its_ellipses_less_the_island(tmp_path):
+    out = run_node(tmp_path, HEAD + FEATURES + r"""
+const b = new PixelBuf(1024, 600);
+paintOps(b, featureOps(POND), { x: 0, y: 0, s: 1 });
+const inAny = (parts, x, y) => parts.some(([cx, cy, rx, ry]) => ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 <= 1);
+let want = 0, blue = 0;
+for (let y = 0; y < b.h; y++) for (let x = 0; x < b.w; x++) {
+  if (inAny(POND.parts, x + 0.5, y + 0.5) && !inAny(POND.island, x + 0.5, y + 0.5)) want++;
+  const [r, g, bl, a] = px(b, x, y); if (a > 0 && bl - r > 40 && bl >= g) blue++;
+}
+console.log(JSON.stringify({ ratio: blue / want, unknown: featureOps({ f: "nope" }).length }));
+""")
+    assert 0.90 <= out["ratio"] <= 1.05, out["ratio"]
+    assert out["unknown"] == 0
+
+
+@needs_node
+def test_every_ground_feature_becomes_plain_data_operations_and_the_square_and_its_wings_share_their_stone(tmp_path):
+    out = run_node(tmp_path, HEAD + FEATURES + r"""
+const plain = (v) => typeof v !== "function" && (v === null || typeof v !== "object" || Object.values(v).every(plain));
+const res = { kinds: [...new Set(ALL.map((f) => f.f))], bad: [] };
+for (const f of ALL) {
+  const ops = featureOps(f);
+  if (!ops.length || !plain(ops) || JSON.stringify(JSON.parse(JSON.stringify(ops))) !== JSON.stringify(ops)) res.bad.push(f.f);
+}
+const lot = { x: 1152, y: 0, w: 1152, h: 592 };
+res.shared = JSON.stringify(plazaOps(lot).slice(0, pavingOps(lot).length)) === JSON.stringify(pavingOps(lot));
+console.log(JSON.stringify(res));
+""")
+    assert sorted(out["kinds"]) == sorted(["shadow", "paving", "lawn", "stripes", "meadow", "paths", "walk", "pond", "deck", "bed", "treebed"])
+    assert out["bad"] == [] and out["shared"] is True
+
+
+@needs_node
+def test_paths_a_lake_and_beds_across_a_tile_seam_are_the_same_painted_whole_or_in_two_tiles(tmp_path):
+    out = run_node(tmp_path, HEAD + FEATURES + r"""
+const ops = ALL.flatMap(featureOps), res = {};
+for (const s of [1, 1 / 4]) {
+  const w = 1024 * s, h = 600 * s, whole = new PixelBuf(w, h);
+  paintOps(whole, ops, { x: 0, y: 0, s });
+  let diff = 0, painted = 0;
+  for (const i of [0, 1]) {
+    const half = new PixelBuf(w / 2, h);
+    paintOps(half, ops, { x: i * 512, y: 0, s });
+    for (let y = 0; y < h; y++) for (let x = 0; x < w / 2; x++) { const a = px(half, x, y), b = px(whole, x + i * w / 2, y); if (a.join() !== b.join()) diff++; if (a[3] > 0) painted++; }
+  }
+  res[String(s)] = [diff, painted / (w * h)];
+}
+console.log(JSON.stringify(res));
+""")
+    for s, (diff, painted) in out.items():
+        assert diff == 0 and painted > 0.2, (s, diff, painted)
+
+
 @needs_node
 def test_the_tree_and_the_lamp_are_the_kits_pictures_and_each_row_names_a_foot_a_base_and_what_it_stands_on(tmp_path):
     out = run_node(tmp_path, HEAD + r"""
