@@ -7,6 +7,7 @@
 import { cityDecor, cityPlan } from "./js/office/city/plan.js";
 import { planBuilding } from "./js/office/building/plan.js";
 import { createPaintService } from "./js/app/paint-service.js";
+import { drawLightMap } from "./js/blocks/world-light.js";
 
 const params = new URLSearchParams(location.search);
 const REPS = Math.max(1, Number(params.get("reps")) || 5);
@@ -142,47 +143,38 @@ async function measureStrip() {
   // the upload forced out: after each strip a 1 by 1 read back makes the browser finish what it queued (the GPU part of the cost that `now()` cannot see at composite)
   const forced = [];
   for (let i = 0; i < 40; i++) { const t = now(); ctx.putImageData(strip, (i % 6) * 512 % 2816, 0); ctx.getImageData(0, 0, 1, 1); forced.push(now() - t); }
+  const dirtyForced = [];
+  for (let i = 0; i < 40; i++) { const t = now(); ctx.putImageData(wide, 0, 0, (i % 6) * 512, 0, 512, 464); ctx.getImageData(0, 0, 1, 1); dirtyForced.push(now() - t); }
   canvas.remove();
   return {
     strip_512x512_per_call_ms: stats(one),
     strip_512x512_batch_mean_ms: stats(batches),
     interior_strip_512x464_dirty_rect_batch_mean_ms: stats(dirty),
     strip_512x512_forced_by_readback_ms: stats(forced),
+    interior_strip_512x464_dirty_rect_forced_by_readback_ms: stats(dirtyForced),
   };
 }
 
-/** A stand-in for a light tile (`drawLightMap` of CW3 is not in this base): a 512 by 512 canvas, a dark ambient, 24 halos with `lighten`, one vignette with `multiply`. */
+/** The real light tile: `drawLightMap` (blocks/world-light.js, the function the world's light tiles use) over a 512 by 512 canvas, with 24 halos, 8 lit rectangles and 4 vignettes. */
 async function measureLightTile() {
-  const halo = document.createElement("canvas");
-  halo.width = halo.height = 128;
-  const hctx = halo.getContext("2d");
-  const g = hctx.createRadialGradient(64, 64, 0, 64, 64, 64);
-  g.addColorStop(0, "rgba(255,220,150,1)");
-  g.addColorStop(0.5, "rgba(255,200,120,0.4)");
-  g.addColorStop(1, "rgba(255,200,120,0)");
-  hctx.fillStyle = g;
-  hctx.fillRect(0, 0, 128, 128);
+  const items = {
+    w: 512, h: 512, fill: [38, 42, 70],
+    rects: Array.from({ length: 8 }, (_, i) => ({ x: (i * 53) % 400, y: (i * 71) % 400, w: 96, h: 64, rgb: [255, 236, 196] })),
+    vignettes: Array.from({ length: 4 }, (_, i) => ({ x: (i % 2) * 256, y: Math.floor(i / 2) * 256, w: 256, h: 256, alpha: 0.6 })),
+    halos: Array.from({ length: 24 }, (_, i) => ({ rgb: i % 3 ? [255, 214, 150] : [255, 236, 196], size: 64, alpha: 0.8, cx: (i * 97) % 512, cy: (i * 61) % 512, w: 96 + (i % 4) * 32, h: 96 + (i % 4) * 32 })),
+  };
   const tile = document.createElement("canvas");
   tile.width = tile.height = 512;
   const ctx = tile.getContext("2d");
-  const paint = () => {
-    ctx.globalCompositeOperation = "source-over";
-    ctx.fillStyle = "rgb(38,42,70)";
-    ctx.fillRect(0, 0, 512, 512);
-    ctx.globalCompositeOperation = "lighten";
-    for (let i = 0; i < 24; i++) { const s = 64 + (i % 4) * 32; ctx.drawImage(halo, (i * 97) % 480 - 32, (i * 61) % 480 - 32, s, s); }
-    ctx.globalCompositeOperation = "multiply";
-    ctx.drawImage(halo, 0, 0, 512, 512);
-    ctx.globalCompositeOperation = "source-over";
-  };
+  const paint = () => drawLightMap(ctx, items, 1);
   for (let i = 0; i < 10; i++) paint();
   const one = [];
   for (let i = 0; i < 60; i++) { const t = now(); paint(); one.push(now() - t); }
   const batch = [];
   for (let b = 0; b < 10; b++) { const t = now(); for (let i = 0; i < 10; i++) paint(); batch.push((now() - t) / 10); }
   const forced = [];
-  for (let i = 0; i < 30; i++) { const t = now(); paint(); ctx.getImageData(0, 0, 1, 1); forced.push(now() - t); }
-  return { stand_in: "24 halos lighten + 1 multiply on a 512x512 canvas", per_call_ms: stats(one), batch_mean_ms: stats(batch), forced_by_readback_ms: stats(forced) };
+  for (let i = 0; i < 40; i++) { const t = now(); paint(); ctx.getImageData(0, 0, 1, 1); forced.push(now() - t); }
+  return { real: "drawLightMap, 24 halos + 8 rects + 4 vignettes on a 512x512 canvas", per_call_ms: stats(one), batch_mean_ms: stats(batch), forced_by_readback_ms: stats(forced) };
 }
 
 async function run() {
@@ -209,8 +201,18 @@ async function run() {
   await step("light_tile", measureLightTile);
   result.finished = new Date().toISOString();
   const strip = result.strip;
+  const light = result.light_tile;
+  // the stop rule reads every statistic that can run over: the means of the batches and the p95 (and the max of the batch) of the calls forced out by a readback
   result.verdict = strip
-    ? { strip_512_batch_mean_ms: strip.strip_512x512_batch_mean_ms.mean, strip_512_forced_median_ms: strip.strip_512x512_forced_by_readback_ms.median, strip_over_4_ms: strip.strip_512x512_batch_mean_ms.mean > 4 || strip.strip_512x512_forced_by_readback_ms.median > 4 }
+    ? {
+        strip_512_batch_mean_ms: strip.strip_512x512_batch_mean_ms.mean,
+        strip_512_forced_p95_ms: strip.strip_512x512_forced_by_readback_ms.p95,
+        dirty_rect_strip_batch_mean_ms: strip.interior_strip_512x464_dirty_rect_batch_mean_ms.mean,
+        dirty_rect_strip_forced_p95_ms: strip.interior_strip_512x464_dirty_rect_forced_by_readback_ms.p95,
+        light_tile_batch_mean_ms: light ? light.batch_mean_ms.mean : null,
+        light_tile_forced_p95_ms: light ? light.forced_by_readback_ms.p95 : null,
+        strip_over_4_ms: [strip.strip_512x512_batch_mean_ms.mean, strip.strip_512x512_forced_by_readback_ms.p95, strip.interior_strip_512x464_dirty_rect_batch_mean_ms.mean, strip.interior_strip_512x464_dirty_rect_forced_by_readback_ms.p95].some((v) => v > 4),
+      }
     : { strip_over_4_ms: null };
   return result;
 }

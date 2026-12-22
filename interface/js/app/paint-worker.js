@@ -9,12 +9,14 @@
 //   interior   { dress, plan }                                  the plan's interior, footprint-sized (`paintInteriorFresh`)
 //   occluders  { dress, plan }                                  the floor pieces a figure stands behind (`paintOccludersFresh`)
 //   facade     { w, seed, floors, lit, entranceX?, m?, dress }  `paintBuildingFacade`, already halved to the mip `m` (R3-M4)
-//   ground     { tx, ty, plan, decor, dress }                   `paintGroundTile`, 512 by 512 at 1:1
+//   ground     { tx, ty, plan, decor, dress, m? }               `paintGroundTile`, 512 by 512 at 1:1; with `m` 1/2 the tile is 1024 world px square, its four 512 tiles
+//                                                               halved (`halve`) into one 512 by 512 picture (3.1)
 //   low        { plan, decor, dress, m, rect }                  `paintCityLow`
 //
 // Light is not a job: light tiles are painted on the main thread (R2-M3).
 import { paintBuildingFacade } from "../office/art/city/facade.js";
 import { paintCityLow, paintGroundTile } from "../office/art/city/ground.js";
+import { halve } from "../office/art/city/mip.js";
 import { PixelBuf } from "../office/art/core/pixbuf.js";
 import { paintInteriorFresh, paintOccludersFresh } from "./dress.js";
 
@@ -30,12 +32,21 @@ const picture = ({ w, h, data }) => ({ w, h, data });
 /** The picture of nothing: what `occluders` answers beside its pieces. @type {() => Painted} */
 const empty = () => picture(new PixelBuf(0, 0));
 
+/** The 1/2 ground tile (1024 world px): its four 1:1 tiles, each halved, side by side. @param {any} job */
+function halfGround(job) {
+  const out = new PixelBuf(512, 512);
+  for (let dy = 0; dy < 2; dy++) {
+    for (let dx = 0; dx < 2; dx++) out.draw(halve(paintGroundTile({ tx: job.tx * 2 + dx, ty: job.ty * 2 + dy, plan: job.plan, decor: job.decor || [], dress: job.dress ?? null })), dx * 256, dy * 256);
+  }
+  return out;
+}
+
 /** @type {Record<string, (job: any) => Answer>} */
 const TABLE = {
   interior: (job) => picture(paintInteriorFresh(job.dress ?? null, job.plan)),
   occluders: (job) => ({ ...empty(), pieces: paintOccludersFresh(job.dress ?? null, job.plan).map((o) => ({ ...o, buf: picture(o.buf) })) }),
   facade: (job) => picture(paintBuildingFacade({ w: job.w, seed: job.seed, floors: job.floors, lit: job.lit || [], entranceX: job.entranceX, m: job.m ?? 1, dress: job.dress ?? null })),
-  ground: (job) => picture(paintGroundTile({ tx: job.tx, ty: job.ty, plan: job.plan, decor: job.decor || [], dress: job.dress ?? null })),
+  ground: (job) => (job.m === 0.5 ? picture(halfGround(job)) : picture(paintGroundTile({ tx: job.tx, ty: job.ty, plan: job.plan, decor: job.decor || [], dress: job.dress ?? null }))),
   low: (job) => picture(paintCityLow(job.plan, job.decor || [], job.dress ?? null, job.m, job.rect)),
 };
 

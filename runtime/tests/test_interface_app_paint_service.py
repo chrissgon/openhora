@@ -152,7 +152,7 @@ const warns = [];
 const svc = createPaintService({ ...stubs({ silent: true }), cores: 1, now: () => t, warn: (m) => warns.push(m) });
 const p = svc.paint(small(1), 0);
 await tick();
-t = SILENCE_MS - 1; svc.tick();
+for (t = 0; t < SILENCE_MS; t += 500) svc.tick();    // frames every 500 ms: no gap
 const before = { workers: svc.workers, warns: warns.length };
 t = SILENCE_MS; svc.tick();
 const after = { workers: svc.workers, warns: warns.length, terminated: made[0].terminated };
@@ -190,13 +190,25 @@ made[1].emit("error", {});      // the Worker that is idle fails: the other ends
 const after = { workers: pair.workers, inline: pair.inline, terminated: made.map((w) => w.terminated), warns: warns.length };
 const none = createPaintService({ worker: true, cores: 8, spawn: null });
 const noWorker = { workers: none.workers, inline: none.inline };
-const r = await none.paint(small(1));
-console.log(JSON.stringify({ two4, spread, one, before, after, noWorker, ok: r.data.byteLength > 0 }));
+const pn = none.paint(small(1));
+await tick();
+const ran = none.tick();
+const r = await pn;
+// a spawn that throws: one warning, inline and paced (m1)
+const w2 = [];
+const bad = createPaintService({ worker: true, cores: 8, spawn: () => { throw new Error("no"); }, warn: (m) => w2.push(m) });
+const pb = bad.paint(small(1));
+await tick();
+const notYet = bad.pending;
+bad.tick();
+const rb = await pb;
+console.log(JSON.stringify({ two4, spread, one, before, after, noWorker, ran, ok: r.data.byteLength > 0, bad: { warns: w2, inline: bad.inline, notYet, ok: rb.data.byteLength > 0 } }));
 """)
     assert out["two4"] == 2 and all(n > 0 for n in out["spread"]) and sum(out["spread"]) == 4, "two Workers share the jobs"
     assert out["one"] == {"workers": 1, "made": 1, "taken": 3}
     assert out["before"] == 2 and out["after"] == {"workers": 0, "inline": True, "terminated": [True, True], "warns": 1}
-    assert out["noWorker"] == {"workers": 0, "inline": True} and out["ok"]
+    assert out["noWorker"] == {"workers": 0, "inline": True} and out["ok"] and out["ran"] is True, "a page with no Worker is inline and paced by its frames"
+    assert out["bad"] == {"warns": ["painting moved to the page"], "inline": True, "notYet": 1, "ok": True}, "a Worker that cannot start is a failure: one warning, then paced inline"
 
 
 @needs_node
@@ -227,7 +239,7 @@ const direct = paintGroundTile({ tx: 0, ty: 0, plan: city, decor });
 const far = await wp.ground({ plan: city, decor, dress: null, tx: 9, ty: 9 });
 const facade = await wp.facade({ w: 768, seed: 5, floors: 2, lit: [0, 2], m: 0.5, dress: "christmas" });
 const facadeDirect = paintBuildingFacade({ w: 768, seed: 5, floors: 2, lit: [0, 2], m: 0.5, dress: "christmas" });
-const low = await wp.low({ plan: city, decor, dress: null, m: 0.25, rect: { x: -256, y: -256, w: 1024, h: 512 } });
+const low = await wp.low({ plan: city, decor, dress: null, m: 0.25, tx: 0, ty: 0 });
 const occ = await wp.occluders(null, plan);
 const k0 = wp.keys.tile(city, decor, null, 0, 0), k1 = wp.keys.tile(city, decor, null, 0, 0), k2 = wp.keys.tile(city, decor, "christmas", 0, 0), k3 = wp.keys.tile(city, decor, null, 1, 0, 0.5);
 // a plan with another project far from tile (0, 0) leaves its key alone; a change under the tile changes it
@@ -246,17 +258,17 @@ console.log(JSON.stringify({
   facadeSame: same(facade, facadeDirect), lowSize: [low.w, low.h],
   pieces: occ.pieces.length, pieceKeys: Object.keys(occ.pieces[0]).sort(), pieceBuf: occ.pieces[0].buf.w > 0,
   keys: [k0 === k1, k0 !== k2, k0 !== k3, k0 !== kw, f0 === fw, k0.split("|").length], evicted, left, freed: items.map((v) => Boolean(v.freed)),
-  ids: [wp.keys.facade({ dress: "x", id: "a", lit: [1, 2], w: 768, floors: 2, m: 0.5 }), wp.keys.interior(null, { key: "k" }), wp.keys.light(3, "ab", 1, 2)],
+  ids: [wp.keys.facade({ dress: "x", id: "a", lit: [2, 1], w: 768, floors: 2, m: 0.5 }), wp.keys.interior(null, { key: "k" }), wp.keys.light(3, "ab", 1, 2)],
 }));
 """)
     assert out["tileSame"], "a ground job given the slice of the city paints the tile the whole plan paints"
     assert out["tileSize"] == [512, 512] and out["farSize"] == [512, 512]
-    assert out["facadeSame"] and out["lowSize"] == [256, 128]
+    assert out["facadeSame"] and out["lowSize"] == [512, 512]
     assert out["pieces"] > 0 and out["pieceBuf"] and {"id", "ay", "x", "y", "buf"} <= set(out["pieceKeys"])
     assert out["keys"][:5] == [True] * 5, "the key follows the dress, the tile and the mip, changes with what is under the tile and ignores what is not"
     assert out["keys"][5] == 4
     assert out["evicted"] == 3 and out["left"] == ["k3", "k4", "k5"] and out["freed"] == [True, True, True, False, False, False], "the oldest not in view go first, and are freed"
-    assert out["ids"] == ["x|a|1,2|768|2|0.5", "plain|k", "3|ab|1,2"]
+    assert out["ids"] == ["x|a|||1,2|768|2|0.5", "plain|k", "3|ab|1,2"]
 
 
 def imports_of(path):
@@ -303,3 +315,192 @@ def test_the_service_names_the_worker_by_its_one_literal_and_keeps_no_timer_and_
     assert not re.search(r"\bnew\s+(?:Map|WeakMap|Set)\b(?!\s*\(\s*\))|\bnew\s+Map\b|\bWeakMap\b", worker.replace("new Set()", "")), "the Worker keeps no cache (R2-M2)"
     art = strip_js((APP / "city-art.js").read_text(encoding="utf-8"))
     assert not re.search(r"\bdocument\b|\bwindow\b|createElement", art), "city-art.js holds no document: the screen makes the canvases"
+
+
+@needs_node
+def test_cancelling_a_job_a_worker_took_keeps_the_worker_busy_until_it_answers_and_never_trips_the_silence(tmp_path):
+    out = run_node(tmp_path, HEAD + r"""
+// a serial Worker that takes 400 ms of the fake clock for each job, and counts what it holds
+let t = 0;
+const inbox = [];
+let maxHeld = 0, done = 0;
+class Serial extends StubWorker {
+  postMessage(message) {
+    const m = structuredClone(message);
+    inbox.push(m);
+    maxHeld = Math.max(maxHeld, inbox.length);
+    this.drainSoon();
+  }
+  drainSoon() {
+    if (this.busy) return;
+    this.busy = true;
+    const next = () => {
+      const m = inbox[0];
+      if (!m) { this.busy = false; return; }
+      this.finishAt = t + 400;
+      this.pendingMsg = m;
+    };
+    next();
+  }
+  // the fake clock reaches the job's end: answer it
+  advance() {
+    if (this.pendingMsg && t >= this.finishAt) {
+      const m = this.pendingMsg;
+      this.pendingMsg = null;
+      inbox.shift();
+      done++;
+      handle(m, (answer, transfer) => this.emit("message", structuredClone(answer, { transfer: transfer || [] })));
+      this.busy = false;
+      this.drainSoon();
+    }
+  }
+}
+const warns = [];
+const svc = createPaintService({ worker: true, cores: 2, now: () => t, spawn: () => new Serial(), warn: (m) => warns.push(m) });
+let last = null, taken = svc.paint(small(0), 0);
+for (let frame = 0; frame < 125; frame++) {          // 2 s of frames at 16 ms, each cancels the taken job and asks for a new one
+  t += 16;
+  made[0].advance();
+  svc.cancel(taken.id);
+  taken = svc.paint(small(frame + 1), 0);
+  svc.tick();
+}
+last = taken;
+for (let frame = 0; frame < 1000 && svc.busy; frame++) { t += 16; made[0].advance(); svc.tick(); await tick(); }
+const r = await last;
+console.log(JSON.stringify({ maxHeld, warns, inline: svc.inline, workers: svc.workers, lastOk: r !== null && r.data.byteLength > 0, busy: svc.busy }));
+""")
+    assert out["maxHeld"] == 1, "a Worker never holds more than one job, however many are cancelled"
+    assert out["warns"] == [] and out["inline"] is False and out["workers"] == 1
+    assert out["lastOk"] and out["busy"] is False
+
+
+@needs_node
+def test_the_silence_counts_only_while_frames_run(tmp_path):
+    out = run_node(tmp_path, HEAD + r"""
+let t = 0;
+const warns = [];
+const svc = createPaintService({ ...stubs({ silent: true }), cores: 1, now: () => t, warn: (m) => warns.push(m) });
+const p = svc.paint(small(1));
+svc.tick();
+t += 16; svc.tick();
+t += 60000;                    // the page is frozen: no frame, and the Worker is frozen with it
+svc.tick();                    // the first frame after the thaw
+const afterThaw = { warns: warns.length, workers: svc.workers, busy: svc.busy };
+let ticks = 0;
+for (let i = 0; i < 300; i++) { t += 16; svc.tick(); ticks++; }          // 4.8 s of frames: still within 10 s
+const within = { warns: warns.length, workers: svc.workers };
+for (let i = 0; i < 400; i++) { t += 16; svc.tick(); }                   // past 10 s of frames: now a failure
+const past = { warns: warns.length, workers: svc.workers };
+// a Worker that was idle a long time: the silence starts with the job, not with the old frames
+let u = 0;
+const idle = createPaintService({ ...stubs({ silent: true }), cores: 1, now: () => u, warn: () => {} });
+idle.tick(); u += 16; idle.tick(); u += 3600000;
+idle.paint(small(2)); u += 16; idle.tick(); u += 5000; idle.tick();
+console.log(JSON.stringify({ afterThaw, within, past, idleWorkers: idle.workers }));
+""")
+    assert out["afterThaw"] == {"warns": 0, "workers": 1, "busy": True}, "a page that was frozen for a minute does not fail its Worker on the first frame"
+    assert out["within"] == {"warns": 0, "workers": 1}
+    assert out["past"] == {"warns": 1, "workers": 0}, "10 s of frames with no answer is a failure"
+    assert out["idleWorkers"] == 1
+
+
+@needs_node
+def test_a_job_that_cannot_be_cloned_fails_alone_and_a_failed_import_rejects_every_pending_job(tmp_path):
+    out = run_node(tmp_path, HEAD + r"""
+class Strict extends StubWorker {
+  postMessage(message) { structuredClone(message); super.postMessage(message); }
+}
+const svc = createPaintService({ worker: true, cores: 2, spawn: () => new Strict() });
+const bad = svc.paint({ kind: "facade", w: 768, seed: 1, floors: 1, lit: [], m: 1 / 16, dress: () => 1 });
+const good = svc.paint(small(2));
+let badError = null;
+try { await bad; } catch (e) { badError = e.name; }
+const g = await good;
+console.log(JSON.stringify({ badError, goodOk: g.data.byteLength > 0, workers: svc.workers, inline: svc.inline }));
+""")
+    assert out["badError"] == "DataCloneError" and out["goodOk"] and out["workers"] == 1 and out["inline"] is False, "one job that cannot be sent never moves the page inline"
+
+
+@needs_node
+def test_the_tile_keys_read_the_window_of_their_mip_and_the_slice_matches_the_full_plan_over_many_tiles(tmp_path):
+    out = run_node(tmp_path, HEAD + r"""
+import { chunksOf } from "@JS@/office/world-lod.js";
+const svc = createPaintService({ worker: false });
+const wp = worldPainter(svc);
+const six = cityPlan(Array.from({ length: 6 }, (_, i) => ({ id: "p" + i, cols: 3 })));
+const seven = cityPlan(Array.from({ length: 7 }, (_, i) => ({ id: "p" + i, cols: 3 })));
+const d6 = cityDecor(six, null), d7 = cityDecor(seven, null);
+const view = { x0: six.extent.x, y0: six.extent.y, x1: six.extent.x + six.extent.w, y1: six.extent.y + six.extent.h };
+const result = {};
+for (const m of [0.5, 0.25, 0.0625]) {
+  const side = 512 / m;
+  const tiles = chunksOf(view, m, 1, 1).tiles.slice(0, 400);
+  let changedInside = 0, stale = 0, equalKeys = 0, n = 0;
+  const paintOf = async (plan, d, c) => (m === 0.5 ? await wp.ground({ plan, decor: d, tx: c.tx, ty: c.ty, m }) : await wp.low({ plan, decor: d, tx: c.tx, ty: c.ty, m }));
+  const eq = (x, y) => x.w === y.w && x.h === y.h && Buffer.compare(Buffer.from(x.data), Buffer.from(y.data)) === 0;
+  for (const c of tiles.slice(0, 14)) {
+    const a = wp.keys.tile(six, d6, null, c.tx, c.ty, m), b = wp.keys.tile(seven, d7, null, c.tx, c.ty, m);
+    n++;
+    if (a !== b) { changedInside++; continue; }
+    equalKeys++;
+    // a tile whose key did not change must paint the same pixels: the key reads the window the job paints
+    if (!eq(await paintOf(six, d6, c), await paintOf(seven, d7, c))) stale++;
+  }
+  result[m] = { n, changedInside, equalKeys, stale };
+}
+// the slice paints what the whole plan paints: every tile of the city at 1:1, the edges and a tile off the plan, and the low tiles at 1/4
+const same = (a, b) => a.w === b.w && a.h === b.h && Buffer.compare(Buffer.from(a.data), Buffer.from(b.data)) === 0;
+const ex = six.extent;
+let tilesChecked = 0, tilesBad = 0;
+for (let ty = Math.floor(ex.y / 512) - 1; ty <= Math.floor((ex.y + ex.h) / 512) + 1; ty++) {
+  for (let tx = Math.floor(ex.x / 512) - 1; tx <= Math.floor((ex.x + ex.w) / 512) + 1; tx++) {
+    const a = await wp.ground({ plan: six, decor: d6, tx, ty });
+    const b = paintGroundTile({ tx, ty, plan: six, decor: d6 });
+    tilesChecked++;
+    if (!same(a, b)) tilesBad++;
+  }
+}
+const { paintCityLow } = await import("@JS@/office/art/city/ground.js");
+let lowBad = 0, lowN = 0;
+for (const [tx, ty] of [[-1, -1], [0, 0], [1, 0], [0, 1], [-2, 0]]) {
+  const a = await wp.low({ plan: six, decor: d6, tx, ty, m: 0.25 });
+  const b = paintCityLow(six, d6, null, 0.25, { x: tx * 2048, y: ty * 2048, w: 2048, h: 2048 });
+  lowN++;
+  if (!same(a, b)) lowBad++;
+}
+// the 1/2 ground tile is the halved 1:1 tiles
+import { halve } from "@JS@/office/art/city/mip.js";
+const h = await wp.ground({ plan: six, decor: d6, tx: 0, ty: 0, m: 0.5 });
+const q = halve(paintGroundTile({ tx: 1, ty: 1, plan: six, decor: d6 }));
+const half = [h.w, h.h, Array.from(h.data.slice(((256) * 512 + 256) * 4, ((256) * 512 + 256) * 4 + 4)).join() === Array.from(q.data.slice(0, 4)).join()];
+let tooLow = null;
+try { wp.ground({ plan: six, decor: d6, tx: 0, ty: 0, m: 0.25 }); } catch (e) { tooLow = e.message.length > 0; }
+console.log(JSON.stringify({ result, tilesChecked, tilesBad, lowN, lowBad, half, tooLow, fall: [typeof wp.fallbacks.lawn(null), /^#|^rgb/.test(wp.fallbacks.lawn(null)), /^#/.test(wp.fallbacks.wall(7))] }));
+""")
+    for m, r in out["result"].items():
+        assert r["n"] > 4 and r["changedInside"] > 0 and r["equalKeys"] > 0, (m, r)
+        assert r["stale"] == 0, f"a tile that keeps its key paints the same pixels, at m={m}: {r}"
+    assert out["tilesChecked"] > 30 and out["tilesBad"] == 0, "every tile of the city and its edges is the full plan's tile"
+    assert out["lowN"] == 5 and out["lowBad"] == 0
+    assert out["half"] == [512, 512, True], "the 1/2 ground tile is its four 1:1 tiles halved"
+    assert out["tooLow"] is True
+    assert out["fall"] == ["string", True, True], "the flat colours of an unpainted lawn and wall"
+
+
+@needs_node
+def test_the_worker_interior_is_the_cached_interior_and_the_keys_agree_with_cw3(tmp_path):
+    out = run_node(tmp_path, HEAD + r"""
+import { paintPlan, occludersOf } from "@JS@/app/dress.js";
+const svc = createPaintService({ worker: false });
+const wp = worldPainter(svc);
+const viaJob = await svc.paint({ kind: "interior", dress: "christmas", plan });
+const cached = paintPlan.interior("christmas", plan);
+const same = viaJob.w === cached.w && viaJob.h === cached.h && Buffer.compare(Buffer.from(viaJob.data), Buffer.from(cached.data)) === 0;
+const occ = await svc.paint({ kind: "occluders", dress: "christmas", plan });
+const list = occludersOf("christmas", plan);
+console.log(JSON.stringify({ same, pieces: [occ.pieces.length, list.length], ids: occ.pieces.map((p) => p.id).join() === list.map((p) => p.id).join(), key: wp.keys.interior("christmas", plan) === `christmas|${plan.key}`, busy: svc.busy }));
+""")
+    assert out["same"], "the Worker's interior bytes are the cached interior's"
+    assert out["pieces"][0] == out["pieces"][1] and out["ids"]
+    assert out["key"] and out["busy"] is False
