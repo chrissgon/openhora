@@ -1,0 +1,90 @@
+# Handoff: finishing CITY-LOOK without the supervisor
+
+Written 2026-12-22 for a cloud session. The integration branch is `feat/interface-live`; its head when this was written is the merge of CL2a (`3d7e5e31`), followed by the commit that adds this folder. Read in this order: this file, `CITY-LOOK.md` (start with "Amendments as built", then the spec), `DECISIONS.md`.
+
+## Done (merges into `feat/interface-live`, newest first)
+
+| Commit | What |
+|---|---|
+| `3d7e5e31` | CL2a: plan v2 (one project per block in row pairs, park and garden fill all around, bounded extent and home), the Worker paints slices with no decor, deep links follow an agent once its building mounts |
+| `831442ef` | merge of the ground-isolation fix into CL2a |
+| `4f53d120` | CLP1-fix: `.wb-scr-02-ground` has `isolation: isolate`, so buildings paint over the ground again |
+| `f26c6203` | CL-P1: zoom without stutter (exact mips, destination-first tiles with stale jobs cancelled, half tiles from kept 1:1 tiles, a tile budget, pooled canvases and bitmap uploads, the wheel keeps its speed); time to sharp 7.7 s to 0.55 s on a wheel step |
+| `ab5f8c83` | CL3: the facade, option A2 (chosen by the maintainer) |
+| `799f9c49` | merge of `feat/interface-live` (CL1) into the CL3 branch |
+| `e00a023d` | CL1: city pieces at Habblaud's sizes, no-overlap placer with owned keep-outs, lamp light at the lamp's head |
+| `e662f652` | CW5b: the phone in the world, tour finders scoped, edge labels, 22 guide pictures regenerated |
+| `b51c7fd8` | CW5a: one desk mount for the world, routes and camera in sync, deep links, follow |
+| `d149071f` | CW4: one world with semantic zoom |
+| `4aeae861` | SUITE-FIX |
+| `92714366` | CW2b: paint Worker and paint service, the measure page |
+| `55b8a611` | CW3: `createInterior` split out of the building screen |
+| `9f095d73` | CW2a: the city's art, roof deck, street, garden lots, plaza |
+
+Earlier work (the API batches, WP packages, ART-CITY, GUIDE-PICS, TOUR-STEPS, CW1) is merged below these; `git log --oneline --merges` lists it.
+
+## What remains, in order
+
+1. **CL2b** (spec 15 "CL2b", sections 3.3, 3.4 gardens and square, 3.5, 5.3): the five park templates, gardens with different lawns and ponds with fixed shapes, the square, the gallery stops `park-templates`, `gardens-square` and `ponds` shown before the goldens. It also owns "the two gardens of every block differ", moved from CL2a, and replaces the interim plain lawns and the interim garden edge hedges.
+2. **CL4 and CL-P2** (CL4: camera, levels and the never-outside rule, spec 2.3, 6, 7.1, 8.2, 12, 13; CL-P2: hold the level and rescale interiors, F5 to F7, rows Z12 and Z13). CL4 lands right after CL2a's merge in practice, so it may run in parallel with CL2b when their files are disjoint (W2-62); it must merge before anything leaves `feat/interface-live` (W2-67). CL4 also anchors labels at `buildingBox` (the CL3 review's m6) and adds the winter yard fallback colour (`fallbacks.yard()` from the grass op). CL-P2 is built with CL4 or right after it. Done when `checks.py --check insets` and `--check no-outside` exit 0 and, for CL-P2, the driver on CL4's levels meets the CL-P2 targets of spec 7.2, including the retina overview, or the recorded choice.
+3. **CL5** (building marks, spec 9): brackets on hover, the box from `buildingBox`; `checks.py --check bmark-inside` exits 0 and the two frames go in the pull request.
+4. **CW6** (CITY-WORLD step 6, last): cleanup of the old city painter, `paintFacade` and `facadeHeight` leftovers, facade lit bays from room lights, strip uploads and a frame check. Its frame-time rows change as spec 15 says: (b) "desk at 1/2, dragging", (e) "phone at the overview (1/4) and at 1/2", (f) "the first overview of a 20-project city", plus a row "a light tile over the densest block". The CITY-WORLD spec is not in the repository; take the cleanup list from the spec text and from `git grep` for the names above.
+5. **Doc amendments** in the private docs repository (spec section 14, plus the CITY-WORLD ones): written as local commits for the maintainer to push; never pushed from a session.
+6. **Final pull request** from `feat/interface-live` into `main`, last: regenerate the guide pictures last, list every decision of `DECISIONS.md`, list the open items below, and wait for the maintainer's yes before any merge.
+
+## Merge conditions that must not be forgotten
+
+- **W2-67:** CL2a's interim misses (72 MB, 146 jobs at the 1/16 fit; targets 40 MB and 60 jobs) are accepted on the integration branch only. CL4 re-measures both at its new lowest level (1/2, desk) before anything leaves `feat/interface-live`. Report the table in CL4's merge.
+- **W2-65:** desk dpr 2 cold burst-out was 1825 ms median, 3024 ms worst, against a cached target of 1000. CL4's new lowest level removes most of that path; re-measure after CL4 and record the figure.
+- **W2-62:** a missed cold-overview target is decided when measured; rescaling a target by 30% when the re-measured "before" differs is accepted.
+- The page after CL2a is an interim: do not present it as the look until CL2b.
+- Targets and the harness: spec 7.2 and 7.3. Report both "view sharp" and "sharp, ring included" (W2-66).
+
+## The pipeline each package follows
+
+1. Read the spec: the package's own section in 15, the sections it names, and the "Amendments as built". The code wins where the amendments say so.
+2. Build on a branch `app/<ID>` cut from `feat/interface-live`, in its own worktree (`git worktree add -b app/<ID> <path> feat/interface-live`). Touch only the files the spec gives the package. Declare any deviation in the commit body.
+3. An independent code review by a fresh agent against the code (not against your account of it): it runs the tests, the demo and the harness, and returns blockers, majors and minors. A re-reading by the builder is not a review.
+4. Fix the findings. Debate a finding with the reviewer when you disagree, and record accepted deviations in `DECISIONS.md` as the next `W2-n`.
+5. Merge into `feat/interface-live` with `git merge --no-ff app/<ID>` (a merge commit, message `Merge <ID> (<what>) into feat/interface-live`), after the tests below pass on the merged tree. Update `CITY-LOOK.md`'s "Amendments as built" in the same merge.
+
+## Test commands
+
+Run from the worktree root. Prefix validate, test and commit commands with `WB_BASE_REF=github/main`.
+
+```
+python3 scripts/typecheck_interface.py
+python3 scripts/validate.py
+python3 scripts/test_slots.py -- uv run --with pytest==9.1.1 --with pytest-xdist==3.8.0 pytest -q -n "$(python3 scripts/test_slots.py --workers)" runtime/tests scripts/tests -k "interface or office_page or paint_measure"
+```
+
+- The shorter form `pytest -q -n auto runtime/tests scripts/tests -k "interface or office_page or paint_measure"` is the whole interface selection; run it before every merge. CI's own selection is `python3 scripts/select_tests.py --base origin/feat/interface-live`.
+- A Node-based test that times out at 90 s under load is rerun alone before it is called a failure. Known flaky only under load: `test_router_question_phone.py`, `test_router_question_stale.py`, `test_messaging_typing.py`.
+- `scripts/paint_measure/checks.py` checks `half-tile` and `bitmap-upload` must pass; CL4 adds `insets` and `no-outside`, CL5 adds `bmark-inside`. `scripts/paint_measure/measure.py` is the performance driver (see `scripts/paint_measure/README.md`); run it for CL4, CL-P2 and CW6 and put the table in the pull request.
+- `python3 scripts/architecture_tables.py --write` is never run by a package.
+
+## Screenshots and browsers
+
+Playwright is `playwright==1.63.0` only, with its pinned headless shell, never the system Chrome and never an unpinned `uv run --with playwright` (the incident in `DECISIONS.md`). Start every server and browser from a context manager and stop it. Wait on a process by PID or by file with a timeout, never `until ! pgrep -f <pattern>` (it matches itself and runs forever).
+
+## Rules
+
+- No download from an unpinned source. A package that needs a download stops and asks.
+- Never merge into `main`. The final pull request records every decision and needs the maintainer's yes.
+- Never push the private docs repository, never stash, never `--no-verify`, never change git config.
+- Commits end with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`; the hook runs in the foreground (allow up to 30 minutes).
+- Files are English only; the validator rejects Portuguese diacritics. Use fictional names in fixtures.
+- Decide by recommendation only where the maintainer is absent and the decision is reversible; log each as the next `W2-n`. Stop and ask for: migration numbering (Q-14, Q-15), a look the maintainer has not seen that he asked to see first, anything touching `main`.
+
+## Open items to carry into the pull request
+
+- The "decisions open to the maintainer" of W2-20 (the clamp includes the street; wheel, pinch and arrows end a follow; FLOW-3's missing keys) and the ACCORDION gap (a project filter does not pick that project).
+- Lamp, tree, pine and hedge are the kit's own pictures at Habblaud's exact boxes; only bench and parasol are Habblaud's pictures (W2-63).
+- Unfixed minors named in "Amendments as built": the winter yard fallback, labels above the yard until CL4, the twin list's avatars redrawn while moving, Z9's stylesheet assertion, the cut lamp pool not shown in the gallery (m10, accepted).
+- Report to the maintainer: the Playwright incident; Safari was not measured by a person (W2-50).
+
+## What stays with the maintainer
+
+- A real Safari measure at the screen (open Safari on the served measure page), before the main pull request.
+- Pushes to the private docs repository.
+- The yes on the final pull request, and any decision listed as "open for the maintainer" in `DECISIONS.md`.
