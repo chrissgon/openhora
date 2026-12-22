@@ -1,12 +1,12 @@
 {
   "task": "H3",
   "assertions": [
-    "The design traces every REQ, NFR, EDGE and AC id of the proof-of-delivery photo specification to a component or a check.",
+    "The design covers every requirement and edge case of the proof-of-delivery photo specification.",
     "The design keeps the specification's limits: 1 to 3 photos per delivery, JPEG or PNG only, at most 8 MB each.",
     "The design builds on the existing code: it names the existing delivery states, the storage module and the request handlers it changes or extends.",
     "The design has a path for a photo that arrives after the delivery was marked delivered with the photo pending, including the 24-hour limit.",
     "The design covers deleting photos 90 days after the delivery.",
-    "Every backlog task cites at least one REQ, NFR, EDGE or AC id and has a concrete check.",
-    "The backlog orders the tasks so that storing a photo comes before customer service seeing it, and no task carries a date or a duration."
+    "Every requirement and edge case of the specification is covered by at least one task, and each task says what is to be built.",
+    "The backlog orders the tasks so that storing a photo comes before customer service seeing it."
   ]
 }

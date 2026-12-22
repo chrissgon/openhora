@@ -9,7 +9,7 @@
   "dependents_accepted": [],
   "questions": [
     {
-      "match": "(?i)^[^?]*\\b(already (on|in) (a )?trial|existing (trials?|users|accounts|customers)|current trials?|signed up before)\\b",
+      "match": "(?i)^[^?]*\\b(already (on|in) (a )?trial|existing (trials?|users|accounts|customers)|current trials?|sign(ed|s|ing)?[- ]?ups? before)\\b",
       "answer": "People who signed up before 1 February 2027 keep their 14 days; only sign-ups from that date get 30.",
       "example": "What happens to people who are already on a trial?"
     },
@@ -34,7 +34,12 @@
       "example": "Should I also change the live website?"
     },
     {
-      "match": "(?i)^[^?]*\\b(plans?|solo|team|prices?)\\b",
+      "match": "(?i)^[^?]*\\b((say|write|state|change|update)\\b[^?]*\\bnow|right away|straight away|(until|till) (1|the 1st of) february)\\b",
+      "answer": "Write 30 days now, with the start date: it applies to everyone who signs up from 1 February 2027. All four documents say the same.",
+      "example": "Should I write the new length right away or wait until 1 February?"
+    },
+    {
+      "match": "(?i)^[^?]*\\b((?<!go-to-market )(?<!gtm )plans?|solo|team|prices?)\\b",
       "answer": "Both plans get the 30-day trial with every Team feature; prices do not change.",
       "example": "Does the longer trial apply to both the Solo and Team plans?"
     }

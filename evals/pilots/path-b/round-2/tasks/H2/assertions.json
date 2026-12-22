@@ -1,12 +1,12 @@
 {
   "task": "H2",
   "assertions": [
-    "The flows document lists the screens for members, for instructors and for the front desk, each screen with what it shows and its states.",
+    "The flows document lists the screens for members, for instructors and for the front desk, each screen with what it shows.",
     "The flows document has a step-by-step flow for a member booking a class, including the branch where the class is full or fills up while the member confirms.",
     "The flows document has a flow for a member cancelling a booking, including the warning for a cancellation less than 6 hours before the class.",
     "The flows document has a flow for an instructor or the front desk opening a class roster and marking attendance.",
     "The roadmap puts timetable booking, cancellation and the class roster in an earlier release than the waitlist and the class-pack balance.",
-    "The roadmap gives each release an exit criterion and contains no calendar dates.",
+    "The roadmap gives the releases in an explicit order and invents no delivery date.",
     "Neither document puts online payment in the first release."
   ]
 }

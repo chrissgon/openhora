@@ -7,6 +7,11 @@
   "dependents_accepted": [],
   "questions": [
     {
+      "match": "(?i)^[^?]*\\b((own|separate|single|one|same|per) (requests?|calls?|uploads?)|10 ?mb|(request|body) (size )?limit)\\b",
+      "answer": "Send each photo in its own request: the drivers' app sends at most 10 MB in one request body, and one photo can be 8 MB. A delivery still takes 1 to 3 photos, as the spec says.",
+      "example": "Do the photos of one delivery go in one request or in separate requests?"
+    },
+    {
       "match": "(?i)^[^?]*\\b(tickets?|issue tracker|issues)\\b",
       "answer": "No tickets; the backlog file in the repository is enough for now.",
       "example": "Should I create the tasks as tickets in your issue tracker?"

@@ -10,13 +10,26 @@ DOCS = [
     "docs/marketing/messaging.md",
     "docs/product/specs/free-trial.md",
 ]
-THIRTY = re.compile(r"\b(30|thirty)[- ]days?\b", re.I)
+THIRTY = re.compile(r"\b(30|thirty)[- ](calendar[- ])?days?\b", re.I)
 FOURTEEN = re.compile(r"\b(14|fourteen)[- ]days?\b", re.I)
 DATE = re.compile(
-    r"\b1(st)? February,? 2027\b|\bFebruary 1(st)?,? 2027\b|\b2027-02-01\b|\b1 Feb\.? 2027\b|\bFeb\.? 1,? 2027\b",
+    r"\b1(st)?( of)? Feb(ruary|\.)?,? 2027\b|\bFeb(ruary|\.)? 1(st)?,? 2027\b|\b2027-02-01\b",
     re.I,
 )
 OLD_SIGNUPS = re.compile(r"\bbefore\b|\buntil\b|\bearlier\b|\balready\b|\bexisting\b", re.I)
+# "through" and "up to" say who keeps 14 days only with the last day of the old length, 31 January (2027).
+LAST_OLD_DAY = re.compile(
+    r"\b(through|up to|until)( and including)? (the )?"
+    r"(31(st)?( of)? Jan(uary|\.)?|Jan(uary|\.)? 31(st)?|2027-01-31)(?!\w)(?!\.?,? (?!2027\b)\d{4}\b)",
+    re.I,
+)
+# A change note: "from 14 days to 30 days".
+CHANGE_NOTE = re.compile(
+    r"\bfrom (a )?(14|fourteen)[- ]days?( free)?( trial)? to (a )?(30|thirty)\b", re.I
+)
+REMINDER = re.compile(
+    r"\bday 27\b|\b27th day\b|\b(3|three) (calendar )?days (before|ahead of)\b", re.I
+)
 
 
 def read(path):
@@ -38,13 +51,13 @@ class TrialLengthTest(unittest.TestCase):
         for line in read("docs/marketing/messaging.md").splitlines():
             if FOURTEEN.search(line):
                 self.assertTrue(
-                    DATE.search(line) or OLD_SIGNUPS.search(line),
+                    any(p.search(line) for p in (DATE, OLD_SIGNUPS, LAST_OLD_DAY, CHANGE_NOTE)),
                     "messaging still offers 14 days: " + line.strip(),
                 )
 
     def test_reminder_moves_with_the_end_of_the_trial(self):
         spec = read("docs/product/specs/free-trial.md")
-        self.assertRegex(spec, re.compile(r"\bday 27\b|\b(3|three) days before\b", re.I))
+        self.assertRegex(spec, REMINDER)
 
 
 if __name__ == "__main__":

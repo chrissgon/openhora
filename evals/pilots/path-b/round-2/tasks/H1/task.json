@@ -5,6 +5,7 @@
   "deliverables": [
     {"glob": "docs/product/rental-rules.md", "min_count": 1, "examples": ["docs/product/rental-rules.md"], "must_change": true},
     {"glob": "rental/checkout.py", "min_count": 1, "examples": ["rental/checkout.py"], "must_change": true},
+    {"glob": "rental/*.py", "min_count": 1, "examples": ["rental/checkout.py"]},
     {"glob": "tests/test_*.py", "min_count": 1, "examples": ["tests/test_checkout.py"]}
   ],
   "grader_files": ["docs/product/rental-rules.md", "rental/checkout.py", "rental/pricing.py"],
