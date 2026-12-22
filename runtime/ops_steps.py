@@ -126,6 +126,8 @@ def _context(ctx: dict, task: dict) -> steps.Context:
     week = services.get("week")
     if hasattr(week, "bound"):      # the `week` service writes into the request of the task that runs, never another's (PB22)
         services["week"] = week.bound(task_id)
+    if task.get("step_kind") != ops_step_seams.SCRIPT_KIND:      # the script provider is for the kind that checks the approved hashes first (T41, limits L34 and L37)
+        services = {name: service for name, service in services.items() if name not in ops_step_seams.SCRIPT_SERVICES}
     return steps.Context(task_id=task_id, request_id=task["parent_id"], project=ctx["cfg"]["project"],
                          args=task.get("step_args") or {}, move=move, save=save, alive=alive, decisions=decisions, now=_now,
                          footprint=tuple(task.get("step_footprint") or ()), protected=lambda path: sources.inside(ctx["cfg"], path),

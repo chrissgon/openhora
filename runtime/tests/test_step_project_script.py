@@ -1,6 +1,6 @@
 """Tests of the step kind `project-script` (package P9): its arguments, the files it reads and refuses, the steps on the engine against a
-stand-in provider of script:project (runtime/tests/script_fixture.py: a real process started by providers/resolve.py with the minimum
-environment, running no container), the version it makes of a source, and the rule that the dispatcher never starts it. The container
+stand-in provider of script:project (runtime/tests/script_fixture.py: in this process in place of the engine's two services, and, for the
+tests on `process_world`, a real process started by providers/resolve.py with the minimum environment; it runs no container), the version it makes of a source, and the rule that the dispatcher never starts it. The container
 itself, the proxy and the image are tested in providers/script/tests/. Offline; invented names only.
 
 Run: uv run --with pytest==9.1.1 pytest runtime/tests/test_step_project_script.py
@@ -365,6 +365,7 @@ def test_a_lock_file_is_built_once_by_the_provider_and_the_run_uses_its_image(wo
     assert deps["verb"] == "deps" and deps["flags"]["--lock-sha256"] == hashlib.sha256(lock.encode()).hexdigest()
     assert deps["flags"]["--lock"].startswith(os.path.join(ctx_of(world)["cfg"]["data_dir"], "sources-staging"))
     assert running["verb"] == "run" and running["flags"]["--image"] == "sha256:" + "d" * 64
+    assert fx.timeouts(world["tree"]) == [["deps", 900], ["run", 300]]
     assert task(world, made["task"])["step_state"]["steps"]["deps"]["result"] == {"deps": "built", "image": "sha256:" + "d" * 64}
 
 
@@ -491,6 +492,23 @@ def test_a_context_without_the_script_service_fails_and_starts_no_process(proces
     out = run(world, made)
     assert out["ok"] is False and out["failed"] == "run" and out["code"] == "step_output_invalid"      # the engine's word for a KeyError of a kind
     assert calls(world) == []                                         # the stand-in process is installed, and nothing started it
+
+
+def test_the_import_of_the_result_is_given_the_evidence_folder_of_the_service(world, monkeypatch):
+    seen, real, real_import = [], ops_step_seams.services, sources.import_version
+    folder = str(world["tree"].parent / "the-evidence-folder")
+    monkeypatch.setattr(ops_step_seams, "services", lambda ctx: {**real(ctx), "evidence_base": lambda: folder})
+    monkeypatch.setattr(sources, "import_version", lambda *a, **kw: seen.append(kw["evidence_base"]) or real_import(*a, **kw))
+    assert run(world, add(world))["ok"] is True and seen == [folder]
+
+
+def test_only_a_task_of_this_kind_is_handed_the_services_that_start_the_script_provider(world):
+    ctx, row = ctx_of(world), task(world, add(world)["task"])
+    assert set(ops_step_seams.SCRIPT_SERVICES) == {"script_call", "deps"} and ops_step_seams.SCRIPT_KIND == kind.KIND.name
+    everything = set(ops_step_seams.services(ctx))
+    assert set(ops_steps._context(ctx, row).services) == everything
+    for other in sorted(set(steps.load_builtin()) - {kind.KIND.name}) + [None]:
+        assert set(ops_steps._context(ctx, {**row, "step_kind": other}).services) == everything - {"script_call", "deps"}, other
 
 
 def test_a_flow_task_after_a_project_script_receives_the_source_the_script_makes():

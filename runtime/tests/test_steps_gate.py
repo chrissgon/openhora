@@ -361,6 +361,18 @@ def test_the_project_script_kind_reaches_a_closed_set_of_names_of_the_sources_mo
     assert not [a for n in ast.walk(tree) if isinstance(n, ast.Import) for a in n.names if a.name == "sources" and a.asname], "no `import sources as`"
 
 
+def names_a_script_service(source):
+    """The names of the two services of the script provider that a step module's text holds as a string."""
+    import ast
+    return {n.value for n in ast.walk(ast.parse(source)) if isinstance(n, ast.Constant) and n.value in ("script_call", "deps")}
+
+
+def test_no_step_module_but_the_project_scripts_names_the_services_that_start_the_script_provider():
+    found = {p.name for p in STEP_MODULES if names_a_script_service(p.read_text(encoding="utf-8"))}
+    assert found == {"step_project_script.py"}
+    assert names_a_script_service('def run(ctx, state):\n    return ctx.services["script_call"](["--script", "/x"], 300)\n') == {"script_call"}
+
+
 def test_the_script_services_a_step_kind_is_given_start_one_verb_each_in_the_minimum_environment(tmp_path, monkeypatch):
     import inspect
     seam = st.load("ops_step_seams")

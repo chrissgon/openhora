@@ -136,8 +136,20 @@ def write(project: Path, rel: str, text: str) -> str:
 def services(tree: Path) -> dict:
     """`script_call` and `deps` of the step engine's services, answered in this process by `answer`."""
     folder = str(tree / "providers" / "script")
-    return {"script_call": lambda args, timeout: answer(folder, "run", args, os.environ),
-            "deps": lambda args, timeout: answer(folder, "deps", args, os.environ)}
+
+    def service(verb):
+        def call(args, timeout):
+            with open(os.path.join(folder, "timeouts.jsonl"), "a", encoding="utf-8") as log:
+                log.write(json.dumps([verb, timeout]) + "\n")
+            return answer(folder, verb, args, os.environ)
+        return call
+
+    return {"script_call": service("run"), "deps": service("deps")}
+
+
+def timeouts(tree: Path) -> list:
+    """[verb, the timeout the kind passed] of each call of the two services, in order."""
+    return [json.loads(line) for line in (tree / "providers" / "script" / "timeouts.jsonl").read_text().splitlines()]
 
 
 def replace(monkeypatch, seams, tree: Path) -> None:

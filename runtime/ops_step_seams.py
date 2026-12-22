@@ -64,7 +64,8 @@ module builds those services, once, for the process that runs the task (runtime/
                    through the resolver with the minimum environment. It takes no verb and no argument, so it cannot start `pin-raise`, `build`, `fetch` or
                    `measure`; the one verb is a literal of this module, and it downloads nothing and writes no pin
   script_call      function(args, timeout) (package P9): the verb `run` of the provider of script:project, which runs a staged script in its sandbox, through the
-                   resolver of the project's workbench, with the minimum environment and no secret. It takes no verb, so it cannot start `build` or `reap`
+                   resolver of the project's workbench, with the minimum environment and no secret. It takes no verb, so it cannot start `build` or `reap`.
+                   This one and `deps` are handed to a task of the kind `project-script` alone, which checks the approved hashes before it calls them
   deps             function(args, timeout): the same for the verb `deps` alone, which builds the dependencies of a hashed lock file
   evidence_base    function(): the local evidence folder (limit L22), asked of the sources operations when it is called
 
@@ -76,7 +77,6 @@ Standard library only. Runs on Python 3.9.
 """
 from __future__ import annotations
 
-import hashlib
 import json
 import os
 import re
@@ -120,6 +120,7 @@ import ops_step_posts, ops_step_week, ops_step_decision, ops_step_handover, hand
 
 READ_VERBS = ("read", "stat", "table-read", "rows-state")      # the only verbs of the documents provider a step kind can reach
 SCRIPT_CLASS = "script:project"
+SCRIPT_KIND, SCRIPT_SERVICES = "project-script", ("script_call", "deps")      # the one kind whose task is handed these two services (runtime/ops_steps.py drops them for any other)
 SCRIPT_CALL_MARGIN = 180                     # seconds beyond the container's limit that the provider's own set-up and clean-up may take
 OUTBOX_CLASS = "sender:email"
 OUTBOX_TIMEOUT = 120
