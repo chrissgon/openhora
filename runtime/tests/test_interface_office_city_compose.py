@@ -753,3 +753,23 @@ for (const [key, c] of cases) {
 console.log(JSON.stringify({ patios, bare: bare.slice(0, 8) }));
 """)
     assert out["patios"] >= 28 and out["bare"] == []
+
+
+@needs_node
+def test_the_island_of_a_large_lake_holds_its_pine_its_bush_and_its_rock(tmp_path):
+    out = run_node(tmp_path, CHECK + PLANS + r"""
+let islands = 0;
+const bare = [];
+for (const plan of PLANS) for (const blk of plan.blocks) {
+  const { features, items } = blockDecor(plan, blk.b, null);
+  for (const f of features) {
+    if (f.f !== "pond" || !f.island.length) continue;
+    islands++;
+    const [cx, cy, rx, ry] = f.island[0];
+    const on = items.filter((it) => ((it.x - cx) / rx) ** 2 + ((it.y - cy) / ry) ** 2 < 1).map((it) => it.kind).sort().join();
+    if (on !== "bush,pine,rock") bare.push([blk.b.x, blk.b.y, on]);
+  }
+}
+console.log(JSON.stringify({ islands, bare: bare.slice(0, 5) }));
+""")
+    assert out["islands"] > 5 and out["bare"] == [], out

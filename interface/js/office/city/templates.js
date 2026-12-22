@@ -86,7 +86,8 @@ export const PARKS = {
   },
   lake: {
     lake: { x: 1152, y: 282, size: "large" },
-    paths: [[0, 284, PARK_W, 24], [1140, 296, 24, 296], [2292, 0, 24, 592]],
+    // the two paths that meet at the lake stop short of its middle (under the water, where nothing shows), so the island's pieces can stand
+    paths: [[0, 284, 1070, 24], [1254, 284, PARK_W - 1254, 24], [1140, 330, 24, 262], [2292, 0, 24, 592]],
     rows: belts(PARK_W),
     copses: [[330, 196, 210, 60], [300, 410, 190, 62], [1760, 200, 180, 58], [2060, 420, 150, 58], [2600, 190, 190, 58], [3060, 420, 220, 62], [3140, 180, 170, 46]],
     clusters: [[640, 180, 5], [600, 440, 4], [1640, 430, 4], [2480, 440, 5], [2830, 230, 4]],
