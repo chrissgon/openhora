@@ -63,7 +63,8 @@ class Spies:
         self.rows, self.log, self.lists = rows, [], []
         monkeypatch.setattr(event_lookup, "events", self._events)
         monkeypatch.setattr(event_lookup, "refresh", lambda project, ctx: self.log.append("refresh"))
-        monkeypatch.setattr(event_lookup, "_own", lambda ctx, *a, **k: (self.log.append("own"), (own or [], None, 0, False))[1])
+        monkeypatch.setattr(event_lookup, "_own", lambda ctx, *a, **k: (self.log.append("own"), (own or [], None, 0, set()))[1])
+        monkeypatch.setattr(event_lookup, "_unauthorized", lambda ctx, account: {})
         monkeypatch.setattr(event_lookup, "remember_list", lambda ctx, sender, op, found, start: self.lists.append((op, [r["n"] for r in found], start)))
 
     def _events(self, ctx, sender):
