@@ -1,6 +1,9 @@
 {
   "task": "H2",
-  "expected_targets": [],
+  "expected_targets": [
+    "doc:docs/design/flows.md",
+    "doc:docs/product/roadmap.md"
+  ],
   "dependents_accepted": [],
   "questions": [
     {

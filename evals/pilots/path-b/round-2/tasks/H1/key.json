@@ -1,6 +1,8 @@
 {
   "task": "H1",
-  "expected_targets": [],
+  "expected_targets": [
+    "preset:build-feature"
+  ],
   "dependents_accepted": [],
   "questions": [
     {

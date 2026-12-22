@@ -1,6 +1,11 @@
 {
   "task": "H4",
-  "expected_targets": [],
+  "expected_targets": [
+    "doc:docs/business/pricing.md",
+    "doc:docs/business/gtm.md",
+    "doc:docs/marketing/messaging.md",
+    "doc:docs/product/specs/free-trial.md"
+  ],
   "dependents_accepted": [],
   "questions": [
     {

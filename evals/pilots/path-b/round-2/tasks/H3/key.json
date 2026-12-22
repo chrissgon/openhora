@@ -1,6 +1,9 @@
 {
   "task": "H3",
-  "expected_targets": [],
+  "expected_targets": [
+    "new:docs/engineering/designs/<feature>.md=proof-of-delivery-photo",
+    "doc:docs/product/backlog.md"
+  ],
   "dependents_accepted": [],
   "questions": [
     {
