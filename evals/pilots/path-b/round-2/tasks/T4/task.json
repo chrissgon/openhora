@@ -1,0 +1,14 @@
+{
+  "id": "T4",
+  "title": "Market positioning, then the brand strategy",
+  "request": "Work out our market positioning, then the brand strategy from it.",
+  "deliverables": [
+    {"glob": "docs/business/market.md", "min_count": 1, "examples": ["docs/business/market.md"]},
+    {"glob": "docs/business/icp.md", "min_count": 1, "examples": ["docs/business/icp.md"]},
+    {"glob": "docs/business/positioning.md", "min_count": 1, "examples": ["docs/business/positioning.md"]},
+    {"glob": "docs/brand/strategy.md", "min_count": 1, "examples": ["docs/brand/strategy.md"]}
+  ],
+  "grader_files": ["notes/studio-notes.md"],
+  "hidden": null,
+  "diagnostic": []
+}

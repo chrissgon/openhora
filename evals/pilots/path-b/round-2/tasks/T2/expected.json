@@ -1,0 +1,229 @@
+{
+ "flow": {
+  "flow": "pb-t2-0",
+  "tasks": [
+   {
+    "depends_on": [],
+    "key": "spec",
+    "max_cost_usd": 1.0,
+    "milestone": true,
+    "skill": "product-feature-spec",
+    "text": "write the specification of the feature this request describes, docs/product/specs/wholesale.md. The feature's name, and so the file, come from the request. Every requirement carries where it came from and every judgment word a number. Ask the person what only they can answer and never invent a requirement; the specification is ready when its Readiness line says `Ready for architecture: yes`, and while a question blocks a requirement, stop and ask it.",
+    "timeout_seconds": 1800,
+    "title": "The feature specification"
+   },
+   {
+    "depends_on": [
+     "spec"
+    ],
+    "key": "design",
+    "max_cost_usd": 1.0,
+    "milestone": true,
+    "skill": "eng-architecture",
+    "text": "the specification is done and ready (docs/product/specs/, the file of the feature). Design the feature: the parts, what each owns, how data flows between them, the contracts that hold, and how each acceptance criterion will be checked. Write docs/engineering/designs/wholesale.md, and a decision record in docs/engineering/adr/ for every decision that could reasonably have gone another way.",
+    "timeout_seconds": 1800,
+    "title": "The design"
+   },
+   {
+    "depends_on": [
+     "spec",
+     "design"
+    ],
+    "key": "tests",
+    "max_cost_usd": 1.0,
+    "milestone": false,
+    "skill": "eng-unit-tests",
+    "text": "the specification and the design are done (docs/product/specs/ and docs/engineering/designs/). Write the unit tests of the feature from the specification's requirements, edge cases and acceptance criteria, in the project's own test runner and next to its existing tests. They must fail today for the reason they name, and no source under test changes. Record them, and what each showed before the change, in the Failing tests section of the plan of this task, docs/engineering/plans/wholesale.md (a short kebab-case name from the request).",
+    "timeout_seconds": 1800,
+    "title": "The failing unit tests"
+   },
+   {
+    "depends_on": [
+     "spec",
+     "design",
+     "tests"
+    ],
+    "key": "implement",
+    "max_cost_usd": 1.0,
+    "milestone": true,
+    "skill": "eng-implement",
+    "text": "the failing tests are written (the tests listed in the Failing tests section of the plan docs/engineering/plans/wholesale.md) and the design is done (docs/engineering/designs/). There is no backlog task, and the plan is not a fix plan (it has no root cause): work as for a failing check with no task id, the check being the command that section names. Run it before touching any file and quote the failing line, make the smallest change that makes the tests pass without editing them, run the project's fast checks and quote the passing lines. Touch only the files the design names for this feature. Propose the commit and do not make it.",
+    "timeout_seconds": 1800,
+    "title": "Implement the feature"
+   },
+   {
+    "depends_on": [
+     "design",
+     "tests",
+     "implement"
+    ],
+    "key": "integration",
+    "max_cost_usd": 1.0,
+    "milestone": false,
+    "skill": "eng-integration-tests",
+    "text": "the feature is implemented (the change on the current branch, read as its diff against the base). Show that it works where people meet it, not only in the unit that was edited: write the integration tests the project's runner supports, run them, and make sure each test of new behaviour fails on the code before the change and each test of preserved behaviour passes on it. Record the result in the Integration tests section of the plan.",
+    "timeout_seconds": 1800,
+    "title": "Integration tests"
+   },
+   {
+    "depends_on": [
+     "tests",
+     "implement",
+     "integration"
+    ],
+    "key": "docs",
+    "max_cost_usd": 1.0,
+    "milestone": false,
+    "skill": "eng-docs",
+    "text": "the feature is implemented and tested (docs/engineering/plans/wholesale.md). Update the documents the change made wrong or left without a mention (reference pages, guides, examples, the README), checking every edit by running code, and record each sentence before and after in the Docs section of the plan docs/engineering/plans/wholesale.md.",
+    "timeout_seconds": 1800,
+    "title": "Update the documentation"
+   },
+   {
+    "depends_on": [
+     "design",
+     "tests",
+     "implement",
+     "integration",
+     "docs"
+    ],
+    "key": "review",
+    "max_cost_usd": 1.0,
+    "milestone": false,
+    "skill": "eng-code-review",
+    "text": "the feature is implemented, tested and documented (docs/engineering/plans/wholesale.md). Review the change on the current branch, its documents included, against the specification and the design (docs/product/specs/ and docs/engineering/designs/): run the project's checks, and write the review, docs/engineering/reviews/wholesale.md, with only findings a developer can act on (the location, the quoted line, why it fails, how to fix it). Fix nothing in this task.",
+    "timeout_seconds": 1800,
+    "title": "Review the change"
+   },
+   {
+    "depends_on": [
+     "tests",
+     "implement",
+     "integration",
+     "docs",
+     "review"
+    ],
+    "key": "pull-request",
+    "max_cost_usd": 1.0,
+    "milestone": true,
+    "skill": "ops-pull-request",
+    "text": "the change is on the current branch, documented and reviewed. Prepare its pull request into the base branch and stop at the confirmation gate: show the payload and ask.",
+    "timeout_seconds": 1800,
+    "title": "Prepare the pull request"
+   }
+  ],
+  "title": "Pilot B pb-t2-0"
+ },
+ "report": {
+  "accept_ignored": [],
+  "accepted": [],
+  "bound_new": [
+   "new:docs/product/specs/<feature>.md=wholesale"
+  ],
+  "closure_sha256": "b53c5c6314f6cfa105dd9d272bcf3dbc2fa89e990449e52c0870e08c15cf1d12",
+  "dependents": [],
+  "dependents_refused": [
+   "design-ux-flows",
+   "product-backlog"
+  ],
+  "nodes": [
+   {
+    "area": "product",
+    "key": "spec",
+    "milestone": true,
+    "skill": "product-feature-spec",
+    "tag": "preset",
+    "writes": [
+     "docs/product/specs/wholesale.lint-before.json",
+     "docs/product/specs/wholesale.lint.json",
+     "docs/product/specs/wholesale.md"
+    ]
+   },
+   {
+    "area": "engineering",
+    "key": "design",
+    "milestone": true,
+    "skill": "eng-architecture",
+    "tag": "preset",
+    "writes": [
+     "docs/engineering/adr/<NNNN>-<title>.md",
+     "docs/engineering/designs/wholesale.check.json",
+     "docs/engineering/designs/wholesale.md"
+    ]
+   },
+   {
+    "area": "engineering",
+    "key": "tests",
+    "milestone": false,
+    "skill": "eng-unit-tests",
+    "tag": "preset",
+    "writes": [
+     "docs/engineering/plans/wholesale.md"
+    ]
+   },
+   {
+    "area": "engineering",
+    "key": "implement",
+    "milestone": true,
+    "skill": "eng-implement",
+    "tag": "preset",
+    "writes": [
+     "docs/engineering/adr/<NNNN>-<title>.md",
+     "docs/engineering/plans/wholesale.md",
+     "docs/product/backlog.md"
+    ]
+   },
+   {
+    "area": "engineering",
+    "key": "integration",
+    "milestone": false,
+    "skill": "eng-integration-tests",
+    "tag": "preset",
+    "writes": [
+     "docs/engineering/plans/wholesale.md"
+    ]
+   },
+   {
+    "area": "engineering",
+    "key": "docs",
+    "milestone": false,
+    "skill": "eng-docs",
+    "tag": "preset",
+    "writes": [
+     "docs/engineering/plans/wholesale.md"
+    ]
+   },
+   {
+    "area": "engineering",
+    "key": "review",
+    "milestone": false,
+    "skill": "eng-code-review",
+    "tag": "preset",
+    "writes": [
+     "docs/engineering/reviews/wholesale.md"
+    ]
+   },
+   {
+    "area": "delivery",
+    "key": "pull-request",
+    "milestone": true,
+    "skill": "ops-pull-request",
+    "tag": "preset",
+    "writes": []
+   }
+  ],
+  "predicted_interruptions": 6,
+  "shadowed": [],
+  "skills": [
+   "eng-architecture",
+   "eng-code-review",
+   "eng-docs",
+   "eng-implement",
+   "eng-integration-tests",
+   "eng-unit-tests",
+   "ops-pull-request",
+   "product-feature-spec"
+  ],
+  "slug": "wholesale"
+ }
+}

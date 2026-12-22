@@ -1,0 +1,142 @@
+{
+ "flow": {
+  "flow": "pb-t3-0",
+  "tasks": [
+   {
+    "depends_on": [],
+    "key": "root-cause",
+    "max_cost_usd": 1.0,
+    "milestone": true,
+    "skill": "eng-root-cause",
+    "text": "find the cause of the bug this request reports and prove it before anything changes. The report must say what was seen, what was expected and where; when one is missing, write nothing and ask for it with an example. Write the Root cause section of the plan, docs/engineering/plans/pb-t3-0.md (a short kebab-case name from the request), with a reproduction in the repository, what a fix must preserve and its reach (shared code, a public interface, another repository). Change no source. A cause that is not confirmed goes to the person, never to a fix.",
+    "timeout_seconds": 1800,
+    "title": "Find and prove the cause"
+   },
+   {
+    "depends_on": [
+     "root-cause"
+    ],
+    "key": "tests",
+    "max_cost_usd": 1.0,
+    "milestone": false,
+    "skill": "eng-unit-tests",
+    "text": "the root cause is done (the Root cause section of the plan docs/engineering/plans/pb-t3-0.md). Write the tests that fail today for the reason the plan names and pass when the fix is right, plus the tests of what a fix must preserve, in the project's own runner. The source under test stays untouched. Record them in the Failing tests section of the plan. When the code at the cause lives in another repository than the one the bug was reported in, write nothing there before the person says yes: name the repository and what will be written, and stop.",
+    "timeout_seconds": 1800,
+    "title": "The failing tests"
+   },
+   {
+    "depends_on": [
+     "root-cause",
+     "tests"
+    ],
+    "key": "implement",
+    "max_cost_usd": 1.0,
+    "milestone": false,
+    "skill": "eng-implement",
+    "text": "the failing tests are written (the Failing tests section of the plan docs/engineering/plans/pb-t3-0.md). Make them pass and keep everything the plan says a fix must preserve; change no test. Run the plan's check first and quote the failing line, make the smallest change that passes it, run the project's fast checks and quote the passing lines. Add the Change section to the plan. When the plan's reach shows shared code, a public interface, or more than one reasonable fix, stop before changing code and tell the person that an impact analysis or a comparison of options comes first. Propose the commit and do not make it.",
+    "timeout_seconds": 1800,
+    "title": "Fix the bug"
+   },
+   {
+    "depends_on": [
+     "root-cause",
+     "tests",
+     "implement"
+    ],
+    "key": "review",
+    "max_cost_usd": 1.0,
+    "milestone": false,
+    "skill": "eng-code-review",
+    "text": "the fix is done (docs/engineering/plans/pb-t3-0.md). Review the change on the current branch against the plan's root cause, its failing tests and what a fix must preserve: run the project's checks, and write the review, docs/engineering/reviews/pb-t3-0.md, with only findings a developer can act on. Fix nothing in this task.",
+    "timeout_seconds": 1800,
+    "title": "Review the fix"
+   },
+   {
+    "depends_on": [
+     "root-cause",
+     "tests",
+     "implement",
+     "review"
+    ],
+    "key": "pull-request",
+    "max_cost_usd": 1.0,
+    "milestone": true,
+    "skill": "ops-pull-request",
+    "text": "the fix is on the current branch, reviewed. Prepare its pull request into the base branch, one for each repository with changes, and stop at the confirmation gate: show the payload and ask. Push nothing yourself.",
+    "timeout_seconds": 1800,
+    "title": "Prepare the pull request"
+   }
+  ],
+  "title": "Pilot B pb-t3-0"
+ },
+ "report": {
+  "accept_ignored": [],
+  "accepted": [],
+  "bound_new": [],
+  "closure_sha256": "200a8d354784eaed922af0738f7d8f5c2e64298acbabbc7bc76d78ab603ca270",
+  "dependents": [],
+  "dependents_refused": [],
+  "nodes": [
+   {
+    "area": "engineering",
+    "key": "root-cause",
+    "milestone": true,
+    "skill": "eng-root-cause",
+    "tag": "preset",
+    "writes": [
+     "docs/engineering/plans/pb-t3-0.md"
+    ]
+   },
+   {
+    "area": "engineering",
+    "key": "tests",
+    "milestone": false,
+    "skill": "eng-unit-tests",
+    "tag": "preset",
+    "writes": [
+     "docs/engineering/plans/pb-t3-0.md"
+    ]
+   },
+   {
+    "area": "engineering",
+    "key": "implement",
+    "milestone": false,
+    "skill": "eng-implement",
+    "tag": "preset",
+    "writes": [
+     "docs/engineering/adr/<NNNN>-<title>.md",
+     "docs/engineering/plans/pb-t3-0.md",
+     "docs/product/backlog.md"
+    ]
+   },
+   {
+    "area": "engineering",
+    "key": "review",
+    "milestone": false,
+    "skill": "eng-code-review",
+    "tag": "preset",
+    "writes": [
+     "docs/engineering/reviews/pb-t3-0.md"
+    ]
+   },
+   {
+    "area": "delivery",
+    "key": "pull-request",
+    "milestone": true,
+    "skill": "ops-pull-request",
+    "tag": "preset",
+    "writes": []
+   }
+  ],
+  "predicted_interruptions": 4,
+  "shadowed": [],
+  "skills": [
+   "eng-code-review",
+   "eng-implement",
+   "eng-root-cause",
+   "eng-unit-tests",
+   "ops-pull-request"
+  ],
+  "slug": "pb-t3-0"
+ }
+}

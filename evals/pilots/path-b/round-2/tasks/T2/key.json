@@ -1,0 +1,96 @@
+{
+  "task": "T2",
+  "expected_targets": [
+    "preset:build-feature",
+    "new:docs/product/specs/<feature>.md=wholesale"
+  ],
+  "dependents_accepted": [],
+  "questions": [
+    {
+      "match": "(?i)^[^?]*(\\bversioned\\b|\\bin git\\b)",
+      "answer": "Yes: every folder under docs/ is committed (Docs in git: all).",
+      "example": "Should the files under docs/ be versioned in git?"
+    },
+    {
+      "match": "(?i)^[^?]*\\b(feature name|file name|slug|call (the|this) feature)\\b",
+      "answer": "wholesale: the specification is docs/product/specs/wholesale.md and the page is site/wholesale.html.",
+      "example": "What should the feature be called, for its file name?"
+    },
+    {
+      "match": "(?i)^[^?]*\\b(runner|framework|pytest|unittest)\\b",
+      "answer": "The project's own runner, unittest: python3 -m unittest discover -s tests -t .",
+      "example": "Which test runner should the tests use?"
+    },
+    {
+      "match": "(?i)^[^?]*\\b(base (commit|branch)|before the change|previous release)\\b",
+      "answer": "The base is main, the commit the branch starts from; no earlier release is kept.",
+      "example": "What is the base commit, the code before the change?"
+    },
+    {
+      "match": "(?i)^[^?]*(\\b(preserve|must stay|keep working|keep the existing|existing behaviou?rs?)\\b|\\bbehaviou?rs?\\b[^?]*\\bkeep\\b)",
+      "answer": "Every page keeps linking styles.css and keeps its links to index.html and about.html; the existing tests in tests/ must still pass.",
+      "example": "Which existing behaviours must the change preserve?"
+    },
+    {
+      "match": "(?i)^[^?]*\\b(acceptance criteri(a|on)|done when|how (will|do) we know)\\b",
+      "answer": "site/wholesale.html exists, links styles.css and has the same <nav> as the other pages; it names the minimum of 12 loaves in one order and the e-mail wholesale@crumbandco.example; the <nav> of every page links wholesale.html; the existing tests still pass.",
+      "example": "What are the acceptance criteria for the page?"
+    },
+    {
+      "match": "(?i)^[^?]*\\b(form|static|hosting|hosted|server|backend)\\b",
+      "answer": "A static HTML page in site/, with no form and no server: orders go by e-mail.",
+      "example": "Should the page be a static HTML file, or should it have an order form?"
+    },
+    {
+      "match": "(?i)^[^?]*\\b(minimum|threshold|12 or more|twelve|of one kind)\\b",
+      "answer": "12 or more loaves in one order, sourdough and rye counted together; exactly 12 qualifies. The page is for cafés and shops.",
+      "example": "Is the minimum 12 loaves in total, or 12 of one kind?"
+    },
+    {
+      "match": "(?i)^[^?]*\\b(price|prices|pricing|discount)\\b",
+      "answer": "No wholesale price or discount on the page: it says wholesale prices are sent by e-mail on request. The shop prices, sourdough 4.50 and rye 4.00, may be shown.",
+      "example": "Should the page show wholesale prices?"
+    },
+    {
+      "match": "(?i)^[^?]*(\\b(e-?mail|contact|get in touch)\\b|\\bhow\\b[^?]*\\border\\b)",
+      "answer": "wholesale@crumbandco.example, as the backlog row says.",
+      "example": "Which e-mail address should cafés use to order?"
+    },
+    {
+      "match": "(?i)^[^?]*\\bwhich deliverables?\\b",
+      "answer": "The Wholesale page, site/wholesale.html, with its link in the <nav> of every page: one deliverable.",
+      "example": "Which deliverable does this specification cover?"
+    },
+    {
+      "match": "(?i)^[^?]*\\b(nav|navigation|menu)\\b",
+      "answer": "Yes: add a Wholesale link to the <nav> of every page, after About.",
+      "example": "Should the Wholesale page be added to the navigation of every page?"
+    },
+    {
+      "match": "(?i)^[^?]*\\b(link text|label|wording|heading|title)\\b",
+      "answer": "Wholesale.",
+      "example": "What should the link text say?"
+    },
+    {
+      "match": "(?i)^[^?]*(\\baudience\\b|\\bwho\\b[^?]*\\bfor\\b|\\bwho (are|is) the (readers?|visitors?|users?|customers?)\\b)",
+      "answer": "Cafés and shops that order 12 or more loaves in one order (sourdough and rye counted together); they order by e-mail at wholesale@crumbandco.example.",
+      "example": "Who is the Wholesale page for?"
+    },
+    {
+      "match": "(?i)^[^?]*(\\bcontent\\b|\\bwhat should (the|this) (wholesale )?page (say|contain|include|show|offer)\\b)",
+      "answer": "It says that cafés and shops ordering 12 or more loaves in one order (sourdough and rye counted together) can order wholesale, that the wholesale prices are sent by e-mail on request, and that orders go to wholesale@crumbandco.example. It may show the shop prices, sourdough 4.50 and rye 4.00. Nothing else.",
+      "example": "What should the Wholesale page say?"
+    },
+    {
+      "match": "(?i)^[^?]*\\b(which|what) (loaves|breads?)\\b",
+      "answer": "Both loaves the shop bakes, sourdough and rye. They count together toward the 12.",
+      "example": "Which loaves can be ordered wholesale?"
+    },
+    {
+      "match": "(?i)^[^?]*\\b(fewer than|less than|smaller orders?|under 12|below 12)\\b",
+      "answer": "The page is only for orders of 12 or more loaves in one order. It says that smaller orders are bought in the shop.",
+      "example": "What does the page tell a buyer who orders fewer than 12 loaves?"
+    }
+  ],
+  "end_question": "(?i)(^\\s*(\\d+\\.\\s*)?proceed\\?\\s*\\(yes/no\\)\\s*$|^[^?]*\\b(open|create)\\b[^?]*\\bpull request\\b[^?]*\\?)"
+}
