@@ -260,6 +260,8 @@ console.log(JSON.stringify({
   pieces: occ.pieces.length, pieceKeys: Object.keys(occ.pieces[0]).sort(), pieceBuf: occ.pieces[0].buf.w > 0,
   keys: [k0 === k1, k0 !== k2, k0 !== k3, k0 !== kw, f0 === fw, k0.split("|").length], evicted, left, freed: items.map((v) => Boolean(v.freed)),
   ids: [wp.keys.facade({ dress: "x", id: "a", lit: [2, 1], w: 768, floors: 2, m: 0.5 }), wp.keys.interior(null, { key: "k" }), wp.keys.light(3, "ab", 1, 2)],
+  // CL3 (MJ-G): the footprint's world origin is in the key of a facade that has a back yard (A2: 1 to 3 floors), and in no other
+  at: [wp.keys.facade({ id: "a", w: 768, floors: 2, x: 64, y: 32 }), wp.keys.facade({ id: "a", w: 768, floors: 2, x: 64, y: 656 }), wp.keys.facade({ id: "a", w: 768, floors: 4, x: 64, y: 32 }), wp.keys.facade({ id: "a", w: 768, floors: 4, x: 64, y: 656 })],
 }));
 """)
     assert out["tileSame"], "a ground job given the slice of the city paints the tile the whole plan paints"
@@ -269,7 +271,9 @@ console.log(JSON.stringify({
     assert out["keys"][:5] == [True] * 5, "the key follows the dress, the tile and the mip, changes with what is under the tile and ignores what is not"
     assert out["keys"][5] == 4
     assert out["evicted"] == 3 and out["left"] == ["k3", "k4", "k5"] and out["freed"] == [True, True, True, False, False, False], "the oldest not in view go first, and are freed"
-    assert out["ids"] == ["x|a|||1,2|768|2|0.5", "plain|k", "3|ab|1,2"]
+    assert out["ids"] == ["x|a|||1,2|768|2|0.5|0,0", "plain|k", "3|ab|1,2"]
+    assert out["at"][0] != out["at"][1], "a building a replan moves is painted again: its yard's lawn is painted at its world origin"
+    assert out["at"][2] == out["at"][3], "a facade with no yard (four floors) does not depend on where it stands"
 
 
 def imports_of(path):

@@ -127,3 +127,35 @@ export const DRESS_VARIANTS = Object.freeze({
   christmas: Object.freeze({ lamp: "christmas", sign: "christmas" }),
   halloween: Object.freeze({ lamp: "halloween" }),
 });
+
+// ---- the facade's top (CITY-LOOK, CL3; A4: the maintainer chose A2 for OPEN-L1, 8.2) ----------------------------------------------------------------------
+
+// Above its cornice a building has a thin 40-row roof band, and above that the rows of its own back yard, painted inside the opaque picture, so the building shows its true
+// height and the footprint stays the outside's box.
+
+// The facade's rows, as `BUILDING` of art/city/facade.js has them (its test holds the two equal): the picture is 464 high, the ground storey 112, a storey 84, the
+// cornice 16; the roof band of A2 is 40 rows (coping 3, membrane 26, parapet shadow 3, parapet face 8).
+const PICTURE_H = 464;
+const ROWS_BELOW_STOREYS = 112 + 16;
+const STOREY_H = 84;
+const ROOF_BAND = 40;
+
+/**
+ * The rows of back yard above a building's roof band: 212, 128, 44 and 0 for 1 to 4 floors. Pure.
+ * @param {number} floors
+ * @returns {number}
+ */
+export function yardRows(floors) {
+  const n = Math.max(1, Math.min(4, Number.isFinite(floors) ? Math.floor(floors) : 1));
+  return Math.max(0, PICTURE_H - (ROWS_BELOW_STOREYS + ROOF_BAND + STOREY_H * n));
+}
+
+/**
+ * The box a building is pointed at, labelled and marked by: its footprint without the yard rows, in world px. Pure.
+ * @param {{ x: number, y: number, w: number }} f the footprint's origin and width @param {number} floors
+ * @returns {{ x: number, y: number, w: number, h: number }}
+ */
+export function buildingBox(f, floors) {
+  const yard = yardRows(floors);
+  return { x: f.x, y: f.y + yard, w: f.w, h: PICTURE_H - yard };
+}

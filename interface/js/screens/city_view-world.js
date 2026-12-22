@@ -19,6 +19,7 @@ import { drawLightMap } from "../blocks/world-light.js";
 import { attachInput, keyAction } from "../blocks/world-input.js";
 import { createCameraControl } from "../office/camera-control.js";
 import { createLoop } from "../office/loop.js";
+import { buildingBox } from "../office/city/sizes.js";
 import { createLighting, LIGHT_TILE, paintLightTile } from "../office/lighting.js";
 import { isNeutral, rgbCss } from "../office/daylight.js";
 import { LEVELS, ASLEEP_MAX, LOT_PX, MOUNT_CAP, SETTLE_MS, chunksOf, fadeOf, flyPath, keep, labelMode, mipOf, nearOf, settledOf, wantedOf, zInt } from "../office/world-lod.js";
@@ -33,7 +34,7 @@ import { createInterior, browserClock } from "./building_view-interior.js";
  * @typedef {{ x: number, y: number, w: number, h: number }} Box
  * @typedef {{ id: string, x: number, y: number, w: number, h: number, b: { x: number, y: number }, i: number, span: number, wide: boolean }} Footprint
  * @typedef {import("../office/city/plan.js").CityPlan} Plan
- * @typedef {{ h: number, ground: number, bay: number, winW: number, winH: number, doorX: number, doorW: number }} FacadeGeo the facade's rows and columns in its own px (the art's `BUILDING`)
+ * @typedef {{ h: number, ground: number, bay: number, winW: number, winH: number, doorX: number, doorW: number, yard: number }} FacadeGeo the facade's rows and columns in its own px (the art's `BUILDING`), and the rows of back yard above the roof band (0 unless the facade's top is A2's)
  * @typedef {{ seed: number, floors: number, agents: number, w: number, bays: number, storeys: number[], nightBays: number[], geo: FacadeGeo }} FacadeData
  * What the world draws: the plan, the decor, the dress, the facades' data, the mounted interiors' worlds (with their key; `ahead` marks one only painted ahead) and the
  * projects' names.
@@ -41,7 +42,7 @@ import { createInterior, browserClock } from "./building_view-interior.js";
  *   projects: { id: string, name: string, agents?: number, waiting?: boolean }[], light?: { mode: "auto" | "day" | "night", offset: number | null } }} WorldModel
  * The painter of the world (app/city-art.js `worldPainter`): each call resolves with a picture, or null when it was cancelled.
  * @typedef {{ caches: { interiors: { get: (k: string) => any, set: (k: string, v: any) => void, keep: (w: ReadonlySet<string>, m: number) => number } },
- *   fallbacks: { lawn: (dress: string | null) => string, wall: (seed: number) => string },
+ *   fallbacks: { lawn: (dress: string | null) => string, yard: () => string, wall: (seed: number) => string },
  *   keys: { tile: (plan: any, decor: any, dress: string | null, tx: number, ty: number, m?: number) => string, facade: (spec: any) => string, interior: (dress: string | null, plan: { key: string }) => string },
  *   facade: (spec: any, priority?: number) => Promise<Pixels | null>, ground: (spec: any, priority?: number) => Promise<Pixels | null>, low: (spec: any, priority?: number) => Promise<Pixels | null>,
  *   interior: (dress: string | null, plan: any, priority?: number) => Promise<Pixels | null>, occluders: (dress: string | null, plan: any, priority?: number) => Promise<{ pieces?: any[] } | null> }} WorldPainter
@@ -555,7 +556,7 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
     // lit windows are painted lit at night (3.6); by day none (the facade of a ready building lights the bays of the rooms WP-9 lights: CW6)
     const lit = ambient().night >= 0.12 ? data.nightBays : [];
     const mip = mipOf(p, dpr()).m;
-    const spec = { dress: dressed(), id: f.id, seed: data.seed, lit, w: f.w, floors: data.floors, m: mip };
+    const spec = { dress: dressed(), id: f.id, seed: data.seed, lit, w: f.w, floors: data.floors, m: mip, x: f.x, y: f.y };
     const key = painter.keys.facade(spec);
     if (key === m.facadeKey || key === m.asked) return;
     const have = store.facades.get(key);
@@ -564,6 +565,7 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
       m.canvas = have;
       m.facadeKey = key;
       m.facade.replaceChildren(have);
+      m.facade.style.setProperty("background", "");
       return;
     }
     m.asked = key;
@@ -579,6 +581,8 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
         m.canvas = canvas;
         m.facadeKey = key;
         m.facade.replaceChildren(canvas);
+        // the picture is opaque, so the colours shown while it was not painted are cleared and none can show through (8.2)
+        m.facade.style.setProperty("background", "");
         // the facades kept past the ones shown: the oldest is freed
         if (store.facades.size > mountedOf.size + FACADE_MARGIN) {
           const shown = new Set([...mountedOf.values()].map((x) => x.canvas));
@@ -733,7 +737,7 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
       const x = Math.min(Math.max(seen - width / 2, LABEL_EDGE), c.viewW - LABEL_EDGE - width);
       const top = mode === "city";
       const south = (f.y + f.h - c.y) * z + c.viewH / 2 + BELOW;
-      const north = (f.y - c.y) * z + c.viewH / 2;
+      const north = (boxOf(f).y - c.y) * z + c.viewH / 2;
       // the side the mode asks for, then the other: the first where the name covers no other facade and no other name
       /** @type {{ above: boolean, box: Box } | null} */
       let put = null;
@@ -879,7 +883,12 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
       own.box.classList.toggle("is-dim", dimmed === f.id);
       const data = model.facades[f.id];
       if (data) {
-        own.facade.style.setProperty("background-color", painter.fallbacks.wall(data.seed));
+        // until the picture is attached: the lawn over the yard rows (A2), the wall under them; cleared at the attach (8.2)
+        if (!own.canvas) {
+          own.facade.style.setProperty("--wb-wall", painter.fallbacks.wall(data.seed));
+          own.facade.style.setProperty("--wb-yard", `${data.geo.yard * p}px`);
+          own.facade.style.setProperty("background", `linear-gradient(${painter.fallbacks.yard()} 0 var(--wb-yard), var(--wb-wall) 0)`);
+        }
         own.box.setAttribute("data-floors", String(data.floors));
       }
       facadeOf(own, f, 0);
@@ -999,13 +1008,31 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
   }
 
   /**
+   * The building a world point is on at the city level: its box without the yard rows (A2), not the footprint (8.2). In the interior mode the footprint is used.
+   * @param {{ x: number, y: number }} w
+   */
+  function buildingAt(w) {
+    if (!plan) return null;
+    return plan.buildings.find((f) => {
+      const box = boxOf(f);
+      return w.x >= box.x && w.x < box.x + box.w && w.y >= box.y && w.y < box.y + box.h;
+    }) || null;
+  }
+
+  /** A building's box at the city level: the footprint without the yard rows (A2) when its facade is known, else the whole footprint. @param {{ x: number, y: number, w: number, h: number, id: string }} f */
+  function boxOf(f) {
+    const data = model.facades[f.id];
+    return data ? { ...buildingBox(f, data.floors), id: f.id } : f;
+  }
+
+  /**
    * What a point is over (3.4, R3-M3): a figure or a room of a mounted, ready interior, else a building (a not-ready building at interior level included), else null.
    * @param {unknown} target @param {{ x: number, y: number }} at screen
    * @returns {{ type: "agent" | "room" | "building", id: string, project?: string } | null}
    */
   function pick(target, at) {
     const w = control.camera.screenToWorld(at.x, at.y);
-    const f = footprintAt(w);
+    const f = a > 0 ? footprintAt(w) : buildingAt(w);
     if (!f) return null;
     const m = mountedOf.get(f.id);
     if (m && m.interior && !m.hidden && a > 0) {

@@ -1,6 +1,6 @@
 // @ts-check
 // Ported from habblaud (the repository marmottajr/habblaud on GitHub), commit faa1a01, client/src/world/city/facade.ts (paintTheme, paintGarland). MIT License, Copyright (c) 2026 Márcio Junior. // validate: allow english-only -- the copyright holder's name
-// Changes: the Christmas and Halloween decor of paintTheme and paintGarland scaled to the 108 px facade (snow cap, eave lights, garland, cobwebs, bats); the seasonal sprites replaced by the office's pieces (outdoor.js) and small stamps; the carnival, june, spring, summer, autumn and winter decor and every ground decor are new; one table keyed by the calendar's ids; the facade hooks (snowCap, eaveLights, bunting, garland and the dresses' own) take the facade's width and its rows, so they dress the 108 px facade as before and a facade over a footprint of any width (CITY-WORLD R3-M2, from the `g` metrics of paintBuildingFacade).
+// Changes: (CITY-LOOK, CL3) the roof's snow without a veil: `snowDeck` is gone, snow lies on the coping and the cornice's top, in drifts on the membrane and as a cap on each unit's top face (the hooks read `g.roof`, `g.coping`, `g.membrane` and the unit list); the Christmas and Halloween decor of paintTheme and paintGarland scaled to the 108 px facade (snow cap, eave lights, garland, cobwebs, bats); the seasonal sprites replaced by the office's pieces (outdoor.js) and small stamps; the carnival, june, spring, summer, autumn and winter decor and every ground decor are new; one table keyed by the calendar's ids; the facade hooks (snowCap, eaveLights, bunting, garland and the dresses' own) take the facade's width and its rows, so they dress the 108 px facade as before and a facade over a footprint of any width (CITY-WORLD R3-M2, from the `g` metrics of paintBuildingFacade).
 // MIT License
 //
 // Copyright (c) 2026 Márcio Junior // validate: allow english-only -- the copyright holder's name
@@ -47,11 +47,10 @@ const SNOW = '#f4f8fb';
 
 /**
  * Snow along the roof's edge and its cap, over `w` px (the old facade's 108 when it is not given). `top` is the row where the snow on the roof's far edge starts and
- * `band` the row of the cap along the eave; `deck` is the height of a roof deck seen from above (the world's facade), which a flat roof in snow turns white.
- * @param {PixelBuf} b @param {number} [w] @param {number} [top] @param {number} [band] @param {number} [deck]
+ * `band` the row of the cap along the eave. A facade over a footprint is dressed by `snowRoof` instead.
+ * @param {PixelBuf} b @param {number} [w] @param {number} [top] @param {number} [band]
  */
-export function snowCap(b, w = 108, top = 1, band = 8, deck = 0) {
-  if (deck > 0) snowDeck(b, w, deck);
+export function snowCap(b, w = 108, top = 1, band = 8) {
   for (let x = 1; x < w - 1; x++) {
     const k = Math.sin(x * 0.23) + Math.sin(x * 0.073);
     if (k > -0.4) b.rect(x, top, 1, k > 0.8 ? 3 : 2, SNOW);
@@ -61,14 +60,51 @@ export function snowCap(b, w = 108, top = 1, band = 8, deck = 0) {
 }
 
 /**
- * A roof deck in snow: a white veil over the deck but for the parapet's face, with a little grain, so the units stand as white caps.
- * @param {PixelBuf} b @param {number} w @param {number} deck
+ * The snow on the roof of a facade over a footprint (F1): no veil. The coping has two rows of snow and one of shade, the cornice's top two rows are snow, `round(w / 96)`
+ * drifts lie on the membrane (ellipses of radius 12 to 24 by 2 to 3, kept clear of the units) and each unit's top face wears a cap of two to three rows. A unit's faces are
+ * never painted over.
+ * @param {PixelBuf} b @param {FacadeSpec} m
  */
-function snowDeck(b, w, deck) {
-  const face = deck - 8;
-  b.rect(0, 0, w, face, 'rgba(244,248,251,0.8)');
-  for (let y = 4; y < face - 2; y += 3) for (let x = 2 + ((y * 7) % 5); x < w - 2; x += 9) if (hash32(`${x},${y}`) % 4 === 0) b.set(x, y, '#dbe6ee');
-  b.rect(0, face, w, 2, SNOW);
+function snowRoof(b, m) {
+  const g = /** @type {import('./facade.js').FacadeMetrics} */ (m.g);
+  const w = g.w;
+  const units = m.units || [];
+  // the coping and the cornice's top, but where a unit stands over them
+  const strip = (/** @type {number} */ y, /** @type {number} */ rows, /** @type {string} */ c) => {
+    const cut = units.filter((u) => u.y < y + rows && u.y + u.h > y).sort((p, q) => p.x - q.x);
+    let x = 0;
+    for (const u of cut) {
+      if (u.x > x) b.rect(x, y, u.x - x, rows, c);
+      x = Math.max(x, u.x + u.w);
+    }
+    if (x < w) b.rect(x, y, w - x, rows, c);
+  };
+  strip(g.coping, 2, SNOW);
+  strip(g.coping + 2, 1, '#dbe6ee');
+  if (g.coping !== g.cornice) strip(g.cornice, 2, SNOW);
+  if (g.membrane && g.membrane[1] - g.membrane[0] >= 6) {
+    const [m0, m1] = g.membrane;
+    const rng = mulberry32(hash32('drifts|' + m.variant + '|' + w));
+    const clear = (/** @type {number} */ x, /** @type {number} */ y, /** @type {number} */ rx, /** @type {number} */ ry) =>
+      units.every((u) => x + rx + 2 < u.x || x - rx - 2 > u.x + u.w || y + ry + 2 < u.y || y - ry - 2 > u.y + u.h + 3);
+    for (let i = 0, n = Math.round(w / 96); i < n; i++) {
+      for (let tries = 0; tries < 8; tries++) {
+        const rx = 12 + Math.floor(rng() * 13);
+        const ry = 2 + Math.floor(rng() * 2);
+        const x = rx + 4 + Math.floor(rng() * Math.max(1, w - 2 * rx - 8));
+        const y = m0 + ry + Math.floor(rng() * Math.max(1, m1 - m0 - 2 * ry - 1));
+        if (!clear(x, y, rx, ry)) continue;
+        b.ellipse(x, y + 1, rx, ry, '#dbe6ee');
+        b.ellipse(x, y, rx, ry, SNOW);
+        break;
+      }
+    }
+  }
+  for (const u of units) {
+    const c = u.cap;
+    if (c.round) b.ellipse(c.x + c.w / 2, c.y + 1, c.w / 2, 2, SNOW);
+    else b.rect(c.x, c.y, c.w, c.h, SNOW);
+  }
 }
 
 /**
@@ -113,11 +149,17 @@ function frameOf(m) {
   return { w: g.w, roof: 1, cap: g.cornice, eave: g.cornice + 14, door: g.doorX, ground: g.ground, floor: 464, front: true, over: g.cornice + 16 };
 }
 
+/** Whether a box of the roof meets a rooftop unit of the facade, which a dress never paints over. @param {FacadeSpec} m @param {number} x @param {number} y @param {number} w @param {number} h */
+function over(m, x, y, w, h) {
+  return (m.units || []).some((u) => x < u.x + u.w && u.x < x + w && y < u.y + u.h + 3 && u.y < y + h);
+}
+
 /** @type {CityDress} */
 const christmas = {
   facade(b, m) {
     const f = frameOf(m);
-    snowCap(b, f.w, f.roof, f.cap, m.g ? m.g.deck : 0);
+    if (m.g) snowRoof(b, m);
+    else snowCap(b, f.w, f.roof, f.cap);
     eaveLights(b, ['#ff5a5a', '#ffd76a', '#6ad1ff', '#7be07b'], f.w, f.eave);
     if (m.g) {
       garland(b, f.door + 8, f.ground + 28, 20);
@@ -143,7 +185,9 @@ const halloween = {
     const web = ['wwwww', 'ww.w.', 'w.w..', 'ww...', 'w....'];
     b.stamp(web, 3, f.over, { w: 'rgba(230,220,240,0.8)' });
     b.stamp(web, f.w - 8, f.over, { w: 'rgba(230,220,240,0.8)' }, true);
-    if (!m.g || m.g.deck >= 40) for (const x of m.g ? [20, f.w - 80] : [20, 76]) b.stamp(['bb.bb', '.bbb.'], x, m.g ? Math.max(4, m.g.deck - 34) : 1, { b: '#47344f' });
+    // the bats over the roof: on the membrane when the roof has one, none when it has not
+    if (!m.g) for (const x of [20, 76]) b.stamp(['bb.bb', '.bbb.'], x, 1, { b: '#47344f' });
+    else if (m.g.membrane) for (const x of [20, f.w - 80]) if (!over(m, x, m.g.membrane[0] + 2, 5, 2)) b.stamp(['bb.bb', '.bbb.'], x, m.g.membrane[0] + 2, { b: '#47344f' });
     if (m.g) {
       for (const x of [f.door - 44, f.door + 80]) b.draw(O.hedgePumpkin(), x, f.floor - 9);
       return;
@@ -183,7 +227,8 @@ const june = {
 const winter = {
   facade: (b, m) => {
     const f = frameOf(m);
-    snowCap(b, f.w, f.roof, f.cap, m.g ? m.g.deck : 0);
+    if (m.g) snowRoof(b, m);
+    else snowCap(b, f.w, f.roof, f.cap);
   },
 };
 
@@ -225,8 +270,13 @@ const autumn = {
   facade(b, m) {
     const rng = mulberry32(hash32('autumn|' + m.variant));
     const w = m.w ?? 108;
-    const top = m.g ? Math.max(1, Math.min(m.g.cornice + 2, 8)) : 1;
-    for (let n = 0; n < Math.round((w * 9) / 108); n++) b.set(2 + Math.floor(rng() * (w - 4)), top + Math.floor(rng() * 6), ['#c8742c', '#a8432a', '#d9a441'][n % 3]);
+    const top = m.g ? (m.g.membrane ? m.g.membrane[0] : m.g.cornice + 2) : 1;
+    for (let n = 0; n < Math.round((w * 9) / 108); n++) {
+      const x = 2 + Math.floor(rng() * (w - 4));
+      const y = top + Math.floor(rng() * 6);
+      const c = ['#c8742c', '#a8432a', '#d9a441'][n % 3];
+      if (!over(m, x, y, 1, 1)) b.set(x, y, c);
+    }
   },
 };
 

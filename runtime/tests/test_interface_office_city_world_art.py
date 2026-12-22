@@ -42,7 +42,7 @@ const mips = {}; for (const m of [1 / 2, 1 / 4, 1 / 8, 1 / 16]) { const f = fac(
 const base = fac(3, 2), hex = (b, x, y) => "#" + px(b, x, y).slice(0, 3).map((v) => v.toString(16).padStart(2, "0")).join("");
 const st = FACADE_STYLES[7 % FACADE_STYLES.length], g = facadeMetrics(768, 2, 238);
 // the rows of 3.6, read in the pixels: the cornice's light, the ground storey's light, the parapet's face in the trim colour, the rows above the cornice are the deck
-const rows = { cornice: [hex(base, 300, g.cornice), st.trim[1]], ground: [hex(base, 300, g.ground), st.trim[1]], parapet: [hex(base, 300, g.deck - 4), st.trim[0]], door: [g.doorX, g.doorY] };
+const rows = { cornice: [hex(base, 300, g.cornice), st.trim[1]], ground: [hex(base, 300, g.ground), st.trim[1]], parapet: [hex(base, 300, g.cornice - 4), st.trim[0]], door: [g.doorX, g.doorY] };
 const nowarm = (b) => { const warm = new Set(WARM.map((c) => c.toLowerCase())); for (let y = 0; y < b.h; y++) for (let x = 0; x < b.w; x++) { const k = (y * b.w + x) * 4; const c = "#" + [0, 1, 2].map((i) => b.data[k + i].toString(16).padStart(2, "0")).join(""); if (warm.has(c)) return false; } return true; };
 const dark = fac(3, 2, { lit: [] }), lit = fac(3, 2, { lit: [2] });
 const dresses = Object.keys(CITY_DRESSES).map((id) => !same(fac(3, 2, { dress: id }), base));
@@ -84,7 +84,7 @@ console.log(JSON.stringify(worst));
 
 
 @needs_node
-def test_the_roof_deck_is_what_the_floors_leave_and_a_lit_bay_lights_every_storey(tmp_path):
+def test_the_rows_above_the_cornice_are_what_the_floors_leave_and_a_lit_bay_lights_every_storey(tmp_path):
     out = run_node(tmp_path, HEAD + r"""
 const dk = (floors) => facadeMetrics(768, floors, 238);
 const lit = paintBuildingFacade({ w: 768, seed: 3, floors: 3, lit: [1] }), off = paintBuildingFacade({ w: 768, seed: 3, floors: 3, lit: [] });
@@ -93,7 +93,7 @@ const m = facadeMetrics(768, 3, 238);
 const rows = []; for (let s = 0; s < 3; s++) { const y = m.storeys[s] + 20 - 4; rows.push(lum(mean(lit, 64 + 18, y + 8, 64 + 46, y + 30)) - lum(mean(off, 64 + 18, y + 8, 64 + 46, y + 30))); }
 console.log(JSON.stringify({ decks: [1, 2, 3, 4].map((n) => dk(n).cornice), rows, lb: litBaysOf(5, 12, 3).length, lb0: litBaysOf(5, 12, 0).length }));
 """)
-    assert out["decks"] == [464 - 128 - 84 * n for n in (1, 2, 3, 4)], "the deck is the rest of the 464 rows"
+    assert out["decks"] == [464 - 128 - 84 * n for n in (1, 2, 3, 4)], "the rows above the cornice are the rest of the 464 rows"
     assert all(r > 20 for r in out["rows"]), "a lit bay is warm on every storey"
     assert out["lb"] == 6 and out["lb0"] == 0
 
@@ -285,7 +285,7 @@ def test_the_new_art_files_hold_no_clock_and_no_random_and_name_no_harness():
 
 @needs_node
 def test_the_goldens_of_the_facade_and_of_the_ground_tiles(tmp_path):
-    """A golden is a hash of the pixels: a change of the art changes it on purpose, and the maintainer reads the gallery (UB-32) before it is moved."""
+    """A golden is a hash of the pixels (the facade's are the roof band and yard of A4, the maintainer's answer to OPEN-L1): a change of the art changes it on purpose, and the maintainer reads the gallery (UB-32) before it is moved."""
     out = run_node(tmp_path, HEAD + r"""
 const out = {};
 for (const c of [3, 5, 8, 13]) out["f" + c] = fnv(paintBuildingFacade({ w: c * 256, seed: 7, floors: 2, lit: [] }));
@@ -301,7 +301,7 @@ for (const [n, [tx, ty]] of [["street", [1, 1]], ["plaza", tl(plaza)], ["garden"
 console.log(JSON.stringify(out));
 """)
     props = {k: out.pop(k) for k in [k for k in out if k.endswith("Props")]}
-    assert out == {"f3": 3022919991, "f5": 324740510, "f8": 1711480362, "f13": 462988040, "street": [1, 1, 2209838434], "plaza": [2, 0, 2570916685],
+    assert out == {"f3": 892276810, "f5": 298975404, "f8": 2006672262, "f13": 145727779, "street": [1, 1, 2209838434], "plaza": [2, 0, 2570916685],
                    "garden": [0, 0, 2194463139], "built": [0, 2, 2223847597]}
     assert all(v[0] > 0 and v[1] > 0 and v[2] is True for v in props.values()), "each golden has a tile of the tile's size that is mostly painted"
 
