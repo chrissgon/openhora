@@ -20,7 +20,8 @@ HEAD = r"""
 import { createPaintService, SILENCE_MS } from "@JS@/app/paint-service.js";
 import { handle, runJob, KINDS } from "@JS@/app/paint-worker.js";
 import { createPictureCache, sliceOf, worldPainter } from "@JS@/app/city-art.js";
-import { cityDecor, cityPlan } from "@JS@/office/city/plan.js";
+import { cityPlan } from "@JS@/office/city/plan.js";
+import { cityDecor } from "@JS@/office/city/compose.js";
 import { planBuilding } from "@JS@/office/building/plan.js";
 import { paintBuildingFacade } from "@JS@/office/art/city/facade.js";
 import { paintGroundTile } from "@JS@/office/art/city/ground.js";

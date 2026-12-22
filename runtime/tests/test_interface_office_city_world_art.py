@@ -21,7 +21,8 @@ import { FACADE_STYLES, WARM } from "@JS@/office/art/city/facade.js";
 import { TILE_PX, decorPiece, paintCityLow, paintGroundTile } from "@JS@/office/art/city/ground.js";
 import { fountainPicture, gardenPicture } from "@JS@/office/art/city/plaza.js";
 import { halve, mipChain, spriteMip } from "@JS@/office/art/city/mip.js";
-import { cityDecor, cityPlan, cellKind, CELL, LOT } from "@JS@/office/city/plan.js";
+import { cityPlan, cellKind, CELL, LOT } from "@JS@/office/city/plan.js";
+import { cityDecor } from "@JS@/office/city/compose.js";
 import { SIZES } from "@JS@/office/city/sizes.js";
 import { PixelBuf } from "@JS@/office/art/core/pixbuf.js";
 const fnv = (px) => { let h = 0x811c9dc5; for (const v of px.data) { h ^= v; h = Math.imul(h, 0x01000193); } return h >>> 0; };
@@ -151,7 +152,7 @@ console.log(JSON.stringify({ pure: same(a, b), size: [a.w, a.h], seams, lawn }))
 
 
 @needs_node
-def test_the_low_ground_follows_the_halved_one_within_a_tolerance_and_leaves_small_things_out_at_one_sixteenth(tmp_path):
+def test_the_low_ground_follows_the_halved_one_within_a_tolerance_and_keeps_every_kind_at_every_mip(tmp_path):
     out = run_node(tmp_path, HEAD + r"""
 const plan = cityPlan([{ id: "a", cols: 5 }, { id: "b", cols: 3 }]); const decor = cityDecor(plan, null);
 const kindsOf = (lot) => new Set(Array.from({ length: CELL.cols * CELL.rows }, (_, c) => cellKind(lot.seed, c)));
@@ -166,16 +167,16 @@ for (const [name, lot] of Object.entries(lots)) {
   for (let by = 0; by < q.h; by += 16) for (let bx = 0; bx < q.w; bx += 16) { const a = mean(q, bx, by, bx + 16, by + 16), b = mean(low, bx, by, bx + 16, by + 16); const d = Math.max(...a.map((v, i) => Math.abs(v - b[i]))); worst = Math.max(worst, d); sum += d; n++; }
   res[name] = [worst, sum / n, low.w, low.h];
 }
-const small = decor.filter((d) => ["tuft", "rock", "flowers"].includes(d.kind)).length;
-const win = { x: 0, y: 0, w: 2048, h: 1024 };
+// no kind is left out at the farthest mip any more (SMALL is gone): the 1/16 ground holds the small pieces too
+const win = { x: 0, y: 0, w: 2048, h: 1024 }, small = decor.filter((d) => ["tuft", "rock", "flowers"].includes(d.kind)).length;
 const a = paintCityLow(plan, decor, null, 1 / 16, win), noSmall = paintCityLow(plan, decor.filter((d) => !["tuft", "rock", "flowers"].includes(d.kind)), null, 1 / 16, win);
-console.log(JSON.stringify({ hasGarden: !!garden, res, small, noSmall: same(a, noSmall), sizes: [1 / 2, 1 / 4, 1 / 8, 1 / 16].map((m) => { const b = paintCityLow(plan, decor, null, m, { x: 0, y: 0, w: 1000, h: 600 }); return [b.w, b.h]; }) }));
+console.log(JSON.stringify({ hasGarden: !!garden, res, small, differs: !same(a, noSmall), sizes: [1 / 2, 1 / 4, 1 / 8, 1 / 16].map((m) => { const b = paintCityLow(plan, decor, null, m, { x: 0, y: 0, w: 1000, h: 600 }); return [b.w, b.h]; }) }));
 """)
     for name, (worst, avg, w, h) in out["res"].items():
         assert worst <= 12 and avg <= 4, (name, worst, avg)
         assert (w, h) == (512, 384)
     assert out["hasGarden"], "a garden lot with a pond and a cafe is among the cells"
-    assert out["small"] > 0 and out["noSmall"] is True
+    assert out["small"] > 0 and out["differs"] is True, "a flower bed is drawn at 1/16 too"
     assert out["sizes"] == [[500, 300], [250, 150], [125, 75], [63, 38]]
 
 
@@ -240,8 +241,43 @@ console.log(JSON.stringify({ bad, n: Object.keys(SIZES).length }));
     assert out["bad"] == [] and out["n"] >= 24
 
 
+@needs_node
+def test_the_tree_and_the_lamp_are_the_kits_pictures_and_each_row_names_a_foot_a_base_and_what_it_stands_on(tmp_path):
+    out = run_node(tmp_path, HEAD + r"""
+import { roundTree, lamp, pine, hedge } from "@JS@/office/art/decor/kit.js";
+import { bench, cafeTable, bush, rock } from "@JS@/office/art/city/props.js";
+import * as STREET from "@JS@/office/art/city/street.js";
+import * as O from "@JS@/office/art/decor/outdoor.js";
+import * as SZ from "@JS@/office/city/sizes.js";
+const eq = (a, b) => a.w === b.w && a.h === b.h && fnv(a) === fnv(b);
+const rows = Object.entries(SIZES).map(([k, r]) => [k, Number.isInteger(r.bw) && r.bw > 0 && r.bw <= r.w, r.on === undefined || (Array.isArray(r.on) && r.on.length > 0), r.rim === undefined || r.rim === true]);
+console.log(JSON.stringify({
+  tree: eq(decorPiece("tree", null, null, 4), roundTree()), lamp: eq(decorPiece("lamp", null, null, 4), lamp()),
+  lampX: eq(decorPiece("lamp", "christmas", null, 4), O.christmasLamp()) && eq(decorPiece("lamp", "halloween", null, 4), O.halloweenLamp()),
+  pine: eq(decorPiece("pine", null, null, 4), pine()), hedge: eq(decorPiece("hedge", null, null, 4), hedge()),
+  bench: eq(decorPiece("bench", null, null, 4), bench()), table: [0, 1, 2].map((k) => eq(decorPiece("table", null, null, k), cafeTable(k))), parasol: eq(decorPiece("parasol", null, null, 0), STREET.umbrella()),
+  bushRock: [eq(decorPiece("bush", null, null, 5), bush(1)), eq(decorPiece("rock", null, null, 5), rock(1)), !eq(bush(0), bush(1)), eq(bush(2), bush(2))],
+  tomb: [eq(decorPiece("tombstone", null, null, 0), O.tombstone("rounded")), eq(decorPiece("tombstone", null, null, 1), O.tombstone("cross"))], bank: eq(decorPiece("snowBank", null, null, 1), O.snowBank()),
+  sizes: [bench(), cafeTable(0), STREET.umbrella(), bush(), rock()].map((b) => [b.w, b.h]), pure: eq(bench(), bench()) && eq(cafeTable(1), cafeTable(1)) && !eq(cafeTable(0), cafeTable(1)),
+  rows: rows.filter((r) => !r.slice(1).every(Boolean)).map((r) => r[0]),
+  on: { parasol: SIZES.parasol.on, table: SIZES.table.on, tree: SIZES.tree.on, bonfire: SIZES.bonfire.on, towel: SIZES.towel.on, patioLine: SIZES.patioLine.on, rock: SIZES.rock.rim, bush: SIZES.bush.rim, lamp: SIZES.lamp.on || null },
+  feet: { lamp: [SIZES.lamp.ax, SIZES.lamp.ay], tree: [SIZES.tree.ax, SIZES.tree.ay], bench: [SIZES.bench.ax, SIZES.bench.ay], parasol: [SIZES.parasol.ax, SIZES.parasol.ay], table: [SIZES.table.ax, SIZES.table.ay], bush: [SIZES.bush.ax, SIZES.bush.ay], halloween: [SIZES["lamp:halloween"].ax, SIZES["lamp:halloween"].ay] },
+  bw: { lamp: SIZES.lamp.bw, tree: SIZES.tree.bw, pine: SIZES.pine.bw, hedge: SIZES.hedge.bw, parasol: SIZES.parasol.bw, sign: SIZES.sign.bw, lantern: SIZES.lantern.bw },
+  gone: ["SMALL"].map((n) => n in SZ),
+}));
+""")
+    assert out["tree"] and out["lamp"] and out["lampX"] and out["pine"] and out["hedge"], "the street pieces are the kit's pictures, byte for byte"
+    assert out["bench"] and out["table"] == [True] * 3 and out["parasol"] is True and out["bushRock"] == [True, True, True, True] and out["tomb"] == [True, True] and out["bank"]
+    assert out["sizes"] == [[26, 14], [32, 34], [32, 38], [22, 16], [16, 12]] and out["pure"], "props.js draws Habblaud's sizes, the same picture for the same seed and three palettes"
+    assert out["rows"] == [], "every row has a base no wider than its box and well-formed on and rim"
+    assert out["on"] == {"parasol": ["patio"], "table": ["deck"], "tree": ["treebed"], "bonfire": ["patio"], "towel": ["patio"], "patioLine": ["patio"], "rock": True, "bush": True, "lamp": None}
+    assert out["feet"] == {"lamp": [5, 34], "tree": [18, 45], "bench": [13, 12], "parasol": [16, 33], "table": [16, 29], "bush": [11, 14], "halloween": [10, 33]}
+    assert out["bw"] == {"lamp": 6, "tree": 12, "pine": 10, "hedge": 34, "parasol": 20, "sign": 12, "lantern": 12}
+    assert out["gone"] == [False], "the 1/16 rule is gone with the level"
+
+
 def test_the_new_art_files_hold_no_clock_and_no_random_and_name_no_harness():
-    for name in ("mip.js", "street.js", "surface.js", "plaza.js", "ground.js", "facade.js"):
+    for name in ("mip.js", "street.js", "surface.js", "plaza.js", "ground.js", "facade.js", "props.js"):
         code = strip_js((CITY / name).read_text(encoding="utf-8"))
         for word in ("Math.random", "Date", "setTimeout", "setInterval", "requestAnimationFrame", "fetch", "document", "performance"):
             assert not re.search(rf"\b{re.escape(word)}\b", code), f"{name} uses {word}"
@@ -256,8 +292,48 @@ for (const c of [3, 5, 8, 13]) out["f" + c] = fnv(paintBuildingFacade({ w: c * 2
 const plan = cityPlan([{ id: "a", cols: 5 }, { id: "b", cols: 3 }]); const decor = cityDecor(plan, null);
 const plaza = plan.lots.find((l) => l.plaza), gar = plan.lots.find((l) => l.garden), built = plan.lots.find((l) => l.project);
 const tl = (l) => [Math.floor((l.x + 300) / 512), Math.floor((l.y + 300) / 512)];
-for (const [n, [tx, ty]] of [["street", [1, 1]], ["plaza", tl(plaza)], ["garden", tl(gar)], ["built", tl(built)]]) out[n] = [tx, ty, fnv(paintGroundTile({ tx, ty, plan, decor, dress: null }))];
+for (const [n, [tx, ty]] of [["street", [1, 1]], ["plaza", tl(plaza)], ["garden", tl(gar)], ["built", tl(built)]]) {
+  const tile = paintGroundTile({ tx, ty, plan, decor, dress: null });
+  // beside each golden, a property of the picture: the tile has a size and is mostly painted (a ground tile is opaque)
+  out[n] = [tx, ty, fnv(tile)];
+  out[n + "Props"] = [tile.w, tile.h, (() => { let a = 0; for (let y = 0; y < tile.h; y += 4) for (let x = 0; x < tile.w; x += 4) if (tile.alpha(x, y) > 0) a++; return a > 0.5 * (tile.w / 4) * (tile.h / 4); })()];
+}
 console.log(JSON.stringify(out));
 """)
-    assert out == {"f3": 892276810, "f5": 298975404, "f8": 2006672262, "f13": 145727779, "street": [1, 1, 4093543183], "plaza": [2, 0, 3639213054],
-                   "garden": [0, 0, 2009537585], "built": [0, 2, 1943618232]}
+    props = {k: out.pop(k) for k in [k for k in out if k.endswith("Props")]}
+    assert out == {"f3": 892276810, "f5": 298975404, "f8": 2006672262, "f13": 145727779, "street": [1, 1, 2209838434], "plaza": [2, 0, 2570916685],
+                   "garden": [0, 0, 2194463139], "built": [0, 2, 2223847597]}
+    assert all(v[0] > 0 and v[1] > 0 and v[2] is True for v in props.values()), "each golden has a tile of the tile's size that is mostly painted"
+
+
+@needs_node
+def test_every_piece_the_wireframes_draw_is_the_wireframes_picture_and_the_ground_pieces_are_their_outside_picture(tmp_path):
+    """The maintainer's decision of 2026-12-22: the city's pictures are the wireframes' drawings (canvas UB-30 and UB-31, exported from the registry of
+    `decor/pieces.js`), Habblaud's where the wireframes have none. Every piece of UB-30 the city draws is the registry's picture, pixel for pixel."""
+    out = run_node(tmp_path, HEAD + r"""
+import { paintPiece } from "@JS@/office/art/decor/pieces.js";
+import { pavement, grain, make } from "@JS@/office/art/decor/kit.js";
+import { ramp } from "@JS@/office/art/core/color.js";
+import * as STREET from "@JS@/office/art/city/street.js";
+const eq = (a, b) => a.w === b.w && a.h === b.h && fnv(a) === fnv(b);
+const WF = [
+  ["lamp", "christmas", null, 1, "out.lamp-lights"], ["lamp", "halloween", null, 1, "out.lamp-halloween"],
+  ["tree", null, { snowBanks: true }, 1, "out.tree-snow"], ["tree", null, { snowBanks: true }, 3, "out.tree-lights"], ["tree", null, { last: true }, 2, "out.tree-cobweb"],
+  ["pine", null, { snowBanks: true }, 1, "out.pine-snow"], ["hedge", null, { snowBanks: true }, 1, "out.hedge-snow"], ["sign", "christmas", null, 1, "out.sign-wreath"],
+  ["snowman", null, null, 1, "winter.prop"], ["pumpkin", null, null, 1, "halloween.pumpkin"], ["lantern", null, null, 1, "out.path-lantern"],
+  ["tombstone", null, null, 0, "out.tomb-rounded"], ["tombstone", null, null, 1, "out.tomb-cross"], ["snowBank", null, null, 1, "out.snow-bank"], ["sunflower", null, null, 1, "out.sunflower"],
+  ["bonfire", null, null, 1, "june.bonfire"], ["towel", null, null, 1, "out.towel"],
+];
+const different = WF.filter(([k, v, art, seed, id]) => !eq(decorPiece(k, v, art, seed), paintPiece(id, 0))).map((r) => r[4]);
+const path = decorPiece("path", null, null, 0), patio = decorPiece("patio", null, null, 0), deck = ramp("#b88a5a", 0.06);
+const at = (b, x, y) => [0, 1, 2, 3].map((i) => b.data[(y * b.w + x) * 4 + i]).join(",");
+const col = (c) => { const n = parseInt(c.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255, 255].join(","); };
+console.log(JSON.stringify({
+  different,
+  pathIsPavement: eq(path, make(36, 88, (b) => pavement(b, 0, 0, 36, 88))),
+  patioBoards: [0, 6, 60].every((y) => at(patio, 100, y) === col(deck.dk)), patioEdge: [167, 168, 169].every((y) => at(patio, 100, y) === col(deck.dd)),
+  patioSize: [patio.w, patio.h],
+}));
+""")
+    assert out["different"] == [], "each piece of the wireframes' UB-30 that the city draws is the registry's picture"
+    assert out["pathIsPavement"] is True and out["patioBoards"] is True and out["patioEdge"] is True and out["patioSize"] == [260, 170]

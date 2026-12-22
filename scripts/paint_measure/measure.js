@@ -4,7 +4,8 @@
 //
 // The page starts by itself (add ?manual=1 to wait for the button, ?reps=N for the repeats of each job, default 5). When it finishes it POSTs one JSON document to
 // the page's own origin at /measure-result (the format is in README.md), shows it below and sets the document title to "measure done" (or "measure failed").
-import { cityDecor, cityPlan } from "./js/office/city/plan.js";
+import { cityPlan } from "./js/office/city/plan.js";
+import { cityDecor } from "./js/office/city/compose.js";
 import { planBuilding } from "./js/office/building/plan.js";
 import { createPaintService } from "./js/app/paint-service.js";
 import { drawLightMap } from "./js/blocks/world-light.js";

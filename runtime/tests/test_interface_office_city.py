@@ -305,7 +305,8 @@ PHONE_PIECES = [["bush",61,10],["rock",159,6],["tuft",252,13],["tuft",17,494],["
 @needs_node
 def test_the_far_lawn_pieces_are_few_small_seeded_and_clear(tmp_path):
     out = run_node(tmp_path, HEAD + r"""
-import { bush, rock, tuft } from "@JS@/office/art/city/ground.js";
+import { tuft } from "@JS@/office/art/city/ground.js";
+import { bush, rock } from "@JS@/office/art/city/props.js";
 const list = (layout) => cityGeo(layout, 3).pieces.map((p) => [p.kind, p.x, p.y]);
 const plain = paintGround("desk", 3, {}, null), snow = paintGround("desk", 3, { lawn: "snow" }, null);
 console.log(JSON.stringify({ desk: list("desk"), phone: list("phone"), sizes: [bush(), rock(), tuft("#f2c14e")].map((b) => [b.w, b.h]),
@@ -343,7 +344,7 @@ def test_the_ports_keep_their_licence_notice():
 
 def test_the_city_art_holds_no_clock_and_no_random():
     files = [*sorted(CITY.glob("*.js")), APP / "city-art.js"]
-    assert len(files) == 4 + 4, "facade, dresses, ground, plaza, street, mip, surface and city-art"
+    assert len(files) == 5 + 4, "facade, dresses, ground, plaza, props, street, mip, surface and city-art"
     for path in files:
         code = strip_js(path.read_text(encoding="utf-8"))
         for word in ("Math.random", "Date", "setTimeout", "setInterval", "requestAnimationFrame", "fetch", "document", "performance"):

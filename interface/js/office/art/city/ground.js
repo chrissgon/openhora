@@ -13,7 +13,8 @@ import { spriteMip } from './mip.js';
 import { cellOps, fountainPicture, gardenPicture, planterPicture, plazaOps, RING, STREET_W } from './plaza.js';
 import { floorMean, paintOps } from './surface.js';
 import * as S from './street.js';
-import { sizeOf, SMALL } from '../../city/sizes.js';
+import { bench, bush, cafeTable, rock } from './props.js';
+import { sizeOf } from '../../city/sizes.js';
 import { CELL, LOT, cellGate, cellKind, cellSeed } from '../../city/plan.js';
 
 /** @typedef {import('../decor/scenes.js').OutsideArt} OutsideArt */
@@ -176,32 +177,6 @@ function lawnPieces(geo) {
   return out;
 }
 
-/** A low bush, 22 by 16. */
-export function bush() {
-  const c = ramp(HEDGE.green, 0.07);
-  return make(22, 16, (b) => {
-    b.ellipse(11, 8, 9, 6, c.dk);
-    b.ellipse(10, 7, 8, 5, c.base);
-    b.ellipse(8, 5, 4, 3, c.lt);
-    b.set(7, 4, c.hi);
-    for (let y = 2; y < 15; y++) for (let x = 2; x < 21; x++) if (b.alpha(x, y) && grain(x, y, 31) < 0.1) b.set(x, y, c.dk);
-    b.outline();
-    b.shadow(11.5, 14.5, 9, 1.5, SHADOW, 0.2);
-  });
-}
-
-/** A grey rock, 16 by 12. */
-export function rock() {
-  const c = ramp('#959da8', 0.07);
-  return make(16, 12, (b) => {
-    b.ellipse(8, 6, 6, 4, c.dk);
-    b.ellipse(7, 5, 5, 3, c.base);
-    b.ellipse(6, 4, 2, 1, c.lt);
-    b.outline();
-    b.shadow(8.5, 10.5, 6, 1.2, SHADOW, 0.2);
-  });
-}
-
 const TUFT = ['.a...a.', 'gag.gag', '.g.g.g.', '..ggg..'];
 /** A tuft of flowers, 7 by 4. @param {string} colour */
 export function tuft(colour) {
@@ -233,8 +208,8 @@ export function paintGround(layout, count, art, cityDress) {
       }
     }
     geo.pieces.forEach((p, k) => {
-      if (p.kind === 'bush') b.draw(bush(), p.x, p.y);
-      else if (p.kind === 'rock') b.draw(rock(), p.x, p.y);
+      if (p.kind === 'bush') b.draw(bush(k % 4), p.x, p.y);
+      else if (p.kind === 'rock') b.draw(rock(k % 4), p.x, p.y);
       else if (art.lawn !== 'snow' && art.lawn !== 'leaves') b.draw(tuft(TUFT_COLOURS[k % 4]), p.x, p.y);
     });
     if (cityDress && cityDress.ground) cityDress.ground(b, geo);
@@ -306,7 +281,8 @@ const AUTUMN_HEDGES = /** @type {const} */ (['olive', 'rust', 'ochre', 'olive'])
 
 /**
  * The picture of one decor item at mip 1, drawn to its row of `sizes.js` (an item whose kind or variant has no row has no picture: null). A kit piece the table keeps
- * (the bed, the sign, the bush, the rock, the tuft, the dress's items) is the kit's own; the street pieces are `street.js`'s, drawn new. The same piece is made
+ * (the bed, the sign, the bush, the rock, the tuft, the dress's items) is the kit's own, and so are the street pieces (the lamp, the tree, the pine, the hedge, with
+ * their dressed variants, at the kit's sizes); the bench and the parasol are `props.js`'s, the entrance path and the patio `street.js`'s. The same piece is made
  * once for a `cache` that the caller owns for one painting.
  * @param {string} kind @param {string | null} variant @param {OutsideArt | null} art @param {number} seed @param {Map<string, PixelBuf>} [cache]
  * @returns {PixelBuf | null}
@@ -319,36 +295,39 @@ export function decorPiece(kind, variant, art, seed, cache) {
   /** @type {() => PixelBuf} */
   let make1;
   switch (kind) {
-    case 'lamp': make1 = () => (variant === 'christmas' ? S.christmasLamp() : variant === 'halloween' ? S.halloweenLamp() : S.lamp()); break;
+    case 'lamp': make1 = () => (variant === 'christmas' ? O.christmasLamp() : variant === 'halloween' ? O.halloweenLamp() : lamp()); break;
     case 'tree': {
       const tw = word === 'snow' ? (seed % 3 === 0 ? 'lights' : 'snow') : word === 'autumn' ? CROWNS[seed % 4] : word === 'halloween' ? (seed % 5 === 2 ? 'cobweb' : 'plain') : word === 'spring' ? 'blossoms' : 'plain';
       key += `|${tw}`;
-      make1 = () => S.tree(tw);
+      make1 = () => O.treeIn(tw);
       break;
     }
     case 'pine': {
       const pw = word === 'snow' ? 'snow' : word === 'autumn' ? 'olive' : 'plain';
       key += `|${pw}`;
-      make1 = () => S.pine(pw);
+      make1 = () => (pw === 'plain' ? pine() : O.pineIn(pw));
       break;
     }
     case 'hedge': {
       const hw = word === 'snow' ? 'snow' : word === 'autumn' ? AUTUMN_HEDGES[seed % 4] : word === 'halloween' && seed % 3 === 0 ? 'cobweb' : 'plain';
       key += `|${hw}`;
-      make1 = () => S.hedge(hw);
+      make1 = () => (hw === 'plain' ? hedge() : O.hedgeIn(hw));
       break;
     }
-    case 'bench': make1 = () => S.bench(); break;
+    case 'bench': make1 = () => bench(); break;
     case 'flowers': make1 = () => flowerBed(Boolean(art && art.autumnBeds)); break;
     case 'sign': make1 = () => (variant === 'christmas' ? O.signWithWreath() : entranceSign()); break;
-    case 'bush': make1 = () => bush(); break;
-    case 'rock': make1 = () => rock(); break;
+    case 'bush': key += `|${seed % 4}`; make1 = () => bush(seed % 4); break;
+    case 'rock': key += `|${seed % 4}`; make1 = () => rock(seed % 4); break;
     case 'tuft': key += `|${seed % 4}`; make1 = () => tuft(TUFT_COLOURS[seed % 4]); break;
-    case 'parasol': key += `|${seed % 3}`; make1 = () => S.parasol(seed % 3); break;
+    case 'parasol': make1 = () => S.umbrella(); break;
+    case 'table': key += `|${seed % 3}`; make1 = () => cafeTable(seed % 3); break;
     case 'planter': key += `|${seed % 5}`; make1 = () => planterPicture(seed % 5); break;
     case 'fountain': make1 = () => fountainPicture(); break;
     case 'snowman': make1 = () => O.snowman(); break;
     case 'pumpkin': make1 = () => O.pumpkin(); break;
+    case 'tombstone': key += `|${seed % 2}`; make1 = () => O.tombstone(seed % 2 ? 'cross' : 'rounded'); break;
+    case 'snowBank': make1 = () => O.snowBank(); break;
     case 'path': make1 = () => S.path(); break;
     case 'patio': make1 = () => S.patio(); break;
     case 'lantern': make1 = () => O.pathLantern(); break;
@@ -430,7 +409,8 @@ function groundOf(plan, win, city) {
 }
 
 /**
- * The decor items whose picture meets a window, by foot y (then x, then their order in the list).
+ * The decor items whose picture meets a window, by foot y (then x, then their order in the list); the ground pieces (the entrance path and the patio) come first, so
+ * what stands on them is drawn over them.
  * @param {readonly DecorItem[]} decor @param {WRect} win @param {(kind: string, variant: string | null) => boolean} [keep]
  */
 function decorIn(decor, win, keep) {
@@ -441,7 +421,8 @@ function decorIn(decor, win, keep) {
     if (!row || (keep && !keep(it.kind, it.variant))) continue;
     if (meets({ x: it.x - row.ax, y: it.y - row.ay, w: row.w, h: row.h }, win)) hits.push({ it, row, i });
   }
-  return hits.sort((a, b) => a.it.y - b.it.y || a.it.x - b.it.x || a.i - b.i);
+  const flat = (/** @type {string} */ kind) => (kind === 'path' || kind === 'patio' ? 0 : 1);
+  return hits.sort((a, b) => flat(a.it.kind) - flat(b.it.kind) || a.it.y - b.it.y || a.it.x - b.it.x || a.i - b.i);
 }
 
 /** The mean colour of each lawn word, kept (a deterministic string, no buffer). @type {Map<string, string>} */
@@ -513,7 +494,7 @@ export function lawnColourOf(dress) {
  * A low tile: the ground of the world window `rect` (world px) at mip `m` (1/2, 1/4, 1/8 or 1/16), `ceil(w · m)` by `ceil(h · m)`, painted straight from the plan
  * (never from 1:1 tiles). The lawn, the roads, the sidewalks and the walls are their flat colours (thin lines weighed by the part of a pixel they cover); each garden
  * cell, the plaza's paving and the fountain are their 1:1 picture halved down to `m`; every decor sprite is its own mip, its foot rounded to the mip's pixel. The
- * kinds in `SMALL` (tufts, rocks, flower beds) are left out at 1/16. It never paints a facade.
+ * It never paints a facade.
  * @param {CityPlan} plan @param {readonly DecorItem[]} decor @param {string | null} dress a calendar id @param {number} m @param {WRect} rect
  * @returns {PixelBuf}
  */
@@ -532,7 +513,7 @@ export function paintCityLow(plan, decor, dress, m, rect) {
   const cache = new Map();
   /** @type {Map<PixelBuf, PixelBuf>} */
   const mips = new Map();
-  for (const { it, row } of decorIn(decor, rect, (kind) => !(m <= 1 / 16 && SMALL.has(kind)))) {
+  for (const { it, row } of decorIn(decor, rect)) {
     const full = decorPiece(it.kind, it.variant, art, it.seed, cache);
     if (!full) continue;
     let piece = mips.get(full);

@@ -216,7 +216,7 @@ def test_every_ported_file_names_its_source_commit_and_licence_keeps_the_notice_
     # and city/dresses.js are ports of Habblaud's facade and carry the header)
     new = {"city/ground.js", "city/mip.js", "city/street.js", "city/surface.js"}   # CITY-WORLD (CW2a): new code, tested in test_interface_office_city_world_art.py
     files = sorted(p for p in ART.rglob("*.js") if p.parent.name != "decor" and p.relative_to(ART).as_posix() not in new)
-    assert [p.relative_to(ART).as_posix() for p in files] == ["api.js", "character/appearance.js", "character/hair.js", "character/render.js", "city/dresses.js", "city/facade.js", "city/plaza.js", "core/color.js", "core/pixbuf.js", "core/rng.js", "core/sprite.js",
+    assert [p.relative_to(ART).as_posix() for p in files] == ["api.js", "character/appearance.js", "character/hair.js", "character/render.js", "city/dresses.js", "city/facade.js", "city/plaza.js", "city/props.js", "core/color.js", "core/pixbuf.js", "core/rng.js", "core/sprite.js",
                                                                        "furniture/common.js", "furniture/index.js", "furniture/kit.js", "furniture/office.js", "furniture/wall.js", "surfaces/draw.js",
                                                                        "surfaces/floor.js", "surfaces/rug.js", "surfaces/walls.js", "theme.js", "window-view.js"]
     portuguese = re.compile(r"[\u00e3\u00f5\u00e7\u00c3\u00d5\u00c7]|(?<!\w)(?:n\u00e3o|voc\u00ea|is" + "so|p" + r"ra|est\u00e1|tamb\u00e9m)(?!\w)", re.IGNORECASE)

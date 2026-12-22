@@ -28,7 +28,8 @@ import { BUILDING, FACADE_STYLES, FACADE_VARIANTS, GLASS, OUTLINE, ROOF_BAND, WA
 import { buildingBox, yardRows } from "@JS@/office/city/sizes.js";
 import { paintGroundTile } from "@JS@/office/art/city/ground.js";
 import { paintOps } from "@JS@/office/art/city/surface.js";
-import { cityDecor, cityPlan } from "@JS@/office/city/plan.js";
+import { cityPlan } from "@JS@/office/city/plan.js";
+import { cityDecor } from "@JS@/office/city/compose.js";
 import { PixelBuf } from "@JS@/office/art/core/pixbuf.js";
 const fnv = (px) => { let h = 0x811c9dc5; for (const v of px.data) { h ^= v; h = Math.imul(h, 0x01000193); } return h >>> 0; };
 const px = (b, x, y) => Array.from(b.data.slice((y * b.w + x) * 4, (y * b.w + x) * 4 + 4));

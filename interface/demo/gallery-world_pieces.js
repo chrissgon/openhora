@@ -5,7 +5,8 @@
 import { h } from "../js/dom.js";
 import { artCanvas, figureCanvas, keyFrames } from "../js/blocks/pixel-art.js";
 import { cityPainter } from "../js/app/city-art.js";
-import { cityDecor, cityPlan, LOT } from "../js/office/city/plan.js";
+import { cityPlan, LOT } from "../js/office/city/plan.js";
+import { blockDecor, cityDecor } from "../js/office/city/compose.js";
 import { SIZES } from "../js/office/city/sizes.js";
 import { BUILDING, facadeMetrics, litBaysOf, paintBuildingFacade } from "../js/office/art/city/facade.js";
 import { ambientAt } from "../js/office/daylight.js";
@@ -13,12 +14,14 @@ import { CITY_DRESSES } from "../js/office/art/city/dresses.js";
 import { TILE_PX, decorPiece, paintCityLow, paintGroundTile } from "../js/office/art/city/ground.js";
 import { fountainPicture } from "../js/office/art/city/plaza.js";
 import { mipChain } from "../js/office/art/city/mip.js";
-import * as STREET from "../js/office/art/city/street.js";
 import { PixelBuf } from "../js/office/art/core/pixbuf.js";
 import { renderCharacter } from "../js/office/art/character/render.js";
 import { hash32 } from "../js/office/art/core/rng.js";
-import { flowerBed, hedge as kitHedge, lamp as kitLamp, pine as kitPine, roundTree as kitTree } from "../js/office/art/decor/kit.js";
 import * as OUTDOOR from "../js/office/art/decor/outdoor.js";
+import { paintPiece } from "../js/office/art/decor/pieces.js";
+import { entranceSign, flowerBed, hedge, lamp, pine, roundTree } from "../js/office/art/decor/kit.js";
+import * as STREET from "../js/office/art/city/street.js";
+import * as PROPS from "../js/office/art/city/props.js";
 import { createFigure } from "../js/blocks/world-figure.js";
 import { buildingLabel, heldBubble, nameLabel, roomTab, stepBubble } from "../js/blocks/world-labels.js";
 import { WORLD_WORDS, boardHint, brackets, emptyCard, marker, missingArt, placeAt, worldHint } from "../js/blocks/world-marks.js";
@@ -383,7 +386,7 @@ export function ub11(col) {
 }
 
 // --- UB-32: the city world's art (CITY-WORLD, CW2a): the gallery stop ---------------------------------------------------------------
-// The street pieces at their natural sizes beside the kit's, the facade over a footprint in the garden lots, the plaza and the
+// The kit pieces at the kit sizes beside a person, a built lot in every dress with its base rects, the facade over a footprint in the garden lots, the plaza and the
 // fountain, a ground tile, the mip chain and the dress's pieces. Every picture is painted by the art's own code once and shared by both columns.
 
 const kept = new Map();
@@ -529,17 +532,113 @@ function facadeKinds(col) {
 
 function decorSizes(col) {
   const figureBuf = figureBufOf();
-  const row = (name) => `${SIZES[name].w} by ${SIZES[name].h}`;
-  const pair = (kitBuf, kitName, newBuf, newName, label) => [pic(kitBuf, 2, `${label}, the kit: ${kitName}`), pic(newBuf, 2, `${label}, drawn new: ${newName} (the row of the size table)`)];
+  const rowOf = (kind, variant) => SIZES[variant ? `${kind}:${variant}` : kind];
+  const piece = (kind, variant, art, seed, label) => {
+    const r = rowOf(kind, variant);
+    return pic(decorPiece(kind, variant, art, seed), 2, `${label} · ${r.w} by ${r.h}, foot ${r.ax}, ${r.ay}, base ${r.bw}`);
+  };
   col.append(
-    cell("ub-32/decor-sizes", "The decor beside a person (24 by 37, at 2x): Habblaud's kit pieces and the new street pieces at the natural sizes the maintainer chose (lamp 2.2, round tree 3.0, pine 3.2 figures, the hedge at the waist); each caption names its size row",
+    cell("ub-32/decor-sizes", "Each kit piece beside a person (24 by 37, at 2x), at the kit's own size and Habblaud's proportion (the tree 1.3 figures, the lamp 0.97): the picture is the kit's (the bench and the parasol Habblaud's), and each caption gives its size-table row (the box, the foot and the base the placer reads). The second line is the dressed variants: the Christmas and Halloween lamps, the Christmas sign, a tree in snow, a tree with its web, a snow pine, the two tombstones and the snow bank.",
       pics(pic(figureBuf, 2, "a person · 24 by 37"),
-        ...pair(kitLamp(), "10 by 36", STREET.lamp(), row("lamp"), "street lamp"),
-        ...pair(kitTree(), "36 by 48", STREET.tree(), row("tree"), "round tree"),
-        ...pair(kitPine(), "28 by 48", STREET.pine(), row("pine"), "pine"),
-        ...pair(kitHedge(), "34 by 16", STREET.hedge(), row("hedge"), "hedge"))),
-    cell("ub-32/bench-and-person", "The bench (48 by 22, drawn new at natural size) next to a person, at 4x: it is 1.3 figures wide and 0.6 of a figure's height; the parasol table (32 by 52) stands above a person's head, and the flower bed, the sign and the bush keep the kit's sizes",
-      pics(pic(figureBuf, 4, "a person · 24 by 37"), pic(STREET.bench(), 4, `bench · ${row("bench")}`), pic(STREET.parasol(0), 4, `parasol table · ${row("parasol")}`), pic(flowerBed(), 4, `flower bed · ${row("flowers")}`), pic(decorPiece("sign", null, null, 1), 4, `entrance sign · ${row("sign")}`), pic(decorPiece("bush", null, null, 1), 4, `bush · ${row("bush")}`))),
+        piece("lamp", null, null, 1, "street lamp"), piece("tree", null, null, 1, "round tree"), piece("pine", null, null, 1, "pine"), piece("hedge", null, null, 1, "hedge"),
+        piece("bench", null, null, 1, "bench"), piece("table", null, null, 0, "cafe table"), piece("parasol", null, null, 0, "patio umbrella")),
+      pics(pic(figureBuf, 2, "a person · 24 by 37"),
+        piece("lamp", "christmas", null, 1, "lamp, Christmas"), piece("lamp", "halloween", null, 1, "lamp, Halloween"), piece("sign", "christmas", null, 1, "sign, Christmas"),
+        piece("tree", null, { snowBanks: true }, 3, "tree, snow with lights"), piece("tree", null, { last: true }, 2, "tree, web"), piece("pine", null, { snowBanks: true }, 1, "pine, snow"),
+        piece("tombstone", null, null, 0, "tombstone, rounded"), piece("tombstone", null, null, 1, "tombstone, cross"), piece("snowBank", null, null, 1, "snow bank"))),
+  );
+}
+
+/** Whether two pictures are the same pixels. */
+const samePixels = (a, b) => a.w === b.w && a.h === b.h && a.data.every((v, i) => v === b.data[i]);
+
+/**
+ * Every piece of the city beside its source: the picture the city draws (`decorPiece`) on the left, the wireframes' drawing on the right where they have one (the
+ * pieces of canvas UB-30, painted by the registry the wireframes were exported from, or the plain pieces of the outside picture UB-31), else Habblaud's picture
+ * (the port itself), and a word that says whether the two are the same pixels. A piece that has neither is marked as the city's own.
+ */
+function pieceSources(col) {
+  const WF30 = (id) => () => paintPiece(id, 0);
+  /** [label, kind, variant, art, seed, source, from] */
+  const rows = [
+    ["street lamp", "lamp", null, null, 1, () => lamp(), "wireframes UB-31"],
+    ["lamp, Christmas", "lamp", "christmas", null, 1, WF30("out.lamp-lights"), "wireframes UB-30"],
+    ["lamp, Halloween", "lamp", "halloween", null, 1, WF30("out.lamp-halloween"), "wireframes UB-30"],
+    ["round tree", "tree", null, null, 1, () => roundTree(), "wireframes UB-31"],
+    ["tree, snow", "tree", null, { snowBanks: true }, 1, WF30("out.tree-snow"), "wireframes UB-30"],
+    ["tree, lights", "tree", null, { snowBanks: true }, 3, WF30("out.tree-lights"), "wireframes UB-30"],
+    ["tree, cobweb", "tree", null, { last: true }, 2, WF30("out.tree-cobweb"), "wireframes UB-30"],
+    ["pine", "pine", null, null, 1, () => pine(), "wireframes UB-31"],
+    ["pine, snow", "pine", null, { snowBanks: true }, 1, WF30("out.pine-snow"), "wireframes UB-30"],
+    ["hedge", "hedge", null, null, 1, () => hedge(), "wireframes UB-31"],
+    ["hedge, snow", "hedge", null, { snowBanks: true }, 1, WF30("out.hedge-snow"), "wireframes UB-30"],
+    ["entrance sign", "sign", null, null, 1, () => entranceSign(), "wireframes UB-31"],
+    ["sign, wreath", "sign", "christmas", null, 1, WF30("out.sign-wreath"), "wireframes UB-30"],
+    ["flower bed", "flowers", null, null, 1, () => flowerBed(false), "wireframes UB-31"],
+    ["snowman", "snowman", null, null, 1, WF30("winter.prop"), "wireframes UB-29"],
+    ["pumpkin", "pumpkin", null, null, 1, WF30("halloween.pumpkin"), "wireframes UB-23"],
+    ["path lantern", "lantern", null, null, 1, WF30("out.path-lantern"), "wireframes UB-30"],
+    ["tombstone, rounded", "tombstone", null, null, 0, WF30("out.tomb-rounded"), "wireframes UB-30"],
+    ["tombstone, cross", "tombstone", null, null, 1, WF30("out.tomb-cross"), "wireframes UB-30"],
+    ["snow bank", "snowBank", null, null, 1, WF30("out.snow-bank"), "wireframes UB-30"],
+    ["sunflower", "sunflower", null, null, 1, WF30("out.sunflower"), "wireframes UB-30"],
+    ["bonfire", "bonfire", null, null, 1, WF30("june.bonfire"), "wireframes UB-25"],
+    ["beach towel", "towel", null, null, 1, WF30("out.towel"), "wireframes UB-30"],
+    ["entrance path", "path", null, null, 1, () => STREET.path(), "wireframes UB-31 (kit pavement)"],
+    ["patio deck", "patio", null, null, 1, () => STREET.patio(), "wireframes UB-31 (deck boards)"],
+    ["patio umbrella", "parasol", null, null, 1, () => STREET.umbrella(), "wireframes UB-31 (kit patioUmbrella)"],
+    ["bench", "bench", null, null, 1, () => PROPS.bench(), "Habblaud props.ts"],
+    ["cafe table", "table", null, null, 0, () => PROPS.cafeTable(0), "Habblaud props.ts"],
+    ["bush", "bush", null, null, 1, () => PROPS.bush(1), "Habblaud props.ts"],
+    ["rock", "rock", null, null, 1, () => PROPS.rock(1), "Habblaud props.ts"],
+    ["fountain", "fountain", null, null, 1, () => fountainPicture(), "Habblaud ground.ts"],
+    ["tuft of flowers", "tuft", null, null, 1, null, "the city's own (neither the wireframes nor Habblaud draw one)"],
+  ];
+  const figs = rows.flatMap(([label, kind, variant, art, seed, source, from]) => {
+    const mine = decorPiece(kind, variant, art, seed);
+    if (!source) return [pic(mine, 2, `${label} · ${from}`), pic(mine, 2, "no source picture")];
+    const src = source();
+    return [pic(mine, 2, `${label} · the city's picture`), pic(src, 2, `${from} · ${samePixels(mine, src) ? "the same pixels" : "different pixels"}`)];
+  });
+  col.append(cell("ub-32/piece-sources", "Each piece of the city beside its source (CITY-LOOK, the maintainer's decision of 2026-12-22: the pictures are the wireframes' drawings, and Habblaud's where the wireframes draw none): left, the picture the city paints; right, the wireframes' drawing (the registry that canvas UB-30 was exported from, or the plain pieces of the outside picture UB-31) or Habblaud's, with whether the two are the same pixels", pics(...figs)));
+}
+
+/** The ground of the lot of the first project of a plan at 1:1, with its facade, for a dress: the tiles under it, the facade where the footprint stands and the base rects outlined. */
+function builtLot(cols, dress) {
+  return once(`built|${cols}|${dress}`, () => {
+    const plan = cityPlan([{ id: "northwind-site", cols }]);
+    const f = plan.buildings[0];
+    const lot = plan.lots.find((l) => l.project === f.id);
+    const blk = plan.blocks.find((b) => b.b.x === f.b.x && b.b.y === f.b.y);
+    const here = blockDecor(plan, blk, dress);
+    const w = f.span * LOT.w;
+    const out = new PixelBuf(w, LOT.h);
+    for (let ty = Math.floor(lot.y / TILE_PX); ty <= Math.floor((lot.y + LOT.h - 1) / TILE_PX); ty++) {
+      for (let tx = Math.floor(lot.x / TILE_PX); tx <= Math.floor((lot.x + w - 1) / TILE_PX); tx++) out.draw(paintGroundTile({ tx, ty, plan, decor: here.items, dress }), tx * TILE_PX - lot.x, ty * TILE_PX - lot.y);
+    }
+    out.draw(paintBuildingFacade({ w: f.w, seed: seedOf("northwind-site"), floors: 2, lit: [], dress }), f.x - lot.x, f.y - lot.y);
+    for (const it of here.items) {
+      const r = SIZES[it.variant ? `${it.kind}:${it.variant}` : it.kind];
+      if (!r || it.kind === "path" || it.kind === "patio") continue;
+      const x = Math.round(it.x - r.bw / 2 - lot.x);
+      const y = it.y - 3 - lot.y;
+      out.rect(x, y, r.bw, 1, "#ff2fd2");
+      out.rect(x, y + 5, r.bw, 1, "#ff2fd2");
+      out.rect(x, y, 1, 6, "#ff2fd2");
+      out.rect(x + r.bw - 1, y, 1, 6, "#ff2fd2");
+    }
+    return { buf: out, dropped: here.dropped.length, placed: here.items.length };
+  });
+}
+
+function noOverlap(col) {
+  const ids = [null, ...Object.keys(CITY_DRESSES)];
+  col.append(
+    cell("ub-32/no-overlap", "A built lot of 3 and of 8 columns in the plain dress and in each of the eight dresses of the calendar, at 1:1, with the base rect of every piece outlined in pink and the number of pieces the placer dropped: no two pieces meet, nothing stands on the entrance path or on the patio but what belongs there, and a piece that has no free place is dropped, never drawn over another.",
+      h("div", { class: "wb-gal-pics-col" }, ...[3, 8].flatMap((cols) => ids.map((id) => {
+        const lot = builtLot(cols, id);
+        return pics(pic(lot.buf, 1, `${cols} columns · ${id || "plain"} · ${lot.placed} placed, ${lot.dropped} dropped`));
+      })))),
   );
 }
 
@@ -594,7 +693,7 @@ function plazaAndGround(col) {
 function chains(col) {
   const strip = (label, buf) => pics(...mipChain(buf).map(({ m, buf: b }) => pic(b, m === 1 ? 1 : 2, `${label} · ${m === 1 ? "1" : `1/${1 / m}`} · ${b.w} by ${b.h}${m === 1 ? "" : ", shown at 2x"}`)));
   col.append(cell("ub-32/mip-chain", "The mip chain (1, 1/2, 1/4, 1/8, 1/16: each a 2 by 2 average of the one before, premultiplied by the alpha): a round tree, a pine and a 3-column facade", h("div", { class: "wb-gal-pics-col" },
-    strip("round tree", STREET.tree()), strip("pine", STREET.pine()), strip("facade, 3 columns", facadeOf(3, 2)))));
+    strip("round tree", decorPiece("tree", null, null, 1)), strip("pine", decorPiece("pine", null, null, 1)), strip("facade, 3 columns", facadeOf(3, 2)))));
 }
 
 const DRESS_ROWS = [["lamp", "christmas"], ["lamp", "halloween"], ["sign", "christmas"], ["lantern", null], ["snowman", null], ["bonfire", null], ["towel", null], ["sunflower", null], ["pumpkin", null], ["patioLine", null]];
@@ -602,7 +701,7 @@ const DRESS_ROWS = [["lamp", "christmas"], ["lamp", "halloween"], ["sign", "chri
 function dresses(col) {
   const art = { snowBanks: true, lawn: "snow" };
   col.append(
-    cell("ub-32/dress-pieces", "The dressed pieces and the dress items the size table lists, at 2x, each with its row: the Christmas and Halloween lamps drawn new at the lamp's height, the Christmas sign, the Halloween path lantern, the snowman, the Halloween pumpkin, the June bonfire, the summer towel and sunflower, the June patio line (the east hooks stand only beside a patio)",
+    cell("ub-32/dress-pieces", "The dressed pieces and the dress items the size table lists, at 2x, each with its row: the Christmas and Halloween lamps at the kit's size, the Christmas sign, the Halloween path lantern, the snowman, the Halloween pumpkin, the June bonfire, the summer towel and sunflower, the June patio line (the patio hooks stand only beside a patio)",
       pics(...DRESS_ROWS.map(([kind, variant]) => pic(decorPiece(kind, variant, null, 1), 2, `${kind}${variant ? `:${variant}` : ""} · ${SIZES[variant ? `${kind}:${variant}` : kind].w} by ${SIZES[variant ? `${kind}:${variant}` : kind].h}`)),
         pic(decorPiece("tree", null, art, 3), 1, "a tree in snow, with its lights"), pic(OUTDOOR.treeIn("snow"), 2, "the kit's snow tree, 36 by 48 (for the size)"))),
     cell("ub-32/dress-facades", "The facade of a 3-column building in each of the eight dresses of the calendar: the hooks dress a facade of any width, at half size",
@@ -622,6 +721,8 @@ export const CITY_WORLD_ART_BLOCK = {
     facadeTop(col);
     facadeKinds(col);
     decorSizes(col);
+    pieceSources(col);
+    noOverlap(col);
     gardens(col);
     plazaAndGround(col);
     chains(col);
