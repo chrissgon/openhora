@@ -51,8 +51,8 @@ class _Lazy:
 EV = _Lazy()
 
 
-def pick_call(prompt: str, dest: str, model: str = MODEL) -> dict:
-    """One call of the model, with no tools, no retry and a dollar cap (evals/eval_run.py grading_call, one pass, with `model` in the
+def pick_call(prompt: str, dest: str, model: str = MODEL, max_cost: str = PICK_CAP_USD) -> dict:
+    """One call of the model, with no tools, no retry and a dollar cap (max_cost, the text of a CLI flag, default PICK_CAP_USD) (evals/eval_run.py grading_call, one pass, with `model` in the
     grader's place). On the account limit it starts the pause every runner of the machine reads (as grading_call does), so that the
     driver's re-run waits instead of meeting the same limit. Returns {"ok", "response", "failure_kind": None | "adapter" | "paused", "run_dir": dest}; the reply
     is <dest>/outputs/response.md, and the run's other files are in <dest>/outputs too."""
@@ -78,7 +78,7 @@ def pick_call(prompt: str, dest: str, model: str = MODEL) -> dict:
                 f.write(text)
             ok = EV.run_prompt(runner, path, os.path.join(root, "case"), ref["model"], os.path.join(root, "out"),
                                env=EV.contained_env(root, pass_env), timeout=PICK_TIMEOUT_S, start_dir=root,
-                               no_tools=True, max_cost=PICK_CAP_USD,
+                               no_tools=True, max_cost=max_cost,
                                box={"root": root, "runner": runner, "pass": pass_env, "network": "proxy"})
         finally:
             EV.redact_folder(os.path.join(root, "out"), redact + list(measure.redaction_values(pass_env)))

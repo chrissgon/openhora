@@ -89,3 +89,23 @@ python3 evals/pilots/path-b/report.py --results evals/pilots/path-b/results/runs
 The first round's results and report are in `results/round-1/` (`runs.jsonl`, `questions.jsonl`, `report.md`).
 
 The rule is `decide.py` (PILOT-SPEC section 7); `report.py` applies it only when each of B and P has exactly the 15 counted lines of tasks T1 to T5 and runs 1 to 3.
+
+## Round 2
+
+`drive.py` runs round 2 only (PILOT-R2-SPEC). Where this section and the text above differ, this section holds for the current driver.
+
+**Where round 2's files are.** `round-2/compile.py` (the compile, with its repair prompt, named documents and hidden presets), `round-2/preset_fixes.json`, `round-2/RULE.md` (the committed rule, which a real run needs: `drive.py` refuses without it, with the message "round-2/RULE.md is not committed") and `round-2/tasks/` (T1 to T5, then the held-out tasks H1 to H4). The driver reads no file of round 1. Round 1 is reproduced from its published results commit `357b218e`, never by an option; `3ad0848f` was only its compile freeze.
+
+**What changed in the driver.** B makes one repair pick after a refused pick or compile, and its line's `pick` holds `ids`, `first_ids`, `first_refusal`, `repaired`, `accurate`, `skills_match`, `hidden` and `documents`. A `git status` line (`?? path`) is never a question, and, while `OFFERS_ASK` holds, a closing offer such as "Tell me if you want me to do that" is an asked line in both arms. A reply the first classifier left `unclassified` is answered when the key answers one of its asked lines: a review in B, a turn in P. A held-out task whose expected compile is refused has `expected.json` `{"refused": {"code", "message"}}` and a `key.json` `p_skills`, the skills P gets; arm R refuses it. P's lines carry `skills_loaded`.
+
+**The rule and the report.** `decide.py` scales with N: F = N // 2 + 1 and M = ceil(N / 5), with the held-out rules 1b and 1c while `HELD_RULES` holds. With N = 15 it is round 1's rule exactly. `report.py` computes it when each of B and P has 3 counted lines for every task of `round-2/tasks`, prints the rule's lines with their numbers, and splits each arm into the original tasks (T*) and the held-out ones (H*), by cause, with `unanswered-question` on its own line.
+
+**The pick rehearsal (`--pick-only`), for the maintainer alone.** It runs the pick and its repair pick for each task and run, in a copy of the fixture, with no runtime project, no grading and no `runs.jsonl`, and writes `<out>/picks.jsonl`. Each call is capped at 0.05 USD, and `--max-usd` (default 1.00) bounds all of them: a call reserves its cap under a file lock before it starts, and when the next call would pass the bound the command stops, prints the cap message and exits 4. Nobody else runs it, and nobody runs `drive.py` without `--stub`:
+
+```
+uv run --with keyring==25.7.0 python3 evals/pilots/path-b/drive.py --pick-only --runs 5 --tasks T1,T2,T3,T4,T5 --jobs 3 --max-usd 1.00 --out <folder outside the checkout>
+```
+
+**The real run** is the command of `tasks/R2-RUN.md` step 2 (`drive.py --arms B,P --runs 3 --jobs 3 --out <a new folder outside the checkout>`), started by the maintainer. Its results go to `evals/pilots/path-b/results/round-2/`.
+
+**Resuming.** `--resume` needs the frozen files unchanged between the run's commit and this checkout: `round-2/compile.py`, `round-2/preset_fixes.json`, `round-2/RULE.md`, every file under `round-2/tasks/`, and `drive.py`, `arms.py`, `decide.py` and `report.py`. Otherwise it exits 2 and names the first file that differs.

@@ -2,9 +2,13 @@
 """The driver of the path B pilot: the scripted person and the three arms (PILOT-SPEC sections 6, 9 and 10).
 Python 3.9, standard library only. It drives the runtime's operations in its own process and calls no model of its own.
 
+This driver runs round 2: it reads round-2/compile.py, round-2/tasks/ and round-2/RULE.md (PILOT-R2-SPEC). Round 1 is reproduced
+from its published results commit 357b218e, never by an option; 3ad0848f was only round 1's compile freeze.
+
 Usage:
   python3 evals/pilots/path-b/drive.py --out <abs dir> [--arms B,P] [--tasks T1,T2,T3,T4,T5] [--runs 3] [--jobs 3]
                                        [--max-infra 2] [--stub] [--resume]
+  python3 evals/pilots/path-b/drive.py --pick-only --out <abs dir> [--tasks ...] [--runs 3] [--jobs 3] [--max-usd 1.00] [--stub]
   python3 evals/pilots/path-b/drive.py --preflight
   python3 evals/pilots/path-b/drive.py --one <ARM>:<TASK>:<RUN>:<ATTEMPT> --out <abs dir> [--stub]   (internal: one child)
 
@@ -22,7 +26,10 @@ line (<out>/lines/) and its questions (<out>/questions/); the parent writes runs
 stand-ins) and refuses to start when a credential variable is set. The token is read only through the lab's own pass-env path:
 this file never reads, prints or stores it.
 
-Exit codes: 0 done; 130 interrupted (SIGINT, SIGTERM or SIGHUP: the children are ended); 2 usage or a refused preflight; 4 an arm run failed on infrastructure more than --max-infra times; 5 a child
+--pick-only (the maintainer alone) runs the pick and its repair pick per task and run, in a copy of the fixture with no runtime
+project, and writes <out>/picks.jsonl; --max-usd (default 1.00) is a hard bound on what its pick calls may spend in all.
+
+Exit codes: 0 done; 130 interrupted (SIGINT, SIGTERM or SIGHUP: the children are ended); 2 usage or a refused preflight; 4 an arm run failed on infrastructure more than --max-infra times, or the --pick-only spend cap was reached; 5 a child
 crashed (an arm run that wrote no result line).
 """
 from __future__ import annotations
@@ -31,6 +38,8 @@ import argparse
 import collections
 import concurrent.futures
 import datetime
+import contextlib
+import fcntl
 import fnmatch
 import glob
 import hashlib
@@ -49,7 +58,9 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
-TASKS = os.path.join(HERE, "tasks")
+ROUND = os.path.join(HERE, "round-2")         # round 2's compile, its fixes, its rule and its tasks (PILOT-R2-SPEC D1)
+TASKS = os.path.join(ROUND, "tasks")
+RULE_PATH = os.path.join(ROUND, "RULE.md")
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(ROOT, "runtime"))
 import changeset  # noqa: E402
@@ -63,8 +74,8 @@ import prices  # noqa: E402
 import skill_meta  # noqa: E402
 
 
-def _load(name: str, filename: str):
-    spec = importlib.util.spec_from_file_location(name, os.path.join(HERE, filename))
+def _load(name: str, path: str):
+    spec = importlib.util.spec_from_file_location(name, path)
     module = importlib.util.module_from_spec(spec)
     sys.modules[name] = module
     spec.loader.exec_module(module)
@@ -72,13 +83,13 @@ def _load(name: str, filename: str):
 
 
 # The pilot's own files are loaded by path under names of their own: a module called "report" or "arms" must never be
-# another test's. C is the frozen compile, which is never changed here.
-C = _load("pilot_b_compile", "compile.py")
-arms = _load("pilot_b_arms", "arms.py")
-report = _load("pilot_b_report", "report.py")
+# another test's. C is round 2's frozen compile, which is never changed here.
+C = _load("pilot_b_r2_compile", os.path.join(ROUND, "compile.py"))
+arms = _load("pilot_b_arms", os.path.join(HERE, "arms.py"))
+report = _load("pilot_b_report", os.path.join(HERE, "report.py"))
 
 MODEL = arms.MODEL
-ALL_TASKS = ("T1", "T2", "T3", "T4", "T5")
+ALL_TASKS = tuple(sorted(n for n in os.listdir(TASKS) if os.path.isdir(os.path.join(TASKS, n)))) if os.path.isdir(TASKS) else ()
 ALL_ARMS = ("B", "P", "R")
 CAP_USD = 4.00                  # per arm run, recomputed from tokens
 TURN_CAP = 8
@@ -87,6 +98,9 @@ GRADE_TRIES = 2                 # one grading and at most one more when it is re
 THRESHOLD = 0.8
 NODE_CAP_USD = C.TASK_COST_USD  # the cap of one contained run of B (the compile writes it into every node)
 PICK_CAP_USD = 1.00             # the pick call's cap (PILOT-SPEC 9 lists it under the 1.00 USD per contained run)
+PICK_ONLY_CALL_USD = 0.05       # --pick-only: the cap of one pick call, and what a call reserves of --max-usd (round 1's picks cost under 0.01)
+DEFAULT_MAX_USD = 1.00          # --pick-only: the default of --max-usd
+EXIT_CAP = 4
 CHILD_TIMEOUT_S = 8 * 14400     # one arm run: eight P turns at their longest; the parent ends a child that runs longer
 BUDGET_REASON = "the task's cost limit was reached"
 LAB_ERROR_PREFIXES = ("config:", "container:", "copy:")      # how the runtime words a LabError that came back as kind "internal"
@@ -98,8 +112,8 @@ CAUSES = ("ok", "unanswered-question", "pick-invalid", "compile-refused", "node-
           "infra-auth", "infra-stopped", "infra-lab-error", "infra-grade-refused")
 LINE_KEYS = ("arm", "task", "run", "attempt", "counted", "outcome", "cause", "ended", "deliverables_present", "hidden_checks",
              "grade_mean", "assertions", "tokens", "cost_usd", "contained_runs", "wall_ms", "interruptions",
-             "predicted_interruptions", "nodes", "pick", "turns", "changeset_blocked", "release_started", "stub", "commit",
-             "model", "adapter", "grader", "measurement_version", "date")
+             "predicted_interruptions", "nodes", "pick", "turns", "skills_loaded", "changeset_blocked", "release_started", "stub",
+             "commit", "model", "adapter", "grader", "measurement_version", "date")
 INTERRUPTION_KINDS = ("plan", "dependents", "question", "draft", "review_milestone", "review_other", "effect")
 TOKEN_KEYS = ("input", "output", "cache_read", "cache_write", "unknown_responses")
 GIT_IDENTITY = ["-c", "user.name=Pilot Person", "-c", "user.email=pilot@crumbandco.example", "-c", "commit.gpgsign=false"]
@@ -161,9 +175,23 @@ def init_repo(folder: str, message: str = "fixture") -> None:
     git(folder, "commit", "-q", "--allow-empty", "-m", message)
 
 
+# PILOT-R2-SPEC G5, accepted by the maintainer: a closing offer is an asked line in both arms (False turns it off)
+OFFERS_ASK = True
+OFFER = re.compile(r"(?i)\b(I can (do|update|change|make|write|fix|add) (that|this|them|it|those)\b|(tell|let) me know if you want\b"
+                   r"|(tell me|say) if you want\b|do you want me to\b|shall I\b|want me to\b|if you (want|like), I can\b)")
+
+
 def asked_lines(text: str) -> list:
-    """The lines of a reply that hold a question mark, stripped (PILOT-SPEC 6.3)."""
-    return [line.strip() for line in (text or "").splitlines() if "?" in line]
+    """The lines of a reply that ask (PILOT-SPEC 6.3), stripped: a line that holds a question mark, except one whose every "?" belongs
+    to a "??" token (a line of `git status`, PILOT-R2-SPEC D3); and, while OFFERS_ASK holds, a line with no "?" that holds a closing
+    offer such as "Tell me if you want me to do that" (D10). Order is kept."""
+    out = []
+    for line in (text or "").splitlines():
+        if "?" in line.replace("??", ""):
+            out.append(line.strip())
+        elif OFFERS_ASK and "?" not in line and OFFER.search(line):
+            out.append(line.strip())
+    return out
 
 
 def matched_text(line: str) -> str:
@@ -300,8 +328,12 @@ def normal_target(target: str) -> str:
     return target.split("=", 1)[0] if target.startswith("new:") and "=" in target else target
 
 
-def pick_accurate(picks: list, expected: list) -> bool:
-    return sorted(normal_target(p) for p in picks) == sorted(normal_target(e) for e in expected)
+def pick_accurate(picks: list, expected: list, bound_new_got=(), bound_new_expected=()) -> bool:
+    """The picks equal the expected targets by their templates, once each side has dropped the new: targets the compile bound to a
+    slug of its own (report.bound_new): a slug is the pick's to choose (PILOT-R2-SPEC D2)."""
+    got = [p for p in picks if p not in set(bound_new_got)]
+    want = [e for e in expected if e not in set(bound_new_expected)]
+    return sorted(normal_target(p) for p in got) == sorted(normal_target(e) for e in want)
 
 
 def count_nodes(states: list) -> dict:
@@ -479,10 +511,96 @@ def load_task(task_id: str) -> dict:
     key = read_json(os.path.join(folder, "key.json"))
     if "must_change" in json.dumps(key):
         raise Refusal(f"{task_id}: key.json holds must_change, which the driver would ignore; the flag belongs on a deliverable of task.json")
+    expected = read_json(os.path.join(folder, "expected.json"))
+    check_p_skills(task_id, key, expected)
     return {"id": task_id, "dir": folder, "task": read_json(os.path.join(folder, "task.json")),
             "key": key,
             "assertions": read_json(os.path.join(folder, "assertions.json"))["assertions"],
-            "expected": read_json(os.path.join(folder, "expected.json")), "fixture": os.path.join(folder, "fixture")}
+            "expected": expected, "fixture": os.path.join(folder, "fixture")}
+
+
+def check_p_skills(task_id: str, key: dict, expected: dict) -> None:
+    """PILOT-R2-SPEC D6: a task whose expected compile is refused names, in key.json "p_skills", the skills P gets; a task whose
+    expected compile is not refused names none (P gets the skills of the compile's report)."""
+    if "refused" in expected:
+        skills = key.get("p_skills")
+        if (not isinstance(skills, list) or not skills
+                or not all(isinstance(x, str) and os.path.isdir(os.path.join(ROOT, "skills", x)) for x in skills)):
+            raise Refusal(f"{task_id}: expected.json is a refusal, so key.json needs p_skills, a non-empty list of folders of skills/")
+    elif "p_skills" in key:
+        raise Refusal(f"{task_id}: key.json holds p_skills, which belongs only to a task whose expected compile is refused")
+
+
+def model_pick_call(prompt: str, dest: str) -> dict:
+    """The pick call of arm B: inside the lab's session, with the pick's default cap."""
+    with lab.session():
+        return arms.pick_call(prompt, dest)
+
+
+def pick_with_repair(request: str, view: dict, project: str, dest_base: str, count, t: dict, name: str, call=None) -> tuple:
+    """The pick, and one repair pick after a refusal, with the compile of its answer (PILOT-R2-SPEC D2). Returns (the final compile, the
+    pick record) or raises Done, with the record in its .pick. count(run_dir, ceiling) counts a finished call's cost and may raise Done;
+    call(prompt, dest) makes one pick call (default: model_pick_call). t is the loaded task (its key and expected.json), name the
+    flow's name.
+
+    The record is {"ids", "first_ids", "first_refusal", "repaired", "accurate", "skills_match", "hidden", "documents"}. A pick that
+    fails on infrastructure, or is refused twice, ends the run: incomplete/pick-invalid after a PickError, incomplete/compile-refused
+    after a CompileError."""
+    call = call or model_pick_call
+    key, expected = t["key"], t["expected"]
+    listing = C.targets(view, ROOT)
+    hidden = C.hidden_presets(view, ROOT)
+    documents = C.named_documents(request, project, view)
+    record = {"ids": None, "first_ids": None, "first_refusal": None, "repaired": False, "accurate": None, "skills_match": None,
+              "hidden": hidden, "documents": [path for path, _text in documents]}
+
+    def end(outcome: str, cause: str):
+        d = Done(outcome, cause)
+        d.pick = dict(record)
+        return d
+
+    def ask(prompt: str, dest: str) -> str:
+        try:
+            got = call(prompt, dest)
+            count(got["run_dir"], PICK_CAP_USD)
+        except Done as d:
+            d.pick = dict(record)
+            raise
+        if got["failure_kind"]:
+            raise end("infrastructure", "infra-adapter")
+        return got["response"]
+
+    def attempt(reply: str):
+        """(None, ids, final) when the reply compiles, else (the refusal as ("pick" | "compile", code, message), ids or None, None)."""
+        try:
+            picks = C.parse_pick(reply, listing, view)
+        except C.PickError as e:
+            return ("pick", e.code, e.args[0]), None, None
+        try:
+            first = C.compile(view, ROOT, picks, (), name)
+            accept = sorted(set(first["report"]["dependents"]) & set(key.get("dependents_accepted") or []))
+            final = C.compile(view, ROOT, picks, accept, name)
+        except C.CompileError as e:
+            return ("compile", e.code, e.args[0]), picks, None
+        return None, picks, final
+
+    reply = ask(C.pick_prompt(request, listing, documents), os.path.join(dest_base, "pick"))
+    refusal, ids, final = attempt(reply)
+    record["first_ids"] = ids
+    if refusal:
+        record["first_refusal"] = refusal[1]
+        record["repaired"] = True
+        reply = ask(C.repair_prompt(request, listing, reply, refusal[1], refusal[2], documents), os.path.join(dest_base, "pick-2"))
+        refusal, ids, final = attempt(reply)
+        if refusal:
+            raise end("incomplete", "pick-invalid" if refusal[0] == "pick" else "compile-refused")
+    record["ids"] = ids
+    if "refused" not in expected:           # a refused expected compile has no targets or nodes to compare with
+        record["accurate"] = pick_accurate(ids, key["expected_targets"], final["report"].get("bound_new") or [],
+                                           expected["report"].get("bound_new") or [])
+        record["skills_match"] = (sorted(n["skill"] for n in final["report"]["nodes"])
+                                  == sorted(n["skill"] for n in expected["report"]["nodes"]))
+    return final, record
 
 
 class ArmRun:
@@ -556,6 +674,8 @@ class ArmRun:
 
     def play_runtime(self) -> None:
         task = self.t["task"]
+        if self.arm == "R" and "refused" in self.t["expected"]:
+            raise Refusal(f"{self.t['id']}: the expected compile is refused, so arm R has no plan to compare")
         rid = ops.request(self.project, task["request"], title=self.t["id"], model=MODEL)["request"]
         self.rid = rid
         if self.arm == "B":
@@ -571,26 +691,15 @@ class ArmRun:
 
     def pick_and_compile(self) -> dict:
         view = C.view_of(self.project)
-        listing = C.targets(view, ROOT)
-        with lab.session():
-            got = arms.pick_call(C.pick_prompt(self.t["task"]["request"], listing), os.path.join(self.base, "pick"))
-        self.count(got["run_dir"], PICK_CAP_USD)
-        if got["failure_kind"]:
-            raise Done("infrastructure", "infra-adapter")
-        try:
-            picks = C.parse_pick(got["response"], listing, view)
-        except C.PickError:
-            raise Done("incomplete", "pick-invalid")
-        self.pick = {"ids": picks, "accurate": pick_accurate(picks, self.t["key"]["expected_targets"])}
         name = f"pb-{self.t['id'].lower()}-{self.run}"
         try:
-            first = C.compile(view, ROOT, picks, (), name)
-            accept = sorted(set(first["report"]["dependents"]) & set(self.t["key"]["dependents_accepted"]))
-            final = C.compile(view, ROOT, picks, accept, name)
-        except C.CompileError:
-            raise Done("incomplete", "compile-refused")
+            final, self.pick = pick_with_repair(self.t["task"]["request"], view, self.project, self.base, self.count, self.t, name)
+        except Done as d:
+            self.pick = getattr(d, "pick", None) or self.pick           # the record of a pick that ended the run is kept
+            raise
         self.predicted = final["report"]["predicted_interruptions"]
-        self.interruptions["dependents"] = 1 if first["report"]["dependents"] else 0
+        offered = C.compile(view, ROOT, self.pick["ids"], (), name)["report"]["dependents"]      # what the first compile offered
+        self.interruptions["dependents"] = 1 if offered else 0
         folder = os.path.join(self.project, *flow_files.PROJECT_DIR.split("/"))
         os.makedirs(folder, exist_ok=True)
         path = os.path.join(folder, name + ".json")
@@ -659,10 +768,13 @@ class ArmRun:
                     resolved += 1
                 elif kind == "review":
                     self.interruptions["review_milestone" if milestones.get(key_of.get(tid)) else "review_other"] += 1
-                    if remembered.get(item["id"]) == "draft_with_questions":
-                        answer = self.ask_key(asked_lines(whole.get("body")))
+                    ending = remembered.get(item["id"])
+                    # PILOT-R2-SPEC 2.4: a person answers a reply that asks, whatever the classifier called it
+                    asked = asked_lines(whole.get("body")) if ending == "unclassified" else None
+                    if ending == "draft_with_questions" or asked:
+                        answer = self.ask_key(asked if asked else asked_lines(whole.get("body")))
                         if answer is not None and answers[tid] < ANSWER_CAP:
-                            self.interruptions["draft"] += 1
+                            self.interruptions["question" if ending == "unclassified" else "draft"] += 1
                             answers[tid] += 1
                             ops.answer(project, item["id"], answer)
                             resolved += 1
@@ -712,8 +824,12 @@ class ArmRun:
 
     def play_p(self) -> None:
         key, task = self.t["key"], self.t["task"]
-        report_ = self.t["expected"]["report"]
-        skills, n = report_["skills"], len(report_["nodes"])
+        if "refused" in self.t["expected"]:           # PILOT-R2-SPEC D6: the author's own choice of skills, from key.json
+            skills = key["p_skills"]
+            n = len(skills)
+        else:
+            report_ = self.t["expected"]["report"]
+            skills, n = report_["skills"], len(report_["nodes"])
         copy = os.path.join(self.base, "turn-0", "cwd")
         shutil.copytree(self.project, copy)
         request, prompt, history = task["request"], task["request"], []
@@ -750,6 +866,10 @@ class ArmRun:
             if answer is None and key.get("end_question") and any(re.search(key["end_question"], line) for line in asked):
                 self.ended = "end-question"
                 return self.finish_p()
+            # PILOT-R2-SPEC 2.4: a person answers a reply that asks, whatever the classifier called it; an unclassified turn
+            # that the key cannot answer ends the run, as before
+            if ending == "unclassified" and answer is not None:
+                ending = "question"
             # P has no "blocked" ending: its endings come from the first classifier (no facts), so a turn that names a missing
             # input is a question when it asks, and is answered when the key fits (PILOT-SPEC 6.3)
             if ending in ("question", "draft_with_questions"):
@@ -767,6 +887,20 @@ class ArmRun:
             self.ended = "end"
             return self.finish_p()
         raise Done("incomplete", "turn-cap")
+
+    def skills_loaded(self):
+        """P: the sorted union of skills_loaded in the timing.json of each turn (a missing file or key counts as none); B: None."""
+        if self.arm != "P":
+            return None
+        found = set()
+        for turn in range(1, (self.turns or 0) + 1):
+            try:
+                names = read_json(os.path.join(self.base, f"turn-{turn}", "outputs", "timing.json")).get("skills_loaded")
+            except (OSError, ValueError, AttributeError):
+                continue
+            if isinstance(names, list):
+                found.update(x for x in names if isinstance(x, str))
+        return sorted(found)
 
     def files_to_hand(self, copy: str, staged: list) -> list:
         out = []
@@ -857,6 +991,7 @@ class ArmRun:
                 "wall_ms": int((time.monotonic() - self.started) * 1000), "interruptions": interruptions,
                 "predicted_interruptions": self.predicted if self.arm != "P" else None,
                 "nodes": self.nodes if self.arm != "P" else None, "pick": self.pick, "turns": self.turns,
+                "skills_loaded": self.skills_loaded(),
                 "changeset_blocked": self.changeset_blocked, "release_started": self.release_started, "stub": self.stub,
                 "commit": facts["commit"], "model": MODEL, "adapter": facts["adapter"], "grader": facts["grader"],
                 "measurement_version": facts["measurement_version"], "date": facts["date"]}
@@ -901,14 +1036,15 @@ class Stub:
     def __init__(self, t: dict, run: int = 0):
         self.t = t
         self.key, self.expected = t["key"], t["expected"]
+        refused = "refused" in self.expected            # PILOT-R2-SPEC D6: no flow and no nodes; only the pick and P's turns are stubbed
         # The expected texts name the process by the flow they were compiled under (pb-<t>-0); a run compiles under pb-<t>-<run>.
-        self.slug_expected = self.expected["flow"]["flow"]
+        self.slug_expected = None if refused else self.expected["flow"]["flow"]
         self.slug_run = f"pb-{t['id'].lower()}-{run}"
         self.calls = 0
         self.turn_no = 0
-        nodes = self.expected["report"]["nodes"]
+        nodes = [] if refused else self.expected["report"]["nodes"]
         self.by_key = {n["key"]: n for n in nodes}
-        self.flow_tasks = {x["key"]: x for x in self.expected["flow"]["tasks"]}
+        self.flow_tasks = {} if refused else {x["key"]: x for x in self.expected["flow"]["tasks"]}
         self.queues = {}
         for n in nodes:
             self.queues.setdefault(n["skill"], []).append(n)
@@ -925,7 +1061,7 @@ class Stub:
 
     # -- the pick
 
-    def pick_call(self, prompt: str, dest: str, model: str = MODEL) -> dict:
+    def pick_call(self, prompt: str, dest: str, model: str = MODEL, max_cost=None) -> dict:
         out = os.path.join(dest, "outputs")
         os.makedirs(out, exist_ok=True)
         text = "Targets:\n" + "".join(f"- {t}\n" for t in self.key["expected_targets"]) + "Reason: stub"
@@ -1089,6 +1225,15 @@ def recompile_problems(tasks: list) -> list:
             init_repo(project)
             expected = t["expected"]
             view = C.view_of(project)
+            if "refused" in expected:               # PILOT-R2-SPEC D6: the compile must still refuse, with the same code
+                try:
+                    C.compile(view, ROOT, t["key"]["expected_targets"], t["key"].get("dependents_accepted") or [], f"pb-{task_id.lower()}-0")
+                except C.CompileError as e:
+                    if e.code != expected["refused"].get("code"):
+                        problems.append(f"{task_id}: the compile now refuses the expected picks with {e.code}, not {expected['refused'].get('code')}")
+                else:
+                    problems.append(f"{task_id}: the compile now accepts the expected picks, which expected.json records as refused")
+                continue
             try:
                 got = C.compile(view, ROOT, t["key"]["expected_targets"], expected["report"]["accepted"], f"pb-{task_id.lower()}-0")
             except C.CompileError as e:
@@ -1101,9 +1246,12 @@ def recompile_problems(tasks: list) -> list:
     return problems
 
 
-def preflight(tasks: list = None) -> str:
+def preflight(tasks: list = None, need_rule: bool = True) -> str:
     """The four checks of PILOT-SPEC section 9 and the recompile of each task's expected picks. Returns the commit; raises
-    Refusal with the message of the check that failed. No value of a credential is read, printed or stored."""
+    Refusal with the message of the check that failed. No value of a credential is read, printed or stored. A real run needs the
+    committed rule first (PILOT-R2-SPEC D1); --pick-only passes need_rule False."""
+    if need_rule and not os.path.isfile(RULE_PATH):
+        raise Refusal("round-2/RULE.md is not committed: the rule is fixed before a real run (tasks/R2-R.md)")
     missing = []
     for model in (MODEL, grader_of_gate()[0]):
         missing += [n for n in lab.credential_missing(model) if n not in missing]
@@ -1125,6 +1273,183 @@ def preflight(tasks: list = None) -> str:
     if problems:
         raise Refusal("the expected compiles are out of date against this checkout:\n  " + "\n  ".join(problems))
     return head_commit()
+
+
+# ---- --pick-only: the maintainer's capped rehearsal of the pick (PILOT-R2-SPEC D8) --------------------------------------------
+
+class CapReached(Exception):
+    """The total spend cap of --pick-only does not allow another call."""
+
+
+class SpendLedger:
+    """What --pick-only's calls have spent and reserved, in <folder>/spent.json, read and written under an exclusive file lock so
+    that every job (a thread here, a process as well) sees the same figures. A call reserves PICK_ONLY_CALL_USD before it starts;
+    when it ends, the reservation is released and what the call actually cost is added to spent."""
+
+    def __init__(self, folder: str, max_usd: float):
+        os.makedirs(folder, exist_ok=True)
+        self.path = os.path.join(folder, "spent.json")
+        self.lock = os.path.join(folder, "spent.lock")
+        self.max_usd = max_usd
+
+    @contextlib.contextmanager
+    def locked(self):
+        with open(self.lock, "a") as handle:
+            fcntl.flock(handle, fcntl.LOCK_EX)
+            try:
+                yield
+            finally:
+                fcntl.flock(handle, fcntl.LOCK_UN)
+
+    def _read(self) -> dict:
+        try:
+            data = read_json(self.path)
+            return {"spent": float(data["spent"]), "reserved": float(data["reserved"])}
+        except (OSError, ValueError, KeyError, TypeError):
+            return {"spent": 0.0, "reserved": 0.0}
+
+    def _write(self, data: dict) -> None:
+        tmp = f"{self.path}.{os.getpid()}.{threading.get_ident()}.tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump({"spent": round(data["spent"], 4), "reserved": round(data["reserved"], 4)}, f)
+        os.replace(tmp, self.path)
+
+    def reserve(self, amount: float) -> bool:
+        """True and the amount reserved when spent + reserved + amount stays within the cap; else False and nothing changes."""
+        with self.locked():
+            data = self._read()
+            if data["spent"] + data["reserved"] + amount > self.max_usd + 1e-9:
+                return False
+            data["reserved"] += amount
+            self._write(data)
+            return True
+
+    def settle(self, reserved: float, actual: float) -> None:
+        with self.locked():
+            data = self._read()
+            data["reserved"] = max(0.0, data["reserved"] - reserved)
+            data["spent"] += actual
+            self._write(data)
+
+    def snapshot(self) -> dict:
+        with self.locked():
+            return self._read()
+
+
+REAL_PICK_CALL = arms.pick_call
+
+
+def stub_pick_dispatch(prompt: str, dest: str, model: str = MODEL, max_cost=None) -> dict:
+    """In --pick-only --stub, one stub per (task, run), chosen from the folder the call writes to (<picks>/<task>-r<run>/pick[-2])."""
+    found = re.fullmatch(r"(.+)-r(\d+)", os.path.basename(os.path.dirname(dest)))
+    return Stub(load_task(found.group(1)), run=int(found.group(2))).pick_call(prompt, dest, model, max_cost)
+
+
+def pick_only(task_id: str, run: int, out: str, stub: bool, ledger: SpendLedger):
+    """One pick of --pick-only: a fresh copy of the task's fixture (committed), the pick and its repair pick, the final flow written to
+    <out>/picks/<task>-r<run>/flow.json. No runtime project, no setup, no grading. Returns the line {"task", "run", "outcome", "pick",
+    "cost_usd"}, or None when the total cap stopped it before its first call. Raises CapReached when the cap stops a later call."""
+    t = load_task(task_id)
+    base = os.path.join(out, "picks", f"{task_id}-r{run}")
+    project = os.path.join(base, "project")
+    shutil.copytree(t["fixture"], project)
+    init_repo(project)
+    tally, spent = Tally(), [0.0]
+
+    def guarded(prompt: str, dest: str) -> dict:
+        if not ledger.reserve(PICK_ONLY_CALL_USD):
+            raise CapReached()
+        reserved = PICK_ONLY_CALL_USD
+        actual = reserved                           # a call that raised is charged what it reserved
+        try:
+            got = arms.pick_call(prompt, dest, max_cost="%.2f" % PICK_ONLY_CALL_USD)
+            one = Tally()
+            one.add(got["run_dir"], PICK_ONLY_CALL_USD)       # with no meter at all this adds the call's cap
+            actual = one.guard_cost()
+        finally:
+            ledger.settle(reserved, actual)
+            spent[0] += actual
+        if got["failure_kind"] and budget_stopped(got["run_dir"], PICK_ONLY_CALL_USD):
+            raise Done("incomplete", "capped")      # a pick stopped by its own cap is never retried
+        return got
+
+    name = f"pb-{task_id.lower()}-{run}"
+    outcome, record = "ok", None
+    try:
+        final, record = pick_with_repair(t["task"]["request"], C.view_of(project), project, base, tally.add, t, name, call=guarded)
+        with open(os.path.join(base, "flow.json"), "w", encoding="utf-8") as f:
+            json.dump(final["flow"], f, indent=1)
+            f.write("\n")
+    except Done as d:
+        record = getattr(d, "pick", None)
+        outcome = "capped" if d.cause == "capped" else ("infrastructure" if d.outcome == "infrastructure" else d.cause)
+    return {"task": task_id, "run": run, "outcome": outcome, "pick": record, "cost_usd": round(spent[0], 4)}
+
+
+def pick_only_summary(lines: list) -> list:
+    out = []
+    for task in sorted({x["task"] for x in lines}):
+        mine = [x for x in lines if x["task"] == task]
+        pick = [x["pick"] or {} for x in mine]
+        out.append("%s: accurate %d/%d, skills_match %d/%d, repaired %d/%d" % (
+            task, sum(1 for p in pick if p.get("accurate")), len(mine), sum(1 for p in pick if p.get("skills_match")), len(mine),
+            sum(1 for p in pick if p.get("repaired")), len(mine)))
+    return out
+
+
+def pick_only_command(args, stub: bool) -> int:
+    """--pick-only: the pick and its repair pick for each task and run, spending at most --max-usd in all (exit 4 when the cap stops
+    a call, or a pick fails on infrastructure; 0 otherwise, a refused pick included)."""
+    if args.resume or args.one:
+        raise Refusal("--pick-only does not go with --resume or --one")
+    if not args.out:
+        raise Refusal("--out is required")
+    check_out(args.out, must_be_new=True)
+    if stub:
+        for task in args.tasks:
+            load_task(task)
+    else:
+        preflight(args.tasks, need_rule=False)
+    folder = os.path.join(args.out, "picks")
+    os.makedirs(folder, exist_ok=True)
+    ledger = SpendLedger(folder, args.max_usd)
+    saved = arms.pick_call
+    if stub and saved is REAL_PICK_CALL:
+        arms.pick_call = stub_pick_dispatch         # restored below: this process may go on to run other things (the tests do)
+    stop, write_lock, lines = threading.Event(), threading.Lock(), []
+
+    def work(task: str, run: int):
+        if stop.is_set():
+            return
+        try:
+            line = pick_only(task, run, args.out, stub, ledger)
+        except CapReached:
+            stop.set()
+            return
+        with write_lock:
+            lines.append(line)
+            with open(os.path.join(args.out, "picks.jsonl"), "a", encoding="utf-8") as f:
+                f.write(json.dumps(line) + "\n")
+            print(json.dumps(line))
+
+    jobs = [(task, run) for run in range(1, args.runs + 1) for task in args.tasks]
+    try:
+        with lab.session():
+            with concurrent.futures.ThreadPoolExecutor(max_workers=args.jobs) as pool:
+                for future in [pool.submit(work, task, run) for task, run in jobs]:
+                    future.result()
+    finally:
+        arms.pick_call = saved
+    for text in pick_only_summary(lines):
+        print(text)
+    if stop.is_set():
+        print("Error: the pick-only spend cap of %.2f USD is reached (%.2f USD spent)" % (args.max_usd, ledger.snapshot()["spent"]),
+              file=sys.stderr)
+        return EXIT_CAP
+    if any(x["outcome"] == "infrastructure" for x in lines):
+        print("Error: a pick failed on infrastructure", file=sys.stderr)
+        return EXIT_CAP
+    return 0
 
 
 # ---- the command ---------------------------------------------------------------------------------------------------
@@ -1311,38 +1636,47 @@ def resume_plan(out: str, arms_: list, tasks: list, runs: int, max_infra: int) -
     return jobs, spent, exhausted
 
 
-FROZEN = ("compile.py", "preset_fixes.json", "RULE.md")       # beside the files under tasks/: what the measurement depends on
+FROZEN_ROUND = ("compile.py", "preset_fixes.json", "RULE.md")     # read relative to ROUND, beside the files under round-2/tasks/
+FROZEN_DRIVER = ("drive.py", "arms.py", "decide.py", "report.py")  # read relative to HERE (PILOT-R2-SPEC M6): a driver change voids a resume
 
 
 def _git_bytes(*args) -> subprocess.CompletedProcess:
     return subprocess.run(["git", "-C", ROOT, *args], capture_output=True, env=safe_env())
 
 
-def frozen_files_match(old: str) -> bool:
-    """True when the old commit exists in this clone and every frozen file and every file under tasks/ is byte-identical between
-    it and the working tree (the same set of task files, too)."""
+def first_difference(old: str):
+    """None when the old commit exists in this clone and every file of both frozen sets and every file under round-2/tasks/ is
+    byte-identical between it and the working tree (the same set of task files, too); else the first file that differs (or "<commit>"
+    when the commit is not in this clone), as a path relative to the checkout."""
     if not re.fullmatch(r"[0-9a-f]{7,64}", str(old)) or _git_bytes("cat-file", "-e", old + "^{commit}").returncode != 0:
-        return False
-    rel = os.path.relpath(HERE, ROOT).replace(os.sep, "/")
-    now = {n: os.path.join(HERE, n) for n in FROZEN}
-    for dirpath, _, names in os.walk(os.path.join(HERE, "tasks")):
+        return "<commit>"
+    here = os.path.relpath(HERE, ROOT).replace(os.sep, "/")
+    round_ = os.path.relpath(ROUND, ROOT).replace(os.sep, "/")
+    now = {f"{round_}/{n}": os.path.join(ROUND, n) for n in FROZEN_ROUND}
+    now.update({f"{here}/{n}": os.path.join(HERE, n) for n in FROZEN_DRIVER})
+    for dirpath, _, names in os.walk(os.path.join(ROUND, "tasks")):
         for n in names:
             full = os.path.join(dirpath, n)
-            now[os.path.relpath(full, HERE).replace(os.sep, "/")] = full
-    listed = _git_bytes("ls-tree", "-r", "--name-only", old, "--", rel + "/tasks")
+            now[os.path.relpath(full, ROOT).replace(os.sep, "/")] = full
+    listed = _git_bytes("ls-tree", "-r", "--name-only", old, "--", round_ + "/tasks")
     if listed.returncode != 0:
-        return False
-    before = {os.path.relpath(x, rel).replace(os.sep, "/") for x in listed.stdout.decode().split("\n") if x} | set(FROZEN)
-    if before != set(now):
-        return False
-    for name, full in now.items():
-        shown = _git_bytes("show", "%s:%s/%s" % (old, rel, name))
-        if shown.returncode != 0 or not os.path.isfile(full):
-            return False
-        with open(full, "rb") as f:
+        return round_ + "/tasks"
+    old_tasks = {x for x in listed.stdout.decode().split("\n") if x}
+    for name in sorted(old_tasks ^ {k for k in now if "/tasks/" in k}):         # a task file added or removed
+        return name
+    for name in sorted(now):
+        shown = _git_bytes("show", f"{old}:{name}")
+        if shown.returncode != 0 or not os.path.isfile(now[name]):
+            return name
+        with open(now[name], "rb") as f:
             if f.read() != shown.stdout:
-                return False
-    return True
+                return name
+    return None
+
+
+def frozen_files_match(old: str) -> bool:
+    """True when first_difference finds none."""
+    return first_difference(old) is None
 
 
 def resume_check(out: str, args, stub: bool) -> None:
@@ -1368,9 +1702,12 @@ def resume_check(out: str, args, stub: bool) -> None:
             ",".join(sorted(map(str, models))), ",".join(sorted(exact_arms if exact_arms is not None else arms_found)),
             ",".join(sorted(map(str, stubs))), MODEL, ",".join(sorted(args.arms)), bool(stub)))
     for old in sorted(c for c in commits if c != facts["commit"]):
-        if not frozen_files_match(old):
+        differs = first_difference(old)
+        if differs is not None:
             raise Refusal("--resume: the out folder holds commit %s, which differs from this checkout's %s and is either not in this "
-                          "clone or has other frozen or task files (compile.py, preset_fixes.json, RULE.md, tasks/)" % (old, facts["commit"]))
+                          "clone or has other frozen or task files (the first that differs: %s; the frozen files are round-2/compile.py, "
+                          "preset_fixes.json, RULE.md, round-2/tasks/ and drive.py, arms.py, decide.py, report.py)"
+                          % (old, facts["commit"], differs))
         print("resume: the out folder holds commit %s and this checkout is %s: the frozen files and the task files match"
               % (old, facts["commit"]))
 
@@ -1487,6 +1824,8 @@ def main(argv=None) -> int:
     parser.add_argument("--stub", action="store_true")
     parser.add_argument("--preflight", action="store_true")
     parser.add_argument("--resume", action="store_true")
+    parser.add_argument("--pick-only", action="store_true", dest="pick_only")
+    parser.add_argument("--max-usd", type=float, default=DEFAULT_MAX_USD, dest="max_usd")
     parser.add_argument("--one")
     parser.add_argument("--spent-before", type=float, default=0.0, dest="spent_before")
     args = parser.parse_args(argv)
@@ -1501,12 +1840,16 @@ def main(argv=None) -> int:
             raise Refusal("--spent-before must be a finite number of dollars")
         if args.runs < 1 or args.jobs < 1 or args.max_infra < 0:
             raise Refusal("--runs and --jobs are at least 1 and --max-infra at least 0")
+        if not math.isfinite(args.max_usd) or args.max_usd <= 0:
+            raise Refusal("--max-usd is a positive, finite number of dollars")
         if args.preflight:
             commit = preflight()
             print(f"preflight passed on {commit}")
             return 0
         if args.stub:
             stub_refusal()
+        if args.pick_only:
+            return pick_only_command(args, args.stub)
         if args.resume and args.one:
             raise Refusal("--resume does not go with --one")
         if args.one:
