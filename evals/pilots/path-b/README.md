@@ -40,4 +40,33 @@ python3 evals/pilots/path-b/compile.py --project <dir> [--pick <id>]... [--accep
 
 ## Running the pilot
 
-Written by GB3.
+Every command runs from a clean worktree of the pilot branch, never from the live main checkout. The out folder must be absolute, outside the checkout, and empty or absent; each arm run has a folder of its own in it, and nothing is written in the checkout.
+
+**The token.** The runner reads `CLAUDE_CODE_OAUTH_TOKEN` only through the existing pass-env path. If the variable is missing, it refuses with a clear message naming it. It never prints or stores the token.
+
+**Stub validation** (no model call, no token; it needs Docker and the eval image, because the runtime takes change sets and runs the hidden checks in the container). The stub refuses to start while `CLAUDE_CODE_OAUTH_TOKEN` is set, which proves that it makes no model call. It replaces the pick, the skill runs, the P turns and the grading, and the runtime's lookup of a key; the compile, the runtime's operations, the change sets, the hidden checks, the decision and the report are the real ones.
+
+```
+python3 evals/pilots/path-b/drive.py --stub --arms B,P --runs 1 --jobs 3 --out <abs dir>
+python3 evals/pilots/path-b/report.py --results <abs dir>/runs.jsonl --stub
+```
+
+**Real run** (the maintainer's to start, after he sets the token himself; never a builder or the supervisor). The preflight checks the key, the eval image, a clean checkout and that each task's expected compile still equals what the frozen compile gives.
+
+```
+uv run --with keyring==25.7.0 python3 evals/pilots/path-b/drive.py --preflight
+uv run --with keyring==25.7.0 python3 evals/pilots/path-b/drive.py --arms B,P --runs 3 --jobs 3 --out "$HOME/.local/share/openhora/pilots/path-b/$(date +%Y%m%d-%H%M%S)"
+```
+
+R, today's runtime, runs only if the weekly usage leaves room: the same command with `--arms R` into a new out folder. R is reported outside the rule.
+
+**The out folder** holds `runs.jsonl` (one line per arm run attempt, sorted by arm, task, run and attempt), `questions.jsonl` (every question the scripted person met), `lines/` and `questions/` (what each child wrote), `logs/` (each child's output) and `runs/<arm>-<task>-r<run>-a<attempt>/` (the project, the runtime's data and every contained run). Then the results are copied and the report is written:
+
+```
+cp <out>/runs.jsonl <out>/questions.jsonl evals/pilots/path-b/results/
+python3 evals/pilots/path-b/report.py --results evals/pilots/path-b/results/runs.jsonl --write evals/pilots/path-b/report.md
+```
+
+**Exit codes of `drive.py`:** 0 done; 2 a usage error or a refused preflight (the message names what to fix and never holds a value); 4 an arm run failed on infrastructure more than `--max-infra` times (it is run again up to that many times, and is never counted); 5 a child crashed (an arm run that wrote no result line; its last 40 stderr lines are printed). A run that fails in the model's work is a counted result, never an exit code.
+
+The rule is `decide.py` (PILOT-SPEC section 7); `report.py` applies it only when each of B and P has exactly the 15 counted lines of tasks T1 to T5 and runs 1 to 3.
