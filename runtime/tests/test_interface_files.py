@@ -168,7 +168,9 @@ def references(path: Path, text: str):
         out += [("js export from", m.group(1)) for m in re.finditer(r'\bexport\s[^"\';]*?\sfrom\s*["\']([^"\']+)["\']', text)]
         out += [("js dynamic import", m.group(1)) for m in re.finditer(r'\bimport\(\s*["\']([^"\']+)["\']', text)]
         out += [("js fetch", m.group(1)) for m in re.finditer(r'\bfetch\(\s*["\'`]([^"\'`]+)', text)]
-        out += [("js worker or socket", m.group(1)) for m in re.finditer(r'\bnew\s+(?:Worker|SharedWorker|WebSocket|EventSource)\(\s*["\'`]([^"\'`]+)', text)]
+        out += [("js worker or socket", m.group(1)) for m in re.finditer(r'\bnew\s+(?:WebSocket|EventSource)\(\s*["\'`]([^"\'`]+)', text)]
+        # a Worker's path is read from the document (index.html, at the root of the interface and of the board copy), not from the module that names it (R2-m6)
+        out += [("js worker", m.group(1)) for m in re.finditer(r'\bnew\s+(?:Worker|SharedWorker)\(\s*["\'`]([^"\'`]+)', text)]
     return out
 
 
@@ -184,6 +186,9 @@ def test_the_interface_files_load_nothing_from_another_host():
             if kind in ("js import", "js export from", "js dynamic import"):
                 assert reference.startswith(("./", "../")), f"{rel(path)}: {kind} {reference!r} is a bare name (no import map is possible)"
                 assert resolves(path, reference), f"{rel(path)}: {kind} {reference!r} is not a file inside interface/"
+            elif kind == "js worker":
+                assert reference.startswith("./"), f"{rel(path)}: {kind} {reference!r} is not a path from the document"
+                assert resolves(INTERFACE / "index.html", reference), f"{rel(path)}: {kind} {reference!r} is not a file inside interface/, read from index.html's folder"
             elif kind == "js fetch":
                 assert reference.startswith(("/api/", "./", "../")) or reference == "/api", f"{rel(path)}: fetch of {reference!r}"
             elif kind in ("html attribute", "css import", "css url", "import map entry"):
@@ -707,3 +712,20 @@ def test_every_module_of_the_page_parses_under_node_check():
     with ThreadPoolExecutor(max_workers=8) as pool:
         failed = [r for r in pool.map(check, files) if r[1] != 0]
     assert failed == [], f"node --check fails on: {failed}"
+
+
+def test_a_worker_path_is_read_from_the_document_and_must_name_a_file_of_the_page():
+    # R2-m6: the literal of `new Worker(...)` resolves against index.html's folder, so a path that is right from the module and wrong from the page is caught
+    source = 'const w = new Worker("./js/app/paint-worker.js", { type: "module" });\nconst s = new SharedWorker(`./js/nowhere.js`);\nconst c = new Worker(url);'
+    found = [r for k, r in references(Path("x.js"), source) if k == "js worker"]
+    assert found == ["./js/app/paint-worker.js", "./js/nowhere.js"], "a Worker built from a variable has no literal to check"
+    assert resolves(INTERFACE / "index.html", found[0]) and not resolves(INTERFACE / "index.html", found[1])
+    assert not resolves(INTERFACE / "js" / "app" / "paint-service.js", found[0]), "read from the module's own folder the same literal is wrong: the guard reads from the document"
+    page = (INTERFACE / "js" / "app" / "paint-service.js").read_text(encoding="utf-8")
+    assert {r for k, r in references(INTERFACE / "js" / "app" / "paint-service.js", page) if k == "js worker"} == {"./js/app/paint-worker.js"}
+
+
+def test_no_file_of_the_demo_starts_a_worker():
+    # boards sit one folder down from index.html, and the guard reads a Worker's path from index.html's folder: they use the inline service
+    for path in sorted((INTERFACE / "demo").rglob("*.js")):
+        assert not re.search(r"\bnew\s+(?:Worker|SharedWorker)\(", path.read_text(encoding="utf-8")), f"{rel(path)} starts a Worker"

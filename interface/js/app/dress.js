@@ -112,6 +112,33 @@ export function paintPlan(id, plan) {
   return pixels;
 }
 
+// ------------------------------------------------------------------ the uncached painters (CITY-WORLD, 4 and 8.3; R2-M2)
+// The paint Worker keeps no cache: a buffer it posts is transferred, so it must never be one it still holds. These paint again on every call and return the picture
+// itself; the cached `paintPlan.interior` and `occludersOf` below call them on a miss, so there is one painting body.
+
+/**
+ * The interior of a plan alone, footprint-sized (`plan.w` by `plan.h`, no outside around it), dressed for a row (null: plain), painted again on every call. The
+ * glass of each window stays clear, as `paintPlan` keeps it. Not cached, for the Worker.
+ * @param {string | null} id
+ * @param {import("../office/building/plan.js").Plan} plan
+ * @returns {Pixels}
+ */
+export function paintInteriorFresh(id, plan) {
+  const interior = paintInterior(plan, roomArtOf(id));
+  keepGlass(interior, interior, glassOf(plan), 0, 0);
+  return /** @type {Pixels} */ (interior);
+}
+
+/**
+ * The pieces of a plan's floor a figure can stand behind, painted again on every call. Not cached, for the Worker.
+ * @param {string | null} id
+ * @param {import("../office/building/plan.js").Plan} plan
+ * @returns {import("../office/building/paint.js").Occluder[]}
+ */
+export function paintOccludersFresh(id, plan) {
+  return paintOccluders(plan, roomArtOf(id));
+}
+
 /** @type {Map<string, Pixels>} */
 const paintedInteriors = new Map();
 
@@ -127,9 +154,7 @@ function interiorOf(id, plan) {
   const key = `${id || "plain"}|${plan.key}`;
   let pixels = paintedInteriors.get(key);
   if (!pixels) {
-    const interior = paintInterior(plan, roomArtOf(id));
-    keepGlass(interior, interior, glassOf(plan), 0, 0);
-    pixels = /** @type {Pixels} */ (interior);
+    pixels = paintInteriorFresh(id, plan);
     if (paintedInteriors.size >= PLANS_KEPT) paintedInteriors.delete(/** @type {string} */ (paintedInteriors.keys().next().value));
     paintedInteriors.set(key, pixels);
   }
@@ -166,7 +191,7 @@ export function occludersOf(id, plan) {
   const key = `${id || "plain"}|${plan.key}`;
   let list = occluded.get(key);
   if (!list) {
-    list = paintOccluders(plan, roomArtOf(id));
+    list = paintOccludersFresh(id, plan);
     if (occluded.size >= PLANS_KEPT) occluded.delete(/** @type {string} */ (occluded.keys().next().value));
     occluded.set(key, list);
   }

@@ -2,11 +2,15 @@
 // The city's painter (SCREEN-2): what the city screen is given to draw its ground and its buildings. It paints the office's art of the city
 // (office/art/city/) once for each (building, floors, side, dress, lit) and each (layout, lot count, dress) and keeps the pictures, so nothing is painted
 // per frame. It holds no colour literal: the art's own modules do (the app modules' rule, stated beside dress.js's accessories).
-import { facadeHeight, facadeSpec, paintFacade } from "../office/art/city/facade.js";
+import { FACADE_STYLES, FACADE_VARIANTS, facadeHeight, facadeSpec, paintFacade } from "../office/art/city/facade.js";
 import { CITY, GROUND_LOTS_MAX, lotOf, paintGround } from "../office/art/city/ground.js";
 import { cityDressOf } from "../office/art/city/dresses.js";
 import { rowOf } from "../office/dress/calendar.js";
 import { hash32 } from "../office/art/core/rng.js";
+import { fnv1a32 } from "../office/hash.js";
+import { RING, STREET_W } from "../office/art/city/plaza.js";
+import { lawnColourOf } from "../office/art/city/ground.js";
+import { sizeOf } from "../office/city/sizes.js";
 
 /**
  * @typedef {import("../screens/city_view.js").CityPainter} CityPainter
@@ -84,6 +88,218 @@ export function cityPainter(layout) {
         keep(grounds, key, pixels, GROUNDS_KEPT);
       }
       return pixels;
+    },
+  };
+}
+
+// ------------------------------------------------------------------ the world's painter (CITY-WORLD, 4 and 8.3)
+// `worldPainter(service)` is what the city world asks for pictures: the job builders (plain data for the paint service's Worker, one per kind of job) and the
+// main-thread caches of 8.3. It holds no `document`: a cache keeps whatever the screen puts in it (a canvas) and frees it with the `free` the screen gives.
+// `cityPainter` above stays until CW6 removes it.
+
+/** @typedef {import("../office/city/plan.js").CityPlan} CityPlan */
+/** @typedef {import("../office/city/plan.js").DecorItem} DecorItem */
+/** @typedef {Pick<ReturnType<typeof import("./paint-service.js").createPaintService>, "paint" | "cancel">} PaintLike the part of the paint service the painter uses */
+
+/** The side of a ground or light tile, in world px (at mip 1). */
+export const TILE = 512;
+
+/**
+ * A cache of the pictures the screen made (canvases), keyed by strings. `keep(wanted, margin)` is the end of a frame's work: what is not in `wanted` and is past
+ * `margin` entries is evicted, the least recently used first, and freed (m15). Pure bookkeeping: it never makes a picture.
+ * @template V
+ * @param {{ free?: (value: V) => void }} [options]
+ */
+export function createPictureCache({ free } = {}) {
+  /** @type {Map<string, V>} */
+  const map = new Map();
+  return {
+    /** @param {string} key @returns {V | undefined} */
+    get(key) {
+      const v = map.get(key);
+      if (v !== undefined) {
+        map.delete(key);
+        map.set(key, v);
+      }
+      return v;
+    },
+    /** @param {string} key @param {V} value */
+    set(key, value) {
+      const old = map.get(key);
+      if (old !== undefined && old !== value && free) free(old);
+      map.delete(key);
+      map.set(key, value);
+    },
+    /** @param {string} key */
+    has(key) {
+      return map.has(key);
+    },
+    /**
+     * Evicts what the view does not hold: the entries not in `wanted`, the oldest first, while there are more than `wanted.size + margin`.
+     * @param {ReadonlySet<string>} wanted @param {number} margin
+     * @returns {number} how many were evicted
+     */
+    keep(wanted, margin) {
+      let evicted = 0;
+      for (const [key, v] of [...map]) {
+        if (map.size <= wanted.size + margin) break;
+        if (wanted.has(key)) continue;
+        map.delete(key);
+        if (free) free(v);
+        evicted++;
+      }
+      return evicted;
+    },
+    /** Frees everything. */
+    clear() {
+      for (const v of map.values()) if (free) free(v);
+      map.clear();
+    },
+    get size() {
+      return map.size;
+    },
+    keys() {
+      return [...map.keys()];
+    },
+  };
+}
+
+/** @param {{ x: number, y: number, w: number, h: number }} a @param {{ x: number, y: number, w: number, h: number }} b */
+const meets = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+
+/**
+ * What a ground job needs of the city: the blocks, lots and buildings the window meets and the decor items whose picture meets it, as plain data (R2-M2: the job
+ * carries what the tile reads, not the whole city). `paintGroundTile` reads exactly these, so the picture is the full plan's picture.
+ * @param {CityPlan} plan @param {readonly DecorItem[]} decor @param {{ x: number, y: number, w: number, h: number }} win
+ * @returns {{ plan: CityPlan, decor: DecorItem[] }}
+ */
+export function sliceOf(plan, decor, win) {
+  const blocks = plan.blocks.filter((blk) => meets({ x: blk.x - RING, y: blk.y - RING, w: blk.w + 2 * RING + STREET_W, h: blk.h + 2 * RING + STREET_W }, win));
+  const at = new Set(blocks.map((b) => `${b.b.x},${b.b.y}`));
+  const lots = plan.lots.filter((l) => at.has(`${l.b.x},${l.b.y}`));
+  const buildings = plan.buildings.filter((f) => at.has(`${f.b.x},${f.b.y}`));
+  const items = decor.filter((it) => {
+    const row = sizeOf(it.kind, it.variant);
+    return Boolean(row) && meets({ x: it.x - /** @type {NonNullable<typeof row>} */ (row).ax, y: it.y - /** @type {NonNullable<typeof row>} */ (row).ay, w: /** @type {NonNullable<typeof row>} */ (row).w, h: /** @type {NonNullable<typeof row>} */ (row).h }, win);
+  });
+  return { plan: { ...plan, blocks, lots, buildings }, decor: items };
+}
+
+/**
+ * The world window of a tile at the mip `m`: a tile is 512 px of picture, so it covers `512 / m` world px, and `(tx, ty)` are in units of that side (CW1's `chunksOf`).
+ * @param {number} tx @param {number} ty @param {number} m
+ */
+export function windowOf(tx, ty, m) {
+  const side = TILE / m;
+  return { x: tx * side, y: ty * side, w: side, h: side };
+}
+
+/** @type {WeakMap<object, WeakMap<object, Map<string, string>>>} */
+const tileKeys = new WeakMap();
+
+/** The flat colours shown where a picture is not painted yet (8.3): the screen holds no art, so the painter gives them. */
+export const fallbacks = Object.freeze({
+  /** The lawn under a ground tile that is not painted. @param {string | null} dress */
+  lawn: (dress) => lawnColourOf(dress),
+  /** The wall of a facade that is not painted, from the building's seed. @param {number} seed */
+  wall: (seed) => FACADE_STYLES[((seed >>> 0) % FACADE_VARIANTS) % FACADE_STYLES.length].wall[0],
+});
+
+/**
+ * The painter of the world: the job builders and the caches. Every picture job goes to the paint service and resolves with its `{ w, h, data }` (null when it was
+ * cancelled).
+ * @param {PaintLike} service
+ */
+export function worldPainter(service) {
+  const caches = {
+    /** Ground tiles (canvases): attached plus one ring (8.3). */
+    tiles: createPictureCache(),
+    /** Light tiles: attached plus one ring. */
+    light: createPictureCache(),
+    /** Facade canvases: the buildings in view plus 12. */
+    facades: createPictureCache(),
+    /** Interior pictures: mounted plus hidden (at most 12 on the desk, 7 on the phone). */
+    interiors: createPictureCache(),
+  };
+  return {
+    /** The paint service, for the caller's `cancel`. */
+    service,
+    caches,
+    fallbacks,
+    keys: {
+      /**
+       * A ground or low tile's key: the hash of the plan's blocks, lots, buildings and decor items that meet the tile's window at the mip `m` (M10), the dress, the tile
+       * and the mip. Memoised for a plan and a decor list (the tile is read every frame it is attached).
+       * @param {CityPlan} plan @param {readonly DecorItem[]} decor @param {string | null} dress @param {number} tx @param {number} ty @param {number} [m]
+       */
+      tile(plan, decor, dress, tx, ty, m = 1) {
+        let byDecor = tileKeys.get(plan);
+        if (!byDecor) tileKeys.set(plan, (byDecor = new WeakMap()));
+        let memo = byDecor.get(decor);
+        if (!memo) byDecor.set(decor, (memo = new Map()));
+        const at = `${dress || "plain"}|${tx},${ty}|${m}`;
+        let key = memo.get(at);
+        if (!key) {
+          const cut = sliceOf(plan, decor, windowOf(tx, ty, m));
+          const read = { blocks: cut.plan.blocks, lots: cut.plan.lots, buildings: cut.plan.buildings, decor: cut.decor };
+          key = `${fnv1a32(JSON.stringify(read)).toString(16).padStart(8, "0")}|${at}`;
+          memo.set(at, key);
+        }
+        return key;
+      },
+      /** A light tile's key. @param {number} step the ambient step @param {string} lit a hash of the lit set @param {number} tx @param {number} ty */
+      light(step, lit, tx, ty) {
+        return `${step}|${lit}|${tx},${ty}`;
+      },
+      /**
+       * A facade's key: dress, id, seed, entrance, lit bays (sorted), width, floors and mip.
+       * @param {{ dress?: string | null, id: string, seed?: number, entranceX?: number, lit?: readonly number[], w: number, floors: number, m?: number }} spec
+       */
+      facade(spec) {
+        return `${spec.dress || "plain"}|${spec.id}|${spec.seed ?? ""}|${spec.entranceX ?? ""}|${[...(spec.lit || [])].sort((a, b) => a - b).join(",")}|${spec.w}|${spec.floors}|${spec.m ?? 1}`;
+      },
+      /** An interior picture's key, as `paintPlan.interior` keys it. @param {string | null} dress @param {{ key: string }} plan */
+      interior(dress, plan) {
+        return `${dress || "plain"}|${plan.key}`;
+      },
+    },
+    /**
+     * The facade of a building over its footprint, already halved to the mip `m`. `spec` is `paintBuildingFacade`'s (a dress is its id).
+     * @param {{ w: number, seed: number, floors: number, lit?: readonly number[], entranceX?: number, m?: number, dress?: string | null }} spec @param {number} [priority]
+     */
+    facade(spec, priority = 0) {
+      return service.paint({ kind: "facade", w: spec.w, seed: spec.seed, floors: spec.floors, lit: [...(spec.lit || [])], entranceX: spec.entranceX, m: spec.m ?? 1, dress: spec.dress ?? null }, priority);
+    },
+    /**
+     * A ground tile at the mip 1 (512 world px) or 1/2 (1024 world px, made by halving the 1:1 tiles): the job carries only what the tile reads (`sliceOf`).
+     * @param {{ plan: CityPlan, decor: readonly DecorItem[], dress?: string | null, tx: number, ty: number, m?: 1 | 0.5 }} spec @param {number} [priority]
+     */
+    ground(spec, priority = 0) {
+      const m = spec.m ?? 1;
+      if (m !== 1 && m !== 0.5) throw new Error(`a ground tile is painted at the mip 1 or 1/2, not ${m}: below that it is a low tile`);
+      const cut = sliceOf(spec.plan, spec.decor, windowOf(spec.tx, spec.ty, m));
+      return service.paint({ kind: "ground", tx: spec.tx, ty: spec.ty, m, plan: cut.plan, decor: cut.decor, dress: spec.dress ?? null }, priority);
+    },
+    /**
+     * The low tile `(tx, ty)` at the mip `m` (1/4, 1/8 or 1/16): the key and the job read the same window (`windowOf`).
+     * @param {{ plan: CityPlan, decor: readonly DecorItem[], dress?: string | null, tx: number, ty: number, m: number }} spec @param {number} [priority]
+     */
+    low(spec, priority = 0) {
+      const rect = windowOf(spec.tx, spec.ty, spec.m);
+      const cut = sliceOf(spec.plan, spec.decor, rect);
+      return service.paint({ kind: "low", plan: cut.plan, decor: cut.decor, dress: spec.dress ?? null, m: spec.m, rect }, priority);
+    },
+    /** A building's interior, footprint-sized. @param {string | null} dress @param {import("../office/building/plan.js").Plan} plan @param {number} [priority] */
+    interior(dress, plan, priority = 0) {
+      return service.paint({ kind: "interior", dress, plan }, priority);
+    },
+    /** The floor pieces a figure stands behind. @param {string | null} dress @param {import("../office/building/plan.js").Plan} plan @param {number} [priority] */
+    occluders(dress, plan, priority = 0) {
+      return service.paint({ kind: "occluders", dress, plan }, priority);
+    },
+    /** Frees every cache (the page's end, or a test). */
+    clear() {
+      for (const c of Object.values(caches)) c.clear();
     },
   };
 }
