@@ -69,7 +69,8 @@ lead's) is reused there and not run, and `--baseline` forces it; a partial test 
 "baseline_models" says, per such model and case, "run", "reused" or "none". An event is full by its lead model (the first --model, by default the first of the gate
 file's "lab_models"): it is complete when every run with the skill and every baseline run on that model is graded. A
 run that is missing on another model leaves it complete; that run is listed and the event exits 1, its evidence
-is written, and that model has no gate in the event.
+is written, and that model has no gate in the event. Such an event is refused by --resume: the INCOMPLETE message names
+the new event that makes the missing runs again (--cases <ids> [--baseline] --model <that model>).
 Only a full test evaluates the gate, when it ends, and writes it into its event line, for each model of the event
 whose runs were all graded: over the run lines of kind full with the skill on that model of the X.Y version its
 newest full test ran on, its own and those of every earlier full test that lists the model, of that X.Y and
@@ -195,7 +196,8 @@ token or a credential, unless it names the run's own key proxy: the proxy's refu
 the credential, and such a run is an adapter failure, retried and capped) is never retried: every later run with that key would meet the same refusal. The
 event stops: no run starts after it, the runs in progress end, the run is listed in "infra_failures" with
 kind "auth", and the message names the variable that carried the key (with its secret store username), never
-its value. The runs not started are listed as not run; --resume runs them once a valid key is stored.
+its value. The runs not started are listed as not run; --resume runs them once a valid key is stored (a new event does,
+when this one wrote its evidence: the INCOMPLETE message names it).
 --resume <event folder> runs again the failed runs of an event, and only them (and a run that never ended,
 when the event was stopped), with the options the event started with and on the same content of the skill
 (a skill folder that changed since is refused), and computes benchmark.json again. One run is resumed at
@@ -397,7 +399,8 @@ every attempt, or whose grading is refused on every attempt, is listed in benchm
 ({"case", "variant", "slot", "run", "reason", "kind"}) and never enters a mean. benchmark.json also carries
 "expected_runs", "completed_runs" and "complete" (true only when every expected run completed and was
 graded), "date", "iteration", "cases", "passes" (1, plus one per resumption) and "content_sha256", the skill
-folder's hash when the event started. Resume an incomplete event (--resume); never change the skill for it. A
+folder's hash when the event started. Resume an incomplete event (--resume), or start the
+new event the INCOMPLETE message names when this one wrote its evidence; never change the skill for it. A
 timeout that repeats on the same case is a reason to look at the case. The event's folder also holds
 event.json (its options, its state: open or complete) and ledger.jsonl (one line per run of each pass, written
 when the run ends, so a stopped event loses nothing it finished).
@@ -557,6 +560,7 @@ import json
 import os
 import re
 import secrets
+import shlex
 import shutil
 import signal
 import stat
@@ -2848,6 +2852,48 @@ def lead_fallback_gate(cases_of, run_lines, model, o, min_gain, platform_min):
             "figures": figures}, None
 
 
+def new_event_commands(o, gate, models, harness_for, failures):
+    """The commands that make the failed runs of an event again when its evidence is written: a file that is never edited, so the
+    event is not resumed. One new event per model and variant set, in the order of the event's models: the cases whose baseline
+    failed run with --baseline (which runs them with the skill too), the others with the skill only. failures is
+    benchmark.json "infra_failures". What else is carried is what the new event needs to be the same measurement."""
+    status, commands = load_status(), []
+    for slot, model in models:
+        mine = [f for f in failures if f["slot"] == slot]
+        base = list(dict.fromkeys(str(f["case"]) for f in mine if f["variant"] == "without_skill"))
+        rest = list(dict.fromkeys(str(f["case"]) for f in mine if str(f["case"]) not in base))
+        for cases, baseline in ((base, True), (rest, False)):
+            if not cases:
+                continue
+            args = ["--skill-dir", o["skill_dir"]] if o.get("skill_dir") else ["--skill", o["skill"]]
+            args += ["--platform", o["platform"]] if o.get("platform") else []
+            args += ["--cases", ",".join(cases)] + (["--baseline"] if baseline else []) + ["--model", model]
+            configured = (status.model_entry(gate, model) or {}).get("adapter") if gate else None
+            if harness_for[slot] != configured and not o.get("skill_dir") and not o.get("local"):
+                args += ["--harness", harness_for[slot]]
+            args += ["--allow-web-cases"] if o.get("allow_web_cases") else []
+            args += ["--max-cost-usd", o["max_cost"]] if o.get("max_cost") else []
+            commands.append("python3 evals/eval_run.py " + shlex.join(args))
+    return commands
+
+
+def incomplete_message(o, failures, planned, evidence, folder, commands, configured_runs, max_resumes):
+    """The INCOMPLETE message of an event some of whose runs have no score: how to make them again, which depends on
+    whether the event wrote its evidence (evidence["written"])."""
+    head = (f"INCOMPLETE: {len(failures)} of {planned} runs failed on infrastructure and have no score "
+            "(benchmark.json infra_failures). ")
+    if not evidence["written"]:
+        return head + (f"Run them again, and only them, with: python3 evals/eval_run.py --resume {folder} (a run still failing "
+                       f"after {max_resumes} resumption(s) is written as a timeout with score 0). Do not change the skill for them.")
+    no_gate = list(dict.fromkeys(f["model"] for f in failures)) if evidence["kind"] == "full" else []
+    return head + (f"The evidence of this event is written ({evidence['path']}) and is never edited: the failed runs are not part "
+                   "of it, and the event cannot be resumed. "
+                   + (f"This event wrote no gate for {', '.join(no_gate)}, and a partial test writes none. " if no_gate else "")
+                   + f"To make the failed runs again, start a new event, one at a time; it runs every case it names {configured_runs} "
+                   "time(s) with the skill (and as many without it when the command has --baseline), not only the failed runs:\n  "
+                   + "\n  ".join(commands) + "\nDo not change the skill for them.")
+
+
 def run_event(argv, cleanup):
     o = parse(argv)
     if o["check_cases"]:
@@ -3312,11 +3358,10 @@ def run_event(argv, cleanup):
                       f"{credential_label(harness_for[slot], key_names(slot, c['id']))}")
             note = (f"KEY REFUSED case {c['id']} {name} run {k}: {reason}. The event stops: every later run with that "
                     "key would meet the same refusal, so the run is not retried and no new run starts. Store a valid "
-                    "key under that name, then run what is left with: python3 evals/eval_run.py --resume "
-                    f"{os.path.relpath(it_dir, ROOT)}")
+                    "key under that name")
             if not refused_note:
                 refused_note.append(note)
-                print(note, file=sys.stderr)
+                print(f"{note}; how to run what is left is said when the event ends.", file=sys.stderr)
             return entry(None, infra(reason, "auth", detail=detail, attempts=count["attempts"]), [
                 f"RUN FAILED  case {c['id']} {name} run {k} ({reason}; not retried): see "
                 f"{os.path.relpath(os.path.join(out, 'error.log'), ROOT)}"])
@@ -3505,13 +3550,6 @@ def run_event(argv, cleanup):
         bench["upstream_ca_passes"] = event.get("upstream_ca_passes") or []
         bench["host_cpus"] = host_cpus
     write_json(os.path.join(it_dir, "benchmark.json"), bench)
-    if infra_failures:
-        print(f"INCOMPLETE: {len(infra_failures)} of {len(jobs)} runs failed on infrastructure and have no score "
-              "(benchmark.json infra_failures). Run them again, and only them, with: python3 evals/eval_run.py --resume "
-              f"{os.path.relpath(it_dir, ROOT)} (a run still failing after {control['max_resumes']} resumption(s) is written "
-              "as a timeout with score 0). Do not change the skill for them.", file=sys.stderr)
-    for note in refused_note:  # said again at the end, where the operator reads the outcome
-        print(note, file=sys.stderr)
     for hit in timeouts:
         print(f"TIMEOUT     case {hit['case']} {hit['variant']} ({hit['model']}) run {hit['run']}: still incomplete after "
               f"{hit['resumes']} resumption(s) ({hit['reason']}); it scores 0", file=sys.stderr)
@@ -3688,6 +3726,14 @@ def run_event(argv, cleanup):
         write_json(os.path.join(it_dir, "event.json"), {**json.load(f), "state": state, "scratch": scratch,
                                                         "written": evidence["path"]})
     write_json(os.path.join(it_dir, "benchmark.json"), bench)
+    if infra_failures:  # after the evidence is decided: an event that wrote its evidence is refused by --resume
+        failures = [{**f, "model": model_of[f["slot"]]} for f in infra_failures]
+        print(incomplete_message(o, failures, len(jobs), evidence, os.path.relpath(it_dir, ROOT),
+                                 new_event_commands(o, gate, models, harness_for, failures), control["runs"],
+                                 control["max_resumes"]), file=sys.stderr)
+    for note in refused_note:  # said again at the end, where the operator reads the outcome
+        print(note + (", then start the new event(s) named above." if evidence["written"] else
+                      f", then run what is left with: python3 evals/eval_run.py --resume {os.path.relpath(it_dir, ROOT)}"), file=sys.stderr)
     print(f"EVIDENCE {o['skill']}: " + (
         f"{evidence['path']} written ({'an incomplete ' if not complete_ref else ''}{kind} test, {len(run_lines)} lines"
         + (f", gate {'passed' if gate_result['passed'] else 'failed'}" if gate_result else "")
