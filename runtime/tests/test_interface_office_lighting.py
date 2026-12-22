@@ -298,8 +298,8 @@ const day = lightMapOf(scene, ambientAt(12), { design: 1, marketing: 1, break: 1
 const c = [], d = [];
 drawLightMap(record(c), day, 1 / MAP_SCALE);
 REFERENCE(record(d), day, rgbCss);
-out.night = { same: JSON.stringify(a) === JSON.stringify(b), n: a.length, kinds: [...new Set(a.map((x) => x[0]))].sort(), drawImages: a.filter((x) => x[0] === "drawImage").length, halos: m.halos.length, vignettes: m.vignettes.length };
-out.day = { same: JSON.stringify(c) === JSON.stringify(d), n: c.length };
+out.night = { multiply: a.some((x) => x[0] === "set" && x[2] === "multiply"), same: JSON.stringify(a) === JSON.stringify(b), n: a.length, kinds: [...new Set(a.map((x) => x[0]))].sort(), drawImages: a.filter((x) => x[0] === "drawImage").length, halos: m.halos.length, vignettes: m.vignettes.length };
+out.day = { multiply: c.some((x) => x[0] === "set" && x[2] === "multiply"), vignettes: day.vignettes.length, same: JSON.stringify(c) === JSON.stringify(d), n: c.length };
 console.log(JSON.stringify(out));
 """
 
@@ -309,7 +309,8 @@ def test_drawing_a_light_map_makes_the_same_calls_on_the_context_as_the_building
     o = run_node(tmp_path, DRAW_LIGHT_MAP)
     assert o["night"]["same"] and o["day"]["same"], "the one function draws what the map's own code drew, call for call"
     assert o["night"]["drawImages"] == o["night"]["halos"] + o["night"]["vignettes"] > 2, "the check holds halos and vignettes"
-    assert "multiply" not in o["night"]["kinds"] and o["night"]["n"] > 10
+    assert o["night"]["multiply"] and o["night"]["vignettes"] > 0, "a lit room's vignette is drawn with multiply"
+    assert not o["day"]["multiply"] and o["day"]["vignettes"] == 0 and o["night"]["n"] > 10
 
 
 # ---- 5 to 8. the controller

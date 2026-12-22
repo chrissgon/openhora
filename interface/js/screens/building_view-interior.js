@@ -94,10 +94,11 @@ export function browserClock() {
 /**
  * An interior in one layout: `{ el, set(world), ... }`. `el` fills the world (or the building's container); `set` draws a building model into it. `shown` says whether the
  * interior is on the page for the person: while it says no, or after `sleep`, the stage draws no frame (`wake` starts it again). `outside` is false for an interior drawn
- * alone (the world's), whose light has no street lamps and no spill (`spill()` gives the spill to the outside light); `start` is the ambient its light begins at.
- * @param {{ layout: Layout, paint: FloorPainter, handlers?: WorldHandlers, clock?: Clock, shown?: () => boolean, hooks?: InteriorHooks, outside?: boolean, start?: Ambient }} options
+ * alone (the world's), whose light has no street lamps and no spill (`spill()` gives the spill to the outside light); `start` is the ambient its light begins at;
+ * `twin: false` leaves the twin list out of `el` (a world of many interiors has one list, 6.6) and gives `el` the class `is-interior`, which `place` also gives it.
+ * @param {{ layout: Layout, paint: FloorPainter, handlers?: WorldHandlers, clock?: Clock, shown?: () => boolean, hooks?: InteriorHooks, outside?: boolean, start?: Ambient, twin?: boolean }} options
  */
-export function createInterior({ layout, paint, handlers = {}, clock = browserClock(), shown = () => true, hooks = {}, outside = true, start }) {
+export function createInterior({ layout, paint, handlers = {}, clock = browserClock(), shown = () => true, hooks = {}, outside = true, start, twin: twinList = true }) {
   const camera = {
     level: () => 0, following: () => null, focusAgent: none, focusRoom: none, unfollow: none, sync: none,
     ...hooks.camera,
@@ -108,7 +109,7 @@ export function createInterior({ layout, paint, handlers = {}, clock = browserCl
   let asleep = false;
   const { onRoom = none, onAgent = none, onFollow = none, onCard = none } = handlers;
   // tabindex -1: the owl's wing may hold the focus when it goes, and the focus then comes here (the twin list is the keyboard route to the Reception)
-  const el = h("div", { class: `wb-scr-03-world is-${layout}`, "data-layout": layout, tabindex: "-1" });
+  const el = h("div", { class: `wb-scr-03-world is-${layout}${twinList ? "" : " is-interior"}`, "data-layout": layout, tabindex: "-1" });
   // what the pointer is over and what the twin list's focus names (the brackets; a room's tab also takes the sunken fill): CSS-cheap, no redraw
   /** @type {{ agent: string | null, room: string | null }} */
   const pointed = { agent: null, room: null };
@@ -131,14 +132,10 @@ export function createInterior({ layout, paint, handlers = {}, clock = browserCl
   const twinBox = placeAt(h("div", { class: "wb-scr-03-twin" }, twin.el), TWIN_AT[layout].x, TWIN_AT[layout].y);
   // the camera's layer (WP-7): the art and every piece placed over it move together; the twin list stays outside it
   const cam = h("div", { class: "wb-scr-03-cam" });
-  el.replaceChildren(cam, twinBox);
+  /** what `el` holds: the layer, and the twin list unless the interior is one of many in a world (`twin: false`: the world has one list) */
+  const parts = twinList ? [cam, twinBox] : [cam];
+  el.replaceChildren(...parts);
 
-  /** the focus is on the world (its figures and tabs, not the twin list) or nowhere */
-  const panScope = (/** @type {any} */ target) => {
-    if (!target || target.tagName === "BODY" || target.tagName === "HTML") return true;
-    if (twinBox.contains(target)) return false;
-    return target === el || el.contains(target);
-  };
   /** each figure's `mark`, by its agent's id @type {Map<string, (on: boolean) => void>} */
   const marks = new Map();
   /** the brackets round the room under the pointer or named by the twin list's focus: one element, put over the room and taken off when none is marked @type {HTMLElement | null} */
@@ -203,7 +200,8 @@ export function createInterior({ layout, paint, handlers = {}, clock = browserCl
   /** the key the light's scene was made for: `clear` empties it, so the same world set again brings the light back */
   let sceneKey = "";
   const lights = createLighting({
-    ...(start ? { start } : {}), raf: clock.raf, caf: clock.caf, now: clock.now, reduced: clock.reduced, ...(clock.hidden ? { hidden: clock.hidden } : {}),
+    ...(start ? { start } : {}), raf: clock.raf, caf: clock.caf, now: clock.now, reduced: clock.reduced,
+    hidden: () => asleep || !shown() || Boolean(clock.hidden && clock.hidden()),
     footOf: (a) => footOf(a),
     changed: (what) => repaint(what),
   });
@@ -317,11 +315,13 @@ export function createInterior({ layout, paint, handlers = {}, clock = browserCl
   /** @type {HTMLElement | null} */
   let artEl = null;
   let viewZoom = 0;
+  /** the zoom the container placed the interior at (`place`), or null while none did: then the camera's level decides @type {number | null} */
+  let placed = null;
 
   /** @param {BuildingWorld} world */
   function set(world) {
     // the layer is back if a clear or a caller took it out (review B1)
-    if (!el.contains(cam)) el.replaceChildren(cam, twinBox);
+    if (!el.contains(cam)) el.replaceChildren(...parts);
     if (world.cells && world.origin && world.plan && world.plan.key !== gridKey) {
       gridKey = world.plan.key;
       walk.setGrid(world.cells, world.origin);
@@ -383,7 +383,7 @@ export function createInterior({ layout, paint, handlers = {}, clock = browserCl
   function draw() {
     const world = /** @type {BuildingWorld} */ (lastWorld);
     const lv = camera.level();
-    const z = (Number.isInteger(lv) && lv >= 1) || (lv === 0.5 && layout === "phone") ? lv : viewZoom || world.scale;   // a fraction never reaches the art (WP-7 review B1)
+    const z = placed !== null ? placed : (Number.isInteger(lv) && lv >= 1) || (lv === 0.5 && layout === "phone") ? lv : viewZoom || world.scale;   // a fraction never reaches the art (WP-7 review B1)
     const at = (/** @type {Point} */ p) => ({ x: p.x * z, y: p.y * z });
     const dressKey = world.dress || "plain";
     if (!artEl || artKey !== currentKey) {
@@ -491,20 +491,28 @@ export function createInterior({ layout, paint, handlers = {}, clock = browserCl
 
   const made = {
     el,
-    /** the camera's layer: the art and every piece are its children; the wrapper puts the camera's transform on it */
+    /** the camera's layer: the art and every piece are its children; for the wrapper (one interior, its own camera), which puts the camera's transform on it */
     cam,
     set,
     /** `stage` is the scene's actors and counts, for a test that watches a figure walk */
     stage: { actors: stage.actors, stats: stage.stats },
     /**
-     * Put the interior in its container (the world's `place`): `p` is the container's zoom and `a` the opacity. Below the half zoom the pieces stay placed at the half zoom and
-     * the interior is scaled by `p / 0.5` (its box stays footprint times `p`); `pick`, `figurePoint` and `roomFrame` divide by that factor. A hidden interior keeps its last `p`.
+     * Put the interior in its container (the world's `place`): `p` is the container's zoom and `a` the opacity (custom properties `--wb-int-a` and `--wb-int-s`, which the
+     * `.is-interior` rule reads). The pieces are drawn at `p`, never below the half zoom; below it they stay placed at the half zoom and the interior is scaled by `p / 0.5` (its
+     * box stays footprint times `p`); `pick`, `figurePoint` and `roomFrame` divide by that factor. A hidden interior keeps its last `p`. Once placed, the camera's level no longer
+     * decides the zoom (the wrapper, which never places, still follows its camera).
      * @param {number} p @param {number} a
      */
     place: (p, a) => {
+      const zoom = Math.max(p, 0.5);
       factor = p < 0.5 ? p / 0.5 : 1;
-      el.style.setProperty("opacity", String(a));
-      el.style.setProperty("scale", factor < 1 ? String(factor) : "none");
+      el.classList.add("is-interior");
+      el.style.setProperty("--wb-int-a", String(a));
+      el.style.setProperty("--wb-int-s", String(factor));
+      if (placed !== zoom) {
+        placed = zoom;
+        if (lastWorld) draw();
+      }
     },
     /**
      * What a point is over: a figure by the element the event's target is in, else the room under the point, else null (the twin list is never a hit). `w` is a point in art
@@ -518,7 +526,7 @@ export function createInterior({ layout, paint, handlers = {}, clock = browserCl
       const room = roomAt(artPoint(w, container));
       return room ? { type: "room", id: room.id } : null;
     },
-    /** whether a node is in the twin list (the keyboard route, which no pointer gesture of the camera starts in) @param {unknown} target */
+    /** for the wrapper (one interior, its own camera): whether a node is in the twin list (the keyboard route, which no pointer gesture of the camera starts in) @param {unknown} target */
     inTwin: (target) => twinBox.contains(/** @type {any} */ (target)),
     /**
      * Where a drawn figure's feet stand, in art pixels (in the container's pixels with `container`), or null when it is not drawn.
@@ -553,7 +561,7 @@ export function createInterior({ layout, paint, handlers = {}, clock = browserCl
       else { followDue = null; camera.unfollow(); stage.relayout(); }   // the drawer closed: the follow ends, the camera stays
     },
     selected: () => selected,
-    /** whether a world is drawn */
+    /** for the wrapper (one interior, its own camera): whether a world is drawn */
     drawn: () => Boolean(lastWorld),
     /** move to a room by its area key or its name (decision 10); false when there is none @param {string} keyOrName */
     showRoom: (keyOrName) => {
@@ -569,12 +577,12 @@ export function createInterior({ layout, paint, handlers = {}, clock = browserCl
       return true;
     },
     /** the stage draws frames again (the interior is shown, or its frame came back) */
-    wake: () => { asleep = false; stage.wake(); },
-    /** the stage draws no frame until `wake`: the interior is out of the person's sight */
-    sleep: () => { asleep = true; },
+    wake: () => { asleep = false; lights.hide(Boolean(clock.hidden && clock.hidden())); stage.wake(); },
+    /** the stage and the light draw no frame until `wake`: the interior is out of the person's sight */
+    sleep: () => { asleep = true; lights.hide(true); },
     /** the heads are placed again (the figure that is followed comes first) */
     relayout: () => stage.relayout(),
-    /** the camera moves: the stage draws frames until it says it stopped */
+    /** for the wrapper (one interior, its own camera): the camera moves, and the stage draws frames until it says it stopped */
     glide: () => stage.glide(),
     /** draw again with the camera's level now (a zoom step, a mark) */
     redraw: () => { if (lastWorld) draw(); },

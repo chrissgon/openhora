@@ -260,8 +260,6 @@ export function lightMapOf(scene, amb, levels) {
   const n = amb.night;
   /** @type {LightMap} */
   const map = { w: scene.w, h: scene.h, neutral: false, fill: amb.outside, rects: [], vignettes: [], halos: [] };
-  /** @type {Map<string, number>} how much light a room throws out of its windows */
-  const radiated = new Map();
   for (const room of scene.rooms) {
     const level = levelOf(room, levels);
     const sized = room.shade.w !== room.rect.w || room.shade.h !== room.rect.h || room.shade.x !== room.rect.x || room.shade.y !== room.rect.y;
@@ -269,7 +267,6 @@ export function lightMapOf(scene, amb, levels) {
     map.rects.push({ ...room.shade, rgb: areaColor(room, level, amb) });
     const glow = (room.kind === "area" || room.kind === "presence" ? level : room.kind === "lit" ? 1 : 0) * n;
     if (glow > 0.05) map.vignettes.push({ ...room.shade, alpha: Math.min(1, glow) });
-    radiated.set(room.id, room.kind === "area" ? level : room.kind === "presence" ? 0.4 + 0.6 * level : room.kind === "lit" ? 1 : 0);
   }
   map.neutral = isNeutral(amb) && scene.rooms.every((r) => r.kind !== "area" || levelOf(r, levels) >= 1);
   if (n < 0.12) return map;
@@ -471,6 +468,8 @@ export function createLighting({ raf, caf, now, reduced, hidden = () => false, f
     /** The map's key now (what `changed({ map })` was called for). */
     key: () => lastKey,
     state: () => ({ hour, mode: light.mode, ambient, levels: levels(), busy }),
+    /** The light's loop stops scheduling frames while hidden (a sleeping interior) and draws one when it is shown again. @param {boolean} on */
+    hide: (on) => loop.setHidden(on),
     dispose: () => loop.dispose(),
   };
 }
