@@ -2852,43 +2852,58 @@ def lead_fallback_gate(cases_of, run_lines, model, o, min_gain, platform_min):
             "figures": figures}, None
 
 
+def event_command(o, gate, model, harness, cases=(), baseline=False):
+    """The command of a new event on one model, carrying what it needs to be the same measurement as the event of the options o,
+    where the model ran through the adapter harness. Without cases it is a full test."""
+    args = ["--skill-dir", o["skill_dir"]] if o.get("skill_dir") else ["--skill", o["skill"]]
+    args += ["--platform", o["platform"]] if o.get("platform") else []
+    args += ["--cases", ",".join(cases)] if cases else []
+    args += (["--baseline"] if baseline else []) + ["--model", model]
+    configured = (load_status().model_entry(gate, model) or {}).get("adapter") if gate else None
+    if harness != configured and not o.get("skill_dir") and not o.get("local"):
+        args += ["--harness", harness]
+    args += ["--allow-web-cases"] if o.get("allow_web_cases") else []
+    args += ["--max-cost-usd", o["max_cost"]] if o.get("max_cost") else []
+    return "python3 evals/eval_run.py " + shlex.join(args)
+
+
 def new_event_commands(o, gate, models, harness_for, failures):
     """The commands that make the failed runs of an event again when its evidence is written: a file that is never edited, so the
     event is not resumed. One new event per model and variant set, in the order of the event's models: the cases whose baseline
     failed run with --baseline (which runs them with the skill too), the others with the skill only. failures is
-    benchmark.json "infra_failures". What else is carried is what the new event needs to be the same measurement."""
-    status, commands = load_status(), []
+    benchmark.json "infra_failures"."""
+    commands = []
     for slot, model in models:
         mine = [f for f in failures if f["slot"] == slot]
         base = list(dict.fromkeys(str(f["case"]) for f in mine if f["variant"] == "without_skill"))
         rest = list(dict.fromkeys(str(f["case"]) for f in mine if str(f["case"]) not in base))
-        for cases, baseline in ((base, True), (rest, False)):
-            if not cases:
-                continue
-            args = ["--skill-dir", o["skill_dir"]] if o.get("skill_dir") else ["--skill", o["skill"]]
-            args += ["--platform", o["platform"]] if o.get("platform") else []
-            args += ["--cases", ",".join(cases)] + (["--baseline"] if baseline else []) + ["--model", model]
-            configured = (status.model_entry(gate, model) or {}).get("adapter") if gate else None
-            if harness_for[slot] != configured and not o.get("skill_dir") and not o.get("local"):
-                args += ["--harness", harness_for[slot]]
-            args += ["--allow-web-cases"] if o.get("allow_web_cases") else []
-            args += ["--max-cost-usd", o["max_cost"]] if o.get("max_cost") else []
-            commands.append("python3 evals/eval_run.py " + shlex.join(args))
+        commands += [event_command(o, gate, model, harness_for[slot], cases, baseline)
+                     for cases, baseline in ((base, True), (rest, False)) if cases]
     return commands
 
 
-def incomplete_message(o, failures, planned, evidence, folder, commands, configured_runs, max_resumes):
+def no_gate_note(o, gate, models, harness_for, failures):
+    """What a full test that wrote its evidence says of the models with a failed run, which it wrote no gate for: what the band
+    still needs is the status command's to say, and the full test of each such model is named."""
+    missing = [(model, harness_for[slot]) for slot, model in models if any(f["slot"] == slot for f in failures)]
+    status = "python3 evals/eval_status.py status " + shlex.join(
+        ["--skill-dir", o["skill_dir"]] if o.get("skill_dir") else ["--skill", o["skill"]])
+    full = "; and ".join(f"a full test on {model} is `{event_command(o, gate, model, harness)}`" for model, harness in missing)
+    return (f"This event wrote no gate for {', '.join(model for model, _ in missing)}; the new events below write none "
+            f"themselves; `{status}` says what the band still needs; and {full}. ")
+
+
+def incomplete_message(o, failures, planned, evidence, folder, commands, no_gate, configured_runs, max_resumes):
     """The INCOMPLETE message of an event some of whose runs have no score: how to make them again, which depends on
-    whether the event wrote its evidence (evidence["written"])."""
+    whether the event wrote its evidence (evidence["written"]). no_gate is no_gate_note's, said of a full test only."""
     head = (f"INCOMPLETE: {len(failures)} of {planned} runs failed on infrastructure and have no score "
             "(benchmark.json infra_failures). ")
     if not evidence["written"]:
         return head + (f"Run them again, and only them, with: python3 evals/eval_run.py --resume {folder} (a run still failing "
                        f"after {max_resumes} resumption(s) is written as a timeout with score 0). Do not change the skill for them.")
-    no_gate = list(dict.fromkeys(f["model"] for f in failures)) if evidence["kind"] == "full" else []
     return head + (f"The evidence of this event is written ({evidence['path']}) and is never edited: the failed runs are not part "
                    "of it, and the event cannot be resumed. "
-                   + (f"This event wrote no gate for {', '.join(no_gate)}, and a partial test writes none. " if no_gate else "")
+                   + (no_gate if evidence["kind"] == "full" else "")
                    + f"To make the failed runs again, start a new event, one at a time; it runs every case it names {configured_runs} "
                    "time(s) with the skill (and as many without it when the command has --baseline), not only the failed runs:\n  "
                    + "\n  ".join(commands) + "\nDo not change the skill for them.")
@@ -3361,7 +3376,8 @@ def run_event(argv, cleanup):
                     "key under that name")
             if not refused_note:
                 refused_note.append(note)
-                print(f"{note}; how to run what is left is said when the event ends.", file=sys.stderr)
+                print(f"{note}; how to run what is left is said when the event ends (if the event is stopped before it ends, "
+                      f"`python3 evals/eval_run.py --resume {os.path.relpath(it_dir, ROOT)}` runs what is left).", file=sys.stderr)
             return entry(None, infra(reason, "auth", detail=detail, attempts=count["attempts"]), [
                 f"RUN FAILED  case {c['id']} {name} run {k} ({reason}; not retried): see "
                 f"{os.path.relpath(os.path.join(out, 'error.log'), ROOT)}"])
@@ -3727,9 +3743,9 @@ def run_event(argv, cleanup):
                                                         "written": evidence["path"]})
     write_json(os.path.join(it_dir, "benchmark.json"), bench)
     if infra_failures:  # after the evidence is decided: an event that wrote its evidence is refused by --resume
-        failures = [{**f, "model": model_of[f["slot"]]} for f in infra_failures]
-        print(incomplete_message(o, failures, len(jobs), evidence, os.path.relpath(it_dir, ROOT),
-                                 new_event_commands(o, gate, models, harness_for, failures), control["runs"],
+        print(incomplete_message(o, infra_failures, len(jobs), evidence, os.path.relpath(it_dir, ROOT),
+                                 new_event_commands(o, gate, models, harness_for, infra_failures),
+                                 no_gate_note(o, gate, models, harness_for, infra_failures), control["runs"],
                                  control["max_resumes"]), file=sys.stderr)
     for note in refused_note:  # said again at the end, where the operator reads the outcome
         print(note + (", then start the new event(s) named above." if evidence["written"] else
