@@ -408,8 +408,9 @@ console.log(JSON.stringify({ a: d(spinner()), b: d(spinner(12)), threw, line: d(
 
 # ../office/carried.js: the owl's and the envelope's pixels (WP-6), pure: it imports only the art buffer and the canvas modules.
 # ../office/overlay.js: the heads' placement and the emoji of a line (WP-CHAT, ported from Habblaud), pure: no DOM, no timer, no clock of its own.
+# ../office/lighting.js and ../office/art/window-view.js: the light map's data and the window's sky (WP-9), pure: world-light.js paints what they give.
 ALLOWED_IMPORTS = {"../dom.js", "../format.js", "../frame/icons.js", "../frame/arrows.js", "../office/art/character/render.js", "../office/art/core/color.js",
-                   "../office/carried.js", "../office/overlay.js"}
+                   "../office/carried.js", "../office/overlay.js", "../office/lighting.js", "../office/art/window-view.js"}
 FORBIDDEN_WORDS = ("fetch(", "XMLHttpRequest", "api.js", "transport.js", "token.js", "localStorage", "sessionStorage", "document.cookie")
 
 

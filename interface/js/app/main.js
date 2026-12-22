@@ -201,6 +201,14 @@ export function createApp(env) {
   let projectReads = { project: null, handles: new Map() };
   /** @type {{ key: BaseKey, layout: Layout, mounted: Mounted } | null} */
   let base = null;
+  /** The page's clock ticked: the base's view that shows the time checks it. A view that throws never stops the page's reads: it is reported and the clock goes on. */
+  const pulse = () => {
+    try {
+      if (base && base.mounted.pulse) base.mounted.pulse();
+    } catch (error) {
+      console.error(error);
+    }
+  };
   /** @type {string | null} the key of the base the page left when it built the current one (the city's move-in reads it, WP-7) */
   let fromKey = null;
   /** @type {{ key: OverlayKey, under: Mounted, mounted: Mounted } | null} */
@@ -737,8 +745,9 @@ export function createApp(env) {
     };
     for (const name of /** @type {PartKey[]} */ (Object.keys(partMounts))) parts[name] = partMounts[name](first);
     draw();
+    // the page has one clock, the watcher's: each of its timers, once it has run, tells the base that shows the time (a hand-off, never a timer of its own)
     const watching = cache.watch({
-      hidden: () => Boolean(doc.hidden), setTimer: (fn, ms) => win.setTimeout(fn, ms), clearTimer: (id) => win.clearTimeout(id),
+      hidden: () => Boolean(doc.hidden), setTimer: (fn, ms) => win.setTimeout(() => { fn(); pulse(); }, ms), clearTimer: (id) => win.clearTimeout(id),
       now: env.now || (() => Date.now()),
     });
     watcher = watching;
@@ -750,7 +759,7 @@ export function createApp(env) {
 
   const onHash = () => changed();
   // the tab came back or was hidden: the watcher reads nothing while hidden and reloads once on return
-  const onVisibility = () => { if (watcher) watcher.visibilityChanged(); };
+  const onVisibility = () => { if (watcher) watcher.visibilityChanged(); pulse(); };
   const onLayout = () => {
     const next = layoutOf(media);
     if (next === layout) return;

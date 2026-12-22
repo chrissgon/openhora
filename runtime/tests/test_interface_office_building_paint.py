@@ -14,11 +14,14 @@ from test_interface_blocks import INTERFACE, needs_node, run_node
 PAINT = INTERFACE / "js" / "office" / "building" / "paint.js"
 
 # the hash (the `sum` of test_interface_dress_calendar.py) of the plain building of three areas with 1, 2 and 4 desks, recorded by WP-1d on its first green run
-PLAIN_THREE_AREAS = 1338219424  # WP-1e: the unused slot is an unlit empty room (it was 1339719791: the outside's grey stand-in)
+PLAIN_THREE_AREAS = 1383182117  # WP-9: each window's glass is clear (alpha 0) for the sky of the hour, so the picture changed (it was 1338219424, after WP-1e's unlit empty room, 1339719791 before)
 
 PREAMBLE = r"""
 import { planBuilding } from "@JS@/office/building/plan.js";
-import { paintInterior } from "@JS@/office/building/paint.js";
+import { floorPieces, glassOf, paintInterior, wallItemOrigin } from "@JS@/office/building/paint.js";
+import { renderFurniture } from "@JS@/office/art/furniture/index.js";
+import { hash32 } from "@JS@/office/art/core/rng.js";
+import { ramp } from "@JS@/office/art/core/color.js";
 import { paintPlan } from "@JS@/app/dress.js";
 import { rowOf, ROWS } from "@JS@/office/dress/calendar.js";
 import { outsideGeo, outsideWith } from "@JS@/office/art/decor/scenes.js";
@@ -117,14 +120,18 @@ const interior = paintInterior(plan, null);
 const whole = paintPlan(null, plan);
 const bare = outsideWith(null, geo);
 const stand = [140, 133, 120, 255];
-let wrongInterior = 0, wrongStand = 0, empty = 0;
+const glass = glassOf(plan);
+const inGlass = (x, y) => glass.some((g) => x >= g.x && y >= g.y && x < g.x + g.w && y < g.y + g.h);
+let wrongInterior = 0, wrongStand = 0, empty = 0, glassKept = 0;
 for (let y = 0; y < plan.h; y++) for (let x = 0; x < plan.w; x++) {
   const i = (y * plan.w + x) * 4, j = ((geo.BUILDING.y + y) * whole.w + geo.BUILDING.x + x) * 4;
   const px = (b, k) => [b.data[k], b.data[k + 1], b.data[k + 2], b.data[k + 3]];
-  if (interior.data[i + 3] === 255) { if (px(whole, j).join() !== px(interior, i).join()) wrongInterior++; }
+  if (inGlass(x, y)) { if (px(whole, j).join() === px(interior, i).join()) glassKept++; else wrongInterior++; }
+  else if (interior.data[i + 3] === 255) { if (px(whole, j).join() !== px(interior, i).join()) wrongInterior++; }
   else { empty++; if (px(whole, j).join() !== stand.join()) wrongStand++; }
 }
 out.counts = [wrongInterior, wrongStand, empty > 0];
+out.glassKept = glassKept;
 let outer = 0;
 for (let y = 0; y < whole.h; y++) for (let x = 0; x < whole.w; x++) {
   const inB = x >= geo.BUILDING.x && x < geo.BUILDING.x + geo.BUILDING.w && y >= geo.BUILDING.y && y < geo.BUILDING.y + geo.BUILDING.h;
@@ -135,6 +142,7 @@ out.outer = outer;
 """)
     assert out["counts"] == [0, 0, False], "the interior everywhere: the unused slot is an unlit empty room (WP-1e), no grey stand-in left"
     assert out["outer"] == 0, "the outside around the building is the geometry's own"
+    assert out["glassKept"] > 0, "a window's glass is the interior's own raw pixels, not the outside's stand-in"
 
 
 def test_the_painter_is_type_checked_and_pure():
@@ -142,7 +150,9 @@ def test_the_painter_is_type_checked_and_pure():
     assert text.startswith("// @ts-check\n")
     code = "\n".join(line for line in text.splitlines() if not line.lstrip().startswith(("//", "*", "/**")))
     for word in ("document", "window", "localStorage", "fetch(", "setTimeout", "Math.random"):
-        assert word not in code, f"the painter is pure: `{word}`"
+        # `window` is also a kind of wall item (a string of the painter): only the browser's global counts, with the pattern of the walk and idle tests
+        found = re.search(r"(?<![\w\"'])window(?![\w\"':])", code) if word == "window" else word in code
+        assert not found, f"the painter is pure: `{word}`"
     imports = re.findall(r'^import\b.*?from\s+"([^"]+)"', code, re.M)
     assert all(i.startswith("../art/") or i in ("./constants.js", "./depth.js") for i in imports), imports
 
@@ -307,3 +317,64 @@ out.ids = new Set(copies.map((c) => c.id)).size;
 """)
     assert 0 < out["copies"] < out["all"], "the pieces that stand against a wall, with nothing walkable above them, have no copy"
     assert out["ids"] == out["copies"]
+
+
+@needs_node
+def test_a_windows_glass_is_clear_for_the_sky(tmp_path):
+    """Report 2: the window showed the garland behind it. The painter leaves the glass clear and the view lays the hour's sky under it."""
+    out = run(tmp_path, """
+const plan = three();
+const art = rowOf("christmas").art.room;
+const interior = paintInterior(plan, art);
+const whole = paintPlan("christmas", plan);
+const geo = outsideGeo(plan.w, plan.h);
+const B = geo.BUILDING;
+const glass = glassOf(plan);
+const items = new Map(plan.rooms.flatMap((r) => r.layout.wallItems.map((it) => [it.id, it])));
+// the pixels the occluder copies hold (a tall plant stands in front of the wall on purpose): only these are exempt
+const mask = new Set();
+for (const o of paintPlan.occluders("christmas", plan)) {
+  for (let y = 0; y < o.buf.h; y++) for (let x = 0; x < o.buf.w; x++) if (o.buf.data[(y * o.buf.w + x) * 4 + 3] === 255) mask.add((o.y + y) * plan.w + (o.x + x));
+}
+const pine = new Set(Object.values(ramp("#2e6e45", 0.07)).filter((v) => typeof v === "string").map((v) => v.toLowerCase()));
+const hex = (b, x, y) => { const i = (y * b.w + x) * 4; return "#" + [0, 1, 2].map((c) => b.data[i + c].toString(16).padStart(2, "0")).join(""); };
+let checked = 0, opaqueInterior = 0, opaqueWhole = 0, pineSeen = 0;
+for (const g of glass) {
+  const it = items.get(g.id);
+  const s = renderFurniture(it.kind, it.variant === "wide" ? undefined : it.variant, 0, hash32(it.id)).base;
+  const o = wallItemOrigin(it, s);
+  for (let y = g.y; y < g.y + g.h; y++) for (let x = g.x; x < g.x + g.w; x++) {
+    if (mask.has(y * plan.w + x)) continue;
+    if (pine.has(hex(interior, x, y)) && interior.data[(y * plan.w + x) * 4 + 3] === 255) pineSeen++;
+    if (pine.has(hex(whole, x + B.x, y + B.y)) && whole.data[((y + B.y) * whole.w + x + B.x) * 4 + 3] === 255) pineSeen++;
+    const own = s.buf.data[((y - o.y) * s.buf.w + (x - o.x)) * 4 + 3];
+    if (own === 255) continue;
+    checked++;
+    if (interior.data[(y * plan.w + x) * 4 + 3] === 255) opaqueInterior++;
+    if (whole.data[((y + B.y) * whole.w + x + B.x) * 4 + 3] === 255) opaqueWhole++;
+  }
+}
+out.glass = glass.length;
+out.rooms = glass.map((g) => g.room);
+out.checked = checked; out.opaque = [opaqueInterior, opaqueWhole]; out.pine = pineSeen;
+""")
+    assert out["glass"] >= 2 and "design" in out["rooms"] and "marketing" in out["rooms"], out["rooms"]
+    assert out["checked"] > 100, "the glass has pixels that are the sprite's own reflections or nothing"
+    assert out["opaque"] == [0, 0], "where the window's sprite is not opaque, the building's picture is not opaque either: the sky shows through"
+    assert out["pine"] == 0, "the garland's pine is not seen through a pane"
+
+
+@needs_node
+def test_the_glass_rectangle_is_the_sprites_own(tmp_path):
+    out = run(tmp_path, """
+const plan = three();
+const g = glassOf(plan)[0];
+const item = plan.rooms.flatMap((r) => r.layout.wallItems).find((it) => it.id === g.id);
+const s = renderFurniture("window", item.variant === "wide" ? undefined : item.variant, 0, hash32(item.id)).base;
+const o = wallItemOrigin(item, s);
+out.same = [g.x, g.y, g.w, g.h];
+out.expected = [o.x + s.rects.glass.x, o.y + s.rects.glass.y, s.rects.glass.w, s.rects.glass.h];
+out.seed = [g.seed, hash32(item.id)];
+""")
+    assert out["same"] == out["expected"] and out["same"][2:] == [24, 15]
+    assert out["seed"][0] == out["seed"][1]

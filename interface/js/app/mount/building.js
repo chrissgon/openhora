@@ -176,7 +176,7 @@ export function mount(first) {
     /** @type {BuildingModel} */
     const model = buildingOf({
       entry: entryOf(next), reads: held.answers(next), service: next.service, canvas, setting: settingOf(next), chrome: next.chrome, panel: next.panel,
-      seasons: next.prefs.values().seasons !== false, fallbackClock: browserClock(),
+      seasons: next.prefs.values().seasons !== false, daylight: next.prefs.values().daylight, fallbackClock: browserClock(),
     });
     const key = JSON.stringify(model);
     if (key !== drawn) {
@@ -192,6 +192,7 @@ export function mount(first) {
   return {
     el: screen.el, frame: screen.frame, update,
     dispose() { for (const view of views) view.dispose(); held.release(); screen.frame.destroy(); },
+    pulse: () => { for (const view of views) view.pulse(); },
     layers: () => (cam() && cam().following() !== null ? [{ kind: "follow" }] : []),
     escape: (/** @type {{ step: string }} */ step) => (step.step === "follow" && cam() ? cam().unfollow() : false),
     camera: {

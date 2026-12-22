@@ -227,3 +227,46 @@ console.log(JSON.stringify({ plain: m.camera.key({ key: "f" }, null), upper: m.c
 """)
     assert out["plain"] == {"follow": "planning"} and out["upper"] == {"follow": "planning"}, "F follows the agent whose drawer is open"
     assert out["dialog"] is None and out["typing"] is None, "F does nothing behind a dialog, or in a field"
+
+
+@needs_node
+def test_the_day_and_night_choice_reaches_the_phones_world(tmp_path):
+    out = node(tmp_path, r"""
+process.env.TZ = "Asia/Tokyo";
+const { phoneOf } = await import("@JS@/app/models/phone.js");
+const { browserClock } = await import("@JS@/app/mount/building.js");
+const entry = FIX.projects.projects[0];
+const own = { status: FIX.status, agents: FIX.agents, pending: FIX.pending };
+const ctx = ctxOf(`#/p/${entry.id}`);
+const fallback = browserClock();
+const lightOf = (daylight, clock) => phoneOf({ entry, reads: { ...own, ...(clock ? { clock } : {}) }, service: READY, address: "a:1", chrome: ctx.chrome, panel: ctx.panel, ...(daylight === undefined ? {} : { daylight }), fallbackClock: fallback }).world.light;
+const saoPaulo = { zone: "America/Sao_Paulo", offset_minutes: -180, now: "2026-12-21T15:00:00Z" };
+globalThis.matchMedia = () => ({ matches: true });   // reduced motion: the light jumps to its target, so no frame is needed
+const { mount } = await import("@JS@/app/mount/phone.js");
+const keyOf = (m) => { const n = m.el.querySelector('[data-light="map"]'); return n ? n.getAttribute("data-light-key") : null; };
+prefs.set("daylight", "day");
+const mounted = mount(ctxOf(`#/p/${entry.id}`, { layout: "phone" }));
+mounted.update(ctxOf(`#/p/${entry.id}`, { layout: "phone" }));
+await settle();
+const dayKey = keyOf(mounted);
+prefs.set("daylight", "night");
+mounted.update(ctxOf(`#/p/${entry.id}`, { layout: "phone" }));
+const nightKey = keyOf(mounted);
+const drawn = [dayKey, nightKey];
+console.log(JSON.stringify({
+  browser: fallback.offset_minutes,
+  night: lightOf("night", saoPaulo), day: lightOf("day", saoPaulo), automatic: lightOf("automatic", saoPaulo), auto: lightOf("auto", saoPaulo), unset: lightOf(undefined, saoPaulo),
+  noRead: lightOf("night", null), noOffset: lightOf("night", { zone: "America/Sao_Paulo", now: "2026-12-21T15:00:00Z" }),
+  keys: [JSON.stringify(lightOf("night", saoPaulo)) !== JSON.stringify(lightOf("day", saoPaulo))],
+  drawn,
+}));
+""")
+
+    assert out["browser"] == 540, "the test's browser is in Tokyo"
+    assert out["night"] == {"mode": "night", "offset": -180}, "the choice and the runtime's zone, not the browser's"
+    assert out["day"] == {"mode": "day", "offset": -180}
+    assert out["automatic"] == {"mode": "auto", "offset": -180} and out["auto"] == {"mode": "auto", "offset": -180} and out["unset"] == {"mode": "auto", "offset": -180}
+    assert out["noRead"] == {"mode": "night", "offset": 540}, "with no clock read, the browser's offset"
+    assert out["noOffset"] == {"mode": "night", "offset": 540}, "a read that answered with no offset falls back to the browser's, field by field"
+    assert out["keys"] == [True], "a change of the preference changes what the mount draws"
+    assert out["drawn"][0] != out["drawn"][1] and out["drawn"][0] is not None and out["drawn"][1] is not None, "the mount sets the screen again with the new light after a preference change"

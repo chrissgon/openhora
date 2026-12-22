@@ -1,7 +1,8 @@
 // @ts-check
 // The painter of the building's interior (WP-1d): `paintInterior(plan, roomArt)` turns a plan (office/building/plan.js) into one picture of `plan.w` by
 // `plan.h`, in Habblaud's order (floors, the floor's tint, rugs, walls, wall items, furniture), then the dress of the area rooms (the rug, the wall, the
-// props, the wash) and the dark of a room whose lights are off. New code for the interface, over the ported art; pure: no document, no storage.
+// props, the wash) and the dark of a room whose lights are off. A window's glass is left clear (alpha 0): the view lays the sky of the hour under it
+// (`glassOf` says where each pane is). New code for the interface, over the ported art; pure: no document, no storage.
 import { PixelBuf } from "../art/core/pixbuf.js";
 import { hash32 } from "../art/core/rng.js";
 import { renderFurniture } from "../art/furniture/index.js";
@@ -49,13 +50,85 @@ function tintFloor(dst, px, color) {
  * @param {{ buf: PixelBuf, ax: number, ay: number }} s
  * @returns {{ x: number, y: number }}
  */
-function wallItemOrigin(w, s) {
+export function wallItemOrigin(w, s) {
   if (w.on === "south") {
     const b = s.buf.bounds() || { x: 0, y: 0, w: s.buf.w, h: s.buf.h };
     const top = w.baseY - TILE;
     return { x: Math.round(w.cx - (b.x + b.w / 2)), y: Math.round(top + 9 - (b.y + b.h / 2)) };
   }
   return { x: Math.round(w.cx - s.ax), y: Math.round(w.baseY - s.ay) };
+}
+
+/**
+ * The glass of a window sprite drawn at `o`: the sprite's own `rects.glass`, else Habblaud's guess (the opaque bounds inset by 2).
+ * @param {{ buf: PixelBuf, rects?: { glass?: { x: number, y: number, w: number, h: number } } }} s
+ * @param {{ x: number, y: number }} o
+ * @returns {{ x: number, y: number, w: number, h: number }}
+ */
+function glassRect(s, o) {
+  let r = s.rects && s.rects.glass;
+  if (!r) {
+    const b = s.buf.bounds() || { x: 0, y: 0, w: s.buf.w, h: s.buf.h };
+    r = { x: b.x + 2, y: b.y + 2, w: b.w - 4, h: b.h - 4 };
+  }
+  return { x: o.x + r.x, y: o.y + r.y, w: r.w, h: r.h };
+}
+
+/**
+ * A window's glass, in building pixels: where the view lays the sky of the hour.
+ * @typedef {object} Glass
+ * @property {string} id the window's id
+ * @property {string} room the room's key, or its role
+ * @property {number} x
+ * @property {number} y
+ * @property {number} w
+ * @property {number} h
+ * @property {number} seed the window's seed (`hash32` of its id)
+ */
+
+/**
+ * Every window's glass of a plan, in building pixels.
+ * @param {Plan} plan
+ * @returns {Glass[]}
+ */
+export function glassOf(plan) {
+  /** @type {Glass[]} */
+  const out = [];
+  for (const room of plan.rooms) {
+    for (const it of room.layout.wallItems) {
+      if (it.kind !== "window") continue;
+      const seed = hash32(it.id);
+      const s = renderFurniture(it.kind, it.variant === "wide" ? undefined : it.variant, 0, seed).base;
+      const g = glassRect(s, wallItemOrigin(it, s));
+      out.push({ id: it.id, room: room.key || room.role, x: g.x, y: g.y, w: g.w, h: g.h, seed });
+    }
+  }
+  return out;
+}
+
+/**
+ * Copies each glass rectangle's raw pixels from the interior onto the whole picture, so that the clear glass stays clear: `draw` blends, and would show the
+ * outside's stand-in through the hole.
+ * @param {PixelBuf} out the whole picture (the outside with the interior drawn over it)
+ * @param {PixelBuf} interior
+ * @param {Glass[]} glass
+ * @param {number} ox where the interior's corner falls on the picture
+ * @param {number} oy
+ */
+export function keepGlass(out, interior, glass, ox, oy) {
+  for (const g of glass) {
+    for (let y = g.y; y < g.y + g.h; y++) {
+      for (let x = g.x; x < g.x + g.w; x++) {
+        if (x < 0 || y < 0 || x >= interior.w || y >= interior.h) continue;
+        const tx = x + ox;
+        const ty = y + oy;
+        if (tx < 0 || ty < 0 || tx >= out.w || ty >= out.h) continue;
+        const i = (y * interior.w + x) * 4;
+        const j = (ty * out.w + tx) * 4;
+        for (let c = 0; c < 4; c++) out.data[j + c] = interior.data[i + c];
+      }
+    }
+  }
 }
 
 /** @type {Record<string, number>} */
@@ -121,6 +194,11 @@ export function paintInterior(plan, roomArt) {
     for (const it of room.layout.wallItems) {
       const s = renderFurniture(it.kind, it.variant === "wide" ? undefined : it.variant, 0, hash32(it.id)).base;
       const o = wallItemOrigin(it, s);
+      // a window's glass is cleared first, so that the sky of the hour (laid under the picture by the view) shows through it, not the wall behind
+      if (it.kind === "window") {
+        const g = glassRect(s, o);
+        dst.clearRect(g.x, g.y, g.w, g.h);
+      }
       dst.draw(s.buf, o.x, o.y);
     }
   }
