@@ -68,7 +68,16 @@ Arm P has no `blocked` ending: its endings come from the first classifier (no fa
 
 **Spend.** One arm run (arm, task, run) is capped at 4.00 USD, retries included. The driver counts every attempt's cost: what each contained run reported (the attempts the lab set aside included), and the run's own cap for a run with no token count and no report. An arm run that fails on infrastructure and is run again carries what its earlier attempts spent (`--spent-before`); a re-run that starts at the cap ends at once as `incomplete/capped`. A stop at a run's own spend limit is `incomplete/capped` in both arms and is never run again: the lab's own retries are off for the pilot's contained runs (`retries` 0), so a transient adapter failure costs a re-run of the whole arm run by the driver (at most `--max-infra` times), never an unseen repeat inside one run. The pick call has a 1.00 USD cap and, on the account limit, starts the pause every runner of the machine reads.
 
-**The out folder** holds `runs.jsonl` (one line per arm run attempt, sorted by arm, task, run and attempt), `questions.jsonl` (every question the scripted person met), `lines/` and `questions/` (what each child wrote), `logs/` (each child's output) and `runs/<arm>-<task>-r<run>-a<attempt>/` (the project, the runtime's data and every contained run). Then the results are copied and the report is written:
+**Resuming** (`--resume`). A run that stops before its end (exit 4, 5 or 130, or a machine that went down) is continued in its own out folder, with the same arms and the same flags: `python3 evals/pilots/path-b/drive.py [--stub] --arms B,P --runs 3 --jobs 3 --out <the existing folder> --resume`. The folder must have been made by this commit, model and arms (and the same stub mode): `drive.json` in it records them, and for a folder with no such file the result lines say; any difference exits 2 and starts nothing. Then, for each (arm, task, run):
+- one with a counted line, or an `incomplete` or `completed` one, is skipped;
+- one whose last attempt failed on infrastructure continues at the next attempt number, under the same `--max-infra` limit, carrying what it spent (its `spent.json`);
+- one whose last attempt left a folder and no line (a child that crashed) is started again as the next attempt, carrying its `spent.json`, or the whole 4.00 USD cap when there is none;
+- one that was never started begins at attempt 1.
+It is for the same task, run and arm lists as the first run; `--resume` does not go with `--one`.
+
+**A node that cannot start.** When the runtime cannot start a node of the compiled plan (for example a skill with no runtime manifest), the arm run of B ends as the counted result `incomplete/node-failed`: the compile gave a plan the runtime cannot run, which is a property of path B, never a crash and never infrastructure. Any other runtime error still crashes the child (exit 5).
+
+**The out folder** holds `drive.json` (what made the folder, for `--resume`), `runs.jsonl` (one line per arm run attempt, sorted by arm, task, run and attempt), `questions.jsonl` (every question the scripted person met), `lines/` and `questions/` (what each child wrote), `logs/` (each child's output) and `runs/<arm>-<task>-r<run>-a<attempt>/` (the project, the runtime's data and every contained run). Then the results are copied and the report is written:
 
 ```
 cp <out>/runs.jsonl <out>/questions.jsonl evals/pilots/path-b/results/
