@@ -148,7 +148,8 @@ def test_order_by_declared_inputs_in_a_real_closure(tmp_path):
     view = C.view_of(str(project))
     got = C.compile(view, C.ROOT, ["preset:market-positioning", "preset:brand"], name="pb-t4-1")
     keys = [t["key"] for t in got["flow"]["tasks"]]
-    assert keys[:3] == ["market-positioning-market", "market-positioning-positioning", "brand-strategy"]
+    assert keys == ["market-positioning-market", "market-positioning-positioning", "brand-strategy", "brand-name",
+                    "brand-voice", "brand-identity", "brand-guidelines"]
     by = {t["key"]: t for t in got["flow"]["tasks"]}
     assert "market-positioning-positioning" in by["brand-strategy"]["depends_on"]
 
@@ -162,6 +163,60 @@ def test_soft_constraints_never_block_a_required_one():
     assert constraints == {("C", "A"), ("A", "B")}
 
 
+def test_soft_pass_runs_after_the_required_row_loop(tmp_path, monkeypatch):
+    project = project_of("T4", tmp_path, "t4c")
+    path = project / "docs" / "brand" / "profile.md"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("# Profile\n\n## Samples\n\n- one\n", encoding="utf-8")
+    view = C.view_of(str(project))
+    calls = {"topological": 0, "at_soft": []}
+    real_top, real_soft = C._topological, C._soft_constraints
+
+    def top(*a, **k):
+        calls["topological"] += 1
+        return real_top(*a, **k)
+
+    def soft(*a, **k):
+        calls["at_soft"].append(calls["topological"])
+        return real_soft(*a, **k)
+
+    order = []
+    real_pin = C._pin_met_rows
+
+    def pin(*a, **k):
+        order.append("pin")
+        return real_pin(*a, **k)
+
+    def soft_logged(*a, **k):
+        order.append("soft")
+        return soft(*a, **k)
+
+    monkeypatch.setattr(C, "_topological", top)
+    monkeypatch.setattr(C, "_soft_constraints", soft_logged)
+    monkeypatch.setattr(C, "_pin_met_rows", pin)
+    C.compile(view, C.ROOT, ["preset:market-positioning", "preset:brand"], name="pb-t4-1")
+    assert calls["at_soft"] and calls["at_soft"][0] >= 1
+    assert order[:2] == ["pin", "soft"]          # every met required row is pinned before the soft pass
+    assert calls["topological"] > calls["at_soft"][0]       # and the order is made again after it
+
+
+def test_a_met_required_row_is_pinned_before_the_soft_pass():
+    """REVIEW-R2C m1: B needs docs/p.md from A only; the soft pass must not put B before A."""
+    nodes = [{"key": "A", "writes": ["docs/p.md"], "reads": ["docs/r.md", "docs/t.md"]},
+             {"key": "B", "writes": ["docs/r.md", "docs/s.md"], "reads": ["docs/p.md"]},
+             {"key": "X", "writes": ["docs/t.md"], "reads": ["docs/s.md"]}]
+    start = {n["key"]: i for i, n in enumerate(nodes)}
+    constraints = set()
+    order = C._topological(nodes, constraints, start)
+    assert [n["key"] for n in order] == ["A", "B", "X"]
+    place = {n["key"]: i for i, n in enumerate(order)}
+    C._pin_met_rows([(nodes[1], [nodes[0]])], place, constraints)
+    assert constraints == {("A", "B")}
+    C._soft_constraints(order, constraints)
+    final = [n["key"] for n in C._topological(order, constraints, start)]
+    assert final.index("A") < final.index("B")
+
+
 # 8 ---------------------------------------------------------------------------------------------------------------
 
 NOTES = """- preset:build-feature — Build a feature, to its pull request. Writes docs/product/specs/<feature>.md and docs/engineering/designs/<feature>.md. Changes code; ends at a pull request.
@@ -172,9 +227,31 @@ NOTES = """- preset:build-feature — Build a feature, to its pull request. Writ
 
 def test_preset_notes_on_t4(tmp_path):
     view = C.view_of(str(project_of("T4", tmp_path)))
-    prompt = C.pick_prompt("r", C._raw_table(view, C.ROOT, C.facts(C.ROOT)))
+    prompt = C.pick_prompt("r", C.targets(view))
     lines = [l for l in prompt.splitlines() if re.match(r"- preset:(build-feature|fix-bug|market-positioning|website) ", l)]
-    assert "\n".join(sorted(lines)) == "\n".join(sorted(NOTES.splitlines()))
+    assert lines == NOTES.splitlines()
+
+
+def test_exists_note_and_the_runnable_filter_of_presets(tmp_path):
+    project = project_of("T4", tmp_path, "t4d")
+    market = project / "docs" / "business" / "market.md"
+    market.parent.mkdir(parents=True, exist_ok=True)
+    market.write_text("# Market\n", encoding="utf-8")
+    view = C.view_of(str(project))
+    note = next(t["note"] for t in C.targets(view) if t["id"] == "preset:market-positioning")
+    assert note == ("Market and positioning. Writes docs/business/market.md (exists), docs/business/icp.md and "
+                    "docs/business/positioning.md.")
+    F = C.facts(C.ROOT)
+
+    def flow(skill):
+        return {"flow": "own-flow", "title": "Own flow", "tasks": [
+            {"key": "one", "skill": skill, "title": "One", "text": "do it", "depends_on": [], "milestone": False}]}
+
+    for skill, listed in (("brand-strategy", True), ("brand-profile", False)):
+        extra = project / "docs" / "workbench" / "flows"
+        extra.mkdir(parents=True, exist_ok=True)
+        (extra / "own-flow.json").write_text(json.dumps(flow(skill)), encoding="utf-8")
+        assert ("own-flow" in C._presets(C.view_of(str(project)), C.ROOT, F)) is listed, skill
 
 
 # 9 ---------------------------------------------------------------------------------------------------------------
@@ -229,16 +306,26 @@ def test_named_documents_limits(tmp_path):
         "docs/alpha.md": ("x" * 100 + "\n") * 40,
         "docs/beta.md": ("y" * 100 + "\n") * 40,
         "docs/gamma-extra.md": "no\n",
+        "docs/delta.md": "small\n",
         "docs/workbench/state.md": "state\n",
         "docs/workbench/delta.md": "no\n"})
     view = C.view_of(str(project))
     got = C.named_documents("alpha beta delta state", str(project), view)
-    assert [p for p, _ in got] == ["docs/alpha.md", "docs/beta.md"]
+    assert [p for p, _ in got] == ["docs/alpha.md", "docs/beta.md", "docs/delta.md"]
+    assert got[2][1] == "(not shown: over the size limit)"
     assert got[0][1] != "(not shown: over the size limit)"
     assert got[1][1] == "(not shown: over the size limit)"
     assert C.named_documents("alpha gamma", str(project), view) == [("docs/alpha.md", got[0][1])]
     long = plain_project(tmp_path / "x", {"docs/a.md": "z" * 500 + "\n"})
     assert len(C.named_documents("a", str(long), C.view_of(str(long)))[0][1]) == 200
+
+
+def test_named_documents_plural_rule(tmp_path):
+    project = plain_project(tmp_path, {"docs/post.md": "# Post\n", "docs/notes.md": "# Notes\n"})
+    view = C.view_of(str(project))
+    assert [p for p, _ in C.named_documents("write the posts", str(project), view)] == ["docs/post.md"]
+    assert C.named_documents("add a note", str(project), view) == []
+    assert [p for p, _ in C.named_documents("add the notes", str(project), view)] == ["docs/notes.md"]
 
 
 # 10 --------------------------------------------------------------------------------------------------------------
@@ -260,6 +347,21 @@ def test_bound_new(tmp_path):
     both = C.compile(view, C.ROOT, ["preset:build-feature", pick], name="pb-t2-0")
     assert both["report"]["bound_new"] == [pick]
     assert C.compile(view, C.ROOT, ["preset:build-feature"], name="pb-t2-0")["report"]["bound_new"] == []
+    alone = C.compile(view, C.ROOT, [pick], name="pb-t2-0")
+    assert alone["report"]["bound_new"] == []
+    assert alone["report"]["slug"] == "pb-t2-0"
+
+
+def test_no_unrunnable_dependent(tmp_path):
+    project = plain_project(tmp_path, {
+        "AGENTS.md": "# a\n", "docs/workbench/state.md": "# s\n",
+        "docs/brand/strategy.md": "# S\n## Positioning\n", "docs/brand/identity.md": "# I\n",
+        "docs/brand/video-identity.md": "# V\n", ".workbench-local/video/facts/a.md": "x\n"})
+    view = C.view_of(str(project))
+    got = C.compile(view, C.ROOT, ["doc:docs/brand/strategy.md"])
+    assert got["report"]["dependents"] == ["brand-identity"]
+    F = C.facts(C.ROOT)
+    assert all(F[s]["runnable"] for s in got["report"]["dependents"])
 
 
 # 12 --------------------------------------------------------------------------------------------------------------

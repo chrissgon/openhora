@@ -12,7 +12,16 @@
 - **C8.** The report has `bound_new`, the new picks bound into a preset node.
 - **C9.** The pick prompt shows the documents of `docs/` whose file name is made of words of the request, the first 60 lines of each, within a total limit (`named_documents`).
 
-**Why (PILOT-R2-SPEC section 2).** Round 1 offered skills that cannot start (a required document that no runnable skill writes); offered presets that always fail alone; ordered tasks only by their required rows, so a document was written after the task that reads it; described a preset only by its title, so a request for one document chose a whole process; asked "the fewest targets", which is false for a request that needs several; and showed the model nothing of the documents a request names.
+**Why (PILOT-R2-SPEC section 2).** One line per failure of round 1:
+
+- It pulled and offered skills that have no runtime manifest (`brand-profile`, for one), which cannot start.
+- It offered presets that always fail alone (`brand`, `website`).
+- It ordered tasks only by their required rows, so a document could be written after the task that reads it.
+- It described a preset only by its title, so a request for one document chose a whole process.
+- It asked for "the fewest targets", which is false for a request that needs several.
+- It showed the model nothing of the documents a request names.
+
+**Departure from the doc's step 6 (supervisor ruling after REVIEW-R2C m1).** Before the soft pass (C5), the compile pins every required-row order the loop met (`_pin_met_rows`: the earliest provider placed before its reader). Without it the second ordering could put a reader ahead of its only provider. The pins agree with the current order, so they never close a circle, and the five regression flows are unchanged.
 
 **Left for after the pilot.** `preset:website` and `preset:brand` are hidden where they cannot run. Their real fixes (the change-set fix of REVIEW-2 N2, a samples wait-input) wait until the pilot is over.
 

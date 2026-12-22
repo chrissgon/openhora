@@ -432,7 +432,7 @@ def named_documents(request, project, view) -> list:
         if not (rel.endswith(".md") and rel.startswith("docs/") and not rel.startswith(WORKBENCH)):
             continue
         parts = [p for p in re.split(r"[-_.]", os.path.basename(rel)[:-3].lower()) if p]
-        if not parts or not all(p in words or (p.endswith("s") and p[:-1] in words) for p in parts):
+        if not parts or not all(p in words or p + "s" in words for p in parts):
             continue
         if over:
             shown.append((rel, "(not shown: over the size limit)"))
@@ -595,6 +595,14 @@ def _soft_constraints(nodes: list, constraints: set) -> None:
             b_feeds_a = any(linked(w, r) for w in b["writes"] for r in a["reads"])
             if a_feeds_b and not b_feeds_a and not _reaches(constraints, b["key"], a["key"]):
                 constraints.add((a["key"], b["key"]))
+
+
+def _pin_met_rows(unmet: list, place: dict, constraints: set) -> None:
+    """Pin the provider that the order met for each required row, so that the soft pass cannot move it behind its reader.
+    The pins agree with the current order, so they never close a circle. Adds to constraints in place."""
+    for b, providers in unmet:
+        a = min((a for a in providers if place[a["key"]] < place[b["key"]]), key=lambda a: place[a["key"]])
+        constraints.add((a["key"], b["key"]))
 
 
 def compile(view, root, picks, accept=(), name="pb-x-0") -> dict:
@@ -808,6 +816,7 @@ def _close(view, root, F, table, picks, accept, name, blocked) -> dict:
             raise CompileError("order-conflict", f"{reader['key']} needs a task that, in turn, needs {reader['key']}")
     else:
         raise CompileError("order-conflict", "the tasks need each other in a circle")
+    _pin_met_rows(unmet, place, constraints)
     _soft_constraints(nodes, constraints)
     nodes = _topological(nodes, constraints, start)
 
