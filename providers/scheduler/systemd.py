@@ -67,7 +67,8 @@ What a job guarantees (as in launchd.py):
 - Job folders are 0700, files 0600, copies 0400; the unit files are 0600.
 
 systemd mapping (why: providers/scheduler/README.md, "Linux systemd"):
-- dev.openhora.scheduler.<id>.service: Type=oneshot, ExecStart runs the runner copy with python3.
+- dev.openhora.scheduler.<id>.service: Type=oneshot, ExecStart runs the runner copy with python3
+  and passes --approved, the approved digest; a firing whose argument differs from the record, or is missing, is refused.
 - dev.openhora.scheduler.<id>.timer: a one-shot job has OnCalendar=<UTC time> with
   Persistent=true; a recurring job has OnActiveSec=<N>min and OnUnitActiveSec=<N>min. Both set
   AccuracySec=1s and WantedBy=timers.target.
@@ -139,7 +140,8 @@ verbs:
             crash, a power loss), after checking what its command did: --done
             or --failed, and --confirmed (or --dry-run). Refused while the
             runner still holds the job's lock.
-  run       Internal: what the service runs at the set time or at each interval.
+  run       Internal: what the service runs at the set time or at each interval,
+            with --approved: the digest it was scheduled with.
 
 command file (JSON): the same as launchd.py's.
   {
@@ -620,7 +622,8 @@ def build_units(job: dict) -> dict:
     """The service and timer unit files as text."""
     folder = job_dir(job["id"])
     exec_start = " ".join(unit_quote(item, exec_line=True) for item in
-                          (python_for_systemd(), job["runner"]["copy"], "run", "--id", job["id"]))
+                          (python_for_systemd(), job["runner"]["copy"], "run", "--id", job["id"],
+                           "--approved", job["approved"]))
     environment = " ".join(unit_quote(f"{key}={value}") for key, value in (
         ("PATH", run_path()), ("SCHEDULER_HOME", str(home())), ("SCHEDULER_UNITS_DIR", str(units_dir()))))
     service = "\n".join([
@@ -941,14 +944,16 @@ def differs(path: Path, expected: str) -> bool:
         return True
 
 
-def record_changed_since_approval(job: dict) -> str | None:
+def record_changed_since_approval(job: dict, launched: str | None) -> str | None:
     """Name how the job record differs from what was approved, or None when it is the approved record.
 
     The digest is recomputed from the record exactly as the dry run computed it (approval_digest) and compared with
     the recorded "approved": argv, cwd, outputs, the times, the program, the interpreter and every file hash are in
     it. A copy's path is not, so each copy must be where plan_job put it. A record without a digest, or one that no
-    longer holds the fields it was approved with, is refused. The digest is a hash, not a signature: it catches a
-    record edited after approval, not an author who also rewrites "approved"."""
+    longer holds the fields it was approved with, is refused. The digest is a hash, not a signature: an author
+    who also rewrites "approved" passes it, so the digest the unit was started with ("launched", from run --approved)
+    must be the recorded one. None means the unit gave none: this runner is only ever started by a unit that carries
+    it, since a job scheduled before that keeps its own older runner copy."""
     again = "; schedule it again through the dry run and the gate"
     approved = job.get("approved")
     if not isinstance(approved, str) or not DIGEST_PATTERN.fullmatch(approved):
@@ -962,13 +967,17 @@ def record_changed_since_approval(job: dict) -> str | None:
                 return f"the copy of {Path(source).name} is not where it was approved" + again
     except (KeyError, TypeError, AttributeError, ValueError):
         return "the job record no longer holds the fields it was approved with" + again
+    if launched is None:
+        return "the job's launch arguments hold no approved digest" + again
+    if launched != approved:
+        return "the approved digest in the job's launch arguments is not the one in the job record" + again
     return None
 
 
-def changed_since_approval(job: dict) -> str | None:
+def changed_since_approval(job: dict, launched: str | None) -> str | None:
     """Name what no longer matches its approval (the job record first, then the hashes of the copies, the program,
     the interpreter and the runner), or None when everything matches."""
-    reason = record_changed_since_approval(job)
+    reason = record_changed_since_approval(job, launched)
     if reason:
         return reason
     for source, entry in job["files"].items():
@@ -1184,7 +1193,7 @@ def run_command(job: dict, timeout: float, limit: str) -> tuple[dict, bytes | No
     return result, out, err
 
 
-def run_recurring(job: dict) -> int:
+def run_recurring(job: dict, launched: str | None) -> int:
     """One firing of a recurring job: lock, verify, run, record. Never runs two firings at once."""
     folder = job_dir(job["id"])
     if job["status"] != "scheduled":
@@ -1209,7 +1218,7 @@ def run_recurring(job: dict) -> int:
     if other:
         record["stale_lock_pid"] = other
     try:
-        reason = changed_since_approval(job)
+        reason = changed_since_approval(job, launched)
         if reason:
             record.update(ended_at=iso(now()), status="refused", exit_code=None, reason=reason)
             record_firing(folder, record)
@@ -1242,8 +1251,9 @@ def cmd_run(args) -> int:
     for name in ("systemd.out.log", "systemd.err.log"):
         trim_in_place(job_dir(job["id"]) / name)
     if job.get("kind") == "recurring":
-        return run_recurring(job)
+        return run_recurring(job, args.approved)
     folder = job_dir(job["id"])
+    launched = args.approved
     fd, other = acquire_lock(folder)
     if fd is None:
         log(f"job {job['id']}: another runner (pid {other or 'unknown'}) holds it; nothing to run")
@@ -1259,7 +1269,7 @@ def cmd_run(args) -> int:
             log(f"job {job['id']} is {job['status']}; nothing to run")
             unload(job)
             return EXIT_OK
-        reason = record_changed_since_approval(job)
+        reason = record_changed_since_approval(job, launched)
         if reason:  # before the record's time is read: an edited at or grace_minutes is refused, never acted on
             return finish(job, "refused", reason=reason)
         at = parse_iso(job["at"])
@@ -1269,7 +1279,7 @@ def cmd_run(args) -> int:
             return EXIT_OK
         if current > at + timedelta(minutes=job["grace_minutes"]):
             return finish(job, "missed", reason=f"fired at {iso(current)}, after the {job['grace_minutes']}-minute grace")
-        reason = changed_since_approval(job)
+        reason = changed_since_approval(job, launched)
         if reason:
             return finish(job, "refused", reason=reason)
         job["status"] = "running"
@@ -1363,7 +1373,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--confirmed", action="store_true", help="required to schedule, cancel or resolve")
     parser.add_argument("--done", action="store_true", help="with resolve: the command did its work")
     parser.add_argument("--failed", action="store_true", help="with resolve: the command did not do its work")
-    parser.add_argument("--approved", help="with schedule --confirmed: the digest the dry run printed")
+    parser.add_argument("--approved", help="with schedule --confirmed: the digest the dry run printed; "
+                        "with run: the digest in the job's launch arguments")
     return parser
 
 

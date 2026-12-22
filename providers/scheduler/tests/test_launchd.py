@@ -21,6 +21,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from launch_kit import as_launched
 
 SCRIPT = Path(__file__).resolve().parent.parent / "launchd.py"
 
@@ -55,7 +56,7 @@ def env(tmp_path):
 
 
 def run(env, *args):
-    return subprocess.run([sys.executable, str(SCRIPT), *args], env=env, capture_output=True, text=True)
+    return subprocess.run([sys.executable, str(SCRIPT), *as_launched(args, env)], env=env, capture_output=True, text=True)
 
 
 def command_file(tmp_path, argv_extra=(), grace=120, content="hello"):
@@ -117,7 +118,7 @@ def test_dry_run_prints_plist_and_writes_nothing(env, tmp_path):
     local = at.astimezone()
     assert out["plist"]["StartCalendarInterval"] == {
         "Month": local.month, "Day": local.day, "Hour": local.hour, "Minute": local.minute}
-    assert out["plist"]["ProgramArguments"][-3:] == ["run", "--id", "post-1"]
+    assert out["plist"]["ProgramArguments"][-5:] == ["run", "--id", "post-1", "--approved", out["approved"]]
     assert not Path(env["SCHEDULER_HOME"]).exists()
     assert not Path(env["_calls"]).exists()
 
@@ -205,7 +206,7 @@ def test_an_early_firing_within_a_day_waits_for_its_time_then_runs(env, tmp_path
 
     monkeypatch.setattr(module, "now", lambda: clock[0])
     monkeypatch.setattr(module, "time", SimpleNamespace(sleep=sleep, monotonic=time.monotonic))
-    assert module.main(["run", "--id", "post-1"]) == 0
+    assert module.main(as_launched(["run", "--id", "post-1"])) == 0
     data = job(env)
     assert data["status"] == "done" and marker.exists()
     assert data["started_at"] >= job(env)["at"]  # it ran at its time, not when it fired
@@ -221,7 +222,7 @@ def test_late_fire_after_grace_is_missed(env, tmp_path, monkeypatch):
     # A job approved for that earlier time holds its digest: re-sign the edited record (an unsigned edit is refused).
     data["approved"] = load_module(monkeypatch, env, "launchd_late").approval_digest(data)
     (Path(env["SCHEDULER_HOME"]) / "post-1" / "job.json").write_text(json.dumps(data))
-    assert run(env, "run", "--id", "post-1").returncode == 1
+    assert run(env, "run", "--id", "post-1", "--approved", data["approved"]).returncode == 1
     assert job(env)["status"] == "missed"
     assert not marker.exists()
 
@@ -343,7 +344,7 @@ def test_launchd_calls_the_runner_copy_and_a_changed_runner_is_refused(env, tmp_
     assert runner_copy.read_bytes() == SCRIPT.read_bytes()
     changed = tmp_path / "launchd.py"
     changed.write_text(SCRIPT.read_text() + "\n# changed on another branch\n")
-    result = subprocess.run([sys.executable, str(changed), "run", "--id", "post-1"], env=env,
+    result = subprocess.run([sys.executable, str(changed), *as_launched(["run", "--id", "post-1"], env)], env=env,
                             capture_output=True, text=True)
     assert result.returncode == 1
     assert job(env)["status"] == "refused" and "runner" in job(env)["reason"]

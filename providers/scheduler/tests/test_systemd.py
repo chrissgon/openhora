@@ -21,6 +21,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
+from launch_kit import as_launched
 
 HERE = Path(__file__).resolve().parent.parent
 SCRIPT = HERE / "systemd.py"
@@ -63,7 +64,7 @@ def env(tmp_path):
 
 
 def run(env, *args):
-    return subprocess.run([sys.executable, str(SCRIPT), *args], env=env, capture_output=True, text=True)
+    return subprocess.run([sys.executable, str(SCRIPT), *as_launched(args, env)], env=env, capture_output=True, text=True)
 
 
 def iso(value: datetime) -> str:
@@ -242,7 +243,7 @@ def test_confirmed_schedule_writes_private_units_and_enables_the_timer(env, tmp_
     service = unit_file(env, "service").read_text().splitlines()
     assert "Type=oneshot" in service and "UMask=0077" in service
     exec_start = next(line for line in service if line.startswith("ExecStart="))
-    assert exec_start.endswith(f'"{data["runner"]["copy"]}" "run" "--id" "job-1"')
+    assert exec_start.endswith(f'"{data["runner"]["copy"]}" "run" "--id" "job-1" "--approved" "{data["approved"]}"')
     assert f"StandardOutput=append:{folder(env) / 'systemd.out.log'}" in service
     assert any(line.startswith("Environment=") and f'"SCHEDULER_HOME={env["SCHEDULER_HOME"]}"' in line
                for line in service)
@@ -334,7 +335,7 @@ def test_late_firing_after_grace_is_missed(env, tmp_path, monkeypatch):
     # A job approved for that earlier time holds its digest: re-sign the edited record (an unsigned edit is refused).
     data["approved"] = load(SCRIPT, "systemd_late", monkeypatch, env).approval_digest(data)
     (folder(env) / "job.json").write_text(json.dumps(data))
-    assert run(env, "run", "--id", "job-1").returncode == 1
+    assert run(env, "run", "--id", "job-1", "--approved", data["approved"]).returncode == 1
     assert job(env)["status"] == "missed" and not marker.exists()
     assert not unit_file(env, "timer").exists()
 
@@ -351,7 +352,7 @@ def test_one_shot_refuses_a_changed_copy_or_runner(env, tmp_path):
     assert confirm(env, path, soon(), job_id="job-2").returncode == 0
     changed = tmp_path / "systemd.py"
     changed.write_text(SCRIPT.read_text() + "\n# changed on another branch\n")
-    result = subprocess.run([sys.executable, str(changed), "run", "--id", "job-2"], env=env,
+    result = subprocess.run([sys.executable, str(changed), *as_launched(["run", "--id", "job-2"], env)], env=env,
                             capture_output=True, text=True)
     assert result.returncode == 1 and "runner" in job(env, "job-2")["reason"]
 
@@ -402,7 +403,7 @@ def test_overlapping_firing_is_skipped(env, tmp_path):
             "open(sys.argv[2], 'a').write(open(sys.argv[1]).read())")
     path, _, marker = command_file(tmp_path, code=code, recurring=True, content="tick")
     assert confirm(env, path, 15).returncode == 0
-    first = subprocess.Popen([sys.executable, str(SCRIPT), "run", "--id", "job-1"], env=env,
+    first = subprocess.Popen([sys.executable, str(SCRIPT), *as_launched(["run", "--id", "job-1"], env)], env=env,
                              stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     deadline = time.monotonic() + 10
     while not started.exists() and time.monotonic() < deadline:
@@ -460,7 +461,7 @@ def test_timeout_kills_the_process_group(env, tmp_path, monkeypatch):
     module.TIMEOUT_UNIT_SECONDS = 0.05  # 20 "minutes" -> 1 second
     module.KILL_GRACE_SECONDS = 2
     began = time.monotonic()
-    assert module.main(["run", "--id", "job-1"]) == 1
+    assert module.main(as_launched(["run", "--id", "job-1"])) == 1
     assert time.monotonic() - began < 15
     (record,) = runs(env)
     assert record["status"] == "failed" and record["reason"].startswith("timeout")

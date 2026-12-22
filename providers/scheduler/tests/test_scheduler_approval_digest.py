@@ -21,6 +21,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
+from launch_kit import as_launched, launch_arguments, unit_file
 
 HERE = Path(__file__).resolve().parent.parent
 MARKER_CODE = "import sys; open({marker!r}, 'w').write(open(sys.argv[1]).read())"
@@ -55,7 +56,7 @@ class Scheduler:
         self.post = tmp_path / "post.txt"
 
     def run(self, *args, env=None):
-        return subprocess.run([sys.executable, str(self.script), *args], env=env or self.env, capture_output=True,
+        return subprocess.run([sys.executable, str(self.script), *as_launched(args, env or self.env)], env=env or self.env, capture_output=True,
                               text=True, timeout=120)
 
     def command_file(self, code=None, snapshot_text="hello", extra=None) -> Path:
@@ -396,7 +397,7 @@ def test_the_runner_copy_refuses_an_edited_record(s):
 
     s.edit("post-1", change)
     runner = s.job()["runner"]["copy"]
-    fired = subprocess.run([sys.executable, runner, "run", "--id", "post-1"], env=s.env, capture_output=True,
+    fired = subprocess.run([sys.executable, runner, *as_launched(["run", "--id", "post-1"], s.env)], env=s.env, capture_output=True,
                            text=True, timeout=120)
     assert fired.returncode == 1 and "Traceback" not in fired.stderr
     job = s.job()
@@ -466,13 +467,13 @@ def test_both_providers_name_the_same_mismatch_for_the_same_record(builder, monk
     launchd, systemd = load("launchd", monkeypatch, tmp_path), load("systemd", monkeypatch, tmp_path)
     record = builder(tmp_path)
     record["approved"] = launchd.approval_digest(record)
-    assert launchd.record_changed_since_approval(copylib.deepcopy(record)) is None
-    assert systemd.record_changed_since_approval(copylib.deepcopy(record)) is None
+    assert launchd.record_changed_since_approval(copylib.deepcopy(record), record["approved"]) is None
+    assert systemd.record_changed_since_approval(copylib.deepcopy(record), record["approved"]) is None
     for name, change in _mutations(record):
         mutated = copylib.deepcopy(record)
         change(mutated)
-        first = launchd.record_changed_since_approval(copylib.deepcopy(mutated))
-        second = systemd.record_changed_since_approval(copylib.deepcopy(mutated))
+        first = launchd.record_changed_since_approval(copylib.deepcopy(mutated), record["approved"])
+        second = systemd.record_changed_since_approval(copylib.deepcopy(mutated), record["approved"])
         assert first is not None, name
         assert first == second, name
 
@@ -537,3 +538,170 @@ def test_a_record_without_program_and_runner_hashes_is_a_recorded_refusal(s, kin
         s.assert_refused_one_shot(BROKEN)
     else:
         s.assert_refused_recurring(BROKEN)
+
+
+# --- 8. the launch arguments anchor the approved digest (T50) ----------------------------------
+
+NOT_THE_ANCHOR = "is not the one in the job record"
+NO_ANCHOR = "launch arguments hold no approved digest"
+KINDS = pytest.mark.parametrize("kind", ["one-shot", "recurring"])
+
+
+def start(s, kind) -> str:
+    """Schedule the usual command as a job of this kind; its id."""
+    job_id, every = ("post-1", None) if kind == "one-shot" else ("tick", 15)
+    s.schedule(s.command_file(), job_id, every=every)
+    return job_id
+
+
+def forge(s, job_id, monkeypatch, change=None) -> Path:
+    """Edit the record and paste the digest recomputed from it, as a dry run would print it: the file the forged
+    command would write."""
+    other = s.tmp / "other.txt"
+    module = load(s.name, monkeypatch, Path(s.env["SCHEDULER_HOME"]))
+
+    def rewrite(data):
+        if change:
+            change(data)
+        else:
+            data["argv"][2] = MARKER_CODE.format(marker=str(other))
+        data["approved"] = module.approval_digest(data)
+
+    s.edit(job_id, rewrite)
+    return other
+
+
+def launch(s, args):
+    """Start the runner exactly as the unit does (its own interpreter and runner copy), with the fake manager."""
+    before = s.calls.read_text()
+    s.last = subprocess.run(args, env=s.env, capture_output=True, text=True, timeout=120)
+    s.unloaded = s.unload_word in s.calls.read_text()[len(before):]
+    return s.last
+
+
+def assert_refused(s, kind, reason, marker=None):
+    (s.assert_refused_one_shot if kind == "one-shot" else s.assert_refused_recurring)(reason, marker)
+
+
+@KINDS
+def test_the_unit_carries_the_digest_that_was_approved(s, kind):
+    job_id = start(s, kind)
+    job = s.job(job_id)
+    assert launch_arguments(s.env, job_id)[1:] == [job["runner"]["copy"], "run", "--id", job_id, "--approved", job["approved"]]
+
+
+@KINDS
+def test_the_job_runs_as_its_unit_starts_it(s, kind):
+    job_id = start(s, kind)
+    assert launch(s, launch_arguments(s.env, job_id)).returncode == 0, s.last.stderr
+    assert s.marker.read_text() == "hello"
+
+
+@KINDS
+def test_an_edited_record_with_a_recomputed_digest_is_refused(s, kind, monkeypatch):
+    job_id = start(s, kind)
+    loaded = launch_arguments(s.env, job_id)
+    other = forge(s, job_id, monkeypatch)
+    launch(s, loaded)
+    assert_refused(s, kind, NOT_THE_ANCHOR, other)
+    # and it stays refused: the next firing runs nothing either
+    launch(s, loaded)
+    assert not s.marker.exists() and not other.exists() and s.job(job_id)["status"] == "refused"
+
+
+def test_a_moved_time_with_a_recomputed_digest_is_refused_not_missed(s, monkeypatch):
+    start(s, "one-shot")
+    loaded = launch_arguments(s.env, "post-1")
+    day_ago = (datetime.now(timezone.utc) - timedelta(days=1)).replace(microsecond=0).isoformat()
+    forge(s, "post-1", monkeypatch, lambda d: d.update(at=day_ago))
+    launch(s, loaded)
+    assert_refused(s, "one-shot", NOT_THE_ANCHOR)
+
+
+def test_a_one_shot_record_turned_recurring_with_a_recomputed_digest_is_refused(s, monkeypatch):
+    start(s, "one-shot")
+    loaded = launch_arguments(s.env, "post-1")
+    forge(s, "post-1", monkeypatch, lambda d: d.update(kind="recurring", every_minutes=5, timeout_minutes=30))
+    assert launch(s, loaded).returncode == 1
+    assert s.job()["status"] == "refused" and NOT_THE_ANCHOR in s.firings("post-1")[-1]["reason"]
+    assert not s.marker.exists() and s.unloaded
+
+
+@KINDS
+def test_a_unit_whose_digest_was_removed_is_refused(s, kind):
+    job_id = start(s, kind)
+    launch(s, launch_arguments(s.env, job_id)[:-2])
+    assert_refused(s, kind, NO_ANCHOR)
+
+
+@KINDS
+@pytest.mark.parametrize("value", ["", "0" * 64, "UPPER"])
+def test_a_unit_with_another_digest_is_refused(s, kind, value):
+    job_id = start(s, kind)
+    args = launch_arguments(s.env, job_id)
+    launch(s, args[:-1] + [args[-1].upper() if value == "UPPER" else value])
+    assert_refused(s, kind, NOT_THE_ANCHOR)
+
+
+@KINDS
+def test_an_edit_without_a_new_digest_keeps_its_own_reason(s, kind):
+    job_id = start(s, kind)
+    loaded = launch_arguments(s.env, job_id)
+    s.edit(job_id, lambda d: d.update(cwd="/"))
+    launch(s, loaded)
+    assert_refused(s, kind, CHANGED)
+
+
+@KINDS
+def test_the_limit_a_unit_edited_with_the_record_is_not_caught(s, kind, monkeypatch):
+    """The documented limit, not a goal: whoever can also change what the service manager holds passes the check."""
+    job_id = start(s, kind)
+    other = forge(s, job_id, monkeypatch)
+    path = unit_file(s.env, job_id)
+    old = launch_arguments(s.env, job_id)[-1]
+    path.write_text(path.read_text().replace(old, s.job(job_id)["approved"]))
+    assert launch(s, launch_arguments(s.env, job_id)).returncode == 0
+    assert other.exists()
+
+
+def before_the_anchor(source: str) -> str:
+    """The provider as it was before T50: no digest in the unit, no comparison at the firing."""
+    for old, new in (("\"--approved\", job[\"approved\"]", ""), ("    if launched is None:\n", "    if False:\n"),
+                     ("    if launched != approved:\n", "    if False:\n")):
+        assert source.count(old) == 1, old
+        source = source.replace(old, new)
+    return source
+
+
+@KINDS
+def test_a_job_scheduled_before_the_anchor_is_checked_as_it_was(s, kind):
+    current, s.script = s.script, s.tmp / "old" / s.script.name
+    s.script.parent.mkdir()
+    s.script.write_text(before_the_anchor(current.read_text()))
+    job_id = start(s, kind)
+    s.script = current  # the checkout is upgraded; the job keeps its own runner copy and its own unit
+    args = launch_arguments(s.env, job_id)
+    assert "--approved" not in args
+    assert launch(s, args).returncode == 0, s.last.stderr
+    assert s.marker.read_text() == "hello"
+
+
+@KINDS
+def test_a_job_scheduled_before_the_anchor_still_refuses_a_plain_edit(s, kind):
+    current, s.script = s.script, s.tmp / "old" / s.script.name
+    s.script.parent.mkdir()
+    s.script.write_text(before_the_anchor(current.read_text()))
+    job_id = start(s, kind)
+    s.script = current
+    s.edit(job_id, lambda d: d.update(cwd="/"))
+    launch(s, launch_arguments(s.env, job_id))
+    assert_refused(s, kind, CHANGED)
+
+
+def test_both_providers_name_the_same_launch_mismatch(monkeypatch, tmp_path):
+    launchd, systemd = load("launchd", monkeypatch, tmp_path), load("systemd", monkeypatch, tmp_path)
+    record = one_shot_record(tmp_path)
+    record["approved"] = launchd.approval_digest(record)
+    for launched, part in ((None, NO_ANCHOR), ("f" * 64, NOT_THE_ANCHOR)):
+        first = launchd.record_changed_since_approval(copylib.deepcopy(record), launched)
+        assert part in first and first == systemd.record_changed_since_approval(copylib.deepcopy(record), launched)

@@ -283,7 +283,7 @@ Every provider takes `--help` and `--check`. Side-effect verbs take `--dry-run` 
 |---|---|---|---|
 | `store:runtime` | `init`, `cursor-get`, `cursor-set`, `cursor-clear`, `event-add`, `event-next`, `event-done`, `run-start`, `run-end`, `runs`, `inbox-add`, `inbox-list`, `inbox-resolve`, `action-add`, `actions`, `action-count`, `export` | local only; none takes `--confirmed` | none |
 | `scheduler:job` | `schedule --id (--at \| --every) --command-file (--dry-run \| --confirmed --approved <digest>)` | registers a job | none |
-| | `list`; `cancel --id`; `resolve --id (--done \| --failed)`; `run --id` (internal) | `cancel`, `resolve` | none |
+| | `list`; `cancel --id`; `resolve --id (--done \| --failed)`; `run --id --approved <digest>` (internal) | `cancel`, `resolve` | none |
 | `integration:vcs` | `alerts`; `read-file` | none | everyday token (anonymous for a public file) |
 | | `dismiss-alert --idempotency-key` | dismisses an alert | a separate write token |
 | | `commit-files --repo --branch --message-file --file ... --allow ... --idempotency-key` | one signed commit, pushed | none: the person's git and SSH key |
