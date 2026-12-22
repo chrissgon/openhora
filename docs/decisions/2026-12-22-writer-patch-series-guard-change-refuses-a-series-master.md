@@ -1,0 +1,7 @@
+## 2026-12-22: A calendar change refuses a series master in the writer (WRITER-PATCH-SERIES-GUARD; hard limit, principle 11)
+
+Issue #1068. `event-patch` of `providers/writer/google-calendar.py` and `outlook-calendar.py` sent to a series master's id would change the whole series, and only the runtime's eligibility check stopped it. Both writers now read the event right before the `PATCH` and refuse a series master (exit 1, `not eligible:`, nothing sent, the idempotency key free). A single event and one occurrence are changed as before; the writer stays wider than the runtime for an occurrence, on purpose. Outlook also refuses a `type` that is missing or unknown. Google pays one more `GET` per change; Outlook's read already existed.
+
+**The Outlook window stays open.** Graph documents no `If-Match` for this call, so an event turned into a series between the read and the `PATCH` would be changed as a master. On Google the etag closes it, which rests on the 412 that `providers/writer/README.md` still lists to verify live. No `If-Match` is sent to Graph.
+
+**The preview hash changes.** The dry run's `guard` of `event-patch` is now `{"series_master": false}`, inside `would_sha256`. A change card that was waiting at upgrade is refused on approval with nothing written and stays open; the person rejects it and asks again. Accepted: it fails safe, and it puts the guard in what the person approves.

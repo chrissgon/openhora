@@ -476,11 +476,11 @@ def test_limit_55_a_change_is_one_patch_with_if_match_the_changed_parts_and_send
     google.requests.clear()
     done = approve(world, started)
     assert done["task_state"] == "done" and done["result"]["operation"] == "change" and done["result"]["replayed"] is False
-    assert [(r["method"], r["path"]) for r in google.requests] == [("POST", "/token"), ("GET", f"{EVENTS}/ev0001"), ("POST", "/token"), ("PATCH", f"{EVENTS}/ev0001")]
+    assert [(r["method"], r["path"]) for r in google.requests] == [("POST", "/token"), ("GET", f"{EVENTS}/ev0001"), ("POST", "/token"), ("GET", f"{EVENTS}/ev0001"), ("PATCH", f"{EVENTS}/ev0001")]
     sent = [(m, p, q, b) for m, p, q, b in calls(google)]
-    assert [(m, p) for m, p, _, _ in sent] == [("GET", f"{EVENTS}/ev0001"), ("PATCH", f"{EVENTS}/ev0001")], "the event is read again, then one PATCH"
-    assert sent[1][2] == {"sendUpdates": "none", "fields": "id,etag,status"}
-    assert sent[1][3] == {"summary": "Haircut with Pat", "extendedProperties": {"private": {"openhora_key": doc["idempotency_key"]}}}
+    assert [(m, p) for m, p, _, _ in sent] == [("GET", f"{EVENTS}/ev0001"), ("GET", f"{EVENTS}/ev0001"), ("PATCH", f"{EVENTS}/ev0001")], "the event is read again by the runtime and by the writer, then one PATCH"
+    assert sent[2][2] == {"sendUpdates": "none", "fields": "id,etag,status"}
+    assert sent[2][3] == {"summary": "Haircut with Pat", "extendedProperties": {"private": {"openhora_key": doc["idempotency_key"]}}}
     assert [r for r in google.requests if r["method"] == "PATCH"][0]["if_match"] == doc["base_etag"]
     assert google.events["ev0001"]["summary"] == "Haircut with Pat" and google.unexpected() == []
 

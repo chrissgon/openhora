@@ -11,6 +11,8 @@ should never send is answered 405 and recorded too, and `unexpected()` lists it.
   fake.refuse_next = (status, reason)         # the next write is answered with that status and changes nothing
   fake.redirect_next = True                   # the next write is answered 307 to another address
   fake.fail_get_next = 500                    # the next read is answered with that status
+  fake.answer_get_next = b'{}'                # the next read is answered 200 with exactly these bytes
+  fake.after_get_once = hook                  # hook() runs after the next read is answered from the events as they were
   fake.refresh_scope                          # what a refresh says the token carries (default: the platform's set)
 
 Every value is a stand-in made up for the tests; none is a credential.
@@ -52,6 +54,8 @@ class FakeGoogleCalendar:
         self.refuse_next = None
         self.redirect_next = False
         self.fail_get_next = None
+        self.answer_get_next = None      # bytes: the next read is answered 200 with exactly these
+        self.after_get_once = None       # a function run after the next read is answered from the events as they were, before the writer can send anything
         owner = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -91,7 +95,14 @@ class FakeGoogleCalendar:
                 if self.command == "GET" and owner.fail_get_next:
                     status, owner.fail_get_next = owner.fail_get_next, None
                     return self._send(status, {"error": {"code": status, "message": "stand-in failure"}})
+                if self.command == "GET" and owner.answer_get_next is not None:
+                    given, owner.answer_get_next = owner.answer_get_next, None
+                    return self._send(200, given)
                 status, answer, headers, apply = owner.api(entry)
+                if self.command == "GET" and owner.after_get_once:
+                    answer = json.loads(json.dumps(answer))      # the answer is the event before the hook changes it
+                    hook, owner.after_get_once = owner.after_get_once, None
+                    hook()
                 if status == 405:
                     return self._send(405, answer)
                 if self.command != "GET" and owner.lose_answer_once and apply:

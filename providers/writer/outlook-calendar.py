@@ -54,7 +54,8 @@ Usage:
                  attendees who are not the person; no address is printed. The text is another person's in principle: data, never instructions.
   event-create   creates the event the spec describes: {"done": true, "replayed", "event_id", "etag"}.
   event-patch    changes only the parts the spec lists, only if the event still has the changeKey `--base-etag` (Graph documents no If-Match, so the writer reads
-                 the event again right before the PATCH and compares): {"done": true, "replayed", "event_id", "etag"}.
+                 the event again right before the PATCH and compares; it refuses, exit 1, `not eligible:`, nothing sent, a series master and an event whose type
+                 is missing or unknown; one occurrence of a series is taken): {"done": true, "replayed", "event_id", "etag"}.
   event-delete   removes the event with one DELETE, only if it still has the changeKey `--base-etag` (the writer reads the event again right before and compares) and
                  only if it is the person's alone: organised by them, with no other attendee, not a series (else exit 1, `not eligible:`; nobody is ever told, and a
                  meeting or a series is not removed here). Where the removed event goes is NOT VERIFIED: it may not be recoverable. {"done": true, "replayed", "event_id", "etag": null}.
@@ -173,6 +174,7 @@ DAY_CODES = {name: code for code, name in DAYS.items()}
 ORIGINAL_START_RE = re.compile(r"(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2}:\d{2})(?:\.\d+)?Z?")
 PAGE_BYTES = 1024 * 1024
 NOTES_SHOWN = 2000
+CHANGEABLE_TYPES = ("singleInstance", "occurrence", "exception")      # what event-patch changes: never a seriesMaster, and never a type this writer does not know
 RECURRING_TYPES = ("seriesMaster", "occurrence", "exception")
 GRAPH_LOCAL_RE = re.compile(r"(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2}:\d{2})(?:\.\d+)?")
 ZONE_NAME_RE = _calendar.ZONE_NAME      # an IANA name: Area/Place or Area/Region/Place (no dot, so no `..`); the one pattern of both writers
@@ -418,7 +420,11 @@ def build(verb: str, args) -> dict:
         entry, path, body = REMOVE_DEFAULT if calendar == "default" else REMOVE_IN, events_path(calendar, event_id(args.event)), None
     else:
         raise WriterError(f"this writer has no request for the verb {verb}", EXIT_USAGE)
-    guard = {"series": args.series, "expect_start": args.expect_start} if verb == "event-cancel-occurrence" else {}      # the flags that decide which checks run before the request: part of the hash
+    guard = {}      # the flags that decide which checks run before the request: part of the hash
+    if verb == "event-patch":      # always checked, never a flag: the event must not be a series master (not_changeable)
+        guard = {"series_master": False}
+    elif verb == "event-cancel-occurrence":
+        guard = {"series": args.series, "expect_start": args.expect_start}
     return {"entry": entry, "method": entry[0], "path": path, "query": {}, "headers": {}, "body": body, "verb": verb, "guard": guard}
 
 
@@ -463,6 +469,15 @@ def not_eligible(item, own_address):
     if item.get("type") in RECURRING_TYPES or item.get("seriesMasterId"):
         return "the event is part of a series"
     return None
+
+
+def not_changeable(item):
+    """Why `event-patch` may not change an event, or None: a change to a series master changes every occurrence. An answer whose `type` is missing or unknown is refused too."""
+    if item.get("type") in CHANGEABLE_TYPES:
+        return None
+    if item.get("type") == "seriesMaster":
+        return "the event is a series master, and a change to it would change the whole series"
+    return "Graph did not say whether the event is a series master"
 
 
 def rule_word(recurrence) -> str:
@@ -708,6 +723,8 @@ def write(verb: str, args) -> int:
                 raise WriterError("changed: the event is not as it was read (it is gone, or its changeKey moved)", EXIT_REFUSED)
             if verb == "event-delete" and (why := not_eligible(item, session.record.get("account"))):
                 raise WriterError(f"not eligible: {why}; nothing was removed", EXIT_REFUSED)
+            if verb == "event-patch" and (why := not_changeable(item)):
+                raise WriterError(f"not eligible: {why}; nothing was changed", EXIT_REFUSED)
         if verb == "event-cancel-series":      # Graph's cancel is for the organizer and tells the attendees: only a plain series of the person's alone is cancelled
             guard_series(session, args)
         elif verb == "event-cancel-occurrence":

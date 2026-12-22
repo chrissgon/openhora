@@ -590,3 +590,96 @@ def test_the_master_clause_of_the_occurrence_guard_a_master_is_never_an_occurren
     master = fake.add_event("ser0001", "Gym", {"dateTime": START}, {"dateTime": END}, recurrence=[WEEKLY_RULE], recurringEventId="ser0001")
     refused(fake, tmp_path, state, cancel_args(master["etag"], event="ser0001", series="ser0001", start=START), "not an occurrence of that series")
     assert fake.events["ser0001"]["status"] == "confirmed"
+
+
+# --- a change is of one event, never of a series master (WRITER-PATCH-SERIES-GUARD) --------------------------------------------------------------------------
+
+
+def patch_args(tmp_path, etag, event="ser0001", mode="--confirmed", key=KEY):
+    return ["event-patch", "--calendar", fgw.CALENDAR, "--event", event, "--base-etag", etag, "--spec-file", spec_file(tmp_path, {"title": "Pilates"}, "patch.json"),
+            "--idempotency-key", key, mode]
+
+
+def ledger_of(fake, tmp_path, state, etag, event):
+    return out(run(fake, tmp_path, state, *patch_args(tmp_path, etag, event, "--dry-run")))["ledger"]
+
+
+def a_plain(fake):
+    return fake.add_event("plain0001", "Dentist", {"dateTime": START}, {"dateTime": END})
+
+
+@pytest.mark.parametrize("rule", [WEEKLY_RULE, DAILY_RULE, "RRULE:FREQ=DAILY;COUNT=3"], ids=str)
+@pytest.mark.parametrize("more", [{}, {"recurringEventId": "ser0001"}], ids=["plain master", "names itself as its series"])
+def test_a_change_of_a_series_master_is_refused_with_nothing_sent_but_the_read_and_the_key_is_free(fake, tmp_path, state, rule, more):
+    master, _ = a_series(fake, rule=rule)
+    master.update(more)
+    before = json.dumps(fake.events, sort_keys=True)
+    refused(fake, tmp_path, state, patch_args(tmp_path, master["etag"]), "error: not eligible: the event is a series master")
+    assert sent(fake) == [("GET", f"{EVENTS}/ser0001")] and json.dumps(fake.events, sort_keys=True) == before
+    assert ledger_of(fake, tmp_path, state, master["etag"], "ser0001") == "absent"
+
+
+@pytest.mark.parametrize("event", ["ser0001_1", "plain0001"])
+def test_a_change_of_an_occurrence_or_a_single_event_is_one_read_then_the_same_patch_and_touches_nothing_else(fake, tmp_path, state, event):      # vacuity: not a guard that refuses everything
+    a_series(fake)
+    a_plain(fake)
+    etag, others = fake.events[event]["etag"], {k: json.dumps(v) for k, v in fake.events.items() if k != event}
+    assert out(run(fake, tmp_path, state, *patch_args(tmp_path, etag, event)))["replayed"] is False
+    assert sent(fake) == [("GET", f"{EVENTS}/{event}"), ("PATCH", f"{EVENTS}/{event}")]
+    last = fake.requests[-1]
+    assert last["if_match"] == etag and last["query"] == {"sendUpdates": "none", "fields": "id,etag,status"}
+    assert last["body"] == {"summary": "Pilates", "extendedProperties": {"private": {"openhora_key": KEY}}}
+    assert {k: json.dumps(v) for k, v in fake.events.items() if k != event} == others and fake.unexpected() == []
+
+
+def test_a_change_of_an_event_that_is_gone_cancelled_or_moved_is_refused_as_changed_before_the_patch(fake, tmp_path, state):
+    a_series(fake)
+    a_plain(fake)
+    for event in ("gone0001", "ser0001", "ser0001_1", "plain0001"):
+        fake.requests.clear()
+        refused(fake, tmp_path, state, patch_args(tmp_path, '"1"', event), "error: changed:")
+        assert sent(fake) == [("GET", f"{EVENTS}/{event}")]
+    fake.events["plain0001"]["status"] = "cancelled"
+    refused(fake, tmp_path, state, patch_args(tmp_path, fake.events["plain0001"]["etag"], "plain0001"), "error: changed:")
+
+
+@pytest.mark.parametrize("status, code", [(500, 1), (503, 1), (429, 1), (403, 1), (401, 3), (302, 1)])
+def test_a_guard_read_that_fails_sends_no_patch_and_frees_the_key(fake, tmp_path, state, status, code):
+    etag = a_plain(fake)["etag"]
+    fake.fail_get_next = status
+    assert run(fake, tmp_path, state, *patch_args(tmp_path, etag, "plain0001")).returncode == code
+    assert sent(fake) == [("GET", f"{EVENTS}/plain0001")] and ledger_of(fake, tmp_path, state, etag, "plain0001") == "absent"
+    assert out(run(fake, tmp_path, state, *patch_args(tmp_path, etag, "plain0001")))["replayed"] is False      # vacuity: the same call with a read that works goes through
+
+
+@pytest.mark.parametrize("answer", [b"", b"not json", b"[]", b"{}", b"null"], ids=repr)
+def test_a_guard_read_that_is_not_an_event_sends_no_patch_and_frees_the_key(fake, tmp_path, state, answer):
+    etag = a_plain(fake)["etag"]
+    fake.answer_get_next = answer
+    assert run(fake, tmp_path, state, *patch_args(tmp_path, etag, "plain0001")).returncode == 1
+    assert sent(fake) == [("GET", f"{EVENTS}/plain0001")] and ledger_of(fake, tmp_path, state, etag, "plain0001") == "absent"
+
+
+def test_an_event_turned_into_a_series_between_the_read_and_the_patch_is_stopped_by_if_match(fake, tmp_path, state):
+    plain = a_plain(fake)
+    etag = plain["etag"]
+    fake.after_get_once = lambda: plain.update(recurrence=[DAILY_RULE], etag=fake.next_etag())
+    proc = run(fake, tmp_path, state, *patch_args(tmp_path, etag, "plain0001"))
+    assert proc.returncode == 1 and proc.stderr.startswith("error: changed:") and "412" in proc.stderr and plain["summary"] == "Dentist"
+    assert sent(fake) == [("GET", f"{EVENTS}/plain0001"), ("PATCH", f"{EVENTS}/plain0001")] and ledger_of(fake, tmp_path, state, etag, "plain0001") == "absent"
+
+
+def test_a_pending_change_that_did_not_land_is_guarded_before_it_is_sent_again(fake, tmp_path, state):
+    plain = a_plain(fake)
+    fake.redirect_next = True
+    assert run(fake, tmp_path, state, *patch_args(tmp_path, plain["etag"], "plain0001")).returncode == 4
+    plain["recurrence"] = [DAILY_RULE]      # the etag is kept: only the master check can stop it
+    fake.requests.clear()
+    refused(fake, tmp_path, state, patch_args(tmp_path, plain["etag"], "plain0001"), "not eligible:")
+    assert sent(fake) == [("GET", f"{EVENTS}/plain0001")] * 2
+
+
+def test_the_dry_run_of_a_change_shows_the_guard_and_opens_no_connection(fake, tmp_path, state):
+    master, _ = a_series(fake)
+    would = out(run(fake, tmp_path, state, *patch_args(tmp_path, master["etag"], mode="--dry-run")))["would"]
+    assert fake.requests == [] and would["verb"] == "event-patch" and would["guard"] == {"series_master": False}
