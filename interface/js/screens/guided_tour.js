@@ -302,6 +302,8 @@ export function createScreen({ layout = "desk", backdrop, handlers = {}, agentLo
   /** @type {number | null} */
   let first = null;
   let deadline = 0;
+  /** the frame the target was last seen inside the layer: a world element that stood there and is gone for one frame (the camera changed level and its container is placed a frame later) is not missing */
+  let lastSeen = -Infinity;
   let rebudget = false;
   let still = 0;
   let last = "";
@@ -403,9 +405,10 @@ export function createScreen({ layout = "desk", backdrop, handlers = {}, agentLo
     const measurable = Boolean(L && box);
     const inside = !measurable || (box !== null && L !== null && box.w > 0 && box.h > 0 && box.x + box.w > 0 && box.x < L.w && box.y + box.h > 0 && box.y < L.h);
     if (!target || !inside) {
-      if (clock && !reportedMissing && ts >= deadline) { reportedMissing = true; events.onMissing(step); }
+      if (clock && !reportedMissing && ts >= deadline && ts >= lastSeen + MISSING_MS) { reportedMissing = true; events.onMissing(step); }
       return false;
     }
+    lastSeen = ts;
     const area = L ? { w: L.w, h: L.h } : { w: 0, h: 0 };
     const obstacles = [];
     if (L && desk && desk.toasts && desk.toasts.el.children.length) {
@@ -481,6 +484,7 @@ export function createScreen({ layout = "desk", backdrop, handlers = {}, agentLo
     if (pending && clock) clock.caf(pending);
     pending = 0;
     first = null;
+    lastSeen = -Infinity;
     el.removeEventListener("keydown", /** @type {any} */ (onKey), true);
     if (life) life.abort();
     life = null;
@@ -519,6 +523,7 @@ export function createScreen({ layout = "desk", backdrop, handlers = {}, agentLo
       reportedMissing = false;
       scrolled = false;
       first = null;
+      lastSeen = -Infinity;
     }
     kick();
   }

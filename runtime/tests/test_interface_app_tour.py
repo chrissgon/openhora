@@ -314,6 +314,40 @@ console.log(JSON.stringify({ waiting, fallback, one, three, back }));
 
 
 @needs_node
+def test_a_world_element_gone_for_one_frame_after_a_camera_level_change_does_not_skip_its_step(tmp_path):
+    # on the phone a zoom across a level reads the figure off the screen for one frame, long after the step's first wait: the step stays (CW5b review M2)
+    out = node(tmp_path, run(r"""
+const steps = [{ text: "An agent works.", target: "world.figure" }, { text: "The reception.", target: "world.reception" }];
+put(mk("div", { "data-room": "reception" }));
+const ada = put(mk("div", { "data-agent": "ada" }));
+draw(over);
+tourPart.startTour({ part: "agents", steps });
+route(`#/p/${PID}`);
+frames(0);
+frames(1600);
+frames(16);
+const before = { text: words(), count: count() };
+ada.remove();                  // the zoom's transient frame: the container is placed a frame after the camera
+frames(16);
+building.append(ada);          // and it is back the next frame
+frames(16);
+frames(100);
+frames(1600);
+const after = { text: words(), count: count() };
+// an element that stays gone is still given up after the wait, counted from when it was last seen
+ada.remove();
+frames(16);
+frames(1600);
+frames(16);
+const gone = { text: words(), count: count() };
+console.log(JSON.stringify({ before, after, gone }));
+""", layout="phone", clock=True))
+    assert out["before"] == {"text": "An agent works.", "count": "1 of 2"}
+    assert out["after"] == out["before"], "one missing frame after the step was settled does not skip it"
+    assert out["gone"] == {"text": "The reception.", "count": "2 of 2"}, "a figure that stays gone is passed over once the wait has run from when it was last seen"
+
+
+@needs_node
 def test_back_onto_a_missing_first_step_returns_to_the_step_it_came_from(tmp_path):
     out = node(tmp_path, run(r"""
 const steps = [{ text: "The reception.", target: "world.reception" }, { text: "The inbox.", target: "top.inbox" }];

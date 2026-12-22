@@ -113,9 +113,9 @@ console.log(JSON.stringify({ city: keys("#/city"), root: keys("#/"), building: k
 
 
 @needs_node
-def test_the_histories_of_the_camera_and_the_route_on_the_fake_clock(tmp_path):
-    """6.3 (m18): a settle that reads a building pushes it, a settle on another replaces it, one below the building level closes to the city; the inbox keeps its
-    form; a route the person opens flies and writes nothing; a flight the person interrupts and lets go below the building level closes to the city (m2)."""
+def test_the_settles_of_the_camera_push_replace_and_close_the_route_on_the_fake_clock(tmp_path):
+    """6.3 (m18): a settle that reads a building pushes it, a settle on another replaces it, one below the building level closes to the city. (Split from the route's
+    own histories so that neither run nears the node timeout.)"""
     out = stage(tmp_path, "#/city", r"""
 await tick(500);
 const fit = m.camera.stats().zoom;
@@ -126,6 +126,20 @@ await panTo(B); await tick(900);
 out.replace = { log: log.slice(), route: current, focus: m.camera.stats().focus };
 await wheel(720, 450, -1, 5); await tick(900);
 out.close = { log: log.slice(), route: current, zoom: m.camera.stats().zoom, focus: m.camera.stats().focus };
+console.log(JSON.stringify(out));
+""")
+    assert out["fit"] < 1
+    assert out["push"]["log"] == [f"go #/p/{PID}"] and out["push"]["zoom"] >= 1 and out["push"]["focus"] == PID, "a settle in a building pushes its route, once"
+    assert out["replace"]["log"][1:] == [f"replace #/p/{SECOND}"] and out["replace"]["focus"] == SECOND, "a settle in another building replaces the entry"
+    assert out["close"]["log"][2:] == ["close #/city"] and out["close"]["zoom"] < 1 and out["close"]["focus"] is None, "below the building level the route closes to the city"
+
+
+@needs_node
+def test_a_route_the_person_opens_flies_and_writes_nothing_and_an_interrupted_flight_closes_to_the_city(tmp_path):
+    """6.3 (m18, m2): a route the person opens flies and writes nothing; a flight the person interrupts and lets go below the building level closes to the city."""
+    out = stage(tmp_path, "#/city", r"""
+await tick(500);
+const out = {};
 // the route's own: a link flies and writes nothing
 log.length = 0;
 current = `#/p/${A}`; await tick(1500);
@@ -141,11 +155,6 @@ await wheel(720, 450, -1, 6); await tick(1200);
 out.interrupted = { log: log.slice(), route: current, zoom: m.camera.stats().zoom };
 console.log(JSON.stringify(out));
 """)
-    print(out)
-    assert out["fit"] < 1
-    assert out["push"]["log"] == [f"go #/p/{PID}"] and out["push"]["zoom"] >= 1 and out["push"]["focus"] == PID, "a settle in a building pushes its route, once"
-    assert out["replace"]["log"][1:] == [f"replace #/p/{SECOND}"] and out["replace"]["focus"] == SECOND, "a settle in another building replaces the entry"
-    assert out["close"]["log"][2:] == ["close #/city"] and out["close"]["zoom"] < 1 and out["close"]["focus"] is None, "below the building level the route closes to the city"
     assert out["link"] == {"log": [], "zoom": out["link"]["zoom"], "focus": PID} and out["link"]["zoom"] >= 1, "a route the person opens flies and writes no route"
     assert out["link2"]["log"] == [] and out["link2"]["focus"] == SECOND and out["city"]["log"] == [] and out["city"]["zoom"] < 1 and out["city"]["focus"] is None
     assert out["interrupted"]["log"] == ["close #/city"] and out["interrupted"]["route"] == "#/city", "an interrupted flight let go below the building level closes to the city (m2)"

@@ -11,7 +11,7 @@ import { createPaintService } from "../js/app/paint-service.js";
 import { paintPlan } from "../js/app/dress.js";
 import { CITY_DRESSES } from "../js/office/art/city/dresses.js";
 import { agentLook } from "./screens-data.js";
-import { DESK_MEASURE, PHONE_MEASURE, PHONE_VIEWS, WORLD_VIEWS, worldView } from "./screen-city_view-data.js";
+import { DESK_MEASURE, PHONE_375, PHONE_MEASURE, PHONE_VIEWS, WORLD_VIEWS, worldView } from "./screen-city_view-data.js";
 
 const service = createPaintService({ worker: false });
 const painter = worldPainter(service);
@@ -21,9 +21,9 @@ const painter = worldPainter(service);
  * @param {import("./screens.js").Backdrop} backdrop @param {"desk" | "phone"} layout @param {import("../js/screens/city_view.js").CityModel} model
  * @param {{ zoom: number, ox: number, oy: number } | null} [given]
  */
-function city(backdrop, layout, model, given = null) {
-  const measure = layout === "phone" ? PHONE_MEASURE : DESK_MEASURE;
-  const screen = createScreen({ layout, backdrop, agentLook, painter, service, glass: paintPlan.glass, view: { given, measure: () => ({ ...measure, insets: { ...measure.insets } }) } });
+function city(backdrop, layout, model, given = null, small = false) {
+  const measure = layout === "phone" ? (small ? PHONE_375 : PHONE_MEASURE) : DESK_MEASURE;
+  const screen = createScreen({ layout, backdrop, ...(small ? { dpr: () => 2 } : {}), agentLook, painter, service, glass: paintPlan.glass, view: { given, measure: () => ({ ...measure, insets: { ...measure.insets } }) } });
   screen.set(model);
   return screen;
 }
@@ -51,6 +51,8 @@ export function frames({ backdrop }) {
     const screen = city(backdrop, "phone", made.model, made.given);
     out[view.id] = { el: screen.el, caption: view.caption };
   }
+  const small = city(backdrop, "phone", worldView("fit", "phone").model, null, true);
+  out["s2-p-375"] = { el: small.el, caption: "375 px · dpr 2 · the city fitted to the free height" };
   for (const name of Object.keys(CITY_DRESSES)) {
     const screen = city(backdrop, "desk", worldView("fit", "desk", name).model);
     out[`s2-c-dress-${name}`] = { el: screen.el, caption: `1440 px · the city dressed for ${name}` };

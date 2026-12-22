@@ -16,9 +16,6 @@
  * @typedef {import("../mount/index.js").ServiceState} ServiceState
  */
 
-/** The name the icon bar shows away from a project. */
-export const CITY_TITLE = "City";
-
 /** The agents' row away from a project: none (the shape `chromeOf` gives with no project chosen). */
 const NO_RAIL = Object.freeze({ project: "", agents: [], accepted: true, statesRead: true, selected: null });
 
@@ -41,7 +38,7 @@ export function phoneOf({ place = "building", service, view = "default", chrome,
   const city = place === "city";
   /** @type {PhoneLayoutModel} */
   const model = {
-    phone: city ? { ...chrome.phone, selected: null, title: CITY_TITLE } : chrome.phone,
+    phone: chrome.phone,
     follow: !city && chrome.follow.request ? chrome.follow : null,
     rail: city ? NO_RAIL : chrome.rail, toasts: city ? { ...chrome.toasts, items: [] } : chrome.toasts, panel, list: chrome.list, view,
   };

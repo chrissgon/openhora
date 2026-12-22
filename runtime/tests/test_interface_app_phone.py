@@ -28,14 +28,16 @@ def test_the_model_is_type_checked_and_pure():
 @needs_node
 def test_the_notice_the_follow_bar_the_view_and_the_city_form(tmp_path):
     out = node(tmp_path, r"""
-import { CITY_TITLE, dimmedOf, phoneOf } from "@JS@/app/models/phone.js";
+import { dimmedOf, phoneOf } from "@JS@/app/models/phone.js";
+import { CITY_TITLE } from "@JS@/app/models/chrome.js";
 const s = (state, command = null) => ({ state, command, message: null });
 const entry = FIX.projects.projects[0];
 const ctx = ctxOf(`#/p/${entry.id}`);
 const made = phoneOf({ place: "building", service: s("ready"), view: "list", chrome: ctx.chrome, panel: ctx.panel });
 const noRequest = { ...ctx.chrome, follow: { ...ctx.chrome.follow, request: null } };
 const withToast = { ...ctx.chrome, toasts: { ...ctx.chrome.toasts, items: [{ id: "x" }] } };
-const city = phoneOf({ place: "city", service: s("ready"), chrome: withToast, panel: ctx.panel });
+const cityCtx = ctxOf("#/city");
+const city = phoneOf({ place: "city", service: s("ready"), chrome: { ...withToast, phone: cityCtx.chrome.phone }, panel: ctx.panel });
 console.log(JSON.stringify({
   dims: [dimmedOf(s("unreachable")), dimmedOf(s("not-accepted", "accept it")), dimmedOf(s("not-accepted")), dimmedOf(s("ready")),
     dimmedOf(s("unknown-project")), dimmedOf(s("loading"))],

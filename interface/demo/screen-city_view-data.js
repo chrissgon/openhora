@@ -103,6 +103,9 @@ export const WORLD_VIEWS = Object.freeze([
  * R3-M3). Each is a world view of the list above at the phone's layout, with the zoom the board names (null: the fit).
  * @type {ReadonlyArray<{ id: string, caption: string, view: string, zoom: number | null }>}
  */
+/** The phone at 375 px and a pixel ratio of 2 (the board `s2-p-375`: the city at the fit, which the free area's height decides). */
+export const PHONE_375 = Object.freeze({ w: 375, h: 760, insets: Object.freeze({ top: 60, right: 0, bottom: 200, left: 0 }), sheet: true });
+
 export const PHONE_VIEWS = Object.freeze([
   { id: "s2-p-city", caption: "390 px · the city fitted to the free height, the edges dragged to", view: "s2-c-fit", zoom: null },
   { id: "s3-p-world", caption: "390 px · a building's interior in the city at 1/2", view: "s3-c-world", zoom: 0.5 },

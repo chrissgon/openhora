@@ -89,11 +89,14 @@ import { agentHash, controlHash, objectHash, OBJECT_RULES } from "../routes.js";
  */
 
 /**
- * @typedef {{ projects: ProjectsAnswer | null, reads?: Record<string, ProjectReads>, chosen?: string | null, memory?: ChromeMemory, prefs: PrefValues }} ChromeInput
+ * @typedef {{ projects: ProjectsAnswer | null, reads?: Record<string, ProjectReads>, chosen?: string | null, city?: boolean, memory?: ChromeMemory, prefs: PrefValues }} ChromeInput
  */
 
 /** The planning agent's service name: the reception (agents REQ-6, REQ-85). A task, a request or a decision with no agent is the reception's. */
 export const PLANNING = "planning";
+
+/** The phone bar's title away from a project. */
+export const CITY_TITLE = "City";
 /** The reception's row name (agents REQ-85) and its room's key (the board route's id, `routes.js` OBJECT_RULES.board). */
 export const RECEPTION = Object.freeze({ name: "Reception", key: "reception" });
 
@@ -618,7 +621,7 @@ export function agentRowHash(projects, project, shown) {
  * @param {ChromeInput} input
  * @returns {ChromeModel}
  */
-export function chromeOf({ projects, reads = {}, chosen = null, memory = {}, prefs }) {
+export function chromeOf({ projects, reads = {}, chosen = null, city = false, memory = {}, prefs }) {
   const entries = listOf(projects && projects.projects);
   const entry = entries.find((p) => p.id === chosen) || null;
   const own = entry ? reads[entry.id] : undefined;
@@ -645,7 +648,8 @@ export function chromeOf({ projects, reads = {}, chosen = null, memory = {}, pre
     : { project: "", agents: [], accepted: true, statesRead: true, selected: null };
   const toasts = toastsOf(projects, reads, memory);
   /** @type {PhoneModel} */
-  const phone = { projects: switcher, selected, inbox, credentials, live, notLive, inboxOpen: Boolean(memory.inboxOpen) };
+  // away from a project (the city, the inbox) the phone's bar says "City" and names no project, whoever draws the shell last (the settings layer draws it too)
+  const phone = { projects: switcher, selected: city ? null : selected, inbox, credentials, live, notLive, inboxOpen: Boolean(memory.inboxOpen), ...(city ? { title: CITY_TITLE } : {}) };
   return { top, list, follow, rail, toasts, controls: { canEdit: false }, phone, spend: spendOf(projects, reads) };
 }
 
