@@ -13,6 +13,7 @@ import * as routes from "../routes.js";
 import { shows } from "../../screens/frame.js";
 import { createScreen } from "../../screens/setup_guide.js";
 import { guideOf, linkHash } from "../models/guide.js";
+import { pictureOf } from "../models/guide-pictures.js";
 import { stepsOf } from "../models/tour.js";
 import { startTour } from "./tour.js";
 import { keepFieldEscape } from "./detail.js";
@@ -84,6 +85,7 @@ export function mount(first) {
         if (hash) ctx.go(hash);
       },
       onTour,
+      pictureOf: (/** @type {string} */ id) => pictureOf(id),
       onRetry: () => ctx.reload(),
       onClose,
       agentHref: (/** @type {string} */ agent) => (routes.NAME.test(agent) ? routes.agentHash(project(), agent) : "#"),

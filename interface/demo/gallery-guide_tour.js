@@ -1,9 +1,10 @@
 // The gallery's section of the guide and the tour (UB-13): its fictional data and every state the boards draw, built once as a function and drawn for
 // the dark column and again for the light one. The world, the top bar, the icon bar and the left list are stand-ins; the inbox icon is UB-01's own button.
-// The pictures of the parts' places are not shipped yet, so each stands as the dashed box.
+// The pictures of the parts' places are the shipped files (interface/guide/), each column showing the one of its own theme.
 
 import { h } from "../js/dom.js";
 import { icon } from "../js/frame/icons.js";
+import { pictureOf } from "../js/app/models/guide-pictures.js";
 import { createGuide, guidePart, laneBlock, guideHead, guideTabBar, statePill, partMark, commandField, panelLink, tourButton, partPicture, agentLine } from "../js/blocks/guide.js";
 import { guideTabs } from "../js/blocks/guide-model.js";
 import { createTour, spotlight, spotRing } from "../js/blocks/tour.js";
@@ -114,7 +115,7 @@ const CAPTIONS = {
 // --- the helpers -------------------------------------------------------------------------------------------------------------------------------------
 
 const none = () => {};
-const HANDLERS = { onCopy: none, onLink: none, onTour: none, agentHref: () => "#", agentLook: (agent) => LOOKS[agent], agentState: () => "idle", pictureOf: () => null };
+const HANDLERS = { onCopy: none, onLink: none, onTour: none, agentHref: () => "#", agentLook: (agent) => LOOKS[agent], agentState: () => "idle", pictureOf: (id) => pictureOf(id, "../guide/") };
 
 function cell(state, ...content) {
   return h("figure", { class: "wb-gal-cell", "data-state": state }, h("div", { class: "wb-blk" }, ...content), h("figcaption", { text: CAPTIONS[state] }));
@@ -201,7 +202,7 @@ function parts(col) {
   };
   col.append(
     cell("ub-13/tour-button", alone(...tours.flat())),
-    cell("ub-13/picture", alone(partPicture("Sources", null), partPicture("Phone pairing", null))),
+    cell("ub-13/picture", alone(partPicture("Sources", pictureOf("sources", "../guide/")), partPicture("Phone pairing", pictureOf("phone-pairing", "../guide/")))),
     cell("ub-13/link", alone(...links.flat(), label("A long link wraps whole"), panelLink("Open the control room’s Phones section, where Pair a phone is a control", none))),
     cell("ub-13/tabs", h("div", { class: "wb-gal-stack wb-gal-w380" },
       label("Default: Basics selected, the guide’s first run"), tabs(FIRST, "basics"),

@@ -1,0 +1,179 @@
+{
+  "places": [
+    {
+      "id": "project",
+      "route": "#/p/{project}",
+      "steps": [
+        {
+          "do": "click",
+          "selector": ".wb-blk-name-btn"
+        }
+      ],
+      "ready": {
+        "visible": "[role=\"listbox\"][aria-label=\"Projects\"]"
+      },
+      "crop": {
+        "width": 960,
+        "anchor": "top-left"
+      }
+    },
+    {
+      "id": "areas",
+      "route": "#/p/{project}",
+      "steps": [],
+      "ready": {
+        "visible": "[role=\"tabpanel\"][aria-label=\"Rooms\"]"
+      },
+      "crop": {
+        "width": 1280,
+        "anchor": "top-left"
+      }
+    },
+    {
+      "id": "agents",
+      "route": "#/p/{project}",
+      "steps": [],
+      "ready": {
+        "visible": "[data-room=\"engineering\"]"
+      },
+      "crop": {
+        "width": 960,
+        "anchor": "center-on [data-room=\"engineering\"]"
+      }
+    },
+    {
+      "id": "channels",
+      "route": "#/p/{project}/object/channel/telegram",
+      "steps": [],
+      "ready": {
+        "visible": "h2.wb-blk-pl-title",
+        "text": "telegram"
+      },
+      "crop": {
+        "width": 960,
+        "anchor": "right"
+      }
+    },
+    {
+      "id": "integrations",
+      "route": "#/p/{project}/control/connections",
+      "steps": [],
+      "ready": {
+        "visible": "[role=\"tab\"][aria-selected=\"true\"]",
+        "text": "Connections",
+        "present": "section[aria-label=\"Phones\"]"
+      },
+      "crop": {
+        "width": 1280,
+        "anchor": "right"
+      }
+    },
+    {
+      "id": "sources",
+      "route": "#/p/{project}/object/archive/sources",
+      "steps": [],
+      "ready": {
+        "visible": "h2.wb-blk-pl-title",
+        "rows": true
+      },
+      "crop": {
+        "width": 960,
+        "anchor": "right"
+      }
+    },
+    {
+      "id": "phone-pairing",
+      "route": "#/p/{project}/control/connections",
+      "steps": [
+        {
+          "do": "click",
+          "role": "button",
+          "name": "Pair a phone"
+        }
+      ],
+      "ready": {
+        "dialog": "Pair a phone",
+        "code": "K7Q2M9"
+      },
+      "crop": {
+        "width": 960,
+        "anchor": "center-on dialog.pui-modal[open]"
+      }
+    },
+    {
+      "id": "profiles",
+      "route": "#/p/{project}/agent/{agent}",
+      "steps": [
+        {
+          "do": "click",
+          "role": "tab",
+          "name": "Profile"
+        }
+      ],
+      "ready": {
+        "visible": "[role=\"tabpanel\"][aria-label=\"Profile\"]"
+      },
+      "crop": {
+        "width": 960,
+        "anchor": "right"
+      }
+    },
+    {
+      "id": "delegations",
+      "route": "#/p/{project}/agent/{agent}",
+      "steps": [
+        {
+          "do": "click",
+          "role": "tab",
+          "name": "Settings"
+        }
+      ],
+      "ready": {
+        "visible": "section.wb-blk-agd-sect[aria-label=\"Mode\"]"
+      },
+      "crop": {
+        "width": 960,
+        "anchor": "right"
+      }
+    },
+    {
+      "id": "autonomous-mode",
+      "route": "#/p/{project}/agent/{agent}",
+      "steps": [
+        {
+          "do": "click",
+          "role": "tab",
+          "name": "Settings"
+        },
+        {
+          "do": "scroll",
+          "selector": "section.wb-blk-agd-sect[aria-label=\"Autonomous work\"]"
+        }
+      ],
+      "ready": {
+        "visible": "section.wb-blk-agd-sect[aria-label=\"Autonomous work\"]"
+      },
+      "crop": {
+        "width": 960,
+        "anchor": "right"
+      }
+    },
+    {
+      "id": "agent-chains",
+      "route": "#/p/{project}/object/channel/telegram",
+      "steps": [
+        {
+          "do": "scroll",
+          "selector": "section.wb-blk-pl-sect[aria-label=\"Senders\"]"
+        }
+      ],
+      "ready": {
+        "visible": "section.wb-blk-pl-sect[aria-label=\"Senders\"]"
+      },
+      "crop": {
+        "width": 960,
+        "anchor": "right"
+      }
+    }
+  ]
+}

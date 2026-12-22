@@ -1,6 +1,6 @@
 // @ts-check
 // The setup guide (UB-13): the right drawer on a computer, the bottom sheet at half on the phone. The head ("Setup guide" and Close), the three tabs with
-// the count of what is not done, the part rows (head, explanation, commands with Copy, the link to the panel, the picture of its place, "Tour this part"),
+// the count of what is not done, the part rows (head, explanation, commands with Copy, the link to the panel, the picture of its place in the page's colour mode, "Tour this part"),
 // the quick conversation block at the end of the third tab, and the loading and error states. It draws and calls its handlers: it copies nothing, opens no
 // panel, starts no tour and writes nothing itself. Every word that came from data is set as text.
 
@@ -18,14 +18,15 @@ let counter = 0;
 /** @typedef {import("./guide-model.js").Part} Part */
 /** @typedef {import("./guide-model.js").Lane} Lane */
 /** @typedef {import("./guide-model.js").Command} Command */
+/** @typedef {import("./guide-model.js").GuidePicture} GuidePicture */
 /** @typedef {import("../office/art/character/appearance.js").Appearance} Appearance */
 /** @typedef {import("./cells.js").AgentState} AgentState */
 
 /**
- * The handlers of the parts. `onCopy` gets the command string; `onLink` and `onTour` the part's id. `pictureOf` names the static picture of a part's place
- * (a relative path, one per part and theme), or null while none is shipped: the dashed box stands in its place.
+ * The handlers of the parts. `onCopy` gets the command string; `onLink` and `onTour` the part's id. `pictureOf` gives the picture of a part's place, in the page's
+ * colour mode (the file of each theme, relative to the document), or null: null draws no frame.
  * @typedef {{ onCopy: (command: string, label: string) => void, onLink: (id: string) => void, onTour: (id: string) => void, agentHref: (agent: string) => string,
- *   agentLook?: (agent: string) => Appearance | undefined, agentState?: (agent: string) => AgentState | undefined, pictureOf?: (id: string) => string | null }} PartHandlers
+ *   agentLook?: (agent: string) => Appearance | undefined, agentState?: (agent: string) => AgentState | undefined, pictureOf?: (id: string) => GuidePicture | null }} PartHandlers
  * `agentState` gives an agent's state for its avatar's mark and name; without it the name says no state.
  */
 
@@ -72,10 +73,25 @@ export function tourButton(title, onClick) {
   return button;
 }
 
-/** A part's picture: the interface place it sets up, 16:9, named "<part> in the interface"; the dashed box while no picture is shipped. @param {string} title @param {string | null} src */
-export function partPicture(title, src) {
-  const pic = h("div", { class: src ? "wb-blk-gd-pic" : "wb-blk-gd-pic is-missing", role: "img", "aria-label": `${title} in the interface` });
-  if (src) pic.append(h("img", { src, alt: "", class: "wb-blk-gd-shot" }));
+/**
+ * A part's picture: the picture of its place, in the page's colour mode, 16:9, named "<part> in the interface". Two images, one per theme; the page's CSS shows
+ * the one of the theme on screen. A file that fails to load leaves a quiet frame (no image, hidden from the reader). Null draws no frame.
+ * @param {string} title
+ * @param {GuidePicture | null} picture
+ */
+export function partPicture(title, picture) {
+  if (!picture) return null;
+  const pic = h("div", { class: "wb-blk-gd-pic" });
+  const shot = (/** @type {"light" | "dark"} */ theme) => {
+    const img = h("img", { class: `wb-blk-gd-shot is-${theme}`, src: picture[theme], alt: `${title} in the interface`, width: String(picture.width), height: String(picture.height), loading: "lazy", decoding: "async" });
+    img.addEventListener("error", () => {
+      pic.replaceChildren();
+      pic.classList.add("is-missing");
+      pic.setAttribute("aria-hidden", "true");
+    });
+    return img;
+  };
+  pic.append(shot("light"), shot("dark"));
   return pic;
 }
 
@@ -119,7 +135,8 @@ export function guidePart(part, handlers) {
     for (const cmd of part.commands || []) el.append(commandField(cmd, handlers.onCopy));
     if (part.link) el.append(panelLink(part.link, () => handlers.onLink(part.id)));
   }
-  if (known) el.append(partPicture(title, handlers.pictureOf ? handlers.pictureOf(part.id) : null));
+  const picture = known ? partPicture(title, handlers.pictureOf ? handlers.pictureOf(part.id) : null) : null;
+  if (picture) el.append(picture);
   if (hasTour(part)) el.append(tourButton(title, () => handlers.onTour(part.id)));
   return el;
 }

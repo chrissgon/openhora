@@ -14,6 +14,7 @@ Run: uv run --with pytest==9.1.1 pytest runtime/tests/test_interface_app_guide.p
 from __future__ import annotations
 
 import json
+from pathlib import Path
 
 from test_interface_app_settings import AGENTS, PID, mount_prelude, node
 from test_interface_mocks import LIVE
@@ -203,3 +204,41 @@ console.log(JSON.stringify({ look, calls, after: frame.shell.sheet.content() ? t
     assert out["look"]["name"] == "Setup guide" and "The read failed." in out["look"]["text"]
     assert out["calls"] == [["close"]], "the sheet going down closes the route, once"
     assert out["after"] is False
+
+
+@needs_node
+def test_the_mount_gives_the_guide_its_pictures(tmp_path):
+    out = node(tmp_path, r"""
+import { pictureOf, PICTURES, PICTURE_SIZE } from "@JS@/app/models/guide-pictures.js";
+console.log(JSON.stringify({ one: pictureOf("sources"), none: pictureOf("nope"), based: pictureOf("sources", "../guide/"), ids: PICTURES, size: PICTURE_SIZE,
+  all: PICTURES.map((id) => pictureOf(id)) }));
+""")
+    assert out["one"] == {"light": "./guide/sources-light.webp", "dark": "./guide/sources-dark.webp", "width": 720, "height": 405}
+    assert out["none"] is None and out["based"]["light"] == "../guide/sources-light.webp" and out["based"]["dark"].startswith("../guide/")
+    assert out["size"] == {"width": 720, "height": 405}
+    guide = Path(__file__).resolve().parents[2] / "interface" / "guide"
+    for pic in out["all"]:
+        for key in ("light", "dark"):
+            assert (guide / Path(pic[key]).name).is_file(), f"{pic[key]} is not under interface/guide/"
+    source = (Path(__file__).resolve().parents[2] / "interface" / "js" / "app" / "mount" / "guide.js").read_text(encoding="utf-8")
+    assert "pictureOf: (id) => pictureOf(id)" in source.replace("/** @type {string} */ ", ""), "the mount's handlers give the guide its pictures"
+
+
+@needs_node
+def test_each_place_route_is_a_route_of_the_page(tmp_path):
+    places = json.loads((Path(__file__).resolve().parents[2] / "scripts" / "guide_pictures" / "places.json").read_text(encoding="utf-8"))["places"]
+    routes = {p["id"]: p["route"].replace("{project}", WORLD).replace("{agent}", "ada") for p in places}
+    out = node(tmp_path, r"""
+import { parse } from "@JS@/app/routes.js";
+const routes = """ + json.dumps(routes) + r""";
+console.log(JSON.stringify(Object.fromEntries(Object.entries(routes).map(([id, hash]) => { const r = parse(hash); return [id, { name: r.name, kind: r.kind || null, tab: r.tab || null, agent: r.agent || null }]; }))));
+""")
+    for pid in ("project", "areas", "agents"):
+        assert out[pid]["name"] == "building", pid
+    for pid in ("channels", "agent-chains"):
+        assert out[pid]["name"] == "object" and out[pid]["kind"] == "channel", pid
+    assert out["sources"]["name"] == "object" and out["sources"]["kind"] == "archive"
+    for pid in ("integrations", "phone-pairing"):
+        assert out[pid]["name"] == "control" and out[pid]["tab"] == "connections", pid
+    for pid in ("profiles", "delegations", "autonomous-mode"):
+        assert out[pid]["name"] == "agent" and out[pid]["agent"] == "ada", pid

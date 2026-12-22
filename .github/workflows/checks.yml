@@ -86,6 +86,8 @@ jobs:
     # table or an unreadable source still is (scripts/tests/test_architecture_tables.py). Read by that test as the environment variable WB_GENERATED_BLOCKS.
     env:
       WB_GENERATED_BLOCKS: ${{ (github.event_name != 'pull_request' || github.base_ref == 'main' || startsWith(github.head_ref, 'batch/')) && 'strict' || 'lenient' }}
+      # The setup guide's pictures (GUIDE-PICS): a stale set fails only on a pull request into main and on a push to main (scripts/tests/test_guide_pictures.py).
+      WB_GUIDE_PICTURES: ${{ ((github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'pull_request' && github.base_ref == 'main')) && 'strict' || 'lenient' }}
     strategy:
       fail-fast: false
       matrix:
@@ -265,6 +267,8 @@ jobs:
     # Strict or lenient generated blocks, as in tests-shard above (HOT-1).
     env:
       WB_GENERATED_BLOCKS: ${{ (github.event_name != 'pull_request' || github.base_ref == 'main' || startsWith(github.head_ref, 'batch/')) && 'strict' || 'lenient' }}
+      # The setup guide's pictures (GUIDE-PICS): a stale set fails only on a pull request into main and on a push to main (scripts/tests/test_guide_pictures.py).
+      WB_GUIDE_PICTURES: ${{ ((github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'pull_request' && github.base_ref == 'main')) && 'strict' || 'lenient' }}
     strategy:
       fail-fast: false
       matrix:

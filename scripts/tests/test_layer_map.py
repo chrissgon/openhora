@@ -282,6 +282,9 @@ TOLERATED = {
 
 # Paths the scan finds that are not a dependency: (file, target) -> why.
 NOT_A_DEPENDENCY = {
+    ("scripts/guide_pictures.py", "runtime/service.py"):
+        "the script reads the service's TYPES table of served file types with ast, as text, so that the local server serves what the service serves; "
+        "nothing is imported or run",
     ("skills/core-project-init/scripts/init_project.py", "skills/core-orchestrator/scripts/gate.py"):
         "the script checks that the file exists to record the workbench root in the state file; nothing is loaded or run",
     ("skills/core-orchestrator/scripts/gate.py", "scripts/evidence.py"):
