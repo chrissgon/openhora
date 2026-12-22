@@ -336,14 +336,15 @@ console.log(JSON.stringify(out));
 
 
 @needs_node
-def test_the_dresses_hook_a_world_facade_of_any_width_and_snow_whitens_the_roof_deck(tmp_path):
+def test_the_dresses_hook_a_world_facade_of_any_width_and_snow_lightens_the_roof_band_and_is_no_veil(tmp_path):
     out = run_node(tmp_path, WORLD_FACADE_RUN)
     for cols, changed in out["widths"].items():
         assert all(changed), (cols, changed)
     plain, winter, christmas = out["winter"]
     # the roof band (rows 212 to 252 of a one-floor facade) wears snow on its coping and in drifts, no veil (CITY-LOOK F1): lighter, but not white
     assert winter > plain + 4 and christmas > plain + 4, "a flat roof in snow is lighter"
-    assert out["halloween"] == [False, True], "the bats are on the deck, readable on its light membrane"
+    assert winter < plain + 30 and christmas < plain + 30, "but snow is no veil: it lies on the coping and in drifts, not over the whole roof"
+    assert out["halloween"] == [False, True], "the bats are on the roof band, readable on its membrane"
 
 
 def test_the_dress_modules_are_pure():

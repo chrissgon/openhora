@@ -271,7 +271,7 @@ console.log(JSON.stringify({
     assert out["keys"][:5] == [True] * 5, "the key follows the dress, the tile and the mip, changes with what is under the tile and ignores what is not"
     assert out["keys"][5] == 4
     assert out["evicted"] == 3 and out["left"] == ["k3", "k4", "k5"] and out["freed"] == [True, True, True, False, False, False], "the oldest not in view go first, and are freed"
-    assert out["ids"] == ["x|a|||1,2|768|2|0.5|,", "plain|k", "3|ab|1,2"]
+    assert out["ids"] == ["x|a|||1,2|768|2|0.5|0,0", "plain|k", "3|ab|1,2"]
     assert out["at"][0] != out["at"][1], "a building a replan moves is painted again: its yard's lawn is painted at its world origin"
     assert out["at"][2] == out["at"][3], "a facade with no yard (four floors) does not depend on where it stands"
 

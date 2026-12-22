@@ -42,7 +42,7 @@ import { createInterior, browserClock } from "./building_view-interior.js";
  *   projects: { id: string, name: string, agents?: number, waiting?: boolean }[], light?: { mode: "auto" | "day" | "night", offset: number | null } }} WorldModel
  * The painter of the world (app/city-art.js `worldPainter`): each call resolves with a picture, or null when it was cancelled.
  * @typedef {{ caches: { interiors: { get: (k: string) => any, set: (k: string, v: any) => void, keep: (w: ReadonlySet<string>, m: number) => number } },
- *   fallbacks: { lawn: (dress: string | null) => string, wall: (seed: number) => string },
+ *   fallbacks: { lawn: (dress: string | null) => string, yard: () => string, wall: (seed: number) => string },
  *   keys: { tile: (plan: any, decor: any, dress: string | null, tx: number, ty: number, m?: number) => string, facade: (spec: any) => string, interior: (dress: string | null, plan: { key: string }) => string },
  *   facade: (spec: any, priority?: number) => Promise<Pixels | null>, ground: (spec: any, priority?: number) => Promise<Pixels | null>, low: (spec: any, priority?: number) => Promise<Pixels | null>,
  *   interior: (dress: string | null, plan: any, priority?: number) => Promise<Pixels | null>, occluders: (dress: string | null, plan: any, priority?: number) => Promise<{ pieces?: any[] } | null> }} WorldPainter
@@ -737,7 +737,7 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
       const x = Math.min(Math.max(seen - width / 2, LABEL_EDGE), c.viewW - LABEL_EDGE - width);
       const top = mode === "city";
       const south = (f.y + f.h - c.y) * z + c.viewH / 2 + BELOW;
-      const north = (f.y - c.y) * z + c.viewH / 2;
+      const north = (boxOf(f).y - c.y) * z + c.viewH / 2;
       // the side the mode asks for, then the other: the first where the name covers no other facade and no other name
       /** @type {{ above: boolean, box: Box } | null} */
       let put = null;
@@ -887,7 +887,7 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
         if (!own.canvas) {
           own.facade.style.setProperty("--wb-wall", painter.fallbacks.wall(data.seed));
           own.facade.style.setProperty("--wb-yard", `${data.geo.yard * p}px`);
-          own.facade.style.setProperty("background", `linear-gradient(var(--wb-world-lawn, ${painter.fallbacks.lawn(dressed())}) 0 var(--wb-yard), var(--wb-wall) 0)`);
+          own.facade.style.setProperty("background", `linear-gradient(${painter.fallbacks.yard()} 0 var(--wb-yard), var(--wb-wall) 0)`);
         }
         own.box.setAttribute("data-floors", String(data.floors));
       }
@@ -1014,10 +1014,15 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
   function buildingAt(w) {
     if (!plan) return null;
     return plan.buildings.find((f) => {
-      const data = model.facades[f.id];
-      const box = buildingBox(f, data ? data.floors : 1);
+      const box = boxOf(f);
       return w.x >= box.x && w.x < box.x + box.w && w.y >= box.y && w.y < box.y + box.h;
     }) || null;
+  }
+
+  /** A building's box at the city level: the footprint without the yard rows (A2) when its facade is known, else the whole footprint. @param {{ x: number, y: number, w: number, h: number, id: string }} f */
+  function boxOf(f) {
+    const data = model.facades[f.id];
+    return data ? { ...buildingBox(f, data.floors), id: f.id } : f;
   }
 
   /**

@@ -7,21 +7,7 @@ Run: uv run --with pytest==9.1.1 pytest runtime/tests/test_interface_office_faca
 """
 from __future__ import annotations
 
-import json
-import subprocess
-
-from interface_kit import JS, LOBBY_EXTRA, NODE, SCENE_DOM, needs_node
-
-
-def run_node(tmp_path, body):
-    """interface_kit's lobby runner with a longer limit: these checks paint many pictures and the machine that runs the suite may be loaded."""
-    fake = tmp_path / "fake-dom.mjs"
-    fake.write_text(SCENE_DOM + LOBBY_EXTRA, encoding="utf-8")
-    script = tmp_path / "check.mjs"
-    script.write_text(body.replace("@JS@", JS.as_uri()).replace("@FAKE@", fake.as_uri()), encoding="utf-8")
-    done = subprocess.run([NODE, str(script)], capture_output=True, text=True, timeout=240)
-    assert done.returncode == 0, done.stderr
-    return json.loads(done.stdout.strip().splitlines()[-1])
+from interface_kit import needs_node, run_lobby_node as run_node
 
 HEAD = r"""
 import { BUILDING, FACADE_STYLES, FACADE_VARIANTS, GLASS, OUTLINE, ROOF_BAND, WARM, facadeMetrics, kindsOf, lumOf, paintBuildingFacade, roofUnits, yardBushes } from "@JS@/office/art/city/facade.js";
@@ -144,12 +130,16 @@ for (let seed = 0; seed < 40; seed++) for (const floors of [1, 2]) {
   shadow.push(wall - sh);
   // the plinth's ten bottom rows against the trim band above them, at the left edge, where every kind of ground storey has its pier
   plinth.push(meanRect(b, 0, 449, 4, 453) - meanRect(b, 0, 457, 4, 463));
-  sides.push([meanRect(b, 764, g.cornice + 40, 768, g.cornice + 120) - meanRect(b, 740, g.cornice + 40, 744, g.cornice + 120)]);
+  // F8: the last six columns are darker than the wall beside them, and the first two lighter (the wall's own pattern varies, so the right side is read in its last two wall columns, before the 4 column trim)
+  const y0 = g.cornice + 24, y1 = g.cornice + 30;
+  sides.push([meanRect(b, 756, y0, 760, y1) - meanRect(b, 762, y0, 764, y1), meanRect(b, 1, y0, 2, y1) - meanRect(b, 6, y0, 8, y1)]);
 }
-console.log(JSON.stringify({ shadow: Math.min(...shadow), plinth: Math.min(...plinth) }));
+console.log(JSON.stringify({ shadow: Math.min(...shadow), plinth: Math.min(...plinth), right: sides.reduce((a, s) => a + s[0], 0) / sides.length, left: sides.reduce((a, s) => a + s[1], 0) / sides.length }));
 """)
     assert out["shadow"] >= 15, f"the cornice's shadow is at least 15 darker than the wall under it: {out['shadow']}"
     assert out["plinth"] > 0, f"the plinth is darker than the band above it: {out['plinth']}"
+    assert out["right"] > 0, f"the last six columns are darker than the wall beside them, on average over the 80 buildings (F8): {out['right']}"
+    assert out["left"] > 0, f"the first two columns are lighter than the wall beside them, on average (F8): {out['left']}"
 
 
 @needs_node
@@ -194,9 +184,10 @@ console.log(JSON.stringify({ rows, trim: st.trim, c4, cornTop: st.trim[1], size:
 @needs_node
 def test_the_yard_is_the_grounds_own_lawn_painted_at_the_world_origin_and_meets_the_ground_at_its_seam(tmp_path):
     out = run_node(tmp_path, HEAD + r"""
-const plan = cityPlan([{ id: "harbor-app", cols: 3 }, { id: "atlas-docs", cols: 3 }]);
-const decor = cityDecor(plan, null);
 const res = { diff: [], seam: [], keysDiffer: false, tops: [] };
+// two plans: the same two projects, and the same two moved (a replan puts each building at another origin, with another width)
+for (const plan of [cityPlan([{ id: "harbor-app", cols: 3 }, { id: "atlas-docs", cols: 3 }]), cityPlan([{ id: "atlas-docs", cols: 5 }, { id: "harbor-app", cols: 3 }])]) {
+const decor = cityDecor(plan, null);
 const pics = plan.buildings.map((f, i) => ({ f, pic: paintBuildingFacade({ w: f.w, seed: 5 + i, floors: 1, x: f.x, y: f.y }), pic2: paintBuildingFacade({ w: f.w, seed: 5 + i, floors: 1, x: f.x + 1152, y: f.y }) }));
 for (const { f, pic, pic2 } of pics) {
   const yard = yardRows(1);
@@ -214,13 +205,14 @@ for (const { f, pic, pic2 } of pics) {
   const groundRow = (y) => { const r = [0, 0, 0]; let n = 0; for (let x = f.x + 20; x < f.x + f.w - 20 && x - tx * 512 < 512; x++) { const k = ((y - ty * 512) * 512 + (x - tx * 512)) * 4; for (let c = 0; c < 3; c++) r[c] += tile.data[k + c]; n++; } return r.map((v) => v / n); };
   const yardRow = (b, y) => { const r = [0, 0, 0]; for (let x = 20; x < f.w - 20; x++) { const k = (y * f.w + x) * 4; for (let c = 0; c < 3; c++) r[c] += b.data[k + c]; } return r.map((v) => v / (f.w - 40)); };
   for (const [g0, y0] of [[f.y - 2, 2], [f.y - 1, 3]]) res.seam.push(groundRow(g0).reduce((s, v, c) => s + Math.abs(v - yardRow(pic, y0)[c]), 0) / 3);
-  // the same building a block over: the same footprint size with another origin paints another lawn, and the new seam holds as well
+  // the same building a block over paints another lawn (the picture differs); the moved plan's own buildings are checked against their own ground
   res.keysDiffer = res.keysDiffer || fnv(pic) !== fnv(pic2);
+}
 }
 console.log(JSON.stringify(res));
 """)
-    assert out["diff"] == [0, 0], "the yard is the ground's own lawn at the same world point (the hedge line and the bushes apart)"
-    assert max(out["seam"]) <= 6, f"the mean seam difference against the ground tile at the footprint's top edge: {out['seam']}"
+    assert out["diff"] == [0, 0, 0, 0], "the yard is the ground's own lawn at the same world point (the hedge line and the bushes apart)"
+    assert len(out["seam"]) == 8 and max(out["seam"]) <= 6, f"the mean seam difference against the ground tile at the footprint's top edge, in the plan and in the replanned one: {out['seam']}"
     assert out["keysDiffer"], "a building painted at another origin gets another lawn: its picture has to be painted again"
 
 
@@ -243,3 +235,32 @@ console.log(JSON.stringify(res));
 """)
     assert out["overUnit"] == 0, "no dress paints over a unit's front face"
     assert out["g"] == [True] * 4 and out["hooks"] == 8
+
+
+GOLDEN_FACADES = {
+    "3|1|plain": 2653429474, "3|1|christmas": 1586783339, "3|2|plain": 949867999,
+    "3|2|christmas": 1182541027, "3|3|plain": 587421049, "3|3|christmas": 1611186278,
+    "3|4|plain": 2440822235, "3|4|christmas": 2347135062, "5|1|plain": 1541440569,
+    "5|1|christmas": 3989851809, "5|2|plain": 2236351180, "5|2|christmas": 1435042358,
+    "5|3|plain": 2665683438, "5|3|christmas": 2057460484, "5|4|plain": 1593688730,
+    "5|4|christmas": 1210484079, "8|1|plain": 55559552, "8|1|christmas": 1846599825,
+    "8|2|plain": 1155079066, "8|2|christmas": 1897342463, "8|3|plain": 1886264031,
+    "8|3|christmas": 286056226, "8|4|plain": 3902231752, "8|4|christmas": 3616813721,
+    "13|1|plain": 2658432073, "13|1|christmas": 625651547, "13|2|plain": 2464014681,
+    "13|2|christmas": 3774230987, "13|3|plain": 2059606266, "13|3|christmas": 3492684884,
+    "13|4|plain": 2236884274, "13|4|christmas": 867006415,
+}
+
+
+@needs_node
+def test_the_goldens_of_the_facade_for_3_5_8_and_13_columns_floors_1_to_4_plain_and_in_the_december_dress(tmp_path):
+    """A golden is a hash of the pixels: a change of the art changes it on purpose, and the new value is written here with the change (the compact grid of the spec, 11)."""
+    out = run_node(tmp_path, HEAD + r"""
+const out = {};
+for (const cols of [3, 5, 8, 13]) for (const floors of [1, 2, 3, 4]) for (const dress of [null, "christmas"]) {
+  out[`${cols}|${floors}|${dress || "plain"}`] = fnv(paintBuildingFacade({ w: cols * 256, seed: 4, floors, lit: [1, 3], dress, x: 512, y: 1024 }));
+}
+console.log(JSON.stringify(out));
+""")
+    assert len(out) == 32
+    assert out == GOLDEN_FACADES

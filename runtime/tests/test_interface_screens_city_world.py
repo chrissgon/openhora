@@ -206,7 +206,7 @@ import { cityProjects, planOf, decorOf, facadesOf } from "@JS@/app/models/city.j
 const ids = Array.from({ length: 10 }, (_, i) => `project-${i}`);
 const entries = ids.map((id) => ({ id, name: `Project number ${i0(id)}`, config: { accepted: true } }));
 function i0(id) { return id.split("-")[1]; }
-const list = cityProjects(entries, {});
+const list = cityProjects(entries, {}).map((p) => ({ ...p, floors: 4 })); // four floors: the box is the footprint, so the labels meet as they did before the yard rows
 const plan = planOf(list);
 const base = worldView("fit").model;
 const model = { ...base, projects: list.map((p) => ({ ...p, name: `Project number ${i0(p.id)}` })), plan, decor: decorOf(plan, null), facades: facadesOf(plan, list, {}), interiors: {} };
@@ -590,7 +590,7 @@ def test_labels_are_culled_with_the_pills_real_size_capped_by_the_building_and_n
 import { cityProjects, planOf, decorOf, facadesOf } from "@JS@/app/models/city.js";
 const ids = Array.from({ length: 12 }, (_, i) => `project-${i}`);
 const entries = ids.map((id, i) => ({ id, name: `A long project name number ${i}`, config: { accepted: true } }));
-const list = cityProjects(entries, {});
+const list = cityProjects(entries, {}).map((p) => ({ ...p, floors: 4 })); // four floors: the box is the footprint, so the labels meet as they did before the yard rows
 const plan = planOf(list);
 const base = worldView("fit").model;
 const model = { ...base, projects: list, plan, decor: decorOf(plan, null), facades: facadesOf(plan, list, {}), interiors: {} };
@@ -739,7 +739,7 @@ const late = await make("fit");
 const bg = (w) => boxes(w.world).map((b) => { const f = b.querySelector(".wb-scr-02-facade"); return { bg: f.style.props.background, yard: f.style.props["--wb-yard"], wall: f.style.props["--wb-wall"], kids: f.children.length, floors: b.attrs["data-floors"] }; });
 console.log(JSON.stringify({ early: bg(early), late: bg(late), p: early.world.stats().p, yards: early.model.plan.buildings.map((f) => early.model.facades[f.id].geo.yard) }));
 """)
-    assert out["early"] and all(b["kids"] == 0 and b["bg"].startswith("linear-gradient(") and b["bg"].count("var(") == 3 for b in out["early"]), "before the picture: the gradient of two stops"
+    assert out["early"] and all(b["kids"] == 0 and b["bg"].startswith("linear-gradient(") and b["bg"].count("var(") == 2 and b["bg"].startswith("linear-gradient(rgb(") for b in out["early"]), "before the picture: the gradient of two stops, the yard's grass colour over the wall"
     assert all(b["bg"].endswith("var(--wb-wall) 0)") and "0 var(--wb-yard)" in b["bg"] for b in out["early"])
     assert [float(b["yard"][:-2]) for b in out["early"]] == [y * out["p"] for y in out["yards"]], "the yard's rows are in the custom property, in container px"
     assert out["late"] and all(b["kids"] == 1 and b["bg"] == "" for b in out["late"]), "after the picture is attached the background is cleared"
@@ -765,3 +765,32 @@ console.log(JSON.stringify({ a: world.stats().a, res }));
         assert r["inBox"] == {"type": "building", "id": r["id"]} and r["bottom"] == {"type": "building", "id": r["id"]}, "a point in the box picks the building"
         if r["yard"] > 0:
             assert r["inYard"] is None and r["justAbove"] is None, f"{r['id']}: a point in the yard rows picks nothing"
+
+
+@needs_node
+def test_a_label_stands_over_the_buildings_box_not_over_its_yard_and_a_building_without_facade_data_keeps_its_footprint(tmp_path):
+    out = node(tmp_path, RIG + r"""
+import { cityProjects, planOf, decorOf, facadesOf } from "@JS@/app/models/city.js";
+import { buildingBox } from "@JS@/office/city/sizes.js";
+const entries = Array.from({ length: 3 }, (_, i) => ({ id: `project-${i}`, name: `Project ${i}`, config: { accepted: true } }));
+const list = cityProjects(entries, {});
+const plan = planOf(list);
+const base = worldView("fit").model;
+const facades = facadesOf(plan, list, {});
+const bare = plan.buildings[2].id;
+const model = { ...base, projects: list, plan, decor: decorOf(plan, null), facades: { ...facades, [bare]: undefined }, interiors: {} };
+const w = createWorld({ layout: "desk", painter, service, clock, dpr: () => 1, glass: paintPlan.glass, given: { zoom: 1 / 16, ox: 881 - 5000 / 16, oy: 377 - 2200 / 16 }, measure: measureOf("desk") });
+w.set(model);
+await run(20, 16, 3);
+const cam = w.control.camera, z = cam.zoom;
+const rows = all(w.el, ".wb-blk-wp-blabel").filter((n) => !n.attrs.class.includes("is-below")).map((n) => {
+  const f = plan.buildings.find((q) => q.id === n.attrs["data-project"]);
+  const box = f.id === bare ? f : buildingBox(f, facades[f.id].floors);
+  return { id: f.id, y: Number(n.style.props["--wb-y"].replace("px", "")), want: (box.y - cam.y) * z + cam.viewH / 2, yard: f.id === bare ? 0 : facades[f.id].geo.yard * z };
+});
+console.log(JSON.stringify({ rows, bare }));
+""")
+    assert out["rows"], "some label stands above its building"
+    for r in out["rows"]:
+        assert abs(r["y"] - r["want"]) <= 1 or r["y"] == 0 or r["want"] < 0 or r["want"] > 700, f"a label's foot is the top of its building's box (the yard rows are left out): {r}"
+    assert any(r["yard"] > 0 for r in out["rows"]), "a building with yard rows is among them"

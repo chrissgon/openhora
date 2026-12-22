@@ -42,7 +42,7 @@ const mips = {}; for (const m of [1 / 2, 1 / 4, 1 / 8, 1 / 16]) { const f = fac(
 const base = fac(3, 2), hex = (b, x, y) => "#" + px(b, x, y).slice(0, 3).map((v) => v.toString(16).padStart(2, "0")).join("");
 const st = FACADE_STYLES[7 % FACADE_STYLES.length], g = facadeMetrics(768, 2, 238);
 // the rows of 3.6, read in the pixels: the cornice's light, the ground storey's light, the parapet's face in the trim colour, the rows above the cornice are the deck
-const rows = { cornice: [hex(base, 300, g.cornice), st.trim[1]], ground: [hex(base, 300, g.ground), st.trim[1]], parapet: [hex(base, 300, g.deck - 4), st.trim[0]], door: [g.doorX, g.doorY] };
+const rows = { cornice: [hex(base, 300, g.cornice), st.trim[1]], ground: [hex(base, 300, g.ground), st.trim[1]], parapet: [hex(base, 300, g.cornice - 4), st.trim[0]], door: [g.doorX, g.doorY] };
 const nowarm = (b) => { const warm = new Set(WARM.map((c) => c.toLowerCase())); for (let y = 0; y < b.h; y++) for (let x = 0; x < b.w; x++) { const k = (y * b.w + x) * 4; const c = "#" + [0, 1, 2].map((i) => b.data[k + i].toString(16).padStart(2, "0")).join(""); if (warm.has(c)) return false; } return true; };
 const dark = fac(3, 2, { lit: [] }), lit = fac(3, 2, { lit: [2] });
 const dresses = Object.keys(CITY_DRESSES).map((id) => !same(fac(3, 2, { dress: id }), base));
@@ -84,7 +84,7 @@ console.log(JSON.stringify(worst));
 
 
 @needs_node
-def test_the_roof_deck_is_what_the_floors_leave_and_a_lit_bay_lights_every_storey(tmp_path):
+def test_the_rows_above_the_cornice_are_what_the_floors_leave_and_a_lit_bay_lights_every_storey(tmp_path):
     out = run_node(tmp_path, HEAD + r"""
 const dk = (floors) => facadeMetrics(768, floors, 238);
 const lit = paintBuildingFacade({ w: 768, seed: 3, floors: 3, lit: [1] }), off = paintBuildingFacade({ w: 768, seed: 3, floors: 3, lit: [] });
@@ -93,7 +93,7 @@ const m = facadeMetrics(768, 3, 238);
 const rows = []; for (let s = 0; s < 3; s++) { const y = m.storeys[s] + 20 - 4; rows.push(lum(mean(lit, 64 + 18, y + 8, 64 + 46, y + 30)) - lum(mean(off, 64 + 18, y + 8, 64 + 46, y + 30))); }
 console.log(JSON.stringify({ decks: [1, 2, 3, 4].map((n) => dk(n).cornice), rows, lb: litBaysOf(5, 12, 3).length, lb0: litBaysOf(5, 12, 0).length }));
 """)
-    assert out["decks"] == [464 - 128 - 84 * n for n in (1, 2, 3, 4)], "the deck is the rest of the 464 rows"
+    assert out["decks"] == [464 - 128 - 84 * n for n in (1, 2, 3, 4)], "the rows above the cornice are the rest of the 464 rows"
     assert all(r > 20 for r in out["rows"]), "a lit bay is warm on every storey"
     assert out["lb"] == 6 and out["lb0"] == 0
 

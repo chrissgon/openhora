@@ -45,7 +45,7 @@ import { yardRows } from '../../city/sizes.js';
  * (`storeys`, the top of each, from the lowest up) and the ground storey `[ground, 464)`; `doorX` is the door's left edge. Above the cornice (CITY-LOOK, 8.2):
  * `yard` rows of back yard, then the roof band from `roof` (40 rows, or none for four storeys); `coping` is the first row of the
  * roof's coping, where snow lies, and `membrane` the rows `[from, to)` of the roof's membrane, which the units stand on, or null when there is none.
- * @typedef {{ w: number, n: number, deck: number, cornice: number, storeys: number[], ground: number, doorX: number, doorY: number, bays: number, yard: number,
+ * @typedef {{ w: number, n: number, cornice: number, storeys: number[], ground: number, doorX: number, doorY: number, bays: number, yard: number,
  *   roof: number, coping: number, membrane: [number, number] | null }} FacadeMetrics
  */
 /**
@@ -408,7 +408,7 @@ export function facadeMetrics(w, floors, entranceX = BUILDING.doorX) {
     coping = roof;
     membrane = [roof + ROOF_BAND.coping, roof + ROOF_BAND.coping + ROOF_BAND.membrane];
   }
-  return { w, n, deck: cornice, cornice, storeys, ground, doorX: entranceX, doorY: BUILDING.h - BUILDING.doorH, bays: Math.floor(w / BUILDING.bay), yard: yardRows(floors), roof, coping, membrane };
+  return { w, n, cornice, storeys, ground, doorX: entranceX, doorY: BUILDING.h - BUILDING.doorH, bays: Math.floor(w / BUILDING.bay), yard: yardRows(floors), roof, coping, membrane };
 }
 
 /**
@@ -750,20 +750,26 @@ function paintRoofBand(b, st, g, rng) {
 /**
  * The back yard: the lawn of the block's lots, painted with the ground's own operation (the `grass` floor of `cellOps`, seed 11, desaturated by 0.16) at the
  * footprint's world origin `(x, y)`, so that its texture continues the ground's across the seam, a two row hedge line at the top and 0 to 2 bushes by seed.
- * @param {PixelBuf} b @param {FacadeStyle} st @param {number} w @param {number} yard @param {number} x @param {number} y @param {{ lawn?: string, snowBanks?: boolean } | null} outside the dress's outside art (its hedge's tone) @param {number} variant
+ * @param {PixelBuf} b @param {number} w @param {number} yard @param {number} x @param {number} y @param {{ lawn?: string, snowBanks?: boolean } | null} outside the dress's outside art (its hedge's tone) @param {number} variant
  */
-function paintYard(b, st, w, yard, x, y, outside, variant) {
+function paintYard(b, w, yard, x, y, outside, variant) {
   const word = (outside && outside.lawn) || 'plain';
   paintOps(b, [{ t: 'floor', kind: 'grass', x, y, w, h: yard, seed: 11, desat: 0.16 }], { x, y, s: 1 });
-  const c = ramp(word === 'snow' || (outside && outside.snowBanks) ? '#7f9a96' : word === 'leaves' ? '#7f7a3c' : '#3f8a45', 0.07);
+  // the hedge and the bushes stay green in every dress; where snow lies (a snow lawn or snow banks) they wear a cap of it, as the ground's hedges do
+  const snowy = word === 'snow' || !!(outside && outside.snowBanks);
+  const c = ramp(word === 'leaves' ? '#7f7a3c' : '#3f8a45', 0.07);
   b.rect(0, 0, w, 1, c.lt);
   b.rect(0, 1, w, 1, c.base);
-  for (let xx = 1 + (variant % 3); xx < w - 1; xx += 3) b.set(xx, 0, c.hi);
+  for (let xx = 1 + (variant % 3); xx < w - 1; xx += 3) b.set(xx, 0, snowy ? '#f4f8fb' : c.hi);
   for (const bush of yardBushes(w, yard, variant)) {
     b.ellipse(bush.x + 11, bush.y + 13, 11, 3, 'rgba(28,36,52,0.25)');
     b.ellipse(bush.x + 11, bush.y + 8, 11, 7, c.dd);
     b.ellipse(bush.x + 11, bush.y + 7, 10, 6, c.base);
     b.ellipse(bush.x + 8, bush.y + 5, 5, 3, c.lt);
+    if (snowy) {
+      b.ellipse(bush.x + 11, bush.y + 3, 9, 2, '#f4f8fb');
+      b.ellipse(bush.x + 10, bush.y + 4, 6, 1, '#dfe9f0');
+    }
   }
 }
 
@@ -809,7 +815,7 @@ export function paintBuildingFacade(spec) {
   const wallTop = g.cornice + BUILDING.cornice;
   const city = spec.dress ? dressOfId(spec.dress) : null;
   // the top: the back yard and the roof band, then the units
-  if (g.yard > 0) paintYard(full, st, w, g.yard, spec.x ?? 0, spec.y ?? 0, (city && city.art && city.art.outside) || null, variant);
+  if (g.yard > 0) paintYard(full, w, g.yard, spec.x ?? 0, spec.y ?? 0, (city && city.art && city.art.outside) || null, variant);
   if (g.membrane) paintRoofBand(full, st, g, roofRng);
   const units = roofUnits(w, g, st, variant);
   for (const u of units) paintUnit(full, u);
