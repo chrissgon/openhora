@@ -1062,3 +1062,228 @@ def test_a_spent_before_that_is_not_finite_and_a_must_change_in_a_key_are_refuse
     assert "T1" in err and "must_change" in err and "task.json" in err
     with pytest.raises(drive.Refusal):
         drive.recompile_problems(["T1"])
+
+
+# --- GB3c: a node that cannot start, and --resume ---------------------------------------------------------------------------
+
+def could_not_start(*a, **k):
+    raise drive.ops_core.OpsError("task 2 (brand-profile) could not start: brand-profile has no runtime manifest", 1)
+
+
+def runtime_arm(monkeypatch, pilot, run_next):
+    arm_run = drive.ArmRun("B", "T1", 1, 1, pilot["out"], stub=True)
+    arm_run.project = os.path.join(arm_run.base, "project")
+    arm_run.plan_keys = {}
+    monkeypatch.setattr(arm_run, "setup", lambda: None)
+    monkeypatch.setattr(arm_run, "play_runtime", arm_run.loop)
+    monkeypatch.setattr(drive.ops, "run_next", run_next)
+    return arm_run
+
+
+def test_a_node_that_cannot_start_is_a_counted_failure_of_b(pilot, monkeypatch):
+    line = runtime_arm(monkeypatch, pilot, could_not_start).execute(dict(FACTS))
+    check_line(line)
+    assert (line["arm"], line["outcome"], line["cause"], line["counted"]) == ("B", "incomplete", "node-failed", True)
+
+
+def test_any_other_ops_error_still_crashes(pilot, monkeypatch):
+    def other(*a, **k):
+        raise drive.ops_core.OpsError("the project is busy", 1)
+
+    arm_run = runtime_arm(monkeypatch, pilot, other)
+    with pytest.raises(drive.ops_core.OpsError):
+        arm_run.execute(dict(FACTS))
+    # through run_one: the crash leaves error.txt and no line
+    monkeypatch.setattr(drive.ArmRun, "setup", lambda self: None)
+    monkeypatch.setattr(drive.ArmRun, "play_runtime", lambda self: setattr(self, "plan_keys", {}) or drive.ArmRun.loop(self))
+    with pytest.raises(drive.ops_core.OpsError):
+        drive.run_one("B", "T1", 2, 1, pilot["out"], stub=True)
+    assert (Path(pilot["out"]) / "runs" / "B-T1-r2-a1" / "error.txt").is_file()
+    assert not (Path(pilot["out"]) / "lines" / "B-T1-r2-a1.json").exists()
+
+
+def make_attempt(out, job, line=None, spent=None, folder=True):
+    name = "%s-%s-r%d-a%d" % job
+    if folder:
+        os.makedirs(os.path.join(out, "runs", name), exist_ok=True)
+    if spent is not None:
+        with open(os.path.join(out, "runs", name, "spent.json"), "w", encoding="utf-8") as f:
+            json.dump({"guard_usd": spent}, f)
+    if line is not None:
+        os.makedirs(os.path.join(out, "lines"), exist_ok=True)
+        with open(os.path.join(out, "lines", name + ".json"), "w", encoding="utf-8") as f:
+            json.dump(line, f)
+
+
+def small(outcome, cause="ok", cost=0.0):
+    return {"outcome": outcome, "cause": cause, "counted": outcome != "infrastructure", "cost_usd": cost}
+
+
+def test_resume_plan_skips_counted_runs_and_continues_the_others(tmp_path):
+    out = str(tmp_path)
+    make_attempt(out, ("B", "T1", 1, 1), small("completed"), 1.0)
+    make_attempt(out, ("B", "T2", 1, 1), small("incomplete", "node-failed"), 0.5)
+    make_attempt(out, ("B", "T3", 1, 1), small("unanswered", "unanswered-question"))
+    make_attempt(out, ("B", "T4", 1, 1), small("infrastructure", "infra-adapter", 0.2), 2.5)           # infra: the file wins
+    make_attempt(out, ("B", "T5", 1, 1), small("infrastructure", "infra-adapter", 0.3), folder=False)  # infra, no spent.json: the line
+    make_attempt(out, ("P", "T1", 1, 1), None, 1.25)                                                     # a crash that left a spent.json
+    make_attempt(out, ("P", "T2", 1, 1), None)                                                           # a crash that left none: the cap
+    make_attempt(out, ("P", "T3", 1, 1), small("infrastructure", "infra-adapter"), 1.0)
+    make_attempt(out, ("P", "T3", 1, 2), None)                                                           # then a crash: a3, the cap
+    jobs, spent, exhausted = drive.resume_plan(out, ["B", "P"], ["T1", "T2", "T3", "T4", "T5"], 1, 2)
+    assert exhausted == []
+    assert sorted(jobs) == [("B", "T4", 1, 2), ("B", "T5", 1, 2), ("P", "T1", 1, 2), ("P", "T2", 1, 2), ("P", "T3", 1, 3),
+                            ("P", "T4", 1, 1), ("P", "T5", 1, 1)]
+    assert spent[("B", "T4", 1)] == 2.5 and spent[("B", "T5", 1)] == 0.3
+    assert spent[("P", "T1", 1)] == 1.25 and spent[("P", "T2", 1)] == drive.CAP_USD and spent[("P", "T3", 1)] == drive.CAP_USD
+    assert ("P", "T4", 1) not in spent                        # never run: starts at attempt 1 with nothing spent
+
+
+def test_resume_plan_obeys_max_infra(tmp_path):
+    out = str(tmp_path)
+    for a in (1, 2, 3):
+        make_attempt(out, ("B", "T1", 1, a), small("infrastructure", "infra-adapter"), float(a))
+    assert drive.resume_plan(out, ["B"], ["T1"], 1, 2) == ([], {("B", "T1", 1): 3.0}, [("B", "T1", 1, 3)])
+    jobs, spent, exhausted = drive.resume_plan(out, ["B"], ["T1"], 1, 3)
+    assert jobs == [("B", "T1", 1, 4)] and exhausted == [] and spent[("B", "T1", 1)] == 3.0
+
+
+def args_for(out, arms=("B", "P"), **kw):
+    return argparse.Namespace(runs=1, tasks=["T1"], arms=list(arms), jobs=1, max_infra=2, out=str(out), resume=True, **kw)
+
+
+def test_resume_refuses_a_folder_of_another_commit_model_arms_or_stub(pilot, monkeypatch, tmp_path):
+    out = tmp_path / "made"
+    out.mkdir()
+    drive.write_meta(str(out), args_for(out), True)
+    drive.resume_check(str(out), args_for(out), True)                               # the same: fine
+    other = {**FACTS, "commit": "b" * 40}
+    monkeypatch.setattr(drive, "run_facts", lambda: dict(other))
+    with pytest.raises(drive.Refusal, match="commit"):             # a commit this clone does not hold
+        drive.resume_check(str(out), args_for(out), True)
+    monkeypatch.setattr(drive, "run_facts", lambda: dict(FACTS))
+    with pytest.raises(drive.Refusal, match="arms"):
+        drive.resume_check(str(out), args_for(out, arms=("B",)), True)
+    with pytest.raises(drive.Refusal, match="stub"):
+        drive.resume_check(str(out), args_for(out), False)
+    monkeypatch.setattr(drive, "MODEL", "another-model")
+    with pytest.raises(drive.Refusal, match="model"):
+        drive.resume_check(str(out), args_for(out), True)
+
+
+def test_resume_reads_a_folder_with_no_drive_json_from_its_lines(pilot, monkeypatch, tmp_path):
+    out = tmp_path / "old"
+    out.mkdir()
+    with pytest.raises(drive.Refusal, match="nothing says"):
+        drive.resume_check(str(out), args_for(out), True)
+    line = {**small("completed"), "arm": "B", "commit": FACTS["commit"], "model": drive.MODEL, "stub": True}
+    make_attempt(str(out), ("B", "T1", 1, 1), line)
+    drive.resume_check(str(out), args_for(out), True)                               # arms of the lines are inside the asked ones
+    with pytest.raises(drive.Refusal, match="arms"):
+        drive.resume_check(str(out), args_for(out, arms=("P",)), True)
+    make_attempt(str(out), ("B", "T2", 1, 1), {**line, "commit": "c" * 40})
+    with pytest.raises(drive.Refusal, match="commit"):
+        drive.resume_check(str(out), args_for(out), True)
+
+
+def test_resume_through_main_redoes_only_the_missing_run(pilot, monkeypatch, tmp_path, capsys):
+    calls = []
+
+    def fake(job, out, stub, spent=0.0):
+        calls.append((job, spent))
+        line = {**small("completed", cost=0.1), "arm": job[0], "task": job[1], "run": job[2], "attempt": job[3],
+                "commit": FACTS["commit"], "model": drive.MODEL, "stub": True}
+        make_attempt(out, job, line, 0.1)
+        return {"job": job, "stdout": "", "line": line}
+
+    monkeypatch.setattr(drive, "run_child", fake)
+    monkeypatch.setattr(drive.report, "render", lambda lines, questions, stub=False: "")
+    out = str(tmp_path / "resumable")
+    argv = ["--stub", "--arms", "B,P", "--tasks", "T1", "--runs", "2", "--jobs", "1", "--out", out]
+    assert drive.main(argv) == 0 and len(calls) == 4
+    assert json.loads((Path(out) / "drive.json").read_text(encoding="utf-8")) == {
+        "commit": FACTS["commit"], "model": drive.MODEL, "arms": ["B", "P"], "stub": True}
+    assert drive.main(argv) == 2 and "empty or absent" in capsys.readouterr().err          # a fresh run still needs a new folder
+    os.remove(Path(out) / "lines" / "P-T1-r2-a1.json")
+    calls.clear()
+    assert drive.main(argv + ["--resume"]) == 0
+    assert calls == [(("P", "T1", 2, 2), 0.1)]                                                # one run, at its next attempt, with its spend
+    assert len((Path(out) / "runs.jsonl").read_text(encoding="utf-8").splitlines()) == 4
+    calls.clear()
+    assert drive.main(argv + ["--resume"]) == 0 and calls == []                               # everything counted: nothing is redone
+    assert drive.main(["--stub", "--resume", "--one", "B:T1:1:1", "--out", out]) == 2
+    assert drive.main(argv[:-1] + [str(tmp_path / "absent"), "--resume"]) == 2
+
+
+def frozen_repo(monkeypatch, tmp_path):
+    """A small checkout of its own, with the frozen files and a task, at one commit; the driver is pointed at it."""
+    repo = tmp_path / "checkout"
+    here = repo / "evals" / "pilots" / "path-b"
+    (here / "tasks" / "T1").mkdir(parents=True)
+    for name in ("compile.py", "preset_fixes.json", "RULE.md"):
+        (here / name).write_text(name + " v1\n", encoding="utf-8")
+    (here / "tasks" / "T1" / "task.json").write_text("{}\n", encoding="utf-8")
+    drive.init_repo(str(repo))
+    monkeypatch.setattr(drive, "ROOT", str(repo))
+    monkeypatch.setattr(drive, "HERE", str(here))
+    return repo, here, drive.git(str(repo), "rev-parse", "HEAD").stdout.strip()
+
+
+def resumable(tmp_path, old_commit):
+    out = tmp_path / "made"
+    out.mkdir()
+    line = {**small("completed"), "arm": "B", "commit": old_commit, "model": drive.MODEL, "stub": True}
+    make_attempt(str(out), ("B", "T1", 1, 1), line)
+    return out
+
+
+def test_resume_across_commits_when_the_frozen_and_task_files_are_identical(monkeypatch, tmp_path, capsys):
+    repo, here, old = frozen_repo(monkeypatch, tmp_path)
+    (repo / "elsewhere.txt").write_text("the fix\n", encoding="utf-8")                  # another file changes: the commit differs
+    drive.git(str(repo), "add", "-A")
+    drive.git(str(repo), "commit", "-q", "-m", "the fix")
+    new = drive.git(str(repo), "rev-parse", "HEAD").stdout.strip()
+    assert new != old
+    monkeypatch.setattr(drive, "run_facts", lambda: {**FACTS, "commit": new})
+    out = resumable(tmp_path, old)
+    drive.resume_check(str(out), args_for(out, arms=("B",)), True)
+    printed = capsys.readouterr().out.strip().splitlines()
+    assert len(printed) == 1 and old in printed[0] and new in printed[0] and "frozen files and the task files match" in printed[0]
+    # the same commit prints nothing
+    monkeypatch.setattr(drive, "run_facts", lambda: {**FACTS, "commit": old})
+    drive.resume_check(str(out), args_for(out, arms=("B",)), True)
+    assert capsys.readouterr().out == ""
+
+
+@pytest.mark.parametrize("change", ["compile.py", "preset_fixes.json", "RULE.md", "tasks/T1/task.json", "tasks/T1/new.json",
+                                    "remove tasks/T1/task.json"])
+def test_resume_refuses_a_changed_frozen_or_task_file(monkeypatch, tmp_path, change):
+    repo, here, old = frozen_repo(monkeypatch, tmp_path)
+    if change.startswith("remove "):
+        (here / change.split()[1]).unlink()
+    else:
+        (here / change).write_text("changed\n", encoding="utf-8")
+    drive.git(str(repo), "add", "-A")
+    drive.git(str(repo), "commit", "-q", "-m", "a change")
+    new = drive.git(str(repo), "rev-parse", "HEAD").stdout.strip()
+    monkeypatch.setattr(drive, "run_facts", lambda: {**FACTS, "commit": new})
+    out = resumable(tmp_path, old)
+    with pytest.raises(drive.Refusal, match="frozen or task files"):
+        drive.resume_check(str(out), args_for(out, arms=("B",)), True)
+
+
+def test_resume_refuses_an_unknown_commit_and_still_needs_model_arms_and_stub(monkeypatch, tmp_path):
+    repo, here, old = frozen_repo(monkeypatch, tmp_path)
+    monkeypatch.setattr(drive, "run_facts", lambda: {**FACTS, "commit": old})
+    out = resumable(tmp_path / "unknown", "d" * 40) if (tmp_path / "unknown").mkdir() is None else None
+    with pytest.raises(drive.Refusal, match="not in this clone"):
+        drive.resume_check(str(out), args_for(out, arms=("B",)), True)
+    good = resumable(tmp_path / "ok", old) if (tmp_path / "ok").mkdir() is None else None
+    drive.resume_check(str(good), args_for(good, arms=("B",)), True)
+    with pytest.raises(drive.Refusal, match="stub"):
+        drive.resume_check(str(good), args_for(good, arms=("B",)), False)
+    with pytest.raises(drive.Refusal, match="arms"):
+        drive.resume_check(str(good), args_for(good, arms=("P",)), True)
+    monkeypatch.setattr(drive, "MODEL", "another-model")
+    with pytest.raises(drive.Refusal, match="model"):
+        drive.resume_check(str(good), args_for(good, arms=("B",)), True)

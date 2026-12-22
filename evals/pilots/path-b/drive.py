@@ -4,7 +4,7 @@ Python 3.9, standard library only. It drives the runtime's operations in its own
 
 Usage:
   python3 evals/pilots/path-b/drive.py --out <abs dir> [--arms B,P] [--tasks T1,T2,T3,T4,T5] [--runs 3] [--jobs 3]
-                                       [--max-infra 2] [--stub]
+                                       [--max-infra 2] [--stub] [--resume]
   python3 evals/pilots/path-b/drive.py --preflight
   python3 evals/pilots/path-b/drive.py --one <ARM>:<TASK>:<RUN>:<ATTEMPT> --out <abs dir> [--stub]   (internal: one child)
 
@@ -13,7 +13,10 @@ Usage:
   P   the same skills staged together, the model choosing what to do over at most 8 turns
   R   (optional) today's runtime: the router picks the route; reported outside the rule
 
---out must be absolute, outside the checkout, and empty or absent. Each arm run is a child process; a child writes one result
+--out must be absolute, outside the checkout, and empty or absent; with --resume it is the existing folder of an earlier run of the
+same commit, model and arms: the arm runs that have a counted, incomplete or completed line are skipped, one that failed on
+infrastructure continues at its next attempt, and one that crashed (a folder and no line) is started again as its next attempt,
+each carrying what the earlier attempts spent (a crash with no spent.json is charged the whole cap). Each arm run is a child process; a child writes one result
 line (<out>/lines/) and its questions (<out>/questions/); the parent writes runs.jsonl and questions.jsonl and prints the report.
 --stub runs the whole pipeline with no model call (the pick, the skill runs, the P turns and the grading are replaced by
 stand-ins) and refuses to start when a credential variable is set. The token is read only through the lab's own pass-env path:
@@ -616,7 +619,12 @@ class ArmRun:
         remembered = {}
         key_of = {}
         while True:
-            r = ops.run_next(project, model=MODEL)
+            try:
+                r = ops.run_next(project, model=MODEL)
+            except ops_core.OpsError as e:
+                if "could not start" in str(e):         # the compile gave a plan the runtime cannot run: a counted failure of B
+                    raise Done("incomplete", "node-failed")
+                raise
             if r.get("ran") is not None:
                 self.count(r["run_dir"])
                 self.last_response = arms.EV.read_text(os.path.join(r["run_dir"], "outputs", "response.md"), lab.RESPONSE_LIMIT)
@@ -1252,12 +1260,137 @@ def _raise_interrupt(signum, frame):
     raise KeyboardInterrupt
 
 
+SKIP_OUTCOMES = ("incomplete", "completed")
+META = "drive.json"             # what a fresh run records of itself, for --resume to check
+
+
+def write_meta(out: str, args, stub: bool) -> None:
+    with open(os.path.join(out, META), "w", encoding="utf-8") as f:
+        json.dump({"commit": run_facts()["commit"], "model": MODEL, "arms": sorted(args.arms), "stub": bool(stub)}, f)
+        f.write("\n")
+
+
+def attempts_of(out: str, job3: tuple) -> tuple:
+    """The attempt numbers that have a line, and those that have a run folder, for one (arm, task, run)."""
+    pattern = re.compile(r"%s-%s-r%d-a(\d+)(\.json)?$" % job3)
+    found = []
+    for sub in ("lines", "runs"):
+        folder = os.path.join(out, sub)
+        names = os.listdir(folder) if os.path.isdir(folder) else []
+        found.append({int(m.group(1)) for m in (pattern.match(n) for n in names) if m})
+    return found[0], found[1]
+
+
+def resume_plan(out: str, arms_: list, tasks: list, runs: int, max_infra: int) -> tuple:
+    """What --resume schedules: (jobs, spent, exhausted). A run (arm, task, run) with a counted, incomplete or completed line is
+    skipped. Any other continues at the attempt after its highest one (a line, or a folder a crashed child left), carrying
+    its spend: the folder's spent.json, the line's cost when the file is missing, and the whole cap for a crash that left no
+    spent.json. exhausted holds the runs that would pass the attempt limit of --max-infra."""
+    jobs, spent, exhausted = [], collections.defaultdict(float), []
+    for run in range(1, runs + 1):
+        for task in tasks:
+            for arm in arms_:
+                job3 = (arm, task, run)
+                with_line, with_folder = attempts_of(out, job3)
+                lines = [read_json(line_path(out, job3 + (a,))) for a in sorted(with_line)]
+                if any(x.get("counted") or x.get("outcome") in SKIP_OUTCOMES for x in lines):
+                    continue
+                last = max(with_line | with_folder, default=0)
+                if last:
+                    job = job3 + (last,)
+                    if os.path.isfile(spent_path(out, job)):
+                        spent[job3] = spent_of(out, job, {})
+                    elif last in with_line:
+                        spent[job3] = spent_of(out, job, lines[-1])
+                    else:
+                        spent[job3] = CAP_USD
+                if last + 1 > max_infra + 1:
+                    exhausted.append(job3 + (last,))
+                    continue
+                jobs.append(job3 + (last + 1,))
+    return jobs, spent, exhausted
+
+
+FROZEN = ("compile.py", "preset_fixes.json", "RULE.md")       # beside the files under tasks/: what the measurement depends on
+
+
+def _git_bytes(*args) -> subprocess.CompletedProcess:
+    return subprocess.run(["git", "-C", ROOT, *args], capture_output=True, env=safe_env())
+
+
+def frozen_files_match(old: str) -> bool:
+    """True when the old commit exists in this clone and every frozen file and every file under tasks/ is byte-identical between
+    it and the working tree (the same set of task files, too)."""
+    if not re.fullmatch(r"[0-9a-f]{7,64}", str(old)) or _git_bytes("cat-file", "-e", old + "^{commit}").returncode != 0:
+        return False
+    rel = os.path.relpath(HERE, ROOT).replace(os.sep, "/")
+    now = {n: os.path.join(HERE, n) for n in FROZEN}
+    for dirpath, _, names in os.walk(os.path.join(HERE, "tasks")):
+        for n in names:
+            full = os.path.join(dirpath, n)
+            now[os.path.relpath(full, HERE).replace(os.sep, "/")] = full
+    listed = _git_bytes("ls-tree", "-r", "--name-only", old, "--", rel + "/tasks")
+    if listed.returncode != 0:
+        return False
+    before = {os.path.relpath(x, rel).replace(os.sep, "/") for x in listed.stdout.decode().split("\n") if x} | set(FROZEN)
+    if before != set(now):
+        return False
+    for name, full in now.items():
+        shown = _git_bytes("show", "%s:%s/%s" % (old, rel, name))
+        if shown.returncode != 0 or not os.path.isfile(full):
+            return False
+        with open(full, "rb") as f:
+            if f.read() != shown.stdout:
+                return False
+    return True
+
+
+def resume_check(out: str, args, stub: bool) -> None:
+    """Refuse (Refusal) unless the out folder was made by this model, these arms and this stub mode, on this commit or on another
+    one whose frozen files and task files are byte-identical to this checkout's."""
+    facts = run_facts()
+    path = os.path.join(out, META)
+    commits, models, stubs, arms_found = set(), set(), set(), set()
+    exact_arms = None
+    if os.path.isfile(path):
+        meta = read_json(path)
+        commits.add(meta.get("commit")), models.add(meta.get("model")), stubs.add(bool(meta.get("stub")))
+        exact_arms = set(meta.get("arms") or [])
+    folder = os.path.join(out, "lines")
+    for name in sorted(os.listdir(folder)) if os.path.isdir(folder) else []:      # a line carries its own commit
+        x = read_json(os.path.join(folder, name))
+        commits.add(x["commit"]), models.add(x["model"]), stubs.add(bool(x["stub"])), arms_found.add(x["arm"])
+    if not commits:
+        raise Refusal("--resume: the out folder has no drive.json and no result line, so nothing says what made it")
+    arms_ok = exact_arms == set(args.arms) if exact_arms is not None else arms_found <= set(args.arms)
+    if models != {MODEL} or stubs != {bool(stub)} or not arms_ok:
+        raise Refusal("--resume: the out folder was made on model %s, arms %s, stub %s; this run is model %s, arms %s, stub %s" % (
+            ",".join(sorted(map(str, models))), ",".join(sorted(exact_arms if exact_arms is not None else arms_found)),
+            ",".join(sorted(map(str, stubs))), MODEL, ",".join(sorted(args.arms)), bool(stub)))
+    for old in sorted(c for c in commits if c != facts["commit"]):
+        if not frozen_files_match(old):
+            raise Refusal("--resume: the out folder holds commit %s, which differs from this checkout's %s and is either not in this "
+                          "clone or has other frozen or task files (compile.py, preset_fixes.json, RULE.md, tasks/)" % (old, facts["commit"]))
+        print("resume: the out folder holds commit %s and this checkout is %s: the frozen files and the task files match"
+              % (old, facts["commit"]))
+
+
 def drive(args, stub: bool) -> int:
     jobs = [(arm, task, run, 1) for run in range(1, args.runs + 1) for task in args.tasks for arm in args.arms]
     todo, running, stopping = collections.deque(jobs), {}, False
     failure = None
     interrupted = False
     spent = collections.defaultdict(float)          # what the attempts of one (arm, task, run) have spent: the next one's cap counts it
+    if getattr(args, "resume", False):
+        planned, carried, exhausted = resume_plan(args.out, args.arms, args.tasks, args.runs, args.max_infra)
+        todo = collections.deque(planned)
+        spent.update(carried)
+        for arm, task, run, attempt in exhausted:
+            stopping = True
+            failure = failure or ("infra", f"Error: {arm} {task} run {run} failed on infrastructure {attempt} times; "
+                                           f"raise --max-infra to run it again")
+        print(f"resume: {len(planned)} arm run(s) to run, {args.runs * len(args.tasks) * len(args.arms) - len(planned) - len(exhausted)} "
+              f"already counted, {len(exhausted)} past --max-infra")
     INTERRUPTED.clear()
     previous = {}
     if threading.current_thread() is threading.main_thread():
@@ -1353,6 +1486,7 @@ def main(argv=None) -> int:
     parser.add_argument("--max-infra", type=int, default=2, dest="max_infra")
     parser.add_argument("--stub", action="store_true")
     parser.add_argument("--preflight", action="store_true")
+    parser.add_argument("--resume", action="store_true")
     parser.add_argument("--one")
     parser.add_argument("--spent-before", type=float, default=0.0, dest="spent_before")
     args = parser.parse_args(argv)
@@ -1373,6 +1507,8 @@ def main(argv=None) -> int:
             return 0
         if args.stub:
             stub_refusal()
+        if args.resume and args.one:
+            raise Refusal("--resume does not go with --one")
         if args.one:
             job = one_job(args.one)
             if job[0] == "R":
@@ -1386,13 +1522,19 @@ def main(argv=None) -> int:
             return 0
         if not args.out:
             raise Refusal("--out is required")
-        check_out(args.out, must_be_new=True)
+        check_out(args.out, must_be_new=not args.resume)
+        if args.resume and not os.path.isdir(args.out):
+            raise Refusal("--resume needs an existing out folder")
         if args.stub:
             for task in args.tasks:
                 load_task(task)
         else:
             preflight(args.tasks)       # its recompile reads every task
-        os.makedirs(args.out, exist_ok=True)
+        if args.resume:
+            resume_check(args.out, args, args.stub)
+        else:
+            os.makedirs(args.out, exist_ok=True)
+            write_meta(args.out, args, args.stub)
         return drive(args, args.stub)
     except Refusal as e:
         print(f"Error: {e}", file=sys.stderr)
