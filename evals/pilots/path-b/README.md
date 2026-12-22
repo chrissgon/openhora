@@ -40,4 +40,41 @@ python3 evals/pilots/path-b/compile.py --project <dir> [--pick <id>]... [--accep
 
 ## Running the pilot
 
-Written by GB3.
+Every command runs from a clean worktree of the pilot branch, never from the live main checkout. The out folder must be absolute, outside the checkout, and empty or absent; each arm run has a folder of its own in it, and nothing is written in the checkout.
+
+**The token.** The runner reads `CLAUDE_CODE_OAUTH_TOKEN` only through the existing pass-env path. If the variable is missing, it refuses with a clear message naming it. It never prints or stores the token.
+
+**Stub validation** (no model call, no token; it needs Docker and the eval image, because the runtime takes change sets and runs the hidden checks in the container). The stub refuses to start while `CLAUDE_CODE_OAUTH_TOKEN` is set, which proves that it makes no model call. It replaces the pick, the skill runs, the P turns and the grading, and the runtime's lookup of a key; the compile, the runtime's operations, the change sets, the hidden checks, the decision and the report are the real ones.
+
+```
+python3 evals/pilots/path-b/drive.py --stub --arms B,P --runs 1 --jobs 3 --out <abs dir>
+python3 evals/pilots/path-b/report.py --results <abs dir>/runs.jsonl --stub
+```
+
+**Real run** (the maintainer's to start, after he sets the token himself; never a builder or the supervisor). The preflight checks the key, the eval image, a clean checkout and that each task's expected compile still equals what the frozen compile gives.
+
+```
+uv run --with keyring==25.7.0 python3 evals/pilots/path-b/drive.py --preflight
+uv run --with keyring==25.7.0 python3 evals/pilots/path-b/drive.py --arms B,P --runs 3 --jobs 3 --out "$HOME/.local/share/openhora/pilots/path-b/$(date +%Y%m%d-%H%M%S)"
+```
+
+Arm R, today's runtime, is **refused on a real run** (`--arms R` exits 2 with a message, before any preflight): it has no per-node spend cap (today's flows carry no `max_cost_usd`, and on the subscription the runtime sets none) and no path for a question the router asks. It needs its own caps and its own question path first. Its code stays in `drive.py` for that day, and the stub does not cover it.
+
+**The scripted person.** A key entry's pattern is matched against the question text before its first `?`; a `Recommended:` tail never takes part, and entries are tried in key order. In arm P the key's `end_question` (the pull request's gate line) is read only when no key entry answers the turn's lines. A deliverable marked `"must_change": true` in `task.json` counts as `deliverable-missing` when its content hash equals the fixture's.
+
+Arm P has no `blocked` ending: its endings come from the first classifier (no facts, PILOT-SPEC 6.3), so a turn that names a missing input is a question when it asks, answered when the key fits. A `key.json` that holds `must_change` is refused (the flag belongs on a deliverable of `task.json`).
+
+**Stopping.** Ctrl-C, SIGTERM or SIGHUP on `drive.py` sends SIGTERM to each child's process group (each child ends its own containers), waits 30 seconds, sends SIGKILL to what is left, collects what the children wrote and exits 130.
+
+**Spend.** One arm run (arm, task, run) is capped at 4.00 USD, retries included. The driver counts every attempt's cost: what each contained run reported (the attempts the lab set aside included), and the run's own cap for a run with no token count and no report. An arm run that fails on infrastructure and is run again carries what its earlier attempts spent (`--spent-before`); a re-run that starts at the cap ends at once as `incomplete/capped`. A stop at a run's own spend limit is `incomplete/capped` in both arms and is never run again: the lab's own retries are off for the pilot's contained runs (`retries` 0), so a transient adapter failure costs a re-run of the whole arm run by the driver (at most `--max-infra` times), never an unseen repeat inside one run. The pick call has a 1.00 USD cap and, on the account limit, starts the pause every runner of the machine reads.
+
+**The out folder** holds `runs.jsonl` (one line per arm run attempt, sorted by arm, task, run and attempt), `questions.jsonl` (every question the scripted person met), `lines/` and `questions/` (what each child wrote), `logs/` (each child's output) and `runs/<arm>-<task>-r<run>-a<attempt>/` (the project, the runtime's data and every contained run). Then the results are copied and the report is written:
+
+```
+cp <out>/runs.jsonl <out>/questions.jsonl evals/pilots/path-b/results/
+python3 evals/pilots/path-b/report.py --results evals/pilots/path-b/results/runs.jsonl --questions evals/pilots/path-b/results/questions.jsonl --write evals/pilots/path-b/report.md
+```
+
+**Exit codes of `drive.py`:** 0 done; 2 a usage error or a refused preflight (the message names what to fix and never holds a value); 4 an arm run failed on infrastructure more than `--max-infra` times (it is run again up to that many times, and is never counted); 5 a child crashed (an arm run that wrote no result line; its last 40 stderr lines are printed). A run that fails in the model's work is a counted result, never an exit code.
+
+The rule is `decide.py` (PILOT-SPEC section 7); `report.py` applies it only when each of B and P has exactly the 15 counted lines of tasks T1 to T5 and runs 1 to 3.
