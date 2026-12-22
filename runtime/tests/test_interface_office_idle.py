@@ -685,7 +685,7 @@ def test_decor_comes_from_the_placed_props(tmp_path):
 
 FORCE = r"""
 import "@FAKE@";
-import { createBuildingWorld } from "@JS@/screens/building_view.js";
+import { createInterior } from "@JS@/screens/building_view-interior.js";
 import { NORTHWIND_WORLD } from "@DEMO@/screen-building_view-data.js";
 let T = 0; const frames = []; const raf = (fn) => { frames.push(fn); return frames.length; }; const caf = () => {};
 const tick = (ms) => { T += ms; const run = frames.splice(0); for (const fn of run) fn(T); };
@@ -699,7 +699,7 @@ for (const f of [clara, dora]) { f.drawn.wander = true; f.roomId = "design"; }
 world.figures.push(dora);
 const spot = (id, x, dir) => ({ id, kind: "talk", group: "g", areaId: "break", tx: 0, ty: 0, dir, seated: false, x, y: clara.drawn.at.y + 40, depth: clara.drawn.at.y + 40 });
 world.idleSpots = [spot("t1", clara.drawn.at.x + 20, "right"), spot("t2", clara.drawn.at.x + 40, "left")];
-const w = createBuildingWorld({ layout: "desk", paint, clock: { raf, caf, now: () => T, reduced: () => false } });
+const w = createInterior({ layout: "desk", paint, clock: { raf, caf, now: () => T, reduced: () => false } });
 Object.defineProperty(w.el, "isConnected", { get: () => true });
 w.set(world);
 for (let i = 0; i < 3; i++) tick(100);   // the director meets the figures on its first frames

@@ -112,6 +112,31 @@ export function paintPlan(id, plan) {
   return pixels;
 }
 
+/** @type {Map<string, Pixels>} */
+const paintedInteriors = new Map();
+
+/**
+ * The interior of a plan alone, footprint-sized (`plan.w` by `plan.h`, no outside around it and no under-fill beneath it), dressed for a row (null: plain), painted
+ * once for an id and a plan and kept. The glass of each window stays clear: the interior's own pixels are kept there, as `paintPlan` keeps them over the outside.
+ * The world's interiors are made of it; the building view's picture is `paintPlan`.
+ * @param {string | null} id
+ * @param {import("../office/building/plan.js").Plan} plan
+ * @returns {Pixels}
+ */
+function interiorOf(id, plan) {
+  const key = `${id || "plain"}|${plan.key}`;
+  let pixels = paintedInteriors.get(key);
+  if (!pixels) {
+    const interior = paintInterior(plan, roomArtOf(id));
+    keepGlass(interior, interior, glassOf(plan), 0, 0);
+    pixels = /** @type {Pixels} */ (interior);
+    if (paintedInteriors.size >= PLANS_KEPT) paintedInteriors.delete(/** @type {string} */ (paintedInteriors.keys().next().value));
+    paintedInteriors.set(key, pixels);
+  }
+  return pixels;
+}
+paintPlan.interior = interiorOf;
+
 /** @type {Map<string, import("../office/building/paint.js").Occluder[]>} */
 const occluded = new Map();
 
@@ -155,6 +180,12 @@ paintPlan.occluders = occludersOf;
  * @returns {import("../office/building/paint.js").Glass[]}
  */
 paintPlan.glass = (id, plan) => glassOf(plan);
+
+/**
+ * The painter of the world's interiors: `createInterior`'s `paint`, in the order of `paintPlan` (the dress first), with the pieces and the glass of the same plan. The interior is
+ * `plan.w` by `plan.h` with no outside around it.
+ */
+export const interiorPainter = Object.assign((/** @type {string | null} */ id, /** @type {import("../office/building/plan.js").Plan} */ plan) => interiorOf(id, plan), { occluders: occludersOf, glass: paintPlan.glass });
 
 /**
  * Where the dress's decor stands in each area room: the box of the room's first floor prop as it is placed (off the furniture, `occludersOf`), by the room's key,

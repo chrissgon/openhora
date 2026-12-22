@@ -160,11 +160,12 @@ export function handoversOf(feed) {
 /**
  * The point a figure's top left corner takes for a spot of the plan.
  * @param {{ x: number, y: number }} spot
+ * @param {Point} [o] the building's top left corner in the picture
  * @returns {Point}
  */
-const pointOf = (spot) => ({ x: ORIGIN.x + spot.x - CHAR_AX, y: ORIGIN.y + spot.y - CHAR_AY });
+const pointOf = (spot, o = ORIGIN) => ({ x: o.x + spot.x - CHAR_AX, y: o.y + spot.y - CHAR_AY });
 /** The sort line of a figure standing at a spot, in art pixels: the spot's own (a seat sorts just after its furniture), else where its feet stand (`office/building/depth.js`). */
-const depthOf = (/** @type {SpotDef} */ spot) => ORIGIN.y + (spot.sortY ?? spot.y);
+const depthOf = (/** @type {SpotDef} */ spot, /** @type {Point} */ o = ORIGIN) => o.y + (spot.sortY ?? spot.y);
 
 /**
  * Where the plan draws a figure, or nothing. An agent of an area room has its own home desk (`home`, by its place in the room's list; null past the room's last
@@ -176,18 +177,19 @@ const depthOf = (/** @type {SpotDef} */ spot) => ORIGIN.y + (spot.sortY ?? spot.
  * @param {SpotDef | null} home the agent's own desk of its room, or null
  * @param {SpotDef | null} board the room's board, or null when another agent has it
  * @param {SpotDef | null} idle the next free home of the break room, or null
+ * @param {Point} [o] the building's top left corner in the picture
  * @returns {{ drawn: WorldFigure["drawn"] | undefined, board: boolean, idle: boolean }} the figure's place, and which shared spot it took
  */
-function placeOf(state, home, board, idle) {
+function placeOf(state, home, board, idle, o = ORIGIN) {
   const none = { drawn: undefined, board: false, idle: false };
-  if (state === "idle") return idle ? { drawn: { pose: "stand", dir: idle.dir, at: pointOf(idle), depth: depthOf(idle), wander: true }, board: false, idle: true } : none;
+  if (state === "idle") return idle ? { drawn: { pose: "stand", dir: idle.dir, at: pointOf(idle, o), depth: depthOf(idle, o), wander: true }, board: false, idle: true } : none;
   if (state === "waiting") {
-    if (board) return { drawn: { pose: "raise_hand", dir: "up", at: pointOf(board), depth: depthOf(board) }, board: true, idle: false };
-    return home ? { drawn: { pose: "raise_hand", dir: home.dir, seated: true, at: pointOf(home), depth: depthOf(home) }, board: false, idle: false } : none;
+    if (board) return { drawn: { pose: "raise_hand", dir: "up", at: pointOf(board, o), depth: depthOf(board, o) }, board: true, idle: false };
+    return home ? { drawn: { pose: "raise_hand", dir: home.dir, seated: true, at: pointOf(home, o), depth: depthOf(home, o) }, board: false, idle: false } : none;
   }
   if (!home) return none;
-  const at = pointOf(home);
-  const depth = depthOf(home);
+  const at = pointOf(home, o);
+  const depth = depthOf(home, o);
   if (state === "working") return { drawn: { pose: "type", dir: home.dir, seated: true, at, depth }, board: false, idle: false };
   if (state === "queued" || state === "held") return { drawn: { pose: "wait", dir: home.dir, seated: true, at, depth }, board: false, idle: false };
   return { drawn: { pose: "sit", dir: home.dir, seated: true, at, depth }, board: false, idle: false };
@@ -209,10 +211,12 @@ function deskCount(room) {
  * A project's building from its answers (`entry` from the projects list, `reads` the project's reads as the chrome takes them), or null while its agents
  * are not read (the building's loading state draws no world). A project with no area agent gives the empty state's building: the Reception, the Archive,
  * the control room and the break room alone, with the dashed markers where the area rooms would stand (EDGE-19).
- * @param {{ entry: ProjectEntry, reads?: ProjectReads | null, setting?: BubbleSetting, dress?: Dress | null }} input
+ * `origin` is the building's top left corner in the picture: the plan's points add it. The default is `ORIGIN`, the building drawn in the whole picture; the world's
+ * interiors, which are drawn alone, give `{ x: 0, y: 0 }`.
+ * @param {{ entry: ProjectEntry, reads?: ProjectReads | null, setting?: BubbleSetting, dress?: Dress | null, origin?: Point }} input
  * @returns {BuildingWorld | null}
  */
-export function worldOf({ entry, reads, setting = "important", dress = null }) {
+export function worldOf({ entry, reads, setting = "important", dress = null, origin = ORIGIN }) {
   if (!reads || !reads.agents) return null;
   const agents = listOf(reads.agents.agents);
   const states = agentStates(reads, isAccepted(entry, reads));
@@ -227,7 +231,7 @@ export function worldOf({ entry, reads, setting = "important", dress = null }) {
   /** @param {PlanRoom["role"]} role @returns {PlanRoom} */
   const roleRoom = (role) => /** @type {PlanRoom} */ (plan.rooms.find((room) => room.role === role));
   /** @param {PlanRoom} room @returns {Point} */
-  const placeOfRoom = (room) => ({ x: ORIGIN.x + room.px.x, y: ORIGIN.y + room.px.y });
+  const placeOfRoom = (room) => ({ x: origin.x + room.px.x, y: origin.y + room.px.y });
 
   /** @type {WorldRoom[]} */
   const worldRooms = [];
@@ -258,15 +262,15 @@ export function worldOf({ entry, reads, setting = "important", dress = null }) {
       if (agent.name === PLANNING) {
         // the Reception's agent is the owl, on its desk, whatever its state: it is not counted among the drawn agents (REQ-12)
         figure.kind = "owl";
-        figure.drawn = { pose: "sit", dir: "down", at: { x: ORIGIN.x + plan.receptionDesk.x - OWL_AX, y: ORIGIN.y + plan.receptionDesk.y - OWL_AY + PERCH_SINK },
-          depth: ORIGIN.y + plan.receptionLine };
+        figure.drawn = { pose: "sit", dir: "down", at: { x: origin.x + plan.receptionDesk.x - OWL_AX, y: origin.y + plan.receptionDesk.y - OWL_AY + PERCH_SINK },
+          depth: origin.y + plan.receptionLine };
         figure.oldestCard = oldest ? oldest.id : null;
         // where an agent stands to hand the Reception something: the row under its desk, as an agent's figure point (WP-4)
-        figure.reach = { x: ORIGIN.x + plan.receptionFront.x - CHAR_AX, y: ORIGIN.y + plan.receptionFront.y - CHAR_AY };
+        figure.reach = { x: origin.x + plan.receptionFront.x - CHAR_AX, y: origin.y + plan.receptionFront.y - CHAR_AY };
         if (deliveries) figure.deliveries = deliveries;
       } else if (figure.look) {
         const place = placeOf(state, planRoom.role === "area" ? planRoom.desks[index] || null : null, planRoom.role === "area" && !boardTaken ? planRoom.board : null,
-          plan.idle[taken.idle] || null);
+          plan.idle[taken.idle] || null, origin);
         if (place.drawn) {
           if (taken.drawn >= MAX_FIGURES) taken.notDrawn += 1;
           else {
@@ -297,8 +301,8 @@ export function worldOf({ entry, reads, setting = "important", dress = null }) {
 
   const project = entry.name || entry.id;
   /** @type {BuildingWorld} */
-  const world = { project, dress, scale: SCALE, building: { x: ORIGIN.x, y: ORIGIN.y, w: plan.w, h: plan.h }, rooms: worldRooms, figures, setting, plan, origin: { x: ORIGIN.x, y: ORIGIN.y }, cells: plan.cells,
-    idle: plan.idle.map(pointOf), idleSpots: idleSpotsOf(plan, decorOf(dress, plan)).map((s) => ({ ...s, x: ORIGIN.x + s.x - CHAR_AX, y: ORIGIN.y + s.y - CHAR_AY, depth: ORIGIN.y + s.depth })),
+  const world = { project, dress, scale: SCALE, building: { x: origin.x, y: origin.y, w: plan.w, h: plan.h }, rooms: worldRooms, figures, setting, plan, origin: { x: origin.x, y: origin.y }, cells: plan.cells,
+    idle: plan.idle.map((spot) => pointOf(spot, origin)), idleSpots: idleSpotsOf(plan, decorOf(dress, plan)).map((s) => ({ ...s, x: origin.x + s.x - CHAR_AX, y: origin.y + s.y - CHAR_AY, depth: origin.y + s.depth })),
     seed: entry.id };
   const handovers = handoversOf(reads.feedDay);
   if (handovers) world.handovers = handovers;
@@ -306,7 +310,7 @@ export function worldOf({ entry, reads, setting = "important", dress = null }) {
   if (!areas.length) {
     world.markers = plan.rooms.filter((room) => room.marker).map((room) => {
       const m = /** @type {{ x: number, y: number }} */ (room.marker);
-      return { x: ORIGIN.x + m.x - CHAR_AX, y: ORIGIN.y + m.y - MARKER_H };
+      return { x: origin.x + m.x - CHAR_AX, y: origin.y + m.y - MARKER_H };
     });
   }
   return world;

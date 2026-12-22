@@ -288,13 +288,13 @@ def test_a_changed_model_shows_its_right_frame_at_once(tmp_path):
 
 ALIVE = CLOCK + r"""
 import "@FAKE@";
-import { createBuildingWorld } from "@JS@/screens/building_view.js";
+import { createInterior } from "@JS@/screens/building_view-interior.js";
 import { NORTHWIND_WORLD } from "@DEMO@/screen-building_view-data.js";
 const paint = () => ({ w: 4, h: 4, data: new Uint8ClampedArray(64) });
 const clone = (o) => JSON.parse(JSON.stringify(o));
 const out = {};
 const make = () => {
-  const w = createBuildingWorld({ layout: "desk", paint, clock: { raf, caf, now: () => T, reduced: () => false } });
+  const w = createInterior({ layout: "desk", paint, clock: { raf, caf, now: () => T, reduced: () => false } });
   w.set(clone(NORTHWIND_WORLD));
   return w;
 };
@@ -329,11 +329,11 @@ def test_the_loops_stop_while_the_world_is_away_or_its_figures_left_it(tmp_path)
 
 LATE = CLOCK + r"""
 import "@FAKE@";
-import { createBuildingWorld } from "@JS@/screens/building_view.js";
+import { createInterior } from "@JS@/screens/building_view-interior.js";
 import { NORTHWIND_WORLD } from "@DEMO@/screen-building_view-data.js";
 const paint = () => ({ w: 4, h: 4, data: new Uint8ClampedArray(64) });
 const clone = (o) => JSON.parse(JSON.stringify(o));
-const w = createBuildingWorld({ layout: "desk", paint, clock: { raf, caf, now: () => T, reduced: () => false } });
+const w = createInterior({ layout: "desk", paint, clock: { raf, caf, now: () => T, reduced: () => false } });
 let attached = false;
 Object.defineProperty(w.el, "isConnected", { get: () => attached });
 w.set(clone(NORTHWIND_WORLD));          // set before the frame is attached to the page (the first load)
@@ -345,7 +345,7 @@ for (let i = 0; i < 10; i++) tick(40);
 out.running = w.stage.stats().running;
 out.rendersAfter = w.stage.stats().renders - before;
 // a host that never comes sleeps after the wait, and a read of the view wakes it again
-const g = createBuildingWorld({ layout: "desk", paint, clock: { raf, caf, now: () => T, reduced: () => false } });
+const g = createInterior({ layout: "desk", paint, clock: { raf, caf, now: () => T, reduced: () => false } });
 Object.defineProperty(g.el, "isConnected", { get: () => false });
 g.set(clone(NORTHWIND_WORLD));
 for (let i = 0; i < 400; i++) tick(40);
