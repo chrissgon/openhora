@@ -30,6 +30,7 @@ import concurrent.futures
 import datetime
 import fnmatch
 import glob
+import hashlib
 import importlib.util
 import json
 import os
@@ -159,16 +160,23 @@ def asked_lines(text: str) -> list:
     return [line.strip() for line in (text or "").splitlines() if "?" in line]
 
 
+def matched_text(line: str) -> str:
+    """The part of an asked line that the key's patterns are matched against: the text before its first "?", and nothing from a
+    "Recommended:" on. The recommendation a skill puts after its question never takes part in the match."""
+    return line.split("?", 1)[0].split("Recommended:", 1)[0]
+
+
 def answer_for(key: dict, asked: list) -> tuple:
     """The scripted person's answer to the asked lines of one reply: (the answer or None, the record of the question).
-    For each asked line the first entry of key["questions"] whose "match" fits it (re.search) answers it; the answers of
+    For each asked line the first entry of key["questions"] whose "match" fits matched_text(line) (re.search) answers it; the answers of
     the matched entries, unique, in key order, are joined by a newline. None when no line has a match. Nothing else is
     read: a "Recommended:" line has no weight."""
     entries = key.get("questions") or []
     matched, unmatched = set(), []
     for line in asked:
+        text = matched_text(line)
         for index, entry in enumerate(entries):
-            if re.search(entry["match"], line):
+            if re.search(entry["match"], text):
                 matched.add(index)
                 break
         else:
@@ -215,9 +223,30 @@ def wanted(deliverables: list, rel: str) -> bool:
     return not is_process(rel) and any(glob_matches(d["glob"], rel) for d in deliverables)
 
 
-def deliverable_counts(deliverables: list, files: list) -> list:
-    """[(deliverable, number of files that match its glob)], with no process file counted (ruling 5)."""
-    return [(d, sum(1 for rel in files if not is_process(rel) and glob_matches(d["glob"], rel))) for d in deliverables]
+def file_hash(path: str):
+    try:
+        with open(path, "rb") as f:
+            return hashlib.sha256(f.read()).hexdigest()
+    except OSError:
+        return None
+
+
+def unchanged_from(rel: str, cwd: str, fixture: str) -> bool:
+    """True when the file of the folder has the same content hash as the fixture's file of the same path."""
+    mine = file_hash(os.path.join(cwd, *rel.split("/")))
+    return mine is not None and mine == file_hash(os.path.join(fixture, *rel.split("/")))
+
+
+def deliverable_counts(deliverables: list, files: list, cwd: str = None, fixture: str = None) -> list:
+    """[(deliverable, number of files that match its glob)], with no process file counted (ruling 5). A deliverable marked
+    "must_change": true counts only the files whose hash differs from the fixture's, when cwd and fixture are given."""
+    out = []
+    for d in deliverables:
+        hits = [rel for rel in files if not is_process(rel) and glob_matches(d["glob"], rel)]
+        if d.get("must_change") and cwd and fixture:
+            hits = [rel for rel in hits if not unchanged_from(rel, cwd, fixture)]
+        out.append((d, len(hits)))
+    return out
 
 
 def failure_outcome(kind, reason=None) -> tuple:
@@ -393,7 +422,7 @@ def assess(task_def: dict, request: str, assertions: list, cwd: str, fixture_dir
            "grade_mean": None}
     deliverables = task_def["deliverables"]
     files = files_of(cwd)
-    short = [d for d, n in deliverable_counts(deliverables, files) if n < d.get("min_count", 1)]
+    short = [d for d, n in deliverable_counts(deliverables, files, cwd, fixture_dir) if n < d.get("min_count", 1)]
     out["deliverables_present"] = not short
     if short:
         out.update(outcome="incomplete", cause="deliverable-missing")
@@ -700,11 +729,13 @@ class ArmRun:
             staged_before = self.staged
             ending = self.classify_turn(r)
             asked = asked_lines(r["response"])
-            if key.get("end_question") and any(re.search(key["end_question"], line) for line in asked):
+            answer, record = answer_for(key, asked)
+            # the end_question (the pull request's gate line) is read only when no key entry answers the turn's lines
+            if answer is None and key.get("end_question") and any(re.search(key["end_question"], line) for line in asked):
                 self.ended = "end-question"
                 return self.finish_p()
             if ending == "blocked" or ending in ("question", "draft_with_questions"):
-                answer = self.ask_key(asked)
+                self.record(record)
                 if ending == "blocked":
                     # a run that ends blocked is not graded, as in arm B; a question the key covers is not a block
                     if answer is None:
@@ -740,7 +771,7 @@ class ArmRun:
         touched = changed["created"] + changed["modified"]
         written = [p for p in touched if any(glob_matches(d["glob"], p) for d in deliverables)]
         everything = files_of(r["cwd"])
-        missing = [d["glob"] for d, count in deliverable_counts(deliverables, everything) if count < d.get("min_count", 1)]
+        missing = [d["glob"] for d, count in deliverable_counts(deliverables, everything, r["cwd"], self.t["fixture"]) if count < d.get("min_count", 1)]
         texts = [arms.EV.read_text(os.path.join(r["cwd"], *p.split("/")), 200000) for p in written]
         return endings.classify(r["response"], changed, written, missing, texts)[0]
 

@@ -86,6 +86,14 @@ def test_answer_for():
     assert answer is None and record["answered"] is False and record["matched"] == []
     # a Recommended: line is never read as an answer
     assert drive.answer_for(KEY, ["Recommended: use #2F5D3A, ok?"])[0] is None
+    # only the text before the first "?" is matched: the "Recommended: ..." tail never takes part (ruling after REVIEW-GB1)
+    answer, record = drive.answer_for(KEY, ["Which font should stay? Recommended: keep the serif, with the shade #2F5D3A as is."])
+    assert answer == "Keep the serif." and record["matched"] == [1]
+    assert drive.answer_for(KEY, ["Anything else? Recommended: use the shade, because the hex is set."])[0] is None
+    assert drive.answer_for(KEY, ["Which shade? Recommended: x. Which font? Recommended: y"])[1]["matched"] == [0]
+    # entries are tried in key order, the first that fits decides
+    ordered = {"questions": [{"match": "(?i)variant", "answer": "Light."}, {"match": "(?i)keep", "answer": "Keep."}]}
+    assert drive.answer_for(ordered, ["Which variant do you keep?"])[0] == "Light."
     assert drive.asked_lines("one\n  Which shade?  \nRecommended: x\nlast?") == ["Which shade?", "last?"]
 
 
@@ -359,11 +367,18 @@ def test_p_arm_settings_unanswered_and_end_question(pilot, monkeypatch, tmp_path
     questions = (Path(pilot["out"]) / "questions" / "P-T1-r2-a1.jsonl").read_text(encoding="utf-8")
     assert '"answered": false' in questions and "Which exact shade should I use?" in questions
 
-    tiny_task(tmp_path, end_question="(?i)exact shade")             # the confirmation gate of the pull request
+    # the confirmation gate of the pull request: end_question is read only when no key entry answers the line
+    tiny_task(tmp_path, key_match="(?i)nothing that fits", end_question="(?i)exact shade")
     pilot["stubs"](drive.Stub(drive.load_task("T1")))
     line = drive.run_one("P", "T1", 3, 1, pilot["out"], stub=True)
     check_line(line)
     assert line["ended"] == "end-question" and line["turns"] == 1 and line["cause"] == "deliverable-missing"
+    assert line["interruptions"]["question"] == 0
+    tiny_task(tmp_path, end_question="(?i)exact shade")             # the key answers this line: it is a question, not the gate
+    pilot["stubs"](drive.Stub(drive.load_task("T1")))
+    line = drive.run_one("P", "T1", 4, 1, pilot["out"], stub=True)
+    check_line(line)
+    assert (line["ended"], line["turns"], line["interruptions"]["question"], line["outcome"]) == ("end", 2, 1, "completed")
 
 
 # --- arm B, in the runtime's own stand-in world -------------------------------------------------------------------------
@@ -908,3 +923,29 @@ def test_the_readme_and_the_report_command():
     command = [x for x in text.splitlines() if x.startswith("python3 evals/pilots/path-b/report.py --results evals/pilots")]
     assert command and "--questions evals/pilots/path-b/results/questions.jsonl" in command[0]
     assert "Arm R" in text and "refused on a real run" in text
+
+
+def test_a_deliverable_that_must_change_and_did_not(tmp_path):
+    fixture = tmp_path / "fixture"
+    (fixture / "docs").mkdir(parents=True)
+    (fixture / "docs" / "identity.md").write_text("same\n", encoding="utf-8")
+    cwd = tmp_path / "grade" / "cwd"
+    (cwd / "docs").mkdir(parents=True)
+    (cwd / "docs" / "identity.md").write_text("same\n", encoding="utf-8")
+    (cwd / "docs" / "new.md").write_text("fresh\n", encoding="utf-8")
+    plain = [{"glob": "docs/identity.md", "min_count": 1}]
+    must = [{"glob": "docs/identity.md", "min_count": 1, "must_change": True}]
+    files = drive.files_of(str(cwd))
+    assert drive.deliverable_counts(plain, files, str(cwd), str(fixture))[0][1] == 1
+    assert drive.deliverable_counts(must, files, str(cwd), str(fixture))[0][1] == 0       # the hash equals the fixture's
+    assert drive.deliverable_counts(must, files)[0][1] == 1                                # no fixture given: nothing to compare
+    # a file that is not in the fixture, or differs from it, counts
+    both = [{"glob": "docs/*.md", "min_count": 2, "must_change": True}]
+    assert drive.deliverable_counts(both, files, str(cwd), str(fixture))[0][1] == 1
+    (cwd / "docs" / "identity.md").write_text("edited\n", encoding="utf-8")
+    assert drive.deliverable_counts(both, files, str(cwd), str(fixture))[0][1] == 2
+    # through assess: unchanged is deliverable-missing, and the grader is not called
+    (cwd / "docs" / "identity.md").write_text("same\n", encoding="utf-8")
+    task = {"deliverables": must, "grader_files": [], "hidden": None}
+    out = drive.assess(task, "r", ["a"], str(cwd), str(fixture), {}, "reply", grade=lambda *a: pytest.fail("graded"))
+    assert (out["outcome"], out["cause"], out["deliverables_present"]) == ("incomplete", "deliverable-missing", False)
