@@ -1,7 +1,7 @@
 """A stand-in for Google Calendar on 127.0.0.1, for the tests of the calendar writer (package W1): the token endpoint, the calendar list, and the events of one
 calendar (get, list by a private property, insert, patch with `If-Match`, delete, and the instances of a series: CB-6). It keeps its events in memory, gives each a version (the etag) that moves with
 every change, and RECORDS every request (method, path, query, headers that matter, body) so that a test can assert the exact list. A method or a path the writer
-should never send is answered 405 and recorded too, and `unexpected()` lists it.
+should never send is answered 405 and recorded too, and `unexpected()` lists it. A read of one event answers only the fields its `fields` parameter names, as Google does.
 
   fake = FakeGoogleCalendar()                 # starts on a free loopback port in a daemon thread; fake.close() stops it
   fake.record_json(**over)                    # a GOOGLE_ACCOUNT_TOKEN value this fake accepts
@@ -11,6 +11,8 @@ should never send is answered 405 and recorded too, and `unexpected()` lists it.
   fake.refuse_next = (status, reason)         # the next write is answered with that status and changes nothing
   fake.redirect_next = True                   # the next write is answered 307 to another address
   fake.fail_get_next = 500                    # the next read is answered with that status
+  fake.answer_get_next = b'{}'                # the next read is answered 200 with exactly these bytes
+  fake.after_get_once = hook                  # hook() runs after the next read is answered from the events as they were
   fake.refresh_scope                          # what a refresh says the token carries (default: the platform's set)
 
 Every value is a stand-in made up for the tests; none is a credential.
@@ -19,6 +21,7 @@ from __future__ import annotations
 
 import datetime
 import json
+import re
 import threading
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -40,6 +43,14 @@ PLATFORM_SET = (GMAIL_MODIFY, CALENDAR_EVENTS, CALENDAR_LIST, DRIVE)
 EVENTS_PREFIX = f"/calendar/v3/calendars/{urllib.parse.quote(CALENDAR, safe='')}/events"
 
 
+def only_fields(item, query):
+    """What Google answers to `fields`: only the top-level fields named there (what is named inside parentheses is not cut further here)."""
+    if "fields" not in query:
+        return item
+    named = {part.split("(")[0] for part in re.split(r",(?![^()]*\))", query["fields"])}
+    return {k: v for k, v in item.items() if k in named}
+
+
 class FakeGoogleCalendar:
     def __init__(self):
         self.requests: list = []
@@ -52,6 +63,8 @@ class FakeGoogleCalendar:
         self.refuse_next = None
         self.redirect_next = False
         self.fail_get_next = None
+        self.answer_get_next = None      # bytes: the next read is answered 200 with exactly these
+        self.after_get_once = None       # a function run after the next read is answered from the events as they were, before the writer can send anything
         owner = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -91,7 +104,14 @@ class FakeGoogleCalendar:
                 if self.command == "GET" and owner.fail_get_next:
                     status, owner.fail_get_next = owner.fail_get_next, None
                     return self._send(status, {"error": {"code": status, "message": "stand-in failure"}})
+                if self.command == "GET" and owner.answer_get_next is not None:
+                    given, owner.answer_get_next = owner.answer_get_next, None
+                    return self._send(200, given)
                 status, answer, headers, apply = owner.api(entry)
+                if self.command == "GET" and owner.after_get_once:
+                    answer = json.loads(json.dumps(answer))      # the answer is the event before the hook changes it
+                    hook, owner.after_get_once = owner.after_get_once, None
+                    hook()
                 if status == 405:
                     return self._send(405, answer)
                 if self.command != "GET" and owner.lose_answer_once and apply:
@@ -185,8 +205,8 @@ class FakeGoogleCalendar:
             item = self.events.get(event_id)
             if method == "GET":
                 if event_id in self.removed:
-                    return 200, dict(self.removed[event_id], status="cancelled"), {}, None
-                return (200, item, {}, None) if item else (404, {"error": {"code": 404, "message": "Not Found"}}, {}, None)
+                    return 200, only_fields(dict(self.removed[event_id], status="cancelled"), query), {}, None
+                return (200, only_fields(item, query), {}, None) if item else (404, {"error": {"code": 404, "message": "Not Found"}}, {}, None)
             if item is None:
                 return 404, {"error": {"code": 404, "message": "Not Found"}}, {}, None
             if entry["if_match"] != item["etag"]:
