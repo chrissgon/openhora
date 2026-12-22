@@ -938,7 +938,7 @@ def test_a_call_that_overruns_stops_every_later_call(pick_only, monkeypatch, tmp
     data = json.loads((out / "picks" / "spent.json").read_text(encoding="utf-8"))
     assert data["overrun"] is True and data["reserved"] == 0 and data["spent"] == 0.27
     assert data["spent"] <= 1.00 + 3 * (0.09 - 0.05) + 1e-9
-    assert "Error: the pick-only spend cap of 1.00 USD is reached (0.27 USD spent)" in capsys.readouterr().err
+    assert "no further call was started (0.27 USD spent)" in capsys.readouterr().err
     # one job: the first overrun is the only call
     out2 = tmp_path / "overrun-1"
     made.clear()
@@ -950,7 +950,7 @@ def test_an_overrun_on_the_last_call_still_ends_with_the_cap_exit(pick_only, mon
     overrunning(monkeypatch, 0.30, reservation=0.05)
     out = tmp_path / "late"
     assert drive.main(["--pick-only", "--stub", "--tasks", "T1", "--runs", "1", "--max-usd", "0.20", "--out", str(out)]) == 4
-    assert "pick-only spend cap of 0.20 USD is reached (0.30 USD spent)" in capsys.readouterr().err
+    assert "no further call was started (0.30 USD spent)" in capsys.readouterr().err
 
 
 def test_the_ledger_refuses_after_an_overrun(tmp_path):
@@ -975,3 +975,34 @@ def test_an_unexpected_error_cancels_the_queued_picks(pick_only, monkeypatch, tm
     assert len(made) == 1
     err = capsys.readouterr().err
     assert "a pick-only job failed" in err and "the adapter wrapper broke" in err
+
+
+def test_an_overrun_under_the_cap_has_its_own_message_and_exit(pick_only, monkeypatch, tmp_path, capsys):
+    """n1: one call over its reservation, total far under the cap: exit 4 and the overrun message, not the cap message."""
+    overrunning(monkeypatch, 0.09)
+    assert drive.main(["--pick-only", "--stub", "--tasks", "T1", "--runs", "1", "--jobs", "1", "--out", str(tmp_path / "o")]) == 4
+    err = capsys.readouterr().err
+    assert "a pick call cost more than its 0.05 USD cap; no further call was started (0.09 USD spent)" in err
+    assert "spend cap" not in err
+
+
+def test_the_cap_message_is_only_for_a_cap_that_is_reached(pick_only, monkeypatch, tmp_path, capsys):
+    monkeypatch.setattr(drive, "PICK_ONLY_CALL_USD", 0.40)
+    monkeypatch.setattr(drive.Tally, "guard_cost", lambda self: 0.40)
+    assert drive.main(["--pick-only", "--stub", "--tasks", "T1", "--runs", "4", "--jobs", "1", "--max-usd", "1.00",
+                       "--out", str(tmp_path / "o")]) == 4
+    err = capsys.readouterr().err
+    assert "pick-only spend cap of 1.00 USD is reached (0.80 USD spent)" in err and "cost more than" not in err
+
+
+def test_spent_before_starts_the_ledger(pick_only, monkeypatch, tmp_path, capsys):
+    """n2: an earlier run's spend counts toward --max-usd; a bad value is refused."""
+    monkeypatch.setattr(drive, "PICK_ONLY_CALL_USD", 0.40)
+    monkeypatch.setattr(drive.Tally, "guard_cost", lambda self: 0.40)
+    out = tmp_path / "again"
+    assert drive.main(["--pick-only", "--stub", "--tasks", "T1", "--runs", "4", "--jobs", "1", "--max-usd", "1.00",
+                       "--spent-before", "0.50", "--out", str(out)]) == 4
+    assert json.loads((out / "picks" / "spent.json").read_text(encoding="utf-8")) == {"spent": 0.9, "reserved": 0.0}
+    for bad in ("-0.1", "1.5", "nan", "inf"):
+        assert drive.main(["--pick-only", "--stub", "--tasks", "T1", "--max-usd", "1.00", "--spent-before", bad,
+                           "--out", str(tmp_path / ("bad" + bad))]) == 2

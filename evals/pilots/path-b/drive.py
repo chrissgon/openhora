@@ -8,7 +8,7 @@ from its published results commit 357b218e, never by an option; 3ad0848f was onl
 Usage:
   python3 evals/pilots/path-b/drive.py --out <abs dir> [--arms B,P] [--tasks T1,T2,T3,T4,T5] [--runs 3] [--jobs 3]
                                        [--max-infra 2] [--stub] [--resume]
-  python3 evals/pilots/path-b/drive.py --pick-only --out <abs dir> [--tasks ...] [--runs 3] [--jobs 3] [--max-usd 1.00] [--stub]
+  python3 evals/pilots/path-b/drive.py --pick-only --out <abs dir> [--tasks ...] [--runs 3] [--jobs 3] [--max-usd 1.00] [--spent-before 0] [--stub]
   python3 evals/pilots/path-b/drive.py --preflight
   python3 evals/pilots/path-b/drive.py --one <ARM>:<TASK>:<RUN>:<ATTEMPT> --out <abs dir> [--stub]   (internal: one child)
 
@@ -1300,11 +1300,15 @@ class SpendLedger:
     reservation marks an overrun in the file, and from then on every reservation is refused: no new call starts, so the total can
     pass the cap only by the overrun of the calls already in flight."""
 
-    def __init__(self, folder: str, max_usd: float):
+    def __init__(self, folder: str, max_usd: float, spent_before: float = 0.0):
         os.makedirs(folder, exist_ok=True)
         self.path = os.path.join(folder, "spent.json")
         self.lock = os.path.join(folder, "spent.lock")
         self.max_usd = max_usd
+        if spent_before > 0:                        # what an earlier, interrupted rehearsal spent: the bound counts it too
+            with self.locked():
+                if not os.path.exists(self.path):
+                    self._write({"spent": spent_before, "reserved": 0.0})
 
     @contextlib.contextmanager
     def locked(self):
@@ -1434,7 +1438,7 @@ def pick_only_command(args, stub: bool) -> int:
         preflight(args.tasks, need_rule=False)
     folder = os.path.join(args.out, "picks")
     os.makedirs(folder, exist_ok=True)
-    ledger = SpendLedger(folder, args.max_usd)
+    ledger = SpendLedger(folder, args.max_usd, args.spent_before)
     saved = arms.pick_call
     if stub and saved is REAL_PICK_CALL:
         arms.pick_call = stub_pick_dispatch         # restored below: this process may go on to run other things (the tests do)
@@ -1472,6 +1476,10 @@ def pick_only_command(args, stub: bool) -> int:
         print("Error: a pick-only job failed and the queued picks were not run: " + errors[0], file=sys.stderr)
         return EXIT_CAP
     snapshot = ledger.snapshot()
+    if snapshot.get("overrun"):
+        print("Error: a pick call cost more than its %.2f USD cap; no further call was started (%.2f USD spent)"
+              % (PICK_ONLY_CALL_USD, snapshot["spent"]), file=sys.stderr)
+        return EXIT_CAP
     if stop.is_set() or snapshot["spent"] > args.max_usd + 1e-9:
         print("Error: the pick-only spend cap of %.2f USD is reached (%.2f USD spent)" % (args.max_usd, snapshot["spent"]),
               file=sys.stderr)
@@ -1872,6 +1880,8 @@ def main(argv=None) -> int:
             raise Refusal("--runs and --jobs are at least 1 and --max-infra at least 0")
         if not math.isfinite(args.max_usd) or args.max_usd <= 0:
             raise Refusal("--max-usd is a positive, finite number of dollars")
+        if args.pick_only and not 0 <= args.spent_before <= args.max_usd:
+            raise Refusal("--spent-before is at least 0 and at most --max-usd")
         if args.preflight:
             commit = preflight()
             print(f"preflight passed on {commit}")
