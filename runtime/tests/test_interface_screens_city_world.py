@@ -1262,3 +1262,83 @@ def test_only_the_interior_rule_reads_the_fade_properties():
     """CITY-LOOK Z9: no rule other than `.wb-scr-03-world.is-interior` reads --wb-int-a and --wb-int-s."""
     readers = [m.group(1).strip() for m in re.finditer(r"([^{}]+)\{[^}]*var\(--wb-int-[as][,)][^}]*\}", SCREENS_CSS)]
     assert readers == [".wb-scr-03-world.is-interior"], readers
+
+
+def _rules_of(css: str) -> list[tuple[list[list[str]], dict]]:
+    """The one-line rules of a stylesheet whose selectors are classes only, joined by ` > `: [(selector as a list of compounds, each a list of classes), declarations]."""
+    found = []
+    for sel_list, body in re.findall(r"(?m)^([^{}@/\n]+?) \{ (.*) \}$", css):
+        decls = {k.strip(): v.strip() for k, v in (d.split(":", 1) for d in body.split(";") if d.strip())}
+        for sel in sel_list.split(","):
+            parts = [p for p in sel.strip().split(" > ")]
+            if all(re.fullmatch(r"(\.[\w-]+)+", p) for p in parts):
+                found.append(([p[1:].split(".") for p in parts], decls))
+    return found
+
+
+def _paint_key(chain: list[dict], rules) -> list[tuple]:
+    """Where an element paints in the stacking context of the camera's layer (CSS 2.1 appendix E, for positioned elements): one (z-index, tree order) for each
+    stacking context on its way down, and its own last. An element forms one with a z-index that is not auto, `isolation: isolate`, an opacity under 1, or a
+    `scale` or `translate`; a positioned element with z-index auto that forms none lets its descendants take part in the context above it. Every element of the
+    chain is positioned (the stylesheet's rules for the city's layers are all absolute)."""
+    key = []
+    for i, el in enumerate(chain):
+        decls = {}
+        for compounds, d in rules:
+            # match from the element up through its parents, one compound a level (` > ` only)
+            if len(compounds) > i + 1:
+                continue
+            if all(set(compounds[-1 - j]) <= set(chain[i - j]["cls"]) for j in range(len(compounds))):
+                decls.update(d)
+        z = el["z"] if el["z"] is not None else decls.get("z-index", "auto")
+        forms = z != "auto" or decls.get("isolation") == "isolate" or "scale" in decls or "translate" in decls or (re.fullmatch(r"0?\.\d+", decls.get("opacity", "")) is not None)
+        if forms or i == len(chain) - 1:
+            key.append((0 if z == "auto" else int(z), tuple(el["path"])))
+    return key
+
+
+def _above(a: list[tuple], b: list[tuple]) -> bool:
+    """Whether the element of key `a` paints over the element of key `b`: at the first stacking context where their ways part, the higher z-index, then the later in tree order."""
+    for x, y in zip(a, b):
+        if x[1] == y[1]:
+            continue
+        return x > y
+    return len(a) > len(b)
+
+
+@needs_node
+def test_the_routes_building_shows_its_interior_over_the_ground_at_the_boxs_size_and_level(tmp_path):
+    """The building route (#/p/<id>) at rest on the desk: the interior is placed at the box's level, its art is the box's size, and nothing of the ground paints over
+    it. The ground's tiles carry a z-index (a painted tile over an unpainted one, finer over coarser, CITY-LOOK Z4); the ground is a stacking context of its own, so
+    that z-index never lifts a tile over a building's container (the regression of CL-P1: the lot showed only grass)."""
+    out = node(tmp_path, RIG + r"""
+let PID = null;
+const { world, model } = await make("s3-c-world", { hooks: { project: () => PID } });
+PID = Object.keys(model.interiors)[0];
+await run(60, 16, 3);
+const cam = world.el.children.find((c) => c.attrs.class === "wb-scr-03-cam");
+const px = (el, k) => parseFloat(el.style.props[k]);
+/** the chain from the camera's layer (excluded) down to an element: its classes, its inline z-index and its tree order (the index of each element in its parent) */
+const chainOf = (el) => { const out = []; for (let e = el; e && e !== cam; e = e.parentElement) out.unshift({ cls: String(e.attrs.class || "").split(" ").filter(Boolean), z: e.style.props["z-index"] ?? null, idx: e.parentElement.children.indexOf(e) }); let path = []; return out.map((x) => { path = [...path, x.idx]; return { cls: x.cls, z: x.z, path }; }); };
+const box = all(world.el, ".wb-scr-02-bld").find((b) => b.getAttribute("data-project") === PID);
+const at = { x: px(box, "left") + px(box, "width") / 2, y: px(box, "top") + px(box, "height") / 2 };
+const covers = (el) => px(el, "left") <= at.x && at.x < px(el, "left") + px(el, "width") && px(el, "top") <= at.y && at.y < px(el, "top") + px(el, "height");
+const tiles = all(cam, ".wb-scr-02-tile").filter((t) => t.children.length && covers(t));
+const int = box.querySelector(".wb-scr-02-int");
+const art = int.querySelector(".wb-blk-art");
+const s = world.stats();
+console.log(JSON.stringify({
+  p: s.p, placed: Number(box.getAttribute("data-placed")), boxW: px(box, "width"), intW: px(box, "--wb-int-w"), hidden: int.hidden, a: Number(int.style.props["--wb-int-a"]),
+  artCls: String(art.attrs.class).split(" "), artW: Number(art.getAttribute("width")),
+  tiles: tiles.map(chainOf), interior: chainOf(int),
+}));
+""")
+    assert out["p"] == 1 and out["placed"] == 1, "the building route rests at level 1 on the desk"
+    assert out["hidden"] is False and out["a"] == 1, "the interior is shown, opaque"
+    assert out["intW"] == out["boxW"], "the interior's box is the building box"
+    assert f"is-x{out['p']}" in out["artCls"] and out["artW"] * out["p"] == out["boxW"], "its art is shown at the box's level and fills the box (at level 3 it would be three times as wide)"
+    assert out["tiles"], "a painted ground tile lies under the lot's centre (else the check below proves nothing)"
+    rules = _rules_of(SCREENS_CSS)
+    interior = _paint_key(out["interior"], rules)
+    for tile in out["tiles"]:
+        assert _above(interior, _paint_key(tile, rules)), f"the interior paints over the ground tile {tile[-1]}"

@@ -604,7 +604,8 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
     if (t && canvas && t.canvas !== canvas) {
       t.canvas = canvas;
       t.el.replaceChildren(canvas);
-      // a painted tile stands over an unpainted one and over the previous level's, finer over coarser
+      // a painted tile stands over an unpainted one and over the previous level's, finer over coarser; the ground layer is a stacking context of its own (its rule's
+      // `isolation: isolate`), so this z-index orders the tiles among themselves and never lifts one over the light tiles or a building's container
       t.el.style.setProperty("z-index", String(2 + Math.max(0, 5 + Math.round(Math.log2(t.m)))));
     }
   }
