@@ -373,12 +373,18 @@ const create = document.createElement;
 document.createElement = (tag) => { const n = create(tag); if (tag === "canvas") n.getContext = () => null; return n; };
 const blank = mount(put(`#/p/${A}`));
 blank.update(put(`#/p/${A}`));
+const city = mount(put("#/city"));
+city.update(put("#/city"));
 document.createElement = create;
-console.log(JSON.stringify({ empty, blank: { state: blank.el.attrs["data-state"], place: text(blank.el, ".wb-scr-03-state") } }));
+console.log(JSON.stringify({ empty, blank: { state: blank.el.attrs["data-state"], place: text(blank.el, ".wb-scr-03-state") }, city: text(city.el, ".wb-scr-03-state") }));
 """, pre="STATES[`${A}|agents`] = answered(REC);".replace("REC", reception))
     assert out["empty"]["screen"] == "empty" and "This project has no area agents in its configuration." in out["empty"]["state"], "the focused building with no area agent: its sentence"
-    assert out["blank"]["state"] == "no-canvas" and all(p["name"] in out["blank"]["place"] for p in PROJECTS["projects"]), \
-        "the canvas refused at a building route: the twin list in full, every project (7.5)"
+    place = out["blank"]["place"]
+    assert out["blank"]["state"] == "no-canvas" and "Every agent is listed below." in place, "the canvas refused at a building route"
+    for agent in AGENTS["agents"]:
+        assert ("Reception" if agent["name"] == "planning" else agent["name"]) in place, f"the focused building's twin lists {agent['name']}"
+    assert "Other projects" in place and place.index("Other projects") > place.index("ada") and "Second shop" in place, "then the other projects under their own heading (7.5)"
+    assert out["city"] is not None and "Every project is listed below." in out["city"] and "Other projects" not in out["city"], "at the city route the project list alone"
 
 
 @needs_node

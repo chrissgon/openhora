@@ -15,6 +15,7 @@ export const WORLD_WORDS = Object.freeze({
   cityFallback: "This browser cannot draw the city. Every project is listed below.",
   officeFallback: "This browser cannot draw the office. Every agent is listed below.",
   projects: "Projects",
+  otherProjects: "Other projects",
 });
 
 /** The hint of a room's tab and of its board's twin entry: "Open the <room> board". @param {string} room */

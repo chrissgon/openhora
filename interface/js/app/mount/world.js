@@ -39,7 +39,7 @@ import { hasAreaAgent } from "../models/building.js";
 
 /**
  * The browser's own clock in the shape of GET /clock (G-6), for the dress while the service gives none. `approximate` is true: it is the browser's day, not
- * the runtime's. `dpr` is the device pixel ratio the page draws at (the paint service's mip).
+ * the runtime's.
  * @param {Date} [d] the time; the page passes nothing
  * @returns {{ zone: string | null, approximate: boolean, offset_minutes: number, now: string }}
  */
@@ -508,9 +508,15 @@ export function mount(first) {
         });
         world.twinPlace.hidden = !showing;
         const chrome = next.chrome;
+        // the canvas refused at a building: its twin lists the focused building's rooms and agents, and the other projects follow
+        const refusedAt = place === "building" && state === "no-canvas" ? route.project : null;
+        const refusedEntry = refusedAt ? next.projects.find((p) => p.id === refusedAt) : null;
+        const own = refusedAt && refusedEntry ? interiorOf({ entry: refusedEntry, reads: footprint[refusedAt] || null,
+          setting: settingOf(next), seasons: next.prefs.values().seasons !== false, daylight: next.prefs.values().daylight, fallbackClock: browserClock() }) : null;
         screen.set(/** @type {BuildingModel} */ ({
           top: chrome.top, list: chrome.list, follow: chrome.follow, rail: chrome.rail, toasts: place === "city" ? { ...chrome.toasts, items: [] } : chrome.toasts, controls: chrome.controls, panel: next.panel, phone: chrome.phone,
-          state, place, city: { projects: model.projects, ...(model.startCommand ? { startCommand: model.startCommand } : {}) },
+          state, place, ...(own ? { world: own.world } : {}),
+          city: { projects: refusedAt ? model.projects.filter((p) => p.id !== refusedAt) : model.projects, ...(model.startCommand ? { startCommand: model.startCommand } : {}) },
         }));
       }
       world.reframe();

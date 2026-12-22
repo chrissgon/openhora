@@ -441,8 +441,6 @@ function drawStates(frame, handlers) {
   let placed = null;
   /** @type {HTMLElement | null} */
   let fallback = null;
-  /** @type {HTMLElement | null} */
-  let cityFallback = null;
 
   /** @param {HTMLElement | null} part @param {boolean} away */
   const away = (part, away) => { if (part) part.classList.toggle("wb-scr-03-away", away); };
@@ -463,12 +461,15 @@ function drawStates(frame, handlers) {
     const world = model.world;
     // with a place the canvas refused is the whole world's (7.5): the twin lists every project, whichever place the route is at
     const listed = city || Boolean(model.place);
+    // at a building the page promises every agent: the focused building's rooms and agents first, then the other projects under their own heading
+    const withBuilding = listed && !city && Boolean(world);
     if (state === "no-canvas") {
-      if (listed) cityTwin.set({ title: WORLD_WORDS.projects, entries: ((model.city && model.city.projects) || []).map(({ id, name, agents, waiting }) => ({ kind: "project", id, name, agents, waiting })) });
-      else fullTwin.set({ title: world ? world.project : "", entries: world ? twinEntries(world) : [] });
+      if (listed) cityTwin.set({ title: withBuilding ? WORLD_WORDS.otherProjects : WORLD_WORDS.projects, entries: ((model.city && model.city.projects) || []).map(({ id, name, agents, waiting }) => ({ kind: "project", id, name, agents, waiting })) });
+      if (withBuilding) fullTwin.set({ title: world ? world.project : "", entries: world ? twinEntries(world) : [] });
+      else if (!listed) fullTwin.set({ title: world ? world.project : "", entries: world ? twinEntries(world) : [] });
     }
     const command = city && state === "empty" ? (model.city && model.city.startCommand) || "" : "";
-    const sign = `${listed ? "city" : "building"}|${state}|${command}`;
+    const sign = `${withBuilding ? "both" : listed ? "city" : "building"}|${state}|${command}`;
     if (sign === placed) return;
     placed = sign;
     if (state === "empty" && city) {
@@ -477,9 +478,13 @@ function drawStates(frame, handlers) {
     } else if (state === "empty") {
       place.replaceChildren(h("div", { role: "status" }, emptyCard(BUILDING_WORDS.noAreaAgent, { width: 220 })));
     } else if (state === "no-canvas") {
-      if (listed) {
-        if (!cityFallback) cityFallback = canvasFallback("city", cityTwin.el);
-        place.replaceChildren(cityFallback);
+      if (withBuilding) {
+        // made again each time: the city's twin moves between this and the city's fallback
+        const both = canvasFallback("office", fullTwin.el);
+        both.append(cityTwin.el);
+        place.replaceChildren(both);
+      } else if (listed) {
+        place.replaceChildren(canvasFallback("city", cityTwin.el));
       } else {
         if (!fallback) fallback = canvasFallback("office", fullTwin.el);
         place.replaceChildren(fallback);
