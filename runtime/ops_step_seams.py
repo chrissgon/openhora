@@ -16,7 +16,7 @@ module builds those services, once, for the process that runs the task (runtime/
   source_pin       function(source id) -> {"sha256": the converted text of the source's newest version, "page": the source's page as a
                    normalised identifier or None} or None: what a write-back compares the target with
   effect_files     EffectFiles: write and read the effect document of a cycle of a task, by hash (runtime/ops_step_effects.py holds the
-                   folder); the approval and the execution are not here
+                   class and the folder); the approval and the execution are not here
   outbox           OutboxReader: `enabled`, `sender` and `provider` (the project's outbox, and the implementation of the class sender:email it
                    resolves to) and `dry_run(doc, attachments)`: the provider's `send --dry-run` for a document and the bytes of its
                    attachments (what it would send: its headers, its envelope, its text, each attachment's name, size and hash). It reads no
@@ -63,6 +63,10 @@ module builds those services, once, for the process that runs the task (runtime/
   tool_check       ToolCheck (package V7c): `latest()`, the reference fetcher's `pin-latest` (class fetcher:video): one read of the tool's latest release metadata,
                    through the resolver with the minimum environment. It takes no verb and no argument, so it cannot start `pin-raise`, `build`, `fetch` or
                    `measure`; the one verb is a literal of this module, and it downloads nothing and writes no pin
+  script_call      function(args, timeout) (package P9): the verb `run` of the provider of script:project, which runs a staged script in its sandbox, through the
+                   resolver of the project's workbench, with the minimum environment and no secret. It takes no verb, so it cannot start `build` or `reap`
+  deps             function(args, timeout): the same for the verb `deps` alone, which builds the dependencies of a hashed lock file
+  evidence_base    function(): the local evidence folder (limit L22), asked of the sources operations when it is called
 
 So the write to a platform has no function in a step kind's reach: the only code that makes it is runtime/effect_write.py `execute`,
 called from runtime/ops_step_effects.py `approve`. What Python cannot do is stop a module from importing another: that a step kind does
@@ -101,6 +105,7 @@ import mail_refs  # noqa: E402
 import mailbox_document  # noqa: E402
 import ops_core as core  # noqa: E402
 import ops_reminders  # noqa: E402
+import ops_sources  # noqa: E402
 import ops_step_effects  # noqa: E402
 import phrases  # noqa: E402
 import project_config  # noqa: E402
@@ -114,6 +119,8 @@ import attachments  # noqa: E402
 import ops_step_posts, ops_step_week, ops_step_decision, ops_step_handover, handover_record  # noqa: E401, E402
 
 READ_VERBS = ("read", "stat", "table-read", "rows-state")      # the only verbs of the documents provider a step kind can reach
+SCRIPT_CLASS = "script:project"
+SCRIPT_CALL_MARGIN = 180                     # seconds beyond the container's limit that the provider's own set-up and clean-up may take
 OUTBOX_CLASS = "sender:email"
 OUTBOX_TIMEOUT = 120
 PUBLISHER_TIMEOUT = 120
@@ -658,32 +665,7 @@ class TasksReader:
             shutil.rmtree(folder, ignore_errors=True)
 
 
-ORIGINAL_SUFFIX = ".orig"      # runtime/effect_topics.py reads the file by this name
-
-
-class EffectFiles:
-    """The effect documents of a write-back, by task and cycle, in the runtime's data folder (0700 at every level, files 0600)."""
-
-    def __init__(self, cfg: dict):
-        self._cfg = cfg
-
-    def write(self, task_id: int, cycle: int, doc: dict, original=None) -> str:
-        """Write the document; returns its sha256, the hash the person approves. `original`: bytes the effect compares the world with later (a topics
-        approval keeps the calendar it read), kept beside the document as `<sha256 of the bytes>.orig`, 0600."""
-        folder = ops_step_effects.make_effect_dir(self._cfg, task_id, cycle)
-        path, digest = effects.write(folder, doc)
-        os.chmod(path, 0o600)
-        if original is not None:
-            name = os.path.join(folder, hashlib.sha256(original).hexdigest() + ORIGINAL_SUFFIX)
-            fd = os.open(name, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
-            with os.fdopen(fd, "wb") as f:
-                f.write(original)
-            os.chmod(name, 0o600)
-        return digest
-
-    def read(self, task_id: int, cycle: int, digest: str) -> dict:
-        """The document, only if its bytes have this hash (effects.EffectError otherwise)."""
-        return effects.read_document(os.path.join(ops_step_effects.effect_dir(self._cfg, task_id, cycle), effects.EFFECT_FILE), digest)
+EffectFiles = ops_step_effects.EffectFiles      # the class lives beside the folder it writes in
 
 
 def source_pin(project: str):
@@ -1184,6 +1166,17 @@ class WeekPosts(ops_step_week.WeekPosts):
         super().__init__(ctx, StepServiceError, task_id)
 
 
+def script_provider(cfg: dict, verb: str):
+    """A function(args, timeout) that calls the one verb `verb` ("run" or "deps", fixed here, so that the caller passes none) of the
+    provider of script:project, through providers/resolve.py of the project's workbench, in a process that has the minimum environment
+    and no secret. Nothing is resolved until it is called; the provider's error is not caught (the kind turns it into its closed word)."""
+    def call(args: list, timeout: int) -> dict:
+        resolver = project_config.resolver(cfg["workbench"])
+        return resolver.call(SCRIPT_CLASS, verb, list(args), root=cfg["workbench"], timeout=timeout + SCRIPT_CALL_MARGIN,
+                             env=resolver.provider_environment(SCRIPT_CLASS, None, ()))
+    return call
+
+
 def services(ctx: dict) -> dict:
     """The services of the Context for the task a process runs: `ctx` is the operations layer's context (ops_core.context)."""
     cfg, root = ctx["cfg"], os.path.dirname(HERE)
@@ -1191,7 +1184,8 @@ def services(ctx: dict) -> dict:
             "outbox": OutboxReader(cfg, root), "publisher": PublisherReader(cfg, root), "render": renderer(root), "calendar_read": CalendarReader(ctx),
             "files_read": FilesReader(cfg, root), "file_grant": FileGrant(cfg), "held_files": HeldFiles(cfg), "file_source": FileSources(cfg), "accounts": AccountTargets(cfg), "account_mail": AccountMailReader(ctx), "mailbox_read": MailboxReader(ctx), "tasks_read": TasksReader(ctx),
             "media_store": MediaStore(ctx), "media_engine": MediaEngine(root, MediaStore(ctx).renderer()), "tool_check": ToolCheck(root),
-            "published_posts": PublishedPosts(cfg, root), "notice": ChatNotice(ctx), "week": WeekPosts(ctx), "design_decision": ops_step_decision.DesignDecisions(ctx, StepServiceError), "handover": ops_step_handover.HandOvers(ctx, StepServiceError)}
+            "published_posts": PublishedPosts(cfg, root), "notice": ChatNotice(ctx), "week": WeekPosts(ctx), "design_decision": ops_step_decision.DesignDecisions(ctx, StepServiceError), "handover": ops_step_handover.HandOvers(ctx, StepServiceError),
+            "script_call": script_provider(cfg, "run"), "deps": script_provider(cfg, "deps"), "evidence_base": lambda: ops_sources._evidence_base()}
 
 
 if __name__ == "__main__":

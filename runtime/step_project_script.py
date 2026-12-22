@@ -72,7 +72,6 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
 import ops_core as core  # noqa: E402  (read as core.<name>)
-import ops_sources  # noqa: E402
 import sources  # noqa: E402
 import steps  # noqa: E402
 
@@ -86,10 +85,8 @@ HOST = re.compile(r"(?=.{1,253}\Z)[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9](
 TOP_LABEL = re.compile(r"[a-z][a-z0-9-]*")
 LOCK_REQUIREMENT = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*==[A-Za-z0-9][A-Za-z0-9._!+-]*")
 LOCK_HASH = re.compile(r"--hash=sha256:[0-9a-f]{64}")
-SCRIPT_CLASS = "script:project"
 SCRIPT_TIMEOUT = 300                       # seconds a script may run (the provider's DEFAULT_TIMEOUT): in code, not in an argument
 DEPS_TIMEOUT = 900                         # seconds a dependency build may take (the provider's BUILD_TIMEOUT)
-CALL_MARGIN = 180                          # seconds beyond the container's limit that the provider's own set-up and clean-up may take
 OUTPUT_NAMES = ("result.md", "result.csv", "result.txt", "info.json")
 OUTPUT_ENTRIES_MAX = 2
 RESULT_KIND = {"result.md": "markdown", "result.txt": "markdown", "result.csv": None}   # None: the normal path (sniffed, converted)
@@ -336,17 +333,13 @@ def vet(project: str, args: dict, protected=lambda path: False) -> None:
 # --- the provider ------------------------------------------------------------------------------------------------------------------------
 
 
-def provider_call(ctx: "steps.Context", cfg: dict, verb: str, args: list, timeout: int) -> dict:
-    """One verb of the provider of script:project, through providers/resolve.py, in a process that has the minimum environment and no
-    secret. `ctx.services["script_call"](verb, args, timeout)` is the seam a test replaces. StepFailure with a closed word."""
-    seam = ctx.services.get("script_call")
+def provider_call(ctx: "steps.Context", service: str, args: list, timeout: int) -> dict:
+    """One call of the provider of script:project, through `ctx.services[service]`: `script_call` (the verb `run`) or `deps` (the verb
+    `deps`), each `(args, timeout)` (runtime/ops_step_seams.py, which runs it in a process that has the minimum environment and no
+    secret). A missing service is an error of the code, never a second way to the provider. StepFailure with a closed word."""
+    call = ctx.services[service]
     try:
-        if seam is not None:
-            out = seam(verb, args, timeout)
-        else:
-            resolver = sources._lazy("workbench_sources_resolve", os.path.join(cfg["workbench"], "providers", "resolve.py"))
-            out = resolver.call(SCRIPT_CLASS, verb, args, root=cfg["workbench"], timeout=timeout + CALL_MARGIN,
-                                env=sources._provider_env(cfg, SCRIPT_CLASS))
+        out = call(args, timeout)
     except steps.StepFailure:
         raise
     except Exception as e:
@@ -393,8 +386,8 @@ def _deps(ctx: "steps.Context", state: dict) -> dict:
     cfg = core.context(ctx.project)["cfg"]
     folder = stage(cfg, Files(None, files.lock), "py")      # only the lock file goes to the provider's staging
     try:
-        done = provider_call(ctx, cfg, "deps", ["--lock", os.path.join(folder, "in", "lock"), "--lock-sha256", ctx.args["lock_sha256"],
-                                                "--timeout", str(DEPS_TIMEOUT)], DEPS_TIMEOUT)
+        done = provider_call(ctx, "deps", ["--lock", os.path.join(folder, "in", "lock"), "--lock-sha256", ctx.args["lock_sha256"],
+                                           "--timeout", str(DEPS_TIMEOUT)], DEPS_TIMEOUT)
     finally:
         shutil.rmtree(folder, ignore_errors=True)
     image = done.get("image")
@@ -432,7 +425,7 @@ def _run(ctx: "steps.Context", state: dict) -> dict:
             call += ["--image", image, "--lock-sha256", args["lock_sha256"]]    # the image must carry the approved lock's hash
         for item in args["destinations"]:
             call += ["--destination", item]
-        done = provider_call(ctx, cfg, "run", call, SCRIPT_TIMEOUT)
+        done = provider_call(ctx, "script_call", call, SCRIPT_TIMEOUT)
         if done.get("signal"):
             raise steps.StepFailure("script_killed", f"signal_{int(done['signal'])}"[:40], "", "the script was ended by a signal (memory, processes or time)")
         if done.get("exit") != 0:
@@ -465,7 +458,7 @@ def _import(ctx: "steps.Context", cctx: dict, args: dict, files: Files, name: st
     if args.get("lock_sha256"):
         produced["lock_sha256"] = args["lock_sha256"]
     try:
-        evidence = ops_sources._evidence_base()      # the local evidence folder (limit L22), asked of the lab by the sources operations
+        evidence = ctx.services["evidence_base"]()      # the local evidence folder (limit L22), asked of the lab by the sources operations
         row = _source_row(cctx, args["source"], args["script"])
         convert = ctx.services.get("convert") or sources.provider_convert(cfg)
         return sources.import_version(

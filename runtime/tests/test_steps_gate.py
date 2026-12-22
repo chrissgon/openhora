@@ -271,7 +271,7 @@ FORBIDDEN_IMPORTS = {"subprocess", "socket", "ssl", "http", "urllib", "requests"
 ALLOWED = {
     "step_ingest.py": {"drop", "ops_core", "ops_sources", "sources", "steps"},
     "step_export.py": {"steps", "workcopy"},
-    "step_project_script.py": {"ops_core", "ops_sources", "sources", "steps"},      # P9: a script's result is a version of a source, imported by the sources module; the provider is reached through it
+    "step_project_script.py": {"ops_core", "sources", "steps"},      # P9: a script's result is a version of a source, imported by the sources module; the provider and the evidence folder come through ctx.services
     "step_write_back.py": {"steps", "write_document"},
     "step_output.py": {"output_document", "steps", "table_data", "write_document"},
     "step_send_email.py": {"mail_refs", "phrases", "send_document", "steps"},      # W2: the message a reply answers (pure) and the sentences of the phrase table
@@ -340,6 +340,58 @@ def test_limit_30_the_documents_service_a_step_kind_is_given_can_only_read_and_s
     assert [v for v, _ in seen] == ["read", "stat", "table-read"]
     files = seam.EffectFiles({"data_dir": "/nowhere"})
     assert {name for name in dir(files) if not name.startswith("_")} == {"write", "read"}, "the effect files are written and read, never executed"
+
+
+# What the kind `project-script` may reach in the sources module: the names it uses to check, stage and import a source, and no other.
+PROJECT_SCRIPT_SOURCES = {"SourcesError", "_make_staging", "_workcopy", "check_id", "collect_outputs", "import_version", "inside",
+                          "provider_convert", "public_row", "register"}
+
+
+def test_the_project_script_kind_reaches_a_closed_set_of_names_of_the_sources_module():
+    import ast
+    tree = ast.parse((st.REPO / "runtime" / "step_project_script.py").read_text(encoding="utf-8"))
+    reached = [n for n in ast.walk(tree) if isinstance(n, ast.Attribute) and isinstance(n.value, ast.Name) and n.value.id == "sources"]
+    names = {n.attr for n in reached}
+    assert names == PROJECT_SCRIPT_SOURCES
+    assert not names & {"_lazy", "_provider_env"}, "the provider is reached through ctx.services, never through the sources module"
+    bases = {id(n.value) for n in reached}
+    bare = [n.lineno for n in ast.walk(tree) if isinstance(n, ast.Name) and n.id == "sources" and id(n) not in bases]
+    assert bare == [], f"`sources` is used other than as `sources.<name>` (an alias, getattr) on lines {bare}"
+    assert not [n for n in ast.walk(tree) if isinstance(n, ast.ImportFrom) and n.module == "sources"], "no `from sources import`"
+    assert not [a for n in ast.walk(tree) if isinstance(n, ast.Import) for a in n.names if a.name == "sources" and a.asname], "no `import sources as`"
+
+
+def test_the_script_services_a_step_kind_is_given_start_one_verb_each_in_the_minimum_environment(tmp_path, monkeypatch):
+    import inspect
+    seam = st.load("ops_step_seams")
+    real = seam.project_config.resolver(str(st.REPO))
+    resolved, seen = [], []
+
+    class Spy:
+        provider_environment = staticmethod(real.provider_environment)
+
+        def call(self, cls, verb, args, **kw):
+            seen.append((cls, verb, args, kw))
+            return {"ok": True}
+
+    monkeypatch.setattr(seam.project_config, "resolver", lambda workbench: resolved.append(workbench) or Spy())
+    monkeypatch.setenv("OPENAI_API_KEY", "planted-" + "a1" * 10)
+    monkeypatch.setenv("NOTION_TOKEN", "planted-" + "b2" * 10)
+    workbench = str(tmp_path / "workbench")          # the checkout the project's configuration names, not the one this code is in
+    cfg = {"workbench": workbench, "project": str(tmp_path), "data_dir": str(tmp_path / "data")}
+    services = seam.services({"cfg": cfg})
+    assert resolved == [] and seen == [], "nothing is resolved when the services are built"
+    for name in ("script_call", "deps"):
+        assert list(inspect.signature(services[name]).parameters) == ["args", "timeout"], f"{name} takes no verb"
+    assert services["script_call"](("--kind", "py"), 300) == {"ok": True} and services["deps"](["--timeout", "900"], 900) == {"ok": True}
+    env = real.provider_environment("script:project", None, ())
+    assert seen == [("script:project", "run", ["--kind", "py"], {"root": workbench, "timeout": 300 + 180, "env": env}),
+                    ("script:project", "deps", ["--timeout", "900"], {"root": workbench, "timeout": 900 + 180, "env": env})]
+    assert resolved == [workbench, workbench]
+    assert "OPENAI_API_KEY" not in env and "NOTION_TOKEN" not in env and "PATH" in env
+    asked = []
+    monkeypatch.setattr(seam.ops_sources, "_evidence_base", lambda: asked.append(1) or "the-evidence-folder")
+    assert services["evidence_base"]() == "the-evidence-folder" and asked == [1], "looked up when it is called"
 
 
 def test_the_source_id_pattern_of_the_write_back_is_the_sources():

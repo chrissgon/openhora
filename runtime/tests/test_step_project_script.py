@@ -12,6 +12,7 @@ import importlib.util
 import json
 import os
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -23,6 +24,7 @@ lab = st.load("lab")
 ops = st.load("ops")
 ops_core = st.load("ops_core")
 ops_steps = st.load("ops_steps")
+ops_step_seams = st.load("ops_step_seams")
 dispatcher = st.load("dispatcher")
 plan = st.load("plan")
 sources = st.load("sources")
@@ -33,7 +35,8 @@ REPO = Path(__file__).resolve().parents[2]
 
 
 @pytest.fixture
-def world(tmp_path, monkeypatch):
+def process_world(tmp_path, monkeypatch):
+    """A project on the real services, so the provider is the stand-in PROCESS: for the tests about the process itself."""
     monkeypatch.setenv("WB_LOCAL_EVIDENCE_DIR", str(tmp_path / "evidence"))
     built = st.build(tmp_path, monkeypatch, lab)
     monkeypatch.setattr(ops_core, "ROOT", str(built["tree"]))
@@ -43,6 +46,13 @@ def world(tmp_path, monkeypatch):
     ops.accept_config(project, ops.project_config.load(project)["sha256"])
     built["path"] = project
     return built
+
+
+@pytest.fixture
+def world(process_world, monkeypatch):
+    """The same, with the stand-in answering in this process in place of the two services that call the provider."""
+    fx.replace(monkeypatch, ops_step_seams, process_world["tree"])
+    return process_world
 
 
 def ctx_of(world):
@@ -378,7 +388,8 @@ def test_what_a_script_does_wrong_is_a_closed_failure_with_no_text_of_the_script
     assert ctx["store"].task_get(ctx["conn"], made["task"])["step_state"]["failure"]["code"] == code
 
 
-def test_the_provider_process_has_the_minimum_environment_and_no_credential_of_this_process(world, monkeypatch):
+def test_the_provider_process_has_the_minimum_environment_and_no_credential_of_this_process(process_world, monkeypatch):
+    world = process_world
     monkeypatch.setenv("OPENAI_API_KEY", "planted-" + "a1" * 10)
     monkeypatch.setenv("NOTION_TOKEN", "planted-" + "b2" * 10)
     monkeypatch.setenv("ANTHROPIC_API_KEY", "planted-" + "c3" * 10)
@@ -412,7 +423,8 @@ def test_the_dispatcher_never_starts_this_kind_on_its_own_and_a_person_starts_it
     assert run(world, made)["ok"] is True                                       # the person's own start runs it
 
 
-def test_a_provider_that_cannot_start_is_a_closed_failure_with_the_word_the_provider_gave(world):
+def test_a_provider_that_cannot_start_is_a_closed_failure_with_the_word_the_provider_gave(process_world):
+    world = process_world
     made = add(world)
     (world["tree"] / "providers" / "script" / "container.py").write_text(
         "import sys\nsys.stderr.write('error: destination_not_public: the declared destinations were refused: refused not_public x.example')\nsys.exit(1)\n")
@@ -423,12 +435,62 @@ def test_a_provider_that_cannot_start_is_a_closed_failure_with_the_word_the_prov
     assert run(world, made)["code"] == "provider_failed"
 
 
-def test_a_project_without_the_provider_folder_fails_cleanly(world):
+def test_a_project_without_the_provider_folder_fails_cleanly(process_world):
+    world = process_world
     made = add(world)
     (world["tree"] / "providers" / "script" / "container.py").unlink()
     (world["tree"] / "providers" / "script").rmdir() if not list((world["tree"] / "providers" / "script").iterdir()) else None
     out = run(world, made)
     assert out["ok"] is False and out["code"] in ("provider_failed", "not_configured")
+
+
+def test_a_run_with_a_lock_file_goes_through_the_provider_process_from_start_to_end(process_world):
+    world = process_world
+    made = add(world, lock="scripts/requirements.lock", lock_text="requests==2.32.3 --hash=sha256:" + "a" * 64 + "\n")
+    out = run(world, made)
+    assert out["ok"] is True and out["steps"] == {"verify": "done", "deps": "done", "run": "done"}
+    assert [c["verb"] for c in calls(world)] == ["deps", "run"]
+    ctx = ctx_of(world)
+    assert ctx["store"].source_latest(ctx["conn"], "report")["version"] == 1
+
+
+class ProviderError(Exception):
+    """An error of a provider call, with the two attributes the kind reads."""
+
+    def __init__(self, reason, kind="failed"):
+        super().__init__("the call failed")
+        self.reason, self.kind = reason, kind
+
+
+@pytest.mark.parametrize("error,code", [
+    (ProviderError("error: destination_not_public: the declared destinations were refused"), "destination_not_public"),
+    (ProviderError("error: something_new: not a word of the list"), "provider_failed"),
+    (ProviderError("Traceback: boom"), "provider_failed"),
+    (ProviderError("stopped", kind="timeout"), "time_limit")])
+def test_an_error_of_the_script_service_is_a_closed_word(error, code):
+    def call(args, timeout):
+        raise error
+
+    with pytest.raises(steps.StepFailure) as refused:
+        kind.provider_call(SimpleNamespace(services={"script_call": call}), "script_call", [], 1)
+    assert (refused.value.code, refused.value.field) == (code, "")
+    assert "python3 providers/script/container.py --check" in refused.value.next
+
+
+def test_an_answer_of_the_script_service_that_is_not_an_object_is_provider_failed():
+    with pytest.raises(steps.StepFailure) as refused:
+        kind.provider_call(SimpleNamespace(services={"deps": lambda args, timeout: ["x"]}), "deps", [], 1)
+    assert refused.value.code == "provider_failed"
+
+
+def test_a_context_without_the_script_service_fails_and_starts_no_process(process_world, monkeypatch):
+    world = process_world
+    made = add(world)
+    real = ops_step_seams.services
+    monkeypatch.setattr(ops_step_seams, "services", lambda ctx: {k: v for k, v in real(ctx).items() if k != "script_call"})
+    out = run(world, made)
+    assert out["ok"] is False and out["failed"] == "run" and out["code"] == "step_output_invalid"      # the engine's word for a KeyError of a kind
+    assert calls(world) == []                                         # the stand-in process is installed, and nothing started it
 
 
 def test_a_flow_task_after_a_project_script_receives_the_source_the_script_makes():
