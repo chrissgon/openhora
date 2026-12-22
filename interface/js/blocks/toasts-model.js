@@ -23,7 +23,7 @@ export const NOTICE_WORDS = Object.freeze({
   notAccepted: "Accept it in the terminal: copy the command and run it there.",
   unreachableTitle: "Service unreachable",
   unreachable: "The service could not be reached. Is it still running?",
-  copy: "Copy command",
+  copy: "Copy",
   dismiss: "Dismiss",
   tryAgain: "Try again",
 });

@@ -87,13 +87,13 @@ export function createCopyField({ command, sentence, name, copy = clipboardCopy,
 }
 
 /**
- * A Copy button with no block around the command (the terminal toast's): `label` is its word, its `title` and accessible description carry the whole
+ * A Copy button with no block around the command (the terminal toast's: the solid theme button, sized by the toast like its other buttons, so it carries no `wb-blk-copy`, whose 28 px and 12 px are the inline field's): `label` is its word, its `title` and accessible description carry the whole
  * command so it can be read before it is pasted; Copied for COPIED_MS, and the line under it (`status`) says when the browser refused the copy.
  * @param {{ command: string, label: string, copy?: Copier, later?: Later }} spec
  * @returns {{ button: HTMLButtonElement, status: HTMLElement, setState: (state: CopyState) => void }}
  */
 export function createCopyButton({ command, label, copy = clipboardCopy, later = setTimeout }) {
-  const button = /** @type {HTMLButtonElement} */ (h("button", { type: "button", class: "pui-btn pui-outline pui-surface wb-blk-copy", title: command, "aria-description": command }));
+  const button = /** @type {HTMLButtonElement} */ (h("button", { type: "button", class: "pui-btn pui-solid pui-theme", title: command, "aria-description": command }));
   const status = h("p", { class: "wb-blk-copy-status", role: "status" });
   /** @param {boolean} copied */
   const draw = (copied) => { if (copied) fill(button, icon("check", 12), "Copied"); else fill(button, label); };

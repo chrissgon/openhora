@@ -307,10 +307,9 @@
 .wb-blk-toast-who .wb-blk-toast-text { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
 .wb-blk-toast-actions { display: flex; justify-content: flex-end; gap: 8px; }
 .wb-blk-toast .pui-btn { height: var(--wb-control-h); box-sizing: border-box; padding: 0 10px; }
-.wb-blk-toast-term { background-color: color-mix(in oklab, var(--pui-error) 12%, var(--wb-raised)); border: 1px solid color-mix(in oklab, var(--pui-error) 45%, var(--wb-raised)); }
 .wb-blk-toast-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .wb-blk-toast-head > .wb-icon { flex: none; color: var(--wb-ink-error); }
-.wb-blk-toast-title { margin: 0; min-width: 0; font-size: 14px; line-height: 1.5; font-weight: 600; overflow-wrap: anywhere; }
+.wb-blk-toast-title { margin: 0; min-width: 0; color: var(--wb-ink-error); font-size: 14px; line-height: 1.5; font-weight: 600; overflow-wrap: anywhere; }
 @keyframes wb-blk-toast-in { to { opacity: 0; translate: 0 8px; } }
 .wb-blk-toast.is-arriving { animation: wb-blk-toast-in 0.2s ease-in reverse; }
 @media (prefers-reduced-motion: reduce) { .wb-blk-toast.is-arriving { animation: none; } }

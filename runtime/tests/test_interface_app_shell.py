@@ -149,7 +149,7 @@ const settle = async () => { for (let i = 0; i < 12; i++) await new Promise((r) 
 const all = (node, sel) => Array.from(node.querySelectorAll(sel));
 const one = (sel) => root.querySelector(sel);
 const text = (sel) => { const n = one(sel); return n ? n.textContent : null; };
-const termText = () => { const t = one(".wb-blk-toast-term"); if (!t) return null; const c = t.querySelector(".wb-blk-copy"); return t.textContent + (c ? " " + c.attrs.title : ""); };
+const termText = () => { const t = one(".wb-blk-toast-term"); if (!t) return null; const c = t.querySelector(".pui-theme"); return t.textContent + (c ? " " + c.attrs.title : ""); };
 """
 
 
@@ -251,7 +251,7 @@ log.lostAgain = toast();
 log.writes = stored.length - before;
 console.log(JSON.stringify(log));
 """)
-    assert "Try again" in out["shown"] and out["tryAgain"] == ["Try again", "Dismiss"], "Try again, then Dismiss"
+    assert "Try again" in out["shown"] and out["tryAgain"] == ["Dismiss", "Try again"], "Try again, then Dismiss"
     assert out["closed"] is None and out["keys"] == ["unreachable"], "a close hides the toast and is kept in the page's memory"
     assert out["stillDown"] is None, "a reload that still cannot reach the service does not bring it back"
     assert out["back"] == {"toast": None, "keys": [], "state": "ready"}, "the service reached: the closed key is forgotten"

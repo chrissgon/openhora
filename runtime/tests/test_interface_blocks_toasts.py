@@ -24,10 +24,9 @@ RULES = [
     ('.wb-blk-toast-who .wb-blk-toast-text', 'flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere;'),
     ('.wb-blk-toast-actions', 'display: flex; justify-content: flex-end; gap: 8px;'),
     ('.wb-blk-toast .pui-btn', 'height: var(--wb-control-h); box-sizing: border-box; padding: 0 10px;'),
-    ('.wb-blk-toast-term', 'background-color: color-mix(in oklab, var(--pui-error) 12%, var(--wb-raised)); border: 1px solid color-mix(in oklab, var(--pui-error) 45%, var(--wb-raised));'),
     ('.wb-blk-toast-head', 'display: flex; align-items: center; gap: 8px; min-width: 0;'),
     ('.wb-blk-toast-head > .wb-icon', 'flex: none; color: var(--wb-ink-error);'),
-    ('.wb-blk-toast-title', 'margin: 0; min-width: 0; font-size: 14px; line-height: 1.5; font-weight: 600; overflow-wrap: anywhere;'),
+    ('.wb-blk-toast-title', 'margin: 0; min-width: 0; color: var(--wb-ink-error); font-size: 14px; line-height: 1.5; font-weight: 600; overflow-wrap: anywhere;'),
 ]
 MOTION = [
     "@keyframes wb-blk-toast-in { to { opacity: 0; translate: 0 8px; } }",
@@ -46,8 +45,8 @@ CAPTIONS = {
     "ub-06/motion": "With motion: rises 8 px and fades in. Reduced motion: appears in place, no movement.",
     "ub-06/part-toast": "Decision toast",
     "ub-06/part-more": '"+N more waiting"',
-    "ub-06/terminal-accept": "Not accepted: the terminal toast alone, the title, the sentence, Copy command and Dismiss",
-    "ub-06/terminal-unreachable": "The service unreachable: the title, the sentence, Try again and Dismiss",
+    "ub-06/terminal-accept": "Not accepted: the terminal toast alone, the title, the sentence, Dismiss and Copy",
+    "ub-06/terminal-unreachable": "The service unreachable: the title, the sentence, Dismiss and Try again",
     "ub-06/terminal-stack": "The terminal toast in the corner with two decision toasts and “+1 more waiting” above it: it takes one of the three places",
     "ub-06/terminal-drawer": "A 380 px drawer open: the terminal toast 16 px left of it, never over it",
     "ub-06/terminal-copied": "Copy pressed: “Copied” with the check for 2 seconds",
@@ -332,14 +331,14 @@ def test_the_gallery_draws_every_state_of_the_board(tmp_path):
         assert all(cells[s]["drawer"] is None for s in STATES if s not in ("ub-06/drawer", "ub-06/terminal-drawer"))
         # the terminal toast: the last child of the stack, the corner's, in the gallery's six states
         assert cells["ub-06/terminal-accept"]["toasts"] == [NOT_ACCEPTED_TITLE] and cells["ub-06/terminal-accept"]["world"] == "wb-gal-tworld is-h500"
-        assert cells["ub-06/terminal-unreachable"]["toasts"] == [UNREACHABLE_TITLE] and cells["ub-06/terminal-unreachable"]["buttons"] == ["Try again", "Dismiss"], "Try again, then Dismiss"
+        assert cells["ub-06/terminal-unreachable"]["toasts"] == [UNREACHABLE_TITLE] and cells["ub-06/terminal-unreachable"]["buttons"] == ["Dismiss", "Try again"], "Dismiss, then Try again"
         assert cells["ub-06/terminal-stack"]["toasts"] == ["+1 more waiting", BRUNO, ADA, NOT_ACCEPTED_TITLE], "the notice takes one of the three places"
         drawn = cells["ub-06/terminal-drawer"]
         assert drawn["shifted"] is True and drawn["drawer"] == "drawer, 380 px" and drawn["toasts"] == [NOT_ACCEPTED_TITLE]
         assert cells["ub-06/part-terminal"]["toasts"] == [NOT_ACCEPTED_TITLE] and cells["ub-06/part-terminal"]["world"] is None
         for state in ("ub-06/terminal-accept", "ub-06/terminal-stack", "ub-06/terminal-drawer", "ub-06/part-terminal"):
-            assert cells[state]["buttons"][-2:] == ["Copy command", "Dismiss"], state + ": Copy command, then Dismiss"
-        assert cells["ub-06/terminal-copied"]["buttons"][-2:] == ["Copied", "Dismiss"], "Copy pressed: Copied"
+            assert cells[state]["buttons"][-2:] == ["Dismiss", "Copy"], state + ": Dismiss, then Copy"
+        assert cells["ub-06/terminal-copied"]["buttons"][-2:] == ["Dismiss", "Copied"], "Copy pressed: Copied"
 
 
 def test_the_gallery_world_is_the_boards_868_px_area():

@@ -113,7 +113,7 @@ function ctxOf(hash, { service = READY, projects = FIX.projects.projects, layout
 const settle = async () => { for (let i = 0; i < 6; i++) await new Promise((r) => setTimeout(r, 0)); };
 const all = (node, sel) => Array.from(node.querySelectorAll(sel));
 const text = (node, sel) => { const n = node.querySelector(sel); return n ? n.textContent : null; };
-const termText = (node) => { const t = node.querySelector(".wb-blk-toast-term"); if (!t) return null; const c = t.querySelector(".wb-blk-copy"); return t.textContent + (c ? " " + c.attrs.title : ""); };
+const termText = (node) => { const t = node.querySelector(".wb-blk-toast-term"); if (!t) return null; const c = t.querySelector(".pui-theme"); return t.textContent + (c ? " " + c.attrs.title : ""); };
 const writes = () => calls.filter((c) => !READ_NAMES.includes(c[0]));
 """
 
