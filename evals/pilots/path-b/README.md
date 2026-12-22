@@ -86,4 +86,6 @@ python3 evals/pilots/path-b/report.py --results evals/pilots/path-b/results/runs
 
 **Exit codes of `drive.py`:** 0 done; 2 a usage error or a refused preflight (the message names what to fix and never holds a value); 4 an arm run failed on infrastructure more than `--max-infra` times (it is run again up to that many times, and is never counted); 5 a child crashed (an arm run that wrote no result line; its last 40 stderr lines are printed). A run that fails in the model's work is a counted result, never an exit code.
 
+The first round's results and report are in `results/round-1/` (`runs.jsonl`, `questions.jsonl`, `report.md`).
+
 The rule is `decide.py` (PILOT-SPEC section 7); `report.py` applies it only when each of B and P has exactly the 15 counted lines of tasks T1 to T5 and runs 1 to 3.
