@@ -87,7 +87,7 @@ uv run --with playwright==1.63.0 python -m playwright install --only-shell chrom
 Regenerate, on the maintainer's Mac only (another machine, system release or browser build changes all 22 files, about 1.5 MB of history):
 
 ```
-git add interface
+git add -N <each new file under interface/>     # the script refuses untracked files there; the pictures and the manifest are not among them
 uv run --with playwright==1.63.0 python3 /absolute/path/to/openhora/scripts/guide_pictures.py --write
 python3 /absolute/path/to/openhora/scripts/guide_pictures.py --check
 python3 /absolute/path/to/openhora/scripts/guide_pictures.py --stale

@@ -55,6 +55,7 @@ FILE_BUDGET = 80 * 1024
 FOLDER_BUDGET = 1536 * 1024
 VERBS = {"click": {"do", "role", "name", "selector", "within"}, "scroll": {"do", "selector"}, "wait": {"do", "selector", "text"}}
 ANCHORS = ("top-left", "right")
+READY_KEYS = ("visible", "text", "present", "selected", "dialog", "code", "rows")
 CENTER_ON = "center-on "
 SKIP_FINGERPRINT = ("interface/guide/", "interface/README.md", "interface/demo/gallery", "interface/demo/screen")
 SKIP_ANY = {"tests", "__pycache__", ".DS_Store"}
@@ -93,6 +94,15 @@ def load_places(path: Path = PLACES) -> list:
                 raise Fault(f"place {pid}: a click needs a role and a name, or a selector")
             if verb in ("scroll", "wait") and not step.get("selector"):
                 raise Fault(f"place {pid}: a {verb} needs a selector")
+        if not isinstance(p["ready"], dict) or not p["ready"]:
+            raise Fault(f"place {pid}: the ready condition is empty")
+        unknown = sorted(set(p["ready"]) - set(READY_KEYS))
+        if unknown:
+            raise Fault(f"place {pid}: the ready keys {unknown} are not in the closed list {list(READY_KEYS)}")
+        if "text" in p["ready"] and "visible" not in p["ready"]:
+            raise Fault(f"place {pid}: ready.text goes with ready.visible")
+        if ("dialog" in p["ready"]) != ("code" in p["ready"]):
+            raise Fault(f"place {pid}: ready.dialog and ready.code go together")
         crop = p["crop"]
         w = crop.get("width")
         if not isinstance(w, int) or w % 16 or not 720 <= w <= 1440:
@@ -371,8 +381,9 @@ READY_JS = """(r) => {
   if (r.dialog) {
     const d = q("dialog.pui-modal[open]").find((el) => el.getAttribute("aria-label") === r.dialog || (el.textContent || "").includes(r.dialog));
     if (!d || !vis(d)) return false;
-    const t = d.textContent || "";
-    if (!/(^|[^A-Z0-9])[A-Z0-9]{6}([^A-Z0-9]|$)/.test(t) || !t.includes(r.code)) return false;
+    const big = d.querySelector(".wb-blk-code-big"), mid = d.querySelector(".wb-blk-code-mid");
+    if (!big || !/^[A-Z0-9]{6}$/.test((big.textContent || "").trim())) return false;
+    if (!mid || (mid.textContent || "").trim() !== r.code) return false;
   }
   if (r.rows) {
     const t = document.querySelector("h2.wb-blk-pl-title");
@@ -418,7 +429,7 @@ def _serve(folder: Path):
     return srv, f"http://127.0.0.1:{srv.server_address[1]}"
 
 
-async def _capture_all(origin: str, places: list, values: dict, jobs: int, only: list) -> tuple:
+async def _capture_all(origin: str, places: list, values: dict, jobs: int, only: list, on_browser=None) -> tuple:
     import asyncio
     import base64
     from playwright.async_api import async_playwright
@@ -429,8 +440,12 @@ async def _capture_all(origin: str, places: list, values: dict, jobs: int, only:
         try:
             browser = await pw.chromium.launch()
         except Exception as e:  # noqa: BLE001
-            raise _missing_browser(e)
+            if "Executable doesn't exist" in str(e) or "Looks like Playwright" in str(e):
+                raise _missing_browser(e)
+            raise Fault("the browser could not be started : " + (str(e).splitlines() or [""])[0])
         info = {"browser": f"chromium {browser.version}", "playwright": PLAYWRIGHT}
+        if on_browser:
+            on_browser(info)
 
         def context_args(theme, ribbon=0):
             return dict(viewport={"width": VIEWPORT[0], "height": VIEWPORT[1] + ribbon}, device_scale_factor=SCALE, color_scheme=theme,
@@ -475,6 +490,8 @@ async def _capture_all(origin: str, places: list, values: dict, jobs: int, only:
             if ribbon is not None and abs(ribbon - h) > 0.01:
                 raise Fault(f"the ribbon's height differs between themes ({ribbon} and {h})")
             ribbon = h
+            if bad:
+                raise Fault(f"a request left the local origin on the probe page: {sorted(set(bad))}")
             if theme == "dark":
                 pid = await page.evaluate("(async () => (await import('./js/mocks/content.js')).PROJECTS.find((p) => p.name === 'northwind-site').id)()")
             await ctx.close()
@@ -606,6 +623,12 @@ def write(only: list, jobs: int, scratch: Path = None) -> int:
         old = json.loads(MANIFEST.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         pass
+    plat = f"{sys.platform} {platform.release()}"
+
+    def warn(info):
+        if old and not scratch and (old.get("browser") != info["browser"] or old.get("platform") != plat):
+            print("note: the browser or platform differs from the manifest's: every picture will change", file=sys.stderr)
+
     import build_demo
     tmp = Path(tempfile.mkdtemp(prefix="guide-pictures-"))
     srv = None
@@ -613,7 +636,7 @@ def write(only: list, jobs: int, scratch: Path = None) -> int:
         build_demo.build(tmp / "demo")
         srv, origin = _serve(tmp / "demo")
         values = {"agent": "ada"}
-        results, errors, info = asyncio.run(_capture_all(origin, places, values, jobs, only))
+        results, errors, info = asyncio.run(_capture_all(origin, places, values, jobs, only, warn))
     finally:
         if srv:
             srv.shutdown()
@@ -622,42 +645,57 @@ def write(only: list, jobs: int, scratch: Path = None) -> int:
     if errors:
         print("not written; nothing changed:\n  " + "\n  ".join(sorted(errors)), file=sys.stderr)
         return 1
-    plat = f"{sys.platform} {platform.release()}"
-    if old and not scratch and (old.get("browser") != info["browser"] or old.get("platform") != plat):
-        print("note: the browser or platform differs from the manifest's: every picture will change", file=sys.stderr)
-    target = scratch or GUIDE_DIR
-    target.mkdir(parents=True, exist_ok=True)
-    changed = []
-    for (pid_, theme), r in sorted(results.items()):
-        f = target / f"{pid_}-{theme}.webp"
-        if not f.exists() or f.read_bytes() != r["data"]:
-            f.write_bytes(r["data"])
-            changed.append(f.name)
+    rects = {f"{k[0]}/{k[1]}": r["anchor_rect"] for k, r in sorted(results.items()) if "anchor_rect" in r}
     if scratch:
-        print(json.dumps({"scratch": str(scratch), "files": len(results), "changed": changed, "ribbon": info["ribbon"], "values": values,
-                          "anchor_rects": {f"{k[0]}/{k[1]}": r["anchor_rect"] for k, r in sorted(results.items()) if "anchor_rect" in r}}))
+        scratch.mkdir(parents=True, exist_ok=True)
+        changed = []
+        for (pid_, theme), r in sorted(results.items()):
+            f = scratch / f"{pid_}-{theme}.webp"
+            if not f.exists() or f.read_bytes() != r["data"]:
+                _atomic(f, r["data"])
+                changed.append(f.name)
+        print(json.dumps({"scratch": str(scratch), "files": len(results), "changed": changed, "ribbon": info["ribbon"], "values": values, "anchor_rects": rects}))
         return 0
+    # everything the manifest needs is known before the first write (a place not retaken keeps its file and its entry)
     prev = {(e["id"], e["theme"]): e for e in (old or {}).get("files", [])}
-    files = []
+    data_of, entries, missing = {}, [], []
     for p in places:
         for theme in THEMES:
-            r = results.get((p["id"], theme))
+            key = (p["id"], theme)
             f = GUIDE_DIR / f"{p['id']}-{theme}.webp"
-            data = f.read_bytes()
-            e = {"id": p["id"], "theme": theme, "file": f"interface/guide/{f.name}", "sha256": hashlib.sha256(data).hexdigest(), "bytes": len(data),
-                 "width": OUT_W, "height": OUT_H, "quality": r["quality"] if r else prev[(p["id"], theme)]["quality"],
-                 "crop": r["crop"] if r else prev[(p["id"], theme)]["crop"]}
-            files.append(e)
+            r = results.get(key)
+            if r is None and (key not in prev or not f.is_file()):
+                missing.append(f.name)
+                continue
+            data = r["data"] if r else f.read_bytes()
+            data_of[f] = data
+            entries.append({"id": p["id"], "theme": theme, "file": f"interface/guide/{f.name}", "sha256": hashlib.sha256(data).hexdigest(), "bytes": len(data),
+                            "width": OUT_W, "height": OUT_H, "quality": r["quality"] if r else prev[key]["quality"], "crop": r["crop"] if r else prev[key]["crop"]})
+    if missing:
+        print("not written; a place that was not retaken has no file or no manifest entry: " + ", ".join(missing) + " (run --write without --only)", file=sys.stderr)
+        return 1
+    GUIDE_DIR.mkdir(parents=True, exist_ok=True)
+    changed = []
+    for f, data in data_of.items():
+        if not f.exists() or f.read_bytes() != data:
+            _atomic(f, data)
+            changed.append(f.name)
     man = {"fingerprint": fingerprint(), "playwright": PLAYWRIGHT, "browser": info["browser"], "platform": plat, "fixed_time": FIXED_TIME,
-           "viewport": list(VIEWPORT), "scale": SCALE, "places_sha256": hashlib.sha256(PLACES.read_bytes()).hexdigest(), "files": files}
-    MANIFEST.write_text(json.dumps(man, indent=2) + "\n", encoding="utf-8")
-    rects = {f"{k[0]}/{k[1]}": r["anchor_rect"] for k, r in sorted(results.items()) if "anchor_rect" in r}
-    print(json.dumps({"changed": changed, "files": len(results), "project": values.get("project"), "ribbon": info["ribbon"], "anchor_rects": rects}))
+           "viewport": list(VIEWPORT), "scale": SCALE, "places_sha256": hashlib.sha256(PLACES.read_bytes()).hexdigest(), "files": entries}
+    _atomic(MANIFEST, (json.dumps(man, indent=2) + "\n").encode("utf-8"))    # last: a run cut short leaves a manifest that --check and --stale name
+    print(json.dumps({"changed": sorted(changed), "files": len(results), "project": values.get("project"), "ribbon": info["ribbon"], "anchor_rects": rects}))
     return 0
 
 
+def _atomic(path: Path, data: bytes) -> None:
+    """Write to a temporary file beside the target, then replace it: an interruption never leaves half a file."""
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_bytes(data)
+    os.replace(str(tmp), str(path))
+
+
 def main(argv=None) -> int:
-    ap = argparse.ArgumentParser(description="Take the setup guide's pictures from the demo copy, and keep them in step with the interface.", add_help=True)
+    ap = argparse.ArgumentParser(prog="guide_pictures.py", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter, add_help=True)
     ap.add_argument("--write", action="store_true", help="take the pictures (needs Playwright %s and its browser)" % PLAYWRIGHT)
     ap.add_argument("--check", action="store_true", help="the files against the manifest, the table and the budget (no browser)")
     ap.add_argument("--stale", action="store_true", help="exit 1 when the interface changed since the pictures were taken (no browser)")
@@ -690,7 +728,10 @@ def main(argv=None) -> int:
             for o in args.only:
                 if o not in [p["id"] for p in load_places()]:
                     raise Usage(f"--only {o!r}: not a place of the table")
-        return write(args.only, args.jobs, Path(args.scratch).resolve() if args.scratch else None)
+        scratch = Path(args.scratch).resolve() if args.scratch else None
+        if scratch and (scratch == REPO / "interface" or (REPO / "interface") in scratch.parents):
+            raise Usage("--scratch must not be under interface/ (its files would block the next --write)")
+        return write(args.only, args.jobs, scratch)
     except Usage as e:
         print(str(e), file=sys.stderr)
         return 2

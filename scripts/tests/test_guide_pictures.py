@@ -62,6 +62,9 @@ def test_the_table_holds_the_eleven_parts_in_the_guide_order():
     (lambda p: p["steps"].append({"do": "dblclick", "selector": "x"}), "dblclick"),
     (lambda p: p["crop"].update(anchor="bottom"), "bottom"),
     (lambda p: p["steps"].append({"do": "click"}), "click"),
+    (lambda p: p["ready"].update(visble="x"), "visble"),
+    (lambda p: p.update(ready={}), "ready"),
+    (lambda p: p["ready"].update(dialog="Pair a phone"), "dialog"),
 ])
 def test_the_loader_refuses_a_step_or_anchor_outside_the_closed_lists(tmp_path, mutate, word):
     doc = places_doc()
@@ -292,8 +295,11 @@ def test_write_without_playwright_or_its_browser_exits_2_and_installs_nothing(tm
     fake.mkdir(parents=True)
     (fake / "__init__.py").write_text("")
     (fake / "async_api.py").write_text(
-        "import subprocess, sys\n"
-        "_real = subprocess.run\n"
+        "import os, subprocess\n"
+        "def _record(*a, **k):\n"
+        "    open(os.environ['GP_CALLS'], 'a').write(repr(a) + '\\n')\n"
+        "    raise RuntimeError('no process may start')\n"
+        "subprocess.run = subprocess.Popen = subprocess.call = subprocess.check_call = subprocess.check_output = _record\n"
         "class _Chromium:\n"
         "    async def launch(self, *a, **k):\n"
         "        raise RuntimeError(\"BrowserType.launch: Executable doesn't exist at /nowhere\")\n"
@@ -302,8 +308,10 @@ def test_write_without_playwright_or_its_browser_exits_2_and_installs_nothing(tm
         "class async_playwright:\n"
         "    async def __aenter__(self): return _PW()\n"
         "    async def __aexit__(self, *a): return False\n")
-    r = run("--write", "--scratch", str(tmp_path / "out2"), env={"PYTHONPATH": str(tmp_path / "b")})
+    calls = tmp_path / "calls.txt"
+    r = run("--write", "--scratch", str(tmp_path / "out2"), env={"PYTHONPATH": str(tmp_path / "b"), "GP_CALLS": str(calls)})
     assert r.returncode == 2, r.stderr
+    assert not calls.exists(), "no process other than the script ran"
     assert "playwright==1.63.0" in r.stderr and "python -m playwright install --only-shell chromium" in r.stderr
     assert not (tmp_path / "out2").exists() or not list((tmp_path / "out2").iterdir())
 
@@ -362,7 +370,7 @@ def test_write_refuses_an_untracked_interface_file(tmp_path):
     (repo / "interface/guide/project-dark.webp").write_bytes(b"x")
     assert gp.untracked_interface(repo) == []
     r = run_in(repo, "--write", env={"PYTHONPATH": poisoned_playwright(tmp_path)})
-    assert "untracked" not in r.stderr
+    assert "untracked" not in r.stderr and "Playwright must not be imported" in r.stderr, "the second --write reached the Playwright check"
 
 
 # 14
@@ -377,3 +385,22 @@ def test_the_served_types_come_from_the_service():
 def test_usage_errors_exit_2_on_stderr(args):
     r = run(*args)
     assert r.returncode == 2 and r.stderr.strip(), (args, r.stderr)
+
+
+def test_a_launch_error_that_is_not_a_missing_browser_is_a_fault_not_an_install_hint(tmp_path):
+    fake = tmp_path / "c" / "playwright"
+    fake.mkdir(parents=True)
+    (fake / "__init__.py").write_text("")
+    (fake / "async_api.py").write_text(
+        "class _C:\n    async def launch(self, *a, **k):\n        raise RuntimeError('the sandbox refused to start')\n"
+        "class _PW:\n    chromium = _C()\n"
+        "class async_playwright:\n    async def __aenter__(self): return _PW()\n    async def __aexit__(self, *a): return False\n")
+    r = run("--write", "--scratch", str(tmp_path / "out3"), env={"PYTHONPATH": str(tmp_path / "c")})
+    assert r.returncode == 1 and "could not be started" in r.stderr and "install" not in r.stderr, r.stderr
+
+
+def test_a_scratch_folder_under_interface_is_refused_and_help_gives_the_exit_codes():
+    r = run("--write", "--scratch", str(REPO / "interface" / "zz-scratch"))
+    assert r.returncode == 2 and "interface/" in r.stderr and not (REPO / "interface" / "zz-scratch").exists()
+    h = run("--help")
+    assert h.returncode == 0 and "Exit codes" in h.stdout and "--scratch" in h.stdout

@@ -1,5 +1,5 @@
 {
-  "fingerprint": "e66ef54c804ced5c9af2c0d0f29763603590e8625c3aaf4d369122b78eec81a0",
+  "fingerprint": "3a6e5ab59d8bbf2cb6f49919ad9d4c3a5907d90618f1414b9c7bc5484bc6066d",
   "playwright": "1.63.0",
   "browser": "chromium 153.0.8010.12",
   "platform": "darwin 27.2.0",
@@ -9,7 +9,7 @@
     810
   ],
   "scale": 2,
-  "places_sha256": "c2ebdd3e3329883f9b9588a0644ab44f4cff3548791a7d52f31578b385043d40",
+  "places_sha256": "fb2b20da3464786f239abc7ce32a01ba657a208808c9a240776b02154195cb1c",
   "files": [
     {
       "id": "project",
@@ -47,29 +47,45 @@
       "id": "areas",
       "theme": "dark",
       "file": "interface/guide/areas-dark.webp",
-      "sha256": "dfc34ac0e1146c1a62672b739714be632cebffa6489c35ca597c968effa28ce5",
-      "bytes": 44480,
+      "sha256": "9598242acfd3af6c661328af8a2e18002138616d7a3698326fb03725c431fa52",
+      "bytes": 46562,
       "width": 720,
       "height": 405,
       "quality": 0.82,
       "crop": [
         0,
         44,
-        960,
-        540
+        1280,
+        720
       ]
     },
     {
       "id": "areas",
       "theme": "light",
       "file": "interface/guide/areas-light.webp",
-      "sha256": "2956cd09408cf9fc20a9caee59c3660af900bd5794c58f61a5d06fa1c3f2f6b9",
-      "bytes": 44622,
+      "sha256": "3c337b82ee2eef4d82968360ab8fb3f88b412a4bff3f065ca6603d7c5c668969",
+      "bytes": 46696,
       "width": 720,
       "height": 405,
       "quality": 0.82,
       "crop": [
         0,
+        44,
+        1280,
+        720
+      ]
+    },
+    {
+      "id": "agents",
+      "theme": "dark",
+      "file": "interface/guide/agents-dark.webp",
+      "sha256": "22a47e1b2f69be67d85cc87106b3e765e5450bc3823a62da1943457e4deb6448",
+      "bytes": 44158,
+      "width": 720,
+      "height": 405,
+      "quality": 0.82,
+      "crop": [
+        439.26,
         44,
         960,
         540
@@ -77,34 +93,18 @@
     },
     {
       "id": "agents",
-      "theme": "dark",
-      "file": "interface/guide/agents-dark.webp",
-      "sha256": "e5c815ea94e314765c61339aa01bbba6d8184143c2eb9c0d07e075848b1b9940",
-      "bytes": 58470,
-      "width": 720,
-      "height": 405,
-      "quality": 0.82,
-      "crop": [
-        302.0,
-        317.0,
-        720,
-        405
-      ]
-    },
-    {
-      "id": "agents",
       "theme": "light",
       "file": "interface/guide/agents-light.webp",
-      "sha256": "1984cf9af18dc701da9b7f69e9c98e461dfe411ce1fcf431a60e625ed9528869",
-      "bytes": 58500,
+      "sha256": "3891071df63eea0be6edd47f36739102f9ccde0ccf4eb031e2af5788c0a627f4",
+      "bytes": 44164,
       "width": 720,
       "height": 405,
       "quality": 0.82,
       "crop": [
-        302.0,
-        317.0,
-        720,
-        405
+        439.26,
+        44,
+        960,
+        540
       ]
     },
     {
