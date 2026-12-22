@@ -137,6 +137,12 @@ export function spanOf(cols) {
   return n;
 }
 
+/** The fewest columns a building has (the core's 2 and one area), and what a project whose columns are unknown counts as. */
+export const MIN_COLS = 3;
+
+/** The sign's distance east of the door: the outside's entrance sign (door + 30), clear of the first front hedge. */
+const SIGN_DX = 30;
+
 /** Whether a project of `cols` columns is wide: a block of its own. @param {number} cols */
 export const isWide = (cols) => cols >= WIDE_COLS;
 
@@ -147,13 +153,14 @@ export const isWide = (cols) => cols >= WIDE_COLS;
  * - A wide project takes a whole block of its own (never block (0, 0), which holds the plaza), its footprint clamped to 3328 by 464.
  * - The city is every block up to the one that holds the last project's last lot (block (0, 0) when there is none); every lot with no project is a garden, but
  *   the plaza.
- * @param {{ id: string, cols: number }[]} projects
+ * @param {{ id: string, cols?: number }[]} projects
  * @returns {CityPlan}
  */
 export function cityPlan(projects) {
   const list = Array.isArray(projects) ? projects : [];
   const wanted = list.map((p) => {
-    const cols = Math.max(1, Math.floor(Number(p.cols) || 0));
+    const read = Math.floor(Number(p.cols));
+    const cols = Math.max(MIN_COLS, Number.isFinite(read) ? read : MIN_COLS);
     const wide = isWide(cols);
     return { id: String(p.id), cols, wide, span: wide ? BLOCK.w : spanOf(cols) };
   });
@@ -217,10 +224,17 @@ export const GARDEN_KINDS = Object.freeze(["park", "pond", "orchard", "cafe"]);
 export const CELL = Object.freeze({ w: 14 * TILE, h: 12 * TILE, cols: 5, rows: 3 });
 
 /**
- * The kind of a garden cell: `GARDEN_KINDS[(lotSeed * 16 + cell) % 4]`; the cells are numbered row by row, 0 to 14.
- * @param {number} seed the lot's seed @param {number} cell
+ * The seed of a garden cell: `lotSeed * 16 + cell` (the cells are numbered row by row, 0 to 14).
+ * @param {number} lotSeed @param {number} cell
  */
-export const cellKind = (seed, cell) => GARDEN_KINDS[(seed * 16 + cell) % GARDEN_KINDS.length];
+export const cellSeed = (lotSeed, cell) => lotSeed * 16 + cell;
+
+/**
+ * The kind of a garden cell: `GARDEN_KINDS[(fnv1a32("cell:<cellSeed>:<cell>") >>> 13) % 4]`, so the lots differ from one another (the hash's low two bits
+ * depend only on the low two bits of each character, so they are not used).
+ * @param {number} lotSeed @param {number} cell
+ */
+export const cellKind = (lotSeed, cell) => GARDEN_KINDS[(fnv1a32(`cell:${cellSeed(lotSeed, cell)}:${cell}`) >>> 13) % GARDEN_KINDS.length];
 
 /**
  * The gate a garden cell's picture has: a top-row cell faces north, a bottom-row cell faces south, a middle-row cell has none.
@@ -302,7 +316,7 @@ function sidewalkDecor(blk, plan, dressed, add) {
   }
   for (const side of /** @type {const} */ (["w", "e"])) {
     const colX = side === "w" ? blk.x - SIDEWALK : blk.x + blk.w + SIDEWALK - TILE;
-    [3, Math.floor(37 / 2), 37 - 3].forEach((sy, i) => {
+    [3, Math.floor(LOT.h / TILE / 2), LOT.h / TILE - 3].forEach((sy, i) => {
       const ty = blk.y + sy * TILE;
       const cx = colX + 8;
       if (i === 1) add("lamp", dressed("lamp"), cx, ty + 10, seed + 20 + i);
@@ -352,7 +366,7 @@ function gardenDecor(lot, add) {
   for (let cell = 0; cell < CELL.cols * CELL.rows; cell++) {
     const col = cell % CELL.cols;
     const row = Math.floor(cell / CELL.cols);
-    const seed = lot.seed * 16 + cell;
+    const seed = cellSeed(lot.seed, cell);
     const kind = cellKind(lot.seed, cell);
     const gate = cellGate(cell);
     const rng = mulberry32((seed ^ 0x5bd1e995) >>> 0);
@@ -419,7 +433,7 @@ function builtDecor(f, plan, dress, dressed, add) {
   }
   for (const x of [f.x + 135, f.x + f.w - 125]) add("flowers", null, x, bottom + 60, seed + x);
   add("path", null, door, bottom + 90, seed);
-  add("sign", dressed("sign"), door + 48, bottom + 40, seed + 1);
+  add("sign", dressed("sign"), door + SIGN_DX, bottom + 40, seed + 1);
   const free = lot.x + spanW - (f.x + f.w);
   const patio = free >= PATIO_NEED ? f.x + f.w + 30 : null;
   if (patio !== null) {

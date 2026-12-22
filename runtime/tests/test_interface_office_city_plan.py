@@ -146,8 +146,8 @@ def test_the_plan_places_the_projects_in_ring_order(tmp_path):
 
 DECOR = r"""
 import { ROWS } from "@JS@/office/dress/calendar.js";
-import { cityPlan, cityDecor, cellKind, cellGate, GARDEN_KINDS, CELL, LOT } from "@JS@/office/city/plan.js";
-import { sizeOf, SIZES, DRESS_ITEMS, DRESS_VARIANTS } from "@JS@/office/city/sizes.js";
+import { cityPlan, cityDecor, cellKind, cellSeed, cellGate, GARDEN_KINDS, CELL, LOT, MIN_COLS } from "@JS@/office/city/plan.js";
+import { sizeOf, SIZES, SMALL, DRESS_ITEMS, DRESS_VARIANTS } from "@JS@/office/city/sizes.js";
 const out = {};
 const cols = [3, 4, 5, 8, 9, 13, 14, 3, 4, 6, 7, 4, 4, 3];
 const plan = cityPlan(cols.map((c, i) => ({ id: "p" + i, cols: c })));
@@ -192,7 +192,7 @@ out.feet = Object.entries(SIZES).every(([, r]) => r.ax >= 0 && r.ax < r.w && r.a
   const p = cityPlan([{ id: "x", cols: 3 }]);
   const lot = p.lots.find((l) => l.garden);
   const items = cityDecor(p, null).filter((i) => i.x >= lot.x && i.x < lot.x + LOT.w && i.y >= lot.y - 40 && i.y < lot.y + LOT.h);
-  out.garden = { kinds: Array.from({ length: 15 }, (_, c) => cellKind(lot.seed, c)), want: Array.from({ length: 15 }, (_, c) => GARDEN_KINDS[(lot.seed * 16 + c) % 4]),
+  out.garden = { kinds: Array.from({ length: 15 }, (_, c) => cellKind(lot.seed, c)),
     gates: Array.from({ length: 15 }, (_, c) => cellGate(c)) };
   const tall = items.filter((i) => i.kind === "tree" || i.kind === "pine");
   out.tall = { n: tall.length, corners: tall.every((i) => (i.x - lot.x) % CELL.w === 0 && (i.y - lot.y) % CELL.h === 0 && i.x > lot.x && i.y > lot.y) };
@@ -201,6 +201,15 @@ out.feet = Object.entries(SIZES).every(([, r]) => r.ax >= 0 && r.ax < r.w && r.a
   out.middleEdge = edges.filter((i) => i.y - lot.y > CELL.h - 40 && i.y - lot.y < CELL.h + 40).length;
   // gates: the top row has a gap at its cells' tiles 5 to 7, the same on the bottom row
   out.gateGap = items.filter((i) => (i.kind === "hedge" || i.kind === "flowers") && i.y === lot.y + 13 && (i.x - lot.x) % CELL.w >= 5 * 16 + 16 && (i.x - lot.x) % CELL.w <= 7 * 16 + 16).length;
+}
+// the kinds: fixed seeds, lots that differ, and every kind in a city (M1)
+{
+  out.fixed = [1, 12345, 4000000000].map((s) => Array.from({ length: 15 }, (_, c) => cellKind(s, c)));
+  out.cellSeed = [cellSeed(3, 4), cellSeed(0, 14)];
+  const city = cityPlan(Array.from({ length: 12 }, (_, i) => ({ id: "p" + i, cols: i % 2 ? 7 : 4 })));
+  const gardens = city.lots.filter((l) => l.garden);
+  const seqs = gardens.map((l) => Array.from({ length: 15 }, (_, c) => cellKind(l.seed, c)));
+  out.kindsOfCity = { lots: gardens.length, distinct: new Set(seqs.map((q) => q.join())).size, kinds: [...new Set(seqs.flat())].sort(), allKinds: [...GARDEN_KINDS].sort() };
 }
 // the plaza: the fountain at the lot's middle
 {
@@ -216,6 +225,29 @@ out.feet = Object.entries(SIZES).every(([, r]) => r.ax >= 0 && r.ax < r.w && r.a
   const doors = plan.buildings.map((f) => f.x + 256);
   const sidewalk = cityDecor(plan, null).filter((i) => (i.kind === "lamp" || i.kind === "tree" || i.kind === "pine") && plan.blocks.some((b) => (i.y < b.y || i.y > b.y + b.h)));
   out.doorClear = sidewalk.filter((i) => doors.some((d) => Math.abs(i.x - d) < 48)).length;
+}
+// a project whose columns are unknown or too few counts as 3 columns, and its door, path and sign lie inside its lot (M2)
+{
+  const bad = [{ id: "a" }, { id: "b", cols: 0 }, { id: "c", cols: NaN }, { id: "d", cols: 1 }, { id: "e", cols: "x" }];
+  const q = cityPlan(bad);
+  out.minCols = { min: MIN_COLS, widths: q.buildings.map((f) => f.w), spans: q.buildings.map((f) => f.span) };
+  const one = cityPlan([{ id: "u" }]);
+  const f = one.buildings[0];
+  const lot = one.lots.find((l) => l.project === "u");
+  const inside = (i) => i.x >= lot.x && i.x <= lot.x + LOT.w;
+  const mine = cityDecor(one, null).filter((i) => i.y > f.y + f.h && inside(i));
+  out.unknown = { w: f.w, span: f.span, door: f.x + 256 < f.x + f.w, path: mine.filter((i) => i.kind === "path").every((i) => i.x < f.x + f.w), sign: mine.filter((i) => i.kind === "sign").every(inside) };
+}
+// the sign stands 30 px east of the door and meets no hedge (m8); the small kinds have one home
+{
+  const one = cityPlan([{ id: "u", cols: 4 }]);
+  const f = one.buildings[0];
+  const items = cityDecor(one, null);
+  const box = (i) => { const s = sizeOf(i.kind, i.variant); return { x: i.x - s.ax, y: i.y - s.ay, w: s.w, h: s.h }; };
+  const sign = items.find((i) => i.kind === "sign");
+  out.sign = { dx: sign.x - (f.x + 256), hedgeHits: items.filter((i) => i.kind === "hedge" && meets(box(i), box(sign))).length };
+  out.small = [...SMALL].sort();
+  out.smallRows = [...SMALL].every((k) => sizeOf(k, null) !== null);
 }
 console.log(JSON.stringify(out));
 """
@@ -250,7 +282,13 @@ def test_the_decor_never_meets_a_footprint_and_every_piece_has_a_size_row(tmp_pa
 def test_a_garden_lot_has_fifteen_cells_with_gates_on_the_sidewalk_rows_and_tall_decor_on_corners_only(tmp_path):
     o = run_node(tmp_path, DECOR)
     g = o["garden"]
-    assert g["kinds"] == g["want"] and set(g["kinds"]) <= {"park", "pond", "orchard", "cafe"}, "a cell's kind is GARDEN_KINDS[(lotSeed * 16 + cell) % 4]"
+    assert set(g["kinds"]) <= {"park", "pond", "orchard", "cafe"}
+    assert o["fixed"][0] == ["pond", "cafe", "cafe", "pond", "orchard", "cafe", "orchard", "pond", "orchard", "orchard", "park", "orchard", "park", "cafe", "park"], "a cell's kind is fixed by its seed"
+    assert o["fixed"][1][:4] == ["cafe", "park", "cafe", "park"] and o["fixed"][2][:4] == ["orchard", "pond", "orchard", "orchard"]
+    assert o["cellSeed"] == [3 * 16 + 4, 14], "a cell's seed is lotSeed * 16 + cell"
+    k = o["kindsOfCity"]
+    assert k["lots"] >= 2 and k["distinct"] == k["lots"], "no two garden lots of a city have the same kinds (M1)"
+    assert k["kinds"] == k["allKinds"], "all four kinds appear in a city"
     assert g["gates"] == ["n"] * 5 + [None] * 5 + ["s"] * 5, "gates north on the top row, south on the bottom row, none in the middle"
     assert o["tall"]["n"] == 4 and o["tall"]["corners"] is True, "round trees and pines only on interior cell corners, 4 for the lot (R3-M6)"
     assert o["edgeYs"] == [13, 574], "edge hedges on the top row's north edge and the bottom row's south edge only"
@@ -294,3 +332,19 @@ def test_a_city_projects_columns_make_the_interiors_width(tmp_path):
         assert cols == 2 + max(1, -(-n // 2)) and px == width, f"{n} areas: cols * 256 is planBuilding's width"
     assert o["unread"] is True and o["refused"] is True, "a project whose agents are not read has no cols: the plan counts it as 3"
     assert o["planCols"] == o["rows"][5][1] * 256, "the footprint of the plan is that width"
+
+
+@needs_node
+def test_a_project_with_unknown_columns_counts_as_three_and_its_yard_stays_in_its_lot(tmp_path):
+    o = run_node(tmp_path, DECOR)
+    m = o["minCols"]
+    assert m["min"] == 3 and m["widths"] == [768] * 5 and m["spans"] == [1] * 5, "a missing, zero, invalid or too small cols is 3: 768 px, one lot"
+    u = o["unknown"]
+    assert u["w"] == 768 and u["span"] == 1 and u["door"] is True and u["path"] is True and u["sign"] is True, "the door, path and sign lie inside the building's lot"
+
+
+@needs_node
+def test_the_sign_clears_the_hedges_and_the_small_kinds_have_one_home(tmp_path):
+    o = run_node(tmp_path, DECOR)
+    assert o["sign"] == {"dx": 30, "hedgeHits": 0}, "the sign stands 30 px east of the door, like the outside's, and meets no hedge"
+    assert o["small"] == ["flowers", "rock", "tuft"] and o["smallRows"] is True, "the kinds left out at 1/16"

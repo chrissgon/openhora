@@ -90,7 +90,7 @@ export function chunksOf(view, zoom, dpr, ring = 0) {
   return { m, side, tx0, ty0, tx1, ty1, tiles };
 }
 
-/** @typedef {{ id: string, x: number, y: number, w: number, h: number }} Footprint */
+/** @typedef {{ id: string, x: number, y: number, w: number, h: number, wide?: boolean }} Footprint */
 /** @typedef {{ x0: number, y0: number, x1: number, y1: number }} View */
 
 /** @param {Footprint} f @param {View} v */
@@ -115,13 +115,13 @@ function inView(buildings, view) {
 
 /**
  * The interiors wanted for mounting (3.2, 7.3, R2-M6): none while the fade is 0; else the footprints that meet the free view itself, nearest its centre first,
- * at most 9 on the desk and 4 on the phone (the rest stay facades). The margin plays no part here.
+ * at most 9 on the desk and 4 on the phone (the rest stay facades). A wide project's interior is never mounted. The margin plays no part here.
  * @param {Footprint[]} buildings @param {View} view @param {number} a the fade @param {"desk" | "phone"} layout
  * @returns {string[]}
  */
 export function wantedOf(buildings, view, a, layout) {
   if (!(a > 0)) return [];
-  return inView(buildings, view).slice(0, MOUNT_CAP[layout]).map((f) => f.id);
+  return inView(buildings.filter((f) => !f.wide), view).slice(0, MOUNT_CAP[layout]).map((f) => f.id);
 }
 
 /**
@@ -139,16 +139,18 @@ export function nearOf(buildings, view) {
  * - Settled after 400 ms with no animation, no pointer down, no unsettled pinch and no guard (the caller folds those into `restMs`: 0 while any holds).
  * - Only a settle after input or a fly reads the focus (`moved`); then the caller clears the flag.
  * - Pinned (an overlay of the focused project is open): nothing changes.
+ * - While following an agent (`following`, the id of that agent's building), the focus is that building.
  * - Below the interior level the focus is null; at it or above, a centre inside a footprint makes that building the focus, and a centre over a street, a yard
  *   or a garden keeps it.
  * @param {{ restMs: number, moved: boolean, z: number, layout: "desk" | "phone", centre: { x: number, y: number }, buildings: Footprint[],
- *   focus: string | null, pinned?: boolean }} input
+ *   focus: string | null, pinned?: boolean, following?: string | null }} input
  * @returns {{ settled: boolean, read: boolean, focus: string | null }}
  */
-export function settledOf({ restMs, moved, z, layout, centre, buildings, focus, pinned = false }) {
+export function settledOf({ restMs, moved, z, layout, centre, buildings, focus, pinned = false, following = null }) {
   const settled = restMs >= SETTLE_MS;
   if (!settled || !moved) return { settled, read: false, focus };
   if (pinned) return { settled, read: true, focus };
+  if (following) return { settled, read: true, focus: following };
   if (z < zInt(layout) - EPS) return { settled, read: true, focus: null };
   const inside = buildings.find((f) => centre.x >= f.x && centre.x < f.x + f.w && centre.y >= f.y && centre.y < f.y + f.h);
   return { settled, read: true, focus: inside ? inside.id : focus };

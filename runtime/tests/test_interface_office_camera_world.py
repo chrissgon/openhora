@@ -319,6 +319,7 @@ const big = Array.from({ length: 30 }, (_, i) => ({ id: "p" + i, cols: 4 }));
   run(1500);
   out.agentAt = { zoom: c.camera.zoom, x: Math.round(c.camera.x), y: Math.round(c.camera.y) };
   out.missing = c.flyTo({ kind: "agent", project: "p4", agent: "nobody" });
+  out.missingProject = c.flyTo({ kind: "agent", project: "zz", agent: "nobody" });
 }
 console.log(JSON.stringify(out));
 """
@@ -343,7 +344,8 @@ def test_fit_and_flights_frame_the_home_target_at_a_level_and_remember_the_citie
     r = o["reduced"]
     assert r["r"] is True and r["animating"] is False and r["zoom"] >= 1, "under reduced motion a fly lands in the call"
     assert o["agent"] is True and o["agentAt"]["zoom"] >= 3 and abs(o["agentAt"]["x"] - 5000) <= 1, "an agent target is framed at 3 or above, centred on the figure"
-    assert o["missing"] is False
+    assert o["missing"] is True, "an agent whose figure is not known yet is framed by its building (m5)"
+    assert o["missingProject"] is False, "a project that is not in the plan is pending"
 
 
 UNCHANGED = RIG + r"""
@@ -399,3 +401,83 @@ def test_a_camera_built_without_levels_keeps_its_linear_whole_steps(tmp_path):
     k = o["control"]
     assert k["fly"] is False and k["home"] is None and k["moved"] is False and k["min"] == 0.5, "the world's methods do nothing on a building's or a phone's control"
     assert k["afterFit"] == {"home": None, "moved": False}
+
+
+MOVES = RIG + r"""
+const out = {};
+function flight(startZoom, target, endTick = 1200) {
+  const { c, rec, st, run } = rig();
+  c.start({ kind: "city" }, null, 0.25);
+  c.measure({ w: 1440, h: 900, insets: { ...ZERO } });
+  c.camera.stop(); c.camera.zoom = startZoom; c.camera.x = 4000; c.camera.y = 800; c.camera.clamp();
+  c.tick(st.figures, T);
+  const before = rec.rezoom.length;
+  c.flyTo(target);
+  let worst = 0, levels = [];
+  for (let t = 0; t < endTick; t += 16) {
+    T += 16; c.tick(st.figures, T);
+    const lv = c.level();
+    levels.push(lv);
+    worst = Math.max(worst, c.camera.zoom / lv, lv / c.camera.zoom);
+  }
+  return { rez: rec.rezoom.slice(before), worst, end: c.camera.zoom, level: c.level(), animating: c.camera.animating };
+}
+// a fly from the city (1/16) into a building at 1: the pieces follow the live zoom, one new level per octave, ratio in [0.7, 1.5] at every frame
+{
+  const f = flight(1 / 16, { kind: "building", id: "p5" });
+  out.into = { rez: f.rez, worst: Math.round(f.worst * 1000) / 1000, end: f.end, level: f.level, animating: f.animating };
+}
+// and from a building out to the city
+{
+  const f = flight(1, { kind: "city" });
+  out.out = { rez: f.rez, worst: Math.round(f.worst * 1000) / 1000, end: f.end, level: f.level, animating: f.animating };
+}
+// a camera without levels: a move's level is still the animation's target (byte for byte)
+{
+  const cam = new Camera();
+  cam.setView(800, 600, 1);
+  out.plain = [cam.levels().length, cam.log];
+}
+// seeding the last rest, and applying the home target again with no flag
+{
+  const { c, st, run } = rig();
+  c.start({ kind: "city" }, null, 0.25, { cityRest: { x: 1234, y: 567, zoom: 0.25 } });
+  out.seeded = c.cityRest();
+  c.measure({ w: 1440, h: 900, insets: { ...ZERO } });
+  c.setCityRest(null); out.cleared = c.cityRest();
+  // an agent whose figure is not known: the building's frame, then the figure's after rehome
+  c.flyTo({ kind: "agent", project: "p2", agent: "w" }, { animate: false });
+  const early = { x: c.camera.x, y: c.camera.y, zoom: c.camera.zoom };
+  c.clearMoved();
+  const b2 = st.plan.buildings.find((b) => b.id === "p2");
+  const at = { x: b2.x + 100, y: b2.y + 100 };
+  st.figures.set("p2/w", { at });
+  out.at = at;
+  out.rehomed = c.rehome({ animate: false });
+  out.rehomeMoved = c.moved();
+  out.earlyNear = Math.abs(early.x - at.x) > 20;
+  out.after = { x: Math.round(c.camera.x), y: Math.round(c.camera.y), zoom: c.camera.zoom };
+  out.early = { zoom: early.zoom };
+}
+console.log(JSON.stringify(out));
+"""
+
+
+@needs_node
+def test_a_world_camera_places_the_pieces_at_the_live_zoom_through_a_flight(tmp_path):
+    o = run_node(tmp_path, MOVES)
+    i = o["into"]
+    assert i["rez"] == sorted(i["rez"]) and i["rez"][-1] == 1 and 0.5 in i["rez"] and 0.25 in i["rez"] and len(i["rez"]) <= 5, "a fly from 1/16 into a building places the pieces at each octave it crosses, at most 5 times"
+    assert i["worst"] <= 1.5 + 1e-9 and i["end"] == 1 and i["level"] == 1 and i["animating"] is False, "the zoom stays within [0.7, 1.5] of the level, and the fly lands on 1"
+    out = o["out"]
+    assert out["rez"][-1] <= 0.5 and len(out["rez"]) <= 5 and out["worst"] <= 1.5 + 1e-9, "and from a building out to the city"
+    assert o["plain"] == [10, False] or o["plain"][1] is False, "a camera built without levels is not a log camera"
+
+
+@needs_node
+def test_the_last_rest_can_be_seeded_and_a_pending_agent_is_framed_by_its_building_until_rehome(tmp_path):
+    o = run_node(tmp_path, MOVES)
+    assert o["seeded"] == {"x": 1234, "y": 567, "zoom": 0.25} and o["cleared"] is None, "`start` and `setCityRest` seed the last rest"
+    assert o["rehomed"] is True and o["rehomeMoved"] is False, "`rehome` applies the home target again and sets no flag"
+    assert o["earlyNear"] is True, "until the figure is known the camera frames the agent's building"
+    assert abs(o["after"]["x"] - o["at"]["x"]) <= 1 and abs(o["after"]["y"] - o["at"]["y"]) <= 1, "after rehome the camera is on the agent"

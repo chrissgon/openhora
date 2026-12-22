@@ -124,3 +124,6 @@ export const DRESS_VARIANTS = Object.freeze({
   christmas: Object.freeze({ lamp: "christmas", sign: "christmas" }),
   halloween: Object.freeze({ lamp: "halloween" }),
 });
+
+/** The kinds the art leaves out at the farthest zoom (1/16), where they are a speck: tufts, rocks and flower beds (the source's `small` flag has one home here). */
+export const SMALL = Object.freeze(new Set(["tuft", "rock", "flowers"]));

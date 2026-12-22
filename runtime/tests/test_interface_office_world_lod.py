@@ -87,6 +87,9 @@ const f0 = foot[0], f3 = foot[3];
   let most = 0;
   for (const f of foot) { const c = centreOf(f); most = Math.max(most, wantedOf(foot, viewOf(c.x, c.y, 1920, 1080), 1, "desk").length); }
   out.deskMost = most;
+  // a wide project's interior is never mounted (2.2 step 3), however near
+  const wideFoot = [{ ...f0, wide: true }, ...foot.slice(1)];
+  out.wideWanted = wantedOf(wideFoot, viewOf(centreOf(f0).x, centreOf(f0).y, 1920, 1080), 1, "desk");
   // a phone mid-fade at z = 0.3 (390 x 660 CSS px): 4 mounted with the rest facades
   const pv = viewOf(centreOf(f3).x, centreOf(f3).y, 390 / 0.3, 660 / 0.3);
   const inView = foot.filter((f) => f.x < pv.x1 && f.x + f.w > pv.x0 && f.y < pv.y1 && f.y + f.h > pv.y0).length;
@@ -111,6 +114,9 @@ const f0 = foot[0], f3 = foot[3];
     phoneBelow: settledOf({ ...base, z: 0.25, layout: "phone", focus: "p0" }),
     pinned: settledOf({ ...base, focus: "p9", pinned: true }),
     other: settledOf({ ...base, focus: "p9" }),
+    following: settledOf({ ...base, centre: street, focus: "p9", following: "p3" }),
+    followingBelow: settledOf({ ...base, z: 0.5, focus: "p9", following: "p3" }),
+    followingPinned: settledOf({ ...base, focus: "p9", pinned: true, following: "p3" }),
   };
 }
 // keep: least recently wanted out
@@ -125,7 +131,7 @@ const f0 = foot[0], f3 = foot[3];
 {
   const view = { w: 1440, h: 900 };
   const fits = flyPath({ x: 0, y: 0, zoom: 1 / 16 }, { x: 0, y: 0, zoom: 4 }, view);
-  out.fly1 = { segments: fits.segments, points: fits.points.length, mid: Math.sqrt(fits.points[0].zoom * fits.points[1].zoom), dur: fits.dur };
+  out.fly1 = { segments: fits.segments, points: fits.points.length, dur: fits.dur };
   const near = flyPath({ x: 0, y: 0, zoom: 2 }, { x: 200, y: 0, zoom: 2 }, view);
   out.fly2 = { segments: near.segments, dur: near.dur };
   // far apart at zoom 2: neither end shows the other, they fit together at a lower level: out, across, in
@@ -181,7 +187,8 @@ def test_the_interiors_wanted_are_in_view_nearest_first_and_capped(tmp_path):
     w = o["wanted"]
     assert w["none"] == [] and w["first"] is True and w["meet"] is True and 1 <= len(w["ids"]) <= 6, "none while the fade is 0; else the footprints that meet the free view, nearest first"
     assert o["cap"][0] == 9 and o["cap"][1] == 4 and o["cap"][2] == 12, "at most 9 on the desk and 4 on the phone, beyond them facades"
-    assert 6 <= o["deskMost"] <= 9, "a 1920 by 1080 desk at the interior level meets up to 8 footprints of the plan (3 rows of 2 or 3), within the cap of 9"
+    assert o["deskMost"] == 8, "a 1920 by 1080 view (the whole screen, not the free area) at the interior level meets at most 8 footprints of this plan (3 rows), under the cap of 9"
+    assert "p0" not in o["wideWanted"] and len(o["wideWanted"]) >= 1, "a wide project is never wanted for mounting"
     r = o["phoneRow"]
     assert r["fade"] is True and r["inView"] > 4 and r["mounted"] == 4, "a phone mid-fade at z = 0.3 sees more than 4 buildings and mounts 4 (R2-M6)"
     n = o["near"]
@@ -200,6 +207,8 @@ def test_the_settle_reads_the_focus_only_after_a_move_and_keeps_it_over_a_street
     assert s["phone"]["focus"] == "p0" and s["phoneBelow"]["focus"] is None, "the phone's interior level is 1/2"
     assert s["pinned"] == {"settled": True, "read": True, "focus": "p9"}, "pinned: a pan changes nothing"
     assert s["other"]["focus"] == "p0"
+    assert s["following"]["focus"] == "p3" and s["followingBelow"]["focus"] == "p3", "while following an agent the focus is that agent's building, wherever the centre is (6.2)"
+    assert s["followingPinned"]["focus"] == "p9", "a pinned overlay still changes nothing"
 
 
 @needs_node
@@ -216,7 +225,7 @@ def test_keeping_the_mounted_interiors_drops_the_least_recently_wanted(tmp_path)
 def test_a_flight_interpolates_the_zoom_in_log2_and_goes_out_across_and_in_when_the_ends_fit_only_lower(tmp_path):
     o = run_node(tmp_path, LOD)
     a = o["fly1"]
-    assert a["segments"] == 1 and a["points"] == 2 and abs(a["mid"] - 0.5) < 1e-9, "the midpoint of 1/16 to 4 is 1/2"
+    assert a["segments"] == 1 and a["points"] == 2, "one segment from 1/16 to 4 (the log midpoint is checked through the camera, in test_interface_office_camera_world.py)"
     assert 420 <= a["dur"] <= 900
     assert o["fly2"]["segments"] == 1, "two close ends that both show each other are one segment"
     f = o["fly3"]
