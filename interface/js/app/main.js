@@ -206,8 +206,7 @@ export function createApp(env) {
     try {
       if (base && base.mounted.pulse) base.mounted.pulse();
     } catch (error) {
-      const c = /** @type {any} */ (globalThis).console;
-      if (c && typeof c.error === "function") c.error(error);
+      console.error(error);
     }
   };
   /** @type {string | null} the key of the base the page left when it built the current one (the city's move-in reads it, WP-7) */

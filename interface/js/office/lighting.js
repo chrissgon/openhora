@@ -1,6 +1,6 @@
 // @ts-check
 // Ported from habblaud (the repository marmottajr/habblaud on GitHub), commit faa1a01, client/src/world/render/lighting.ts, client/src/world/sim/behavior.ts and client/src/world/render/renderer.ts. MIT License, Copyright (c) 2026 Márcio Junior. // validate: allow english-only -- the copyright holder's name
-// Changes: TypeScript types moved into JSDoc, comments translated to English; the light map is a list of operations that a block paints, not a canvas; it is one multiply layer over the art, the pieces and the figures, and the dark of a room whose light is off is folded into it as a multiply by the shade colour, not laid over; lightLevel comes from sim/behavior.ts; a room is lit while a figure's feet are in it (no light switch, claims, shells or build animation); the break room is the presence-lit area, the Reception, the Archive and the control room are always lit; the street lamps are given by the top left of their picture and anchored at their foot; the time is checked when the wall minute changes, not every 4 s; drawGlows and the sunbeams are not ported; the frame loop is the interface's and the clock is given.
+// Changes: TypeScript types moved into JSDoc, comments translated to English; the light map is a list of operations that a block paints, not a canvas; it is one multiply layer over the art, the pieces and the figures, and the dark of a room whose light is off is folded into it as a multiply by the shade colour, not laid over; lightLevel comes from sim/behavior.ts; a room is lit while a figure's feet are in it (no light switch, claims, shells or build animation); the break room is the presence-lit area, the Reception, the Archive and the control room are always lit; the street lamps are given by the top left of their picture and anchored at their foot; the time is checked when the wall minute changes, not every 4 s; drawGlows and the sunbeams are not ported; the frame loop is the interface's and the clock is given. Also: the corridor radiates no light onto a window (the source gives 1; it has no window here).
 // MIT License
 //
 // Copyright (c) 2026 Márcio Junior // validate: allow english-only -- the copyright holder's name
@@ -281,8 +281,9 @@ export function lightKeyOf(scene, amb, levels) {
 /**
  * The light of a world: the hour, the fade of the ambient and the light of each room.
  * `footOf(actor)` gives a figure's feet in picture pixels; `changed({ map, sky })` is called when the map's key or the sky's minute changed.
+ * @template A
  * @param {{ raf: (fn: (t: number) => void) => number, caf: (h: number) => void, now: () => number, reduced: () => boolean, hidden?: () => boolean,
- *   footOf: (actor: any) => { x: number, y: number }, changed: (what: { map?: boolean, sky?: boolean }) => void }} deps
+ *   footOf: (actor: A) => { x: number, y: number }, changed: (what: { map?: boolean, sky?: boolean }) => void }} deps
  */
 export function createLighting({ raf, caf, now, reduced, hidden = () => false, footOf, changed }) {
   /** @type {LightScene} */
@@ -396,8 +397,9 @@ export function createLighting({ raf, caf, now, reduced, hidden = () => false, f
     minute(wallMs) {
       apply(light, wallMs);
     },
-    /** @param {Iterable<any> | Map<string, any>} actors */
+    /** @param {Iterable<A> | Map<string, A>} actors */
     see(actors) {
+      let moved = false;
       const list = actors instanceof Map ? [...actors.values()] : [...actors];
       const feet = list.map((a) => footOf(a));
       const t = now();
@@ -411,19 +413,25 @@ export function createLighting({ raf, caf, now, reduced, hidden = () => false, f
             s.on = inside;
             s.since = t - SETTLED_MS;
             s.fresh = false;
+            moved = true;
           } else if (inside !== s.on) {
             s.on = inside;
             s.since = t;
+            moved = true;
           }
         } else {
-          s.want = inside ? 1 : 0;
+          const want = inside ? 1 : 0;
+          if (want !== s.want) moved = true;
+          s.want = want;
           if (s.fresh) {
             s.level = s.want;
             s.fresh = false;
+            moved = true;
           }
         }
       }
-      step();
+      // a steady scene allocates nothing per frame: a step is only needed when a room flipped or something is still fading
+      if (moved || busy || loop.isActive("light")) step();
     },
     map: () => lightMapOf(scene, ambient, levels()),
     /** The map's key now (what `changed({ map })` was called for). */

@@ -1,6 +1,6 @@
 // @ts-check
 // Ported from habblaud (the repository marmottajr/habblaud on GitHub), commit faa1a01, client/src/world/art/dynamic.ts and client/src/world/render/seasonal.ts. MIT License, Copyright (c) 2026 Márcio Junior. // validate: allow english-only -- the copyright holder's name
-// Changes: TypeScript types moved into JSDoc, comments translated to English; drawWindowView and drawSeasonalWindow paint a PixelBuf the size of the glass, not a canvas; the view is drawn as at time 0 (clouds, stars, the city's windows and the snow stand still).
+// Changes: TypeScript types moved into JSDoc, comments translated to English; drawWindowView and drawSeasonalWindow paint a PixelBuf the size of the glass, not a canvas; the view is drawn as at time 0 (clouds, stars, the city's windows and the snow stand still). Also: the city's lit windows hash the pane's own pixel coordinates, not the canvas's, so the pattern differs from the source but is deterministic.
 // MIT License
 //
 // Copyright (c) 2026 Márcio Junior // validate: allow english-only -- the copyright holder's name

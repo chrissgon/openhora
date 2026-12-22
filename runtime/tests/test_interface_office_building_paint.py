@@ -331,11 +331,10 @@ const geo = outsideGeo(plan.w, plan.h);
 const B = geo.BUILDING;
 const glass = glassOf(plan);
 const items = new Map(plan.rooms.flatMap((r) => r.layout.wallItems.map((it) => [it.id, it])));
-// the pixels a piece of the floor paints over the glass on purpose (a tall plant stands in front of the wall)
+// the pixels the occluder copies hold (a tall plant stands in front of the wall on purpose): only these are exempt
 const mask = new Set();
-for (const p of floorPieces(plan, art)) for (const s of [p.base, p.front]) {
-  if (!s) continue;
-  for (let y = 0; y < s.buf.h; y++) for (let x = 0; x < s.buf.w; x++) if (s.buf.data[(y * s.buf.w + x) * 4 + 3] === 255) mask.add((p.y - s.ay + y) * plan.w + (p.x - s.ax + x));
+for (const o of paintPlan.occluders("christmas", plan)) {
+  for (let y = 0; y < o.buf.h; y++) for (let x = 0; x < o.buf.w; x++) if (o.buf.data[(y * o.buf.w + x) * 4 + 3] === 255) mask.add((o.y + y) * plan.w + (o.x + x));
 }
 const pine = new Set(Object.values(ramp("#2e6e45", 0.07)).filter((v) => typeof v === "string").map((v) => v.toLowerCase()));
 const hex = (b, x, y) => { const i = (y * b.w + x) * 4; return "#" + [0, 1, 2].map((c) => b.data[i + c].toString(16).padStart(2, "0")).join(""); };

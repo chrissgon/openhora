@@ -241,11 +241,24 @@ const ctx = ctxOf(`#/p/${entry.id}`);
 const fallback = browserClock();
 const lightOf = (daylight, clock) => phoneOf({ entry, reads: { ...own, ...(clock ? { clock } : {}) }, service: READY, address: "a:1", chrome: ctx.chrome, panel: ctx.panel, ...(daylight === undefined ? {} : { daylight }), fallbackClock: fallback }).world.light;
 const saoPaulo = { zone: "America/Sao_Paulo", offset_minutes: -180, now: "2026-12-21T15:00:00Z" };
+globalThis.matchMedia = () => ({ matches: true });   // reduced motion: the light jumps to its target, so no frame is needed
+const { mount } = await import("@JS@/app/mount/phone.js");
+const keyOf = (m) => { const n = m.el.querySelector('[data-light="map"]'); return n ? n.getAttribute("data-light-key") : null; };
+prefs.set("daylight", "day");
+const mounted = mount(ctxOf(`#/p/${entry.id}`, { layout: "phone" }));
+mounted.update(ctxOf(`#/p/${entry.id}`, { layout: "phone" }));
+await settle();
+const dayKey = keyOf(mounted);
+prefs.set("daylight", "night");
+mounted.update(ctxOf(`#/p/${entry.id}`, { layout: "phone" }));
+const nightKey = keyOf(mounted);
+const drawn = [dayKey, nightKey];
 console.log(JSON.stringify({
   browser: fallback.offset_minutes,
   night: lightOf("night", saoPaulo), day: lightOf("day", saoPaulo), automatic: lightOf("automatic", saoPaulo), auto: lightOf("auto", saoPaulo), unset: lightOf(undefined, saoPaulo),
   noRead: lightOf("night", null), noOffset: lightOf("night", { zone: "America/Sao_Paulo", now: "2026-12-21T15:00:00Z" }),
   keys: [JSON.stringify(lightOf("night", saoPaulo)) !== JSON.stringify(lightOf("day", saoPaulo))],
+  drawn,
 }));
 """)
 
@@ -256,3 +269,4 @@ console.log(JSON.stringify({
     assert out["noRead"] == {"mode": "night", "offset": 540}, "with no clock read, the browser's offset"
     assert out["noOffset"] == {"mode": "night", "offset": 540}, "a read that answered with no offset falls back to the browser's, field by field"
     assert out["keys"] == [True], "a change of the preference changes what the mount draws"
+    assert out["drawn"][0] != out["drawn"][1] and out["drawn"][0] is not None and out["drawn"][1] is not None, "the mount sets the screen again with the new light after a preference change"

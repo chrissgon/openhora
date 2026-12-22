@@ -1127,6 +1127,7 @@ def test_night_tints_the_world_and_day_clears_it(tmp_path):
     consts = "".join(f"const {k} = {json.dumps(v)};\n" for k, v in {"E": ENTRY, "READS": reads()}.items())
     o = node(tmp_path, consts + LIGHT_TINT)
     assert o["noon"] == [0, 12], "Automatic at noon UTC with the zone's offset 0 is a full day"
+    assert o["hiddenAtNoon"] is False, "the map is shown by day too: the world's empty area rooms are dark at noon"
     assert o["ground0"] == "rgb(255,255,255)" or o["ground0"] == "transparent"
     assert o["frames"] < 300, "the fade settles within the bound"
     assert o["night"] == 1 and o["mapShown"] is True and o["keyChanged"] is True, "Night: the map is shown and its key changed"

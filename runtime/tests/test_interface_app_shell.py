@@ -835,7 +835,8 @@ def test_the_watchers_clock_pulses_the_world(tmp_path):
     script = prelude(f"#/p/{PID}").replace("const app = createApp({ root, window: win, document: doc, api, token });", r"""
 const pulses = [];
 let boom = false;
-const stub = () => ({ el: document.createElement("div"), frame: null, update() {}, dispose() {}, pulse() { pulses.push(1); if (boom) throw new Error("boom"); } });
+const seen = [];
+const stub = () => ({ el: document.createElement("div"), frame: null, update() {}, dispose() {}, pulse() { seen.push(calls.length); pulses.push(1); if (boom) throw new Error("boom"); } });
 const logged = [];
 console.error = (e) => { logged.push(String(e && e.message)); };
 const docListeners = {};
@@ -850,11 +851,13 @@ await settle();
 const out = {};
 const watcherTimers = () => timers.filter(([, ms]) => ms > 0 && ms !== 300);
 const before = [pulses.length, timers.length];
+const callsBefore = calls.length;
 const pending = watcherTimers().at(-1);
 out.armed = Boolean(pending);
 pending[0]();
 await settle();
 out.fired = [pulses.length - before[0], timers.length - before[1]];
+out.readBeforePulse = seen[0] > callsBefore;
 // a tab that comes back is a tick of the clock too
 for (const fn of docListeners.visibilitychange || []) fn({});
 await settle();
@@ -871,6 +874,7 @@ console.log(JSON.stringify(out));
     out = node(tmp_path, script)
     assert out["armed"] is True, "the watcher armed a timer"
     assert out["fired"][0] == 1, "a watcher's timer, once run, pulses the base once"
+    assert out["readBeforePulse"] is True, "the watcher's function ran (its read was made) before the pulse (N3)"
     assert out["fired"][1] == 1, "the watcher's own timer is the only one set: the page keeps one clock and no timer of its own"
     assert out["visible"] >= 2, "the return of a hidden tab pulses once more"
     assert out["thrown"][0] == ["boom"] and out["thrown"][1] is True and out["thrown"][2] == "building", "a throwing pulse is reported to the console and never stops the page's reads"
