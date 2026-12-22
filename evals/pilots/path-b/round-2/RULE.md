@@ -33,20 +33,22 @@ Each `round-2/tasks/<T>/expected.json` is the output of this compile, printed by
 
 A resume requires these six files, `RULE.md` and every task file unchanged.
 
+Found before any real run: the stub validation of round 2 ended with exit 5, because the runtime manifest of `product-roadmap`, a skill of H2's expected compile, held only `skill` and `reply_phrases`, and the runtime builds no plan with a partial manifest. By the maintainer's decision of 2026-12-22 the manifest was completed before any real run. No frozen file and no task file changed. Of the two arms only B starts a node through a manifest (`ops.route` and the runtime's runs); arm P stages the skills without their `evals/` folder and reads no manifest to run them. The compile reads only whether the file exists, so no expected compile changed.
+
 Round 1 ran on two driver commits, `406e6e78` and `eed76ae2`, and was checked identical across them for the compile, the fixes, the rule and the tasks, not for the driver. Round 2 closes that gap.
 
 ### What else the runs use: recorded, not frozen
 
-The lines below record, at the base commit `d1b339df7933e27b152578d75d1f5ddbf99f7c07`, part of what the runs read besides the six files.
+The lines below record part of what the runs read besides the six files: the two trees at the base commit `d1b339df7933e27b152578d75d1f5ddbf99f7c07`, and the two manifest hashes at the run's commit, which holds the manifest completed after that base (below).
 
 - Recorded tree of `flows/`: git tree `ac83713cf7b1cdb345a1d0d7682ffe7155e9329a`
 - Recorded tree of `runtime/`: git tree `a14513b40bd1cfb9532d18264fd2227ed638dd47`
-- Recorded manifests of the skills of the expected compiles: 23 files, combined hash `b5b83a35c4db2572295f609824f09bb32160dc4ba41393ead3014c8ceedc2123`
-- Recorded manifests of every skill: 46 files, combined hash `f6cf0199e4639a20387ebb4b4dd9fb468ba32e9624b3347778e17bcd8d28eb42`
+- Recorded manifests of the skills of the expected compiles: 23 files, combined hash `89a5fb9d02b3b2a854c57647c5efc7e0bad08c41593e9176cee66be6c8a8cb9a`
+- Recorded manifests of every skill: 46 files, combined hash `5c94ca04838959b26f8307afc4e068cc00792756b95b3ed7214387760b764bbc`
 
 Which manifests a run uses, read from the code: arm P stages `report.skills` of the task's `expected.json` (or `p_skills` of `key.json` for a refused one; no task of this round is refused), and arm B runs the skills of whatever its own pick compiles to. The compile also reads, for every skill, whether it has a runtime manifest. So B can reach a skill outside the expected compiles, and the last line covers all of them.
 
-The commands that recompute the four values, from the root of a checkout of `d1b339df7933e27b152578d75d1f5ddbf99f7c07` (the last two read the working tree):
+The commands that recompute the four values, from the root of a clean checkout of the run's commit (the first names the base commit; the last two read the working tree):
 
 ```
 git rev-parse d1b339df7933e27b152578d75d1f5ddbf99f7c07:flows d1b339df7933e27b152578d75d1f5ddbf99f7c07:runtime
@@ -65,8 +67,8 @@ What each kind of line means:
 
 This is an instruction to the operator, not a check of the driver: a resume from another commit passes when the frozen files and task files match.
 
-- The run's commit differs from `d1b339df7933e27b152578d75d1f5ddbf99f7c07` only by `evals/pilots/path-b/round-2/RULE.md` and `evals/tests/test_pilot_b_r2_rule.py`.
-- Before the run and before each resume, this prints those two paths and nothing else: `git diff --name-only d1b339df7933e27b152578d75d1f5ddbf99f7c07 HEAD`
+- The run's commit differs from `d1b339df7933e27b152578d75d1f5ddbf99f7c07` only by four files: `evals/pilots/path-b/round-2/RULE.md`, `evals/tests/test_pilot_b_r2_rule.py`, `skills/product-roadmap/evals/runtime-manifest.json` and `runtime/tests/test_runtime_manifest.py`. So the `runtime/` tree of the run's commit differs from the recorded one by that test alone.
+- Before the run and before each resume, this prints those four paths and nothing else: `git diff --name-only d1b339df7933e27b152578d75d1f5ddbf99f7c07 HEAD`
 - After the run, every `commit` in `runs.jsonl` is that one commit.
 - `drive.json` and each line record the commit, which fixes `skills/`, `adapters/`, `evals/`, `flows/` and `runtime/`.
 - Outside the commit: the hosted models behind their ids, the machine (Docker, CPU platform, Python), git-ignored files, and `WB_EVAL_EXTRA_CA` / `WB_EVAL_IMAGE_PLATFORM`.

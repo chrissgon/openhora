@@ -143,6 +143,18 @@ def test_the_reply_phrases_of_a_manifest_are_checked_for_their_shape(change, nam
     assert len(found) == 1 and named in found[0], found
 
 
+def test_the_manifest_of_product_roadmap_is_whole_though_no_pack_in_use_holds_it():
+    """A plan can name a skill outside the packs in use, and its run needs every key (manifest.load is whole)."""
+    skill_dir = str(REPO / "skills" / "product-roadmap")
+    data = json.loads(Path(manifest.path(str(REPO), "product-roadmap")).read_text(encoding="utf-8"))
+    assert manifest.problems(data, skill_meta.declared(skill_dir), skill_dir, in_use=True) == []
+    text = (REPO / "skills" / "product-roadmap" / "SKILL.md").read_text(encoding="utf-8")
+    assert data["asking_openings"] == manifest.asking_openings_of(text)
+    for document in data["documents"]:
+        for check in document["checks"]:
+            assert check[0] in text, check
+
+
 PARTIAL = "core-agents-md"   # a skill of no pack in use, with a manifest of its reply phrases alone (design-brief had one until WP-9: its manifest is whole now)
 
 
