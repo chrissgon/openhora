@@ -95,6 +95,7 @@
 
 /* --- SCREEN-03 Building view, the main screen --- */
 .wb-scr-03-world { position: absolute; inset: 0; overflow: hidden; background-color: var(--wb-ground); background-image: linear-gradient(var(--wb-light-outside, transparent), var(--wb-light-outside, transparent)); background-blend-mode: multiply; }
+.wb-scr-03-world.is-interior { background: none; opacity: var(--wb-int-a, 1); scale: var(--wb-int-s, 1); transform-origin: 0 0; isolation: isolate; }
 .wb-scr-03-art { line-height: 0; pointer-events: none; }
 .wb-scr-03-twin { z-index: 1; }
 /* the depth of the world's pieces (office/building/depth.js): a figure and a piece of the floor carry their sort line in --wb-z, so what stands lower on the picture covers what stands higher; what is not a piece stays over all of them: from bottom to top the room tabs (9000), the room ring and the figures' brackets (9500, under every name and bubble), then the gaps, notes and markers (10000) */

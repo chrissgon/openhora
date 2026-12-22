@@ -65,6 +65,48 @@ function vignetteSprite() {
 }
 
 /**
+ * Draw a light map into a 2D context whose canvas is `ceil(items.w * scale)` by `ceil(items.h * scale)`: the fill, then the rooms' rectangles, the vignettes
+ * (multiply) and the halos (lighten), in picture pixels at `scale` (the map's resolution: a half for the building's map). The context ends in its plain state. The
+ * building's own light map and the world's light tiles are drawn by this one function, so that they draw alike at every building edge.
+ * @param {CanvasRenderingContext2D} ctx
+ * @param {{ w: number, h: number, fill: readonly [number, number, number], rects: LightMap["rects"], vignettes: LightMap["vignettes"], halos: LightMap["halos"] }} items
+ * @param {number} scale
+ */
+export function drawLightMap(ctx, items, scale) {
+  const w = Math.ceil(items.w * scale);
+  const hh = Math.ceil(items.h * scale);
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.globalCompositeOperation = "source-over";
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = rgbCss(items.fill);
+  ctx.fillRect(0, 0, w, hh);
+  // from here on, picture pixels
+  ctx.setTransform(scale, 0, 0, scale, 0, 0);
+  for (const r of items.rects) {
+    ctx.fillStyle = rgbCss(r.rgb);
+    ctx.fillRect(r.x, r.y, r.w, r.h);
+  }
+  const v = items.vignettes.length ? vignetteSprite() : null;
+  if (v) {
+    ctx.globalCompositeOperation = "multiply";
+    for (const r of items.vignettes) {
+      ctx.globalAlpha = r.alpha;
+      ctx.drawImage(v, r.x, r.y, r.w, r.h);
+    }
+  }
+  ctx.globalCompositeOperation = "lighten";
+  for (const hl of items.halos) {
+    const sprite = haloSprite(hl.rgb, hl.size);
+    if (!sprite) continue;
+    ctx.globalAlpha = hl.alpha;
+    ctx.drawImage(sprite, hl.cx - hl.w / 2, hl.cy - hl.h / 2, hl.w, hl.h);
+  }
+  ctx.globalAlpha = 1;
+  ctx.globalCompositeOperation = "source-over";
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+}
+
+/**
  * The two layers: `map`, the light map, and `sky`, one pane of sky for each window's glass. The view puts `sky` first under the art and `map` last over everything
  * but the labels (CSS says which: blocks.css, `.wb-blk-wl-*`).
  */
@@ -111,35 +153,7 @@ export function createWorldLight() {
       if (canvas.height !== hh) canvas.setAttribute("height", String(hh));
       const ctx = canvas.getContext ? canvas.getContext("2d") : null;
       if (!ctx) return;
-      ctx.setTransform(1, 0, 0, 1, 0, 0);
-      ctx.globalCompositeOperation = "source-over";
-      ctx.globalAlpha = 1;
-      ctx.fillStyle = rgbCss(m.fill);
-      ctx.fillRect(0, 0, w, hh);
-      // from here on, picture pixels
-      ctx.setTransform(1 / MAP_SCALE, 0, 0, 1 / MAP_SCALE, 0, 0);
-      for (const r of m.rects) {
-        ctx.fillStyle = rgbCss(r.rgb);
-        ctx.fillRect(r.x, r.y, r.w, r.h);
-      }
-      const v = m.vignettes.length ? vignetteSprite() : null;
-      if (v) {
-        ctx.globalCompositeOperation = "multiply";
-        for (const r of m.vignettes) {
-          ctx.globalAlpha = r.alpha;
-          ctx.drawImage(v, r.x, r.y, r.w, r.h);
-        }
-      }
-      ctx.globalCompositeOperation = "lighten";
-      for (const hl of m.halos) {
-        const sprite = haloSprite(hl.rgb, hl.size);
-        if (!sprite) continue;
-        ctx.globalAlpha = hl.alpha;
-        ctx.drawImage(sprite, hl.cx - hl.w / 2, hl.cy - hl.h / 2, hl.w, hl.h);
-      }
-      ctx.globalAlpha = 1;
-      ctx.globalCompositeOperation = "source-over";
-      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      drawLightMap(ctx, m, 1 / MAP_SCALE);
     },
     /** One pane of the hour's sky for each glass. @param {{ glass: Glass[], hour: number, dress: string | null, origin: { x: number, y: number } }} p */
     setPanes({ glass, hour, dress, origin: at }) {
