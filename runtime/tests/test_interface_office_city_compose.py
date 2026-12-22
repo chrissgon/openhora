@@ -1,0 +1,306 @@
+"""Tests of the city's composer (CITY-LOOK, CL1): `interface/js/office/city/compose.js` (the placer and the decor of the sidewalks, the plaza, the garden cells and
+the built lots, on today's layout). The invariant of the no-overlap rule (3.6) for no dress and for every dress of the calendar, on plans of 0, 1, 3, 6, 20 and 60
+projects with columns 3, 4, 5, 8, 9, 13 and 14: the keep-outs and their owners, no two pieces meeting, the tree exception, the foot inside the block's ring, a row in
+`sizes.js` for every piece, the same plan and dress giving the same list; the sign at the door + 60; the six Halloween lanterns and the two Christmas snowmen of a
+3-column building all placed; an owner meeting its own keep-out and a non-owner never. The pairs the maintainer saw overlap (a snowman on the path, a lantern on the
+sign, the lamp, the tree and the bench across the street) are absent. Offline: Node only.
+
+Run: uv run --with pytest==9.1.1 pytest runtime/tests/test_interface_office_city_compose.py
+"""
+from __future__ import annotations
+
+import re
+
+import standin_tree as st
+from interface_kit import needs_node, run_lobby_node as run_node
+from test_interface_files import strip_js
+
+CITY = st.REPO / "interface" / "js" / "office" / "city"
+
+# The checker is written apart from the composer: it recomputes the keep-outs from the plan and the items, and reads the rows of the size table.
+CHECK = r"""
+import { ROWS } from "@JS@/office/dress/calendar.js";
+import { cityPlan, SIDEWALK, LOT } from "@JS@/office/city/plan.js";
+import { blockDecor, cityDecor, createPlacer } from "@JS@/office/city/compose.js";
+import { sizeOf, SIZES, DRESS_ITEMS } from "@JS@/office/city/sizes.js";
+const IDS = [null, ...ROWS.map((r) => r.id)];
+const grow = (r, n) => ({ x: r.x - n, y: r.y - n, w: r.w + 2 * n, h: r.h + 2 * n });
+const meets = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+const gap = (a, b) => Math.max(a.x - (b.x + b.w), b.x - (a.x + a.w), a.y - (b.y + b.h), b.y - (a.y + a.h));
+const area = (r) => r.w * r.h;
+const inter = (a, b) => Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
+const isTree = (k) => k === "tree" || k === "pine";
+const rectOf = (it) => { const r = sizeOf(it.kind, it.variant); return { x: it.x - r.ax, y: it.y - r.ay, w: r.w, h: r.h }; };
+const baseOf = (it) => { const r = sizeOf(it.kind, it.variant); return { x: it.x - r.bw / 2, y: it.y - 3, w: r.bw, h: 6 }; };
+
+/** every violation of rules 1 to 3 in a plan's decor for a dress */
+function violations(plan, dress) {
+  const items = cityDecor(plan, dress), bad = [];
+  const keeps = [];
+  for (const f of plan.buildings) {
+    const blk = plan.blocks.find((b) => b.b.x === f.b.x && b.b.y === f.b.y), door = f.x + 256, bottom = f.y + f.h;
+    keeps.push({ cls: "building", rect: { x: f.x, y: f.y, w: f.w, h: f.h } });
+    keeps.push({ cls: "approach", door, rect: { x: door - 20, y: bottom, w: 40, h: blk.y + blk.h + SIDEWALK - bottom } });
+  }
+  for (const it of items) if (it.kind === "patio" || it.kind === "fountain") keeps.push({ cls: it.kind, self: it, rect: rectOf(it) });
+  const solid = [];
+  for (const it of items) {
+    const row = sizeOf(it.kind, it.variant);
+    if (!row) { bad.push(["norow", it]); continue; }
+    const near = grow(rectOf(it), 2);
+    for (const k of keeps) {
+      if (k.self === it) continue;
+      if (k.cls === "approach" && it.kind === "path" && it.x === k.door) continue;
+      if (row.on && row.on.includes(k.cls)) continue;
+      if (meets(near, k.rect)) bad.push(["keepout:" + k.cls, it]);
+    }
+    if (!plan.blocks.some((b) => it.x >= b.x - SIDEWALK && it.x < b.x + b.w + SIDEWALK && it.y >= b.y - SIDEWALK && it.y < b.y + b.h + SIDEWALK)) bad.push(["foot", it]);
+    if (it.kind !== "path" && it.kind !== "patio") solid.push(it);
+  }
+  solid.sort((a, b) => rectOf(a).x - rectOf(b).x);
+  for (let i = 0; i < solid.length; i++) {
+    const a = solid[i], ra = rectOf(a);
+    for (let j = i + 1; j < solid.length && rectOf(solid[j]).x < ra.x + ra.w + 2; j++) {
+      const b = solid[j], rb = rectOf(b);
+      if (gap(ra, rb) >= 2) continue;
+      if (isTree(a.kind) && isTree(b.kind) && gap(baseOf(a), baseOf(b)) >= 4 && Math.abs(a.y - b.y) >= 8 && inter(ra, rb) <= 0.4 * Math.min(area(ra), area(rb))) continue;
+      bad.push(["pair", a, b]);
+    }
+  }
+  return { n: items.length, bad };
+}
+const colsOf = (n, shift) => { const c = [3, 4, 5, 8, 9, 13, 14]; return Array.from({ length: n }, (_, i) => ({ id: "p" + i, cols: c[(i + shift) % c.length] })); };
+const one = (cols) => cityPlan([{ id: "x", cols }]);
+"""
+
+
+def test_the_composer_is_a_ported_file_with_its_notice_and_is_pure():
+    text = (CITY / "compose.js").read_text(encoding="utf-8")
+    lines = text.splitlines()
+    assert lines[0] == "// @ts-check" and text.count("// @ts-check") == 1
+    assert lines[1].startswith("// Ported from habblaud (the repository marmottajr/habblaud on GitHub), commit faa1a01, ") and "client/src/world/city/layout.ts" in lines[1]
+    assert "MIT License, Copyright (c) 2026" in lines[1] and "validate: allow english-only" in lines[1]
+    assert lines[2].startswith("// Changes: per-block composition with features and a placer; park and garden templates, the square's wings, dress slots and tree rows are new")
+    assert "`blockDecor` (layout.ts:418) is a different function of the same name" in lines[2]
+    for needle in ("// MIT License", "Permission is hereby granted, free of charge", "The above copyright notice and this permission notice shall be included in all",
+                   'THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND', "// SOFTWARE."):
+        assert any(needle in line for line in lines), needle
+    assert not re.search(r"https?://", text)
+    body = [line for line in lines if "validate: allow english-only" not in line]
+    assert not re.search(r"[\xe0-\xff]", "\n".join(body)), "an accented letter outside the copyright holder's name"
+    code = strip_js(text)
+    for word in ("Math.random", "Date", "setTimeout", "setInterval", "document", "window", "performance", "localStorage", "requestAnimationFrame", "fetch"):
+        assert not re.search(rf"\b{re.escape(word)}\b", code), f"compose.js uses {word}"
+    imports = set(re.findall(r"""\bfrom\s*["']([^"']+)["']""", re.sub(r"/\*.*?\*/|//[^\n]*", "", text, flags=re.S)))
+    assert imports == {"../art/api.js", "../art/core/rng.js", "../hash.js", "./plan.js", "./sizes.js"}
+    # props.js carries its own notice and the line the spec gives
+    props = (st.REPO / "interface" / "js" / "office" / "art" / "city" / "props.js").read_text(encoding="utf-8").splitlines()
+    assert props[1].startswith("// Ported from habblaud") and "client/src/world/render/props.ts" in props[1]
+    assert props[2].startswith("// Changes: benchSprite and parasolSprite re-expressed on PixelBuf (aliased; the shadow ellipse by rows); one still picture each, so a bench has no facing")
+
+
+@needs_node
+def test_no_two_pieces_meet_and_no_piece_stands_where_it_is_not_owed_for_no_dress_and_every_dress(tmp_path):
+    out = run_node(tmp_path, CHECK + r"""
+const res = { ids: IDS, runs: 0, bad: [], minItems: 1e9 };
+for (const n of [0, 1, 3, 6, 20, 60]) for (const shift of [0, 1, 2]) {
+  if (n === 0 && shift > 0) continue;
+  const plan = cityPlan(colsOf(n, shift));
+  for (const id of IDS) {
+    const r = violations(plan, id);
+    res.runs++; res.minItems = Math.min(res.minItems, r.n);
+    for (const b of r.bad.slice(0, 2)) res.bad.push([n, shift, id, b[0], b[1], b[2] || null]);
+  }
+}
+// the layout of the step's own spec: cols 3, 4, 5, 3, 8, 4
+const own = cityPlan([3, 4, 5, 3, 8, 4].map((c, i) => ({ id: "p" + i, cols: c })));
+res.own = IDS.map((id) => violations(own, id).bad.length);
+console.log(JSON.stringify(res));
+""")
+    assert out["ids"] == [None, "christmas", "carnival", "june", "halloween", "spring", "summer", "autumn", "winter"]
+    assert out["runs"] == 9 * 16, "16 plans and 9 dresses"
+    assert out["bad"] == [], "no keep-out is met by a piece that does not own it, no two pieces meet, no foot is in a street"
+    assert out["own"] == [0] * 9, "and the step's own layout is clean for every dress"
+    assert out["minItems"] > 100
+
+
+@needs_node
+def test_the_same_plan_and_dress_give_the_same_list_and_every_piece_has_a_row(tmp_path):
+    out = run_node(tmp_path, CHECK + r"""
+const plan = cityPlan([3, 4, 5, 3, 8, 4].map((c, i) => ({ id: "p" + i, cols: c })));
+const res = {};
+for (const id of IDS) {
+  const a = cityDecor(plan, id), b = cityDecor(plan, id);
+  res[String(id)] = { same: JSON.stringify(a) === JSON.stringify(b), rows: a.every((it) => sizeOf(it.kind, it.variant) !== null), ints: a.every((it) => Number.isInteger(it.x) && Number.isInteger(it.y) && Number.isInteger(it.seed) && it.seed >= 0), n: a.length };
+}
+// an unknown dress is the plain one
+res.unknown = JSON.stringify(cityDecor(plan, "nope")) === JSON.stringify(cityDecor(plan, null));
+// a block alone is its share of the whole
+const blk = plan.blocks[1], alone = blockDecor(plan, blk, "halloween");
+res.share = alone.items.every((it) => it.x >= blk.x - SIDEWALK && it.x < blk.x + blk.w + SIDEWALK) && alone.features.length === 0;
+console.log(JSON.stringify(res));
+""")
+    for key, v in out.items():
+        if key in ("unknown", "share"):
+            assert v is True, key
+        else:
+            assert v["same"] and v["rows"] and v["ints"] and v["n"] > 100, key
+
+
+@needs_node
+def test_the_pairs_the_maintainer_saw_overlap_are_gone(tmp_path):
+    out = run_node(tmp_path, CHECK + r"""
+const plan = cityPlan([3, 4, 5, 3, 8, 4].map((c, i) => ({ id: "p" + i, cols: c })));
+const hits = (items, ka, kb, g = 0) => { let n = 0; const A = items.filter((i) => i.kind === ka), B = items.filter((i) => i.kind === kb); for (const a of A) for (const b of B) if (a !== b && gap(rectOf(a), rectOf(b)) < g) n++; return n; };
+const xmas = cityDecor(plan, "christmas"), hal = cityDecor(plan, "halloween"), plain = cityDecor(plan, null), summer = cityDecor(plan, "summer");
+console.log(JSON.stringify({
+  snowmanPath: hits(xmas, "snowman", "path"), snowmanSign: hits(xmas, "snowman", "sign"), snowmen: xmas.filter((i) => i.kind === "snowman").length,
+  lanternSign: hits(hal, "lantern", "sign"), lanternPath: hits(hal, "lantern", "path"), lanterns: hal.filter((i) => i.kind === "lantern").length,
+  lampPath: hits(plain, "lamp", "path"), benchTree: hits(plain, "bench", "tree"), benchLamp: hits(plain, "bench", "lamp"), hedgeTree: hits(plain, "hedge", "tree"),
+  pumpkinFlowers: hits(hal, "pumpkin", "flowers"), sunflowerHedge: hits(summer, "sunflower", "hedge"), snowmanPathGrown: hits(xmas, "snowman", "path", 2),
+}));
+""")
+    for key in ("snowmanPath", "snowmanSign", "lanternSign", "lanternPath", "lampPath", "benchTree", "benchLamp", "hedgeTree", "pumpkinFlowers", "sunflowerHedge", "snowmanPathGrown"):
+        assert out[key] == 0, key
+    assert out["snowmen"] == 12 and out["lanterns"] == 36, "two snowmen and six lanterns for each of the six buildings"
+
+
+@needs_node
+def test_the_sign_stands_at_door_plus_sixty_and_the_dress_items_of_a_three_column_building_are_all_placed(tmp_path):
+    out = run_node(tmp_path, CHECK + r"""
+const plan = one(3), f = plan.buildings[0], blk = plan.blocks.find((b) => b.b.x === f.b.x && b.b.y === f.b.y), door = f.x + 256;
+const res = { f: [f.w, f.span], door };
+for (const id of IDS) {
+  const r = blockDecor(plan, blk, id), items = r.items;
+  const dressKinds = new Set(["lantern", "snowman", "pumpkin", "sunflower"]);
+  res[String(id)] = {
+    sign: items.filter((i) => i.kind === "sign").map((i) => i.x - door),
+    dressed: items.filter((i) => dressKinds.has(i.kind)).length,
+    droppedDress: r.dropped.filter((i) => dressKinds.has(i.kind)).length,
+    lanternsAt: items.filter((i) => i.kind === "lantern").map((i) => [i.x - door, i.y - (f.y + f.h)]).sort((a, b) => a[0] - b[0] || a[1] - b[1]),
+    snowmenAt: items.filter((i) => i.kind === "snowman").map((i) => i.x - door).sort((a, b) => a - b),
+    pumpkinsAt: items.filter((i) => i.kind === "pumpkin").map((i) => i.x - door).sort((a, b) => a - b),
+    sunflowersY: [...new Set(items.filter((i) => i.kind === "sunflower").map((i) => i.y - (f.y + f.h)))],
+    pathAt: items.filter((i) => i.kind === "path").map((i) => i.x - door),
+  };
+}
+console.log(JSON.stringify(res));
+""")
+    assert out["f"] == [768, 1]
+    for dress, r in ((k, v) for k, v in out.items() if k not in ("f", "door")):
+        assert r["sign"] == [60], f"{dress}: the sign stands at door + 60"
+        assert r["pathAt"] == [0], dress
+        assert r["droppedDress"] == 0, f"{dress}: every dress item of a 3-column building is placed"
+    assert out["halloween"]["lanternsAt"] == [[-35, 24], [-35, 54], [-35, 84], [35, 24], [35, 54], [35, 84]], "six lanterns, door ± 35, 24, 54 and 84 under the south edge"
+    assert out["christmas"]["snowmenAt"] == [-96, 96], "the two snowmen stand in the yard slots nearest the door, west and east, never on the path"
+    assert out["halloween"]["pumpkinsAt"] == [-160, -96, 96, 160], "four pumpkins in the yard slots, door outwards, west then east"
+    assert out["summer"]["dressed"] == 5 and out["summer"]["sunflowersY"] == [44]
+    assert out["null"]["dressed"] == 0 and out["june"]["dressed"] == 0
+
+
+@needs_node
+def test_a_planted_tenth_snowman_is_dropped_and_never_overlapped(tmp_path):
+    out = run_node(tmp_path, CHECK + r"""
+const placer = createPlacer({ keepouts: [] });
+const at = (i) => ({ kind: "snowman", variant: null, x: 100 + 64 * i, y: 200, seed: i });
+const nine = Array.from({ length: 9 }, (_, i) => placer.place(at(i)));
+const tenth = placer.place({ kind: "snowman", variant: null, x: 100 + 64 * 4 + 10, y: 203, seed: 9 });
+const tenthAlt = placer.place({ kind: "snowman", variant: null, x: 100 + 64 * 4, y: 200, seed: 10 }, { alternatives: [{ x: 100 + 64 * 9, y: 200 }] });
+const rects = placer.items.map(rectOf);
+let touching = 0; for (let i = 0; i < rects.length; i++) for (let j = i + 1; j < rects.length; j++) if (gap(rects[i], rects[j]) < 2) touching++;
+console.log(JSON.stringify({ nine, tenth, tenthAlt, items: placer.items.length, dropped: placer.dropped.map((d) => [d.x, d.y]), touching, last: placer.items[placer.items.length - 1].x }));
+""")
+    assert out["nine"] == [True] * 9
+    assert out["tenth"] is False, "a snowman on top of another is dropped"
+    assert out["tenthAlt"] is True and out["last"] == 100 + 64 * 9, "or takes its next listed spot"
+    assert out["dropped"] == [[100 + 64 * 4 + 10, 203]] and out["touching"] == 0 and out["items"] == 10
+
+
+@needs_node
+def test_an_owner_meets_its_own_keepout_and_a_non_owner_never(tmp_path):
+    out = run_node(tmp_path, CHECK + r"""
+const ko = (rect, owner, water) => ({ rect, owner, ...(water ? { water } : {}) });
+const approach = ko({ x: 100, y: 300, w: 40, h: 100 }, "approach:b1");
+const patio = ko({ x: 400, y: 100, w: 260, h: 170 }, "patio:b1");
+const treebed = ko({ x: 800, y: 100, w: 48, h: 48 }, "treebed:t1");
+const pond = ko({ x: 1000, y: 100, w: 100, h: 60 }, "pond:q1", [{ x: 1020, y: 120, w: 60, h: 20 }]);
+const P = () => createPlacer({ keepouts: [approach, patio, treebed, pond] });
+const at = (kind, x, y, variant = null) => ({ kind, variant, x, y, seed: 1 });
+const res = {};
+let p = P(); res.pathOwner = p.place(at("path", 120, 380), { owner: "approach:b1" });
+p = P(); res.pathNone = p.place(at("path", 120, 380));
+p = P(); res.pathOther = p.place(at("path", 120, 380), { owner: "approach:b2" });
+p = P(); res.lampOnApproach = p.place(at("lamp", 120, 380), { owner: "approach:b1" }) ;
+p = P(); res.lampOnApproachBare = p.place(at("lamp", 120, 380));
+p = P(); res.parasolOnPatio = p.place(at("parasol", 500, 200)); res.lampOnPatio = p.place(at("lamp", 600, 200));
+p = P(); res.bonfireOnPatio = p.place(at("bonfire", 520, 220)); res.towelOnApproach = p.place(at("towel", 120, 380));
+p = P(); res.treeOnTreebed = p.place(at("tree", 824, 140)); res.pineOnTreebed = p.place(at("pine", 824, 140));
+p = P(); res.bushRimOutsideWater = p.place(at("bush", 1030, 160)); res.bushInWater = p.place(at("bush", 1050, 135)); res.benchOnPondRect = p.place(at("bench", 1030, 160));
+p = P(); res.rockInWater = p.place(at("rock", 1040, 140));
+p = P(); res.nearApproach = p.place(at("flowers", 150, 380)); res.clearOfApproach = p.place(at("flowers", 190, 380));
+// the owner's exemption is for its own keep-out only
+p = P(); res.ownerOtherKeepout = p.place(at("path", 500, 200), { owner: "approach:b1" });
+// a foot outside the bounds is refused
+const q = createPlacer({ bounds: { x: 0, y: 0, w: 100, h: 100 } }); res.inBounds = q.place(at("lamp", 50, 50)); res.outBounds = q.place(at("lamp", 100, 50)); res.outBoundsY = q.place(at("lamp", 50, -1));
+console.log(JSON.stringify(res));
+""")
+    assert out["pathOwner"] is True and out["pathNone"] is False and out["pathOther"] is False, "the path stands on its own approach and on no other keep-out"
+    assert out["lampOnApproach"] is True and out["lampOnApproachBare"] is False, "an owner is exempt from its own keep-out whatever the kind"
+    assert out["parasolOnPatio"] is True and out["lampOnPatio"] is False, "a parasol is on the patio's list, a lamp is not"
+    assert out["bonfireOnPatio"] is True and out["towelOnApproach"] is False, "the patio hooks stand on the patio only"
+    assert out["treeOnTreebed"] is True and out["pineOnTreebed"] is False, "a tree may stand on a tree bed, a pine may not"
+    assert out["bushRimOutsideWater"] is True and out["bushInWater"] is False and out["benchOnPondRect"] is False, "a rim kind may touch a pond's margin but not its water"
+    assert out["rockInWater"] is False
+    assert out["nearApproach"] is False and out["clearOfApproach"] is True, "a piece within 2 px of a keep-out is refused (half-open rects, grown by 2)"
+    assert out["ownerOtherKeepout"] is False
+    assert out["inBounds"] is True and out["outBounds"] is False and out["outBoundsY"] is False, "the foot is inside the block's ring, half-open"
+
+
+@needs_node
+def test_two_trees_may_overlap_a_little_when_their_bases_and_feet_are_apart_and_nothing_else_may(tmp_path):
+    out = run_node(tmp_path, CHECK + r"""
+const at = (kind, x, y) => ({ kind, variant: null, x, y, seed: 1 });
+const pair = (a, b) => { const p = createPlacer(); p.place(a); return p.place(b); };
+console.log(JSON.stringify({
+  // 36 by 48 trees: bases 12 wide; 20 px apart and 9 px up: base gap 8, sprites overlap by 16 * 39 of 1728 (36 %)
+  apart: pair(at("tree", 100, 200), at("tree", 120, 209)),
+  // the same feet in y (|dy| < 8): refused
+  sameRow: pair(at("tree", 100, 200), at("tree", 120, 204)),
+  // bases closer than 4: refused
+  bases: pair(at("tree", 100, 200), at("tree", 109, 209)),
+  // overlap above 40 %: refused (a pine over a tree 10 px away and 9 up)
+  deep: pair(at("tree", 100, 200), at("tree", 112, 209)),
+  pineTree: pair(at("tree", 100, 200), at("pine", 126, 209)),
+  // anything else keeps 2 px
+  benchTree: pair(at("tree", 100, 200), at("bench", 118, 209)),
+  clear: pair(at("tree", 100, 200), at("tree", 138, 200)),
+  touching: pair(at("tree", 100, 200), at("tree", 137, 200)),
+}));
+""")
+    assert out["apart"] is True and out["sameRow"] is False and out["bases"] is False and out["deep"] is False
+    assert out["pineTree"] is True and out["benchTree"] is False
+    assert out["clear"] is True and out["touching"] is False, "36 + 2 apart is clear, 36 + 1 is not"
+
+
+@needs_node
+def test_the_garden_lots_plaza_and_built_lots_hold_what_they_should_and_the_yard_is_taken_door_outwards(tmp_path):
+    out = run_node(tmp_path, CHECK + r"""
+const plan = one(5);
+const kinds = {}; for (const it of cityDecor(plan, null)) kinds[it.kind] = (kinds[it.kind] || 0) + 1;
+const f = plan.buildings[0], door = f.x + 256;
+const xmas = cityDecor(plan, "christmas").filter((i) => i.kind === "snowman").map((i) => i.x - door);
+const patio = cityDecor(plan, null).filter((i) => i.kind === "patio");
+const solo = cityPlan([]);
+const sd = cityDecor(solo, null); const fountain = sd.filter((i) => i.kind === "fountain");
+// the sidewalks: slots every 96 from x = 48, a lamp where k mod 4 = 2, no slot within 48 of a door
+const blk = plan.blocks.find((b) => b.b.x === f.b.x && b.b.y === f.b.y), items = cityDecor(plan, null);
+const north = items.filter((i) => i.y < blk.y && i.y >= blk.y - 32 && (i.kind === "lamp" || i.kind === "tree" || i.kind === "pine")).sort((a, b) => a.x - b.x);
+const slots = north.map((i) => (i.x - blk.x - 48) / 96);
+console.log(JSON.stringify({ kinds, xmas, patioN: patio.length, fountain: fountain.length, slotsInt: slots.every(Number.isInteger), lampSlots: north.filter((i) => i.kind === "lamp").every((i) => ((i.x - blk.x - 48) / 96) % 4 === 2), lampsAreLamps: north.filter((i) => ((i.x - blk.x - 48) / 96) % 4 === 2).every((i) => i.kind === "lamp"), nearDoor: north.filter((i) => Math.abs(i.x - door) < 48).length, northN: north.length }));
+""")
+    k = out["kinds"]
+    for kind in ("lamp", "tree", "pine", "bench", "hedge", "flowers", "path", "sign", "fountain", "parasol"):
+        assert k.get(kind, 0) > 0, kind
+    assert out["xmas"] == [-96, 96] and out["fountain"] == 1
+    assert out["slotsInt"] and out["lampSlots"] and out["lampsAreLamps"] and out["nearDoor"] == 0, "sidewalk slots every 96 px, lamps at k mod 4 = 2, none within 48 of a door"
+    assert out["northN"] >= 28, "a north sidewalk has a piece in nearly every one of its 36 slots"

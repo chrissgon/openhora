@@ -18,7 +18,8 @@
 import { areasOf, isAccepted } from "./chrome.js";
 import { dressFor, dressWorld, lightOf } from "../dress.js";
 import { worldOf } from "../world.js";
-import { cityDecor, cityPlan } from "../../office/city/plan.js";
+import { cityPlan } from "../../office/city/plan.js";
+import { cityDecor } from "../../office/city/compose.js";
 import { BUILDING, facadeMetrics, litBaysOf } from "../../office/art/city/facade.js";
 import { hash32 } from "../../office/art/core/rng.js";
 import { fnv1a32 } from "../../office/hash.js";

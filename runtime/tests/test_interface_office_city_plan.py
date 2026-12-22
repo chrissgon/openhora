@@ -1,8 +1,9 @@
-"""Tests of the city's plan (CITY-WORLD, CW1): `office/city/plan.js` (a port of Habblaud's city geometry and decor, faa1a01) and `office/city/sizes.js` (the one size
+"""Tests of the city's plan (CITY-WORLD, CW1): `office/city/plan.js` (a port of Habblaud's city geometry, faa1a01) and `office/city/sizes.js` (the one size
 table of the decor). The licence notice and the `// Changes:` line of the port; the blocks' order; where each project's building stands (span, skipped lots as
-gardens, wide projects, the footprint's offset); the extents and aspects of the spec's table; `cityDecor(plan, dress)` (the invariant that no piece meets a
-footprint, for no dress and for every dress of the calendar, a row in `sizes.js` for every kind and variant, the garden cells, the plaza, the patio and the east
-hooks); the columns of a city project against `planBuilding`'s width. Offline: Node only.
+gardens, wide projects, the footprint's offset); the extents and aspects of the spec's table; the decor `compose.js` composes (CITY-LOOK CL1) as the plan reads it
+(no piece meets a footprint, for no dress and for every dress of the calendar, a row in `sizes.js` for every kind and variant, the garden cells, the plaza, the patio
+and the patio hooks; the placer's own invariant is in test_interface_office_city_compose.py); the columns of a city project against `planBuilding`'s width.
+Offline: Node only.
 
 Run: uv run --with pytest==9.1.1 pytest runtime/tests/test_interface_office_city_plan.py
 """
@@ -26,7 +27,7 @@ def test_the_plan_keeps_the_licence_notice_and_both_files_are_pure():
     assert lines[1].startswith("// Ported from habblaud (the repository marmottajr/habblaud on GitHub), commit faa1a01, ")
     assert "shared/world/city.ts" in lines[1] and "client/src/world/city/layout.ts" in lines[1] and "MIT License, Copyright (c) 2026" in lines[1]
     assert "validate: allow english-only" in lines[1], "the copyright holder's name is the one thing that is not English"
-    assert lines[2].startswith("// Changes:") and "weighted rings" in lines[2] and "72 by 37 tiles" in lines[2] and "every piece has a row in sizes.js" in lines[2]
+    assert lines[2].startswith("// Changes:") and "weighted rings" in lines[2] and "72 by 37 tiles" in lines[2] and "compose.js" in lines[2] and "SIGN_DX" in lines[2]
     for needle in ("// MIT License", "Permission is hereby granted, free of charge", "The above copyright notice and this permission notice shall be included in all",
                    'THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND', "// SOFTWARE."):
         assert any(needle in line for line in lines), needle
@@ -44,7 +45,7 @@ def test_the_plan_keeps_the_licence_notice_and_both_files_are_pure():
         code = re.sub(r"/\*.*?\*/|//[^\n]*", "", source, flags=re.S)
         return set(re.findall(r"""(?:\bfrom\s*|^import\s+)["']([^"']+)["']""", code, flags=re.M))
 
-    assert imports(text) == {"../art/api.js", "../art/core/rng.js", "../hash.js", "./sizes.js"}
+    assert imports(text) == {"../art/api.js", "../hash.js"}
     assert imports(sizes) == set()
 
 
@@ -146,8 +147,9 @@ def test_the_plan_places_the_projects_in_ring_order(tmp_path):
 
 DECOR = r"""
 import { ROWS } from "@JS@/office/dress/calendar.js";
-import { cityPlan, cityDecor, cellKind, cellSeed, cellGate, GARDEN_KINDS, CELL, LOT, MIN_COLS } from "@JS@/office/city/plan.js";
-import { sizeOf, SIZES, SMALL, DRESS_ITEMS, DRESS_VARIANTS } from "@JS@/office/city/sizes.js";
+import { cityPlan, cellKind, cellSeed, cellGate, GARDEN_KINDS, CELL, LOT, MIN_COLS, SIGN_DX } from "@JS@/office/city/plan.js";
+import { cityDecor } from "@JS@/office/city/compose.js";
+import { sizeOf, SIZES, DRESS_ITEMS, DRESS_VARIANTS } from "@JS@/office/city/sizes.js";
 const out = {};
 const cols = [3, 4, 5, 8, 9, 13, 14, 3, 4, 6, 7, 4, 4, 3];
 const plan = cityPlan(cols.map((c, i) => ({ id: "p" + i, cols: c })));
@@ -176,9 +178,9 @@ out.summer = kinds("summer");
 // every dress of the calendar is a key of the dress items, every variant a row of the table
 out.dressKeys = ROWS.every((r) => Object.prototype.hasOwnProperty.call(DRESS_ITEMS, r.id));
 out.variantRows = Object.entries(DRESS_VARIANTS).every(([dress, byKind]) => Object.entries(byKind).every(([kind, v]) => v === dress && sizeOf(kind, v) !== null));
-out.itemRows = Object.values(DRESS_ITEMS).every((list) => list.every((i) => sizeOf(i.kind, i.variant) !== null));
-// the natural sizes (3.5): a lamp is 2.2 figures, a round tree 3, a pine 3.2, a hedge waist high
-out.natural = [SIZES.lamp.h / 37, SIZES.tree.h / 37, SIZES.pine.h / 37, SIZES.hedge.h / 37].map((v) => Math.round(v * 10) / 10);
+out.itemRows = Object.values(DRESS_ITEMS).every((p) => [...p.door, ...(p.yard ? [p.yard] : []), ...p.lawn, ...p.patio].every((i) => sizeOf(i.kind, i.variant) !== null));
+// the kit's sizes (M1, CITY-LOOK 4): the boxes of the pictures the kit draws
+out.kit = ["lamp", "tree", "pine", "hedge", "bench", "parasol", "tombstone", "snowBank"].map((k) => [SIZES[k].w, SIZES[k].h]);
 out.feet = Object.entries(SIZES).every(([, r]) => r.ax >= 0 && r.ax < r.w && r.ay >= 0 && r.ay < r.h);
 
 // the east hooks stand only with a patio: cols 3 has 320 px free in a lot, cols 4 has 64
@@ -191,16 +193,16 @@ out.feet = Object.entries(SIZES).every(([, r]) => r.ax >= 0 && r.ax < r.w && r.a
 {
   const p = cityPlan([{ id: "x", cols: 3 }]);
   const lot = p.lots.find((l) => l.garden);
-  const items = cityDecor(p, null).filter((i) => i.x >= lot.x && i.x < lot.x + LOT.w && i.y >= lot.y - 40 && i.y < lot.y + LOT.h);
+  const items = cityDecor(p, null).filter((i) => i.x >= lot.x && i.x < lot.x + LOT.w && i.y >= lot.y && i.y < lot.y + LOT.h);
   out.garden = { kinds: Array.from({ length: 15 }, (_, c) => cellKind(lot.seed, c)),
     gates: Array.from({ length: 15 }, (_, c) => cellGate(c)) };
   const tall = items.filter((i) => i.kind === "tree" || i.kind === "pine");
   out.tall = { n: tall.length, corners: tall.every((i) => (i.x - lot.x) % CELL.w === 0 && (i.y - lot.y) % CELL.h === 0 && i.x > lot.x && i.y > lot.y) };
-  const edges = items.filter((i) => i.kind === "hedge" || (i.kind === "flowers" && (i.y - lot.y) % CELL.h === 13));
+  const edges = items.filter((i) => i.kind === "hedge" || (i.kind === "flowers" && [18, 564].includes(i.y - lot.y)));
   out.edgeYs = [...new Set(edges.map((i) => i.y - lot.y))].sort((a, b) => a - b);
   out.middleEdge = edges.filter((i) => i.y - lot.y > CELL.h - 40 && i.y - lot.y < CELL.h + 40).length;
-  // gates: the top row has a gap at its cells' tiles 5 to 7, the same on the bottom row
-  out.gateGap = items.filter((i) => (i.kind === "hedge" || i.kind === "flowers") && i.y === lot.y + 13 && (i.x - lot.x) % CELL.w >= 5 * 16 + 16 && (i.x - lot.x) % CELL.w <= 7 * 16 + 16).length;
+  // gates: every cell on the top and the bottom rows has a gap in its edge row at x 80 to 144 of the cell, where no hedge or bed stands
+  out.gateGap = edges.filter((i) => { const r = sizeOf(i.kind, i.variant); const x0 = (i.x - r.ax - lot.x) % CELL.w, x1 = x0 + r.w; return x0 < 144 && x1 > 80; }).length;
 }
 // the kinds: fixed seeds, lots that differ, and every kind in a city (M1)
 {
@@ -222,9 +224,10 @@ out.feet = Object.entries(SIZES).every(([, r]) => r.ax >= 0 && r.ax < r.w && r.a
 // every building has its path and sign, and the sidewalks' trees and lamps keep 3 tiles from every door
 {
   out.built = [plan.buildings.length, cityDecor(plan, null).filter((i) => i.kind === "path").length, cityDecor(plan, null).filter((i) => i.kind === "sign").length];
-  const doors = plan.buildings.map((f) => f.x + 256);
-  const sidewalk = cityDecor(plan, null).filter((i) => (i.kind === "lamp" || i.kind === "tree" || i.kind === "pine") && plan.blocks.some((b) => (i.y < b.y || i.y > b.y + b.h)));
-  out.doorClear = sidewalk.filter((i) => doors.some((d) => Math.abs(i.x - d) < 48)).length;
+  const ring = (i) => plan.blocks.find((b) => i.x >= b.x - 32 && i.x < b.x + b.w + 32 && i.y >= b.y - 32 && i.y < b.y + b.h + 32);
+  const doorsOf = (b) => plan.buildings.filter((f) => f.b.x === b.b.x && f.b.y === b.b.y).map((f) => f.x + 256);
+  const sidewalk = cityDecor(plan, null).filter((i) => (i.kind === "lamp" || i.kind === "tree" || i.kind === "pine") && (i.y < ring(i).y || i.y >= ring(i).y + ring(i).h));
+  out.doorClear = sidewalk.filter((i) => doorsOf(ring(i)).some((d) => Math.abs(i.x - d) < 48)).length;
 }
 // a project whose columns are unknown or too few counts as 3 columns, and its door, path and sign lie inside its lot (M2)
 {
@@ -238,16 +241,14 @@ out.feet = Object.entries(SIZES).every(([, r]) => r.ax >= 0 && r.ax < r.w && r.a
   const mine = cityDecor(one, null).filter((i) => i.y > f.y + f.h && inside(i));
   out.unknown = { w: f.w, span: f.span, door: f.x + 256 < f.x + f.w, path: mine.filter((i) => i.kind === "path").every((i) => i.x < f.x + f.w), sign: mine.filter((i) => i.kind === "sign").every(inside) };
 }
-// the sign stands 30 px east of the door and meets no hedge (m8); the small kinds have one home
+// the sign stands 60 px east of the door and meets no hedge (m8)
 {
   const one = cityPlan([{ id: "u", cols: 4 }]);
   const f = one.buildings[0];
   const items = cityDecor(one, null);
   const box = (i) => { const s = sizeOf(i.kind, i.variant); return { x: i.x - s.ax, y: i.y - s.ay, w: s.w, h: s.h }; };
   const sign = items.find((i) => i.kind === "sign");
-  out.sign = { dx: sign.x - (f.x + 256), hedgeHits: items.filter((i) => i.kind === "hedge" && meets(box(i), box(sign))).length };
-  out.small = [...SMALL].sort();
-  out.smallRows = [...SMALL].every((k) => sizeOf(k, null) !== null);
+  out.sign = { dx: sign.x - (f.x + 256), signDx: SIGN_DX, hedgeHits: items.filter((i) => i.kind === "hedge" && meets(box(i), box(sign))).length };
 }
 console.log(JSON.stringify(out));
 """
@@ -264,7 +265,7 @@ def test_the_decor_never_meets_a_footprint_and_every_piece_has_a_size_row(tmp_pa
         assert c["again"] is True, f"{dress}: the same input gives the same output"
     assert o["checks"]["christmas"]["variants"] > 0 and o["checks"]["halloween"]["variants"] > 0 and o["checks"]["null"]["variants"] == 0
     assert o["dressKeys"] is True and o["variantRows"] is True and o["itemRows"] is True, "every dress has its items, every variant and item has a row"
-    assert o["natural"] == [2.2, 3.0, 3.2, 0.6], "the natural sizes against the figure's 37 px (A2): lamp 2.2, round tree 3, pine 3.2, hedge at the waist"
+    assert o["kit"] == [[10, 36], [36, 48], [28, 48], [34, 16], [26, 14], [32, 34], [14, 16], [96, 20]], "the kit's own boxes (M1): the tree is 1.3 figures tall, the lamp 0.97"
     assert o["feet"] is True
     for kind in ("lamp", "tree", "pine", "bench", "bush", "flowers", "hedge", "rock", "parasol", "planter", "fountain", "path", "sign", "patio"):
         assert o["plain"].get(kind, 0) > 0, f"the undressed city has {kind}"
@@ -291,7 +292,7 @@ def test_a_garden_lot_has_fifteen_cells_with_gates_on_the_sidewalk_rows_and_tall
     assert k["kinds"] == k["allKinds"], "all four kinds appear in a city"
     assert g["gates"] == ["n"] * 5 + [None] * 5 + ["s"] * 5, "gates north on the top row, south on the bottom row, none in the middle"
     assert o["tall"]["n"] == 4 and o["tall"]["corners"] is True, "round trees and pines only on interior cell corners, 4 for the lot (R3-M6)"
-    assert o["edgeYs"] == [13, 574], "edge hedges on the top row's north edge and the bottom row's south edge only"
+    assert o["edgeYs"] == [18, 564], "edge hedges on the top row's north edge and the bottom row's south edge only"
     assert o["middleEdge"] == 0, "the middle row has no edge hedge: it touches no sidewalk"
     assert o["gateGap"] == 0, "the gate leaves a gap in the hedge of the cell's edge"
     assert o["plaza"]["n"] == 1 and o["plaza"]["centre"] == [0, 0], "the fountain's box is centred on the plaza lot"
@@ -344,7 +345,6 @@ def test_a_project_with_unknown_columns_counts_as_three_and_its_yard_stays_in_it
 
 
 @needs_node
-def test_the_sign_clears_the_hedges_and_the_small_kinds_have_one_home(tmp_path):
+def test_the_sign_stands_sixty_east_of_the_door_and_meets_no_hedge(tmp_path):
     o = run_node(tmp_path, DECOR)
-    assert o["sign"] == {"dx": 30, "hedgeHits": 0}, "the sign stands 30 px east of the door, like the outside's, and meets no hedge"
-    assert o["small"] == ["flowers", "rock", "tuft"] and o["smallRows"] is True, "the kinds left out at 1/16"
+    assert o["sign"] == {"dx": 60, "signDx": 60, "hedgeHits": 0}, "the sign stands 60 px east of the door, clear of the lanterns, and meets no hedge"
