@@ -1,0 +1,71 @@
+{
+ "flow": {
+  "flow": "pb-h3-0",
+  "tasks": [
+   {
+    "depends_on": [],
+    "key": "new-1",
+    "max_cost_usd": 1.0,
+    "milestone": false,
+    "skill": "eng-architecture",
+    "text": "Write docs/engineering/designs/proof-of-delivery-photo.md for this request.",
+    "timeout_seconds": 1800,
+    "title": "Write docs/engineering/designs/proof-of-delivery-photo.md"
+   },
+   {
+    "depends_on": [
+     "new-1"
+    ],
+    "key": "doc-1",
+    "max_cost_usd": 1.0,
+    "milestone": false,
+    "skill": "product-backlog",
+    "text": "Write docs/product/backlog.md for this request.",
+    "timeout_seconds": 1800,
+    "title": "Write docs/product/backlog.md"
+   }
+  ],
+  "title": "Pilot B pb-h3-0"
+ },
+ "report": {
+  "accept_ignored": [],
+  "accepted": [],
+  "bound_new": [],
+  "closure_sha256": "981ce2e45f0b2ad71fcd1bbb96bea7abb790c70a175a888973b1871cc6e431e9",
+  "dependents": [],
+  "dependents_refused": [],
+  "nodes": [
+   {
+    "area": "engineering",
+    "key": "new-1",
+    "milestone": false,
+    "skill": "eng-architecture",
+    "tag": "named",
+    "writes": [
+     "docs/engineering/adr/<NNNN>-<title>.md",
+     "docs/engineering/designs/proof-of-delivery-photo.check.json",
+     "docs/engineering/designs/proof-of-delivery-photo.md"
+    ]
+   },
+   {
+    "area": "product",
+    "key": "doc-1",
+    "milestone": false,
+    "skill": "product-backlog",
+    "tag": "named",
+    "writes": [
+     "docs/product/backlog.lint-before.json",
+     "docs/product/backlog.lint.json",
+     "docs/product/backlog.md"
+    ]
+   }
+  ],
+  "predicted_interruptions": 2,
+  "shadowed": [],
+  "skills": [
+   "eng-architecture",
+   "product-backlog"
+  ],
+  "slug": "pb-h3-0"
+ }
+}

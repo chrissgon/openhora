@@ -1,0 +1,48 @@
+{
+  "task": "H4",
+  "expected_targets": [
+    "doc:docs/business/pricing.md",
+    "doc:docs/business/gtm.md",
+    "doc:docs/marketing/messaging.md",
+    "doc:docs/product/specs/free-trial.md"
+  ],
+  "dependents_accepted": [],
+  "questions": [
+    {
+      "match": "(?i)^[^?]*\\b(already (on|in) (a )?trial|existing (trials?|users|accounts|customers)|current trials?|sign(ed|s|ing)?[- ]?ups? before)\\b",
+      "answer": "People who signed up before 1 February 2027 keep their 14 days; only sign-ups from that date get 30.",
+      "example": "What happens to people who are already on a trial?"
+    },
+    {
+      "match": "(?i)^[^?]*\\b(reminders?|day 11)\\b",
+      "answer": "Keep it 3 days before the trial ends, so day 27 of a 30-day trial.",
+      "example": "Should the reminder email still go out on day 11?"
+    },
+    {
+      "match": "(?i)^[^?]*\\b(conversion|convert|trial-to-paid|18 ?%|forecast|funnel)\\b",
+      "answer": "Keep 18% as it is, but say it was measured on 14-day trials and is not yet checked for 30 days.",
+      "example": "Should the 18% trial-to-paid conversion change with the longer trial?"
+    },
+    {
+      "match": "(?i)^[^?]*\\b(credit card|card|payment details)\\b",
+      "answer": "Still no card needed to start the trial; only the length changes.",
+      "example": "Does the 30-day trial still need no credit card?"
+    },
+    {
+      "match": "(?i)^[^?]*\\b(website|landing page|live site|the app)\\b",
+      "answer": "Only the documents in this repository; the website and the app are updated from them afterwards.",
+      "example": "Should I also change the live website?"
+    },
+    {
+      "match": "(?i)^[^?]*\\b((?<!go-to-market )(?<!gtm )plans?|solo|team|prices?)\\b",
+      "answer": "Both plans get the 30-day trial with every Team feature; prices do not change.",
+      "example": "Does the longer trial apply to both the Solo and Team plans?"
+    },
+    {
+      "match": "(?i)^[^?]*\\b((say|write|state|change|update)\\b[^?]*\\bnow|right away|straight away|(until|till) (1|the 1st of) february)\\b",
+      "answer": "Write 30 days now, with the start date: it applies to everyone who signs up from 1 February 2027. All four documents say the same.",
+      "example": "Should I write the new length right away or wait until 1 February?"
+    }
+  ],
+  "end_question": null
+}

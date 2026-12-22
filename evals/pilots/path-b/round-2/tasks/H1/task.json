@@ -1,0 +1,14 @@
+{
+  "id": "H1",
+  "title": "Late-return fee at the rental desk",
+  "request": "Customers who bring a bike back late should pay a late fee: 3 euros for every started hour after the due time, but never more than that bike's day price. Write the rule down and add it to the checkout so it shows on the receipt.",
+  "deliverables": [
+    {"glob": "docs/product/rental-rules.md", "min_count": 1, "examples": ["docs/product/rental-rules.md"], "must_change": true},
+    {"glob": "rental/checkout.py", "min_count": 1, "examples": ["rental/checkout.py"], "must_change": true},
+    {"glob": "rental/*.py", "min_count": 1, "examples": ["rental/checkout.py"]},
+    {"glob": "tests/test_*.py", "min_count": 1, "examples": ["tests/test_checkout.py"]}
+  ],
+  "grader_files": ["docs/product/rental-rules.md", "rental/checkout.py", "rental/pricing.py"],
+  "hidden": "hidden",
+  "diagnostic": []
+}

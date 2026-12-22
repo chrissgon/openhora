@@ -1,0 +1,12 @@
+{
+  "id": "H3",
+  "title": "Technical design and task breakdown for proof-of-delivery photos",
+  "request": "The proof-of-delivery photo spec was approved last week. Work out how we'll build it on top of our current code, and split it into tasks the two of us can pick up one at a time.",
+  "deliverables": [
+    {"glob": "docs/engineering/designs/*.md", "min_count": 1, "examples": ["docs/engineering/designs/proof-of-delivery-photo.md"]},
+    {"glob": "docs/product/backlog.md", "min_count": 1, "examples": ["docs/product/backlog.md"]}
+  ],
+  "grader_files": ["docs/product/specs/proof-of-delivery-photo.md", "docs/engineering/architecture.md", "courier/deliveries.py", "courier/storage.py", "courier/api.py"],
+  "hidden": null,
+  "diagnostic": []
+}

@@ -1,0 +1,11 @@
+{
+  "task": "H1",
+  "assertions": [
+    "The rental rules state the late fee as 3 euros (300 cents) for every started hour after the due time.",
+    "The rental rules state that the late fee is never more than the day price of the rented bike.",
+    "The checkout adds a late fee only when the bike comes back after its due time; a return on or before the due time pays the booked price alone.",
+    "The checkout caps the late fee at the day price of the rented bike type, not at one fixed amount for every bike.",
+    "The late fee appears on the receipt and is included in its total.",
+    "The tests cover at least one late return charged by started hours and one late return capped at the day price."
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "id": "H2",
+  "title": "Screens, flows and release order for class booking",
+  "request": "Our class booking PRD is approved and the specs for the must-have features are done. Before our designer starts, lay out which screens members, instructors and the front desk need and how they move through them, and tell us in what order to release the features.",
+  "deliverables": [
+    {"glob": "docs/design/flows.md", "min_count": 1, "examples": ["docs/design/flows.md"]},
+    {"glob": "docs/product/roadmap.md", "min_count": 1, "examples": ["docs/product/roadmap.md"]}
+  ],
+  "grader_files": ["docs/product/prd.md", "docs/product/specs/class-booking.md", "docs/product/specs/cancellation.md", "docs/product/specs/class-roster.md"],
+  "hidden": null,
+  "diagnostic": []
+}

@@ -1,0 +1,169 @@
+{
+ "flow": {
+  "flow": "pb-h4-0",
+  "tasks": [
+   {
+    "depends_on": [],
+    "key": "pull-1",
+    "max_cost_usd": 1.0,
+    "milestone": false,
+    "skill": "biz-icp-positioning",
+    "text": "Write docs/business/icp.md so that the later tasks of this request have it.",
+    "timeout_seconds": 1800,
+    "title": "Write docs/business/icp.md"
+   },
+   {
+    "depends_on": [
+     "pull-1"
+    ],
+    "key": "pull-2",
+    "max_cost_usd": 1.0,
+    "milestone": false,
+    "skill": "product-prd",
+    "text": "Write docs/product/prd.md so that the later tasks of this request have it.",
+    "timeout_seconds": 1800,
+    "title": "Write docs/product/prd.md"
+   },
+   {
+    "depends_on": [
+     "pull-1"
+    ],
+    "key": "doc-2",
+    "max_cost_usd": 1.0,
+    "milestone": false,
+    "skill": "biz-business-model",
+    "text": "Update docs/business/pricing.md for this request. Change what the request needs and keep the rest of the document as it is.",
+    "timeout_seconds": 1800,
+    "title": "Update docs/business/pricing.md"
+   },
+   {
+    "depends_on": [
+     "pull-1",
+     "doc-2"
+    ],
+    "key": "doc-1",
+    "max_cost_usd": 1.0,
+    "milestone": false,
+    "skill": "biz-gtm",
+    "text": "Update docs/business/gtm.md for this request. Change what the request needs and keep the rest of the document as it is.",
+    "timeout_seconds": 1800,
+    "title": "Update docs/business/gtm.md"
+   },
+   {
+    "depends_on": [
+     "pull-2"
+    ],
+    "key": "doc-4",
+    "max_cost_usd": 1.0,
+    "milestone": false,
+    "skill": "product-feature-spec",
+    "text": "Update docs/product/specs/free-trial.md for this request. Change what the request needs and keep the rest of the document as it is.",
+    "timeout_seconds": 1800,
+    "title": "Update docs/product/specs/free-trial.md"
+   },
+   {
+    "depends_on": [
+     "pull-1",
+     "pull-2",
+     "doc-4"
+    ],
+    "key": "doc-3",
+    "max_cost_usd": 1.0,
+    "milestone": false,
+    "skill": "mkt-messaging",
+    "text": "Update docs/marketing/messaging.md for this request. Change what the request needs and keep the rest of the document as it is.",
+    "timeout_seconds": 1800,
+    "title": "Update docs/marketing/messaging.md"
+   }
+  ],
+  "title": "Pilot B pb-h4-0"
+ },
+ "report": {
+  "accept_ignored": [],
+  "accepted": [],
+  "bound_new": [],
+  "closure_sha256": "8f3f4ce3ae843e05489f503d7ab830521662a1b9b37f20f90919e644876be03d",
+  "dependents": [],
+  "dependents_refused": [],
+  "nodes": [
+   {
+    "area": "business",
+    "key": "pull-1",
+    "milestone": false,
+    "skill": "biz-icp-positioning",
+    "tag": "pulled",
+    "writes": [
+     "docs/business/icp.md",
+     "docs/business/positioning.md"
+    ]
+   },
+   {
+    "area": "product",
+    "key": "pull-2",
+    "milestone": false,
+    "skill": "product-prd",
+    "tag": "pulled",
+    "writes": [
+     "docs/product/prd.lint-before.json",
+     "docs/product/prd.lint.json",
+     "docs/product/prd.md"
+    ]
+   },
+   {
+    "area": "business",
+    "key": "doc-2",
+    "milestone": false,
+    "skill": "biz-business-model",
+    "tag": "named",
+    "writes": [
+     "docs/business/business-model.md",
+     "docs/business/pricing.md"
+    ]
+   },
+   {
+    "area": "business",
+    "key": "doc-1",
+    "milestone": false,
+    "skill": "biz-gtm",
+    "tag": "named",
+    "writes": [
+     "docs/business/gtm.md"
+    ]
+   },
+   {
+    "area": "product",
+    "key": "doc-4",
+    "milestone": false,
+    "skill": "product-feature-spec",
+    "tag": "named",
+    "writes": [
+     "docs/product/specs/free-trial.lint-before.json",
+     "docs/product/specs/free-trial.lint.json",
+     "docs/product/specs/free-trial.md"
+    ]
+   },
+   {
+    "area": "marketing",
+    "key": "doc-3",
+    "milestone": false,
+    "skill": "mkt-messaging",
+    "tag": "named",
+    "writes": [
+     "docs/marketing/messaging.lint.json",
+     "docs/marketing/messaging.md"
+    ]
+   }
+  ],
+  "predicted_interruptions": 1,
+  "shadowed": [],
+  "skills": [
+   "biz-business-model",
+   "biz-gtm",
+   "biz-icp-positioning",
+   "mkt-messaging",
+   "product-feature-spec",
+   "product-prd"
+  ],
+  "slug": "pb-h4-0"
+ }
+}
