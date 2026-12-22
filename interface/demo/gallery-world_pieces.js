@@ -7,7 +7,7 @@ import { artCanvas, figureCanvas, keyFrames } from "../js/blocks/pixel-art.js";
 import { cityPainter } from "../js/app/city-art.js";
 import { cityDecor, cityPlan, LOT } from "../js/office/city/plan.js";
 import { SIZES } from "../js/office/city/sizes.js";
-import { FACADE_HEIGHT, litBaysOf, paintBuildingFacade } from "../js/office/art/city/facade.js";
+import { litBaysOf, paintBuildingFacade } from "../js/office/art/city/facade.js";
 import { CITY_DRESSES } from "../js/office/art/city/dresses.js";
 import { TILE_PX, decorPiece, paintCityLow, paintGroundTile } from "../js/office/art/city/ground.js";
 import { fountainPicture } from "../js/office/art/city/plaza.js";
@@ -382,7 +382,7 @@ export function ub11(col) {
 }
 
 // --- UB-32: the city world's art (CITY-WORLD, CW2a): the gallery stop ---------------------------------------------------------------
-// The street pieces at their natural sizes beside the kit's, the facade over a footprint in both of its height options, the garden lots, the plaza and the
+// The street pieces at their natural sizes beside the kit's, the facade over a footprint in the garden lots, the plaza and the
 // fountain, a ground tile, the mip chain and the dress's pieces. Every picture is painted by the art's own code once and shared by both columns.
 
 const kept = new Map();
@@ -403,38 +403,37 @@ function pics(...figs) {
   return h("div", { class: "wb-gal-pics" }, ...figs);
 }
 
-/** A facade of `cols` columns of 256 px in a height option, with half of its bays lit when `night`. */
-function facadeOf(cols, floors, height, m = 1, night = false) {
+/** A facade of `cols` columns of 256 px, with half of its bays lit when `night`. */
+function facadeOf(cols, floors, m = 1, night = false) {
   const w = cols * 256;
   const bays = w / 64;
-  return once(`facade|${cols}|${floors}|${height}|${m}|${night}`, () => paintBuildingFacade({ w, seed: seedOf("northwind-site"), floors, lit: night ? litBaysOf(seedOf("northwind-site"), bays, bays / 2) : [], m }, height));
+  return once(`facade|${cols}|${floors}|${m}|${night}`, () => paintBuildingFacade({ w, seed: seedOf("northwind-site"), floors, lit: night ? litBaysOf(seedOf("northwind-site"), bays, bays / 4) : [], m }));
 }
 
-const TAG = (height, floors) => (height === "full" ? "full: 4 storeys, no roof deck" : `storeys: ${floors} floor${floors === 1 ? "" : "s"}, the deck above`);
+const TAG = (floors) => `${floors} floor${floors === 1 ? "" : "s"}, the deck above`;
 
 function facadeSideBySide(col) {
-  col.append(cell("ub-32/facade-side-by-side", `A3 · the facade's height, both options side by side at 5 columns (1280 by 464 art px, shown at half size): "full" is 4 storeys for every building and no roof deck; "storeys" is the project's floors with the roof deck above. A one-floor building shows the most deck. The code constant FACADE_HEIGHT is "${FACADE_HEIGHT}" until the answer.`,
-    pics(pic(facadeOf(5, 2, "full"), 0.5, TAG("full", 4)), pic(facadeOf(5, 1, "storeys"), 0.5, TAG("storeys", 1)), pic(facadeOf(5, 2, "storeys"), 0.5, TAG("storeys", 2)))));
+  col.append(cell("ub-32/facade-side-by-side", "A3 · the facade's height is the project's floors (1 to 4) with the roof deck above, at 5 columns (1280 by 464 art px, shown at half size): a one-floor building shows the most deck, a four-floor one the least",
+    pics(...[1, 2, 3, 4].map((f) => pic(facadeOf(5, f), 0.5, TAG(f))))));
 }
 
 function facadeOptions(col) {
-  const rows = (cols, scale, label) => pics(pic(facadeOf(cols, 4, "full"), scale, `${label} · ${TAG("full", 4)}`), ...[1, 2, 3, 4].map((f) => pic(facadeOf(cols, f, "storeys"), scale, `${label} · ${TAG("storeys", f)}`)));
+  const rows = (cols, scale, label) => pics(...[1, 2, 3, 4].map((f) => pic(facadeOf(cols, f), scale, `${label} · ${TAG(f)}`)));
   col.append(
-    cell("ub-32/facade-3-columns", "3 columns (768 by 464 art px, at 1:1): full, then storeys with 1 to 4 floors", rows(3, 1, "3 columns")),
-    cell("ub-32/facade-5-columns", "5 columns (1280 by 464, shown at half size): full, then storeys with 1 to 4 floors", rows(5, 0.5, "5 columns")),
-    cell("ub-32/facade-8-and-13", "8 columns (2048 by 464) and 13 columns (3328 by 464), shown at half size: full and storeys with 2 floors", pics(
-      pic(facadeOf(8, 2, "full"), 0.5, "8 columns · full"), pic(facadeOf(8, 2, "storeys"), 0.5, "8 columns · storeys, 2 floors"),
-      pic(facadeOf(13, 2, "full"), 0.5, "13 columns · full"), pic(facadeOf(13, 2, "storeys"), 0.5, "13 columns · storeys, 2 floors"))),
+    cell("ub-32/facade-3-columns", "3 columns (768 by 464 art px, at 1:1) with 1 to 4 floors", rows(3, 1, "3 columns")),
+    cell("ub-32/facade-5-columns", "5 columns (1280 by 464, shown at half size) with 1 to 4 floors", rows(5, 0.5, "5 columns")),
+    cell("ub-32/facade-8-and-13", "8 columns (2048 by 464) and 13 columns (3328 by 464), shown at half size, with 2 floors", pics(
+      pic(facadeOf(8, 2), 0.5, "8 columns · 2 floors"), pic(facadeOf(13, 2), 0.5, "13 columns · 2 floors"))),
   );
 }
 
 function facadeMips(col) {
-  const strip = (height, floors, night) => pics(
-    pic(facadeOf(5, floors, height, 1, night), 0.5, "1:1 (shown at half size)"),
-    ...[1 / 2, 1 / 4, 1 / 8, 1 / 16].map((m) => pic(facadeOf(5, floors, height, m, night), 1, `${m === 0.5 ? "1/2" : `1/${1 / m}`} · ${facadeOf(5, floors, height, m, night).w} by ${facadeOf(5, floors, height, m, night).h} px, at its own size`)));
+  const strip = (floors, night) => pics(
+    pic(facadeOf(5, floors, 1, night), 0.5, "1:1 (shown at half size)"),
+    ...[1 / 2, 1 / 4, 1 / 8, 1 / 16].map((m) => pic(facadeOf(5, floors, m, night), 1, `${m === 0.5 ? "1/2" : `1/${1 / m}`} · ${facadeOf(5, floors, m, night).w} by ${facadeOf(5, floors, m, night).h} px, at its own size`)));
   col.append(
-    cell("ub-32/facade-mips-day", "The facade at each level, by day (the mip each city level shows at 100 percent browser zoom on an ordinary screen): full, then storeys with 2 floors", h("div", { class: "wb-gal-pics-col" }, strip("full", 4, false), strip("storeys", 2, false))),
-    cell("ub-32/facade-mips-night", "The same at night with half of the bays lit (every storey's window of a lit bay is warm)", h("div", { class: "wb-gal-pics-col" }, strip("full", 4, true), strip("storeys", 2, true))),
+    cell("ub-32/facade-mips-day", "The facade at each level, by day (the mip each city level shows): 2 floors", h("div", { class: "wb-gal-pics-col" }, strip(2, false))),
+    cell("ub-32/facade-mips-night", "The same at night with a quarter of the bays lit (every storey's window of a lit bay is warm)", h("div", { class: "wb-gal-pics-col" }, strip(2, true))),
   );
 }
 
@@ -505,7 +504,7 @@ function plazaAndGround(col) {
 function chains(col) {
   const strip = (label, buf) => pics(...mipChain(buf).map(({ m, buf: b }) => pic(b, m === 1 ? 1 : 2, `${label} · ${m === 1 ? "1" : `1/${1 / m}`} · ${b.w} by ${b.h}${m === 1 ? "" : ", shown at 2x"}`)));
   col.append(cell("ub-32/mip-chain", "The mip chain (1, 1/2, 1/4, 1/8, 1/16: each a 2 by 2 average of the one before, premultiplied by the alpha): a round tree, a pine and a 3-column facade", h("div", { class: "wb-gal-pics-col" },
-    strip("round tree", STREET.tree()), strip("pine", STREET.pine()), strip("facade, 3 columns", facadeOf(3, 2, "storeys")))));
+    strip("round tree", STREET.tree()), strip("pine", STREET.pine()), strip("facade, 3 columns", facadeOf(3, 2)))));
 }
 
 const DRESS_ROWS = [["lamp", "christmas"], ["lamp", "halloween"], ["sign", "christmas"], ["lantern", null], ["snowman", null], ["bonfire", null], ["towel", null], ["sunflower", null], ["patioLine", null]];
@@ -517,7 +516,7 @@ function dresses(col) {
       pics(...DRESS_ROWS.map(([kind, variant]) => pic(decorPiece(kind, variant, null, 1), 2, `${kind}${variant ? `:${variant}` : ""} · ${SIZES[variant ? `${kind}:${variant}` : kind].w} by ${SIZES[variant ? `${kind}:${variant}` : kind].h}`)),
         pic(decorPiece("tree", null, art, 3), 1, "a tree in snow, with its lights"), pic(OUTDOOR.treeIn("snow"), 2, "the kit's snow tree, 36 by 48 (for the size)"))),
     cell("ub-32/dress-facades", "The facade of a 3-column building in each of the eight dresses of the calendar: the hooks dress a facade of any width, at half size",
-      pics(...Object.keys(CITY_DRESSES).map((id) => pic(once(`dress|${id}`, () => paintBuildingFacade({ w: 768, seed: seedOf("harbor-app"), floors: 2, lit: [], dress: CITY_DRESSES[id] }, "storeys")), 0.5, id)))),
+      pics(...Object.keys(CITY_DRESSES).map((id) => pic(once(`dress|${id}`, () => paintBuildingFacade({ w: 768, seed: seedOf("harbor-app"), floors: 2, lit: [], dress: CITY_DRESSES[id] })), 0.5, id)))),
   );
 }
 

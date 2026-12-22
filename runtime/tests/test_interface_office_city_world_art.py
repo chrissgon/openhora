@@ -15,7 +15,7 @@ from test_interface_files import strip_js
 CITY = st.REPO / "interface" / "js" / "office" / "art" / "city"
 
 HEAD = r"""
-import { FACADE_HEIGHT, facadeMetrics, litBaysOf, paintBuildingFacade } from "@JS@/office/art/city/facade.js";
+import { facadeMetrics, litBaysOf, paintBuildingFacade } from "@JS@/office/art/city/facade.js";
 import { CITY_DRESSES } from "@JS@/office/art/city/dresses.js";
 import { TILE_PX, decorPiece, paintCityLow, paintGroundTile } from "@JS@/office/art/city/ground.js";
 import { fountainPicture, gardenPicture } from "@JS@/office/art/city/plaza.js";
@@ -28,7 +28,7 @@ const same = (a, b) => a.w === b.w && a.h === b.h && fnv(a) === fnv(b);
 const px = (b, x, y) => Array.from(b.data.slice((y * b.w + x) * 4, (y * b.w + x) * 4 + 4));
 const mean = (b, x0, y0, x1, y1) => { const r = [0, 0, 0]; let n = 0; for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) { const k = (y * b.w + x) * 4; for (let c = 0; c < 3; c++) r[c] += b.data[k + c]; n++; } return r.map((v) => v / n); };
 const lum = (c) => c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11;
-const fac = (cols, floors, o = {}) => paintBuildingFacade({ w: cols * 256, seed: 7, floors, lit: [], ...o }, o.height || FACADE_HEIGHT);
+const fac = (cols, floors, o = {}) => paintBuildingFacade({ w: cols * 256, seed: 7, floors, lit: [], ...o });
 """
 
 
@@ -37,29 +37,28 @@ def test_the_facade_has_its_size_its_door_its_deck_and_its_lit_bays(tmp_path):
     out = run_node(tmp_path, HEAD + r"""
 const sizes = {}; for (const cols of [3, 5, 8, 13]) { const f = fac(cols, 2); sizes[cols] = [f.w, f.h]; }
 const mips = {}; for (const m of [1 / 2, 1 / 4, 1 / 8, 1 / 16]) { const f = fac(3, 2, { m }); mips[m] = [f.w, f.h]; }
-const g = facadeMetrics(768, 2, FACADE_HEIGHT, 238);
+const g = facadeMetrics(768, 2, 238);
 const f1 = fac(3, 1), f3 = fac(3, 3);
 const dark = fac(3, 2, { lit: [] }), lit = fac(3, 2, { lit: [2] });
 const base = fac(3, 2);
 const dresses = Object.keys(CITY_DRESSES).map((id) => !same(fac(3, 2, { dress: CITY_DRESSES[id] }), base));
 const wall = mean(base, 20, 200, 40, 210), row = mean(base, 0, 352 - 84 + 20, 768, 352 - 84 + 60);
 const doorCol = mean(base, 256 + 238 + 2, 380, 256 + 238 + 34, 460), besideDoor = mean(base, 256 + 200, 380, 256 + 230, 460);
-console.log(JSON.stringify({ sizes, mips, g, f1: [f1.w, f1.h], same13: same(fac(5, 2), fac(5, 2)), litDiffers: !same(dark, lit), emptyLit: same(dark, fac(3, 2)), dresses, rowVsWall: Math.abs(lum(wall) - lum(row)), door: lum(doorCol) - lum(besideDoor), height: FACADE_HEIGHT }));
+console.log(JSON.stringify({ sizes, mips, g, f1: [f1.w, f1.h], same13: same(fac(5, 2), fac(5, 2)), litDiffers: !same(dark, lit), emptyLit: same(dark, fac(3, 2)), dresses, rowVsWall: Math.abs(lum(wall) - lum(row)), door: lum(doorCol) - lum(besideDoor) }));
 """)
     assert out["sizes"] == {"3": [768, 464], "5": [1280, 464], "8": [2048, 464], "13": [3328, 464]}
     assert out["mips"] == {"0.5": [384, 232], "0.25": [192, 116], "0.125": [96, 58], "0.0625": [48, 29]}
     assert out["same13"] is True and out["litDiffers"] is True and out["emptyLit"] is True
     assert all(out["dresses"]), "every dress changes the facade"
-    assert out["height"] == "storeys"
     assert out["rowVsWall"] > 3, "the window row is not the wall's colour"
 
 
 @needs_node
 def test_the_roof_deck_is_what_the_floors_leave_and_a_lit_bay_lights_every_storey(tmp_path):
     out = run_node(tmp_path, HEAD + r"""
-const dk = (floors) => facadeMetrics(768, floors, "storeys", 238);
-const lit = paintBuildingFacade({ w: 768, seed: 3, floors: 3, lit: [1] }, "storeys"), off = paintBuildingFacade({ w: 768, seed: 3, floors: 3, lit: [] }, "storeys");
-const m = facadeMetrics(768, 3, "storeys", 238);
+const dk = (floors) => facadeMetrics(768, floors, 238);
+const lit = paintBuildingFacade({ w: 768, seed: 3, floors: 3, lit: [1] }), off = paintBuildingFacade({ w: 768, seed: 3, floors: 3, lit: [] });
+const m = facadeMetrics(768, 3, 238);
 // the warm window of bay 1 on each storey: compare the bay's window area with the unlit facade
 const rows = []; for (let s = 0; s < 3; s++) { const y = m.storeys[s] + 20 - 4; rows.push(lum(mean(lit, 64 + 18, y + 8, 64 + 46, y + 30)) - lum(mean(off, 64 + 18, y + 8, 64 + 46, y + 30))); }
 console.log(JSON.stringify({ decks: [1, 2, 3, 4].map((n) => dk(n).cornice), rows, lb: litBaysOf(5, 12, 3).length, lb0: litBaysOf(5, 12, 0).length }));
@@ -163,3 +162,19 @@ def test_the_new_art_files_hold_no_clock_and_no_random_and_name_no_harness():
         code = strip_js((CITY / name).read_text(encoding="utf-8"))
         for word in ("Math.random", "Date", "setTimeout", "setInterval", "requestAnimationFrame", "fetch", "document", "performance"):
             assert not re.search(rf"\b{re.escape(word)}\b", code), f"{name} uses {word}"
+
+
+@needs_node
+def test_the_goldens_of_the_facade_and_of_the_ground_tiles(tmp_path):
+    """A golden is a hash of the pixels: a change of the art changes it on purpose, and the maintainer reads the gallery (UB-32) before it is moved."""
+    out = run_node(tmp_path, HEAD + r"""
+const out = {};
+for (const c of [3, 5, 8, 13]) out["f" + c] = fnv(paintBuildingFacade({ w: c * 256, seed: 7, floors: 2, lit: [] }));
+const plan = cityPlan([{ id: "a", cols: 5 }, { id: "b", cols: 3 }]); const decor = cityDecor(plan, null);
+const plaza = plan.lots.find((l) => l.plaza), gar = plan.lots.find((l) => l.garden), built = plan.lots.find((l) => l.project);
+const tl = (l) => [Math.floor((l.x + 300) / 512), Math.floor((l.y + 300) / 512)];
+for (const [n, [tx, ty]] of [["street", [1, 1]], ["plaza", tl(plaza)], ["garden", tl(gar)], ["built", tl(built)]]) out[n] = [tx, ty, fnv(paintGroundTile({ tx, ty, plan, decor, art: null }))];
+console.log(JSON.stringify(out));
+""")
+    assert out == {"f3": 1268239057, "f5": 543040739, "f8": 3478426811, "f13": 564301320, "street": [1, 1, 2254490823], "plaza": [2, 0, 3286406275],
+                   "garden": [0, 0, 1315305315], "built": [0, 2, 1943618232]}

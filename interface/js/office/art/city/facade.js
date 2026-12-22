@@ -372,21 +372,15 @@ export function paintFacade(m, decor = null) {
 
 /** The metrics of a facade over a footprint, in world px: the picture is always `w` by 464, the footprint's size (3.6). */
 export const BUILDING = Object.freeze({ h: 464, ground: 112, storey: 84, cornice: 16, bay: 64, winW: 28, winH: 40, doorW: 36, doorH: 40, doorX: 238, maxStoreys: 4 });
-/**
- * The facade's height (decision A3, CITY-WORLD 3.6): `"full"` is `n = 4` storeys for every building (464 tall, no roof deck), `"storeys"` is `n = floors` (1 to 4)
- * with the roof deck above. Both are built until the maintainer chooses.
- * @typedef {'full' | 'storeys'} FacadeHeight
- */
-/** @type {FacadeHeight} */
-export const FACADE_HEIGHT = 'storeys';
+/** The facade's height (decision A3, CITY-WORLD 3.6): `n = floors` storeys (1 to 4) with the roof deck above, the rows the storeys leave. */
 
 /**
- * The rows of a facade of `w` px and `floors` floors under a height option.
- * @param {number} w @param {number} floors @param {FacadeHeight} height @param {number} [entranceX]
+ * The rows of a facade of `w` px and `floors` floors.
+ * @param {number} w @param {number} floors @param {number} [entranceX]
  * @returns {FacadeMetrics}
  */
-export function facadeMetrics(w, floors, height = FACADE_HEIGHT, entranceX = BUILDING.doorX) {
-  const n = height === 'full' ? BUILDING.maxStoreys : drawnOf(floors);
+export function facadeMetrics(w, floors, entranceX = BUILDING.doorX) {
+  const n = drawnOf(floors);
   const ground = BUILDING.h - BUILDING.ground;
   const cornice = ground - n * BUILDING.storey - BUILDING.cornice;
   const storeys = Array.from({ length: n }, (_, k) => ground - (k + 1) * BUILDING.storey);
@@ -537,15 +531,14 @@ function paintDeck(b, st, w, deck, rng) {
 /**
  * The picture of a building's facade over its footprint, `w · m` by `464 · m`: painted at 1:1 and halved down to the mip `m` (CITY-WORLD, 3.6, R3-M4). The look
  * follows the seed as `facadeSpec` does; the ground storey is 112 rows with the door at `entranceX`, then `n` storeys of 84 rows with a window in each 64 px bay, a
- * cornice of 16 rows and the roof deck (under `"storeys"`, the rows that are left); `lit` is the list of bays that are lit (every storey's window of the bay), and
+ * cornice of 16 rows and the roof deck (the rows that are left); `lit` is the list of bays that are lit (every storey's window of the bay), and
  * `dress` is the city dress whose facade hook is drawn last.
  * @param {{ w: number, seed: number, floors: number, lit?: readonly number[], entranceX?: number, m?: number, dress?: import('./dresses.js').CityDress | null }} spec
- * @param {FacadeHeight} [height]
  * @returns {PixelBuf}
  */
-export function paintBuildingFacade(spec, height = FACADE_HEIGHT) {
+export function paintBuildingFacade(spec) {
   const w = spec.w;
-  const g = facadeMetrics(w, spec.floors, height, spec.entranceX ?? BUILDING.doorX);
+  const g = facadeMetrics(w, spec.floors, spec.entranceX ?? BUILDING.doorX);
   const variant = (spec.seed >>> 0) % FACADE_VARIANTS;
   const st = FACADE_STYLES[variant % FACADE_STYLES.length];
   const lit = new Set(spec.lit || []);
