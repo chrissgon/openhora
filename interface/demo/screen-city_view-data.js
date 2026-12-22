@@ -5,6 +5,7 @@
 // changes. Every name is made up; nothing is fetched.
 
 import { CHROME, PROJECT, PROJECTS } from "./screens-data.js";
+import { cityProjects, decorOf, facadesOf, interiorOf, planOf } from "../js/app/models/city.js";
 
 /** @typedef {import("../js/screens/city_view.js").CityModel} CityModel */
 /** @typedef {import("../js/screens/city_view.js").CityState} CityState */
@@ -67,4 +68,63 @@ export function cityModel(state, layout = "desk") {
     return { ...model, state, toasts: { items: [], closed: [], shifted: false, notice: { key: "unreachable", kind: "unreachable", address: layout === "phone" ? ADDRESS : null, retry: layout !== "phone" } } };
   }
   return { ...model, state };
+}
+
+// --- the world's views (CW4): the city as the camera sees it at each level ------------------------------------------------------------------------------------
+
+/** The measure of the desk frame and of the phone frame the boards' cameras are placed in (the free area is what the chrome leaves). */
+export const DESK_MEASURE = Object.freeze({ w: 1440, h: 900, insets: Object.freeze({ top: 72, right: 0, bottom: 218, left: 322 }) });
+export const PHONE_MEASURE = Object.freeze({ w: 390, h: 760, insets: Object.freeze({ top: 60, right: 0, bottom: 200, left: 0 }), sheet: true });
+
+/** The agents of each project, one row per area room besides the Reception (the floors of its building). */
+const AGENT_ROWS = {
+  [PROJECTS[0].id]: [["planning", "planning"], ["ada", "engineering"], ["bruno", "marketing"], ["clara", "design"]],
+  [PROJECTS[1].id]: [["planning", "planning"], ["ada", "engineering"], ["clara", "design"]],
+  [PROJECTS[2].id]: [["planning", "planning"], ["ada", "engineering"], ["bruno", "marketing"]],
+};
+
+/**
+ * The views the page draws beyond the default: where the camera stands (`at`: the city, or the index of a building; `zoom`), the day or the night, and the board's caption.
+ * @type {ReadonlyArray<{ id: string, caption: string, zoom: number | null, at: "city" | number, night?: boolean }>}
+ */
+export const WORLD_VIEWS = Object.freeze([
+  { id: "s2-c-fit", caption: "1440 px · the whole city fitted", zoom: null, at: "city" },
+  { id: "s2-c-1-16", caption: "1440 px · zoom 1/16: the facades", zoom: 1 / 16, at: "city" },
+  { id: "s2-c-1-8", caption: "1440 px · zoom 1/8", zoom: 1 / 8, at: 0 },
+  { id: "s2-c-half", caption: "1440 px · zoom 1/2: the buildings' facades", zoom: 1 / 2, at: 0 },
+  { id: "s2-c-fade", caption: "1440 px · between the facades and the interiors", zoom: 0.7, at: 0 },
+  { id: "s3-c-world", caption: "1440 px · a building's interior in the city, by day", zoom: 1, at: 0 },
+  { id: "s3-c-night", caption: "1440 px · a building's interior in the city, at night", zoom: 1, at: 0, night: true },
+  { id: "s2-c-night", caption: "1440 px · the city at night", zoom: null, at: "city", night: true },
+]);
+
+/**
+ * The world's model for a view: the city's plan, decor, facades and the three buildings' interiors, with the camera's board frame (null: the fit).
+ * @param {string} id a view's id of WORLD_VIEWS, or "fit"
+ * @param {"desk" | "phone"} [layout] @param {string | null} [dress] @param {number} [count] how many of the three projects the city holds @param {number | null} [zoom] a zoom of the board's camera in place of the view's (the phone's interior level is 1/2)
+ * @returns {{ model: CityModel, given: { zoom: number, ox: number, oy: number } | null }}
+ */
+export function worldView(id, layout = "desk", dress = null, count = PROJECTS.length, zoom = null) {
+  const view = WORLD_VIEWS.find((v) => v.id === id) || null;
+  const night = Boolean(view && view.night);
+  const entries = PROJECTS.slice(0, count).map((p) => ({ ...p, config: { accepted: true }, open_pending: 1 }));
+  const reads = Object.fromEntries(PROJECTS.slice(0, count).map((p) => [p.id, { agents: { agents: AGENT_ROWS[p.id].map(([name, pack]) => ({ name, pack })) } }]));
+  const list = cityProjects(/** @type {any} */ (entries), /** @type {any} */ (reads));
+  const plan = planOf(list);
+  const interiors = Object.fromEntries(entries.flatMap((entry) => {
+    const made = interiorOf({ entry: /** @type {any} */ (entry), reads: /** @type {any} */ (reads[entry.id]), setting: "important", daylight: night ? "night" : "day" });
+    return made ? [[entry.id, { ...made, ahead: false }]] : [];
+  }));
+  const base = cityModel("ready", layout);
+  const model = {
+    ...base, projects: list, dress, plan, decor: decorOf(plan, dress), facades: facadesOf(plan, list, interiors), interiors,
+    light: { mode: night ? "night" : "day", offset: 0 },
+  };
+  if (!view || (view.zoom === null && zoom === null)) return { model: /** @type {CityModel} */ (model), given: null };
+  const z = zoom !== null ? zoom : /** @type {number} */ (view.zoom);
+  const f = view.at === "city" ? { x: plan.extent.x + plan.extent.w / 2, y: plan.extent.y + plan.extent.h / 2 } : { x: plan.buildings[view.at].x + plan.buildings[view.at].w / 2, y: plan.buildings[view.at].y + plan.buildings[view.at].h / 2 };
+  const m = layout === "phone" ? PHONE_MEASURE : DESK_MEASURE;
+  const cx = m.insets.left + (m.w - m.insets.left - m.insets.right) / 2;
+  const cy = m.insets.top + (m.h - m.insets.top - m.insets.bottom) / 2;
+  return { model: /** @type {CityModel} */ (model), given: { zoom: z, ox: cx - f.x * z, oy: cy - f.y * z } };
 }

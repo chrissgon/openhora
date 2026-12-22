@@ -97,7 +97,8 @@ import * as tour from "./tour.js";
  *   el?: HTMLElement | null, frame?: Frame | null, update: (ctx: MountContext) => void, dispose: () => void, layers?: () => Layer[],
  *   escape?: (step: EscapeStep) => boolean, pulse?: () => void, panel?: () => PanelModel, handlers?: Partial<FeedHandlers>, open?: () => void,
  *   camera?: { follow: (agent: string) => void, key: (e: KeyboardEvent, target: unknown) => unknown, holds: (node: unknown) => boolean, remeasure: () => void,
- *     showRoom?: (room: string) => boolean, showAgent?: (agent: string) => boolean },
+ *     showRoom?: (room: string) => boolean, showAgent?: (agent: string) => boolean, stats?: () => Record<string, unknown>,
+ *     flyTo?: (target: import("../../office/camera-control.js").HomeTarget) => void },
  *   showTab?: (agent: string, tab: "Profile" | "Settings") => boolean, showList?: (open: boolean) => boolean,
  * }} Mounted
  * @typedef {Parameters<typeof import("../../blocks/feed.js").createFeed>[0]} FeedHandlers

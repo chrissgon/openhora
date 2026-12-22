@@ -1,0 +1,664 @@
+"""Tests of the city's world (CITY-WORLD, CW4): `interface/js/screens/city_view-world.js` (one scene and one camera for the whole city and for every building in it),
+`paintLightTile` of `interface/js/office/lighting.js`, the model's plan, decor and facades, and the stylesheet's rules for the layers. In Node with the shared fake
+document, a fake animation clock pumped by hand, the page's own painter over the paint service (inline, no Worker) and the demo's fictional city: the layer order,
+the facade and the interior's composite and its readiness ramp, the mounted interiors, the tiles' count, the labels, the twin list in both modes, the light tiles
+drawn on the main thread, the pick, and the interior level at any device pixel ratio.
+
+Run: uv run --with pytest==9.1.1 pytest runtime/tests/test_interface_screens_city_world.py
+"""
+from __future__ import annotations
+
+import re
+
+from test_interface_blocks import INTERFACE, needs_node, run_node, rule as css_rule
+from test_interface_screens import DEMO
+
+WORLD = INTERFACE / "js" / "screens" / "city_view-world.js"
+SCREENS_CSS = (INTERFACE / "css" / "screens.css").read_text(encoding="utf-8")
+
+
+def rule(selector: str) -> dict:
+    return css_rule(selector, SCREENS_CSS)
+
+
+def node(tmp_path, body: str) -> dict:
+    return run_node(tmp_path, body.replace("@DEMO@", DEMO.as_uri()))
+
+
+RIG = r"""
+import "@FAKE@";
+import { createWorld, createStore } from "@JS@/screens/city_view-world.js";
+import { LEVELS, mipOf } from "@JS@/office/world-lod.js";
+import { worldPainter } from "@JS@/app/city-art.js";
+import { createPaintService } from "@JS@/app/paint-service.js";
+import { paintPlan } from "@JS@/app/dress.js";
+import { worldView, DESK_MEASURE, PHONE_MEASURE } from "@DEMO@/screen-city_view-data.js";
+const q = [];
+let T = 1000;
+const RED = { v: false };
+const DPR = { v: 1 };
+const clock = { raf: (fn) => { q.push(fn); return q.length; }, caf: () => {}, now: () => T, reduced: () => RED.v, hidden: () => false, wall: () => Date.UTC(2026, 0, 5, 12) };
+/** n frames of `step` ms; each waits a little, so that the paint service (inline, asynchronous) answers */
+const run = async (n = 10, step = 16, wait = 3) => { for (let i = 0; i < n; i++) { T += step; for (const f of q.splice(0)) f(T); await new Promise((r) => setTimeout(r, wait)); } };
+const all = (root, sel) => Array.from(root.querySelectorAll(sel));
+const service = createPaintService({ worker: false });
+const painter = worldPainter(service);
+const measureOf = (layout) => { const m = layout === "phone" ? PHONE_MEASURE : DESK_MEASURE; return () => ({ ...m, insets: { ...m.insets } }); };
+async function make(view, { layout = "desk", given, ticks = 0, hooks = {}, svc = service, prep = (m) => m, zoom = null, store = undefined } = {}) {
+  const made = worldView(view, layout, null, 3, zoom);
+  const world = createWorld({ layout, painter, service: svc, clock, dpr: () => DPR.v, glass: paintPlan.glass, hooks, given: given === undefined ? made.given : given, measure: measureOf(layout), ...(store ? { store } : {}) });
+  world.set(prep(made.model));
+  await run(40, 16, 4);
+  return { world, model: made.model };
+}
+const stats = (w) => w.stats();
+const ints = (w) => all(w.el, ".wb-scr-02-int");
+const boxes = (w) => all(w.el, ".wb-scr-02-bld");
+"""
+
+
+@needs_node
+def test_the_layers_stand_in_the_order_of_the_scene_and_the_labels_after_the_camera(tmp_path):
+    out = node(tmp_path, RIG + r"""
+const { world } = await make("s3-c-world");
+const cam = world.el.children.find((c) => c.attrs.class === "wb-scr-03-cam");
+console.log(JSON.stringify({
+  top: world.el.children.map((c) => c.attrs.class), cam: cam.children.map((c) => c.attrs.class),
+  inLabels: all(cam, ".wb-scr-02-labels").length, labels: all(world.el.querySelector(".wb-scr-02-labels"), ".wb-blk-wp-blabel").length,
+  projects: boxes(world).map((b) => b.attrs["data-project"]), tiles: all(cam, ".wb-scr-02-tile").length,
+  facade: boxes(world).map((b) => b.children.map((c) => c.attrs.class)),
+}));
+""")
+    assert out["top"] == ["wb-scr-03-cam", "wb-scr-02-labels"], "the labels layer is a sibling after the camera layer, not inside it"
+    assert out["cam"] == ["wb-scr-02-ground", "wb-scr-02-lights", "wb-scr-02-blds"], "ground tiles under the light tiles under every building's container"
+    assert out["inLabels"] == 0 and out["labels"] >= 1
+    assert out["projects"] and all(p for p in out["projects"]), "each container carries data-project"
+    assert out["tiles"] > 0
+    assert all(kids[:2] == ["wb-scr-02-facade", "wb-scr-02-tint"] for kids in out["facade"]), "the facade under its tint in each container"
+
+
+@needs_node
+def test_the_composite_is_the_facade_under_the_interior_at_a_times_r_and_the_ramp_takes_150_ms(tmp_path):
+    out = node(tmp_path, RIG + r"""
+const { world } = await make("s2-c-fade");
+const w = ints(world)[0];
+const a = stats(world).a;
+const readAt = Number(w.style.props["--wb-int-a"]);
+// an interior that becomes ready: a new world made for the building restarts its ramp
+const first = world.interiorOf(boxes(world)[0].attrs["data-project"]) ? true : false;
+const facade = boxes(world).map((b) => b.querySelector(".wb-scr-02-facade").hidden);
+const reducedOut = {};
+RED.v = true;
+console.log(JSON.stringify({ a, readAt, first, facade, mounted: stats(world).mounted, hidden: ints(world).map((n) => n.hidden) }));
+""")
+    assert 0.4 < out["a"] < 0.6, "the fade at 0.7 is about half"
+    assert abs(out["readAt"] - out["a"]) < 0.02, "the interior's opacity is a (r = 1 once ready): the composite is (1 - a r) facade + a r interior"
+    assert all(h is False for h in out["facade"]), "the facade stays shown while the interior does not cover it"
+    assert out["mounted"] == 1 and out["hidden"] == [False]
+
+    ramp = node(tmp_path, RIG + r"""
+const { world, model } = await make("s2-c-fade", { prep: (m) => ({ ...m, interiors: {} }) });
+const none = { ints: ints(world).length, facade: boxes(world).map((b) => b.querySelector(".wb-scr-02-facade").hidden) };
+// the interior becomes ready now
+world.set(model);
+for (let i = 0; i < 60 && !ints(world).length; i++) await run(1, 1, 8);
+const early = ints(world).map((n) => n.style.props["--wb-int-a"]);
+await run(1, 75, 1);
+const mid = ints(world).map((n) => Number(n.style.props["--wb-int-a"]));
+await run(1, 100, 1);
+const late = ints(world).map((n) => Number(n.style.props["--wb-int-a"]));
+console.log(JSON.stringify({ none, early, mid, late, a: stats(world).a }));
+""")
+    assert ramp["none"]["ints"] == 0 and ramp["none"]["facade"] == [False, False, False], "a building with no interior shows its facade at every zoom"
+    assert ramp["mid"][0] < ramp["a"] - 0.05, "halfway through the ramp the interior is not yet at a"
+    assert abs(ramp["late"][0] - ramp["a"]) < 0.02, "150 ms after it became ready it is at a"
+
+    reduced = node(tmp_path, RIG + r"""
+RED.v = true;
+const { world, model } = await make("s2-c-fade", { prep: (m) => ({ ...m, interiors: {} }) });
+world.set(model);
+await run(3, 16, 30);
+console.log(JSON.stringify({ a: stats(world).a, at: ints(world).map((n) => Number(n.style.props["--wb-int-a"])) }));
+""")
+    assert abs(reduced["at"][0] - reduced["a"]) < 0.02, "under reduced motion the interior is at a at once"
+
+
+@needs_node
+def test_a_not_ready_facade_is_opaque_and_the_interior_hides_it_only_when_it_covers_it(tmp_path):
+    out = node(tmp_path, RIG + r"""
+const none = await make("s3-c-world", { prep: (m) => ({ ...m, interiors: {} }) });
+const ready = await make("s3-c-world");
+const pick = (w) => { const f = w.pick(w.el, { x: 881, y: 377 }); return f; };
+console.log(JSON.stringify({
+  noneFacade: boxes(none.world).map((b) => b.querySelector(".wb-scr-02-facade").hidden), noneInts: ints(none.world).length, nonePick: pick(none.world),
+  readyFacade: boxes(ready.world).map((b) => [b.attrs["data-project"], b.querySelector(".wb-scr-02-facade").hidden]), readyInts: ints(ready.world).map((n) => n.hidden),
+  readyPick: pick(ready.world), a: stats(ready.world).a,
+}));
+""")
+    assert out["noneInts"] == 0 and not any(out["noneFacade"]), "no interior: every facade is opaque at the interior level"
+    assert out["nonePick"]["type"] == "building" and out["nonePick"]["id"], "a not-ready building at interior level picks as a building"
+    assert out["a"] == 1 and out["readyInts"] == [False]
+    assert any(hidden for _, hidden in out["readyFacade"]), "the facade of a covered building is out of the composite"
+    assert out["readyPick"]["type"] in ("agent", "room", "building")
+
+
+@needs_node
+def test_an_interior_is_mounted_where_the_view_meets_a_footprint_and_never_past_the_cap(tmp_path):
+    out = node(tmp_path, RIG + r"""
+import { cityProjects, planOf, decorOf, facadesOf } from "@JS@/app/models/city.js";
+const seen = [];
+const fit = await make("s2-c-fit", { hooks: { onInteriors: (c) => seen.push(c.wanted.length) } });
+const world1 = await make("s3-c-world", { hooks: { onInteriors: (c) => seen.push(c.wanted.length) } });
+// a phone with eight projects at its interior level: at most four interiors, and every other building stays a facade
+const ids = Array.from({ length: 8 }, (_, i) => `p${i}`);
+const entries = ids.map((id) => ({ id, name: id, config: { accepted: true } }));
+const reads = Object.fromEntries(ids.map((id) => [id, { agents: { agents: [{ name: "planning", pack: "planning" }, { name: "ada", pack: "engineering" }] } }]));
+const list = cityProjects(entries, reads);
+const plan = planOf(list);
+const { interiorOf } = await import("@JS@/app/models/city.js");
+const interiors = Object.fromEntries(entries.map((e) => [e.id, { ...interiorOf({ entry: e, reads: reads[e.id], setting: "important", daylight: "day" }), ahead: false }]));
+const base = worldView("fit", "phone").model;
+const model = { ...base, projects: list, plan, decor: decorOf(plan, null), facades: facadesOf(plan, list, interiors), interiors };
+const phone = createWorld({ layout: "phone", painter, service, clock, dpr: () => 1, glass: paintPlan.glass, given: { zoom: 0.5, ox: 195 - plan.extent.x * 0.5 - plan.extent.w * 0.25, oy: 300 - plan.extent.y * 0.5 - plan.extent.h * 0.25 },
+  measure: measureOf("phone") });
+phone.set(model);
+await run(40, 16, 4);
+const covered = all(phone.el, ".wb-scr-02-bld").filter((b) => b.querySelector(".wb-scr-02-facade").hidden).length;
+console.log(JSON.stringify({ fitMounted: stats(fit.world).mounted, deskMounted: stats(world1.world).mounted, seen, phoneMounted: stats(phone).mounted, covered,
+  phoneBoxes: all(phone.el, ".wb-scr-02-bld").length }));
+""")
+    assert out["fitMounted"] == 0, "no interior while the fade is 0"
+    assert out["deskMounted"] >= 1
+    assert out["phoneMounted"] <= 4, "at most four interiors on the phone"
+    assert out["covered"] <= out["phoneMounted"], "a building past the cap stays a facade: the ground never shows inside a footprint"
+
+
+@needs_node
+def test_the_tiles_attached_stay_within_the_view_plus_a_ring_and_the_mip_follows_the_zoom(tmp_path):
+    out = node(tmp_path, RIG + r"""
+const res = {};
+for (const view of ["s2-c-fit", "s2-c-1-16", "s2-c-1-8", "s2-c-half", "s3-c-world"]) {
+  const { world } = await make(view);
+  const tiles = all(world.el, ".wb-scr-02-tile");
+  const side = DESK_MEASURE.w;
+  const mips = [...new Set(tiles.map((t) => t.attrs["data-mip"]))];
+  const zoom = world.control.camera.zoom;
+  const side512 = 512 / Number(mips[0]);
+  res[view] = { n: tiles.length, mips, zoom, limit: (Math.ceil(DESK_MEASURE.w / zoom / side512) + 2) * (Math.ceil(DESK_MEASURE.h / zoom / side512) + 2) };
+}
+DPR.v = 2;
+const sharp = await make("s2-c-half");
+res.dpr2 = [...new Set(all(sharp.world.el, ".wb-scr-02-tile").map((t) => t.attrs["data-mip"]))];
+console.log(JSON.stringify(res));
+""")
+    for view in ("s2-c-fit", "s2-c-1-16", "s2-c-1-8", "s2-c-half", "s3-c-world"):
+        assert out[view]["n"] <= out[view]["limit"], f"{view}: the attached tiles are at most (view / 512 + 2) squared for the mip"
+        assert len(out[view]["mips"]) == 1, f"{view}: one mip at a time"
+    assert out["s2-c-1-16"]["mips"] == ["0.0625"] and out["s2-c-1-8"]["mips"] == ["0.125"], "the mip is the level below 1/2: 1/16 and 1/8"
+    assert out["s3-c-world"]["mips"] == ["1"]
+    assert out["dpr2"] == ["1"], "on a screen of twice the density the half level's tiles are painted at mip 1"
+
+
+@needs_node
+def test_the_labels_are_culled_by_collision_in_the_plans_order_and_stand_under_the_south_edge_in_interior_mode(tmp_path):
+    out = node(tmp_path, RIG + r"""
+import { cityProjects, planOf, decorOf, facadesOf } from "@JS@/app/models/city.js";
+const ids = Array.from({ length: 10 }, (_, i) => `project-${i}`);
+const entries = ids.map((id) => ({ id, name: `Project number ${i0(id)}`, config: { accepted: true } }));
+function i0(id) { return id.split("-")[1]; }
+const list = cityProjects(entries, {});
+const plan = planOf(list);
+const base = worldView("fit").model;
+const model = { ...base, projects: list.map((p) => ({ ...p, name: `Project number ${i0(p.id)}` })), plan, decor: decorOf(plan, null), facades: facadesOf(plan, list, {}), interiors: {} };
+const w = createWorld({ layout: "desk", painter, service, clock, dpr: () => 1, glass: paintPlan.glass, given: { zoom: 1 / 16, ox: 881 - 5000 / 16, oy: 377 - 2200 / 16 }, measure: measureOf("desk") });
+w.set(model);
+await run(20, 16, 3);
+const far = all(w.el, ".wb-blk-wp-blabel").length;
+const below = (await make("s3-c-world")).world;
+const nearLabels = all(below.el, ".wb-blk-wp-blabel").map((n) => n.attrs.class);
+console.log(JSON.stringify({ buildings: plan.buildings.length, far, mode: below.stats().mode, nearLabels }));
+""")
+    assert out["far"] < out["buildings"], "labels that would overlap are culled"
+    assert out["mode"] == "interior" and all("is-below" in c for c in out["nearLabels"]), "in interior mode each name sits under its building's south edge"
+
+
+@needs_node
+def test_the_twin_list_names_the_projects_in_the_city_and_the_focused_building_in_the_interior_mode(tmp_path):
+    out = node(tmp_path, RIG + r"""
+const names = (w) => all(w.twinPlace, "button").map((b) => b.textContent);
+const title = (w) => w.twinPlace.querySelector(".wb-blk-wp-twin").attrs["aria-label"];
+const city = (await make("s2-c-fit")).world;
+const inside = await make("s3-c-world");
+// the focus is read once the camera has rested and moved: a fly to the building
+inside.world.flyTo({ kind: "building", id: inside.model.plan.buildings[0].id });
+await run(80, 16, 2);
+await run(40, 100, 1);
+console.log(JSON.stringify({ city: { title: title(city), names: names(city) }, inside: { focus: inside.world.focus(), title: title(inside.world), names: names(inside.world) } }));
+""")
+    assert out["city"]["title"] == "Projects" and out["city"]["names"] == ["Northwind site", "Harbor app", "Atlas docs"], "the projects in the plan's order"
+    assert out["inside"]["focus"] and out["inside"]["title"] != "Projects", "interior mode with a focus names the focused building"
+    names = out["inside"]["names"]
+    assert names[-3:] == ["Other projects", "Harbor app", "Atlas docs"], "the building's entries, then the heading, then the other projects (never the focused one again)"
+    assert "Northwind site" not in names[-3:] and len(names) > 3, "the focused building's own rooms and figures come first"
+
+
+@needs_node
+def test_a_light_tile_is_drawn_by_drawlightmap_on_the_main_thread_and_only_at_night_does_it_hold_halos(tmp_path):
+    out = node(tmp_path, RIG + r"""
+import { paintLightTile } from "@JS@/office/lighting.js";
+import { ambientAt } from "@JS@/office/daylight.js";
+const calls = [];
+const create = document.createElement;
+document.createElement = (tag) => {
+  const n = create(tag);
+  if (tag === "canvas") n.getContext = () => new Proxy({}, { get: (_, k) => (k === "canvas" ? n : (...a) => { calls.push(String(k)); return { addColorStop() {} }; }), set: (_, k) => { calls.push(`set:${String(k)}`); return true; } });
+  return n;
+};
+const night = await make("s2-c-night");
+const day = await make("s2-c-fit");
+document.createElement = create;
+const dayTile = paintLightTile({ ambient: ambientAt(13), lamps: [{ x: 100, y: 100 }], spill: [], glows: [] }, { x: 0, y: 0, w: 2048, h: 2048 });
+const nightTile = paintLightTile({ ambient: ambientAt(23), lamps: [{ x: 100, y: 100 }, { x: 5000, y: 5000 }], spill: [], glows: [] }, { x: 0, y: 0, w: 2048, h: 2048 });
+console.log(JSON.stringify({ lights: all(night.world.el, ".wb-scr-02-light").length, fills: calls.filter((c) => c === "fillRect").length, halos: calls.filter((c) => c === "drawImage").length,
+  dayHalos: dayTile.halos.length, nightHalos: nightTile.halos.length, keys: Object.keys(nightTile), size: [nightTile.w, nightTile.h] }));
+""")
+    assert out["lights"] >= 1 and out["fills"] >= 1, "the light tile is filled by drawLightMap on the main thread"
+    assert out["dayHalos"] == 0, "no halo by day"
+    assert out["nightHalos"] >= 1, "a street lamp's halos at night, only those meeting the tile"
+    assert out["keys"] == ["w", "h", "fill", "rects", "vignettes", "halos"] and out["size"] == [2048, 2048]
+
+
+@needs_node
+def test_the_phones_interior_wrapper_is_the_footprint_times_the_level_and_a_pick_at_a_figure_returns_it(tmp_path):
+    out = node(tmp_path, RIG + r"""
+const centre = { zoom: 0.5 };
+const { world, model } = await make("fit", { layout: "phone", given: null });
+const f = model.plan.buildings[0];
+const target = { kind: "building", id: f.id };
+world.flyTo(target);
+await run(80, 16, 2);
+await run(30, 100, 2);
+const m = boxes(world).find((b) => b.attrs["data-project"] === f.id);
+const wrap = m && m.querySelector(".wb-scr-02-int");
+const p = world.stats().p;
+const cam = world.control.camera;
+let pick = null;
+let figure = null;
+const interior = world.interiorOf(f.id);
+if (interior) {
+  const actors = [...interior.stage.actors.values()];
+  figure = actors.length ? actors[0].id : null;
+  var figureEl = actors.length ? actors[0].figure.el : null;
+  const at = figure ? interior.figurePoint(figure, true) : null;
+  if (at) { const s = cam.worldToScreen(f.x + at.x / p, f.y + at.y / p); pick = world.pick(figureEl, { x: s.x, y: s.y - 1 }); }
+}
+console.log(JSON.stringify({ p, zoom: cam.zoom, w: m ? Number(m.style.props.width.replace("px", "")) : null, fw: f.w * p, int: wrap ? Number(m.style.props["--wb-int-w"].replace("px", "")) : null, fiw: f.w * Math.max(p, 0.5), figure, pick }));
+""")
+    assert out["w"] is not None and abs(out["w"] - out["fw"]) <= 1, "the box is the footprint times the placed level, within a pixel"
+    assert out["int"] is not None and abs(out["int"] - out["fiw"]) <= 1, "the wrapper's own box is the footprint times the larger of p and 1/2"
+    if out["figure"]:
+        assert out["pick"] and out["pick"]["type"] == "agent" and out["pick"]["id"] == out["figure"], "a pick at a figure's screen point returns that figure"
+
+
+@needs_node
+def test_the_interior_level_is_one_on_the_desk_at_any_pixel_ratio_and_a_ratio_change_at_rest_changes_nothing(tmp_path):
+    out = node(tmp_path, RIG + r"""
+const res = {};
+for (const dpr of [1, 1.5, 2, 3]) {
+  DPR.v = dpr;
+  const { world } = await make("s3-c-world");
+  res[dpr] = { a: world.stats().a, mounted: world.stats().mounted };
+}
+DPR.v = 2;
+const { world } = await make("s3-c-world");
+const before = { mounted: world.stats().mounted, ids: boxes(world).filter((b) => !b.querySelector(".wb-scr-02-facade").hidden).length, focus: world.focus() };
+DPR.v = 1;
+await run(10, 16, 2);
+const after = { mounted: world.stats().mounted, ids: boxes(world).filter((b) => !b.querySelector(".wb-scr-02-facade").hidden).length, focus: world.focus() };
+console.log(JSON.stringify({ res, before, after }));
+""")
+    assert all(v["a"] == 1 and v["mounted"] >= 1 for v in out["res"].values()), "the interior level is 1 at dpr 1, 1.5, 2 and 3"
+    assert out["before"] == out["after"], "a dpr change at rest changes neither the mounted set nor the focus"
+
+
+@needs_node
+def test_the_paint_services_tick_runs_from_the_world_while_it_is_busy(tmp_path):
+    out = node(tmp_path, RIG + r"""
+let ticks = 0;
+const svc = { busy: true, tick() { ticks += 1; } };
+const { world } = await make("s2-c-fit", { svc });
+const first = ticks;
+svc.busy = false;
+await run(10, 16, 1);
+const after = ticks;
+console.log(JSON.stringify({ first, after, grew: after - first }));
+""")
+    assert out["first"] > 0, "a busy service is ticked by the world's frames"
+    assert out["grew"] <= 1, "and left alone once it is not busy"
+
+
+# --- the model's plan and the light's tile, pure --------------------------------------------------------------------------------------------------
+
+
+@needs_node
+def test_the_model_holds_the_plan_once_every_footprint_read_settled_and_keeps_its_identity(tmp_path):
+    out = run_node(tmp_path, r"""
+import { cityOf, planOf, decorOf } from "@JS@/app/models/city.js";
+const chrome = { top: {}, list: {}, toasts: {}, controls: {}, phone: {} };
+const L = [{ id: "a", name: "A", config: { accepted: true } }, { id: "b", name: "B", config: { accepted: true } }];
+const reads = { a: { agents: { agents: [{ name: "planning", pack: "planning" }, { name: "x", pack: "eng" }] } }, b: {} };
+const open = (settled) => cityOf({ projects: L, reads, service: { state: "ready" }, canvas: true, chrome, panel: {}, settled });
+const loading = open(false);
+const first = open(true), second = open(true);
+console.log(JSON.stringify({ loading: loading.plan, same: first.plan === second.plan && first.decor === second.decor, ids: first.plan.buildings.map((f) => f.id),
+  facade: Object.keys(first.facades), seed: typeof first.facades.a.seed, nightBays: Array.isArray(first.facades.a.nightBays), interiors: Object.keys(first.interiors), decor: first.decor.length > 0 }));
+""")
+    assert out["loading"] is None, "no plan until every Footprint read answered or failed"
+    assert out["same"], "the plan and the decor are the same objects while their inputs stay"
+    assert out["ids"] == ["a", "b"] and out["facade"] == ["a", "b"] and out["seed"] == "number" and out["nightBays"] and out["interiors"] == [] and out["decor"]
+
+
+# --- the stylesheet ---------------------------------------------------------------------------------------------------------------------------------
+
+
+def test_the_stylesheet_isolates_each_building_and_stacks_the_facade_under_the_interior():
+    bld = rule(".wb-scr-02-bld")
+    assert bld["isolation"] == "isolate" and bld["position"] == "absolute"
+    assert rule(".wb-scr-02-facade")["z-index"] == "0"
+    wrapper = rule(".wb-scr-02-bld > .wb-scr-02-int")
+    assert wrapper["z-index"] == "1" and wrapper["width"] == "var(--wb-int-w)" and wrapper["height"] == "var(--wb-int-h)", "the interior's pre-scale box is the footprint times max(p, 1/2)"
+    assert rule(".wb-scr-02-light")["mix-blend-mode"] == "multiply"
+    assert rule(".wb-scr-02-labels")["z-index"] == "2"
+
+
+def test_the_world_file_holds_no_timer_no_art_and_no_office_art_import():
+    text = WORLD.read_text(encoding="utf-8")
+    code = re.sub(r"/\*.*?\*/|//[^\n]*", "", text, flags=re.S)
+    assert "setInterval" not in code and "setTimeout" not in code, "the world is driven by the loop, never a timer"
+    assert not re.search(r"from \"\.\./(app|office/art)/", code), "a screen imports no app module and none of the office's art"
+
+
+# --- the review's rows (CW4 fixes): late plan, levels, light tiles, budget, busy, pinch, store, labels, tint ------------------------------------------
+
+
+@needs_node
+def test_an_interior_mounts_when_the_plan_comes_after_the_first_frame(tmp_path):
+    out = node(tmp_path, RIG + r"""
+const made = worldView("s3-c-world", "desk");
+const told = [];
+let world;
+const hooks = { onInteriors: (c) => { told.push(c.wanted.slice()); } };
+world = createWorld({ layout: "desk", painter, service, clock, dpr: () => 1, glass: paintPlan.glass, hooks, given: made.given, measure: measureOf("desk") });
+// the first frame: the reads are pending, so there is no plan, no facade and no interior
+world.set({ ...made.model, plan: null, decor: [], facades: {}, interiors: {} });
+await run(6, 16, 3);
+const beforePlan = told.length;
+// the plan comes; the model holds no interior yet (the mount holds the reads of the ids it is told)
+world.set({ ...made.model, interiors: {} });
+await run(10, 16, 3);
+const wanted = told.length ? told[told.length - 1] : [];
+// the mount answers with the worlds
+world.set(made.model);
+await run(40, 16, 4);
+console.log(JSON.stringify({ beforePlan, told, wanted, mounted: world.stats().mounted, interiors: ints(world).length }));
+""")
+    assert out["beforePlan"] == 0 or out["told"][0] == [], "nothing is wanted without a plan"
+    assert out["wanted"], "the plan came after the first frame: the world still tells the mount which interiors it wants"
+    assert out["mounted"] >= 1 and out["interiors"] >= 1, "and the interior mounts once the mount gave its world"
+
+
+@needs_node
+def test_the_ground_keeps_the_previous_levels_picture_until_the_new_tiles_are_painted(tmp_path):
+    out = node(tmp_path, RIG + r"""
+RED.v = true;
+const { world } = await make("s2-c-1-8");
+const before = { mip: world.stats().mip, painted: all(world.el, ".wb-scr-02-tile").filter((t) => t.querySelector("canvas")).length };
+world.zoomBy(1);
+// one frame after the level changed: the new tiles are asked for, not painted
+for (const f of q.splice(0)) f(T += 16);
+const mid = { mip: world.stats().mip, under: world.stats().under, painted: all(world.el, ".wb-scr-02-tile").filter((t) => t.querySelector("canvas")).length, tiles: world.stats().tiles };
+await run(60, 16, 4);
+const after = { under: world.stats().under, painted: all(world.el, ".wb-scr-02-tile").filter((t) => t.querySelector("canvas")).length, tiles: all(world.el, ".wb-scr-02-tile").length };
+console.log(JSON.stringify({ before, mid, after }));
+""")
+    assert out["mid"]["mip"] != out["before"]["mip"], "the level changed: another mip"
+    assert out["mid"]["under"] >= 1 and out["mid"]["painted"] >= 1, "the previous level's canvases stay, scaled, under the new tiles: no blank ground"
+    assert out["after"]["under"] == 0 and out["after"]["painted"] == out["after"]["tiles"], "they go once the new tiles are painted"
+
+
+@needs_node
+def test_the_stores_pictures_outlive_a_world_so_a_return_repaints_nothing(tmp_path):
+    out = node(tmp_path, RIG + r"""
+const store = createStore();
+let asks = 0;
+for (const k of ["ground", "low", "facade"]) { const orig = painter[k]; painter[k] = (...a) => { asks += 1; return orig(...a); }; }
+const first = await make("s2-c-fit", { store });
+first.world.dispose();
+const asked = asks;
+const again = await make("s2-c-fit", { store });
+console.log(JSON.stringify({ asked, again: asks - asked, painted: all(again.world.el, ".wb-scr-02-tile").filter((t) => t.querySelector("canvas")).length, tiles: stats(again.world).tiles,
+  facades: all(again.world.el, ".wb-scr-02-facade canvas").length }));
+""")
+    assert out["asked"] > 0
+    assert out["again"] == 0, "a second world over the same store asks for no picture"
+    assert out["painted"] == out["tiles"] and out["facades"] >= 1, "and shows them at once"
+
+
+@needs_node
+def test_the_light_tiles_follow_the_mip_are_placed_while_moving_and_are_hidden_by_day(tmp_path):
+    out = node(tmp_path, RIG + r"""
+const night = await make("s2-c-night");
+const sideAt = (w) => w.stats().lightSide;
+const far = { side: sideAt(night.world), lights: night.world.stats().lights, size: all(night.world.el, ".wb-scr-02-light canvas").map((c) => [c.width, c.height]) };
+const day = await make("s2-c-fit");
+// a level change while the camera is moving: the light tiles are placed at the new level in the frame, before the camera rests
+RED.v = false;
+const dark = await make("s3-c-night");
+const t0 = dark.world.stats();
+dark.world.zoomBy(-1);
+for (let i = 0; i < 3; i++) for (const f of q.splice(0)) f(T += 16);
+const placed = all(dark.world.el, ".wb-scr-02-light").map((n) => n.attrs["data-p"]);
+const p = String(dark.world.stats().p);
+console.log(JSON.stringify({ far, dayHidden: day.world.stats().lightsHidden, dayLights: day.world.stats().lights, nightHidden: night.world.stats().lightsHidden, t0side: t0.lightSide, placed, p, nowSide: dark.world.stats().lightSide }));
+""")
+    assert out["far"]["side"] >= 8192, "at 1/8 or less a light tile covers a large window of the world (2048 over the mip)"
+    assert out["far"]["lights"] <= 9 and all(size == [512, 512] for size in out["far"]["size"]), "the canvas stays 512 px, so the count at the far levels is small"
+    assert out["dayHidden"] and out["dayLights"] == 0, "the light layer is hidden, and holds no tile, while the ambient is neutral"
+    assert not out["nightHidden"]
+    assert out["placed"] and all(v == out["p"] for v in out["placed"]), "light tiles are placed at the live level in the frames of the move"
+    assert out["nowSide"] != out["t0side"], "the light tile's window follows the mip"
+
+
+@needs_node
+def test_new_interiors_are_mounted_one_a_frame_and_not_past_the_budget(tmp_path):
+    out = node(tmp_path, RIG + r"""
+import { cityProjects, planOf, decorOf, facadesOf, interiorOf } from "@JS@/app/models/city.js";
+const ids = Array.from({ length: 6 }, (_, i) => `p${i}`);
+const entries = ids.map((id) => ({ id, name: id, config: { accepted: true } }));
+const reads = Object.fromEntries(ids.map((id) => [id, { agents: { agents: [{ name: "planning", pack: "planning" }, { name: "ada", pack: "engineering" }] } }]));
+const list = cityProjects(entries, reads);
+const plan = planOf(list);
+const interiors = Object.fromEntries(entries.map((e) => [e.id, { ...interiorOf({ entry: e, reads: reads[e.id], setting: "important", daylight: "day" }), ahead: false }]));
+const base = worldView("fit").model;
+const model = { ...base, projects: list, plan, decor: decorOf(plan, null), facades: facadesOf(plan, list, interiors), interiors };
+const cx = plan.extent.x + plan.extent.w / 2, cy = plan.extent.y + plan.extent.h / 2;
+const w = createWorld({ layout: "desk", painter, service, clock, dpr: () => 1, glass: paintPlan.glass, given: { zoom: 0.55, ox: 881 - cx * 0.55, oy: 377 - cy * 0.55 }, measure: measureOf("desk") });
+w.set(model);
+const counts = [];
+for (let i = 0; i < 60; i++) { await run(1, 16, 4); counts.push(w.stats().mounted); }
+const steps = counts.slice(1).map((c, i) => c - counts[i]);
+console.log(JSON.stringify({ max: Math.max(...steps), final: counts[counts.length - 1] }));
+""")
+    assert out["final"] >= 2, "several interiors are in view at 0.55"
+    assert out["max"] <= 1, "a new interior mounts at most one in a frame"
+
+
+@needs_node
+def test_the_busy_flag_is_read_after_the_frames_work_so_a_job_posted_in_it_holds_the_loop(tmp_path):
+    out = node(tmp_path, RIG + r"""
+let reads = 0;
+let flip = false;
+const svc = { tick() {}, get busy() { reads += 1; return flip && reads % 2 === 0; } };
+const { world } = await make("s2-c-fit", { svc });
+await run(30, 16, 2);
+const idle = q.length;
+flip = true;
+world.reframe();
+for (const f of q.splice(0)) f(T += 16);
+// the first read of the frame says idle, the second (after the work) says busy: the loop goes on
+console.log(JSON.stringify({ idle, queued: q.length }));
+""")
+    assert out["idle"] == 0, "the world is idle when nothing is posted"
+    assert out["queued"] > 0, "a service that turned busy within the frame keeps the loop's entries"
+
+
+@needs_node
+def test_a_pinch_places_the_pieces_at_each_level_it_crosses_and_the_tile_count_stays_within_the_ring(tmp_path):
+    out = node(tmp_path, RIG + r"""
+RED.v = false;
+const { world } = await make("s2-c-1-8");
+const input = world.control.input;
+const seenP = new Set();
+const over = [];
+for (const z of [0.14, 0.18, 0.22, 0.3, 0.4, 0.55, 0.7, 0.9, 1.0]) {
+  input.zoomAt(z, 720, 450, T, false);
+  await run(1, 16, 2);
+  const s = world.stats();
+  seenP.add(s.p);
+  const side = 512 / s.mip;
+  const limit = (Math.ceil(DESK_MEASURE.w / s.zoom / side) + 2) * (Math.ceil(DESK_MEASURE.h / s.zoom / side) + 2);
+  over.push([s.p, s.tiles, limit]);
+}
+console.log(JSON.stringify({ seen: [...seenP], over }));
+""")
+    assert {0.25, 0.5, 1}.issubset(set(out["seen"])), "the pieces are placed again at 1/4, 1/2 and 1 while the pinch crosses them"
+    assert all(tiles <= limit for _, tiles, limit in out["over"]), "the attached tile count stays within (view / side + 2) squared during the pinch"
+
+
+@needs_node
+def test_the_phone_at_a_zoom_below_the_half_level_places_the_interior_at_the_level_and_a_pick_finds_the_figure(tmp_path):
+    out = node(tmp_path, RIG + r"""
+const { world, model } = await make("fit", { layout: "phone", given: null });
+const f = model.plan.buildings[0];
+world.flyTo({ kind: "building", id: f.id });
+await run(80, 16, 2);
+await run(30, 100, 2);
+// a pinch to 0.3: below the half level, the interior is still there
+world.control.input.zoomAt(0.3, 195, 380, T, false);
+await run(8, 16, 3);
+const cam = world.control.camera;
+const s = world.stats();
+const m = boxes(world).find((b) => b.attrs["data-project"] === f.id);
+const interior = world.interiorOf(f.id);
+const actors = interior ? [...interior.stage.actors.values()] : [];
+const actor = actors.find((x) => x.id !== "planning") || actors[0];
+const at = actor ? interior.figurePoint(actor.id, true) : null;
+const screenAt = at ? cam.worldToScreen(f.x + at.x / s.p, f.y + at.y / s.p) : null;
+const pick = at ? world.pick(actor.figure.el, { x: screenAt.x, y: screenAt.y - 1 }) : null;
+console.log(JSON.stringify({ zoom: cam.zoom, p: s.p, a: s.a, mounted: s.mounted, w: Number(m.style.props.width.replace("px", "")), fw: f.w * s.p, actor: actor ? actor.id : null, pick }));
+""")
+    assert abs(out["zoom"] - 0.3) < 0.02 and out["p"] == 0.25, "the camera really stands at 0.3, the pieces at the level 1/4"
+    assert 0 < out["a"] < 1 and out["mounted"] >= 1, "the interior fades in below the half level on the phone"
+    assert abs(out["w"] - out["fw"]) <= 1, "the box is the footprint times the placed level"
+    assert out["actor"] and out["pick"] and out["pick"]["type"] == "agent" and out["pick"]["id"] == out["actor"], "a pick at the figure's point finds that figure, unconditionally"
+
+
+@needs_node
+def test_the_phone_fits_the_city_by_the_free_areas_height_never_below_one_eighth_and_leaves_the_width_to_dragging(tmp_path):
+    out = node(tmp_path, RIG + r"""
+import { cityProjects, planOf, decorOf, facadesOf } from "@JS@/app/models/city.js";
+const three = await make("fit", { layout: "phone", given: null });
+const many = Array.from({ length: 20 }, (_, i) => ({ id: `p${i}`, name: `P${i}`, config: { accepted: true } }));
+const list = cityProjects(many, {});
+const plan = planOf(list);
+const base = worldView("fit", "phone").model;
+const w = createWorld({ layout: "phone", painter, service, clock, dpr: () => 1, glass: paintPlan.glass, given: null, measure: measureOf("phone") });
+w.set({ ...base, projects: list, plan, decor: decorOf(plan, null), facades: facadesOf(plan, list, {}), interiors: {} });
+await run(10, 16, 2);
+const free = PHONE_MEASURE.h - PHONE_MEASURE.insets.top - PHONE_MEASURE.insets.bottom;
+const expect = (pl) => { const fit = free / (pl.extent.h + 160); const below = LEVELS.filter((l) => l <= fit + 1e-9); return Math.min(0.5, Math.max(1 / 8, below.length ? below[below.length - 1] : 1 / 16)); };
+const p3 = three.model.plan;
+console.log(JSON.stringify({ z3: three.world.control.camera.zoom, e3: expect(p3), w3: p3.extent.w * three.world.control.camera.zoom, view: PHONE_MEASURE.w, z20: w.control.camera.zoom, e20: expect(plan) }));
+""")
+    assert out["z3"] == out["e3"] and out["z3"] >= 1 / 8, "the level is chosen by the free area's height"
+    assert out["z20"] == out["e20"] and out["z20"] >= 1 / 8, "never below 1/8, with twenty projects"
+
+
+@needs_node
+def test_labels_are_culled_with_the_pills_real_size_capped_by_the_building_and_never_cover_another_facade(tmp_path):
+    out = node(tmp_path, RIG + r"""
+import { cityProjects, planOf, decorOf, facadesOf } from "@JS@/app/models/city.js";
+const ids = Array.from({ length: 12 }, (_, i) => `project-${i}`);
+const entries = ids.map((id, i) => ({ id, name: `A long project name number ${i}`, config: { accepted: true } }));
+const list = cityProjects(entries, {});
+const plan = planOf(list);
+const base = worldView("fit").model;
+const model = { ...base, projects: list, plan, decor: decorOf(plan, null), facades: facadesOf(plan, list, {}), interiors: {} };
+const w = createWorld({ layout: "desk", painter, service, clock, dpr: () => 1, glass: paintPlan.glass, given: { zoom: 1 / 16, ox: 881 - 5000 / 16, oy: 377 - 2200 / 16 }, measure: measureOf("desk") });
+w.set(model);
+await run(20, 16, 3);
+const cam = w.control.camera;
+const z = cam.zoom;
+const feet = Object.fromEntries(plan.buildings.map((f) => [f.id, { x: (f.x - cam.x) * z + cam.viewW / 2, y: (f.y - cam.y) * z + cam.viewH / 2, w: f.w * z, h: f.h * z }]));
+const labels = all(w.el, ".wb-blk-wp-blabel").map((n) => ({ id: n.attrs["data-project"], x: Number(n.style.props["--wb-x"].replace("px", "")), y: Number(n.style.props["--wb-y"].replace("px", "")), max: Number(n.style.props["max-width"].replace("px", "")) }));
+const meets = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+const covered = labels.filter((l) => plan.buildings.some((g) => g.id !== l.id && meets({ x: l.x - l.max / 2, y: l.y - 30, w: l.max, h: 30 }, feet[g.id])));
+const clash = labels.filter((l, i) => labels.some((o, j) => j !== i && meets({ x: l.x - l.max / 2, y: l.y - 30, w: l.max, h: 30 }, { x: o.x - o.max / 2, y: o.y - 30, w: o.max, h: 30 })));
+console.log(JSON.stringify({ n: labels.length, of: plan.buildings.length, covered: covered.length, clash: clash.length, caps: labels.map((l) => [l.max, feet[l.id].w]) }));
+""")
+    assert 0 < out["n"] < out["of"], "labels are culled"
+    assert out["covered"] == 0, "no label covers another building's facade"
+    assert out["clash"] == 0, "and none covers another label, by the pill's own 30 px height"
+    assert all(cap <= max(72, width) + 1 for cap, width in out["caps"]), "each width is capped by its building's width on the screen (72 at the least)"
+
+
+@needs_node
+def test_the_facades_are_tinted_with_the_ambient_colour_with_the_lit_windows_cut_out_and_glow_on_the_pavement(tmp_path):
+    out = node(tmp_path, RIG + r"""
+const log = [];
+const create = document.createElement;
+document.createElement = (tag) => {
+  const n = create(tag);
+  if (tag === "canvas") n.getContext = () => new Proxy({}, { get: (_, k) => (k === "canvas" ? n : (...a) => { log.push([String(k), ...a]); return { addColorStop() {} }; }), set: (_, k, v) => { if (k === "fillStyle") log.push(["fillStyle", v]); return true; } });
+  return n;
+};
+const night = await make("s2-c-night");
+const tints = all(night.world.el, ".wb-scr-02-tint");
+const cuts = log.filter((c) => c[0] === "clearRect" && c.length === 5 && c[3] === 28 && c[4] === 40).length;
+const fills = log.filter((c) => c[0] === "fillStyle" && String(c[1]).startsWith("rgb(")).map((c) => c[1]);
+document.createElement = create;
+const day = await make("s2-c-fit");
+console.log(JSON.stringify({ tints: tints.length, shown: tints.filter((t) => !t.hidden).length, cuts, fills: fills.length, glows: night.world.stats().glows, dayGlows: day.world.stats().glows,
+  dayHidden: all(day.world.el, ".wb-scr-02-tint").every((t) => t.hidden) }));
+""")
+    assert out["tints"] >= 1 and out["shown"] >= 1, "a facade wears the tint at night"
+    assert out["fills"] >= 1, "it is filled with the ambient's own colour (rgb), as the ground's light tiles are"
+    assert out["cuts"] >= 1, "the lit windows' rects are cut out of it, so they stay warm"
+    assert out["glows"] >= 1 and out["dayGlows"] == 0, "the pavement glows under the lit windows of the facades shown, at night only"
+    assert out["dayHidden"], "no tint while the ambient is neutral"
+
+
+@needs_node
+def test_dispose_frees_the_light_tiles_and_a_worlds_own_facade_canvases(tmp_path):
+    out = node(tmp_path, RIG + r"""
+const { world } = await make("s2-c-night");
+const lights = all(world.el, ".wb-scr-02-light canvas");
+const facades = all(world.el, ".wb-scr-02-facade canvas");
+const before = [lights.length, facades.length, lights.every((c) => c.width > 0), facades.every((c) => c.width > 0)];
+world.dispose();
+console.log(JSON.stringify({ before, lights: lights.map((c) => c.width), facades: facades.map((c) => c.width) }));
+""")
+    assert out["before"][0] >= 1 and out["before"][1] >= 1 and out["before"][2] and out["before"][3]
+    assert all(w == 0 for w in out["lights"]) and all(w == 0 for w in out["facades"]), "their memory is freed on dispose"
+
+
+@needs_node
+def test_the_facade_door_is_at_238_in_the_art_and_in_the_model(tmp_path):
+    out = run_node(tmp_path, r"""
+import { BUILDING, facadeMetrics } from "@JS@/office/art/city/facade.js";
+import { cityProjects, planOf, facadesOf } from "@JS@/app/models/city.js";
+const list = cityProjects([{ id: "a", name: "A", config: { accepted: true } }], {});
+const plan = planOf(list);
+console.log(JSON.stringify({ door: BUILDING.doorX, metrics: facadeMetrics(1024, 2).doorX, model: facadesOf(plan, list, {}).a.geo.doorX }));
+""")
+    assert out == {"door": 238, "metrics": 238, "model": 238}, "the world's door is footprint.x + 238, so the facade's default entrance is the right one"
