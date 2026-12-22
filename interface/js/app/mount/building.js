@@ -60,8 +60,10 @@ export function canvasWorks(doc = typeof document === "undefined" ? null : docum
  * whose message lines drive the agents' hand-overs, ADR-0703),
  * registered when the route's project changes and let go when it changes again or the mount is disposed. `answers` gives them as the chrome and the world
  * take them, with the cache's pending decisions of the project; a gap read that failed (an older service's 404) is left out, so the world is v1's.
+ * With `fixed` (the city's world, one set for each mounted interior) the set is that project's, whatever the route says.
+ * @param {string | null} [fixed]
  */
-export function createProjectReads() {
+export function createProjectReads(fixed = null) {
   /** @type {string | null} */
   let project = null;
   /** @type {Map<string, ReadHandle>} */
@@ -76,7 +78,7 @@ export function createProjectReads() {
   return {
     /** Hold the reads of the context's route's project. @param {MountContext} ctx */
     hold(ctx) {
-      const id = ctx.route.project;
+      const id = fixed || ctx.route.project;
       if (id === project) return;
       release();
       if (!id) return;
@@ -123,14 +125,15 @@ export function settingOf(ctx) {
 
 /**
  * The world's handlers over the newest context: each opens a route of the route's project.
- * @param {() => MountContext} now
+ * With `fixed` (an interior of the city's world) they open the routes of that project, whatever the route says.
+ * @param {() => MountContext} now @param {string | null} [fixed]
  * @returns {Required<WorldHandlers>}
  */
-export function worldHandlers(now) {
+export function worldHandlers(now, fixed = null) {
   /** @param {(project: string) => string | null} hashOf */
   const open = (hashOf) => {
     const ctx = now();
-    const project = ctx.route.project;
+    const project = fixed || ctx.route.project;
     const hash = project ? hashOf(project) : null;
     if (hash) ctx.go(hash);
   };

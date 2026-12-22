@@ -1,6 +1,6 @@
 // @ts-check
 // Ported from habblaud (the repository marmottajr/habblaud on GitHub), commit faa1a01, client/src/world/render/lighting.ts, client/src/world/sim/behavior.ts and client/src/world/render/renderer.ts. MIT License, Copyright (c) 2026 Márcio Junior. // validate: allow english-only -- the copyright holder's name
-// Changes: TypeScript types moved into JSDoc, comments translated to English; the light map is a list of operations that a block paints, not a canvas; it is one multiply layer over the art, the pieces and the figures, and the dark of a room whose light is off is folded into it as a multiply by the shade colour, not laid over; lightLevel comes from sim/behavior.ts; a room is lit while a figure's feet are in it (no light switch, claims, shells or build animation); the break room is the presence-lit area, the Reception, the Archive and the control room are always lit; the street lamps are given by the top left of their picture and anchored at their foot; the time is checked when the wall minute changes, not every 4 s; drawGlows and the sunbeams are not ported; the frame loop is the interface's and the clock is given. Also: the corridor radiates no light onto a window (the source gives 1; it has no window here). Also: a scene of an interior drawn alone (`outside: false`) has no street lamps and a footprint's size, `spillOf` lists the window spill apart from the map, and `createLighting` may begin at a given ambient (`start`).
+// Changes: TypeScript types moved into JSDoc, comments translated to English; the light map is a list of operations that a block paints, not a canvas; it is one multiply layer over the art, the pieces and the figures, and the dark of a room whose light is off is folded into it as a multiply by the shade colour, not laid over; lightLevel comes from sim/behavior.ts; a room is lit while a figure's feet are in it (no light switch, claims, shells or build animation); the break room is the presence-lit area, the Reception, the Archive and the control room are always lit; the street lamps are given by the top left of their picture and anchored at their foot; the time is checked when the wall minute changes, not every 4 s; drawGlows and the sunbeams are not ported; the frame loop is the interface's and the clock is given. Also: the corridor radiates no light onto a window (the source gives 1; it has no window here). Also: a scene of an interior drawn alone (`outside: false`) has no street lamps and a footprint's size, `spillOf` lists the window spill apart from the map, and `createLighting` may begin at a given ambient (`start`). Also: `paintLightTile` lists what falls in one tile of the city's outside light (CITY-WORLD, 6.8).
 // MIT License
 //
 // Copyright (c) 2026 Márcio Junior // validate: allow english-only -- the copyright holder's name
@@ -291,6 +291,40 @@ export function lightMapOf(scene, amb, levels) {
   // the light of the windows falls on the lawn to the north and on the hedge and the pavement to the south (an interior drawn alone leaves it to the outside light)
   if (scene.outside !== false) map.halos.push(...spillOf(scene, { ambient: amb, levels }));
   return map;
+}
+
+/** The side of the city's outside light tile, in world px: a 512 px canvas at a quarter of the resolution (CITY-WORLD, 6.8). */
+export const LIGHT_TILE = 2048;
+
+/**
+ * What falls in one tile of the city's outside light (CITY-WORLD, 6.8, R2-M3): the ambient fill, the halos of the street lamps, the window spill under each
+ * shown interior's lit windows and the glow on the pavement under each lit window of a facade that is not hidden. Pure: it lists, and `drawLightMap`
+ * (blocks/world-light.js) draws the list on the main thread. `scene` is `{ ambient, lamps, spill, glows }` in world px (a lamp is its foot, the halos are
+ * `spillOf`'s, moved to the world); `tile` is its rectangle `{ x, y, w, h }`, and the halos in the list are relative to its corner. Empty by day: no halo.
+ * @param {{ ambient: Ambient, lamps: { x: number, y: number }[], spill: LightMap["halos"], glows: LightMap["halos"] }} scene
+ * @param {{ x: number, y: number, w: number, h: number }} tile
+ * @returns {{ w: number, h: number, fill: Rgb, rects: LightMap["rects"], vignettes: LightMap["vignettes"], halos: LightMap["halos"] }}
+ */
+export function paintLightTile(scene, tile) {
+  const amb = scene.ambient;
+  /** @type {LightMap["halos"]} */
+  const halos = [];
+  /** @param {LightMap["halos"][number]} hl */
+  const add = (hl) => {
+    if (hl.alpha <= 0.01) return;
+    if (hl.cx + hl.w / 2 < tile.x || hl.cx - hl.w / 2 > tile.x + tile.w || hl.cy + hl.h / 2 < tile.y || hl.cy - hl.h / 2 > tile.y + tile.h) return;
+    halos.push({ ...hl, cx: hl.cx - tile.x, cy: hl.cy - tile.y });
+  };
+  if (amb.night >= 0.12) {
+    const k = Math.min(1, (amb.night - 0.12) / 0.5);
+    for (const l of scene.lamps) {
+      add({ rgb: STREET_WARM, size: 64, cx: l.x, cy: l.y - 40, w: 160, h: 120, alpha: Math.min(1, k) });
+      add({ rgb: STREET_WARM, size: 64, cx: l.x, cy: l.y - 72, w: 40, h: 32, alpha: Math.min(1, 0.7 * k) });
+    }
+    for (const hl of scene.spill) add(hl);
+    for (const hl of scene.glows) add(hl);
+  }
+  return { w: tile.w, h: tile.h, fill: amb.outside, rects: [], vignettes: [], halos };
 }
 
 /**

@@ -5,15 +5,20 @@
 // whether a decision of it waits). It reads each accepted project's agents and configuration (its areas are the building's floors) for as long as the city is shown, and lets them go when a project leaves the
 // list or the city closes; the pending decisions are the read cache's own read of every project. A building opens its project's building (FLOW-1); Try
 // again asks one reload of every read. The mount sends no write.
+// The world (CITY-WORLD, CW4): the city is the one world of the camera. The mount holds the paint service and the painter for the page's life (so that the pictures
+// and the camera's rest outlive a visit to a building), holds the reads of each interior the world mounts or paints ahead, and gives the world its interiors' worlds.
+// A click on an agent in an interior opens that agent's drawer on its own project's route (M16); the route stays the city's while zoomed in (CW5a ties them).
 // Grounding (D-4): the empty city draws its sentence with no start command, since the service's start line in the project list (G-4) is not there yet.
 
 import { h } from "../../dom.js";
 import { createScreen } from "../../screens/city_view.js";
 import { agentLook } from "../world.js";
 import { buildingHash } from "../routes.js";
-import { agentReadsOf, cityOf } from "../models/city.js";
-import { cityPainter } from "../city-art.js";
-import { browserClock, canvasWorks } from "./building.js";
+import { worldPainter } from "../city-art.js";
+import { createPaintService } from "../paint-service.js";
+import { paintPlan, lightOf } from "../dress.js";
+import { agentReadsOf, cityOf, interiorOf } from "../models/city.js";
+import { browserClock, canvasWorks, createProjectReads, settingOf, worldHandlers } from "./building.js";
 
 /**
  * @typedef {import("./index.js").MountContext} MountContext
@@ -32,12 +37,45 @@ export function startOf(answer) {
   return start && typeof start === "object" ? /** @type {{ label?: string, command?: string }} */ (start) : null;
 }
 
+/** The page's one paint service and painter, made at the first city: the pictures it holds stay while a building is visited. @type {{ service: ReturnType<typeof createPaintService>, painter: ReturnType<typeof worldPainter> } | null} */
+let paint = null;
+/** Where the camera last rested below the interior level, kept for the page's life so that the city comes back where it was. @type {{ x: number, y: number, zoom: number } | null} */
+let rest = null;
+/** The most interiors whose reads the city holds at once (the mounted ones and the ones painted ahead). */
+const HELD_MAX = 13;
+
+function paintOf() {
+  if (!paint) {
+    const service = createPaintService({ worker: typeof Worker !== "undefined" });
+    paint = { service, painter: worldPainter(service) };
+  }
+  return paint;
+}
+
 /** @type {import("./index.js").Mount} */
 export function mount(first) {
   /** @type {MountContext} */
   let ctx = first;
-  const handlers = { ...first.handlers, onOpen: (/** @type {string} */ id) => ctx.go(buildingHash(id)) };
-  const screen = createScreen({ layout: first.layout, backdrop: () => h("div"), handlers, agentLook: first.agentLook || agentLook, painter: cityPainter(first.layout) });
+  const { painter, service } = paintOf();
+  /** The interiors the world mounts now and those it paints ahead, as it told the mount last. @type {{ wanted: string[], near: string[] }} */
+  let interest = { wanted: [], near: [] };
+  /** The reads of each interior held: its project's status, agents, states, doing-now and feed. @type {Map<string, ReturnType<typeof createProjectReads>>} */
+  const held = new Map();
+  /** The worlds made for the interiors, by project, with what they were made from (so that an unchanged answer makes no new world). @type {Map<string, { refs: unknown[], entry: { key: string, world: any } | null }>} */
+  const made = new Map();
+  const handlers = {
+    ...first.handlers, onOpen: (/** @type {string} */ id) => ctx.go(buildingHash(id)),
+    world: {
+      onInteriors: (/** @type {{ wanted: string[], near: string[] }} */ next) => { interest = next; update(ctx); },
+      interiorHandlers: (/** @type {string} */ id) => worldHandlers(() => ctx, id),
+    },
+  };
+  const screen = createScreen({
+    layout: first.layout, backdrop: () => h("div"), handlers, agentLook: first.agentLook || agentLook, painter, service,
+    dpr: () => (typeof window !== "undefined" && window.devicePixelRatio) || 1, glass: paintPlan.glass, cityRest: rest,
+  });
+  const world = screen.city.world;
+  world.setMeasure(() => (screen.frame && screen.frame.measure ? screen.frame.measure(world.el) : null));
   const canvas = canvasWorks();
   /** @type {Map<string, ReadHandle>} the agents read of each accepted project */
   const agents = new Map();
@@ -95,20 +133,74 @@ export function mount(first) {
     return out;
   }
 
+  /** Whether every accepted project's agents and configuration have answered or failed (the first plan never reshuffles). @param {MountContext} next */
+  function settled(next) {
+    const done = (/** @type {ReadHandle | undefined} */ handle) => {
+      if (!handle) return true;
+      const state = handle.state();
+      return Boolean(state.loaded || state.error);
+    };
+    return agentReadsOf(next.projects).every((id) => done(agents.get(id)) && done(configs.get(id)));
+  }
+
+  /** Hold the reads of the interiors the world mounts and the ones near, and let the others go. @param {MountContext} next */
+  function holdInteriors(next) {
+    const ids = [...new Set([...interest.wanted, ...interest.near])].slice(0, HELD_MAX);
+    const accepted = new Set(agentReadsOf(next.projects));
+    for (const [id, reads] of held) if (!ids.includes(id) || !accepted.has(id)) { reads.release(); held.delete(id); made.delete(id); }
+    for (const id of ids) {
+      if (!accepted.has(id)) continue;
+      let reads = held.get(id);
+      if (!reads) held.set(id, (reads = createProjectReads(id)));
+      reads.hold(next);
+    }
+  }
+
+  /** The interiors' worlds for the held ids. @param {MountContext} next @param {{ mode: "auto" | "day" | "night", offset: number | null }} light */
+  function interiorsOf(next, light) {
+    /** @type {Record<string, { key: string, world: any, ahead?: boolean }>} */
+    const out = {};
+    const setting = settingOf(next);
+    const seasons = next.prefs.values().seasons !== false;
+    const daylight = next.prefs.values().daylight;
+    for (const [id, reads] of held) {
+      const own = reads.answers(next);
+      const entry = next.projects.find((p) => p.id === id);
+      if (!own || !entry) continue;
+      const refs = [entry, ...Object.values(own), setting, seasons, daylight, light.offset];
+      const before = made.get(id);
+      let made1 = before;
+      if (!before || before.refs.length !== refs.length || before.refs.some((r, i) => r !== refs[i])) {
+        made1 = { refs, entry: interiorOf({ entry, reads: own, setting, seasons, daylight, fallbackClock: browserClock() }) };
+        made.set(id, made1);
+      }
+      if (made1 && made1.entry) out[id] = { ...made1.entry, ahead: !interest.wanted.includes(id) };
+    }
+    return out;
+  }
+
   /** @param {MountContext} next */
   function update(next) {
     ctx = next;
     hold(next);
+    holdInteriors(next);
+    const read = (clock && clock.state().loaded && clock.state().value) || browserClock();
+    const light = lightOf(next.prefs.values().daylight, read, browserClock());
     /** @type {CityModel} */
     const model = cityOf({
       projects: next.projects, reads: answers(next), service: next.service, canvas, chrome: next.chrome, panel: next.panel,
       start: list ? startOf(list.state().value) : null,
-      clock: (clock && clock.state().loaded && clock.state().value) || browserClock(), seasons: next.prefs.values().seasons !== false,
+      clock: read, seasons: next.prefs.values().seasons !== false, settled: settled(next), interiors: interiorsOf(next, light), light,
     });
-    const key = JSON.stringify(model);
+    // what decides a draw: the model without the plan, the decor and the worlds themselves (their keys stand for them, m14)
+    const key = JSON.stringify({
+      ...model, plan: model.plan ? model.plan.key : null, decor: model.decor ? model.decor.length : 0,
+      interiors: Object.fromEntries(Object.entries(model.interiors || {}).map(([id, e]) => [id, `${e.key}|${e.ahead ? 1 : 0}`])),
+    });
     if (key === drawn) return;
     drawn = key;
     screen.set(model);
+    world.reframe();
   }
 
   function dispose() {
@@ -118,8 +210,27 @@ export function mount(first) {
     agents.clear();
     for (const handle of configs.values()) handle.release();
     configs.clear();
+    for (const reads of held.values()) reads.release();
+    held.clear();
+    rest = world.control.cityRest();
+    world.dispose();
     screen.frame.destroy();     // the frame's listeners leave the document with it (the page builds a new frame per base)
   }
 
-  return { el: screen.el, frame: screen.frame, update, dispose };
+  return {
+    el: screen.el, frame: screen.frame, update, dispose,
+    pulse: () => world.pulse(),
+    camera: {
+      follow: (/** @type {string} */ _agent) => {},
+      key: (/** @type {any} */ e, /** @type {unknown} */ target) => world.keyPress(e, target),
+      holds: (/** @type {unknown} */ node) => node === world.el,
+      remeasure: () => world.reframe(),
+      /** what the world shows now (the fade, the level, the counts): a test reads it */
+      stats: () => world.stats(),
+      /** fly the camera to a building or an agent (CW5a ties it to the route) @param {import("../../office/camera-control.js").HomeTarget} target */
+      flyTo: (target) => world.flyTo(target),
+      showRoom: (/** @type {string} */ _room) => false,
+      showAgent: (/** @type {string} */ _agent) => false,
+    },
+  };
 }

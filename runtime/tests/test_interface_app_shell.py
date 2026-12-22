@@ -189,12 +189,12 @@ app.start();
 await settle();
 const s = app.state();
 console.log(JSON.stringify({ base: s.base, overlay: s.overlay, layout: s.layout, query: media.query, state: one(".wb-scr-02-city").attrs["data-state"],
-  top: text(".wb-scr-top"), list: text(".wb-scr-list"), buildings: all(root, ".wb-scr-02-bld").map((b) => b.attrs["aria-label"]),
+  top: text(".wb-scr-top"), list: text(".wb-scr-list"), buildings: all(root, ".wb-scr-02-twin button").map((b) => b.textContent),
   chromeProjects: s.chrome.top.projects, inbox: s.chrome.top.inbox, read: [...new Set(calls.map((c) => c[0]))].sort(), parts: s.parts }));
 """)
     names = [p.get("name") or p["id"] for p in PROJECTS["projects"]]
     assert out["base"] == "city" and out["overlay"] is None and out["layout"] == "desk" and out["query"] == "(max-width: 899px)"
-    assert out["state"] == "ready" and out["buildings"] == [f"Open {n}" for n in names[:3]], "one building per project of the list, named as the list names it"
+    assert out["state"] == "ready" and out["buildings"] == names[:3], "one building per project of the list (the twin names them), named as the list names it"
     assert out["chromeProjects"] == [{"id": p["id"], "name": p.get("name") or p["id"]} for p in PROJECTS["projects"]], "the switcher holds the list's projects"
     assert all(n in out["top"] for n in names[:1]) and all(n in out["list"] for n in names), "the top bar and the left list show the projects read"
     assert out["inbox"]["state"] == "ready", "the inbox counts once the list is read"

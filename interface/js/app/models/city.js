@@ -8,16 +8,26 @@
 // it waits for the person, from its `pending` answer (or, before that is read, the list's own `open_pending`). A project whose configuration is not
 // accepted is not read: its agents answer 412, so the twin list says nothing of them (D-4: never an invented figure).
 //
+// The world (CITY-WORLD, CW4): the model also holds the city's plan (null until every accepted project's Footprint read has answered or failed, so that the first
+// view never reshuffles), its decor, the facades' data (the seed, the storeys, the bays and the bays lit at night, and the rooms each bay stands in) and the
+// interiors the mount made worlds for, each with its key (the plan's key and a hash of the reads it was made from), never a JSON copy of the world (m14).
+//
 // Grounding (D-4): the empty city's start line (`startCommand`) comes from the service's `service_start` (G-4, T-rr-23), a field of `GET /projects` that
 // today's service does not give; while the answer has none, the empty state draws its sentence with no start command.
 
 import { areasOf, isAccepted } from "./chrome.js";
-import { dressFor } from "../dress.js";
+import { dressFor, dressWorld, lightOf } from "../dress.js";
+import { worldOf } from "../world.js";
+import { cityDecor, cityPlan } from "../../office/city/plan.js";
+import { facadeMetrics, litBaysOf } from "../../office/art/city/facade.js";
+import { hash32 } from "../../office/art/core/rng.js";
+import { fnv1a32 } from "../../office/hash.js";
 
 /**
  * @typedef {import("../../screens/city_view.js").CityModel} CityModel
  * @typedef {import("../../screens/city_view.js").CityProject} CityProject
  * @typedef {import("../../screens/city_view.js").CityState} CityState
+ * @typedef {import("../../screens/city_view.js").FacadeData} FacadeData
  * @typedef {import("../../blocks/feed.js").PanelModel} PanelModel
  * @typedef {import("./chrome.js").ChromeModel} ChromeModel
  * @typedef {import("./chrome.js").ProjectEntry} ProjectEntry
@@ -28,6 +38,30 @@ import { dressFor } from "../dress.js";
 
 /** The columns of a building's core (the Reception and the Archive; the control room and the break room): `CORE_COLS` of `office/building/constants.js`, which this pure model does not import (a test holds the two equal). */
 const CORE_COLS = 2;
+
+/** The last plan made, by what decides it (the list's ids and columns): the same object while they stay, so that the painter's memoised tile keys hold. @type {{ sig: string, plan: import("../../office/city/plan.js").CityPlan } | null} */
+let lastPlan = null;
+/** The last decor made, by the plan and the dress. @type {{ plan: import("../../office/city/plan.js").CityPlan, dress: string | null, decor: import("../../office/city/plan.js").DecorItem[] } | null} */
+let lastDecor = null;
+
+/**
+ * The city's plan for the projects' columns, the same object while the list and the columns stay.
+ * @param {CityProjectCols[]} projects
+ */
+export function planOf(projects) {
+  const sig = projects.map((p) => `${p.id}:${p.cols ?? ""}`).join(",");
+  if (!lastPlan || lastPlan.sig !== sig) lastPlan = { sig, plan: cityPlan(projects.map((p) => ({ id: p.id, ...(p.cols !== undefined ? { cols: p.cols } : {}) }))) };
+  return lastPlan.plan;
+}
+
+/**
+ * The decor of a plan for a dress, the same array while the plan and the dress stay.
+ * @param {import("../../office/city/plan.js").CityPlan} plan @param {string | null} dress
+ */
+export function decorOf(plan, dress) {
+  if (!lastDecor || lastDecor.plan !== plan || lastDecor.dress !== dress) lastDecor = { plan, dress, decor: cityDecor(plan, dress) };
+  return lastDecor.decor;
+}
 
 /** @template T @param {T[] | null | undefined} list @returns {T[]} */
 const listOf = (list) => (Array.isArray(list) ? list : []);
@@ -92,20 +126,70 @@ export function cityStateOf(service, canvas) {
 }
 
 /**
+ * What the world draws a building's facade from, for each building of the plan (3.6): its seed, floors, agents, width, bays, the y of each storey, the bays lit at
+ * night.
+ * @param {import("../../office/city/plan.js").CityPlan} plan @param {CityProjectCols[]} projects @param {Record<string, { key: string, world: any }>} interiors
+ * @returns {Record<string, FacadeData>}
+ */
+export function facadesOf(plan, projects, interiors) {
+  /** @type {Record<string, FacadeData>} */
+  const out = {};
+  for (const f of plan.buildings) {
+    const own = projects.find((p) => p.id === f.id);
+    const floors = (own && own.floors) || 1;
+    const agents = (own && own.agents) || 0;
+    const seed = hash32(f.id);
+    const g = facadeMetrics(f.w, floors);
+    out[f.id] = { seed, floors, agents, w: f.w, bays: g.bays, storeys: g.storeys, nightBays: litBaysOf(seed, g.bays, agents) };
+  }
+  return out;
+}
+
+/**
+ * A mounted interior's world and its key: the world of the project's building in its own coordinates (origin 0, 0), dressed for the project's language and lit by
+ * the day and night setting, and the plan's key with a hash of what it was made from, so that it is kept while those stay (m14). Null while the project's
+ * agents are not read (a building with no agents has no interior to show).
+ * @param {{ entry: ProjectEntry, reads: ProjectReads | null, setting?: import("../../blocks/world-labels.js").BubbleSetting, seasons?: boolean, daylight?: string,
+ *   fallbackClock?: import("../dress.js").DressClock | null }} input
+ * @returns {{ key: string, world: import("../../screens/building_view.js").BuildingWorld } | null}
+ */
+export function interiorOf({ entry, reads, setting = "important", seasons = true, daylight = "automatic", fallbackClock = null }) {
+  if (!entry || !reads || !reads.agents || reads.notAccepted) return null;
+  const dress = dressFor({ clock: reads.clock || fallbackClock, language: reads.configRead ? reads.configRead.language : null, seasons });
+  const made = worldOf({ entry, reads, setting, dress, origin: { x: 0, y: 0 } });
+  const dressed = dressWorld(made, dress);
+  const world = /** @type {import("../../screens/building_view.js").BuildingWorld} */ ({ ...dressed, light: lightOf(daylight, reads.clock, fallbackClock) });
+  const planKey = world.plan ? world.plan.key : "none";
+  // the reads signature: a hash of what the world was made from (the answers, the dress, the bubbles and the light), not of the world itself (m14)
+  const signature = fnv1a32(JSON.stringify([reads, dress, setting, world.light])).toString(16);
+  return { key: `${planKey}|${signature}`, world };
+}
+
+/**
  * The city screen's model.
- * `start` is the projects answer's `service_start` (G-4) when it gives one.
+ * `start` is the projects answer's `service_start` (G-4) when it gives one. `settled` says that every accepted project's Footprint read (its agents and its
+ * configuration) has answered or failed: until then the plan is null and the city is loading its shape. `interiors` are the worlds the mount made for the
+ * buildings in view; `light` is the day and night setting.
  * @param {{ projects: ProjectEntry[], reads?: Record<string, ProjectReads>, service: ServiceState, canvas: boolean, chrome: ChromeModel,
- *   panel: PanelModel, start?: { label?: string, command?: string } | null, clock?: import("../dress.js").DressClock | null, seasons?: boolean }} input
+ *   panel: PanelModel, start?: { label?: string, command?: string } | null, clock?: import("../dress.js").DressClock | null, seasons?: boolean,
+ *   settled?: boolean, interiors?: Record<string, { key: string, world: import("../../screens/building_view.js").BuildingWorld, ahead?: boolean }>,
+ *   light?: { mode: "auto" | "day" | "night", offset: number | null } }} input
  * @returns {CityModel}
  */
-export function cityOf({ projects, reads = {}, service, canvas, chrome, panel, start = null, clock = null, seasons = true }) {
+export function cityOf({ projects, reads = {}, service, canvas, chrome, panel, start = null, clock = null, seasons = true, settled = true, interiors = {}, light }) {
+  const list = cityProjects(projects, reads);
   /** @type {CityModel} */
   const model = {
-    state: cityStateOf(service, canvas), projects: cityProjects(projects, reads),
+    state: cityStateOf(service, canvas), projects: list,
     top: chrome.top, list: chrome.list, toasts: chrome.toasts, controls: chrome.controls, panel, phone: chrome.phone,
   };
   // the city's dress: the season and the default region's festivities from the one calendar (no project language is read here)
   model.dress = dressFor({ clock, language: null, seasons });
+  model.plan = settled && model.state !== "loading" && model.state !== "empty" && model.state !== "no-canvas" ? planOf(list) : null;
+  model.decor = model.plan ? decorOf(model.plan, model.dress) : [];
+  model.interiors = interiors;
+  model.facades = model.plan ? facadesOf(model.plan, list, interiors) : {};
+  if (light) model.light = light;
   if (start && typeof start.command === "string" && start.command) model.startCommand = start.command;
   return model;
 }
