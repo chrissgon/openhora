@@ -213,43 +213,45 @@ export function hedge(word = 'plain') {
 }
 
 /**
- * A park bench with a backrest, 26 by 14, foot (13, 12): two slatted boards on dark legs.
+ * A park bench with a backrest, 48 by 22, foot (24, 20): two slatted boards on dark legs, about 1.3 figures wide.
  * @returns {PixelBuf}
  */
 export function bench() {
   const wood = ramp('#7a5232', 0.08);
-  return make(26, 14, (b) => {
-    b.rect(3, 8, 2, 4, '#2e3648');
-    b.rect(21, 8, 2, 4, '#2e3648');
-    for (const y of [1, 6]) {
-      b.rect(1, y, 24, 3, wood.base);
-      b.hline(1, 24, y, wood.lt);
-      b.hline(1, 24, y + 2, wood.dk);
+  return make(48, 22, (b) => {
+    b.rect(5, 13, 3, 7, '#2e3648');
+    b.rect(40, 13, 3, 7, '#2e3648');
+    for (const y of [1, 9]) {
+      b.rect(1, y, 46, 5, wood.base);
+      b.hline(1, 46, y, wood.lt);
+      b.hline(1, 46, y + 4, wood.dk);
     }
-    b.hline(1, 24, 3, '#5b3c25');
+    b.hline(1, 46, 5, '#5b3c25');
+    b.hline(1, 46, 13, '#5b3c25');
     b.outline();
-    b.shadow(13, 12.5, 11, 1.5, SHADOW, 0.22);
+    b.shadow(24, 20.5, 21, 1.8, SHADOW, 0.22);
   });
 }
 
 /**
- * A garden table with a striped parasol and two small chairs, 32 by 34, foot (16, 33).
+ * A garden table with a striped parasol and two chairs, 32 by 52, foot (16, 51): the canopy stands above a person's head.
  * @param {number} [seed]
  * @returns {PixelBuf}
  */
 export function parasol(seed = 0) {
   const palettes = [['#e8574a', '#f6efe2', '#a83a33'], ['#2fb3a3', '#f6efe2', '#1f8579'], ['#f2b33d', '#fbf4e4', '#c88a1f']];
   const [a, w, dk] = palettes[seed % palettes.length];
-  return make(32, 34, (b) => {
-    b.shadow(16, 31, 12, 3, SHADOW, 0.24);
-    b.rect(2, 24, 6, 5, '#5b3c25');
-    b.rect(24, 24, 6, 5, '#5b3c25');
-    b.rect(2, 24, 6, 2, '#a0703f');
-    b.rect(24, 24, 6, 2, '#a0703f');
-    b.rect(10, 24, 12, 5, '#d8dde3');
-    b.rect(10, 24, 12, 2, '#f4f6f8');
-    b.hline(10, 21, 28, '#8d96a3');
-    b.rect(15, 11, 2, 14, '#4a5468');
+  const D = 18; // the table and the chairs stand this many rows lower than in a 34 row picture
+  return make(32, 52, (b) => {
+    b.shadow(16, 31 + D, 12, 3, SHADOW, 0.24);
+    b.rect(2, 24 + D, 6, 5, '#5b3c25');
+    b.rect(24, 24 + D, 6, 5, '#5b3c25');
+    b.rect(2, 24 + D, 6, 2, '#a0703f');
+    b.rect(24, 24 + D, 6, 2, '#a0703f');
+    b.rect(10, 24 + D, 12, 5, '#d8dde3');
+    b.rect(10, 24 + D, 12, 2, '#f4f6f8');
+    b.hline(10, 21, 28 + D, '#8d96a3');
+    b.rect(15, 11, 2, 14 + D, '#4a5468');
     for (let y = 0; y <= 15; y++) for (let x = 0; x < 32; x++) {
       const dx = (x - 15.5) / 14.5;
       const dy = (y - 8) / 7.5;

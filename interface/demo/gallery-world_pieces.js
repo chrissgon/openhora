@@ -428,13 +428,21 @@ function facadeOptions(col) {
 }
 
 function facadeMips(col) {
-  const strip = (floors, night) => pics(
-    pic(facadeOf(5, floors, 1, night), 0.5, "1:1 (shown at half size)"),
-    ...[1 / 2, 1 / 4, 1 / 8, 1 / 16].map((m) => pic(facadeOf(5, floors, m, night), 1, `${m === 0.5 ? "1/2" : `1/${1 / m}`} · ${facadeOf(5, floors, m, night).w} by ${facadeOf(5, floors, m, night).h} px, at its own size`)));
+  const strip = (cols, floors, night) => pics(
+    pic(facadeOf(cols, floors, 1, night), cols > 5 ? 0.5 : 1, `${cols} columns · 1:1 (shown at ${cols > 5 ? "half size" : "its size"})`),
+    ...[1 / 2, 1 / 4, 1 / 8, 1 / 16].map((m) => pic(facadeOf(cols, floors, m, night), 1, `${m === 0.5 ? "1/2" : `1/${1 / m}`} · ${facadeOf(cols, floors, m, night).w} by ${facadeOf(cols, floors, m, night).h} px, at its own size`)));
   col.append(
-    cell("ub-32/facade-mips-day", "The facade at each level, by day (the mip each city level shows): 2 floors", h("div", { class: "wb-gal-pics-col" }, strip(2, false))),
-    cell("ub-32/facade-mips-night", "The same at night with a quarter of the bays lit (every storey's window of a lit bay is warm)", h("div", { class: "wb-gal-pics-col" }, strip(2, true))),
+    cell("ub-32/facade-mips-day", "The facade at each level, by day (the mip each city level shows): 3, 5 and 8 columns, 2 floors", h("div", { class: "wb-gal-pics-col" }, strip(3, 2, false), strip(5, 2, false), strip(8, 2, false))),
+    cell("ub-32/facade-mips-night", "The same at night with half of the bays lit (every storey's window of a lit bay is warm)", h("div", { class: "wb-gal-pics-col" }, strip(3, 2, true), strip(5, 2, true), strip(8, 2, true))),
   );
+}
+
+/** The ten facade styles at 5 columns and 1 floor (the deepest roof deck), each with 0, 4 and 8 eighths of its bays lit, at half size. */
+function facadeStyles(col) {
+  const bays = 20;
+  const one = (seed, eighths) => once(`style|${seed}|${eighths}`, () => paintBuildingFacade({ w: 1280, seed, floors: 1, lit: litBaysOf(seed, bays, (bays * eighths) / 16) }));
+  col.append(cell("ub-32/facade-styles", "A3 · the facade styles (brick, light brick, concrete, stucco, glass, dark brick, green panel, sandstone, navy, mint) at 5 columns and 1 floor, each with 0, 4 and 8 eighths of its bays lit, at half size: the roof deck on every style",
+    h("div", { class: "wb-gal-pics-col" }, ...[0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((seed) => pics(...[0, 4, 8].map((e) => pic(one(seed, e), 0.5, `style ${seed} · ${e} eighths lit`)))))));
 }
 
 function decorSizes(col) {
@@ -448,8 +456,8 @@ function decorSizes(col) {
         ...pair(kitTree(), "36 by 48", STREET.tree(), row("tree"), "round tree"),
         ...pair(kitPine(), "28 by 48", STREET.pine(), row("pine"), "pine"),
         ...pair(kitHedge(), "34 by 16", STREET.hedge(), row("hedge"), "hedge"))),
-    cell("ub-32/bench-and-person", "The bench (26 by 14, the source's own size) next to a person, at 4x: a bench is 0.6 of a figure's height, and a person sits on its seat at the same scale as the flower bed, the sign and the bush beside it",
-      pics(pic(figureBuf, 4, "a person · 24 by 37"), pic(STREET.bench(), 4, `bench · ${row("bench")}`), pic(flowerBed(), 4, `flower bed · ${row("flowers")}`), pic(decorPiece("sign", null, null, 1), 4, `entrance sign · ${row("sign")}`), pic(decorPiece("bush", null, null, 1), 4, `bush · ${row("bush")}`))),
+    cell("ub-32/bench-and-person", "The bench (26 by 14, the source's own size) next to a person, at 4x: a bench is 48 by 22, 1.3 figures wide and 0.6 of a figure's height, and the parasol table beside it stands above a person's head",
+      pics(pic(figureBuf, 4, "a person · 24 by 37"), pic(STREET.bench(), 4, `bench · ${row("bench")}`), pic(STREET.parasol(0), 4, `parasol table · ${row("parasol")}`), pic(flowerBed(), 4, `flower bed · ${row("flowers")}`), pic(decorPiece("sign", null, null, 1), 4, `entrance sign · ${row("sign")}`), pic(decorPiece("bush", null, null, 1), 4, `bush · ${row("bush")}`))),
   );
 }
 
@@ -471,7 +479,7 @@ function lotPicture(lot, m) {
     if (m !== 1) return paintCityLow(plan, decor, null, m, { x: lot.x, y: lot.y, w: LOT.w, h: LOT.h });
     const out = new PixelBuf(LOT.w, LOT.h);
     for (let ty = Math.floor(lot.y / TILE_PX); ty <= Math.floor((lot.y + LOT.h - 1) / TILE_PX); ty++) {
-      for (let tx = Math.floor(lot.x / TILE_PX); tx <= Math.floor((lot.x + LOT.w - 1) / TILE_PX); tx++) out.draw(paintGroundTile({ tx, ty, plan, decor, art: null }), tx * TILE_PX - lot.x, ty * TILE_PX - lot.y);
+      for (let tx = Math.floor(lot.x / TILE_PX); tx <= Math.floor((lot.x + LOT.w - 1) / TILE_PX); tx++) out.draw(paintGroundTile({ tx, ty, plan, decor, dress: null }), tx * TILE_PX - lot.x, ty * TILE_PX - lot.y);
     }
     return out;
   });
@@ -497,7 +505,7 @@ function plazaAndGround(col) {
     cell("ub-32/plaza-and-fountain", "The plaza lot (stone paving, the marble ring, the lawn beds, benches and lamps) with the fountain, at 1:1 and at 1/4, and the fountain alone at 3x (one still frame of the water)",
       pics(pic(lotPicture(plaza, 1), 1, "the plaza lot at 1:1"), pic(lotPicture(plaza, 1 / 4), 1, "1/4"), pic(fountainPicture(), 3, `fountain · ${SIZES.fountain.w} by ${SIZES.fountain.h}`))),
     cell("ub-32/ground-tile", "A ground tile (512 by 512): the corner where a block's south street meets the street to its east: the road with its middle dashes and a crossing, the sidewalk with its kerb, the walled lawn and its decor",
-      pics(pic(once(`tile|${tx}|${ty}`, () => paintGroundTile({ tx, ty, plan, decor, art: null })), 1, `tile ${tx}, ${ty}`))),
+      pics(pic(once(`tile|${tx}|${ty}`, () => paintGroundTile({ tx, ty, plan, decor, dress: null })), 1, `tile ${tx}, ${ty}`))),
   );
 }
 
@@ -516,7 +524,7 @@ function dresses(col) {
       pics(...DRESS_ROWS.map(([kind, variant]) => pic(decorPiece(kind, variant, null, 1), 2, `${kind}${variant ? `:${variant}` : ""} · ${SIZES[variant ? `${kind}:${variant}` : kind].w} by ${SIZES[variant ? `${kind}:${variant}` : kind].h}`)),
         pic(decorPiece("tree", null, art, 3), 1, "a tree in snow, with its lights"), pic(OUTDOOR.treeIn("snow"), 2, "the kit's snow tree, 36 by 48 (for the size)"))),
     cell("ub-32/dress-facades", "The facade of a 3-column building in each of the eight dresses of the calendar: the hooks dress a facade of any width, at half size",
-      pics(...Object.keys(CITY_DRESSES).map((id) => pic(once(`dress|${id}`, () => paintBuildingFacade({ w: 768, seed: seedOf("harbor-app"), floors: 2, lit: [], dress: CITY_DRESSES[id] })), 0.5, id)))),
+      pics(...Object.keys(CITY_DRESSES).map((id) => pic(once(`dress|${id}`, () => paintBuildingFacade({ w: 768, seed: seedOf("harbor-app"), floors: 2, lit: [], dress: id })), 0.5, id)))),
   );
 }
 
@@ -528,6 +536,7 @@ export const CITY_WORLD_ART_BLOCK = {
     facadeSideBySide(col);
     facadeOptions(col);
     facadeMips(col);
+    facadeStyles(col);
     decorSizes(col);
     gardens(col);
     plazaAndGround(col);

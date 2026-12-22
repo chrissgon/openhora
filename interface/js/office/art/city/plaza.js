@@ -189,30 +189,57 @@ export function gardenOps(kind, gate, seed, ox = 0, oy = 0) {
     ops.push({ t: 'rect', x: ox + x - 1, y: oy + y - 1, w: w + 2, h: h + 2, c: '#9a968c' });
     ops.push({ t: 'floor', kind: 'sidewalk', x: ox + x, y: oy + y, w, h, seed: 12 + (seed % 3) });
   };
+  // everything that varies from one cell of a kind to the next is drawn from the cell's seed
+  const rnd = mulberry32(((seed >>> 0) ^ 0x5bd1e995) >>> 0);
+  const pick = (/** @type {number} */ n) => Math.floor(rnd() * n);
   if (kind === 'park') {
     if (gate) {
       if (north) path(gx, 0, T(2), midY + 8);
       else path(gx, midY - 8, T(2), H - midY + 8);
     }
     path(T(2), midY - 8, T(10), T(1));
-    ops.push(ellipseOp(ox + T(7), oy + midY + 14, 18, 7, '#6a4b35'), ringOp(ox + T(7), oy + midY + 14, 18, 7, 2, '#b9b5aa'));
+    const bx = ox + T(7) + pick(9) - 4;
+    ops.push(ellipseOp(bx, oy + midY + 14, 18, 7, '#6a4b35'), ringOp(bx, oy + midY + 14, 18, 7, 2, '#b9b5aa'));
+    const colours = [['#f07ab8', '#f2c14e', '#ffffff'], ['#e5423f', '#f2c14e', '#f28a2e'], ['#7b5be0', '#f07ab8', '#ffffff'], ['#3d7be0', '#ffffff', '#f2c14e']][pick(4)];
+    for (let i = 0; i < 9; i++) ops.push({ t: 'rect', x: bx - 14 + pick(28), y: oy + midY + 10 + pick(8), w: 2, h: 2, c: colours[i % 3] });
   } else if (kind === 'pond') {
     if (gate) path(gx, north ? 0 : H - T(2), T(2), T(2));
-    const cx = ox + T(7);
-    const cy = oy + midY + (gate ? (north ? 4 : -4) : 0);
-    ops.push(ellipseOp(cx, cy, T(4.6), T(2.8), '#8d8a82'), ellipseOp(cx, cy, T(4.6) - 3, T(2.8) - 3, '#3f7fa8'), ellipseOp(cx - 6, cy - 6, T(3), T(1.4), '#5aa0c8'));
+    // (the pond's rocks and bushes are decor of the plan, placed on the ring of the unjittered pond: the centre moves a few px only)
+    const cx = ox + T(7) + pick(9) - 4;
+    const cy = oy + midY + (gate ? (north ? 4 : -4) : 0) + pick(9) - 4;
+    const rx = Math.round(T(4.6) * (0.95 + rnd() * 0.1));
+    const ry = Math.round(T(2.8) * (0.95 + rnd() * 0.1));
+    ops.push(ellipseOp(cx, cy, rx, ry, '#8d8a82'), ellipseOp(cx, cy, rx - 3, ry - 3, '#3f7fa8'), ellipseOp(cx - 6, cy - 6, Math.round(rx * 0.65), Math.round(ry * 0.5), '#5aa0c8'));
     for (const [x, y] of [[cx - 30, cy - 4], [cx + 12, cy + 6], [cx + 28, cy - 8]]) ops.push({ t: 'rect', x, y, w: 5, h: 1, c: 'rgba(255,255,255,0.55)' });
-    for (const [x, y] of [[cx + 20, cy + 3], [cx - 22, cy + 8]]) ops.push(ellipseOp(x, y, 4, 2.5, '#4b8a45'));
-    ops.push({ t: 'rect', x: cx + 19, y: cy + 2, w: 2, h: 1, c: '#f28fb0' });
+    const lilies = 1 + pick(4);
+    for (let i = 0; i < lilies; i++) {
+      const lx = cx + Math.round((rnd() * 1.4 - 0.7) * (rx - 10));
+      const ly = cy + Math.round((rnd() * 1.4 - 0.7) * (ry - 8));
+      ops.push(ellipseOp(lx, ly, 4, 2.5, '#4b8a45'));
+      if (i === 0) ops.push({ t: 'rect', x: lx - 1, y: ly - 1, w: 2, h: 1, c: '#f28fb0' });
+    }
   } else if (kind === 'orchard') {
-    for (let j = 0; j < 2; j++) ops.push({ t: 'rect', x: ox + T(1), y: oy + T((north ? 3.4 : 2.4) + j * 4.4), w: T(12), h: 6, c: 'rgba(106,75,53,0.55)' });
+    for (let j = 0; j < 2; j++) {
+      const ry = oy + T((north ? 3.4 : 2.4) + j * 4.4);
+      ops.push({ t: 'rect', x: ox + T(1), y: ry, w: T(12), h: 6, c: 'rgba(106,75,53,0.55)' });
+      // the rows are planted with low fruit bushes, a gap where the seed leaves one
+      const gap = pick(6);
+      for (let i = 0; i < 6; i++) {
+        if (i === gap) continue;
+        const px = ox + T(1) + 14 + i * 32;
+        ops.push(ellipseOp(px, ry - 1, 11, 7, '#2e6b3a'), ellipseOp(px - 2, ry - 3, 8, 4, '#3f8a49'));
+        for (const [dx, dy] of [[-5, -2], [3, -4], [6, 1]]) ops.push({ t: 'rect', x: px + dx, y: ry - 1 + dy, w: 2, h: 2, c: rnd() < 0.5 ? '#e5423f' : '#f2a33a' });
+      }
+    }
     if (gate) {
       if (north) path(gx, 0, T(2), T(1.4));
       else path(gx, H - T(1.4), T(2), T(1.4));
     }
   } else {
-    ops.push({ t: 'rect', x: ox + T(2) - 2, y: oy + midY - T(2) - 2, w: T(10) + 4, h: T(4) + 4, c: '#8d8a82' });
-    ops.push({ t: 'floor', kind: 'wood', x: ox + T(2), y: oy + midY - T(2), w: T(10), h: T(4), seed: 8 });
+    const tiles = 10; // the plan's tables and parasols stand on a deck of ten tiles
+    const deckSeed = 8 + pick(3);
+    ops.push({ t: 'rect', x: ox + T(7 - tiles / 2) - 2, y: oy + midY - T(2) - 2, w: T(tiles) + 4, h: T(4) + 4, c: '#8d8a82' });
+    ops.push({ t: 'floor', kind: 'wood', x: ox + T(7 - tiles / 2), y: oy + midY - T(2), w: T(tiles), h: T(4), seed: deckSeed });
     if (gate) {
       if (north) path(gx, 0, T(2), midY - T(2));
       else path(gx, midY + T(2), T(2), H - midY - T(2));

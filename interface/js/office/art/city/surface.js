@@ -26,7 +26,7 @@ const SUB = 4;
 const means = new Map();
 
 /**
- * The mean colour of a floor (the colour it has below mip 1): a 64 by 64 sample of the floor, desaturated as asked, averaged. Deterministic, so it is kept.
+ * The mean colour of a floor (the colour it has below mip 1): a 512 by 512 sample of the floor (the grass has blobs that a 64 by 64 sample misses), desaturated as asked, averaged. Deterministic, so it is kept.
  * @param {FloorKind} kind @param {number} seed @param {number} desat
  * @returns {[number, number, number]}
  */

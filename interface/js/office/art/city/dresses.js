@@ -27,13 +27,18 @@
 // A calendar row's art may carry its own `city` and so override the table. The table's keys are the dates of decor/scenes.js `DATES`.
 import * as O from '../decor/outdoor.js';
 import { windowRect } from './facade.js';
+import { rowOf } from '../../dress/calendar.js';
 import { hash32, mulberry32 } from '../core/rng.js';
 
 /** @typedef {import('../core/pixbuf.js').PixelBuf} PixelBuf */
 /** @typedef {import('./facade.js').FacadeSpec} FacadeSpec */
 /** @typedef {import('./ground.js').CityGeo} CityGeo */
 /** @typedef {import('../decor/scenes.js').DressArt} DressArt */
-/** @typedef {{ facade?: (b: PixelBuf, m: FacadeSpec) => void, ground?: (b: PixelBuf, geo: CityGeo) => void, pineSwap?: () => PixelBuf }} CityDress */
+/**
+ * A city dress: the facade hook, the old city's ground hook, the pine swap, and the world's ground hook, `confetti(cx, cy)`: the piece of confetti, if any, that lies in the 16 px
+ * world cell (cx, cy) of a sidewalk (`dx`, `dy` inside the cell, `c` its colour), a pure function of the cell so that tiles and mips agree across their seams.
+ * @typedef {{ facade?: (b: PixelBuf, m: FacadeSpec) => void, ground?: (b: PixelBuf, geo: CityGeo) => void, pineSwap?: () => PixelBuf, confetti?: (cx: number, cy: number) => { dx: number, dy: number, c: string } | null }} CityDress
+ */
 
 // The flag and pennant colours of the carnival and of the June festival, copied from decor/holidays.js (where they are private).
 const CARN = ['#e5423f', '#f2c14e', '#3fb6a8', '#7b5be0', '#f07ab8', '#4cc36a', '#3d7be0'];
@@ -42,16 +47,28 @@ const SNOW = '#f4f8fb';
 
 /**
  * Snow along the roof's edge and its cap, over `w` px (the old facade's 108 when it is not given). `top` is the row where the snow on the roof's far edge starts and
- * `band` the row of the cap along the eave.
- * @param {PixelBuf} b @param {number} [w] @param {number} [top] @param {number} [band]
+ * `band` the row of the cap along the eave; `deck` is the height of a roof deck seen from above (the world's facade), which a flat roof in snow turns white.
+ * @param {PixelBuf} b @param {number} [w] @param {number} [top] @param {number} [band] @param {number} [deck]
  */
-export function snowCap(b, w = 108, top = 1, band = 8) {
+export function snowCap(b, w = 108, top = 1, band = 8, deck = 0) {
+  if (deck > 0) snowDeck(b, w, deck);
   for (let x = 1; x < w - 1; x++) {
     const k = Math.sin(x * 0.23) + Math.sin(x * 0.073);
     if (k > -0.4) b.rect(x, top, 1, k > 0.8 ? 3 : 2, SNOW);
   }
   b.rect(0, band, w, 2, SNOW);
   b.rect(0, band + 2, w, 1, '#dbe6ee');
+}
+
+/**
+ * A roof deck in snow: a white veil over the deck but for the parapet's face, with a little grain, so the units stand as white caps.
+ * @param {PixelBuf} b @param {number} w @param {number} deck
+ */
+function snowDeck(b, w, deck) {
+  const face = deck - 8;
+  b.rect(0, 0, w, face, 'rgba(244,248,251,0.8)');
+  for (let y = 4; y < face - 2; y += 3) for (let x = 2 + ((y * 7) % 5); x < w - 2; x += 9) if (hash32(`${x},${y}`) % 4 === 0) b.set(x, y, '#dbe6ee');
+  b.rect(0, face, w, 2, SNOW);
 }
 
 /**
@@ -100,7 +117,7 @@ function frameOf(m) {
 const christmas = {
   facade(b, m) {
     const f = frameOf(m);
-    snowCap(b, f.w, f.roof, f.cap);
+    snowCap(b, f.w, f.roof, f.cap, m.g ? m.g.deck : 0);
     eaveLights(b, ['#ff5a5a', '#ffd76a', '#6ad1ff', '#7be07b'], f.w, f.eave);
     if (m.g) {
       garland(b, f.door + 8, f.ground + 28, 20);
@@ -126,7 +143,7 @@ const halloween = {
     const web = ['wwwww', 'ww.w.', 'w.w..', 'ww...', 'w....'];
     b.stamp(web, 3, f.over, { w: 'rgba(230,220,240,0.8)' });
     b.stamp(web, f.w - 8, f.over, { w: 'rgba(230,220,240,0.8)' }, true);
-    if (!m.g || m.g.deck >= 10) for (const x of m.g ? [20, f.w - 80] : [20, 76]) b.stamp(['bb.bb', '.bbb.'], x, m.g ? 3 : 1, { b: '#47344f' });
+    if (!m.g || m.g.deck >= 40) for (const x of m.g ? [20, f.w - 80] : [20, 76]) b.stamp(['bb.bb', '.bbb.'], x, m.g ? Math.max(4, m.g.deck - 34) : 1, { b: '#47344f' });
     if (m.g) {
       for (const x of [f.door - 44, f.door + 80]) b.draw(O.hedgePumpkin(), x, f.floor - 9);
       return;
@@ -146,6 +163,11 @@ const carnival = {
     O.scatter(b, 0, geo.T, geo.W, 16, 'confetti', 2);
     O.scatter(b, 0, geo.T + 96, geo.W, 16, 'confetti', 2);
   },
+  confetti(cx, cy) {
+    const h = hash32(`confetti|${cx}|${cy}`);
+    if (h % 100 >= 14) return null;
+    return { dx: (h >>> 8) % 14, dy: (h >>> 12) % 14, c: CARN[(h >>> 16) % CARN.length] };
+  },
 };
 
 /** @type {CityDress} */
@@ -161,7 +183,7 @@ const june = {
 const winter = {
   facade: (b, m) => {
     const f = frameOf(m);
-    snowCap(b, f.w, f.roof, f.cap);
+    snowCap(b, f.w, f.roof, f.cap, m.g ? m.g.deck : 0);
   },
 };
 
@@ -220,4 +242,16 @@ export function cityDressOf(art) {
   const own = /** @type {DressArt & { city?: CityDress }} */ (art).city;
   if (own) return own;
   return Object.prototype.hasOwnProperty.call(CITY_DRESSES, art.id) ? /** @type {Record<string, CityDress>} */ (CITY_DRESSES)[art.id] : null;
+}
+
+/**
+ * The calendar row of a dress id and its city decor, for a painter that is given the id and nothing else (a Worker job carries no functions): `art` is the row's
+ * outside art, `city` its city dress. An id the calendar does not know gives nulls.
+ * @param {string | null | undefined} id
+ * @returns {{ art: DressArt | null, city: CityDress | null }}
+ */
+export function dressOfId(id) {
+  const row = id ? rowOf(id) : null;
+  const art = row ? row.art : null;
+  return { art, city: cityDressOf(art) };
 }
