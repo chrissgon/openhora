@@ -30,15 +30,16 @@ export const SIZES = Object.freeze({
   tree: row(36, 48, 18, 45, 12, { on: ["treebed"] }), // outdoor.js treeIn(word) over kit.js roundTree(): 36 by 48
   pine: row(28, 48, 14, 45, 10),                  // outdoor.js pineIn(word) over kit.js pine(): 28 by 48
   hedge: row(34, 16, 17, 14, 34),                 // outdoor.js hedgeIn(word) over kit.js hedge(): 34 by 16
-  bench: row(26, 14, 13, 12, 26),                 // props.js bench() <- props.ts benchSprite(): 26 by 14
-  parasol: row(32, 34, 16, 29, 28, { on: ["patio", "deck"] }), // props.js parasol(seed) <- props.ts parasolSprite(): 32 by 34
+  bench: row(26, 14, 13, 12, 26),                 // props.js bench() <- props.ts benchSprite() (not in the wireframes): 26 by 14
+  parasol: row(32, 38, 16, 33, 20, { on: ["patio"] }),         // street.js umbrella() <- kit.js patioUmbrella() (the wireframes' patio umbrella): 32 by 38, the base at y 33
+  table: row(32, 34, 16, 29, 28, { on: ["deck"] }),            // props.js cafeTable(seed) <- props.ts parasolSprite() (not in the wireframes): 32 by 34
   tombstone: row(14, 16, 7, 15, 12),              // outdoor.js tombstone(kind): 14 by 16
   snowBank: row(96, 20, 48, 19, 96),              // outdoor.js snowBank(): 96 by 20
   // pieces that keep the kit's size
   flowers: row(30, 14),                           // kit.js flowerBed(): 30 by 14
   sign: row(14, 34, 7, 33, 12),                   // kit.js entranceSign(): 14 by 34
-  bush: row(22, 16, 11, 11, 22, { rim: true }),   // ground.js bush() and props.ts bushSprite(): 22 by 16
-  rock: row(16, 12, 8, 11, 16, { rim: true }),    // ground.js rock(): 16 by 12
+  bush: row(22, 16, 11, 14, 22, { rim: true }),   // props.js bush(seed) <- props.ts bushSprite() (not in the wireframes): 22 by 16
+  rock: row(16, 12, 8, 11, 16, { rim: true }),    // props.js rock(seed) <- props.ts rockSprite() (not in the wireframes): 16 by 12
   tuft: row(7, 4),                                // ground.js tuft(): 7 by 4
   planter: row(24, 16, 12, 14),                   // ground.ts planterCanvas(): foot (12, 14)
   fountain: row(96, 80, 48, 78),                  // ground.ts fountainCanvas(): 6 by 5 tiles, foot (48, 78)
@@ -53,7 +54,7 @@ export const SIZES = Object.freeze({
   "lamp:halloween": row(20, 34, 10, 33, 6),       // outdoor.js halloweenLamp(): 20 by 34; the post stands at 10
   "sign:christmas": row(14, 34, 7, 33, 12),       // outdoor.js signWithWreath(): 14 by 34, the box of the sign
   lantern: row(23, 17, 11, 16, 12),               // outdoor.js pathLantern(): 23 by 17 (Halloween's path lanterns)
-  sunflower: row(9, 15, 4, 14),                   // outdoor.js sunflower(): 9 by 15 (summer, along the front hedge)
+  sunflower: row(9, 15, 4, 14),                   // outdoor.js sunflower(): 9 by 15 (summer, in the yard slots under the front hedge row)
   bonfire: row(26, 24, 13, 23, 26, { on: ["patio"] }),       // holidays.js bonfire(): 26 by 24 (June, a patio hook)
   towel: row(46, 26, 23, 25, 46, { on: ["patio"] }),         // outdoor.js beachTowel(): 46 by 26 (summer, a patio hook)
   patioLine: row(252, 37, 126, 36, 252, { on: ["patio"] }),  // outdoor.js patioLine(w): w by 37, w = the patio's 260 less 8 (June, a patio hook)
@@ -111,8 +112,8 @@ export const DRESS_ITEMS = Object.freeze({
   // the bonfire and the patio line, on the patio (outside.ground at (1145, 170); outside.patio, 4 px in from its west edge and 30 above its top)
   june: places({ patio: [at("bonfire", 128, -99), at("patioLine", 130, -166)] }),
   spring: places({}),
-  // outside.ground: the towel on the patio; outside.afterHedges: sunflowers along the front, 44 px under the south edge
-  summer: places({ yard: { kind: "sunflower", variant: null, k: 5, dy: 44 }, patio: [at("towel", 103, -29)] }),
+  // outside.ground: the towel on the patio; outside.afterHedges: sunflowers in the yard slots, 52 px under the south edge (below the front hedge row, which stays whole)
+  summer: places({ yard: { kind: "sunflower", variant: null, k: 5, dy: 52 }, patio: [at("towel", 103, -29)] }),
   autumn: places({}),
   // a snow bank on the north edge of each lawn spot
   winter: places({ lawn: [at("snowBank", 0, 0)] }),

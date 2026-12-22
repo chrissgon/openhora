@@ -17,6 +17,10 @@ import { PixelBuf } from "../js/office/art/core/pixbuf.js";
 import { renderCharacter } from "../js/office/art/character/render.js";
 import { hash32 } from "../js/office/art/core/rng.js";
 import * as OUTDOOR from "../js/office/art/decor/outdoor.js";
+import { paintPiece } from "../js/office/art/decor/pieces.js";
+import { entranceSign, flowerBed, hedge, lamp, pine, roundTree } from "../js/office/art/decor/kit.js";
+import * as STREET from "../js/office/art/city/street.js";
+import * as PROPS from "../js/office/art/city/props.js";
 import { createFigure } from "../js/blocks/world-figure.js";
 import { buildingLabel, heldBubble, nameLabel, roomTab, stepBubble } from "../js/blocks/world-labels.js";
 import { WORLD_WORDS, boardHint, brackets, emptyCard, marker, missingArt, placeAt, worldHint } from "../js/blocks/world-marks.js";
@@ -455,12 +459,66 @@ function decorSizes(col) {
     cell("ub-32/decor-sizes", "Each kit piece beside a person (24 by 37, at 2x), at the kit's own size and Habblaud's proportion (the tree 1.3 figures, the lamp 0.97): the picture is the kit's (the bench and the parasol Habblaud's), and each caption gives its size-table row (the box, the foot and the base the placer reads). The second line is the dressed variants: the Christmas and Halloween lamps, the Christmas sign, a tree in snow, a tree with its web, a snow pine, the two tombstones and the snow bank.",
       pics(pic(figureBuf, 2, "a person · 24 by 37"),
         piece("lamp", null, null, 1, "street lamp"), piece("tree", null, null, 1, "round tree"), piece("pine", null, null, 1, "pine"), piece("hedge", null, null, 1, "hedge"),
-        piece("bench", null, null, 1, "bench"), piece("parasol", null, null, 0, "parasol table")),
+        piece("bench", null, null, 1, "bench"), piece("table", null, null, 0, "cafe table"), piece("parasol", null, null, 0, "patio umbrella")),
       pics(pic(figureBuf, 2, "a person · 24 by 37"),
         piece("lamp", "christmas", null, 1, "lamp, Christmas"), piece("lamp", "halloween", null, 1, "lamp, Halloween"), piece("sign", "christmas", null, 1, "sign, Christmas"),
         piece("tree", null, { snowBanks: true }, 3, "tree, snow with lights"), piece("tree", null, { last: true }, 2, "tree, web"), piece("pine", null, { snowBanks: true }, 1, "pine, snow"),
         piece("tombstone", null, null, 0, "tombstone, rounded"), piece("tombstone", null, null, 1, "tombstone, cross"), piece("snowBank", null, null, 1, "snow bank"))),
   );
+}
+
+/** Whether two pictures are the same pixels. */
+const samePixels = (a, b) => a.w === b.w && a.h === b.h && a.data.every((v, i) => v === b.data[i]);
+
+/**
+ * Every piece of the city beside its source: the picture the city draws (`decorPiece`) on the left, the wireframes' drawing on the right where they have one (the
+ * pieces of canvas UB-30, painted by the registry the wireframes were exported from, or the plain pieces of the outside picture UB-31), else Habblaud's picture
+ * (the port itself), and a word that says whether the two are the same pixels. A piece that has neither is marked as the city's own.
+ */
+function pieceSources(col) {
+  const WF30 = (id) => () => paintPiece(id, 0);
+  /** [label, kind, variant, art, seed, source, from] */
+  const rows = [
+    ["street lamp", "lamp", null, null, 1, () => lamp(), "wireframes UB-31"],
+    ["lamp, Christmas", "lamp", "christmas", null, 1, WF30("out.lamp-lights"), "wireframes UB-30"],
+    ["lamp, Halloween", "lamp", "halloween", null, 1, WF30("out.lamp-halloween"), "wireframes UB-30"],
+    ["round tree", "tree", null, null, 1, () => roundTree(), "wireframes UB-31"],
+    ["tree, snow", "tree", null, { snowBanks: true }, 1, WF30("out.tree-snow"), "wireframes UB-30"],
+    ["tree, lights", "tree", null, { snowBanks: true }, 3, WF30("out.tree-lights"), "wireframes UB-30"],
+    ["tree, cobweb", "tree", null, { last: true }, 2, WF30("out.tree-cobweb"), "wireframes UB-30"],
+    ["pine", "pine", null, null, 1, () => pine(), "wireframes UB-31"],
+    ["pine, snow", "pine", null, { snowBanks: true }, 1, WF30("out.pine-snow"), "wireframes UB-30"],
+    ["hedge", "hedge", null, null, 1, () => hedge(), "wireframes UB-31"],
+    ["hedge, snow", "hedge", null, { snowBanks: true }, 1, WF30("out.hedge-snow"), "wireframes UB-30"],
+    ["entrance sign", "sign", null, null, 1, () => entranceSign(), "wireframes UB-31"],
+    ["sign, wreath", "sign", "christmas", null, 1, WF30("out.sign-wreath"), "wireframes UB-30"],
+    ["flower bed", "flowers", null, null, 1, () => flowerBed(false), "wireframes UB-31"],
+    ["snowman", "snowman", null, null, 1, WF30("winter.prop"), "wireframes UB-29"],
+    ["pumpkin", "pumpkin", null, null, 1, WF30("halloween.pumpkin"), "wireframes UB-23"],
+    ["path lantern", "lantern", null, null, 1, WF30("out.path-lantern"), "wireframes UB-30"],
+    ["tombstone, rounded", "tombstone", null, null, 0, WF30("out.tomb-rounded"), "wireframes UB-30"],
+    ["tombstone, cross", "tombstone", null, null, 1, WF30("out.tomb-cross"), "wireframes UB-30"],
+    ["snow bank", "snowBank", null, null, 1, WF30("out.snow-bank"), "wireframes UB-30"],
+    ["sunflower", "sunflower", null, null, 1, WF30("out.sunflower"), "wireframes UB-30"],
+    ["bonfire", "bonfire", null, null, 1, WF30("june.bonfire"), "wireframes UB-25"],
+    ["beach towel", "towel", null, null, 1, WF30("out.towel"), "wireframes UB-30"],
+    ["entrance path", "path", null, null, 1, () => STREET.path(), "wireframes UB-31 (kit pavement)"],
+    ["patio deck", "patio", null, null, 1, () => STREET.patio(), "wireframes UB-31 (deck boards)"],
+    ["patio umbrella", "parasol", null, null, 1, () => STREET.umbrella(), "wireframes UB-31 (kit patioUmbrella)"],
+    ["bench", "bench", null, null, 1, () => PROPS.bench(), "Habblaud props.ts"],
+    ["cafe table", "table", null, null, 0, () => PROPS.cafeTable(0), "Habblaud props.ts"],
+    ["bush", "bush", null, null, 1, () => PROPS.bush(1), "Habblaud props.ts"],
+    ["rock", "rock", null, null, 1, () => PROPS.rock(1), "Habblaud props.ts"],
+    ["fountain", "fountain", null, null, 1, () => fountainPicture(), "Habblaud ground.ts"],
+    ["tuft of flowers", "tuft", null, null, 1, null, "the city's own (neither the wireframes nor Habblaud draw one)"],
+  ];
+  const figs = rows.flatMap(([label, kind, variant, art, seed, source, from]) => {
+    const mine = decorPiece(kind, variant, art, seed);
+    if (!source) return [pic(mine, 2, `${label} · ${from}`), pic(mine, 2, "no source picture")];
+    const src = source();
+    return [pic(mine, 2, `${label} · the city's picture`), pic(src, 2, `${from} · ${samePixels(mine, src) ? "the same pixels" : "different pixels"}`)];
+  });
+  col.append(cell("ub-32/piece-sources", "Each piece of the city beside its source (CITY-LOOK, the maintainer's decision of 2026-12-22: the pictures are the wireframes' drawings, and Habblaud's where the wireframes draw none): left, the picture the city paints; right, the wireframes' drawing (the registry that canvas UB-30 was exported from, or the plain pieces of the outside picture UB-31) or Habblaud's, with whether the two are the same pixels", pics(...figs)));
 }
 
 /** The ground of the lot of the first project of a plan at 1:1, with its facade, for a dress: the tiles under it, the facade where the footprint stands and the base rects outlined. */
@@ -579,6 +637,7 @@ export const CITY_WORLD_ART_BLOCK = {
     facadeMips(col);
     facadeStyles(col);
     decorSizes(col);
+    pieceSources(col);
     noOverlap(col);
     gardens(col);
     plazaAndGround(col);

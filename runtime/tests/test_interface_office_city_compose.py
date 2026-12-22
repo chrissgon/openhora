@@ -96,7 +96,7 @@ def test_the_composer_is_a_ported_file_with_its_notice_and_is_pure():
     # props.js carries its own notice and the line the spec gives
     props = (st.REPO / "interface" / "js" / "office" / "art" / "city" / "props.js").read_text(encoding="utf-8").splitlines()
     assert props[1].startswith("// Ported from habblaud") and "client/src/world/render/props.ts" in props[1]
-    assert props[2].startswith("// Changes: benchSprite and parasolSprite re-expressed on PixelBuf (aliased; the shadow ellipse by rows); one still picture each, so a bench has no facing")
+    assert props[2].startswith("// Changes: benchSprite, parasolSprite (as `cafeTable`), bushSprite and rockSprite re-expressed on PixelBuf (aliased; the shadow ellipse by rows; the canopy's `Painter` is the PixelBuf itself); one still picture each, so a bench has no facing")
 
 
 @needs_node
@@ -137,7 +137,12 @@ for (const id of IDS) {
 res.unknown = JSON.stringify(cityDecor(plan, "nope")) === JSON.stringify(cityDecor(plan, null));
 // a block alone is its share of the whole
 const blk = plan.blocks[1], alone = blockDecor(plan, blk, "halloween");
-res.share = alone.items.every((it) => it.x >= blk.x - SIDEWALK && it.x < blk.x + blk.w + SIDEWALK) && alone.features.length === 0;
+const inRing = (it) => it.x >= blk.x - SIDEWALK && it.x < blk.x + blk.w + SIDEWALK && it.y >= blk.y - SIDEWALK && it.y < blk.y + blk.h + SIDEWALK;
+const whole = cityDecor(plan, "halloween");
+let sliceEqual = false;
+// the block's items, in the order cityDecor lists them, are the block's own slice of the whole
+let from = 0; for (const b of plan.blocks) { const n = blockDecor(plan, b, "halloween").items.length; if (b === blk) { sliceEqual = JSON.stringify(whole.slice(from, from + n)) === JSON.stringify(alone.items); } from += n; }
+res.share = alone.items.every(inRing) && alone.features.length === 0 && sliceEqual;
 console.log(JSON.stringify(res));
 """)
     for key, v in out.items():
@@ -182,6 +187,8 @@ for (const id of IDS) {
     pumpkinsAt: items.filter((i) => i.kind === "pumpkin").map((i) => i.x - door).sort((a, b) => a - b),
     sunflowersY: [...new Set(items.filter((i) => i.kind === "sunflower").map((i) => i.y - (f.y + f.h)))],
     pathAt: items.filter((i) => i.kind === "path").map((i) => i.x - door),
+    frontHedges: items.filter((i) => i.kind === "hedge" && i.y === f.y + f.h + 30).length,
+    droppedHedges: r.dropped.filter((i) => i.kind === "hedge").length,
   };
 }
 console.log(JSON.stringify(res));
@@ -194,7 +201,10 @@ console.log(JSON.stringify(res));
     assert out["halloween"]["lanternsAt"] == [[-35, 24], [-35, 54], [-35, 84], [35, 24], [35, 54], [35, 84]], "six lanterns, door ± 35, 24, 54 and 84 under the south edge"
     assert out["christmas"]["snowmenAt"] == [-96, 96], "the two snowmen stand in the yard slots nearest the door, west and east, never on the path"
     assert out["halloween"]["pumpkinsAt"] == [-160, -96, 96, 160], "four pumpkins in the yard slots, door outwards, west then east"
-    assert out["summer"]["dressed"] == 5 and out["summer"]["sunflowersY"] == [44]
+    assert out["summer"]["dressed"] == 5 and out["summer"]["sunflowersY"] == [52]
+    assert out["summer"]["frontHedges"] == out["null"]["frontHedges"] > 0 and out["summer"]["droppedHedges"] == out["null"]["droppedHedges"], "the sunflowers stand under the front hedge row and take none of its hedges"
+    for dress in ("christmas", "halloween", "june"):
+        assert out[dress]["frontHedges"] >= out["null"]["frontHedges"] - 1, f"{dress}: the sign at door + 60 may take one front hedge, no dress item takes another"
     assert out["null"]["dressed"] == 0 and out["june"]["dressed"] == 0
 
 
@@ -214,6 +224,40 @@ console.log(JSON.stringify({ nine, tenth, tenthAlt, items: placer.items.length, 
     assert out["tenth"] is False, "a snowman on top of another is dropped"
     assert out["tenthAlt"] is True and out["last"] == 100 + 64 * 9, "or takes its next listed spot"
     assert out["dropped"] == [[100 + 64 * 4 + 10, 203]] and out["touching"] == 0 and out["items"] == 10
+
+
+@needs_node
+def test_a_snowman_planted_in_a_real_yard_is_dropped_and_the_dropped_list_holds_only_what_is_finally_missing(tmp_path):
+    out = run_node(tmp_path, CHECK + r"""
+const plan = one(3), f = plan.buildings[0], blk = plan.blocks.find((b) => b.b.x === f.b.x && b.b.y === f.b.y);
+const real = blockDecor(plan, blk, "christmas");
+const placer = createPlacer({ keepouts: [] });
+const standing = real.items.filter((i) => i.kind !== "path" && i.kind !== "patio");
+for (const it of standing) placer.place(it);
+const snow = real.items.filter((i) => i.kind === "snowman");
+const planted = [];
+for (const s of snow) for (const [dx, dy] of [[0, 0], [6, 3], [-10, -2], [20, 0]]) planted.push(placer.place({ kind: "snowman", variant: null, x: s.x + dx, y: s.y + dy, seed: 1 }));
+const rects = placer.items.map(rectOf);
+let touching = 0; for (let i = 0; i < rects.length; i++) for (let j = i + 1; j < rects.length; j++) if (gap(rects[i], rects[j]) < 2) touching++;
+// the pool: a refused slot is made up by the next one, and the dropped list holds only the places never filled
+const open = blockDecor(plan, blk, "christmas");
+const droppedSnow = open.dropped.filter((i) => i.kind === "snowman").length;
+console.log(JSON.stringify({ snow: snow.length, planted, items: placer.items.length, standing: standing.length, touching, droppedSnow, realDropped: real.dropped.length }));
+""")
+    assert out["snow"] == 2 and out["planted"] == [False] * 8, "a snowman on, beside or over a real yard's snowman is refused"
+    assert out["items"] == out["standing"] and out["touching"] == 0
+    assert out["droppedSnow"] == 0, "both yard places are filled, so no snowman is reported dropped"
+
+
+@needs_node
+def test_a_yard_slot_the_placer_refuses_is_made_up_by_the_next_and_is_not_counted_dropped(tmp_path):
+    out = run_node(tmp_path, CHECK + r"""
+const plan = one(8), f = plan.buildings[0], blk = plan.blocks.find((b) => b.b.x === f.b.x && b.b.y === f.b.y);
+const r = blockDecor(plan, blk, "summer");
+const sun = r.items.filter((i) => i.kind === "sunflower").length;
+console.log(JSON.stringify({ sun, droppedSun: r.dropped.filter((i) => i.kind === "sunflower").length, bad: violations(plan, "summer").bad.length }));
+""")
+    assert out["sun"] == 5 and out["droppedSun"] == 0 and out["bad"] == 0
 
 
 @needs_node
@@ -304,3 +348,29 @@ console.log(JSON.stringify({ kinds, xmas, patioN: patio.length, fountain: founta
     assert out["xmas"] == [-96, 96] and out["fountain"] == 1
     assert out["slotsInt"] and out["lampSlots"] and out["lampsAreLamps"] and out["nearDoor"] == 0, "sidewalk slots every 96 px, lamps at k mod 4 = 2, none within 48 of a door"
     assert out["northN"] >= 28, "a north sidewalk has a piece in nearly every one of its 36 slots"
+
+
+@needs_node
+def test_the_night_halos_of_a_street_lamp_sit_on_its_head_and_at_its_foot_for_all_three_lamps(tmp_path):
+    """M1 of the review: the halos of `paintLightTile` were tuned to the old 80 px lamp and floated above the kit's 36 px lamp."""
+    out = run_node(tmp_path, CHECK + r"""
+import { paintLightTile } from "@JS@/office/lighting.js";
+import { ambientAt } from "@JS@/office/daylight.js";
+const res = {};
+for (const v of [null, "christmas", "halloween"]) {
+  const row = sizeOf("lamp", v), foot = { x: 300, y: 300 };
+  const tile = paintLightTile({ ambient: ambientAt(23), lamps: [foot], spill: [], glows: [] }, { x: 0, y: 0, w: 2048, h: 2048 });
+  const [pool, head] = tile.halos.slice().sort((a, b) => b.w - a.w);
+  const rect = { x: foot.x - row.ax, y: foot.y - row.ay, w: row.w, h: row.h };
+  res[String(v)] = {
+    n: tile.halos.length,
+    headInside: head.cx >= rect.x && head.cx < rect.x + rect.w && head.cy >= rect.y && head.cy < rect.y + rect.h,
+    poolFromFoot: Math.abs(pool.cy - foot.y),
+    poolX: pool.cx - foot.x,
+  };
+}
+console.log(JSON.stringify(res));
+""")
+    for v, r in out.items():
+        assert r["n"] == 2 and r["headInside"] is True, f"{v}: the head glow's centre lies inside the lamp's sprite"
+        assert r["poolFromFoot"] <= 8 and r["poolX"] == 0, f"{v}: the pool is centred at the lamp's foot"

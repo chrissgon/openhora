@@ -42,7 +42,7 @@ import { DRESS_ITEMS, DRESS_VARIANTS, YARD_STEP, sizeOf } from "./sizes.js";
  * `path`, `bed`, `deck`, `treebed`, `pond`, `fountain`, `patio`) is what a row's `on` list names; `water` (a pond's parts) is what a `rim` kind keeps clear of.
  * @typedef {{ rect: Rect, owner: string, water?: Rect[] }} Keepout
  */
-/** @typedef {{ alternatives?: { x: number, y: number }[], owner?: string, ground?: boolean, keepout?: string }} PlaceOptions */
+/** @typedef {{ alternatives?: { x: number, y: number }[], owner?: string, ground?: boolean, keepout?: string, quiet?: boolean }} PlaceOptions */
 /** A request's options: the placer's, and the pool it belongs to (`k` of the pool's requests stand at most). @typedef {PlaceOptions & { pool?: { id: string, k: number } }} RequestOptions */
 
 /** A sidewalk slot keeps this far from a door's x, and from a path's mouth. */
@@ -60,6 +60,8 @@ const TREE_BASE_GAP = 4;
 const TREE_FEET = 8;
 /** The base rect of a piece is this high, centred on the foot. */
 const BASE_H = 6;
+/** The width of a column of the placer's index. */
+const COLUMN = 64;
 const TREES = new Set(["tree", "pine"]);
 
 /** The order the placer is asked in (3.6): the layer of each request. */
@@ -92,15 +94,16 @@ export const baseRect = (it, row) => ({ x: it.x - row.bw / 2, y: it.y - BASE_H /
  *   3. its foot is inside `bounds` (the block and its sidewalk ring), never in the street.
  * `options.ground` marks a pavement or a deck (the entrance path, the patio): it takes the rules 1 and 3 and the other items are not kept off it by rule 2 (they
  * are by the keep-out that `options.keepout` names, which the pavement leaves behind). The items placed are in `items` in the order they were placed, the
- * ones that did not fit in `dropped`.
+ * ones that did not fit in `dropped` (`options.quiet` leaves a refusal out of it: a pool's slot that is refused may be made up by the next one).
  * @param {{ keepouts?: readonly Keepout[], bounds?: Rect | null }} [setup]
  */
 export function createPlacer(setup = {}) {
   /** @type {Keepout[]} */
   const outs = (setup.keepouts || []).map((k) => ({ ...k }));
   const bounds = setup.bounds || null;
-  /** @type {{ item: DecorItem, rect: Rect, base: Rect, tree: boolean }[]} */
-  const placed = [];
+  /** @typedef {{ item: DecorItem, rect: Rect, base: Rect, tree: boolean }} Placed */
+  /** The pieces placed, in columns of `COLUMN` px of x (a piece is in every column its sprite rect reaches), so a check meets only its neighbours. @type {Map<number, Placed[]>} */
+  const placed = new Map();
   /** @type {DecorItem[]} */
   const items = [];
   /** @type {DecorItem[]} */
@@ -123,7 +126,8 @@ export function createPlacer(setup = {}) {
     }
     const base = baseRect(it, row);
     const tree = TREES.has(it.kind);
-    for (const e of placed) {
+    const last = Math.floor((near.x + near.w - 1) / COLUMN);
+    for (let c = Math.floor(near.x / COLUMN); c <= last; c++) for (const e of placed.get(c) || []) {
       if (!meets(near, e.rect)) continue;
       if (tree && e.tree && gapOf(base, e.base) >= TREE_BASE_GAP && Math.abs(it.y - e.item.y) >= TREE_FEET && overlapArea(rect, e.rect) <= TREE_OVERLAP * Math.min(rect.w * rect.h, e.rect.w * e.rect.h)) continue;
       return false;
@@ -149,12 +153,19 @@ export function createPlacer(setup = {}) {
         const it = { kind: item.kind, variant: item.variant, x: Math.round(s.x), y: Math.round(s.y), seed: item.seed >>> 0 };
         if (!row || !fits(it, row, options)) continue;
         const rect = spriteRect(it, row);
-        if (!options.ground) placed.push({ item: it, rect, base: baseRect(it, row), tree: TREES.has(it.kind) });
+        if (!options.ground) {
+          const entry = { item: it, rect, base: baseRect(it, row), tree: TREES.has(it.kind) };
+          for (let c = Math.floor(rect.x / COLUMN); c <= Math.floor((rect.x + rect.w - 1) / COLUMN); c++) {
+            const list = placed.get(c);
+            if (list) list.push(entry);
+            else placed.set(c, [entry]);
+          }
+        }
         if (options.keepout) outs.push({ rect, owner: options.keepout });
         items.push(it);
         return true;
       }
-      dropped.push({ kind: item.kind, variant: item.variant, x: Math.round(item.x), y: Math.round(item.y), seed: item.seed >>> 0 });
+      if (!options.quiet) dropped.push({ kind: item.kind, variant: item.variant, x: Math.round(item.x), y: Math.round(item.y), seed: item.seed >>> 0 });
       return false;
     },
   };
@@ -284,8 +295,8 @@ function gardenRequests(ask, lot) {
         ask(LAYER.fill, "bush", null, X(9.5), Y(cyT + 2.8), s());
         break;
       case "cafe":
-        ask(LAYER.furniture, "parasol", null, X(4), Y(cyT + 0.5), s());
-        ask(LAYER.furniture, "parasol", null, X(10), Y(cyT + 0.5), s());
+        ask(LAYER.furniture, "table", null, X(4), Y(cyT + 0.5), s());
+        ask(LAYER.furniture, "table", null, X(10), Y(cyT + 0.5), s());
         ask(LAYER.furniture, "planter", null, X(cxT), Y(cyT - 2.5), s());
         break;
       default:
@@ -307,7 +318,7 @@ function gardenRequests(ask, lot) {
  * @param {ReturnType<typeof asker>} ask @param {PlanBuilding} f @param {CityPlan} plan @param {string | null} dress @param {(kind: string) => string | null} dressed
  */
 function builtRequests(ask, f, plan, dress, dressed) {
-  const lot = plan.lots.find((l) => l.b.x === f.b.x && l.b.y === f.b.y && l.i === f.i);
+  const lot = indexOf(plan).lots.get(`${f.b.x},${f.b.y},${f.i}`);
   if (!lot) return;
   const spanW = f.span * LOT.w;
   const seed = lot.seed;
@@ -357,6 +368,34 @@ function yardRequests(ask, f, yard, door, bottom, seed) {
 }
 
 /**
+ * The buildings and lots of a plan indexed by block (and the lots by building), made once per plan: `cityDecor` asks block after block, and a scan of every
+ * building and lot for each one grows with the square of the plan.
+ * @type {WeakMap<CityPlan, { buildings: Map<string, PlanBuilding[]>, lotsOf: Map<string, import("./plan.js").PlanLot[]>, lots: Map<string, import("./plan.js").PlanLot> }>}
+ */
+const INDEX = new WeakMap();
+/** @param {CityPlan} plan */
+function indexOf(plan) {
+  let ix = INDEX.get(plan);
+  if (ix) return ix;
+  ix = { buildings: new Map(), lotsOf: new Map(), lots: new Map() };
+  for (const f of plan.buildings) {
+    const key = `${f.b.x},${f.b.y}`;
+    const list = ix.buildings.get(key);
+    if (list) list.push(f);
+    else ix.buildings.set(key, [f]);
+  }
+  for (const l of plan.lots) {
+    const key = `${l.b.x},${l.b.y}`;
+    const list = ix.lotsOf.get(key);
+    if (list) list.push(l);
+    else ix.lotsOf.set(key, [l]);
+    if (!ix.lots.has(`${key},${l.i}`)) ix.lots.set(`${key},${l.i}`, l);
+  }
+  INDEX.set(plan, ix);
+  return ix;
+}
+
+/**
  * The decor of one block for a dress (a calendar row's id, or null): the pieces of its sidewalks, its plaza or its garden lots and its built lots, composed by
  * the placer. `features` is empty until the features of the later steps exist.
  * @param {CityPlan} plan @param {Rect & { b: { x: number, y: number } }} blk @param {string | null} dress
@@ -366,7 +405,8 @@ export function blockDecor(plan, blk, dress) {
   const id = typeof dress === "string" && Object.prototype.hasOwnProperty.call(DRESS_ITEMS, dress) ? dress : null;
   const variants = id ? DRESS_VARIANTS[id] || {} : {};
   const dressed = (/** @type {string} */ kind) => (variants[kind] && sizeOf(kind, variants[kind]) ? variants[kind] : null);
-  const here = plan.buildings.filter((f) => f.b.x === blk.b.x && f.b.y === blk.b.y);
+  const index = indexOf(plan);
+  const here = index.buildings.get(`${blk.b.x},${blk.b.y}`) || [];
   /** @type {Keepout[]} */
   const keepouts = [];
   for (const f of here) {
@@ -379,8 +419,7 @@ export function blockDecor(plan, blk, dress) {
   const requests = [];
   const ask = asker(requests);
   sidewalkRequests(ask, blk, here.map((f) => f.x + COL_PX), dressed);
-  for (const lot of plan.lots) {
-    if (lot.b.x !== blk.b.x || lot.b.y !== blk.b.y) continue;
+  for (const lot of index.lotsOf.get(`${blk.b.x},${blk.b.y}`) || []) {
     if (lot.plaza) plazaRequests(ask, lot, dressed);
     else if (lot.garden) gardenRequests(ask, lot);
   }
@@ -388,14 +427,29 @@ export function blockDecor(plan, blk, dress) {
   const placer = createPlacer({ keepouts, bounds: { x: blk.x - SIDEWALK, y: blk.y - SIDEWALK, w: blk.w + 2 * SIDEWALK, h: blk.h + 2 * SIDEWALK } });
   /** @type {Map<string, number>} */
   const taken = new Map();
+  /** @type {Map<string, { k: number, refused: DecorItem[] }>} */
+  const pools = new Map();
   requests
     .map((r, i) => ({ r, i }))
     .sort((a, b) => a.r.layer - b.r.layer || a.i - b.i)
     .forEach(({ r }) => {
       const { pool, ...options } = r.options;
       if (pool && (taken.get(pool.id) || 0) >= pool.k) return;
-      if (placer.place(r.item, options) && pool) taken.set(pool.id, (taken.get(pool.id) || 0) + 1);
+      if (!pool) {
+        placer.place(r.item, options);
+        return;
+      }
+      if (placer.place(r.item, { ...options, quiet: true })) taken.set(pool.id, (taken.get(pool.id) || 0) + 1);
+      else {
+        const p = pools.get(pool.id) || { k: pool.k, refused: [] };
+        p.refused.push(r.item);
+        pools.set(pool.id, p);
+      }
     });
+  // a pool's refusals count as dropped only for the places it did not fill in the end (3.6)
+  for (const [id, p] of pools) {
+    for (const it of p.refused.slice(0, Math.max(0, p.k - (taken.get(id) || 0)))) placer.dropped.push({ kind: it.kind, variant: it.variant, x: Math.round(it.x), y: Math.round(it.y), seed: it.seed >>> 0 });
+  }
   return { features: [], items: placer.items, dropped: placer.dropped };
 }
 

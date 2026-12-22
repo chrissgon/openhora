@@ -305,7 +305,8 @@ PHONE_PIECES = [["bush",61,10],["rock",159,6],["tuft",252,13],["tuft",17,494],["
 @needs_node
 def test_the_far_lawn_pieces_are_few_small_seeded_and_clear(tmp_path):
     out = run_node(tmp_path, HEAD + r"""
-import { bush, rock, tuft } from "@JS@/office/art/city/ground.js";
+import { tuft } from "@JS@/office/art/city/ground.js";
+import { bush, rock } from "@JS@/office/art/city/props.js";
 const list = (layout) => cityGeo(layout, 3).pieces.map((p) => [p.kind, p.x, p.y]);
 const plain = paintGround("desk", 3, {}, null), snow = paintGround("desk", 3, { lawn: "snow" }, null);
 console.log(JSON.stringify({ desk: list("desk"), phone: list("phone"), sizes: [bush(), rock(), tuft("#f2c14e")].map((b) => [b.w, b.h]),

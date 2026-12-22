@@ -180,7 +180,7 @@ out.dressKeys = ROWS.every((r) => Object.prototype.hasOwnProperty.call(DRESS_ITE
 out.variantRows = Object.entries(DRESS_VARIANTS).every(([dress, byKind]) => Object.entries(byKind).every(([kind, v]) => v === dress && sizeOf(kind, v) !== null));
 out.itemRows = Object.values(DRESS_ITEMS).every((p) => [...p.door, ...(p.yard ? [p.yard] : []), ...p.lawn, ...p.patio].every((i) => sizeOf(i.kind, i.variant) !== null));
 // the kit's sizes (M1, CITY-LOOK 4): the boxes of the pictures the kit draws
-out.kit = ["lamp", "tree", "pine", "hedge", "bench", "parasol", "tombstone", "snowBank"].map((k) => [SIZES[k].w, SIZES[k].h]);
+out.kit = { tree: SIZES.tree.h / 37, lamp: SIZES.lamp.h / 37 };
 out.feet = Object.entries(SIZES).every(([, r]) => r.ax >= 0 && r.ax < r.w && r.ay >= 0 && r.ay < r.h);
 
 // the east hooks stand only with a patio: cols 3 has 320 px free in a lot, cols 4 has 64
@@ -265,7 +265,7 @@ def test_the_decor_never_meets_a_footprint_and_every_piece_has_a_size_row(tmp_pa
         assert c["again"] is True, f"{dress}: the same input gives the same output"
     assert o["checks"]["christmas"]["variants"] > 0 and o["checks"]["halloween"]["variants"] > 0 and o["checks"]["null"]["variants"] == 0
     assert o["dressKeys"] is True and o["variantRows"] is True and o["itemRows"] is True, "every dress has its items, every variant and item has a row"
-    assert o["kit"] == [[10, 36], [36, 48], [28, 48], [34, 16], [26, 14], [32, 34], [14, 16], [96, 20]], "the kit's own boxes (M1): the tree is 1.3 figures tall, the lamp 0.97"
+    assert abs(o["kit"]["tree"] - 1.3) < 0.02 and abs(o["kit"]["lamp"] - 0.97) < 0.02, "against the 37 px figure the tree is 1.3 figures tall and the lamp 0.97 (the boxes themselves are the kit's pictures: test_interface_office_city_world_art)"
     assert o["feet"] is True
     for kind in ("lamp", "tree", "pine", "bench", "bush", "flowers", "hedge", "rock", "parasol", "planter", "fountain", "path", "sign", "patio"):
         assert o["plain"].get(kind, 0) > 0, f"the undressed city has {kind}"

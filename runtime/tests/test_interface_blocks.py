@@ -246,7 +246,7 @@ EXPECTED_STATES += [  # UB-21 agent rail (runtime/tests/test_interface_blocks_ag
 EXPECTED_STATES += ["ub-22/christmas", "ub-23/halloween", "ub-24/carnival", "ub-25/festa-junina", "ub-26/spring", "ub-27/summer", "ub-28/autumn", "ub-29/winter",
                     "ub-30/outdoor-pieces", "ub-31/outdoor-building"]   # UB-22: the world's dress, one state for each board
 EXPECTED_STATES += [  # UB-32 the city world's art (CITY-WORLD CW2a)
-    "ub-32/facade-side-by-side", "ub-32/facade-3-columns", "ub-32/facade-5-columns", "ub-32/facade-8-and-13", "ub-32/facade-mips-day", "ub-32/facade-mips-night", "ub-32/facade-styles", "ub-32/decor-sizes", "ub-32/no-overlap", "ub-32/garden-lots", "ub-32/plaza-and-fountain", "ub-32/ground-tile", "ub-32/mip-chain", "ub-32/dress-pieces", "ub-32/dress-facades",
+    "ub-32/facade-side-by-side", "ub-32/facade-3-columns", "ub-32/facade-5-columns", "ub-32/facade-8-and-13", "ub-32/facade-mips-day", "ub-32/facade-mips-night", "ub-32/facade-styles", "ub-32/decor-sizes", "ub-32/piece-sources", "ub-32/no-overlap", "ub-32/garden-lots", "ub-32/plaza-and-fountain", "ub-32/ground-tile", "ub-32/mip-chain", "ub-32/dress-pieces", "ub-32/dress-facades",
 ]
 
 

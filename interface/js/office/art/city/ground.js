@@ -13,7 +13,7 @@ import { spriteMip } from './mip.js';
 import { cellOps, fountainPicture, gardenPicture, planterPicture, plazaOps, RING, STREET_W } from './plaza.js';
 import { floorMean, paintOps } from './surface.js';
 import * as S from './street.js';
-import { bench, parasol } from './props.js';
+import { bench, bush, cafeTable, rock } from './props.js';
 import { sizeOf } from '../../city/sizes.js';
 import { CELL, LOT, cellGate, cellKind, cellSeed } from '../../city/plan.js';
 
@@ -177,32 +177,6 @@ function lawnPieces(geo) {
   return out;
 }
 
-/** A low bush, 22 by 16. */
-export function bush() {
-  const c = ramp(HEDGE.green, 0.07);
-  return make(22, 16, (b) => {
-    b.ellipse(11, 8, 9, 6, c.dk);
-    b.ellipse(10, 7, 8, 5, c.base);
-    b.ellipse(8, 5, 4, 3, c.lt);
-    b.set(7, 4, c.hi);
-    for (let y = 2; y < 15; y++) for (let x = 2; x < 21; x++) if (b.alpha(x, y) && grain(x, y, 31) < 0.1) b.set(x, y, c.dk);
-    b.outline();
-    b.shadow(11.5, 14.5, 9, 1.5, SHADOW, 0.2);
-  });
-}
-
-/** A grey rock, 16 by 12. */
-export function rock() {
-  const c = ramp('#959da8', 0.07);
-  return make(16, 12, (b) => {
-    b.ellipse(8, 6, 6, 4, c.dk);
-    b.ellipse(7, 5, 5, 3, c.base);
-    b.ellipse(6, 4, 2, 1, c.lt);
-    b.outline();
-    b.shadow(8.5, 10.5, 6, 1.2, SHADOW, 0.2);
-  });
-}
-
 const TUFT = ['.a...a.', 'gag.gag', '.g.g.g.', '..ggg..'];
 /** A tuft of flowers, 7 by 4. @param {string} colour */
 export function tuft(colour) {
@@ -234,8 +208,8 @@ export function paintGround(layout, count, art, cityDress) {
       }
     }
     geo.pieces.forEach((p, k) => {
-      if (p.kind === 'bush') b.draw(bush(), p.x, p.y);
-      else if (p.kind === 'rock') b.draw(rock(), p.x, p.y);
+      if (p.kind === 'bush') b.draw(bush(k % 4), p.x, p.y);
+      else if (p.kind === 'rock') b.draw(rock(k % 4), p.x, p.y);
       else if (art.lawn !== 'snow' && art.lawn !== 'leaves') b.draw(tuft(TUFT_COLOURS[k % 4]), p.x, p.y);
     });
     if (cityDress && cityDress.ground) cityDress.ground(b, geo);
@@ -343,10 +317,11 @@ export function decorPiece(kind, variant, art, seed, cache) {
     case 'bench': make1 = () => bench(); break;
     case 'flowers': make1 = () => flowerBed(Boolean(art && art.autumnBeds)); break;
     case 'sign': make1 = () => (variant === 'christmas' ? O.signWithWreath() : entranceSign()); break;
-    case 'bush': make1 = () => bush(); break;
-    case 'rock': make1 = () => rock(); break;
+    case 'bush': key += `|${seed % 4}`; make1 = () => bush(seed % 4); break;
+    case 'rock': key += `|${seed % 4}`; make1 = () => rock(seed % 4); break;
     case 'tuft': key += `|${seed % 4}`; make1 = () => tuft(TUFT_COLOURS[seed % 4]); break;
-    case 'parasol': key += `|${seed % 3}`; make1 = () => parasol(seed % 3); break;
+    case 'parasol': make1 = () => S.umbrella(); break;
+    case 'table': key += `|${seed % 3}`; make1 = () => cafeTable(seed % 3); break;
     case 'planter': key += `|${seed % 5}`; make1 = () => planterPicture(seed % 5); break;
     case 'fountain': make1 = () => fountainPicture(); break;
     case 'snowman': make1 = () => O.snowman(); break;
