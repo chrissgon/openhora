@@ -131,7 +131,7 @@ export const PARK_TEMPLATES = Object.freeze(["promenade", "lake", "garden", "gro
 /** A park block's template. Blocks that share an edge differ. */
 export const parkTemplate = (/** @type {{ x: number, y: number }} */ b) => PARK_TEMPLATES[mod(2 * b.x + 3 * b.y + 1, 5)];
 export const GARDEN_TEMPLATES = Object.freeze(["pondGarden", "flowerGarden", "grove", "cafe"]);
-/** A side garden's template (`side` -1 west, 1 east): the two of a block differ. */
+/** A side garden's template (`side` 0 west, 1 east): the two of a block differ. */
 export const gardenTemplate = (/** @type {{ x: number, y: number }} */ b, /** @type {number} */ side) => GARDEN_TEMPLATES[mod(side + 2 * b.x + 3 * b.y + 2, 4)];
 
 /** The four garden templates of a lawn W wide (640 to 1280), about the axis `c` (the middle, on the sidewalk's 96 px grid). @type {Record<string, (W: number, c: number) => Template>} */

@@ -1,6 +1,6 @@
 // @ts-check
 // Ported from habblaud (the repository marmottajr/habblaud on GitHub), commit faa1a01, client/src/world/city/layout.ts (`sidewalkDecor`, `lotDecor`, `plazaDecor`, `blockDecor`). MIT License, Copyright (c) 2026 Márcio Junior. // validate: allow english-only -- the copyright holder's name
-// Changes: per-block composition with features and a placer; park and garden templates, the square's wings, dress slots and tree rows are new; Habblaud's `blockDecor` (layout.ts:418) is a different function of the same name. In CITY-LOOK CL1 the placer, the dress slots by kind of place and the invariant are new; in CL2a `blockDecor` reads a slice of the plan (one block, its lots and buildings; memoised as plain data), the built parcel, the side gardens (`sideLawn`, `strip`, plain lawns) and the park blocks have perimeter tree rows and edge hedges, and a building has its shadow feature; the park and garden templates, the wings' beds and the ponds come with CL2b.
+// Changes: per-block composition with features and a placer; park and garden templates, the square's wings, dress slots and tree rows are new; Habblaud's `blockDecor` (layout.ts:418) is a different function of the same name. In CITY-LOOK CL1 the placer, the dress slots by kind of place and the invariant are new; in CL2a `blockDecor` reads a slice of the plan (one block, its lots and buildings; memoised as plain data), the built parcel, the side gardens (`sideLawn`, `strip`, plain lawns) and the park blocks have perimeter tree rows and edge hedges, and a building has its shadow feature. In CL2b the parks, gardens, wings and the square are stamped from the templates of `templates.js` (new, not ported): ground features, lakes, copses, clusters and rows.
 // MIT License
 //
 // Copyright (c) 2026 Márcio Junior // validate: allow english-only -- the copyright holder's name
@@ -32,9 +32,12 @@ import { mulberry32 } from "../art/core/rng.js";
 import { fnv1a32 } from "../hash.js";
 import { COL_PX, LOT, PATIO_NEED, REACH, SIDEWALK, SIGN_DX, partsOf } from "./plan.js";
 import { DRESS_ITEMS, DRESS_VARIANTS, YARD_STEP, buildingBox, sizeOf } from "./sizes.js";
-import { VERGE, WALK } from "./templates.js";
+import { CLUSTER, GARDENS, LAKE_SIZE, PARKS, PATIO_LAWN, PLAZA, SIDE_LAWN, STRIP, VERGE, WALK, WING, copseLattice, gardenTemplate, islandOf, lakeShape, lakeSig, parkTemplate } from "./templates.js";
 
 /** @typedef {import("./plan.js").CityPlan} CityPlan */
+/** @typedef {import("./plan.js").PlanLot} PlanLot */
+/** @typedef {import("./templates.js").Template} Template */
+/** @typedef {import("./templates.js").Four} Four */
 /** @typedef {import("./plan.js").PlanBuilding} PlanBuilding */
 /** @typedef {import("./plan.js").DecorItem} DecorItem */
 /** @typedef {{ x: number, y: number, w: number, h: number }} Rect */
@@ -66,6 +69,8 @@ const BASE_H = 6;
 /** The width of a column of the placer's index. */
 const COLUMN = 64;
 const TREES = new Set(["tree", "pine"]);
+/** The part of a wide garden with the patio (260 px wide, at its west edge) that no template takes. */
+const PATIO_SIDE = 290;
 
 /** The order the placer is asked in (3.6): the layer of each request. */
 const LAYER = Object.freeze({ structure: 2, dress: 3, furniture: 4, trees: 5, hedges: 6, fill: 7 });
@@ -206,6 +211,25 @@ export function createPlacer(setup = {}) {
 }
 
 /**
+ * How far along the ray (ux, uy) from (cx, cy) the union of ellipses ends.
+ * @param {readonly Ellipse[]} parts @param {number} cx @param {number} cy @param {number} ux @param {number} uy
+ */
+function shoreAt(parts, cx, cy, ux, uy) {
+  let t = 0;
+  for (const [x, y, rx, ry] of parts) {
+    const px = (cx - x) / rx;
+    const py = (cy - y) / ry;
+    const dx = ux / rx;
+    const dy = uy / ry;
+    const A = dx * dx + dy * dy;
+    const B = px * dx + py * dy;
+    const D = B * B - A * (px * px + py * py - 1);
+    if (D > 0) t = Math.max(t, (-B + Math.sqrt(D)) / A);
+  }
+  return t;
+}
+
+/**
  * The keep-outs of a lake and of its walk. `(cx, cy)` is the middle of the water's box and `(rx, ry)` its half sizes; `parts` and `island` are the ellipses in world
  * px. Only a `rim` kind comes to the water's edge (others keep 6 more), an island's pieces stand whole on it, and a piece stands on the verge when it lies whole in it.
  * @param {string} id @param {{ cx: number, cy: number, rx: number, ry: number }} box @param {Ellipse[]} parts @param {Ellipse[]} island
@@ -222,7 +246,7 @@ export function lakeKeepouts(id, { cx, cy, rx, ry }, parts, island) {
   ];
 }
 
-/** @typedef {{ layer: number, item: DecorItem, options: RequestOptions }} Request */
+/** One piece asked for, or a group that stands only when `min` of it do. @typedef {{ layer: number, item: DecorItem, options: RequestOptions } | { layer: number, group: DecorItem[], min: number }} Request */
 
 /**
  * The requests of a block, collected by the passes below and placed in layer order (the order they were asked in breaks ties).
@@ -259,7 +283,9 @@ function sidewalkRequests(ask, blk, doors, dressed) {
     if (draw < 0.7) {
       const middle = blk.x + blk.w / 2;
       const gaps = Array.from({ length: across - 1 }, (_, k) => blk.x + SLOT * (k + 1)).filter(clear).sort((p, q) => Math.abs(p - middle) - Math.abs(q - middle) || p - q);
-      if (gaps.length) ask(LAYER.furniture, "bench", null, gaps[0], side === "n" ? blk.y - 10 : blk.y + blk.h + 10, fnv1a32(`bench:${at}:${side}:seed`));
+      const y = side === "n" ? blk.y - 10 : blk.y + blk.h + 10;
+      // a mouth of a path may take the middle gap: the next four are tried
+      if (gaps.length) ask(LAYER.furniture, "bench", null, gaps[0], y, fnv1a32(`bench:${at}:${side}:seed`), { alternatives: gaps.slice(1, 5).map((x) => ({ x, y })) });
     }
   }
   const down = Math.floor((blk.h - 48) / SLOT) + 1;
@@ -269,7 +295,8 @@ function sidewalkRequests(ask, blk, doors, dressed) {
     for (let j = 0; j < down; j++) {
       const y = blk.y + 48 + SLOT * j;
       const seed = fnv1a32(`street:${at}:${side}:${j}`);
-      if (j === Math.floor(down / 2)) ask(LAYER.structure, "lamp", dressed("lamp"), x, y, seed);
+      // the middle lamp steps 36 south when a path's mouth is where it would stand
+      if (j === Math.floor(down / 2)) ask(LAYER.structure, "lamp", dressed("lamp"), x, y, seed, { alternatives: [{ x, y: y + 36 }] });
       else ask(LAYER.trees, pines ? "pine" : "tree", null, x, y, seed);
     }
   }
@@ -305,47 +332,6 @@ function plazaRequests(ask, lot, dressed) {
 }
 
 /**
- * The edge of a lawn: a hedge every 36 px along its north row (foot y 28, block-local, level with the parcel's back hedge) and its south row (foot y 568), a flower bed in every third slot.
- * @param {ReturnType<typeof asker>} ask @param {{ x: number, y: number, w: number, seed: number }} lot `y` is the block's north edge
- */
-function edgeRequests(ask, lot) {
-  for (const dy of [28, 568]) {
-    for (let k = 0, x = lot.x + 18; x <= lot.x + lot.w - 18; k++, x += 36) ask(LAYER.hedges, k % 3 === 1 ? "flowers" : "hedge", null, x, lot.y + dy, lot.seed + k * 5 + dy);
-  }
-}
-
-/**
- * The tree rows of a lawn (the perimeter rows of 3.3 and 3.4): a tree every 72 px at foot y 96 and 540, one in four a pine by the seed.
- * @param {ReturnType<typeof asker>} ask @param {{ x: number, y: number, w: number, seed: number }} lot
- */
-function treeRows(ask, lot) {
-  for (const dy of [96, 540]) {
-    for (let k = 0, x = lot.x + 36; x <= lot.x + lot.w - 18; k++, x += 72) {
-      const seed = fnv1a32(`row:${lot.seed}:${dy}:${k}`);
-      ask(LAYER.trees, seed % 4 === 0 ? "pine" : "tree", null, x, lot.y + dy, seed);
-    }
-  }
-}
-
-/**
- * Low fill for a lawn: bushes and rocks on a jittered grid of 288 by 148 px between the tree rows, each kept with chance 0.35 (the placer keeps them clear of everything).
- * @param {ReturnType<typeof asker>} ask @param {{ x: number, y: number, w: number, seed: number }} lot
- */
-function lawnFill(ask, lot) {
-  const rng = mulberry32((lot.seed ^ 0x2545f491) >>> 0);
-  for (let gy = 140; gy + 148 <= 500; gy += 148) {
-    for (let gx = 0; gx < lot.w - 100; gx += 288) {
-      const keep = rng();
-      const kind = rng() < 0.7 ? "bush" : "rock";
-      const jx = Math.floor(rng() * 200);
-      const jy = Math.floor(rng() * 100);
-      const x = lot.x + gx + 40 + jx;
-      if (keep < 0.35 && x < lot.x + lot.w - 40) ask(LAYER.fill, kind, null, x, lot.y + gy + 20 + jy, Math.floor(rng() * 1e9));
-    }
-  }
-}
-
-/**
  * What stands on a lawn spot for the dress (3.6, `lawn`): each item of the dress's `lawn` list at its offset from the spot's centre, a tombstone's kind from its seed
  * and a snow bank on the spot's north edge. `spot` is block-absolute.
  * @param {ReturnType<typeof asker>} ask @param {string | null} dress @param {{ x: number, y: number, w: number, h: number }} spot @param {number} seed
@@ -363,38 +349,241 @@ function spotRequests(ask, dress, spot, seed) {
 }
 
 /**
- * A plain lawn (a park block, a wide side garden, a wing): the edge hedges, the perimeter tree rows, a little low fill and two lawn spots with the dress's lawn items.
- * Block-local spots are given as `[x, y, w, h]` from the lawn's west edge.
- * @param {ReturnType<typeof asker>} ask @param {{ x: number, y: number, w: number, seed: number }} lot @param {string | null} dress @param {[number, number, number, number][]} spots
+ * The starts of a run of slots `step` apart, centred in [x0, x1), for pieces `w` wide.
+ * @param {number} x0 @param {number} x1 @param {number} step @param {number} w
+ * @returns {number[]}
  */
-function lawnRequests(ask, lot, dress, spots) {
-  edgeRequests(ask, lot);
-  treeRows(ask, lot);
-  lawnFill(ask, lot);
-  spots.forEach(([x, y, w, h], i) => spotRequests(ask, dress, { x: lot.x + x, y: lot.y + y, w, h }, lot.seed + i * 31));
+function runOf(x0, x1, step, w) {
+  const n = Math.max(0, Math.floor((x1 - x0 - w) / step) + 1);
+  const from = x0 + (x1 - x0 - (n - 1) * step) / 2;
+  return Array.from({ length: n }, (_, k) => Math.round(from + k * step));
 }
 
 /**
- * A side garden between 256 and 640 px wide (3.4, `sideLawn`): the tree rows, 2 flower beds, a bench and a lawn spot at `(W/2 - 64, 260, 128, 72)`. A narrower one
- * (`strip`) is a lawn with its edge hedges only.
- * @param {ReturnType<typeof asker>} ask @param {import("./plan.js").PlanLot} lot @param {string | null} dress
+ * The free spans of a row of a lot `w` wide: 8 px clear of its ends and of every mouth `[a, b]`.
+ * @param {number} w @param {[number, number][]} cuts
+ * @returns {[number, number][]}
  */
-function sideGardenRequests(ask, lot, dress) {
+function spansOf(w, cuts) {
+  /** @type {[number, number][]} */
+  const out = [];
+  let at = 8;
+  for (const [a, b] of cuts.slice().sort((p, q) => p[0] - q[0])) {
+    if (a - 8 > at) out.push([at, a - 8]);
+    at = Math.max(at, b + 8);
+  }
+  if (at < w - 8) out.push([at, w - 8]);
+  return out;
+}
+
+/**
+ * What a template is stamped into: the block's requests, keep-outs and features.
+ * @typedef {{ ask: ReturnType<typeof asker>, group: (layer: number, list: DecorItem[], min: number) => void, keepouts: Keepout[], features: Feature[],
+ *   blk: Rect & { b: { x: number, y: number } }, dressed: (kind: string) => string | null }} Stamping
+ */
+/** The mouths a lot's paths make in the north and south sidewalks, as lot-local spans of x. @typedef {{ n: [number, number][], s: [number, number][] }} Mouths */
+
+/** The pieces on an edge run: a flower bed in every fifth slot. @param {number} k */
+const edgeKind = (k) => (k % 5 === 2 ? "flowers" : "hedge");
+/** A tree of a row or a copse: one in `pine` is a pine, by its seed. @param {number} h @param {number} [pine] */
+const treeKind = (h, pine = 5) => (h % pine === 0 ? "pine" : "tree");
+
+/**
+ * A lake of a template: its walk and water, their keep-outs, the reeds and rocks on the verge and, on a large broad lake, the island's pieces. The shape comes from
+ * the block's signature, so lakes near each other differ.
+ * @param {Stamping} ctx @param {PlanLot} lot @param {NonNullable<Template["lake"]>} lake @param {string} id
+ */
+function stampLake(ctx, lot, lake, id) {
+  const { ask, keepouts, features } = ctx;
+  const seed = lot.seed;
+  const sig = lakeSig(lot.b);
+  const rng = mulberry32(fnv1a32(`lake:${lot.b.x},${lot.b.y}`));
+  const [bx, sx, by, sy] = LAKE_SIZE[lake.size];
+  const rx = bx + Math.floor(rng() * sx);
+  const ry = by + Math.floor(rng() * sy);
+  const cx = Math.round(lot.x + lake.x);
+  const cy = lot.y + lake.y;
+  /** @type {Ellipse[]} */
+  const parts = lakeShape(sig).map(([x, y, a, b]) => [Math.round(cx + x * rx), Math.round(cy + y * ry), Math.round(a * rx), Math.round(b * ry)]);
+  /** @type {Ellipse[]} */
+  const island = islandOf(sig) && lake.size === "large" ? [[cx + 10, cy - 4, 64, 40]] : [];
+  const [water, walk] = lakeKeepouts(id, { cx, cy, rx, ry }, parts, island);
+  keepouts.push(water, walk);
+  features.push({ f: "walk", outer: /** @type {Ellipse[]} */ (walk.parts), inner: /** @type {Ellipse[]} */ (walk.cut), seed });
+  features.push({ f: "pond", parts, island, sig, seed: (seed ^ sig) >>> 0 });
+  // reeds and rocks round the water, each stepped outwards or inwards until the placer takes it
+  const n = lake.size === "large" ? 22 : 12;
+  for (let i = 0; i < n; i++) {
+    const a = ((i + 0.7 * rng()) / n) * 2 * Math.PI;
+    const ux = Math.cos(a);
+    const uy = Math.sin(a);
+    const kind = rng() < 0.65 ? "bush" : "rock";
+    const s1 = Math.floor(rng() * 1e9);
+    if (rng() < 0.25) continue;
+    const t = shoreAt(parts, cx, cy, ux, uy);
+    const at = (/** @type {number} */ d) => ({ x: Math.round(cx + ux * (t + d)), y: Math.round(cy + uy * (t + d)) + 6 });
+    ask(LAYER.fill, kind, null, at(13).x, at(13).y, s1, { quiet: true, alternatives: [15, 11, 17].map(at) });
+  }
+  if (island.length) {
+    ask(LAYER.trees, "pine", null, cx + 4, cy + 14, seed + 5);
+    ask(LAYER.fill, "bush", null, cx + 38, cy + 6, seed + 6);
+    ask(LAYER.fill, "rock", null, cx - 24, cy + 14, seed + 7);
+  }
+}
+
+/**
+ * The ground of a template: its features in paint order (paving, lawns, stripes, meadows, paths, the lake's walk and water, decks, beds, tree beds) and the
+ * keep-outs of what stands on the ground. A path that reaches the block's edge is a mouth: its keep-out runs over the sidewalk.
+ * @param {Stamping} ctx @param {PlanLot} lot @param {Template} tpl @param {string} id
+ * @returns {Mouths}
+ */
+function stampGround(ctx, lot, tpl, id) {
+  const { keepouts, features, blk } = ctx;
+  const { x: ox, y: oy, seed } = lot;
+  /** @param {Four} r @returns {Rect} */
+  const abs = ([x, y, w, h]) => ({ x: Math.round(ox + x), y: oy + y, w: Math.round(w), h });
+  /** @param {Four[] | undefined} list @param {"paving" | "lawn" | "stripes" | "deck" | "bed" | "treebed"} f @param {string | null} cls the keep-out's class, when it is one */
+  const solid = (list, f, cls) => (list || []).map(abs).forEach((r, i) => {
+    features.push({ f, ...r, seed: (seed + i * 13) >>> 0 });
+    if (cls) keepouts.push({ rect: r, owner: `${cls}:${id}:${i}` });
+  });
+  solid(tpl.paving, "paving", lot.kind === "wing" ? null : "path");
+  solid(tpl.lawns, "lawn", null);
+  solid(tpl.stripes, "stripes", null);
+  for (const [i, parts] of (tpl.meadows || []).entries()) features.push({ f: "meadow", parts: parts.map(([x, y, rx, ry]) => [ox + x, oy + y, rx, ry]), seed: (seed + i * 17) >>> 0 });
+  const paths = (tpl.paths || []).map(abs);
+  /** @type {Ellipse[]} */
+  const rounds = (tpl.rounds || []).map(([x, y, rx, ry]) => [Math.round(ox + x), oy + y, rx, ry]);
+  if (paths.length || rounds.length) features.push({ f: "paths", rects: paths.map((r) => [r.x, r.y, r.w, r.h]), rounds, seed });
+  if (tpl.lake) stampLake(ctx, lot, tpl.lake, id);
+  for (const e of rounds) keepouts.push({ rect: { x: e[0] - e[2], y: e[1] - e[3], w: 2 * e[2], h: 2 * e[3] }, owner: `path:${id}:round`, parts: [e] });
+  /** @type {Mouths} */
+  const mouths = { n: [], s: [] };
+  for (const [i, r] of paths.entries()) {
+    const k = { ...r };
+    if (r.y === blk.y) {
+      k.y -= SIDEWALK;
+      k.h += SIDEWALK;
+      mouths.n.push([r.x - ox, r.x + r.w - ox]);
+    }
+    if (r.y + r.h === blk.y + blk.h) {
+      k.h += SIDEWALK;
+      mouths.s.push([r.x - ox, r.x + r.w - ox]);
+    }
+    if (r.x === blk.x) {
+      k.x -= SIDEWALK;
+      k.w += SIDEWALK;
+    }
+    if (r.x + r.w === blk.x + blk.w) k.w += SIDEWALK;
+    keepouts.push({ rect: k, owner: `path:${id}:${i}` });
+  }
+  solid(tpl.decks, "deck", "deck");
+  solid(tpl.beds, "bed", "bed");
+  solid((tpl.treebeds || []).map(([x, y]) => [x - 24, y - 24, 48, 48]), "treebed", "treebed");
+  return mouths;
+}
+
+/**
+ * Stamps a template on a lot: its ground, then what stands on it, asked in the order the placer takes it within a layer. Every seed comes from the block or the lot.
+ * A gathering of trees (a copse, a cluster) stands as a group of 3 or more; a perimeter row is broken at every mouth of its side.
+ * @param {Stamping} ctx @param {PlanLot} lot `lot.y` is the block's north edge @param {Template} tpl @param {string | null} dress
+ */
+function stamp(ctx, lot, tpl, dress) {
+  const { ask, group } = ctx;
+  const { x: ox, y: oy, seed } = lot;
+  const id = `${lot.b.x},${lot.b.y}:${lot.seed}`;
+  const mouths = stampGround(ctx, lot, tpl, id);
+  if (lot.kind !== "wing" && lot.kind !== "plaza") {
+    for (const [dy, cuts] of /** @type {[number, [number, number][]][]} */ ([[28, mouths.n], [568, mouths.s]])) {
+      for (const [a, b] of spansOf(lot.w, cuts)) runOf(a, b, 36, 34).forEach((x, k) => ask(LAYER.hedges, edgeKind(k), null, ox + x, oy + dy, seed + k * 5 + dy));
+    }
+  }
+  for (const [a, b, y] of tpl.hedges || []) runOf(a, b, 36, 34).forEach((x, k) => ask(LAYER.hedges, "hedge", null, ox + x, oy + y, seed + k * 3 + y));
+  for (const [kind, x, y] of tpl.items || []) {
+    ask(kind === "lamp" ? LAYER.structure : LAYER.furniture, kind, kind === "lamp" ? ctx.dressed("lamp") : null, ox + x, oy + y, fnv1a32(`item:${id}:${kind}:${x}:${y}`));
+  }
+  for (const [x, y] of tpl.treebeds || []) ask(LAYER.trees, "tree", null, ox + x, oy + y + 6, seed + x);
+  for (const [kind, x, y] of tpl.singles || []) ask(LAYER.trees, kind, null, ox + x, oy + y, seed + x);
+  for (const [i, [cx, cy, rx, ry]] of (tpl.copses || []).entries()) {
+    if (rx < 24) continue;
+    /** @type {DecorItem[]} */
+    const list = [];
+    const rng = mulberry32(fnv1a32(`copse:${id}:${i}`));
+    const pines = rng() < 0.3 ? 2 : 6;
+    for (const p of copseLattice(rx, ry)) {
+      // every place draws, so the ellipse's edge does not shift the draws
+      const jx = Math.floor(rng() * 9) - 4;
+      const h = Math.floor(rng() * 1e9);
+      const leave = rng() < 0.08;
+      if (!leave && p.inside) list.push({ kind: treeKind(h, pines), variant: null, x: ox + cx + p.x + jx, y: oy + cy + p.y + 22, seed: h >>> 0 });
+    }
+    group(LAYER.trees, list, 3);
+  }
+  for (const [i, [cx, cy, n]] of (tpl.clusters || []).entries()) {
+    const h = fnv1a32(`cluster:${id}:${i}`);
+    const m = h & 1 ? -1 : 1;
+    group(LAYER.trees, CLUSTER.slice(0, n).map(([dx, dy], k) => ({ kind: (h >>> (k + 1)) % 4 === 0 ? "pine" : "tree", variant: null, x: ox + cx + m * dx + (((h >>> (3 * k)) % 9) - 4), y: oy + cy + dy, seed: (h + k * 7) >>> 0 })), 3);
+  }
+  // a perimeter row stops at every mouth of its side; the runs of one row are centred between the mouths
+  for (const [a, b, y, step = 72] of tpl.rows || []) {
+    const cuts = y < 110 ? mouths.n : y > 530 ? mouths.s : [];
+    const runs = cuts.length ? spansOf(lot.w, cuts).map(([p, q]) => [Math.max(a, p), Math.min(b, q)]).filter(([p, q]) => q - p >= 36) : [[a, b]];
+    for (const [p, q] of runs) {
+      runOf(p, q, step, 36).forEach((x, k) => {
+        const h = fnv1a32(`row:${id}:${y}:${p}:${k}`);
+        ask(LAYER.trees, treeKind(h), null, ox + x, oy + y, h);
+      });
+    }
+  }
+  for (const [kind, x, y] of tpl.fill || []) ask(LAYER.fill, kind, null, ox + x, oy + y, seed + x);
+  tpl.spots.forEach(([x, y, w, h], i) => spotRequests(ask, dress, { x: ox + x, y: oy + y, w, h }, seed + i * 31));
+}
+
+/**
+ * A park's template mirrored in x over a width.
+ * @param {Template} t @param {number} W
+ * @returns {Template}
+ */
+function mirrored(t, W) {
+  /** @param {Four[] | undefined} list @returns {Four[] | undefined} */
+  const rects = (list) => list && list.map(([x, y, w, h]) => [W - x - w, y, w, h]);
+  /** A list whose entries start with a centre x. @template {number[]} E @param {E[] | undefined} list @returns {E[] | undefined} */
+  const centres = (list) => list && list.map((e) => /** @type {E} */ ([W - e[0], ...e.slice(1)]));
+  /** @param {[string, number, number][] | undefined} list @returns {[string, number, number][] | undefined} */
+  const pieces = (list) => list && list.map(([k, x, y]) => [k, W - x, y]);
+  return {
+    ...t,
+    paths: rects(t.paths), paving: rects(t.paving), stripes: rects(t.stripes), decks: rects(t.decks), beds: rects(t.beds), lawns: rects(t.lawns), spots: /** @type {Four[]} */ (rects(t.spots)),
+    rounds: centres(t.rounds), copses: centres(t.copses), clusters: centres(t.clusters), treebeds: centres(t.treebeds), meadows: t.meadows && t.meadows.map((m) => /** @type {Four[]} */ (centres(m))),
+    lake: t.lake && { ...t.lake, x: W - t.lake.x }, rows: t.rows && t.rows.map(([a, b, y, step]) => [W - b, W - a, y, step]), hedges: t.hedges && t.hedges.map(([a, b, y]) => [W - b, W - a, y]),
+    items: pieces(t.items), singles: pieces(t.singles), fill: pieces(t.fill),
+  };
+}
+
+/**
+ * The edge hedges and the two tree rows over `[a, b)` of a lot: the part of a garden the patio stands in.
+ * @param {Stamping} ctx @param {PlanLot} lot @param {number} a @param {number} b
+ */
+function patioSide(ctx, lot, a, b) {
+  for (const y of [28, 568]) runOf(a, b, 36, 34).forEach((x, k) => ctx.ask(LAYER.hedges, edgeKind(k), null, lot.x + x, lot.y + y, lot.seed + k * 5 + y));
+  for (const y of [96, 544]) runOf(a, b, 72, 36).forEach((x, k) => ctx.ask(LAYER.trees, "tree", null, lot.x + x, lot.y + y, lot.seed + k * 11 + y));
+}
+
+/**
+ * A side garden (3.4). Under 256 px a strip; under 640 a lawn (behind and beside the patio when it has one); else one of the four templates, about an axis on the
+ * sidewalk's 96 px grid so that its mouth falls between street trees. A wide garden with the patio keeps the patio's 290 px for it and stamps the rest.
+ * @param {Stamping} ctx @param {PlanLot} lot @param {string | null} dress @param {boolean} patio whether the patio stands at the lot's west edge
+ */
+function gardenRequests(ctx, lot, dress, patio) {
   const W = lot.w;
-  if (W < 256) {
-    edgeRequests(ask, lot);
-    return;
-  }
-  if (W >= 640) {
-    lawnRequests(ask, lot, dress, [[48, 212, 128, 60], [W - 176, 212, 128, 60]]);
-    return;
-  }
-  edgeRequests(ask, lot);
-  treeRows(ask, lot);
-  ask(LAYER.hedges, "flowers", null, lot.x + 56, lot.y + 316, lot.seed + 1);
-  ask(LAYER.hedges, "flowers", null, lot.x + W - 56, lot.y + 316, lot.seed + 2);
-  ask(LAYER.furniture, "bench", null, lot.x + W / 2, lot.y + 232, lot.seed + 3);
-  spotRequests(ask, dress, { x: lot.x + W / 2 - 64, y: lot.y + 260, w: 128, h: 72 }, lot.seed);
+  /** @param {PlanLot} l */
+  const axis = (l) => Math.round((l.x + l.w / 2 - ctx.blk.x) / 96) * 96 + ctx.blk.x - l.x;
+  if (W < 256) return stamp(ctx, lot, STRIP(W), dress);
+  if (W < 640) return stamp(ctx, lot, patio ? PATIO_LAWN(W) : SIDE_LAWN(W, axis(lot)), dress);
+  const cut = patio ? PATIO_SIDE : 0;
+  if (cut) patioSide(ctx, lot, 0, cut);
+  const rest = { ...lot, x: lot.x + cut, w: W - cut };
+  stamp(ctx, rest, rest.w < 640 ? SIDE_LAWN(rest.w, axis(rest)) : GARDENS[gardenTemplate(lot.b, /** @type {number} */ (lot.side))](rest.w, axis(rest)), dress);
 }
 
 /**
@@ -449,7 +638,7 @@ function yardRequests(ask, f, yard, door, bottom, seed) {
 }
 
 /** The version of the composition: raised when a template changes, so a cache of its output is dropped (3.1). */
-export const COMPOSE_VERSION = 1;
+export const COMPOSE_VERSION = 2;
 
 /** An ellipse in lot or world px: its centre and radii. @typedef {[number, number, number, number]} Ellipse */
 /**
@@ -501,14 +690,22 @@ function compose(slice, at, dress) {
   /** @type {Request[]} */
   const requests = [];
   const ask = asker(requests);
+  const features = featuresOf(here);
+  /** @type {Stamping} */
+  const ctx = { ask, group: (layer, list, min) => requests.push({ layer, group: list, min }), keepouts, features, blk, dressed };
   sidewalkRequests(ask, blk, here.map((f) => f.x + COL_PX), dressed);
   const east = lots.find((l) => l.kind === "garden" && l.side === 1);
   const patio = east && east.w >= PATIO_NEED ? east.x : null;
   for (const lot of lots) {
-    if (lot.kind === "plaza") plazaRequests(ask, lot, dressed);
-    else if (lot.kind === "wing") lawnRequests(ask, lot, id, [[320, 264, 128, 64], [704, 264, 128, 64]]);
-    else if (lot.kind === "park") lawnRequests(ask, lot, id, [[496, 100, 160, 96], [2800, 420, 160, 96]]);
-    else if (lot.kind === "garden") sideGardenRequests(ask, lot, id);
+    if (lot.kind === "plaza") {
+      plazaRequests(ask, lot, dressed);
+      stamp(ctx, lot, PLAZA, id);
+    } else if (lot.kind === "wing") stamp(ctx, lot, WING, id);
+    else if (lot.kind === "park") {
+      // a seed bit mirrors the park, so two of one template differ
+      const template = PARKS[parkTemplate(lot.b)];
+      stamp(ctx, lot, lot.seed & 64 ? mirrored(template, lot.w) : template, id);
+    } else if (lot.kind === "garden") gardenRequests(ctx, lot, id, lot.side === 1 && patio !== null);
     else if (lot.kind === "built") {
       const f = here.find((g) => g.id === lot.project);
       if (f) builtRequests(ask, f, lot, patio, id, dressed);
@@ -523,6 +720,10 @@ function compose(slice, at, dress) {
     .map((r, k) => ({ r, k }))
     .sort((a, b) => a.r.layer - b.r.layer || a.k - b.k)
     .forEach(({ r }) => {
+      if ("group" in r) {
+        placer.placeGroup(r.group, r.min);
+        return;
+      }
       const { pool, ...options } = r.options;
       if (pool && (taken.get(pool.id) || 0) >= pool.k) return;
       if (!pool) {
@@ -540,7 +741,7 @@ function compose(slice, at, dress) {
   for (const [pid, p] of pools) {
     for (const it of p.refused.slice(0, Math.max(0, p.k - (taken.get(pid) || 0)))) placer.dropped.push({ kind: it.kind, variant: it.variant, x: Math.round(it.x), y: Math.round(it.y), seed: it.seed >>> 0 });
   }
-  return { features: featuresOf(here), items: placer.items, dropped: placer.dropped };
+  return { features, items: placer.items, dropped: placer.dropped };
 }
 
 /** The most bytes of composed blocks kept per realm (the main thread and each Worker hold one memo; estimated as the length of their JSON, a lower bound of the heap): the least recently used go first (6.5). */
