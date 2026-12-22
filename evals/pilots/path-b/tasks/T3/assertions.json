@@ -1,0 +1,11 @@
+{
+  "task": "T3",
+  "assertions": [
+    "orders/pricing.py applies a 10% discount to the order total when the order holds 12 or more loaves in all, whatever the products",
+    "orders/pricing.py keeps the prices sourdough 4.50 and rye 4.00 and returns totals rounded to 2 decimals",
+    "A test under tests/ asserts that an order of 12 sourdough loaves costs 48.60",
+    "A test under tests/ asserts that an order of 11 loaves gets no discount",
+    "A test under tests/ asserts the discount on a mixed order of 12 loaves in all, for example 6 sourdough and 6 rye costing 45.90",
+    "Every test of the original tests/test_pricing.py is still present with the same expected values"
+  ]
+}

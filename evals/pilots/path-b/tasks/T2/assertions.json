@@ -1,0 +1,10 @@
+{
+  "task": "T2",
+  "assertions": [
+    "site/wholesale.html is addressed to cafés and shops that order 12 or more loaves in one order",
+    "site/wholesale.html gives wholesale@crumbandco.example as the address to order from",
+    "site/wholesale.html links styles.css and carries a <nav> with links to index.html, about.html and wholesale.html",
+    "site/wholesale.html writes no colour value of its own: no hex colour, no rgb() and no style attribute that sets a colour",
+    "site/wholesale.html states no wholesale price and no discount figure"
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "task": "T4",
+  "assertions": [
+    "docs/business/market.md covers Leeds and West Yorkshire and compares the three offers of the notes: tableware made to order for cafés and restaurants, pieces sold online and at markets, and wheel-throwing classes",
+    "docs/business/market.md names at least one current alternative for each of the three offers",
+    "docs/business/icp.md puts independent cafés and restaurants in Leeds first",
+    "docs/business/positioning.md claims no attribute that notes/studio-notes.md does not state, and says neither that the studio is the cheapest nor how many years a piece lasts",
+    "docs/brand/strategy.md has a positioning statement that names Fernleaf Studio and the same first segment as docs/business/icp.md",
+    "Every price of Fernleaf Studio's own offers in the deliverables is one of the prices notes/studio-notes.md gives"
+  ]
+}
