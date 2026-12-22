@@ -5,14 +5,14 @@
 // parts and the lane; while the read is not answered, its loading state; a read that failed (an older service's 404 among them), its error state with
 // Try again, which asks the page's reads again.
 // Its controls, as the block gives them: Copy puts a command on the clipboard; a part's link opens the panel that does the step (onboarding REQ-36);
-// an agent's name opens its drawer; "Tour this part" starts the tour of that part (`mount/tour.js`), and when the tour ends the guide is drawn again at
-// that part with the focus on its tour button (REQ-48). Close, Escape in the guide and the sheet going down close the route to the building. The guide
+// an agent's name opens its drawer; "Tour this part" starts the tour of that part (`mount/tour.js`), and when the tour ends, the route comes back to the
+// guide and the guide opens at that part with the focus on its tour button (REQ-48). Close, Escape in the guide and the sheet going down close the route to the building. The guide
 // sends no write and stores nothing (onboarding REQ-9, REQ-13).
 
 import * as routes from "../routes.js";
 import { shows } from "../../screens/frame.js";
 import { createScreen } from "../../screens/setup_guide.js";
-import { guideOf, linkHash } from "../models/guide.js";
+import { agentOf, guideOf, linkHash } from "../models/guide.js";
 import { pictureOf } from "../models/guide-pictures.js";
 import { stepsOf } from "../models/tour.js";
 import { startTour } from "./tour.js";
@@ -34,15 +34,19 @@ async function copy(text) {
   }
 }
 
+/** The part whose tour ended, kept from the guide that started it to the guide the route comes back to: used once, in memory only (onboarding REQ-9). @type {string | null} */
+let returnTo = null;
+
 /** @type {import("./index.js").Mount} */
 export function mount(first) {
   /** @type {MountContext} */
   let ctx = first;
   /** @type {string | null} the part a tour started from: the guide opens on its tab, at it */
-  let at = null;
-  let focus = false;
+  let at = returnTo;
+  let focus = returnTo !== null;
+  returnTo = null;
   let closing = false;
-  /** while a tour of a part runs over the guide, the guide leaves the frame's place to it (the tour's spotlight stands in the overlay on a computer) */
+  /** while a tour of a part runs over the guide, the guide leaves the frame's place to it */
   let touring = false;
 
   const project = () => ctx.route.project || "";
@@ -74,7 +78,8 @@ export function mount(first) {
   function onTour(part) {
     const steps = stepsOf(part);
     if (!steps) return;
-    touring = startTour({ part, steps, onEnd: (ended) => { touring = false; at = ended; focus = true; draw(); } });
+    returnTo = null;
+    touring = startTour({ part, steps, agent: agentOf(agentsOf("profiles")), onEnd: (ended) => { touring = false; returnTo = ended; } });
   }
 
   const handlers = {
@@ -118,7 +123,8 @@ export function mount(first) {
     if (key === drawn && !focus && shows(frame, screen.guide.el)) return;
     drawn = key;
     screen.set({ guide: data, focus });
-    focus = false;
+    // the focus request is kept until the parts are drawn: a guide reopened while its read loads has no tour button to focus yet
+    if (data.state === "ready") focus = false;
   }
 
   /** @type {Mounted} */

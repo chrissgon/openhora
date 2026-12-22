@@ -143,6 +143,8 @@ EXPECTED_STATES += [  # UB-13
     "ub-13/spotlight",
     "ub-13/bubble-first",
     "ub-13/bubble-keyboard",
+    "ub-13/bubble-above",
+    "ub-13/bubble-left",
     "ub-13/step-1",
     "ub-13/step-2",
     "ub-13/step-3",

@@ -15,6 +15,8 @@
 //   Mounted.panel()             the bottom panel's model (the feed part only), drawn by the base in its frame's panel
 //   Mounted.handlers            the feed part's handlers of the bottom panel, which the shell's frame handlers call
 //   Mounted.open()              a part with no route opens (the settings popover from the phone's icon bar, the tour, the pairing dialog)
+//   Mounted.camera              a base's camera (follow, keys, and the tour's `showRoom` and `showAgent`); Mounted.showList (the phone's list drawer) and
+//                               Mounted.showTab (the drawer's tab) are what the tour's context hooks reach: they only show something already there
 // A mount that has nothing to draw yet (its read is missing from the service, D-4) draws its screen's "not available" or error state, never invented data.
 
 import * as audit from "./audit.js";
@@ -75,11 +77,16 @@ import * as tour from "./tour.js";
  * base's frame (null before the base is built, and for a base itself); `handlers` are the frame's handlers the shell wires (a base passes them to its
  * screen); `chrome` the chrome's models (`models/chrome.js`; their loading forms before the project list answered); `panel` the bottom panel's model from the feed part;
  * `projects` the projects of the last list that answered; `address` the address the page was opened on (`host:port`), which the phone's notice names.
+ * The tour's hooks are optional and only show what is already there (they press no control, send nothing): `showRoom` and `showAgent` move the base's
+ * camera to a room (by its id) or an agent, `setListOpen` shows or hides the left list (true when it changed), `showTab` opens a tab of the open drawer of
+ * that agent (false while the drawer does not hold that agent).
  * @typedef {{
  *   route: Route, layout: Layout, reads: Reads, api: Api, prefs: Prefs, service: ServiceState, chrome: ChromeModel, panel: PanelModel,
  *   projects: ProjectEntry[], address: string, frame: Frame | null, handlers: FrameHandlers, agentLook: LookOf | undefined,
  *   go: (hash: string) => void, replace: (hash: string) => void, close: (to?: string) => void, reload: () => void, can: (op: string, kind?: string) => boolean,
  *   follow?: (agent: string) => void, from?: string | null,
+ *   showRoom?: (room: string) => boolean, showAgent?: (agent: string) => boolean, setListOpen?: (open: boolean) => boolean,
+ *   showTab?: (agent: string, tab: "Profile" | "Settings") => boolean,
  * }} MountContext
  */
 
@@ -89,7 +96,9 @@ import * as tour from "./tour.js";
  * @typedef {{
  *   el?: HTMLElement | null, frame?: Frame | null, update: (ctx: MountContext) => void, dispose: () => void, layers?: () => Layer[],
  *   escape?: (step: EscapeStep) => boolean, pulse?: () => void, panel?: () => PanelModel, handlers?: Partial<FeedHandlers>, open?: () => void,
- *   camera?: { follow: (agent: string) => void, key: (e: KeyboardEvent, target: unknown) => unknown, holds: (node: unknown) => boolean, remeasure: () => void },
+ *   camera?: { follow: (agent: string) => void, key: (e: KeyboardEvent, target: unknown) => unknown, holds: (node: unknown) => boolean, remeasure: () => void,
+ *     showRoom?: (room: string) => boolean, showAgent?: (agent: string) => boolean },
+ *   showTab?: (agent: string, tab: "Profile" | "Settings") => boolean, showList?: (open: boolean) => boolean,
  * }} Mounted
  * @typedef {Parameters<typeof import("../../blocks/feed.js").createFeed>[0]} FeedHandlers
  * @typedef {(ctx: MountContext) => Mounted} Mount

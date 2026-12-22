@@ -31,7 +31,7 @@
     },
     {
       "id": "agents",
-      "route": "#/p/{project}",
+      "route": "#/p/a84e6b2f0c19",
       "steps": [],
       "ready": {
         "visible": "[data-room=\"engineering\"]"
@@ -120,16 +120,21 @@
     },
     {
       "id": "delegations",
-      "route": "#/p/{project}/agent/{agent}",
+      "route": "#/p/{project}/agent/clara",
       "steps": [
         {
           "do": "click",
           "role": "tab",
-          "name": "Settings"
+          "name": "Profile"
+        },
+        {
+          "do": "scroll",
+          "selector": "section.wb-blk-agd-sect[aria-label=\"Profile\"] .wb-blk-agd-cmd"
         }
       ],
       "ready": {
-        "visible": "section.wb-blk-agd-sect[aria-label=\"Mode\"]"
+        "visible": "section.wb-blk-agd-sect[aria-label=\"Profile\"] .wb-blk-agd-cmd",
+        "text": "Delegations in force"
       },
       "crop": {
         "width": 960,

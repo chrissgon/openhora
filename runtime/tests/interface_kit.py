@@ -51,6 +51,7 @@ function matches(node, selector) {
   return false;
 }
 export class FakeNode {
+  get parentElement() { return this.parent; }
   constructor(tag) {
     this.tagName = tag.toUpperCase(); this.attrs = {}; this.children = []; this.parent = null; this.listeners = {};
     this.style = { setProperty: () => {} }; this.disabled = false; this.value = ""; this.open = false; this.focused = false;

@@ -83,6 +83,8 @@ const CAPTIONS = {
   "ub-13/bubble": "Owl bubble, default: the owl’s avatar (the bust, with its state mark), the step’s text, Close, the count “2 of 5” and Back and Next. Focus moves into the bubble when a step opens: here on its text, with the bubble’s own ring",
   "ub-13/bubble-last": "Last step: Next reads “Finish” and ends the tour; the guide opens again at the part the tour started from",
   "ub-13/spotlight": "Spotlight alone: the hole is the real element (here the inbox icon), a 2 px theme ring round it, and everything else is dimmed by half black. The toasts stay above the dimming; the inbox is the lit element here, so its count is lit with it (when another element is the step’s, the count dims with its icon). Under reduced motion it appears with no fade",
+  "ub-13/bubble-above": "Owl bubble above its element, the tail pointing down, when there is no room under it",
+  "ub-13/bubble-left": "Owl bubble left of a tall element at the right on a computer, the tail level with the element’s head",
   "ub-13/bubble-first": "First step: Back is disabled, the count reads “1 of 5”; the bubble keeps its place and size",
   "ub-13/bubble-keyboard": "Keyboard: Tab goes to the controls in the bubble. Focus-visible on Back, on Next and on Close, each with the ring of the library",
   "ub-13/step-1": "Step 1 of 5, a hidden panel: the person hid the list with [ , so the tour shows it for this step (the handle is not drawn) and hides it again when the tour ends. The spotlight is the list (the rail stays, dimmed); the toast stays above the dimming and the inbox count is dimmed with its icon, since the inbox is not the step’s element",
@@ -248,6 +250,8 @@ function tourParts(col) {
     cell("ub-13/spotlight", h("div", { class: "wb-gal-gd-stand" }, h("div", { class: "wb-blk wb-gal-gd-bar" }, lit, helpTool(false)))),
     cell("ub-13/bubble-first", h("div", { class: "wb-gal-w380" }, bubble(1).el)),
     cell("ub-13/bubble-keyboard", h("div", { class: "wb-gal-stack wb-gal-w380" }, ...keyboard)),
+    cell("ub-13/bubble-above", h("div", { class: "wb-gal-gd-stage" }, place("a", 2, { side: "above" }))),
+    cell("ub-13/bubble-left", h("div", { class: "wb-gal-gd-stage" }, place("l", 2, { side: "left" }))),
   );
 }
 

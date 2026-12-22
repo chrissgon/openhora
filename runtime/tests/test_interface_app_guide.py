@@ -88,7 +88,7 @@ const answer = { schema: 1, lane: { answering: false, switch: "on", reason: "not
   ] };
 const off = { ...answer.lane, answering: false, switch: "off", cause: null };
 console.log(JSON.stringify({
-  ready: guideOf(read(answer), "profiles"), toured: partOf(answer.parts[0], { project: [{ text: "x", target: "inbox" }] }).tour,
+  ready: guideOf(read(answer), "profiles"), toured: partOf(answer.parts[0], { project: [{ text: "x", target: "top.inbox" }] }).tour,
   answering: laneOf({ ...answer.lane, answering: true, cause: null }), off: laneOf(off), bad: guideOf(read({ parts: "no" })),
 }));
 """)
@@ -98,15 +98,16 @@ console.log(JSON.stringify({
     assert list(parts) == ["project", "channels", "profiles", "agent-chains", "phone-pairing", "something-new"], \
         "the read's order; the read's `phone` is the guide's phone-pairing; a row in a state the runtime does not give is left out"
     assert parts["project"] == {"id": "project", "required": True, "state": "done", "title": "Project", "text": "The project’s configuration exists and is accepted.",
-                                "commands": [], "tour": False}
-    assert "text" not in parts["channels"] and "link" not in parts["channels"] and parts["channels"]["commands"] == [{"label": "Connect Telegram", "command": "openhora connect"}], \
-        "the channels' explanation is not in the approved copy: the part shows its id, and its link opens nothing so none is drawn"
+                                "commands": [], "tour": True}
+    assert parts["channels"]["text"] == "At least one channel is configured." and "link" not in parts["channels"] and parts["channels"]["commands"] == [{"label": "Connect Telegram", "command": "openhora connect"}], \
+        "the channels part has the page's words, and its link opens nothing so none is drawn"
     assert parts["profiles"]["agents"] == [{"name": "ada", "hasProfile": True}, {"name": "bruno", "hasProfile": False}]
     assert parts["profiles"]["commands"] == [{"label": "Write a profile", "command": None, "sentence": "No safe path."}] and parts["profiles"]["link"] == "Open an agent’s Profile tab"
     assert parts["agent-chains"]["reason"] == "No messaging profile exists in this project yet."
     assert parts["phone-pairing"]["link"] == "Open the control room’s Phones section" and parts["phone-pairing"]["state"] == "could-not-be-read"
     assert "title" not in parts["something-new"], "a part the page has no words for shows its id"
-    assert all(p["tour"] is False for p in ready["parts"]) and out["toured"] is True, "a tour button only for a part whose tour has steps"
+    assert {i: p["tour"] for i, p in parts.items()} == {"project": True, "channels": True, "profiles": True, "agent-chains": True, "phone-pairing": True,
+                                                         "something-new": False} and out["toured"] is True, "a tour button for every part the page has a tour for"
     assert ready["lane"] == {"state": "not-measured", "route": "none", "model": "none", "leaves": ["The words of the message."], "retention": "Kept 30 days.",
                              "command": {"label": "Turn it off", "command": "openhora lane-off"}, "cause": "Cause: the route’s text changed since you accepted it."}
     assert out["answering"]["state"] == "answering" and "cause" not in out["answering"]
@@ -132,13 +133,14 @@ const link = walk(el).find((n) => n.cls().includes("wb-blk-gd-link"));
 if (link) link.click();
 guide.dispose();
 console.log(JSON.stringify({ loading, label: el.attrs["aria-label"], text: el.textContent, tabs, partsShown, copies,
-  tours: walk(el).filter((n) => n.cls().includes("wb-blk-gd-tour")).length, calls: calls.filter((c) => c[0] !== "api") }));
+  tours: walk(el).filter((n) => n.cls().includes("wb-blk-gd-tour")).length, unknown: partsShown.filter((id) => !["project", "channels", "profiles", "agent-chains", "phone-pairing"].includes(id)).length,
+  calls: calls.filter((c) => c[0] !== "api") }));
 """)
     assert out["loading"] == "Setup guide, loading", "the read not answered yet: the loading state"
     assert out["label"] == "Setup guide" and "The read failed." not in out["text"]
     assert len(out["tabs"]) == 3 and out["partsShown"], "the guide draws the read's parts in its tabs"
     assert out["copies"] >= 1, "a part to do shows the runtime's command with Copy"
-    assert out["tours"] == 0, "no tour is written yet (onboarding OPEN-1): no tour button"
+    assert out["tours"] == len(out["partsShown"]), "every part with a tour shows its button"
     uses = [c for c in out["calls"] if c[0] == "use"]
     assert uses == [["use", "setup", WORLD]], "one registration of the setup read for three draws"
     assert ["release", "setup"] in out["calls"], "the route's end lets the read go"
@@ -240,5 +242,67 @@ console.log(JSON.stringify(Object.fromEntries(Object.entries(routes).map(([id, h
     assert out["sources"]["name"] == "object" and out["sources"]["kind"] == "archive"
     for pid in ("integrations", "phone-pairing"):
         assert out[pid]["name"] == "control" and out[pid]["tab"] == "connections", pid
-    for pid in ("profiles", "delegations", "autonomous-mode"):
+    for pid in ("profiles", "autonomous-mode"):
         assert out[pid]["name"] == "agent" and out[pid]["agent"] == "ada", pid
+    assert out["delegations"]["name"] == "agent" and out["delegations"]["agent"] == "clara", "the delegations picture is Clara's Profile"
+
+
+@needs_node
+def test_the_tour_button_starts_the_tour_and_the_guide_reopens_at_the_part_with_the_focus_on_its_button(tmp_path):
+    out = node(tmp_path, mount_prelude(f"#/p/{WORLD}/guide") + MOCKED + r"""
+draw();
+const ctx = () => ctxOf({ reads, api: realApi });
+const tourButtons = () => walk(frame.overlay.children[0]).filter((n) => n.cls().includes("wb-blk-gd-tour"));
+const one = guidePart.mount(ctx());
+one.update(ctx());
+await Promise.all(readies);
+one.update(ctx());
+const buttons = tourButtons();
+const clicked = buttons[buttons.length - 1];
+const label = clicked.attrs["aria-label"];
+const mark = calls.length;
+clicked.click();
+const started = { layers: parts.tour.layers().length, replaces: calls.slice(mark).filter((c) => c[0] === "replace").length };
+one.dispose();
+parts.tour.escape({ step: "dialog", kind: "tour" });
+const back = calls.slice(mark).filter((c) => c[0] === "replace").map((c) => c[1]).pop();
+// the shell draws the guide route again: a new mount, whose read is not ready yet
+document.activeElement = null;
+hash = back;
+const two = guidePart.mount(ctx());
+two.update(ctx());
+const waiting = document.activeElement;
+await Promise.all(readies);
+two.update(ctx());
+const focused = document.activeElement;
+const reopened = { label: focused && focused.attrs["aria-label"], same: focused === tourButtons().find((n) => n.attrs["aria-label"] === label), waiting };
+// a mount that is not a return from a tour takes no focus
+two.dispose();
+document.activeElement = null;
+const three = guidePart.mount(ctx());
+three.update(ctx());
+await Promise.all(readies);
+three.update(ctx());
+console.log(JSON.stringify({ label, started, back, reopened, third: document.activeElement }));
+""")
+    assert out["started"] == {"layers": 1, "replaces": 1}, "the button starts the part's tour, which opens its first place by replace"
+    assert out["back"] == f"#/p/{WORLD}/guide", "the end of the tour replaces to the guide"
+    assert out["reopened"]["waiting"] is None, "the focus waits for the read: a guide that is still loading has no tour button to focus"
+    assert out["reopened"]["same"] is True and out["reopened"]["label"] == out["label"], "the guide reopens with the focus on the tour button of the part toured"
+    assert out["third"] is None, "a guide opened any other way takes no focus"
+
+
+@needs_node
+def test_with_no_agent_the_profiles_and_autonomous_work_mode_parts_show_no_tour_button(tmp_path):
+    out = node(tmp_path, r"""
+import { guideOf } from "@JS@/app/models/guide.js";
+const parts = ["profiles", "delegations", "autonomous-mode", "agent-chains", "sources"].map((id) => ({ id, position: 1, required: false, state: "to-do", reason: null, commands: [],
+  agents: id === "profiles" ? [] : null }));
+const read = (value) => ({ value, error: null, loaded: true });
+const model = (agents) => guideOf(read({ parts: parts.map((p) => ({ ...p, agents: p.id === "profiles" ? agents : null })), lane: null }), null);
+const tours = (g) => Object.fromEntries(g.parts.map((p) => [p.id, p.tour]));
+console.log(JSON.stringify({ none: tours(model([])), some: tours(model([{ name: "ada", profile: true }])) }));
+""")
+    assert out["none"]["profiles"] is False and out["none"]["autonomous-mode"] is False, "no agent to open: no drawer tour"
+    assert out["none"]["delegations"] is True and out["none"]["agent-chains"] is True and out["none"]["sources"] is True, "the other parts keep theirs"
+    assert out["some"]["profiles"] is True and out["some"]["autonomous-mode"] is True

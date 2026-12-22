@@ -276,15 +276,15 @@
 
 
 /* --- SCREEN-25 Guided tour --- */
-.wb-scr-25-on > .wb-scr-overlay { z-index: 6; }
+.wb-scr-25-layer { position: absolute; z-index: 6; inset: 0; pointer-events: none; }
 .wb-scr-25-on > [aria-label="Decisions waiting"] { z-index: 7; }
-.wb-scr-25-spot { position: absolute; pointer-events: none; }
-.wb-scr-25-spot.is-desk { top: calc(var(--wb-edge) + (var(--wb-bar-h) - var(--wb-control-h)) / 2); right: calc(var(--wb-edge) + 10px + 2 * var(--wb-control-h) + 8px); }
-.wb-scr-25-spot.is-phone { top: calc(8px + (52px - var(--wb-control-h)) / 2); right: calc(8px + var(--pui-border-width) + 6px); }
-.wb-scr-25-hole { display: block; width: var(--wb-control-h); height: var(--wb-control-h); }
+.wb-scr-25-spot { position: absolute; left: var(--wb-scr-25-x, 0px); top: var(--wb-scr-25-y, 0px); pointer-events: none; }
+.wb-scr-25-hole { display: block; width: var(--wb-scr-25-w, var(--wb-control-h)); height: var(--wb-scr-25-h, var(--wb-control-h)); }
 .wb-scr-25-spot [role="dialog"] { pointer-events: auto; }
-.wb-scr-25-spot .wb-scr-25-pb { left: auto; right: 1px; }
-.wb-scr-25-spot .wb-scr-25-pb::before { left: auto; right: 12px; }
+.wb-scr-25-spot .wb-scr-25-bb { left: var(--wb-scr-25-bx, 0px); right: auto; width: var(--wb-scr-25-bw, 340px); }
+.wb-scr-25-spot .wb-scr-25-bb::before { left: var(--wb-scr-25-tx, 24px); right: auto; }
+.wb-scr-25-spot .wb-scr-25-bs { top: var(--wb-scr-25-by, 8px); width: var(--wb-scr-25-bw, 340px); }
+.wb-scr-25-spot .wb-scr-25-bs::before { top: var(--wb-scr-25-ty, 20px); }
 .wb-scr-25-spot .is-focus { outline: 2px solid var(--pui-theme); outline-offset: 2px; }
 
 

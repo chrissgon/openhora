@@ -621,6 +621,12 @@ export function createBuildingWorld({ layout, paint, handlers = {}, clock = brow
       control.focusRoom(rectOf(room));
       return true;
     },
+    /** move the camera to an agent's figure without following it (the tour); false when the figure is not drawn @param {string} id */
+    showAgent: (id) => {
+      if (!stage.actors.has(id)) return false;
+      control.focusAgent(id, { follow: false });
+      return true;
+    },
     /** a key press for the camera (the page's keydown listener, through the mount) @param {any} e @param {unknown} target */
     key: (e, target) => {
       const a = keyAction(e, target);

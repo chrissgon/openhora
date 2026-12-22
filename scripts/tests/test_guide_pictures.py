@@ -50,7 +50,8 @@ def test_the_table_holds_the_eleven_parts_in_the_guide_order():
     places = gp.load_places()
     assert [p["id"] for p in places] == tab_ids() and len(places) == 11
     for p in places:
-        assert p["route"].startswith("#/p/{project}") and p["ready"]
+        # the agents picture stands in harbor-app, where an agent's task runs, so that an area is lit with her at her desk
+        assert (p["route"].startswith("#/p/{project}") or p["route"] == "#/p/a84e6b2f0c19") and p["ready"]
         w = p["crop"]["width"]
         assert w % 16 == 0 and 720 <= w <= 1440
         a = p["crop"]["anchor"]

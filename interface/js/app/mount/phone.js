@@ -108,6 +108,14 @@ export function mount(first) {
       },
       holds: (/** @type {unknown} */ node) => Boolean(world && node === world.el),
       remeasure: () => { if (world) world.reframe(); },
+      showRoom: (/** @type {string} */ room) => (world ? world.showRoom(room) : false),
+      showAgent: (/** @type {string} */ agent) => (world ? world.showAgent(agent) : false),
+    },
+    /** The tour shows the list drawer for a step (and puts it away again): true when the view changed; the shell draws it. @param {boolean} open */
+    showList: (open) => {
+      if (open ? view === "list" : view !== "list") return false;
+      view = open ? "list" : "default";
+      return true;
     },
   };
 }

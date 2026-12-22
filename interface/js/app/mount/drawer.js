@@ -424,6 +424,14 @@ export function mount(first) {
 
   return {
     update,
+    /** The tour shows a tab of the drawer (it presses nothing and sends nothing): false while the drawer does not hold that agent. @param {string} name @param {"Profile" | "Settings"} tab */
+    showTab(name, tab) {
+      hold();
+      if (!name || agent() !== name) return false;
+      memory.tab = tab;
+      draw();
+      return true;
+    },
     dispose() {
       release();
       drawnConsent = null;

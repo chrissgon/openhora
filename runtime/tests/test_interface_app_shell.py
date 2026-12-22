@@ -961,3 +961,81 @@ console.log(JSON.stringify(out));
     assert out["fired"][1] == 1, "the watcher's own timer is the only one set: the page keeps one clock and no timer of its own"
     assert out["visible"] >= 2, "the return of a hidden tab pulses once more"
     assert out["thrown"][0] == ["boom"] and out["thrown"][1] is True and out["thrown"][2] == "building", "a throwing pulse is reported to the console and never stops the page's reads"
+
+
+# --- the guided tour over the real shell (TOUR-STEPS) ----------------------------------------------------------------------------------------
+
+TOUR_SHELL = r"""
+import * as tourPart from "@JS@/app/mount/tour.js";
+const SOURCES = """ + json.dumps(fixture("sources")) + r""";
+api.sources = async () => structuredClone(SOURCES);
+app.start();
+await settle();
+const btn = (w) => all(root, "button").find((n) => n.textContent === w);
+const bubble = () => all(root, ".wb-blk-tour-bubble")[0];
+const words = () => (bubble() ? bubble().querySelector(".wb-blk-tour-text").textContent : null);
+const next = async () => { btn("Next").click(); await settle(); };
+"""
+
+
+@needs_node
+def test_a_tour_walks_its_steps_on_the_computer_with_replace_only(tmp_path):
+    out = node(tmp_path, prelude(f"#/p/{PID}") + TOUR_SHELL + r"""
+const ended = [];
+const steps = [{ text: "One.", target: "top.inbox" }, { text: "Two.", target: "archive.sources" }, { text: "Three.", target: "top.project" }];
+const started = tourPart.startTour({ part: "sources", steps, onEnd: (p) => ended.push(p) });
+await settle();
+const seen = [{ text: words(), at: entries[index] }];
+await next();
+seen.push({ text: words(), at: entries[index] });
+await next();
+seen.push({ text: words(), at: entries[index] });
+btn("Finish").click();
+await settle();
+console.log(JSON.stringify({ started, seen, end: entries[index], length: entries.length, ended, layers: routeLayers(routes.parse(entries[index]), "desk") }));
+""")
+    assert out["started"] is True
+    assert out["seen"] == [{"text": "One.", "at": f"#/p/{PID}"}, {"text": "Two.", "at": f"#/p/{PID}/object/archive/sources"}, {"text": "Three.", "at": f"#/p/{PID}"}], \
+        "each step opens its place and is lit once the page has drawn it"
+    assert out["end"] == f"#/p/{PID}/guide" and out["length"] == 1 and out["ended"] == ["sources"], "the tour only replaces: the history holds one entry, and the end lands on the guide"
+
+
+@needs_node
+def test_a_list_step_keeps_the_phone_list_open_across_the_draw(tmp_path):
+    out = node(tmp_path, prelude(f"#/p/{PID}", matches=True) + TOUR_SHELL + r"""
+const steps = [{ text: "One.", target: "top.inbox" }, { text: "List.", target: "list.card" }, { text: "Three.", target: "top.inbox" }];
+tourPart.startTour({ part: "agents", steps });
+await settle();
+const region = () => all(root, "section").find((n) => n.attrs["aria-label"] === "Agents and places");
+const out = { one: [words(), Boolean(region())] };
+await next();
+out.two = [words(), Boolean(region())];
+win.location.replace(entries[index]);          // a draw of the page under the step: the list stays open
+await settle();
+out.drawn = [words(), Boolean(region())];
+await next();
+out.three = [words(), Boolean(region())];
+console.log(JSON.stringify(out));
+""")
+    assert out["one"] == ["One.", False], "the phone's list is shut until a step asks for it"
+    assert out["two"] == ["List.", True] and out["drawn"] == ["List.", True], "the step opens it, and a draw of the page does not shut it"
+    assert out["three"] == ["Three.", False], "the next step that needs no list closes it"
+
+
+@needs_node
+def test_the_context_gives_the_tour_its_hooks(tmp_path):
+    for matches in (False, True):
+        out = node(tmp_path, prelude(f"#/p/{PID}", matches=matches) + TOUR_SHELL + r"""
+const steps = [{ text: "Fig.", target: "world.figure" }, { text: "Rec.", target: "world.reception" }, { text: "Tab.", target: "drawer.tab-settings" }];
+tourPart.startTour({ part: "autonomous-mode", steps, agent: "design" });
+await settle();
+const out = { one: [words(), entries[index]] };
+await next();
+out.two = [words(), entries[index]];
+await next();
+out.three = [words(), entries[index]];
+console.log(JSON.stringify(out));
+""")
+        at = f"#/p/{PID}"
+        assert out["one"] == ["Fig.", at] and out["two"] == ["Rec.", at], f"matches={matches}: showAgent and showRoom move the camera, and the step is lit"
+        assert out["three"] == ["Tab.", f"{at}/agent/design"], f"matches={matches}: a drawer step opens the agent's drawer by replace, and its tab is lit"

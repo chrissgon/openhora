@@ -739,3 +739,25 @@ def test_a_say_refused_at_the_post_says_the_services_sentence_and_puts_the_line_
     o = drive(tmp_path, CHAT + "await settle();\nout.text = body().textContent;\n",
               agent=PLANNING, plant=plant)
     assert refused in o["text"] and "Please check the pricing page." in o["text"] and "not sent" in o["text"]
+
+
+@needs_node
+def test_show_tab_opens_the_tab_of_the_agent_it_holds_and_sends_nothing(tmp_path):
+    o = drive(tmp_path, r"""
+const at = mark();
+const selected = () => Array.from(drawer().querySelectorAll('[role="tab"]')).filter((t) => t.attrs["aria-selected"] === "true").map((t) => t.textContent);
+out.before = selected();
+out.other = mounted.showTab("nobody-here", "Settings");
+out.afterOther = selected();
+out.settings = mounted.showTab(AGENT, "Settings");
+out.afterSettings = selected();
+out.profile = mounted.showTab(AGENT, "Profile");
+out.afterProfile = selected();
+out.empty = mounted.showTab("", "Settings");
+out.calls = since(at).filter((c) => WRITES.includes(c[0]));
+out.gone = gone.slice();
+""")
+    assert o["before"] == ["Now"] and o["other"] is False and o["afterOther"] == ["Now"], "a drawer that does not hold the agent answers false and changes nothing"
+    assert o["settings"] is True and o["afterSettings"] == ["Settings"] and o["profile"] is True and o["afterProfile"] == ["Profile"], "the tour's tab is shown by name"
+    assert o["empty"] is False
+    assert o["calls"] == [] and o["gone"] == [], "showing a tab sends nothing and opens no route"
