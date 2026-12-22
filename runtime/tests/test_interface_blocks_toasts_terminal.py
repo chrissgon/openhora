@@ -34,7 +34,7 @@ console.log(JSON.stringify({
 def test_the_words_the_sentence_and_the_stack_with_one_place_taken(tmp_path):
     o = run_node(tmp_path, MODEL)
     assert o["words"] == {"notAccepted": NOT_ACCEPTED_WORDS, "unreachable": UNREACHABLE_WORDS, "notAcceptedTitle": NOT_ACCEPTED_TITLE,
-                          "unreachableTitle": UNREACHABLE_TITLE, "copy": "Copy command", "dismiss": "Dismiss", "tryAgain": "Try again"} and o["frozen"]
+                          "unreachableTitle": UNREACHABLE_TITLE, "copy": "Copy", "dismiss": "Dismiss", "tryAgain": "Try again"} and o["frozen"]
     assert o["accept"] == NOT_ACCEPTED_WORDS and o["titles"] == [NOT_ACCEPTED_TITLE, UNREACHABLE_TITLE], "the one sentence for both layouts, and a title for each kind"
     assert o["deskLost"] == UNREACHABLE_WORDS and o["phoneLost"] == "Cannot reach the service at 192.0.2.10:8443."
     assert o["max"] == 3 and o["full"] == {"shown": [1, 2, 3], "more": {"count": 1, "oldest": 4}}
@@ -63,7 +63,7 @@ const byText = (n, text) => n.querySelectorAll("button").find((b) => b.textConte
 byText(a, "Dismiss").click();
 byText(l, "Dismiss").click();
 byText(l, "Try again").click();
-console.log(JSON.stringify({ accept: shape(a), lost: shape(l), phone: shape(p), calls, copyTitle: a.querySelector(".wb-blk-copy").attrs.title }));
+console.log(JSON.stringify({ accept: shape(a), lost: shape(l), phone: shape(p), calls, copyTitle: a.querySelector(".pui-theme").attrs.title }));
 """
 
 
@@ -78,12 +78,13 @@ def test_the_toast_dom_its_names_and_its_buttons(tmp_path):
     assert a["headKids"][0]["cls"].startswith("wb-icon wb-icon-circle-alert") and a["headKids"][1]["cls"] == "wb-blk-toast-title" and a["headKids"][1]["text"] == NOT_ACCEPTED_TITLE
     assert a["sentence"]["cls"] == "wb-blk-toast-text" and a["sentence"]["text"] == NOT_ACCEPTED_WORDS
     assert a["kids"][:3] == ["wb-blk-toast-head", "wb-blk-toast-text", "wb-blk-toast-actions"]
-    assert [b[0] for b in a["buttons"]] == ["Copy command", "Dismiss"], "Copy command, then Dismiss"
-    assert a["buttons"][0][2] == COMMAND and a["buttons"][0][3] == COMMAND and o["copyTitle"] == COMMAND, "the whole command can be read before it is pasted"
-    assert a["buttons"][1][1] == "pui-btn pui-outline pui-surface" and a["buttons"][1][2] is None
+    assert [b[0] for b in a["buttons"]] == ["Dismiss", "Copy"] \
+        and [b[1] for b in a["buttons"]] == ["pui-btn pui-outline pui-surface", "pui-btn pui-solid pui-theme"], "Dismiss is the outline button, Copy the solid theme one, at the right"
+    assert a["buttons"][1][2] == COMMAND and a["buttons"][1][3] == COMMAND and o["copyTitle"] == COMMAND, "the whole command can be read before it is pasted"
+    assert a["buttons"][0][1] == "pui-btn pui-outline pui-surface" and a["buttons"][0][2] is None
     lost = o["lost"]
     assert lost["article"]["label"] == UNREACHABLE_TITLE and lost["sentence"]["text"] == UNREACHABLE_WORDS
-    assert [b[0] for b in lost["buttons"]] == ["Try again", "Dismiss"] and lost["buttons"][0][1] == "pui-btn pui-outline pui-surface"
+    assert [b[0] for b in lost["buttons"]] == ["Dismiss", "Try again"] and lost["buttons"][1][1] == "pui-btn pui-solid pui-theme"
     phone = o["phone"]
     assert phone["sentence"]["text"] == "Cannot reach the service at 192.0.2.10:8443." and [b[0] for b in phone["buttons"]] == ["Dismiss"], \
         "the phone names the address and has no Try again (it polls each second)"
@@ -117,13 +118,13 @@ out.kept = t.el.children[1] === node;
 t.set({ items: items.slice(0, 1), notice: accept, shifted: true });
 out.keptShifted = t.el.children[1] === node && t.el.classList.contains("is-beside-panel");
 // Copy pressed: Copied stays through a redraw with the same key
-node.querySelector(".wb-blk-copy").click();
+node.querySelector(".pui-theme").click();
 await new Promise((r) => setTimeout(r, 0));
 t.set({ items: items.slice(0, 1), notice: accept });
-out.copied = t.el.children[1].querySelector(".wb-blk-copy").textContent;
+out.copied = t.el.children[1].querySelector(".pui-theme").textContent;
 t.set({ items: items.slice(0, 1), notice: other });
-out.replaced = t.el.children[1] !== node && t.el.children[1].querySelector(".wb-blk-copy").attrs.title;
-out.copyReset = t.el.children[1].querySelector(".wb-blk-copy").textContent;
+out.replaced = t.el.children[1] !== node && t.el.children[1].querySelector(".pui-theme").attrs.title;
+out.copyReset = t.el.children[1].querySelector(".pui-theme").textContent;
 // the places: two decisions, "+N" and the notice in the corner
 t.set({ items, notice: accept });
 out.full = labels();
@@ -134,7 +135,7 @@ out.alone = labels();
 t.set({ items: items.slice(0, 2), notice: null });
 out.none = labels();
 // the focus after a close: the nearest decision toast's first control, else focusAfter(), else not moved
-const closeButton = () => t.el.children[t.el.children.length - 1].querySelector(".wb-blk-copy");
+const closeButton = () => t.el.children[t.el.children.length - 1].querySelector(".pui-theme");
 const where = () => { const a = document.activeElement; let n = a; while (n && !(n.classList && n.classList.contains("wb-blk-toast"))) n = n.parent; return a ? [n ? n.attrs["aria-label"] : null, a.attrs["aria-label"] || a.textContent] : null; };
 t.set({ items: items.slice(0, 2), notice: accept });
 closeButton().focus();
@@ -165,11 +166,11 @@ t.set({ items: [], notice: accept });
 out.onlyNotice = [where(), document.activeElement !== document.body];
 // the notice's key changes while its Copy or × holds the focus: the same control in the new notice
 t.set({ items: [], notice: accept });
-t.el.children[0].querySelector(".wb-blk-copy").focus();
+t.el.children[0].querySelector(".pui-theme").focus();
 const oldNode = t.el.children[0];
 t.set({ items: [], notice: other });
 out.sameControl = [t.el.children[0] !== oldNode, t.el.children[0].contains(document.activeElement), document.activeElement.textContent];
-t.el.children[0].querySelectorAll("button")[1].focus();
+t.el.children[0].querySelectorAll("button")[0].focus();
 t.set({ items: [], notice: accept });
 out.sameClose = [t.el.children[0].contains(document.activeElement), document.activeElement.textContent];
 console.log(JSON.stringify(out));
@@ -182,7 +183,7 @@ def test_the_notice_is_the_last_child_keeps_its_node_and_takes_one_of_the_three_
     assert o["one"] == [BRUNO, NOT_ACCEPTED_TITLE], "the notice is the last child: the toast nearest the corner"
     assert o["arriving"] is True and o["kept"] and o["keptShifted"], "a set with the same key keeps the node: announced once, not rebuilt"
     assert o["copied"] == "Copied", "Copy's Copied state survives a redraw with the same key"
-    assert o["replaced"] == "second command" and o["copyReset"] == "Copy command", "a new key is a new node"
+    assert o["replaced"] == "second command" and o["copyReset"] == "Copy", "a new key is a new node"
     assert o["full"] == ["+2 more waiting", BRUNO, ADA, NOT_ACCEPTED_TITLE], "the notice takes one of the three places: two decisions, then the rest counted"
     assert o["two"] == [BRUNO, ADA, NOT_ACCEPTED_TITLE] and o["alone"] == [NOT_ACCEPTED_TITLE] and o["none"] == [BRUNO, ADA]
     assert o["focusDecision"] == [ADA, "Ada"], "the focus goes to the nearest decision toast's first control (its agent link)"
@@ -190,7 +191,7 @@ def test_the_notice_is_the_last_child_keeps_its_node_and_takes_one_of_the_three_
     assert o["focusKept"] is False, "if the frame gives none, the focus is not moved"
     assert o["stays"][0] == [BRUNO, "Close"] and o["stays"][1] == o["stays"][0], "a focus on a decision toast is not taken by the notice coming or going"
     assert o["onlyNotice"][1] and o["onlyNotice"][0][0] == NOT_ACCEPTED_TITLE, "with only the notice left the focus goes to it, not to the body"
-    assert o["sameControl"] == [True, True, "Copy command"], "a new key: the focus follows to the same control in the new notice"
+    assert o["sameControl"] == [True, True, "Copy"], "a new key: the focus follows to the same control in the new notice"
     assert o["sameClose"] == [True, "Dismiss"]
 
 
@@ -200,7 +201,7 @@ def test_the_toast_never_scrolls_sideways():
     rest = section.replace("overflow-wrap", "").replace("overflow-y: auto; }\n.wb-blk-toasts.is-beside", "")
     assert rule(".wb-blk-toasts")["overflow-y"] == "auto" and "max-height" in rule(".wb-blk-toasts"), "the stack is bounded and scrolls up and down"
     assert "overflow" not in rest.replace("overflow-y: auto;", "", 1) and rest.count("max-height") == 1, "no sideways scroll, and no bound on a toast itself"
-    assert rule(".wb-blk-toast-head")["display"] == "flex" and "--pui-error" in rule(".wb-blk-toast-term")["background-color"], "the card itself is in the error tone"
+    assert rule(".wb-blk-toast-head")["display"] == "flex" and rule(".wb-blk-toast-title")["color"] == "var(--wb-ink-error)" and ".wb-blk-toast-term" not in section, "the card is neutral; the title and the icon are in the error ink"
     assert ".wb-blk-toast .wb-blk-copy" not in section and ".wb-blk-icon-sm" not in section, "the buttons are the toast's own size: no ×, no small Copy"
 
 

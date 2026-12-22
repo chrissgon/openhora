@@ -42,7 +42,7 @@ function world(count, { drawer = false, tall = "", notice = null, handlers = HAN
 /** The not-accepted toast with Copy pressed: the clipboard takes the text and the timer never ends, so the Copied state stays drawn. */
 function copied() {
   const wrap = world(0, { notice: NOT_ACCEPTED, tall: "is-h500", handlers: { ...HANDLERS, copy: async () => true, later: none } });
-  const button = wrap.querySelector(".wb-blk-copy");
+  const button = wrap.querySelector(".wb-blk-toast-term .pui-theme");
   if (button) button.click();
   return wrap;
 }
@@ -56,8 +56,8 @@ export function ub06(col) {
     cell("ub-06/motion", "With motion: rises 8 px and fades in. Reduced motion: appears in place, no movement.", world(1)),
     cell("ub-06/part-toast", "Decision toast", h("div", { class: "wb-gal-w380" }, decisionToast(TOAST_ITEMS[0], HANDLERS))),
     cell("ub-06/part-more", "\"+N more waiting\"", h("div", { class: "wb-gal-w380" }, moreToast(2, () => TOAST_ITEMS[3], HANDLERS).el)),
-    cell("ub-06/terminal-accept", "Not accepted: the terminal toast alone, the title, the sentence, Copy command and Dismiss", world(0, { notice: NOT_ACCEPTED, tall: "is-h500" })),
-    cell("ub-06/terminal-unreachable", "The service unreachable: the title, the sentence, Try again and Dismiss", world(0, { notice: UNREACHABLE })),
+    cell("ub-06/terminal-accept", "Not accepted: the terminal toast alone, the title, the sentence, Dismiss and Copy", world(0, { notice: NOT_ACCEPTED, tall: "is-h500" })),
+    cell("ub-06/terminal-unreachable", "The service unreachable: the title, the sentence, Dismiss and Try again", world(0, { notice: UNREACHABLE })),
     cell("ub-06/terminal-stack", "The terminal toast in the corner with two decision toasts and “+1 more waiting” above it: it takes one of the three places", world(3, { notice: NOT_ACCEPTED, tall: "is-h500" })),
     cell("ub-06/terminal-drawer", "A 380 px drawer open: the terminal toast 16 px left of it, never over it", world(0, { drawer: true, notice: NOT_ACCEPTED, tall: "is-h540" })),
     cell("ub-06/terminal-copied", "Copy pressed: “Copied” with the check for 2 seconds", copied()),

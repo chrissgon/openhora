@@ -57,8 +57,9 @@ export function decisionToast(item, { onAnswer, onClose, agentHref, agentLook })
 }
 
 /**
- * The terminal toast, alone: one card in the error tone, a head (the error icon and the title), the sentence under it, and a row of buttons: Copy command
- * (not accepted; its title and description carry the command) or Try again (unreachable, where the page can retry), then Dismiss, which closes the notice.
+ * The terminal toast, alone: one card in the decisions' neutral look whose head (the error icon and the title) alone is in the error ink, the sentence under it, and a row of
+ * buttons: Dismiss (the outline button, which closes the notice), then, at the right corner, the solid theme button: Copy (not accepted; its title and
+ * description carry the command) or Try again (unreachable, where the page can retry).
  * @param {TerminalNotice} notice
  * @param {ToastHandlers} handlers
  * @returns {HTMLElement}
@@ -69,7 +70,7 @@ export function terminalToast(notice, { onCloseNotice, onRetry, copy, later }) {
   const dismiss = h("button", { class: "pui-btn pui-outline pui-surface", type: "button", text: NOTICE_WORDS.dismiss });
   dismiss.addEventListener("click", () => { if (onCloseNotice) onCloseNotice(notice); });
   /** @type {HTMLElement[]} */
-  const buttons = [];
+  const buttons = [dismiss];
   /** @type {HTMLElement | null} */
   let status = null;
   if (notice.kind === "not-accepted") {
@@ -77,14 +78,14 @@ export function terminalToast(notice, { onCloseNotice, onRetry, copy, later }) {
     buttons.push(field.button);
     status = field.status;
   } else if (notice.retry) {
-    const retry = h("button", { class: "pui-btn pui-outline pui-surface", type: "button", text: NOTICE_WORDS.tryAgain });
+    const retry = h("button", { class: "pui-btn pui-solid pui-theme", type: "button", text: NOTICE_WORDS.tryAgain });
     retry.addEventListener("click", () => { if (onRetry) onRetry(); });
     buttons.push(retry);
   }
   const body = h("div", { class: "pui-card-content wb-blk-toast-body" },
     h("div", { class: "wb-blk-toast-head" }, icon("circle-alert", 16), h("p", { class: "wb-blk-toast-title", text: title })),
     h("p", { class: "wb-blk-toast-text", text: sentence }),
-    h("div", { class: "wb-blk-toast-actions" }, ...buttons, dismiss), status);
+    h("div", { class: "wb-blk-toast-actions" }, ...buttons), status);
   return h("article", { class: "pui-card wb-blk-toast wb-blk-toast-term", role: "alert", "aria-label": title }, body);
 }
 

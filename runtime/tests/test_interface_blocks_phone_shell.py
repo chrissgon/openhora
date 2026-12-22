@@ -484,7 +484,7 @@ def test_the_gallery_draws_every_state_of_the_boards(tmp_path):
         assert cells["ub-19/unreachable"]["notice"] == "Service unreachableCannot reach the service at 192.0.2.10:8443.Dismiss" and "is-dim" in cells["ub-19/unreachable"]["phone"]
         assert cells["ub-19/unreachable"]["noticePlace"] and cells["ub-19/unreachable"]["closeName"] == ["Dismiss"], "the terminal toast stands in the toasts place, above the zoom row"
         assert cells["ub-19/not-accepted"]["notice"].startswith("Configuration not acceptedAccept it in the terminal: copy the command and run it there.") and "is-dim" in cells["ub-19/not-accepted"]["phone"]
-        assert cells["ub-19/not-accepted"]["noticePlace"] and cells["ub-19/not-accepted"]["closeName"] == ["Copy command", "Dismiss"]
+        assert cells["ub-19/not-accepted"]["noticePlace"] and cells["ub-19/not-accepted"]["closeName"] == ["Dismiss", "Copy"]
         for state in ("ub-19/inbox-full", "ub-19/card-full", "ub-19/keyboard", "ub-19/inbox-empty", "ub-19/inbox-loading", "ub-19/lan-card"):
             assert "is-sheet-full" in cells[state]["phone"], state
         assert "is-dragging" in cells["ub-19/dragging"]["phone"]
