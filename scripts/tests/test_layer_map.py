@@ -221,6 +221,9 @@ ALLOWED = (
     ("templates/**", ("templates/",)),
     ("packs/**", ("packs/",)),
     # layer 4, the lab: never the runtime
+    # the path B pilot (evals/pilots/path-b/, outside the measurement fingerprint): a harness of the runtime that drives it
+    # in its own process; nothing imports the pilot, so no cycle is made (docs/decisions/2026-12-22-gb2-path-b-pilot.md)
+    ("evals/pilots/path-b/*.py", NOT_RUNTIME + ("runtime/",)),
     ("evals/**", NOT_RUNTIME),
     # layer 5, adapters: never the runtime, never the lab
     ("adapters/**", NOT_RUNTIME_OR_LAB),
@@ -395,7 +398,7 @@ def test_the_rules_the_diagram_states_hold_for_the_code_as_it_is():
             assert not target.startswith(("evals/", "runtime/", "adapters/", "scripts/")), (file, target)
         if file.startswith("skills/"):
             assert not target.startswith(("evals/", "runtime/", "adapters/", "scripts/")), (file, target)
-        if file.startswith("evals/") or file.startswith("adapters/"):
+        if (file.startswith("evals/") and not fnmatch.fnmatch(file, "evals/pilots/path-b/*.py")) or file.startswith("adapters/"):
             assert not target.startswith("runtime/"), (file, target)
         if file.startswith("runtime/") and target.startswith("evals/"):
             assert file == "runtime/lab.py", (file, target)
