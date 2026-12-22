@@ -29,6 +29,7 @@ import { UB20 } from "./gallery-demo_frame.js";
 import { ub18 } from "./gallery-place_panels.js";
 import { ub21 } from "./gallery-agent_rail.js";
 import { WORLD_DRESS_BLOCK } from "./gallery-world_dress.js";
+import { CITY_WORLD_ART_BLOCK } from "./gallery-world_pieces.js";
 
 /** One state: a figure with its caption and the block inside an element of class wb-blk. */
 function cell(state, caption, ...content) {
@@ -310,6 +311,7 @@ const BLOCKS = [
   UB20,
   { id: "ub-21", title: "UB-21 · Agent rail", draw: ub21 },
   WORLD_DRESS_BLOCK,
+  CITY_WORLD_ART_BLOCK,
 ];
 
 export function buildGallery(root) {

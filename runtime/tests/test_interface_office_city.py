@@ -343,7 +343,7 @@ def test_the_ports_keep_their_licence_notice():
 
 def test_the_city_art_holds_no_clock_and_no_random():
     files = [*sorted(CITY.glob("*.js")), APP / "city-art.js"]
-    assert len(files) == 4
+    assert len(files) == 4 + 4, "facade, dresses, ground, plaza, street, mip, surface and city-art"
     for path in files:
         code = strip_js(path.read_text(encoding="utf-8"))
         for word in ("Math.random", "Date", "setTimeout", "setInterval", "requestAnimationFrame", "fetch", "document", "performance"):

@@ -284,3 +284,8 @@
 :root .wb-gal-dark .wb-blk-gd-pic > .wb-blk-gd-shot.is-light { display: none; }
 :root .wb-gal-light .wb-blk-gd-pic > .wb-blk-gd-shot.is-light { display: block; }
 :root .wb-gal-light .wb-blk-gd-pic > .wb-blk-gd-shot.is-dark { display: none; }
+
+.wb-gal-pics { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; }
+.wb-gal-pics-col { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.wb-gal-pic { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; margin: 0; max-width: 100%; }
+.wb-gal-pic > p { margin: 0; font-size: 12px; color: var(--pui-text-muted); }

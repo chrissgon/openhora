@@ -28,9 +28,18 @@
 // is the same every time. `lit` (0 to 8 eighths) is the night hook: this package always paints day.
 import { make } from '../decor/kit.js';
 import { mulberry32 } from '../core/rng.js';
+import { PixelBuf } from '../core/pixbuf.js';
+import { spriteMip } from './mip.js';
 
-/** @typedef {import('../core/pixbuf.js').PixelBuf} PixelBuf */
-/** @typedef {{ side: 'front' | 'back', variant: number, style: number, drawn: number, height: number, litLevel: number, lit: number[] }} FacadeSpec */
+/**
+ * What a dress hook is given: the old facade's spec, and for a facade over a footprint (`paintBuildingFacade`) also its width `w` and its metrics `g`.
+ * @typedef {{ side: 'front' | 'back', variant: number, style: number, drawn: number, height: number, litLevel: number, lit: number[], w?: number, g?: FacadeMetrics }} FacadeSpec
+ */
+/**
+ * The rows of a facade over a footprint, in world px from its top: the roof deck `[0, cornice)`, the cornice `[cornice, cornice + CORNICE)`, the upper storeys
+ * (`storeys`, the top of each, from the lowest up) and the ground storey `[ground, 464)`; `doorX` is the door's left edge.
+ * @typedef {{ w: number, n: number, deck: number, cornice: number, storeys: number[], ground: number, doorX: number, doorY: number, bays: number }} FacadeMetrics
+ */
 /** @typedef {{ name: string, wall: [string, string, string, string], pattern: 'brick' | 'panel' | 'stucco' | 'glass' | 'stone', trim: [string, string], roof: [string, string], accent: [string, string], frame: string }} FacadeStyle */
 
 export const FACADE = Object.freeze({ w: 108, shadow: 4, roof: 15, floor: 14, ground: 24, maxFloors: 4, cols: 4, winX: 12, winPitch: 24, winW: 12, winH: 6 });
@@ -357,4 +366,205 @@ export function paintFacade(m, decor = null) {
     if (m.side === 'back') paintEntranceFromAbove(b, st, on);
     if (decor) decor(b, m);
   });
+}
+
+// ------------------------------------------------------------------ the facade over a footprint (CITY-WORLD, 3.6)
+
+/** The metrics of a facade over a footprint, in world px: the picture is always `w` by 464, the footprint's size (3.6). */
+export const BUILDING = Object.freeze({ h: 464, ground: 112, storey: 84, cornice: 16, bay: 64, winW: 28, winH: 40, doorW: 36, doorH: 40, doorX: 238, maxStoreys: 4 });
+/**
+ * The facade's height (decision A3, CITY-WORLD 3.6): `"full"` is `n = 4` storeys for every building (464 tall, no roof deck), `"storeys"` is `n = floors` (1 to 4)
+ * with the roof deck above. Both are built until the maintainer chooses.
+ * @typedef {'full' | 'storeys'} FacadeHeight
+ */
+/** @type {FacadeHeight} */
+export const FACADE_HEIGHT = 'storeys';
+
+/**
+ * The rows of a facade of `w` px and `floors` floors under a height option.
+ * @param {number} w @param {number} floors @param {FacadeHeight} height @param {number} [entranceX]
+ * @returns {FacadeMetrics}
+ */
+export function facadeMetrics(w, floors, height = FACADE_HEIGHT, entranceX = BUILDING.doorX) {
+  const n = height === 'full' ? BUILDING.maxStoreys : drawnOf(floors);
+  const ground = BUILDING.h - BUILDING.ground;
+  const cornice = ground - n * BUILDING.storey - BUILDING.cornice;
+  const storeys = Array.from({ length: n }, (_, k) => ground - (k + 1) * BUILDING.storey);
+  return { w, n, deck: cornice, cornice, storeys, ground, doorX: entranceX, doorY: BUILDING.h - BUILDING.doorH, bays: Math.floor(w / BUILDING.bay) };
+}
+
+/**
+ * The bays that are lit at night for a building that is not ready: the first `min(bays, 2 * agents)` in the seeded window order (`windowOrder`), sorted. A bay lights
+ * its window on every storey.
+ * @param {number} seed @param {number} bays @param {number} agents
+ * @returns {number[]}
+ */
+export function litBaysOf(seed, bays, agents) {
+  const variant = (seed >>> 0) % FACADE_VARIANTS;
+  return windowOrder(variant, bays).slice(0, Math.max(0, Math.min(bays, 2 * Math.floor(agents)))).sort((a, b) => a - b);
+}
+
+/**
+ * One 28 by 40 window of a bay: a frame, the glass (dark, or warm when lit) with a reflection, a mullion and a sill.
+ * @param {PixelBuf} b @param {FacadeStyle} st @param {number} x @param {number} y @param {boolean} lit @param {number} v
+ */
+function paintBayWindow(b, st, x, y, lit, v) {
+  const glass = st.pattern === 'glass';
+  if (!glass) {
+    b.rect(x - 2, y - 2, BUILDING.winW + 4, BUILDING.winH + 4, st.frame);
+    b.rect(x - 3, y + BUILDING.winH + 2, BUILDING.winW + 6, 3, st.trim[1]);
+    b.rect(x - 3, y + BUILDING.winH + 4, BUILDING.winW + 6, 1, tone(st.trim[0], -0.2));
+  }
+  if (lit) {
+    b.rect(x, y, BUILDING.winW, BUILDING.winH, WARM[2]);
+    b.rect(x, y, BUILDING.winW, 2, WARM[3]);
+    b.rect(x, y + BUILDING.winH - 3, BUILDING.winW, 3, WARM[1]);
+    b.rect(x + 3 + (v % 4) * 2, y + 22, 8, 2, '#5fb8f0');
+  } else {
+    b.rect(x, y, BUILDING.winW, BUILDING.winH, GLASS[1]);
+    b.rect(x, y, BUILDING.winW, 3, GLASS[0]);
+    b.rect(x, y + BUILDING.winH - 3, BUILDING.winW, 3, GLASS[2]);
+    b.rect(x + 3 + (v % 3) * 3, y + 5, 2, 18, GLASS[3]);
+    b.rect(x + 7 + (v % 3) * 3, y + 5, 1, 12, GLASS[3]);
+    if (v === 4) b.rect(x + 3, y, BUILDING.winW - 6, 14, '#c9cfd9');
+  }
+  b.rect(x + BUILDING.winW / 2 - 1, y, 2, BUILDING.winH, glass ? st.frame : tone(st.frame, 0.1));
+  b.rect(x, y + 15, BUILDING.winW, 2, glass ? st.frame : tone(st.frame, 0.1));
+}
+
+/**
+ * The ground storey of a front: the trim band with the sign over the door, a shop window with an awning in every bay that is clear of the door, the door (36 by 40, at
+ * `g.doorX`, on the bottom row), its step and two plant pots.
+ * @param {PixelBuf} b @param {FacadeStyle} st @param {FacadeMetrics} g @param {ReadonlySet<number>} lit
+ */
+function paintGroundStorey(b, st, g, lit) {
+  const y0 = g.ground;
+  const w = g.w;
+  const on = lit.size > 0;
+  b.rect(0, y0, w, BUILDING.ground, st.trim[0]);
+  b.rect(0, y0, w, 2, st.trim[1]);
+  b.rect(0, y0 + 2, w, 2, tone(st.trim[0], -0.2));
+  // the sign over the door: no text, the label names the building
+  b.rect(g.doorX - 22, y0 + 8, 80, 18, OUTLINE);
+  b.rect(g.doorX - 20, y0 + 10, 76, 14, st.accent[0]);
+  b.rect(g.doorX - 20, y0 + 10, 76, 3, st.accent[1]);
+  for (let bay = 0; bay < g.bays; bay++) {
+    const x = bay * BUILDING.bay + 6;
+    if (x + 52 > g.doorX - 14 && x < g.doorX + BUILDING.doorW + 14) continue;
+    const vy = y0 + 44;
+    b.rect(x - 2, vy - 2, 56, 52, OUTLINE);
+    if (lit.has(bay)) {
+      b.rect(x, vy, 52, 48, WARM[2]);
+      b.rect(x, vy, 52, 3, WARM[3]);
+      b.rect(x, vy + 45, 52, 3, WARM[1]);
+    } else {
+      b.rect(x, vy, 52, 48, GLASS[1]);
+      b.rect(x, vy, 52, 3, GLASS[0]);
+      for (let xx = x + 8; xx < x + 52; xx += 26) b.rect(xx, vy + 4, 2, 40, GLASS[2]);
+    }
+    b.rect(x + 25, vy, 2, 48, st.frame === '#e8eef4' ? '#cdd8e2' : OUTLINE);
+    b.rect(x - 2, vy - 14, 56, 11, st.accent[0]);
+    for (let xx = x; xx < x + 52; xx += 8) b.rect(xx, vy - 14, 4, 11, st.accent[1]);
+    b.rect(x - 3, vy + 50, 58, 2, '#c9cdd3');
+  }
+  // the door, two leaves in an outline, with its step
+  b.rect(g.doorX, g.doorY, BUILDING.doorW, BUILDING.doorH, OUTLINE);
+  for (const dx of [2, 19]) {
+    b.rect(g.doorX + dx, g.doorY + 3, 15, BUILDING.doorH - 3, on ? '#f6dd9a' : GLASS[1]);
+    b.rect(g.doorX + dx, g.doorY + 3, 15, 2, on ? WARM[3] : GLASS[0]);
+    b.rect(g.doorX + dx + 2, g.doorY + 7, 2, BUILDING.doorH - 12, on ? '#fff6dc' : GLASS[3]);
+  }
+  b.rect(g.doorX + 16, g.doorY + 20, 1, 6, '#c9cfd9');
+  b.rect(g.doorX + 19, g.doorY + 20, 1, 6, '#c9cfd9');
+  b.rect(g.doorX - 4, BUILDING.h - 3, BUILDING.doorW + 8, 3, '#c9cdd3');
+  b.rect(0, BUILDING.h - 2, w, 2, tone(st.trim[0], -0.25));
+  for (const x of [g.doorX - 22, g.doorX + BUILDING.doorW + 14]) {
+    b.rect(x, BUILDING.h - 14, 8, 8, '#c97a4a');
+    b.rect(x - 2, BUILDING.h - 24, 12, 10, '#3f8550');
+    b.rect(x, BUILDING.h - 26, 8, 2, '#5aa45d');
+  }
+}
+
+/**
+ * The cornice seen from the front: the roof edge's light, the trim band, its dentils and the shadow it casts on the top storey (three rows of the wall below it).
+ * @param {PixelBuf} b @param {FacadeStyle} st @param {number} y @param {number} w
+ */
+function paintCornice(b, st, y, w) {
+  b.rect(0, y, w, 2, st.trim[1]);
+  b.rect(0, y + 2, w, 11, st.trim[0]);
+  for (let x = 4; x < w - 4; x += 8) b.rect(x, y + 10, 4, 3, tone(st.trim[0], -0.15));
+  b.rect(0, y + 13, w, 1, tone(st.trim[0], -0.3));
+  b.rect(0, y + 14, w, 2, tone(st.trim[0], -0.45));
+  b.rect(0, y + 16, w, 3, 'rgba(28,36,52,0.35)');
+}
+
+/**
+ * The roof deck, the flat roof seen from above (under `"storeys"` only): a dark parapet line, the membrane with its gravel and a few seeded roof units.
+ * @param {PixelBuf} b @param {FacadeStyle} st @param {number} w @param {number} deck @param {() => number} rng
+ */
+function paintDeck(b, st, w, deck, rng) {
+  b.rect(0, 0, w, deck, OUTLINE);
+  b.rect(2, 2, w - 4, deck - 2, st.roof[1]);
+  b.rect(4, 4, w - 8, deck - 4, st.roof[0]);
+  for (let i = 0; i < (w * deck) / 60; i++) {
+    const x = 4 + Math.floor(rng() * (w - 8));
+    const y = 4 + Math.floor(rng() * (deck - 4));
+    b.rect(x, y, 2, 2, rng() < 0.5 ? st.roof[1] : tone(st.roof[0], -0.12));
+  }
+  if (deck < 40) return;
+  const units = Math.max(2, Math.round(w / 200));
+  for (let k = 0; k < units; k++) {
+    const x = 16 + Math.floor(((k + 0.2 + rng() * 0.6) / units) * (w - 80));
+    const y = 12 + Math.floor(rng() * Math.max(1, deck - 52));
+    const r = rng();
+    if (r < 0.4) {
+      b.rect(x, y, 28, 24, OUTLINE);
+      b.rect(x + 2, y + 2, 24, 20, '#9aa6b4');
+      b.rect(x + 2, y + 2, 24, 3, '#c3ccd6');
+    } else if (r < 0.75) {
+      b.rect(x, y + 6, 36, 20, OUTLINE);
+      b.rect(x + 2, y + 8, 32, 16, '#d4dae1');
+      b.rect(x + 12, y + 12, 12, 8, '#8b95a3');
+    } else {
+      b.rect(x, y + 6, 40, 20, OUTLINE);
+      b.rect(x + 2, y + 8, 36, 16, '#3c5f84');
+      b.rect(x + 2, y + 8, 36, 3, '#c8e2f4');
+      b.rect(x + 18, y + 8, 2, 16, OUTLINE);
+    }
+  }
+}
+
+/**
+ * The picture of a building's facade over its footprint, `w · m` by `464 · m`: painted at 1:1 and halved down to the mip `m` (CITY-WORLD, 3.6, R3-M4). The look
+ * follows the seed as `facadeSpec` does; the ground storey is 112 rows with the door at `entranceX`, then `n` storeys of 84 rows with a window in each 64 px bay, a
+ * cornice of 16 rows and the roof deck (under `"storeys"`, the rows that are left); `lit` is the list of bays that are lit (every storey's window of the bay), and
+ * `dress` is the city dress whose facade hook is drawn last.
+ * @param {{ w: number, seed: number, floors: number, lit?: readonly number[], entranceX?: number, m?: number, dress?: import('./dresses.js').CityDress | null }} spec
+ * @param {FacadeHeight} [height]
+ * @returns {PixelBuf}
+ */
+export function paintBuildingFacade(spec, height = FACADE_HEIGHT) {
+  const w = spec.w;
+  const g = facadeMetrics(w, spec.floors, height, spec.entranceX ?? BUILDING.doorX);
+  const variant = (spec.seed >>> 0) % FACADE_VARIANTS;
+  const st = FACADE_STYLES[variant % FACADE_STYLES.length];
+  const lit = new Set(spec.lit || []);
+  const rng = mulberry32(((variant + 1) * 0x9e3779b1) >>> 0);
+  const full = new PixelBuf(w, BUILDING.h);
+  const top = g.cornice + BUILDING.cornice;
+  paintWall(full, st, 0, top, w, g.ground - top, rng);
+  full.rect(0, top, 4, g.ground - top, st.trim[0]);
+  full.rect(w - 4, top, 4, g.ground - top, st.trim[0]);
+  full.rect(0, top, 1, g.ground - top, st.trim[1]);
+  g.storeys.forEach((y, k) => {
+    full.rect(0, y + BUILDING.storey - 4, w, 1, tone(st.wall[0], -0.12));
+    full.rect(0, y + BUILDING.storey - 3, w, 3, st.pattern === 'glass' ? st.trim[0] : tone(st.wall[0], -0.06));
+    for (let bay = 0; bay < g.bays; bay++) paintBayWindow(full, st, bay * BUILDING.bay + 18, y + 20, lit.has(bay), (variant * 31 + bay + k * 5) % 7);
+  });
+  paintGroundStorey(full, st, g, lit);
+  paintCornice(full, st, g.cornice, w);
+  if (g.deck > 0) paintDeck(full, st, w, g.deck, rng);
+  const decor = spec.dress && spec.dress.facade;
+  if (decor) decor(full, { side: 'front', variant, style: variant % FACADE_STYLES.length, drawn: g.n, height: BUILDING.h, litLevel: lit.size ? 8 : 0, lit: [...lit], w, g });
+  return spriteMip(full, spec.m ?? 1);
 }

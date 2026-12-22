@@ -5,6 +5,19 @@
 import { h } from "../js/dom.js";
 import { artCanvas, figureCanvas, keyFrames } from "../js/blocks/pixel-art.js";
 import { cityPainter } from "../js/app/city-art.js";
+import { cityDecor, cityPlan, LOT } from "../js/office/city/plan.js";
+import { SIZES } from "../js/office/city/sizes.js";
+import { FACADE_HEIGHT, litBaysOf, paintBuildingFacade } from "../js/office/art/city/facade.js";
+import { CITY_DRESSES } from "../js/office/art/city/dresses.js";
+import { TILE_PX, decorPiece, paintCityLow, paintGroundTile } from "../js/office/art/city/ground.js";
+import { fountainPicture } from "../js/office/art/city/plaza.js";
+import { mipChain } from "../js/office/art/city/mip.js";
+import * as STREET from "../js/office/art/city/street.js";
+import { PixelBuf } from "../js/office/art/core/pixbuf.js";
+import { renderCharacter } from "../js/office/art/character/render.js";
+import { hash32 } from "../js/office/art/core/rng.js";
+import { flowerBed, hedge as kitHedge, lamp as kitLamp, pine as kitPine, roundTree as kitTree } from "../js/office/art/decor/kit.js";
+import * as OUTDOOR from "../js/office/art/decor/outdoor.js";
 import { createFigure } from "../js/blocks/world-figure.js";
 import { buildingLabel, heldBubble, nameLabel, roomTab, stepBubble } from "../js/blocks/world-labels.js";
 import { WORLD_WORDS, boardHint, brackets, emptyCard, marker, missingArt, placeAt, worldHint } from "../js/blocks/world-marks.js";
@@ -367,3 +380,159 @@ export function ub11(col) {
   parts(col);
   states(col);
 }
+
+// --- UB-32: the city world's art (CITY-WORLD, CW2a): the gallery stop ---------------------------------------------------------------
+// The street pieces at their natural sizes beside the kit's, the facade over a footprint in both of its height options, the garden lots, the plaza and the
+// fountain, a ground tile, the mip chain and the dress's pieces. Every picture is painted by the art's own code once and shared by both columns.
+
+const kept = new Map();
+function once(key, make) {
+  if (!kept.has(key)) kept.set(key, make());
+  return kept.get(key);
+}
+
+const CITY_PROJECTS = [{ id: "northwind-site", cols: 5 }, { id: "harbor-app", cols: 3 }, { id: "atlas-docs", cols: 8 }];
+const seedOf = (id) => hash32(id);
+
+/** One picture with its caption, at a scale of the page's art (1 to 6, or 0.5). */
+function pic(buf, scale, caption) {
+  return h("figure", { class: "wb-gal-pic" }, artCanvas(buf, scale), h("p", { text: caption }));
+}
+
+function pics(...figs) {
+  return h("div", { class: "wb-gal-pics" }, ...figs);
+}
+
+/** A facade of `cols` columns of 256 px in a height option, with half of its bays lit when `night`. */
+function facadeOf(cols, floors, height, m = 1, night = false) {
+  const w = cols * 256;
+  const bays = w / 64;
+  return once(`facade|${cols}|${floors}|${height}|${m}|${night}`, () => paintBuildingFacade({ w, seed: seedOf("northwind-site"), floors, lit: night ? litBaysOf(seedOf("northwind-site"), bays, bays / 2) : [], m }, height));
+}
+
+const TAG = (height, floors) => (height === "full" ? "full: 4 storeys, no roof deck" : `storeys: ${floors} floor${floors === 1 ? "" : "s"}, the deck above`);
+
+function facadeSideBySide(col) {
+  col.append(cell("ub-32/facade-side-by-side", `A3 · the facade's height, both options side by side at 5 columns (1280 by 464 art px, shown at half size): "full" is 4 storeys for every building and no roof deck; "storeys" is the project's floors with the roof deck above. A one-floor building shows the most deck. The code constant FACADE_HEIGHT is "${FACADE_HEIGHT}" until the answer.`,
+    pics(pic(facadeOf(5, 2, "full"), 0.5, TAG("full", 4)), pic(facadeOf(5, 1, "storeys"), 0.5, TAG("storeys", 1)), pic(facadeOf(5, 2, "storeys"), 0.5, TAG("storeys", 2)))));
+}
+
+function facadeOptions(col) {
+  const rows = (cols, scale, label) => pics(pic(facadeOf(cols, 4, "full"), scale, `${label} · ${TAG("full", 4)}`), ...[1, 2, 3, 4].map((f) => pic(facadeOf(cols, f, "storeys"), scale, `${label} · ${TAG("storeys", f)}`)));
+  col.append(
+    cell("ub-32/facade-3-columns", "3 columns (768 by 464 art px, at 1:1): full, then storeys with 1 to 4 floors", rows(3, 1, "3 columns")),
+    cell("ub-32/facade-5-columns", "5 columns (1280 by 464, shown at half size): full, then storeys with 1 to 4 floors", rows(5, 0.5, "5 columns")),
+    cell("ub-32/facade-8-and-13", "8 columns (2048 by 464) and 13 columns (3328 by 464), shown at half size: full and storeys with 2 floors", pics(
+      pic(facadeOf(8, 2, "full"), 0.5, "8 columns · full"), pic(facadeOf(8, 2, "storeys"), 0.5, "8 columns · storeys, 2 floors"),
+      pic(facadeOf(13, 2, "full"), 0.5, "13 columns · full"), pic(facadeOf(13, 2, "storeys"), 0.5, "13 columns · storeys, 2 floors"))),
+  );
+}
+
+function facadeMips(col) {
+  const strip = (height, floors, night) => pics(
+    pic(facadeOf(5, floors, height, 1, night), 0.5, "1:1 (shown at half size)"),
+    ...[1 / 2, 1 / 4, 1 / 8, 1 / 16].map((m) => pic(facadeOf(5, floors, height, m, night), 1, `${m === 0.5 ? "1/2" : `1/${1 / m}`} · ${facadeOf(5, floors, height, m, night).w} by ${facadeOf(5, floors, height, m, night).h} px, at its own size`)));
+  col.append(
+    cell("ub-32/facade-mips-day", "The facade at each level, by day (the mip each city level shows at 100 percent browser zoom on an ordinary screen): full, then storeys with 2 floors", h("div", { class: "wb-gal-pics-col" }, strip("full", 4, false), strip("storeys", 2, false))),
+    cell("ub-32/facade-mips-night", "The same at night with half of the bays lit (every storey's window of a lit bay is warm)", h("div", { class: "wb-gal-pics-col" }, strip("full", 4, true), strip("storeys", 2, true))),
+  );
+}
+
+function decorSizes(col) {
+  const figureBuf = figureBufOf();
+  const row = (name) => `${SIZES[name].w} by ${SIZES[name].h}`;
+  const pair = (kitBuf, kitName, newBuf, newName, label) => [pic(kitBuf, 2, `${label}, the kit: ${kitName}`), pic(newBuf, 2, `${label}, drawn new: ${newName} (the row of the size table)`)];
+  col.append(
+    cell("ub-32/decor-sizes", "The decor beside a person (24 by 37, at 2x): Habblaud's kit pieces and the new street pieces at the natural sizes the maintainer chose (lamp 2.2, round tree 3.0, pine 3.2 figures, the hedge at the waist); each caption names its size row",
+      pics(pic(figureBuf, 2, "a person · 24 by 37"),
+        ...pair(kitLamp(), "10 by 36", STREET.lamp(), row("lamp"), "street lamp"),
+        ...pair(kitTree(), "36 by 48", STREET.tree(), row("tree"), "round tree"),
+        ...pair(kitPine(), "28 by 48", STREET.pine(), row("pine"), "pine"),
+        ...pair(kitHedge(), "34 by 16", STREET.hedge(), row("hedge"), "hedge"))),
+    cell("ub-32/bench-and-person", "The bench (26 by 14, the source's own size) next to a person, at 4x: a bench is 0.6 of a figure's height, and a person sits on its seat at the same scale as the flower bed, the sign and the bush beside it",
+      pics(pic(figureBuf, 4, "a person · 24 by 37"), pic(STREET.bench(), 4, `bench · ${row("bench")}`), pic(flowerBed(), 4, `flower bed · ${row("flowers")}`), pic(decorPiece("sign", null, null, 1), 4, `entrance sign · ${row("sign")}`), pic(decorPiece("bush", null, null, 1), 4, `bush · ${row("bush")}`))),
+  );
+}
+
+function figureBufOf() {
+  return once("figure", () => renderCharacter({ appearance: LOOKS.ada, dir: "down", pose: "stand", frame: 0 }).buf);
+}
+
+function cityOf() {
+  return once("city", () => {
+    const plan = cityPlan(CITY_PROJECTS);
+    return { plan, decor: cityDecor(plan, null) };
+  });
+}
+
+/** The ground of one lot at 1:1, from its tiles, or at a mip from the low painter. */
+function lotPicture(lot, m) {
+  const { plan, decor } = cityOf();
+  return once(`lot|${lot.x}|${lot.y}|${m}`, () => {
+    if (m !== 1) return paintCityLow(plan, decor, null, m, { x: lot.x, y: lot.y, w: LOT.w, h: LOT.h });
+    const out = new PixelBuf(LOT.w, LOT.h);
+    for (let ty = Math.floor(lot.y / TILE_PX); ty <= Math.floor((lot.y + LOT.h - 1) / TILE_PX); ty++) {
+      for (let tx = Math.floor(lot.x / TILE_PX); tx <= Math.floor((lot.x + LOT.w - 1) / TILE_PX); tx++) out.draw(paintGroundTile({ tx, ty, plan, decor, art: null }), tx * TILE_PX - lot.x, ty * TILE_PX - lot.y);
+    }
+    return out;
+  });
+}
+
+function gardens(col) {
+  const { plan } = cityOf();
+  const lots = plan.lots.filter((l) => l.garden).slice(0, 3);
+  col.append(
+    cell("ub-32/garden-lots", "Whole garden lots (1152 by 592 art px, three lot seeds): each lot is 15 cells of 14 by 12 tiles with its own kind (park, pond, orchard, cafe), gates only where a cell touches a sidewalk (north on the top row, south on the bottom row, none in the middle), and round trees and pines only on the interior cell corners; at 1:1 and at 1/4 (the low painter, shown at its own size beside)",
+      h("div", { class: "wb-gal-pics-col" }, ...lots.map((lot, i) => pics(pic(lotPicture(lot, 1), 1, `lot seed ${i + 1} at 1:1`), pic(lotPicture(lot, 1 / 4), 1, "1/4"))))),
+  );
+}
+
+function plazaAndGround(col) {
+  const { plan } = cityOf();
+  const plaza = plan.lots.find((l) => l.plaza);
+  const blk = plan.blocks[0];
+  const tx = Math.floor((blk.x + blk.w + 16) / TILE_PX);
+  const ty = Math.floor((blk.y + blk.h + 16) / TILE_PX);
+  const { decor } = cityOf();
+  col.append(
+    cell("ub-32/plaza-and-fountain", "The plaza lot (stone paving, the marble ring, the lawn beds, benches and lamps) with the fountain, at 1:1 and at 1/4, and the fountain alone at 3x (one still frame of the water)",
+      pics(pic(lotPicture(plaza, 1), 1, "the plaza lot at 1:1"), pic(lotPicture(plaza, 1 / 4), 1, "1/4"), pic(fountainPicture(), 3, `fountain · ${SIZES.fountain.w} by ${SIZES.fountain.h}`))),
+    cell("ub-32/ground-tile", "A ground tile (512 by 512): the corner where a block's south street meets the street to its east: the road with its middle dashes and a crossing, the sidewalk with its kerb, the walled lawn and its decor",
+      pics(pic(once(`tile|${tx}|${ty}`, () => paintGroundTile({ tx, ty, plan, decor, art: null })), 1, `tile ${tx}, ${ty}`))),
+  );
+}
+
+function chains(col) {
+  const strip = (label, buf) => pics(...mipChain(buf).map(({ m, buf: b }) => pic(b, m === 1 ? 1 : 2, `${label} · ${m === 1 ? "1" : `1/${1 / m}`} · ${b.w} by ${b.h}${m === 1 ? "" : ", shown at 2x"}`)));
+  col.append(cell("ub-32/mip-chain", "The mip chain (1, 1/2, 1/4, 1/8, 1/16: each a 2 by 2 average of the one before, premultiplied by the alpha): a round tree, a pine and a 3-column facade", h("div", { class: "wb-gal-pics-col" },
+    strip("round tree", STREET.tree()), strip("pine", STREET.pine()), strip("facade, 3 columns", facadeOf(3, 2, "storeys")))));
+}
+
+const DRESS_ROWS = [["lamp", "christmas"], ["lamp", "halloween"], ["sign", "christmas"], ["lantern", null], ["snowman", null], ["bonfire", null], ["towel", null], ["sunflower", null], ["patioLine", null]];
+
+function dresses(col) {
+  const art = { snowBanks: true, lawn: "snow" };
+  col.append(
+    cell("ub-32/dress-pieces", "The dressed pieces and the dress items the size table lists, at 2x, each with its row: the Christmas and Halloween lamps drawn new at the lamp's height, the Christmas sign, the Halloween path lantern, the snowman, the June bonfire, the summer towel and sunflower, the June patio line (the east hooks stand only beside a patio)",
+      pics(...DRESS_ROWS.map(([kind, variant]) => pic(decorPiece(kind, variant, null, 1), 2, `${kind}${variant ? `:${variant}` : ""} · ${SIZES[variant ? `${kind}:${variant}` : kind].w} by ${SIZES[variant ? `${kind}:${variant}` : kind].h}`)),
+        pic(decorPiece("tree", null, art, 3), 1, "a tree in snow, with its lights"), pic(OUTDOOR.treeIn("snow"), 2, "the kit's snow tree, 36 by 48 (for the size)"))),
+    cell("ub-32/dress-facades", "The facade of a 3-column building in each of the eight dresses of the calendar: the hooks dress a facade of any width, at half size",
+      pics(...Object.keys(CITY_DRESSES).map((id) => pic(once(`dress|${id}`, () => paintBuildingFacade({ w: 768, seed: seedOf("harbor-app"), floors: 2, lit: [], dress: CITY_DRESSES[id] }, "storeys")), 0.5, id)))),
+  );
+}
+
+/** The gallery's block of the city world's art (the gallery stop of CITY-WORLD's CW2a). */
+export const CITY_WORLD_ART_BLOCK = {
+  id: "ub-32",
+  title: "UB-32 · City world art",
+  draw(col) {
+    facadeSideBySide(col);
+    facadeOptions(col);
+    facadeMips(col);
+    decorSizes(col);
+    gardens(col);
+    plazaAndGround(col);
+    chains(col);
+    dresses(col);
+  },
+};
