@@ -1311,30 +1311,68 @@ def resume_plan(out: str, arms_: list, tasks: list, runs: int, max_infra: int) -
     return jobs, spent, exhausted
 
 
+FROZEN = ("compile.py", "preset_fixes.json", "RULE.md")       # beside the files under tasks/: what the measurement depends on
+
+
+def _git_bytes(*args) -> subprocess.CompletedProcess:
+    return subprocess.run(["git", "-C", ROOT, *args], capture_output=True, env=safe_env())
+
+
+def frozen_files_match(old: str) -> bool:
+    """True when the old commit exists in this clone and every frozen file and every file under tasks/ is byte-identical between
+    it and the working tree (the same set of task files, too)."""
+    if not re.fullmatch(r"[0-9a-f]{7,64}", str(old)) or _git_bytes("cat-file", "-e", old + "^{commit}").returncode != 0:
+        return False
+    rel = os.path.relpath(HERE, ROOT).replace(os.sep, "/")
+    now = {n: os.path.join(HERE, n) for n in FROZEN}
+    for dirpath, _, names in os.walk(os.path.join(HERE, "tasks")):
+        for n in names:
+            full = os.path.join(dirpath, n)
+            now[os.path.relpath(full, HERE).replace(os.sep, "/")] = full
+    listed = _git_bytes("ls-tree", "-r", "--name-only", old, "--", rel + "/tasks")
+    if listed.returncode != 0:
+        return False
+    before = {os.path.relpath(x, rel).replace(os.sep, "/") for x in listed.stdout.decode().split("\n") if x} | set(FROZEN)
+    if before != set(now):
+        return False
+    for name, full in now.items():
+        shown = _git_bytes("show", "%s:%s/%s" % (old, rel, name))
+        if shown.returncode != 0 or not os.path.isfile(full):
+            return False
+        with open(full, "rb") as f:
+            if f.read() != shown.stdout:
+                return False
+    return True
+
+
 def resume_check(out: str, args, stub: bool) -> None:
-    """Refuse (Refusal) unless the out folder was made by this checkout's commit, this model and these arms."""
+    """Refuse (Refusal) unless the out folder was made by this model, these arms and this stub mode, on this commit or on another
+    one whose frozen files and task files are byte-identical to this checkout's."""
     facts = run_facts()
     path = os.path.join(out, META)
+    commits, models, stubs, arms_found = set(), set(), set(), set()
+    exact_arms = None
     if os.path.isfile(path):
         meta = read_json(path)
-        arms_ok = set(meta.get("arms") or []) == set(args.arms)
-        made = (meta.get("commit"), meta.get("model"), sorted(meta.get("arms") or []), bool(meta.get("stub")))
-    else:
-        found = []          # a folder with no drive.json (an earlier driver): what its lines say
-        folder = os.path.join(out, "lines")
-        for name in sorted(os.listdir(folder)) if os.path.isdir(folder) else []:
-            found.append(read_json(os.path.join(folder, name)))
-        if not found:
-            raise Refusal("--resume: the out folder has no drive.json and no result line, so nothing says what made it")
-        commits, models = {x["commit"] for x in found}, {x["model"] for x in found}
-        stubs, arms_found = {bool(x["stub"]) for x in found}, sorted({x["arm"] for x in found})
-        arms_ok = set(arms_found) <= set(args.arms)
-        made = (commits.pop() if len(commits) == 1 else "several", models.pop() if len(models) == 1 else "several",
-                arms_found, stubs.pop() if len(stubs) == 1 else "several")
-    if made[0] != facts["commit"] or made[1] != MODEL or made[3] != bool(stub) or not arms_ok:
-        raise Refusal("--resume: the out folder was made on commit %s, model %s, arms %s, stub %s; this run is commit %s, model %s, "
-                      "arms %s, stub %s" % (made[0], made[1], ",".join(made[2]), made[3], facts["commit"], MODEL,
-                                            ",".join(sorted(args.arms)), bool(stub)))
+        commits.add(meta.get("commit")), models.add(meta.get("model")), stubs.add(bool(meta.get("stub")))
+        exact_arms = set(meta.get("arms") or [])
+    folder = os.path.join(out, "lines")
+    for name in sorted(os.listdir(folder)) if os.path.isdir(folder) else []:      # a line carries its own commit
+        x = read_json(os.path.join(folder, name))
+        commits.add(x["commit"]), models.add(x["model"]), stubs.add(bool(x["stub"])), arms_found.add(x["arm"])
+    if not commits:
+        raise Refusal("--resume: the out folder has no drive.json and no result line, so nothing says what made it")
+    arms_ok = exact_arms == set(args.arms) if exact_arms is not None else arms_found <= set(args.arms)
+    if models != {MODEL} or stubs != {bool(stub)} or not arms_ok:
+        raise Refusal("--resume: the out folder was made on model %s, arms %s, stub %s; this run is model %s, arms %s, stub %s" % (
+            ",".join(sorted(map(str, models))), ",".join(sorted(exact_arms if exact_arms is not None else arms_found)),
+            ",".join(sorted(map(str, stubs))), MODEL, ",".join(sorted(args.arms)), bool(stub)))
+    for old in sorted(c for c in commits if c != facts["commit"]):
+        if not frozen_files_match(old):
+            raise Refusal("--resume: the out folder holds commit %s, which differs from this checkout's %s and is either not in this "
+                          "clone or has other frozen or task files (compile.py, preset_fixes.json, RULE.md, tasks/)" % (old, facts["commit"]))
+        print("resume: the out folder holds commit %s and this checkout is %s: the frozen files and the task files match"
+              % (old, facts["commit"]))
 
 
 def drive(args, stub: bool) -> int:

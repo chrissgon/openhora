@@ -1159,7 +1159,7 @@ def test_resume_refuses_a_folder_of_another_commit_model_arms_or_stub(pilot, mon
     drive.resume_check(str(out), args_for(out), True)                               # the same: fine
     other = {**FACTS, "commit": "b" * 40}
     monkeypatch.setattr(drive, "run_facts", lambda: dict(other))
-    with pytest.raises(drive.Refusal, match="commit"):
+    with pytest.raises(drive.Refusal, match="commit"):             # a commit this clone does not hold
         drive.resume_check(str(out), args_for(out), True)
     monkeypatch.setattr(drive, "run_facts", lambda: dict(FACTS))
     with pytest.raises(drive.Refusal, match="arms"):
@@ -1182,7 +1182,7 @@ def test_resume_reads_a_folder_with_no_drive_json_from_its_lines(pilot, monkeypa
     with pytest.raises(drive.Refusal, match="arms"):
         drive.resume_check(str(out), args_for(out, arms=("P",)), True)
     make_attempt(str(out), ("B", "T2", 1, 1), {**line, "commit": "c" * 40})
-    with pytest.raises(drive.Refusal, match="several"):
+    with pytest.raises(drive.Refusal, match="commit"):
         drive.resume_check(str(out), args_for(out), True)
 
 
@@ -1213,3 +1213,77 @@ def test_resume_through_main_redoes_only_the_missing_run(pilot, monkeypatch, tmp
     assert drive.main(argv + ["--resume"]) == 0 and calls == []                               # everything counted: nothing is redone
     assert drive.main(["--stub", "--resume", "--one", "B:T1:1:1", "--out", out]) == 2
     assert drive.main(argv[:-1] + [str(tmp_path / "absent"), "--resume"]) == 2
+
+
+def frozen_repo(monkeypatch, tmp_path):
+    """A small checkout of its own, with the frozen files and a task, at one commit; the driver is pointed at it."""
+    repo = tmp_path / "checkout"
+    here = repo / "evals" / "pilots" / "path-b"
+    (here / "tasks" / "T1").mkdir(parents=True)
+    for name in ("compile.py", "preset_fixes.json", "RULE.md"):
+        (here / name).write_text(name + " v1\n", encoding="utf-8")
+    (here / "tasks" / "T1" / "task.json").write_text("{}\n", encoding="utf-8")
+    drive.init_repo(str(repo))
+    monkeypatch.setattr(drive, "ROOT", str(repo))
+    monkeypatch.setattr(drive, "HERE", str(here))
+    return repo, here, drive.git(str(repo), "rev-parse", "HEAD").stdout.strip()
+
+
+def resumable(tmp_path, old_commit):
+    out = tmp_path / "made"
+    out.mkdir()
+    line = {**small("completed"), "arm": "B", "commit": old_commit, "model": drive.MODEL, "stub": True}
+    make_attempt(str(out), ("B", "T1", 1, 1), line)
+    return out
+
+
+def test_resume_across_commits_when_the_frozen_and_task_files_are_identical(monkeypatch, tmp_path, capsys):
+    repo, here, old = frozen_repo(monkeypatch, tmp_path)
+    (repo / "elsewhere.txt").write_text("the fix\n", encoding="utf-8")                  # another file changes: the commit differs
+    drive.git(str(repo), "add", "-A")
+    drive.git(str(repo), "commit", "-q", "-m", "the fix")
+    new = drive.git(str(repo), "rev-parse", "HEAD").stdout.strip()
+    assert new != old
+    monkeypatch.setattr(drive, "run_facts", lambda: {**FACTS, "commit": new})
+    out = resumable(tmp_path, old)
+    drive.resume_check(str(out), args_for(out, arms=("B",)), True)
+    printed = capsys.readouterr().out.strip().splitlines()
+    assert len(printed) == 1 and old in printed[0] and new in printed[0] and "frozen files and the task files match" in printed[0]
+    # the same commit prints nothing
+    monkeypatch.setattr(drive, "run_facts", lambda: {**FACTS, "commit": old})
+    drive.resume_check(str(out), args_for(out, arms=("B",)), True)
+    assert capsys.readouterr().out == ""
+
+
+@pytest.mark.parametrize("change", ["compile.py", "preset_fixes.json", "RULE.md", "tasks/T1/task.json", "tasks/T1/new.json",
+                                    "remove tasks/T1/task.json"])
+def test_resume_refuses_a_changed_frozen_or_task_file(monkeypatch, tmp_path, change):
+    repo, here, old = frozen_repo(monkeypatch, tmp_path)
+    if change.startswith("remove "):
+        (here / change.split()[1]).unlink()
+    else:
+        (here / change).write_text("changed\n", encoding="utf-8")
+    drive.git(str(repo), "add", "-A")
+    drive.git(str(repo), "commit", "-q", "-m", "a change")
+    new = drive.git(str(repo), "rev-parse", "HEAD").stdout.strip()
+    monkeypatch.setattr(drive, "run_facts", lambda: {**FACTS, "commit": new})
+    out = resumable(tmp_path, old)
+    with pytest.raises(drive.Refusal, match="frozen or task files"):
+        drive.resume_check(str(out), args_for(out, arms=("B",)), True)
+
+
+def test_resume_refuses_an_unknown_commit_and_still_needs_model_arms_and_stub(monkeypatch, tmp_path):
+    repo, here, old = frozen_repo(monkeypatch, tmp_path)
+    monkeypatch.setattr(drive, "run_facts", lambda: {**FACTS, "commit": old})
+    out = resumable(tmp_path / "unknown", "d" * 40) if (tmp_path / "unknown").mkdir() is None else None
+    with pytest.raises(drive.Refusal, match="not in this clone"):
+        drive.resume_check(str(out), args_for(out, arms=("B",)), True)
+    good = resumable(tmp_path / "ok", old) if (tmp_path / "ok").mkdir() is None else None
+    drive.resume_check(str(good), args_for(good, arms=("B",)), True)
+    with pytest.raises(drive.Refusal, match="stub"):
+        drive.resume_check(str(good), args_for(good, arms=("B",)), False)
+    with pytest.raises(drive.Refusal, match="arms"):
+        drive.resume_check(str(good), args_for(good, arms=("P",)), True)
+    monkeypatch.setattr(drive, "MODEL", "another-model")
+    with pytest.raises(drive.Refusal, match="model"):
+        drive.resume_check(str(good), args_for(good, arms=("B",)), True)
