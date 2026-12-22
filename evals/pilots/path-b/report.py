@@ -5,9 +5,10 @@ and decide.py only; it reads files and calls no model.
 Usage:
   python3 evals/pilots/path-b/report.py --results <runs.jsonl> [--questions <questions.jsonl>] [--write <report.md>] [--stub]
 
-Only the lines with "counted": true are read. The decision rule is applied when arms B and P each have exactly the 15
-counted lines of tasks T1 to T5 and runs 1 to 3; otherwise the report says why it is not computed. R is shown apart,
-outside the rule. With --write the Markdown goes to the file, without it to the standard output.
+Only the lines with "counted": true are read. The decision rule is applied when arms B and P each have exactly the 3 counted
+lines of every task of round-2/tasks (T1 to T5 and H1 to H4: 27 each) and runs 1 to 3; otherwise the report says why it is not
+computed. Each arm is also shown split into the original tasks (T*) and the held-out ones (H*), with the causes of each.
+R is shown apart, outside the rule. With --write the Markdown goes to the file, without it to the standard output.
 """
 from __future__ import annotations
 
@@ -25,7 +26,8 @@ decide = importlib.util.module_from_spec(_spec)
 sys.modules["pilot_b_decide"] = decide
 _spec.loader.exec_module(decide)
 
-TASKS = ("T1", "T2", "T3", "T4", "T5")
+ROUND_TASKS = os.path.join(HERE, "round-2", "tasks")
+TASKS = tuple(sorted(n for n in os.listdir(ROUND_TASKS) if os.path.isdir(os.path.join(ROUND_TASKS, n)))) if os.path.isdir(ROUND_TASKS) else ()
 RUNS = (1, 2, 3)
 EXPECTED_KEYS = {(t, r) for t in TASKS for r in RUNS}
 KINDS = ("plan", "dependents", "question", "draft", "review_milestone", "review_other", "effect")
@@ -61,6 +63,10 @@ def arm_summary(lines: list) -> dict:
     interruptions = {k: sum((x.get("interruptions") or {}).get(k) or 0 for x in lines) for k in KINDS}
     predicted = [x["predicted_interruptions"] for x in lines if isinstance(x.get("predicted_interruptions"), int)]
     picks = [x["pick"]["accurate"] for x in lines if isinstance(x.get("pick"), dict) and x["pick"].get("accurate") is not None]
+    pick_records = [x["pick"] for x in lines if isinstance(x.get("pick"), dict)]
+    skills_match = [p["skills_match"] for p in pick_records if p.get("skills_match") is not None]
+    repaired = [p["repaired"] for p in pick_records if "repaired" in p]
+    loaded = [x["skills_loaded"] for x in lines if isinstance(x.get("skills_loaded"), list)]
     nodes = {k: sum((x.get("nodes") or {}).get(k) or 0 for x in lines) for k in ("planned", "done", "failed", "blocked", "other")}
     turns = [x["turns"] for x in lines if isinstance(x.get("turns"), int)]
     return {"runs": len(lines), "completed": done, "cost_usd": total, "cost_per_correct": decide.cost_per_correct(total, done),
@@ -69,6 +75,10 @@ def arm_summary(lines: list) -> dict:
             "tokens": tokens, "median_wall_ms": statistics.median(walls) if walls else None,
             "interruptions": interruptions, "predicted_interruptions": sum(predicted) if predicted else None,
             "pick_accurate": (sum(1 for p in picks if p), len(picks)) if picks else None,
+            "skills_match": (sum(1 for m in skills_match if m), len(skills_match)) if skills_match else None,
+            "repaired": (sum(1 for r in repaired if r), len(repaired)) if repaired else None,
+            "loaded_runs": (sum(1 for names in loaded if names), len(loaded)) if loaded else None,
+            "skills_union": sorted({n for names in loaded for n in names}),
             "nodes": nodes, "turns": sum(turns) if turns else None,
             "changeset_blocked": sum(1 for x in lines if x.get("changeset_blocked")),
             "release_started": sum(1 for x in lines if x.get("release_started"))}
@@ -82,11 +92,12 @@ def _counter(c) -> str:
     return ", ".join(f"{k}: {v}" for k, v in sorted(c.items(), key=lambda kv: str(kv[0]))) or "none"
 
 
-def _arm_block(name: str, title: str, s: dict, with_nodes: bool, with_turns: bool) -> list:
-    out = [f"### {title}", "",
+def _arm_block(name: str, title: str, s: dict, with_nodes: bool, with_turns: bool, level: str = "###") -> list:
+    out = [f"{level} {title}", "",
            f"- Counted runs: {s['runs']}; completed: {s['completed']}",
            f"- Outcomes: {_counter(s['outcomes'])}",
            f"- Causes: {_counter(s['causes'])}",
+           f"- unanswered-question: {s['causes'].get('unanswered-question', 0)}",
            f"- Total cost (USD, recomputed from tokens): {_fmt_cost(s['cost_usd'])}; cost per correct result: "
            f"{_fmt_cost(s['cost_per_correct'])}",
            "- Tokens: " + ", ".join(f"{k} {v}" for k, v in s["tokens"].items()),
@@ -97,26 +108,75 @@ def _arm_block(name: str, title: str, s: dict, with_nodes: bool, with_turns: boo
         out.append("- Nodes: " + ", ".join(f"{k} {v}" for k, v in s["nodes"].items()))
         if s["pick_accurate"] is not None:
             out.append(f"- Pick accuracy: {s['pick_accurate'][0]} of {s['pick_accurate'][1]} picks equal the expected targets")
+        if s["skills_match"] is not None:
+            out.append(f"- Skills match: {s['skills_match'][0]} of {s['skills_match'][1]} picks compile to the expected skills, with their counts")
+        if s["repaired"] is not None:
+            out.append(f"- Repaired: {s['repaired'][0]} of {s['repaired'][1]} picks needed the repair pick")
         out.append(f"- Runs with a blocked change set: {s['changeset_blocked']}; runs where a release started more work: "
                    f"{s['release_started']}")
     if with_turns:
+        if s["loaded_runs"] is not None:
+            out.append(f"- Runs that loaded any skill: {s['loaded_runs'][0]} of {s['loaded_runs'][1]}; "
+                       f"skills loaded: {', '.join(s['skills_union']) or 'none'}")
         out.append(f"- Turns used in total: {s['turns']}")
         out.append("- Interruptions by kind: " + ", ".join(f"{k} {v}" for k, v in s["interruptions"].items()))
     return out + [""]
 
 
+def is_held(task: str) -> bool:
+    return str(task).startswith("H")
+
+
 def decision_block(b_lines: list, p_lines: list) -> list:
-    """The rule's answer, or why it is not computed."""
+    """The rule's answer, or why it is not computed. It is computed when each arm has exactly 3 counted lines for every task of
+    round-2/tasks; the held-out tasks (names starting with H) give n_held and the held-out completed counts."""
+    expected = {(t, r) for t in TASKS for r in RUNS}
+    n = len(expected)
     keys = lambda lines: sorted((x["task"], x["run"]) for x in lines)  # noqa: E731
-    whole = lambda lines: len(lines) == 15 and set(keys(lines)) == EXPECTED_KEYS  # noqa: E731
+    whole = lambda lines: n > 0 and len(lines) == n and set(keys(lines)) == expected  # noqa: E731
     if not (whole(b_lines) and whole(p_lines)):
-        return [f"Decision: not computed (B has {len(b_lines)} counted runs, P has {len(p_lines)}; 15 each are needed)", ""]
+        return [f"Decision: not computed (B has {len(b_lines)} counted runs, P has {len(p_lines)}; {n} each are needed)", ""]
     b, p = arm_summary(b_lines), arm_summary(p_lines)
-    got = decide.decide(b["completed"], p["completed"], b["cost_per_correct"], p["cost_per_correct"])
-    return [f"Decision: rule {got['rule']}, answer **{got['answer']}**", "",
+    n_held = sum(len(RUNS) for t in TASKS if is_held(t))
+    held = lambda lines: sum(1 for x in lines if is_held(x["task"]) and x.get("outcome") == "completed")  # noqa: E731
+    b_held, p_held = held(b_lines), held(p_lines)
+    got = decide.decide(b["completed"], p["completed"], b["cost_per_correct"], p["cost_per_correct"], n=n,
+                        b_held=b_held, p_held=p_held, n_held=n_held)
+    out = ["The rule, with its numbers:", ""] + [f"- {line}" for line in decide.rule_lines(n, n_held)] + [""]
+    out += [f"Decision: rule {got['rule']}, answer **{got['answer']}**", "",
             f"- b = {b['completed']}, p = {p['completed']}, cb = {_fmt_cost(decide.rounded(b['cost_per_correct']))}, "
-            f"cp = {_fmt_cost(decide.rounded(p['cost_per_correct']))} (rounded to 4 decimals before the comparison)",
-            f"- Rule {got['rule']}: {got['text']}", ""]
+            f"cp = {_fmt_cost(decide.rounded(p['cost_per_correct']))} (rounded to 4 decimals before the comparison)"]
+    if decide.HELD_RULES and n_held > 0:
+        out.append(f"- Held-out: b_h = {b_held}, p_h = {p_held} of {n_held} runs each")
+    out += [f"- Rule {got['rule']}: {got['text']}", ""]
+    return out
+
+
+def split_blocks(arm: str, title: str, lines: list, with_nodes: bool, with_turns: bool) -> list:
+    """The arm's two sub-tables (PILOT-R2-SPEC D9): the original tasks (T*) and the held-out ones (H*), each with its completed count,
+    runs, cost, causes and its unanswered questions; then, for B, the hidden presets and shown documents of each task."""
+    out = []
+    for label, test in (("original tasks (T*)", lambda t: not is_held(t)), ("held-out tasks (H*)", is_held)):
+        mine = [x for x in lines if test(x["task"])]
+        s = arm_summary(mine)
+        out += _arm_block(arm, f"{title}: {label}", s, with_nodes, with_turns, level="####")
+    if arm == "B":
+        out += ["#### B: the pick's hidden presets and shown documents, per task", ""]
+        for task in sorted({x["task"] for x in lines}):
+            first = next((x["pick"] for x in lines if x["task"] == task and isinstance(x.get("pick"), dict) and x["pick"].get("hidden")), None)
+            docs = sorted({d for x in lines if x["task"] == task and isinstance(x.get("pick"), dict)
+                           for d in x["pick"].get("documents") or []})
+            hidden = ", ".join(f"{k}: {v}" for k, v in sorted(first["hidden"].items())) if first else "none"
+            out.append(f"- {task}: hidden presets: {hidden}; documents shown: {', '.join(docs) or 'none'}")
+        out.append("")
+    if arm == "P":
+        out += ["#### P: skills loaded, per task", ""]
+        for task in sorted({x["task"] for x in lines}):
+            mine = [x["skills_loaded"] for x in lines if x["task"] == task and isinstance(x.get("skills_loaded"), list)]
+            union = sorted({n for names in mine for n in names})
+            out.append(f"- {task}: {sum(1 for names in mine if names)} of {len(mine)} runs loaded a skill; skills: {', '.join(union) or 'none'}")
+        out.append("")
+    return out
 
 
 def render(lines: list, questions: list = None, stub: bool = False) -> str:
@@ -150,6 +210,7 @@ def render(lines: list, questions: list = None, stub: bool = False) -> str:
     out += ["## The two arms", ""]
     for arm, title in (("B", "B, the compiled process"), ("P", "P, the same skills with the model choosing")):
         out += _arm_block(arm, title, arm_summary(arms[arm]), with_nodes=(arm == "B"), with_turns=(arm == "P"))
+        out += split_blocks(arm, title, arms[arm], with_nodes=(arm == "B"), with_turns=(arm == "P"))
     if arms["R"]:
         out += ["## Outside the rule", "", "R is today's runtime. It is reported and never fed to the rule.", ""]
         out += _arm_block("R", "R, today's runtime", arm_summary(arms["R"]), with_nodes=True, with_turns=False)

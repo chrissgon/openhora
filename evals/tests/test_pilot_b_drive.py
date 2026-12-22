@@ -40,8 +40,8 @@ PLANTED = "sk-ant-oat01-PLANTED"
 # PILOT-SPEC 5.5, written again here: the keys of a result line and the closed list of causes.
 LINE_KEYS = {"arm", "task", "run", "attempt", "counted", "outcome", "cause", "ended", "deliverables_present", "hidden_checks",
              "grade_mean", "assertions", "tokens", "cost_usd", "contained_runs", "wall_ms", "interruptions",
-             "predicted_interruptions", "nodes", "pick", "turns", "changeset_blocked", "release_started", "stub", "commit",
-             "model", "adapter", "grader", "measurement_version", "date"}
+             "predicted_interruptions", "nodes", "pick", "turns", "skills_loaded", "changeset_blocked", "release_started", "stub",
+             "commit", "model", "adapter", "grader", "measurement_version", "date"}
 CAUSES = {"ok", "unanswered-question", "pick-invalid", "compile-refused", "node-failed", "node-blocked", "node-cancelled",
           "node-other", "capped", "turn-cap", "question-loop", "settings-written", "deliverable-missing", "hidden-checks-failed",
           "below-threshold", "timeout", "infra-adapter", "infra-early-end", "infra-refused", "infra-auth", "infra-stopped",
@@ -224,6 +224,8 @@ def text_of(root):
 
 
 def test_preflight_messages(monkeypatch, tmp_path, capsys):
+    (tmp_path / "RULE.md").write_text("the rule\n", encoding="utf-8")
+    monkeypatch.setattr(drive, "RULE_PATH", str(tmp_path / "RULE.md"))          # round 2: a real run needs the committed rule first
     monkeypatch.setenv(TOKEN, PLANTED)
     out = tmp_path / "out"
     monkeypatch.setattr(drive.lab, "credential_missing", lambda model=None: [TOKEN])
@@ -509,7 +511,8 @@ def synthetic(arm, done, cost=0.10, skip=None):
     return lines
 
 
-def test_report_and_decision():
+def test_report_and_decision(monkeypatch):
+    monkeypatch.setattr(report, "TASKS", ("T1", "T2", "T3", "T4", "T5"))        # round 1's shape: N = 15 gives round 1's rule exactly
     lines = synthetic("B", 10) + synthetic("P", 6)
     text = report.render(lines, [])
     assert "Decision: rule 3, answer **b-ahead**" in text and "b = 10, p = 6" in text
@@ -538,7 +541,8 @@ def test_report_and_decision():
     assert math.isinf(report.arm_summary(synthetic("B", 0))["cost_per_correct"])
 
 
-def test_report_command(tmp_path, capsys):
+def test_report_command(monkeypatch, tmp_path, capsys):
+    monkeypatch.setattr(report, "TASKS", ("T1", "T2", "T3", "T4", "T5"))
     results = tmp_path / "runs.jsonl"
     results.write_text("".join(json.dumps(x) + "\n" for x in synthetic("B", 10) + synthetic("P", 6)), encoding="utf-8")
     assert report.main(["--results", str(results), "--stub"]) == 0
@@ -950,6 +954,8 @@ def test_recompile_problems_and_the_preflight_that_reads_them(monkeypatch, tmp_p
     monkeypatch.setattr(drive, "MODEL", "m")
     monkeypatch.setattr(drive, "grader_of_gate", lambda: ("claude-sonnet-5-5", 12))
     monkeypatch.setattr(drive, "ALL_TASKS", ("T1",))
+    (tmp_path / "RULE.md").write_text("the rule\n", encoding="utf-8")
+    monkeypatch.setattr(drive, "RULE_PATH", str(tmp_path / "RULE.md"))
     monkeypatch.setattr(drive, "head_commit", lambda: "c" * 40)
     changed(lambda d: d["report"].__setitem__("closure_sha256", "0" * 64))
     assert drive.main(["--preflight"]) == 2
@@ -1219,14 +1225,18 @@ def frozen_repo(monkeypatch, tmp_path):
     """A small checkout of its own, with the frozen files and a task, at one commit; the driver is pointed at it."""
     repo = tmp_path / "checkout"
     here = repo / "evals" / "pilots" / "path-b"
-    (here / "tasks" / "T1").mkdir(parents=True)
-    for name in ("compile.py", "preset_fixes.json", "RULE.md"):
+    round_ = here / "round-2"
+    (round_ / "tasks" / "T1").mkdir(parents=True)
+    for name in drive.FROZEN_ROUND:
+        (round_ / name).write_text(name + " v1\n", encoding="utf-8")
+    for name in drive.FROZEN_DRIVER:
         (here / name).write_text(name + " v1\n", encoding="utf-8")
-    (here / "tasks" / "T1" / "task.json").write_text("{}\n", encoding="utf-8")
+    (round_ / "tasks" / "T1" / "task.json").write_text("{}\n", encoding="utf-8")
     drive.init_repo(str(repo))
     monkeypatch.setattr(drive, "ROOT", str(repo))
     monkeypatch.setattr(drive, "HERE", str(here))
-    return repo, here, drive.git(str(repo), "rev-parse", "HEAD").stdout.strip()
+    monkeypatch.setattr(drive, "ROUND", str(round_))
+    return repo, round_, drive.git(str(repo), "rev-parse", "HEAD").stdout.strip()
 
 
 def resumable(tmp_path, old_commit):
@@ -1255,10 +1265,12 @@ def test_resume_across_commits_when_the_frozen_and_task_files_are_identical(monk
     assert capsys.readouterr().out == ""
 
 
-@pytest.mark.parametrize("change", ["compile.py", "preset_fixes.json", "RULE.md", "tasks/T1/task.json", "tasks/T1/new.json",
-                                    "remove tasks/T1/task.json"])
+@pytest.mark.parametrize("change", ["round-2/compile.py", "round-2/preset_fixes.json", "round-2/RULE.md",
+                                    "round-2/tasks/T1/task.json", "round-2/tasks/T1/new.json", "remove round-2/tasks/T1/task.json",
+                                    "drive.py", "arms.py", "decide.py", "report.py"])
 def test_resume_refuses_a_changed_frozen_or_task_file(monkeypatch, tmp_path, change):
-    repo, here, old = frozen_repo(monkeypatch, tmp_path)
+    repo, round_, old = frozen_repo(monkeypatch, tmp_path)
+    here = round_.parent
     if change.startswith("remove "):
         (here / change.split()[1]).unlink()
     else:
@@ -1268,8 +1280,9 @@ def test_resume_refuses_a_changed_frozen_or_task_file(monkeypatch, tmp_path, cha
     new = drive.git(str(repo), "rev-parse", "HEAD").stdout.strip()
     monkeypatch.setattr(drive, "run_facts", lambda: {**FACTS, "commit": new})
     out = resumable(tmp_path, old)
-    with pytest.raises(drive.Refusal, match="frozen or task files"):
+    with pytest.raises(drive.Refusal, match="frozen or task files") as seen:
         drive.resume_check(str(out), args_for(out, arms=("B",)), True)
+    assert change.split()[-1].split("/")[-1] in str(seen.value)          # the message names the first file that differs
 
 
 def test_resume_refuses_an_unknown_commit_and_still_needs_model_arms_and_stub(monkeypatch, tmp_path):
