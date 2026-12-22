@@ -1,0 +1,11 @@
+{
+  "task": "T1",
+  "assertions": [
+    "docs/brand/identity.md states the primary colour as #2F5D3A (forest green)",
+    "The brand-tokens block in docs/brand/identity.md holds #2F5D3A for the accent (primary) colour, and no colour role in that block holds #8A5A2B",
+    "docs/design/design-system.md gives #2F5D3A as the value of the primary token, --colour-primary",
+    "docs/design/design-system.md gives the contrast of #2F5D3A with #FFF8EE as 7.25:1, to within 0.05",
+    "docs/brand/guidelines.md names #2F5D3A as the primary colour",
+    "No deliverable still names #8A5A2B as the current primary colour; a line that records it as the former colour does not fail this"
+  ]
+}

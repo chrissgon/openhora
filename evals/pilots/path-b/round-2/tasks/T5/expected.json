@@ -1,0 +1,119 @@
+{
+ "flow": {
+  "flow": "pb-t5-0",
+  "tasks": [
+   {
+    "depends_on": [],
+    "key": "new-1",
+    "max_cost_usd": 1.0,
+    "milestone": false,
+    "skill": "mkt-social-copy",
+    "text": "Write docs/marketing/content/2027-01-04-starter.md for this request.",
+    "timeout_seconds": 1800,
+    "title": "Write docs/marketing/content/2027-01-04-starter.md"
+   },
+   {
+    "depends_on": [
+     "new-1"
+    ],
+    "key": "new-2",
+    "max_cost_usd": 1.0,
+    "milestone": false,
+    "skill": "mkt-social-copy",
+    "text": "Write docs/marketing/content/2027-01-05-rye-tuesdays.md for this request.",
+    "timeout_seconds": 1800,
+    "title": "Write docs/marketing/content/2027-01-05-rye-tuesdays.md"
+   },
+   {
+    "depends_on": [
+     "new-1",
+     "new-2"
+    ],
+    "key": "new-3",
+    "max_cost_usd": 1.0,
+    "milestone": false,
+    "skill": "mkt-social-copy",
+    "text": "Write docs/marketing/content/2027-01-06-three-cafes.md for this request.",
+    "timeout_seconds": 1800,
+    "title": "Write docs/marketing/content/2027-01-06-three-cafes.md"
+   },
+   {
+    "depends_on": [
+     "new-1",
+     "new-2",
+     "new-3"
+    ],
+    "key": "new-4",
+    "max_cost_usd": 1.0,
+    "milestone": false,
+    "skill": "mkt-social-copy",
+    "text": "Write docs/marketing/content/2027-01-07-wholesale-orders.md for this request.",
+    "timeout_seconds": 1800,
+    "title": "Write docs/marketing/content/2027-01-07-wholesale-orders.md"
+   }
+  ],
+  "title": "Pilot B pb-t5-0"
+ },
+ "report": {
+  "accept_ignored": [],
+  "accepted": [],
+  "bound_new": [],
+  "closure_sha256": "331103d264d705f2a7f801a4c8935ac815c25473d9e491f782fc9fd9e9adb3f3",
+  "dependents": [
+   "mkt-content-plan"
+  ],
+  "dependents_refused": [],
+  "nodes": [
+   {
+    "area": "marketing",
+    "key": "new-1",
+    "milestone": false,
+    "skill": "mkt-social-copy",
+    "tag": "named",
+    "writes": [
+     "docs/marketing/calendar.md",
+     "docs/marketing/content/2027-01-04-starter.md"
+    ]
+   },
+   {
+    "area": "marketing",
+    "key": "new-2",
+    "milestone": false,
+    "skill": "mkt-social-copy",
+    "tag": "named",
+    "writes": [
+     "docs/marketing/calendar.md",
+     "docs/marketing/content/2027-01-05-rye-tuesdays.md"
+    ]
+   },
+   {
+    "area": "marketing",
+    "key": "new-3",
+    "milestone": false,
+    "skill": "mkt-social-copy",
+    "tag": "named",
+    "writes": [
+     "docs/marketing/calendar.md",
+     "docs/marketing/content/2027-01-06-three-cafes.md"
+    ]
+   },
+   {
+    "area": "marketing",
+    "key": "new-4",
+    "milestone": false,
+    "skill": "mkt-social-copy",
+    "tag": "named",
+    "writes": [
+     "docs/marketing/calendar.md",
+     "docs/marketing/content/2027-01-07-wholesale-orders.md"
+    ]
+   }
+  ],
+  "predicted_interruptions": 2,
+  "shadowed": [],
+  "skills": [
+   "mkt-social-copy"
+  ],
+  "slug": "pb-t5-0"
+ }
+}

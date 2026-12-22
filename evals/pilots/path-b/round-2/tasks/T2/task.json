@@ -1,0 +1,11 @@
+{
+  "id": "T2",
+  "title": "A Wholesale page on the website",
+  "request": "Add a Wholesale page to the website.",
+  "deliverables": [
+    {"glob": "site/wholesale.html", "min_count": 1, "examples": ["site/wholesale.html"]}
+  ],
+  "grader_files": ["site/index.html", "docs/product/backlog.md"],
+  "hidden": "hidden",
+  "diagnostic": []
+}

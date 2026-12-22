@@ -1,0 +1,48 @@
+:root {
+  --colour-primary: #8A5A2B;
+  --colour-bg: #FFF8EE;
+  --colour-text: #2B2118;
+  --colour-muted: #6B5A48;
+  --colour-on-primary: #FFF8EE;
+  --radius: 8px;
+}
+
+body {
+  margin: 0;
+  background: var(--colour-bg);
+  color: var(--colour-text);
+  font-family: "Source Sans 3", system-ui, sans-serif;
+}
+
+.site-header {
+  background: var(--colour-primary);
+  color: var(--colour-on-primary);
+  padding: 24px;
+}
+
+h1, h2 {
+  font-family: "Fraunces", Georgia, serif;
+}
+
+h2 {
+  color: var(--colour-primary);
+}
+
+main, footer {
+  padding: 0 24px;
+}
+
+footer {
+  color: var(--colour-muted);
+}
+
+.site-nav {
+  display: flex;
+  gap: 16px;
+  padding: 12px 24px;
+  background: var(--colour-bg);
+}
+
+.site-nav a {
+  color: var(--colour-primary);
+}

@@ -1,0 +1,91 @@
+{
+ "flow": {
+  "flow": "pb-t4-0",
+  "tasks": [
+   {
+    "depends_on": [],
+    "key": "market",
+    "max_cost_usd": 1.0,
+    "milestone": false,
+    "skill": "biz-market-analysis",
+    "text": "do the market analysis for this request and write docs/business/market.md, so that we know which offer or segment to pursue first.",
+    "timeout_seconds": 1800,
+    "title": "Market analysis"
+   },
+   {
+    "depends_on": [
+     "market"
+    ],
+    "key": "positioning",
+    "max_cost_usd": 1.0,
+    "milestone": true,
+    "skill": "biz-icp-positioning",
+    "text": "the market analysis is done (docs/business/market.md). Choose who we should sell to first and how we stand out: write the ideal customer profile and the positioning.",
+    "timeout_seconds": 1800,
+    "title": "Ideal customer profile and positioning"
+   },
+   {
+    "depends_on": [
+     "positioning"
+    ],
+    "key": "doc-1",
+    "max_cost_usd": 1.0,
+    "milestone": false,
+    "skill": "brand-strategy",
+    "text": "Write docs/brand/strategy.md for this request.",
+    "timeout_seconds": 1800,
+    "title": "Write docs/brand/strategy.md"
+   }
+  ],
+  "title": "Pilot B pb-t4-0"
+ },
+ "report": {
+  "accept_ignored": [],
+  "accepted": [],
+  "bound_new": [],
+  "closure_sha256": "34a0010683e54c9c344916ff42f883295d47d238cf0b7a74c704013891722ef5",
+  "dependents": [],
+  "dependents_refused": [],
+  "nodes": [
+   {
+    "area": "business",
+    "key": "market",
+    "milestone": false,
+    "skill": "biz-market-analysis",
+    "tag": "preset",
+    "writes": [
+     "docs/business/market.md"
+    ]
+   },
+   {
+    "area": "business",
+    "key": "positioning",
+    "milestone": true,
+    "skill": "biz-icp-positioning",
+    "tag": "preset",
+    "writes": [
+     "docs/business/icp.md",
+     "docs/business/positioning.md"
+    ]
+   },
+   {
+    "area": "brand",
+    "key": "doc-1",
+    "milestone": false,
+    "skill": "brand-strategy",
+    "tag": "named",
+    "writes": [
+     "docs/brand/strategy.md"
+    ]
+   }
+  ],
+  "predicted_interruptions": 2,
+  "shadowed": [],
+  "skills": [
+   "biz-icp-positioning",
+   "biz-market-analysis",
+   "brand-strategy"
+  ],
+  "slug": "pb-t4-0"
+ }
+}

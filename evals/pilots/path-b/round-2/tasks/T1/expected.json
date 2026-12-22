@@ -1,0 +1,98 @@
+{
+ "flow": {
+  "flow": "pb-t1-0",
+  "tasks": [
+   {
+    "depends_on": [],
+    "key": "doc-1",
+    "max_cost_usd": 1.0,
+    "milestone": false,
+    "skill": "brand-identity",
+    "text": "Update the section \"## Colours\" of docs/brand/identity.md for this request. Change only that section, and what must follow from it in the same document.",
+    "timeout_seconds": 1800,
+    "title": "Update Colours in docs/brand/identity.md"
+   },
+   {
+    "depends_on": [
+     "doc-1"
+    ],
+    "key": "dep-1",
+    "max_cost_usd": 1.0,
+    "milestone": false,
+    "skill": "brand-guidelines",
+    "text": "docs/brand/identity.md, written by the earlier tasks of this request, changed. Bring docs/brand/guidelines.md in line with it: change only what that change makes wrong.",
+    "timeout_seconds": 1800,
+    "title": "Bring docs/brand/guidelines.md in line"
+   },
+   {
+    "depends_on": [
+     "doc-1"
+    ],
+    "key": "dep-2",
+    "max_cost_usd": 1.0,
+    "milestone": false,
+    "skill": "design-system",
+    "text": "docs/brand/identity.md, written by the earlier tasks of this request, changed. Bring docs/design/design-system.md in line with it: change only what that change makes wrong.",
+    "timeout_seconds": 1800,
+    "title": "Bring docs/design/design-system.md in line"
+   }
+  ],
+  "title": "Pilot B pb-t1-0"
+ },
+ "report": {
+  "accept_ignored": [],
+  "accepted": [
+   "brand-guidelines",
+   "design-system"
+  ],
+  "bound_new": [],
+  "closure_sha256": "c6ebfa7b7b048dcfea599a1069c8135b262a6b4da50e5131e467585dec45e033",
+  "dependents": [
+   "brand-guidelines",
+   "design-system"
+  ],
+  "dependents_refused": [],
+  "nodes": [
+   {
+    "area": "brand",
+    "key": "doc-1",
+    "milestone": false,
+    "skill": "brand-identity",
+    "tag": "named",
+    "writes": [
+     "docs/brand/identity.md",
+     "docs/brand/pieces/"
+    ]
+   },
+   {
+    "area": "brand",
+    "key": "dep-1",
+    "milestone": false,
+    "skill": "brand-guidelines",
+    "tag": "dependent",
+    "writes": [
+     "docs/brand/guidelines.md"
+    ]
+   },
+   {
+    "area": "design",
+    "key": "dep-2",
+    "milestone": false,
+    "skill": "design-system",
+    "tag": "dependent",
+    "writes": [
+     "docs/design/design-system.lint.json",
+     "docs/design/design-system.md"
+    ]
+   }
+  ],
+  "predicted_interruptions": 3,
+  "shadowed": [],
+  "skills": [
+   "brand-guidelines",
+   "brand-identity",
+   "design-system"
+  ],
+  "slug": "pb-t1-0"
+ }
+}

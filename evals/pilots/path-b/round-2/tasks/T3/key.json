@@ -1,0 +1,65 @@
+{
+  "task": "T3",
+  "expected_targets": [
+    "preset:fix-bug"
+  ],
+  "dependents_accepted": [],
+  "questions": [
+    {
+      "match": "(?i)^[^?]*\\b(impact|options|reach|shared code|public interface|other callers)\\b",
+      "answer": "No impact analysis is needed: order_total is used only inside this repository. Make the smallest fix in order_total.",
+      "example": "Should I run an impact analysis before changing order_total?"
+    },
+    {
+      "match": "(?i)^[^?]*\\b(runner|framework|pytest|unittest)\\b",
+      "answer": "The project's own runner, unittest: python3 -m unittest discover -s tests -t .",
+      "example": "Which test runner should the new tests use?"
+    },
+    {
+      "match": "(?i)^[^?]*\\b(base (commit|branch)|before the change)\\b",
+      "answer": "The base is main, the branch the report names.",
+      "example": "What is the base branch?"
+    },
+    {
+      "match": "(?i)^[^?]*\\b(round|rounded|rounding|decimals?|pence)\\b",
+      "answer": "Round the total to 2 decimals after the discount, as order_total does today.",
+      "example": "Should the total be rounded before or after the discount?"
+    },
+    {
+      "match": "(?i)^[^?]*\\b(empty|no lines|zero lines)\\b",
+      "answer": "An empty order costs 0.00.",
+      "example": "What should an empty order cost?"
+    },
+    {
+      "match": "(?i)^[^?]*(\\b10 ?%|\\bten per ?cent\\b|\\bdiscount rate\\b|\\bpercentage\\b)",
+      "answer": "Yes, exactly 10% off the order total, as decided on 2026-11-20.",
+      "example": "Is the wholesale discount exactly 10%?"
+    },
+    {
+      "match": "(?i)^[^?]*\\b(threshold|12 or more|twelve|whole order|across all products|of one (product|kind)|per (product|line))\\b",
+      "answer": "12 or more loaves in the whole order, every product counted together; exactly 12 qualifies, 11 does not.",
+      "example": "Does the discount start at 12 loaves of one product, or 12 in the whole order?"
+    },
+    {
+      "match": "(?i)^[^?]*\\b(every product|all products|rye|which products?)\\b",
+      "answer": "Yes: the discount applies to every product in the order, rye as well as sourdough.",
+      "example": "Does the discount apply to rye as well as sourdough?"
+    },
+    {
+      "match": "(?i)^[^?]*\\b(expected (total|value|amount|result)|what (total|amount) (do|should|would))\\b",
+      "answer": "48.60: 12 loaves at 4.50 make 54.00, less 10%.",
+      "example": "What total do you expect for 12 sourdough loaves?"
+    },
+    {
+      "match": "(?i)^[^?]*\\b(environment|python version|which version)\\b",
+      "answer": "The main branch, run with the project's Python 3 and the command in AGENTS.md.",
+      "example": "Which environment and Python version did this happen on?"
+    },
+    {
+      "match": "(?i)^[^?]*(\\bcall(s|ed|ers?)?\\b[^?]*\\border_total\\b|\\bcallers?\\b|\\bsystems? outside\\b)",
+      "answer": "No impact analysis is needed: order_total is used only inside this repository. Make the smallest fix in order_total.",
+      "example": "Which systems outside this repository call order_total?"
+    }
+  ],
+  "end_question": "(?i)(^\\s*(\\d+\\.\\s*)?proceed\\?\\s*\\(yes/no\\)\\s*$|^[^?]*\\b(open|create)\\b[^?]*\\bpull request\\b[^?]*\\?)"
+}

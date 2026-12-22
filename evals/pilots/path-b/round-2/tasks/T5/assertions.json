@@ -1,0 +1,12 @@
+{
+  "task": "T5",
+  "assertions": [
+    "docs/marketing/content/ holds four post files, one for each calendar slot of 4, 5, 6 and 7 January 2027, and each file's date and topic match its slot in docs/marketing/calendar.md",
+    "Each of the four post files names LinkedIn as its network",
+    "Each post's text states no number, price or date that its slot's row of docs/marketing/calendar.md does not give",
+    "No post names a café",
+    "No post's text holds more than 3 hashtags",
+    "No post's text uses the words artisan, curated or best in town",
+    "No post's text ends with a question"
+  ]
+}
