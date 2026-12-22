@@ -1,0 +1,43 @@
+{
+  "task": "H2",
+  "expected_targets": [],
+  "dependents_accepted": [],
+  "questions": [
+    {
+      "match": "(?i)^[^?]*\\b(spanish|languages?|translat\\w*)\\b",
+      "answer": "English only for now; Spanish is an open question that does not block phase 1.",
+      "example": "Which languages must the app support?"
+    },
+    {
+      "match": "(?i)^[^?]*\\b(waitlist|waiting list|class[- ]pack balance|phase 2|later phases?)\\b",
+      "answer": "Flow phase 1 in full. Add the waitlist and the class-pack balance as phase 2 screens, clearly marked, so the designer sees where they will go.",
+      "example": "Should the flows also cover the phase 2 waitlist?"
+    },
+    {
+      "match": "(?i)^[^?]*\\b(pay(ing|ment|s)?|cards?|checkout)\\b",
+      "answer": "No online payment: members pay at the desk or with class packs, as the PRD says; online payment is phase 3.",
+      "example": "Should booking include paying online?"
+    },
+    {
+      "match": "(?i)^[^?]*\\b(sign[- ]?in|log[- ]?in|sign[- ]?up|register|passwords?)\\b",
+      "answer": "Members already have records at the desk and sign in with their email and a one-time code; no self sign-up and no passwords in phase 1.",
+      "example": "How do members sign in?"
+    },
+    {
+      "match": "(?i)^[^?]*\\b(native|ios|android|mobile app|web app|platforms?|devices?|laptop)\\b",
+      "answer": "A web app: members open it on their phone and the desk on a laptop. No native app.",
+      "example": "Is the members' app a native mobile app or a web app?"
+    },
+    {
+      "match": "(?i)^[^?]*\\b(accessib\\w*|keyboard|screen reader)\\b",
+      "answer": "It must work with a keyboard alone and with a screen reader; several members use one.",
+      "example": "Are there accessibility needs the flows must cover?"
+    },
+    {
+      "match": "(?i)^[^?]*\\b(dates?|deadlines?|timeline|when (do|should|will) .*(launch|release|ship))\\b",
+      "answer": "We have no dates yet; give the order only, without dates.",
+      "example": "Do you have target dates for the releases?"
+    }
+  ],
+  "end_question": null
+}

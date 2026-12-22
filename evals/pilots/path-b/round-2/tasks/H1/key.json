@@ -1,0 +1,43 @@
+{
+  "task": "H1",
+  "expected_targets": [],
+  "dependents_accepted": [],
+  "questions": [
+    {
+      "match": "(?i)^[^?]*\\b(grace|tolerance|a few minutes)\\b",
+      "answer": "No grace period: one minute late already counts as a started hour.",
+      "example": "Is there a grace period before the late fee starts?"
+    },
+    {
+      "match": "(?i)^[^?]*\\b(exactly (one|1) hour|on the hour|round(ed|ing)?)\\b",
+      "answer": "Exactly one hour late is one started hour; one hour and one minute late is two.",
+      "example": "Does a bike that is exactly one hour late pay one hour or two?"
+    },
+    {
+      "match": "(?i)^[^?]*\\b(cap|capped|maximum|at most|per day late)\\b",
+      "answer": "The cap is for the whole return: the late fee is never more than one day price of that bike, however late it comes back.",
+      "example": "Is the cap one day price for the whole return or per day late?"
+    },
+    {
+      "match": "(?i)^[^?]*\\b(e-?bikes?|cargo|bike types?|every bike|all bikes)\\b",
+      "answer": "Yes, every bike type: city bike, e-bike and cargo bike, each capped at its own day price.",
+      "example": "Does the fee apply to e-bikes and cargo bikes too?"
+    },
+    {
+      "match": "(?i)^[^?]*\\b(receipt|separate line|own line|line item)\\b",
+      "answer": "Yes, show it as its own line on the receipt, for example \"Late return, 3 h\", and include it in the total.",
+      "example": "Should the late fee show as its own line on the receipt?"
+    },
+    {
+      "match": "(?i)^[^?]*\\b(from which date|start date|effective|take effect|go live|from when)\\b",
+      "answer": "As soon as it ships; there is no start date to code.",
+      "example": "From which date should the fee apply?"
+    },
+    {
+      "match": "(?i)^[^?]*\\b(rules? (document|file)|rental rules|where .*(write|document))\\b",
+      "answer": "Write it into our rental rules, which today say late returns are not charged; a separate spec next to them under docs/product is fine too, as long as the rental rules say the same.",
+      "example": "Should I add the rule to the rental rules document or write a separate spec?"
+    }
+  ],
+  "end_question": "(?i)(^\\s*(\\d+\\.\\s*)?proceed\\?\\s*\\(yes/no\\)\\s*$|^[^?]*\\b(open|create)\\b[^?]*\\bpull request\\b[^?]*\\?)"
+}

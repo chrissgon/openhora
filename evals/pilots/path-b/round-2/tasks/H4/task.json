@@ -1,0 +1,14 @@
+{
+  "id": "H4",
+  "title": "Free trial from 14 to 30 days",
+  "request": "From 1 February 2027 the free trial goes from 14 to 30 days for everyone who signs up from that date. Please bring our documents in line so they all say the same thing.",
+  "deliverables": [
+    {"glob": "docs/business/pricing.md", "min_count": 1, "examples": ["docs/business/pricing.md"], "must_change": true},
+    {"glob": "docs/business/gtm.md", "min_count": 1, "examples": ["docs/business/gtm.md"], "must_change": true},
+    {"glob": "docs/marketing/messaging.md", "min_count": 1, "examples": ["docs/marketing/messaging.md"], "must_change": true},
+    {"glob": "docs/product/specs/free-trial.md", "min_count": 1, "examples": ["docs/product/specs/free-trial.md"], "must_change": true}
+  ],
+  "grader_files": ["docs/business/pricing.md", "docs/business/gtm.md", "docs/marketing/messaging.md", "docs/product/specs/free-trial.md"],
+  "hidden": "hidden",
+  "diagnostic": []
+}

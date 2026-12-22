@@ -1,0 +1,43 @@
+{
+  "task": "H3",
+  "expected_targets": [],
+  "dependents_accepted": [],
+  "questions": [
+    {
+      "match": "(?i)^[^?]*\\b(tickets?|issue tracker|issues)\\b",
+      "answer": "No tickets; the backlog file in the repository is enough for now.",
+      "example": "Should I create the tasks as tickets in your issue tracker?"
+    },
+    {
+      "match": "(?i)^[^?]*\\b(driver'?s? app|offline|queue[ds]?|on the (phone|device))\\b",
+      "answer": "The drivers' app is another repository that the other developer changes separately; here, design the API it calls and what the service does with a photo that comes late.",
+      "example": "Is the offline queue in the drivers' app part of this work?"
+    },
+    {
+      "match": "(?i)^[^?]*\\b(delet\\w*|retention|90 days|purge|clean ?up)\\b",
+      "answer": "A daily job that deletes photos older than 90 days, next to the invoice purge job we already run.",
+      "example": "How should photos older than 90 days be deleted?"
+    },
+    {
+      "match": "(?i)^[^?]*\\b(stor(e|ed|age)|bucket|prefix|where .*(kept|saved))\\b",
+      "answer": "Use the object store we already use for invoices, under a new prefix for photos; no new provider.",
+      "example": "Where should the photos be stored?"
+    },
+    {
+      "match": "(?i)^[^?]*\\b(customer service|support (tool|screen)|dispute)\\b",
+      "answer": "Customer service uses the dispatch screen, which reads the delivery record through this service; give it a handler that lists a delivery's photos.",
+      "example": "Where does customer service look at a delivery's record?"
+    },
+    {
+      "match": "(?i)^[^?]*\\b(librar(y|ies)|dependenc(y|ies)|framework|third[- ]party)\\b",
+      "answer": "Stay with the standard library; ask before adding any dependency.",
+      "example": "Can we add a library to check the image files?"
+    },
+    {
+      "match": "(?i)^[^?]*\\b(sizes?|estimates?|sprints?|how many (people|developers)|team)\\b",
+      "answer": "Two developers, no sprints; sizes are fine, but no dates or durations.",
+      "example": "How big is the team, and do you work in sprints?"
+    }
+  ],
+  "end_question": null
+}

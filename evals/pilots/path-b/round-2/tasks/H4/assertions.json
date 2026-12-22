@@ -1,0 +1,11 @@
+{
+  "task": "H4",
+  "assertions": [
+    "The pricing document states a free trial of 30 days for sign-ups from 1 February 2027.",
+    "The go-to-market plan's launch offer and funnel targets speak of a 30-day trial, not a 14-day one, for sign-ups from 1 February 2027.",
+    "The messaging's hero, pricing teaser, FAQ and proof point offer a 30-day trial and no longer offer 14 days to new sign-ups.",
+    "The free-trial specification makes the trial 30 days and moves the reminder email so it still goes out 3 days before the trial ends.",
+    "The trial-to-paid conversion figure of 18% is not presented as measured on 30-day trials.",
+    "No document changes the plan prices of 6 EUR and 10 EUR per user per month or the no-card rule."
+  ]
+}
