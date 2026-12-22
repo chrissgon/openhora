@@ -75,12 +75,15 @@ What a kind module exposes, in two groups:
                                                          the gate reads; `data_dir` is the project's data folder; `now`
                                                          is the operation's clock, ISO-8601 with its offset
 
+The effect document of a GATE kind (the gate path) must hold `payload_file_sha256`, the sha256 of the payload file the skill
+showed at its gate: check_payload_file compares it with the file the run kept, before an approval is recorded (limit L16).
+
 A kind of one path alone has only that path's names. EFFECT_KEYS and RESERVED_FLAGS are the common shape of a
 document a handler hands over and the flags the operation adds and a handler never may.
 
 Public names: recover_payload(reply, tmp_dir, readable), EffectError, KINDS, EFFECT_KEYS, RESERVED_FLAGS,
 module_for(kind), gate_kind(word, requires), policy_kinds(), step_only_words(), write(run_dir, doc), read_document(effect_file, sha256),
-provider_call(provider, args[, run]), approval_row(approval, doc).
+check_payload_file(doc, payload_file), provider_call(provider, args[, run]), approval_row(approval, doc).
 
 Usage (a library): python3 runtime/effects.py --help
 
@@ -88,11 +91,13 @@ Standard library only. Runs on Python 3.9.
 """
 from __future__ import annotations
 
+import errno
 import hashlib
 import importlib
 import json
 import os
 import re
+import stat
 import subprocess
 import sys
 
@@ -169,6 +174,7 @@ RESERVED_FLAGS = ("--confirmed", "--dry-run", "--allow", "--idempotency-key")
 
 EFFECT_FILE = "effect.json"
 PROVIDER_TIMEOUT = 600
+NOT_A_REGULAR_FILE = "the payload file is not a regular file"
 
 
 class EffectError(Exception):
@@ -240,6 +246,35 @@ def read_document(effect_file: str, sha256: str) -> dict:
     if _sha(data) != sha256:
         raise EffectError("deviation", "the effect file is not the one approved: its hash changed")
     return json.loads(data.decode("ascii"))
+
+
+def check_payload_file(doc: dict, payload_file) -> None:
+    """The tie of limit L16 at the approval: the document's payload_file_sha256 is the sha256 of the bytes at payload_file,
+    the payload file the run kept. Returns None when it holds; otherwise, and whenever the two cannot be compared, raises
+    EffectError("deviation"), with no path in its reason. The file is opened once, its last part never through a link, and
+    read from that descriptor; O_NONBLOCK keeps a named pipe from holding the approval."""
+    recorded = doc.get("payload_file_sha256")
+    if not isinstance(recorded, str) or not re.fullmatch(r"[0-9a-f]{64}", recorded):
+        raise EffectError("deviation", "the effect document records no hash of the payload the skill showed")
+    if not payload_file:
+        raise EffectError("deviation", "the pending decision names no payload file")
+    try:
+        descriptor = os.open(payload_file, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        try:
+            if not stat.S_ISREG(os.fstat(descriptor).st_mode):
+                raise EffectError("deviation", NOT_A_REGULAR_FILE)
+            with open(descriptor, "rb", closefd=False) as f:
+                data = f.read()
+        finally:
+            os.close(descriptor)
+    except FileNotFoundError:
+        raise EffectError("deviation", "the payload file is not where the run kept it") from None
+    except (OSError, ValueError) as e:
+        if getattr(e, "errno", None) in (errno.ELOOP, errno.EISDIR, errno.ENXIO):
+            raise EffectError("deviation", NOT_A_REGULAR_FILE) from None
+        raise EffectError("deviation", f"the payload file cannot be read ({type(e).__name__})") from None
+    if _sha(data) != recorded:
+        raise EffectError("deviation", "the payload file is not the one the effect document records: their hashes differ")
 
 
 def provider_call(provider: str, args: list, run=None) -> dict:

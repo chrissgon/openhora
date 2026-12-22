@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
 import subprocess
 from pathlib import Path
@@ -143,6 +144,192 @@ def test_vacuity_a_wrong_document_hash_in_the_decision_fails_the_oracle(tree, mo
     monkeypatch.setattr(effects, "write", planted)
     problems = chain_problems(gate_run(tree))
     assert problems == ["the decision's payload_sha256 is not the sha256 of the effect document's file"]
+
+
+# --- the tie at the approval: the payload file the run kept is the one the document records (APPROVE-DOC-PAYLOAD-TIE) ------------
+
+
+DIFFER = "the payload file is not the one the effect document records: their hashes differ"
+MISSING = "the payload file is not where the run kept it"
+NOT_REGULAR = "the payload file is not a regular file"
+NO_HASH = "the effect document records no hash of the payload the skill showed"
+NO_FILE = "the pending decision names no payload file"
+
+
+def approvals(path: str) -> list:
+    ctx = ops_core.context(path)
+    return ctx["store"].approvals_list(ctx["conn"])
+
+
+def state_text(path: str) -> str:
+    return (Path(path) / "docs" / "workbench" / "state.md").read_text()
+
+
+def refused(tree, case, reason: str, channel: str = "terminal") -> str:
+    """Approve with the decision's own hash and require a refusal that called no provider, added or changed no approval row,
+    wrote nothing to the state file and left the decision open. Returns the message."""
+    path, item = case["path"], case["item"]
+    before = (provider_calls(tree), approvals(path), state_text(path))
+    with pytest.raises(ops.OpsError) as caught:
+        ops.approve(path, item["id"], item["payload_sha256"], channel=channel)
+    message = str(caught.value)
+    assert caught.value.code == 1
+    assert reason in message
+    assert path not in message and str(tree["tree"]) not in message
+    assert (provider_calls(tree), approvals(path), state_text(path)) == before
+    assert ops.pending(path, item["id"])["status"] == "open"
+    return message
+
+
+def plant_reversed_hash(monkeypatch) -> None:
+    real = effect_pull_request.document
+
+    def planted(effect, cfg, request, payload, changeset, task, payload_file_sha256):
+        return real(effect, cfg, request, payload, changeset, task, payload_file_sha256[::-1])
+    monkeypatch.setattr(effect_pull_request, "document", planted)
+
+
+def plant_recorded_hash(monkeypatch, value) -> None:
+    real = effect_pull_request.document
+
+    def planted(effect, cfg, request, payload, changeset, task, payload_file_sha256):
+        made = value(payload_file_sha256) if callable(value) else value
+        return real(effect, cfg, request, payload, changeset, task, made)
+    monkeypatch.setattr(effect_pull_request, "document", planted)
+
+
+def shown_file(case) -> Path:
+    return Path(case["item"]["payload"]["payload_file"])
+
+
+@pytest.mark.parametrize("channel", ["terminal", "page"])
+def test_an_approval_of_a_document_that_records_another_payload_hash_is_refused(tree, monkeypatch, channel):
+    plant_reversed_hash(monkeypatch)
+    message = refused(tree, gate_run(tree), DIFFER, channel=channel)
+    assert "this approval recorded nothing and sent nothing, and the effect stays open" in message
+
+
+def test_vacuity_without_the_payload_file_check_the_planted_hash_is_executed(tree, monkeypatch):
+    plant_reversed_hash(monkeypatch)
+    monkeypatch.setattr(effects, "check_payload_file", lambda doc, payload_file: None)
+    case = gate_run(tree)
+    done = ops.approve(case["path"], case["item"]["id"], case["item"]["payload_sha256"], channel="terminal")
+    assert done["task_state"] == "done" and [c["argv"][0] for c in provider_calls(tree)][-1] == "open-pr"
+
+
+def edit_file(file: Path) -> None:
+    file.write_bytes(file.read_bytes() + b"one more line\n")
+
+
+def remove_file(file: Path) -> None:
+    file.unlink()
+
+
+def move_file(file: Path) -> None:
+    file.rename(file.with_name("payload.moved.md"))
+
+
+def link_to_right_bytes(file: Path) -> None:
+    other = file.with_name("payload.copy.md")
+    file.rename(other)
+    file.symlink_to(other)
+
+
+def dangling_link(file: Path) -> None:
+    file.unlink()
+    file.symlink_to(file.with_name("nothing-here"))
+
+
+def folder_in_place(file: Path) -> None:
+    file.unlink()
+    file.mkdir()
+
+
+def pipe_in_place(file: Path) -> None:
+    file.unlink()
+    os.mkfifo(file)
+
+
+@pytest.mark.parametrize("spoil, reason", [
+    (edit_file, DIFFER), (remove_file, MISSING), (move_file, MISSING), (link_to_right_bytes, NOT_REGULAR),
+    (dangling_link, NOT_REGULAR), (folder_in_place, NOT_REGULAR), (pipe_in_place, NOT_REGULAR),
+], ids=["edited", "missing", "moved", "link", "dangling-link", "folder", "pipe"])
+def test_an_approval_is_refused_when_the_payload_file_is_not_the_one_shown(tree, spoil, reason):
+    case = gate_run(tree)
+    spoil(shown_file(case))
+    refused(tree, case, reason)
+
+
+def test_an_approval_is_refused_when_the_payload_file_cannot_be_read(tree, monkeypatch):
+    case = gate_run(tree)
+    target, real = str(shown_file(case)), os.open
+
+    def denied(path, flags, *args, **kwargs):
+        if os.fspath(path) == target:
+            raise PermissionError(13, "Permission denied", target)
+        return real(path, flags, *args, **kwargs)
+    monkeypatch.setattr(effects.os, "open", denied)
+    refused(tree, case, "the payload file cannot be read (PermissionError)")
+
+
+@pytest.mark.parametrize("recorded", [None, "", 12, str.upper, lambda digest: digest[:63]],
+                         ids=["none", "empty", "number", "upper-case", "63-characters"])
+def test_an_approval_is_refused_when_the_document_records_no_usable_hash(tree, monkeypatch, recorded):
+    plant_recorded_hash(monkeypatch, recorded)
+    refused(tree, gate_run(tree), NO_HASH)
+
+
+@pytest.mark.parametrize("payload_file", [None, ""], ids=["missing", "empty"])
+def test_the_check_refuses_a_decision_that_names_no_payload_file(payload_file):
+    with pytest.raises(effects.EffectError) as caught:
+        effects.check_payload_file({"payload_file_sha256": "a" * 64}, payload_file)
+    assert (caught.value.kind, caught.value.reason) == ("deviation", NO_FILE)
+
+
+@pytest.mark.parametrize("with_payload", [False, True], ids=["document-alone", "document-and-payload-that-agree"])
+def test_an_edited_effect_document_is_refused_before_anything_is_recorded(tree, with_payload):
+    case = gate_run(tree)
+    effect_file = Path(case["item"]["payload"]["effect_file"])
+    doc = json.loads(effect_file.read_text())
+    if with_payload:
+        edit_file(shown_file(case))
+        doc["payload_file_sha256"] = sha(shown_file(case))
+    else:
+        doc["title"] = doc["title"] + " (edited)"
+    effects.write(str(effect_file.parent), doc)
+    refused(tree, case, "its hash changed")
+
+
+def test_a_refused_approval_stays_open_and_the_file_put_back_is_approved(tree):
+    case = gate_run(tree)
+    path, item, file = case["path"], case["item"], shown_file(case)
+    original = file.read_bytes()
+    edit_file(file)
+    refused(tree, case, DIFFER)
+    file.write_bytes(original)
+    done = ops.approve(path, item["id"], item["payload_sha256"], channel="terminal")
+    assert done["task_state"] == "done"
+    assert [r["status"] for r in approvals(path)] == ["executed"]
+
+
+def test_a_retry_after_a_failed_execution_is_refused_when_the_payload_file_changed(tree):
+    case = gate_run(tree)
+    path, item = case["path"], case["item"]
+    answers = tree["tree"] / "providers" / "vcs" / "answers.json"
+    answers.write_text(json.dumps({**json.loads(answers.read_text()), "fail": {"open-pr": [1, "the code host did not answer"]}}))
+    with pytest.raises(ops.OpsError, match="nothing was sent"):
+        ops.approve(path, item["id"], item["payload_sha256"], channel="terminal")
+    assert [r["status"] for r in approvals(path)] == ["pending-execution"]
+    edit_file(shown_file(case))
+    refused(tree, case, DIFFER)
+
+
+def test_a_refused_approval_can_be_answered_and_the_task_runs_again(tree):
+    case = gate_run(tree)
+    edit_file(shown_file(case))
+    refused(tree, case, DIFFER)
+    out = ops.answer(case["path"], case["item"]["id"], "Show the payload again.")
+    assert out["task_state"] == "ready"
 
 
 if __name__ == "__main__":

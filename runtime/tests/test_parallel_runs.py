@@ -10,6 +10,7 @@ Run: uv run --with pytest==9.1.1 pytest runtime/tests/test_parallel_runs.py
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import json
 import os
 import subprocess
@@ -1073,12 +1074,14 @@ def test_the_effect_approval_holds_its_requests_lock_while_it_works_and_lets_go_
             return "stop here"
 
     monkeypatch.setattr(ops.effects, "module_for", lambda word: Kind)
-    path = world["project"] / "effect.json"
-    path.write_text(json.dumps({"effect": "push"}), encoding="ascii")
-    pending = {"id": 5, "task_id": one, "kind": "effect", "status": "open", "payload_sha256": "a" * 64,
-               "payload": {"effect_file": str(path)}}
+    shown = world["project"] / "payload.md"
+    shown.write_text("the payload the skill showed\n", encoding="ascii")
+    path, digest = ops.effects.write(str(world["project"]), {"effect": "push",
+                                                             "payload_file_sha256": hashlib.sha256(shown.read_bytes()).hexdigest()})
+    pending = {"id": 5, "task_id": one, "kind": "effect", "status": "open", "payload_sha256": digest,
+               "payload": {"effect_file": path, "payload_file": str(shown)}}
     with pytest.raises(ops.OpsError, match="stop here"):
-        ops._approve_effect(ops_core.context(world["path"]), pending, "a" * 64)
+        ops._approve_effect(ops_core.context(world["path"]), pending, digest)
     assert seen and all(found == frozenset({request}) for found in seen)
     assert ops_core._effects_running(cfg) == frozenset()
 
