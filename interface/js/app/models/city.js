@@ -142,7 +142,7 @@ export function facadesOf(plan, projects, interiors) {
     const g = facadeMetrics(f.w, floors);
     out[f.id] = {
       seed, floors, agents, w: f.w, bays: g.bays, storeys: g.storeys, nightBays: litBaysOf(seed, g.bays, agents),
-      geo: { h: BUILDING.h, ground: g.ground, bay: BUILDING.bay, winW: BUILDING.winW, winH: BUILDING.winH, doorX: g.doorX, doorW: BUILDING.doorW },
+      geo: { h: BUILDING.h, ground: g.ground, bay: BUILDING.bay, winW: BUILDING.winW, winH: BUILDING.winH, doorX: g.doorX, doorW: BUILDING.doorW, yard: g.yard },
     };
   }
   return out;

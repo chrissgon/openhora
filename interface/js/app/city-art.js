@@ -10,7 +10,7 @@ import { hash32 } from "../office/art/core/rng.js";
 import { fnv1a32 } from "../office/hash.js";
 import { RING, STREET_W } from "../office/art/city/plaza.js";
 import { lawnColourOf } from "../office/art/city/ground.js";
-import { sizeOf } from "../office/city/sizes.js";
+import { sizeOf, yardRows } from "../office/city/sizes.js";
 
 /**
  * @typedef {import("../screens/city_view.js").CityPainter} CityPainter
@@ -252,11 +252,13 @@ export function worldPainter(service) {
         return `${step}|${lit}|${tx},${ty}`;
       },
       /**
-       * A facade's key: dress, id, seed, entrance, lit bays (sorted), width, floors and mip.
-       * @param {{ dress?: string | null, id: string, seed?: number, entranceX?: number, lit?: readonly number[], w: number, floors: number, m?: number }} spec
+       * A facade's key: dress, id, seed, entrance, lit bays (sorted), width, floors and mip, and the footprint's world origin when the facade has a back yard (A2: its
+       * lawn is painted at that origin, so a building that a replan moves is painted again).
+       * @param {{ dress?: string | null, id: string, seed?: number, entranceX?: number, lit?: readonly number[], w: number, floors: number, m?: number, x?: number, y?: number }} spec
        */
       facade(spec) {
-        return `${spec.dress || "plain"}|${spec.id}|${spec.seed ?? ""}|${spec.entranceX ?? ""}|${[...(spec.lit || [])].sort((a, b) => a - b).join(",")}|${spec.w}|${spec.floors}|${spec.m ?? 1}`;
+        const at = yardRows(spec.floors) > 0 ? `|${spec.x ?? ""},${spec.y ?? ""}` : "";
+        return `${spec.dress || "plain"}|${spec.id}|${spec.seed ?? ""}|${spec.entranceX ?? ""}|${[...(spec.lit || [])].sort((a, b) => a - b).join(",")}|${spec.w}|${spec.floors}|${spec.m ?? 1}${at}`;
       },
       /** An interior picture's key, as `paintPlan.interior` keys it. @param {string | null} dress @param {{ key: string }} plan */
       interior(dress, plan) {
@@ -265,10 +267,10 @@ export function worldPainter(service) {
     },
     /**
      * The facade of a building over its footprint, already halved to the mip `m`. `spec` is `paintBuildingFacade`'s (a dress is its id).
-     * @param {{ w: number, seed: number, floors: number, lit?: readonly number[], entranceX?: number, m?: number, dress?: string | null }} spec @param {number} [priority]
+     * @param {{ w: number, seed: number, floors: number, lit?: readonly number[], entranceX?: number, m?: number, dress?: string | null, x?: number, y?: number }} spec @param {number} [priority]
      */
     facade(spec, priority = 0) {
-      return service.paint({ kind: "facade", w: spec.w, seed: spec.seed, floors: spec.floors, lit: [...(spec.lit || [])], entranceX: spec.entranceX, m: spec.m ?? 1, dress: spec.dress ?? null }, priority);
+      return service.paint({ kind: "facade", w: spec.w, seed: spec.seed, floors: spec.floors, lit: [...(spec.lit || [])], entranceX: spec.entranceX, m: spec.m ?? 1, dress: spec.dress ?? null, x: spec.x, y: spec.y }, priority);
     },
     /**
      * A ground tile at the mip 1 (512 world px) or 1/2 (1024 world px, made by halving the 1:1 tiles): the job carries only what the tile reads (`sliceOf`).

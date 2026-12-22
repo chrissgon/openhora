@@ -8,7 +8,7 @@
 //
 //   interior   { dress, plan }                                  the plan's interior, footprint-sized (`paintInteriorFresh`)
 //   occluders  { dress, plan }                                  the floor pieces a figure stands behind (`paintOccludersFresh`)
-//   facade     { w, seed, floors, lit, entranceX?, m?, dress }  `paintBuildingFacade`, already halved to the mip `m` (R3-M4)
+//   facade     { w, seed, floors, lit, entranceX?, m?, dress, x?, y? }  `paintBuildingFacade`, already halved to the mip `m` (R3-M4)
 //   ground     { tx, ty, plan, decor, dress, m? }               `paintGroundTile`, 512 by 512 at 1:1; with `m` 1/2 the tile is 1024 world px square, its four 512 tiles
 //                                                               halved (`halve`) into one 512 by 512 picture (3.1)
 //   low        { plan, decor, dress, m, rect }                  `paintCityLow`
@@ -45,7 +45,7 @@ function halfGround(job) {
 const TABLE = {
   interior: (job) => picture(paintInteriorFresh(job.dress ?? null, job.plan)),
   occluders: (job) => ({ ...empty(), pieces: paintOccludersFresh(job.dress ?? null, job.plan).map((o) => ({ ...o, buf: picture(o.buf) })) }),
-  facade: (job) => picture(paintBuildingFacade({ w: job.w, seed: job.seed, floors: job.floors, lit: job.lit || [], entranceX: job.entranceX, m: job.m ?? 1, dress: job.dress ?? null })),
+  facade: (job) => picture(paintBuildingFacade({ w: job.w, seed: job.seed, floors: job.floors, lit: job.lit || [], entranceX: job.entranceX, m: job.m ?? 1, dress: job.dress ?? null, x: job.x, y: job.y })),
   ground: (job) => (job.m === 0.5 ? picture(halfGround(job)) : picture(paintGroundTile({ tx: job.tx, ty: job.ty, plan: job.plan, decor: job.decor || [], dress: job.dress ?? null }))),
   low: (job) => picture(paintCityLow(job.plan, job.decor || [], job.dress ?? null, job.m, job.rect)),
 };

@@ -327,7 +327,7 @@ for (const cols of [3, 5, 8, 13]) {
   out.widths[cols] = DATES.map((d) => fnv(paintBuildingFacade({ w: cols * 256, seed: 4, floors: 1, lit: [], dress: d })) !== fnv(plain));
   if (cols === 5) {
     const w = (d) => paintBuildingFacade({ w: 1280, seed: 4, floors: 1, lit: [], dress: d });
-    out.winter = [lum(plain, 0, 0, 1280, 240), lum(w("winter"), 0, 0, 1280, 240), lum(w("christmas"), 0, 0, 1280, 240)];
+    out.winter = [lum(plain, 0, 212, 1280, 252), lum(w("winter"), 0, 212, 1280, 252), lum(w("christmas"), 0, 212, 1280, 252)];
     out.halloween = [has(plain, 0, 0, 1280, 252, "#47344f"), has(w("halloween"), 0, 0, 1280, 252, "#47344f")];
   }
 }
@@ -341,7 +341,8 @@ def test_the_dresses_hook_a_world_facade_of_any_width_and_snow_whitens_the_roof_
     for cols, changed in out["widths"].items():
         assert all(changed), (cols, changed)
     plain, winter, christmas = out["winter"]
-    assert winter > plain + 20 and christmas > plain + 20, "a flat roof in snow is white"
+    # the roof band (rows 212 to 252 of a one-floor facade) wears snow on its coping and in drifts, no veil (CITY-LOOK F1): lighter, but not white
+    assert winter > plain + 4 and christmas > plain + 4, "a flat roof in snow is lighter"
     assert out["halloween"] == [False, True], "the bats are on the deck, readable on its light membrane"
 
 

@@ -249,7 +249,7 @@ def test_the_new_art_files_hold_no_clock_and_no_random_and_name_no_harness():
 
 @needs_node
 def test_the_goldens_of_the_facade_and_of_the_ground_tiles(tmp_path):
-    """A golden is a hash of the pixels: a change of the art changes it on purpose, and the maintainer reads the gallery (UB-32) before it is moved."""
+    """A golden is a hash of the pixels (the facade's are the roof band and yard of A4, the maintainer's answer to OPEN-L1): a change of the art changes it on purpose, and the maintainer reads the gallery (UB-32) before it is moved."""
     out = run_node(tmp_path, HEAD + r"""
 const out = {};
 for (const c of [3, 5, 8, 13]) out["f" + c] = fnv(paintBuildingFacade({ w: c * 256, seed: 7, floors: 2, lit: [] }));
@@ -259,5 +259,5 @@ const tl = (l) => [Math.floor((l.x + 300) / 512), Math.floor((l.y + 300) / 512)]
 for (const [n, [tx, ty]] of [["street", [1, 1]], ["plaza", tl(plaza)], ["garden", tl(gar)], ["built", tl(built)]]) out[n] = [tx, ty, fnv(paintGroundTile({ tx, ty, plan, decor, dress: null }))];
 console.log(JSON.stringify(out));
 """)
-    assert out == {"f3": 3022919991, "f5": 324740510, "f8": 1711480362, "f13": 462988040, "street": [1, 1, 4093543183], "plaza": [2, 0, 3639213054],
+    assert out == {"f3": 892276810, "f5": 298975404, "f8": 2006672262, "f13": 145727779, "street": [1, 1, 4093543183], "plaza": [2, 0, 3639213054],
                    "garden": [0, 0, 2009537585], "built": [0, 2, 1943618232]}

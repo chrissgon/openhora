@@ -44,11 +44,11 @@ const all = (root, sel) => Array.from(root.querySelectorAll(sel));
 const service = createPaintService({ worker: false });
 const painter = worldPainter(service);
 const measureOf = (layout) => { const m = layout === "phone" ? PHONE_MEASURE : DESK_MEASURE; return () => ({ ...m, insets: { ...m.insets } }); };
-async function make(view, { layout = "desk", given, ticks = 0, hooks = {}, svc = service, prep = (m) => m, zoom = null, store = undefined } = {}) {
+async function make(view, { layout = "desk", given, ticks = 0, hooks = {}, svc = service, prep = (m) => m, zoom = null, store = undefined, frames = 40, pt = painter } = {}) {
   const made = worldView(view, layout, null, 3, zoom);
-  const world = createWorld({ layout, painter, service: svc, clock, dpr: () => DPR.v, glass: paintPlan.glass, hooks, given: given === undefined ? made.given : given, measure: measureOf(layout), ...(store ? { store } : {}) });
+  const world = createWorld({ layout, painter: pt, service: svc, clock, dpr: () => DPR.v, glass: paintPlan.glass, hooks, given: given === undefined ? made.given : given, measure: measureOf(layout), ...(store ? { store } : {}) });
   world.set(prep(made.model));
-  await run(40, 16, 4);
+  await run(frames, 16, 4);
   return { world, model: made.model };
 }
 const stats = (w) => w.stats();
@@ -727,3 +727,41 @@ const plan = planOf(list);
 console.log(JSON.stringify({ door: BUILDING.doorX, metrics: facadeMetrics(1024, 2).doorX, model: facadesOf(plan, list, {}).a.geo.doorX }));
 """)
     assert out == {"door": 238, "metrics": 238, "model": 238}, "the world's door is footprint.x + 238, so the facade's default entrance is the right one"
+
+
+@needs_node
+def test_the_unpainted_facade_shows_the_lawn_over_the_yard_and_the_wall_under_it_and_the_picture_clears_it(tmp_path):
+    """CL3, 8.2: a two stop gradient until the picture is attached, and cleared then, so that no colour can show through the opaque picture."""
+    out = node(tmp_path, RIG + r"""
+const stuck = { busy: false, tick() {}, paint: () => new Promise(() => {}), cancel() {} };
+const early = await make("fit", { frames: 3, svc: stuck, pt: worldPainter(stuck) });
+const late = await make("fit");
+const bg = (w) => boxes(w.world).map((b) => { const f = b.querySelector(".wb-scr-02-facade"); return { bg: f.style.props.background, yard: f.style.props["--wb-yard"], wall: f.style.props["--wb-wall"], kids: f.children.length, floors: b.attrs["data-floors"] }; });
+console.log(JSON.stringify({ early: bg(early), late: bg(late), p: early.world.stats().p, yards: early.model.plan.buildings.map((f) => early.model.facades[f.id].geo.yard) }));
+""")
+    assert out["early"] and all(b["kids"] == 0 and b["bg"].startswith("linear-gradient(") and b["bg"].count("var(") == 3 for b in out["early"]), "before the picture: the gradient of two stops"
+    assert all(b["bg"].endswith("var(--wb-wall) 0)") and "0 var(--wb-yard)" in b["bg"] for b in out["early"])
+    assert [float(b["yard"][:-2]) for b in out["early"]] == [y * out["p"] for y in out["yards"]], "the yard's rows are in the custom property, in container px"
+    assert out["late"] and all(b["kids"] == 1 and b["bg"] == "" for b in out["late"]), "after the picture is attached the background is cleared"
+
+
+@needs_node
+def test_at_the_city_level_a_point_in_the_yard_rows_does_not_pick_the_building_and_one_in_its_box_does(tmp_path):
+    """CL3, 8.2: the pick is the building's box without its yard rows at the city level."""
+    out = node(tmp_path, RIG + r"""
+const { world, model } = await make("fit");
+const cam = world.control.camera;
+const res = [];
+for (const f of model.plan.buildings) {
+  const data = model.facades[f.id], yard = data.geo.yard;
+  const at = (dx, dy) => { const s = cam.worldToScreen(f.x + dx, f.y + dy); return world.pick(world.el, { x: s.x, y: s.y }); };
+  res.push({ id: f.id, floors: data.floors, yard, inYard: yard > 0 ? at(f.w / 2, yard / 2) : "none", justAbove: yard > 0 ? at(f.w / 2, yard - 2) : "none", inBox: at(f.w / 2, yard + 6), bottom: at(f.w / 2, f.h - 6) });
+}
+console.log(JSON.stringify({ a: world.stats().a, res }));
+""")
+    assert out["a"] == 0, "the city level: no interior fades in"
+    assert out["res"]
+    for r in out["res"]:
+        assert r["inBox"] == {"type": "building", "id": r["id"]} and r["bottom"] == {"type": "building", "id": r["id"]}, "a point in the box picks the building"
+        if r["yard"] > 0:
+            assert r["inYard"] is None and r["justAbove"] is None, f"{r['id']}: a point in the yard rows picks nothing"

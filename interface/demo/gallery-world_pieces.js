@@ -7,7 +7,8 @@ import { artCanvas, figureCanvas, keyFrames } from "../js/blocks/pixel-art.js";
 import { cityPainter } from "../js/app/city-art.js";
 import { cityDecor, cityPlan, LOT } from "../js/office/city/plan.js";
 import { SIZES } from "../js/office/city/sizes.js";
-import { litBaysOf, paintBuildingFacade } from "../js/office/art/city/facade.js";
+import { BUILDING, facadeMetrics, litBaysOf, paintBuildingFacade } from "../js/office/art/city/facade.js";
+import { ambientAt } from "../js/office/daylight.js";
 import { CITY_DRESSES } from "../js/office/art/city/dresses.js";
 import { TILE_PX, decorPiece, paintCityLow, paintGroundTile } from "../js/office/art/city/ground.js";
 import { fountainPicture } from "../js/office/art/city/plaza.js";
@@ -410,10 +411,10 @@ function facadeOf(cols, floors, m = 1, night = false) {
   return once(`facade|${cols}|${floors}|${m}|${night}`, () => paintBuildingFacade({ w, seed: seedOf("northwind-site"), floors, lit: night ? litBaysOf(seedOf("northwind-site"), bays, bays / 4) : [], m }));
 }
 
-const TAG = (floors) => `${floors} floor${floors === 1 ? "" : "s"}, the deck above`;
+const TAG = (floors) => `${floors} floor${floors === 1 ? "" : "s"}, the roof above`;
 
 function facadeSideBySide(col) {
-  col.append(cell("ub-32/facade-side-by-side", "A3 · the facade's height is the project's floors (1 to 4) with the roof deck above, at 5 columns (1280 by 464 art px, shown at half size): a one-floor building shows the most deck, a four-floor one the least",
+  col.append(cell("ub-32/facade-side-by-side", "A3 · the facade's height is the project's floors (1 to 4) with the roof above (a roof band over the building's back yard), at 5 columns (1280 by 464 art px, shown at half size): a one-floor building shows the most roof and yard, a four-floor one the least",
     pics(...[1, 2, 3, 4].map((f) => pic(facadeOf(5, f), 0.5, TAG(f))))));
 }
 
@@ -437,12 +438,93 @@ function facadeMips(col) {
   );
 }
 
-/** The ten facade styles at 5 columns and 1 floor (the deepest roof deck), each with 0, 4 and 8 eighths of its bays lit, at half size. */
+/** The ten facade styles at 5 columns and 1 floor (the deepest roof and yard), each with 0, 4 and 8 eighths of its bays lit, at half size. */
 function facadeStyles(col) {
   const bays = 20;
   const one = (seed, eighths) => once(`style|${seed}|${eighths}`, () => paintBuildingFacade({ w: 1280, seed, floors: 1, lit: litBaysOf(seed, bays, (bays * eighths) / 16) }));
-  col.append(cell("ub-32/facade-styles", "A3 · the facade styles (brick, light brick, concrete, stucco, glass, dark brick, green panel, sandstone, navy, mint) at 5 columns and 1 floor, each with 0, 4 and 8 eighths of its bays lit, at half size: the roof deck on every style",
+  col.append(cell("ub-32/facade-styles", "A3 · the facade styles (brick, light brick, concrete, stucco, glass, dark brick, green panel, sandstone, navy, mint) at 5 columns and 1 floor, each with 0, 4 and 8 eighths of its bays lit, at half size: the roof on every style",
     h("div", { class: "wb-gal-pics-col" }, ...[0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((seed) => pics(...[0, 4, 8].map((e) => pic(one(seed, e), 0.5, `style ${seed} · ${e} eighths lit`)))))));
+}
+
+
+// --- the facade's top (CITY-LOOK, CL3; A4) --------------------------------------------------------------------------------------
+
+/** The crop of the December city around a building at 1:1: its ground tiles, its facade at its footprint (the picture the world shows), 160 px of the street each side. */
+const CROP = { left: 160, top: 40, bottom: 120 };
+
+/**
+ * The ground and the facade of one building of a two-building city in the December dress, as the world shows them at the facade level: `paint` is the facade painter
+ * (the gallery's own, or another tree's for a comparison), `floors` the building's floors, `night` the evening's tint with the lit bays' windows left warm. The lamps'
+ * light pools are not drawn.
+ * The options are `floors`, `night`, `index` (which of the two buildings), `cols` and `paint` (the facade painter).
+ */
+export function facadeTopCrop({ floors, night, index = 0, cols = 3, paint = paintBuildingFacade }) {
+  return once(`crop|${floors}|${night}|${index}|${cols}|${paint === paintBuildingFacade}`, () => {
+    const projects = [{ id: "harbor-app", cols }, { id: "atlas-docs", cols }];
+    const plan = cityPlan(projects);
+    const decor = cityDecor(plan, "christmas");
+    const f = plan.buildings[index];
+    const w = f.w + 2 * CROP.left;
+    const h = BUILDING.h + CROP.top + CROP.bottom;
+    const x0 = f.x - CROP.left;
+    const y0 = f.y - CROP.top;
+    const out = new PixelBuf(w, h);
+    for (let ty = Math.floor(y0 / TILE_PX); ty <= Math.floor((y0 + h - 1) / TILE_PX); ty++) {
+      for (let tx = Math.floor(x0 / TILE_PX); tx <= Math.floor((x0 + w - 1) / TILE_PX); tx++) out.draw(paintGroundTile({ tx, ty, plan, decor, dress: "christmas" }), tx * TILE_PX - x0, ty * TILE_PX - y0);
+    }
+    const seed = seedOf(f.id);
+    const bays = f.w / BUILDING.bay;
+    const lit = night ? litBaysOf(seed, bays, bays / 4) : [];
+    const pic = paint({ w: f.w, seed, floors, lit, dress: "christmas", x: f.x, y: f.y });
+    const at = { x: CROP.left, y: CROP.top };
+    out.draw(pic, at.x, at.y);
+    if (night) {
+      // the evening: the ambient colour multiplied over the whole crop but the lit bays' windows, which stay warm (the world's night tint)
+      const [r, g, b] = ambientAt(22.5).outside;
+      const keep = new Uint8ClampedArray(pic.data);
+      const m = facadeMetrics(f.w, floors, BUILDING.doorX);
+      const warm = [];
+      for (const bay of lit) {
+        for (const sy of m.storeys) warm.push([bay * BUILDING.bay + 18, sy + 20, BUILDING.winW, BUILDING.winH]);
+        const gx = bay * BUILDING.bay + 6;
+        if (!(gx + 52 > m.doorX - 14 && gx < m.doorX + BUILDING.doorW + 14)) warm.push([gx, m.ground + 44, 52, 48]);
+      }
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+        const k = (y * w + x) * 4;
+        out.data[k] = (out.data[k] * r) / 255;
+        out.data[k + 1] = (out.data[k + 1] * g) / 255;
+        out.data[k + 2] = (out.data[k + 2] * b) / 255;
+      }
+      for (const [wx, wy, ww, wh] of warm) for (let y = wy; y < wy + wh; y++) for (let x = wx; x < wx + ww; x++) {
+        const k = (y * pic.w + x) * 4;
+        const o = ((y + at.y) * w + x + at.x) * 4;
+        out.data[o] = keep[k];
+        out.data[o + 1] = keep[k + 1];
+        out.data[o + 2] = keep[k + 2];
+      }
+    }
+    return out;
+  });
+}
+
+function facadeTop(col) {
+  const pair = (night, scale) => pics(
+    pic(facadeTopCrop({ floors: 1, night, index: 0 }), scale, `1 floor · ${night ? "night" : "day"}`),
+    pic(facadeTopCrop({ floors: 4, night, index: 1 }), scale, `4 floors · ${night ? "night" : "day"}`));
+  col.append(cell("ub-32/facade-top", "The top of the facade (A4: a thin roof band, and above it the building's own back yard), in the December dress, for a 1-floor and a 4-floor building of 3 columns, by day and by night at 1/2 and the day at 1:1, and a 5-column row. A one-floor building is 252 rows of building and 212 of yard; a four-floor one has no band and ends at its cornice. The ground is the city's own; the lamps' pools of light are not drawn",
+    h("div", { class: "wb-gal-pics-col" },
+      pair(false, 0.5), pair(true, 0.5), pair(false, 1),
+      pics(pic(paintBuildingFacade({ w: 1280, seed: seedOf("atlas-docs"), floors: 1, dress: "christmas", x: 0, y: 0 }), 0.5, "5 columns · 1 floor"),
+        pic(paintBuildingFacade({ w: 1280, seed: seedOf("atlas-docs"), floors: 4, dress: "christmas", x: 0, y: 0 }), 0.5, "5 columns · 4 floors")))));
+}
+
+function facadeKinds(col) {
+  const seed = seedOf("harbor-app");
+  const one = (ground, cornice) => once(`kinds|${ground}|${cornice}`, () => paintBuildingFacade({ w: 768, seed, floors: 2, dress: null, kinds: { ground, cornice }, m: 0.5 }));
+  const names = ["shopfront", "lobby", "arcade"];
+  const cornices = ["flat", "dentil", "stepped"];
+  col.append(cell("ub-32/facade-kinds", "The 3 ground storeys (shopfront, lobby, arcade) by the 3 cornices (flat, dentil, stepped), on one building of 3 columns and 2 floors, at 1/2",
+    h("div", { class: "wb-gal-pics-col" }, ...[0, 1, 2].map((g) => pics(...[0, 1, 2].map((c) => pic(one(g, c), 1, `${names[g]} · ${cornices[c]}`)))))));
 }
 
 function decorSizes(col) {
@@ -537,6 +619,8 @@ export const CITY_WORLD_ART_BLOCK = {
     facadeOptions(col);
     facadeMips(col);
     facadeStyles(col);
+    facadeTop(col);
+    facadeKinds(col);
     decorSizes(col);
     gardens(col);
     plazaAndGround(col);
