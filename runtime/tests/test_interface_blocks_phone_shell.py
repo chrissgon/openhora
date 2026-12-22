@@ -453,7 +453,7 @@ for (const mode of ["wb-gal-dark", "wb-gal-light"]) {
     spend: lab(cell.querySelector(".wb-blk-pspend-btn")), plist: cell.querySelector(".wb-blk-pplist") ? !cell.querySelector(".wb-blk-pplist").hidden : null,
     notice: cell.querySelector(".wb-blk-toast-term") ? cell.querySelector(".wb-blk-toast-term").textContent : null,
     noticePlace: cell.querySelector(".wb-blk-ptoasts") ? Boolean(cell.querySelector(".wb-blk-ptoasts .wb-blk-toast-term")) : false,
-    closeName: cell.querySelector(".wb-blk-toast-term button") ? cell.querySelector(".wb-blk-toast-term button").attrs["aria-label"] : null,
+    closeName: cell.querySelectorAll(".wb-blk-toast-term button").map((b) => b.textContent),
     focus: cell.querySelectorAll(".is-focus").map((n) => lab(n)), slots: cell.querySelectorAll(".wb-gal-slot").length,
     frame: cell.querySelector(".wb-gal-pframe") ? cell.querySelector(".wb-gal-pframe").attrs.class : null, text: cell.textContent,
   }));
@@ -481,10 +481,10 @@ def test_the_gallery_draws_every_state_of_the_boards(tmp_path):
         assert cells["ub-19/spend-limit"]["spend"] == "Spend today $4.12; main-key at 100%. Show every meter"
         assert cells["ub-19/projects"]["plist"] is True and cells["ub-19/collapsed"]["plist"] is False
         assert cells["ub-19/next"]["name"] == "Harbor app" and cells["ub-19/collapsed"]["name"] == "Northwind site"
-        assert cells["ub-19/unreachable"]["notice"] == "Cannot reach the service at 192.0.2.10:8443." and "is-dim" in cells["ub-19/unreachable"]["phone"]
-        assert cells["ub-19/unreachable"]["noticePlace"] and cells["ub-19/unreachable"]["closeName"] == "Close the notice", "the terminal toast stands in the toasts place, above the zoom row"
-        assert cells["ub-19/not-accepted"]["notice"].startswith("The project's configuration is not accepted yet. Accept it in the terminal.") and "is-dim" in cells["ub-19/not-accepted"]["phone"]
-        assert cells["ub-19/not-accepted"]["noticePlace"] and cells["ub-19/not-accepted"]["closeName"] == "Close the notice"
+        assert cells["ub-19/unreachable"]["notice"] == "Service unreachableCannot reach the service at 192.0.2.10:8443.Dismiss" and "is-dim" in cells["ub-19/unreachable"]["phone"]
+        assert cells["ub-19/unreachable"]["noticePlace"] and cells["ub-19/unreachable"]["closeName"] == ["Dismiss"], "the terminal toast stands in the toasts place, above the zoom row"
+        assert cells["ub-19/not-accepted"]["notice"].startswith("Configuration not acceptedAccept it in the terminal: copy the command and run it there.") and "is-dim" in cells["ub-19/not-accepted"]["phone"]
+        assert cells["ub-19/not-accepted"]["noticePlace"] and cells["ub-19/not-accepted"]["closeName"] == ["Copy command", "Dismiss"]
         for state in ("ub-19/inbox-full", "ub-19/card-full", "ub-19/keyboard", "ub-19/inbox-empty", "ub-19/inbox-loading", "ub-19/lan-card"):
             assert "is-sheet-full" in cells[state]["phone"], state
         assert "is-dragging" in cells["ub-19/dragging"]["phone"]

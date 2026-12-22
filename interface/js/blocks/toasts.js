@@ -11,10 +11,9 @@
 import { h } from "../dom.js";
 import { bust } from "./bust.js";
 import { syncChildren } from "./children.js";
-import { toastStack, toastSentence, toastRest, moreWords, waitingName, noticeSentence, NOTICE_WORDS, MAX_TOASTS } from "./toasts-model.js";
+import { toastStack, toastSentence, toastRest, moreWords, waitingName, noticeSentence, noticeTitle, NOTICE_WORDS, MAX_TOASTS } from "./toasts-model.js";
 import { icon } from "../frame/icons.js";
-import { createCopyField } from "./copy.js";
-import { note } from "./dialog.js";
+import { createCopyButton } from "./copy.js";
 import * as format from "../format.js";
 
 /**
@@ -58,25 +57,35 @@ export function decisionToast(item, { onAnswer, onClose, agentHref, agentLook })
 }
 
 /**
- * The terminal toast, alone: the notice's sentence (the soft error, role alert) and the close at the right of it, then Copy with the accept command (not accepted)
- * or Try again (unreachable, where the page can retry). The close is the page's close button; Tab reaches it before Copy or Try again.
+ * The terminal toast, alone: one card in the error tone, a head (the error icon and the title), the sentence under it, and a row of buttons: Copy command
+ * (not accepted; its title and description carry the command) or Try again (unreachable, where the page can retry), then Dismiss, which closes the notice.
  * @param {TerminalNotice} notice
  * @param {ToastHandlers} handlers
  * @returns {HTMLElement}
  */
 export function terminalToast(notice, { onCloseNotice, onRetry, copy, later }) {
+  const title = noticeTitle(notice);
   const sentence = noticeSentence(notice);
-  const close = h("button", { class: "pui-btn pui-link pui-surface wb-blk-icon-sm", type: "button", "aria-label": NOTICE_WORDS.close, title: NOTICE_WORDS.close }, icon("x", 16));
-  close.addEventListener("click", () => { if (onCloseNotice) onCloseNotice(notice); });
-  const body = h("div", { class: "pui-card-content wb-blk-toast-body" }, h("div", { class: "wb-blk-toast-head" }, note("error", sentence), close));
+  const dismiss = h("button", { class: "pui-btn pui-outline pui-surface", type: "button", text: NOTICE_WORDS.dismiss });
+  dismiss.addEventListener("click", () => { if (onCloseNotice) onCloseNotice(notice); });
+  /** @type {HTMLElement[]} */
+  const buttons = [];
+  /** @type {HTMLElement | null} */
+  let status = null;
   if (notice.kind === "not-accepted") {
-    body.append(createCopyField({ command: notice.command, name: NOTICE_WORDS.copyName, ...(copy ? { copy } : {}), ...(later ? { later } : {}) }).el);
+    const field = createCopyButton({ command: notice.command, label: NOTICE_WORDS.copy, ...(copy ? { copy } : {}), ...(later ? { later } : {}) });
+    buttons.push(field.button);
+    status = field.status;
   } else if (notice.retry) {
     const retry = h("button", { class: "pui-btn pui-outline pui-surface", type: "button", text: NOTICE_WORDS.tryAgain });
     retry.addEventListener("click", () => { if (onRetry) onRetry(); });
-    body.append(h("div", { class: "wb-blk-toast-actions" }, retry));
+    buttons.push(retry);
   }
-  return h("article", { class: "pui-card wb-blk-toast wb-blk-toast-term", "aria-label": sentence }, body);
+  const body = h("div", { class: "pui-card-content wb-blk-toast-body" },
+    h("div", { class: "wb-blk-toast-head" }, icon("circle-alert", 16), h("p", { class: "wb-blk-toast-title", text: title })),
+    h("p", { class: "wb-blk-toast-text", text: sentence }),
+    h("div", { class: "wb-blk-toast-actions" }, ...buttons, dismiss), status);
+  return h("article", { class: "pui-card wb-blk-toast wb-blk-toast-term", role: "alert", "aria-label": title }, body);
 }
 
 /**
@@ -195,18 +204,26 @@ export function createToasts(handlers) {
     }
     syncChildren(el, wanted);
     if (inNotice && active && !el.contains(active)) {
-      // the notice left with the focus: the nearest decision toast's first control, else where the frame says
+      // the notice left with the focus. A new notice (its key changed): the same control in it. None: the nearest decision toast's first control, else where the frame says
+      const same = terminal && before && terminal.node !== before.node
+        ? focusables(terminal.node).find((c) => c.getAttribute("aria-label") === active.getAttribute("aria-label") && c.textContent === active.textContent) || focusables(terminal.node)[0]
+        : null;
       const left = wanted.filter((node) => node !== more.el && !(terminal && node === terminal.node));
       const last = left[left.length - 1];
       const first = last ? focusables(last)[0] : null;
-      const target = first || (handlers.focusAfter ? handlers.focusAfter() : null);
+      const target = same || first || (handlers.focusAfter ? handlers.focusAfter() : null);
       if (target) target.focus({ preventScroll: true });
       return;
     }
     if (place >= 0 && active && !el.contains(active)) {
       const left = wanted.filter((node) => node !== more.el && !(terminal && node === terminal.node));
       const target = left[Math.min(place, left.length - 1)];
-      if (target) {
+      if (!target) {
+        // only the notice is left: its first control, else where the frame says
+        const own = terminal ? focusables(terminal.node)[0] : null;
+        const spot = own || (handlers.focusAfter ? handlers.focusAfter() : null);
+        if (spot) spot.focus({ preventScroll: true });
+      } else {
         const controls = focusables(target);
         const next = controls.find((c) => (word === "A" ? c.tagName === "A" : c.textContent === word)) || controls.find((c) => c.textContent === "Answer");
         if (next) next.focus({ preventScroll: true });

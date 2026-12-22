@@ -149,6 +149,7 @@ const settle = async () => { for (let i = 0; i < 12; i++) await new Promise((r) 
 const all = (node, sel) => Array.from(node.querySelectorAll(sel));
 const one = (sel) => root.querySelector(sel);
 const text = (sel) => { const n = one(sel); return n ? n.textContent : null; };
+const termText = () => { const t = one(".wb-blk-toast-term"); if (!t) return null; const c = t.querySelector(".wb-blk-copy"); return t.textContent + (c ? " " + c.attrs.title : ""); };
 """
 
 
@@ -209,17 +210,20 @@ def test_the_service_unreachable_draws_the_terminal_toast_over_the_city(tmp_path
 app.start();
 await settle();
 console.log(JSON.stringify({ base: app.state().base, state: one(".wb-scr-02-city").attrs["data-state"], band: one(".wb-scr-02-band") === null ? null : "band",
-  toast: text(".wb-blk-toast-term") }))
+  toast: termText() }))
 """)
     assert out["base"] == "city" and out["state"] == "unreachable" and out["band"] is None, "no band: the service's state is a toast at the bottom right"
     assert "The service could not be reached" in out["toast"] and "Try again" in out["toast"]
 
 
 def with_reload(source: str) -> str:
-    """The prelude with the client's write hook kept (`writeHook()` reloads the reads) and a storage that records every key written."""
+    """The prelude with the client's write hook kept (`writeHook()` reloads the reads) and a storage that records every key written, installed before the app is built."""
+    storage = ("const stored = [];\nconst keep = { setItem: (k) => stored.push(k), getItem: () => null, removeItem() {}, clear() {} };\n"
+               "globalThis.localStorage = keep; globalThis.sessionStorage = keep;\n")
+    line = "const app = createApp({ root, window: win, document: doc, api, token });"
+    assert line in source
     return (source.replace("onWrite() {}", "onWrite(fn) { writeHook = fn; }").replace("let auth = null;", "let auth = null; let writeHook = null;")
-            + "\nconst stored = [];\nconst keep = { setItem: (k) => stored.push(k), getItem: () => null, removeItem() {}, clear() {} };\n"
-            "globalThis.localStorage = keep; globalThis.sessionStorage = keep;\n")
+            .replace(line, storage + line))
 
 
 @needs_node
@@ -228,10 +232,10 @@ def test_a_closed_unreachable_toast_stays_closed_until_the_service_is_back_and_l
     out = node(tmp_path, with_reload(prelude("#/", failing={"versions": down, "projects": down})) + r"""
 app.start();
 await settle();
-const toast = () => text(".wb-blk-toast-term");
-const log = { shown: toast(), tryAgain: all(root, ".wb-blk-toast-term button").map((b) => b.attrs["aria-label"] || b.textContent) };
+const toast = () => termText();
+const log = { shown: toast(), tryAgain: all(root, ".wb-blk-toast-term button").map((b) => b.textContent) };
 const before = stored.length;
-one(".wb-blk-toast-term button").click();
+all(root, ".wb-blk-toast-term button").find((b) => b.textContent === "Dismiss").click();
 await settle();
 log.closed = toast();
 log.keys = [...app.state().memory.closedNotices];
@@ -247,7 +251,7 @@ log.lostAgain = toast();
 log.writes = stored.length - before;
 console.log(JSON.stringify(log));
 """)
-    assert "Try again" in out["shown"] and out["tryAgain"] == ["Close the notice", "Try again"], "× first, then Try again"
+    assert "Try again" in out["shown"] and out["tryAgain"] == ["Try again", "Dismiss"], "Try again, then Dismiss"
     assert out["closed"] is None and out["keys"] == ["unreachable"], "a close hides the toast and is kept in the page's memory"
     assert out["stillDown"] is None, "a reload that still cannot reach the service does not bring it back"
     assert out["back"] == {"toast": None, "keys": [], "state": "ready"}, "the service reached: the closed key is forgotten"
@@ -264,9 +268,9 @@ def test_a_closed_not_accepted_toast_returns_with_a_new_command_or_a_new_412_aft
 const FIRST = FAILING.status, SECOND = SECOND_REFUSAL;
 app.start();
 await settle();
-const toast = () => text(".wb-blk-toast-term");
+const toast = () => termText();
 const log = { shown: toast() };
-one(".wb-blk-toast-term button").click();
+all(root, ".wb-blk-toast-term button").find((b) => b.textContent === "Dismiss").click();
 await settle();
 log.closed = toast();
 log.keys = app.state().memory.closedNotices.size;
@@ -310,7 +314,7 @@ app.start();
 await settle();
 const screen = one(".wb-scr-03-screen");
 console.log(JSON.stringify({ base: app.state().base, state: screen.attrs["data-state"], dim: screen.cls().includes("wb-scr-03-dim"), band: text(".wb-scr-03-band"),
-  toast: text(".wb-blk-toast-term"), follow: one(".wb-scr-follow") && !one(".wb-scr-follow").cls().includes("wb-scr-03-away") }));
+  toast: termText(), follow: one(".wb-scr-follow") && !one(".wb-scr-follow").cls().includes("wb-scr-03-away") }));
 """)
     assert out["base"] == "building" and out["state"] == "not-accepted" and out["dim"] and not out["band"] and out["follow"], \
         "the world is dimmed, no band stands under the top bar and the follow bar keeps its place"

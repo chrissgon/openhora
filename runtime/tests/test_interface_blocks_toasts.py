@@ -14,7 +14,7 @@ from test_interface_blocks import BLOCKS, CSS, EXPECTED_STATES, INTERFACE, decla
 # (the stack's place beside the column: 16 px + the column's 46 px (the page's --wb-rail-w, 36 + 8 + 2 x the border) + 16 px = 78 px from the right;
 # beside a 380 px drawer that opens --wb-rail-gap (8 px) left of the column: 70 + 380 + 16 = 466 px), and the design system's Motion row "toast arrival".
 RULES = [
-    ('.wb-blk-toasts', 'position: absolute; z-index: 3; right: calc(var(--wb-edge) + var(--wb-rail-w) + var(--wb-edge)); bottom: var(--wb-blk-wtools-bottom, var(--wb-edge)); display: flex; flex-direction: column; gap: 8px;'),
+    ('.wb-blk-toasts', 'position: absolute; z-index: 3; right: calc(var(--wb-edge) + var(--wb-rail-w) + var(--wb-edge)); bottom: var(--wb-blk-wtools-bottom, var(--wb-edge)); display: flex; flex-direction: column; gap: 8px; max-height: calc(100% - var(--wb-scr-top, var(--wb-edge)) - var(--wb-blk-wtools-bottom, var(--wb-edge))); overflow-y: auto;'),
     ('.wb-blk-toasts.is-beside-panel', 'right: calc(var(--wb-edge) + var(--wb-rail-w) + var(--wb-rail-gap) + var(--wb-panel-narrow) + var(--wb-edge));'),
     ('.wb-blk-toast', 'box-sizing: border-box; width: var(--wb-panel-narrow); max-width: 100%; background-color: var(--wb-raised); box-shadow: var(--wb-elev); color: var(--pui-text);'),
     ('.wb-blk-toast-body', 'display: flex; flex-direction: column; gap: 12px; padding: 12px;'),
@@ -24,11 +24,10 @@ RULES = [
     ('.wb-blk-toast-who .wb-blk-toast-text', 'flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere;'),
     ('.wb-blk-toast-actions', 'display: flex; justify-content: flex-end; gap: 8px;'),
     ('.wb-blk-toast .pui-btn', 'height: var(--wb-control-h); box-sizing: border-box; padding: 0 10px;'),
-    ('.wb-blk-toast .wb-blk-icon-sm', 'width: 24px; height: 24px; padding: 0;'),
-    ('.wb-blk-toast .wb-blk-copy', 'height: 28px; padding: 0 10px;'),
-    ('.wb-blk-toast-head', 'display: flex; align-items: flex-start; gap: 8px; min-width: 0;'),
-    ('.wb-blk-toast-head > .wb-blk-note', 'flex: 1 1 auto; min-width: 0;'),
-    ('.wb-blk-toast-head > .pui-btn', 'flex: none;'),
+    ('.wb-blk-toast-term', 'background-color: color-mix(in oklab, var(--pui-error) 12%, var(--wb-raised)); border: 1px solid color-mix(in oklab, var(--pui-error) 45%, var(--wb-raised));'),
+    ('.wb-blk-toast-head', 'display: flex; align-items: center; gap: 8px; min-width: 0;'),
+    ('.wb-blk-toast-head > .wb-icon', 'flex: none; color: var(--wb-ink-error);'),
+    ('.wb-blk-toast-title', 'margin: 0; min-width: 0; font-size: 14px; line-height: 1.5; font-weight: 600; overflow-wrap: anywhere;'),
 ]
 MOTION = [
     "@keyframes wb-blk-toast-in { to { opacity: 0; translate: 0 8px; } }",
@@ -47,14 +46,16 @@ CAPTIONS = {
     "ub-06/motion": "With motion: rises 8 px and fades in. Reduced motion: appears in place, no movement.",
     "ub-06/part-toast": "Decision toast",
     "ub-06/part-more": '"+N more waiting"',
-    "ub-06/terminal-accept": "Not accepted: the terminal toast alone, its sentence, the accept command wrapped onto lines with Copy, and ×",
-    "ub-06/terminal-unreachable": "The service unreachable: the sentence, Try again and ×",
+    "ub-06/terminal-accept": "Not accepted: the terminal toast alone, the title, the sentence, Copy command and Dismiss",
+    "ub-06/terminal-unreachable": "The service unreachable: the title, the sentence, Try again and Dismiss",
     "ub-06/terminal-stack": "The terminal toast in the corner with two decision toasts and “+1 more waiting” above it: it takes one of the three places",
     "ub-06/terminal-drawer": "A 380 px drawer open: the terminal toast 16 px left of it, never over it",
     "ub-06/terminal-copied": "Copy pressed: “Copied” with the check for 2 seconds",
     "ub-06/part-terminal": "Terminal toast",
 }
-NOT_ACCEPTED_WORDS = "The project's configuration is not accepted yet. Accept it in the terminal."
+NOT_ACCEPTED_WORDS = "Accept it in the terminal: copy the command and run it there."
+NOT_ACCEPTED_TITLE = "Configuration not accepted"
+UNREACHABLE_TITLE = "Service unreachable"
 UNREACHABLE_WORDS = "The service could not be reached. Is it still running?"
 # The boards' sentences, in the order of the stack.
 BRUNO = "Bruno needs you in Northwind site: effect"
@@ -97,7 +98,7 @@ def test_the_stack_stands_level_with_the_group_and_only_its_arrival_moves():
 def test_the_modules_draw_with_the_dom_helper_and_reach_nothing():
     toasts = (BLOCKS / "toasts.js").read_text(encoding="utf-8")
     model = (BLOCKS / "toasts-model.js").read_text(encoding="utf-8")
-    assert re.findall(r"""from\s+["']([^"']+)["']""", toasts) == ["../dom.js", "./bust.js", "./children.js", "./toasts-model.js", "../frame/icons.js", "./copy.js", "./dialog.js", "../format.js"]
+    assert re.findall(r"""from\s+["']([^"']+)["']""", toasts) == ["../dom.js", "./bust.js", "./children.js", "./toasts-model.js", "../frame/icons.js", "./copy.js", "../format.js"]
     assert re.findall(r"""from\s+["']([^"']+)["']""", model) == ["../format.js", "./inbox-model.js"]
     for text in (toasts, model):
         assert text.startswith("// @ts-check")
@@ -330,15 +331,15 @@ def test_the_gallery_draws_every_state_of_the_board(tmp_path):
         assert drawn["toasts"] == [BRUNO, ADA, CLARA] and drawn["world"] == "wb-gal-tworld is-h540"
         assert all(cells[s]["drawer"] is None for s in STATES if s not in ("ub-06/drawer", "ub-06/terminal-drawer"))
         # the terminal toast: the last child of the stack, the corner's, in the gallery's six states
-        assert cells["ub-06/terminal-accept"]["toasts"] == [NOT_ACCEPTED_WORDS] and cells["ub-06/terminal-accept"]["world"] == "wb-gal-tworld is-h500"
-        assert cells["ub-06/terminal-unreachable"]["toasts"] == [UNREACHABLE_WORDS] and cells["ub-06/terminal-unreachable"]["buttons"] == ["", "Try again"], "× first, then Try again"
-        assert cells["ub-06/terminal-stack"]["toasts"] == ["+1 more waiting", BRUNO, ADA, NOT_ACCEPTED_WORDS], "the notice takes one of the three places"
+        assert cells["ub-06/terminal-accept"]["toasts"] == [NOT_ACCEPTED_TITLE] and cells["ub-06/terminal-accept"]["world"] == "wb-gal-tworld is-h500"
+        assert cells["ub-06/terminal-unreachable"]["toasts"] == [UNREACHABLE_TITLE] and cells["ub-06/terminal-unreachable"]["buttons"] == ["Try again", "Dismiss"], "Try again, then Dismiss"
+        assert cells["ub-06/terminal-stack"]["toasts"] == ["+1 more waiting", BRUNO, ADA, NOT_ACCEPTED_TITLE], "the notice takes one of the three places"
         drawn = cells["ub-06/terminal-drawer"]
-        assert drawn["shifted"] is True and drawn["drawer"] == "drawer, 380 px" and drawn["toasts"] == [NOT_ACCEPTED_WORDS]
-        assert cells["ub-06/part-terminal"]["toasts"] == [NOT_ACCEPTED_WORDS] and cells["ub-06/part-terminal"]["world"] is None
+        assert drawn["shifted"] is True and drawn["drawer"] == "drawer, 380 px" and drawn["toasts"] == [NOT_ACCEPTED_TITLE]
+        assert cells["ub-06/part-terminal"]["toasts"] == [NOT_ACCEPTED_TITLE] and cells["ub-06/part-terminal"]["world"] is None
         for state in ("ub-06/terminal-accept", "ub-06/terminal-stack", "ub-06/terminal-drawer", "ub-06/part-terminal"):
-            assert cells[state]["buttons"][-2:] == ["", "Copy"], state + ": × first, then Copy"
-        assert cells["ub-06/terminal-copied"]["buttons"][-2:] == ["", "Copied"], "Copy pressed: Copied"
+            assert cells[state]["buttons"][-2:] == ["Copy command", "Dismiss"], state + ": Copy command, then Dismiss"
+        assert cells["ub-06/terminal-copied"]["buttons"][-2:] == ["Copied", "Dismiss"], "Copy pressed: Copied"
 
 
 def test_the_gallery_world_is_the_boards_868_px_area():

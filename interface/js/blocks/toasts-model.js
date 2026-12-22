@@ -19,10 +19,12 @@ export const MAX_TOASTS = 3;
 
 /** The terminal toast's words: the building's not-accepted sentence (one string for both layouts), the city's unreachable line and the controls' names. */
 export const NOTICE_WORDS = Object.freeze({
-  notAccepted: "The project's configuration is not accepted yet. Accept it in the terminal.",
+  notAcceptedTitle: "Configuration not accepted",
+  notAccepted: "Accept it in the terminal: copy the command and run it there.",
+  unreachableTitle: "Service unreachable",
   unreachable: "The service could not be reached. Is it still running?",
-  close: "Close the notice",
-  copyName: "Copy: accept the configuration",
+  copy: "Copy command",
+  dismiss: "Dismiss",
   tryAgain: "Try again",
 });
 
@@ -54,6 +56,11 @@ export function toastStack(items, closed = [], slots = MAX_TOASTS) {
 export function noticeSentence(notice) {
   if (notice.kind === "not-accepted") return NOTICE_WORDS.notAccepted;
   return notice.address ? `Cannot reach the service at ${notice.address}.` : NOTICE_WORDS.unreachable;
+}
+
+/** The terminal toast's title line. @param {TerminalNotice} notice @returns {string} */
+export function noticeTitle(notice) {
+  return notice.kind === "not-accepted" ? NOTICE_WORDS.notAcceptedTitle : NOTICE_WORDS.unreachableTitle;
 }
 
 /** "Bruno needs you in Northwind site: effect": the toast's sentence and its accessible name. @param {ToastItem} item @returns {string} */

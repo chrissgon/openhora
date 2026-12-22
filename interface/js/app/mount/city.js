@@ -101,7 +101,7 @@ export function mount(first) {
     hold(next);
     /** @type {CityModel} */
     const model = cityOf({
-      projects: next.projects, reads: answers(next), service: next.service, canvas, address: next.address, chrome: next.chrome, panel: next.panel,
+      projects: next.projects, reads: answers(next), service: next.service, canvas, chrome: next.chrome, panel: next.panel,
       start: list ? startOf(list.state().value) : null,
       clock: (clock && clock.state().loaded && clock.state().value) || browserClock(), seasons: next.prefs.values().seasons !== false,
     });

@@ -113,6 +113,7 @@ function ctxOf(hash, { service = READY, projects = FIX.projects.projects, layout
 const settle = async () => { for (let i = 0; i < 6; i++) await new Promise((r) => setTimeout(r, 0)); };
 const all = (node, sel) => Array.from(node.querySelectorAll(sel));
 const text = (node, sel) => { const n = node.querySelector(sel); return n ? n.textContent : null; };
+const termText = (node) => { const t = node.querySelector(".wb-blk-toast-term"); if (!t) return null; const c = t.querySelector(".wb-blk-copy"); return t.textContent + (c ? " " + c.attrs.title : ""); };
 const writes = () => calls.filter((c) => !READ_NAMES.includes(c[0]));
 """
 
@@ -305,7 +306,7 @@ const withNotice = (made) => {
   return made;
 };
 const look = () => ({ state: m.el.attrs["data-state"], dim: m.el.cls().includes("wb-scr-03-dim"), band: text(m.el, ".wb-scr-03-band"), bandShown: m.el.querySelector(".wb-scr-03-band") ? !m.el.querySelector(".wb-scr-03-band").hidden : false,
-  toast: text(m.el, ".wb-blk-toast-term"), follow: !m.el.querySelector(".wb-scr-follow").cls().includes("wb-scr-03-away"),
+  toast: termText(m.el), follow: !m.el.querySelector(".wb-scr-follow").cls().includes("wb-scr-03-away"),
   figures: all(m.el, "[data-agent]").length, worldAway: m.el.querySelector(".wb-scr-world").cls().includes("wb-scr-03-away") });
 const out = {};
 m.update(ctxOf(`#/p/${P}`, { service: { state: "loading", command: null, message: null } }));

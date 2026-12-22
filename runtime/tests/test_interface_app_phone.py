@@ -86,9 +86,9 @@ const withNotice = (service) => {
   return made;
 };
 m.update(withNotice({ state: "unreachable", command: null, message: null }));
-const lost = { dim: Boolean(m.el.querySelector(".wb-blk-phone.is-dim")), toast: text(m.el, ".wb-blk-toast-term") };
+const lost = { dim: Boolean(m.el.querySelector(".wb-blk-phone.is-dim")), toast: termText(m.el) };
 m.update(withNotice({ state: "not-accepted", command: "openhora accept-config --project /x", message: null }));
-const refusedNotice = { dim: Boolean(m.el.querySelector(".wb-blk-phone.is-dim")), toast: text(m.el, ".wb-blk-toast-term") };
+const refusedNotice = { dim: Boolean(m.el.querySelector(".wb-blk-phone.is-dim")), toast: termText(m.el) };
 m.update(ctx(`#/p/${P}`));
 const back = Boolean(m.el.querySelector(".wb-blk-phone.is-dim")) || Boolean(m.el.querySelector(".wb-blk-toast-term"));
 const U = OTHER;

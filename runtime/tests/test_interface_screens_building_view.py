@@ -70,7 +70,7 @@ function read(el) {
     state: attr(el, "data-state"),
     band: (() => { const b = q(".wb-scr-03-band"); return b ? { hidden: b.hidden, text: b.textContent,
       buttons: Array.from(b.querySelectorAll("button")).map((n) => [n.textContent, n.getAttribute("aria-label")]), code: b.querySelector("code") ? b.querySelector("code").textContent : null } : null; })(),
-    terminal: (() => { const t = q(".wb-blk-toast-term"); return t ? { text: t.textContent, label: t.getAttribute("aria-label"), code: t.querySelector("code") ? t.querySelector("code").textContent : null,
+    terminal: (() => { const t = q(".wb-blk-toast-term"); return t ? { text: t.textContent, label: t.getAttribute("aria-label"), code: t.querySelector(".wb-blk-copy") ? t.querySelector(".wb-blk-copy").getAttribute("title") : null,
       buttons: Array.from(t.querySelectorAll("button")).map((n) => [n.textContent, n.getAttribute("aria-label")]), inStack: Boolean(t.parent && t.parent.getAttribute("class").includes("wb-blk-toasts")),
       last: Boolean(t.parent && t.parent.children[t.parent.children.length - 1] === t) } : null; })(),
     place: (() => { const s = q(".wb-scr-03-state"); return s ? { hidden: s.hidden, text: s.textContent, code: s.querySelectorAll("code").length,
@@ -390,7 +390,9 @@ def test_the_phones_next_project_draws_its_shell_too(tmp_path):
 
 # --- the building's states (flows.md SCREEN-3 "States"; world-layout REQ-14, EDGE-14, EDGE-22, EDGE-37) ---------------------------------------------
 
-NOT_ACCEPTED = "The project's configuration is not accepted yet. Accept it in the terminal."
+NOT_ACCEPTED = "Accept it in the terminal: copy the command and run it there."
+NOT_ACCEPTED_TITLE = "Configuration not accepted"
+UNREACHABLE_TITLE = "Service unreachable"
 UNREACHABLE = "The service could not be reached. Is it still running?"
 UNKNOWN = "The service has no such project."
 NO_AREA_AGENT = "This project has no area agents in its configuration."
@@ -438,8 +440,8 @@ def test_not_accepted_dims_the_world_last_read_and_draws_the_toast_with_the_comm
     assert f["worldLabel"] == "Northwind site, the building" and f["art"] >= 2
     assert f["band"]["hidden"] and f["band"]["text"] == "", "no band"
     t = f["terminal"]
-    assert t["text"].startswith(NOT_ACCEPTED) and t["code"] == ACCEPT and t["label"] == NOT_ACCEPTED and t["inStack"] and t["last"], "the toast, the last of the stack, the corner's"
-    assert t["buttons"] == [["", "Close the notice"], ["Copy", "Copy: accept the configuration"]], "× then Copy: no accept control"
+    assert t["text"].startswith(NOT_ACCEPTED_TITLE + NOT_ACCEPTED) and t["code"] == ACCEPT and t["label"] == NOT_ACCEPTED_TITLE and t["inStack"] and t["last"], "the toast, the last of the stack, the corner's"
+    assert t["buttons"] == [["Copy command", None], ["Dismiss", None]], "Copy command then Dismiss: no accept control"
     assert not any("accept" in (text or "").lower() for text, _ in t["buttons"])
     assert f["place"]["hidden"]
 
@@ -459,7 +461,7 @@ def test_unreachable_draws_the_toast_with_try_again_over_the_world_last_read(tmp
     assert f["away"] == [] and f["worldLabel"] == "Northwind site, the building" and [a for a, _ in f["figures"]] == ["bruno"]
     assert f["band"]["hidden"] and f["band"]["text"] == ""
     t = f["terminal"]
-    assert t["text"] == UNREACHABLE + "Try again" and t["buttons"] == [["", "Close the notice"], ["Try again", None]] and t["last"]
+    assert t["text"] == UNREACHABLE_TITLE + UNREACHABLE + "Try againDismiss" and t["buttons"] == [["Try again", None], ["Dismiss", None]] and t["last"]
     assert f["place"]["hidden"]
 
 
@@ -510,9 +512,9 @@ retry.click();
 screen.set(withNotice("unreachable", gone));
 const kept = press("Try again") === retry;
 const noBand = el.querySelector(".wb-scr-03-band").hidden;
-Array.from(toast().querySelectorAll("button"))[0].click();
+Array.from(toast().querySelectorAll("button")).pop().click();
 screen.set(withNotice("not-accepted", refused));
-press("Copy").click();
+press("Copy command").click();
 await new Promise((r) => setTimeout(r, 0));
 screen.set({ ...NORTHWIND, state: "no-canvas" });
 const place = el.querySelector(".wb-scr-03-state");
