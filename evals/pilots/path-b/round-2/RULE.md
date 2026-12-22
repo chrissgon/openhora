@@ -1,6 +1,6 @@
 # The committed rule of round 2 of the path B pilot
 
-This file is committed before any real run of round 2. It names the model, the grader, the frozen compile and driver, the arms, the tasks, the caps, the outcomes and the decision rule that turns the counts and costs into one answer. Nothing in it changes once a run has started. The tests in `evals/tests/test_pilot_b_r2_rule.py` check the decision rule and its numbers, the six hashes, the freeze commit, the 4.00 USD cap and the P skills table against this file. Once round 2 is published, that test is retired or pinned to the run's commit. Round 1's rule is `evals/pilots/path-b/RULE.md`, which round 2 does not edit.
+This file is committed before any real run of round 2. It names the model, the grader, the frozen compile and driver, the arms, the tasks, the caps, the outcomes and the decision rule that turns the counts and costs into one answer. Nothing in it changes once a run has started. The tests in `evals/tests/test_pilot_b_r2_rule.py` check the decision rule and its numbers, the six hashes, the form of the freeze commit line, the 4.00 USD cap and the P skills table against this file. Once round 2 is published, that test is retired or pinned to the run's commit. Round 1's rule is `evals/pilots/path-b/RULE.md`, which round 2 does not edit.
 
 ## 1. What this pilot measures
 
@@ -149,7 +149,7 @@ Precedence: **infrastructure first**, but only for the lab's failure kinds. Then
 
 | Outcome | When | Counted |
 |---|---|---|
-| `infrastructure` | A contained run of the arm failed with kind `adapter`, `early_end`, `refused`, `auth`, `stopped` or `paused` (the account pause); or `lab.LabError` was raised; or the grader refused twice (`infra-grade-refused`). | The **whole arm run** is run again, at most 2 times (`--max-infra`, which stays 2 for this round); it is never counted. |
+| `infrastructure` | A contained run of the arm failed with kind `adapter`, `early_end`, `refused`, `auth`, `stopped` or `paused` (the account pause); or `lab.LabError` was raised; or the grader refused twice (`infra-grade-refused`). | The **whole arm run** is run again, at most 2 times (`--max-infra 2`); it is never counted. After exit 4, once the cause is fixed, the resume may raise `--max-infra` by 1, for every arm and task alike; each raise and its cause is listed in the report. |
 | `unanswered` | An ending `question` asks and no key entry fits (B: a question decision; P: a turn classified `question`). | Counted: not completed. |
 | `incomplete` | Any of: a node failed (a timeout included); a node is blocked or cancelled; the pick was invalid or the compile refused the picks, after the one repair pick; a B node or P turn stopped at its own spend cap (`capped`, even below 4.00 USD); the arm-run cap of 4.00 USD was reached; 8 P turns were used; a B `question` was answered more than 3 times; a settings name was written; a deliverable is missing; the hidden checks failed; the mean is below 0.8. | Counted: not completed. |
 | `completed` | The run reached its end (`end`, `effect` or `end-question`), every deliverable is present, the hidden checks pass, and the grader's mean is 0.8 or above. | Counted: completed. |
@@ -167,6 +167,10 @@ B also releases such a review after 3 answers to that task. P has no limit of an
 ### Resuming after an interrupted run
 
 A signal (Ctrl-C included) or the parent's timeout can end a child before it writes `spent.json`. A resume would then charge that attempt the whole 4.00 USD, and the next attempt would end at once as a counted `incomplete/capped`. So, before **every** resume, every `runs/<name>` folder with no `lines/<name>.json` (the run's line, as the driver reads it) and no `spent.json` is moved, never deleted, beside the out folder. There is no choice: every such folder is moved, and a run that has a line never is.
+
+A folder with `spent.json` and no line stays where it is: the resume runs it again as the next attempt, carrying its spend, and it counts toward `--max-infra`.
+
+No run is interrupted because of what it shows; each interruption, with its time and reason, is listed in the report, also when the same run was moved more than once.
 
 With `OUT` set to the out folder, with no trailing slash:
 
@@ -243,7 +247,7 @@ Round 1's deviations D1 to D12 (section 9 of its rule) hold for round 2. The C a
 | D5 | The rule scales with N and adds rules 1b and 1c. | 3.2, 5 |
 | D6 | A held-out task with a refused expected compile: P gets `p_skills`. | 3.2 |
 | D7 | P records the skills it loaded. | 3.2 |
-| D8 | `--pick-only`, the capped rehearsal of the pick, written for the maintainer alone; the supervisor ran both rehearsals at the maintainer's request. | 3.2 |
+| D8 | `--pick-only`, the capped rehearsal of the pick, written for the maintainer alone; the supervisor ran the first rehearsal at the maintainer's request. | 3.2 |
 | D9 | The report splits every count into original and held-out tasks. | 3.2 |
 | D10 | A closing offer is an asked line, in both arms (G5). | 2.6, 3.2 |
 | Pick timeout | 600 s for the pick and the repair pick, where round 1's text said 1800 s (its code already had 600 s). | 6 |
