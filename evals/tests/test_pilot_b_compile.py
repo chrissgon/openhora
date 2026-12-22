@@ -282,7 +282,7 @@ metadata:
   kind: capability
   inputs: [{inputs}]
   outputs: [{outputs}]
-  updates: []
+  updates: [{updates}]
   requires: []
   side_effects: []
   version: "0.1.0"
@@ -299,15 +299,17 @@ metadata:
 
 
 def synth_root(tmp_path, skills):
-    """skills: name -> (area, inputs, outputs, [(artifact, required)])."""
+    """skills: name -> (area, inputs, outputs, [(artifact, required)]) or, with a fifth item, the updates."""
     root = tmp_path / "synth"
     (root / "flows").mkdir(parents=True)
-    for name, (area, inputs, outputs, rows) in skills.items():
+    for name, spec in skills.items():
+        area, inputs, outputs, rows = spec[:4]
+        updates = spec[4] if len(spec) > 4 else []
         folder = root / "skills" / name
         folder.mkdir(parents=True)
         body = "\n".join(f"| {a} | {r} | Stop. |" for a, r in rows)
         (folder / "SKILL.md").write_text(SKILL.format(name=name, area=area, inputs=", ".join(inputs),
-                                                      outputs=", ".join(outputs), rows=body), encoding="utf-8")
+                                                      outputs=", ".join(outputs), updates=", ".join(updates), rows=body), encoding="utf-8")
     return str(root)
 
 
@@ -567,3 +569,33 @@ def test_accept_ignored_and_shadowed(tmp_path):
     r = C.compile(v, str(ROOT), ["doc:docs/brand/strategy.md"], accept=["not-offered"], name="pb-s-1")
     assert r["report"]["accept_ignored"] == ["not-offered"]
     assert r["report"]["shadowed"] == ["brand"]
+
+
+# ---- round 3 -------------------------------------------------------------------------------------------------
+
+def test_a_pulled_node_binds_the_slug_it_was_pulled_for(tmp_path):
+    v = view(tmp_path)
+    r = C.compile(v, str(ROOT), ["new:docs/engineering/designs/<feature>.md=zz-probe"])   # no name given: the default
+    pulled = [n for n in r["report"]["nodes"] if n["tag"] == "pulled"]
+    assert [n["skill"] for n in pulled] == ["product-feature-spec"]
+    assert "docs/product/specs/zz-probe.md" in pulled[0]["writes"]
+    text = {t["key"]: t["text"] for t in r["flow"]["tasks"]}[pulled[0]["key"]]
+    assert "docs/product/specs/zz-probe.md" in text
+
+
+def test_a_provider_that_would_close_a_circle_is_skipped(tmp_path):
+    root = synth_root(tmp_path, {
+        "sy-a": ("product", ["docs/x/b.md"], ["docs/x/a.md"], [("docs/x/b.md", "yes")], ["docs/x/x.md"]),
+        "sy-b": ("product", ["docs/x/x.md"], ["docs/x/b.md"], [("docs/x/x.md", "yes")]),
+        "sy-c": ("product", [], ["docs/x/x.md"], [])})
+    v = view(tmp_path, name="g")
+    r = C.compile(v, root, ["doc:docs/x/a.md", "doc:docs/x/b.md", "doc:docs/x/x.md"], name="pb-g-1")
+    assert [n["skill"] for n in r["report"]["nodes"]] == ["sy-c", "sy-b", "sy-a"]
+
+
+def test_every_offered_dependent_accepted_together_compiles(tmp_path):
+    for v, picks, accept, name in all_shapes(tmp_path):
+        offered = C.compile(v, str(ROOT), picks, name=name)["report"]["dependents"]
+        r = C.compile(v, str(ROOT), picks, accept=offered, name=name)
+        assert r["report"]["accepted"] == offered
+        assert flow_files.problems(r["flow"], name, str(ROOT)) == []

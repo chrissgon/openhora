@@ -459,6 +459,19 @@ def _node(F, skill, key, title, text, tag, mapping, milestone=False, deps=(), ex
             "deps": list(deps), "map": mapping, "extras": dict(extras or {}), "writes": writes, "reads": reads}
 
 
+def _reaches(constraints: set, start_key: str, goal: str) -> bool:
+    """True when the constraints put start_key before goal, directly or through other tasks."""
+    seen, todo = set(), [start_key]
+    while todo:
+        k = todo.pop()
+        if k == goal:
+            return True
+        if k not in seen:
+            seen.add(k)
+            todo += [b for a, b in constraints if a == k]
+    return False
+
+
 def _topological(nodes: list, constraints: set, start: dict) -> list:
     """The nodes in an order where each constraint (a, b) puts a before b; the first free node by `start` goes first.
     A circle of constraints raises order-conflict."""
@@ -615,7 +628,11 @@ def _close(view, root, F, table, picks, accept, name, blocked) -> dict:
                 continue
             resolving.add(owner)
             path = bound_paths[at]
-            pseudo = _node(F, owner, "", "", "", "pulled", dict(process))
+            mapping = dict(process)
+            out = next((o for o in F[owner]["declared"]["outputs"] if same_artifact(group[at], o)), None)
+            if out:
+                mapping.update(_capture(out, path))
+            pseudo = _node(F, owner, "", "", "", "pulled", mapping)
             check_rows(pseudo)
             pseudo.update({"title": f"Write {path}", "text": f"Write {path} so that the later tasks of this request have it."})
             pulled.append(pseudo)
@@ -670,11 +687,17 @@ def _close(view, root, F, table, picks, accept, name, blocked) -> dict:
     for _ in range(len(unmet) + 1):
         nodes = _topological(nodes, constraints, start)
         place = {n["key"]: i for i, n in enumerate(nodes)}
-        late = next(((min(providers, key=lambda a: start[a["key"]]), b) for b, providers in unmet
+        late = next(((b, providers) for b, providers in unmet
                      if not any(place[a["key"]] < place[b["key"]] for a in providers)), None)
         if late is None:
             break
-        constraints.add((late[0]["key"], late[1]["key"]))
+        reader, providers = late
+        for a in sorted(providers, key=lambda a: start[a["key"]]):
+            if not _reaches(constraints, reader["key"], a["key"]):      # a constraint that would close a circle is skipped
+                constraints.add((a["key"], reader["key"]))
+                break
+        else:
+            raise CompileError("order-conflict", f"{reader['key']} needs a task that, in turn, needs {reader['key']}")
     else:
         raise CompileError("order-conflict", "the tasks need each other in a circle")
 
