@@ -11,6 +11,8 @@ from __future__ import annotations
 
 import re
 
+import pytest
+
 import standin_tree as st
 from interface_kit import needs_node, run_lobby_node as run_node
 from test_interface_files import strip_js
@@ -92,21 +94,28 @@ def test_the_composer_is_a_ported_file_with_its_notice_and_is_pure():
     for word in ("Math.random", "Date", "setTimeout", "setInterval", "document", "window", "performance", "localStorage", "requestAnimationFrame", "fetch"):
         assert not re.search(rf"\b{re.escape(word)}\b", code), f"compose.js uses {word}"
     imports = set(re.findall(r"""\bfrom\s*["']([^"']+)["']""", re.sub(r"/\*.*?\*/|//[^\n]*", "", text, flags=re.S)))
-    assert imports == {"../art/api.js", "../art/core/rng.js", "../hash.js", "./plan.js", "./sizes.js"}
+    assert imports == {"../art/api.js", "../art/core/rng.js", "../hash.js", "./plan.js", "./sizes.js", "./templates.js"}
     # props.js carries its own notice and the line the spec gives
     props = (st.REPO / "interface" / "js" / "office" / "art" / "city" / "props.js").read_text(encoding="utf-8").splitlines()
     assert props[1].startswith("// Ported from habblaud") and "client/src/world/render/props.ts" in props[1]
     assert props[2].startswith("// Changes: benchSprite, parasolSprite (as `cafeTable`), bushSprite and rockSprite re-expressed on PixelBuf (aliased; the shadow ellipse by rows; the canopy's `Painter` is the PixelBuf itself); one still picture each, so a bench has no facing")
 
 
+# The invariant over every plan and dress is one long Node run (a minute and more), past the runner's limit: it is split by plan size and by thirds of the dresses.
+SIZES_OF_PLANS = {"small": [0, 1, 3, 6], "20": [20], "60": [60]}
+
+
 @needs_node
-def test_no_two_pieces_meet_and_no_piece_stands_where_it_is_not_owed_for_no_dress_and_every_dress(tmp_path):
+@pytest.mark.parametrize("third", [0, 1, 2])
+@pytest.mark.parametrize("group", list(SIZES_OF_PLANS))
+def test_no_two_pieces_meet_and_no_piece_stands_where_it_is_not_owed_for_no_dress_and_every_dress(tmp_path, group, third):
     out = run_node(tmp_path, CHECK + r"""
-const res = { ids: IDS, runs: 0, bad: [], minItems: 1e9 };
-for (const n of [0, 1, 3, 6, 20, 60]) for (const shift of [0, 1, 2]) {
+const sizes = @SIZES@, mine = IDS.slice(@THIRD@ * 3, @THIRD@ * 3 + 3);
+const res = { ids: IDS, mine: mine.length, runs: 0, bad: [], minItems: 1e9 };
+for (const n of sizes) for (const shift of [0, 1, 2]) {
   if (n === 0 && shift > 0) continue;
   const plan = cityPlan(colsOf(n, shift));
-  for (const id of IDS) {
+  for (const id of mine) {
     const r = violations(plan, id);
     res.runs++; res.minItems = Math.min(res.minItems, r.n);
     for (const b of r.bad.slice(0, 2)) res.bad.push([n, shift, id, b[0], b[1], b[2] || null]);
@@ -114,13 +123,14 @@ for (const n of [0, 1, 3, 6, 20, 60]) for (const shift of [0, 1, 2]) {
 }
 // the layout of the step's own spec: cols 3, 4, 5, 3, 8, 4
 const own = cityPlan([3, 4, 5, 3, 8, 4].map((c, i) => ({ id: "p" + i, cols: c })));
-res.own = IDS.map((id) => violations(own, id).bad.length);
+res.own = mine.map((id) => violations(own, id).bad.length);
 console.log(JSON.stringify(res));
-""")
-    assert out["ids"] == [None, "christmas", "carnival", "june", "halloween", "spring", "summer", "autumn", "winter"]
-    assert out["runs"] == 9 * 16, "16 plans and 9 dresses"
+""".replace("@SIZES@", str(SIZES_OF_PLANS[group])).replace("@THIRD@", str(third)))
+    assert out["ids"] == [None, "christmas", "carnival", "june", "halloween", "spring", "summer", "autumn", "winter"], "9 dresses, in thirds of 3"
+    plans = sum(1 if n == 0 else 3 for n in SIZES_OF_PLANS[group])
+    assert out["mine"] == 3 and out["runs"] == 3 * plans, f"{plans} plans and 3 dresses"
     assert out["bad"] == [], "no keep-out is met by a piece that does not own it, no two pieces meet, no foot is in a street"
-    assert out["own"] == [0] * 9, "and the step's own layout is clean for every dress"
+    assert out["own"] == [0] * 3, "and the step's own layout is clean for every dress"
     assert out["minItems"] > 100
 
 
@@ -263,11 +273,11 @@ console.log(JSON.stringify({ sun, droppedSun: r.dropped.filter((i) => i.kind ===
 @needs_node
 def test_an_owner_meets_its_own_keepout_and_a_non_owner_never(tmp_path):
     out = run_node(tmp_path, CHECK + r"""
-const ko = (rect, owner, water) => ({ rect, owner, ...(water ? { water } : {}) });
+const ko = (rect, owner, parts) => ({ rect, owner, ...(parts ? { parts, margin: 6 } : {}) });
 const approach = ko({ x: 100, y: 300, w: 40, h: 100 }, "approach:b1");
 const patio = ko({ x: 400, y: 100, w: 260, h: 170 }, "patio:b1");
 const treebed = ko({ x: 800, y: 100, w: 48, h: 48 }, "treebed:t1");
-const pond = ko({ x: 1000, y: 100, w: 100, h: 60 }, "pond:q1", [{ x: 1020, y: 120, w: 60, h: 20 }]);
+const pond = ko({ x: 1000, y: 100, w: 100, h: 60 }, "pond:q1", [[1050, 130, 30, 10]]);
 const P = () => createPlacer({ keepouts: [approach, patio, treebed, pond] });
 const at = (kind, x, y, variant = null) => ({ kind, variant, x, y, seed: 1 });
 const res = {};
@@ -437,3 +447,115 @@ const whole = blockDecor(plan, far.b, null);
 console.log(JSON.stringify({ missEmpty: miss.items.length === 0, whole: whole.items.length }));
 """)
     assert out["missEmpty"] is True and out["whole"] > 0
+
+
+def test_the_templates_are_pure_data_with_no_import():
+    text = (CITY / "templates.js").read_text(encoding="utf-8")
+    assert text.startswith("// @ts-check")
+    code = strip_js(text)
+    for word in ("Math.random", "Date", "setTimeout", "setInterval", "document", "window", "performance", "localStorage", "requestAnimationFrame", "fetch"):
+        assert not re.search(rf"\b{re.escape(word)}\b", code), f"templates.js uses {word}"
+    assert not re.search(r"(?m)^\s*import\b|\brequire\(", code)
+
+
+TEMPLATES = r"""
+import * as T from "@JS@/office/city/templates.js";
+"""
+
+
+@needs_node
+def test_blocks_that_share_an_edge_differ_and_so_do_the_two_gardens_of_a_block(tmp_path):
+    out = run_node(tmp_path, CHECK + TEMPLATES + r"""
+let edge = 0, same = 0; const used = new Set(), gardens = new Set();
+for (let x = -4; x <= 4; x++) for (let y = -4; y <= 4; y++) {
+  const b = { x, y }; used.add(T.parkTemplate(b));
+  if (T.parkTemplate(b) === T.parkTemplate({ x: x + 1, y }) || T.parkTemplate(b) === T.parkTemplate({ x, y: y + 1 })) edge++;
+  if (T.gardenTemplate(b, -1) === T.gardenTemplate(b, 1)) same++;
+  gardens.add(T.gardenTemplate(b, -1)); gardens.add(T.gardenTemplate(b, 1));
+}
+console.log(JSON.stringify({ edge, same, used: [...used].sort(), gardens: [...gardens].sort(), parks: Object.keys(T.PARKS).sort(), all: Object.keys(T.GARDENS).sort() }));
+""")
+    assert out["edge"] == 0 and out["same"] == 0
+    assert out["used"] == out["parks"] and len(out["used"]) == 5 and out["gardens"] == out["all"] and len(out["all"]) == 4
+
+
+@needs_node
+def test_no_two_lakes_of_a_window_of_five_by_five_blocks_look_alike(tmp_path):
+    out = run_node(tmp_path, CHECK + TEMPLATES + r"""
+let repeats = 0;
+for (let x0 = -7; x0 <= 3; x0++) for (let y0 = -7; y0 <= 3; y0++) {
+  const seen = new Set();
+  for (let x = x0; x < x0 + 5; x++) for (let y = y0; y < y0 + 5; y++) seen.add(T.lakeSig({ x, y }));
+  if (seen.size !== 25) repeats++;
+}
+const N = 60, raster = (parts) => Array.from({ length: N * N }, (_, i) => { const x = ((i % N) + 0.5) / N * 2 - 1, y = (Math.floor(i / N) + 0.5) / N * 2 - 1; return parts.some(([cx, cy, rx, ry]) => ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 <= 1); });
+const shapes = Array.from({ length: 25 }, (_, s) => T.lakeShape(s));
+const pics = shapes.map(raster);
+let worst = 1;
+for (let i = 0; i < 25; i++) for (let j = i + 1; j < 25; j++) {
+  let diff = 0, union = 0;
+  for (let k = 0; k < N * N; k++) { if (pics[i][k] || pics[j][k]) union++; if (pics[i][k] !== pics[j][k]) diff++; }
+  worst = Math.min(worst, diff / union);
+}
+const inBox = shapes.every((parts) => parts.every(([cx, cy, rx, ry]) => cx - rx >= -1.001 && cx + rx <= 1.001 && cy - ry >= -1.001 && cy + ry <= 1.001));
+console.log(JSON.stringify({ repeats, worst, inBox }));
+""")
+    assert out["repeats"] == 0 and out["inBox"] is True
+    assert out["worst"] >= 0.06, out["worst"]
+
+
+@needs_node
+def test_every_pair_of_a_cluster_and_of_a_copses_lattice_is_taken_by_a_real_placer(tmp_path):
+    out = run_node(tmp_path, CHECK + TEMPLATES + r"""
+const kinds = ["tree", "pine"], jit = [-4, 0, 4];
+const takes = (a, b) => { const p = createPlacer(); return p.place(a) && p.place(b); };
+const at = (kind, x, y) => ({ kind, variant: null, x, y, seed: 1 });
+const res = { cluster: 0, clusterRefused: 0, lattice: 0, latticeRefused: 0 };
+const pairs = (offsets, key, mirrors) => {
+  for (const m of mirrors) for (let i = 0; i < offsets.length; i++) for (let j = i + 1; j < offsets.length; j++) {
+    const [ax, ay] = offsets[i], [bx, by] = offsets[j];
+    if (Math.abs(ax - bx) > 100 || Math.abs(ay - by) > 60) continue;
+    for (const ja of jit) for (const jb of jit) for (const ka of kinds) for (const kb of kinds) {
+      res[key]++;
+      if (!takes(at(ka, 500 + m * ax + ja, 500 + ay), at(kb, 500 + m * bx + jb, 500 + by))) res[key + "Refused"]++;
+    }
+  }
+};
+pairs(T.CLUSTER, "cluster", [1, -1]);
+pairs(T.copseLattice(120, 60).filter((p) => p.inside).map((p) => [p.x, p.y]), "lattice", [1]);
+console.log(JSON.stringify(res));
+""")
+    assert out["cluster"] >= 700 and out["lattice"] >= 700
+    assert out["clusterRefused"] == 0 and out["latticeRefused"] == 0, out
+
+
+@needs_node
+def test_a_group_that_ends_below_its_minimum_keeps_nothing_and_leaves_its_places_free(tmp_path):
+    out = run_node(tmp_path, CHECK + r"""
+const at = (kind, x, y) => ({ kind, variant: null, x, y, seed: 1 });
+const p = createPlacer();
+p.place(at("bench", 100, 200));
+const group = [at("tree", 100, 202), at("tree", 200, 200), at("tree", 260, 200)];
+const few = p.placeGroup(group, 3), afterFew = p.items.length;
+const later = p.place(at("tree", 200, 200));
+const q = createPlacer(); q.place(at("bench", 100, 200));
+const enough = q.placeGroup(group, 2), afterEnough = q.items.length, taken = q.place(at("tree", 200, 200));
+console.log(JSON.stringify({ few, afterFew, later, enough, afterEnough, taken, dropped: p.dropped.length + q.dropped.length - (taken ? 0 : 1) }));
+""")
+    assert out["few"] == 0 and out["afterFew"] == 1 and out["later"] is True
+    assert out["enough"] == 2 and out["afterEnough"] == 3 and out["taken"] is False and out["dropped"] == 0
+
+
+@needs_node
+def test_reeds_stand_on_a_lakes_verge_and_nothing_stands_on_its_water_or_over_its_walk(tmp_path):
+    out = run_node(tmp_path, CHECK + r"""
+import { lakeKeepouts } from "@JS@/office/city/compose.js";
+const keepouts = lakeKeepouts("t", { cx: 500, cy: 300, rx: 100, ry: 60 }, [[500, 300, 100, 60]], [[500, 300, 30, 24]]);
+const P = () => createPlacer({ keepouts });
+const at = (kind, x, y) => ({ kind, variant: null, x, y, seed: 1 });
+console.log(JSON.stringify({
+  verge: P().place(at("bush", 500, 230)), water: P().place(at("bush", 450, 300)), edge: P().place(at("bench", 500, 220)), walk: P().place(at("bush", 500, 200)),
+  island: P().place(at("rock", 500, 306)), beyond: P().place(at("bench", 500, 170)),
+}));
+""")
+    assert out == {"verge": True, "water": False, "edge": False, "walk": False, "island": True, "beyond": True}, out

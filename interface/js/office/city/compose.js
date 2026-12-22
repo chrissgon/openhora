@@ -32,6 +32,7 @@ import { mulberry32 } from "../art/core/rng.js";
 import { fnv1a32 } from "../hash.js";
 import { COL_PX, LOT, PATIO_NEED, REACH, SIDEWALK, SIGN_DX, partsOf } from "./plan.js";
 import { DRESS_ITEMS, DRESS_VARIANTS, YARD_STEP, buildingBox, sizeOf } from "./sizes.js";
+import { VERGE, WALK } from "./templates.js";
 
 /** @typedef {import("./plan.js").CityPlan} CityPlan */
 /** @typedef {import("./plan.js").PlanBuilding} PlanBuilding */
@@ -39,8 +40,10 @@ import { DRESS_ITEMS, DRESS_VARIANTS, YARD_STEP, buildingBox, sizeOf } from "./s
 /** @typedef {{ x: number, y: number, w: number, h: number }} Rect */
 /**
  * A keep-out: a rect no item may meet (its sprite rect grown by 2), except the item that owns it. `owner` is `<class>:<name>`: the class (`building`, `approach`,
- * `path`, `bed`, `deck`, `treebed`, `pond`, `fountain`, `patio`) is what a row's `on` list names; `water` (a pond's parts) is what a `rim` kind keeps clear of.
- * @typedef {{ rect: Rect, owner: string, water?: Rect[] }} Keepout
+ * `path`, `bed`, `deck`, `treebed`, `pond`, `fountain`, `patio`) is what a row's `on` list names. A keep-out that is not a rectangle gives `parts`: a piece meets
+ * it when its grown rect meets `rect` and any of the ellipses `parts` grown by `margin` (0 for a `rim` kind), and does not lie whole in one ellipse of `cut`
+ * (a lake's island, the verge inside its walk).
+ * @typedef {{ rect: Rect, owner: string, parts?: Ellipse[], cut?: Ellipse[], margin?: number }} Keepout
  */
 /** @typedef {{ alternatives?: { x: number, y: number }[], owner?: string, ground?: boolean, keepout?: string, quiet?: boolean }} PlaceOptions */
 /** A request's options: the placer's, and the pool it belongs to (`k` of the pool's requests stand at most). @typedef {PlaceOptions & { pool?: { id: string, k: number } }} RequestOptions */
@@ -85,16 +88,29 @@ export const spriteRect = (it, row) => ({ x: it.x - row.ax, y: it.y - row.ay, w:
 export const baseRect = (it, row) => ({ x: it.x - row.bw / 2, y: it.y - BASE_H / 2, w: row.bw, h: BASE_H });
 
 /**
+ * Whether a rect meets an ellipse whose radii are grown by `m` (the nearest point of the rect to the centre lies inside it).
+ * @param {Rect} r @param {Ellipse} e @param {number} [m]
+ */
+export function rectMeetsEllipse(r, [cx, cy, rx, ry], m = 0) {
+  const x = Math.max(r.x, Math.min(cx, r.x + r.w));
+  const y = Math.max(r.y, Math.min(cy, r.y + r.h));
+  return ((x - cx) / (rx + m)) ** 2 + ((y - cy) / (ry + m)) ** 2 < 1;
+}
+/** Whether a rect lies whole in an ellipse (its four corners do). @param {Rect} r @param {Ellipse} e */
+const rectInEllipse = (r, [cx, cy, rx, ry]) => [r.x, r.x + r.w].every((x) => [r.y, r.y + r.h].every((y) => ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 < 1));
+
+/**
  * The placer of one block (3.6). `place(item, options)` puts an item where it is asked, or on its first `alternatives` spot that fits, or drops it; it returns
  * whether the item stands. An item is placed only when all three rules hold:
  *   1. its sprite rect grown by 2 meets no keep-out, except one it owns (`options.owner` equals the keep-out's owner) or one its row's `on` list names by class;
- *      a `rim` kind may meet a pond's rect but not the water of any of its parts;
+ *      a `rim` kind is kept off a keep-out's ellipses themselves, without their margin, so reeds and rocks stand at the water's edge;
  *   2. its sprite rect grown by 2 meets no placed item's sprite rect, except two trees (round or pine) whose bases are 4 apart or more, whose feet differ by
  *      8 or more in y and whose sprites overlap by 40 % of the smaller or less;
  *   3. its foot is inside `bounds` (the block and its sidewalk ring), never in the street.
  * `options.ground` marks a pavement or a deck (the entrance path, the patio): it takes the rules 1 and 3 and the other items are not kept off it by rule 2 (they
  * are by the keep-out that `options.keepout` names, which the pavement leaves behind). The items placed are in `items` in the order they were placed, the
  * ones that did not fit in `dropped` (`options.quiet` leaves a refusal out of it: a pool's slot that is refused may be made up by the next one).
+ * `placeGroup(list, min)` places a list (a copse, a cluster) quietly and keeps none of it when fewer than `min` stand.
  * @param {{ keepouts?: readonly Keepout[], bounds?: Rect | null }} [setup]
  */
 export function createPlacer(setup = {}) {
@@ -118,11 +134,13 @@ export function createPlacer(setup = {}) {
       if (options.owner !== undefined && k.owner === options.owner) continue;
       const cls = k.owner.split(":")[0];
       if (row.on && row.on.includes(cls)) continue;
-      if (row.rim && cls === "pond" && k.water) {
-        if (k.water.some((w) => meets(near, w))) return false;
-        continue;
+      if (!meets(near, k.rect)) continue;
+      if (k.parts) {
+        const margin = row.rim ? 0 : k.margin || 0;
+        if (!k.parts.some((e) => rectMeetsEllipse(near, e, margin))) continue;
+        if (k.cut && k.cut.some((e) => rectInEllipse(near, e))) continue;
       }
-      if (meets(near, k.rect)) return false;
+      return false;
     }
     const base = baseRect(it, row);
     const tree = TREES.has(it.kind);
@@ -135,6 +153,33 @@ export function createPlacer(setup = {}) {
     return true;
   }
 
+  /**
+   * @param {DecorItem} item @param {PlaceOptions} [options]
+   * @returns {boolean}
+   */
+  function place(item, options = {}) {
+    const row = sizeOf(item.kind, item.variant);
+    const spots = [{ x: item.x, y: item.y }, ...(options.alternatives || [])];
+    for (const s of spots) {
+      const it = { kind: item.kind, variant: item.variant, x: Math.round(s.x), y: Math.round(s.y), seed: item.seed >>> 0 };
+      if (!row || !fits(it, row, options)) continue;
+      const rect = spriteRect(it, row);
+      if (!options.ground) {
+        const entry = { item: it, rect, base: baseRect(it, row), tree: TREES.has(it.kind) };
+        for (let c = Math.floor(rect.x / COLUMN); c <= Math.floor((rect.x + rect.w - 1) / COLUMN); c++) {
+          const list = placed.get(c);
+          if (list) list.push(entry);
+          else placed.set(c, [entry]);
+        }
+      }
+      if (options.keepout) outs.push({ rect, owner: options.keepout });
+      items.push(it);
+      return true;
+    }
+    if (!options.quiet) dropped.push({ kind: item.kind, variant: item.variant, x: Math.round(item.x), y: Math.round(item.y), seed: item.seed >>> 0 });
+    return false;
+  }
+
   return {
     items,
     dropped,
@@ -142,33 +187,39 @@ export function createPlacer(setup = {}) {
     addKeepout(k) {
       outs.push({ ...k });
     },
+    place,
     /**
-     * @param {DecorItem} item @param {PlaceOptions} [options]
-     * @returns {boolean}
+     * @param {readonly DecorItem[]} list @param {number} min
+     * @returns {number} how many stand: none when fewer than `min` would
      */
-    place(item, options = {}) {
-      const row = sizeOf(item.kind, item.variant);
-      const spots = [{ x: item.x, y: item.y }, ...(options.alternatives || [])];
-      for (const s of spots) {
-        const it = { kind: item.kind, variant: item.variant, x: Math.round(s.x), y: Math.round(s.y), seed: item.seed >>> 0 };
-        if (!row || !fits(it, row, options)) continue;
-        const rect = spriteRect(it, row);
-        if (!options.ground) {
-          const entry = { item: it, rect, base: baseRect(it, row), tree: TREES.has(it.kind) };
-          for (let c = Math.floor(rect.x / COLUMN); c <= Math.floor((rect.x + rect.w - 1) / COLUMN); c++) {
-            const list = placed.get(c);
-            if (list) list.push(entry);
-            else placed.set(c, [entry]);
-          }
-        }
-        if (options.keepout) outs.push({ rect, owner: options.keepout });
-        items.push(it);
-        return true;
-      }
-      if (!options.quiet) dropped.push({ kind: item.kind, variant: item.variant, x: Math.round(item.x), y: Math.round(item.y), seed: item.seed >>> 0 });
-      return false;
+    placeGroup(list, min) {
+      const from = items.length;
+      for (const item of list) place(item, { quiet: true });
+      const n = items.length - from;
+      if (n >= min) return n;
+      // the group's pieces are the last of every column they are in
+      const gone = new Set(items.splice(from));
+      for (const col of placed.values()) while (col.length && gone.has(col[col.length - 1].item)) col.pop();
+      return 0;
     },
   };
+}
+
+/**
+ * The keep-outs of a lake and of its walk. `(cx, cy)` is the middle of the water's box and `(rx, ry)` its half sizes; `parts` and `island` are the ellipses in world
+ * px. Only a `rim` kind comes to the water's edge (others keep 6 more), an island's pieces stand whole on it, and a piece stands on the verge when it lies whole in it.
+ * @param {string} id @param {{ cx: number, cy: number, rx: number, ry: number }} box @param {Ellipse[]} parts @param {Ellipse[]} island
+ * @returns {Keepout[]} the water's, then the walk's
+ */
+export function lakeKeepouts(id, { cx, cy, rx, ry }, parts, island) {
+  /** @param {number} n */
+  const around = (n) => ({ x: cx - rx - n - 2, y: cy - ry - n - 2, w: 2 * (rx + n + 2), h: 2 * (ry + n + 2) });
+  /** @param {number} n @returns {Ellipse[]} */
+  const grown = (n) => parts.map(([x, y, a, b]) => [x, y, a + n, b + n]);
+  return [
+    { rect: around(8), owner: `pond:${id}`, parts, cut: island, margin: 6 },
+    { rect: around(VERGE + WALK), owner: `path:${id}:walk`, parts: grown(VERGE + WALK), cut: grown(VERGE) },
+  ];
 }
 
 /** @typedef {{ layer: number, item: DecorItem, options: RequestOptions }} Request */
