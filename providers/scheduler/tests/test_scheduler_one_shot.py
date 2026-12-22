@@ -21,6 +21,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
+from launch_kit import as_launched
 
 HERE = Path(__file__).resolve().parent.parent
 OK = "import json; print(json.dumps({'post_url': 'https://example.test/post'}))"
@@ -46,7 +47,7 @@ class Scheduler:
                              "SCHEDULER_LOGINCTL": str(login)})
 
     def run(self, *args):
-        return subprocess.run([sys.executable, str(self.script), *args], env=self.env, capture_output=True,
+        return subprocess.run([sys.executable, str(self.script), *as_launched(args, self.env)], env=self.env, capture_output=True,
                               text=True, timeout=120)
 
     def command_file(self, code=OK, **extra) -> Path:
@@ -141,7 +142,7 @@ def test_an_error_while_the_job_runs_is_recorded_as_failed(s, monkeypatch):
         raise RuntimeError("the disk went away")
 
     monkeypatch.setattr(module, "run_command", broken)
-    assert module.main(["run", "--id", "post-1"]) == 1
+    assert module.main(as_launched(["run", "--id", "post-1"])) == 1
     data = s.job()
     assert data["status"] == "failed" and "RuntimeError" in data["reason"]
 
@@ -164,7 +165,7 @@ def test_the_one_shot_limit_kills_the_process_group_and_keeps_the_output(s, monk
     module.TIMEOUT_UNIT_SECONDS = 0.05  # 20 "minutes" -> 1 second
     module.KILL_GRACE_SECONDS = 2
     began = time.monotonic()
-    assert module.main(["run", "--id", "post-1"]) == 1
+    assert module.main(as_launched(["run", "--id", "post-1"])) == 1
     assert time.monotonic() - began < 15
     data = s.job()
     assert data["status"] == "failed" and data["reason"].startswith("timeout")
@@ -381,7 +382,7 @@ def test_a_one_shot_run_records_its_outcome_under_the_lock(s, monkeypatch):
     assert s.schedule(s.command_file())[0].returncode == 0
     module = s.module(monkeypatch)
     seen = watch_writes(s, module, monkeypatch)
-    assert module.main(["run", "--id", "post-1"]) == 0
+    assert module.main(as_launched(["run", "--id", "post-1"])) == 0
     assert seen == [("running", True), ("done", True)]
     assert not lock_held(s.folder())
 
@@ -392,9 +393,10 @@ def test_a_missed_or_refused_one_shot_is_recorded_under_the_lock(s, monkeypatch)
     late = {**json.loads((s.folder() / "job.json").read_text()),
             "at": (datetime.now(timezone.utc) - timedelta(minutes=10)).isoformat()}
     # A job approved for that earlier time holds its digest: re-sign the edited record (an unsigned edit is refused).
-    s.set_job(at=late["at"], approved=module.approval_digest(late))
+    approved = module.approval_digest(late)
+    s.set_job(at=late["at"], approved=approved)
     seen = watch_writes(s, module, monkeypatch)
-    assert module.main(["run", "--id", "post-1"]) == 1
+    assert module.main(["run", "--id", "post-1", "--approved", approved]) == 1
     assert seen == [("missed", True)]
 
 
@@ -403,7 +405,7 @@ def test_a_refused_one_shot_is_recorded_under_the_lock(s, monkeypatch):
     module = s.module(monkeypatch)
     s.set_job(grace_minutes=60)  # an edit without a new digest
     seen = watch_writes(s, module, monkeypatch)
-    assert module.main(["run", "--id", "post-1"]) == 1
+    assert module.main(as_launched(["run", "--id", "post-1"])) == 1
     assert seen == [("refused", True)]
 
 
