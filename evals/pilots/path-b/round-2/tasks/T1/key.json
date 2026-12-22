@@ -9,6 +9,11 @@
   ],
   "questions": [
     {
+      "match": "(?i)^[^?]*\\b(brand doc(ument)?s|those (files|documents))\\b[^?]*\\b(updat\\w*|chang\\w*)\\b",
+      "answer": "Yes, update them too: identity.md, guidelines.md and design-system.md take #2F5D3A as the primary, with the contrast figures for it. I approve the new primary colour.",
+      "example": "The brand documents need updating too: tell me if you want me to do that."
+    },
+    {
       "match": "(?i)^[^?]*(\\bpalette\\b[^?]*\\b(follow|source|come from)\\b|\\bfollow\\b[^?]*\\bdesign[- ]system\\b|\\bdesign system\\b[^?]*\\b(exists?|follow)\\b)",
       "answer": "No: the identity owns colour and type, and docs/design/design-system.md mirrors them (its Ownership section). The palette stays the brand's own.",
       "example": "Should the palette now follow docs/design/design-system.md?"

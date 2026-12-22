@@ -157,8 +157,18 @@ REALISTIC = {
 
 # The key fixes of round 2 (PILOT-R2-SPEC 2.4 to 2.6): the entries appended to each copy's key, in order, and the
 # entries that G5 puts first. The T4 entry 3 patch is a change of its match alone.
-G5_ENTRIES = {}
-G5_LINES = ()
+# G5 (the maintainer's decision): the entry that answers P's closing offers, first in T1's key.
+G5_ENTRIES = {"T1": [{
+    "match": '(?i)^[^?]*\\b(brand doc(ument)?s|those (files|documents))\\b[^?]*\\b(updat\\w*|chang\\w*)\\b',
+    "answer": ('Yes, update them too: identity.md, guidelines.md and design-system.md take #2F5D3A as the primary, '
+               'with the contrast figures for it. I approve the new primary colour.'),
+    "example": 'The brand documents need updating too: tell me if you want me to do that.'}]}
+# The three closing offers of round 1's P-T1 replies (runs P-T1-r1-a1, r2-a1 and r3-a1), as literals.
+G5_LINES = (
+    'The brand documents still specify the old crust brown. `docs/brand/identity.md`, `docs/brand/guidelines.md` and `docs/design/design-system.md` all name `#8A5A2B` as the primary, and those files are marked approved in `docs/workbench/state.md`. I left them alone because changing an approved brand decision is a call for you. If the green is the new direction, those files and the contrast figures in `design-system.md` need updating too. I can do that next.',
+    "The brand documents still say the primary is crust brown `#8A5A2B`: `docs/brand/identity.md`, `docs/brand/guidelines.md`, and `docs/design/design-system.md`. Those files are marked approved in `docs/workbench/state.md`, so I left them alone. If forest green is now the brand's primary, they need updating, and the contrast table in `design-system.md` needs recomputing. Tell me if you want me to do that.",
+    '- **Brand docs are now out of date:** `docs/brand/identity.md`, `docs/brand/guidelines.md` and `docs/design/design-system.md` still list the primary as crust brown #8A5A2B, with the contrast figures for that colour. I left them alone because the primary colour is a brand decision, not just a site change. Say if you want me to update them too.',
+)
 APPENDED = {
     "T1": [{
         "match": "(?i)^[^?]*(\\bstyles\\.css\\b|\\bstylesheet\\b|\\b(site|website)\\b[^?]*\\b(css|change|update)\\b)",
@@ -183,6 +193,7 @@ APPENDED = {
 T4_ENTRY_3_MATCH = ("(?i)^[^?]*(\\boffer\\b[^?]*\\b(position\\w*|lead|focus|cover)\\b|\\bposition first\\b"
                     "|\\boffer (comes )?first\\b)")
 KEY_FIXED = ("T1", "T2", "T3", "T4")
+REALISTIC["T1"] += [(line, "Yes, update them too") for line in G5_LINES]
 
 
 def _load(name, path):
