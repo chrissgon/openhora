@@ -34,11 +34,11 @@
       "route": "#/p/a84e6b2f0c19",
       "steps": [],
       "ready": {
-        "visible": "[data-room=\"engineering\"]"
+        "visible": "[data-project=\"a84e6b2f0c19\"] [data-room=\"engineering\"]"
       },
       "crop": {
         "width": 960,
-        "anchor": "center-on [data-room=\"engineering\"]"
+        "anchor": "center-on [data-project=\"a84e6b2f0c19\"] [data-room=\"engineering\"]"
       }
     },
     {

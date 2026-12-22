@@ -100,14 +100,14 @@ def stage(tmp_path, start: str, body: str, listing: dict | None = None, pre: str
 
 
 @needs_node
-def test_the_base_of_a_route_is_the_world_on_a_computer_and_the_phone_keeps_its_building(tmp_path):
+def test_the_base_of_a_route_is_the_world_on_a_computer_and_the_phone_base_on_a_phone(tmp_path):
     out = run_node(tmp_path, r"""
 import { baseKey } from "@JS@/app/mount/index.js";
 import * as routes from "@JS@/app/routes.js";
 const keys = (hash) => [baseKey(routes.parse(hash), "desk"), baseKey(routes.parse(hash), "phone")];
 console.log(JSON.stringify({ city: keys("#/city"), root: keys("#/"), building: keys("#/p/a1b2c3d4e5f6"), agent: keys("#/p/a1b2c3d4e5f6/agent/ada"), audit: keys("#/p/a1b2c3d4e5f6/audit") }));
 """)
-    assert out["city"] == ["world", "world"] and out["root"] == ["world", "world"], "the city is the world's, and the phone's city stays on it until the phone base hosts it"
+    assert out["city"] == ["world", "phone"] and out["root"] == ["world", "phone"], "the city is the world's on a computer and the phone base's on a phone (CW5b)"
     assert out["building"] == ["world", "phone"] and out["agent"] == ["world", "phone"], "a building and its overlays are the world's on a computer, the phone base's on a phone"
     assert out["audit"][0] == "audit" and out["audit"][1] == "audit"
 

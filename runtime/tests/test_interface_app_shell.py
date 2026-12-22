@@ -887,7 +887,7 @@ def test_the_service_serves_the_new_page_with_the_policy_and_every_module_it_imp
             ref = first or second
             assert ref.startswith(("./", "../")), f"{path} imports {ref}"
             todo.append(posixpath.normpath(posixpath.join(posixpath.dirname(path), ref)))
-    assert {"js/app/mount/index.js", "js/app/mount/entry.js", "js/screens/city_view.js", "js/api.js"} <= seen
+    assert {"js/app/mount/index.js", "js/app/mount/entry.js", "js/screens/city_view-world.js", "js/api.js"} <= seen
     assert not any(path.startswith("demo/") for path in seen), "the page imports nothing of the demo, which the service never serves"
 
 

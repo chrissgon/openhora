@@ -72,6 +72,8 @@ const PICTURES_MAX = Object.freeze({ desk: 12, phone: 7 });
 /** The label's size on the page, for the collision cull (the pill is 30 px tall), and the clamp of its width. */
 const LABEL_H = 30;
 const LABEL_W = Object.freeze({ min: 72, max: 200 });
+/** The gap a name keeps from the screen's edge when its building is cut by it. */
+const LABEL_EDGE = 6;
 /** The city lot's height below a building's footprint: the south edge the interior's label stands under (the lot's 592). */
 const BELOW = 8;
 /** The twin's heading over the other projects, in a building's interior mode (6.6). */
@@ -720,16 +722,34 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
     // the buildings' own facades on the screen: a label that would cover another building is dropped (6.5), the focused or pointed one excepted
     const feet = new Map(plan.buildings.map((f) => [f.id, { x: (f.x - c.x) * z + c.viewW / 2, y: (f.y - c.y) * z + c.viewH / 2, w: f.w * z, h: f.h * z }]));
     for (const f of order) {
+      const foot = /** @type {Box} */ (feet.get(f.id));
+      // a building with any part on the screen keeps its label; one wholly off it has none
+      if (!meets(foot, viewBox)) continue;
       const name = (model.projects.find((q) => q.id === f.id) || { name: f.id }).name;
-      // the width is the name's, capped by the building's width on the screen (72 at the least) and by the clamp; the rest is an ellipsis (CSS)
-      const width = Math.min(LABEL_W.max, Math.max(LABEL_W.min, Math.min(name.length * 8 + 36, f.w * z)));
+      // the width is the name's, capped by the building's width on the screen (72 at the least) and by the clamp, and never wider than the screen; the rest is an ellipsis (CSS)
+      const width = Math.min(c.viewW - 2 * LABEL_EDGE, LABEL_W.max, Math.max(LABEL_W.min, Math.min(name.length * 8 + 36, f.w * z)));
+      // over the part of the building that is on the screen, and kept inside the screen's edge: a building cut by the edge still has its name, readable
+      const seen = (Math.max(foot.x, 0) + Math.min(foot.x + foot.w, c.viewW)) / 2;
+      const x = Math.min(Math.max(seen - width / 2, LABEL_EDGE), c.viewW - LABEL_EDGE - width);
       const top = mode === "city";
-      const sx = (f.x + f.w / 2 - c.x) * z + c.viewW / 2;
-      const sy = ((top ? f.y : f.y + f.h) - c.y) * z + c.viewH / 2 + (top ? 0 : BELOW);
-      const box = { x: sx - width / 2, y: top ? sy - LABEL_H : sy, w: width, h: LABEL_H };
-      if (!meets(box, viewBox)) continue;
-      if (taken.some((t) => meets(t, box))) continue;
-      if (f.id !== first && plan.buildings.some((g) => g.id !== f.id && meets(box, /** @type {Box} */ (feet.get(g.id))))) continue;
+      const south = (f.y + f.h - c.y) * z + c.viewH / 2 + BELOW;
+      const north = (f.y - c.y) * z + c.viewH / 2;
+      // the side the mode asks for, then the other: the first where the name covers no other facade and no other name
+      /** @type {{ above: boolean, box: Box } | null} */
+      let put = null;
+      for (const above of top ? [true, false] : [false, true]) {
+        const y = above ? north - LABEL_H : south;
+        const box = { x, y: Math.min(Math.max(y, 0), Math.max(0, c.viewH - LABEL_H)), w: width, h: LABEL_H };
+        if (!meets(box, viewBox)) continue;
+        if (taken.some((t) => meets(t, box))) continue;
+        if (f.id !== first && plan.buildings.some((g) => g.id !== f.id && meets(box, /** @type {Box} */ (feet.get(g.id))))) continue;
+        put = { above, box };
+        break;
+      }
+      if (!put) continue;
+      const { box } = put;
+      const sx = box.x + width / 2;
+      const sy = put.above ? box.y + LABEL_H : box.y;
       taken.push(box);
       shown.add(f.id);
       let label = labelEls.get(f.id);
@@ -744,7 +764,7 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
         if (old) old.remove();
         labelEls.set(f.id, label);
       }
-      label.classList.toggle("is-below", !top);
+      label.classList.toggle("is-below", !put.above);
       label.style.setProperty("max-width", `${width}px`);
       placeAt(label, Math.round(sx), Math.round(sy));
       if (label.parentNode !== labelLayer) labelLayer.append(label);

@@ -400,6 +400,9 @@ export function createInterior({ layout, paint, handlers = {}, clock = browserCl
       const point = at(/** @type {Point} */ (room.at));
       const tab = placeAt(roomTab({ name: room.name, agents: room.agents, waiting: Boolean(room.waiting), opens }), point.x, point.y);
       tab.setAttribute("data-room", room.id);
+      // the room's own size at the placed zoom, for the tour: the tab hangs above the room's top edge and starts at its left edge, so the room is the box below it.
+      // A property of the node, not an attribute: the page's DOM is what it was
+      if (room.size) { const rc = rectOf(room); /** @type {any} */ (tab).roomSize = { w: rc.w * z, h: rc.h * z }; }
       tab.classList.add("wb-scr-03-tab");
       if (opens) {
         tab.addEventListener("pointerenter", (/** @type {any} */ e) => { if (e && e.pointerType === "mouse") { pointed.room = room.id; showMarks(); } });

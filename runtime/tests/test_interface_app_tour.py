@@ -140,7 +140,7 @@ globalThis.cancelAnimationFrame = () => {};
 def run(body: str, hash_: str = "", layout: str = "desk", clock: bool = False) -> str:
     """A mount test: the prelude on `hash_` (the guide's route by default) and the helpers every mount test below uses. With `clock` the animation frames are
     a queue the test runs (`frames(ms)`), as the page's are; without it the screen takes one synchronous measure per `set`."""
-    return mount_prelude(hash_ or f"#/p/{PID}/guide", layout) + r"""
+    return (mount_prelude(hash_ or f"#/p/{PID}/guide", layout) + r"""
 const log = [];
 let queue = [];
 """ + (FRAMES if clock else "") + r"""
@@ -161,12 +161,15 @@ const closeTour = () => walk(bubble()).find((n) => n.tagName === "BUTTON" && n.a
 const words = () => walk(bubble()).find((n) => n.cls().includes("wb-blk-tour-text")).textContent;
 const count = () => walk(bubble()).find((n) => n.cls().includes("wb-blk-tour-count")).textContent;
 const mk = (tag, attrs = {}) => { const n = document.createElement(tag); for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v); return n; };
-const put = (node) => { frame.el.append(node); return node; };
+// the world's elements stand in the focused building's container (the finders look there only)
+const building = mk("div", { "data-project": "PIDVALUE" });
+frame.el.append(building);
+const put = (node) => { building.append(node); return node; };
 const section = (label) => { const n = mk("section", { "aria-label": label }); n.append(mk("h2")); return n; };
 const panel = (...nodes) => { const n = mk("div"); n.append(...nodes); frame.setOverlay(n, "drawer"); return n; };
 const route = (h) => { hash = h; draw(over); };
 const replaces = () => calls.filter((c) => c[0] === "replace").map((c) => c[1]);
-""" + body
+""" + body).replace("PIDVALUE", PID)
 
 
 @needs_node

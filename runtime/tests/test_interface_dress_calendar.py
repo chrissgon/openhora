@@ -169,7 +169,6 @@ def test_the_hemisphere_comes_from_the_clock_zone(tmp_path):
 
 MODELS_RUN = r"""
 import { buildingOf } from "@JS@/app/models/building.js";
-import { phoneOf } from "@JS@/app/models/phone.js";
 import { cityOf } from "@JS@/app/models/city.js";
 import { browserClock } from "@JS@/app/mount/world.js";
 const s = { state: "ready", command: null, message: null };
@@ -178,15 +177,14 @@ const ctx = ctxOf(`#/p/${entry.id}`);
 const clock = (now) => ({ zone: "America/Sao_Paulo", approximate: false, offset_minutes: -180, now });
 const own = (now, language) => ({ status: FIX.status, agents: FIX.agents, pending: FIX.pending, configRead: { language }, ...(now ? { clock: clock(now) } : {}) });
 const building = (reads, extra = {}) => buildingOf({ entry, reads, service: s, canvas: true, chrome: ctx.chrome, panel: ctx.panel, ...extra });
-const phone = (reads) => phoneOf({ entry, reads, service: s, address: "a:1", chrome: ctx.chrome, panel: ctx.panel });
 const city = (now, extra = {}) => cityOf({ projects: FIX.projects.projects, service: s, canvas: true, address: "a:1", chrome: ctx.chrome, panel: ctx.panel, clock: now ? clock(now) : null, ...extra });
 const july = "2027-07-15T12:00:00Z", june = "2027-06-15T12:00:00Z";
 const lisbon = { zone: "Europe/Lisbon", approximate: true, offset_minutes: 60, now: july };
 const bc = browserClock(new Date(july));
 console.log(JSON.stringify({
-  building: building(own(july, "fr")).world.dress, phone: phone(own(july, "fr")).world.dress, city: city(july).dress, cityJune: city(june).dress,
+  building: building(own(july, "fr")).world.dress, city: city(july).dress, cityJune: city(june).dress,
   cityOff: city(july, { seasons: false }).dress, cityNone: city(null).dress,
-  fallback: building(own(null, "fr"), { fallbackClock: lisbon }).world.dress, phoneFallback: phone(own(null, "fr")).world.dress,
+  fallback: building(own(null, "fr"), { fallbackClock: lisbon }).world.dress,
   browser: { approximate: bc.approximate, now: bc.now, offset: typeof bc.offset_minutes },
 }));
 """
@@ -195,11 +193,10 @@ console.log(JSON.stringify({
 @needs_node
 def test_the_building_the_phone_and_the_city_read_the_one_rule(tmp_path):
     out = node(tmp_path, MODELS_RUN)
-    assert out["building"] == "winter" and out["phone"] == "winter" and out["city"] == "winter", "one rule: the southern winter on 15 July in Sao Paulo"
+    assert out["building"] == "winter" and out["city"] == "winter", "one rule: the southern winter on 15 July in Sao Paulo"
     assert out["cityJune"] == "june", "the city has the default region's festivities (decision 9)"
     assert out["cityOff"] is None and out["cityNone"] is None
     assert out["fallback"] == "summer", "no clock from the service: the browser's day and zone (decision 10), here Lisbon in July"
-    assert out["phoneFallback"] is None, "the phone is given no fallback clock here: no day, no dress"
     assert out["browser"] == {"approximate": True, "now": "2027-07-15T12:00:00.000Z", "offset": "number"}
 
 
@@ -247,11 +244,11 @@ console.log(JSON.stringify({ winter: [sum(paintDress("winter").data), sum(outsid
 @needs_node
 def test_the_mounts_paint_the_calendars_dress(tmp_path):
     mounts = INTERFACE / "js" / "app" / "mount"
-    for name in ("world.js", "phone.js"):
-        text = (mounts / name).read_text(encoding="utf-8")
-        assert "paintBuilding" not in text, name
-        assert ("paint: paintPlan" in text) if name == "phone.js" else ("glass: paintPlan.glass" in text and "worldPainter(service)" in text), name
-        assert "browserClock(" in text, name
+    # the phone's mount is the world's mount with the phone's host (CW5b): it paints nothing of its own, so the one rule is the world's
+    phone = (mounts / "phone.js").read_text(encoding="utf-8")
+    assert "paintBuilding" not in phone and "mountWith(" in phone
+    text = (mounts / "world.js").read_text(encoding="utf-8")
+    assert "paintBuilding" not in text and "glass: paintPlan.glass" in text and "worldPainter(service)" in text and "browserClock(" in text
     city = (mounts / "world.js").read_text(encoding="utf-8")
     assert "browserClock(" in city and "clock.release()" in city
     out = run_node(tmp_path, PAINT_RUN)

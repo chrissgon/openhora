@@ -99,6 +99,17 @@ export const WORLD_VIEWS = Object.freeze([
 ]);
 
 /**
+ * The phone's views (CW5b, 10): the world in the phone frame at the fit, at the interior level 1/2 and in the fade at 0.3 (the interior's wrapper scaled into its container,
+ * R3-M3). Each is a world view of the list above at the phone's layout, with the zoom the board names (null: the fit).
+ * @type {ReadonlyArray<{ id: string, caption: string, view: string, zoom: number | null }>}
+ */
+export const PHONE_VIEWS = Object.freeze([
+  { id: "s2-p-city", caption: "390 px · the city fitted to the free height, the edges dragged to", view: "s2-c-fit", zoom: null },
+  { id: "s3-p-world", caption: "390 px · a building's interior in the city at 1/2", view: "s3-c-world", zoom: 0.5 },
+  { id: "s2-p-fade", caption: "390 px · between the facade and the interior, z = 0.3", view: "s3-c-world", zoom: 0.3 },
+]);
+
+/**
  * The world's model for a view: the city's plan, decor, facades and the three buildings' interiors, with the camera's board frame (null: the fit).
  * @param {string} id a view's id of WORLD_VIEWS, or "fit"
  * @param {"desk" | "phone"} [layout] @param {string | null} [dress] @param {number} [count] how many of the three projects the city holds @param {number | null} [zoom] a zoom of the board's camera in place of the view's (the phone's interior level is 1/2)
