@@ -1,7 +1,7 @@
 """A stand-in for Google Calendar on 127.0.0.1, for the tests of the calendar writer (package W1): the token endpoint, the calendar list, and the events of one
 calendar (get, list by a private property, insert, patch with `If-Match`, delete, and the instances of a series: CB-6). It keeps its events in memory, gives each a version (the etag) that moves with
 every change, and RECORDS every request (method, path, query, headers that matter, body) so that a test can assert the exact list. A method or a path the writer
-should never send is answered 405 and recorded too, and `unexpected()` lists it.
+should never send is answered 405 and recorded too, and `unexpected()` lists it. A read of one event answers only the fields its `fields` parameter names, as Google does.
 
   fake = FakeGoogleCalendar()                 # starts on a free loopback port in a daemon thread; fake.close() stops it
   fake.record_json(**over)                    # a GOOGLE_ACCOUNT_TOKEN value this fake accepts
@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import datetime
 import json
+import re
 import threading
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -40,6 +41,14 @@ DRIVE = "https://www.googleapis.com/auth/drive"
 PLATFORM_SET = (GMAIL_MODIFY, CALENDAR_EVENTS, CALENDAR_LIST, DRIVE)
 
 EVENTS_PREFIX = f"/calendar/v3/calendars/{urllib.parse.quote(CALENDAR, safe='')}/events"
+
+
+def only_fields(item, query):
+    """What Google answers to `fields`: only the top-level fields named there (what is named inside parentheses is not cut further here)."""
+    if "fields" not in query:
+        return item
+    named = {part.split("(")[0] for part in re.split(r",(?![^()]*\))", query["fields"])}
+    return {k: v for k, v in item.items() if k in named}
 
 
 class FakeGoogleCalendar:
@@ -196,8 +205,8 @@ class FakeGoogleCalendar:
             item = self.events.get(event_id)
             if method == "GET":
                 if event_id in self.removed:
-                    return 200, dict(self.removed[event_id], status="cancelled"), {}, None
-                return (200, item, {}, None) if item else (404, {"error": {"code": 404, "message": "Not Found"}}, {}, None)
+                    return 200, only_fields(dict(self.removed[event_id], status="cancelled"), query), {}, None
+                return (200, only_fields(item, query), {}, None) if item else (404, {"error": {"code": 404, "message": "Not Found"}}, {}, None)
             if item is None:
                 return 404, {"error": {"code": 404, "message": "Not Found"}}, {}, None
             if entry["if_match"] != item["etag"]:

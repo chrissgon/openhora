@@ -3,7 +3,8 @@ refresh token on every refresh, the old one left valid) and the events of the de
 the private property, create, patch, and the removal of one event: a 204, the event moved to `removed`; like Graph it takes no If-Match; and, for a series (CB-6), the instances of a master in a window and the
 `cancel` action: a 202 that moves the event, or the master and every occurrence, to `removed`, a 400 for an event the person does not organise). It keeps its events in
 memory, gives each a changeKey that moves with every change, and RECORDS every request (method, path, query, headers that matter, body) so that a test can assert the
-exact list. `unexpected()` lists any request the writer should never send.
+exact list. `unexpected()` lists any request the writer should never send. A read of one event
+answers only the properties its `$select` names (and the id), as Graph does.
 
   fake = FakeGraphCalendar()                  # starts on a free loopback port in a daemon thread; fake.close() stops it
   fake.record_json(**over)                    # a MICROSOFT_ACCOUNT_TOKEN value this fake accepts
@@ -252,6 +253,9 @@ class FakeGraphCalendar:
                     shown[edge] = utc_form(shown[edge])
             if "singleValueExtendedProperties" not in entry["query"].get("$expand", ""):
                 shown.pop("singleValueExtendedProperties", None)
+            if "$select" in entry["query"]:      # as Graph does: only the named properties, the id always, and what `$expand` asks for
+                named = {"id", "singleValueExtendedProperties", *entry["query"]["$select"].split(",")}
+                shown = {k: v for k, v in shown.items() if k in named}
             return 200, shown, {}, None
         if method == "PATCH":
             def apply():
