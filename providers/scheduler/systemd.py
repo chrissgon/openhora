@@ -1373,7 +1373,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--confirmed", action="store_true", help="required to schedule, cancel or resolve")
     parser.add_argument("--done", action="store_true", help="with resolve: the command did its work")
     parser.add_argument("--failed", action="store_true", help="with resolve: the command did not do its work")
-    parser.add_argument("--approved", help="with schedule --confirmed: the digest the dry run printed; "
+    parser.add_argument("--approved", nargs="?", help="with schedule --confirmed: the digest the dry run printed; "
                         "with run: the digest in the job's launch arguments")
     return parser
 

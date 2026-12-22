@@ -635,6 +635,20 @@ def test_a_unit_whose_digest_was_removed_is_refused(s, kind):
 
 
 @KINDS
+def test_a_unit_whose_digest_value_was_removed_is_refused(s, kind):
+    job_id = start(s, kind)
+    launch(s, launch_arguments(s.env, job_id)[:-1])  # --approved stays, its value goes
+    assert_refused(s, kind, NO_ANCHOR)
+
+
+def test_schedule_confirmed_with_no_digest_value_is_refused(s):
+    path = s.command_file()
+    done = s.run("schedule", "--id", "post-1", "--at", s.at, "--command-file", str(path), "--confirmed", "--approved")
+    assert done.returncode != 0
+    assert not s.job_path("post-1").exists()
+
+
+@KINDS
 @pytest.mark.parametrize("value", ["", "0" * 64, "UPPER"])
 def test_a_unit_with_another_digest_is_refused(s, kind, value):
     job_id = start(s, kind)
