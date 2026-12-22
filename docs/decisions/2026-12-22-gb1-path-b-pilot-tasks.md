@@ -1,0 +1,13 @@
+## 2026-12-22: the tasks of the path B pilot, and three deviations from SPEC-B (GB1)
+
+**Decision.** The five tasks of the path B pilot (`evals/pilots/path-b/tasks/T1` to `T5`) are written by GB1, with their fixtures, answer keys, assertions and expected compiles; `evals/pilots/path-b/RULE.md` states the rule they are judged by. GB2's entry (`2026-12-22-gb2-path-b-pilot.md`) is merged and is not edited, so the three deviations GB1 adds are recorded here, as PILOT-SPEC section 12 asks ("in RULE.md and the decision record").
+
+- **D10.** T5's request names the week: "Write next week's posts from the calendar (the week of 4 January 2027)." instead of SPEC-B's "Write next week's posts from the calendar." Why: "next week" depends on the day of the run, so the two arms' tasks would differ, and from 2026-12-22 it would be a week the fixture's calendar does not hold.
+- **D11.** T4's request keeps SPEC-B's words "market positioning", which are the name of the preset `market-positioning`. Why: the wording is inherited from SPEC-B and was not reworded. It helps arm B's pick on T4, so pick accuracy on T4 is a known limit, reported beside it.
+- **D12.** Arm P has no `blocked` ending. A P turn that names a missing input is treated as a question, and the answer key may answer it; in arm B the same reply ends the node as `node-blocked`. Why: the runtime's ending classifier never returns `blocked` for a turn without facts. It stays as a known limit, stated in `RULE.md`; it can only help P, and rarely, since no key entry answers "run X first".
+
+**Also decided in review (REVIEW-GB1, two rounds).** A key entry is matched against the text before an asked line's first "?" and before any "Recommended:", in key order from specific to generic; `end_question` fits only the pull request's gate and is tried only when no entry answers the reply. `must_change` marks every deliverable of T1 and only `orders/pricing.py` of T3, so a regression test in T3 is graded as one assertion of five, not required as a deliverable.
+
+**Alternatives rejected.** Rewording T4's request (it would make the pilot's tasks differ from SPEC-B's); a `blocked` ending for P read from the reply's words (the classifier has no facts for a P turn, and a word rule would be a second classifier only one arm uses); `must_change` on T3's tests (it made the regression test a hard gate that favours B, whose compile always runs `eng-unit-tests`).
+
+**Saving and loss (principle 13).** The saving is a pilot whose two arms run the same five tasks with one key each. The loss is three stated asymmetries (D10's fixed week, D11's helpful wording for B, D12's missing `blocked` ending for P), each named in `RULE.md` so that a reader of the result can weigh it.

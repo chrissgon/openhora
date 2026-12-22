@@ -1,0 +1,13 @@
+{
+  "id": "T5",
+  "title": "Next week's posts from the calendar",
+  "request": "Write next week's posts from the calendar (the week of 4 January 2027).",
+  "deliverables": [
+    {"glob": "docs/marketing/content/*.md", "min_count": 4,
+     "examples": ["docs/marketing/content/2027-01-04-starter.md", "docs/marketing/content/2027-01-05-rye-tuesdays.md",
+                  "docs/marketing/content/2027-01-06-three-cafes.md", "docs/marketing/content/2027-01-07-wholesale-orders.md"]}
+  ],
+  "grader_files": ["docs/marketing/calendar.md", "docs/brand/voice.md"],
+  "hidden": null,
+  "diagnostic": []
+}

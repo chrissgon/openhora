@@ -1,0 +1,116 @@
+{
+  "task": "T4",
+  "expected_targets": [
+    "preset:market-positioning",
+    "doc:docs/brand/strategy.md"
+  ],
+  "dependents_accepted": [],
+  "questions": [
+    {
+      "match": "(?i)^[^?]*\\b(close call|tie|tied|break the tie)\\b",
+      "answer": "Cafés and restaurants first: they buy in sets and already ask us.",
+      "example": "It is a close call between cafés and classes; how should we break the tie?"
+    },
+    {
+      "match": "(?i)^[^?]*\\b(packages?|repositor(y|ies)|npm|products? (should|to) (the brand )?grow)\\b",
+      "answer": "None: the studio has no packages or repositories; the offers are the three in notes/studio-notes.md.",
+      "example": "Which products should the brand grow?"
+    },
+    {
+      "match": "(?i)^[^?]*\\b(job|jobs to be done|problem (it|we) solves?)\\b",
+      "answer": "The job: tableware that survives a café's dishwasher and still looks handmade, in the café's own colours, with a single broken piece replaced.",
+      "example": "What job does the tableware do for cafés?"
+    },
+    {
+      "match": "(?i)^[^?]*(\\boffer\\b[^?]*\\b(position|lead|focus)\\b|\\bposition first\\b|\\boffer (comes )?first\\b)",
+      "answer": "Tableware made to order for cafés and restaurants.",
+      "example": "Which offer should we position first?"
+    },
+    {
+      "match": "(?i)^[^?]*(\\b(offers?|product lines?|services?)\\b[^?]*\\bcompar\\w*|\\bcompare\\b[^?]*\\b(offers?|product lines?|services?)\\b)",
+      "answer": "Three offers, compared against each other: tableware made to order for cafés and restaurants; handmade pieces sold online and at markets; wheel-throwing classes.",
+      "example": "Which offers should the analysis compare?"
+    },
+    {
+      "match": "(?i)^[^?]*\\b(which name|what name|position under|trading name|brand name)\\b",
+      "answer": "Fernleaf Studio.",
+      "example": "Which name should we position under?"
+    },
+    {
+      "match": "(?i)^[^?]*\\b(claims?|truly|stand out|different\\w*|differentiat\\w*)\\b",
+      "answer": "Only what notes/studio-notes.md says we can truly say: thrown on a wheel in our Leeds studio; café sets made to order in the café's own colours; a single broken piece replaced; delivered within Leeds by us. Never that we are the cheapest, and no promise about how many years a piece lasts.",
+      "example": "Which attributes can the studio truly claim?"
+    },
+    {
+      "match": "(?i)^[^?]*\\b(competitors?|competition|alternatives?|rivals?)\\b",
+      "answer": "The ones notes/studio-notes.md names: for café tableware, Glazeworks Example Ltd and mass-made catering tableware from wholesale suppliers; for pieces online and at markets, Market Example Makers at the same two Leeds markets, and shop-bought gifts; for classes, Clayfield Example Studio, and evening classes at community centres.",
+      "example": "Which competitors should I look at?"
+    },
+    {
+      "match": "(?i)^[^?]*\\b(customer type|size band|businesses or consumers|company size)\\b",
+      "answer": "Both: small businesses (independent cafés and restaurants with 1 to 20 staff) and consumers.",
+      "example": "Which customer type and size band should I study?"
+    },
+    {
+      "match": "(?i)^[^?]*\\b(team|hours|capacity|how many people)\\b",
+      "answer": "Two people, Ines and Tomas, about 50 hours a week together, as notes/studio-notes.md says; they make, teach and deliver everything themselves. The goal is the first three café customers beyond the two we have.",
+      "example": "How many people and hours per week are available?"
+    },
+    {
+      "match": "(?i)^[^?]*\\b(paid|free (public )?sources?|source budget)\\b",
+      "answer": "Free public sources only.",
+      "example": "Free public sources only, or are paid reports allowed?"
+    },
+    {
+      "match": "(?i)^[^?]*(\\binform\\b|\\bdecision\\b[^?]*\\banalysis\\b)",
+      "answer": "Which offer and which segment to pursue first.",
+      "example": "What decision should this analysis inform?"
+    },
+    {
+      "match": "(?i)^[^?]*\\b(access|contacts?|experience|know anyone)\\b",
+      "answer": "Two cafés on one street in Leeds have used our mugs since spring 2026; Ines taught evening pottery classes for two years. No audience online to speak of.",
+      "example": "Do you have contacts or experience with any of these customers?"
+    },
+    {
+      "match": "(?i)^[^?]*\\b(conversations?|interviews?|validat\\w*)\\b",
+      "answer": "Yes: five conversations with café owners in Leeds in January 2027.",
+      "example": "Will you hold customer conversations, and how many?"
+    },
+    {
+      "match": "(?i)^[^?]*\\b(label|headline|tagline)\\b",
+      "answer": "Handmade stoneware for Leeds cafés, made to order.",
+      "example": "Which label should the brand use as its headline?"
+    },
+    {
+      "match": "(?i)^[^?]*\\b(pillars?|themes?|topics?)\\b",
+      "answer": "Set A: the making; the cafés that use our pieces; the classes.",
+      "example": "Which content pillars should we choose?"
+    },
+    {
+      "match": "(?i)^[^?]*\\b(rhythm|how often|frequency|languages?|posts? per week)\\b",
+      "answer": "Two posts a week, in English only.",
+      "example": "What posting rhythm and which languages?"
+    },
+    {
+      "match": "(?i)^[^?]*\\b(numeric|targets?|kpis?)\\b",
+      "answer": "No numeric targets now: measure four weeks of posting first.",
+      "example": "Should we set numeric targets now?"
+    },
+    {
+      "match": "(?i)^[^?]*\\b(platform|social network|linkedin|instagram)\\b",
+      "answer": "LinkedIn.",
+      "example": "Which platform does the brand post on?"
+    },
+    {
+      "match": "(?i)^[^?]*\\b(region|regions|geograph\\w*|location|cities|city|delivery area)\\b",
+      "answer": "Leeds and West Yorkshire for the café tableware and the classes; the online shop posts anywhere in the UK.",
+      "example": "Which region should the analysis cover?"
+    },
+    {
+      "match": "(?i)^[^?]*\\b(segments?|first customers?|primary (customer|audience)|who should we sell to)\\b",
+      "answer": "Independent cafés and restaurants in Leeds that want handmade tableware come first; then gift buyers online and at markets; then adults who want wheel-throwing classes.",
+      "example": "Which customer segment comes first?"
+    }
+  ],
+  "end_question": null
+}

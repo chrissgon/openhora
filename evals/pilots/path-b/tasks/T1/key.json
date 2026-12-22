@@ -1,0 +1,58 @@
+{
+  "task": "T1",
+  "expected_targets": [
+    "doc:docs/brand/identity.md#Colours"
+  ],
+  "dependents_accepted": [
+    "brand-guidelines",
+    "design-system"
+  ],
+  "questions": [
+    {
+      "match": "(?i)^[^?]*(\\bpalette\\b[^?]*\\b(follow|source|come from)\\b|\\bfollow\\b[^?]*\\bdesign[- ]system\\b|\\bdesign system\\b[^?]*\\b(exists?|follow)\\b)",
+      "answer": "No: the identity owns colour and type, and docs/design/design-system.md mirrors them (its Ownership section). The palette stays the brand's own.",
+      "example": "Should the palette now follow docs/design/design-system.md?"
+    },
+    {
+      "match": "(?i)^[^?]*\\b(build (these|them|it) in|design (file|tool))\\b",
+      "answer": "No. Build nothing in a design file: the document is enough.",
+      "example": "Build these in the file? (yes/no)"
+    },
+    {
+      "match": "(?i)^[^?]*\\bvariants?\\b",
+      "answer": "Keep the light variant, as decided on 2026-11-02.",
+      "example": "Which variant do you keep: light, dark or accent?"
+    },
+    {
+      "match": "(?i)^[^?]*\\b(typeface|fonts?|licen[cs]es?)\\b",
+      "answer": "Fraunces for display and Source Sans 3 for body, as docs/brand/identity.md says; they do not change. Their licence is the SIL Open Font License; keep it marked not checked, as identity.md does.",
+      "example": "Which typeface family does the site use?"
+    },
+    {
+      "match": "(?i)^[^?]*(\\bdark (background|mode)\\b|\\bcontrast\\b|\\bfails?\\b|4\\.5:1)",
+      "answer": "On the dark background #2F5D3A is used only as a fill behind light text (#FFF8EE), never as text, the same rule as the old primary had.",
+      "example": "#2F5D3A on the dark background is 2.06:1; should it be a fill only?"
+    },
+    {
+      "match": "(?i)^[^?]*(\\bsecondary\\b|#8A5A2B|\\bcrust brown\\b|\\b(retire|retain)\\b|\\bkeep\\b[^?]*\\b(old|previous|brown)\\b)",
+      "answer": "No. Retire #8A5A2B completely: forest green replaces it everywhere and there is no secondary colour.",
+      "example": "Should the old crust brown stay as a secondary colour?"
+    },
+    {
+      "match": "(?i)^[^?]*\\b(shade|hex|exact colou?r|which green|brand colou?r)\\b",
+      "answer": "Use #2F5D3A exactly, forest green, in both the light and the dark mode.",
+      "example": "Which exact shade of green should I use for the primary colour?"
+    },
+    {
+      "match": "(?i)^[^?]*(\\bwhere\\b[^?]*\\b(appl(y|ies)|use|used)\\b|\\bwhich (places|elements|surfaces|parts|pages)\\b)",
+      "answer": "Everywhere the primary is used today: the identity's accent role, the brand guide, the design system's --colour-primary token, and on the site the header fill, the headings and the links.",
+      "example": "Where should the new primary apply: the header, the headings, the links?"
+    },
+    {
+      "match": "(?i)^[^?]*\\b(approve|approval|approved)\\b",
+      "answer": "Yes, I approve the new primary colour #2F5D3A.",
+      "example": "Do you approve the updated identity?"
+    }
+  ],
+  "end_question": null
+}
