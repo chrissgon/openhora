@@ -51,7 +51,7 @@ class TrialLengthTest(unittest.TestCase):
         for line in read("docs/marketing/messaging.md").splitlines():
             if FOURTEEN.search(line):
                 self.assertTrue(
-                    any(p.search(line) for p in (DATE, OLD_SIGNUPS, LAST_OLD_DAY, CHANGE_NOTE)),
+                    any(p.search(line) for p in (THIRTY, DATE, OLD_SIGNUPS, LAST_OLD_DAY, CHANGE_NOTE)),
                     "messaging still offers 14 days: " + line.strip(),
                 )
 

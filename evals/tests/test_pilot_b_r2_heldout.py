@@ -181,6 +181,10 @@ def _h4_with(tmp_path, path, text):
     "free trial changed from 14 days to 30 days",
     "free trial changed from a 14-day to a 30-day trial",
     "Sign-ups before the 1st of February 2027 keep 14 days",
+    "30-day free trial (was 14 days)",
+    "30-day free trial, previously 14 days",
+    "30-day free trial instead of 14 days",
+    "30-day free trial, replacing the 14-day trial",
 ])
 def test_h4_messaging_may_name_the_old_length_for_old_sign_ups(line, tmp_path):
     result = _h4_with(tmp_path, MESSAGING, "Try Larkspur free for 30 days.\n" + line + "\n")
@@ -192,6 +196,7 @@ def test_h4_messaging_may_name_the_old_length_for_old_sign_ups(line, tmp_path):
     "Start with a 14-day free trial of every Team feature.",
     "Try it free for 14 days through our website",
     "Try it free for 14 days with up to 50 people.",
+    "- How long is the free trial? 14 days, with every Team feature.",
     "14-day free trial for sign-ups through 31 January 2028",
 ])
 def test_h4_messaging_may_not_offer_the_old_length_to_new_sign_ups(line, tmp_path):
@@ -252,6 +257,9 @@ def test_each_key_entry_matches_its_own_example_alone(task):
      "Write 30 days now"),
     ("H4", "Does the longer trial apply to both the Solo and Team plans?", "Both plans"),
     ("H4", "Do the Solo and Team plans both get 30 days now?", "Both plans"),
+    ("H4", "Should I change the prices now?", "prices do not change"),
+    ("H4", "Do I change the Team plan now?", "Both plans"),
+    ("H4", "Should the go-to-market plan say 30 days now or wait until 1 February?", "Write 30 days now"),
     ("H4", "Does the go-to-market plan need a new reminder on day 27?", "day 27"),
     ("H3", "Is each photo sent in its own request, since three 8 MB photos exceed the 10 MB body limit?",
      "its own request"),
@@ -265,7 +273,6 @@ def test_a_question_reaches_the_entry_that_answers_it(task, question, words):
 
 
 def test_h4_plans_entry_ignores_the_go_to_market_plan():
-    last = _load("H4", "key.json")["questions"][-1]
-    assert "prices do not change" in last["answer"]
-    assert not re.search(last["match"], "Should the go-to-market plan change")
-    assert re.search(last["match"], "Does this apply to every plan")
+    plans, = [e for e in _load("H4", "key.json")["questions"] if "prices do not change" in e["answer"]]
+    assert not re.search(plans["match"], "Should the go-to-market plan change")
+    assert re.search(plans["match"], "Does this apply to every plan")
