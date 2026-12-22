@@ -110,6 +110,7 @@
 
 /* --- SCREEN-03 Building view, the main screen --- */
 .wb-scr-03-world { position: absolute; inset: 0; overflow: hidden; background-color: var(--wb-ground); background-image: linear-gradient(var(--wb-light-outside, transparent), var(--wb-light-outside, transparent)); background-blend-mode: multiply; }
+.wb-scr-03-world.is-interior.is-fading { will-change: opacity; }
 .wb-scr-03-world.is-interior { background: none; opacity: var(--wb-int-a, 1); scale: var(--wb-int-s, 1); transform-origin: 0 0; isolation: isolate; }
 .wb-scr-03-art { line-height: 0; pointer-events: none; }
 .wb-scr-03-twin { z-index: 1; }
@@ -122,6 +123,9 @@
 @property --wb-cam-x { syntax: "<length>"; inherits: false; initial-value: 0px; }
 @property --wb-cam-y { syntax: "<length>"; inherits: false; initial-value: 0px; }
 @property --wb-cam-s { syntax: "<number>"; inherits: false; initial-value: 1; }
+/* the interior's fade and scale (CITY-LOOK Z9): written on its root every frame of a fade, read by the one rule below; not inherited, so a write restyles the root and not every piece of it */
+@property --wb-int-a { syntax: "<number>"; inherits: false; initial-value: 1; }
+@property --wb-int-s { syntax: "<number>"; inherits: false; initial-value: 1; }
 .wb-scr-03-cam { position: absolute; left: 0; top: 0; translate: var(--wb-cam-x) var(--wb-cam-y); scale: var(--wb-cam-s); transform-origin: 0 0; }
 .wb-scr-03-roommark { position: absolute; left: var(--wb-x, 0px); top: var(--wb-y, 0px); width: var(--wb-w); height: var(--wb-h); pointer-events: none; }
 /* world-input.js's classes: no inline style (decision 15, review minor 3) */

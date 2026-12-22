@@ -42,3 +42,28 @@ The stop rule of CW2b is `verdict.strip_over_4_ms`: true when the batch mean or 
 The paint service has no timer: the page calls `service.tick()` from a loop entry that is **not ambient** and is held while `service.busy` is true (a Worker holds
 a job, or inline jobs are waiting). `tick()` reads the clock for a Worker's 10 s silence, which counts only the time frames ran, and after a failure runs one
 inline job per frame. A loop that stops at rest or while the page is hidden would leave inline jobs and a dead Worker unnoticed.
+
+## The zoom measure (CITY-LOOK, CL-P1)
+
+`measure.py`, `driver.py`, `hooks.js`, `browser.py`, `chrometrace.py` and `checks.py` measure how fast the city world's zoom becomes sharp and what it costs while it moves, in a
+real browser. They are tools: nothing under `interface/` loads them.
+
+```
+python3 scripts/build_demo.py --out <dir> --replace
+python3 scripts/paint_measure/measure.py --demo <dir> --runs 3 --trace --jobs 3 [--before <earlier summary.json>] [--out <folder>]
+python3 scripts/paint_measure/checks.py --demo <dir> --check half-tile
+python3 scripts/paint_measure/checks.py --demo <dir> --check bitmap-upload
+```
+
+- Time to sharp is written by two rules, side by side: the **honest rule** counts from the last input event to the view sharp **and** the ring (asked after SETTLE_MS of rest) painted, and
+  the **old rule** counts the view only. Wheel bursts and pinches are dispatched in the page, 16 ms apart by the page's own clock (a DevTools call awaits each event and would stretch the
+  burst); the step scenarios pause between notches, never after the last.
+- The browser is the pinned Playwright (`uv run --with playwright==1.63.0`, re-run by the script itself); `WB_CHROME` may name another Chromium executable.
+- The built demo is copied to a scratch folder and one line, `globalThis.__wbWorld = world; globalThis.__wbPaint = paintOf();`, is put after the one `world = createWorld(...)`
+  statement of the copy's `js/app/mount/world.js`; the script exits 2 unless that statement is found exactly once. The repository and the built demo are never patched.
+- Each scenario of each view (desk 1440 by 900 at dpr 1 and 2, phone 390 by 760 at dpr 3) runs in a fresh page on a free 127.0.0.1 port. `measure.py` prints the table of every
+  scenario (median of the runs, the range in brackets) and the done-when tables of the spec (time to sharp, the other measures) with the target beside each.
+- Several runs at once share the cores: compare two tables only if both were taken with the same `--jobs`, in one session.
+- `checks.py` exits 0 when the check passes, 1 when it fails, 2 on a usage error. `half-tile`: a 1/2 tile composed from its four 1:1 children is within a colour difference of 6 on every
+  8 by 8 block of the Worker's picture. `bitmap-upload`: an uploaded tile is not blank and equals its job's pixels by the bitmap path and, with `createImageBitmap` removed, by strips.
+- Offline tests of the statistics, the wheel-step rule, the trace reading and the injection: `scripts/tests/test_paint_measure.py`.

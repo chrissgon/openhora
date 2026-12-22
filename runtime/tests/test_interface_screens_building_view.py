@@ -336,8 +336,8 @@ def test_the_stylesheet_section_is_one_line_rules_in_its_namespace_with_tokens_o
     text = CSS.read_text(encoding="utf-8")
     section = text.split("/* --- SCREEN-03 Building view, the main screen --- */\n", 1)[1].split("/* --- SCREEN-04", 1)[0]
     assert section.endswith("\n\n\n")
-    # a one-line comment and the camera's registered properties (WP-7: `@property --wb-cam-*`, which sit beside the layer's rule) are not rules of a selector
-    rules = [ln for ln in section.splitlines() if ln.strip() and not (ln.startswith("/*") and ln.endswith("*/")) and not ln.startswith("@property --wb-cam-")]
+    # a one-line comment and the registered properties of the camera (WP-7: `@property --wb-cam-*`) and of the interior (CITY-LOOK Z9: `@property --wb-int-*`), which sit beside the layer's rule, are not rules of a selector
+    rules = [ln for ln in section.splitlines() if ln.strip() and not (ln.startswith("/*") and ln.endswith("*/")) and not ln.startswith(("@property --wb-cam-", "@property --wb-int-"))]
     assert rules, "the section holds the building's rules"
     for line in rules:
         assert re.fullmatch(r"[^{}]+ \{ [^{}]* \}", line), line

@@ -46,6 +46,7 @@ for (const layout of ["desk", "phone"]) {
 out.mip = {};
 for (const dpr of [0.9, 1, 1.25, 2, 3]) out.mip[dpr] = LEVELS.map((p) => { const r = mipOf(p, dpr); return [r.m, r.cls]; });
 out.mip4 = [mipOf(1 / 16, 4), mipOf(1 / 2, 4)].map((r) => [r.m, r.cls]);
+out.pow2 = []; for (const dpr of [1, 1.25, 2, 3]) for (let p = 0.06; p < 7; p *= 1.07) { const r = mipOf(p, dpr); out.pow2.push([p, dpr, r.m, Math.log2(r.m) % 1 === 0, r.m <= 1, r.m <= 2 * p + 1e-9, r.rest >= 0.5 - 1e-9]); }
 out.live = [mipOf(0.3, 1), mipOf(0.3, 2), mipOf(0.7, 1)].map((r) => [r.m, r.cls]);
 // the label mode
 out.label = [labelMode(0.1, "interior"), labelMode(0.3, "city"), labelMode(0.3, "interior"), labelMode(0.5, "city"), labelMode(0.49, "city"), labelMode(0.25, "interior"), labelMode(0.24, "interior")];
@@ -165,6 +166,7 @@ def test_the_interior_level_the_fade_and_the_mip_follow_the_levels_and_the_ratio
     assert o["mip"]["3"] == [[0.125, "is-xhalf"], [0.25, "is-xhalf"], [0.5, "is-xhalf"], [1, "is-xhalf"], [1, "is-x1"], [1, "is-x2"], [1, "is-x3"], [1, "is-x4"], [1, "is-x5"], [1, "is-x6"]]
     assert o["mip4"] == [[0.125, "is-xhalf"], [1, "is-xhalf"]], "a piece is never shown below half a pixel to the pixel, even at a ratio of 4"
     assert o["live"] == [[0.25, "is-x1"], [0.5, "is-x1"], [0.5, "is-x1"]], "a live zoom during a pinch picks its mip the same way"
+    assert o["pow2"] and all(row[3] and row[4] and row[5] and row[6] for row in o["pow2"]), "Z1: the mip is a power of two, at most 1, at most twice the placed level, so a piece is never shown below half a pixel to the pixel"
     assert o["label"] == ["city", "city", "interior", "interior", "city", "interior", "city"], "interior labels on at 0.5, off under 0.25, kept between"
 
 

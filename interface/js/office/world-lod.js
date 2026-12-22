@@ -29,9 +29,10 @@ const EPS = 1e-6;
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
 /**
- * The mip a city piece is painted at, and how it is shown (3.1). `p` is the placed level (any positive zoom is accepted: a live zoom during a pinch picks its
- * mip the same way). `max(1, dpr)` keeps a browser zoom under 100 % from dropping an octave. The mip is never more than twice the level, so the piece is shown
- * at half a pixel per pixel at the least (the existing classes `is-xhalf`, `is-x1` to `is-x6`).
+ * The mip a city piece is painted at, and how it is shown (3.1, CITY-LOOK Z1). `p` is the **placed** level, never a live zoom (a pinch picks its mip from the level the pieces
+ * stand at, so a free zoom asks for no mip of its own): `m = min(1, 2^floor(log2(p * max(1, dpr)) + EPS), 2^floor(log2(2p) + EPS))`, which is always a power of two. `max(1, dpr)`
+ * keeps a browser zoom under 100 % from dropping an octave. The mip is never more than twice the level (the `2p` term, itself rounded down to a power of two), so the piece is
+ * shown at half a pixel per pixel at the least (the existing classes `is-xhalf`, `is-x1` to `is-x6`). Any positive `p` is accepted.
  * @param {number} p @param {number} dpr
  * @returns {{ m: number, rest: number, cls: string }}
  */
@@ -39,7 +40,7 @@ export function mipOf(p, dpr) {
   const level = Math.max(p, EPS);
   const device = level * Math.max(1, Number.isFinite(dpr) ? dpr : 1);
   // the epsilon keeps an exact power of two (p = 1/2 at dpr 2) from falling to the octave below through the logarithm's rounding
-  const m = Math.min(1, Math.pow(2, Math.floor(Math.log2(device) + EPS)), 2 * level);
+  const m = Math.min(1, Math.pow(2, Math.floor(Math.log2(device) + EPS)), Math.pow(2, Math.floor(Math.log2(2 * level) + EPS)));
   const rest = level / m;
   const cls = Math.abs(rest - 0.5) < EPS ? "is-xhalf" : `is-x${Math.round(rest)}`;
   return { m, rest, cls };

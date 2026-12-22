@@ -6,7 +6,8 @@
 //
 // - Workers: with `worker: true` it starts two when `hardwareConcurrency` is 4 or more, else one (R3-m5). Boards, whose pages sit one folder down, and node use
 //   `worker: false`.
-// - Order: jobs go by priority (the lower number first, the wanted rank; the same priority in the order they came), to whichever Worker is free. A Worker holds one
+// - Order: jobs go by priority (the lower number first, the wanted rank; at the same priority the newest job first, by its `generation`, which is its place in the order of asking:
+//   the camera's latest destination is asked after the ones it left behind, CITY-LOOK Z4), to whichever Worker is free. A Worker holds one
 //   job at a time. A cancelled job that has not started never starts; one a Worker has taken is not waited for (its promise resolves null at once), but the Worker
 //   stays occupied until it answers that job, and the answer is dropped, so the silence below always measures one job.
 // - Transfer: the answer's buffers come transferred, never copied (the Worker keeps nothing, R2-M2).
@@ -51,7 +52,7 @@ export function createPaintService(options = {}) {
   const silenceMs = options.silenceMs ?? SILENCE_MS;
   const warn = options.warn || ((message) => console.warn(message));
 
-  /** @typedef {{ id: number, job: Job, priority: number, seq: number, resolve: (answer: Answer | null) => void, reject: (reason: any) => void, state: "queued" | "taken" | "done" }} Entry */
+  /** @typedef {{ id: number, job: Job, priority: number, generation: number, resolve: (answer: Answer | null) => void, reject: (reason: any) => void, state: "queued" | "taken" | "done" }} Entry */
   /** @type {Entry[]} */
   const queue = [];
   /** @type {Map<number, Entry>} */
@@ -103,12 +104,12 @@ export function createPaintService(options = {}) {
     e.reject(reason);
   }
 
-  /** @returns {Entry | null} the next queued job: the lowest priority number, then the order it came in */
+  /** @returns {Entry | null} the next queued job: the lowest priority number, then the newest (the highest generation) */
   function takeNext() {
     let best = -1;
     for (let i = 0; i < queue.length; i++) {
       const q = queue[i];
-      if (best < 0 || q.priority < queue[best].priority || (q.priority === queue[best].priority && q.seq < queue[best].seq)) best = i;
+      if (best < 0 || q.priority < queue[best].priority || (q.priority === queue[best].priority && q.generation > queue[best].generation)) best = i;
     }
     return best < 0 ? null : queue.splice(best, 1)[0];
   }
@@ -247,7 +248,7 @@ export function createPaintService(options = {}) {
     paint(job, priority = 0) {
       const id = ++seq;
       /** @type {Entry} */
-      const entry = /** @type {any} */ ({ id, job, priority, seq: id, state: "queued" });
+      const entry = /** @type {any} */ ({ id, job, priority, generation: id, state: "queued" });
       const promise = new Promise((resolve, reject) => {
         entry.resolve = resolve;
         entry.reject = reject;

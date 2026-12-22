@@ -183,6 +183,21 @@ const out = {};
   const ev = t.fire("wheel", { clientX: 30, clientY: 40, deltaY: 10, deltaMode: 0, ctrlKey: true });
   out.trackpad = { zoomAt: t.rec.zoomAt, settleAt: t.rec.settleAt, step: t.rec.step.length, prevented: ev.prevented, want: 2 * Math.exp(-0.12) };
 }
+{ // Z8: the wheel's notches, accumulation, sign change, the page's delta, the release
+  const steps = (events, over) => { const r = rig(over); for (const e of events) r.fire("wheel", { clientX: 5, clientY: 6, deltaMode: 0, ctrlKey: false, ...e }); return r; };
+  out.z8 = {
+    notches: steps([{ deltaY: -100 }, { deltaY: -100 }, { deltaY: -100 }, { deltaY: -100 }]).rec.step.map((x) => x[0]),
+    burst: steps(Array.from({ length: 24 }, () => ({ deltaY: -12 }))).rec.step.map((x) => x[0]),
+    bigOne: steps([{ deltaY: -250 }]).rec.step.map((x) => x[0]),
+    flip: steps([{ deltaY: -30 }, { deltaY: 30 }, { deltaY: 30 }]).rec.step.map((x) => x[0]),
+    remainder: steps([{ deltaY: -70 }, { deltaY: -70 }, { deltaY: -70 }]).rec.step.map((x) => x[0]),
+    afterNotch: steps([{ deltaY: -40 }, { deltaY: -100 }, { deltaY: -40 }]).rec.step.map((x) => x[0]),
+    page: steps([{ deltaY: 1, deltaMode: 2 }]).rec.step.map((x) => x[0]),
+  };
+  let released = 0, taken = 0;
+  steps([{ deltaY: -100 }], { release: () => { released += 1; }, interact: () => { taken += 1; } });
+  out.z8.release = [released, taken];
+}
 { // ignore
   const r = rig({ ignore: () => true });
   r.ptr("pointerdown", 1, 100, 100); r.ptr("pointermove", 1, 150, 100); r.ptr("pointerup", 1, 150, 100);
@@ -220,9 +235,18 @@ def test_attach_input_drags_pinches_wheels_and_double_taps_like_its_source(tmp_p
     assert o["twinTap"] == [0, 0], "a pinch leaves no swallow behind for the twin list's next tap"
     assert o["afterTouch"] == 1, "the dblclick that follows a touch double tap reports nothing more (review minor 8)"
     assert o["mouseDbl"] == ["ada"]
+    z = o["z8"]
+    assert z["notches"] == [1, 1, 1, 1], "Z8: four events of 100 px are four steps, whatever the browser's accumulation"
+    assert z["bigOne"] == [1], "a notch (100 px or more) is exactly one step, never more"
+    assert z["burst"] == [1, 1, 1, 1, 1], "small events accumulate and step per 50 px crossed: 24 x 12 = 288 px is five steps"
+    assert z["flip"] == [-1], "a change of sign resets the accumulation: 30 one way, then 30 and 30 the other is a step the other way"
+    assert z["remainder"] == [1, 1, 2], "70 is a step with 20 left, 90 a step with 40 left, 110 two steps"
+    assert z["afterNotch"] == [1], "a notch resets the accumulation: the 40 before it and the 40 after it do not add up"
+    assert z["page"] == [-1], "a page delta is the view's height in px, which is a notch: one step"
+    assert z["release"] == [1, 0], "the wheel releases the camera (the move it was on goes on), it does not take it"
     w = o["wheel"]
     assert w["half"] == 0 and w["step"] == [[1, 30, 40]] and w["interact"] == 2, "two wheel events of 30 make one step, and each takes the camera"
-    assert o["lines"] == [[-1, 1, 2]], "a delta of 2 lines is 66 px: one step out"
+    assert o["lines"] == [[-1, 1, 2]], "a delta of 2 lines is 80 px (a line is 40): one step out"
     t = o["trackpad"]
     assert t["step"] == 0 and t["prevented"] == 1
     assert len(t["zoomAt"]) == 1 and abs(t["zoomAt"][0][0] - t["want"]) < 1e-9 and t["zoomAt"][0][1:3] == [30, 40] and t["zoomAt"][0][4] is False, "a trackpad pinch zooms freely"

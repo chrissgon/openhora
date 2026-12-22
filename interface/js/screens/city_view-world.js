@@ -46,10 +46,10 @@ import { createInterior, browserClock } from "./building_view-interior.js";
  *   keys: { tile: (plan: any, decor: any, dress: string | null, tx: number, ty: number, m?: number) => string, facade: (spec: any) => string, interior: (dress: string | null, plan: { key: string }) => string },
  *   facade: (spec: any, priority?: number) => Promise<Pixels | null>, ground: (spec: any, priority?: number) => Promise<Pixels | null>, low: (spec: any, priority?: number) => Promise<Pixels | null>,
  *   interior: (dress: string | null, plan: any, priority?: number) => Promise<Pixels | null>, occluders: (dress: string | null, plan: any, priority?: number) => Promise<{ pieces?: any[] } | null> }} WorldPainter
- * What the mount gives the world: `onOpen` opens a building's route; `onFocus` tells the camera's focus change, and the focus before it (the settle read it, 6.2); `pinned` says whether an overlay of the focused
+ * What the mount gives the world: `onOpen` opens a building's route; `onFocus` tells the camera's focus change, and the focus before it (the settle read it, 6.2); `project` names the route's project (its building's interior is never detached, Z11); `pinned` says whether an overlay of the focused
  * project is open (the focus stays, 6.2); `onZoomedOut` that a zoom-out rested below the interior level while pinned (the mount closes the overlay); `onInteriors` and `onNear` the sets
  * of 5.3; `interiorHandlers` the routes an interior's clicks open, for a project.
- * @typedef {{ onOpen?: (id: string) => void, onFocus?: (id: string | null, before: string | null) => void, pinned?: () => boolean, onZoomedOut?: () => void,
+ * @typedef {{ onOpen?: (id: string) => void, onFocus?: (id: string | null, before: string | null) => void, pinned?: () => boolean, project?: () => string | null, onZoomedOut?: () => void,
  *   onInteriors?: (change: { wanted: string[], near: string[] }) => void, onNear?: (ids: string[]) => void, interiorHandlers?: (id: string) => WorldHandlers,
  *   onLevel?: (level: number) => void }} WorldHooks
  */
@@ -62,8 +62,15 @@ export const READY_MS = 150;
 const STRIP = 512;
 /** A light tile's canvas side in px: it covers `LIGHT_TILE / mip` world px (6.8). */
 const LIGHT_PX = 512;
-/** The ground tiles kept past the attached ones, in tiles. */
-const TILE_MARGIN = 12;
+/**
+ * The bytes the ground tiles' pictures and the pool's free canvases may hold together (CITY-LOOK Z7), by layout: the least recently used tile goes first, and the tiles of the
+ * level the city rests at (inside its rest view and the ring) never go.
+ */
+const TILE_BUDGET = Object.freeze({ desk: 96 * 1024 * 1024, phone: 48 * 1024 * 1024 });
+/** The canvases of each kind the pool keeps free (CITY-LOOK Z10): 512 by 512 ones by context kind, and 8 of any other size (a facade's). */
+const POOL_CAP = Object.freeze({ "2d": 24, bitmaprenderer: 64, other: 8 });
+/** A tile's side in px, as the paint service makes it. */
+const TILE_SIDE = 512;
 /** The facades' canvases kept, past the ones shown. */
 const FACADE_MARGIN = 24;
 /** The tint's resolution against the facade's px. */
@@ -80,20 +87,11 @@ const BELOW = 8;
 /** The twin's heading over the other projects, in a building's interior mode (6.6). */
 const OTHER_PROJECTS = "Other projects";
 
-/** @param {Pixels} px @returns {HTMLCanvasElement | null} a canvas holding no pixels yet, of the picture's size */
-function blank(px) {
-  const canvas = document.createElement("canvas");
-  canvas.width = px.w;
-  canvas.height = px.h;
-  return canvas;
-}
-
 /**
  * Upload a picture into a canvas in strips of at most STRIP by STRIP pixels; each call does one strip. Returns a step: true while strips remain.
- * @param {HTMLCanvasElement} canvas @param {Pixels} px
+ * @param {HTMLCanvasElement} canvas @param {Pixels} px @param {any} ctx the canvas's 2d context
  */
-function uploader(canvas, px) {
-  const ctx = contextOf(canvas);
+function uploader(canvas, px, ctx) {
   const image = ctx && typeof ImageData !== "undefined" ? new ImageData(px.data, px.w, px.h) : null;
   const columns = Math.max(1, Math.floor((STRIP * STRIP) / Math.max(1, px.h)));
   let x = 0;
@@ -118,6 +116,73 @@ function free(canvas) {
 }
 
 /**
+ * The world's canvas pool (CITY-LOOK Z10). A canvas is taken by (kind, width, height), kind `2d` or `bitmaprenderer`, and keeps the context it first got: a canvas never changes
+ * kind, and a pool entry keeps its context, so a warm pool makes no `getContext` call and no canvas. A canvas given back past the cap of its kind and size is set to 0 by 0 and
+ * dropped. The pool belongs to one world and is emptied with it; the pictures in the page-level store are never in it.
+ */
+function createPool() {
+  /** @type {Map<string, HTMLCanvasElement[]>} */
+  const idle = new Map();
+  /** @type {WeakMap<HTMLCanvasElement, { kind: string, ctx: any }>} */
+  const made = new WeakMap();
+  const keyOf = (/** @type {string} */ kind, /** @type {number} */ w, /** @type {number} */ h) => `${kind}:${w}x${h}`;
+  const capOf = (/** @type {string} */ kind, /** @type {number} */ w, /** @type {number} */ h) => (w === TILE_SIDE && h === TILE_SIDE ? POOL_CAP[/** @type {"2d" | "bitmaprenderer"} */ (kind)] : POOL_CAP.other);
+  let bytes = 0;
+  let created = 0;
+  return {
+    /** Whether tiles are uploaded as bitmaps (set once the page's support is probed). */
+    bitmap: false,
+    /** @param {"2d" | "bitmaprenderer"} kind @param {number} w @param {number} h @returns {HTMLCanvasElement} */
+    take(kind, w, h) {
+      const list = idle.get(keyOf(kind, w, h));
+      const have = list && list.pop();
+      if (have) { bytes -= w * h * 4; return have; }
+      const canvas = document.createElement("canvas");
+      canvas.width = w;
+      canvas.height = h;
+      created += 1;
+      made.set(canvas, { kind, ctx: typeof canvas.getContext === "function" ? canvas.getContext(kind) : null });
+      return canvas;
+    },
+    /** The context a pooled canvas was made with, or null. @param {HTMLCanvasElement} canvas */
+    ctxOf: (canvas) => (made.get(canvas) || { ctx: null }).ctx,
+    /** Give a canvas back: kept free up to the cap, else freed. @param {HTMLCanvasElement} canvas */
+    give(canvas) {
+      const own = made.get(canvas);
+      const w = canvas.width;
+      const h = canvas.height;
+      if (!own || !w || !h) { free(canvas); return; }
+      const key = keyOf(own.kind, w, h);
+      let list = idle.get(key);
+      if (!list) idle.set(key, (list = []));
+      if (list.length >= capOf(own.kind, w, h)) { free(canvas); return; }
+      list.push(canvas);
+      bytes += w * h * 4;
+    },
+    /** Free one idle canvas (the budget asks for room); false when none is idle. */
+    shrink() {
+      for (const [key, list] of idle) {
+        const canvas = list.pop();
+        if (!canvas) continue;
+        bytes -= canvas.width * canvas.height * 4;
+        free(canvas);
+        if (!list.length) idle.delete(key);
+        return true;
+      }
+      return false;
+    },
+    clear() {
+      for (const list of idle.values()) for (const canvas of list) free(canvas);
+      idle.clear();
+      bytes = 0;
+    },
+    get bytes() { return bytes; },
+    get idle() { let n = 0; for (const list of idle.values()) n += list.length; return n; },
+    get created() { return created; },
+  };
+}
+
+/**
  * The canvases a world keeps past its life, so that a visit to a building and back repaints nothing (M2): the ground tiles by key and the facades by key. A mount
  * holds one for the page; a world given none makes its own and frees it on dispose.
  * @returns {{ tiles: Map<string, HTMLCanvasElement>, facades: Map<string, HTMLCanvasElement> }}
@@ -132,12 +197,12 @@ const meets = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h &&
 /**
  * The city's world: `{ el, set, ... }` (7.5). `el` fills the screen's backdrop; `set(model)` draws what the model says.
  * `service` is the paint service's `tick` and `busy` (paced work runs from the world's own frames, while the service is busy).
- * @param {{ layout: Layout, painter: WorldPainter, service?: { tick: () => void, busy: boolean }, hooks?: WorldHooks, clock?: Clock, dpr?: () => number, glass?: (dress: string | null, plan: any) => any[],
- *   cityRest?: { x: number, y: number, zoom: number } | null, given?: { zoom: number, ox: number, oy: number } | null, store?: ReturnType<typeof createStore>,
+ * @param {{ layout: Layout, painter: WorldPainter, service?: { tick: () => void, busy: boolean, cancel?: (id: number) => void }, hooks?: WorldHooks, clock?: Clock, dpr?: () => number, glass?: (dress: string | null, plan: any) => any[],
+ *   cityRest?: { x: number, y: number, zoom: number } | null, given?: { zoom: number, ox: number, oy: number } | null, store?: ReturnType<typeof createStore>, tileBudget?: number,
  *   measure?: () => import("../office/camera-control.js").Measure | null }} options (`given` is a board's fixed first frame; `measure` the frame's measure from the start; `store` the
- *   canvases kept past this world)
+ *   canvases kept past this world; `tileBudget` the bytes the tiles may hold, for a test: the layout's by default)
  */
-export function createWorld({ layout, painter, service = { tick() {}, busy: false }, hooks = {}, clock = browserClock(), dpr = () => 1, glass = () => [], cityRest = null, given = null, store: given_store = undefined, measure: measureFrom = undefined }) {
+export function createWorld({ layout, painter, service = { tick() {}, busy: false }, hooks = {}, clock = browserClock(), dpr = () => 1, glass = () => [], cityRest = null, given = null, store: given_store = undefined, measure: measureFrom = undefined, tileBudget = undefined }) {
   const ownStore = !given_store;
   const store = given_store || createStore();
   const desk = layout === "phone" ? "phone" : "desk";
@@ -276,10 +341,16 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
   // --- the loop --------------------------------------------------------------------------------------------------------------------------------------------
   const loop = createLoop({ raf: clock.raf, caf: clock.caf, render: (t) => frame(t), hidden: clock.hidden, reduced: clock.reduced });
   let movedAt = 0;
+  /** The camera's x, y and zoom of the last frame, and when they last changed (the ring is asked after SETTLE_MS of rest, Z5). */
+  let viewSig = "";
+  let viewMovedAt = -Infinity;
+  let lastFailsKey = "";
+  /** @type {unknown} */
+  let lastFailsPlan = null;
 
   // --- the ground and the light tiles ----------------------------------------------------------------------------------------------------------------------
-  /** @typedef {{ el: HTMLElement, canvas: HTMLCanvasElement | null, tx: number, ty: number, m: number, side: number, asked: boolean }} Tile */
-  /** @type {Map<string, Tile>} the tiles attached for the live mip */
+  /** @typedef {{ el: HTMLElement, canvas: HTMLCanvasElement | null, tx: number, ty: number, m: number, side: number }} Tile */
+  /** @type {Map<string, Tile>} the tiles attached: the live view's at the placed level's mip, and (while moving) the cached ones of the destination and the ones still shown from before */
   const tiles = new Map();
   /** @type {Map<string, Tile>} the previous level's tiles, scaled, shown over the new ones until they are painted (8.3: no blank ground, M1) */
   const under = new Map();
@@ -287,38 +358,244 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
   const kept = store.tiles;
   /** @type {Map<string, { el: HTMLElement, canvas: HTMLCanvasElement, tx: number, ty: number, side: number, drawn: boolean }>} the light tiles, by `side:tx,ty` */
   const lightTiles = new Map();
-  /** The ring's tiles asked for and not kept yet. @type {Set<string>} */
-  const asking = new Set();
-  /** @type {(() => boolean)[]} the strips left to upload, nearest the centre first */
+  /** The tile jobs in the air, by tile key (CITY-LOOK Z4): the service's job id, to cancel it, and whether its picture has come back (then only the upload is left). @type {Map<string, { id: number | null, resolved: boolean }>} */
+  const jobs = new Map();
+  /** How many times each key failed (a throw, a rejection) since the plan, the dress or the placed level changed: at two it is not asked again (Z3). @type {Map<string, number>} */
+  const fails = new Map();
+  /** The 1/2 tiles to make on the main thread from their four kept 1:1 children, by key (Z6): they are never asked from the Worker. @type {Map<string, { tx: number, ty: number }>} */
+  const halves = new Map();
+  /** When each kept tile was last used, in uses: the least recently used goes first when the budget is over (Z7). @type {Map<string, number>} */
+  const used = new Map();
+  let usedTick = 0;
+  /** @type {{ step: () => boolean, done: () => void }[]} the uploads left, each a strip step (true while strips remain) and what to do when it is in */
   const uploads = [];
+  /** The bitmaps being decoded (`createImageBitmap`), which are uploads still to come. */
+  let decoding = 0;
+  /** The canvases tiles, halves, light tiles and facades are made on (Z10). */
+  const pool = createPool();
   const dressed = () => model.dress;
+
+  /**
+   * Whether tiles can be uploaded as bitmaps (Z10): the page has `createImageBitmap` and a `bitmaprenderer` context, and a bitmap drawn by `transferFromImageBitmap` can be read back through
+   * `drawImage` into a 2d canvas (the 1/2 tiles are made that way, Z6). Probed once, when the world is made; the answer comes a moment later, and until then (and wherever it fails) the strips are used.
+   */
+  function probeBitmaps() {
+    if (typeof createImageBitmap !== "function" || typeof ImageData === "undefined" || typeof document.createElement !== "function") return;
+    try {
+      const probe = document.createElement("canvas");
+      const ctx = /** @type {any} */ (typeof probe.getContext === "function" ? probe.getContext("bitmaprenderer") : null);
+      if (!ctx || typeof ctx.transferFromImageBitmap !== "function") return;
+      createImageBitmap(new ImageData(new Uint8ClampedArray([255, 0, 0, 255]), 1, 1)).then((bitmap) => {
+        ctx.transferFromImageBitmap(bitmap);
+        const back = document.createElement("canvas");
+        back.width = 1;
+        back.height = 1;
+        const g = back.getContext("2d");
+        if (!g) return;
+        g.drawImage(probe, 0, 0);
+        const px = g.getImageData(0, 0, 1, 1).data;
+        pool.bitmap = px[0] > 200 && px[3] > 200;
+      }).catch(() => {});
+    } catch {
+      // no bitmap path on this page: the strips
+    }
+  }
+  probeBitmaps();
 
   /** Make the tile's element. @param {number} tx @param {number} ty @param {number} m @param {number} side @returns {Tile} */
   function tileBox(tx, ty, m, side) {
     const box = h("div", { class: "wb-scr-02-tile", "data-mip": String(m) });
     box.style.setProperty("background-color", painter.fallbacks.lawn(dressed()));
-    return { el: box, canvas: null, tx, ty, m, side, asked: false };
+    return { el: box, canvas: null, tx, ty, m, side };
   }
 
-  /** Ask for a ground or low tile's picture, once. @param {string} key @param {Tile} t @param {number} priority */
-  function askTile(key, t, priority) {
-    if (t.asked || !plan) return;
-    t.asked = true;
-    const spec = { plan, decor: model.decor, dress: dressed(), tx: t.tx, ty: t.ty };
-    const job = t.m >= 0.5 ? painter.ground({ ...spec, m: /** @type {1 | 0.5} */ (t.m) }, priority) : painter.low({ ...spec, m: t.m }, priority);
-    job.then((px) => {
-      asking.delete(key);
-      if (!px || disposed) return;
-      const canvas = blank(px);
-      if (!canvas) return;
-      kept.set(key, canvas);
-      uploads.push(uploader(canvas, px));
-      pending.push(() => { if (tiles.get(key)) showTile(key); });
-      loop.requestRender();
-    }, () => { t.asked = false; asking.delete(key); });
+  /** The tile's key: the plan's blocks, lots and decor that meet its window, the dress, the tile and the mip (M10). @param {number} tx @param {number} ty @param {number} m */
+  const tileKey = (tx, ty, m) => (plan ? painter.keys.tile(plan, model.decor, dressed(), tx, ty, m) : `${tx},${ty},${m}`);
+
+  /** Mark a kept tile as used now. @param {string} key */
+  const touch = (key) => { used.set(key, ++usedTick); };
+
+  /** The bytes the kept tiles and the pool's free canvases hold. */
+  const bytesHeld = () => { let n = pool.bytes; for (const c of kept.values()) n += c.width * c.height * 4; return n; };
+
+  /** The camera's last rest while its home target was the whole city (the overview), kept for Z7. @type {{ x: number, y: number, zoom: number } | null} */
+  let overviewAt = null;
+  /** @type {{ plan: unknown, key: string, keys: Set<string> } | null} */
+  let restMemo = null;
+  /**
+   * The keys that are never evicted (Z7, ruling W2-64): the tiles of the level the city last rested at (`control.cityRest()`) and of the overview level (the camera's last rest at the city's own
+   * view), each inside the view it rested with and its ring, at that level's mip.
+   * @returns {Set<string>}
+   */
+  function restKeys() {
+    const rests = [control.cityRest(), overviewAt].filter((r) => r && r.zoom > 0);
+    const c = control.camera;
+    const memoKey = rests.map((r) => `${r && r.x}|${r && r.y}|${r && r.zoom}`).join(";") + `|${c.viewW}|${c.viewH}|${dpr()}|${dressed()}`;
+    if (restMemo && restMemo.plan === plan && restMemo.key === memoKey) return restMemo.keys;
+    const keys = new Set();
+    restMemo = { plan, key: memoKey, keys };
+    if (!plan) return keys;
+    for (const rest of rests) {
+      if (!rest) continue;
+      const at = { x0: rest.x - c.viewW / 2 / rest.zoom, y0: rest.y - c.viewH / 2 / rest.zoom, x1: rest.x + c.viewW / 2 / rest.zoom, y1: rest.y + c.viewH / 2 / rest.zoom };
+      const chunks = chunksOf(at, rest.zoom, dpr(), 1);
+      for (const t of chunks.tiles) keys.add(tileKey(t.tx, t.ty, chunks.m));
+    }
+    return keys;
   }
-  /** @type {(() => void)[]} done-callbacks of the uploads, run when their strips are all in */
-  const pending = [];
+
+  /** Bring the bytes under the budget (Z7): the pool's free canvases first, then the least recently used kept tile that is not shown and not the rest level's. */
+  function shrink() {
+    const budget = tileBudget ?? TILE_BUDGET[desk];
+    if (bytesHeld() <= budget) return;
+    const shown = new Set([...tiles.values(), ...under.values()].map((t) => t.canvas));
+    const keep = restKeys();
+    while (bytesHeld() > budget) {
+      if (pool.shrink()) continue;
+      let victim = null;
+      let oldest = Infinity;
+      for (const [key, canvas] of kept) {
+        if (keep.has(key) || shown.has(canvas) || jobs.has(key)) continue;
+        const at = used.get(key) || 0;
+        if (at < oldest) { oldest = at; victim = key; }
+      }
+      if (victim === null) return;
+      const canvas = /** @type {HTMLCanvasElement} */ (kept.get(victim));
+      kept.delete(victim);
+      used.delete(victim);
+      pool.give(canvas);
+    }
+  }
+
+  /** A tile's picture is in: kept, used now, and the budget kept. @param {string} key @param {HTMLCanvasElement} canvas */
+  function keepTile(key, canvas) {
+    kept.set(key, canvas);
+    touch(key);
+    // shown before the budget is kept, so that the tile that just came is never the one that goes
+    if (tiles.get(key)) showTile(key);
+    shrink();
+  }
+
+  /**
+   * Upload a picture (a job's answer) and call `done(canvas)` in the frame its last strip, or its bitmap, is in. Tiles go by the bitmap path when the page supports it (`createImageBitmap`
+   * of the picture off the frame, then `transferFromImageBitmap` on a pooled `bitmaprenderer` canvas in the next frame); everything else, and a page without support, by strips of a
+   * pooled 2d canvas within the frame's budget (Z10).
+   * @param {Pixels} px @param {boolean} asBitmap @param {(canvas: HTMLCanvasElement) => void} done
+   */
+  function upload(px, asBitmap, done) {
+    const strips = () => {
+      const canvas = pool.take("2d", px.w, px.h);
+      uploads.push({ step: uploader(canvas, px, pool.ctxOf(canvas)), done: () => done(canvas) });
+    };
+    if (!asBitmap || !pool.bitmap) { strips(); return; }
+    decoding += 1;
+    createImageBitmap(new ImageData(px.data, px.w, px.h)).then((bitmap) => {
+      decoding -= 1;
+      if (disposed) { if (typeof bitmap.close === "function") bitmap.close(); return; }
+      /** @type {HTMLCanvasElement | null} */
+      let canvas = null;
+      uploads.push({
+        step: () => {
+          canvas = pool.take("bitmaprenderer", px.w, px.h);
+          const ctx = pool.ctxOf(canvas);
+          if (ctx && typeof ctx.transferFromImageBitmap === "function") ctx.transferFromImageBitmap(bitmap);
+          return false;
+        },
+        done: () => done(/** @type {HTMLCanvasElement} */ (canvas)),
+      });
+      loop.requestRender();
+    }, () => {
+      decoding -= 1;
+      if (disposed) return;
+      strips();
+      loop.requestRender();
+    });
+  }
+
+  /**
+   * Ask for a ground or low tile's picture, once (Z3). A painter that throws on the spot resets the tile and never aborts the frame; a key that failed twice is not asked again until the plan,
+   * the dress or the placed level changes. A 1/2 tile whose four 1:1 children are kept is made from them and never asked from the Worker (Z6).
+   * @param {string} key @param {number} tx @param {number} ty @param {number} m @param {number} priority
+   */
+  function askTile(key, tx, ty, m, priority) {
+    if (!plan || kept.has(key) || jobs.has(key) || halves.has(key)) return;
+    if ((fails.get(key) || 0) >= 2) return;
+    if (m === 0.5 && halfFromCache(key, tx, ty)) return;
+    const spec = { plan, decor: model.decor, dress: dressed(), tx, ty };
+    /** @type {Promise<Pixels | null> & { id?: number }} */
+    let job;
+    try {
+      job = m >= 0.5 ? painter.ground({ ...spec, m: /** @type {1 | 0.5} */ (m) }, priority) : painter.low({ ...spec, m }, priority);
+    } catch {
+      fails.set(key, (fails.get(key) || 0) + 1);
+      return;
+    }
+    const jid = job.id;
+    const entry = { id: typeof jid === "number" ? jid : null, resolved: false };
+    jobs.set(key, entry);
+    job.then((px) => {
+      entry.resolved = true;
+      // a cancelled job (the camera left it behind) answers null; its key is free to be asked again
+      if (!px || disposed) { if (jobs.get(key) === entry) jobs.delete(key); return; }
+      upload(px, true, (canvas) => {
+        if (jobs.get(key) === entry) jobs.delete(key);
+        keepTile(key, canvas);
+        if (tiles.get(key)) showTile(key);
+        loop.requestRender();
+      });
+    }, () => {
+      if (jobs.get(key) !== entry) return;
+      jobs.delete(key);
+      fails.set(key, (fails.get(key) || 0) + 1);
+    });
+  }
+
+  /** Cancel every tile job that has not come back and is not in `allowed` (Z4): what the camera left behind is never painted. @param {Set<string>} allowed */
+  function cancelJobs(allowed) {
+    for (const [key, entry] of jobs) {
+      if (entry.resolved || allowed.has(key)) continue;
+      jobs.delete(key);
+      if (entry.id !== null && typeof service.cancel === "function") service.cancel(entry.id);
+    }
+  }
+
+  /**
+   * A 1/2 tile `(tx, ty)` has the 1:1 children `(2tx + i, 2ty + j)`: when all four are kept it is queued to be made from them (Z6) and this is true.
+   * @param {string} key @param {number} tx @param {number} ty
+   */
+  function halfFromCache(key, tx, ty) {
+    if (halves.has(key)) return true;
+    for (let j = 0; j < 2; j++) for (let i = 0; i < 2; i++) if (!kept.has(tileKey(2 * tx + i, 2 * ty + j, 1))) return false;
+    halves.set(key, { tx, ty });
+    return true;
+  }
+
+  /**
+   * Make one queued 1/2 tile from its four kept children, `drawImage` of each into a quarter of a pooled 2d canvas (Z6), at most one a frame, a move included; the scaled children show
+   * until then. Returns whether one was made.
+   */
+  function makeHalf() {
+    for (const [key, at] of halves) {
+      halves.delete(key);
+      if (kept.has(key)) continue;
+      /** @type {HTMLCanvasElement[]} */
+      const kids = [];
+      for (let j = 0; j < 2; j++) for (let i = 0; i < 2; i++) { const c = kept.get(tileKey(2 * at.tx + i, 2 * at.ty + j, 1)); if (c && c.width === TILE_SIDE) kids.push(c); }
+      // a child left since it was queued: the next sync asks the Worker for the tile (the cold path)
+      if (kids.length < 4) continue;
+      const canvas = pool.take("2d", TILE_SIDE, TILE_SIDE);
+      const ctx = /** @type {any} */ (pool.ctxOf(canvas));
+      if (!ctx) { pool.give(canvas); continue; }
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = "high";
+      kids.forEach((kid, n) => { ctx.drawImage(kid, 0, 0, TILE_SIDE, TILE_SIDE, (TILE_SIDE / 2) * (n % 2), (TILE_SIDE / 2) * Math.floor(n / 2), TILE_SIDE / 2, TILE_SIDE / 2); });
+      for (let j = 0; j < 2; j++) for (let i = 0; i < 2; i++) touch(tileKey(2 * at.tx + i, 2 * at.ty + j, 1));
+      keepTile(key, canvas);
+      if (tiles.get(key)) showTile(key);
+      return true;
+    }
+    return false;
+  }
 
   /** Put a tile's canvas in its box. @param {string} key */
   function showTile(key) {
@@ -327,11 +604,10 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
     if (t && canvas && t.canvas !== canvas) {
       t.canvas = canvas;
       t.el.replaceChildren(canvas);
+      // a painted tile stands over an unpainted one and over the previous level's, finer over coarser
+      t.el.style.setProperty("z-index", String(2 + Math.max(0, 5 + Math.round(Math.log2(t.m)))));
     }
   }
-
-  /** The tile's key: the plan's blocks, lots and decor that meet its window, the dress, the tile and the mip (M10). @param {number} tx @param {number} ty @param {number} m */
-  const tileKey = (tx, ty, m) => (plan ? painter.keys.tile(plan, model.decor, dressed(), tx, ty, m) : `${tx},${ty},${m}`);
 
   /** The view in world px: the whole element, and the free area. @returns {{ view: { x0: number, y0: number, x1: number, y1: number }, free: { x0: number, y0: number, x1: number, y1: number } }} */
   function views() {
@@ -358,67 +634,128 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
     t.el.setAttribute("data-p", String(p));
   }
 
-  /** The tiles the view meets at the live zoom's mip, ring 1, attached and asked for; the rest detached (a canvas past the margin freed). @param {{ x0: number, y0: number, x1: number, y1: number }} view @param {number} z */
-  function syncTiles(view, z) {
-    if (!plan) { groundLayer.replaceChildren(); tiles.clear(); under.clear(); return; }
-    const chunks = chunksOf(view, z, dpr(), 1);
-    // the pieces attached are the tiles the view meets (at most (view / side + 2) a side); the ring around them is asked for and kept, never attached
-    const inner = chunksOf(view, z, dpr(), 0);
-    const wanted = new Set();
-    const side = chunks.side;
-    const centre = { x: (view.x0 + view.x1) / 2, y: (view.y0 + view.y1) / 2 };
-    const ordered = [...chunks.tiles].sort((s, u) => Math.hypot((s.tx + 0.5) * side - centre.x, (s.ty + 0.5) * side - centre.y) - Math.hypot((u.tx + 0.5) * side - centre.x, (u.ty + 0.5) * side - centre.y));
-    ordered.forEach((spec, order) => {
-      const key = tileKey(spec.tx, spec.ty, chunks.m);
-      wanted.add(key);
-      const attached = spec.tx >= inner.tx0 && spec.tx <= inner.tx1 && spec.ty >= inner.ty0 && spec.ty <= inner.ty1;
-      let t = tiles.get(key);
-      if (!attached) {
-        // the ring: its picture is asked for and kept, the tile is attached when the view reaches it
-        if (t) { t.el.remove(); tiles.delete(key); }
-        if (!kept.has(key) && !asking.has(key)) {
-          asking.add(key);
-          const ghost = { el: h("div"), canvas: null, tx: spec.tx, ty: spec.ty, m: chunks.m, side, asked: false };
-          askTile(key, ghost, order + 100);
-          ghost.asked = true;
+  /**
+   * The ground (CITY-LOOK Z1, Z4, Z5). The mip is the placed level's, never the live zoom's. The tiles asked are the **destination**: the view of the move's clamped target (its tx, ty and tz)
+   * at the target's mip, asked once, nearest its centre first, and again whenever the target changes (the jobs outside the destination and what is attached are cancelled); in a pinch, the live
+   * view at the placed level's mip; at rest, the live view, and its ring one tile out once the camera has rested for SETTLE_MS. No ring is asked while moving.
+   * Every tile the live view meets stays attached while the camera moves (a tile that has its picture is attached the frame its upload is in, over the previous mip's tiles kept scaled), and
+   * where neither exists the lawn colour shows: no part of the view a tile covered is uncovered before rest. At rest the tiles of other mips give way to the live view's, and stay,
+   * scaled, until the new ones are painted.
+   * @param {{ x0: number, y0: number, x1: number, y1: number }} view @param {number} restMs how long the view has stood still
+   * @returns {boolean} whether the ring waits for the rest to be long enough (the frames must go on)
+   */
+  function syncTiles(view, restMs) {
+    if (!plan) { groundLayer.replaceChildren(); tiles.clear(); under.clear(); cancelJobs(new Set()); halves.clear(); return false; }
+    const cam = control.camera;
+    const gesture = cam.animating || cam.freeZoom;
+    const ratio = dpr();
+    const here = chunksOf(view, p, ratio, 0);
+    let dest = here;
+    let centre = { x: (view.x0 + view.x1) / 2, y: (view.y0 + view.y1) / 2 };
+    if (cam.anim) {
+      const a = cam.anim;
+      const at = cam.clampedAt(a.tx, a.ty, a.tz);
+      dest = chunksOf({ x0: at.x - cam.viewW / 2 / a.tz, y0: at.y - cam.viewH / 2 / a.tz, x1: at.x + cam.viewW / 2 / a.tz, y1: at.y + cam.viewH / 2 / a.tz }, a.tz, ratio, 0);
+      centre = { x: at.x, y: at.y };
+    }
+    const viewBox = { x: view.x0, y: view.y0, w: view.x1 - view.x0, h: view.y1 - view.y0 };
+    /** @type {Set<string>} the keys the jobs in the air are allowed to be for */
+    const allowed = new Set();
+
+    // ask: the destination's tiles that are not kept, nearest the target's centre first
+    const wanted = [];
+    for (const s of dest.tiles) {
+      const key = tileKey(s.tx, s.ty, dest.m);
+      allowed.add(key);
+      if (kept.has(key)) touch(key);
+      else wanted.push({ s, key });
+    }
+    if (wanted.length) {
+      const side = dest.side;
+      wanted.sort((q, r) => Math.hypot((q.s.tx + 0.5) * side - centre.x, (q.s.ty + 0.5) * side - centre.y) - Math.hypot((r.s.tx + 0.5) * side - centre.x, (r.s.ty + 0.5) * side - centre.y));
+      wanted.forEach((e, order) => askTile(e.key, e.s.tx, e.s.ty, dest.m, order));
+    }
+    // the ring, at rest and only after SETTLE_MS: asked and kept, never attached until the view reaches it
+    let ringWait = false;
+    if (!gesture) {
+      // at rest with the whole city as the home target: this view is the overview, whose tiles Z7 keeps
+      const home = control.home();
+      if (home && home.kind === "city") overviewAt = { x: cam.x, y: cam.y, zoom: cam.zoom };
+      const ring = chunksOf(view, p, ratio, 1);
+      const inner = here;
+      const side = ring.side;
+      /** @type {{ s: { tx: number, ty: number }, key: string }[]} */
+      const outer = [];
+      for (const s of ring.tiles) {
+        if (s.tx >= inner.tx0 && s.tx <= inner.tx1 && s.ty >= inner.ty0 && s.ty <= inner.ty1) continue;
+        const key = tileKey(s.tx, s.ty, ring.m);
+        allowed.add(key);
+        if (kept.has(key)) touch(key);
+        else outer.push({ s, key });
+      }
+      if (outer.length) {
+        if (restMs >= SETTLE_MS) {
+          outer.sort((q, r) => Math.hypot((q.s.tx + 0.5) * side - centre.x, (q.s.ty + 0.5) * side - centre.y) - Math.hypot((r.s.tx + 0.5) * side - centre.x, (r.s.ty + 0.5) * side - centre.y));
+          // only what the budget holds beside what is pinned (the view, the tiles shown, the rest levels' and the ring already kept): a ring that does not fit would evict itself and be asked again, for ever
+          const budget = tileBudget ?? TILE_BUDGET[desk];
+          const shown = new Set([...tiles.values(), ...under.values()].map((t) => t.canvas));
+          const rests = restKeys();
+          let pinned = jobs.size * TILE_SIDE * TILE_SIDE * 4;
+          for (const [k, c] of kept) if (allowed.has(k) || rests.has(k) || shown.has(c)) pinned += c.width * c.height * 4;
+          const room = Math.floor((budget - pinned) / (TILE_SIDE * TILE_SIDE * 4));
+          outer.slice(0, Math.max(0, room)).forEach((e, order) => askTile(e.key, e.s.tx, e.s.ty, ring.m, order + 100));
+        } else ringWait = true;
+      }
+    }
+
+    // attach: the live view's tiles at the placed mip (at rest even where no picture has come: the flat colour), and, while moving, only those that have their picture
+    /** @type {Set<string>} */
+    const live = new Set();
+    /** @param {typeof here} set @param {boolean} onlyMet */
+    const attach = (set, onlyMet) => {
+      for (const s of set.tiles) {
+        const key = tileKey(s.tx, s.ty, set.m);
+        if (!onlyMet) live.add(key);
+        let t = tiles.get(key);
+        if (!t) {
+          const painted = kept.has(key);
+          if (!painted && gesture) continue;
+          if (onlyMet && !meets({ x: s.tx * set.side, y: s.ty * set.side, w: set.side, h: set.side }, viewBox)) continue;
+          const old = under.get(key);
+          if (old) { old.el.remove(); under.delete(key); }
+          t = tileBox(s.tx, s.ty, set.m, set.side);
+          tiles.set(key, t);
+          groundLayer.append(t.el);
         }
-        return;
+        if (kept.has(key)) showTile(key);
+        placeTile(t);
       }
-      if (!t) {
-        const old = under.get(key);
-        if (old) { old.el.remove(); under.delete(key); }
-        t = tileBox(spec.tx, spec.ty, chunks.m, side);
-        tiles.set(key, t);
-        groundLayer.append(t.el);
-        showTile(key);
-      }
-      if (!kept.has(key)) askTile(key, t, order);
-      else showTile(key);
-      placeTile(t);
-    });
-    // a tile that left the set keeps showing, scaled, over the new ones until the new ones that meet it are painted (the previous mip's picture, not the flat colour)
+    };
+    attach(here, false);
+    if (dest !== here) attach(dest, true);
     for (const [key, t] of tiles) {
-      if (wanted.has(key)) continue;
+      if (live.has(key)) continue;
+      if (gesture) {
+        // while moving a tile stays while the live view meets it
+        if (!meets(boxOfTile(t), viewBox)) { t.el.remove(); tiles.delete(key); } else placeTile(t);
+        continue;
+      }
+      // at rest the live view's tiles are the picture: a painted one that gave way stays, scaled, over the new ones until they are painted
       tiles.delete(key);
       if (t.canvas) { under.set(key, t); t.el.style.setProperty("z-index", "1"); } else t.el.remove();
     }
     for (const [key, u] of under) {
       const box = boxOfTile(u);
       const covers = [...tiles.values()].filter((t) => meets(box, boxOfTile(t)));
-      const seen = meets(box, { x: view.x0, y: view.y0, w: view.x1 - view.x0, h: view.y1 - view.y0 });
-      if (!seen || !covers.length || covers.every((t) => t.canvas)) { u.el.remove(); under.delete(key); continue; }
+      // one that nothing covers yet waits for the rest (the destination's tiles may only be on their way); one out of sight, or covered by painted tiles, goes
+      if (!meets(box, viewBox) || (covers.length > 0 ? covers.every((t) => t.canvas) : !gesture)) { u.el.remove(); under.delete(key); continue; }
       placeTile(u, false);
     }
-    // the canvases kept: the attached set plus a margin; the oldest past it is freed (never one still shown)
-    if (kept.size > wanted.size + TILE_MARGIN) {
-      const shown = new Set([...under.values()].map((u) => u.canvas));
-      for (const [key, canvas] of kept) {
-        if (kept.size <= wanted.size + TILE_MARGIN) break;
-        if (wanted.has(key) || shown.has(canvas)) continue;
-        kept.delete(key);
-        free(canvas);
-      }
-    }
+    for (const key of tiles.keys()) allowed.add(key);
+    for (const key of under.keys()) allowed.add(key);
+    cancelJobs(allowed);
+    for (const key of halves.keys()) if (!allowed.has(key)) halves.delete(key);
+    return ringWait;
   }
 
   // --- the light tiles (3.4, 6.8) ----------------------------------------------------------------------------------------------------------------------------
@@ -463,8 +800,8 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
     return { ambient: ambient(), lamps, spill, glows: glowsOf() };
   }
 
-  /** Attach, place and detach the light tiles the view meets, every frame (cheap style writes, M3); a new tile waits to be drawn. @param {{ x0: number, y0: number, x1: number, y1: number }} view */
-  function placeLight(view) {
+  /** Attach, place and detach the light tiles the view meets, every frame (cheap style writes, M3); a new tile waits to be drawn, and is made only at rest, from the pool (Z11). @param {{ x0: number, y0: number, x1: number, y1: number }} view @param {boolean} atRest */
+  function placeLight(view, atRest) {
     const neutral = isNeutral(ambient());
     lightLayer.hidden = neutral;
     if (lastNeutral && !neutral) lightDirty = true;
@@ -480,21 +817,19 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
       for (let tx = x0; tx <= x1; tx++) {
         const key = `${side}:${tx},${ty}`;
         wanted.add(key);
-        if (lightTiles.has(key)) continue;
-        const canvas = document.createElement("canvas");
-        canvas.width = LIGHT_PX;
-        canvas.height = LIGHT_PX;
+        if (lightTiles.has(key) || !atRest) continue;
+        const canvas = pool.take("2d", LIGHT_PX, LIGHT_PX);
         const box = h("div", { class: "wb-scr-02-light" }, canvas);
         lightLayer.append(box);
         lightTiles.set(key, { el: box, canvas, tx, ty, side, drawn: false });
         stale.add(key);
       }
     }
-    // a tile of another mip stays, scaled, until the new ones are drawn
+    // a tile of another mip stays, scaled, until the new ones are drawn (while moving none is made, so they all stay while the view meets them)
     const settled = [...lightTiles].filter(([k, t]) => t.side === side && wanted.has(k)).every(([, t]) => t.drawn);
     for (const [key, t] of lightTiles) {
-      const keepIt = wanted.has(key) || (t.side !== side && !settled && meets({ x: t.tx * t.side, y: t.ty * t.side, w: t.side, h: t.side }, { x: view.x0, y: view.y0, w: view.x1 - view.x0, h: view.y1 - view.y0 }));
-      if (!keepIt) { t.el.remove(); free(t.canvas); lightTiles.delete(key); stale.delete(key); continue; }
+      const keepIt = wanted.has(key) || (t.side !== side && (!atRest || !settled) && meets({ x: t.tx * t.side, y: t.ty * t.side, w: t.side, h: t.side }, { x: view.x0, y: view.y0, w: view.x1 - view.x0, h: view.y1 - view.y0 }));
+      if (!keepIt) { t.el.remove(); pool.give(t.canvas); lightTiles.delete(key); stale.delete(key); continue; }
       if (t.el.getAttribute("data-p") !== String(p)) {
         t.el.style.setProperty("left", `${t.tx * t.side * p}px`);
         t.el.style.setProperty("top", `${t.ty * t.side * p}px`);
@@ -516,7 +851,7 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
     if (!next) return false;
     stale.delete(next);
     const t = /** @type {NonNullable<ReturnType<typeof lightTiles.get>>} */ (lightTiles.get(next));
-    const ctx = contextOf(t.canvas);
+    const ctx = pool.ctxOf(t.canvas) || contextOf(t.canvas);
     if (ctx) drawLightMap(ctx, paintLightTile(scene, { x: t.tx * t.side, y: t.ty * t.side, w: t.side, h: t.side }), LIGHT_PX / t.side);
     t.drawn = true;
     return stale.size > 0;
@@ -525,7 +860,7 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
   // --- the buildings ---------------------------------------------------------------------------------------------------------------------------------------
   /**
    * @typedef {{ id: string, box: HTMLElement, facade: HTMLElement, canvas: HTMLCanvasElement | null, facadeKey: string, asked: string, interior: ReturnType<typeof createInterior> | null,
-   *   key: string, ready: boolean, readyAt: number, asleep: boolean, hidden: boolean, wrap: HTMLElement | null, drawnKey: string, r: number, shown: boolean, tint: HTMLCanvasElement, tintKey: string, waited: number }} Mounted
+   *   key: string, ready: boolean, readyAt: number, asleep: boolean, hidden: boolean, wrap: HTMLElement | null, drawnKey: string, r: number, shown: boolean, tint: HTMLCanvasElement, tintKey: string, waited: number, jobId?: number | null }} Mounted
    */
   /** @type {Map<string, Mounted>} every building with a container, mounted or not */
   const mountedOf = new Map();
@@ -568,13 +903,15 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
       m.facade.style.setProperty("background", "");
       return;
     }
+    // a facade job the new key supersedes is cancelled (CITY-LOOK Z4)
+    if (typeof m.jobId === "number" && typeof service.cancel === "function") service.cancel(m.jobId);
     m.asked = key;
-    painter.facade({ ...spec, entranceX: undefined }, priority).then((px) => {
+    const job = painter.facade({ ...spec, entranceX: undefined }, priority);
+    const jid = /** @type {any} */ (job).id;
+    m.jobId = typeof jid === "number" ? jid : null;
+    job.then((px) => {
       if (!px || disposed || m.asked !== key) return;
-      const canvas = blank(px);
-      if (!canvas) return;
-      uploads.push(uploader(canvas, px));
-      pending.push(() => {
+      upload(px, false, (canvas) => {
         if (m.asked !== key) { free(canvas); return; }
         store.facades.delete(key);
         store.facades.set(key, canvas);
@@ -857,8 +1194,14 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
     drawLabels();
     const spent = () => clock.now() - start >= BUDGET_MS;
 
-    // tiles
-    syncTiles(view, z);
+    // tiles: the view's signature tells how long it has stood still (the first frame is not a move); a new plan, dress or placed level lets the keys that failed be asked again (Z3)
+    const sig3 = `${c.x}|${c.y}|${z}`;
+    if (viewSig === "") viewSig = sig3;
+    else if (sig3 !== viewSig) { viewSig = sig3; viewMovedAt = t; }
+    const failsKey = `${p}|${dressed()}`;
+    if (failsKey !== lastFailsKey || plan !== lastFailsPlan) { lastFailsKey = failsKey; lastFailsPlan = plan; fails.clear(); }
+    const ringWait = syncTiles(view, t - viewMovedAt);
+    makeHalf();
 
     // buildings: containers for those near the view, their facades asked for, their pieces placed
     const near = nearOf(mount, view);
@@ -935,6 +1278,10 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
       m.r = ramp;
       m.hidden = !awake || !m.ready;
       m.wrap.hidden = m.hidden;
+      // an asleep interior's wrapper is out of its box, so the page keeps no layer for it; the focused building's stays (Z11)
+      if (!awake && (hooks.project ? hooks.project() : focus) !== id) { if (m.wrap.parentElement) m.wrap.remove(); }
+      else if (!m.wrap.parentElement) m.box.append(m.wrap);
+      m.interior.el.classList.toggle("is-fading", a * ramp > 0 && a * ramp < 1);
       if (!m.hidden) m.interior.place(p, a * ramp);
       // the facade stays visible until the interior covers it fully; a not-ready building shows it at every zoom
       m.facade.hidden = !m.hidden && a * ramp >= 1 && !moving && !redo;
@@ -972,7 +1319,7 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
     else if (!movedAt) movedAt = t;
 
     // the light: the tiles are placed every frame (cheap); one is drawn at most per frame, never during a move
-    placeLight(view);
+    placeLight(view, !moving);
     let lightLeft = false;
     if (!moving && !spent() && !redo) lightLeft = paintLight();
     else if (lightDirty && !moving) lightLeft = true;
@@ -981,8 +1328,8 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
     let first = true;
     while (uploads.length && (first || !spent())) {
       first = false;
-      const step = uploads[0];
-      if (!step()) { uploads.shift(); const done = pending.shift(); if (done) done(); }
+      const item = uploads[0];
+      if (!item.step()) { uploads.shift(); item.done(); }
     }
 
     // caches: the interiors' pictures are the ones of the model plus a margin, up to 12 on the desk and 7 on the phone (8.3)
@@ -993,9 +1340,9 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
     // the loop entries: moving or waiting work is a frame on every browser frame, the settle is ambient. The service's busy flag is read after this frame's work: a job
     // posted in it holds the entries too
     const busyNow = service.busy || busy;
-    if (moving || uploads.length || busyNow || lightLeft || readyMoving || control.following() !== null) loop.start("move");
+    if (moving || uploads.length || decoding || halves.size || busyNow || lightLeft || readyMoving || control.following() !== null) loop.start("move");
     else loop.stop("move");
-    if (control.moved()) loop.start("settle", { ambient: true });
+    if (control.moved() || ringWait) loop.start("settle", { ambient: true });
     else loop.stop("settle");
     if (busyNow) loop.start("paint");
     else loop.stop("paint");
@@ -1085,6 +1432,7 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
     doubleClick: (/** @type {any} */ hit) => doubleClick(hit),
     hover: (x, y, on) => { if (!on) { point(null); return; } const h2 = pick(null, { x, y }); point(h2 ? h2.project || h2.id : null); },
     interact: () => { control.interact(); taken(); },
+    release: () => { control.release(); taken(); },
     overview: () => { control.fit(); flying = undefined; loop.requestRender(); },
     zoomStep: (steps, sx, sy) => { control.zoomStep(steps, sx, sy); flying = undefined; },
   }, { now: clock.now });
@@ -1209,7 +1557,12 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
     },
     pick,
     /** what a test reads: the fade, the mode, the placed level and the attached counts */
-    stats: () => ({ a, mode, p, zoom: control.camera.zoom, x: control.camera.x, y: control.camera.y, following: control.following(), home: control.home(), focus, models: Object.keys(model.interiors).length, asked: asked.size, tiles: tiles.size, lights: lightTiles.size, under: under.size, lightsHidden: lightLayer.hidden, lightSide: lightSide(), mip: mipOf(p, dpr()).m, glows: glowsOf().length, mounted: [...mountedOf.values()].filter((m) => m.interior && !m.hidden).length, kept: [...mountedOf.values()].filter((m) => m.interior).length, uploads: uploads.length }),
+    stats: () => ({ a, mode, p, zoom: control.camera.zoom, x: control.camera.x, y: control.camera.y, following: control.following(), home: control.home(), focus, models: Object.keys(model.interiors).length, asked: asked.size, tiles: tiles.size, lights: lightTiles.size, under: under.size, lightsHidden: lightLayer.hidden, lightSide: lightSide(), mip: mipOf(p, dpr()).m, glows: glowsOf().length, mounted: [...mountedOf.values()].filter((m) => m.interior && !m.hidden).length, kept: [...mountedOf.values()].filter((m) => m.interior).length, uploads: uploads.length + decoding, restKept: (() => { const k = restKeys(); let n = 0; for (const key of k) if (kept.has(key)) n += 1; return [n, k.size]; })(), unpainted: [...tiles.values()].filter((t) => !t.canvas).length, jobs: jobs.size, keptTiles: kept.size, halves: halves.size, bytes: bytesHeld(), pool: pool.idle, poolMade: pool.created, bitmaps: pool.bitmap }),
+    /** the attached ground tiles with their pictures, and the job that makes one (the harness's checks compare the two) */
+    groundOf: () => ({
+      tiles: [...tiles.values()].map((t) => ({ tx: t.tx, ty: t.ty, m: t.m, canvas: t.canvas })),
+      job: (/** @type {number} */ tx, /** @type {number} */ ty, /** @type {number} */ m) => ({ kind: "ground", plan, decor: model.decor, dress: dressed(), tx, ty, m }),
+    }),
     /** the interior of a building, for a test and for the mount @param {string} id */
     interiorOf: (id) => { const m = mountedOf.get(id); return m ? m.interior : null; },
     /** the light now */
@@ -1223,6 +1576,10 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
       // the light tiles are this world's: freed. The ground tiles' and facades' canvases are the store's: kept for the page when the mount gave one (a Back repaints nothing), freed when the world made its own
       for (const t of lightTiles.values()) free(t.canvas);
       lightTiles.clear();
+      pool.clear();
+      jobs.clear();
+      halves.clear();
+      uploads.length = 0;
       for (const m of mountedOf.values()) { m.canvas = null; if (m.tint) free(m.tint); }
       tiles.clear();
       under.clear();

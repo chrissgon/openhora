@@ -794,3 +794,471 @@ console.log(JSON.stringify({ rows, bare }));
     for r in out["rows"]:
         assert abs(r["y"] - r["want"]) <= 1 or r["y"] == 0 or r["want"] < 0 or r["want"] > 700, f"a label's foot is the top of its building's box (the yard rows are left out): {r}"
     assert any(r["yard"] > 0 for r in out["rows"]), "a building with yard rows is among them"
+
+
+# --- CITY-LOOK CL-P1: the tile system (Z3 to Z7, Z10, Z11) and the CSS of the fade (Z9) -------------------------------------------------------------------------
+SPY = r"""
+// canvases with a context that records, and a paint service whose jobs and cancels are logged
+globalThis.ImageData = class { constructor(data, w, h) { this.data = data; this.width = w; this.height = h; } };
+const makeEl = document.createElement;
+const made = [];
+document.createElement = (tag) => {
+  const n = makeEl(tag);
+  if (tag === "canvas") {
+    n.kinds = []; n.log = []; made.push(n);
+    n.getContext = (kind) => { n.kinds.push(kind); const base = { canvas: n, imageSmoothingEnabled: false, imageSmoothingQuality: "low", drawImage: (...a) => n.log.push(["draw", a.length]), putImageData: () => n.log.push(["put"]) };
+      return (n.ctx = new Proxy(base, { get: (o, k) => (k in o ? o[k] : () => ({ addColorStop() {} })), set: (o, k, v) => { o[k] = v; return true; } })); };
+  }
+  return n;
+};
+function spy() {
+  const real = createPaintService({ worker: false });
+  const log = { jobs: [], cancels: [], stall: false, held: [] };
+  let n = 0;
+  const svc = {
+    get busy() { return real.busy || log.held.some((e) => !e.started && !e.cancelled); }, tick: () => real.tick(),
+    cancel: (id) => {
+      const e = log.held.find((x) => x.id === id);
+      if (e && !e.started) { if (e.cancelled) return false; e.cancelled = true; log.cancels.push(id); e.res(null); return true; }
+      log.cancels.push(id);
+      return e && e.rid ? real.cancel(e.rid) : false;
+    },
+    paint: (job, pr) => {
+      const id = ++n;
+      let res; let rej;
+      const p = new Promise((a, b) => { res = a; rej = b; });
+      p.id = id;
+      const e = { id, res, rej, started: false, cancelled: false, rid: 0 };
+      e.start = () => { e.started = true; const r = real.paint(job, pr); e.rid = r.id; r.then(res, rej); };
+      log.held.push(e);
+      log.jobs.push({ id, kind: job.kind, m: job.m, tx: job.tx, ty: job.ty, pr });
+      if (!log.stall) e.start();
+      return p;
+    },
+  };
+  log.release = () => { log.stall = false; for (const e of log.held) if (!e.started && !e.cancelled) e.start(); };
+  return { svc, log, painter: worldPainter(svc) };
+}
+async function build(view, { sp, layout = "desk", zoom = null } = {}) {
+  const made_ = worldView(view, layout, null, 3, zoom);
+  const world = createWorld({ layout, painter: sp.painter, service: sp.svc, clock, dpr: () => DPR.v, glass: paintPlan.glass, hooks: {}, given: made_.given, measure: measureOf(layout) });
+  world.set(made_.model);
+  await run(40, 16, 4);
+  return world;
+}
+"""
+
+
+@needs_node
+def test_a_painter_that_throws_never_aborts_the_frame_and_a_key_that_failed_twice_is_not_asked_again(tmp_path):
+    out = node(tmp_path, RIG + SPY + r"""
+const sp = spy();
+let calls = 0;
+const keys = new Map();
+const bad = { ...sp.painter, ground: (spec) => { calls += 1; const k = `${spec.tx},${spec.ty},${spec.m}`; keys.set(k, (keys.get(k) || 0) + 1); throw new Error("boom"); } };
+const m = worldView("s3-c-world", "desk", null, 3, null);
+const world = createWorld({ layout: "desk", painter: bad, service: sp.svc, clock, dpr: () => DPR.v, glass: paintPlan.glass, hooks: {}, given: m.given, measure: measureOf("desk") });
+world.set(m.model);
+let thrown = null;
+try { await run(30, 16, 2); } catch (e) { thrown = String(e); }
+const first = calls;
+try { await run(30, 16, 2); } catch (e) { thrown = String(e); }
+const second = calls;
+const asked = [...keys.values()];
+world.zoomBy(-1);
+try { await run(30, 16, 2); } catch (e) { thrown = String(e); }
+console.log(JSON.stringify({ thrown, first, second, maxPerKey: Math.max(0, ...asked), third: calls, frames: world.stats().p, labels: all(world.el, ".wb-blk-wp-blabel").length }));
+""")
+    assert out["thrown"] is None, "a painter that throws on the spot never aborts the frame"
+    assert out["first"] > 0 and out["maxPerKey"] <= 2, "a key is asked twice at the most"
+    assert out["second"] == out["first"], "and not again while the plan, the dress and the placed level are the same"
+    assert out["third"] > out["second"], "a new placed level asks its keys again"
+    assert out["labels"] >= 1, "the rest of the frame (the labels) is drawn"
+
+
+@needs_node
+def test_the_destination_is_asked_first_at_its_own_mip_and_the_jobs_it_left_behind_are_cancelled(tmp_path):
+    out = node(tmp_path, RIG + SPY + r"""
+const sp = spy();
+const world = await build("s3-c-world", { sp });
+const base = sp.log.jobs.length;
+sp.log.stall = true;
+world.zoomBy(-1);
+await run(1, 16, 0);
+const afterFirst = sp.log.jobs.slice(base).filter((j) => j.kind === "ground" || j.kind === "low").map((j) => j.m);
+const firstIds = sp.log.jobs.slice(base).map((j) => j.id);
+world.zoomBy(-1);
+await run(1, 16, 0);
+const second = sp.log.jobs.slice(base + firstIds.length).filter((j) => j.kind === "ground" || j.kind === "low").map((j) => j.m);
+await run(3, 16, 0);
+const cancelledFirst = sp.log.cancels.filter((id) => firstIds.includes(id)).length;
+sp.log.release();
+await run(80, 16, 3);
+const s = world.stats();
+console.log(JSON.stringify({ afterFirst, second, cancelledFirst, askedFirst: firstIds.length, unpainted: s.unpainted, uploads: s.uploads, jobs: s.jobs }));
+""")
+    assert out["afterFirst"] and set(out["afterFirst"]) == {0.5}, "the first frame of a step out asks the destination's tiles at the destination's mip"
+    assert out["second"] and set(out["second"]) == {0.25}, "a second step before the first came asks the new destination"
+    assert out["cancelledFirst"] >= 1, "the jobs of the destination the camera left are cancelled before they run"
+    assert out["unpainted"] == 0 and out["uploads"] == 0 and out["jobs"] == 0, "at rest every tile of the view is painted and nothing is in the air"
+
+
+@needs_node
+def test_a_half_tile_is_made_from_its_four_kept_children_and_not_asked_from_the_worker(tmp_path):
+    out = node(tmp_path, RIG + SPY + r"""
+const sp = spy();
+const world = await build("s3-c-world", { sp });
+const before = made.length;
+const base = sp.log.jobs.length;
+world.zoomBy(-1);
+await run(60, 16, 3);
+const half = sp.log.jobs.slice(base).filter((j) => j.kind === "ground" && j.m === 0.5);
+const quarters = made.slice(before).filter((c) => c.log.filter((l) => l[0] === "draw" && l[1] === 9).length === 4);
+const smooth = quarters.every((c) => c.ctx.imageSmoothingQuality === "high" && c.ctx.imageSmoothingEnabled === true);
+const s = world.stats();
+console.log(JSON.stringify({ workerHalves: half.length, composed: quarters.length, smooth, tiles: s.tiles, unpainted: s.unpainted, mip: s.mip }));
+""")
+    assert out["mip"] == 0.5 and out["unpainted"] == 0
+    assert out["composed"] >= 1, "a 1/2 tile whose four 1:1 children are kept is made by four drawImage calls into one canvas"
+    assert out["smooth"], "with high quality smoothing, as Z6 says"
+
+
+@needs_node
+def test_canvases_keep_their_context_kind_a_warm_pool_asks_for_no_context_and_dispose_frees_the_pool(tmp_path):
+    out = node(tmp_path, RIG + SPY + r"""
+const sp = spy();
+const world = await build("s3-c-world", { sp });
+for (let i = 0; i < 3; i++) { world.zoomBy(-1); await run(40, 16, 3); world.zoomBy(1); await run(40, 16, 3); }
+const kinds = made.map((c) => c.kinds.length);
+const contexts = made.reduce((n, c) => n + c.kinds.length, 0);
+const mixed = made.filter((c) => new Set(c.kinds).size > 1).length;
+const s = world.stats();
+world.dispose();
+const after = world.stats();
+console.log(JSON.stringify({ canvases: made.length, contexts, twice: kinds.filter((k) => k > 1).length, mixed, pool: s.pool, poolMade: s.poolMade, afterPool: after.pool, bytes: s.bytes }));
+""")
+    assert out["mixed"] == 0 and out["twice"] == 0, "a canvas never changes kind, and a pool entry's context is asked for once: a warm pool makes no getContext call"
+    assert out["canvases"] > 0 and out["poolMade"] > 0
+    assert out["afterPool"] == 0, "the pool is emptied on dispose"
+    assert out["bytes"] <= 96 * 1024 * 1024, "the tiles and the pool stay inside the desk's budget"
+
+
+@needs_node
+def test_the_light_tiles_are_made_only_at_rest(tmp_path):
+    out = node(tmp_path, RIG + SPY + r"""
+RED.v = false;
+const sp = spy();
+const world = await build("s3-c-night", { sp });
+const lights0 = world.stats().lights;
+const before = made.filter((c) => c.width === 512 && c.height === 512).length;
+world.zoomBy(-1);
+for (let i = 0; i < 4; i++) { T += 16; for (const f of q.splice(0)) f(T); }
+const moving = { animating: world.control.camera.animating, lights: world.stats().lights };
+await run(80, 16, 3);
+console.log(JSON.stringify({ lights0, moving, rest: world.stats().lights, restAnimating: world.control.camera.animating }));
+""")
+    assert out["moving"]["animating"] is True and out["moving"]["lights"] <= out["lights0"], "no light tile is made while the camera moves"
+    assert out["restAnimating"] is False and out["rest"] > 0, "they are made at rest"
+
+
+def test_the_fade_has_registered_properties_and_a_will_change_class_only_while_it_runs():
+    css = SCREENS_CSS
+    for name in ("--wb-int-a", "--wb-int-s"):
+        m = re.search(r"@property " + re.escape(name) + r"\s*\{([^}]*)\}", css)
+        assert m and 'syntax: "<number>"' in m.group(1) and "inherits: false" in m.group(1) and "initial-value: 1" in m.group(1), f"{name} is a registered number that does not inherit"
+    assert rule(".wb-scr-03-world.is-interior.is-fading") == {"will-change": "opacity"}, "will-change is only on the class that is set while 0 < a r < 1"
+    assert not re.search(r"\.wb-scr-02-int\s*\{[^}]*will-change", css), "the interior's own rule has no will-change"
+    src = WORLD.read_text(encoding="utf-8")
+    assert 'classList.toggle("is-fading"' in src and "TILE_BUDGET" in src and "96 * 1024 * 1024" in src and "48 * 1024 * 1024" in src
+
+
+@needs_node
+def test_the_ring_is_asked_only_after_the_view_has_rested_for_the_settle_time_and_uploads_are_counted(tmp_path):
+    out = node(tmp_path, RIG + SPY + r"""
+const sp = spy();
+const world = await build("s3-c-world", { sp });
+const base = sp.log.jobs.length;
+world.control.input.panBy(-700, -300);
+world.control.interact?.();
+for (let i = 0; i < 20; i++) { T += 16; for (const f of q.splice(0)) f(T); await new Promise((r) => setTimeout(r, 1)); }
+const early = sp.log.jobs.slice(base).filter((j) => j.pr >= 100).length;
+const earlyView = sp.log.jobs.slice(base).filter((j) => j.pr < 100).length;
+await run(60, 16, 3);
+const late = sp.log.jobs.slice(base).filter((j) => j.pr >= 100).length;
+const s = world.stats();
+console.log(JSON.stringify({ early, earlyView, late, jobs: s.jobs, uploads: s.uploads, unpainted: s.unpainted }));
+""")
+    assert out["early"] == 0, "no ring is asked while the view moves, nor in the first SETTLE_MS of rest"
+    assert out["late"] > 0, "the ring one tile out is asked once the camera has rested"
+    assert out["jobs"] == 0 and out["uploads"] == 0 and out["unpainted"] == 0
+
+
+@needs_node
+def test_a_pan_then_rest_asks_each_ring_tile_at_most_once_and_stops_asking_even_under_a_tight_budget(tmp_path):
+    out = node(tmp_path, RIG + SPY + r"""
+async function tour(tileBudget) {
+  const sp = spy();
+  const m = worldView("s3-c-world", "desk", null, 3, null);
+  const world = createWorld({ layout: "desk", painter: sp.painter, service: sp.svc, clock, dpr: () => DPR.v, glass: paintPlan.glass, hooks: {}, given: m.given, measure: measureOf("desk"), ...(tileBudget ? { tileBudget } : {}) });
+  world.set(m.model);
+  await run(40, 16, 4);
+  const base = sp.log.jobs.length;
+  world.control.input.panBy(-700, -300);
+  world.control.interact?.();
+  await run(20, 16, 1);
+  await run(150, 16, 2);
+  const after = sp.log.jobs.length;
+  await run(150, 16, 2);
+  const keys = {};
+  for (const j of sp.log.jobs.slice(base)) { const k = `${j.kind}|${j.m}|${j.tx},${j.ty}`; keys[k] = (keys[k] || 0) + 1; }
+  return { asked: after - base, laterJobs: sp.log.jobs.length - after, most: Math.max(0, ...Object.values(keys)), bytes: world.stats().bytes, unpainted: world.stats().unpainted };
+}
+// a budget of six tiles' worth is below the view plus its ring: the ring that does not fit must never be asked, painted, evicted and asked again
+console.log(JSON.stringify({ tight: await tour(6 * 1024 * 1024), free: await tour(0) }));
+""")
+    for name in ("tight", "free"):
+        assert out[name]["most"] <= 1, f"{name}: a tile is asked at most once after a pan and a rest"
+        assert out[name]["laterJobs"] == 0, f"{name}: nothing is asked once the camera has rested and the jobs have come back"
+    assert out["tight"]["asked"] <= out["free"]["asked"], "a tight budget asks no more than a free one"
+
+
+@needs_node
+def test_an_asleep_interiors_wrapper_is_out_of_its_box_and_comes_back_when_it_wakes(tmp_path):
+    out = node(tmp_path, RIG + SPY + r"""
+const sp = spy();
+const world = await build("s3-c-world", { sp });
+const awake = { kept: world.stats().kept, inTree: all(world.el, ".wb-scr-02-int").length };
+world.zoomBy(-1); await run(60, 16, 3);
+const asleep = { kept: world.stats().kept, inTree: all(world.el, ".wb-scr-02-int").length, mounted: world.stats().mounted };
+world.zoomBy(1); await run(80, 16, 3);
+const back = { kept: world.stats().kept, inTree: all(world.el, ".wb-scr-02-int").length, mounted: world.stats().mounted };
+console.log(JSON.stringify({ awake, asleep, back }));
+""")
+    assert out["awake"]["inTree"] == out["awake"]["kept"] == 1
+    assert out["asleep"]["kept"] >= 1 and out["asleep"]["inTree"] == 0 and out["asleep"]["mounted"] == 0, "an asleep interior keeps its pieces but its wrapper is out of the page"
+    assert out["back"]["mounted"] >= 1 and out["back"]["inTree"] >= 1, "it is put back when it wakes"
+
+
+@needs_node
+def test_the_tile_budget_evicts_the_least_recently_used_and_never_the_rest_or_overview_levels_tiles(tmp_path):
+    out = node(tmp_path, RIG + SPY + r"""
+async function tour(tileBudget) {
+  const sp = spy();
+  const m = worldView("s2-c-fit", "desk", null, 3, null);
+  const world = createWorld({ layout: "desk", painter: sp.painter, service: sp.svc, clock, dpr: () => DPR.v, glass: paintPlan.glass, hooks: {}, given: m.given, measure: measureOf("desk"), ...(tileBudget ? { tileBudget } : {}) });
+  world.set(m.model);
+  // at rest long enough for the ring to be asked and painted
+  const settle = async () => { for (let i = 0; i < 160; i++) { await run(1, 16, 1); const t = world.stats(); if (i > 40 && t.jobs === 0 && t.uploads === 0 && !world.control.camera.animating) return; } };
+  await settle();
+  const fit = { zoom: world.stats().zoom, rest: world.stats().restKept, kept: world.stats().keptTiles };
+  // step in level by level, so that the tiles of the levels between are kept, then jump to the deepest level: the in-between levels' tiles are the least recently used
+  for (let i = 0; i < 4; i++) { world.zoomBy(1); await settle(); }
+  const before = world.stats().restKept;
+  world.zoomBy(10); await settle();
+  const deep = { before, zoom: world.stats().zoom, rest: world.stats().restKept, kept: world.stats().keptTiles, bytes: world.stats().bytes };
+  const base = sp.log.jobs.length;
+  world.fit(); await settle();
+  const back = sp.log.jobs.slice(base).filter((j) => j.kind === "ground" || j.kind === "low");
+  const s = world.stats();
+  return { fit, deep, back: back.length, backAt: s.zoom, unpainted: s.unpainted, bytes: s.bytes };
+}
+const free = await tour(0);
+const tight = await tour(6 * 1024 * 1024);
+console.log(JSON.stringify({ free, tight }));
+""")
+    free, tight = out["free"], out["tight"]
+    assert tight["unpainted"] == 0 and tight["fit"]["rest"][1] > 0
+    assert tight["deep"]["kept"] < free["deep"]["kept"] and tight["deep"]["bytes"] < free["deep"]["bytes"], "a smaller budget holds fewer bytes: the least recently used tiles went"
+    assert tight["deep"]["before"][0] > 0 and tight["deep"]["rest"][0] >= tight["deep"]["before"][0], "after the zoom in to 3 every tile of the rest level, inside its view and ring, that was kept is still kept"
+    assert tight["backAt"] == tight["fit"]["zoom"] and tight["back"] == 0, "and the return to the overview asks no ground job"
+
+
+@needs_node
+def test_a_wheel_on_the_city_world_releases_the_camera_and_does_not_throw(tmp_path):
+    out = node(tmp_path, RIG + SPY + r"""
+const sp = spy();
+const world = await build("s3-c-world", { sp });
+const wheel = world.el.listeners && world.el.listeners.wheel;
+let thrown = null;
+const z0 = world.stats().zoom;
+try {
+  for (const fn of (wheel || [])) fn({ target: world.el, clientX: 400, clientY: 300, deltaX: 0, deltaY: 100, deltaMode: 0, ctrlKey: false, preventDefault() {}, stopPropagation() {} });
+  await run(40, 16, 3);
+} catch (e) { thrown = String(e); }
+console.log(JSON.stringify({ thrown, listeners: (wheel || []).length, z0, z1: world.stats().zoom }));
+""")
+    assert out["thrown"] is None and out["listeners"] >= 1
+    assert out["z1"] < out["z0"], "a notch of the wheel steps the zoom out"
+
+
+@needs_node
+def test_a_zoom_in_across_a_level_change_keeps_every_tile_placed_at_the_placed_level_and_the_view_covered(tmp_path):
+    out = node(tmp_path, RIG + r"""
+// the fake document drops style writes: record them
+const create = document.createElement;
+document.createElement = (tag) => { const n = create(tag); if (n.style && typeof n.style.setProperty === "function") { n.sp = {}; n.style.setProperty = (k, v) => { n.sp[k] = v; }; } return n; };
+const { world } = await make("s2-c-fit");
+const px = (el, name) => parseFloat(el.sp[name]);
+const frames = [];
+let minCover = 1;
+let stale = 0;
+let levels = new Set();
+world.zoomBy(1); world.zoomBy(1);
+for (let i = 0; i < 70; i++) {
+  T += 16; for (const f of q.splice(0)) f(T); await new Promise((r) => setTimeout(r, 2));
+  const s = world.stats();
+  const tiles = all(world.el, ".wb-scr-02-tile");
+  levels.add(s.p);
+  stale += tiles.filter((t) => t.getAttribute("data-p") !== String(s.p)).length;
+  // the share of a 24 by 16 grid of the view that a tile holding its picture covers, in world px
+  const c = world.control.camera;
+  const vw = c.viewW / c.zoom; const vh = c.viewH / c.zoom;
+  const boxes = tiles.filter((t) => t.querySelector("canvas")).map((t) => { const p = Number(t.getAttribute("data-p")); return { x: px(t, "left") / p, y: px(t, "top") / p, w: px(t, "width") / p, h: px(t, "height") / p }; });
+  let hit = 0; let n = 0;
+  for (let gx = 0; gx < 24; gx++) for (let gy = 0; gy < 16; gy++) {
+    const x = c.x - vw / 2 + ((gx + 0.5) / 24) * vw; const y = c.y - vh / 2 + ((gy + 0.5) / 16) * vh;
+    n += 1; if (boxes.some((b) => x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h)) hit += 1;
+  }
+  minCover = Math.min(minCover, hit / n);
+  frames.push(s.p);
+}
+console.log(JSON.stringify({ minCover, stale, levels: [...levels].length, last: world.stats().p }));
+""")
+    assert out["levels"] >= 2, "the placed level changed during the move"
+    assert out["stale"] == 0, "every attached tile is placed at the placed level in every frame"
+    assert out["minCover"] >= 0.999, "the painted tiles cover the whole view in every frame of the zoom in"
+
+
+@needs_node
+def test_a_pinch_at_three_times_the_density_asks_only_exact_mips(tmp_path):
+    """CITY-LOOK Z1: the mip comes from the placed level, a power of two, whatever the live zoom between levels."""
+    out = node(tmp_path, RIG + SPY + r"""
+DPR.v = 3;
+const sp = spy();
+const world = await build("s2-c-half", { sp });
+const input = world.control.input;
+const seen = new Set();
+const base = sp.log.jobs.length;
+for (let i = 0; i <= 30; i++) {
+  const z = Math.pow(0.25, i / 30);
+  input.zoomAt(z, 720, 450, T, false);
+  await run(1, 16, 1);
+  seen.add(world.stats().mip);
+}
+await run(40, 16, 2);
+const jobs = sp.log.jobs.slice(base).filter((j) => j.kind === "ground" || j.kind === "low").map((j) => j.m);
+console.log(JSON.stringify({ seen: [...seen], jobs: [...new Set(jobs)], lowest: world.stats().zoom }));
+""")
+    allowed = {1, 0.5, 0.25}
+    assert set(out["seen"]) <= allowed and set(out["jobs"]) <= allowed, "every mip the pinch uses or asks is 1, 1/2 or 1/4, never 0.4 or 0.9999999"
+    assert out["jobs"], "the pinch asked tiles"
+
+
+@needs_node
+def test_a_jump_from_the_overview_to_the_deepest_level_asks_only_the_destination_and_cancels_what_the_move_left(tmp_path):
+    """CITY-LOOK Z4: the jobs a move leaves behind are cancelled, and no job is asked for a key outside the destination and what is attached."""
+    out = node(tmp_path, RIG + SPY + r"""
+const sp = spy();
+const world = await build("s2-c-fit", { sp });
+sp.log.stall = true;
+const base = sp.log.jobs.length;
+world.zoomBy(10);
+await run(3, 16, 0);
+const first = sp.log.jobs.slice(base);
+const firstIds = first.map((j) => j.id);
+const grounds = first.filter((j) => j.kind === "ground" || j.kind === "low");
+world.zoomBy(-10);
+await run(3, 16, 0);
+const cancelled = firstIds.filter((id) => sp.log.cancels.includes(id)).length;
+sp.log.release();
+await run(60, 16, 3);
+const s = world.stats();
+console.log(JSON.stringify({ mips: [...new Set(grounds.map((j) => j.m))], asked: grounds.length, firstIds: firstIds.length, cancelled, jobs: s.jobs, unpainted: s.unpainted }));
+""")
+    assert out["mips"] == [1], "the first frames of the jump ask the destination's mip only, not the levels between"
+    assert 0 < out["asked"] <= 9, "and only the tiles of the destination's view"
+    assert out["cancelled"] == out["firstIds"], "every job of the destination the camera left is cancelled before it ran"
+    assert out["jobs"] == 0 and out["unpainted"] == 0
+
+
+@needs_node
+def test_with_one_of_four_children_missing_the_half_tile_is_asked_once_and_with_all_four_it_is_not(tmp_path):
+    """CITY-LOOK Z6: a 1/2 tile is made from its four kept 1:1 children, and with one child missing the Worker paints that one tile."""
+    out = node(tmp_path, RIG + SPY + r"""
+const store = createStore();
+const sp = spy();
+const mk = worldView("s3-c-world", "desk", null, 3, null);
+const world = createWorld({ layout: "desk", painter: sp.painter, service: sp.svc, clock, dpr: () => DPR.v, glass: paintPlan.glass, hooks: {}, given: mk.given, measure: measureOf("desk"), store });
+world.set(mk.model);
+await run(60, 16, 3);
+const key = (x, y, m) => sp.painter.keys.tile(mk.model.plan, mk.model.decor, mk.model.dress, x, y, m);
+// the parents (1/2 tiles) whose four children are all kept
+const parents = [];
+for (let tx = -3; tx < 12; tx++) for (let ty = -3; ty < 12; ty++) {
+  if ([0, 1].every((i) => [0, 1].every((j) => store.tiles.has(key(2 * tx + i, 2 * ty + j, 1))))) parents.push([tx, ty]);
+}
+const [dead, alive] = parents;
+store.tiles.delete(key(2 * dead[0], 2 * dead[1], 1));
+const base = sp.log.jobs.length;
+world.zoomBy(-1);
+await run(60, 16, 3);
+const halves = sp.log.jobs.slice(base).filter((j) => j.kind === "ground" && j.m === 0.5);
+const at = (p) => halves.filter((j) => j.tx === p[0] && j.ty === p[1]).length;
+console.log(JSON.stringify({ parents: parents.length, dead: at(dead), alive: at(alive), unpainted: world.stats().unpainted }));
+""")
+    assert out["parents"] >= 2
+    assert out["dead"] == 1, "a 1/2 tile with one child missing is asked from the Worker, once"
+    assert out["alive"] == 0, "a 1/2 tile with all four children kept is never asked"
+    assert out["unpainted"] == 0
+
+
+@needs_node
+def test_a_warm_pool_makes_no_tile_canvas_and_asks_for_no_context_over_sixty_frames_of_a_zoom(tmp_path):
+    """CITY-LOOK Z10: after a first round has filled the pool and the store, the tiles' canvases (512 by 512) are all taken from the pool: none is created, and no context is asked for."""
+    out = node(tmp_path, RIG + SPY + r"""
+const sp = spy();
+const world = await build("s3-c-world", { sp });
+for (let i = 0; i < 2; i++) { world.zoomBy(-1); await run(40, 16, 3); world.zoomBy(1); await run(40, 16, 3); }
+const tile = (c) => c.width === 512 && c.height === 512;
+const before = made.filter(tile).length;
+const ctxBefore = made.filter(tile).reduce((n, c) => n + c.kinds.length, 0);
+const poolBefore = world.stats().poolMade;
+world.zoomBy(-1);
+for (let i = 0; i < 60; i++) { await run(1, 16, 1); }
+world.zoomBy(1);
+await run(60, 16, 1);
+const tiles = made.filter(tile);
+console.log(JSON.stringify({ made: tiles.length - before, contexts: tiles.reduce((n, c) => n + c.kinds.length, 0) - ctxBefore, poolMade: world.stats().poolMade - poolBefore, mixed: made.filter((c) => new Set(c.kinds).size > 1).length }));
+""")
+    assert out["made"] == 0 and out["poolMade"] == 0, "a warm pool makes no tile canvas"
+    assert out["contexts"] == 0, "and no getContext call on a tile canvas"
+    assert out["mixed"] == 0, "no canvas is asked for two kinds"
+
+
+@needs_node
+def test_a_tour_step_on_the_routes_building_finds_its_room_tab_while_the_interior_is_asleep(tmp_path):
+    """CITY-LOOK Z11: the interior of the route's project (not the world's focus) is never detached, so the tour's finders (scoped to its building box) find its tabs when the camera is far away."""
+    out = node(tmp_path, RIG + r"""
+let PID = null;
+const inTour = (w) => { const box = all(w.el, ".wb-scr-02-bld").find((b) => b.getAttribute("data-project") === PID); return box ? all(box, "[data-room]").length : -1; };
+const { world, model } = await make("s3-c-world", { hooks: { project: () => PID } });
+PID = Object.keys(model.interiors)[0];
+const awake = { rooms: inTour(world), wrappers: ints(world).length };
+world.zoomBy(-1); await run(60, 16, 3);
+const far = { rooms: inTour(world), wrappers: ints(world).length, mounted: world.stats().mounted, focus: world.stats().focus };
+PID = "nobody";
+world.zoomBy(1); await run(60, 16, 3);
+world.zoomBy(-1); await run(60, 16, 3);
+const other = { wrappers: ints(world).length };
+console.log(JSON.stringify({ awake, far, other }));
+""")
+    assert out["awake"]["rooms"] > 0
+    assert out["far"]["mounted"] == 0, "the interior is asleep (its pieces are not shown)"
+    assert out["far"]["wrappers"] == 1 and out["far"]["rooms"] > 0, "the route's building keeps its wrapper in the page, so its room tabs are found"
+    assert out["other"]["wrappers"] == 0, "an interior that is not the route's is detached while it sleeps"
+
+
+def test_only_the_interior_rule_reads_the_fade_properties():
+    """CITY-LOOK Z9: no rule other than `.wb-scr-03-world.is-interior` reads --wb-int-a and --wb-int-s."""
+    readers = [m.group(1).strip() for m in re.finditer(r"([^{}]+)\{[^}]*var\(--wb-int-[as][,)][^}]*\}", SCREENS_CSS)]
+    assert readers == [".wb-scr-03-world.is-interior"], readers

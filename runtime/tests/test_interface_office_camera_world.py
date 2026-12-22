@@ -481,3 +481,66 @@ def test_the_last_rest_can_be_seeded_and_a_pending_agent_is_framed_by_its_buildi
     assert o["rehomed"] is True and o["rehomeMoved"] is False, "`rehome` applies the home target again and sets no flag"
     assert o["earlyNear"] is True, "until the figure is known the camera frames the agent's building"
     assert abs(o["after"]["x"] - o["at"]["x"]) <= 1 and abs(o["after"]["y"] - o["at"]["y"]) <= 1, "after rehome the camera is on the agent"
+
+
+@needs_node
+def test_a_move_lands_exactly_on_its_target_and_the_zoom_is_the_targets(tmp_path):
+    """CITY-LOOK Z2: at the move's end the camera's zoom, x and y are the target's own numbers, not the last interpolated ones; a path ends on its last point."""
+    o = run_node(tmp_path, RIG + r"""
+const out = {};
+{
+  const { c, run } = rig();
+  c.start({ kind: "city" }, null, 0.25);
+  c.measure({ w: 1440, h: 900, insets: { ...ZERO } });
+  const cam = c.camera;
+  cam.animateTo(cam.x + 333.3333, cam.y - 217.7777, 0.5, T, 300);
+  const a = cam.anim ? { tz: cam.anim.tz, tx: cam.anim.tx, ty: cam.anim.ty } : null;
+  const at = cam.clampedAt(a.tx, a.ty, a.tz);
+  run(1200);
+  out.landed = { zoom: cam.zoom, x: cam.x, y: cam.y, animating: cam.animating, a, at };
+}
+console.log(JSON.stringify(out));
+""")
+    a = o["landed"]
+    assert a["animating"] is False and a["a"] is not None
+    assert a["zoom"] == a["a"]["tz"] == 0.5, "the zoom is the target's, exactly (a log2 interpolation ends a few ulp off)"
+    assert a["x"] == a["at"]["x"] and a["y"] == a["at"]["y"], "x and y land on the target, clamped as the camera clamps it"
+
+
+@needs_node
+def test_a_wheel_burst_is_one_smooth_move_that_never_changes_the_zoom_by_a_level_in_a_frame(tmp_path):
+    """CITY-LOOK Z8: 30 wheel events of -12 px 16 ms apart (a trackpad's flick) retarget the running move with the speed it had, so the zoom neither stops between steps nor moves a whole level in one frame."""
+    o = run_node(tmp_path, RIG + r"""
+import { attachInput } from "@JS@/blocks/world-input.js";
+const out = {};
+for (const [name, deltas] of [["burst", Array(30).fill(-12)], ["notches", Array(6).fill(-100)], ["out", Array(30).fill(12)]]) {
+  const { c, st, run } = rig();
+  c.start({ kind: "city" }, null, 0.25);
+  c.measure({ w: 1440, h: 900, insets: { ...ZERO } });
+  if (name === "out") { c.camera.zoom = 4; c.camera.x = 0; c.camera.y = 0; }
+  run(1000);
+  const L = {};
+  let reads = 0;
+  const el = { classList: { add() {} }, addEventListener: (t, f) => { L[t] = f; }, removeEventListener() {}, getBoundingClientRect: () => { reads += 1; return { left: 0, top: 0, width: 1440, height: 900 }; } };
+  attachInput(el, c.input, { ignore: () => false, pick: () => null, click() {}, doubleClick() {}, hover() {}, interact: () => c.interact(), release: () => c.release(), overview() {}, zoomStep: (s, x, y) => c.zoomStep(s, x, y) }, { now: () => T });
+  const cam = c.camera;
+  let prev = Math.log2(cam.zoom);
+  const per = [];
+  const z0 = cam.zoom;
+  for (const d of deltas) {
+    T += 16;
+    L.wheel({ target: el, clientX: 700, clientY: 400, deltaX: 0, deltaY: d, deltaMode: 0, ctrlKey: false, preventDefault() {}, stopPropagation() {} });
+    c.tick(st.figures, T);
+    const now = Math.log2(cam.zoom); per.push(Math.abs(now - prev)); prev = now;
+  }
+  for (let i = 0; i < 80; i++) { T += 16; c.tick(st.figures, T); const now = Math.log2(cam.zoom); per.push(Math.abs(now - prev)); prev = now; }
+  out[name] = { max: Math.max(...per), reads, still: (() => { const first = per.findIndex((v) => v > 0.005); return per.slice(first, deltas.length - 1).filter((v) => v < 0.005).length; })(), z0, z1: cam.zoom, landed: !cam.animating };
+}
+console.log(JSON.stringify(out));
+""")
+    for name in ("burst", "notches", "out"):
+        assert o[name]["max"] < 0.5 + 1e-9, f"{name}: the zoom never changes by half a level in one frame (never a whole level)"
+        assert o[name]["landed"], f"{name}: the move lands"
+        assert o[name]["reads"] == 1, f"{name}: the element's box is read once for the whole gesture"
+    assert o["burst"]["still"] == 0, "the retarget keeps the move's speed: no frame of the burst stands still"
+    assert o["burst"]["z1"] > o["burst"]["z0"] and o["out"]["z1"] < o["out"]["z0"]

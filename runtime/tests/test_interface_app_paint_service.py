@@ -73,7 +73,7 @@ const again = svc.cancel(c.id);
 const pic = ras[0];
 console.log(JSON.stringify({ order, cancelled, again, rc, size: [pic.w, pic.h], bytes: pic.data.byteLength, inline: svc.inline, workers: svc.workers, pending: svc.pending }));
 """)
-    assert out["order"] == ["b", "d", "e", "a"], "the lower priority number first, the same priority in the order it came"
+    assert out["order"] == ["b", "e", "d", "a"], "the lower priority number first, the same priority newest first (Z4: the latest destination is asked after the ones it left behind)"
     assert out["cancelled"] is True and out["rc"] is None and out["again"] is False, "a cancelled job never starts and resolves with null"
     assert out["size"] == [48, 29] and out["bytes"] == 48 * 29 * 4
     assert out["inline"] is True and out["workers"] == 0 and out["pending"] == 0
