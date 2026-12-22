@@ -24,6 +24,7 @@ event_created = st.load("event_created")
 event_lookup = st.load("event_lookup")
 ops_interpret = st.load("ops_interpret")
 ops_items = st.load("ops_items")
+ops_sources = st.load("ops_sources")
 ops_step_seams = st.load("ops_step_seams")
 turn_gate = st.load("turn_gate")
 
@@ -112,6 +113,20 @@ def test_any_other_failure_keeps_the_not_found_sentence(world, monkeypatch, age)
     build(world, monkeypatch)
     world["snaps"].later(**age)
     fail(world, google=BROKEN)
+    reply, extras = carry(world, MISSING, CANCEL)
+    assert alone(reply, "EV_NAME_NONE", PT, days=30) and nothing_opened(world, extras), reply
+
+
+def test_a_refused_folder_at_the_refresh_of_an_old_snapshot_is_not_said_as_an_authorization(world, monkeypatch):
+    build(world, monkeypatch)
+    world["snaps"].later(hours=30)
+    refused = tsm.Failure("failed", "ZEBRA-SECRET")
+    refused.why = "folder"      # the reason only the computer solves that is not an authorization (ops_items.reason_of)
+
+    def refuse(*args, **kwargs):
+        raise refused
+
+    monkeypatch.setattr(ops_sources, "source_refresh", refuse)
     reply, extras = carry(world, MISSING, CANCEL)
     assert alone(reply, "EV_NAME_NONE", PT, days=30) and nothing_opened(world, extras), reply
 
