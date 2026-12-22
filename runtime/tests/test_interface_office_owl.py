@@ -288,7 +288,7 @@ def test_a_decision_of_another_agent_is_not_the_receptions_to_open(tmp_path):
 
 VIEW = r"""
 import "@FAKE@";
-import { createBuildingWorld } from "@JS@/screens/building_view.js";
+import { createInterior } from "@JS@/screens/building_view-interior.js";
 import * as W from "@JS@/app/world.js";
 import { paintPlan } from "@JS@/app/dress.js";
 let T = 0; const frames = []; const raf = (fn) => { frames.push(fn); return frames.length; }; const caf = () => {};
@@ -296,7 +296,7 @@ const tick = (ms) => { T += ms; const run = frames.splice(0); for (const fn of r
 let reduced = false;
 const calls = [];
 const paint = () => ({ w: 4, h: 4, data: new Uint8ClampedArray(64) });
-const w = createBuildingWorld({ layout: "desk", paint, clock: { raf, caf, now: () => T, reduced: () => reduced },
+const w = createInterior({ layout: "desk", paint, clock: { raf, caf, now: () => T, reduced: () => reduced },
   handlers: { onCard: (n) => calls.push(["card", n]), onAgent: (id) => calls.push(["agent", id]) } });
 const first = W.worldOf({ entry: E, reads: READS });
 w.set(first);
@@ -325,13 +325,13 @@ def test_the_building_view_casts_the_owl_and_the_wing_reaches_on_card(tmp_path):
 
 WALK = r"""
 import "@FAKE@";
-import { createBuildingWorld } from "@JS@/screens/building_view.js";
+import { createInterior } from "@JS@/screens/building_view-interior.js";
 import * as W from "@JS@/app/world.js";
 let T = 0; const frames = []; const raf = (fn) => { frames.push(fn); return frames.length; }; const caf = () => {};
 const tick = (ms) => { T += ms; const run = frames.splice(0); for (const fn of run) fn(T); };
 let reduced = false;
 const paint = () => ({ w: 4, h: 4, data: new Uint8ClampedArray(64) });
-const w = createBuildingWorld({ layout: "desk", paint, clock: { raf, caf, now: () => T, reduced: () => reduced } });
+const w = createInterior({ layout: "desk", paint, clock: { raf, caf, now: () => T, reduced: () => reduced } });
 w.set(W.worldOf({ entry: E, reads: READS }));
 for (let i = 0; i < 10; i++) tick(16);
 const owl = w.stage.actors.get("planning");
@@ -376,13 +376,13 @@ def test_the_owl_walks_to_the_receiver_and_back_in_the_view(tmp_path):
 
 LATE_WAKE = r"""
 import "@FAKE@";
-import { createBuildingWorld } from "@JS@/screens/building_view.js";
+import { createInterior } from "@JS@/screens/building_view-interior.js";
 import { NORTHWIND_WORLD } from "@DEMO@/screen-building_view-data.js";
 let T = 0; const frames = []; const raf = (fn) => { frames.push(fn); return frames.length; }; const caf = () => {};
 const tick = (ms) => { T += ms; const run = frames.splice(0); for (const fn of run) fn(T); };
 const paint = () => ({ w: 4, h: 4, data: new Uint8ClampedArray(64) });
 const clone = (o) => JSON.parse(JSON.stringify(o));
-const w = createBuildingWorld({ layout: "desk", paint, clock: { raf, caf, now: () => T, reduced: () => false } });
+const w = createInterior({ layout: "desk", paint, clock: { raf, caf, now: () => T, reduced: () => false } });
 let attached = false;
 Object.defineProperty(w.el, "isConnected", { get: () => attached });
 w.set(clone(NORTHWIND_WORLD));

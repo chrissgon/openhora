@@ -18,6 +18,7 @@ from test_interface_screens import DEMO
 
 CSS = INTERFACE / "css" / "screens.css"
 SCREEN = INTERFACE / "js" / "screens" / "building_view.js"
+INTERIOR = INTERFACE / "js" / "screens" / "building_view-interior.js"
 
 STATE_IDS = ["s3-c-loading", "s3-c-empty", "s3-c-not-accepted", "s3-c-unreachable", "s3-c-no-canvas", "s3-c-unknown"]
 FRAME_IDS = ["s3-c", "s3-p", *STATE_IDS[:3], "s3-c-not-accepted-drawer", *STATE_IDS[3:], "s3-c-projects", "s3-c-next", "s3-c-spend", "s3-c-places", "s3-c-christmas", "s3-c-halloween", "s3-c-carnival", "s3-c-junina",
@@ -320,8 +321,9 @@ def test_the_building_keeps_its_figure_elements_across_sets_and_a_typing_figure_
 
 
 def test_the_screen_module_composes_blocks_and_names_none_of_their_classes():
-    text = SCREEN.read_text(encoding="utf-8")
-    assert text.startswith("// @ts-check")
+    # the building's world (its picture, figures, tabs and twin list) is the interior's (CW3); the screen module composes the frame and the camera over it
+    text = SCREEN.read_text(encoding="utf-8") + INTERIOR.read_text(encoding="utf-8")
+    assert SCREEN.read_text(encoding="utf-8").startswith("// @ts-check") and INTERIOR.read_text(encoding="utf-8").startswith("// @ts-check")
     assert "wb-blk" not in text
     for block in ("../blocks/pixel-art.js", "../blocks/world-figure.js", "../blocks/world-labels.js", "../blocks/world-marks.js", "../blocks/world-twin.js", "./frame.js"):
         assert f'from "{block}"' in text, block
@@ -1259,3 +1261,252 @@ def test_the_light_layer_sits_over_the_figures_and_under_the_labels(tmp_path):
     assert o["last"] == ["sky", "map"], "with nothing pointed or focused, the sky and the map are the last two children of the camera layer"
     ground = _rule(screens, ".wb-scr-03-world")
     assert "var(--wb-light-outside, transparent)" in ground and "background-blend-mode: multiply" in ground, "the ground past the picture is multiplied by the outside colour"
+
+
+# --- the interior is the building view's world less the camera and the input (CW3, M17) --------------------------------------------------------------
+
+
+IDENTITY = r"""
+import "@FAKE@";
+import { createBuildingWorld } from "@JS@/screens/building_view.js";
+import * as W from "@JS@/app/world.js";
+import { paintPlan } from "@JS@/app/dress.js";
+const fnv = (text, seed = 2166136261) => { let h = seed >>> 0; for (let i = 0; i < text.length; i++) { h ^= text.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; } return h; };
+const hashBuf = (buf) => { let h = 2166136261; for (let i = 0; i < buf.data.length; i++) { h ^= buf.data[i]; h = Math.imul(h, 16777619) >>> 0; } return `${buf.w}x${buf.h}:${h}`; };
+const KEEP = ["--wb-x", "--wb-y", "--wb-z", "--wb-w", "--wb-h", "--wb-cam-x", "--wb-cam-y", "--wb-cam-s", "--wb-light-outside"];
+const dump = (n) => {
+  if (n.isText) return `"${n.data}"`;
+  const style = KEEP.filter((k) => k in n.style.props).map((k) => `${k}:${n.style.props[k]}`).join(";");
+  const attrs = Object.keys(n.attrs).sort().map((k) => `${k}=${n.attrs[k]}`).join(",");
+  return `<${n.tagName} ${attrs} {${style}}>${n.children.map(dump).join("")}</>`;
+};
+const shape = (n) => [...n.walk()].map((x) => `${x.tagName}.${x.cls().join(".")}@${x.style.props["--wb-z"] ?? ""}/${x.children.length}`);
+const boards = [
+  ["plain-desk", E, READS, null, "desk"],
+  ["christmas-phone", E, READS, "christmas", "phone"],
+  ["halloween-crowd", E, CROWD, "halloween", "desk"],
+];
+const out = {};
+for (const [name, entry, reads, dress, layout] of boards) {
+  const painted = [];
+  const paint = (d, p) => { const b = paintPlan(d, p); painted.push(hashBuf(b)); return b; };
+  paint.occluders = (d, p) => { const list = paintPlan.occluders(d, p); for (const o of list) painted.push(`${o.id}:${hashBuf(o.buf)}`); return list; };
+  paint.glass = paintPlan.glass;
+  const w = createBuildingWorld({ layout, paint, clock: { raf: () => 0, caf: () => {}, now: () => 0, reduced: () => true, wall: () => Date.UTC(2026, 0, 15, 23, 0), hour: () => 23 } });
+  w.setMeasure(() => ({ w: 1280, h: 720, insets: { top: 0, right: 0, bottom: 0, left: 0 } }));
+  const world = W.worldOf({ entry, reads, dress });
+  world.light = { mode: "night", offset: 0 };
+  w.set(world);
+  out[name] = { painted: fnv(painted.join("|")), count: painted.length, dom: fnv(dump(w.el)), shape: fnv(shape(w.el).join("|")), nodes: shape(w.el).length };
+}
+console.log(JSON.stringify(out));
+"""
+
+
+def identity_body() -> str:
+    from test_interface_app_world import crowd
+
+    consts = {"E": ENTRY, "READS": reads(), "CROWD": reads(agents=crowd())}
+    return "".join(f"const {k} = {json.dumps(v)};\n" for k, v in consts.items()) + IDENTITY
+
+
+TWO_DIFFERENCES = r"""
+import "@FAKE@";
+import * as W from "@JS@/app/world.js";
+import { paintPlan } from "@JS@/app/dress.js";
+import { outsideGeo } from "@JS@/office/art/decor/scenes.js";
+import { glassOf } from "@JS@/office/building/paint.js";
+const UNDER = [0x8c, 0x85, 0x78];
+const out = {};
+for (const dress of [null, "christmas", "halloween"]) {
+  const plan = W.worldOf({ entry: E, reads: READS, dress }).plan;
+  const whole = paintPlan(dress, plan);
+  const alone = paintPlan.interior(plan, dress);
+  const at = outsideGeo(plan.w, plan.h).BUILDING;
+  const glass = glassOf(plan);
+  const inGlass = (x, y) => glass.some((g) => x >= g.x && x < g.x + g.w && y >= g.y && y < g.y + g.h);
+  // the dusk grade skips the inside of the building, never its 8 px side walls and its 12 px south row (`office/art/decor/dresses.js`)
+  const ring = (x, y) => !(x >= 8 && x < plan.w - 8 && y >= 0 && y < plan.h - 12);
+  const n = { size: [alone.w, alone.h], plan: [plan.w, plan.h], opaque: 0, opaqueDiffer: 0, clear: 0, underFill: 0, underOther: 0, duskedRing: 0, duskedInside: 0, glassDiffer: 0, again: paintPlan.interior(plan, dress) === alone };
+  for (let y = 0; y < alone.h; y++) {
+    for (let x = 0; x < alone.w; x++) {
+      const i = (y * alone.w + x) * 4;
+      const j = ((y + at.y) * whole.w + (x + at.x)) * 4;
+      const a = alone.data[i + 3];
+      const same = [0, 1, 2, 3].every((c) => alone.data[i + c] === whole.data[j + c]);
+      if (inGlass(x, y)) { if (!same) n.glassDiffer += 1; continue; }
+      if (a === 255) { n.opaque += 1; if (!same) n.opaqueDiffer += 1; continue; }
+      if (a !== 0) continue;
+      n.clear += 1;
+      if (whole.data[j] === UNDER[0] && whole.data[j + 1] === UNDER[1] && whole.data[j + 2] === UNDER[2] && whole.data[j + 3] === 255) n.underFill += 1;
+      else if (ring(x, y)) n.duskedRing += 1;
+      else n.duskedInside += 1;
+    }
+  }
+  out[dress || "plain"] = n;
+}
+console.log(JSON.stringify(out));
+"""
+
+
+@needs_node
+def test_the_interior_alone_differs_from_the_buildings_picture_in_exactly_two_ways_and_neither_shows_in_its_pixels(tmp_path):
+    """The spec (M17) names two differences: the picture lays the interior over the outside's `#8c8578` fill, and the Halloween dusk grade reaches the 8 px side walls
+    and the 12 px south row beneath it. Both are the outside's, drawn before the interior goes over them; the interior is opaque outside its glass, so neither shows in
+    a pixel. The test asserts that (every pixel of the interior is the picture's, for the plain day and two dresses) and that the two mechanisms are where the spec puts them."""
+    out = node(tmp_path, f"const E = {json.dumps(ENTRY)};\nconst READS = {json.dumps(reads())};\n" + TWO_DIFFERENCES)
+    assert set(out) == {"plain", "christmas", "halloween"}
+    for name, n in out.items():
+        assert n["size"] == n["plan"], "the interior alone is footprint-sized: no outside around it"
+        assert n["again"], "it is kept like the other pictures"
+        assert n["opaque"] > 400000, "the check is not vacuous"
+        assert n["opaqueDiffer"] == 0 and n["glassDiffer"] == 0, (name, "every pixel of the interior alone is the building picture's own, the glass clear in both")
+        assert n["clear"] == 0, (name, "no pixel of the interior is clear outside its glass, so the under-fill and the dusk beneath it never show")
+    scenes = (INTERFACE / "js" / "office" / "art" / "decor" / "scenes.js").read_text(encoding="utf-8")
+    assert "else b.rect(BLD.x, BLD.y, BLD.w, BLD.h, '#8c8578');" in scenes, "difference 2: the picture's under-fill"
+    dresses = (INTERFACE / "js" / "office" / "art" / "decor" / "dresses.js").read_text(encoding="utf-8")
+    assert "xx >= BUILDING.x + 8 && xx < BUILDING.x + BUILDING.w - 8 && yy >= BUILDING.y && yy < BUILDING.y + BUILDING.h - 12" in dresses, "difference 1: the dusk skips the inside, not its 8 px walls and 12 px row"
+    dress = (INTERFACE / "js" / "app" / "dress.js").read_text(encoding="utf-8")
+    interior = dress.split("function interiorOf(", 1)[1].split("paintPlan.interior", 1)[0]
+    assert "outsideWith" not in interior and "outsideGeo" not in interior, "the interior alone has no outside"
+
+
+# The pictures and the DOM of the wrapper, made before the extraction (the commit the sub-package was cut from) and after, for three boards on the file's harness (M17): the digests are
+# FNV-1a hashes of what the painter returned (the building, the pieces) and of the element tree (tag, attributes, the camera's and the pieces' custom properties, children).
+IDENTITY_GOLDEN = {
+    "plain-desk": {"painted": 119306266, "count": 144, "dom": 2853441785, "shape": 4184282514, "nodes": 401},
+    "christmas-phone": {"painted": 968510662, "count": 152, "dom": 2170211009, "shape": 1664607053, "nodes": 417},
+    "halloween-crowd": {"painted": 2986085478, "count": 374, "dom": 1849809249, "shape": 3189965647, "nodes": 1186},
+}
+
+
+@needs_node
+def test_the_wrapper_paints_and_builds_exactly_what_it_did_before_the_extraction(tmp_path):
+    out = run_node(tmp_path, identity_body())
+    assert out == IDENTITY_GOLDEN
+    # the golden is not an empty tree: a board holds many nodes, and the crowd more than the plain one
+    assert out["halloween-crowd"]["nodes"] > out["plain-desk"]["nodes"] > 300
+
+
+INTERIOR_API = r"""
+import "@FAKE@";
+import { createInterior, twinEntries } from "@JS@/screens/building_view-interior.js";
+import { createBuildingWorld } from "@JS@/screens/building_view.js";
+import * as W from "@JS@/app/world.js";
+import { paintPlan } from "@JS@/app/dress.js";
+let T = 0; let asked = 0; const frames = [];
+const raf = (fn) => { asked++; frames.push(fn); return asked; }; const caf = () => {};
+const tick = (ms) => { T += ms; const run = frames.splice(0); for (const fn of run) fn(T); };
+const clock = { raf, caf, now: () => T, reduced: () => false, wall: () => Date.UTC(2026, 0, 15, 23, 0), hour: () => 23 };
+const paint = (d, p) => paintPlan(d, p);
+paint.occluders = paintPlan.occluders; paint.glass = paintPlan.glass;
+const out = {};
+// --- with no hooks the interior draws at the model's scale and moves nothing
+{
+  const world = W.worldOf({ entry: E, reads: READS });
+  const i = createInterior({ layout: "desk", paint, clock });
+  i.set(world);
+  out.bare = { cls: i.el.getAttribute("class"), layer: i.cam.getAttribute("class"), inEl: i.el.contains(i.cam), figures: i.stage.actors.size, drawn: world.figures.filter((f) => f.drawn && (f.look || f.kind === "owl")).length,
+    twin: JSON.stringify(i.twinEntries()) === JSON.stringify(twinEntries(world)), entries: i.twinEntries().length > 5, noCamVars: i.cam.style.props["--wb-cam-x"] === undefined,
+    showRoom: [i.showRoom(world.rooms[1].id), i.showRoom("nowhere")], showAgent: [i.showAgent("nobody")], pointIsNull: i.figurePoint("nobody") };
+}
+// --- the hooks: what the interior asks of the camera, and what it tells it
+{
+  const calls = [];
+  const world = W.worldOf({ entry: E, reads: READS });
+  let level = 2;
+  const i = createInterior({ layout: "desk", paint, clock, handlers: { onAgent: (id) => calls.push(["onAgent", id]) },
+    hooks: { camera: { level: () => level, following: () => null, focusAgent: (id, how) => calls.push(["focusAgent", id, how.follow]), focusRoom: (r) => calls.push(["focusRoom", r]),
+      unfollow: () => calls.push(["unfollow"]), sync: (c) => calls.push(["sync", c.fresh, c.replanned, c.scale, c.building.w > 0]) }, frames: { tick: () => { calls.push(["tick"]); return false; } },
+      figures: { opened: (id) => calls.push(["opened", id]) } } });
+  i.set(world);
+  const room = world.rooms.find((r) => r.id !== "reception" && r.at);
+  const agent = world.figures.find((f) => f.drawn && f.look).id;
+  i.showRoom(room.id); i.showAgent(agent);
+  i.select(agent); i.select(agent); i.select(null);
+  const again = { ...world, plan: { ...world.plan, key: "another" } };
+  i.set(again);
+  i.set(world);
+  const node = i.el.querySelector(`[data-agent="${agent}"]`);
+  const frame = i.roomFrame(room.id);
+  out.hooks = { sync: calls.filter((c) => c[0] === "sync"), room: calls.find((c) => c[0] === "focusRoom")[1], roomIsFrame: JSON.stringify(calls.find((c) => c[0] === "focusRoom")[1]) === JSON.stringify(frame),
+    focus: calls.filter((c) => c[0] === "focusAgent"), unfollow: calls.filter((c) => c[0] === "unfollow").length, selected: i.selected(), zoomPlaced: node.style.props["--wb-x"] !== undefined };
+  tick(16); out.hooks.ticked = calls.some((c) => c[0] === "tick");
+}
+// --- place: the factor below the half zoom, and the conversions it divides
+{
+  const world = W.worldOf({ entry: E, reads: READS });
+  const i = createInterior({ layout: "phone", paint, clock, hooks: { camera: { level: () => 1 } } });
+  i.set(world);
+  const agent = world.figures.find((f) => f.drawn && f.look).id;
+  const room = world.rooms.find((r) => r.id !== "reception" && r.at);
+  const art = i.figurePoint(agent), box = i.roomFrame(room.id);
+  i.place(1, 1);
+  const full = { fp: i.figurePoint(agent, true), rf: i.roomFrame(room.id, true), op: i.el.style.props.opacity, sc: i.el.style.props.scale };
+  i.place(0.25, 0.6);
+  const small = { fp: i.figurePoint(agent, true), rf: i.roomFrame(room.id, true), op: i.el.style.props.opacity, sc: i.el.style.props.scale };
+  const mid = { x: box.x + box.w / 2, y: box.y + box.h / 2 };
+  const el = i.stage.actors.get(agent).figure.el;
+  out.place = { art, full, small, k: [small.sc, full.sc],
+    pickRoom: i.pick(i.el, { x: mid.x * 1 * 0.5, y: mid.y * 1 * 0.5 }, true), pickRoomPlain: i.pick(i.el, mid), pickAgent: i.pick(el, { x: 0, y: 0 }), pickTwin: i.pick(i.el.querySelector(".wb-scr-03-twin"), mid), twinIn: i.inTwin(i.el.querySelector(".wb-scr-03-twin")),
+    pickNothing: i.pick(i.el, { x: -5, y: -5 }), box };
+}
+// --- shown and sleep: no frame while the interior is out of sight
+{
+  const world = W.worldOf({ entry: E, reads: READS });
+  let on = true;
+  const i = createInterior({ layout: "desk", paint, clock, shown: () => on });
+  i.set(world);
+  const running = () => i.stage.stats().running;
+  const shownAtFirst = running();
+  on = false; tick(2000); tick(2000); tick(2000);
+  const hidden = running();
+  on = true; i.wake();
+  const woken = running();
+  i.sleep(); tick(2000); tick(2000); tick(2000);
+  const slept = running();
+  i.wake();
+  const wokenAgain = running();
+  i.dispose();
+  out.sleep = { shownAtFirst, hidden, woken, slept, wokenAgain };
+}
+// --- the wrapper hands the same interior the camera: following, level and the guard reach the camera control
+{
+  const world = W.worldOf({ entry: E, reads: READS });
+  const w = createBuildingWorld({ layout: "desk", paint, clock });
+  w.setMeasure(() => ({ w: 1200, h: 800, insets: { top: 0, right: 0, bottom: 0, left: 0 } }));
+  w.set(world);
+  const agent = world.figures.find((f) => f.drawn && f.look).id;
+  w.select(agent);
+  out.wrapper = { following: w.following(), shows: [w.showAgent(agent), w.showAgent("nobody"), w.showRoom(world.rooms[2].id), w.showRoom("nowhere")], camVar: w.el.querySelector(".wb-scr-03-cam").style.props["--wb-cam-s"] !== undefined };
+  w.select(null);
+  out.wrapper.after = w.following();
+}
+console.log(JSON.stringify(out));
+"""
+
+
+@needs_node
+def test_createinterior_draws_alone_with_no_hooks_and_asks_the_camera_through_its_hooks(tmp_path):
+    from test_interface_app_world import crowd  # noqa: F401
+
+    out = run_node(tmp_path, f"const E = {json.dumps(ENTRY)};\nconst READS = {json.dumps(reads())};\n" + INTERIOR_API)
+    bare = out["bare"]
+    assert bare["cls"] == "wb-scr-03-world is-desk" and bare["layer"] == "wb-scr-03-cam" and bare["inEl"] and bare["noCamVars"], "no camera is its own: the layer is there, untransformed"
+    assert bare["figures"] == bare["drawn"] > 0 and bare["twin"] and bare["entries"]
+    assert bare["showRoom"] == [True, False] and bare["showAgent"] == [False] and bare["pointIsNull"] is None
+    hooks = out["hooks"]
+    assert hooks["sync"][0][:4] == ["sync", True, False, 2], "the first set tells the camera it is a new building"
+    assert ["sync", False, True, 2, True] in hooks["sync"] and ["sync", False, True, 2, True] != hooks["sync"][0], "another plan of the same project is a replan"
+    assert hooks["roomIsFrame"] and hooks["room"]["w"] > 0, "showRoom hands the camera the room's frame in art pixels"
+    assert hooks["focus"] == [["focusAgent", hooks["focus"][0][1], False], ["focusAgent", hooks["focus"][0][1], True]], "showAgent does not follow, the drawer's opening does (once)"
+    assert hooks["unfollow"] == 1 and hooks["selected"] is None, "closing the drawer ends the follow, once"
+    assert hooks["zoomPlaced"] and hooks["ticked"], "the pieces are placed at the camera's level and the stage's frame calls the camera's step"
+    place = out["place"]
+    assert place["full"]["sc"] == "none" and place["small"]["sc"] == "0.5" and place["small"]["op"] == "0.6", "below the half zoom the interior is scaled by p / 0.5"
+    assert place["small"]["fp"]["x"] == place["full"]["fp"]["x"] * 0.5 and place["small"]["rf"]["w"] == place["full"]["rf"]["w"] * 0.5 and place["full"]["fp"]["x"] == place["art"]["x"], "the container's pixels divide by the factor"
+    assert place["pickRoom"] == place["pickRoomPlain"] and place["pickRoom"]["type"] == "room", "a pick in the container's pixels is the pick in art pixels"
+    assert place["pickAgent"]["type"] == "agent" and place["pickTwin"] is None and place["twinIn"] and place["pickNothing"] is None
+    assert out["sleep"] == {"shownAtFirst": True, "hidden": False, "woken": True, "slept": False, "wokenAgain": True}, "an interior that is not shown, or asleep, draws no frame until it is woken"
+    wrapper = out["wrapper"]
+    assert wrapper["following"] is not None and wrapper["shows"] == [True, False, True, False] and wrapper["camVar"] and wrapper["after"] is None

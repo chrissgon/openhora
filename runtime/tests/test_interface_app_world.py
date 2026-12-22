@@ -540,3 +540,27 @@ def test_idle_figures_stand_on_the_break_rooms_homes(tmp_path):
     assert len(idle) >= 3
     homes = {(p["x"], p["y"]) for p in map(point, plan["idle"])}
     assert all((d["at"]["x"], d["at"]["y"]) in homes for d in idle), "each idle figure's place is one of the 44 homes"
+
+
+# --- the building at another origin (CW3: the world's interiors are drawn alone, at the footprint's own corner) -----------------------------------------
+
+
+@needs_node
+def test_worldof_takes_the_buildings_origin_and_defaults_to_the_pictures(tmp_path):
+    out = node(tmp_path, """
+const at = (origin) => W.worldOf({ entry: E, reads: READS, ...(origin ? { origin } : {}) });
+const home = at(null), explicit = at({ x: W.ORIGIN.x, y: W.ORIGIN.y }), zero = at({ x: 0, y: 0 }), far = at({ x: 1000, y: -40 });
+out.same = JSON.stringify(home) === JSON.stringify(explicit);
+out.origins = [home.origin, zero.origin, far.origin];
+out.buildings = [zero.building, far.building, home.building];
+const strip = (w, o) => JSON.stringify({ rooms: w.rooms.map((r) => [r.id, r.at.x - o.x, r.at.y - o.y]), figures: w.figures.map((f) => [f.id, f.drawn ? [f.drawn.at.x - o.x, f.drawn.at.y - o.y, f.drawn.depth - o.y] : null, f.reach ? [f.reach.x - o.x, f.reach.y - o.y] : null]),
+  idle: w.idle.map((p) => [p.x - o.x, p.y - o.y]), spots: w.idleSpots.map((s) => [s.x - o.x, s.y - o.y, s.depth - o.y]), seed: w.seed });
+out.moved = [strip(home, W.ORIGIN) === strip(zero, { x: 0, y: 0 }), strip(home, W.ORIGIN) === strip(far, { x: 1000, y: -40 })];
+out.counts = [home.figures.filter((f) => f.drawn).length, zero.figures.filter((f) => f.drawn).length];
+out.planSame = JSON.stringify(home.plan) === JSON.stringify(zero.plan);
+""", E=ENTRY, READS=reads())
+    assert out["same"], "no origin is the picture's origin, as before"
+    assert out["origins"] == [{"x": 320, "y": 256}, {"x": 0, "y": 0}, {"x": 1000, "y": -40}]
+    assert out["buildings"][0] == {"x": 0, "y": 0, "w": out["buildings"][2]["w"], "h": out["buildings"][2]["h"]} and out["buildings"][1]["x"] == 1000
+    assert out["moved"] == [True, True], "every point of the world is the plan's plus the origin: rooms, figures, depths, reach, the idle homes and spots"
+    assert out["counts"][0] == out["counts"][1] > 0 and out["planSame"], "the origin moves points only"

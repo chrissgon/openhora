@@ -603,7 +603,7 @@ def test_the_building_holds_todays_feed_read_as_the_feed_panel_does(tmp_path):
 
 VIEW = r"""
 import "@FAKE@";
-import { createBuildingWorld } from "@JS@/screens/building_view.js";
+import { createInterior } from "@JS@/screens/building_view-interior.js";
 import * as W from "@JS@/app/world.js";
 let T = 0; const frames = []; const raf = (fn) => { frames.push(fn); return frames.length; }; const caf = () => {};
 const tick = (ms) => { T += ms; const run = frames.splice(0); for (const fn of run) fn(T); };
@@ -613,7 +613,7 @@ const line = (id, agent, receiver, kind = "question") => ({ at: "2026-12-21T10:0
 const feed = (...lines) => ({ day: "2026-12-21", lines });
 const world = (lines, seed) => ({ ...W.worldOf({ entry: E, reads: { ...READS, feedDay: feed(...lines) } }), seed });
 const fresh = () => {
-  const v = createBuildingWorld({ layout: "desk", paint, clock: { raf, caf, now: () => T, reduced: () => reduced } });
+  const v = createInterior({ layout: "desk", paint, clock: { raf, caf, now: () => T, reduced: () => reduced } });
   v.set(world([line(1, "bruno", "clara")], "alpha"));
   for (let i = 0; i < 10; i++) tick(16);
   return v;

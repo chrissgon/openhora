@@ -112,6 +112,31 @@ export function paintPlan(id, plan) {
   return pixels;
 }
 
+/** @type {Map<string, Pixels>} */
+const paintedInteriors = new Map();
+
+/**
+ * The interior of a plan alone, footprint-sized (`plan.w` by `plan.h`, no outside around it and no under-fill beneath it), dressed for a row (null: plain), painted
+ * once for an id and a plan and kept. The glass of each window stays clear: the interior's own pixels are kept there, as `paintPlan` keeps them over the outside.
+ * The world's interiors are made of it; the building view's picture is `paintPlan`.
+ * @param {import("../office/building/plan.js").Plan} plan
+ * @param {string | null} id
+ * @returns {Pixels}
+ */
+function interiorOf(plan, id) {
+  const key = `${id || "plain"}|${plan.key}`;
+  let pixels = paintedInteriors.get(key);
+  if (!pixels) {
+    const interior = paintInterior(plan, roomArtOf(id));
+    keepGlass(interior, interior, glassOf(plan), 0, 0);
+    pixels = /** @type {Pixels} */ (interior);
+    if (paintedInteriors.size >= PLANS_KEPT) paintedInteriors.delete(/** @type {string} */ (paintedInteriors.keys().next().value));
+    paintedInteriors.set(key, pixels);
+  }
+  return pixels;
+}
+paintPlan.interior = interiorOf;
+
 /** @type {Map<string, import("../office/building/paint.js").Occluder[]>} */
 const occluded = new Map();
 

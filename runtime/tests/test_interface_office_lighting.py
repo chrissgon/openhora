@@ -203,6 +203,115 @@ def test_the_map_tints_the_outside_and_lights_the_rooms(tmp_path):
     assert o["key"] == [True, True]
 
 
+# ---- 4b. an interior drawn alone (CW3): the scene without the outside, the spill apart, the start ambient, the one drawing
+
+INTERIOR_LIGHT = RIG + r"""
+import { spillOf, STREET_WARM } from "@JS@/office/lighting.js";
+const night = ambientAt(22.5), day = ambientAt(12);
+const levels = { design: 1, marketing: 1, break: 1 };
+const inner = lightSceneOf({ plan, origin: { x: 0, y: 0 }, size: { w: 9999, h: 9999 }, outside: false });
+const whole = lightSceneOf({ plan, origin: ORIGIN, size: { w: geo.W, h: geo.H }, outside: true });
+out.shape = { outside: inner.outside, lamps: [inner.lamps.length, whole.lamps.length > 0], wholeOutside: whole.outside === undefined, size: [inner.w, inner.h, plan.w, plan.h],
+  windows: inner.windows.length === whole.windows.length && inner.windows.length > 0, rooms: inner.rooms.length === whole.rooms.length,
+  asDefault: JSON.stringify(lightSceneOf({ plan, origin: ORIGIN, size: { w: geo.W, h: geo.H } })) === JSON.stringify(whole) };
+const spill = spillOf(whole, { ambient: night, levels });
+const map = lightMapOf(whole, night, levels);
+const tail = map.halos.slice(map.halos.length - spill.length);
+out.spill = { n: spill.length, tailIsSpill: JSON.stringify(tail) === JSON.stringify(spill), warm: spill.every((h) => h.rgb === STREET_WARM), day: spillOf(whole, { ambient: day, levels }).length,
+  dark: spillOf(whole, { ambient: night, levels: { design: 0, marketing: 0, break: 0 } }).length < spill.length };
+const innerMap = lightMapOf(inner, night, levels);
+const innerSpill = spillOf(inner, { ambient: night, levels });
+out.inner = { lampHalos: innerMap.halos.filter((h) => h.rgb === STREET_WARM).length, spillN: innerSpill.length, local: innerSpill.every((h) => h.cx >= 0 && h.cx < plan.w), rects: innerMap.rects.every((r) => r.x >= 0 && r.x + r.w <= plan.w && r.y >= 0 && r.y + r.h <= plan.h) };
+{
+  const { lt, log } = make();
+  const first = lt.state().ambient;
+  const { lt: lt2 } = (() => { const lt = createLighting({ raf, caf, now: () => T, reduced: () => false, footOf: (a) => a.p, changed: () => {}, start: night }); return { lt }; })();
+  lt2.setClock({ mode: "day", offset: null }, null);
+  const kept = lt2.state().ambient.night === night.night;
+  lt2.setScene(inner);
+  const sameBefore = lt2.state().ambient.night === night.night;
+  T += 600; tick(0); tick(0);
+  const moved = lt2.state().ambient.night < night.night;
+  lt.setClock({ mode: "day", offset: null }, null);
+  out.start = { noStart: lt.state().ambient.night === 0, kept, sameBefore, moved, reducedJumps: (() => { const r = createLighting({ raf, caf, now: () => T, reduced: () => true, footOf: () => ({ x: 0, y: 0 }), changed: () => {}, start: night }); r.setClock({ mode: "day", offset: null }, null); return r.state().ambient.night; })() };
+}
+console.log(JSON.stringify(out));
+"""
+
+
+@needs_node
+def test_an_interior_drawn_alone_has_no_lamps_no_spill_and_a_footprint_sized_scene(tmp_path):
+    o = run_node(tmp_path, INTERIOR_LIGHT)
+    assert o["shape"]["outside"] is False and o["shape"]["lamps"] == [0, True], "no street lamps inside"
+    assert o["shape"]["wholeOutside"] and o["shape"]["asDefault"], "a scene made with no `outside` is the whole picture's, as before"
+    assert o["shape"]["size"] == [o["shape"]["size"][2], o["shape"]["size"][3], o["shape"]["size"][2], o["shape"]["size"][3]], "sized to the footprint, whatever size was asked"
+    assert o["shape"]["windows"] and o["shape"]["rooms"], "the rooms and the windows are kept: the spill is listed from them"
+    assert o["inner"]["lampHalos"] == 0 and o["inner"]["rects"], "its map holds no street halo and no spill, and stays inside the footprint"
+    assert o["inner"]["spillN"] > 0 and o["inner"]["local"], "`spillOf` lists the window spill of an interior in its own pixels, for the outside light"
+
+
+@needs_node
+def test_the_spill_is_what_the_whole_pictures_map_adds_after_its_lamps(tmp_path):
+    o = run_node(tmp_path, INTERIOR_LIGHT)
+    assert o["spill"]["n"] > 0, "lit windows throw light at night"
+    assert o["spill"]["tailIsSpill"] and o["spill"]["warm"], "the map's last halos are the spill, split out unchanged"
+    assert o["spill"]["day"] == 0 and o["spill"]["dark"], "none by day, and less when the area rooms' light is off"
+
+
+@needs_node
+def test_a_light_made_with_a_start_begins_at_it_and_fades_from_it(tmp_path):
+    o = run_node(tmp_path, INTERIOR_LIGHT)["start"]
+    assert o["noStart"], "with no start the first clock sets the ambient at once, as before"
+    assert o["kept"] and o["sameBefore"], "with a start the first clock does not jump to the target"
+    assert o["moved"], "it fades toward its own target from the start"
+    assert o["reducedJumps"] == 0, "reduced motion still lands at once"
+
+
+DRAW_LIGHT_MAP = RIG + r"""
+import "@FAKE@";
+import { drawLightMap } from "@JS@/blocks/world-light.js";
+import { MAP_SCALE } from "@JS@/office/lighting.js";
+let sprites = 0;
+const record = (log) => new Proxy({}, {
+  get: (t, k) => (k === "createRadialGradient" ? () => ({ addColorStop: () => {} }) : (...a) => { log.push([k, ...a.map((v) => (v && typeof v === "object" && v.isSprite ? "sprite" : v))]); }),
+  set: (t, k, v) => { log.push(["set", k, String(v)]); return true; },
+});
+document.createElement = () => ({ isSprite: true, width: 0, height: 0, getContext: () => record([]) });
+// what the building's map drew before it was one function: the same calls on the same context
+const REFERENCE = (ctx, m, rgbCss) => {
+  const w = Math.ceil(m.w / MAP_SCALE), hh = Math.ceil(m.h / MAP_SCALE);
+  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalCompositeOperation = "source-over"; ctx.globalAlpha = 1; ctx.fillStyle = rgbCss(m.fill); ctx.fillRect(0, 0, w, hh);
+  ctx.setTransform(1 / MAP_SCALE, 0, 0, 1 / MAP_SCALE, 0, 0);
+  for (const r of m.rects) { ctx.fillStyle = rgbCss(r.rgb); ctx.fillRect(r.x, r.y, r.w, r.h); }
+  if (m.vignettes.length) { ctx.globalCompositeOperation = "multiply"; for (const r of m.vignettes) { ctx.globalAlpha = r.alpha; ctx.drawImage({ isSprite: true }, r.x, r.y, r.w, r.h); } }
+  ctx.globalCompositeOperation = "lighten";
+  for (const hl of m.halos) { ctx.globalAlpha = hl.alpha; ctx.drawImage({ isSprite: true }, hl.cx - hl.w / 2, hl.cy - hl.h / 2, hl.w, hl.h); }
+  ctx.globalAlpha = 1; ctx.globalCompositeOperation = "source-over"; ctx.setTransform(1, 0, 0, 1, 0, 0);
+};
+const { rgbCss } = await import("@JS@/office/lighting.js");
+const night = ambientAt(22.5);
+const m = lightMapOf(scene, night, { design: 1, marketing: 0, break: 1 });
+const a = [], b = [];
+drawLightMap(record(a), m, 1 / MAP_SCALE);
+REFERENCE(record(b), m, rgbCss);
+const day = lightMapOf(scene, ambientAt(12), { design: 1, marketing: 1, break: 1 });
+const c = [], d = [];
+drawLightMap(record(c), day, 1 / MAP_SCALE);
+REFERENCE(record(d), day, rgbCss);
+out.night = { same: JSON.stringify(a) === JSON.stringify(b), n: a.length, kinds: [...new Set(a.map((x) => x[0]))].sort(), drawImages: a.filter((x) => x[0] === "drawImage").length, halos: m.halos.length, vignettes: m.vignettes.length };
+out.day = { same: JSON.stringify(c) === JSON.stringify(d), n: c.length };
+console.log(JSON.stringify(out));
+"""
+
+
+@needs_node
+def test_drawing_a_light_map_makes_the_same_calls_on_the_context_as_the_buildings_map_did(tmp_path):
+    o = run_node(tmp_path, DRAW_LIGHT_MAP)
+    assert o["night"]["same"] and o["day"]["same"], "the one function draws what the map's own code drew, call for call"
+    assert o["night"]["drawImages"] == o["night"]["halos"] + o["night"]["vignettes"] > 2, "the check holds halos and vignettes"
+    assert "multiply" not in o["night"]["kinds"] and o["night"]["n"] > 10
+
+
 # ---- 5 to 8. the controller
 
 OCCUPANCY = RIG + r"""

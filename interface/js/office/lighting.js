@@ -1,6 +1,6 @@
 // @ts-check
 // Ported from habblaud (the repository marmottajr/habblaud on GitHub), commit faa1a01, client/src/world/render/lighting.ts, client/src/world/sim/behavior.ts and client/src/world/render/renderer.ts. MIT License, Copyright (c) 2026 Márcio Junior. // validate: allow english-only -- the copyright holder's name
-// Changes: TypeScript types moved into JSDoc, comments translated to English; the light map is a list of operations that a block paints, not a canvas; it is one multiply layer over the art, the pieces and the figures, and the dark of a room whose light is off is folded into it as a multiply by the shade colour, not laid over; lightLevel comes from sim/behavior.ts; a room is lit while a figure's feet are in it (no light switch, claims, shells or build animation); the break room is the presence-lit area, the Reception, the Archive and the control room are always lit; the street lamps are given by the top left of their picture and anchored at their foot; the time is checked when the wall minute changes, not every 4 s; drawGlows and the sunbeams are not ported; the frame loop is the interface's and the clock is given. Also: the corridor radiates no light onto a window (the source gives 1; it has no window here).
+// Changes: TypeScript types moved into JSDoc, comments translated to English; the light map is a list of operations that a block paints, not a canvas; it is one multiply layer over the art, the pieces and the figures, and the dark of a room whose light is off is folded into it as a multiply by the shade colour, not laid over; lightLevel comes from sim/behavior.ts; a room is lit while a figure's feet are in it (no light switch, claims, shells or build animation); the break room is the presence-lit area, the Reception, the Archive and the control room are always lit; the street lamps are given by the top left of their picture and anchored at their foot; the time is checked when the wall minute changes, not every 4 s; drawGlows and the sunbeams are not ported; the frame loop is the interface's and the clock is given. Also: the corridor radiates no light onto a window (the source gives 1; it has no window here). Also: a scene of an interior drawn alone (`outside: false`) has no street lamps and a footprint's size, `spillOf` lists the window spill apart from the map, and `createLighting` may begin at a given ambient (`start`).
 // MIT License
 //
 // Copyright (c) 2026 Márcio Junior // validate: allow english-only -- the copyright holder's name
@@ -101,6 +101,8 @@ export function lightLevel(on, elapsedMs) {
  * @property {LightRoom[]} rooms
  * @property {{ x: number, y: number }[]} lamps the street lamps' feet
  * @property {{ cx: number, top: boolean, room: string }[]} windows
+ * @property {boolean} [outside] false for a scene of an interior drawn alone (the world's): no street lamps, and no window spill in its map (`spillOf` lists it for
+ *   the outside light); absent or true is the whole picture's scene
  */
 
 /** @type {{ w: number, h: number } | null} */
@@ -116,16 +118,17 @@ function lampBox() {
 }
 
 /**
- * What the light needs of a building, in picture pixels (building pixels plus `origin`). Pure.
- * @param {{ plan: Plan | null, origin: { x: number, y: number }, size: { w: number, h: number } }} options
+ * What the light needs of a building, in picture pixels (building pixels plus `origin`). Pure. With `outside: false` (an interior drawn alone, the world's) the
+ * scene has no street lamps, and is sized to the footprint (`plan.w` by `plan.h`) when the plan is real.
+ * @param {{ plan: Plan | null, origin: { x: number, y: number }, size: { w: number, h: number }, outside?: boolean }} options
  * @returns {LightScene}
  */
-export function lightSceneOf({ plan, origin, size }) {
+export function lightSceneOf({ plan, origin, size, outside = true }) {
   // a hand-made world may hold no plan, or a stub of one with no rooms: it is lit as the default building with no rooms
   const real = Boolean(plan && Array.isArray(plan.rooms) && typeof plan.w === "number" && typeof plan.h === "number");
   const geo = plan && real ? outsideGeo(plan.w, plan.h) : { OUTSIDE };
   const box = lampBox();
-  const lamps = [...geo.OUTSIDE.upperLamps, ...geo.OUTSIDE.lowerLamps].map((l) => ({ x: l.x + box.w / 2, y: l.y + box.h - 2 }));
+  const lamps = !outside ? [] : [...geo.OUTSIDE.upperLamps, ...geo.OUTSIDE.lowerLamps].map((l) => ({ x: l.x + box.w / 2, y: l.y + box.h - 2 }));
   /** @type {LightRoom[]} */
   const rooms = [];
   /** @type {LightScene["windows"]} */
@@ -156,7 +159,8 @@ export function lightSceneOf({ plan, origin, size }) {
     for (const it of room.layout.wallItems) if (it.kind === "window") windows.push({ cx: it.cx + origin.x, top: rect.y === origin.y, room: id });
     rooms.push(entry);
   }
-  return { w: size.w, h: size.h, building: { x: origin.x, y: origin.y, w: bw, h: bh }, rooms, lamps, windows };
+  const fitted = !outside && real ? { w: bw, h: bh } : size;
+  return { w: fitted.w, h: fitted.h, building: { x: origin.x, y: origin.y, w: bw, h: bh }, rooms, lamps, windows, ...(outside ? {} : { outside: false }) };
 }
 
 /**
@@ -209,6 +213,43 @@ function areaColor(room, level, amb) {
 }
 
 /**
+ * The halos the lit windows of a scene throw outside: on the lawn to the north of a top window, and on the hedge and the pavement to the south of a room of the
+ * south row, in the scene's own pixels. Empty by day. `state` is what the light's `state()` gives (its ambient and its rooms' levels). This is what the map of a
+ * whole picture adds, and what an interior drawn alone gives to the outside light.
+ * @param {LightScene} scene
+ * @param {{ ambient: Ambient, levels: Record<string, number> }} state
+ * @returns {LightMap["halos"]}
+ */
+export function spillOf(scene, state) {
+  /** @type {LightMap["halos"]} */
+  const halos = [];
+  const n = state.ambient.night;
+  if (n < 0.12) return halos;
+  const k = Math.min(1, (n - 0.12) / 0.5);
+  /** @type {Map<string, number>} how much light a room throws out of its windows */
+  const radiated = new Map();
+  for (const room of scene.rooms) {
+    const level = levelOf(room, state.levels);
+    radiated.set(room.id, room.kind === "area" ? level : room.kind === "presence" ? 0.4 + 0.6 * level : room.kind === "lit" ? 1 : 0);
+  }
+  /** @param {number} cx @param {number} cy @param {number} w @param {number} h @param {number} a */
+  const halo = (cx, cy, w, h, a) => {
+    if (a > 0.01) halos.push({ rgb: STREET_WARM, size: 64, cx, cy, w, h, alpha: Math.min(1, a) });
+  };
+  const top = scene.building.y;
+  for (const w of scene.windows) {
+    const l = radiated.get(w.room) || 0;
+    if (w.top && l >= 0.3) halo(w.cx, top - 12, 58, 30, 0.55 * k * l);
+  }
+  for (const room of scene.rooms) {
+    const l = radiated.get(room.id) || 0;
+    if (!room.south || room.kind === "corridor" || l < 0.3) continue;
+    for (const fx of [0.25, 0.75]) halo(room.rect.x + room.rect.w * fx, top + scene.building.h + 16, 96, 30, 0.35 * k * l);
+  }
+  return halos;
+}
+
+/**
  * The light map of a scene for an ambient and the rooms' levels.
  * @param {LightScene} scene
  * @param {Ambient} amb
@@ -250,17 +291,8 @@ export function lightMapOf(scene, amb, levels) {
     halo(STREET_WARM, 64, l.x, l.y + 6, 120, 84, k);
     halo(STREET_WARM, 64, l.x, l.y - 30, 30, 24, 0.7 * k);
   }
-  // the light of the windows falls on the lawn to the north and on the hedge and the pavement to the south
-  const top = scene.building.y;
-  for (const w of scene.windows) {
-    const l = radiated.get(w.room) || 0;
-    if (w.top && l >= 0.3) halo(STREET_WARM, 64, w.cx, top - 12, 58, 30, 0.55 * k * l);
-  }
-  for (const room of scene.rooms) {
-    const l = radiated.get(room.id) || 0;
-    if (!room.south || room.kind === "corridor" || l < 0.3) continue;
-    for (const fx of [0.25, 0.75]) halo(STREET_WARM, 64, room.rect.x + room.rect.w * fx, top + scene.building.h + 16, 96, 30, 0.35 * k * l);
-  }
+  // the light of the windows falls on the lawn to the north and on the hedge and the pavement to the south (an interior drawn alone leaves it to the outside light)
+  if (scene.outside !== false) map.halos.push(...spillOf(scene, { ambient: amb, levels }));
   return map;
 }
 
@@ -280,12 +312,14 @@ export function lightKeyOf(scene, amb, levels) {
 
 /**
  * The light of a world: the hour, the fade of the ambient and the light of each room.
- * `footOf(actor)` gives a figure's feet in picture pixels; `changed({ map, sky })` is called when the map's key or the sky's minute changed.
+ * `footOf(actor)` gives a figure's feet in picture pixels; `changed({ map, sky })` is called when the map's key or the sky's minute changed. `start` is the ambient
+ * to begin at (an interior mounted while the world's light is changing begins at the world's ambient, and fades to its own target with it); with none, the light
+ * begins at the no-clock hour's ambient and its first clock sets the target at once.
  * @template A
  * @param {{ raf: (fn: (t: number) => void) => number, caf: (h: number) => void, now: () => number, reduced: () => boolean, hidden?: () => boolean,
- *   footOf: (actor: A) => { x: number, y: number }, changed: (what: { map?: boolean, sky?: boolean }) => void }} deps
+ *   footOf: (actor: A) => { x: number, y: number }, changed: (what: { map?: boolean, sky?: boolean }) => void, start?: Ambient }} deps
  */
-export function createLighting({ raf, caf, now, reduced, hidden = () => false, footOf, changed }) {
+export function createLighting({ raf, caf, now, reduced, hidden = () => false, footOf, changed, start }) {
   /** @type {LightScene} */
   let scene = { w: 0, h: 0, building: { x: 0, y: 0, w: 0, h: 0 }, rooms: [], lamps: [], windows: [] };
   /** @type {Map<string, { on: boolean, since: number, level: number, want: number, fresh: boolean }>} */
@@ -296,7 +330,7 @@ export function createLighting({ raf, caf, now, reduced, hidden = () => false, f
   let minuteOf = Math.floor(NO_CLOCK_HOUR * 60);
   /** @type {Ambient | null} */
   let target = null;
-  let ambient = ambientAt(NO_CLOCK_HOUR);
+  let ambient = start || ambientAt(NO_CLOCK_HOUR);
   let lastStep = now();
   let lastKey = "";
   let busy = false;
@@ -366,7 +400,7 @@ export function createLighting({ raf, caf, now, reduced, hidden = () => false, f
     light = next;
     hour = hourOf(next, wallMs);
     target = ambientAt(hour);
-    if (first || reduced()) ambient = target;
+    if ((first && !start) || reduced()) ambient = target;
     const m = Math.floor(hour * 60);
     if (m !== minuteOf) {
       minuteOf = m;
