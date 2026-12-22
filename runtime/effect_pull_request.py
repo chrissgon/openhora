@@ -15,7 +15,8 @@ and knows nothing else of the kind:
     prepare(current, copy, root, cfg, task, message)   puts the work copy in the form the skill was measured in
     parse(payload_text)                  the fields of the payload the skill showed at its gate, or None
     mismatch(parsed, cfg, task)          why the payload disagrees with the configuration, or None
-    document(effect, cfg, request, payload, changeset, task, payload_file_sha256)   the effect document
+    document(effect, cfg, request, payload, changeset, task, payload_file_sha256)   the effect document; it holds that hash
+                                         as payload_file_sha256, which the approval compares with the payload file (GATE)
     body(doc, sha256)                    what the person reads before approving
     title(doc), describe(doc)            the pending decision's title; one line that says what is approved
     summary(doc)                         what the pending decision's payload records of the effect

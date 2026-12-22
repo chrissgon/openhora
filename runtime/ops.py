@@ -360,8 +360,8 @@ def _provider_path(cfg: dict, cls: str, platform: str | None = None) -> str:
 
 
 def _approve_effect(ctx: dict, item: dict, sha256, actor=None) -> dict:
-    """approve() for an `effect`: the approval row, then, holding the write lock, the checks and the execution by code,
-    then the effect is done and the state file gets the generated row. Refused, before anything is executed, while a code
+    """approve() for an `effect`: the checks of the document and of the payload file it records, then the approval row,
+    then, holding the write lock, the checks of what moved since the gate and the execution by code; then the effect is done and the state file gets the generated row. Refused, before anything is executed, while a code
     task of the effect's request is running (the checks read the project's tracked files and the request's change set)."""
     store, cfg, pending_id = ctx["store"], ctx["cfg"], item["id"]
     if sha256 is None:
@@ -399,20 +399,22 @@ def _approve_step_effect(ctx: dict, item: dict, sha256, stepped, actor=None) -> 
 
 
 def _execute_effect(ctx: dict, item: dict, sha256, actor=None) -> dict:
-    """The rest of _approve_effect, with the request's effect lock held: the document, the approval row, the checks and the
-    execution under the write lock."""
+    """The rest of _approve_effect, with the request's effect lock held: the document, read by the approved hash, and the tie
+    between it and the payload file the run kept (effects.check_payload_file, limit L16); then the approval row, the checks and
+    the execution under the write lock. A refusal before the approval row records nothing and calls no provider."""
     store, cfg, pending_id = ctx["store"], ctx["cfg"], item["id"]
     payload = item.get("payload") or {}
     try:
-        with open(payload["effect_file"], "rb") as f:
-            doc = json.loads(f.read().decode("ascii"))
+        doc = effects.read_document(payload["effect_file"], sha256)
         kind = effects.module_for(doc["effect"])
         if getattr(kind, "GATE", False) is not True:
             raise effects.EffectError("usage", f"the effect kind {doc['effect']!r} is not one a confirmation gate opens")
+        effects.check_payload_file(doc, payload.get("payload_file"))
     except (OSError, KeyError, ValueError) as e:
         raise core.OpsError(f"the effect document of pending decision {pending_id} cannot be read: {e}", 1) from None
     except effects.EffectError as e:
-        raise core.OpsError(f"the effect of pending decision {pending_id} cannot be approved: {e.reason}", 1) from None
+        raise core.OpsError(f"the effect of pending decision {pending_id} cannot be approved: {e.reason}; this approval recorded "
+                            "nothing and sent nothing, and the effect stays open", 1) from None
     if kind.unconfigured(cfg):
         raise core.OpsError(kind.unconfigured(cfg), 3)
     what = kind.describe(doc)
