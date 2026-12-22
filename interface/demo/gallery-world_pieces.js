@@ -5,15 +5,16 @@
 import { h } from "../js/dom.js";
 import { artCanvas, figureCanvas, keyFrames } from "../js/blocks/pixel-art.js";
 import { cityPainter } from "../js/app/city-art.js";
-import { cityPlan, LOT } from "../js/office/city/plan.js";
+import { cityPlan, LOT, partsOf, SIDEWALK } from "../js/office/city/plan.js";
 import { blockDecor } from "../js/office/city/compose.js";
 import { SIZES } from "../js/office/city/sizes.js";
+import { PARK_TEMPLATES, GARDEN_TEMPLATES, gardenTemplate, parkTemplate } from "../js/office/city/templates.js";
 import { BUILDING, facadeMetrics, litBaysOf, paintBuildingFacade } from "../js/office/art/city/facade.js";
 import { ambientAt } from "../js/office/daylight.js";
 import { CITY_DRESSES } from "../js/office/art/city/dresses.js";
 import { TILE_PX, decorPiece, paintCityLow, paintGroundTile } from "../js/office/art/city/ground.js";
 import { fountainPicture } from "../js/office/art/city/plaza.js";
-import { mipChain } from "../js/office/art/city/mip.js";
+import { halve, mipChain } from "../js/office/art/city/mip.js";
 import { PixelBuf } from "../js/office/art/core/pixbuf.js";
 import { renderCharacter } from "../js/office/art/character/render.js";
 import { hash32 } from "../js/office/art/core/rng.js";
@@ -682,6 +683,105 @@ function plazaAndGround(col) {
   );
 }
 
+/** A plan of `n` projects of `cols` columns, once. */
+function planOf(n, cols) {
+  return once(`plan|${n}|${cols}`, () => cityPlan(Array.from({ length: n }, (_, i) => ({ id: `p${i}`, cols }))));
+}
+
+/** The ground of a rect of a plan at 1:1, put together from its tiles, as the world paints it. */
+function groundRect(plan, rect) {
+  return once(`ground|${plan.key}|${rect.x}|${rect.y}|${rect.w}|${rect.h}`, () => {
+    const out = new PixelBuf(rect.w, rect.h);
+    for (let ty = Math.floor(rect.y / TILE_PX); ty <= Math.floor((rect.y + rect.h - 1) / TILE_PX); ty++) {
+      for (let tx = Math.floor(rect.x / TILE_PX); tx <= Math.floor((rect.x + rect.w - 1) / TILE_PX); tx++) out.draw(paintGroundTile({ tx, ty, slice: plan, dress: null }), tx * TILE_PX - rect.x, ty * TILE_PX - rect.y);
+    }
+    return out;
+  });
+}
+
+/** A block with its sidewalk, or a lot of it with the sidewalks north and south. */
+const ringOf = (r, sides = true) => ({ x: r.x - (sides ? SIDEWALK : 0), y: r.y - SIDEWALK, w: r.w + (sides ? 2 * SIDEWALK : 0), h: r.h + 2 * SIDEWALK });
+const halfOf = (key, buf) => once(`half|${key}`, () => halve(buf));
+
+/** Two park blocks of each template from a real plan, one as the template is and one mirrored. */
+function parkCases() {
+  const plan = planOf(30, 3);
+  return PARK_TEMPLATES.map((template) => ({
+    plan,
+    template,
+    blocks: [false, true].map((mirrored) => plan.blocks.find((b) => b.kind === "park" && parkTemplate(b.b) === template && !!(partsOf(plan, b.b).lots[0].seed & 64) === mirrored)),
+  }));
+}
+
+/** The 1152 px of a park block that show its template's heart, from the west edge (mirrored with the park). */
+const PARK_CROP = Object.freeze({ promenade: 576, lake: 576, garden: 1152, grove: 1152, meadow: 1920 });
+
+function parkRow(col) {
+  const figs = parkCases().flatMap(({ plan, template, blocks }) => blocks.flatMap((blk, i) => {
+    if (!blk) return [];
+    const at = i ? blk.w - PARK_CROP[template] - 1152 : PARK_CROP[template];
+    const crop = { x: blk.x + at, y: blk.y - SIDEWALK, w: 1152, h: blk.h + 2 * SIDEWALK };
+    const name = `${template} · block ${blk.b.x}, ${blk.b.y}${i ? " · mirrored" : ""}`;
+    return [pic(groundRect(plan, crop), 1, `${name} · 1152 px at 1:1`), pic(halfOf(`park|${template}|${i}`, groundRect(plan, ringOf(blk))), 1, `${name} · the whole block at 1/2`)];
+  }));
+  col.append(cell("ub-32/park-templates", "The five park templates (CITY-LOOK 3.3), each on two blocks of one plan, the second with its mirror bit set: 1152 px at 1:1, then the whole block at 1/2", h("div", { class: "wb-gal-pics-col" }, pics(...figs))));
+}
+
+/** The first side garden of a plan that a predicate takes: its plan, block and lot. */
+function gardenWhere(cols, side, test = () => true) {
+  const plan = planOf(30, cols);
+  const lot = plan.lots.find((l) => l.kind === "garden" && l.side === side && test(l));
+  return lot ? { plan, lot } : null;
+}
+
+function gardenPic(found, label) {
+  if (!found) return [];
+  const { plan, lot } = found;
+  return [pic(groundRect(plan, ringOf(lot, false)), 1, `${label} · ${lot.w} px · block ${lot.b.x}, ${lot.b.y} · 1:1`)];
+}
+
+function gardenRow(col) {
+  // west gardens hold no patio: 3 columns leave 1280 px, 8 leave 640, 9 leave 512, 11 leave 256 and 12 leave 128; an east garden of 9 columns has the patio
+  const templates = GARDEN_TEMPLATES.flatMap((template) => [3, 8].flatMap((cols) => gardenPic(gardenWhere(cols, 0, (l) => gardenTemplate(l.b, 0) === template), template)));
+  const narrow = [
+    ...gardenPic(gardenWhere(9, 0), "side lawn"), ...gardenPic(gardenWhere(11, 0), "side lawn"),
+    ...gardenPic(gardenWhere(9, 1), "lawn beside the patio"), ...gardenPic(gardenWhere(12, 0), "strip"),
+  ];
+  const plan = planOf(30, 3);
+  const square = plan.blocks.find((b) => b.kind === "square");
+  col.append(cell("ub-32/gardens-square", "The four side gardens (CITY-LOOK 3.4) at 1280 and 640 px, the lawns of the narrow ones (512, 256, beside the patio, and the 128 px strip), and the square whole at 1/2: its two wings and the plaza",
+    h("div", { class: "wb-gal-pics-col" }, pics(...templates), pics(...narrow), pics(pic(halfOf("square", groundRect(plan, ringOf(square))), 1, "the square at 1/2")))));
+}
+
+/** The lake of a block of a plan, cut out with its walk. */
+function lakePic(plan, blk, label) {
+  const walk = blockDecor(plan, blk.b, null).features.find((f) => f.f === "walk");
+  const x0 = Math.min(...walk.outer.map(([cx, , rx]) => cx - rx)) - 8;
+  const x1 = Math.max(...walk.outer.map(([cx, , rx]) => cx + rx)) + 8;
+  const y0 = Math.min(...walk.outer.map(([, cy, , ry]) => cy - ry)) - 8;
+  const y1 = Math.max(...walk.outer.map(([, cy, , ry]) => cy + ry)) + 8;
+  const rect = { x: Math.floor(x0), y: Math.floor(y0), w: Math.ceil(x1 - x0), h: Math.ceil(y1 - y0) };
+  return pic(groundRect(plan, rect), 1, label);
+}
+
+function pondRow(col) {
+  // 12 lakes of different signatures from the garden lakes of one plan, all of one size, so the shapes compare
+  const plan = planOf(60, 3);
+  const seen = new Set();
+  const small = [];
+  for (const blk of plan.blocks) {
+    if (small.length >= 12) break;
+    if (blk.kind !== "project" || gardenTemplate(blk.b, 0) !== "pondGarden") continue;
+    const pond = blockDecor(plan, blk.b, null).features.find((f) => f.f === "pond");
+    if (!pond || seen.has(pond.sig)) continue;
+    seen.add(pond.sig);
+    small.push(lakePic(plan, blk, `signature ${pond.sig}`));
+  }
+  const island = plan.blocks.find((b) => b.kind === "park" && blockDecor(plan, b.b, null).features.some((f) => f.f === "pond" && f.island.length));
+  const large = island ? [lakePic(plan, island, "a park's large lake with its island")] : [];
+  col.append(cell("ub-32/ponds", "The lakes (CITY-LOOK 3.5): 12 of the 25 shapes, captioned by their signature, each with its walk, reeds and rocks at 1:1, and one large lake with its island", h("div", { class: "wb-gal-pics-col" }, pics(...small), pics(...large))));
+}
+
 function chains(col) {
   const strip = (label, buf) => pics(...mipChain(buf).map(({ m, buf: b }) => pic(b, m === 1 ? 1 : 2, `${label} · ${m === 1 ? "1" : `1/${1 / m}`} · ${b.w} by ${b.h}${m === 1 ? "" : ", shown at 2x"}`)));
   col.append(cell("ub-32/mip-chain", "The mip chain (1, 1/2, 1/4, 1/8, 1/16: each a 2 by 2 average of the one before, premultiplied by the alpha): a round tree, a pine and a 3-column facade", h("div", { class: "wb-gal-pics-col" },
@@ -716,6 +816,9 @@ export const CITY_WORLD_ART_BLOCK = {
     pieceSources(col);
     noOverlap(col);
     plazaAndGround(col);
+    parkRow(col);
+    gardenRow(col);
+    pondRow(col);
     chains(col);
     dresses(col);
   },
