@@ -1,0 +1,401 @@
+"""Tests of the world's camera (CITY-WORLD, CW1): the ported camera and its control (`office/camera.js`, `office/camera-control.js`) when they are built with an explicit
+set of `levels` (the city's world), and their unchanged behaviour when they are not (the building's camera and the phone's). With levels: the set is the camera's
+levels, every level is a rest, the minimum zoom is the set's first, a pinch places the pieces again at each level it crosses (B1), snapping and stepping and moves
+are in log2, a flight is one or three segments, the home target (the city, a building, an agent) is framed again on a measure and a replan and cleared by any
+input, the `moved` flag is set by input and by a fly, and the last rest below the interior level is kept. Without levels: whole steps, linear snapping and moves,
+byte for byte as `test_interface_office_camera.py` pins them (R2-M7). Offline: Node and a fake clock.
+
+Run: uv run --with pytest==9.1.1 pytest runtime/tests/test_interface_office_camera_world.py
+"""
+from __future__ import annotations
+
+from interface_kit import needs_node, run_lobby_node as run_node
+
+RIG = r"""
+import { createCameraControl } from "@JS@/office/camera-control.js";
+import { Camera } from "@JS@/office/camera.js";
+import { LEVELS, flyPath } from "@JS@/office/world-lod.js";
+import { cityPlan } from "@JS@/office/city/plan.js";
+let T = 1000;
+const ZERO = { top: 0, right: 0, bottom: 0, left: 0 };
+const INSETS = { top: 72, right: 0, bottom: 218, left: 322 };
+const projects = Array.from({ length: 8 }, (_, i) => ({ id: "p" + i, cols: 4 }));
+const mkPlan = (list = projects) => cityPlan(list);
+function rig(plan = mkPlan(), over = {}) {
+  const rec = { apply: [], rezoom: [], marked: [], frames: 0, remeasure: 0 };
+  const st = { reduced: false, plan, figures: new Map() };
+  const frameOf = (t) => {
+    if (t.kind === "city") { const e = st.plan.extent; return { x: e.x - 80, y: e.y - 80, w: e.w + 160, h: e.h + 160 }; }
+    if (t.kind === "building") {
+      const f = st.plan.buildings.find((b) => b.id === t.id);
+      if (!f) return null;
+      const lot = st.plan.lots.find((l) => l.b.x === f.b.x && l.b.y === f.b.y && l.i === f.i);
+      return { x: f.x, y: f.y, w: f.w, h: lot.y + 592 - f.y };
+    }
+    const fig = st.figures.get(t.project + "/" + t.agent);
+    return fig ? { x: fig.at.x, y: fig.at.y, w: 1, h: 1 } : null;
+  };
+  const c = createCameraControl({
+    now: () => T, reduced: () => st.reduced, apply: (t) => rec.apply.push({ ...t }), rezoom: (l) => rec.rezoom.push(l), marked: (id) => rec.marked.push(id),
+    frames: () => { rec.frames += 1; }, remeasure: () => { rec.remeasure += 1; }, figures: () => st.figures, footOf: (f) => ({ x: f.at.x, y: f.at.y }),
+    selected: () => null, levels: LEVELS, bounds: () => { const e = st.plan.extent; return { x: e.x - 160, y: e.y - 160, w: e.w + 320, h: e.h + 320 }; },
+    frameOf, zInt: 1, flyPath, ...over,
+  });
+  const run = (ms, step = 16) => { for (let t = 0; t < ms; t += step) { T += step; c.tick(st.figures, T); } };
+  return { c, rec, st, run, frameOf };
+}
+const near = (a, b, e = 1e-6) => Math.abs(a - b) < e;
+const freeCentre = (cam) => ({ x: cam.x + (cam.insets.left - cam.insets.right) / 2 / cam.zoom, y: cam.y + (cam.insets.top - cam.insets.bottom) / 2 / cam.zoom });
+"""
+
+LEVELS_AND_STEPS = RIG + r"""
+const out = {};
+{
+  const { c } = rig();
+  const cam = c.camera;
+  out.levels = cam.levels();
+  out.isSet = JSON.stringify(cam.levels()) === JSON.stringify([...LEVELS]);
+  out.range = cam.range();
+  c.start({ kind: "city" }, null, 0.25);
+  c.measure({ w: 1440, h: 900, insets: { ...INSETS } });
+  out.minZoom = cam.minZoom;
+  out.snap = [cam.snapZoom(0.7), cam.snapZoom(0.72), cam.snapZoom(1.4), cam.snapZoom(1.5), cam.snapZoom(0.03), cam.snapZoom(9), cam.snapZoom(2.4), cam.snapZoom(2.5)];
+  out.down = [cam.snapZoom(0.7, "down"), cam.snapZoom(0.2, "up")];
+  cam.zoom = 0.125; out.step = [cam.stepZoom(1), cam.stepZoom(-1), cam.stepZoom(-3)];
+  cam.zoom = 0.5; out.step2 = [cam.stepZoom(1), cam.stepZoom(-1)];
+}
+{
+  // every level is a rest: stepping up and down through the whole set places the pieces at each of them
+  const { c, rec, run } = rig();
+  c.start({ kind: "city" }, null, 0.25);
+  c.measure({ w: 1440, h: 900, insets: { ...ZERO } });
+  const seen = [];
+  for (let k = 0; k < 12; k++) { c.zoomStep(1); run(400); seen.push(c.camera.zoom); }
+  for (let k = 0; k < 12; k++) { c.zoomStep(-1); run(400); seen.push(c.camera.zoom); }
+  out.rested = [...new Set(seen)].sort((a, b) => a - b);
+  out.rezoom = [...new Set(rec.rezoom)].sort((a, b) => a - b);
+  out.free = c.camera.freeZoom;
+}
+{
+  // log2 moves: the midpoint of 1/16 to 4 is 1/2, and the path is linear in x and y
+  const cam = new Camera(LEVELS);
+  cam.setView(800, 600, 1);
+  cam.bounds = { x: -1e6, y: -1e6, w: 2e6, h: 2e6 };
+  cam.zoom = 1 / 16; cam.x = 0; cam.y = 0;
+  cam.animateTo(1000, 0, 4, 0, 400);
+  cam.update(200, null, 0);
+  out.logMid = [cam.zoom, cam.x];
+  cam.update(400, null, 0);
+  out.logEnd = [cam.zoom, cam.x, cam.animating];
+  // a path: out, across and in
+  cam.zoom = 1; cam.x = 0; cam.y = 0;
+  cam.animateTo(2000, 0, 1, 0, 400, [{ x: 0, y: 0, zoom: 1, u: 0 }, { x: 0, y: 0, zoom: 1 / 4, u: 0.25 }, { x: 2000, y: 0, zoom: 1 / 4, u: 0.75 }, { x: 2000, y: 0, zoom: 1, u: 1 }]);
+  const samples = [];
+  for (const t of [0, 100, 200, 300, 400]) { cam.update(t, null, 0); samples.push([Math.round(cam.zoom * 1000) / 1000, Math.round(cam.x)]); }
+  out.path = samples;
+  out.pathHasPath = cam.anim === null;
+  // a camera with levels clamps to the set's ends
+  cam.zoomAt(100, 400, 300, 0, false); out.top = cam.zoom;
+  cam.zoomAt(0.001, 400, 300, 0, false); out.bottom = cam.zoom;
+}
+console.log(JSON.stringify(out));
+"""
+
+
+@needs_node
+def test_a_camera_built_with_levels_rests_at_every_level_and_snaps_in_log2(tmp_path):
+    o = run_node(tmp_path, LEVELS_AND_STEPS)
+    assert o["levels"] == [0.0625, 0.125, 0.25, 0.5, 1, 2, 3, 4, 5, 6] and o["isSet"] is True, "`levels()` is the given set"
+    assert o["range"] == [0.0625, 6], "the clamps are the set's ends"
+    assert o["minZoom"] == 0.0625, "`minZoom` is the set's first level"
+    # log2: the threshold between 1/2 and 1 is 0.7071, between 1 and 2 it is 1.4142 (linear: 0.75 and 1.5)
+    assert o["snap"] == [0.5, 1, 1, 2, 0.0625, 6, 2, 3], "0.72 snaps to 1 where the linear camera takes 1/2; 1.4 to 1 and 1.5 to 2; 2.4 to 2 and 2.5 to 3 (log2)"
+    assert o["down"] == [0.5, 0.25]
+    assert o["step"] == [0.25, 0.0625, 0.0625] and o["step2"] == [1, 0.25]
+    assert o["rested"] == [0.0625, 0.125, 0.25, 0.5, 1, 2, 3, 4, 5, 6], "the camera rests at every level and only at them"
+    assert o["rezoom"] == [0.0625, 0.125, 0.25, 0.5, 1, 2, 3, 4, 5, 6] and o["free"] is False, "and the pieces are placed again at each"
+    assert abs(o["logMid"][0] - 0.5) < 1e-9 and o["logMid"][1] == 500, "a move's zoom is interpolated in log2: the midpoint of 1/16 to 4 is 1/2"
+    assert o["logEnd"] == [4, 1000, False]
+    z = [s[0] for s in o["path"]]
+    assert z[0] == 1 and z[-1] == 1 and min(z) < 1 and o["path"][-1][1] == 2000, "a flight along a path goes out, across and back in"
+    assert o["top"] == 6 and o["bottom"] == 0.0625
+
+
+PINCH = RIG + r"""
+const out = {};
+{
+  // B1: a pinch from 1/8 to 1 places the pieces again at 1/4, 1/2 and 1 before the settle, and only when the live zoom leaves [0.7, 1.5] of the placed level
+  const { c, rec, st } = rig();
+  c.start({ kind: "city" }, null, 0.125);
+  c.measure({ w: 1000, h: 700, insets: { ...ZERO } });
+  c.camera.stop();
+  c.camera.zoom = 0.125; c.camera.freeZoom = false;
+  c.zoomStep(0); // places the pieces at 1/8 (a no-op move to the same level)
+  const first = rec.rezoom.length;
+  const steps = [];
+  let z = 0.125;
+  while (z < 1) {
+    z = Math.min(1, z * 1.05);
+    c.input.zoomAt(z, 500, 350, 0, false);
+    steps.push([Math.round(z * 1000) / 1000, c.level()]);
+  }
+  out.sequence = rec.rezoom.slice(first);
+  out.free = c.camera.freeZoom;
+  out.levelsSeen = [...new Set(steps.map((s) => s[1]))];
+  // each re-place happened where the ratio left [0.7, 1.5]
+  let placed = 0.125, ok = true;
+  for (const [zoom, level] of steps) { if (level !== placed) { const r = zoom / placed; if (r >= 0.7 && r <= 1.5) ok = false; placed = level; } }
+  out.hysteresis = ok;
+  // the trackpad's settle then takes the nearest level
+  c.input.settle(0); c.camera.update(T + 1000, null, 0);
+  out.settled = [c.camera.zoom, c.camera.freeZoom];
+}
+console.log(JSON.stringify(out));
+"""
+
+
+@needs_node
+def test_a_pinch_places_the_pieces_again_at_each_level_with_hysteresis(tmp_path):
+    o = run_node(tmp_path, PINCH)
+    assert o["sequence"] == [0.25, 0.5, 1], "rezoom is called at 1/4, 1/2 and 1 during the pinch from 1/8 to 1, before the settle (B1)"
+    assert o["free"] is True and o["levelsSeen"] == [0.125, 0.25, 0.5, 1]
+    assert o["hysteresis"] is True, "the placed level changes only when zoom / placed leaves [0.7, 1.5]"
+    assert o["settled"] == [1, False], "the settle lands on a level"
+
+
+HOME = RIG + r"""
+const out = {};
+const M = { w: 1440, h: 900, insets: { ...INSETS } };
+const frameCentre = (f) => ({ x: f.x + f.w / 2, y: f.y + f.h / 2 });
+{
+  // M8: a deep link to A, then the insets change, and the camera stays on A
+  const { c, st, frameOf } = rig();
+  const target = { kind: "building", id: "p3" };
+  c.start(target, null, 1);
+  c.measure(M);
+  const cam = c.camera;
+  const f = frameOf(target);
+  out.homeSet = c.home();
+  out.moved0 = c.moved();
+  out.first = { zoom: cam.zoom, animating: cam.animating, centre: freeCentre(cam), want: frameCentre(f), level: c.level() };
+  out.interior = cam.zoom >= 1;
+  c.measure({ w: 1440, h: 900, insets: { top: 72, right: 300, bottom: 0, left: 0 } });
+  out.afterInsets = { animating: cam.animating, moved: c.moved(), home: c.home() };
+  run_to_end();
+  out.afterInsets.centre = freeCentre(cam);
+  out.afterInsets.zoom = cam.zoom;
+  function run_to_end() { for (let t = 0; t < 1200; t += 16) { T += 16; c.tick(st.figures, T); } }
+  // a resize re-applies too
+  c.measure({ w: 1000, h: 700, insets: { top: 0, right: 0, bottom: 0, left: 0 } });
+  run_to_end();
+  out.afterResize = { centre: freeCentre(cam), moved: c.moved() };
+  // any input clears the home target, sets moved; then a measure keeps the world point under the free area's centre and never switches to the city
+  c.interact();
+  out.taken = { home: c.home(), moved: c.moved() };
+  const before = freeCentre(cam);
+  c.measure({ w: 1200, h: 800, insets: { top: 0, right: 0, bottom: 0, left: 200 } });
+  run_to_end();
+  const after = freeCentre(cam);
+  out.kept = { dx: after.x - before.x, dy: after.y - before.y, zoom: cam.zoom, home: c.home() };
+  c.clearMoved();
+  out.cleared = c.moved();
+}
+{
+  // replan re-targets the home target to the building's new footprint (a plan change in the same project)
+  const { c, st, frameOf } = rig();
+  c.start({ kind: "building", id: "p5" }, null, 1);
+  c.measure(M);
+  const cam = c.camera;
+  const before = frameOf({ kind: "building", id: "p5" });
+  // a new project in front of it moves the plan: p5's block changes
+  st.plan = mkPlan([{ id: "n0", cols: 9 }, ...projects]);
+  const after = frameOf({ kind: "building", id: "p5" });
+  c.replan(null);
+  out.replan = { moved: before.x !== after.x || before.y !== after.y, animating: cam.animating, home: c.home(), flag: c.moved() };
+  for (let t = 0; t < 1200; t += 16) { T += 16; c.tick(st.figures, T); }
+  const centre = freeCentre(cam);
+  out.replan.centre = [Math.abs(centre.x - frameCentre(after).x) < 1, Math.abs(centre.y - frameCentre(after).y) < 1];
+}
+{
+  // with no home target, a replan keeps the camera's offset within the focused footprint
+  const { c } = rig();
+  c.start({ kind: "building", id: "p2" }, null, 1);
+  c.measure(M);
+  c.interact();
+  const cam = c.camera;
+  const x0 = cam.x, y0 = cam.y;
+  c.replan(null, { from: { x: 0, y: 0, w: 10, h: 10 }, to: { x: 640, y: 128, w: 10, h: 10 } });
+  out.offset = [cam.x - x0, cam.y - y0];
+}
+{
+  // a home target whose building is not in the plan yet is pending: nothing moves, and the first plan that holds it frames it
+  const { c, st, frameOf } = rig(mkPlan([{ id: "a", cols: 4 }]));
+  c.start({ kind: "building", id: "late" }, null, 1);
+  c.measure(M);
+  out.pending = { home: c.home(), animating: c.camera.animating };
+  st.plan = mkPlan([{ id: "a", cols: 4 }, { id: "late", cols: 4 }]);
+  c.replan(null);
+  out.pending.after = { animating: c.camera.animating, zoom: c.camera.zoom };
+}
+console.log(JSON.stringify(out));
+"""
+
+
+@needs_node
+def test_the_home_target_is_framed_again_on_a_measure_and_a_replan_until_the_person_moves_the_camera(tmp_path):
+    o = run_node(tmp_path, HOME)
+    assert o["homeSet"] == {"kind": "building", "id": "p3"} and o["moved0"] is False, "a deep link sets the home target and is no move"
+    f = o["first"]
+    assert f["animating"] is False and abs(f["centre"]["x"] - f["want"]["x"]) < 1 and abs(f["centre"]["y"] - f["want"]["y"]) < 1, "the first measure frames the building with no move"
+    assert o["interior"] is True and f["level"] == f["zoom"], "a building is framed at the interior level or above (never below 1)"
+    a = o["afterInsets"]
+    assert a["animating"] is True and a["moved"] is False and a["home"] == {"kind": "building", "id": "p3"}, "a change of the insets frames the home target again with a move, and sets no `moved`"
+    assert abs(a["centre"]["x"] - f["want"]["x"]) < 1.5 and abs(a["centre"]["y"] - f["want"]["y"]) < 1.5, "the camera stays on the building (M8)"
+    assert abs(o["afterResize"]["centre"]["x"] - f["want"]["x"]) < 1.5 and o["afterResize"]["moved"] is False, "a resize too"
+    assert o["taken"] == {"home": None, "moved": True}, "any input clears the home target and sets `moved`"
+    k = o["kept"]
+    assert abs(k["dx"]) < 1e-6 and abs(k["dy"]) < 1e-6 and k["zoom"] >= 1 and k["home"] is None, "with no home target the world point under the free area's centre stays, and the camera never goes to the city"
+    assert o["cleared"] is False
+    r = o["replan"]
+    assert r["moved"] is True and r["animating"] is True and r["home"] == {"kind": "building", "id": "p5"} and r["flag"] is False, "a replan re-targets the home target, and sets no `moved`"
+    assert r["centre"] == [True, True]
+    assert o["offset"] == [640, 128], "with no home target the camera's offset within the focused footprint is kept"
+    p = o["pending"]
+    assert p["home"] == {"kind": "building", "id": "late"} and p["animating"] is False, "a target not in the plan is pending"
+    assert p["after"]["animating"] is False and p["after"]["zoom"] >= 1, "the first plan that holds it frames it with a jump (M9)"
+
+
+FLY = RIG + r"""
+const out = {};
+const M = { w: 1440, h: 900, insets: { ...ZERO } };
+const big = Array.from({ length: 30 }, (_, i) => ({ id: "p" + i, cols: 4 }));
+{
+  // fit: the city's frame at a level at or below the fitting zoom, between 1/16 and 1/2; moved is set
+  const { c, rec, run } = rig(mkPlan(big));
+  c.start({ kind: "city" }, null, 0.25);
+  c.measure(M);
+  const z0 = c.camera.zoom;
+  out.city = { zoom: z0, home: c.home(), inSet: c.camera.levels().includes(z0), moved: c.moved() };
+  // go into a building, then fit
+  c.flyTo({ kind: "building", id: "p7" });
+  out.fly = { moved: c.moved(), home: c.home(), animating: c.camera.animating, dur: c.camera.anim && c.camera.anim.dur, path: c.camera.anim && c.camera.anim.path ? c.camera.anim.path.length : 0, log: c.camera.anim && c.camera.anim.log };
+  run(1200);
+  out.in = { zoom: c.camera.zoom, level: c.level(), rezoom: rec.rezoom.slice(-3) };
+  c.clearMoved();
+  c.fit();
+  out.fit = { moved: c.moved(), home: c.home(), animating: c.camera.animating };
+  run(1200);
+  out.fitDone = { zoom: c.camera.zoom, same: Math.abs(c.camera.zoom - z0) < 1e-9 };
+}
+{
+  // Back to the city: the last rest below the interior level, else the fit
+  const { c, run } = rig(mkPlan(big));
+  c.start({ kind: "city" }, null, 0.25);
+  c.measure(M);
+  out.rest0 = c.cityRest();
+  c.zoomStep(1); run(600);
+  out.rest1 = c.cityRest();
+  c.flyTo({ kind: "building", id: "p7" }); run(1500);
+  out.inside = c.camera.zoom;
+  c.backToCity(); run(1500);
+  out.back = { zoom: c.camera.zoom, rest: c.cityRest(), want: out.rest1, moved: c.moved(), home: c.home() };
+}
+{
+  // reduced motion and a deep link jump
+  const { c, st } = rig(mkPlan(big));
+  st.reduced = true;
+  c.start({ kind: "city" }, null, 0.25);
+  c.measure(M);
+  const r = c.flyTo({ kind: "building", id: "p9" });
+  out.reduced = { r, animating: c.camera.animating, zoom: c.camera.zoom };
+}
+{
+  // an agent target frames a point at least at level 3
+  const { c, st, run } = rig(mkPlan(big));
+  st.figures.set("p4/writer", { at: { x: 5000, y: 300 }, kind: "agent" });
+  c.start({ kind: "city" }, null, 0.25);
+  c.measure(M);
+  out.agent = c.flyTo({ kind: "agent", project: "p4", agent: "writer" });
+  run(1500);
+  out.agentAt = { zoom: c.camera.zoom, x: Math.round(c.camera.x), y: Math.round(c.camera.y) };
+  out.missing = c.flyTo({ kind: "agent", project: "p4", agent: "nobody" });
+}
+console.log(JSON.stringify(out));
+"""
+
+
+@needs_node
+def test_fit_and_flights_frame_the_home_target_at_a_level_and_remember_the_cities_rest(tmp_path):
+    o = run_node(tmp_path, FLY)
+    c = o["city"]
+    assert c["inSet"] is True and 0.0625 <= c["zoom"] <= 0.5 and c["home"] == {"kind": "city"}, "the city's frame is at a level in [1/16, 1/2]"
+    f = o["fly"]
+    assert f["moved"] is True and f["home"] == {"kind": "building", "id": "p7"} and f["animating"] is True and f["log"] is True, "a fly sets `moved` and the home target"
+    assert 420 <= f["dur"] <= 900 and f["path"] in (2, 4), "its duration is between 420 and 900 ms, along a path"
+    assert o["in"]["zoom"] >= 1 and o["in"]["level"] == o["in"]["zoom"], "a building is framed at 1 or above"
+    assert o["fit"]["moved"] is True and o["fit"]["home"] == {"kind": "city"} and o["fit"]["animating"] is True, "fit is a move to the city's frame"
+    assert o["fitDone"]["same"] is True, "and lands where the first view of the city was"
+    assert o["rest0"] is not None and o["rest0"]["zoom"] < 1, "the first view of the city is itself a rest below the interior level"
+    assert o["rest1"] is not None and o["rest1"]["zoom"] < 1, "a rest below the interior level is kept"
+    assert o["inside"] >= 1
+    b = o["back"]
+    assert abs(b["zoom"] - o["rest1"]["zoom"]) < 1e-9 and b["moved"] is True and b["home"] is None, "back to the city goes to the last rest below the interior level"
+    r = o["reduced"]
+    assert r["r"] is True and r["animating"] is False and r["zoom"] >= 1, "under reduced motion a fly lands in the call"
+    assert o["agent"] is True and o["agentAt"]["zoom"] >= 3 and abs(o["agentAt"]["x"] - 5000) <= 1, "an agent target is framed at 3 or above, centred on the figure"
+    assert o["missing"] is False
+
+
+UNCHANGED = RIG + r"""
+const out = {};
+const wide = { x: -100000, y: -100000, w: 200000, h: 200000 };
+const mk = (over = {}, levels = null) => { const c = new Camera(levels); c.setView(800, 600, 1); c.bounds = { ...wide }; Object.assign(c, over); return c; };
+{
+  const c = mk();
+  out.building = { levels: c.levels(), snap: [c.snapZoom(2.5), c.snapZoom(2.6), c.snapZoom(1.4)], log: c.log, given: c.given, range: c.range() };
+  c.zoom = 2; out.step = [c.stepZoom(1), c.stepZoom(-1)];
+  c.animateTo(300, 0, 4, 0, 400, [{ x: 0, y: 0, zoom: 1, u: 0 }, { x: 1, y: 0, zoom: 4, u: 1 }]);
+  out.anim = { log: c.anim.log === undefined, path: c.anim.path === undefined };
+  c.update(200, null, 0); out.mid = [c.zoom, c.x];
+}
+{
+  // the phone's camera: minZoom 1/2, no levels given: whole steps and the half
+  const c = mk({ minZoom: 0.5 });
+  out.phone = { levels: c.levels(), snap: [c.snapZoom(0.7), c.snapZoom(0.76), c.snapZoom(0.3)], log: c.log, range: c.range() };
+}
+{
+  // a camera built with levels that hold no level below 1 is not a log camera
+  const c = mk({}, [1, 2, 4]);
+  out.high = { log: c.log, snap: [c.snapZoom(1.4), c.snapZoom(1.6)], levels: c.levels() };
+}
+{
+  // the control without levels: the building's rest levels, the phone's 1/2, and none of the world's methods act
+  const rec = { rezoom: [] };
+  const c = createCameraControl({ now: () => T, reduced: () => false, apply: () => {}, rezoom: (l) => rec.rezoom.push(l), marked: () => {}, frames: () => {}, remeasure: () => {},
+    figures: () => new Map(), footOf: (f) => f.at, selected: () => null, minZoom: 0.5 });
+  c.start({ x: 0, y: 0, w: 960, h: 292 }, null, 2);
+  c.measure({ w: 800, h: 600, insets: { ...ZERO } });
+  out.control = { fly: c.flyTo({ kind: "city" }), home: c.home(), moved: c.moved(), min: c.camera.minZoom, levels: c.camera.levels(), level: c.level() };
+  c.backToCity(); c.fit();
+  out.control.afterFit = { home: c.home(), moved: c.moved() };
+}
+console.log(JSON.stringify(out));
+"""
+
+
+@needs_node
+def test_a_camera_built_without_levels_keeps_its_linear_whole_steps(tmp_path):
+    o = run_node(tmp_path, UNCHANGED)
+    b = o["building"]
+    assert b["levels"] == [1, 2, 3, 4, 5, 6] and b["log"] is False and b["given"] is None and b["range"] == [1, 6]
+    assert b["snap"][0] == 2 and b["snap"][1] == 3 and b["snap"][2] == 1, "`snapZoom(2.5) == 2`, as today (R2-M7)"
+    assert o["step"] == [3, 1]
+    assert o["anim"] == {"log": True, "path": True}, "a camera without log levels takes no path: its moves are linear"
+    assert o["mid"] == [3, 150], "the midpoint of 2 to 4 is 3 (linear)"
+    p = o["phone"]
+    assert p["levels"] == [0.5, 1, 2, 3, 4, 5, 6] and p["log"] is False and p["range"] == [0.5, 6]
+    assert p["snap"] == [0.5, 1, 0.5], "linear: 0.7 takes 1/2 and 0.76 takes 1"
+    assert o["high"]["log"] is False and o["high"]["levels"] == [1, 2, 4] and o["high"]["snap"] == [1, 2], "log2 only when a given level is below 1"
+    k = o["control"]
+    assert k["fly"] is False and k["home"] is None and k["moved"] is False and k["min"] == 0.5, "the world's methods do nothing on a building's or a phone's control"
+    assert k["afterFit"] == {"home": None, "moved": False}
