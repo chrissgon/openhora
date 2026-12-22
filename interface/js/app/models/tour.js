@@ -54,6 +54,7 @@ export const NEEDS = Object.freeze(/** @type {Readonly<Record<TargetName, Opens>
   "drawer.profile": { at: "agent", tab: "Profile" },
   "drawer.tab-settings": { at: "agent", tab: "Settings" },
   "drawer.autonomy": { at: "agent", tab: "Settings" },
+  "drawer.chains": { at: "agent", tab: "Settings" },
 }));
 
 /** The steps of each part's tour, by the part's guide id. Each text names only what the lit element shows. */
@@ -105,7 +106,7 @@ export const TOURS = Object.freeze(/** @type {Record<string, readonly StepDef[]>
     { target: "drawer.autonomy", text: "Autonomous work shows its warning and, with an estimate, the consent to give in the terminal. An agent on auto needs none." },
   ],
   "agent-chains": [
-    { target: "drawer.autonomy", text: "Under Autonomous work, a sentence says who holds the group agent-chains." },
+    { target: "drawer.chains", text: "Under Autonomous work, a sentence says who holds the group agent-chains." },
     { target: "control.holders", text: "Holders of agent-chains lists each starter, with the command that grants the group." },
     { target: "channel.senders", text: "Senders lists the groups each profile may use, agent-chains among them once it is granted." },
   ],

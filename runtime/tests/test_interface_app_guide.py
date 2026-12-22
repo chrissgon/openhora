@@ -248,25 +248,61 @@ console.log(JSON.stringify(Object.fromEntries(Object.entries(routes).map(([id, h
 
 
 @needs_node
-def test_the_tour_button_starts_the_tour_and_the_guide_reopens_at_the_part_with_the_focus(tmp_path):
+def test_the_tour_button_starts_the_tour_and_the_guide_reopens_at_the_part_with_the_focus_on_its_button(tmp_path):
     out = node(tmp_path, mount_prelude(f"#/p/{WORLD}/guide") + MOCKED + r"""
 draw();
 const ctx = () => ctxOf({ reads, api: realApi });
+const tourButtons = () => walk(frame.overlay.children[0]).filter((n) => n.cls().includes("wb-blk-gd-tour"));
 const one = guidePart.mount(ctx());
 one.update(ctx());
 await Promise.all(readies);
 one.update(ctx());
-const tours = walk(frame.overlay.children[0]).filter((n) => n.cls().includes("wb-blk-gd-tour"));
-tours[tours.length - 1].click();
-const started = parts.tour.layers().length;
+const buttons = tourButtons();
+const clicked = buttons[buttons.length - 1];
+const label = clicked.attrs["aria-label"];
+const mark = calls.length;
+clicked.click();
+const started = { layers: parts.tour.layers().length, replaces: calls.slice(mark).filter((c) => c[0] === "replace").length };
 one.dispose();
 parts.tour.escape({ step: "dialog", kind: "tour" });
-const layers = parts.tour.layers().length;
+const back = calls.slice(mark).filter((c) => c[0] === "replace").map((c) => c[1]).pop();
+// the shell draws the guide route again: a new mount, whose read is not ready yet
+document.activeElement = null;
+hash = back;
 const two = guidePart.mount(ctx());
 two.update(ctx());
+const waiting = document.activeElement;
 await Promise.all(readies);
 two.update(ctx());
-const focused = walk(frame.overlay.children[0]).filter((n) => n.cls().includes("wb-blk-gd-tour") && n.attrs["data-focus"] !== undefined).length;
-console.log(JSON.stringify({ started, layers, focused, uses: calls.filter((c) => c[0] === "use").length }));
-""".replace("const started", "const started"))
-    assert out["started"] == 1 and out["layers"] == 0, "the button starts the part's tour and Escape ends it"
+const focused = document.activeElement;
+const reopened = { label: focused && focused.attrs["aria-label"], same: focused === tourButtons().find((n) => n.attrs["aria-label"] === label), waiting };
+// a mount that is not a return from a tour takes no focus
+two.dispose();
+document.activeElement = null;
+const three = guidePart.mount(ctx());
+three.update(ctx());
+await Promise.all(readies);
+three.update(ctx());
+console.log(JSON.stringify({ label, started, back, reopened, third: document.activeElement }));
+""")
+    assert out["started"] == {"layers": 1, "replaces": 1}, "the button starts the part's tour, which opens its first place by replace"
+    assert out["back"] == f"#/p/{WORLD}/guide", "the end of the tour replaces to the guide"
+    assert out["reopened"]["waiting"] is None, "the focus waits for the read: a guide that is still loading has no tour button to focus"
+    assert out["reopened"]["same"] is True and out["reopened"]["label"] == out["label"], "the guide reopens with the focus on the tour button of the part toured"
+    assert out["third"] is None, "a guide opened any other way takes no focus"
+
+
+@needs_node
+def test_with_no_agent_the_profiles_and_autonomous_work_mode_parts_show_no_tour_button(tmp_path):
+    out = node(tmp_path, r"""
+import { guideOf } from "@JS@/app/models/guide.js";
+const parts = ["profiles", "delegations", "autonomous-mode", "agent-chains", "sources"].map((id) => ({ id, position: 1, required: false, state: "to-do", reason: null, commands: [],
+  agents: id === "profiles" ? [] : null }));
+const read = (value) => ({ value, error: null, loaded: true });
+const model = (agents) => guideOf(read({ parts: parts.map((p) => ({ ...p, agents: p.id === "profiles" ? agents : null })), lane: null }), null);
+const tours = (g) => Object.fromEntries(g.parts.map((p) => [p.id, p.tour]));
+console.log(JSON.stringify({ none: tours(model([])), some: tours(model([{ name: "ada", profile: true }])) }));
+""")
+    assert out["none"]["profiles"] is False and out["none"]["autonomous-mode"] is False, "no agent to open: no drawer tour"
+    assert out["none"]["delegations"] is True and out["none"]["agent-chains"] is True and out["none"]["sources"] is True, "the other parts keep theirs"
+    assert out["some"]["profiles"] is True and out["some"]["autonomous-mode"] is True

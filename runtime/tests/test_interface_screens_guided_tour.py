@@ -261,7 +261,7 @@ def test_given_a_frame_the_tour_stands_in_its_own_layer_and_leaves_the_overlay_a
 
 NAMES = ["top.inbox", "top.project", "list.card", "world.reception", "world.area", "world.figure", "world.archive", "world.control", "world.marker",
          "channel.details", "channel.senders", "archive.sources", "archive.new", "control.classes", "control.phones", "control.pair", "control.holders",
-         "drawer.tab-profile", "drawer.profile", "drawer.tab-settings", "drawer.autonomy"]
+         "drawer.tab-profile", "drawer.profile", "drawer.tab-settings", "drawer.autonomy", "drawer.chains"]
 
 TARGETS = r"""
 import "@FAKE@";
@@ -296,8 +296,8 @@ for (const layout of ["desk", "phone"]) {
   // the page's own room ids (app/world.js): the Reception, the Archive and the control room beside an area's room and the break room
   const at = (x) => ({ x, y: 0 });
   const world = { ...NORTHWIND.world, rooms: [{ id: "reception", name: "Reception", agents: 1, at: at(10) }, { id: "place:archive", name: "Archive", agents: 0, at: at(100) },
-    { id: "place:control", name: "Control room", agents: 0, at: at(200) }, { id: "marketing", name: "Marketing", agents: 1, at: at(300) },
-    { id: "place:break-room", name: "Break room", agents: 0, opens: false, at: at(400) }] };
+    { id: "place:control", name: "Control room", agents: 0, at: at(200) }, { id: "place:break-room", name: "Break room", agents: 0, opens: false, at: at(300) },
+    { id: "marketing", name: "Marketing", agents: 1, at: at(400) }] };
   const building = buildingView({ layout, backdrop: buildingBackdrop({ world, paint: paintBuilding }), agentLook });
   building.set({ ...NORTHWIND, world });
   const empty = buildingView({ layout, backdrop: buildingBackdrop({ world: EMPTY_WORLD, paint: paintBuilding }), agentLook });
@@ -309,8 +309,8 @@ for (const layout of ["desk", "phone"]) {
     noPhones: only(found(noPhones.frame), ["control.phones", "control.pair"]),
     archive: only(found(archive.frame), ["archive.sources", "archive.new"]),
     readOnly: only(found(readOnly.frame), ["archive.sources", "archive.new"]),
-    profile: only(found(profile.frame), ["drawer.tab-profile", "drawer.tab-settings", "drawer.profile", "drawer.autonomy"]),
-    settings: only(found(settings.frame), ["drawer.tab-profile", "drawer.tab-settings", "drawer.profile", "drawer.autonomy"]),
+    profile: only(found(profile.frame), ["drawer.tab-profile", "drawer.tab-settings", "drawer.profile", "drawer.autonomy", "drawer.chains"]),
+    settings: only(found(settings.frame), ["drawer.tab-profile", "drawer.tab-settings", "drawer.profile", "drawer.autonomy", "drawer.chains"]),
     chrome: only(found(building.frame), ["top.inbox", "top.project", "list.card"]),
     building: only(found(building.frame), ["world.reception", "world.area", "world.figure", "world.archive", "world.control", "world.marker"]),
     empty: only(found(empty.frame), ["world.area", "world.figure", "world.marker"]),
@@ -332,8 +332,8 @@ def test_each_named_target_is_found_on_the_real_screens_that_draw_it(tmp_path):
         assert o["noPhones"] == {"control.phones": sect, "control.pair": button}, f"{layout}: with no phone paired, Pair a phone is still found"
         assert o["archive"] == {"archive.sources": sect, "archive.new": button}
         assert o["readOnly"] == {"archive.sources": sect, "archive.new": None}, f"{layout}: without the write permission only the section is there"
-        assert o["profile"] == {"drawer.tab-profile": button, "drawer.tab-settings": button, "drawer.profile": sect, "drawer.autonomy": None}
-        assert o["settings"] == {"drawer.tab-profile": button, "drawer.tab-settings": button, "drawer.profile": None, "drawer.autonomy": sect}
+        assert o["profile"] == {"drawer.tab-profile": button, "drawer.tab-settings": button, "drawer.profile": sect, "drawer.autonomy": None, "drawer.chains": None}
+        assert o["settings"] == {"drawer.tab-profile": button, "drawer.tab-settings": button, "drawer.profile": None, "drawer.autonomy": sect, "drawer.chains": ["P", False, None, None]}
         assert o["chrome"] == {"top.inbox": button, "top.project": button, "list.card": sect}
         assert o["building"] == {"world.reception": ["DIV", True, "reception", None], "world.area": ["DIV", True, "marketing", None],
                                  "world.figure": ["DIV", True, None, "bruno"], "world.archive": ["DIV", True, "place:archive", None],
@@ -363,7 +363,7 @@ console.log(JSON.stringify({ before: Boolean(before), hidden, shown: Boolean(sho
 def test_a_hidden_element_or_ancestor_gives_no_target(tmp_path):
     out = node(tmp_path, HIDDEN)
     assert out["before"] and out["hidden"] is None and out["shown"], "an element with a hidden ancestor is not found"
-    assert sorted(out["names"]) == sorted(NAMES), "the screen's closed list has the 21 names"
+    assert sorted(out["names"]) == sorted(NAMES), "the screen's closed list has the 22 names"
 
 
 # --- the bubble's side (M3, M4) --------------------------------------------------------------------------------------------------
@@ -507,3 +507,39 @@ def test_escape_under_a_tour_is_the_tours_first(tmp_path):
     assert out["kept"] is False, "a focused field with typed text keeps its Escape"
     assert out["emptied"] is True and out["calls"] == ["close", "close"], "an empty field does not"
     assert ["keydown", True] in out["removed"] and out["after"] is False, "the capture listener is taken off when the tour ends"
+
+
+# --- the lit box is the visible part of a panel's section (M2) -----------------------------------------------------------------
+
+CLIP = r"""
+import "@FAKE@";
+import { createDesktopFrame } from "@JS@/screens/frame.js";
+import { createScreen } from "@JS@/screens/guided_tour.js";
+import { dressDesk, agentLook } from "@DEMO@/screens-data.js";
+const box = (top, bottom) => () => ({ left: 0, top, right: 100, bottom, width: 100, height: bottom - top });
+globalThis.getComputedStyle = (n) => ({ overflowY: n.overflowY || "visible" });
+const frame = dressDesk(createDesktopFrame({ backdrop: () => document.createElement("div"), agentLook }));
+const screen = createScreen({ frame });
+screen.layer.getBoundingClientRect = () => ({ left: 0, top: 0, right: 1000, bottom: 800, width: 1000, height: 800 });
+const props = {};
+screen.layer.children[0].style.setProperty = (k, v) => { props[k] = v; };
+// the drawer's body shows 100..600 of the layer; the section runs from 300 to 900, past the body's foot
+const scroller = document.createElement("div");
+Object.assign(scroller, { overflowY: "auto", scrollHeight: 2000, clientHeight: 500, scrollTop: 0, getBoundingClientRect: box(100, 600) });
+const section = document.createElement("section");
+section.setAttribute("aria-label", "Sources");
+section.getBoundingClientRect = box(300, 900);
+scroller.append(section);
+const panel = document.createElement("div");
+panel.append(scroller);
+frame.setOverlay(panel, "drawer");
+frame.overlay.getBoundingClientRect = box(0, 800);
+screen.set({ tour: { step: 1, count: 1, text: "x", target: "archive.sources" } });
+console.log(JSON.stringify({ y: props["--wb-scr-25-y"], h: props["--wb-scr-25-h"] }));
+"""
+
+
+@needs_node
+def test_a_section_past_its_scroll_boxs_foot_is_lit_only_as_far_as_the_box_shows(tmp_path):
+    out = node(tmp_path, CLIP)
+    assert out == {"y": "300px", "h": "300px"}, "the lit box ends where the drawer's scrolling body ends (300 to 600), not where the section does"

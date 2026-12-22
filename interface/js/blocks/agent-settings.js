@@ -130,7 +130,10 @@ export function autonomySection(auto, handlers) {
       if (auto.peer) parts.push(kv([["Peer review of proven runs", auto.peer.on ? "on" : "off"]]), commandBlock(auto.peer.command, handlers.onCopy));
     } else parts.push(muted(auto.estimateNote || "no estimate yet"));
   }
-  parts.push(reading(chainsSentence(auto.holders, auto.project)), linkRow("Open the holders table", handlers.href("holders", auto.project)));
+  // the tour lights this sentence by its hook (a step that talks about it)
+  const sentence = reading(chainsSentence(auto.holders, auto.project));
+  sentence.setAttribute("data-tour", "chains-sentence");
+  parts.push(sentence, linkRow("Open the holders table", handlers.href("holders", auto.project)));
   return section("Autonomous work", parts);
 }
 

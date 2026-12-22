@@ -1001,6 +1001,7 @@
 .wb-blk-tour-bubble.is-above { bottom: calc(100% + 22px); left: 0; }
 .wb-blk-tour-bubble.is-left { right: calc(100% + 22px); top: 8px; }
 .wb-blk-tour-target > .wb-blk-tour-bubble.is-below { top: calc(100% + 22px); }
+.wb-blk-tour-target > .wb-blk-tour-bubble.is-right { left: calc(100% + 22px); }
 .wb-blk-tour-bubble.is-below.is-end { left: auto; right: -14px; }
 .wb-blk-tour-bubble::before { content: ""; position: absolute; width: 10px; height: 10px; box-sizing: border-box; background-color: var(--wb-raised); border-left: 1px solid var(--pui-border); border-top: 1px solid var(--pui-border); }
 .wb-blk-tour-bubble.is-alone::before { display: none; }

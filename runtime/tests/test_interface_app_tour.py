@@ -124,7 +124,7 @@ console.log(JSON.stringify({
         "without the write permission the sources tour has 2 steps and Finish is on the second"
     assert out["allowed"] == [["world.archive", None], ["archive.sources", None], ["archive.new", None]]
     assert out["noAgent"] is None, "the profiles tour with no agent does not start"
-    assert out["chains"] == [["drawer.autonomy", None], ["control.holders", None]], "the agent-chains tour drops its senders step with no platform"
+    assert out["chains"] == [["drawer.chains", None], ["control.holders", None]], "the agent-chains tour drops its senders step with no platform"
     assert out["delegations"] == [["world.figure", "list.card"]], "the delegations tour with no agent keeps its first step only"
     assert out["bare"] == [["world.marker", None], ["list.card", None]] and out["areas"] == [["list.card", None], ["world.marker", None]], \
         "the page knows no area has an agent: the markers are lit at once"
@@ -348,6 +348,32 @@ console.log(JSON.stringify({ second, still, one, two, again: words() }));
     assert out["still"] == "The inbox.", "Back never goes before the first step shown"
     assert out["one"]["back"] is True and out["two"] == {"text": "The inbox.", "back": False}
     assert out["again"] == "The inbox.", "Back onto a step that is gone returns to the step it came from"
+
+
+@needs_node
+def test_next_moves_on_after_a_back_that_bounced_off_a_missing_step(tmp_path):
+    out = node(tmp_path, run(r"""
+const steps = [{ text: "The reception.", target: "world.reception" }, { text: "The inbox.", target: "top.inbox" }, { text: "The project.", target: "top.project" }];
+draw(over);
+const room = put(mk("div", { "data-room": "reception" }));
+tourPart.startTour({ part: "project", steps });
+route(`#/p/${PID}`);
+frames(0);
+btn("Next").click();
+frames(0);
+const two = words();
+room.remove();
+btn("Back").click();
+frames(100); frames(1600); frames(16); frames(16);
+const bounced = { text: words(), count: count() };
+btn("Next").click();
+frames(16); frames(16);
+const afterNext = { text: words(), count: count() };
+console.log(JSON.stringify({ two, bounced, afterNext, layers: parts.tour.layers() }));
+""", clock=True))
+    assert out["two"] == "The inbox."
+    assert out["bounced"] == {"text": "The inbox.", "count": "2 of 3"}, "Back onto a step that is gone returns to the step it came from"
+    assert out["afterNext"] == {"text": "The project.", "count": "3 of 3"}, "and Next is not stuck: the step the tour came back to is reported shown again"
 
 
 @needs_node

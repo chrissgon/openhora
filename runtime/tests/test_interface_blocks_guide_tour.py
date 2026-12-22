@@ -63,6 +63,7 @@ def test_the_spotlight_the_bubble_and_the_part_follow_the_boards():
     assert bubble["z-index"] == "7" and bubble["width"] == "340px" and bubble["position"] == "absolute"
     assert rule(".wb-blk-tour-bubble.is-phone") == declarations("width: 358px;")
     assert rule(".wb-blk-tour-bubble.is-right")["left"] == "calc(100% + 18px)"
+    assert rule(".wb-blk-tour-target > .wb-blk-tour-bubble.is-right") == declarations("left: calc(100% + 22px);"), "the tail gap is 22 px on every side"
     assert rule(".wb-blk-tour-bubble.is-below")["top"] == "calc(100% + 18px)"
     assert rule(".wb-blk-tour-target > .wb-blk-tour-bubble.is-below") == declarations("top: calc(100% + 22px);")
     assert rule(".wb-blk-tour-bubble.is-below.is-end") == declarations("left: auto; right: -14px;")
@@ -320,9 +321,13 @@ t.parts.next.click(); t.parts.back.click(); t.parts.close.click();
 let stopped = false;
 t.el.listeners.keydown.forEach((fn) => fn({ key: "Escape", preventDefault() {}, stopPropagation() { stopped = true; } }));
 t.el.listeners.keydown.forEach((fn) => fn({ key: "Enter", preventDefault() {}, stopPropagation() {} }));
+t.set({ step: 2, count: 5, text: "Above.", side: "above", back: false });
+const above = view();
+t.set({ step: 1, count: 5, text: "Left.", side: "left", back: true });
+const left = view();
 const button = document.createElement("button");
 const lit = spotlight(button);
-console.log(JSON.stringify({ first, second, last, focus, calls, stopped, props: t.el.style.props,
+console.log(JSON.stringify({ first, second, last, above, left, focus, calls, stopped, props: t.el.style.props,
   lit: [lit.attrs.class, lit.children[0] === button, lit.children[1].attrs.class, lit.children[1].attrs["aria-hidden"]] }));
 """
 
@@ -340,6 +345,8 @@ def test_the_bubble_counts_the_steps_and_escape_ends_only_the_tour(tmp_path):
     assert o["props"] == {}, "the block writes no position: the screen places the bubble"
     assert o["focus"] is True, "a step that opens puts the focus on its text"
     assert o["last"]["next"] == "Finish" and o["last"]["count"] == "5 of 5" and o["last"]["cls"].endswith("is-alone")
+    assert o["above"]["cls"] == "wb-blk pui-card wb-blk-tour-bubble is-above" and o["above"]["back"] is True, "`back: false` disables Back on any step"
+    assert o["left"]["cls"] == "wb-blk pui-card wb-blk-tour-bubble is-left" and o["left"]["back"] is False, "`back: true` enables it on the first"
     assert o["calls"] == ["back", "next", "finish", "back", "close", "close"]
     assert o["stopped"] is True, "Escape ends the tour before any drawer under it"
     assert o["lit"] == ["wb-blk wb-blk-tour-target", True, "wb-blk-tour-ring", "true"]

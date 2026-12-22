@@ -19,7 +19,7 @@ import { createDesktopFrame, createPhoneFrame, backdropOf } from "./frame.js";
  * The names a step may light, each found by its finder in `TARGETS`.
  * @typedef {"top.inbox" | "top.project" | "list.card" | "world.reception" | "world.area" | "world.figure" | "world.archive" | "world.control" | "world.marker"
  *   | "channel.details" | "channel.senders" | "archive.sources" | "archive.new" | "control.classes" | "control.phones" | "control.pair" | "control.holders"
- *   | "drawer.tab-profile" | "drawer.profile" | "drawer.tab-settings" | "drawer.autonomy"} TargetName
+ *   | "drawer.tab-profile" | "drawer.profile" | "drawer.tab-settings" | "drawer.autonomy" | "drawer.chains"} TargetName
  */
 
 /**
@@ -78,7 +78,7 @@ const SETTLED = 10;
 // --- the targets -------------------------------------------------------------------------------------------------------------------------------------
 
 /** @param {any} node @returns {any} */
-const up = (node) => node.parentElement || node.parent || null;
+const up = (node) => node.parentElement || null;
 /** @param {Element | null | undefined} root @param {string} selector @returns {HTMLElement[]} */
 const within = (root, selector) => (root ? /** @type {HTMLElement[]} */ (Array.from(root.querySelectorAll(selector))) : []);
 /** @param {HTMLElement} node */
@@ -150,6 +150,7 @@ export const TARGETS = Object.freeze(/** @type {Record<TargetName, (scope: Scope
   "drawer.tab-settings": drawerTab("Settings"),
   "drawer.profile": sectionOf("Profile"),
   "drawer.autonomy": sectionOf("Autonomous work"),
+  "drawer.chains": (scope) => found(scope, pick(scope, scope.panel, "[data-tour]", (n) => attr(n, "data-tour") === "chains-sentence")),
 }));
 
 /**
@@ -278,12 +279,12 @@ export function createScreen({ layout = "desk", backdrop, handlers = {}, agentLo
   const el = frame.el;
   /** the step the caller wants shown, and the one the layer shows now (they differ while the new element is not yet shown) @type {TourStep | null} */
   let wanted = null;
-  /** @type {TourStep | null} */
-  let drawn = null;
   let running = false;
   let reportedFound = false;
   let reportedMissing = false;
   let scrolled = false;
+  /** a step set that has not been shown yet: the first measure that shows it reports it, whether or not its bubble's words changed */
+  let fresh = false;
   /** the frames' clock: the id of the pending frame, the timestamps of the step's first frame and its deadline, the frames the box has stood still */
   let pending = 0;
   /** @type {number | null} */
@@ -312,12 +313,32 @@ export function createScreen({ layout = "desk", backdrop, handlers = {}, agentLo
     return { left: r.left, top: r.top, scale, w: width / scale, h: (r.bottom - r.top) / scale };
   }
 
-  /** An element's box in the layer's pixels; its descendants' too when `union` (the inbox's count badge hangs outside the button). @param {HTMLElement} node @param {boolean} [union] */
-  function boxIn(node, union = false) {
+  /** The visible part of an element of the panel: its rect cut to the nearest scrolling ancestor's, up to the panel. @param {HTMLElement} node @param {Scope} scope */
+  function visibleRect(node, scope) {
+    const r = rectOf(node);
+    if (!r) return null;
+    let { left, top, right, bottom } = r;
+    const g = /** @type {any} */ (globalThis);
+    if (scope.panel && scope.panel.contains(node) && typeof g.getComputedStyle === "function") {
+      for (let a = up(node); a; a = up(a)) {
+        const overflow = g.getComputedStyle(a).overflowY;
+        if (overflow === "auto" || overflow === "scroll") {
+          const b = rectOf(a);
+          if (b) { left = Math.max(left, b.left); top = Math.max(top, b.top); right = Math.min(right, b.right); bottom = Math.min(bottom, b.bottom); }
+          break;
+        }
+        if (a === scope.panel) break;
+      }
+    }
+    return { left, top, right: Math.max(left, right), bottom: Math.max(top, bottom) };
+  }
+
+  /** An element's box in the layer's pixels; its descendants' too when `union` (the inbox's count badge hangs outside the button); cut to `clip` when given. @param {HTMLElement} node @param {boolean} [union] @param {{ left: number, top: number, right: number, bottom: number } | null} [clip] */
+  function boxIn(node, union = false, clip = null) {
     const L = layerBox();
     const r = rectOf(node);
     if (!L || !r) return null;
-    let { left, top, right, bottom } = r;
+    let { left, top, right, bottom } = clip || r;
     if (union) {
       for (const d of Array.from(node.querySelectorAll("*"))) {
         const b = rectOf(d);
@@ -360,7 +381,7 @@ export function createScreen({ layout = "desk", backdrop, handlers = {}, agentLo
     let box = null;
     if (target) {
       if (!scrolled && !target.world) { scrolled = true; scrollIn(target.el, scope); }
-      box = boxIn(target.el, target.union);
+      box = boxIn(target.el, target.union, target.world ? null : visibleRect(target.el, scope));
     }
     const L = layerBox();
     const measurable = Boolean(L && box);
@@ -376,8 +397,8 @@ export function createScreen({ layout = "desk", backdrop, handlers = {}, agentLo
       if (o) obstacles.push(o);
     }
     const put = placement({ box: box || { x: 0, y: 0, w: 0, h: 0 }, area, desk: !phone, bubbleH: tour.el.offsetHeight || 0, obstacles });
-    const opened = !drawn || drawn.step !== step.step || drawn.text !== step.text || drawn.target !== step.target;
-    drawn = step;
+    const opened = fresh;
+    fresh = false;
     spot.hidden = false;
     const set = (/** @type {string} */ name, /** @type {number} */ px) => spot.style.setProperty(`--wb-scr-25-${name}`, `${Math.round(px * 100) / 100}px`);
     set("x", put.hole.x); set("y", put.hole.y); set("w", put.hole.w); set("h", put.hole.h);
@@ -450,7 +471,7 @@ export function createScreen({ layout = "desk", backdrop, handlers = {}, agentLo
     layer.remove();
     spot.hidden = true;
     wanted = null;
-    drawn = null;
+    fresh = false;
     drawnBubble = "";
   }
 
@@ -477,6 +498,7 @@ export function createScreen({ layout = "desk", backdrop, handlers = {}, agentLo
     const same = wanted && wanted.step === step.step && wanted.text === step.text && wanted.target === step.target && wanted.back === step.back;
     wanted = step;
     if (!same) {
+      fresh = true;
       reportedFound = false;
       reportedMissing = false;
       scrolled = false;
