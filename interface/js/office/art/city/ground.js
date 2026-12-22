@@ -3,13 +3,20 @@
 // the buildings stand on (the lawn, the street with its pavements and dashes, the trees, hedges, lamps, pines and beds), painted once into a PixelBuf with
 // the office's own outdoor kit, following the recipe of the building's outside (decor/scenes.js `outsideWith`). New procedural code written for the interface.
 import * as O from '../decor/outdoor.js';
-import { HEDGE, SHADOW, flowerBed, grain, hedge, lamp, make, pavement, pine, roundTree } from '../decor/kit.js';
+import { HEDGE, SHADOW, entranceSign, flowerBed, grain, hedge, lamp, make, pavement, pine, roundTree } from '../decor/kit.js';
 import { ramp } from '../core/color.js';
 import { hash32, mulberry32 } from '../core/rng.js';
-import { facadeHeight } from './facade.js';
+import { PixelBuf } from '../core/pixbuf.js';
+import { BUILDING, facadeHeight } from './facade.js';
+import { dressOfId } from './dresses.js';
+import { spriteMip } from './mip.js';
+import { cellOps, fountainPicture, gardenPicture, planterPicture, plazaOps, RING, STREET_W } from './plaza.js';
+import { floorMean, paintOps } from './surface.js';
+import * as S from './street.js';
+import { sizeOf, SMALL } from '../../city/sizes.js';
+import { CELL, LOT, cellGate, cellKind, cellSeed } from '../../city/plan.js';
 
 /** @typedef {import('../decor/scenes.js').OutsideArt} OutsideArt */
-/** @typedef {import('../core/pixbuf.js').PixelBuf} PixelBuf */
 /** @typedef {{ x: number, y: number, w: number, h: number }} Box */
 /** @typedef {import('./dresses.js').CityDress} CityDress */
 /**
@@ -255,4 +262,276 @@ export function paintGround(layout, count, art, cityDress) {
     });
     for (const l of geo.lamps) b.draw((art.lamp && art.lamp()) || lamp(), l.x, l.y);
   });
+}
+
+// ------------------------------------------------------------------ the world's ground (CITY-WORLD, 3.7)
+
+/** @typedef {import('../../city/plan.js').CityPlan} CityPlan */
+/** @typedef {import('../../city/plan.js').DecorItem} DecorItem */
+/** @typedef {import('./surface.js').Op} Op */
+/** The painters of the world's ground are given the dress as a calendar id (a string or null, which a Worker job can carry) and resolve its art and its city dress here. */
+
+/** A ground tile is this many world px on a side (tile (tx, ty) covers `[tx * 512, (tx + 1) * 512)` and the same in y). */
+export const TILE_PX = 512;
+/** A garden cell's gate, in the cell: the opening is the cell's door tiles 6 and 7. */
+const GATE = Object.freeze({ dx: 96, w: 32 });
+/** The cell of a sidewalk's world grid the dress's confetti is seeded by, in px. */
+const CONFETTI_CELL = 16;
+
+/** The outside art of a dress id, or null. @param {string | null | undefined} id @returns {OutsideArt | null} */
+const artOfId = (id) => {
+  const art = dressOfId(id).art;
+  return (art && art.outside) || null;
+};
+
+/**
+ * The word of the dress that the ground's pieces take (their crown, needles and hedge colours), from the outside art.
+ * @param {OutsideArt | null} art
+ * @returns {'plain' | 'snow' | 'autumn' | 'halloween' | 'spring'}
+ */
+function wordOf(art) {
+  if (!art) return 'plain';
+  if (art.snowBanks) return 'snow';
+  if (art.leavesUnderTrees) return 'autumn';
+  if (art.last) return 'halloween';
+  if (art.lawn === 'flowers') return 'spring';
+  return 'plain';
+}
+
+/** The lawn's dress word for `O.paintLawn`. @param {OutsideArt | null} art @returns {'plain' | 'snow' | 'flowers' | 'summer' | 'leaves'} */
+const lawnOf = (art) => /** @type {any} */ ((art && art.lawn) || 'plain');
+
+const CROWNS = /** @type {const} */ (['orange', 'red', 'ochre', 'brown']);
+const AUTUMN_HEDGES = /** @type {const} */ (['olive', 'rust', 'ochre', 'olive']);
+
+/**
+ * The picture of one decor item at mip 1, drawn to its row of `sizes.js` (an item whose kind or variant has no row has no picture: null). A kit piece the table keeps
+ * (the bed, the sign, the bush, the rock, the tuft, the dress's items) is the kit's own; the street pieces are `street.js`'s, drawn new. The same piece is made
+ * once for a `cache` that the caller owns for one painting.
+ * @param {string} kind @param {string | null} variant @param {OutsideArt | null} art @param {number} seed @param {Map<string, PixelBuf>} [cache]
+ * @returns {PixelBuf | null}
+ */
+export function decorPiece(kind, variant, art, seed, cache) {
+  if (!sizeOf(kind, variant)) return null;
+  const word = wordOf(art);
+  /** @type {string} */
+  let key = `${kind}|${variant}`;
+  /** @type {() => PixelBuf} */
+  let make1;
+  switch (kind) {
+    case 'lamp': make1 = () => (variant === 'christmas' ? S.christmasLamp() : variant === 'halloween' ? S.halloweenLamp() : S.lamp()); break;
+    case 'tree': {
+      const tw = word === 'snow' ? (seed % 3 === 0 ? 'lights' : 'snow') : word === 'autumn' ? CROWNS[seed % 4] : word === 'halloween' ? (seed % 5 === 2 ? 'cobweb' : 'plain') : word === 'spring' ? 'blossoms' : 'plain';
+      key += `|${tw}`;
+      make1 = () => S.tree(tw);
+      break;
+    }
+    case 'pine': {
+      const pw = word === 'snow' ? 'snow' : word === 'autumn' ? 'olive' : 'plain';
+      key += `|${pw}`;
+      make1 = () => S.pine(pw);
+      break;
+    }
+    case 'hedge': {
+      const hw = word === 'snow' ? 'snow' : word === 'autumn' ? AUTUMN_HEDGES[seed % 4] : word === 'halloween' && seed % 3 === 0 ? 'cobweb' : 'plain';
+      key += `|${hw}`;
+      make1 = () => S.hedge(hw);
+      break;
+    }
+    case 'bench': make1 = () => S.bench(); break;
+    case 'flowers': make1 = () => flowerBed(Boolean(art && art.autumnBeds)); break;
+    case 'sign': make1 = () => (variant === 'christmas' ? O.signWithWreath() : entranceSign()); break;
+    case 'bush': make1 = () => bush(); break;
+    case 'rock': make1 = () => rock(); break;
+    case 'tuft': key += `|${seed % 4}`; make1 = () => tuft(TUFT_COLOURS[seed % 4]); break;
+    case 'parasol': key += `|${seed % 3}`; make1 = () => S.parasol(seed % 3); break;
+    case 'planter': key += `|${seed % 5}`; make1 = () => planterPicture(seed % 5); break;
+    case 'fountain': make1 = () => fountainPicture(); break;
+    case 'snowman': make1 = () => O.snowman(); break;
+    case 'pumpkin': make1 = () => O.pumpkin(); break;
+    case 'path': make1 = () => S.path(); break;
+    case 'patio': make1 = () => S.patio(); break;
+    case 'lantern': make1 = () => O.pathLantern(); break;
+    case 'sunflower': make1 = () => O.sunflower(); break;
+    case 'bonfire': make1 = () => O.bonfire(0); break;
+    case 'towel': make1 = () => O.beachTowel(); break;
+    case 'patioLine': make1 = () => O.patioLine(252); break;
+    default: return null;
+  }
+  const kept = cache && cache.get(key);
+  if (kept) return kept;
+  const made = make1();
+  if (cache) cache.set(key, made);
+  return made;
+}
+
+/** @typedef {{ x: number, y: number, w: number, h: number }} WRect */
+/** @param {WRect} a @param {WRect} b */
+const meets = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+
+/**
+ * The confetti of a dress on the sidewalk ring of a block: one op for each 16 px world cell of the ring that holds a piece, chosen by the dress's own function of the
+ * cell (so the tiles and the mips agree across their seams), and only the cells that meet the window.
+ * @param {NonNullable<CityDress['confetti']>} pick @param {{ x: number, y: number, w: number, h: number }} blk @param {WRect} win
+ * @returns {Op[]}
+ */
+function confettiOps(pick, blk, win) {
+  /** @type {Op[]} */
+  const ops = [];
+  const C = CONFETTI_CELL;
+  const x0 = Math.max(blk.x - RING, win.x);
+  const y0 = Math.max(blk.y - RING, win.y);
+  const x1 = Math.min(blk.x + blk.w + RING, win.x + win.w);
+  const y1 = Math.min(blk.y + blk.h + RING, win.y + win.h);
+  for (let cy = Math.floor(y0 / C); cy * C < y1; cy++) {
+    for (let cx = Math.floor(x0 / C); cx * C < x1; cx++) {
+      const inside = cx * C >= blk.x && (cx + 1) * C <= blk.x + blk.w && cy * C >= blk.y && (cy + 1) * C <= blk.y + blk.h;
+      if (inside || cx * C < blk.x - RING || (cx + 1) * C > blk.x + blk.w + RING || cy * C < blk.y - RING || (cy + 1) * C > blk.y + blk.h + RING) continue;
+      const p = pick(cx, cy);
+      if (p) ops.push({ t: 'rect', x: cx * C + p.dx, y: cy * C + p.dy, w: 2, h: 2, c: p.c });
+    }
+  }
+  return ops;
+}
+
+/**
+ * The operations and the garden cells of the plan that meet a window of the world: each block's cell (its streets, sidewalk ring and walled lawn with the gates), the
+ * plaza lot, and the garden cells' positions, kinds, gates and seeds.
+ * @param {CityPlan} plan @param {WRect} win @param {CityDress | null} city the dress's city decor, for its confetti on the sidewalks
+ * @returns {{ ops: Op[], gardens: { x: number, y: number, kind: import('./plaza.js').GardenKind, gate: import('./plaza.js').Gate, seed: number }[] }}
+ */
+function groundOf(plan, win, city) {
+  /** @type {Op[]} */
+  const ops = [];
+  /** @type {{ x: number, y: number, kind: import('./plaza.js').GardenKind, gate: import('./plaza.js').Gate, seed: number }[]} */
+  const gardens = [];
+  for (const blk of plan.blocks) {
+    const cell = { x: blk.x - RING, y: blk.y - RING, w: blk.w + 2 * RING + STREET_W, h: blk.h + 2 * RING + STREET_W };
+    if (!meets(cell, win)) continue;
+    const lots = plan.lots.filter((l) => l.b.x === blk.b.x && l.b.y === blk.b.y);
+    /** @type {{ n: [number, number][], s: [number, number][] }} */
+    const gaps = { n: [], s: [] };
+    for (const f of plan.buildings) if (f.b.x === blk.b.x && f.b.y === blk.b.y) gaps.s.push([f.x + BUILDING.doorX, f.x + BUILDING.doorX + BUILDING.doorW]);
+    for (const lot of lots) {
+      if (!lot.garden) continue;
+      for (let c = 0; c < CELL.cols * CELL.rows; c++) {
+        const gate = cellGate(c);
+        const x = lot.x + (c % CELL.cols) * CELL.w;
+        const y = lot.y + Math.floor(c / CELL.cols) * CELL.h;
+        if (gate) (gate === 'n' ? gaps.n : gaps.s).push([x + GATE.dx, x + GATE.dx + GATE.w]);
+        gardens.push({ x, y, kind: /** @type {import('./plaza.js').GardenKind} */ (cellKind(lot.seed, c)), gate: gate === 'n' ? 'north' : gate === 's' ? 'south' : false, seed: cellSeed(lot.seed, c) });
+      }
+    }
+    ops.push(...cellOps({ x: blk.x, y: blk.y, w: blk.w, h: blk.h }, { lots: lots.map((l) => ({ x: l.x, y: l.y, w: LOT.w, h: LOT.h })), gaps, seed: 77 + blk.b.x * 7 + blk.b.y * 13 }));
+    for (const lot of lots) if (lot.plaza) ops.push(...plazaOps({ x: lot.x, y: lot.y, w: LOT.w, h: LOT.h }));
+    if (city && city.confetti) ops.push(...confettiOps(city.confetti, blk, win));
+  }
+  return { ops, gardens: gardens.filter((g) => meets({ x: g.x, y: g.y, w: CELL.w, h: CELL.h }, win)) };
+}
+
+/**
+ * The decor items whose picture meets a window, by foot y (then x, then their order in the list).
+ * @param {readonly DecorItem[]} decor @param {WRect} win @param {(kind: string, variant: string | null) => boolean} [keep]
+ */
+function decorIn(decor, win, keep) {
+  const hits = [];
+  for (let i = 0; i < decor.length; i++) {
+    const it = decor[i];
+    const row = sizeOf(it.kind, it.variant);
+    if (!row || (keep && !keep(it.kind, it.variant))) continue;
+    if (meets({ x: it.x - row.ax, y: it.y - row.ay, w: row.w, h: row.h }, win)) hits.push({ it, row, i });
+  }
+  return hits.sort((a, b) => a.it.y - b.it.y || a.it.x - b.it.x || a.i - b.i);
+}
+
+/** The mean colour of each lawn word, kept (a deterministic string, no buffer). @type {Map<string, string>} */
+const lawnMeans = new Map();
+
+/**
+ * The mean colour of the lawn in a dress, for the low mips.
+ * @param {OutsideArt | null} art
+ * @returns {string}
+ */
+function lawnMean(art) {
+  const word = lawnOf(art);
+  const kept = lawnMeans.get(word);
+  if (kept) return kept;
+  const probe = new PixelBuf(512, 512);
+  O.paintLawn(probe, 0, 0, 512, 512, word);
+  let r = 0;
+  let g = 0;
+  let b = 0;
+  for (let i = 0; i < probe.data.length; i += 4) {
+    r += probe.data[i];
+    g += probe.data[i + 1];
+    b += probe.data[i + 2];
+  }
+  const n = probe.data.length / 4;
+  const mean = `rgba(${Math.round(r / n)},${Math.round(g / n)},${Math.round(b / n)},1)`;
+  lawnMeans.set(word, mean);
+  return mean;
+}
+
+/**
+ * A ground tile at 1:1: the lawn, the cells of every block that meets the tile (streets, sidewalk ring, walled lawn), the plaza, the garden cells (each with its own
+ * kind, seed and gate), and every decor item whose picture meets the tile, by foot y. It never paints a facade. Pure: no clock, no random.
+ * @param {{ tx: number, ty: number, plan: CityPlan, decor: readonly DecorItem[], dress?: string | null }} spec
+ * @returns {PixelBuf} 512 by 512
+ */
+export function paintGroundTile({ tx, ty, plan, decor, dress = null }) {
+  const art = artOfId(dress);
+  const city = dressOfId(dress).city;
+  const win = { x: tx * TILE_PX, y: ty * TILE_PX, w: TILE_PX, h: TILE_PX };
+  const b = new PixelBuf(TILE_PX, TILE_PX);
+  b.ox = -win.x;
+  b.oy = -win.y;
+  O.paintLawn(b, win.x, win.y, win.w, win.h, lawnOf(art));
+  b.ox = 0;
+  b.oy = 0;
+  const { ops, gardens } = groundOf(plan, win, city);
+  paintOps(b, ops, { x: win.x, y: win.y, s: 1 });
+  for (const g of gardens) b.draw(gardenPicture(g.kind, g.gate, g.seed), g.x - win.x, g.y - win.y);
+  /** @type {Map<string, PixelBuf>} */
+  const cache = new Map();
+  for (const { it, row } of decorIn(decor, win)) {
+    const piece = decorPiece(it.kind, it.variant, art, it.seed, cache);
+    if (piece) b.draw(piece, it.x - row.ax - win.x, it.y - row.ay - win.y);
+  }
+  return b;
+}
+
+/**
+ * A low tile: the ground of the world window `rect` (world px) at mip `m` (1/2, 1/4, 1/8 or 1/16), `ceil(w · m)` by `ceil(h · m)`, painted straight from the plan
+ * (never from 1:1 tiles). The lawn, the roads, the sidewalks and the walls are their flat colours (thin lines weighed by the part of a pixel they cover); each garden
+ * cell, the plaza's paving and the fountain are their 1:1 picture halved down to `m`; every decor sprite is its own mip, its foot rounded to the mip's pixel. The
+ * kinds in `SMALL` (tufts, rocks, flower beds) are left out at 1/16. It never paints a facade.
+ * @param {CityPlan} plan @param {readonly DecorItem[]} decor @param {string | null} dress a calendar id @param {number} m @param {WRect} rect
+ * @returns {PixelBuf}
+ */
+export function paintCityLow(plan, decor, dress, m, rect) {
+  const art = artOfId(dress);
+  const city = dressOfId(dress).city;
+  const w = Math.ceil(rect.w * m);
+  const h = Math.ceil(rect.h * m);
+  const b = new PixelBuf(w, h);
+  const view = { x: rect.x, y: rect.y, s: m };
+  paintOps(b, [{ t: 'rect', x: rect.x, y: rect.y, w: rect.w, h: rect.h, c: lawnMean(art) }], view);
+  const { ops, gardens } = groundOf(plan, rect, city);
+  paintOps(b, ops, view);
+  for (const g of gardens) b.draw(spriteMip(gardenPicture(g.kind, g.gate, g.seed), m), Math.round((g.x - rect.x) * m), Math.round((g.y - rect.y) * m));
+  /** @type {Map<string, PixelBuf>} */
+  const cache = new Map();
+  /** @type {Map<PixelBuf, PixelBuf>} */
+  const mips = new Map();
+  for (const { it, row } of decorIn(decor, rect, (kind) => !(m <= 1 / 16 && SMALL.has(kind)))) {
+    const full = decorPiece(it.kind, it.variant, art, it.seed, cache);
+    if (!full) continue;
+    let piece = mips.get(full);
+    if (!piece) {
+      piece = spriteMip(full, m);
+      mips.set(full, piece);
+    }
+    b.draw(piece, Math.round((it.x - row.ax - rect.x) * m), Math.round((it.y - row.ay - rect.y) * m));
+  }
+  return b;
 }

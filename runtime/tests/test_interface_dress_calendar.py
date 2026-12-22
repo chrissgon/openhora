@@ -317,6 +317,36 @@ def test_adding_a_festivity_is_its_art_and_one_row(tmp_path):
 
 # --- purity ---------------------------------------------------------------------------------------------------------------------------
 
+WORLD_FACADE_RUN = r"""
+import { paintBuildingFacade } from "@JS@/office/art/city/facade.js";
+import { DATES } from "@JS@/office/art/decor/scenes.js";
+const fnv = (px) => { let h = 0x811c9dc5; for (const v of px.data) { h ^= v; h = Math.imul(h, 0x01000193); } return h >>> 0; };
+const lum = (b, x0, y0, x1, y1) => { let s = 0, n = 0; for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) { const k = (y * b.w + x) * 4; s += b.data[k] * 0.3 + b.data[k + 1] * 0.59 + b.data[k + 2] * 0.11; n++; } return s / n; };
+const has = (b, x0, y0, x1, y1, hex) => { const [r, g, bl] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)); for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) { const k = (y * b.w + x) * 4; if (b.data[k] === r && b.data[k + 1] === g && b.data[k + 2] === bl) return true; } return false; };
+const out = { widths: {}, winter: null, halloween: null };
+for (const cols of [3, 5, 8, 13]) {
+  const plain = paintBuildingFacade({ w: cols * 256, seed: 4, floors: 1, lit: [] });
+  out.widths[cols] = DATES.map((d) => fnv(paintBuildingFacade({ w: cols * 256, seed: 4, floors: 1, lit: [], dress: d })) !== fnv(plain));
+  if (cols === 5) {
+    const w = (d) => paintBuildingFacade({ w: 1280, seed: 4, floors: 1, lit: [], dress: d });
+    out.winter = [lum(plain, 0, 0, 1280, 240), lum(w("winter"), 0, 0, 1280, 240), lum(w("christmas"), 0, 0, 1280, 240)];
+    out.halloween = [has(plain, 0, 0, 1280, 252, "#47344f"), has(w("halloween"), 0, 0, 1280, 252, "#47344f")];
+  }
+}
+console.log(JSON.stringify(out));
+"""
+
+
+@needs_node
+def test_the_dresses_hook_a_world_facade_of_any_width_and_snow_whitens_the_roof_deck(tmp_path):
+    out = run_node(tmp_path, WORLD_FACADE_RUN)
+    for cols, changed in out["widths"].items():
+        assert all(changed), (cols, changed)
+    plain, winter, christmas = out["winter"]
+    assert winter > plain + 20 and christmas > plain + 20, "a flat roof in snow is white"
+    assert out["halloween"] == [False, True], "the bats are on the deck, readable on its light membrane"
+
+
 def test_the_dress_modules_are_pure():
     files = sorted((INTERFACE / "js" / "office" / "dress").glob("*.js")) + [INTERFACE / "js" / "app" / "dress.js"]
     assert [f.name for f in files if f.parent.name == "dress" and f.parent.parent.name == "office"] == ["calendar.js"]

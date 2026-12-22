@@ -1,6 +1,6 @@
 // @ts-check
 // Ported from habblaud (the repository marmottajr/habblaud on GitHub), commit faa1a01, client/src/world/city/facade.ts. MIT License, Copyright (c) 2026 Márcio Junior. // validate: allow english-only -- the copyright holder's name
-// Changes: drawn at 108 by 15 + 14n + 24 art px instead of 192 by 26 + 11n + 30, every measure re-derived (ART-CITY fix1 section 1); one PixelBuf instead of a canvas and a glow canvas; the glow layer, the "+N" sign, the closed sign, the online and away state, the fire escape, the AC units on the wall, the bikes, the antenna, the back's roof sign and the pixel text are not ported; the wall is clipped to the facade; lit windows come from `lit` (0..8), not from agents; the theme moved to city/dresses.js; the style names translated; Habblaud's linear shade kept as the private `tone`, since color.js's shade shifts hue.
+// Changes: drawn at 108 by 15 + 14n + 24 art px instead of 192 by 26 + 11n + 30, every measure re-derived (ART-CITY fix1 section 1); one PixelBuf instead of a canvas and a glow canvas; the glow layer, the "+N" sign, the closed sign, the online and away state, the fire escape, the AC units on the wall, the bikes, the antenna, the back's roof sign and the pixel text are not ported; the wall is clipped to the facade; lit windows come from `lit` (0..8), not from agents; the theme moved to city/dresses.js; the style names translated; Habblaud's linear shade kept as the private `tone`, since color.js's shade shifts hue.; (CITY-WORLD, CW2a) generalised to a front elevation of any width over the interior's footprint: the 108 px coordinates are rewritten to the footprint's metrics (`paintBuildingFacade`), and it returns the mip `m`
 // MIT License
 //
 // Copyright (c) 2026 Márcio Junior // validate: allow english-only -- the copyright holder's name
@@ -28,9 +28,19 @@
 // is the same every time. `lit` (0 to 8 eighths) is the night hook: this package always paints day.
 import { make } from '../decor/kit.js';
 import { mulberry32 } from '../core/rng.js';
+import { PixelBuf } from '../core/pixbuf.js';
+import { spriteMip } from './mip.js';
+import { dressOfId } from './dresses.js';
 
-/** @typedef {import('../core/pixbuf.js').PixelBuf} PixelBuf */
-/** @typedef {{ side: 'front' | 'back', variant: number, style: number, drawn: number, height: number, litLevel: number, lit: number[] }} FacadeSpec */
+/**
+ * What a dress hook is given: the old facade's spec, and for a facade over a footprint (`paintBuildingFacade`) also its width `w` and its metrics `g`.
+ * @typedef {{ side: 'front' | 'back', variant: number, style: number, drawn: number, height: number, litLevel: number, lit: number[], w?: number, g?: FacadeMetrics }} FacadeSpec
+ */
+/**
+ * The rows of a facade over a footprint, in world px from its top: the roof deck `[0, cornice)`, the cornice `[cornice, cornice + CORNICE)`, the upper storeys
+ * (`storeys`, the top of each, from the lowest up) and the ground storey `[ground, 464)`; `doorX` is the door's left edge.
+ * @typedef {{ w: number, n: number, deck: number, cornice: number, storeys: number[], ground: number, doorX: number, doorY: number, bays: number }} FacadeMetrics
+ */
 /** @typedef {{ name: string, wall: [string, string, string, string], pattern: 'brick' | 'panel' | 'stucco' | 'glass' | 'stone', trim: [string, string], roof: [string, string], accent: [string, string], frame: string }} FacadeStyle */
 
 export const FACADE = Object.freeze({ w: 108, shadow: 4, roof: 15, floor: 14, ground: 24, maxFloors: 4, cols: 4, winX: 12, winPitch: 24, winW: 12, winH: 6 });
@@ -357,4 +367,283 @@ export function paintFacade(m, decor = null) {
     if (m.side === 'back') paintEntranceFromAbove(b, st, on);
     if (decor) decor(b, m);
   });
+}
+
+// ------------------------------------------------------------------ the facade over a footprint (CITY-WORLD, 3.6)
+
+/** The metrics of a facade over a footprint, in world px: the picture is always `w` by 464, the footprint's size (3.6). The height is the project's floors (decision A3 of 2026-12-22): `n = floors` storeys, 1 to 4, with the roof deck above. */
+export const BUILDING = Object.freeze({ h: 464, ground: 112, storey: 84, cornice: 16, bay: 64, winW: 28, winH: 40, doorW: 36, doorH: 40, doorX: 238, maxStoreys: 4 });
+/**
+ * The rows of a facade of `w` px and `floors` floors.
+ * @param {number} w @param {number} floors @param {number} [entranceX]
+ * @returns {FacadeMetrics}
+ */
+export function facadeMetrics(w, floors, entranceX = BUILDING.doorX) {
+  const n = drawnOf(floors);
+  const ground = BUILDING.h - BUILDING.ground;
+  const cornice = ground - n * BUILDING.storey - BUILDING.cornice;
+  const storeys = Array.from({ length: n }, (_, k) => ground - (k + 1) * BUILDING.storey);
+  return { w, n, deck: cornice, cornice, storeys, ground, doorX: entranceX, doorY: BUILDING.h - BUILDING.doorH, bays: Math.floor(w / BUILDING.bay) };
+}
+
+/**
+ * The bays that are lit at night for a building that is not ready: the first `min(bays, 2 * agents)` in the seeded window order (`windowOrder`), sorted. A bay lights
+ * its window on every storey.
+ * @param {number} seed @param {number} bays @param {number} agents
+ * @returns {number[]}
+ */
+export function litBaysOf(seed, bays, agents) {
+  const variant = (seed >>> 0) % FACADE_VARIANTS;
+  return windowOrder(variant, bays).slice(0, Math.max(0, Math.min(bays, 2 * Math.floor(agents)))).sort((a, b) => a - b);
+}
+
+/** Whether the style's wall is dark enough that its windows need a light surround. @param {FacadeStyle} st */
+const darkWall = (st) => lumOf(st.wall[1]) < 90;
+
+/** @param {string} c */
+function lumOf(c) {
+  const [r, g, b] = hexRgb(c);
+  return r * 0.3 + g * 0.59 + b * 0.11;
+}
+
+/**
+ * One 28 by 40 window of a bay: a frame, the glass (dark, or warm when lit) with a reflection, a mullion and a sill.
+ * @param {PixelBuf} b @param {FacadeStyle} st @param {number} x @param {number} y @param {boolean} lit @param {number} v
+ */
+function paintBayWindow(b, st, x, y, lit, v) {
+  const glass = st.pattern === 'glass';
+  if (!glass) {
+    // a dark wall gets a light surround, so that the window rows read at the low mips
+    b.rect(x - 2, y - 2, BUILDING.winW + 4, BUILDING.winH + 4, darkWall(st) ? st.trim[0] : st.frame);
+    b.rect(x - 3, y + BUILDING.winH + 2, BUILDING.winW + 6, 3, st.trim[1]);
+    b.rect(x - 3, y + BUILDING.winH + 4, BUILDING.winW + 6, 1, tone(st.trim[0], -0.2));
+  }
+  if (lit) {
+    b.rect(x, y, BUILDING.winW, BUILDING.winH, WARM[2]);
+    b.rect(x, y, BUILDING.winW, 2, WARM[3]);
+    b.rect(x, y + BUILDING.winH - 3, BUILDING.winW, 3, WARM[1]);
+    b.rect(x + 3 + (v % 4) * 2, y + 22, 8, 2, '#5fb8f0');
+  } else {
+    b.rect(x, y, BUILDING.winW, BUILDING.winH, GLASS[1]);
+    b.rect(x, y, BUILDING.winW, 3, GLASS[0]);
+    b.rect(x, y + BUILDING.winH - 3, BUILDING.winW, 3, GLASS[2]);
+    b.rect(x + 3 + (v % 3) * 3, y + 5, 2, 18, GLASS[3]);
+    b.rect(x + 7 + (v % 3) * 3, y + 5, 1, 12, GLASS[3]);
+    if (v === 4) b.rect(x + 3, y, BUILDING.winW - 6, 14, '#c9cfd9');
+  }
+  b.rect(x + BUILDING.winW / 2 - 1, y, 2, BUILDING.winH, glass ? st.frame : tone(st.frame, 0.1));
+  b.rect(x, y + 15, BUILDING.winW, 2, glass ? st.frame : tone(st.frame, 0.1));
+}
+
+/**
+ * The ground storey of a front: the trim band with the sign over the door, a shop window with an awning in every bay that is clear of the door, the door (36 by 40, at
+ * `g.doorX`, on the bottom row), its step and two plant pots.
+ * @param {PixelBuf} b @param {FacadeStyle} st @param {FacadeMetrics} g @param {ReadonlySet<number>} lit
+ */
+function paintGroundStorey(b, st, g, lit) {
+  const y0 = g.ground;
+  const w = g.w;
+  const on = lit.size > 0;
+  b.rect(0, y0, w, BUILDING.ground, st.trim[0]);
+  b.rect(0, y0, w, 2, st.trim[1]);
+  b.rect(0, y0 + 2, w, 2, tone(st.trim[0], -0.2));
+  // the sign over the door: no text, the label names the building
+  b.rect(g.doorX - 22, y0 + 8, 80, 18, OUTLINE);
+  b.rect(g.doorX - 20, y0 + 10, 76, 14, st.accent[0]);
+  b.rect(g.doorX - 20, y0 + 10, 76, 3, st.accent[1]);
+  for (let bay = 0; bay < g.bays; bay++) {
+    const x = bay * BUILDING.bay + 6;
+    if (x + 52 > g.doorX - 14 && x < g.doorX + BUILDING.doorW + 14) continue;
+    const vy = y0 + 44;
+    b.rect(x - 2, vy - 2, 56, 52, OUTLINE);
+    if (lit.has(bay)) {
+      b.rect(x, vy, 52, 48, WARM[2]);
+      b.rect(x, vy, 52, 3, WARM[3]);
+      b.rect(x, vy + 45, 52, 3, WARM[1]);
+    } else {
+      b.rect(x, vy, 52, 48, GLASS[1]);
+      b.rect(x, vy, 52, 3, GLASS[0]);
+      for (let xx = x + 8; xx < x + 52; xx += 26) b.rect(xx, vy + 4, 2, 40, GLASS[2]);
+    }
+    b.rect(x + 25, vy, 2, 48, st.frame === '#e8eef4' ? '#cdd8e2' : OUTLINE);
+    b.rect(x - 2, vy - 14, 56, 11, st.accent[0]);
+    for (let xx = x; xx < x + 52; xx += 8) b.rect(xx, vy - 14, 4, 11, st.accent[1]);
+    b.rect(x - 3, vy + 50, 58, 2, '#c9cdd3');
+  }
+  // the door, two leaves in an outline, with its step
+  b.rect(g.doorX, g.doorY, BUILDING.doorW, BUILDING.doorH, OUTLINE);
+  for (const dx of [2, 19]) {
+    b.rect(g.doorX + dx, g.doorY + 3, 15, BUILDING.doorH - 3, on ? '#f6dd9a' : GLASS[1]);
+    b.rect(g.doorX + dx, g.doorY + 3, 15, 2, on ? WARM[3] : GLASS[0]);
+    b.rect(g.doorX + dx + 2, g.doorY + 7, 2, BUILDING.doorH - 12, on ? '#fff6dc' : GLASS[3]);
+  }
+  b.rect(g.doorX + 16, g.doorY + 20, 1, 6, '#c9cfd9');
+  b.rect(g.doorX + 19, g.doorY + 20, 1, 6, '#c9cfd9');
+  b.rect(g.doorX - 4, BUILDING.h - 3, BUILDING.doorW + 8, 3, '#c9cdd3');
+  b.rect(0, BUILDING.h - 2, w, 2, tone(st.trim[0], -0.25));
+  for (const x of [g.doorX - 22, g.doorX + BUILDING.doorW + 14]) {
+    b.rect(x, BUILDING.h - 14, 8, 8, '#c97a4a');
+    b.rect(x - 2, BUILDING.h - 24, 12, 10, '#3f8550');
+    b.rect(x, BUILDING.h - 26, 8, 2, '#5aa45d');
+  }
+}
+
+/**
+ * The cornice seen from the front: the roof edge's light, the trim band, its dentils and the shadow it casts on the top storey (three rows of the wall below it).
+ * @param {PixelBuf} b @param {FacadeStyle} st @param {number} y @param {number} w
+ */
+function paintCornice(b, st, y, w) {
+  b.rect(0, y, w, 2, st.trim[1]);
+  b.rect(0, y + 2, w, 11, st.trim[0]);
+  for (let x = 4; x < w - 4; x += 8) b.rect(x, y + 10, 4, 3, tone(st.trim[0], -0.15));
+  b.rect(0, y + 13, w, 1, tone(st.trim[0], -0.3));
+  b.rect(0, y + 14, w, 2, tone(st.trim[0], -0.45));
+  b.rect(0, y + 16, w, 3, 'rgba(28,36,52,0.35)');
+}
+
+/** Mixes two hex colours, `t` of the second. @param {string} a @param {string} b @param {number} t */
+function mixHex(a, b, t) {
+  const [r1, g1, b1] = hexRgb(a);
+  const [r2, g2, b2] = hexRgb(b);
+  return toHex(r1 + (r2 - r1) * t, g1 + (g2 - g1) * t, b1 + (b2 - b1) * t);
+}
+
+/** The rows of a roof deck's parapet (the wall that faces the viewer) and of its shadow on the membrane. */
+const PARAPET = 8;
+const PARAPET_SHADOW = 4;
+
+/**
+ * A rooftop unit in the street pieces' three quarter view: a lighter top face, a darker front face and a one pixel outline.
+ * @param {PixelBuf} b @param {number} x @param {number} y @param {number} w @param {number} h @param {number} front the rows of the front face @param {string} top
+ */
+function roofBox(b, x, y, w, h, front, top) {
+  b.rect(x, y, w, h, OUTLINE);
+  b.rect(x + 1, y + 1, w - 2, h - front - 1, top);
+  b.rect(x + 1, y + 1, w - 2, 2, tone(top, 0.3));
+  b.rect(x + 1, y + h - front, w - 2, front - 1, tone(top, -0.28));
+  b.rect(x + 1, y + h - front, w - 2, 1, tone(top, -0.1));
+}
+
+/**
+ * The units of a roof deck. `kind` 0 is an air-conditioning box with a fan, 1 the stair bulkhead with its door, 2 a water tank, 3 a row of skylights.
+ * @param {PixelBuf} b @param {FacadeStyle} st @param {number} kind @param {number} x @param {number} y the unit's top left
+ */
+function roofUnit(b, st, kind, x, y) {
+  if (kind === 0) {
+    roofBox(b, x, y, 48, 32, 12, '#b9c3cf');
+    b.ellipse(x + 24, y + 11, 11, 7, '#6f7a88');
+    b.ellipse(x + 24, y + 11, 8, 5, '#3f4857');
+    b.rect(x + 23, y + 8, 2, 6, '#9aa4b2');
+    for (let i = 0; i < 4; i++) b.rect(x + 6 + i * 10, y + 22, 6, 6, tone('#b9c3cf', -0.42));
+  } else if (kind === 1) {
+    roofBox(b, x, y, 40, 52, 38, mixHex(st.trim[0], '#d8d4cc', 0.5));
+    b.rect(x + 10, y + 52 - 37, 20, 36, OUTLINE);
+    b.rect(x + 12, y + 52 - 35, 16, 34, '#5a6270');
+    b.rect(x + 12, y + 52 - 35, 16, 2, '#7d8696');
+    b.rect(x + 25, y + 52 - 18, 2, 3, '#e6c15a');
+  } else if (kind === 2) {
+    b.rect(x + 4, y + 26, 2, 14, OUTLINE);
+    b.rect(x + 26, y + 26, 2, 14, OUTLINE);
+    b.rect(x, y + 8, 32, 22, OUTLINE);
+    b.rect(x + 1, y + 9, 30, 20, '#9a6b46');
+    b.rect(x + 1, y + 9, 8, 20, '#b98457');
+    for (const yy of [14, 22]) b.rect(x + 1, y + yy, 30, 1, '#5b3c25');
+    b.ellipse(x + 16, y + 8, 16, 6, OUTLINE);
+    b.ellipse(x + 16, y + 8, 14, 4, '#c9966a');
+  } else {
+    for (let i = 0; i < 3; i++) {
+      const sx = x + i * 28;
+      roofBox(b, sx, y, 24, 16, 4, '#4f7ba6');
+      b.rect(sx + 3, y + 3, 18, 6, '#9cc6e4');
+      b.rect(sx + 11, y + 3, 2, 8, OUTLINE);
+    }
+  }
+}
+
+/** The width a unit of each kind takes, and its height. */
+const UNIT_SIZE = Object.freeze([[48, 32], [40, 52], [32, 40], [80, 16]]);
+
+/**
+ * The roof deck, the flat roof seen from above: a light membrane with roll seams and a three step shade, a raised edge on three sides, the parapet that faces
+ * the viewer with its shadow on the membrane, and seeded rooftop units at the figure's scale (one stair bulkhead with a door, air-conditioning boxes, a water
+ * tank, skylights): `max(2, round(w * deck / 24000))` of them.
+ * @param {PixelBuf} b @param {FacadeStyle} st @param {number} w @param {number} deck @param {() => number} rng
+ */
+function paintDeck(b, st, w, deck, rng) {
+  const base = mixHex(st.roof[1], '#c8c6bf', 0.55);
+  const lt = tone(base, 0.05);
+  const dk = tone(base, -0.07);
+  const seam = tone(base, -0.12);
+  const face = deck - PARAPET;
+  const mTop = 3;
+  const mBot = face - PARAPET_SHADOW;
+  // the raised edge, then the membrane in three steps from the back to the parapet
+  b.rect(0, 0, w, face, tone(base, 0.22));
+  b.rect(1, 1, w - 2, face - 1, tone(base, -0.18));
+  const third = Math.floor((mBot - mTop) / 3);
+  b.rect(3, mTop, w - 6, third, lt);
+  b.rect(3, mTop + third, w - 6, third, base);
+  b.rect(3, mTop + 2 * third, w - 6, mBot - mTop - 2 * third, dk);
+  for (let y = mTop + 16; y < mBot; y += 32) b.rect(3, y, w - 6, 1, seam);
+  b.rect(3, mBot, w - 6, PARAPET_SHADOW, 'rgba(28,36,52,0.25)');
+  // the speckles stay on the membrane (never on the parapet or the cornice below it), in its own two tones, one for each 120 px squared
+  for (let i = 0; i < ((w - 6) * (mBot - mTop)) / 120; i++) {
+    const x = 3 + Math.floor(rng() * (w - 7));
+    const y = mTop + Math.floor(rng() * (mBot - mTop - 1));
+    b.set(x, y, rng() < 0.5 ? lt : seam);
+  }
+  // the parapet: its coping, its face in the trim colour, and the line where it meets the cornice
+  b.rect(0, face, w, 1, st.trim[1]);
+  b.rect(0, face + 1, w, PARAPET - 1, st.trim[0]);
+  b.rect(0, face + PARAPET - 1, w, 1, tone(st.trim[0], -0.2));
+  // the units, in slots along the deck; the bulkhead takes the first
+  const count = Math.max(2, Math.round((w * deck) / 24000));
+  const slot = (w - 24) / count;
+  const pool = st.pattern === 'glass' || st.pattern === 'panel' ? [0, 0, 2, 3] : [0, 0, 2];
+  const bulk = Math.floor(rng() * count);
+  for (let k = 0; k < count; k++) {
+    const kind = k === bulk ? 1 : pool[Math.floor(rng() * pool.length)];
+    const [uw, uh] = UNIT_SIZE[kind];
+    const room = mBot - mTop - uh - 2;
+    if (room < 0 || slot < uw + 4) continue;
+    const x = 12 + Math.floor(k * slot + rng() * (slot - uw - 2));
+    const y = mTop + 2 + Math.floor(rng() * (room + 1));
+    roofUnit(b, st, kind, x, y);
+  }
+}
+
+/**
+ * The picture of a building's facade over its footprint, `w · m` by `464 · m`: painted at 1:1 and halved down to the mip `m` (CITY-WORLD, 3.6, R3-M4). The look
+ * follows the seed as `facadeSpec` does; the ground storey is 112 rows with the door at `entranceX`, then `n` storeys of 84 rows with a window in each 64 px bay, a
+ * cornice of 16 rows and the roof deck (the rows that are left); `lit` is the list of bays that are lit (every storey's window of the bay), and
+ * `dress` is a calendar id (not an object, so that a Worker job can carry it) whose city dress's facade hook is drawn last; `entranceX` is the door's left edge in
+ * local px of the picture (238 by default; the world's door is `footprint.x + 238`).
+ * @param {{ w: number, seed: number, floors: number, lit?: readonly number[], entranceX?: number, m?: number, dress?: string | null }} spec
+ * @returns {PixelBuf}
+ */
+export function paintBuildingFacade(spec) {
+  const w = spec.w;
+  const g = facadeMetrics(w, spec.floors, spec.entranceX ?? BUILDING.doorX);
+  const variant = (spec.seed >>> 0) % FACADE_VARIANTS;
+  const st = FACADE_STYLES[variant % FACADE_STYLES.length];
+  const lit = new Set(spec.lit || []);
+  const rng = mulberry32(((variant + 1) * 0x9e3779b1) >>> 0);
+  const full = new PixelBuf(w, BUILDING.h);
+  const top = g.cornice + BUILDING.cornice;
+  paintWall(full, st, 0, top, w, g.ground - top, rng);
+  full.rect(0, top, 4, g.ground - top, st.trim[0]);
+  full.rect(w - 4, top, 4, g.ground - top, st.trim[0]);
+  full.rect(0, top, 1, g.ground - top, st.trim[1]);
+  g.storeys.forEach((y, k) => {
+    full.rect(0, y + BUILDING.storey - 4, w, 1, tone(st.wall[0], -0.12));
+    full.rect(0, y + BUILDING.storey - 3, w, 3, st.pattern === 'glass' ? st.trim[0] : tone(st.wall[0], -0.06));
+    for (let bay = 0; bay < g.bays; bay++) paintBayWindow(full, st, bay * BUILDING.bay + 18, y + 20, lit.has(bay), (variant * 31 + bay + k * 5) % 7);
+  });
+  paintGroundStorey(full, st, g, lit);
+  paintCornice(full, st, g.cornice, w);
+  if (g.deck > 0) paintDeck(full, st, w, g.deck, rng);
+  const city = spec.dress ? dressOfId(spec.dress).city : null;
+  const decor = city && city.facade;
+  if (decor) decor(full, { side: 'front', variant, style: variant % FACADE_STYLES.length, drawn: g.n, height: BUILDING.h, litLevel: lit.size ? 8 : 0, lit: [...lit], w, g });
+  return spriteMip(full, spec.m ?? 1);
 }

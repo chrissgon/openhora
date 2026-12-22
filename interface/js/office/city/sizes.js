@@ -28,17 +28,18 @@ export const SIZES = Object.freeze({
   tree: row(64, 112),                 // kit.js roundTree() is 36 by 48 (1.3); 112 is 3.0
   pine: row(44, 120),                 // kit.js pine() is 28 by 48 (1.3); 120 is 3.2
   hedge: row(34, 24),                 // kit.js hedge() is 34 by 16 (0.43); 24 is the waist (0.65)
+  bench: row(48, 22, 24, 20),         // props.ts benchSprite() is 26 by 14 (0.38 of a figure high); 48 by 22 is 1.3 figures wide (decision of 2026-12-22)
+  parasol: row(32, 52, 16, 51),       // props.ts parasolSprite() is 32 by 34 (under a head); 52 puts the canopy above a person (decision of 2026-12-22)
   // pieces that keep the kit's size
-  bench: row(26, 14, 13, 12),         // props.ts benchSprite(): 26 by 14, foot (13, 12)
   flowers: row(30, 14),               // kit.js flowerBed(): 30 by 14
   sign: row(14, 34),                  // kit.js entranceSign(): 14 by 34
   bush: row(22, 16, 11, 11),          // ground.js bush() and props.ts bushSprite(): 22 by 16
   rock: row(16, 12, 8, 11),           // ground.js rock(): 16 by 12
   tuft: row(7, 4),                    // ground.js tuft(): 7 by 4
-  parasol: row(32, 34, 16, 33),       // props.ts parasolSprite(): 32 by 34
   planter: row(24, 16, 12, 14),       // ground.ts planterCanvas(): foot (12, 14)
   fountain: row(96, 80, 48, 78),      // ground.ts fountainCanvas(): 6 by 5 tiles, foot (48, 78)
   snowman: row(30, 37),               // seasons.js snowman(): 30 by 37
+  pumpkin: row(28, 24),                // holidays.js pumpkin(): 28 by 24 (Halloween, the lawn pumpkins that stand where the dress's pines do)
   // the entrance path's pavement: the door's 36 px, from the building's south edge to the sidewalk
   path: row(36, 88, 18, 87),
   // the patio east of the building (outside geometry PATIO: 260 by 170)
@@ -95,6 +96,11 @@ export const DRESS_ITEMS = Object.freeze({
     item("lantern", "door", 30, 54),
     item("lantern", "door", -31, 84),
     item("lantern", "door", 30, 84),
+    // outside.pineSwap: a pumpkin in place of each lawn pine, along the front of the lot (within the lot, clear of the footprint)
+    item("pumpkin", "front", 120, 64),
+    item("pumpkin", "front", 360, 70),
+    item("pumpkin", "front", 600, 64),
+    item("pumpkin", "front", 840, 70),
   ]),
   // outside.ground: the bonfire at (1145, 170) of the picture, 145 px east of the east edge and 122 above the south edge (its top left; its foot is 13 and 23 in);
   // outside.patio: the patio line, 4 px in from the patio's west edge and 30 above its top
