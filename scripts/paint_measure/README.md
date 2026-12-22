@@ -55,6 +55,9 @@ python3 scripts/paint_measure/checks.py --demo <dir> --check half-tile
 python3 scripts/paint_measure/checks.py --demo <dir> --check bitmap-upload
 ```
 
+- Time to sharp is written by two rules, side by side: the **honest rule** counts from the last input event to the view sharp **and** the ring (asked after SETTLE_MS of rest) painted, and
+  the **old rule** counts the view only. Wheel bursts and pinches are dispatched in the page, 16 ms apart by the page's own clock (a DevTools call awaits each event and would stretch the
+  burst); the step scenarios pause between notches, never after the last.
 - The browser is the pinned Playwright (`uv run --with playwright==1.63.0`, re-run by the script itself); `WB_CHROME` may name another Chromium executable.
 - The built demo is copied to a scratch folder and one line, `globalThis.__wbWorld = world; globalThis.__wbPaint = paintOf();`, is put after the one `world = createWorld(...)`
   statement of the copy's `js/app/mount/world.js`; the script exits 2 unless that statement is found exactly once. The repository and the built demo are never patched.

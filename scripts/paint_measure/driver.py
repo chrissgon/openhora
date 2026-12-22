@@ -86,6 +86,18 @@ def main() -> int:
                     paced(n, 16, lambda i: send("Input.dispatchMouseEvent", {"type": "mouseMoved", "x": x0 + dx * (i + 1) / n, "y": y0 + dy * (i + 1) / n, "button": "left", "buttons": 1}))
                     send("Input.dispatchMouseEvent", {"type": "mouseReleased", "x": x0 + dx, "y": y0 + dy, "button": "left", "clickCount": 1})
 
+            def notches(dy, n=4, every_ms=700):
+                """n wheel notches, `every_ms` apart: the pause is between them, never after the last, so that the time to sharp is counted from the last input."""
+                for i in range(n):
+                    wheel(*target(), dy)
+                    if i < n - 1:
+                        time.sleep(every_ms / 1000)
+
+            def burst(n, dy, ctrl=False, every_ms=16):
+                """A burst of wheel events dispatched in the page, `every_ms` apart by the page's own clock (a DevTools call awaits each event and would stretch the burst)."""
+                x, y = target()
+                pg.evaluate(f"__burst({n}, {dy}, {'true' if ctrl else 'false'}, {x}, {y}, {every_ms})")
+
             def pinch_touch(cx, cy, d0, d1, n=50):
                 def pts(d):
                     return [{"x": cx - d / 2, "y": cy, "id": 1}, {"x": cx + d / 2, "y": cy, "id": 2}]
@@ -127,7 +139,9 @@ def main() -> int:
                 t0 = time.perf_counter()
                 action()
                 t_in = (time.perf_counter() - t0) * 1000
-                sharp = pg.evaluate("__waitIdle(20000)")
+                # time to sharp from the last input event: the view's (the old rule) and the ring's (ring included)
+                sharp_both = pg.evaluate("__waitSharp(20000)")
+                sharp, sharp_ring = sharp_both["view"], sharp_both["ring"]
                 rec = pg.evaluate("__recStop()")
                 trace = None
                 if tracing:
@@ -138,11 +152,11 @@ def main() -> int:
                 m1 = metrics()
                 after = stats()
                 dm = {k: m1[k] - m0.get(k, 0) for k in m1 if isinstance(m1[k], (int, float))}
-                results["scenarios"].append({"name": name, "pre_idle_ms": pre_idle, "input_ms": t_in, "sharp_after_input_ms": sharp, "before": before, "after": after,
+                results["scenarios"].append({"name": name, "pre_idle_ms": pre_idle, "input_ms": t_in, "sharp_after_input_ms": sharp, "sharp_ring_ms": sharp_ring, "before": before, "after": after,
                                              "metrics_delta": dm, "rec": rec, "dispatch_ms": list(lat), "trace": trace, "page_errors": list(page_errors)})
                 page_errors.clear()
                 path.write_text(json.dumps(results), encoding="utf-8")
-                print(cfg, rep, name, "frames", len(rec["frames"]), "p", before["p"], "->", after["p"], "sharp", round(sharp), flush=True)
+                print(cfg, rep, name, "frames", len(rec["frames"]), "p", before["p"], "->", after["p"], "sharp", round(sharp), "ring", round(sharp_ring), flush=True)
 
             def to_half():
                 reset_fit()
@@ -150,14 +164,14 @@ def main() -> int:
                 pg.evaluate("__waitIdle(30000)")
 
             if cfg != "phone":
-                run("wheel-step-in", lambda: [(wheel(*target(), -100), time.sleep(0.7)) for _ in range(4)], prep=reset_fit)
-                run("wheel-step-out", lambda: [(wheel(*target(), 100), time.sleep(0.7)) for _ in range(4)])
+                run("wheel-step-in", lambda: notches(-100), prep=reset_fit)
+                run("wheel-step-out", lambda: notches(100))
                 # the pool and the caches are warm now: the same step in again, to count the canvases made while moving
-                run("warm-step-in", lambda: [(wheel(*target(), -100), time.sleep(0.7)) for _ in range(4)], prep=reset_fit)
-                run("wheel-burst-in", lambda: (lambda xy: paced(24, 16, lambda i: wheel(xy[0], xy[1], -12)))(target()), prep=reset_fit)
-                run("wheel-burst-out", lambda: (lambda xy: paced(24, 16, lambda i: wheel(xy[0], xy[1], 12)))(target()))
-                run("pinch-in", lambda: (lambda xy: paced(52, 16, lambda i: wheel(xy[0], xy[1], -4, ctrl=True)))(target()), prep=reset_fit)
-                run("pinch-out", lambda: (lambda xy: paced(52, 16, lambda i: wheel(xy[0], xy[1], 4, ctrl=True)))(target()))
+                run("warm-step-in", lambda: notches(-100), prep=reset_fit)
+                run("wheel-burst-in", lambda: burst(24, -12), prep=reset_fit)
+                run("wheel-burst-out", lambda: burst(24, 12))
+                run("pinch-in", lambda: burst(52, -4, ctrl=True), prep=reset_fit)
+                run("pinch-out", lambda: burst(52, 4, ctrl=True))
                 run("buttons-in", lambda: button("Zoom in", 4), prep=reset_fit)
                 run("buttons-out", lambda: button("Zoom out", 4))
                 run("pan-at-half", lambda: (drag(1000, 500, -500, -150), drag(500, 350, 500, 150)), prep=to_half)

@@ -169,6 +169,9 @@ def scenario_row(s: dict, view_h: float, style_p95: float | None = None) -> dict
     return {
         "sharp": 20000 if s["sharp_after_input_ms"] == -1 else max(0.0, s["sharp_after_input_ms"]),
         "never_sharp": s["sharp_after_input_ms"] == -1,
+        # the honest figure: from the last input event to the ring painted too (a file of an older driver has none: the view's figure stands in)
+        "sharp_ring": 20000 if s.get("sharp_ring_ms", s["sharp_after_input_ms"]) == -1 else max(0.0, s.get("sharp_ring_ms", s["sharp_after_input_ms"])),
+        "never_ring": s.get("sharp_ring_ms", s["sharp_after_input_ms"]) == -1,
         "p50": percentile(during, 0.5), "p95": percentile(during, 0.95), "max": max(during, default=0.0),
         "long": len(r["long"]), "longmax": max((x["dur"] for x in r["long"]), default=0.0),
         "jobs": sum(v["n"] for v in jobs.values()),
@@ -222,8 +225,10 @@ def summarise(table: dict[str, dict[str, list[dict]]], style_runs: list[float]) 
     for view, names in table.items():
         for name, rows in names.items():
             key = f"{view}/{name}"
-            out["scenarios"][key] = {k: median(column(rows, k)) for k in ("sharp", "p50", "p95", "max", "longmax", "jobs", "stale", "cancelled", "canvases", "moving_canvases", "moving_contexts", "alloc_mb", "errors", "max_jump", "whole_level_frames") if column(rows, k)}
+            out["scenarios"][key] = {k: median(column(rows, k)) for k in ("sharp", "sharp_ring", "p50", "p95", "max", "longmax", "jobs", "stale", "cancelled", "canvases", "moving_canvases", "moving_contexts", "alloc_mb", "errors", "max_jump", "whole_level_frames") if column(rows, k)}
             out["scenarios"][key]["sharp_runs"] = column(rows, "sharp")
+            out["scenarios"][key]["sharp_ring_runs"] = column(rows, "sharp_ring")
+            out["scenarios"][key]["never_ring"] = sum(1 for r in rows if r["never_ring"])
             out["scenarios"][key]["never_sharp"] = sum(1 for r in rows if r["never_sharp"])
             out["scenarios"][key]["errors_runs"] = column(rows, "errors")
             for k in ("steps", "steps_expected"):
@@ -233,12 +238,13 @@ def summarise(table: dict[str, dict[str, list[dict]]], style_runs: list[float]) 
 
 # ---- the tables -------------------------------------------------------------------------------------------------------------------------------------------------------
 def scenario_table(table: dict[str, dict[str, list[dict]]]) -> str:
-    lines = ["| view / scenario | runs | frame p50 / p95 / max ms | long tasks max ms | time to sharp ms | jobs asked / stale / cancelled | canvases made (MB) | made while moving | errors |", "|---|---|---|---|---|---|---|---|---|"]
+    lines = ["| view / scenario | runs | frame p50 / p95 / max ms | long tasks max ms | time to sharp (view) ms | time to sharp (ring included) ms | jobs asked / stale / cancelled | canvases made (MB) | made while moving | errors |", "|---|---|---|---|---|---|---|---|---|---|"]
     for view, names in table.items():
         for name, rows in names.items():
             lines.append(
                 f"| {view}/{name} | {len(rows)} | {median(column(rows, 'p50')):.1f} / {with_range(column(rows, 'p95'), 1)} / {with_range(column(rows, 'max'))} | {with_range(column(rows, 'longmax'))} | {with_range(column(rows, 'sharp'))}"
-                f"{' (never sharp in ' + str(sum(1 for r in rows if r['never_sharp'])) + ')' if any(r['never_sharp'] for r in rows) else ''} | {median(column(rows, 'jobs')):.0f} / {median(column(rows, 'stale')):.0f} / {median(column(rows, 'cancelled')):.0f}"
+                f"{' (never sharp in ' + str(sum(1 for r in rows if r['never_sharp'])) + ')' if any(r['never_sharp'] for r in rows) else ''} | {with_range(column(rows, 'sharp_ring'))}"
+                f" | {median(column(rows, 'jobs')):.0f} / {median(column(rows, 'stale')):.0f} / {median(column(rows, 'cancelled')):.0f}"
                 f" | {median(column(rows, 'canvases')):.0f} ({median(column(rows, 'alloc_mb')):.0f}) | {median(column(rows, 'moving_canvases')):.0f} | {median(column(rows, 'errors')):.0f} |")
     return "\n".join(lines)
 
@@ -261,14 +267,17 @@ def mark(ok: bool) -> str:
     return "met" if ok else "NOT met"
 
 
-def done_tables(summary: dict, before: dict | None) -> str:
-    out = ["**Time to sharp** (ms after input ends; median over the runs, the range in brackets)", "",
+def done_tables(summary: dict, before: dict | None, rule: str = "ring") -> str:
+    """The done-when tables. `rule` is "ring" (the honest rule: time from the last input event to the view sharp AND the ring painted) or "view" (the old rule: the view sharp only)."""
+    fld, runs = ("sharp_ring", "sharp_ring_runs") if rule == "ring" else ("sharp", "sharp_runs")
+    never = "never_ring" if rule == "ring" else "never_sharp"
+    out = [f"**Time to sharp, {'ring included' if rule == 'ring' else 'view only (the old rule)'}** (ms after the last input event; median over the runs, the range in brackets)", "",
            "| Scenario | Report before | Re-measured before | After | Target | |", "|---|---|---|---|---|---|"]
     for key, label, report, target in TIME_ROWS:
         now = summary["scenarios"].get(key)
         if not now:
             continue
-        b = get(before, key, "sharp")
+        b = get(before, key, fld)
         tgt, ratio = scaled_target(target, report, b)
         extra = ""
         if key == "desk2/pinch-out":
@@ -276,14 +285,16 @@ def done_tables(summary: dict, before: dict | None) -> str:
             ok_extra = now.get("jobs", 0) <= 60
         else:
             ok_extra = True
-        ok = now["sharp"] <= tgt and now.get("never_sharp", 0) == 0 and ok_extra
-        bshow = with_range(before["scenarios"][key]["sharp_runs"]) if b is not None else "n/a"
+        ok = now[fld] <= tgt and now.get(never, 0) == 0 and ok_extra
+        bshow = with_range(before["scenarios"][key][runs]) if b is not None else "n/a"
         verdict = mark(ok)
         cold = key in COLD_ROWS
-        if cold and not ok and now["sharp"] <= COLD_MS and now.get("never_sharp", 0) == 0:
-            worst = max(now["sharp_runs"])
+        if cold and not ok and now[fld] <= COLD_MS and now.get(never, 0) == 0:
+            worst = max(now[runs])
             verdict = f"NOT met cached; met cold (median <= {COLD_MS}; worst run {worst:.0f})"
-        out.append(f"| {label} | {report} | {bshow} | {with_range(now['sharp_runs'])}{extra} | <= {tgt:.0f}{' (scaled x%.2f)' % ratio if ratio else ''}{' cached, <= %d cold' % COLD_MS if cold else ''} | {verdict} |")
+        out.append(f"| {label} | {report} | {bshow} | {with_range(now[runs])}{extra} | <= {tgt:.0f}{' (scaled x%.2f)' % ratio if ratio else ''}{' cached, <= %d cold' % COLD_MS if cold else ''} | {verdict} |")
+    if rule == "view":
+        return "\n".join(out)
     out += ["", "**Other measures**", "", "| Measure | Report before | Re-measured before | After | Target | |", "|---|---|---|---|---|---|"]
     phone_runs = per_run_sum(summary, "phone/", "errors_runs")
     phone_runs_before = per_run_sum(before, "phone/", "errors_runs") if before else []
@@ -387,7 +398,9 @@ def main(argv: list[str] | None = None) -> int:
     print(f"## Zoom measure: {len(plain)} runs of {', '.join(configs)} (median of {args.runs}, range in brackets); raw data in `{work}`\n")
     print(scenario_table(table))
     print()
-    print(done_tables(summary, before))
+    print(done_tables(summary, before, "ring"))
+    print()
+    print(done_tables(summary, before, "view"))
     return 1 if failed else 0
 
 

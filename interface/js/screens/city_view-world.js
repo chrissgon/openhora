@@ -45,10 +45,10 @@ import { createInterior, browserClock } from "./building_view-interior.js";
  *   keys: { tile: (plan: any, decor: any, dress: string | null, tx: number, ty: number, m?: number) => string, facade: (spec: any) => string, interior: (dress: string | null, plan: { key: string }) => string },
  *   facade: (spec: any, priority?: number) => Promise<Pixels | null>, ground: (spec: any, priority?: number) => Promise<Pixels | null>, low: (spec: any, priority?: number) => Promise<Pixels | null>,
  *   interior: (dress: string | null, plan: any, priority?: number) => Promise<Pixels | null>, occluders: (dress: string | null, plan: any, priority?: number) => Promise<{ pieces?: any[] } | null> }} WorldPainter
- * What the mount gives the world: `onOpen` opens a building's route; `onFocus` tells the camera's focus change, and the focus before it (the settle read it, 6.2); `pinned` says whether an overlay of the focused
+ * What the mount gives the world: `onOpen` opens a building's route; `onFocus` tells the camera's focus change, and the focus before it (the settle read it, 6.2); `project` names the route's project (its building's interior is never detached, Z11); `pinned` says whether an overlay of the focused
  * project is open (the focus stays, 6.2); `onZoomedOut` that a zoom-out rested below the interior level while pinned (the mount closes the overlay); `onInteriors` and `onNear` the sets
  * of 5.3; `interiorHandlers` the routes an interior's clicks open, for a project.
- * @typedef {{ onOpen?: (id: string) => void, onFocus?: (id: string | null, before: string | null) => void, pinned?: () => boolean, onZoomedOut?: () => void,
+ * @typedef {{ onOpen?: (id: string) => void, onFocus?: (id: string | null, before: string | null) => void, pinned?: () => boolean, project?: () => string | null, onZoomedOut?: () => void,
  *   onInteriors?: (change: { wanted: string[], near: string[] }) => void, onNear?: (ids: string[]) => void, interiorHandlers?: (id: string) => WorldHandlers,
  *   onLevel?: (level: number) => void }} WorldHooks
  */
@@ -417,23 +417,29 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
   /** The bytes the kept tiles and the pool's free canvases hold. */
   const bytesHeld = () => { let n = pool.bytes; for (const c of kept.values()) n += c.width * c.height * 4; return n; };
 
+  /** The camera's last rest while its home target was the whole city (the overview), kept for Z7. @type {{ x: number, y: number, zoom: number } | null} */
+  let overviewAt = null;
   /** @type {{ plan: unknown, key: string, keys: Set<string> } | null} */
   let restMemo = null;
   /**
-   * The keys that are never evicted (Z7): the tiles of the level the city last rested at (`control.cityRest()`), inside the view it rested with and its ring, at that level's mip.
+   * The keys that are never evicted (Z7, ruling W2-64): the tiles of the level the city last rested at (`control.cityRest()`) and of the overview level (the camera's last rest at the city's own
+   * view), each inside the view it rested with and its ring, at that level's mip.
    * @returns {Set<string>}
    */
   function restKeys() {
-    const rest = control.cityRest();
+    const rests = [control.cityRest(), overviewAt].filter((r) => r && r.zoom > 0);
     const c = control.camera;
-    const memoKey = rest ? `${rest.x}|${rest.y}|${rest.zoom}|${c.viewW}|${c.viewH}|${dpr()}|${dressed()}` : "";
+    const memoKey = rests.map((r) => `${r && r.x}|${r && r.y}|${r && r.zoom}`).join(";") + `|${c.viewW}|${c.viewH}|${dpr()}|${dressed()}`;
     if (restMemo && restMemo.plan === plan && restMemo.key === memoKey) return restMemo.keys;
     const keys = new Set();
     restMemo = { plan, key: memoKey, keys };
-    if (!plan || !rest || !(rest.zoom > 0)) return keys;
-    const at = { x0: rest.x - c.viewW / 2 / rest.zoom, y0: rest.y - c.viewH / 2 / rest.zoom, x1: rest.x + c.viewW / 2 / rest.zoom, y1: rest.y + c.viewH / 2 / rest.zoom };
-    const chunks = chunksOf(at, rest.zoom, dpr(), 1);
-    for (const t of chunks.tiles) keys.add(tileKey(t.tx, t.ty, chunks.m));
+    if (!plan) return keys;
+    for (const rest of rests) {
+      if (!rest) continue;
+      const at = { x0: rest.x - c.viewW / 2 / rest.zoom, y0: rest.y - c.viewH / 2 / rest.zoom, x1: rest.x + c.viewW / 2 / rest.zoom, y1: rest.y + c.viewH / 2 / rest.zoom };
+      const chunks = chunksOf(at, rest.zoom, dpr(), 1);
+      for (const t of chunks.tiles) keys.add(tileKey(t.tx, t.ty, chunks.m));
+    }
     return keys;
   }
 
@@ -456,7 +462,7 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
       const canvas = /** @type {HTMLCanvasElement} */ (kept.get(victim));
       kept.delete(victim);
       used.delete(victim);
-      free(canvas);
+      pool.give(canvas);
     }
   }
 
@@ -671,6 +677,9 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
     // the ring, at rest and only after SETTLE_MS: asked and kept, never attached until the view reaches it
     let ringWait = false;
     if (!gesture) {
+      // at rest with the whole city as the home target: this view is the overview, whose tiles Z7 keeps
+      const home = control.home();
+      if (home && home.kind === "city") overviewAt = { x: cam.x, y: cam.y, zoom: cam.zoom };
       const ring = chunksOf(view, p, ratio, 1);
       const inner = here;
       const side = ring.side;
@@ -686,7 +695,14 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
       if (outer.length) {
         if (restMs >= SETTLE_MS) {
           outer.sort((q, r) => Math.hypot((q.s.tx + 0.5) * side - centre.x, (q.s.ty + 0.5) * side - centre.y) - Math.hypot((r.s.tx + 0.5) * side - centre.x, (r.s.ty + 0.5) * side - centre.y));
-          outer.forEach((e, order) => askTile(e.key, e.s.tx, e.s.ty, ring.m, order + 100));
+          // only what the budget holds beside what is pinned (the view, the tiles shown, the rest levels' and the ring already kept): a ring that does not fit would evict itself and be asked again, for ever
+          const budget = tileBudget ?? TILE_BUDGET[desk];
+          const shown = new Set([...tiles.values(), ...under.values()].map((t) => t.canvas));
+          const rests = restKeys();
+          let pinned = jobs.size * TILE_SIDE * TILE_SIDE * 4;
+          for (const [k, c] of kept) if (allowed.has(k) || rests.has(k) || shown.has(c)) pinned += c.width * c.height * 4;
+          const room = Math.floor((budget - pinned) / (TILE_SIDE * TILE_SIDE * 4));
+          outer.slice(0, Math.max(0, room)).forEach((e, order) => askTile(e.key, e.s.tx, e.s.ty, ring.m, order + 100));
         } else ringWait = true;
       }
     }
@@ -720,7 +736,7 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
       if (live.has(key)) continue;
       if (gesture) {
         // while moving a tile stays while the live view meets it
-        if (!meets(boxOfTile(t), viewBox)) { t.el.remove(); tiles.delete(key); }
+        if (!meets(boxOfTile(t), viewBox)) { t.el.remove(); tiles.delete(key); } else placeTile(t);
         continue;
       }
       // at rest the live view's tiles are the picture: a painted one that gave way stays, scaled, over the new ones until they are painted
@@ -1254,9 +1270,9 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
       m.hidden = !awake || !m.ready;
       m.wrap.hidden = m.hidden;
       // an asleep interior's wrapper is out of its box, so the page keeps no layer for it; the focused building's stays (Z11)
-      if (!awake && focus !== id) { if (m.wrap.parentElement) m.wrap.remove(); }
+      if (!awake && (hooks.project ? hooks.project() : focus) !== id) { if (m.wrap.parentElement) m.wrap.remove(); }
       else if (!m.wrap.parentElement) m.box.append(m.wrap);
-      m.wrap.classList.toggle("is-fading", a * ramp > 0 && a * ramp < 1);
+      m.interior.el.classList.toggle("is-fading", a * ramp > 0 && a * ramp < 1);
       if (!m.hidden) m.interior.place(p, a * ramp);
       // the facade stays visible until the interior covers it fully; a not-ready building shows it at every zoom
       m.facade.hidden = !m.hidden && a * ramp >= 1 && !moving && !redo;

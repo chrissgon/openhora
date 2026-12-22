@@ -52,6 +52,8 @@ export const DOUBLE_TAP_MS = 320;
 export const DOUBLE_TAP_PX = 24;
 /** the wheel's travel for one step (input.ts:238) */
 export const WHEEL_STEP = 50;
+/** A wheel gesture ends after this long without an event, in ms. */
+const WHEEL_GESTURE_MS = 250;
 /** a wheel event of this many px or more is a notch of a mouse: exactly one level step (CITY-LOOK Z8, W2-61) */
 export const WHEEL_NOTCH = 100;
 /** a wheel event in lines is this many px a line */
@@ -119,6 +121,9 @@ export function attachInput(el, camera, h, { now }) {
   /** @type {{ dist: number, zoom: number, cx: number, cy: number } | null} */
   let pinch = null;
   let wheelAcc = 0;
+  /** @type {{ left: number, top: number, height: number } | null} the element's box, read at the first wheel event of a gesture */
+  let wheelBox = null;
+  let wheelAt = 0;
   let lastTap = { t: 0, x: 0, y: 0 };
   let lastDownTouch = false;
   let swallow = false;
@@ -227,12 +232,16 @@ export function attachInput(el, camera, h, { now }) {
   const onWheel = (/** @type {WheelEvent} */ e) => {
     if (h.ignore(e.target)) return;
     e.preventDefault();
-    const p = local(e);
+    // the element's box is read once per gesture (a layout read after every camera write would force a layout for each event of a burst)
+    const t = now();
+    const box = !wheelBox || t - wheelAt > WHEEL_GESTURE_MS ? (wheelBox = typeof el.getBoundingClientRect === "function" ? el.getBoundingClientRect() : { left: 0, top: 0, height: 0 }) : wheelBox;
+    wheelAt = t;
+    const p = { x: e.clientX - box.left, y: e.clientY - box.top };
     // the wheel does not land the move it finds (that cut every step of a burst short): the follow and the home target go, the next step retargets the move
     if (typeof h.release === "function") h.release();
     else h.interact();
     // the delta in px: a line is 40 px, a page the view's height
-    const high = typeof el.getBoundingClientRect === "function" ? el.getBoundingClientRect().height : 0;
+    const high = box.height;
     const delta = e.deltaMode === 1 ? e.deltaY * WHEEL_LINE_PX : e.deltaMode === 2 ? e.deltaY * (high || 400) : e.deltaY;
     if (e.ctrlKey) {
       // trackpad pinch: a continuous zoom, snapped to a sharp level when it stops

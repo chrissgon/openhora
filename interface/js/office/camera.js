@@ -1,6 +1,6 @@
 // @ts-check
 // Ported from habblaud (the repository marmottajr/habblaud on GitHub), commit faa1a01, client/src/world/camera.ts. MIT License, Copyright (c) 2026 Márcio Junior. // validate: allow english-only -- the copyright holder's name
-// Changes: TypeScript types moved into JSDoc, comments translated to English; private fields are plain properties (the camera control reads `anim` and `freeZoom`); ZOOM_MIN and ZOOM_MAX of client/src/world/constants.ts are defined here and TILE is read from ./art/api.js; the zoom levels are the whole steps 1 to 6 only (no half levels, no device-pixel levels); for a camera built with an explicit set of levels (the city's world) `levels()` returns that set, the clamps use its ends, and, when the set holds a level below 1, snapping and stepping compare in log2, a move interpolates the zoom in log2 and may follow a path of waypoints (a flight of three segments); every camera built without levels is unchanged; a move lands exactly on its target (CITY-LOOK Z2) and `clampedAt` is `clamp`'s pure form.
+// Changes: TypeScript types moved into JSDoc, comments translated to English; private fields are plain properties (the camera control reads `anim` and `freeZoom`); ZOOM_MIN and ZOOM_MAX of client/src/world/constants.ts are defined here and TILE is read from ./art/api.js; the zoom levels are the whole steps 1 to 6 only (no half levels, no device-pixel levels); for a camera built with an explicit set of levels (the city's world) `levels()` returns that set, the clamps use its ends, and, when the set holds a level below 1, snapping and stepping compare in log2, a move interpolates the zoom in log2 and may follow a path of waypoints (a flight of three segments); every camera built without levels is unchanged; a move lands exactly on its target (CITY-LOOK Z2) and `clampedAt` is `clamp`'s pure form; `retargetTo` (the wheel's step on a log camera) starts the new move from the last frame with the running move's speed, lasts at least 160 ms and one more for each level of distance, and caps the zoom's change per frame at half a level (CITY-LOOK Z8).
 // MIT License
 //
 // Copyright (c) 2026 Márcio Junior // validate: allow english-only -- the copyright holder's name
@@ -51,6 +51,21 @@ export function overviewFrame(building, viewW, viewH, insets) {
   return { zoom: Math.min(freeW / r.w, freeH / r.h), cx: r.x + r.w / 2, cy: r.y + r.h / 2, dy: (m.top - m.bottom) / 2 };
 }
 
+/** The slope of `ease` at t. @param {number} t */
+const easeSlope = (t) => (t < 0.5 ? 12 * t * t : 3 * Math.pow(-2 * t + 2, 2));
+/** The most the zoom of a carried move changes in one frame, in levels (log2): never a whole level in one frame (CITY-LOOK Z8). */
+export const CARRY_FRAME_MAX = 0.5;
+/** A gap between two frames at or above this (ms) is not a frame: the cap does not apply and the move may land. */
+const CARRY_GAP_MAX = 250;
+/** A carried move's longest slope at its start, in shares of its distance per share of its time (monotone up to 3). */
+const CARRY_SLOPE_MAX = 3;
+/**
+ * The progress of a carried move at time t in 0..1: a cubic from 0 to 1 that leaves with slope m0 and arrives with slope 0, so a retarget keeps the speed the move had.
+ * @param {number} t @param {number} m0
+ */
+const carried = (t, m0) => (t * t * t - 2 * t * t + t) * m0 + (-2 * t * t * t + 3 * t * t);
+/** The slope of `carried`. @param {number} t @param {number} m0 */
+const carriedSlope = (t, m0) => (3 * t * t - 4 * t + 1) * m0 + (-6 * t * t + 6 * t);
 export const ease = (/** @type {number} */ t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 
 /**
@@ -90,8 +105,10 @@ export class Camera {
     this.follow = null;
     /** Margins covered by the UI (CSS px): framings use only the free area. */
     this.insets = { top: 0, right: 0, bottom: 0, left: 0 };
-    /** @type {{ fx: number, fy: number, fz: number, tx: number, ty: number, tz: number, t0: number, dur: number, log?: boolean, path?: { x: number, y: number, zoom: number, u: number }[] } | null} */
+    /** @type {{ fx: number, fy: number, fz: number, tx: number, ty: number, tz: number, t0: number, dur: number, log?: boolean, m0?: number, carry?: boolean, kPrev?: number, path?: { x: number, y: number, zoom: number, u: number }[] } | null} */
     this.anim = null;
+    /** The time of the last frame `update` drew, or null. @type {number | null} */
+    this.lastNow = null;
     /** A continuous zoom in progress (pinch); when it ends, it snaps to a sharp level. */
     this.freeZoom = false;
   }
@@ -177,6 +194,30 @@ export class Camera {
     }
   }
 
+  /**
+   * Retarget a log camera's running move without stopping it (the wheel's step, CITY-LOOK Z8): the new move starts from where the camera is, with the speed the old one had (so a burst
+   * of steps is one smooth move), lasts `base` ms per level of distance (at least one), and never changes the zoom by more than CARRY_FRAME_MAX levels in a frame.
+   * @param {number} x @param {number} y @param {number} zoom @param {number} now @param {number} base
+   */
+  retargetTo(x, y, zoom, now, base) {
+    const [lo, hi] = this.range();
+    const tz = Math.max(lo, Math.min(hi, zoom));
+    const old = this.anim;
+    // the new move starts at the last frame the camera drew, so the next frame goes on from there at the old speed (a start at the event's own time would lose that frame's step)
+    const t0 = old && this.lastNow !== null && this.lastNow <= now ? this.lastNow : now;
+    const dist = Math.log2(tz / Math.max(this.zoom, 1e-6));
+    const dur = base * Math.max(1, Math.abs(dist));
+    let m0 = 0;
+    if (old && old.log && !old.path && Math.abs(dist) > 1e-9) {
+      const t = Math.min(1, Math.max(0, (t0 - old.t0) / old.dur));
+      const slope = old.m0 === undefined ? easeSlope(t) : carriedSlope(t, old.m0);
+      const speed = (Math.log2(old.tz / old.fz) * slope) / old.dur;
+      m0 = Math.max(0, Math.min(CARRY_SLOPE_MAX, (speed * dur) / dist));
+    }
+    this.animateTo(x, y, tz, t0, dur);
+    if (this.anim) { this.anim.m0 = this.log ? m0 : undefined; this.anim.carry = this.log; this.anim.kPrev = 0; }
+  }
+
   stop() {
     this.anim = null;
   }
@@ -189,15 +230,16 @@ export class Camera {
     this.clamp();
   }
 
-  /** Zoom anchored at a screen point (CSS px). @param {number} newZoom @param {number} sx @param {number} sy @param {number} now @param {boolean} [animate] */
-  zoomAt(newZoom, sx, sy, now, animate = true) {
+  /** Zoom anchored at a screen point (CSS px). @param {number} newZoom @param {number} sx @param {number} sy @param {number} now @param {boolean} [animate] @param {boolean} [carry] keep the running move's speed (a log camera's wheel step) */
+  zoomAt(newZoom, sx, sy, now, animate = true, carry = false) {
     const [lo, hi] = this.range();
     const z = Math.max(lo, Math.min(hi, newZoom));
     const wx = this.x + (sx - this.viewW / 2) / this.zoom;
     const wy = this.y + (sy - this.viewH / 2) / this.zoom;
     const nx = wx - (sx - this.viewW / 2) / z;
     const ny = wy - (sy - this.viewH / 2) / z;
-    if (animate) this.animateTo(nx, ny, z, now, 160);
+    if (animate && carry && this.log) this.retargetTo(nx, ny, z, now, 160);
+    else if (animate) this.animateTo(nx, ny, z, now, 160);
     else {
       this.anim = null;
       this.x = nx;
@@ -217,10 +259,18 @@ export class Camera {
 
   /** @param {number} now @param {{ x: number, y: number } | null} followTarget @param {number} dt */
   update(now, followTarget, dt) {
+    const gap = this.lastNow === null ? 0 : now - this.lastNow;
+    this.lastNow = now;
     if (this.anim) {
       const a = this.anim;
       const t = Math.min(1, (now - a.t0) / a.dur);
-      const k = ease(t);
+      let k = a.m0 === undefined ? ease(t) : carried(t, a.m0);
+      if (a.carry && gap < CARRY_GAP_MAX) {
+        // never a whole level in one frame: the share moved in a frame is capped, and the move lands once its share is 1 (a long gap, a landing at once under reduced motion or a tab that was hidden, lands it)
+        const room = CARRY_FRAME_MAX / Math.max(1e-6, Math.abs(Math.log2(a.tz / a.fz)));
+        k = (a.kPrev || 0) + Math.max(-room, Math.min(room, k - (a.kPrev || 0)));
+        a.kPrev = k;
+      }
       if (a.path) {
         const p = pathAt(a.path, k);
         this.zoom = p.zoom;
@@ -235,7 +285,7 @@ export class Camera {
         this.x = a.fx + (a.tx - a.fx) * k;
         this.y = a.fy + (a.ty - a.fy) * k;
       }
-      if (t >= 1) {
+      if (t >= 1 && (!a.carry || gap >= CARRY_GAP_MAX || k >= 1 - 1e-9)) {
         // the move lands exactly (CITY-LOOK Z2): the log interpolation of the last frame can leave a hair short of the level (0.24999999999999997), which no level matches
         this.anim = null;
         this.zoom = a.tz;

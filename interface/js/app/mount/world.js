@@ -256,6 +256,7 @@ export function mountWith(first, makeHost) {
   const hooks = {
     onOpen: (/** @type {string} */ id) => ctx.go(buildingHash(id)),
     pinned,
+    project: () => ctx.route.project || null,
     onZoomedOut: () => { suspended = routeKey(ctx); ctx.close(); },
     onFocus: (/** @type {string | null} */ id, /** @type {string | null} */ before) => {
       suspended = routeKey(ctx);

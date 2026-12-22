@@ -104,3 +104,29 @@ def test_the_style_p95_is_read_per_frame_from_a_trace(tmp_path):
         f.write(json.dumps({"traceEvents": _trace(frames)}).encode())
     assert T.style_p95_ms(path) >= 1.0
     assert len(T.style_per_frame(_trace(frames), window_ms=100)) <= 11, "a window keeps the frames of the input"
+
+
+def _scenario(sharp: float, ring: float | None) -> dict:
+    s = {"name": "wheel-step-in", "input_ms": 100.0, "sharp_after_input_ms": sharp, "before": {"levels": [0.25, 0.5, 1], "zoom": 0.25}, "after": {"zoom": 1},
+         "metrics_delta": {}, "page_errors": [], "rec": {"frames": [16.0] * 5, "zooms": [], "long": [], "jobs": {}, "wheel": [], "C": {"canvasNew": 0, "canvasMoving": 0, "ctxMoving": 0, "canvasPxAlloc": 0}}}
+    if ring is not None:
+        s["sharp_ring_ms"] = ring
+    return s
+
+
+def test_the_ring_included_time_is_its_own_figure_and_an_older_file_falls_back_to_the_views():
+    a = M.scenario_row(_scenario(12.0, 530.0), 900)
+    assert a["sharp"] == 12.0 and a["sharp_ring"] == 530.0 and not a["never_ring"]
+    b = M.scenario_row(_scenario(12.0, None), 900)
+    assert b["sharp_ring"] == 12.0, "a file with no ring figure stands in with the view's"
+    c = M.scenario_row(_scenario(12.0, -1), 900)
+    assert c["never_ring"] and c["sharp_ring"] == 20000 and not c["never_sharp"]
+
+
+def test_the_done_tables_are_written_by_both_rules_and_only_the_honest_one_carries_the_other_measures():
+    rows = {"desk1/wheel-step-in": {"sharp": 12.0, "sharp_runs": [12.0, 13.0, 11.0], "sharp_ring": 530.0, "sharp_ring_runs": [530.0, 540.0, 520.0], "never_sharp": 0, "never_ring": 0}}
+    summary = {"scenarios": rows, "style_p95_pinch_in": None, "style_p95_runs": []}
+    ring = M.done_tables(summary, None, "ring")
+    view = M.done_tables(summary, None, "view")
+    assert "ring included" in ring and "530" in ring and "Other measures" in ring
+    assert "the old rule" in view and "12" in view and "Other measures" not in view

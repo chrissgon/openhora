@@ -122,6 +122,45 @@
   };
   globalThis.__recStop = () => { R.on = false; return { frames: R.frames, zooms: R.zooms, long: R.long, loaf: R.loaf, pchanges: R.pchanges, ps: R.ps, maxTiles: R.maxTiles, maxUnder: R.maxUnder, maxUploads: R.maxUploads, jobs: R.jobs, wheel: R.wheel, errors: R.errors, C: JSON.parse(JSON.stringify(C)) }; };
   // sharp: no upload left, the service not busy, no old-mip tile left, the camera at rest, for 6 frames; resolves with the ms it took after the call (or -1 past `max`)
+  // a burst of wheel events dispatched IN THE PAGE, every `every` ms by the page's own clock (a DevTools call awaits each event, 25 to 50 ms each, which would stretch a 16 ms burst to a second);
+  // resolves when the last one is delivered
+  globalThis.__burst = (n, dy, ctrl, x, y, every) => new Promise((res) => {
+    const el = globalThis.__wbWorld.el;
+    const t0 = performance.now();
+    let i = 0;
+    const next = () => {
+      el.dispatchEvent(new WheelEvent("wheel", { deltaX: 0, deltaY: dy, deltaMode: 0, ctrlKey: ctrl, clientX: x, clientY: y, bubbles: true, cancelable: true }));
+      i += 1;
+      if (i >= n) return res(i);
+      setTimeout(next, Math.max(0, t0 + i * every - performance.now()));
+    };
+    next();
+  });
+  // sharp in two senses, both timed from the call (the last input): `view` (the old rule: no upload left, the service idle, no old-mip tile, the camera at rest, for 6 frames) and `ring`
+  // (the view sharp AND the ring asked after SETTLE_MS of rest, painted and uploaded: the service idle again for 6 frames, at least RING_MS after the camera came to rest); -1 past `max`
+  globalThis.__waitSharp = (max, ringMs = 450) => new Promise((res) => {
+    const t0 = performance.now();
+    let calm = 0;
+    let view = null;
+    let restAt = null;
+    const out = { view: -1, ring: -1 };
+    const step = () => {
+      const w = globalThis.__wbWorld;
+      const S = globalThis.__wbPaint && globalThis.__wbPaint.service;
+      const s = w ? w.stats() : null;
+      const cam = w && w.control.camera;
+      const still = Boolean(cam) && !cam.animating && !cam.freeZoom;
+      const now = performance.now();
+      restAt = still ? (restAt === null ? now : restAt) : null;
+      const idle = Boolean(s) && s.uploads === 0 && s.under === 0 && !s.unpainted && Boolean(S) && !S.busy && still;
+      calm = idle ? calm + 1 : 0;
+      if (view === null && calm >= 6) { view = now - t0 - 5 * 16.7; out.view = Math.max(0, view); }
+      if (view !== null && calm >= 6 && restAt !== null && now - restAt >= ringMs) { out.ring = Math.max(out.view, now - t0 - 5 * 16.7); return res(out); }
+      if (now - t0 > max) return res(out);
+      requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  });
   globalThis.__waitIdle = (max) => new Promise((res) => {
     const t0 = performance.now();
     let calm = 0;

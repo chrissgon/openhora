@@ -69,8 +69,9 @@ UPLOAD = COMMON + r"""
 async () => {
   const w = globalThis.__wbWorld;
   const S = globalThis.__wbPaint.service;
-  // zoom in to the level whose tiles are ground tiles (1/2 and 1:1), then wait until the world holds their pictures and is at rest
-  for (let i = 0; i < 4 && w.stats().mip < 0.5; i++) { w.control.zoomStep(1); await new Promise((r) => setTimeout(r, 1500)); }
+  // wait for the opening flight to land (the camera is at rest), then zoom in step by step, each step to rest, until the level whose tiles are ground tiles (1/2 and 1:1)
+  await __waitIdle(20000);
+  for (let i = 0; i < 6 && w.stats().mip < 0.5; i++) { w.control.zoomStep(1); await new Promise((r) => setTimeout(r, 50)); await __waitIdle(20000); }
   const t0 = performance.now();
   while (performance.now() - t0 < 15000) {
     const s = w.stats();
@@ -90,7 +91,8 @@ async () => {
     }
     rows.push({ tx: t.tx, ty: t.ty, m: t.m, blank, diff, kind: t.canvas.getContext ? "canvas" : "?" });
   }
-  return { bitmaps: w.stats().bitmaps, tiles: painted.length, rows };
+  const C = globalThis.__perfC || {};
+  return { bitmaps: w.stats().bitmaps, tiles: painted.length, rows, mip: w.stats().mip, created: C.bitmaps || 0, transfers: C.transfers || 0 };
 }
 """
 
@@ -124,8 +126,10 @@ def check_upload(demo: Path) -> bool:
         r = run_page(demo, UPLOAD, strip)
         print(json.dumps(r))
         name = "strips" if strip else "bitmap"
-        good = bool(r["rows"]) and r["bitmaps"] is expect_bitmaps and all(not row["blank"] and row["diff"] <= 1 for row in r["rows"])
-        print(f"bitmap-upload ({name}): bitmaps flag {r['bitmaps']}, {len(r['rows'])} tiles compared -> {'pass' if good else 'FAIL'}")
+        # the path used is asserted too: transfers happened in the bitmap run, and neither a bitmap nor a transfer in the strip run
+        path_ok = (r["transfers"] > 0 and r["created"] > 0) if expect_bitmaps else (r["transfers"] == 0 and r["created"] == 0)
+        good = len(r["rows"]) >= 1 and r["mip"] >= 0.5 and path_ok and r["bitmaps"] is expect_bitmaps and all(not row["blank"] and row["diff"] <= 1 for row in r["rows"])
+        print(f"bitmap-upload ({name}): bitmaps flag {r['bitmaps']}, bitmaps created {r['created']}, transfers {r['transfers']}, {len(r['rows'])} tiles compared -> {'pass' if good else 'FAIL'}")
         ok = ok and good
     return ok
 

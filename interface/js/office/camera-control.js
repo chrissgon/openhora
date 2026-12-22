@@ -316,7 +316,7 @@ export function createCameraControl(deps) {
     userMoved = true;
     takeInput();
     given = null;
-    camera.zoomAt(camera.stepZoom(steps), sx, sy, deps.now(), true);
+    camera.zoomAt(camera.stepZoom(steps), sx, sy, deps.now(), true, true);
     after();
   }
 
