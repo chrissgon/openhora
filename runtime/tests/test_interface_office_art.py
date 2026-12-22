@@ -212,8 +212,10 @@ def test_a_look_is_a_pure_function_of_the_name_and_two_agents_usually_differ(got
 
 
 def test_every_ported_file_names_its_source_commit_and_licence_keeps_the_notice_and_is_english():
-    files = sorted(p for p in ART.rglob("*.js") if p.parent.name != "decor")  # decor/ (UB-22) is new code, not ported: test_interface_blocks_world_dress.py
-    assert [p.relative_to(ART).as_posix() for p in files] == ["api.js", "character/appearance.js", "character/hair.js", "character/render.js", "core/color.js", "core/pixbuf.js", "core/rng.js", "core/sprite.js",
+    # decor/ (UB-22) is new code, not ported: test_interface_blocks_world_dress.py; city/ground.js is new code too, tested in test_interface_office_city.py (city/facade.js
+    # and city/dresses.js are ports of Habblaud's facade and carry the header)
+    files = sorted(p for p in ART.rglob("*.js") if p.parent.name != "decor" and p.relative_to(ART).as_posix() != "city/ground.js")
+    assert [p.relative_to(ART).as_posix() for p in files] == ["api.js", "character/appearance.js", "character/hair.js", "character/render.js", "city/dresses.js", "city/facade.js", "core/color.js", "core/pixbuf.js", "core/rng.js", "core/sprite.js",
                                                                        "furniture/common.js", "furniture/index.js", "furniture/kit.js", "furniture/office.js", "furniture/wall.js", "surfaces/draw.js",
                                                                        "surfaces/floor.js", "surfaces/rug.js", "surfaces/walls.js", "theme.js", "window-view.js"]
     portuguese = re.compile(r"[\u00e3\u00f5\u00e7\u00c3\u00d5\u00c7]|(?<!\w)(?:n\u00e3o|voc\u00ea|is" + "so|p" + r"ra|est\u00e1|tamb\u00e9m)(?!\w)", re.IGNORECASE)

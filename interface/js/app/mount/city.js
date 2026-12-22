@@ -2,7 +2,7 @@
 // The mount of SCREEN-2, the city (`#/`, `#/city`, and the base of `#/inbox`), on a computer and on a phone. It draws the city screen with the chrome the
 // shell gives (`ctx.chrome`) and the city's model (`models/city.js`): one building per project of the list, named as the list names it, the state the
 // shell worked out from the reads (loading, empty, unreachable) or the canvas not available, and what the twin list says of each building (its agents and
-// whether a decision of it waits). It reads each accepted project's agents for as long as the city is shown, and lets them go when a project leaves the
+// whether a decision of it waits). It reads each accepted project's agents and configuration (its areas are the building's floors) for as long as the city is shown, and lets them go when a project leaves the
 // list or the city closes; the pending decisions are the read cache's own read of every project. A building opens its project's building (FLOW-1); Try
 // again asks one reload of every read. The mount sends no write.
 // Grounding (D-4): the empty city draws its sentence with no start command, since the service's start line in the project list (G-4) is not there yet.
@@ -12,6 +12,7 @@ import { createScreen } from "../../screens/city_view.js";
 import { agentLook } from "../world.js";
 import { buildingHash } from "../routes.js";
 import { agentReadsOf, cityOf } from "../models/city.js";
+import { cityPainter } from "../city-art.js";
 import { browserClock, canvasWorks } from "./building.js";
 
 /**
@@ -36,10 +37,12 @@ export function mount(first) {
   /** @type {MountContext} */
   let ctx = first;
   const handlers = { ...first.handlers, onOpen: (/** @type {string} */ id) => ctx.go(buildingHash(id)), onRetry: () => ctx.reload() };
-  const screen = createScreen({ layout: first.layout, backdrop: () => h("div"), handlers, agentLook: first.agentLook || agentLook });
+  const screen = createScreen({ layout: first.layout, backdrop: () => h("div"), handlers, agentLook: first.agentLook || agentLook, painter: cityPainter(first.layout) });
   const canvas = canvasWorks();
   /** @type {Map<string, ReadHandle>} the agents read of each accepted project */
   const agents = new Map();
+  /** @type {Map<string, ReadHandle>} the configuration read of each accepted project (its areas are the building's floors); the same registration as the building's mount, so one read */
+  const configs = new Map();
   /** @type {string | null} */
   let drawn = null;
   // the shell's own projects read (the cache holds one entry for it): the city reads its `service_start` (G-4) for the empty state's start line
@@ -56,6 +59,15 @@ export function mount(first) {
     }
     for (const id of wanted) {
       if (!agents.has(id)) agents.set(id, next.reads.use({ project: id, read: "agents" }, next.api.agents, id));
+    }
+    for (const [id, handle] of configs) {
+      if (!wanted.has(id)) { handle.release(); configs.delete(id); }
+    }
+    const api = next.api;
+    if (typeof api.configRead === "function") {
+      for (const id of wanted) {
+        if (!configs.has(id)) configs.set(id, next.reads.use({ project: id, read: "config-read" }, api.configRead, id));
+      }
     }
   }
 
@@ -74,6 +86,10 @@ export function mount(first) {
       const state = handle ? handle.state() : null;
       if (state && state.error && state.error.status === 412) own.notAccepted = true;
       if (state && state.loaded && state.value) own.agents = /** @type {ProjectReads["agents"]} */ (state.value);
+      const config = configs.get(id);
+      const configState = config ? config.state() : null;
+      if (configState && configState.error && configState.error.status === 412) own.notAccepted = true;
+      if (configState && configState.loaded && configState.value) own.configRead = /** @type {ProjectReads["configRead"]} */ (configState.value);
       out[id] = own;
     }
     return out;
@@ -100,6 +116,8 @@ export function mount(first) {
     if (clock) clock.release();
     for (const handle of agents.values()) handle.release();
     agents.clear();
+    for (const handle of configs.values()) handle.release();
+    configs.clear();
     screen.frame.destroy();     // the frame's listeners leave the document with it (the page builds a new frame per base)
   }
 

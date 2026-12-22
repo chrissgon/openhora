@@ -23,18 +23,21 @@ def node(tmp_path, body: str) -> dict:
 
 PRELUDE = r"""
 import "@FAKE@";
-import { createScreen, SLOTS, UNREACHABLE, CITY_ART } from "@JS@/screens/city_view.js";
+import { createScreen, UNREACHABLE } from "@JS@/screens/city_view.js";
+import { cityPainter } from "@JS@/app/city-art.js";
 import { cityModel, START_COMMAND } from "@DEMO@/screen-city_view-data.js";
 import { agentLook } from "@DEMO@/screens-data.js";
 const backdrop = (layout) => { const n = document.createElement("div"); n.setAttribute("class", `building is-${layout}`); return n; };
 const calls = [];
 const handlers = { onOpen: (id) => calls.push(["open", id]), onRetry: () => calls.push(["retry"]), controls: { onFit: () => calls.push(["fit"]) },
   copy: async () => true, later: () => {} };
-const make = (layout, state) => { const s = createScreen({ layout, backdrop, handlers, agentLook }); s.set(cityModel(state)); return s; };
+const make = (layout, state) => { const s = createScreen({ layout, backdrop, handlers, agentLook, painter: cityPainter(layout) }); s.set(cityModel(state)); return s; };
 const all = (root, sel) => Array.from(root.querySelectorAll(sel));
 const cls = (n) => n.attrs.class;
 const bld = (s) => all(s.el, ".wb-scr-02-bld").map((b) => ({ label: b.attrs["aria-label"], cls: cls(b), name: b.textContent,
-  x: b.style.props["--wb-x"], y: b.style.props["--wb-y"], w: `${Number(b.querySelector(".wb-scr-02-sizer").attrs.width) + 2}px`, h: `${Number(b.querySelector(".wb-scr-02-sizer").attrs.height) + 2}px`,   // the sizer inside the 1 px border
+  x: b.style.props["--wb-x"], y: b.style.props["--wb-y"], arts: all(b, ".wb-blk-art").length, artCls: all(b, ".wb-blk-art").map(cls),
+  w: `${Number(b.querySelector(".wb-blk-art").attrs.width) * Number(cls(b.querySelector(".wb-blk-art")).match(/is-x(\d)/)[1])}px`,
+  h: `${Number(b.querySelector(".wb-blk-art").attrs.height) * Number(cls(b.querySelector(".wb-blk-art")).match(/is-x(\d)/)[1])}px`,   // the canvas's size at its scale
   marked: all(b, ".wb-blk-wp-ring").length, selected: all(b, ".wb-blk-wp-blabel").map(cls) }));
 const city = (s) => s.el.querySelector(".wb-scr-02-city");
 """
@@ -49,8 +52,8 @@ console.log(JSON.stringify({
   parts: { follow: f.follow === null, rail: f.rail === null, top: !!f.top, list: !!f.list, toasts: !!f.toasts, controls: !!f.controls, panel: !!f.panel },
   kids: s.el.children.map(cls), frameCls: cls(s.el), world: f.world.children.map(cls), building: s.el.textContent.includes("SCREEN-3"),
   backdropUsed: all(s.el, ".building").length,
-  state: city(s).attrs["data-state"], caption: s.el.querySelector(".wb-scr-02-cap").textContent, capHidden: s.el.querySelector(".wb-scr-02-cap").hidden,
-  buildings: bld(s), slots: SLOTS.desk,
+  state: city(s).attrs["data-state"], caps: all(s.el, ".wb-scr-02-cap").length, text: s.el.textContent,
+  buildings: bld(s),
   top: f.top.el.textContent,
   list: f.list.el.textContent, tab: all(f.list.el, "[role=tab]").map((t) => [t.textContent, t.attrs["aria-selected"]]),
   toast: f.toasts.el.textContent, controls: all(f.controls.el, "button").map((b) => b.attrs["aria-label"]),
@@ -64,12 +67,13 @@ console.log(JSON.stringify({
         "the city has no follow bar and no rail"
     assert out["frameCls"].startswith("wb-scr-desk") and "wb-scr-02-desk" in out["frameCls"] and "has-follow" not in out["frameCls"]
     assert out["world"] == ["wb-scr-02-city is-desk"] and out["backdropUsed"] == 0, "the city is the screen's own world; the building is not drawn"
-    assert out["state"] == "ready" and out["caption"] == "city art: not exported yet" and not out["capHidden"]
+    assert out["state"] == "ready" and out["caps"] == 0 and "not exported" not in out["text"], "the caption of the missing art is gone"
     assert [b["label"] for b in out["buildings"]] == ["Open Northwind site", "Open Harbor app", "Open Atlas docs"]
     assert [b["name"] for b in out["buildings"]] == ["Northwind site", "Harbor app", "Atlas docs"], "each building wears its label"
-    assert [(b["x"], b["y"], b["w"], b["h"]) for b in out["buildings"]] == [("500px", "130px", "240px", "170px"), ("780px", "636px", "240px", "170px"),
-                                                                          ("1100px", "130px", "240px", "170px")], "where the board draws them"
-    assert all(b["marked"] == 0 and b["selected"] == ["wb-blk-wp-blabel wb-blk-wp-at"] for b in out["buildings"]), "no building is pointed at by default"
+    assert [(b["x"], b["y"], b["w"], b["h"]) for b in out["buildings"]] == [("472px", "158px", "224px", "162px"), ("712px", "544px", "224px", "134px"),
+                                                                          ("952px", "186px", "224px", "134px")], "the lots of the city's layout, at scale 2"
+    assert all(b["marked"] == 0 and b["selected"] == ["wb-blk-wp-blabel wb-blk-wp-at wb-scr-02-blabel"] for b in out["buildings"]), "no building is pointed at by default"
+    assert all(b["arts"] == 1 and b["artCls"] == ["wb-blk-art is-x2"] for b in out["buildings"]), "each building holds exactly one art canvas, at scale 2"
     assert "openhora" in out["top"] and "Northwind site" in out["top"] and "$2.41 today" in out["top"]
     assert out["tab"] == [["Rooms", "true"], ["Places", "false"]]
     assert all(word in out["list"] for word in ("Northwind site", "Reception", "Engineering", "Ada", "writing site/pricing.html", "Marketing", "Bruno",
@@ -102,11 +106,12 @@ console.log(JSON.stringify({
     assert out["world"] == ["wb-scr-02-city is-phone"] and out["backdropUsed"] == 0
     for label in ("Help", "Settings", "Fit the world", "Go to the next project", "Show the list", "Show the feed", "Zoom out", "Zoom in"):
         assert label in out["bar"], label
-    assert "Northwind site" in out["text"] and "$2.41 today" in out["text"] and "city art: not exported yet" in out["text"]
+    assert "Northwind site" in out["text"] and "$2.41 today" in out["text"] and "not exported" not in out["text"]
     assert "writing site/pricing.html" in out["text"], "the feed's line in the sheet"
     assert [(b["label"], b["x"], b["y"], b["w"], b["h"]) for b in out["buildings"]] == [
-        ("Open Northwind site", "25px", "220px", "150px", "100px"), ("Open Harbor app", "120px", "544px", "150px", "100px"),
-        ("Open Atlas docs", "215px", "220px", "150px", "100px")]
+        ("Open Northwind site", "38px", "239px", "112px", "81px"), ("Open Harbor app", "140px", "432px", "112px", "67px"),
+        ("Open Atlas docs", "242px", "253px", "112px", "67px")]
+    assert all(b["artCls"] == ["wb-blk-art is-x1"] for b in out["buildings"]), "scale 1 on a phone"
     assert not out["notice"]
 
 
@@ -139,7 +144,7 @@ console.log(JSON.stringify({ calls, touched, hovered, same, left, focused, blurr
     assert out["calls"] == [["open", "harbor-app"], ["open", "atlas-docs"], ["fit"]], "a building and a twin entry open the project; the controls are the frame's"
     assert [b["marked"] for b in out["touched"]] == [0, 0, 0], "a touch leaves no mark"
     assert [b["marked"] for b in out["hovered"]] == [0, 1, 0] and "is-pointed" in out["hovered"][1]["cls"]
-    assert out["hovered"][1]["selected"] == ["wb-blk-wp-blabel is-selected wb-blk-wp-at"], "the pointed building's label takes the theme edge"
+    assert out["hovered"][1]["selected"] == ["wb-blk-wp-blabel is-selected wb-blk-wp-at wb-scr-02-blabel"], "the pointed building's label takes the theme edge"
     assert out["same"], "marking keeps the building's box, so the pointer never leaves it by a redraw"
     assert [b["marked"] for b in out["left"]] == [0, 0, 0]
     assert [b["marked"] for b in out["focused"]] == [0, 0, 1], "the focused twin entry marks the building it names"
@@ -152,7 +157,7 @@ STATES = PRELUDE + r"""
 const read = (layout, state) => {
   const s = make(layout, state);
   const st = s.el.querySelector(".wb-scr-02-state");
-  return { state: city(s).attrs["data-state"], buildings: bld(s).map((b) => b.name), cap: !s.el.querySelector(".wb-scr-02-cap").hidden,
+  return { state: city(s).attrs["data-state"], buildings: bld(s).map((b) => b.name), ground: all(s.el.querySelector(".wb-scr-02-ground"), "canvas").length,
     twinHidden: s.el.querySelector(".wb-scr-02-twin").hidden, stateHidden: st.hidden, stateText: st.textContent,
     stateCls: st.children.map(cls), fallbackTwin: all(st, "button").map((b) => b.attrs["aria-label"] || b.textContent),
     overlay: s.frame.overlay ? { cls: cls(s.frame.overlay), text: s.frame.overlay.textContent, hidden: s.frame.overlay.hidden } : null,
@@ -180,18 +185,19 @@ def test_every_state_the_boards_list_is_drawn(tmp_path):
     desk, phone = out["desk"], out["phone"]
     three = ["Northwind site", "Harbor app", "Atlas docs"]
     for side in (desk, phone):
-        assert side["ready"]["buildings"] == three and side["ready"]["stateHidden"]
+        assert side["ready"]["buildings"] == three and side["ready"]["stateHidden"] and side["ready"]["ground"] == 1
+        assert side["unreachable"]["ground"] == 1
         loading = side["loading"]
-        assert loading["state"] == "loading" and loading["buildings"] == [] and loading["cap"] and loading["twinHidden"] and loading["stateHidden"], \
+        assert loading["state"] == "loading" and loading["buildings"] == [] and loading["ground"] == 1 and loading["twinHidden"] and loading["stateHidden"], \
             "no building is drawn until the read answers"
         assert side["one"]["buildings"] == ["Northwind site"], "one building: the one project the service holds"
         empty = side["empty"]
-        assert empty["buildings"] == [] and not empty["stateHidden"] and empty["cap"]
+        assert empty["buildings"] == [] and not empty["stateHidden"] and empty["ground"] == 1
         assert "The service has no project. Start it with --project <folder>." in empty["stateText"] and out["start"] in empty["stateText"]
         unreachable = side["unreachable"]
         assert unreachable["buildings"] == three, "the city last read stays drawn"
         nocanvas = side["no-canvas"]
-        assert nocanvas["buildings"] == [] and not nocanvas["cap"] and nocanvas["twinHidden"] and not nocanvas["stateHidden"]
+        assert nocanvas["buildings"] == [] and nocanvas["ground"] == 0 and nocanvas["twinHidden"] and not nocanvas["stateHidden"]
         assert "This browser cannot draw the city. Every project is listed below." in nocanvas["stateText"]
         assert nocanvas["fallbackTwin"] == ["Northwind site, 4 agents, a decision waits", "Harbor app, 3 agents, a decision waits",
                                             "Atlas docs, 2 agents, a decision waits"], "the twin list Projects, shown whole"
@@ -213,7 +219,7 @@ def test_every_state_the_boards_list_is_drawn(tmp_path):
 
 
 @needs_node
-def test_the_demo_draws_the_boards_two_frames_with_their_captions(tmp_path):
+def test_the_demo_draws_the_boards_frames_and_the_two_dressed_cities_with_their_captions(tmp_path):
     out = node(tmp_path, r"""
 import "@FAKE@";
 import { frames } from "@DEMO@/screen-city_view.js";
@@ -226,12 +232,40 @@ console.log(JSON.stringify({
   captions: Object.fromEntries(Object.entries(drawn).map(([id, f]) => [id, f.caption])),
   cls: Object.fromEntries(Object.entries(drawn).map(([id, f]) => [id, f.el.attrs.class])),
   texts: Object.fromEntries(Object.entries(drawn).map(([id, f]) => [id, f.el.textContent.includes("Harbor app")])),
+  dress: Object.fromEntries(Object.entries(drawn).map(([id, f]) => [id, f.el.querySelector(".wb-scr-02-city").attrs["data-dress"] || null])),
 }));
 """)
-    assert out["ids"] == out["registered"] == ["s2-c", "s2-p"]
-    assert out["captions"] == {"s2-c": "1440 px, default", "s2-p": "390 px, default (phone layout of SCREEN-26)"}
+    assert out["ids"] == out["registered"] == ["s2-c", "s2-p", "s2-c-christmas", "s2-c-carnival"]
+    assert out["captions"] == {"s2-c": "1440 px, default", "s2-p": "390 px, default (phone layout of SCREEN-26)", "s2-c-christmas": "1440 px · Christmas",
+                               "s2-c-carnival": "1440 px · Carnival"}
     assert "wb-scr-desk" in out["cls"]["s2-c"] and "wb-scr-phone" in out["cls"]["s2-p"]
-    assert out["texts"] == {"s2-c": True, "s2-p": True}
+    assert out["texts"] == {"s2-c": True, "s2-p": True, "s2-c-christmas": True, "s2-c-carnival": True}
+    assert out["dress"] == {"s2-c": None, "s2-p": None, "s2-c-christmas": "christmas", "s2-c-carnival": "carnival"}
+
+
+@needs_node
+def test_seven_projects_give_seven_buildings_and_a_redraw_keeps_the_canvases_until_the_dress_changes(tmp_path):
+    out = node(tmp_path, PRELUDE + r"""
+const s = make("desk", "ready");
+const many = Array.from({ length: 7 }, (_, i) => ({ id: `p${i}`, name: `Project ${i}`, floors: 1 + (i % 4) }));
+const model = { ...cityModel("ready"), projects: many };
+s.set(model);
+const canvases = () => all(s.el, ".wb-scr-02-bld").map((b) => b.querySelector(".wb-blk-art"));
+const first = canvases();
+const ground = s.el.querySelector(".wb-scr-02-ground").children[0];
+s.set(model);
+const second = canvases();
+const sameGround = s.el.querySelector(".wb-scr-02-ground").children[0] === ground;
+s.set({ ...model, dress: "christmas" });
+const third = canvases();
+const dressed = { cls: city(s).attrs["data-dress"], ground: s.el.querySelector(".wb-scr-02-ground").children[0] !== ground };
+let threw = null;
+try { createScreen({ layout: "desk", backdrop, handlers, agentLook }); } catch (e) { threw = e.message; }
+console.log(JSON.stringify({ n: first.length, same: first.every((c, i) => c === second[i]), sameGround, replaced: third.every((c, i) => c !== first[i]), dressed, threw }));
+""")
+    assert out["n"] == 7 and out["same"] and out["sameGround"], "a second set with the same model keeps the same canvas nodes"
+    assert out["replaced"] and out["dressed"] == {"cls": "christmas", "ground": True}, "a model with another dress replaces them"
+    assert out["threw"] == "the city needs its painter"
 
 
 def test_the_screen_module_keeps_the_rules_of_a_screen():
@@ -239,6 +273,8 @@ def test_the_screen_module_keeps_the_rules_of_a_screen():
     assert text.startswith("// @ts-check")
     assert "wb-blk" not in text and "querySelectorAll" not in text and "style=" not in text
     assert "export function createScreen(" in text
+    assert "not exported" not in text and "missingArt" not in text and "SLOTS" not in text and "CITY_ART" not in text
+    assert not re.search(r'from "\.\./(office|app)/', text), "the screen is given its painter and never imports the office's art or the app"
 
 
 def section() -> str:
@@ -258,7 +294,10 @@ def test_the_stylesheet_section_is_one_line_rules_in_the_namespace_with_tokens_o
             assert ".wb-scr-02-" in selector, f"{selector.strip()!r} is not in the screen's namespace"
         assert not re.search(r"#[0-9A-Fa-f]{3,8}\b|\brgba?\(|\bhsla?\(", line), f"a colour literal: {line!r}"
         assert ".wb-blk" not in line
-    assert any(ln.startswith(".wb-scr-02-bld {") and "dashed" in ln for ln in lines), "the building's dashed place"
+    assert any(ln.startswith(".wb-scr-02-bld {") and "dashed" not in ln for ln in lines), "the building's box is its art, no dashed place"
+    assert any(ln.startswith(".wb-scr-02-ground {") for ln in lines)
+    assert any(ln.startswith(".wb-scr-02-city.is-phone .wb-scr-02-blabel {") and "max-width: 176px" in ln for ln in lines), "a phone's labels are at most 176 px"
+    assert not any(".wb-scr-02-cap" in ln or ".wb-scr-02-sizer" in ln for ln in lines)
     assert any(ln.startswith(".wb-scr-02-band {") and "var(--wb-control-h)" in ln for ln in lines) and any(ln.startswith(".wb-scr-desk.wb-scr-02-banded {") for ln in lines)
 
 

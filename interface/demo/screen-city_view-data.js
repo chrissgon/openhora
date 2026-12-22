@@ -13,9 +13,9 @@ import { CHROME, PROJECT, PROJECTS } from "./screens-data.js";
 /** The city's projects, in the shared chrome's order, with what the twin list says of each when the picture cannot be drawn. */
 /** @type {ReadonlyArray<CityProject>} */
 export const CITY_PROJECTS = Object.freeze([
-  { ...PROJECTS[0], agents: 4, waiting: true },
-  { ...PROJECTS[1], agents: 3, waiting: true },
-  { ...PROJECTS[2], agents: 2, waiting: true },
+  { ...PROJECTS[0], floors: 3, agents: 4, waiting: true },
+  { ...PROJECTS[1], floors: 2, agents: 3, waiting: true },
+  { ...PROJECTS[2], floors: 2, agents: 2, waiting: true },
 ]);
 
 /** The service's start line the empty city shows (UB-11c's words). */
