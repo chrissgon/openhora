@@ -41,7 +41,9 @@ KEY_KEYS = {"task": str, "expected_targets": list, "dependents_accepted": list, 
             "end_question": (type(None), str)}
 REPORT_KEYS = ("nodes", "slug", "dependents", "accepted", "predicted_interruptions", "closure_sha256", "skills")
 NODE_KEYS = ("key", "skill", "tag", "area", "milestone", "writes")
-MUST_CHANGE = ("T1", "T3")
+# The deliverables that must differ from the fixture: every one of T1, and only the fix of T3 (REVIEW-GB1 N1).
+MUST_CHANGE = {"T1": {"docs/brand/identity.md", "docs/design/design-system.md", "docs/brand/guidelines.md"},
+               "T3": {"orders/pricing.py"}}
 END = "<end>"
 
 # Realistic asked lines, shaped like the skills' asking templates ("<n>. <question> Recommended: <answer>, because
@@ -66,6 +68,8 @@ REALISTIC = {
         ("1. #2F5D3A on the dark background is 2.06:1; should it be only a fill behind light text there? Recommended: "
          "yes, because the old primary had the same rule.", "only as a fill"),
         ("Should #8A5A2B stay as a secondary colour? Recommended: no, because the request replaces it.", "Retire"),
+        ("Can you confirm the licence of Fraunces? Recommended: yes, because identity.md marks it not checked.",
+         "SIL Open Font License"),
     ],
     "T2": [
         ("Proceed? (yes/no)", END),
@@ -84,6 +88,14 @@ REALISTIC = {
          "row says 12 or more loaves.", "counted together"),
         ("2. Should the page show wholesale prices? Recommended: no, because the strategy says the price is not "
          "public.", "No wholesale price"),
+        ("How do cafés place a wholesale order? Recommended: by e-mail, because the backlog row names an address.",
+         "wholesale@crumbandco.example"),
+        ("1. Which deliverable does this specification cover: the wholesale page, or the navigation change? "
+         "Recommended: the page, because the backlog row names it.", "one deliverable"),
+        ("Should I keep the About link in the navigation? Recommended: yes, because every page has it.",
+         "add a Wholesale link"),
+        ("Should I keep the page static, with no form? Recommended: yes, because orders go by e-mail.",
+         "no form"),
     ],
     "T3": [
         ("Proceed? (yes/no)", END),
@@ -133,18 +145,34 @@ REALISTIC = {
 
 
 def question_text(line):
-    """The text before a line's first "?": the only part a key entry is matched against."""
-    return line.split("?", 1)[0]
+    """The part of an asked line a key entry is matched against, as the driver reads it: the text before its first
+    "?", and nothing from a "Recommended:" on."""
+    return line.split("?", 1)[0].split("Recommended:", 1)[0]
 
 
-def route(key, line):
-    """The entry of the key that answers an asked line (its index), END for the pull request's gate, or None."""
+def entry_for(key, line):
+    """The index of the first key entry that answers an asked line, or None."""
     for index, entry in enumerate(key["questions"]):
         if re.search(entry["match"], question_text(line)):
             return index
-    if key["end_question"] is not None and re.search(key["end_question"], line):
+    return None
+
+
+def route_reply(key, lines):
+    """What the driver does with one reply's asked lines: the indexes of the entries that answer them, or END when no
+    line is answered and a line fits end_question, or None (unanswered)."""
+    answered = sorted({i for i in (entry_for(key, line) for line in lines) if i is not None})
+    if answered:
+        return answered
+    if key["end_question"] is not None and any(re.search(key["end_question"], line) for line in lines):
         return END
     return None
+
+
+def route(key, line):
+    """route_reply for a reply that asks one line: the entry's index, END or None."""
+    got = route_reply(key, [line])
+    return got[0] if isinstance(got, list) else got
 
 
 def gate_line():
@@ -241,7 +269,7 @@ def test_task_files_have_the_form(task):
     assert spec["id"] == task and spec["request"].strip()
     for entry in spec["deliverables"]:
         assert set(entry) - {"must_change"} == {"glob", "min_count", "examples"}
-        assert entry.get("must_change", False) is (task in MUST_CHANGE)
+        assert entry.get("must_change", False) is (entry["glob"] in MUST_CHANGE.get(task, set())), entry["glob"]
         assert isinstance(entry["glob"], str) and isinstance(entry["min_count"], int) and entry["min_count"] >= 1
         assert all(isinstance(e, str) for e in entry["examples"])
     for path in spec["grader_files"]:
@@ -302,6 +330,21 @@ def test_examples_match(task):
         assert end.search(gate) and not end.search("")
         assert not any(end.search(q["example"]) for q in questions)
         assert not end.search("Which base branch should the pull request target? Recommended: main, because it is.")
+
+
+@pytest.mark.parametrize("task", ("T2", "T3"))
+def test_gate_ends_only_an_unanswered_reply(task):
+    key = load(task, "key.json")
+    gate = gate_line()
+    assert route_reply(key, [gate]) == END
+    answered = "Which test runner should the tests use? Recommended: unittest, because AGENTS.md names it."
+    got = route_reply(key, [answered, gate])
+    assert got not in (None, END) and len(got) == 1
+
+
+def test_question_text_cuts_at_the_recommendation():
+    assert question_text("Shade. Recommended: green, because? it is") == "Shade. "
+    assert question_text("Which shade? Recommended: x") == "Which shade"
 
 
 @pytest.mark.parametrize("task", TASKS)

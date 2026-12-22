@@ -24,8 +24,8 @@
       "example": "Which variant do you keep: light, dark or accent?"
     },
     {
-      "match": "(?i)^[^?]*\\b(typeface|fonts?)\\b",
-      "answer": "Fraunces for display and Source Sans 3 for body, as docs/brand/identity.md says; they do not change.",
+      "match": "(?i)^[^?]*\\b(typeface|fonts?|licen[cs]es?)\\b",
+      "answer": "Fraunces for display and Source Sans 3 for body, as docs/brand/identity.md says; they do not change. Their licence is the SIL Open Font License; keep it marked not checked, as identity.md does.",
       "example": "Which typeface family does the site use?"
     },
     {

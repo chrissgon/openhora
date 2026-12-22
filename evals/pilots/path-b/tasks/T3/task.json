@@ -16,8 +16,7 @@
       "min_count": 1,
       "examples": [
         "tests/test_pricing.py"
-      ],
-      "must_change": true
+      ]
     }
   ],
   "grader_files": [

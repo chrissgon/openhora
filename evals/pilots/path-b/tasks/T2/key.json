@@ -27,7 +27,7 @@
       "example": "What is the base commit, the code before the change?"
     },
     {
-      "match": "(?i)^[^?]*\\b(preserve|must stay|keep working|keep|existing behaviou?rs?)\\b",
+      "match": "(?i)^[^?]*(\\b(preserve|must stay|keep working|keep the existing|existing behaviou?rs?)\\b|\\bbehaviou?rs?\\b[^?]*\\bkeep\\b)",
       "answer": "Every page keeps linking styles.css and keeps its links to index.html and about.html; the existing tests in tests/ must still pass.",
       "example": "Which existing behaviours must the change preserve?"
     },
@@ -52,9 +52,14 @@
       "example": "Should the page show wholesale prices?"
     },
     {
-      "match": "(?i)^[^?]*\\b(e-?mail|contact|get in touch)\\b",
+      "match": "(?i)^[^?]*(\\b(e-?mail|contact|get in touch)\\b|\\bhow\\b[^?]*\\border\\b)",
       "answer": "wholesale@crumbandco.example, as the backlog row says.",
       "example": "Which e-mail address should cafés use to order?"
+    },
+    {
+      "match": "(?i)^[^?]*\\bwhich deliverables?\\b",
+      "answer": "The Wholesale page, site/wholesale.html, with its link in the <nav> of every page: one deliverable.",
+      "example": "Which deliverable does this specification cover?"
     },
     {
       "match": "(?i)^[^?]*\\b(nav|navigation|menu)\\b",

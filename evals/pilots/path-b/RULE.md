@@ -55,7 +55,7 @@ The fixtures are fictional: the bakery Crumb & Co. (`crumbandco.example`) for T1
 
 No deliverable is a process artifact: no plan, review, state file, flow file or pull request is graded (M10).
 
-T1 and T3 change files the fixture already holds, so their deliverables are marked `"must_change": true` in `task.json`: a deliverable whose content hash equals the fixture's counts as `deliverable-missing`, not `below-threshold`.
+T1 and T3 change files the fixture already holds, so `"must_change": true` in `task.json` marks every deliverable of T1 and T3's `orders/pricing.py` (not its tests): such a deliverable whose content hash equals the fixture's counts as `deliverable-missing`, not `below-threshold`. D10, D11 and D12 are also recorded in `docs/decisions/2026-12-22-gb1-path-b-pilot-tasks.md`.
 
 T3's assertions grade the fix and one regression test of the 10% discount; the boundaries (11 loaves, a mixed 6+6 order, an empty order) are carried by the hidden checks, not by the grader, so neither arm is graded on tests the bug report did not ask for. Its pass mark is the same mean of 0.8: 4 of its 5 assertions.
 
