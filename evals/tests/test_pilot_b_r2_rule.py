@@ -18,7 +18,6 @@ PILOT = os.path.join(ROOT, "evals", "pilots", "path-b")
 ROUND = os.path.join(PILOT, "round-2")
 TASKS_DIR = os.path.join(ROUND, "tasks")
 TASKS = tuple(sorted(n for n in os.listdir(TASKS_DIR) if os.path.isdir(os.path.join(TASKS_DIR, n))))
-RUNS = 3
 
 
 def _load(name: str, path: str):
@@ -31,6 +30,7 @@ def _load(name: str, path: str):
 
 decide = _load("pilot_b_decide_for_r2_rule", os.path.join(PILOT, "decide.py"))
 drive = _load("pilot_b_drive_for_r2_rule", os.path.join(PILOT, "drive.py"))
+RUNS = len(drive.report.RUNS)
 
 
 def rule_text() -> str:
@@ -110,3 +110,15 @@ def test_the_recorded_trees_and_manifests_are_there():
         assert len(re.findall(rf"^- Recorded tree of `{folder}`: git tree `[0-9a-f]{{40}}`$", text, re.M)) == 1, folder
     manifests = re.findall(r"^- Recorded manifests of (.+): (\d+) files, combined hash `([0-9a-f]{64})`$", text, re.M)
     assert [which for which, _, _ in manifests] == ["the skills of the expected compiles", "every skill"]
+
+
+def test_the_numbers_of_the_prose_are_those_of_the_code():
+    n, n_held = RUNS * len(TASKS), RUNS * sum(t.startswith("H") for t in TASKS)
+    (f, m), (f_h, m_h) = decide.thresholds(n), decide.thresholds(n_held)
+    text = rule_text()
+    for part in (f"N = {n} counted runs per arm", f"N_h = {n_held} held-out runs per arm", f"= {f} (more than half)",
+                 f"M = ⌈N/5⌉ = {m} (at least a fifth)", f"M − 1 = {m - 1}.", f"F_h = ⌊N_h/2⌋ + 1 = {f_h} (rule 1b)",
+                 f"M_h = ⌈N_h/5⌉ = {m_h} (rule 1c)"):
+        assert part in text, part
+    assert re.findall(r"^- Per arm run: (\d+\.\d\d) USD", text, re.M) == [f"{drive.CAP_USD:.2f}"]
+    assert set(re.findall(r"arm-run cap of (\d+\.\d\d) USD", text)) == {f"{drive.CAP_USD:.2f}"}
