@@ -1,6 +1,6 @@
 // @ts-check
 // Ported from habblaud (the repository marmottajr/habblaud on GitHub), commit faa1a01, client/src/world/city/facade.ts. MIT License, Copyright (c) 2026 Márcio Junior. // validate: allow english-only -- the copyright holder's name
-// Changes: drawn at 72 by 10 + 9n + 16 art px instead of 192 by 26 + 11n + 30, every measure re-derived (ART-CITY section 2); one PixelBuf instead of a canvas and a glow canvas; the glow layer, the "+N" sign, the closed sign, the online and away state, the fire escape, the AC units on the wall, the bikes, the antenna, the back's roof sign and the pixel text are not ported; the wall is clipped to the facade; lit windows come from `lit` (0..8), not from agents; the theme moved to city/dresses.js; the style names translated; Habblaud's linear shade kept as the private `tone`, since color.js's shade shifts hue.
+// Changes: drawn at 108 by 15 + 14n + 24 art px instead of 192 by 26 + 11n + 30, every measure re-derived (ART-CITY fix1 section 1); one PixelBuf instead of a canvas and a glow canvas; the glow layer, the "+N" sign, the closed sign, the online and away state, the fire escape, the AC units on the wall, the bikes, the antenna, the back's roof sign and the pixel text are not ported; the wall is clipped to the facade; lit windows come from `lit` (0..8), not from agents; the theme moved to city/dresses.js; the style names translated; Habblaud's linear shade kept as the private `tone`, since color.js's shade shifts hue.
 // MIT License
 //
 // Copyright (c) 2026 Márcio Junior // validate: allow english-only -- the copyright holder's name
@@ -23,7 +23,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-// The facade of one project's building in the city: a procedural pixel-art front or back, 72 art px wide plus a 3 px shadow in the alley, 1 to 4 floors high,
+// The facade of one project's building in the city: a procedural pixel-art front or back, 108 art px wide plus a 4 px shadow in the alley, 1 to 4 floors high,
 // in one of ten wall styles chosen by the project's id. Painted once into a PixelBuf (no DOM, no clock, no random but the seeded mulberry32), so a facade
 // is the same every time. `lit` (0 to 8 eighths) is the night hook: this package always paints day.
 import { make } from '../decor/kit.js';
@@ -33,7 +33,7 @@ import { mulberry32 } from '../core/rng.js';
 /** @typedef {{ side: 'front' | 'back', variant: number, style: number, drawn: number, height: number, litLevel: number, lit: number[] }} FacadeSpec */
 /** @typedef {{ name: string, wall: [string, string, string, string], pattern: 'brick' | 'panel' | 'stucco' | 'glass' | 'stone', trim: [string, string], roof: [string, string], accent: [string, string], frame: string }} FacadeStyle */
 
-export const FACADE = Object.freeze({ w: 72, shadow: 3, roof: 10, floor: 9, ground: 16, maxFloors: 4, cols: 4, winX: 8, winPitch: 16, winW: 8, winH: 4 });
+export const FACADE = Object.freeze({ w: 108, shadow: 4, roof: 15, floor: 14, ground: 24, maxFloors: 4, cols: 4, winX: 12, winPitch: 24, winW: 12, winH: 6 });
 export const FACADE_VARIANTS = 40;
 export const LIT_LEVELS = 8;
 export const OUTLINE = '#2e3648';
@@ -127,7 +127,7 @@ export function windowRect(drawn, i) {
   const col = i % FACADE.cols;
   const fromBottom = Math.floor(i / FACADE.cols);
   const k = drawn - 1 - fromBottom;
-  return { x: FACADE.winX + col * FACADE.winPitch, y: FACADE.roof + k * FACADE.floor + 2, w: FACADE.winW, h: FACADE.winH };
+  return { x: FACADE.winX + col * FACADE.winPitch, y: FACADE.roof + k * FACADE.floor + 3, w: FACADE.winW, h: FACADE.winH };
 }
 
 /** The key of a painted facade. @param {FacadeSpec} m */
@@ -155,8 +155,8 @@ function paintWall(b, st, x, y, w, h, rng) {
       }
       break;
     case 'panel':
-      for (let xx = x; xx < x + w; xx += 18) b.rect(xx, y, 1, h, d);
-      for (let yy = y + 4; yy < y + h; yy += 9) b.rect(x, yy, w, 1, tone(base, -0.05));
+      for (let xx = x; xx < x + w; xx += 24) b.rect(xx, y, 1, h, d);
+      for (let yy = y + 6; yy < y + h; yy += 14) b.rect(x, yy, w, 1, tone(base, -0.05));
       b.rect(x, y, w, 1, l);
       break;
     case 'stucco':
@@ -179,10 +179,10 @@ function paintWall(b, st, x, y, w, h, rng) {
     case 'glass':
       // a curtain wall: the glass is the wall, with light bands and a mullion at every window
       b.rect(x, y, w, h, st.wall[1]);
-      for (let yy = y; yy < y + h; yy++) if ((yy - y) % 9 < 2) b.rect(x, yy, w, 1, st.wall[2]);
-      for (let xx = x + 3; xx < x + w; xx += 16) b.rect(xx, y, 1, h, st.frame);
+      for (let yy = y; yy < y + h; yy++) if ((yy - y) % 14 < 3) b.rect(x, yy, w, 1, st.wall[2]);
+      for (let xx = x + 5; xx < x + w; xx += 24) b.rect(xx, y, 1, h, st.frame);
       // the sky's diagonal reflection
-      for (let i = 0; i < h; i++) b.rect(x + ((i * 2 + 24) % (w + 24)) - 12, y + i, 6, 1, 'rgba(255,255,255,0.12)');
+      for (let i = 0; i < h; i++) b.rect(x + ((i * 2 + 36) % (w + 36)) - 18, y + i, 9, 1, 'rgba(255,255,255,0.12)');
       break;
   }
 }
@@ -191,37 +191,37 @@ function paintWall(b, st, x, y, w, h, rng) {
 function paintWindow(b, st, x, y, lit, v) {
   const glass = st.pattern === 'glass';
   if (!glass) {
-    b.rect(x - 1, y - 1, 10, 6, st.frame);
-    b.rect(x - 1, y + 5, 10, 1, st.trim[1]);
+    b.rect(x - 1, y - 1, 14, 8, st.frame);
+    b.rect(x - 1, y + 7, 14, 1, st.trim[1]);
   }
   if (lit) {
-    b.rect(x, y, 8, 4, WARM[2]);
-    b.rect(x, y, 8, 1, WARM[3]);
-    b.rect(x, y + 3, 8, 1, WARM[1]);
-    b.rect(x + 1 + (v % 4), y + 2, 2, 1, '#5fb8f0');
+    b.rect(x, y, 12, 6, WARM[2]);
+    b.rect(x, y, 12, 1, WARM[3]);
+    b.rect(x, y + 5, 12, 1, WARM[1]);
+    b.rect(x + 1 + (v % 4), y + 3, 3, 1, '#5fb8f0');
   } else {
-    b.rect(x, y, 8, 4, GLASS[1]);
-    b.rect(x, y, 8, 1, GLASS[0]);
-    b.rect(x, y + 3, 8, 1, GLASS[2]);
-    b.rect(x + 1 + (v % 3), y + 1, 1, 2, GLASS[3]);
-    if (v === 4) b.rect(x + 1, y, 6, 2, '#c9cfd9');
+    b.rect(x, y, 12, 6, GLASS[1]);
+    b.rect(x, y, 12, 1, GLASS[0]);
+    b.rect(x, y + 5, 12, 1, GLASS[2]);
+    b.rect(x + 1 + (v % 3), y + 1, 1, 3, GLASS[3]);
+    if (v === 4) b.rect(x + 1, y, 10, 3, '#c9cfd9');
   }
-  b.rect(x + 4, y, 1, 4, glass ? st.frame : tone(st.frame, 0.1));
+  b.rect(x + 6, y, 1, 6, glass ? st.frame : tone(st.frame, 0.1));
 }
 
 /** The ground floor of a front: the shop band, its sign, two shop windows with awnings, the door, lamps, step and pots. @param {PixelBuf} b @param {FacadeStyle} st @param {number} H @param {boolean} on */
 function paintStorefront(b, st, H, on) {
-  const gt = H - 16;
-  b.rect(0, gt, 72, 16, st.trim[0]);
-  b.rect(0, gt, 72, 1, st.trim[1]);
-  b.rect(0, gt + 1, 72, 1, tone(st.trim[0], -0.2));
+  const gt = H - 24;
+  b.rect(0, gt, 108, 24, st.trim[0]);
+  b.rect(0, gt, 108, 1, st.trim[1]);
+  b.rect(0, gt + 1, 108, 1, tone(st.trim[0], -0.2));
   // the sign: no text, the label names the building
-  b.rect(23, gt + 1, 26, 4, OUTLINE);
-  b.rect(24, gt + 2, 24, 2, st.accent[0]);
-  b.rect(24, gt + 2, 24, 1, st.accent[1]);
-  const vy = gt + 8;
-  const vh = 5;
-  for (const [x0, x1] of [[4, 25], [47, 68]]) {
+  b.rect(34, gt + 2, 40, 6, OUTLINE);
+  b.rect(35, gt + 3, 38, 4, st.accent[0]);
+  b.rect(35, gt + 3, 38, 1, st.accent[1]);
+  const vy = gt + 12;
+  const vh = 8;
+  for (const [x0, x1] of [[6, 38], [70, 102]]) {
     b.rect(x0 - 1, vy - 1, x1 - x0 + 2, vh + 2, OUTLINE);
     if (on) {
       b.rect(x0, vy, x1 - x0, vh, WARM[2]);
@@ -230,104 +230,104 @@ function paintStorefront(b, st, H, on) {
     } else {
       b.rect(x0, vy, x1 - x0, vh, GLASS[1]);
       b.rect(x0, vy, x1 - x0, 1, GLASS[0]);
-      for (let x = x0 + 2; x < x1; x += 9) b.rect(x, vy + 1, 1, vh - 2, GLASS[2]);
+      for (let x = x0 + 3; x < x1; x += 13) b.rect(x, vy + 1, 1, vh - 2, GLASS[2]);
     }
-    for (let x = x0 + 10; x < x1 - 1; x += 10) b.rect(x, vy, 1, vh, st.frame === '#e8eef4' ? '#cdd8e2' : OUTLINE);
+    for (let x = x0 + 11; x < x1 - 1; x += 11) b.rect(x, vy, 1, vh, st.frame === '#e8eef4' ? '#cdd8e2' : OUTLINE);
     // the awning
-    b.rect(x0 - 1, vy - 3, x1 - x0 + 2, 2, st.accent[0]);
-    for (let x = x0; x < x1; x += 3) b.rect(x, vy - 3, 1, 2, st.accent[1]);
+    b.rect(x0 - 1, vy - 4, x1 - x0 + 2, 3, st.accent[0]);
+    for (let x = x0; x < x1; x += 4) b.rect(x, vy - 4, 2, 3, st.accent[1]);
   }
   // the door, two leaves in an outline
-  b.rect(29, gt + 6, 14, 8, OUTLINE);
-  for (const x of [30, 37]) {
-    b.rect(x, gt + 7, 5, 7, on ? '#f6dd9a' : GLASS[1]);
-    b.rect(x, gt + 7, 5, 1, on ? WARM[3] : GLASS[0]);
-    b.rect(x + 1, gt + 8, 1, 5, on ? '#fff6dc' : GLASS[3]);
-    b.rect(x === 30 ? 34 : 37, gt + 10, 1, 2, '#c9cfd9');
+  b.rect(44, gt + 9, 20, 14, OUTLINE);
+  for (const x of [45, 55]) {
+    b.rect(x, gt + 10, 8, 12, on ? '#f6dd9a' : GLASS[1]);
+    b.rect(x, gt + 10, 8, 1, on ? WARM[3] : GLASS[0]);
+    b.rect(x + 1, gt + 11, 1, 10, on ? '#fff6dc' : GLASS[3]);
+    b.rect(x === 45 ? 51 : 56, gt + 15, 1, 3, '#c9cfd9');
   }
-  b.rect(27, gt + 8, 1, 2, on ? '#fff1b8' : '#8b95a3');
-  b.rect(44, gt + 8, 1, 2, on ? '#fff1b8' : '#8b95a3');
+  b.rect(41, gt + 12, 1, 3, on ? '#fff1b8' : '#8b95a3');
+  b.rect(66, gt + 12, 1, 3, on ? '#fff1b8' : '#8b95a3');
   // the step and the plinth
-  b.rect(27, gt + 14, 18, 1, '#c9cdd3');
-  b.rect(0, gt + 15, 72, 1, tone(st.trim[0], -0.25));
+  b.rect(41, gt + 22, 26, 1, '#c9cdd3');
+  b.rect(0, gt + 23, 108, 1, tone(st.trim[0], -0.25));
   // the plant pots by the door
-  for (const x of [23, 46]) {
-    b.rect(x, H - 4, 3, 3, '#c97a4a');
-    b.rect(x - 1, H - 7, 5, 3, '#3f8550');
-    b.rect(x, H - 8, 3, 1, '#5aa45d');
+  for (const x of [34, 70]) {
+    b.rect(x, H - 5, 4, 4, '#c97a4a');
+    b.rect(x - 1, H - 9, 6, 4, '#3f8550');
+    b.rect(x, H - 10, 4, 1, '#5aa45d');
   }
 }
 
 /** The ground floor of a back: high windows, the service door, two bins. @param {PixelBuf} b @param {FacadeStyle} st @param {number} H @param {boolean} on */
 function paintServiceGround(b, st, H, on) {
-  const gt = H - 16;
-  b.rect(0, gt, 72, 1, tone(st.wall[0], -0.1));
-  for (const x of [8, 54]) {
-    b.rect(x - 1, gt + 3, 10, 4, st.frame);
-    b.rect(x, gt + 4, 8, 2, on ? WARM[2] : GLASS[1]);
-    b.rect(x, gt + 4, 8, 1, on ? WARM[3] : GLASS[0]);
+  const gt = H - 24;
+  b.rect(0, gt, 108, 1, tone(st.wall[0], -0.1));
+  for (const x of [12, 84]) {
+    b.rect(x - 1, gt + 4, 14, 6, st.frame);
+    b.rect(x, gt + 5, 12, 4, on ? WARM[2] : GLASS[1]);
+    b.rect(x, gt + 5, 12, 1, on ? WARM[3] : GLASS[0]);
   }
-  b.rect(30, gt + 5, 12, 10, OUTLINE);
-  b.rect(31, gt + 6, 10, 9, '#7d8794');
-  b.rect(31, gt + 6, 10, 1, '#a9b2bd');
-  b.rect(33, gt + 8, 6, 1, '#5f6875');
-  b.rect(38, gt + 10, 1, 2, '#d9dee4');
-  b.rect(34, gt + 3, 4, 1, on ? '#fff1b8' : '#8b95a3');
+  b.rect(45, gt + 8, 18, 16, OUTLINE);
+  b.rect(46, gt + 9, 16, 14, '#7d8794');
+  b.rect(46, gt + 9, 16, 1, '#a9b2bd');
+  b.rect(49, gt + 12, 10, 1, '#5f6875');
+  b.rect(58, gt + 15, 1, 3, '#d9dee4');
+  b.rect(51, gt + 5, 6, 1, on ? '#fff1b8' : '#8b95a3');
   /** @type {[number, string][]} */
-  const bins = [[12, '#3f7f4f'], [19, '#2f5f9e']];
+  const bins = [[22, '#3f7f4f'], [31, '#2f5f9e']];
   for (const [x, c] of bins) {
-    b.rect(x - 1, gt + 9, 7, 6, OUTLINE);
-    b.rect(x, gt + 10, 5, 5, c);
-    b.rect(x, gt + 10, 5, 1, lighten(c, 0.2));
+    b.rect(x - 1, gt + 14, 9, 9, OUTLINE);
+    b.rect(x, gt + 15, 7, 8, c);
+    b.rect(x, gt + 15, 7, 1, lighten(c, 0.2));
   }
-  b.rect(0, gt + 15, 72, 1, tone(st.trim[0], -0.25));
+  b.rect(0, gt + 23, 108, 1, tone(st.trim[0], -0.25));
 }
 
 /** The roof: its slab and gravel, the eave, and two pieces of equipment. @param {PixelBuf} b @param {FacadeStyle} st @param {'front' | 'back'} side @param {boolean} on @param {() => number} rng */
 function paintRoof(b, st, side, on, rng) {
-  b.rect(0, 0, 72, 5, OUTLINE);
-  b.rect(1, 1, 70, 4, st.roof[1]);
-  b.rect(2, 2, 68, 2, st.roof[0]);
-  for (let i = 0; i < 24; i++) {
-    const x = 2 + Math.floor(rng() * 68);
-    const y = 2 + Math.floor(rng() * 2);
+  b.rect(0, 0, 108, 8, OUTLINE);
+  b.rect(1, 1, 106, 7, st.roof[1]);
+  b.rect(2, 2, 104, 5, st.roof[0]);
+  for (let i = 0; i < 80; i++) {
+    const x = 2 + Math.floor(rng() * 104);
+    const y = 2 + Math.floor(rng() * 5);
     b.rect(x, y, 1, 1, rng() < 0.5 ? st.roof[1] : tone(st.roof[0], -0.12));
   }
-  b.rect(0, 5, 72, 4, st.trim[0]);
-  b.rect(0, 5, 72, 1, st.trim[1]);
-  b.rect(0, 8, 72, 1, tone(st.trim[0], -0.3));
-  b.rect(0, 9, 72, 1, 'rgba(28,36,52,0.35)');
-  for (const sx of side === 'front' ? [6, 40] : [4, 52]) {
+  b.rect(0, 8, 108, 6, st.trim[0]);
+  b.rect(0, 8, 108, 1, st.trim[1]);
+  b.rect(0, 13, 108, 1, tone(st.trim[0], -0.3));
+  b.rect(0, 14, 108, 1, 'rgba(28,36,52,0.35)');
+  for (const sx of side === 'front' ? [9, 60] : [6, 78]) {
     const r = rng();
-    const x = sx + Math.floor(rng() * 6);
+    const x = sx + Math.floor(rng() * 9);
     if (r < 0.35) {
-      b.rect(x, 0, 5, 5, OUTLINE);
-      b.rect(x + 1, 1, 3, 3, '#9aa6b4');
-      b.rect(x + 1, 1, 3, 1, '#c3ccd6');
+      b.rect(x, 0, 7, 8, OUTLINE);
+      b.rect(x + 1, 1, 5, 6, '#9aa6b4');
+      b.rect(x + 1, 1, 5, 1, '#c3ccd6');
     } else if (r < 0.7) {
-      b.rect(x, 1, 6, 4, OUTLINE);
-      b.rect(x + 1, 2, 4, 2, '#d4dae1');
-      b.rect(x + 2, 2, 2, 2, '#8b95a3');
+      b.rect(x, 2, 9, 6, OUTLINE);
+      b.rect(x + 1, 3, 7, 4, '#d4dae1');
+      b.rect(x + 3, 4, 3, 2, '#8b95a3');
     } else {
-      b.rect(x, 1, 7, 4, OUTLINE);
-      b.rect(x + 1, 2, 5, 2, on ? '#9cc6e4' : '#3c5f84');
-      b.rect(x + 1, 2, 5, 1, '#c8e2f4');
-      b.rect(x + 3, 2, 1, 2, OUTLINE);
+      b.rect(x, 2, 10, 6, OUTLINE);
+      b.rect(x + 1, 3, 8, 4, on ? '#9cc6e4' : '#3c5f84');
+      b.rect(x + 1, 3, 8, 1, '#c8e2f4');
+      b.rect(x + 4, 3, 1, 4, OUTLINE);
     }
   }
 }
 
 /** The striped awning of the entrance, seen from above on a back's roof edge. @param {PixelBuf} b @param {FacadeStyle} st @param {boolean} on */
 function paintEntranceFromAbove(b, st, on) {
-  b.rect(26, 0, 20, 4, OUTLINE);
-  for (let x = 0; x < 18; x++) b.rect(27 + x, 0, 1, 3, Math.floor(x / 2) % 2 === 0 ? st.accent[1] : '#f6efe2');
-  b.rect(27, 0, 18, 1, 'rgba(255,255,255,0.35)');
-  b.set(28, 1, on ? '#fff1b8' : '#8b95a3');
-  b.set(43, 1, on ? '#fff1b8' : '#8b95a3');
+  b.rect(39, 0, 30, 6, OUTLINE);
+  for (let x = 0; x < 28; x++) b.rect(40 + x, 0, 1, 5, Math.floor(x / 3) % 2 === 0 ? st.accent[1] : '#f6efe2');
+  b.rect(40, 0, 28, 1, 'rgba(255,255,255,0.35)');
+  b.set(42, 2, on ? '#fff1b8' : '#8b95a3');
+  b.set(65, 2, on ? '#fff1b8' : '#8b95a3');
 }
 
 /**
- * The facade's pixels: 75 wide (the building and its shadow in the alley) and `m.height` high. `decor` is the city dress's facade hook, drawn last.
+ * The facade's pixels: 112 wide (the building and its shadow in the alley) and `m.height` high. `decor` is the city dress's facade hook, drawn last.
  * @param {FacadeSpec} m
  * @param {((b: PixelBuf, m: FacadeSpec) => void) | null} [decor]
  * @returns {PixelBuf}
@@ -338,15 +338,15 @@ export function paintFacade(m, decor = null) {
   const on = m.litLevel > 0;
   const rng = mulberry32(((m.variant + 1) * 0x9e3779b1) >>> 0);
   return make(FACADE.w + FACADE.shadow, H, (b) => {
-    paintWall(b, st, 0, 10, 72, H - 10, rng);
+    paintWall(b, st, 0, 15, 108, H - 15, rng);
     // the wall's highlights never paint into the alley
-    b.clearRect(72, 10, 3, H - 10);
-    b.rect(72, 3, 3, H - 3, 'rgba(28,36,52,0.22)');
-    b.rect(72, 5, 1, H - 5, 'rgba(28,36,52,0.12)');
-    for (let k = 0; k <= m.drawn; k++) b.rect(0, 10 + k * 9 - 1, 72, 1, st.pattern === 'glass' ? st.trim[0] : tone(st.wall[0], -0.08));
-    b.rect(0, 10, 2, H - 10, st.trim[0]);
-    b.rect(70, 10, 2, H - 10, st.trim[0]);
-    b.rect(0, 10, 1, H - 10, st.trim[1]);
+    b.clearRect(108, 15, 4, H - 15);
+    b.rect(108, 4, 4, H - 4, 'rgba(28,36,52,0.22)');
+    b.rect(108, 7, 1, H - 7, 'rgba(28,36,52,0.12)');
+    for (let k = 0; k <= m.drawn; k++) b.rect(0, 15 + k * 14 - 1, 108, 1, st.pattern === 'glass' ? st.trim[0] : tone(st.wall[0], -0.08));
+    b.rect(0, 15, 3, H - 15, st.trim[0]);
+    b.rect(105, 15, 3, H - 15, st.trim[0]);
+    b.rect(0, 15, 1, H - 15, st.trim[1]);
     for (let i = 0; i < m.drawn * FACADE.cols; i++) {
       const r = windowRect(m.drawn, i);
       paintWindow(b, st, r.x, r.y, m.lit.includes(i), (m.variant * 31 + i) % 7);

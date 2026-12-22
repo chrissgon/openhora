@@ -266,16 +266,16 @@ function rooms(col) {
 
 // --- UB-11b: the building in the city -----------------------------------------------------------------------------------------
 
-// A building of the city, drawn by the city painter as a front of two floors at twice its size (150 by 88), its top at y + 12.
+// A building of the city, drawn by the city painter as a front of two floors at its own size (112 by 67), its foot at y + 100.
 function cityBuilding(x, y, id, name, ...inside) {
-  const art = artCanvas(cityPainter("phone").building(0, { id, name, floors: 2 }, null), 2);
-  return placeAt(sized(h("div", { class: "wb-gal-bld" }, art, ...inside), 150, 88), x + 5, y + 12);
+  const art = artCanvas(cityPainter("phone").building(0, { id, name, floors: 2 }, null), 1);
+  return placeAt(sized(h("div", { class: "wb-gal-bld" }, art, ...inside), 112, 67), x + 24, y + 33);
 }
 
 function city(selected, { width = 632, left = 0, withTwin = false } = {}) {
   const pieces = PROJECTS.map(({ id, name }, i) => {
     const x = left + 24 + i * 200;
-    return [cityBuilding(x, 90, id, name, selected === name ? brackets() : null), at(buildingLabel({ name, selected: selected === name }), x + 80, 100)];
+    return [cityBuilding(x, 90, id, name, selected === name ? brackets() : null), at(buildingLabel({ name, selected: selected === name }), x + 80, 121)];
   }).flat();
   const focus = withTwin ? PROJECTS.find((p) => p.name === selected) : null;
   return stage(width, 232, ...pieces,
@@ -333,7 +333,7 @@ function states(col) {
     cell("ub-11/city-no-project", "Empty, no project: “The service has no project. Start it with --project <folder>.” with the service’s start line and Copy; no guide is drawn, the top bar keeps only the brand, the inbox icon (“Waiting for you, nothing waits”), settings and help",
       world(at(noProjectCard({ command: "openhora serve --project northwind-site" }), 162, 120))),
     cell("ub-11/city-one-building", "One building: the one project the service holds, labelled with its name; the list holds it alone, and the swap button “Go to the next project” is not drawn (one project)",
-      world(cityBuilding(272, 150, "northwind-site", "Northwind site"), at(buildingLabel({ name: "Northwind site" }), 352, 160))),
+      world(cityBuilding(272, 150, "northwind-site", "Northwind site"), at(buildingLabel({ name: "Northwind site" }), 352, 181))),
     cell("ub-11/city-no-canvas", "Error, canvas not available: a line, “This browser cannot draw the city. Every project is listed below.”, and the twin list “Projects” with one entry for each building (Up and Down move between them, Enter opens one)",
       world(at(canvasFallback("city", twin(WORLD_WORDS.projects, PROJECTS, { focus: PROJECTS[0] })), 132, 24))),
     cell("ub-11/building-no-area-agent", "Empty, no area agent: the corridor, Reception, Archive, control room and break room alone, dashed markers where the area rooms would stand, and the sentence “This project has no area agents in its configuration.”; the rail and the list hold the Reception alone; no command fills this place, so the sentence stands alone. (This state’s art is not exported yet: the building shown is the full one)",

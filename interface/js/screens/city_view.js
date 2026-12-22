@@ -103,8 +103,8 @@ function createCity(layout, { onOpen, painter }) {
   let drawnBuildings = new Map();
   /** The canvases made, by building key, so that a redraw reuses them. @type {Map<string, HTMLCanvasElement>} */
   const canvases = new Map();
-  /** The ground's key (lot count and dress): the canvas is replaced only when it changes. @type {string | null} */
-  let groundKey = null;
+  /** The ground's pixels last drawn: the canvas is replaced only when the painter gives other ones. @type {Pixels | null} */
+  let groundPixels = null;
 
   /**
    * A building's box: a button at its lot, holding the painter's picture of the building and its label centred over the box's top edge, so that the label
@@ -145,12 +145,12 @@ function createCity(layout, { onOpen, painter }) {
     const dress = model.dress || null;
     if (now === "no-canvas") {
       ground.replaceChildren();
-      groundKey = null;
+      groundPixels = null;
     } else {
-      const key = Math.min(count, 16) + "|" + (dress || "");
-      if (key !== groundKey) {
-        groundKey = key;
-        ground.replaceChildren(artCanvas(painter.ground(count, dress), painter.scale));
+      const px = painter.ground(count, dress);
+      if (px !== groundPixels) {
+        groundPixels = px;
+        ground.replaceChildren(artCanvas(px, painter.scale));
       }
     }
     const used = new Set();

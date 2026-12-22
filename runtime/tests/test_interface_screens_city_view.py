@@ -70,10 +70,10 @@ console.log(JSON.stringify({
     assert out["state"] == "ready" and out["caps"] == 0 and "not exported" not in out["text"], "the caption of the missing art is gone"
     assert [b["label"] for b in out["buildings"]] == ["Open Northwind site", "Open Harbor app", "Open Atlas docs"]
     assert [b["name"] for b in out["buildings"]] == ["Northwind site", "Harbor app", "Atlas docs"], "each building wears its label"
-    assert [(b["x"], b["y"], b["w"], b["h"]) for b in out["buildings"]] == [("510px", "141px", "225px", "159px"), ("810px", "636px", "225px", "132px"),
-                                                                          ("1110px", "168px", "225px", "132px")], "the lots of the city's layout, at scale 3"
+    assert [(b["x"], b["y"], b["w"], b["h"]) for b in out["buildings"]] == [("472px", "158px", "224px", "162px"), ("712px", "544px", "224px", "134px"),
+                                                                          ("952px", "186px", "224px", "134px")], "the lots of the city's layout, at scale 2"
     assert all(b["marked"] == 0 and b["selected"] == ["wb-blk-wp-blabel wb-blk-wp-at wb-scr-02-blabel"] for b in out["buildings"]), "no building is pointed at by default"
-    assert all(b["arts"] == 1 and b["artCls"] == ["wb-blk-art is-x3"] for b in out["buildings"]), "each building holds exactly one art canvas, at scale 3"
+    assert all(b["arts"] == 1 and b["artCls"] == ["wb-blk-art is-x2"] for b in out["buildings"]), "each building holds exactly one art canvas, at scale 2"
     assert "openhora" in out["top"] and "Northwind site" in out["top"] and "$2.41 today" in out["top"]
     assert out["tab"] == [["Rooms", "true"], ["Places", "false"]]
     assert all(word in out["list"] for word in ("Northwind site", "Reception", "Engineering", "Ada", "writing site/pricing.html", "Marketing", "Bruno",
@@ -109,9 +109,9 @@ console.log(JSON.stringify({
     assert "Northwind site" in out["text"] and "$2.41 today" in out["text"] and "not exported" not in out["text"]
     assert "writing site/pricing.html" in out["text"], "the feed's line in the sheet"
     assert [(b["label"], b["x"], b["y"], b["w"], b["h"]) for b in out["buildings"]] == [
-        ("Open Northwind site", "28px", "214px", "150px", "106px"), ("Open Harbor app", "124px", "544px", "150px", "88px"),
-        ("Open Atlas docs", "220px", "232px", "150px", "88px")]
-    assert all(b["artCls"] == ["wb-blk-art is-x2"] for b in out["buildings"]), "scale 2 on a phone"
+        ("Open Northwind site", "38px", "239px", "112px", "81px"), ("Open Harbor app", "140px", "432px", "112px", "67px"),
+        ("Open Atlas docs", "242px", "253px", "112px", "67px")]
+    assert all(b["artCls"] == ["wb-blk-art is-x1"] for b in out["buildings"]), "scale 1 on a phone"
     assert not out["notice"]
 
 

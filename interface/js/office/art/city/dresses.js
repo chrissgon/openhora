@@ -1,6 +1,6 @@
 // @ts-check
 // Ported from habblaud (the repository marmottajr/habblaud on GitHub), commit faa1a01, client/src/world/city/facade.ts (paintTheme, paintGarland). MIT License, Copyright (c) 2026 Márcio Junior. // validate: allow english-only -- the copyright holder's name
-// Changes: the Christmas and Halloween decor of paintTheme and paintGarland scaled to the 72 px facade (snow cap, eave lights, garland, cobwebs, bats); the seasonal sprites replaced by the office's pieces (outdoor.js) and small stamps; the carnival, june, spring, summer, autumn and winter decor and every ground decor are new; one table keyed by the calendar's ids.
+// Changes: the Christmas and Halloween decor of paintTheme and paintGarland scaled to the 108 px facade (snow cap, eave lights, garland, cobwebs, bats); the seasonal sprites replaced by the office's pieces (outdoor.js) and small stamps; the carnival, june, spring, summer, autumn and winter decor and every ground decor are new; one table keyed by the calendar's ids.
 // MIT License
 //
 // Copyright (c) 2026 Márcio Junior // validate: allow english-only -- the copyright holder's name
@@ -42,17 +42,17 @@ const SNOW = '#f4f8fb';
 
 /** Snow along the roof's edge and its cap. @param {PixelBuf} b */
 export function snowCap(b) {
-  for (let x = 1; x < 71; x++) {
-    const k = Math.sin(x * 0.35) + Math.sin(x * 0.11);
-    if (k > -0.4) b.rect(x, 1, 1, k > 0.8 ? 2 : 1, SNOW);
+  for (let x = 1; x < 107; x++) {
+    const k = Math.sin(x * 0.23) + Math.sin(x * 0.073);
+    if (k > -0.4) b.rect(x, 1, 1, k > 0.8 ? 3 : 2, SNOW);
   }
-  b.rect(0, 5, 72, 1, SNOW);
-  b.rect(0, 6, 72, 1, '#dbe6ee');
+  b.rect(0, 8, 108, 2, SNOW);
+  b.rect(0, 10, 108, 1, '#dbe6ee');
 }
 
 /** A string of lights under the eave. @param {PixelBuf} b @param {readonly string[]} colors */
 export function eaveLights(b, colors) {
-  for (let x = 2, i = 0; x < 70; x += 4, i++) b.set(x, 9 + (i % 2), colors[i % colors.length]);
+  for (let x = 3, i = 0; x < 105; x += 6, i++) b.rect(x, 14 + (i % 2), 2, 1, colors[i % colors.length]);
 }
 
 /** A garland of fir with small lights and a bow at each end. @param {PixelBuf} b @param {number} x @param {number} y @param {number} w */
@@ -66,10 +66,10 @@ export function garland(b, x, y, w) {
   b.rect(x + w - 1, y - 1, 2, 2, '#c93945');
 }
 
-/** A cord under the eave with pennants hung on it. @param {PixelBuf} b @param {readonly string[]} rows @param {readonly string[]} palette */
-export function bunting(b, rows, palette) {
-  b.rect(0, 9, 72, 1, '#5a4f45');
-  for (let x = 1, i = 0; x < 69; x += 4, i++) b.stamp(rows, x, 10, { c: palette[i % palette.length] });
+/** A cord under the eave with pennants hung on it. @param {PixelBuf} b @param {readonly string[]} rows @param {readonly string[]} palette @param {number} step */
+export function bunting(b, rows, palette, step) {
+  b.rect(0, 14, 108, 1, '#5a4f45');
+  for (let x = 2, i = 0; x + rows[0].length <= 106; x += step, i++) b.stamp(rows, x, 15, { c: palette[i % palette.length] });
 }
 
 const TREE = ['...y...', '...g...', '..ggg..', '..gog..', '.ggggg.', '.ggogg.', 'ggggggg', 'gggoggg', '...k...', '...k...'];
@@ -82,10 +82,10 @@ const christmas = {
     const gt = H - 16;
     snowCap(b);
     eaveLights(b, ['#ff5a5a', '#ffd76a', '#6ad1ff', '#7be07b']);
-    if (m.side === 'front') garland(b, 29, gt + 6, 14);
-    else garland(b, 31, gt + 6, 10);
-    b.stamp(TREE, m.side === 'front' ? 60 : 46, H - 11, { g: '#2f7a3a', o: '#e5423f', y: '#f2c14e', k: '#6b4a2b' });
-    if (m.side === 'front') b.stamp(GIFT, 52, H - 5, { r: '#c93945', y: '#f2c14e' });
+    if (m.side === 'front') garland(b, 44, gt + 9, 20);
+    else garland(b, 45, gt + 8, 18);
+    b.stamp(TREE, m.side === 'front' ? 90 : 68, H - 11, { g: '#2f7a3a', o: '#e5423f', y: '#f2c14e', k: '#6b4a2b' });
+    if (m.side === 'front') b.stamp(GIFT, 82, H - 5, { r: '#c93945', y: '#f2c14e' });
   },
   pineSwap: () => O.snowman(),
 };
@@ -96,17 +96,17 @@ const halloween = {
     const H = m.height;
     eaveLights(b, ['#b06ae6', '#ff9a3c']);
     const web = ['wwwww', 'ww.w.', 'w.w..', 'ww...', 'w....'];
-    b.stamp(web, 2, 10, { w: 'rgba(230,220,240,0.8)' });
-    b.stamp(web, 65, 10, { w: 'rgba(230,220,240,0.8)' }, true);
-    for (const x of [14, 50]) b.stamp(['bb.bb', '.bbb.'], x, 1, { b: '#47344f' });
-    for (const x of m.side === 'front' ? [15, 48] : [20, 43]) b.draw(O.hedgePumpkin(), x, H - 9);
+    b.stamp(web, 3, 15, { w: 'rgba(230,220,240,0.8)' });
+    b.stamp(web, 100, 15, { w: 'rgba(230,220,240,0.8)' }, true);
+    for (const x of [20, 76]) b.stamp(['bb.bb', '.bbb.'], x, 1, { b: '#47344f' });
+    for (const x of m.side === 'front' ? [22, 78] : [66, 96]) b.draw(O.hedgePumpkin(), x, H - 9);
   },
   pineSwap: () => O.pumpkin(),
 };
 
 /** @type {CityDress} */
 const carnival = {
-  facade: (b) => bunting(b, ['ccc', '.c.'], CARN),
+  facade: (b) => bunting(b, ['ccccc', '.ccc.', '..c..'], CARN, 6),
   ground(b, geo) {
     O.scatter(b, 0, geo.T, geo.W, 16, 'confetti', 2);
     O.scatter(b, 0, geo.T + 96, geo.W, 16, 'confetti', 2);
@@ -115,7 +115,7 @@ const carnival = {
 
 /** @type {CityDress} */
 const june = {
-  facade: (b) => bunting(b, ['ccc', 'ccc', 'c.c'], JUNE),
+  facade: (b) => bunting(b, ['cccc', 'cccc', 'cccc', 'c..c'], JUNE, 6),
   pineSwap: () => O.bonfire(0),
 };
 
@@ -127,8 +127,8 @@ const spring = {
   facade(b, m) {
     for (let i = 0; i < 4; i++) {
       const r = windowRect(m.drawn, i);
-      b.rect(r.x, r.y + 5, 8, 1, '#7a5a3a');
-      for (let xx = r.x; xx < r.x + 8; xx += 2) b.set(xx, r.y + 4, ['#f07ab8', '#f2c14e', '#ffffff'][(xx >> 1) % 3]);
+      b.rect(r.x, r.y + 7, 12, 2, '#7a5a3a');
+      for (let xx = r.x; xx < r.x + 12; xx += 2) b.set(xx, r.y + 6, ['#f07ab8', '#f2c14e', '#ffffff'][(xx >> 1) % 3]);
     }
   },
 };
@@ -137,7 +137,7 @@ const spring = {
 const summer = {
   facade(b, m) {
     const H = m.height;
-    for (const x of m.side === 'front' ? [16, 47] : [46]) b.draw(O.sunflower(), x, H - 15);
+    for (const x of m.side === 'front' ? [24, 75] : [68]) b.draw(O.sunflower(), x, H - 15);
   },
 };
 
@@ -145,7 +145,7 @@ const summer = {
 const autumn = {
   facade(b, m) {
     const rng = mulberry32(hash32('autumn|' + m.variant));
-    for (let n = 0; n < 6; n++) b.set(2 + Math.floor(rng() * 68), 1 + Math.floor(rng() * 4), ['#c8742c', '#a8432a', '#d9a441'][n % 3]);
+    for (let n = 0; n < 9; n++) b.set(2 + Math.floor(rng() * 104), 1 + Math.floor(rng() * 6), ['#c8742c', '#a8432a', '#d9a441'][n % 3]);
   },
 };
 

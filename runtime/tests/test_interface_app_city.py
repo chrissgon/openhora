@@ -110,6 +110,30 @@ console.log(JSON.stringify({ usedFirst, releasedOnLeave, released: reads.release
 
 
 @needs_node
+def test_the_mount_draws_the_floors_its_configuration_gives_and_a_412_leaves_one(tmp_path):
+    listing = two_projects()
+    out = node(tmp_path, r"""
+import { mount } from "@JS@/app/mount/city.js";
+const L = LISTING.projects;
+api.configRead = async (...args) => { calls.push(["configRead", ...args]); return {}; };
+const height = (m) => Number(m.el.querySelector(".wb-scr-02-bld .wb-blk-art").attrs.height);
+const m = mount(ctxOf("#/", { projects: L }));
+m.update(ctxOf("#/", { projects: L })); await settle();
+const before = height(m);
+STATES[`${L[0].id}|config-read`] = answered({ areas: [{ agent: "bruno", area: "engineering" }, { agent: "clara", area: "engineering" }] });
+m.update(ctxOf("#/", { projects: L })); await settle();
+const mapped = height(m);
+STATES[`${L[0].id}|config-read`] = refused(412);
+m.update(ctxOf("#/", { projects: L })); await settle();
+const refusedH = height(m);
+console.log(JSON.stringify({ before, mapped, refusedH }));
+""".replace("LISTING", json.dumps(listing)))
+    assert out["before"] == 81, "the fixture's agents fill three areas besides the Reception: 3 floors"
+    assert out["mapped"] == 53, "the configuration maps bruno and clara into engineering: 1 floor"
+    assert out["refusedH"] == 53, "a 412 marks the project not accepted: no floors, 1 is drawn"
+
+
+@needs_node
 def test_the_city_state_is_the_services_then_the_canvas(tmp_path):
     out = node(tmp_path, r"""
 import { cityStateOf } from "@JS@/app/models/city.js";

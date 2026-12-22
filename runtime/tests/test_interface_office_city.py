@@ -81,15 +81,15 @@ const asked = [undefined, 0, 1, 2, 3, 4, 9, NaN];
 const sprites = [1, 2, 3, 4].map((f) => paintFacade(facadeSpec({ floors: f }, "front", 3)));
 const alley = sprites.map((s) => {
   const seen = new Set();
-  for (let y = 0; y < s.h; y++) for (let x = 72; x < 75; x++) { const p = px(s, x, y); if (p[3]) seen.add(p.join()); }
+  for (let y = 0; y < s.h; y++) for (let x = 108; x < 112; x++) { const p = px(s, x, y); if (p[3]) seen.add(p.join()); }
   return { w: s.w, h: s.h, tones: [...seen].map((k) => k.split(",").map(Number)) };
 });
 console.log(JSON.stringify({ heights: asked.map(facadeHeight), drawn: asked.map(drawnOf), alley }));
 """)
-    assert out["heights"] == [35, 35, 35, 44, 53, 62, 62, 35] and out["drawn"] == [1, 1, 1, 2, 3, 4, 4, 1]
-    assert [(a["w"], a["h"]) for a in out["alley"]] == [(75, 35), (75, 44), (75, 53), (75, 62)], "every sprite is 75 wide"
+    assert out["heights"] == [53, 53, 53, 67, 81, 95, 95, 53] and out["drawn"] == [1, 1, 1, 2, 3, 4, 4, 1]
+    assert [(a["w"], a["h"]) for a in out["alley"]] == [(112, 53), (112, 67), (112, 81), (112, 95)], "every sprite is 112 wide"
     for a in out["alley"]:
-        assert 1 <= len(a["tones"]) <= 2, "columns 72 to 74 hold only the shadow's two tones: the wall's highlights are clipped"
+        assert len(a["tones"]) == 2, "columns 108 to 111 hold only the shadow's two tones: the wall's highlights are clipped"
         assert all(abs(t[0] - 28) <= 1 and abs(t[1] - 36) <= 1 and abs(t[2] - 52) <= 1 for t in a["tones"])
 
 
@@ -110,13 +110,13 @@ const bad = []; let changed = 0;
 for (const side of ["front", "back"]) for (let v = 0; v < 40; v++) {
   const dark = paintFacade(facadeSpec({ floors: 3, lit: 0 }, side, v));
   const lit = paintFacade(facadeSpec({ floors: 3, lit: 8 }, side, v));
-  const H = dark.h, gt = H - 16;
+  const H = dark.h, gt = H - 24;
   const rects = Array.from({ length: 12 }, (_, i) => windowRect(3, i));
   for (let y = 0; y < H; y++) for (let x = 0; x < dark.w; x++) {
     if (px(dark, x, y).join() === px(lit, x, y).join()) continue;
     changed++;
     const inWindow = rects.some((r) => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h);
-    if (!(inWindow || y >= gt || y <= 4)) bad.push([side, v, x, y]);
+    if (!(inWindow || y >= gt || y <= 7)) bad.push([side, v, x, y]);
   }
 }
 console.log(JSON.stringify({ bad: bad.slice(0, 5), changed: changed > 0 }));
@@ -162,7 +162,7 @@ def test_the_ground_draws_the_street_where_the_boards_do(tmp_path):
 const T = CITY.desk.streetTop;
 const g = paintGround("desk", 3, {}, null);
 const pave = new Set(tones(PAVE)), lawn = new Set(tones(LAWN));
-// columns 80 to 95 are clear of the lamps (x 65 and 312), the trees and the lots, so a row there is the pavement alone
+// columns 80 to 95 are clear of every tree, lamp and piece (the street's keep-out reaches T - 24 to T + 136), so a row there is the pavement alone
 const rowTones = (y) => new Set(Array.from({ length: 16 }, (_, k) => hexOf(g, 80 + k, y)));
 const winter = paintGround("desk", 3, rowOf("winter").art.outside, null);
 console.log(JSON.stringify({
@@ -173,8 +173,8 @@ console.log(JSON.stringify({
   winter: !same(g, winter), lowerPave: [...rowTones(T + 100)].every((c) => pave.has(c)), road: [...rowTones(T + 30)].length <= 2,
 }));
 """)
-    assert out["size"] == [{"w": 864, "h": 360}, {"w": 249, "h": 460}, {"w": 1809, "h": 360}, {"w": 1809, "h": 360}, {"w": 864, "h": 360}]
-    assert out["gsize"] == [864, 360] and out["phone"] == [249, 460]
+    assert out["size"] == [{"w": 1296, "h": 540}, {"w": 456, "h": 920}, {"w": 2268, "h": 540}, {"w": 2268, "h": 540}, {"w": 1296, "h": 540}]
+    assert out["gsize"] == [1296, 540] and out["phone"] == [456, 920]
     assert out["pavement"] and out["lowerPave"], "rows T to T+15 and T+96 to T+111 are pavement tones"
     assert out["dashes"] == ["#e9e4d6"] * 16 and out["gap"] != "#e9e4d6", "the centre line's dashes"
     assert out["lawn"] and out["winter"] and out["road"]
@@ -197,6 +197,10 @@ for (const layout of ["desk", "phone"]) {
   }
 }
 const demo = (layout, floors) => floors.map((f, i) => { const l = lotOf(layout, i, f), s = CITY[layout].scale; return [l.x * s, l.y * s, l.w * s, l.h * s]; });
+const centre = (layout, i) => (lotOf(layout, i, 1).x + 56) * CITY[layout].scale;
+const centres = { desk: [0, 1, 2, 3].map((i) => centre("desk", i)), phone: [0, 1, 2, 3].map((i) => centre("phone", i)) };
+const labels = { phone: [centre("phone", 0) - 88 >= 0, centre("phone", 2) + 88 <= 390, centre("phone", 2) - centre("phone", 0) >= 184],
+  desk: [centre("desk", 2) - centre("desk", 0) >= 208, (lotOf("desk", 3, 4).x + 112) * 2 <= 1440] };
 const geos = {};
 for (const layout of ["desk", "phone"]) {
   const g = cityGeo(layout, 3);
@@ -204,29 +208,36 @@ for (const layout of ["desk", "phone"]) {
   const overlaps = [];
   for (const l of g.lamps) for (const t of g.trees) if (overlap(box(l, 10, 36), box(t, 36, 48))) overlaps.push(["tree", l, t]);
   for (const l of g.lamps) for (const e of g.hedges) if (overlap(box(l, 10, 36), box(e, 34, 16))) overlaps.push(["hedge", l, e]);
+  for (let n = 1; n <= 16; n++) {
+    const gn = cityGeo(layout, n);
+    const lotBoxes = Array.from({ length: n }, (_, i) => lotOf(layout, i, 4));
+    for (const lb of lotBoxes) {
+      for (const t of gn.trees) if (overlap(lb, box(t, 36, 48))) overlaps.push(["lot-tree", n, lb.i, t]);
+      for (const p of gn.pines) if (overlap(lb, box(p, 28, 48))) overlaps.push(["lot-pine", n, lb.i, p]);
+      for (const e of gn.beds) if (overlap(lb, box(e, 30, 14))) overlaps.push(["lot-bed", n, lb.i, e]);
+    }
+  }
   geos[layout] = { W: g.W, H: g.H, T: g.T, trees: g.trees, hedges: g.hedges.map((e) => [e.x, e.y]), lamps: g.lamps.map((e) => [e.x, e.y]), pines: g.pines.map((e) => [e.x, e.y]),
     beds: g.beds.map((e) => [e.x, e.y]), overlaps };
 }
-console.log(JSON.stringify({ lots, desk: demo("desk", [3, 2, 2]), phone: demo("phone", [3, 2, 2]), geos }));
+console.log(JSON.stringify({ lots, centres, labels, desk: demo("desk", [3, 2, 2]), phone: demo("phone", [3, 2, 2]), geos }));
 """)
     for layout in ("desk", "phone"):
         for row in out["lots"][layout]:
             assert row["sides"] and row["clear"] and row["fronts"] and row["backs"], (layout, row)
-    assert out["desk"] == [[510, 141, 225, 159], [810, 636, 225, 132], [1110, 168, 225, 132]]
-    assert out["phone"] == [[28, 214, 150, 106], [124, 544, 150, 88], [220, 232, 150, 88]]
+    assert out["desk"] == [[472, 158, 224, 162], [712, 544, 224, 134], [952, 186, 224, 134]]
+    assert out["phone"] == [[38, 239, 112, 81], [140, 432, 112, 67], [242, 253, 112, 67]]
     desk, phone = out["geos"]["desk"], out["geos"]["phone"]
-    assert (desk["W"], desk["H"], desk["T"]) == (864, 360, 100) and (phone["W"], phone["H"], phone["T"]) == (249, 460, 160)
-    assert [(t["x"], t["nearest"]) for t in desk["trees"]] == [(4, False), (100, True), (251, True), (451, True), (499, False), (547, False), (595, False), (691, False),
-                                                              (739, False), (787, False)]
-    assert {t["y"] for t in desk["trees"]} == {48}
-    assert desk["hedges"] == [[t["x"] + 1, 84] for t in desk["trees"]]
-    assert desk["lamps"] == [[65, 78], [312, 78], [656, 78]]
-    assert desk["pines"] == [[x, 214] for x in (4, 52, 100, 148, 196, 351, 399, 447, 495, 543, 591, 639, 687, 735, 783, 831)]
-    assert desk["beds"] == [[x - 1, 264] for x, _ in desk["pines"]]
-    assert phone["trees"] == [{"x": 191, "y": 108, "nearest": True}] and phone["hedges"] == [[192, 144]]
-    assert phone["lamps"] == [[94, 138], [229, 138]]
-    assert phone["pines"] == [[4, 274], [143, 274], [191, 274]] and phone["beds"] == [[3, 324], [142, 324], [190, 324]]
-    assert desk["overlaps"] == [] and phone["overlaps"] == [], "a lamp never overlaps a tree or a hedge"
+    assert out["centres"] == {"desk": [584, 824, 1064, 1304], "phone": [94, 196, 298, 400]}
+    assert out["labels"] == {"phone": [True, True, True], "desk": [True, True]}
+    assert (desk["W"], desk["H"], desk["T"]) == (1296, 540, 160) and (phone["W"], phone["H"], phone["T"]) == (456, 920, 320)
+    assert [(t["x"], t["y"], t["nearest"], t["kind"]) for t in desk["trees"]] == [(198, 108, True, "round"), (350, 108, True, "pine"), (438, 108, True, "round"), (590, 108, True, "pine")]
+    assert desk["hedges"] == [[199, 144], [351, 144], [439, 144], [591, 144]] and desk["lamps"] == [[407, 138]]
+    assert desk["pines"] == [[326, 274], [470, 274]] and desk["beds"] == [[325, 324], [469, 324]]
+    assert [(t["x"], t["y"], t["nearest"], t["kind"]) for t in phone["trees"]] == [(0, 268, True, "round"), (152, 268, True, "pine"), (204, 268, True, "round"), (356, 268, True, "pine")]
+    assert phone["hedges"] == [[1, 304], [153, 304], [205, 304], [357, 304]] and phone["lamps"] == [[191, 298]]
+    assert phone["pines"] == [[110, 434], [254, 434]] and phone["beds"] == [[109, 484], [253, 484]]
+    assert desk["overlaps"] == [] and phone["overlaps"] == [], "a lamp never overlaps a tree or a hedge, and no decor overlaps a lot"
 
 
 @needs_node
@@ -244,12 +255,15 @@ const kept = painter.building(0, P("p0"), null) === first;
 painter.building(0, P("p48"), null);
 const evicted = painter.building(0, P("p0"), null) !== first;
 const lot = painter.lot(0, P("p0", 3));
-console.log(JSON.stringify({ sameB, sameG, past, kept, evicted, lot, scale: [painter.scale, cityPainter("phone").scale] }));
+painter.ground(5, null); painter.ground(7, null);
+const groundsEvicted = painter.ground(3, null) !== g;
+console.log(JSON.stringify({ sameB, sameG, past, kept, evicted, groundsEvicted, lot, scale: [painter.scale, cityPainter("phone").scale] }));
 """)
     assert out["sameB"] and out["sameG"] and out["past"], "the same arguments give the same object"
     assert out["kept"], "the 48th distinct building still holds the first"
     assert out["evicted"], "the 49th distinct building evicts the first"
-    assert out["lot"] == {"x": 510, "y": 141, "w": 225, "h": 159} and out["scale"] == [3, 2]
+    assert out["lot"] == {"x": 472, "y": 158, "w": 224, "h": 162} and out["scale"] == [2, 1]
+    assert out["groundsEvicted"], "two grounds are kept: the third distinct one evicts the oldest"
 
 
 @needs_node
@@ -259,24 +273,48 @@ const T = CITY.desk.streetTop;
 const art = (id) => rowOf(id).art.outside;
 const xmas = paintGround("desk", 3, art("christmas"), CITY_DRESSES.christmas);
 const man = O.snowman();
-const swapped = covers(xmas, man, 52 + 14 - Math.floor(man.w / 2), T + 162 - man.h);
-const bed = covers(xmas, flowerBed(false), 51, 264);
+const swapped = covers(xmas, man, 470 + 14 - Math.floor(man.w / 2), T + 162 - man.h);
+const bed = covers(xmas, flowerBed(false), 469, 324);
 const pineHook = art("christmas").pine;
-const evenPine = covers(xmas, (pineHook && pineHook()) || pine(), 4, T + 114);
+const evenPine = covers(xmas, (pineHook && pineHook()) || pine(), 326, T + 114);
 // the winter ground: the pine stands over the snow bank
 const winter = paintGround("desk", 3, art("winter"), CITY_DRESSES.winter);
-const winterPine = covers(winter, (art("winter").pine && art("winter").pine()) || pine(), 4, T + 114);
-const bankRows = Array.from({ length: 11 }, (_, k) => hexOf(winter, 20, T + 114 + k));
+const winterPine = covers(winter, (art("winter").pine && art("winter").pine()) || pine(), 326, T + 114);
 // the pumpkin and the bonfire, the other two swaps, stand on their pine feet too
 const pump = paintGround("desk", 3, art("halloween"), CITY_DRESSES.halloween), pm = O.pumpkin();
 const fire = paintGround("desk", 3, art("june"), CITY_DRESSES.june), fm = O.bonfire(0);
-console.log(JSON.stringify({ swapped, bed, evenPine, winterPine, bankRows: bankRows.length,
-  pumpkin: covers(pump, pm, 52 + 14 - Math.floor(pm.w / 2), T + 162 - pm.h), bonfire: covers(fire, fm, 52 + 14 - Math.floor(fm.w / 2), T + 162 - fm.h) }));
+console.log(JSON.stringify({ swapped, bed, evenPine, winterPine,
+  pumpkin: covers(pump, pm, 470 + 14 - Math.floor(pm.w / 2), T + 162 - pm.h), bonfire: covers(fire, fm, 470 + 14 - Math.floor(fm.w / 2), T + 162 - fm.h) }));
 """)
     assert out["swapped"], "the odd pine's place holds the snowman, its foot on the pine's foot"
     assert out["bed"] and out["evenPine"], "the bed below stays, and the even pines stay"
     assert out["winterPine"], "the pine is drawn over the snow bank, never under it"
     assert out["pumpkin"] and out["bonfire"]
+
+
+DESK_PIECES = [["bush",202,22],["tuft",393,6],["bush",446,12],["bush",1066,23],["bush",159,52],["bush",974,78],["tuft",1261,60],["rock",983,116],
+               ["tuft",54,308],["tuft",687,310],["tuft",1110,319],["tuft",1173,311],["rock",1221,306],["rock",196,348],["rock",640,355],["bush",724,358],
+               ["tuft",880,353],["tuft",925,346],["bush",960,348],["tuft",1153,360],["bush",389,390],["bush",56,460],["bush",401,433],["tuft",448,432],
+               ["rock",720,454],["bush",922,436],["tuft",1171,452],["bush",156,490],["bush",392,481],["bush",581,507],["bush",644,505],["bush",790,511],
+               ["bush",870,505],["bush",917,508],["rock",1119,499]]
+PHONE_PIECES = [["bush",61,10],["rock",159,6],["tuft",252,13],["tuft",17,494],["bush",356,499],["rock",107,589],["bush",154,587],["rock",209,603],
+                ["tuft",5,652],["bush",345,642],["bush",19,677],["tuft",54,680],["rock",195,672],["bush",256,674],["rock",59,730],["tuft",204,746],
+                ["bush",352,727],["rock",160,790],["bush",291,781],["tuft",399,783],["tuft",449,777],["tuft",9,889],["tuft",119,865]]
+
+
+@needs_node
+def test_the_far_lawn_pieces_are_few_small_seeded_and_clear(tmp_path):
+    out = run_node(tmp_path, HEAD + r"""
+import { bush, rock, tuft } from "@JS@/office/art/city/ground.js";
+const list = (layout) => cityGeo(layout, 3).pieces.map((p) => [p.kind, p.x, p.y]);
+const plain = paintGround("desk", 3, {}, null), snow = paintGround("desk", 3, { lawn: "snow" }, null);
+console.log(JSON.stringify({ desk: list("desk"), phone: list("phone"), sizes: [bush(), rock(), tuft("#f2c14e")].map((b) => [b.w, b.h]),
+  twice: JSON.stringify(cityGeo("desk", 3)) === JSON.stringify(cityGeo("desk", 3)), plain: hexOf(plain, 394, 6), snow: hexOf(snow, 394, 6) }));
+""")
+    assert out["desk"] == DESK_PIECES and out["phone"] == PHONE_PIECES, "the pieces stand where the seeded draws put them"
+    assert out["sizes"] == [[22, 16], [16, 12], [7, 4]] and out["twice"]
+    assert out["plain"] == "#f2c14e", "the first tuft takes the second tuft colour, in its stamp's top row"
+    assert out["snow"] != "#f2c14e", "a snow lawn draws no tuft"
 
 
 # ---- 11 and 12: the ports and the rules of the app modules

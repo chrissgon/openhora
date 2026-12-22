@@ -3,7 +3,7 @@
 // (office/art/city/) once for each (building, floors, side, dress, lit) and each (layout, lot count, dress) and keeps the pictures, so nothing is painted
 // per frame. It holds no colour literal: the art's own modules do (the app modules' rule, stated beside dress.js's accessories).
 import { facadeHeight, facadeSpec, paintFacade } from "../office/art/city/facade.js";
-import { CITY, lotOf, paintGround } from "../office/art/city/ground.js";
+import { CITY, GROUND_LOTS_MAX, lotOf, paintGround } from "../office/art/city/ground.js";
 import { cityDressOf } from "../office/art/city/dresses.js";
 import { rowOf } from "../office/dress/calendar.js";
 import { hash32 } from "../office/art/core/rng.js";
@@ -17,7 +17,7 @@ import { hash32 } from "../office/art/core/rng.js";
 /** The building pictures kept at most (the oldest goes first). */
 const BUILDINGS_KEPT = 48;
 /** The ground pictures kept at most (the oldest goes first). */
-const GROUNDS_KEPT = 4;
+const GROUNDS_KEPT = 2;
 
 /** @type {Map<string, Pixels>} */
 const buildings = new Map();
@@ -77,7 +77,7 @@ export function cityPainter(layout) {
       return pixels;
     },
     ground(count, dress) {
-      const key = `${dress || "plain"}|${layout}|${Math.min(count, 16)}`;
+      const key = `${dress || "plain"}|${layout}|${Math.min(count, GROUND_LOTS_MAX)}`;
       let pixels = grounds.get(key);
       if (!pixels) {
         pixels = /** @type {Pixels} */ (paintGround(layout, count, outsideOf(dress), cityDressOf(artOf(dress))));
