@@ -173,6 +173,19 @@ export function dropRefusal(limit) {
   return `This file is larger than ${limit}.`;
 }
 
+/**
+ * The sentence over content that holds characters nobody can see (B6c): how many, and either that they are marked below or which codes they are.
+ * @param {string} subject @param {boolean} many whether the subject is plural @param {number} count
+ * @param {string[] | null} codes null when the marks stand below the sentence
+ * @returns {string}
+ */
+export function hiddenLine(subject, many, count, codes) {
+  const lead = `${subject} ${many ? "hold" : "holds"} ${count} ${count === 1 ? "character" : "characters"} that cannot be seen`;
+  if (!codes) return `${lead}. ${count === 1 ? "It is" : "They are"} marked below.`;
+  const named = codes.slice(0, 6).join(", ");
+  return codes.length > 6 ? `${lead}: ${named} and ${codes.length - 6} more codes.` : `${lead}: ${named}.`;
+}
+
 /** "Go ahead on <task>": the label of a waiting task's check box. @param {string} task */
 export function goAheadLabel(task) {
   return `Go ahead on ${task}`;

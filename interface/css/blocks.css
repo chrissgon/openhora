@@ -1108,6 +1108,9 @@
 .wb-blk-dcd-plain { flex: none; height: 28px; box-sizing: border-box; padding: 0 10px; font-size: 12px; }
 .wb-blk-dcd-sec { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .wb-blk-dcd-exact { margin: 0; font-family: var(--wb-font-mono); font-size: 12.5px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--pui-text); }
+.wb-blk-dcd-hid { display: inline-block; unicode-bidi: isolate; direction: ltr; margin: 0 1px; padding: 0 3px; border: 1px solid var(--wb-ink-warn); border-radius: 4px; background-color: color-mix(in oklab, var(--pui-warn) 22%, transparent); color: var(--pui-text); font-family: var(--wb-font-mono); font-size: 10.5px; line-height: 1.4; white-space: nowrap; }
+.wb-blk-dcd-hid::before { content: attr(data-mark); }
+.wb-blk-dcd-hid > span { font-size: 0; }
 .wb-blk-dcd-text { margin: 0; overflow-wrap: anywhere; white-space: pre-line; }
 .wb-blk-dcd-text.is-plain { font-family: var(--wb-font-mono); font-size: 12.5px; white-space: pre-wrap; }
 .wb-blk-dcd-md > .wb-md { white-space: pre-line; }

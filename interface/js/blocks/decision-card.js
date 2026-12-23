@@ -14,7 +14,8 @@
 // the host gives it (`handlers.markdown`, `js/markdown.js`: nodes only, raw HTML stays text), or as the text exactly as it came under "Plain text"; an
 // effect's exact content and a plan's text are never rendered. A deliver effect drawn on this computer's own page carries, under the delivery document,
 // the lines the host read for it there (the pictures' credits, the sounds' licence lines with the sha256 of their rows, the rows the scan of the finished
-// video read), each set as text. A field of the card that holds typed text keeps Escape (decisions REQ-19): the card neither goes back nor closes then.
+// video read), each set as text. Characters nobody can see in the content are marked where they stand (`hidden-text.js`) with a sentence that counts them;
+// a title and a rendered body take the sentence with their codes and no marks. The text is unchanged, and the card warns and never blocks. A field of the card that holds typed text keeps Escape (decisions REQ-19): the card neither goes back nor closes then.
 
 import { h } from "../dom.js";
 import { icon } from "../frame/icons.js";
@@ -22,9 +23,10 @@ import { loadingLine, spinner } from "./spinner.js";
 import { bust } from "./bust.js";
 import { keepFocus } from "./children.js";
 import { kindLower } from "./inbox-model.js";
+import { findHidden, withMarks } from "./hidden-text.js";
 import {
-  COPY, PLAIN_KINDS, PLAN_COLUMNS, ROUTE_BUTTONS, VERDICTS, avatarName, buttonsFor, cardName, dropHint, dropRefusal, goAheadLabel, isJob, nextLabel,
-  reopenedLine, resultText, waitsFor, withheldLine,
+  COPY, PLAIN_KINDS, PLAN_COLUMNS, ROUTE_BUTTONS, VERDICTS, avatarName, buttonsFor, cardName, dropHint, dropRefusal, goAheadLabel, hiddenLine, isJob,
+  nextLabel, reopenedLine, resultText, waitsFor, withheldLine,
 } from "./decision-card-model.js";
 
 /**
@@ -193,11 +195,31 @@ export function createDecisionCard(handlers) {
     return h("div", { class: "pui-card-header wb-blk-dcd-head" }, back, row);
   }
 
+  /**
+   * The sentence over content that holds characters nobody can see, or null when it holds none. `marked`: the marks stand below it (otherwise the sentence
+   * names the codes).
+   * @param {string} subject @param {boolean} many whether the subject is plural @param {string[]} texts @param {boolean} [marked]
+   */
+  function hidden(subject, many, texts, marked = false) {
+    let count = 0;
+    /** @type {Set<string>} */
+    const codes = new Set();
+    for (const value of texts) {
+      const found = findHidden(value);
+      count += found.count;
+      found.codes.forEach((code) => codes.add(code));
+    }
+    if (!count) return null;
+    return h("div", { class: "wb-blk-note pui-soft pui-warn wb-blk-dcd-hidden", role: "note" }, icon("circle-alert", 16),
+      h("span", { class: "wb-blk-note-text", text: hiddenLine(subject, many, count, marked ? null : [...codes]) }));
+  }
+
   /** @param {CardModel} m */
   function titleRow(m) {
     const title = h("h3", { class: "wb-blk-dcd-title", text: m.title });
     const plain = PLAIN_KINDS.includes(m.kind) && !m.route ? plainToggle(Boolean(m.plain)) : null;
-    return h("div", { class: "wb-blk-dcd-title-row" }, withTip("title", title, m.title, "wb-blk-dcd-tiphost", ""), plain);
+    const row = h("div", { class: "wb-blk-dcd-title-row" }, withTip("title", title, m.title, "wb-blk-dcd-tiphost", ""), plain);
+    return [row, hidden("The title", false, [m.title])];
   }
 
   /** @param {boolean} on */
@@ -213,8 +235,8 @@ export function createDecisionCard(handlers) {
    */
   function text(m) {
     const value = m.text || "";
-    if (m.plain || !handlers.markdown) return h("p", { class: m.plain ? "wb-blk-dcd-text is-plain" : "wb-blk-dcd-text", text: value });
-    return h("div", { class: "wb-blk-dcd-text wb-blk-dcd-md" }, handlers.markdown(value));
+    if (m.plain || !handlers.markdown) return [hidden("This text", false, [value], true), withMarks(h("p", { class: m.plain ? "wb-blk-dcd-text is-plain" : "wb-blk-dcd-text" }), value)];
+    return [hidden("This text", false, [value]), h("div", { class: "wb-blk-dcd-text wb-blk-dcd-md" }, handlers.markdown(value))];
   }
 
   /**
@@ -224,7 +246,7 @@ export function createDecisionCard(handlers) {
   function readLines(label, name, lines, foot) {
     if (!lines || !lines.length) return null;
     return h("div", { class: "wb-blk-dcd-sec" }, h("span", { class: "wb-blk-t-small wb-blk-t-muted", text: label }),
-      h("ul", { class: "wb-blk-dcd-rows", "aria-label": name }, ...lines.map((line) => h("li", { text: line }))),
+      h("ul", { class: "wb-blk-dcd-rows", "aria-label": name }, ...lines.map((line) => withMarks(h("li"), line))),
       foot ? h("span", { class: "wb-blk-t-small wb-blk-t-muted wb-blk-dcd-rows-foot", text: foot }) : null);
   }
 
@@ -310,7 +332,7 @@ export function createDecisionCard(handlers) {
   /** @param {string} label @param {string} name @param {string} value */
   function exactBlock(label, name, value) {
     return h("div", { class: "wb-blk-dcd-sec" }, h("span", { class: "wb-blk-t-small wb-blk-t-muted", text: label }),
-      h("pre", { class: "wb-blk-block wb-blk-dcd-exact", tabindex: "0", "aria-label": name, text: value }));
+      hidden("This text", false, [value], true), withMarks(h("pre", { class: "wb-blk-block wb-blk-dcd-exact", tabindex: "0", "aria-label": name }), value));
   }
 
   /** @param {string} summary @param {HTMLElement} inside */
@@ -336,7 +358,8 @@ export function createDecisionCard(handlers) {
     const local = m.lan ? [] : [readLines(COPY.creditsLabel, COPY.creditsName, effect.credits),
       readLines(COPY.soundsLabel, COPY.soundsName, effect.sounds, effect.soundsSha256 ? `sha256 of these rows: ${effect.soundsSha256}` : ""),
       readLines(COPY.scanLabel, COPY.scanName, effect.scan)];
-    return [titleRow(m), exactBlock(COPY.deliverLabel, COPY.deliverName, effect.text), ...local, lineOf(line), typedField("note", Boolean(m.busy)),
+    const read = m.lan ? [] : [...(effect.credits || []), ...(effect.sounds || []), ...(effect.scan || [])];
+    return [titleRow(m), exactBlock(COPY.deliverLabel, COPY.deliverName, effect.text), hidden("The lines under the delivery", true, read, true), ...local, lineOf(line), typedField("note", Boolean(m.busy)),
       ...failureOf(failure), ...wordButtons(m)];
   }
 
@@ -347,8 +370,8 @@ export function createDecisionCard(handlers) {
     const cell = (/** @type {PlanRow} */ row, /** @type {string} */ key) => {
       if (key === "agent") return h("td", {}, row.agent ? h("span", { class: "wb-blk-dcd-twho" }, avatar(row.agent), nameLink(row.agent, " wb-blk-t-name")) : "-");
       if (key === "n") return h("td", { class: "wb-blk-dcd-num", text: row.n });
-      if (key === "skill") return h("td", { class: "wb-blk-t-code", text: row.skill });
-      return h("td", { text: /** @type {Record<string, string>} */ (/** @type {unknown} */ (row))[key] });
+      if (key === "skill") return withMarks(h("td", { class: "wb-blk-t-code" }), row.skill);
+      return withMarks(h("td"), /** @type {Record<string, string>} */ (/** @type {unknown} */ (row))[key]);
     };
     const table = h("div", { class: "wb-blk-dcd-tbox", tabindex: "0", role: "region", "aria-label": COPY.planTasks },
       h("table", { class: "pui-table wb-blk-dcd-table" },
@@ -370,7 +393,9 @@ export function createDecisionCard(handlers) {
         })),
         h("p", { class: "wb-blk-t-small wb-blk-t-muted wb-blk-dcd-wnote", text: COPY.waitsNote }));
     }
-    return [titleRow(m), table, waits, lineOf(plan.limits), disclosure(COPY.planText, h("pre", { class: "wb-blk-block wb-blk-dcd-exact", text: plan.text })),
+    const cells = [...plan.rows.flatMap((row) => [row.title, row.skill, row.after, row.milestone, row.web]), ...plan.waits.flatMap((w) => [w.task, w.waitsFor]), plan.limits];
+    return [titleRow(m), hidden("The plan's tasks", true, cells), table, waits, lineOf(plan.limits), hidden("The plan as text", false, [plan.text]),
+      disclosure(COPY.planText, withMarks(h("pre", { class: "wb-blk-block wb-blk-dcd-exact" }), plan.text)),
       typedField("note", busy), ...failureOf(failure), ...wordButtons(m)];
   }
 
@@ -382,10 +407,11 @@ export function createDecisionCard(handlers) {
     const rendered = handlers.markdown && !m.plain ? handlers.markdown(route.reply) : null;
     if (rendered) { rendered.setAttribute("tabindex", "0"); rendered.setAttribute("aria-label", COPY.replyName); }
     const reply = disclosure(COPY.reply, rendered ? h("div", { class: "wb-blk-block wb-blk-dcd-md" }, rendered)
-      : h("pre", { class: "wb-blk-block wb-blk-dcd-exact", tabindex: "0", "aria-label": COPY.replyName, text: route.reply }));
+      : withMarks(h("pre", { class: "wb-blk-block wb-blk-dcd-exact", tabindex: "0", "aria-label": COPY.replyName }), route.reply));
+    const said = hidden("The agent's reply", false, [route.reply]);
     const [cancel, choose] = [ROUTE_BUTTONS.cancel, ROUTE_BUTTONS.choose];
     const first = actionsRow([button(cancel[0], cancel[1], cancel[2], "pui-outline pui-surface", busy), button(choose[0], choose[1], choose[2], "pui-outline pui-theme", busy)], false);
-    if (!route.choosing) return [titleRow(m), text(m), reply, ...failureOf(failure), first];
+    if (!route.choosing) return [titleRow(m), text(m), said, reply, ...failureOf(failure), first];
     const id = `${uid}-flow`;
     if (!typed.flow) typed.flow = route.flow || route.flows[0] || "";
     const select = /** @type {HTMLSelectElement} */ (h("select", { id, class: "pui-input wb-blk-dcd-input wb-blk-dcd-edge" },
@@ -396,8 +422,8 @@ export function createDecisionCard(handlers) {
     const go = ROUTE_BUTTONS.route;
     const routeRow = actionsRow([button(go[0], go[1], go[2], "pui-solid pui-theme", busy)], Boolean(busy && isJob(m.kind, busy)));
     // a failure stands above the buttons of the control that sent it: Cancel's row, or the Route row
-    if (failure && (failure.word || sent) === cancel[0]) return [titleRow(m), text(m), reply, ...failureOf(failure), first, field(COPY.flow, select, COPY.flowHint), routeRow];
-    return [titleRow(m), text(m), reply, first, field(COPY.flow, select, COPY.flowHint), ...failureOf(failure), routeRow];
+    if (failure && (failure.word || sent) === cancel[0]) return [titleRow(m), text(m), said, reply, ...failureOf(failure), first, field(COPY.flow, select, COPY.flowHint), routeRow];
+    return [titleRow(m), text(m), said, reply, first, field(COPY.flow, select, COPY.flowHint), ...failureOf(failure), routeRow];
   }
 
   /** @param {CardModel} m */
@@ -450,9 +476,9 @@ export function createDecisionCard(handlers) {
         link = h("a", { class: "wb-blk-dcd-textlink", href: "#", "aria-label": `${COPY.open} ${path}`, text: COPY.open });
         link.addEventListener("click", (/** @type {Event} */ event) => { event.preventDefault(); if (handlers.onOpenPath) handlers.onOpenPath(path); });
       }
-      return h("li", { class: "wb-blk-dcd-path" }, h("code", { class: "wb-blk-t-code", title: path, text: path }), link);
+      return h("li", { class: "wb-blk-dcd-path" }, withMarks(h("code", { class: "wb-blk-t-code", title: path }), path), link);
     }));
-    const files = h("div", { class: "wb-blk-dcd-sec" },
+    const files = h("div", { class: "wb-blk-dcd-sec" }, hidden("The file names", true, [...review.returned, ...review.kept], true),
       h("span", { class: "wb-blk-t-small wb-blk-t-muted", text: COPY.returned }), paths(review.returned, true),
       review.kept.length ? h("span", { class: "wb-blk-t-small wb-blk-t-muted wb-blk-dcd-kept", text: COPY.kept }) : null, review.kept.length ? paths(review.kept, false) : null);
     const verdicts = h("div", { class: "wb-blk-actions wb-blk-dcd-verdicts" }, ...VERDICTS.map((word) => {

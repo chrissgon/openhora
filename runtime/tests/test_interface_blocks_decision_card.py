@@ -34,6 +34,9 @@ RULES = [
     ('.wb-blk-dcd-plain', 'flex: none; height: 28px; box-sizing: border-box; padding: 0 10px; font-size: 12px;'),
     ('.wb-blk-dcd-sec', 'display: flex; flex-direction: column; gap: 4px; min-width: 0;'),
     ('.wb-blk-dcd-exact', 'margin: 0; font-family: var(--wb-font-mono); font-size: 12.5px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--pui-text);'),
+    ('.wb-blk-dcd-hid', 'display: inline-block; unicode-bidi: isolate; direction: ltr; margin: 0 1px; padding: 0 3px; border: 1px solid var(--wb-ink-warn); border-radius: 4px; background-color: color-mix(in oklab, var(--pui-warn) 22%, transparent); color: var(--pui-text); font-family: var(--wb-font-mono); font-size: 10.5px; line-height: 1.4; white-space: nowrap;'),
+    ('.wb-blk-dcd-hid::before', 'content: attr(data-mark);'),
+    ('.wb-blk-dcd-hid > span', 'font-size: 0;'),
     ('.wb-blk-dcd-text', 'margin: 0; overflow-wrap: anywhere; white-space: pre-line;'),
     ('.wb-blk-dcd-text.is-plain', 'font-family: var(--wb-font-mono); font-size: 12.5px; white-space: pre-wrap;'),
     ('.wb-blk-dcd-md > .wb-md', 'white-space: pre-line;'),
@@ -123,7 +126,7 @@ STATES = [
     "ub-15/effect", "ub-15/question", "ub-15/acceptance", "ub-15/your-document", "ub-15/plan", "ub-15/route", "ub-15/route-choose", "ub-15/review", "ub-15/delivery",
     "ub-15/error-write", "ub-15/error-elsewhere", "ub-15/drop-over", "ub-15/drop-refused", "ub-15/error-stale", "ub-15/error-config", "ub-15/resolved",
     "ub-15/resolved-last", "ub-15/resolved-colleague", "ub-15/resolved-delegation", "ub-15/resolved-peers", "ub-15/withheld", "ub-15/lan", "ub-15/reopened",
-    "ub-15/reopen-refused", "ub-15/long-title", "ub-15/markup-title", "ub-15/long-exact",
+    "ub-15/reopen-refused", "ub-15/long-title", "ub-15/markup-title", "ub-15/long-exact", "ub-15/hidden",
     "ub-15/computer", "ub-15/phone", "ub-15/phone-question", "ub-15/phone-resolved",
 ]
 
@@ -166,7 +169,7 @@ def test_the_modules_draw_with_icon_files_and_reach_nothing():
     card = (BLOCKS / "decision-card.js").read_text(encoding="utf-8")
     model = (BLOCKS / "decision-card-model.js").read_text(encoding="utf-8")
     assert "<svg" not in card and "innerHTML" not in card and "innerHTML" not in model
-    assert re.findall(r"""from\s+["']([^"']+)["']""", card) == ["../dom.js", "../frame/icons.js", "./spinner.js", "./bust.js", "./children.js", "./inbox-model.js", "./decision-card-model.js"]
+    assert re.findall(r"""from\s+["']([^"']+)["']""", card) == ["../dom.js", "../frame/icons.js", "./spinner.js", "./bust.js", "./children.js", "./inbox-model.js", "./hidden-text.js", "./decision-card-model.js"]
     assert re.findall(r"""from\s+["']([^"']+)["']""", model) == ["../format.js"]
     assert not re.search(r"\bdocument\.[a-z]", model) and "../dom.js" not in model, "the model is pure"
     assert "location" not in card and "fetch" not in card

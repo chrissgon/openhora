@@ -186,3 +186,10 @@ One line per decision. "Maintainer" means the maintainer answered it; "recommend
 - W2-122: CL5 (D6): `world.point(id)` is part of the world's API, for boards and the check; `CityModel.pointed` is gone. 2026-12-23.
 - W2-123: CL5 (D7): the corners keep the agents' 12 px on buildings of 200 to 1000 px, since the request is "like agents". 2026-12-23.
 - W2-124: CL5 (D8): the mark stands on the screen, not in the world, so that no clip, light, neighbour or camera scale reaches it. 2026-12-23.
+- W2-B6C-1: the finder of hidden characters is `interface/js/blocks/hidden-text.js`, not `js/`: a block imports only `dom.js`, the frame's icons, the painter and its own folder, and a test holds it. 2026-12-23.
+- W2-B6C-2: a run of hidden characters is one mark, not one per character: it is said once with its count, drawn compactly, and 100 KB of them costs one element. 2026-12-23.
+- W2-B6C-3: the marked set adds every default ignorable code point to the approved list, so that reserved invisible code points are marked too. 2026-12-23.
+- W2-B6C-4: also quiet: a joiner after an Indic virama at the end of a word (an ordinary spelling in Malayalam and Sinhala), CR before LF, and the Arabic and Syriac signs that are drawn although their category is format. 2026-12-23.
+- W2-B6C-5: a mark is an inline block: its content is a paragraph of its own for the direction of text, so a control that closes an isolate inside it cannot reach the text around it. 2026-12-23.
+- W2-B6C-6: the sentence and the marks cover everything the card shows of a decision's data (content, title, body, plan, delivery lines, file names, the agent's reply), not only the exact block: each is part of what is approved. 2026-12-23.
+- W2-B6C-7: no cap on the number of marks: a cap would leave places unshown and a direction control free. 2026-12-23.
