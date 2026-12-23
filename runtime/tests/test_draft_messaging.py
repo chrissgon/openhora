@@ -205,7 +205,7 @@ def test_a_continue_from_a_sender_who_answers_but_holds_no_preview_is_not_the_wo
     out = run_task(world, task)
     assert out["ok"] is True and out["stopped"] == "draft-review" and not world["engine"].of("render"), out
     [again] = open_items(world, task)
-    assert again["id"] != item["id"] and again["body"].startswith("The draft can be seen on this computer's page; answer there, or press Render it.") and not work_file(world, "draft-approved.json").exists()
+    assert again["id"] != item["id"] and again["body"].startswith("The draft can be seen on the platform's page (a page opened on a phone cannot show it yet); answer there, or press Render it.") and not work_file(world, "draft-approved.json").exists()
     ops.answer(world["path"], again["id"], "continue", channel="terminal")
     assert run_task(world, task)["stopped"] == "deliver"
 

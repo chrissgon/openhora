@@ -1,5 +1,5 @@
 {"package": "v1d-1", "table": {
-  "VID_TOO_BIG": "This video is {size}, and this app takes at most {cap} here. Upload it on the page opened on this computer, or send a Google Drive link to it.",
+  "VID_TOO_BIG": "This video is {size}, and this app takes at most {cap} here. Upload it on the platform's page (a page opened on a phone cannot take it yet), or send a Google Drive link to it here.",
   "VID_NO_POST": "No post with a script is ready for a video. Write the script first, then send the recording again.",
   "VID_FETCHING": "Receiving the recording.",
   "VID_RECEIVED": "Recording received ({size}).",

@@ -1,5 +1,5 @@
 {"package": "v1d-1", "table": {
-  "VID_TOO_BIG": "Este vídeo tem {size}, e este app aceita no máximo {cap} aqui. Envie pela página aberta neste computador, ou mande um link do Google Drive para ele.",
+  "VID_TOO_BIG": "Este vídeo tem {size}, e este aplicativo aceita no máximo {cap}. Envie pela página da plataforma (a página aberta no celular ainda não recebe vídeos), ou mande aqui um link do Google Drive.",
   "VID_NO_POST": "Nenhum post com roteiro está pronto para vídeo. Escreva o roteiro primeiro e depois envie a gravação de novo.",
   "VID_FETCHING": "Recebendo a gravação.",
   "VID_RECEIVED": "Gravação recebida ({size}).",

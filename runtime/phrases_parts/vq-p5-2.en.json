@@ -11,6 +11,6 @@
     "CARD_VIDEO_AUDIO_MEASURED_LIMITED": "Mix measured before the master: {lufs} LUFS, {peak} dBTP; the master applied a constant gain and a peak limiter",
     "CARD_VIDEO_AUDIO_MEASURED_SILENT": "Mix measured before the master: silent, no gain was applied",
     "CARD_VIDEO_AUDIO_MEASURED_DYNAMIC": "Mix measured before the master: {lufs} LUFS, {peak} dBTP; the level could not be held with a constant gain",
-    "CARD_VIDEO_AUDIO_LICENCES": "{count} sounds; their licences are on this computer's page (sha256 {sha})"
+    "CARD_VIDEO_AUDIO_LICENCES": "{count} sounds; their licences are on the platform's page, but not yet on one opened on a phone (check code {sha})"
   }
 }

@@ -11,7 +11,7 @@
     "CARD_VIDEO_AUDIO_MEASURED_LIMITED": "Mixagem medida antes da masterização: {lufs} LUFS, {peak} dBTP; a masterização aplicou um ganho constante e um limitador de pico",
     "CARD_VIDEO_AUDIO_MEASURED_SILENT": "Mixagem medida antes da masterização: silenciosa, nenhum ganho foi aplicado",
     "CARD_VIDEO_AUDIO_MEASURED_DYNAMIC": "Mixagem medida antes da masterização: {lufs} LUFS, {peak} dBTP; o volume não pôde ser mantido com um ganho constante",
-    "CARD_VIDEO_AUDIO_LICENCES": "{count} sons; as licenças deles estão na página deste computador (sha256 {sha})"
+    "CARD_VIDEO_AUDIO_LICENCES": "{count} sons; as licenças deles estão na página da plataforma, mas ainda não na aberta no celular (código de conferência {sha})"
   },
   "same_as_english": []
 }

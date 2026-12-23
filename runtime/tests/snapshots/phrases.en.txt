@@ -94,7 +94,7 @@ ASK_INTRO: Please send the numbers of social-x for the past 7 days.
 ASK_NEXT: Answer with a plain line, or start again with /new <text>
 ASK_NEXT_PHONE: Answer in a plain message.
 ASK_NOTICE: no numbers this week
-ASK_NO_ENV: The environment that reads your sources is off on this computer (Docker is not running). Start Docker and ask again.
+ASK_NO_ENV: The part of the platform that reads your sources is off, so I did not read anything. Whoever looks after the platform can turn it on. Then ask again.
 ASK_NO_POST: No post went out in the past 7 days.
 ASK_POSTS_HEAD: Posts published in the past 7 days:
 ASK_POSTS_MORE: ...and 3 more.
@@ -128,8 +128,8 @@ ATT_FETCH_FAILED: The file could not be fetched. Send it again.
 ATT_GONE: That file can no longer be fetched from social-x. Send it again.
 ATT_HELD_FULL: 3 files wait for your answer already. Answer them first (/pending).
 ATT_IMAGE_NOT_SOURCE: Images are not added to the project; I can save them to Drive or OneDrive.
-ATT_KEPT_FAILED: Ana Lima could not be kept on this machine. Send it again in a while.
-ATT_LOST: The held file is gone from this machine. Send it again.
+ATT_KEPT_FAILED: I could not keep Ana Lima. Send it again in a while.
+ATT_LOST: I no longer have the file you sent. Send it again.
 ATT_MACHINE: This could not be done now. Try again later, or use the platform's page.
 ATT_MEDIA: Voice notes, videos, audio and stickers are not taken yet, and neither are images other than PNG, JPEG, WebP, GIF or HEIC. Send a photo or an image of those types to save it to Drive or OneDrive, or a PDF, a Word document, a spreadsheet, a presentation, an HTML page or a text file to add it to the project.
 ATT_MISMATCH: Ana Lima says it is a image/png and its bytes are a application/pdf, so it was not taken.
@@ -139,7 +139,7 @@ ATT_NO_FILES: This app's connection does not take files yet.
 ATT_NO_SUCH: No file 3 waits for you.
 ATT_OFF: Files are not taken from this app for this project. Add it on the platform's page.
 ATT_OVER_MESSAGE: At most 3 files are taken from one message; the rest were not.
-ATT_REASON_CHANGED: it changed on this machine while it waited
+ATT_REASON_CHANGED: it changed while it waited
 ATT_REASON_CONVERT: it could not be read as a document
 ATT_REASON_CREDENTIAL: it holds what looks like a credential
 ATT_REASON_MACRO: it holds macros, which are never converted
@@ -165,7 +165,7 @@ ATT_WAITING_LINE: file #42 Ana Lima: /add 42 or /discard 42
 A_MESSAGING_APP: a messaging app
 BIDI_LEFT_OUT: A line with text-direction controls was left out.
 BODY_NOT_NAMED: The planning agent did not name a flow or a skill for request move the review
-BODY_VIDEO_DRAFT: A draft of the edit is ready: smaller and faster than the final video.\nWatch it on this computer's page, or on your phone when this app may send videos.\nIf it is right, render it. To change something, change the captions: a new draft is made.\nRender it when the draft is right.\n\nAnswer `continue` to render this draft, or change the captions or media to make a new one.
+BODY_VIDEO_DRAFT: A draft of the edit is ready: smaller and faster than the final video.\nWatch it on the platform's page (a page opened on a phone cannot show it yet), or in this chat when this app may send videos.\nIf it is right, make the final video. To change something, change the captions: a new draft is made.\n\nAnswer "continue" to make the final video from this draft, or change the captions or media to make a new one.
 BODY_VIDEO_REVIEW_NO_STILL: move, review words were transcribed.\n<beats> beats are below the match threshold.\nNo still was made for the face box.\n<cut> repeated takes will be cut by rule; open the captions to keep one.\nEdit the captions, then continue.\n\nAnswer `continue` to go on, or `stop` to end this step. Any other answer is no verdict: you will be asked again.
 BODY_VIDEO_REVIEW_NO_STILL_ONE: move, review words were transcribed.\n<beats> beats are below the match threshold.\nNo still was made for the face box.\n1 repeated take will be cut by rule; open the captions to keep one.\nEdit the captions, then continue.\n\nAnswer `continue` to go on, or `stop` to end this step. Any other answer is no verdict: you will be asked again.
 BODY_VIDEO_REVIEW_STILL: move, review words were transcribed.\n<beats> beats are below the match threshold.\nA still was made for the face box.\n<cut> repeated takes will be cut by rule; open the captions to keep one.\nEdit the captions, then continue.\n\nAnswer `continue` to go on, or `stop` to end this step. Any other answer is no verdict: you will be asked again.
@@ -320,8 +320,8 @@ CARD_VIDEO_ADVICE_SPLIT_BAND_OVER_FACE: Advice: A split leaves yes px of caption
 CARD_VIDEO_ADVICE_TEXT_OVER_DEFAULT: Advice: A text has yes characters, more than the <default> its animation was made for; it may be cut or shrink.
 CARD_VIDEO_ASSET: Picture: <slot>, notes.example, <licence>, sha256 0123456789abcdef
 CARD_VIDEO_AUDIO_COUNTS: Sound: <music> music, <effects> effects
-CARD_VIDEO_AUDIO_CREDITS: 3 sounds need a credit; the credit text is on this computer's page (sha256 0123456789abcdef)
-CARD_VIDEO_AUDIO_LICENCES: 3 sounds; their licences are on this computer's page (sha256 0123456789abcdef)
+CARD_VIDEO_AUDIO_CREDITS: 3 sounds need a credit; the credit text is on the platform's page, but not yet on one opened on a phone (check code 0123456789abcdef)
+CARD_VIDEO_AUDIO_LICENCES: 3 sounds; their licences are on the platform's page, but not yet on one opened on a phone (check code 0123456789abcdef)
 CARD_VIDEO_AUDIO_LOUDNESS: Target loudness: <lufs> LUFS, <peak> dBTP
 CARD_VIDEO_AUDIO_MEASURED_DYNAMIC: Mix measured before the master: <lufs> LUFS, <peak> dBTP; the level could not be held with a constant gain
 CARD_VIDEO_AUDIO_MEASURED_LIMITED: Mix measured before the master: <lufs> LUFS, <peak> dBTP; the master applied a constant gain and a peak limiter
@@ -331,7 +331,7 @@ CARD_VIDEO_AUDIO_WARNING: Warning: see you soon
 CARD_VIDEO_BLOCK: Animation block: 42 0123456789abcdef
 CARD_VIDEO_CLOSING: Approving marks this exact file downloadable. Nothing is published.
 CARD_VIDEO_COVER: Cover: Ana Lima, sha256 0123456789abcdef
-CARD_VIDEO_CREDITS_COUNT: 3 pictures need a credit; the credit text is on this computer's page (sha256 0123456789abcdef)
+CARD_VIDEO_CREDITS_COUNT: 3 pictures need a credit; the credit text is on the platform's page, but not yet on one opened on a phone (check code 0123456789abcdef)
 CARD_VIDEO_DIGEST: Delivery document sha256 <digest>
 CARD_VIDEO_FILE: Video: Ana Lima, <mb> MB, <seconds> s, sha256 0123456789abcdef
 CARD_VIDEO_LEFT_OUT_EFFECT_GRADE_OVERLAP: Left out of the video: 42, effect, another colour change covers it
@@ -356,15 +356,15 @@ CARD_VIDEO_NO_PREVIEW: no preview
 CARD_VIDEO_PLATFORM: Platform: social-x
 CARD_VIDEO_POST: Post: <post>
 CARD_VIDEO_PREVIEW: preview 0123456789abcdef, made from <origin>
-CARD_VIDEO_RENDER_SCAN_FOUND: Read by the computer in the video, not drawn by the edit: <texts> text lines and <qr> QR codes. Open the delivery to see them.
+CARD_VIDEO_RENDER_SCAN_FOUND: Read automatically in the video, not drawn by the edit: <texts> text lines and <qr> QR codes. Open the video's card to see them.
 CARD_VIDEO_RENDER_SCAN_KINDS: QR codes by kind: links <link>, actions <action>, text see you soon, not readable <unreadable>.
-CARD_VIDEO_RENDER_SCAN_NOT_CHECKED_IMAGE_NOT_BUILT: The video was not checked for text and QR codes the edit did not draw: the reader is not set up on this computer.
+CARD_VIDEO_RENDER_SCAN_NOT_CHECKED_IMAGE_NOT_BUILT: The video was not checked for text and QR codes the edit did not draw: the reader is not set up yet.
 CARD_VIDEO_RENDER_SCAN_NOT_CHECKED_SCAN_FAILED: The video was not checked for text and QR codes the edit did not draw: the reading failed.
 CARD_VIDEO_RENDER_SCAN_NOT_CHECKED_SCAN_TIMEOUT: The video was not checked for text and QR codes the edit did not draw: the reading took too long.
 CARD_VIDEO_RENDER_SCAN_PARTIAL: The reading of the video stopped before its end.
 CARD_VIDEO_SCAN_CLEAN: <slot>: no text or QR code found.
 CARD_VIDEO_SCAN_FAILED: These pictures were not checked for text or QR codes (the file is too large). You can still approve them.
-CARD_VIDEO_SCAN_HEADING: Checked on this computer for text and QR codes:
+CARD_VIDEO_SCAN_HEADING: Checked by the platform for text and QR codes (the pictures were not sent to anyone for this):
 CARD_VIDEO_SCAN_NOT_RUN: These pictures were not checked for text or QR codes. You can still approve them.
 CARD_VIDEO_SCAN_PARTIAL: <slot>: the scan ran out of time on this clip, so only part of it was checked (QR codes on yes of 4 frames).
 CARD_VIDEO_SCAN_QR_ACTION: <slot>: the picture shows a QR code that starts an action on a phone (<scheme>).
@@ -374,7 +374,7 @@ CARD_VIDEO_SCAN_QR_TEXT: <slot>: the picture shows a QR code holding text, not a
 CARD_VIDEO_SCAN_QR_UNREADABLE: <slot>: something in the picture looks like a QR code that could not be read.
 CARD_VIDEO_SCAN_QUOTE: As read:
 CARD_VIDEO_SCAN_SCOPE: English, Portuguese and Spanish text is read; text in other alphabets is not.
-CARD_VIDEO_SCAN_TEXT_FOUND: <slot>: the picture shows text (<chars> characters). Read by the computer, not checked:
+CARD_VIDEO_SCAN_TEXT_FOUND: <slot>: the picture shows text (<chars> characters). Read automatically, not checked:
 CARD_VIDEO_VERIFIED: verified for social-x
 CARD_VIDEO_WEB: Found on the web, licence not checked: <host>
 CHANGED: This decision changed since you saw it.
@@ -452,7 +452,7 @@ FAIL_SERVICE_MAIL_GOOGLE: Gmail
 FAIL_SERVICE_MAIL_MICROSOFT: Outlook
 FAIL_SERVICE_TASKS_GOOGLE: Google Tasks
 FAIL_SERVICE_TASKS_MICROSOFT: Microsoft To Do
-FAIL_TASKS_API_OFF: Google Tasks is not enabled in the Google Cloud project the platform uses, so nothing was written. Enable the Google Tasks API in that project and approve the card again.
+FAIL_TASKS_API_OFF: I wrote nothing in Google Tasks: the platform does not have access to it yet. Whoever looks after the platform can turn that access on. Then approve again.
 FAIL_TOO_LARGE: That is too large to be written there, so nothing was done.
 FAIL_UNKNOWN: The result is unknown: the service did not confirm whether it was done. Before asking again, look in Room 4.
 FA_BUSY: I am already answering another question; try again in a moment.
@@ -461,9 +461,9 @@ FA_CUT: … (answer cut)
 FA_DAY_LIMIT: I already answered 3 questions about files today, which is the limit for a day.
 FA_DAY_LIMIT_ONE: I already answered 1 question about a file today, which is the limit for a day.
 FA_FAILED: I could not answer about the file right now. Try again in a few minutes.
-FA_NOT_BUILT: I cannot answer questions about files yet: the reader is not installed.
+FA_NOT_BUILT: I cannot answer questions about files yet: that part of the platform is not ready.
 FA_NOT_FOUND: The file does not hold the answer.
-FA_NOT_PROVEN: I cannot answer questions about files yet: the reader has not passed its first full test.
+FA_NOT_PROVEN: I cannot answer questions about files yet: that part of the platform has not passed its tests.
 FA_READ: Read: Ana Lima (ana@mail.example, folder Inbox).
 FA_READ_ACCOUNT: Read: Ana Lima (ana@mail.example).
 FA_REQUEST_TEXT: question about a file
@@ -516,13 +516,13 @@ GREET_ORGANIZE: - tidy your mailbox (drafts, archive, move, mark, trash), after 
 GREET_OWN_WORDS: - you can ask in your own words, in any of six languages
 GREET_REMIND: - set reminders
 GREET_SEND: - draft and send e-mails, each one only after you approve it
-HANDOVER_COUNT_ONLY: This app gets counts only, so the post is not sent here: take the caption and the image from the project on this computer's page, then reply to this message with the post's address.
+HANDOVER_COUNT_ONLY: This app gets counts only, so the post is not sent here: take the caption and the image from the project's files, then reply to this message with the post's address.
 HANDOVER_HEAD: To post by hand: Wed 21/10/2026 13:00 America/Sao_Paulo, Room 4.
 HANDOVER_IMAGE: The image of the post above, as a file (3.5 KiB, sha256 <sha12>...).
-HANDOVER_IMAGE_NOT_SENT: The image is not sent here: it is the only free slot. Take it from the project on this computer's page.
+HANDOVER_IMAGE_NOT_SENT: The image is not sent here: it is the only free slot. Take it from the project's files.
 HANDOVER_LATE: Late: this post's slot, 13:00, has passed.
 HANDOVER_NO_TEXT: The post's text could not be read from a short note: take it from the project.
-HANDOVER_PIECE_FAILED: A part of this hand-over could not be sent: take the post from the project on this computer's page.
+HANDOVER_PIECE_FAILED: A part of this post could not be sent here: take the post from the project's files.
 HANDOVER_RECORDED: Recorded: ana@mail.example. Its calendar slot is now manual.
 HANDOVER_RECORDED_CALENDAR_UNREADABLE: Recorded: ana@mail.example. The calendar could not be changed: set its slot by hand.
 HANDOVER_RECORDED_KEPT: Recorded: ana@mail.example. Its calendar slot stays pending.
@@ -606,9 +606,9 @@ MA_DAY_LIMIT: I already answered 3 questions about e-mails today, which is the l
 MA_DAY_LIMIT_ONE: I already answered 1 question about an e-mail today, which is the limit for a day.
 MA_FAILED: I could not answer about the e-mail now. Try again in a few minutes.
 MA_LONG: I read only the first 4,000 characters of this e-mail.
-MA_NOT_BUILT: I cannot answer questions about e-mails yet: the reader is not installed.
+MA_NOT_BUILT: I cannot answer questions about e-mails yet: that part of the platform is not ready.
 MA_NOT_FOUND: The e-mail does not hold the answer.
-MA_NOT_PROVEN: I cannot answer questions about e-mails yet: the reader has not passed its first full test.
+MA_NOT_PROVEN: I cannot answer questions about e-mails yet: that part of the platform has not passed its tests.
 MA_NO_TEXT: That e-mail has no text for me to read.
 MA_NUMBER_CHECK: Check this: <values> is not in the e-mail.
 MA_PICK: Say “summarize 3 from Inbox”, with the number and the box of the one you want.
@@ -676,7 +676,7 @@ NOTHING_WAITS: Ana Lima: nothing waits for you.
 NOT_ACCEPTED: This project's settings are not accepted yet, so I did nothing. Whoever looks after the platform must accept them.
 NOT_ANSWERABLE: Pending decision 12 is a plan: it is approved or rejected, not answered.
 NOT_APPROVABLE: Pending decision 12 is a plan: approve takes a plan or an acceptance.
-NOT_BUILT: No skill answers from the sources in this checkout yet (asst-answer is planned).
+NOT_BUILT: I cannot answer from the sources yet: that part of the platform is not ready.
 NOT_FOUND: Not found in the sources read: notes.example, plan.example.
 NOT_NAMED_NEXT: Cancel it with /cancel move the review, name a flow in the terminal with: primary, or start again with /new <text>
 NOT_NAMED_NEXT_PHONE: Cancel it with /cancel move the review, name a flow on the platform's page, or start again with /new <text>
@@ -906,7 +906,7 @@ PHONE_FILE_CODE_TRASH: Code moves this file to the trash after your approval, on
 PHONE_FILE_PROJECT: A file of the project: 3.5 KiB. Its content is not on this card.
 PHONE_FILE_SAVE: Saves the file you sent: Ana Lima, 3.5 KiB.
 PHONE_INSTRUCTIONS: The project's standing instructions are changed on the platform's page
-PHONE_LEDGER_FILE: a file on this machine
+PHONE_LEDGER_FILE: a file kept by the platform
 PHONE_MAIL_ATTACHMENT: Attachment: Ana Lima, 2048 bytes
 PHONE_MAIL_REPLY_TO: Reply to: ana@mail.example, the sender of message R-17: Lunch on Friday
 PHONE_MAIL_REPLY_TO_AT: Reply to: ana@mail.example, the sender of message R-17 of Wed 21/10/2026 09:30: Lunch on Friday
@@ -1000,11 +1000,11 @@ QUESTION_NO_CARD: I do not see a card waiting for you in this chat right now. If
 QUESTION_OTHER: I can answer questions about your e-mail, calendar, files and to-do list, about the platform's own work, and about a card that waits for you. For anything else I can search the web: ask with “research” and your question.
 QUEUED: Got it: I will answer this after the current one.
 QUEUED_REQUEST: Recorded as request move the review. The planning agent routes it when the run ends.
-QUEUE_DEAD_LINE: A queued line was not answered: the service stopped while it was routed. Send it again.
-QUEUE_DEAD_WHY: the service stopped while it was routed
+QUEUE_DEAD_LINE: I did not answer one of your messages: the platform stopped while I was reading it. Send it again.
+QUEUE_DEAD_WHY: the platform stopped while I was reading it
 QUEUE_DROPPED_LINE: A queued line was not answered: it is the only free slot
 QUEUE_EXPIRED: Not answered: the project stayed busy for 30 minutes. Send it again.
-QUEUE_STOPPED: Not answered: the bridge stopped. Send it again.
+QUEUE_STOPPED: I did not answer: the platform stopped receiving messages. Send it again.
 QUOTE_CHECKED: Checked quote [42]: "see you soon"
 QUOTE_CHECKED_ONE: Checked quote: "see you soon"
 QUOTE_IMITATED: A line of the answer imitated a checked quote and was left out.
@@ -1086,15 +1086,15 @@ RS_LIMIT: I already did 3 searches today, which is the limit for a day.
 RS_LIMIT_ONE: I already did 1 search today, which is the limit for a day.
 RS_LOW: not very sure
 RS_NOTHING: I searched but did not find a reliable answer to that.
-RS_NOT_BUILT: Searching the web is not available in this installation.
-RS_NO_ENV: The research environment is off on this computer (Docker is not running). Start Docker and ask again.
+RS_NOT_BUILT: I cannot search the internet yet: that part of the platform is not ready.
+RS_NO_ENV: The part of the platform that searches the internet is off, so I did not search. Whoever looks after the platform can turn it on. Then ask again.
 RS_NO_LINKS: I could not attach the sources.
 RS_NO_WEB: I cannot search the web right now.
 RS_OPINION: opinion
 RS_SOURCES: Sources:
 RS_STORED: (answered by a web search)
 RS_TIMEOUT: The search took too long and was stopped.
-RS_UNPROVEN: This search has not passed a full test on this model yet, so check the sources before relying on it.
+RS_UNPROVEN: Take care: this search has not passed its tests on this model yet, so check the sources before relying on it.
 RUN_BUSY: The planning agent is answering another request. Send it again in a moment.
 RV_ALREADY: The e-mail already says that.
 RV_DECIDED: That card was already decided before I could change it, so nothing was changed.
@@ -1161,7 +1161,7 @@ TITLE_VIDEO_DELIVER: Deliver the video
 TITLE_VIDEO_DRAFT: Look at the draft
 TITLE_VIDEO_MAKE: Make the video
 TITLE_VIDEO_REVIEW: Check the captions
-TODO_API_OFF: I cannot read Google Tasks: the Google Tasks API is not enabled in the Google Cloud project the platform uses.
+TODO_API_OFF: I cannot read Google Tasks: the platform does not have access to it yet. Whoever looks after the platform can turn that access on.
 TODO_ASK_ACCOUNT: Which one: Google Tasks or Microsoft To Do? Say it again naming it.
 TODO_BAD_TITLE: I could not use that as a task: it must be one line of at most 200 characters.
 TODO_EMPTY: No open tasks in Example Calendar, list one, two, three.
@@ -1230,7 +1230,7 @@ UNDERSTOOD_STOP_TASK: stop task #42
 UNDERSTOOD_TASK: show task #42
 UNDERSTOOD_TODO_LIST: list your open tasks
 UNKNOWN_SOURCE: This source was not given to the run: 42.
-UNPROVEN: Unproven: eng-implement has no passing test on model-x; check the answer against the quotes.
+UNPROVEN: Take care: eng-implement has not passed its tests on the model model-x yet; check the answer against the quotes.
 UNREAD_MANY: 3 messages sent to this channel could not be read and were set aside: nothing was done with them. If one was yours, send it again.
 UNREAD_ONE: A message sent to this channel could not be read and was set aside: nothing was done with it. If it was yours, send it again.
 UNVERIFIED: No quote of this answer could be checked against the sources; check it yourself.
@@ -1264,7 +1264,7 @@ VID_CHECKLIST_TITLE: Before you record
 VID_CLOUD_FAILED: The file could not be fetched from that link.
 VID_CLOUD_FETCHING: Fetching the file from Google Drive.
 VID_CLOUD_NOT_SHARED: The link did not give the file. Share it as "anyone with the link", or connect the Google account, then send the link again.
-VID_CLOUD_NO_LENGTH: Google Drive did not say the file's size, so it was not fetched. Upload it on the page opened on this computer.
+VID_CLOUD_NO_LENGTH: Google Drive did not say the file's size, so I did not take it. Upload it on the platform's page (a page opened on a phone cannot take it yet).
 VID_CLOUD_TOO_LARGE: That file is larger than the media store takes (1 GiB, or the space left).
 VID_CUT: The rest of the captions is on the page.
 VID_DIRECT_BUTTON: Propose the edit
@@ -1275,15 +1275,15 @@ VID_DIRECT_CODE_CREDENTIAL_IN_REVISE: Your words look like they hold a password 
 VID_DIRECT_CODE_INVALID: The director's answer was not a proposal the checker could read; nothing was applied.
 VID_DIRECT_CODE_NOTHING_TO_REVISE: There is no proposal of the director to revise yet.
 VID_DIRECT_CODE_NOT_AT_REVIEW: The director works only while the video waits at the caption review.
-VID_DIRECT_CODE_NO_INTONATION: The intonation of this recording could not be computed on this computer, so the director cannot start.
+VID_DIRECT_CODE_NO_INTONATION: I could not measure the tone of voice in this recording, so the director cannot start.
 VID_DIRECT_CODE_RECORD_LOST: The edits were applied, but the director's marks and reasons could not be saved; the review holds the edits and shows no mark for them. Reload the review.
 VID_DIRECT_CODE_REVISE_BAD: Your words for the revision are one paragraph of 1 to 1000 characters, with no control character.
 VID_DIRECT_CODE_REVISE_CONFLICT: What the director put in earlier cannot be taken out as it stands; nothing was applied.
 VID_DIRECT_CODE_REVISE_TWICE: Give your words for the revision once: either in the text or in a file.
-VID_DIRECT_CODE_SKILL_MISSING: The video director skill is not in this checkout.
-VID_DIRECT_CODE_SKILL_UNFIT: The video director skill in this checkout is not the one this version runs.
+VID_DIRECT_CODE_SKILL_MISSING: The video director is not available on the platform yet.
+VID_DIRECT_CODE_SKILL_UNFIT: The video director does not fit this version of the platform, so it did not start.
 VID_DIRECT_DONE: The director's proposal is in the review: 3 changes you can edit or remove here. Nothing is approved for you.
-VID_DIRECT_ENVIRONMENT_OFF: The environment the director runs in is off; nothing was applied.
+VID_DIRECT_ENVIRONMENT_OFF: The part of the platform that the director uses is off, so nothing was applied. Whoever looks after the platform can turn it on.
 VID_DIRECT_FAILED: The director did not finish; nothing was applied.
 VID_DIRECT_MARK_NEW: new text
 VID_DIRECT_MARK_OWN: from your script
@@ -1293,10 +1293,10 @@ VID_DIRECT_REVISE_BUTTON: Ask for changes
 VID_DIRECT_SENT: Pressing this sends model-x, and that model's company, the words of your recording and when each was said, their intonation as closed words and numbers, the script of the post, four figures of your video identity, and the ids and descriptions of your sound library and your fonts. Never a picture, a frame or any audio. It runs up to 3 times, at most 15 minutes and <usd> dollars in all. Nothing is applied until it is in this review, where you can change or remove it.
 VID_DIRECT_SUPERVISED: This proposal comes from a skill that has no proven result yet. Read it with care.
 VID_DRAFT: The draft of the video (3.5 KiB), smaller and faster than the final one. Reply `continue` to render it, or send corrections as `word -> word`.
-VID_DRAFT_ON_PAGE: The draft is on this computer's page.
+VID_DRAFT_ON_PAGE: The draft is on the platform's page (a page opened on a phone cannot show it yet).
 VID_EDITED: Changed. The captions now read:\n\nmove, review
 VID_EDITED_DRAFT: Changed. A new draft will be made and sent to you.
-VID_EDITED_DRAFT_PAGE: Changed. A new draft will be made; it will be on this computer's page.
+VID_EDITED_DRAFT_PAGE: Changed. A new draft will be made; it will be on the platform's page (a page opened on a phone cannot show it yet).
 VID_EDITED_GATE: Changed. The video will be rendered again and sent for a new approval.
 VID_FETCHING: Receiving the recording.
 VID_HOW: Reply continue when the captions are right, or correct them with one line per correction: wrong -> right.
@@ -1342,7 +1342,7 @@ VID_SCAN_RENDER_QR_LINK: QR code with a link to <host>, at 13:00
 VID_SCAN_RENDER_QR_LINK_NO_HOST: QR code with a link, at 13:00
 VID_SCAN_RENDER_QR_TEXT: QR code that holds a text code, at 13:00
 VID_SCAN_RENDER_QR_UNREADABLE: A QR code was found that could not be read.
-VID_SCAN_RENDER_TEXT: Text read by the computer, not checked: "one line of text" at 13:00
+VID_SCAN_RENDER_TEXT: Text read automatically, not checked: "one line of text" at 13:00
 VID_STOCK_ASSET_SMALL: This picture is too small to show well; pick another one.
 VID_STOCK_ASSET_UNUSABLE: This file cannot be used; pick another one.
 VID_STOCK_CLIP_BLOCK: Only a cutaway can show a clip, and another block draws this slot. Pick a picture for this slot.
@@ -1358,14 +1358,14 @@ VID_STOCK_PREVIEW: These words will be sent to <sources>: move, review.
 VID_STOCK_PROVIDED: Media provided by notes.example (<link>)
 VID_STORYBOARD_ADVISORY: A still per beat over a placeholder. The video may look different.
 VID_STORYBOARD_NO_SCRIPT: This post has no script to draw.
-VID_TOO_BIG: This video is 3.5 KiB, and this app takes at most 25 here. Upload it on the page opened on this computer, or send a Google Drive link to it.
+VID_TOO_BIG: This video is 3.5 KiB, and this app takes at most 25 here. Upload it on the platform's page (a page opened on a phone cannot take it yet), or send a Google Drive link to it here.
 VID_WEB_FAILED: The web search did not finish; nothing was kept.
 VID_WEB_LIMIT: The web search already ran 3 times today, the limit of this project.
 VID_WEB_NEEDS_OWN: This file needs its own approval after the warning.
 VID_WEB_NOTHING: The web search found no picture that could be used.
-VID_WEB_NOT_BUILT: The web search is not set up here; the licensed sources were searched.
+VID_WEB_NOT_BUILT: The internet search is not ready on the platform yet; I searched the licensed sources.
 VID_WEB_NO_WEB: The chosen model cannot search the web here; the licensed sources were searched.
-VID_WEB_PREVIEW: These words will be sent to the web search of the model that runs it and to that model's provider, and this computer will then download a preview of each picture found (up to 16 MiB each) from the sites found: move, review.
+VID_WEB_PREVIEW: These words will be sent to the web search of the model that runs it and to that model's provider, and the platform will then download a preview of each picture found (up to 17 MB each) from the sites found: move, review.
 VID_WEB_WARNING: Copyright warning: this file was found on the open web, on <host>. The platform could not check who owns it or whether it may be reused, and the licence the page states, if any, was not checked. If you approve it and publish the video, the video may be taken down and your account may receive a copyright strike. Approve it only if you know you may use it. Source page: <page>
 WAITS_COUNT: A plan waits for you.
 WD_FRI: Fri

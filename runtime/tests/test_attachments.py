@@ -471,11 +471,11 @@ def test_a_held_file_that_changed_or_vanished_on_this_machine_is_refused(case):
     path = case.data / "attachments" / "held" / "1"
     os.chmod(path / "original", 0o600)
     (path / "original").write_bytes(PDF + b"tampered")
-    with pytest.raises(ops.OpsError, match="it changed on this machine while it waited"):
+    with pytest.raises(ops.OpsError, match="it changed while it waited"):
         ops.attachment_add(case.path, first["attachment"]["id"], channel="messaging", sender=SENDER)
     assert case.rows()[0]["code"] == "changed" and not path.exists()
     attachments.delete_held(case.cfg["data_dir"], 2)
-    with pytest.raises(ops.OpsError, match="The held file is gone from this machine. Send it again."):
+    with pytest.raises(ops.OpsError, match="I no longer have the file you sent. Send it again."):
         ops.attachment_add(case.path, second["attachment"]["id"], channel="messaging", sender=SENDER)
     assert case.rows()[1]["code"] == "lost"
 
