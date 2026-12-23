@@ -1,0 +1,8 @@
+{
+ "package": "l2",
+ "add": {
+  "mcp.CHANNEL_ARG": [
+   "routine-approve"
+  ]
+ }
+}

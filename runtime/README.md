@@ -582,7 +582,7 @@ gate file, `evals/eval-gate.json`.
 
 ## The keys of `runtime.json`
 
-`<project>/docs/workbench/runtime.json` holds no secret and is accepted by its hash (`accept-config`). The file is closed: `runtime/project_config.py` refuses a key it does not know and, when one is close to it (`difflib`), names that one. The defaults below are the code's (`TASK_RUNTIME_KEYS` and the checks beside it); `python3 runtime/project_config.py --project <dir>` prints the checked configuration and its hash.
+`<project>/docs/workbench/runtime.json` holds no secret and is accepted by its hash (`accept-config`). The file is closed: `runtime/project_config.py` refuses a key it does not know and, when one is close to it (`difflib`), names that one. The defaults below are the code's (`TASK_RUNTIME_KEYS` and the checks beside it); `python3 runtime/project_config.py --project <dir>` prints the checked configuration and its hash. How a person does each thing, step by step: [docs/project-settings.md](../docs/project-settings.md).
 
 | Key | Default | What it is |
 |---|---|---|

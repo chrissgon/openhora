@@ -31,7 +31,6 @@ Work on the workbench itself that is not writing a skill: tooling, checks, rules
 - T46: Versioned, immutable measured pairs: adding a model or updating the image never changes a pair already meas... (#877, `backlog: tooling`)
 - SKILL-SEARCH: Before writing a new skill, look for what already exists (#980, `backlog: tooling`)
 - LAYOUT-CHECK: Every project keeps the same kind of file in the same place (#981, `backlog: tooling`)
-- SCHEDULER-RECORD-TRACEBACK: A scheduled job with an unreadable record ends in a recorded refusal (#1272, `backlog: tooling`)
 - Lab: a run stopped at the token budget has no score; the DeepSeek baseline of core-orchestrator case 16 cannot enter (#1109, `backlog: tooling`)
 
 ## Agent runtime
@@ -62,6 +61,17 @@ Work on the workbench itself that is not writing a skill: tooling, checks, rules
 - CODE-RULES-AUDIT: List the code forms that still read a person's free wording, and keep or move each one (#1071, `backlog: runtime`)
 - INTERPRETER-NON-LLM: Measure a decision model and small local models as readers of a person's free line (#1280, `backlog: runtime`)
 - TC1: A request in the team channel starts work without always waiting for a plan approval (#1032, `backlog: runtime`)
+- UI-LIVE: The page shows the project's real data, one screen at a time (#1298, `backlog: runtime`)
+- ONLINE-SIGNIN: A person signs in to the platform (#1303, `backlog: runtime`)
+- ONLINE-SETTINGS: The page shows and accepts a change of the settings (#1304, `backlog: runtime`)
+- ONLINE-PEOPLE: People and permissions on the page (#1305, `backlog: runtime`)
+- ONLINE-ACCOUNTS: Connect, check and disconnect an account on the page (#1306, `backlog: runtime`)
+- ONLINE-PLACES: Choose folders, calendars, task lists and mail folders on the page (#1307, `backlog: runtime`)
+- ONLINE-AGENTS: An agent's limits, mode and approvals in advance on the page (#1308, `backlog: runtime`)
+- ONLINE-OUTCOME: The person says if a post went out, and accepts a picture source (#1309, `backlog: runtime`)
+- ONLINE-HEALTH: A health page for who takes care of the platform (#1310, `backlog: runtime`)
+- ONLINE-CHANNEL: Connect a messaging app from the page (#1311, `backlog: runtime`)
+- ONLINE-BUTTONS: The buttons and forms the page does not have yet (#1312, `backlog: runtime`)
 
 ## Website
 
@@ -84,7 +94,6 @@ Work on the workbench itself that is not writing a skill: tooling, checks, rules
 
 ## Project language
 
-- L2: A routine's language (#899, `backlog: language`)
 - L3: Translated headings per skill (#900, `backlog: language`)
 - L4: The language on a request's line (#901, `backlog: language`)
 
