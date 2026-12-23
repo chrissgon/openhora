@@ -16,7 +16,7 @@ Every model call on the daily route a person's line can cause (the interpreter's
   conversation_state(ctx, sender, line, received)
                        the name of the first state of the conversation that applies to this line (the rows of the table of the conversation's specification that exist so far), and it changes
                        nothing: no slot of the rate, no count, no record. In order: OFF_PROJECT and OFF_PERSON (the setting of the project, then the sender's own `/conversation off`) and WAIT (a readable
-                       project whose owner has not accepted the terms of the route in use), the three from `closed_state`, which reads no key; then NOT_READABLE (no enabling entry in force for
+                       project whose owner has not accepted the terms of the route in use), the three from `closed_state`, which reads no key (a sender with `talk` alone is in WAIT too, though until package 1c nothing closes their line for it); then NOT_READABLE (no enabling entry in force for
                        the project's language, or no time zone this machine can name),
                        LONG_PRIVATE and LONG (a `line` over the model's limit, told apart by `private_line`), NO_KEY (no key, or one that does not start with the route's prefix), DAY (the
                        project's day is spent; it goes before the minute, which would say "in a few minutes" of a limit that lasts until tomorrow), LIMIT (the sender's minute), DOWN (the
@@ -253,18 +253,26 @@ def _holds(ctx: dict, sender, group: str) -> bool:
     return importlib.import_module("operations").holds(group, "messaging", ctx["cfg"]["channels"], sender)
 
 
+def _setting():
+    return importlib.import_module("conversation")
+
+
+def _unaccepted(ctx: dict, entry) -> bool:
+    """A readable project whose owner has not accepted the terms of the route in use."""
+    return entry is not None and not _setting().accepted(ctx, entry["route"])
+
+
 def closed_state(ctx: dict, sender):
     """OFF_PROJECT, OFF_PERSON or WAIT when the conversation is closed to this messaging sender, else None; a line with no sender is no messaging line and is never closed. It reads no key, counts
     nothing and records nothing, so a caller may ask it for every line. Off is for every listed sender whose words would reach a model (`talk` or `interpret`); WAIT, until package 1c, for the holders
     of `interpret` alone."""
     if not sender:
         return None
-    conversation = importlib.import_module("conversation")
+    conversation = _setting()
     off = OFF_PROJECT if not conversation.project_on(ctx["cfg"]) else OFF_PERSON if conversation.choice_off(ctx, sender) else None
     if off:
         return off if _holds(ctx, sender, "interpret") or _talks(ctx, sender) else None
-    entry = readable(ctx["cfg"])
-    if entry is None or conversation.accepted(ctx, entry["route"]):
+    if not _unaccepted(ctx, readable(ctx["cfg"])):
         return None
     return WAIT if _holds(ctx, sender, "interpret") else None
 
@@ -305,6 +313,8 @@ def conversation_state(ctx: dict, sender, line, received) -> str:
     entry = readable(ctx["cfg"])
     if entry is None:
         return NOT_READABLE
+    if sender and _unaccepted(ctx, entry) and _talks(ctx, sender):
+        return WAIT          # `talk` alone: the state says it already; the line itself goes on to the planning agent until package 1c (`closed_state`)
     if line is not None and importlib.import_module("interpreter").precheck(line) is not None:
         return LONG_PRIVATE if private_line(line) else LONG
     if not _has_key(entry):

@@ -91,12 +91,19 @@ def _route_in_use(cfg: dict):
 
 
 def _listed(cfg: dict) -> bool:
-    """Whether the file names at least one messaging sender: with none, no line can reach the conversation."""
-    return any(((cfg.get("messaging") or {}).get("senders") or {}).values())
+    """Whether at least one listed messaging sender is covered: by the groups that sender effectively holds (the default of the channel included), `talk` or `interpret`. With none, no words can
+    reach the conversation. `talk` alone counts already, so that the owner is not asked a second time when those words go there too."""
+    channels = cfg.get("channels")
+    for platform, ids in ((cfg.get("messaging") or {}).get("senders") or {}).items():
+        for sender in ids:
+            key = operations.sender_key(platform, sender)
+            if operations.holds("interpret", "messaging", channels, key) or operations.permitted("say", "messaging", channels, None, key):
+                return True
+    return False
 
 
 def items(cfg: dict, record, secret: str = "") -> list:
-    """The item `messaging:conversation=<terms digest>` when the conversation is on, a sender is listed, the project is readable and the record does not hold the route in use."""
+    """The item `messaging:conversation=<terms digest>` when the conversation is on, a sender is covered, the project is readable and the record does not hold the route in use."""
     if not project_on(cfg) or not _listed(cfg):
         return []
     row = _route_in_use(cfg)
@@ -113,7 +120,7 @@ def items(cfg: dict, record, secret: str = "") -> list:
 
 def record_text(cfg: dict, secret: str):
     """The record after `accept-config`: no route when the project's setting is off (turning it on again is a widening again), the terms of the route in use when the person was shown them, and
-    None (the record stays) when the project is not readable, no sender is listed or the route has no sentence: nobody accepts what was not shown."""
+    None (the record stays) when the project is not readable, no sender is covered or the route has no sentence: nobody accepts what was not shown."""
     routes = []
     if project_on(cfg):
         row = _route_in_use(cfg) if _listed(cfg) else None

@@ -27,6 +27,7 @@ import phrases
 import plan_confirm
 import project_config
 import turn_gate
+from test_ask import accept, write_config
 
 REAL = {name: getattr(conversation, name) for name in ("accepted", "items", "choice_off")}      # read at import, before any fixture replaces them
 OWNER_KEY = ek.OWNER_KEY
@@ -156,6 +157,52 @@ def test_accept_config_asks_for_the_hash_of_the_list_and_then_writes_the_record(
     ops.accept_config(w.path, sha, widen=str(refused.value).split("--widen ")[1].split()[0])
     say(w, LINE)
     assert w.model.calls == 1, "after the acceptance the line is read"
+
+
+def nobody(w, **entry):
+    """The file accepted with no covered sender: no `--widen` for the conversation and no route in the record."""
+    keys = {"messaging": {"senders": {"telegram": [entry or ek.OWNER]}}, "accounts": ek.ACCOUNTS}
+    if entry:
+        keys["policies"] = {"quiet": {"groups": ["read"]}}
+    else:
+        keys["channels"] = {"messaging": ["read"]}
+    forget_acceptance(w)
+    accept(w.path, **keys)
+    assert CONV not in str(ops.config(w.path))
+    found = ctx(w)
+    assert found["store"].cursor_get(found["conn"], conversation.RECORD) == '{"v":1,"routes":[]}'
+
+
+@pytest.mark.parametrize("group", ["talk", "interpret"])
+def test_a_sender_who_gains_a_group_after_an_acceptance_with_nobody_covered_is_closed_until_the_owner_accepts(world, group):
+    w = world()
+    nobody(w, id=ek.OWNER, policy="quiet")
+    write_config(w.path, messaging={"senders": {"telegram": [{"id": ek.OWNER, "policy": "quiet"}]}}, accounts=ek.ACCOUNTS, policies={"quiet": {"groups": ["read", "talk"] + [g for g in [group] if g != "talk"]}})
+    edited = ops_core.context(w.path, check_config=False)
+    assert turn_gate.conversation_state(edited, OWNER_KEY, "hello there", None) == turn_gate.WAIT
+    assert CONV in str(ops.config(w.path))
+    with pytest.raises(ops_core.OpsError):
+        ops.accept_config(w.path, ops.config(w.path)["sha256"])
+
+
+@pytest.mark.parametrize("gained", [("read", "talk"), ("read", "talk", "interpret")])
+def test_a_sender_who_gains_a_group_by_the_default_of_the_channel_is_closed_until_the_owner_accepts(world, monkeypatch, gained):
+    w = world()
+    monkeypatch.setitem(operations.DEFAULT_POLICY, "messaging", ("read",))
+    forget_acceptance(w)
+    accept(w.path, messaging={"senders": {"telegram": [ek.OWNER]}}, accounts=ek.ACCOUNTS)
+    assert CONV not in str(ops.config(w.path))
+    monkeypatch.setitem(operations.DEFAULT_POLICY, "messaging", gained)      # as an update of the code could: the file is the accepted one
+    assert turn_gate.conversation_state(ctx(w), OWNER_KEY, "hello there", None) == turn_gate.WAIT
+    assert CONV in str(ops.config(w.path))
+    if "interpret" in gained:
+        assert say(w, LINE) == [sentence(w, "CONV_WAIT")] and w.model.calls == 0
+
+
+def test_no_messaging_block_lists_nothing_and_writes_no_route(world):
+    w = world()
+    cfg = {**ctx(w)["cfg"], "messaging": None}
+    assert conversation.items(cfg, "", "s") == [] and conversation.record_text(cfg, "s") is None
 
 
 # --- closed: what a person meets ----------------------------------------------------------------------------------------------------------------------
