@@ -3,6 +3,7 @@
   "table": {
     "VID_PREVIEW_STALE": "What would be sent or downloaded has changed since you read it, or you have not seen it yet. Nothing was sent, downloaded or spent. Read it again and confirm.",
     "VID_STOCK_FETCH_PREVIEW": "Files to download for this video: {count}, at most {mb} MB in all. They come from: {sources}. They replace the files downloaded before for this video, and the pictures will need your approval again.",
-    "VID_STOCK_FETCH_WEB": "the web, found on {host} (the file itself may be on another site)"
+    "VID_STOCK_FETCH_WEB": "the web, found on {host} (the file itself may be on another site)",
+    "VID_COST_NOT_STOPPED": "The model chosen here cannot be stopped at that amount: only the time limit stops it."
   }
 }

@@ -94,8 +94,8 @@ def test_without_confirm_it_says_the_words_and_the_download_and_runs_nothing(wor
     w = with_candidates(web_world(world, monkeypatch))
     shown = search(world, w["task"], confirm=False)
     assert shown["confirmed"] is False and shown["skipped"] == [] and [s["slot"] for s in shown["slots"]] == ["beat7"]
-    assert "market stall" in shown["message"] and "web search of the model that runs it" in shown["message"] and "a preview of each picture found (up to 16 MiB each)" in shown["message"]
-    assert shown["message"] == text_of(world, "VID_WEB_PREVIEW", words="market stall")
+    assert "market stall" in shown["message"] and "web search of the model that runs it" in shown["message"] and "A preview of each picture found (at most 18, up to 17 MB each)" in shown["message"]
+    assert shown["message"] == text_of(world, "VID_WEB_PREVIEW", words="market stall", count=18, mb=17, usd="0.60", left=5) + " " + text_of(world, "VID_COST_NOT_STOPPED")      # the stand-in's adapter takes no amount
     assert w["run"].calls == [] and w["sources"].calls == [] and not (stock_folder(world) / "set.json").exists() and rows(world) == []
 
 

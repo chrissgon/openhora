@@ -1266,6 +1266,7 @@ VID_CLOUD_FETCHING: Buscando o arquivo no Google Drive.
 VID_CLOUD_NOT_SHARED: O link não entregou o arquivo. Compartilhe como "qualquer pessoa com o link", ou conecte a conta Google, e mande o link de novo.
 VID_CLOUD_NO_LENGTH: O Google Drive não informou o tamanho do arquivo, então ele não foi buscado. Envie pela página aberta neste computador.
 VID_CLOUD_TOO_LARGE: Esse arquivo é maior do que o armazenamento de mídia aceita (1 GiB, ou o espaço que resta).
+VID_COST_NOT_STOPPED: O modelo escolhido aqui não pode ser parado nesse valor: só o limite de tempo o interrompe.
 VID_CUT: O resto das legendas está na página.
 VID_DIRECT_BUTTON: Propor a edição
 VID_DIRECT_CANCELLED: Cancelado; nada foi aplicado.
@@ -1336,7 +1337,7 @@ VID_SCAN_EXPLAIN_CONFIRM: Enviar este texto e explicar
 VID_SCAN_EXPLAIN_FAILED: A explicação não terminou; nada foi guardado.
 VID_SCAN_EXPLAIN_LEFT_OUT: <slot>: o texto não foi enviado, porque a imagem não veio de uma biblioteca de imagens nem da internet.
 VID_SCAN_EXPLAIN_NOTHING: Não há texto ou código QR encontrado que possa ser explicado.
-VID_SCAN_EXPLAIN_PREVIEW: O texto encontrado nas imagens listadas aqui será enviado para model-x, o modelo que o explica, e para a empresa desse modelo. Nada mais é enviado: nenhuma imagem, nenhum quadro, nenhuma palavra de busca e nada da sua gravação.
+VID_SCAN_EXPLAIN_PREVIEW: O texto encontrado nas imagens listadas aqui será enviado para model-x, o modelo que o explica, e para a empresa desse modelo. Nada mais é enviado: nenhuma imagem, nenhum quadro, nenhuma palavra de busca e nada da sua gravação. Isto pode custar no máximo <usd> dólares.
 VID_SCAN_EXPLAIN_SUPERVISED: Esta explicação vem de uma habilidade que ainda não tem resultado comprovado. Leia com cuidado.
 VID_SCAN_RENDER_QR_ACTION: Código QR que inicia uma ação (<scheme>), em 13:00
 VID_SCAN_RENDER_QR_LINK: Código QR com um link para <host>, em 13:00
@@ -1368,7 +1369,7 @@ VID_WEB_NEEDS_OWN: Este arquivo precisa da sua própria aprovação depois do av
 VID_WEB_NOTHING: A busca na internet não encontrou nenhuma imagem que possa ser usada.
 VID_WEB_NOT_BUILT: A busca na internet não está configurada aqui; as fontes licenciadas foram pesquisadas.
 VID_WEB_NO_WEB: O modelo escolhido não pode pesquisar na internet aqui; as fontes licenciadas foram pesquisadas.
-VID_WEB_PREVIEW: Estas palavras serão enviadas para a busca na internet do modelo que a executa e para o provedor desse modelo, e este computador vai baixar uma prévia de cada imagem encontrada (até 16 MiB cada) dos sites encontrados: move, review.
+VID_WEB_PREVIEW: Estas palavras serão enviadas para a busca na internet do modelo que a executa e para a empresa desse modelo: move, review. Depois, uma prévia de cada imagem encontrada (no máximo 3, até <mb> MB cada) será baixada dos sites encontrados. Isto pode custar no máximo <usd> dólares. Buscas que ainda cabem hoje, contando esta: <left>.
 VID_WEB_WARNING: Aviso de direitos autorais: este arquivo foi encontrado na internet, em <host>. A plataforma não conseguiu verificar quem é o dono nem se ele pode ser reutilizado, e a licença que a página diz ter, se houver, não foi verificada. Se você aprovar e publicar o vídeo, ele pode ser removido e sua conta pode receber uma advertência por direitos autorais. Aprove só se souber que pode usá-lo. Página de origem: <page>
 WAITS_COUNT: Aguardando você: plan.
 WD_FRI: sex

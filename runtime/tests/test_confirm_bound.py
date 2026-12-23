@@ -37,6 +37,7 @@ ops_media_direct = st.load("ops_media_direct")
 ops_media_scan_explain = st.load("ops_media_scan_explain")
 ops_media_websearch = st.load("ops_media_websearch")
 service = st.load("service")
+phrases = st.load("phrases")
 cli = st.load("cli")
 project_config = st.load("project_config")
 
@@ -414,7 +415,7 @@ def seen(monkeypatch):
 
 def is_stale(answer, before, case):
     assert "stale" in answer and answer["confirmed"] is False and len(answer["sha256"]) == 64, answer
-    assert answer["stale"] == st.load("phrases").text("VID_PREVIEW_STALE", ops_core.context(case.world["path"])["cfg"])
+    assert answer["stale"] == phrases.text("VID_PREVIEW_STALE", ops_core.context(case.world["path"])["cfg"])
     assert case.state() == before, "something was sent, spent, downloaded, deleted or written"
 
 
@@ -679,3 +680,69 @@ def test_the_terminal_shows_the_preview_and_needs_the_second_command(world, monk
     assert terminal(argv + ["--hash", "ab"])[0] == 2 and case.outside() == 0
     code, done = terminal(argv + shown["confirm_with"].split())
     assert code == 0 and done["confirmed"] is True and case.outside() > 0
+
+
+# --- 9. the price is said -------------------------------------------------------------------------------------------------------------------------------
+
+
+NOT_STOPPED = {"en": " The model chosen here cannot be stopped at that amount: only the time limit stops it.",
+               "pt-BR": " O modelo escolhido aqui não pode ser parado nesse valor: só o limite de tempo o interrompe."}  # validate: allow english-only -- the pt-BR sentence the preview must say
+SAYS = {"WebSearch": {"en": ("at most 18, up to 17 MB each", "at most 0.60 dollars", "counting this one: 5."),
+                      "pt-BR": ("no máximo 18, até 17 MB cada", "no máximo 0.60 dólares", "contando esta: 5.")},  # validate: allow english-only -- the pt-BR sentence the preview must say
+        "ScanExplain": {"en": ("at most 0.60 dollars",), "pt-BR": ("no máximo 0.60 dólares",)},  # validate: allow english-only -- the pt-BR sentence the preview must say
+        "ExplainRender": {"en": ("at most 0.60 dollars",), "pt-BR": ("no máximo 0.60 dólares",)},  # validate: allow english-only -- the pt-BR sentence the preview must say
+        "Direct": {"en": ("4.00 dollars",), "pt-BR": ("4.00 dólares",)}}
+
+
+def speak(case, language):
+    """The project's language, as the sentences are chosen by it."""
+    real = phrases.tag
+    case.monkeypatch.setattr(phrases, "tag", lambda cfg=None: language if language != "en" else real(None))
+
+
+@pytest.mark.parametrize("language", ["en", "pt-BR"])
+@pytest.mark.parametrize("name", list(SAYS))
+def test_the_preview_says_the_most_it_can_cost_and_when_a_model_cannot_be_stopped_there(world, monkeypatch, name, language):
+    case = BY_NAME[name](world, monkeypatch)
+    speak(case, language)
+    manifests(world)
+    case.routing["adapter"] = "claude-code"
+    said = case.call()["message"]
+    for part in SAYS[name][language]:
+        assert part in said, part + " | " + said
+    assert NOT_STOPPED[language] not in said and "computer" not in said and "computador" not in said and "MiB" not in said
+    case.routing["adapter"] = "api"
+    assert NOT_STOPPED[language] not in case.call()["message"]
+    for adapter in ("agents-dir", "another-runner"):
+        case.routing["adapter"] = adapter
+        assert case.call()["message"] == said + NOT_STOPPED[language]
+
+
+def manifests(world):
+    """The adapters' manifests in the stand-in's tree, where the runtime reads which of them stop a run at its amount."""
+    for path in REPO.glob("adapters/*/adapter.json"):
+        target = Path(world["tree"]) / "adapters" / path.parent.name / "adapter.json"
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(path.read_bytes())
+
+
+def test_the_web_search_says_how_many_searches_are_left_today(world, monkeypatch):
+    case = WebSearch(world, monkeypatch)
+    first = case.call()
+    assert "counting this one: 5." in first["message"]
+    case.press(first["sha256"])
+    assert "counting this one: 4." in case.call()["message"]
+
+
+def test_the_adapters_that_stop_at_the_amount_are_the_ones_whose_runner_takes_it():
+    said = {path.parent.name for path in REPO.glob("adapters/*/adapter.json") if json.loads(path.read_text(encoding="utf-8")).get("stops_at_cost") is True}
+    assert said == {"claude-code", "api"}
+    assert all(ops_media_stock.cost_note({}, {"adapter": name}) == "" for name in said) and ops_media_stock.cost_note({}, {"adapter": "nobody"})
+
+
+@pytest.mark.parametrize("language", ["en", "pt-BR"])
+def test_the_sentences_of_this_package_name_no_computer(language):
+    keys = ("VID_WEB_PREVIEW", "VID_SCAN_EXPLAIN_PREVIEW", "VID_PREVIEW_STALE", "VID_STOCK_FETCH_PREVIEW", "VID_STOCK_FETCH_WEB", "VID_COST_NOT_STOPPED")
+    for key in keys:
+        with_tag = phrases.text(key, {"language": language}, **{f: "x" for f in ("words", "count", "mb", "usd", "left", "model", "sources", "host")})
+        assert "computer" not in with_tag and "computador" not in with_tag and "MiB" not in with_tag, (key, with_tag)

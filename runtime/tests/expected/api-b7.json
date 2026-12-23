@@ -2,6 +2,7 @@
   "package": "api-b7",
   "add": {
     "operations_table.NOT_OPERATIONS": [
+      "cost_note",
       "previewed",
       "sends_digest"
     ]

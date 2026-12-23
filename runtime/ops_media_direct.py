@@ -541,7 +541,7 @@ def _sends(task_id, pack: dict) -> dict:
 
 def _sent_sentence(cfg: dict, routing: dict) -> str:
     """What pressing the button sends, to whom and at most how much."""
-    return phrases.text("VID_DIRECT_SENT", cfg, model=routing["model"], runs=DIRECT_RUNS, minutes=DIRECT_RUNS * DIRECT_TIMEOUT // 60, usd="%.2f" % (DIRECT_RUNS * DIRECT_MAX_COST_USD))
+    return phrases.text("VID_DIRECT_SENT", cfg, model=routing["model"], runs=DIRECT_RUNS, minutes=DIRECT_RUNS * DIRECT_TIMEOUT // 60, usd="%.2f" % (DIRECT_RUNS * DIRECT_MAX_COST_USD)) + ops_media_stock.cost_note(cfg, routing)
 
 
 def view_part(ctx: dict, media_store, rid: str, mode, review: dict, task: dict) -> dict:

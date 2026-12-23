@@ -15,6 +15,7 @@
   "install": "none: nothing is installed; no runtime of the core calls run-agent.sh from this folder until one reads runtime.json's \"harness\": \"api\"",
   "generated": [],
   "runtime_runner": "run-agent.sh",
+  "stops_at_cost": true,
   "secrets": [
     {
       "name": "OPENROUTER_API_KEY",

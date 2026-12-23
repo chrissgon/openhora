@@ -31,6 +31,7 @@ import concurrent.futures
 import contextlib
 import hashlib
 import json
+import math
 import os
 import shutil
 import stat
@@ -327,8 +328,9 @@ def video_media_websearch(project: str, task_id, confirm=False, hash=None, chann
         raise _fail("web_limit", phrases.text("VID_WEB_LIMIT", cfg, count=made))
     sends = {"task": task_id, "prompt": prompt, "source": name, "hosts": ops_media_stock._host_lists(cfg), "previews": [PREVIEW_MAX, PREVIEW_BYTES, FILE_PREVIEW_BYTES],
              "model": routing["model"], "adapter": routing["adapter"], "usd": limits["max_cost_usd"], "seconds": limits["timeout_seconds"]}      # not the searches left today: another search would make this one stale
-    held = ops_media_stock.previewed(cfg, "video-media-websearch", sends,      # 7
-                                     {"slots": sent, "skipped": skipped, "message": phrases.text("VID_WEB_PREVIEW", cfg, words="; ".join(s["search"] for s in sent))}, confirm, hash)
+    message = phrases.text("VID_WEB_PREVIEW", cfg, words="; ".join(s["search"] for s in sent), count=PREVIEW_MAX, mb=math.ceil(FILE_PREVIEW_BYTES / 1e6),
+                           usd="%.2f" % limits["max_cost_usd"], left=limits["max_per_day"] - made) + ops_media_stock.cost_note(cfg, routing)
+    held = ops_media_stock.previewed(cfg, "video-media-websearch", sends, {"slots": sent, "skipped": skipped, "message": message}, confirm, hash)      # 7
     if held is not None:
         return held
     try:

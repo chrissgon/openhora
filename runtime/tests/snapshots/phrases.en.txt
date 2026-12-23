@@ -1266,6 +1266,7 @@ VID_CLOUD_FETCHING: Fetching the file from Google Drive.
 VID_CLOUD_NOT_SHARED: The link did not give the file. Share it as "anyone with the link", or connect the Google account, then send the link again.
 VID_CLOUD_NO_LENGTH: Google Drive did not say the file's size, so it was not fetched. Upload it on the page opened on this computer.
 VID_CLOUD_TOO_LARGE: That file is larger than the media store takes (1 GiB, or the space left).
+VID_COST_NOT_STOPPED: The model chosen here cannot be stopped at that amount: only the time limit stops it.
 VID_CUT: The rest of the captions is on the page.
 VID_DIRECT_BUTTON: Propose the edit
 VID_DIRECT_CANCELLED: Cancelled; nothing was applied.
@@ -1336,7 +1337,7 @@ VID_SCAN_EXPLAIN_CONFIRM: Send this text and explain it
 VID_SCAN_EXPLAIN_FAILED: The explanation did not finish; nothing was kept.
 VID_SCAN_EXPLAIN_LEFT_OUT: <slot>: its text was not sent, because the picture did not come from a stock library or the web.
 VID_SCAN_EXPLAIN_NOTHING: There is no text or QR code found that can be explained.
-VID_SCAN_EXPLAIN_PREVIEW: The text found in the pictures listed here will be sent to model-x, the model that explains it, and to that model's company. Nothing else is sent: no picture, no frame, no search words and nothing of your recording.
+VID_SCAN_EXPLAIN_PREVIEW: The text found in the pictures listed here will be sent to model-x, the model that explains it, and to that model's company. Nothing else is sent: no picture, no frame, no search words and nothing of your recording. This can cost at most <usd> dollars.
 VID_SCAN_EXPLAIN_SUPERVISED: This explanation comes from a skill that has no proven result yet. Read it with care.
 VID_SCAN_RENDER_QR_ACTION: QR code that starts an action (<scheme>), at 13:00
 VID_SCAN_RENDER_QR_LINK: QR code with a link to <host>, at 13:00
@@ -1368,7 +1369,7 @@ VID_WEB_NEEDS_OWN: This file needs its own approval after the warning.
 VID_WEB_NOTHING: The web search found no picture that could be used.
 VID_WEB_NOT_BUILT: The web search is not set up here; the licensed sources were searched.
 VID_WEB_NO_WEB: The chosen model cannot search the web here; the licensed sources were searched.
-VID_WEB_PREVIEW: These words will be sent to the web search of the model that runs it and to that model's provider, and this computer will then download a preview of each picture found (up to 16 MiB each) from the sites found: move, review.
+VID_WEB_PREVIEW: These words will be sent to the web search of the model that runs it and to that model's company: move, review. A preview of each picture found (at most 3, up to <mb> MB each) will then be downloaded from the sites found. This can cost at most <usd> dollars. Searches left today, counting this one: <left>.
 VID_WEB_WARNING: Copyright warning: this file was found on the open web, on <host>. The platform could not check who owns it or whether it may be reused, and the licence the page states, if any, was not checked. If you approve it and publish the video, the video may be taken down and your account may receive a copyright strike. Approve it only if you know you may use it. Source page: <page>
 WAITS_COUNT: A plan waits for you.
 WD_FRI: Fri

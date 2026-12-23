@@ -49,6 +49,7 @@ import direct_record  # noqa: E402
 import media  # noqa: E402
 import media_animation  # noqa: E402
 import audio_set  # noqa: E402
+import billing  # noqa: E402
 import media_stock  # noqa: E402
 import operations  # noqa: E402
 import ops_config  # noqa: E402
@@ -534,6 +535,13 @@ def _compose(ctx: dict, rid: str, task_id, slots: list, per_source: dict, droppe
 
 
 # --- a confirm is bound to what was shown (API-B7) -----------------------------------------------------------------------------------------------
+
+
+def cost_note(cfg: dict, routing: dict) -> str:
+    """"" for a model that is stopped at the amount a preview announces (the adapter's manifest says `stops_at_cost`), else a space and the sentence that says only the
+    time limit stops it. An adapter with no manifest, or one that does not say it, gets the sentence."""
+    manifest = billing.load(core.ROOT).get(routing.get("adapter")) or {}
+    return "" if manifest.get("stops_at_cost") is True else " " + phrases.text("VID_COST_NOT_STOPPED", cfg)
 
 
 def sends_digest(operation: str, sends: dict) -> str:
