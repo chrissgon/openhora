@@ -2037,3 +2037,85 @@ console.log(JSON.stringify({ refused, searched, names: all(world.el, ".wb-scr-02
     assert "s2-c-1-8" in out["refused"], f"an unknown view is named in the refusal: {out['refused']!r}"
     assert out["names"] and set(out["names"]) <= set(out["want"]), f"each label wears its project's name: {out['names']}"
     assert out["searched"] == 0, f"no search of the projects in a frame: {out['searched']}"
+
+
+# --- review round 2: M1, L1, N2 --------------------------------------------------------------------------------------------------------------------------------------
+
+
+@needs_node
+def test_under_reduced_motion_a_two_finger_pan_settles_the_world_as_it_does_in_full_motion(tmp_path):
+    out = node(tmp_path, RIG + SPY + FINGERS + r"""
+async function pan(reduced) {
+  RED.v = reduced;
+  DPR.v = 3;
+  const sp = spy();
+  const world = createWorld({ layout: "phone", painter: sp.painter, service: sp.svc, clock, dpr: () => 3, glass: paintPlan.glass, given: null, measure: measureOf("phone") });
+  world.set(worldView("s3-c-night", "phone").model);
+  await run(60, 16, 3);
+  world.zoomBy(1);
+  await run(90, 16, 2);
+  ptr(world, "pointerdown", 1, 120); ptr(world, "pointerdown", 2, 270);
+  for (let d = 1; d <= 12; d++) { ptr(world, "pointermove", 1, 120 + d * 14, 400 + d * 20); ptr(world, "pointermove", 2, 270 + d * 14, 400 + d * 20); await run(1, 16, 2); }
+  ptr(world, "pointerup", 1, 288, 640); ptr(world, "pointerup", 2, 438, 640);
+  await run(60, 16, 3);
+  await run(20, 100, 3);
+  const s = world.stats();
+  return { moved: world.control.moved(), zoom: s.zoom, kept: s.keptTiles, lights: s.lights, lit: all(world.el, ".wb-scr-02-light").filter((n) => n.classList.contains("is-lit")).length };
+}
+console.log(JSON.stringify({ reduced: await pan(true), full: await pan(false) }));
+""")
+    reduced, full = out["reduced"], out["full"]
+    assert full["moved"] is False and full["lit"] == full["lights"] >= 1, f"in full motion the world settles: {full}"
+    assert reduced == full, f"reduced motion ends in the same settled world (the focus read, the ring asked for, every light tile painted): {reduced} against {full}"
+
+
+ROUND2 = r"""
+import { cityProjects, planOf, facadesOf } from "@JS@/app/models/city.js";
+const sp = spy();
+const base = worldView("fit", "phone").model;
+const list = cityProjects(Array.from({ length: 6 }, (_, i) => ({ id: `p${i}`, name: `P${i}`, config: { accepted: true } })), {});
+const plan = planOf(list);
+const view = async (size, dpr) => {
+  DPR.v = dpr;
+  const measure = () => ({ ...PHONE_MEASURE, ...size, insets: { ...PHONE_MEASURE.insets } });
+  const world = createWorld({ layout: "phone", painter: sp.painter, service: sp.svc, clock, dpr: () => dpr, glass: paintPlan.glass, given: null, measure });
+  world.set({ ...base, projects: list, plan, facades: facadesOf(plan, list, {}), interiors: {} });
+  return world;
+};
+let most = 0;
+const step = async (w) => { await run(1, 16, 0); most = Math.max(most, w.stats().bytes); };
+const settle = async (w) => { for (let i = 0; i < 200; i++) { await step(w); const s = w.stats(); if (i > 40 && !s.jobs && !s.uploads && !w.control.camera.anim) break; } for (let i = 0; i < 8; i++) { await run(1, 100, 1); most = Math.max(most, w.stats().bytes); } };
+"""
+
+
+@needs_node
+def test_going_back_and_forth_between_the_overview_and_a_half_paints_no_tile_of_the_view_again(tmp_path):
+    out = node(tmp_path, RIG + SPY + ROUND2 + r"""
+DPR.v = 3;
+const world = createWorld({ layout: "phone", painter: sp.painter, service: sp.svc, clock, dpr: () => 3, glass: paintPlan.glass, given: null, measure: measureOf("phone") });
+world.set({ ...base, interiors: {} });
+world.fit();
+await settle(world);
+const returns = [];
+const asked = () => sp.log.jobs.filter((j) => j.kind === "ground" || j.kind === "low").length;
+for (let n = 0; n < 6; n++) {
+  // the tiles asked from the step to ten frames after the camera lands are the view's: the ring is asked only after a longer rest
+  const from = asked();
+  world.zoomBy(1);
+  for (let i = 0, after = 0; i < 300 && after < 10; i++) { await step(world); if (!world.control.camera.anim) after += 1; }
+  const again = asked() - from;
+  await settle(world);
+  returns.push({ again, zoom: world.stats().zoom });
+  world.zoomBy(-1);
+  await settle(world);
+}
+console.log(JSON.stringify({ returns, mb: most / 1048576 }));
+""")
+    assert all(r["zoom"] == 0.5 for r in out["returns"]), out
+    assert [r["again"] for r in out["returns"][1:]] == [0] * 5, f"from the second return on no tile of the view at 1/2 is asked for again: {out['returns']}"
+    assert out["mb"] <= 48, out["mb"]
+
+
+def test_a_block_whose_names_are_not_hidden_keeps_what_an_ancestor_says():
+    blocks = (INTERFACE / "css" / "blocks.css").read_text(encoding="utf-8")
+    assert css_rule(".wb-blk-wp-head, .wb-blk-wp-emote", blocks)["visibility"] == "var(--wb-blk-wp-far, inherit)"

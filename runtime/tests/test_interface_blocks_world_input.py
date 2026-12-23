@@ -279,6 +279,20 @@ const after = (r, id) => { const n = r.rec.zoomAt.length + r.rec.pan.length; r.p
 { const r = held(2); r.blur(); out.blur = [r.rec.settle.length, after(r, 1), after(r, 2)]; r.blur(); out.blur.push(r.rec.settle.length); r.detach(); out.blur.push((r.win.l.blur || []).length); }
 { // a drag that the window's blur ends: the next press starts a new one, and nothing is clicked by the old release
   const r = held(1); r.ptr("pointermove", 1, 160, 100, "touch"); r.blur(); r.ptr("pointerup", 1, 160, 100, "touch"); out.drag = [r.classes.has("is-dragging"), r.rec.click.length, r.rec.settle.length]; }
+{ // three fingers: when one of the pair lifts, the pinch starts again from the two that remain, so the zoom does not move
+  for (const end of ["pointerup", "pointercancel"]) {
+    const r = rig();
+    r.detach();
+    const camera = { zoom: 2, panBy: () => {}, zoomAt: (z) => { camera.zoom = z; }, settle: () => {}, settleAt: () => {} };
+    attachInput(r.el, camera, { pick: () => null, click: () => {}, doubleClick: () => {}, hover: () => {}, interact: () => {}, overview: () => {}, zoomStep: () => {}, ignore: () => false }, { now: () => T });
+    r.ptr("pointerdown", 1, 100, 100, "touch"); r.ptr("pointerdown", 2, 200, 100, "touch"); r.ptr("pointerdown", 3, 400, 100, "touch");
+    r.ptr("pointermove", 2, 260, 100, "touch");
+    const before = camera.zoom;
+    r.ptr(end, 1, 100, 100, "touch");
+    r.ptr("pointermove", 3, 400, 100, "touch");
+    (out.lift ||= []).push([before, camera.zoom]);
+  }
+}
 console.log(JSON.stringify(out));
 """
 
@@ -292,3 +306,4 @@ def test_a_pinch_that_is_cancelled_or_loses_its_pointers_settles_as_a_release_do
     assert o["child"] == [0, 1], "a capture lost by a child (the touch's own, moved to the world) ends nothing; the world's own does"
     assert o["blur"] == [1, 0, 0, 1, 0], "the window losing focus ends the gesture once, and detach lets the window go"
     assert o["drag"] == [False, 0, 0], "a drag the blur ended clicks nothing and leaves no grab cursor"
+    assert all(abs(before - after) < 1e-9 and before > 2 for before, after in o["lift"]), f"a lifted finger of three moves no zoom: {o['lift']}"

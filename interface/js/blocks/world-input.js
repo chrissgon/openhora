@@ -1,6 +1,6 @@
 // @ts-check
 // Ported from habblaud (the repository marmottajr/habblaud on GitHub), commit faa1a01, client/src/world/input.ts. MIT License, Copyright (c) 2026 Márcio Junior. // validate: allow english-only -- the copyright holder's name
-// Changes: TypeScript types moved into JSDoc, comments translated to English; attachInput listens on the world element, not a canvas, takes `now` in place of Date.now and performance.now, and drives the camera control's input face, which writes the page's layer; `pick` is given the event (the page's figures are elements); the pointer is captured when a drag starts, not on press (a capture on press would retarget the figures' clicks); a drag or a pinch swallows the pointer click that follows it, never a keyboard click (the page's figures click by themselves); the source's inline style.touchAction and style.cursor are the classes is-camera and is-dragging (the page writes no inline style); an ignore handler leaves the events of the twin list alone; a dblclick after a touch is ignored (the double tap reported it); modalOpen leaves out hidden and detached aria-modal nodes; the trackpad pinch's settle, timed by setTimeout(180) in the source, is the camera's settleAt; the numbers inline in the source are named; the keyboard is not a window listener here: keyAction returns what a key asks for, and the page's one keydown listener calls it; a key whose target is in a tab list, a menu, a list box, a tool bar or a grid is not the camera's, as the source's radio is not; the wheel calls `release` (the follow and the home target are let go, a running move is not landed) in place of `interact`, normalises its delta to px, takes a notch of 100 px or more as exactly one level step and keeps the remainder of a smaller delta (CITY-LOOK Z8); a pinch ended by a cancel, a lost capture or the window's blur settles as a released one does.
+// Changes: TypeScript types moved into JSDoc, comments translated to English; attachInput listens on the world element, not a canvas, takes `now` in place of Date.now and performance.now, and drives the camera control's input face, which writes the page's layer; `pick` is given the event (the page's figures are elements); the pointer is captured when a drag starts, not on press (a capture on press would retarget the figures' clicks); a drag or a pinch swallows the pointer click that follows it, never a keyboard click (the page's figures click by themselves); the source's inline style.touchAction and style.cursor are the classes is-camera and is-dragging (the page writes no inline style); an ignore handler leaves the events of the twin list alone; a dblclick after a touch is ignored (the double tap reported it); modalOpen leaves out hidden and detached aria-modal nodes; the trackpad pinch's settle, timed by setTimeout(180) in the source, is the camera's settleAt; the numbers inline in the source are named; the keyboard is not a window listener here: keyAction returns what a key asks for, and the page's one keydown listener calls it; a key whose target is in a tab list, a menu, a list box, a tool bar or a grid is not the camera's, as the source's radio is not; the wheel calls `release` (the follow and the home target are let go, a running move is not landed) in place of `interact`, normalises its delta to px, takes a notch of 100 px or more as exactly one level step and keeps the remainder of a smaller delta (CITY-LOOK Z8); a pinch ended by a cancel, a lost capture or the window's blur settles as a released one does; when a pinch loses one of three fingers it starts again from the two that remain.
 // MIT License
 //
 // Copyright (c) 2026 Márcio Junior // validate: allow english-only -- the copyright holder's name
@@ -135,6 +135,12 @@ export function attachInput(el, camera, h, { now }) {
     return { x: e.clientX - r.left, y: e.clientY - r.top };
   };
 
+  /** the pinch of the first two pointers held, measured from where they and the camera stand now */
+  const seedPinch = () => {
+    const [a, b] = [...pointers.values()];
+    pinch = { dist: Math.hypot(a.x - b.x, a.y - b.y) || 1, zoom: camera.zoom, cx: (a.x + b.x) / 2, cy: (a.y + b.y) / 2 };
+  };
+
   const onDown = (/** @type {PointerEvent} */ e) => {
     swallow = false;   // before the twin list's early return: a pinch's swallow never outlives it (WP-7 review)
     if (h.ignore(e.target)) return;
@@ -147,8 +153,7 @@ export function attachInput(el, camera, h, { now }) {
       downY = p.y;
       dragging = false;
     } else if (pointers.size === 2) {
-      const [a, b] = [...pointers.values()];
-      pinch = { dist: Math.hypot(a.x - b.x, a.y - b.y) || 1, zoom: camera.zoom, cx: (a.x + b.x) / 2, cy: (a.y + b.y) / 2 };
+      seedPinch();
       dragging = true;
       h.interact();
     }
@@ -182,9 +187,13 @@ export function attachInput(el, camera, h, { now }) {
     if (dragging) camera.panBy(p.x - prev.x, p.y - prev.y);
   };
 
-  /** A pinch that has lost one of its two fingers, by any end, is over: the click that may follow is swallowed and the zoom settles on a level. True when one ended. */
+  /**
+   * After a pointer left, by any end: a pinch with fewer than two is over (the click that may follow is swallowed and the zoom settles on a level; true); one with two or more
+   * starts again from the pair that remains, so that the zoom does not move for the finger that lifted.
+   */
   const endPinch = () => {
-    if (!pinch || pointers.size >= 2) return false;
+    if (!pinch) return false;
+    if (pointers.size >= 2) { seedPinch(); return false; }
     pinch = null;
     swallow = true;
     camera.settle(now());

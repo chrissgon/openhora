@@ -452,7 +452,7 @@ const out = {};
 // seeding the last rest, and applying the home target again with no flag
 {
   const { c, st, run } = rig();
-  c.start({ kind: "city" }, null, 0.25, { cityRest: { x: 1234, y: 567, zoom: 0.25 } });
+  c.start({ kind: "city" }, null, 0.25, { cityRest: { x: 1234, y: 567, zoom: 0.5 } });
   out.seeded = c.cityRest();
   c.measure({ w: 1440, h: 900, insets: { ...ZERO } });
   c.setCityRest(null); out.cleared = c.cityRest();
@@ -477,7 +477,7 @@ console.log(JSON.stringify(out));
 @needs_node
 def test_the_last_rest_can_be_seeded_and_a_pending_agent_is_framed_by_its_building_until_rehome(tmp_path):
     o = run_node(tmp_path, MOVES)
-    assert o["seeded"] == {"x": 1234, "y": 567, "zoom": 0.25} and o["cleared"] is None, "`start` and `setCityRest` seed the last rest"
+    assert o["seeded"] == {"x": 1234, "y": 567, "zoom": 0.5} and o["cleared"] is None, "`start` and `setCityRest` seed the last rest"
     assert o["rehomed"] is True and o["rehomeMoved"] is False, "`rehome` applies the home target again and sets no flag"
     assert o["earlyNear"] is True, "until the figure is known the camera frames the agent's building"
     assert abs(o["after"]["x"] - o["at"]["x"]) <= 1 and abs(o["after"]["y"] - o["at"]["y"]) <= 1, "after rehome the camera is on the agent"
@@ -730,6 +730,9 @@ const out = {};
   out.fraction = { level: w.c.level(), want: w.c.camera.snapZoom(1.28) };
   w.c.setCityRest({ x: 100, y: 100, zoom: 0.483 });
   out.seeded = w.c.cityRest().zoom;
+  const started = wired();
+  started.c.start({ kind: "building", id: "p0" }, null, 0.25, { cityRest: { x: 100, y: 100, zoom: 0.483 } });
+  out.startSeeded = started.c.cityRest().zoom;
 }
 { // random sequences of input: after 2 s without any, the zoom is a level of the set, the pieces stand at it and no free zoom is left
   let seed = 7;
@@ -776,4 +779,5 @@ def test_at_rest_the_placed_level_is_the_zoom_and_a_level_of_the_set_whatever_en
     assert o["plus"]["inSet"] is True and o["plus"]["level"] == o["plus"]["zoom"] and o["plus"]["free"] is False, o["plus"]
     assert o["fraction"]["level"] == o["fraction"]["want"], "at rest a zoom out of the set is placed at the nearest level"
     assert o["seeded"] in (0.25, 0.5, 1), f"the city's rest is kept as a level: {o['seeded']}"
+    assert o["startSeeded"] == o["seeded"] == 0.5, f"`start` keeps it as the same level, before the view is measured too: {o['startSeeded']}"
     assert o["bad"] == [], f"after 2 s without input: {o['bad']}"

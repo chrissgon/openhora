@@ -116,6 +116,12 @@ export function createCameraControl(deps) {
     camera.freeZoom = false;
   }
 
+  /** a rest given from outside is kept as a level of the set, the nearest in log2 of the whole set: `start` may hand it over before the view is measured @param {CameraPoint} p */
+  function keepRest(p) {
+    const off = (/** @type {number} */ z) => Math.abs(Math.log2(z / p.zoom));
+    cityRest = { x: p.x, y: p.y, zoom: world ? /** @type {readonly number[]} */ (deps.levels).reduce((best, z) => (off(z) < off(best) ? z : best)) : p.zoom };
+  }
+
   function write() {
     const lv = level();
     if (lv !== placed && restLevel(lv)) { placed = lv; deps.rezoom(lv); }
@@ -396,7 +402,7 @@ export function createCameraControl(deps) {
       if (world) {
         // the world's first view: a home target (the city when none is given); a deep link jumps, a first measure frames it
         homeTarget = nextBuilding && "kind" in nextBuilding ? nextBuilding : { kind: "city" };
-        if (opts.cityRest) cityRest = { x: opts.cityRest.x, y: opts.cityRest.y, zoom: opts.cityRest.zoom };
+        if (opts.cityRest) keepRest(opts.cityRest);
         userMoved = false;
         framed = false;
         setFollow(null);
@@ -524,7 +530,7 @@ export function createCameraControl(deps) {
     /** The last rest below the interior level in this page's life, or null. */
     cityRest: () => (cityRest ? { ...cityRest } : null),
     /** Seeds the last rest (the mount keeps it at module level and gives it back after a remount). @param {CameraPoint | null} p */
-    setCityRest(p) { cityRest = p ? { x: p.x, y: p.y, zoom: !world || restLevel(p.zoom) ? p.zoom : camera.snapZoom(p.zoom) } : null; },
+    setCityRest(p) { if (p) keepRest(p); else cityRest = null; },
     /**
      * Applies the home target again, with no flag set (the world only): for a target whose frame was not known when it was given (an agent, until its interior is
      * mounted). The caller calls it when the interior becomes ready. True when it was applied.
@@ -570,7 +576,12 @@ export function createCameraControl(deps) {
       /** @param {number} z @param {number} sx @param {number} sy @param {number} _now @param {boolean} animate */
       zoomAt(z, sx, sy, _now, animate) { takeInput(); camera.zoomAt(z, sx, sy, deps.now(), animate); if (animate) after(); else write(); },
       /** @param {number} _now */
-      settle(_now) { takeInput(); camera.settle(deps.now()); after(); },
+      settle(_now) {
+        takeInput();
+        camera.settle(deps.now());
+        after();
+        deps.frames();   // under reduced motion the settle may land where the layer already is: nothing is written, and the world still has its rest to read
+      },
       /** the trackpad pinch settles at `t` unless another wheel event comes first (input.ts:233-235) @param {number} t */
       settleAt(t) { settleAt = t; deps.frames(); },
     },

@@ -730,6 +730,11 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
         if (kept.has(key)) touch(key);
         else outer.push({ s, key });
       }
+      // the view's tiles are used after its ring: on the way to another level and back, what goes first under the budget is the ring, not what the person was looking at
+      for (const s of inner.tiles) {
+        const key = tileKey(s.tx, s.ty, ring.m);
+        if (kept.has(key)) touch(key);
+      }
       if (outer.length) {
         if (restMs >= SETTLE_MS) {
           outer.sort((q, r) => Math.hypot((q.s.tx + 0.5) * side - centre.x, (q.s.ty + 0.5) * side - centre.y) - Math.hypot((r.s.tx + 0.5) * side - centre.x, (r.s.ty + 0.5) * side - centre.y));
