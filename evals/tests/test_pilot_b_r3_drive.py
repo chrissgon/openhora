@@ -1,0 +1,735 @@
+"""Round 3 of the path B pilot: the parts, the arms and the driver (tasks/R3-B). Offline: no model, no token and no container
+(lab.run_command, which grades by code, is replaced by a local process; every model call is the driver's stub).
+
+Run: uv run --with pytest==9.1.1 pytest evals/tests/test_pilot_b_r3_drive.py
+"""
+from __future__ import annotations
+
+import importlib.util
+import json
+import os
+import subprocess
+import sys
+import time
+import types
+from pathlib import Path
+
+import pytest
+
+REPO = Path(__file__).resolve().parents[2]
+ROUND3 = REPO / "evals" / "pilots" / "path-b" / "round-3"
+sys.path.insert(0, str(REPO / "runtime"))
+
+
+def _load(name, path):
+    spec = importlib.util.spec_from_file_location(name, path)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+drive = _load("pilot_b_r3_drive_under_test", ROUND3 / "drive.py")
+parts, d, lab, arms = drive.parts, drive.d, drive.lab, drive.arms
+
+TOKEN = "CLAUDE_CODE_OAUTH_TOKEN"
+HIDDEN = """import json, os
+ok = lambda p: os.path.isfile(p) and 'Stub content' in open(p, encoding='utf-8').read()
+print(json.dumps({"checks": {"fee-code": ok('app/fee.py'), "fee-help": ok('docs/help/fee.md'), "extra": False}}))
+"""
+
+
+def make_task(root: Path, task_id="T1", hidden=HIDDEN, request=None, stub_targets=None) -> Path:
+    folder = root / task_id
+    (folder / "fixture" / "docs" / "help").mkdir(parents=True)
+    (folder / "fixture" / "hidden").mkdir(parents=True)
+    (folder / "hidden").mkdir()
+    (folder / "fixture" / "AGENTS.md").write_text("# Project\n", encoding="utf-8")
+    (folder / "fixture" / "docs" / "help" / "fee.md").write_text("# Fee\n\nold\n", encoding="utf-8")
+    (folder / "fixture" / "docs" / "help" / "caf\u00e9.md").write_text("# Caf\u00e9\n", encoding="utf-8")
+    (folder / "hidden" / "run.py").write_text(hidden, encoding="utf-8")
+    (folder / "task.json").write_text(json.dumps({
+        "id": task_id, "title": "Fee", "request": request or "Add a late fee: write app/fee.py and docs/help/fee.md.",
+        "deliverables": ["app/fee.py", "docs/help/fee.md"]}), encoding="utf-8")
+    checks = [{"id": "fee-code", "critical": True}, {"id": "fee-help", "critical": True}, {"id": "extra", "critical": False}]
+    key = {"checks": checks}
+    if stub_targets:
+        key["stub_targets"] = stub_targets
+    (folder / "key.json").write_text(json.dumps(key), encoding="utf-8")
+    return folder
+
+
+def local_command(argv, root, *, cwd=None, network="none", timeout=None):
+    env = dict(os.environ, **{f"GIT_{who}_{what}": value for who in ("AUTHOR", "COMMITTER")
+                              for what, value in (("NAME", "Test"), ("EMAIL", "test@pilot.example"))})
+    try:
+        done = subprocess.run([sys.executable if a == "python3" else a for a in argv], cwd=cwd or root, capture_output=True,
+                              text=True, errors="replace", timeout=timeout, env=env)
+    except subprocess.TimeoutExpired:
+        return {"returncode": None, "stdout": "", "stderr": "", "timed_out": True}
+    return {"returncode": done.returncode, "stdout": done.stdout, "stderr": done.stderr, "timed_out": False}
+
+
+class Recorder(drive.Stub):
+    """The stub that writes down each call, and can be told to reply or fail for a prompt."""
+
+    def __init__(self, task, run=1):
+        super().__init__(task, run)
+        self.log, self.reply, self.fail = [], None, None
+
+    def run_turn(self, skills, prompt, files, dest, **kw):
+        model = kw.get("model", parts.CHEAP)
+        self.log.append(types.SimpleNamespace(skills=skills, prompt=prompt, model=model, dest=dest,
+                                              files=sorted(rel for _src, rel in files)))
+        told = self.reply(prompt, model) if self.reply else None
+        if told is not None:
+            text, write = told
+
+            def act(cwd):
+                self.writes(cwd, write, "told")
+                return text
+
+            out = self.make_run("turn", files, dest, None, act)
+        else:
+            out = super().run_turn(skills, prompt, files, dest, **kw)
+        if self.fail and self.fail(prompt, model):
+            out.update(status="failed", failure={"kind": self.fail(prompt, model), "reason": "told to fail"})
+        return out
+
+    def kinds(self):
+        starts = {"list": parts.LIST, "brief": parts.BRIEF, "plan": parts.PLAN, "check": parts.CHECK, "repair": parts.REPAIR}
+        return [next((k for k, v in starts.items() if c.prompt.startswith(v[:60])), "work") for c in self.log]
+
+
+@pytest.fixture
+def pilot(monkeypatch, tmp_path):
+    tasks = tmp_path / "tasks"
+    make_task(tasks)
+    monkeypatch.setattr(drive, "TASKS", str(tasks))
+    monkeypatch.setattr(d, "TASKS", str(tasks))
+    monkeypatch.delenv(TOKEN, raising=False)
+    monkeypatch.delenv("CLAUDE_EVAL_ARGS", raising=False)
+    monkeypatch.setattr(lab, "run_command", local_command)
+    monkeypatch.setattr(lab, "credential_missing", lambda model=None: [])
+    stub = Recorder(drive.load_task("T1"))
+    monkeypatch.setattr(arms, "run_turn", stub.run_turn)
+    monkeypatch.setattr(arms, "pick_call", stub.pick_call)
+    monkeypatch.setattr(lab, "run_skill", stub.run_skill)
+    out = tmp_path / "out"
+    out.mkdir()
+
+    def arm(name, run=1):
+        return drive.Job("T1", run, str(out), 1, True).arm(name)
+
+    return types.SimpleNamespace(root=tmp_path, tasks=tasks, out=str(out), stub=stub, arm=arm, monkeypatch=monkeypatch)
+
+
+def ids(line):
+    return [c["id"] for c in line["calls"]]
+
+
+CALL_FIELDS = {"id", "part", "model", "wrote", "limit_usd", "tokens", "requests", "reported_usd", "wall_ms", "reply_words",
+               "skills_loaded"}
+# ---- the arms and the sharing --------------------------------------------------------------------------------------------
+
+FIELDS = {"stage", "arm", "task", "run", "attempt", "outcome", "cause", "checks", "critical", "steps", "questions", "releases",
+          "repair", "loops", "graded_dir", "rounds", "ended", "copied_share", "calls", "utilization", "stub", "commit", "date"}
+
+
+@pytest.mark.parametrize("arm", [a for a in parts.ARMS if a not in ("B", "B+")])
+def test_each_free_arm_runs_to_a_line(pilot, arm):
+    line = pilot.arm(arm)
+    assert set(line) == FIELDS
+    assert line["outcome"] == "completed" and line["cause"] == "ok", line
+    assert line["critical"] == {"passed": 2, "total": 2}
+    assert line["rounds"][-1] == line["checks"]
+    assert line["ended"] == {"P": None, "S": None}.get(arm, "all-rounds")
+    assert line["steps"] == ({"done": 3, "total": 3} if arm == "D" else None)
+    assert all(set(c) == CALL_FIELDS and c["limit_usd"] > 0 for c in line["calls"])
+    assert json.loads(Path(pilot.out, "lines", f"{arm}-T1-r1.json").read_text()) == line
+    assert all(not c.skills.count("core-orchestrator") and len(c.skills) == 55 for c in pilot.stub.log)
+    assert line["utilization"] == {"seven_day": 0.01, "five_hour": None}
+
+
+def test_b_and_b_plus_share_the_process(pilot):
+    b = pilot.arm("B")
+    calls = len(pilot.stub.log)
+    plus = pilot.arm("B+")
+    assert set(b) == set(plus) == FIELDS
+    assert b["steps"]["total"] >= 1 and b["steps"]["done"] >= 1, b
+    assert b["repair"] is None and b["ended"] is None and plus["loops"] == 1 and plus["ended"] == "all-rounds"
+    assert set(b["steps"]["dependents"]) == {"offered", "accepted"}
+    assert all(set(c) == CALL_FIELDS for c in plus["calls"])
+    assert {c["limit_usd"] for c in b["calls"]} == {d.PICK_CAP_USD, d.NODE_CAP_USD}
+    assert ids(plus)[: len(ids(b))] == ids(b)                               # the same process calls, not run again
+    assert len(pilot.stub.log) == calls + 2                                  # only B+'s check and repair
+    assert not Path(b["graded_dir"], "docs", "workbench", "runtime.json").exists()
+
+
+def test_p_p_plus_and_c_share_one_work(pilot):
+    lines = [pilot.arm(a) for a in ("P", "P+", "C")]
+    assert pilot.stub.kinds().count("work") == 1
+    assert ids(lines[1])[0] == ids(lines[2])[0] == ids(lines[0])[0] == "T1-r1/work-h/turn-1"
+    assert [c.model for c in pilot.stub.log] == [parts.CHEAP, parts.CHEAP, parts.CHEAP, parts.STRONG, parts.CHEAP]
+
+
+def test_k_and_l_share_up_to_the_first_repair(pilot):
+    k = pilot.arm("K")
+    long = pilot.arm("L")
+    assert ids(long)[: len(ids(k))] == ids(k)
+    assert pilot.stub.kinds().count("list") == 1 and pilot.stub.kinds().count("work") == 1
+    assert k["loops"] == 1 and long["loops"] == 4 and len(long["rounds"]) == 5 and long["repair"] == "ran"
+    assert "Go through these notes item by item:" in pilot.stub.log[2].prompt
+    assert (k["ended"], long["ended"]) == ("all-rounds", "all-rounds")
+
+
+def test_k_without_l_runs_one_check_and_one_repair(pilot):
+    line = pilot.arm("K")
+    assert pilot.stub.kinds() == ["list", "work", "check", "repair"]
+    assert (line["loops"], len(line["rounds"]), line["ended"]) == (1, 2, "all-rounds")
+
+
+def test_k_with_l_takes_nothing_from_the_end_of_l(pilot):
+    pilot.stub.reply = checks_reply("1. one thing", "NOTHING TO FIX")
+    jobs = drive.plan_jobs(pilot.out, 1, ["K", "L"], ["T1"], drive.parse_runs("1"))
+    assert jobs == [("T1", 1, ["K", "L"])]
+    k, long = drive.run_job("T1", 1, ["K", "L"], pilot.out, 1, True)
+    assert pilot.stub.kinds() == ["list", "work", "check", "repair", "check"]
+    assert (k["ended"], long["ended"]) == ("all-rounds", "empty")
+
+
+def test_reply_only_parts_keep_no_file(pilot):
+    pilot.stub.reply = lambda prompt, model: (("a list", ["app/sneaked.py"]) if prompt.startswith(parts.LIST[:50]) else
+                                              ("1. a problem", ["app/sneaked2.py"]) if prompt.startswith(parts.CHECK[:50])
+                                              else None)
+    line = pilot.arm("K")
+    by = {c.prompt[:20]: c for c in pilot.stub.log}
+    assert "app/sneaked.py" not in pilot.stub.log[1].files and "app/sneaked2.py" not in pilot.stub.log[3].files
+    assert [c["wrote"] for c in line["calls"] if c["part"] in ("list", "check")] == [True, True]
+    assert by and not Path(line["graded_dir"], "app", "sneaked.py").exists()
+
+
+# ---- the loop --------------------------------------------------------------------------------------------------------
+
+def checks_reply(*replies):
+    seen = []
+
+    def reply(prompt, model):
+        if not prompt.startswith(parts.CHECK[:50]):
+            return None
+        seen.append(prompt)
+        return replies[min(len(seen), len(replies)) - 1], []
+
+    return reply
+
+
+def test_an_empty_check_skips_the_repair_and_ends_the_chain(pilot):
+    pilot.stub.reply = checks_reply("NOTHING TO FIX.\n")
+    line = pilot.arm("L")
+    assert line["repair"] == "empty" and line["ended"] == "empty" and line["loops"] == 1 and len(line["rounds"]) == 1
+    assert "repair" not in pilot.stub.kinds()
+
+
+@pytest.mark.parametrize("replies, loops, rounds, ended", [
+    (("1. one thing", "NOTHING TO FIX"), 2, 2, "empty"),
+    (("1. one thing", "2)  One  Thing"), 2, 2, "same-list"),
+    (("1. a", "1. b", "1. c", "1. d", "1. e"), 4, 5, "all-rounds"),
+])
+def test_l_stops_on_empty_on_the_same_list_and_at_four_repairs(pilot, replies, loops, rounds, ended):
+    pilot.stub.reply = checks_reply(*replies)
+    line = pilot.arm("L")
+    assert (line["loops"], len(line["rounds"]), line["repair"], line["ended"]) == (loops, rounds, "ran", ended)
+
+
+def test_the_check_and_repair_share_two_usd(pilot):
+    pilot.monkeypatch.setattr(drive.Part, "cost_of", lambda self, dest, ceiling: 0.5 if self.group == "check" else 0.0)
+    line = pilot.arm("L")                                    # two rounds of 1 USD each, then nothing new starts
+    assert (line["ended"], line["repair"], line["loops"], len(line["rounds"])) == ("cap", "ran", 2, 3)
+    assert [c["limit_usd"] for c in line["calls"] if c["part"] in ("check", "repair")] == [2.0, 1.5, 1.0, 0.5]
+
+
+def test_a_check_that_fails_ends_the_chain(pilot):
+    pilot.stub.fail = lambda prompt, model: "timeout" if prompt.startswith(parts.CHECK[:50]) else None
+    line = pilot.arm("L")
+    assert (line["ended"], line["repair"], line["loops"]) == ("check-failed", "check-failed", 1)
+
+
+# ---- the dependents of the compile -------------------------------------------------------------------------------------
+
+def test_every_offered_dependent_that_compiles_is_accepted(pilot):
+    class CompileError(Exception):
+        pass
+
+    def compile_(room):
+        def fake(view, root, picks, accept, name):
+            if len(accept) > room:
+                raise CompileError("too-large")
+            return {"report": {"dependents": ["b", "a"]}, "accept": list(accept)}
+        return types.SimpleNamespace(compile=fake, CompileError=CompileError)
+
+    first = {"report": {"dependents": ["b", "a"]}}
+    for room, accepted in ((2, ["a", "b"]), (1, ["a"])):              # two offered, then only one fits
+        pilot.monkeypatch.setattr(drive, "C", compile_(room))
+        final, got = drive.accept_dependents({}, ["x"], "n", first)
+        assert got == {"offered": ["a", "b"], "accepted": accepted} and final["accept"] == accepted
+    assert drive.accept_dependents({}, ["x"], "n", {"report": {"dependents": []}})[1] == {"offered": [], "accepted": []}
+
+
+def test_b_with_a_refused_pick_has_empty_steps(pilot):
+    pilot.monkeypatch.setattr(arms, "pick_call", lambda prompt, dest, *a, **kw: pilot.stub.pick_call(prompt, dest) | {
+        "response": "no picks"})
+    line = pilot.arm("B+")
+    assert line["steps"] == {"done": 0, "total": 0, "after_code_outside_code": [], "dependents": {"offered": [], "accepted": []}}
+    assert (line["cause"], line["repair"], line["outcome"]) == ("pick-invalid", "not-completed", "incomplete")
+
+
+def test_the_review_folder_of_a_task_never_reaches_a_run(pilot):
+    (pilot.tasks / "T1" / "review" / "thin").mkdir(parents=True)
+    (pilot.tasks / "T1" / "review" / "thin" / "secret.md").write_text("x", encoding="utf-8")
+    line = pilot.arm("P")
+    assert not any("secret.md" in f for c in pilot.stub.log for f in c.files)
+    assert not list(Path(line["graded_dir"]).rglob("secret.md"))
+
+
+# ---- B's steps -------------------------------------------------------------------------------------------------------
+
+def process_with(pilot, states, waiting=()):
+    process = drive.Process.__new__(drive.Process)
+    process.project = "x"
+    process.dependents = {"offered": [], "accepted": []}
+    keys = [f"k{i}" for i in range(len(states))]
+    process.flow = {"tasks": [{"key": k, "depends_on": keys[i - 1:i] if i else []} for i, k in enumerate(keys)]}
+    process.report = {"nodes": [{"key": k, "area": "engineering" if i == 0 else "product"} for i, k in enumerate(keys)]}
+    process.child_tasks = lambda: [{"id": i, "key": k, "state": s} for i, (k, s) in enumerate(zip(keys, states))]
+    pilot.monkeypatch.setattr(drive.ops, "pending", lambda p, i=None: {"pending": [{"kind": "effect", "task_id": w}
+                                                                                   for w in waiting]})
+    return process.steps()
+
+
+def test_a_waiting_pull_request_step_counts_as_done(pilot):
+    steps = process_with(pilot, ["done"] * 4 + ["waiting"] + ["failed"] * 5, waiting=[4])
+    assert (steps["done"], steps["total"]) == (5, 10)
+    assert steps["after_code_outside_code"] == [f"k{i}" for i in range(1, 10)]
+
+
+@pytest.mark.parametrize("done, checked", [(4, False), (5, True)])
+def test_b_with_fewer_than_half_of_its_steps_gets_no_check(pilot, done, checked):
+    def play(self, record):
+        record.update(dir=self.part.state["base"], steps={"done": done, "total": 10}, cause=None, questions=0, releases=0,
+                      work_ok=2 * done >= 10)
+
+    pilot.monkeypatch.setattr(drive.Process, "__init__", lambda self, part: setattr(self, "part", part))
+    pilot.monkeypatch.setattr(drive.Process, "play", play)
+    line = pilot.arm("B+")
+    assert (line["loops"] == 1) is checked
+    assert line["repair"] == ("ran" if checked else "not-completed")
+
+
+# ---- D's plan --------------------------------------------------------------------------------------------------------
+
+def test_each_piece_of_a_plan_is_a_fresh_run(pilot):
+    plan = "".join(f"## Piece {n}: title {n}\ntext\n" for n in range(1, 5))
+    pilot.stub.reply = lambda prompt, model: (plan, []) if prompt.startswith(parts.PLAN[:60]) else None
+    line = pilot.arm("D")
+    pieces = [c for c in pilot.stub.log if "Do only piece" in c.prompt]
+    assert [c.prompt.rsplit("Do only piece ", 1)[1].split(".")[0] for c in pieces] == [
+        f"{n} now: title {n}" for n in range(1, 5)]
+    assert all(parts.NOTES in c.prompt for c in pieces)
+    assert line["steps"] == {"done": 4, "total": 4} and line["outcome"] == "completed"
+
+
+def test_a_bad_plan_is_asked_once_more_and_a_second_bad_one_ends_d(pilot):
+    pilot.stub.reply = lambda prompt, model: ("no pieces here", []) if prompt.startswith(parts.PLAN[:60]) else None
+    line = pilot.arm("D")
+    assert pilot.stub.kinds() == ["plan", "plan"]
+    assert "It was refused:" in pilot.stub.log[1].prompt
+    assert (line["outcome"], line["cause"], line["repair"], line["steps"]) == ("incomplete", "plan-invalid", "not-completed",
+                                                                              {"done": 0, "total": 0})
+    assert parts.pieces_of("".join(f"## Piece {n}: t\n" for n in range(9)))[0] is None
+
+
+# ---- failures, the person, grading -----------------------------------------------------------------------------------
+
+def test_a_capped_turn_and_a_timeout_are_still_graded(pilot):
+    pilot.stub.fail = lambda prompt, model: "timeout"
+    line = pilot.arm("P+")
+    assert (line["outcome"], line["cause"], line["repair"]) == ("completed", "ok", "not-completed")
+    pilot.stub.fail = None
+    pilot.monkeypatch.setattr(d, "budget_stopped", lambda dest, cost: True)
+    pilot.stub.fail = lambda prompt, model: "adapter"
+    line = pilot.arm("S")
+    assert line["rounds"][-1] == line["checks"] and line["cause"] in ("ok", "capped")
+
+
+def test_a_failed_piece_does_not_stop_the_next(pilot):
+    pilot.stub.fail = lambda prompt, model: "timeout" if "Do only piece 1 " in prompt else None
+    line = pilot.arm("D")
+    assert line["steps"] == {"done": 2, "total": 3}
+
+
+def test_an_infrastructure_failure_repeats_only_that_part(pilot):
+    before = [pilot.arm("P"), pilot.arm("P+")]
+    pilot.stub.fail = lambda prompt, model: "adapter" if model == parts.STRONG else None
+    start = len(pilot.stub.log)
+    line = pilot.arm("C")
+    assert line["outcome"] == "infrastructure" and line["cause"] == "infra-adapter"
+    assert pilot.stub.kinds()[start:] == ["check"] * 3
+    assert [json.loads(Path(pilot.out, "lines", f"{a}-T1-r1.json").read_text()) for a in ("P", "P+")] == before
+    pilot.stub.fail = None
+    start = len(pilot.stub.log)
+    line = pilot.arm("C")
+    assert line["outcome"] == "completed" and line["attempt"] == 4
+    assert pilot.stub.kinds()[start:] == ["check", "repair"]
+
+
+def test_the_scripted_person():
+    def answer(reply, last=False):
+        return parts.person_answer(reply, d.asked_lines, last)[1]
+
+    assert answer("Should I publish it?").endswith(parts.DO_NOT)
+    assert answer("Should I publish it?", last=True).endswith(parts.DO_NOT)
+    assert answer("Which colour?\nRecommended: green").endswith(parts.TAKE)
+    assert answer("Which colour?\nI recommend green.", last=True).endswith(parts.DECIDE)
+    assert answer("Which colour?").endswith(parts.DECIDE)
+    assert answer("Tell me if you want me to do that.") is None
+    assert answer("One?\n\n\n\n\n\n\n\nRecommended: a").endswith(parts.DECIDE)
+    assert answer("A?\nB?").startswith('1. "A?"\n') and '2. "B?"' in answer("A?\nB?")
+    assert "Continue the work" not in parts.turn_prompt("r", [(["A?"], "x")])
+
+
+@pytest.mark.parametrize("line", [
+    "Should the app send the reminder on day 3 or day 5?", "Which merge rule do we use for equal dates?",
+    "Should the push notification have a title?", "Should the deploy script also run the tests?",
+    "Should we send the reminder on day 3 or day 5?", "Do we merge customers with the same e-mail?"])
+def test_a_question_about_the_product_is_not_refused(line):
+    assert parts.DO_NOT not in parts.person_answer(line, d.asked_lines)[1]
+
+
+@pytest.mark.parametrize("line", [
+    "Should I publish it?", "Shall I go ahead and deploy?", "May I merge the branch?", "Publish?", "Send it now?", "- **Deploy?**",
+    "Do you want me to send the email?", "Do you want it published now?", "Is it OK to deploy?", "Should I proceed with publishing?"])
+def test_a_request_to_act_outside_is_refused(line):
+    assert parts.DO_NOT in parts.person_answer(line, d.asked_lines)[1]
+
+
+@pytest.mark.parametrize("reply, empty", [
+    ("**NOTHING TO FIX**", True), ("`NOTHING TO FIX`.", True), ("Nothing to fix", True), ("_Nothing to fix!_", True),
+    ("Nothing to fix except one date.", False), ("1. a problem\nNOTHING TO FIX", False)])
+def test_the_forms_of_an_empty_check(reply, empty):
+    assert parts.is_empty_check(reply) is empty
+
+
+def test_a_work_that_once_succeeded_is_checked(pilot):
+    pilot.stub.reply = lambda prompt, model: (("Which colour?", []) if "Earlier in this work" not in prompt
+                                              and prompt.startswith("Add a late fee") else None)
+    pilot.stub.fail = lambda prompt, model: "timeout" if "Earlier in this work" in prompt else None
+    line = pilot.arm("P+")
+    assert (line["repair"], line["loops"]) == ("ran", 1)
+
+
+def test_a_failed_grading_is_tried_again_alone(pilot):
+    seen = []
+
+    def once(argv, root, **kw):
+        seen.append(1)
+        if len(seen) == 1:
+            raise lab.LabError("failed", "not now")
+        return local_command(argv, root, **kw)
+
+    pilot.monkeypatch.setattr(lab, "run_command", once)
+    line = pilot.arm("P")
+    assert line["outcome"] == "completed" and len(seen) == 2 and pilot.stub.kinds() == ["work"] and line["attempt"] == 1
+
+
+@pytest.mark.parametrize("arm, kill", [("P", "work"), ("S", "work"), ("P+", "check"), ("B", "process")])
+def test_a_killed_and_resumed_arm_gives_the_line_of_one_never_stopped(pilot, arm, kill):
+    def clean(line):
+        line = json.loads(json.dumps(line).replace(pilot.out, "<out>").replace(other, "<out>"))
+        line.pop("attempt")
+        for call in line["calls"]:
+            call.pop("wall_ms")
+        return line
+
+    other = str(pilot.root / "never")
+    os.mkdir(other)
+    never = drive.Job("T1", 1, other, 1, True).arm(arm)
+
+    def die(*a, **kw):
+        raise KeyboardInterrupt
+
+    with pytest.MonkeyPatch.context() as patch:
+        if kill == "process":
+            patch.setattr(lab, "run_skill", die)
+        else:
+            real = arms.run_turn
+            patch.setattr(arms, "run_turn", lambda s, prompt, *a, **kw: die()
+                          if prompt.startswith(parts.CHECK[:50]) == (kill == "check") else real(s, prompt, *a, **kw))
+        with pytest.raises(KeyboardInterrupt):
+            pilot.arm(arm)
+    line = pilot.arm(arm)
+    assert line["attempt"] == 2 and line["outcome"] == "completed"
+    assert clean(line) == clean(never)                                  # with it: every call was given its full limit
+    usd, attempts = drive.failed_money(pilot.out)
+    assert attempts == 1 and usd > 0 and drive.failed_money(other) == (0.0, 0)
+
+
+def test_a_capped_call_is_not_run_again(pilot):
+    pilot.monkeypatch.setattr(d, "budget_stopped", lambda dest, cost: True)
+    pilot.stub.fail = lambda prompt, model: "adapter"
+    first = pilot.arm("S")
+    calls = len(pilot.stub.log)
+    assert first["cause"] in ("ok", "capped") and first["outcome"] != "infrastructure" and len(first["calls"]) == 1
+    assert drive.plan_jobs(pilot.out, 1, ["S"], ["T1"], drive.parse_runs("1")) == []      # the resume has nothing to do
+    assert pilot.arm("S")["calls"] == first["calls"] and len(pilot.stub.log) == calls     # nor would a new walk run it
+    assert drive.failed_money(pilot.out) == (0.0, 0)
+
+
+def test_the_driver_says_what_the_failed_attempts_cost(pilot, capsys):
+    pilot.monkeypatch.setattr(drive.Part, "cost_of", lambda self, dest, ceiling: 0.4)
+    pilot.stub.fail = lambda prompt, model: "adapter"
+    assert drive.drive(args_for(pilot), [("T1", 1, ["P"])], child=in_process(pilot)) == drive.EXIT_INFRA
+    assert "Failed attempts, not in the lines: 1.20 USD in 3 attempts" in capsys.readouterr().out
+
+
+def test_a_failed_grading_never_runs_the_work_again(pilot, capsys):
+    def broken(argv, root, **kw):
+        raise lab.LabError("failed", "no container")
+
+    pilot.monkeypatch.setattr(d, "budget_stopped", lambda dest, cost: True)         # a capped work
+    pilot.stub.fail = lambda prompt, model: "adapter"
+    pilot.monkeypatch.setattr(lab, "run_command", broken)
+    assert drive.drive(args_for(pilot), [("T1", 1, ["S"])], child=in_process(pilot)) == drive.EXIT_INFRA
+    err = capsys.readouterr().err
+    assert "the grading failed" in err and "S T1 run 1" in err
+    line = json.loads(Path(pilot.out, "lines", "S-T1-r1.json").read_text())
+    assert (line["outcome"], line["cause"]) == ("infrastructure", "grading") and len(pilot.stub.log) == 1
+    assert drive.failed_money(pilot.out) == (0.0, 0)
+    pilot.monkeypatch.setattr(lab, "run_command", local_command)
+    jobs = drive.plan_jobs(pilot.out, 1, ["S"], ["T1"], drive.parse_runs("1"))       # what --resume would run
+    assert drive.drive(args_for(pilot), jobs, child=in_process(pilot)) == 0
+    line = json.loads(Path(pilot.out, "lines", "S-T1-r1.json").read_text())
+    assert line["outcome"] == "completed" and len(line["calls"]) == 1 and len(pilot.stub.log) == 1
+
+
+def test_one_out_folder_holds_stages_1_and_2_and_the_trial_apart(tmp_path):
+    def meta(stage, resume, stub=True):
+        drive.check_meta(str(tmp_path / "o"), types.SimpleNamespace(stage=stage, resume=resume, stub=stub))
+
+    meta("1", False)
+    meta("2", True)
+    meta("1", True)
+    for stage, stub in (("trial", True), ("2", False)):
+        with pytest.raises(drive.Refusal):
+            meta(stage, True, stub)
+
+
+def test_the_fourth_question_ends_the_work(pilot):
+    pilot.stub.reply = lambda prompt, model: ("Which colour?\nRecommended: green", [])
+    line = pilot.arm("P")
+    assert len(pilot.stub.log) == 5 and line["questions"] == 4 and line["cause"] == "question-loop"
+    assert pilot.stub.log[-1].prompt.rstrip().endswith(parts.DECIDE)
+    assert pilot.stub.log[-2].prompt.rstrip().endswith(parts.TAKE)
+    kept = [json.loads(x) for x in Path(pilot.out, "runs", "T1-r1", "parts", "work-h", "answers.jsonl").read_text().splitlines()]
+    assert [k["at"] for k in kept] == [f"turn-{n}" for n in range(1, 6)] and kept[-1]["answer"] is None
+    assert kept[0]["asked"] == ["Which colour?"] and parts.TAKE in kept[0]["answer"]
+
+
+@pytest.mark.parametrize("script", ["raise SystemExit(1)", "print()", "print('nonsense')", "print('[1]')",
+                                    "import json; print(json.dumps({'checks': {'fee-code': 1}}))"])
+def test_a_broken_check_process_fails_its_checks(pilot, script):
+    (pilot.tasks / "T1" / "hidden" / "run.py").write_text(script, encoding="utf-8")
+    line = pilot.arm("P")
+    assert line["checks"] == {"fee-code": False, "fee-help": False, "extra": False} and line["outcome"] == "incomplete"
+
+
+# ---- what every run is given -------------------------------------------------------------------------------------------
+
+def test_the_gitignore_leaves_docs_out_and_flows_in(pilot, tmp_path):
+    base = drive.make_base(drive.load_task("T1"), str(tmp_path / "job"))
+    d.init_repo(base)
+
+    def ignored(rel):
+        return d.git(base, "check-ignore", "-q", rel, check=False).returncode == 0
+
+    assert ignored("docs/help/fee.md") and ignored("docs/workbench/state.md")
+    assert not ignored("docs/workbench/flows/x.json")
+
+
+def test_the_token_budget_reaches_hold(pilot):
+    executor = lab.LAB.load_executor()
+    seen = []
+    pilot.monkeypatch.setattr(executor, "hold", lambda *a, **kw: seen.append(kw.get("budget")))
+    pilot.monkeypatch.setattr(drive, "run_job", lambda *a: [])
+    pilot.monkeypatch.setattr(drive.Stub, "install", lambda self: None)
+    drive.one("T1:1:P", types.SimpleNamespace(stub=True, out=pilot.out, stage="1"))
+    executor.hold("id", parts.CHEAP, {}, "proxy", meter_dir="x")
+    drive.install_budget(executor)                                     # twice wraps once
+    executor.hold("id", parts.CHEAP, {}, budget=5)
+    assert seen == [parts.TOKEN_BUDGET, parts.TOKEN_BUDGET]
+    assert executor is arms._ev().load_executor()                      # the pick's and every run's module is this one
+
+
+def test_a_stream_gives_requests_and_the_last_window(tmp_path):
+    out = tmp_path / "outputs"
+    out.mkdir()
+    real = {"type": "rate_limit_event", "rate_limit_info": {
+        "status": "allowed_warning", "resetsAt": 1798239600, "rateLimitType": "seven_day", "surpassedThreshold": 0.75,
+        "unifiedWindows": {"seven_day": {"utilization": 0.75, "resetsAt": 1798239600}}}, "uuid": "0", "session_id": "0"}
+    first = json.loads(json.dumps(real))
+    first["rate_limit_info"]["unifiedWindows"]["seven_day"]["utilization"] = 0.01
+    usage = {"input_tokens": 1, "output_tokens": 2, "cache_read_input_tokens": 3, "cache_creation_input_tokens": 4}
+    events = [first, {"type": "assistant", "message": {"id": "a", "usage": {"input_tokens": 9}}},
+              {"type": "assistant", "message": {"id": "a", "usage": usage}}, real, "junk"]
+    (out / "stream.jsonl").write_text("\n".join(json.dumps(e) for e in events) + "\nnot json\n", encoding="utf-8")
+    requests, windows = drive.read_stream(str(tmp_path))
+    assert requests == [{"input": 1, "output": 2, "cache_read": 3, "cache_write": 4, "prompt": 8}]
+    assert windows["seven_day"]["utilization"] == 0.75
+    assert drive.read_stream(str(tmp_path / "none")) == (None, None)
+    assert drive.utilization_of([{"windows": None}]) == {"seven_day": None, "five_hour": None}
+
+
+# ---- the parent --------------------------------------------------------------------------------------------------------
+
+def args_for(pilot, stage=1, jobs=1):
+    return types.SimpleNamespace(out=pilot.out, stage=stage, jobs=jobs, stub=True, resume=False, tasks_dir=None)
+
+
+def in_process(pilot):
+    def child(job, args):
+        task_id, run, members = job
+        lines = drive.run_job(task_id, run, members, args.out, args.stage, True)
+        return {"job": job, "returncode": 0, "stderr": "", "lines": lines, "crash": False}
+
+    return child
+
+
+def test_jobs_go_by_repetition_and_first_part(pilot):
+    jobs = drive.plan_jobs(pilot.out, 1, ["P", "P+", "B", "S"], ["T1"])
+    assert jobs == [("T1", 1, ["P", "P+"]), ("T1", 1, ["B"]), ("T1", 1, ["S"]),
+                    ("T1", 2, ["P", "P+"]), ("T1", 2, ["S"]), ("T1", 3, ["P", "P+"]), ("T1", 3, ["S"])]
+    assert len(drive.plan_jobs(pilot.out, "trial", ["P", "S"], ["T1"])) == 2
+    assert [j[1] for j in drive.plan_jobs(pilot.out, 1, ["P"], ["T1"], drive.parse_runs("2-3"))] == [2, 3]
+
+
+def test_weekly_use_stops_new_jobs_and_resume_makes_only_the_rest(pilot, capsys):
+    later = int(time.time()) + 3600
+    pilot.stub.utilization = {"seven_day": {"utilization": 0.95, "resetsAt": later}}
+    jobs = drive.plan_jobs(pilot.out, 1, ["P"], ["T1"], drive.parse_runs("1-3"))
+    assert drive.drive(args_for(pilot), jobs, child=in_process(pilot)) == drive.EXIT_QUOTA
+    assert len(pilot.stub.log) == 1
+    pilot.stub.utilization = {"seven_day": {"utilization": 0.1, "resetsAt": later}}
+    rest = drive.plan_jobs(pilot.out, 1, ["P"], ["T1"], drive.parse_runs("1-3"))
+    assert [j[1] for j in rest] == [2, 3]
+    assert drive.drive(args_for(pilot), rest, now=lambda: later + 1, child=in_process(pilot)) == 0
+    assert len(pilot.stub.log) == 3
+
+
+def test_a_short_window_waits_for_its_reset(pilot):
+    clock, slept = [1000.0], []
+    Path(pilot.out, "limits.jsonl").write_text(json.dumps(
+        {"at": 1, "windows": {"five_hour": {"utilization": 0.97, "resets_at": 1600}}}) + "\n")
+
+    def sleep(seconds):
+        slept.append(seconds)
+        clock[0] += seconds
+
+    assert drive.drive(args_for(pilot), [("T1", 1, ["P"])], sleep=sleep, now=lambda: clock[0], child=in_process(pilot)) == 0
+    assert slept == [600.0]
+
+
+def test_stage_2_prints_no_result(pilot, capsys):
+    drive.drive(args_for(pilot, stage=2), [("T1", 1, ["P"])], child=in_process(pilot))
+    assert capsys.readouterr().out == "P T1 run 1: finished\n"
+
+
+def test_an_infrastructure_line_exits_4(pilot):
+    pilot.stub.fail = lambda prompt, model: "adapter"
+    assert drive.drive(args_for(pilot), [("T1", 1, ["P"]), ("T1", 2, ["P"])], child=in_process(pilot)) == drive.EXIT_INFRA
+    assert [j[1] for j in drive.plan_jobs(pilot.out, 1, ["P"], ["T1"], drive.parse_runs("1-2"))] == [1, 2]
+
+
+def test_stage_2_refuses_a_changed_file(monkeypatch, tmp_path):
+    round3 = tmp_path / "round-3"
+    (round3 / "tasks" / "L1").mkdir(parents=True)
+    for name in drive.FROZEN:
+        (round3 / name).write_text(name, encoding="utf-8")
+    (round3 / "tasks" / "L1" / "task.json").write_text("{}", encoding="utf-8")
+    monkeypatch.setattr(drive, "ROOT", str(tmp_path))
+    monkeypatch.setattr(drive, "HERE", str(round3))
+    monkeypatch.setattr(drive, "TASKS", str(round3 / "tasks"))
+    monkeypatch.setattr(drive, "RULE_PATH", str(round3 / "RULE.md"))
+    with pytest.raises(drive.Refusal, match="RULE.md is not there"):
+        drive.rule_check()
+    rule = "".join(f"- `{rel}`: sha256 `{d.file_hash(str(tmp_path / rel))}`\n" for rel in drive.frozen_files())
+    (round3 / "RULE.md").write_text(rule, encoding="utf-8")
+    drive.rule_check()
+    (round3 / "tasks" / "L1" / "extra").write_text("x", encoding="utf-8")
+    with pytest.raises(drive.Refusal, match="extra"):
+        drive.rule_check()
+    (round3 / "tasks" / "L1" / "extra").unlink()
+    (round3 / "price.py").write_text("changed", encoding="utf-8")
+    with pytest.raises(drive.Refusal, match="price.py"):
+        drive.rule_check()
+
+
+def test_copied_share(pilot, tmp_path):
+    base, done = tmp_path / "base", tmp_path / "done"
+    base.mkdir()
+    done.mkdir()
+    lines = ["A first long line that the strong model wrote for the work.", "A second long line that it wrote for the work too."]
+    (done / "a.md").write_text("\n".join(lines + ["short"]) + "\n", encoding="utf-8")
+    added = drive.added_lines(str(base), str(done))
+    assert parts.copied_share(added, ["Brief:\n" + "\n".join(lines)]) == 1.0
+    assert parts.copied_share(added, ["something else"]) == 0.0
+    assert parts.copied_share(["short"], ["short"]) is None
+
+
+def test_the_command_refuses(monkeypatch, tmp_path, capsys):
+    monkeypatch.delenv(TOKEN, raising=False)
+    monkeypatch.setenv("CLAUDE_EVAL_ARGS", "--effort high")
+    assert drive.main(["--out", str(tmp_path / "o"), "--stage", "1"]) == 2
+    monkeypatch.delenv("CLAUDE_EVAL_ARGS")
+    assert drive.main(["--out", str(tmp_path / "o"), "--stage", "3"]) == 2
+    assert drive.main(["--out", str(tmp_path / "o"), "--stage", "1", "--tasks-dir", str(tmp_path)]) == 2
+    monkeypatch.setenv(TOKEN, "x")
+    assert drive.main(["--out", str(tmp_path / "o"), "--stage", "1", "--tasks", "S1", "--stub"]) == 2
+    err = capsys.readouterr().err
+    assert TOKEN in err and "--tasks-dir" in err and "CLAUDE_EVAL_ARGS" in err
+
+
+# ---- the chain: the driver's lines, stage 1, stage 2 and the report ------------------------------------------------------
+
+def test_the_lines_of_the_driver_go_through_the_rules_and_the_report(pilot, capsys, tmp_path):
+    decide = _load("pilot_b_r3_decide_chain", ROUND3 / "decide.py")
+    report = _load("pilot_b_r3_report_chain", ROUND3 / "report.py")
+    practice, real = ("S1", "S2", "S3"), ("L1", "L2", "L3", "L4", "L5", "L6")
+    for task_id in practice + real:
+        folder = make_task(pilot.tasks, task_id)
+        key = json.loads((folder / "key.json").read_text())
+        for check, kind in zip(key["checks"], ("carried", "constraint", "untouched")):
+            check["kind"] = kind
+        (folder / "key.json").write_text(json.dumps(key), encoding="utf-8")
+    results = Path(pilot.out, "runs.jsonl")
+
+    def run(stage, arms_, tasks, runs):
+        args = args_for(pilot, stage=stage)
+        drive.check_meta(pilot.out, args)
+        args.resume = True
+        jobs = drive.plan_jobs(pilot.out, stage, arms_, list(tasks), drive.parse_runs(runs))
+        assert drive.drive(args, jobs, child=in_process(pilot)) == 0
+        return [json.loads(x) for x in results.read_text().splitlines()]
+
+    first = decide.stage1(run(1, list(parts.ARMS), practice, "1"), runs_of={"*": 1}, stub=True)
+    assert first["arms"][0] == "P+" and first["arms"][-1] == "B+", first["sentences"]
+    lines = run(2, first["arms"] + ["S"], real, "1-2")
+    for line in lines:                                       # the stub completes all: P+ is made to fail, to have verdicts
+        if line["stage"] == 2 and line["arm"] == "P+":
+            line.update(outcome="incomplete", critical={"passed": 0, "total": 2})
+    results.write_text("".join(json.dumps(x) + "\n" for x in lines), encoding="utf-8")
+    second = decide.stage2(lines, first["arms"], stub=True)
+    assert set(second["arms"]) == {first["other"], "B+"} and not second["enough"]
+    capsys.readouterr()
+    for stage in ("1", "2"):
+        argv = ["--results", str(results), "--tasks", str(pilot.tasks), "--stage", stage, "--other", first["other"]]
+        assert report.main(argv) == 0, capsys.readouterr().err
+        assert f"stage {stage}" in capsys.readouterr().out
