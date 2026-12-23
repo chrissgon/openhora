@@ -84,14 +84,18 @@ def _read(path: str):
         return None
 
 
-def _record_acceptance(ctx: dict, cfg: dict, sha256: str, by: str, folder: bool = True, adopt: bool = False, record: bool = True) -> dict:
+def _record_acceptance(ctx: dict, cfg: dict, sha256: str, by: str, folder: bool = True, adopt: bool = False, record: bool = True, shown: bool = False) -> dict:
     """Record sha256 as the accepted hash of cfg's file, and who accepted it, and rewrite the state file's Checkpoints
     line. The one writer of the accepted hash: accept_config (the person, in the terminal) and set_mode (code, for a
     move down the order of the modes, which widens nothing; the person, for a move up, with `accept` from the terminal)
     call it, and nothing else does. `folder` is False for a narrowing that code accepts (set_mode, a move down): a brake is
     accepted whatever the state of the sources folder, which every use of the folder checks again (limits L21 to L23). `adopt`
     (accept_config only, so the person in the terminal) lets a folder marked for another project be taken over by this one; the
-    answer then carries "adopted" {"from", "to"}, the old and the new identity. Returns {"previous", "checkpoints"}."""
+    answer then carries "adopted" {"from", "to"}, the old and the new identity.
+    `record` writes `config:effective`, which holds the file's own entries: what the checkout adds to them (defaults, implied groups) is applied when it is read,
+    so a rewrite under a newer checkout hides nothing. `shown` belongs to accept_config alone, which listed what the file gives before the person typed its hash:
+    it writes `config:accounts` and `config:fallbacks`, whose items the checkout decides (the fallback companies in force, a stock source's terms, a consent
+    word's terms version). Written by another caller, they would record as accepted what nobody was shown. Returns {"previous", "checkpoints"}."""
     adopted = None
     if folder:
         try:
@@ -110,8 +114,9 @@ def _record_acceptance(ctx: dict, cfg: dict, sha256: str, by: str, folder: bool 
     if record:   # only accept_config, and a mode change when a record exists already: nothing else ends the unknown state of a project accepted before the record
         secret = _digest_key(ctx, create=True)      # the digests of both records are keyed: a name written into the file cannot be chosen to collide with one
         core._stored(ctx, ctx["store"].cursor_set, policy_widening.EFFECTIVE, policy_widening.dump(policy_widening.snapshot(cfg), secret))   # POL-1/POL-2: what the file accepted now effectively has is what the next acceptance compares with
-        core._stored(ctx, ctx["store"].cursor_set, policy_widening.ACCOUNTS, policy_widening.dump_accounts(cfg, secret))   # FND: the accounts it names, for the same comparison
-        core._stored(ctx, ctx["store"].cursor_set, policy_widening.FALLBACKS, policy_widening.dump_fallbacks(None, secret))   # S41-10: the fallback companies in force that the person was shown: the runtime sends a line to one only while this record holds it
+        if shown:
+            core._stored(ctx, ctx["store"].cursor_set, policy_widening.ACCOUNTS, policy_widening.dump_accounts(cfg, secret))   # FND: the accounts it names, for the same comparison
+            core._stored(ctx, ctx["store"].cursor_set, policy_widening.FALLBACKS, policy_widening.dump_fallbacks(None, secret))   # S41-10: the fallback companies in force that the person was shown: the runtime sends a line to one only while this record holds it
     core._stored(ctx, ctx["store"].cursor_set, project_config.ACCEPTED, sha256)
     done = {"previous": previous, "checkpoints": write_checkpoints(cfg)}
     if adopted:
@@ -175,7 +180,7 @@ def accept_config(project: str, sha256: str, adopt_sources: bool = False, widen:
         if listed and widen != digest:
             raise _widening_refusal(cfg, listed, digest)
         ops_google_folders.keep(cfg, resolved)
-        done = _record_acceptance(ctx, cfg, sha256, "person", adopt=adopt_sources)
+        done = _record_acceptance(ctx, cfg, sha256, "person", adopt=adopt_sources, shown=True)
     out = {"accepted": sha256, "previous": done["previous"], "path": cfg["path"], "checkpoints": done["checkpoints"], "widened": listed}
     if cfg.get("google_folders"):
         out["google_folders"] = cfg["google_folders"]      # each path beside the id it was resolved to

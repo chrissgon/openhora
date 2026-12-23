@@ -283,7 +283,7 @@ Every provider takes `--help` and `--check`. Side-effect verbs take `--dry-run` 
 |---|---|---|---|
 | `store:runtime` | `init`, `cursor-get`, `cursor-set`, `cursor-clear`, `event-add`, `event-next`, `event-done`, `run-start`, `run-end`, `runs`, `inbox-add`, `inbox-list`, `inbox-resolve`, `action-add`, `actions`, `action-count`, `export` | local only; none takes `--confirmed` | none |
 | `scheduler:job` | `schedule --id (--at \| --every) --command-file (--dry-run \| --confirmed --approved <digest>)` | registers a job | none |
-| | `list`; `cancel --id`; `resolve --id (--done \| --failed)`; `run --id` (internal) | `cancel`, `resolve` | none |
+| | `list`; `cancel --id`; `resolve --id (--done \| --failed)`; `run --id --approved <digest>` (internal) | `cancel`, `resolve` | none |
 | `integration:vcs` | `alerts`; `read-file` | none | everyday token (anonymous for a public file) |
 | | `dismiss-alert --idempotency-key` | dismisses an alert | a separate write token |
 | | `commit-files --repo --branch --message-file --file ... --allow ... --idempotency-key` | one signed commit, pushed | none: the person's git and SSH key |
@@ -359,3 +359,4 @@ Closed on 2026-10-27: later changes are in `docs/decisions/`, one file per entry
 - 2026-11-28: the data folder, the cache folder and the scheduler's labels and home are named `openhora` (T47); the providers no longer copy a ledger from the cache folder on first use, `scripts/rename_move.py` moves the old folders once, on the person's yes.
 - 2026-11-28: the secret store is read under the service `openhora` only (T47): the fallback to `ai-workbench` and its `(legacy)` label in `--check` and `--list` are removed.
 - 2026-11-28: the legacy Google records and their commands are removed (ACCT-LEGACY, Google half): the Gmail, Calendar and Drive readers read `GOOGLE_ACCOUNT_TOKEN` alone, `mailbox/auth.py`, `calendar/google_auth.py`, `documents/gdrive_auth.py` and the Picker (`gdrive_picker.py`, the `pick` verb) are deleted, and the registry loses the rows `GMAIL_REFRESH_TOKEN`, `GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET`, `GOOGLE_CALENDAR_TOKEN` and `GDRIVE_SOURCES_TOKEN`. The Microsoft half stays open.
+- 2026-12-22: `event-patch` of both calendar writers refuses a series master, read right before the `PATCH` (the Outlook window between the two stays open; the preview hash of a change moved): [decision](../../decisions/2026-12-22-writer-patch-series-guard-change-refuses-a-series-master.md).

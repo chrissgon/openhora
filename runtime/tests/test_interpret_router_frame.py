@@ -10,7 +10,7 @@ written here. Offline; invented names.
   - an operation of the catalog: carried out, the question still open;
   - `route`: a new request, and the binding is replaced; `none`: its sentence, the question still open;
   - another sender: no frame (`frame: null`);
-  - no decision (the model service fails): today's rule - a plain line answers, a request code recognises is new.
+  - no decision (the model service fails): the sentence that says so and the question stays open; a request code recognises is new.
 
 Run: uv run --with pytest==9.1.1 pytest runtime/tests/test_interpret_router_frame.py
 """
@@ -213,14 +213,13 @@ def test_another_sender_is_shown_no_frame_and_the_question_is_not_theirs(rig):
     assert rig.spy == [{"said": SECOND, "answer_to": None, "sender": PLAIN_KEY}] and bound(rig) == pending_id
 
 
-def test_with_no_decision_today_s_rule_applies_a_plain_line_answers_and_a_request_of_code_is_new(rig):
+def test_with_no_decision_of_a_failed_call_a_plain_line_answers_no_question_and_a_request_of_code_is_new(rig):
     pending_id, _ = ask(rig)
     spy_routes(rig)
     rig.says["fail"] = True
     out = say(rig, "owner", SECOND)
-    assert_taken(out["reply"], pending_id)
-    assert rig.spy[-1]["answer_to"] == pending_id
-    rig.spy.clear()
+    pk.assert_said(out["reply"], "IX_DOWN", None)
+    assert rig.spy == [] and pending_id in [i["id"] for i in ops.pending(rig.world["path"])["pending"]], "the line reaches no model, the planning agent included, and the question stays open"
     say(rig, "owner", "cancel request 3")
     assert all(row["answer_to"] is None for row in rig.spy) and pending_id in [i["id"] for i in ops.pending(rig.world["path"])["pending"]]
 

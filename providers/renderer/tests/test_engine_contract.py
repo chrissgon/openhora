@@ -408,8 +408,15 @@ def test_the_live_file_runs_every_leg_on_the_one_engine_and_keeps_the_ids():
     assert {"F1", "F2", "F3", "F5", "F6", "F7", "F9", "F10", "F11", "F12", "M1", "M2", "M4", "M5"} <= set(legs)
     assert not {"F4", "F8", "M3", "M6"} & set(legs)                  # the old engine's legs (the proxy, the glyph advice, the 300 s input, the clip on its page)
     tests = sorted(n for n in dir(live) if n.startswith("test_"))
-    assert [n for n in tests if n.startswith("test_mac_")], "the machine legs are named test_mac_*"
-    assert not [n for n in tests if "mac" in n and not n.startswith("test_mac_")]
+    assert [n for n in tests if n.startswith("test_long_")], "the long legs are named test_long_*"
+    assert not [n for n in tests if "long_" in n and not n.startswith("test_long_")]      # `-k long_` is a substring match
+
+
+def test_the_core_counts_of_the_long_legs_follow_the_docker_daemons_cpus():
+    import test_engine_contract_live as live
+    low, high = ((2, "0-1"), (4, "0-3")), ((4, "0-3"), (8, "0-7"))
+    assert [live.core_pairs(n) for n in ("2", "4", "6", "8", "14")] == [None, low, low, high, high]
+    assert live.core_pairs("") is None and live.core_pairs("unknown") is None
 
 
 def test_the_live_file_never_builds_an_image_and_names_no_real_recording():
@@ -518,11 +525,11 @@ def test_the_live_file_reads_the_state_variable_at_import_only_and_every_leg_ask
     def decorators(f):
         return ast.dump(ast.Module(body=[ast.Expr(d) for d in f.decorator_list], type_ignores=[]))
     assert "autouse=True" in ast.unparse(funcs["real_state"].decorator_list[0]) and "scope" not in ast.unparse(funcs["real_state"].decorator_list[0])
-    for name in ("lab", "eight_cpus"):
+    for name in ("lab", "core_pair"):
         assert "real_state" in [a.arg for a in funcs[name].args.args] and "scope" not in ast.unparse(funcs[name].decorator_list[0]), name
     for name, f in funcs.items():
         if name.startswith("test_"):
-            assert {a.arg for a in f.args.args} & {"lab", "eight_cpus"}, name
+            assert {a.arg for a in f.args.args} & {"lab", "core_pair"}, name
     source = (K.HERE / "test_engine_contract_live.py").read_text(encoding="utf-8")
     assert 'monkeypatch.setenv("OPENHORA_STATE_DIR", REAL_STATE_DIR)' in source
 

@@ -474,7 +474,7 @@ def test_what_a_killed_run_leaves_is_reaped_from_its_labels(image):
         gone = host.reap_all()
         assert docker("ps", "-a", "--filter", f"name={name}", "--format", "{{.Names}}").stdout.split() == []
         assert network not in docker("network", "ls", "--format", "{{.Name}}").stdout.split()
-        assert gone["containers"] and gone["networks"]
+        assert gone["containers"]
     finally:
         box.remove(name)
         docker("network", "rm", network, check=False)

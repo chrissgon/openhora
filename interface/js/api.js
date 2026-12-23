@@ -298,9 +298,12 @@ export function routineChange(p, id, fields = {}, options = {}) {
   return mocked("routineChange", () => send("POST", `/projects/${enc(p)}/routines/${enc(id)}/change`, { body: fields, signal: options.signal }));
 }
 
-/** POST /projects/{p}/routines/{id}/approve: {sha256?}; without the hash the preview, with it the approval of exactly that content. */
-export function routineApprove(p, id, sha256, options = {}) {
-  return mocked("routineApprove", () => send("POST", `/projects/${enc(p)}/routines/${enc(id)}/approve`, { body: { sha256 }, signal: options.signal }));
+/** POST /projects/{p}/routines/{id}/approve: {sha256?, language_shown?}; without the hash the preview, with it the approval of exactly that content.
+ * `languageShown` is the routine's own language as the preview that was drawn showed it: sent only when there is one (the service refuses a routine
+ * with a language when it is missing). */
+export function routineApprove(p, id, sha256, languageShown, options = {}) {
+  const body = languageShown ? { sha256, language_shown: languageShown } : { sha256 };
+  return mocked("routineApprove", () => send("POST", `/projects/${enc(p)}/routines/${enc(id)}/approve`, { body, signal: options.signal }));
 }
 
 /** POST /projects/{p}/routines/{id}/pause. */

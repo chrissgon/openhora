@@ -158,7 +158,7 @@ def _run_body(ctx: dict, started: dict) -> dict:
         return out
 
     # No use is recorded for an imported skill: scripts/evidence.py records the uses of the workbench's skills (decision I2).
-    out["use"] = None if started.get("imported") else ops_runs._use_start(ctx, run_id, skill, routing)  # one use per run, also for a run made after an answer
+    out["use"] = None if started.get("imported") else ops_runs._use_start(ctx, run_id, skill, routing, instructions=bool(started["instructions"]))  # one use per run, also for a run made after an answer
     # Outside the run folder: the facade sets aside whatever it finds there.
     prepared_dir = os.path.join(cfg["data_dir"], core.PREPARED_DIR, str(run_id))
     skill_copy, copy = None, None

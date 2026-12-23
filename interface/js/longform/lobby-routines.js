@@ -29,6 +29,9 @@ export function stateWords(r) {
   return { draft: "draft: not approved", paused: "paused", stopped: "stopped: approve its new content", cancelled: "cancelled" }[r.state] || String(r.state);
 }
 
+/** The routine's own language in an approval's content, or null when there is none or it is not a non-empty string (nothing is drawn or sent). */
+const languageOf = (content) => (content && typeof content.language === "string" && content.language ? content.language : null);
+
 /**
  * The lines of a routine's content as the person approves it, next to the hash: the schedule, the flow with its template hash, the fixed arguments, the skills with
  * their X.Y, the eval image's digest, the model and the consent, the providers. `content` is the service's (`routines --id`), shown as it is.
@@ -46,6 +49,7 @@ export function contentLines(content) {
     ["Skills", skills || "none"],
     ["Eval image", String(c.image || "")],
     ["Model", String(c.model || "")],
+    ...(languageOf(c) ? [["Language", languageOf(c)]] : []),
     ["Consent", consent],
     ["Providers", Array.isArray(c.providers) && c.providers.length ? c.providers.join(", ") : "none"],
   ];
@@ -132,6 +136,7 @@ export function createRoutines(env) {
     const a = got.approve;
     preview.hidden = !a;
     if (!a) return;
+    const language = languageOf(got.content);      // of the answer these rows are drawn from, kept for the approval
     const rows = [h("strong", { text: `Approve ${got.name}` }), h("p", { class: "wb-steps-line", text: `${scheduleWords(got.schedule)} · flow ${got.flow} · model ${got.model_word}` }),
       h("span", { class: "wb-card-label", text: "Hash of its exact content" }), h("code", { class: "wb-hash mono", "data-hash": "routine", tabindex: "0", text: a.sha256 }),
       h("dl", { class: "wb-rt-content", "aria-label": "What the hash covers" }, contentLines(got.content).flatMap(([k, v]) => [h("dt", { text: k }), h("dd", { class: "mono", text: v })]))];
@@ -146,7 +151,7 @@ export function createRoutines(env) {
     }
     if (may("routine-approve")) {
       rows.push(button("Approve this content", () => act(async () => {
-        await env.api.routineApprove(env.project, got.id, a.sha256);
+        await env.api.routineApprove(env.project, got.id, a.sha256, language);
         preview.hidden = true;
       }), "wb-rt-approve"));
     } else {

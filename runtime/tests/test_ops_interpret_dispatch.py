@@ -233,7 +233,7 @@ def test_the_live_lines_of_the_maintainer_reach_a_read_and_the_yes_question(worl
     calls = []
     prepare(world, monkeypatch, calls, {"text": op("items")}, spies=False)
     out = phone(world, "liste o ultimo email do meu Outlook", who="mailer")
-    pk.assert_said(out["reply"], "NW_ITEMS_ADD_MAIL_ACCOUNT", None, service="Outlook", where="on the platform's page.")
+    pk.assert_said(out["reply"], "NW_ITEMS_ADD_MAIL_ACCOUNT", None, service="Outlook")
     assert len(calls) == 1 and calls[0]["user"].endswith("line: liste o ultimo email do meu Outlook")
     prepare(world, monkeypatch, calls, {"text": op("remind", {"text": "llamar a Dana", "when": "manana a las 10:00"}, time_iso="2026-10-19T10:00", weekday="mon")}, spies=False)
     asked = phone(world, "recuerdame llamar a Dana manana a las 10:00")

@@ -1,13 +1,12 @@
 // The gallery's section of the world pieces (UB-11, UB-11b, UB-11c): its fictional data and every state the boards draw, built once and drawn for the dark
 // column and again for the light one. The figures are the renderer's own art (js/office/art); the art the port does not hold yet (rooms, desks, the icons
-// over a head, the confetti, the rain cloud, the owl, the lock, the buildings) is never drawn by hand: its place is captioned as missing.
+// over a head, the confetti, the rain cloud, the owl, the lock) is never drawn by hand: its place is captioned as missing.
 
 import { h } from "../js/dom.js";
 import { artCanvas, figureCanvas, keyFrames } from "../js/blocks/pixel-art.js";
-import { cityPainter } from "../js/app/city-art.js";
 import { cityPlan, LOT, partsOf, SIDEWALK } from "../js/office/city/plan.js";
 import { blockDecor } from "../js/office/city/compose.js";
-import { SIZES } from "../js/office/city/sizes.js";
+import { SIZES, buildingBox } from "../js/office/city/sizes.js";
 import { PARK_TEMPLATES, GARDEN_TEMPLATES, gardenTemplate, parkTemplate } from "../js/office/city/templates.js";
 import { BUILDING, facadeMetrics, litBaysOf, paintBuildingFacade } from "../js/office/art/city/facade.js";
 import { ambientAt } from "../js/office/daylight.js";
@@ -40,12 +39,11 @@ const WHO = {
 
 const WRITING = { kind: "writing", target: "site/pricing.html" };
 
-// The missing art's captions: the boards' own words where they give them ("building art: not drawn yet", "new art, not drawn yet",
+// The missing art's captions: the boards' own words where they give them ("new art, not drawn yet",
 // "drawn by the scene, not exported yet"), the same words for the pieces the port does not hold yet.
 const MISSING = {
   desk: "desk art: not drawn yet",
   room: "room art: not drawn yet",
-  building: "building art: not drawn yet",
   owl: "owl: new art, not drawn yet",
   lock: "lock icon: new art, not drawn yet",
   icons: "icons over the head and confetti: not drawn yet",
@@ -284,16 +282,29 @@ function rooms(col) {
 
 // --- UB-11b: the building in the city -----------------------------------------------------------------------------------------
 
-// A building of the city, drawn by the city painter as a front of two floors at its own size (112 by 67), its foot at y + 100.
-function cityBuilding(x, y, id, name, ...inside) {
-  const art = artCanvas(cityPainter("phone").building(0, { id, name, floors: 2 }, null), 1);
-  return placeAt(sized(h("div", { class: "wb-gal-bld" }, art, ...inside), 112, 67), x + 24, y + 33);
+// A building of the city: the facade over a footprint of 896 px and four floors, at the mip 1/8. Four floors have no back yard, so the picture is the
+// building's box (`buildingBox`, 112 by 58 at this mip): the brackets go round the building and its label sits on the roof, as the world draws them.
+// The building stands with its foot at y + 100.
+const CITY = Object.freeze({ w: 896, floors: 4, m: 1 / 8 });
+const CITY_BOX = buildingBox({ x: 0, y: 0, w: CITY.w }, CITY.floors);
+const CITY_W = CITY_BOX.w * CITY.m;
+const CITY_H = CITY_BOX.h * CITY.m;
+const roofOf = (y) => y + 100 - CITY_H;
+
+function cityBuilding(x, y, id, ...inside) {
+  const art = artCanvas(once(`city-building|${id}`, () => paintBuildingFacade({ ...CITY, seed: seedOf(id) })), 1);
+  return placeAt(sized(h("div", { class: "wb-gal-bld" }, art, ...inside), CITY_W, CITY_H), x + 24, roofOf(y));
+}
+
+// The label of the building at (x, y): its foot is at the middle of the roof.
+function cityLabel(x, y, label) {
+  return at(label, x + 24 + CITY_W / 2, roofOf(y));
 }
 
 function city(selected, { width = 632, left = 0, withTwin = false } = {}) {
   const pieces = PROJECTS.map(({ id, name }, i) => {
     const x = left + 24 + i * 200;
-    return [cityBuilding(x, 90, id, name, selected === name ? brackets() : null), at(buildingLabel({ name, selected: selected === name }), x + 80, 121)];
+    return [cityBuilding(x, 90, id, selected === name ? brackets() : null), cityLabel(x, 90, buildingLabel({ name, selected: selected === name }))];
   }).flat();
   const focus = withTwin ? PROJECTS.find((p) => p.name === selected) : null;
   return stage(width, 232, ...pieces,
@@ -351,7 +362,7 @@ function states(col) {
     cell("ub-11/city-no-project", "Empty, no project: “The service has no project. Start it with --project <folder>.” with the service’s start line and Copy; no guide is drawn, the top bar keeps only the brand, the inbox icon (“Waiting for you, nothing waits”), settings and help",
       world(at(noProjectCard({ command: "openhora serve --project northwind-site" }), 162, 120))),
     cell("ub-11/city-one-building", "One building: the one project the service holds, labelled with its name; the list holds it alone, and the swap button “Go to the next project” is not drawn (one project)",
-      world(cityBuilding(272, 150, "northwind-site", "Northwind site"), at(buildingLabel({ name: "Northwind site" }), 352, 181))),
+      world(cityBuilding(272, 150, "northwind-site"), cityLabel(272, 150, buildingLabel({ name: "Northwind site" })))),
     cell("ub-11/city-no-canvas", "Error, canvas not available: a line, “This browser cannot draw the city. Every project is listed below.”, and the twin list “Projects” with one entry for each building (Up and Down move between them, Enter opens one)",
       world(at(canvasFallback("city", twin(WORLD_WORDS.projects, PROJECTS, { focus: PROJECTS[0] })), 132, 24))),
     cell("ub-11/building-no-area-agent", "Empty, no area agent: the corridor, Reception, Archive, control room and break room alone, dashed markers where the area rooms would stand, and the sentence “This project has no area agents in its configuration.”; the rail and the list hold the Reception alone; no command fills this place, so the sentence stands alone. (This state’s art is not exported yet: the building shown is the full one)",
