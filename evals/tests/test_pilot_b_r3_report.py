@@ -226,7 +226,7 @@ def above(text):
 
 def test_the_top_of_the_report_of_stage_2(tasks):
     text = text_of(passing(3, 6), tasks, reviews={"C": WON, "H": WON})
-    want = ["Answer: drop path B, keep H", "Without H: drop path B, keep C", "B+ against P+: B+ did not go on.", H_SENTENCE]
+    want = ["Answer: drop path B, keep H.", "Without H: drop path B, keep C.", "B+ against P+: not run in stage 2.", H_SENTENCE]
     got = above(text).split("\n\n")
     assert got[1:-1] == want, got
     assert "On the raw checks the answer is the same." in section(text, "Notes beside the answer")
@@ -243,6 +243,33 @@ def test_the_raw_checks_that_give_another_answer_come_first(tasks):
     text = text_of(lines, tasks, reviews=won, raw=with_h(open_raw))
     assert above(text).split("\n\n")[1] == ("On the raw checks the round would not have ended here: C would need more "
                                              "repetitions.")
+
+
+K_SENTENCE = ("Without an unfair half of one check of S3, stage 1 would have sent K instead of C (RULE.md, section 11).")
+S3_SENTENCES = ("**A check of S3 was unfair.** The critical check on the reminder also asks for 18 hours for islanders, "
+    "and the project contradicts itself on them. Without that half, P+ would have completed 5 of 9, B+ 2 of 3, "
+    "and K would have gone on instead of C. The figures below are those of the frozen key (RULE.md, section "
+    "11).")
+
+
+def test_the_fixed_texts_on_the_check_of_s3(tasks):
+    stage1 = [line(arm, task, run, stage=1) for arm in decide.RULES["arms"] for task in PRACTICE
+              for run in range(1, decide.RULES["runs_of"].get(arm, 3) + 1)]
+    with_s3 = text_of(stage1, tasks, stage=1)
+    assert with_s3.split("\n\n")[1] == S3_SENTENCES
+    without = text_of([line("P", "S1", 1, stage=1)], tasks, stage=1, practice=("S1", "S2"))
+    assert "A check of S3 was unfair" not in without
+    second = text_of(passing(3, 6), tasks, reviews={"C": WON, "H": WON})
+    assert "A check of S3 was unfair" not in second and f"- {K_SENTENCE}" in section(second, "Notes beside the answer")
+
+
+def test_the_note_of_the_raw_checks_names_the_answer_without_h_when_only_that_differs(tasks):
+    lines, won = passing(3, 6), {"C": WON, "H": WON}
+    raw = [dict(x, outcome="incomplete") if x["arm"] == "C" else x for x in lines]
+    text = text_of(lines, tasks, reviews=won, raw=with_h(raw))
+    assert "On the raw checks" not in above(text)
+    assert ("- On the raw checks the answer is the same. Without H it would be: drop path B, improve the skills."
+            in section(text, "Notes beside the answer"))
 
 
 def test_the_raw_lines_are_needed_for_a_final_answer_only(tasks):

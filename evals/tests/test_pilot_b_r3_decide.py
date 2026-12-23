@@ -346,6 +346,15 @@ def test_the_arms_stage_2_takes():
         decide.stage2(lines + [line("H", TASKS[0], 1)], ["C", "H"])
 
 
+def test_h_without_lines_goes_on_and_the_result_is_not_final():
+    lines = rounds_of("P+", [0] * 6, 4) + rounds_of("S", [0] * 6, 2)
+    lines += rounds_of("C", SIXTEEN, 4) + rounds_of("B+", SIXTEEN, 4)
+    won = {"arm": 18, "pp": 0, "equal": 0}
+    got = decide.stage2(lines, ["C", "H", "B+"], {"C": won, "B+": won})
+    assert got["arms"]["H"] == {"verdict": "go-on", "needs": 2, "runs": 0, "other_cost": []}
+    assert not got["final"] and decide.next_block(got) == (["H"], 1, 2)
+
+
 # --- nearly completed --------------------------------------------------------------------------------------------------------
 
 @pytest.mark.parametrize("total,failed,near", [
@@ -377,7 +386,7 @@ def test_the_note_of_an_arm_that_is_nearly_there():
     assert decide.nearly_notes(nearly_lines(TWELVE), dropped(4, "keep path B")) == []
     assert decide.nearly_notes(nearly_lines(TWELVE), dict(dropped(4), final=False)) == []
     short = decide.nearly_notes(nearly_lines(TWELVE, total=8), dropped(4))
-    assert short == [f"A task with fewer than 10 critical checks, where nearly completed is completed: {', '.join(TASKS)}."]
+    assert short == [f"Tasks with fewer than 10 critical checks, where nearly completed equals completed: {', '.join(TASKS)}."]
 
 
 # --- 5. stage 1 --------------------------------------------------------------------------------------------------------------

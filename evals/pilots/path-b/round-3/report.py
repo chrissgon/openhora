@@ -116,7 +116,9 @@ def raw_answer(raw: dict, got: dict) -> tuple:
         return f"On the raw checks the round would not have ended here: {', '.join(need)}.", None
     if raw["answer"] != got["answer"]:
         return f"On the raw checks the answer would be: {raw['answer']}.", None
-    return None, "On the raw checks the answer is the same."
+    without, mine = raw.get("without_added"), got.get("without_added")
+    differs = without and mine and without["answer"] != mine["answer"]                # the line above compares with H only
+    return None, "On the raw checks the answer is the same." + (f" Without H it would be: {without['answer']}." if differs else "")
 
 
 def top_of_stage_2(got: dict, raw: dict) -> tuple:
@@ -125,16 +127,23 @@ def top_of_stage_2(got: dict, raw: dict) -> tuple:
     if got["final"]:
         said, same = raw_answer(raw, got)
         top += [said] if said else []
-        top.append(f"Answer: {got['answer']}")
+        top.append(f"Answer: {got['answer']}.")
         if "without_added" in got:
-            top.append(f"Without {decide.RULES['added']}: {got['without_added']['answer']}")
+            top.append(f"Without {decide.RULES['added']}: {got['without_added']['answer']}.")
         plus = got["arms"].get("B+")
         if plus:
             top.append(f"B+ against P+: {plus['verdict']} at {plus['look']} repetitions.")
-        elif not got["enough"]:
-            top.append("B+ against P+: B+ did not go on.")
-        notes = [n for n in got["notes"] if n not in got.get("other_cost", [])] + ([same] if same else [])
+        else:
+            top.append("B+ against P+: not run in stage 2.")
+        notes = [n for n in got["notes"] if n not in got.get("other_cost", [])] + ([same] if same else []) + [K_NOTE]
     return top + [H_ADDED], notes
+
+
+K_NOTE = ("Without an unfair half of one check of S3, stage 1 would have sent K instead of C (RULE.md, section 11).")
+S3_UNFAIR = ("**A check of S3 was unfair.** The critical check on the reminder also asks for 18 hours for islanders, "
+    "and the project contradicts itself on them. Without that half, P+ would have completed 5 of 9, B+ 2 of 3, "
+    "and K would have gone on instead of C. The figures below are those of the frozen key (RULE.md, section "
+    "11).")
 
 
 # --- table 1 ---------------------------------------------------------------------------------------------------------------
@@ -410,6 +419,8 @@ def render(all_lines: list, tasks: str, stage: int, other: str = None, reviews: 
         if final:
             notes += decide.nearly_notes(raw, got)
     out = [f"# {'STUB: ' if stub else ''}Round 3 of the path B pilot: stage {stage}", ""]
+    if stage == 1 and "S3" in practice:
+        above = [S3_UNFAIR]
     for paragraph in above:
         out += [paragraph, ""]
     out += [B_HELPED, ""]

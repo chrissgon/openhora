@@ -457,7 +457,7 @@ def nearly_notes(raw_lines: list, result: dict) -> list:
             out.append(f"Nearly completed: {arm} would have had the gain for a pass at {n} repetitions ({gain}, bar {bar}).")
     short = sorted({x["task"] for x in got if x["critical"]["total"] < RULES["nearly_tenth"]})
     if short:
-        out.append(f"A task with fewer than {RULES['nearly_tenth']} critical checks, where nearly completed is completed: "
+        out.append(f"Tasks with fewer than {RULES['nearly_tenth']} critical checks, where nearly completed equals completed: "
                    f"{', '.join(short)}.")
     return out
 
