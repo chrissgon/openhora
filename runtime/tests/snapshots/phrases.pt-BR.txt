@@ -1070,7 +1070,7 @@ RM_TOO_LONG: Um lembrete tem no máximo 10 caracteres; o seu tem 3.
 RM_TOO_SOON: Um lembrete precisa ser marcado com pelo menos um minuto de antecedência. Agora são Wed 21/10/2026 12:00.
 RM_USAGE: Escreva assim: /remind HH:MM <texto>, /remind AAAA-MM-DD HH:MM <texto> ou /remind in <n>m|h|d <texto> (relógio de 24 horas, dois dígitos).
 RM_WAITING_HEAD: lembretes pendentes (America/Sao_Paulo)
-RM_WHY_LATE: perdido: a ponte de mensagens só o verificou mais de 6 horas depois do horário marcado
+RM_WHY_LATE: perdido: não consegui enviar, e já se passaram mais de 6 horas do horário
 RM_WHY_NOT_PERMITTED: não enviado: os lembretes estão desligados para você agora
 RM_WHY_OTHER: não enviado
 RM_WHY_SENDER_REMOVED: não enviado: você não está mais na lista de pessoas deste projeto
@@ -1193,7 +1193,7 @@ UNDERSTOOD_CANCEL: cancelar o seu pedido #42 (o trabalho que você pediu)
 UNDERSTOOD_CONNECTIONS: mostrar as conexões
 UNDERSTOOD_COSTS: mostrar os custos das execuções
 UNDERSTOOD_DONE: olhar o que pedi para você aprovar nos últimos 7 dias e dizer como cada item terminou
-UNDERSTOOD_FILE_ASK: responder sobre o arquivo “photo.png” do seu Drive ou OneDrive (um modelo lê o arquivo numa execução isolada, até US$ 25)
+UNDERSTOOD_FILE_ASK: responder sobre o arquivo “photo.png” do seu Drive ou OneDrive (um modelo lê o arquivo, sem acesso às suas contas nem à internet, até US$ 25)
 UNDERSTOOD_FILE_READ: mostrar o arquivo “photo.png” do seu Drive ou OneDrive
 UNDERSTOOD_FLOWS: listar os fluxos
 UNDERSTOOD_FLOW_CHECK: verificar o fluxo “weekly report”
@@ -1205,12 +1205,12 @@ UNDERSTOOD_ITEMS_CALENDAR_MATCH: mostrar os eventos da sua agenda com “move, r
 UNDERSTOOD_ITEMS_MAIL: listar seus e-mails
 UNDERSTOOD_ITEMS_MAIL_MATCH: listar seus e-mails com “move, review”
 UNDERSTOOD_ITEMS_UNREAD: (só os não lidos)
-UNDERSTOOD_MAIL_ASK: responder sobre <which> (um modelo lê esse e-mail numa execução isolada, até US$ 25)
+UNDERSTOOD_MAIL_ASK: responder sobre <which> (um modelo lê esse e-mail, sem acesso às suas contas nem à internet, até US$ 25)
 UNDERSTOOD_MAIL_READ_DAY: mostrar o texto do e-mail de “Wed 21/10/2026”
 UNDERSTOOD_MAIL_READ_N: mostrar o texto do e-mail 3
 UNDERSTOOD_MAIL_READ_WORDS: mostrar o texto do e-mail com “move, review”
 UNDERSTOOD_MAIL_READ_WORDS_DAY: mostrar o texto do e-mail com “move, review” de “Wed 21/10/2026”
-UNDERSTOOD_MAIL_SUMMARY: resumir <which>, porque mostrar o texto original não está liberado por aqui (um modelo lê esse e-mail numa execução isolada, até US$ 25)
+UNDERSTOOD_MAIL_SUMMARY: resumir <which>, porque mostrar o texto original não está liberado por aqui (um modelo lê esse e-mail, sem acesso às suas contas nem à internet, até US$ 25)
 UNDERSTOOD_ON_DAY:  de Wed 21/10/2026
 UNDERSTOOD_PENDING: listar o que espera por você
 UNDERSTOOD_PENDING_ONE: mostrar a decisão #42
@@ -1380,7 +1380,7 @@ WEEK_SUMMARY_ABSENT_ANALYTICS: As recomendações que antecedem a semana <week_l
 WEEK_SUMMARY_ABSENT_TRENDS: Nenhuma busca de tendências foi lida para a semana <week_label>.
 WEEK_SUMMARY_APPROVE: Cada post tem o seu próprio pedido de aprovação, para você aprovar antes do horário. Nada é publicado sem isso.
 WEEK_SUMMARY_ATTACH_REFUSED: A imagem de <post> não foi anexada: <limit> é <found>, o permitido é <allowed>.
-WEEK_SUMMARY_EARLIER_MISSED: Wed 21/10/2026 13:00 America/Sao_Paulo (<post>): a entrega dele não foi enviada (este computador estava desligado ou em repouso).
+WEEK_SUMMARY_EARLIER_MISSED: Wed 21/10/2026 13:00 America/Sao_Paulo (<post>): não consegui enviar para você publicar, e o horário já passou.
 WEEK_SUMMARY_EARLIER_UNMARKED: Wed 21/10/2026 13:00 America/Sao_Paulo (<post>): entregue, e nenhum endereço voltou. Se foi publicado, responda à entrega dele com o endereço.
 WEEK_SUMMARY_HANDOVER_NOBODY: Ninguém pode receber os posts para publicar à mão ainda: alguém precisa da permissão de aprovar posts. Ela é dada nas configurações do projeto.
 WEEK_SUMMARY_HEAD: A semana de <week> em social-x: 3 posts.

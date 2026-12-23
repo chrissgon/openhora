@@ -1,8 +1,8 @@
 {
  "package": "mail-ask",
  "table": {
-  "UNDERSTOOD_MAIL_ASK": "answer about {which} (a model reads that e-mail in an isolated run, up to US$ {cap})",
-  "UNDERSTOOD_MAIL_SUMMARY": "summarize {which}, because showing the original text is not enabled here (a model reads that e-mail in an isolated run, up to US$ {cap})",
+  "UNDERSTOOD_MAIL_ASK": "answer about {which} (a model reads that e-mail, with no access to your accounts or to the internet, up to US$ {cap})",
+  "UNDERSTOOD_MAIL_SUMMARY": "summarize {which}, because showing the original text is not enabled here (a model reads that e-mail, with no access to your accounts or to the internet, up to US$ {cap})",
   "MA_WHICH_N": "e-mail {n}",
   "MA_WHICH_WORDS": "the e-mail with “{words}”",
   "MA_WHICH_DAY": "the e-mail of “{day}”",

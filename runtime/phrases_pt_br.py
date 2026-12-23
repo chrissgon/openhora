@@ -184,7 +184,7 @@ TABLE = {
     "RM_NO_TEXT": "Um lembrete precisa de um texto para enviar.",
     "RM_TOO_LONG": "Um lembrete tem no máximo {max} caracteres; o seu tem {n}.",
     "RM_CREDENTIAL": "Esse texto parece uma senha ou uma chave ({labels}). Um lembrete é uma mensagem enviada ao seu celular, então não o guardei.",
-    "RM_WHY_LATE": "perdido: a ponte de mensagens só o verificou mais de 6 horas depois do horário marcado",
+    "RM_WHY_LATE": "perdido: não consegui enviar, e já se passaram mais de 6 horas do horário",
     "RM_WHY_SENDER_REMOVED": "não enviado: você não está mais na lista de pessoas deste projeto",
     "RM_WHY_NOT_PERMITTED": "não enviado: os lembretes estão desligados para você agora",
     "RM_WHY_OTHER": "não enviado",
