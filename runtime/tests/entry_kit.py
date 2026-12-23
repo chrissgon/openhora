@@ -444,6 +444,35 @@ def prestate_conversation1c_notice(w):
     w.b.say("me conta como foi a semana")      # validate: allow english-only -- a fictional free line in Portuguese: it is held and the notice sent
 
 
+# --- conversation-2 (issue #1071): the states in which no model reads a line, for a brake said in words, in this one block (the base corpus and golden use none of it) ------------------------------
+# Each is a messaging line of the owner on buttons: no key, the sender's limit of the minute spent, both limits spent (the day is asked first), and a project that is not readable (no entry in
+# force) with no question open and with one of the planning agent. The service being down is the pre-state `interpreter_outage`.
+CONV2_PRESTATES = ("conversation2_no_key", "conversation2_limit", "conversation2_both_limits", "conversation2_entry_off", "conversation2_entry_off_question")
+PRESTATES = (*PRESTATES, *CONV2_PRESTATES)
+
+
+def prestate_conversation2_no_key(w):
+    w.monkeypatch.setattr(interpreter_route, "has_key", lambda route_id, root=None: False)
+
+
+def prestate_conversation2_limit(w):
+    turn_gate._calls[f"telegram:{SENDER_ID[w.scenario['sender']]}"] = turn_gate.collections.deque([turn_gate.clock()] * turn_gate.RATE_MAX)
+
+
+def prestate_conversation2_both_limits(w):
+    prestate_conversation2_limit(w)
+    turn_gate._days[turn_gate._day(ops_core.context(w.path))] = turn_gate.DAY_MAX
+
+
+def prestate_conversation2_entry_off(w):
+    w.monkeypatch.setattr(ops_interpret.interpreter_enable, "active", lambda language, path=None: None)
+
+
+def prestate_conversation2_entry_off_question(w):
+    prestate_conversation2_entry_off(w)
+    prestate_router_question(w)
+
+
 def mask(text):
     return MASK.sub("#", text or "")
 

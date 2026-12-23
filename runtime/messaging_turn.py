@@ -666,10 +666,10 @@ def conversation_notice(bridge, turn) -> bool:
 
 
 def decide_without_slot(bridge, turn) -> bool:
-    # A11-2 (S41-11, SPEC-S41-11-BRAKE): a plain line of a sender whom the interpreter reads (or a brake form of any sender) is decided in a job that takes no model slot, so a brake said in words works while the planning agent answers.
+    # A11-2 (S41-11, SPEC-S41-11-BRAKE): a plain line of a sender whom the interpreter reads is decided in a job that takes no model slot, so a brake said in words works while the planning agent answers.
     # Only a line the decision hands back (with a route pass) goes on to `say-queue`, in a second job.
-    if turn.text.lstrip().startswith("/") or not turn.text.strip() or not (bridge.reads_words(turn.project, turn.chat) or bridge.brake_form(turn.text)):
-        return False      # a sender the interpreter does not read is decided only when the line is a brake form: its typed hint is answered at once (review C1-a)
+    if turn.text.lstrip().startswith("/") or not turn.text.strip() or not bridge.reads_words(turn.project, turn.chat):
+        return False      # a sender the interpreter does not read has one leg: `say-queue`
     bridge.decide(turn.project, turn.chat, turn.text)
     return True
 

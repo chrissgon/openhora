@@ -1833,12 +1833,6 @@ class Bridge(shell_kit.Jobs):
         except self.ops.OpsError:
             return False
 
-    def brake_form(self, text: str) -> bool:
-        """S41-11 (review C1-a): whether a plain line is a brake said in a closed form (`natural.match` reads it, read only: an operation of `operations.LINE_BRAKES`). A sender the interpreter does
-        not read is decided on such a line too, so that its brake gets the typed hint at once and is never queued behind the run it should stop."""
-        found = natural.match(text) if isinstance(text, str) else None
-        return found is not None and found["op"] in self.ops.operations.LINE_BRAKES
-
     def decide(self, project: dict, chat: str, text: str) -> None:
         """The first leg of a plain line of a sender whom the interpreter reads (A11-2, SPEC-S41-11-BRAKE): a job that takes no model slot, run behind the earlier lines of this chat (a plan or a draft
         changes in the order the lines came). Everything that takes the line answers from it; a line nothing takes comes back (`line` sees `to_agent`) and is queued for the agent's turn."""

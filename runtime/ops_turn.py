@@ -271,30 +271,11 @@ def ops_interpret_take_pass(project, sender, said, extras) -> bool:
     return ops_interpret.take_pass(project, sender, said, extras)
 
 
-def brake_hint(ctx: dict, said: str, sender, reads: bool = True):
-    """The sentence of the outage hint for a line that is a brake form, or None (SPEC-S41-11-BRAKE section 2): `natural.match` reads the line, read only and never executed, and says the operation;
-    only an operation of `operations.LINE_BRAKES` gets one. The typed command comes from `ops_natural.TYPED` with the one number the line writes (`<n>` when it writes none or several);
-    a brake with no typed form on a phone (`routine-pause`, `routine-cancel`) gets the sentence that says where it is done."""
-    found = natural.match(said)
-    if found is None or found["op"] not in operations.LINE_BRAKES:
-        return None
-    typed = ops_natural.TYPED.get(found["op"])
-    if typed is None:
-        return ops_natural.phone_sentence(ctx, found["op"])
-    number = turn_gate.the_number(said)
-    return phrases.text("IX_OUTAGE_BRAKE" if reads else "IX_TYPE_BRAKE", ctx["cfg"], command=typed[0].replace("{n}", str(number) if number is not None else "<n>"))      # L2: a sender the interpreter never reads is not told it "cannot read words right now"
-
-
 def route_pass_row(project, ctx, said, channel, sender, extras, state):
-    """The decide leg's last word (S41-11): the line reached the end of the table, so no row of code and no decision of the interpreter took it. With no model decision (the call failed, a limit,
-    the breaker, or no entry in force) a brake form is answered with the typed hint and never queued: the model is believed over the recogniser, so after a decision of `route` there is no hint.
-    Otherwise the line goes back to the bridge unrouted, with a route pass, to be queued for the planning agent's turn."""
+    """The decide leg's last word (S41-11): the line reached the end of the table, so no row of code and no decision of the interpreter took it. A private line that the interpreter did not take gets the
+    typed command; every other line goes back to the bridge unrouted, with a route pass, to be queued for the planning agent's turn."""
     if not extras.get("decide"):
         return None
-    if extras.get("no_decision") or not extras.get("deferred"):
-        hint = brake_hint(ctx, said, sender, reads=ops_say.reads_words(project, sender))
-        if hint is not None:
-            return _plain(hint)
     if not extras.get("deferred"):      # H1 (review of 2026-10-29): a holder of `interpret` whose entry is off says a reminder or a write in words: the typed command, slot-free, and nothing of the line is handed on
         typed = typed_sentence(ctx, said, sender)
         if typed is not None:
@@ -304,7 +285,7 @@ def route_pass_row(project, ctx, said, channel, sender, extras, state):
 
 
 def typed_sentence(ctx: dict, said: str, sender):
-    """The sentence of a sender whom the interpreter does not read and who says a reminder or a write in words (the decision of 2026-10-28, C1-c): the typed command, and nothing leaves the host: the line goes to no model. None for any other line."""
+    """The sentence of a project that is not readable for a line that says a reminder or a write in words (the decision of 2026-10-28, C1-c): the typed command, and nothing leaves the host: the line goes to no model. None for any other line."""
     kind = turn_gate.private_kind(said)
     if kind is None:
         return None
@@ -314,7 +295,7 @@ def typed_sentence(ctx: dict, said: str, sender):
 
 
 def typed_private_line(project, ctx, said, channel, sender, extras, state):
-    """C1-c (the maintainer, 2026-10-28): a reminder or a write said in words by a sender whom the interpreter does not read is answered with the typed command, and the line goes to no model:
+    """C1-c (the maintainer, 2026-10-28): a reminder or a write said in words in a project that is not readable is answered with the typed command, and the line goes to no model:
     it reaches the end of the order only here, so nothing of it is routed."""
     if extras.get("deferred"):
         return None

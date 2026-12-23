@@ -326,8 +326,8 @@ def take_pass(project: str, sender, said: str, extras: dict) -> bool:
 def _no_decision(ctx: dict, said: str, sender, extras: dict, state: str):
     """No decision, for the reason `state` (a state of `turn_gate.conversation_state`). NOT_READABLE (no entry in force, no time zone): a line that is not private, in a project whose tables
     detect private lines, goes to the planning agent as before, and any other gets the sentence. Every other state: the line reaches no model, the planning agent included, and the person
-    reads the sentence of the state; a brake form on the decide leg still goes on to its typed hint (runtime/ops_turn.py, the row `route-pass`)."""
-    extras["no_decision"] = True      # S41-11: the decide leg knows that no model decided: a brake form gets its typed hint (runtime/ops_turn.py, the row `route-pass`)
+    reads the sentence of the state."""
+    extras["no_decision"] = True      # no model decided: a refused try of this line carries no route pass (`ops_say._again`)
     if state == turn_gate.NOT_READABLE:
         if _tag(ctx["cfg"]) in ROUTE_LANGUAGES and not turn_gate.private_line(said):
             extras["interpreted"] = False
@@ -340,9 +340,6 @@ def _no_decision(ctx: dict, said: str, sender, extras: dict, state: str):
     if state in turn_gate.CLOSED:
         extras["closed"] = True
         return _said(phrases.text(turn_gate.SENTENCES[state], ctx["cfg"]), extras)
-    if extras.get("decide") and not turn_gate.private_line(said) and turn_table().brake_hint(ctx, said, sender) is not None:
-        extras["interpreted"] = False
-        return None
     return _said(phrases.text(turn_gate.SENTENCES[state], ctx["cfg"]), extras)
 
 

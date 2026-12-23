@@ -1,11 +1,11 @@
 """A11-2, made true (S41-11 PR 2a, SPEC-S41-11-BRAKE): a line in words of a sender whom the interpreter reads runs in two legs, so that a brake works while the planning agent answers.
 
 Leg 1 (decide) is a job that takes no model slot: every row of code and the interpreter run, a brake said in words gets its "Posso?" at once, and only a line the decision hands back goes on.
-Leg 2 (route) is today's `say_queue`: the slot, or the queue, with the route pass the decide leg issued, so that the interpreter is asked ONCE. With no model decision (the call failed, or no entry in
-force) a brake form gets the typed hint and is never queued.
+Leg 2 (route) is today's `say_queue`: the slot, or the queue, with the route pass the decide leg issued, so that the interpreter is asked ONCE. With no model decision no list of words reads a brake
+(2026-12-23): a brake in words gets the sentence of the state, as any line does, and in a project that is not readable it goes to the planning agent; a private line reaches neither.
 
-Over the real messaging bridge, the real operations layer and the stand-in model of test_commands_in_words.py (no network, no model). Every test has a twin that disables the mechanism and must fail:
-the decide row out of the table, the pass taken as missing, the hint check out. Every name is invented.
+Over the real messaging bridge, the real operations layer and the stand-in model of test_commands_in_words.py (no network, no model). Every test has a twin that disables the mechanism or plants the
+deleted one and must fail: the decide row out of the table, the pass taken as missing, the old typed hint planted back. Every name is invented.
 
 Run: uv run --with pytest==9.1.1 pytest runtime/tests/test_messaging_brake_leg.py
 """
@@ -17,8 +17,14 @@ import time
 
 import pytest
 
+import entry_kit as ek
 import standin_tree as st
-from test_commands_in_words import OWNER, docs, op, rig, with_senders, world  # noqa: F401  (the bridge, the real operations layer and the stand-in model)
+from closed_heads import closed_heads  # noqa: F401
+from test_calendar_write import world as calendar_world  # noqa: F401
+from test_commands_in_words import OWNER, PROFILES2, SENDERS2, docs, op, rig, with_senders, world  # noqa: F401  (the bridge, the real operations layer and the stand-in model)
+from test_ask import accept
+from test_conversation_reasons import put
+from test_file_read import drives  # noqa: F401
 from test_ops_natural import router_says
 
 ops = st.load("ops")
@@ -26,8 +32,9 @@ ops_core = st.load("ops_core")
 ops_interpret = st.load("ops_interpret")
 ops_turn = st.load("ops_turn")
 turn_order = st.load("turn_order")
+turn_gate = st.load("turn_gate")
 route_pass = st.load("route_pass")
-operations = st.load("operations")
+interpreter_route = st.load("interpreter_route")
 phrases = st.load("phrases")
 
 ROUTE = '{"v":1,"kind":"route"}'
@@ -143,32 +150,108 @@ def test_vacuity_a11_2_with_the_pass_never_taken_the_model_is_asked_twice(rig, m
     assert len(rig.asked) == 2, "without the pass the route leg asks again"
 
 
-# --- test 3: an outage gives the typed hint and never queues -------------------------------------------------------------------------------------
+# --- test 3: with no model decision no list reads a brake ------------------------------------------------------------------------------------------
 
 
-def test_a11_2_an_outage_brake_with_no_entry_in_force_gets_the_typed_hint_and_never_queues_and_makes_no_call(rig, monkeypatch):
-    monkeypatch.setattr(ops_interpret.interpreter_enable, "active", lambda tag: None)      # no entry in force: the interpreter is off, the sender still holds the group
+def old_hint(rig):
+    return f"typed hint: /stop-task 5 ({rig.language})"
+
+
+def plant_the_old_hint(rig, monkeypatch):
+    """The deleted mechanism planted back, in both places it had: a refused line's brake on the decide leg, and a brake no row took."""
+    real_refused, real_pass = ops_interpret._no_decision, ops_turn.ROWS["route-pass"]
+
+    def refused(ctx, said, sender, extras, state):
+        if extras.get("decide") and said == brake_line(rig) and state != turn_gate.NOT_READABLE:
+            return ops_interpret._said(old_hint(rig), extras)
+        return real_refused(ctx, said, sender, extras, state)
+
+    def route_pass_row(project, ctx, said, channel, sender, extras, state):
+        if extras.get("decide") and said in (brake_line(rig), brake_line(rig, 3)):
+            return ops_turn._plain(old_hint(rig))
+        return real_pass(project, ctx, said, channel, sender, extras, state)
+    monkeypatch.setattr(ops_interpret, "_no_decision", refused)
+    monkeypatch.setitem(ops_turn.ROWS, "route-pass", route_pass_row)
+
+
+def refused_brake_scenario(rig, monkeypatch, state, gate_states):
+    for one in gate_states:
+        put(one, monkeypatch, rig.project["path"], f"telegram:{OWNER}")
     let_go = hold_agent(rig)
     try:
-        started = time.monotonic()
         deliver(rig, brake_line(rig))
-        assert until(lambda: any("/stop-task 5" in text for text in rig.texts(OWNER))), "the typed hint, with the number the line writes"
-        assert time.monotonic() - started < 1.5
+        assert until(lambda: len(rig.texts(OWNER)) >= 1)
+        assert rig.texts(OWNER) == [phrases.text(turn_gate.SENTENCES[state], {"language": rig.language})], "exactly the sentence of the state"
         assert not rig.bridge.waiting and not rig.asked and not rig.plan_cards(OWNER), "no keep, no call, no question"
-        assert not set(rig.texts(OWNER)) & busy_sentences()
     finally:
         let_go()
 
 
-def test_a11_2_an_outage_brake_after_a_failed_call_gets_the_hint_but_a_decision_of_route_is_believed_over_the_recogniser(rig, monkeypatch):
-    monkeypatch.setattr(st.load("interpreter_route"), "complete", lambda route_id, system, user, **kw: rig.asked.append(user) or {"ok": False, "code": "E_NETWORK"})
+REFUSED = {"no-key": (turn_gate.NO_KEY, [turn_gate.NO_KEY]), "down": (turn_gate.DOWN, [turn_gate.DOWN]), "limit": (turn_gate.LIMIT, [turn_gate.LIMIT]),
+           "both-limits": (turn_gate.DAY, [turn_gate.LIMIT, turn_gate.DAY])}
+
+
+@pytest.fixture
+def fresh_gate():
+    turn_gate.forget_all()
+    yield
+    turn_gate.forget_all()
+
+
+@pytest.mark.parametrize("case", REFUSED)
+def test_a_brake_in_words_with_no_model_decision_gets_exactly_the_sentence_of_the_state(rig, fresh_gate, monkeypatch, case):
+    refused_brake_scenario(rig, monkeypatch, *REFUSED[case])
+
+
+@pytest.mark.parametrize("case", REFUSED)
+def test_vacuity_with_the_old_hint_planted_back_the_sentence_of_the_state_is_not_sent(rig, fresh_gate, monkeypatch, case):
+    plant_the_old_hint(rig, monkeypatch)
+    with pytest.raises(AssertionError):
+        refused_brake_scenario(rig, monkeypatch, *REFUSED[case])
+
+
+def failed_call_scenario(rig, monkeypatch):
+    monkeypatch.setattr(interpreter_route, "complete", lambda route_id, system, user, **kw: rig.asked.append(user) or {"ok": False, "code": "E_NETWORK"})
     let_go = hold_agent(rig)
     try:
         deliver(rig, brake_line(rig))
-        assert until(lambda: any("/stop-task 5" in text for text in rig.texts(OWNER))), "no model decided: the hint"
-        assert not rig.bridge.waiting
+        assert until(lambda: len(rig.texts(OWNER)) >= 1)
+        assert rig.texts(OWNER) == [phrases.text("IX_DOWN", {"language": rig.language})], "no model decided: the sentence of the state"
+        assert not rig.bridge.waiting and len(rig.asked) == 1 and not rig.plan_cards(OWNER)
     finally:
         let_go()
+
+
+def test_a11_2_a_brake_after_a_failed_call_gets_the_sentence_of_the_state_and_is_never_queued(rig, fresh_gate, monkeypatch):
+    failed_call_scenario(rig, monkeypatch)
+
+
+def test_vacuity_a11_2_with_the_old_hint_planted_back_the_failed_call_gets_a_command(rig, fresh_gate, monkeypatch):
+    plant_the_old_hint(rig, monkeypatch)
+    with pytest.raises(AssertionError):
+        failed_call_scenario(rig, monkeypatch)
+
+
+def not_readable_brake_scenario(rig, monkeypatch):
+    monkeypatch.setattr(ops_interpret.interpreter_enable, "active", lambda tag: None)      # no entry in force: the project is not readable, the sender still holds the group
+    router_says(rig.world, "Route: none (capability, pending)\nWhy: a plain question\nNext: nothing.\n")
+    let_go = hold_agent(rig)
+    try:
+        deliver(rig, brake_line(rig))
+        assert until(lambda: len(rig.bridge.waiting) == 1), "kept for the planning agent, as any plain line is"
+        assert not rig.asked and not rig.plan_cards(OWNER) and not any("/stop-task" in text for text in rig.texts(OWNER))
+    finally:
+        let_go()
+
+
+def test_a11_2_a_brake_in_a_project_that_is_not_readable_goes_to_the_planning_agent_like_any_line(rig, monkeypatch):
+    not_readable_brake_scenario(rig, monkeypatch)
+
+
+def test_vacuity_a11_2_with_the_old_hint_planted_back_the_brake_is_not_kept(rig, monkeypatch):
+    plant_the_old_hint(rig, monkeypatch)
+    with pytest.raises(AssertionError):
+        not_readable_brake_scenario(rig, monkeypatch)
 
 
 def test_a11_2_a_non_brake_line_in_the_same_outage_is_handed_back_and_queued(rig, monkeypatch):
@@ -183,19 +266,93 @@ def test_a11_2_a_non_brake_line_in_the_same_outage_is_handed_back_and_queued(rig
         let_go()
 
 
-def test_vacuity_a11_2_without_the_hint_check_the_outage_brake_is_kept_behind_the_agent(rig, monkeypatch):
-    monkeypatch.setattr(ops_interpret.interpreter_enable, "active", lambda tag: None)
-    monkeypatch.setattr(ops_turn, "brake_hint", lambda *args, **kwargs: None)
-    let_go = hold_agent(rig)
+# --- a private line: read where the project is readable, and by nobody else where it is not ----------------------------------------------------------
+
+PRIVATE = "remind me to call tomorrow at 9am"
+NOINT = "55119000000051"
+
+
+def private_line_in_a_readable_project(tmp_path, monkeypatch):
+    """A sender who holds `talk` and no `interpret`, over the bridge of the entry replay (the real rule of who is read)."""
+    monkeypatch.setitem(ek.PROFILES, "owner", [group for group in ek.PROFILES["owner"] if group != "interpret"])
+    w = ek.open_world({"id": "brake.private", "channel": "messaging", "platform": "buttons", "sender": "owner", "prestate": "none", "text": PRIVATE, "reply_to": None, "forwarded": False,
+                       "kind": "text", "action": None}, tmp_path, monkeypatch)
     try:
-        deliver(rig, brake_line(rig))
-        assert until(lambda: len(rig.bridge.waiting) == 1), "no hint: the brake waits in the queue"
-        assert not any("/stop-task" in text for text in rig.texts(OWNER))
+        w.b.say(PRIVATE)
+        ek.settle(w)
+        assert w.model.calls == 1 and any(PRIVATE in line for line in w.model.lines), "the model read the private line"
     finally:
-        let_go()
+        w.close()
 
 
-# --- test 4: the pass and the derived list ------------------------------------------------------------------------------------------------------------
+def test_a_private_line_of_a_sender_who_only_talks_reaches_the_model_in_a_readable_project(tmp_path, monkeypatch):
+    private_line_in_a_readable_project(tmp_path, monkeypatch)
+
+
+def test_vacuity_with_enabled_asking_for_interpret_again_the_private_line_reaches_no_model(tmp_path, monkeypatch):
+    real = ek.REAL_ENABLED
+    operations = st.load("operations")
+    monkeypatch.setattr(ek, "REAL_ENABLED", lambda ctx, channel, sender: operations.holds("interpret", "messaging", ctx["cfg"]["channels"], sender) and real(ctx, channel, sender))
+    with pytest.raises(AssertionError):
+        private_line_in_a_readable_project(tmp_path, monkeypatch)
+
+
+def private_line_in_a_project_that_is_not_readable(rig, monkeypatch, who):
+    """`who` is the owner (holds `interpret`: the decide leg) or a sender who only talks (the single leg of `say-queue`)."""
+    accept(rig.world["path"], policies={**PROFILES2, "noint": ["read", "talk"]}, messaging={"senders": {"telegram": [*SENDERS2["telegram"], {"id": NOINT, "policy": "noint"}]}},
+           **({} if rig.language == "en" else {"language": "pt-BR"}))
+    monkeypatch.setattr(ops_interpret.interpreter_enable, "active", lambda tag: None)
+    reached = []
+    real_route = st.load("ops_say")._say_route
+    monkeypatch.setattr(st.load("ops_say"), "_say_route", lambda *a, **k: reached.append(a[2]) or real_route(*a, **k))
+    router_says(rig.world, "Route: none (capability, pending)\nWhy: a plain question\nNext: nothing.\n")
+    deliver(rig, PRIVATE, who)
+    assert until(lambda: len(rig.texts(who)) >= 1 and not rig.bridge.exclusive, 10.0)
+    assert rig.texts(who) == [phrases.text("IX_TYPE_REMIND", {"language": rig.language}, command="/remind <time> <text>")]
+    assert not rig.asked and not reached and not rig.bridge.waiting, "no model, no planning agent"
+
+
+@pytest.mark.parametrize("who", [OWNER, NOINT], ids=["decide-leg", "route-leg"])
+def test_a_private_line_in_a_project_that_is_not_readable_reaches_no_model_and_no_planning_agent(rig, monkeypatch, who):
+    private_line_in_a_project_that_is_not_readable(rig, monkeypatch, who)
+
+
+@pytest.mark.parametrize("who", [OWNER, NOINT], ids=["decide-leg", "route-leg"])
+def test_vacuity_without_the_typed_sentence_the_private_line_reaches_the_planning_agent(rig, monkeypatch, who):
+    monkeypatch.setattr(ops_turn, "typed_sentence", lambda ctx, said, sender: None)
+    with pytest.raises(AssertionError):
+        private_line_in_a_project_that_is_not_readable(rig, monkeypatch, who)
+
+
+def brake_with_a_question_open(rig, monkeypatch):
+    """Not readable, a question of the planning agent open: a brake in words is taken as its answer, no task is stopped, and the typed command still stops one."""
+    monkeypatch.setattr(ops_interpret.interpreter_enable, "active", lambda tag: None)
+    stopped = []
+    monkeypatch.setattr(ops, "stop_task", lambda project, task_id, channel=None, sender=None: stopped.append(task_id) or {"task": task_id, "already": False})
+    router_says(rig.world, ek.ROUTER_TEMPLATE)
+    deliver(rig, ek.ROUTER_LINE)
+    assert until(lambda: len(rig.texts(OWNER)) >= 1 and not rig.bridge.exclusive, 10.0)
+    router_says(rig.world, "Route: none (capability, pending)\nWhy: a plain question\nNext: nothing.\n")
+    before = len(rig.texts(OWNER))
+    deliver(rig, brake_line(rig, 3))
+    assert until(lambda: len(rig.texts(OWNER)) > before and not rig.bridge.exclusive, 10.0)
+    taken = phrases.text("ANSWER_TAKEN", {"language": rig.language}, id=0).split("0")[0]
+    assert rig.texts(OWNER)[before].startswith(taken) and stopped == [], "taken as the answer to the question"
+    deliver(rig, "/stop-task 3")
+    assert until(lambda: stopped == [3])
+
+
+def test_a_brake_in_words_with_a_question_open_in_a_project_that_is_not_readable_is_taken_as_its_answer(rig, monkeypatch):
+    brake_with_a_question_open(rig, monkeypatch)
+
+
+def test_vacuity_with_the_old_hint_planted_back_the_brake_is_not_taken_as_the_answer(rig, monkeypatch):
+    plant_the_old_hint(rig, monkeypatch)
+    with pytest.raises(AssertionError):
+        brake_with_a_question_open(rig, monkeypatch)
+
+
+# --- test 4: the pass ------------------------------------------------------------------------------------------------------------------------------------
 
 
 def test_the_route_pass_holds_no_text_and_is_taken_once_by_the_line_the_sender_and_the_project_it_was_issued_for(monkeypatch):
@@ -223,13 +380,6 @@ def test_vacuity_a_pass_that_does_not_look_at_the_line_would_answer_for_any_line
     monkeypatch.setattr(route_pass, "digest", lambda line: "same")      # planted: every line has the same digest
     found = route_pass.issue("p1", "telegram:1", "stop task 5", "new")
     assert route_pass.take("p1", "telegram:1", "something else", found) == {"frame": "new"}, "planted: another line takes the pass, so the check of the real digest above is not vacuous"
-
-
-def test_the_line_brakes_are_derived_from_the_groups_and_stop_runs_is_none_of_them():
-    groups = operations.GROUPS
-    assert operations.LINE_BRAKES == tuple(op for g in ("brakes", "retry", "routine-brakes") for op in groups[g]["operations"])
-    assert set(operations.LINE_BRAKES) == {"cancel", "stop-task", "retry", "routine-pause", "routine-cancel"}      # this test's own list
-    assert "stop-runs" not in operations.LINE_BRAKES and all(name in {row["name"] for row in operations.OPERATIONS} for name in operations.LINE_BRAKES)
 
 
 # --- test 5: a sender who may not talk -----------------------------------------------------------------------------------------------------------
