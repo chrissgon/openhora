@@ -34,13 +34,14 @@ SPACES = ("\u00a0", "\u202f", "\u2007", "\u2003", "\u3000")
 FIVE = "e\u0301\u0302\u0303\u0304\u0305x"
 BAD = {"five marks": FIVE, "three marks after the accent composes": "a\u0301\u0323\u0330\u0331", "three marks that do not compose": "x\u0330\u0331\u0332", "enclosing marks": "a\u20dd\u20de\u20e3",
        "three signs on a thai letter": "\u0e01\u0e34\u0e49\u0e4c", "thai stack": "\u0e01\u0e47\u0e47\u0e47", "four signs on a khmer letter": "\u1780\u17cc\u17ba\u17cf\u17d0", "a burmese sign said three times": "\u1010\u102d\u102d\u102d",
-       "a burmese sign said twice among three": "\u1010\u102d\u102f\u102d", "three tibetan signs": "\u0f66\u0f92\u0fb2\u0f74", "five signs on a burmese letter": "\u1010\u102d\u102f\u1037\u1032\u103d", "burmese signs on a latin letter": "a\u102d\u102f\u1037",
+       "a burmese sign said twice among three": "\u1010\u102d\u102f\u102d", "khmer consonants under each other": "\u1780" + "\u17d2\u1780" * 3, "javanese consonants under each other": "\ua98f" + "\ua9c0\ua98f" * 2, "a khmer stack with signs before and after": "\u1780\u17c9\u17bb\u17d2\u1780\u17c6\u17d0",
+       "a long bengali chain": "\u0995" + "\u09cd\u0995" * 5, "three tibetan signs": "\u0f66\u0f92\u0fb2\u0f74", "five signs on a burmese letter": "\u1010\u102d\u102f\u1037\u1032\u103d", "burmese signs on a latin letter": "a\u102d\u102f\u1037",
        "two signs and three accents": "\u1010\u102d\u102f\u0301\u0302\u0303", "three accents on a burmese letter": "\u1010\u0301\u0302\u0303", "three signs and two accents": "\u1010\u102d\u102f\u1037\u0301\u0302",
        "three hebrew accents": "\u05d0\u0591\u0592\u0593", "signs after a spacing mark of another script": "a\u1031\u102d\u102f\u1037", "a mark at the start": "\u0301abc", "a mark after a space": "a \u0301b", "a mark after a no-break space": "a\u00a0\u0301b", "a spacing mark at the start": "\u093fabc",
        "only a selector": "\ufe0f", "a hangul filler": "\u3164", "a filler inside": "a\u3164b", "a blank braille pattern": "a\u2800b", "a grapheme joiner": "a\u034fb", "an ignored code point": "a\u2065b", "a null notehead": "\U0001d159 x"}
 GOOD = [NFC, "Vi\u1ec7t Nam", "\u2764\ufe0f dinner", "1\ufe0f\u20e3 first", "\u0915\u094d\u0937\u093f", "\u05e9\u05c1\u05b8\u05dc\u05d5\u05b9\u05dd", "\u0e19\u0e49\u0e33 \u0e17\u0e35\u0e48", "\u1000\u103c\u103d\u103e\u1031\u1037",
         "x\u0330\u0331", "\u1019\u103c\u102d\u102f\u1037", "\u1010\u102d\u102f\u1037", "\u101e\u102d\u102f\u1037", "\u101c\u103b\u103e\u102d\u102f\u1037", "\u091c\u093c\u0947\u0902", "\u0a38\u0a3c\u0a41\u0a71\u0a15", "\u1794\u17c9\u17bb\u17c6", "\u05e9\u05b7\u05bc\u05c1\u05d1\u05bc\u05b8\u05ea",
-        "\u0e01\u0e33\u0e25\u0e31\u0e07 \u0e19\u0e35\u0e49", "Nguy\u1ec5n Th\u1ecb", "\u6771\u4eac", "R$ 10,00 - caf\u00e9"]
+        "\u179f\u17d2\u178f\u17d2\u179a\u17b8", "\u1781\u17d2\u1789\u17bb\u17c6", "\ua98f\ua9c0\ua98f", "\u0915\u093e\u0930\u094d\u0924\u094d\u0938\u094d\u0928\u094d\u092f", "\u0932\u092b\u093c\u094d\u091c\u093c\u094b\u0902", "\u1021\u1004\u103a\u1039\u1002\u101c\u1014\u103a", "\u0e01\u0e33\u0e25\u0e31\u0e07 \u0e19\u0e35\u0e49", "Nguy\u1ec5n Th\u1ecb", "\u6771\u4eac", "R$ 10,00 - caf\u00e9"]
 
 
 def refused(call, *args, **kw) -> bool:
@@ -314,7 +315,7 @@ def reply_box(subject):
     clean = mailbox_document.clean_line(subject, 200)
     said = reply_draft(clean)
     said["subject"] = mailbox_document.reply_subject(clean)
-    said["reply"].update(mailbox_document.marks_note(subject))
+    said["reply"].update(mailbox_document.marks_note(subject, 200))
     return mailbox_document.document(task_id=7, account="google", address="pat@example.com", action="draft", zone="UTC", read_at="2026-10-18T09:00:00Z", dry_run_sha256=SHA, draft=said)
 
 
@@ -336,6 +337,21 @@ def test_a_card_says_that_marks_were_taken_out_of_a_subject_and_only_then(make, 
     if "draft" in odd or "subject" in odd:
         sent = odd["subject"] if "subject" in odd else (odd["draft"] or {}).get("subject")
         assert sent is None or sent == shown[-1], "what is shown is what is sent"
+
+
+def test_the_note_is_about_the_part_of_the_subject_that_is_shown():
+    note = lambda v: "marks_dropped" in box_list(v)["messages"][0]      # noqa: E731
+    assert not note("Plain subject " * 7 + "x\u0301\u0302\u0303\u0304"), "the marks were in the part cut off"
+    assert not note("Plain subject " * 7) and note("x\u0301\u0302\u0303\u0304" + " Plain subject" * 7) and note("\u3164") and note("\u0301")
+
+
+@pytest.mark.parametrize("make, key", [(reply_mail, "CARD_MAIL_REPLY_MARKS"), (reply_box, "CARD_BOX_REPLY_MARKS"), (box_list, "CARD_BOX_MARKS")])
+def test_the_note_is_as_private_as_the_subject_it_is_about(make, key):
+    assert key in phrases.private_hidden() and key not in phrases.private_hidden(("ask-mail",))
+
+
+def test_a_text_of_joiners_alone_shows_nothing():
+    assert card_line.service("\u200d \u200c", 9) == ""
 
 
 # --- the fields that take none of it ----------------------------------------------------------------------------------------------------------------------

@@ -539,6 +539,9 @@ def cmd_create(a) -> int:
             if status == 200 and form == name:
                 return already_there(described(as_object(answer, "driveItem get (name)")))
             if status == 200:
+                there = described(as_object(answer, "driveItem get (name)"))
+                if claim["state"] == "pending" and there["kind"] == "file" and there["size"] == count and content_matches(there, data) is not False:
+                    raise WriterError(f"a file named {name!r}, written with other accents, may be the earlier attempt's: the outcome is unknown", EXIT_UNKNOWN)
                 raise WriterError(taken)
             if status != 404:
                 raise failure(session, status, headers, answer, "driveItem get (name)")

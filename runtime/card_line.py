@@ -10,7 +10,7 @@ the card, the hash and the bytes sent hold the same text. A card that is stored 
 
   typed(text)          the person's own words in their normal form: NFC (an `e` and a combining accent become one letter), every Unicode space a plain space, a run of spaces one space
   typed_name(text)     the same for a file name, where a run of spaces stays as the person wrote it
-  problem(text)        whether a text the person typed is refused: marks that pile up on one letter (`stacked`), a mark on nothing (at the start or after a space), or a character that draws
+  problem(text)        whether a text the person typed is refused: marks or joined consonants that pile up on one letter (`stacked`), a mark on nothing (at the start or after a space), or a character that draws
                        nothing. It reads the normal form, so a text that is only not normalised is never a problem
   stacked(text)        the first of the three alone: what a stored text of a service is refused for at the write
   service(text, max)   another person's text, read from a service, for the card: never refused. The normal form, without the characters that draw nothing, the marks on nothing and the marks
@@ -34,12 +34,16 @@ MARKS_MAX = 2      # marks on one letter after NFC that are not signs of the let
 # scripts whose signs were drawn and measured not to cover the next line of a card; a script that is not here has the limit of two (Thai, Lao, Tibetan, Arabic and Lepcha signs pile up).
 SIGNS_MAX = {**dict.fromkeys(("MYANMAR", "HEBREW", "DEVANAGARI", "GURMUKHI", "BENGALI", "GUJARATI", "ORIYA", "TAMIL", "TELUGU", "KANNADA", "MALAYALAM", "SINHALA", "JAVANESE", "BALINESE",
                                 "SUNDANESE", "CHAM", "LIMBU", "THAANA", "TAI THAM"), 4), "KHMER": 3}
+# Consonants joined to one letter by a virama (combining class 9). Khmer and Javanese draw each one under the last, down over the next lines of a card, so they take as many as were measured
+# to stay clear of them; there the marks of the whole stack are counted together. The other scripts draw them beside or once below.
+JOINED_MAX = {"KHMER": 2, "JAVANESE": 1}
+JOINED_ELSEWHERE = 4
 # Letters, marks and symbols that draw nothing: the combining grapheme joiner, the Hangul fillers, the Khmer inherent vowels, the Mongolian selectors, the blank braille pattern, the musical null notehead
 BLANK = frozenset("\u034f\u115f\u1160\u17b4\u17b5\u180b\u180c\u180d\u180f\u2800\u3164\uffa0\U0001d159")
 
 JOINERS = "\u200c\u200d"      # the zero-width joiners, parts of an emoji and of Persian and Indic words, where a kind accepts them: neither a letter a mark can sit on nor the end of a run of marks
 
-REFUSED = "a letter with too many marks on it, a mark on no letter, or a character that shows nothing"      # what `problem` finds, as a reason says it
+REFUSED = "a letter with too many marks on it or letters under it, a mark on no letter, or a character that shows nothing"      # what `problem` finds, as a reason says it
 
 
 def draws_nothing(c: str) -> bool:
@@ -56,6 +60,9 @@ def _any_mark(c: str) -> bool:
     return unicodedata.category(c)[0] == "M"
 
 
+VIRAMA = 9      # the combining class of the sign that joins two consonants
+
+
 def _script(c: str) -> str:
     """The script of a letter or a sign, as its Unicode name starts with it (Python has no Script property): `MYANMAR`; two words for `TAI THAM` and `TAI LE`. "" for none."""
     words = unicodedata.name(c, "").split(" ")
@@ -63,20 +70,31 @@ def _script(c: str) -> str:
 
 
 def _own(mark: str, base: str) -> bool:
-    """Whether `mark` is a sign of the script of the letter `base`: category Mn, a combining class that is not above (230) or below (220), and the letter's script. A mark of the Inherited
+    """Whether `mark` is a sign of the script of the letter `base`: category Mn, a combining class that is not an accent's (200 and more: below 220, above 230 and
+    their neighbours), and the letter's script. A mark of the Inherited
     script (its name starts with COMBINING), an enclosing mark (Me) and a sign of another script are not, and any mark that fits no group is not."""
-    return unicodedata.category(mark) == "Mn" and unicodedata.combining(mark) not in (220, 230) and unicodedata.category(base)[0] == "L" and _script(mark) == _script(base)
+    return unicodedata.category(mark) == "Mn" and unicodedata.combining(mark) < 200 and unicodedata.category(base)[0] == "L" and _script(mark) == _script(base)
 
 
 class _Run:
-    """The marks on the letter being read. `takes(c)` counts `c` and says whether the letter still takes it; a mark it does not take is not counted."""
+    """The marks on the letter being read, and the consonants joined to it. `takes(c)` counts `c` and says whether the letter still takes it; what it does not take is not counted."""
 
     def __init__(self):
-        self.base, self.marks, self.others = " ", [], 0
+        self.base, self.marks, self.others, self.joined, self.virama = " ", [], 0, 0, False
 
     def takes(self, c: str) -> bool:
         if c in JOINERS:
             return True
+        after, self.virama = self.virama, unicodedata.combining(c) == VIRAMA
+        if after and unicodedata.category(c) == "Lo" and _script(c) == _script(self.base):
+            if self.joined >= JOINED_MAX.get(_script(c), JOINED_ELSEWHERE):
+                return False
+            self.joined += 1
+            if _script(c) in JOINED_MAX:
+                self.marks = [m for m in self.marks if unicodedata.combining(m) != VIRAMA]      # it joined the two letters and is not drawn
+                return True
+        elif not _any_mark(c):
+            self.joined = 0
         if not _mark(c):
             self.marks, self.others = [], 0
             self.base = self.base if _any_mark(c) else c      # after a spacing mark the letter is still the one before it
@@ -126,7 +144,10 @@ def _shown(text: str) -> str:
     for c in unicodedata.normalize("NFC", "".join(c for c in text if not draws_nothing(c))):
         if _any_mark(c) and next((o for o in reversed(out) if o not in JOINERS), " ") == " ":
             continue
-        if run.takes(c) and not (c == " " and (not out or out[-1] == " ")):
+        if not run.takes(c):
+            while not _any_mark(c) and unicodedata.combining(out[-1]) == VIRAMA:      # a consonant too many goes with the virama that joins it
+                out.pop()
+        elif not (c == " " and (not out or out[-1] == " ")):
             out.append(c)
     return unicodedata.normalize("NFC", "".join(out))
 
@@ -136,7 +157,8 @@ def service(text: str, maximum: int) -> str:
     while True:      # a character taken out can bring the marks around it together, so until nothing changes; each pass is shorter
         shown = _shown(text)
         if shown == text:
-            return text[:maximum].rstrip(" ")
+            text = text[:maximum].rstrip(" ")
+            return text if text.strip(" " + JOINERS) else ""
         text = shown
 
 

@@ -121,9 +121,12 @@ def _spaced(value) -> str:
     return " ".join(text.split())
 
 
-def marks_note(value) -> dict:
-    """{MARKS: True} when clean_line takes marks out of the text, else {}."""
-    return {MARKS: True} if card_line.dropped(_spaced(value)) else {}
+def marks_note(value, maximum: int) -> dict:
+    """{MARKS: True} when clean_line(value, maximum) takes marks out of the part it shows, else {}."""
+    plain = card_line.typed(_spaced(value))
+    whole = card_line.service(plain, len(plain) * 4 + 1)
+    same = whole == plain if len(whole) <= maximum else plain.startswith(whole[:maximum - 1])
+    return {} if same else {MARKS: True}
 
 
 def clean_line(value, maximum: int) -> str:
@@ -186,10 +189,11 @@ def message_item(account: str, n: int, ref: str, snapshot_at: str, live: dict) -
         raise _usage("the writer's answer about a message is not in its form")
     subject = clean_line(live.get("subject"), SUBJECT_SHOWN)
     sender = live.get("from_address") if isinstance(live.get("from_address"), str) else ""
+    note = marks_note(live.get("subject"), SUBJECT_SHOWN)
     if workcopy.scan(f"{subject}\n{sender}".encode("utf-8")):
-        subject, sender = "", ""
+        subject, sender, note = "", "", {}
     item = {"n": n, "ref": ref, "id": live["id"], "subject": subject, "sender": sender[:SENDER_SHOWN], "date": local_text(live.get("date")), "snapshot_at": snapshot_at,
-            "labels": None, "change_key": None, "folder_id": None, "is_read": None, "internet_id": None, **(marks_note(live.get("subject")) if subject else {})}
+            "labels": None, "change_key": None, "folder_id": None, "is_read": None, "internet_id": None, **note}
     if account == "google":
         labels = live.get("labels")
         if not isinstance(labels, list) or not all(isinstance(v, str) for v in labels):

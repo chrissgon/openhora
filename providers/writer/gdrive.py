@@ -497,13 +497,13 @@ def cmd_create(a) -> int:
             raise WriterError("the folder is not a folder of the account, or it is in the trash: nothing was written")
         listing = read_json(session, steps[1], "files.list")
         same = [described(f) for f in (listing.get("files") or []) if isinstance(f, dict) and str(f.get("name", "")).casefold() == name.casefold()]
+        for form in other_forms(name):      # a read more than the plan names, only for a name with accents: the same name stored decomposed is the same name to a reader
+            same += [described(f) for f in (read_json(session, name_step(folder, form), "files.list").get("files") or []) if isinstance(f, dict)]
         ours = [m for m in same if m["key"] == key]
         if ours:                                        # an earlier attempt of this very approval landed and its answer was lost
             out = result_of(ours[0], True, folder=folder)
             ledger.done(key, out)
             return emit(out)
-        for form in other_forms(name):      # a read more than the plan names, only for a name with accents: the same name stored decomposed is the same name to a reader
-            same = same or (read_json(session, name_step(folder, form), "files.list").get("files") or [])
         if same:
             raise WriterError(f"taken: a file named {name!r} is already in the folder: create never replaces a file, nothing was written")
         boundary = boundary_of(key, sha)

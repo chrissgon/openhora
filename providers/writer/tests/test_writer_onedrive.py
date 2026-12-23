@@ -688,3 +688,15 @@ def test_a_name_too_long_for_the_write_is_refused_before_anything_is_read(fake, 
         done = run(args, fake, home)
         assert done.returncode == 2 and "too long" in done.stderr
     assert fake.requests == []
+
+
+def test_a_retry_that_finds_its_own_bytes_under_the_decomposed_name_says_the_outcome_is_unknown(fake, home):
+    args = create_args(TEXT, home, name="Relat\u00f3rio.md")
+    fake.lose_answer = "PUT"
+    assert run(args, fake, home).returncode == 4
+    fake.lose_answer = None
+    for item in fake.items.values():
+        if item.get("name") == "Relat\u00f3rio.md":
+            item["name"] = "Relato\u0301rio.md"
+    done = run(args, fake, home)
+    assert done.returncode == 4 and "nothing was written" not in done.stderr, done.stderr

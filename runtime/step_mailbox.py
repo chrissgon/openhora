@@ -218,7 +218,7 @@ def _reply_of(account: str, entry: dict, live: dict, ref_subject: str) -> dict:
     reply_to = entry["reply_to_address"]
     return {"ref": entry["ref"], "id": entry["id"], "thread_id": thread if account == "google" else None, "message_id": message_id if account == "google" else None,
             "sender": sender, "reply_to": reply_to if reply_to and reply_to.lower() != sender.lower() else None, "subject": ref_subject,
-            "date": mailbox_document.local_text(live.get("date")), "snapshot_at": entry["snapshot_at"], **mailbox_document.marks_note(live.get("subject"))}
+            "date": mailbox_document.local_text(live.get("date")), "snapshot_at": entry["snapshot_at"], **mailbox_document.marks_note(live.get("subject"), send_document.SUBJECT_MAX)}
 
 
 def _prepare(ctx: steps.Context, state: dict) -> dict:

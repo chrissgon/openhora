@@ -1478,6 +1478,7 @@ CARD_PRIVATE += ("CARD_MAIL_TO", "CARD_MAIL_CC", "CARD_MAIL_BCC", "CARD_MAIL_SUB
 # W4a: the name of a file a sender sent (CARD_FILE_SAVE) is shown to that sender, who may approve the save, and to a reader of the person's own items, and to no one else: not to the MCP
 # mode, not to another messaging sender. (The name of a file the service holds now, CARD_FILE_NOW, is in CARD_PRIVATE above.)
 CARD_PRIVATE += ("CARD_TODO_NOW_TITLE",)      # CB-5: the title of a task as the service holds it now (a completion's card), shown by the group `tasks-read` (CARD_PRIVATE_GROUP_OF); the title of a task the person is adding is their own words and is not private
+CARD_PRIVATE += ("CARD_MAIL_REPLY_MARKS", "CARD_BOX_REPLY_MARKS", "CARD_BOX_MARKS")      # W-FRAME: they say something about a subject that is private, and point at its line
 CARD_PRIVATE_OWNER = ("CARD_FILE_SENT", "CARD_FILE_SAVE")
 CARD_PRIVATE_GROUP = "ask-mail"
 CARD_PRIVATE_GROUP_OF = {"CARD_TODO_NOW_TITLE": "tasks-read"}      # CB-5: a private key that names its own group; every other private key is gated by CARD_PRIVATE_GROUP
