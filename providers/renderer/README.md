@@ -261,11 +261,16 @@ report's closed schema and the memory sampler are in `tests/contract_kit.py`; th
 The engine answers `block-params` (the host-side checker of an added animation, from the same function of `_host.py`; `test_renderer_contract.py` keeps that true for every implementation of the class).
 
 Two kinds of leg. The functional legs F1-F3, F5-F7, F9-F12 and F15 run on short inputs, in CI's renderer job (`WB_RENDERER_DOCKER_TESTS=1`; three legs that run at once, CI-1b)
-and on the maintainer's machine. The machine legs `test_mac_*` (M1 the short case at 4 and 8 cores, M2 a real-size case of about 196 s and 37 kept ranges at 4 and 8
-cores, M4 the cutaway, M5 the clip cutaway) need 8 cores and run only with `WB_ENGINE_MAC_LEGS=1`, one after another; with `WB_ENGINE_REPORT=<a new file>` they write the
-report, `reports/engine-contract-<date>-<arch>.json`, checked by `contract_kit.check_report` (closed: hashes, numbers, closed words, a date; no path, no word of a
-transcript). A new report is schema 2 (the one engine: no HyperFrames image, version, stage, memory figure or gate); the two committed reports are schema 1 (retired
-engine, PF-b), frozen and never edited, and they still validate.
+and on a person's own machine. The long legs `test_long_*` (M1 the short case, M2 a real-size case of about 196 s and 37 kept ranges, M4 the cutaway, M5 the clip
+cutaway, M7 the looks) run only with `WB_ENGINE_LONG_LEGS=1`, one after another, on any machine whose Docker daemon has 4 CPUs or more; with `WB_ENGINE_REPORT=<a new
+file>` they write the report, `reports/engine-contract-<date>-<arch>.json`, checked by `contract_kit.check_report` (closed: hashes, numbers, closed words, a date; no
+path, no word of a transcript). A new report is schema 2 (the one engine: no HyperFrames image, version, stage, memory figure or gate); the two committed reports are
+schema 1 (retired engine, PF-b), frozen and never edited, and they still validate.
+
+The core counts the long legs compare follow the daemon: 4 and 8 with 8 CPUs or more, 2 and 4 from 4 to 7. M2 never runs at 2 (the real size could break a time limit
+there), so from 4 to 7 CPUs it runs once, at 4. What is given up there: 4 against 8 cores is not compared, and M2 proves the limits and the frames but not that the
+real size gives the same bytes on two core counts (its `same_sha256` in the report is null). "Same bytes whatever the cores" is still tested, on 2 against 4, by M1 and
+F3. The report's runs say which counts ran.
 
 The band: the synthetic recording carries its own frame number as 14 cells of 72 px (black or white, least significant bit on the left) at the
 top of the picture, above the cards, so F2 reads which source frame every output frame is. On the real-size legs the edit list keeps the real
@@ -637,7 +642,7 @@ and 8 against 4 took it from 366 s to 161 s, with the same bytes.
 
 CI paths: the `renderer` job builds the common image and runs the live tests (CI-1b: a matrix of three legs that run at once, each a disjoint group of the same live tests with its own builds; the `hyperframes` job and its five legs went with the engine, PF-b). A change to `shared/references/video-presets.json`, `shared/references/platforms/instagram.json` or `skills/mkt-social-copy/scripts/check_script.py` starts it too, since every render reads them.
 
-Live files and their variables: `WB_RENDERER_DOCKER_TESTS=1` (the image), `WB_ENGINE_MAC_LEGS=1` and `WB_ENGINE_REPORT=<new file>` (the machine legs of `test_engine_contract_live.py`).
+Live files and their variables: `WB_RENDERER_DOCKER_TESTS=1` (the image), `WB_ENGINE_LONG_LEGS=1` and `WB_ENGINE_REPORT=<new file>` (the long legs of `test_engine_contract_live.py`).
 
 `uv run --with pytest pytest providers/renderer/tests` (the whole suite takes about five minutes). Browser and ffmpeg tests
 skip with a reason where those are absent; the host side runs against a fake docker that executes `_inner.py` with a local Chromium.
