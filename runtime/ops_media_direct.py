@@ -12,8 +12,9 @@
 
 The maintainer's answers (the six STOPs of the package, 2026-12-14; docs/decisions/2026-12-14-vq-p8e-director-op.md): code writes the copies the run reads (STOP-1 C); the review's own checks run
 at the review and the renderer's full check at Continue (STOP-2); a button and a terminal line, no engine step (STOP-3); the intonation is always computed on this computer (STOP-4); a run is
-bounded at DIRECT_TIMEOUT seconds and DIRECT_MAX_COST_USD dollars and a press makes at most DIRECT_RUNS runs (STOP-5); no confirm step: the consent words are the standing yes, and the button says what
-is sent and to whom (STOP-6).
+bounded at DIRECT_TIMEOUT seconds and DIRECT_MAX_COST_USD dollars and a press makes at most DIRECT_RUNS runs (STOP-5); the consent words are the standing yes, the button says what is sent and to whom (STOP-6),
+and since API-B7 a press runs only with the sha256 of exactly what would be sent (`_pack`, `_sends`); in the terminal that is a second command (the maintainer's decision of 2026-12-23,
+which replaces STOP-6's "no confirm step" there).
 
 What code decides, in this order, before anything is read, copied or run (a closed code each, nothing written): the channel is the terminal or the page; `revise` and `revise_file` are not both given and
 are one clean paragraph; the video waits at the caption review; a revision has a record to revise; the project's consent holds `transcript` and `intonation` (`media_consent_missing`; `bind` asks again

@@ -6,13 +6,14 @@
 """The operations of a video's licensed pictures (package V9b-3a, decisions D9 to D12 of the V9b spec): `video-media-find`, `video-media-fetch-picks`,
 `video-media-sheet-file`, `video-media-approve` and `video-credits`. Previews first, the full file after the pick, use after the approval:
 
-  video_media_find(project, task, confirm=False, channel=None)      without `confirm`: the words and the sources that would be asked, nothing sent. With it: each licensed
+  video_media_find(project, task, confirm=False, hash=None)         without `confirm`: the words and the sources that would be asked, nothing sent. With it: each licensed
                                                                     source that serves a slot's kind is searched (the sources in parallel, each one request at a time), the
                                                                     candidates are merged per slot, a licence outside the tuple is dropped, the renderer's `asset-sheet` makes
                                                                     the preview sheet, and `set.json` is written. A second call starts over and voids the approval.
-  video_media_fetch_picks(project, task, channel=None)              every slot that has candidates and is still chosen as stock must have a pick (the `slot_asset` edit of the review; a slot with none, or no longer chosen, is left without a picture); each pick's full file is fetched (a
+  video_media_fetch_picks(project, task, hash=None)                 without the hash of what it shows it downloads nothing; with it, every slot that has candidates and is still chosen as stock must have a pick (the `slot_asset` edit of the review; a slot with none, or no longer chosen, is left without a picture); each pick's full file is fetched (a
                                                                     licensed one by its provider, from the item id; an open-web one into the quarantine by the web provider),
                                                                     the renderer normalises each to a PNG, and the previews and the unpicked files are deleted.
+  video_media_set(project, task)                                    what was found and fetched, read back from the stored set; nothing is searched or downloaded.
   video_media_sheet_file(project, task, file, channel=None)         one PNG the container made (`sheet-preview.png`, `sheet.png`, `asset-<sha12>.png`), for the page; never a
                                                                     preview, a full file or a file of the quarantine.
   video_media_approve(project, task, hash=None, channel=None)       without `hash`: the set document, its hash, its credits and the assets that need their own approval. With
