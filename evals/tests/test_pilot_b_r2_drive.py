@@ -505,11 +505,15 @@ def _workspace(folder):
     (folder / "docs" / "dangling").symlink_to("no-such-file")
     (folder / "docs" / "self").symlink_to(".")
     os.mkfifo(folder / "docs" / "pipe")
+    (folder / "docs" / "outside").symlink_to(Path(__file__).resolve())
+    (folder / "docs" / "locked").write_text("x\n", encoding="utf-8")
 
 
 @pytest.mark.parametrize("arm", ["B", "P"])
 def test_a_workspace_with_links_to_nothing_is_still_graded(pilot, monkeypatch, tmp_path, arm):
     make_task(tmp_path)
+    real_access = os.access            # the tests may run as root, who reads any file
+    monkeypatch.setattr(drive.os, "access", lambda p, mode: not str(p).endswith("locked") and real_access(p, mode))
     run = drive.ArmRun(arm, "T1", 1, 1, pilot["out"], stub=True)
     work = tmp_path / "work"
     _workspace(work)
@@ -522,6 +526,20 @@ def test_a_workspace_with_links_to_nothing_is_still_graded(pilot, monkeypatch, t
         run.finish_p()
     graded = Path(run.base) / "grade" / "cwd" / "docs"
     assert sorted(p.name for p in graded.iterdir()) == ["a.md", "good"] and (graded / "good").read_text() == "a\n"
+
+
+def test_b_counts_a_change_set_that_cannot_be_applied_for_grading(pilot, monkeypatch, tmp_path):
+    """The message is the runtime's own: changeset.apply on a file where the workspace holds a folder."""
+    make_task(tmp_path)
+    run = drive.ArmRun("B", "T1", 1, 1, pilot["out"], stub=True)
+    work = tmp_path / "work"
+    (work / "tests").mkdir(parents=True)
+    run.project = str(work)
+    monkeypatch.setattr(drive, "ops", types.SimpleNamespace())
+    monkeypatch.setattr(drive.changeset, "current", lambda dirs: {"dir": str(tmp_path), "files": [{"path": "tests", "executable": False}]})
+    with pytest.raises(drive.Done) as done:
+        run.grade_runtime([])
+    assert (done.value.outcome, done.value.cause) == ("incomplete", "node-failed")
 
 
 @pytest.mark.parametrize("written", ["folder", "file", "link"])

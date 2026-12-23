@@ -113,6 +113,7 @@ LAB_ERROR_PREFIXES = ("config:", "container:", "copy:", "docker:")   # how the r
 NO_CHANGE_REASON = effect_pull_request.refusal({"code": True}, None)      # asked of the runtime, never copied
 OWN_WORK_PREFIXES = ("dependencies: ", "the copy could not be built: ")   # runtime/ops_task_run.py; the machine could also be the cause
 UNCOMMITTED_REASON = "commit or stash the changes to tracked files first: a change set is made against a commit"
+NOT_APPLICABLE_SUFFIX = " is a link or a folder in the copy"            # runtime/changeset.py, apply
 BLOCKED_REVIEW = re.compile(r"pending decision \d+: its change set is blocked \(")   # runtime/ops_round.py, at a release
 PROCESS_PREFIXES = ("docs/workbench/", "hidden/")            # the runtime's own files and the hidden checks: never a deliverable
 INFRA_KINDS = ("adapter", "early_end", "refused", "auth", "stopped", "paused")
@@ -470,17 +471,22 @@ def run_hidden(cwd: str) -> bool:
     return done.get("returncode") == 0 and not done.get("timed_out")
 
 
-def uncopyable(folder: str, names: list) -> list:
-    """The names of a finished workspace's folder that shutil.copytree cannot copy: a link with no target, a link to a folder that
-    holds the link, and anything that is neither a file nor a folder. Every other name is copied as before."""
+def uncopyable(root: str, folder: str, names: list) -> list:
+    """The names of a folder of a finished workspace that are not copied to be graded: a link that leads nowhere, to a folder or out
+    of the workspace (root), a file or folder that cannot be read, and anything that is neither. A link to a file of the workspace
+    is copied as before."""
     out = []
+    inside_root = os.path.join(os.path.realpath(root), "")
     for name in names:
         path = os.path.join(folder, name)
-        if not (os.path.isfile(path) or os.path.isdir(path)):
+        if os.path.islink(path):
+            keep = os.path.isfile(path) and os.path.realpath(path).startswith(inside_root) and os.access(path, os.R_OK)
+        elif os.path.isdir(path):
+            keep = os.access(path, os.R_OK | os.X_OK)
+        else:
+            keep = os.path.isfile(path) and os.access(path, os.R_OK)
+        if not keep:
             out.append(name)
-        elif os.path.islink(path) and os.path.isdir(path):
-            if os.path.join(os.path.realpath(folder), "").startswith(os.path.join(os.path.realpath(path), "")):
-                out.append(name)
     return out
 
 
@@ -872,7 +878,7 @@ class ArmRun:
 
     def grade_runtime(self, tasks: list) -> None:
         cwd = os.path.join(self.base, "grade", "cwd")
-        shutil.copytree(self.project, cwd, ignore=lambda folder, names: uncopyable(folder, names) + [
+        shutil.copytree(self.project, cwd, ignore=lambda folder, names: uncopyable(self.project, folder, names) + [
             n for n in names if n == ".git" or (os.path.basename(folder) == "workbench" and n == "runtime.json")])
         runs = []
         for t in tasks:
@@ -881,7 +887,12 @@ class ArmRun:
         self.changeset_blocked = any((changeset.load(d) or {}).get("blocked") for d in run_dirs)
         current = changeset.current(run_dirs)
         if current is not None:
-            changeset.apply(current, cwd)
+            try:
+                changeset.apply(current, cwd)
+            except changeset.ChangesetError as e:
+                if not e.reason.endswith(NOT_APPLICABLE_SUFFIX):
+                    raise
+                raise Done("incomplete", "node-failed")       # the run put a file where it left a folder: its own work
         self.final_cwd = cwd
 
     # -- P (PILOT-SPEC 6.3)
@@ -997,7 +1008,7 @@ class ArmRun:
         def ignore(folder, names):
             rel = os.path.relpath(folder, source).replace(os.sep, "/")
             rel = "" if rel == "." else rel + "/"
-            return uncopyable(folder, names) + [n for n in names if n == ".git" or (rel + n) in skip]
+            return uncopyable(source, folder, names) + [n for n in names if n == ".git" or (rel + n) in skip]
 
         shutil.copytree(source, cwd, ignore=ignore)
 

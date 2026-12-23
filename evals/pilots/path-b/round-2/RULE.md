@@ -21,12 +21,12 @@ It writes no lab evidence, moves no band and releases nothing; its provenance ca
 
 The freeze commit is the last change to `round-2/compile.py` or `round-2/preset_fixes.json`. The hashes are those of `shasum -a 256` of the six files at the run's commit.
 
-Two of them changed after the freeze: `drive.py` and `report.py`. The second start (below) stopped on a gap of the driver: it did not expect the `acceptance` that proposes the backlog's tasks. The maintainer said yes on 2026-12-23 to fix the driver and to start all 54 runs again; that yes opens the freeze for this fix only. The fix is in section 7: the `acceptance` is left open, and a pull-request node with no change is a counted result. `report.py` lists the new kind of interruption. The same fix makes `drive.py` count and grade safely (section 7): infrastructure of the count and the grading, equal for both arms. `compile.py` and `preset_fixes.json` are still those of the freeze commit, and `arms.py` and `decide.py` are unchanged too.
+Two of them changed after the freeze: `drive.py` and `report.py`. The second start (below) stopped on a gap of the driver: it did not expect the `acceptance` that proposes the backlog's tasks. The maintainer said yes on 2026-12-23 to fix the driver and to start all 54 runs again; that yes opens the freeze for this fix only. What changed, all in section 7: the `acceptance` is left open and `report.py` lists this kind of interruption; a pull-request node with no change, a review with a blocked change set, three `internal` failures of a node and a change set that cannot be applied are counted results; a `docker:` failure is infrastructure; a failed node with no run folder is not counted; the grading copy leaves out what cannot be copied; and only the task's own hidden checks run. The last three are infrastructure of the count and the grading, equal for both arms. `compile.py` and `preset_fixes.json` are still those of the freeze commit, and `arms.py` and `decide.py` are unchanged too.
 
 - Freeze commit: `c7f720d6f8c96ae94d9c119d825fda3855bc9c85`
 - `evals/pilots/path-b/round-2/compile.py`: sha256 `6c44ff34eb1d1b22d9c71f592b6e2f14ba1cb02c82a993ef8936909a74b50627`
 - `evals/pilots/path-b/round-2/preset_fixes.json`: sha256 `d1a90418ba3b649fe26b1fbddf099bbc604e680b336332cb64d30d8ade22dc82`
-- `evals/pilots/path-b/drive.py`: sha256 `db1dbad6eb7c09dd91912380e62b0912f6f0f2f63c7bb231c4f597568f45d333`
+- `evals/pilots/path-b/drive.py`: sha256 `a0b890fc6e0068aacc45231849a48e293fe43120e4ca55f5969bd55a1b4c836e`
 - `evals/pilots/path-b/arms.py`: sha256 `5277a652861bb080f074c73dac57e8af5bb8ef1946a94bacfadbcd400d438365`
 - `evals/pilots/path-b/decide.py`: sha256 `03560eee8af04494807781353fa0cd6d7c6906fb8bc2c0f4aad064c253a32d4d`
 - `evals/pilots/path-b/report.py`: sha256 `8b624e389d5e2e1f3f19bb77ad315f8877332699d1f151f9ab4852bb2fcbe177`
@@ -211,11 +211,12 @@ A failure of the run's own work counts against the arm, a failure of the machine
 
 - A pull-request node refused because no node left a change: kind `internal`, reason exactly `there is no change to open a pull request for`. It is refused before any model call.
 - A review that cannot be released because its change set is blocked (a file the node wrote may not be committed).
+- A change set that cannot be applied to the copy to be graded, because the run put a file where the project has a folder: the runtime's reason ends with `is a link or a folder in the copy`. Met before a later node, the same case is a `copy:` failure, which is infrastructure.
 - Three `internal` failures that the run's own work can cause, and the machine too: `dependencies: ...`, `the copy could not be built: ...` and `commit or stash the changes to tracked files first: a change set is made against a commit`. The driver writes each reason to `node-failure.txt` in the run's folder. The report lists each such file with its arm, task, run and reason; if one exists, the supervisor states the decision with and without that run counted as a failure of the arm.
 
 **What is counted for a failed node.** A refused or failed node that left no run folder made no contained run, so nothing is counted for it, whatever the failure: no cost, no token count, no contained run, and nothing toward the 4.00 USD cap. With a run folder, everything is counted as for any contained run.
 
-**What a run leaves in its workspace** never stops the grading, in both arms. A link with no target, a link to a folder that holds the link and anything that is neither a file nor a folder are not copied to be graded; every other file is copied as before. A `hidden/` that a run made is removed before the task's hidden checks are copied in, so the checks that run are the task's own files only.
+**What a run leaves in its workspace** never stops the grading, in both arms. A link with no target, to a folder or out of the workspace, a file or folder that cannot be read and anything that is neither are not copied to be graded; every other file, and a link to a file of the workspace, is copied as before. A `hidden/` that a run made is removed before the task's hidden checks are copied in, so the checks that run are the task's own files only.
 
 **Infrastructure**, run again: the lab's kinds (first row of the table), and an `internal` failure that starts with `config:`, `container:`, `copy:` or `docker:`.
 
