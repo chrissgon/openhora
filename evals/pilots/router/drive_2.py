@@ -156,7 +156,7 @@ def _check_case(case: dict, path: str, stub: bool, blind: bool) -> None:
     kind = case.get("kind")
     if kind not in rule.COUNTS:
         raise Refusal(f"{where}: the kind {kind!r} is not one of the test")
-    if ("half" in case) != (kind == "question") or (kind == "question" and case["half"] not in rule.HALVES):
+    if (case.get("half") is not None) != (kind == "question") or (kind == "question" and case["half"] not in rule.HALVES):
         raise Refusal(f"{where}: a question, and only a question, has a half: general or judgement")
     if "needs_file" in case and not isinstance(case["needs_file"], bool):
         raise Refusal(f"{where}: needs_file is true or false")
@@ -230,7 +230,7 @@ def load_old(path: str, stub: bool) -> list:
 
 
 def facts(cases: list) -> dict:
-    return {c["id"]: dict({"kind": c["kind"]}, **({"half": c["half"]} if "half" in c else {})) for c in cases}
+    return {c["id"]: dict({"kind": c["kind"]}, **({"half": c["half"]} if c.get("half") else {})) for c in cases}
 
 
 # --- what is right ----------------------------------------------------------------------------------------------------

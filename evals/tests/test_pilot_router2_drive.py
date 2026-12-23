@@ -159,6 +159,13 @@ def test_a_used_case_keeps_its_direct_answer_in_development_only(tmp_path, monke
         fin2.load_new(path, False, True)
 
 
+def test_a_null_half_reads_as_none(tmp_path):
+    cases = kit.new_cases()
+    first_of(cases, "forward")["half"] = None
+    loaded = fin2.load_new(kit.write_cases(tmp_path, cases, "d.jsonl"), False, False)
+    assert "half" not in fin2.facts(loaded)[first_of(cases, "forward")["id"]]
+
+
 def test_needs_file_is_allowed_in_development(tmp_path):
     cases = kit.new_cases()
     cases[0]["needs_file"] = True
