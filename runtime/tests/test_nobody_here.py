@@ -46,6 +46,6 @@ def test_an_id_with_no_words_gives_the_sentence_without_a_work(ids):
 
 def test_the_ids_of_a_decision_and_whether_they_are_all_of_it():
     of = lambda payload: {"payload": payload}
-    assert nobody.ids(of({"missing": ["a"]})) == ["a"] and nobody.ids(of({"missing": [{"path": "x"}]})) == [] and nobody.ids({}) == []
-    assert nobody.alone(of({"missing": ["a"]})) and nobody.alone(of({"missing": ["a"], "endings": ["missing", "missing"]}))
-    assert not nobody.alone(of({"missing": ["a"], "endings": ["missing", "question"]})) and not nobody.alone(of({}))
+    assert nobody.ids(of({"nobody_here": ["a"]})) == ["a"] and nobody.ids(of({"nobody_here": [{"path": "x"}]})) == [] and nobody.ids({}) == []
+    assert nobody.alone(of({"nobody_here": ["a"]})) and nobody.alone(of({"nobody_here": ["a"], "endings": ["missing", "missing"]}))
+    assert not nobody.alone(of({"nobody_here": ["a"], "endings": ["missing", "question"]})) and not nobody.alone(of({}))

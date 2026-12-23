@@ -7,7 +7,7 @@
 lacks: ops_requests._nobody_here stores the ids in the decision's payload). The words are the phrase keys of
 runtime/phrases_parts/nobody-here.*.json: one `WORK_<ID>` for each flow and skill, so that no person reads an id.
 
-  ids(item)        the ids of a decision's payload["missing"], [] when it holds none
+  ids(item)        the ids of a decision's payload["nobody_here"], [] when it holds none
   alone(item)      whether that is the whole decision: ids, and no delivery of the request that was refused for another reason
   title(cfg)       the decision's title, in the project's language
   text(ids, cfg)   the sentence; the works of several ids joined with "; ", each once; no work named when one id has no phrase
@@ -25,7 +25,7 @@ import phrases  # noqa: E402  (the same folder)
 
 def ids(item: dict) -> list:
     payload = item.get("payload") if isinstance(item, dict) else None
-    found = payload.get("missing") if isinstance(payload, dict) else None
+    found = payload.get("nobody_here") if isinstance(payload, dict) else None
     return [i for i in found if isinstance(i, str)] if isinstance(found, list) else []
 
 

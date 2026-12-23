@@ -491,7 +491,7 @@ def test_work_nobody_does_is_a_decision_with_its_own_words(world, choice, langua
     payload = decision["payload"]
     assert out["ending"] == "unclassified" and out["kind"] == "question" and payload["ending"] == "unclassified"
     assert decision["title"] == nobody.title(cfg) and decision["body"] == nobody.text([choice], cfg)
-    assert payload["missing"] == [choice] and "endings" not in payload and payload["actions"] == ["choose-flow", "cancel"]
+    assert payload["nobody_here"] == [choice] and "missing" not in payload and "endings" not in payload and payload["actions"] == ["choose-flow", "cancel"]
     assert choice.removeprefix("flow-") in payload["why"] and "send it" not in json.dumps([decision["title"], decision["body"]])
     clean(decision["title"] + decision["body"])
     assert len(world["lab"].calls) == 1 and "tasks" not in payload
@@ -515,7 +515,7 @@ def test_a_route_refused_for_an_unknown_source_keeps_today_s_ending(world, monke
     monkeypatch.setattr(ops_sources, "known_ids", lambda ctx: known.pop() if known else [])
     out = route(world, said("demo-writes", sources=["survey-results"]))
     decision = item(world, out["pending_id"])
-    assert decision["title"] == phrases.en("TITLE_ROUTE_UNRECOGNISED") and "missing" not in decision["payload"]
+    assert decision["title"] == phrases.en("TITLE_ROUTE_UNRECOGNISED") and "nobody_here" not in decision["payload"]
 
 
 @pytest.mark.parametrize("channel, language", [("page", None), ("page", "pt-BR"), ("messaging", None), ("messaging", "pt-BR")])
@@ -547,9 +547,9 @@ def test_today_s_router_naming_a_skill_outside_the_pack_ends_as_today(world, val
     decision = item(world, out["pending_id"])
     assert decision["title"] == phrases.en("TITLE_ROUTE_UNRECOGNISED")
     assert decision["body"] == phrases.en("BODY_NOT_NAMED").format(request=out["request"])
-    assert not {"missing", "endings"} & set(decision["payload"]) and world["lab"].calls == []
+    assert not {"nobody_here", "endings"} & set(decision["payload"]) and world["lab"].calls == []
     two = item(world, ops.route(world["path"], request(world, TWO))["pending_id"])
-    assert two["title"] == "No delivery was routed" and not {"missing", "endings"} & set(two["payload"])
+    assert two["title"] == "No delivery was routed" and not {"nobody_here", "endings"} & set(two["payload"])
 
 
 @pytest.mark.parametrize("choice", [SKILL, FLOW_ID])
@@ -574,7 +574,7 @@ def test_several_that_nobody_does_are_one_decision_with_all_the_works(world, lan
     decision = item(world, out["pending_id"])
     payload = decision["payload"]
     assert decision["title"] == nobody.title(cfg) and decision["body"] == nobody.text([SKILL, FLOW_ID], cfg)
-    assert payload["missing"] == [SKILL, FLOW_ID] and payload["endings"] == ["missing", "missing"]
+    assert payload["nobody_here"] == [SKILL, FLOW_ID] and payload["endings"] == ["missing", "missing"]
     assert nobody.text([SKILL], cfg) in payload["raw"] and nobody.text([SKILL, FLOW_ID], cfg) in card_of(decision, cfg)
     assert nobody.title(cfg) in pending_view.line(decision, cfg)
 
@@ -598,7 +598,7 @@ def test_only_some_missing_say_the_sentence_and_then_today_s(world, language, ot
     decision = item(world, out["pending_id"])
     sentence, fixed = nobody.text([SKILL], cfg), phrases.text("BODY_NOT_NAMED", cfg, request=out["request"])
     assert decision["title"] == "No delivery was routed" and decision["body"] == f"{sentence}\n\n{fixed}"
-    assert decision["payload"]["missing"] == [SKILL] and decision["payload"]["endings"] == ["missing", word]
+    assert decision["payload"]["nobody_here"] == [SKILL] and decision["payload"]["endings"] == ["missing", word]
     card = card_of(decision, cfg)
     assert card.index(sentence) < card.index(phrases.text("PHONE_NOT_UNDERSTOOD", cfg))
     assert phrases.text("PEND_NOT_UNDERSTOOD_TITLE", cfg) in card

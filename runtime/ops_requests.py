@@ -292,11 +292,11 @@ def _sentence(ctx: dict, ids: list) -> str:
 
 def _nobody_here(ctx: dict, request: dict, ids: list, body: str, why, common: dict) -> dict:
     """The question of a request that asks for work nobody in the project does: the decision of `_not_recognised` with a title and a body
-    of its own, stored in the project's language, and the ids in payload["missing"]."""
+    of its own, stored in the project's language, and the ids in payload["nobody_here"]."""
     decision = _not_recognised(ctx["store"], request, body, why, common)
     with phrases.scope(None):
         title = nobody_here.title(ctx["cfg"])
-    return {**decision, "title": title, "body": _sentence(ctx, ids), "payload": {**decision["payload"], "missing": list(ids)}}
+    return {**decision, "title": title, "body": _sentence(ctx, ids), "payload": {**decision["payload"], "nobody_here": list(ids)}}
 
 
 def _not_recognised(store, request: dict, body: str, why, common: dict) -> dict:
@@ -317,9 +317,9 @@ def _route_deliveries(ctx: dict, request: dict, parts: dict) -> dict:
     "<preamble>\n\n<item>"; then one plan of every routed delivery, a delivery starting after an earlier one only when it reads what that one writes (plan.combine),
     opened with the last run. An item whose reply asks, names no valid route or cannot be planned goes to the plan's
     "unrouted" with the whole reply. When no item was routed, the last run opens one question with every reply. A delivery that asks
-    for work nobody in the project does is left out with the sentence of it as its reply; the plan names the ids in
-    payload["nobody_here"] (a plan's payload["missing"] is another thing: the inputs nothing writes, ops_waits), the question
-    in payload["missing"], with payload["endings"] (one word for each delivery: missing, question or unclassified) for the
+    for work nobody in the project does is left out with the sentence of it as its reply; the plan and the question name the
+    ids in payload["nobody_here"] (payload["missing"] is another thing: the inputs nothing writes, ops_waits), the question
+    with payload["endings"] (one word for each delivery: missing, question or unclassified) for the
     simple router."""
     store = ctx["store"]
     routed, runs, last, endings = [], [], None, []
@@ -379,7 +379,7 @@ def _route_deliveries(ctx: dict, request: dict, parts: dict) -> dict:
                 with phrases.scope(None):
                     fixed = phrases.text("BODY_NOT_NAMED", ctx["cfg"], request=request["id"])
                 decision["body"] = f"{_sentence(ctx, missing)}\n\n{fixed}"
-                decision["payload"]["missing"] = missing
+                decision["payload"]["nobody_here"] = missing
         kind = "question"
     done = core._stored(ctx, store.route_run_finish, out["run_id"], ending=ending, pending=decision, **call["finish"])
     out.update(status="ok", ending=ending, routed=kind == "plan", kind=kind, pending_id=done["pending_id"],
