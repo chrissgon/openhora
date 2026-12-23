@@ -101,4 +101,4 @@ def the_conversation_is_accepted(monkeypatch):
     monkeypatch.setattr(conversation, "accepted", lambda ctx, row: True)
     real = conversation.choice_off
     monkeypatch.setattr(conversation, "choice_off", lambda ctx, sender: "store" in ctx and real(ctx, sender))      # a hand-made context with no store has made no choice
-    monkeypatch.setattr(conversation, "items", lambda cfg, record, secret="": [])
+    monkeypatch.setattr(conversation, "items", lambda cfg, record, secret="", row=None: [])

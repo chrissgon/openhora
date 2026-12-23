@@ -124,10 +124,10 @@ def test_a_route_whose_retention_changed_has_no_sentence_so_nothing_is_accepted(
 
 
 def test_the_record_of_a_project_that_is_off_holds_no_route():
-    assert conversation.record_text({"conversation": "off"}, "s") == '{"v":1,"routes":[]}'
+    assert conversation.record_text({"conversation": "off"}, "s", None) == '{"v":1,"routes":[]}'
 
 
-@pytest.mark.parametrize("record", [None, "", "{", '{"v":2,"routes":["x"]}', '{"v":1,"routes":[1]}'])
+@pytest.mark.parametrize("record", [None, "", "{", '{"v":2,"routes":["x"]}', '{"v":1,"routes":[1]}', '{"v":1,"routes":"x"}', '{"v":1,"routes":{"x":1}}', '{"v":true,"routes":["x"]}'])
 def test_a_record_that_is_absent_or_not_readable_holds_nothing(record):
     assert conversation._held(record) == []
 
@@ -139,7 +139,7 @@ def test_the_widening_item_is_listed_until_the_record_holds_the_route(world):
     listed = conversation.items(cfg, "", secret)
     assert [item["group"].startswith(CONV) for item in listed] == [True]
     assert "DeepSeek" in listed[0]["means"]
-    assert conversation.items(cfg, conversation.record_text(cfg, secret), secret) == []
+    assert conversation.items(cfg, conversation.record_text(cfg, secret, conversation.shown_row(cfg)), secret) == []
     assert conversation.items({**cfg, "conversation": "off"}, "", secret) == []
     assert conversation.items({**cfg, "messaging": {"senders": {}}}, "", secret) == []
     shown = ops.config(w.path)
@@ -202,7 +202,20 @@ def test_a_sender_who_gains_a_group_by_the_default_of_the_channel_is_closed_unti
 def test_no_messaging_block_lists_nothing_and_writes_no_route(world):
     w = world()
     cfg = {**ctx(w)["cfg"], "messaging": None}
-    assert conversation.items(cfg, "", "s") == [] and conversation.record_text(cfg, "s") is None
+    assert conversation.items(cfg, "", "s") == [] and conversation.record_text(cfg, "s", conversation.shown_row(cfg)) is None
+
+
+def test_the_record_holds_the_terms_that_were_listed_though_the_route_changes_while_the_file_is_accepted(world, monkeypatch):
+    w = world()
+    forget_acceptance(w)
+    seen = ops.config(w.path)
+    first = conversation._route_in_use(ctx(w)["cfg"])
+    reads = []
+    monkeypatch.setattr(conversation, "_route_in_use", lambda cfg: reads.append(1) or (first if len(reads) == 1 else dict(first, upstream_model="other/model")))
+    ops.accept_config(w.path, seen["sha256"], widen=seen["widening_sha256"])
+    found = ctx(w)
+    secret = ops_config._digest_key(found)
+    assert conversation._held(found["store"].cursor_get(found["conn"], conversation.RECORD)) == [conversation.terms_digest(first, secret)]
 
 
 # --- closed: what a person meets ----------------------------------------------------------------------------------------------------------------------

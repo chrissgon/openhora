@@ -143,7 +143,7 @@ def _widening_refusal(cfg: dict, listed: list, digest) -> "core.OpsError":
                          + core._command("accept-config", cfg["project"], sha256=cfg["sha256"], widen=digest), 1)
 
 
-def _widening_of(ctx: dict, cfg: dict) -> list:
+def _widening_of(ctx: dict, cfg: dict, row=None) -> list:
     """The widenings of this configuration over the file the person accepted last (policy_widening): read from the store's two cursors."""
     got = lambda name: core._stored(ctx, ctx["store"].cursor_get, name)
     before = got(project_config.ACCEPTED) is not None
@@ -151,7 +151,7 @@ def _widening_of(ctx: dict, cfg: dict) -> list:
     wide = (policy_widening.widening(policy_widening.baseline(got(policy_widening.EFFECTIVE), got(policy_widening.LEGACY), before), policy_widening.snapshot(cfg), secret)
             + policy_widening.account_widening(got(policy_widening.ACCOUNTS), cfg, secret))      # FND: the accounts the platform may write to
     wide += policy_widening.fallback_widening(got(policy_widening.FALLBACKS), policy_widening.snapshot(cfg), secret, wide)      # S41-10: a fallback company not shown yet
-    return wide + conversation.items(cfg, got(conversation.RECORD), secret)      # 1b: the conversation on the messaging app
+    return wide + conversation.items(cfg, got(conversation.RECORD), secret, row)      # 1b: the conversation on the messaging app
 
 
 def accept_config(project: str, sha256: str, adopt_sources: bool = False, widen: str | None = None) -> dict:
@@ -174,7 +174,8 @@ def accept_config(project: str, sha256: str, adopt_sources: bool = False, widen:
             raise core.OpsError(f"the file's hash is {cfg['sha256']} and you typed {sha256}: nothing was accepted", 1)
         resolved = ops_google_folders.resolve(cfg)      # S11: a Google folder given as a path becomes its id here; the widening below and the record are made with the ids
         cfg = ops_google_folders.with_ids(cfg, resolved)
-        listed = _widening_of(ctx, cfg)
+        row = conversation.shown_row(cfg)      # 1b: read once, so that the record holds the terms that were listed
+        listed = _widening_of(ctx, cfg, row)
         refused = policy_widening.fallback_refusal(listed)      # S41-10: no consent to a company that is not named
         if refused:
             raise core.OpsError(refused, 1)
@@ -184,7 +185,7 @@ def accept_config(project: str, sha256: str, adopt_sources: bool = False, widen:
         ops_google_folders.keep(cfg, resolved)
         done = _record_acceptance(ctx, cfg, sha256, "person", adopt=adopt_sources, shown=True)
         # 1b: after the acceptance, because a new project has no key of the digests before it; only the person's acceptance writes this record
-        record = conversation.record_text(cfg, _digest_key(ctx, create=True))
+        record = conversation.record_text(cfg, _digest_key(ctx, create=True), row)
         if record is not None:
             core._stored(ctx, ctx["store"].cursor_set, conversation.RECORD, record)
     out = {"accepted": sha256, "previous": done["previous"], "path": cfg["path"], "checkpoints": done["checkpoints"], "widened": listed}

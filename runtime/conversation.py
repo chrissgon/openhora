@@ -11,8 +11,9 @@ The project's `runtime.json` key `conversation` ({"default": "on"|"off"}; absent
   sentences(row, cfg)         (company, kept): what the person is told of a route, or None when runtime/conversation_routes.json has no sentence for it or its `retention` text is not the one the
                               sentence was written from (the route's `retention` changed and nobody read the sentence again)
   accepted(ctx, row)          whether the record `config:conversation` of the project's store holds the terms of this route; any fault is False
+  shown_row(cfg)              the route whose sentences a person can be shown, or None
   items(cfg, record, secret)  the widening list's item of the conversation: [] when there is nothing to accept
-  record_text(cfg, secret)    what `accept-config` writes to the record, or None when it writes nothing (the record stays as it was)
+  record_text(cfg, secret, row)  what `accept-config` writes to the record, or None when it writes nothing (the record stays as it was)
   choice_off(ctx, sender)     whether this sender turned the conversation off; an unreadable store or a value that is not "on" is off
   choice_key(sender, secret)    the cursor of that choice, which `ops_conversation.conversation_command` writes
 
@@ -70,7 +71,7 @@ def _held(text) -> list:
     """The digests of the record's text; a record that is absent or not readable holds nothing."""
     try:
         data = json.loads(text)
-        if data["v"] == 1 and all(isinstance(route, str) for route in data["routes"]):
+        if type(data["v"]) is int and data["v"] == 1 and isinstance(data["routes"], list) and all(isinstance(route, str) for route in data["routes"]):
             return data["routes"]
     except (ValueError, KeyError, TypeError):
         pass
@@ -102,29 +103,33 @@ def _listed(cfg: dict) -> bool:
     return False
 
 
-def items(cfg: dict, record, secret: str = "") -> list:
-    """The item `messaging:conversation=<terms digest>` when the conversation is on, a sender is covered, the project is readable and the record does not hold the route in use."""
+def shown_row(cfg: dict):
+    """The route a person can be shown the sentences of: the route in use of a readable project with a covered sender and the conversation on, when it has a sentence; else None. `accept_config`
+    reads it once, so that what it records is what it listed."""
     if not project_on(cfg) or not _listed(cfg):
-        return []
+        return None
     row = _route_in_use(cfg)
+    return None if row is None or sentences(row, cfg) is None else row
+
+
+def items(cfg: dict, record, secret: str = "", row=None) -> list:
+    """The item `messaging:conversation=<terms digest>` when the conversation is on, a sender is covered, the project is readable and the record does not hold the route in use."""
+    row = row or shown_row(cfg)
     if row is None:
         return []
     said = sentences(row, cfg)
-    if said is None:
-        return []
     digest = terms_digest(row, secret)
     if digest in _held(record):
         return []
     return [{"place": "messaging", "channel": "messaging", "group": ITEM_PREFIX + digest, "means": phrases.text("CONV_WIDENING", cfg, company=said[0], kept=said[1])}]
 
 
-def record_text(cfg: dict, secret: str):
-    """The record after `accept-config`: no route when the project's setting is off (turning it on again is a widening again), the terms of the route in use when the person was shown them, and
+def record_text(cfg: dict, secret: str, row):
+    """The record after `accept-config`: no route when the project's setting is off (turning it on again is a widening again), the terms of `row` (what `shown_row` gave before the widening list was built), and
     None (the record stays) when the project is not readable, no sender is covered or the route has no sentence: nobody accepts what was not shown."""
     routes = []
     if project_on(cfg):
-        row = _route_in_use(cfg) if _listed(cfg) else None
-        if row is None or sentences(row, cfg) is None:
+        if row is None:
             return None
         routes = [terms_digest(row, secret)]
     return json.dumps({"v": 1, "routes": routes}, separators=(",", ":"))
