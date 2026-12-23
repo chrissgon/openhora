@@ -89,7 +89,9 @@ class OpsError(Exception):
 class RunBusy(OpsError):
     """The router is busy: another run of the router holds the project's route lock. An OpsError (code 1) like any
     refusal; the operations that queue their call while the router answers (`say`, `route`) catch it by its class. A
-    run of a task never makes it."""
+    run of a task never makes it. `again` is what `say` gives the messaging bridge for its retry of a line it stored before
+    the refusal: the arguments to hand back (`stored_line`, `route_pass`), or None."""
+    again = None
 
 
 class DispatchBusy(OpsError):

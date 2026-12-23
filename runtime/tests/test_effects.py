@@ -235,8 +235,9 @@ def test_a_payload_that_does_not_parse_or_disagrees_with_the_configuration_opens
 TAGS = "".join(chr(0xE0000 + ord(c)) for c in "approve")
 WALES = "\U0001f3f4" + "".join(chr(0xE0000 + ord(c)) for c in "gbwls") + "\U000e007f"
 UNSEEN = {"a direction control": "Carry \u202eevil", "a direction mark": "a\u200fb", "a tag run": "Carry" + TAGS, "a tag run after a flag": WALES + TAGS, "a C1 control": "a\u009bb",
-          "a C0 control": "a\x1b[8mb", "a lone carriage return": "a\rb", "a zero-width space": "pay\u200bment", "a run of selectors": "\U0001f600\U000e0148\U000e0159"}
-SEEN = "caf\u00e9 na\u00efve \u00e3o! \u2764\ufe0f\u200d\U0001f525 1\ufe0f\u20e3 " + WALES + " \U0001f468\u200d\U0001f469\u200d\U0001f467 \u0645\u06cc\u200c\u062e\u0648\u0627\u0647\u0645"
+          "a C0 control": "a\x1b[8mb", "a lone carriage return": "a\rb", "a zero-width space": "pay\u200bment", "a run of selectors": "\U0001f600\U000e0148\U000e0159",
+          "a Syriac mark": "Refund 100 \u070f 200 - 900", "an object with no object": "a\ufffcb", "a null notehead": "a\U0001d159b", "a blank braille pattern": "a\u2800b"}
+SEEN = "\u070f\u072c\u072b\u0725 \u2813\u2800\u280a \u0600\u0661 caf\u00e9 na\u00efve \u00e3o! \u2764\ufe0f\u200d\U0001f525 1\ufe0f\u20e3 " + WALES + " \U0001f468\u200d\U0001f469\u200d\U0001f467 \u0645\u06cc\u200c\u062e\u0648\u0627\u0647\u0645"
 
 
 def shown_gate(tree, title="T", body="B"):
@@ -287,11 +288,12 @@ def test_a_pull_request_with_accents_emoji_a_flag_a_keycap_and_a_persian_word_is
     assert item["kind"] == "effect" and (doc["title"], doc["body"].rstrip("\n")) == (SEEN, SEEN) and SEEN in item["body"]
 
 
-def test_a_pull_request_prepared_before_the_rule_keeps_its_hash_and_is_still_approved(tree, monkeypatch):
+@pytest.mark.parametrize("name", ["a tag run", "a Syriac mark"])
+def test_a_pull_request_prepared_before_the_rule_keeps_its_hash_and_is_still_approved(tree, monkeypatch, name):
     """The refusal is before the document is made. One that is stored and waits at the upgrade is read and executed as it was."""
     with monkeypatch.context() as before:
         before.setattr(effect_pull_request.hidden_text, "refused", lambda text: False)
-        case = gate_project(tree, gate=shown_gate(tree, UNSEEN["a tag run"], UNSEEN["a tag run"]))
+        case = gate_project(tree, gate=shown_gate(tree, UNSEEN[name], UNSEEN[name]))
     item = case["item"]
     assert item["kind"] == "effect" and hashlib.sha256(Path(item["payload"]["effect_file"]).read_bytes()).hexdigest() == item["payload_sha256"]
     done = ops.approve(case["path"], item["id"], sha256=item["payload_sha256"], channel="terminal")

@@ -581,8 +581,9 @@ def test_a_post_that_holds_a_credential_opens_no_effect_and_the_key_is_not_echoe
 TAGS = "".join(chr(0xE0000 + ord(c)) for c in "approve")
 SCOTLAND = "\U0001f3f4" + "".join(chr(0xE0000 + ord(c)) for c in "gbsct") + "\U000e007f"
 UNSEEN = {"a direction control": "pay \u202eevil", "a direction mark": "a\u200fb", "a tag run": "hello" + TAGS, "a tag run after a flag": SCOTLAND + TAGS, "a C1 control": "a\u009bb",
-          "a zero-width space": "pay\u200bment", "a run of selectors": "\U0001f600\U000e0148\U000e0159"}
-SEEN = ("caf\u00e9 na\u00efve \u00e3o! \u2764\ufe0f\u200d\U0001f525 1\ufe0f\u20e3 " + SCOTLAND + " \U0001f468\u200d\U0001f469\u200d\U0001f467 \u0645\u06cc\u200c\u062e\u0648\u0627\u0647\u0645")
+          "a zero-width space": "pay\u200bment", "a run of selectors": "\U0001f600\U000e0148\U000e0159",
+          "a Syriac mark": "Refund 100 \u070f 200 - 900", "an object with no object": "a\ufffcb", "a null notehead": "a\U0001d159b", "a blank braille pattern": "a\u2800b"}
+SEEN = ("caf\u00e9 na\u00efve \u00e3o! \u2764\ufe0f\u200d\U0001f525 1\ufe0f\u20e3 " + SCOTLAND + " \U0001f468\u200d\U0001f469\u200d\U0001f467 \u0645\u06cc\u200c\u062e\u0648\u0627\u0647\u0645 \u070f\u072c\u072b\u0725 \u2813\u2800\u280a \u0600\u0661")
 
 
 @pytest.mark.parametrize("where", ["text", "comment"])
@@ -620,9 +621,10 @@ def test_a_check_line_with_a_character_nobody_can_see_is_not_shown_on_the_card(w
     assert effect_doc(world, task)["checks"] is None and "\u202e" not in item["body"]
 
 
-def test_a_post_prepared_before_the_rule_keeps_its_hash_and_its_card_and_is_still_approved(world, monkeypatch):
+@pytest.mark.parametrize("name", ["a tag run", "a Syriac mark"])
+def test_a_post_prepared_before_the_rule_keeps_its_hash_and_its_card_and_is_still_approved(world, monkeypatch, name):
     """The refusal is where a document is made. One that is stored and waits at the upgrade is read, shown and executed as it was."""
-    (Path(world["path"]) / CONTENT).write_text(content_file(text=UNSEEN["a tag run"], image=None), encoding="utf-8")
+    (Path(world["path"]) / CONTENT).write_text(content_file(text=UNSEEN[name], image=None), encoding="utf-8")
     with monkeypatch.context() as before:
         before.setattr(publish_document.hidden_text, "refused", lambda text: False)
         task, item = opened(world)

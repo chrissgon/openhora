@@ -1,7 +1,8 @@
 """The time engine reads a long line in time that grows with the line, not with its square (runtime/natural_time.py, runtime/natural.py; issue #1070, decision 2026-12-23 inbound-text-cap-time-engine-linear).
 
 For every time phrase the engine used to read the whole line again (the word before it, the connector before it, a topic word before a weekday) or every other phrase (does one overlap it, does
-one touch it), and it built the reading of every day with every hour before it kept four. It now asks sorted lists built once. And `natural.understand` called itself once for each "next week".
+one touch it), and it built the reading of every day with every hour before it kept four. It now asks sorted lists built once. And `natural.understand` reads the line again for each "next week": it does so
+MAX_WEEKS times at most, and past that asks the day.
 
 What is proven here, each with its vacuity:
 
@@ -168,48 +169,115 @@ def test_a_day_that_cannot_be_computed_after_the_four_readings_is_not_reached():
         nt.parse("30 minutes before 2026-02-30 9am", NOW)
 
 
-# --- the weeks of a line (`natural.understand` takes each one out and reads the line that is left again)
-WEEKS = ["next week", "of next week", "Next Week", "semana que vem", "na proxima semana", "semana seguinte"]
+# --- the weeks of a line: `natural.understand` takes each one out and reads the line that is left again, at most MAX_WEEKS times (decision 2026-12-23 inbound-text-cap-week-phrases-bound)
+WEEKS = ["next week", "of next week", "Next Week", "next-week", "semana que vem", "na proxima semana", "semana seguinte"]
+MOST = natural.MAX_WEEKS
+MANY = {"a day beside each": "tomorrow at 9am " + "".join(f"next week friday {i} " for i in range(1, 31)),
+        "two phrases in turn": "tomorrow at 9am " + "next week semana que vem " * 15,
+        "in Portuguese": "ligar para Ana amanh\u00e3 as 9h " + "semana que vem sexta " * 30,
+        "formed on the way": "call Ana tomorrow at 9am " + "next " * 30 + "week " * 30,
+        "no day": "call Ana at 9am " + "next week " * 30,
+        "no day, in Portuguese": "ligar para Ana as 9h " + "na proxima semana " * 30,
+        "no day, formed on the way": "call Ana at 9am " + "next " * 30 + "week " * 30,
+        "formed where the hour was": "call Ana tomorrow " + "next week " * 30 + "next 9am week " * 30}
 
 
-def week_lines(seed, count):
+def asked(line):
+    return natural.understand(line, NOW)["ask"]
+
+
+@pytest.mark.parametrize("line", list(MANY.values()), ids=list(MANY))
+@pytest.mark.parametrize("said", ["friday at 9am", "sexta as 9h"])
+def test_past_the_bound_the_day_is_asked_once_and_the_answer_ends_it(line, said):
+    draft = asked(line)
+    assert (draft["need"], draft["readings"]) == ("weekday", [])
+    after = natural.complete(draft, said, NOW)["ask"]
+    assert after["need"] in ("confirm", "text")
+    assert [r["when"] for r in after["readings"]] == ["2026-10-30 09:00"]          # friday of next week
+
+
+@pytest.mark.parametrize("line", list(MANY.values()), ids=list(MANY))
+@pytest.mark.parametrize("said, day", [("monday", "2026-10-26"), ("segunda", "2026-10-26"), ("30/10", "2026-10-30")])
+def test_a_day_with_no_hour_is_the_only_day_left(line, said, day):
+    """The hour of an answer takes the days of the line out with the old hour; without one they would stand beside the day answered."""
+    after = natural.complete(asked(line), said, NOW)["ask"]
+    assert after["need"] in ("confirm", "text", "time")
+    assert {r["date"] for r in after["readings"]} <= {day}
+    assert after["readings"] or after["day"]["date"] == day
+
+
+@pytest.mark.parametrize("line", ["call Ana at 9am tomorrow, expires friday " + "next week " * 25, "ligar para Ana amanh\u00e3 as 9h, vence sexta " + "semana que vem " * 21])
+def test_a_deadline_does_not_take_the_place_of_the_day_answered(line):
+    assert [r["when"] for r in natural.complete(asked(line), "monday", NOW)["ask"]["readings"]] == ["2026-10-26 09:00"]
+
+
+@pytest.mark.parametrize("line, first", [("call Ana " + "next tomorrow week " * 25, []), ("call Ana next week " + "next later week " * 25, ["friday"])])
+def test_a_day_that_answers_the_hour_question_is_not_asked_again(line, first):
+    """The phrases form where the day of the line was."""
+    draft = asked(line)
+    for said in first:
+        draft = natural.complete(draft, said, NOW)["ask"]
+    assert draft["need"] == "time"
+    after = natural.complete(draft, "monday", NOW)["ask"]
+    assert (after["need"], after["day"]["date"]) == ("time", "2026-10-26")
+
+
+def test_the_bound_is_the_last_line_read():
+    for week in ("next week ", "semana que vem "):
+        assert asked("call Ana tomorrow at 9am " + week * MOST)["need"] == "confirm"
+        assert asked("call Ana tomorrow at 9am " + week * (MOST + 1))["need"] == "weekday"
+    assert asked("call Ana tomorrow at 9am " + "next " * MOST + "week " * MOST)["need"] == "confirm"
+    assert asked("call Ana tomorrow at 9am " + "next " * (MOST + 1) + "week " * (MOST + 1))["need"] == "weekday"
+    two = asked("tomorrow at 9am next week next week")
+    assert (two["need"], two["line"], [r["when"] for r in two["readings"]]) == ("text", "tomorrow at 9am", ["2026-10-23 09:00"])
+
+
+def test_a_line_with_no_day_keeps_its_words_up_to_the_bound():
+    assert asked("call Ana at 9am " + "next week " * MOST)["line"] == ("call Ana at 9am " + "next week " * (MOST - 1)).strip()
+    assert "week" not in asked("call Ana at 9am " + "next week " * (MOST + 1))["line"]
+
+
+def week_lines(seed, count, least, most):
     rng = random.Random(seed)
 
-    def some(most):
-        return " ".join(rng.choice(rng.choice((PHRASES, WORDS, WEEKS + ["next", "week", "semana"]))) for _ in range(rng.randint(0, most)))
+    def some(n):
+        return " ".join(rng.choice(rng.choice((PHRASES, WORDS, WEEKS + ["next", "week", "semana"]))) for _ in range(rng.randint(0, n)))
     for _ in range(count):
-        unit = rng.choice(WEEKS) + rng.choice([" ", ", ", f" {some(1)} ", f" {some(3)} "])
-        yield f"{some(2)} {rng.choice(['tomorrow at 9am', 'friday 9h', 'sexta as 9h', '10/12'])} {unit * rng.choice([2, 33, 36])}{some(3)}"
+        weeks = " ".join(f"{rng.choice(WEEKS)}{rng.choice(['', ',', ' ' + some(1), ' ' + some(2)])}" for _ in range(rng.randint(least, most)))
+        yield f"{some(2)} {rng.choice(['tomorrow at 9am', 'friday 9h', 'sexta as 9h', '10/12', ''])} {weeks} {some(3)}"
 
 
-def test_the_weeks_taken_out_together_leave_the_answer_of_one_at_a_time(monkeypatch):
-    said = list(week_lines(1070, 40))
-    together = []
-    taken = natural._Weeks.taken
-    monkeypatch.setattr(natural._Weeks, "taken", lambda *a: together.append(taken(*a)) or together[-1])
+def test_a_line_below_the_bound_reads_as_with_no_bound(monkeypatch):
+    said = list(week_lines(1070, 120, 1, 12))
     got = [natural.understand(line, NOW) for line in said]
-    assert sum(t is not None for t in together) >= 8          # the case is reached
-    assert {"confirm", "reading"} <= {a["ask"]["need"] for a in got}
-    monkeypatch.setattr(natural._Weeks, "taken", lambda *a: None)
+    assert {"confirm", "reading", "weekday", "recurring"} <= {a["ask"]["need"] for a in got}
+    monkeypatch.setattr(natural, "MAX_WEEKS", 10 ** 6)
     for line, answer in zip(said, got):
         assert natural.understand(line, NOW) == answer, line
+    monkeypatch.setattr(natural, "MAX_WEEKS", 2)          # vacuity: a bound these lines pass changes some
+    assert any(natural.understand(line, NOW) != answer for line, answer in zip(said, got))
 
 
-def test_a_table_with_a_long_phrase_keeps_more_copies_apart():
-    long = [{**TABLES[0], "recurrence_phrases": TABLES[0]["recurrence_phrases"] + [" ".join(["zip"] * 11)]}, TABLES[1]]
-    line = "tomorrow at 9am " + "next week zip " * 60
-    asked = natural.understand(line, NOW, languages=long)["ask"]
-    assert (asked["need"], asked["line"].count("next week")) == ("recurring", 49)          # the turn that left eleven in a row, as one at a time says
+def test_no_seeded_line_past_the_bound_is_read_or_asked_the_day_twice():
+    needs = set()
+    for line in week_lines(7, 60, MOST + 1, MOST + 15):
+        draft = asked(line)
+        needs.add(draft["need"])
+        assert draft["need"] in ("weekday", "recurring"), line
+        if draft["need"] == "weekday":
+            for said in ("friday at 3pm", "sexta"):
+                assert natural.complete(draft, said, NOW)["ask"]["need"] != "weekday", line
+    assert "weekday" in needs
 
 
-@pytest.mark.parametrize("unit", ["next week ", "semana que vem sexta "])
-def test_a_line_of_weeks_far_past_ten_thousand_characters_is_answered(unit, monkeypatch):
-    line = "call Ana tomorrow at 9am " + unit * (15000 // len(unit))
+@pytest.mark.parametrize("line", ["tomorrow at 9am " + "".join(f"next week friday {i} " for i in range(400)), "tomorrow at 9am " + "next week semana que vem " * 320,
+                                  "tomorrow at 9am " + "next " * 800 + "week " * 800], ids=["a day beside each", "two phrases in turn", "formed on the way"])
+def test_the_times_a_line_is_read_do_not_grow_with_its_weeks(line, monkeypatch):
     turns = []
     recurring = nt.recurring
     monkeypatch.setattr(nt, "recurring", lambda *a: turns.append(1) or recurring(*a))
-    assert natural.understand(line, NOW)["ask"]["need"] in ("confirm", "reading")          # it called itself once for each week: RecursionError
-    assert len(turns) < 4 * natural._Weeks(TABLES).same          # the times the line was read, whatever the number of weeks
+    assert asked(line)["need"] == "weekday"
+    assert len(turns) <= MOST + 1
 
 
 # --- the work, counted
