@@ -890,3 +890,123 @@ def test_a_one_shot_refused_twice_is_not_called_recurring(rig):
         rig.fire()
     rig.assert_refused(NOT_OBJECT + AGAIN)
     assert "kind" not in rig.s.job(rig.job_id)
+
+
+# --- 14: the lock is the one of the folder that is there ------------------------------------------
+
+
+@BOTH_KINDS
+def test_a_lock_taken_on_a_folder_moved_away_is_tried_again_on_the_new_one(rig, kind):
+    rig.start(kind)
+    lose(rig, "job over")
+    module, held = rig.module(), []
+    real = module.fcntl.flock
+
+    def flock(fd, how):
+        if not held:  # the file is open and not locked yet: schedule puts a new folder in its place
+            held.append(None)
+            held[0] = module.new_folder(rig.job_id)[0]
+        return real(fd, how)
+
+    rig.monkeypatch.setattr(module.fcntl, "flock", flock)
+    fd, _ = module.acquire_lock(rig.folder)
+    assert fd is None  # the new folder's lock is held; the archived file's own is no lock of this job
+    module.release_lock(held[0])
+    fd, _ = module.acquire_lock(rig.folder)
+    assert fd is not None
+    module.release_lock(fd)
+
+
+@pytest.mark.parametrize("verb", ["cancel", "schedule"])
+def test_a_folder_that_vanishes_under_the_lock_is_a_plain_error(rig, verb):
+    rig.start("one-shot")
+    lose(rig, "job over")
+    module = rig.module()
+    real = module.acquire_lock
+
+    def acquire(folder):
+        shutil.rmtree(folder, ignore_errors=True)
+        return real(folder)
+
+    rig.monkeypatch.setattr(module, "acquire_lock", acquire)
+    with pytest.raises(module.ProviderError, match="being scheduled"):
+        if verb == "schedule":
+            module.new_folder(rig.job_id)
+        else:
+            module.cmd_cancel(SimpleNamespace(id=rig.job_id, confirmed=True, dry_run=False))
+
+
+def test_an_edited_recurring_job_is_unloaded_under_the_lock(rig):
+    rig.start("recurring")
+    rig.edit(lambda d: d.update(cwd="/"))
+    module = rig.module()
+    real, free = module.unload, []
+
+    def unload(*args, **kwargs):
+        fd, _ = module.acquire_lock(rig.folder)
+        free.append(fd is not None)
+        return real(*args, **kwargs)
+
+    rig.monkeypatch.setattr(module, "unload", unload)
+    rig.fire(in_process=True)
+    rig.assert_refused(CHANGED)
+    assert free == [False]
+
+
+@BOTH_KINDS
+def test_schedule_unloads_what_is_left_and_checks_the_old_job_again(rig, kind):
+    rig.start(kind)
+    module = rig.module()
+    before = rig.path.read_bytes()
+    with pytest.raises(module.ProviderError, match="is scheduled; cancel it"):
+        module.new_folder(rig.job_id)
+    assert rig.path.read_bytes() == before and unit_file(rig.s.env, rig.job_id).exists()
+    lose(rig, "job over")
+    calls = rig.calls()
+    fd, moved = module.new_folder(rig.job_id)
+    module.release_lock(fd)
+    assert rig.s.unload_word in rig.calls()[len(calls):] and not unit_file(rig.s.env, rig.job_id).exists()
+    assert json.loads((Path(moved) / "job.json").read_text())["status"] == "failed"
+
+
+def test_schedule_keeps_the_history_of_a_job_whose_record_was_lost(rig):
+    rig.start("recurring")
+    (rig.folder / "runs.jsonl").write_text("{}\n")
+    lose(rig, "record lost")
+    module = rig.module()
+    fd, moved = module.new_folder(rig.job_id)
+    module.release_lock(fd)
+    assert (Path(moved) / "runs.jsonl").read_text() == "{}\n"
+
+
+def test_a_new_folder_that_cannot_take_its_place_leaves_nothing(rig):
+    rig.start("one-shot")
+    lose(rig, "job over")
+    module = rig.module()
+
+    def rename(_src, _dst):
+        raise OSError("Directory not empty")
+
+    rig.monkeypatch.setattr(module.os, "rename", rename)
+    with pytest.raises(module.ProviderError, match="could not create the folder"):
+        module.new_folder(rig.job_id)
+    assert not list(Path(rig.s.env["SCHEDULER_HOME"]).glob(".new-*"))
+
+
+def test_a_job_folder_that_cannot_be_opened_is_a_plain_error(rig):
+    rig.start("one-shot")
+    shutil.rmtree(rig.folder)
+    rig.folder.symlink_to(rig.folder)
+    rig.args[1] = str(rig.s.script)
+    rig.fire()
+    assert rig.last.returncode == 1 and "cannot be opened" in rig.last.stderr and "Traceback" not in rig.last.stderr
+
+
+def test_a_finished_recurring_job_whose_lock_is_held_gets_no_firing_line(rig):
+    rig.start("recurring")
+    lose(rig, "job over")
+    module = rig.module()
+    fd, _ = module.acquire_lock(rig.folder)
+    rig.fire()
+    module.release_lock(fd)
+    assert rig.last.returncode == 0 and not rig.firings() and not rig.s.marker.exists()

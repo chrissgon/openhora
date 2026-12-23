@@ -724,7 +724,7 @@ def new_folder(job_id: str) -> tuple[int, str | None]:
             unload(job_id)
             if existing:
                 replaced = archive_finished(job_id, existing)
-            elif kept_unusable(folder):  # left by a refusal that could not be written: what it kept is not deleted
+            elif kept_unusable(folder) or runs_path(folder).exists():  # it held a job: what it kept is not deleted
                 replaced = archive_finished(job_id, {})
             else:
                 shutil.rmtree(folder)  # left by an interrupted schedule; it never held a job record
@@ -1107,16 +1107,29 @@ def acquire_lock(folder: Path) -> tuple[int | None, str]:
 
     The flock is what excludes; the PID written in the file names the holder. The kernel
     releases the flock when its holder dies, so a PID left in a lock that can be taken
-    belongs to a runner that died mid-firing: the lock was stale.
+    belongs to a runner that died mid-firing: the lock was stale. schedule moves a finished job's
+    folder away while it holds the lock, so the file that was opened may no longer be the job's:
+    then the one that is there now is taken instead.
     """
-    fd = os.open(folder / "run.lock", os.O_RDWR | os.O_CREAT, 0o600)
-    os.fchmod(fd, 0o600)
-    try:
-        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    except OSError:
-        holder = os.read(fd, 64).decode("ascii", errors="replace").strip()
+    path = folder / "run.lock"
+    while True:
+        try:
+            fd = os.open(path, os.O_RDWR | os.O_CREAT, 0o600)
+        except FileNotFoundError:
+            raise ProviderError(f"job {folder.name!r} is being scheduled by another process; nothing was changed")
+        os.fchmod(fd, 0o600)
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            holder = os.read(fd, 64).decode("ascii", errors="replace").strip()
+            os.close(fd)
+            return None, holder
+        try:
+            if os.path.samestat(os.fstat(fd), os.stat(path)):
+                break
+        except FileNotFoundError:
+            pass
         os.close(fd)
-        return None, holder
     stale = os.read(fd, 64).decode("ascii", errors="replace").strip()
     os.ftruncate(fd, 0)
     os.lseek(fd, 0, os.SEEK_SET)
@@ -1128,11 +1141,11 @@ def lock_job(folder: Path, opened: int) -> tuple[int | None, str]:
     """acquire_lock for a firing, whose folder is still the one it opened at its start (`opened`). schedule moves a
     finished job's folder away and puts a new one in its place: a firing of the old job must not touch that one."""
     gone = ProviderError(f"job {folder.name!r} was scheduled again while this firing started; nothing to run", EXIT_USAGE)
+    fd, other = acquire_lock(folder)
     try:
-        fd, other = acquire_lock(folder)
         same = os.path.samestat(os.fstat(opened), os.stat(folder))
     except FileNotFoundError:
-        raise gone
+        same = False
     if not same:
         if fd is not None:
             release_lock(fd)
@@ -1317,19 +1330,20 @@ def run_recurring(job: dict, problem: str | None, launched: str | None, opened: 
             outcome = execute(job)
             record.update(ended_at=iso(now()), **outcome)
             record_firing(folder, record)
+        # Still under the lock: once it is free the id can be scheduled again, and unloading would hit the new job.
+        status = record["status"]
+        summary = record.get("reason") or f"exit {record.get('exit_code')}"
+        if status == "refused" or (status == "failed" and (previous or {}).get("status") != "failed"):
+            notify(f"openhora: {job['id']} {status}", summary)
+        if status != "done":
+            log(f"job {job['id']} firing: {status} ({summary})")
+        if status == "refused":
+            # A recurring job that no longer matches its approval must stop firing. Unloading
+            # stops this process's launchd job, so it is the last thing done.
+            unload(job["id"])
+        return EXIT_OK if status == "done" else EXIT_SERVICE
     finally:
         release_lock(fd)
-    status = record["status"]
-    summary = record.get("reason") or f"exit {record.get('exit_code')}"
-    if status == "refused" or (status == "failed" and (previous or {}).get("status") != "failed"):
-        notify(f"openhora: {job['id']} {status}", summary)
-    if status != "done":
-        log(f"job {job['id']} firing: {status} ({summary})")
-    if status == "refused":
-        # A recurring job that no longer matches its approval must stop firing. Unloading
-        # stops this process's launchd job, so it is the last thing done.
-        unload(job["id"])
-    return EXIT_OK if status == "done" else EXIT_SERVICE
 
 
 def cmd_run(args) -> int:
@@ -1338,6 +1352,8 @@ def cmd_run(args) -> int:
         opened = os.open(job_dir(job_id), os.O_RDONLY | os.O_DIRECTORY)
     except (FileNotFoundError, NotADirectoryError):  # there is no folder to record a refusal in
         raise ProviderError(f"no job with id {job_id!r}", EXIT_USAGE)
+    except OSError as exc:
+        raise ProviderError(f"the folder of job {job_id!r} cannot be opened: {exc}")
     try:
         return fire(job_id, args.approved, opened)
     finally:
