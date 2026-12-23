@@ -84,7 +84,6 @@ Work on the workbench itself that is not writing a skill: tooling, checks, rules
 
 - AT1: The live checks of the attachments (ATT-1 to ATT-4) (#892, `backlog: attachments`)
 - AT3: Follow-ups the maintainer deferred (#894, `backlog: attachments`)
-- AT5: The files of a forwarded e-mail are offered (#1026, `backlog: attachments`)
 - AT6: A photo sent in the chat becomes a post's image (hard limit) (#1058, `backlog: attachments`)
 - AT7: Hold kind "an image for a task": a screenshot read by one task's model, figures confirmed before they are recorded (hard limit) (#1059, `backlog: attachments`)
 

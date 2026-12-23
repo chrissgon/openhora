@@ -1083,3 +1083,29 @@ def test_the_private_card_a_holder_of_ask_mail_reads_is_not_kept_in_the_conversa
     messages = ops.conversation(world["path"], channel="mcp")["messages"]
     assert [m["text"] for m in messages if m["role"] == "assistant"] == [neutral, neutral]
     assert not any(TO in m["text"] or SUBJECT in m["text"] for m in messages)
+
+
+def with_old_words(world, started):
+    """The stored body as an update of the words leaves it: it no longer equals today's lines, while the card's lines are the same. The added line marks the stored text."""
+    ctx = ops_core.context(world["path"])
+    body = ctx["store"].pending_get(ctx["conn"], started["pending"])["body"] + "\nA line in yesterday's words."
+    ctx["conn"].execute("UPDATE pending_decisions SET body = ? WHERE id = ?", (body, started["pending"]))
+    ctx["conn"].commit()
+
+
+def test_a_reply_card_whose_stored_words_are_not_todays_is_hidden_whole_from_a_sender_without_ask_mail(world):
+    accept(world["path"], {"messaging": ["read", "mail-send", "approve-effect-send-own"]})
+    started = reply(world)
+    with_old_words(world, started)
+    full = ops.pending(world["path"], started["pending"])
+    groups = list(ops.config(world["path"])["channels"]["messaging"])
+    other = cards.build("office", full, CAPS, {"messaging": groups}, "text", None, operations=operations, sender=SENDER)
+    text = other["message"]["text"]
+    for hidden in ("ana@clinic.example", "Appointment confirmed", "See you on Monday", "yesterday's words"):
+        assert hidden not in text, hidden
+    pk.assert_said(text, "CARD_HIDDEN_NOTE_WHOLE", CFG)
+    assert other["approvable"] is False and not any(pk.said(a["label"], "EFFECT_LABEL", CFG) for a in other["message"]["actions"])
+    holder = cards.build("office", full, CAPS, {"messaging": [*groups, "ask-mail"]}, "text", None, operations=operations, sender=SENDER)
+    for shown in ("ana@clinic.example", "Appointment confirmed", "yesterday's words"):
+        assert shown in holder["message"]["text"], shown
+    assert holder["approvable"] is True, "a reader of the mail gets the stored text as it is"

@@ -11,6 +11,6 @@ The word "snapshot" stays in the documents and in the code, where it names what 
 
 **Still open.** `runtime/item_refs.py` writes its reasons in English, outside the phrase tables.
 
-**At the update.** A text stored in English before the update, and found in the table by its exact English sentence, is shown in English to a person whose language is Portuguese. It affects only what is open when the new version starts.
+**At the update.** A text stored in English before the update, and found in the table by its exact English sentence, is shown in English to a person whose language is Portuguese. A card of an effect open at the update no longer equals today's lines: who may read all of it gets the stored English text, and who may not gets no line of it and no approval (`2026-12-23-card-text-mismatch-hides.md`). It affects only what is open when the new version starts.
 
 **Golden rows.** The row `command.take.03` of `runtime/tests/entry_golden.jsonl` was recorded again for this decision. Only the words sent and stored differ; no operation, kind, card or count changed.

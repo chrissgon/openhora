@@ -162,7 +162,44 @@ def test_sections_are_numbered_as_rfc_3501_says_and_an_attached_message_is_not_d
     assert attached["type"] == "message" and attached["disposition"] == "attachment" and attached["children"] == []
     assert provider.attached(root) is True and provider.attached(tree(TEXT)) is False
     assert provider.attached(tree(b'("message" "global" NIL NIL NIL NIL 5 NIL NIL NIL NIL)')) is True
-    assert [f["name"] for f, _ in provider.structure_files(root)] == ["a.pdf", "a.pdf"]
+    assert [(f["name"], n["section"]) for f, n in provider.structure_files(root)] == [("a.pdf", "1.2"), ("a.pdf", "3"), ("a.pdf", "2.1")]
+
+
+def message_of(body, subtype=b"rfc822"):
+    return b'("message" "' + subtype + b'" NIL NIL NIL "7bit" 50 (NIL NIL NIL NIL NIL NIL NIL NIL NIL NIL) ' + body + b" 3)"
+
+
+def sections_of(structure):
+    return [(f["part"], n["section"]) for f, n in provider.structure_files(tree(structure))]
+
+
+def test_the_sections_of_the_files_of_an_attached_message_are_those_of_rfc_3501():
+    both = b"(" + TEXT + PDF + b' "mixed")'
+    assert sections_of(b"(" + TEXT + message_of(PDF) + b' "mixed")') == [(1, "2.1")]
+    assert sections_of(b"(" + message_of(both, b"global") + PDF + b' "mixed")') == [(1, "2"), (2, "1.2")]
+    assert sections_of(b"((" + TEXT + message_of(both) + b' "mixed") ' + TEXT + b' "mixed")') == [(1, "1.2.2")]
+    assert sections_of(message_of(both)) == [(1, "1.2")] and sections_of(message_of(PDF)) == [(1, "1.1")]
+    assert sections_of(message_of(b"(" + both + PDF + b' "mixed")')) == [(1, "1.1.2"), (2, "1.2")]
+    assert sections_of(message_of(message_of(PDF))) == [], "one level only"
+
+
+def test_an_attached_message_with_an_odd_body_gives_no_files_and_the_outer_ones_stay():
+    for bad in (b'("text")', b"NIL", b"()", b'(("text") "mixed")', b'("application" "pdf" NIL NIL NIL "7bit" x)'):
+        assert sections_of(b"(" + PDF + message_of(bad) + message_of(PDF) + b' "mixed")') == [(1, "1"), (2, "3.1")], bad
+    short = b'("message" "rfc822" NIL NIL NIL "7bit" 50 (NIL NIL) )'
+    assert sections_of(b"(" + PDF + short + b' "mixed")') == [(1, "1")]
+
+
+def test_many_attached_messages_are_walked_in_time_and_share_the_limits():
+    started = time.monotonic()
+    root = tree(b"(" + message_of(b"(" + TEXT * 3 + b' "mixed")') * 600 + PDF + b' "mixed")')
+    assert provider.structure_files(root) == []
+    assert provider.structure_files(tree(b"(" + message_of(PDF) * 1500 + b' "mixed")')) == [], "the outer parts are spent first"
+    found = provider.structure_files(tree(b"(" + message_of(PDF) * 150 + b' "mixed")'))
+    assert [f["part"] for f, _ in found] == list(range(1, 11)) and time.monotonic() - started < 2
+    deep = message_of(b"(" + TEXT * 100 + PDF + b' "mixed")')
+    assert sections_of(b"(" + TEXT * 90 + deep + b' "mixed")') == [(1, "91.101")]
+    assert sections_of(b"(" + TEXT * 100 + deep + b' "mixed")') == []
 
 
 def test_missing_extension_data_means_no_disposition_and_a_missing_encoding_is_7bit():
@@ -292,18 +329,22 @@ def random_part(rng, depth, counter):
 def library_sections(msg):
     found = {}
 
-    def visit(part, section):
-        found[id(part)] = section or ("" if part.get_content_maintype() == "multipart" else "1")
-        if part.get_content_maintype() == "multipart":
+    def visit(part, section, within=""):
+        multipart = part.get_content_maintype() == "multipart"
+        found[id(part)] = section if multipart else f"{within}.1" if within else section or "1"
+        if multipart:
             for n, child in enumerate(part.iter_parts(), 1):
                 visit(child, f"{section}.{n}" if section else str(n))
+        elif part.get_content_type() == "message/rfc822":
+            inner, here = part.get_payload()[0], found[id(part)]
+            visit(inner, here, "" if inner.get_content_maintype() == "multipart" else here)
     visit(msg, "")
     return found
 
 
 def test_300_random_trees_give_the_same_text_parts_files_numbers_and_names_as_the_standard_library():
     rng = random.Random(1025)
-    seen_files = seen_text = 0
+    seen_files = seen_text = seen_inner = 0
     for case in range(300):
         lines, _ = random_part(rng, 0, [0])
         raw = ("MIME-Version: 1.0\r\n" + "\r\n".join(lines) + "\r\n").encode("utf-8")
@@ -320,8 +361,10 @@ def test_300_random_trees_give_the_same_text_parts_files_numbers_and_names_as_th
         ours = [(f["part"], f["name"], f["type"], p["section"]) for f, p in provider.structure_files(root)]
         assert ours == theirs, (case, raw)
         seen_files += len(ours)
+        inside = {sections[id(p)] for a in msg.walk() if a.get_content_type() == "message/rfc822" for p in a.get_payload()[0].walk()}
+        seen_inner += sum(1 for f in ours if f[3] in inside)
         assert provider.attached(root) == any(p.get_content_type() == "message/rfc822" for p in msg.walk()), case
-    assert seen_files > 100 and seen_text > 100, "the trees hold what the test is about"
+    assert seen_files > 100 and seen_text > 100 and seen_inner > 20, "the trees hold what the test is about"
 
 
 def test_seeded_mutations_of_real_answers_only_ever_give_odd_or_a_result():

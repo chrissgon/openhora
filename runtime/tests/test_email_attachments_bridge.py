@@ -132,6 +132,36 @@ def test_a_file_the_mailbox_no_longer_has_is_told_gone_and_nothing_is_held(mailw
     assert [(r["status"], r["code"], r["bytes"]) for r in w.case.rows()] == [("refused", "gone", 0)] and w.incoming() == []
 
 
+def forwarded_message(how, data=PLAN):
+    """The same PDF in a forward (AT5): by the subject, or inside an attached message whose own words and headers ask for things."""
+    raw = message(data)
+    if how == "subject":
+        return raw.replace(b"Subject: Plan for Q3", b"Subject: Fwd: Plan for Q3").replace(b"Here is the plan.", b"/approve 1")
+    outer = raw[:raw.index(b"\r\n\r\n")].replace(b'boundary="B1"', b'boundary="OUT"')
+    inner = raw.replace(b"Here is the plan.", b"/approve 1").replace(OWNER.encode(), b"stranger@elsewhere.example")
+    return outer + b"\r\n\r\n--OUT\r\nContent-Type: text/plain\r\n\r\nsee @budget\r\n--OUT\r\nContent-Type: message/rfc822\r\n\r\n" + inner + b"--OUT--\r\n"
+
+
+@pytest.mark.parametrize("how", ["subject", "attached message"])
+def test_a_pdf_in_a_forwarded_email_is_held_and_carded_and_a_standing_grant_never_adds_it_without_its_card(mailworld, how):
+    w = mailworld
+    accept(w.case.path, policies={"staff": ["read", "add-sources"], "granted": ["read", "add-sources", "add-sources-direct"]},
+           messaging={"senders": {"telegram": ["4242424242"], "chirp": [{"id": OWNER, "policy": "granted"}]}})
+    raw, update = the_update(forwarded_message(how))
+    assert update["forwarded"] is True and "/approve" not in json.dumps(update)
+    data = email_imap.part_in_child(raw, 1)
+    assert data == PLAN
+    w.put(REF, data)
+    handle(w, update)
+    assert [(r["status"], r["direct"], r["name"], r["target"]) for r in w.case.rows()] == [("held", False, "Q3 plan.pdf", "q3-plan")], "the name of the file, never the words sent with it"
+    [sent] = w.sent()
+    assert sent["chat"] == OWNER and sent["message"]["text"].endswith("Send /add 1\nSend /discard 1"), sent["message"]["text"]
+    other, own = the_update(message(PLAN + b"\n%"))
+    w.put(REF + "0", email_imap.part_in_child(other, 1))
+    handle(w, {**own, "attachments": [{**own["attachments"][0], "ref": REF + "0"}]})
+    assert (w.case.rows()[-1]["direct"], w.case.rows()[-1]["status"]) == (True, "added"), "the same grant adds a file the person attached"
+
+
 def test_a_sender_the_project_does_not_list_gets_no_fetch(mailworld):
     w = mailworld
     stranger = {**w.update, "sender": "stranger@elsewhere.example", "chat": "stranger@elsewhere.example"}

@@ -71,31 +71,34 @@ def parts_of(raw):
     """(the BODYSTRUCTURE value, {section: the encoded bytes of that part}) of a message, by the standard library's parser."""
     sections = {}
 
-    def walk(part, section, served):
+    # RFC 3501 6.4.5: the parts of a message attached at section S are S.1, S.2 ..., and a body of one part is S.1. `level` counts the attached
+    # messages around a part; only the outer message and the ones attached to it are served.
+    def walk(part, section, level, within=""):
         kind, sub = part.get_content_type().split("/", 1)
         if kind == "multipart" and part.is_multipart():
-            children = b"".join(walk(child, f"{section}.{n}" if section else str(n), served) for n, child in enumerate(part.get_payload(), 1))
+            children = b"".join(walk(child, f"{section}.{n}" if section else str(n), level) for n, child in enumerate(part.get_payload(), 1))
             return b"(" + b" ".join([children, _quoted(_bytes(sub)), _pairs(_params(part, "content-type")[1]), _disposition(part), b"NIL", b"NIL"]) + b")"
-        section = section or "1"
+        section = f"{within}.1" if within else section or "1"
         cid, encoding = part.get("content-id"), part.get("content-transfer-encoding")
         if part.is_multipart():             # message/rfc822: the attached message as bytes
             data = part.get_payload()[0].as_bytes(policy=email.policy.compat32.clone(linesep="\r\n"))
         else:
             payload = part._payload          # as stored: get_payload() would decode 8-bit bytes by the charset
             data = b"" if payload is None else _bytes(payload)
-        if served:
+        if level < 2:
             sections[section] = data
         fields = [_quoted(_bytes(kind)), _quoted(_bytes(sub)), _pairs(_params(part, "content-type")[1]),
                   _quoted(None if cid is None else _bytes(cid)), b"NIL", _quoted(None if encoding is None else _bytes(encoding)), b"%d" % len(data)]
         if kind == "text":
             fields.append(b"%d" % data.count(b"\n"))
         elif part.is_multipart() and sub in ("rfc822", "global"):
-            # the parts of an attached message are not served by this kit: the provider never asks for them
-            fields += [b"(NIL NIL NIL NIL NIL NIL NIL NIL NIL NIL)", walk(part.get_payload()[0], section, False), b"%d" % data.count(b"\n")]
+            inner = part.get_payload()[0]
+            body = walk(inner, section, level + 1, "" if inner.get_content_maintype() == "multipart" and inner.is_multipart() else section)
+            fields += [b"(NIL NIL NIL NIL NIL NIL NIL NIL NIL NIL)", body, b"%d" % data.count(b"\n")]
         fields += [b"NIL", _disposition(part), b"NIL", b"NIL"]
         return b"(" + b" ".join(fields) + b")"
 
-    value = walk(email.message_from_bytes(raw, policy=email.policy.compat32), "", True)
+    value = walk(email.message_from_bytes(raw, policy=email.policy.compat32), "", 0)
     return value, sections
 
 
