@@ -695,3 +695,41 @@ def test_the_command_refuses(monkeypatch, tmp_path, capsys):
     assert drive.main(["--out", str(tmp_path / "o"), "--stage", "1", "--tasks", "S1", "--stub"]) == 2
     err = capsys.readouterr().err
     assert TOKEN in err and "--tasks-dir" in err and "CLAUDE_EVAL_ARGS" in err
+
+
+# ---- the chain: the driver's lines, stage 1, stage 2 and the report ------------------------------------------------------
+
+def test_the_lines_of_the_driver_go_through_the_rules_and_the_report(pilot, capsys, tmp_path):
+    decide = _load("pilot_b_r3_decide_chain", ROUND3 / "decide.py")
+    report = _load("pilot_b_r3_report_chain", ROUND3 / "report.py")
+    practice, real = ("S1", "S2", "S3"), ("L1", "L2", "L3", "L4", "L5", "L6")
+    for task_id in practice + real:
+        folder = make_task(pilot.tasks, task_id)
+        key = json.loads((folder / "key.json").read_text())
+        for check, kind in zip(key["checks"], ("carried", "constraint", "untouched")):
+            check["kind"] = kind
+        (folder / "key.json").write_text(json.dumps(key), encoding="utf-8")
+    results = Path(pilot.out, "runs.jsonl")
+
+    def run(stage, arms_, tasks, runs):
+        args = args_for(pilot, stage=stage)
+        drive.check_meta(pilot.out, args)
+        args.resume = True
+        jobs = drive.plan_jobs(pilot.out, stage, arms_, list(tasks), drive.parse_runs(runs))
+        assert drive.drive(args, jobs, child=in_process(pilot)) == 0
+        return [json.loads(x) for x in results.read_text().splitlines()]
+
+    first = decide.stage1(run(1, list(parts.ARMS), practice, "1"), runs_of={"*": 1}, stub=True)
+    assert first["arms"][0] == "P+" and first["arms"][-1] == "B+", first["sentences"]
+    lines = run(2, first["arms"] + ["S"], real, "1-2")
+    for line in lines:                                       # the stub completes all: P+ is made to fail, to have verdicts
+        if line["stage"] == 2 and line["arm"] == "P+":
+            line.update(outcome="incomplete", critical={"passed": 0, "total": 2})
+    results.write_text("".join(json.dumps(x) + "\n" for x in lines), encoding="utf-8")
+    second = decide.stage2(lines, first["arms"], stub=True)
+    assert set(second["arms"]) == {first["other"], "B+"} and not second["enough"]
+    capsys.readouterr()
+    for stage in ("1", "2"):
+        argv = ["--results", str(results), "--tasks", str(pilot.tasks), "--stage", stage, "--other", first["other"]]
+        assert report.main(argv) == 0, capsys.readouterr().err
+        assert f"stage {stage}" in capsys.readouterr().out
