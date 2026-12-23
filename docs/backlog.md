@@ -35,6 +35,7 @@ Work on the workbench itself that is not writing a skill: tooling, checks, rules
 - SCHEDULER-RECORD-TRACEBACK: A scheduled job with an unreadable record ends in a recorded refusal (#1272, `backlog: tooling`)
 - EVAL-RESUME-SKILL-CHANGED: The runner does not suggest --resume when the skill folder changed during the event (#1274, `backlog: tooling`)
 - FLAKY-RESEARCH-ACK: The research brake test does not depend on the acknowledgement winning a race (#1278, `backlog: tooling`)
+- Lab: a run stopped at the token budget has no score; the DeepSeek baseline of core-orchestrator case 16 cannot enter (#1109, `backlog: tooling`)
 
 ## Agent runtime
 
@@ -64,6 +65,7 @@ Work on the workbench itself that is not writing a skill: tooling, checks, rules
 - AC12: Peer review and the autonomous work mode (#1001, `backlog: runtime`)
 - CODE-RULES-AUDIT: List the code forms that still read a person's free wording, and keep or move each one (#1071, `backlog: runtime`)
 - INTERPRETER-NON-LLM: Measure a decision model and small local models as readers of a person's free line (#1280, `backlog: runtime`)
+- TC1: A request in the team channel starts work without always waiting for a plan approval (#1032, `backlog: runtime`)
 
 ## Website
 
