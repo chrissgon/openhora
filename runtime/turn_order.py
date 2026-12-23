@@ -76,7 +76,8 @@ ORDER = _rows("bridge", (
     ("conversation-closed", "With the conversation closed to this sender (off, or not accepted by the owner), a line that is no command and no exact answer gets the one sentence of the state and reaches no model (1b)."),
     ("delete-refusal-before-queue", "A request to delete a file is answered at once, before any queue, run or model, when the sender may talk and may not move a file to the trash (S14b)."),
     ("closed-form-without-slot", "A decision said in a closed form (approve, reject, release, answer, go-ahead: the maintainer keeps these closed readings, 2026-10-28) is answered by code and started without a model slot, as the typed /reject is (S20, S41-11)."),
-    ("decide-without-slot", "A plain line of a sender who holds `interpret` is decided in a job that takes no model slot: every row of code and the interpreter run, a brake said in words is answered at once, and only a line handed back with a route pass goes on (A11-2, 2026-10-28)."),
+    ("conversation-notice", "A free line of a sender who has not had the notice of this project, that code does not answer by itself, is held and the notice sent first; a line received after the delivery drops the one that waited and goes on (1c)."),
+    ("decide-without-slot", "A plain line of a sender whom the interpreter reads is decided in a job that takes no model slot: every row of code and the interpreter run, a brake said in words is answered at once, and only a line handed back with a route pass goes on (A11-2, 2026-10-28)."),
     ("say-queue", "The line goes to the planning agent: started, or kept in the queue of the project (BQ-1), or handed back by `decide-without-slot` with its route pass. This row always takes the line."),
 )) + _rows("ops", (
     # before the line is stored: the OK of a plan runs out of the dispatch of the turn (`ops_turn.confirmed`)
@@ -108,6 +109,7 @@ ORDER = _rows("bridge", (
 # runtime/messaging_turn.py (`KINDS`): `applies` reads the line and the turn, and `take` does the call. The first kind whose `applies` is true and whose `take` took the line ends the frame; a
 # `take` that returns False after its side effect (the write question dropped by any other line) lets the next kind read the line.
 FRAME_KINDS = (
+    {"name": "conversation-answer", "what": "A bare yes or no that answers the notice of the conversation (a reply to it, or the notice the last message) sends the held line or turns the conversation off; before every other kind, so that it never decides a card (1c)."},
     {"name": "reminder-draft", "what": "The next line of a chat with a question open about a reminder answers it, or drops it and goes on as a new line (NR-1)."},
     {"name": "reminder-expired", "what": "A yes to a reminder question that expired is told so (NR-1)."},
     {"name": "write-draft", "what": "A line that answers an open question about a write to the person's accounts (NR-5); any other line drops that question and goes on."},

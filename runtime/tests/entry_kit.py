@@ -38,6 +38,8 @@ import closed_heads
 import conversation
 import old_claim
 import ops_conversation
+import ops_interpret
+import turn_gate
 import standin_tree as st
 import test_calendar_write as tcw
 import test_sources_mail as tsm
@@ -109,11 +111,11 @@ KINDS = ("text", "action", "attachment")
 ACTIONS = (None, "yes", "no", "approve", "reject", "release", "invalid")      # a button of the question or a card; "invalid" is an update whose attachments are not valid
 
 # The name of every claimer, as S41-2 (bridge) and S41-3 (operations) will name the rows of `turn_order.ORDER` (the two specs list them: they are asserted equal there).
-BRIDGE_NAMES = ("drop-unlisted", "drop-invalid-attachments", "ignore", "forwarded-refusal", "reply-to-card", "reminder-draft-answer", "reminder-expired-yes", "write-draft-answer",
+BRIDGE_NAMES = ("drop-unlisted", "drop-invalid-attachments", "ignore", "forwarded-refusal", "reply-to-card", "conversation-answer", "reminder-draft-answer", "reminder-expired-yes", "write-draft-answer",
                 "plan-confirm-word", "card-word", "research-stop", "card-again", "card-revise", "project-switch", "help-in-words", "attachment-line", "attachment-arrived", "attachment-typed",
                 "remind-typed", "reminder-form", "reminders-list", "forget-typed", "tap", "usage", "help-typed", "conversation-typed", "project-typed", "pending-typed",
                 "decision-typed", "reply", "say")
-BRIDGE_SAY_NAMES = ("conversation-closed", "delete-refusal-before-queue", "closed-form-without-slot", "decide-without-slot", "say-queue")
+BRIDGE_SAY_NAMES = ("conversation-closed", "delete-refusal-before-queue", "closed-form-without-slot", "conversation-notice", "decide-without-slot", "say-queue")
 OPS_NAMES = ("confirmed-plan", "command", "greeting", "plan-bare-word", "delete-file", "router-question", "state-question", "draft-answer", "event-list-number", "file-list-number",
              "tier-1-form", "conversation-closed-ops", "talk-refusal", "interpreter", "talk-refusal-after-interpreter", "route-pass", "typed-private-line", "planning-agent")
 CLAIMER_NAMES = BRIDGE_NAMES + BRIDGE_SAY_NAMES + OPS_NAMES
@@ -126,7 +128,7 @@ NARROWED_CLAIMER_NAMES = ("reply-to-card", "reminder-form", "closed-form-without
 # S41-8: the seven claimers that answered what is open are the pending kinds of the one row `frame` of `turn_order.ORDER`. The golden names them as it was recorded, by the claimer, so the kit's
 # trace keeps those names (a kind's `take` is wrapped, below) and this table is the one place that says which kind of `turn_order.FRAME_KINDS` each name is.
 FRAME_KIT_NAMES = {"reminder-draft": "reminder-draft-answer", "reminder-expired": "reminder-expired-yes", "write-draft": "write-draft-answer", "plan-confirm": "plan-confirm-word",
-                   "decision-card-word": "card-word", "research-run": "research-stop", "decision-card-again": "card-again", "decision-card-revise": "card-revise"}
+                   "decision-card-word": "card-word", "research-run": "research-stop", "decision-card-again": "card-again", "decision-card-revise": "card-revise", "conversation-answer": "conversation-answer"}
 
 # What is hidden when two outcomes are compared: every run of digits (an id, a position, a day, an hour, a count) and every word made only of hexadecimal characters that is six or more
 # long (a hash, the random identifier of a plan or of a folder, a project's key). A different WORD is never hidden: a phrase key that changes shows as a different text. One regex,
@@ -249,7 +251,8 @@ def prestate_cb9_groups(w):
 
 
 def prestate_cb9_interpreter_off(w):
-    """No state is built: the world is the pre-state (`world_for`)."""
+    """The project is one the interpreter cannot read (as in a machine with no time zone), so that a sender without `interpret` is not read: since 1c a sender who talks is read in a readable one."""
+    w.monkeypatch.setattr(turn_gate, "readable", lambda cfg: None)
 
 
 def _cb9_asked(w, text, answer):
@@ -307,7 +310,8 @@ def vocabulary_problems(scenario):      # noqa: F811
 
 
 def prestate_owner_no_interpret(w):
-    """No state is built: the world is the pre-state (`world_for`)."""
+    """The project is one the interpreter cannot read (as in a machine with no time zone), so that a sender without `interpret` is not read: since 1c a sender who talks is read in a readable one."""
+    w.monkeypatch.setattr(turn_gate, "readable", lambda cfg: None)
 # --- end of the S41-11 block -----------------------------------------------------------------------------------------------------------------------------------------------------------------
 # --- ACEITE-37: the pre-states of a bare word on a card that is not the last message, in this one block (the base corpus and golden use none of it) ------------------------------------------------
 # Each is a world of the owner on buttons with an open card (or more) and a message sent after it, so that the card is no longer the last message: `aceite37_card_not_last` is the card, then "oi" answered
@@ -424,6 +428,20 @@ def prestate_conversation1b_off_card_last(w):
 def prestate_conversation1b_off_plan_last(w):
     prestate_plan_last(w)
     prestate_conversation1b_off(w)
+
+
+# --- 1c (issue #1071): the sender who was not told: a free line is held behind the notice, and the answer to the notice is read before any card. ----------------------------------------------------
+CONV1C_PRESTATES = ("conversation1c_untold", "conversation1c_notice")
+PRESTATES = (*PRESTATES, *CONV1C_PRESTATES)
+
+
+def prestate_conversation1c_untold(w):
+    w.monkeypatch.setattr(conversation, "told", lambda ctx, sender, row, received: False)
+
+
+def prestate_conversation1c_notice(w):
+    prestate_conversation1c_untold(w)
+    w.b.say("me conta como foi a semana")      # validate: allow english-only -- a fictional free line in Portuguese: it is held and the notice sent
 
 
 def mask(text):
@@ -877,6 +895,7 @@ def trace_claimers(monkeypatch):
     wrap(monkeypatch, bridge.remind.Reminders, "answer", bridge_event(0), "truthy", "reminder-draft-answer")
     wrap(monkeypatch, bridge.remind.Reminders, "late", bridge_event(0), "truthy", "reminder-expired-yes")
     wrap(monkeypatch, bridge.Bridge, "write_answers", bridge_event(0), "truthy", "write-draft-answer")
+    wrap(monkeypatch, messaging_turn.KINDS["conversation-answer"], "take", bridge_event(0), "truthy", FRAME_KIT_NAMES["conversation-answer"])      # 1c: the answer to the notice
     for kind in ("plan-confirm", "decision-card-word", "research-run", "decision-card-again", "decision-card-revise"):      # S41-8: the call of the kind, what `plan_line`, `word_line`, `research_stop_line` and `revise_line` were
         wrap(monkeypatch, messaging_turn.KINDS[kind], "take", bridge_event(0), "truthy", FRAME_KIT_NAMES[kind])
     wrap(monkeypatch, bridge.Bridge, "project_line", bridge_event(0), "truthy", "project-switch")
@@ -884,6 +903,7 @@ def trace_claimers(monkeypatch):
     wrap(monkeypatch, bridge.attach.Attachments, "line", bridge_event(0), "truthy", "attachment-line")
     wrap(monkeypatch, bridge.remind.Reminders, "natural", bridge_event(0), "truthy", "reminder-form")
     wrap(monkeypatch, bridge.Bridge, "closed_line", ("event", "bridge-say"), "truthy", "conversation-closed")
+    wrap(monkeypatch, bridge.notice.Notices, "hold", ("event", "bridge-say"), "called", "conversation-notice")      # 1c: a free line kept behind the notice
     # the parse: an update that is nothing, or a forward, is claimed by the envelope (the typed lines the operations layer hands back never parse to either)
     original_parse = inbound.parse
 
@@ -1087,6 +1107,9 @@ def spy_operations(monkeypatch, root):
 # --- the world ----------------------------------------------------------------------------------------------------------------------------------------
 
 
+REAL_ENABLED = ops_interpret.enabled      # read at import, before any fixture replaces it
+
+
 class World:
     """One scenario's world. `close` ends every thread and undoes what was patched."""
 
@@ -1155,6 +1178,8 @@ def open_world(scenario, tmp_path, monkeypatch) -> World:
     table = SENDER_TABLE if scenario["sender"] != "reader_interpret" else {"telegram": [*SENDER_TABLE["telegram"], {"id": VIEWER, "policy": "viewer"}]}      # the other worlds are as they were
     table, policies, more = world_for(scenario, table, PROFILES)      # TT-2: the pre-state `two_languages`; every other world is as it was
     accept(w.path, policies=policies, messaging={"senders": table}, accounts=ACCOUNTS, **more)
+    monkeypatch.setattr(conversation, "told", lambda ctx, sender, row, received: True)      # 1c: every sender of a world has had the notice
+    monkeypatch.setattr(ops_interpret, "enabled", REAL_ENABLED)      # 1c: the real rule of who is read (conftest.py narrows it for the tests written before it)
     monkeypatch.setattr(conversation, "accepted", lambda ctx, row: True)      # 1b: every world has accepted the conversation (the recorder runs without pytest, so here and not only in conftest.py)
     monkeypatch.setattr(ops_interpret, "_zone", lambda now_: ZONE)
     w.model = StandInModel()

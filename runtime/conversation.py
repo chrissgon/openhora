@@ -16,6 +16,7 @@ The project's `runtime.json` key `conversation` ({"default": "on"|"off"}; absent
   record_text(cfg, secret, row)  what `accept-config` writes to the record, or None when it writes nothing (the record stays as it was)
   choice_off(ctx, sender)     whether this sender turned the conversation off; an unreadable store or a value that is not "on" is off
   choice_key(sender, secret)    the cursor of that choice, which `ops_conversation.conversation_command` writes
+  told(ctx, sender, row, received) / told_text(...)   whether the notice of this route reached the sender before the line, and the record that says so (package 1c)
 
 Privacy (limit L63): the store holds digests and one word for each sender, never a line. Standard library only. Runs on Python 3.9: python3 runtime/conversation.py --help
 """
@@ -36,6 +37,8 @@ import turn_gate  # noqa: E402
 
 RECORD = "config:conversation"      # the store's cursor: the terms of the route in use at the acceptance
 CHOICE = "conversation:choice:"      # + the sender's digest: "on" or "off"; written over and never deleted
+TOLD = "conversation:told:"      # + the sender's digest: {"v": 1, "routes": {<terms digest>: <when the notice was delivered>}}
+TOLD_MAX = 8      # the newest routes kept of one sender: the cursor stays small
 ROUTES_FILE = os.path.join(HERE, "conversation_routes.json")
 TERMS = ("kind", "upstream_model", "pin", "base_url", "allow_fallbacks", "data_collection", "zdr", "retention")
 DIGEST = 32
@@ -133,6 +136,41 @@ def record_text(cfg: dict, secret: str, row):
             return None
         routes = [terms_digest(row, secret)]
     return json.dumps({"v": 1, "routes": routes}, separators=(",", ":"))
+
+
+def told_key(sender: str, secret: str) -> str:
+    return TOLD + policy_widening.place_id(sender, secret)
+
+
+def _times(text) -> dict:
+    """{terms digest: delivery time} of the record's text; a record that is absent or not readable holds nothing."""
+    try:
+        data = json.loads(text)
+        routes = data["routes"]
+        if type(data["v"]) is int and data["v"] == 1 and all(isinstance(k, str) and type(v) in (int, float) for k, v in routes.items()):
+            return dict(routes)
+    except (ValueError, KeyError, TypeError, AttributeError):
+        pass
+    return {}
+
+
+def told(ctx: dict, sender: str, row: dict, received) -> bool:
+    """Whether the notice of this route reached this sender before `received` (seconds since the epoch). No moment, no record or a fault is "not told"."""
+    if type(received) not in (int, float):
+        return False
+    try:
+        secret = _secret(ctx)
+        at = _times(ctx["store"].cursor_get(ctx["conn"], told_key(sender, secret))).get(terms_digest(row, secret))
+    except Exception:      # noqa: BLE001 - a store that cannot be read told nobody
+        return False
+    return at is not None and received > at
+
+
+def told_text(ctx: dict, sender: str, row: dict, secret: str, at: float) -> str:
+    """The sender's record after a delivery at `at`. The first delivery of a route's terms stands: what came after it was seen by the person."""
+    times = _times(ctx["store"].cursor_get(ctx["conn"], told_key(sender, secret)))
+    times.setdefault(terms_digest(row, secret), at)
+    return json.dumps({"v": 1, "routes": dict(sorted(times.items(), key=lambda item: item[1])[-TOLD_MAX:])}, separators=(",", ":"))
 
 
 def choice_key(sender: str, secret: str) -> str:

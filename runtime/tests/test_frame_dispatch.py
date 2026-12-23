@@ -49,7 +49,7 @@ KINDS = tuple(turn_order.kinds())
 KIT = ek.FRAME_KIT_NAMES      # the names the golden gives the claimers the kinds took over
 PAIRS = list(zip(KINDS, KINDS[1:]))
 SEEN = {("reminder-expired", "write-draft"), ("write-draft", "plan-confirm"), ("decision-card-word", "research-run"), ("research-run", "decision-card-again")}
-DISJOINT = {("reminder-draft", "reminder-expired"), ("plan-confirm", "decision-card-word"), ("decision-card-again", "decision-card-revise")}
+DISJOINT = {("conversation-answer", "reminder-draft"), ("reminder-draft", "reminder-expired"), ("plan-confirm", "decision-card-word"), ("decision-card-again", "decision-card-revise")}
 # the id prefix of a scenario each swap of `SEEN` is known to change: the search stops at the first one, so they are replayed first and only the ORDER of the list costs (as `SEEN_ON` of test_ops_turn.py)
 SEEN_ON = {("reminder-expired", "write-draft"): "composite.expired_and_write_draft.", ("write-draft", "plan-confirm"): "composite.plan_and_write_draft.",
            ("decision-card-word", "research-run"): "card-word.take.10", ("research-run", "decision-card-again"): "aceite-37.research."}
@@ -129,7 +129,7 @@ def test_the_first_kind_that_applies_and_takes_ends_the_frame_and_is_named(monke
     called = stub_kinds(monkeypatch, {"write-draft": (True, True), "decision-card-word": (True, True)})
     bridge, turn = bridge_stub(), messaging_turn.Turn(chat="1")
     assert messaging_turn.frame(bridge, turn) is True and turn.frame_kind == "write-draft"
-    assert called == [("applies", "reminder-draft"), ("applies", "reminder-expired"), ("applies", "write-draft"), ("take", "write-draft")], "none after the one that took the line, and a kind that does not apply is not taken"
+    assert called == [("applies", "conversation-answer"), ("applies", "reminder-draft"), ("applies", "reminder-expired"), ("applies", "write-draft"), ("take", "write-draft")], "none after the one that took the line, and a kind that does not apply is not taken"
     assert bridge.remind.discarded == set(), "a new line begins with no write question dropped by it, before any kind reads it"
 
 
@@ -167,7 +167,7 @@ def test_every_kind_is_load_bearing_disabling_it_changes_a_scenario(kind, tmp_pa
 
 
 def test_the_adjacent_pairs_are_the_ones_the_tests_below_say():
-    assert PAIRS == [("reminder-draft", "reminder-expired"), ("reminder-expired", "write-draft"), ("write-draft", "plan-confirm"), ("plan-confirm", "decision-card-word"),
+    assert PAIRS == [("conversation-answer", "reminder-draft"), ("reminder-draft", "reminder-expired"), ("reminder-expired", "write-draft"), ("write-draft", "plan-confirm"), ("plan-confirm", "decision-card-word"),
                      ("decision-card-word", "research-run"), ("research-run", "decision-card-again"), ("decision-card-again", "decision-card-revise")]
     assert SEEN | DISJOINT == set(PAIRS) and not SEEN & DISJOINT
 

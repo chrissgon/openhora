@@ -272,10 +272,12 @@ def test_the_persons_on_never_undoes_the_projects_off(world, monkeypatch):
     assert say(w, LINE) == [sentence(w, "CONV_OFF_PROJECT")] and w.model.calls == 0
 
 
-def test_a_sender_who_talks_and_is_not_read_is_told_it_is_not_available(world):
+def test_a_sender_who_talks_without_interpret_has_conversation_like_any_other(world):
+    """Until package 1c this sender was told the conversation was not available: nobody is newly covered before the notice exists."""
     w = world(policies={**ek.PROFILES, "owner": [g for g in ek.PROFILES["owner"] if g != "interpret"]})
-    assert say(w, "/conversation") == [sentence(w, "CONV_NA")]
-    assert say(w, "/conversation on") == [sentence(w, "CONV_NA")]
+    assert say(w, "/conversation")[0].startswith(sentence(w, "CONV_ON", company="x")[:20])
+    say(w, LINE)
+    assert w.model.calls == 1
 
 
 def test_a_sender_with_neither_group_gets_the_refusal_of_talk(world):

@@ -1,0 +1,11 @@
+{
+ "package": "conversation-1c",
+ "table": {
+  "CONV_NOTICE": "Before I read this: messages you write in words go to an artificial intelligence (AI) service of another company ({company}), which may keep them. If a card is waiting, its text may go too. Requests for work also go to the AI that does the project's work. Buttons and commands do not.",
+  "CONV_NOTICE_TAP": "To turn conversation off, tap below or type \"/conversation off\" at any time. Your message is waiting: tap Continue to send it.",
+  "CONV_NOTICE_WORDS": "To turn conversation off, answer \"no\", or type \"/conversation off\" at any time. Your message is waiting: answer \"yes\" to send it.",
+  "CONV_BTN_CONTINUE": "Continue",
+  "CONV_BTN_OFF": "Turn it off",
+  "CONV_NOTSENT": "The message that was waiting was not sent. If you still need it, write it again."
+ }
+}
