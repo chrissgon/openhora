@@ -2,10 +2,12 @@
 
 ### What
 
-- `evals/pilots/path-b/round-3/RULE.md`: the author's text, word for word. It holds no hashes: stage 2 refuses until the freeze.
+- `evals/pilots/path-b/round-3/RULE.md`: the author's text with the reviewer's changes, word for word. It holds no hashes: stage 2 refuses until the freeze.
 - `drive.py`: a grading has 3,600 seconds. One that reaches them is tried once more with no other grading beside it (a file
   lock in the out folder); when it reaches them again its checks fail and the driver names the arms, the task and the repetition.
-- `fixture_check.py`: `reads` on each critical check, `project_calls`, `call_limit_s` and `hard_wrong` in `key.json`.
+- `drive.py`: stages 1 and 2 refuse to start or resume when a line of the stage has another commit than the checkout, unless
+  section 11 of `RULE.md` names it. Every such line counts, an infrastructure one too.
+- `fixture_check.py`: calls times limit at most 3,300; `reads` on each critical check, `project_calls`, `call_limit_s` and `hard_wrong` in `key.json`.
 
 ### Why
 
