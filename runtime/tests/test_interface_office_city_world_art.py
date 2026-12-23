@@ -373,9 +373,46 @@ for (const [n, [tx, ty]] of [["street", [1, 1]], ["plaza", tl(plaza)], ["garden"
 console.log(JSON.stringify(out));
 """)
     props = {k: out.pop(k) for k in [k for k in out if k.endswith("Props")]}
-    assert out == {"f3": 892276810, "f5": 298975404, "f8": 2006672262, "f13": 145727779, "street": [1, 1, 216227268], "plaza": [2, 0, 1812124221],
-                   "garden": [0, -3, 1351712868], "built": [3, -3, 3080885584]}
+    assert out == {"f3": 892276810, "f5": 298975404, "f8": 2006672262, "f13": 145727779, "street": [1, 1, 2991213335], "plaza": [2, 0, 3854261877],
+                   "garden": [0, -3, 2311802241], "built": [3, -3, 3080885584]}
     assert all(v[0] > 0 and v[1] > 0 and v[2] is True for v in props.values()), "each golden has a tile of the tile's size that is mostly painted"
+
+
+@needs_node
+def test_the_goldens_of_the_templates_one_tile_per_park_template_a_garden_and_the_square(tmp_path):
+    """CL2b: a 1:1 tile of each park template, of a lake garden and of the square, each beside a property of the picture: trunk pixels of the trees, and water where a lake is."""
+    out = run_node(tmp_path, HEAD + r"""
+import { blockDecor } from "@JS@/office/city/compose.js";
+import { PARK_TEMPLATES, gardenTemplate, parkTemplate } from "@JS@/office/city/templates.js";
+const plan = cityPlan(Array.from({ length: 6 }, (_, i) => ({ id: "p" + i, cols: 3 })));
+const rgb = (c) => c.slice(0, 3).join();
+const trunk = rgb(px(decorPiece("tree", null, null, 4), 18, 42));
+const water = new Set(["52,112,154", "63,127,168"]); // the deep and the middle water
+const out = {};
+const add = (name, x, y) => {
+  const tx = Math.floor(x / 512), ty = Math.floor(y / 512);
+  const tile = paintGroundTile({ tx, ty, slice: plan, dress: null });
+  let trunks = 0, blue = 0;
+  for (let j = 0; j < tile.h; j++) for (let i = 0; i < tile.w; i++) { const c = rgb(px(tile, i, j)); if (c === trunk) trunks++; else if (water.has(c)) blue++; }
+  out[name] = { at: [tx, ty], hash: fnv(tile), trunks: trunks > 0, water: blue > 0 };
+};
+const lakeOf = (b) => blockDecor(plan, b.b, null).features.find((f) => f.f === "pond");
+for (const t of PARK_TEMPLATES) {
+  const b = plan.blocks.find((q) => q.kind === "park" && parkTemplate(q.b) === t);
+  const lake = lakeOf(b);
+  add(t, lake ? lake.parts[0][0] : b.x + 300, lake ? lake.parts[0][1] : b.y + 150);
+}
+const beside = plan.blocks.find((q) => q.kind === "project" && gardenTemplate(q.b, 0) === "pondGarden" && lakeOf(q));
+add("pondGarden", lakeOf(beside).parts[0][0], lakeOf(beside).parts[0][1]);
+const square = plan.blocks.find((q) => q.kind === "square");
+add("square", square.x + 300, square.y + 150);
+console.log(JSON.stringify(out));
+""")
+    assert {k: (v["trunks"], v["water"]) for k, v in out.items()} == {
+        "promenade": (True, False), "lake": (True, True), "garden": (True, False), "grove": (True, False), "meadow": (True, True), "pondGarden": (True, True), "square": (True, False)}, out
+    assert {k: [*v["at"], v["hash"]] for k, v in out.items()} == {
+        "promenade": [7, -9, 571651394], "lake": [-6, -9, 535768256], "garden": [-14, -7, 2437249383], "grove": [0, -9, 277380612], "meadow": [-13, -9, 605957261],
+        "pondGarden": [1, -3, 519345468], "square": [0, 0, 1534701997]}
 
 
 @needs_node
