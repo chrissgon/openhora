@@ -6,8 +6,8 @@
 
 A provider that listens goes on handing messages over while a stop waits for the jobs, and saves its place: nobody would see them again. `StopBridge` handles none
 of them. When the provider has closed, `finish` writes the chats of the listed senders whose messages are left, the chat alone and never a word of the message, to
-`<state folder>/messaging-<platform>-untold.json` (0600), and the next start tells them QUEUE_STOPPED ("send it again") before its first cards. A chat with a
-waiting line whose sentence could not go out when the stop began goes there too. Nothing is ever replayed, so nothing can be done twice or in another project.
+`<state folder>/messaging-<platform>-untold.json` (0600), and the next start tells them QUEUE_STOPPED ("send it again") before its first cards. A chat whose
+line the bridge already had (waiting, being started, read by the interpreter) and could not tell of the stop goes there too. Nothing is ever replayed, so nothing can be done twice or in another project.
 
 A provider that is polled loses no message (its place is saved after the batch). Not covered: a kill or a crash, the one message whose handling
 the signal cuts, and what the inbox drops when it is full. No log line holds a sender, a chat or a text. Standard library only. Runs on Python 3.9.
@@ -85,7 +85,7 @@ class StopBridge(bridge.Bridge):
         return self.scope.replied is not None
 
     def tell_stopped(self, chat: str, project=None) -> None:
-        """A line that waited in the bridge: when the stop cannot tell its chat, the next start does."""
+        """A line the bridge already had: when the stop cannot tell its chat, the next start does."""
         self.untold[chat] = self.wall()      # first: a send that hangs is still under way when `finish` writes the file
         if self.said_stopped(chat, project):
             self.untold.pop(chat, None)
