@@ -4573,6 +4573,40 @@ def test_a_trial_stays_a_trial_when_the_gate_key_is_added_and_the_event_is_resum
     assert json.loads(capsys.readouterr().out)["evidence"]["written"] is True and len(evidence_of(skill)) == 1
 
 
+TWO_FAILURES = FAKE.replace('echo ok > "$out/response.md"', '''for letter in p q; do
+  if [ -f "$here/fail-$letter" ] && grep -q "^$letter" "$2" && [ -d "$4/.h/skills/demo" ]; then echo "provider: out of credits" >&2; exit 7; fi
+done
+echo ok > "$out/response.md"''')
+
+
+@pytest.mark.parametrize("succeeds_behind_the_ca", ["p", "q"])  # p is the web case, q the plain one
+def test_one_pass_behind_the_extra_ca_makes_a_resumed_event_a_trial_for_good(tmp_path, monkeypatch, capsys, succeeds_behind_the_ca):
+    skill = write_demo(tmp_path, monkeypatch, TWO_FAILURES, WEB_AND_PLAIN)
+    configure_gate(tmp_path, web_cases={"demo": [1]})  # no extra_ca_evidence
+    flags = [tmp_path / "adapters" / "h" / f"fail-{letter}" for letter in "pq"]
+    for flag in flags:
+        flag.write_text("")
+    executor = er.load_executor()
+    with monkeypatch.context() as outside:
+        outside.setattr(executor, "extra_ca_requested", lambda: False)
+        assert er.main(FULL1) == 1  # started without the CA: both runs with the skill fail, the event stays open
+    event = tmp_path / json.loads(capsys.readouterr().out)["iteration_dir"]
+    assert "extra_ca_trial" not in json.loads((event / "event.json").read_text())
+    (tmp_path / "adapters" / "h" / f"fail-{succeeds_behind_the_ca}").unlink()
+    with monkeypatch.context() as behind:
+        in_ca_mode(behind)
+        assert er.main(["--resume", str(event)]) == 1  # one case succeeds behind the CA, the other still fails
+    capsys.readouterr()
+    for flag in flags:
+        flag.unlink(missing_ok=True)
+    with monkeypatch.context() as outside:
+        outside.setattr(executor, "extra_ca_requested", lambda: False)
+        assert er.main(["--resume", str(event)]) == 0  # finished without the CA
+    out = json.loads(capsys.readouterr().out)
+    assert out["complete"] is True and out["evidence"]["written"] is False and evidence_of(skill) == []
+    assert out["evidence"]["reason"] == er.EXTRA_CA_TRIAL
+
+
 def test_host_cpus_is_read_once_after_ensure_and_before_the_first_run_and_a_failing_read_is_null(tmp_path, monkeypatch, capsys):
     skill = write_demo(tmp_path, monkeypatch, FAKE)
     configure_gate(tmp_path)

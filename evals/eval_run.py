@@ -482,7 +482,8 @@ a run measures changed in this checkout); chosen variants (--only, --ablate, --n
 with no version; a skill folder that changed during the event. An incomplete event writes nothing into the
 skill either: resume it. The reason is printed, and stored in benchmark.json "scratch".
 An extra CA. With WB_EVAL_EXTRA_CA set (the executor's opt-in for a host behind a TLS-intercepting egress), an event is a trial unless
-the gate file says "extra_ca_evidence": true; a trial is recorded in event.json ("extra_ca_trial") and stays one when it is resumed.
+the gate file says "extra_ca_evidence": true; a trial is recorded in event.json ("extra_ca_trial") by the first
+pass behind the CA, a resumed one too, and stays one on every later pass.
 A web case runs: its container alone trusts the extra CA (the executor mounts it). An event starts only with 4 GB free
 (evals-workspace/ and the temporary base). The event line carries "upstream_tls": "extra-ca" exactly when the executor reported it;
 benchmark.json carries "upstream_ca_sha256", "upstream_ca_passes" and "host_cpus".
@@ -3190,8 +3191,6 @@ def run_event(argv, cleanup):
                  **({"local_model": local_line} if local_line else {}),
                  "plan": sorted({(str(c["id"]), v, t) for c, v, t, _, _ in jobs}),
                  "options": dict(o)}
-        if extra_ca_trial(environment, gate):  # a trial stays a trial on every later pass, whatever the gate file says then
-            event["extra_ca_trial"] = True
     else:
         pass_no = resumed.get("passes", 1)
         if resumed.get("cases") != hashes:
@@ -3201,6 +3200,8 @@ def run_event(argv, cleanup):
             die(f"a file that decides what a run measures changed since the event {os.path.relpath(it_dir, ROOT)} started: "
                 "its runs would not be one measurement. Start a new event.", 2)
         event = {**resumed, "state": "open", "passes": pass_no + (0 if closing else 1), "scratch": scratch}
+    if extra_ca_trial(environment, gate):  # one pass behind the CA makes the event a trial for good, a resumed one too
+        event["extra_ca_trial"] = True
     ca_hash = (environment or {}).get("upstream_ca_sha256")
     if ca_hash and not closing and ca_hash not in event.get("upstream_ca_passes", [])[-1:]:
         event["upstream_ca_passes"] = event.get("upstream_ca_passes", []) + [ca_hash]  # the CA of each pass, for benchmark.json
