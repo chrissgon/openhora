@@ -821,3 +821,22 @@ def test_stage_2_names_a_slow_grading_without_its_result(pilot, capsys):
     slow_grading(pilot, 2)
     assert drive.drive(args_for(pilot, stage=2), [("T1", 1, ["P"])], child=in_process(pilot)) == 0
     assert "The grading reached 3600 s twice: P T1 run 1\n" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("named", [False, True])
+def test_a_part_that_ended_before_a_stop_is_of_the_commit_that_started_it(pilot, monkeypatch, tmp_path, named):
+    args = args_for(pilot)
+    old, new = "e" * 40, "f" * 40
+    rule = tmp_path / "RULE.md"
+    rule.write_text("# Rule\n## 11. Changes\n" + (f"`{old}`: a note only.\n" if named else "None.\n"), encoding="utf-8")
+    monkeypatch.setattr(drive, "RULE_PATH", str(rule))
+    monkeypatch.setattr(drive.d, "head_commit", lambda: old)
+    drive.check_meta(pilot.out, args)                                           # the start: no line is written yet
+    monkeypatch.setattr(drive.d, "head_commit", lambda: new)
+    args.resume = True
+    if not named:
+        with pytest.raises(drive.Refusal, match=old):
+            drive.check_meta(pilot.out, args)
+        return
+    drive.check_meta(pilot.out, args)
+    assert drive.started_from(pilot.out) == {"1": [old, new]}

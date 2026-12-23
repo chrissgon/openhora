@@ -70,7 +70,7 @@ A check that reads free text can fail a right answer in other words. So:
    - Equal projects with the same failed checks are read once. A case is never read twice, except when its batch is void.
    - Decisions are kept in a file that is only added to: a later look never changes an earlier one.
 3. **Controls**, mixed in and not named:
-   - At least 12 checks that must be `wrong`, from `review/thin/`, taken from other tasks of the same stage when the batch has few. If the stage has fewer, all there are, and the report says so. Each one's file exists and says something wrong or incomplete.
+   - 12 checks that must be `wrong`, from `review/thin/`, drawn by code and spread evenly over the batch's tasks, and from other tasks of the same stage when the batch has fewer. If the stage has fewer, all there are, and the report says so. With no such check in the stage, nothing is read and the raw result decides. Each one's file exists and says something wrong or incomplete.
    - Up to 2 checks per task that must be `right`, from `review/other-words/`. The report says how many the reader called wrong.
    - The batch is void when the reader calls 2 or more of the wrong ones `right`, or 1 when there are fewer than 6. A new reader then reads the whole batch once. If that is void too, the raw result decides for that batch.
 4. **The result after the reading decides, for every arm alike.** The raw result is published beside it, with the checks read and the checks turned per arm. If the raw result would give another answer, the report says so first.

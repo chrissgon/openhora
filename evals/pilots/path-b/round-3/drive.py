@@ -1396,12 +1396,25 @@ def named_commits() -> set:
     return set(re.findall(r"`([0-9a-f]{40})`", section))
 
 
+def started_from(out: str) -> dict:
+    """{stage: the commits that stage has started or resumed from in this folder}, from drive.json."""
+    path = os.path.join(out, META)
+    if not os.path.isfile(path):
+        return {}
+    try:
+        got = read_json(path).get("commits")
+    except (OSError, ValueError, AttributeError):
+        raise Refusal("the out folder's drive.json cannot be read") from None
+    return got if isinstance(got, dict) else {}
+
+
 def one_commit(out: str, stage) -> None:
     """All runs of a stage come from one commit (RULE.md, section 10), since the arms also use code outside the frozen files:
-    a line of the stage from another commit stops the start and the resume, unless section 11 names that commit."""
+    a line of the stage, or an earlier start of it, from another commit stops the start and the resume, unless section 11
+    names that commit. The starts count too: a part that ended before a stop has no line yet."""
     if str(stage) == parts.TRIAL:
         return
-    folder, others = os.path.join(out, "lines"), set()
+    folder, others = os.path.join(out, "lines"), set(started_from(out).get(str(stage), []))
     for name in sorted(os.listdir(folder)) if os.path.isdir(folder) else []:
         if name.endswith(".json"):
             line = read_json(os.path.join(folder, name))
@@ -1427,9 +1440,13 @@ def check_meta(out: str, args) -> None:
         if not same_kind or old.get("stub") != meta["stub"]:
             raise Refusal(f"--resume: the out folder was made with stage {old.get('stage')}, stub {old.get('stub')}")
     one_commit(out, args.stage)
-    if not args.resume:
-        os.makedirs(out, exist_ok=True)
-        write_json(path, {**meta, "commit": d.head_commit()})
+    head, commits = d.head_commit(), started_from(out)
+    commits[str(args.stage)] = sorted(set(commits.get(str(args.stage), [])) | {head})
+    os.makedirs(out, exist_ok=True)
+    if args.resume:
+        write_json(path, {**old, "commits": commits})
+    else:
+        write_json(path, {**meta, "commit": head, "commits": commits})
 
 
 def one(spec: str, args) -> int:
