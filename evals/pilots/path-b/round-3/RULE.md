@@ -186,7 +186,7 @@ Made after stage 1 and before any run of stage 2. The one correction of the fixe
 
 **All runs of a stage come from one commit**, because the arms also use code outside this list: `runtime/`, `skills/`, the prices and the files of the earlier rounds. Each line names its commit. The driver refuses to go on with stage 1 or 2 when a line of that stage has another commit than the checkout, unless section 11 names that earlier commit in full, between backticks, and says why the change does not touch the results. Results and notes are committed from another checkout.
 
-The id of the eval image: `sha256:ec95f55c09b3305b58f6bdfd0cae112ece3f3c55b545082332ff09a9a390288c` (`ghcr.io/chrissgon/openhora-eval`, published, linux/amd64).
+The image: `linux/amd64 published sha256:ec95f55c09b3305b58f6bdfd0cae112ece3f3c55b545082332ff09a9a390288c`.
 
 - `evals/pilots/path-b/round-3/parts.py` b57185b7cb25b298ad5e01eb3297d98a85e081288131c2eb4d8c1112f5705e57
 - `evals/pilots/path-b/round-3/drive.py` 8c16bf7d6277c4e39330d0a2a69644bf3f27f22df83952ee989a4770db7687f2
