@@ -379,7 +379,7 @@ function spansOf(w, cuts) {
 /**
  * What a template is stamped into: the block's requests, keep-outs and features.
  * @typedef {{ ask: ReturnType<typeof asker>, group: (layer: number, list: DecorItem[], min: number) => void, keepouts: Keepout[], features: Feature[],
- *   blk: Rect & { b: { x: number, y: number } }, dressed: (kind: string) => string | null }} Stamping
+ *   blk: Rect & { b: { x: number, y: number } }, dressed: (kind: string) => string | null, last: number }} Stamping
  */
 /** The mouths a lot's paths make in the north and south sidewalks, as lot-local spans of x. @typedef {{ n: [number, number][], s: [number, number][] }} Mouths */
 
@@ -411,6 +411,7 @@ function stampLake(ctx, lot, lake, id) {
   keepouts.push(water, walk);
   features.push({ f: "walk", outer: /** @type {Ellipse[]} */ (walk.parts), inner: /** @type {Ellipse[]} */ (walk.cut), seed });
   features.push({ f: "pond", parts, island, sig, seed: (seed ^ sig) >>> 0 });
+  if (ctx.last <= LAYER.structure) return;
   // reeds and rocks round the water, each stepped outwards or inwards until the placer takes it
   const n = lake.size === "large" ? 22 : 12;
   for (let i = 0; i < n; i++) {
@@ -493,15 +494,17 @@ function stamp(ctx, lot, tpl, dress) {
   const { x: ox, y: oy, seed } = lot;
   const id = `${lot.b.x},${lot.b.y}:${lot.seed}`;
   const mouths = stampGround(ctx, lot, tpl, id);
+  for (const [kind, x, y] of tpl.items || []) {
+    ask(kind === "lamp" ? LAYER.structure : LAYER.furniture, kind, kind === "lamp" ? ctx.dressed("lamp") : null, ox + x, oy + y, fnv1a32(`item:${id}:${kind}:${x}:${y}`));
+  }
+  // all below is of a layer after the structure's: a lamps-only pass stops here
+  if (ctx.last <= LAYER.structure) return;
   if (lot.kind !== "wing" && lot.kind !== "plaza") {
     for (const [dy, cuts] of /** @type {[number, [number, number][]][]} */ ([[28, mouths.n], [568, mouths.s]])) {
       for (const [a, b] of spansOf(lot.w, cuts)) runOf(a, b, 36, 34).forEach((x, k) => ask(LAYER.hedges, edgeKind(k), null, ox + x, oy + dy, seed + k * 5 + dy));
     }
   }
   for (const [a, b, y] of tpl.hedges || []) runOf(a, b, 36, 34).forEach((x, k) => ask(LAYER.hedges, "hedge", null, ox + x, oy + y, seed + k * 3 + y));
-  for (const [kind, x, y] of tpl.items || []) {
-    ask(kind === "lamp" ? LAYER.structure : LAYER.furniture, kind, kind === "lamp" ? ctx.dressed("lamp") : null, ox + x, oy + y, fnv1a32(`item:${id}:${kind}:${x}:${y}`));
-  }
   for (const [x, y] of tpl.treebeds || []) ask(LAYER.trees, "tree", null, ox + x, oy + y + 6, seed + x);
   for (const [kind, x, y] of tpl.singles || []) ask(LAYER.trees, kind, null, ox + x, oy + y, seed + x);
   for (const [i, [cx, cy, rx, ry]] of (tpl.copses || []).entries()) {
@@ -667,11 +670,12 @@ function featuresOf(here) {
 }
 
 /**
- * Composes one block from the slice (no cache).
+ * What a block asks for, before anything is placed: its features, its keep-outs and its requests. Both the composer and the lamps-only pass read this one list.
  * @param {import("./plan.js").PlanSlice | CityPlan} slice @param {{ x: number, y: number }} at @param {string | null} dress
- * @returns {Composed | null} null when the slice does not hold the block
+ * @param {number} last the last layer the caller will place: a template's requests of later layers are not collected when it is the structure's
+ * @returns {{ blk: Rect, features: Feature[], keepouts: Keepout[], requests: Request[] } | null} null when the slice does not hold the block
  */
-function compose(slice, at, dress) {
+function requestsOf(slice, at, dress, last) {
   const i = slice.index.get(`${at.x},${at.y}`);
   const blk = i === undefined ? null : slice.blocks[i];
   if (!blk) return null;
@@ -692,7 +696,7 @@ function compose(slice, at, dress) {
   const ask = asker(requests);
   const features = featuresOf(here);
   /** @type {Stamping} */
-  const ctx = { ask, group: (layer, list, min) => requests.push({ layer, group: list, min }), keepouts, features, blk, dressed };
+  const ctx = { ask, group: (layer, list, min) => requests.push({ layer, group: list, min }), keepouts, features, blk, dressed, last };
   sidewalkRequests(ask, blk, here.map((f) => f.x + COL_PX), dressed);
   const east = lots.find((l) => l.kind === "garden" && l.side === 1);
   const patio = east && east.w >= PATIO_NEED ? east.x : null;
@@ -711,12 +715,22 @@ function compose(slice, at, dress) {
       if (f) builtRequests(ask, f, lot, patio, id, dressed);
     }
   }
+  return { blk, features, keepouts, requests };
+}
+
+/**
+ * Places a block's requests up to the layer `last`, in layer order (the order they were asked in breaks ties). A layer is never moved by a later one, so a pass that
+ * stops early places what the whole pass places up to there.
+ * @param {NonNullable<ReturnType<typeof requestsOf>>} asked @param {number} last
+ */
+function placeRequests({ blk, keepouts, requests }, last) {
   const placer = createPlacer({ keepouts, bounds: { x: blk.x - SIDEWALK, y: blk.y - SIDEWALK, w: blk.w + 2 * SIDEWALK, h: blk.h + 2 * SIDEWALK } });
   /** @type {Map<string, number>} */
   const taken = new Map();
   /** @type {Map<string, { k: number, refused: DecorItem[] }>} */
   const pools = new Map();
   requests
+    .filter((r) => r.layer <= last)
     .map((r, k) => ({ r, k }))
     .sort((a, b) => a.r.layer - b.r.layer || a.k - b.k)
     .forEach(({ r }) => {
@@ -741,7 +755,36 @@ function compose(slice, at, dress) {
   for (const [pid, p] of pools) {
     for (const it of p.refused.slice(0, Math.max(0, p.k - (taken.get(pid) || 0)))) placer.dropped.push({ kind: it.kind, variant: it.variant, x: Math.round(it.x), y: Math.round(it.y), seed: it.seed >>> 0 });
   }
-  return { features, items: placer.items, dropped: placer.dropped };
+  return placer;
+}
+
+let composed = 0;
+/** How many blocks this realm has composed (a test reads it: a light tile composes none). */
+export const composedBlocks = () => composed;
+
+/**
+ * Composes one block from the slice (no cache).
+ * @param {import("./plan.js").PlanSlice | CityPlan} slice @param {{ x: number, y: number }} at @param {string | null} dress
+ * @returns {Composed | null} null when the slice does not hold the block
+ */
+function compose(slice, at, dress) {
+  const asked = requestsOf(slice, at, dress, LAYER.fill);
+  if (!asked) return null;
+  composed++;
+  const placer = placeRequests(asked, LAYER.fill);
+  return { features: asked.features, items: placer.items, dropped: placer.dropped };
+}
+
+/**
+ * The feet of a block's lamps, and nothing else placed: what a light tile needs, at a small part of a composition's time. The lamps are asked in the placer's first
+ * layer, so these are `blockDecor`'s lamps, in its order. Not memoised (the painter keeps them).
+ * @param {import("./plan.js").PlanSlice | CityPlan} slice @param {{ x: number, y: number }} at @param {string | null} dress
+ * @returns {{ x: number, y: number }[]}
+ */
+export function lampsOf(slice, at, dress) {
+  const asked = requestsOf(slice, at, dress, LAYER.structure);
+  if (!asked) return [];
+  return placeRequests(asked, LAYER.structure).items.filter((it) => it.kind === "lamp").map((it) => ({ x: it.x, y: it.y }));
 }
 
 /** The most bytes of composed blocks kept per realm (the main thread and each Worker hold one memo; estimated as the length of their JSON, a lower bound of the heap): the least recently used go first (6.5). */

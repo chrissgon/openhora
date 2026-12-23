@@ -589,3 +589,20 @@ for (let i = 0; i < 60; i++) {
 console.log(JSON.stringify({ missed, checked }));
 """)
     assert out["checked"] > 50 and out["missed"] == 0
+
+
+@needs_node
+def test_the_lamps_of_a_cold_city_compose_no_block(tmp_path):
+    """A light tile is painted on the main thread: its lamps come from a lamps-only pass with its own small memo, never from the blocks' composition."""
+    out = run_node(tmp_path, HEAD + r"""
+import { composedBlocks } from "@JS@/office/city/compose.js";
+import { LAMPS_KEPT } from "@JS@/app/city-art.js";
+const p = cityPlan(Array.from({ length: 20 }, (_, i) => ({ id: "p" + i, cols: 3 + (i % 6) })));
+const painter = worldPainter(createPaintService({ worker: false }));
+let lamps = 0;
+for (const dress of [null, "halloween"]) for (const [x, y] of [[-1, -1], [0, -1], [-1, 0], [0, 0]]) for (const side of [4096, 8192]) lamps += painter.lamps(p, dress, { x: x * side, y: y * side, w: side, h: side }).length;
+console.log(JSON.stringify({ lamps, composed: composedBlocks(), kept: LAMPS_KEPT }));
+""")
+    assert out["lamps"] > 1000 and out["composed"] == 0, out
+    # two views of the largest listed case, the phone at 1/4 and dpr 1 (44 and 52 blocks under two neighbouring light tiles)
+    assert out["kept"] >= 2 * (44 + 52), out

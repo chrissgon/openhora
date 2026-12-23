@@ -773,3 +773,42 @@ for (const plan of PLANS) for (const blk of plan.blocks) {
 console.log(JSON.stringify({ islands, bare: bare.slice(0, 5) }));
 """)
     assert out["islands"] > 5 and out["bare"] == [], out
+
+
+@needs_node
+@pytest.mark.parametrize("half", [0, 1])
+def test_the_lamps_of_a_block_are_the_lamps_of_the_composed_block(tmp_path, half):
+    """A light tile places only what decides a lamp (`lampsOf`): over plans of 0 to 60 projects, both width mixes and all 9 dresses, the lamps are the composed block's.
+
+    A block is a pure function of its place, lots and buildings, so each distinct one is compared once; the two halves split the dresses.
+    """
+    out = run_node(tmp_path, CHECK + r"""
+import { lampsOf } from "@JS@/office/city/compose.js";
+import { partsOf } from "@JS@/office/city/plan.js";
+const dresses = [null, ...ROWS.map((r) => r.id)].filter((_, i) => i % 2 === @HALF@);
+const seen = new Set();
+let plans = 0, blocks = 0, lamps = 0, compared = 0;
+const bad = [];
+for (const mix of [[3], [3, 4, 5, 6, 7, 8, 9, 10, 11, 12]]) for (let n = 0; n <= 60; n++) {
+  const p = cityPlan(Array.from({ length: n }, (_, i) => ({ id: "p" + i, cols: mix[i % mix.length], floors: 1 + i % 4 })));
+  plans++;
+  for (const blk of p.blocks) {
+    const parts = partsOf(p, blk.b);
+    const key = JSON.stringify([blk.b, blk.kind, parts.lots, parts.buildings]);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    blocks++;
+    for (const dress of dresses) {
+      const full = blockDecor(p, blk.b, dress).items.filter((it) => it.kind === "lamp");
+      const only = lampsOf(p, blk.b, dress);
+      compared++;
+      lamps += full.length;
+      if (JSON.stringify(only) !== JSON.stringify(full.map((it) => ({ x: it.x, y: it.y })))) bad.push([n, blk.b, dress]);
+    }
+  }
+}
+console.log(JSON.stringify({ plans, blocks, dresses: dresses.length, compared, lamps, bad: bad.slice(0, 5), nbad: bad.length }));
+""".replace("@HALF@", str(half)))
+    print(out)
+    assert out["plans"] == 122 and out["blocks"] > 300 and out["compared"] == out["blocks"] * out["dresses"] and out["lamps"] > 10000, out
+    assert out["nbad"] == 0, out
