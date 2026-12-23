@@ -289,6 +289,12 @@ const w = 1024, bay = 8, rows = [];
 for (const seed of [0, 16, 32]) {
   const kind = kindsOf(seed).ground, g = facadeMetrics(w, 2), cuts = groundGlassOf(kind);
   const on = paintBuildingFacade({ w, seed, floors: 2, lit: [bay] }), off = paintBuildingFacade({ w, seed, floors: 2, lit: [0] });
+  // the rows of a cut with bright pixels the lamp does not change: a sill or a valance drawn over the glass would stay in daylight colours at night (the dark outline does no harm)
+  const unlit = cuts.flatMap((r) => Array.from({ length: r.h }, (_, i) => r.y + i).filter((y) => {
+    let n = 0;
+    for (let x = bay * 64 + r.x; x < bay * 64 + r.x + r.w; x++) { const q = ((g.ground + y) * w + x) * 4; if (on.data[q] === off.data[q] && on.data[q + 1] === off.data[q + 1] && on.data[q] + on.data[q + 1] + on.data[q + 2] > 240) n++; }
+    return n > 0.2 * r.w;
+  }));
   let held = 0, dark = 0, other = 0;
   for (let y = g.ground; y < on.h; y++) for (let x = bay * 64; x < (bay + 1) * 64; x++) {
     const q = (y * w + x) * 4;
@@ -296,11 +302,12 @@ for (const seed of [0, 16, 32]) {
     const cut = cuts.some((r) => x - bay * 64 >= r.x && x - bay * 64 < r.x + r.w && y - g.ground >= r.y && y - g.ground < r.y + r.h);
     if (warm && cut) held++; else if (warm) dark++; else if (cut) other++;
   }
-  rows.push({ kind, held: held / (held + dark), other: other / (held + other) });
+  rows.push({ kind, unlit, held: held / (held + dark), other: other / (held + other) });
 }
 console.log(JSON.stringify(rows));
 """)
     assert [r["kind"] for r in out] == [0, 1, 2]
     for r in out:
+        assert r["unlit"] == [], f"no row of a cut stays bright beside the lit glass: {r}"
         assert r["held"] >= 0.97, f"the lit glass stays warm: {r}"
         assert r["other"] <= 0.09, f"little but the mullions is left bright beside it: {r}"
