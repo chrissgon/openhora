@@ -683,3 +683,97 @@ def test_the_overview_shows_two_buildings_at_the_lowest_level_and_one_with_one_p
         else:
             assert r["first"] >= 1, f"the overview with the feed or the drawer open: {r}"
         assert r["most"] <= 3, f"at most three at any pan: {r}"
+
+
+# --- a placed level is held only while a gesture, a flight or a glide is under way (review round 1: H2, M1, L5) ------------------------------------------------------
+
+REST = RIG + r"""
+import { attachInput } from "@JS@/blocks/world-input.js";
+const M = { w: 390, h: 760, insets: { ...ZERO } };
+/** the camera with the world's own input on a fake element, the handlers as city_view-world.js wires them */
+function wired() {
+  const set = levelsOf("phone");
+  const r = rig(mkPlan(), { levels: set });
+  const listeners = {}, win = {};
+  const el = { classList: { add: () => {}, remove: () => {} }, addEventListener: (t, fn) => { (listeners[t] ||= []).push(fn); }, removeEventListener: () => {},
+    getBoundingClientRect: () => ({ left: 0, top: 0, width: M.w, height: M.h }), setPointerCapture: () => {}, ownerDocument: { defaultView: { addEventListener: (t, fn) => { (win[t] ||= []).push(fn); }, removeEventListener: () => {} } } };
+  r.c.start({ kind: "city" }, null, 0.25);
+  r.c.measure(M);
+  attachInput(el, r.c.input, { ignore: () => false, pick: () => null, click: () => {}, doubleClick: () => {}, hover: () => {}, interact: () => r.c.interact(), release: () => r.c.release(),
+    overview: () => r.c.fit(), zoomStep: (s, x, y) => r.c.zoomStep(s, x, y) }, { now: () => T });
+  const fire = (type, e) => { for (const fn of listeners[type] || []) fn({ target: el, preventDefault: () => {}, stopPropagation: () => {}, button: 0, pointerType: "touch", deltaMode: 0, ctrlKey: false, ...e }); };
+  const ptr = (type, id, x, y) => fire(type, { pointerId: id, clientX: x, clientY: y });
+  const trackpad = (dy) => fire("wheel", { clientX: 200, clientY: 300, deltaY: dy, ctrlKey: true });
+  const state = () => ({ zoom: r.c.camera.zoom, level: r.c.level(), free: r.c.camera.freeZoom, inSet: set.includes(r.c.camera.zoom), cityRest: r.c.cityRest() });
+  return { ...r, el, fire, ptr, trackpad, state, set, blur: () => { for (const fn of win.blur || []) fn({}); } };
+}
+"""
+
+AT_REST = REST + r"""
+const out = {};
+{ // L5: fit pressed within the trackpad pinch's 180 ms is not cancelled by it
+  const w = wired();
+  w.c.flyTo({ kind: "building", id: "p0" }, { animate: false });
+  for (let i = 0; i < 6; i++) { w.trackpad(12); w.run(16); }
+  w.c.fit();
+  w.run(2000);
+  out.fit = { ...w.state(), lowest: w.c.camera.lowest() };
+  // and "+" within it ends a step above, with the pinch over
+  for (let i = 0; i < 6; i++) { w.trackpad(-7); w.run(16); }
+  w.c.zoomStep(1);
+  w.run(2000);
+  out.plus = w.state();
+}
+{ // a camera whose zoom is a fraction at rest (whatever left it there) is still placed at a level
+  const w = wired();
+  w.c.camera.zoom = 1.28;
+  out.fraction = { level: w.c.level(), want: w.c.camera.snapZoom(1.28) };
+  w.c.setCityRest({ x: 100, y: 100, zoom: 0.483 });
+  out.seeded = w.c.cityRest().zoom;
+}
+{ // random sequences of input: after 2 s without any, the zoom is a level of the set, the pieces stand at it and no free zoom is left
+  let seed = 7;
+  const rnd = (n) => { seed = (seed * 48271) % 2147483647; return seed % n; };
+  const bad = [];
+  for (let round = 0; round < 400 && bad.length < 3; round++) {
+    const w = wired();
+    const down = new Set();
+    const acts = [];
+    const n = 3 + rnd(30);
+    for (let i = 0; i < n; i++) {
+      const kind = rnd(14), id = 1 + rnd(3), x = 20 + rnd(350), y = 20 + rnd(700);
+      acts.push([kind, id]);
+      if (kind === 0 && !down.has(id)) { down.add(id); w.ptr("pointerdown", id, x, y); }
+      else if (kind <= 2 && down.has(id)) w.ptr("pointermove", id, x, y);
+      else if (kind === 3 && down.has(id)) { down.delete(id); w.ptr("pointerup", id, x, y); }
+      else if (kind === 4 && down.has(id)) { down.delete(id); w.ptr("pointercancel", id, x, y); }
+      else if (kind === 5) w.fire("wheel", { clientX: x, clientY: y, deltaY: [-120, 120, -30, 30][rnd(4)] });
+      else if (kind === 6) w.trackpad(rnd(41) - 20);
+      else if (kind === 7) w.c.zoomStep(rnd(2) ? 1 : -1);
+      else if (kind === 8) w.c.fit();
+      else if (kind === 9) w.c.flyTo({ kind: "building", id: "p" + rnd(8) });
+      else if (kind === 10) w.c.backToCity();
+      else if (kind === 11) w.c.focusRoom({ x: rnd(3000), y: rnd(2000), w: 300, h: 200 });
+      else if (kind === 12) { down.clear(); w.blur(); }
+      else w.run(16 * (1 + rnd(20)));
+    }
+    for (const id of down) w.ptr(rnd(2) ? "pointerup" : "pointercancel", id, 200, 300);
+    w.run(2000);
+    const s = w.state();
+    if (!(s.inSet && s.level === s.zoom && !s.free && (!s.cityRest || w.set.includes(s.cityRest.zoom)))) bad.push({ round, s, acts });
+  }
+  out.bad = bad;
+}
+console.log(JSON.stringify(out));
+"""
+
+
+@needs_node
+def test_at_rest_the_placed_level_is_the_zoom_and_a_level_of_the_set_whatever_ended_the_move(tmp_path):
+    o = run_node(tmp_path, AT_REST)
+    f = o["fit"]
+    assert f["zoom"] == f["lowest"] and f["level"] == f["zoom"] and f["free"] is False, f"fit within a trackpad pinch's settle reaches the overview: {f}"
+    assert o["plus"]["inSet"] is True and o["plus"]["level"] == o["plus"]["zoom"] and o["plus"]["free"] is False, o["plus"]
+    assert o["fraction"]["level"] == o["fraction"]["want"], "at rest a zoom out of the set is placed at the nearest level"
+    assert o["seeded"] in (0.25, 0.5, 1), f"the city's rest is kept as a level: {o['seeded']}"
+    assert o["bad"] == [], f"after 2 s without input: {o['bad']}"

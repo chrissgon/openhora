@@ -1237,6 +1237,8 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
     const start = clock.now();
     const moving = control.tick(figureMap, t);
     const c = control.camera;
+    // fingers on a pinch are a move too (W2-51), though nothing animates: the focus is not read, nothing is prefetched and no light is painted
+    const under = moving || c.freeZoom;
     const z = c.zoom;
     const wasA = a;
     a = fadeOf(z, desk);
@@ -1363,13 +1365,13 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
     if (!wasA && a > 0) lightDirty = true;
 
     // at rest at the half interior level, the buildings near the view (up to the cap) are prefetched and painted ahead, once per rest (5.1, 5.2); on the first move away they are let go
-    if (!moving && restFrom !== movedAt) {
+    if (!under && restFrom !== movedAt) {
       restFrom = movedAt;
       const atHalf = Math.abs(z - zInt(desk) / 2) < 1e-6;
       const ids = atHalf ? near.slice(0, MOUNT_CAP[desk]) : [];
       const sig = ids.join(",");
       if (sig !== lastNear) { lastNear = sig; if (hooks.onNear) hooks.onNear(ids); }
-    } else if (moving && lastNear !== "") { lastNear = ""; if (hooks.onNear) hooks.onNear([]); }
+    } else if (under && lastNear !== "") { lastNear = ""; if (hooks.onNear) hooks.onNear([]); }
 
     // a flight the route asked for ends with the camera's animation, whatever ended it: the focus is then the target, and nobody is told (6.3 step 6)
     if (flying !== undefined && !moving && !pendingTarget) {
@@ -1388,16 +1390,16 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
     if (pendingFollow && !moving && figureAt(pendingFollow)) { const k = pendingFollow; pendingFollow = null; control.focusAgent(k, { follow: true }); }
 
     // the focus: read once the camera has rested for SETTLE_MS after a move, and never during a flight of the route's (6.2)
-    if (control.moved() && !moving && flying === undefined) readFocus(t - movedAt);
-    if (moving) movedAt = t;
+    if (control.moved() && !under && flying === undefined) readFocus(t - movedAt);
+    if (under) movedAt = t;
     else if (!movedAt) movedAt = t;
 
     // the light: the tiles are placed every frame (cheap); one is drawn at most per frame, never during a move
     placeBacks();
-    placeLight(view, !moving);
+    placeLight(view, !under);
     let lightLeft = false;
-    if (!moving && !spent() && !redo) lightLeft = paintLight();
-    else if (lightDirty && !moving) lightLeft = true;
+    if (!under && !spent() && !redo) lightLeft = paintLight();
+    else if (lightDirty && !under) lightLeft = true;
 
     // uploads, nearest first, while the budget lasts (the first always runs)
     let first = true;
@@ -1417,7 +1419,8 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
     const busyNow = service.busy || busy;
     if (moving || placeLeft || uploads.length || decoding || halves.size || busyNow || lightLeft || readyMoving || control.following() !== null) loop.start("move");
     else loop.stop("move");
-    if (control.moved() || ringWait) loop.start("settle", { ambient: true });
+    // no standing loop under a pinch: each of its moves asks for its own frame, drawn at once, where an ambient one would hold it to the ambient rate
+    if ((control.moved() && !under) || ringWait) loop.start("settle", { ambient: true });
     else loop.stop("settle");
     if (busyNow) loop.start("paint");
     else loop.stop("paint");
@@ -1588,7 +1591,7 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
     setFocus(id) { focus = id; drawTwin(); },
     /** The focus is read at once from the camera where it rests (an overlay closed: the pin ends, 6.2); nothing while it moves or flies. */
     evaluate() {
-      if (control.camera.animating || flying !== undefined) return false;
+      if (control.camera.animating || control.camera.freeZoom || flying !== undefined) return false;
       unpinAsked = false;
       const before = focus;
       readFocus(Infinity);

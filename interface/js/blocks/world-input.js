@@ -1,6 +1,6 @@
 // @ts-check
 // Ported from habblaud (the repository marmottajr/habblaud on GitHub), commit faa1a01, client/src/world/input.ts. MIT License, Copyright (c) 2026 Márcio Junior. // validate: allow english-only -- the copyright holder's name
-// Changes: TypeScript types moved into JSDoc, comments translated to English; attachInput listens on the world element, not a canvas, takes `now` in place of Date.now and performance.now, and drives the camera control's input face, which writes the page's layer; `pick` is given the event (the page's figures are elements); the pointer is captured when a drag starts, not on press (a capture on press would retarget the figures' clicks); a drag or a pinch swallows the pointer click that follows it, never a keyboard click (the page's figures click by themselves); the source's inline style.touchAction and style.cursor are the classes is-camera and is-dragging (the page writes no inline style); an ignore handler leaves the events of the twin list alone; a dblclick after a touch is ignored (the double tap reported it); modalOpen leaves out hidden and detached aria-modal nodes; the trackpad pinch's settle, timed by setTimeout(180) in the source, is the camera's settleAt; the numbers inline in the source are named; the keyboard is not a window listener here: keyAction returns what a key asks for, and the page's one keydown listener calls it; a key whose target is in a tab list, a menu, a list box, a tool bar or a grid is not the camera's, as the source's radio is not; the wheel calls `release` (the follow and the home target are let go, a running move is not landed) in place of `interact`, normalises its delta to px, takes a notch of 100 px or more as exactly one level step and keeps the remainder of a smaller delta (CITY-LOOK Z8).
+// Changes: TypeScript types moved into JSDoc, comments translated to English; attachInput listens on the world element, not a canvas, takes `now` in place of Date.now and performance.now, and drives the camera control's input face, which writes the page's layer; `pick` is given the event (the page's figures are elements); the pointer is captured when a drag starts, not on press (a capture on press would retarget the figures' clicks); a drag or a pinch swallows the pointer click that follows it, never a keyboard click (the page's figures click by themselves); the source's inline style.touchAction and style.cursor are the classes is-camera and is-dragging (the page writes no inline style); an ignore handler leaves the events of the twin list alone; a dblclick after a touch is ignored (the double tap reported it); modalOpen leaves out hidden and detached aria-modal nodes; the trackpad pinch's settle, timed by setTimeout(180) in the source, is the camera's settleAt; the numbers inline in the source are named; the keyboard is not a window listener here: keyAction returns what a key asks for, and the page's one keydown listener calls it; a key whose target is in a tab list, a menu, a list box, a tool bar or a grid is not the camera's, as the source's radio is not; the wheel calls `release` (the follow and the home target are let go, a running move is not landed) in place of `interact`, normalises its delta to px, takes a notch of 100 px or more as exactly one level step and keeps the remainder of a smaller delta (CITY-LOOK Z8); a pinch ended by a cancel, a lost capture or the window's blur settles as a released one does.
 // MIT License
 //
 // Copyright (c) 2026 Márcio Junior // validate: allow english-only -- the copyright holder's name
@@ -182,16 +182,27 @@ export function attachInput(el, camera, h, { now }) {
     if (dragging) camera.panBy(p.x - prev.x, p.y - prev.y);
   };
 
+  /** A pinch that has lost one of its two fingers, by any end, is over: the click that may follow is swallowed and the zoom settles on a level. True when one ended. */
+  const endPinch = () => {
+    if (!pinch || pointers.size >= 2) return false;
+    pinch = null;
+    swallow = true;
+    camera.settle(now());
+    return true;
+  };
+
+  /** with no pointer left, no drag is under way */
+  const endDrag = () => {
+    if (pointers.size) return;
+    dragging = false;
+    el.classList.remove("is-dragging");
+  };
+
   const onUp = (/** @type {PointerEvent} */ e) => {
     const p = local(e);
     const had = pointers.delete(e.pointerId);
     if (!had) return;
-    if (pinch && pointers.size < 2) {
-      pinch = null;
-      swallow = true;
-      camera.settle(now());
-      return;
-    }
+    if (endPinch()) return;
     if (pointers.size > 0) return;
     el.classList.remove("is-dragging");
     if (dragging) {
@@ -213,13 +224,22 @@ export function attachInput(el, camera, h, { now }) {
     h.click(hit, p);
   };
 
+  // the browser takes the pointer (a system gesture, a notification): it ends as a release does, without a click
   const onCancel = (/** @type {PointerEvent} */ e) => {
-    pointers.delete(e.pointerId);
-    if (pointers.size < 2) pinch = null;
-    if (!pointers.size) {
-      dragging = false;
-      el.classList.remove("is-dragging");
-    }
+    if (!pointers.delete(e.pointerId)) return;
+    endPinch();
+    endDrag();
+  };
+
+  // a capture lost with no release is an end too; a child's own capture (a touch's, moved to the element when a drag starts) is not
+  const onLost = (/** @type {PointerEvent} */ e) => { if (e.target === el) onCancel(e); };
+
+  // the window lost the focus: no release comes for what is held
+  const onBlur = () => {
+    if (!pointers.size) return;
+    pointers.clear();
+    endPinch();
+    endDrag();
   };
 
   const onLeave = () => h.hover(0, 0, false);
@@ -273,6 +293,9 @@ export function attachInput(el, camera, h, { now }) {
   el.addEventListener("pointermove", onMove);
   el.addEventListener("pointerup", onUp);
   el.addEventListener("pointercancel", onCancel);
+  el.addEventListener("lostpointercapture", onLost);
+  const win = el.ownerDocument?.defaultView;
+  if (win) win.addEventListener("blur", onBlur);
   el.addEventListener("pointerleave", onLeave);
   el.addEventListener("dblclick", onDbl);
   el.addEventListener("wheel", onWheel, { passive: false });
@@ -282,6 +305,8 @@ export function attachInput(el, camera, h, { now }) {
     el.removeEventListener("pointermove", onMove);
     el.removeEventListener("pointerup", onUp);
     el.removeEventListener("pointercancel", onCancel);
+    el.removeEventListener("lostpointercapture", onLost);
+    if (win) win.removeEventListener("blur", onBlur);
     el.removeEventListener("pointerleave", onLeave);
     el.removeEventListener("dblclick", onDbl);
     el.removeEventListener("wheel", onWheel);

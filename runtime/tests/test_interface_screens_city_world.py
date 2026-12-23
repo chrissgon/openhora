@@ -1864,3 +1864,78 @@ console.log(JSON.stringify({ before, after: cuts() }));
 """)
     assert out["before"]["tints"] >= 1 and out["before"]["cuts"] == 0, "a facade not painted yet is dark all over: a hole in its tint would show the wall in the day's colour"
     assert out["after"] >= 1, "the lit windows are cut out once the picture that has them is shown"
+
+
+# --- a gesture that ends any way leaves a level (review round 1: H2, M1) ------------------------------------------------------------------------------------------------
+
+FINGERS = r"""
+const fire = (world, type, e) => { for (const fn of world.el.listeners[type] || []) fn({ target: world.el, button: 0, pointerType: "touch", preventDefault() {}, stopPropagation() {}, ...e }); };
+const ptr = (world, type, id, x, y = 400) => fire(world, type, { pointerId: id, clientX: x, clientY: y });
+/** the phone at 1/2 inside the first building */
+async function inside() {
+  const { world, model } = await make("fit", { layout: "phone", given: null });
+  const id = model.plan.buildings[0].id;
+  world.flyTo({ kind: "building", id });
+  await run(80, 16, 2);
+  while (world.control.camera.zoom > 0.5) { world.zoomBy(-1); await run(40, 16, 2); }
+  return { world, model, id };
+}
+const state = (w) => ({ zoom: w.control.camera.zoom, p: w.stats().p, free: w.control.camera.freeZoom, far: all(w.el, ".is-far").length, tiles: w.stats().tiles, rest: w.control.cityRest() });
+"""
+
+
+@needs_node
+def test_after_a_cancelled_pinch_the_plus_button_places_the_interior_again_and_fit_gives_the_overview_alone(tmp_path):
+    out = node(tmp_path, RIG + FINGERS + r"""
+RED.v = false;
+const clean = await inside();
+clean.world.fit();
+await run(90, 16, 2);
+await run(20, 100, 2);
+const want = clean.world.stats().tiles;
+const { world } = await inside();
+ptr(world, "pointerdown", 1, 150); ptr(world, "pointerdown", 2, 250);
+for (let d = 1; d <= 13; d++) { ptr(world, "pointermove", 1, 150 - d * 6); ptr(world, "pointermove", 2, 250 + d * 6); await run(1, 16, 2); }
+ptr(world, "pointercancel", 1, 72); ptr(world, "pointercancel", 2, 328);
+await run(60, 16, 2);
+await run(20, 100, 2);
+const cancelled = state(world);
+world.zoomBy(1);
+await run(60, 16, 2);
+await run(20, 100, 2);
+const plus = state(world);
+world.fit();
+await run(90, 16, 2);
+await run(20, 100, 2);
+console.log(JSON.stringify({ cancelled, plus, fit: state(world), want }));
+""")
+    c, p, f = out["cancelled"], out["plus"], out["fit"]
+    assert c["free"] is False and c["p"] == c["zoom"] and c["zoom"] in (0.5, 1, 2), f"4 s after the cancel the camera rests on a level: {c}"
+    assert p["p"] == p["zoom"] and p["zoom"] > c["zoom"] and p["far"] == 0, f"the interior stands at the new level, with its names: {p}"
+    assert f["p"] == f["zoom"] == 0.25 and f["tiles"] == out["want"], f"the overview, with its own tiles only ({out['want']}): {f}"
+
+
+@needs_node
+def test_after_a_small_pinch_back_to_the_city_rests_on_a_level_with_the_names_and_nothing_is_read_while_fingers_are_down(tmp_path):
+    out = node(tmp_path, RIG + FINGERS + r"""
+RED.v = false;
+const { world } = await inside();
+await run(20, 100, 2);
+const before = world.control.cityRest();
+ptr(world, "pointerdown", 1, 75); ptr(world, "pointerdown", 2, 315);
+for (let d = 120; d >= 116; d--) { ptr(world, "pointermove", 1, 195 - d); ptr(world, "pointermove", 2, 195 + d); await run(1, 16, 2); }
+await run(20, 100, 2);
+const during = { rest: world.control.cityRest(), free: world.control.camera.freeZoom, evaluate: world.evaluate() };
+ptr(world, "pointerup", 1, 79); ptr(world, "pointerup", 2, 311);
+await run(40, 16, 2);
+await run(20, 100, 2);
+while (world.control.camera.zoom < 4) { world.zoomBy(1); await run(40, 16, 2); }
+await run(20, 100, 2);
+world.backToCity();
+await run(90, 16, 2);
+await run(20, 100, 2);
+console.log(JSON.stringify({ before, during, back: state(world) }));
+""")
+    assert out["during"]["free"] is True and out["during"]["rest"] == out["before"], f"with the fingers down the city's rest is not read again: {out['before']} then {out['during']['rest']}"
+    b = out["back"]
+    assert b["zoom"] in (0.25, 0.5, 1) and b["p"] == b["zoom"] and b["far"] == 0, f"Back to the city rests on a level, with the names: {b}"
