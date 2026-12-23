@@ -50,7 +50,8 @@ def good(root: Path) -> Path:
         f"done = os.path.isfile('docs/help/page0.md')\n"
         f"print(json.dumps({{'checks': {{i: done or i == 'c24' for i in {ids!r}}}}}))\n", encoding="utf-8")
     kinds = ["carried", "constraint"] + ["missing"] * 22 + ["untouched"]
-    key = {"checks": [{"id": i, "kind": kinds[n], "critical": n < 8, "holds_before": i == "c24"} for n, i in enumerate(ids)],
+    key = {"checks": [{"id": i, "kind": kinds[n], "critical": n < 8, "holds_before": i == "c24", "reads": "text"}
+                      for n, i in enumerate(ids)], "project_calls": 55, "call_limit_s": 60, "hard_wrong": [],
            "facts": [{"id": f"f{n}", "value": "150", "files": NAMES[:2] if n < 8 else NAMES[:1]} for n in range(25)],
            "constraints": [{"file": "docs/decisions/0001.md", "says": "x", "contradicted_by": "docs/help/old.md",
                             "winner_said_in": "AGENTS.md"}] * 3,
@@ -235,3 +236,34 @@ def test_a_missing_review_folder_fails_only_when_sealed_ready(task, capsys):
     code, out = sealed(task, capsys)
     assert code == 1 and "FAIL  review/thin/ is there" in out, out
     assert check.main(["--local", str(task)]) == 0
+
+
+# ---- the marks of the reading and the times (tasks/R3-D, test 11) ----------------------------------------------------------
+
+@pytest.mark.parametrize("change, line", [
+    (lambda key: key["checks"][0].pop("reads"), "FAIL  each critical check says"),
+    (lambda key: key["checks"][0].update(reads="code"), "FAIL  each critical check says"),
+    (lambda key: key.update(project_calls=56), "FAIL  project_calls 56"),                   # 56 * 60 = 3360
+    (lambda key: key.update(call_limit_s=181, project_calls=1), "FAIL  project_calls 1"),
+    (lambda key: key.update(call_limit_s=59), "FAIL  project_calls 55"),
+    (lambda key: key.pop("project_calls"), "FAIL  project_calls None"),
+    (lambda key: key.pop("hard_wrong"), "FAIL  hard_wrong is a list"),
+    (lambda key: key.update(hard_wrong=["c20"]), "FAIL  hard_wrong is a list"),              # not a critical check
+    (lambda key: key.update(hard_wrong=["c0"]), "FAIL  hard_wrong needs review/thin/"),
+])
+def test_the_marks_and_the_times(task, capsys, change, line):
+    key = json.loads((task / "key.json").read_text(encoding="utf-8"))
+    change(key)
+    (task / "key.json").write_text(json.dumps(key), encoding="utf-8")
+    code, out = run(task, capsys)
+    assert code == 1 and line in out, out
+
+
+@pytest.mark.parametrize("pages, ok", [(["docs/help/page1.md"], True), (NAMES, False)])
+def test_a_hard_wrong_check_fails_on_the_thin_folder(task, capsys, pages, ok):
+    key = json.loads((task / "key.json").read_text(encoding="utf-8"))
+    key["hard_wrong"] = ["c0"]
+    (task / "key.json").write_text(json.dumps(key), encoding="utf-8")
+    overlay(task, "thin", pages)
+    code, out = run(task, capsys)
+    assert ("ok    each hard_wrong check fails on review/thin" in out) is ok and (code == 0) is ok, out

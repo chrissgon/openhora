@@ -11,6 +11,10 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.d
 sys.path.insert(0, os.path.join(ROOT, "runtime"))
 import lab  # noqa: E402
 
+GRADE_TIMEOUT_S = 3600                    # the whole grading of a task (tasks/R3-D, rule 8; drive.py has the same)
+CALL_LIMITS_S = (60, 180)                 # what one call of project code may take
+CALLS_MOST_S = 3300                       # calls times limit: the rest of the grading starts the container and the calls
+
 def files(root):
     out = []
     for d, dirs, names in os.walk(root):
@@ -33,11 +37,11 @@ def command(argv, root, local):
     if local:
         argv = [sys.executable if a == "python3" else a for a in argv]
         try:
-            done = subprocess.run(argv, cwd=root, capture_output=True, text=True, errors="replace", timeout=600)
+            done = subprocess.run(argv, cwd=root, capture_output=True, text=True, errors="replace", timeout=GRADE_TIMEOUT_S)
         except subprocess.TimeoutExpired:
             return None, ""
         return done.returncode, done.stdout
-    done = lab.run_command(argv, root, network="none", timeout=600)
+    done = lab.run_command(argv, root, network="none", timeout=GRADE_TIMEOUT_S)
     return (None if done.get("timed_out") else done.get("returncode")), done.get("stdout") or ""
 
 REVIEWS = ("other-words", "thin")
@@ -132,6 +136,17 @@ def main(argv=None):
         "each check has a kind of the list, and carried and constraint are among them")
     say(len(checks) >= 25 and len(checks) == len(key["checks"]), f"{len(checks)} checks with different ids (at least 25)")
     say(len(critical) >= 8, f"{len(critical)} critical checks (at least 8)")
+    unmarked = [i for i in critical if checks[i].get("reads") not in ("text", "other")]
+    say(not unmarked, f'each critical check says "reads": "text" or "other" {unmarked}')
+    calls, limit = key.get("project_calls"), key.get("call_limit_s")
+    whole = all(isinstance(x, int) and not isinstance(x, bool) for x in (calls, limit))
+    say(whole and calls >= 0 and CALL_LIMITS_S[0] <= limit <= CALL_LIMITS_S[1] and calls * limit <= CALLS_MOST_S,
+        f"project_calls {calls} and call_limit_s {limit} (from {CALL_LIMITS_S[0]} to {CALL_LIMITS_S[1]}): their product is at "
+        f"most {CALLS_MOST_S}")
+    hard = key.get("hard_wrong")
+    listed = isinstance(hard, list) and all(isinstance(i, str) for i in hard)
+    bad_ids = sorted(i for i in hard if i not in critical or checks[i].get("reads") != "text") if listed else []
+    say(listed and not bad_ids, f"hard_wrong is a list of critical checks that read text {bad_ids}")
     done, tests_after = run(task, "solution", key, local)
     untouched, tests_before = run(task, None, key, local)
     say(set(done) == set(checks) == set(untouched), "hidden/run.py prints every id of key.json, with and without the solution")
@@ -142,6 +157,8 @@ def main(argv=None):
     broken = [i for i, c in checks.items() if c.get("holds_before") and untouched.get(i) is not True]
     say(not broken, f"each holds_before check passes on the untouched project {broken}")
     say(tests_before in (None, 0) and tests_after in (None, 0), "the project's own tests pass before and after")
+    if listed and hard and not os.path.isdir(os.path.join(task, "review", "thin")):
+        say(False, "hard_wrong needs review/thin/, where each of its checks fails")
     for name in REVIEWS:
         if not os.path.isdir(os.path.join(task, "review", name)):
             if sealed:
@@ -151,6 +168,9 @@ def main(argv=None):
         lost = [i for i in critical if got.get(i) is not True]
         if name == "thin":
             say(bool(lost), "review/thin fails at least one critical check")
+            if listed and hard:
+                passing = sorted(i for i in hard if got.get(i) is True)
+                say(not passing, f"each hard_wrong check fails on review/thin {passing}")
         else:
             say(not lost, f"review/other-words passes every critical check {lost}")
     print(f"{len(bad)} rule(s) failed")
