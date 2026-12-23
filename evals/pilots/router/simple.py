@@ -58,7 +58,7 @@ REASONS = (
 
 SOURCE_LINE = re.compile(r"^- source ([a-z0-9][a-z0-9-]{0,39}) \(", re.M)
 QUESTION_START = re.compile(r"^Q[0-9]+:")
-FENCE = re.compile(r"\A```[A-Za-z0-9_-]*[ \t]*\n(.*?)\n?[ \t]*```\Z", re.S)
+FENCE = re.compile(r"\A```[A-Za-z0-9_-]*[ \t]*\r?\n(.*?)\r?\n?[ \t]*```\Z", re.S)
 MARKS = "*_`>#- \t"                  # markdown marks around a line's words (loose_outcome)
 MARKS_INSIDE = re.compile(r"\*+|`+|__")
 
@@ -195,8 +195,9 @@ def parse(reply: str, offer: list, known) -> tuple:
     if any(i not in known for i in sources):
         return None, UNKNOWN_SOURCE
     sources = [] if choice in WORDS else list(dict.fromkeys(sources))
-    answer = {"why": data["why"], "choice": choice, "text": text, "recommended": recommended, "sources": sources}
-    if not _reads_back(answer, offer):
+    why = data["why"].encode("utf-8", "replace").decode("utf-8")   # a lone surrogate cannot be written to a file
+    answer = {"why": why, "choice": choice, "text": text, "recommended": recommended, "sources": sources}
+    if not _writable(text + recommended) or not _reads_back(answer, offer):
         return None, BAD_LINES
     return answer, None
 
@@ -215,6 +216,15 @@ def to_lines(answer: dict, offer: list) -> str:
     if answer["sources"]:
         lines.append(f"Sources: {', '.join(answer['sources'])}")
     return "\n".join(lines)
+
+
+def _writable(text: str) -> bool:
+    """False for a text that cannot be written as UTF-8 (a lone surrogate, which JSON allows)."""
+    try:
+        text.encode("utf-8")
+    except UnicodeEncodeError:
+        return False
+    return True
 
 
 def _reads_back(answer: dict, offer: list) -> bool:
@@ -327,16 +337,16 @@ def t2_task_text(offer: list) -> str:
         router.ROUTE_TASK_TEXT,
         f"Choose only a name of this list: {ids}.",
         "The listed names can be planned here.",
-        "Write exactly one line in one of these forms, with no bold and no code marks:",
-        "`Route: <name> (flow, <ready or pending>)` or `Route: <name> (capability, <ready or pending>)` for a name of "
-        "the list;",
-        "`Q1: <question> Recommended: <answer>` when you need one fact from the person;",
-        "`Route: none` when nothing on the list does it.",
-        "For a question you can answer at once, write `Route: none (direct)` and the answer on one `Next:` line.",
+        "Write exactly one route or question line, with no bold and no code marks, in one of these forms.",
+        "For a name of the list: Route: <name> (flow, <ready or pending>) or Route: <name> (capability, <ready or "
+        "pending>)",
+        "When you need one fact from the person: Q1: <question> Recommended: <answer>",
+        "When nothing on the list does it: Route: none",
+        "For a question you can answer at once, write the line Route: none (direct) and then the answer on one line that starts with Next:",
         "A change to a file is never direct.",
         "For two separate jobs that no single flow covers, ask.",
-        "When the request comes with a catalog of sources, add a `Sources: <id>, <id>` line for the entries the work "
-        "needs.",
+        "When the request comes with a catalog of sources, add one more line for the entries the work needs: Sources: "
+        "<id>, <id>",
     ])
 
 
@@ -362,8 +372,12 @@ DUMMY_CATALOG = "- source notes (file, text, 12 bytes of text, version 1, 2026-0
 
 
 def frozen_hashes() -> dict:
-    """{"build_prompt", "t2_task_text"}: the sha256 of each, built from the list of this checkout."""
+    """{"build_prompt", "t2_task_text", "simple_py"}: the sha256 of the first prompt and of the task text, built from the
+    list of this checkout, and of this file, which holds the rest of what a run does (the retry, the checks, the lines,
+    the model and the cap)."""
     offer = offered()
-    digest = lambda text: hashlib.sha256(text.encode("utf-8")).hexdigest()  # noqa: E731
-    return {"build_prompt": digest(build_prompt(offer, DUMMY_REQUEST, DUMMY_CATALOG)),
-            "t2_task_text": digest(t2_task_text(offer))}
+    digest = lambda data: hashlib.sha256(data).hexdigest()  # noqa: E731
+    with open(os.path.abspath(__file__), "rb") as f:
+        own = f.read()
+    return {"build_prompt": digest(build_prompt(offer, DUMMY_REQUEST, DUMMY_CATALOG).encode("utf-8")),
+            "t2_task_text": digest(t2_task_text(offer).encode("utf-8")), "simple_py": digest(own)}
