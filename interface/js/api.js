@@ -8,7 +8,7 @@
 // (an image of a project or the still of a recording, as a Blob; the delivered video, as {blob, name}), all through the same `send`, so the token still travels only as the bearer header. `send` is the one place a request leaves the client, and it
 // hands the request to transport.js (the page's single network call).
 //
-// THE MOCK RULE (until the service has every route; the maintainer's direction of 2026-12-19). Every function below but `tokenFile` is written
+// THE MOCK RULE (the maintainer's direction of 2026-12-19; since API-B6b the table is empty). Every function below but `tokenFile` is written
 //     return mocked("<its name>", () => send(...));
 // The real request is written out in full and stays ready. While `js/mocks/index.js` holds an entry `<its name>` in its table MOCKS, `mocked`
 // sends that same request (the bearer header, the JSON body, the refusal as an ApiError, the reload after a write: all of `send`) to the mock

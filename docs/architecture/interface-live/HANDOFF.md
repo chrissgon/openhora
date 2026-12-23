@@ -6,6 +6,7 @@ Written 2026-12-22 for a cloud session. The integration branch is `feat/interfac
 
 | Commit | What |
 |---|---|
+| the API-B6 merge | API-B6a and B6b: the last 24 writes. 18 go to the service, `remind`, `audioRemove`, `audioRole` and `audioStarter` are not offered, `sync` and `dispatch` left the client; `MOCKS` is empty. Follow-ups: the service's `confirm` is not bound to the previewed words; only jobs that call a model are refused as `busy`; `project_config.resolver` registers `providers/resolve.py` before it has run |
 | the CW6a merge | CW6a: the old city painter is gone (`cityPainter`, `paintFacade`, `facadeHeight`, `paintGround`, the old branches of the dresses, the unused caches and keys of `worldPainter`); no picture of the world changed |
 | the CL2c merge | CL2c: the furnished patio (`TERRACE`), a path from its opening to the sidewalk, three looks of the small lawns chosen by block and side, `COMPOSE_VERSION` 3 |
 | the CL2b merge | CL2b: five park templates, four garden templates, lakes of 25 shapes, the square's wings (`js/office/city/templates.js`), `COMPOSE_VERSION` 2; night lamps placed without composing their blocks |
