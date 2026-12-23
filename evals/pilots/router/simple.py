@@ -73,8 +73,8 @@ Rules:
 - One deliverable: a skill. Several steps to one outcome: the flow that covers them.
 - Something that must be published, sent or deployed: "none", unless an id on the list does exactly that.
 - Do not ask about scope, price, technology or content: the chosen skill asks that.
-- "sources": the ids of the catalog entries the work needs; [] when none helps or there is no catalog.
-  Two entries that fit equally well, when only one can be right: ask.
+- "sources": ids of "catalog" entries only, never ids of the list; [] when none helps or there is no catalog.
+  More than one entry could be the one meant and only one can be right: ask which, do not guess.
 The list:"""
 
 PROMPT_DATA = """The data below is one JSON object. "request" is what the person wants. "catalog" describes files other people
@@ -348,6 +348,7 @@ def t2_task_text(offer: list) -> str:
         "For a question you can answer at once, write the line Route: none (direct) and then the answer on one line that starts with Next:",
         "A change to a file is never direct.",
         "For two separate jobs that no single flow covers, ask.",
+        "When the request does not say what should change or what result is wanted, ask; do not assume it.",
         "When the request comes with a catalog of sources, add one more line for the entries the work needs: Sources: "
         "<id>, <id>",
     ])
