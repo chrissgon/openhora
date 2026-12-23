@@ -1,7 +1,7 @@
 """Tests of the world's level of detail (CITY-WORLD, CW1): `office/world-lod.js`, pure functions with no clock, no storage and no page. The interior level (the desk's 1 and
 the phone's 1/2, at any device pixel ratio: R15) and the crossfade's share in log2; the mip a piece is painted at and the class it is shown with, at every level and
 ratio (dpr 0.9 equals 1: R3-m3); the label mode's hysteresis; the ground chunks in view; the interiors wanted for mounting (only footprints that meet the free view,
-nearest first, capped at 9 on the desk and 4 on the phone) and the 1-lot margin that never mounts; the settle (400 ms, only after a move, the focus kept over a street,
+nearest first, capped at 6 on the desk and 3 on the phone) and the 1-lot margin that never mounts; the settle (400 ms, only after a move, the focus kept over a street,
 null below the interior level, pinned); the keeping of mounted interiors (least recently wanted out); and a flight's path (log2 zoom, one or three segments,
 durations between 420 and 900 ms). Offline: Node only.
 
@@ -30,10 +30,11 @@ def test_the_level_of_detail_is_pure_and_reads_no_device_ratio_for_the_interior_
 
 
 LOD = r"""
-import { LEVELS, SETTLE_MS, MOUNT_CAP, ASLEEP_MAX, TILE_PX, LOT_PX, zInt, fadeOf, mipOf, labelMode, chunksOf, wantedOf, nearOf, settledOf, keep, flyPath } from "@JS@/office/world-lod.js";
+import { levelsOf, SETTLE_MS, MOUNT_CAP, ASLEEP_MAX, TILE_PX, LOT_PX, zInt, fadeOf, mipOf, labelMode, chunksOf, wantedOf, nearOf, settledOf, keep, flyPath } from "@JS@/office/world-lod.js";
 import { cityPlan } from "@JS@/office/city/plan.js";
 const out = {};
-out.levels = [...LEVELS];
+out.levels = [[...levelsOf("desk")], [...levelsOf("phone")]];
+const LEVELS = [1 / 16, 1 / 8, 1 / 4, 1 / 2, 1, 2, 3, 4, 5, 6];   // the mip rule's inputs, the levels under the cameras' lowest included
 out.consts = [SETTLE_MS, MOUNT_CAP.desk, MOUNT_CAP.phone, ASLEEP_MAX, TILE_PX, LOT_PX.w, LOT_PX.h];
 out.zInt = [zInt("desk"), zInt("phone")];
 // the fade at four points for each layout: zero at half the interior level and below, one at it and above, in log2 between
@@ -131,20 +132,29 @@ const f0 = foot[0], f3 = foot[3];
 // flights
 {
   const view = { w: 1440, h: 900 };
-  const fits = flyPath({ x: 0, y: 0, zoom: 1 / 16 }, { x: 0, y: 0, zoom: 4 }, view);
+  const fits = flyPath({ x: 0, y: 0, zoom: 1 / 2 }, { x: 0, y: 0, zoom: 4 }, view, levelsOf("desk"));
   out.fly1 = { segments: fits.segments, points: fits.points.length, dur: fits.dur };
-  const near = flyPath({ x: 0, y: 0, zoom: 2 }, { x: 200, y: 0, zoom: 2 }, view);
+  const near = flyPath({ x: 0, y: 0, zoom: 2 }, { x: 200, y: 0, zoom: 2 }, view, levelsOf("desk"));
   out.fly2 = { segments: near.segments, dur: near.dur };
   // far apart at zoom 2: neither end shows the other, they fit together at a lower level: out, across, in
-  const far = flyPath({ x: 0, y: 0, zoom: 2 }, { x: 3600, y: 1200, zoom: 2 }, view);
+  const far = flyPath({ x: 0, y: 0, zoom: 2 }, { x: 3600, y: 1200, zoom: 2 }, view, levelsOf("desk"));
   out.fly3 = { segments: far.segments, zm: far.zm, zooms: far.points.map((p) => p.zoom), us: far.points.map((p) => Math.round(p.u * 1000) / 1000), dur: far.dur, ends: [far.points[0].x, far.points[3].x, far.points[2].x, far.points[1].x] };
   // both ends fit only at zm: from a building to the next across the plan
   const a = centreOf(f0), b = centreOf(foot[5]);
-  const p = flyPath({ x: a.x, y: a.y, zoom: 1 }, { x: b.x, y: b.y, zoom: 1 }, view);
+  const p = flyPath({ x: a.x, y: a.y, zoom: 1 }, { x: b.x, y: b.y, zoom: 1 }, view, levelsOf("desk"));
   out.fly4 = { segments: p.segments, zm: p.zm, dist: Math.hypot(a.x - b.x, a.y - b.y) };
   // durations always in [420, 900]
   const durs = [];
-  for (const z0 of LEVELS) for (const z1 of LEVELS) for (const d of [0, 100, 2000, 20000]) durs.push(flyPath({ x: 0, y: 0, zoom: z0 }, { x: d, y: d / 2, zoom: z1 }, view).dur);
+  let under = 0;
+  // a flight never goes under the lowest level it is given, whichever end it starts from (the camera gives it the levels its view can use)
+  for (const given of [levelsOf("desk"), levelsOf("phone"), levelsOf("desk").slice(1)]) {
+    for (const z0 of given) for (const z1 of given) for (const d of [0, 100, 2000, 20000]) {
+      const f = flyPath({ x: 0, y: 0, zoom: z0 }, { x: d, y: d / 2, zoom: z1 }, view, given);
+      durs.push(f.dur);
+      for (const q of f.points) if (q.zoom < given[0] - 1e-9) under += 1;
+    }
+  }
+  out.under = under;
   out.durs = [Math.min(...durs), Math.max(...durs)];
 }
 console.log(JSON.stringify(out));
@@ -154,8 +164,8 @@ console.log(JSON.stringify(out));
 @needs_node
 def test_the_interior_level_the_fade_and_the_mip_follow_the_levels_and_the_ratio(tmp_path):
     o = run_node(tmp_path, LOD)
-    assert o["levels"] == [0.0625, 0.125, 0.25, 0.5, 1, 2, 3, 4, 5, 6]
-    assert o["consts"] == [400, 9, 4, 3, 512, 1152, 592]
+    assert o["levels"] == [[0.5, 1, 2, 3, 4, 5, 6], [0.25, 0.5, 1, 2, 3, 4, 5, 6]], "the levels of the desk and of the phone (CITY-LOOK 6)"
+    assert o["consts"] == [400, 6, 3, 3, 512, 1152, 592]
     assert o["zInt"] == [1, 0.5], "`zInt` is 1 on the desk and 1/2 on the phone, whatever the ratio (R15)"
     assert o["fade"]["desk"] == [0, 0, 0.5, 0.584963, 1, 1] and o["fade"]["phone"] == [0, 0, 0.5, 0.584963, 1, 1], "the fade in log2: 0 at half the interior level, 1 at it"
     ref = o["mip"]["1"]
@@ -188,11 +198,11 @@ def test_the_interiors_wanted_are_in_view_nearest_first_and_capped(tmp_path):
     o = run_node(tmp_path, LOD)
     w = o["wanted"]
     assert w["none"] == [] and w["first"] is True and w["meet"] is True and 1 <= len(w["ids"]) <= 6, "none while the fade is 0; else the footprints that meet the free view, nearest first"
-    assert o["cap"][0] == 9 and o["cap"][1] == 4 and o["cap"][2] == 12, "at most 9 on the desk and 4 on the phone, beyond them facades"
+    assert o["cap"][0] == 6 and o["cap"][1] == 3 and o["cap"][2] == 12, "at most 6 on the desk and 3 on the phone, beyond them facades"
     assert o["deskMost"] == 2, "a 1920 by 1080 view (the whole screen, not the free area) at the interior level meets at most 2 footprints of this plan (a pair of rows), under the cap of 9"
     assert "p0" not in o["wideWanted"] and len(o["wideWanted"]) >= 1, "a wide project is never wanted for mounting"
     r = o["phoneRow"]
-    assert r["fade"] is True and r["inView"] >= 2 and r["mounted"] == min(4, r["inView"]), "a phone mid-fade at z = 0.3 mounts what it sees up to 4 (plan v2 stands 3600 px apart, so it sees two; the cap of 4 is pinned by the wide view above, R2-M6)"
+    assert r["fade"] is True and r["inView"] >= 2 and r["mounted"] == min(3, r["inView"]), "a phone mid-fade at z = 0.3 mounts what it sees up to 3 (plan v2 stands 3600 px apart, so it sees two; the cap of 3 is pinned by the wide view above, R2-M6)"
     n = o["near"]
     assert n["near"] > n["wanted"] and n["superset"] is True and n["first"] is True, "the 1-lot margin adds buildings that are prefetched and never mounted"
 
@@ -227,7 +237,7 @@ def test_keeping_the_mounted_interiors_drops_the_least_recently_wanted(tmp_path)
 def test_a_flight_interpolates_the_zoom_in_log2_and_goes_out_across_and_in_when_the_ends_fit_only_lower(tmp_path):
     o = run_node(tmp_path, LOD)
     a = o["fly1"]
-    assert a["segments"] == 1 and a["points"] == 2, "one segment from 1/16 to 4 (the log midpoint is checked through the camera, in test_interface_office_camera_world.py)"
+    assert a["segments"] == 1 and a["points"] == 2, "one segment from 1/2 to 4 (the log midpoint is checked through the camera, in test_interface_office_camera_world.py)"
     assert 420 <= a["dur"] <= 900
     assert o["fly2"]["segments"] == 1, "two close ends that both show each other are one segment"
     f = o["fly3"]
@@ -237,3 +247,4 @@ def test_a_flight_interpolates_the_zoom_in_log2_and_goes_out_across_and_in_when_
     assert 420 <= f["dur"] <= 900
     assert o["fly4"]["segments"] == 3 and o["fly4"]["zm"] < 1, "from a building to another across the plan at 1"
     assert o["durs"] == [420, 900], "durations stay within [420, 900] ms, and both ends are reached"
+    assert o["under"] == 0, "no point of a flight is under the lowest level it was given"

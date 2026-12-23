@@ -50,13 +50,13 @@ const END = Number.MAX_SAFE_INTEGER;
  * - `figures()` is the stage's actors; `footOf(figure)` is a figure's foot point in art pixels; `selected()` is the agent whose drawer is open (null: none).
  * With `levels` (the city's world, new) the camera rests only at a level of that set, `bounds()` gives the world's bounds, `frameOf(target)` turns a home target
  * (`{ kind: "city" }`, `{ kind: "building", id }` or `{ kind: "agent", project, agent }`) into a rect in world px or null, `zInt` is the interior level (a
- * building's frame never goes below it) and `flyPath(from, to, view)` gives a flight's waypoints and duration.
+ * building's frame never goes below it) and `flyPath(from, to, view, levels)` gives a flight's waypoints and duration.
  * @typedef {{ kind: "city" } | { kind: "building", id: string } | { kind: "agent", project: string, agent: string }} HomeTarget
  * @typedef {{ x: number, y: number, zoom: number }} CameraPoint
  * @param {{ now: () => number, reduced: () => boolean, apply: (t: LayerTransform) => void, rezoom: (level: number) => void, marked: (id: string | null) => void,
  *   frames: () => void, remeasure: () => void, minZoom?: number, figures: () => Map<string, Figure>, footOf: (f: Figure) => { x: number, y: number },
  *   selected: () => string | null, levels?: readonly number[], bounds?: () => Bounds, frameOf?: (target: HomeTarget) => Bounds | null, zInt?: number,
- *   flyPath?: (from: CameraPoint, to: CameraPoint, view: { w: number, h: number }) => { points: { x: number, y: number, zoom: number, u: number }[], dur: number } }} deps
+ *   flyPath?: (from: CameraPoint, to: CameraPoint, view: { w: number, h: number }, levels: readonly number[]) => { points: { x: number, y: number, zoom: number, u: number }[], dur: number } }} deps
  */
 export function createCameraControl(deps) {
   const camera = new Camera(deps.levels || null);
@@ -137,6 +137,7 @@ export function createCameraControl(deps) {
     camera.zoom = g.zoom;
     camera.x = (camera.viewW / 2 - g.ox) / g.zoom;
     camera.y = (camera.viewH / 2 - g.oy) / g.zoom;
+    if (world) camera.hold();                   // a board's frame of the city obeys the city's edge too
   }
 
   /** @param {string | null} id */
@@ -160,8 +161,8 @@ export function createCameraControl(deps) {
   function updateBounds() {
     if (world) {
       camera.bounds = deps.bounds ? deps.bounds() : camera.bounds;
-      camera.minZoom = camera.range()[0];
-      if (!given) camera.clamp();
+      camera.minZoom = camera.lowest();
+      if (!given) camera.hold();
       return;
     }
     const b = /** @type {Bounds} */ (building);
@@ -185,12 +186,12 @@ export function createCameraControl(deps) {
     const early = target.kind === "agent" && !r;
     if (early && deps.frameOf) r = deps.frameOf({ kind: "building", id: target.project });
     if (!r) return null;
-    const [lo] = camera.range();
     let zoom;
-    if (target.kind === "agent" && !early) zoom = Math.max(camera.anim ? camera.anim.tz : camera.snapZoom(camera.zoom), camera.snapZoom(3));
+    if (target.kind === "city") zoom = camera.lowest();
+    else if (target.kind === "agent" && !early) zoom = Math.max(camera.anim ? camera.anim.tz : camera.snapZoom(camera.zoom), camera.snapZoom(3));
     else {
       const down = camera.snapZoom(camera.fitZoom(r, 0), "down");
-      zoom = target.kind === "city" ? Math.min(0.5, Math.max(lo, down)) : Math.min(4, Math.max(deps.zInt || 1, down));
+      zoom = Math.min(4, Math.max(deps.zInt || 1, down));
     }
     const c = camera.centerFor(r.x + r.w / 2, r.y + r.h / 2, zoom);
     return { x: c.x, y: c.y, zoom };
@@ -201,6 +202,11 @@ export function createCameraControl(deps) {
    * @param {CameraPoint} v @param {boolean} animate
    */
   function goTo(v, animate) {
+    if (world) {
+      // the end is where the camera will really stand, so that the path and the tiles asked first are the end's
+      const zoom = Math.max(v.zoom, camera.lowest());
+      v = { ...camera.clampedAt(v.x, v.y, zoom), zoom };
+    }
     if (!animate) {
       camera.stop();
       camera.x = v.x;
@@ -212,7 +218,7 @@ export function createCameraControl(deps) {
     }
     const from = { x: camera.x, y: camera.y, zoom: camera.zoom };
     const free = freeSize();
-    const fl = deps.flyPath ? deps.flyPath(from, v, free) : null;
+    const fl = deps.flyPath ? deps.flyPath(from, v, free, camera.levels()) : null;
     if (fl) camera.animateTo(v.x, v.y, v.zoom, deps.now(), fl.dur, fl.points);
     else camera.animateTo(v.x, v.y, v.zoom, deps.now(), FOCUS_MS);
     after();
@@ -388,9 +394,10 @@ export function createCameraControl(deps) {
         updateBounds();
         if (given) { placeGiven(); write(); return; }
         if (measured && applyHome(false)) { framed = true; return; }
-        camera.zoom = fallbackZoom;
-        camera.x = camera.viewW / (2 * fallbackZoom);
-        camera.y = camera.viewH / (2 * fallbackZoom);
+        camera.zoom = Math.max(fallbackZoom, camera.lowest());
+        camera.x = camera.viewW / (2 * camera.zoom);
+        camera.y = camera.viewH / (2 * camera.zoom);
+        camera.clamp();
         write();
         return;
       }
@@ -500,7 +507,7 @@ export function createCameraControl(deps) {
     /** The world's `moved` flag (6.2): set by any input and by the start of a fly, cleared by the settle that reads it. */
     moved: () => moved,
     clearMoved() { moved = false; },
-    /** The world's bounds now (the plan's extent grown by 10 tiles). */
+    /** The world's bounds now (the plan's extent, exactly). */
     bounds: () => ({ ...camera.bounds }),
     /** The last rest below the interior level in this page's life, or null. */
     cityRest: () => (cityRest ? { ...cityRest } : null),

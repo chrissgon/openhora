@@ -4,13 +4,26 @@
 // mounted interiors, and a flight's path. New code, not ported. It reads no device pixel ratio for the interior's level (R15): the ratio only chooses mips.
 // It holds no clock, no storage and no page: every input is an argument.
 
-/** The levels the camera rests at, on the desk and on the phone (3.1). */
-export const LEVELS = Object.freeze([1 / 16, 1 / 8, 1 / 4, 1 / 2, 1, 2, 3, 4, 5, 6]);
+/** The levels the camera rests at (CITY-LOOK 6): the lowest one shows two or three buildings. The view's size may raise the lowest level it can use (`Camera.lowest`). */
+const LEVELS = Object.freeze({ desk: Object.freeze([1 / 2, 1, 2, 3, 4, 5, 6]), phone: Object.freeze([1 / 4, 1 / 2, 1, 2, 3, 4, 5, 6]) });
+/** The set of levels of a layout. @param {"desk" | "phone"} layout @returns {readonly number[]} */
+export const levelsOf = (layout) => LEVELS[layout];
+/** The free height, in world px, that holds the overview's two rows of buildings: under it the first project alone is centred (CITY-LOOK 6). */
+export const OVERVIEW_H = 736;
+/**
+ * The rect of the world the overview centres (CITY-LOOK 6): the plan's home, or the first project's footprint when the free area is too low for both rows.
+ * @param {{ home: { x: number, y: number, w: number, h: number }, buildings: readonly { x: number, y: number, w: number, h: number }[] }} plan
+ * @param {number} freeH the free area's height in world px at the lowest level
+ */
+export function overviewOf(plan, freeH) {
+  const first = plan.buildings[0];
+  return first && freeH < OVERVIEW_H ? { x: first.x, y: first.y, w: first.w, h: first.h } : plan.home;
+}
 
 /** The camera has settled after it has rested this long, in ms (6.2). */
 export const SETTLE_MS = 400;
 /** The caps of mounted interiors (7.3): on the desk and on the phone. */
-export const MOUNT_CAP = Object.freeze({ desk: 9, phone: 4 });
+export const MOUNT_CAP = Object.freeze({ desk: 6, phone: 3 });
 /** Interiors kept asleep after they leave the view (7.3). */
 export const ASLEEP_MAX = 3;
 /** A ground tile's side, in device pixels at its mip (8.3). */
@@ -116,7 +129,7 @@ function inView(buildings, view) {
 
 /**
  * The interiors wanted for mounting (3.2, 7.3, R2-M6): none while the fade is 0; else the footprints that meet the free view itself, nearest its centre first,
- * at most 9 on the desk and 4 on the phone (the rest stay facades). A wide project's interior is never mounted. The margin plays no part here.
+ * at most 6 on the desk and 3 on the phone (the rest stay facades). A wide project's interior is never mounted. The margin plays no part here.
  * @param {Footprint[]} buildings @param {View} view @param {number} a the fade @param {"desk" | "phone"} layout
  * @returns {string[]}
  */
@@ -178,15 +191,16 @@ export function keep(recent, wanted, asleepMax = ASLEEP_MAX) {
  * `clamp(420 + 160 * |dlog2 z| + 120 * (d * zm / viewW), 420, 900)` ms. `points` are waypoints `{ x, y, zoom, u }` whose `u` share the eased time by each
  * segment's cost, for `Camera.animateTo`.
  * @param {{ x: number, y: number, zoom: number }} from @param {{ x: number, y: number, zoom: number }} to @param {{ w: number, h: number }} view the free area, in CSS px
+ * @param {readonly number[]} levels the levels the camera may use now, lowest first (never one below its lowest)
  * @returns {{ segments: number, zm: number, dur: number, points: { x: number, y: number, zoom: number, u: number }[] }}
  */
-export function flyPath(from, to, view) {
+export function flyPath(from, to, view, levels) {
   const dist = Math.hypot(to.x - from.x, to.y - from.y);
   const low = Math.min(from.zoom, to.zoom);
   // the common level: the highest rest level at which both ends (their centres) fit in the free area, with a margin of a fifth of it
   const fit = Math.min((0.8 * view.w) / Math.max(Math.abs(to.x - from.x), 1), (0.8 * view.h) / Math.max(Math.abs(to.y - from.y), 1));
-  let zm = LEVELS[0];
-  for (const l of LEVELS) if (l <= fit + EPS) zm = l;
+  let zm = levels[0];
+  for (const l of levels) if (l <= fit + EPS) zm = l;
   const three = zm < low - EPS && dist > 0;
   const common = three ? zm : low;
   const dlog = Math.abs(Math.log2(to.zoom / from.zoom));

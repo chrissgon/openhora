@@ -29,7 +29,7 @@ def node(tmp_path, body: str) -> dict:
 RIG = r"""
 import "@FAKE@";
 import { createWorld, createStore } from "@JS@/screens/city_view-world.js";
-import { LEVELS, mipOf } from "@JS@/office/world-lod.js";
+import { levelsOf, mipOf } from "@JS@/office/world-lod.js";
 import { worldPainter } from "@JS@/app/city-art.js";
 import { createPaintService } from "@JS@/app/paint-service.js";
 import { paintPlan } from "@JS@/app/dress.js";
@@ -148,7 +148,7 @@ def test_an_interior_is_mounted_where_the_view_meets_a_footprint_and_never_past_
     out = node(tmp_path, RIG + r"""
 import { cityProjects, planOf, facadesOf } from "@JS@/app/models/city.js";
 const seen = [];
-const fit = await make("s2-c-fit", { hooks: { onInteriors: (c) => seen.push(c.wanted.length) } });
+const fit = await make("s2-c-overview", { hooks: { onInteriors: (c) => seen.push(c.wanted.length) } });
 const world1 = await make("s3-c-world", { hooks: { onInteriors: (c) => seen.push(c.wanted.length) } });
 // a phone with eight projects at its interior level: at most four interiors, and every other building stays a facade
 const ids = Array.from({ length: 8 }, (_, i) => `p${i}`);
@@ -170,13 +170,13 @@ console.log(JSON.stringify({ fitMounted: stats(fit.world).mounted, deskMounted: 
 """)
     assert out["fitMounted"] == 0, "no interior while the fade is 0"
     assert out["deskMounted"] >= 1
-    assert out["phoneMounted"] <= 4, "at most four interiors on the phone"
+    assert out["phoneMounted"] <= 3, "at most three interiors on the phone"
     assert out["covered"] <= out["phoneMounted"], "a building past the cap stays a facade: the ground never shows inside a footprint"
 
 
 @needs_node
-def test_a_phone_mid_fade_over_buildings_close_together_sees_more_than_four_and_mounts_four(tmp_path):
-    """CL2a minor 4: plan v2 stands the blocks 3600 px apart, so the world's cap of 4 is exercised on a planted plan whose buildings stand 200 px apart in one row."""
+def test_a_phone_mid_fade_over_buildings_close_together_sees_more_than_three_and_mounts_three(tmp_path):
+    """CL2a minor 4: plan v2 stands the blocks 3600 px apart, so the world's cap of 3 is exercised on a planted plan whose buildings stand 200 px apart in one row."""
     out = node(tmp_path, RIG + r"""
 import { cityProjects, planOf, facadesOf, interiorOf } from "@JS@/app/models/city.js";
 const ids = Array.from({ length: 8 }, (_, i) => `p${i}`);
@@ -197,14 +197,14 @@ const c = phone.control.camera, z = c.zoom;
 const inView = plan.buildings.filter((f) => (f.x - c.x) * z + c.viewW / 2 < c.viewW && (f.x + f.w - c.x) * z + c.viewW / 2 > 0 && (f.y - c.y) * z + c.viewH / 2 < c.viewH && (f.y + f.h - c.y) * z + c.viewH / 2 > 0).length;
 console.log(JSON.stringify({ inView, mounted: stats(phone).mounted }));
 """)
-    assert out["inView"] > 4 and out["mounted"] == 4, "a phone mid-fade sees more than 4 buildings and mounts 4 (R2-M6)"
+    assert out["inView"] > 3 and out["mounted"] == 3, "a phone mid-fade sees more than 3 buildings and mounts 3 (R2-M6)"
 
 
 @needs_node
 def test_the_tiles_attached_stay_within_the_view_plus_a_ring_and_the_mip_follows_the_zoom(tmp_path):
     out = node(tmp_path, RIG + r"""
 const res = {};
-for (const view of ["s2-c-fit", "s2-c-1-16", "s2-c-1-8", "s2-c-half", "s3-c-world"]) {
+for (const view of ["s2-c-overview", "s2-c-half", "s3-c-world"]) {
   const { world } = await make(view);
   const tiles = all(world.el, ".wb-scr-02-tile");
   const side = DESK_MEASURE.w;
@@ -213,15 +213,18 @@ for (const view of ["s2-c-fit", "s2-c-1-16", "s2-c-1-8", "s2-c-half", "s3-c-worl
   const side512 = 512 / Number(mips[0]);
   res[view] = { n: tiles.length, mips, zoom, limit: (Math.ceil(DESK_MEASURE.w / zoom / side512) + 2) * (Math.ceil(DESK_MEASURE.h / zoom / side512) + 2) };
 }
+const low = await make("s2-c-overview", { layout: "phone" });
+res.phone = { mips: [...new Set(all(low.world.el, ".wb-scr-02-tile").map((t) => t.attrs["data-mip"]))], zoom: low.world.control.camera.zoom };
 DPR.v = 2;
 const sharp = await make("s2-c-half");
 res.dpr2 = [...new Set(all(sharp.world.el, ".wb-scr-02-tile").map((t) => t.attrs["data-mip"]))];
 console.log(JSON.stringify(res));
 """)
-    for view in ("s2-c-fit", "s2-c-1-16", "s2-c-1-8", "s2-c-half", "s3-c-world"):
+    for view in ("s2-c-overview", "s2-c-half", "s3-c-world"):
         assert out[view]["n"] <= out[view]["limit"], f"{view}: the attached tiles are at most (view / 512 + 2) squared for the mip"
         assert len(out[view]["mips"]) == 1, f"{view}: one mip at a time"
-    assert out["s2-c-1-16"]["mips"] == ["0.0625"] and out["s2-c-1-8"]["mips"] == ["0.125"], "the mip is the level below 1/2: 1/16 and 1/8"
+    assert out["s2-c-overview"]["zoom"] == 0.5 and out["s2-c-overview"]["mips"] == ["0.5"], "the desk's overview is at 1/2, painted at mip 1/2"
+    assert out["phone"] == {"mips": ["0.25"], "zoom": 0.25}, "the phone's overview is at 1/4, painted at mip 1/4"
     assert out["s3-c-world"]["mips"] == ["1"]
     assert out["dpr2"] == ["1"], "on a screen of twice the density the half level's tiles are painted at mip 1"
 
@@ -235,17 +238,20 @@ const entries = ids.map((id) => ({ id, name: `Project number ${i0(id)}`, config:
 function i0(id) { return id.split("-")[1]; }
 const list = cityProjects(entries, {}).map((p) => ({ ...p, floors: 4 })); // four floors: the box is the footprint, so the labels meet as they did before the yard rows
 const plan = planOf(list);
-const base = worldView("fit").model;
+const base = worldView("fit", "phone").model;
 const model = { ...base, projects: list.map((p) => ({ ...p, name: `Project number ${i0(p.id)}` })), plan, facades: facadesOf(plan, list, {}), interiors: {} };
-const w = createWorld({ layout: "desk", painter, service, clock, dpr: () => 1, glass: paintPlan.glass, given: { zoom: 1 / 16, ox: 881 - 5000 / 16, oy: 377 - 2200 / 16 }, measure: measureOf("desk") });
+const w = createWorld({ layout: "phone", painter, service, clock, dpr: () => 1, glass: paintPlan.glass, given: null, measure: measureOf("phone") });
 w.set(model);
 await run(20, 16, 3);
 const far = all(w.el, ".wb-blk-wp-blabel").length;
+const cam = w.control.camera, z = cam.zoom;
+const inView = plan.buildings.filter((f) => (f.x - cam.x) * z + cam.viewW / 2 < cam.viewW && (f.x + f.w - cam.x) * z + cam.viewW / 2 > 0 && (f.y - cam.y) * z + cam.viewH / 2 < cam.viewH && (f.y + f.h - cam.y) * z + cam.viewH / 2 > 0).length;
+const farMode = w.stats().mode;
 const below = (await make("s3-c-world")).world;
 const nearLabels = all(below.el, ".wb-blk-wp-blabel").map((n) => n.attrs.class);
-console.log(JSON.stringify({ buildings: plan.buildings.length, far, mode: below.stats().mode, nearLabels }));
+console.log(JSON.stringify({ inView, far, farMode, zoom: z, mode: below.stats().mode, nearLabels }));
 """)
-    assert out["far"] == out["buildings"], "in plan v2 the blocks stand 225 px apart at 1/16 and a pill is no wider than its building, 72 px at the least: none meets, so none is culled (the planted plan below culls)"
+    assert out["zoom"] == 0.25 and out["farMode"] == "city" and out["inView"] >= 2 and out["far"] == out["inView"], "at the phone's overview every building in view has its label: none meets another, so none is culled (the planted plan below culls)"
     assert out["mode"] == "interior" and all("is-below" in c for c in out["nearLabels"]), "in interior mode each name sits under its building's south edge"
 
 
@@ -254,7 +260,7 @@ def test_the_twin_list_names_the_projects_in_the_city_and_the_focused_building_i
     out = node(tmp_path, RIG + r"""
 const names = (w) => all(w.twinPlace, "button").map((b) => b.textContent);
 const title = (w) => w.twinPlace.querySelector(".wb-blk-wp-twin").attrs["aria-label"];
-const city = (await make("s2-c-fit")).world;
+const city = (await make("s2-c-overview")).world;
 const inside = await make("s3-c-world");
 // the focus is read once the camera has rested and moved: a fly to the building
 inside.world.flyTo({ kind: "building", id: inside.model.plan.buildings[0].id });
@@ -282,7 +288,7 @@ document.createElement = (tag) => {
   return n;
 };
 const night = await make("s2-c-night");
-const day = await make("s2-c-fit");
+const day = await make("s2-c-overview");
 document.createElement = create;
 const dayTile = paintLightTile({ ambient: ambientAt(13), lamps: [{ x: 100, y: 100 }], spill: [], glows: [] }, { x: 0, y: 0, w: 2048, h: 2048 });
 const nightTile = paintLightTile({ ambient: ambientAt(23), lamps: [{ x: 100, y: 100 }, { x: 5000, y: 5000 }], spill: [], glows: [] }, { x: 0, y: 0, w: 2048, h: 2048 });
@@ -353,7 +359,7 @@ def test_the_paint_services_tick_runs_from_the_world_while_it_is_busy(tmp_path):
     out = node(tmp_path, RIG + r"""
 let ticks = 0;
 const svc = { busy: true, tick() { ticks += 1; } };
-const { world } = await make("s2-c-fit", { svc });
+const { world } = await make("s2-c-overview", { svc });
 const first = ticks;
 svc.busy = false;
 await run(10, 16, 1);
@@ -459,10 +465,10 @@ def test_the_stores_pictures_outlive_a_world_so_a_return_repaints_nothing(tmp_pa
 const store = createStore();
 let asks = 0;
 for (const k of ["ground", "low", "facade"]) { const orig = painter[k]; painter[k] = (...a) => { asks += 1; return orig(...a); }; }
-const first = await make("s2-c-fit", { store });
+const first = await make("s2-c-overview", { store });
 first.world.dispose();
 const asked = asks;
-const again = await make("s2-c-fit", { store });
+const again = await make("s2-c-overview", { store });
 console.log(JSON.stringify({ asked, again: asks - asked, painted: all(again.world.el, ".wb-scr-02-tile").filter((t) => t.querySelector("canvas")).length, tiles: stats(again.world).tiles,
   facades: all(again.world.el, ".wb-scr-02-facade canvas").length }));
 """)
@@ -477,7 +483,8 @@ def test_the_light_tiles_follow_the_mip_are_placed_while_moving_and_are_hidden_b
 const night = await make("s2-c-night");
 const sideAt = (w) => w.stats().lightSide;
 const far = { side: sideAt(night.world), lights: night.world.stats().lights, size: all(night.world.el, ".wb-scr-02-light canvas").map((c) => [c.width, c.height]) };
-const day = await make("s2-c-fit");
+const low = await make("s2-c-night", { layout: "phone" });
+const day = await make("s2-c-overview");
 // a level change while the camera is moving: the light tiles are placed at the new level in the frame, before the camera rests
 RED.v = false;
 const dark = await make("s3-c-night");
@@ -486,9 +493,9 @@ dark.world.zoomBy(-1);
 for (let i = 0; i < 3; i++) for (const f of q.splice(0)) f(T += 16);
 const placed = all(dark.world.el, ".wb-scr-02-light").map((n) => n.attrs["data-p"]);
 const p = String(dark.world.stats().p);
-console.log(JSON.stringify({ far, dayHidden: day.world.stats().lightsHidden, dayLights: day.world.stats().lights, nightHidden: night.world.stats().lightsHidden, t0side: t0.lightSide, placed, p, nowSide: dark.world.stats().lightSide }));
+console.log(JSON.stringify({ far, lowSide: sideAt(low.world), lowLights: low.world.stats().lights, dayHidden: day.world.stats().lightsHidden, dayLights: day.world.stats().lights, nightHidden: night.world.stats().lightsHidden, t0side: t0.lightSide, placed, p, nowSide: dark.world.stats().lightSide }));
 """)
-    assert out["far"]["side"] >= 8192, "at 1/8 or less a light tile covers a large window of the world (2048 over the mip)"
+    assert out["far"]["side"] == 4096 and out["lowSide"] == 8192 and out["lowLights"] <= 9, "a light tile covers 2048 world px over the mip: the desk's overview at 1/2, the phone's at 1/4"
     assert out["far"]["lights"] <= 9 and all(size == [512, 512] for size in out["far"]["size"]), "the canvas stays 512 px, so the count at the far levels is small"
     assert out["dayHidden"] and out["dayLights"] == 0, "the light layer is hidden, and holds no tile, while the ambient is neutral"
     assert not out["nightHidden"]
@@ -527,7 +534,7 @@ def test_the_busy_flag_is_read_after_the_frames_work_so_a_job_posted_in_it_holds
 let reads = 0;
 let flip = false;
 const svc = { tick() {}, get busy() { reads += 1; return flip && reads % 2 === 0; } };
-const { world } = await make("s2-c-fit", { svc });
+const { world } = await make("s2-c-overview", { svc });
 await run(30, 16, 2);
 const idle = q.length;
 flip = true;
@@ -544,22 +551,22 @@ console.log(JSON.stringify({ idle, queued: q.length }));
 def test_a_pinch_places_the_pieces_at_each_level_it_crosses_and_the_tile_count_stays_within_the_ring(tmp_path):
     out = node(tmp_path, RIG + r"""
 RED.v = false;
-const { world } = await make("s2-c-1-8");
+const { world } = await make("s2-c-half", { layout: "phone", zoom: 0.25 });
 const input = world.control.input;
 const seenP = new Set();
 const over = [];
-for (const z of [0.14, 0.18, 0.22, 0.3, 0.4, 0.55, 0.7, 0.9, 1.0]) {
-  input.zoomAt(z, 720, 450, T, false);
+for (const z of [0.28, 0.36, 0.44, 0.6, 0.8, 1.1, 1.4, 1.8, 2.0]) {
+  input.zoomAt(z, 195, 380, T, false);
   await run(1, 16, 2);
   const s = world.stats();
   seenP.add(s.p);
   const side = 512 / s.mip;
-  const limit = (Math.ceil(DESK_MEASURE.w / s.zoom / side) + 2) * (Math.ceil(DESK_MEASURE.h / s.zoom / side) + 2);
+  const limit = (Math.ceil(PHONE_MEASURE.w / s.zoom / side) + 2) * (Math.ceil(PHONE_MEASURE.h / s.zoom / side) + 2);
   over.push([s.p, s.tiles, limit]);
 }
 console.log(JSON.stringify({ seen: [...seenP], over }));
 """)
-    assert {0.25, 0.5, 1}.issubset(set(out["seen"])), "the pieces are placed again at 1/4, 1/2 and 1 while the pinch crosses them"
+    assert {0.5, 1, 2}.issubset(set(out["seen"])), "the pieces are placed again at 1/2, 1 and 2 while the pinch crosses them"
     assert all(tiles <= limit for _, tiles, limit in out["over"]), "the attached tile count stays within (view / side + 2) squared during the pinch"
 
 
@@ -592,24 +599,31 @@ console.log(JSON.stringify({ zoom: cam.zoom, p: s.p, a: s.a, mounted: s.mounted,
 
 
 @needs_node
-def test_the_phone_fits_the_city_by_the_free_areas_height_never_below_one_eighth_and_leaves_the_width_to_dragging(tmp_path):
+def test_the_overview_on_the_phone_centres_the_first_projects_at_a_quarter_and_the_first_alone_when_the_free_area_is_low(tmp_path):
+    """CITY-LOOK 6.3: the overview is at the lowest level, the free area centred on the plan's home; a free area too low for both rows is centred on the first building."""
     out = node(tmp_path, RIG + r"""
 import { cityProjects, planOf, facadesOf } from "@JS@/app/models/city.js";
-const three = await make("fit", { layout: "phone", given: null });
-const many = Array.from({ length: 20 }, (_, i) => ({ id: `p${i}`, name: `P${i}`, config: { accepted: true } }));
-const list = cityProjects(many, {});
-const plan = planOf(list);
-const base = worldView("fit", "phone").model;
-const w = createWorld({ layout: "phone", painter, service, clock, dpr: () => 1, glass: paintPlan.glass, given: null, measure: measureOf("phone") });
-w.set({ ...base, projects: list, plan, facades: facadesOf(plan, list, {}), interiors: {} });
-await run(10, 16, 2);
-const free = PHONE_MEASURE.h - PHONE_MEASURE.insets.top - PHONE_MEASURE.insets.bottom;
-const expect = (pl) => { const fit = free / (pl.extent.h + 160); const below = LEVELS.filter((l) => l <= fit + 1e-9); return Math.min(0.5, Math.max(1 / 8, below.length ? below[below.length - 1] : 1 / 16)); };
-const p3 = three.model.plan;
-console.log(JSON.stringify({ z3: three.world.control.camera.zoom, e3: expect(p3), w3: p3.extent.w * three.world.control.camera.zoom, view: PHONE_MEASURE.w, z20: w.control.camera.zoom, e20: expect(plan) }));
+const read = async (n, bottom) => {
+  const list = cityProjects(Array.from({ length: n }, (_, i) => ({ id: `p${i}`, name: `P${i}`, config: { accepted: true } })), {});
+  const plan = planOf(list);
+  const base = worldView("fit", "phone").model;
+  const insets = { ...PHONE_MEASURE.insets, bottom };
+  const w = createWorld({ layout: "phone", painter, service, clock, dpr: () => 1, glass: paintPlan.glass, given: null, measure: () => ({ ...PHONE_MEASURE, insets: { ...insets } }) });
+  w.set({ ...base, projects: list, plan, facades: facadesOf(plan, list, {}), interiors: {} });
+  await run(10, 16, 2);
+  const c = w.control.camera;
+  const centre = { x: c.x + (insets.left - insets.right) / 2 / c.zoom, y: c.y + (insets.top - insets.bottom) / 2 / c.zoom };
+  const mid = (r) => ({ x: r.x + r.w / 2, y: r.y + r.h / 2 });
+  return { z: c.zoom, centre, home: mid(plan.home), first: mid(plan.buildings[0]) };
+};
+console.log(JSON.stringify({ three: await read(3, 200), many: await read(20, 200), low: await read(20, 550) }));
 """)
-    assert out["z3"] == out["e3"] and out["z3"] >= 1 / 8, "the level is chosen by the free area's height"
-    assert out["z20"] == out["e20"] and out["z20"] >= 1 / 8, "never below 1/8, with twenty projects"
+    for name, want in (("three", "home"), ("many", "home"), ("low", "first")):
+        r = out[name]
+        assert r["z"] == 0.25, f"{name}: the phone's lowest level"
+        assert abs(r["centre"]["x"] - r[want]["x"]) < 1 and abs(r["centre"]["y"] - r[want]["y"]) < 1, f"{name}: the free area is centred on the {want}: {r}"
+    assert out["low"]["home"] != out["low"]["first"]
+
 
 
 @needs_node
@@ -619,10 +633,13 @@ import { cityProjects, planOf, facadesOf } from "@JS@/app/models/city.js";
 const ids = Array.from({ length: 12 }, (_, i) => `project-${i}`);
 const entries = ids.map((id, i) => ({ id, name: `A long project name number ${i}`, config: { accepted: true } }));
 const list = cityProjects(entries, {}).map((p) => ({ ...p, floors: 4 })); // four floors: the box is the footprint, so the labels meet as they did before the yard rows
-const plan = planOf(list);
-const base = worldView("fit").model;
+const real = planOf(list);
+// the phone's overview level, on a planted plan whose buildings stand 225 px apart there, so that several are in view and their pills are near each other's facades
+const b0 = real.buildings[0];
+const plan = { ...real, buildings: real.buildings.map((f, i) => ({ ...f, x: b0.x, y: b0.y + i * 900 })) };
+const base = worldView("fit", "phone").model;
 const model = { ...base, projects: list, plan, facades: facadesOf(plan, list, {}), interiors: {} };
-const w = createWorld({ layout: "desk", painter, service, clock, dpr: () => 1, glass: paintPlan.glass, given: { zoom: 1 / 16, ox: 881 - 5000 / 16, oy: 377 - 2200 / 16 }, measure: measureOf("desk") });
+const w = createWorld({ layout: "phone", painter, service, clock, dpr: () => 1, glass: paintPlan.glass, given: { zoom: 1 / 4, ox: 195 - (b0.x + b0.w / 2) / 4, oy: 80 - b0.y / 4 }, measure: measureOf("phone") });
 w.set(model);
 await run(20, 16, 3);
 const cam = w.control.camera;
@@ -632,9 +649,10 @@ const labels = all(w.el, ".wb-blk-wp-blabel").map((n) => ({ id: n.attrs["data-pr
 const meets = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 const covered = labels.filter((l) => plan.buildings.some((g) => g.id !== l.id && meets({ x: l.x - l.max / 2, y: l.y - 30, w: l.max, h: 30 }, feet[g.id])));
 const clash = labels.filter((l, i) => labels.some((o, j) => j !== i && meets({ x: l.x - l.max / 2, y: l.y - 30, w: l.max, h: 30 }, { x: o.x - o.max / 2, y: o.y - 30, w: o.max, h: 30 })));
-console.log(JSON.stringify({ n: labels.length, of: plan.buildings.length, covered: covered.length, clash: clash.length, caps: labels.map((l) => [l.max, feet[l.id].w]) }));
+const inView = Object.values(feet).filter((f) => f.x < cam.viewW && f.x + f.w > 0 && f.y < cam.viewH && f.y + f.h > 0).length;
+console.log(JSON.stringify({ n: labels.length, inView, covered: covered.length, clash: clash.length, caps: labels.map((l) => [l.max, feet[l.id].w]) }));
 """)
-    assert out["n"] == out["of"], "in plan v2 the labels stand 225 px apart at 1/16, so none is culled (the planted plan below culls)"
+    assert out["inView"] >= 3 and out["n"] == out["inView"], "225 px apart, every building in view keeps its label"
     assert out["covered"] == 0, "no label covers another building's facade"
     assert out["clash"] == 0, "and none covers another label, by the pill's own 30 px height"
     assert all(cap <= max(72, width) + 1 for cap, width in out["caps"]), "each width is capped by its building's width on the screen (72 at the least)"
@@ -750,7 +768,7 @@ const tints = all(night.world.el, ".wb-scr-02-tint");
 const cuts = log.filter((c) => c[0] === "clearRect" && c.length === 5 && c[3] === 28 && c[4] === 40).length;
 const fills = log.filter((c) => c[0] === "fillStyle" && String(c[1]).startsWith("rgb(")).map((c) => c[1]);
 document.createElement = create;
-const day = await make("s2-c-fit");
+const day = await make("s2-c-overview");
 console.log(JSON.stringify({ tints: tints.length, shown: tints.filter((t) => !t.hidden).length, cuts, fills: fills.length, glows: night.world.stats().glows, dayGlows: day.world.stats().glows,
   dayHidden: all(day.world.el, ".wb-scr-02-tint").every((t) => t.hidden) }));
 """)
@@ -794,12 +812,12 @@ def test_the_unpainted_facade_shows_the_lawn_over_the_yard_and_the_wall_under_it
 const stuck = { busy: false, tick() {}, paint: () => new Promise(() => {}), cancel() {} };
 const early = await make("fit", { frames: 3, svc: stuck, pt: worldPainter(stuck) });
 const late = await make("fit");
-const bg = (w) => boxes(w.world).map((b) => { const f = b.querySelector(".wb-scr-02-facade"); return { bg: f.style.props.background, yard: f.style.props["--wb-yard"], wall: f.style.props["--wb-wall"], kids: f.children.length, floors: b.attrs["data-floors"] }; });
-console.log(JSON.stringify({ early: bg(early), late: bg(late), p: early.world.stats().p, yards: early.model.plan.buildings.map((f) => early.model.facades[f.id].geo.yard) }));
+const bg = (w) => boxes(w.world).map((b) => { const f = b.querySelector(".wb-scr-02-facade"); return { id: b.attrs["data-project"], bg: f.style.props.background, yard: f.style.props["--wb-yard"], wall: f.style.props["--wb-wall"], kids: f.children.length, floors: b.attrs["data-floors"] }; });
+console.log(JSON.stringify({ early: bg(early), late: bg(late), p: early.world.stats().p, yards: Object.fromEntries(early.model.plan.buildings.map((f) => [f.id, early.model.facades[f.id].geo.yard])) }));
 """)
     assert out["early"] and all(b["kids"] == 0 and b["bg"].startswith("linear-gradient(") and b["bg"].count("var(") == 2 and b["bg"].startswith("linear-gradient(rgb(") for b in out["early"]), "before the picture: the gradient of two stops, the yard's grass colour over the wall"
     assert all(b["bg"].endswith("var(--wb-wall) 0)") and "0 var(--wb-yard)" in b["bg"] for b in out["early"])
-    assert [float(b["yard"][:-2]) for b in out["early"]] == [y * out["p"] for y in out["yards"]], "the yard's rows are in the custom property, in container px"
+    assert len(out["early"]) >= 2 and [float(b["yard"][:-2]) for b in out["early"]] == [out["yards"][b["id"]] * out["p"] for b in out["early"]], "the yard's rows are in the custom property, in container px"
     assert out["late"] and all(b["kids"] == 1 and b["bg"] == "" for b in out["late"]), "after the picture is attached the background is cleared"
 
 
@@ -833,11 +851,11 @@ import { buildingBox } from "@JS@/office/city/sizes.js";
 const entries = Array.from({ length: 3 }, (_, i) => ({ id: `project-${i}`, name: `Project ${i}`, config: { accepted: true } }));
 const list = cityProjects(entries, {});
 const plan = planOf(list);
-const base = worldView("fit").model;
+const base = worldView("fit", "phone").model;
 const facades = facadesOf(plan, list, {});
-const bare = plan.buildings[2].id;
+const bare = plan.buildings[1].id;
 const model = { ...base, projects: list, plan, facades: { ...facades, [bare]: undefined }, interiors: {} };
-const w = createWorld({ layout: "desk", painter, service, clock, dpr: () => 1, glass: paintPlan.glass, given: { zoom: 1 / 16, ox: 881 - 5000 / 16, oy: 377 - 2200 / 16 }, measure: measureOf("desk") });
+const w = createWorld({ layout: "phone", painter, service, clock, dpr: () => 1, glass: paintPlan.glass, given: null, measure: measureOf("phone") });
 w.set(model);
 await run(20, 16, 3);
 const cam = w.control.camera, z = cam.zoom;
@@ -938,7 +956,7 @@ console.log(JSON.stringify({ thrown, first, second, maxPerKey: Math.max(0, ...as
 def test_the_destination_is_asked_first_at_its_own_mip_and_the_jobs_it_left_behind_are_cancelled(tmp_path):
     out = node(tmp_path, RIG + SPY + r"""
 const sp = spy();
-const world = await build("s3-c-world", { sp });
+const world = await build("s3-c-world", { sp, layout: "phone", zoom: 1 });
 const base = sp.log.jobs.length;
 sp.log.stall = true;
 world.zoomBy(-1);
@@ -1102,7 +1120,7 @@ def test_the_tile_budget_evicts_the_least_recently_used_and_never_the_rest_or_ov
     out = node(tmp_path, RIG + SPY + r"""
 async function tour(tileBudget) {
   const sp = spy();
-  const m = worldView("s2-c-fit", "desk", null, 3, null);
+  const m = worldView("s2-c-overview", "desk", null, 3, null);
   const world = createWorld({ layout: "desk", painter: sp.painter, service: sp.svc, clock, dpr: () => DPR.v, glass: paintPlan.glass, hooks: {}, given: m.given, measure: measureOf("desk"), ...(tileBudget ? { tileBudget } : {}) });
   world.set(m.model);
   // at rest long enough for the ring to be asked and painted
@@ -1155,7 +1173,7 @@ def test_a_zoom_in_across_a_level_change_keeps_every_tile_placed_at_the_placed_l
 // the fake document drops style writes: record them
 const create = document.createElement;
 document.createElement = (tag) => { const n = create(tag); if (n.style && typeof n.style.setProperty === "function") { n.sp = {}; n.style.setProperty = (k, v) => { n.sp[k] = v; }; } return n; };
-const { world } = await make("s2-c-fit");
+const { world } = await make("s2-c-overview");
 const px = (el, name) => parseFloat(el.sp[name]);
 const frames = [];
 let minCover = 1;
@@ -1193,13 +1211,13 @@ def test_a_pinch_at_three_times_the_density_asks_only_exact_mips(tmp_path):
     out = node(tmp_path, RIG + SPY + r"""
 DPR.v = 3;
 const sp = spy();
-const world = await build("s2-c-half", { sp });
+const world = await build("s2-c-half", { sp, layout: "phone", zoom: 2 });
 const input = world.control.input;
 const seen = new Set();
 const base = sp.log.jobs.length;
 for (let i = 0; i <= 30; i++) {
-  const z = Math.pow(0.25, i / 30);
-  input.zoomAt(z, 720, 450, T, false);
+  const z = 2 * Math.pow(0.125, i / 30);
+  input.zoomAt(z, 195, 380, T, false);
   await run(1, 16, 1);
   seen.add(world.stats().mip);
 }
@@ -1217,7 +1235,7 @@ def test_a_jump_from_the_overview_to_the_deepest_level_asks_only_the_destination
     """CITY-LOOK Z4: the jobs a move leaves behind are cancelled, and no job is asked for a key outside the destination and what is attached."""
     out = node(tmp_path, RIG + SPY + r"""
 const sp = spy();
-const world = await build("s2-c-fit", { sp });
+const world = await build("s2-c-overview", { sp });
 sp.log.stall = true;
 const base = sp.log.jobs.length;
 world.zoomBy(10);

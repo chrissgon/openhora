@@ -330,21 +330,22 @@ console.log(JSON.stringify({ atFit, inA, released: reads.released.filter((k) => 
 
 @needs_node
 def test_the_near_buildings_are_prefetched_once_and_painted_ahead_from_parked_answers_asking_nothing(tmp_path):
-    out = stage(tmp_path, "#/city", r"""
+    out = stage(tmp_path, "#/city", pre=r"""
+// set before the mount: the overview's own first rest prefetches
 const prefetched = [];
 reads.prefetch = (key) => { prefetched.push(`${key.project}|${key.read}`); };
-await tick(500);
-const atFit = prefetched.length;
-const at = screenOf(A);
-await wheel(at.sx, at.sy, 1, 3); await tick(1500);
+""", body=r"""
+// the overview is at 1/2 on the desk, half the interior level: the near buildings are prefetched and painted ahead there
+await tick(2000);
 const first = prefetched.slice();
 const used = reads.used.length;
 const stats = m.camera.stats();
-for (let i = 0; i < 4; i++) { advance(200); m.update(put()); }
-console.log(JSON.stringify({ atFit, first, again: prefetched.length, usedAfter: reads.used.length - used, zoom: stats.zoom, mounted: stats.mounted, models: stats.models, peeks: peeks.length }));
+for (let i = 0; i < 8; i++) { advance(200); m.update(put()); await tick(50); }
+console.log(JSON.stringify({ first, again: prefetched.length, usedAfter: reads.used.length - used, zoom: stats.zoom, mounted: stats.mounted, models: stats.models, peeks: peeks.length }));
 """)
-    assert out["atFit"] == 0 and out["zoom"] == 0.5 and out["mounted"] == 0, "nothing at the fit; at half the interior level no interior is shown"
-    assert f"{PID}|status" in out["first"] and out["again"] == len(out["first"]), "the near building's reads are prefetched once for the rest, not once for each frame"
+    assert out["zoom"] == 0.5 and out["mounted"] == 0, "at the overview, half the interior level, no interior is shown"
+    assert f"{PID}|status" in out["first"] and len(out["first"]) == len(set(out["first"])), "the near buildings' reads are prefetched at the overview, each once"
+    assert out["again"] == len(out["first"]), "not once more for each frame after it"
     assert out["models"] >= 1 and out["peeks"] > 0, "its interior is painted ahead from the parked answers"
     assert out["usedAfter"] == 0, "painting ahead registers no read, so a later change of the project's mark asks nothing (R2-m11)"
 

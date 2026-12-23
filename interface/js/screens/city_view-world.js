@@ -22,7 +22,7 @@ import { createLoop } from "../office/loop.js";
 import { buildingBox } from "../office/city/sizes.js";
 import { createLighting, LIGHT_TILE, paintLightTile } from "../office/lighting.js";
 import { isNeutral, rgbCss } from "../office/daylight.js";
-import { LEVELS, ASLEEP_MAX, MOUNT_CAP, SETTLE_MS, chunksOf, fadeOf, flyPath, keep, labelMode, mipOf, nearOf, settledOf, wantedOf, zInt } from "../office/world-lod.js";
+import { ASLEEP_MAX, MOUNT_CAP, SETTLE_MS, chunksOf, fadeOf, flyPath, keep, labelMode, levelsOf, mipOf, nearOf, overviewOf, settledOf, wantedOf, zInt } from "../office/world-lod.js";
 import { createInterior, browserClock } from "./building_view-interior.js";
 
 /**
@@ -267,15 +267,9 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
   function frameOf(target) {
     if (!plan) return null;
     if (target.kind === "city") {
-      const box = { x: plan.extent.x - 80, y: plan.extent.y - 80, w: plan.extent.w + 160, h: plan.extent.h + 160 };
-      if (desk !== "phone") return box;
-      // the phone fits by the free area's height (never below 1/8) and leaves the width to dragging (W2-52): a one px wide frame, so that the height decides the level
+      // the overview (CITY-LOOK 6): the first projects at the lowest level
       const c = control.camera;
-      const freeH = Math.max(80, c.viewH - c.insets.top - c.insets.bottom);
-      const h = Math.min(box.h, freeH * 8);
-      // the strip is centred on the first buildings (the plan's home), not on the north rows of the fill (CL4 replaces this with the home's own frame)
-      const y = Math.max(box.y, Math.min(box.y + box.h - h, plan.home.y + plan.home.h / 2 - h / 2));
-      return { x: box.x + box.w / 2 - 0.5, y, w: 1, h };
+      return overviewOf(plan, Math.max(80, c.viewH - c.insets.top - c.insets.bottom) / c.lowest());
     }
     const id = target.kind === "building" ? target.id : target.project;
     const f = footOf(id);
@@ -315,11 +309,9 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
   const selectedKey = () => (selection ? keyOf(selection.project, selection.agent) : null);
 
   const control = createCameraControl({
-    now: clock.now, reduced: clock.reduced, levels: LEVELS, zInt: zInt(desk), flyPath, frameOf,
-    bounds: () => {
-      const e = plan ? plan.extent : { x: 0, y: 0, w: 800, h: 600 };
-      return { x: e.x - 160, y: e.y - 160, w: e.w + 320, h: e.h + 320 };
-    },
+    now: clock.now, reduced: clock.reduced, levels: levelsOf(desk), zInt: zInt(desk), flyPath, frameOf,
+    // the city's own edge: the camera never shows what is outside it
+    bounds: () => (plan ? { ...plan.extent } : { x: 0, y: 0, w: 800, h: 600 }),
     apply: (t) => {
       cam.style.setProperty("--wb-cam-x", `${t.ox}px`);
       cam.style.setProperty("--wb-cam-y", `${t.oy}px`);
@@ -1066,7 +1058,9 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
     const taken = [];
     const shown = new Set();
     // the buildings' own facades on the screen: a label that would cover another building is dropped (6.5), the focused or pointed one excepted
-    const feet = new Map(plan.buildings.map((f) => [f.id, { x: (f.x - c.x) * z + c.viewW / 2, y: (f.y - c.y) * z + c.viewH / 2, w: f.w * z, h: f.h * z }]));
+    const onScreen = (/** @type {Box} */ b) => ({ x: (b.x - c.x) * z + c.viewW / 2, y: (b.y - c.y) * z + c.viewH / 2, w: b.w * z, h: b.h * z });
+    const feet = new Map(plan.buildings.map((f) => [f.id, onScreen(f)]));
+    const walls = new Map(plan.buildings.map((f) => [f.id, onScreen(boxOf(f))]));
     for (const f of order) {
       const foot = /** @type {Box} */ (feet.get(f.id));
       // a building with any part on the screen keeps its label; one wholly off it has none
@@ -1088,7 +1082,7 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
         const box = { x, y: Math.min(Math.max(y, 0), Math.max(0, c.viewH - LABEL_H)), w: width, h: LABEL_H };
         if (!meets(box, viewBox)) continue;
         if (taken.some((t) => meets(t, box))) continue;
-        if (f.id !== first && plan.buildings.some((g) => g.id !== f.id && meets(box, /** @type {Box} */ (feet.get(g.id))))) continue;
+        if (f.id !== first && plan.buildings.some((g) => g.id !== f.id && meets(box, /** @type {Box} */ (walls.get(g.id))))) continue;
         put = { above, box };
         break;
       }
@@ -1486,7 +1480,7 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
       if (plan && plan !== before) {
         control.measure(measure());
         if (!before) {
-          control.start({ kind: "city" }, given, 0.25, { cityRest });
+          control.start({ kind: "city" }, given, 0, { cityRest });
           // a target asked for before the plan came: framed at once, with no flight
           if (pendingTarget) { const t = pendingTarget; pendingTarget = null; if (!flyTo(t, { animate: false })) pendingTarget = t; }
         } else {
