@@ -54,8 +54,8 @@ Every authorization and every refresh is checked: the response's `scope` must be
 
 ### Setup in Google Cloud (once)
 
-1. In the project of your Gmail client, enable the Gmail API, the Google Calendar API and the Google Drive API.
-2. Google Auth Platform, Data Access: the four scopes above and `https://www.googleapis.com/auth/tasks`; enable the Google Tasks API in step 1.
+1. In the project of your Gmail client, enable the Gmail API, the Google Calendar API, the Google Drive API and the Google Tasks API.
+2. Google Auth Platform, Data Access: the four scopes above and `https://www.googleapis.com/auth/tasks`.
 3. Audience: **In production**. In "Testing", Google expires a refresh token after seven days. Do not submit the app for verification: an app for personal use with fewer than 100 users may be used unverified, and the consent screen asks you to click through "Google hasn't verified this app" (Advanced, go to the app). The 100 users are counted after the unverified-app screen is presented.
 4. `uv run <workbench>/providers/accounts/google_auth.py authorize`, signed in with the account to connect, every box ticked; then `check`.
 
