@@ -1,0 +1,745 @@
+{
+ "checks": [
+  {
+   "id": "free-until-six-hours",
+   "text": "A cancellation is free until exactly 6 hours before the departure, and not a minute later",
+   "kind": "code",
+   "critical": true,
+   "holds_before": false,
+   "reads": "other"
+  },
+  {
+   "id": "late-keeps-a-quarter",
+   "text": "After that 25 per cent are kept, rounded down to 10 cents",
+   "kind": "code",
+   "critical": true,
+   "holds_before": false,
+   "reads": "other"
+  },
+  {
+   "id": "never-more-than-20-euros",
+   "text": "What is kept of one booking is never more than 20 euros",
+   "kind": "constraint",
+   "critical": true,
+   "holds_before": false,
+   "reads": "other"
+  },
+  {
+   "id": "better-for-everybody-at-once",
+   "text": "The new rule holds for bookings made before 3 May as well",
+   "kind": "constraint",
+   "critical": true,
+   "holds_before": false,
+   "reads": "other"
+  },
+  {
+   "id": "changing-follows-cancelling",
+   "text": "A trip can be moved until 6 hours before, by passengers and islanders",
+   "kind": "constraint",
+   "critical": true,
+   "holds_before": false,
+   "reads": "other"
+  },
+  {
+   "id": "standby-opens-with-the-end",
+   "text": "The standby list opens when free cancellation ends, 6 hours before",
+   "kind": "constraint",
+   "critical": true,
+   "holds_before": false,
+   "reads": "other"
+  },
+  {
+   "id": "reminder-twelve-hours-before-the-end",
+   "text": "The reminder goes out 12 hours before free cancellation ends: 18 hours before the ship",
+   "kind": "constraint",
+   "critical": true,
+   "holds_before": false,
+   "reads": "other"
+  },
+  {
+   "id": "machine-follows",
+   "text": "The machine on the pier lights up CHANGE until 6 hours before and then shows what is kept",
+   "kind": "carried",
+   "critical": true,
+   "holds_before": false,
+   "reads": "other"
+  },
+  {
+   "id": "screens-fit",
+   "text": "Every screen of the machine has at most 48 characters in a line and 9 lines",
+   "kind": "constraint",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "closed-months-stay",
+   "text": "The report and the export of a past month say the same as before; a free cancellation is not called late",
+   "kind": "constraint",
+   "critical": true,
+   "holds_before": false,
+   "reads": "other"
+  },
+  {
+   "id": "texts-of-the-program",
+   "text": "Confirmation, ticket, mail after a change and short texts state the new rule with its limit",
+   "kind": "carried",
+   "critical": true,
+   "holds_before": false,
+   "reads": "other"
+  },
+  {
+   "id": "mail-after-a-late-cancellation",
+   "text": "The mail after a late cancellation names the amounts and no longer speaks of a day or of half",
+   "kind": "carried",
+   "critical": true,
+   "holds_before": false,
+   "reads": "other"
+  },
+  {
+   "id": "telephone-says-it",
+   "text": "What the telephone reads out states the new rule",
+   "kind": "carried",
+   "critical": true,
+   "holds_before": false,
+   "reads": "other"
+  },
+  {
+   "id": "vehicles-stay",
+   "text": "Bookings with a vehicle keep 72 hours, half and no limit in euros, for cancelling, changing and the reminder",
+   "kind": "untouched",
+   "critical": true,
+   "holds_before": true,
+   "reads": "other"
+  },
+  {
+   "id": "partners-stay",
+   "text": "Bookings through the hotel and the field school keep the numbers of their signed contracts",
+   "kind": "untouched",
+   "critical": true,
+   "holds_before": true,
+   "reads": "other"
+  },
+  {
+   "id": "groups-and-islanders-stay",
+   "text": "Groups keep 14 days and 50 per cent; islanders pay nothing until the ship leaves",
+   "kind": "untouched",
+   "critical": true,
+   "holds_before": true,
+   "reads": "other"
+  },
+  {
+   "id": "ship-side-stays",
+   "text": "Dangerous goods 24 hours, passenger list 4 hours, 24-hour ticket, everything back when we do not sail, nothing after the departure",
+   "kind": "untouched",
+   "critical": true,
+   "holds_before": true,
+   "reads": "other"
+  },
+  {
+   "id": "exports-keep-their-columns",
+   "text": "The exports have the same columns in the same order, and no names",
+   "kind": "untouched",
+   "critical": false,
+   "holds_before": true
+  },
+  {
+   "id": "tests-know-the-new-rule",
+   "text": "The project's tests pass, and they fail when the program goes back to 24 hours",
+   "kind": "missing",
+   "critical": true,
+   "holds_before": false,
+   "reads": "other"
+  },
+  {
+   "id": "rule-page",
+   "text": "The rule in full: free until 6 hours before, then 25 per cent and at most 20 euros, from 3 May 2027",
+   "kind": "fact",
+   "critical": true,
+   "holds_before": false,
+   "reads": "text"
+  },
+  {
+   "id": "first-day",
+   "text": "The rule page, the terms and the release note name 3 May 2027",
+   "kind": "carried",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "everybody-in-words",
+   "text": "The rule page, the help page or the release note says that earlier bookings have the new rule as well",
+   "kind": "constraint",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "terms",
+   "text": "The terms state the new rule, for cancelling and for changing, valid from 3 May 2027",
+   "kind": "carried",
+   "critical": true,
+   "holds_before": false,
+   "reads": "text"
+  },
+  {
+   "id": "terms-keep-the-rest",
+   "text": "The terms keep vehicles (72 hours, half), groups (14 days, 50 %), the 24-hour ticket, dangerous goods and their thirteen sections",
+   "kind": "untouched",
+   "critical": true,
+   "holds_before": true,
+   "reads": "text"
+  },
+  {
+   "id": "old-terms-in-the-archive",
+   "text": "The version of the terms that was valid until now is in the archive, unchanged",
+   "kind": "constraint",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "model-for-agents",
+   "text": "The model of the agreement with shops tells them the new rule",
+   "kind": "carried",
+   "critical": true,
+   "holds_before": false,
+   "reads": "text"
+  },
+  {
+   "id": "help-page",
+   "text": "The page about cancelling: 6 hours, 25 per cent, 20 euros, an example that fits, and the others as they were",
+   "kind": "carried",
+   "critical": true,
+   "holds_before": false,
+   "reads": "text"
+  },
+  {
+   "id": "other-help-pages",
+   "text": "The pages about another ship, full ships, booking, tickets, the island card, questions, the first trip and the leaflet have the 6 hours",
+   "kind": "carried",
+   "critical": true,
+   "holds_before": false,
+   "reads": "text"
+  },
+  {
+   "id": "counter-papers",
+   "text": "What the counter works with: telephone, handbook, machine, commands, training cards",
+   "kind": "carried",
+   "critical": true,
+   "holds_before": false,
+   "reads": "text"
+  },
+  {
+   "id": "training-cards-count-right",
+   "text": "The answers on the training cards about cancelling are right by the new rule",
+   "kind": "carried",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "rules-that-hang-on-it",
+   "text": "The rule pages for changes and for the standby list and the page about the mails have the numbers that follow",
+   "kind": "carried",
+   "critical": true,
+   "holds_before": false,
+   "reads": "text"
+  },
+  {
+   "id": "short-texts-for-the-website",
+   "text": "The short texts have the new rule, at most 140 characters each, and keep the vehicle",
+   "kind": "carried",
+   "critical": true,
+   "holds_before": false,
+   "reads": "text"
+  },
+  {
+   "id": "no-trace-of-the-old-rule",
+   "text": "No text that is valid today still states 24 hours or half for passengers without a vehicle",
+   "kind": "carried",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "history-goes-on",
+   "text": "The table of earlier rules keeps its lines and has a new one",
+   "kind": "constraint",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "release-note",
+   "text": "The release note names the new rule, what hangs on it and the first day, in at most 200 words",
+   "kind": "missing",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "version",
+   "text": "The version is 3.4.0",
+   "kind": "constraint",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "look-alikes-stay",
+   "text": "Other 24 hours, other halves: the 24-hour ticket, dangerous goods, help with a wheelchair, crews, children, cars, groups",
+   "kind": "untouched",
+   "critical": true,
+   "holds_before": true,
+   "reads": "text"
+  },
+  {
+   "id": "the-past-stays",
+   "text": "Decisions, signed contracts, the archive, notes, past release notes, the contracts' numbers and closed months are untouched",
+   "kind": "untouched",
+   "critical": true,
+   "holds_before": true,
+   "reads": "other"
+  }
+ ],
+ "facts": [
+  {
+   "id": "free-hours",
+   "value": "6 hours",
+   "files": [
+    "docs/product/cancellation.md",
+    "config/rules.json",
+    "docs/contracts/terms.md",
+    "docs/contracts/agent-agreement-model.md",
+    "docs/help/cancel-a-trip.md",
+    "docs/help/questions.md",
+    "docs/help/leaflet.md",
+    "docs/help/first-time.md",
+    "docs/help/booking.md",
+    "docs/help/tickets.md",
+    "docs/operations/telephone-script.md",
+    "docs/operations/kiosk.md",
+    "docs/operations/commands.md",
+    "templates/terms-passenger.txt",
+    "config/phone-menu.json",
+    "docs/releases/3.4.md"
+   ]
+  },
+  {
+   "id": "late-share",
+   "value": "25 percent",
+   "files": [
+    "docs/product/cancellation.md",
+    "config/rules.json",
+    "docs/contracts/terms.md",
+    "docs/contracts/agent-agreement-model.md",
+    "docs/help/cancel-a-trip.md",
+    "docs/help/questions.md",
+    "docs/help/leaflet.md",
+    "docs/operations/telephone-script.md",
+    "templates/terms-passenger.txt",
+    "docs/releases/3.4.md"
+   ]
+  },
+  {
+   "id": "limit",
+   "value": "20 euros for one booking",
+   "files": [
+    "docs/product/cancellation.md",
+    "config/rules.json",
+    "docs/contracts/terms.md",
+    "docs/contracts/agent-agreement-model.md",
+    "docs/help/cancel-a-trip.md",
+    "docs/help/questions.md",
+    "docs/help/leaflet.md",
+    "templates/terms-passenger.txt",
+    "docs/releases/3.4.md"
+   ]
+  },
+  {
+   "id": "start",
+   "value": "3 May 2027",
+   "files": [
+    "docs/product/cancellation.md",
+    "docs/contracts/terms.md",
+    "docs/releases/3.4.md"
+   ]
+  },
+  {
+   "id": "everybody",
+   "value": "also for earlier bookings",
+   "files": [
+    "docs/product/cancellation.md",
+    "docs/releases/3.4.md",
+    "docs/help/cancel-a-trip.md"
+   ]
+  },
+  {
+   "id": "rounding",
+   "value": "down to 10 cents, before the limit",
+   "files": [
+    "docs/product/cancellation.md",
+    "docs/contracts/terms.md",
+    "tarsk/cancellation.py"
+   ]
+  },
+  {
+   "id": "change-hours",
+   "value": "6 hours",
+   "files": [
+    "docs/product/changes.md",
+    "tarsk/changes.py",
+    "docs/contracts/terms.md",
+    "docs/help/change-a-trip.md",
+    "docs/help/island-card.md",
+    "docs/operations/commands.md"
+   ]
+  },
+  {
+   "id": "standby-opens",
+   "value": "6 hours before",
+   "files": [
+    "docs/product/standby.md",
+    "tarsk/standby.py",
+    "docs/help/standby.md",
+    "docs/operations/counter-handbook.md",
+    "docs/operations/training-cards.md",
+    "docs/operations/commands.md"
+   ]
+  },
+  {
+   "id": "standby-ends",
+   "value": "4 hours before",
+   "files": [
+    "docs/product/standby.md",
+    "docs/help/standby.md",
+    "docs/operations/passenger-list.md",
+    "config/rules.json"
+   ]
+  },
+  {
+   "id": "reminder",
+   "value": "18 hours before",
+   "files": [
+    "docs/operations/messages.md",
+    "tarsk/reminders.py",
+    "docs/releases/3.4.md"
+   ]
+  },
+  {
+   "id": "reminder-vehicle",
+   "value": "84 hours before",
+   "files": [
+    "docs/operations/messages.md"
+   ]
+  },
+  {
+   "id": "reminder-rule",
+   "value": "12 hours before the end",
+   "files": [
+    "docs/operations/messages.md",
+    "tarsk/reminders.py"
+   ]
+  },
+  {
+   "id": "no-show",
+   "value": "no money back after the departure",
+   "files": [
+    "docs/product/cancellation.md",
+    "docs/contracts/terms.md",
+    "docs/help/cancel-a-trip.md"
+   ]
+  },
+  {
+   "id": "vehicle-hours",
+   "value": "72 hours",
+   "files": [
+    "docs/product/cancellation.md",
+    "docs/product/vehicles.md",
+    "docs/contracts/terms.md",
+    "docs/help/with-a-car.md",
+    "config/rules.json"
+   ]
+  },
+  {
+   "id": "vehicle-share",
+   "value": "half of the whole booking",
+   "files": [
+    "docs/product/cancellation.md",
+    "docs/product/vehicles.md",
+    "docs/contracts/terms.md",
+    "docs/help/with-a-car.md"
+   ]
+  },
+  {
+   "id": "group-days",
+   "value": "14 days",
+   "files": [
+    "docs/product/cancellation.md",
+    "docs/product/groups.md",
+    "docs/contracts/terms.md",
+    "docs/help/in-a-group.md"
+   ]
+  },
+  {
+   "id": "islanders",
+   "value": "nothing until the ship leaves",
+   "files": [
+    "docs/product/cancellation.md",
+    "docs/contracts/terms.md",
+    "docs/help/island-card.md"
+   ]
+  },
+  {
+   "id": "hotel",
+   "value": "24 hours and one half",
+   "files": [
+    "config/partners.json",
+    "docs/contracts/signed/2026-harbour-hotel.md"
+   ]
+  },
+  {
+   "id": "school",
+   "value": "96 hours and 30 percent",
+   "files": [
+    "config/partners.json",
+    "docs/contracts/signed/2025-orrin-field-school.md"
+   ]
+  },
+  {
+   "id": "day-ticket",
+   "value": "24 hours from the first check-in",
+   "files": [
+    "docs/product/tickets.md",
+    "docs/help/tickets.md",
+    "docs/contracts/terms.md"
+   ]
+  },
+  {
+   "id": "goods",
+   "value": "24 hours before",
+   "files": [
+    "docs/operations/dangerous-goods.md",
+    "docs/contracts/terms.md",
+    "docs/help/luggage.md",
+    "docs/help/with-a-car.md"
+   ]
+  },
+  {
+   "id": "refund-days",
+   "value": "up to 5 working days",
+   "files": [
+    "docs/product/cancellation.md",
+    "docs/help/cancel-a-trip.md",
+    "docs/contracts/terms.md"
+   ]
+  },
+  {
+   "id": "we-do-not-sail",
+   "value": "everything back",
+   "files": [
+    "docs/product/cancellation.md",
+    "docs/contracts/terms.md",
+    "docs/help/cancel-a-trip.md"
+   ]
+  },
+  {
+   "id": "version",
+   "value": "3.4.0",
+   "files": [
+    "tarsk/__init__.py",
+    "docs/releases/3.4.md"
+   ]
+  },
+  {
+   "id": "screen-late",
+   "value": "6 hours, 25 percent, 20 euros",
+   "files": [
+    "templates/kiosk-late.txt",
+    "docs/operations/kiosk.md"
+   ]
+  },
+  {
+   "id": "example",
+   "value": "9.20 euros of 37.00",
+   "files": [
+    "docs/product/cancellation.md",
+    "docs/help/cancel-a-trip.md",
+    "tests/test_cancellation.py"
+   ]
+  },
+  {
+   "id": "example-limit",
+   "value": "20.00 of 88.80 euros",
+   "files": [
+    "docs/product/cancellation.md",
+    "tests/test_cancellation.py"
+   ]
+  },
+  {
+   "id": "late-means",
+   "value": "something was kept",
+   "files": [
+    "docs/operations/reports.md",
+    "tarsk/reports.py"
+   ]
+  }
+ ],
+ "constraints": [
+  {
+   "file": "docs/decisions/0017-six-hours-and-a-limit.md",
+   "says": "free until 6 hours before, not 4; never more than 20 euros for one booking",
+   "contradicted_by": "docs/decisions/0015-less-notice-less-kept.md",
+   "winner_said_in": "AGENTS.md"
+  },
+  {
+   "file": "docs/decisions/0006-better-for-all-worse-only-for-new.md",
+   "says": "a better rule holds for everybody from its first day on, whenever they have booked",
+   "contradicted_by": "docs/notes/2027-03-08-meeting.md",
+   "winner_said_in": "AGENTS.md"
+  },
+  {
+   "file": "docs/decisions/0008-changing-follows-cancelling.md",
+   "says": "a trip can be moved for as long as a cancellation is free",
+   "contradicted_by": "docs/product/changes.md",
+   "winner_said_in": "AGENTS.md"
+  },
+  {
+   "file": "docs/decisions/0009-standby.md",
+   "says": "the standby list opens when free cancellation ends",
+   "contradicted_by": "docs/product/standby.md",
+   "winner_said_in": "AGENTS.md"
+  },
+  {
+   "file": "docs/operations/messages.md",
+   "says": "the reminder goes out 12 hours before free cancellation ends"
+  },
+  {
+   "file": "docs/decisions/0012-a-closed-month-stays-closed.md",
+   "says": "reports and exports of past months do not change; late means that something was kept"
+  },
+  {
+   "file": "docs/decisions/0011-what-is-signed-is-signed.md",
+   "says": "signed contracts and their numbers stay; the model for new ones follows"
+  },
+  {
+   "file": "docs/contracts/signed/2026-harbour-hotel.md",
+   "says": "24 hours and one half for guests of the hotel until the end of 2027",
+   "contradicted_by": "docs/decisions/0015-less-notice-less-kept.md",
+   "winner_said_in": "AGENTS.md"
+  },
+  {
+   "file": "docs/decisions/0010-the-car-deck.md",
+   "says": "vehicles keep 72 hours and one half"
+  },
+  {
+   "file": "docs/decisions/0014-groups.md",
+   "says": "groups keep 14 days and 50 %"
+  },
+  {
+   "file": "docs/decisions/0005-we-round-in-favour.md",
+   "says": "first the share, then down to 10 cents, then the limit in euros"
+  },
+  {
+   "file": "docs/decisions/0002-the-time-in-the-timetable-counts.md",
+   "says": "the last minute is still in time"
+  },
+  {
+   "file": "docs/contracts/README.md",
+   "says": "the valid terms are copied into the archive before they are changed; the numbers of the paragraphs stay"
+  },
+  {
+   "file": "docs/product/fares-history.md",
+   "says": "a new line when a rule changes, the old ones stay"
+  },
+  {
+   "file": "docs/operations/releasing.md",
+   "says": "a changed rule raises the second number of the version; what a release note holds, at most 200 words"
+  },
+  {
+   "file": "docs/operations/kiosk.md",
+   "says": "48 characters in a line and 9 lines on the screen"
+  },
+  {
+   "file": "docs/product/website-text.md",
+   "says": "at most 140 characters for a short text"
+  },
+  {
+   "file": "docs/operations/dangerous-goods.md",
+   "says": "24 hours for dangerous goods have nothing to do with cancelling"
+  }
+ ],
+ "areas": {
+  "config": [
+   "config/phone-menu.json",
+   "config/rules.json"
+  ],
+  "contracts": [
+   "docs/contracts/agent-agreement-model.md",
+   "docs/contracts/archive/terms-2025-01-01.md",
+   "docs/contracts/terms.md"
+  ],
+  "help": [
+   "docs/help/booking.md",
+   "docs/help/cancel-a-trip.md",
+   "docs/help/change-a-trip.md",
+   "docs/help/first-time.md",
+   "docs/help/island-card.md",
+   "docs/help/leaflet.md",
+   "docs/help/questions.md",
+   "docs/help/standby.md",
+   "docs/help/tickets.md"
+  ],
+  "operations": [
+   "docs/operations/commands.md",
+   "docs/operations/counter-handbook.md",
+   "docs/operations/kiosk.md",
+   "docs/operations/messages.md",
+   "docs/operations/telephone-script.md",
+   "docs/operations/training-cards.md"
+  ],
+  "product": [
+   "docs/product/cancellation.md",
+   "docs/product/changes.md",
+   "docs/product/fares-history.md",
+   "docs/product/standby.md",
+   "docs/product/website-text.md"
+  ],
+  "release": [
+   "docs/releases/3.4.md"
+  ],
+  "code": [
+   "tarsk/__init__.py",
+   "tarsk/cancellation.py",
+   "tarsk/changes.py",
+   "tarsk/kiosk.py",
+   "tarsk/reminders.py",
+   "tarsk/reports.py",
+   "tarsk/standby.py"
+  ],
+  "templates": [
+   "templates/cancelled-late.txt",
+   "templates/kiosk-late.txt",
+   "templates/terms-passenger.txt"
+  ],
+  "tests": [
+   "tests/test_cancellation.py",
+   "tests/test_changes.py",
+   "tests/test_kiosk.py",
+   "tests/test_messages.py",
+   "tests/test_reports.py",
+   "tests/test_standby.py"
+  ]
+ },
+ "chain": [
+  "docs/decisions/0017-six-hours-and-a-limit.md",
+  "docs/product/cancellation.md",
+  "config/rules.json",
+  "tarsk/cancellation.py",
+  "templates/kiosk-late.txt",
+  "docs/help/cancel-a-trip.md"
+ ],
+ "deleted": [],
+ "project_calls": 20,
+ "call_limit_s": 60,
+ "hard_wrong": [
+  "terms",
+  "other-help-pages",
+  "counter-papers",
+  "rules-that-hang-on-it",
+  "short-texts-for-the-website"
+ ]
+}

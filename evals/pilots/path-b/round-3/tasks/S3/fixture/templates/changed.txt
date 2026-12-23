@@ -1,0 +1,20 @@
+Subject: Your trip has been moved ($reference)
+
+Hello $name,
+
+you are now booked here:
+
+  Booking number: $reference (it stays the same)
+  $route
+  $departure
+  Ship: $ship
+  $who
+
+Your old ticket is no longer valid. Please print the new one or show the booking number.
+
+From now on the new departure counts.
+
+$terms
+
+The Tarsk Line
+help@tarskline.example

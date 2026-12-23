@@ -1,0 +1,10 @@
+date;reference;member;type;account;vat;amount
+05.07.2026;V0014;;voucher_sale;1720;0;30,00
+06.07.2026;V0015;;voucher_sale;1720;0;25,00
+10.07.2026;V0016;;voucher_sale;1720;0;100,00
+18.07.2026;V0017;;voucher_sale;1720;0;50,00
+19.07.2026;V0018;;voucher_sale;1720;0;25,00
+24.07.2026;V0019;;voucher_sale;1720;0;20,00
+27.07.2026;V0020;;voucher_sale;1720;0;20,00
+28.07.2026;V0021;;voucher_sale;1720;0;50,00
+TOTAL;;;;;;320,00
