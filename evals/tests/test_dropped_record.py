@@ -527,10 +527,7 @@ def test_an_event_closed_while_it_ran_with_its_lock_file_removed_stays_dropped(t
     assert er.main(["--skill", "demo"]) == 0
 
 
-def test_a_file_system_with_no_lock_runs_the_event_without_it(tmp_path, monkeypatch, capsys):
-    monkeypatch.chdir(tmp_path)
-    skill = t.control_demo(tmp_path, monkeypatch)
-    t.configure_gate(tmp_path)
+def no_lock(monkeypatch):
     real = er.fcntl.flock
 
     def flock(handle, how):
@@ -538,7 +535,75 @@ def test_a_file_system_with_no_lock_runs_the_event_without_it(tmp_path, monkeypa
             raise OSError(37, "No locks available")
         return real(handle, how)
     monkeypatch.setattr(er.fcntl, "flock", flock)
+
+
+def test_a_file_system_with_no_lock_runs_the_event_without_it(tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    t.control_demo(tmp_path, monkeypatch)
+    t.configure_gate(tmp_path)
+    no_lock(monkeypatch)
     assert er.main(["--skill", "demo"]) == 0 and last_json(capsys)["evidence"]["written"] is True
+
+
+def test_a_file_system_with_no_lock_closes_a_changed_event_with_a_record(tmp_path, monkeypatch, capsys):
+    skill, out = make_open(tmp_path, monkeypatch, capsys)
+    no_lock(monkeypatch)
+    close(capsys, out["iteration_dir"])
+    assert len(dropped_files(skill)) == 1
+
+
+def test_with_no_lock_an_event_closed_while_its_resume_starts_stays_dropped(tmp_path, monkeypatch, capsys):
+    skill, out = make_open(tmp_path, monkeypatch, capsys, change=False)
+    no_lock(monkeypatch)
+    before, executor = (skill / "SKILL.md").read_text(), er.load_executor()
+    real, done = executor.ensure, []
+
+    def ensure():
+        if not done:
+            done.append(True)
+            (skill / "SKILL.md").write_text(before + "An edit.\n")
+            assert er.run(["--close", out["iteration_dir"]]) == 0
+            (skill / "SKILL.md").write_text(before)
+        return real()
+    monkeypatch.setattr(executor, "ensure", ensure)
+    for left in (tmp_path / "adapters" / "h").glob("fail-*"):
+        left.unlink()
+    calls = t.calls(tmp_path)
+    with pytest.raises(SystemExit) as e:
+        er.main(["--resume", out["iteration_dir"]])
+    assert done and e.value.code == 2 and "was closed with a record" in capsys.readouterr().err
+    assert t.calls(tmp_path) == calls and len(dropped_files(skill)) == 1
+    assert json.loads((tmp_path / out["iteration_dir"] / "event.json").read_text())["dropped"] is True
+
+
+def test_an_event_that_ends_while_it_is_being_closed_gets_no_record(tmp_path, monkeypatch, capsys):
+    skill, out = make_open(tmp_path, monkeypatch, capsys)
+    state, real = tmp_path / out["iteration_dir"] / "event.json", er.held_alone
+
+    def ended(handle):  # its process writes its last state between the first reading and the lock
+        state.write_text(json.dumps({**json.loads(state.read_text()), "state": "complete"}))
+        return real(handle)
+    monkeypatch.setattr(er, "held_alone", ended)
+    with pytest.raises(SystemExit) as e:
+        er.main(["--close", out["iteration_dir"]])
+    assert e.value.code == 2 and "ended while it was being closed" in capsys.readouterr().err
+    assert dropped_files(skill) == [] and json.loads(state.read_text())["state"] == "complete"
+
+
+def test_a_new_event_names_what_the_close_of_the_other_folder_needs(tmp_path, tmp_path_factory, monkeypatch, capsys):
+    monkeypatch.setattr(ti, "t", t)
+    monkeypatch.setattr(ti, "er", er)
+    ti.standin(tmp_path, monkeypatch, runner=t.CONTROL)
+    folder = ti.imported(tmp_path, tmp_path_factory)
+    skill = tmp_path / "skills" / "demo"
+    shutil.copytree(folder, skill)
+    (tmp_path / "adapters" / "h" / "fail-q-with-m").write_text("99\n")
+    assert er.main(["--skill", "demo", "--quick", "--model", "m"]) == 1
+    capsys.readouterr()
+    shutil.rmtree(skill)
+    with pytest.raises(SystemExit) as e:
+        er.main(["--skill-dir", str(folder), "--quick", "--model", "m"])
+    assert e.value.code == 2 and "put the skill's folder back, with any content, then close it first" in capsys.readouterr().err
 
 
 @pytest.mark.parametrize("given, moved, kept", [([], 0.9, False), (["--threshold", "0.7"], 0.9, True)])
@@ -555,3 +620,9 @@ def test_no_harness_is_named_for_several_listed_models():
     assert "--harness" not in er.same_event_command(o, gate)
     one = er.same_event_command({**o, "models": ["m"], "adapters": {"m": "h"}}, gate)
     assert one.split()[-2:] == ["--harness", "h"]
+
+
+def test_the_harness_named_is_the_one_of_the_unlisted_model():
+    gate = {"models": {"m": {"aliases": [], "adapter": "h2"}}}
+    o = {"skill": "demo", "models": ["m", "x"], "adapters": {"m": "h", "x": "k"}}
+    assert er.same_event_command(o, gate).split()[-2:] == ["--harness", "k"]

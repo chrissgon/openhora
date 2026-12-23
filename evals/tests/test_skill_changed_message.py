@@ -344,3 +344,54 @@ def test_an_open_event_with_the_folder_unchanged_says_what_it_said(tmp_path, mon
         f"Error: the event {FOLDER} of demo is open: resume it (--resume {FOLDER}) or, to give it up, close it "
         f"(--close {FOLDER}), which writes its runs as an incomplete event. No new event of the skill starts while "
         "one is open: a test that goes badly is not drawn again.\n")
+
+
+# --- an event behind the extra CA: the variable is no option, so the messages name it ---------------------------------------------
+
+CA_NOTE = "Set WB_EVAL_EXTRA_CA for the new event"
+
+
+@pytest.mark.parametrize("evidence", [True, False], ids=["evidence", "trial"])
+def test_an_event_behind_the_extra_ca_names_its_variable_in_every_message(tmp_path, monkeypatch, capsys, evidence):
+    skill = t.control_demo(tmp_path, monkeypatch, fail_q_with_m=99)
+    t.configure_gate(tmp_path, **({"extra_ca_evidence": True} if evidence else {}))
+    monkeypatch.chdir(tmp_path)
+    t.in_ca_mode(monkeypatch)
+    stop = change_during(monkeypatch, skill)
+    assert er.main(["--skill", "demo"]) == 1
+    stop()
+    captured = capsys.readouterr()
+    incomplete, = [line for line in captured.err.splitlines() if line.startswith("INCOMPLETE:")]
+    texts = [incomplete, refused(capsys, ["--resume", FOLDER])]
+    if evidence:  # a trial is not in the way of a new event, and has no evidence reason of its own
+        texts += [json.loads(captured.out)["evidence"]["reason"], refused(capsys, ["--skill", "demo"])]
+    assert all(text.count(CA_NOTE) == 1 for text in texts), texts
+    monkeypatch.delenv("WB_EVAL_EXTRA_CA")  # the event says it, not the shell of the refused resume or of the close
+    assert CA_NOTE in refused(capsys, ["--resume", FOLDER])
+    assert er.main(CLOSE) == 0
+    assert CA_NOTE in capsys.readouterr().err or not evidence
+    assert "extra_ca" not in json.loads((tmp_path / FOLDER / "event.json").read_text())["options"]
+
+
+def test_an_event_with_no_extra_ca_does_not_name_the_variable(tmp_path, monkeypatch, capsys):
+    out, err, _ = open_event(tmp_path, monkeypatch, capsys, "full")
+    assert "WB_EVAL_EXTRA_CA" not in err + out["evidence"]["reason"] + refused(capsys, ["--resume", FOLDER])
+
+
+def test_the_new_event_of_a_changed_web_case_behind_the_extra_ca_is_the_named_one(tmp_path, monkeypatch, capsys):
+    skill = t.write_demo(tmp_path, monkeypatch, t.FAKE, t.WEB_AND_PLAIN)
+    t.configure_gate(tmp_path, web_cases={"demo": [1]}, extra_ca_evidence=True)
+    monkeypatch.chdir(tmp_path)
+    t.in_ca_mode(monkeypatch)
+    stop = change_during(monkeypatch, skill)
+    er.main(["--skill", "demo", "--cases", "1"])
+    stop()
+    reason = json.loads(capsys.readouterr().out)["evidence"]["reason"]
+    assert CA_NOTE in reason
+    command = named(reason)[-1]
+    assert command[:4] == ["--skill", "demo", "--cases", "1"]
+    if len(named(reason)) == 2:
+        assert er.main(named(reason)[0]) == 0
+        capsys.readouterr()
+    assert er.main(command) == 0
+    assert json.loads(capsys.readouterr().out)["evidence"]["written"] is True

@@ -2897,10 +2897,11 @@ def same_event_command(o, gate):
         args += ["--model", model]
     if not o.get("skill_dir") and not local:
         adapters = o.get("adapters") or {}
-        other = [adapters[m] for m in o.get("models") or [] if adapters.get(m) and adapters[m] != entry(m).get("adapter")]
-        listed = [m for m in o.get("models") or [] if entry(m).get("adapter")]
-        # With several models, all listed, --harness is refused: each runs through the adapter its entry names now.
-        args += ["--harness", other[0]] if other and (len(o["models"]) == 1 or len(listed) < len(o["models"])) else []
+        # With several models --harness is the adapter of the unlisted ones, and is refused when all are listed: a listed one runs
+        # through the adapter its entry names now.
+        other = [adapters[m] for m in o.get("models") or [] if adapters.get(m) and adapters[m] != entry(m).get("adapter")
+                 and (len(o["models"]) == 1 or not entry(m).get("adapter"))]
+        args += ["--harness", other[0]] if other else []
     args += ["--only", o["only"]] if o.get("only") else []
     args += ["--ablate", o["ablate"]] if o.get("ablate") is not None else []
     for name in o.get("pass_env") or []:
@@ -2925,9 +2926,16 @@ def same_event_command(o, gate):
     return "python3 evals/eval_run.py " + shlex.join(args)
 
 
+def extra_ca_note(ran_behind):
+    """What a command cannot carry: the variable of an event that ran behind the extra CA (its path is stored nowhere)."""
+    return (" Set WB_EVAL_EXTRA_CA for the new event, as it was for this one: the command does not carry it."
+            if ran_behind else "")
+
+
 def new_event_text(o, gate):
-    """The new event that runs everything again, and what a new event of the skill needs first."""
-    text = f"start a new event, which runs everything again: `{same_event_command(o, gate)}`."
+    """The new event that runs everything again, and what a new event of the skill needs first. o["extra_ca"], set when the
+    event is read and not an option, says that a pass of it ran behind the extra CA."""
+    text = f"start a new event, which runs everything again: `{same_event_command(o, gate)}`." + extra_ca_note(o.get("extra_ca"))
     if o.get("skill_dir"):
         name, home = shlex.quote(o["skill"]), shlex.quote(os.path.dirname(o["skill_dir"]))
         text += (" The new event is refused until the folder is checked and audited at its new content: before the new event, "
@@ -2944,7 +2952,7 @@ EVENT_LOCK = "event.lock"  # in an event's folder: every process of the event ho
 def hold_event(it_dir, cleanup):
     """The shared lock of an event's folder, held until the invocation ends (the system frees it when the process dies). It is
     refused only while another process records the event as a dropped test."""
-    handle = open(os.path.join(it_dir, EVENT_LOCK), "a", encoding="utf-8")
+    handle = open(os.path.join(it_dir, EVENT_LOCK), "a+", encoding="utf-8")  # a shared lock on NFS needs a file open to read
     cleanup.append(handle.close)
     if fcntl is None:
         return handle
@@ -3180,7 +3188,8 @@ def run_event(argv, cleanup):
         if closing and resumed.get("state") != "open":
             die(f"the event {os.path.relpath(it_dir, ROOT)} is {resumed.get('state')}, not open: there is nothing to close.", 2)
         o = {**resumed["options"], "jobs": o["jobs"], "resume": o["resume"], "close": o["close"], "dry": False,
-             "configured": resumed.get("scratch") is None, "threshold_set": resumed.get("threshold_set", True)}
+             "configured": resumed.get("scratch") is None, "threshold_set": resumed.get("threshold_set", True),
+             "extra_ca": bool(resumed.get("upstream_ca_passes"))}
         if o.get("local") and not closing:  # the weights are hashed again: a file that changed is not the model the event began with
             saved, lm = o["local"], local_models()
             keys = ("weights", "context", "memory_gb", "accelerator", "cpus", "parallel", "timeout_seconds", "load_timeout_seconds")
@@ -3449,7 +3458,8 @@ def run_event(argv, cleanup):
                             "wait until it ends; it says then what to run.", 2)
                     die(f"the event {folder} of {o['skill']} is open and the skill folder changed since it started, so it cannot "
                         f"be resumed: {close_step(theirs, gate, folder)}. Then start the new event: `{same_event_command(o, gate)}`. No new "
-                        "event of the skill starts while one is open: a test that goes badly is not drawn again.", 2)
+                        "event of the skill starts while one is open: a test that goes badly is not drawn again."
+                        + extra_ca_note(extra_ca_requested()), 2)
                 die(f"the event {folder} of {o['skill']} is open: resume it (--resume {folder}) or, to give it up, close it "
                     f"(--close {folder}), which writes its runs as an incomplete event. No new event of the skill starts while "
                     "one is open: a test that goes badly is not drawn again.", 2)
@@ -3480,6 +3490,12 @@ def run_event(argv, cleanup):
     ca_hash = (environment or {}).get("upstream_ca_sha256")
     if ca_hash and not closing and ca_hash not in event.get("upstream_ca_passes", [])[-1:]:
         event["upstream_ca_passes"] = event.get("upstream_ca_passes", []) + [ca_hash]  # the CA of each pass, for benchmark.json
+    o["extra_ca"] = bool(event.get("upstream_ca_passes"))  # for the messages; event.json holds the passes themselves
+    if resumed is not None:  # where no lock is held (hold_event), another process can have closed it since event.json was read
+        with open(os.path.join(it_dir, "event.json"), encoding="utf-8") as f:
+            if json.load(f).get("dropped"):
+                die(f"the event {os.path.relpath(it_dir, ROOT)} was closed with a record of a dropped test: nothing more is done "
+                    "with it; start a new event.", 2)
     write_json(os.path.join(it_dir, "event.json"), event)
     test, kind = event["test"], event["kind"]
 
