@@ -30,7 +30,7 @@ Functions (each takes the project's context, ops_core.context):
                                           decision is written to the state file; its new waiting_for
   waiting_for(ctx)                        {task id: [{"task_id", "request_id", "reason"}]}, the open waits, for `status`,
                                           `task` and the dispatcher's snapshot
-  in_status(ctx, requests, rows)          the requests of `status` with `after` and each task's waiting_for
+  in_status(ctx, requests, rows)          the requests of `status` with `after`, each task's waiting_for and its note as it is said
   task_row(ctx, row)                      a task row of `task`: `after` for after_request, and its waiting_for
   current_tasks(ctx)                      derive again, then the store's tasks: what a dispatcher round reads
   settled(ctx, out)                       derive again, return out: the hook of the operations that end a task
@@ -55,6 +55,7 @@ import ops_core as core  # noqa: E402  (the shared names: read as core.<name>, n
 import ops_flows  # noqa: E402  (a file a plan names reaches the task that reads it)
 import path_rule  # noqa: E402
 import plan  # noqa: E402
+import refusal_note  # noqa: E402  (the note of a refused post, in the person's language)
 import state_merge  # noqa: E402
 import steps  # noqa: E402  (a plan that holds a step of a networked kind: networked_steps)
 
@@ -288,10 +289,12 @@ def task_row(ctx: dict, row: dict) -> dict:
 
 
 def in_status(ctx: dict, requests: list, rows: list) -> list:
-    """The requests of `status` with `after` (the request each runs after, or None) and, on each task, `waiting_for`."""
+    """The requests of `status` with `after` (the request each runs after, or None) and, on each task, `waiting_for`; the note of a refused
+    post is said in the language of the open scope, else the project's (`status` is not told who reads)."""
     waiting, after = waiting_for(ctx), {r["id"]: r.get("after_request") for r in rows}
+    notes = {r["id"]: refusal_note.note(r, ctx["cfg"]) for r in rows}
     return [{**r, "after": after.get(r["id"]),
-             "tasks": [{**t, "waiting_for": waiting.get(t["id"], [])} for t in r["tasks"]]} for r in requests]
+             "tasks": [{**t, "note": notes.get(t["id"]), "waiting_for": waiting.get(t["id"], [])} for t in r["tasks"]]} for r in requests]
 
 
 def current_tasks(ctx: dict) -> list:

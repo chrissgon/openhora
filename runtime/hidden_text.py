@@ -9,8 +9,9 @@ the title and body of a pull request (runtime/effect_pull_request.py) refuse whe
   found(text)     the first character that is refused, as (its place, its code point), or None
   refused(text)   whether there is one
   near(text)      a few plain words of the text around it (letters only, short, nothing hidden): where to look, or ""
-  sentence(texts) what the person reads when one of these texts is refused (the phrases HIDDEN_CHARACTERS and HIDDEN_CHARACTERS_NEAR), or None. No word is said
-                  when the texts, read without their hidden characters, hold what looks like a credential
+  refusal(texts)  what the person reads when one of these texts is refused, as (the key of its phrase, its fields): HIDDEN_CHARACTERS or HIDDEN_CHARACTERS_NEAR, or
+                  None. No word is said when the texts, read without their hidden characters, hold what looks like a credential
+  sentence(texts) the same as one English sentence
 
 REFUSED is the table of code points that draw nothing: the controls but the line end and the tab, the marks and controls of the text's direction, the
 zero-width characters, the fillers and selectors, the tag characters, and the four of HIDDEN-CHARS-2 (some draw a blank, or a box in some fonts).
@@ -195,14 +196,20 @@ def near(text: str) -> str:
     return " ".join(words)
 
 
-def sentence(texts):
-    """Why these texts are refused, for the person, or None when none is. A text that is None is left out."""
+def refusal(texts):
+    """Why these texts are refused, as (the key of the phrase, {field: value}), or None when none is. A text that is None is left out."""
     texts = [text for text in texts if text is not None]
     bad = next((text for text in texts if refused(text)), None)
     if bad is None:
         return None
     words = "" if workcopy.scan(HIDDEN.sub("", "\n".join(texts)).encode("utf-8", errors="replace")) else near(bad)
-    return phrases.en("HIDDEN_CHARACTERS_NEAR").format(words=words) if words else phrases.en("HIDDEN_CHARACTERS")
+    return ("HIDDEN_CHARACTERS_NEAR", {"words": words}) if words else ("HIDDEN_CHARACTERS", {})
+
+
+def sentence(texts):
+    """The same as one English sentence, or None."""
+    said = refusal(texts)
+    return said and phrases.en(said[0]).format(**said[1])
 
 
 if __name__ == "__main__":
