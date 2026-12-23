@@ -140,8 +140,15 @@ export function worldPainter(service) {
   /** The lamps of the blocks asked, by `"<slice key>|<bx>,<by>|<dress>"`, the least recently used first. @type {Map<string, { x: number, y: number }[]>} */
   const lampsKept = new Map();
   /** @param {CityPlan | PlanSlice} plan @param {{ x: number, y: number }} b @param {string | null} dress */
+  const lampKey = (plan, b, dress) => `${plan.key}|${b.x},${b.y}|${dress || ""}`;
+  /**
+   * The blocks whose lamps can light `rect`: a lamp's halo reaches 60 px sideways and 42 above, and its head glows, so the rect is grown by 64.
+   * @param {CityPlan | PlanSlice} plan @param {{ x: number, y: number, w: number, h: number }} rect
+   */
+  const lampBlocks = (plan, rect) => blocksIn(plan, { x: rect.x - 64, y: rect.y - 64, w: rect.w + 128, h: rect.h + 128 });
+  /** @param {CityPlan | PlanSlice} plan @param {{ x: number, y: number }} b @param {string | null} dress */
   const blockLamps = (plan, b, dress) => {
-    const key = `${plan.key}|${b.x},${b.y}|${dress || ""}`;
+    const key = lampKey(plan, b, dress);
     let list = lampsKept.get(key);
     if (list) lampsKept.delete(key);
     else list = lampsOf(plan, b, dress);
@@ -223,10 +230,21 @@ export function worldPainter(service) {
     lamps(plan, dress, rect) {
       /** @type {{ x: number, y: number }[]} */
       const out = [];
-      // a lamp's halo reaches 60 px sideways and 42 above, and its head glows: the blocks are asked for the rect grown by 64, so no lamp whose halo meets it is missed
-      const grown = { x: rect.x - 64, y: rect.y - 64, w: rect.w + 128, h: rect.h + 128 };
-      for (const blk of blocksIn(plan, grown)) for (const l of blockLamps(plan, blk.b, dress)) out.push(l);
+      for (const blk of lampBlocks(plan, rect)) for (const l of blockLamps(plan, blk.b, dress)) out.push(l);
       return out;
+    },
+    /**
+     * Place the lamps of the blocks `lamps` would read for `rect` and that are not kept yet, a block at a time while `more()` answers true. Returns whether all are kept: a
+     * light tile over ground not seen before is drawn once they are, so that no frame places the lamps of a whole view (a block is 0.3 to 4 ms the first time).
+     * @param {CityPlan | PlanSlice} plan @param {string | null} dress @param {{ x: number, y: number, w: number, h: number }} rect @param {() => boolean} more
+     */
+    lampsReady(plan, dress, rect, more) {
+      for (const blk of lampBlocks(plan, rect)) {
+        if (lampsKept.has(lampKey(plan, blk.b, dress))) continue;
+        if (!more()) return false;
+        blockLamps(plan, blk.b, dress);
+      }
+      return true;
     },
     /** A building's interior, footprint-sized. @param {string | null} dress @param {import("../office/building/plan.js").Plan} plan @param {number} [priority] */
     interior(dress, plan, priority = 0) {

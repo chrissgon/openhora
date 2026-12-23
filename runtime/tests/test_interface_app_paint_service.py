@@ -622,3 +622,23 @@ console.log(JSON.stringify({ lamps, composed: composedBlocks(), kept: LAMPS_KEPT
     assert out["lamps"] > 1000 and out["composed"] == 0, out
     # two views of the largest listed case, the phone at 1/4 and dpr 1 (44 and 52 blocks under two neighbouring light tiles)
     assert out["kept"] >= 2 * (44 + 52), out
+
+
+@needs_node
+def test_the_lamps_of_ground_not_seen_before_are_placed_a_part_at_a_time(tmp_path):
+    """`lampsReady` places blocks while it is let, goes on where it stopped, and says when `lamps` needs no placing; the lamps are those of one call."""
+    out = run_node(tmp_path, HEAD + r"""
+import { composedBlocks } from "@JS@/office/city/compose.js";
+const p = cityPlan(Array.from({ length: 6 }, (_, i) => ({ id: "p" + i, cols: 3 + i, floors: 1 + (i % 3) })));
+const rect = { x: 0, y: -4096, w: 4096, h: 4096 };
+const painter = worldPainter({ paint() {}, cancel() {} });
+const calls = [];
+for (let k = 0; k < 40; k++) { let n = 0; const done = painter.lampsReady(p, null, rect, () => ++n <= 4); calls.push([n, done]); if (done) break; }
+let asked = 0;
+const again = painter.lampsReady(p, null, rect, () => { asked++; return false; });
+const text = (l) => JSON.stringify(l);
+console.log(JSON.stringify({ calls, again, asked, composed: composedBlocks(), same: text(painter.lamps(p, null, rect)) === text(worldPainter({ paint() {}, cancel() {} }).lamps(p, null, rect)) }));
+""")
+    assert len(out["calls"]) > 2 and all(n == 5 and not done for n, done in out["calls"][:-1]), out["calls"]
+    assert out["calls"][-1][1] is True and out["again"] is True and out["asked"] == 0, "once all are placed nothing is asked"
+    assert out["same"] and out["composed"] == 0

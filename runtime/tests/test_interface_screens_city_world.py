@@ -1872,6 +1872,22 @@ console.log(JSON.stringify({ hours: new Set(backs_.map((b) => b.want)).size, sta
 
 
 @needs_node
+def test_the_first_light_tile_places_its_lamps_over_several_frames_and_is_drawn_after_them(tmp_path):
+    out = node(tmp_path, RIG + NIGHT + r"""
+RED.v = false;
+let placed = 0;
+const spy = { ...painter, lampsReady: (plan, dress, rect, more) => painter.lampsReady(plan, dress, rect, () => { const go = more(); if (go) { placed++; CLOCK_T(1); } return go; }) };
+const { world } = await make("s3-c-night", { frames: 0, pt: spy });
+const rows = [];
+for (let i = 0; i < 80; i++) { const n = placed, l = lit(world); await run(1, 16, 1); rows.push([placed - n, lit(world) - l]); }
+console.log(JSON.stringify({ rows: rows.filter((r) => r[0] || r[1]), made: world.stats().lights, lit: lit(world) }));
+""".replace("CLOCK_T(1)", "T += 1"))
+    assert max(r[0] for r in out["rows"]) <= 3 and sum(1 for r in out["rows"] if r[0]) >= 3, out["rows"]
+    assert all(r[0] == 0 for r in out["rows"] if r[1]), "a tile is drawn in a frame of its own"
+    assert out["lit"] == out["made"] >= 1, "every tile is painted in the end"
+
+
+@needs_node
 def test_the_tint_cuts_only_the_windows_the_shown_picture_has_lit(tmp_path):
     out = node(tmp_path, RIG + r"""
 const log = [];
