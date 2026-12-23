@@ -96,6 +96,8 @@ export function createCaptionReview(env) {
   const card = h("div", { class: "pui-card wb-dialog-card" }, h("div", { class: "pui-card-content wb-dialog-content wb-cr-content" }, heading, body));
   const el = h("dialog", { class: "pui-modal wb-dialog wb-cr-dialog", "aria-labelledby": titleId }, card);
 
+  let openedProject = null;    // the project the dialog was opened for: every read, press, key and link of this open names it, whatever the page shows behind
+  let openedEntry = null;      // its entry, for the policy, should the page move on
   let task = null;
   let argMode = null;
   let data = null;             // the answer of captions-read
@@ -146,10 +148,10 @@ export function createCaptionReview(env) {
   let generation = 0;          // changes at every open and close: an answer of an earlier one is dropped
   let control = null;          // AbortController of the polls of this open
   const refs = new Map();
-  const may = (op) => pageMay(env.entry ? env.entry() : null, op);
+  const may = (op) => pageMay(env.project === openedProject && env.entry ? env.entry() : openedEntry, op);
   const loopback = () => onLoopback(hostOf(env));
   const modeNow = () => (data && "mode" in data ? data.mode : argMode);
-  const project = () => env.project;
+  const project = () => openedProject;
   const editable = () => Boolean(data) && canEdit(modeNow()) && may("captions-edit");
 
   function revokeDraft() {
@@ -1523,6 +1525,8 @@ export function createCaptionReview(env) {
     async open(openTask, mode) {
       cleanup();
       control = typeof AbortController === "function" ? new AbortController() : null;
+      openedProject = env.project;
+      openedEntry = env.entry ? env.entry() : null;
       task = openTask;
       argMode = mode === undefined ? null : mode;
       data = null;
@@ -1554,6 +1558,10 @@ export function createCaptionReview(env) {
       wordsTyped = {};
       revokeLooks();
       lookLine = "";
+      lookSkipped = [];
+      soundTyped = { music: "", sfx: "" };
+      reviseText = "";
+      focusKey = "";
       layoutExtra = { show: "", search: "", want: "image" };
       const key = keyOf();
       const left = running.get(key);
