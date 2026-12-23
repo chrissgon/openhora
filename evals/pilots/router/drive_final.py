@@ -42,6 +42,7 @@ import ops_sources  # noqa: E402
 import instructions as standing  # noqa: E402
 import plan  # noqa: E402
 import router  # noqa: E402
+import run_stop  # noqa: E402
 import simple_router  # noqa: E402
 
 ROOT = drive.ROOT
@@ -628,6 +629,13 @@ def containers() -> set:
     return {name for name in out.split() if name.startswith("wb-eval-run-")}
 
 
+def own_containers() -> set:
+    """The run containers that are up and belong to this process: their run id is named by a command line below it. A
+    container of another test on the same machine is never one of them."""
+    mine = {f"wb-eval-run-{run}" for run in run_stop.snapshot(os.getpid())["runs"]}
+    return mine & containers() if mine else set()
+
+
 def cancel_run(args, case: dict) -> int:
     """One run of S2 with ops.cancel one second after its container started (stub: after the call began); writes
     <out>/cancel.json."""
@@ -669,11 +677,10 @@ def cancel_run(args, case: dict) -> int:
             return real(*a, **k)
 
         lab.run_skill = watched
-        before = set() if args.stub else containers()
 
         def canceller():
             while not over.is_set():
-                if started.is_set() and (args.stub or containers() - before):
+                if started.is_set() and (args.stub or own_containers()):
                     time.sleep(CANCEL_AFTER_S if not args.stub else 0.0)
                     notes["during_call"] = not over.is_set()
                     try:

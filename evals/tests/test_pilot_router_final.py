@@ -243,6 +243,18 @@ def test_a_real_start_is_refused_without_the_subscription(tmp_path, monkeypatch,
         fin.check_account()
 
 
+def test_the_cancel_sees_its_own_container_only(monkeypatch):
+    mine, other = "a" * 16, "b" * 16
+    up = f"wb-eval-run-{other}\n"
+    monkeypatch.setattr(fin.lab, "container_tool", lambda *a: (0, up))
+    monkeypatch.setattr(fin.run_stop, "processes", lambda: [
+        (os.getpid() + 1, os.getpid(), 1, f"docker run --name wb-eval-run-{mine} image", "x"),
+        (os.getpid() + 2, 1, 1, f"docker run --name wb-eval-run-{other} image", "x")])
+    assert fin.own_containers() == set()                  # another test's container is up, mine is not yet
+    up += f"wb-eval-run-{mine}\n"
+    assert fin.own_containers() == {f"wb-eval-run-{mine}"}
+
+
 def test_freeze_refuses_a_changed_file(tmp_path, monkeypatch):
     new, old = write(tmp_path, full_new(), "new.jsonl"), write(tmp_path, full_old(), "old.jsonl")
     frozen = str(tmp_path / "frozen.json")
