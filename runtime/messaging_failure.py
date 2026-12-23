@@ -57,13 +57,20 @@ def _service(family, account, cfg) -> str:
     return phrases.text("FAIL_SERVICE_ANY", cfg)
 
 
+def _not_connected(service, cfg) -> str:
+    """The sentence of an account that is not connected; when the caller does not know which account it was, the sentence without a name."""
+    if service == phrases.text("FAIL_SERVICE_ANY", cfg):
+        return phrases.text("FAIL_NOT_AUTHORIZED_ANY", cfg)
+    return phrases.text("FAIL_NOT_AUTHORIZED", cfg, service=service)
+
+
 def from_step(kind, account, code, field, folder, cfg, said=None) -> str:
     """The sentence for a preparation that stopped with this closed `code` and `field` (steps.StepFailure). `folder` is the name the project's accounts file gives the
     folder the person asked for (never a path); `said` is the step's own sentence for a code that is about the request itself. What failed and what to check; a code with
     no sentence of its own and no `said` is the plain "It was not done"."""
     service = _service(_family(kind), account, cfg)
     if code == "not_configured":
-        return phrases.phone("FAIL_NOT_AUTHORIZED", cfg, service=service)
+        return _not_connected(service, cfg)
     if code in ("refused", "provider_failed") and field == "folder":
         hint = " " + phrases.text("FAIL_FOLDER_HINT", cfg) if account == "microsoft" else ""
         return phrases.text("FAIL_FOLDER", cfg, folder=folder or "default", service=service) + hint
@@ -102,7 +109,7 @@ def from_error(error, cfg, word=None, account=None) -> str:
     if TAKEN.search(text):
         return phrases.text("FAIL_NAME_TAKEN", cfg)
     if getattr(error, "code", 1) == 3 or AUTH.search(text):
-        return phrases.phone("FAIL_NOT_AUTHORIZED", cfg, service=service)
+        return _not_connected(service, cfg)
     if NETWORK.search(text):
         return phrases.text("FAIL_NETWORK", cfg, service=service)
     return phrases.phone("FAIL_NOT_DONE", cfg)
