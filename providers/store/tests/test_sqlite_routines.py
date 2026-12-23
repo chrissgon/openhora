@@ -120,6 +120,25 @@ def test_a_routine_is_a_draft_approved_by_a_hash_changed_into_a_draft_again_and_
         conn.execute("DELETE FROM routines WHERE id = ?", (made["id"],))
 
 
+def test_an_approval_that_carries_the_row_it_read_is_refused_when_the_row_moved(conn, monkeypatch):
+    stamp = store.utcnow()
+    monkeypatch.setattr(store, "utcnow", lambda: stamp)      # a clock that stands still: the fields are compared, not the stamp alone
+    made = add(conn)
+    store.routine_change(conn, made["id"], model="fm")
+    with pytest.raises(store.StoreError, match=r"changed while it was being approved \(it is draft now\): nothing was approved"):
+        store.routine_approve(conn, made["id"], sha256=SHA, by="user", read=made)
+    row = store.routine_get(conn, made["id"])
+    assert row["state"] == "draft" and row["approved_sha256"] is None and row["approved_content"] is None
+    active = store.routine_approve(conn, made["id"], sha256=SHA, by="user", read=row)
+    assert active["state"] == "active"
+    store.routine_move(conn, made["id"], "pause")
+    with pytest.raises(store.StoreError, match="it is paused now"):
+        store.routine_approve(conn, made["id"], sha256=SHA, by="user", read=active)
+    store.routine_move(conn, made["id"], "cancel")
+    with pytest.raises(store.StoreError, match="is cancelled: it is not approved"):
+        store.routine_approve(conn, made["id"], sha256=SHA, by="user", read=active)
+
+
 def test_a_fire_is_keyed_by_the_routine_and_the_slot_and_makes_its_request_in_the_same_transaction(conn):
     made = add(conn)
     store.routine_approve(conn, made["id"], sha256=SHA, by="user")
