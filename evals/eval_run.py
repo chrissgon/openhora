@@ -491,7 +491,8 @@ with no version; a skill folder that changed during the event. An incomplete eve
 skill either: resume it. The reason is printed, and stored in benchmark.json "scratch".
 An extra CA. With WB_EVAL_EXTRA_CA set (the executor's opt-in for a host behind a TLS-intercepting egress), an event is a trial unless
 the gate file says "extra_ca_evidence": true; a trial is recorded in event.json ("extra_ca_trial") by the first
-pass behind the CA, a resumed one too, and stays one on every later pass.
+pass behind the CA, a resumed one too, and stays one on every later pass. Only a pass that runs writes that mark and the CA's
+hash: --close reads them and takes nothing from the CA of its own shell, and an event with any pass behind the CA is behind it.
 A web case runs: its container alone trusts the extra CA (the executor mounts it). An event starts only with 4 GB free
 (evals-workspace/ and the temporary base). The event line carries "upstream_tls": "extra-ca" exactly when the executor reported it;
 benchmark.json carries "upstream_ca_sha256", "upstream_ca_passes" and "host_cpus".
@@ -2644,6 +2645,20 @@ def extra_ca_trial(environment, gate, resumed=None):
     return (environment or {}).get("upstream_tls") == "extra-ca" and (gate or {}).get("extra_ca_evidence") is not True
 
 
+def environment_of_event(environment, event, closing):
+    """The environment of a resumed or closed event as it describes the whole event. An event with a pass behind the extra
+    CA is behind it (event.json "upstream_ca_passes", written by those passes), whatever the shell of a later pass has set.
+    A close runs nothing, so the CA of its own shell is not the event's."""
+    if not environment:
+        return environment
+    passes = event.get("upstream_ca_passes") or []
+    if closing:
+        environment = {k: v for k, v in environment.items() if k not in ("upstream_tls", "upstream_ca_sha256")}
+    if passes and not environment.get("upstream_tls"):
+        environment = {**environment, "upstream_tls": "extra-ca", "upstream_ca_sha256": passes[-1]}
+    return environment
+
+
 def free_space_problem(paths, floor_gb=EXTRA_CA_FREE_GB):
     """Why an event may not start for want of disk: the first of `paths` (folders, or what would hold them) with less than
     floor_gb GB free, with its free space; None when each has enough."""
@@ -3345,6 +3360,8 @@ def run_event(argv, cleanup):
                 host_cpus = load_executor().host_cpus()
             except Exception:
                 host_cpus = None
+    if resumed is not None:  # from here on, what the event's passes ran behind decides, not the shell of this one
+        environment = environment_of_event(environment, resumed, closing)
     local_line = None
     if local and EXECUTOR == "container" and not o["dry"]:
         try:  # the model server image is present (a test never pulls); what served the model is described once per event
@@ -3485,7 +3502,8 @@ def run_event(argv, cleanup):
             die(f"a file that decides what a run measures changed since the event {os.path.relpath(it_dir, ROOT)} started: "
                 "its runs would not be one measurement. Start a new event.", 2)
         event = {**resumed, "state": "open", "passes": pass_no + (0 if closing else 1), "scratch": scratch}
-    if extra_ca_trial(environment, gate):  # one pass behind the CA makes the event a trial for good, a resumed one too
+    # One pass behind the CA makes the event a trial for good, a resumed one too. The pass writes the mark; a close runs none.
+    if not closing and extra_ca_trial(environment, gate):
         event["extra_ca_trial"] = True
     ca_hash = (environment or {}).get("upstream_ca_sha256")
     if ca_hash and not closing and ca_hash not in event.get("upstream_ca_passes", [])[-1:]:
