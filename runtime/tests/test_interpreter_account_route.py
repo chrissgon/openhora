@@ -30,7 +30,7 @@ evidence = st.load("interpreter_evidence")
 REPO = Path(__file__).resolve().parents[2]
 RETENTION = "Sent to the vendor under the maintainer's subscription account terms; zero data retention is not confirmed."
 SONNET_ID, HAIKU_ID = "acct-claude-sonnet-5.5", "acct-claude-haiku-4.5"
-HAIKU_55_ID = "acct-claude-haiku-5.5"      # a candidate backup, for measurement alone (issue 1071)
+HAIKU_55_ID = "acct-claude-haiku-5.5"      # a candidate backup, for measurement alone
 DEEPSEEK_ID = "or-deepseek-v4.1-flash"
 # The sha256 of the canonical JSON of each row without `retention` and `reference`, computed once offline from the rows below; the values are in scripts/tests/pinned_hashes.json.
 HASHES = {
@@ -50,7 +50,8 @@ HAIKU_ROW = {"id": HAIKU_ID, "kind": "account", "model": "claude-haiku-4-5", "up
              "reference": False, "retention": RETENTION}
 
 HAIKU_55_ROW = dict(HAIKU_ROW, id=HAIKU_55_ID, model="claude-haiku-5-5", upstream_model="claude-haiku-5-5", lab_model="claude-haiku-5-5",
-                    runner_version="run-text/1 cli/2.1.356", envelope_sha256="83683af2c4a11362480669d8adbe2759b7f716233e1bce6b9bac6cb68c4a3eaa")
+                    runner_version="run-text/1 cli/2.1.356", envelope_sha256="7ac31211b6e597148a9d15f51183f03d15e9219bc9a06aeaf64015584f56feb3",
+                    params={"max_tokens": 2000, "reasoning": "low", "temperature": None})
 
 
 def by_path(rel, name):

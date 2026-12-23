@@ -22,7 +22,7 @@ FAKE = "sk-or-v1-not-a-real-key"
 BODY_MARKER = "zz-planted-body-marker-91"
 PROMPT = "zz-planted-prompt-marker-47"
 ROUTES = json.loads((REPO / "runtime" / "interpreter_routes.json").read_text(encoding="utf-8"))
-ACCOUNT_IDS = {"acct-claude-sonnet-5.5", "acct-claude-haiku-4.5", "acct-claude-haiku-5.5"}      # the rows of kind account (ACCT-C; Haiku 5.5: issue 1071); their own tests are in test_interpreter_account_route.py
+ACCOUNT_IDS = {"acct-claude-sonnet-5.5", "acct-claude-haiku-4.5", "acct-claude-haiku-5.5"}      # the rows of kind account (ACCT-C; Haiku 5.5: measurement alone); their own tests are in test_interpreter_account_route.py
 EXPECTED = {   # the specification's table of the http rows, written out again here (ACCT-B: the two Claude rows of OpenRouter are gone)
     "or-deepseek-v4.1-flash": ("openrouter/deepseek/deepseek-v4.1-flash", "deepseek/deepseek-v4.1-flash", "deepinfra", False, False),
     "or-gemini-3.5-flash-lite": ("openrouter/google/gemini-3.5-flash-lite", "google/gemini-3.5-flash-lite", "google-vertex", False, False),      # S41-10: the two fallback rows, with zdr

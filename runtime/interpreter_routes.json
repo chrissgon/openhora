@@ -63,14 +63,14 @@
    "lab_model": "claude-haiku-5-5",
    "pin": "anthropic",
    "params": {
-    "max_tokens": 300,
-    "reasoning": "off",
+    "max_tokens": 2000,
+    "reasoning": "low",
     "temperature": null
    },
    "deadline_ms": 60000,
    "runner_version": "run-text/1 cli/2.1.356",
    "runner_sha256": "e265b8c3c726e1bc4edf82c3f42737359b5197446be04384723c4635ae5a7efd",
-   "envelope_sha256": "83683af2c4a11362480669d8adbe2759b7f716233e1bce6b9bac6cb68c4a3eaa",
+   "envelope_sha256": "7ac31211b6e597148a9d15f51183f03d15e9219bc9a06aeaf64015584f56feb3",
    "reference": false,
    "retention": "Sent to the vendor under the maintainer's subscription account terms; zero data retention is not confirmed."
   },
