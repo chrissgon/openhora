@@ -67,8 +67,8 @@ What each kind of line means:
 
 This is an instruction to the operator, not a check of the driver: a resume from another commit passes when the frozen files and task files match.
 
-- The run's commit differs from `d1b339df7933e27b152578d75d1f5ddbf99f7c07` only by five files: `evals/pilots/path-b/round-2/RULE.md`, `evals/tests/test_pilot_b_r2_rule.py`, `skills/product-roadmap/evals/runtime-manifest.json`, `skills/eng-security-review/evals/runtime-manifest.json` and `runtime/tests/test_runtime_manifest.py`. So the `runtime/` tree of the run's commit differs from the recorded one by that test alone.
-- Before the run and before each resume, this prints those five paths and nothing else: `git diff --name-only d1b339df7933e27b152578d75d1f5ddbf99f7c07 HEAD`
+- The run's commit differs from `d1b339df7933e27b152578d75d1f5ddbf99f7c07` only by six files: `evals/pilots/path-b/round-2/RULE.md`, `evals/tests/test_pilot_b_r2_rule.py`, `skills/product-roadmap/evals/runtime-manifest.json`, `skills/eng-security-review/evals/runtime-manifest.json`, `runtime/tests/test_runtime_manifest.py` and `runtime/tests/test_gate_kind_by_requirement.py`. So the `runtime/` tree of the run's commit differs from the recorded one by those two tests alone.
+- Before the run and before each resume, this prints those six paths and nothing else: `git diff --name-only d1b339df7933e27b152578d75d1f5ddbf99f7c07 HEAD`
 - After the run, every `commit` in `runs.jsonl` is that one commit.
 - `drive.json` and each line record the commit, which fixes `skills/`, `adapters/`, `evals/`, `flows/` and `runtime/`.
 - Outside the commit: the hosted models behind their ids, the machine (Docker, CPU platform, Python), git-ignored files, and `WB_EVAL_EXTRA_CA` / `WB_EVAL_IMAGE_PLATFORM`.
