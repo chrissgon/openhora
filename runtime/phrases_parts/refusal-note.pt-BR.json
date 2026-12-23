@@ -18,7 +18,8 @@
     "REFUSED_PR_NO_CHANGES": "Ele não tem mudanças para enviar. Responda aqui com o que mudar.",
     "REFUSED_PR_HIDDEN": "O texto dele tem caracteres que ninguém consegue ver. Ele não foi enviado para aprovação, porque você não conseguiria conferir tudo. Responda aqui para que seja escrito de novo.",
     "REFUSED_PR_HIDDEN_NEAR": "O texto dele tem caracteres que ninguém consegue ver. Procure perto de \"{words}\". Ele não foi enviado para aprovação, porque você não conseguiria conferir tudo. Responda aqui para que essa parte seja escrita de novo.",
-    "REFUSED_POST_NOT_ACCEPTED": "Não foi possível preparar este post, então ele não foi enviado para aprovação. Ele pode estar longo demais, sem uma parte necessária, como o dia e a hora, ou com uma imagem que falta ou não é aceita. Corrija o post e peça outra vez."
+    "REFUSED_POST_NOT_ACCEPTED": "Não foi possível preparar este post, então ele não foi enviado para aprovação. Ele pode estar longo demais, sem uma parte necessária, como o dia e a hora, ou com uma imagem que falta ou não é aceita. Corrija o post e peça outra vez.",
+    "RUN_UNEXPECTED": "Esta tarefa parou por um erro inesperado. Peça de novo. Se acontecer outra vez, isto ajuda a achar a causa: {error}"
   },
   "same_as_english": []
 }

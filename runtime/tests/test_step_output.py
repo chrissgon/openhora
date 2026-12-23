@@ -139,7 +139,7 @@ def test_a_configuration_that_changed_before_the_step_began_is_refused_without_i
         return spawn(*args)
     monkeypatch.setattr(ops_runs, "spawn", changed)
     code, out, err = started(task, still=False)
-    assert code == 3 and out == "" and err.strip() == "error: " + ops_steps.NOT_CONFIGURED
+    assert code == 3 and out == "" and err.strip() == "error: " + ops_core.NOT_CONFIGURED
     with pytest.raises(ops_core.OpsError, match="marta@client.example"):      # the person's own start says it whole
         ops_steps.run_step(world["path"], task)
 
@@ -150,7 +150,7 @@ def test_an_error_of_the_system_keeps_its_closed_word(world, monkeypatch):
     monkeypatch.setattr(ops_steps, "_start", full)
     with pytest.raises(ops_core.OpsError) as refused:
         ops_steps.run_step(world["path"], add(world, "week-post", posts.ARGS), unattended=True)
-    assert "(OSError ENOSPC) at " in str(refused.value) and "Zanzibar" not in str(refused.value)
+    assert "OSError ENOSPC at " in str(refused.value) and "Zanzibar" not in str(refused.value)
 
 
 def test_the_persons_own_start_still_gets_the_whole_answer(world, quoting, monkeypatch):

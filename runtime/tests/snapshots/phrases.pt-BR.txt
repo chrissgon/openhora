@@ -1137,6 +1137,7 @@ RS_STORED: (respondido por uma pesquisa na web)
 RS_TIMEOUT: A pesquisa demorou demais e foi interrompida.
 RS_UNPROVEN: Atenção: esta pesquisa ainda não passou nos testes com este modelo; confira nas fontes antes de confiar.
 RUN_BUSY: O agente de planejamento está respondendo a outro pedido. Envie de novo daqui a pouco.
+RUN_UNEXPECTED: Esta tarefa parou por um erro inesperado. Peça de novo. Se acontecer outra vez, isto ajuda a achar a causa: <error>
 RV_ALREADY: O e-mail já está assim.
 RV_DECIDED: Esse pedido de aprovação já tinha sido decidido antes de eu conseguir ajustá-lo, então nada foi alterado.
 RV_DONE_EVENT: Pronto: aqui está o evento com o seu ajuste. O pedido de aprovação anterior não vale mais: aprove ou rejeite este.

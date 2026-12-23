@@ -9,6 +9,10 @@ The reason is stored as a finished English sentence, as it always was, and besid
 are in the failure record of the step task (`step_state.failure`), and the task's note holds the English; for a pull request, in the payload of the review
 that is opened instead of its card (`payload.effect`), and the review's body begins with the English. No hash covers `said`: it exists only where there is no effect.
 
+The note of a skill's run that met an error nobody expected (RUN-OUT, #1411) is said the same way, with no `said`: it is one phrase whose only value is the type and
+the place of the error, so the stored text itself says whether it is that note.
+
+  unexpected(error)            that note, in English: what is stored; `error` is what ops_core.place makes
   valid(said)                  whether it can be said: a key of KEYS, exactly the fields of its phrase, each a short text of one line with nothing hidden in it
   note(row, cfg, tag)          the note of a task row as a person reads it: its phrase, or the note as it is stored
   task(row, cfg, tag)          the row with that note (the same row when it has none to say)
@@ -24,6 +28,7 @@ It reads and writes no file and prints no value. Standard library only, plus the
 from __future__ import annotations
 
 import os
+import re
 import string
 import sys
 import unicodedata
@@ -38,6 +43,8 @@ NO_KIND = "REFUSED_GATE_NO_KIND"      # the task's gate is not one of a pull req
 PULL_REQUEST = (NO_KIND, "REFUSED_PR_HIDDEN", "REFUSED_PR_HIDDEN_NEAR", "REFUSED_PR_TEXT_MISSING", "REFUSED_PR_TEXT_FORM", "REFUSED_PR_NOT_SET_UP", "REFUSED_PR_BRANCHES", "REFUSED_PR_CHANGES_BLOCKED",
                          "REFUSED_PR_CHANGES_UNREAD", "REFUSED_PR_NO_CHANGES")
 KEYS = frozenset(POST + PULL_REQUEST)
+UNEXPECTED = "RUN_UNEXPECTED"      # the note of a run that met an error nobody expected; its one value is what ops_core.place makes
+PLACE = re.compile(r"\w{1,80}(?: E[A-Z0-9]{1,20})?(?: at [\w.-]{1,60}:\d{1,7}(?: > [\w.-]{1,60}:\d{1,7}){0,7})?")
 VALUE_MAX = 60      # characters of one value
 OPENED, NOT_OPENED = "Nothing was opened: ", "The pull request was not opened: "
 
@@ -62,8 +69,24 @@ def _text(said, cfg, tag) -> str:
         return phrases.text(said[0], cfg, **said[1])
 
 
+def unexpected(error: str) -> str:
+    """The note stored for an error nobody expected, in English: the plain sentence first, the type and the place last."""
+    return phrases.en(UNEXPECTED).format(error=error)
+
+
+def _unexpected_place(stored) -> str:
+    """The type and place of a stored note that is exactly what `unexpected` makes, else ""."""
+    before, _field, after = phrases.en(UNEXPECTED).partition("{error}")
+    if not isinstance(stored, str) or not stored.startswith(before) or not stored.endswith(after):
+        return ""
+    found = stored[len(before):len(stored) - len(after)]
+    return found if PLACE.fullmatch(found) else ""
+
+
 def note(row: dict, cfg=None, tag=None):
     stored = row.get("note")
+    if row.get("state") == "failed" and _unexpected_place(stored):
+        return _text((UNEXPECTED, {"error": _unexpected_place(stored)}), cfg, tag)
     state = row.get("step_state")
     record = state.get("failure") if isinstance(state, dict) else None
     if not isinstance(stored, str) or row.get("state") != "failed" or not isinstance(record, dict) or not valid(record.get("said"), POST):
