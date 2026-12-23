@@ -194,6 +194,22 @@ find "$OUT/runs" -mindepth 1 -maxdepth 1 -type d | sort | while IFS= read -r d; 
 
 The published report lists each moved folder (`ls "$OUT-interrupted"/*`) with its arm, task, run and attempt, and says that its spend is unknown and is in neither `cb` nor `cp`.
 
+### The one known crash of arm B
+
+One crash of arm B is known and is not fixed, because `drive.py` is frozen: when no node left a change, the pull-request node is refused and the child ends with no line (exit 5). When that refused node's 1.00 USD charge takes the arm run past 4.00 USD, there is no crash: the run is counted `incomplete/capped`, a failure of B in both statements of the decision.
+
+It is this crash only when both hold:
+
+- `error.txt` of the run's folder says `ValueError: a failure of kind 'internal' is not one the pilot knows`;
+- the `ops-pull-request` row of `task_runs` in the run's `store/tasks.sqlite` says `there is no change to open a pull request for`.
+
+Any other exit 5 stops the round and goes to the maintainer.
+
+- The run is resumed. Its `spent.json` is not edited, and it charges the next attempt 1.00 USD that was not spent.
+- `--max-infra` is not raised for this crash: a run that crashes this way on its last attempt leaves the round with no answer and nothing built.
+- `report.py` does not see a crashed attempt. So the operator lists each one by hand, with its task, run, attempt and token cost, recomputed with `runtime/costs.py` and not taken from `spent.json`.
+- The decision is stated twice: as `report.py` computes it, and with each such run counted as incomplete, at the token cost of its first crashed attempt, in place of its new attempt. If the two answers (`b-ahead`, `stop-b`, `report`) differ, the result is a report to the maintainer, with nothing built.
+
 ## 8. Decision rule
 
 N = 27 counted runs per arm (3 runs of each of the 9 tasks) and N_h = 12 held-out runs per arm (3 of each of the 4 held-out tasks). Let `b` and `p` be the counts of completed-with-quality runs out of N, `b_h` and `p_h` those of the held-out runs, and `cb` and `cp` the costs per correct result. The first rule that holds decides.
