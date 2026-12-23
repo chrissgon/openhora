@@ -27,7 +27,7 @@ def test_a_mixed_source_has_the_audio_group_both_texts_and_is_accepted_again_bef
     assert item["group"] == "stock=mixed@%s+audio" % mixed_data()["terms_read_on"]
     assert "are sent to mixed" in item["means"] and "stock sounds from mixed" in item["means"] and "; also " in item["means"]
     ctx = ops_core.context(world["path"])      # the record of a project that accepted a source for pictures before it served sounds: it holds no item of this source
-    ctx["store"].cursor_set(ctx["conn"], policy_widening.ACCOUNTS, json.dumps({"v": 1, "items": ""}))
+    ctx["store"].cursor_set(ctx["conn"], policy_widening.ACCOUNTS, json.dumps({"v": policy_widening.ACCOUNTS_VERSION, "items": ""}))
     assert "stock_not_accepted" in str(_error(lambda: ops.video_media_find(world["path"], found["task"])))      # not accepted yet: nothing is searched
     assert found["sources"].calls == []
     assert "stock_not_accepted" in refused(ops_audio.audio_find, world["path"], "music", "calm piano")

@@ -16,9 +16,8 @@ Work on the workbench itself that is not writing a skill: tooling, checks, rules
 - S14: `eng-security-review` beyond dependency alerts (#860, `backlog: security`)
 - S17: `ops-repo-baseline` applies the host settings itself, when the user wants it (#861, `backlog: security`)
 - LAN-PAIRING: A phone pairs with the service by a one-time code and gets its own session (#986, `backlog: security`)
-- WRITER-PATCH-SERIES-GUARD: The calendar writers refuse a change sent to a series master (#1068, `backlog: security`)
-- APPROVE-DOC-PAYLOAD-TIE: The approval checks the effect document's payload hash against the payload file (#1069, `backlog: security`)
 - INBOUND-TEXT-CAP: A size limit on a person's inbound text, with a sentence that says so (#1070, `backlog: security`)
+- SCHEDULER-RUNNER-COPY: The scheduler's runner copy is checked before it starts (#1271, `backlog: security`)
 
 ## Tooling
 
@@ -30,9 +29,11 @@ Work on the workbench itself that is not writing a skill: tooling, checks, rules
 - T42: Channel restrictions that stay fixed after POL-1 (phase 2) (#874, `backlog: tooling`)
 - T43: What policies per person leave out (POL-2) (#875, `backlog: tooling`)
 - T46: Versioned, immutable measured pairs: adding a model or updating the image never changes a pair already meas... (#877, `backlog: tooling`)
-- T50: Anchor the approved digest in the job's launch arguments (#1009, `backlog: tooling`)
 - SKILL-SEARCH: Before writing a new skill, look for what already exists (#980, `backlog: tooling`)
 - LAYOUT-CHECK: Every project keeps the same kind of file in the same place (#981, `backlog: tooling`)
+- SCHEDULER-RECORD-TRACEBACK: A scheduled job with an unreadable record ends in a recorded refusal (#1272, `backlog: tooling`)
+- EVAL-RESUME-SKILL-CHANGED: The runner does not suggest --resume when the skill folder changed during the event (#1274, `backlog: tooling`)
+- Lab: a run stopped at the token budget has no score; the DeepSeek baseline of core-orchestrator case 16 cannot enter (#1109, `backlog: tooling`)
 
 ## Agent runtime
 
@@ -43,7 +44,6 @@ Work on the workbench itself that is not writing a skill: tooling, checks, rules
 - R16: Every skill reachable from the interface (#882, `backlog: runtime`)
 - R17: A task's footprint names its own files, so tasks of one area run together (#883, `backlog: runtime`)
 - R23: The interface as a virtual office: Habblaud as inspiration, and possibly as the agents' interface (#884, `backlog: runtime`)
-- INSTRUCTIONS: The field evidence of a use with standing instructions (#885, `backlog: runtime`)
 - UI-E2E: End-to-end tests of the interface against a mocked backend (#975, `backlog: runtime`)
 - A11Y-BROWSER: A browser accessibility check of the decision blocks of the interface (#1039, `backlog: runtime`)
 - SETUP-GUIDE: A guided setup of a project from zero, in the interface, over a command-line tool (#976, `backlog: runtime`)
@@ -61,6 +61,8 @@ Work on the workbench itself that is not writing a skill: tooling, checks, rules
 - AC11: Questions between agents by level, with delegations (#1000, `backlog: runtime`)
 - AC12: Peer review and the autonomous work mode (#1001, `backlog: runtime`)
 - CODE-RULES-AUDIT: List the code forms that still read a person's free wording, and keep or move each one (#1071, `backlog: runtime`)
+- INTERPRETER-NON-LLM: Measure a decision model and small local models as readers of a person's free line (#1280, `backlog: runtime`)
+- TC1: A request in the team channel starts work without always waiting for a plan approval (#1032, `backlog: runtime`)
 
 ## Website
 
@@ -183,4 +185,4 @@ Work on the workbench itself that is not writing a skill: tooling, checks, rules
 - P5B-AGENDA-SERVICE: `agenda` has no `service` slot (#971, `backlog: account writes`)
 - P5B-TWO-WORD-TO: A two-word recipient name in the word slot `to` (#973, `backlog: account writes`)
 - MEET-LINK: A meeting e-mail can create a video meeting link (#1072, `backlog: account writes`)
-- CALENDAR-AUTH-NOT-FOUND: An expired calendar authorization is not answered as "no such event" (#1073, `backlog: account writes`)
+- EXPIRED-ACCOUNT-SAME-ADVICE: An expired account gets one advice on every calendar reply (#1276, `backlog: account writes`)

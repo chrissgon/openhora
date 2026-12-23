@@ -101,7 +101,7 @@ def test_the_widening_record_must_hold_the_stock_items_or_the_search_is_refused(
     configure(world, monkeypatch, "default", accept=True)
     task = to_review(world)
     ctx = ops_core.context(world["path"])
-    ctx["store"].cursor_set(ctx["conn"], policy_widening.ACCOUNTS, json.dumps({"v": 1, "items": ""}))      # a record from before the sources were accepted
+    ctx["store"].cursor_set(ctx["conn"], policy_widening.ACCOUNTS, json.dumps({"v": policy_widening.ACCOUNTS_VERSION, "items": ""}))      # a record from before the sources were accepted
     monkeypatch.setattr(ops_media_stock, "_sources_for", lambda ctx: FakeSources())
     with pytest.raises(ops_core.OpsError) as refused:
         ops.video_media_find(world["path"], task)
@@ -502,7 +502,7 @@ def test_limit_75_licensed_media_is_fetched_only_after_the_acceptance_and_the_co
     find(world, found["task"], confirm=False)
     assert found["sources"].calls == [], "nothing is sent without the person's confirm"
     ctx = ops_core.context(world["path"])
-    ctx["store"].cursor_set(ctx["conn"], policy_widening.ACCOUNTS, json.dumps({"v": 1, "items": ""}))
+    ctx["store"].cursor_set(ctx["conn"], policy_widening.ACCOUNTS, json.dumps({"v": policy_widening.ACCOUNTS_VERSION, "items": ""}))
     with pytest.raises(ops_core.OpsError) as refused:
         find(world, found["task"])
     assert "stock_not_accepted" in str(refused.value) and found["sources"].calls == [], "nothing is sent for sources the person did not accept"

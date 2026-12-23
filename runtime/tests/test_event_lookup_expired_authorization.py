@@ -1,7 +1,7 @@
 """A calendar line by name when the calendar's authorization expired (CALENDAR-AUTH-NOT-FOUND, #1073, runtime/event_lookup.py).
 
 A provider that exits 3 (`not-configured`) did not read the calendar, so "no such event" would be a guess said as a fact. The lookup says the reason's sentence instead, reads each source at most once for
-the line, and opens nothing. Every other failure keeps its reply. Real snapshots behind the real runtime/item_refs.py (the world of test_event_lookup.py), stand-in providers. Offline; invented names.
+the line, and opens nothing. Every other failure says the calendar could not be checked. Real snapshots behind the real runtime/item_refs.py (the world of test_event_lookup.py), stand-in providers. Offline; invented names.
 
 Run: uv run --with pytest==9.1.1 pytest runtime/tests/test_event_lookup_expired_authorization.py
 """
@@ -109,12 +109,12 @@ def test_a_change_and_an_english_project_get_the_same_answer(world, monkeypatch)
 
 
 @pytest.mark.parametrize("age", AGES)
-def test_any_other_failure_keeps_the_not_found_sentence(world, monkeypatch, age):
+def test_any_other_failure_is_the_could_not_check_sentence(world, monkeypatch, age):
     build(world, monkeypatch)
     world["snaps"].later(**age)
     fail(world, google=BROKEN)
     reply, extras = carry(world, MISSING, CANCEL)
-    assert alone(reply, "EV_NAME_NONE", PT, days=30) and nothing_opened(world, extras), reply
+    assert alone(reply, "EV_CHECK_FAILED", PT) and nothing_opened(world, extras), reply
 
 
 def test_a_refused_folder_at_the_refresh_of_an_old_snapshot_is_not_said_as_an_authorization(world, monkeypatch):
@@ -128,7 +128,7 @@ def test_a_refused_folder_at_the_refresh_of_an_old_snapshot_is_not_said_as_an_au
 
     monkeypatch.setattr(ops_sources, "source_refresh", refuse)
     reply, extras = carry(world, MISSING, CANCEL)
-    assert alone(reply, "EV_NAME_NONE", PT, days=30) and nothing_opened(world, extras), reply
+    assert alone(reply, "NW_ITEMS_REFUSED_FOLDER", PT, name="Agenda do Google") and nothing_opened(world, extras), reply
 
 
 def test_an_event_found_in_the_snapshot_opens_its_card_as_before(world, monkeypatch):
@@ -249,4 +249,4 @@ def test_the_whole_turn_of_a_phone_says_it(world, monkeypatch):
 def test_a_reason_is_never_read_outside_a_turn(world, monkeypatch):
     build(world, monkeypatch)
     turn_gate.note_reason("agenda", "authorization")
-    assert event_lookup._unauthorized(st.load("ops_core").context(world["path"]), None) == {}
+    assert event_lookup._unread(st.load("ops_core").context(world["path"]), None) == {}

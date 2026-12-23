@@ -27,6 +27,7 @@ from closed_heads import words_interpreted  # noqa: F401  (S41-11: the line "mos
 pytestmark = pytest.mark.usefixtures("words_interpreted")
 
 ack = st.load("messaging_ack")
+line_stage = st.load("line_stage")
 bridge = st.load("messaging_bridge")
 turn_order = st.load("turn_order")
 natural = st.load("natural")
@@ -34,6 +35,7 @@ phrases = st.load("phrases")
 plan_confirm = st.load("plan_confirm")
 
 HELD = 120.0      # how long a held search waits to be released, and how long a test waits for it to begin: bounds against a hung test, never a timing of the scenario (the stop releases it)
+TOLD = 30.0       # how long a test waits for an acknowledgement that nothing holds back any more (its delay and one send, slow on purpose in some tests): a bound too, shorter than HELD so that a search that is never acknowledged is not reported after minutes
 SENDER_KEY = "telegram:" + SENDER
 OTHER = "55119000000033"
 OTHER_KEY = f"telegram:{OTHER}"
@@ -60,10 +62,23 @@ class Search:
         monkeypatch.setattr(ops, "research_stop", stop)
 
     def ack_soon(self):
-        """From here a line that runs longer than 0.2 s sends the research acknowledgement (the word that stops the search). The fixture sets it off (3600 s) while the question is asked: on a loaded
+        """From here a line that runs longer than 0.2 s sends the acknowledgement of the stage it has reached by then. The fixture sets it off (3600 s) while the question is asked: on a loaded
         machine the line that asks the question outlasted 0.2 s, its acknowledgement send began, and it reached the chat AFTER the question, which was then not the last message, so the yes was
-        answered "to confirm, reply yes" and no search began (FLAKY-RESEARCH-PRESTATE-2 found the same in the entry kit). The yes is the line the acknowledgement is for."""
+        answered "to confirm, reply yes" and no search began (FLAKY-RESEARCH-PRESTATE-2 found the same in the entry kit).
+        The timer reads the stage once, when the 0.2 s are up: a test that expects the research sentence (the word that stops the search) calls `ack_at_research` instead."""
         self.monkeypatch.setattr(ack, "ACK_DELAY", 0.2)
+
+    def ack_at_research(self):
+        """`ack_soon`, and the timer of the yes (the handle whose text is `bridge.PLAN_TEXT`) starts its 0.2 s only once the job has published the stage `research` (or the handle is stopped, or HELD
+        passed): a yes that needs more than 0.2 s to reach the search would otherwise get the generic sentence and never the research one. Every other handle runs as it is."""
+        self.ack_soon()
+        real = ack._Handle.run
+
+        def run(handle):
+            if handle.text == bridge.PLAN_TEXT:
+                wait_for(lambda: handle.slot.stage == "research" or handle.done.is_set(), HELD)
+            real(handle)
+        self.monkeypatch.setattr(ack._Handle, "run", run)
 
     def arm(self):
         """From here the stand-in run blocks until it is stopped (a router's run made before this is made by the stand-in of the world)."""
@@ -84,7 +99,7 @@ def brig(research, tmp_path, monkeypatch):
     """The research world with three listed senders (the asker, one with no search, one with a search of their own) and the bridge for it."""
     accept(research["path"], policies=PROFILES, messaging={"senders": SENDERS}, language="pt-BR")
     ops_interpret.forget_all()
-    monkeypatch.setattr(ack, "ACK_DELAY", 3600.0)      # no line is acknowledged until the test says so (`Search.ack_soon`, before the yes that starts the search)
+    monkeypatch.setattr(ack, "ACK_DELAY", 3600.0)      # no line is acknowledged until the test says so (`Search.ack_at_research`, before the yes that starts the search)
     b = build(research, tmp_path, monkeypatch)
     b.search = Search(monkeypatch)
     yield b
@@ -93,13 +108,13 @@ def brig(research, tmp_path, monkeypatch):
 
 
 def start_search(b):
-    """The asker asks for a search in words, says "sim" to the question, and the stand-in search begins; the acknowledgement that names the stop word is sent after ACK_DELAY."""
+    """The asker asks for a search in words, says "sim" to the question, and the stand-in search begins; the acknowledgement that names the stop word is sent ACK_DELAY after the job published the stage `research` (`Search.ack_at_research`)."""
     b.search.arm()
     b.ask(LINE_1, sender=ASKER)
-    b.search.ack_soon()
+    b.search.ack_at_research()
     b.say("sim", sender=ASKER)
     assert b.search.started.wait(HELD), "the search began after the OK"
-    assert wait_for(lambda: t("ACK_RESEARCH") in b.texts(ASKER)), "the acknowledgement was sent"
+    assert wait_for(lambda: t("ACK_RESEARCH") in b.texts(ASKER), TOLD), "the acknowledgement was sent"
 
 
 def stand_in_calls(b, monkeypatch):
@@ -165,17 +180,20 @@ def test_vacuity_a_yes_sent_the_moment_the_question_is_bound_is_refused_as_still
     assert not brig.search.started.wait(1)
 
 
-def slow_acknowledgement(monkeypatch):
-    """A loaded machine, made deterministic: the call that answers the first line (the question's) takes 0.3 s, longer than a 0.2 s acknowledgement delay, and an acknowledgement takes 0.5 s to send."""
-    real_run, real_ack, said = bridge.Bridge.run_op, bridge.Bridge.acknowledge, []
+def slow_acknowledgement(brig, monkeypatch, held=0.3):
+    """A loaded machine, made deterministic: the call that answers the first line (the question's) lasts until an acknowledgement begins to be sent, or `held` seconds when none does, and an
+    acknowledgement is sent only once the question is bound, 0.5 s after that."""
+    real_run, real_ack, said, began = bridge.Bridge.run_op, bridge.Bridge.acknowledge, [], threading.Event()
 
     def run_op(self, project, op, *args, **kwargs):
         if op == "say" and not said:
             said.append(True)
-            time.sleep(0.3)
+            began.wait(held)
         return real_run(self, project, op, *args, **kwargs)
 
     def acknowledge(self, project, chat, stage):
+        began.set()
+        wait_for(lambda: brig.question_id(chat) is not None, HELD)
         time.sleep(0.5)
         return real_ack(self, project, chat, stage)
     monkeypatch.setattr(bridge.Bridge, "run_op", run_op)
@@ -185,7 +203,7 @@ def slow_acknowledgement(monkeypatch):
 def test_an_acknowledgement_that_is_slow_to_send_does_not_keep_the_yes_from_starting_the_search(brig, monkeypatch):
     """The line that asks the question is never acknowledged, so a slow line and a slow send cannot put an acknowledgement after the question: the yes is the question's answer, the search begins and
     names the stop word."""
-    slow_acknowledgement(monkeypatch)
+    slow_acknowledgement(brig, monkeypatch)
     start_search(brig)
     assert t("ACK_GENERIC") not in brig.texts(ASKER) and brig.texts(ASKER).count(t("ACK_RESEARCH")) == 1
 
@@ -193,13 +211,41 @@ def test_an_acknowledgement_that_is_slow_to_send_does_not_keep_the_yes_from_star
 def test_vacuity_an_acknowledgement_asked_for_before_the_question_lands_after_it_and_the_yes_starts_no_search(brig, monkeypatch):
     """The sensitivity of the test above: the same slowness with the acknowledgement delay of 0.2 s from the first line (what the fixture did) puts an acknowledgement in the chat after the question; the
     yes that comes after it (on a loaded machine, the person's reply always does) is not the answer to the last message, and no search begins."""
-    slow_acknowledgement(monkeypatch)
+    slow_acknowledgement(brig, monkeypatch, held=HELD)
     brig.search.arm()
     brig.search.ack_soon()
     brig.ask(LINE_1, sender=ASKER)
-    assert wait_for(lambda: t("ACK_GENERIC") in brig.texts(ASKER)), "the acknowledgement of the slow line reached the chat after the question"
+    assert wait_for(lambda: t("ACK_GENERIC") in brig.texts(ASKER), TOLD), "the acknowledgement of the slow line reached the chat after the question"
     brig.say("sim", sender=ASKER)
     assert not brig.search.started.wait(2), "the yes met an acknowledgement as the last message"
+
+
+def late_stage(monkeypatch, wait):
+    """The job calls `wait()` before it publishes the stage `research`: a machine that is slow to reach the search, made deterministic."""
+    real = line_stage.publish
+
+    def publish(stage):
+        if stage == "research":
+            wait()
+        return real(stage)
+    monkeypatch.setattr(line_stage, "publish", publish)
+
+
+def test_a_yes_that_reaches_the_search_after_the_acknowledgement_delay_is_still_told_the_stop_word(brig, monkeypatch):
+    late_stage(monkeypatch, lambda: time.sleep(0.6))      # three times the 0.2 s of `ack_soon`
+    start_search(brig)
+    assert t("ACK_GENERIC") not in brig.texts(ASKER) and brig.texts(ASKER).count(t("ACK_RESEARCH")) == 1
+
+
+def test_vacuity_without_the_wait_for_the_stage_a_late_search_is_acknowledged_with_the_generic_sentence(brig, monkeypatch):
+    """The sensitivity of the test above: with `ack_soon` alone (what `start_search` did) the timer of the yes fires before the stage is published, and the one acknowledgement does not name the stop word."""
+    late_stage(monkeypatch, lambda: wait_for(lambda: t("ACK_GENERIC") in brig.texts(ASKER), TOLD))
+    brig.search.arm()
+    brig.ask(LINE_1, sender=ASKER)
+    brig.search.ack_soon()
+    brig.say("sim", sender=ASKER)
+    assert brig.search.started.wait(HELD), "the search began after the OK"
+    assert brig.texts(ASKER).count(t("ACK_GENERIC")) == 1 and t("ACK_RESEARCH") not in brig.texts(ASKER)
 
 
 # --- the stop word -------------------------------------------------------------------------------------------------------------------------------
@@ -241,9 +287,9 @@ def test_a_stop_word_replying_to_nothing_the_bridge_sent_does_not_stop_a_search_
     brig.search.arm()
     brig.ask(LINE_1, sender=ASKER)
     question = brig.question_id(ASKER)
-    brig.search.ack_soon()
+    brig.search.ack_at_research()
     brig.say("sim", sender=ASKER, reply_to=question)
-    assert brig.search.started.wait(HELD) and wait_for(lambda: t("ACK_RESEARCH") in brig.texts(ASKER))
+    assert brig.search.started.wait(HELD) and wait_for(lambda: t("ACK_RESEARCH") in brig.texts(ASKER), TOLD)
     brig.say("pare", sender=ASKER)      # not a reply
     brig.say("pare", sender=ASKER, reply_to="999999")      # a reply to a message this bridge never sent
     assert brig.search.stops == [] and not brig.search.release.is_set()

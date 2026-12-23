@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import os
 import shutil
+import subprocess
 import sys
 from pathlib import Path
 
@@ -255,6 +256,29 @@ def test_the_brief_s_path_comes_from_the_returned_files_never_from_the_reply(tre
     prompt = prompt_of(tree, after["run_id"])
     assert "The brief is at docs/workbench/briefs/topic.md." in prompt and "elsewhere.md" not in prompt
     assert prompt.startswith("Make the invented studio known.\n\nThe brief is at docs/workbench/briefs/topic.md.\n")
+
+
+@pytest.mark.parametrize("held", [(False, True, False), (True, False, True), (False, False, True)])
+def test_the_use_of_a_second_route_says_what_its_own_prompt_held(tree, monkeypatch, held):
+    """The route, the brief and the second route of one request each read the project's instructions at their own start."""
+    ops_runs, calls = st.load("ops_runs"), []
+    monkeypatch.setattr(ops_runs, "_record", lambda args: calls.append(args) or subprocess.CompletedProcess(args, 0, "0a1b2c3d\n", ""))
+    file = tree["project"] / "docs" / "workbench" / "instructions.md"
+    put = lambda there: file.write_text("Never name a competitor.\n" if there else "", encoding="utf-8")
+    path = str(tree["project"])
+    reply(tree, CLARIFY)
+    reply(tree, FLOW, "reroute-reply.md")
+    put(held[0])
+    first = routed(tree, "Tell me which market to go after.")
+    approve(tree, first["pending_id"])
+    put(held[1])
+    brief = ops.run_next(path)
+    put(held[2])
+    again = ops.release(path, brief["pending_id"])["after"]["reroute"]
+    assert again["routed"] is True
+    said = [args[args.index("--instructions-present") + 1] for args in calls]
+    assert said == [str(there).lower() for there in held]
+    assert ["Never name a competitor." in prompt_of(tree, run["run_id"]) for run in (first, brief, again)] == list(held)
 
 
 def test_a_second_route_to_clarify_is_not_followed(tree):
