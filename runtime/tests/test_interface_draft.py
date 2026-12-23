@@ -30,7 +30,7 @@ def test_the_label_the_edit_modes_and_the_line_of_the_draft(tmp_path):
     assert got["label"] == "draft: smaller and faster than the final video; changes are asked here"
     assert "127.0.0.1" in got["lan"]
     assert got["edit"] == [True, True, True, False, False]
-    assert got["line"] == ["8 s, 3.0 MiB", "", "", "12.3 s"]
+    assert got["line"] == ["8 s, 3.1 MB", "", "", "12.3 s"]
 
 
 DIALOG = r"""

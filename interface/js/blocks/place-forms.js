@@ -7,6 +7,7 @@ import { h } from "../dom.js";
 import { icon } from "../frame/icons.js";
 import { section, kv, button, failure, emptyBlock, note, field } from "./place-panel.js";
 import { dropZone } from "./dropzone.js";
+import { RECORDING_MAX_BYTES, byteSize } from "../format.js";
 
 /** The longest text the instructions take. */
 export const INSTRUCTIONS_MAX = 4000;
@@ -143,7 +144,7 @@ export function videosView(model, handlers, prefix = "wb-blk-vid") {
   const start = button("Upload and start", () => { if (handlers.onStart) handlers.onStart(/** @type {HTMLSelectElement} */ (select).value); }, { kind: "solid" });
   const recording = model.recording || null;
   const newVideo = section("New video", {},
-    model.lan ? lanLine() : dropZone({ id: `${prefix}-rec`, label: "Recording", hint: "MP4 or MOV · up to 1 GiB", files: recording ? [recording] : [],
+    model.lan ? lanLine() : dropZone({ id: `${prefix}-rec`, label: "Recording", hint: `MP4 or MOV · up to ${byteSize(RECORDING_MAX_BYTES, true)}`, files: recording ? [recording] : [],
       error: model.recordingError || null, onFiles: handlers.onRecording, onRemove: handlers.onRemoveRecording }),
     post, model.lan ? null : h("div", { class: "wb-blk-actions wb-blk-pl-btns" }, start));
   /** @param {string} action */

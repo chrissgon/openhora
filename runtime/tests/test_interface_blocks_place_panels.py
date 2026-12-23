@@ -117,7 +117,7 @@ def test_the_modules_are_checked_draw_with_icon_files_and_reach_nothing():
         assert text.startswith("// @ts-check"), name
         assert "<svg" not in text and "innerHTML" not in text and "navigator" not in text and not re.search(r"\blocation\.", text), name
         for target in re.findall(r"""from\s+["']([^"']+)["']""", text):
-            assert target in {"../dom.js", "../frame/icons.js", "../frame/arrows.js"} or re.fullmatch(r"\./[a-z-]+\.js", target), f"{name} imports {target}"
+            assert target in {"../dom.js", "../frame/icons.js", "../frame/arrows.js", "../format.js"} or re.fullmatch(r"\./[a-z-]+\.js", target), f"{name} imports {target}"
 
 
 # --- the shell -----------------------------------------------------------------------------------------------------------------
@@ -490,7 +490,7 @@ const byName = (root, name) => [...root.walk()].find((n) => n !== root && n.attr
 import { sourceView, summaryLine } from "@JS@/blocks/place-source.js";
 const calls = [];
 const base = { state: "ready", id: "brand-guide", status: "ok", type: "file", versionsCount: 4, updated: "28 Nov", description: "The brand guide: logo, colours and voice.",
-  canWrite: true, canOpen: true, origin: "docs/brand/guide.pdf", newest: { name: "guide.pdf", fileType: "pdf", size: "2.1 MiB", date: "28 Nov 2026 10:00", warnings: "none" },
+  canWrite: true, canOpen: true, origin: "docs/brand/guide.pdf", newest: { name: "guide.pdf", fileType: "pdf", size: "2.1 MB", date: "28 Nov 2026 10:00", warnings: "none" },
   versions: [{ label: "v4 · guide.pdf · 28 Nov 10:00", name: "v4 guide.pdf" }, { label: "v3 · guide.pdf · 21 Nov 09:30", name: "v3 guide.pdf" },
     { label: "v2 · guide.pdf · 14 Nov 16:45", name: "v2 guide.pdf", gone: true }, { label: "v1 · guide.pdf · 7 Nov 11:20", name: "v1 guide.pdf" }],
   leave: ["a"], never: ["b"], command: { label: "Check for updates", text: "openhora source refresh brand-guide --project northwind-site" } };
@@ -562,7 +562,7 @@ def test_the_source_panel_summary_actions_versions_and_writes(tmp_path):
     assert o["upBefore"] is True
     assert o["upOpen"] == [False, True, [["Upload", True], ["Cancel", False]]]
     assert o["calls"] == ["v4 guide.pdf", "save New text.", "remove", "open", "check", "keep"]
-    assert o["details"] == "DetailsTypefileOrigindocs/brand/guide.pdfNewest versionNameguide.pdfFile typepdfSize2.1 MiBDate28 Nov 2026 10:00Warningsnone"
+    assert o["details"] == "DetailsTypefileOrigindocs/brand/guide.pdfNewest versionNameguide.pdfFile typepdfSize2.1 MBDate28 Nov 2026 10:00Warningsnone"
     assert o["removeLine"] == "Remove from ArchiveAgents stop reading it. Its files stay, and you can bring it back from Removed in the Archive."
     assert o["notion"] == [["Open", "Check for updates"], True]
     assert o["withheld"] == [["Open"], None, None, None, ["Summary", "Details", "Versions", "What leaves this machine", "Commands"]]
@@ -642,7 +642,7 @@ const count0 = ins.querySelector(".wb-blk-pl-count").textContent;
 area.value = "Short."; area.listeners.input.forEach((fn) => fn({}));
 ins.querySelector("button").click();
 const insErr = box(instructionsView({ state: "ready", text: "x", refused: "The file changed since you opened it. Save will be refused until you reload it; your text stays in the field." }, {}, "i2"));
-const held = box(heldFilesView({ state: "ready", files: [{ id: "h1", name: "price-list.pdf", what: "(pdf, 3.5 KiB)", line: "From telegram." }], decisions: ["photo.jpg: discarded"] },
+const held = box(heldFilesView({ state: "ready", files: [{ id: "h1", name: "price-list.pdf", what: "(pdf, 3.5 KB)", line: "From telegram." }], decisions: ["photo.jpg: discarded"] },
   { onDiscard: (id) => calls.push(`discard ${id}`), onAdd: (id) => calls.push(`add ${id}`) }));
 held.querySelectorAll("button").forEach((x) => x.click());
 const heldEmpty = box(heldFilesView({ state: "ready", files: [], decisions: [] }, {}));
@@ -659,8 +659,8 @@ group.querySelectorAll("button").find((x) => x.textContent === "Approve this con
 const rw = box(routinesView({ state: "ready", routines, canWrite: false, preview }, rh));
 const rEmpty = box(routinesView({ state: "ready", routines: [], canWrite: true }, rh));
 const videos = { state: "ready", posts: ["docs/marketing/content/launch-post.md"], videos: [
-  { title: "Recording rec00412 · 2026-11-28 · 84.2 MiB", state: "Waiting for you: check the captions.", waiting: true, actions: ["Check the captions"] },
-  { title: "Recording rec00398 · 2026-11-21 · 61.0 MiB", state: "Delivered.", actions: ["Watch the video", "Download"] }] };
+  { title: "Recording rec00412 · 2026-11-28 · 84.2 MB", state: "Waiting for you: check the captions.", waiting: true, actions: ["Check the captions"] },
+  { title: "Recording rec00398 · 2026-11-21 · 61.0 MB", state: "Delivered.", actions: ["Watch the video", "Download"] }] };
 const vd = box(videosView(videos, {}, "v1"));
 const lan = box(videosView({ ...videos, lan: true }, {}, "v2"));
 console.log(JSON.stringify({
@@ -686,7 +686,7 @@ def test_the_long_forms_words_and_the_brakes(tmp_path):
     assert o["ins"] == ["23 of 4000 characters", "6 of 4000 characters", "Standing instructions of the project",
                         "Every model run of this project receives this text. It never replaces a skill's stop rules, a confirmation gate or an approval."]
     assert o["insErr"] == ["The file changed since you opened it. Save will be refused until you reload it; your text stays in the field.", "true"]
-    assert o["held"] == [True, "price-list.pdf (pdf, 3.5 KiB)", ["Discard", "Add as a source"], "What was decided about held files, newest first."]
+    assert o["held"] == [True, "price-list.pdf (pdf, 3.5 KB)", ["Discard", "Add as a source"], "What was decided about held files, newest first."]
     assert o["heldEmpty"] == "No file is held. A file sent from a messaging app waits here until you add it as a source or discard it."
     assert o["rows"] == [["Cancel", "Pause"], ["Cancel", "Review and approve"], ["Cancel", "Resume"]]
     assert o["rowsWithheld"] == [["Cancel", "Pause"], ["Cancel"], ["Cancel"]], "Pause and Cancel are brakes and are never withheld"

@@ -20,8 +20,11 @@ import json
 import re
 from pathlib import Path
 
+import standin_tree as st
 from test_interface_app_drawer import PRESS
 from test_interface_blocks import INTERFACE, needs_node, run_node
+
+phrases = st.load("phrases")
 
 FIXTURES = INTERFACE / "js" / "mocks" / "fixtures"
 MODELS = INTERFACE / "js" / "app" / "models" / "places.js"
@@ -85,12 +88,7 @@ def day_words(stamp: str) -> str:
 
 
 def size_words(n: int) -> str:
-    if n < 1024:
-        return f"{n} {'byte' if n == 1 else 'bytes'}"
-    value, units, unit = n / 1024, ["KiB", "MiB", "GiB"], 0
-    while value >= 1024 and unit < 2:
-        value, unit = value / 1024, unit + 1
-    return f"{round(value) if value >= 10 else round(value * 10) / 10:g} {units[unit]}"
+    return phrases.size(n)
 
 
 def models(tmp_path: Path, body: str, **values) -> dict:
@@ -294,7 +292,7 @@ def test_the_models_are_pure_and_the_mount_reaches_the_service_only_through_the_
     text = MODELS.read_text(encoding="utf-8")
     assert text.startswith("// @ts-check") and MOUNT.read_text(encoding="utf-8").startswith("// @ts-check")
     imports = re.findall(r"^import .*$", text, re.M)
-    assert imports in ([], ['import { routeMissing } from "./gaps.js";']), "the models import nothing but the pure gap rule of gaps.js: pure functions of the answers"
+    assert imports == ['import { byteSize } from "../../format.js";', 'import { routeMissing } from "./gaps.js";'], "the models import nothing but the pure words of format.js and the pure gap rule of gaps.js: pure functions of the answers"
     for word in ("document.", "window.", "fetch(", "sessionStorage", "localStorage"):
         assert word not in text, f"the models never touch {word}"
     mount = MOUNT.read_text(encoding="utf-8")

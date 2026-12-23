@@ -563,7 +563,7 @@ export function mount(first) {
         const n = newest();
         const size = Number(chosen.size) || 0;
         memory = { ...memory, line: null, upload: { open: true, file: { name: String(chosen.name), size },
-          error: limit !== null && size > limit ? `${chosen.name} is larger than ${M.sizeWords(limit)}.` : null,
+          error: limit !== null && size > limit ? `${chosen.name} is larger than ${M.sizeWords(limit, true)}.` : null,
           warning: n ? M.typeWarning(String(chosen.name), n.name, n.version) : null } };
         draw();
       },

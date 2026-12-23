@@ -2,8 +2,12 @@
 // recording and its limit, and the order of the list. The page decides nothing here: the operations (media-list, video-new, video-run) decide what a state
 // allows and refuse the rest; this only chooses what to draw. No document, no network, no storage.
 
+import { RECORDING_MAX_BYTES, byteSize } from "../format.js";
+
 export const POST_PATH = /^docs\/marketing\/content\/[a-z0-9][a-z0-9.-]*\.md$/;      // the page's filter only: the operation decides (step_media._is_post)
-export const MAX_BYTES = 1073741824;                                                  // = runtime/media.py MEDIA_MAX_BYTES
+export const MAX_BYTES = RECORDING_MAX_BYTES;
+/** The most a recording may weigh, as the page says it. */
+export const RECORDING_LIMIT = byteSize(MAX_BYTES, true);
 export const LIST_MAX = 10;
 
 /** VQ-P10c: whether the recording checklist starts open: true while no recording of the media list has a task (no video started yet), false once one has; null when there is no list to read. */
@@ -57,21 +61,18 @@ export function stateOf(record, pendingRows) {
   return "unknown";
 }
 
-/** A size for a person: `812 bytes`, `3.5 KiB`, `12.0 MiB`, `1.2 GiB`. */
-export function sizeWords(count) {
+/** A size for a person (`format.js` `byteSize`). */
+export function sizeWords(count, limit = false) {
   const n = Number(count);
   if (!Number.isFinite(n) || n < 0) return "";
-  if (n >= 1024 * 1024 * 1024) return `${(n / (1024 * 1024 * 1024)).toFixed(1)} GiB`;
-  if (n >= 1024 * 1024) return `${(n / (1024 * 1024)).toFixed(1)} MiB`;
-  if (n >= 1024) return `${(n / 1024).toFixed(1)} KiB`;
-  return `${n} bytes`;
+  return byteSize(n, limit);
 }
 
 /** The sentence for a file the page will not send, or null when its size is fine (more than nothing, at most MAX_BYTES). */
 export function fileProblem(file) {
   const size = file ? Number(file.size) : NaN;
   if (!Number.isFinite(size) || size <= 0) return "The file is empty.";
-  if (size > MAX_BYTES) return "A recording is at most 1 GiB.";
+  if (size > MAX_BYTES) return `A recording is at most ${RECORDING_LIMIT}.`;
   return null;
 }
 

@@ -9,6 +9,8 @@
 // ones the kept form modules drew (`js/longform/lobby-routines.js`, `lobby-attachments.js`), restated here so that the new page does not depend on
 // modules the switch may delete. A value the service did not give is left out, never guessed (D-4 of the interface plan).
 
+import { byteSize } from "../../format.js";
+
 /**
  * @typedef {import("../../blocks/place-forms.js").InstructionsModel} InstructionsModel
  * @typedef {import("../../blocks/place-forms.js").HeldModel} HeldModel
@@ -138,13 +140,11 @@ export function instructionsModel({ state, answer, text: sent = null, refused = 
 
 // --- the held files ----------------------------------------------------------------------------------------------------------------------------
 
-/** A size for a person: `812 bytes`, `3.5 KiB`, `12.0 MiB`; nothing when the service gave none. @param {unknown} count */
-export function sizeWords(count) {
+/** A size for a person (`format.js` `byteSize`); nothing when the service gave none. @param {unknown} count @param {boolean} [limit] */
+export function sizeWords(count, limit = false) {
   const n = Number(count);
   if (count === null || count === undefined || !Number.isFinite(n) || n < 0) return "";
-  if (n >= 1024 * 1024) return `${(n / (1024 * 1024)).toFixed(1)} MiB`;
-  if (n >= 1024) return `${(n / 1024).toFixed(1)} KiB`;
-  return `${n} bytes`;
+  return byteSize(n, limit);
 }
 
 /** Where a held file came from: `telegram, profile staff` (the profile only when it is not the default one). @param {AttachmentRow} row */

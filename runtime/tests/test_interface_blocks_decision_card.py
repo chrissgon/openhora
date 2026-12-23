@@ -190,7 +190,7 @@ console.log(JSON.stringify({
   next: [m.nextLabel(1), m.nextLabel(4)], reopened: [m.reopenedLine("question"), m.reopenedLine("review")],
   names: [m.cardName("effect", "Bruno", "Northwind site"), m.cardName("your_document", "Clara", "Northwind site")],
   avatar: [m.avatarName({ key: "bruno", name: "Bruno", state: "waiting" }), m.avatarName({ key: "ada", name: "Ada", state: "working" }), m.avatarName({ key: "clara", name: "Clara", state: "idle" })],
-  drop: [m.dropHint(31, "25 MiB"), m.dropRefusal("25 MiB")], go: [m.goAheadLabel("Check the links"), m.waitsFor("Build the pricing page")],
+  drop: [m.dropHint(31, "26.2 MB"), m.dropRefusal("26.2 MB")], go: [m.goAheadLabel("Check the links"), m.waitsFor("Build the pricing page")],
 }));
 """
 
@@ -212,7 +212,7 @@ def test_the_buttons_and_the_words_of_the_model(tmp_path):
     assert o["reopened"] == ["Reopened by you. A new question waits for you.", "Reopened by you. A new review waits for you."]
     assert o["names"] == ["Effect from Bruno, Northwind site", "Your document from Clara, Northwind site"]
     assert o["avatar"] == ["Bruno, waiting for you", "Ada, working", "Clara, idle"]
-    assert o["drop"] == ["To task #31. At most 25 MiB.", "This file is larger than 25 MiB."]
+    assert o["drop"] == ["To task #31. At most 26.2 MB.", "This file is larger than 26.2 MB."]
     assert o["go"] == ["Go ahead on Check the links", "waits for Build the pricing page"]
 
 
@@ -233,7 +233,7 @@ const plan = (c = {}) => ({ id: 47, kind: "plan", title: "Add the pricing page",
           waits: [{ key: "check-links", task: "Check the links", waitsFor: "Build the pricing page" }],
           limits: "Up to 2 tasks at a time; each run at most 900 s, retried at most 2 times. At least 3 runs.", text: "1. Write the plan copy" }, ...c });
 const review = (c = {}) => ({ id: 49, kind: "review", title: "Review the pricing page draft", hash: "h-49", agent: ADA, projectName: "Northwind site", age: "2 h", actions: ["released", "answered"],
-  text: "The page has three plans.", review: { returned: ["site/pricing.html", "site/plans.css"], kept: ["notes/pricing-draft.md"], ending: "Done", taskId: 31, limit: "25 MiB", maxBytes: 100 }, ...c });
+  text: "The page has three plans.", review: { returned: ["site/pricing.html", "site/plans.css"], kept: ["notes/pricing-draft.md"], ending: "Done", taskId: 31, limit: "26.2 MB", maxBytes: 100 }, ...c });
 const route = (choosing) => ({ id: 48, kind: "question", title: "No flow was named for request #14", hash: "h-48", agent: RECEPTION, projectName: "Northwind site", age: "2 min", actions: [],
   text: "The reception’s reply named no flow for this request.", route: { reply: "Request #14 asks for a page.", choosing, flows: ["launch-post", "site-page"], flow: "launch-post" } });
 const calls = [];
@@ -342,11 +342,11 @@ def test_every_kind_draws_one_anatomy_with_the_boards_copy(tmp_path):
     rv = o["review"]
     assert rv["plain"] == ["Plain text", "false"] and rv["summaries"] == ["Record a verdict"] and rv["lines"] == ["Ending: Done"]
     assert [b["text"] for b in rv["buttons"]] == ["Send back with a comment", "Release (stays a draft)"]
-    assert [lb[0] for lb in rv["labels"]] == ["Comment", "Drop a file here or click to chooseTo task #31. At most 25 MiB."]
+    assert [lb[0] for lb in rv["labels"]] == ["Comment", "Drop a file here or click to chooseTo task #31. At most 26.2 MB."]
     assert "Returned" in rv["text"] and "Kept" in rv["text"] and "Hand a file over" in rv["text"]
     assert o["paths"] == [["site/pricing.html", ["Open", "Open site/pricing.html"]], ["site/plans.css", ["Open", "Open site/plans.css"]], ["notes/pricing-draft.md", None]]
     assert o["verdicts"] == ["worked", "corrected", "failed"]
-    assert o["drop"] == {"input": ["file", "Hand a file over"], "text": "Drop a file here or click to chooseTo task #31. At most 25 MiB.", "icon": "wb-icon wb-icon-upload wb-i18"}
+    assert o["drop"] == {"input": ["file", "Hand a file over"], "text": "Drop a file here or click to chooseTo task #31. At most 26.2 MB.", "icon": "wb-icon wb-icon-upload wb-i18"}
     assert o["back"]["head"]["back"] == "Back to Bruno"
 
 
@@ -629,7 +629,7 @@ def test_the_drop_zone_hands_a_file_over_or_refuses_it(tmp_path):
     assert o["idle"] == {"cls": "wb-blk-dcd-drop", "text": "Drop a file here or click to choose", "invalid": None, "err": None}
     assert o["over"]["cls"] == "wb-blk-dcd-drop is-over" and o["over"]["text"] == "Drop to add"
     assert o["left"] == o["idle"]
-    assert o["refused"] == {"cls": "wb-blk-dcd-drop is-refused", "text": "Drop a file here or click to choose", "invalid": "true", "err": ["This file is larger than 25 MiB.", "alert", True]}
+    assert o["refused"] == {"cls": "wb-blk-dcd-drop is-refused", "text": "Drop a file here or click to choose", "invalid": "true", "err": ["This file is larger than 26.2 MB.", "alert", True]}
     assert o["taken"] == o["idle"] and o["calls"] == [["file", 49, "colours.pdf"]], "nothing over the limit is kept; a file within it goes to the screen"
     assert o["still"]["cls"] == "wb-blk-dcd-drop is-over"
 
@@ -694,7 +694,7 @@ def test_the_gallery_draws_every_state_of_the_boards(tmp_path):
         assert cells["ub-15/exact-focus"]["focus"] == ["wb-blk-block"] and cells["ub-15/answer-focus"]["focus"] == ["pui-input"]
         assert cells["ub-15/actions-focus"]["focus"] == ["pui-btn"] and cells["ub-15/resolved-part"]["focus"] == ["pui-btn"]
         assert "Approving..." in cells["ub-15/in-flight"]["text"] and "Working..." in cells["ub-15/in-flight"]["text"]
-        assert "Drop to add" in cells["ub-15/drop-over"]["text"] and "This file is larger than 25 MiB." in cells["ub-15/drop-refused"]["text"]
+        assert "Drop to add" in cells["ub-15/drop-over"]["text"] and "This file is larger than 26.2 MB." in cells["ub-15/drop-refused"]["text"]
         assert "This card is out of date. Nothing was sent; it was loaded again." in cells["ub-15/error-stale"]["text"]
         assert "Reopened by you. A new question waits for you." in cells["ub-15/reopened"]["text"]
         assert "fictional-hash" not in "".join(c["text"] for c in cells.values()), "no hash is drawn"

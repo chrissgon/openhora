@@ -69,6 +69,7 @@ const MONTHS = Object.freeze(["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "
  *   limits?: { open?: number, per_chat_per_day?: number, text_characters?: number, late_window_hours?: number } }} RemindersAnswer
  */
 
+import { byteSize } from "../../format.js";
 import { routeMissing } from "./gaps.js";
 
 /** @param {unknown} value @returns {value is Record<string, unknown>} */
@@ -121,18 +122,11 @@ export function stampWords(stamp) {
 }
 
 /**
- * A size in bytes as words: "0 bytes", "44 bytes", "84 KiB", "2.1 MiB".
- * @param {number | null | undefined} bytes
+ * A size in bytes as words (`format.js` `byteSize`); a value that is no size is "0 bytes". `limit`: the most that is taken.
+ * @param {number | null | undefined} bytes @param {boolean} [limit]
  */
-export function sizeWords(bytes) {
-  const n = typeof bytes === "number" && Number.isFinite(bytes) && bytes > 0 ? bytes : 0;
-  if (n < 1024) return `${n} ${n === 1 ? "byte" : "bytes"}`;
-  const units = ["KiB", "MiB", "GiB"];
-  let value = n / 1024;
-  let unit = 0;
-  while (value >= 1024 && unit < units.length - 1) { value /= 1024; unit += 1; }
-  const shown = value >= 10 ? String(Math.round(value)) : String(Math.round(value * 10) / 10);
-  return `${shown} ${units[unit]}`;
+export function sizeWords(bytes, limit = false) {
+  return byteSize(typeof bytes === "number" && Number.isFinite(bytes) && bytes > 0 ? bytes : 0, limit);
 }
 
 /** The source id rule (runtime/sources.py; the source route's rule of `routes.js`). */
@@ -421,7 +415,7 @@ export function addPlan({ files, one = null, cap = null }) {
     const short = single ? String(one.short || "").trim() : shortNameOf(file.name);
     const description = single ? String(one.description || "").trim() : "";
     let refused = file.refused || null;
-    if (!refused && typeof cap === "number" && cap > 0 && file.size > cap) refused = `${file.name} is larger than ${sizeWords(cap)}.`;
+    if (!refused && typeof cap === "number" && cap > 0 && file.size > cap) refused = `${file.name} is larger than ${sizeWords(cap, true)}.`;
     if (!refused && !SOURCE_ID.test(short)) refused = `${short || file.name} is not a short name: lowercase letters, digits and hyphens, up to 40.`;
     if (!refused && taken.has(short)) refused = `${file.name} has the short name ${short}, which another file of this add takes.`;
     if (!refused) taken.add(short);

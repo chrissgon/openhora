@@ -11,7 +11,7 @@ import { LAN_MEDIA, hostOf, onLoopback } from "../cards/deliver.js";
 import { can as pageMay } from "../permissions.js";
 import { createStoryboard } from "./storyboard.js";
 import { createChecklist } from "./video-checklist.js";
-import { LIST_MAX, checklistOpen, STATE_TEXT, fileProblem, newestFirst, postChoices, sizeWords, stateOf } from "./lobby-video-model.js";
+import { LIST_MAX, RECORDING_LIMIT, checklistOpen, STATE_TEXT, fileProblem, newestFirst, postChoices, sizeWords, stateOf } from "./lobby-video-model.js";
 
 export const HEAD = "Videos";
 export const LEAD = "A new video starts from a recording and a post. It stops for you twice: to check the captions, and to approve the delivery.";
@@ -34,7 +34,7 @@ export function createVideos(env) {
   const error = h("p", { class: "wb-vd-error", role: "alert", hidden: true });
   const picked = { file: null, post: "" };
   const fileInput = h("input", { class: "pui-input wb-field-input wb-vd-file", type: "file", accept: "video/mp4,video/quicktime,.mp4,.mov", id: "wb-vd-file" });
-  const fileLabel = h("label", { class: "wb-field-label", for: "wb-vd-file", text: "Recording (MP4 or MOV, at most 1 GiB)" });
+  const fileLabel = h("label", { class: "wb-field-label", for: "wb-vd-file", text: `Recording (MP4 or MOV, at most ${RECORDING_LIMIT})` });
   const fileBox = h("div", { class: "wb-vd-file-box" });          // the label and the input on this computer's own page; the line that says why not elsewhere
   const postSelect = h("select", { class: "pui-input wb-field-input wb-vd-post", id: "wb-vd-post" });
   const postLabel = h("label", { class: "wb-field-label", for: "wb-vd-post", text: "Post" });
@@ -316,7 +316,7 @@ export function createVideos(env) {
     if (media && !found.length) items.push(h("li", { class: "wb-vd-more", text: "No recording yet." }));
     list.replaceChildren(...items);
     const have = media && Number.isFinite(Number(media.used_bytes)) && Number.isFinite(Number(media.quota_bytes));
-    quota.textContent = have ? `Recordings use ${sizeWords(media.used_bytes)} of ${sizeWords(media.quota_bytes)}.` : "";
+    quota.textContent = have ? `Recordings use ${sizeWords(media.used_bytes)} of ${sizeWords(media.quota_bytes, true)}.` : "";
     quota.hidden = !have;
   }
 

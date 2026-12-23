@@ -71,7 +71,7 @@ export const SHA256 = /^[0-9a-f]{64}$/;
 export const HASHED_KINDS = Object.freeze(["plan", "effect"]);
 
 /** The most a file handed over to a task may weigh (`runtime/drop.py` MAX_BYTES; `runtime/service.py` UPLOAD_BYTES), and its words. */
-export const HAND_OVER = Object.freeze({ maxBytes: 25 * 1024 * 1024, limit: "25 MiB" });
+export const HAND_OVER = Object.freeze({ maxBytes: 25 * 1024 * 1024, limit: format.byteSize(25 * 1024 * 1024, true) });
 
 /**
  * The line under the drop zone after a file was handed over (`POST …/tasks/{id}/files`): the name the service kept it under, when it is not the

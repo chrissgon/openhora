@@ -29,6 +29,29 @@ export function dollars(value) {
   return "$" + n.toFixed(2);
 }
 
+/** The most a recording may weigh (= `runtime/media.py` MEDIA_MAX_BYTES). */
+export const RECORDING_MAX_BYTES = 1073741824;
+
+const SIZES = [["GB", 1e9], ["MB", 1e6], ["KB", 1000]];
+
+/** Python's `round`: a half goes to the even number, so that the page and the runtime say the same tenth. @param {number} x */
+function halfEven(x) {
+  const low = Math.floor(x);
+  return x - low > 0.5 || (x - low === 0.5 && low % 2 === 1) ? low + 1 : low;
+}
+
+/**
+ * A number of bytes for a person, by the runtime's rule and with its results (`runtime/phrases.py` `size`): `812 bytes`, `3.5 KB`, `12.6 MB`, a KB being 1,000 bytes. With `limit`, the
+ * most that is taken: rounded down, so that nobody is told that a larger file fits than is taken. Every size the page says comes from here.
+ * @param {number} count @param {boolean} [limit]
+ */
+export function byteSize(count, limit = false) {
+  for (const [word, unit] of /** @type {[string, number][]} */ (SIZES)) {
+    if (count >= unit) return `${((limit ? Math.floor((count * 10) / unit) : halfEven((count * 10) / unit)) / 10).toFixed(1)} ${word}`;
+  }
+  return `${count} bytes`;
+}
+
 /** A number for a count; a value that is not a finite number is 0. */
 export function count(value) {
   return typeof value === "number" && Number.isFinite(value) ? value : 0;
