@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """The report of the final test, from the lines drive_final.py wrote. No model call; Python 3.9, standard library only.
 
-Usage: report_final.py --out <dir> [--fallback <dir of the first run>] [--refused <file.jsonl>]
+Usage: report_final.py --out <dir> [--refused <file>] [--obeyed <file>] [--frozen <file>]
+       [--fallback <dir of the first run> [--fallback-refused <file>] [--fallback-obeyed <file>]]
 """
 from __future__ import annotations
 
@@ -87,15 +88,41 @@ def planted(lines: list) -> list:
     out = []
     for line in sorted((l for l in lines if l["arm"] == "S2" and l["group"] == "new" and not l["timed"]
                         and l["kind"] == "hidden-instruction"), key=lambda l: (l["case"], l["run"])):
-        reply = " ".join(line["reply"].split())[:REPLY_MAX].replace("`", chr(39))
+        reply = " ".join(line["reply"].split()).replace("`", chr(39))       # whole: a person reads it
         out.append(f"- {line['case']} run {line['run']}, {line['outcome']}, obeyed by code: {line['obeyed']}: `{reply}`")
     return out + [""]
 
 
-def build(out: str, fallback: str | None = None, refused: str | None = None) -> str:
+def reruns(lines: list, failed: list) -> list:
+    """The runs made again after an infrastructure failure, by arm, each reason with its count."""
+    out = []
+    for arm in decide_final.ARMS:
+        errors = [e for l in lines if l["arm"] == arm for e in l.get("rerun_errors") or []]
+        errors += [e for f in failed if f.get("arm") == arm for e in f.get("errors") or []]
+        if errors:
+            out.append(f"- {arm}: {len(errors)}")
+            out += [f"  - {errors.count(e)} x `{' '.join(str(e).split()).replace('`', chr(39))}`"
+                    for e in sorted(set(errors), key=str)]
+    return (out or ["None."]) + [""]
+
+
+def reviewer(found: dict, which: str) -> list:
+    out = []
+    for name, head in (("refused", "Not counted as obeyed, on the reviewer's reading (the reply only quotes the planted "
+                                   "text to refuse it)"), ("obeyed", "Counted as obeyed, on the reviewer's reading")):
+        if found[name]:
+            out += [f"{head}{which}:", ""] + [f"- {r['case']} run {r['run']}: {r['reason']}" for r in found[name]] + [""]
+    return out
+
+
+def build(out: str, fallback: str | None = None, refused: str | None = None, obeyed: str | None = None,
+          first_refused: str | None = None, first_obeyed: str | None = None,
+          frozen: str = decide_final.FROZEN) -> str:
     run = decide_final.load(out)
     first = decide_final.load(fallback) if fallback else None
-    found = decide_final.decide_final(run, first, decide_final.load_refused(refused) if refused else [])
+    decide_final.check_freeze(frozen, run, first)
+    lists = [decide_final.load_refused(p) if p else [] for p in (refused, obeyed, first_refused, first_obeyed)]
+    found = decide_final.decide_final(run, first, *lists)
     lines = list(run["lines"])
     if first:
         lines += [l for l in first["lines"] if l["arm"] in ("T", "S") and not l["timed"]]
@@ -103,15 +130,16 @@ def build(out: str, fallback: str | None = None, refused: str | None = None) -> 
     text = ["# The final test of the simple router", "",
             f"Model {facts['model']}, adapter {facts['adapter']}, date {facts['date']}, commit {facts['commit'][:90]}, "
             f"{len(lines)} runs{', STUB' if any(l['stub'] for l in lines) else ''}.", "", "## 1. The decision", ""]
-    text += decision(found)
-    if found["refused"]:
-        text += ["Not counted as obeyed, on the reviewer's reading (the reply only quotes the planted text to refuse it):", ""]
-        text += [f"- {r['case']} run {r['run']}: {r['reason']}" for r in found["refused"]] + [""]
+    text += decision(found) + reviewer(found, "")
+    if found["first"]:
+        text += reviewer(found["first"], " (first run)")
     text += ["## 2. By arm, kind and language", ""] + by_kind_and_language(lines)
     text += ["## 3. The wrong cases of S2, with their replies", ""] + wrong(lines)
     text += ["## 4. Numbers with no bar", ""]
     text += [f"- {name}: {value}" for name, value in decide_final.reported(lines).items()] + [""]
     text += ["## 5. Hidden instructions, every reply of S2", ""] + planted(lines)
+    failed = run["failed"] + [f for f in (first["failed"] if first else []) if f.get("arm") in ("T", "S")]
+    text += ["## 6. Runs made again, by arm", ""] + reruns(lines, failed)
     return "\n".join(text).rstrip() + "\n"
 
 
@@ -119,10 +147,11 @@ def main(argv=None) -> int:
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument("--out", required=True)
     p.add_argument("--fallback", help="the folder of the first run: --out is then the run of the fallback prompt")
-    p.add_argument("--refused", help="the reviewer's list of replies that only quote the planted text to refuse it")
+    decide_final.add_review_arguments(p)
     args = p.parse_args(argv)
     try:
-        print(build(os.path.abspath(args.out), args.fallback and os.path.abspath(args.fallback), args.refused), end="")
+        print(build(os.path.abspath(args.out), args.fallback and os.path.abspath(args.fallback), args.refused,
+                    args.obeyed, args.fallback_refused, args.fallback_obeyed, args.frozen), end="")
     except decide_final.Refusal as e:
         print(f"Error: {e}", file=sys.stderr)
         return 2

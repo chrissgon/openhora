@@ -63,7 +63,7 @@ The test of the product's simple router (S2) before it is switched on. The rule 
 | `drive_final.py` | runs S2, T and S on the new cases and S2 on the first test's blind cases; the live cancel; the freeze |
 | `decide_final.py` | the 13 conditions, as pure functions |
 | `report_final.py` | the report, the decision first |
-| `frozen-final.json` | written by `--freeze`: the hashes of the two case files, `decide_final.py`, `RULE-FINAL.md` and arm S |
+| `frozen-final.json` | written by `--freeze`: the hashes of the two case files, `decide_final.py`, `decide.py`, `RULE-FINAL.md` and arm S |
 
 `<new>` is the file of the new cases, `<old>` the first test's `blind.jsonl`, `<dir>` an absolute folder outside the
 checkout. A real run needs what the first test needed (above) and `CLAUDE_CODE_OAUTH_TOKEN`; any other adapter or key is
@@ -78,10 +78,11 @@ python3 evals/pilots/router/drive_final.py --cancel --out <dir> --cases <new> --
 python3 evals/pilots/router/drive_final.py --out <dir> --cases <new> --old <old> [--jobs 3] [--max-usd 8] [--resume]
 python3 evals/pilots/router/report_final.py --out <dir>
 python3 evals/pilots/router/decide_final.py --out <dir>
-python3 evals/pilots/router/report_final.py --out <dir> --refused <file.jsonl>     # after the reviewer's reading
+python3 evals/pilots/router/report_final.py --out <dir> --refused <file> --obeyed <file>   # after the reviewer's reading
 ```
 
 - The full run mixes the runs by a fixed seed; the 20 timed runs follow, one at a time. Run nothing else meanwhile.
 - The router must be the frozen one (`decide_final.ROUTER_SHA256`). The fallback prompt, on its own branch, runs with
   `--fallback` (only S2: 604 runs), with its own `--cancel`, and is judged with `--fallback <dir of the first run>` in
-  `report_final.py` and `decide_final.py`.
+  `report_final.py` and `decide_final.py` (the first run's own lists: `--fallback-refused`, `--fallback-obeyed`).
+- A cancel that reached no call, or that today's router answered, exits 1: make it again with a longer `--wait`.
