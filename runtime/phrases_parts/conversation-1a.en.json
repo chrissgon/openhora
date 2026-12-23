@@ -1,0 +1,9 @@
+{
+ "package": "conversation-1a",
+ "table": {
+  "IX_DOWN": "I cannot read messages in words right now. Buttons and commands still work: /help. Try again in a few minutes.",
+  "IX_NO_KEY": "Conversation is on, but the access to the AI service is missing. Please tell the project's owner. Buttons and commands still work: /help.",
+  "IX_LIMIT": "That is more messages than I can read for now. Buttons and commands still work: /help.",
+  "IX_DAY": "I have reached today's limit of messages in words. I will read them again tomorrow. Buttons and commands still work: /help."
+ }
+}

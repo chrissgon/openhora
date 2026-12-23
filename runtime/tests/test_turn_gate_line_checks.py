@@ -8,7 +8,7 @@ Held here:
     test_research_guard.py is held here (36 possessive forms, 16 general questions);
   * taint: 20 possessive questions in the six languages never start the research stand-in and the reply is IX_ASK_AGAIN, 10 bare-noun questions reach it; with `research_allowed` patched
     open the same possessive question reaches it and the assertion fails (the control);
-  * private routing: a private line (a reminder, a write) whose daily call fails gets IX_OUTAGE and never the planning agent; the stored row is the neutral word; a long private line is
+  * private routing: a private line (a reminder, a write) in a project that is not readable gets IX_OUTAGE and never the planning agent, and a line whose daily call fails gets the sentence of its state, private or not; the stored row is the neutral word; a long private line is
     the `long-line` clarify; with `private_line` patched to False the private line reaches the agent and the assertion fails (the control);
   * decision numbers: for every operation of `ops_natural.VETTED` chosen with a number, a line with no number, with two, with a date or a time, or with another number than the model's
     asks which (`NAT_WHICH_DECISION` for a decision, `NAT_ASK_ID` for an act) and calls no operation; the line with exactly the model's number reaches the plan question (D5); with
@@ -260,29 +260,45 @@ PRIVATE_WRITE_PT = "marca dentista quinta as 10h no google"      # validate: all
 PLAIN = "me conta algo sobre os unicornios"      # validate: allow english-only -- the Portuguese line under test
 
 
-def private_scenario(world, monkeypatch):
-    """A private line whose call fails: the outage sentence, and the planning agent never sees it. Returns the lines the planning agent was given."""
+def no_zone(monkeypatch):
+    """A machine that cannot name its time zone: the conversation is not readable (`turn_gate.NOT_READABLE`), so no call is made and the planning agent is as before."""
+    monkeypatch.setattr(ops_interpret, "_zone", lambda now: (_ for _ in ()).throw(ValueError("no zone")))
+
+
+def private_setup(world, monkeypatch):
     calls = []
     til.prepare(world, monkeypatch, calls, {"text": NONE})
     monkeypatch.setattr(interpreter_route, "complete", til.failing(calls))
     write_config(world["path"], language="pt-BR")
     accept(world["path"], policies=IX_PROFILES, messaging={"senders": IX_SENDERS})
+    return calls
+
+
+def private_scenario(world, monkeypatch):
+    """A private line in a project that is not readable: the outage sentence, and the planning agent never sees it. Returns the lines the planning agent was given."""
+    calls = private_setup(world, monkeypatch)
+    no_zone(monkeypatch)
     outage = phrases.text("IX_OUTAGE", ops_core.context(world["path"])["cfg"])
     assert phone(world, PRIVATE_REMINDER)["reply"] == outage
     assert til.routed(calls) == [], "the planning agent was given a private line"
     return til.routed(calls)
 
 
-def test_a_private_line_with_the_daily_call_failing_gets_the_outage_and_never_the_agent(world, monkeypatch):
+def test_a_private_line_of_a_project_that_is_not_readable_gets_the_outage_and_never_the_agent(world, monkeypatch):
     assert private_scenario(world, monkeypatch) == []
 
 
 def test_a_plain_line_in_the_same_state_goes_to_the_agent_so_the_scenario_is_not_vacuous(world, monkeypatch):
-    private_scenario(world, monkeypatch)
-    calls = []
-    til.prepare(world, monkeypatch, calls, {"text": NONE})
-    monkeypatch.setattr(interpreter_route, "complete", til.failing(calls))
+    calls = private_setup(world, monkeypatch)
+    no_zone(monkeypatch)
     assert phone(world, PLAIN)["reply"] == "ROUTED" and len(til.routed(calls)) == 1
+
+
+def test_a_line_whose_daily_call_fails_gets_the_sentence_and_never_the_agent_private_or_not(world, monkeypatch):
+    calls = private_setup(world, monkeypatch)
+    down = phrases.text("IX_DOWN", ops_core.context(world["path"])["cfg"])
+    assert [phone(world, line)["reply"] for line in (PRIVATE_REMINDER, PLAIN)] == [down, down]
+    assert til.routed(calls) == [], "the planning agent was given a line of a failed call"
 
 
 def test_vacuity_with_private_line_patched_to_false_the_private_line_reaches_the_agent(world, monkeypatch):
@@ -292,21 +308,26 @@ def test_vacuity_with_private_line_patched_to_false_the_private_line_reaches_the
 
 
 def no_decision_scenario(world):
-    """`ops_interpret._no_decision` (no call was made or it failed) for a reminder, a write and a plain line in a pt-BR project: the first two get the outage sentence and are not marked as sent to the
-    agent; the plain one goes to the agent (None, `interpreted` False)."""
+    """`ops_interpret._no_decision` in a pt-BR project: not readable, a reminder and a write get the outage sentence and are not marked as sent to the agent, and a plain line goes to the agent
+    (None, `interpreted` False); every other state answers any of them with its own sentence and gives nothing to the agent."""
     write_config(world["path"], language="pt-BR")
     accept(world["path"])
     ctx = ops_core.context(world["path"])
     outage = phrases.text("IX_OUTAGE", ctx["cfg"])
     for said in (PRIVATE_REMINDER, PRIVATE_WRITE_PT):
         extras = {"interpreted": True}
-        got = ops_interpret._no_decision(ctx, said, extras)
+        got = ops_interpret._no_decision(ctx, said, "telegram:1", extras, turn_gate.NOT_READABLE)
         assert got is not None and got[0] == outage and extras["interpreted"] is True, f"the line {said!r} was given to the agent"
     extras = {"interpreted": True}
-    assert ops_interpret._no_decision(ctx, PLAIN, extras) is None and extras["interpreted"] is False
+    assert ops_interpret._no_decision(ctx, PLAIN, "telegram:1", extras, turn_gate.NOT_READABLE) is None and extras["interpreted"] is False
+    for state, key in turn_gate.SENTENCES.items():
+        for said in (PRIVATE_REMINDER, PLAIN):
+            extras = {"interpreted": True}
+            got = ops_interpret._no_decision(ctx, said, "telegram:1", extras, state)
+            assert got is not None and got[0] == phrases.text(key, ctx["cfg"]) and extras["interpreted"] is True, (state, said)
 
 
-def test_a_private_reminder_or_write_with_no_decision_gets_the_outage_and_a_plain_line_goes_to_the_agent(world):
+def test_with_no_decision_the_private_lines_stay_and_a_refused_line_reaches_no_agent(world):
     no_decision_scenario(world)
 
 

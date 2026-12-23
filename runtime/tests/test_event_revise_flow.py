@@ -208,10 +208,11 @@ def test_a_decision_that_is_not_a_change_of_an_event_goes_on_and_is_not_read_twi
     assert ops_card_revise.decided(world["path"], "messaging", OWNER, line) is None, "once"
 
 
-def test_a_failed_model_call_goes_on_and_a_change_with_nothing_named_asks_what(world, monkeypatch):
+def test_a_failed_model_call_says_so_and_a_change_with_nothing_named_asks_what(world, monkeypatch):
     model = build(world, monkeypatch, None)
     old, sha = create(world)
-    assert revise(world, old, sha, LIVE) == {"pass": True} and open_cards(world) == [old]
+    got = revise(world, old, sha, LIVE)
+    assert got == {"say": phrases.text("IX_DOWN", ops_core.context(world["path"])["cfg"]), "resend": old} and open_cards(world) == [old], "the sentence, then the card again"
     ops_interpret.forget_all()
     model.text = op_text("event-change")
     got = revise(world, old, sha, "muda o evento")

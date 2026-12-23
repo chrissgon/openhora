@@ -46,8 +46,9 @@ The call. It is the gate's (`turn_gate.call`, runtime/turn_gate.py): the route i
 there, so a route of any other kind cannot be called from here; the entry that enables the interpreter names the route and the hashes it was decided on (runtime/interpreter_enable.py).
 
 The limits live in `turn_gate` (counts in memory, this slice's choice, not measured): `turn_gate.admit` allows RATE_MAX calls per sender in RATE_WINDOW seconds, DAY_MAX per project
-per local day, and an open breaker for BREAKER_OPEN seconds after BREAKER_FAILS failed calls in a row (`turn_gate.record`); no state lives in this file. When there is no call (entry off, a limit reached, a failed call, a zone that cannot be
-named) a line that is not private and a project in pt-BR or en go to the planning agent as before; any other gets the sentence IX_OUTAGE.
+per local day, and an open breaker for BREAKER_OPEN seconds after BREAKER_FAILS failed calls in a row (`turn_gate.record`); no state lives in this file. When the project is not readable (entry off, a zone that cannot be named) a line that is
+not private and a project in pt-BR or en go to the planning agent as before; any other gets the sentence IX_OUTAGE. A limit reached, a missing key and a failed call get their own sentence, and
+the line reaches no model (`_no_decision`).
 
 A question (ANY-QUESTION). A decision `question` is answered by code and changes nothing; no word the model wrote reaches the person. About the card that is the last message (`extras["waiting_card"]`, set by
 `ops_say.say` from runtime/line_card.py): its own lines as the sender may read them (runtime/ops_any_question.py), and the card is sent again, unchanged. About whether something was done: the plan of a read ("Posso?") that
@@ -274,15 +275,17 @@ def _ask_model(ctx: dict, entry: dict, said: str, sender, admission, frame=None,
     """The decision for the line, or None when no call could be made or it failed. The call is the gate's (`turn_gate.call`) and needs the `admission` `turn_gate.admit` gave this line. `fallback` is
     the entry's outage routes (S41-10): the gate decides whether this sender's line may go to one (the group `interpret-fallback`, the primary's failure or open breaker)."""
     line_stage.publish("think")      # S19: the stage a phone is told if the line is still unanswered after a while
+    got, called = {"ok": False}, False
     try:
         now = ops_natural._clock()
         zone = _zone(now)
         system, user = interpreter.build_messages(interpreter.SERVED, now, zone, frame, said)
         protocol = interpreter.PROTOCOL
+        called = True
         got = turn_gate.call(admission, entry, system, user, deadline_ms=protocol["deadline_ms"], params=protocol["params"], fallback=fallback)
     except Exception:      # noqa: BLE001 - nothing of the fault is kept: it can hold the line
         got = {"ok": False}
-    if got.get("code") != "E_GATE":      # no usable admission is a fault of the caller, not of the provider: no call was made, so nothing is counted against the breaker
+    if called and got.get("code") != "E_GATE":      # recorded only after a call was made; no usable admission is a fault of the caller, not of the provider, and counts nothing against the breaker
         turn_gate.record_attempts(got)
     if not got.get("ok"):
         return None
@@ -312,14 +315,20 @@ def take_pass(project: str, sender, said: str, extras: dict) -> bool:
     return True
 
 
-def _no_decision(ctx: dict, said: str, extras: dict):
-    """No decision (entry off, a limit, a failed call): a line that is not private, in a project whose tables detect private lines, goes to the planning agent as before;
-    any other gets the sentence."""
+def _no_decision(ctx: dict, said: str, sender, extras: dict, state: str):
+    """No decision, for the reason `state` (a state of `turn_gate.conversation_state`). NOT_READABLE (no entry in force, no time zone): a line that is not private, in a project whose tables
+    detect private lines, goes to the planning agent as before, and any other gets the sentence. Every other state: the line reaches no model, the planning agent included, and the person
+    reads the sentence of the state; a brake form on the decide leg still goes on to its typed hint (runtime/ops_turn.py, the row `route-pass`)."""
     extras["no_decision"] = True      # S41-11: the decide leg knows that no model decided: a brake form gets its typed hint (runtime/ops_turn.py, the row `route-pass`)
-    if _tag(ctx["cfg"]) in ROUTE_LANGUAGES and not turn_gate.private_line(said):
+    if state == turn_gate.NOT_READABLE:
+        if _tag(ctx["cfg"]) in ROUTE_LANGUAGES and not turn_gate.private_line(said):
+            extras["interpreted"] = False
+            return None
+        return _said(phrases.text("IX_OUTAGE", ctx["cfg"]), extras)
+    if extras.get("decide") and not turn_gate.private_line(said) and importlib.import_module("ops_turn").brake_hint(ctx, said, sender) is not None:
         extras["interpreted"] = False
         return None
-    return _said(phrases.text("IX_OUTAGE", ctx["cfg"]), extras)
+    return _said(phrases.text(turn_gate.SENTENCES[state], ctx["cfg"]), extras)
 
 
 def _refusal(ctx: dict, op: str, sender) -> str:
@@ -518,10 +527,14 @@ def turn(project: str, ctx: dict, said: str, sender, extras: dict):
     choice_id = next((item["id"] for item in (frame or {"items": []})["items"] if item["kind"] == "choice"), None)      # L65, the question of a list of mail: the options of the plan
     if decision is None:
         outage = (entry or {}).get("fallback") or None      # S41-10: the entry's outage routes in force; the gate asks the sender's group (`interpret-fallback`) before any line goes to one
-        admission = (turn_gate.admit(ctx, sender, fallback=outage) if outage else turn_gate.admit(ctx, sender)) if entry is not None else None
-        decision = _ask_model(ctx, entry["entry"], said, sender, admission, frame, fallback=outage) if admission is not None else None
+        if entry is None:
+            return _no_decision(ctx, said, sender, extras, turn_gate.NOT_READABLE)
+        admission = turn_gate.admit(ctx, sender, fallback=outage) if outage else turn_gate.admit(ctx, sender)
+        if isinstance(admission, turn_gate.Refusal):
+            return _no_decision(ctx, said, sender, extras, admission.state)
+        decision = _ask_model(ctx, entry["entry"], said, sender, admission, frame, fallback=outage)
     if decision is None:
-        return _no_decision(ctx, said, extras)
+        return _no_decision(ctx, said, sender, extras, turn_gate.DOWN)
     kind = decision.get("kind")
     if kind == "route":
         extras["interpreted"] = False

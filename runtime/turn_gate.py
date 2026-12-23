@@ -13,14 +13,21 @@ Section 1. The daily route's admission (contracts/runtime.md, limit L63, S7 and 
 
 Every model call on the daily route a person's line can cause (the interpreter's call, the e-mail composer's, the two revisers') goes through this section and nowhere else:
 
-  admit(ctx, sender)   an `Admission`, or None when the call may not be made now (the breaker is open, the sender's rate or the project's day is spent). The call is counted
-                       when it may be made. An `Admission` is single-use, can only be made here, and holds nothing of the line (a flag and no text).
+  conversation_state(ctx, sender, line, received)
+                       the name of the first state of the conversation that applies to this line (the rows of the table of the conversation's specification that exist so far), and it changes
+                       nothing: no slot of the rate, no count, no record. In order: NOT_READABLE (no enabling entry in force for the project's language, or no time zone this machine can name),
+                       LONG_PRIVATE and LONG (a `line` over the model's limit, told apart by `private_line`), NO_KEY (no key, or one that does not start with the route's prefix), DAY (the
+                       project's day is spent; it goes before the minute, which would say "in a few minutes" of a limit that lasts until tomorrow), LIMIT (the sender's minute), DOWN (the
+                       breaker is open), else OPEN. With no `line` (None) the two long states never apply. `received` (the line's time of receipt) is read by no state yet.
+  admit(ctx, sender)   an `Admission`, or a `Refusal` whose `state` is the state above that refuses it (never a long line: it takes no line, the length and the privacy of one stay the caller's).
+                       The call is counted when it may be made. An `Admission` is single-use, can only be made here, and holds nothing of the line (a flag and no text). Key and time zone are
+                       checked here, before anything is counted: a line refused for either counts nothing on the rate, the day or the breaker.
   call(admission, entry, system, user, *, deadline_ms, params)
                        the one place the route is called. It refuses (`{"ok": False, "code": "E_GATE"}`, no request) unless it is given an unused `Admission`; it checks the route again
                        (the entry's route among `interpreter_route.daily_routes()`, kind `http`, the hash the entry was decided on: else `{"ok": False, "code": "E_ROUTE"}`, no request)
                        and then asks `interpreter_route.complete` with that hash as the only one accepted. It does not record: each caller records the end of its attempt.
   record(ok)           the end of an attempt: a success closes the count of failures in a row, a failure counts, and BREAKER_FAILS in a row open the breaker for BREAKER_OPEN seconds.
-                       A caller records exactly once for each admission, also when its attempt failed before the call.
+                       A caller records only after a call was made (`call` was asked), exactly once for that admission.
   forget_all()         drop the counts and close the breaker (a test, and a process that stops).
 
 The limits (counts in memory, this slice's choice, not measured): RATE_MAX calls per sender in RATE_WINDOW seconds, DAY_MAX per project per local day, and an open breaker for
@@ -125,7 +132,7 @@ same `call`, and only when ALL of these hold:
     provider or model than the row promises: a configuration mismatch or a safety signal, not an outage of the pinned provider) are not outages, and no second company is asked about them;
   * the fallback's row is a daily (http) route, other than the primary, asks the router for zero data retention (`zdr` true) and has the hash the entry names (else E_ROUTE and no request);
   * the fallback's own breaker is closed: each route has its own count of failures in a row and its own BREAKER_OPEN (`record(ok, route)`; the primary's is the section-1 state). `admit` also
-    admits a line whose primary breaker is open when a fallback of a sender that holds the group is closed, and refuses it (None) when none is.
+    admits a line whose primary breaker is open when a fallback of a sender that holds the group is closed, and refuses it (a `Refusal`, state DOWN) when none is.
 
 One admission covers the line: the rate and the day count it once, whatever the number of calls, and a line makes at most LINE_CALLS_MAX (2) calls, so the primary and one fallback, or two fallbacks when
 the primary's breaker is open (D4: at most one more step and a bounded price per line). The fallback gets the same system and user text and the same settings as the primary, and only what is LEFT of the line's
@@ -172,6 +179,20 @@ _days = {}               # (project key, local day) -> calls
 _breaker = {"fails": 0, "until": 0.0}      # the primary route's: the one the entry names (section 5 keeps the breakers of the fallback routes beside it)
 _MINT = object()         # only `admit` holds it: nothing else can make an Admission
 
+# the states of the conversation (`conversation_state`), in the order they apply
+NOT_READABLE, LONG_PRIVATE, LONG, NO_KEY, DAY, LIMIT, DOWN, OPEN = "not-readable", "long-private", "long", "no-key", "day", "limit", "down", "open"
+SENTENCES = {NO_KEY: "IX_NO_KEY", LIMIT: "IX_LIMIT", DAY: "IX_DAY", DOWN: "IX_DOWN"}      # the phrase a person reads for a state that says one (runtime/phrases.py); the others have their own paths
+
+
+class Refusal:
+    """Why `admit` refused a call: `state` is the name of the state of `conversation_state` that applies. Holds nothing of the line."""
+
+    def __init__(self, state: str):
+        self.state = state
+
+    def __repr__(self) -> str:
+        return f"<Refusal {self.state}>"
+
 
 class Admission:
     """The right to make one call on the daily route. Made by `admit` only, used up by the first `call` that is given it; it holds two flags and nothing of the line."""
@@ -207,21 +228,81 @@ def forget_all() -> None:
         _fallback_breakers.clear()
 
 
-def admit(ctx: dict, sender, fallback=None):
-    """An Admission when one more call may be made now (the breaker is closed and neither limit is reached), else None; the call is counted when it may be made. With `fallback` (the entry's outage
-    routes, section 5) a line whose primary breaker is open is also admitted when the sender holds the group `interpret-fallback` and a fallback route's breaker is closed."""
+def _day(ctx: dict) -> tuple:
+    """The key of the project's count for today."""
     ops_natural = importlib.import_module("ops_natural")
-    now = clock()
-    day = (ops_natural.project_key(ctx["cfg"]["project"]), ops_natural._clock().date().isoformat())
+    return (ops_natural.project_key(ctx["cfg"]["project"]), ops_natural._clock().date().isoformat())
+
+
+def _readable(ctx: dict):
+    """The enabling entry in force for the project's language (`interpreter_enable.active`: its hashes match this checkout) on a machine whose time zone can be named, else None."""
+    interpret = importlib.import_module("ops_interpret")
+    try:
+        entry = importlib.import_module("interpreter_enable").active(interpret._tag(ctx["cfg"]))
+        interpret._zone(importlib.import_module("ops_natural")._clock())
+    except Exception:      # noqa: BLE001 - a fault is "not readable", never the model
+        return None
+    return entry
+
+
+def _has_key(entry: dict) -> bool:
+    """Whether the route of the entry has its key (`interpreter_route.has_key`); the value goes nowhere. Any fault is "no"."""
+    try:
+        return importlib.import_module("interpreter_route").has_key(entry["entry"]["route"]) is True
+    except Exception:      # noqa: BLE001
+        return False
+
+
+def _spent(sender, day: tuple, now: float, fallback_open: bool):
+    """DAY, LIMIT or DOWN when one of them applies to this sender now, else None. It counts and changes nothing; the caller holds `_lock`."""
+    if _days.get(day, 0) >= DAY_MAX:
+        return DAY
+    if sum(1 for at in _calls.get(sender or "", ()) if now - at < RATE_WINDOW) >= RATE_MAX:
+        return LIMIT
+    if now < _breaker["until"] and not fallback_open:
+        return DOWN
+    return None
+
+
+def _fallback_open(fallback_ok: bool, fallback, now: float) -> bool:
+    """Whether a fallback route may serve a line while the primary's breaker is open (section 5); the caller holds `_lock`."""
+    return fallback_ok and any(_closed(item["route"], now) for item in _fallback_items(fallback))
+
+
+def conversation_state(ctx: dict, sender, line, received) -> str:
+    """The name of the first state that applies to this line (see section 1 of the module's text). It takes no slot, counts nothing and records nothing."""
+    entry = _readable(ctx)
+    if entry is None:
+        return NOT_READABLE
+    if line is not None and importlib.import_module("interpreter").precheck(line) is not None:
+        return LONG_PRIVATE if private_line(line) else LONG
+    if not _has_key(entry):
+        return NO_KEY
+    now, day = clock(), _day(ctx)
+    fallback = entry.get("fallback") or None
     fallback_ok = _may_fall_back(ctx, sender, fallback)
     with _lock:
-        if now < _breaker["until"] and not (fallback_ok and any(_closed(item["route"], now) for item in _fallback_items(fallback))):
-            return None
+        return _spent(sender, day, now, _fallback_open(fallback_ok, fallback, now)) or OPEN
+
+
+def admit(ctx: dict, sender, fallback=None):
+    """An Admission when one more call may be made now, else a Refusal with the state that refuses it (see `conversation_state`; never a long line, which it does not take). The call is counted
+    only when it may be made. With `fallback` (the entry's outage routes, section 5) a line whose primary breaker is open is also admitted when the sender holds the group `interpret-fallback`
+    and a fallback route's breaker is closed."""
+    entry = _readable(ctx)
+    if entry is None:
+        return Refusal(NOT_READABLE)
+    if not _has_key(entry):
+        return Refusal(NO_KEY)
+    now, day = clock(), _day(ctx)
+    fallback_ok = _may_fall_back(ctx, sender, fallback)
+    with _lock:
+        state = _spent(sender, day, now, _fallback_open(fallback_ok, fallback, now))
+        if state is not None:
+            return Refusal(state)
         window = _calls.setdefault(sender or "", collections.deque())
         while window and now - window[0] >= RATE_WINDOW:
             window.popleft()
-        if len(window) >= RATE_MAX or _days.get(day, 0) >= DAY_MAX:
-            return None
         window.append(now)
         for old in [k for k in _days if k[1] != day[1]]:
             del _days[old]
