@@ -356,7 +356,7 @@ The supervisor read the round after its end. This explains the result and does n
 
 - B made about three times as many calls as P, and one call cost about the same in both arms.
 - Each step of B starts with an empty context: it loads its skill, reads the files again and runs its checks (read by the supervisor in the run folders).
-- In B's T2 run 2, one of nine steps wrote the page (read by the supervisor in the run folders).
+- In B's T2 run 2, one of the nine calls after the pick wrote the page (read by the supervisor in the run folders).
 
 B's 14 runs that did not complete:
 
@@ -369,13 +369,13 @@ B's 14 runs that did not complete:
 Skills and steps:
 
 - P loaded no skill in 15 of its 27 runs, and all 15 completed (T1, T2, T3, H1, H4). With a skill loaded, 7 of 12 completed.
-- The steps of B did better than P on H3 (a design, then a task breakdown): B 3 of 3, P 1 of 3.
+- On H3 (a design, then a task breakdown), B completed 3 of 3 and P 1 of 3.
 - B's `preset:` targets are the ready-made flows of `flows/`: `build-feature` has the same eight steps there.
 
 Limits:
 
 - The tasks are small.
-- The checks score only the requested deliverables, so the specification, the design, the tests, the review and the documents that B also writes earn nothing.
+- The checks score only what each task asks for. So what B also writes beyond that (for example, in T2, the specification, the design, the tests and the review) earns nothing.
 - The round does not show how either arm does on long work.
 
 ### Sources
