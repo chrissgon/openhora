@@ -3,6 +3,7 @@ stubbed, no model and no Docker. The runs go through the real ops.request and op
 """
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import sys
@@ -68,6 +69,33 @@ def write(tmp_path, cases, name):
         (tmp_path / folder / "README.md").write_text("A bike shop.\n")
     path.write_text("".join(json.dumps(c) + "\n" for c in cases), encoding="utf-8")
     return str(path)
+
+
+# What the driver replaces in the process that runs a job: a child of its own in a real run, this process in a test.
+REPLACED = ((fin.lab, "run_skill"), (fin.lab, "credential_missing"), (fin.lab, "stop_runs"), (fin.simple, "model_call"),
+            (fin.simple_router, "RECORD"), (fin.simple_router, "chosen"), (fin.ops_sources, "catalog_block"),
+            (fin.ops_sources, "known_ids"), (fin.ops_simple_route, "run"))
+
+
+@contextlib.contextmanager
+def process_restored():
+    """The environment and every replaced attribute are put back, so that no later test of the same worker sees them."""
+    before = [(obj, name, getattr(obj, name)) for obj, name in REPLACED]
+    env = dict(os.environ)
+    try:
+        yield
+    finally:
+        for obj, name, value in before:
+            setattr(obj, name, value)
+        for name in set(os.environ) - set(env):
+            del os.environ[name]
+        os.environ.update(env)
+
+
+@pytest.fixture(autouse=True)
+def nothing_left_behind():
+    with process_restored():
+        yield
 
 
 @pytest.fixture
@@ -144,10 +172,6 @@ def test_the_stand_in_is_one_question_line():
 def one_attempt(tmp_path, monkeypatch, arm, case):
     """One run of one arm in this process; returns (attempt's result, the prompts)."""
     case = dict(case, _file=write(tmp_path, [case], "c.jsonl"), _group="new")
-    for name in ("model_call",):
-        monkeypatch.setattr(fin.simple, name, fin.simple.model_call)
-    monkeypatch.setattr(fin.lab, "run_skill", fin.lab.run_skill)
-    monkeypatch.setattr(fin.lab, "credential_missing", fin.lab.credential_missing)
     fin.install_stub(case, arm)
     stubbed, prompts = fin.lab.run_skill, []
 
@@ -155,7 +179,7 @@ def one_attempt(tmp_path, monkeypatch, arm, case):
         prompts.append(prompt)
         return stubbed(skill, prompt, *args, **kwargs)
 
-    monkeypatch.setattr(fin.lab, "run_skill", recording)
+    fin.lab.run_skill = recording       # put back by nothing_left_behind, not by monkeypatch, which would restore the stub
     return fin.attempt((arm, "new", case["id"], 1, False), case, str(tmp_path / f"run-{arm}"), str(tmp_path)), prompts
 
 
@@ -203,9 +227,24 @@ def test_a_tag_of_the_projects_own_language_asks_for_nothing():
     assert not fin.right(new_case(0, "answered", accept=["ask"]), "ask", "ask", [], None)
 
 
+STUB_DIR = PILOT / "fixtures" / "final-stub"
+
+
+def test_a_stubbed_run_in_this_process_leaves_nothing_behind(tmp_path, offline):
+    """A stubbed --cancel installs its stubs in the process that runs it: here, the pytest worker."""
+    before = [getattr(obj, name) for obj, name in REPLACED]
+    env = dict(os.environ)
+    with process_restored():
+        assert fin.main(["--cancel", "--stub", "--out", str(tmp_path / "out"), "--cases", str(STUB_DIR / "new.jsonl"),
+                         "--old", str(STUB_DIR / "old.jsonl")]) == 0
+        assert fin.lab.run_skill is not before[0]                    # there was something to put back
+    assert all(getattr(obj, name) is value for (obj, name), value in zip(REPLACED, before))
+    assert dict(os.environ) == env
+
+
 # --- the whole stub run -----------------------------------------------------------------------------------------------
 
-STUB = PILOT / "fixtures" / "final-stub"       # 12 made-up cases, at least one of each kind, and 2 made-up old ones
+STUB = STUB_DIR       # 12 made-up cases, at least one of each kind, and 2 made-up old ones
 
 
 def test_stub_run_of_twelve_cases_cancel_resume_and_report(tmp_path, offline, capsys):
