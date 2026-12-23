@@ -130,27 +130,78 @@ def understand(line, now, how="command", languages=None, trust=False, confirm=Fa
     says (the answer to "which day next week?" is always shown with the day it resolved to)."""
     tables = _tables(languages)
     text = line if isinstance(line, str) else ""
-    if nt.recurring(text, tables):
-        return {"ask": _draft("recurring", how, text, "")}
-    flagged, typos = nt.doubts(text, tables)
-    for start, end, meant in sorted(typos, reverse=True):          # a day word with a typo is read as the word it is one letter from; with two such words it stays in the words
-        if meant:
-            text = text[:start] + meant + text[end:]
-    norm, origin = nt.normalise(text)
-    week = _week(norm, tables)
-    if week:          # "next week at 10", "tuesday next week": the week is named; with no day of it the day is asked, with one it is the day of THAT week, shown and confirmed
-        line2 = " ".join((text[:origin[week[0]]] + " " + text[origin[week[1] - 1] + 1:]).split())
-        found2 = nt.find(line2, tables)
-        if not any(h["kind"] in ("date", "slash") for h in found2["hits"]):
-            parsed = nt.parse(line2, now, tables)
+    dated_line = None          # the line left by the first week taken out that has a weekday beside it: the day is the one of THAT week
+    weeks = None
+    while True:          # one turn for each phrase that names a week: it is taken out and the line that is left is read again
+        if nt.recurring(text, tables):
+            return {"ask": _draft("recurring", how, text, "")}
+        flagged, typos = nt.doubts(text, tables)
+        for start, end, meant in sorted(typos, reverse=True):          # a day word with a typo is read as the word it is one letter from; with two such words it stays in the words
+            if meant:
+                text = text[:start] + meant + text[end:]
+        norm, origin = nt.normalise(text)
+        week = _week(norm, tables)
+        if not week:
+            break
+        # "next week at 10", "tuesday next week": the week is named; with no day of it the day is asked, with one it is the day of THAT week, shown and confirmed
+        start, end = origin[week[0]], origin[week[1] - 1] + 1
+        weeks = weeks or _Weeks(tables)
+        many = weeks.taken(text, start, end, any(meant for _s, _e, meant in typos))
+        if many is not None:
+            text = many
+            continue
+        text = " ".join((text[:start] + " " + text[end:]).split())
+        days = [h for h in nt.find(text, tables)["hits"] if h["kind"] in ("date", "slash")]
+        if not days:
+            parsed = nt.parse(text, now, tables)
             cuts = list(parsed["spans"]) if parsed else []
-            return {"ask": _draft("weekday", how, line2, _tidy(nt.without(line2, cuts), tables))}
-        inner = understand(line2, now, how, tables, trust=True)
-        shape = inner["ask"] if "ask" in inner else {**inner, "readings": [inner["reading"]], "how": how, "line": line2, "doubt": False, "day": None, "need": "ready"}
-        if shape["need"] in ("confirm", "kind", "text", "ready") and shape["readings"] and any(h["kind"] == "date" and h["spec"]["k"] == "wd" for h in found2["hits"]):
-            reading = _next_week(shape["readings"][0], now) if shape["readings"][0].get("date") else shape["readings"][0]
-            return _next(_draft("ready", how, line2, shape["text"], readings=[reading], doubt=True), reading)
-        return inner
+            return {"ask": _draft("weekday", how, text, _tidy(nt.without(text, cuts), tables))}
+        if dated_line is None and any(h["kind"] == "date" and h["spec"]["k"] == "wd" for h in days):
+            dated_line = text
+        trust, confirm = True, False
+    read = _understood(text, now, how, tables, trust, confirm, flagged)
+    if dated_line is None or read["ask"]["need"] not in ("confirm", "kind", "text", "ready") or not read["ask"]["readings"]:
+        return read
+    reading = read["ask"]["readings"][0]
+    reading = _next_week(reading, now) if reading.get("date") else reading
+    return _next(_draft("ready", how, dated_line, read["ask"]["text"], readings=[reading], doubt=True), reading)
+
+
+class _Weeks:
+    """The phrases that name a week as `understand` takes them out, one a turn, so that a line that says the same words again and again ("next week next week ...", "next week friday next week friday
+    ...") is not read whole once for each. What a turn asks of the line looks at a few words around a place, or at whether something stands anywhere in it. So once `same` turns in a row took out the
+    same phrase with the same words after it, and changed nothing else, the turns that follow say what those said until the last `same` copies: their phrases are taken out together."""
+
+    def __init__(self, tables: list):
+        longest = max(len(p.split()) for t in tables for p in nt._flat({k: v for k, v in t.items() if k not in ("tag", "requests")}))
+        self.same = 2 * longest + 4          # copies on each side, each a word or more: a check reads at most two phrases of the tables side by side and a few words beside them
+        self.start()
+
+    def start(self):
+        self.rest = self.unit = None          # the line from the last phrase on, as it was before the phrase was taken out; the words from that phrase to the one after it
+        self.size = self.turns = 0          # the length of that phrase; the turns in a row with this unit
+
+    def taken(self, text: str, start: int, end: int, changed: bool):
+        """The line with the middle copies' phrases taken out, or None when the phrase at `start` to `end` is to be taken out alone. `changed`: this turn corrected a word."""
+        rest, unit = text[start:], None
+        if self.rest is not None and not changed and len(rest) <= len(self.rest) - self.size and self.rest.endswith(rest):
+            unit = self.rest[:len(self.rest) - len(rest)]
+        self.turns = self.turns + 1 if unit is not None and unit == self.unit else 0
+        self.rest, self.unit, self.size = rest, unit, end - start
+        if self.turns < self.same:
+            return None
+        copies = 0
+        while rest.startswith(unit, copies * len(unit)):
+            copies += 1
+        middle = copies - self.same
+        if middle <= 0:
+            return None
+        self.start()
+        return " ".join((text[:start] + (" " + unit[end - start:]) * middle + rest[middle * len(unit):]).split())
+
+
+def _understood(text, now, how, tables, trust, confirm, flagged) -> dict:
+    """What `understand` answers for a line that names no week. `flagged`: whether `doubts` found a word near the time that may not be understood."""
     found = nt.find(text, tables)
     parsed = nt.parse(text, now, tables)
     cuts = list(parsed["spans"]) if parsed else []
