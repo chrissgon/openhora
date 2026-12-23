@@ -39,7 +39,9 @@ Evidence. The eval runner writes one file per test event, skills/<name>/evals/ev
 (the reliability model, section 1): a first line that describes the event and one line per run. Both have
 closed keys: `evidence` below validates every file, and an unknown key or a value outside its form is an
 error. A committed evidence file is written by tooling and never edited. The old records, result.json, were
-removed on 2026-10-15 (see the top of this file), and nothing reads one that is added back.
+removed on 2026-10-15 (see the top of this file), and nothing reads one that is added back. A lab file may instead hold the one
+line of a dropped test ("record": "dropped", evals/evidence_lines.py): no figure reads it, and `status` says it on stderr,
+one line per record (the repository's and the person's local files; with --skill-dir, the imported skill's).
 
   The event line: {"record": "test", "skill", "test", "kind": "full"|"partial"|"quick", "version", "content_sha256",
    "date", "models": {tier: model id} or [model id, ...], "adapters": {tier: adapter} or {model id: adapter},
@@ -1277,6 +1279,27 @@ def events_of(paths):
             continue  # a lab or local file never carries a source marker: community evidence is read by community_pool alone
         found.append((event, [line for _, line in runs if all(k in line for k in RUN_REQUIRED)]))
     return found
+
+
+def is_dropped_record(path):
+    """Whether a lab file holds the record of a dropped test in place of an event; False for one that is no longer there."""
+    line = read_evidence_file(path)[0]
+    return isinstance(line, dict) and line.get("record") == "dropped"
+
+
+def dropped_notes(name, paths):
+    """One line of text for each record of a dropped test ("record": "dropped", evidence_lines) among the lab files at
+    `paths`, of the skill `name`. For printing only (`status` writes them to stderr): no figure reads a record, and the
+    numbers said are numbers of runs, never a score. A file that is not a valid record is left to `evidence`."""
+    notes = []
+    for path in paths:
+        line, rest, problems = read_evidence_file(path)
+        if (not isinstance(line, dict) or line.get("record") != "dropped" or rest or problems
+                or EVIDENCE_LINES.dropped_line_problems(line)):
+            continue
+        notes.append(f"DROPPED TEST {name}: {line['kind']} test {line['test']} of version {line['version']}, closed "
+                     f"{line['date']}: the skill folder changed ({line['scored_runs']} of {line['planned_runs']} runs scored)")
+    return notes
 
 
 def skill_evidence(skill_dir):
@@ -2967,7 +2990,8 @@ def field_view(root, skill_dir, cfg, authors, lab_events, version):
         return {"computed": True, "models": {}, "signal": 0, "on": False}
     if authors is None or version is None:
         return {"computed": False, "models": {}, "signal": 0, "on": False}
-    owners = {who for path, who in authors.items() if os.path.basename(path).startswith("lab-")}
+    owners = {who for path, who in authors.items()  # the record of a dropped test is no lab evidence: it makes nobody an owner
+              if os.path.basename(path).startswith("lab-") and not is_dropped_record(os.path.join(root, path))}
     by_contributor = {}
     for path in files:
         if field_file_problems(path, root):
@@ -3918,10 +3942,18 @@ def main(argv, root=None):
     if cmd == "status":
         if "skill-dir" in opts:
             try:
-                print(json.dumps(imported_status(root, opts["skill-dir"], load_gate(root), local_evidence_base()), indent=2))
+                found = imported_status(root, opts["skill-dir"], load_gate(root), local_evidence_base())
             except ValueError as e:
                 die(str(e), 2)
+            print(json.dumps(found, indent=2))
+            kept = local_evidence_files(imported_evidence_name(found["skill"]), local_evidence_base())
+            for note in dropped_notes(found["skill"], kept):
+                print(note, file=sys.stderr)
             return 0
+        for name in [skill] if skill else skill_names(root):
+            for note in dropped_notes(name, evidence_files(os.path.join(root, "skills", name))
+                                      + local_evidence_files(name, local_evidence_base())):
+                print(note, file=sys.stderr)
         out = all_status(root, skill, local_evidence_base())
         module = None if skill else _interpreter_status()
         if module is not None:  # the interpreter's own section, after the skills (it never moves a skill's band)

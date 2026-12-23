@@ -1,0 +1,7 @@
+{
+  "package": "sources-refused",
+  "table": {
+    "EV_STORE_LOCKED": "Não consegui ler {name} agora, então não sei se o evento está lá. Tente de novo em alguns minutos. Se continuar, confira se o acesso às suas contas está liberado."
+  },
+  "same_as_english": []
+}
