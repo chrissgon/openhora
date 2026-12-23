@@ -332,7 +332,7 @@ console.log(JSON.stringify({
   tomb: [eq(decorPiece("tombstone", null, null, 0), O.tombstone("rounded")), eq(decorPiece("tombstone", null, null, 1), O.tombstone("cross"))], bank: eq(decorPiece("snowBank", null, null, 1), O.snowBank()),
   sizes: [bench(), cafeTable(0), STREET.umbrella(), bush(), rock()].map((b) => [b.w, b.h]), pure: eq(bench(), bench()) && eq(cafeTable(1), cafeTable(1)) && !eq(cafeTable(0), cafeTable(1)),
   rows: rows.filter((r) => !r.slice(1).every(Boolean)).map((r) => r[0]),
-  on: { parasol: SIZES.parasol.on, table: SIZES.table.on, tree: SIZES.tree.on, bonfire: SIZES.bonfire.on, towel: SIZES.towel.on, patioLine: SIZES.patioLine.on, rock: SIZES.rock.rim, bush: SIZES.bush.rim, lamp: SIZES.lamp.on || null },
+  on: { parasol: SIZES.parasol.on, table: SIZES.table.on, bench: SIZES.bench.on, planter: SIZES.planter.on, tree: SIZES.tree.on, bonfire: SIZES.bonfire.on, towel: SIZES.towel.on, patioLine: SIZES.patioLine.on, rock: SIZES.rock.rim, bush: SIZES.bush.rim, lamp: SIZES.lamp.on || null },
   feet: { lamp: [SIZES.lamp.ax, SIZES.lamp.ay], tree: [SIZES.tree.ax, SIZES.tree.ay], bench: [SIZES.bench.ax, SIZES.bench.ay], parasol: [SIZES.parasol.ax, SIZES.parasol.ay], table: [SIZES.table.ax, SIZES.table.ay], bush: [SIZES.bush.ax, SIZES.bush.ay], halloween: [SIZES["lamp:halloween"].ax, SIZES["lamp:halloween"].ay] },
   bw: { lamp: SIZES.lamp.bw, tree: SIZES.tree.bw, pine: SIZES.pine.bw, hedge: SIZES.hedge.bw, parasol: SIZES.parasol.bw, sign: SIZES.sign.bw, lantern: SIZES.lantern.bw },
   gone: ["SMALL"].map((n) => n in SZ),
@@ -342,7 +342,7 @@ console.log(JSON.stringify({
     assert out["bench"] and out["table"] == [True] * 3 and out["parasol"] is True and out["bushRock"] == [True, True, True, True] and out["tomb"] == [True, True] and out["bank"]
     assert out["sizes"] == [[26, 14], [32, 34], [32, 38], [22, 16], [16, 12]] and out["pure"], "props.js draws Habblaud's sizes, the same picture for the same seed and three palettes"
     assert out["rows"] == [], "every row has a base no wider than its box and well-formed on and rim"
-    assert out["on"] == {"parasol": ["patio"], "table": ["deck"], "tree": ["treebed"], "bonfire": ["patio"], "towel": ["patio"], "patioLine": ["patio"], "rock": True, "bush": True, "lamp": None}
+    assert out["on"] == {"parasol": ["patio"], "table": ["deck", "patio"], "bench": ["patio"], "planter": ["patio"], "tree": ["treebed"], "bonfire": ["patio"], "towel": ["patio"], "patioLine": ["patio"], "rock": True, "bush": True, "lamp": None}
     assert out["feet"] == {"lamp": [5, 34], "tree": [18, 45], "bench": [13, 12], "parasol": [16, 33], "table": [16, 29], "bush": [11, 14], "halloween": [10, 33]}
     assert out["bw"] == {"lamp": 6, "tree": 12, "pine": 10, "hedge": 34, "parasol": 20, "sign": 12, "lantern": 12}
     assert out["gone"] == [False], "the 1/16 rule is gone with the level"
@@ -370,11 +370,17 @@ for (const [n, [tx, ty]] of [["street", [1, 1]], ["plaza", tl(plaza)], ["garden"
   out[n] = [tx, ty, fnv(tile)];
   out[n + "Props"] = [tile.w, tile.h, (() => { let a = 0; for (let y = 0; y < tile.h; y += 4) for (let x = 0; x < tile.w; x += 4) if (tile.alpha(x, y) > 0) a++; return a > 0.5 * (tile.w / 4) * (tile.h / 4); })()];
 }
+// CL2c: the furnished patio east of the first building, and the white of a cafe table's top among its pixels
+const patio = paintGroundTile({ tx: 4, ty: -3, slice: plan, dress: null });
+out.patio = [4, -3, fnv(patio)];
+let white = 0;
+for (let y = 0; y < patio.h; y++) for (let x = 0; x < patio.w; x++) if (px(patio, x, y).slice(0, 3).join() === "244,246,248") white++;
+out.patioProps = [patio.w, patio.h, white > 0];
 console.log(JSON.stringify(out));
 """)
     props = {k: out.pop(k) for k in [k for k in out if k.endswith("Props")]}
     assert out == {"f3": 892276810, "f5": 298975404, "f8": 2006672262, "f13": 145727779, "street": [1, 1, 118779121], "plaza": [2, 0, 371100976],
-                   "garden": [0, -3, 1770332484], "built": [3, -3, 3080885584]}
+                   "garden": [0, -3, 1770332484], "built": [3, -3, 3080885584], "patio": [4, -3, 1250007754]}
     assert all(v[0] > 0 and v[1] > 0 and v[2] is True for v in props.values()), "each golden has a tile of the tile's size that is mostly painted"
 
 

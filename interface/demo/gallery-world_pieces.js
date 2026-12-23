@@ -689,11 +689,11 @@ function planOf(n, cols) {
 }
 
 /** The ground of a rect of a plan at 1:1, put together from its tiles, as the world paints it. */
-function groundRect(plan, rect) {
-  return once(`ground|${plan.key}|${rect.x}|${rect.y}|${rect.w}|${rect.h}`, () => {
+function groundRect(plan, rect, dress = null) {
+  return once(`ground|${plan.key}|${rect.x}|${rect.y}|${rect.w}|${rect.h}|${dress}`, () => {
     const out = new PixelBuf(rect.w, rect.h);
     for (let ty = Math.floor(rect.y / TILE_PX); ty <= Math.floor((rect.y + rect.h - 1) / TILE_PX); ty++) {
-      for (let tx = Math.floor(rect.x / TILE_PX); tx <= Math.floor((rect.x + rect.w - 1) / TILE_PX); tx++) out.draw(paintGroundTile({ tx, ty, slice: plan, dress: null }), tx * TILE_PX - rect.x, ty * TILE_PX - rect.y);
+      for (let tx = Math.floor(rect.x / TILE_PX); tx <= Math.floor((rect.x + rect.w - 1) / TILE_PX); tx++) out.draw(paintGroundTile({ tx, ty, slice: plan, dress }), tx * TILE_PX - rect.x, ty * TILE_PX - rect.y);
     }
     return out;
   });
@@ -782,6 +782,16 @@ function pondRow(col) {
   col.append(cell("ub-32/ponds", "The lakes (CITY-LOOK 3.5): 12 of the 25 shapes, captioned by their signature, each with its walk, reeds and rocks at 1:1, and one large lake with its island", h("div", { class: "wb-gal-pics-col" }, pics(...small), pics(...large))));
 }
 
+/** The deck of the first project's patio with 60 px around it, in the plain dress and each dress of the calendar. */
+function patioRow(col) {
+  const plan = cityPlan([{ id: "northwind-site", cols: 5 }]);
+  const f = plan.buildings[0];
+  const east = partsOf(plan, f.b).lots.find((l) => l.kind === "garden" && l.side === 1);
+  const rect = { x: east.x - 60, y: f.y + f.h - 172 - 60, w: 260 + 120, h: 170 + 120 };
+  const figs = [null, ...Object.keys(CITY_DRESSES)].map((id) => pic(groundRect(plan, rect, id), 1, `the patio · ${id || "plain"} · 1:1`));
+  col.append(cell("ub-32/patio", "A project's patio (CITY-LOOK CL2c) with 60 px around it, at 1:1, in the plain dress and in each of the eight dresses of the calendar: a flower border at the back, two pairs of cafe tables, a bench beside each umbrella and a planter border open in the middle. June adds the bonfire and the flag line, summer the towel", pics(...figs)));
+}
+
 function chains(col) {
   const strip = (label, buf) => pics(...mipChain(buf).map(({ m, buf: b }) => pic(b, m === 1 ? 1 : 2, `${label} · ${m === 1 ? "1" : `1/${1 / m}`} · ${b.w} by ${b.h}${m === 1 ? "" : ", shown at 2x"}`)));
   col.append(cell("ub-32/mip-chain", "The mip chain (1, 1/2, 1/4, 1/8, 1/16: each a 2 by 2 average of the one before, premultiplied by the alpha): a round tree, a pine and a 3-column facade", h("div", { class: "wb-gal-pics-col" },
@@ -819,6 +829,7 @@ export const CITY_WORLD_ART_BLOCK = {
     parkRow(col);
     gardenRow(col);
     pondRow(col);
+    patioRow(col);
     chains(col);
     dresses(col);
   },
