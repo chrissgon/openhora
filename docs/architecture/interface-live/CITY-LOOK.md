@@ -1,6 +1,6 @@
 # Amendments as built (read these first; they override the text below)
 
-The spec below is r3, as it was accepted as the build spec (W2-62). Five packages are merged into `feat/interface-live` since: CL1, CL3, CL-P1 (with its ground-stacking fix) and CL2a. What follows says where the code differs from r3. The sections after this one are unchanged r3 text, except for three mechanical edits: absolute paths of the supervisor's machine were made repository-relative or removed, the private docs repository is named by role, and one accented word was written without its accent.
+The spec below is r3, as it was accepted as the build spec (W2-62). Six packages are merged into `feat/interface-live` since: CL1, CL3, CL-P1 (with its ground-stacking fix), CL2a and CL2b. What follows says where the code differs from r3. The sections after this one are unchanged r3 text, except for three mechanical edits: absolute paths of the supervisor's machine were made repository-relative or removed, the private docs repository is named by role, and one accented word was written without its accent.
 
 **Material that does not travel.** The spec cites files that lived only on the supervisor's machine (`integ/...`, `scratchpad/...`: the review files, `perf-ZOOM.md`, the profiler's tools, the count models). They are not in the repository. What a cloud session needs from them is in this folder: `HANDOFF.md` (what remains and how), `DECISIONS.md` (every ruling) and section 7.2 and 11 of the spec (the targets and the tests). The profiler's driver itself is in `scripts/paint_measure/` (shipped by CL-P1). Where the spec says "copy the tools into the branch first", they are already there. Where a count model or a probe is cited and absent, rewrite it as a test or a check.
 
@@ -41,9 +41,73 @@ The spec below is r3, as it was accepted as the build spec (W2-62). Five package
 - Interim misses accepted on the integration branch only: 72 MB memory and 146 jobs at the 1/16 fit, against targets of 40 MB and 60 jobs (W2-67). The targets stay as written. CL4 lands right after CL2a and re-measures both at its new lowest level (1/2, desk) before anything leaves `feat/interface-live`.
 - Between CL2a and CL4 the larger city is seen through the old camera (spec 15, stated interim). Do not show the page as the look until CL2b.
 
-## E. What is still as written
+## E. CL2b is merged (parks, gardens, the square and ponds)
 
-CL2b, CL4, CL-P2, CL5 and CW6 are built as r3 says, with the two-argument `buildingBox` and `yardRows`. W2-62 allows CL4 to run beside CL2b when their files are disjoint.
+Built as r3 says, with these differences (W2-69 to W2-82). Where a number below and the spec differ, this number is the built one. "Local y" is from the block's north edge.
+
+| Subject | As built |
+|---|---|
+| Perimeter rows | feet at local y 96 and 544 (not 540) |
+| Park templates | five (`promenade`, `lake`, `garden`, `grove`, `meadow`), as data in `js/office/city/templates.js`, denser than the spec's lists (table below) |
+| Lake sizes | half sizes of the lake's real box: large rx 330 to 409, ry 100 to 113; medium 150 to 189 by 80 to 93; small 96 to 119 by 52 to 59 |
+| Lake shapes | 5 outlines x 5 places for a cove, signature `mod(x + 5y, 25)`: the closest pair differs in 8 % of its area |
+| Walk and verge | the walk follows the shore: a verge of 30, then a walk of 24. `walk` paints over `paths` |
+| Garden choice | `mod(side + 2bx + 3by + 2, 4)` |
+| Mouths | on multiples of 96; a garden's axis snaps to that grid; a park is mirrored by `lot.seed & 64`. The west and east lamps and the street benches have alternative slots |
+| Hedges and beds | hedges in centred runs per span, 8 px clear of a mouth and of the lot's ends; a flower bed in every fifth slot |
+| Decks | 8 cafe tables (`table`), no `parasol` |
+| East garden beside the patio | under 640 px wide, `PATIO_LAWN` over the whole width; from 640, hedges and tree rows across the patio's 290 px, then a garden template on the rest when it is at least 640, else `SIDE_LAWN` |
+| Crossings | one `paths` feature (all rims, then all floors); round plazas at crossings (`rounds`) |
+| Pond rim | exact ellipse keep-outs (`parts`, `cut`, `margin`) in place of `water` rects |
+| Painter | `surface.js` has the `blob` (row spans) and `dots` (a hash per cell) ops; `plaza.js` has `pavingOps`, which the wings use |
+| The square | the wings are lawn parterres in the plaza's paving (10 tree beds, 8 benches, 6 lamps, 4 planters); the plaza gains 8 tree beds and 4 benches |
+| Exports | `lakeKeepouts` from `compose.js` (the tests build a lake's keep-outs with it); `CLUSTER` and `copseLattice` in `templates.js` |
+| Island | the lake park's two paths that meet at the lake stop short of its middle, under the water: through the middle their keep-outs refused the island's pine, bush and rock. The painted ground is the same pixel for pixel |
+| Cache | `COMPOSE_VERSION` 2; `MEMO_BYTES` stays 2 MB |
+
+### Densities (these replace the spec's table; tested)
+
+| Place | Lowest measured over all plans and dresses tried | Asserted |
+|---|---|---|
+| park, any template | 177 trees (`garden`) | at least 150 |
+| garden with W >= 640, patio or not | 25 | at least 20 |
+| `SIDE_LAWN` and `PATIO_LAWN` | 11 (W 256) | at least 8 |
+| `STRIP` (W 128) | 4 | at least 2 |
+| wing | 18 | at least 16 |
+| north and south sidewalk of a block (trees and lamps) | 33 of 36 slots | at least 1 per 128 px, door and mouths aside |
+| largest bare disc in a park, sidewalk included | 114 px (`meadow`) | at most 130 px |
+
+### Costs as measured
+
+One 4-core container shared with other sessions, load 5 to 7; base and CL2b run back to back, twice. A range is the spread over blocks and runs.
+
+| Item | Before CL2b | With CL2b |
+|---|---|---|
+| compose one park block | 0.3 to 1.1 ms | 1.2 to 3.1 ms, one reading 6.0 ms |
+| items in a park, streets included | 376 to 385 | 515 to 736 |
+| a block's JSON | 20 to 26 kB | 35 to 49 kB (the square 21) |
+| ground tile 512 square, plain | 18 to 40 ms | 18 to 52 ms (the square the high end) |
+| ground tile 512 square, Christmas | 37 to 48 ms | 42 to 60 ms, one reading 66.6 ms (the square) |
+| low tile 2048 square at 1/4, plain | 11 to 55 ms | 16 to 43 ms |
+| the 6-project city (56 blocks) | 1,409 kB | 2,236 kB |
+
+The block measured first in each run read 2.0 to 6.0 ms against the 5 ms limit for composing (the prototype up to 7.1 ms in the same session): taken as warm-up and load, with no quiet machine to confirm it.
+
+A light tile over the densest block (20 projects, night, lamp halos only, software rendering, load 4.2 to 5.3, medians of 5 fresh pages):
+
+| Mip | Halos, before and with CL2b | Draw with read-back | `lamps()` cold | `lamps()` warm |
+|---|---|---|---|---|
+| 1 | 78, 119 | 0.5 to 0.7 ms | 21 to 33 ms | 0.1 ms |
+| 1/2 | 284, 390 | 1.0 to 1.5 ms | 59 to 108 ms | 0.2 to 0.1 ms |
+| 1/4 | 1030, 1454 | 3.3 to 4.7 ms | 89 to 197 ms | 0.1 to 0.3 ms |
+
+The draw is inside the 6 to 8 ms budget. A first `lamps()` call composes every block under the tile on the main thread and is over it, before CL2b and more with it; CW6 measures it in the live page.
+
+The interim lines of D are closed: the plain lawns and the garden edge hedges are gone, and the two gardens of every block differ.
+
+## F. What is still as written
+
+CL4, CL-P2, CL5 and CW6 are built as r3 says, with the two-argument `buildingBox` and `yardRows`.
 
 ---
 
