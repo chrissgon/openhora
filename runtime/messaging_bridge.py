@@ -2004,7 +2004,7 @@ class Bridge(shell_kit.Jobs):
                     self.reply(chat, f"error: {e}", project, guard=True)
                 elif entry is not None:       # a kept line met the busy router again: it waits on, with its place and its time
                     if not self.keep(project, chat, text, entry=entry, retry=True):
-                        self.tell_stopped(chat, project)       # the bridge is stopping
+                        self.reply(chat, self.t("QUEUE_STOPPED", project=project), project)       # the bridge is stopping; not `tell_stopped`: the request may be recorded already
                 elif plan_ok is not None or not queueable(text) or not self.keep(project, chat, text, retry=True):      # a confirmed plan is never kept as a line: its OK was spent
                     self.reply(chat, self.t("RUN_BUSY", project=project), project)
                 else:
