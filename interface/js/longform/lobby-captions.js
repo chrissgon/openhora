@@ -6,13 +6,13 @@
 // URL. Every control is drawn only when the page may (js/permissions.js) and asks again when clicked. It lives with the Lobby's modules because a write may not be sent
 // from the Building itself (test_interface_files.py); the Building only places it. Text from the service goes in as text.
 
-import { LOST, GONE, begin, follow, keyOf as stepKey, running, kept, keep } from "./steps-running.js";
+import { LOST, NOT_ANSWERED, GONE, begin, follow, keyOf as stepKey, running, kept, keep } from "./steps-running.js";
 import { h } from "../dom.js";
 import { failureText } from "../cards/plan-rows.js";
 import { can as pageMay } from "../permissions.js";
 import { hostOf, onLoopback, LAN_MEDIA } from "../cards/deliver.js";
 import {
-  selection, grow, shrink, sameSegment, editOf, retakeEdit, anchorEdit, clearAnchor, overlayEdit, removeAnimation, removeEffect, effectLine, addAnimation, gradeEdit, clearGradeEdit, gradeSpanEdit, removeGradeEdit, slotGradeEdit, looksView,
+  selection, grow, shrink, sameSegment, editOf, retakeEdit, anchorEdit, clearAnchor, overlayEdit, removeAnimation, removeEffect, effectLine, removeTransition, transitionLine, addAnimation, gradeEdit, clearGradeEdit, gradeSpanEdit, removeGradeEdit, slotGradeEdit, looksView,
   fieldsOf, paramsOf, WHY_TEXT, canEdit, RETAKE_REASONS, retakeState, wordsText,
   audioBedEdit, audioEventEdit, DRAFT_LABEL, DRAFT_LAN, DRAFT_AGAIN_LINE, DRAFT_STALE_LINE, blobSha256, draftLine, audioSfxRemoveEdit, soundView, importLine, soundCandidateLine, soundWarnings, soundRefusals,
   slotStockEdit, slotSearchEdit, slotAssetEdit, clearPickEdit, stockSlots, searchProblem, WANT_KINDS, candidateText, approvalSummary, scanView, explainView, explainPreviewView, directorView, layoutFieldsOf, addLayout, isWebCandidate, webLines, SCREEN_WORK_LINE,
@@ -287,7 +287,7 @@ export function createCaptionReview(env) {
     drawn[name] = (drawn[name] || 0) + 1;
     const key = options.key || `b:${name}#${drawn[name]}`;
     b.addEventListener("click", (event) => { focusKey = options.after || key; onClick(event); });
-    b.addEventListener("keydown", (event) => { if (event.repeat) event.preventDefault(); });      // the keyboard is moved after a press: a held key must not press what it lands on
+    b.addEventListener("keydown", (event) => { if (event.repeat && (event.key === "Enter" || event.key === " ")) event.preventDefault(); });      // the keyboard is moved after a press: a held key must not press what it lands on
     refs.set(key, b);
     return b;
   }
@@ -427,9 +427,15 @@ export function createCaptionReview(env) {
   async function ended(key, step) {
     const mine = generation;
     const signal = control ? control.signal : undefined;
-    const job = await follow(env.api, key, step, { signal, every: POLL_MS, firstWait: env.retryMs,
-      onLost: () => { if (mine === generation && notice !== LOST) { notice = LOST; draw(); } },
-      onBack: () => { if (mine === generation && notice === LOST) notice = ""; } });
+    let job;
+    try {
+      job = await follow(env.api, key, step, { signal, every: POLL_MS, firstWait: env.retryMs,
+        onLost: (line) => { if (mine === generation && notice !== line) { notice = line; draw(); } },
+        onBack: () => { if (mine === generation && (notice === LOST || notice === NOT_ANSWERED)) { notice = ""; draw(); } } });
+    } catch (e) {
+      if (e && e.status === 401) return new Promise(() => {});      // the page is asking for the sign-in again: the step stays kept and every control off
+      throw e;
+    }
     return job || { state: "failed", gone: true, error: { message: GONE } };
   }
 
@@ -492,6 +498,7 @@ export function createCaptionReview(env) {
     failure = "";
     notice = "";
     draw();
+    let gone = false;      // the service did not know the step: the review is then read again, as the sentence says
     let ok = false;
     try {
       const listed = await env.api.pending(project());
@@ -506,6 +513,7 @@ export function createCaptionReview(env) {
         const job = await runJob("video-run", () => env.api.videoRun(project(), task), ["run"]);
         if (mine !== generation) return;
         notice = resultText(job);
+        gone = Boolean(job.gone);
         ok = resultOk(job);
       }
     } catch (e) {
@@ -519,7 +527,8 @@ export function createCaptionReview(env) {
       close();
       return;
     }
-    draw();
+    if (gone) await read(true);
+    else draw();
   }
 
   /** "Render it": the word on this draft (read its hash, approve exactly it), then the question's answer and the run. Each step is a call of its own, and the service decides each. */
@@ -602,10 +611,12 @@ export function createCaptionReview(env) {
     failure = "";
     notice = "";
     draw();
+    let gone = false;      // the service did not know the step: the review is then read again, as the sentence says
     try {
       const job = await runJob("video-run", () => env.api.videoRun(project(), task), ["run"]);
       if (mine !== generation) return;
       notice = resultText(job);
+      gone = Boolean(job.gone);
     } catch (e) {
       if (mine !== generation) return;
       failure = failureText(e);
@@ -613,7 +624,8 @@ export function createCaptionReview(env) {
     busy = false;
     if (env.refresh) await env.refresh();
     if (mine !== generation) return;
-    draw();
+    if (gone) await read(true);
+    else draw();
   }
 
   // ---- the media set (V9b-3a) ------------------------------------------------------------------------------------------------------------
@@ -679,6 +691,7 @@ export function createCaptionReview(env) {
         result = await call();
         if (mine !== generation) return;
         await done(result, mine);
+        if (mine !== generation) return;      // closed while it was drawn: the close kept what there was, and this open is empty now
         remember();
       }
     } catch (e) {
@@ -857,13 +870,14 @@ export function createCaptionReview(env) {
     // a download voids the earlier approval and files, so none of them is shown while it runs; one that is refused may have voided nothing, so the set is then read again
     const stood = Boolean(mediaFetched || mediaApproval);
     const earlier = mediaFetched;
+    const mine = generation;      // taken before the call: what comes back late is this video's alone
     fetchAsked = false;
     mediaFetched = null;
     mediaApproval = null;
     ownInfo = {};
     for (const name of Object.keys(sheetUrls)) if (name === "sheet.png" || name.startsWith("asset-")) dropSheet(name);
     remember();
-    return mediaStep(() => env.api.videoMediaFetchPicks(project(), task), "video-media-fetch-picks", ["fetch"]).then(() => (stood && !mediaFetched ? standing(earlier) : null));
+    return mediaStep(() => env.api.videoMediaFetchPicks(project(), task), "video-media-fetch-picks", ["fetch"]).then(() => (mine === generation && stood && !mediaFetched ? standing(earlier) : null));
   }
 
   /** What the service still holds after a download that did not happen. When it holds nothing, nothing is shown and the refusal stays said. */
@@ -1382,14 +1396,16 @@ export function createCaptionReview(env) {
     } else {
       parts.push(h("p", { class: "wb-steps-note wb-cr-note", text: "No animation yet." }));
     }
-    const effects = Array.isArray(view.effects) ? view.effects : [];      // the director may propose them, and each is drawn in the video
+    // the director may propose effects and transitions, and each is drawn in the video
+    const effects = [...(Array.isArray(view.effects) ? view.effects : []).map((e) => ({ id: e.id, line: effectLine(e), edit: removeEffect(e.id) })),
+      ...(Array.isArray(view.transitions) ? view.transitions : []).map((t) => ({ id: t.id, line: transitionLine(t), edit: removeTransition(t.id) }))];
     if (effects.length) {
       const list = h("ul", { class: "wb-cr-list", "aria-label": "Effects" });
       for (const e of effects) {
-        const li = h("li", { class: "wb-cr-item" }, h("p", { class: "wb-cr-line", text: effectLine(e) }));
+        const li = h("li", { class: "wb-cr-item" }, h("p", { class: "wb-cr-line", text: e.line }));
         const made = director().items[e.id];
         if (made && made.why) li.append(h("p", { class: "wb-steps-note wb-cr-note wb-cr-director-why", text: made.why }));
-        if (editable()) li.append(h("div", { class: "wb-cr-actions" }, button("Remove", () => sendEdit(removeEffect(e.id)))));
+        if (editable()) li.append(h("div", { class: "wb-cr-actions" }, button("Remove", () => sendEdit(e.edit))));
         list.append(li);
       }
       parts.push(list);
@@ -1684,7 +1700,7 @@ export function createCaptionReview(env) {
   /** The pictures and the listen copy of what was kept, asked for again. */
   async function redraw(mine) {
     try {
-      if (mediaFound && mediaFound.sheet) await loadSheet(mediaFound.sheet, mine);
+      if (mediaFound && mediaFound.sheet && !mediaFetched) await loadSheet(mediaFound.sheet, mine);
       if (mediaFetched) await loadPictures(mine, mediaFetched);
       if (soundStep && soundStep.fetch.listen) await loadListen(mine, soundStep.fetch.listen);
     } catch (e) {

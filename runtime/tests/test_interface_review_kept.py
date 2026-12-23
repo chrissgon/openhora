@@ -140,7 +140,7 @@ def test_the_keyboard_keeps_its_place_and_what_appears_is_read_out(tmp_path):
 HELD_KEY = KIT + r"""
 const r = open();
 await r.review.open(1, "review"); await settle();
-const stopped = (repeat) => { let prevented = false; for (const fn of btn(r.el, "Search the web").listeners.keydown || []) fn({ repeat, preventDefault: () => { prevented = true; } }); return prevented; };
+const stopped = (repeat) => { let prevented = false; for (const fn of btn(r.el, "Search the web").listeners.keydown || []) fn({ key: "Enter", repeat, preventDefault: () => { prevented = true; } }); return prevented; };
 out.held = [stopped(false), stopped(true)];
 console.log(JSON.stringify(out));
 """

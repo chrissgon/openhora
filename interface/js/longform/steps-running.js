@@ -5,6 +5,8 @@
 
 /** Said while the service cannot be reached: the step goes on there, and the page asks again. */
 export const LOST = "The connection was lost. The step goes on; asking again.";
+/** Said when the service answers, but with a failure of its own. */
+export const NOT_ANSWERED = "The service failed to answer. The step goes on; asking again.";
 /** Said when the service no longer knows the step: how it ended is not known. */
 export const GONE = "This page cannot tell how that step ended. The review was read again.";
 /**
@@ -52,9 +54,10 @@ function pause(/** @type {number} */ ms, /** @type {AbortSignal | undefined} */ 
 
 /**
  * The ended job of the kept step, or null when the service does not know it (or answers with another step's). Only those two let go of the step: any other failure to
- * ask keeps it, calls `onLost` and asks again, slower each time. An abort (the dialog closed) stops the asking and keeps the step.
+ * ask keeps it, calls `onLost` with what to say and asks again, slower each time; the next good answer calls `onBack`. A lost sign-in (401) is thrown, the step kept:
+ * the page asks for the token again. An abort (the dialog closed) stops the asking and keeps the step.
  * @param {any} api @param {string} key @param {Step} step
- * @param {{signal?: AbortSignal, every?: number, onLost?: () => void, onBack?: () => void, firstWait?: number}} [options]
+ * @param {{signal?: AbortSignal, every?: number, onLost?: (line: string) => void, onBack?: () => void, firstWait?: number}} [options]
  */
 export async function follow(api, key, step, { signal, every, onLost, onBack, firstWait = FIRST_WAIT_MS } = {}) {
   if (step.job === undefined) step.job = (await step.start).job;
@@ -63,14 +66,15 @@ export async function follow(api, key, step, { signal, every, onLost, onBack, fi
     if (signal && signal.aborted) throw aborted();
     let job;
     try {
-      job = await api.pollJob(step.job, every, { signal });
+      job = await api.pollJob(step.job, every, { signal, onUpdate: () => { wait = firstWait; if (onBack) onBack(); } });
     } catch (/** @type {any} */ e) {
       if ((signal && signal.aborted) || (e && e.name === "AbortError")) throw aborted();
       if (e && e.status === 404) {
         free();
         return null;
       }
-      if (onLost) onLost();
+      if (e && e.status === 401) throw e;
+      if (onLost) onLost(e && e.status ? NOT_ANSWERED : LOST);
       await pause(wait, signal);
       continue;
     }

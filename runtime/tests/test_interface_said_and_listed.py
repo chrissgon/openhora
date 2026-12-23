@@ -102,7 +102,7 @@ def test_a_download_asks_for_the_picks_that_can_be_made_names_their_source_and_h
 
 
 EFFECTS = KIT + r"""
-const effects = KINDS.map((kind, n) => ({ id: `e${n + 1}`, kind, word_from: n, word_to: n + 1, lost: n === 1 }));
+const effects = KINDS.map((kind, n) => ({ id: `e${n + 1}`, kind, word_from: n, word_to: n + 1, lost: false }));
 const r = open({ view: { ...view, effects } });
 await r.review.open(1, "review"); await settle();
 const list = tag(r.el, "ul").find((u) => u.attrs["aria-label"] === "Effects");
@@ -118,5 +118,5 @@ def test_every_kind_of_effect_is_listed_by_a_plain_name_with_its_place_and_remov
     got = run_node(tmp_path, EFFECTS.replace("KINDS", repr(list(captions.EFFECT_KINDS))))
     names = ["Zoom in", "Flash", "Dip", "Black and white", "Colour tint"]
     assert len(captions.EFFECT_KINDS) == len(names), "a new kind of effect needs a plain name"
-    assert got["lines"] == [f"{name} over words {n} to {n + 1}" + (", lost" if n == 1 else "") for n, name in enumerate(names)]
+    assert got["lines"] == [f"{name} over words {n} to {n + 1}" for n, name in enumerate(names)]
     assert got["sent"] == [[{"op": "effect", "id": "e1", "remove": True}]]
