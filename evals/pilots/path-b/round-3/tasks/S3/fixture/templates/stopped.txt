@@ -1,0 +1,12 @@
+Subject: Your ship does not sail ($reference)
+
+Hello $name,
+
+we are sorry: the ship on $departure, $route, does not sail.
+
+You get back everything you have paid: $refund. You do not have to do anything. A bank can take up to $days working days for it.
+
+If you would rather travel on another day, call us or write to us. If you live on the island and have to go home tonight, talk to us at the counter: we will find a way.
+
+The Tarsk Line
+help@tarskline.example

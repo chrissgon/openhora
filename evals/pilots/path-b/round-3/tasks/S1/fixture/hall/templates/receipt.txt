@@ -1,0 +1,13 @@
+{hall}
+{address}
+----------------------------------------------
+Receipt {number}
+{name}
+{period}
+----------------------------------------------
+{lines}
+----------------------------------------------
+{total}
+
+Keep this receipt until the gear is back.
+Questions: {mail}

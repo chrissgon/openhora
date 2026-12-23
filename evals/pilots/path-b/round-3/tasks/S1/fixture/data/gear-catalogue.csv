@@ -1,0 +1,15 @@
+# Gear for rent. Kept by Wilma Achterberg (safety). Class: see docs/operations/gear-check.md.
+# day_fee_cents is the fee for one day before any reduction. pieces is what hangs on the wall, not what is retired.
+code;name;class;day_fee_cents;pieces;life_years
+shoes;Climbing shoes;small;500;64;3
+chalkbag;Chalk bag;small;200;30;5
+belay;Belay device with carabiner;small;300;40;8
+helmet;Helmet;small;300;24;8
+kids-shoes;Children's climbing shoes;small;300;36;3
+harness;Harness;medium;500;44;7
+draws;Set of 12 quickdraws;medium;900;10;8
+ferrata;Via ferrata set;medium;1200;8;5
+rope;Single rope 60 m;large;1200;12;4
+crashpad;Crash pad;large;1400;9;6
+kids-harness;Children's full body harness;child-safety;200;22;7
+kids-helmet;Children's helmet;child-safety;200;26;8

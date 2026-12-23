@@ -1,0 +1,26 @@
+Subject: Your trip on $departure ($reference)
+
+Hello $name,
+
+thank you, your seats are booked.
+
+  Booking number: $reference
+  $route
+  $departure
+  Ship: $ship
+  $who
+  Paid: $total
+
+Please bring the booking number with you, on paper or on your telephone. Boarding begins 20 minutes before the ship leaves.
+
+Your plans change?
+
+$terms
+
+Another ship suits you better? As long as a cancellation is free, we move your booking to another day or another time without a charge.
+
+Have a good crossing!
+
+The Tarsk Line
+Wendle Quay 1, Wendle
+help@tarskline.example

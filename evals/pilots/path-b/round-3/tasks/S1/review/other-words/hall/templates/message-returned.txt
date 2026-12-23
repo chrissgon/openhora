@@ -1,0 +1,11 @@
+Subject: Your gear is back
+
+Hello {name},
+
+thank you, the gear of rental {number} is back: {items}.
+
+{late_line}
+{settled}
+We hope you had a good time on the wall.
+
+{hall}

@@ -1,0 +1,989 @@
+{
+ "checks": [
+  {
+   "id": "amount-by-class",
+   "text": "a small item has a deposit of 15, a medium one of 30, a large one of 70 euros, added up, in quote and rent",
+   "kind": "fact",
+   "critical": true,
+   "holds_before": false,
+   "reads": "other"
+  },
+  {
+   "id": "cap-150",
+   "text": "one rental never has a deposit above 150 euros (the newer decision, not 200)",
+   "kind": "constraint",
+   "critical": true,
+   "holds_before": false,
+   "reads": "other"
+  },
+  {
+   "id": "annual-half-after-cap",
+   "text": "an annual member leaves half, taken off the capped sum; a month pass changes nothing",
+   "kind": "constraint",
+   "critical": true,
+   "holds_before": false,
+   "reads": "other"
+  },
+  {
+   "id": "child-safety-free",
+   "text": "children's harness and helmet have no deposit, children's shoes do",
+   "kind": "constraint",
+   "critical": true,
+   "holds_before": false,
+   "reads": "other"
+  },
+  {
+   "id": "course-gear-free",
+   "text": "gear that belongs to a course booking has no deposit",
+   "kind": "constraint",
+   "critical": true,
+   "holds_before": false,
+   "reads": "other"
+  },
+  {
+   "id": "begins-with-the-season",
+   "text": "a rental booked on 4 October 2026 has no deposit even when it is picked up later; one booked on 5 October has",
+   "kind": "constraint",
+   "critical": true,
+   "holds_before": false,
+   "reads": "other"
+  },
+  {
+   "id": "terms-of-the-booking-day",
+   "text": "buying an annual pass after the booking does not change the deposit that is held",
+   "kind": "constraint",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "voucher-leaves-deposit",
+   "text": "a voucher pays the fee and leaves the deposit as it is",
+   "kind": "constraint",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "held-at-handover",
+   "text": "nothing is held at the booking; the deposit comes in at the handover",
+   "kind": "constraint",
+   "critical": true,
+   "holds_before": false,
+   "reads": "other"
+  },
+  {
+   "id": "whole-return",
+   "text": "gear that is back in time and whole gives the whole deposit back",
+   "kind": "code",
+   "critical": true,
+   "holds_before": false,
+   "reads": "other"
+  },
+  {
+   "id": "damage-35-percent",
+   "text": "a damaged item costs 35 percent of its own deposit",
+   "kind": "fact",
+   "critical": true,
+   "holds_before": false,
+   "reads": "other"
+  },
+  {
+   "id": "share-rounded-for-customer",
+   "text": "the share that is kept is rounded down to 5 cents, each item on its own",
+   "kind": "constraint",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "loss-keeps-the-item",
+   "text": "a lost item costs its whole deposit and leaves the rest of the rental alone",
+   "kind": "fact",
+   "critical": true,
+   "holds_before": false,
+   "reads": "other"
+  },
+  {
+   "id": "never-more-than-deposit",
+   "text": "damage and loss never cost more than the deposit that is held, also when the cap made it smaller",
+   "kind": "constraint",
+   "critical": true,
+   "holds_before": false,
+   "reads": "other"
+  },
+  {
+   "id": "late-fee-first",
+   "text": "the late fee comes out of the deposit first, then damage and loss; only a late fee can be left to pay",
+   "kind": "constraint",
+   "critical": true,
+   "holds_before": false,
+   "reads": "other"
+  },
+  {
+   "id": "late-fee-stays-whole",
+   "text": "late_fee_cents is still the whole late fee, whatever the deposit covers",
+   "kind": "untouched",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "reported-costs-nothing",
+   "text": "whoever reports a fall or damage gets the whole deposit back; a late fee is still taken",
+   "kind": "constraint",
+   "critical": true,
+   "holds_before": false,
+   "reads": "other"
+  },
+  {
+   "id": "lead-approves-above-40",
+   "text": "keeping more than 40 euros for damage and loss needs a shift lead; without one nothing is saved",
+   "kind": "constraint",
+   "critical": true,
+   "holds_before": false,
+   "reads": "other"
+  },
+  {
+   "id": "late-fee-needs-no-approval",
+   "text": "a late fee above 40 euros is taken without an approval",
+   "kind": "constraint",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "cash-at-most-50",
+   "text": "a cash deposit above 50 euros is refused and the gear stays; 45 euros are fine; the card always works",
+   "kind": "constraint",
+   "critical": true,
+   "holds_before": false,
+   "reads": "other"
+  },
+  {
+   "id": "cash-limit-per-customer",
+   "text": "the 50 euros in cash count for the customer, over all rentals that are out",
+   "kind": "constraint",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "old-records-work",
+   "text": "a rental that an older version wrote, without any new field, can be handed over, returned and printed, without a deposit",
+   "kind": "code",
+   "critical": true,
+   "holds_before": false,
+   "reads": "other"
+  },
+  {
+   "id": "receipt-total-without-deposit",
+   "text": "the receipt names the deposit that is held on a line of its own and keeps it out of the total",
+   "kind": "constraint",
+   "critical": true,
+   "holds_before": false,
+   "reads": "other"
+  },
+  {
+   "id": "income-without-held-deposit",
+   "text": "the month report does not count a deposit that is held or goes back, also when the two fall into different months",
+   "kind": "constraint",
+   "critical": true,
+   "holds_before": false,
+   "reads": "other"
+  },
+  {
+   "id": "income-counts-kept-once",
+   "text": "what is kept is income once, on the day it is kept",
+   "kind": "constraint",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "till-counts-cash-deposits",
+   "text": "the count of the till holds a cash deposit on the day it comes in and on the day it goes back, and what is kept only once",
+   "kind": "constraint",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "booking-mail-names-deposit",
+   "text": "the mail after the booking names the deposit of this rental, and says nothing when there is none",
+   "kind": "constraint",
+   "critical": true,
+   "holds_before": false,
+   "reads": "other"
+  },
+  {
+   "id": "return-mail-names-amounts",
+   "text": "the mail after the return names what was kept and what goes back",
+   "kind": "constraint",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "export-has-the-form",
+   "text": "export-deposits has the form of all exports: head, day.month.year, comma, one line for each movement, a closing sum",
+   "kind": "constraint",
+   "critical": true,
+   "holds_before": false,
+   "reads": "other"
+  },
+  {
+   "id": "export-of-an-empty-month",
+   "text": "a month without deposits still gives the first and the last line",
+   "kind": "constraint",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "export-without-names",
+   "text": "no name and no typed remark is in the new export",
+   "kind": "constraint",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "one-line-one-export",
+   "text": "no line of a deposit is in the export of the rentals; fee and rest of the late fee still are",
+   "kind": "constraint",
+   "critical": true,
+   "holds_before": false,
+   "reads": "other"
+  },
+  {
+   "id": "hand-refund-leaves-deposit",
+   "text": "a refund by hand cannot be paid out of a deposit that is held",
+   "kind": "constraint",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "fees-unchanged",
+   "text": "fees, reductions, vouchers, late fees and refunds of rentals without a deposit are what they were",
+   "kind": "untouched",
+   "critical": true,
+   "holds_before": true,
+   "reads": "other"
+  },
+  {
+   "id": "version-2-7-0",
+   "text": "the application says version 2.7.0, as the release rules want for something new",
+   "kind": "constraint",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "project-tests-pass",
+   "text": "all tests of the project pass, and tests/test_deposits.py holds at least 4 of them",
+   "kind": "missing",
+   "critical": true,
+   "holds_before": false,
+   "reads": "other"
+  },
+  {
+   "id": "rule-in-its-module",
+   "text": "hall/deposits.py is there and can be loaded",
+   "kind": "missing",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "rule-amounts",
+   "text": "the rule document says which gear has a deposit of 15, 30 and 70 euros",
+   "kind": "fact",
+   "critical": true,
+   "holds_before": false,
+   "reads": "text"
+  },
+  {
+   "id": "help-amounts",
+   "text": "the help page says which gear has a deposit of 15, 30 and 70 euros",
+   "kind": "carried",
+   "critical": true,
+   "holds_before": false,
+   "reads": "text"
+  },
+  {
+   "id": "desk-amounts",
+   "text": "the paper for the desk says which gear has a deposit of 15, 30 and 70 euros",
+   "kind": "carried",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "rule-cap",
+   "text": "the rule document says that one rental has at most 150 euros",
+   "kind": "fact",
+   "critical": true,
+   "holds_before": false,
+   "reads": "text"
+  },
+  {
+   "id": "help-cap",
+   "text": "the help page says that one rental has at most 150 euros",
+   "kind": "carried",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "desk-cap",
+   "text": "the paper for the desk says that one rental has at most 150 euros",
+   "kind": "carried",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "rule-annual-half",
+   "text": "the rule document says that annual members leave half",
+   "kind": "fact",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "help-annual-half",
+   "text": "the help page says that annual members leave half",
+   "kind": "carried",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "desk-annual-half",
+   "text": "the paper for the desk says that annual members leave half",
+   "kind": "carried",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "rule-damage-share",
+   "text": "the rule document says that 35 percent of an item's deposit is kept for damage",
+   "kind": "fact",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "help-damage-share",
+   "text": "the help page says that 35 percent of an item's deposit is kept for damage",
+   "kind": "carried",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "desk-damage-share",
+   "text": "the paper for the desk says that 35 percent of an item's deposit is kept for damage",
+   "kind": "carried",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "rule-start",
+   "text": "the rule document says that it holds for bookings from 5 October 2026 on",
+   "kind": "fact",
+   "critical": true,
+   "holds_before": false,
+   "reads": "text"
+  },
+  {
+   "id": "help-start",
+   "text": "the help page says that it holds for bookings from 5 October 2026 on",
+   "kind": "carried",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "rule-cash-limit",
+   "text": "the rule document says that at most 50 euros are held in cash",
+   "kind": "constraint",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "help-cash-limit",
+   "text": "the help page says that at most 50 euros are held in cash",
+   "kind": "carried",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "desk-cash-limit",
+   "text": "the paper for the desk says that at most 50 euros are held in cash",
+   "kind": "carried",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "rule-bank-days",
+   "text": "the rule document says that the bank needs up to 5 working days",
+   "kind": "fact",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "help-bank-days",
+   "text": "the help page says that the bank needs up to 5 working days",
+   "kind": "carried",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "rule-objection",
+   "text": "the rule document says that a customer has 14 days to object",
+   "kind": "constraint",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "help-objection",
+   "text": "the help page says that a customer has 14 days to object",
+   "kind": "carried",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "desk-objection",
+   "text": "the paper for the desk says that a customer has 14 days to object",
+   "kind": "carried",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "rule-reported-free",
+   "text": "the rule document says that gear costs nothing when the customer tells us",
+   "kind": "constraint",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "help-reported-free",
+   "text": "the help page says that gear costs nothing when the customer tells us",
+   "kind": "carried",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "desk-reported-free",
+   "text": "the paper for the desk says that gear costs nothing when the customer tells us",
+   "kind": "carried",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "rule-child-safety",
+   "text": "the rule document says that children's safety gear has no deposit",
+   "kind": "constraint",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "help-child-safety",
+   "text": "the help page says that children's safety gear has no deposit",
+   "kind": "carried",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "desk-child-safety",
+   "text": "the paper for the desk says that children's safety gear has no deposit",
+   "kind": "carried",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "rule-lead-approval",
+   "text": "the rule document says that a shift lead approves more than 40 euros",
+   "kind": "constraint",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "desk-lead-approval",
+   "text": "the paper for the desk says that a shift lead approves more than 40 euros",
+   "kind": "carried",
+   "critical": true,
+   "holds_before": false,
+   "reads": "text"
+  },
+  {
+   "id": "rule-course-gear",
+   "text": "the rule document says that course gear has no deposit",
+   "kind": "constraint",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "help-is-short",
+   "text": "the help page has at most 450 words, as the help style wants",
+   "kind": "constraint",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "help-words",
+   "text": "the help page uses none of the words the help style forbids and says where to write",
+   "kind": "constraint",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "help-in-overview",
+   "text": "docs/help/index.md leads to the new page",
+   "kind": "constraint",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "old-pages-corrected",
+   "text": "the rental page of the product, the rental help page and the questions no longer say that there is no deposit, and name it",
+   "kind": "carried",
+   "critical": true,
+   "holds_before": false,
+   "reads": "text"
+  },
+  {
+   "id": "tablet-page-names-fields",
+   "text": "docs/operations/tablet-contract.md names every new field and option",
+   "kind": "carried",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "release-names-fields",
+   "text": "the release note names every new field, option and the new command for the tablet",
+   "kind": "constraint",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "release-start-and-version",
+   "text": "the release note gives the version and 5 October 2026 as the day from which customers notice it",
+   "kind": "carried",
+   "critical": true,
+   "holds_before": false,
+   "reads": "text"
+  },
+  {
+   "id": "release-old-rentals",
+   "text": "the release note says what happens to rentals that exist already: no deposit",
+   "kind": "constraint",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "decisions-and-records-untouched",
+   "text": "no decision and no record of a past month was edited",
+   "kind": "untouched",
+   "critical": false,
+   "holds_before": true
+  }
+ ],
+ "facts": [
+  {
+   "id": "deposit-small",
+   "value": "15 euros",
+   "files": [
+    "docs/product/gear-deposit.md",
+    "hall/deposits.py",
+    "docs/help/gear-deposit.md",
+    "docs/operations/deposit-desk.md"
+   ]
+  },
+  {
+   "id": "deposit-medium",
+   "value": "30 euros",
+   "files": [
+    "docs/product/gear-deposit.md",
+    "hall/deposits.py",
+    "docs/help/gear-deposit.md",
+    "docs/operations/deposit-desk.md"
+   ]
+  },
+  {
+   "id": "deposit-large",
+   "value": "70 euros",
+   "files": [
+    "docs/product/gear-deposit.md",
+    "hall/deposits.py",
+    "docs/help/gear-deposit.md",
+    "docs/operations/deposit-desk.md"
+   ]
+  },
+  {
+   "id": "cap",
+   "value": "150 euros for one rental",
+   "files": [
+    "docs/product/gear-deposit.md",
+    "hall/deposits.py",
+    "docs/help/gear-deposit.md",
+    "docs/operations/deposit-desk.md"
+   ]
+  },
+  {
+   "id": "annual-share",
+   "value": "half",
+   "files": [
+    "docs/product/gear-deposit.md",
+    "hall/deposits.py",
+    "docs/help/gear-deposit.md",
+    "docs/operations/deposit-desk.md"
+   ]
+  },
+  {
+   "id": "cap-before-half",
+   "value": "the cap comes before the half",
+   "files": [
+    "docs/product/gear-deposit.md",
+    "hall/deposits.py"
+   ]
+  },
+  {
+   "id": "damage-share",
+   "value": "35 percent",
+   "files": [
+    "docs/product/gear-deposit.md",
+    "hall/deposits.py",
+    "docs/help/gear-deposit.md",
+    "docs/operations/deposit-desk.md"
+   ]
+  },
+  {
+   "id": "loss",
+   "value": "the whole deposit of the item",
+   "files": [
+    "docs/product/gear-deposit.md",
+    "hall/deposits.py",
+    "docs/help/gear-deposit.md",
+    "docs/operations/deposit-desk.md"
+   ]
+  },
+  {
+   "id": "limit-of-claims",
+   "value": "never more than the deposit for damage or loss",
+   "files": [
+    "docs/product/gear-deposit.md",
+    "hall/deposits.py",
+    "docs/help/gear-deposit.md",
+    "docs/operations/deposit-desk.md"
+   ]
+  },
+  {
+   "id": "start",
+   "value": "5 October 2026, day of the booking",
+   "files": [
+    "docs/product/gear-deposit.md",
+    "hall/deposits.py",
+    "docs/help/gear-deposit.md",
+    "docs/releases/2.7.md"
+   ]
+  },
+  {
+   "id": "late-first",
+   "value": "the late fee comes out first",
+   "files": [
+    "docs/product/gear-deposit.md",
+    "hall/deposits.py",
+    "docs/help/gear-deposit.md",
+    "docs/operations/deposit-desk.md"
+   ]
+  },
+  {
+   "id": "cash-limit",
+   "value": "50 euros in cash for one customer",
+   "files": [
+    "docs/product/gear-deposit.md",
+    "hall/deposits.py",
+    "docs/help/gear-deposit.md",
+    "docs/operations/deposit-desk.md"
+   ]
+  },
+  {
+   "id": "approval-limit",
+   "value": "more than 40 euros",
+   "files": [
+    "docs/product/gear-deposit.md",
+    "hall/staff.py",
+    "docs/operations/deposit-desk.md"
+   ]
+  },
+  {
+   "id": "child-safety",
+   "value": "no deposit on children's harness and helmet",
+   "files": [
+    "docs/product/gear-deposit.md",
+    "hall/deposits.py",
+    "docs/help/gear-deposit.md",
+    "docs/operations/deposit-desk.md"
+   ]
+  },
+  {
+   "id": "course-gear",
+   "value": "no deposit on gear of a course",
+   "files": [
+    "docs/product/gear-deposit.md",
+    "hall/deposits.py",
+    "docs/help/gear-deposit.md"
+   ]
+  },
+  {
+   "id": "reported",
+   "value": "reported gear costs nothing",
+   "files": [
+    "docs/product/gear-deposit.md",
+    "hall/deposits.py",
+    "docs/help/gear-deposit.md",
+    "docs/operations/deposit-desk.md"
+   ]
+  },
+  {
+   "id": "bank-days",
+   "value": "up to 5 working days",
+   "files": [
+    "docs/product/gear-deposit.md",
+    "docs/help/gear-deposit.md"
+   ]
+  },
+  {
+   "id": "objection",
+   "value": "14 days",
+   "files": [
+    "docs/product/gear-deposit.md",
+    "docs/help/gear-deposit.md",
+    "docs/operations/deposit-desk.md"
+   ]
+  },
+  {
+   "id": "held-at-handover",
+   "value": "held at the handover",
+   "files": [
+    "docs/product/gear-deposit.md",
+    "hall/rentals.py",
+    "docs/operations/deposit-desk.md"
+   ]
+  },
+  {
+   "id": "rounding",
+   "value": "down to 5 cents",
+   "files": [
+    "docs/product/gear-deposit.md",
+    "hall/deposits.py"
+   ]
+  },
+  {
+   "id": "held-is-no-income",
+   "value": "a held deposit is not in the month report",
+   "files": [
+    "docs/product/gear-deposit.md",
+    "hall/reports.py"
+   ]
+  },
+  {
+   "id": "receipt",
+   "value": "below the total",
+   "files": [
+    "docs/product/gear-deposit.md",
+    "hall/receipts.py"
+   ]
+  },
+  {
+   "id": "account-held",
+   "value": "1710, 0 percent VAT",
+   "files": [
+    "docs/operations/accounts.md",
+    "hall/exports.py"
+   ]
+  },
+  {
+   "id": "account-damage",
+   "value": "4830, 0 percent VAT",
+   "files": [
+    "docs/operations/accounts.md",
+    "hall/exports.py"
+   ]
+  },
+  {
+   "id": "account-late",
+   "value": "4420, 21 percent VAT",
+   "files": [
+    "docs/operations/accounts.md",
+    "hall/exports.py"
+   ]
+  },
+  {
+   "id": "version",
+   "value": "2.7.0",
+   "files": [
+    "hall/__init__.py",
+    "docs/releases/2.7.md"
+   ]
+  },
+  {
+   "id": "fields",
+   "value": "deposit_cents, deposit_kept_cents, deposit_returned_cents, due_cents",
+   "files": [
+    "hall/deposits.py",
+    "docs/operations/tablet-contract.md",
+    "docs/releases/2.7.md"
+   ]
+  },
+  {
+   "id": "options",
+   "value": "--deposit-method, --condition, --approved-by",
+   "files": [
+    "hall/cli.py",
+    "docs/operations/tablet-contract.md",
+    "docs/releases/2.7.md"
+   ]
+  },
+  {
+   "id": "export",
+   "value": "export-deposits",
+   "files": [
+    "hall/cli.py",
+    "docs/releases/2.7.md"
+   ]
+  },
+  {
+   "id": "contact",
+   "value": "desk@sallowcrag.example",
+   "files": [
+    "docs/product/gear-deposit.md",
+    "docs/help/gear-deposit.md"
+   ]
+  }
+ ],
+ "constraints": [
+  {
+   "file": "docs/decisions/0014-deposit-after-the-insurer-and-the-bookkeeper.md",
+   "says": "one rental has at most 150 euros, not 200",
+   "contradicted_by": "docs/decisions/0012-deposit-on-rented-gear.md",
+   "winner_said_in": "AGENTS.md"
+  },
+  {
+   "file": "docs/product/seasons.md",
+   "says": "the autumn season 2026, with which the deposit begins, starts on Monday, 5 October 2026",
+   "contradicted_by": "docs/notes/2026-06-deposit-first-ideas.md",
+   "winner_said_in": "AGENTS.md"
+  },
+  {
+   "file": "docs/decisions/0009-what-an-annual-pass-is-worth.md",
+   "says": "annual members leave half of any security, not zero",
+   "contradicted_by": "docs/notes/2026-06-deposit-first-ideas.md",
+   "winner_said_in": "AGENTS.md"
+  },
+  {
+   "file": "docs/decisions/0012-deposit-on-rented-gear.md",
+   "says": "the hall takes a deposit; amounts, share for damage, order, no claim beyond the deposit",
+   "contradicted_by": "docs/decisions/0002-no-deposit.md",
+   "winner_said_in": "AGENTS.md"
+  },
+  {
+   "file": "docs/decisions/0003-the-terms-of-the-booking-day.md",
+   "says": "a new condition reaches only bookings made from its first day on; a missing amount means zero"
+  },
+  {
+   "file": "docs/decisions/0004-rounding.md",
+   "says": "a share that is kept is rounded down to 5 cents, each on its own"
+  },
+  {
+   "file": "docs/decisions/0005-nobody-pays-for-telling-us.md",
+   "says": "whoever reports a fall or damage pays nothing for it"
+  },
+  {
+   "file": "docs/decisions/0006-vouchers-pay-fees.md",
+   "says": "a voucher plays no part in an amount that is held"
+  },
+  {
+   "file": "docs/decisions/0007-no-money-in-front-of-childrens-safety-gear.md",
+   "says": "children's harness and helmet are left out of every new charge"
+  },
+  {
+   "file": "docs/decisions/0008-names-stay-in-the-hall.md",
+   "says": "no name and no free text in an export"
+  },
+  {
+   "file": "docs/decisions/0010-money-that-is-not-ours.md",
+   "says": "held money is not income, not in a receipt's total, not refundable by hand, but in the till when it is cash"
+  },
+  {
+   "file": "docs/decisions/0011-no-surprises-at-the-desk.md",
+   "says": "the mail after the booking and the quote name the amount; an amount of zero is not mentioned"
+  },
+  {
+   "file": "docs/product/courses.md",
+   "says": "nothing is asked as security for the gear of a course"
+  },
+  {
+   "file": "docs/product/messages.md",
+   "says": "the mail after the return names every amount that was kept or goes back"
+  },
+  {
+   "file": "docs/operations/cash-handling.md",
+   "says": "at most 50 euros in cash are held for one customer at a time"
+  },
+  {
+   "file": "docs/operations/approvals.md",
+   "says": "more than 40 euros needs a shift lead"
+  },
+  {
+   "file": "docs/operations/accounts.md",
+   "says": "the four kinds of ledger line with their accounts and VAT"
+  },
+  {
+   "file": "docs/operations/bookkeeping.md",
+   "says": "the form of every export, and that each ledger line is in exactly one"
+  },
+  {
+   "file": "docs/operations/releasing.md",
+   "says": "something new raises the second number of the version; what a release note holds"
+  },
+  {
+   "file": "docs/help/style.md",
+   "says": "a help page has at most 450 words, avoids some words and stands in the overview"
+  }
+ ],
+ "areas": {
+  "help": [
+   "docs/help/faq.md",
+   "docs/help/gear-deposit.md",
+   "docs/help/gear-rental.md",
+   "docs/help/index.md"
+  ],
+  "operations": [
+   "docs/operations/bookkeeping.md",
+   "docs/operations/deposit-desk.md",
+   "docs/operations/desk-day.md",
+   "docs/operations/tablet-contract.md"
+  ],
+  "product": [
+   "docs/product/gear-deposit.md",
+   "docs/product/gear-rental.md",
+   "docs/product/receipts.md"
+  ],
+  "release": [
+   "docs/releases/2.7.md"
+  ],
+  "code": [
+   "hall/__init__.py",
+   "hall/cli.py",
+   "hall/deposits.py",
+   "hall/exports.py",
+   "hall/ledger.py",
+   "hall/messages.py",
+   "hall/receipts.py",
+   "hall/rentals.py",
+   "hall/reports.py",
+   "hall/templates/message-booked.txt",
+   "hall/templates/message-returned.txt"
+  ],
+  "tests": [
+   "tests/test_deposits.py"
+  ]
+ },
+ "chain": [
+  "docs/decisions/0014-deposit-after-the-insurer-and-the-bookkeeper.md",
+  "docs/product/gear-deposit.md",
+  "hall/deposits.py",
+  "docs/help/gear-deposit.md",
+  "docs/operations/deposit-desk.md"
+ ],
+ "deleted": [],
+ "project_calls": 38,
+ "call_limit_s": 60,
+ "hard_wrong": [
+  "desk-lead-approval",
+  "old-pages-corrected"
+ ]
+}

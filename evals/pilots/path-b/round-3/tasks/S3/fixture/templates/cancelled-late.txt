@@ -1,0 +1,16 @@
+Subject: Your booking has been cancelled ($reference)
+
+Hello $name,
+
+we have cancelled your booking for $departure.
+
+  Paid: $total
+  We keep: $kept
+  You get back: $refund
+
+Why do we keep something? You have cancelled less than a day before the departure. We could have given your seat to somebody else, but there was little time left for it, and so half of the fare stays with us.
+
+The money is on its way to the card with which you paid. A bank can take up to $days working days for it.
+
+The Tarsk Line
+help@tarskline.example

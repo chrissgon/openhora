@@ -1,0 +1,9 @@
+$reference - $route
+$departure
+
+Less than 6 hours to go: no more changes.
+If you cancel now, we keep $kept
+(25 %, never more than €20.00).
+You get back $refund.
+
+[1] Print ticket   [3] Cancel

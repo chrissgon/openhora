@@ -1,0 +1,12 @@
+{
+  "currency": "EUR",
+  "valid_from": "2027-01-01",
+  "routes": {
+    "TARSK": {"adult": 1480, "bike": 400, "dog": 300, "car": 4200, "van": 5800},
+    "ORRIN": {"adult": 960, "bike": 300, "dog": 200, "car": null, "van": null}
+  },
+  "child_ages": [4, 15],
+  "resident_adult": {"TARSK": 520, "ORRIN": 340},
+  "day_ticket": {"adult": 3400, "child": 1700},
+  "group_adult": {"TARSK": 1180, "ORRIN": 760}
+}

@@ -1,0 +1,420 @@
+article,group,name,unit,price_eur,sold_2026
+01001,soil,Potting soil,bag 40 l,8.90,14210
+01002,soil,Potting soil,bag 20 l,5.40,3120
+01003,soil,Potting soil,bag 70 l,13.90,1480
+01004,soil,"Wren Compost, peat-free",bag 40 l,10.90,5230
+01005,soil,"Wren Compost, peat-free",bag 20 l,6.50,1310
+01006,soil,Seed compost,bag 10 l,4.20,2890
+01007,soil,Lawn soil,bag 40 l,7.90,870
+01008,soil,Soil for rhododendrons,bag 40 l,9.40,1150
+01009,soil,Soil for citrus trees,bag 20 l,8.20,640
+01010,soil,Soil for cacti,bag 5 l,3.90,1020
+01011,soil,Soil for orchids,bag 5 l,5.20,980
+01012,soil,Soil for roses,bag 40 l,9.90,760
+01013,soil,Soil for graves,bag 20 l,5.90,510
+01014,soil,Pond substrate,bag 20 l,7.40,210
+01015,soil,Bark mulch,bag 60 l,7.50,6240
+01016,soil,"Bark mulch, fine",bag 60 l,8.90,1410
+01017,soil,Wood chips,bag 60 l,8.20,530
+01018,soil,"Horse manure, dried",bag 20 kg,9.80,470
+01019,soil,Clay balls,bag 10 l,4.90,1220
+01020,soil,Clay balls,bag 40 l,14.90,310
+01021,soil,Coarse sand,bag 25 kg,4.20,980
+01022,soil,Play sand,bag 25 kg,4.90,1130
+01023,soil,Gravel 8/16,bag 25 kg,4.60,820
+01024,soil,"Gravel, white",bag 25 kg,8.40,390
+01025,soil,"Gravel, loose",ton,58.00,96
+01026,soil,"Topsoil, loose",ton,34.00,122
+01027,soil,Lava grit,bag 20 l,7.20,230
+01028,soil,Lime for lawns,bag 10 kg,6.90,410
+02001,herbs,"Basil, pot",pot 12 cm,2.80,744
+02002,herbs,"Basil red, pot",pot 12 cm,2.80,220
+02003,herbs,"Basil thai, pot",pot 12 cm,2.80,201
+02004,herbs,"Parsley flat, pot",pot 12 cm,2.80,651
+02005,herbs,"Parsley curly, pot",pot 12 cm,2.80,258
+02006,herbs,"Chives, pot",pot 12 cm,2.80,735
+02007,herbs,"Garlic chives, pot",pot 12 cm,2.80,318
+02008,herbs,"Thyme, pot",pot 12 cm,2.80,356
+02009,herbs,"Thyme lemon, pot",pot 12 cm,2.80,274
+02010,herbs,"Oregano, pot",pot 12 cm,2.80,242
+02011,herbs,"Marjoram, pot",pot 12 cm,2.80,74
+02012,herbs,"Rosemary, pot",pot 12 cm,2.80,418
+02013,herbs,"Sage, pot",pot 12 cm,2.80,325
+02014,herbs,"Sage purple, pot",pot 12 cm,2.80,390
+02015,herbs,"Mint, pot",pot 12 cm,2.80,385
+02016,herbs,"Mint moroccan, pot",pot 12 cm,2.80,177
+02017,herbs,"Mint chocolate, pot",pot 12 cm,2.80,244
+02018,herbs,"Lemon balm, pot",pot 12 cm,2.80,393
+02019,herbs,"Coriander, pot",pot 12 cm,2.80,322
+02020,herbs,"Dill, pot",pot 12 cm,2.80,339
+02021,herbs,"Chervil, pot",pot 12 cm,2.80,304
+02022,herbs,"Lovage, pot",pot 12 cm,2.80,184
+02023,herbs,"Savory, pot",pot 12 cm,2.80,108
+02024,herbs,"Tarragon, pot",pot 12 cm,2.80,282
+02025,herbs,"Curry plant, pot",pot 12 cm,2.80,271
+02026,herbs,"Sorrel, pot",pot 12 cm,2.80,362
+02027,herbs,"Rocket, pot",pot 12 cm,2.80,132
+02028,herbs,"Stevia, pot",pot 12 cm,2.80,309
+03001,bedding,Violet yellow,tray of six,4.50,258
+03002,bedding,Violet blue,tray of six,4.50,568
+03003,bedding,Violet mixed,tray of six,4.50,652
+03004,bedding,Daisy,tray of six,4.50,703
+03005,bedding,Forget-me-not,tray of six,4.50,776
+03006,bedding,Busy lizzie red,tray of six,4.50,555
+03007,bedding,Busy lizzie white,tray of six,4.50,171
+03008,bedding,Begonia red,tray of six,4.50,466
+03009,bedding,Begonia pink,tray of six,4.50,152
+03010,bedding,Marigold orange,tray of six,4.50,730
+03011,bedding,Marigold yellow,tray of six,4.50,384
+03012,bedding,Lobelia blue,tray of six,4.50,633
+03013,bedding,Snapdragon mixed,tray of six,4.50,265
+03014,bedding,Petunia mixed,tray of six,4.50,784
+03015,bedding,Zinnia mixed,tray of six,4.50,632
+03016,bedding,Cosmos,tray of six,4.50,199
+03017,bedding,Sweet alyssum,tray of six,4.50,151
+03018,bedding,Lettuce mixed,tray of six,4.50,203
+03019,bedding,Kohlrabi,tray of six,4.50,356
+03020,bedding,Leek,tray of six,4.50,801
+03021,bedding,Beetroot,tray of six,4.50,452
+03022,bedding,Chard,tray of six,4.50,777
+04001,roses,Bedding rose white,pot 5 l,19.50,94
+04002,roses,Climbing rose white,pot 5 l,19.50,13
+04003,roses,Bedding rose cream,pot 5 l,19.50,38
+04004,roses,Climbing rose cream,pot 5 l,19.50,40
+04005,roses,Bedding rose light yellow,pot 5 l,19.50,20
+04006,roses,Climbing rose light yellow,pot 5 l,19.50,48
+04007,roses,Bedding rose yellow,pot 5 l,19.50,82
+04008,roses,Climbing rose yellow,pot 5 l,19.50,8
+04009,roses,Bedding rose apricot,pot 5 l,19.50,21
+04010,roses,Climbing rose apricot,pot 5 l,19.50,43
+04011,roses,Bedding rose orange,pot 5 l,19.50,65
+04012,roses,Climbing rose orange,pot 5 l,19.50,11
+04013,roses,Bedding rose salmon,pot 5 l,19.50,78
+04014,roses,Climbing rose salmon,pot 5 l,19.50,29
+04015,roses,Bedding rose light pink,pot 5 l,19.50,66
+04016,roses,Climbing rose light pink,pot 5 l,19.50,52
+04017,roses,Bedding rose pink,pot 5 l,19.50,76
+04018,roses,Climbing rose pink,pot 5 l,19.50,39
+04019,roses,Bedding rose dark pink,pot 5 l,19.50,77
+04020,roses,Climbing rose dark pink,pot 5 l,19.50,60
+04021,roses,Bedding rose red,pot 5 l,19.50,94
+04022,roses,Climbing rose red,pot 5 l,19.50,35
+04023,roses,Bedding rose dark red,pot 5 l,19.50,75
+04024,roses,Climbing rose dark red,pot 5 l,19.50,12
+04025,roses,Bedding rose violet,pot 5 l,19.50,75
+04026,roses,Climbing rose violet,pot 5 l,19.50,51
+04027,roses,Bedding rose striped,pot 5 l,19.50,86
+04028,roses,Climbing rose striped,pot 5 l,19.50,40
+04029,roses,Rose with bare roots white,piece,11.90,86
+04030,roses,Standard rose white,pot 10 l,49.00,21
+04031,roses,Rose with bare roots pink,piece,11.90,67
+04032,roses,Standard rose pink,pot 10 l,49.00,19
+04033,roses,Rose with bare roots red,piece,11.90,61
+04034,roses,Standard rose red,pot 10 l,49.00,7
+04035,roses,Rose with bare roots yellow,piece,11.90,84
+04036,roses,Standard rose yellow,pot 10 l,49.00,8
+05001,shrubs,Lavender,pot 2 l,6.90,3410
+06001,hedge,Hornbeam 80 to 100 cm,piece,5.40,2980
+05002,shrubs,Hydrangea white,pot 3 l,9.90,152
+05003,shrubs,Hydrangea white,pot 10 l,23.90,19
+05004,shrubs,Hydrangea pink,pot 3 l,14.90,109
+05005,shrubs,Hydrangea pink,pot 10 l,38.90,19
+05006,shrubs,Hydrangea blue,pot 3 l,15.90,30
+05007,shrubs,Hydrangea blue,pot 10 l,39.90,44
+05008,shrubs,Panicle hydrangea,pot 3 l,10.90,20
+05009,shrubs,Panicle hydrangea,pot 10 l,28.90,15
+05010,shrubs,Lilac,pot 3 l,16.90,42
+05011,shrubs,Lilac,pot 10 l,43.90,16
+05012,shrubs,Forsythia,pot 3 l,13.90,69
+05013,shrubs,Forsythia,pot 10 l,35.90,13
+05014,shrubs,Weigela,pot 3 l,13.90,43
+05015,shrubs,Weigela,pot 10 l,36.90,24
+05016,shrubs,Mock orange,pot 3 l,13.90,12
+05017,shrubs,Mock orange,pot 10 l,34.90,36
+05018,shrubs,Buddleia,pot 3 l,14.90,172
+05019,shrubs,Buddleia,pot 10 l,37.90,139
+05020,shrubs,Hibiscus,pot 3 l,12.90,11
+05021,shrubs,Hibiscus,pot 10 l,31.90,7
+05022,shrubs,Viburnum,pot 3 l,16.90,125
+05023,shrubs,Viburnum,pot 10 l,42.90,73
+05024,shrubs,Witch hazel,pot 3 l,10.90,5
+05025,shrubs,Witch hazel,pot 10 l,27.90,140
+05026,shrubs,Japanese maple,pot 3 l,9.90,74
+05027,shrubs,Japanese maple,pot 10 l,25.90,62
+05028,shrubs,Magnolia,pot 3 l,12.90,213
+05029,shrubs,Magnolia,pot 10 l,31.90,32
+05030,shrubs,Spirea,pot 3 l,12.90,22
+05031,shrubs,Spirea,pot 10 l,32.90,8
+05032,shrubs,Deutzia,pot 3 l,15.90,27
+05033,shrubs,Deutzia,pot 10 l,39.90,193
+05034,shrubs,Pieris,pot 3 l,15.90,122
+05035,shrubs,Pieris,pot 10 l,40.90,62
+05036,shrubs,Rhododendron,pot 3 l,10.90,477
+05037,shrubs,Rhododendron,pot 10 l,26.90,3
+05038,shrubs,Azalea,pot 3 l,9.90,94
+05039,shrubs,Azalea,pot 10 l,24.90,75
+05040,shrubs,Camellia,pot 3 l,16.90,254
+05041,shrubs,Camellia,pot 10 l,43.90,24
+05042,shrubs,Blueberry,pot 3 l,12.90,183
+05043,shrubs,Blueberry,pot 10 l,32.90,58
+05044,shrubs,Red currant,pot 3 l,15.90,223
+05045,shrubs,Red currant,pot 10 l,39.90,95
+05046,shrubs,Black currant,pot 3 l,11.90,17
+05047,shrubs,Black currant,pot 10 l,28.90,3
+05048,shrubs,Gooseberry,pot 3 l,11.90,79
+05049,shrubs,Gooseberry,pot 10 l,29.90,36
+05050,shrubs,Raspberry,pot 3 l,16.90,3
+05051,shrubs,Raspberry,pot 10 l,41.90,26
+06002,hedge,Beech 80 to 100 cm,piece,11.90,18
+06003,hedge,Privet 60 to 80 cm,piece,8.90,120
+06004,hedge,Yew 30 to 40 cm,piece,7.90,222
+06005,hedge,Yew 60 to 80 cm,piece,7.90,3
+06006,hedge,Cherry laurel 60 to 80 cm,piece,6.90,196
+06007,hedge,Hawthorn 80 to 100 cm,piece,13.90,7
+06008,hedge,Field maple 80 to 100 cm,piece,10.90,82
+06009,hedge,Box 15 to 20 cm,piece,11.90,119
+07001,trees,Apple bush,pot 10 l,38.90,542
+07002,trees,Apple bush,pot 20 l,85.90,16
+07003,trees,Apple half standard,pot 10 l,44.90,56
+07004,trees,Apple half standard,pot 20 l,96.90,163
+07005,trees,Pear bush,pot 10 l,29.90,22
+07006,trees,Pear bush,pot 20 l,65.90,12
+07007,trees,Plum half standard,pot 10 l,47.90,63
+07008,trees,Plum half standard,pot 20 l,105.90,55
+07009,trees,Sweet cherry,pot 10 l,35.90,19
+07010,trees,Sweet cherry,pot 20 l,78.90,35
+07011,trees,Sour cherry,pot 10 l,33.90,241
+07012,trees,Sour cherry,pot 20 l,74.90,214
+07013,trees,Quince,pot 10 l,30.90,84
+07014,trees,Quince,pot 20 l,68.90,154
+07015,trees,Peach,pot 10 l,31.90,193
+07016,trees,Peach,pot 20 l,69.90,59
+07017,trees,Walnut,pot 10 l,43.90,143
+07018,trees,Walnut,pot 20 l,96.90,216
+07019,trees,Birch,pot 10 l,34.90,128
+07020,trees,Birch,pot 20 l,76.90,50
+07021,trees,Rowan,pot 10 l,34.90,327
+07022,trees,Rowan,pot 20 l,75.90,6
+07023,trees,Ornamental cherry,pot 10 l,36.90,154
+07024,trees,Ornamental cherry,pot 20 l,79.90,446
+07025,trees,Crab apple,pot 10 l,41.90,136
+07026,trees,Crab apple,pot 20 l,92.90,150
+07027,trees,Hornbeam single,pot 10 l,45.90,68
+07028,trees,Hornbeam single,pot 20 l,99.90,89
+07029,trees,Serviceberry,pot 10 l,45.90,68
+07030,trees,Serviceberry,pot 20 l,100.90,86
+08001,perennials,Cranesbill,pot 11 cm,5.90,96
+08002,perennials,Cranesbill,pot 3 l,12.90,86
+08003,perennials,Phlox,pot 11 cm,4.90,46
+08004,perennials,Phlox,pot 3 l,10.90,15
+08005,perennials,Aster,pot 11 cm,5.90,4
+08006,perennials,Aster,pot 3 l,12.90,47
+08007,perennials,Coneflower,pot 11 cm,4.90,574
+08008,perennials,Coneflower,pot 3 l,11.90,13
+08009,perennials,Delphinium,pot 11 cm,3.90,44
+08010,perennials,Delphinium,pot 3 l,8.90,21
+08011,perennials,Peony,pot 11 cm,4.90,85
+08012,perennials,Peony,pot 3 l,10.90,165
+08013,perennials,Yarrow,pot 11 cm,5.90,27
+08014,perennials,Yarrow,pot 3 l,13.90,53
+08015,perennials,Stonecrop,pot 11 cm,4.90,27
+08016,perennials,Stonecrop,pot 3 l,9.90,114
+08017,perennials,Catmint,pot 11 cm,3.90,447
+08018,perennials,Catmint,pot 3 l,8.90,43
+08019,perennials,Lady's mantle,pot 11 cm,5.90,373
+08020,perennials,Lady's mantle,pot 3 l,12.90,21
+08021,perennials,Hosta,pot 11 cm,3.90,129
+08022,perennials,Hosta,pot 3 l,8.90,17
+08023,perennials,Astilbe,pot 11 cm,4.90,17
+08024,perennials,Astilbe,pot 3 l,11.90,81
+08025,perennials,Bergenia,pot 11 cm,5.90,122
+08026,perennials,Bergenia,pot 3 l,13.90,57
+08027,perennials,Daylily,pot 11 cm,5.90,239
+08028,perennials,Daylily,pot 3 l,13.90,65
+08029,perennials,Columbine,pot 11 cm,3.90,176
+08030,perennials,Columbine,pot 3 l,8.90,89
+08031,perennials,Bellflower,pot 11 cm,4.90,312
+08032,perennials,Bellflower,pot 3 l,10.90,40
+08033,perennials,Anemone,pot 11 cm,5.90,343
+08034,perennials,Anemone,pot 3 l,14.90,80
+08035,perennials,Sage blue,pot 11 cm,5.90,88
+08036,perennials,Sage blue,pot 3 l,14.90,27
+08037,perennials,Spurge,pot 11 cm,5.90,138
+08038,perennials,Spurge,pot 3 l,14.90,149
+08039,perennials,Thrift,pot 11 cm,5.90,85
+08040,perennials,Thrift,pot 3 l,13.90,167
+08041,perennials,Iris,pot 11 cm,4.90,43
+08042,perennials,Iris,pot 3 l,10.90,21
+08043,perennials,Foxglove,pot 11 cm,3.90,11
+08044,perennials,Foxglove,pot 3 l,9.90,25
+08045,perennials,Hollyhock,pot 11 cm,5.90,240
+08046,perennials,Hollyhock,pot 3 l,12.90,93
+08047,perennials,Fern,pot 11 cm,3.90,161
+08048,perennials,Fern,pot 3 l,7.90,10
+08049,perennials,Fountain grass,pot 11 cm,4.90,16
+08050,perennials,Fountain grass,pot 3 l,9.90,18
+08051,perennials,Silver grass,pot 11 cm,3.90,135
+08052,perennials,Silver grass,pot 3 l,7.90,30
+08053,perennials,Sedge,pot 11 cm,3.90,22
+08054,perennials,Sedge,pot 3 l,7.90,23
+08055,perennials,Lungwort,pot 11 cm,5.90,16
+08056,perennials,Lungwort,pot 3 l,12.90,28
+09001,climbers,Clematis,pot 2 l,20.90,443
+09002,climbers,Ivy,pot 2 l,25.90,246
+09003,climbers,Wild wine,pot 2 l,18.90,41
+09004,climbers,Honeysuckle,pot 2 l,25.90,475
+09005,climbers,Wisteria,pot 2 l,9.90,20
+09006,climbers,Climbing hydrangea,pot 2 l,10.90,236
+09007,climbers,Trumpet vine,pot 2 l,24.90,70
+09008,climbers,Grape,pot 2 l,18.90,125
+09009,climbers,Kiwi,pot 2 l,24.90,385
+09010,climbers,Hop,pot 2 l,16.90,29
+10001,house plants,Monstera,small,10.90,63
+10002,house plants,Monstera,large,32.90,43
+10003,house plants,Rubber tree,small,5.90,89
+10004,house plants,Rubber tree,large,15.90,85
+10005,house plants,Spider plant,small,7.90,67
+10006,house plants,Spider plant,large,23.90,43
+10007,house plants,Devil's ivy,small,5.90,118
+10008,house plants,Devil's ivy,large,17.90,45
+10009,house plants,Peace lily,small,5.90,54
+10010,house plants,Peace lily,large,16.90,37
+10011,house plants,Zamioculcas,small,9.90,26
+10012,house plants,Zamioculcas,large,27.90,28
+10013,house plants,Bow hemp,small,9.90,348
+10014,house plants,Bow hemp,large,29.90,6
+10015,house plants,Fern,small,11.90,11
+10016,house plants,Fern,large,34.90,138
+10017,house plants,Aloe,small,5.90,56
+10018,house plants,Aloe,large,15.90,9
+10019,house plants,Cactus small,small,11.90,244
+10020,house plants,Cactus small,large,33.90,48
+10021,house plants,Orchid,small,5.90,39
+10022,house plants,Orchid,large,17.90,5
+10023,house plants,African violet,small,10.90,97
+10024,house plants,African violet,large,30.90,10
+10025,house plants,Elephant's foot,small,4.90,319
+10026,house plants,Elephant's foot,large,14.90,80
+10027,house plants,Calathea,small,14.90,59
+10028,house plants,Calathea,large,42.90,18
+10029,house plants,Umbrella plant,small,6.90,117
+10030,house plants,Umbrella plant,large,20.90,30
+10031,house plants,Cast-iron plant,small,6.90,216
+10032,house plants,Cast-iron plant,large,19.90,31
+10033,house plants,Lemon tree,small,13.90,258
+10034,house plants,Lemon tree,large,39.90,54
+10035,house plants,Olive tree,small,14.90,102
+10036,house plants,Olive tree,large,42.90,25
+10037,house plants,Cyclamen,small,6.90,3
+10038,house plants,Cyclamen,large,19.90,81
+10039,house plants,Poinsettia,small,9.90,111
+10040,house plants,Poinsettia,large,27.90,133
+10041,house plants,Amaryllis,small,12.90,138
+10042,house plants,Amaryllis,large,37.90,125
+11001,pots,Clay pot plain,14 cm,4.90,1470
+11002,pots,Clay pot plain,24 cm,8.90,42
+11003,pots,Clay pot plain,40 cm,24.90,4
+11004,pots,Clay pot with rim,14 cm,4.90,158
+11005,pots,Clay pot with rim,24 cm,8.90,57
+11006,pots,Clay pot with rim,40 cm,24.90,13
+11007,pots,Glazed pot blue,14 cm,5.90,174
+11008,pots,Glazed pot blue,24 cm,11.90,24
+11009,pots,Glazed pot blue,40 cm,35.90,83
+11010,pots,Glazed pot green,14 cm,5.90,237
+11011,pots,Glazed pot green,24 cm,10.90,36
+11012,pots,Glazed pot green,40 cm,30.90,3
+11013,pots,Balcony box clay,14 cm,4.90,220
+11014,pots,Balcony box clay,24 cm,8.90,114
+11015,pots,Balcony box clay,40 cm,24.90,15
+11016,pots,Balcony box plastic,14 cm,4.90,247
+11017,pots,Balcony box plastic,24 cm,9.90,65
+11018,pots,Balcony box plastic,40 cm,28.90,3
+11019,pots,Zinc tub,14 cm,5.90,96
+11020,pots,Zinc tub,24 cm,10.90,83
+11021,pots,Zinc tub,40 cm,31.90,16
+11022,pots,Wooden tub,14 cm,6.90,558
+11023,pots,Wooden tub,24 cm,12.90,265
+11024,pots,Wooden tub,40 cm,37.90,63
+11025,pots,Hanging basket,14 cm,5.90,189
+11026,pots,Hanging basket,24 cm,11.90,27
+11027,pots,Hanging basket,40 cm,35.90,70
+12001,tools,Spade,piece,4.90,100
+12002,tools,Digging fork,piece,20.90,62
+12003,tools,Rake,piece,32.90,77
+12004,tools,Leaf rake,piece,9.90,150
+12005,tools,Hoe,piece,11.90,216
+12006,tools,Trowel,piece,11.90,58
+12007,tools,Hand fork,piece,21.90,479
+12008,tools,Bypass scissors,piece,29.90,371
+12009,tools,Loppers,piece,10.90,440
+12010,tools,Hedge scissors,piece,27.90,38
+12011,tools,Saw,piece,16.90,77
+12012,tools,Watering can 5 l,piece,39.90,123
+12013,tools,Watering can 10 l,piece,39.90,3
+12014,tools,Hose 20 m,piece,12.90,178
+12015,tools,Hose nozzle,piece,38.90,138
+12016,tools,Wheelbarrow,piece,20.90,191
+12017,tools,Gloves,piece,9.90,138
+12018,tools,String ball,piece,26.90,14
+12019,tools,Bucket,piece,35.90,601
+12020,tools,Kneeling pad,piece,22.90,117
+12021,tools,Label sticks,piece,21.90,108
+12022,tools,Fleece 10 m,piece,23.90,87
+12023,tools,Rain gauge,piece,38.90,14
+12024,tools,Broom,piece,6.90,41
+13001,feed and care,Horn meal 1 kg,packet,11.90,229
+13002,feed and care,Horn meal 5 kg,packet,6.90,27
+13003,feed and care,Rose fertiliser,packet,16.90,221
+13004,feed and care,Tomato fertiliser,packet,11.90,726
+13005,feed and care,Lawn fertiliser 5 kg,packet,5.90,278
+13006,feed and care,Lawn fertiliser 10 kg,packet,16.90,558
+13007,feed and care,Liquid fertiliser,packet,9.90,57
+13008,feed and care,Citrus fertiliser,packet,19.90,269
+13009,feed and care,Compost starter,packet,12.90,175
+13010,feed and care,Yellow boards,packet,13.90,40
+13011,feed and care,Glue ring,packet,16.90,3
+13012,feed and care,Threadworms,packet,7.90,182
+13013,feed and care,Copper tape,packet,8.90,196
+13014,feed and care,Slug fence,packet,10.90,64
+13015,feed and care,Lawn seed 1 kg,packet,17.90,12
+13016,feed and care,Lawn seed shade 1 kg,packet,11.90,139
+13017,feed and care,Lawn seed 5 kg,packet,11.90,118
+14001,bulbs,Tulip mixed,bag of 10,6.90,65
+14002,bulbs,Tulip white,bag of 10,5.90,104
+14003,bulbs,Tulip red,bag of 10,7.90,100
+14004,bulbs,Wild tulip,bag of 10,5.90,159
+14005,bulbs,Daffodil,bag of 10,5.90,594
+14006,bulbs,Daffodil small,bag of 10,6.90,241
+14007,bulbs,Crocus,bag of 10,4.90,374
+14008,bulbs,Snowdrop,bag of 10,6.90,335
+14009,bulbs,Winter aconite,bag of 10,6.90,479
+14010,bulbs,Hyacinth,bag of 10,8.90,39
+14011,bulbs,Ornamental garlic,bag of 10,7.90,13
+14012,bulbs,Grape hyacinth,bag of 10,6.90,651
+14013,bulbs,Dahlia,bag of 10,6.90,56
+14014,bulbs,Gladiolus,bag of 10,7.90,51
+14015,bulbs,Lily,bag of 10,7.90,14
+15001,seeds,Tomato Little Red,packet,2.90,29
+15002,seeds,Tomato Ox Heart,packet,2.90,4
+15003,seeds,Tomato Old Ostley,packet,2.90,54
+15004,seeds,Radish,packet,3.90,14
+15005,seeds,Lettuce,packet,2.90,202
+15006,seeds,Carrot,packet,2.90,461
+15007,seeds,Bush bean,packet,3.90,87
+15008,seeds,Runner bean,packet,2.90,354
+15009,seeds,Pea,packet,3.90,102
+15010,seeds,Pumpkin,packet,2.90,43
+15011,seeds,Courgette,packet,3.90,94
+15012,seeds,Cucumber,packet,3.90,955
+15013,seeds,Chilli,packet,3.90,103
+15014,seeds,Sunflower,packet,2.90,39
+15015,seeds,Cornflower,packet,3.90,125
+15016,seeds,Nasturtium,packet,2.90,40
+15017,seeds,Meadow mixture,packet,2.90,3
+15018,seeds,Phacelia,packet,3.90,190
+16001,services,Delivery up to 15 km,trip,12.00,1184
+16002,services,Planting service,hour,42.00,1920
+16003,services,Workshop evening,place,25.00,131
+16004,services,Wren Card,year,10.00,1012
+16005,services,Scissors sharpened,piece,4.50,640
+16006,services,Plant Desk,visit,0.00,2914

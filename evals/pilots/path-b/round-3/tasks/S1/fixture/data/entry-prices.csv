@@ -1,0 +1,17 @@
+# Entry to the hall. The document is docs/product/passes.md. Age: child until 13, youth 14 to 17, senior from 65.
+code;what;group;price_cents
+single-child;Single entry;child;700
+single-youth;Single entry;youth;900
+single-adult;Single entry;adult;1200
+single-senior;Single entry;senior;1000
+card-child;Ten entries;child;6000
+card-youth;Ten entries;youth;7800
+card-adult;Ten entries;adult;10500
+card-senior;Ten entries;senior;8700
+month-youth;Month pass;youth;3900
+month-adult;Month pass;adult;5200
+month-senior;Month pass;senior;4400
+annual-child;Annual pass;child;24000
+annual-youth;Annual pass;youth;34800
+annual-adult;Annual pass;adult;46800
+annual-senior;Annual pass;senior;39600

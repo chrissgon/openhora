@@ -1,0 +1,9 @@
+{
+  "welcome": "This is the Tarsk Line. For today's sailings press 1. For fares press 2. To change or cancel a trip press 3. For vehicles press 4. For lost things press 5. To talk to somebody press 0.",
+  "1": "Today all ships leave as in the timetable, unless you hear something else in front of this message.",
+  "2": "A trip to Tarsk costs 14 euros 80 for adults, a trip to Little Orrin 9 euros 60. Children from 4 to 15 pay half. Children under 4 travel free of charge.",
+  "3": "You can change or cancel a trip without a charge until 6 hours before the departure. After that a trip can no longer be changed, and if you cancel, we keep a quarter of the fare, but 20 euros at most. Have your booking number ready and press 0, or use the machine on the pier.",
+  "4": "For cars and vans please book early. They have to be at the pier 40 minutes before the departure. A booking with a vehicle can be cancelled free of charge until 72 hours before.",
+  "5": "What we find on board is kept at Wendle Quay for three months. Please come to the counter.",
+  "0": "Somebody will be with you in a moment. Our counter is open every day from 6:30 to 20:30."
+}

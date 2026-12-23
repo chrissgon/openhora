@@ -1,0 +1,4 @@
+$reference
+
+This booking is no longer open.
+Please ask at the counter.

@@ -1,0 +1,7 @@
+$reference - $route
+$departure
+
+This booking can be changed or cancelled
+at the counter only.
+
+[1] Print ticket

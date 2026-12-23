@@ -1,0 +1,38 @@
+{
+  "cancellation": {
+    "free_hours": 6,
+    "late_share_percent": 25,
+    "most_kept_cents": 2000
+  },
+  "vehicles": {
+    "free_hours": 72,
+    "late_share_percent": 50
+  },
+  "groups": {
+    "from_people": 12,
+    "free_days": 14,
+    "deposit_percent": 50
+  },
+  "residents": {
+    "late_share_percent": 0
+  },
+  "disruption": {
+    "delay_minutes": 60
+  },
+  "day_ticket": {
+    "valid_hours": 24
+  },
+  "dangerous_goods": {
+    "notice_hours": 24
+  },
+  "passenger_list": {
+    "closes_hours": 4
+  },
+  "check_in": {
+    "foot_minutes": 15,
+    "vehicle_minutes": 40
+  },
+  "refund": {
+    "working_days": 5
+  }
+}

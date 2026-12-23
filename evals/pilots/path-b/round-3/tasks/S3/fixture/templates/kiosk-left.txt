@@ -1,0 +1,7 @@
+$reference - $route
+$departure
+
+This ship has left.
+For a trip that was not used there is no
+money back. Please ask at the counter if
+the ship was late or did not sail.

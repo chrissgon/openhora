@@ -1,0 +1,119 @@
+slip,ordered_on,what,details,takes_place_on,price_eur,paid
+4101,2026-11-02,delivery,rhododendron,2027-03-06,12.00,yes
+4102,2026-11-02,"planting service, per hour",beech hedge 35 pieces,2027-04-16,42.00,yes
+4103,2026-11-03,workshop evening,"place, 5 May",2027-05-05,25.00,yes
+4104,2026-11-03,delivery,hornbeam hedge 22 pieces,2027-03-11,12.00,yes
+4105,2026-11-03,workshop evening,"place, 10 Mar",2027-03-10,25.00,yes
+4106,2026-11-04,plants on order,climbing rose red,2027-03-25,as on the label,yes
+4107,2026-11-04,delivery,bark mulch 15 bags,2027-04-15,12.00,yes
+4108,2026-11-04,delivery,apple half standard,2027-02-13,12.00,on the day
+4109,2026-11-05,"planting service, per hour",apple half standard,2027-04-13,42.00,yes
+4110,2026-11-05,workshop evening,"place, 2 Jun",2027-06-02,25.00,yes
+4111,2026-11-06,workshop evening,"place, 17 Feb",2027-02-17,25.00,yes
+4112,2026-11-07,"planting service, per hour",bark mulch 15 bags,2027-02-16,42.00,on the day
+4113,2026-11-09,delivery,apple half standard,2027-04-15,12.00,on the day
+4114,2026-11-10,workshop evening,"place, 5 May",2027-05-05,25.00,yes
+4115,2026-11-10,"planting service, per hour",beech hedge 35 pieces,2027-03-04,42.00,yes
+4116,2026-11-11,workshop evening,"place, 14 Apr",2027-04-14,25.00,yes
+4117,2026-11-12,plants on order,hornbeam hedge 22 pieces,2027-02-09,as on the label,yes
+4118,2026-11-13,workshop evening,"place, 14 Apr",2027-04-14,25.00,yes
+4119,2026-11-14,delivery,beech hedge 35 pieces,2027-04-09,12.00,yes
+4120,2026-11-16,workshop evening,"place, 2 Jun",2027-06-02,25.00,yes
+4121,2026-11-16,delivery,"hydrangea white, 3 pieces",2027-03-16,0.00,on the day
+4122,2026-11-17,plants on order,beech hedge 35 pieces,2027-03-30,as on the label,yes
+4123,2026-11-17,workshop evening,"place, 10 Mar",2027-03-10,25.00,yes
+4124,2026-11-18,workshop evening,"place, 10 Mar",2027-03-10,25.00,yes
+4125,2026-11-19,workshop evening,"place, 14 Apr",2027-04-14,25.00,yes
+4126,2026-11-20,plants on order,apple half standard,2027-04-06,as on the label,on the day
+4127,2026-11-21,delivery,bark mulch 15 bags,2027-03-02,12.00,yes
+4128,2026-11-23,delivery,walnut,2027-03-05,12.00,yes
+4129,2026-11-24,workshop evening,"place, 5 May",2027-05-05,25.00,yes
+4130,2026-11-24,"planting service, per hour","yew 60 to 80 cm, 14 pieces",2027-04-09,42.00,on the day
+4131,2026-11-24,plants on order,beech hedge 35 pieces,2027-04-06,as on the label,yes
+4132,2026-11-25,delivery,"roses in 5-litre pots, 6 pieces",2027-04-03,0.00,on the day
+4133,2026-11-25,delivery,quince,2027-02-06,0.00,yes
+4134,2026-11-25,plants on order,rhododendron,2027-04-10,as on the label,on the day
+4135,2026-11-26,delivery,"yew 60 to 80 cm, 14 pieces",2027-03-25,12.00,yes
+4136,2026-11-26,workshop evening,"place, 14 Apr",2027-04-14,25.00,yes
+4137,2026-11-27,plants on order,"roses in 5-litre pots, 6 pieces",2027-03-30,as on the label,yes
+4138,2026-11-28,plants on order,potting soil 12 bags,2027-03-17,as on the label,on the day
+4139,2026-11-30,plants on order,quince,2027-04-06,as on the label,on the day
+4140,2026-11-30,workshop evening,"place, 14 Apr",2027-04-14,25.00,yes
+4141,2026-12-01,"planting service, per hour",Wren Compost 20 bags,2027-03-09,42.00,on the day
+4142,2026-12-01,plants on order,apple half standard,2027-03-16,as on the label,yes
+4143,2026-12-01,delivery,potting soil 12 bags,2027-02-23,12.00,on the day
+4144,2026-12-02,plants on order,beech hedge 35 pieces,2027-04-16,as on the label,on the day
+4145,2026-12-03,"planting service, per hour",walnut,2027-02-19,42.00,on the day
+4146,2026-12-04,delivery,walnut,2027-02-24,12.00,yes
+4147,2026-12-05,workshop evening,"place, 5 May",2027-05-05,25.00,yes
+4148,2026-12-05,plants on order,quince,2027-02-16,as on the label,yes
+4149,2026-12-05,delivery,hornbeam hedge 22 pieces,2027-02-04,12.00,on the day
+4150,2026-12-07,"planting service, per hour","roses in 5-litre pots, 6 pieces",2027-04-13,42.00,on the day
+4151,2026-12-07,"planting service, per hour",hornbeam hedge 22 pieces,2027-02-18,42.00,yes
+4152,2026-12-08,delivery,"roses in 5-litre pots, 6 pieces",2027-03-09,12.00,yes
+4153,2026-12-09,"planting service, per hour",apple half standard,2027-02-16,42.00,yes
+4154,2026-12-10,"planting service, per hour",climbing rose red,2027-02-13,42.00,on the day
+4155,2026-12-10,delivery,bark mulch 15 bags,2027-04-17,12.00,yes
+4156,2026-12-11,delivery,beech hedge 35 pieces,2027-03-31,12.00,on the day
+4157,2026-12-12,workshop evening,"place, 14 Apr",2027-04-14,25.00,yes
+4158,2026-12-12,workshop evening,"place, 10 Mar",2027-03-10,25.00,yes
+4159,2026-12-12,workshop evening,"place, 2 Jun",2027-06-02,25.00,yes
+4160,2026-12-14,workshop evening,"place, 24 Mar",2027-03-24,25.00,yes
+4161,2026-12-14,delivery,rhododendron,2027-03-30,12.00,yes
+4162,2026-12-15,delivery,climbing rose red,2027-03-04,12.00,yes
+4163,2026-12-16,"planting service, per hour","yew 60 to 80 cm, 14 pieces",2027-04-02,42.00,yes
+4164,2026-12-16,delivery,"gravel 8/16, 10 bags",2027-02-16,12.00,yes
+4165,2026-12-17,delivery,"yew 60 to 80 cm, 14 pieces",2027-02-05,12.00,yes
+4166,2026-12-17,"planting service, per hour",quince,2027-03-30,42.00,yes
+4167,2026-12-18,workshop evening,"place, 5 May",2027-05-05,25.00,yes
+4168,2026-12-19,"planting service, per hour",climbing rose red,2027-03-24,42.00,yes
+4169,2026-12-19,plants on order,beech hedge 35 pieces,2027-03-30,as on the label,on the day
+4170,2026-12-21,plants on order,"yew 60 to 80 cm, 14 pieces",2027-03-16,as on the label,yes
+4171,2026-12-22,workshop evening,"place, 17 Feb",2027-02-17,25.00,yes
+4172,2026-12-22,"planting service, per hour",potting soil 12 bags,2027-03-25,42.00,on the day
+4173,2026-12-23,workshop evening,"place, 5 May",2027-05-05,25.00,yes
+4174,2026-12-23,plants on order,potting soil 12 bags,2027-02-18,as on the label,yes
+4175,2027-01-04,"planting service, per hour",climbing rose red,2027-02-23,42.00,yes
+4176,2027-01-05,delivery,apple half standard,2027-03-23,12.00,on the day
+4177,2027-01-05,workshop evening,"place, 10 Mar",2027-03-10,25.00,yes
+4178,2027-01-05,delivery,quince,2027-03-30,0.00,on the day
+4179,2027-01-06,workshop evening,"place, 10 Mar",2027-03-10,25.00,yes
+4180,2027-01-06,delivery,"gravel 8/16, 10 bags",2027-02-09,0.00,on the day
+4181,2027-01-06,plants on order,hornbeam hedge 22 pieces,2027-02-16,as on the label,yes
+4182,2027-01-07,"planting service, per hour",Wren Compost 20 bags,2027-03-11,42.00,on the day
+4183,2027-01-07,plants on order,potting soil 12 bags,2027-04-10,as on the label,on the day
+4184,2027-01-08,plants on order,walnut,2027-02-09,as on the label,on the day
+4185,2027-01-08,"planting service, per hour",climbing rose red,2027-02-25,42.00,on the day
+4186,2027-01-08,workshop evening,"place, 24 Mar",2027-03-24,25.00,yes
+4187,2027-01-09,plants on order,quince,2027-02-10,as on the label,on the day
+4188,2027-01-09,delivery,potting soil 12 bags,2027-03-02,12.00,on the day
+4189,2027-01-11,plants on order,"hydrangea white, 3 pieces",2027-02-18,as on the label,yes
+4190,2027-01-11,workshop evening,"place, 2 Jun",2027-06-02,25.00,yes
+4191,2027-01-12,"planting service, per hour",potting soil 12 bags,2027-02-16,42.00,yes
+4192,2027-01-12,workshop evening,"place, 10 Mar",2027-03-10,25.00,yes
+4193,2027-01-13,workshop evening,"place, 5 May",2027-05-05,25.00,yes
+4194,2027-01-13,plants on order,potting soil 12 bags,2027-03-09,as on the label,on the day
+4195,2027-01-14,workshop evening,"place, 10 Mar",2027-03-10,25.00,yes
+4196,2027-01-14,plants on order,hornbeam hedge 22 pieces,2027-02-09,as on the label,yes
+4197,2027-01-15,delivery,Wren Compost 20 bags,2027-02-09,12.00,on the day
+4198,2027-01-15,workshop evening,"place, 2 Jun",2027-06-02,25.00,yes
+4199,2027-01-15,plants on order,beech hedge 35 pieces,2027-03-05,as on the label,yes
+4200,2027-01-16,delivery,bark mulch 15 bags,2027-03-06,12.00,on the day
+4201,2027-01-18,"planting service, per hour",climbing rose red,2027-04-08,42.00,on the day
+4202,2027-01-18,"planting service, per hour",climbing rose red,2027-03-30,42.00,yes
+4203,2027-01-19,delivery,potting soil 12 bags,2027-02-06,12.00,yes
+4204,2027-01-20,"planting service, per hour","roses in 5-litre pots, 6 pieces",2027-02-16,42.00,yes
+4205,2027-01-20,plants on order,apple half standard,2027-04-14,as on the label,on the day
+4206,2027-01-20,plants on order,climbing rose red,2027-02-09,as on the label,on the day
+4207,2027-01-21,plants on order,apple half standard,2027-02-27,as on the label,on the day
+4208,2027-01-21,plants on order,bark mulch 15 bags,2027-03-10,as on the label,yes
+4209,2027-01-22,plants on order,"roses in 5-litre pots, 6 pieces",2027-03-23,as on the label,on the day
+4210,2027-01-23,delivery,"gravel 8/16, 10 bags",2027-03-10,0.00,yes
+4211,2027-01-25,delivery,"hydrangea white, 3 pieces",2027-02-04,12.00,on the day
+4212,2027-01-25,"planting service, per hour",quince,2027-02-27,42.00,on the day
+4213,2027-01-26,workshop evening,"place, 17 Feb",2027-02-17,25.00,yes
+4214,2027-01-27,workshop evening,"place, 10 Mar",2027-03-10,25.00,yes
+4215,2027-01-27,workshop evening,"place, 10 Mar",2027-03-10,25.00,yes
+4216,2027-01-28,plants on order,"roses in 5-litre pots, 6 pieces",2027-02-17,as on the label,yes
+4217,2027-01-29,delivery,rhododendron,2027-04-06,12.00,on the day
+4218,2027-01-29,delivery,apple half standard,2027-02-09,12.00,yes

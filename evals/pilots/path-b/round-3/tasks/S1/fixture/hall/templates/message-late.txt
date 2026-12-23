@@ -1,0 +1,12 @@
+Subject: Your gear was due on {end}
+
+Hello {name},
+
+the gear of rental {number} was due on {end}: {items}.
+Somebody else may be waiting for it, so please bring it back as soon as you can.
+
+Each day after the last one costs one day fee, {per_day} for your gear.
+
+If something has happened, write to {mail} and we will find a way.
+
+{hall}
