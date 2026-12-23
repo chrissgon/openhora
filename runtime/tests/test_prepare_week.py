@@ -104,6 +104,12 @@ def run_parent(world, task):
     return ops_steps.run_step(world["path"], task, unattended=True)
 
 
+def failure_next(world, task):
+    """What the person is told to do, in the task's own record: the answer of a step the platform started does not carry it (#1408)."""
+    s, conn = store(world)
+    return s.task_get(conn, task)["step_state"]["failure"]["next"]
+
+
 def run_week(world, args=None):
     """The step, then each task it added: what the dispatcher does. Returns (task, request, the parent's answer)."""
     task, request = week_task(world, args)
@@ -227,7 +233,7 @@ def test_a_calendar_of_another_network_fails_platform_differs(world):
 
 def test_a_missing_calendar_fails_and_says_who_writes_it(world):
     task, request, out = run_week(world)
-    assert out["ok"] is False and out["code"] == "calendar_missing" and "mkt-content-plan" in out["next"]
+    assert out["ok"] is False and out["code"] == "calendar_missing" and "mkt-content-plan" in failure_next(world, task)
 
 
 def test_the_arguments_are_checked_when_the_task_is_planned_and_the_week_is_the_mondays_date():
@@ -353,7 +359,7 @@ def test_ac_15_an_expired_token_fails_the_step_after_a_summary_that_says_to_rene
     write_week(world)
     mode(world, check={"ready": True, "platform": "linkedin", "token_expires_at": "2020-01-01T00:00:00Z", "person_urn": "urn:li:person:standin"})
     task, request, out = run_week(world)
-    assert out["ok"] is False and out["code"] == "not_configured" and "auth.py" in out["next"]
+    assert out["ok"] is False and out["code"] == "not_configured" and "auth.py" in failure_next(world, task)
     s, conn = store(world)
     assert s.task_get(conn, task)["state"] == "failed" and children(world, request) == [] and open_decisions(world) == []
     [record] = records(world)
