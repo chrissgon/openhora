@@ -287,6 +287,7 @@ export function createCaptionReview(env) {
     drawn[name] = (drawn[name] || 0) + 1;
     const key = options.key || `b:${name}#${drawn[name]}`;
     b.addEventListener("click", (event) => { focusKey = options.after || key; onClick(event); });
+    b.addEventListener("keydown", (event) => { if (event.repeat) event.preventDefault(); });      // the keyboard is moved after a press: a held key must not press what it lands on
     refs.set(key, b);
     return b;
   }

@@ -135,3 +135,17 @@ def test_the_keyboard_keeps_its_place_and_what_appears_is_read_out(tmp_path):
     assert got["preview"] == "Find media" and got["sent"] == "Find media"
     assert got["fetch"] == "Download them" and got["read"] == "Read the media set"
     assert got["roles"] == ["status"] and got["picture"] == ["status"], got
+
+
+HELD_KEY = KIT + r"""
+const r = open();
+await r.review.open(1, "review"); await settle();
+const stopped = (repeat) => { let prevented = false; for (const fn of btn(r.el, "Search the web").listeners.keydown || []) fn({ repeat, preventDefault: () => { prevented = true; } }); return prevented; };
+out.held = [stopped(false), stopped(true)];
+console.log(JSON.stringify(out));
+"""
+
+
+@needs_node
+def test_a_held_key_presses_a_button_once(tmp_path):
+    assert run_node(tmp_path, HELD_KEY)["held"] == [False, True], "a held Enter would press the next button the keyboard is moved to, the second press of a download included"
