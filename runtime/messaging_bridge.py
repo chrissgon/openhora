@@ -1838,7 +1838,8 @@ class Bridge(shell_kit.Jobs):
                 return
             except shell_kit.Busy:
                 held = True
-            except shell_kit.Stopping:
+            except shell_kit.Stopping:      # refused before anything of the line began: "send it again" repeats nothing
+                self.tell_stopped(chat, project)
                 return
         # beyond the caps the line gets the sentence it always got: the router's when the lines only wait out a `RunBusy` pause, else the slot's
         now = self.monotonic()
@@ -2003,7 +2004,7 @@ class Bridge(shell_kit.Jobs):
                     self.reply(chat, f"error: {e}", project, guard=True)
                 elif entry is not None:       # a kept line met the busy router again: it waits on, with its place and its time
                     if not self.keep(project, chat, text, entry=entry, retry=True):
-                        self.reply(chat, self.t("QUEUE_STOPPED", project=project), project)       # the bridge is stopping
+                        self.tell_stopped(chat, project)       # the bridge is stopping
                 elif plan_ok is not None or not queueable(text) or not self.keep(project, chat, text, retry=True):      # a confirmed plan is never kept as a line: its OK was spent
                     self.reply(chat, self.t("RUN_BUSY", project=project), project)
                 else:
@@ -2150,7 +2151,7 @@ class Bridge(shell_kit.Jobs):
         of a project start in the order they were kept. A line being started stays in the list, marked, until its run begins."""
         if not self.waiting:
             return
-        told, expired = [], []
+        told, expired, stopped = [], [], []
         try:
             with self.drain_lock:
                 now = self.monotonic()
@@ -2175,7 +2176,7 @@ class Bridge(shell_kit.Jobs):
                         self.start_job(oldest["project"]["id"], "say", job)
                     except shell_kit.Stopping:
                         self.leave(oldest)
-                        told.append((oldest["chat"], "QUEUE_STOPPED", oldest["project"]))
+                        stopped.append((oldest["chat"], oldest["project"]))
                     except BaseException as e:      # Busy (the slot is taken), a thread that cannot start, or the shell's Stop: the line is not being started
                         with self.queue_lock:
                             oldest["starting"] = False      # it stays, in its place: later drains, its expiry and the stop's message reach it
@@ -2184,6 +2185,8 @@ class Bridge(shell_kit.Jobs):
         finally:
             if expired:
                 self.log(f"{len(expired)} waiting line(s) dropped after {QUEUE_WAIT // 60} minutes")
+            for chat, project in stopped:
+                self.tell_stopped(chat, project)
             for chat, key, project in told:
                 with self.sentences_for(chat, project):
                     self.reply(chat, self.t(key, project=project), project)

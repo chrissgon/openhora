@@ -378,7 +378,7 @@ def test_no_line_is_kept_once_the_bridge_is_stopping(lab, planner):  # noqa: F81
     assert planner.reached(0).wait(WAIT)
     lab.bridge.stopping.set()
     lab.say(STAFF, LINE)
-    assert lab.texts(STAFF) == [] and not lab.bridge.waiting, "a stopping bridge starts nothing and keeps nothing"
+    assert lab.texts(STAFF) == [bridge.QUEUE_STOPPED] and not lab.bridge.waiting, "a stopping bridge starts nothing and keeps nothing, and says so"
     assert lab.bridge.keep(lab.bridge.projects[0], STAFF, LINE) is False
     planner.gate(0).set()
     assert settle(lab)

@@ -286,6 +286,40 @@ def test_a_waiting_line_whose_chat_could_not_be_told_of_the_stop_is_told_at_the_
     assert world.chat.sent == [(SENDER, STOPPED)]
 
 
+class RunBusy(driver.Ops.OpsError):
+    pass
+
+
+@pytest.mark.parametrize("fail", [True, False])
+@pytest.mark.parametrize("place", ["read by the interpreter", "kept, and it meets the busy router", "kept, and it is being started"])
+def test_a_line_the_stop_meets_on_its_way_is_told_of_now_or_at_the_next_start(world, monkeypatch, place, fail):
+    target, project = world.start(), world.projects[0]
+
+    def say(folder, text=None, **more):      # the stop begins while the operation reads the line
+        world.ops.calls.append(("say", text))
+        target.stopping.set()
+        if more.get("decide"):
+            return {"to_agent": {"pass": 1}}
+        raise RunBusy()
+    monkeypatch.setattr(world.ops, "say", say)
+    monkeypatch.setattr(world.ops, "reads_words", lambda *_: True, raising=False)
+    world.chat.fail = fail
+    if place == "read by the interpreter":
+        target.say(project, SENDER, "a private line")
+    else:
+        assert target.keep(project, SENDER, "a private line")
+        if place == "kept, and it is being started":
+            target.stopping.set()
+        target.drain()
+    assert target.end_runs(wait=WAIT) == 0
+    target.finish()
+    assert len(world.ops.calls) == (0 if place == "kept, and it is being started" else 1) and not target.waiting
+    assert world.left() == ({SENDER: NOW} if fail else {}) and world.chat.sent == ([] if fail else [(SENDER, STOPPED)])
+    world.chat.fail = False
+    world.start().tick()
+    assert world.chat.sent == [(SENDER, STOPPED)] and not world.file.exists()
+
+
 def test_neither_a_failed_read_nor_a_log_that_is_gone_ends_the_stop(world, monkeypatch):
     def gone(_):
         raise BrokenPipeError()
