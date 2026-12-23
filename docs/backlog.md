@@ -16,9 +16,9 @@ Work on the workbench itself that is not writing a skill: tooling, checks, rules
 - S14: `eng-security-review` beyond dependency alerts (#860, `backlog: security`)
 - S17: `ops-repo-baseline` applies the host settings itself, when the user wants it (#861, `backlog: security`)
 - LAN-PAIRING: A phone pairs with the service by a one-time code and gets its own session (#986, `backlog: security`)
-- WRITER-PATCH-SERIES-GUARD: The calendar writers refuse a change sent to a series master (#1068, `backlog: security`)
-- APPROVE-DOC-PAYLOAD-TIE: The approval checks the effect document's payload hash against the payload file (#1069, `backlog: security`)
 - INBOUND-TEXT-CAP: A size limit on a person's inbound text, with a sentence that says so (#1070, `backlog: security`)
+- SCHEDULER-RUNNER-COPY: The scheduler's runner copy is checked before it starts (#1271, `backlog: security`)
+- PUSH-PAYLOAD-TIE: The policy path checks a push document's payload hash against the file the provider commits (#1273, `backlog: security`)
 
 ## Tooling
 
@@ -31,9 +31,11 @@ Work on the workbench itself that is not writing a skill: tooling, checks, rules
 - T42: Channel restrictions that stay fixed after POL-1 (phase 2) (#874, `backlog: tooling`)
 - T43: What policies per person leave out (POL-2) (#875, `backlog: tooling`)
 - T46: Versioned, immutable measured pairs: adding a model or updating the image never changes a pair already meas... (#877, `backlog: tooling`)
-- T50: Anchor the approved digest in the job's launch arguments (#1009, `backlog: tooling`)
 - SKILL-SEARCH: Before writing a new skill, look for what already exists (#980, `backlog: tooling`)
 - LAYOUT-CHECK: Every project keeps the same kind of file in the same place (#981, `backlog: tooling`)
+- SCHEDULER-RECORD-TRACEBACK: A scheduled job with an unreadable record ends in a recorded refusal (#1272, `backlog: tooling`)
+- EVAL-RESUME-SKILL-CHANGED: The runner does not suggest --resume when the skill folder changed during the event (#1274, `backlog: tooling`)
+- FLAKY-RESEARCH-ACK: The research brake test does not depend on the acknowledgement winning a race (#1278, `backlog: tooling`)
 
 ## Agent runtime
 
@@ -188,3 +190,6 @@ Work on the workbench itself that is not writing a skill: tooling, checks, rules
 - P5B-TWO-WORD-TO: A two-word recipient name in the word slot `to` (#973, `backlog: account writes`)
 - MEET-LINK: A meeting e-mail can create a video meeting link (#1072, `backlog: account writes`)
 - CALENDAR-AUTH-NOT-FOUND: An expired calendar authorization is not answered as "no such event" (#1073, `backlog: account writes`)
+- SOURCES-REFUSED-NOT-FOUND: A calendar that could not be read for a locked secret store or a refused folder is not answered as "no such event" (#1275, `backlog: account writes`)
+- EXPIRED-ACCOUNT-SAME-ADVICE: An expired account gets one advice on every calendar reply (#1276, `backlog: account writes`)
+- EVENT-TITLE-BRAND-WORD: An account word that belongs to an event's title does not hide an expired calendar (#1277, `backlog: account writes`)
