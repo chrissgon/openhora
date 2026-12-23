@@ -537,6 +537,15 @@ def note_text(record: dict) -> str:
     return text + (f" -- {record['next']}" if record["next"] else "")
 
 
+FAILURE_NOTE = re.compile(rf"{STEP_NAME.pattern}: {CODE.pattern}(?: {FIELD.pattern})? -- ")      # what note_text makes, up to the sentence
+
+
+def quotes_failure(text) -> bool:
+    """Whether a text holds the note of a failed step with the sentence after its code: `prepare: name_taken name -- ...`. An old answer of the conversation is a text
+    and nothing else, so its form is all there is to tell by, and the note of a step that writes to no account counts too."""
+    return isinstance(text, str) and FAILURE_NOTE.search(text) is not None
+
+
 # --- running -------------------------------------------------------------------------------------------------------------------
 
 

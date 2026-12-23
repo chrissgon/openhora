@@ -46,6 +46,7 @@ import proof as proof_rules  # the operation `proof` would hide the module
 import router
 import secret_state
 import skill_meta
+import steps as step_engine
 import ops_ask
 import ops_natural
 import ops_runs
@@ -378,7 +379,8 @@ def conversation(project: str, conversation: str | None = ops_say.CONVERSATION, 
     a line of the person that was stored while a run was in progress and has no reply yet (runtime/ops_say.py, the
     queue). The answer to a `/ask` is in the conversation, stored with the id of its answer run, and is shown only to the channel that asked
     (`channel`: the terminal, the page; on a messaging app only to the sender, `sender`): every other reader, the MCP mode always, and a call
-    that names no channel, gets "(answered from the sources: request <n>)" in its place (limit L50). Reads nothing else."""
+    that names no channel, gets "(answered from the sources: request <n>)" in its place (limit L50). An older answer that holds the whole note of a failed step, which can
+    quote the person's own accounts (a `/status` or `/progress` they typed) is a neutral line for the same readers (steps.quotes_failure). Reads nothing else."""
     ctx = core.context(project)
     conversation, after = ops_say.CONVERSATION if conversation is None else conversation, 0 if after is None else after
     if isinstance(after, bool) or not isinstance(after, int) or after < 0:
@@ -389,7 +391,8 @@ def conversation(project: str, conversation: str | None = ops_say.CONVERSATION, 
     keys = ("id", "role", "text", "task_id", "run_id", "created_at")
     queued = ops_say.queued_ids(ctx) if conversation == ops_say.CONVERSATION else set()
     asker = ops_ask.asked_by
-    private = ops_natural.private_ids(rows) if channel not in ("terminal", "page", "chat") else {}      # the person's own shells see their line; no other reader sees a reminder's words (limit L51)
+    own = channel in ("terminal", "page", "chat")
+    private = {} if own else {**{row["id"]: "STATUS_PRIVATE_LINE" for row in rows if row["role"] == "assistant" and step_engine.quotes_failure(row["text"])}, **ops_natural.private_ids(rows)}      # the person's own shells see their line; no other reader sees a reminder's words (limit L51)
     return {"conversation": conversation,
             "messages": [{**{key: row[key] for key in keys}, "text": phrases.text(private[row["id"]], ctx["cfg"]) if row["id"] in private else _shown_text(ctx, row, asker, channel, sender),
                           "queued": row["id"] in queued}
