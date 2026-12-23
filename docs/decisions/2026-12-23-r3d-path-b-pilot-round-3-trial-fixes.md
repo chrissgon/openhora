@@ -4,7 +4,11 @@
 
 - No `.gitignore` in a project of round 3: B's project and its steps' copies leave `docs/` out in `.git/info/exclude`.
 - While B runs, every step gets the project's `AGENTS.md`.
-- A report's part "Instructions found in external content" is not read as a question, in every arm.
+- A report's part "Instructions found in external content" is not read as a question, in every arm. One that asks something of its own outside quotation
+  marks still is.
+- `report.py`: S stands in the second money table of stage 2 too, on its own jobs.
+- With the second pull request not merged yet, this one also brings the last commit of the first: 12 wrong controls in
+  `RULE.md`, and the commits a stage started from in `drive.json`.
 
 ### Why
 

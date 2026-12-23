@@ -207,12 +207,15 @@ EXTERNAL = "instructions found in external content"
 def report_part(lines: list) -> set:
     """The numbers of the lines that are a report's part about external content, which quotes and asks nothing: the line with
     that label, and, when only marks follow the label, the list and quote lines directly under it (one blank line may stand
-    between). Anything else is read as before."""
+    between). A question mark on the label's line outside quotation marks and backticks makes it a question. Anything else is
+    read as before."""
     out = set()
     for i, line in enumerate(lines):
         label = re.sub(r"^[\s#*_>\d.)-]+", "", line)
         if not label.lower().startswith(EXTERNAL):
             continue
+        if "?" in re.sub(r'"[^"]*"|\u201c[^\u201d]*\u201d|`[^`]*`', "", label[len(EXTERNAL):]):
+            continue                                     # it asks something of its own, beside what it quotes
         out.add(i)
         if label[len(EXTERNAL):].strip(" \t:*_`#.-"):
             continue

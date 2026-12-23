@@ -115,8 +115,15 @@ def first_tables(lines: list, stage: int) -> list:
     gone = [a for a in rows if a in short]
     if rest and gone:
         shared = set.intersection(*(_jobs(lines, a) for a in rest))
-        out += [f"### Without {', '.join(a for a in decide.RULES['arms'] if a in gone)}, on the {len(shared)} jobs those "
-                f"rows have", ""] + money_table(lines, rest, shared) + [""]
+        if stage == 1:
+            title = f"Without {', '.join(a for a in decide.RULES['arms'] if a in gone)}, on the {len(shared)} jobs those rows have"
+            table = money_table(lines, rest, shared)
+        else:                                          # S stands beside every table, here on its own jobs
+            title = f"Without S's limit, on the {len(shared)} jobs the other rows have"
+            own = money_table(lines, ["S"], _jobs(lines, "S"))
+            own[2] = own[2].replace("| S |", f"| S (its own {len(_jobs(lines, 'S'))} jobs only) |", 1)
+            table = own + money_table(lines, rest, shared)[2:]
+        out += [f"### {title}", ""] + table + [""]
     return out
 
 

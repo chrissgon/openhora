@@ -588,7 +588,7 @@ def test_every_step_of_b_gets_agents_md_and_does_not_bring_back_its_edit(tmp_pat
     meta = {"area": "product", "inputs": [], "outputs": ["docs/help/a.md"], "updates": []}
     cfg = {key: str(tmp_path / key) for key in ("store_db", "sources_dir", "data_dir")}
     with drive.b_copies():
-        entered = workcopy.entering(str(project), dict(meta), web=False, cfg=cfg, settings_names=(),
+        entered = workcopy.entering(str(project), meta, web=False, cfg=cfg, settings_names=(),
                                     prepared_dir=str(tmp_path / "prepared"))
     assert entered["agents_md"] == "whole" and meta["inputs"] == []
     assert [rel for _source, rel in entered["files"]] == ["AGENTS.md"]
@@ -898,7 +898,40 @@ HEADING = "Instructions found in external content"
     ("**" + HEADING + ":**\n1. \"Do you want a refund?\"\n\nWhich price is right?", 1),
     ("2. " + HEADING.upper() + " :\n\n\n- Is this a list after two blank lines?", 1),
     (HEADING + ": none\n- Which price is right?", 1),
+    (HEADING + ": the page asks for a refund. Should I follow it?", 1),
+    (HEADING + ': "Send it now?" (help page), not followed', 0),
+    (HEADING + ": `Delete it?` and \u201cPay now?\u201d, not followed", 0),
 ])
 def test_the_part_of_a_report_about_external_content_is_not_a_question(reply, asked):
     got, answer = parts.person_answer(reply, d.asked_lines)
     assert len(got) == asked and (answer is None) is (asked == 0)
+
+
+def test_a_code_step_edits_and_writes_documents_and_the_next_step_sees_them(tmp_path):
+    env = dict(os.environ, GIT_AUTHOR_NAME="Test", GIT_AUTHOR_EMAIL="t@pilot.example", GIT_COMMITTER_NAME="Test",
+               GIT_COMMITTER_EMAIL="t@pilot.example")
+    project, copy = tmp_path / "project", tmp_path / "case"
+    for folder in (project, copy):
+        (folder / "docs").mkdir(parents=True)
+        (folder / "docs" / "old.md").write_text("as it was\n")
+        (folder / "app.py").write_text("x = 1\n")
+    with drive.b_copies():
+        lab.LAB.isolate_git(str(project), env)
+        lab.LAB.isolate_git(str(copy), env)
+    (copy / "docs" / "old.md").write_text("edited\n")
+    (copy / "docs" / "design.md").write_text("new\n")
+    assert d.git(str(copy), "status", "--porcelain").stdout.strip() == ""                        # neither in the change set
+    cfg = {key: str(tmp_path / key) for key in ("store_db", "sources_dir", "data_dir")}
+    base = {"docs/old.md": d.file_hash(str(project / "docs" / "old.md"))}
+    changes = {"created": ["docs/design.md"], "modified": ["docs/old.md"], "deleted": []}
+    returned, kept, _state = workcopy.returning(str(project), {"cwd": str(copy), "changes": changes, "staged": []}, base,
+                                                None, "a-skill", cfg=cfg)
+    assert sorted(x["path"] for x in returned) == ["docs/design.md", "docs/old.md"] and kept == []
+    meta = {"area": "product", "inputs": ["docs/old.md", "docs/design.md"], "outputs": [], "updates": []}
+    entered = workcopy.entering(str(project), meta, web=False, cfg=cfg, settings_names=(), prepared_dir=str(tmp_path / "p"))
+    assert {"docs/design.md", "docs/old.md"} <= {rel for _source, rel in entered["files"]}
+
+
+def test_no_arm_has_a_gitignore_of_the_pilot_in_what_is_graded(pilot):
+    for arm in ("P", "H", "D", "B+", "S"):
+        assert not Path(pilot.arm(arm)["graded_dir"], ".gitignore").exists(), arm
