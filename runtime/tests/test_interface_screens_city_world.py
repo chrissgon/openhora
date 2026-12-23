@@ -2002,17 +2002,16 @@ async function tour(n, sx, sy) {
   world.dispose();
   return { n, sx, sy, mb: most / 1048576, corner, toRest, toOverview };
 }
-const rows = [];
-for (const n of [@CITIES@]) for (const [sx, sy] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) rows.push(await tour(n, sx, sy));
-console.log(JSON.stringify(rows));
+console.log(JSON.stringify([await tour(@CITIES@, @CORNER@)]));
 """
 
 
 @needs_node
+@pytest.mark.parametrize("corner", ["1, 1", "1, -1", "-1, 1", "-1, -1"], ids=["nw", "sw", "ne", "se"])   # one tour a case: the four in one took over 60 s
 @pytest.mark.parametrize("cities", ["3", "6", "20"])
-def test_the_phones_tiles_and_free_canvases_stay_inside_the_budget_from_the_overview_to_every_corner_and_in(tmp_path, cities):
+def test_the_phones_tiles_and_free_canvases_stay_inside_the_budget_from_the_overview_to_every_corner_and_in(tmp_path, cities, corner):
     """CITY-LOOK Z7: 48 MB on the phone, whatever the city's size; the views of the two rests are never let go, the ring only of the one the camera stands at."""
-    rows = node(tmp_path, RIG + SPY + BUDGET.replace("@CITIES@", cities))
+    rows = node(tmp_path, RIG + SPY + BUDGET.replace("@CITIES@", cities).replace("@CORNER@", corner))
     for r in rows:
         assert r["mb"] <= 48, f"tiles and the pool's free canvases inside the budget: {r}"
         assert r["corner"]["rest"][0] == r["corner"]["rest"][1] > 0, f"at a rest, its view and ring are kept: {r}"
@@ -2176,3 +2175,38 @@ console.log(JSON.stringify({ full, over, fewer }));
 """)
     assert out["full"] == 48 and out["fewer"] >= 1, f"the budget is full and light tiles are let go: {out}"
     assert out["over"] <= 48, f"a canvas given back is counted in its own frame: {out}"
+
+
+# --- review round 3, L1: a double tap or click on empty ground goes to the overview -----------------------------------------------------------------------------------------
+
+
+@needs_node
+def test_a_double_tap_or_click_on_empty_ground_goes_to_the_overview_and_one_on_a_building_opens_it(tmp_path):
+    out = node(tmp_path, RIG + SPY + FINGERS + r"""
+const rows = [];
+for (const layout of ["desk", "phone"]) {
+  const opened = [];
+  const { world } = await make("fit", { layout, given: null, hooks: { onOpen: (id) => opened.push(id) } });
+  const c = world.control.camera, lowest = c.lowest();
+  const find = (want) => { for (let y = 120; y < c.viewH - 120; y += 20) for (let x = 20; x < c.viewW - 20; x += 20) { const h = world.pick(world.el, { x, y }); if (want(h)) return { x, y }; } return null; };
+  const twice = async (at) => {
+    if (layout === "desk") fire(world, "dblclick", { pointerType: "mouse", clientX: at.x, clientY: at.y });
+    else for (let i = 0; i < 2; i++) { fire(world, "pointerdown", { pointerId: 1, clientX: at.x, clientY: at.y }); fire(world, "pointerup", { pointerId: 1, clientX: at.x, clientY: at.y }); await run(2, 30, 1); }
+    await run(90, 16, 2);
+  };
+  while (c.zoom < 1) { world.zoomBy(1); await run(60, 16, 2); }
+  const ground = find((h) => !h), from = c.zoom;
+  if (ground) await twice(ground);
+  const after = c.zoom;
+  while (c.zoom < 1) { world.zoomBy(1); await run(60, 16, 2); }
+  const building = find((h) => h && h.type === "building"), before = opened.length;
+  if (building) await twice(building);
+  rows.push({ layout, ground: Boolean(ground), building: Boolean(building), from, after, lowest, opened: opened.length > before });
+  world.dispose();
+}
+console.log(JSON.stringify(rows));
+""")
+    for r in out:
+        assert r["ground"] and r["building"] and r["from"] > r["lowest"], f"the two points were found, above the overview: {r}"
+        assert r["after"] == r["lowest"], f"on empty ground: the overview: {r}"
+        assert r["opened"], f"on a building: it is opened, as before: {r}"
