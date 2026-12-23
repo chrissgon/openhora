@@ -95,6 +95,7 @@ def test_stub_run_report_timed_and_resume(tmp_path, offline, monkeypatch, capsys
     capsys.readouterr()
     assert report.main(["--out", out]) == 0
     text = capsys.readouterr().out
+    assert "not run" not in text  # the timed runs are read, a time of 0 ms included
     assert "No decision" in text and "STUB" in text and "## 7. What the test did not measure" in text
     assert "| T-S |" in text and "| c-unknown | S | none |" in text
 

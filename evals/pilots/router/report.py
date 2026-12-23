@@ -93,8 +93,12 @@ def arm_table(by_arm: dict, lines: list) -> list:
     add("the same, cache reads as input", lambda a, x: money(_mean([l["cost_cached_as_input"] for l in x.values()
                                                                     if decide.in_124(l) and l["cost_known"]])))
     add("unknown cost, of the 124", lambda a, x: f"{decide.mean_cost(x)[1]:.0%}")
-    add("median time of the timed cases, ms", lambda a, x: decide.median_time(lines, a, wanted) or "not run")
+    add("median time of the timed cases, ms", lambda a, x: _or_not_run(decide.median_time(lines, a, wanted)))
     return table(["Measure"] + list(decide.ARMS), rows)
+
+
+def _or_not_run(value):
+    return "not run" if value is None else value
 
 
 def _mean(values: list):
