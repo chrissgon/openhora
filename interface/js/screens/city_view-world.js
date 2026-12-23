@@ -361,6 +361,7 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
       // the mark stands on the screen, and a pan writes the layer in its pointer event, a frame or more before the world draws: it moves here, with the layer
       const marked = bmark && bmark.parentElement ? footOf(bmark.getAttribute("data-project") || "") : null;
       if (marked) placeMark(marked);
+      moveLabels();
       loop.requestRender();
     },
     rezoom: (l) => { level = l; p = l; replace = true; if (hooks.onLevel) hooks.onLevel(l); loop.requestRender(); },
@@ -1158,8 +1159,39 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
   /** The projects' names by id (CITY-LOOK 6.4), made again only for another list of projects. @type {{ of: unknown, at: Map<string, string> }} */
   let names = { of: null, at: new Map() };
 
+  /** The names on the page as the last drawn frame chose them, and the zoom it chose them at. @type {{ zoom: number, at: Map<string, { f: Footprint, above: boolean, width: number }> }} */
+  const named = { zoom: 0, at: new Map() };
+
+  /** Where a building's name stands on the screen now, kept inside its edge. @param {Footprint} f @param {number} width @param {boolean} above @returns {Box} */
+  function nameBox(f, width, above) {
+    const c = control.camera;
+    const z = c.zoom;
+    const left = (f.x - c.x) * z + c.viewW / 2;
+    // over the part of the building that is on the screen, and kept inside the screen's edge: a building cut by the edge still has its name, readable
+    const seen = (Math.max(left, 0) + Math.min(left + f.w * z, c.viewW)) / 2;
+    const x = Math.min(Math.max(seen - width / 2, LABEL_EDGE), c.viewW - LABEL_EDGE - width);
+    const y = above ? (boxOf(f).y - c.y) * z + c.viewH / 2 - LABEL_H : (f.y + f.h - c.y) * z + c.viewH / 2 + BELOW;
+    return { x, y: Math.min(Math.max(y, 0), Math.max(0, c.viewH - LABEL_H)), w: width, h: LABEL_H };
+  }
+
+  /** Write a name's place. @param {HTMLElement} label @param {Box} box @param {boolean} above */
+  const placeName = (label, box, above) => { placeAt(label, Math.round(box.x + box.w / 2), Math.round(above ? box.y + LABEL_H : box.y)); };
+
+  /**
+   * The names go with the camera's layer: a pan writes the layer in its pointer event, a frame or more before the world draws. Which names are shown, and on which side, is still the drawn
+   * frame's to say (`drawLabels`); a zoom changes the widths, so it waits for that frame.
+   */
+  function moveLabels() {
+    if (named.zoom !== control.camera.zoom) return;
+    for (const [id, n] of named.at) {
+      const label = labelEls.get(id);
+      if (label) placeName(label, nameBox(n.f, n.width, n.above), n.above);
+    }
+  }
+
   /** The labels, in screen space: culled by collision in the plan's order, the focused or pointed one first (3.2, 6.7). */
   function drawLabels() {
+    named.at.clear();
     if (!plan) { labelLayer.replaceChildren(); labelEls.clear(); return; }
     const c = control.camera;
     const z = c.zoom;
@@ -1183,18 +1215,12 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
       const name = names.at.get(f.id) ?? f.id;
       // the width is the name's, capped by the building's width on the screen (72 at the least) and by the clamp, and never wider than the screen; the rest is an ellipsis (CSS)
       const width = Math.min(c.viewW - 2 * LABEL_EDGE, LABEL_W.max, Math.max(LABEL_W.min, Math.min(name.length * 8 + 36, f.w * z - 2 * CORNER_W)));
-      // over the part of the building that is on the screen, and kept inside the screen's edge: a building cut by the edge still has its name, readable
-      const seen = (Math.max(foot.x, 0) + Math.min(foot.x + foot.w, c.viewW)) / 2;
-      const x = Math.min(Math.max(seen - width / 2, LABEL_EDGE), c.viewW - LABEL_EDGE - width);
       const top = mode === "city";
-      const south = (f.y + f.h - c.y) * z + c.viewH / 2 + BELOW;
-      const north = (boxOf(f).y - c.y) * z + c.viewH / 2;
       // the side the mode asks for, then the other: the first where the name covers no other facade and no other name
       /** @type {{ above: boolean, box: Box } | null} */
       let put = null;
       for (const above of top ? [true, false] : [false, true]) {
-        const y = above ? north - LABEL_H : south;
-        const box = { x, y: Math.min(Math.max(y, 0), Math.max(0, c.viewH - LABEL_H)), w: width, h: LABEL_H };
+        const box = nameBox(f, width, above);
         if (!meets(box, viewBox)) continue;
         if (taken.some((t) => meets(t, box))) continue;
         if (f.id !== first && plan.buildings.some((g) => g.id !== f.id && meets(box, /** @type {Box} */ (walls.get(g.id))))) continue;
@@ -1203,9 +1229,8 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
       }
       if (!put) continue;
       const { box } = put;
-      const sx = box.x + width / 2;
-      const sy = put.above ? box.y + LABEL_H : box.y;
       taken.push(box);
+      named.at.set(f.id, { f, above: put.above, width });
       shown.add(f.id);
       let label = labelEls.get(f.id);
       if (!label || label.getAttribute("data-sig") !== name) {
@@ -1219,9 +1244,10 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
       }
       label.classList.toggle("is-below", !put.above);
       label.style.setProperty("max-width", `${width}px`);
-      placeAt(label, Math.round(sx), Math.round(sy));
+      placeName(label, box, put.above);
       if (label.parentNode !== labelLayer) labelLayer.append(label);
     }
+    named.zoom = z;
     for (const [id, label] of labelEls) if (!shown.has(id)) { label.remove(); labelEls.delete(id); }
   }
 

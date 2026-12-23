@@ -2244,6 +2244,30 @@ console.log(JSON.stringify(rows));
         assert len(r["told"]) <= 1, f"the settle tells nothing more: {r}"
 
 
+@needs_node
+def test_in_a_drag_the_names_move_with_the_camera_before_the_next_frame_and_keep_inside_the_edge(tmp_path):
+    out = node(tmp_path, RIG + r"""
+const { world } = await make("s2-c-half");
+const at = () => Object.fromEntries(all(world.el, ".wb-scr-02-blabel").map((n) => [n.attrs["data-project"], ["--wb-x", "--wb-y", "max-width"].map((k) => parseFloat(n.style.props[k]))]));
+const cam = () => ["--wb-cam-x", "--wb-cam-y"].map((k) => parseFloat(world.el.querySelector(".wb-scr-03-cam").style.props[k]));
+const before = at(), from = cam();
+world.control.interact(); world.control.input.panBy(24, 12);
+const now = at(), to = cam();
+await run(1, 16, 0);
+const drawn = at();
+// far enough that a building is cut by the left edge: its name stands at the edge, in the pointer's event and in the frame after it
+const edge = [];
+for (let i = 0; i < 40; i++) { world.control.input.panBy(24, 0); const a = at(); await run(1, 16, 0); const b = at(); for (const id of Object.keys(b)) if (a[id]) edge.push([a[id][0], b[id][0], b[id][2]]); }
+console.log(JSON.stringify({ before, now, drawn, moved: [to[0] - from[0], to[1] - from[1]], edge }));
+""")
+    dx, dy = out["moved"]
+    assert (dx, dy) != (0, 0) and out["before"], out
+    for name, (x, y, _w) in out["before"].items():
+        assert abs(out["now"][name][0] - x - dx) <= 1 and (abs(out["now"][name][1] - y - dy) <= 1 or out["now"][name][1] == y == 30), f"{name} moved with the layer (or stays at the top edge), with no frame drawn: {out}"
+    assert out["now"] == out["drawn"], "the frame after changes nothing"
+    assert out["edge"] and all(a == b and a - w / 2 >= 5 for a, b, w in out["edge"]), "a name of a building cut by the edge keeps its place there in the event too"
+
+
 # --- CITY-LOOK CL5: the building mark (9) -----------------------------------------------------------------------------------------------------------------------
 BLOCKS_CSS = (INTERFACE / "css" / "blocks.css").read_text(encoding="utf-8")
 MARK = r"""
