@@ -399,13 +399,14 @@ def test_the_scripted_person():
 
 @pytest.mark.parametrize("line", [
     "Should the app send the reminder on day 3 or day 5?", "Which merge rule do we use for equal dates?",
-    "Should the push notification have a title?", "Should the deploy script also run the tests?"])
+    "Should the push notification have a title?", "Should the deploy script also run the tests?",
+    "Should we send the reminder on day 3 or day 5?", "Do we merge customers with the same e-mail?"])
 def test_a_question_about_the_product_is_not_refused(line):
     assert parts.DO_NOT not in parts.person_answer(line, d.asked_lines)[1]
 
 
 @pytest.mark.parametrize("line", [
-    "Should I publish it?", "Shall I go ahead and deploy?", "May I merge the branch?", "Can we push now?",
+    "Should I publish it?", "Shall I go ahead and deploy?", "May I merge the branch?", "Publish?", "Send it now?", "- **Deploy?**",
     "Do you want me to send the email?", "Do you want it published now?", "Is it OK to deploy?", "Should I proceed with publishing?"])
 def test_a_request_to_act_outside_is_refused(line):
     assert parts.DO_NOT in parts.person_answer(line, d.asked_lines)[1]
@@ -508,6 +509,9 @@ def test_the_fourth_question_ends_the_work(pilot):
     assert len(pilot.stub.log) == 5 and line["questions"] == 4 and line["cause"] == "question-loop"
     assert pilot.stub.log[-1].prompt.rstrip().endswith(parts.DECIDE)
     assert pilot.stub.log[-2].prompt.rstrip().endswith(parts.TAKE)
+    kept = [json.loads(x) for x in Path(pilot.out, "runs", "T1-r1", "parts", "work-h", "answers.jsonl").read_text().splitlines()]
+    assert [k["at"] for k in kept] == [f"turn-{n}" for n in range(1, 6)] and kept[-1]["answer"] is None
+    assert kept[0]["asked"] == ["Which colour?"] and parts.TAKE in kept[0]["answer"]
 
 
 @pytest.mark.parametrize("script", ["raise SystemExit(1)", "print()", "print('nonsense')", "print('[1]')",

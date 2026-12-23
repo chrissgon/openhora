@@ -193,6 +193,14 @@ def note_limits(run_dir: str, limits: str, windows: dict = None) -> None:
             f.write(json.dumps({"at": time.time(), "windows": windows}) + "\n")
 
 
+def keep_answer(folder: str, label: str, asked: list, answer) -> None:
+    """<part folder>/answers.jsonl: every question and what the scripted person said (null: the work ended there), so that
+    the trial can show a wrong match."""
+    os.makedirs(folder, exist_ok=True)
+    with open(os.path.join(folder, "answers.jsonl"), "a", encoding="utf-8") as f:
+        f.write(json.dumps({"at": label, "asked": asked, "answer": answer}) + "\n")
+
+
 def utilization_of(calls: list) -> dict:
     """One value per window from the calls in order, as a share from 0 to 1; None for a window with no event (never 0)."""
     out = {"seven_day": None, "five_hour": None}
@@ -470,6 +478,7 @@ class Part:
             asked, answer = parts.person_answer(r["response"], d.asked_lines, last=last)
             if not asked:
                 break
+            keep_answer(self.folder, name, asked, None if answered > parts.ANSWERS else answer)
             if answered > parts.ANSWERS:
                 cause = "question-loop"
                 break
@@ -729,18 +738,21 @@ class Process(d.ArmRun):
             asked, answer = parts.person_answer(whole.get("body"), d.asked_lines, last=last)
             if kind == "question":
                 if answers[tid] > parts.ANSWERS:
+                    keep_answer(self.part.folder, f"task-{tid}", asked, None)
                     stuck.add(pid)            # it asked again after the fourth answer: the step ends here
                     continue
                 if answer is None:            # a question with no line that asks: the person still answers it
                     answer = f"1. {parts.DECIDE}"
                 answers[tid] += 1
                 self.questions_count += 1
+                keep_answer(self.part.folder, f"task-{tid}", asked or [whole.get("body")], answer)
                 ops.answer(project, pid, answer)
                 resolved = True
             elif kind == "review":
                 if answer and answers[tid] <= parts.ANSWERS and remembered.get(pid) in ("unclassified", "draft_with_questions"):
                     answers[tid] += 1
                     self.questions_count += 1
+                    keep_answer(self.part.folder, f"task-{tid}", asked, answer)
                     ops.answer(project, pid, answer)
                     resolved = True
                     continue
