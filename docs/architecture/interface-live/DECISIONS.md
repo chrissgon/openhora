@@ -174,3 +174,11 @@ One line per decision. "Maintainer" means the maintainer answered it; "recommend
 - W2-114: CL4 (review rounds 1 and 2): on the phone the views of both rests are never evicted and the ring only of the rest the camera stands at; the view's tiles are used after their ring, so the ring goes first. 2026-12-23.
 - W2-115: CL4 (review round 2, L5): a large screen in the phone layout passes the 48 MB budget rather than drop a tile in view (62 MB at 820 x 1180, 73 MB at 899 x 1200, dpr 2). Dropping the pinned ring too did not lower the peak. 2026-12-23.
 - W2-116: CL4: Back to the city on the phone goes to the overview after a rest at 1/2, as spec 6.3 says (1/2 is the interior level there). Taken by recommendation, open to the maintainer's look: whether the phone should remember a rest at 1/2. 2026-12-23.
+- W2-117: CL5 (D1, maintainer): the building mark's corners stand outside the building, as on the agents, by the ring's own 6 px at every zoom; this replaces the spec's inside placement. 2026-12-22.
+- W2-118: CL5 (D2): of pointed, focused and flown to, the first whose outside is drawn wears the mark, so a mouse resting in an open building does not hide the keyboard's mark on another. 2026-12-23.
+- W2-119: CL5 (D3): a twin entry marks on keyboard focus only (`:focus-visible`), as agents. 2026-12-23.
+- W2-120: CL5 (D4): no layout test for the phone; the pointer's type decides, as for agents. 2026-12-23.
+- W2-121: CL5 (D5): a drag forgets the mouse's place and the mark stays on its building until the next mouse event, so that the ported `world-input.js` is not edited. 2026-12-23.
+- W2-122: CL5 (D6): `world.point(id)` is part of the world's API, for boards and the check; `CityModel.pointed` is gone. 2026-12-23.
+- W2-123: CL5 (D7): the corners keep the agents' 12 px on buildings of 200 to 1000 px, since the request is "like agents". 2026-12-23.
+- W2-124: CL5 (D8): the mark stands on the screen, not in the world, so that no clip, light, neighbour or camera scale reaches it. 2026-12-23.
