@@ -544,6 +544,65 @@ def test_a_web_run_is_refused_while_the_setting_is_on_and_the_other_networks_are
         assert argv[0] == "docker"
 
 
+# --- the second opt-in: a web run behind the extra CA (WB_EVAL_EXTRA_CA_WEB) ----------------------------------------------
+
+
+def _web_run(ex, tmp_path, network):
+    argv, _ = ex.command(["true"], str(tmp_path), network=network, run_id=RUN)
+    return argv
+
+
+def test_with_both_settings_only_a_web_run_mounts_the_copy_and_gets_the_variables(on, tmp_path, monkeypatch):
+    ex, fake, live = on
+    before = {network: _web_run(ex, tmp_path, network) for network in ("none", "proxy")}
+    monkeypatch.setenv(ex.EXTRA_CA_WEB_ENV, "1")
+    for network, argv in before.items():
+        assert _web_run(ex, tmp_path, network) == argv  # proxy and none change in nothing
+    argv = _web_run(ex, tmp_path, "open")
+    copy = os.path.realpath(ex.extra_ca_state()["path"])
+    assert f"{copy}:{ex.EXTRA_CA_RUN_MOUNT}:ro" in argv and str(live) not in " ".join(argv)
+    for key in ("NODE_EXTRA_CA_CERTS", "SSL_CERT_FILE", "CURL_CA_BUNDLE", "REQUESTS_CA_BUNDLE", "GIT_SSL_CAINFO", "PIP_CERT"):
+        assert f"{key}={ex.EXTRA_CA_RUN_MOUNT}" in argv
+    assert "--network" not in argv  # no key is held here: the default network, as without the CA
+
+
+def test_a_web_run_with_a_held_key_is_on_its_own_open_network_and_trusts_the_copy(on, tmp_path, monkeypatch):
+    ex, fake, live = on
+    monkeypatch.setenv(ex.EXTRA_CA_WEB_ENV, "1")
+    meter = tmp_path / "meter"
+    meter.mkdir()
+    env = {"CLAUDE_CODE_OAUTH_TOKEN": "k"}
+    ex.hold(RUN, "strong", env, network="open", meter_dir=str(meter))  # the first use: ensure() runs here
+    assert not [c for c in fake.named("network", "create") if "--internal" in c and ex.run_names(RUN)["network"] in c]
+    argv, _ = ex.command(["true"], str(tmp_path), env=env, network="open", model="strong", run_id=RUN,
+                         pass_names=["CLAUDE_CODE_OAUTH_TOKEN"])
+    assert argv[argv.index("--network") + 1] == ex.run_names(RUN)["network"]
+    assert f"SSL_CERT_FILE={ex.EXTRA_CA_RUN_MOUNT}" in argv
+
+
+def test_a_changed_copy_is_refused_before_a_web_run_mounts_it(on, tmp_path, monkeypatch):
+    ex, fake, live = on
+    monkeypatch.setenv(ex.EXTRA_CA_WEB_ENV, "1")
+    ex.ensure()
+    Path(ex.extra_ca_state()["path"]).write_bytes(b"another")
+    with pytest.raises(ex.ExecutorError, match="changed since ensure"):
+        ex.command(["true"], str(tmp_path), network="open")
+
+
+@pytest.mark.parametrize("value, without_ca, words", [("1", True, "needs WB_EVAL_EXTRA_CA"), ("yes", False, "1 or unset"),
+                                                      ("0", False, "1 or unset")])
+def test_the_web_setting_alone_or_with_another_value_is_refused(on, tmp_path, monkeypatch, value, without_ca, words):
+    ex, fake, live = on
+    monkeypatch.setenv(ex.EXTRA_CA_WEB_ENV, value)
+    if without_ca:
+        monkeypatch.delenv(ex.EXTRA_CA_ENV)
+    for use in (ex.ensure, lambda: ex.command(["true"], str(tmp_path), network="open"),
+                lambda: ex.command(["true"], str(tmp_path), network="none")):
+        with pytest.raises(ex.ExecutorError, match=words):
+            use()
+    assert not fake.named("network", "create")
+
+
 # --- clean() ----------------------------------------------------------------------------------------------------------------
 
 

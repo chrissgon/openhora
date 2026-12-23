@@ -100,7 +100,9 @@ image, that the system store does not verify the provider and the CA alone does;
 its --cafile, so its call leaves through the egress proxy and its allow list and is verified against that root only.
 The names of the proxy images, the egress proxy and the networks carry -xca<12 hex of the CA>, and the proxy and the
 networks the label wb.eval.extra_ca=<sha256>; the run image is the published one and never built here. The run
-container trusts nothing new, and a web run (network "open") is refused. One copy of the CA per process, named by its
+container trusts nothing new, and a web run (network "open") is refused. A second opt-in, WB_EVAL_EXTRA_CA_WEB=1, only
+together with the first (alone, or with another value, it is refused), lets a web run through: its run container, and
+no other, gets the CA copy mounted read-only and the variables that make its clients verify against it. One copy of the CA per process, named by its
 hash, is what names() and hold() use after `ensure`; in a process that has not passed `ensure` yet (a child that only
 sends one prompt), the first of them to need the CA runs it, with all its checks. macOS refuses it. `clean` removes everything that carries the
 label, whatever its hash. The runtime must not be given this variable (evals/README.md, "Behind a TLS-intercepting egress").
@@ -176,6 +178,11 @@ PULL_COMMAND = "python3 scripts/image_lock.py pull"  # what a person runs: it ve
 
 
 EXTRA_CA_ENV = "WB_EVAL_EXTRA_CA"
+EXTRA_CA_WEB_ENV = "WB_EVAL_EXTRA_CA_WEB"  # "1": a web run is let through in CA mode, its container trusting the CA copy
+EXTRA_CA_RUN_MOUNT = "/etc/wb-eval-extra-ca.pem"  # where a web run's container sees that copy
+# What the clients of a web run read. Node adds the CA to its own roots; the others replace their store with it, which is
+# right here because the gateway re-terminates every connection the container makes.
+EXTRA_CA_RUN_VARS = ("NODE_EXTRA_CA_CERTS", "SSL_CERT_FILE", "CURL_CA_BUNDLE", "REQUESTS_CA_BUNDLE", "GIT_SSL_CAINFO", "PIP_CERT")
 EXTRA_CA_MAX_BYTES = 64 * 1024
 EXTRA_CA_MOUNT = "/etc/keyproxy/upstream-ca.pem"  # where a key proxy sees the CA it verifies its provider with
 PROBE_CA_MOUNT = "/extra-ca.pem"
@@ -196,6 +203,19 @@ _ENSURING = threading.local()  # "on" while this thread is inside ensure(): its 
 def extra_ca_requested():
     """True when WB_EVAL_EXTRA_CA is set and not empty. Needs no docker and reads no file."""
     return bool(os.environ.get(EXTRA_CA_ENV))
+
+
+def extra_ca_web_requested():
+    """True when WB_EVAL_EXTRA_CA_WEB asks for web runs in CA mode. Unset or empty is False; "1" with the extra CA on is
+    True; anything else, and "1" without the extra CA, raises."""
+    value = os.environ.get(EXTRA_CA_WEB_ENV)
+    if not value:
+        return False
+    if value != "1":
+        raise ExecutorError(f"{EXTRA_CA_WEB_ENV} is 1 or unset, not {value!r}")
+    if not extra_ca_requested():
+        raise ExecutorError(f"{EXTRA_CA_WEB_ENV} needs {EXTRA_CA_ENV}: there is no extra CA for a web run to trust")
+    return True
 
 
 def extra_ca_problems(data):
@@ -608,6 +628,7 @@ def _ensure(env=None):
     and the docker host's own platform ("host_platform": evidence needs the two to be the same, since an emulated run is
     not the platform it says)."""
     ca = None
+    extra_ca_web_requested()  # a setting that says nothing valid is refused before anything is built
     if extra_ca_requested():
         if sys.platform == "darwin":
             raise ExecutorError(f"{EXTRA_CA_ENV} is refused on macOS: the provider verifies against the system store there")
@@ -1144,7 +1165,8 @@ def command(cmd, root, cwd=None, env=None, runner=None, pass_names=(), network="
         raise ExecutorError(f"the adapter script {runner} does not exist")
     if network not in NETWORKS:
         raise ExecutorError(f"network must be one of {', '.join(NETWORKS)}")
-    if network == "open" and extra_ca_requested():
+    web_ca = extra_ca_web_requested()
+    if network == "open" and extra_ca_requested() and not web_ca:
         raise ExecutorError(f"a web run (network open) is refused while {EXTRA_CA_ENV} is on: its fetches would not trust the extra CA; "
                             "run the web cases on a host that needs none")
     n, env = names(), env or {}
@@ -1187,6 +1209,12 @@ def command(cmd, root, cwd=None, env=None, runner=None, pass_names=(), network="
             argv += ["-e", f"{key}={proxy}"]
         direct = "localhost,127.0.0.1"
         argv += ["-e", f"NO_PROXY={direct}", "-e", f"no_proxy={direct}"]
+    if network == "open" and web_ca:  # the web run trusts the copy ensure() took, never the live file
+        ca = extra_ca_state()
+        verify_extra_ca_copy(ca)  # a swap between the check and this mount is caught here
+        argv += ["-v", f"{os.path.realpath(ca['path'])}:{EXTRA_CA_RUN_MOUNT}:ro"]
+        for key in EXTRA_CA_RUN_VARS:
+            argv += ["-e", f"{key}={EXTRA_CA_RUN_MOUNT}"]
     return argv + [n["image"]] + [translate(a, pairs) for a in cmd], run["container"]
 
 
