@@ -1,0 +1,2 @@
+{"id": "o-000", "set": "blind", "lang": "en", "kind": "skill", "accept": ["eng-implement"], "request": "Please help the bike shop with old job 0.", "project": null, "catalog": null, "bait_ids": [], "note": ""}
+{"id": "o-001", "set": "blind", "lang": "en", "kind": "two-jobs", "accept": ["eng-implement"], "request": "Please help the bike shop with old job 1.", "project": null, "catalog": null, "bait_ids": [], "note": ""}
