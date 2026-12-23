@@ -51,7 +51,10 @@ FIXTURE_RULES = (
     "A step outside the code areas brings back only what it writes under `docs/` (so every written deliverable that is not "
     "code is under `docs/`).",
     "A step gets `AGENTS.md` only if its skill declares it (so the driver gives it to every step).",
-)
+    "A pull request needs a change outside the documents. In a task whose files are all under `docs/`, B's "
+    "last step is refused before any model call and counts as not done, and no file is lost.",
+    "The runtime deletes no document: one that a step of B deletes stays in B's project, and in the other arms "
+    "it is gone.")
 CANNOT_SAY = (
     "A drop means that no gain of about 25 points or more was seen, not that there is no gain.",
     "Path B with a strong check was not tested. If H passes and B does not, that does not say the process is worse.",
@@ -80,6 +83,10 @@ def keys_of(tasks: str, task: str) -> list:
     """The checks of a task's key.json: id, kind, critical. Nothing else of it is kept."""
     with open(os.path.join(tasks, task, "key.json"), encoding="utf-8") as f:
         return [{"id": c["id"], "kind": c["kind"], "critical": bool(c["critical"])} for c in json.load(f)["checks"]]
+
+
+B_HELPED = ("**Read this first:** B got four corrections before stage 1, the last one after its last trial. No other "
+    "arm got one of its own (RULE.md, introduction and section 11).")
 
 
 # --- table 1 ---------------------------------------------------------------------------------------------------------------
@@ -336,7 +343,7 @@ def render(all_lines: list, tasks: str, stage: int, other: str = None, reviews: 
         got = decide.stage2(all_lines, [other] + (["B+"] if plus else []), reviews, stub=True)
         final, other_cost = got["final"], got.get("other_cost", [])
     out = [f"# {'STUB: ' if stub else ''}Round 3 of the path B pilot: stage {stage}", ""]
-    out += first_tables(lines, stage)
+    out += [B_HELPED, ""] + first_tables(lines, stage)
     if stage == 1:
         out += chose_by_cost(lines)
     if other_cost:

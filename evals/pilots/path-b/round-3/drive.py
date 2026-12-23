@@ -70,8 +70,8 @@ d.ROUND = HERE
 RULE_PATH = os.path.join(HERE, "RULE.md")
 FROZEN = ("parts.py", "drive.py", "compile.py", "preset_fixes.json", "decide.py", "report.py", "price.py",
           "adjudicate.py")
-# What B's git leaves out, in .git/info/exclude of its project and of its steps' copies: no file of the project says it, so no
-# model sees or edits it. The runtime refuses a code step after a step that edited a tracked document.
+# What the git of B's project leaves out, in its .git/info/exclude: no step sees that repository. The runtime refuses a code
+# step after a step that edited a tracked document. The steps' copies get no such file: see b_copies().
 GIT_EXCLUDE = "docs/*\n!docs/workbench/\ndocs/workbench/*\n!docs/workbench/flows/\n"
 META = "drive.json"
 GRADE_TIMEOUT_S = 3600
@@ -328,22 +328,10 @@ def exclude_docs(repository: str) -> None:
 
 @contextlib.contextmanager
 def b_copies():
-    """While B runs, and only then: a step's copy gets the same exclude file before its first commit, so that a new document of
-    a step is not versioned there, and every step gets the project's AGENTS.md, as every other arm does. Both are put back."""
-    workcopy = sys.modules["workcopy"]
-    entering = workcopy.entering
-    own = lab.LAB.__dict__.get("isolate_git")
-
-    def isolate_git(cwd, env, box=None):
-        if os.path.isdir(os.path.join(cwd, ".git")):
-            return
-        for args in (["init", "-q"], ["add", "-A"],
-                     ["-c", "commit.gpgsign=false", "commit", "-q", "--allow-empty", "-m", "fixture"]):
-            if args[0] == "add":
-                exclude_docs(cwd)
-            r = lab.LAB.run_group(["git", *args], lab.LAB.SETUP_TIMEOUT, cwd=cwd, env=env, box=box)
-            if r.returncode != 0:
-                raise subprocess.CalledProcessError(r.returncode, ["git", *args], r.stdout, r.stderr)
+    """While B runs, and only then: every step gets the project's AGENTS.md, as every other arm does, and the change set of a
+    step leaves paths under docs/ out. Both are put back."""
+    workcopy, changeset = sys.modules["workcopy"], sys.modules["changeset"]
+    entering, records = workcopy.entering, changeset._records
 
     def with_agents(project, meta, **kwargs):
         declared = meta["inputs"] + meta["outputs"] + meta["updates"]
@@ -351,15 +339,16 @@ def b_copies():
             meta = dict(meta, inputs=meta["inputs"] + ["AGENTS.md"])
         return entering(project, meta, **kwargs)
 
-    lab.LAB.isolate_git, workcopy.entering = isolate_git, with_agents
+    def without_docs(raw):
+        # A step's copy holds docs/ in git, and the project's git does not track it: left out of the difference, these files
+        # come back to the project as documents. No file in the copy says so, which a step could remove.
+        return [record for record in records(raw) if not record[5].startswith("docs/")]
+
+    workcopy.entering, changeset._records = with_agents, without_docs
     try:
         yield
     finally:
-        workcopy.entering = entering
-        if own is None:
-            del lab.LAB.isolate_git
-        else:
-            lab.LAB.isolate_git = own
+        workcopy.entering, changeset._records = entering, records
 
 
 # ---- grading ----------------------------------------------------------------------------------------------------------
