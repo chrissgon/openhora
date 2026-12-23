@@ -62,6 +62,7 @@ INCOMING_KEPT_SECONDS = 24 * 3600      # an incoming folder older than this is a
 FOLDER, INCOMING, HELD = "attachments", "incoming", "held"
 CONTENT = "content"                    # the one file a provider writes in the incoming folder
 ORIGINAL = "original"                  # the held file inside held/<id>/
+FORWARDED = "forwarded"                # an empty file beside it: the message that brought the file was a forward (nothing of who wrote it first is kept)
 TOKEN = re.compile(r"[0-9a-f]{16}")
 LOCK_NAME = "attachments.lock"         # <data_dir>/locks/: one add or discard at a time
 MEDIA_KINDS = ("photo", "voice", "video", "audio", "sticker")    # what a provider names a medium it has no type for
@@ -447,9 +448,10 @@ def remove_incoming(data_dir: str, token) -> None:
         os.close(top)
 
 
-def keep_held(data_dir: str, attachment_id: int, from_dir: str, part_name: str) -> str:
+def keep_held(data_dir: str, attachment_id: int, from_dir: str, part_name: str, forwarded: bool = False) -> str:
     """Move the intake's temporary file `part_name` of the incoming folder `from_dir` to <data_dir>/attachments/held/<id>/original (mode 0400):
     the folder is made through descriptors, the file is renamed from folder to folder (the same file system, never a copy through a path).
+    With `forwarded` the mark FORWARDED is made first, so that a forwarded file is never held without it.
     Returns the file's path. FolderError on any failure; nothing is left in held/ then."""
     top = _open_data(data_dir)
     opened = [top]
@@ -465,6 +467,11 @@ def keep_held(data_dir: str, attachment_id: int, from_dir: str, part_name: str) 
         src = os.open(from_dir, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
         opened.append(src)
         try:
+            if forwarded:
+                try:
+                    os.close(os.open(FORWARDED, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o400, dir_fd=mine))
+                except FileExistsError:
+                    pass          # the same reference arrived again meanwhile and marked it (mark_forwarded)
             os.rename(part_name, ORIGINAL, src_dir_fd=src, dst_dir_fd=mine)
             kept = os.open(ORIGINAL, os.O_RDONLY | os.O_NOFOLLOW, dir_fd=mine)
             try:
@@ -482,6 +489,45 @@ def keep_held(data_dir: str, attachment_id: int, from_dir: str, part_name: str) 
         for fd in opened:
             os.close(fd)
     return os.path.join(data_dir, FOLDER, HELD, str(int(attachment_id)), ORIGINAL)
+
+
+def mark_forwarded(data_dir: str, attachment_id: int) -> bool:
+    """Mark a file that is already held: the same reference arrived again, in a forward, so its card says it from now on. False when it could not be marked (the
+    file was decided meanwhile, or the disk refused)."""
+    opened = []
+    try:
+        opened.append(_open_data(data_dir))
+        for name in (FOLDER, HELD, str(int(attachment_id))):
+            opened.append(os.open(name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=opened[-1]))
+        os.close(os.open(FORWARDED, os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW | os.O_EXCL, 0o400, dir_fd=opened[-1]))
+    except FileExistsError:
+        return True
+    except (FolderError, OSError):
+        return False
+    finally:
+        for fd in opened:
+            os.close(fd)
+    return True
+
+
+def held_forwarded(data_dir: str, attachment_id: int) -> bool | None:
+    """Whether a held file came in a forwarded message: the mark FORWARDED is in its folder. No mark beside the file is no (a file held before the mark was kept
+    has none); None, not known, when the file itself is not there (its row is made before it is kept, and the mark before the file: a crash between never reads as no);
+    a folder that cannot be looked into is yes, as an unreadable mark of an update is (messaging_provider.forwarded_of)."""
+    folder = os.path.join(data_dir, FOLDER, HELD, str(int(attachment_id)))
+    try:
+        os.lstat(os.path.join(folder, ORIGINAL))      # looked at first: the mark is always made before it
+    except FileNotFoundError:
+        return None
+    except OSError:
+        return True
+    try:
+        os.lstat(os.path.join(folder, FORWARDED))
+    except FileNotFoundError:
+        return False
+    except OSError:
+        return True
+    return True
 
 
 def read_held(data_dir: str, attachment_id: int):
@@ -546,12 +592,13 @@ def lock_path(cfg: dict) -> str:
     return os.path.join(folder, LOCK_NAME)
 
 
-def public(row: dict) -> dict:
+def public(row: dict, forwarded: bool | None = None) -> dict:
     """An attachment as a shell reads it: what the file is and where it stands, never the sender's id (the profile and the platform are what a
-    shell and a catalog may name)."""
+    shell and a catalog may name). `forwarded` is whether it came in a forwarded message (held_forwarded); None when it is not known or was not looked up: a file no longer held, or a caller that does not say it."""
     out = {key: row.get(key) for key in ("id", "platform", "profile", "name", "declared_type", "kind", "sha256", "bytes", "target", "label",
                                          "direct", "status", "code", "source_id", "version", "created_at", "decided_at", "ref_sha256")}
     out["save_only"] = is_save_only(row.get("kind"))
+    out["forwarded"] = forwarded
     out["expires_at"] = expiry(row.get("created_at")) if row.get("status") == "held" else None
     return out
 
