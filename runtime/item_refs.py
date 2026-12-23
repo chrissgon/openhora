@@ -344,16 +344,17 @@ def remember_listed(ctx: dict, sender, source_id, mail_count: int, clock=None, m
             _MAIL_LISTED[_listed_key(ctx, sender)] = {"at": LISTED_CLOCK(), "seen": 0}
 
 
-def begin_turn(ctx: dict, channel, sender) -> None:
-    """Called by `ops_say.say` at the start of every line of a messaging sender: the list is for the line right after it, so a line counts."""
+def begin_turn(ctx: dict, channel, sender, came=None) -> None:
+    """Called by `ops_say.say` at the start of every line of a messaging sender: the list is for the line right after it, so a line counts. `came` (LINE-ONCE-2): the
+    moment the line arrived, by LISTED_CLOCK; a list made after it does not count the line."""
     if channel != "messaging":
         return
     with _LISTED_LOCK:
         found = _LISTED.get(_listed_key(ctx, sender))
-        if found is not None:
+        if found is not None and (came is None or found["at"] <= came):
             found["seen"] += 1
         on_screen = _MAIL_LISTED.get(_listed_key(ctx, sender))
-        if on_screen is not None:
+        if on_screen is not None and (came is None or on_screen["at"] <= came):
             on_screen["seen"] += 1
 
 

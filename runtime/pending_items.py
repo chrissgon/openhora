@@ -95,6 +95,50 @@ def find(key: tuple, kind: str):
     return next((item for item in items(key) if item["kind"] == kind), None)
 
 
+def find_id(item_id: str):
+    """The item with this id, or None."""
+    with _LOCK:
+        return _ITEMS.get(item_id)
+
+
+def close(key: tuple, kind: str, token: str):
+    """Close the key's item of `kind` for the line `token` (LINE-ONCE-2) and return it, or None: a closed item stays where it is, for that line to read, and `pop_open` gives it to nobody. A later
+    line's token takes the place of an earlier one's."""
+    with _LOCK:
+        item = find(key, kind)
+        if item is not None:
+            item["closed"] = token
+        return item
+
+
+def reopen(item_id: str, token: str) -> bool:
+    """Open the item again when the line `token` was the last to close it, once; False, and nothing changes, in every other case."""
+    with _LOCK:
+        item = _ITEMS.get(item_id)
+        if item is None or token is None or item.get("closed") != token:
+            return False
+        del item["closed"]
+        return True
+
+
+def pop_open(item_id: str):
+    """`pop`, unless a line closed the item: None, and it stays."""
+    with _LOCK:
+        item = _ITEMS.get(item_id)
+        return None if item is None or item.get("closed") is not None else _ITEMS.pop(item_id)
+
+
+def renew(item: dict, old_id: str) -> None:
+    """Keep `item` in the place of the item `old_id` of the same key and kind: with its id, and closed if it was. When that one is gone, `item` is kept under its own id (`put`)."""
+    with _LOCK:
+        old = _ITEMS.get(old_id)
+        if old is not None and key_of(old) == key_of(item) and old["kind"] == item["kind"]:
+            item["id"] = old_id
+            if old.get("closed") is not None:
+                item["closed"] = old["closed"]
+        put(item)
+
+
 def pop(item_id: str):
     """Remove the item with this id and return it, or None when there is none."""
     with _LOCK:

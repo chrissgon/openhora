@@ -246,7 +246,7 @@ def test_the_confirmed_call_is_labelled_with_the_plans_operation_and_a_read_take
 def test_a_research_ok_takes_the_model_slot_and_a_busy_project_answers_still_working_and_runs_nothing(brig, monkeypatch):
     research = []
     ops_research = st.load("ops_research")
-    monkeypatch.setattr(ops_research, "reply", lambda project, ctx, args, said, channel, sender, extras: research.append(args) or "SEARCH-REPLY")
+    monkeypatch.setattr(ops_research, "reply", lambda project, ctx, args, said, channel, sender, extras, held=False: research.append(args) or "SEARCH-REPLY")
     brig.rig.says["text"] = op("research", {"question": "weather in Lisbon tomorrow"})
     before = len(brig.sent())
     brig.say("will it rain in Lisbon, weather in Lisbon tomorrow")

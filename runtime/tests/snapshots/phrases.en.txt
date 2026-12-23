@@ -953,6 +953,7 @@ PLAN_ASK: Shall I go ahead?
 PLAN_ASK_ACCOUNT: Which account? Ana Lima, Bruno Reis or <all>.
 PLAN_BTN_NO: No
 PLAN_DROPPED: All right, I did nothing.
+PLAN_ENDED: My earlier question no longer waits for an answer.
 PLAN_ESTIMATE: Estimate: a model is used 3 times
 PLAN_GONE: That question has expired: ask again.
 PLAN_HEAD: I understood: move the review to Friday.
@@ -960,6 +961,7 @@ PLAN_NEXT: Approve with /approve 2
 PLAN_NOT_LAST: To confirm, reply "yes" to the question that ends in "Shall I go ahead?", or ask again.
 PLAN_NOT_LAST_ACCOUNT: To choose the account, tap a button on the question or reply to it, or ask again.
 PLAN_NOT_PLANNED: Not planned 3: the first item. What the planning agent said:
+PLAN_READING: I am reading your newer message first.
 PLAN_REPLY_HOW_ACCOUNT: Reply with the name of the account.
 PLAN_REPLY_HOW_EMAIL: Reply "yes" to this message to confirm.
 PLAN_STEP: step 2
@@ -1017,6 +1019,7 @@ QUESTION_CARD_NONE: The card does not say that. Nothing was changed; the card is
 QUESTION_CARD_SAYS: The card says:\n<lines>\nNothing was changed; the card is below.
 QUESTION_CARD_WORD: To approve, tap Approve or reply "yes", with no question mark. To reject, tap Reject or reply "no". Nothing was decided; the card is below.
 QUESTION_DISMISSED: Question #42 dismissed.
+QUESTION_GONE: The question you answered no longer waits. Say it again if you still need it.
 QUESTION_HAS_COMPANY: Question 12 was not dismissed: its request still has other decisions open.
 QUESTION_NO_CARD: I do not see a card waiting for you in this chat right now. If you want, ask me what waits for you.
 QUESTION_OTHER: I can answer questions about your e-mail, calendar, files and to-do list, about the platform's own work, and about a card that waits for you. For anything else I can search the internet: ask with "research" and your question.

@@ -130,7 +130,7 @@ def test_a_number_the_line_does_not_write_is_refused_and_no_plan_is_asked(typed)
 @pytest.fixture
 def searched(rig, monkeypatch):
     rig.runs = []
-    monkeypatch.setattr(ops_research, "reply", lambda project, ctx, args, said, channel, sender, extras: rig.runs.append(args) or "SEARCH-REPLY")
+    monkeypatch.setattr(ops_research, "reply", lambda project, ctx, args, said, channel, sender, extras, held=False: rig.runs.append(args) or "SEARCH-REPLY")
     return rig
 
 

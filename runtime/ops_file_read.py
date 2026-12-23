@@ -722,12 +722,12 @@ def _drop(ctx: dict, channel, sender) -> None:
         _LISTS.pop(_slot(ctx, channel, sender), None)
 
 
-def begin_turn(ctx: dict, channel, sender) -> None:
-    """Called by `ops_say.say` at the start of every line of a messaging sender: the list is valid only for the line right after it (as the list of events is, S11)."""
+def begin_turn(ctx: dict, channel, sender, came=None) -> None:
+    """Called by `ops_say.say` at the start of every line of a messaging sender: the list is valid only for the line right after it (as the list of events is, S11). `came` (LINE-ONCE-2): the moment the line arrived; a list made after it is not the one the line follows, so it does not count."""
     if channel == "messaging":
         with _lock:
             found = _LISTS.get(_slot(ctx, channel, sender))
-            if found is not None:
+            if found is not None and (came is None or found["at"] <= came):
                 found["seen"] += 1
 
 
@@ -812,7 +812,7 @@ def take(project: str, ctx: dict, said: str, channel, sender, extras: dict):
     if channel != "messaging":
         return None
     record = _live(ctx, channel, sender)
-    if record is None:
+    if record is None or (extras.get("moment") is not None and record["seen"] == 0):      # LINE-ONCE-2: a list no line counted for was made after this line came: it stays for the next one
         return None
     _drop(ctx, channel, sender)
     place = _place(said, record)

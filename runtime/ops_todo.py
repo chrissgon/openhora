@@ -95,12 +95,12 @@ def _remember(ctx: dict, channel, sender, items: dict) -> None:
         _LISTS[_slot(ctx, channel, sender)] = {"at": now, "items": {a: list(rows) for a, rows in items.items()}, "seen": 0, "pending": _last_pending(ctx)}
 
 
-def begin_turn(ctx: dict, channel, sender) -> None:
-    """Called by `ops_say.say` at the start of every line of a messaging sender: the list is valid only for the line right after it (as the list of files is, ops_file_read.begin_turn)."""
+def begin_turn(ctx: dict, channel, sender, came=None) -> None:
+    """Called by `ops_say.say` at the start of every line of a messaging sender: the list is valid only for the line right after it (as the list of files is, ops_file_read.begin_turn). `came` (LINE-ONCE-2): the moment the line arrived; a list made after it is not the one the line follows, so it does not count."""
     if channel == "messaging":
         with _lock:
             found = _LISTS.get(_slot(ctx, channel, sender))
-            if found is not None:
+            if found is not None and (came is None or found["at"] <= came):
                 found["seen"] += 1
 
 
