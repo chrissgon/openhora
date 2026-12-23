@@ -482,10 +482,11 @@ a run measures changed in this checkout); chosen variants (--only, --ablate, --n
 with no version; a skill folder that changed during the event. An incomplete event writes nothing into the
 skill either: resume it. The reason is printed, and stored in benchmark.json "scratch".
 An extra CA. With WB_EVAL_EXTRA_CA set (the executor's opt-in for a host behind a TLS-intercepting egress), an event is a trial unless
-the gate file says "extra_ca_evidence": true; a trial is recorded in event.json ("extra_ca_trial") and stays one when it is resumed.
-A web case is refused before the event exists (a web run does not trust the extra CA), a quick test of a skill that has one
-included; an event starts only with 4 GB free (evals-workspace/ and the temporary base). The event line carries "upstream_tls":
-"extra-ca" exactly when the executor reported it; benchmark.json carries "upstream_ca_sha256", "upstream_ca_passes" and "host_cpus".
+the gate file says "extra_ca_evidence": true; a trial is recorded in event.json ("extra_ca_trial") by the first
+pass behind the CA, a resumed one too, and stays one on every later pass.
+A web case runs: its container alone trusts the extra CA (the executor mounts it). An event starts only with 4 GB free
+(evals-workspace/ and the temporary base). The event line carries "upstream_tls": "extra-ca" exactly when the executor reported it;
+benchmark.json carries "upstream_ca_sha256", "upstream_ca_passes" and "host_cpus".
 Extra variables. A variable named with --pass-env changes what a run is (an adapter reads several, and one replaces the runner by a command). The event
 line names them in "extra_pass_env", and such an event is a trial. The runner refuses the variables that would sign a host
 or the password manager back in: the git-host and npm tokens, and the whole OP_ family (OP_SERVICE_ACCOUNT_TOKEN, OP_SESSION_*,
@@ -2974,15 +2975,6 @@ def run_event(argv, cleanup):
         die(f"case(s) {', '.join(webbed)} of {o['skill']} set \"allow_web\": a local model's run has no web (its network reaches "
             "its model server and nothing else; web cases of a local model are a later package). Run the others with "
             f"--cases <ids> (a partial test).", 2)
-    if extra_ca_requested() and any(web.values()) and not closing:
-        # A web run does TLS from the run container, which does not trust the extra CA: its fetches would fail and its scores would
-        # not be the Mac's. Stopped here, before any event folder, because a refusal raised later comes back as a capped adapter failure.
-        webbed = [str(c["id"]) for c in cases if web[c["id"]]]
-        if o.get("quick"):
-            die(f"case(s) {', '.join(webbed)} of {o['skill']} set \"allow_web\": a web run does not work behind an extra CA "
-                "(WB_EVAL_EXTRA_CA), and a quick test takes no --cases. Run this quick test on the Mac, with no extra CA.", 2)
-        die(f"case(s) {', '.join(webbed)} of {o['skill']} set \"allow_web\": a web run does not work behind an extra CA "
-            "(WB_EVAL_EXTRA_CA). Run the others with --cases <ids> (a partial test), and the web cases on the Mac, with no extra CA.", 2)
     # Only the cases the gate file lists run on the open network: nothing else opens it, whatever a case says.
     unlisted = [str(c["id"]) for c in cases if web[c["id"]] and not status.web_case_allowed(gate, o["skill"], c["id"])]
     if o.get("skill_dir"):  # a skill from outside is in no list: its web cases are for the flag and the audit (imported_event_problems)
@@ -3199,8 +3191,6 @@ def run_event(argv, cleanup):
                  **({"local_model": local_line} if local_line else {}),
                  "plan": sorted({(str(c["id"]), v, t) for c, v, t, _, _ in jobs}),
                  "options": dict(o)}
-        if extra_ca_trial(environment, gate):  # a trial stays a trial on every later pass, whatever the gate file says then
-            event["extra_ca_trial"] = True
     else:
         pass_no = resumed.get("passes", 1)
         if resumed.get("cases") != hashes:
@@ -3210,6 +3200,8 @@ def run_event(argv, cleanup):
             die(f"a file that decides what a run measures changed since the event {os.path.relpath(it_dir, ROOT)} started: "
                 "its runs would not be one measurement. Start a new event.", 2)
         event = {**resumed, "state": "open", "passes": pass_no + (0 if closing else 1), "scratch": scratch}
+    if extra_ca_trial(environment, gate):  # one pass behind the CA makes the event a trial for good, a resumed one too
+        event["extra_ca_trial"] = True
     ca_hash = (environment or {}).get("upstream_ca_sha256")
     if ca_hash and not closing and ca_hash not in event.get("upstream_ca_passes", [])[-1:]:
         event["upstream_ca_passes"] = event.get("upstream_ca_passes", []) + [ca_hash]  # the CA of each pass, for benchmark.json
