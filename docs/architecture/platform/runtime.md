@@ -106,6 +106,7 @@ The modules of the runtime, one row each, from the first sentence of their docst
 | `runtime/flow_files.py` | Flow files: one data file per flow, with its tasks and their dependencies written out. |
 | `runtime/greeting.py` | A greeting, or a plain request for help, gets a greeting back and a short summary of what the assistant can do for THIS sender (slice S5). |
 | `runtime/handover_record.py` | The records of a week published by hand (package PB29): one hand-over per post, and the ledger of the posts published by hand. |
+| `runtime/hidden_text.py` | The characters of a text that nobody can see, in one closed table (package HIDDEN-CHARS): what the document of a post (runtime/publish_document.py) and the title and body of a pull request (runtime/effect_pull_request.py) refuse when they are made, before a card exists. |
 | `runtime/imported.py` | A skill from outside the workbench, as the task runtime meets it: which names a project lists, and the conditions under which a task naming one may run (package I2, decision of 2026-11-28). |
 | `runtime/instructions.py` | The person's standing instructions for a project: one Markdown file the person writes, read into the prompt of every model run of the project (limit L40). |
 | `runtime/intake.py` | The generic streaming intake: how a body of a declared length gets from a stream onto disk, safely. |
