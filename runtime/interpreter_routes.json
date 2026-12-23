@@ -56,6 +56,25 @@
    "retention": "Sent to the vendor under the maintainer's subscription account terms; zero data retention is not confirmed."
   },
   {
+   "id": "acct-claude-haiku-5.5",
+   "kind": "account",
+   "model": "claude-haiku-5-5",
+   "upstream_model": "claude-haiku-5-5",
+   "lab_model": "claude-haiku-5-5",
+   "pin": "anthropic",
+   "params": {
+    "max_tokens": 300,
+    "reasoning": "off",
+    "temperature": null
+   },
+   "deadline_ms": 60000,
+   "runner_version": "run-text/1 cli/2.1.356",
+   "runner_sha256": "e265b8c3c726e1bc4edf82c3f42737359b5197446be04384723c4635ae5a7efd",
+   "envelope_sha256": "83683af2c4a11362480669d8adbe2759b7f716233e1bce6b9bac6cb68c4a3eaa",
+   "reference": false,
+   "retention": "Sent to the vendor under the maintainer's subscription account terms; zero data retention is not confirmed."
+  },
+  {
    "id": "or-gemini-3.5-flash-lite",
    "kind": "http",
    "model": "openrouter/google/gemini-3.5-flash-lite",
