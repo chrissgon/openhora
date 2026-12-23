@@ -1,0 +1,19 @@
+$library
+RETURN $loan
+
+$name
+$tool ($tool_id)
+
+Due       $due
+Back      $returned
+Late      $days_late
+
+To pay:
+$lines
+
+Your break: $pause_days days, today is the first. Its last day is $pause_last.
+From $pause_over you can borrow again. Bringing back, renewing and reserving
+go on in the meantime.
+
+Thank you for bringing it back.
+$email

@@ -1,0 +1,19 @@
+$library
+RETURN $loan
+
+$name
+$tool ($tool_id)
+
+Due       $due
+Back      $returned
+Late      $days_late
+
+The tool was away longer, so the next one comes a bit later.
+You can borrow again on $borrow_again.
+Until then you can still renew, reserve and bring back.
+
+To pay:
+$lines
+
+Thank you for bringing it back.
+$email

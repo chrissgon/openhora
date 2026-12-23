@@ -452,8 +452,9 @@ def nearly_notes(raw_lines: list, result: dict) -> list:
         bar = tables(arm)[1][n]
         if verdict["verdict"] == "pass" or bar is None:
             continue
-        gain = sum(map(nearly, first(by_job(got, arm), n))) - sum(map(nearly, first(free, n)))
-        if gain >= bar:
+        a, f = first(by_job(got, arm), n), first(free, n)
+        gain = sum(map(nearly, a)) - sum(map(nearly, f))
+        if completed(a) - completed(f) < bar <= gain:     # an arm that had the gain on completed runs fell for another reason
             out.append(f"Nearly completed: {arm} would have had the gain for a pass at {n} repetitions ({gain}, bar {bar}).")
     short = sorted({x["task"] for x in got if x["critical"]["total"] < RULES["nearly_tenth"]})
     if short:

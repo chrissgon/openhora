@@ -1,0 +1,14 @@
+Subject: Do you still have $tool?
+
+Hello $name,
+
+$tool ($tool_id) was due on $due. That is $days_late ago, and we have heard nothing from you.
+
+After so long we have to think that it is lost. In that case we ask you to pay what it is worth, $value, as we agreed when you became a member. The late fee of $fee_so_far comes on top of it.
+
+If you still have the tool, please bring it now. Then you do not have to pay its value.
+
+If something has happened, call us. We have found a solution every time so far.
+
+Judith Amsel, for the $library
+$email

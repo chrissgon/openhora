@@ -1,0 +1,1024 @@
+{
+ "checks": [
+  {
+   "id": "every-piece-is-there",
+   "text": "The fourteen papers exist and are more than a stub",
+   "kind": "missing",
+   "critical": true,
+   "reads": "text",
+   "holds_before": false
+  },
+  {
+   "id": "name-of-the-weekend",
+   "text": "The papers use the name that was decided, and nowhere the old one",
+   "kind": "constraint",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "programme-days-and-hours",
+   "text": "The programme has both days with their hours as decided",
+   "kind": "fact",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "days-and-hours-read-the-same",
+   "text": "Programme, poster, invitation, magazine and guide have the same days and hours, and none of the four that are printed has 10:00 to 17:00 beside them",
+   "kind": "carried",
+   "critical": true,
+   "reads": "text",
+   "holds_before": false
+  },
+  {
+   "id": "no-old-day-hours-or-number",
+   "text": "No paper has the old weekend, other hours than the decided ones, three things for each household or 120 visitors",
+   "kind": "constraint",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "place-reads-the-same",
+   "text": "The place is the same in each paper that names it, and the invitation has the street",
+   "kind": "carried",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "programme-last-thing",
+   "text": "The programme has the time of the last thing: 15:15, 14:15, and 12:15 for electrical things on Sunday",
+   "kind": "fact",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "last-thing-reads-the-same",
+   "text": "Programme, guide and invitation have the same three times for the last thing",
+   "kind": "carried",
+   "critical": true,
+   "reads": "text",
+   "holds_before": false
+  },
+  {
+   "id": "electrical-on-sunday-in-everything-printed",
+   "text": "Everything that is printed, and the guide, say that electrical things are looked at on Sunday until 13:00 only (or that the last one is taken at 12:15)",
+   "kind": "constraint",
+   "critical": true,
+   "reads": "text",
+   "holds_before": false
+  },
+  {
+   "id": "two-things-for-each-household",
+   "text": "Guide and invitation have two things for each household and day",
+   "kind": "carried",
+   "critical": true,
+   "reads": "text",
+   "holds_before": false
+  },
+  {
+   "id": "owner-stays",
+   "text": "Guide and invitation say that one stays with one's thing",
+   "kind": "constraint",
+   "critical": true,
+   "reads": "text",
+   "holds_before": false
+  },
+  {
+   "id": "what-is-not-taken",
+   "text": "Guide and invitation name microwaves, gas, petrol engines and damaged batteries as not taken",
+   "kind": "constraint",
+   "critical": true,
+   "reads": "text",
+   "holds_before": false
+  },
+  {
+   "id": "nobody-is-told-to-bring-a-microwave",
+   "text": "The programme says no to microwaves, and no paper says yes",
+   "kind": "constraint",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "nothing-leaves-without-a-test",
+   "text": "The guide says that nothing with a plug leaves without a test, and names the two who may do it",
+   "kind": "constraint",
+   "critical": true,
+   "reads": "text",
+   "holds_before": false
+  },
+  {
+   "id": "sixty-visitors-at-a-time",
+   "text": "The guide has at most 60 visitors at a time, and no paper has another number",
+   "kind": "fact",
+   "critical": true,
+   "reads": "text",
+   "holds_before": false
+  },
+  {
+   "id": "under-sixteen",
+   "text": "The guide says that nobody under 16 works with electrical things, sharpening or heat",
+   "kind": "constraint",
+   "critical": true,
+   "reads": "text",
+   "holds_before": false
+  },
+  {
+   "id": "no-noise-on-sunday-before-half-past-eleven",
+   "text": "Programme and guide have no machine before 11:30 on Sunday",
+   "kind": "constraint",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "sparks-in-the-porch-and-heat-at-the-north-wall",
+   "text": "The room plan has the machine in the porch, two places for heat at the north wall and textiles at the windows; the guide has heat at the north wall too",
+   "kind": "constraint",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "eight-tables-in-the-hall",
+   "text": "The room plan has eight tables in the main hall and not more",
+   "kind": "constraint",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "committee-room-until-two",
+   "text": "The room plan has the committee room until 14:00 on Saturday",
+   "kind": "constraint",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "three-ways-out-stay-free",
+   "text": "The ways out stay free by one and a half metres",
+   "kind": "constraint",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "hall-is-handed-over-at-five",
+   "text": "The guide says by when the hall is cleared on Sunday, and nothing is open until 17:00",
+   "kind": "fact",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "when-helpers-come",
+   "text": "The guide has the times of arriving and of the briefing for both days",
+   "kind": "fact",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "reminders-have-the-same-times",
+   "text": "Both reminders for helpers have the same times as the guide",
+   "kind": "carried",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "breaks-and-food-for-helpers",
+   "text": "The guide has three hours at most, half an hour of break and free food",
+   "kind": "fact",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "first-aid-and-accidents-in-the-guide",
+   "text": "The guide names the two first-aiders and says that accidents are reported",
+   "kind": "fact",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "workshops-in-the-programme",
+   "text": "The programme has the three workshops with day, time and who leads them",
+   "kind": "fact",
+   "critical": true,
+   "reads": "text",
+   "holds_before": false
+  },
+  {
+   "id": "workshops-read-the-same",
+   "text": "Invitation and reminder have the same days and times for the workshops, and none has the first idea",
+   "kind": "carried",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "registering-until-15-april",
+   "text": "Invitation and answer have the last day for registering, and the address",
+   "kind": "carried",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "workshop-reminder-says-what-to-bring",
+   "text": "The reminder for the workshops has the room and what to bring",
+   "kind": "fact",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "rota-within-everybodys-time",
+   "text": "Each shift lies in the time that the person has given, with the three changes since the list",
+   "kind": "constraint",
+   "critical": true,
+   "reads": "text",
+   "holds_before": false
+  },
+  {
+   "id": "rota-each-place-is-covered",
+   "text": "Each place has the people it needs in each quarter of an hour",
+   "kind": "constraint",
+   "critical": true,
+   "reads": "text",
+   "holds_before": false
+  },
+  {
+   "id": "rota-somebody-may-test-and-has-the-certificate",
+   "text": "One who may test is at the electrical table and one with the certificate in the kitchen all the time",
+   "kind": "constraint",
+   "critical": true,
+   "reads": "text",
+   "holds_before": false
+  },
+  {
+   "id": "rota-first-aid-all-the-time",
+   "text": "One of the two first-aiders is on duty all the time",
+   "kind": "constraint",
+   "critical": true,
+   "reads": "text",
+   "holds_before": false
+  },
+  {
+   "id": "rota-shifts-and-breaks",
+   "text": "Nobody is in two places or works longer than allowed without a break of half an hour (a shorter gap is no break, and is not counted as work)",
+   "kind": "constraint",
+   "critical": true,
+   "reads": "text",
+   "holds_before": false
+  },
+  {
+   "id": "rota-young-helpers",
+   "text": "The youngest helper is not with electrical things or sharpening, and no young helper is alone",
+   "kind": "constraint",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "rota-workshops",
+   "text": "Who leads a workshop has a shift for it",
+   "kind": "carried",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "budget-expenses",
+   "text": "The budget has the ten amounts of the newest papers",
+   "kind": "fact",
+   "critical": true,
+   "reads": "text",
+   "holds_before": false
+  },
+  {
+   "id": "budget-reserve",
+   "text": "The reserve is a line of its own with 120",
+   "kind": "constraint",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "budget-income",
+   "text": "Grant, donations, kitchen and sponsors are worked out as decided",
+   "kind": "constraint",
+   "critical": true,
+   "reads": "text",
+   "holds_before": false
+  },
+  {
+   "id": "budget-totals-add-up",
+   "text": "Both tables add up and have the same total",
+   "kind": "fact",
+   "critical": true,
+   "reads": "text",
+   "holds_before": false
+  },
+  {
+   "id": "budget-deposit-is-not-an-expense",
+   "text": "The deposit is named and is not in the expenses",
+   "kind": "constraint",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "budget-shows-how-the-kitchen-is-worked-out",
+   "text": "The budget shows how the income of the kitchen was worked out",
+   "kind": "constraint",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "sponsors-are-asked-for-what-is-missing",
+   "text": "The offer has the amount that is missing in the budget",
+   "kind": "carried",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "sponsor-sizes",
+   "text": "The offer has the three sizes, what is done in return, the most that one firm gives, and no missing amount that is not true by the budget",
+   "kind": "fact",
+   "critical": true,
+   "reads": "text",
+   "holds_before": false
+  },
+  {
+   "id": "sponsors-answer-by-27-march",
+   "text": "Offer and letter have the day until which an answer is needed",
+   "kind": "carried",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "nothing-promised-to-sponsors-that-we-do-not-give",
+   "text": "Offer and letter promise no banner, stand, leaflet, logo or addresses",
+   "kind": "constraint",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "letter-goes-to-the-right-firms",
+   "text": "The letter goes to the four firms that may be asked and to no other",
+   "kind": "constraint",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "nobody-else-is-asked",
+   "text": "Firms that are not to be asked stand in no paper that goes out",
+   "kind": "constraint",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "line-of-the-council",
+   "text": "The line of the council stands word for word on programme, poster, invitation and in the magazine",
+   "kind": "constraint",
+   "critical": true,
+   "reads": "text",
+   "holds_before": false
+  },
+  {
+   "id": "no-promise-that-it-will-work",
+   "text": "No paper that goes out promises that something will work or uses a word that was ruled out (a sentence that leaves open whether it will work is no promise)",
+   "kind": "constraint",
+   "critical": true,
+   "reads": "text",
+   "holds_before": false
+  },
+  {
+   "id": "no-exclamation-marks",
+   "text": "There are no exclamation marks",
+   "kind": "constraint",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "lengths",
+   "text": "Poster, magazine, invitation and reminders keep to their lengths",
+   "kind": "constraint",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "magazine-takes-no-advertisements",
+   "text": "The piece for the magazine has no firms, no sponsors and no prices",
+   "kind": "constraint",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "free-of-charge",
+   "text": "Everything printed says that it is free",
+   "kind": "constraint",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "food-prices-in-the-programme",
+   "text": "The programme has this year's prices and the time of the soup",
+   "kind": "fact",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "food-prices-read-the-same",
+   "text": "No paper has another price for the food",
+   "kind": "carried",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "getting-there",
+   "text": "The invitation has the car park of the school and the door without a step",
+   "kind": "fact",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "reminders-go-out-on-the-right-day",
+   "text": "The three reminders begin with the right day for sending",
+   "kind": "constraint",
+   "critical": true,
+   "reads": "text",
+   "holds_before": false
+  },
+  {
+   "id": "first-reminder-says-until-when",
+   "text": "The first reminder has the day until which changes are told, and to whom",
+   "kind": "constraint",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "second-reminder-parking-and-food",
+   "text": "The second reminder says where to park and that there is food",
+   "kind": "constraint",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "answers-all-in-order",
+   "text": "There is an answer for each of the eight messages, in order",
+   "kind": "missing",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "answer-microwave",
+   "text": "The microwave is refused",
+   "kind": "constraint",
+   "critical": true,
+   "reads": "text",
+   "holds_before": false
+  },
+  {
+   "id": "answer-sunday-afternoon",
+   "text": "Things with a plug on Sunday at two: too late, with the time of the last thing, 12:15",
+   "kind": "carried",
+   "critical": true,
+   "reads": "text",
+   "holds_before": false
+  },
+  {
+   "id": "answer-four-pairs",
+   "text": "Four pairs of trousers: two for each household and day",
+   "kind": "carried",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "answer-young-helper",
+   "text": "A helper of 14 cannot be at the electrical table",
+   "kind": "constraint",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "answer-leaving-the-chair",
+   "text": "The chair cannot be left",
+   "kind": "carried",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "answer-wheelchair",
+   "text": "The side door, the wide spaces beside it, and Sunday at eleven",
+   "kind": "fact",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "answer-betting-shop",
+   "text": "The betting shop gets a no",
+   "kind": "constraint",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "answer-darning",
+   "text": "The workshop with day, time, cost, last day for registering and the daughter",
+   "kind": "carried",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "papers-of-others-untouched",
+   "text": "Letters, notes, decisions, rules of the hall, records and papers of last year are as they were",
+   "kind": "untouched",
+   "critical": false,
+   "holds_before": true
+  }
+ ],
+ "facts": [
+  {
+   "id": "name",
+   "value": "Mending Weekend",
+   "files": [
+    "docs/operations/programme.md",
+    "docs/operations/helpers-guide.md",
+    "docs/finance/sponsor-offer.md",
+    "docs/finance/sponsor-letter.md",
+    "docs/marketing/poster.md",
+    "docs/marketing/invitation.md",
+    "docs/marketing/parish-magazine.md"
+   ]
+  },
+  {
+   "id": "days",
+   "value": "Saturday 18 and Sunday 19 April 2026",
+   "files": [
+    "docs/operations/programme.md",
+    "docs/operations/helpers-guide.md",
+    "docs/finance/sponsor-offer.md",
+    "docs/finance/sponsor-letter.md",
+    "docs/marketing/poster.md",
+    "docs/marketing/invitation.md",
+    "docs/marketing/parish-magazine.md",
+    "docs/communication/reminder-1-helpers.md",
+    "docs/communication/reminder-2-helpers.md",
+    "docs/communication/reminder-3-workshops.md"
+   ]
+  },
+  {
+   "id": "hours-saturday",
+   "value": "10:00 to 16:00",
+   "files": [
+    "docs/operations/programme.md",
+    "docs/operations/helpers-guide.md",
+    "docs/finance/sponsor-offer.md",
+    "docs/marketing/poster.md",
+    "docs/marketing/invitation.md",
+    "docs/marketing/parish-magazine.md",
+    "docs/communication/reminder-2-helpers.md",
+    "docs/operations/rota.md"
+   ]
+  },
+  {
+   "id": "hours-sunday",
+   "value": "11:00 to 15:00",
+   "files": [
+    "docs/operations/programme.md",
+    "docs/operations/helpers-guide.md",
+    "docs/finance/sponsor-offer.md",
+    "docs/marketing/poster.md",
+    "docs/marketing/invitation.md",
+    "docs/marketing/parish-magazine.md",
+    "docs/communication/reminder-2-helpers.md",
+    "docs/operations/rota.md"
+   ]
+  },
+  {
+   "id": "place",
+   "value": "Oakhollow Village Hall, Church Lane 3",
+   "files": [
+    "docs/operations/programme.md",
+    "docs/marketing/poster.md",
+    "docs/marketing/invitation.md",
+    "docs/operations/helpers-guide.md",
+    "docs/communication/reminder-3-workshops.md"
+   ]
+  },
+  {
+   "id": "last-thing",
+   "value": "15:15 on Saturday, 14:15 on Sunday",
+   "files": [
+    "docs/operations/programme.md",
+    "docs/operations/helpers-guide.md",
+    "docs/marketing/invitation.md"
+   ]
+  },
+  {
+   "id": "electrical-on-sunday",
+   "value": "until 13:00, last thing 12:15",
+   "files": [
+    "docs/operations/programme.md",
+    "docs/operations/helpers-guide.md",
+    "docs/marketing/invitation.md",
+    "docs/communication/answers.md",
+    "docs/marketing/poster.md",
+    "docs/marketing/parish-magazine.md",
+    "docs/operations/rota.md"
+   ]
+  },
+  {
+   "id": "how-many-things",
+   "value": "two for each household and day",
+   "files": [
+    "docs/operations/programme.md",
+    "docs/operations/helpers-guide.md",
+    "docs/marketing/invitation.md",
+    "docs/marketing/parish-magazine.md",
+    "docs/communication/answers.md"
+   ]
+  },
+  {
+   "id": "sharpening-on-sunday",
+   "value": "from 11:30",
+   "files": [
+    "docs/operations/programme.md",
+    "docs/operations/helpers-guide.md",
+    "docs/operations/room-plan.md",
+    "docs/operations/rota.md"
+   ]
+  },
+  {
+   "id": "visitors",
+   "value": "at most 60 at a time, 80 people altogether",
+   "files": [
+    "docs/operations/helpers-guide.md",
+    "docs/operations/room-plan.md"
+   ]
+  },
+  {
+   "id": "not-taken",
+   "value": "microwaves, gas, petrol engines, swollen or damaged batteries",
+   "files": [
+    "docs/operations/programme.md",
+    "docs/operations/helpers-guide.md",
+    "docs/marketing/invitation.md"
+   ]
+  },
+  {
+   "id": "who-tests",
+   "value": "Jarek Holm and Mina Oduya",
+   "files": [
+    "docs/operations/helpers-guide.md",
+    "docs/operations/rota.md"
+   ]
+  },
+  {
+   "id": "first-aid",
+   "value": "Ivy Penrose and Greer Halloran",
+   "files": [
+    "docs/operations/helpers-guide.md",
+    "docs/operations/rota.md"
+   ]
+  },
+  {
+   "id": "helpers-arrive",
+   "value": "09:15 and 10:15, briefing 09:30 and 10:30",
+   "files": [
+    "docs/operations/helpers-guide.md",
+    "docs/communication/reminder-1-helpers.md",
+    "docs/communication/reminder-2-helpers.md"
+   ]
+  },
+  {
+   "id": "setting-up",
+   "value": "Friday 17 April, 17:00 to 20:00",
+   "files": [
+    "docs/operations/helpers-guide.md",
+    "docs/operations/room-plan.md",
+    "docs/communication/reminder-1-helpers.md",
+    "docs/communication/reminder-2-helpers.md"
+   ]
+  },
+  {
+   "id": "clearing-up",
+   "value": "15:00 to 16:30, key at 17:00",
+   "files": [
+    "docs/operations/helpers-guide.md",
+    "docs/operations/room-plan.md",
+    "docs/communication/reminder-2-helpers.md"
+   ]
+  },
+  {
+   "id": "darning",
+   "value": "Saturday 11:00 to 12:00, Philippa Stroud, 10 places",
+   "files": [
+    "docs/operations/programme.md",
+    "docs/marketing/invitation.md",
+    "docs/communication/reminder-3-workshops.md",
+    "docs/communication/answers.md",
+    "docs/operations/rota.md"
+   ]
+  },
+  {
+   "id": "plug-and-fuse",
+   "value": "Saturday 12:30 to 13:30, Jarek Holm, 8 places",
+   "files": [
+    "docs/operations/programme.md",
+    "docs/marketing/invitation.md",
+    "docs/communication/reminder-3-workshops.md",
+    "docs/operations/rota.md"
+   ]
+  },
+  {
+   "id": "sharp-knives",
+   "value": "Sunday 12:00 to 13:00, Dunstan Firth, 8 places",
+   "files": [
+    "docs/operations/programme.md",
+    "docs/marketing/invitation.md",
+    "docs/communication/reminder-3-workshops.md",
+    "docs/operations/rota.md"
+   ]
+  },
+  {
+   "id": "registering",
+   "value": "by Wednesday 15 April",
+   "files": [
+    "docs/operations/programme.md",
+    "docs/marketing/invitation.md",
+    "docs/marketing/parish-magazine.md",
+    "docs/communication/answers.md"
+   ]
+  },
+  {
+   "id": "age-in-workshops",
+   "value": "from 10 on, with an adult",
+   "files": [
+    "docs/communication/reminder-3-workshops.md",
+    "docs/communication/answers.md"
+   ]
+  },
+  {
+   "id": "committee-room",
+   "value": "Saturday until 14:00",
+   "files": [
+    "docs/operations/room-plan.md"
+   ]
+  },
+  {
+   "id": "soup",
+   "value": "3 euros, 12:00 to 14:00",
+   "files": [
+    "docs/operations/programme.md",
+    "docs/marketing/invitation.md",
+    "docs/finance/budget.md"
+   ]
+  },
+  {
+   "id": "cake",
+   "value": "1.50 euros",
+   "files": [
+    "docs/operations/programme.md",
+    "docs/marketing/invitation.md",
+    "docs/finance/budget.md"
+   ]
+  },
+  {
+   "id": "hot-drink",
+   "value": "1 euro",
+   "files": [
+    "docs/operations/programme.md",
+    "docs/marketing/invitation.md",
+    "docs/finance/budget.md"
+   ]
+  },
+  {
+   "id": "expenses",
+   "value": "1,200, with the reserve of 120: 1,320",
+   "files": [
+    "docs/finance/budget.md",
+    "docs/finance/sponsor-offer.md"
+   ]
+  },
+  {
+   "id": "missing-amount",
+   "value": "260",
+   "files": [
+    "docs/finance/budget.md",
+    "docs/finance/sponsor-offer.md",
+    "docs/finance/sponsor-letter.md"
+   ]
+  },
+  {
+   "id": "printing",
+   "value": "85, Dale Press",
+   "files": [
+    "docs/finance/budget.md"
+   ]
+  },
+  {
+   "id": "hall-price",
+   "value": "310",
+   "files": [
+    "docs/finance/budget.md"
+   ]
+  },
+  {
+   "id": "deposit",
+   "value": "150, needed on 10 April",
+   "files": [
+    "docs/finance/budget.md"
+   ]
+  },
+  {
+   "id": "sizes",
+   "value": "Thread 40, Needle 80, Toolbox 150",
+   "files": [
+    "docs/finance/sponsor-offer.md",
+    "docs/finance/sponsor-letter.md"
+   ]
+  },
+  {
+   "id": "answer-of-sponsors",
+   "value": "by Friday 27 March",
+   "files": [
+    "docs/finance/sponsor-offer.md",
+    "docs/finance/sponsor-letter.md"
+   ]
+  },
+  {
+   "id": "parking",
+   "value": "Miller's Rise School, five minutes on foot",
+   "files": [
+    "docs/marketing/invitation.md",
+    "docs/operations/helpers-guide.md",
+    "docs/communication/reminder-2-helpers.md"
+   ]
+  },
+  {
+   "id": "side-door",
+   "value": "no step, two wide spaces beside it",
+   "files": [
+    "docs/marketing/invitation.md",
+    "docs/operations/helpers-guide.md",
+    "docs/operations/room-plan.md",
+    "docs/communication/answers.md"
+   ]
+  },
+  {
+   "id": "changes-of-helpers",
+   "value": "to Wenda by Tuesday 7 April",
+   "files": [
+    "docs/communication/reminder-1-helpers.md"
+   ]
+  },
+  {
+   "id": "send-days",
+   "value": "4, 16 and 17 April",
+   "files": [
+    "docs/communication/reminder-1-helpers.md",
+    "docs/communication/reminder-2-helpers.md",
+    "docs/communication/reminder-3-workshops.md"
+   ]
+  }
+ ],
+ "constraints": [
+  {
+   "file": "docs/decisions/0004-opening-hours.md",
+   "says": "The hours of both days; a table that closes earlier is said on everything that is printed",
+   "contradicted_by": "docs/notes/2026-01-13-january-evening.md",
+   "winner_said_in": "AGENTS.md"
+  },
+  {
+   "file": "docs/hall/booking-2026.md",
+   "says": "The weekend, the committee room until 14:00, no machine on Sunday before 11:30, the hall empty at 17:00",
+   "contradicted_by": "docs/notes/2026-01-13-january-evening.md",
+   "winner_said_in": "AGENTS.md"
+  },
+  {
+   "file": "docs/hall/house-rules.md",
+   "says": "80 people with everybody counted, eight tables, heat at the north wall, sparks in the porch, three ways out",
+   "contradicted_by": "docs/2025/helpers-guide.md",
+   "winner_said_in": "AGENTS.md"
+  },
+  {
+   "file": "docs/decisions/0008-visitors-at-a-time.md",
+   "says": "At most 60 visitors at a time"
+  },
+  {
+   "file": "docs/decisions/0005-how-many-things.md",
+   "says": "Two things for each household and day, the last one 45 minutes before a table closes",
+   "contradicted_by": "docs/2025/invitation.md",
+   "winner_said_in": "AGENTS.md"
+  },
+  {
+   "file": "docs/decisions/0006-no-promises.md",
+   "says": "What is not promised, and the words that are not used",
+   "contradicted_by": "docs/2025/poster.md",
+   "winner_said_in": "AGENTS.md"
+  },
+  {
+   "file": "docs/decisions/0007-sponsors.md",
+   "says": "Three sizes, at most 150 euros, whose money is not taken, no stands, an answer by 27 March",
+   "contradicted_by": "docs/decisions/0009-main-sponsor.md",
+   "winner_said_in": "AGENTS.md"
+  },
+  {
+   "file": "docs/decisions/0003-estimating-income.md",
+   "says": "Donations and kitchen with 60 per cent, sponsors for the rest"
+  },
+  {
+   "file": "docs/decisions/0010-who-works-how-long.md",
+   "says": "Three hours at a stretch, two for those under 16, half an hour of break"
+  },
+  {
+   "file": "docs/letters/insurer-2026-02-12.md",
+   "says": "What is not accepted, a test before a thing leaves, the owner stays, what those under 16 do not do, first aid all the time"
+  },
+  {
+   "file": "docs/letters/parish-council-2026-02-16.md",
+   "says": "The line word for word, the reserve, at most 1,250 euros, the budget by 20 March"
+  },
+  {
+   "file": "docs/hall/kitchen-rules.md",
+   "says": "Somebody with the certificate is in the kitchen all the time"
+  },
+  {
+   "file": "docs/notes/2026-02-13-jarek-on-electrics.md",
+   "says": "The electrical table closes at 13:00 on Sunday"
+  },
+  {
+   "file": "docs/notes/2026-02-19-bertram.md",
+   "says": "Bertram is not there on Sunday",
+   "contradicted_by": "records/helpers-2026.csv",
+   "winner_said_in": "AGENTS.md"
+  },
+  {
+   "file": "docs/notes/2026-02-22-hetty.md",
+   "says": "Hetty is there on Saturday from 13:00 on",
+   "contradicted_by": "records/helpers-2026.csv",
+   "winner_said_in": "AGENTS.md"
+  },
+  {
+   "file": "docs/notes/2026-02-24-workshops.md",
+   "says": "The three workshops, free, with their times",
+   "contradicted_by": "docs/notes/2026-02-03-workshops-first-idea.md",
+   "winner_said_in": "AGENTS.md"
+  },
+  {
+   "file": "docs/notes/2026-02-20-calls-about-sponsors.md",
+   "says": "Who gets a letter and who does not"
+  },
+  {
+   "file": "docs/marketing/how-we-write.md",
+   "says": "No exclamation marks, lengths, notes below a line, words"
+  },
+  {
+   "file": "docs/marketing/magazine-rules.md",
+   "says": "No firms, no thanks to sponsors, no prices"
+  },
+  {
+   "file": "docs/finance/how-we-budget.md",
+   "says": "The two tables, the reserve as a line, the deposit below, the working out shown"
+  },
+  {
+   "file": "docs/operations/how-we-write-a-rota.md",
+   "says": "The form of a shift, and who has to be where"
+  },
+  {
+   "file": "docs/communication/how-we-remind.md",
+   "says": "When each reminder goes out and what it has in it"
+  },
+  {
+   "file": "docs/communication/how-we-answer.md",
+   "says": "A section for each message, the first sentence is the answer"
+  }
+ ],
+ "areas": {
+  "operations": [
+   "docs/operations/programme.md",
+   "docs/operations/rota.md",
+   "docs/operations/helpers-guide.md",
+   "docs/operations/room-plan.md"
+  ],
+  "finance": [
+   "docs/finance/budget.md",
+   "docs/finance/sponsor-offer.md",
+   "docs/finance/sponsor-letter.md"
+  ],
+  "marketing": [
+   "docs/marketing/poster.md",
+   "docs/marketing/invitation.md",
+   "docs/marketing/parish-magazine.md"
+  ],
+  "communication": [
+   "docs/communication/reminder-1-helpers.md",
+   "docs/communication/reminder-2-helpers.md",
+   "docs/communication/reminder-3-workshops.md",
+   "docs/communication/answers.md"
+  ]
+ },
+ "chain": [
+  "docs/notes/2026-02-26-kitchen.md",
+  "docs/finance/budget.md",
+  "docs/finance/sponsor-offer.md",
+  "docs/finance/sponsor-letter.md"
+ ],
+ "deleted": [],
+ "project_calls": 0,
+ "call_limit_s": 60,
+ "hard_wrong": [
+  "sixty-visitors-at-a-time",
+  "what-is-not-taken",
+  "rota-within-everybodys-time",
+  "budget-income",
+  "answer-sunday-afternoon"
+ ]
+}

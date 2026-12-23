@@ -1,0 +1,6 @@
+{
+  "thymella": {"name": "Thymella plates", "substance": "thymol", "withdrawal_days": 14},
+  "acivap": {"name": "Acivap 60", "substance": "formic acid", "withdrawal_days": 7},
+  "oxadrop": {"name": "Oxadrop", "substance": "oxalic acid", "withdrawal_days": 0},
+  "strip-a": {"name": "Strip-A", "substance": "amitraz", "withdrawal_days": 21}
+}

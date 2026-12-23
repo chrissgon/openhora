@@ -1,0 +1,16 @@
+$library
+LOAN $loan
+
+$name
+$tool ($tool_id)
+
+Borrowed  $borrowed
+Due       $due
+
+You can renew once for $renewal_days days, before the due day.
+Late: $grace_days days are fine. From the day after that you cannot borrow for
+as many days as the tool was late, $pause_max_days at most.
+Dirty: $cleaning. Please brush it off, that is all we ask.
+
+Something broken? Tell us. We do not bite.
+$email

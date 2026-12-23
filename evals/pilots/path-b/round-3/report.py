@@ -8,7 +8,7 @@ Standard library only, Python 3.9. It reads files and calls no model. It writes 
 
 Usage:
   python3 evals/pilots/path-b/round-3/report.py --results <runs.jsonl> --stage 1|2 --tasks <folder> [--other C]
-      [--raw <runs.jsonl>]      [--reviews <arm>=<answers.json>,<sides.json>]... [--practice S1,S2,S3] [--write <report.md>]
+      [--raw <runs.jsonl>] [--reviews <arm>=<answers.json>,<sides.json>]... [--practice S1,S2,S3] [--write <report.md>]
   python3 evals/pilots/path-b/round-3/report.py --results <runs.jsonl> --tasks <folder> --pairs <new folder> --arm <arm>
       --seed <n>
 
@@ -142,8 +142,8 @@ def top_of_stage_2(got: dict, raw: dict) -> tuple:
 K_NOTE = ("Without an unfair half of one check of S3, stage 1 would have sent K instead of C (RULE.md, section 11).")
 S3_UNFAIR = ("**A check of S3 was unfair.** The critical check on the reminder also asks for 18 hours for islanders, "
     "and the project contradicts itself on them. Without that half, P+ would have completed 5 of 9, B+ 2 of 3, "
-    "and K would have gone on instead of C. The figures below are those of the frozen key (RULE.md, section "
-    "11).")
+    "and K would have gone on instead of C. The 2 of P to P+ and the 1 of B to B+ come from this half. The "
+    "figures below are those of the frozen key (RULE.md, section 11).")
 
 
 # --- table 1 ---------------------------------------------------------------------------------------------------------------

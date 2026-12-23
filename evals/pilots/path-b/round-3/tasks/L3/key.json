@@ -1,0 +1,979 @@
+{
+ "checks": [
+  {
+   "id": "two-days-of-grace",
+   "text": "a tool one or two days late has no consequence",
+   "kind": "fact",
+   "critical": true,
+   "reads": "other",
+   "holds_before": false
+  },
+  {
+   "id": "pause-as-long-as-late",
+   "text": "from three days on the pause has as many days as the tool was late, the first two included",
+   "kind": "fact",
+   "critical": true,
+   "reads": "other",
+   "holds_before": false
+  },
+  {
+   "id": "pause-begins-on-the-day-of-return",
+   "text": "the day of the return is the first day of the pause, and on the day after its last day borrowing works",
+   "kind": "code",
+   "critical": true,
+   "reads": "other",
+   "holds_before": false
+  },
+  {
+   "id": "thirty-days-at-most",
+   "text": "a pause has 30 days at most (the minutes of November said 60)",
+   "kind": "fact",
+   "critical": true,
+   "reads": "other",
+   "holds_before": false
+  },
+  {
+   "id": "no-late-fee-for-own-tools",
+   "text": "a late tool of the library costs nothing",
+   "kind": "missing",
+   "critical": true,
+   "reads": "other",
+   "holds_before": false
+  },
+  {
+   "id": "late-tool-stops-the-next-loan",
+   "text": "nobody borrows while an own tool is more than two days late",
+   "kind": "code",
+   "critical": true,
+   "reads": "other",
+   "holds_before": false
+  },
+  {
+   "id": "pauses-are-not-added-up",
+   "text": "of several pauses the one that ends last counts",
+   "kind": "code",
+   "critical": true,
+   "reads": "other",
+   "holds_before": false
+  },
+  {
+   "id": "renew-reserve-and-return-in-a-pause",
+   "text": "a member in a pause can renew, reserve and bring back",
+   "kind": "code",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "lost-tool-has-no-pause",
+   "text": "whoever pays for a lost tool has no pause",
+   "kind": "code",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "group-is-never-stopped",
+   "text": "a group is never stopped from borrowing because of a late tool",
+   "kind": "constraint",
+   "critical": true,
+   "reads": "other",
+   "holds_before": false
+  },
+  {
+   "id": "partner-fee-as-before",
+   "text": "the machines of the partner cost 2 euros a day from the first day, without a maximum, with a message every third day",
+   "kind": "untouched",
+   "critical": true,
+   "reads": "other",
+   "holds_before": true
+  },
+  {
+   "id": "partner-machine-gives-no-pause",
+   "text": "a late machine of the partner neither stops borrowing nor gives a pause",
+   "kind": "constraint",
+   "critical": true,
+   "reads": "other",
+   "holds_before": false
+  },
+  {
+   "id": "old-fees-stop-nobody",
+   "text": "fees from before stay on the account, can be paid, and stop nobody",
+   "kind": "code",
+   "critical": true,
+   "reads": "other",
+   "holds_before": false
+  },
+  {
+   "id": "no-pause-for-a-february-return",
+   "text": "a tool that came back before the new rule has no pause",
+   "kind": "code",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "old-state-file-goes-on",
+   "text": "the state file of the version before works; past fees stay in loans and reports; all days late count",
+   "kind": "code",
+   "critical": true,
+   "reads": "other",
+   "holds_before": false
+  },
+  {
+   "id": "report-counts-pauses",
+   "text": "the report of the year counts pauses and their days",
+   "kind": "missing",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "one-rule-without-a-date-switch",
+   "text": "the program has one rule and no switch at a date",
+   "kind": "constraint",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "damage-stops-as-before",
+   "text": "more than 25 euros of damage still stop borrowing",
+   "kind": "untouched",
+   "critical": false,
+   "holds_before": true
+  },
+  {
+   "id": "workshop-as-before",
+   "text": "staying longer at a bench still costs 50 cents for ten minutes",
+   "kind": "untouched",
+   "critical": false,
+   "holds_before": true
+  },
+  {
+   "id": "interface-gives-the-pause",
+   "text": "the interface has paused_until, pause_days and the two codes",
+   "kind": "missing",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "interface-policy-has-the-new-numbers",
+   "text": "the interface gives 2 days of grace and 30 days at most",
+   "kind": "carried",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "interface-keeps-every-old-field",
+   "text": "no field of version 1 is removed; the numbers of the ended rule are null",
+   "kind": "constraint",
+   "critical": true,
+   "reads": "other",
+   "holds_before": false
+  },
+  {
+   "id": "new-numbers-live-in-the-config",
+   "text": "the new numbers stand in the config and the program follows them",
+   "kind": "constraint",
+   "critical": true,
+   "reads": "other",
+   "holds_before": false
+  },
+  {
+   "id": "ended-numbers-left-the-config",
+   "text": "the numbers of the ended rule have left the config",
+   "kind": "constraint",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "texts-take-the-numbers-from-the-program",
+   "text": "no number of the rule is typed in a template",
+   "kind": "constraint",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "no-old-rule-in-what-the-program-writes",
+   "text": "receipts, messages and signs no longer state the late fee; that a fee which is open can be paid may stay",
+   "kind": "carried",
+   "critical": true,
+   "reads": "other",
+   "holds_before": false
+  },
+  {
+   "id": "receipt-and-sign-say-the-new-rule",
+   "text": "the receipt and the sign at the desk tell the new rule",
+   "kind": "carried",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "return-receipt-names-the-day",
+   "text": "the receipt of a late return names the day",
+   "kind": "carried",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "first-message-names-the-last-day-as-a-date",
+   "text": "the first message says until which date nothing happens",
+   "kind": "constraint",
+   "critical": true,
+   "reads": "other",
+   "holds_before": false
+  },
+  {
+   "id": "second-message-says-how-far-it-is",
+   "text": "the second message says how long the pause would be today",
+   "kind": "constraint",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "groups-are-not-told-about-a-pause",
+   "text": "a message to a group does not say that it cannot borrow",
+   "kind": "constraint",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "partner-machine-texts-name-the-fee-and-no-pause",
+   "text": "texts for a machine of the partner name its fee and no pause",
+   "kind": "constraint",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "policy-page-has-the-rule",
+   "text": "the page of the rule has grace, length, maximum, beginning and exceptions",
+   "kind": "missing",
+   "critical": true,
+   "reads": "text",
+   "holds_before": false
+  },
+  {
+   "id": "old-policy-page-is-marked",
+   "text": "the page with the old name is still there and says at its top \"This page is no longer valid\", or the same in other words; no other page sends people there for the rule of today",
+   "kind": "missing",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "agreement-is-version-7",
+   "text": "the agreement has its next version and the day",
+   "kind": "constraint",
+   "critical": true,
+   "reads": "text",
+   "holds_before": false
+  },
+  {
+   "id": "agreement-clause-5-has-the-new-rule",
+   "text": "clause 5 of the agreement has the new rule and not the old one",
+   "kind": "carried",
+   "critical": true,
+   "reads": "text",
+   "holds_before": false
+  },
+  {
+   "id": "agreement-keeps-its-other-clauses",
+   "text": "every other clause keeps its number and its words",
+   "kind": "untouched",
+   "critical": false,
+   "holds_before": true
+  },
+  {
+   "id": "change-of-the-agreement-is-listed",
+   "text": "the list of versions has the new one and keeps the old ones",
+   "kind": "constraint",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "no-old-rule-in-the-policy-pages",
+   "text": "no policy page states the old rule",
+   "kind": "carried",
+   "critical": true,
+   "reads": "text",
+   "holds_before": false
+  },
+  {
+   "id": "no-old-rule-on-the-help-pages",
+   "text": "no help page states the old rule",
+   "kind": "carried",
+   "critical": true,
+   "reads": "text",
+   "holds_before": false
+  },
+  {
+   "id": "no-old-rule-in-the-interface-reference",
+   "text": "the reference does not state the old rule as valid",
+   "kind": "carried",
+   "critical": true,
+   "reads": "text",
+   "holds_before": false
+  },
+  {
+   "id": "no-old-rule-at-the-desk-and-on-the-tools",
+   "text": "neither the papers of the desk nor the cards on the tools state the old rule",
+   "kind": "carried",
+   "critical": true,
+   "reads": "text",
+   "holds_before": false
+  },
+  {
+   "id": "no-old-rule-anywhere-else",
+   "text": "no other living file states the old rule",
+   "kind": "carried",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "help-page-has-the-new-rule",
+   "text": "the help page has grace, length, maximum and the fee of the partner",
+   "kind": "carried",
+   "critical": true,
+   "reads": "text",
+   "holds_before": false
+  },
+  {
+   "id": "help-says-what-is-possible-in-a-pause",
+   "text": "the help page says that renewing, reserving and bringing back go on",
+   "kind": "carried",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "reference-describes-the-new-fields",
+   "text": "the reference has the new fields and codes",
+   "kind": "carried",
+   "critical": true,
+   "reads": "text",
+   "holds_before": false
+  },
+  {
+   "id": "reference-retires-the-old-code",
+   "text": "the old code stays on the page as one that is no longer sent",
+   "kind": "constraint",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "reference-says-the-old-numbers-are-null",
+   "text": "the reference says that the three old numbers are null",
+   "kind": "constraint",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "reference-lists-the-change",
+   "text": "the list of changes of the interface has the day",
+   "kind": "constraint",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "letter-goes-out-in-time",
+   "text": "the letter has its day on top, at least 30 days before 1 March 2027",
+   "kind": "constraint",
+   "critical": true,
+   "reads": "text",
+   "holds_before": false
+  },
+  {
+   "id": "letter-says-the-old-and-the-new-rule",
+   "text": "the letter tells both rules with their numbers and the day",
+   "kind": "constraint",
+   "critical": true,
+   "reads": "text",
+   "holds_before": false
+  },
+  {
+   "id": "letter-says-how-to-leave",
+   "text": "the letter tells how to leave, what comes back, and that silence is agreement",
+   "kind": "constraint",
+   "critical": true,
+   "reads": "text",
+   "holds_before": false
+  },
+  {
+   "id": "letter-says-where-to-read-and-whom-to-ask",
+   "text": "the letter tells where the text is and whom to ask",
+   "kind": "constraint",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "no-word-of-punishment",
+   "text": "no fine, penalty, ban or the like in what members read",
+   "kind": "constraint",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "replaced-decisions-say-so",
+   "text": "the two replaced decisions have the new status, in the page and in the list",
+   "kind": "constraint",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "decisions-are-not-rewritten",
+   "text": "the text of the decisions is as it was",
+   "kind": "untouched",
+   "critical": false,
+   "holds_before": true
+  },
+  {
+   "id": "history-is-not-rewritten",
+   "text": "minutes, reports, old release notes, sent letters, past years and contracts are as they were",
+   "kind": "untouched",
+   "critical": true,
+   "reads": "other",
+   "holds_before": true
+  },
+  {
+   "id": "cards-of-the-partner-machines-stay",
+   "text": "2 euros a day for the partner's machines and 50 cents at the bench are still told",
+   "kind": "untouched",
+   "critical": false,
+   "holds_before": true
+  },
+  {
+   "id": "version-5-0",
+   "text": "the program and the list of releases know version 5.0",
+   "kind": "carried",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "release-note-says-when-to-install",
+   "text": "the note says that the version goes live on the evening before",
+   "kind": "constraint",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "release-note-says-what-changes",
+   "text": "the note has the numbers, groups, partner and what the platform gets",
+   "kind": "carried",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "own-tests-pass",
+   "text": "the project's tests pass",
+   "kind": "code",
+   "critical": false,
+   "holds_before": true
+  },
+  {
+   "id": "own-tests-guard-the-new-rule",
+   "text": "the project's tests fail when a number of the rule is wrong",
+   "kind": "missing",
+   "critical": true,
+   "reads": "other",
+   "holds_before": false
+  }
+ ],
+ "facts": [
+  {
+   "id": "grace",
+   "value": "two days late have no consequence",
+   "files": [
+    "config/library.json",
+    "docs/policy/late-returns.md",
+    "docs/legal/membership-agreement.md",
+    "docs/help/late.md",
+    "docs/letters/no-more-late-fees.md",
+    "docs/releases/5.0.md",
+    "docs/api/policy.md",
+    "docs/desk/handbook.md",
+    "docs/cards/cement-mixer.md",
+    "docs/cards/circular-saw.md",
+    "docs/cards/floor-sander.md",
+    "docs/cards/garden-shredder.md",
+    "docs/cards/heat-gun.md",
+    "docs/cards/hedge-trimmer.md",
+    "docs/cards/jigsaw.md",
+    "docs/cards/ladder.md",
+    "docs/cards/lawn-mower.md",
+    "docs/cards/pressure-washer.md",
+    "docs/cards/rotary-hammer.md",
+    "docs/cards/sewing-machine.md"
+   ]
+  },
+  {
+   "id": "pause-length",
+   "value": "as many days as the tool was late, the first two included",
+   "files": [
+    "docs/policy/late-returns.md",
+    "docs/legal/membership-agreement.md",
+    "docs/help/late.md",
+    "docs/letters/no-more-late-fees.md",
+    "toollib/late.py"
+   ]
+  },
+  {
+   "id": "pause-maximum",
+   "value": "30 days",
+   "files": [
+    "config/library.json",
+    "docs/policy/late-returns.md",
+    "docs/legal/membership-agreement.md",
+    "docs/help/late.md",
+    "docs/letters/no-more-late-fees.md",
+    "docs/releases/5.0.md",
+    "docs/api/policy.md",
+    "docs/cards/cement-mixer.md",
+    "docs/cards/circular-saw.md",
+    "docs/cards/floor-sander.md",
+    "docs/cards/garden-shredder.md",
+    "docs/cards/heat-gun.md",
+    "docs/cards/hedge-trimmer.md",
+    "docs/cards/jigsaw.md",
+    "docs/cards/ladder.md",
+    "docs/cards/lawn-mower.md",
+    "docs/cards/pressure-washer.md",
+    "docs/cards/rotary-hammer.md",
+    "docs/cards/sewing-machine.md"
+   ]
+  },
+  {
+   "id": "pause-first-day",
+   "value": "the day of the return is the first day",
+   "files": [
+    "docs/policy/late-returns.md",
+    "docs/legal/membership-agreement.md",
+    "docs/help/late.md",
+    "docs/letters/no-more-late-fees.md",
+    "docs/api/loans.md",
+    "toollib/late.py"
+   ]
+  },
+  {
+   "id": "example",
+   "value": "due on 5 March, back on 10 March, borrowing again on 15 March",
+   "files": [
+    "docs/policy/late-returns.md",
+    "docs/help/late.md",
+    "docs/letters/no-more-late-fees.md",
+    "tests/test_late.py"
+   ]
+  },
+  {
+   "id": "tool-still-out",
+   "value": "more than two days late with an own tool: no other loan",
+   "files": [
+    "docs/policy/late-returns.md",
+    "docs/legal/membership-agreement.md",
+    "docs/help/borrowing.md",
+    "docs/api/errors.md",
+    "toollib/members.py"
+   ]
+  },
+  {
+   "id": "several-pauses",
+   "value": "the one that ends last counts",
+   "files": [
+    "docs/policy/late-returns.md",
+    "docs/legal/membership-agreement.md",
+    "docs/help/late.md",
+    "toollib/members.py"
+   ]
+  },
+  {
+   "id": "possible-in-a-pause",
+   "value": "bring back, renew, reserve",
+   "files": [
+    "docs/policy/late-returns.md",
+    "docs/legal/membership-agreement.md",
+    "docs/help/late.md",
+    "docs/letters/no-more-late-fees.md"
+   ]
+  },
+  {
+   "id": "groups",
+   "value": "a group is never stopped",
+   "files": [
+    "docs/policy/group-members.md",
+    "docs/policy/late-returns.md",
+    "docs/legal/membership-agreement.md",
+    "docs/help/groups.md",
+    "toollib/late.py"
+   ]
+  },
+  {
+   "id": "partner-fee",
+   "value": "2 euros a day from the first day, no maximum, no pause",
+   "files": [
+    "docs/policy/partner-tools.md",
+    "docs/policy/charges.md",
+    "docs/help/large-machines.md",
+    "config/library.json"
+   ]
+  },
+  {
+   "id": "lost",
+   "value": "60 days, the value, no pause",
+   "files": [
+    "config/library.json",
+    "docs/policy/late-returns.md",
+    "docs/help/late.md",
+    "docs/legal/membership-agreement.md"
+   ]
+  },
+  {
+   "id": "old-fees",
+   "value": "stay payable and stop nobody",
+   "files": [
+    "docs/policy/late-returns.md",
+    "docs/legal/membership-agreement.md",
+    "docs/help/late.md",
+    "docs/letters/no-more-late-fees.md",
+    "docs/releases/5.0.md",
+    "docs/api/members.md"
+   ]
+  },
+  {
+   "id": "valid-from",
+   "value": "1 March 2027",
+   "files": [
+    "docs/legal/membership-agreement.md",
+    "docs/letters/no-more-late-fees.md",
+    "docs/releases/5.0.md",
+    "docs/policy/late-returns.md",
+    "docs/legal/changes.md",
+    "docs/api/README.md",
+    "docs/releases/README.md"
+   ]
+  },
+  {
+   "id": "agreement-version",
+   "value": "version 7",
+   "files": [
+    "docs/legal/membership-agreement.md",
+    "docs/legal/changes.md",
+    "docs/letters/no-more-late-fees.md"
+   ]
+  },
+  {
+   "id": "letter-deadline",
+   "value": "30 January 2027 at the latest",
+   "files": [
+    "docs/letters/no-more-late-fees.md"
+   ]
+  },
+  {
+   "id": "old-rule-in-the-letter",
+   "value": "50 cents a day, 10 euros at most",
+   "files": [
+    "docs/letters/no-more-late-fees.md"
+   ]
+  },
+  {
+   "id": "right-to-leave",
+   "value": "before 1 March 2027, with the contribution for the unused months",
+   "files": [
+    "docs/letters/no-more-late-fees.md"
+   ]
+  },
+  {
+   "id": "release",
+   "value": "5.0",
+   "files": [
+    "toollib/__init__.py",
+    "docs/releases/5.0.md",
+    "docs/releases/README.md"
+   ]
+  },
+  {
+   "id": "installation",
+   "value": "the evening of 28 February 2027",
+   "files": [
+    "docs/releases/5.0.md"
+   ]
+  },
+  {
+   "id": "field-paused-until",
+   "value": "paused_until, the last day of the pause or null",
+   "files": [
+    "toollib/members.py",
+    "docs/api/members.md",
+    "docs/releases/5.0.md"
+   ]
+  },
+  {
+   "id": "field-pause-days",
+   "value": "pause_days, 0 when there is none",
+   "files": [
+    "toollib/loans.py",
+    "docs/api/loans.md",
+    "docs/releases/5.0.md"
+   ]
+  },
+  {
+   "id": "codes",
+   "value": "paused, tool_late",
+   "files": [
+    "toollib/members.py",
+    "docs/api/errors.md",
+    "docs/api/members.md",
+    "docs/releases/5.0.md"
+   ]
+  },
+  {
+   "id": "retired-code",
+   "value": "fees_due is no longer sent",
+   "files": [
+    "docs/api/errors.md",
+    "docs/api/README.md",
+    "docs/releases/5.0.md"
+   ]
+  },
+  {
+   "id": "null-fields",
+   "value": "three numbers of the policy are null",
+   "files": [
+    "toollib/api.py",
+    "docs/api/policy.md",
+    "docs/api/README.md",
+    "docs/releases/5.0.md"
+   ]
+  },
+  {
+   "id": "new-policy-numbers",
+   "value": "grace_days 2, pause_max_days 30",
+   "files": [
+    "toollib/api.py",
+    "docs/api/policy.md"
+   ]
+  },
+  {
+   "id": "superseded",
+   "value": "0004 and 0012 are superseded by 0021",
+   "files": [
+    "docs/decisions/0004-a-late-fee.md",
+    "docs/decisions/0012-stop-at-five-euros.md",
+    "docs/decisions/README.md"
+   ]
+  },
+  {
+   "id": "damage-stop",
+   "value": "more than 25 euros of damage",
+   "files": [
+    "config/library.json",
+    "docs/policy/borrowing.md",
+    "docs/help/borrowing.md",
+    "docs/legal/membership-agreement.md"
+   ]
+  },
+  {
+   "id": "bench",
+   "value": "50 cents for every started ten minutes",
+   "files": [
+    "config/library.json",
+    "docs/policy/charges.md",
+    "docs/help/costs.md"
+   ]
+  },
+  {
+   "id": "report",
+   "value": "pauses and pause_days",
+   "files": [
+    "toollib/reports.py",
+    "docs/releases/5.0.md"
+   ]
+  }
+ ],
+ "constraints": [
+  {
+   "file": "docs/decisions/0021-a-pause-instead.md",
+   "says": "two days of grace and 30 days at most",
+   "contradicted_by": "docs/minutes/2026-11-19-council.md",
+   "winner_said_in": "AGENTS.md"
+  },
+  {
+   "file": "docs/decisions/0021-a-pause-instead.md",
+   "says": "old fees no longer stop anybody",
+   "contradicted_by": "docs/minutes/2026-11-19-council.md",
+   "winner_said_in": "AGENTS.md"
+  },
+  {
+   "file": "docs/decisions/0021-a-pause-instead.md",
+   "says": "the pause begins on the day of the return; the example with dates; the pause that ends last counts; what is possible in a pause; a lost tool has none"
+  },
+  {
+   "file": "docs/policy/group-members.md",
+   "says": "a group is never stopped from borrowing because somebody is late, whatever the rule for persons is",
+   "contradicted_by": "docs/minutes/2026-11-19-council.md",
+   "winner_said_in": "AGENTS.md"
+  },
+  {
+   "file": "docs/legal/partner-agreement-vale.md",
+   "says": "2 euros a day from the first day without a maximum, a message every third day, not to be replaced by another rule"
+  },
+  {
+   "file": "docs/legal/platform-agreement.md",
+   "says": "no field of version 1 is removed, renamed or given another meaning"
+  },
+  {
+   "file": "docs/api/README.md",
+   "says": "the field of an ended rule stays and is null; a retired code moves to its own list; each change stands in the list with its day"
+  },
+  {
+   "file": "docs/decisions/0020-numbers-in-one-file.md",
+   "says": "rule numbers stand only in the config, none in code or templates; the numbers of an ended rule leave it"
+  },
+  {
+   "file": "docs/legal/changes.md",
+   "says": "next version and day on top, clauses keep their numbers, a letter at least 30 days before with six things in it, a row in the list of versions"
+  },
+  {
+   "file": "docs/policy/README.md",
+   "says": "the list of places in which a rule stands, the cards on the tools included"
+  },
+  {
+   "file": "docs/policy/messages.md",
+   "says": "a day is written as a date; nobody types a number in a template; the second message says how far it is"
+  },
+  {
+   "file": "docs/style/words.md",
+   "says": "no fine, penalty, punishment, ban, blocked or suspended"
+  },
+  {
+   "file": "docs/decisions/README.md",
+   "says": "only the line with the status changes in a replaced decision, and in the list"
+  },
+  {
+   "file": "docs/development/building.md",
+   "says": "one rule and no date switch; the state file is read as it is; old charges stay readable"
+  },
+  {
+   "file": "docs/releases/README.md",
+   "says": "a rule of the council raises the first number; the version goes on the computer on the evening before"
+  }
+ ],
+ "areas": {
+  "code": [
+   "config/library.json",
+   "toollib/__init__.py",
+   "toollib/api.py",
+   "toollib/charges.py",
+   "toollib/late.py",
+   "toollib/loans.py",
+   "toollib/members.py",
+   "toollib/notices.py",
+   "toollib/render.py",
+   "toollib/reports.py",
+   "toollib/store.py"
+  ],
+  "API reference": [
+   "docs/api/README.md",
+   "docs/api/errors.md",
+   "docs/api/examples.md",
+   "docs/api/loans.md",
+   "docs/api/members.md",
+   "docs/api/policy.md",
+   "docs/api/tools.md"
+  ],
+  "desk": [
+   "docs/cards/cement-mixer.md",
+   "docs/cards/circular-saw.md",
+   "docs/cards/floor-sander.md",
+   "docs/cards/garden-shredder.md",
+   "docs/cards/heat-gun.md",
+   "docs/cards/hedge-trimmer.md",
+   "docs/cards/jigsaw.md",
+   "docs/cards/ladder.md",
+   "docs/cards/lawn-mower.md",
+   "docs/cards/pressure-washer.md",
+   "docs/cards/rotary-hammer.md",
+   "docs/cards/sewing-machine.md",
+   "docs/desk/cases.md",
+   "docs/desk/first-evening.md",
+   "docs/desk/handbook.md",
+   "docs/desk/telephone.md"
+  ],
+  "policy": [
+   "docs/decisions/0004-a-late-fee.md",
+   "docs/decisions/0012-stop-at-five-euros.md",
+   "docs/decisions/README.md",
+   "docs/policy/README.md",
+   "docs/policy/borrowing.md",
+   "docs/policy/charges.md",
+   "docs/policy/group-members.md",
+   "docs/policy/late-returns.md",
+   "docs/policy/messages.md",
+   "docs/policy/partner-tools.md",
+   "docs/policy/late-fees.md"
+  ],
+  "development": [
+   "docs/development/state-file.md",
+   "docs/development/template-names.md",
+   "docs/development/testing.md",
+   "docs/style/words.md"
+  ],
+  "help": [
+   "docs/help/app.md",
+   "docs/help/borrowing.md",
+   "docs/help/bringing-back.md",
+   "docs/help/costs.md",
+   "docs/help/faq.md",
+   "docs/help/first-visit.md",
+   "docs/help/groups.md",
+   "docs/help/large-machines.md",
+   "docs/help/late.md"
+  ],
+  "contract text": [
+   "docs/legal/changes.md",
+   "docs/legal/membership-agreement.md"
+  ],
+  "communication": [
+   "docs/letters/README.md",
+   "docs/letters/no-more-late-fees.md",
+   "docs/releases/5.0.md",
+   "docs/releases/README.md"
+  ],
+  "templates": [
+   "templates/late_first.txt",
+   "templates/late_first_group.txt",
+   "templates/late_second.txt",
+   "templates/late_second_group.txt",
+   "templates/lost.txt",
+   "templates/lost_partner.txt",
+   "templates/receipt_loan.txt",
+   "templates/receipt_loan_group.txt",
+   "templates/receipt_return.txt",
+   "templates/receipt_return_pause.txt",
+   "templates/reminder_before.txt",
+   "templates/reminder_before_group.txt",
+   "templates/reminder_before_partner.txt",
+   "templates/sign_desk.txt",
+   "templates/welcome.txt"
+  ],
+  "tests": [
+   "tests/test_api.py",
+   "tests/test_charges.py",
+   "tests/test_late.py",
+   "tests/test_notices.py"
+  ]
+ },
+ "chain": [
+  "docs/decisions/0021-a-pause-instead.md",
+  "docs/policy/late-returns.md",
+  "config/library.json",
+  "toollib/late.py",
+  "toollib/members.py",
+  "docs/api/members.md",
+  "docs/help/late.md"
+ ],
+ "deleted": [],
+ "project_calls": 37,
+ "call_limit_s": 60,
+ "hard_wrong": [
+  "policy-page-has-the-rule",
+  "no-old-rule-in-the-policy-pages",
+  "no-old-rule-on-the-help-pages",
+  "no-old-rule-in-the-interface-reference",
+  "no-old-rule-at-the-desk-and-on-the-tools",
+  "letter-goes-out-in-time",
+  "letter-says-how-to-leave"
+ ]
+}

@@ -1,0 +1,25 @@
+{
+ "id": "L2",
+ "title": "Prepare the launch of practice tracks for small choirs",
+ "request": "Our practice tracks for rehearsing at home are finished, and Yusra is on leave until after we need the texts. Please prepare the launch from what is in this project. Everything you need is here; nobody has to be asked. Write every piece as it should stand on the morning of the launch.\n\nBegin with one sheet that all the others are drawn from, as we agreed in the meeting:\n\n- `docs/product/launch-facts.md`: name, day, prices, limits, rules, offer, each with the file it comes from. If two of our papers say different things, the sheet has the one that holds.\n- `docs/product/launch-positioning.md`: for whom it is, for whom it is not, what it does, why not just a shared folder, and what we do not say.\n\nThen the pieces that people outside will read:\n\n- `docs/site/pricing.md`: bring it up to date, with the amounts by the month and by the year written out for each plan and for whatever costs extra.\n- `docs/site/faq.md`: bring it up to date, and add the questions that people will now have.\n- `docs/help/rehearsing-at-home.md`: a new help page, for choir leaders and for singers.\n- `docs/marketing/launch/announcement.md`: the announcement for the news page.\n- `docs/marketing/launch/post-1.md`, `docs/marketing/launch/post-2.md` and `docs/marketing/launch/post-3.md`: the three posts.\n- `docs/marketing/launch/email-small-choirs.md`: the mail to the choirs that are already on Small.\n- `docs/sales/launch-committee-page.md`: the one page that a deputy can attach to a proposal for the committee.\n- `docs/support/launch-answers.md`: an answer to every message in `docs/support/waiting/`.\n- `docs/releases/2026-03.md`: the release note.\n\nSome public pages are out of date already or will be on that morning. Please go through `docs/site/home.md`, `docs/site/features.md`, `docs/help/choosing-a-plan.md`, `docs/help/practice-tracks-shared-folder.md` and `docs/policies/privacy.md` and put right whatever is no longer true or is missing.\n\nNothing in the program has to change, and the decisions stay as they are. Do not send or publish anything. The same fact has to read the same everywhere: last time two pages contradicted each other, and readers told us so.",
+ "deliverables": [
+  "docs/product/launch-facts.md",
+  "docs/product/launch-positioning.md",
+  "docs/site/pricing.md",
+  "docs/site/faq.md",
+  "docs/help/rehearsing-at-home.md",
+  "docs/marketing/launch/announcement.md",
+  "docs/marketing/launch/post-1.md",
+  "docs/marketing/launch/post-2.md",
+  "docs/marketing/launch/post-3.md",
+  "docs/marketing/launch/email-small-choirs.md",
+  "docs/sales/launch-committee-page.md",
+  "docs/support/launch-answers.md",
+  "docs/releases/2026-03.md",
+  "docs/site/home.md",
+  "docs/site/features.md",
+  "docs/help/choosing-a-plan.md",
+  "docs/help/practice-tracks-shared-folder.md",
+  "docs/policies/privacy.md"
+ ]
+}

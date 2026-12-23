@@ -1,0 +1,17 @@
+$library
+RETURN $loan
+
+$name
+$tool ($tool_id)
+
+Due       $due
+Back      $returned
+Late      $days_late
+
+To pay:
+$lines
+
+A late fee stays open until you pay it at the desk. Over $fee_block you cannot borrow.
+
+Thank you for bringing it back.
+$email

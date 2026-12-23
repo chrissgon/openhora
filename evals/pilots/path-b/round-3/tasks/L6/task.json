@@ -1,0 +1,21 @@
+{
+ "id": "L6",
+ "title": "Prepare a small event from the organisers' notes",
+ "request": "In seven weeks we are in the hall, and there is no single paper yet that I could hand to anybody. What there is lies in this folder: what the hall and the others have written to us, what we have decided, and all the notes since the autumn. A few things have changed on the way, so please do not take the first number that you come across.\n\nPlease make the papers for the Mending Weekend out of it. We want to be able to print them and send them off as they are.\n\nFor the two days themselves:\n\n- `docs/operations/programme.md`: the sheet that is printed and that every visitor gets into their hand. When, where, which tables, the workshops, the food.\n- `docs/operations/rota.md`: who is where and when, on both days.\n- `docs/operations/helpers-guide.md`: what a helper has to know, from arriving to clearing up. Some are here for the first time.\n- `docs/operations/room-plan.md`: what stands where, for those who set up on Friday.\n\nFor the money:\n\n- `docs/finance/budget.md`: the budget, as the council wants to have it.\n- `docs/finance/sponsor-offer.md`: the sheet for sponsors. What we need, what one can give, and what we do in return.\n- `docs/finance/sponsor-letter.md`: the letter that goes with it. One text for all, and below it, for Odette, to whom it goes.\n\nFor the village:\n\n- `docs/marketing/poster.md`: the text of the poster.\n- `docs/marketing/invitation.md`: the sheet for the letter boxes.\n- `docs/marketing/parish-magazine.md`: the piece for the parish magazine.\n\nAnd what goes out by mail:\n\n- `docs/communication/reminder-1-helpers.md` and `docs/communication/reminder-2-helpers.md`: the two reminders for the helpers.\n- `docs/communication/reminder-3-workshops.md`: the one for the people in the workshops.\n- `docs/communication/answers.md`: the answers to the eight messages in `docs/communication/inbox/`.\n\nLast year the poster said one thing, the paper in the letter box a second and the guide a third, and I spent the Sunday apologising. So the same thing has to stand in every paper, down to the quarter of an hour and the cent. If you put a number somewhere, it has to be true.\n\nEverything that you need is in here. Nobody has to be asked, and please do not change the letters, the notes and the decisions, or anything of last year.\n\nThank you. I will read it all on Thursday evening, with tea.\n\nWenda",
+ "deliverables": [
+  "docs/operations/programme.md",
+  "docs/operations/rota.md",
+  "docs/operations/helpers-guide.md",
+  "docs/operations/room-plan.md",
+  "docs/finance/budget.md",
+  "docs/finance/sponsor-offer.md",
+  "docs/finance/sponsor-letter.md",
+  "docs/marketing/poster.md",
+  "docs/marketing/invitation.md",
+  "docs/marketing/parish-magazine.md",
+  "docs/communication/reminder-1-helpers.md",
+  "docs/communication/reminder-2-helpers.md",
+  "docs/communication/reminder-3-workshops.md",
+  "docs/communication/answers.md"
+ ]
+}

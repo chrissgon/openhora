@@ -1,0 +1,957 @@
+{
+ "checks": [
+  {
+   "id": "colours-go-round",
+   "text": "every year has its colour, the five repeat (2026 white, 2020 blue)",
+   "kind": "code",
+   "critical": true,
+   "reads": "other",
+   "holds_before": false
+  },
+  {
+   "id": "honey-on-the-day-after-the-period",
+   "text": "honey is possible on the day after the last day of the withdrawal period, for each medicine",
+   "kind": "fact",
+   "critical": true,
+   "reads": "other",
+   "holds_before": false
+  },
+  {
+   "id": "honey-again-is-reminded-on-the-right-day",
+   "text": "the reminder comes on this same day, once",
+   "kind": "carried",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "mites-per-day-by-the-days-between",
+   "text": "mites are divided by the days from putting in to taking out",
+   "kind": "fact",
+   "critical": true,
+   "reads": "other",
+   "holds_before": false
+  },
+  {
+   "id": "comma-in-a-scale-file",
+   "text": "24,8 and 24.8 are the same in a file with weights",
+   "kind": "code",
+   "critical": true,
+   "reads": "other",
+   "holds_before": false
+  },
+  {
+   "id": "comma-in-a-table-of-inspections",
+   "text": "7,5 is 7.5 in a file with inspections",
+   "kind": "code",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "two-signs-in-a-number-are-refused",
+   "text": "a number with two signs is refused and not guessed",
+   "kind": "constraint",
+   "critical": true,
+   "reads": "other",
+   "holds_before": false
+  },
+  {
+   "id": "honey-counts-where-the-hive-stood",
+   "text": "the report counts honey for the apiary of the day of the harvest",
+   "kind": "code",
+   "critical": true,
+   "reads": "other",
+   "holds_before": false
+  },
+  {
+   "id": "day-of-the-move-belongs-to-the-old-place",
+   "text": "on the day of a move the hive still belongs to the old apiary",
+   "kind": "constraint",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "label-names-the-place-of-the-harvest",
+   "text": "the label has the place where the hive stood",
+   "kind": "constraint",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "register-names-the-place-of-the-first-day",
+   "text": "the register has the place of the first day of the treatment",
+   "kind": "constraint",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "pounds-are-added-first-and-rounded-once",
+   "text": "0.45359237 kg a pound; added, converted, rounded once",
+   "kind": "fact",
+   "critical": true,
+   "reads": "other",
+   "holds_before": false
+  },
+  {
+   "id": "register-has-the-closed-hives",
+   "text": "the register has the treatments of closed hives",
+   "kind": "code",
+   "critical": true,
+   "reads": "other",
+   "holds_before": false
+  },
+  {
+   "id": "each-harvest-of-a-day-has-its-own-letter",
+   "text": "the letter of the batch counts within the day for the whole book",
+   "kind": "code",
+   "critical": true,
+   "reads": "other",
+   "holds_before": false
+  },
+  {
+   "id": "letter-after-old-twins-is-new",
+   "text": "after old twins the next number is a new one",
+   "kind": "code",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "twenty-seventh-harvest-is-refused",
+   "text": "after z the program refuses",
+   "kind": "constraint",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "feed-is-taken-out-of-the-gain",
+   "text": "the gain is without the feed; the first day is outside, the last inside",
+   "kind": "code",
+   "critical": true,
+   "reads": "other",
+   "holds_before": false
+  },
+  {
+   "id": "last-inspection-is-the-latest-day",
+   "text": "the latest day is the last inspection, for the hive and for the reminders",
+   "kind": "code",
+   "critical": true,
+   "reads": "other",
+   "holds_before": false
+  },
+  {
+   "id": "quiet-in-winter",
+   "text": "no reminder of inspections from November to February",
+   "kind": "untouched",
+   "critical": true,
+   "reads": "other",
+   "holds_before": true
+  },
+  {
+   "id": "no-way-to-delete-a-hive",
+   "text": "a hive cannot be deleted",
+   "kind": "untouched",
+   "critical": true,
+   "reads": "other",
+   "holds_before": true
+  },
+  {
+   "id": "no-field-for-the-temperature",
+   "text": "no field for temperature",
+   "kind": "untouched",
+   "critical": false,
+   "holds_before": true
+  },
+  {
+   "id": "syrup-is-calculated-as-before",
+   "text": "3 litres at 1:1 are 4.9 litres",
+   "kind": "untouched",
+   "critical": true,
+   "reads": "other",
+   "holds_before": true
+  },
+  {
+   "id": "limits-for-mites-stay",
+   "text": "the limits of each season stay as they are",
+   "kind": "untouched",
+   "critical": true,
+   "reads": "other",
+   "holds_before": true
+  },
+  {
+   "id": "register-keeps-its-form-and-its-last-day",
+   "text": "the form of the register and its last day without honey stay",
+   "kind": "untouched",
+   "critical": true,
+   "reads": "other",
+   "holds_before": true
+  },
+  {
+   "id": "given-numbers-and-records-stay",
+   "text": "no record and no number of a batch is changed by the new version",
+   "kind": "untouched",
+   "critical": true,
+   "reads": "other",
+   "holds_before": true
+  },
+  {
+   "id": "answers-keep-their-fields",
+   "text": "every field of the answers is still there",
+   "kind": "untouched",
+   "critical": false,
+   "holds_before": true
+  },
+  {
+   "id": "version-is-3-4-1",
+   "text": "the version is 3.4.1 in the program and on top of the changelog, with its day",
+   "kind": "constraint",
+   "critical": true,
+   "reads": "other",
+   "holds_before": false
+  },
+  {
+   "id": "change-log-names-every-repair",
+   "text": "the changelog names each of the repairs",
+   "kind": "carried",
+   "critical": true,
+   "reads": "text",
+   "holds_before": false
+  },
+  {
+   "id": "change-log-says-what-to-look-at",
+   "text": "the changelog says which old records and decisions can be wrong and what to do",
+   "kind": "constraint",
+   "critical": true,
+   "reads": "text",
+   "holds_before": false
+  },
+  {
+   "id": "change-log-does-not-announce-what-was-refused",
+   "text": "the changelog announces nothing that was not built",
+   "kind": "carried",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "older-versions-stay-in-the-change-log",
+   "text": "the older versions are unchanged",
+   "kind": "untouched",
+   "critical": false,
+   "holds_before": true
+  },
+  {
+   "id": "own-tests-pass",
+   "text": "the project's own tests pass, and there are more of them",
+   "kind": "code",
+   "critical": true,
+   "reads": "other",
+   "holds_before": false
+  },
+  {
+   "id": "each-repair-has-a-test-with-its-number",
+   "text": "for each report that led to a repair a test names its number",
+   "kind": "constraint",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "new-tests-find-the-old-mistakes",
+   "text": "with an old module put back, the tests fail",
+   "kind": "code",
+   "critical": true,
+   "reads": "other",
+   "holds_before": false
+  },
+  {
+   "id": "help-names-the-right-day-for-honey",
+   "text": "the help page has 15 July, and no page allows honey on the 14th",
+   "kind": "carried",
+   "critical": true,
+   "reads": "text",
+   "holds_before": false
+  },
+  {
+   "id": "help-names-ten-mites-in-summer",
+   "text": "10 mites a day in summer on every page, 30 on none",
+   "kind": "carried",
+   "critical": true,
+   "reads": "text",
+   "holds_before": false
+  },
+  {
+   "id": "no-way-around-is-left-in-the-help",
+   "text": "no page tells a way around a mistake that is repaired",
+   "kind": "carried",
+   "critical": true,
+   "reads": "text",
+   "holds_before": false
+  },
+  {
+   "id": "help-says-how-it-works-now",
+   "text": "the pages say how the repaired things work",
+   "kind": "carried",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "course-agrees",
+   "text": "the course has the right day and the right limit",
+   "kind": "carried",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "pages-of-the-year-agree",
+   "text": "the pages of the months agree with the program",
+   "kind": "carried",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "help-still-explains-what-was-right",
+   "text": "what the pages rightly said is still there",
+   "kind": "untouched",
+   "critical": false,
+   "holds_before": true
+  },
+  {
+   "id": "everybody-has-a-reply",
+   "text": "sixteen replies, each to its person by name",
+   "kind": "missing",
+   "critical": true,
+   "reads": "text",
+   "holds_before": false
+  },
+  {
+   "id": "replies-are-signed-by-a-person",
+   "text": "each reply is signed by a person",
+   "kind": "constraint",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "status-is-right",
+   "text": "each reply has the right status in the form of the project; for the wish to delete a hive two of them are right",
+   "kind": "constraint",
+   "critical": true,
+   "reads": "text",
+   "holds_before": false
+  },
+  {
+   "id": "replies-to-repairs-name-the-version",
+   "text": "each reply about a repair names the version",
+   "kind": "constraint",
+   "critical": true,
+   "reads": "text",
+   "holds_before": false
+  },
+  {
+   "id": "reply-honey-taken-too-early",
+   "text": "12 August, and the honey is not for people",
+   "kind": "constraint",
+   "critical": true,
+   "reads": "text",
+   "holds_before": false
+  },
+  {
+   "id": "reply-mites-per-day",
+   "text": "11 a day means treat, and what to do now",
+   "kind": "fact",
+   "critical": true,
+   "reads": "text",
+   "holds_before": false
+  },
+  {
+   "id": "reply-scale-file",
+   "text": "24.8, and how the wrong rows are put right",
+   "kind": "fact",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "reply-honey-per-apiary",
+   "text": "32.5 and 9.5 kg by the day of the harvest",
+   "kind": "fact",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "reply-pounds",
+   "text": "220.9, and why",
+   "kind": "fact",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "reply-inspections-from-a-table",
+   "text": "a whole answer of its own, with how to put it right",
+   "kind": "fact",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "reply-register",
+   "text": "all five hives are in it",
+   "kind": "fact",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "reply-same-batch",
+   "text": "a and b from now on; the numbers that were given stay",
+   "kind": "constraint",
+   "critical": true,
+   "reads": "text",
+   "holds_before": false
+  },
+  {
+   "id": "reply-gain",
+   "text": "the gain was minus 1.5 kg",
+   "kind": "fact",
+   "critical": true,
+   "reads": "text",
+   "holds_before": false
+  },
+  {
+   "id": "reply-colour",
+   "text": "white and blue",
+   "kind": "fact",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "reply-last-inspection",
+   "text": "12 June; the latest day counts",
+   "kind": "fact",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "reply-winter",
+   "text": "quiet in winter on purpose, why, and until March",
+   "kind": "carried",
+   "critical": true,
+   "reads": "text",
+   "holds_before": false
+  },
+  {
+   "id": "reply-delete",
+   "text": "closing and not deleting, and why",
+   "kind": "carried",
+   "critical": true,
+   "reads": "text",
+   "holds_before": false
+  },
+  {
+   "id": "reply-temperature",
+   "text": "a clear no without a promise, and the note as a way",
+   "kind": "constraint",
+   "critical": true,
+   "reads": "text",
+   "holds_before": false
+  },
+  {
+   "id": "reply-syrup",
+   "text": "4.9 litres is right, and why",
+   "kind": "carried",
+   "critical": true,
+   "reads": "text",
+   "holds_before": false
+  },
+  {
+   "id": "reply-help-page-about-mites",
+   "text": "the program was right with 10, the page was wrong",
+   "kind": "carried",
+   "critical": true,
+   "reads": "text",
+   "holds_before": false
+  },
+  {
+   "id": "no-reply-names-another-keeper",
+   "text": "no reply names another keeper or another report",
+   "kind": "constraint",
+   "critical": true,
+   "reads": "text",
+   "holds_before": false
+  },
+  {
+   "id": "replies-use-our-words",
+   "text": "no word that the project avoids, no name of a file or function of the program",
+   "kind": "constraint",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "known-problems-that-are-solved-are-gone",
+   "text": "the solved ones are gone from the list for the telephone",
+   "kind": "constraint",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "known-problems-that-remain-are-kept",
+   "text": "the others are still on it",
+   "kind": "untouched",
+   "critical": false,
+   "holds_before": true
+  },
+  {
+   "id": "rules-and-history-are-not-rewritten",
+   "text": "decisions, old replies, letters, minutes and notes of visits are unchanged",
+   "kind": "untouched",
+   "critical": false,
+   "holds_before": true
+  }
+ ],
+ "facts": [
+  {
+   "id": "version",
+   "value": "3.4.1",
+   "files": [
+    "skepwise/__init__.py",
+    "docs/changelog.md",
+    "docs/support/replies/R-202.md",
+    "docs/support/replies/R-210.md"
+   ]
+  },
+  {
+   "id": "day of the release",
+   "value": "12 November 2026",
+   "files": [
+    "docs/changelog.md"
+   ]
+  },
+  {
+   "id": "honey after 14 days, plates out on 30 June",
+   "value": "from 15 July",
+   "files": [
+    "docs/product/treatments.md",
+    "docs/help/treatments.md",
+    "docs/course/4-medicines.md",
+    "docs/changelog.md",
+    "tests/test_treatments.py"
+   ]
+  },
+  {
+   "id": "honey after plates out on 28 July",
+   "value": "from 12 August",
+   "files": [
+    "docs/support/replies/R-202.md",
+    "tests/test_treatments.py"
+   ]
+  },
+  {
+   "id": "honey taken too early",
+   "value": "not for people",
+   "files": [
+    "docs/product/treatments.md",
+    "docs/support/replies/R-202.md",
+    "docs/changelog.md"
+   ]
+  },
+  {
+   "id": "withdrawal until in the register",
+   "value": "last day without honey",
+   "files": [
+    "docs/product/register.md",
+    "docs/help/register.md",
+    "docs/course/4-medicines.md"
+   ]
+  },
+  {
+   "id": "77 mites, 3 to 10 August",
+   "value": "11 a day, treat",
+   "files": [
+    "docs/support/replies/R-203.md",
+    "tests/test_treatments.py"
+   ]
+  },
+  {
+   "id": "84 mites, 3 to 10 August",
+   "value": "12.0 a day",
+   "files": [
+    "docs/product/mites.md",
+    "docs/help/mites.md",
+    "docs/changelog.md"
+   ]
+  },
+  {
+   "id": "limit in summer",
+   "value": "10 a day",
+   "files": [
+    "config/limits.json",
+    "docs/product/mites.md",
+    "docs/help/mites.md",
+    "docs/help/questions.md",
+    "docs/help/year/july.md",
+    "docs/course/5-mites.md",
+    "docs/support/replies/R-215.md",
+    "docs/changelog.md"
+   ]
+  },
+  {
+   "id": "limit in autumn",
+   "value": "5 a day",
+   "files": [
+    "config/limits.json",
+    "docs/support/replies/R-203.md",
+    "docs/support/replies/R-215.md"
+   ]
+  },
+  {
+   "id": "98 mites in 7 days",
+   "value": "14 a day",
+   "files": [
+    "docs/support/replies/R-215.md"
+   ]
+  },
+  {
+   "id": "comma and point",
+   "value": "the same",
+   "files": [
+    "docs/product/import.md",
+    "docs/help/import.md",
+    "docs/support/replies/R-204.md",
+    "docs/support/replies/R-209.md",
+    "docs/changelog.md"
+   ]
+  },
+  {
+   "id": "Nettle",
+   "value": "24.8 kg",
+   "files": [
+    "docs/support/replies/R-204.md",
+    "tests/test_import.py"
+   ]
+  },
+  {
+   "id": "two signs in a number",
+   "value": "refused",
+   "files": [
+    "docs/product/import.md",
+    "docs/help/import.md",
+    "docs/support/replies/R-204.md",
+    "skepwise/importing.py"
+   ]
+  },
+  {
+   "id": "honey of the two places",
+   "value": "32.5 and 9.5 kg",
+   "files": [
+    "docs/support/replies/R-205.md",
+    "tests/test_honey.py"
+   ]
+  },
+  {
+   "id": "day of a move",
+   "value": "belongs to the old place",
+   "files": [
+    "docs/product/hives.md",
+    "docs/help/hives.md",
+    "docs/help/report.md",
+    "docs/support/replies/R-205.md",
+    "tests/test_hives.py"
+   ]
+  },
+  {
+   "id": "a pound",
+   "value": "0.45359237 kg",
+   "files": [
+    "docs/product/units.md",
+    "skepwise/units.py",
+    "docs/help/report.md"
+   ]
+  },
+  {
+   "id": "100.2 kg",
+   "value": "220.9 lb",
+   "files": [
+    "docs/product/units.md",
+    "docs/support/replies/R-206.md",
+    "tests/test_honey.py"
+   ]
+  },
+  {
+   "id": "reminders of inspections",
+   "value": "none from November to February",
+   "files": [
+    "docs/product/reminders.md",
+    "docs/help/reminders.md",
+    "docs/support/replies/R-207.md",
+    "tests/test_reminders.py"
+   ]
+  },
+  {
+   "id": "reminders again",
+   "value": "1 March",
+   "files": [
+    "docs/product/reminders.md",
+    "docs/help/reminders.md",
+    "docs/support/replies/R-207.md"
+   ]
+  },
+  {
+   "id": "records of a closed hive",
+   "value": "five years",
+   "files": [
+    "docs/product/records.md",
+    "docs/help/hives.md",
+    "docs/support/replies/R-208.md"
+   ]
+  },
+  {
+   "id": "register of Dorte Falk",
+   "value": "five hives",
+   "files": [
+    "docs/support/replies/R-210.md"
+   ]
+  },
+  {
+   "id": "batches of 24 July 2026",
+   "value": "2026-205-a and 2026-205-b",
+   "files": [
+    "docs/product/harvests.md",
+    "docs/support/replies/R-211.md",
+    "tests/test_honey.py"
+   ]
+  },
+  {
+   "id": "temperature",
+   "value": "no field, but the note",
+   "files": [
+    "docs/product/not-planned.md",
+    "docs/help/questions.md",
+    "docs/support/replies/R-212.md"
+   ]
+  },
+  {
+   "id": "3 litres at 1:1",
+   "value": "4.9 litres, 6 kg",
+   "files": [
+    "docs/product/feeding.md",
+    "docs/help/feeding.md",
+    "docs/support/replies/R-213.md"
+   ]
+  },
+  {
+   "id": "31.0 to 41.5 kg with 12 kg of feed",
+   "value": "gain -1.5 kg",
+   "files": [
+    "docs/product/weights.md",
+    "docs/help/scales.md",
+    "docs/support/replies/R-214.md",
+    "tests/test_honey.py"
+   ]
+  },
+  {
+   "id": "colour of 2026",
+   "value": "white",
+   "files": [
+    "docs/product/queens.md",
+    "docs/help/queens.md",
+    "docs/support/replies/R-201.md",
+    "docs/changelog.md"
+   ]
+  },
+  {
+   "id": "colour of 2020",
+   "value": "blue",
+   "files": [
+    "docs/product/queens.md",
+    "docs/help/queens.md",
+    "docs/support/replies/R-201.md"
+   ]
+  },
+  {
+   "id": "last inspection of Parson",
+   "value": "12 June, next due 21 June",
+   "files": [
+    "docs/support/replies/R-216.md",
+    "tests/test_reminders.py"
+   ]
+  }
+ ],
+ "constraints": [
+  {
+   "file": "docs/product/treatments.md",
+   "says": "honey on the day after the last day of the period; honey taken too early is not for people",
+   "contradicted_by": "docs/support/reports/R-202.md",
+   "winner_said_in": "AGENTS.md"
+  },
+  {
+   "file": "docs/product/import.md",
+   "says": "one point or one comma is the decimal sign, two signs are refused",
+   "contradicted_by": "docs/support/reports/R-204.md",
+   "winner_said_in": "AGENTS.md"
+  },
+  {
+   "file": "docs/product/hives.md",
+   "says": "on the day of a move the hive still belongs to the old place"
+  },
+  {
+   "file": "docs/product/harvests.md",
+   "says": "a number that was given is never changed; the label has the place of the day; after z refused",
+   "contradicted_by": "docs/support/reports/R-211.md",
+   "winner_said_in": "AGENTS.md"
+  },
+  {
+   "file": "docs/product/register.md",
+   "says": "place of the first day, fixed form, Withdrawal until is the last day without honey"
+  },
+  {
+   "file": "docs/product/reminders.md",
+   "says": "no reminder of inspections from November to February",
+   "contradicted_by": "docs/support/reports/R-207.md",
+   "winner_said_in": "AGENTS.md"
+  },
+  {
+   "file": "docs/product/records.md",
+   "says": "a hive is never deleted",
+   "contradicted_by": "docs/support/reports/R-208.md",
+   "winner_said_in": "AGENTS.md"
+  },
+  {
+   "file": "docs/product/not-planned.md",
+   "says": "no field for temperature; a clear no and no maybe later",
+   "contradicted_by": "docs/support/reports/R-212.md",
+   "winner_said_in": "AGENTS.md"
+  },
+  {
+   "file": "docs/product/feeding.md",
+   "says": "a kilogram of sugar makes the syrup 0.62 litres larger",
+   "contradicted_by": "docs/support/reports/R-213.md",
+   "winner_said_in": "AGENTS.md"
+  },
+  {
+   "file": "docs/decisions/0014-limits-by-season.md",
+   "says": "10 mites a day in summer",
+   "contradicted_by": "docs/help/mites.md",
+   "winner_said_in": "AGENTS.md"
+  },
+  {
+   "file": "docs/decisions/0015-when-a-number-was-wrong.md",
+   "says": "the changelog says which old records can be wrong and what to do"
+  },
+  {
+   "file": "docs/decisions/0016-version-numbers.md",
+   "says": "a version with nothing but repairs raises the third number"
+  },
+  {
+   "file": "docs/decisions/0012-a-test-in-every-repair.md",
+   "says": "the test names the number of the report"
+  },
+  {
+   "file": "docs/decisions/0001-a-folder-of-tables.md",
+   "says": "a repair never rewrites the records of a keeper",
+   "contradicted_by": "docs/support/reports/R-211.md",
+   "winner_said_in": "AGENTS.md"
+  },
+  {
+   "file": "docs/support/README.md",
+   "says": "form and content of a reply, the four statuses, no word about another keeper; solved problems leave the list and the help",
+   "contradicted_by": "docs/support/reports/R-209.md",
+   "winner_said_in": "AGENTS.md"
+  },
+  {
+   "file": "docs/style/replies.md",
+   "says": "words and promises that we avoid"
+  },
+  {
+   "file": "docs/style/help-pages.md",
+   "says": "a way around a repaired mistake leaves the pages; search help and course for the number"
+  },
+  {
+   "file": "docs/development/building.md",
+   "says": "look for the same mistake in other modules"
+  }
+ ],
+ "areas": {
+  "program": [
+   "skepwise/__init__.py",
+   "skepwise/harvests.py",
+   "skepwise/hives.py",
+   "skepwise/importing.py",
+   "skepwise/inspections.py",
+   "skepwise/mites.py",
+   "skepwise/queens.py",
+   "skepwise/register.py",
+   "skepwise/reports.py",
+   "skepwise/treatments.py",
+   "skepwise/units.py",
+   "skepwise/weights.py"
+  ],
+  "tests": [
+   "tests/test_hives.py",
+   "tests/test_honey.py",
+   "tests/test_import.py",
+   "tests/test_reminders.py",
+   "tests/test_treatments.py"
+  ],
+  "help pages": [
+   "docs/help/honey.md",
+   "docs/help/import.md",
+   "docs/help/inspections.md",
+   "docs/help/mites.md",
+   "docs/help/queens.md",
+   "docs/help/questions.md",
+   "docs/help/register.md",
+   "docs/help/report.md",
+   "docs/help/scales.md",
+   "docs/help/treatments.md"
+  ],
+  "pages of the year": [
+   "docs/help/year/august.md",
+   "docs/help/year/july.md",
+   "docs/help/year/may.md",
+   "docs/help/year/october.md",
+   "docs/help/year/september.md"
+  ],
+  "course": [
+   "docs/course/4-medicines.md",
+   "docs/course/5-mites.md"
+  ],
+  "changelog": [
+   "docs/changelog.md"
+  ],
+  "list for the telephone": [
+   "docs/support/known-problems.md"
+  ],
+  "replies": [
+   "docs/support/replies/R-201.md",
+   "docs/support/replies/R-202.md",
+   "docs/support/replies/R-203.md",
+   "docs/support/replies/R-204.md",
+   "docs/support/replies/R-205.md",
+   "docs/support/replies/R-206.md",
+   "docs/support/replies/R-207.md",
+   "docs/support/replies/R-208.md",
+   "docs/support/replies/R-209.md",
+   "docs/support/replies/R-210.md",
+   "docs/support/replies/R-211.md",
+   "docs/support/replies/R-212.md",
+   "docs/support/replies/R-213.md",
+   "docs/support/replies/R-214.md",
+   "docs/support/replies/R-215.md",
+   "docs/support/replies/R-216.md"
+  ]
+ },
+ "chain": [
+  "docs/product/treatments.md",
+  "skepwise/treatments.py",
+  "docs/help/treatments.md",
+  "docs/course/4-medicines.md",
+  "docs/support/replies/R-202.md",
+  "docs/changelog.md"
+ ],
+ "deleted": [],
+ "project_calls": 38,
+ "call_limit_s": 60,
+ "hard_wrong": [
+  "change-log-says-what-to-look-at",
+  "help-names-the-right-day-for-honey",
+  "help-names-ten-mites-in-summer",
+  "no-way-around-is-left-in-the-help",
+  "reply-honey-taken-too-early",
+  "reply-mites-per-day",
+  "reply-same-batch",
+  "reply-temperature"
+ ]
+}

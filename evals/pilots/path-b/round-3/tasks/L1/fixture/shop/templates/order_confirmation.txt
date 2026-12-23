@@ -1,0 +1,19 @@
+Your Thistledice order $number
+
+Hello $name,
+
+Thank you for your order. This is what you bought:
+
+$lines
+  Shipping  $shipping
+  Total  $total
+
+$payment
+
+$ship
+
+You can bring things back within 30 days. How that works is on our help page about returns:
+https://thistledice.example/help/returns
+
+See you at the table,
+Sofie, for everybody at Thistledice

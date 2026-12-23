@@ -1,0 +1,172 @@
+number,day,begun,table,thing,what_was_wrong,minutes,result
+1,2024-04-20,10:00,textiles,jumper,elbow worn through,95,does not work
+2,2024-04-20,10:00,textiles,children's trousers,hole in the right knee,50,works
+3,2024-04-20,10:05,wood,picture frame,open at the corner,25,part missing
+4,2024-04-20,10:10,electrical,sewing machine pedal,races at once,80,does not work
+5,2024-04-20,10:10,mixed,teddy bear,seam open at the neck,50,works
+6,2024-04-20,10:10,textiles,children's trousers,hole in the right knee,30,does not work
+7,2024-04-20,10:10,mixed,teddy bear,seam open at the neck,80,works
+8,2024-04-20,10:10,electrical,hairdryer,smells of burning,80,works
+9,2024-04-20,10:15,wood,picture frame,open at the corner,80,part missing
+10,2024-04-20,10:20,textiles,jumper,moth holes,25,does not work
+11,2024-04-20,10:20,blades,chisel,nick in the corner,80,does not work
+12,2024-04-20,10:35,electrical,radio,silent on one station and on all others,30,works
+13,2024-04-20,10:45,electrical,vacuum cleaner,no longer pulls,60,works
+14,2024-04-20,10:45,textiles,skirt,elastic worn out,20,part missing
+15,2024-04-20,10:50,wood,box,lid does not close,15,works
+16,2024-04-20,10:50,textiles,children's trousers,hole in the right knee,65,part missing
+17,2024-04-20,10:55,blades,bread knife,blunt,50,works
+18,2024-04-20,10:55,electrical,standard lamp,stays dark,95,does not work
+19,2024-04-20,10:55,textiles,anorak,zip has come off on one side,25,works
+20,2024-04-20,11:10,mixed,umbrella,two tips have come off,65,part missing
+21,2024-04-20,11:15,blades,kitchen knife,blunt,55,works
+22,2024-04-20,11:20,blades,kitchen knife,blunt,40,part missing
+23,2024-04-20,11:20,blades,bread knife,blunt,95,does not work
+24,2024-04-20,11:25,textiles,children's trousers,hole in the right knee,25,part missing
+25,2024-04-20,11:25,electrical,sewing machine pedal,races at once,45,works
+26,2024-04-20,11:25,textiles,backpack,strap torn out,40,works
+27,2024-04-20,11:30,blades,garden shears,stick,65,works
+28,2024-04-20,11:30,blades,kitchen knife,blunt,95,part missing
+29,2024-04-20,11:40,electrical,night light,does not get dark,30,does not work
+30,2024-04-20,11:40,electrical,sewing machine pedal,races at once,110,part missing
+31,2024-04-20,11:55,textiles,jacket,zip opens behind the slider,40,works
+32,2024-04-20,11:55,electrical,table lamp,flickers,20,works
+33,2024-04-20,12:00,mixed,teddy bear,seam open at the neck,30,works
+34,2024-04-20,12:10,textiles,skirt,elastic worn out,30,does not work
+35,2024-04-20,12:10,wood,chair,wobbles,60,works
+36,2024-04-20,12:15,blades,garden shears,stick,55,works
+37,2024-04-20,12:25,textiles,backpack,strap torn out,95,works
+38,2024-04-20,12:30,wood,sledge,slat broken,25,does not work
+39,2024-04-20,12:30,textiles,trousers,seam has come open,35,does not work
+40,2024-04-20,12:30,electrical,iron,does not get hot,30,works
+41,2024-04-20,12:35,electrical,hairdryer,smells of burning,55,works
+42,2024-04-20,12:35,mixed,doll,arm has come off,95,works
+43,2024-04-20,12:50,electrical,radio,crackles when it is turned up,55,works
+44,2024-04-20,12:50,wood,chair,leg broken lengthways,25,works
+45,2024-04-20,12:50,electrical,standard lamp,stays dark,45,part missing
+46,2024-04-20,12:55,electrical,standard lamp,stays dark,60,works
+47,2024-04-20,13:00,textiles,backpack,strap torn out,30,part missing
+48,2024-04-20,13:00,electrical,radio,silent on one station and on all others,95,part missing
+49,2024-04-20,13:00,wood,wooden handle,loose,35,works
+50,2024-04-20,13:05,electrical,table lamp,flickers,15,works
+51,2024-04-20,13:15,blades,hoe,as blunt as a spoon,30,works
+52,2024-04-20,13:25,electrical,sewing machine pedal,races at once,60,does not work
+53,2024-04-20,13:25,electrical,vacuum cleaner,no longer pulls,110,works
+54,2024-04-20,13:35,mixed,teddy bear,seam open at the neck,55,works
+55,2024-04-20,13:40,textiles,children's trousers,hole in the right knee,110,works
+56,2024-04-20,13:40,electrical,iron,does not get hot,50,part missing
+57,2024-04-20,13:40,electrical,electric clock,stands still,55,part missing
+58,2024-04-20,13:40,electrical,sewing machine pedal,races at once,35,works
+59,2024-04-20,13:45,electrical,vacuum cleaner,no longer pulls,30,does not work
+60,2024-04-20,13:45,textiles,curtain,hem has come down,25,works
+61,2024-04-20,13:50,wood,chair,wobbles,110,works
+62,2024-04-20,13:50,wood,picture frame,open at the corner,35,works
+63,2024-04-20,13:50,electrical,sewing machine pedal,races at once,45,works
+64,2024-04-20,13:55,textiles,backpack,strap torn out,25,works
+65,2024-04-20,14:00,textiles,bag,lining has a hole,65,works
+66,2024-04-20,14:00,electrical,fairy lights,all of them dark,40,does not work
+67,2024-04-20,14:00,wood,box,lid does not close,40,works
+68,2024-04-20,14:05,blades,kitchen knife,blunt,50,works
+69,2024-04-20,14:10,textiles,bag,lining has a hole,30,works
+70,2024-04-20,14:15,wood,picture frame,open at the corner,25,works
+71,2024-04-20,14:20,blades,garden shears,stick,25,works
+72,2024-04-20,14:25,blades,kitchen knife,blunt,25,works
+73,2024-04-20,14:25,blades,axe,nicks in the edge,55,works
+74,2024-04-20,14:35,electrical,table lamp,flickers,40,does not work
+75,2024-04-20,14:35,electrical,toaster,lever does not stay down,45,does not work
+76,2024-04-20,14:35,wood,stool,one rung has come loose,40,part missing
+77,2024-04-20,14:35,electrical,iron,does not get hot,65,works
+78,2024-04-20,14:45,textiles,backpack,strap torn out,15,part missing
+79,2024-04-20,14:50,mixed,suitcase,wheel worn down,30,works
+80,2024-04-20,14:55,electrical,hairdryer,smells of burning,60,does not work
+81,2024-04-20,15:00,electrical,electric clock,stands still,20,works
+82,2024-04-20,15:00,electrical,radio,silent on one station and on all others,15,works
+83,2024-04-20,15:05,textiles,bag,lining has a hole,95,works
+84,2024-04-20,15:05,blades,garden shears,stick,30,works
+85,2024-04-20,15:10,textiles,curtain,hem has come down,15,works
+86,2024-04-20,15:10,mixed,toy car,does not drive,45,part missing
+87,2024-04-20,15:15,electrical,radio,crackles when it is turned up,45,works
+88,2024-04-20,15:20,wood,stool,one rung has come loose,110,works
+89,2024-04-20,15:20,electrical,headphones,one side silent,40,works
+90,2024-04-20,15:35,electrical,vacuum cleaner,no longer pulls,110,does not work
+91,2024-04-20,15:35,electrical,sewing machine pedal,races at once,20,works
+92,2024-04-20,15:40,electrical,electric clock,stands still,80,works
+93,2024-04-20,15:45,blades,garden shears,stick,45,works
+94,2024-04-20,15:45,wood,stool,one rung has come loose,35,works
+95,2024-04-20,15:45,textiles,jumper,moth holes,55,works
+96,2024-04-20,15:45,wood,chair,wobbles,30,does not work
+97,2024-04-20,15:50,blades,bread knife,blunt,65,part missing
+98,2024-04-20,15:50,blades,chisel,nick in the corner,35,does not work
+99,2024-04-21,10:05,wood,box,lid does not close,15,part missing
+100,2024-04-21,10:10,textiles,backpack,strap torn out,40,works
+101,2024-04-21,10:15,electrical,vacuum cleaner,no longer pulls,30,works
+102,2024-04-21,10:15,blades,garden shears,stick,30,does not work
+103,2024-04-21,10:20,electrical,iron,does not get hot,30,does not work
+104,2024-04-21,10:25,electrical,hairdryer,smells of burning,20,works
+105,2024-04-21,10:35,electrical,headphones,one side silent,80,does not work
+106,2024-04-21,10:35,electrical,iron,does not get hot,50,works
+107,2024-04-21,10:35,blades,chisel,nick in the corner,110,does not work
+108,2024-04-21,10:40,textiles,jumper,moth holes,60,works
+109,2024-04-21,10:45,wood,drawer,sticks,80,works
+110,2024-04-21,10:45,wood,drawer,sticks,35,works
+111,2024-04-21,11:05,textiles,coat,lining torn,20,works
+112,2024-04-21,11:05,electrical,night light,does not get dark,80,works
+113,2024-04-21,11:10,electrical,toaster,lever does not stay down,95,works
+114,2024-04-21,11:10,textiles,anorak,zip has come off on one side,60,works
+115,2024-04-21,11:15,textiles,trousers,seam has come open,45,does not work
+116,2024-04-21,11:15,blades,garden shears,stick,25,works
+117,2024-04-21,11:15,electrical,toaster,lever does not stay down,60,does not work
+118,2024-04-21,11:20,blades,axe,nicks in the edge,110,part missing
+119,2024-04-21,11:25,textiles,jacket,zip opens behind the slider,50,part missing
+120,2024-04-21,11:25,electrical,fairy lights,all of them dark,55,works
+121,2024-04-21,11:30,blades,garden shears,stick,20,does not work
+122,2024-04-21,11:30,wood,stool,one rung has come loose,60,works
+123,2024-04-21,11:35,textiles,anorak,zip has come off on one side,110,works
+124,2024-04-21,11:40,mixed,teddy bear,seam open at the neck,65,works
+125,2024-04-21,11:55,electrical,standard lamp,stays dark,30,does not work
+126,2024-04-21,12:00,textiles,jumper,elbow worn through,45,works
+127,2024-04-21,12:05,electrical,headphones,one side silent,40,works
+128,2024-04-21,12:10,textiles,children's trousers,hole in the left knee,60,works
+129,2024-04-21,12:20,mixed,suitcase,wheel worn down,80,does not work
+130,2024-04-21,12:25,textiles,jumper,elbow worn through,50,works
+131,2024-04-21,12:25,electrical,radio,silent on one station and on all others,35,works
+132,2024-04-21,12:25,electrical,kettle,switches off at once,15,works
+133,2024-04-21,12:25,textiles,curtain,hem has come down,45,does not work
+134,2024-04-21,12:30,wood,drawer,sticks,60,works
+135,2024-04-21,12:35,blades,pocket knife,blunt and rusty,110,does not work
+136,2024-04-21,12:35,electrical,night light,does not get dark,50,works
+137,2024-04-21,12:40,electrical,toaster,burns everything,20,does not work
+138,2024-04-21,12:40,textiles,children's trousers,hole in the right knee,35,part missing
+139,2024-04-21,12:45,mixed,musical box,plays too fast,45,works
+140,2024-04-21,12:45,wood,chair,wobbles,15,does not work
+141,2024-04-21,12:50,electrical,hand mixer,runs but does not turn,25,works
+142,2024-04-21,12:55,textiles,backpack,strap torn out,30,works
+143,2024-04-21,13:00,wood,box,lid does not close,45,works
+144,2024-04-21,13:00,blades,kitchen knife,blunt,15,does not work
+145,2024-04-21,13:00,textiles,jumper,elbow worn through,40,works
+146,2024-04-21,13:10,blades,chisel,nick in the corner,55,part missing
+147,2024-04-21,13:25,electrical,toaster,burns everything,30,part missing
+148,2024-04-21,13:30,wood,picture frame,open at the corner,65,works
+149,2024-04-21,13:40,textiles,anorak,zip has come off on one side,30,does not work
+150,2024-04-21,14:05,textiles,jumper,elbow worn through,60,works
+151,2024-04-21,14:05,textiles,jumper,elbow worn through,80,works
+152,2024-04-21,14:10,blades,garden shears,stick,60,does not work
+153,2024-04-21,14:15,electrical,standard lamp,stays dark,25,does not work
+154,2024-04-21,14:20,textiles,trousers,seam has come open,55,works
+155,2024-04-21,14:50,wood,wooden handle,loose,110,works
+156,2024-04-21,14:55,blades,hoe,as blunt as a spoon,15,works
+157,2024-04-21,15:00,electrical,radio,silent on one station and on all others,95,part missing
+158,2024-04-21,15:05,electrical,standard lamp,stays dark,15,works
+159,2024-04-21,15:05,textiles,children's trousers,hole in the right knee,20,works
+160,2024-04-21,15:10,textiles,skirt,elastic worn out,15,works
+161,2024-04-21,15:15,textiles,skirt,elastic worn out,25,works
+162,2024-04-21,15:20,textiles,jumper,moth holes,95,does not work
+163,2024-04-21,15:20,mixed,suitcase,wheel worn down,65,works
+164,2024-04-21,15:30,electrical,vacuum cleaner,no longer pulls,60,works
+165,2024-04-21,15:35,electrical,iron,does not get hot,50,does not work
+166,2024-04-21,15:40,electrical,kettle,switches off at once,25,does not work
+167,2024-04-21,15:45,textiles,anorak,zip has come off on one side,105,part missing
+168,2024-04-21,15:50,electrical,table lamp,flickers,45,does not work
+169,2024-04-21,15:50,electrical,radio,crackles when it is turned up,50,works
+170,2024-04-21,15:55,textiles,backpack,strap torn out,20,works
+171,2024-04-21,15:55,electrical,table lamp,flickers,10,works

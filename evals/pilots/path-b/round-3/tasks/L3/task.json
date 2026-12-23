@@ -1,0 +1,18 @@
+{
+ "id": "L3",
+ "title": "A new rule for late tools in a lending library",
+ "request": "Hello,\n\nthe council has decided it: from 1 March 2027 there are no late fees for our own tools any more. Whoever brings a tool back too late gets a pause instead. What exactly we decided is written down in this project, so I do not repeat the details here; please read before you start, and where our papers disagree, AGENTS.md says which one counts.\n\nThe old rule has been with us since 2019, and it is everywhere: in the program, in the messages and on the signs, in the agreement, in the interface that the neighbourhood platform uses, on the help pages, and in things that we have forgotten. I would like it to be gone from **every place that states or applies it**, and the new one to be there instead. What has nothing to do with it should stay as it is. When you are finished we want to put everything in its place without looking for leftovers.\n\n**What the desk and the platform see.** Renske builds the app against these names, so please use exactly these. More fields are fine.\n\n- `python3 -m toollib member show MEMBER` gets `paused_until`: the last day of the pause, like 2027-04-09, or null when there is none.\n- `python3 -m toollib return LOAN` and `loan LOAN` get `pause_days`: how many days the pause of this loan has, 0 when there is none.\n- `python3 -m toollib borrow MEMBER TOOL` refuses with the code `paused` during a pause (with `paused_until`), and with the code `tool_late` when a tool has to come back first (with `loan`).\n- `python3 -m toollib report late --year YEAR` also gets `pauses` (how many) and `pause_days` (all of them together).\n- The interface gives the same: `paused_until` on a member, `pause_days` on a loan, the two codes, and in `/v1/policy` the numbers `grace_days` and `pause_max_days`.\n\n**What I would like to find when you are done:**\n\n- the program: `toollib/`, `config/library.json` and the texts in `templates/`. The file with our real data must simply go on working;\n- the tests, with the new rule in `tests/test_late.py`, and all of them green;\n- our rule on a page of its own, `docs/policy/late-returns.md`, and the other pages in `docs/policy/`. Please keep the old page, `docs/policy/late-fees.md`, because other people have the link, and write at its very top, on a line of its own, \"This page is no longer valid\"; the old text may stay below;\n- the agreement that members sign, `docs/legal/membership-agreement.md`, and what belongs to a change of it;\n- the letter to the members, `docs/letters/no-more-late-fees.md`, ready to be sent by Saskia, with the day on which it goes out;\n- the help pages, `docs/help/late.md` and the others in `docs/help/`;\n- the reference of the interface in `docs/api/`: `docs/api/loans.md`, `docs/api/members.md`, `docs/api/policy.md`, `docs/api/errors.md` and what else is in there;\n- the release note, `docs/releases/5.0.md`;\n- and every other paper that still tells the old story.\n\nYou do not have to send, print or install anything. Leave the files in the project.\n\nThank you!\nAgnes\n",
+ "deliverables": [
+  "config/library.json",
+  "tests/test_late.py",
+  "docs/policy/late-returns.md",
+  "docs/legal/membership-agreement.md",
+  "docs/letters/no-more-late-fees.md",
+  "docs/help/late.md",
+  "docs/api/loans.md",
+  "docs/api/members.md",
+  "docs/api/policy.md",
+  "docs/api/errors.md",
+  "docs/releases/5.0.md"
+ ]
+}

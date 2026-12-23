@@ -1,0 +1,445 @@
+id,hive,day,queen_seen,brood_frames,food_kg,temper,note
+I-001,H-002,2024-04-12,no,6,7,calm,"brood in one piece, very nice"
+I-002,H-001,2024-04-15,yes,4,9.5,calm,chalk brood on one frame
+I-003,H-005,2024-04-15,yes,6,9,calm,
+I-004,H-003,2024-04-16,yes,5,9,restless,
+I-005,H-004,2024-04-17,yes,6,10,restless,chalk brood on one frame
+I-006,H-006,2024-04-19,no,6,6.5,stinging,
+I-007,H-008,2024-04-19,yes,5,10,restless,swarmed? fewer bees
+I-008,H-009,2024-04-19,yes,5,6.5,calm,wax moth in the old frame
+I-009,H-007,2024-04-20,yes,4,6.5,restless,new frame at the edge
+I-010,H-002,2024-04-22,no,5,8,calm,chalk brood on one frame
+I-011,H-001,2024-04-24,yes,4,6.5,calm,a super nearly full
+I-012,H-003,2024-04-28,yes,5,4.5,restless,swarmed? fewer bees
+I-013,H-005,2024-04-28,yes,5,4,calm,
+I-014,H-007,2024-04-29,yes,6,4,restless,saw eggs
+I-015,H-008,2024-04-30,yes,6,10,restless,"queen cells, removed three"
+I-016,H-004,2024-05-01,no,9,7,calm,a super nearly full
+I-017,H-006,2024-05-02,yes,9,6,calm,two supers on
+I-018,H-001,2024-05-03,yes,8,8.5,calm,
+I-019,H-009,2024-05-05,yes,9,9,calm,new frame at the edge
+I-020,H-002,2024-05-06,yes,7,7,calm,
+I-021,H-003,2024-05-08,yes,7,10,calm,a super nearly full
+I-022,H-005,2024-05-10,yes,8,8,calm,"brood in one piece, very nice"
+I-023,H-001,2024-05-12,yes,7,5,stinging,swarmed? fewer bees
+I-024,H-004,2024-05-14,yes,7,6,calm,full of pollen
+I-025,H-008,2024-05-14,yes,7,8,restless,
+I-026,H-007,2024-05-15,no,7,5,calm,
+I-027,H-002,2024-05-16,yes,7,11.5,calm,full of pollen
+I-028,H-009,2024-05-16,yes,7,8,calm,"quiet, drone brood cut out"
+I-029,H-006,2024-05-18,yes,8,6.5,restless,"brood in one piece, very nice"
+I-030,H-005,2024-05-22,no,7,7.5,calm,new frame at the edge
+I-031,H-001,2024-05-24,yes,8,5,stinging,"brood in one piece, very nice"
+I-032,H-003,2024-05-24,yes,8,10.5,calm,new frame at the edge
+I-033,H-007,2024-05-27,yes,8,7,restless,moved an empty frame in
+I-034,H-008,2024-05-28,yes,9,9,stinging,full of pollen
+I-035,H-004,2024-05-29,yes,7,7,calm,"brood in one piece, very nice"
+I-036,H-002,2024-05-30,yes,9,6.5,restless,two supers on
+I-037,H-009,2024-05-31,no,8,7.5,calm,moved an empty frame in
+I-038,H-006,2024-06-02,yes,10,11,stinging,"brood in one piece, very nice"
+I-039,H-005,2024-06-05,no,8,12.5,restless,full of pollen
+I-040,H-003,2024-06-07,yes,9,9,stinging,honey not capped yet
+I-041,H-007,2024-06-07,yes,10,7.5,stinging,wax moth in the old frame
+I-042,H-001,2024-06-09,yes,10,13,calm,honey not capped yet
+I-043,H-002,2024-06-09,no,10,9,calm,
+I-044,H-008,2024-06-09,no,8,11,calm,wax moth in the old frame
+I-045,H-009,2024-06-10,yes,8,11,stinging,new frame at the edge
+I-046,H-004,2024-06-13,no,8,12.5,calm,new frame at the edge
+I-047,H-010,2024-06-14,yes,9,13.5,calm,two supers on
+I-048,H-005,2024-06-16,no,10,9.5,restless,honey not capped yet
+I-049,H-003,2024-06-17,yes,10,10.5,calm,
+I-050,H-006,2024-06-17,yes,9,8,calm,wax moth in the old frame
+I-051,H-007,2024-06-19,no,9,7.5,restless,chalk brood on one frame
+I-052,H-001,2024-06-22,yes,10,12.5,calm,two supers on
+I-053,H-008,2024-06-23,yes,10,12.5,calm,two supers on
+I-054,H-002,2024-06-24,no,10,9.5,calm,swarmed? fewer bees
+I-055,H-009,2024-06-25,yes,9,10.5,calm,full of pollen
+I-056,H-010,2024-06-27,yes,10,11,calm,two supers on
+I-057,H-003,2024-06-28,no,9,9.5,calm,
+I-058,H-006,2024-06-28,yes,8,8.5,restless,wax moth in the old frame
+I-059,H-004,2024-06-29,yes,10,12,calm,saw eggs
+I-060,H-005,2024-07-01,yes,9,11,stinging,full of pollen
+I-061,H-007,2024-07-02,no,7,9,restless,swarmed? fewer bees
+I-062,H-002,2024-07-03,no,7,10,stinging,
+I-063,H-008,2024-07-04,yes,8,8.5,calm,honey not capped yet
+I-064,H-009,2024-07-07,yes,8,11.5,calm,"queen seen, running"
+I-065,H-001,2024-07-08,no,8,11.5,calm,
+I-066,H-003,2024-07-09,yes,7,12,calm,a super nearly full
+I-067,H-010,2024-07-09,yes,9,11,calm,"quiet, drone brood cut out"
+I-068,H-004,2024-07-10,yes,7,6.5,calm,
+I-069,H-005,2024-07-10,yes,8,7.5,calm,
+I-070,H-007,2024-07-12,yes,7,6.5,calm,two supers on
+I-071,H-006,2024-07-14,yes,7,11,calm,"queen seen, running"
+I-072,H-002,2024-07-16,yes,9,6,calm,moved an empty frame in
+I-073,H-008,2024-07-19,yes,9,8.5,calm,"queen cells, removed three"
+I-074,H-001,2024-07-21,yes,8,9,stinging,"brood in one piece, very nice"
+I-075,H-005,2024-07-21,yes,7,7.5,calm,full of pollen
+I-076,H-009,2024-07-21,no,7,6,calm,a super nearly full
+I-077,H-003,2024-07-22,no,9,7,restless,chalk brood on one frame
+I-078,H-010,2024-07-22,yes,9,6,stinging,
+I-079,H-007,2024-07-23,yes,9,10,calm,
+I-080,H-004,2024-07-24,no,9,7.5,calm,wax moth in the old frame
+I-081,H-002,2024-07-29,yes,9,7,restless,full of pollen
+I-082,H-006,2024-07-29,yes,8,10,restless,
+I-083,H-001,2024-07-31,yes,8,10,restless,
+I-084,H-008,2024-08-02,no,5,6.5,calm,"weighed by hand, light"
+I-085,H-005,2024-08-03,yes,7,8,calm,no wasps today
+I-086,H-009,2024-08-03,no,5,5,calm,entrance made narrow
+I-087,H-004,2024-08-04,yes,5,8.5,calm,"weighed by hand, light"
+I-088,H-010,2024-08-04,no,6,6.5,stinging,mouse guard on
+I-089,H-003,2024-08-05,yes,5,11,calm,heavy enough for winter
+I-090,H-002,2024-08-07,yes,5,7.5,calm,
+I-091,H-006,2024-08-07,no,5,8,calm,fed
+I-092,H-007,2024-08-08,yes,7,6.5,restless,mouse guard on
+I-093,H-001,2024-08-13,yes,7,9.5,restless,
+I-094,H-004,2024-08-25,yes,7,9,calm,mouse guard on
+I-095,H-009,2024-08-27,yes,5,7.5,calm,
+I-096,H-010,2024-08-28,yes,5,5,stinging,"robbing next door, closed early"
+I-097,H-005,2024-08-30,yes,5,7,restless,united frames
+I-098,H-002,2024-08-31,yes,7,10,calm,"weighed by hand, light"
+I-099,H-008,2024-09-03,no,5,16,calm,united frames
+I-100,H-006,2024-09-05,yes,4,11,calm,fed
+I-101,H-007,2024-09-05,yes,4,16,calm,no wasps today
+I-102,H-001,2024-09-06,yes,5,10,calm,"robbing next door, closed early"
+I-103,H-003,2024-09-06,yes,4,16,stinging,
+I-104,H-004,2024-09-19,yes,5,11,stinging,
+I-105,H-005,2024-09-25,no,3,12.5,restless,mouse guard on
+I-106,H-007,2024-09-25,yes,5,11.5,calm,"robbing next door, closed early"
+I-107,H-010,2024-09-25,yes,5,10.5,calm,mouse guard on
+I-108,H-006,2024-09-27,yes,5,14,stinging,
+I-109,H-009,2024-09-27,no,3,11,calm,"weighed by hand, light"
+I-110,H-002,2024-09-29,no,3,11.5,calm,"robbing next door, closed early"
+I-111,H-001,2024-09-30,yes,3,12,calm,
+I-112,H-008,2024-10-03,yes,2,14.5,stinging,united frames
+I-113,H-003,2024-10-05,no,1,17,calm,no wasps today
+I-114,H-004,2024-10-15,yes,0,19.5,calm,fed
+I-115,H-005,2024-10-16,yes,1,18.5,restless,
+I-116,H-010,2024-10-16,yes,0,16,restless,
+I-117,H-009,2024-10-17,yes,2,20.5,calm,fed
+I-118,H-002,2024-10-20,yes,0,17,restless,
+I-119,H-007,2024-10-23,yes,1,16,calm,entrance made narrow
+I-120,H-001,2024-10-29,yes,2,15,calm,heavy enough for winter
+I-121,H-006,2024-10-29,no,0,14.5,restless,heavy enough for winter
+I-122,H-007,2025-03-03,yes,3,6.5,calm,"queen cells, removed three"
+I-123,H-005,2025-03-05,yes,3,8,calm,
+I-124,H-006,2025-03-05,yes,3,10,restless,"quiet, drone brood cut out"
+I-125,H-010,2025-03-08,yes,2,8,calm,
+I-126,H-001,2025-03-15,yes,1,9,calm,honey not capped yet
+I-127,H-003,2025-03-15,yes,2,6.5,restless,moved an empty frame in
+I-128,H-008,2025-03-17,yes,3,9.5,restless,two supers on
+I-129,H-009,2025-03-21,yes,2,9,calm,new frame at the edge
+I-130,H-002,2025-03-27,no,3,6.5,restless,honey not capped yet
+I-131,H-007,2025-03-28,no,1,6,restless,a super nearly full
+I-132,H-005,2025-03-31,yes,2,11,calm,full of pollen
+I-133,H-010,2025-04-02,yes,4,9.5,restless,wax moth in the old frame
+I-134,H-006,2025-04-03,yes,6,6.5,stinging,a super nearly full
+I-135,H-001,2025-04-06,yes,4,4.5,calm,
+I-136,H-003,2025-04-09,yes,4,8.5,calm,new frame at the edge
+I-137,H-010,2025-04-14,yes,6,8.5,calm,
+I-138,H-006,2025-04-15,yes,5,5.5,calm,
+I-139,H-008,2025-04-16,yes,6,8.5,calm,moved an empty frame in
+I-140,H-002,2025-04-17,yes,5,5,restless,"queen cells, removed three"
+I-141,H-007,2025-04-17,no,6,5,stinging,full of pollen
+I-142,H-009,2025-04-17,no,5,5.5,calm,saw eggs
+I-143,H-003,2025-04-20,no,5,7.5,calm,"queen seen, running"
+I-144,H-001,2025-04-22,yes,5,9,calm,"queen seen, running"
+I-145,H-009,2025-04-26,no,5,6.5,calm,wax moth in the old frame
+I-146,H-008,2025-04-27,yes,5,8,calm,moved an empty frame in
+I-147,H-010,2025-04-27,yes,5,6,calm,
+I-148,H-002,2025-04-29,yes,4,5,calm,honey not capped yet
+I-149,H-006,2025-04-30,yes,4,5,calm,chalk brood on one frame
+I-150,H-005,2025-05-01,yes,8,6.5,calm,"quiet, drone brood cut out"
+I-151,H-007,2025-05-02,no,9,8.5,calm,new frame at the edge
+I-152,H-003,2025-05-03,yes,8,7.5,restless,"quiet, drone brood cut out"
+I-153,H-001,2025-05-04,yes,8,7,calm,a super nearly full
+I-154,H-011,2025-05-04,yes,8,6.5,calm,"queen seen, running"
+I-155,H-009,2025-05-06,no,8,7.5,stinging,new frame at the edge
+I-156,H-010,2025-05-06,yes,7,5.5,calm,wax moth in the old frame
+I-157,H-014,2025-05-07,yes,8,6.5,stinging,
+I-158,H-002,2025-05-09,yes,8,9.5,calm,swarmed? fewer bees
+I-159,H-012,2025-05-10,no,7,10.5,stinging,
+I-160,H-007,2025-05-12,yes,8,8.5,calm,chalk brood on one frame
+I-161,H-008,2025-05-12,yes,9,8.5,restless,
+I-162,H-006,2025-05-14,no,7,11.5,calm,moved an empty frame in
+I-163,H-010,2025-05-15,no,7,8.5,stinging,
+I-164,H-003,2025-05-16,yes,9,5,restless,honey not capped yet
+I-165,H-001,2025-05-17,yes,8,5.5,calm,full of pollen
+I-166,H-005,2025-05-17,yes,7,5.5,restless,"brood in one piece, very nice"
+I-167,H-002,2025-05-18,yes,7,6,calm,full of pollen
+I-168,H-009,2025-05-19,yes,7,9,calm,chalk brood on one frame
+I-169,H-011,2025-05-20,yes,7,6,calm,
+I-170,H-012,2025-05-23,yes,8,6.5,calm,wax moth in the old frame
+I-171,H-014,2025-05-23,yes,7,6.5,stinging,
+I-172,H-006,2025-05-25,yes,9,6,calm,honey not capped yet
+I-173,H-007,2025-05-25,no,7,7.5,stinging,
+I-174,H-005,2025-05-26,yes,9,8,stinging,full of pollen
+I-175,H-010,2025-05-26,yes,7,8.5,calm,"brood in one piece, very nice"
+I-176,H-008,2025-05-27,yes,7,10.5,calm,
+I-177,H-003,2025-06-01,yes,9,7,restless,full of pollen
+I-178,H-001,2025-06-02,yes,9,12,calm,full of pollen
+I-179,H-009,2025-06-02,yes,10,9.5,calm,full of pollen
+I-180,H-014,2025-06-02,yes,8,13.5,calm,new frame at the edge
+I-181,H-002,2025-06-03,no,10,9,calm,moved an empty frame in
+I-182,H-011,2025-06-03,no,10,12,restless,wax moth in the old frame
+I-183,H-007,2025-06-04,no,9,8,restless,a super nearly full
+I-184,H-010,2025-06-06,yes,9,9,calm,
+I-185,H-012,2025-06-06,no,10,11.5,calm,two supers on
+I-186,H-013,2025-06-07,yes,9,12.5,calm,new frame at the edge
+I-187,H-005,2025-06-08,yes,8,10,calm,new frame at the edge
+I-188,H-008,2025-06-09,no,8,10,calm,wax moth in the old frame
+I-189,H-006,2025-06-10,no,8,13.5,calm,"brood in one piece, very nice"
+I-190,H-001,2025-06-11,yes,9,9,calm,"queen cells, removed three"
+I-191,H-007,2025-06-13,no,9,7,stinging,wax moth in the old frame
+I-192,H-009,2025-06-13,no,8,11,calm,"queen seen, running"
+I-193,H-002,2025-06-17,yes,9,11.5,restless,saw eggs
+I-194,H-003,2025-06-17,no,10,7,restless,moved an empty frame in
+I-195,H-011,2025-06-17,yes,8,12,calm,"queen seen, running"
+I-196,H-014,2025-06-17,yes,9,11,calm,full of pollen
+I-197,H-013,2025-06-19,yes,9,13.5,calm,
+I-198,H-005,2025-06-20,yes,10,9,calm,"queen seen, running"
+I-199,H-008,2025-06-20,no,9,7,restless,new frame at the edge
+I-200,H-012,2025-06-20,yes,8,10.5,calm,saw eggs
+I-201,H-001,2025-06-22,no,9,8.5,restless,chalk brood on one frame
+I-202,H-010,2025-06-22,no,8,12,calm,
+I-203,H-006,2025-06-24,yes,8,10.5,calm,honey not capped yet
+I-204,H-003,2025-06-26,yes,8,9,calm,"quiet, drone brood cut out"
+I-205,H-007,2025-06-27,yes,10,8,calm,"quiet, drone brood cut out"
+I-206,H-009,2025-06-27,yes,10,7.5,calm,saw eggs
+I-207,H-013,2025-06-28,yes,9,8,calm,chalk brood on one frame
+I-208,H-012,2025-06-29,yes,10,13,calm,honey not capped yet
+I-209,H-011,2025-06-30,yes,8,12.5,calm,full of pollen
+I-210,H-014,2025-06-30,no,9,10,calm,"queen cells, removed three"
+I-211,H-002,2025-07-01,no,7,7.5,calm,"queen seen, running"
+I-212,H-005,2025-07-02,yes,7,9,calm,wax moth in the old frame
+I-213,H-008,2025-07-03,no,7,7,restless,"brood in one piece, very nice"
+I-214,H-010,2025-07-05,no,9,11.5,restless,
+I-215,H-001,2025-07-08,yes,7,6.5,calm,wax moth in the old frame
+I-216,H-009,2025-07-08,yes,8,11,restless,two supers on
+I-217,H-006,2025-07-09,yes,7,12.5,calm,a super nearly full
+I-218,H-007,2025-07-09,no,8,11,restless,"quiet, drone brood cut out"
+I-219,H-013,2025-07-09,no,8,8,restless,moved an empty frame in
+I-220,H-002,2025-07-10,no,8,6.5,calm,a super nearly full
+I-221,H-003,2025-07-11,yes,8,11,restless,two supers on
+I-222,H-012,2025-07-11,no,8,10,restless,"queen seen, running"
+I-223,H-008,2025-07-13,no,7,9,calm,
+I-224,H-010,2025-07-16,no,8,12.5,stinging,chalk brood on one frame
+I-225,H-011,2025-07-16,yes,9,9,restless,
+I-226,H-014,2025-07-16,yes,7,9.5,calm,"brood in one piece, very nice"
+I-227,H-005,2025-07-18,yes,7,7.5,calm,a super nearly full
+I-228,H-001,2025-07-19,yes,9,7.5,calm,saw eggs
+I-229,H-006,2025-07-19,yes,7,6,calm,wax moth in the old frame
+I-230,H-009,2025-07-19,no,7,10.5,restless,saw eggs
+I-231,H-003,2025-07-20,no,8,6.5,calm,new frame at the edge
+I-232,H-012,2025-07-21,yes,9,9,calm,new frame at the edge
+I-233,H-007,2025-07-22,no,7,10.5,restless,swarmed? fewer bees
+I-234,H-002,2025-07-24,yes,7,11,calm,honey not capped yet
+I-235,H-008,2025-07-25,yes,9,11,restless,
+I-236,H-011,2025-07-25,yes,7,12,calm,wax moth in the old frame
+I-237,H-013,2025-07-25,yes,9,6.5,calm,moved an empty frame in
+I-238,H-014,2025-07-26,no,7,10.5,restless,"queen cells, removed three"
+I-239,H-006,2025-07-28,yes,8,10.5,calm,swarmed? fewer bees
+I-240,H-010,2025-07-29,yes,7,11,calm,swarmed? fewer bees
+I-241,H-005,2025-07-31,yes,7,11.5,calm,
+I-242,H-007,2025-07-31,yes,7,9.5,calm,honey not capped yet
+I-243,H-002,2025-08-02,no,6,11,calm,entrance made narrow
+I-244,H-009,2025-08-03,yes,5,6.5,calm,mouse guard on
+I-245,H-011,2025-08-03,no,5,8,stinging,"robbing next door, closed early"
+I-246,H-013,2025-08-03,yes,5,5,calm,heavy enough for winter
+I-247,H-001,2025-08-04,no,7,6,restless,heavy enough for winter
+I-248,H-003,2025-08-04,no,6,6.5,calm,"weighed by hand, light"
+I-249,H-008,2025-08-06,yes,6,9,calm,heavy enough for winter
+I-250,H-012,2025-08-06,no,5,8.5,calm,united frames
+I-251,H-006,2025-08-07,no,5,10.5,calm,mouse guard on
+I-252,H-010,2025-08-07,no,6,7.5,restless,
+I-253,H-005,2025-08-09,yes,5,5,calm,united frames
+I-254,H-014,2025-08-09,yes,6,10.5,calm,united frames
+I-255,H-007,2025-08-16,yes,5,9,calm,
+I-256,H-001,2025-08-27,yes,7,8,calm,heavy enough for winter
+I-257,H-014,2025-08-30,yes,6,5.5,calm,united frames
+I-258,H-011,2025-08-31,yes,7,8.5,calm,mouse guard on
+I-259,H-002,2025-09-01,no,3,16.5,stinging,united frames
+I-260,H-009,2025-09-01,yes,3,14.5,restless,united frames
+I-261,H-012,2025-09-01,yes,3,16,calm,mouse guard on
+I-262,H-003,2025-09-02,yes,3,10,restless,entrance made narrow
+I-263,H-013,2025-09-03,yes,5,11.5,calm,"weighed by hand, light"
+I-264,H-005,2025-09-06,yes,3,16,calm,heavy enough for winter
+I-265,H-006,2025-09-06,yes,4,15,restless,fed
+I-266,H-008,2025-09-07,yes,4,14.5,calm,entrance made narrow
+I-267,H-010,2025-09-08,yes,5,16,calm,
+I-268,H-007,2025-09-11,no,5,16,calm,
+I-269,H-003,2025-09-22,yes,3,16,stinging,united frames
+I-270,H-009,2025-09-22,yes,3,11,calm,"weighed by hand, light"
+I-271,H-002,2025-09-23,yes,4,11.5,restless,no wasps today
+I-272,H-012,2025-09-24,yes,4,16,calm,
+I-273,H-014,2025-09-24,no,5,14.5,calm,entrance made narrow
+I-274,H-001,2025-09-25,yes,4,12,calm,fed
+I-275,H-013,2025-09-28,no,3,10,restless,
+I-276,H-011,2025-09-30,yes,4,16,calm,united frames
+I-277,H-008,2025-10-04,yes,0,18.5,calm,fed
+I-278,H-007,2025-10-05,yes,0,20,calm,
+I-279,H-006,2025-10-07,yes,2,17.5,calm,
+I-280,H-005,2025-10-08,yes,1,20.5,restless,"robbing next door, closed early"
+I-281,H-010,2025-10-08,yes,0,18,restless,
+I-282,H-003,2025-10-14,no,1,17,calm,mouse guard on
+I-283,H-002,2025-10-19,yes,2,17.5,calm,fed
+I-284,H-001,2025-10-21,no,1,20,calm,
+I-285,H-009,2025-10-23,yes,0,20,calm,heavy enough for winter
+I-286,H-011,2025-10-24,no,2,16,calm,"robbing next door, closed early"
+I-287,H-014,2025-10-24,yes,0,19.5,restless,
+I-288,H-012,2025-10-25,yes,2,20.5,calm,fed
+I-289,H-013,2025-10-27,yes,1,14,stinging,
+I-290,H-005,2025-10-29,yes,0,16.5,calm,
+I-291,H-006,2025-10-30,no,2,18,calm,
+I-292,H-010,2025-10-31,no,0,16,calm,"weighed by hand, light"
+I-293,H-002,2026-03-02,yes,2,11.5,stinging,chalk brood on one frame
+I-294,H-006,2026-03-02,yes,1,8.5,calm,"queen cells, removed three"
+I-295,H-007,2026-03-08,no,2,11.5,restless,
+I-296,H-005,2026-03-09,yes,3,9.5,calm,"brood in one piece, very nice"
+I-297,H-011,2026-03-09,yes,1,10.5,calm,
+I-298,H-014,2026-03-09,yes,2,6.5,restless,wax moth in the old frame
+I-299,H-001,2026-03-13,yes,2,11,calm,a super nearly full
+I-300,H-009,2026-03-18,yes,2,6,calm,new frame at the edge
+I-301,H-003,2026-03-19,yes,2,12,restless,"queen seen, running"
+I-302,H-012,2026-03-19,yes,3,12.5,calm,"queen cells, removed three"
+I-303,H-013,2026-03-21,no,3,10,calm,two supers on
+I-304,H-010,2026-03-26,yes,2,12,restless,"queen cells, removed three"
+I-305,H-002,2026-03-28,yes,1,9,stinging,a super nearly full
+I-306,H-007,2026-04-01,no,5,10.5,calm,new frame at the edge
+I-307,H-006,2026-04-03,no,5,7,restless,honey not capped yet
+I-308,H-014,2026-04-03,yes,4,5,restless,moved an empty frame in
+I-309,H-005,2026-04-04,yes,4,10,restless,chalk brood on one frame
+I-310,H-001,2026-04-06,no,5,6.5,calm,new frame at the edge
+I-311,H-011,2026-04-09,yes,6,6.5,calm,chalk brood on one frame
+I-312,H-013,2026-04-10,yes,4,10,calm,full of pollen
+I-313,H-006,2026-04-14,yes,5,5,stinging,wax moth in the old frame
+I-314,H-005,2026-04-15,yes,6,5,restless,a super nearly full
+I-315,H-007,2026-04-15,yes,6,6.5,calm,"queen seen, running"
+I-316,H-012,2026-04-15,yes,4,6,calm,
+I-317,H-001,2026-04-16,yes,6,10.5,restless,honey not capped yet
+I-318,H-014,2026-04-16,no,6,6.5,calm,moved an empty frame in
+I-319,H-003,2026-04-17,yes,6,6,calm,"queen seen, running"
+I-320,H-009,2026-04-19,yes,4,4,restless,"brood in one piece, very nice"
+I-321,H-011,2026-04-22,yes,4,9.5,calm,two supers on
+I-322,H-013,2026-04-22,no,5,7,calm,wax moth in the old frame
+I-323,H-002,2026-04-23,yes,4,6.5,restless,
+I-324,H-005,2026-04-24,no,5,7.5,restless,"brood in one piece, very nice"
+I-325,H-001,2026-04-25,no,6,5,calm,two supers on
+I-326,H-006,2026-04-27,yes,6,5,calm,"queen seen, running"
+I-327,H-007,2026-04-27,yes,4,10.5,calm,a super nearly full
+I-328,H-003,2026-04-29,yes,4,9,calm,"quiet, drone brood cut out"
+I-329,H-012,2026-04-30,yes,5,9,restless,moved an empty frame in
+I-330,H-009,2026-05-01,yes,8,5.5,restless,moved an empty frame in
+I-331,H-011,2026-05-01,yes,9,9,restless,
+I-332,H-014,2026-05-02,no,9,7,calm,
+I-333,H-013,2026-05-03,no,8,11,calm,"brood in one piece, very nice"
+I-334,H-005,2026-05-06,yes,8,9,calm,"brood in one piece, very nice"
+I-335,H-001,2026-05-07,yes,7,6,calm,two supers on
+I-336,H-002,2026-05-08,yes,8,6,calm,"quiet, drone brood cut out"
+I-337,H-003,2026-05-09,yes,7,7.5,restless,swarmed? fewer bees
+I-338,H-009,2026-05-10,yes,7,10.5,calm,swarmed? fewer bees
+I-339,H-006,2026-05-11,yes,8,7.5,calm,"queen seen, running"
+I-340,H-014,2026-05-12,yes,9,7,calm,"quiet, drone brood cut out"
+I-341,H-007,2026-05-13,yes,8,5.5,calm,honey not capped yet
+I-342,H-011,2026-05-13,yes,7,11.5,calm,swarmed? fewer bees
+I-343,H-013,2026-05-13,yes,9,7,calm,"brood in one piece, very nice"
+I-344,H-012,2026-05-16,yes,9,6.5,calm,
+I-345,H-003,2026-05-18,yes,9,8,calm,swarmed? fewer bees
+I-346,H-005,2026-05-19,yes,8,9,calm,
+I-347,H-009,2026-05-21,yes,8,6,calm,swarmed? fewer bees
+I-348,H-006,2026-05-22,yes,9,10,calm,a super nearly full
+I-349,H-001,2026-05-23,yes,7,5,calm,
+I-350,H-002,2026-05-23,yes,7,6,stinging,honey not capped yet
+I-351,H-011,2026-05-25,yes,7,7.5,restless,a super nearly full
+I-352,H-007,2026-05-26,no,9,7,calm,a super nearly full
+I-353,H-014,2026-05-27,yes,7,9,restless,moved an empty frame in
+I-354,H-003,2026-05-29,yes,7,11,restless,honey not capped yet
+I-355,H-013,2026-05-29,yes,9,9.5,calm,full of pollen
+I-356,H-012,2026-05-30,no,9,5.5,calm,two supers on
+I-357,H-006,2026-06-01,yes,8,11,restless,wax moth in the old frame
+I-358,H-002,2026-06-03,yes,10,13.5,calm,a super nearly full
+I-359,H-005,2026-06-03,no,10,11,calm,"brood in one piece, very nice"
+I-360,H-009,2026-06-03,yes,9,7.5,stinging,new frame at the edge
+I-361,H-001,2026-06-05,no,10,7.5,calm,a super nearly full
+I-362,H-014,2026-06-07,yes,9,8,calm,"queen seen, running"
+I-363,H-011,2026-06-08,yes,8,9,restless,
+I-364,H-007,2026-06-10,yes,9,13,calm,a super nearly full
+I-365,H-003,2026-06-11,yes,9,7.5,calm,new frame at the edge
+I-366,H-013,2026-06-11,no,10,11.5,calm,wax moth in the old frame
+I-367,H-006,2026-06-13,yes,9,7.5,calm,
+I-368,H-009,2026-06-13,yes,10,8,calm,"queen seen, running"
+I-369,H-012,2026-06-13,yes,9,7,calm,"queen cells, removed three"
+I-370,H-005,2026-06-15,yes,9,13,restless,saw eggs
+I-371,H-001,2026-06-17,yes,9,13.5,stinging,moved an empty frame in
+I-372,H-011,2026-06-17,no,8,13,calm,"quiet, drone brood cut out"
+I-373,H-014,2026-06-17,no,9,11,calm,honey not capped yet
+I-374,H-002,2026-06-19,yes,10,9.5,calm,chalk brood on one frame
+I-375,H-007,2026-06-21,no,9,7,calm,honey not capped yet
+I-376,H-003,2026-06-22,no,8,12.5,restless,new frame at the edge
+I-377,H-006,2026-06-22,no,8,11.5,calm,
+I-378,H-005,2026-06-26,yes,9,11,calm,new frame at the edge
+I-379,H-009,2026-06-26,yes,10,9,calm,"queen cells, removed three"
+I-380,H-013,2026-06-26,yes,9,7,calm,two supers on
+I-381,H-001,2026-06-28,yes,9,9,calm,wax moth in the old frame
+I-382,H-012,2026-06-29,yes,10,8.5,calm,
+I-383,H-002,2026-07-03,no,7,12.5,calm,chalk brood on one frame
+I-384,H-011,2026-07-03,yes,9,9.5,calm,wax moth in the old frame
+I-385,H-014,2026-07-03,yes,8,11,calm,two supers on
+I-386,H-009,2026-07-05,no,9,12,calm,"quiet, drone brood cut out"
+I-387,H-003,2026-07-06,yes,9,10.5,restless,chalk brood on one frame
+I-388,H-006,2026-07-07,no,9,6,calm,honey not capped yet
+I-389,H-007,2026-07-07,no,9,10,calm,two supers on
+I-390,H-001,2026-07-10,yes,9,8.5,restless,chalk brood on one frame
+I-391,H-005,2026-07-11,yes,8,7.5,calm,"queen cells, removed three"
+I-392,H-013,2026-07-11,no,7,11.5,stinging,a super nearly full
+I-393,H-002,2026-07-12,no,7,7,calm,a super nearly full
+I-394,H-009,2026-07-14,no,8,9.5,stinging,"brood in one piece, very nice"
+I-395,H-011,2026-07-14,yes,9,8.5,calm,honey not capped yet
+I-396,H-012,2026-07-14,no,8,9,calm,"quiet, drone brood cut out"
+I-397,H-014,2026-07-15,yes,7,9,calm,"queen seen, running"
+I-398,H-003,2026-07-18,no,8,6.5,calm,"queen cells, removed three"
+I-399,H-006,2026-07-19,yes,8,11.5,calm,new frame at the edge
+I-400,H-007,2026-07-19,yes,8,10,calm,saw eggs
+I-401,H-005,2026-07-21,no,9,11,restless,saw eggs
+I-402,H-001,2026-07-23,yes,9,12,calm,"quiet, drone brood cut out"
+I-403,H-013,2026-07-23,no,8,10.5,calm,"queen cells, removed three"
+I-404,H-011,2026-07-24,yes,9,9.5,calm,wax moth in the old frame
+I-405,H-012,2026-07-24,no,7,8,calm,honey not capped yet
+I-406,H-002,2026-07-28,no,7,6,stinging,
+I-407,H-006,2026-07-28,no,7,7,calm,full of pollen
+I-408,H-009,2026-07-29,yes,8,12,calm,full of pollen
+I-409,H-005,2026-07-30,no,7,6,calm,"quiet, drone brood cut out"
+I-410,H-014,2026-07-31,yes,9,7.5,calm,two supers on
+I-411,H-007,2026-08-01,yes,7,6.5,calm,no wasps today
+I-412,H-001,2026-08-02,no,6,11.5,stinging,mouse guard on
+I-413,H-003,2026-08-02,yes,5,11,restless,
+I-414,H-013,2026-08-03,yes,6,8.5,calm,fed
+I-415,H-002,2026-08-06,yes,6,8,restless,"robbing next door, closed early"
+I-416,H-012,2026-08-08,no,6,10,calm,entrance made narrow
+I-417,H-011,2026-08-09,yes,6,9,calm,entrance made narrow
+I-418,H-005,2026-08-11,yes,5,7.5,calm,heavy enough for winter
+I-419,H-006,2026-08-11,yes,7,5,calm,fed
+I-420,H-014,2026-08-12,yes,5,9,restless,no wasps today
+I-421,H-009,2026-08-13,no,7,11.5,calm,united frames
+I-422,H-001,2026-08-24,no,6,7,calm,"robbing next door, closed early"
+I-423,H-007,2026-08-24,no,5,7,calm,mouse guard on
+I-424,H-003,2026-08-28,yes,5,7,calm,
+I-425,H-011,2026-08-30,yes,7,7.5,calm,
+I-426,H-013,2026-08-31,yes,7,7.5,stinging,fed
+I-427,H-002,2026-09-01,yes,4,15,stinging,no wasps today
+I-428,H-006,2026-09-03,yes,5,13,calm,
+I-429,H-012,2026-09-03,yes,5,11,calm,mouse guard on
+I-430,H-014,2026-09-06,yes,3,10.5,stinging,
+I-431,H-005,2026-09-09,yes,4,10,restless,"robbing next door, closed early"
+I-432,H-009,2026-09-14,yes,3,16.5,calm,no wasps today
+I-433,H-001,2026-09-19,yes,4,14.5,calm,
+I-434,H-007,2026-09-21,yes,5,11,calm,entrance made narrow
+I-435,H-011,2026-09-25,yes,5,16.5,restless,"robbing next door, closed early"
+I-436,H-012,2026-09-25,yes,4,10,calm,
+I-437,H-013,2026-09-26,yes,4,14,calm,"robbing next door, closed early"
+I-438,H-003,2026-09-28,no,3,16.5,calm,mouse guard on
+I-439,H-006,2026-09-29,no,4,11.5,calm,fed
+I-440,H-002,2026-10-02,yes,1,15.5,calm,united frames
+I-441,H-014,2026-10-02,yes,0,14,calm,"robbing next door, closed early"
+I-442,H-005,2026-10-03,yes,2,17,calm,
+I-443,H-001,2026-10-10,no,0,19.5,calm,no wasps today
+I-444,H-009,2026-10-12,yes,2,17,calm,united frames

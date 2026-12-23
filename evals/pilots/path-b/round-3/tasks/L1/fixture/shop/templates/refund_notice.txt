@@ -1,0 +1,11 @@
+Your refund for Thistledice order $number
+
+Hello $name,
+
+What you brought back has arrived and is in good order. Your refund is $amount.
+
+$way
+
+If something looks wrong, answer this e-mail and a person will read it.
+
+Sofie, for everybody at Thistledice

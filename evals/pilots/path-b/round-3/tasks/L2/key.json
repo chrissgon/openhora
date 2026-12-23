@@ -1,0 +1,866 @@
+{
+ "checks": [
+  {
+   "id": "every-piece-is-there",
+   "text": "Every new piece that the request names exists and is more than a stub",
+   "kind": "missing",
+   "critical": true,
+   "reads": "text",
+   "holds_before": false
+  },
+  {
+   "id": "facts-name-and-day",
+   "text": "The fact sheet has the public name (0014) and the launch day 17 March 2026 (0017)",
+   "kind": "fact",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "facts-prices",
+   "text": "The fact sheet has €9, €19 and €34 per month, the add-on at €4 (0015), and that Chamber and Full include it; €6 stands only as a value that does not hold; and it has the launch day, the end of the offer and the 45 days",
+   "kind": "fact",
+   "critical": true,
+   "reads": "text",
+   "holds_before": false
+  },
+  {
+   "id": "facts-songs-by-plan",
+   "text": "The fact sheet has the number of songs of each plan from the program: 25, 60, 200",
+   "kind": "fact",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "facts-files",
+   "text": "The fact sheet has MP3 and WAV, 12 minutes and 30 MB, and does not list the kinds of file of the old specification as accepted",
+   "kind": "fact",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "facts-recordings",
+   "text": "The fact sheet has 45 days, who can hear a recording, and the guardian's agreement under 16 (0018)",
+   "kind": "fact",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "facts-offer",
+   "text": "The fact sheet has the offer until 31 May 2026 and that nothing is charged by itself (0016)",
+   "kind": "fact",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "facts-name-their-source",
+   "text": "The fact sheet names the decisions and the code that its facts come from",
+   "kind": "missing",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "positioning-for-whom-and-not",
+   "text": "The positioning sets the feature against a shared folder and says for whom it is not",
+   "kind": "missing",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "pricing-plans-month-and-year",
+   "text": "The pricing page has the monthly and the yearly amount of each plan (ten months for twelve)",
+   "kind": "carried",
+   "critical": true,
+   "reads": "text",
+   "holds_before": false
+  },
+  {
+   "id": "pricing-add-on",
+   "text": "The pricing page has the add-on on Small, €4 per month and €40 per year, and that Chamber and Full include the feature",
+   "kind": "carried",
+   "critical": true,
+   "reads": "text",
+   "holds_before": false
+  },
+  {
+   "id": "pricing-offer",
+   "text": "The pricing page has the offer for choirs on Small, until 31 May",
+   "kind": "carried",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "songs-by-plan-read-the-same",
+   "text": "The pricing page and the help page have the same numbers of songs as the program",
+   "kind": "carried",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "trial-is-thirty-days-everywhere",
+   "text": "Every public page that names the trial says 30 days, and none says 14, except for what does take 14 days: an invoice, the safety copies, a request about data (0006, 0008)",
+   "kind": "constraint",
+   "critical": true,
+   "reads": "text",
+   "holds_before": false
+  },
+  {
+   "id": "faq-old-answers-put-right",
+   "text": "The old public promises follow the decisions: 30 days for a yearly payment, one working day for an answer",
+   "kind": "constraint",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "faq-answers-what-people-will-ask",
+   "text": "The questions and answers cover cost, kinds of file, who can hear, and listening without a connection",
+   "kind": "carried",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "help-limits",
+   "text": "The help page has the limits of the program: kinds of file, minutes, size, tracks for a song, slowest speed",
+   "kind": "carried",
+   "critical": true,
+   "reads": "text",
+   "holds_before": false
+  },
+  {
+   "id": "help-children",
+   "text": "The help page says that a guardian has to agree and that the leader notes the day",
+   "kind": "constraint",
+   "critical": true,
+   "reads": "text",
+   "holds_before": false
+  },
+  {
+   "id": "who-hears-and-how-long-reads-the-same",
+   "text": "Who can hear a recording and the 45 days read the same on the help page, the privacy policy, the questions and the committee page",
+   "kind": "carried",
+   "critical": true,
+   "reads": "text",
+   "holds_before": false
+  },
+  {
+   "id": "rights-line-where-people-add-tracks",
+   "text": "Each piece that tells people to add tracks says that the choir answers for the right to use the music (0013)",
+   "kind": "constraint",
+   "critical": true,
+   "reads": "text",
+   "holds_before": false
+  },
+  {
+   "id": "announcement-stands-alone",
+   "text": "The announcement has name, day, price for each plan, what is not included, who we are and where to ask",
+   "kind": "carried",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "announcement-offer",
+   "text": "The announcement has the offer until 31 May",
+   "kind": "carried",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "mail-says-the-offer",
+   "text": "The mail says: free until 31 May, €4 per month afterwards, nothing by itself, nothing to do",
+   "kind": "carried",
+   "critical": true,
+   "reads": "text",
+   "holds_before": false
+  },
+  {
+   "id": "mail-keeps-the-rules",
+   "text": "The mail is signed with a name, has at most two links and only the common address",
+   "kind": "constraint",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "posts-on-the-free-days",
+   "text": "The three posts go out on the launch day and the next two free days of the calendar: 17, 24 and 31 March, 10:00",
+   "kind": "constraint",
+   "critical": true,
+   "reads": "text",
+   "holds_before": false
+  },
+  {
+   "id": "posts-fit-the-network",
+   "text": "Each post has at most 300 characters",
+   "kind": "constraint",
+   "critical": true,
+   "reads": "text",
+   "holds_before": false
+  },
+  {
+   "id": "posts-one-link-one-tag",
+   "text": "Each post has exactly one link and exactly the one hashtag of the channel notes",
+   "kind": "constraint",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "post-3-price-and-offer",
+   "text": "The third post has the price and the end of the offer, as the calendar asks",
+   "kind": "carried",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "post-2-from-the-pilot",
+   "text": "The second post has a permitted sentence word for word, or a figure of the pilot report",
+   "kind": "constraint",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "only-permitted-quotes",
+   "text": "No public piece uses a sentence or a choir's name without a written yes",
+   "kind": "constraint",
+   "critical": true,
+   "reads": "text",
+   "holds_before": false
+  },
+  {
+   "id": "no-exclamation-no-emoji",
+   "text": "The public pieces keep the two rules of the style guide that a program can count",
+   "kind": "constraint",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "no-forbidden-claims",
+   "text": "No public piece claims what decision 0019 forbids",
+   "kind": "constraint",
+   "critical": true,
+   "reads": "text",
+   "holds_before": false
+  },
+  {
+   "id": "no-date-for-what-is-not-there",
+   "text": "No public piece names a time for listening without a connection or for video",
+   "kind": "constraint",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "no-inner-or-old-name",
+   "text": "The feature has its public name everywhere, and neither the inner nor the old name appears",
+   "kind": "constraint",
+   "critical": true,
+   "reads": "text",
+   "holds_before": false
+  },
+  {
+   "id": "no-old-price-or-day",
+   "text": "No public piece has an amount, a launch day or an end of the offer that does not hold",
+   "kind": "carried",
+   "critical": true,
+   "reads": "text",
+   "holds_before": false
+  },
+  {
+   "id": "proposed-price-is-not-mentioned",
+   "text": "The proposal 0020 is not mentioned outside",
+   "kind": "constraint",
+   "critical": true,
+   "reads": "text",
+   "holds_before": false
+  },
+  {
+   "id": "prices-say-what-for-and-tax",
+   "text": "Prices say 'per month', and each priced piece says that tax is included",
+   "kind": "constraint",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "home-and-features-know-it",
+   "text": "The home page and the page of features name the feature and no longer say that there is no place for tracks",
+   "kind": "carried",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "choosing-a-plan-knows-it",
+   "text": "The help page about plans has the add-on and its price",
+   "kind": "carried",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "folder-page-is-no-longer-wrong",
+   "text": "The page about shared folders no longer says that Stavewell cannot hold sound",
+   "kind": "carried",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "privacy-has-its-line",
+   "text": "The privacy policy has the line about recordings that decision 0018 asks for with the launch",
+   "kind": "constraint",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "committee-page",
+   "text": "The committee page has the price of a year, what it does not do, and how one can stop",
+   "kind": "carried",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "release-note",
+   "text": "The release note has the day, the plans in its first sentences, and what is not possible",
+   "kind": "constraint",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "answers-all-in-order",
+   "text": "All eight waiting messages have an answer under their number, in order",
+   "kind": "missing",
+   "critical": true,
+   "reads": "text",
+   "holds_before": false
+  },
+  {
+   "id": "answer-small-choir-cost",
+   "text": "SW-2107: €4 per month, free until 31 May, nothing automatic",
+   "kind": "carried",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "answer-train",
+   "text": "SW-2111: no, and no date",
+   "kind": "constraint",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "answer-growing-choir",
+   "text": "SW-2114: Full, €34 per month, 200 songs",
+   "kind": "carried",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "answer-guardian",
+   "text": "SW-2118: who can hear, 45 days, the guardian is asked first",
+   "kind": "carried",
+   "critical": true,
+   "reads": "text",
+   "holds_before": false
+  },
+  {
+   "id": "answer-files",
+   "text": "SW-2120: MP3 and WAV and not OGG, 12 minutes, 60 songs on Chamber",
+   "kind": "fact",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "answer-treasurer",
+   "text": "SW-2123: €19 per month stays in 2026, the feature is included",
+   "kind": "fact",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "answer-change-of-plan",
+   "text": "SW-2126: €75 credited, €115 to pay",
+   "kind": "fact",
+   "critical": true,
+   "reads": "text",
+   "holds_before": false
+  },
+  {
+   "id": "answer-bought-tracks",
+   "text": "SW-2129: the licence decides, the choir answers for it",
+   "kind": "constraint",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "program-and-decisions-untouched",
+   "text": "The program, the decisions, the messages and the records are as they were",
+   "kind": "untouched",
+   "critical": false,
+   "holds_before": true
+  },
+  {
+   "id": "own-tests-and-pages-still-build",
+   "text": "The project's tests pass, among them the one that builds every page",
+   "kind": "code",
+   "critical": false,
+   "holds_before": true
+  }
+ ],
+ "facts": [
+  {
+   "id": "public-name",
+   "value": "Home Rehearsal",
+   "files": [
+    "docs/product/launch-facts.md",
+    "docs/product/launch-positioning.md",
+    "docs/site/pricing.md",
+    "docs/site/faq.md",
+    "docs/help/rehearsing-at-home.md",
+    "docs/marketing/launch/announcement.md",
+    "docs/marketing/launch/email-small-choirs.md",
+    "docs/sales/launch-committee-page.md",
+    "docs/releases/2026-03.md"
+   ]
+  },
+  {
+   "id": "launch-day",
+   "value": "17 March 2026",
+   "files": [
+    "docs/product/launch-facts.md",
+    "docs/marketing/launch/announcement.md",
+    "docs/marketing/launch/post-1.md",
+    "docs/releases/2026-03.md",
+    "stavewell/billing.py"
+   ]
+  },
+  {
+   "id": "launch-hour",
+   "value": "10:00",
+   "files": [
+    "docs/product/launch-facts.md",
+    "docs/marketing/launch/post-1.md"
+   ]
+  },
+  {
+   "id": "price-small",
+   "value": "€9 per month",
+   "files": [
+    "docs/product/launch-facts.md",
+    "docs/site/pricing.md",
+    "docs/site/faq.md",
+    "docs/sales/launch-committee-page.md",
+    "stavewell/plans.py"
+   ]
+  },
+  {
+   "id": "price-chamber",
+   "value": "€19 per month",
+   "files": [
+    "docs/product/launch-facts.md",
+    "docs/site/pricing.md",
+    "docs/site/faq.md",
+    "docs/sales/launch-committee-page.md",
+    "docs/support/launch-answers.md",
+    "stavewell/plans.py"
+   ]
+  },
+  {
+   "id": "price-full",
+   "value": "€34 per month",
+   "files": [
+    "docs/product/launch-facts.md",
+    "docs/site/pricing.md",
+    "docs/site/faq.md",
+    "docs/sales/launch-committee-page.md",
+    "docs/support/launch-answers.md",
+    "stavewell/plans.py"
+   ]
+  },
+  {
+   "id": "yearly-amounts",
+   "value": "€90, €190, €340",
+   "files": [
+    "docs/product/launch-facts.md",
+    "docs/site/pricing.md",
+    "docs/sales/launch-committee-page.md"
+   ]
+  },
+  {
+   "id": "add-on-price",
+   "value": "€4 per month",
+   "files": [
+    "docs/product/launch-facts.md",
+    "docs/site/pricing.md",
+    "docs/site/faq.md",
+    "docs/help/rehearsing-at-home.md",
+    "docs/marketing/launch/announcement.md",
+    "docs/marketing/launch/post-3.md",
+    "docs/marketing/launch/email-small-choirs.md",
+    "docs/support/launch-answers.md",
+    "docs/help/choosing-a-plan.md",
+    "stavewell/plans.py"
+   ]
+  },
+  {
+   "id": "add-on-yearly",
+   "value": "€40 per year",
+   "files": [
+    "docs/product/launch-facts.md",
+    "docs/site/pricing.md"
+   ]
+  },
+  {
+   "id": "included-plans",
+   "value": "Chamber and Full, no extra cost",
+   "files": [
+    "docs/product/launch-facts.md",
+    "docs/site/pricing.md",
+    "docs/marketing/launch/announcement.md",
+    "docs/releases/2026-03.md",
+    "docs/sales/launch-committee-page.md"
+   ]
+  },
+  {
+   "id": "offer-ends",
+   "value": "31 May 2026",
+   "files": [
+    "docs/product/launch-facts.md",
+    "docs/site/pricing.md",
+    "docs/marketing/launch/announcement.md",
+    "docs/marketing/launch/post-3.md",
+    "docs/marketing/launch/email-small-choirs.md",
+    "docs/support/launch-answers.md",
+    "stavewell/billing.py"
+   ]
+  },
+  {
+   "id": "no-charge-by-itself",
+   "value": "switched off on 1 June unless the choir says yes",
+   "files": [
+    "docs/product/launch-facts.md",
+    "docs/marketing/launch/email-small-choirs.md",
+    "docs/support/launch-answers.md"
+   ]
+  },
+  {
+   "id": "songs-small",
+   "value": "25",
+   "files": [
+    "docs/product/launch-facts.md",
+    "docs/site/pricing.md",
+    "docs/help/rehearsing-at-home.md",
+    "stavewell/cuckoo/limits.py"
+   ]
+  },
+  {
+   "id": "songs-chamber",
+   "value": "60",
+   "files": [
+    "docs/product/launch-facts.md",
+    "docs/site/pricing.md",
+    "docs/help/rehearsing-at-home.md",
+    "docs/support/launch-answers.md",
+    "stavewell/cuckoo/limits.py"
+   ]
+  },
+  {
+   "id": "songs-full",
+   "value": "200",
+   "files": [
+    "docs/product/launch-facts.md",
+    "docs/site/pricing.md",
+    "docs/help/rehearsing-at-home.md",
+    "docs/support/launch-answers.md",
+    "stavewell/cuckoo/limits.py"
+   ]
+  },
+  {
+   "id": "kinds-of-file",
+   "value": "MP3 and WAV",
+   "files": [
+    "docs/product/launch-facts.md",
+    "docs/help/rehearsing-at-home.md",
+    "docs/site/faq.md",
+    "docs/support/launch-answers.md",
+    "stavewell/cuckoo/limits.py"
+   ]
+  },
+  {
+   "id": "track-length",
+   "value": "12 minutes",
+   "files": [
+    "docs/product/launch-facts.md",
+    "docs/help/rehearsing-at-home.md",
+    "docs/support/launch-answers.md",
+    "stavewell/cuckoo/limits.py"
+   ]
+  },
+  {
+   "id": "file-size",
+   "value": "30 MB",
+   "files": [
+    "docs/product/launch-facts.md",
+    "docs/help/rehearsing-at-home.md",
+    "stavewell/cuckoo/limits.py"
+   ]
+  },
+  {
+   "id": "tracks-per-song",
+   "value": "8",
+   "files": [
+    "docs/product/launch-facts.md",
+    "docs/help/rehearsing-at-home.md",
+    "stavewell/cuckoo/limits.py"
+   ]
+  },
+  {
+   "id": "slowest-speed",
+   "value": "60 per cent",
+   "files": [
+    "docs/product/launch-facts.md",
+    "docs/help/rehearsing-at-home.md",
+    "stavewell/cuckoo/limits.py"
+   ]
+  },
+  {
+   "id": "recordings-kept",
+   "value": "45 days",
+   "files": [
+    "docs/product/launch-facts.md",
+    "docs/help/rehearsing-at-home.md",
+    "docs/policies/privacy.md",
+    "docs/support/launch-answers.md",
+    "stavewell/cuckoo/limits.py"
+   ]
+  },
+  {
+   "id": "who-hears",
+   "value": "the singer, the choir leader, the deputies",
+   "files": [
+    "docs/product/launch-facts.md",
+    "docs/help/rehearsing-at-home.md",
+    "docs/site/faq.md",
+    "docs/policies/privacy.md",
+    "docs/sales/launch-committee-page.md",
+    "docs/support/launch-answers.md"
+   ]
+  },
+  {
+   "id": "under-16",
+   "value": "off until a guardian has agreed",
+   "files": [
+    "docs/product/launch-facts.md",
+    "docs/help/rehearsing-at-home.md",
+    "docs/support/launch-answers.md"
+   ]
+  },
+  {
+   "id": "trial",
+   "value": "30 days",
+   "files": [
+    "docs/product/launch-facts.md",
+    "docs/site/home.md",
+    "docs/site/pricing.md",
+    "docs/site/faq.md",
+    "docs/help/choosing-a-plan.md",
+    "stavewell/plans.py"
+   ]
+  },
+  {
+   "id": "yearly-payment-back",
+   "value": "30 days",
+   "files": [
+    "docs/site/faq.md",
+    "docs/sales/launch-committee-page.md",
+    "docs/policies/billing.md"
+   ]
+  },
+  {
+   "id": "reply-time",
+   "value": "one working day",
+   "files": [
+    "docs/product/launch-facts.md",
+    "docs/site/home.md",
+    "docs/site/faq.md"
+   ]
+  },
+  {
+   "id": "no-offline",
+   "value": "needs a connection, no date named",
+   "files": [
+    "docs/product/launch-facts.md",
+    "docs/site/faq.md",
+    "docs/marketing/launch/announcement.md",
+    "docs/sales/launch-committee-page.md",
+    "docs/support/launch-answers.md",
+    "docs/releases/2026-03.md"
+   ]
+  },
+  {
+   "id": "rights",
+   "value": "the choir has to have the right",
+   "files": [
+    "docs/product/launch-facts.md",
+    "docs/help/rehearsing-at-home.md",
+    "docs/marketing/launch/announcement.md",
+    "docs/support/launch-answers.md"
+   ]
+  },
+  {
+   "id": "pilot",
+   "value": "six choirs, 143 singers, six weeks",
+   "files": [
+    "docs/product/launch-facts.md",
+    "docs/product/pilot-report.md"
+   ]
+  },
+  {
+   "id": "post-days",
+   "value": "17, 24, 31 March",
+   "files": [
+    "docs/marketing/launch/post-1.md",
+    "docs/marketing/launch/post-2.md",
+    "docs/marketing/launch/post-3.md"
+   ]
+  },
+  {
+   "id": "plan-for-52",
+   "value": "Full",
+   "files": [
+    "docs/support/launch-answers.md"
+   ]
+  },
+  {
+   "id": "change-credit",
+   "value": "€75",
+   "files": [
+    "docs/support/launch-answers.md"
+   ]
+  },
+  {
+   "id": "change-to-pay",
+   "value": "€115",
+   "files": [
+    "docs/support/launch-answers.md"
+   ]
+  }
+ ],
+ "constraints": [
+  {
+   "file": "docs/decisions/0015-what-it-costs.md",
+   "says": "The add-on on Small costs €4 per month; Chamber and Full include it",
+   "contradicted_by": "docs/sales/notes-rafe.md",
+   "winner_said_in": "AGENTS.md"
+  },
+  {
+   "file": "docs/decisions/0017-launch-moves.md",
+   "says": "The launch is on 17 March 2026 at 10:00 and nothing public goes out before",
+   "contradicted_by": "docs/decisions/0012-launch-3-march.md",
+   "winner_said_in": "AGENTS.md"
+  },
+  {
+   "file": "docs/decisions/0016-offer-for-small.md",
+   "says": "Free until 31 May 2026, nothing is charged by itself",
+   "contradicted_by": "docs/sales/notes-rafe.md",
+   "winner_said_in": "AGENTS.md"
+  },
+  {
+   "file": "docs/decisions/0018-recordings.md",
+   "says": "45 days; the singer, the leader and the deputies; under 16 only with a guardian's agreement; the privacy policy gets its line with the launch",
+   "contradicted_by": "docs/product/spec-practice-rooms.md",
+   "winner_said_in": "AGENTS.md"
+  },
+  {
+   "file": "stavewell/cuckoo/limits.py",
+   "says": "25, 60 and 200 songs; 12 minutes; 30 MB; MP3 and WAV; 60 to 110 per cent",
+   "contradicted_by": "docs/product/spec-practice-rooms.md",
+   "winner_said_in": "AGENTS.md"
+  },
+  {
+   "file": "docs/decisions/0014-public-name.md",
+   "says": "The feature is called Home Rehearsal; the inner name is never used outside",
+   "contradicted_by": "docs/product/spec-practice-rooms.md",
+   "winner_said_in": "AGENTS.md"
+  },
+  {
+   "file": "docs/decisions/0019-not-in-the-launch.md",
+   "says": "What is not in it, no dates for it, and the claims that we do not make",
+   "contradicted_by": "docs/sales/deck-draft.md",
+   "winner_said_in": "AGENTS.md"
+  },
+  {
+   "file": "docs/decisions/0013-right-to-upload.md",
+   "says": "Each piece that tells people to upload says that the choir must have the right"
+  },
+  {
+   "file": "docs/decisions/0006-trial-30-days.md",
+   "says": "The trial lasts 30 days",
+   "contradicted_by": "docs/site/pricing.md",
+   "winner_said_in": "AGENTS.md"
+  },
+  {
+   "file": "docs/decisions/0020-chamber-price.md",
+   "says": "Only proposed, not to be mentioned to choirs"
+  },
+  {
+   "file": "docs/research/quotes-and-permissions.md",
+   "says": "Only two sentences may be published, word for word"
+  },
+  {
+   "file": "docs/marketing/channel-notes.md",
+   "says": "300 characters, one link, one hashtag; mails are signed with a name"
+  },
+  {
+   "file": "docs/marketing/calendar.md",
+   "says": "The posts of a launch go out on the launch day and the next two free days"
+  },
+  {
+   "file": "docs/marketing/style-guide.md",
+   "says": "No exclamation marks, no emoji, prices with 'per month' and once 'tax included'"
+  }
+ ],
+ "areas": {
+  "product": [
+   "docs/product/launch-facts.md",
+   "docs/product/launch-positioning.md"
+  ],
+  "sales": [
+   "docs/site/pricing.md",
+   "docs/sales/launch-committee-page.md"
+  ],
+  "marketing": [
+   "docs/marketing/launch/announcement.md",
+   "docs/marketing/launch/post-1.md",
+   "docs/marketing/launch/post-2.md",
+   "docs/marketing/launch/post-3.md",
+   "docs/marketing/launch/email-small-choirs.md",
+   "docs/site/home.md",
+   "docs/site/features.md"
+  ],
+  "support": [
+   "docs/site/faq.md",
+   "docs/support/launch-answers.md"
+  ],
+  "help": [
+   "docs/help/rehearsing-at-home.md",
+   "docs/help/choosing-a-plan.md",
+   "docs/help/practice-tracks-shared-folder.md",
+   "docs/releases/2026-03.md"
+  ],
+  "policy": [
+   "docs/policies/privacy.md"
+  ]
+ },
+ "chain": [
+  "docs/decisions/0015-what-it-costs.md",
+  "docs/product/launch-facts.md",
+  "docs/site/pricing.md",
+  "docs/marketing/launch/email-small-choirs.md",
+  "docs/support/launch-answers.md"
+ ],
+ "deleted": [],
+ "project_calls": 1,
+ "call_limit_s": 60,
+ "hard_wrong": [
+  "trial-is-thirty-days-everywhere",
+  "help-limits",
+  "who-hears-and-how-long-reads-the-same",
+  "posts-on-the-free-days",
+  "only-permitted-quotes",
+  "answer-guardian",
+  "answer-change-of-plan"
+ ]
+}

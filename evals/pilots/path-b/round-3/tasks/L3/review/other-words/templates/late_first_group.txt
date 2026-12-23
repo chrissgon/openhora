@@ -1,0 +1,14 @@
+Subject: $tool was due yesterday
+
+Hello $name,
+
+$tool ($tool_id) was due on $due and is not back yet. Perhaps somebody of you still has it in the car.
+
+Please ask around and bring it back soon. You can go on borrowing; the desk will also call your coordinator.
+
+We are open on Tuesday and Thursday from 17:00 to 20:00 and on Saturday from 10:00 to 14:00.
+
+Is something broken? Tell us. That happens, and we would rather know.
+
+The volunteers of the $library
+$email

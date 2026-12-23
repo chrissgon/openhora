@@ -1,0 +1,14 @@
+{
+  "mites_per_day": [
+    {"months": [3, 4, 5], "treat_from": 5},
+    {"months": [6, 7, 8], "treat_from": 10},
+    {"months": [9, 10], "treat_from": 5},
+    {"months": [11, 12, 1, 2], "treat_from": 1}
+  ],
+  "mites_percent": {"treat_from": 3.0},
+  "watch_from_share": 0.5,
+  "inspection_days": {"4": 9, "5": 9, "6": 9, "7": 9, "3": 21, "8": 21, "9": 21, "10": 21},
+  "water_percent_max": 18.0,
+  "best_before_months": 24,
+  "register_years": 5
+}

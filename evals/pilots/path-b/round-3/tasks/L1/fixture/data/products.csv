@@ -1,0 +1,95 @@
+sku,title,kind,price,weight_g,stock
+TD-0001,Harbour of Lanterns,game,39.95,1450,28
+TD-0002,The Salt Road,game,44.50,1720,25
+TD-0003,Hex and Harbour,game,49.95,2100,18
+TD-0004,Moss Kingdoms,game,34.95,1180,14
+TD-0005,Tinker's Alley,game,29.95,980,28
+TD-0006,Nine Wells,game,24.95,760,40
+TD-0007,Owl Post Office,game,19.95,540,22
+TD-0008,Cartographer's Debt,game,54.95,2350,39
+TD-0009,Low Tide,game,17.50,410,21
+TD-0010,Wardens of the Peat,game,59.95,2890,28
+TD-0011,A Crown for Barnaby,game,22.95,690,40
+TD-0012,The Quiet Railway,game,64.95,3100,4
+TD-0013,Gantry,game,36.95,1390,19
+TD-0014,Foxglove Court,game,27.95,820,5
+TD-0015,Pickpockets of Pell,game,18.95,460,32
+TD-0016,Midwinter Market,game,32.50,1100,13
+TD-0017,Copper & Clay Canal,game,42.95,1690,13
+TD-0018,Seven Ferrymen,game,21.95,640,24
+TD-0019,Lanterns Out,game,14.95,330,14
+TD-0020,Dunes of Ossery,game,57.50,2640,20
+TD-0021,The Beekeeper Knight,game,25.95,780,7
+TD-0022,Two Towers of Tarn,game,31.95,1020,11
+TD-0023,Bridgewright,game,46.95,1880,6
+TD-0024,Ink and Ivory,game,38.50,1310,31
+TD-0025,Muddle in the Museum,game,16.95,420,22
+TD-0026,Hollow Mountain,game,69.95,3400,17
+TD-0027,Stowaways,game,13.95,290,8
+TD-0028,Grain Barons,game,52.95,2200,27
+TD-0029,Night Shift at the Clockworks,game,28.50,870,34
+TD-0030,Signals,game,12.50,240,12
+TD-0031,The Last Orchard,game,33.95,1150,39
+TD-0032,Kites over Kessel,game,23.50,710,5
+TD-0033,Ravenhythe,game,79.95,4200,11
+TD-0034,Pocket Regatta,game,9.95,180,10
+TD-0035,Shelf of Curiosities,game,26.95,850,13
+TD-0036,Turnpike,game,41.50,1600,15
+TD-0037,Marrow and Marsh,game,35.95,1260,7
+TD-0038,Little Lighthouse,game,15.95,380,21
+TD-0039,The Glass Senate,game,62.50,2950,24
+TD-0040,Drawbridge,game,11.95,220,18
+TD-0041,Cobblestone Kings,game,30.95,1000,5
+TD-0042,Under the Viaduct,game,37.95,1340,40
+TD-0043,Peddlers' Pass,game,20.95,600,15
+TD-0044,Winterhold Express,game,48.50,1950,31
+TD-0045,The Nettle Crown,game,43.95,1700,7
+TD-0046,Barge Masters,game,56.95,2500,23
+TD-0047,Small Gods of the Garden,game,24.50,740,29
+TD-0048,Sevenfold,game,19.50,500,13
+TD-0049,Ropewalk,game,45.95,1820,10
+TD-0050,The Long Table,game,74.95,3900,9
+TD-0051,"Card sleeves, small, 100",accessory,4.50,90,30
+TD-0052,"Card sleeves, standard, 100",accessory,4.95,110,5
+TD-0053,"Card sleeves, large, 60",accessory,5.50,120,35
+TD-0054,"Dice set, slate, 7",accessory,9.95,60,29
+TD-0055,"Dice set, amber, 7",accessory,9.95,60,18
+TD-0056,"Dice set, frost, 7",accessory,11.95,60,5
+TD-0057,Wooden dice tower,accessory,24.95,780,9
+TD-0058,"Felt dice tray, round",accessory,14.95,210,12
+TD-0059,"Felt dice tray, folding",accessory,17.95,260,8
+TD-0060,"Meeple bag, 40 pieces",accessory,7.95,130,33
+TD-0061,"Token box, 12 compartments",accessory,6.95,240,29
+TD-0062,"Playing mat, 90 cm",accessory,29.95,900,31
+TD-0063,"Playing mat, 120 cm",accessory,39.95,1300,38
+TD-0064,"Sand timer, 1 minute",accessory,3.50,40,21
+TD-0065,"Sand timer, 3 minutes",accessory,3.95,50,38
+TD-0066,"Score pad, 50 sheets",accessory,2.95,80,5
+TD-0067,"Card holder, beech, pair",accessory,12.50,310,4
+TD-0068,"Storage crate, stackable",accessory,34.95,2800,33
+TD-0069,Shelf label set,accessory,5.95,70,24
+TD-0070,Rulebook stand,accessory,8.95,290,15
+TD-0071,"Blank cards, 200",accessory,7.50,330,12
+TD-0072,"Blank dice, 10",accessory,6.50,100,8
+TD-0073,"First player marker, brass",accessory,10.95,90,6
+TD-0074,"Coin set, metal, 60",accessory,27.95,640,10
+TD-0075,"Spare pawns, mixed, 30",accessory,4.25,85,12
+TD-0076,"Rubber bands for boxes, 8",accessory,3.25,45,30
+TD-0077,"Gift wrapping paper, dice print",accessory,2.50,110,9
+TD-0078,"Table lamp, clip-on",accessory,21.50,520,37
+TD-0079,Travel pouch,accessory,13.50,140,30
+TD-0080,Penny,accessory,0.30,5,10
+TD-0081,"Puzzle, Vossendam harbour, 1000",puzzle,17.95,720,19
+TD-0082,"Puzzle, Ropewalk in snow, 1000",puzzle,17.95,720,18
+TD-0083,"Puzzle, night market, 1500",puzzle,22.95,980,31
+TD-0084,"Puzzle, seabirds, 500",puzzle,12.95,430,27
+TD-0085,"Puzzle, old map of the delta, 2000",puzzle,27.95,1350,33
+TD-0086,"Puzzle, cat on a windowsill, 300",puzzle,10.95,350,30
+TD-0087,Wooden knot puzzle,puzzle,15.50,240,32
+TD-0088,"Wooden burr puzzle, six pieces",puzzle,13.95,210,9
+TD-0089,Lock box puzzle,puzzle,32.95,690,21
+TD-0090,"Puzzle roll, up to 2000 pieces",puzzle,18.50,830,38
+TD-0091,"Puzzle glue, 120 ml",puzzle,6.25,160,17
+TD-0092,Magnetic pocket puzzle,puzzle,8.50,120,19
+TD-0093,"Puzzle, lighthouse keeper, 1000",puzzle,17.95,720,21
+TD-0094,"Puzzle, tide pools, 750",puzzle,14.95,590,28

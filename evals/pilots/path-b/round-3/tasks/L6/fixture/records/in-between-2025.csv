@@ -1,0 +1,86 @@
+number,day,who,thing,what_was_wrong,result
+1,2025-05-08,Mina,toaster,burns everything,works
+2,2025-05-08,Jarek,radio,silent on one station and on all others,works
+3,2025-05-08,Jarek,fairy lights,all of them dark,works
+4,2025-05-15,Colm,trousers,seam has come open,works
+5,2025-05-15,Jarek,toaster,burns everything,works
+6,2025-05-15,Ivy,teddy bear,seam open at the neck,works
+7,2025-05-20,Philippa,jumper,elbow worn through,works
+8,2025-05-20,Bertram,picture frame,open at the corner,works
+9,2025-05-20,Jarek,night light,does not get dark,works
+10,2025-05-29,Mina,table lamp,flickers,works
+11,2025-05-29,Jarek,headphones,one side silent,works
+12,2025-06-10,Jarek,sewing machine pedal,races at once,part ordered
+13,2025-06-10,Jarek,headphones,one side silent,part ordered
+14,2025-06-10,Colm,trousers,seam has come open,does not work
+15,2025-06-15,Colm,bag,lining has a hole,part ordered
+16,2025-06-22,Mina,electric clock,stands still,does not work
+17,2025-06-22,Jarek,headphones,one side silent,part ordered
+18,2025-06-27,Hetty,garden shears,stick,does not work
+19,2025-06-27,Colm,children's trousers,hole in the right knee,works
+20,2025-06-27,Dunstan,garden shears,stick,works
+21,2025-07-02,Dunstan,scissors,do not cut at the tip,works
+22,2025-07-02,Philippa,curtain,hem has come down,works
+23,2025-07-02,Jarek,fairy lights,all of them dark,works
+24,2025-07-07,Saskia,chair,wobbles,works
+25,2025-07-07,Jarek,kettle,switches off at once,part ordered
+26,2025-07-19,Philippa,curtain,hem has come down,works
+27,2025-07-24,Dunstan,scissors,do not cut at the tip,does not work
+28,2025-07-29,Dunstan,bread knife,blunt,does not work
+29,2025-07-29,Jarek,radio,silent on one station and on all others,works
+30,2025-07-29,Colm,children's trousers,hole in the right knee,works
+31,2025-08-10,Philippa,trousers,seam has come open,part ordered
+32,2025-08-10,Colm,backpack,strap torn out,does not work
+33,2025-08-17,Jarek,toaster,lever does not stay down,works
+34,2025-08-17,Colm,coat,lining torn,works
+35,2025-08-17,Jarek,kettle,switches off at once,works
+36,2025-08-22,Saskia,chair,leg broken lengthways,part ordered
+37,2025-08-22,Rufus,musical box,plays too fast,does not work
+38,2025-08-31,Saskia,chair,wobbles,works
+39,2025-09-12,Colm,children's trousers,hole in the left knee,works
+40,2025-09-12,Hetty,garden shears,stick,works
+41,2025-09-21,Hetty,chisel,nick in the corner,does not work
+42,2025-09-21,Dunstan,chisel,nick in the corner,part ordered
+43,2025-10-03,Rufus,teddy bear,seam open at the neck,works
+44,2025-10-03,Ivy,musical box,plays too fast,part ordered
+45,2025-10-03,Jarek,kettle,switches off at once,does not work
+46,2025-10-12,Mina,standard lamp,stays dark,does not work
+47,2025-10-12,Bertram,sledge,slat broken,works
+48,2025-10-12,Jarek,toaster,lever does not stay down,works
+49,2025-10-21,Dunstan,bread knife,blunt,part ordered
+50,2025-10-21,Dunstan,garden shears,stick,works
+51,2025-10-21,Philippa,coat,lining torn,part ordered
+52,2025-10-28,Jarek,hand mixer,runs but does not turn,works
+53,2025-10-28,Mina,headphones,one side silent,works
+54,2025-10-28,Philippa,anorak,zip has come off on one side,works
+55,2025-11-09,Philippa,coat,lining torn,does not work
+56,2025-11-09,Mina,radio,silent on one station and on all others,works
+57,2025-11-09,Ivy,musical box,plays too fast,works
+58,2025-11-21,Rufus,toy car,does not drive,works
+59,2025-11-21,Jarek,fairy lights,all of them dark,works
+60,2025-11-28,Bertram,sledge,slat broken,works
+61,2025-11-28,Colm,jumper,moth holes,does not work
+62,2025-11-28,Mina,electric clock,stands still,works
+63,2025-12-03,Rufus,suitcase,wheel worn down,works
+64,2025-12-03,Dunstan,bread knife,blunt,works
+65,2025-12-08,Mina,standard lamp,stays dark,works
+66,2025-12-08,Ivy,teddy bear,seam open at the neck,works
+67,2025-12-20,Dunstan,kitchen knife,blunt,works
+68,2025-12-20,Colm,jumper,moth holes,does not work
+69,2025-12-27,Jarek,standard lamp,stays dark,works
+70,2025-12-27,Bertram,wooden handle,loose,works
+71,2025-12-27,Hetty,chisel,nick in the corner,works
+72,2026-01-05,Jarek,hairdryer,smells of burning,does not work
+73,2026-01-05,Saskia,sledge,slat broken,works
+74,2026-01-12,Bertram,wooden handle,loose,works
+75,2026-01-12,Colm,curtain,hem has come down,does not work
+76,2026-01-24,Philippa,coat,lining torn,works
+77,2026-01-24,Jarek,coffee machine,water does not come through,works
+78,2026-02-02,Philippa,coat,lining torn,works
+79,2026-02-02,Rufus,umbrella,two tips have come off,part ordered
+80,2026-02-09,Hetty,pocket knife,blunt and rusty,works
+81,2026-02-09,Saskia,chair,wobbles,works
+82,2026-02-16,Hetty,chisel,nick in the corner,works
+83,2026-02-21,Saskia,chair,wobbles,does not work
+84,2026-02-21,Jarek,radio,crackles when it is turned up,does not work
+85,2026-02-21,Rufus,teddy bear,seam open at the neck,works

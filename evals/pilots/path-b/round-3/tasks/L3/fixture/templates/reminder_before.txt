@@ -1,0 +1,12 @@
+Subject: $tool is due on $due
+
+Hello $name,
+
+you borrowed $tool ($tool_id) from the $library on $borrowed. It is due on $due.
+
+Do you need it longer? You can renew it once for $renewal_days days, if nobody waits for it: reply to this message, call the desk, or use the app.
+
+Please bring it back in time. A tool that comes back late costs $fee_per_day per day.
+
+See you at the desk,
+the volunteers of the $library
