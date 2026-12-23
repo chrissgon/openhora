@@ -235,6 +235,9 @@ def build(project_name: str, item: dict, caps: dict, policy, notices: str = "tex
     groups = private_groups(policy, sender, operations)
     owner = bool(sender) and item.get("reader_sent_file") is True      # the sender who sent the held file a save card writes (W4a) sees its name there and approves it
     unreadable = kind == "effect" and not private and item.get("effect_word") in operations.ACCOUNT_APPROVAL_WORDS and not phrases.card_valid((item.get("payload") or {}).get("card"))
+    stored = (item.get("payload") or {}).get("card") if kind == "effect" else None
+    if phrases.card_valid(stored) and effect_card_text(item, None, True) is None and len(phrases.card_without_private(stored, owner, groups)) < len(stored):
+        unreadable = True      # the stored body is not the card's lines in today's words (a card open across an update), so no line can be cut out of it: hidden whole (fail closed)
     shown_body = phrases.text("CARD_HIDDEN_NOTE_WHOLE", cfg) if unreadable else (effect_card_text(item, cfg, groups, owner, False) if kind == "effect" else None)      # an effect that carries its card as lines (FND), said line by line in the language; the line that tells how to approve is a command, which a phone is never given (limit L62)
     if shown_body is None and router_asks(item):
         shown_body = phrases.asked_view(item.get("body"), cfg)      # the router's question reaches a phone as the question and its framing, not as the template around it; the hash is made of the stored body
