@@ -25,6 +25,7 @@ from test_service import api, call, world  # noqa: F401  (the service over a sta
 
 PT = {"language": "pt-BR"}
 
+cli = st.load("cli")
 lab = st.load("lab")
 language = st.load("language")
 ops = st.load("ops")
@@ -165,6 +166,27 @@ def test_a_bad_language_is_refused_before_anything_is_recorded(chat_tree):
     assert rows(chat_tree) == [], "no request was recorded"
 
 
+# --- the reads: `status` and `task` say the language of a request as they say its model (L4) ------------------------------------------------
+
+
+def test_status_and_task_say_the_language_the_person_chose_and_null_when_none_was(chat_tree, capsys):
+    """Read as the terminal prints it. The project's own key is not the request's choice, so it is not shown as one."""
+    path = str(chat_tree["project"])
+    configure(chat_tree, language="pt-BR")
+
+    def terminal(*argv):
+        assert cli.main([argv[0], "--project", path, *argv[1:]]) == 0
+        return json.loads(capsys.readouterr().out)
+
+    asked = terminal("request", "--text", REQUEST, "--language", "en", "--model", "auto")["request"]
+    plain = terminal("request", "--text", REQUEST)["request"]
+    shown = {r["id"]: (r["model"], r["language"]) for r in terminal("status")["requests"]}
+    assert shown == {asked: ("auto", "en"), plain: (None, None)}
+    for request, said in shown.items():
+        row = terminal("task", "--task", str(request))["task"]
+        assert (row["model"], row["language"]) == said
+
+
 # --- end to end from the terminal: request --language -> row -> plan -> approval -> task row -> the run's prompt --------------------------
 
 
@@ -253,6 +275,7 @@ def test_a_proposal_from_the_router_is_on_the_card_in_the_task_rows_after_approv
     request = next(r for r in rows(chat_tree) if r["id"] == out["request_id"])
     assert request["language"] is None, "a proposal is not the person's recorded choice: it is on the plan, which they approve by its hash"
     ops.approve(path, out["pending_id"], sha256=item["payload"]["plan_sha256"])
+    assert [r["language"] for r in ops.status(path)["requests"] if r["id"] == out["request_id"]] == [None], "`status` does not show it as one, also when the task rows hold it"
     ops.run_next(path)
     assert seen[-1].count(REQUESTED_EN) == 1
 
