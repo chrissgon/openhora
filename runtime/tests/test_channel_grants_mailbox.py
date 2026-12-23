@@ -93,7 +93,7 @@ def test_a_messaging_sender_prepares_a_card_only_with_the_group_and_may_name_a_m
     assert [w["group"] for w in accepted["widened"]] == ["mail-organize"] and "mailbox" in accepted["widened"][0]["means"]
     with pytest.raises(ops.OpsError) as unreadable:
         prepare(desk)
-    assert "this channel may not read it" in str(unreadable.value) and "ask-mail" in str(unreadable.value) and rows(desk) == ([], []) and desk["google"].requests == []
+    assert "You do not have permission to use" in str(unreadable.value) and "it is a message of your mailbox" in str(unreadable.value) and rows(desk) == ([], []) and desk["google"].requests == []
     accept(desk["path"], {"messaging": ["read", "mail-organize", "ask-mail"]})
     started = prepare(desk)
     assert started["word"] == "mailbox" and started["on_cards"] is True

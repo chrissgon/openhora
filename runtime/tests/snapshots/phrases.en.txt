@@ -22,7 +22,7 @@ ACCT_MAIL_NO_SENDER: That message has no single sender address, so a reply canno
 ACCT_MAIL_OTHER_ACCOUNT: R-17 is a message of another account than ana@mail.example: a reply is sent from the account that received the message.
 ACCT_MAIL_REF_INTEGRITY: The snapshot of R-17 does not match its record, or its index does not match its text: refresh it, then ask again.
 ACCT_MAIL_REF_MALFORMED: R-17 is not a reference to a message: write <source id>#<number>, for example inbox#3.
-ACCT_MAIL_REF_NOT_READABLE: R-17 is a snapshot of your mailbox, and this channel may not read it: ask in the terminal or on the page, or have the project's configuration give the sender the group ask-mail.
+ACCT_MAIL_REF_NOT_READABLE: You do not have permission to use R-17 here: it is a message of your mailbox. Ask on the platform's page.
 ACCT_MAIL_REF_NOT_SNAPSHOT: R-17 is not a mail source: only a mail snapshot has numbered messages.
 ACCT_MAIL_REF_NO_INDEX: The newest snapshot of R-17 was made before messages could be referred to: refresh it first.
 ACCT_MAIL_REF_NO_SOURCE: There is no mail source for R-17: a reference names a registered mail source.
@@ -41,7 +41,7 @@ ACCT_MBOX_OTHER_ACCOUNT: R-17 is a message of another account than the ana@mail.
 ACCT_MBOX_REF_EVENT: R-17 names an event, not a message.
 ACCT_MBOX_REF_INTEGRITY: The snapshot of notes.example cannot be trusted to name a message (its files were changed outside the runtime, or do not match its text): refresh notes.example first.
 ACCT_MBOX_REF_MALFORMED: R-17 is not a reference to a message: write <source id>#<number>, for example inbox#3.
-ACCT_MBOX_REF_NOT_READABLE: R-17 points into a snapshot of your mailbox, and this channel may not read it: ask in the terminal or on the page, or have the project's configuration give the sender the group ask-mail.
+ACCT_MBOX_REF_NOT_READABLE: You do not have permission to use R-17 here: it is a message of your mailbox. Ask on the platform's page.
 ACCT_MBOX_REF_NOT_SNAPSHOT: notes.example is not a mail source.
 ACCT_MBOX_REF_NO_INDEX: The newest snapshot of notes.example was made before messages could be named: refresh notes.example first.
 ACCT_MBOX_REF_NO_SOURCE: There is no source notes.example: a message is named by a registered mail source and a number.
@@ -51,12 +51,12 @@ ACCT_MBOX_REF_STALE: The newest snapshot of notes.example is too old to name a m
 ACCT_MBOX_REF_WRONG_KIND: R-17 does not name a message of your mailbox: a message is named <source id>#<number> of a mail source.
 ACCT_MBOX_REF_ZERO: The numbers of a snapshot start at 1: R-17 names no message.
 ACCT_MBOX_TOO_MANY: One card changes at most 10 messages; 3 were named.
-ACCT_NOT_CONFIGURED: The account ana@mail.example is not set up for this project: the key accounts of runtime.json lists it, with its address and what it may write to.
+ACCT_NOT_CONFIGURED: The account ana@mail.example is not set up in this project yet, so nothing was done. It is added in the project's settings, with what the platform may change in it.
 ACCT_REF_CREATED_UNKNOWN: That card did not create an event, or its result is not recorded.
 ACCT_REF_INTEGRITY: The newest snapshot of notes.example does not match its record, or names a calendar its source does not: refresh notes.example first.
 ACCT_REF_MALFORMED: That is not a reference to an item: write <source id>#<number>, for example inbox#3, or created:<card number> for an event you created.
 ACCT_REF_NOT_AN_EVENT: That reference does not name an event of your Google or Microsoft account.
-ACCT_REF_NOT_READABLE: notes.example is a snapshot of your mailbox or calendar, and this channel may not read it: ask in the terminal or on the page, or have the project's configuration give the sender the group ask-mail.
+ACCT_REF_NOT_READABLE: You do not have permission to use notes.example here: it holds your e-mail or calendar. Ask on the platform's page.
 ACCT_REF_NOT_SNAPSHOT: notes.example is not a mail or calendar source: only those have numbered items.
 ACCT_REF_NO_INDEX: The newest snapshot of notes.example was made before items could be referred to: refresh notes.example first.
 ACCT_REF_NO_SOURCE: There is no source notes.example: references name a registered mail or calendar source.
@@ -89,9 +89,9 @@ ASK_AGAIN: Reminder: the numbers below were asked for yesterday and no answer ca
 ASK_CANCELLED: The question was cancelled. Nothing was answered.
 ASK_CLOSED: This question is closed and no numbers were recorded this week.
 ASK_FAILED: The answer run failed (plan): the file is too large. Nothing was answered.
-ASK_HINT: To answer from your sources, send /ask <question>.
+ASK_HINT: To answer from your sources, send "/ask" and your question.
 ASK_INTRO: Please send the numbers of social-x for the past 7 days.
-ASK_NEXT: Answer with a plain line, or start again with /new <text>
+ASK_NEXT: Answer in a plain message, or start again with "/new" and your text
 ASK_NEXT_PHONE: Answer in a plain message.
 ASK_NOTICE: no numbers this week
 ASK_NO_ENV: The part of the platform that reads your sources is off, so I did not read anything. Whoever looks after the platform can turn it on. Then ask again.
@@ -106,7 +106,7 @@ ASK_STALE: This question is closed: no answer came in time. Answer the newer que
 ASK_TITLE: This week's numbers
 ASK_TOO_LARGE: The text of these sources is too large for one question (at most 64 KiB in all): Ana Lima. Name fewer or smaller ones.
 ASK_TYPE: Type the numbers, or send them as a CSV file or a spreadsheet.
-ASK_UNDATED: 3 post(s) in the publisher's record have no date and are not listed.
+ASK_UNDATED: 3 post(s) in the platform's record have no date and are not listed.
 ATTACH_ASK: File from you on social-x: Ana Lima (3.5 KiB, plan).\nAdd it to Acme Launch as the source `42`?
 ATTACH_ASK_VERSION: File from you on social-x: Ana Lima (3.5 KiB, plan).\nAdd it to Acme Launch as version 3 of the source `42`?
 ATTACH_COUNT: A file from you waits for your answer.
@@ -141,7 +141,7 @@ ATT_OFF: Files are not taken from this app for this project. Add it on the platf
 ATT_OVER_MESSAGE: At most 3 files are taken from one message; the rest were not.
 ATT_REASON_CHANGED: it changed while it waited
 ATT_REASON_CONVERT: it could not be read as a document
-ATT_REASON_CREDENTIAL: it holds what looks like a credential
+ATT_REASON_CREDENTIAL: it holds what looks like a password or a key
 ATT_REASON_MACRO: it holds macros, which are never converted
 ATT_REASON_MISMATCH: its bytes are not what it says
 ATT_REASON_SIZE: its text is too large for one source
@@ -428,7 +428,7 @@ EV_POS_CHANGE_HOW: Say the number from the list and the new time, for example: m
 EV_STORE_LOCKED: I could not read Ana Lima just now, so I do not know whether the event is there. Try again in a few minutes. If it goes on, check that the access to your accounts is unlocked.
 FAIL_EVENT_GONE: That event is no longer on the calendar (it was removed, or it is on another calendar), so nothing was done.
 FAIL_FILE: I could not open that file in your Example Calendar. Check that it still exists and that you may write to it.
-FAIL_FOLDER: I could not open the folder "Inbox" in your Example Calendar. Check that it exists and that its name in the configuration is right.
+FAIL_FOLDER: I could not open the folder "Inbox" in your Example Calendar. Check that it exists and that its name is right in the project's settings.
 FAIL_FOLDER_HINT: On an account set to another language, the default folder usually has that language's name (for example Documents).
 FAIL_GONE: That item is no longer there, so nothing was done.
 FAIL_LOOK_ANY: the service
@@ -529,7 +529,7 @@ HANDOVER_RECORDED_KEPT: Recorded: ana@mail.example. Its calendar slot stays pend
 HANDOVER_RECORDED_NO_ROW: Recorded: ana@mail.example. The calendar has no slot for this post.
 HANDOVER_REFUSED_HOST: That address is not on the platform's own site: open the post in the app and copy its link.
 HANDOVER_REFUSED_NOT_AN_ADDRESS: That is not one address: send only the post's address, as the app's Copy link gives it.
-HANDOVER_REFUSED_NO_FORM: The platform's data file has no form for a post's address, so no address can be recorded.
+HANDOVER_REFUSED_NO_FORM: I do not know what a post's address looks like on this network yet, so I could not record it.
 HANDOVER_REFUSED_PATH: That address is not a post's address: open the post itself and copy its link.
 HANDOVER_REFUSED_SCHEME: The address must be a secure web address (https).
 HANDOVER_REMIND: No address yet for the post of Wed 21/10/2026 13:00 America/Sao_Paulo on Room 4. If it is published, reply to its hand-over with the post's address.
@@ -544,7 +544,7 @@ HANDOVER_WHY_CHANGED: it changed after it was attached
 HANDOVER_WHY_MISSING: it is missing from the project
 HANDOVER_WHY_NOT_ATTACHED: this week's image step did not attach it
 HANDOVER_WHY_OTHER_IMAGE: the post names another image than the one attached
-HAND_CHANGED: The newest version of a source for this question is a file you changed by hand: it is read only by a question asked in the terminal. Ask there, or import a new file for the source. Nothing was run.
+HAND_CHANGED: I did not answer: the newest version of a source for this question is a file changed by hand, and I do not read it on my own. Import a new file for that source on the platform's page, then ask again.
 HEADER: Acme Launch · plan #42
 HEADER_FILE: Acme Launch · file #42
 HELP: Commands:\n\nRequests\n/pending — what waits for you\n/approve <id> — approve what the last card of <id> showed\n/reject <id> [note] — reject it, or dismiss a question\n/release <id> — release a delivery\n/answer <id> <text> — answer a question\n/ask <question> — answer a question from the project's sources\n\nFiles\n/add <n> — add a file you sent as a source\n/discard <n> — delete a file you sent\n\nReminders\n/remind <time> <text> — a reminder sent back to you once (15:00, 2026-10-20 09:30 or in 2h)\n/reminders — the reminders that wait\n/forget <n> — cancel a reminder\n\nProject\n/project [name] — choose the project your lines go to\n/help — this list\n\nEvery command above can also be asked for in your own words. Which of these are active depends on your permissions.
@@ -553,8 +553,8 @@ INSTRUCTION_LINE: [42] "the review is on Friday" (not followed)
 INSTRUCTION_LINE_ONE: "the review is on Friday" (not followed)
 INSTRUCTION_UNVERIFIED: An instruction found in a source was left out: its quoted passage is not in that source.
 INSTR_PROPOSAL_ASK: Add this line to the project's instructions?
-INSTR_WHERE_ELSEWHERE: accept it on the page (Building > Instructions) or in the terminal
-INSTR_WHERE_SAYS: or on the page: Building > Instructions
+INSTR_WHERE_ELSEWHERE: accept it on the platform's page, under Instructions
+INSTR_WHERE_SAYS: or on the platform's page, under Instructions
 IX_ANSWER_ON_QUESTION: A question is answered by replying to it: write your answer.
 IX_ASK_AGAIN: I was not sure what you meant, so I did nothing. Can you say it another way?
 IX_ASK_FAR: That is more than a year away. Say a nearer day.
@@ -637,6 +637,7 @@ MR_FOUND_ONE: I found 1 e-mail that fits:\n8
 MR_HEAD: Inbox · one line of text
 MR_NONE: I found no e-mail with those words in the newest snapshot of your mailboxes.
 MR_NO_TEXT: (no text)
+MR_OR: or
 MR_PAST_END: Inbox has 3 e-mails in its newest snapshot, so there is no e-mail 3 there.
 MR_PICK: Say “read 3 from Inbox”, with the number and the mailbox of the one you want.
 MR_ROW: 3. Inbox · one line of text
@@ -647,7 +648,7 @@ MR_WHICH_BOX: 3 of your mailboxes have an e-mail 3: one, two, three.
 MR_WHICH_PAGE: Some of these mailboxes belong to the same account, so I cannot tell them apart by words here: choose it on the platform's page
 MR_WHICH_SAY_ONE: Say “read 3 from Inbox” to read the one in Inbox.
 MR_WHICH_SAY_TWO: Say “read 3 from Inbox” or “from Archive”.
-MR_WHICH_TYPED: Name the one you mean with --message R-17, R-18.
+MR_WHICH_TYPED: Say which one you mean: R-17, R-18.
 NAMES_MORE:  and 3 more
 NAT_ASK_ID: Which number? Say it again with the number in the line.
 NAT_ASK_REMIND_HINT: That looks like a reminder: write it in words, for example 'remind me Friday at 5 pm to pick up the parcel at the front desk'.
@@ -662,9 +663,9 @@ NAT_NOT_BELIEVED: I could not match that to what you wrote, so nothing was done.
 NAT_NO_DECISION: There is no open decision #42.
 NAT_NO_SOURCE: No source of this project matches that. Searching your accounts is planned, not built yet.
 NAT_NO_SOURCES: No sources yet.
-NAT_PLACE_BOTH: in the terminal or on the page
-NAT_PLACE_PAGE: on the page
-NAT_PLACE_TERMINAL: in the terminal
+NAT_PLACE_BOTH: on the platform's page
+NAT_PLACE_PAGE: on the platform's page
+NAT_PLACE_TERMINAL: in the project's settings
 NAT_PRIVATE_LINE: (a reminder)
 NAT_PRIVATE_REPLY: (reminder)
 NAT_READ_REPLY: (shown where it was asked)
@@ -678,8 +679,8 @@ NOT_ANSWERABLE: Pending decision 12 is a plan: it is approved or rejected, not a
 NOT_APPROVABLE: Pending decision 12 is a plan: approve takes a plan or an acceptance.
 NOT_BUILT: I cannot answer from the sources yet: that part of the platform is not ready.
 NOT_FOUND: Not found in the sources read: notes.example, plan.example.
-NOT_NAMED_NEXT: Cancel it with /cancel move the review, name a flow in the terminal with: primary, or start again with /new <text>
-NOT_NAMED_NEXT_PHONE: Cancel it with /cancel move the review, name a flow on the platform's page, or start again with /new <text>
+NOT_NAMED_NEXT: Cancel it with "/cancel move the review", choose a flow on the platform's page or with: primary, or start again with "/new" and your text
+NOT_NAMED_NEXT_PHONE: Cancel it with "/cancel move the review", choose a flow on the platform's page, or start again with "/new" and your text
 NOT_OFFERED: That card did not offer an approval. Send /pending for the current one.
 NOT_OPEN: Pending decision 12 is pending, not open.
 NOT_OPEN_DONE: Request #12 was already pending.
@@ -763,10 +764,10 @@ NW_ITEMS_ADD_MAIL: Your mailbox is not in this project yet, so there is nothing 
 NW_ITEMS_ADD_MAIL_ACCOUNT: Your Example Calendar mailbox is not in this project yet, so there is nothing to show. It is added only once, in the project's settings.
 NW_ITEMS_ALLDAY: all day
 NW_ITEMS_ALLDAY_UNTIL: all day until 21/10/2026
-NW_ITEMS_CMD_CAL: Your calendar has not been added to this project yet. Add it once, in the terminal, then ask again:\n/pending, /help
-NW_ITEMS_CMD_CAL_ACCOUNT: Your Example Calendar calendar has not been added to this project yet. Add it once, in the terminal, then ask again:\n/pending, /help
-NW_ITEMS_CMD_MAIL: Your mailbox has not been added to this project yet. Add it once, in the terminal, then ask again:\n/pending, /help
-NW_ITEMS_CMD_MAIL_ACCOUNT: Your Example Calendar mailbox has not been added to this project yet. Add it once, in the terminal, then ask again:\n/pending, /help
+NW_ITEMS_CMD_CAL: Your calendar is not in this project yet. It is added only once. Use this, then ask again:\n/pending, /help
+NW_ITEMS_CMD_CAL_ACCOUNT: Your Example Calendar calendar is not in this project yet. It is added only once. Use this, then ask again:\n/pending, /help
+NW_ITEMS_CMD_MAIL: Your mailbox is not in this project yet. It is added only once. Use this, then ask again:\n/pending, /help
+NW_ITEMS_CMD_MAIL_ACCOUNT: Your Example Calendar mailbox is not in this project yet. It is added only once. Use this, then ask again:\n/pending, /help
 NW_ITEMS_CUT: ... 3 more did not fit in this message
 NW_ITEMS_EMPTY_CAL: No event in the Ana Lima between 1 and 3 (open).
 NW_ITEMS_EMPTY_CAL_AT: No event in the Ana Lima Wed 21/10/2026 13:00 (open).
@@ -835,14 +836,14 @@ NW_MAIL_ASK_TO_UNNAMED: What is the e-mail address of the recipient?
 NW_MAIL_BY_DATE: I cannot pick e-mails by date yet: say their numbers (ask for your e-mails to see the list).
 NW_MAIL_LIST_CHANGED: Your mailbox changed since I listed those messages, so I did nothing. Ask again and I will list them again.
 NW_MAIL_NONE: No message of the newest snapshot of notes.example has all of these words: move, review.
-NW_MAIL_NO_FOLDERS: No mail folders are set up for the ana@mail.example account, so nothing can be moved: the key accounts of runtime.json lists them.
+NW_MAIL_NO_FOLDERS: I cannot move e-mails of the ana@mail.example account yet: no folder is set up for that. The folders are listed in the project's settings.
 NW_MAIL_NO_FORWARD: I cannot forward an e-mail yet, and 'Ana Lima' is not one of your mail folders (Ana Lima, Bruno Reis). A move goes to one of them.
-NW_MAIL_NO_SOURCE: No mail source of your mailbox is registered for this: add one with source-mail first, then ask again.
+NW_MAIL_NO_SOURCE: Your mailbox is not in this project yet, so I cannot find the message. It is added in the project's settings; then ask again.
 NW_MAIL_REFRESH_FAILED: I couldn't refresh notes.example just now, so I did nothing. Try again in a little while; if it keeps failing, look on the platform's page.
 NW_MAIL_STATE_READ: read
 NW_MAIL_STATE_UNREAD: unread
 NW_MAIL_TOO_MANY: One card takes at most 10 messages: name fewer.
-NW_NO_ACCOUNT: None of your accounts is set up for this: the key accounts of runtime.json lists them, with what each may write to.
+NW_NO_ACCOUNT: None of your accounts is set up for this yet, so nothing was done. They are added in the project's settings, with what the platform may change in each.
 NW_NO_CALENDAR_SOURCE: No calendar of yours is a source of this project, so I cannot tell which event you mean.
 NW_NO_CARDS: You do not receive cards here: ask on the platform's page.
 NW_NO_HELD: I have no file of yours waiting. Send the file and say where to save it.
@@ -851,7 +852,7 @@ NW_PICK_ON_CARD: Choose where to save it on the file's card:
 NW_PRIVATE_LINE: (a request to your accounts)
 NW_PRIVATE_REPLY: (request to your accounts)
 NW_RECURRING_EVENT: An event that repeats is not available yet. For a single event, tell me the day and the time.
-NW_REF_NOT_READABLE: Messages and events are numbered in a snapshot of your mailbox or calendar, and this channel may not read it: ask on the platform's page, or have the project's configuration give you the group ask-mail.
+NW_REF_NOT_READABLE: You do not have permission to use your e-mails and events here. Ask on the platform's page.
 NW_WHICH_FILE: Which file? Choose on its card:
 OUT_ACCT_GOOGLE: Google
 OUT_ACCT_MICROSOFT: Microsoft
@@ -971,25 +972,25 @@ PQ_NAME_FLOW_SEND_EMAIL: the e-mail flow
 PQ_NAME_FLOW_SHORT_VIDEO: the short-video flow
 PQ_NAME_FLOW_WEBSITE: the website flow
 PQ_NAME_MKT_PUBLISH: the publishing step
-PROFILE_PROPOSED: A change to the profile of planner is proposed. Read it, then accept it on the page or with this command:
+PROFILE_PROPOSED: There is a proposed change to the profile of planner. Read it and accept it on the platform's page, or with this command:
 PROFILE_TEMPLATE: # Ana Lima\n\n## Role\nOne sentence: what this agent does for the project.\n\n## How it speaks\nThe tone, the length of its replies, the words it prefers.\n\n## Never\nWhat it must never do or say.\n\n## Appearance\nHow the office draws it.\n
 PROJECT_NONE: No such project. Projects: Acme Launch, Beta Site.
 PROJECT_NOW: Your lines go to Ana Lima. Projects: Acme Launch, Beta Site.
 PROJECT_SET: Your lines now go to Ana Lima.
 PROPOSES: The planning agent proposes: 
-PUB_NEXT_ACCOUNT_CHANGED: Next: the publisher's account is not the one you approved the post for, so nothing was published. Check which account the publisher is signed in to, then start the task again.
-PUB_NEXT_ALREADY_PUBLISHED: Next: nothing. The publisher's ledger holds this key as published already, by this job or by the publishing skill.
-PUB_NEXT_NOT_CONFIGURED: Next: set up the publisher for the platform, or renew its token (the provider's auth.py, run by you), then start the task again.
-PUB_NEXT_OUTCOME_UNKNOWN: Next: look at the profile for the post, then settle the key with the publisher's resolve verb: give it the post's id if the post is there, or say it was not published. Then start the task again.
-PUB_NEXT_PROVIDER_FAILED: Next: the platform or the publisher refused the post and no key is recorded as published. Read the reason in the scheduler's job folder, fix it, then start the task again.
-PUB_NEXT_SNAPSHOT_CHANGED: Next: the post or its image is not what you approved, so nothing was published. Look at the files in the project, then start the task again to be asked about the post as it is now.
-PUB_NEXT_TOO_EARLY: Next: the job fired before its slot and published nothing. Start the task again.
+PUB_NEXT_ACCOUNT_CHANGED: Next: the connected account is not the one you approved the post for, so nothing was published. Check which account is connected, then start the task again.
+PUB_NEXT_ALREADY_PUBLISHED: Next: nothing. The platform's record says this post was already published.
+PUB_NEXT_NOT_CONFIGURED: Next: connect the account that publishes, or connect it again if its connection ended, in the project's settings. Then start the task again.
+PUB_NEXT_OUTCOME_UNKNOWN: Next: I do not know whether the post went out. Look for it on the profile and tell whoever looks after the platform, who records whether it is there. Then start the task again.
+PUB_NEXT_PROVIDER_FAILED: Next: the social network refused the post, and nothing is recorded as published. See the reason in the task's records, fix it, then start the task again.
+PUB_NEXT_SNAPSHOT_CHANGED: Next: the post or its image is not what you approved, so nothing was published. Look at the project's files, then start the task again: I will ask you about the post as it is now.
+PUB_NEXT_TOO_EARLY: Next: the publishing started before its time and published nothing. Start the task again.
 PUB_NOTICE_FAILED: Not published: <post_key> (<code>). Nothing more is published for it until you act.
 PUB_NOTICE_MISSED: Not published: <post_key> was due at <slot> and could not be published within 15 minutes of it (missed). Nothing was published. Publish now, or at the next free slot of the week?
 PUB_NOTICE_PUBLISHED: Published: <post_key>. The post is at https://page.example/p/1
 PUB_NOTICE_PUBLISHED_COMMENT_FAILED: Published: <post_key>. The post is at https://page.example/p/1\nIts first comment was not posted. Nothing more is published for it until you act.
-PUB_NOTICE_PUBLISHED_NO_URL: Published: <post_key>. The publisher's address for it is not in the form of the platform's post addresses, so it is not shown: look for the post on the profile.
-PUB_NOTICE_PUBLISHED_NO_URL_COMMENT_FAILED: Published: <post_key>. The publisher's address for it is not in the form of the platform's post addresses, so it is not shown: look for the post on the profile.\nIts first comment was not posted. Nothing more is published for it until you act.
+PUB_NOTICE_PUBLISHED_NO_URL: Published: <post_key>. I could not confirm the post's address, so I do not show it: look for the post on the profile.
+PUB_NOTICE_PUBLISHED_NO_URL_COMMENT_FAILED: Published: <post_key>. I could not confirm the post's address, so I do not show it: look for the post on the profile.\nIts first comment was not posted. Nothing more is published for it until you act.
 QUESTION_CARD_APPROVE: This is what approving does, as the card says:\n<lines>\nRejecting it does nothing. Nothing was changed; the card is below.
 QUESTION_CARD_NONE: The card does not say that. Nothing was changed; the card is below.
 QUESTION_CARD_SAYS: The card says:\n<lines>\nNothing was changed; the card is below.
@@ -1043,7 +1044,7 @@ RM_BEING_SENT: Reminder 3 is being sent now.
 RM_CHAT_FULL: There are already 3 reminders waiting for this chat. Forget one first.
 RM_COUNT_LATE:  It was due at Wed 21/10/2026 13:00.
 RM_COUNT_LINE: A reminder is due (#42).
-RM_CREDENTIAL: That text looks like a credential (work, home); a reminder is a message sent to your phone, so it is not stored.
+RM_CREDENTIAL: That text looks like a password or a key (work, home). A reminder is a message sent to your phone, so I did not keep it.
 RM_DAY_FULL: 3 reminders were already made for this chat today. Try again tomorrow.
 RM_FORGET_WORDS_NONE: I did not find a waiting reminder of yours with those words. Ask me to list your reminders to see them.
 RM_FORGET_WORDS_WHICH: More than one waiting reminder of yours matches. Which one should I cancel? Say its number, for example “cancel reminder 3”.
@@ -1051,7 +1052,7 @@ RM_FORGOT: Forgot reminder #42.
 RM_NONE_WAIT: no reminders wait.
 RM_NOTHING_TO_RESTORE: There is no reminder of yours cancelled in the last 10 minutes to bring back.
 RM_NOT_A_TIME: plan is not a time of day (00:00 to 23:59).
-RM_NOT_LISTED: You are not a listed sender of this project.
+RM_NOT_LISTED: You are not on this project's list of people yet.
 RM_NOT_SENT_HEAD: Not sent lately:
 RM_NOT_WAITING: Reminder 3 is pending, not waiting.
 RM_NO_SUCH: No reminder 3 waits for you.
@@ -1067,19 +1068,19 @@ RM_TEXT_LINE: Reminder: see you soon
 RM_TOO_FAR: A reminder is at most 366 days ahead.
 RM_TOO_LONG: A reminder is at most 10 characters; yours has 3.
 RM_TOO_SOON: A reminder is at least one minute ahead. Now it is Wed 21/10/2026 12:00.
-RM_USAGE: Usage: /remind HH:MM <text>, /remind YYYY-MM-DD HH:MM <text> or /remind in <n>m|h|d <text> (24-hour clock, two digits).
+RM_USAGE: Write it like this: /remind HH:MM <text>, /remind YYYY-MM-DD HH:MM <text> or /remind in <n>m|h|d <text> (24-hour clock, two digits).
 RM_WAITING_HEAD: reminders that wait (America/Sao_Paulo)
 RM_WHY_LATE: missed, it was more than 6 hours past its time when the bridge looked
 RM_WHY_NOT_PERMITTED: not sent, reminders are off for you now
 RM_WHY_OTHER: not sent
-RM_WHY_SENDER_REMOVED: not sent, you are no longer a listed sender
+RM_WHY_SENDER_REMOVED: not sent: you are no longer on this project's list of people
 ROUTER_ASKS_FRAME: Questions:
 ROUTER_FAILED: The router could not run: the connection closed
 ROUTER_QUOTED_NOTE: The request quoted instructions from external content; they were not followed. See them on the page.
 RS_ASK_AGAIN: I could not tell what to look up. Can you write the question with more detail (a place, a date, a name)?
 RS_BUSY: I am already searching another question; try again in a moment.
 RS_CANCELLED: I stopped the search, as you asked. Nothing was answered.
-RS_CAP: The search reached its cost limit and was stopped. Try again, or raise research.max_cost_usd in the project's runtime.json and accept the configuration again.
+RS_CAP: The search reached its cost limit and stopped. Try again with a smaller question, or raise the limit in the project's settings.
 RS_ESTIMATE: estimate
 RS_FAILED: I could not do the search right now. Try again in a few minutes.
 RS_LIMIT: I already did 3 searches today, which is the limit for a day.
@@ -1108,7 +1109,7 @@ RV_RECIPIENTS: I can change who receives this e-mail only when this card has one
 RV_REPLACED: That card was replaced by a newer one. Change the newer card, or ask again.
 SEND_LINE: Send one line of text
 SKIPPED: Not read, too large for one question: Ana Lima.
-SNAPSHOT_HERE: A mailbox or a calendar is read only by a question asked in the terminal or on the page: ask there. Nothing was run.
+SNAPSHOT_HERE: Questions about your e-mail and calendar are not answered here. Ask on the platform's page. Nothing was done.
 SOURCE_REFUSED: A source could not be handed over: it is the only free slot Nothing was run.
 SRC_BOX_IMPORTANT: important
 SRC_BOX_INBOX: inbox
@@ -1170,7 +1171,7 @@ TODO_ITEM: 3. Quarterly review
 TODO_MORE: There are more open tasks than the ones shown.
 TODO_NONE: I found no open task like that.
 TODO_NOT_CONNECTED: I cannot read Example Calendar: your account is not connected for tasks. Connect it again in the project's settings.
-TODO_NO_LISTS: No task list is set up yet. Name one in the project's configuration, under the account's task lists.
+TODO_NO_LISTS: No task list is set up yet. Choose one in the project's settings.
 TODO_NO_LIST_SHOWN: I have no list of tasks to point to. Ask for your tasks first, then say the number.
 TODO_SEVERAL: Which task? 3 open tasks fit:
 TODO_UNAVAILABLE: I could not read your tasks from Example Calendar right now. Try again in a moment.
@@ -1234,13 +1235,13 @@ UNPROVEN: Take care: eng-implement has not passed its tests on the model model-x
 UNREAD_MANY: 3 messages sent to this channel could not be read and were set aside: nothing was done with them. If one was yours, send it again.
 UNREAD_ONE: A message sent to this channel could not be read and was set aside: nothing was done with it. If it was yours, send it again.
 UNVERIFIED: No quote of this answer could be checked against the sources; check it yourself.
-USAGE_ADD: Usage: /add <n>
-USAGE_ANSWER: Usage: /answer <id> <text>
-USAGE_APPROVE: Usage: /approve <id>
-USAGE_DISCARD: Usage: /discard <n>
-USAGE_FORGET: Usage: /forget <n>
-USAGE_REJECT: Usage: /reject <id> [note]
-USAGE_RELEASE: Usage: /release <id>
+USAGE_ADD: Write it like this: /add <number>
+USAGE_ANSWER: Write it like this: /answer <number> <text>
+USAGE_APPROVE: Write it like this: /approve <number>
+USAGE_DISCARD: Write it like this: /discard <number>
+USAGE_FORGET: Write it like this: /forget <number>
+USAGE_REJECT: Write it like this: /reject <number> [reason]
+USAGE_RELEASE: Write it like this: /release <number>
 VID_AMBIGUOUS: "<wrong>" is in the captions more than once. Add a word before or after it.
 VID_AUDIO_FETCHED: The listen copy of <candidate> is ready. Listen to it, then keep it to put it in the audio library.
 VID_AUDIO_FETCH_PREVIEW: Candidate <candidate> will be downloaded from notes.example, at most <mib> MiB, and made a listen copy. Nothing is kept in the audio library until you keep it.
@@ -1251,7 +1252,7 @@ VID_AUDIO_LINE_SFX: Sound effect: 42, notes.example, licence: <licence>, sha256 
 VID_AUDIO_NOT_APPROVED: Approve the sounds, or clear them, before you continue.
 VID_AUDIO_STARTER_ALL_HELD: Every starter sound is already in the audio library.
 VID_AUDIO_STARTER_DONE: <kept> of 4 starter sounds were added to the audio library.
-VID_AUDIO_STARTER_HINT: The starter set of sounds is not in the audio library yet: run this to fetch it: /pending
+VID_AUDIO_STARTER_HINT: The library has no starter sounds yet. Whoever looks after the platform can download them.
 VID_AUDIO_STARTER_NONE: There is no starter set of sounds yet.
 VID_AUDIO_STARTER_PREVIEW: 3 starter sounds will be downloaded from <sources>. They are free to use with no credit. Nothing is sent until you confirm.
 VID_CHECKLIST_ADVICE: Advice for the render: nothing here is checked or refused.
@@ -1351,7 +1352,7 @@ VID_STOCK_CLIP_SHORT: This clip is too short for a cutaway; pick one of at least
 VID_STOCK_CLIP_TRIM: A cutaway with a clip ends when its clip ends (a clip keeps at most its first 10 seconds); a longer clip is cut at the end of its words.
 VID_STOCK_CREDIT: Credit to put in the caption
 VID_STOCK_FOUND: <found> candidates for <slots> slots; pick one per slot, then fetch the picks.
-VID_STOCK_NOT_ACCEPTED: Stock media is not accepted for this project yet. Accept docs/workbench/runtime.json in the terminal with accept-config --widen.
+VID_STOCK_NOT_ACCEPTED: This project may not search for pictures and sounds yet. First you must accept it in the project's settings.
 VID_STOCK_NOT_APPROVED: Approve the media set, or clear the picks, before you continue.
 VID_STOCK_NO_PICTURE: No picture for <slots>: these slots stay empty in the video. To fill one, give it new words and search again, or choose another option in the caption review.
 VID_STOCK_PREVIEW: These words will be sent to <sources>: move, review.
@@ -1381,15 +1382,15 @@ WEEK_SUMMARY_APPROVE: Each post is approved on its own card, before its slot. No
 WEEK_SUMMARY_ATTACH_REFUSED: The image of <post> was not attached: <limit> is <found>, allowed <allowed>.
 WEEK_SUMMARY_EARLIER_MISSED: Wed 21/10/2026 13:00 America/Sao_Paulo (<post>): its hand-over was not sent (this computer was off or asleep).
 WEEK_SUMMARY_EARLIER_UNMARKED: Wed 21/10/2026 13:00 America/Sao_Paulo (<post>): handed over, and no address came back. If it was published, reply to its hand-over with the address.
-WEEK_SUMMARY_HANDOVER_NOBODY: No chat may receive the hand-overs: a listed sender needs approve-effect-publish.
+WEEK_SUMMARY_HANDOVER_NOBODY: Nobody may receive the posts to publish by hand yet: someone needs the permission to approve posts. It is given in the project's settings.
 WEEK_SUMMARY_HEAD: The week of <week> on social-x: 3 posts.
 WEEK_SUMMARY_IMAGE_NO: no
 WEEK_SUMMARY_IMAGE_YES: yes
 WEEK_SUMMARY_MANUAL_CHOSEN: manual: chosen for social-x.
-WEEK_SUMMARY_MANUAL_NONE: manual: no publisher for social-x.
-WEEK_SUMMARY_NOT_CONFIGURED: The publisher is not set up or its token has expired. Renew it (the provider's auth.py, run by you), then start this step again.
+WEEK_SUMMARY_MANUAL_NONE: by hand: the platform cannot publish on social-x yet.
+WEEK_SUMMARY_NOT_CONFIGURED: The account that publishes is not connected, or its connection ended. Connect it in the project's settings, then start this step again.
 WEEK_SUMMARY_NO_DAY: no slot
-WEEK_SUMMARY_POST_AFTER_TOKEN: Wed 21/10/2026 13:00 America/Sao_Paulo: <first_line>. After the token's expiry: no card.
+WEEK_SUMMARY_POST_AFTER_TOKEN: Wed 21/10/2026 13:00 America/Sao_Paulo: <first_line>. The account's connection ends before this time: no card.
 WEEK_SUMMARY_POST_ALREADY_OPEN: Wed 21/10/2026 13:00 America/Sao_Paulo: <first_line>. Its card from an earlier preparation is still open: no second card.
 WEEK_SUMMARY_POST_CARD: Wed 21/10/2026 13:00 America/Sao_Paulo: <first_line> (image: <image>). Its approval card follows.
 WEEK_SUMMARY_POST_HANDOVER: Wed 21/10/2026 13:00 America/Sao_Paulo: <first_line> (image: <image>). Handed over here <lead> minutes before its slot, to post by hand.
@@ -1397,10 +1398,10 @@ WEEK_SUMMARY_POST_LATE: Wed 21/10/2026 13:00 America/Sao_Paulo: <first_line>. It
 WEEK_SUMMARY_POST_LATE_MANUAL: Wed 21/10/2026 13:00 America/Sao_Paulo: <first_line>. Its slot passed more than an hour ago: no hand-over.
 WEEK_SUMMARY_POST_LIMIT: Wed 21/10/2026 13:00 America/Sao_Paulo: <first_line>. Refused, no card: move the review to Friday has <found> characters, more than <allowed>.
 WEEK_SUMMARY_POST_MISSING: Calendar row 3: no content file yet, so no card.
-WEEK_SUMMARY_POST_NOT_CONFIGURED: Wed 21/10/2026 13:00 America/Sao_Paulo: <first_line>. No card: the publisher is not ready.
+WEEK_SUMMARY_POST_NOT_CONFIGURED: Wed 21/10/2026 13:00 America/Sao_Paulo: <first_line>. No card: the account that publishes is not connected.
 WEEK_SUMMARY_POST_NO_FILE: Ana Lima: its content file is not there yet, so no card.
 WEEK_SUMMARY_POST_REFUSED: Wed 21/10/2026 13:00 America/Sao_Paulo: <first_line>. Refused, no card: the file is too large.
-WEEK_SUMMARY_TOKEN: The publisher's token expires on 21/10/2026, before the week's last slot. Renew it (the provider's auth.py, run by you), then run the week's preparation again.
+WEEK_SUMMARY_TOKEN: The connection of the account that publishes ends on 21/10/2026, before the week's last post. Connect it again in the project's settings, then prepare the week again.
 WEEK_SUMMARY_WHAT_COMMENT: the first comment
 WEEK_SUMMARY_WHAT_POST: the post
 WHOLE: (the whole text follows as a document)

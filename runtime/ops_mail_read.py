@@ -358,7 +358,7 @@ def _tail(outcome: dict, rows: list, number, cfg: dict, channel, words: dict = N
     holds) and, for what the words cannot tell apart, the page; on the terminal and the page, the source references the typed command takes. Never a suggestion that leads back to the same question."""
     t = lambda key, **fields: phrases.text(key, cfg, **fields)  # noqa: E731
     if channel != ops_actor.MESSAGING:
-        return t("MR_WHICH_TYPED", refs=" or ".join(f"{r['source']}#{r['n']}" for r in rows))
+        return t("MR_WHICH_TYPED", refs=f" {t('MR_OR')} ".join(f"{r['source']}#{r['n']}" for r in rows))
     chosen, seen = [], set()
     for row in rows:
         if row["selectable"] and row["account"] not in seen:
@@ -411,7 +411,7 @@ def render(outcome: dict, cfg: dict, project: str = "", ctx: dict = None, channe
             pick = next((r for r in rows if r["selectable"]), None)
             tail = t((words or {}).get("MR_PICK", "MR_PICK"), n=pick["n"], box=source_names.LABEL["mail"][pick["account"]]) if pick else phrases.phone("MR_WHICH_PAGE", cfg)
         else:
-            tail = t("MR_WHICH_TYPED", refs=" or ".join(f"{r['source']}#{r['n']}" for r in rows))
+            tail = t("MR_WHICH_TYPED", refs=f" {t('MR_OR')} ".join(f"{r['source']}#{r['n']}" for r in rows))
         return head + ("\n" + tail if tail else "") + _notes(outcome, cfg)
     if status == "too-many":
         return t("MR_TOO_MANY", count=outcome["count"]) + _notes(outcome, cfg)

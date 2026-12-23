@@ -194,18 +194,18 @@ def test_preparing_the_week_sends_nothing_and_writes_one_waiting_record_per_post
 def test_the_summary_says_manual_lists_each_slot_and_the_lead_and_has_no_token_or_approval_line(manual):
     prepare(manual, {"lead_minutes": 30})
     [(chat, text, kw)] = deliver(manual).sent
-    assert "manual: no publisher for instagram." in text
+    assert "by hand: the platform cannot publish on instagram yet." in text
     assert text.count("Handed over here 30 minutes before its slot, to post by hand.") == 2
     assert "Launch day is here" in text and "Mon 09:00 UTC-03:00" in text.replace(" (image", "").replace("Mon 09:00 UTC-03:00: Launch", "Mon 09:00 UTC-03:00") or "09:00 UTC-03:00" in text
     for banned in ("approval card", "token", "Approve", "approve"):
-        assert banned not in text.replace("approve-effect-publish", ""), banned
+        assert banned not in text.replace("the permission to approve posts", ""), banned
 
 
 def test_the_summary_says_manual_chosen_for_the_argument(world, monkeypatch):  # noqa: F811
     set_clock(monkeypatch, NOW)
     prepare(world, {"manual": "yes"}, image=False, platform="linkedin")
     [(chat, text, kw)] = deliver(world).sent
-    assert "manual: chosen for linkedin." in text and "manual: no publisher" not in text
+    assert "manual: chosen for linkedin." in text and "cannot publish on" not in text
 
 
 def test_the_summary_says_when_no_chat_may_receive_the_hand_overs(manual):
@@ -215,7 +215,7 @@ def test_the_summary_says_when_no_chat_may_receive_the_hand_overs(manual):
     [record] = records(manual)
     assert record["handover_chats"] == 0
     [(chat, text, kw)] = deliver(manual).sent
-    assert "No chat may receive the hand-overs" in text
+    assert "Nobody may receive the posts to publish by hand yet" in text
 
 
 def test_the_summary_counts_the_chats_that_may_receive_the_hand_overs(manual):
@@ -228,7 +228,7 @@ def test_the_summary_counts_the_chats_that_may_receive_the_hand_overs(manual):
     [record] = records(manual)
     assert record["handover_chats"] == 2
     [(chat, text, kw)] = deliver(manual).sent
-    assert "No chat may receive" not in text
+    assert "Nobody may receive" not in text
 
 
 def test_a_slot_more_than_an_hour_past_is_late_and_gets_no_record(manual, monkeypatch):

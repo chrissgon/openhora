@@ -576,7 +576,7 @@ def test_ac_14_a_failure_is_told_with_the_key_the_closed_code_and_the_next_step_
     fire(world)
     bridge = deliver(world)
     [(chat, text, kw)] = bridge.sent
-    assert KEY in text and "not_configured" in text and "auth.py" in text and "Nothing more is published" in text
+    assert KEY in text and "not_configured" in text and "connect the account that publishes" in text and "Nothing more is published" in text
     nothing_published(world)
 
 
