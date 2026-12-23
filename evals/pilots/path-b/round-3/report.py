@@ -82,6 +82,10 @@ def keys_of(tasks: str, task: str) -> list:
         return [{"id": c["id"], "kind": c["kind"], "critical": bool(c["critical"])} for c in json.load(f)["checks"]]
 
 
+B_HELPED = ("**Read this first:** B got four corrections before stage 1 and the other arms got none of their own (RULE.md, "
+            "introduction and section 11). In the product today, B would meet these limits of the runtime.")
+
+
 # --- table 1 ---------------------------------------------------------------------------------------------------------------
 
 def _jobs(lines: list, arm: str) -> set:
@@ -336,7 +340,7 @@ def render(all_lines: list, tasks: str, stage: int, other: str = None, reviews: 
         got = decide.stage2(all_lines, [other] + (["B+"] if plus else []), reviews, stub=True)
         final, other_cost = got["final"], got.get("other_cost", [])
     out = [f"# {'STUB: ' if stub else ''}Round 3 of the path B pilot: stage {stage}", ""]
-    out += first_tables(lines, stage)
+    out += [B_HELPED, ""] + first_tables(lines, stage)
     if stage == 1:
         out += chose_by_cost(lines)
     if other_cost:

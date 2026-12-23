@@ -584,7 +584,7 @@ def test_a_step_copy_holds_docs_in_git_and_the_runtime_is_put_back(tmp_path):
     assert changeset._records is records and workcopy.entering.__module__ == "workcopy"
 
 
-@pytest.mark.parametrize("touched", ["nothing", "exclude", "gitignore"])
+@pytest.mark.parametrize("touched", ["nothing", "exclude", "gitignore", "commit", "delete"])
 def test_documents_never_enter_the_change_set_whatever_a_step_does(tmp_path, touched):
     project, copy = tmp_path / "project", tmp_path / "run" / "cwd"
     pages = [f"docs/help/p{n}.md" for n in range(105)]
@@ -604,6 +604,13 @@ def test_documents_never_enter_the_change_set_whatever_a_step_does(tmp_path, tou
         (copy / ".git" / "info" / "exclude").write_text("")
     if touched == "gitignore":
         (copy / ".gitignore").write_text("!docs/\n")
+    if touched == "commit":
+        d.git(str(copy), "add", "-A")
+        d.git(str(copy), "-c", "user.name=Test", "-c", "user.email=t@pilot.example", "commit", "-q", "-m", "a step's own")
+    deleted = []
+    if touched == "delete":
+        (copy / pages[1]).unlink()
+        deleted = [pages[1]]
     code = ["app.py", "new.py"] + ([".gitignore"] if touched == "gitignore" else [])
     checks = {"readable": lab.readable, "scan": workcopy.scan, "settings": lab.carries_settings}
     with drive.b_copies():
@@ -612,11 +619,12 @@ def test_documents_never_enter_the_change_set_whatever_a_step_does(tmp_path, tou
     assert sorted(x["path"] for x in made["files"]) == sorted(code) and not made["blocked"] and made["removed"] == []
     cfg = {key: str(tmp_path / key) for key in ("store_db", "sources_dir", "data_dir")}
     base = {pages[0]: d.file_hash(str(project / pages[0]))}
-    changes = {"created": ["docs/design.md", "new.py"], "modified": [pages[0], "app.py"], "deleted": []}
+    changes = {"created": ["docs/design.md", "new.py"], "modified": [pages[0], "app.py"], "deleted": deleted}
     returned, kept, _state = workcopy.returning(str(project), {"cwd": str(copy), "changes": changes, "staged": []}, base,
                                                 None, "a-skill", cfg=cfg, versioned=made["versioned"], tracked=["app.py"])
-    assert sorted(x["path"] for x in returned) == ["docs/design.md", pages[0]] and kept == []
+    assert sorted(x["path"] for x in returned) == ["docs/design.md", pages[0]] and [x["path"] for x in kept] == deleted
     assert (project / pages[0]).read_text() == "edited\n"
+    assert (project / pages[1]).read_text() == "as it was\n"                      # the runtime deletes nothing there
     meta = {"area": "product", "inputs": [pages[0], "docs/design.md"], "outputs": [], "updates": []}
     entered = workcopy.entering(str(project), meta, web=False, cfg=cfg, settings_names=(), prepared_dir=str(tmp_path / "p"))
     assert {"docs/design.md", pages[0]} <= {rel for _source, rel in entered["files"]}
@@ -628,12 +636,17 @@ def test_a_step_that_removes_every_rule_about_docs_does_not_stop_the_flow(pilot)
     def writes(cwd, paths, label):
         plain(cwd, paths, label)
         if label != "turn" and skill_meta.declared(os.path.join(drive.ROOT, "skills", label)).get("area") in drive.C.CODE_AREAS:
+            exclude = Path(cwd, ".git", "info", "exclude")
+            assert not exclude.exists() or "docs" not in exclude.read_text()      # no step gets the project's exclude file
             hostile.append(label)
             Path(cwd, "docs", "help", "fee.md").write_text("# Fee\n\nedited by a code step\n")
             for n in range(105):                              # more than a change set takes
                 Path(cwd, "docs", "help", f"new{n}.md").write_text("# New\n")
             Path(cwd, ".git", "info", "exclude").write_text("")
             Path(cwd, ".gitignore").write_text("!docs/\n")
+            Path(cwd, "docs", "help", "caf\u00e9.md").unlink(missing_ok=True)
+            d.git(cwd, "add", "-A")
+            d.git(cwd, "-c", "user.name=Test", "-c", "user.email=t@pilot.example", "commit", "-q", "-m", "a step's own")
 
     pilot.monkeypatch.setattr(pilot.stub, "writes", writes)
     line = pilot.arm("B")
@@ -641,6 +654,11 @@ def test_a_step_that_removes_every_rule_about_docs_does_not_stop_the_flow(pilot)
     assert hostile and line["steps"]["done"] == line["steps"]["total"] >= 1, line["steps"]
     assert "edited by a code step" in (graded / "docs" / "help" / "fee.md").read_text()
     assert (graded / "docs" / "help" / "new104.md").is_file() and (graded / "app" / "fee.py").is_file()
+    assert (graded / "docs" / "help" / "caf\u00e9.md").is_file()
+    project = str(graded.parent / "b" / "project")
+    tracked = d.git(project, "ls-files", "--", "docs").stdout.split()
+    assert tracked and all(x.startswith("docs/workbench/flows/") for x in tracked), tracked    # the driver commits no docs/
+    assert not os.path.exists(os.path.join(project, ".gitignore"))
 
 
 def test_every_step_of_b_gets_agents_md_and_does_not_bring_back_its_edit(tmp_path):
