@@ -102,7 +102,7 @@ The names of the proxy images, the egress proxy and the networks carry -xca<12 h
 networks the label wb.eval.extra_ca=<sha256>; the run image is the published one and never built here. The run
 container of a `proxy` or `none` run trusts nothing new. The run container of a web run (network "open"), whose
 connections the gateway re-terminates, gets that CA copy mounted read-only and the variables that make its clients
-verify against it. One copy of the CA per process, named by its
+verify against it, and, for Chromium, which reads none of them, a managed policy that names that one certificate. One copy of the CA per process, named by its
 hash, is what names() and hold() use after `ensure`; in a process that has not passed `ensure` yet (a child that only
 sends one prompt), the first of them to need the CA runs it, with all its checks. macOS refuses it. `clean` removes everything that carries the
 label, whatever its hash. The runtime must not be given this variable (evals/README.md, "Behind a TLS-intercepting egress").
@@ -179,6 +179,7 @@ PULL_COMMAND = "python3 scripts/image_lock.py pull"  # what a person runs: it ve
 
 EXTRA_CA_ENV = "WB_EVAL_EXTRA_CA"
 EXTRA_CA_RUN_MOUNT = "/etc/wb-eval-extra-ca.pem"  # where a web run's container sees that copy
+EXTRA_CA_POLICY_MOUNT = "/etc/chromium/policies/managed/wb-eval-extra-ca.json"  # Chromium reads no variable: its managed policy names the CA
 # What the clients of a web run read. Node adds the CA to its own roots; the others replace their store with it, which is
 # right here because the gateway re-terminates every connection the container makes.
 EXTRA_CA_RUN_VARS = ("NODE_EXTRA_CA_CERTS", "SSL_CERT_FILE", "CURL_CA_BUNDLE", "REQUESTS_CA_BUNDLE", "GIT_SSL_CAINFO", "PIP_CERT")
@@ -306,6 +307,30 @@ def verify_extra_ca_copy(ca):
         if hashlib.sha256(f.read()).hexdigest() != ca["sha256"]:
             raise ExecutorError(f"the extra CA copy {ca['path']} changed since ensure() took it: run `python3 evals/executor.py clean` "
                                 "and start again")
+
+
+def extra_ca_policy(ca):
+    """The path of the Chromium policy that names the CA copy, beside it: {"CACertificates": [<the PEM block's base64>]}. Made
+    again when it is missing or differs, and checked as the copy is."""
+    with open(ca["path"], encoding="ascii") as f:
+        body = f.read().split("-----BEGIN CERTIFICATE-----")[1].split("-----END CERTIFICATE-----")[0]
+    data = json.dumps({"CACertificates": ["".join(body.split())]}).encode()
+    path = ca["path"][:-len(".pem")] + ".policy.json"
+    if os.path.lexists(path):
+        try:
+            owned_by_caller(path, "policy")
+            with open(path, "rb") as f:
+                same = f.read() == data
+        except ExecutorError:
+            same = False
+        if same:
+            return path
+    draft = f"{path}.{uuid.uuid4().hex[:8]}"  # a parallel run never reads half a file
+    with os.fdopen(os.open(draft, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0), 0o644), "wb") as f:
+        f.write(data)
+    os.chmod(draft, 0o644)
+    os.replace(draft, path)
+    return path
 
 
 def extra_ca_state():
@@ -1194,6 +1219,7 @@ def command(cmd, root, cwd=None, env=None, runner=None, pass_names=(), network="
         ca = extra_ca_state()
         verify_extra_ca_copy(ca)  # a swap between the check and this mount is caught here
         argv += ["-v", f"{os.path.realpath(ca['path'])}:{EXTRA_CA_RUN_MOUNT}:ro"]
+        argv += ["-v", f"{os.path.realpath(extra_ca_policy(ca))}:{EXTRA_CA_POLICY_MOUNT}:ro"]
         for key in EXTRA_CA_RUN_VARS:
             argv += ["-e", f"{key}={EXTRA_CA_RUN_MOUNT}"]
     return argv + [n["image"]] + [translate(a, pairs) for a in cmd], run["container"]
