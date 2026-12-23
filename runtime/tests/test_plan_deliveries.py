@@ -179,7 +179,7 @@ def test_deliveries_are_chained_in_the_order_listed(tree):
         ("d2-demo-writes", ["d1-market"], "business")]
     assert [d["tasks"] for d in payload["deliveries"]] == [["d1-market", "d1-profile"], ["d2-demo-writes"]]
     assert payload["flow"] == plan.DELIVERIES_FLOW and item["title"] == "Plan: 2 deliveries (3 tasks)"
-    assert "flows/deliveries.json" not in item["body"] and any(pk.said(line.partition(" (")[0], "PLAN_ESTIMATE", runs=6) for line in item["body"].splitlines())      # the line goes on with the formula in parentheses
+    assert "flows/deliveries.json" not in item["body"] and "Estimate: 6 runs (" in item["body"]      # the stored card is English only (runtime/plan.py); the formula follows in parentheses
     approved = approve(tree, out["pending_id"])
     assert [(t["key"], t["state"]) for t in approved["tasks"]] == [
         ("d1-market", "ready"), ("d1-profile", "planned"), ("d2-demo-writes", "planned")]

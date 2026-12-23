@@ -85,14 +85,14 @@ def test_a_file_named_like_a_word_of_the_table_keeps_its_name_when_a_sentence_is
 
 
 def test_a_size_has_a_decimal_comma_in_portuguese_and_a_nameless_file_is_called_arquivo():
-    assert attachments.size_text(3584) == "3.5 KiB" == attachments.size_text(3584, None) == attachments.size_text(3584, {"language": "fr"})
-    assert attachments.size_text(3584, PT_CFG) == "3,5 KiB" and attachments.size_text(30 * 1024 * 1024, PT_CFG) == "30,0 MiB" and attachments.size_text(812, PT_CFG) == "812 bytes"
+    assert attachments.size_text(3584) == "3.6 KB" == attachments.size_text(3584, None) == attachments.size_text(3584, {"language": "fr"})
+    assert attachments.size_text(3584, PT_CFG) == "3,6 KB" and attachments.size_text(30 * 1024 * 1024, PT_CFG) == "31,5 MB" and attachments.size_text(812, PT_CFG) == "812 bytes"
     nameless = {"name": None, "type": "application/pdf", "size": 30 * 1024 * 1024}
     refuse = {"code": "too_large", "size": 30 * 1024 * 1024}
-    pk.assert_said(attachments.refusal_text(refuse, nameless, "telegram", 20 * 1024 * 1024), "ATT_TOO_LARGE", None, name="file", size="30.0 MiB", cap="20.0 MiB")
-    assert pk.said(attachments.refusal_text(refuse, nameless, "telegram", 20 * 1024 * 1024, PT_CFG), "ATT_TOO_LARGE", PT_CFG, name="arquivo", size="30,0 MiB")
-    english = phrases.text("ATT_TOO_LARGE", None, name="Big.pdf", size="3.5 KiB", cap="20.0 MiB")
-    pk.assert_said(phrases.localize(english, PT_CFG), "ATT_TOO_LARGE", PT_CFG, name="Big.pdf", size="3,5 KiB", cap="20,0 MiB")
+    pk.assert_said(attachments.refusal_text(refuse, nameless, "telegram", 20 * 1024 * 1024), "ATT_TOO_LARGE", None, name="file", size="31.5 MB", cap="20.9 MB")
+    assert pk.said(attachments.refusal_text(refuse, nameless, "telegram", 20 * 1024 * 1024, PT_CFG), "ATT_TOO_LARGE", PT_CFG, name="arquivo", size="31,5 MB")
+    english = phrases.text("ATT_TOO_LARGE", None, name="Big.pdf", size="3.6 KB", cap="20.9 MB")
+    pk.assert_said(phrases.localize(english, PT_CFG), "ATT_TOO_LARGE", PT_CFG, name="Big.pdf", size="3,6 KB", cap="20,9 MB")
 
 
 # --- m3: the language is read once for an update, a tick or a drain ---------------------------------------------------------------------------------------

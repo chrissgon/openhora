@@ -219,3 +219,27 @@ def test_the_task_row_of_a_calendar_write_shows_the_mcp_mode_and_a_reader_withou
             for word in (TITLE, "Bring cash", "Main Street", "830461975213"):
                 assert word not in seen, (channel, sender, word)
             assert shown["step_args"]["operation"] == "create" and shown["step_kind"] == "calendar-event"
+
+
+def with_old_words(world, started):
+    """The stored body as an update of the words leaves it: it no longer equals today's lines, while the card's lines are the same. The added line marks the stored text."""
+    ctx = ops_core.context(world["path"])
+    body = ctx["store"].pending_get(ctx["conn"], started["pending"])["body"] + "\nA line in yesterday's words."
+    ctx["conn"].execute("UPDATE pending_decisions SET body = ? WHERE id = ?", (body, started["pending"]))
+    ctx["conn"].commit()
+
+
+def test_a_calendar_card_whose_stored_words_are_not_todays_is_hidden_whole_from_a_sender_without_ask_mail(world):
+    made = made_event(world)
+    started = ops.event_change(world["path"], "google", f"created:{made['pending']}", title="Haircut with Pat", start="2026-10-20T10:00", notes="New notes")
+    with_old_words(world, started)
+    other = card_for(world, started, ["read", "approve-effect-calendar"])
+    text = other["message"]["text"]
+    for hidden in (TITLE, "Haircut with Pat", "Bring cash", "New notes", "Main Street", "yesterday's words"):
+        assert hidden not in text, hidden
+    pk.assert_said(text, "CARD_HIDDEN_NOTE_WHOLE")
+    assert other["approvable"] is False and not has_label(other)
+    holder = card_for(world, started, ["read", "approve-effect-calendar", "ask-mail"])
+    for shown in (TITLE, "Bring cash", "yesterday's words"):
+        assert shown in holder["message"]["text"], shown
+    assert holder["approvable"] is True and has_label(holder), "a reader of mail and calendar gets the stored text as it is"

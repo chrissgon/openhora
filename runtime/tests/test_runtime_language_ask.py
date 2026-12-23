@@ -73,7 +73,7 @@ def test_the_refusals_of_ask_are_in_the_projects_language(tree, monkeypatch):
     pk.assert_said(ask(tree, " ".join(f"@doc-{n}" for n in range(6)) + " what is in them?")["reply"], "TOO_MANY", PT_CFG, max=5, n=6)
     add_source(tree, "ledger-a", "# Ledger\n" + "x" * (200 * 1024))
     add_source(tree, "ledger-b", "# Ledger\n" + "y" * (100 * 1024))
-    pk.assert_said(ask(tree, "compare @ledger-a and @ledger-b")["reply"], "ASK_TOO_LARGE", PT_CFG, kib=256, named="ledger-a (200 KiB), ledger-b (100 KiB)")
+    pk.assert_said(ask(tree, "compare @ledger-a and @ledger-b")["reply"], "ASK_TOO_LARGE", PT_CFG, named="ledger-a (204,8 KB), ledger-b (102,4 KB)")
     monkeypatch.setattr(roles, "answer", lambda root=None, file=None: None)
     pk.assert_said(ask(tree)["reply"], "NOT_BUILT", PT_CFG)
 

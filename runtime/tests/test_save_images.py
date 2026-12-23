@@ -138,11 +138,11 @@ def test_the_grant_that_adds_at_once_never_adds_an_image(case):  # noqa: F811
 
 
 def test_an_image_whose_bytes_are_not_what_it_says_is_refused_and_counted(case):  # noqa: F811
-    with pytest.raises(ops.OpsError, match="says it is a image/png and its bytes are a"):
+    with pytest.raises(ops.OpsError, match="says it is a image/png, but inside it is a"):
         case.hold(JPEG, name="holiday.png", declared="image/png")
-    with pytest.raises(ops.OpsError, match="says it is a image/jpeg and its bytes are a PDF"):
+    with pytest.raises(ops.OpsError, match="says it is a image/jpeg, but inside it is a PDF"):
         case.hold(PDF, name="holiday.jpg", declared="image/jpeg")
-    with pytest.raises(ops.OpsError, match="says it is a photo and its bytes are a"):
+    with pytest.raises(ops.OpsError, match="says it is a photo, but inside it is a"):
         case.hold(PNG, name="x", declared="photo")
     assert [(r["status"], r["code"]) for r in case.rows()] == [("refused", "mismatch")] * 3 and ops.attachments(case.path)["today"]["files"] == 3
     assert not (case.data / "attachments" / "held").exists()
@@ -350,11 +350,11 @@ def test_a_caption_that_asks_to_add_to_the_project_or_names_a_source_gets_the_ca
     w = setup(case, monkeypatch)
     w.put("r1", PDF)
     w.send([w.file("r1", "Q3 plan.pdf", len(PDF))], text="adiciona ao projeto")
-    assert w.seen == [] and len(cards_sent(w)) == 1 and "lido só como um pedido para salvar" not in w.texts()[-1]
+    assert w.seen == [] and len(cards_sent(w)) == 1 and "só serve para pedir que ele seja salvo" not in w.texts()[-1]
     w.reset()
     w.put("r2", make_pdf("Second"))
     w.send([w.file("r2", "Second.pdf")], text="olha que legal")
-    assert w.seen == [] and "lido só como um pedido para salvar" in w.texts()[-1], "a caption that asks nothing is said to be read only for saving"
+    assert w.seen == [] and "só serve para pedir que ele seja salvo" in w.texts()[-1], "a caption that asks nothing is said to be read only for saving"
     teardown(w)
 
 

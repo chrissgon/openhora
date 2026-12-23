@@ -147,9 +147,9 @@ def test_the_committed_routes_file_holds_no_http_row_that_names_claude():
     http = [r for r in raw["routes"] if r["kind"] == "http"]
     assert http, "the oracle has rows to read"
     assert [r["id"] for r in http if any(w in json.dumps(r).lower() for w in CLAUDE_WORDS)] == []
-    assert [r["id"] for r in raw["routes"]] == ["or-deepseek-v4.1-flash", "acct-claude-sonnet-5.5", "acct-claude-haiku-4.5", "or-gemini-3.5-flash-lite", "or-gpt-6-luna"]      # S41-10: the two fallback rows, last
-    assert [r["id"] for r in raw["routes"] if r["kind"] == "account"] == ["acct-claude-sonnet-5.5", "acct-claude-haiku-4.5"]
-    assert [r["kind"] for r in raw["routes"]] == ["http", "account", "account", "http", "http"] and [r["key_prefix"] for r in http] == ["sk-or-v1-"] * 3
+    assert [r["id"] for r in raw["routes"]] == ["or-deepseek-v4.1-flash", "acct-claude-sonnet-5.5", "acct-claude-haiku-4.5", "acct-claude-haiku-5.5", "or-gemini-3.5-flash-lite", "or-gpt-6-luna"]      # S41-10: the two fallback rows, last
+    assert [r["id"] for r in raw["routes"] if r["kind"] == "account"] == ["acct-claude-sonnet-5.5", "acct-claude-haiku-4.5", "acct-claude-haiku-5.5"]
+    assert [r["kind"] for r in raw["routes"]] == ["http", "account", "account", "account", "http", "http"] and [r["key_prefix"] for r in http] == ["sk-or-v1-"] * 3
     assert all("key" not in r and "key_prefix" not in r for r in raw["routes"] if r["kind"] == "account"), "an account row has no key"
 
 

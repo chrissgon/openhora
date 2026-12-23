@@ -31,6 +31,7 @@ Work on the workbench itself that is not writing a skill: tooling, checks, rules
 - SKILL-SEARCH: Before writing a new skill, look for what already exists (#980, `backlog: tooling`)
 - LAYOUT-CHECK: Every project keeps the same kind of file in the same place (#981, `backlog: tooling`)
 - Lab: a run stopped at the token budget has no score; the DeepSeek baseline of core-orchestrator case 16 cannot enter (#1109, `backlog: tooling`)
+- EVAL-COMPLETE-REFUSED-RECORD: A completed test whose evidence is refused leaves a record (#1316, `backlog: tooling`)
 
 ## Agent runtime
 
@@ -80,10 +81,8 @@ Work on the workbench itself that is not writing a skill: tooling, checks, rules
 
 ## Files from messaging apps
 
-- AT4: Files larger than 1 MiB by e-mail; priority high (#1025, `backlog: attachments`)
 - AT1: The live checks of the attachments (ATT-1 to ATT-4) (#892, `backlog: attachments`)
 - AT3: Follow-ups the maintainer deferred (#894, `backlog: attachments`)
-- AT5: The files of a forwarded e-mail are offered (#1026, `backlog: attachments`)
 - AT6: A photo sent in the chat becomes a post's image (hard limit) (#1058, `backlog: attachments`)
 - AT7: Hold kind "an image for a task": a screenshot read by one task's model, figures confirmed before they are recorded (hard limit) (#1059, `backlog: attachments`)
 

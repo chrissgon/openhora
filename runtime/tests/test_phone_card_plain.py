@@ -39,7 +39,7 @@ PT = {"language": "pt-BR"}
 OUTLOOK_LINE = "remova o evento corte de cabelos da agenda"
 # the lines a phone must not show of the live card, as the page and the terminal show them (fragments that cannot be in a plain card)
 # literal: a phone card shows no raw event id, snapshot name or version, and the text itself is the limit
-TECHNICAL = ("Evento: AAMk", "Nomeado como", "instantâneo lido", "Baseado na versão", "Removendo, título:", "Event: AAMk", "Named as", "snapshot read at", "Based on version")      # validate: allow english-only -- the Portuguese fragments under test
+TECHNICAL = ("Código do evento na agenda: AAMk", "Escolhido como", "na leitura feita", "Feito a partir da versão", "Removendo, título:", "The event's code in the calendar: AAMk", "Chosen as", "in the reading made at", "Made from the version")      # validate: allow english-only -- the Portuguese fragments under test
 
 
 def snapshot_world(world, monkeypatch, outlook=True):
@@ -150,7 +150,7 @@ def test_google_has_the_same_plain_card_and_the_live_time_in_the_line(world, mon
     for fragment in TECHNICAL + ("evmoved",):
         assert fragment not in text, (fragment, text)
     assert said_in(text, "CARD_CAL_CALENDAR", PT, calendar="personal") and said_in(text, "CARD_CAL_CANCEL", PT)
-    assert "Event: evmoved" in item["body"] and "Event: evmoved" not in cards.effect_card_text(item, {}, True, False, False)
+    assert "The event's code in the calendar: evmoved" in item["body"] and "evmoved" not in cards.effect_card_text(item, {}, True, False, False)
 
 
 def test_a_change_card_on_a_phone_says_the_time_now_and_the_time_after_and_no_read_time(world, monkeypatch):
@@ -225,8 +225,8 @@ def test_the_bridge_sends_the_line_before_the_card_and_the_card_is_the_last_mess
             sent.append(text)
             return True
     lead = "Encontrei: corte de cabelo, Sat 24/10/2026 10:00-11:00. É este?"      # validate: allow english-only -- the Portuguese line or sentence under test
-    said, led = bridge.Bridge.lead_first(Stub(), {}, "chat", {"lead": lead}, lead + "\n" + "O card #1 espera a sua aprovação.")      # validate: allow english-only -- the Portuguese line or sentence under test
-    assert led is True and sent == [lead] and said == "O card #1 espera a sua aprovação.", "the line goes out first; what is left is the card's notice, which the caller drops after the card"      # validate: allow english-only -- the Portuguese line or sentence under test
+    said, led = bridge.Bridge.lead_first(Stub(), {}, "chat", {"lead": lead}, lead + "\n" + "O pedido de aprovação #1 espera a sua resposta.")      # validate: allow english-only -- the Portuguese line or sentence under test
+    assert led is True and sent == [lead] and said == "O pedido de aprovação #1 espera a sua resposta.", "the line goes out first; what is left is the card's notice, which the caller drops after the card"      # validate: allow english-only -- the Portuguese line or sentence under test
     assert bridge.Bridge.lead_first(Stub(), {}, "chat", {}, "O card #1") == ("O card #1", False) and sent == [lead], "vacuity: no lead, nothing is sent"
 
 

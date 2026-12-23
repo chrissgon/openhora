@@ -371,7 +371,7 @@ def test_the_hint_is_there_only_with_a_starter_set_and_no_held_role(lib):
     assert "audio_starter" not in ops_media_edit.view(ctx, task)      # an empty starter list: nothing to say
     put_guide(lib, guide_with(starter=[entry()]))
     line = ops_media_edit.view(ctx, task)["audio_starter"]
-    assert "audio-starter" in line and lib["path"] in line and "--confirm" not in line
+    assert "no starter sounds yet" in line and "audio-starter" not in line and lib["path"] not in line, "what to do, never a command or a path"
     add_item(lib, "sfx", "pop", hertz=880.0)
     role_of(lib, "pop", "whoosh")      # the library holds a role of the starter set: no hint
     assert "audio_starter" not in ops_media_edit.view(ctx, task)
