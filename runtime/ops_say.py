@@ -51,6 +51,7 @@ import phone_refusal
 import phrases
 import plan
 import plan_confirm
+import route_pass as line_passes
 import router
 import skill_meta
 import turn_gate
@@ -190,7 +191,7 @@ def reads_words(project: str, sender=None, channel: str = "messaging") -> bool:
 
 
 def say(project: str, text: str, channel: str | None = None, sender: str | None = None, can_send: dict | None = None, plan_ok: dict | None = None, decide: bool = False,
-        route_pass: str | None = None) -> dict:
+        route_pass: str | None = None, stored_line: str | None = None) -> dict:
     """One turn of the conversation with the planning agent (decision D12), one more shell of this layer. The person's
     line is stored (for a messaging sender whom the interpreter reads, AFTER the decision and as a neutral word unless it went to the planning agent: runtime/ops_interpret.py, limit L63); a line that starts with "/" is one command of the table of operations (runtime/operations.py), which calls its operation once; a plain
     line that asks about the state (STATE_QUESTIONS) is answered at once by code from the store's records (state_reply):
@@ -210,6 +211,9 @@ def say(project: str, text: str, channel: str | None = None, sender: str | None 
     `decide` and `route_pass` (S41-11, messaging only, passed by the bridge alone) are the two legs of a plain line of a sender whom the interpreter reads: with `decide` the line is walked through
     the whole stage `ops` with no route lock check and nothing stored before the decision; a line no row of code and no decision of the interpreter takes comes back as `{"to_agent": <pass id>}`
     (nothing stored, no plan dropped); with `route_pass` the interpreter row takes the pass in place of a second call.
+    `stored_line` (LINE-ONCE, messaging only, passed by the bridge alone) is the pass of a line that this function stored and then refused because another shell held the router: the RunBusy it raised
+    carried it in `again`, with a new `route_pass` when the interpreter had sent the line to the planning agent. The retry uses the message that is there, so the line stands once in the conversation and in
+    the router's memory (the messages before it). A pass that is not this sender's for this very line in this project, or was used, is no pass: the line is stored as any new one, never lost.
     `extras["waiting_card"]` (ANY-QUESTION) is the card the line is about, read from `line_card` (the bridge sets it on the line's thread): a question about it is answered from its own lines and changes nothing.
     `can_send` (S18) is what the messaging bridge says its app can carry as a file (the provider's capabilities: ops_file_read._limits); only the bridge passes it, and only a messaging
     call keeps it. A reply that carries a file hands it back in "attachment" ({"name", "kind", "data"}: bytes in memory, for the bridge to send and drop; never stored).
@@ -224,8 +228,8 @@ def say(project: str, text: str, channel: str | None = None, sender: str | None 
     channel = channel or "chat"
     if plan_ok is not None and channel != "messaging":
         raise core.OpsError("plan_ok is a messaging argument", 2)
-    if (decide or route_pass is not None) and channel != "messaging":
-        raise core.OpsError("decide and route_pass are messaging arguments", 2)
+    if (decide or route_pass is not None or stored_line is not None) and channel != "messaging":
+        raise core.OpsError("decide, route_pass and stored_line are messaging arguments", 2)
     ops_actor.require(channel, sender)
     ctx = core.context(project)
     said = core._text(text, "the line")
@@ -259,7 +263,9 @@ def say(project: str, text: str, channel: str | None = None, sender: str | None 
         # (`extras["interpreted"]`), so that a line the model service read is never kept in the store. Every other line is stored first, as it always was.
         deferred = not said.startswith("/") and ops_interpret.enabled(ctx, channel, sender)
         late = deferred or decide or closed      # the decide leg stores nothing before the decision, whether or not an entry is in force: a line handed back is stored by the route leg alone (P3)
-        stored = None if late else core._stored(ctx, store.message_add, conversation=CONVERSATION, role="user", text=kept)
+        stored = _stored_before(project, ctx, said, sender, stored_line)      # LINE-ONCE: the message a refused try of this very line left; it is this line's, and no second one is stored
+        if stored is None and not late:
+            stored = core._stored(ctx, store.message_add, conversation=CONVERSATION, role="user", text=kept)
         extras = {"deferred": True} if deferred else {}
         if decide:
             extras["decide"] = True
@@ -269,7 +275,7 @@ def say(project: str, text: str, channel: str | None = None, sender: str | None 
             extras["waiting_card"] = line_card.current()
         if can_send is not None and channel == "messaging":
             extras["can_send"] = can_send
-        handed = False
+        handed, busy = False, None
         try:
             reply, request_id, pending_id, ran, run_id, offered = turns.dispatch(project, ctx, said, channel, stored["id"] if stored else None, sender, extras)
         except ToAgent as hand:
@@ -277,15 +283,41 @@ def say(project: str, text: str, channel: str | None = None, sender: str | None 
             if plan_before and "plan_confirm" not in extras and not extras.get("plan_keep"):
                 plan_confirm.drop(project, sender)      # the line arrived now: any other line than a yes drops the old plan, here, in the first leg (the route leg runs later and must not drop a plan a newer brake made)
             return {"reply": None, "to_agent": hand.id, "request_id": None, "pending_id": None, "ran": False, "queued": False}
+        except core.RunBusy as refused:
+            busy = refused
+            raise
         finally:
-            if late and not handed:
-                core._stored(ctx, store.message_add, conversation=CONVERSATION, role="user", text=phrases.text("IX_PRIVATE_LINE", ctx["cfg"]) if extras.get("interpreted") or extras.get("closed") else kept)
+            if stored is None and not handed:
+                stored = core._stored(ctx, store.message_add, conversation=CONVERSATION, role="user", text=phrases.text("IX_PRIVATE_LINE", ctx["cfg"]) if extras.get("interpreted") or extras.get("closed") else kept)
+            if busy is not None and channel == "messaging":
+                busy.again = _again(project, said, sender, stored["id"], extras)
         if plan_before and route_pass is None and "plan_confirm" not in extras and not extras.get("plan_keep"):
             plan_confirm.drop(project, sender)      # D5: this line asked no new plan and is not a yes nobody could take: the old plan is gone (a line the decide leg handed back dropped it in its first leg)
         if not extras.get("notice"):      # 1c: nothing was said
             core._stored(ctx, store.message_add, conversation=CONVERSATION, role="assistant",
                          text=extras.get("stored") or reply or phrases.text("NO_REPLY", ctx["cfg"]), task_id=extras.get("task_id", request_id), run_id=extras.get("run_id", run_id))
         return {"reply": reply, "request_id": request_id, "pending_id": pending_id, "ran": ran, "queued": False, **_carried(extras, channel, offered)}
+
+
+def _stored_before(project: str, ctx: dict, said: str, sender, stored_line):
+    """The message a refused try of this line left in the conversation (`stored_line`, the pass `_again` issued for this project, sender and line, used once here), or None. The message is read
+    again: a line of the person in this conversation, with this text or the neutral word that stood for it; anything else is None, and the line is stored as a new one."""
+    if stored_line is None:
+        return None
+    found = line_passes.take_stored(project, sender, said, stored_line)
+    if found is None:
+        return None
+    rows = core._stored(ctx, ctx["store"].messages_list, CONVERSATION, limit=500, after_id=found - 1)
+    return next((m for m in rows if m["id"] == found and m["role"] == "user" and (m["text"] == said or ops_natural.is_placeholder(m["text"]))), None)
+
+
+def _again(project: str, said: str, sender, message_id: int, extras: dict) -> dict:
+    """What a RunBusy gives the bridge for the retry of a line that is stored (LINE-ONCE): the pass of its message and, when the interpreter's decision sent the line to the planning agent, a new
+    route pass in place of the one this try used, so that the retry carries out the same decision and no model is asked twice. With no decision there is none to carry."""
+    again = {"stored_line": line_passes.issue_stored(project, sender, said, message_id)}
+    if extras.get("deferred") and extras.get("interpreted") is False and not extras.get("no_decision"):
+        again["route_pass"] = line_passes.issue(project, sender, said, extras.get("frame") or "new")
+    return again
 
 
 def _carried(extras: dict, channel: str, offered=None) -> dict:

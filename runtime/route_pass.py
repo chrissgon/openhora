@@ -11,6 +11,8 @@ runs the planning agent without asking the interpreter again.
 
     issue(project, sender, line, frame) -> id     a pass for this line of this sender in this project; `frame` is the word the interpreter's decision left ("new" or "answer")
     take(project, sender, line, id) -> {"frame"}  the pass once: None when it is missing, expired, already taken, or its project, sender or line differs
+    issue_stored(project, sender, line, message_id) -> id    a pass for a line that is in the conversation already and was refused by a busy router (LINE-ONCE): the bridge's retry hands it back
+    take_stored(project, sender, line, id) -> message_id     that pass once, under the same rules: the retry uses the stored message in place of a second one
 
 It holds the project, the sender, the sha256 of the line as the interpreter collapses it (blanks of one kind), the frame word and an expiry: never the line, a span or a model's text (limit L63),
 in memory only, so a restart loses every pass (a kept line dies with the restart too: BQ-1). A pass that does not answer sends the line to the model as if there were none: at worst one more call,
@@ -30,6 +32,7 @@ MAX_PASSES = 200      # a bound on the memory: the oldest goes first
 
 _lock = threading.Lock()
 _passes = {}      # id -> (project, sender, sha256 of the line, frame, expires)
+_stored = {}      # id -> (project, sender, sha256 of the line, message id, expires): kept apart, so that neither pass can stand for the other
 clock = time.monotonic
 
 
@@ -40,30 +43,46 @@ def digest(line: str) -> str:
 def issue(project: str, sender, line: str, frame: str = "new") -> str:
     if frame not in FRAMES:
         raise ValueError(f"a frame word is one of {FRAMES}")
-    found = secrets.token_hex(8)
-    with _lock:
-        now = clock()
-        for key in [k for k, row in _passes.items() if row[4] <= now]:
-            del _passes[key]
-        while len(_passes) >= MAX_PASSES:
-            del _passes[next(iter(_passes))]
-        _passes[found] = (str(project), str(sender), digest(line), frame, now + EXPIRY)
-    return found
+    return _put(_passes, project, sender, line, frame)
 
 
 def take(project: str, sender, line: str, found) -> "dict | None":
+    frame = _pop(_passes, project, sender, line, found)
+    return None if frame is None else {"frame": frame}
+
+
+def issue_stored(project: str, sender, line: str, message_id: int) -> str:
+    return _put(_stored, project, sender, line, message_id)
+
+
+def take_stored(project: str, sender, line: str, found) -> "int | None":
+    return _pop(_stored, project, sender, line, found)
+
+
+def _put(rows: dict, project, sender, line, value) -> str:
+    found = secrets.token_hex(8)
     with _lock:
-        row = _passes.pop(found, None) if isinstance(found, str) else None
+        now = clock()
+        for key in [k for k, row in rows.items() if row[4] <= now]:
+            del rows[key]
+        while len(rows) >= MAX_PASSES:
+            del rows[next(iter(rows))]
+        rows[found] = (str(project), str(sender), digest(line), value, now + EXPIRY)
+    return found
+
+
+def _pop(rows: dict, project, sender, line, found):
+    with _lock:
+        row = rows.pop(found, None) if isinstance(found, str) else None
     if row is None or row[4] <= clock():
         return None
-    if (row[0], row[1], row[2]) != (str(project), str(sender), digest(line)):
-        return None
-    return {"frame": row[3]}
+    return row[3] if (row[0], row[1], row[2]) == (str(project), str(sender), digest(line)) else None
 
 
 def forget_all() -> None:
     with _lock:
         _passes.clear()
+        _stored.clear()
 
 
 if __name__ == "__main__":
