@@ -914,7 +914,8 @@ def test_a_connection_dropped_for_a_permanent_refusal_is_not_counted_and_all_are
     cursor = preload(world)
     pipe = ready(world, poll_seconds=30)
     until(lambda: len(too_large_events(pipe)) == 5, 10.0)
-    assert stored(cursor) == {} and world["imap"].connections == 6 and pipe.end() == 0
+    until(lambda: stored(cursor) == {})         # saved after the last one is told
+    assert world["imap"].connections == 6 and pipe.end() == 0
     assert "tried again" not in capfd.readouterr().err, "none had to wait for a later pass"
 
 
@@ -979,8 +980,9 @@ def test_a_first_try_dated_in_the_future_counts_from_now(world):
         if too_large_events(pipe):
             break
         wall.now += 400
-        until(lambda: too_large_events(pipe) or stored(cursor)["1"]["n"] == 7 + n)
-    assert len(too_large_events(pipe)) == 1 and stored(cursor) == {} and pipe.end() == 0
+        until(lambda: too_large_events(pipe) or stored(cursor).get("1", {}).get("n") == 7 + n)
+    until(lambda: stored(cursor) == {})         # told first, saved after: a stop between the two tells it again, never not at all
+    assert len(too_large_events(pipe)) == 1 and pipe.end() == 0
 
 
 @pytest.mark.parametrize("retry", [
