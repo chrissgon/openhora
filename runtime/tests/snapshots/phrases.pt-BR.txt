@@ -389,6 +389,16 @@ CMD_TASK_NOT_RUNNING: A tarefa 3 não estava em execução.
 CMD_TASK_RETRY: A tarefa 3 está pronta para rodar de novo.
 CMD_TASK_STOPPED: Tarefa 3 parada.
 CONFIG_PENDING: A configuração do projeto mudou e precisa ser aceita no terminal antes de eu continuar.
+CONV_COMPANY_DEEPSEEK: DeepSeek, servido pela DeepInfra através do OpenRouter
+CONV_KEPT_DEEPSEEK: As mensagens podem ficar guardadas pelo tempo que as regras dessas empresas permitirem. Pedimos que elas não treinem IA com as mensagens.
+CONV_NA: A conversa não está disponível neste projeto por enquanto. Os botões e os comandos funcionam: /help.
+CONV_OFF_PERSON: A conversa está desligada para você, então só leio botões e comandos. Para ligar, digite /conversation on.
+CONV_OFF_PROJECT: A conversa está desligada nas configurações do projeto, então só leio botões e comandos.
+CONV_OFF_REPLY: Conversa desligada. O que você escreve em frases não vai para nenhuma IA, a não ser quando você responde a uma pergunta do projeto ou usa "/ask", "/research" ou "/new". Para ligar: /conversation on.
+CONV_ON: A conversa está ligada. O que você escreve em frases vai para <company>, que pode guardar as mensagens. Para desligar: /conversation off.
+CONV_USAGE: Uso: /conversation, /conversation on ou /conversation off
+CONV_WAIT: A conversa ainda não está ligada: o dono do projeto precisa aceitar antes as configurações do projeto. Os botões e os comandos funcionam: /help.
+CONV_WIDENING: Conversa no aplicativo de mensagens: o que as pessoas listadas neste projeto escrevem em frases vai para <company>. Se houver um pedido de aprovação esperando, o texto dele pode ir junto. <kept>
 CUT: (continua na página)
 DOCUMENT_LINE: O arquivo com o texto inteiro não chegou, então este card não pode ser aprovado aqui: aprove na página da plataforma, ou envie /pending para tentar o arquivo de novo.
 DOCUMENT_NOTE: O texto inteiro desta decisão, como arquivo. O card com os botões chega depois que este arquivo chegar.
@@ -546,7 +556,7 @@ HANDOVER_WHY_OTHER_IMAGE: o post cita outra imagem que não a anexada
 HAND_CHANGED: A versão mais nova de uma fonte desta pergunta é um arquivo que você mudou à mão: ele só é lido por uma pergunta feita no terminal. Pergunte lá ou importe um novo arquivo para a fonte. Nada foi executado.
 HEADER: Acme Launch · plan #42
 HEADER_FILE: Acme Launch · arquivo #42
-HELP: Comandos:\n\nPedidos\n/pending — o que espera por você\n/approve <id> — aprova o que o último card de <id> mostrou\n/reject <id> [nota] — rejeita, ou dispensa uma pergunta\n/release <id> — libera uma entrega\n/answer <id> <texto> — responde a uma pergunta\n/ask <pergunta> — responde a uma pergunta com as fontes do projeto\n\nArquivos\n/add <n> — adiciona como fonte um arquivo que você enviou\n/discard <n> — apaga um arquivo que você enviou\n\nLembretes\n/remind <hora> <texto> — um lembrete enviado a você uma vez (15:00, 2026-10-20 09:30 ou in 2h)\n/reminders — os lembretes que esperam\n/forget <n> — cancela um lembrete\n\nProjeto\n/project [nome] — escolhe o projeto para onde vão suas mensagens\n/help — esta lista\n\nTodo comando acima também pode ser pedido com as suas palavras. Os comandos ativos dependem das suas permissões.
+HELP: Comandos:\n\nPedidos\n/pending — o que espera por você\n/approve <id> — aprova o que o último card de <id> mostrou\n/reject <id> [nota] — rejeita, ou dispensa uma pergunta\n/release <id> — libera uma entrega\n/answer <id> <texto> — responde a uma pergunta\n/ask <pergunta> — responde a uma pergunta com as fontes do projeto\n\nArquivos\n/add <n> — adiciona como fonte um arquivo que você enviou\n/discard <n> — apaga um arquivo que você enviou\n\nLembretes\n/remind <hora> <texto> — um lembrete enviado a você uma vez (15:00, 2026-10-20 09:30 ou in 2h)\n/reminders — os lembretes que esperam\n/forget <n> — cancela um lembrete\n\nProjeto\n/project [nome] — escolhe o projeto para onde vão suas mensagens\n/conversation on ou off — liga ou desliga a leitura de frases\n/help — esta lista\n\nTodo comando acima também pode ser pedido com as suas palavras. Os comandos ativos dependem das suas permissões.
 INSTRUCTIONS: Instruções encontradas em conteúdo externo:
 INSTRUCTION_LINE: [42] "the review is on Friday" (não seguida)
 INSTRUCTION_LINE_ONE: "the review is on Friday" (não seguida)

@@ -1500,6 +1500,7 @@ LINE_BRAKES = tuple(op for group in ("brakes", "retry", "routine-brakes") for op
 # whole ceiling; the terminal is never narrowed. The messaging channel is closed: what changes the work other than a
 # line to the planning agent and an answer is turned on explicitly.
 DEFAULT_POLICY = {"messaging": ("read", "talk", "answer", "routine-brakes")}
+CONVERSATION_DEFAULT = "on"      # the project's runtime.json key "conversation" when it is absent (package 1b, runtime/conversation.py)
 NEVER_NARROWED = ("terminal",)
 POLICY_CHANNELS = ("page", "mcp", "messaging")     # the channels a project's configuration narrows; `chat` (local access, equal to the terminal) and `terminal` never are
 MUST_READ = ("page", "mcp")                        # a policy for these lists `read`

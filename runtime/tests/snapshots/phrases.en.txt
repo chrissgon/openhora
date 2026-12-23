@@ -389,6 +389,16 @@ CMD_TASK_NOT_RUNNING: Task 3 was not running.
 CMD_TASK_RETRY: Task 3 is ready to run again.
 CMD_TASK_STOPPED: Task 3 stopped.
 CONFIG_PENDING: The project's configuration changed and must be accepted in the terminal before I can go on.
+CONV_COMPANY_DEEPSEEK: DeepSeek, served by DeepInfra through OpenRouter
+CONV_KEPT_DEEPSEEK: The messages may be kept for as long as the terms of these companies allow. We ask them not to train AI with the messages.
+CONV_NA: Conversation is not available in this project for now. Buttons and commands work: /help.
+CONV_OFF_PERSON: Conversation is off for you, so I only read buttons and commands. To turn it on, type /conversation on.
+CONV_OFF_PROJECT: Conversation is off in the project's settings, so I only read buttons and commands.
+CONV_OFF_REPLY: Conversation is off. What you write in words goes to no AI, except when you answer a question of the project or use "/ask", "/research" or "/new". To turn it on: /conversation on.
+CONV_ON: Conversation is on. What you write in words goes to <company>, which may keep it. To turn it off: /conversation off.
+CONV_USAGE: Usage: /conversation, /conversation on or /conversation off
+CONV_WAIT: Conversation is not on yet: the project's owner has to accept the project's settings first. Buttons and commands work: /help.
+CONV_WIDENING: Conversation on the messaging app: what the people listed in this project write in words goes to <company>. If a card is waiting, its text may go too. <kept>
 CUT: (continues on the page)
 DOCUMENT_LINE: The file with the whole text did not arrive, so this card cannot be approved here: approve it on the platform's page, or send /pending to try the file again.
 DOCUMENT_NOTE: The whole text of this decision, as a file. The card with the buttons follows once this file has arrived.
@@ -546,7 +556,7 @@ HANDOVER_WHY_OTHER_IMAGE: the post names another image than the one attached
 HAND_CHANGED: The newest version of a source for this question is a file you changed by hand: it is read only by a question asked in the terminal. Ask there, or import a new file for the source. Nothing was run.
 HEADER: Acme Launch · plan #42
 HEADER_FILE: Acme Launch · file #42
-HELP: Commands:\n\nRequests\n/pending — what waits for you\n/approve <id> — approve what the last card of <id> showed\n/reject <id> [note] — reject it, or dismiss a question\n/release <id> — release a delivery\n/answer <id> <text> — answer a question\n/ask <question> — answer a question from the project's sources\n\nFiles\n/add <n> — add a file you sent as a source\n/discard <n> — delete a file you sent\n\nReminders\n/remind <time> <text> — a reminder sent back to you once (15:00, 2026-10-20 09:30 or in 2h)\n/reminders — the reminders that wait\n/forget <n> — cancel a reminder\n\nProject\n/project [name] — choose the project your lines go to\n/help — this list\n\nEvery command above can also be asked for in your own words. Which of these are active depends on your permissions.
+HELP: Commands:\n\nRequests\n/pending — what waits for you\n/approve <id> — approve what the last card of <id> showed\n/reject <id> [note] — reject it, or dismiss a question\n/release <id> — release a delivery\n/answer <id> <text> — answer a question\n/ask <question> — answer a question from the project's sources\n\nFiles\n/add <n> — add a file you sent as a source\n/discard <n> — delete a file you sent\n\nReminders\n/remind <time> <text> — a reminder sent back to you once (15:00, 2026-10-20 09:30 or in 2h)\n/reminders — the reminders that wait\n/forget <n> — cancel a reminder\n\nProject\n/project [name] — choose the project your lines go to\n/conversation on or off — turn reading of messages in words on or off\n/help — this list\n\nEvery command above can also be asked for in your own words. Which of these are active depends on your permissions.
 INSTRUCTIONS: Instructions found in external content:
 INSTRUCTION_LINE: [42] "the review is on Friday" (not followed)
 INSTRUCTION_LINE_ONE: "the review is on Friday" (not followed)

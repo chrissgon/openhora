@@ -66,12 +66,14 @@ ORDER = _rows("bridge", (
     ("tap", "A tap on a button (a card or a question)."),
     ("usage", "A command typed without its argument is answered with its usage line."),
     ("help-typed", "/help or /start: the fixed list of this app."),
+    ("conversation-typed", "/conversation, /conversation on and /conversation off: the sender's own choice for the chosen project, and where it stands (1b)."),
     ("project-typed", "/project <name>."),
     ("pending-typed", "/pending."),
     ("decision-typed", "/approve, /reject, /release and /answer, typed."),
     ("reply", "A reply to a card or to a message of the chat: a question card is answered, a hand-over of a post published by hand takes the post's address (PB29), any other goes to `say`."),
     ("say", "Every other line goes to `say`. This row always takes the line."),
 )) + _rows("bridge-say", (
+    ("conversation-closed", "With the conversation closed to this sender (off, or not accepted by the owner), a line that is no command and no exact answer gets the one sentence of the state and reaches no model (1b)."),
     ("delete-refusal-before-queue", "A request to delete a file is answered at once, before any queue, run or model, when the sender may talk and may not move a file to the trash (S14b)."),
     ("closed-form-without-slot", "A decision said in a closed form (approve, reject, release, answer, go-ahead: the maintainer keeps these closed readings, 2026-10-28) is answered by code and started without a model slot, as the typed /reject is (S20, S41-11)."),
     ("decide-without-slot", "A plain line of a sender who holds `interpret` is decided in a job that takes no model slot: every row of code and the interpreter run, a brake said in words is answered at once, and only a line handed back with a route pass goes on (A11-2, 2026-10-28)."),
@@ -93,6 +95,7 @@ ORDER = _rows("bridge", (
     ("file-list-number", "A number said right after a list of files picks that file (S17).", MESSAGING),
     ("tier-1-form", "A decision said in a closed whole-line form (the D operations: the one closed reading of the table of natural requests that code keeps, 2026-10-28) is executed by `ops_natural.run` and checked exactly as the typed command is (L54). A write, a reminder, a read or an act said in words is read by the interpreter.", EVERY_SHELL),
     # what no list of code took
+    ("conversation-closed-ops", "The second check of the closed states, for a line that did not pass the bridge's row (one that waited in the queue): a free line of a covered sender gets the sentence; an open draft and a live plan stay (1b).", MESSAGING),
     ("talk-refusal", "A sender who may not talk, whom the interpreter does not read, and whose line no form of code took, gets the refusal of the typed `talk`, never the router.", EVERY_SHELL),
     ("interpreter", "A plain line of a messaging sender whom the interpreter reads, which no list of code took, is read by the natural-language interpreter: messaging only, the documentation of `ops_interpret.enabled` (L63(1)). A route pass of the decide leg stands for its decision.", MESSAGING),
     ("talk-refusal-after-interpreter", "A sender whom the interpreter reads and who may not talk gets the refusal of the typed `talk` for a line the interpreter sent to the router (a `route` decision), never the router; the reads and acts the interpreter chose were asked with \"Posso?\" before (S41-11, L63, L65).", MESSAGING),

@@ -223,7 +223,7 @@ def reminder_draft_applies(bridge, turn):
 
 
 def reminder_draft_take(bridge, turn, found):
-    return bool(bridge.remind.answer(turn.project, turn.chat, turn.kind, turn.raw, turn.replied))
+    return bool(bridge.remind.answer(turn.project, turn.chat, turn.kind, turn.raw, turn.replied, keep=lambda: bridge.holds_line(turn.project, turn.chat, turn.raw)))
 
 
 # reminder-expired: a "yes" to a question that expired is told so (NR-1)
@@ -248,6 +248,8 @@ def write_draft_take(bridge, turn, found):
     if bridge.write_answers(turn.project, turn.chat, turn.raw):
         bridge.write(turn.project, turn.chat, turn.raw)          # a question about a write to the person's accounts is open and this line answers it (NR-5)
         return True
+    if bridge.holds_line(turn.project, turn.chat, turn.raw):
+        return False          # 1b: a line that is refused is not an answer and drops nothing: the question waits
     bridge.write_forget(turn.project, turn.chat)          # any other line drops it, and is handled as a new one; a question it asks says the previous one was discarded
     bridge.remind.discarded.add(turn.chat)
     return False
@@ -512,6 +514,13 @@ def help_typed(bridge, turn) -> bool:
     return False
 
 
+def conversation_typed(bridge, turn) -> bool:
+    if turn.kind != "conversation":
+        return False
+    bridge.conversation_command(turn.project, turn.chat, turn.intent["arg"])
+    return True
+
+
 def project_typed(bridge, turn) -> bool:
     if turn.kind == "project":
         bridge.choose(turn.sender, turn.chat, turn.listed, turn.intent["name"])
@@ -576,6 +585,12 @@ def say(bridge, turn) -> bool:
 # --- the stage `bridge-say`: the start of `Bridge.say` -----------------------------------------------------------------------------------------------------
 
 
+def conversation_closed(bridge, turn) -> bool:
+    if turn.text.lstrip().startswith("/") or not turn.text.strip():
+        return False
+    return bridge.closed_line(turn.project, turn.chat, turn.text)
+
+
 def delete_refusal_before_queue(bridge, turn) -> bool:
     if phone_delete.asks(turn.text):      # S14b: a request to delete a file is answered at once, before any queue, run or model; a sender who may not talk gets the refusal of any line
         try:
@@ -616,9 +631,9 @@ ROWS = {
     "drop-unlisted": drop_unlisted, "drop-invalid-attachments": drop_invalid_attachments, "ignore": ignore, "forwarded-refusal": forwarded_refusal, "reply-to-card": reply_to_card,
     "frame": frame, "project-switch": project_switch, "help-in-words": help_in_words,
     "attachment-line": attachment_line, "attachment-arrived": attachment_arrived, "attachment-typed": attachment_typed, "remind-typed": remind_typed,
-    "reminder-form": reminder_form, "reminders-list": reminders_list, "forget-typed": forget_typed, "tap": tap, "usage": usage, "help-typed": help_typed,
+    "reminder-form": reminder_form, "reminders-list": reminders_list, "forget-typed": forget_typed, "tap": tap, "usage": usage, "help-typed": help_typed, "conversation-typed": conversation_typed,
     "project-typed": project_typed, "pending-typed": pending_typed, "decision-typed": decision_typed, "reply": reply, "say": say,
-    "delete-refusal-before-queue": delete_refusal_before_queue, "closed-form-without-slot": closed_form_without_slot, "decide-without-slot": decide_without_slot, "say-queue": say_queue,
+    "conversation-closed": conversation_closed, "delete-refusal-before-queue": delete_refusal_before_queue, "closed-form-without-slot": closed_form_without_slot, "decide-without-slot": decide_without_slot, "say-queue": say_queue,
 }
 
 

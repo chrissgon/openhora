@@ -55,6 +55,7 @@ import autonomy
 import ops_models
 import lab
 import path_rule
+import conversation
 import policy_widening
 import project_config
 import sources
@@ -149,7 +150,8 @@ def _widening_of(ctx: dict, cfg: dict) -> list:
     secret = _digest_key(ctx)
     wide = (policy_widening.widening(policy_widening.baseline(got(policy_widening.EFFECTIVE), got(policy_widening.LEGACY), before), policy_widening.snapshot(cfg), secret)
             + policy_widening.account_widening(got(policy_widening.ACCOUNTS), cfg, secret))      # FND: the accounts the platform may write to
-    return wide + policy_widening.fallback_widening(got(policy_widening.FALLBACKS), policy_widening.snapshot(cfg), secret, wide)      # S41-10: a fallback company not shown yet
+    wide += policy_widening.fallback_widening(got(policy_widening.FALLBACKS), policy_widening.snapshot(cfg), secret, wide)      # S41-10: a fallback company not shown yet
+    return wide + conversation.items(cfg, got(conversation.RECORD), secret)      # 1b: the conversation on the messaging app
 
 
 def accept_config(project: str, sha256: str, adopt_sources: bool = False, widen: str | None = None) -> dict:
@@ -181,6 +183,10 @@ def accept_config(project: str, sha256: str, adopt_sources: bool = False, widen:
             raise _widening_refusal(cfg, listed, digest)
         ops_google_folders.keep(cfg, resolved)
         done = _record_acceptance(ctx, cfg, sha256, "person", adopt=adopt_sources, shown=True)
+        # 1b: after the acceptance, because a new project has no key of the digests before it; only the person's acceptance writes this record
+        record = conversation.record_text(cfg, _digest_key(ctx, create=True))
+        if record is not None:
+            core._stored(ctx, ctx["store"].cursor_set, conversation.RECORD, record)
     out = {"accepted": sha256, "previous": done["previous"], "path": cfg["path"], "checkpoints": done["checkpoints"], "widened": listed}
     if cfg.get("google_folders"):
         out["google_folders"] = cfg["google_folders"]      # each path beside the id it was resolved to

@@ -58,7 +58,7 @@ TABLE = {
              "Arquivos\n/add <n> \u2014 adiciona como fonte um arquivo que você enviou\n/discard <n> \u2014 apaga um arquivo que você enviou\n\n"
              "Lembretes\n/remind <hora> <texto> \u2014 um lembrete enviado a você uma vez (15:00, 2026-10-20 09:30 ou in 2h)\n/reminders \u2014 os lembretes que esperam\n"
              "/forget <n> \u2014 cancela um lembrete\n\n"
-             "Projeto\n/project [nome] \u2014 escolhe o projeto para onde vão suas mensagens\n/help \u2014 esta lista\n\n"
+             "Projeto\n/project [nome] \u2014 escolhe o projeto para onde vão suas mensagens\n/conversation on ou off \u2014 liga ou desliga a leitura de frases\n/help \u2014 esta lista\n\n"
              "Todo comando acima também pode ser pedido com as suas palavras. Os comandos ativos dependem das suas permissões."),
     "USAGE_APPROVE": "Uso: /approve <id>",
     "USAGE_REJECT": "Uso: /reject <id> [note]",

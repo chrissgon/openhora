@@ -739,6 +739,15 @@ def list_open(ctx: dict, channel, sender) -> bool:
     return found is not None and not ((now - found["at"]).total_seconds() > LIST_WINDOW_S or found["seen"] > 0 or event_lookup._last_pending(ctx) > found["pending"])
 
 
+def takes(ctx: dict, said: str, channel, sender) -> bool:
+    """Whether `take` would answer `said` as a place in the sender's live list of files: read-only, it drops nothing and counts nothing."""
+    with _lock:
+        record = _LISTS.get(_slot(ctx, channel, sender))
+    if channel != "messaging" or record is None or not list_open(ctx, channel, sender):
+        return False
+    return _place(said, record) is not None
+
+
 def _live(ctx: dict, channel, sender):
     now = ops_natural._clock()
     with _lock:

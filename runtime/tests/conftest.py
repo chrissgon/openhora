@@ -88,3 +88,17 @@ def the_route_has_its_key(monkeypatch):
     if runtime not in sys.path:
         sys.path.insert(0, runtime)
     monkeypatch.setattr(importlib.import_module("interpreter_route"), "has_key", lambda route_id, root=None: True)
+
+
+@pytest.fixture(autouse=True)
+def the_conversation_is_accepted(monkeypatch):
+    """The owner of a test's project has accepted the conversation (package 1b): no record is asked for and `accept-config` lists no item of it, so the tests written before it run as they did. The
+    rule in the code is not weaker for this: test_conversation_setting.py takes the three back (`monkeypatch.undo` is not needed: it keeps the real ones)."""
+    runtime = str(Path(__file__).resolve().parents[1])
+    if runtime not in sys.path:
+        sys.path.insert(0, runtime)
+    conversation = importlib.import_module("conversation")
+    monkeypatch.setattr(conversation, "accepted", lambda ctx, row: True)
+    real = conversation.choice_off
+    monkeypatch.setattr(conversation, "choice_off", lambda ctx, sender: "store" in ctx and real(ctx, sender))      # a hand-made context with no store has made no choice
+    monkeypatch.setattr(conversation, "items", lambda cfg, record, secret="": [])

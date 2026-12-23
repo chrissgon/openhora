@@ -325,6 +325,10 @@ def _no_decision(ctx: dict, said: str, sender, extras: dict, state: str):
             extras["interpreted"] = False
             return None
         return _said(phrases.text("IX_OUTAGE", ctx["cfg"]), extras)
+    extras["plan_keep"] = True      # 1b: a line that is refused drops no live plan
+    if state in turn_gate.CLOSED:
+        extras["closed"] = True
+        return _said(phrases.text(turn_gate.SENTENCES[state], ctx["cfg"]), extras)
     if extras.get("decide") and not turn_gate.private_line(said) and importlib.import_module("ops_turn").brake_hint(ctx, said, sender) is not None:
         extras["interpreted"] = False
         return None

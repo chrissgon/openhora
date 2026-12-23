@@ -1276,6 +1276,15 @@ class Bridge(shell_kit.Jobs):
             return True
         if found is None:
             return False
+        try:
+            closed = self.closed_state(project, chat)
+        except self.ops.OpsError as e:
+            self.oops(chat, e, project)
+            return True
+        if closed is not None:          # 1b: the change of a waiting card is refused here: the sentence, then the card again as the last message
+            self.reply(chat, self.t(closed, project=project), project)
+            self.resend(project, chat, card["pending_id"], force=True)
+            return True
         self.start(project, chat, "event-create", lambda: self.revise_now(project, chat, card, text, kind))          # the label of a row that takes no model slot: the model here is the daily route's
         return True
 
@@ -1730,6 +1739,42 @@ class Bridge(shell_kit.Jobs):
             except self.ops.OpsError as e:
                 self.oops(chat, e, project) if type(e).__name__ != "RunBusy" else self.reply(chat, self.t("RUN_BUSY", project=project), project)
         self.start(project, chat, "release", call)
+
+    def closed_state(self, project: dict, chat: str):
+        """The phrase key of the sentence of the closed state of the conversation for this sender (off, or not accepted), else None; None for an operations object that has none (a test's)."""
+        found = getattr(self.ops, "conversation_closed", None)
+        return None if found is None else found(project["path"], self.key(chat))
+
+    def closed_line(self, project: dict, chat: str, text: str) -> bool:
+        """True when this free line stops here (1b): the conversation is closed to the sender and no exact answer takes it. A fault of the check takes the line too: it is never read on a guess."""
+        try:
+            sentence = self.closed_state(project, chat)
+            if sentence is None or self.ops.exact_answer(project["path"], self.key(chat), text):
+                return False
+        except self.ops.OpsError as e:
+            self.oops(chat, e, project)
+            return True
+        self.reply(chat, self.t(sentence, project=project), project)
+        return True
+
+    def holds_line(self, project: dict, chat: str, text: str) -> bool:
+        """Whether this line will be refused or held, so that an open question or draft it does not answer stays (1b)."""
+        found = getattr(self.ops, "conversation_holds", None)
+        if found is None:
+            return False
+        try:
+            return bool(found(project["path"], self.key(chat), text))
+        except self.ops.OpsError:
+            return True
+
+    def conversation_command(self, project: dict, chat: str, arg: str) -> None:
+        """/conversation [on|off] for the chosen project: the operations layer writes the choice and words the reply."""
+        try:
+            said = self.ops.conversation_command(project["path"], self.key(chat), arg)
+        except self.ops.OpsError as e:
+            self.oops(chat, e, project)
+            return
+        self.reply(chat, said, project)
 
     def say(self, project: dict, chat: str, text: str) -> None:
         """A free line to the planning agent. A line that may wait (`queueable`) and meets a project that is busy is kept (`keep`) and answered `QUEUED`;

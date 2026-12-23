@@ -236,7 +236,8 @@ def say(project: str, text: str, channel: str | None = None, sender: str | None 
             if confirmed is not None:
                 return confirmed
         plan_before = channel == "messaging" and plan_confirm.live(project, sender) is not None      # D5: any other line than a yes, a no or a correction drops the plan, as a line drops a draft
-        handled = turns.code_claims(ctx, said, channel, sender, plan_before)      # a line code answers by itself waits for no run and no queue: a form, a draft's answer, a greeting, a request to delete a file, a bare yes or no with a live plan
+        closed = channel == "messaging" and not said.startswith("/") and turn_gate.closed_state(ctx, sender) is not None      # 1b: read before the line is stored
+        handled = closed or turns.code_claims(ctx, said, channel, sender, plan_before)      # a line code answers by itself waits for no run and no queue: a form, a draft's answer, a greeting, a request to delete a file, a bare yes or no with a live plan
         if not decide and _turn_routes(said) and not asks_state(ctx, said, channel, sender) and not handled:      # the decide leg takes no route lock: only a line handed back is queued, in the route leg
             # First in, first out: for a shell that queues, a line behind older entries waits behind them even when the
             # router is free again; a shell that drains nothing is refused while the router answers another request.
@@ -252,7 +253,7 @@ def say(project: str, text: str, channel: str | None = None, sender: str | None 
         # A plain line of a sender whom the interpreter reads (S1, limit L63) is stored AFTER the decision: as a neutral word unless the interpreter sent it to the planning agent
         # (`extras["interpreted"]`), so that a line the model service read is never kept in the store. Every other line is stored first, as it always was.
         deferred = not said.startswith("/") and ops_interpret.enabled(ctx, channel, sender)
-        late = deferred or decide      # the decide leg stores nothing before the decision, whether or not an entry is in force: a line handed back is stored by the route leg alone (P3)
+        late = deferred or decide or closed      # the decide leg stores nothing before the decision, whether or not an entry is in force: a line handed back is stored by the route leg alone (P3)
         stored = None if late else core._stored(ctx, store.message_add, conversation=CONVERSATION, role="user", text=kept)
         extras = {"deferred": True} if deferred else {}
         if decide:
@@ -273,7 +274,7 @@ def say(project: str, text: str, channel: str | None = None, sender: str | None 
             return {"reply": None, "to_agent": hand.id, "request_id": None, "pending_id": None, "ran": False, "queued": False}
         finally:
             if late and not handed:
-                core._stored(ctx, store.message_add, conversation=CONVERSATION, role="user", text=phrases.text("IX_PRIVATE_LINE", ctx["cfg"]) if extras.get("interpreted") else kept)
+                core._stored(ctx, store.message_add, conversation=CONVERSATION, role="user", text=phrases.text("IX_PRIVATE_LINE", ctx["cfg"]) if extras.get("interpreted") or extras.get("closed") else kept)
         if plan_before and route_pass is None and "plan_confirm" not in extras and not extras.get("plan_keep"):
             plan_confirm.drop(project, sender)      # D5: this line asked no new plan and is not a yes nobody could take: the old plan is gone (a line the decide leg handed back dropped it in its first leg)
         core._stored(ctx, store.message_add, conversation=CONVERSATION, role="assistant",

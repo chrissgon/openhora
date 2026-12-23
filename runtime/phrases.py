@@ -109,7 +109,7 @@ _CORE_EN = (
                  "Files\n/add <n> \u2014 add a file you sent as a source\n/discard <n> \u2014 delete a file you sent\n\n"
                  "Reminders\n/remind <time> <text> \u2014 a reminder sent back to you once (15:00, 2026-10-20 09:30 or in 2h)\n/reminders \u2014 the reminders that wait\n"
                  "/forget <n> \u2014 cancel a reminder\n\n"
-                 "Project\n/project [name] \u2014 choose the project your lines go to\n/help \u2014 this list\n\n"
+                 "Project\n/project [name] \u2014 choose the project your lines go to\n/conversation on or off \u2014 turn reading of messages in words on or off\n/help \u2014 this list\n\n"
                  "Every command above can also be asked for in your own words. Which of these are active depends on your permissions."),
         "USAGE_APPROVE": "Usage: /approve <id>",
         "USAGE_REJECT": "Usage: /reject <id> [note]",

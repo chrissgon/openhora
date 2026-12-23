@@ -47,6 +47,7 @@ import event_lookup
 import greeting
 import natural
 import operations
+import ops_conversation
 import ops_file_read
 import ops_file_trash
 import ops_instructions
@@ -183,6 +184,9 @@ def draft_answer(project, ctx, said, channel, sender, extras, state):
     if draft is None:
         return None
     owner = ops_natural._owner(draft)
+    answers = ops_natural._writes().answers(ctx, draft, said) if owner == "write" and channel != "mcp" else owner != "write" and ops_natural._answers(ctx, draft, said, owner) is not None
+    if not answers and channel == "messaging" and ops_conversation.holds(ctx, sender, said):
+        return None      # 1b: a line that is refused drops nothing: the question waits for its answer
     if owner == "write":      # a question about a write to the person's accounts (package NR-5): the answer, or the draft is dropped and the line is new
         reply = ops_natural._writes().answer(project, ctx, draft, said, channel, sender, extras) if channel != "mcp" else None
         if reply is not None:
@@ -218,6 +222,14 @@ def tier_1_form(project, ctx, said, channel, sender, extras, state):
     if found is None:
         return None
     return _out(extras, ops_natural.run(project, ctx, found["op"], found["args"], said, state.natural_channel, sender, extras))      # a tier-1 form is checked exactly as the typed command is (limit L54)
+
+
+def conversation_closed_ops(project, ctx, said, channel, sender, extras, state):
+    closed = turn_gate.closed_state(ctx, sender)
+    if closed is None:
+        return None
+    extras["closed"] = extras["plan_keep"] = True      # the line is stored as a neutral word, and a live plan stays
+    return _plain(phrases.text(turn_gate.SENTENCES[closed], ctx["cfg"]))
 
 
 def talk_refusal(project, ctx, said, channel, sender, extras, state):
@@ -326,7 +338,7 @@ def planning_agent(project, ctx, said, channel, sender, extras, state):
 ROWS = {
     "confirmed-plan": confirmed_plan, "command": command, "greeting": greeting_row, "plan-bare-word": plan_bare_word, "delete-file": delete_file, "router-question": router_question,
     "state-question": state_question, "draft-answer": draft_answer, "event-list-number": event_list_number, "file-list-number": file_list_number,
-    "tier-1-form": tier_1_form, "talk-refusal": talk_refusal, "interpreter": interpreter, "talk-refusal-after-interpreter": talk_refusal_after_interpreter, "route-pass": route_pass_row, "typed-private-line": typed_private_line, "planning-agent": planning_agent,
+    "tier-1-form": tier_1_form, "conversation-closed-ops": conversation_closed_ops, "talk-refusal": talk_refusal, "interpreter": interpreter, "talk-refusal-after-interpreter": talk_refusal_after_interpreter, "route-pass": route_pass_row, "typed-private-line": typed_private_line, "planning-agent": planning_agent,
 }
 
 
