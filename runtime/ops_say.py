@@ -7,9 +7,9 @@
 
 A sibling of runtime/ops.py, which exposes `say` and `chat_memory` under their names; no shell imports this file. The
 names every module of the layer shares are read as `core.<name>` (runtime/ops_core.py); an operation of the facade (`status`,
-`progress`, `answer`, `request`, `route`, the call of a row of the table) is reached through `ops_facade.function(name)` (runtime/ops_facade.py),
+`progress`, `answer`, `request`, the call of a row of the table) is reached through `ops_facade.function(name)` (runtime/ops_facade.py),
 and the router's run on a request (`_route_request`, runtime/ops_requests.py, 44-C3) through `importlib.import_module("ops_requests")` in
-`_drain_route`, at call time, never imported at module level: ops_requests imports this file, so the two files do not import each other.
+`_route_line` and `_drain_route`, at call time, never imported at module level: ops_requests imports this file, so the two files do not import each other.
 
 A line typed while the router is answering another request of the project is not refused: it is stored with its reply
 pending (the queue below) and `route_queued` answers it when the route lock is free (a run of a task never holds it);
@@ -90,7 +90,7 @@ NOT_NAMED_NEXT = phrases.en("NOT_NAMED_NEXT")
 RAW_MAX = 32 * 1024                              # bytes of the router's block kept in the payload's `raw`
 QUEUING_CHANNELS = ("page",)  # the shells that drain the queue: only the local service runs `route_queued` on a loop
 QUEUE_GROUPS = {"talk": "say", "request": "route"}  # the groups an entry stores, and the operation each stands for
-DRAIN = "queue"               # the channel the drain acts as: it may queue again (the lock can be taken meanwhile), never jump the queue
+DRAIN = "queue"               # the channel the drain acts as: a line it took that meets the router taken is refused and keeps its place (`route_queued`)
 QUEUED_REQUEST = phrases.en("QUEUED_REQUEST")
 PROPOSES = phrases.en("PROPOSES")
 RUN_BUSY = "the planning agent is answering another request of this project"
@@ -636,7 +636,7 @@ def _enqueue_line(ctx: dict, said: str) -> dict:
 
 def queue_route(ctx: dict, request_id: int) -> dict:
     """Queue a request for the router (`route` while the router answers another request): recorded once, routed when the lock is free.
-    The entry stores the policy group that created it (`request`: the person asked for the route; `_say_route` re-tags it `talk`
+    The entry stores the policy group that created it (`request`: the person asked for the route; `_route_line` re-tags it `talk`
     when a line made the request), which the drain checks again under the page's policy. Returns what `route` answers for it: {"routed": False, "queued": True, "request", "pending_id": None}."""
     with _queue_lock(ctx["cfg"]):
         entries = _queue_read(ctx)
@@ -966,35 +966,69 @@ def _planning_may_start(ctx: dict) -> tuple:
     return ok, why
 
 
+def _with_memory(ctx: dict, said: str, line_id) -> str:
+    """The text of the request of a plain line: the memory (the messages before the line) in front of it. It reads the whole conversation (about 0.15 s for 500 messages)."""
+    messages = [m for m in core._stored(ctx, ctx["store"].messages_list, CONVERSATION, limit=500) if line_id is None or m["id"] < line_id]      # None: the line is not stored yet (S1), so every message so far is before it
+    closed = {t["id"] for t in core._stored(ctx, ctx["store"].tasks_list) if t["parent_id"] is None and t["state"] == "cancelled"
+              and core._stored(ctx, ctx["store"].cursor_peek, CODE_CLOSED.format(id=t["id"])) is not None}      # cancelled by code after code answered: not a settled exchange
+    settled = {t["id"] for t in core._stored(ctx, ctx["store"].tasks_list)
+               if t["parent_id"] is None and t["state"] in ("planned", "done", "cancelled") and t["id"] not in closed}
+    remembered = chat_memory(messages, settled, closed)
+    return f"{remembered}\n\n{MEMORY_TAIL}\n{said}" if remembered else said
+
+
+def _route_line(project: str, ctx: dict, said: str, line_id, channel: str, answer_to=None, after=None, sender=None) -> tuple:
+    """(request id, what `route` answers) of a plain line. The router's lock is taken BEFORE anything of the line is recorded and held until the router's run ends, so a
+    line that is refused (RunBusy) leaves no request, no answer and the sender's bound question as it was: whoever says it again, the bridge or the person, makes one request
+    (ONE-LINE-ONE-REQUEST). A shell that queues is not refused: its request is recorded once and waits, unless the queue is full, which is asked before the record. A line the
+    drain took is refused like any other, and `route_queued` keeps it in its place."""
+    queues = channel in QUEUING_CHANNELS
+    asked = core._stored(ctx, ctx["store"].pending_get, answer_to)["task_id"] if answer_to is not None else None
+    text = _with_memory(ctx, said, line_id) if answer_to is None else None      # read before the lock, which is then held for the record and the run alone
+
+    def record() -> int:
+        if answer_to is None:
+            made = ops_facade.function("request")(project, text, title=plan.title_of(said), after=after)["request"]
+        else:
+            ops_facade.function("answer")(project, answer_to, said, actor=ops_actor.label(ctx["cfg"], channel, sender))
+            made = asked
+        if channel == "messaging":      # the sender's bound question was answered or replaced (S4): dropped once that is recorded, so a record that fails leaves it bound; a new one is bound when the router asks again
+            pending_items.drop_key(_binding_key(ctx, sender), "router")
+        return made
+
+    if not (queues and waiting(ctx)):      # first in, first out: behind older entries the line waits, whether or not the router is free
+        with contextlib.ExitStack() as lock:
+            try:
+                lock.enter_context(core._route_lock(ctx["cfg"]))
+            except core.RunBusy:
+                if not queues:
+                    raise
+            else:
+                request_id = record()
+                return request_id, importlib.import_module("ops_requests")._route_request(ctx, request_id, held=True)
+    entries = _queue_read(ctx, peek=True)
+    already = any(e["kind"] == "route" and e["id"] == asked for e in entries)      # an entry that was queued before keeps the group that created it (never widened by a line)
+    if not already:
+        _full(entries)
+    request_id = record()
+    routed = queue_route(ctx, request_id)
+    if not already:
+        _retag(ctx, "route", request_id, "talk")  # a line made this request: the drain checks `talk`, not `request`
+    return request_id, routed
+
+
 def _say_route(project: str, ctx: dict, said: str, line_id: int, channel: str, answer_to=None, after=None, sender=None, extras=None) -> tuple:
     """A plain line: the answer to the router's question (then the router runs again), or a new request with the
     memory in front of it (the messages before the line). Either way the router runs only when the planning agent may
-    start. A reply of the router that is a direct turn cancels the request by code and is answered from the store's
+    start, and nothing is recorded before the router is this line's (`_route_line`). A reply of the router that is a direct turn cancels the request by code and is answered from the store's
     records, with the router's `Next` line; one that names no route opens the question of an unrecognised route."""
     ok, why = _planning_may_start(ctx)
     if not ok:
         return phrases.text("PLANNING_NOT_STARTED", ctx["cfg"], why=why), None, None, False, None
     extras = extras if extras is not None else {}
     line_stage.publish("plan")      # S19: the planning agent is about to work
-    if channel == "messaging":      # the sender's bound question is being answered or replaced: a new one is bound below, when the router asks again (S4)
-        pending_items.drop_key(_binding_key(ctx, sender), "router")
-    if answer_to is not None:
-        request_id = core._stored(ctx, ctx["store"].pending_get, answer_to)["task_id"]
-        ops_facade.function("answer")(project, answer_to, said, actor=ops_actor.label(ctx["cfg"], channel, sender))
-    else:
-        messages = [m for m in core._stored(ctx, ctx["store"].messages_list, CONVERSATION, limit=500) if line_id is None or m["id"] < line_id]      # None: the line is not stored yet (S1), so every message so far is before it
-        closed = {t["id"] for t in core._stored(ctx, ctx["store"].tasks_list) if t["parent_id"] is None and t["state"] == "cancelled"
-                  and core._stored(ctx, ctx["store"].cursor_peek, CODE_CLOSED.format(id=t["id"])) is not None}      # cancelled by code after code answered: not a settled exchange
-        settled = {t["id"] for t in core._stored(ctx, ctx["store"].tasks_list)
-                   if t["parent_id"] is None and t["state"] in ("planned", "done", "cancelled") and t["id"] not in closed}
-        remembered = chat_memory(messages, settled, closed)
-        text = f"{remembered}\n\n{MEMORY_TAIL}\n{said}" if remembered else said
-        request_id = ops_facade.function("request")(project, text, title=plan.title_of(said), after=after)["request"]
-    already = any(e["kind"] == "route" and e["id"] == request_id for e in _queue_read(ctx, peek=True))
-    routed = ops_facade.function("route")(project, request_id, channel=channel)
-    if routed.get("queued"):  # the router was taken after the check: the request waits for the end of its run
-        if not already:  # an entry that was queued before keeps the group that created it (never widened by a line)
-            _retag(ctx, "route", request_id, "talk")  # a line made this request: the drain checks `talk`, not `request`
+    request_id, routed = _route_line(project, ctx, said, line_id, channel, answer_to, after, sender)
+    if routed.get("queued"):  # a run began after the check, or older entries wait: the request waits for its turn
         return phrases.text("QUEUED_REQUEST", ctx["cfg"], request=request_id), request_id, None, False, None
     if routed.get("kind") == "direct":
         _close_by_code(ctx, request_id, "code:direct")
