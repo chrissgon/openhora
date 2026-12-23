@@ -113,6 +113,14 @@ document.activeElement = null;
 globalThis.document = document;
 globalThis.window = { matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }), location: { hash: "#/" } };
 export async function settle() { for (let i = 0; i < 8; i++) await new Promise((r) => setTimeout(r, 0)); }
+// For a call that follows work no number of turns bounds (a digest of crypto.subtle): waits until `holds`, at most `ms`, then fails with what `seen` gives.
+export async function waitFor(holds, seen, ms = 2000) {
+  const end = Date.now() + ms;
+  while (!holds()) {
+    if (Date.now() >= end) throw new Error(`the condition did not hold within ${ms} ms; seen: ${JSON.stringify(seen())}`);
+    await new Promise((r) => setTimeout(r, 1));
+  }
+}
 export function find(root, selector) { return root.querySelector(selector); }
 export function all(root, selector) { return root.querySelectorAll(selector); }
 export function text(node) { return node.textContent; }

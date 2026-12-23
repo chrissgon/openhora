@@ -134,6 +134,7 @@ press(rowOf(panel(), "morning"), "Review and approve");
 await settle();
 S.answers.routine["1"].approve.warning_sha256 = "e".repeat(64);      // the service's answer moves; the page has not read it
 press(panel().querySelector(".wb-blk-pl-preview"), "Give this routine's consent");
+await waitFor(() => sent("routineChange").length === 1, () => calls);      // the mount hashes the warning first
 await settle();
 const consent = sent("routineChange");
 m.dispose();
@@ -206,6 +207,7 @@ GIVEN_ELSE = r"""
 press(rowOf(panel(), "morning"), "Review and approve");
 await settle();
 press(panel().querySelector(".wb-blk-pl-preview"), "Give this routine's consent");
+await waitFor(() => sent("routineChange").length === 1, () => calls);      // the mount hashes the warning first
 await settle();
 console.log(JSON.stringify({ consent: sent("routineChange") }));
 """

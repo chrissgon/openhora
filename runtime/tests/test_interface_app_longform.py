@@ -114,6 +114,7 @@ def state_of(tmp_path, kind: str, *, layout: str = "desk", allowed: list | None 
 
 HARNESS = r"""
 import "@FAKE@";
+import { waitFor } from "@FAKE@";
 import { createDesktopFrame, createPhoneFrame } from "@JS@/screens/frame.js";
 import { createReads } from "@JS@/app/reads.js";
 import * as routes from "@JS@/app/routes.js";
@@ -446,6 +447,7 @@ await settle();
 const preview = panel().querySelector(".wb-blk-pl-preview");
 const shown = { text: textOf(preview), read: sent("routines").filter((c) => c[1] && c[1].id !== undefined).map((c) => c[1].id) };
 press(preview, "Give this routine's consent");
+await waitFor(() => sent("routineChange").length === 1, () => calls);      // the mount hashes the warning first
 await settle();
 // the consent changes the content: the service gives the new content and its hash, which the preview draws for a second, separate click
 S.answers.routine["1"] = @AFTER@;

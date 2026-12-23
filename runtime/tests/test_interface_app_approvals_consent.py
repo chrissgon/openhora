@@ -61,19 +61,22 @@ later.consent_warning = LATER_WARNING;
 later.config_sha256 = LATER_CONFIG;
 answers.agents.config_sha256 = LATER_CONFIG;
 const at = mark();
-if (out.button) byText(drawer(), "I consent").click();
+if (out.button) {
+  byText(drawer(), "I consent").click();
+  await waitFor(() => since(at).some((c) => c[0] === "giveConsent"), () => since(at));      // the mount hashes the warning first
+}
 await settle();
 out.after = since(at);
 """
 
 
-def run(tmp_path, *, plant: str = "null", cannot: list | None = None, subtle: bool = True) -> dict:
+def run(tmp_path, *, plant: str = "null", cannot: list | None = None, subtle: bool = True, setup: str = "") -> dict:
     body = PICK_AND_CONSENT
     if not subtle:
         body = 'Object.defineProperty(globalThis, "crypto", { value: undefined, configurable: true });\nmounted.update(ctx());\n' + body
     consts = "".join(f"const {k} = {json.dumps(v)};\n" for k, v in
                      (("MODEL", MODEL), ("DRAWN", WARNING), ("LATER_WARNING", LATER_WARNING), ("LATER_CONFIG", LATER_CONFIG)))
-    return drive(tmp_path, consts + body, agent=OTHER, answers=data(agents=copy.deepcopy(ANSWER)), plant=plant, cannot=cannot)
+    return drive(tmp_path, consts + body, agent=OTHER, answers=data(agents=copy.deepcopy(ANSWER)), plant=plant, cannot=cannot, setup=setup)
 
 
 def guard(out: dict) -> None:
@@ -96,6 +99,17 @@ def test_the_consent_sends_the_hash_of_the_warning_it_drew_and_the_configuration
     assert out["drawnWarning"] == 1, "the Model section draws the service's warning verbatim, and no sentence of its own"
     assert "I consent" in out["text"] and COMMAND in out["text"], "the button and the terminal command that gives the same consent"
     guard(out)
+
+
+# A digest that answers after 100 ms, as one of a loaded machine may: longer than the turns `settle` waits.
+SLOW_DIGEST = """const digest = crypto.subtle.digest.bind(crypto.subtle);
+crypto.subtle.digest = async (...args) => { await new Promise((r) => setTimeout(r, 100)); return digest(...args); };
+"""
+
+
+@needs_node
+def test_the_consent_is_awaited_however_long_the_digest_takes(tmp_path):
+    guard(run(tmp_path, setup=SLOW_DIGEST))
 
 
 @needs_node
