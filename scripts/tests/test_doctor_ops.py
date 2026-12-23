@@ -234,16 +234,44 @@ def test_the_password_manager_is_na_without_a_mapping_ok_when_it_answers_and_a_w
                        usage=usage_of({}))["password_manager"]["status"] == "unverified"
 
 
-def test_run_all_reads_the_project_and_gives_every_check(tmp_path):
+def test_run_all_reads_the_project_and_gives_every_check(tmp_path, monkeypatch):
+    monkeypatch.setattr(ops, "state_folder", lambda: str(tmp_path / "state"))
     cfg = {"data_dir": str(tmp_path / "data"), "sources_dir": str(tmp_path / "sources")}
     got = ops.run_all(project="/p", load_config=lambda p: cfg, tool=FakeDocker([], {}), run=runner(out="yes"), system="Linux",
                       usage=usage_of({str(tmp_path): 30 * GIB}), probe=lambda: {"state": "ok", "detail": ""}, image={"state": "published-present"})
-    assert set(got) == {"linger", "sources_access", "disk", "proxy_logs", "lease", "secret_store", "password_manager", "image", "images", "project"}
+    assert set(got) == {"linger", "sources_access", "disk", "proxy_logs", "lease", "delivery", "secret_store", "password_manager", "image", "images", "project"}
     assert got["linger"]["status"] == "ok" and got["disk"]["status"] == "ok" and got["sources_access"]["status"] == "na"
     assert got["project"]["status"] == "ok"
     bad = ops.run_all(project="/p", load_config=lambda p: (_ for _ in ()).throw(ValueError("runtime.json not found")), tool=FakeDocker([], {}),
                       run=runner(out="yes"), system="Linux", usage=usage_of({}), probe=lambda: {"state": "ok", "detail": ""})
     assert bad["project"]["status"] == "warn" and "runtime.json not found" in bad["project"]["detail"]
+
+
+def test_delivery_says_what_a_messaging_app_does_not_deliver(tmp_path):
+    assert ops.delivery_check(str(tmp_path / "none"))["status"] == "ok"
+    record = tmp_path / "messaging-chirp-delivery.json"
+    entry = {"code": 7, "text": "Messages sent through chirp are not being delivered.", "last": "2027-01-15T08:00:00Z", "until": None}
+    record.write_text(json.dumps({"version": 1, "entries": [entry]}), encoding="utf-8")
+    got = ops.delivery_check(str(tmp_path))
+    assert got["status"] == "warn" and entry["text"] in got["detail"] and entry["last"] in got["detail"] and got["fix"]
+    record.write_text(json.dumps({"version": 1, "entries": [{**entry, "until": "2027-01-15T09:00:00Z"}]}), encoding="utf-8")
+    assert ops.delivery_check(str(tmp_path))["status"] == "ok"
+    for text in ("{", "[]", '{"entries": [1]}'):
+        record.write_text(text, encoding="utf-8")
+        assert ops.delivery_check(str(tmp_path))["status"] == "unverified"
+
+
+def test_the_doctor_and_the_bridge_agree_on_the_state_folder_and_the_file():
+    import importlib.util
+    def load(name):
+        spec = importlib.util.spec_from_file_location("for_the_doctor_" + name, Path(ops.__file__).resolve().parents[1] / "runtime" / f"{name}.py")
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
+    ledger = load("messaging_ledger")
+    for env in ({}, {"OPENHORA_STATE_DIR": "/s/x"}, {"XDG_STATE_HOME": "/s/y"}, {"XDG_STATE_HOME": "relative"}):
+        assert ops.state_folder(env) == ledger.state_dir(environment=env)
+    assert load("messaging_delivery").FILE.format(platform="*") == "messaging-*-delivery.json"
 
 
 def test_the_image_setup_command_is_named_when_the_image_is_not_present():
@@ -279,6 +307,7 @@ def stub_doctor(monkeypatch, tmp_path, *, linger="no", docker=None):
         raise AssertionError(argv)
     import doctor_ops as imported
     monkeypatch.setattr(imported, "_run", fake_run)
+    monkeypatch.setattr(imported, "state_folder", lambda: str(tmp_path / "state"))
     monkeypatch.setattr(imported.shutil, "disk_usage", lambda path: types.SimpleNamespace(free=40 * GIB, total=0, used=0))
     return commands
 
@@ -298,7 +327,7 @@ def test_the_json_carries_the_unattended_key_the_image_setup_and_the_state_of_ea
     stub_doctor(monkeypatch, tmp_path, linger="yes")
     assert doctor.main(["--unattended", "--project", str(tmp_path), "--json", "--min-free-gib", "3"]) == 0
     report = json.loads(capsys.readouterr().out)
-    assert set(report["unattended"]) == {"linger", "sources_access", "disk", "proxy_logs", "lease", "secret_store", "password_manager", "image", "images", "project"}
+    assert set(report["unattended"]) == {"linger", "sources_access", "disk", "proxy_logs", "lease", "delivery", "secret_store", "password_manager", "image", "images", "project"}
     assert report["unattended"]["linger"]["status"] == "ok" and report["unattended"]["secret_store"]["status"] == "warn"
     assert report["image"]["setup"].startswith("python3 scripts/image_lock.py pull")
     assert {s["name"]: s["state"] for s in report["secrets"]} == {"A": "locked", "B": "missing"}

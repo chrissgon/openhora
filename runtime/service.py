@@ -8,7 +8,7 @@ an origin check, and the static files of the interface/ folder of the checkout. 
 a request, calls one operation and returns what it returned. It holds no rule of its own about the work (which words a
 decision takes, what a state leads to, what a hash must equal are the operations layer's and the store's), reads no
 project file, and imports only the operations layer, the kit it shares with the MCP mode (shell_kit.py) and, for the
-one option that starts a child process, service_bridge.py (standard library only).
+one option that starts a child process, service_bridge.py (standard library and two small modules of the bridge).
 
 The page's channel policy (contracts/runtime.md, "The channel policy"): before a route's operation runs, after its query is
 read and before the bytes of an upload are written and before a job exists, the service asks `config` (a configuration
@@ -76,7 +76,8 @@ serves the pages and the reads all the same.
                    the code and its meaning (4 another bridge serves the platform, 3 the messenger is not configured or
                    another program reads the bot, 2 usage) and the service goes on serving the page; nothing restarts it.
                    GET /api/v1/projects then has a top-level "messaging":
-                   {"platform", "state": "running" | "stopped", "exit_code"} (null without the option). When the service
+                   {"platform", "state": "running" | "stopped", "exit_code"} (null without the option), and "delivery"
+                   while the app does not deliver messages it had accepted (messaging_delivery.py). When the service
                    stops it closes the child's input, sends SIGTERM to the child's process group, and after it ended its
                    own runs waits up to 150 s (one bound for all the children together) before SIGKILL to the group of
                    each one left. The service and the bridge each have their own model slot:
@@ -205,7 +206,7 @@ ROOT = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 import ops  # noqa: E402  (the same folder: the operations layer)
 import shell_kit  # noqa: E402  (the same folder: what this shell shares with the MCP mode)
-import service_bridge  # noqa: E402  (the same folder: the child process of --messaging; standard library only)
+import service_bridge  # noqa: E402  (the same folder: the child process of --messaging)
 from shell_kit import EXPOSED_KINDS, Busy, Stopping, project_id, status_of  # noqa: E402,F401
 
 HOST = "127.0.0.1"

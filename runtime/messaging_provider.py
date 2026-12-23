@@ -110,6 +110,7 @@ class Messenger:
         self._caps = None
         self.session = None                  # a ListenSession, once open_session started one
         self.session_options = session_options or {}
+        self.deliveries = None               # messaging_delivery.Deliveries, set by the bridge's shell before open_session
 
     def _call(self, verb: str, args: list, timeout: int = SEND_SECONDS) -> dict:
         try:
@@ -142,7 +143,8 @@ class Messenger:
     def open_session(self, log=None) -> None:
         """For a provider that listens: start its long-lived verb. A provider that does not listen: nothing."""
         if self.session is None and self.capabilities()["listen"]:
-            self.session = ListenSession(self.module, self.platform, self.root, self.implementation, log=log, **self.session_options)
+            self.session = ListenSession(self.module, self.platform, self.root, self.implementation, log=log,
+                                         **{"deliveries": self.deliveries, **self.session_options})
             self.session.start()
 
     def close_session(self) -> None:
@@ -342,7 +344,7 @@ class ListenSession:
     def __init__(self, module, platform, root, implementation, log=None, ready_seconds=READY_SECONDS, send_seconds=SEND_SECONDS,
                  fetch_seconds=FETCH_SECONDS, backoff=BACKOFF, reset_after=RESET_AFTER, stdin_wait=STDIN_WAIT, term_wait=TERM_WAIT, max_starts=MAX_STARTS,
                  window=START_WINDOW, clock=time.monotonic, queue_size=UPDATE_QUEUE, env=None, join_wait=5.0,
-                 paused_wait=PAUSED_WAIT, paused_repeat=PAUSED_REPEAT):
+                 paused_wait=PAUSED_WAIT, paused_repeat=PAUSED_REPEAT, deliveries=None):
         self.module, self.platform, self.root, self.implementation = module, platform, root, implementation
         self.log = log or (lambda text: print(text, file=sys.stderr, flush=True))
         self.ready_seconds, self.send_seconds, self.backoff, self.reset_after = ready_seconds, send_seconds, backoff, reset_after
@@ -351,6 +353,7 @@ class ListenSession:
         self.clock, self.env, self.join_wait = clock, env, join_wait
         self.paused_wait, self.paused_repeat, self.paused_logged = paused_wait, paused_repeat, None
         self.queue_size = queue_size
+        self.deliveries = deliveries             # messaging_delivery.Deliveries, which records what the platform did not deliver; None: a log line only
         self.inbox = deque()                     # the updates, bounded by queue_size
         self.inbox_cv = threading.Condition()    # its own lock: the reader takes it for an instant and never waits on it
         self.woken = False
@@ -369,6 +372,7 @@ class ListenSession:
         self.starts = deque()
         self.delay = backoff[0]
         self.full_noted = False
+        self.undelivered_noted = False
         self.thread = None
 
     # --- the bridge's side -------------------------------------------------------------------------------------
@@ -735,6 +739,17 @@ class ListenSession:
             if isinstance(found.get("reason"), str):
                 run.reason = " ".join(found["reason"].split())[:STDERR_TAIL]
             self.log(f"the messenger provider reported an error ({kind})")
+        elif event in ("undelivered", "delivered"):      # what became of a message the platform had accepted: not the state of the run
+            if self.deliveries is None:
+                if event == "undelivered" and not self.undelivered_noted:
+                    self.undelivered_noted = True
+                    self.log("the platform did not deliver a message it had accepted (undelivered)")
+            else:
+                try:
+                    if not self.deliveries.take(found):
+                        self.log(f"an event that is not valid was dropped ({event})")
+                except Exception as e:  # noqa: BLE001  (this thread also reads the updates and the answers: it goes on)
+                    self.log(f"what became of a message could not be recorded ({e.__class__.__name__})")
         elif event is not None:
             self.log("an event of a kind that is not known was dropped")
         elif type(found.get("id")) is int and type(found.get("ok")) is bool:
