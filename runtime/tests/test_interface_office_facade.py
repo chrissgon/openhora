@@ -263,3 +263,19 @@ console.log(JSON.stringify(out));
 """)
     assert len(out) == 32
     assert out == GOLDEN_FACADES
+
+
+GOLDEN_DRESSES = {
+    "christmas": 1894610739, "carnival": 2891924159, "june": 3845828475, "halloween": 1668582382,
+    "spring": 2497492471, "summer": 3730949223, "autumn": 2516256435, "winter": 3282627290,
+}
+
+
+@needs_node
+def test_the_golden_of_the_facade_in_each_dress(tmp_path):
+    """What each date of the calendar puts on a facade, piece for piece: 768 px and 2 floors."""
+    out = run_node(tmp_path, HEAD + r"""
+import { CITY_DRESSES } from "@JS@/office/art/city/dresses.js";
+console.log(JSON.stringify(Object.fromEntries(Object.keys(CITY_DRESSES).map((dress) => [dress, fnv(paintBuildingFacade({ w: 768, seed: 4, floors: 2, lit: [1], dress, x: 512, y: 1024 }))]))));
+""")
+    assert out == GOLDEN_DRESSES

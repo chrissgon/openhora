@@ -1,0 +1,7 @@
+## 2026-12-23: The rules of a sentence for a person, and where project settings are done (SENTENCES-1)
+
+- **Decision.** The maintainer approved eleven rules for every sentence the runtime says to a person, on 2026-12-23. They are in `contracts/runtime.md`, "How a sentence for a person is written". Rules 9 (quotes around a command), 10 (an approval card has its own name in Portuguese) and 11 (the person deals with nothing technical) are the maintainer's own.
+- **Where.** In the contract of the runtime and not in `shared/references/`, because no skill needs them.
+- **The steps.** A new user document, `docs/project-settings.md`, says how each thing is done today: a sentence that stops naming a technical step needs that step written somewhere.
+- **Direction of the product.** When openhora is an online platform, everything the terminal does will be possible on the platform, and in the channels when the person has the permission. So the document describes today, and a sentence with "whoever looks after the platform" or "the project's settings" is right only until the page or the channel does that step; the package that brings the step there updates the sentence and the document.
+- **The page column.** It states what is true today. Today every function of the page's client is answered by the mock world (`interface/js/mocks/index.js`), so the page shows example data and every row of the column says so. The package that changes the page updates the column.

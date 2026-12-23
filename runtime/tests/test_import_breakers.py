@@ -89,9 +89,12 @@ RUNTIME = REPO / "runtime"
 # state and the edit keywords, so the review module cannot import it at the top): +1 call, +1 edge. The file's own AST count on the head: 65 lazy calls, 52 edges, 0 debt.
 # VQ-P10b (the review view carries the look stills): one cycle edge is new (ops_media_edit -> ops_media_looks, the one call in `view`; ops_media_looks imports ops_media_edit for the still's name
 # and the look names, so the review module cannot import it at the top): +1 call, +1 edge. The file's own AST count on the head: 66 lazy calls, 53 edges, 0 debt.
+# CONVERSATION 1a (the reasons, issue #1071): the gate answers why a line is not read, so `conversation_state` and `admit` ask the entry in force, the machine's time zone, the route's key and the
+# line's length (turn_gate -> ops_interpret, interpreter_enable, interpreter: each reaches the gate at the top), and a brake form of a refused line still goes on to its typed hint, which
+# runtime/ops_turn.py holds (ops_interpret -> ops_turn): +6 calls, +4 edges, all cycle. The file's own AST count on the head: 72 lazy calls, 57 edges, 0 debt.
 # Nothing raises a number without a reason written beside it; 44-B and 44-C lower them.
-LAZY_CALLS_BUDGET = 66
-LAZY_EDGES_BUDGET = 53
+LAZY_CALLS_BUDGET = 72
+LAZY_EDGES_BUDGET = 57
 PLAIN_DEBT_BUDGET = 0
 
 CYCLE = ("cycle: the target reaches this module through top-level imports, so a top-level import here would close an import cycle")
@@ -124,7 +127,7 @@ ROWS = (
     ("ops_facade", CYCLE_FACADE, "ops"),
     ("ops_file_read", CYCLE, "ops_file_ask ops_file_trash"),
     ("ops_instructions", CYCLE, "ops_routines"),
-    ("ops_interpret", CYCLE, "ops_card_revise ops_mail_read"),
+    ("ops_interpret", CYCLE, "ops_card_revise ops_mail_read ops_turn"),
     ("ops_items", CYCLE, "event_lookup"),
     ("ops_media_edit", CYCLE, "ops_media_direct ops_media_looks"),
     ("ops_models", CYCLE, "ops_routines"),
@@ -139,7 +142,7 @@ ROWS = (
     ("registry", LIGHT_REGISTRY, "turn_gate"),
     ("source_names", CYCLE, "ops_natural_calendar"),
     ("sources", CYCLE, "sources_mail sources_onedrive workcopy"),
-    ("turn_gate", CYCLE, "ops_natural"),
+    ("turn_gate", CYCLE, "ops_natural ops_interpret interpreter interpreter_enable"),
     ("turn_gate", LIGHT_GATE, "interpreter_route operations policy_widening"),
     ("workcopy", CYCLE, "drop"),
 )

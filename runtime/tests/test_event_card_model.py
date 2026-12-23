@@ -715,14 +715,14 @@ def test_a_failed_card_call_on_a_line_code_owns_is_not_counted_against_the_break
     old, sha = create(world)
     for _ in range(3):
         assert revise(world, old, sha, "tomar remedio as 22h") == PASS_AND_DECIDE      # validate: allow english-only -- the line under test
-    assert turn_gate._breaker["fails"] == 0 and turn_gate.admit(ops_core.context(world["path"]), OWNER) is not None, "no failure is counted for the card call of a line code owns: its own plain call counts, once"
+    assert turn_gate._breaker["fails"] == 0 and isinstance(turn_gate.admit(ops_core.context(world["path"]), OWNER), turn_gate.Admission), "no failure is counted for the card call of a line code owns: its own plain call counts, once"
     revise(world, old, sha, "muda o evento")      # validate: allow english-only -- the line under test
     assert turn_gate._breaker["fails"] == 1, "control: a call on any other line counts"
     turn_gate.forget_all()
     monkeypatch.setattr(ops_card_revise, "owned_by_code", lambda ctx, text, sender: False)      # the plant: the line is not code's own
     for _ in range(3):
         revise(world, old, sha, "tomar remedio as 22h")      # validate: allow english-only -- the line under test
-    assert turn_gate._breaker["fails"] == 3 and turn_gate.admit(ops_core.context(world["path"]), OWNER) is None, "the oracle above fails on the plant: three lines close the route"
+    assert turn_gate._breaker["fails"] == 3 and turn_gate.admit(ops_core.context(world["path"]), OWNER).state == turn_gate.DOWN, "the oracle above fails on the plant: three lines close the route"
 
 
 def test_a_line_code_owns_counts_once_for_the_rate_and_the_day_whatever_the_card_call_answers(world, monkeypatch):
@@ -741,7 +741,7 @@ def test_a_line_code_owns_counts_once_for_the_rate_and_the_day_whatever_the_card
         assert revise(world, old, sha, line) == PASS_AND_DECIDE
         assert len(turn_gate._calls[OWNER]) == used + (1 if kept else 0) and sum(turn_gate._days.values()) == days + (1 if kept else 0), "a decision kept is the line's one call; a line that goes on unread has its slot back"
         if not kept:
-            assert turn_gate.admit(ctx, OWNER) is not None and len(turn_gate._calls[OWNER]) == used + 1 and sum(turn_gate._days.values()) == days + 1, "the plain call that follows takes its own slot: one for the line, not two"
+            assert isinstance(turn_gate.admit(ctx, OWNER), turn_gate.Admission) and len(turn_gate._calls[OWNER]) == used + 1 and sum(turn_gate._days.values()) == days + 1, "the plain call that follows takes its own slot: one for the line, not two"
     build(world, monkeypatch, '{"v": 1, "kind": "route"}')
     old, sha = create(world)
     ctx = ops_core.context(world["path"])
@@ -751,7 +751,7 @@ def test_a_line_code_owns_counts_once_for_the_rate_and_the_day_whatever_the_card
         turn_gate.admit(ctx, OWNER)      # nine used: the card call takes the tenth
     monkeypatch.setattr(turn_gate, "give_back", lambda admission: False)      # the plant: the slot is never returned
     revise(world, old, sha, line)
-    assert turn_gate.admit(ctx, OWNER) is None, "the oracle above fails on the plant: the plain call of the line would be refused at the tenth slot"
+    assert turn_gate.admit(ctx, OWNER).state == turn_gate.LIMIT, "the oracle above fails on the plant: the plain call of the line would be refused at the tenth slot"
 
 
 def test_give_back_returns_the_slot_once_and_only_the_one_an_admission_took():

@@ -255,7 +255,7 @@ const ROUTINES = [
 const PREVIEW = {
   name: "daily-links", schedule: "every day at 08:00", flow: "check-links", model: "example-model-b",
   covers: [["Schedule", "every day at 08:00"], ["Flow", "check-links"], ["Fixed arguments", "site=northwind"], ["Skills", "check-links 1.0"],
-    ["Eval image", "the image of 20 Nov 2026"], ["Model", "example-model-b"], ["Consent", "not given"], ["Providers", "none"]],
+    ["Eval image", "the image of 20 Nov 2026"], ["Model", "example-model-b"], ["Language", "pt-BR"], ["Consent", "not given"], ["Providers", "none"]],
   warning: "example-model-b has no reliable evidence for check-links: its tasks wait at their first review. A model you name runs even where it has no reliable evidence.",
 };
 const VIDEOS = {

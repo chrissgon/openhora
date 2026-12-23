@@ -9,11 +9,15 @@ Run: uv run --with pytest==9.1.1 pytest runtime/tests/test_execute_under_policy.
 """
 from __future__ import annotations
 
+import contextlib
 import datetime
 import hashlib
 import json
+import os
 import shutil
+import signal
 import subprocess
+from pathlib import Path
 
 import pytest
 
@@ -21,6 +25,7 @@ import standin_tree as st
 
 autonomy = st.load("autonomy")
 effects = st.load("effects")
+effect_commit = st.load("effect_commit")
 lab = st.load("lab")
 ops = st.load("ops")
 ops_core = st.load("ops_core")
@@ -74,17 +79,31 @@ def calls(tree) -> list:
     return [json.loads(line) for line in path.read_text().splitlines()] if path.is_file() else []
 
 
+def recorded(local: dict, message) -> dict:
+    """The three hashes a push document records, from the files' own bytes, with hashlib and not the code under test."""
+    sha = lambda data: hashlib.sha256(data).hexdigest()
+    files, about = {path: sha(Path(file).read_bytes()) for path, file in local.items()}, sha(Path(message).read_bytes())
+    whole = json.dumps({"files": files, "message": about}, sort_keys=True, separators=(",", ":"))
+    return {"files_sha256": files, "message_sha256": about, "payload_sha256": sha(whole.encode("ascii"))}
+
+
 def effect_file(tree, name="effect.json", **changes) -> str:
-    """An effect document as the handler writes it, with its files beside it."""
+    """An effect document as the handler writes it, with one local file for each of its `files` and the hashes of them all;
+    `changes` replace keys of the finished document. A kind other than push has no key but the common ones."""
     folder = tree["project"].parent / "handed"
     folder.mkdir(exist_ok=True)
-    (folder / "target.json").write_text("[]\n")
     (folder / "message.txt").write_text("Add a post\n")
-    doc = {"policy": "published-posts", "kind": "push", "target": TARGET, "files": ["data/posts.json"], "items": 1,
-           "idempotency_key": "published-posts-2026-W42", "payload_sha256": "ab" * 32,
-           "args": ["--repo", "example-owner/example-profile", "--branch", "main",
-                    "--message-file", str(folder / "message.txt"), "--file", f"data/posts.json={folder / 'target.json'}"]}
+    files = changes.get("files", ["data/posts.json"])
+    local = {path: folder / f"local-{n}" for n, path in enumerate(files)}
+    for path, file in local.items():
+        file.write_text(f"the bytes of {path}\n")
+    doc = {"policy": "published-posts", "kind": "push", "target": TARGET, "files": files, "items": 1,
+           "idempotency_key": "published-posts-2026-W42", **recorded(local, folder / "message.txt"),
+           "args": ["--repo", "example-owner/example-profile", "--branch", "main", "--message-file", str(folder / "message.txt"),
+                    *[word for path, file in local.items() for word in ("--file", f"{path}={file}")]]}
     doc.update(changes)
+    if doc["kind"] != "push":
+        doc = {k: v for k, v in doc.items() if k in effects.EFFECT_KEYS}
     doc = {k: v for k, v in doc.items() if v is not None}
     path = folder / name
     path.write_text(json.dumps(doc))
@@ -235,14 +254,16 @@ def test_the_shell_answers_with_one_json_object_and_exit_0_whether_or_not_the_ap
 def published_posts_document(folder, **changes) -> dict:
     """The effect document as runtime/handlers/published_posts.py writes it for a week with two posts and one image,
     with its files beside it: effect `push`, target <repo>@<branch>, the paths, the number of posts, the key of the
-    week, the hash of the new target text, and the flags of commit-files."""
+    week, the hash of each file and of the message, and the flags of commit-files."""
     folder.mkdir(exist_ok=True)
     (folder / "target.json").write_text("[]\n")
     (folder / "message.txt").write_text("Add the posts published in the week before 2026-W42\n")
     (folder / "image.png").write_bytes(b"png")
     doc = {"policy": "published-posts", "kind": "push", "target": TARGET,
            "files": ["data/posts.json", "assets/posts/example-one.png"], "items": 2,
-           "idempotency_key": "published-posts-2026-W42", "payload_sha256": hashlib.sha256(b"[]\n").hexdigest(),
+           "idempotency_key": "published-posts-2026-W42",
+           **recorded({"data/posts.json": folder / "target.json", "assets/posts/example-one.png": folder / "image.png"},
+                      folder / "message.txt"),
            "args": ["--repo", "example-owner/example-profile", "--branch", "main", "--message-file",
                     str(folder / "message.txt"), "--file", f"data/posts.json={folder / 'target.json'}",
                     "--file", f"assets/posts/example-one.png={folder / 'image.png'}"]}
@@ -259,7 +280,11 @@ def test_the_document_of_the_published_posts_handler_runs_through_the_generic_op
     assert out["executed"] is True and out["action"]["created"] is True
     base = ["commit-files", *doc["args"], "--allow", "data/posts.json", "--allow", "assets/posts/*",
             "--idempotency-key", "published-posts-2026-W42"]
-    assert [c["argv"] for c in calls(tree)] == [base + ["--dry-run"], base + ["--confirmed"]]
+    made = [c["argv"] for c in calls(tree)]
+    named = lambda argv: [word.split("=")[0] if argv[i - 1] == "--file" else "" if argv[i - 1] == "--message-file" else word
+                          for i, word in enumerate(argv)]  # all but the local paths, which are the operation's copies
+    assert [named(argv) for argv in made] == [named(base + ["--dry-run"]), named(base + ["--confirmed"])]
+    assert made[0][:-1] == made[1][:-1] and not [word for word in made[0] if str(folder) in word]
     assert executed_today(tree) == 1
 
 
@@ -377,4 +402,161 @@ def test_a_kind_module_whose_argv_holds_a_flag_only_the_operation_adds_runs_noth
     with pytest.raises(ops.OpsError) as refused:
         execute(tree, kind="deploy")
     assert refused.value.code == 1 and "--allow" in str(refused.value)
+    assert calls(tree) == [] and executed_today(tree) == 0
+
+
+# --- the tie of limit L15 for a push: every file has the bytes the document recorded (PUSH-PAYLOAD-TIE) -------------
+
+IMAGE = "assets/posts/example-one.png"
+LOCAL = {"data/posts.json": "target.json", IMAGE: "image.png", "the commit message": "message.txt"}
+DIFFERS = "is not the file the document recorded (its sha256 differs)"
+
+
+def handed(tree) -> Path:
+    """An approved policy and the document of published_posts_document, handed over; the folder that holds them."""
+    approve(tree)
+    folder = tree["project"].parent / "handed-posts"
+    published_posts_document(folder)
+    return folder
+
+
+def hand_over(tree, folder) -> dict:
+    return ops.execute_under_policy(project_of(tree), "published-posts", str(folder / "effect.json"))
+
+
+def stopped(tree, folder, *words) -> None:
+    """The operation refuses: the reason holds the words and no local path, no provider was called, no action recorded."""
+    out = hand_over(tree, folder)
+    assert out["executed"] is False and all(word in out["why"] for word in (*words, "nothing was committed")), out
+    assert str(folder) not in out["why"] and "wb-policy-" not in out["why"]
+    assert calls(tree) == [] and executed_today(tree) == 0
+
+
+def edit(file: Path) -> None:
+    file.write_bytes(file.read_bytes() + b" ")
+
+
+def link_to_the_same_bytes(file: Path) -> None:
+    file.rename(file.with_name("moved"))
+    file.symlink_to(file.with_name("moved"))
+
+
+def folder_in_place(file: Path) -> None:
+    file.unlink()
+    file.mkdir()
+
+
+def pipe_in_place(file: Path) -> None:
+    file.unlink()
+    os.mkfifo(file)
+
+
+@contextlib.contextmanager
+def deadline(seconds: int):
+    """Fail, and do not hang, when the block still runs after `seconds`: opening a named pipe blocks without O_NONBLOCK."""
+    previous = signal.signal(signal.SIGALRM, lambda *_: pytest.fail(f"still running after {seconds} s", pytrace=False))
+    signal.alarm(seconds)
+    try:
+        yield
+    finally:
+        signal.alarm(0)
+        signal.signal(signal.SIGALRM, previous)
+
+
+@pytest.mark.parametrize("which", sorted(LOCAL))
+def test_a_file_edited_after_the_document_was_written_is_refused_by_name_before_any_provider_call(tree, which):
+    folder = handed(tree)
+    edit(folder / LOCAL[which])
+    stopped(tree, folder, "commit message" if which not in ("data/posts.json", IMAGE) else which, DIFFERS)
+
+
+@pytest.mark.parametrize("which", ["data/posts.json", IMAGE])
+def test_vacuity_without_the_judgement_the_edited_file_is_committed(tree, monkeypatch, which):
+    folder = handed(tree)
+    edit(folder / LOCAL[which])
+    monkeypatch.delattr(effect_commit, "policy_judgement")
+    assert hand_over(tree, folder)["executed"] is True
+    sent = calls(tree)[-1]
+    assert "--confirmed" in sent["argv"] and executed_today(tree) == 1
+    assert sent["files"][which] == hashlib.sha256((folder / LOCAL[which]).read_bytes()).hexdigest()
+    assert sent["files"][which] != json.loads((folder / "effect.json").read_text())["files_sha256"][which]
+
+
+@pytest.mark.parametrize("spoil, words", [
+    (lambda file: file.unlink(), "is missing"), (link_to_the_same_bytes, "is not a regular file"),
+    (folder_in_place, "is not a regular file"), (pipe_in_place, "is not a regular file"),
+], ids=["missing", "link", "folder", "pipe"])
+def test_a_file_that_is_missing_or_not_a_regular_file_is_refused_and_a_pipe_does_not_hold_the_operation(tree, spoil, words):
+    folder = handed(tree)
+    spoil(folder / "image.png")
+    with deadline(10):
+        stopped(tree, folder, IMAGE, words)
+
+
+def test_a_file_over_the_providers_limit_is_refused_and_the_limits_are_the_providers(tree):
+    source = (st.REPO / "providers" / "vcs" / "github.py").read_text(encoding="utf-8")
+    assert f"\nMAX_FILES = {effect_commit.FILES_MAX}\n" in source and "\nMAX_FILE_BYTES = 5 * 1024 * 1024\n" in source
+    assert effect_commit.FILE_BYTES_MAX == 5 * 1024 * 1024
+    folder = handed(tree)
+    with open(folder / "image.png", "wb") as f:
+        f.truncate(effect_commit.FILE_BYTES_MAX + 1)
+    stopped(tree, folder, IMAGE, "over 5 MB")
+
+
+def test_a_file_is_copied_in_chunks_and_never_read_whole(tree, monkeypatch):
+    folder = handed(tree)
+    (folder / "image.png").write_bytes(b"0123456789abcdef" * (3 * 65536))  # 3 MiB
+    published = json.loads((folder / "effect.json").read_text())
+    published.update(recorded({path: folder / LOCAL[path] for path in published["files"]}, folder / "message.txt"))
+    (folder / "effect.json").write_text(json.dumps(published))
+    asked, real = [], os.read
+    monkeypatch.setattr(effect_commit.os, "read", lambda fd, size: asked.append(size) or real(fd, size))
+    assert hand_over(tree, folder)["executed"] is True
+    assert max(asked) <= 1 << 20 and len(asked) > 3
+
+
+def test_the_provider_is_given_the_bytes_that_were_checked_when_the_files_change_during_the_operation(tree, monkeypatch):
+    folder = handed(tree)
+    document = json.loads((folder / "effect.json").read_text())
+    real, seen = effects._subprocess, []
+
+    def edits_then_calls(argv):  # the originals change after the check, before the dry run and before the confirmed call
+        for name in LOCAL.values():
+            edit(folder / name)
+        message = Path(argv[argv.index("--message-file") + 1])
+        seen.append((hashlib.sha256(message.read_bytes()).hexdigest(), oct(message.stat().st_mode & 0o777),
+                     oct(message.parent.stat().st_mode & 0o777), message.parent))
+        return real(argv)
+    monkeypatch.setattr(effects, "_subprocess", edits_then_calls)
+    assert hand_over(tree, folder)["executed"] is True
+    assert [c["files"] for c in calls(tree)] == [document["files_sha256"]] * 2
+    assert [s[:3] for s in seen] == [(document["message_sha256"], "0o600", "0o700")] * 2
+    assert not seen[0][3].exists()  # the operation removed its copies
+
+
+def test_the_action_records_the_one_hash_of_the_whole_content(tree):
+    folder = handed(tree)
+    hand_over(tree, folder)
+    import sqlite3
+    with sqlite3.connect(str(tree["db"])) as db:
+        rows = db.execute("SELECT payload_sha256 FROM actions").fetchall()
+    assert rows == [(json.loads((folder / "effect.json").read_text())["payload_sha256"],)]
+
+
+def test_a_document_in_the_old_form_is_refused_and_nothing_runs(tree):
+    approve(tree)
+    old = {"files_sha256": None, "message_sha256": None, "payload_sha256": "ab" * 32}  # None: the key is left out
+    with pytest.raises(ops.OpsError) as refused:
+        execute(tree, **old)
+    assert refused.value.code == 2 and "lacks the key files_sha256" in str(refused.value)
+    assert calls(tree) == [] and executed_today(tree) == 0
+
+
+@pytest.mark.parametrize("extra", [["--allow=**"], ["--confirm", "x"], ["--delete", "data/posts.json"], ["--file=a=/b", "x"]])
+def test_args_with_any_flag_or_form_but_the_four_of_a_commit_are_refused_and_nothing_runs(tree, extra):
+    approve(tree)
+    doc = json.loads(open(effect_file(tree)).read())
+    with pytest.raises(ops.OpsError) as refused:
+        execute(tree, args=doc["args"] + extra)
+    assert refused.value.code == 2 and "the arguments of a commit are" in str(refused.value)
     assert calls(tree) == [] and executed_today(tree) == 0

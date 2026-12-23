@@ -39,7 +39,9 @@ Evidence. The eval runner writes one file per test event, skills/<name>/evals/ev
 (the reliability model, section 1): a first line that describes the event and one line per run. Both have
 closed keys: `evidence` below validates every file, and an unknown key or a value outside its form is an
 error. A committed evidence file is written by tooling and never edited. The old records, result.json, were
-removed on 2026-10-15 (see the top of this file), and nothing reads one that is added back.
+removed on 2026-10-15 (see the top of this file), and nothing reads one that is added back. A lab file may instead hold the one
+line of a dropped test ("record": "dropped", evals/evidence_lines.py): no figure reads it, and `status` says it on stderr,
+one line per record (the repository's and the person's local files; with --skill-dir, the imported skill's).
 
   The event line: {"record": "test", "skill", "test", "kind": "full"|"partial"|"quick", "version", "content_sha256",
    "date", "models": {tier: model id} or [model id, ...], "adapters": {tier: adapter} or {model id: adapter},
@@ -137,7 +139,11 @@ scripts/evidence.py and contributed as skills/<name>/evals/evidence/field-<id>.j
 characters of the file's sha256. Its lines have closed keys and no free text:
   {"record": "use"|"verdict", "skill", "version", "content_sha256", "model" (a listed id or "unknown"), "adapter"
    (an adapter's folder name or "unknown"), "use" (8 hex), "week" (YYYY-Www)[, "score": 1|0.5|0 and "judge":
-   "user"|"check", for a verdict]}
+   "user"|"check", for a verdict][, "language_set": true|false][, "instructions_present": true|false]}
+"language_set" says that a language was chosen for the use (by the task or request, or the project's `language` key: true) or that
+the default applied (false). "instructions_present" says that the text of the project's instructions was in the prompt the run
+was started with (true), or that there was none to give (false); never the text, and not that the model followed it. For both,
+absent is unknown, and neither moves a score, band, cause, gate or signal. A line that gives one key twice is refused.
 Every line carries the content hash the skill's version file gives for its version. `evidence` validates these
 files too.
 
@@ -204,7 +210,8 @@ Commands:
              "mean", "runs" (N), "current_runs", "inherited_runs", "gate", "last_full_test", "guards": [{"case",
              "assertion", "state": "passed"|"failed"|"not run"}], "field": {"computed", "signal", "on"},
              "models": {model id: {"score", "mean", "runs", "current_runs", "inherited_runs", "band", "cause",
-             "kind", "command", "causes", "gate", "difference_not_format"[, "field": {"uses", "judged", "mean"}][, "platforms": {platform:
+             "kind", "command", "causes", "gate", "difference_not_format"[, "field": {"uses", "judged", "mean", "language_set": {"true",
+            "false", "unknown": {"uses", "judged", "mean"}}, "instructions_present": {the same three groups}}][, "platforms": {platform:
              {"mean", "runs"}}]}}[, "assertions": [{"case",
              "assertion", "tags", "with": [passes, runs], "without": [passes, runs]}], "difference_not_format"]}.
              A model's "band", "cause", "kind", "command", "causes" and "gate" are the row's keys computed on that
@@ -1274,6 +1281,27 @@ def events_of(paths):
     return found
 
 
+def is_dropped_record(path):
+    """Whether a lab file holds the record of a dropped test in place of an event; False for one that is no longer there."""
+    line = read_evidence_file(path)[0]
+    return isinstance(line, dict) and line.get("record") == "dropped"
+
+
+def dropped_notes(name, paths):
+    """One line of text for each record of a dropped test ("record": "dropped", evidence_lines) among the lab files at
+    `paths`, of the skill `name`. For printing only (`status` writes them to stderr): no figure reads a record, and the
+    numbers said are numbers of runs, never a score. A file that is not a valid record is left to `evidence`."""
+    notes = []
+    for path in paths:
+        line, rest, problems = read_evidence_file(path)
+        if (not isinstance(line, dict) or line.get("record") != "dropped" or rest or problems
+                or EVIDENCE_LINES.dropped_line_problems(line)):
+            continue
+        notes.append(f"DROPPED TEST {name}: {line['kind']} test {line['test']} of version {line['version']}, closed "
+                     f"{line['date']}: the skill folder changed ({line['scored_runs']} of {line['planned_runs']} runs scored)")
+    return notes
+
+
 def skill_evidence(skill_dir):
     """[(event line, run lines)] of a skill's lab evidence files, oldest first (events_of)."""
     return events_of(evidence_files(skill_dir))
@@ -2337,6 +2365,7 @@ def migrate_versions(root, date=None):
 FIELD_RECORDS = ("use", "verdict")
 FIELD_USE_KEYS = ("record", "skill", "version", "content_sha256", "model", "adapter", "use", "week")
 FIELD_VERDICT_KEYS = FIELD_USE_KEYS + ("score", "judge")
+FIELD_OPTIONAL_KEYS = ("language_set", "instructions_present")  # bools; absent is unknown. They move no score, band, cause, gate or signal
 FIELD_JUDGES = ("user", "check")
 FIELD_SCORES = {"worked": 1, "corrected": 0.5, "failed": 0}  # the verdict words a person answers with
 USE_ID_RE = re.compile(r"[0-9a-f]{8}")
@@ -2361,7 +2390,7 @@ def field_line_problems(line, models=None):
     if record not in FIELD_RECORDS:
         return ["record must be use or verdict"]
     keys = FIELD_USE_KEYS if record == "use" else FIELD_VERDICT_KEYS
-    out = _keys(line, keys, ())
+    out = _keys(line, keys, FIELD_OPTIONAL_KEYS)
     if out:
         return out
     bad = lambda key, form: out.append(f"{key} must be {form}")
@@ -2379,6 +2408,9 @@ def field_line_problems(line, models=None):
         bad("use", "8 hexadecimal characters")
     if not _is(WEEK_RE, line["week"]):
         bad("week", "YYYY-Www")
+    for key in FIELD_OPTIONAL_KEYS:
+        if key in line and not isinstance(line[key], bool):
+            bad(key, "true or false")
     if record == "verdict":
         if line["judge"] not in FIELD_JUDGES:
             bad("judge", "user or check")
@@ -2387,10 +2419,22 @@ def field_line_problems(line, models=None):
     return out
 
 
+class _KeyTwice(ValueError):
+    """A field line that gives one key twice: json keeps the last, so a value could sit unread in the bytes of a committed file."""
+
+
+def _once(pairs):
+    found = dict(pairs)
+    if len(found) != len(pairs):
+        raise _KeyTwice()
+    return found
+
+
 def field_file_problems(path, root=ROOT, skill=None):
     """Why one contributed field evidence file is not valid: its name is field-<the first 12 characters of the
     sha256 of its bytes>.jsonl, every line has the closed form, names the folder's skill and carries the content
-    hash the skill's version file gives for that version (a locally edited skill is not evidence)."""
+    hash the skill's version file gives for that version (a locally edited skill is not evidence). A line that gives a key
+    twice is refused."""
     name = os.path.basename(path)
     parts = os.path.normpath(os.path.abspath(path)).split(os.sep)
     if skill is None and len(parts) >= 5 and parts[-3:-1] == ["evals", "evidence"] and parts[-5] == "skills":
@@ -2420,7 +2464,10 @@ def field_file_problems(path, root=ROOT, skill=None):
         problems.append("the file is empty")
     for n, item in enumerate(raw, 1):
         try:
-            line = json.loads(item)
+            line = json.loads(item, object_pairs_hook=_once)
+        except _KeyTwice:
+            problems.append(f"line {n}: a key is given twice")  # neither the key nor its value: either may be free text
+            continue
         except ValueError:
             problems.append(f"line {n}: not valid JSON")
             continue
@@ -2465,6 +2512,7 @@ INHERITED_CAP = 3  # everything inherited counts as at most this many runs, toge
 Y_CHANGES_FOR_FULL = 3  # Y changes since the newest full test from which the band is `watch`
 FIELD_SIGNAL_AT = 3  # `failed` verdicts on the current X.Y, on the model, that turn the field signal on
 FIELD_CAP = 20  # uses, and verdicts, one contributor adds to the field columns of one skill
+FIELD_GROUPS = ("true", "false", "unknown")  # the split of the field columns by each of a line's FIELD_OPTIONAL_KEYS
 BANDS = ("needs a test", "watch", "reliable")
 CAUSE_KINDS = ("no passing full test", "guard", "gate failed", "no result gain", "no platform rules", "no current run", "guard cases only", "score",
                "y changes", "field signal", "case pending", "thin baseline")
@@ -2930,7 +2978,9 @@ def field_view(root, skill_dir, cfg, authors, lab_events, version):
     """The field columns and the field signal of one skill (the model's section 7), from its contributed files.
 
     Columns, per model, over the lines of the current major version: uses, judged uses and the mean of their
-    verdicts (a person's verdict over a check's for one use). One contributor, the author of the commit that added
+    verdicts (a person's verdict over a check's for one use), and under each of FIELD_OPTIONAL_KEYS the same three figures for
+    the lines that say true, that say false and that do not say ("unknown"), each line by its own value; for each key the three add up
+    to the model's and are shown only. One contributor, the author of the commit that added
     a file (authors), adds at most FIELD_CAP uses and FIELD_CAP verdicts, the newest. The signal counts the
     `failed` verdicts on the current X.Y, on the model, in the weeks after the newest lab event of that
     X.Y (all of them when it has none): at most one per contributor, except the repository's owner, the author
@@ -2940,7 +2990,8 @@ def field_view(root, skill_dir, cfg, authors, lab_events, version):
         return {"computed": True, "models": {}, "signal": 0, "on": False}
     if authors is None or version is None:
         return {"computed": False, "models": {}, "signal": 0, "on": False}
-    owners = {who for path, who in authors.items() if os.path.basename(path).startswith("lab-")}
+    owners = {who for path, who in authors.items()  # the record of a dropped test is no lab evidence: it makes nobody an owner
+              if os.path.basename(path).startswith("lab-") and not is_dropped_record(os.path.join(root, path))}
     by_contributor = {}
     for path in files:
         if field_file_problems(path, root):
@@ -2963,16 +3014,23 @@ def field_view(root, skill_dir, cfg, authors, lab_events, version):
             elif line["judge"] == "user" or verdicts.get(line["use"], {}).get("judge") != "user":
                 verdicts[line["use"]] = line  # a person's verdict over a check's; the last one of each judge
         newest = lambda found: sorted(found.values(), key=lambda l: (l["week"], l["use"]))[-FIELD_CAP:]
+        empty = lambda: {"uses": 0, "verdicts": []}
+        column = lambda model: columns.setdefault(model, {None: empty(), **{k: {g: empty() for g in FIELD_GROUPS} for k in FIELD_OPTIONAL_KEYS}})
+        group = lambda value: {True: "true", False: "false", None: "unknown"}[value]
+        counted = lambda line: [column(line["model"])[None], *(column(line["model"])[k][group(line.get(k))] for k in FIELD_OPTIONAL_KEYS)]
         for line in newest(uses):
-            columns.setdefault(line["model"], {"uses": 0, "verdicts": []})["uses"] += 1
+            for found in counted(line):
+                found["uses"] += 1
         for line in newest(verdicts):
-            columns.setdefault(line["model"], {"uses": 0, "verdicts": []})["verdicts"].append(line["score"])
+            for found in counted(line):
+                found["verdicts"].append(line["score"])
         failed = sum(1 for l in verdicts.values() if l["score"] == 0 and _xy(l["version"]) == xy and l["model"] == ref
                      and (since is None or l["week"] > since))
         signal += failed if who in owners else min(failed, 1)
-    models = {m: {"uses": c["uses"], "judged": len(c["verdicts"]),
-                  "mean": round(sum(c["verdicts"]) / len(c["verdicts"]), 4) if c["verdicts"] else None}
-              for m, c in sorted(columns.items())}
+    figures = lambda uses, verdicts: {"uses": uses, "judged": len(verdicts),
+                                      "mean": round(sum(verdicts) / len(verdicts), 4) if verdicts else None}
+    models = {m: {**figures(**by[None]), **{k: {name: figures(**g) for name, g in by[k].items()} for k in FIELD_OPTIONAL_KEYS}}
+              for m, by in sorted(columns.items())}
     return {"computed": True, "models": models, "signal": signal, "on": signal >= FIELD_SIGNAL_AT}
 
 
@@ -3884,10 +3942,18 @@ def main(argv, root=None):
     if cmd == "status":
         if "skill-dir" in opts:
             try:
-                print(json.dumps(imported_status(root, opts["skill-dir"], load_gate(root), local_evidence_base()), indent=2))
+                found = imported_status(root, opts["skill-dir"], load_gate(root), local_evidence_base())
             except ValueError as e:
                 die(str(e), 2)
+            print(json.dumps(found, indent=2))
+            kept = local_evidence_files(imported_evidence_name(found["skill"]), local_evidence_base())
+            for note in dropped_notes(found["skill"], kept):
+                print(note, file=sys.stderr)
             return 0
+        for name in [skill] if skill else skill_names(root):
+            for note in dropped_notes(name, evidence_files(os.path.join(root, "skills", name))
+                                      + local_evidence_files(name, local_evidence_base())):
+                print(note, file=sys.stderr)
         out = all_status(root, skill, local_evidence_base())
         module = None if skill else _interpreter_status()
         if module is not None:  # the interpreter's own section, after the skills (it never moves a skill's band)

@@ -540,6 +540,8 @@ class NightPage:
         self.pg.wait_for_timeout(600)
         self.pg.evaluate("__waitIdle(20000)")
         self.pg.evaluate("() => __nf.hold()")
+        # the hour moved on with the real time that ran: the next frame's "last hour" is the one shown now, not the last one read
+        self.want = self.pg.evaluate("() => globalThis.__wbWorld.light().ambient.outside.map(Math.round)")
 
     def wheel(self, dy: float, ctrl: bool) -> None:
         self.pg.evaluate("""([dy, ctrlKey]) => { const el = globalThis.__wbWorld.el, r = el.getBoundingClientRect(); el.dispatchEvent(new WheelEvent("wheel", { deltaY: dy, ctrlKey,
@@ -589,7 +591,8 @@ def night_turns(q: NightPage, held: bool = False) -> None:
             if i == (6 if flight else 0):
                 pg.evaluate("(m) => __nf.turn(m)", to)
 
-        q.frames(f"turn-to-{to}{'-in-flight' if flight else ''}", 7 if flight else 1, act, most=120 if flight else 80)
+        # at rest every frame of the light's change is read, to its end
+        q.frames(f"turn-to-{to}{'-in-flight' if flight else ''}", 7 if flight else 80, act, most=120 if flight else 90)
 
     order = ("night", "day") if held else ("day", "night")
     for flight in (False, True):
@@ -597,7 +600,6 @@ def night_turns(q: NightPage, held: bool = False) -> None:
             turn(to, far if held else 0.5 if flight else 1, flight)
     if held:
         pg.evaluate("() => __nf.turn('night')")
-        q.want = None   # the last frame read was by day: the walk's first frame is compared with its own hour only
 
 
 def check_night(demo: Path, shots: Path | None = None) -> bool:

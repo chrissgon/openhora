@@ -9,7 +9,8 @@
 // The hard limit of these forms (principle 11, the plan's 7.3 paths 3 and 7): a write bound to a hash sends the hash the service gave with the content
 // that was drawn, kept beside it when it was drawn, never a hash read at the click. A Save of the instructions sends the base sha256 of the answer
 // whose text the field was filled from (a file changed since is refused by the service, and the person's text stays with the refusal); "Approve this
-// content" sends the sha256 of the `routines` answer whose preview was drawn, and sends nothing when a newer answer came in and is not drawn yet; the
+// content" sends the sha256 of the `routines` answer whose preview was drawn, with the routine's language that same preview showed, and sends nothing
+// when a newer answer with other content came in and is not drawn yet; the
 // routine's own consent sends the sha256 the browser computes of the warning text the preview drew (none without `crypto.subtle`), and only where
 // the page's policy lists both `routine-change` and `give-consent`. No hash is shown (connections-control decision 31).
 //
@@ -43,9 +44,10 @@ import { sha256Hex, subtleOf } from "./drawer.js";
  */
 
 /**
- * The routine preview as it was drawn: the routine, the sha256 of the content the preview showed, and the consent's warning text as drawn (null
- * when no consent was asked). The approval sends that sha256, the consent the sha256 the browser computes of that text; nothing read later.
- * @typedef {{ id: number, name: string, sha256: string, consent: boolean, warning: string | null }} DrawnPreview
+ * The routine preview as it was drawn: the routine, the sha256 of the content the preview showed, the routine's own language as it showed it (null
+ * when none), the consent's warning text as drawn (null when no consent was asked), and whether its content changed since it was opened. The approval
+ * sends that sha256 and that language, the consent the sha256 the browser computes of that text; nothing read later.
+ * @typedef {{ id: number, name: string, sha256: string, language: string | null, consent: boolean, warning: string | null, changed: boolean }} DrawnPreview
  */
 
 /** The sentences of a write the page may not send, and of the checks the mount makes before a write. */
@@ -189,7 +191,7 @@ export function mount(first) {
   let discarding = null;   // the dialog that asks before a held file is discarded
   // the routines: the sentence after each routine's state, by its name; the preview open and what it drew
   const rt = { notes: /** @type {Record<string, string>} */ ({}), busy: false, preview: /** @type {ReadHandle | null} */ (null),
-    drawn: /** @type {DrawnPreview | null} */ (null) };
+    drawn: /** @type {DrawnPreview | null} */ (null), seen: /** @type {DrawnPreview | null} */ (null) };
 
   /** @type {ReturnType<typeof createVideos> | null} */
   let videos = null;
@@ -248,7 +250,7 @@ export function mount(first) {
     handles.clear();
     if (rt.preview) rt.preview.release();
     rt.preview = null;
-    rt.drawn = null;
+    rt.drawn = rt.seen = null;
   }
 
   /** Put the videos' modules away: their reads stop, their jobs are no longer followed, the caption review closes. */
@@ -426,18 +428,34 @@ export function mount(first) {
     let preview = null;
     /** @type {DrawnPreview | null} */
     let next = null;
+    let moved = false;      // this drawing shows other content than the person last saw
     const answer = rt.preview ? /** @type {RoutineAnswer | undefined} */ (rt.preview.state().value) : undefined;
     if (canWrite && isObject(answer) && typeof answer.id === "number") {
       preview = model.routinePreview(answer);
       const a = answer.approve;
       if (preview && a && typeof a.sha256 === "string") {
-        next = { id: answer.id, name: preview.name, sha256: a.sha256, consent: preview.warning !== null, warning: preview.warning ?? null };
+        next = { id: answer.id, name: preview.name, sha256: a.sha256, language: model.languageOf(answer.content),
+          consent: preview.warning !== null, warning: preview.warning ?? null, changed: false };
+        // the same preview drawn again with other content says so until it is closed or opened again, also after an answer it could not be drawn from
+        const before = rt.seen;
+        if (before && before.id === next.id) {
+          moved = before.sha256 !== next.sha256;
+          next.changed = before.changed || moved;
+        }
+        preview.changed = next.changed;
       }
     }
     const flows = stateOf("flows");
     newRoutine.set(model.routineFlows(flows ? flows.value : null), ctx.can("routine-create"));
+    const inPreview = () => screen?.panel.el.querySelector("[data-part=routine-preview]") || null;
+    const held = Boolean(inPreview()?.contains(document.activeElement));      // asked before the drawing, which gives the focus to a new button
     put({ kind: "routines", model: model.routinesModel({ state, preview, canWrite, notes: rt.notes }) }, next);
     rt.drawn = next;      // what the preview shows now: the approval and the consent send its hashes
+    rt.seen = next || rt.seen;
+    // other content is never one key press from its approval: the focus goes to the line that says it changed, or the line comes into view
+    const line = /** @type {HTMLElement | null} */ (moved ? inPreview()?.querySelector("[role=status]") || null : null);
+    if (line && held) line.focus();
+    else if (line) line.scrollIntoView({ block: "nearest" });
   }
 
   /** @param {string} name @param {string} text */
@@ -481,7 +499,7 @@ export function mount(first) {
     if (!project || !r || typeof r.id !== "number") return;
     if (rt.preview) rt.preview.release();
     delete rt.notes[name];
-    rt.drawn = null;
+    rt.drawn = rt.seen = null;
     rt.preview = use("routines", ctx.api.routines, project, { id: r.id });
     draw();
   }
@@ -489,11 +507,11 @@ export function mount(first) {
   function closePreview() {
     if (rt.preview) rt.preview.release();
     rt.preview = null;
-    rt.drawn = null;
+    rt.drawn = rt.seen = null;
     draw();
   }
 
-  /** "Approve this content": the sha256 of the content the preview drew, kept when it was drawn. @param {string} name */
+  /** "Approve this content": the sha256 of the content the preview drew and the language it showed, both kept when it was drawn. @param {string} name */
   function approve(name) {
     const shown = rt.drawn;
     const p = project;
@@ -504,10 +522,10 @@ export function mount(first) {
     const now = isObject(latest) && isObject(latest.approve) ? latest.approve.sha256 : null;
     if (now !== shown.sha256) { noteRoutine(name, CHANGED); return; }
     act(name, async () => {
-      await ctx.api.routineApprove(p, shown.id, shown.sha256);
+      await ctx.api.routineApprove(p, shown.id, shown.sha256, shown.language);
       if (rt.preview) rt.preview.release();
       rt.preview = null;
-      rt.drawn = null;
+      rt.drawn = rt.seen = null;
     });
   }
 

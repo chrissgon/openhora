@@ -27,8 +27,8 @@ from test_interface_app_longform import HASH_A, HASH_B, JS_APP, MOUNT, PID, ROUT
 from test_interface_blocks import INTERFACE, needs_node
 
 # The two ways a mount could read the hash at the click instead of keeping the drawn one, planted in a copy of the mount.
-APPROVE_LINE = "await ctx.api.routineApprove(p, shown.id, shown.sha256);"
-APPROVE_PLANT = "const fresh = await ctx.api.routines(p, { id: shown.id }); await ctx.api.routineApprove(p, shown.id, fresh.approve.sha256);"
+APPROVE_LINE = "await ctx.api.routineApprove(p, shown.id, shown.sha256, shown.language);"
+APPROVE_PLANT = "const fresh = await ctx.api.routines(p, { id: shown.id }); await ctx.api.routineApprove(p, shown.id, fresh.approve.sha256, shown.language);"
 BASE_LINE = "const base = model.instructionsBase(ins.answer);"
 BASE_PLANT = "const base = model.instructionsBase(await ctx.api.instructions(p));"
 
@@ -81,10 +81,10 @@ def approve_scenario(tmp_path, mount_path=MOUNT) -> dict:
 
 def check_approve(out: dict) -> None:
     assert HASH_A not in out["drawnText"] and HASH_A[:12] not in out["drawnText"], "the content's hash is never drawn (decision 31)"
-    assert out["first"]["sent"] == [[PID, 1, HASH_A]], "Approve sends the hash of the preview drawn, never the one the service holds at the click"
+    assert out["first"]["sent"] == [[PID, 1, HASH_A, None]], "Approve sends the hash of the preview drawn, never the one the service holds at the click"
     assert out["first"]["readAtClick"] == 0, "nothing is read at the click"
     assert "nothing was approved" in out["first"]["line"], "the service refuses the drawn hash of content it changed, and the refusal is drawn"
-    assert out["second"]["sent"] == [[PID, 1, HASH_B]], "once the new content is drawn, its approval sends its hash"
+    assert out["second"]["sent"] == [[PID, 1, HASH_B, None]], "once the new content is drawn, its approval sends its hash"
 
 
 @needs_node
@@ -97,7 +97,7 @@ def test_path_3_a_mount_that_reads_the_hash_at_the_click_fails_the_guard(tmp_pat
     out = approve_scenario(tmp_path, planted(tmp_path, APPROVE_LINE, APPROVE_PLANT))
     with pytest.raises(AssertionError):
         check_approve(out)
-    assert out["first"]["sent"] == [[PID, 1, HASH_B]], "the planted mount approved content the person never saw: the guard caught it"
+    assert out["first"]["sent"] == [[PID, 1, HASH_B, None]], "the planted mount approved content the person never saw: the guard caught it"
 
 
 @needs_node
@@ -123,7 +123,7 @@ await settle();
 console.log(JSON.stringify({ held, after: sent("routineApprove") }));
 """.replace("@MOVED@", json.dumps(preview_of(ROUTINES[0], HASH_B))))
     assert out["held"]["sent"] == [] and out["held"]["changed"] in out["held"]["line"], "content read and not drawn is not approved, and the line says why"
-    assert out["after"] == [[PID, 1, HASH_B]], "drawn, it is approved by its own hash"
+    assert out["after"] == [[PID, 1, HASH_B, None]], "drawn, it is approved by its own hash"
 
 
 @needs_node
@@ -134,6 +134,7 @@ press(rowOf(panel(), "morning"), "Review and approve");
 await settle();
 S.answers.routine["1"].approve.warning_sha256 = "e".repeat(64);      // the service's answer moves; the page has not read it
 press(panel().querySelector(".wb-blk-pl-preview"), "Give this routine's consent");
+await waitFor(() => sent("routineChange").length === 1, () => calls);      // the mount hashes the warning first
 await settle();
 const consent = sent("routineChange");
 m.dispose();
@@ -149,6 +150,218 @@ console.log(JSON.stringify({ consent, preview: Boolean(panel().querySelector(".w
     assert out["preview"] is False and out["approve"] == 0 and out["approved"] == 0, "a preview with no hash draws no approval and sends none"
 
 
+# --- path 3: the language the routine's preview showed ---------------------------------------------------------------------------------------------
+
+LANGUAGE_PLANT = ("const read = rt.preview.state().value.content.language; "
+                  "await ctx.api.routineApprove(p, shown.id, shown.sha256, typeof read === \"string\" && read ? read : null);")
+
+
+def spoken(language) -> dict:
+    """The preview of the first routine, its content with `language` (None: no key), the hash kept."""
+    answer = json.loads(json.dumps(preview_of(ROUTINES[0], HASH_A)))
+    if language is not None:
+        answer["content"]["language"] = language
+    return answer
+
+
+def language_scenario(tmp_path, drawn, later, mount_path=MOUNT) -> dict:
+    """Draw the preview of `drawn`; the cache then reads `later` and the page is not drawn again before the press."""
+    scenario = state_of(tmp_path, "routines", routine={"1": spoken(drawn)})
+    return node(tmp_path, scenario, r"""
+press(rowOf(panel(), "morning"), "Review and approve");
+await settle();
+const box = panel().querySelector(".wb-blk-pl-preview");
+const terms = [...box.walk()].filter((n) => n.tagName === "DT").map((n) => n.textContent);
+const values = [...box.walk()].filter((n) => n.tagName === "DD").map((n) => n.textContent);
+const line = terms.indexOf("Language") < 0 ? null : values[terms.indexOf("Language")];
+const button = named(box, "Approve this content")[0];
+hold = true;
+S.answers.routine["1"] = @LATER@;
+await reads.reload("write");
+await settle();
+button.click();
+await settle();
+console.log(JSON.stringify({ line, sent: sent("routineApprove") }));
+""".replace("@LATER@", json.dumps(spoken(later))), mount_path)
+
+
+@needs_node
+@pytest.mark.parametrize("drawn, later, shown", [("pt-BR", "pt-BR", "pt-BR"), ("pt-BR", "es", "pt-BR"), (None, "es", None), (5, "es", None), ("", "es", None)],
+                         ids=["drawn", "changed-after", "arrived-after", "not-a-string", "empty"])
+def test_path_3_approve_sends_the_language_of_the_answer_drawn(tmp_path, drawn, later, shown):
+    out = language_scenario(tmp_path, drawn, later)
+    assert out["line"] == shown, "the language line is the drawn answer's, and there is none for a language that is not a non-empty string"
+    assert out["sent"] == [[PID, 1, HASH_A, shown]], "the hash and the language sent are both the drawn ones"
+
+
+@needs_node
+def test_path_3_a_mount_that_reads_the_language_at_the_click_fails_the_guard(tmp_path):
+    out = language_scenario(tmp_path, "pt-BR", "es", planted(tmp_path, APPROVE_LINE, LANGUAGE_PLANT))
+    assert out["line"] == "pt-BR" and out["sent"] == [[PID, 1, HASH_A, "es"]], "the planted mount said it showed a language nobody saw: the case above catches it"
+
+
+# --- path 3: a preview whose content changed while it was open ----------------------------------------------------------------------------------
+
+CHANGED_WHILE_OPEN = "The content changed. Read it again before you approve."
+
+
+@needs_node
+def test_path_3_a_preview_redrawn_with_other_content_says_so_until_it_is_closed_or_opened_again(tmp_path):
+    same = preview_of(ROUTINES[0], HASH_A)
+    same["model_word"] = "example-model-redrawn"       # drawn again, the same content hash
+    other = preview_of(ROUTINES[0], HASH_B)
+    out = node(tmp_path, state_of(tmp_path, "routines", routine={"1": preview_of(ROUTINES[0], HASH_A)}), r"""
+const box = () => panel().querySelector(".wb-blk-pl-preview");
+const look = () => {
+  const lines = [...box().walk()].filter((n) => n.attrs.role === "status");
+  return { lines: lines.map((n) => n.textContent), top: lines.length === 1 && box().children[0] === lines[0], text: textOf(box()) };
+};
+const read = async (answer) => { S.answers.routine["1"] = answer; await reads.reload("write"); await settle(); };
+const open = async () => { press(rowOf(panel(), "morning"), "Review and approve"); await settle(); };
+const out = {};
+await open();
+out.opened = look();
+await read(@SAME@);
+out.same = look();
+await read(@OTHER@);
+out.other = look();
+await read({ ...@OTHER@, model_word: "example-model-again" });
+out.after = look();
+press(box(), "Approve this content");
+await settle();
+out.sent = sent("routineApprove");
+await open();
+await read(@FIRST@);
+await read(@OTHER@);
+press(box(), "Close");
+await settle();
+await open();
+out.reopened = look();
+await read(@FIRST@);
+out.changedAgain = look();
+await open();
+out.openedAgain = look();
+console.log(JSON.stringify(out));
+""".replace("@SAME@", json.dumps(same)).replace("@OTHER@", json.dumps(other)).replace("@FIRST@", json.dumps(preview_of(ROUTINES[0], HASH_A))))
+    assert out["opened"]["lines"] == [] and out["same"]["lines"] == [], "nothing is said when the preview opens, nor when the same content is drawn again"
+    assert "example-model-redrawn" in out["same"]["text"], "it was drawn again"
+    for key in ("other", "after"):
+        assert out[key]["lines"] == [CHANGED_WHILE_OPEN] and out[key]["top"], f"{key}: one line, at the top of the preview, for the person to read"
+    assert out["sent"] == [[PID, 1, HASH_B, None]], "the approval sends what is drawn"
+    assert out["reopened"]["lines"] == [], "closed and opened again, the line is gone"
+    assert out["changedAgain"]["lines"] == [CHANGED_WHILE_OPEN] and out["openedAgain"]["lines"] == [], "opened again with the preview open, it is gone too"
+
+
+# The keyboard: Enter presses what holds the focus (a button's click; the line, a `div`, has none).
+KEYS = r"""
+const box = () => panel().querySelector(".wb-blk-pl-preview");
+const lineOf = () => (box() ? box().querySelector("[role=status]") : null);
+const on = () => {
+  const a = document.activeElement;
+  return a && a === lineOf() ? "the line" : a ? `${a.tagName} ${a.textContent}` : null;
+};
+const enter = async () => { document.activeElement.click(); await settle(); };
+const read = async (answer) => { S.answers.routine["1"] = answer; await reads.reload("write"); await settle(); };
+const open = async () => { press(rowOf(panel(), "morning"), "Review and approve"); await settle(); };
+const scrolled = [];
+FakeNode.prototype.scrollIntoView = function () { scrolled.push(this.attrs.role || this.tagName); };
+const out = {};
+"""
+
+
+def keys(tmp_path, first: dict, body: str, **answers) -> dict:
+    scenario = state_of(tmp_path, "routines", routine={"1": first}, **answers)
+    script = 'import { FakeNode } from "@FAKE@";\n' + KEYS + body + "\nconsole.log(JSON.stringify(out));\n"
+    for name, value in (("@A@", preview_of(ROUTINES[0], HASH_A)), ("@B@", preview_of(ROUTINES[0], HASH_B))):
+        script = script.replace(name, json.dumps(value))
+    return node(tmp_path, scenario, script)
+
+
+@needs_node
+def test_path_3_a_second_enter_after_the_consent_approves_nothing(tmp_path):
+    out = keys(tmp_path, preview_of(ROUTINES[0], HASH_A, consent=True), r"""
+await open();
+named(box(), "Give this routine's consent")[0].focus();
+S.answers.routine["1"] = @B@;      // what the service gives once the consent is written
+await enter();
+await waitFor(() => sent("routineChange").length === 1, () => calls);      // the mount hashes the warning first
+await settle();
+out.focus = on();
+await enter();
+out.approved = sent("routineApprove");
+""")
+    assert out["approved"] == [], "the content the consent made was not read: a second Enter approves nothing"
+    assert out["focus"] == "the line"
+
+
+@needs_node
+def test_path_3_each_change_of_an_open_preview_takes_the_focus_to_the_line_and_the_same_content_does_not(tmp_path):
+    out = keys(tmp_path, preview_of(ROUTINES[0], HASH_A), r"""
+await open();
+const approveButton = () => named(box(), "Approve this content")[0];
+approveButton().focus();
+await read({ ...@A@, model_word: "example-model-redrawn" });
+out.same = on();
+await read(@B@);
+out.first = on();
+await enter();
+out.sent = sent("routineApprove");
+approveButton().focus();
+await read(@A@);
+out.second = on();
+await read({ ...@A@, model_word: "example-model-again" });
+out.kept = on();
+""")
+    assert out["same"] == "BUTTON Approve this content", "the same content drawn again leaves the focus where it was"
+    assert out["first"] == "the line" and out["sent"] == [], "somebody else changed the content: Enter approves nothing"
+    assert out["second"] == "the line", "a second change says so again"
+    assert out["kept"] == "the line"
+
+
+@needs_node
+def test_path_3_a_change_does_not_steal_the_focus_from_elsewhere_and_brings_the_line_into_view(tmp_path):
+    out = keys(tmp_path, preview_of(ROUTINES[0], HASH_A), r"""
+await open();
+named(rowOf(panel(), "morning"), "Cancel")[0].focus();
+await read(@B@);
+out.row = on();
+out.rowScrolled = scrolled.splice(0);
+const name = [...panel().querySelector("details").walk()].find((n) => n.tagName === "INPUT");
+name.focus();
+await read(@A@);
+out.field = document.activeElement === name;
+out.fieldScrolled = scrolled.splice(0);
+await read({ ...@A@, model_word: "example-model-redrawn" });
+out.sameScrolled = scrolled.splice(0);
+""")
+    assert out["row"] == "BUTTON Cancel" and out["field"] is True, "the focus stays where the person put it"
+    assert out["rowScrolled"] == ["status"] and out["fieldScrolled"] == ["status"], "and the line is brought into view, at each change"
+    assert out["sameScrolled"] == []
+
+
+@needs_node
+def test_path_3_a_preview_that_comes_back_with_other_content_after_an_answer_that_could_not_be_read_says_so(tmp_path):
+    out = keys(tmp_path, preview_of(ROUTINES[0], HASH_A), r"""
+const gap = { ...@A@, approve: undefined };      // the service could not work out what an approval covers
+const lines = () => (lineOf() ? 1 : 0);
+await open();
+await read(gap);
+out.gone = box() === null;
+await read(@A@);
+out.sameBack = lines();
+await read(gap);
+await read(@B@);
+out.otherBack = lines();
+await open();
+out.opened = lines();
+await read(gap);
+press(rowOf(panel(), "morning"), "Review and approve");
+await read(@A@);
+out.openedInTheGap = lines();
+""")
+    assert out == {"gone": True, "sameBack": 0, "otherBack": 1, "opened": 0, "openedInTheGap": 0}
+
+
 CONSENT_LINE = "act(name, async () => ctx.api.routineChange(p, shown.id, { consent: true, warning_sha256: await sha256Hex(warning, subtle) }));"
 CONSENT_PLANT = ("act(name, async () => { const fresh = await ctx.api.routines(p, { id: shown.id }); "
                  "return ctx.api.routineChange(p, shown.id, { consent: true, warning_sha256: fresh.approve.warning_sha256 }); });")
@@ -156,6 +369,7 @@ GIVEN_ELSE = r"""
 press(rowOf(panel(), "morning"), "Review and approve");
 await settle();
 press(panel().querySelector(".wb-blk-pl-preview"), "Give this routine's consent");
+await waitFor(() => sent("routineChange").length === 1, () => calls);      // the mount hashes the warning first
 await settle();
 console.log(JSON.stringify({ consent: sent("routineChange") }));
 """

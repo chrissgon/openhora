@@ -12,7 +12,7 @@ The spec below is r3, as it was accepted as the build spec (W2-62). Six packages
 - The cornice shadow is `rgba(8,12,24,a)` with `a` adaptive between 0.28 and 0.6, because a fixed 0.28 fails the "at least 15 darker than the wall" check on dark styles.
 - The facade gallery cells render with an optional `kinds` override (gallery only; the Worker never passes it). `FacadeMetrics.deck` is dead.
 - The roof band in `test_interface_dress_calendar.py` is asserted "lighter than plain by 4", not 20: the 20 encoded the veil, which F1 deletes. Measured over seeds 0 to 9 it is 5.9 to 13.7 lighter in winter and Christmas. The real checks are in `test_interface_office_facade.py`.
-- Known and open (the CL3 review's minors, to close in CL4 or CL5): the yard's unpainted fallback colour in winter is near white while the picture's mean is green (add a `fallbacks.yard()` from the grass op); labels float above the yard until CL4 anchors them at `buildingBox`; a building with no facade data is assumed to be one floor in `buildingAt` (fall back to the footprint).
+- Known and open (the CL3 review's minors, to close in CL4 or CL5): the yard's unpainted fallback colour in winter is near white while the picture's mean is green (add a `fallbacks.yard()` from the grass op) (closed, see G); labels float above the yard until CL4 anchors them at `buildingBox` (closed, see G); a building with no facade data is assumed to be one floor in `buildingAt` (fall back to the footprint) (closed, see G).
 
 ## B. CL1 is merged (kit pieces and the placer)
 
@@ -31,7 +31,7 @@ The spec below is r3, as it was accepted as the build spec (W2-62). Six packages
 - Desk dpr 2 cold burst-out is 1825 ms median and 3024 ms worst against a cached target of 1000: accepted for now (W2-65); CL4's new lowest level removes most of that path and the figure is re-measured after CL4.
 - Fix after merge: `.wb-scr-02-ground` has `isolation: isolate`, so its tiles' stacking stays inside the ground layer and buildings paint over the ground again.
 - Phone pan runaway was fixed in the review round. `scripts/paint_measure/checks.py` `bitmap-upload` waits for rest before zooming and asserts the path used.
-- Minor findings that stay open: report "view sharp" and "sharp, ring included" separately; tile canvases are never given back to the pool (accepted: a bitmaprenderer canvas has no backing store); the twin list's avatars redraw while moving (give to CL-P2); Z9's "no rule other than `.wb-scr-03-world.is-interior` reads the interior variables" assertion is missing.
+- Minor findings that stay open: report "view sharp" and "sharp, ring included" separately; tile canvases are never given back to the pool (accepted: a bitmaprenderer canvas has no backing store); the twin list's avatars redraw while moving (give to CL-P2); Z9's "no rule other than `.wb-scr-03-world.is-interior` reads the interior variables" assertion is missing (closed, see G).
 
 ## D. CL2a is merged (plan v2, slices, decor out of the Worker)
 
@@ -114,7 +114,7 @@ In the live page (20 projects, night, the city opened and panned; load 3 to 5, 3
 | desk, 1/2 | 48 to 68 ms | 119 to 203 ms | 21 to 46 ms |
 | phone, 1/4 | 50 to 110 ms | 127 to 238 ms | 24 to 30 ms |
 
-At load 7 to 10 the built one reached 104 ms: the figures move with the machine, so CW6 measures them again.
+At load 7 to 10 the built one reached 104 ms: the figures move with the machine, so CW6b measures them again.
 
 The interim lines of D are closed: the plain lawns and the garden edge hedges are gone, and the two gardens of every block differ, except strips.
 
@@ -144,9 +144,9 @@ The project's patio, the 260 by 170 deck east of a building of 3 to 10 columns, 
 
 Planters, tables and benches have no winter or autumn picture, so they stay as they are under snow, as in the parks.
 
-## G. What is still as written
+## G. CW6a: the old city painter is gone
 
-CL4, CL-P2, CL5 and CW6 are built as r3 says, with the two-argument `buildingBox` and `yardRows`.
+The city of one street, painted on the main thread, is deleted: `cityPainter` and its picture caches, the 108 art px facade (`paintFacade`, `facadeHeight`, `facadeSpec`), `paintGround` with its lot geometry and far lawn, the branches of the dresses for that facade and its ground, `cellPicture`, `plazaPicture`, `blockSeed` and the unused tile, light and facade caches, light key and `clear` of `worldPainter`. A dress hook is given `{ variant, w, g, units }`. The gallery's UB-11b buildings are the facade over a footprint of four floors, which has no back yard, at the mip 1/8. No picture of the world changed (the hashes of 360 facades and of 27 ground tiles and one low tile are the same, and `COMPOSE_VERSION` stays 3). Where the sections below name the old painter, they are history. Of section A's minors, the winter yard fallback, the labels above the yard and the building with no facade data are closed, as is section C's Z9 assertion (W2-100 to W2-103).
 
 ## H. CL4, CL-P2 and NF: the camera, the levels and the night
 
@@ -164,9 +164,11 @@ CL4, CL-P2, CL5 and CW6 are built as r3 says, with the two-argument `buildingBox
 - C10: a third sense of sharp, `tiles`, is what "view sharp" means.
 - C13: the near buildings are still painted ahead at the overview, at priority 50, after the view's tiles.
 
+`checks.py --check insets` was not written: the places below that promise it point to the CW6b entry of `HANDOFF.md`.
+
 **Zoom rule Z14 (NF). Night is never day-coloured.** The hour's flat colour lies under the light tiles over the whole city; a light tile only adds glow and is seen once it is painted for the hour; none is painted while the hour's colour changes; the facade's tint cuts only the windows its shown picture has lit. In 7.1's frame budget: light tiles at most one per frame at rest, and none while the light is changing.
 
-**The phone's tile budget** (48 MB, the canvas pool included). The views of both rests (the city's last one and the overview) are never evicted; the ring is kept only for the rest the camera stands at, and the view's tiles are marked used after their ring, so the ring goes first. The desk keeps both rings. **On a large screen in the phone layout the budget is passed**, since no tile in view is dropped: measured peaks were 48 MB up to 600 x 960 at dpr 2 (and at 390 x 760 and 430 x 932 at dpr 3), 52 MB at 768 x 1024, 62 MB at 820 x 1180 and 73 MB at 899 x 1200, all at dpr 2.
+**The phone's tile budget** (48 MB, the canvas pool included). The views of both rests (the city's last one and the overview) are never evicted; the ring is kept only for the rest the camera stands at, and the view's tiles are marked used after their ring, so the ring goes first. The desk keeps both rings. **On a large screen in the phone layout the budget is passed**, because the pinned views of the two rests are kept even when neither is in view (at 820 x 1180, 25 tiles are in view and 44 are pinned out of it): measured peaks (MB of 1,048,576 bytes) were 48 MB up to 600 x 960 at dpr 2 (and at 390 x 760 and 430 x 932 at dpr 3), 52 MB at 768 x 1024, 69 MB at 820 x 1180 and 73 MB at 899 x 1200, all at dpr 2. Letting go of a pin that does not fit is planned for CW6b.
 
 **Measured (W2-67, W2-65).** Night, headless software-composited Chromium on a 4-core machine shared with other builds (1 minute load 5 to 12, noted per part), base `1b53c1f3` built beside and run interleaved with the same harness, 3 runs, median (range). MB is 1,000,000 bytes, so the phone's budget reads 50.3.
 
@@ -183,7 +185,9 @@ CL4, CL-P2, CL5 and CW6 are built as r3 says, with the two-argument `buildingBox
 | Step in, desk dpr 1: longest task / long animation frame / frame, ms | 304 / 372 / 300 | 126 / 139 / 167 | none over 50 | missed here, as on the base; a loaded machine cannot settle it |
 | Placements while moving | 1 to 5 | 0 | 0 | holds |
 
-The overview is a different picture from the base's (1/2 and 1/4 against the whole city at 1/16), so the cold rows compare the wait, not the same work. **A pan at level 1 by night is slower than the base here:** frame p95 67 ms against 33 on the desk at dpr 1 and 2 (50 to 67 in a second set of runs). The cause is the light layer's multiply blend, taken on the whole layer (4.7): without it the figures are the base's (p95 33), while hiding the two flat layers of NF changes nothing, and NF against the commit before it is 72 against 67 (dpr 1) and 50 against 50 (dpr 2). A GPU compositor was not measured.
+The overview is a different picture from the base's (1/2 and 1/4 against the whole city at 1/16), so the cold rows compare the wait, not the same work. **A pan at level 1 by night is slower than the base here:** frame p95 50 to 83 ms against 33 to 50 on the desk at dpr 1 and 2, across the runs. The cause is the light layer's multiply blend, taken on the whole layer (4.7): without it the figures are the base's (p95 33), while hiding the two flat layers of NF changes nothing, and NF against the commit before it is 72 against 67 (dpr 1) and 50 against 50 (dpr 2). A GPU compositor was not measured.
+
+Slower too, on rows with no target (medians, base against now, ms): phone cold overview, view 1514 / 3232 and ring 1798 / 6332; desk dpr 1 cold overview, ring 1866 / 5336; desk dpr 1 cold burst-out, view 1528 / 2762.
 
 **Known and left.**
 
@@ -208,6 +212,10 @@ Built as section 9 says, with these differences. Where 7.3, 9, 10, 11, 14, 15 or
 - The `is-dim` opacity of a project that is not accepted does not reach the mark.
 - **The check is `checks.py --check bmark-outside`**, not `bmark-inside`: each corner that the view holds stands outside the building (its back yard left out) by the ring's gap and shows the blue and the halo in a screenshot, the same reading fails with the mark clipped to the box, and on the desk the mark stays on its building in every painted frame of a mouse drag.
 - **Known and left:** a building's name label is not part of its target, so moving the mouse onto it removes the mark.
+
+## J. What is still as written
+
+CW6b is built as r3 says, with the two-argument `buildingBox` and `yardRows`.
 
 ---
 
@@ -422,7 +430,7 @@ extent = the blocks' rect grown by SIDEWALK                             // the c
 - drawer open: right 466;
 - phone sheet half open: bottom 430 on 390 × 844.
 
-The fixture insets of `test_interface_screens.py:497-506` are stubs, not the layout. CL4's count test uses the measured values, and the Playwright check `insets` (7.3) keeps them true.
+The fixture insets of `test_interface_screens.py:497-506` are stubs, not the layout. CL4's count test uses the measured values, and the Playwright check `insets` (7.3) keeps them true (owed by CW6b: `HANDOFF.md`).
 
 **Measured** (`scratchpad/review-citylook-r2/counts_app.mjs`, an independent model, and `scratchpad/citylook/counts_r3.mjs`, the same with 6.3's first-building rule). Projects 1–60; columns all 3, mixed 3–9, wide 9/13/3/14/5, all 14.
 
@@ -918,7 +926,7 @@ CL-P1 ships `scripts/paint_measure/`: the profiler's tools (`scratchpad/perf-zoo
   |---|---|---|
   | `half-tile` | Z6's `drawImage` half against `halve()`: ΔE ≤ 6 per 8 × 8 block. | CL-P1 |
   | `bitmap-upload` | Z10, both paths. | CL-P1 |
-  | `insets` | The live insets of 2.3 (closed panels, feed open, drawer open, phone sheet) equal the constants CL4's count test uses. | CL4 |
+  | `insets` | The live insets of 2.3 (closed panels, feed open, drawer open, phone sheet) equal the constants CL4's count test uses. | CL4; owed by CW6b (`HANDOFF.md`) |
   | `no-outside` | No `--wb-ground` pixel **inside the world element's rect** (minor 13) at 9 pans of the overview, on desk 1440 × 900 and phone 375 × 760. | CL4 |
   | `bmark-inside` | Every `.wb-blk-wp-br` of a building mark lies inside its container's rect and is drawn in `--wb-select`. | CL5 |
 
@@ -1020,7 +1028,7 @@ Only while its facade is what is shown: `a·r = 0`, or the building is not ready
 | `js/office/camera-control.js` | CL-P1: `release` (Z8). CL4: `updateBounds` computes `lo`; `measure`, `replan` and `start` jump to `lo`; `animateTo` target ≥ `lo`; `homeView` = overview. CL-P2: `level` Z12. | CL-P1, CL4, CL-P2 |
 | `js/blocks/world-input.js` | `onWheel` Z8 (W2-61; `h.release?.()`) | CL-P1 |
 | `js/screens/building_view.js` | `createBuildingWorld`'s input handlers (`:166`) gain `release` (Z8) | CL-P1 |
-| `scripts/paint_measure/` (new: `measure.py`, `checks.py`, `hooks.js`) and `scripts/tests/test_paint_measure.py` | 7.3 | CL-P1 (`insets` and `no-outside` added by CL4, `bmark-inside` by CL5) |
+| `scripts/paint_measure/` (new: `measure.py`, `checks.py`, `hooks.js`) and `scripts/tests/test_paint_measure.py` | 7.3 | CL-P1 (`no-outside` added by CL4, `insets` owed by CW6b: `HANDOFF.md`; `bmark-inside` by CL5) |
 | `js/app/paint-service.js` | `takeNext` generation, newest first (Z4) | CL-P1 |
 | `js/screens/city_view-world.js` | CL-P1: `askTile` Z3; `syncTiles` and `placeTile` Z1, Z4, Z5; `halfFromCache` Z6; `TILE_BUDGET` Z7; `blank`, `free` and uploads Z10; sleep and wake, `placeLight` Z11. CL3: the facade fallback gradient and its clearing; `buildingAt` (pick by `buildingBox`). CL2a: `tileKey`, `askTile` spec and `lightScene` lamps with no `model.decor`. CL4: `levels`, `bounds = plan.extent`, `frameOf` city = `home` (phone branch deleted), `--wb-world-lawn`, `drawLabels` by `buildingBox`, the project index, the given frames clamped. CL5: the mark, `pointed` and `focused`, re-pick at settle. | CL-P1, CL3, CL2a, CL4, CL5 |
 | `css/screens.css` | CL-P1: `@property` (Z9), the `will-change` class. CL4: `.wb-scr-02-world { background-color: var(--wb-world-lawn); }`. CL5: `.wb-scr-02-bmark { position: absolute; left: 0; z-index: 2; pointer-events: none; }` and `.wb-scr-02-bmark > .wb-blk-wp-ring { inset: 0; }`, one rule per line. | CL-P1, CL4, CL5 |
@@ -1254,7 +1262,7 @@ python3 scripts/test_slots.py -- uv run --with pytest==9.1.1 --with pytest-xdist
 - **Tests:** the CL4 rows of 11; every CW test that named `LEVELS`.
 - **Done when:**
   - the tests pass;
-  - `checks.py --check insets` and `--check no-outside` exit 0.
+  - `checks.py --check insets` (owed by CW6b: `HANDOFF.md`) and `--check no-outside` exit 0.
 
 ### CL-P2: hold the level, rescale interiors (F5–F7)
 
@@ -1283,7 +1291,7 @@ python3 scripts/test_slots.py -- uv run --with pytest==9.1.1 --with pytest-xdist
 
 1. **The city grows** (234 blocks at 60 projects). Mitigation: `blocksIn` on slices, per-block decor in the Worker with a capped cache, and memoised keys. The spy test of 7.1 guards it.
 2. **Cold tiles at the overview** (5.4). On dpr 2 the view is 40–54 ground@1 jobs and the ring 70–88. On dpr 1 the 1/2 tiles are `halfGround` until Z6 has their children. Facades show at once and lawn fills the rest; CL-P2 measures both against 7.2's cold targets.
-3. **Insets move.** The counts rest on the measured insets (2.3). The `insets` check fails when the frame changes them, and the count test is then updated with the new values. With the feed open at 1280 × 720 the overview shows 1 building, by rule (6.3).
+3. **Insets move.** The counts rest on the measured insets (2.3). The `insets` check (owed by CW6b: `HANDOFF.md`) fails when the frame changes them, and the count test is then updated with the new values. With the feed open at 1280 × 720 the overview shows 1 building, by rule (6.3).
 4. **Sparser city.** Drags between pairs are longer. The twin list and the left list give quick reach, and flights cap at 900 ms. A far flight crosses unpainted lawn: Z5 asks for the destination at the flight's start.
 5. **A2's yard seam** at the footprint's edges, if the lawn op is not position-continuous. Tested (≤ 6 mean difference) and seen at the gallery stop.
 6. **Dropped decor** where a garden is narrow. Accepted: the count is in the gallery, and every dress item of a 3-column building is pinned to fit.
@@ -1336,7 +1344,7 @@ Everything else is ruled (1, including W2-58 for spacing) or taken by recommenda
 
 | Finding | Answer | Where |
 |---|---|---|
-| MJ-A | Measured insets; free-height rule (first footprint under 736); feed and drawer cases with bound ≥ 1; the 2.3 text corrected; the `insets` check. | 2.3, 6.3, 7.3, 11, 16 |
+| MJ-A | Measured insets; free-height rule (first footprint under 736); feed and drawer cases with bound ≥ 1; the 2.3 text corrected; the `insets` check (owed by CW6b: `HANDOFF.md`). | 2.3, 6.3, 7.3, 11, 16 |
 | MJ-B | W2-61: a notch is one step; smaller deltas keep the remainder; tests and the 7.2 target follow; `building_view.js` gets `release`, and the input guards it. | 7.1 Z8, 7.2, 10 |
 | MJ-C | Z5 covers the pinch, retargets, zoom-in, the clamped target and the upload timing. | 7.1 Z5 |
 | MJ-D | Z6 makes destination 1/2 tiles from children during moves; the child mapping is given. | 7.1 Z6 |

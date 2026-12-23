@@ -34,7 +34,7 @@ exactly the list that was shown, and nobody types a phone number.
   dump(snapshot), parse(text)   the cursor's text, and the snapshot it holds (None when the text is not one)
   baseline(effective, grants, accepted_before)   the snapshot the next acceptance compares with, from the two cursors' texts
   widening(old, new)         [{"place", "channel", "group", "means"}], channels in the order of ORDER, then senders by key
-  widening_sha256(list)      the sha256 of the list written one `<place>:<group>` per line, a newline after each; None for an empty list
+  widening_sha256(list)      the sha256 of the list written one `<place>:<group>` per line (for `interpret-fallback`, `<place>:<group>: <means>`, so that the hash binds the companies shown), a newline after each; None for an empty list
 
 The reference videos (package V7b: `media.references` turned on, its terms in `REFERENCES_TERMS`) are an item of the same record and the same hash as the accounts below (`reference_items`).
 
@@ -53,6 +53,7 @@ The media consent words (package P6, decision VD17: `media.consent`, one item pe
 The fallback companies (S41-10, the group `interpret-fallback`) are a third record of the same kind: the person's consent to the group is tied to the companies in force when they accepted, kept in the cursor
 `config:fallbacks` as the keyed digests of the sorted `route:route_sha256` of `interpreter_enable.fallback_routes()`. The group is listed again, with each company named, for every place that holds it
 whenever the set in force is not a subset of the accepted one, and it is not accepted at all while no fallback is in force.
+Only `accept-config` writes this record and `config:accounts` (`ops_config._record_acceptance`, `shown`): an agent's change shows the person neither.
 
   dump_fallbacks(routes, secret), fallbacks_covered(text, routes, secret)   the cursor's text, and whether it holds every route of `routes` (the set in force is a subset of the accepted one)
   fallback_widening(old_text, new, secret, listed, routes)   the lines of `interpret-fallback` to show again, for the places of `new` that hold the group and are not in `listed`
@@ -81,6 +82,8 @@ PENDING_SECRET = "pending"      # what a read uses while no key exists yet: no d
 ACCOUNTS = "config:accounts"     # the store's cursor that holds the digests of the account targets the file accepted last named (package FND)
 FALLBACKS = "config:fallbacks"   # S41-10: the store's cursor that holds the keyed digests of the fallback routes the person was shown (and accepted) when they last accepted a file
 LEGACY = "config:grants"         # POL-1's cursor: the grants of that file, as a JSON list of "<channel>:<group>" (read when EFFECTIVE is absent)
+FALLBACKS_VERSION = 2       # of the FALLBACKS record. A version 1 record may have been written by an agent's change, which shows no company, so it covers nothing
+ACCOUNTS_VERSION = 2        # of the ACCOUNTS record, for the same reason: an agent's change could record new terms of a source or of a consent word
 # The masks of the record. Versions 2 (no key) and 3 (keyed) wrote each mask as hexadecimal digits (4 bits a digit); S41-10 added the 49th group, which would have been one more digit on each
 # of 100 senders (3,969 bytes of the 4,096 a cursor holds), so versions 4 (no key) and 5 (keyed) write a digit of 6 bits (the record's own `groups` list says which bit is which group, as before).
 # A record of version 2 or 3 is still read as it was written; every acceptance writes version 4 or 5, and code that reads only 2 and 3 finds no record and lists everything once (the safe side).
@@ -423,16 +426,16 @@ def consent_missing(accounts_text, cfg: dict, words, secret: str = "") -> list:
 
 def dump_accounts(cfg: dict, secret: str = "") -> str:
     """The cursor's text: the (keyed) digests of the items, sorted, in one string (two providers of 154 items each fit in a cursor)."""
-    return json.dumps({"v": 1, "items": "".join(sorted(i["digest"] for i in account_items(cfg, secret)))}, separators=(",", ":"))
+    return json.dumps({"v": ACCOUNTS_VERSION, "items": "".join(sorted(i["digest"] for i in account_items(cfg, secret)))}, separators=(",", ":"))
 
 
-def parse_accounts(text):
-    """The set of digests a cursor holds, or None when there is none or the text is not one this module wrote."""
+def parse_accounts(text, version: int = ACCOUNTS_VERSION):
+    """The set of digests a cursor holds, or None when there is none or the text is not one this module wrote at this `version`."""
     try:
         found = json.loads(text) if text else None
     except ValueError:
         return None
-    items = found.get("items") if isinstance(found, dict) and found.get("v") == 1 else None
+    items = found.get("items") if isinstance(found, dict) and found.get("v") == version else None
     if not isinstance(items, str) or len(items) % DIGEST or not all(c in "0123456789abcdef" for c in items):
         return None
     return {items[i:i + DIGEST] for i in range(0, len(items), DIGEST)}
@@ -466,12 +469,12 @@ def dump_fallbacks(routes=None, secret: str = "") -> str:
     if routes is None:
         import interpreter_enable
         routes = interpreter_enable.fallback_routes()
-    return json.dumps({"v": 1, "items": "".join(sorted(fallback_digest(r["route"], r["route_sha256"], secret) for r in routes))}, separators=(",", ":"))
+    return json.dumps({"v": FALLBACKS_VERSION, "items": "".join(sorted(fallback_digest(r["route"], r["route_sha256"], secret) for r in routes))}, separators=(",", ":"))
 
 
 def fallbacks_covered(text, routes, secret: str = "") -> bool:
     """Whether the record (`text`, the cursor FALLBACKS) holds every route of `routes`: the set in force is a subset of the set the person accepted. No record holds nothing."""
-    held = parse_accounts(text) or set()      # the same one-string-of-digests form as the record of the accounts
+    held = parse_accounts(text, FALLBACKS_VERSION) or set()      # the same one-string-of-digests form as the record of the accounts
     return all(fallback_digest(r["route"], r["route_sha256"], secret) in held for r in routes)
 
 
@@ -510,10 +513,12 @@ def fallback_refusal(listed, routes=None):
 
 
 def widening_sha256(listed):
-    """The sha256 of the widening list, one `<place>:<group>` line each with a newline after it; None for an empty list."""
+    """The sha256 of the widening list, one `<place>:<group>` line each with a newline after it; None for an empty list. A line of `interpret-fallback` is
+    `<place>:<group>: <means>`, as the terminal prints it: its group does not say which company, so the hash binds the text that names it, and a hash read
+    before the companies changed is refused."""
     if not listed:
         return None
-    text = "".join(line_of(item["place"], item["group"]) + "\n" for item in listed)
+    text = "".join(line_of(item["place"], item["group"]) + (f": {item['means']}" if item["group"] == FALLBACK_GROUP else "") + "\n" for item in listed)
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 

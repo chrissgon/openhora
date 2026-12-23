@@ -116,7 +116,7 @@ def _router_call(ctx: dict, request: dict, text: str, *, reroute: bool = False, 
     held, why = ops_instructions.for_run(cfg["project"])   # the standing instructions; a file that fails a check stops the run, before a use is recorded
     if why:
         return fail("internal", why)
-    out["use"] = ops_runs._use_start(ctx, run_id, skill, routing)
+    out["use"] = ops_runs._use_start(ctx, run_id, skill, routing, instructions=bool(held))
     prepared_dir = os.path.join(cfg["data_dir"], core.PREPARED_DIR, str(run_id))
     try:
         try:

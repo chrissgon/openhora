@@ -261,11 +261,16 @@ report's closed schema and the memory sampler are in `tests/contract_kit.py`; th
 The engine answers `block-params` (the host-side checker of an added animation, from the same function of `_host.py`; `test_renderer_contract.py` keeps that true for every implementation of the class).
 
 Two kinds of leg. The functional legs F1-F3, F5-F7, F9-F12 and F15 run on short inputs, in CI's renderer job (`WB_RENDERER_DOCKER_TESTS=1`; three legs that run at once, CI-1b)
-and on the maintainer's machine. The machine legs `test_mac_*` (M1 the short case at 4 and 8 cores, M2 a real-size case of about 196 s and 37 kept ranges at 4 and 8
-cores, M4 the cutaway, M5 the clip cutaway) need 8 cores and run only with `WB_ENGINE_MAC_LEGS=1`, one after another; with `WB_ENGINE_REPORT=<a new file>` they write the
-report, `reports/engine-contract-<date>-<arch>.json`, checked by `contract_kit.check_report` (closed: hashes, numbers, closed words, a date; no path, no word of a
-transcript). A new report is schema 2 (the one engine: no HyperFrames image, version, stage, memory figure or gate); the two committed reports are schema 1 (retired
-engine, PF-b), frozen and never edited, and they still validate.
+and on a person's own machine. The long legs `test_long_*` (M1 the short case, M2 a real-size case of about 196 s and 37 kept ranges, M4 the cutaway, M5 the clip
+cutaway, M7 the looks) run only with `WB_ENGINE_LONG_LEGS=1`, one after another, on any machine whose Docker daemon has 4 CPUs or more; with `WB_ENGINE_REPORT=<a new
+file>` they write the report, `reports/engine-contract-<date>-<arch>.json`, checked by `contract_kit.check_report` (closed: hashes, numbers, closed words, a date; no
+path, no word of a transcript). A new report is schema 2 (the one engine: no HyperFrames image, version, stage, memory figure or gate); the two committed reports are
+schema 1 (retired engine, PF-b), frozen and never edited, and they still validate.
+
+The core counts the long legs compare follow the daemon: 4 and 8 with 8 CPUs or more, 2 and 4 from 4 to 7. M2 never runs at 2 (the real size could break a time limit
+there), so from 4 to 7 CPUs it runs once, at 4. What is given up there: 4 against 8 cores is not compared, and M2 proves the limits and the frames but not that the
+real size gives the same bytes on two core counts (its `same_sha256` in the report is null). "Same bytes whatever the cores" is still tested, on 2 against 4, by M1 and
+F3. The report's runs say which counts ran.
 
 The band: the synthetic recording carries its own frame number as 14 cells of 72 px (black or white, least significant bit on the left) at the
 top of the picture, above the cards, so F2 reads which source frame every output frame is. On the real-size legs the edit list keeps the real
@@ -635,9 +640,11 @@ and 8 against 4 took it from 366 s to 161 s, with the same bytes.
 
 ## Tests
 
+On amd64, CI's renderer job builds the image and runs the functional legs. The long legs ran once on amd64, on 2026-12-23, in a cloud container with 4 CPUs (renderer image `eeb7c51a84c6`, Chrome 155.0.8059.39): M1, M4, M5 and M7 at 2 and 4 cores and M2 once at 4 all passed in 28 minutes; M2 took 949 s (its render 859 s, under the 1800 s cap) with 1378 MiB of sampled memory. That report is not committed.
+
 CI paths: the `renderer` job builds the common image and runs the live tests (CI-1b: a matrix of three legs that run at once, each a disjoint group of the same live tests with its own builds; the `hyperframes` job and its five legs went with the engine, PF-b). A change to `shared/references/video-presets.json`, `shared/references/platforms/instagram.json` or `skills/mkt-social-copy/scripts/check_script.py` starts it too, since every render reads them.
 
-Live files and their variables: `WB_RENDERER_DOCKER_TESTS=1` (the image), `WB_ENGINE_MAC_LEGS=1` and `WB_ENGINE_REPORT=<new file>` (the machine legs of `test_engine_contract_live.py`).
+Live files and their variables: `WB_RENDERER_DOCKER_TESTS=1` (the image), `WB_ENGINE_LONG_LEGS=1` and `WB_ENGINE_REPORT=<new file>` (the long legs of `test_engine_contract_live.py`).
 
 `uv run --with pytest pytest providers/renderer/tests` (the whole suite takes about five minutes). Browser and ffmpeg tests
 skip with a reason where those are absent; the host side runs against a fake docker that executes `_inner.py` with a local Chromium.
@@ -646,11 +653,11 @@ skip with a reason where those are absent; the host side runs against a fake doc
 ## Not verified here
 
 - The four-slice-thread x264 of the compose (V3c-3, replaced by one thread on 2026-12-16, `reports/engine-contract-2026-12-16-arm64.json`; the proxy and the final encode of the retired engine too): its cost, its bytes (about +0.5 to +0.8 % against one thread at the same CRF) and its determinism on this Mac are in `reports/engine-contract-2026-11-10-arm64.json` and the decision file `docs/decisions/2026-11-09-v3c-3-x264-one-thread-compose.md`; on amd64 CI the renderer job passed 3 attempts at cf3fe3f.
-- The engine contract's machine legs have run only on the Mac the supervisor names in the report; the figures of M1 and M2 (the sha256 at 4 and 8 cores, the stage seconds, the memory) are in `reports/engine-contract-2026-11-09-arm64.json` (retired engine, PF-b: schema 1, both engines gave one sha256 at 4 and at 8 cores, the real-size HyperFrames render took 1011 s at 4 cores and 945 s at 8, and the 298 s input 1378 s at 8, cap 1800); `oom_events` is null there. On amd64 the renderer job's legs run the functional legs of the one engine. The memory in the report is `docker stats` (cache left out, one sample a second: a short peak can be missed), unverified on Docker Desktop.
+- The engine contract's long legs have not compared 4 and 8 cores on amd64, and the only machine with 8 CPUs or more they have run on is the Mac the supervisor names in the report. The Mac's figures of M1 and M2 (the sha256 at 4 and 8 cores, the stage seconds, the memory) are in `reports/engine-contract-2026-11-09-arm64.json` (retired engine, PF-b: schema 1, both engines gave one sha256 at 4 and at 8 cores, the real-size HyperFrames render took 1011 s at 4 cores and 945 s at 8, and the 298 s input 1378 s at 8, cap 1800); `oom_events` is null there. The memory in the report is `docker stats` (cache left out, one sample a second: a short peak can be missed), unverified on Docker Desktop.
 
 - **The `arm64` image was built and run on one machine** (Docker 29.3.1, Apple silicon): the build, its self-check, every verb and a
   render of a real 192 s 4K 60 fps recording (104.7 s out, 197 s at 8 CPUs, 408 s at 4) ran there, with Chrome's sandbox off and
-  `--disable-dev-shm-usage`. **An `amd64` image has not been built or run**, and neither has any other machine's Docker. The package list
+  `--disable-dev-shm-usage`. The package list
   is checked by the build (it fails at the `ldd` line when a library is missing).
 - The quality of the presets beyond that one recording (condition C2), and the push-in's jitter.
 - **Assets are only header-checked here** (PNG or JPEG by bytes, bounded, never animated). The renderer treats every asset as untrusted

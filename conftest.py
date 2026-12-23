@@ -89,10 +89,13 @@ def no_test_reaches_the_real_secret_store(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
-def no_test_inherits_the_extra_ca(monkeypatch):
-    """WB_EVAL_EXTRA_CA (evals/executor.py, "An extra CA") is exported per command for a person's run; a test never
-    inherits it, runtime/tests/ included (they reach the executor). A test of the CA mode sets it with `monkeypatch`."""
-    monkeypatch.delenv("WB_EVAL_EXTRA_CA", raising=False)
+def no_test_inherits_the_extra_ca(monkeypatch, request):
+    """WB_EVAL_EXTRA_CA (evals/executor.py, "An extra CA") is exported per command for a person's run; an offline test
+    never inherits it, runtime/tests/ included (they reach the executor). A test of the CA mode sets it with
+    `monkeypatch`. A live test (a file named `*_docker.py`) keeps it: on a host behind a TLS-intercepting egress its
+    containers reach the provider only with it."""
+    if not request.path.name.endswith("_docker.py"):
+        monkeypatch.delenv("WB_EVAL_EXTRA_CA", raising=False)
 
 
 @pytest.hookimpl(hookwrapper=True)

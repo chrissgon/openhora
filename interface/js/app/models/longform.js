@@ -246,6 +246,16 @@ export function fireWords(fire) {
 }
 
 /**
+ * The routine's own language in the content of an approval, as the service gives it, or null: the line drawn and what an approval says it showed.
+ * A value that is not a non-empty string draws nothing and is not sent, so the service refuses the approval.
+ * @param {unknown} content
+ * @returns {string | null}
+ */
+export function languageOf(content) {
+  return isObject(content) && typeof content.language === "string" && content.language ? content.language : null;
+}
+
+/**
  * What an approval covers, as the person approves it: the schedule, the flow with its template's hash, the fixed arguments, the skills with their X.Y,
  * the eval image, the model and the consent, the providers, the project
  * scripts with their destinations, and the standing instructions (by their file, never their hash). `content` is the service's, shown as it is.
@@ -274,6 +284,7 @@ export function contentLines(content) {
     ["Skills", skills || "none"],
     ["Eval image", text(c.image)],
     ["Model", text(c.model)],
+    ...(languageOf(c) ? [/** @type {[string, string]} */ (["Language", languageOf(c)])] : []),
     ["Consent", consent],
     ["Providers", Array.isArray(c.providers) && c.providers.length ? c.providers.map(text).join(", ") : "none"],
     ["Scripts", scripts || "none"],

@@ -256,6 +256,10 @@ ALLOWED = (
     # own checker (the validator reuses the runtime's flow-file rules instead of holding a copy); a layer never
     # reads tooling except the scripts the runtime rows list.
     ("scripts/validate.py", ("scripts/",) + NOT_RUNTIME + ("runtime/flow_files.py",)),
+    # scripts/layout_check.py may read two pure rules of the runtime: how a declared path matches a file (skill_meta) and how a
+    # project path is written and which folders are dropped (path_rule), instead of holding a copy; neither imports another
+    # module of runtime/, opens a store or a configuration, or writes.
+    ("scripts/layout_check.py", ("scripts/",) + NOT_RUNTIME + ("runtime/skill_meta.py", "runtime/path_rule.py")),
     ("scripts/**", ("scripts/",) + NOT_RUNTIME),
 )
 

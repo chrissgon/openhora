@@ -1568,11 +1568,11 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
   }
 
   /**
-   * A double click or a double tap (6.4): a building is flown to and opened; an agent is framed and followed, and its drawer opens; a room is framed.
+   * A double click or a double tap (6.4): a building is flown to and opened; an agent is framed and followed, and its drawer opens; a room is framed; empty ground goes to the overview.
    * @param {{ type: string, id: string, project?: string } | null} hit
    */
   function doubleClick(hit) {
-    if (!hit) return;
+    if (!hit) { overview(); return; }
     if (hit.type === "building") { flyTo({ kind: "building", id: hit.id }); if (hooks.onOpen) hooks.onOpen(hit.id); return; }
     const project = hit.project;
     const m = project ? mountedOf.get(project) : null;
@@ -1590,6 +1590,9 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
     }
   }
 
+  /** To the overview: the fit button, `0` and a double tap on empty ground. */
+  function overview() { control.fit(); flying = undefined; loop.requestRender(); }
+
   /** Whether the pointer's building is the one the camera is inside (a click on its floor, off a figure or a room, opens nothing). @param {string} id */
   const inside = (id) => id === focus && a > 0.5;
 
@@ -1602,7 +1605,7 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
     // a drag carries the world with the mouse and tells no position: the mark stays on the building it holds until the mouse moves again
     interact: () => { mouseAt = null; control.interact(); taken(); },
     release: () => { control.release(); taken(); },
-    overview: () => { control.fit(); flying = undefined; loop.requestRender(); },
+    overview,
     zoomStep: (steps, sx, sy) => { if (sx !== undefined && sy !== undefined && !el.classList.contains("is-dragging")) mouseAt = { x: sx, y: sy }; control.zoomStep(steps, sx, sy); flying = undefined; },
   }, { now: clock.now });
 

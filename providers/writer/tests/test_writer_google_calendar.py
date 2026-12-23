@@ -175,7 +175,8 @@ def patch_args(tmp_path, spec, etag, key=KEY, mode="--confirmed", event="evabc12
 def test_a_change_is_exactly_one_patch_with_if_match_and_only_the_changed_parts(fake, tmp_path, state):
     base = a_event(fake)["etag"]
     out(run(fake, tmp_path, state, *patch_args(tmp_path, {"title": "Dentist (moved)"}, base)))
-    [(method, path, query, body)] = calls(fake)
+    [(read_method, read_path, _, _), (method, path, query, body)] = calls(fake)
+    assert (read_method, read_path) == ("GET", f"{EVENTS}/evabc12345")
     assert (method, path) == ("PATCH", f"{EVENTS}/evabc12345") and query == {"sendUpdates": "none", "fields": "id,etag,status"}
     assert body == {"summary": "Dentist (moved)", "extendedProperties": {"private": {"openhora_key": KEY}}}
     assert fake.requests[-1]["if_match"] == base and fake.events["evabc12345"]["summary"] == "Dentist (moved)"
@@ -186,7 +187,7 @@ def test_a_change_of_the_time_sends_start_and_end_with_the_other_form_set_to_nul
     event = a_event(fake)
     spec = {"all_day": True, "start_at": "2026-10-19", "end_at": "2026-10-20"}
     out(run(fake, tmp_path, state, *patch_args(tmp_path, spec, event["etag"])))
-    [(_, _, _, body)] = calls(fake)
+    [_, (_, _, _, body)] = calls(fake)
     assert body["start"] == {"date": "2026-10-19", "dateTime": None} and body["end"] == {"date": "2026-10-20", "dateTime": None}
     assert fake.events["evabc12345"]["start"] == {"date": "2026-10-19"}
 
@@ -198,7 +199,7 @@ def test_a_change_to_an_event_that_moved_is_refused_with_nothing_changed_and_the
     proc = run(fake, tmp_path, state, *patch_args(tmp_path, {"title": "Late"}, old))
     assert proc.returncode == 1 and proc.stderr.strip().startswith("error: changed:")
     assert fake.events["evabc12345"]["summary"] == "Dentist"
-    assert [(m, p) for m, p, _, _ in calls(fake)] == [("PATCH", f"{EVENTS}/evabc12345")]
+    assert [(m, p) for m, p, _, _ in calls(fake)] == [("GET", f"{EVENTS}/evabc12345")]
     dry = out(run(fake, tmp_path, state, *patch_args(tmp_path, {"title": "Late"}, old, mode="--dry-run")))
     assert dry["ledger"] == "absent"
 
