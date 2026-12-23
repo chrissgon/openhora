@@ -4,7 +4,7 @@
 
 **What changes.**
 
-- The page no longer shows `<id>: <why>` for a snapshot that cannot be read, which was the rule of the package sources-identity: it says `ACCT_REF_<CODE>` in the project's language. The refused folder and the ended authorization say the sentences a phone already says.
+- The page no longer shows `<id>: <why>` for a snapshot that cannot be read, which was the rule of the package sources-identity: it says `ACCT_REF_<CODE>` in the project's language. The refused folder says the sentence a phone already says. The ended authorization does not reach the page: only a phone reads the provider again, so a page whose authorization ended is told the snapshot is old, as before it was not told of the authorization either.
 - `mail-read` and `mail-ask` with a `--message` that is not a reference, or a `created:<n>`, say `ACCT_MBOX_REF_*` on the page and on a phone.
 - The terminal stays as it is, and `why` is unchanged for every channel.
 

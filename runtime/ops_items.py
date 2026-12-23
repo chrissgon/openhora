@@ -46,7 +46,7 @@ A source that cannot be read for a reason only the computer solves (sources-iden
 authorization: a mail or calendar read whose provider answered `not-configured`) into `folder` or `authorization`, and the reply puts one sentence for each reason after the list and its note
 (`NW_ITEMS_REFUSED_FOLDER`, `NW_ITEMS_REFUSED_AUTH`; two sources with one reason are one sentence, with both names): "trying again here will not help". Every other failure keeps the plain sentence (a retry may
 work). The sentence never holds a path, an id, a command or a provider's text (L62); the terminal keeps `<id>: <why>`. The page is told the
-sentence of the reason too (`said`, beside `why`: ACCT_REF_* for a snapshot that cannot be read, the two sentences above for the other reasons), in the project's language (`_away`).
+sentence too (`said`, beside `why`, in the project's language, `_away`): ACCT_REF_* for a snapshot that cannot be read, and, of the two sentences above, only the folder's for a refused folder. The page does not read the provider again, so a page whose authorization ended is told the snapshot is old.
 
 It reads only what a reference reads, with the same rights: the terminal, the conversation and the page, and a messaging sender whose profile lists the group `ask-mail`
 (item_refs.may_read); the MCP mode has no row. The lines are another person's words, so the reply is private: it goes to the chat that asked, and the conversation stores a neutral
