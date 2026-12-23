@@ -253,7 +253,7 @@ def say(project: str, text: str, channel: str | None = None, sender: str | None 
         plan_before = seen is not None      # D5: any other line than a yes, a no or a correction drops the plan, as a line drops a draft
         first = route_pass is None and stored_line is None      # LINE-ONCE: the first time this line is said; the route leg and a retry were said before, and ended the plan that waited then
         closed = channel == "messaging" and not said.startswith("/") and turn_gate.closed_state(ctx, sender) is not None      # 1b: read before the line is stored
-        handled = closed or turns.code_claims(ctx, said, channel, sender, plan_before)      # a line code answers by itself waits for no run and no queue: a form, a draft's answer, a greeting, a request to delete a file, a bare yes or no with a live plan
+        handled = closed or turns.code_claims(ctx, said, channel, sender, plan_before)      # a line code answers by itself waits for no run and no queue: a form, a draft's answer, a greeting, a bare yes or no with a live plan
         if not decide and _turn_routes(said) and not asks_state(ctx, said, channel, sender) and not handled:      # the decide leg takes no route lock: only a line handed back is queued, in the route leg
             # First in, first out: for a shell that queues, a line behind older entries waits behind them even when the
             # router is free again; a shell that drains nothing is refused while the router answers another request.

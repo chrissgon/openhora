@@ -4,7 +4,8 @@ The live line (2026-10-22, 17:03): "Remova o corte de cabelo de amanha da agenda
 removing an Outlook event was off (decision Q12 of SPEC-SECRETARY-WRITES). S14b told that refusal in one plain sentence of the language. The maintainer then reversed Q12 ("Apenas apague",
 2026-10-22, slice S21): the removal is on, the line opens the cancel card with the Outlook line, and the refusal, its phrase and the code that told it are gone. What this file holds now: the
 live line on an Outlook event opens a card in the language of the project (never raw English), the typed path opens the same card, the Google event of the same line still opens its
-card, and the file lines keep their sentence.
+card, and the file lines keep their sentence, said after
+the model named `file-trash` (conversation package 4, #1380).
 
 THE ORACLE is phrase keys and their fields (runtime/tests/phrase_kit.py), whose wording the phrase snapshot pins. It never calls the code under test to decide what is right. The vacuity cases plant a raw English sentence and show the oracle flags it. Over the
 real calendar world of test_calendar_write.py; invented names.
@@ -13,6 +14,7 @@ Run: uv run --with pytest==9.1.1 pytest runtime/tests/test_phone_outlook_remove.
 """
 from __future__ import annotations
 
+import json
 import re
 
 import phone_said as ps
@@ -87,20 +89,27 @@ LIVE_FILE_LINES = ["Remova o arquivo openhora-mark.png do drive", "Remova o arqu
                    "remova openhora-mark.png da pasta /openhora", "Apague o arquivo logo.png do onedrive", "jogue o arquivo openhora-mark na lixeira"]  # validate: allow english-only -- the lines under test
 
 
-def test_the_live_file_lines_get_the_sentence_in_the_world_of_the_interpreter_with_no_model_and_no_request(world, monkeypatch):
-    """The sender is one the interpreter reads: the check runs before it (and before the planning agent), so the generic "could not build the card" sentence is never reached."""
+def file_trash_of(line):
+    """The stand-in model's answer for a delete line: `file-trash` with the name it copied from the line."""
+    name = next(word for word in ("openhora-mark.png", "openhora-mark", "logo.png") if word in line)
+    return json.dumps({"v": 1, "kind": "op", "op": "file-trash", "slots": {"file": name}})
+
+
+def test_the_live_file_lines_get_the_sentence_after_the_model_names_the_operation_and_nothing_is_requested(world, monkeypatch):
+    """The sender is one the interpreter reads and may not move a file to the trash: the model names `file-trash`, and the sentence about files is said, never the general refusal."""
     build(world, monkeypatch)
-    model = Model(monkeypatch)
+    model = Model(monkeypatch, *[file_trash_of(line) for line in LIVE_FILE_LINES])
     for line in LIVE_FILE_LINES:
         assert file_sentence(say(world, line)), line
-    assert model.calls == 0 and ops.status(world["path"])["requests"] == [] and reads_only(world) == []
+    assert model.calls == len(LIVE_FILE_LINES) and ops.status(world["path"])["requests"] == [] and reads_only(world) == []
 
 
 def test_an_open_list_does_not_make_the_file_line_a_number_or_an_answer(world, monkeypatch):
     build(world, monkeypatch)
-    model = Model(monkeypatch)
-    listed(world)      # a list of events is open: the next line could be a number or an answer (the check runs before it is asked)
-    assert file_sentence(say(world, "Remova o arquivo openhora-mark.png do drive")) and model.calls == 0
+    listed(world)      # a list of events is open: the next line could be a number or an answer, and the model reads it as neither
+    line = "Remova o arquivo openhora-mark.png do drive"  # validate: allow english-only -- the line under test
+    model = Model(monkeypatch, file_trash_of(line))
+    assert file_sentence(say(world, line)) and model.calls == 1
     assert reads_only(world) == [] and ops.status(world["path"])["requests"] == []
 
 

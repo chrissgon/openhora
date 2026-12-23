@@ -12,8 +12,8 @@ of any claimer and imports nothing: it can be read, checked and diffed by itself
 THE STAGES. `bridge` is the messaging bridge's handling of one update (`Bridge._handle`): the envelope (an update that is dropped, ignored or refused before anything reads its words), the one row
 `frame` (a line that answers something that is open: a question, a word that decides a card, a plan or a search; the pending kinds it dispatches over are `FRAME_KINDS`, S41-8), and one row for each
 kind of line the parse returns. `bridge-say` is the start of
-`Bridge.say`: the two claims made before a free line is queued, and the queueing itself (the last row of every stage always takes the line). `ops` is the operations layer's turn
-(`ops_say.say` and the queue's drain, through `ops_turn.dispatch`): the OK of a plan, a typed command, the lines code answers (a greeting, a request to delete a file, a question about the state, the
+`Bridge.say`: the claims made before a free line is queued, and the queueing itself (the last row of every stage always takes the line). `ops` is the operations layer's turn
+(`ops_say.say` and the queue's drain, through `ops_turn.dispatch`): the OK of a plan, a typed command, the lines code answers (a greeting, a question about the state, the
 answer to a draft, a number after a list, a write form, a tier-1 form), the router's open question, the interpreter and the planning agent. A row of this stage names, in `channels`, the shells whose
 lines it can take as the code reads them today (`SHELLS`); the dispatcher skips the row for another shell. The page, the terminal, the MCP mode and the conversation's own shell pass through
 this stage like the messaging bridge, and the row `interpreter` is a row of the messaging shell only (L63(1): the interpreter reads a messaging line only).
@@ -74,7 +74,6 @@ ORDER = _rows("bridge", (
     ("say", "Every other line goes to `say`. This row always takes the line."),
 )) + _rows("bridge-say", (
     ("conversation-closed", "With the conversation closed to this sender (off, or not accepted by the owner), a line that is no command and no exact answer gets the one sentence of the state and reaches no model (1b)."),
-    ("delete-refusal-before-queue", "A request to delete a file is answered at once, before any queue, run or model, when the sender may talk and may not move a file to the trash (S14b)."),
     ("closed-form-without-slot", "A decision said in a closed form (approve, reject, release, answer, go-ahead: the maintainer keeps these closed readings, 2026-10-28) is answered by code and started without a model slot, as the typed /reject is (S20, S41-11)."),
     ("conversation-notice", "A free line of a sender who has not had the notice of this project, that code does not answer by itself, is held and the notice sent first; a line received after the delivery drops the one that waited and goes on (1c)."),
     ("decide-without-slot", "A plain line of a sender whom the interpreter reads is decided in a job that takes no model slot: every row of code and the interpreter run, a brake said in words is answered at once, and only a line handed back with a route pass goes on (A11-2, 2026-10-28)."),
@@ -86,7 +85,6 @@ ORDER = _rows("bridge", (
     ("command", "A line that starts with `/` is one command of the table of operations, done as the typed command is: the channel's rows, the sender's profile.", EVERY_SHELL),
     ("greeting", "A greeting, or a plain request for help, from a sender who may talk is answered by code, before any open question and any model (S5).", EVERY_SHELL),
     ("plan-bare-word", "A bare yes or no with a live plan, which the bridge did not take as the answer to the plan's question, never runs the plan: yes is told it is not the last message, no drops the plan (L65).", MESSAGING),
-    ("delete-file", "A request to delete a file is one plain sentence, or the card of the file moved to the trash, never a delete: before the open question, the lists of code and the interpreter (S14, S14b, R2-A).", MESSAGING),
     # the frame
     ("router-question", "The router's open question bound to the sender (on a phone, the sender's own) is the frame of a line that is no request code recognises (LIVE-2, S4). It takes no line where it stands: it sets the frame, and the line it binds is taken at the end of the order by `planning-agent`, which the trace names `router-question` for that line.", EVERY_SHELL),
     ("state-question", "A question about the state, with no router question open, is answered by code from the store's records, or by the plan's question on a messaging app (L65).", EVERY_SHELL),
@@ -137,6 +135,8 @@ RETIRED: tuple = (
     {"name": "write-form", "replaced_by": INTERPRETER_REPLACEMENT, "date": "2026-10-28"},
     {"name": "write-form-ops", "replaced_by": INTERPRETER_REPLACEMENT, "date": "2026-10-28"},
     {"name": "say-natural", "replaced_by": SAY_REPLACEMENT, "date": "2026-10-28"},
+    {"name": "delete-refusal-before-queue", "replaced_by": INTERPRETER_REPLACEMENT, "date": "2026-12-23"},
+    {"name": "delete-file", "replaced_by": INTERPRETER_REPLACEMENT, "date": "2026-12-23"},
 )
 
 

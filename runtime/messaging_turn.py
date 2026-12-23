@@ -41,7 +41,6 @@ import messaging_inbound as inbound
 import messaging_provider as provider
 import natural
 import natural_writes
-import phone_delete
 import turn_order
 
 TRACE = None      # None, or a function that a test sets to receive `(name, turn)` of the row that took a line
@@ -626,20 +625,6 @@ def conversation_closed(bridge, turn) -> bool:
     return bridge.closed_line(turn.project, turn.chat, turn.text)
 
 
-def delete_refusal_before_queue(bridge, turn) -> bool:
-    if phone_delete.asks(turn.text):      # S14b: a request to delete a file is answered at once, before any queue, run or model; a sender who may not talk gets the refusal of any line
-        try:
-            bridge.allow(turn.project, "say", None, turn.chat)
-        except (bridge.Refused, bridge.ops.OpsError):
-            return False
-        try:
-            bridge.allow(turn.project, "file-trash", None, turn.chat)      # R2-A: a sender who may move a file to the trash is not told it cannot be done: the line goes on, and the conversation opens the file's card
-        except (bridge.Refused, bridge.ops.OpsError):
-            bridge.reply(turn.chat, bridge.t("PHONE_NO_FILE_DELETE", project=turn.project), turn.project)
-            return True
-    return False
-
-
 def closed_form_without_slot(bridge, turn) -> bool:
     found = None if turn.text.lstrip().startswith("/") else natural.decision(turn.text)
     if found is not None:      # a decision or an act said in a closed form (S20) is answered by code with no model: it takes no model slot, so a brake said in words works while the planning agent answers, as the typed /reject does
@@ -685,7 +670,7 @@ ROWS = {
     "attachment-line": attachment_line, "attachment-arrived": attachment_arrived, "attachment-typed": attachment_typed, "remind-typed": remind_typed,
     "reminder-form": reminder_form, "reminders-list": reminders_list, "forget-typed": forget_typed, "tap": tap, "usage": usage, "help-typed": help_typed, "conversation-typed": conversation_typed,
     "project-typed": project_typed, "pending-typed": pending_typed, "decision-typed": decision_typed, "reply": reply, "say": say,
-    "conversation-closed": conversation_closed, "delete-refusal-before-queue": delete_refusal_before_queue, "closed-form-without-slot": closed_form_without_slot, "conversation-notice": conversation_notice, "decide-without-slot": decide_without_slot, "say-queue": say_queue,
+    "conversation-closed": conversation_closed, "closed-form-without-slot": closed_form_without_slot, "conversation-notice": conversation_notice, "decide-without-slot": decide_without_slot, "say-queue": say_queue,
 }
 
 

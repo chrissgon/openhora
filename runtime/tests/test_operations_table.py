@@ -70,7 +70,7 @@ NOT_OPERATIONS = extend("operations_table.NOT_OPERATIONS", {"store_module", "con
                   # ops_file_read.py (S17): the number said after a list of files, the line counter that ends the list, and the reset a test makes
                   "take", "begin_turn", "forget_lists",
                   # ops_file_read.py and ops_file_trash.py (R2-A): the grant asked again for a file, the reading of the line's file and account, and what the trash adds beside the operation
-                  "locate", "line_target", "start_card", "pick", "permitted", "catches", "line",
+                  "locate", "line_target", "start_card", "pick",
                   # ops_sources.py: what the planner and a run ask of the sources, beside the five operations
                   "catalog_block", "router_block", "known_ids", "forced_for", "copies_for", "record_copies", "prompt_lines",
                   # ops_cancel.py: what a run, the router and the board ask of a cancel, beside cancel and stop_task

@@ -6,10 +6,8 @@
 """Move a file to the trash of the person's own Drive or OneDrive, found by its name (slice R2-A): `file-trash`, a class E operation (an effect with a card).
 
   file_trash(project, file, [account], [folder], [channel, sender])   the operation (the typed command, the page, a messaging app): {"status", ...}, below
-  reply(project, ctx, args, said, channel, sender, extras)            the reply a line in words gets (runtime/ops_interpret.py `_carry_out`, and `line` below)
-  line(project, ctx, said, channel, sender, extras)                   the reply to a line that asks to delete a file when its name can be read by code alone (runtime/phone_delete.py `name`)
+  reply(project, ctx, args, said, channel, sender, extras)            the reply a line in words gets (runtime/ops_interpret.py `_carry_out`: the model reads the line and names the file)
   pick(project, ctx, match, channel, sender, extras)                  the reply to "o 2" said right after a list of files to move to the trash (runtime/ops_file_read.py `take`)
-  catches(ctx, said, channel, sender)                                 whether code alone answers a line that asks to delete a file (runtime/ops_say.py, the bridge)
 
 What it finds, and nothing else: the same search as `file-read` (runtime/ops_file_read.py: the folders the project lists under `accounts.<google|microsoft>.folders` and their subfolders,
 the same ranking of the name, the same account and folder narrowing, the same list and the same "o 2"). A file outside the listed folders is never listed, never named and never
@@ -22,8 +20,8 @@ the writer's `trash` verb, only if the grant still holds (the folder is still li
 made from. The trash is the service's own: the person restores the file from there, and no verb of any writer deletes for good (limit L57).
 
 Who may ask: the group `files-trash` (a group of its own, in no default policy and never part of `files-write`, so a project that accepted that group does not gain the trash) AND `read-files`
-beside it (the search lists file names, as a read does; the configuration refuses one without the other, and the right is asked again here). A messaging sender without them gets the refusal
-sentence, or for a line that asks to delete a file the plain sentence that it is not done from a message, and no provider is called; the page and the terminal follow the table of operations. What is kept (limits L50, L61 and L63): the conversation stores a neutral word for the reply; the list a number answers is held in process memory
+beside it (the search lists file names, as a read does; the configuration refuses one without the other, and the right is asked again here). A messaging sender without `files-trash` whose line the model reads
+as this operation gets the plain sentence that a file is not deleted from a message (runtime/ops_interpret.py `_refusal`), and no provider is called; the page and the terminal follow the table of operations. What is kept (limits L50, L61 and L63): the conversation stores a neutral word for the reply; the list a number answers is held in process memory
 only (runtime/ops_file_read.py), and nothing here logs, prints or stores a name or a folder.
 
 Sibling of runtime/ops.py, which exposes `file_trash` under its name. The shared names come from ops_core, read as `core.<name>`. Standard library only. Runs on Python 3.9:
@@ -45,13 +43,12 @@ import ops_core as core  # noqa: E402
 import ops_file_read as reader  # noqa: E402
 import ops_natural  # noqa: E402
 import ops_natural_writes  # noqa: E402
-import phone_delete  # noqa: E402
 import phone_refusal  # noqa: E402
 import phrases  # noqa: E402
 import project_config  # noqa: E402
 import turn_gate  # noqa: E402
 
-OP = "file-trash"
+OP = "file-trash"      # the operation's name, written once: runtime/ops_interpret.py reads it here to carry the decision out and to say, to a sender without the right, that a file is not deleted from a message
 KIND = "file-write"
 
 
@@ -198,35 +195,6 @@ def pick(project: str, ctx: dict, match: dict, channel, sender, extras: dict) ->
         folders = [(service, None) for service in reader.SERVICES if (project_config.account_entry(cfg, service) or {}).get("folders")]
         return reader._render(cfg, {"status": "no-folder", "folders": folders, "cut": None} if folders else {"status": "no-folders"})
     return _card(project, ctx, match, True, channel, sender, extras, origin="picked")
-
-
-# --- a line that asks to delete a file ---------------------------------------------------------------------------------------------------------------
-
-
-def permitted(ctx: dict, channel, sender) -> bool:
-    """Whether this messaging sender may ask for a file to be moved to the trash under the project's policy now (the groups `files-trash` and `read-files`)."""
-    channels = ctx["cfg"]["channels"]
-    return (channel == "messaging" and isinstance(sender, str) and operations.permitted(OP, "messaging", channels, None, sender)
-            and operations.permitted("file-read", "messaging", channels, None, sender))      # the trash AND the right to see names: a profile with one alone gets the plain sentence
-
-
-def catches(ctx: dict, said: str, channel, sender) -> bool:
-    """Whether code alone answers this line, a request to delete a file: always for a sender who may not move a file to the trash (the plain sentence that it is not done from a message), and for
-    one who may when the name can be read from the line (`phone_delete.name`); a line whose name cannot be read goes on to the interpreter."""
-    if channel != "messaging" or not phone_delete.asks(said):
-        return False
-    return not permitted(ctx, channel, sender) or phone_delete.name(said) is not None
-
-
-def line(project: str, ctx: dict, said: str, channel, sender, extras: dict):
-    """The reply to a line that asks to delete a file, for a sender who may move a file to the trash, or None when its name cannot be read by code (the line then goes on). The name is the
-    file's, the folder and the account come from the line's own words."""
-    if not permitted(ctx, channel, sender) or not phone_delete.asks(said):
-        return None
-    found = phone_delete.name(said)
-    if found is None:
-        return None
-    return reply(project, ctx, {"file": found}, said, channel, sender, extras)
 
 
 if __name__ == "__main__":

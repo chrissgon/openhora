@@ -79,7 +79,6 @@ mail_refresh = st.load("mail_refresh")
 natural = st.load("natural")
 natural_writes = st.load("natural_writes")
 greeting = st.load("greeting")
-phone_delete = st.load("phone_delete")
 phrases = st.load("phrases")
 plan_confirm = st.load("plan_confirm")
 pending_items = st.load("pending_items")
@@ -115,13 +114,13 @@ BRIDGE_NAMES = ("drop-unlisted", "drop-invalid-attachments", "ignore", "forwarde
                 "plan-confirm-word", "card-word", "research-stop", "card-again", "card-revise", "project-switch", "help-in-words", "attachment-line", "attachment-arrived", "attachment-typed",
                 "remind-typed", "reminder-form", "reminders-list", "forget-typed", "tap", "usage", "help-typed", "conversation-typed", "project-typed", "pending-typed",
                 "decision-typed", "reply", "say")
-BRIDGE_SAY_NAMES = ("conversation-closed", "delete-refusal-before-queue", "closed-form-without-slot", "conversation-notice", "decide-without-slot", "say-queue")
-OPS_NAMES = ("confirmed-plan", "command", "greeting", "plan-bare-word", "delete-file", "router-question", "state-question", "draft-answer", "event-list-number", "file-list-number",
+BRIDGE_SAY_NAMES = ("conversation-closed", "closed-form-without-slot", "conversation-notice", "decide-without-slot", "say-queue")
+OPS_NAMES = ("confirmed-plan", "command", "greeting", "plan-bare-word", "router-question", "state-question", "draft-answer", "event-list-number", "file-list-number",
              "tier-1-form", "conversation-closed-ops", "talk-refusal", "interpreter", "talk-refusal-after-interpreter", "route-pass", "typed-private-line", "planning-agent")
 CLAIMER_NAMES = BRIDGE_NAMES + BRIDGE_SAY_NAMES + OPS_NAMES
 # S41-11: the rows the interpreter replaced. Their authored scenarios stay in the base corpus (the corpus is closed: a scenario is never removed), so `entry_corpus_build.CLAIMERS` keeps an entry for
 # each, but no row of the table has the name any more: after the re-record the trace of their lines holds `interpreter`, `planning-agent` or another row, never the retired name.
-RETIRED_CLAIMER_NAMES = ("write-form", "write-form-ops", "say-natural")
+RETIRED_CLAIMER_NAMES = ("write-form", "write-form-ops", "say-natural", "delete-refusal-before-queue", "delete-file")      # conversation-4: the interpreter reads a delete line
 # S41-11: the rows that stay but read fewer lines (a reminder or a write said in words is the interpreter's now): their authored takes of the base corpus are not expected to be taken by them any more,
 # and each still takes at least one scenario of the golden (`test_every_claimer_takes_at_least_one_scenario`).
 NARROWED_CLAIMER_NAMES = ("reply-to-card", "reminder-form", "closed-form-without-slot", "tier-1-form", "say-queue")
@@ -957,14 +956,6 @@ def trace_claimers(monkeypatch):
         finally:
             recorder.local.in_say -= 1
     monkeypatch.setattr(bridge.Bridge, "say", say)
-    original_reply = bridge.Bridge.reply
-
-    def reply(self, chat, text, project=None, guard=False, attachment=None):
-        recorder = rec()
-        if getattr(recorder.local, "in_say", 0) and text in phrases.every("PHONE_NO_FILE_DELETE"):
-            recorder.event("bridge-say", "delete-refusal-before-queue")
-        return original_reply(self, chat, text, project, guard=guard, attachment=attachment)
-    monkeypatch.setattr(bridge.Bridge, "reply", reply)
     original_job = bridge.Bridge.start_job
 
     def start_job(self, project, op, call, queues=False, slot=None):
@@ -1021,7 +1012,6 @@ def trace_claimers(monkeypatch):
             recorder.fact("turn_channel", channel)
             recorder.fact("turn_talks", ops_say.may_talk(ctx, channel, sender))
             recorder.fact("turn_plan_live", channel == "messaging" and plan_confirm.live(project, sender) is not None)
-            recorder.fact("turn_delete", channel == "messaging" and phone_delete.asks(said))
         return original_turn(project, ctx, said, channel, line_id, sender, extras)
     monkeypatch.setattr(ops_turn, "dispatch", turn)
 
@@ -1050,8 +1040,6 @@ def infer_ops(recorder) -> str:
     said, channel = facts["turn_said"], facts["turn_channel"]
     if facts["turn_talks"] and channel == "messaging" and facts["turn_plan_live"] and natural.confirm_kind(said) in ("yes", "no"):
         return "plan-bare-word"
-    if facts["turn_talks"] and channel == "messaging" and facts["turn_delete"]:
-        return "delete-file"
     return ""
 
 

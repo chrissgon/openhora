@@ -1,12 +1,13 @@
-"""Move a file to the trash by its name, on a messaging app (slice R2-A: runtime/ops_file_trash.py, runtime/phone_delete.py `name`, runtime/files_document.py,
+"""Move a file to the trash by its name, on a messaging app (slice R2-A: runtime/ops_file_trash.py, runtime/files_document.py,
 runtime/step_files.py, runtime/effect_files.py, and the trash verbs of providers/writer/gdrive.py and onedrive.py), end to end against the stand-in services of
 providers/writer/tests/ on 127.0.0.1 and a stand-in of the documents providers (the folder listings of the search) that reads the same fictional drives. No Google or
-Microsoft host is reached, no credential is real, no model runs (a stand-in answers the one line the interpreter reads), every name is fictional.
+Microsoft host is reached, no credential is real, no model runs (since conversation package 4 the model reads every delete line: a stand-in answers each one with `file-trash` and the spans of
+`SPANS`), every name is fictional.
 
 What is held here (the spec's tests): the live lines open the card of the file found in the Google subfolder and nothing is trashed before the approval; after it exactly one
 request that trashes is made, with the right id; a stale version, a file outside the grant (never found), a folder removed from the configuration between the card and the approval
 and a sender without the group each leave the file where it is; two matches give a list and "o 2" opens the right card; OneDrive does the same; no path reaches a permanent delete;
-the lines that remove an event or a mail are not caught.
+a sender without the right gets the plain sentence after the model names `file-trash`.
 
 Run: uv run --with pytest==9.1.1 pytest runtime/tests/test_file_trash.py
 """
@@ -33,7 +34,6 @@ ops_file_trash = st.load("ops_file_trash")
 ops_interpret = st.load("ops_interpret")
 ops_step_seams = st.load("ops_step_seams")
 operations = st.load("operations")
-phone_delete = st.load("phone_delete")
 phrases = st.load("phrases")
 
 OWNER, PLAIN, WRITER = "55119000000031", "55119000000032", "55119000000033"
@@ -48,6 +48,19 @@ SUB, OUTSIDE, OUTSIDE_FILE = "Sub_ID_0001", "Out_ID_0001", "Out_File_0001"
 PT = {"language": "pt-BR"}
 EN = {"language": "en"}
 ZONE = "America/Sao_Paulo"
+# What the stand-in model answers for each line of this file: `file-trash` with the spans a model copies from it. A line that is not here gets `answer["text"]`, which a test sets.
+SPANS = {
+    "Remova o arquivo openhora-mark.png": {"file": "openhora-mark.png"}, "Remova o arquivo openhora-mark.png do drive": {"file": "openhora-mark.png"},
+    "Remova o arquivo openhora-mark.png do drive em /openhora": {"file": "openhora-mark.png"}, "Remova o arquivo openhora-ma do drive": {"file": "openhora-ma"},
+    "Remova o arquivo openhora-ma do drive em /openhora": {"file": "openhora-ma"}, "Remove the file openhora-mark.png from my drive": {"file": "openhora-mark.png"},
+    "Remova o arquivo relatorio.pdf do onedrive": {"file": "relatorio.pdf", "service": "onedrive"}, "apague o arquivo e": {"file": "e"}, "apague o arquivo senhas": {"file": "senhas"},
+}
+
+
+def answer_for(user: str, fallback: str) -> str:
+    """The stand-in's answer to the prompt `user`: the spans of the longest line of `SPANS` that it holds, else `fallback`."""
+    held = sorted((line for line in SPANS if line in user), key=len)
+    return json.dumps({"v": 1, "kind": "op", "op": "file-trash", "slots": SPANS[held[-1]]}) if held else fallback
 
 
 def item(ident, name, kind="file", size=5120, modified="2026-10-10T09:00:00.000Z"):
@@ -99,7 +112,7 @@ def desk(world, monkeypatch):  # noqa: F811
     search = Search(world)
     answer = {"text": json.dumps({"v": 1, "kind": "op", "op": "file-trash", "slots": {"file": "openhora-mark.png"}})}
     monkeypatch.setattr(ops_file_read, "provider_call", search)
-    monkeypatch.setattr(interpreter_route, "complete", lambda route_id, system, user, **kw: {"ok": True, "text": answer["text"], "finish": "stop", "usage": {}, "latency_ms": 5})
+    monkeypatch.setattr(interpreter_route, "complete", lambda route_id, system, user, **kw: {"ok": True, "text": answer_for(user, answer["text"]), "finish": "stop", "usage": {}, "latency_ms": 5})
     world.update(search=search, answer=answer)
     return world
 
@@ -426,7 +439,7 @@ def test_the_typed_operation_opens_the_card_lists_or_says_none(desk):
 
 
 def test_no_path_of_the_trash_reaches_a_permanent_delete(desk):
-    for name in ("files_document", "effect_files", "step_files", "ops_file_trash", "ops_file_read", "phone_delete", "ops_step_seams"):
+    for name in ("files_document", "effect_files", "step_files", "ops_file_trash", "ops_file_read", "ops_step_seams"):
         text = (st.REPO / "runtime" / f"{name}.py").read_text(encoding="utf-8")
         assert not re.search(r"permanent_?delete|batch_?delete|empty_?trash|\.delete\(|files\.delete", text, re.I), name
     for name in ("gdrive", "onedrive"):
@@ -441,32 +454,6 @@ def test_no_path_of_the_trash_reaches_a_permanent_delete(desk):
     approve(desk, started, "messaging", OWNER_KEY)
     assert {r["method"] for r in desk["gd"].requests} <= {"GET", "PATCH"} and desk["gd"].violations == []
     assert [r["method"] for r in desk["gd"].requests].count("PATCH") == 1, "one request that trashes, and the writer's ledger holds the key"
-
-
-# --- the other removals are unchanged ------------------------------------------------------------------------------------------------------------
-
-
-NOT_FILES = ["remova o evento de amanhã", "Remova o corte de cabelo de amanhã da agenda", "apague o evento de sexta", "apague o e-mail do João", "mova o email para a lixeira",  # validate: allow english-only -- the lines under test
-             "tire o evento da agenda", "delete the meeting from the calendar", "apague o lembrete", "Delete", "mostre o arquivo openhora-mark do drive"]  # validate: allow english-only -- the lines under test
-
-
-@pytest.mark.parametrize("line", NOT_FILES)
-def test_a_line_that_removes_an_event_or_a_mail_is_not_caught_by_the_file_trash(desk, line):
-    ctx = ctx_of(desk)
-    assert phone_delete.asks(line) is False and ops_file_trash.catches(ctx, line, "messaging", OWNER_KEY) is False and ops_file_trash.line(desk["path"], ctx, line, "messaging", OWNER_KEY, {}) is None
-
-
-def test_vacuity_a_file_line_is_caught_for_both_senders(desk):
-    ctx = ctx_of(desk)
-    for key in (OWNER_KEY, PLAIN_KEY):
-        assert ops_file_trash.catches(ctx, "Remova o arquivo openhora-mark.png do drive", "messaging", key) is True
-
-
-@pytest.mark.parametrize("line, expected", [("Remova o arquivo openhora-mark.png do drive", "openhora-mark.png"), ("Remova o arquivo openhora-mark do drive em /openhora", "openhora-mark"),
-                                            ('apague o arquivo "contrato de locacao" da pasta Marca', "contrato de locacao"), ("delete the file Report.pdf from my drive.", "Report.pdf"),
-                                            ("por favor apague logo.png do onedrive", "logo.png"), ("apague o arquivo do drive", None), ("remova o evento de amanhã", None)])  # validate: allow english-only -- the lines under test
-def test_the_name_code_reads_from_a_line_that_asks_to_delete_a_file(line, expected):
-    assert phone_delete.name(line) == expected
 
 
 # --- the group of its own (the independent review of #541) --------------------------------------------------------------------------------------
@@ -503,12 +490,8 @@ def test_the_typed_operation_and_the_interpreter_also_refuse_a_sender_with_files
 
 
 def test_the_right_to_see_names_is_asked_again_in_code_when_a_profile_holds_files_trash_without_it(desk, monkeypatch):
-    """The configuration refuses that pair at accept; if one slipped through (the file edited by hand), `permitted` and the reply still ask `read-files`."""
+    """The configuration refuses that pair at accept; if one slipped through (the file edited by hand), the reply still asks `read-files`."""
     ctx = ctx_of(desk)
-    assert ops_file_trash.permitted(ctx, "messaging", OWNER_KEY) is True
-    real = operations.permitted
-    monkeypatch.setattr(operations, "permitted", lambda op, *a, **k: False if op == "file-read" else real(op, *a, **k))
-    assert ops_file_trash.permitted(ctx, "messaging", OWNER_KEY) is False
     monkeypatch.setattr(operations, "refusal", lambda op, *a, **k: "error: /file-read is not enabled for this channel" if op == "file-read" else None)
     out = ops_file_trash.reply(desk["path"], ctx, {"file": "e"}, PROBE, "messaging", OWNER_KEY, {})
     assert "exame" not in out and desk["search"].calls == []
