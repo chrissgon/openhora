@@ -917,6 +917,62 @@ def test_the_terminal_approves_without_saying_what_it_showed_and_is_refused_when
     assert ops.routine_approve(world["path"], made["id"], made["sha256"], channel="terminal")["state"] == "active"
 
 
+# --- an approval that meets a change (ROUTINE-APPROVE-RACE) --------------------------------------------------------------------------------
+
+
+def between(monkeypatch, move):
+    """Run move() once, as another shell would, after the approval has read the routine and before it writes."""
+    real, left = ops_routines._require_language_shown, [move]
+
+    def patched(*args):
+        real(*args)
+        while left:
+            left.pop()()
+    monkeypatch.setattr(ops_routines, "_require_language_shown", patched)
+
+
+def approve_by(world, way, rid, sha):
+    """(done, the sentence of the refusal): one approval from the terminal or through the page's service."""
+    if way == "page":
+        status, answer = page_of(world)(f"/{rid}/approve", {"sha256": sha})
+        return status == 200, answer.get("message", "")
+    try:
+        ops.routine_approve(world["path"], rid, sha, channel="terminal")
+    except ops_core.OpsError as e:
+        return False, str(e)
+    return True, ""
+
+
+@pytest.mark.parametrize("way", ["terminal", "page"])
+@pytest.mark.parametrize("before", ["draft", "active", "paused"])
+def test_an_approval_that_meets_a_change_approves_nothing_and_says_the_hash_of_now(world, clock, monkeypatch, way, before):
+    made = make(world)
+    rid, sha = made["id"], made["sha256"]
+    if before != "draft":
+        approve(world, rid)
+    if before == "paused":
+        ops.routine_pause(world["path"], rid)
+    between(monkeypatch, lambda: ops.routine_change(world["path"], rid, at=OTHER_AT))      # the clock stands still: `updated_at` alone would not show it
+    done, said = approve_by(world, way, rid, sha)
+    row = routine(world, rid)
+    assert not done and (row["state"], row["approved_sha256"], row["approved_content"], row["approved_at"]) == ("draft", None, None, None)
+    now = ops.routines_read(world["path"], rid)["sha256"]
+    assert now != sha and f"the routine's content has the hash {now} now, not {sha}: nothing was approved" in said
+    assert approve_by(world, way, rid, now)[0] and routine(world, rid)["approved_sha256"] == now, "the content of now is approved as before"
+
+
+@pytest.mark.parametrize("way", ["terminal", "page"])
+def test_an_approval_that_meets_a_pause_or_a_cancel_leaves_it_standing(world, clock, monkeypatch, way):
+    for move, state, sentence in ((ops.routine_pause, "paused", "changed while it was being approved (it is paused now): nothing was approved"),
+                                  (ops.routine_cancel, "cancelled", "is cancelled: it is not approved")):
+        made = make(world, name=f"r-{state}")
+        approve(world, made["id"])
+        with monkeypatch.context() as patch:
+            between(patch, lambda: move(world["path"], made["id"]))
+            done, said = approve_by(world, way, made["id"], made["sha256"])
+        assert not done and routine(world, made["id"])["state"] == state and sentence in said, said
+
+
 # --- a change keeps the lists nobody typed (ROUTINE-CHANGE-KEEPS-LISTS) ------------------------------------------------------------------
 
 

@@ -3898,9 +3898,12 @@ def routine_change(conn: sqlite3.Connection, routine_id: int, **fields) -> dict:
         return _routine_row(conn, routine_id)
 
 
-def routine_approve(conn: sqlite3.Connection, routine_id: int, *, sha256: str, by: str, content: dict | None = None) -> dict:
+def routine_approve(conn: sqlite3.Connection, routine_id: int, *, sha256: str, by: str, content: dict | None = None,
+                    read: dict | None = None) -> dict:
     """Record the approval of a routine's content by its hash: it becomes active. content is what the hash covers, kept so that a fire
-    that finds the hash changed can say what differs. A cancelled routine is not approved."""
+    that finds the hash changed can say what differs. A cancelled routine is not approved. `read` is the row the caller computed the
+    hash from (routine_get): inside the transaction the row must still be that one, field by field, so a change, a pause or another
+    approval made between the caller's read and this write wins, and nothing is written."""
     digest = sha_arg(sha256)
     kept = json.dumps(content or {}, sort_keys=True, separators=(",", ":"))
     if len(kept) > PAYLOAD_MAX:
@@ -3911,6 +3914,8 @@ def routine_approve(conn: sqlite3.Connection, routine_id: int, *, sha256: str, b
         row = _routine_row(conn, routine_id)
         if row["state"] == "cancelled":
             raise StoreError(f"routine {routine_id} is cancelled: it is not approved")
+        if read is not None and row != read:
+            raise StoreError(f"routine {routine_id} changed while it was being approved (it is {row['state']} now): nothing was approved")
         conn.execute("UPDATE routines SET state = 'active', approved_sha256 = ?, approved_content = ?, approved_at = ?, approved_by = ?, "
                      "updated_at = ? WHERE id = ?", (digest, kept, now, by, now, routine_id))
         return _routine_row(conn, routine_id)
