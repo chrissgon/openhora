@@ -435,7 +435,7 @@ EV_NONE_DAY: I did not find that event in your calendar on that day.
 EV_NONE_NO_SOURCE: I did not find that event. No calendar of yours is added to this project yet, so I can only find events that I created here. Add your calendar to find the others.
 EV_POS_CANCEL_HOW: Say the number from the list, for example: "cancel 3".
 EV_POS_CHANGE_HOW: Say the number from the list and the new time, for example: "move 3 to Friday at 3 pm".
-EV_STORE_LOCKED: I could not read Ana Lima just now, so I do not know whether the event is there. Try again in a few minutes. If it goes on, check that the access to your accounts is unlocked.
+EV_STORE_LOCKED: I could not read Ana Lima just now, so I do not know whether the event is there. Try again in a few minutes. If it goes on, ask whoever looks after the platform to check the connection of your account.
 FAIL_EVENT_GONE: That event is no longer on the calendar (it was removed, or it is on another calendar), so nothing was done.
 FAIL_FILE: I could not open that file in your Example Calendar. Check that it still exists and that you may write to it.
 FAIL_FOLDER: I could not open the folder "Inbox" in your Example Calendar. Check that it exists and that its name is right in the project's settings.
@@ -557,7 +557,7 @@ HANDOVER_WHY_OTHER_IMAGE: the post names another image than the one attached
 HAND_CHANGED: I did not answer: the newest version of a source for this question is a file changed by hand, and I do not read it on my own. Import a new file for that source on the platform's page, then ask again.
 HEADER: Acme Launch · plan #42
 HEADER_FILE: Acme Launch · file #42
-HELP: Commands:\n\nDecisions and questions\n/pending — what waits for you\n/approve <id> — approve what the last card of <id> showed\n/reject <id> [note] — reject it, or dismiss a question\n/release <id> — release a delivery\n/answer <id> <text> — answer a question\n/ask <question> — answer a question from the project's sources\n\nFiles\n/add <n> — add a file you sent as a source\n/discard <n> — delete a file you sent\n\nReminders\n/remind <time> <text> — a reminder sent back to you once (15:00, 2026-10-20 09:30 or in 2h)\n/reminders — the reminders that wait\n/forget <n> — cancel a reminder\n\nProject\n/project [name] — choose the project your lines go to\n/conversation on or off — turn reading of messages in words on or off\n/help — this list\n\nEvery command above can also be asked for in your own words. Which of these are active depends on your permissions.
+HELP: Commands:\nUse the number of your item in place of 12 or 3.\n\nDecisions and questions\n/pending — what waits for you\n/approve 12 — approve what the last card of 12 showed\n/reject 12 [note] — reject it, or dismiss a question\n/release 12 — release a delivery\n/answer 12 your text — answer a question\n/ask your question — answer a question from the project's sources\n\nFiles\n/add 3 — add a file you sent as a source\n/discard 3 — delete a file you sent\n\nReminders\n/remind 15:00 your text — a reminder sent back to you once (15:00, 2026-10-20 09:30 or in 2h)\n/reminders — the reminders that wait\n/forget 3 — cancel a reminder\n\nProject\n/project name — choose the project your lines go to\n/conversation on or off — turn reading of messages in words on or off\n/help — this list\n\nEvery command above can also be asked for in your own words. Which of these are active depends on your permissions.
 INSTRUCTIONS: Instructions found in external content:
 INSTRUCTION_LINE: [42] "the review is on Friday" (not followed)
 INSTRUCTION_LINE_ONE: "the review is on Friday" (not followed)
@@ -932,7 +932,7 @@ PHONE_ROUTINE_CANCEL: To stop a routine for now, say "pause routine" and its num
 PHONE_SETTINGS: That is changed in the project's settings, not in a message.
 PHONE_SOURCES: Sources and files are added to the project on the platform's page
 PHONE_STRIPPED: The rest is done on the platform's page
-PHONE_USE_CARD: Use the card's button, or send "/approve" and the card's number, with nothing else in the message.
+PHONE_USE_CARD: Use the card's button, or send only the command and the card's number, for example: /approve 12
 PHONE_WHERE: on the platform's page
 PHONE_WHERE_LINK: on the platform's page: https://page.example/p/1
 PHONE_WRITE_AGAIN: I could not read that as a clear request to your accounts, so nothing was done. Say it again with the details: what, and when or to whom.
@@ -1396,7 +1396,7 @@ WEEK_SUMMARY_HANDOVER_NOBODY: Nobody may receive the posts to publish by hand ye
 WEEK_SUMMARY_HEAD: The week of <week> on social-x: 3 posts.
 WEEK_SUMMARY_IMAGE_NO: no
 WEEK_SUMMARY_IMAGE_YES: yes
-WEEK_SUMMARY_MANUAL_CHOSEN: manual: chosen for social-x.
+WEEK_SUMMARY_MANUAL_CHOSEN: by hand: that is how this project posts on social-x.
 WEEK_SUMMARY_MANUAL_NONE: by hand: the platform cannot publish on social-x yet.
 WEEK_SUMMARY_NOT_CONFIGURED: The account that publishes is not connected, or its connection ended. Connect it in the project's settings, then start this step again.
 WEEK_SUMMARY_NO_DAY: no slot

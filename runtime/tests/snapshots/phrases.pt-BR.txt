@@ -435,7 +435,7 @@ EV_NONE_DAY: Não encontrei esse evento na sua agenda nesse dia.
 EV_NONE_NO_SOURCE: Não encontrei esse evento. Nenhuma agenda sua foi adicionada a este projeto ainda, então só consigo achar os eventos que eu mesmo criei aqui. Adicione a sua agenda para achar os outros.
 EV_POS_CANCEL_HOW: Diga o número da lista, por exemplo: "cancela o 3".
 EV_POS_CHANGE_HOW: Diga o número da lista e o novo horário, por exemplo: "remarca o 3 para sexta às 15h".
-EV_STORE_LOCKED: Não consegui ler Ana Lima agora, então não sei se o evento está lá. Tente de novo em alguns minutos. Se continuar, confira se o acesso às suas contas está liberado.
+EV_STORE_LOCKED: Não consegui ler Ana Lima agora, então não sei se o evento está lá. Tente de novo em alguns minutos. Se continuar, peça a quem cuida da plataforma para conferir a conexão da sua conta.
 FAIL_EVENT_GONE: Esse evento não está mais na agenda (foi removido ou está em outra agenda), então nada foi feito.
 FAIL_FILE: Não consegui abrir esse arquivo no seu Example Calendar. Confira se ele ainda existe e se você pode escrever nele.
 FAIL_FOLDER: Não consegui abrir a pasta "Inbox" no seu Example Calendar. Confira se ela existe e se o nome dela está certo nas configurações do projeto.
@@ -557,7 +557,7 @@ HANDOVER_WHY_OTHER_IMAGE: o post cita outra imagem que não a anexada
 HAND_CHANGED: Não respondi: a versão mais nova de uma fonte desta pergunta é um arquivo mudado à mão, e eu não o leio sozinho. Importe um arquivo novo para essa fonte na página da plataforma e pergunte de novo.
 HEADER: Acme Launch · plan #42
 HEADER_FILE: Acme Launch · arquivo #42
-HELP: Comandos:\n\nDecisões e perguntas\n/pending — o que espera por você\n/approve <id> — aprova o que o último pedido de aprovação de <id> mostrou\n/reject <id> [nota] — rejeita, ou dispensa uma pergunta\n/release <id> — libera uma entrega\n/answer <id> <texto> — responde a uma pergunta\n/ask <pergunta> — responde a uma pergunta com as fontes do projeto\n\nArquivos\n/add <n> — adiciona como fonte um arquivo que você enviou\n/discard <n> — apaga um arquivo que você enviou\n\nLembretes\n/remind <hora> <texto> — um lembrete enviado a você uma vez (15:00, 2026-10-20 09:30 ou in 2h)\n/reminders — os lembretes que esperam\n/forget <n> — cancela um lembrete\n\nProjeto\n/project [nome] — escolhe o projeto para onde vão suas mensagens\n/conversation on ou off — liga ou desliga a leitura de frases\n/help — esta lista\n\nTodo comando acima também pode ser pedido com as suas palavras. Os comandos ativos dependem das suas permissões.
+HELP: Comandos:\nUse o número do seu item no lugar de 12 ou 3.\n\nDecisões e perguntas\n/pending — o que espera por você\n/approve 12 — aprova o que o último pedido de aprovação de 12 mostrou\n/reject 12 [nota] — rejeita, ou dispensa uma pergunta\n/release 12 — libera uma entrega\n/answer 12 seu texto — responde a uma pergunta\n/ask sua pergunta — responde a uma pergunta com as fontes do projeto\n\nArquivos\n/add 3 — adiciona como fonte um arquivo que você enviou\n/discard 3 — apaga um arquivo que você enviou\n\nLembretes\n/remind 15:00 seu texto — um lembrete enviado a você uma vez (15:00, 2026-10-20 09:30 ou in 2h)\n/reminders — os lembretes que esperam\n/forget 3 — cancela um lembrete\n\nProjeto\n/project nome — escolhe o projeto para onde vão suas mensagens\n/conversation on ou off — liga ou desliga a leitura de frases\n/help — esta lista\n\nTodo comando acima também pode ser pedido com as suas palavras. Os comandos ativos dependem das suas permissões.
 INSTRUCTIONS: Instruções encontradas em conteúdo externo:
 INSTRUCTION_LINE: [42] "the review is on Friday" (não seguida)
 INSTRUCTION_LINE_ONE: "the review is on Friday" (não seguida)
@@ -932,7 +932,7 @@ PHONE_ROUTINE_CANCEL: Para parar uma rotina por enquanto, diga "pausa a rotina" 
 PHONE_SETTINGS: Isso se muda nas configurações do projeto, não por mensagem.
 PHONE_SOURCES: Fontes e arquivos são adicionados ao projeto on the platform's page
 PHONE_STRIPPED: O resto se faz on the platform's page
-PHONE_USE_CARD: Use o botão do pedido de aprovação, ou envie uma mensagem só com isto: /approve <id>
+PHONE_USE_CARD: Use o botão do pedido de aprovação, ou envie só o comando e o número dele, por exemplo: /approve 12
 PHONE_WHERE: na página da plataforma
 PHONE_WHERE_LINK: na página da plataforma: https://page.example/p/1
 PHONE_WRITE_AGAIN: Não consegui ler isso como um pedido claro para as suas contas, então nada foi feito. Diga de novo com os detalhes: o quê, e quando ou para quem.
@@ -1396,7 +1396,7 @@ WEEK_SUMMARY_HANDOVER_NOBODY: Ninguém pode receber os posts para publicar à m�
 WEEK_SUMMARY_HEAD: A semana de <week> em social-x: 3 posts.
 WEEK_SUMMARY_IMAGE_NO: não
 WEEK_SUMMARY_IMAGE_YES: sim
-WEEK_SUMMARY_MANUAL_CHOSEN: manual: escolhido para social-x.
+WEEK_SUMMARY_MANUAL_CHOSEN: à mão: é assim que este projeto publica em social-x.
 WEEK_SUMMARY_MANUAL_NONE: à mão: a plataforma ainda não publica em social-x.
 WEEK_SUMMARY_NOT_CONFIGURED: A conta que publica não está conectada, ou a conexão acabou. Conecte-a nas configurações do projeto e inicie este passo de novo.
 WEEK_SUMMARY_NO_DAY: sem horário
