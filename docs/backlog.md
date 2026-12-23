@@ -184,7 +184,4 @@ Work on the workbench itself that is not writing a skill: tooling, checks, rules
 - P5B-AGENDA-SERVICE: `agenda` has no `service` slot (#971, `backlog: account writes`)
 - P5B-TWO-WORD-TO: A two-word recipient name in the word slot `to` (#973, `backlog: account writes`)
 - MEET-LINK: A meeting e-mail can create a video meeting link (#1072, `backlog: account writes`)
-- CALENDAR-AUTH-NOT-FOUND: An expired calendar authorization is not answered as "no such event" (#1073, `backlog: account writes`)
-- SOURCES-REFUSED-NOT-FOUND: A calendar that could not be read for a locked secret store or a refused folder is not answered as "no such event" (#1275, `backlog: account writes`)
 - EXPIRED-ACCOUNT-SAME-ADVICE: An expired account gets one advice on every calendar reply (#1276, `backlog: account writes`)
-- EVENT-TITLE-BRAND-WORD: An account word that belongs to an event's title does not hide an expired calendar (#1277, `backlog: account writes`)
