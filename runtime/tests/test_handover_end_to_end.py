@@ -45,7 +45,7 @@ def test_the_week_by_hand_from_the_summary_to_the_address_and_the_next_week(rig,
     hits = [s for s in sentall if "2027-10-13-tips" in s[1]]
     assert len(hits) == 1, [s[1] for s in sentall]
     [(chat, text, kw)] = hits
-    assert "it was not sent to you to post, because the platform was off at that time" in text
+    assert "its hand-over was not sent" in text
     # listed once: the next preparation does not list it again
     task3, request3 = week_task(world, {"week": "2027-W42", "platform": "instagram"})
     run_parent(world, task3)

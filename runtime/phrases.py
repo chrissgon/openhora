@@ -235,7 +235,7 @@ _CORE_EN = (
         "RM_NO_TEXT": "A reminder needs the words to send.",
         "RM_TOO_LONG": "A reminder is at most {max} characters; yours has {n}.",
         "RM_CREDENTIAL": "That text looks like a credential ({labels}); a reminder is a message sent to your phone, so it is not stored.",
-        "RM_WHY_LATE": "missed: the platform was off, and came back more than 6 hours after its time",
+        "RM_WHY_LATE": "missed, it was more than 6 hours past its time when the bridge looked",
         "RM_WHY_SENDER_REMOVED": "not sent, you are no longer a listed sender",
         "RM_WHY_NOT_PERMITTED": "not sent, reminders are off for you now",
         "RM_WHY_OTHER": "not sent",

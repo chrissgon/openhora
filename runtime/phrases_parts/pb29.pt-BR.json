@@ -34,7 +34,7 @@
   "WEEK_SUMMARY_POST_HANDOVER": "{day} {time} {zone}: {first_line} (imagem: {image}). Entregue aqui {lead} minutos antes do horário, para publicar à mão.",
   "WEEK_SUMMARY_POST_LATE_MANUAL": "{day} {time} {zone}: {first_line}. O horário passou há mais de uma hora: sem entrega.",
   "WEEK_SUMMARY_HANDOVER_NOBODY": "Nenhum chat pode receber as entregas: um remetente listado precisa de approve-effect-publish.",
-  "WEEK_SUMMARY_EARLIER_MISSED": "{day} {time} {zone} ({post}): não foi enviado para você publicar, porque a plataforma estava desligada nessa hora.",
+  "WEEK_SUMMARY_EARLIER_MISSED": "{day} {time} {zone} ({post}): a entrega dele não foi enviada (este computador estava desligado ou em repouso).",
   "WEEK_SUMMARY_EARLIER_UNMARKED": "{day} {time} {zone} ({post}): entregue, e nenhum endereço voltou. Se foi publicado, responda à entrega dele com o endereço.",
   "ASK_POST_BY_HAND": " (publicado à mão)"
  }

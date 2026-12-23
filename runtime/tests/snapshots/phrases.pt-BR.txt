@@ -1069,7 +1069,7 @@ RM_TOO_LONG: Um lembrete tem no máximo 10 caracteres; o seu tem 3.
 RM_TOO_SOON: Um lembrete precisa ser marcado com pelo menos um minuto de antecedência. Agora são Wed 21/10/2026 12:00.
 RM_USAGE: Uso: /remind HH:MM <text>, /remind YYYY-MM-DD HH:MM <text> ou /remind in <n>m|h|d <text> (relógio de 24 horas, dois dígitos).
 RM_WAITING_HEAD: lembretes pendentes (America/Sao_Paulo)
-RM_WHY_LATE: perdido: a plataforma estava desligada e voltou mais de 6 horas depois do horário
+RM_WHY_LATE: perdido: a ponte de mensagens só o verificou mais de 6 horas depois do horário marcado
 RM_WHY_NOT_PERMITTED: não enviado: os lembretes estão desligados para você agora
 RM_WHY_OTHER: não enviado
 RM_WHY_SENDER_REMOVED: não enviado: você não é mais um remetente listado
@@ -1379,7 +1379,7 @@ WEEK_SUMMARY_ABSENT_ANALYTICS: As recomendações que antecedem a semana <week_l
 WEEK_SUMMARY_ABSENT_TRENDS: Nenhuma busca de tendências foi lida para a semana <week_label>.
 WEEK_SUMMARY_APPROVE: Cada post é aprovado no seu próprio cartão, antes do horário. Nada é publicado sem isso.
 WEEK_SUMMARY_ATTACH_REFUSED: A imagem de <post> não foi anexada: <limit> é <found>, o permitido é <allowed>.
-WEEK_SUMMARY_EARLIER_MISSED: Wed 21/10/2026 13:00 America/Sao_Paulo (<post>): não foi enviado para você publicar, porque a plataforma estava desligada nessa hora.
+WEEK_SUMMARY_EARLIER_MISSED: Wed 21/10/2026 13:00 America/Sao_Paulo (<post>): a entrega dele não foi enviada (este computador estava desligado ou em repouso).
 WEEK_SUMMARY_EARLIER_UNMARKED: Wed 21/10/2026 13:00 America/Sao_Paulo (<post>): entregue, e nenhum endereço voltou. Se foi publicado, responda à entrega dele com o endereço.
 WEEK_SUMMARY_HANDOVER_NOBODY: Nenhum chat pode receber as entregas: um remetente listado precisa de approve-effect-publish.
 WEEK_SUMMARY_HEAD: A semana de <week> em social-x: 3 posts.
