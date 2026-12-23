@@ -29,7 +29,7 @@ SHARED = (
     "split_argument", "tail", "test_mode", "trim_in_place", "unverified_file", "validate_id", "wait_for_lock",
     "write_job", "write_private",
     "read_record", "record_bytes", "record_problem", "reread_record", "set_aside",
-    "cmd_run", "finished_job", "kept_unusable", "lock_job",
+    "cmd_run", "finished_job", "kept_unusable", "lock_job", "check_command",
 )
 # The same name and another body, because the two services differ (unit files or a plist, the service's own
 # time limit, where the jobs live). A function moves here only with that reason.
@@ -151,3 +151,12 @@ def test_the_readme_copies_the_contracts_synopses():
     assert len(synopses) == 6
     for synopsis in synopses:
         assert f"`{synopsis}`" in readme, synopsis
+
+
+def test_the_launch_check_starts_the_same_way_in_both_providers():
+    """CHECK_START and CHECK_FLAGS are the check's common part; only what unloads a job differs."""
+    launchd, systemd = load(LAUNCHD), load(SYSTEMD)
+    assert launchd.CHECK_START == systemd.CHECK_START and launchd.CHECK_FLAGS == systemd.CHECK_FLAGS
+    assert launchd.CHECK_ENVIRONMENT == systemd.CHECK_ENVIRONMENT
+    for module in (launchd, systemd):
+        assert module.LAUNCH_CHECK == module.CHECK_START + module.CHECK_UNLOAD

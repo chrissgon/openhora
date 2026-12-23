@@ -12,6 +12,7 @@ import importlib.util
 import inspect
 import json
 import re
+import shlex
 
 import pytest
 
@@ -127,11 +128,65 @@ def test_the_table_is_a_pure_literal_and_its_rows_are_well_formed():
         assert row["help"].strip() and set(row["channels"]) <= set(CHANNELS) and row["channels"], row["name"]
         assert row["model"] in (True, False) or isinstance(row["model"], str), row["name"]
         for arg in row["args"]:
-            assert arg["kind"] in KINDS and set(arg) <= {"name", "kind", "required", "flag", "label", "choices"}, row["name"]
+            assert arg["kind"] in KINDS and set(arg) <= {"name", "kind", "required", "flag", "label", "choices", "keeps"}, row["name"]
+            assert "keeps" not in arg or (arg["kind"] == "list" and arg["keeps"] is True), row["name"]
             assert (arg["kind"] == "choice") == ("choices" in arg), row["name"]
         positional = [a for a in row["args"] if a["kind"] in operations.POSITIONAL]
         assert all(a["kind"] == "int" for a in positional[:-1]) or len(positional) <= 1 or "chat" not in row["channels"], \
             f"{row['name']}: in the conversation only the last argument may take the rest of the line"
+
+
+# Every argument that is a list, classified: True when not typing it keeps what is there (the row's `keeps`), False when the function reads
+# "not typed" and "empty" the same way. A new list argument is classified here.
+LIST_KINDS = ("list", "pairs")
+LIST_ARGUMENTS = {("route", "params"): False, ("approve", "go_ahead"): False, ("contained-run", "platforms"): False,
+                  ("handler", "args"): False, ("source-onedrive", "item"): False, ("routine-create", "params"): False,
+                  ("routine-create", "providers"): False, ("routine-change", "params"): True, ("routine-change", "providers"): True,
+                  ("mail-send", "attach"): False}
+
+
+def test_every_list_argument_is_classified_and_only_a_change_of_a_routine_keeps_one():
+    found = {(row["name"], arg["name"]): bool(arg.get("keeps")) for row in operations.OPERATIONS for arg in row["args"] if arg["kind"] in LIST_KINDS}
+    assert found == LIST_ARGUMENTS
+
+
+def typed(row: dict, file: str) -> list:
+    """The flags of the required arguments of one row; a `file` argument names `file`."""
+    argv = []
+    for arg in row["args"]:
+        if not arg.get("required"):
+            continue
+        if arg["kind"] == "text":
+            argv += ["--text", "words"]
+            continue
+        value = "1" if arg["kind"] == "int" else arg["choices"][0] if arg["kind"] == "choice" else file if arg["kind"] == "file" else "a"
+        argv += ["--" + operations.flag_of(arg), value]
+    return argv
+
+
+@pytest.mark.parametrize("name,argument", [key for key, keeps in LIST_ARGUMENTS.items() if not keeps])
+def test_a_list_nobody_typed_is_still_an_empty_one_for_an_unmarked_argument(monkeypatch, tmp_path, name, argument):
+    row = operations.by_name(name)
+    seen = {}
+    monkeypatch.setattr(ops, row["call"], lambda project, **kwargs: seen.update(kwargs) or {})
+    text = ["--text", "words"] if any(a["kind"] == "text" and not a.get("required") for a in row["args"]) else []
+    (tmp_path / "given.txt").write_text("words", encoding="utf-8")
+    cli.run([name, "--project", str(tmp_path), *typed(row, str(tmp_path / "given.txt")), *text])
+    kind = next(a["kind"] for a in row["args"] if a["name"] == argument)
+    assert seen[argument] == ({} if kind == "pairs" else [])
+
+
+def test_the_line_of_a_cleared_list_reads_back_as_cleared_and_one_left_out_stays_out(monkeypatch):
+    seen = {}
+    monkeypatch.setattr(ops, "routine_change", lambda project, **kwargs: seen.update(kwargs) or {})
+    line = operations.command_line("routine-change", "/p", routine_id=1, params=[], providers=[])
+    assert line == "python3 runtime/cli.py routine-change --project /p --id 1 --param '' --provider ''"
+    cli.run(shlex.split(line)[2:])
+    assert seen["params"] == [] and seen["providers"] == []
+    line = operations.command_line("routine-change", "/p", routine_id=1, params=None)
+    assert line == "python3 runtime/cli.py routine-change --project /p --id 1"
+    cli.run(shlex.split(line)[2:])
+    assert seen["params"] is None and seen["providers"] is None
 
 
 def test_every_row_calls_a_function_of_the_operations_layer_that_accepts_its_arguments():

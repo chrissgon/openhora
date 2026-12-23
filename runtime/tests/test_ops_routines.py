@@ -23,6 +23,7 @@ ops_steps = st.load("ops_steps")
 routines = st.load("routines")
 autonomy = st.load("autonomy")
 lab = st.load("lab")
+cli = st.load("cli")
 steps = st.load("steps")
 skill_meta = st.load("skill_meta")
 
@@ -914,6 +915,105 @@ def test_the_terminal_approves_without_saying_what_it_showed_and_is_refused_when
         ops.routine_approve(world["path"], made["id"], made["sha256"], language_shown="es", channel="terminal")
     assert routine(world, made["id"])["state"] == "draft"
     assert ops.routine_approve(world["path"], made["id"], made["sha256"], channel="terminal")["state"] == "active"
+
+
+# --- a change keeps the lists nobody typed (ROUTINE-CHANGE-KEEPS-LISTS) ------------------------------------------------------------------
+
+
+DAILY_TOPIC = {"flow": "daily-topic", "title": "Daily", "params": {"topic": {"description": "the topic", "type": "text", "default": "x"}},
+               "tasks": [{"key": "market", "skill": "demo-asks", "title": "Market", "text": "Do {topic}."}]}
+
+
+def change(world, routine_id, *flags):
+    return cli.run(["routine-change", "--project", world["path"], "--id", str(routine_id), *flags])
+
+
+def change_code(world, routine_id, *flags):
+    return cli.main(["routine-change", "--project", world["path"], "--id", str(routine_id), *flags])
+
+
+def with_topic(world):
+    write_flow(world, "daily-topic", DAILY_TOPIC)
+    return make(world, flow="daily-topic", params=["topic=dental"])
+
+
+def test_a_change_of_the_time_alone_in_the_terminal_keeps_the_fixed_arguments(world, clock):
+    made = with_topic(world)
+    approve(world, made["id"])
+    changed = change(world, made["id"], "--at", OTHER_AT)
+    assert changed["params"] == {"topic": "dental"} and changed["content"]["flow"]["params"] == {"topic": "dental"}
+    assert changed["state"] == "draft" and changed["approved_sha256"] is None and changed["sha256"] != made["sha256"]
+
+
+def test_a_routine_on_auto_takes_a_change_of_the_time_alone_and_keeps_its_providers(world, clock):
+    made = make(world, model="auto", providers=["direct"])
+    changed = change(world, made["id"], "--at", OTHER_AT)
+    assert changed["content"]["providers"] == ["direct"] and changed["content"]["schedule"]["at"] == OTHER_AT
+
+
+def test_an_empty_param_clears_the_fixed_arguments_and_new_ones_replace_the_whole_list(world, clock, capsys):
+    made = with_topic(world)
+    assert change(world, made["id"], "--param", "topic=optics")["params"] == {"topic": "optics"}
+    before = routine(world, made["id"])
+    for flags in (("--param", "", "--param", "topic=a"), ("--param", "topic=a", "--param", "")):
+        assert change_code(world, made["id"], *flags) == 2
+        assert '--param "" clears the list, so it goes alone' in capsys.readouterr().err
+        assert routine(world, made["id"]) == before
+    assert change(world, made["id"], "--param", "")["params"] == {}
+
+
+def test_an_empty_provider_is_refused_on_auto_and_a_fixed_model_clears_the_providers(world, clock, capsys):
+    made = make(world, model="auto", providers=["direct"])
+    before = routine(world, made["id"])
+    assert change_code(world, made["id"], "--provider", "") == 2
+    assert routine(world, made["id"]) == before
+    assert change(world, made["id"], "--model", "m")["content"].get("providers", []) == []
+    assert routine(world, made["id"])["providers"] == []
+
+
+def test_a_routine_that_follows_the_default_model_keeps_its_providers_while_the_default_is_a_fixed_one(world, clock):
+    path = world["project"] / "docs" / "workbench" / "runtime.json"
+
+    def default_model(word):
+        raw = json.loads(path.read_text(encoding="utf-8"))
+        raw["default_model"] = word
+        path.write_text(json.dumps(raw), encoding="utf-8")
+        ops.accept_config(world["path"], ops.project_config.load(world["path"])["sha256"])
+    default_model("auto")
+    made = make(world, model=None, providers=["direct"])
+    default_model("m")
+    changed = change(world, made["id"], "--at", OTHER_AT)
+    assert changed["content"]["providers"] == [] and routine(world, made["id"])["providers"] == ["direct"], "kept, and no part of a fixed model's content"
+    for flags in (("--provider", "nope"), ("--provider", ""), ("--model", "")):
+        assert change(world, made["id"], *flags)["providers"] == ["direct"], flags
+    default_model("auto")
+    assert change(world, made["id"], "--at", AT)["content"]["providers"] == ["direct"]
+    default_model("m")
+    other = make(world, name="other", model=None)
+    ctx = ctx_of(world)
+    ctx["store"].routine_change(ctx["conn"], other["id"], providers=["direct"])
+    fixed = change(world, other["id"], "--consent")
+    assert fixed["model"] == "m" and fixed["providers"] == [], "the consent writes the default on the record, so the model is fixed"
+    assert change(world, made["id"], "--model", "m")["providers"] == [], "a model given clears them"
+
+
+def test_a_change_of_the_flow_keeps_the_arguments_and_is_refused_until_they_are_cleared(world, clock, capsys):
+    made = with_topic(world)
+    before = routine(world, made["id"])
+    assert change_code(world, made["id"], "--flow", "demo") != 0
+    assert "topic" in capsys.readouterr().err
+    assert routine(world, made["id"]) == before
+    changed = change(world, made["id"], "--flow", "demo", "--param", "")
+    assert changed["content"]["flow"]["name"] == "demo" and changed["params"] == {}
+
+
+def test_the_service_route_of_change_keeps_a_list_left_out_and_clears_an_empty_one(world, clock):
+    made = with_topic(world)
+    post = page_of(world)
+    status, kept = post(f"/{made['id']}/change", {"at": OTHER_AT})
+    assert status == 200 and kept["params"] == {"topic": "dental"}, kept
+    status, cleared = post(f"/{made['id']}/change", {"params": []})
+    assert status == 200 and cleared["params"] == {}, cleared
 
 
 def test_a_store_at_23_with_an_approved_routine_migrates_byte_for_byte_and_still_fires(world, clock):
