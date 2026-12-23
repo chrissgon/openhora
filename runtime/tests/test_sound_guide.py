@@ -6,6 +6,7 @@ Run: uv run --with pytest==9.1.1 pytest runtime/tests/test_sound_guide.py
 """
 from __future__ import annotations
 
+from confirm_kit import sure
 import copy
 import json
 import os
@@ -415,7 +416,7 @@ def starter_guide(start, **change) -> dict:
 def test_an_empty_starter_list_says_there_is_no_starter_set_and_sends_nothing(start):
     put_guide(start, guide_with(starter=[]))
     for confirm in (False, True):
-        got = ops_audio.audio_starter(start["path"], confirm=confirm)
+        got = sure(ops_audio.audio_starter, start["path"], confirm=confirm)
         assert got["entries"] == [] and "no starter set" in got["message"].lower() and got["sources"] == []
     assert start["fake"].calls == []
 
@@ -431,7 +432,7 @@ def test_the_preview_sends_nothing_and_lists_each_entry_with_the_sources_and_the
 
 def test_the_fetch_keeps_each_entry_as_a_cc0_sound_with_its_description_and_role_and_no_credit(start):
     starter_guide(start)
-    done = ops_audio.audio_starter(start["path"], confirm=True)
+    done = sure(ops_audio.audio_starter, start["path"], confirm=True)
     assert [e["status"] for e in done["entries"]] == ["kept", "kept", "kept"] and done["kept"] == 3
     items = {i["role"]: i for i in audio_library.items(start["data"])}
     assert set(items) == {"whoosh", "ding", "bed"}
@@ -448,7 +449,7 @@ def test_the_shipped_shape_of_two_effects_and_no_bed_keeps_both_with_no_author_a
     rows = [entry(item="swish", role="whoosh", description="Short swipe whoosh, a quick air sweep", source_sha256=pinned(start, "swish", "sfx")),
             entry(item="chime", role="ding", description="Short bright chime, like a correct answer", source_sha256=pinned(start, "chime", "sfx"))]
     put_guide(start, guide_with(starter=rows))
-    done = ops_audio.audio_starter(start["path"], confirm=True)
+    done = sure(ops_audio.audio_starter, start["path"], confirm=True)
     assert [e["status"] for e in done["entries"]] == ["kept", "kept"] and done["kept"] == 2
     items = audio_library.items(start["data"])
     assert sorted(i["role"] for i in items) == ["ding", "whoosh"] and all(i["author"] is None and i["credit"] is None and i["kind"] == "sfx" for i in items)
@@ -456,11 +457,11 @@ def test_the_shipped_shape_of_two_effects_and_no_bed_keeps_both_with_no_author_a
 
 def test_a_held_entry_is_skipped_and_nothing_is_sent_for_it(start):
     starter_guide(start)
-    ops_audio.audio_starter(start["path"], confirm=True)
+    sure(ops_audio.audio_starter, start["path"], confirm=True)
     start["fake"].calls.clear()
     seen = ops_audio.audio_starter(start["path"])
     assert [e["held"] is not None for e in seen["entries"]] == [True, True, True] and seen["sources"] == []
-    again = ops_audio.audio_starter(start["path"], confirm=True)
+    again = sure(ops_audio.audio_starter, start["path"], confirm=True)
     assert [e["status"] for e in again["entries"]] == ["held", "held", "held"] and again["kept"] == 0
     assert start["fake"].calls == [] and len(audio_library.items(start["data"])) == 3
 
@@ -469,7 +470,7 @@ def test_a_role_the_person_already_gave_stays_with_the_persons_sound(start):
     starter_guide(start)
     add_item(start, "sfx", "my-whoosh", hertz=444.0)
     role_of(start, "my-whoosh", "whoosh")
-    done = ops_audio.audio_starter(start["path"], confirm=True)
+    done = sure(ops_audio.audio_starter, start["path"], confirm=True)
     first = done["entries"][0]
     assert first["status"] == "kept" and first["role"] is None and first["role_kept_by"] == "my-whoosh"
     held = {i["id"]: i["role"] for i in audio_library.items(start["data"])}
@@ -483,15 +484,15 @@ def test_a_source_the_project_does_not_use_or_has_not_accepted_is_stock_off_and_
     state = dict(world, fake=fake)
     configure(world, monkeypatch, ["tune"], False, {"tune": source_data()})      # listed, but the configuration's widening is not accepted: the whole call is refused first
     starter_guide(state)
-    assert "--widen" in refused(ops_audio.audio_starter, world["path"], confirm=True) and fake.calls == []
+    assert "--widen" in refused(sure, ops_audio.audio_starter, world["path"], confirm=True) and fake.calls == []
     accepted(world)
     real = ops_media_stock._unaccepted
     monkeypatch.setattr(ops_media_stock, "_unaccepted", lambda ctx, names: ["tune's widening item"])      # the source's own item is not accepted
-    got = ops_audio.audio_starter(world["path"], confirm=True)
+    got = sure(ops_audio.audio_starter, world["path"], confirm=True)
     assert [e["status"] for e in got["entries"]] == ["stock_off"] * 3 and got["kept"] == 0 and fake.calls == []
     monkeypatch.setattr(ops_media_stock, "_unaccepted", real)
     configure(world, monkeypatch, [], True, {"tune": source_data()})      # accepted, but the project lists no source for sounds
-    got = ops_audio.audio_starter(world["path"], confirm=True)
+    got = sure(ops_audio.audio_starter, world["path"], confirm=True)
     assert [e["status"] for e in got["entries"]] == ["stock_off"] * 3 and fake.calls == [] and audio_library.items(world["data"]) == []
 
 
@@ -500,7 +501,7 @@ def test_a_changed_file_or_a_changed_licence_is_refused_and_nothing_is_kept(star
     doc["starter"][0]["source_sha256"] = "cd" * 32      # the pinned file is not the one the source serves now
     put_guide(start, doc)
     start["fake"].licence_of["chime"] = "cc-by-4.0"      # the licence the source reports now is not the pinned one
-    got = ops_audio.audio_starter(start["path"], confirm=True)
+    got = sure(ops_audio.audio_starter, start["path"], confirm=True)
     assert [e["status"] for e in got["entries"]] == ["changed", "licence_changed", "kept"]      # one failure never stops the others
     assert [i["role"] for i in audio_library.items(start["data"])] == ["bed"]      # only the third entry is kept
     assert all(not n.startswith(".scratch-") for n in os.listdir(audio_library.root_path(start["data"])))
@@ -514,7 +515,7 @@ def test_a_library_error_after_a_keep_is_that_entrys_failure_and_never_ends_the_
     def damaged(*args):
         raise audio_library.LibError("damaged", "unreadable")
     monkeypatch.setattr(ops_audio, "_holder", damaged)
-    got = ops_audio.audio_starter(start["path"], confirm=True)
+    got = sure(ops_audio.audio_starter, start["path"], confirm=True)
     assert [e["status"] for e in got["entries"]] == ["failed", "kept", "kept"] and got["kept"] == 2
 
 
@@ -532,7 +533,7 @@ def test_the_role_kind_is_checked_again_under_the_lock(lib, monkeypatch):
 
 def test_when_every_starter_sound_is_held_the_preview_says_so_and_not_zero_from_nothing(start):
     starter_guide(start)
-    ops_audio.audio_starter(start["path"], confirm=True)
+    sure(ops_audio.audio_starter, start["path"], confirm=True)
     seen = ops_audio.audio_starter(start["path"])
     assert "already" in seen["message"] and "0 " not in seen["message"] and seen["sources"] == []
 
@@ -540,22 +541,22 @@ def test_when_every_starter_sound_is_held_the_preview_says_so_and_not_zero_from_
 def test_the_refusals_of_a_source_are_closed_codes_and_do_not_stop_the_others(start):
     starter_guide(start)
     start["fake"].fail["fetch"] = "not_ready"
-    got = ops_audio.audio_starter(start["path"], confirm=True)
+    got = sure(ops_audio.audio_starter, start["path"], confirm=True)
     assert [e["status"] for e in got["entries"]] == ["not_ready"] * 3
     start["fake"].fail["fetch"] = "timeout"
-    assert {e["status"] for e in ops_audio.audio_starter(start["path"], confirm=True)["entries"]} == {"timeout"}
+    assert {e["status"] for e in sure(ops_audio.audio_starter, start["path"], confirm=True)["entries"]} == {"timeout"}
     start["fake"].fail["fetch"] = "failed"
-    assert {e["status"] for e in ops_audio.audio_starter(start["path"], confirm=True)["entries"]} == {"failed"}
+    assert {e["status"] for e in sure(ops_audio.audio_starter, start["path"], confirm=True)["entries"]} == {"failed"}
     assert audio_library.items(start["data"]) == []
 
 
 def test_a_guide_that_does_not_match_sends_nothing(start):
     put_guide(start, guide_with(starter=[entry(licence="cc-by-4.0")]))
     for confirm in (False, True):
-        assert "guide_invalid" in refused(ops_audio.audio_starter, start["path"], confirm=confirm)
+        assert "guide_invalid" in refused(sure, ops_audio.audio_starter, start["path"], confirm=confirm)
     put_guide(start, None)
-    assert "guide_missing" in refused(ops_audio.audio_starter, start["path"], confirm=True)
-    assert start["fake"].calls == [] and refused(ops_audio.audio_starter, start["path"], confirm="yes")
+    assert "guide_missing" in refused(sure, ops_audio.audio_starter, start["path"], confirm=True)
+    assert start["fake"].calls == [] and refused(sure, ops_audio.audio_starter, start["path"], confirm="yes")
 
 
 def test_the_starter_set_and_the_role_are_loopback_only_and_wired_like_the_other_audio_operations():

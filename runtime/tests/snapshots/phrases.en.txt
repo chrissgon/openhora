@@ -1317,6 +1317,7 @@ VID_NO_POST: No post with a script is ready for a video. Write the script first,
 VID_PICK_POST: Which post did you record? Reply with its number:\none, two, three
 VID_POST_GONE: That number is not on the list. Reply with a number from 1 to 3.
 VID_PREVIEW: The video to approve (3.5 KiB). Its approval card follows.
+VID_PREVIEW_STALE: What would be sent or downloaded has changed since you read it, or you have not seen it yet. Nothing was sent, downloaded or spent. Read it again and confirm.
 VID_RECEIVED: Recording received (3.5 KiB).
 VID_RENDERING: Rendering the video. The approval card comes when it is ready.
 VID_REVIEW_WORDS: These are the captions. To correct them, reply to the caption card with one line per correction: wrong -> right. When they are right, reply continue.\n\nmove, review
@@ -1350,6 +1351,8 @@ VID_STOCK_CLIP_NOT_DRAWN: This engine cannot draw clips yet. Pick a picture for 
 VID_STOCK_CLIP_SHORT: This clip is too short for a cutaway; pick one of at least <seconds> seconds.
 VID_STOCK_CLIP_TRIM: A cutaway with a clip ends when its clip ends (a clip keeps at most its first 10 seconds); a longer clip is cut at the end of its words.
 VID_STOCK_CREDIT: Credit to put in the caption
+VID_STOCK_FETCH_PREVIEW: Files to download for this video: 3, at most <mb> MB in all. They come from: <sources>. They replace the files downloaded before for this video, and the pictures will need your approval again.
+VID_STOCK_FETCH_WEB: the web, found on <host> (the file itself may be on another site)
 VID_STOCK_FOUND: <found> candidates for <slots> slots; pick one per slot, then fetch the picks.
 VID_STOCK_NOT_ACCEPTED: Stock media is not accepted for this project yet. Accept docs/workbench/runtime.json in the terminal with accept-config --widen.
 VID_STOCK_NOT_APPROVED: Approve the media set, or clear the picks, before you continue.

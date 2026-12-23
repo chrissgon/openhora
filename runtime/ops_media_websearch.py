@@ -289,10 +289,11 @@ def _previews(ctx: dict, rid: str, name: str, rows: list) -> tuple:
 # --- the operation ----------------------------------------------------------------------------------------------------------------------------
 
 
-def video_media_websearch(project: str, task_id, confirm=False, channel=None) -> dict:
+def video_media_websearch(project: str, task_id, confirm=False, hash=None, channel=None) -> dict:      # noqa: A002  (the flag is --hash)
     """Search the open web for the pictures of the slots of this video. Without `confirm` it sends nothing and answers {"confirmed": False, "slots", "skipped", "message"}; with it, the answer of
     `video-media-find` ({"confirmed": True, "found", "slots", "sheet", "dropped", "message"}) and `skipped`. core.OpsError for every refusal, with nothing kept. The candidates that came from the
-    web are shown with what their page claims, as text, and never with the link of the file."""
+    web are shown with what their page claims, as text, and never with the link of the file. The preview also answers `sha256`, of what would be sent; `confirm` does it only with `hash`
+    equal to it, and answers `stale` with the new preview otherwise (`ops_media_stock.previewed`)."""
     _channel("video-media-websearch", channel)
     ctx = core.context(project)
     if not (type(confirm) is bool or confirm is None):
@@ -324,8 +325,12 @@ def video_media_websearch(project: str, task_id, confirm=False, channel=None) ->
     made = _today(ctx)      # 6
     if made >= limits["max_per_day"]:
         raise _fail("web_limit", phrases.text("VID_WEB_LIMIT", cfg, count=made))
-    if not confirm:      # 7
-        return {"confirmed": False, "slots": sent, "skipped": skipped, "message": phrases.text("VID_WEB_PREVIEW", cfg, words="; ".join(s["search"] for s in sent))}
+    sends = {"task": task_id, "prompt": prompt, "source": name, "hosts": ops_media_stock._host_lists(cfg), "previews": [PREVIEW_MAX, PREVIEW_BYTES, FILE_PREVIEW_BYTES],
+             "model": routing["model"], "adapter": routing["adapter"], "usd": limits["max_cost_usd"], "seconds": limits["timeout_seconds"]}      # not the searches left today: another search would make this one stale
+    held = ops_media_stock.previewed(cfg, "video-media-websearch", sends,      # 7
+                                     {"slots": sent, "skipped": skipped, "message": phrases.text("VID_WEB_PREVIEW", cfg, words="; ".join(s["search"] for s in sent))}, confirm, hash)
+    if held is not None:
+        return held
     try:
         identity = lab.skill_identity(SKILL)
     except lab.LabError:

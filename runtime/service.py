@@ -420,8 +420,8 @@ ROUTES = (
     _route("POST", "/projects/{p}/video-storyboard", "video-storyboard", take=("post",)),      # a job (it can take minutes): it starts a container, so it is not a GET
     _route("GET", "/projects/{p}/video-storyboard/{key}/{name}", "video-storyboard-file", bind={"key": "key", "file": "name"}, take=(), raw=True),
     # V9b-3a: the licensed pictures of a video. The search, the fetch and the approval are loopback only (operations.LAN_REFUSED_OPS, limit L75); the PNGs the container made may cross.
-    _route("POST", "/projects/{p}/videos/{id}/media/find", "video-media-find", bind={"task_id": "id"}, take=("confirm",)),
-    _route("POST", "/projects/{p}/videos/{id}/media/fetch-picks", "video-media-fetch-picks", bind={"task_id": "id"}, take=()),
+    _route("POST", "/projects/{p}/videos/{id}/media/find", "video-media-find", bind={"task_id": "id"}, take=("confirm", "hash")),
+    _route("POST", "/projects/{p}/videos/{id}/media/fetch-picks", "video-media-fetch-picks", bind={"task_id": "id"}, take=("hash",)),
     _route("GET", "/projects/{p}/videos/{id}/media/file/{name}", "video-media-sheet-file", bind={"task_id": "id", "file": "name"}, take=(), raw=True),
     _route("POST", "/projects/{p}/videos/{id}/media/approve", "video-media-approve", bind={"task_id": "id"}, take=("hash",)),
     _route("GET", "/projects/{p}/videos/{id}/media/credits", "video-credits", bind={"task_id": "id"}, take=()),
@@ -431,20 +431,20 @@ ROUTES = (
     _route("POST", "/projects/{p}/audio/{sound}/remove", "audio-remove", bind={"item_id": "sound"}, take=("confirm",)),
     _route("POST", "/projects/{p}/videos/{id}/audio/approve", "video-audio-approve", bind={"task_id": "id"}, take=("hash",)),
     # VQ-P5-3b: sounds found online (a search and a fetch are jobs; every one is loopback only, operations.LAN_REFUSED_OPS).
-    _route("POST", "/projects/{p}/audio/find", "audio-find", take=("kind", "query", "confirm")),
-    _route("POST", "/projects/{p}/audio/fetch", "audio-fetch", take=("find", "candidate", "confirm")),
+    _route("POST", "/projects/{p}/audio/find", "audio-find", take=("kind", "query", "confirm", "hash")),
+    _route("POST", "/projects/{p}/audio/fetch", "audio-fetch", take=("find", "candidate", "confirm", "hash")),
     _route("POST", "/projects/{p}/audio/keep", "audio-keep", take=("find", "candidate", "item_id", "confirm", "role")),
     _route("POST", "/projects/{p}/audio/{sound}/role", "audio-role", bind={"item_id": "sound"}, take=("role", "clear", "confirm")),
-    _route("POST", "/projects/{p}/audio/starter", "audio-starter", take=("confirm",)),
+    _route("POST", "/projects/{p}/audio/starter", "audio-starter", take=("confirm", "hash")),
     _route("GET", "/projects/{p}/audio/listen/{listen}", "audio-listen-file", bind={"file": "listen"}, take=(), raw=True),
     # VQ-P11-2: the person's word on the draft of a video ("render it"); loopback only (operations.LAN_REFUSED_OPS). The draft itself is served by the route `video-watch`.
     _route("POST", "/projects/{p}/videos/{id}/draft/approve", "video-draft-approve", bind={"task_id": "id"}, take=("hash",)),
     # V9b-3b: the web search (a job: it runs a model) and the approval of one file found on the web; both loopback only (operations.LAN_REFUSED_OPS, limits L78 and L80).
-    _route("POST", "/projects/{p}/videos/{id}/media/websearch", "video-media-websearch", bind={"task_id": "id"}, take=("confirm",)),
+    _route("POST", "/projects/{p}/videos/{id}/media/websearch", "video-media-websearch", bind={"task_id": "id"}, take=("confirm", "hash")),
     _route("POST", "/projects/{p}/videos/{id}/media/approve-asset", "video-media-approve-asset", bind={"task_id": "id"}, take=("slot", "sha256", "confirm")),
     # P9-a3: the explanation of the text a scan found in the pictures (a job: it runs a model); loopback only (operations.LAN_REFUSED_OPS, limit L83).
-    _route("POST", "/projects/{p}/videos/{id}/media/scan-explain", "video-media-scan-explain", bind={"task_id": "id"}, take=("confirm", "render")),
-    _route("POST", "/projects/{p}/videos/{id}/direct", "video-direct", bind={"task_id": "id"}, take=("revise",)),
+    _route("POST", "/projects/{p}/videos/{id}/media/scan-explain", "video-media-scan-explain", bind={"task_id": "id"}, take=("confirm", "render", "hash")),
+    _route("POST", "/projects/{p}/videos/{id}/direct", "video-direct", bind={"task_id": "id"}, take=("revise", "hash")),
     # V1c-3: the render of the open deliver decision, for the page to play before the approval (limit L71); loopback only (operations.LAN_REFUSED_OPS).
     _route("GET", "/projects/{p}/videos/{id}/watch", "video-watch", bind={"task_id": "id"}, take=(), raw=True),
     # media-remove: one recording removed for good; only an id crosses, so it may cross the LAN socket (not in operations.LAN_REFUSED_OPS).

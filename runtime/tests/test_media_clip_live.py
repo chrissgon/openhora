@@ -14,6 +14,7 @@ beat ends the entry at least two frames before the clip does, and the next frame
 """
 from __future__ import annotations
 
+from confirm_kit import sure
 import json
 import os
 import sys
@@ -75,9 +76,9 @@ def through_the_runtime(world, monkeypatch, raw: Path):
     ops_media_stock.media.write_work(data, rid, "proposal.beats.json", json.dumps(beats).encode("utf-8"))
     edl = json.loads(ops_media_stock.media.read_work(data, rid, "proposal.edl.json", 1 << 20))
     ops_media_stock.media.write_work(data, rid, "proposal.edl.json", json.dumps(dict(edl, fps=30)).encode("utf-8"))
-    done = ops.video_media_find(world["path"], found["task"], confirm=True)
+    done = sure(ops.video_media_find, world["path"], found["task"], confirm=True)
     pick(world, found["task"], "beat7", done["slots"][0]["candidates"][0]["pick"], review_of(world)["revision"])
-    ops.video_media_fetch_picks(world["path"], found["task"])
+    sure(ops.video_media_fetch_picks, world["path"], found["task"])
     shown = ops.video_media_approve(world["path"], found["task"])
     ops.video_media_approve(world["path"], found["task"], hash=shown["sha256"])
     [asset] = shown["set"]["assets"]

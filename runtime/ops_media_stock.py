@@ -533,13 +533,37 @@ def _compose(ctx: dict, rid: str, task_id, slots: list, per_source: dict, droppe
             "slots": [dict(s, candidates=[_shown(c) | {"col": n + 1} for n, c in enumerate(merged[s["slot"]])]) for s in slots]}
 
 
+# --- a confirm is bound to what was shown (API-B7) -----------------------------------------------------------------------------------------------
+
+
+def sends_digest(operation: str, sends: dict) -> str:
+    """The sha256 that binds a press of `operation` to the values `sends`: what the preview answers and the confirm must give back."""
+    return media_stock.set_hash({"operation": operation, "sends": sends})
+
+
+def previewed(cfg: dict, operation: str, sends: dict, shown: dict, confirm, hash, flags="--confirm --hash"):      # noqa: A002  (the flag is --hash)
+    """The one gate between a preview and what it announces (principle 11). None when the person confirmed exactly `sends`: the caller goes on with the very values it handed here.
+    Otherwise the answer to give, and the caller returns it with nothing sent, downloaded, deleted or spent. `shown` is the preview; a confirm with no hash or with another one answers it
+    with the sentence `stale`. Called after every gate of the operation, so that a hash never opens one."""
+    if hash is not None and not (isinstance(hash, str) and media_stock.SHA256.fullmatch(hash)):
+        raise core.OpsError("the hash is 64 lowercase hexadecimal characters", 2)
+    digest = sends_digest(operation, sends)
+    if confirm and hash == digest:
+        return None
+    answer = dict(shown, confirmed=False, sha256=digest, confirm_with=f"{flags} {digest}")
+    if confirm:
+        answer["stale"] = phrases.text("VID_PREVIEW_STALE", cfg)
+    return answer
+
+
 # --- find ----------------------------------------------------------------------------------------------------------------------------------------
 
 
-def video_media_find(project: str, task_id, confirm=False, channel=None) -> dict:
+def video_media_find(project: str, task_id, confirm=False, hash=None, channel=None) -> dict:      # noqa: A002  (the flag is --hash)
     """Search the licensed sources for the pictures of the slots of this video. Without `confirm` it sends nothing and answers {"confirmed": False, "sources", "slots":
     [{"slot", "show", "search", "want"}], "message"}; with it, {"confirmed": True, "found", "slots": [{"slot", "show", "search", "want", "candidates": [...]}],
-    "sheet", "dropped", "message"}. core.OpsError for every refusal, with nothing kept."""
+    "sheet", "dropped", "message"}. The preview also answers `sha256`, of what would be sent; `confirm` does it only with `hash` equal to it, and answers `stale` with the new preview
+    otherwise (`previewed`). core.OpsError for every refusal, with nothing kept."""
     _channel("video-media-find", channel)
     ctx = core.context(project)
     if not (type(confirm) is bool or confirm is None):
@@ -561,9 +585,11 @@ def video_media_find(project: str, task_id, confirm=False, channel=None) -> dict
     calls = sum(len(v) for v in serving.values())
     if calls > media_stock.MAX_CALLS:
         raise _fail("too_many_calls", f"a video makes at most {media_stock.MAX_CALLS} calls to the libraries")
-    if not confirm:
-        words = "; ".join(f"{s['search']}" for s in slots)
-        return {"confirmed": False, "sources": names, "slots": slots, "message": phrases.text("VID_STOCK_PREVIEW", ctx["cfg"], sources=", ".join(names), words=words)}
+    words = "; ".join(f"{s['search']}" for s in slots)
+    held = previewed(ctx["cfg"], "video-media-find", {"task": task_id, "slots": slots, "serving": serving, "count": media_stock.PER_SOURCE},
+                     {"sources": names, "slots": slots, "message": phrases.text("VID_STOCK_PREVIEW", ctx["cfg"], sources=", ".join(names), words=words)}, confirm, hash)
+    if held is not None:
+        return held
     data_dir = ctx["cfg"]["data_dir"]
     try:
         old = media_stock.read_doc(data_dir, rid, media_stock.SET)
@@ -698,9 +724,11 @@ def _picked(found: dict, review: dict, store_kinds: list, cfg=None, clip_ok=None
     return out, without
 
 
-def video_media_fetch_picks(project: str, task_id, channel=None) -> dict:
-    """Fetch the full file of each pick, have the renderer normalise it, and delete the previews and the unpicked files. Answers {"assets": [{"slot", "pick", "source",
-    "kind", "licence", "width", "height"}], "sheet": "sheet.png", "message"}. The approval, if there was one, is void."""
+def video_media_fetch_picks(project: str, task_id, hash=None, channel=None) -> dict:      # noqa: A002  (the flag is --hash)
+    """Fetch the full file of each pick, have the renderer normalise it, and delete the previews and the unpicked files. Without `hash` nothing is downloaded, deleted or voided: it
+    answers {"confirmed": False, "task", "count", "picks": [{"slot", "pick", "source", "kind"}], "without_picture", "message", "sha256"}. With `hash` equal to that sha256 it answers
+    {"confirmed": True, "assets": [{"slot", "pick", "source", "kind", "licence", "width", "height"}], "sheet": "sheet.png", "message"}, and the approval, if there was one, is void.
+    Another hash answers `stale` with the new preview."""
     _channel("video-media-fetch-picks", channel)
     ctx = core.context(project)
     task, rid, state = _task(ctx, task_id)
@@ -727,6 +755,11 @@ def video_media_fetch_picks(project: str, task_id, channel=None) -> dict:
     for _, chosen in picks:      # a source the project no longer lists, or that is licensed and not accepted, is not asked
         if chosen["source"] not in names or (media_stock.tier_of(root, chosen["source"]) != "unverified" and chosen["source"] not in accepted):
             raise _fail("source_off", "a pick comes from a source this project no longer uses: pick again")
+    held = previewed(cfg, "video-media-fetch-picks", _fetch_sends(cfg, task_id, picks, without),
+                     {"task": task_id, "count": len(picks), "picks": [{"slot": row["slot"], "pick": c["pick"], "source": c["source"], "kind": c["kind"]} for row, c in picks],
+                      "without_picture": without, "message": _fetch_message(cfg, picks)}, hash is not None, hash, flags="--hash")
+    if held is not None:      # before the first side effect: `reopen`, then the approval and the earlier files
+        return held
     ops_media_edit.reopen(ctx, task, state)
     try:
         media_stock.void_approval(data_dir, rid)
@@ -805,10 +838,34 @@ def video_media_fetch_picks(project: str, task_id, channel=None) -> dict:
         message += " " + phrases.text("VID_STOCK_CLIP_TRIM", cfg, max=int(media_stock.CLIP_SECONDS_MAX))
     if without:
         message += " " + phrases.text("VID_STOCK_NO_PICTURE", cfg, slots=", ".join(without))
-    return {"assets": [{k: a[k] for k in ("slot", "source", "kind", "licence", "width", "height", "seconds")}
+    return {"confirmed": True, "assets": [{k: a[k] for k in ("slot", "source", "kind", "licence", "width", "height", "seconds")}
                        | {"pick": f"{a['source']}:{a['item']}", "file": None if a["kind"] == "clip" else media_stock.asset_name(a)}
                        for a in assets],
             "sheet": media_stock.SHEET, "provided": _provided(assets, cfg), "without_picture": without, "message": message, "scan": _scan_report(ctx, rid, assets)}
+
+
+def _host_lists(cfg: dict) -> list:
+    """[the refused hosts, the allowed hosts] of the open web, as the configuration holds them."""
+    media_cfg = cfg.get("media") or {}
+    return [list(media_cfg.get(REFUSED_HOSTS) or []), list(media_cfg.get(ALLOWED_HOSTS) or [])]
+
+
+def _fetch_sends(cfg: dict, task_id, picks: list, without: list) -> dict:
+    """What a press of `video-media-fetch-picks` downloads: each pick with the link of an open-web file (hashed, never answered: limit L78), the slots left out, the host lists and the caps."""
+    return {"task": task_id, "without": without, "hosts": _host_lists(cfg), "caps": [media_stock.KIND_BYTES, media_stock.MAX_FULL_BYTES],
+            "picks": [{"slot": row["slot"], "pick": c["pick"], "source": c["source"], "item": c["item"], "kind": c["kind"], "licence": c["licence"],
+                       "url": c.get("url") if c["licence"] == media_stock.UNVERIFIED else None} for row, c in picks]}
+
+
+def _fetch_message(cfg: dict, picks: list) -> str:
+    """The sentence of the preview of the picks: how many files, at most how many megabytes in all (rounded up) and where from."""
+    most = min(sum(media_stock.KIND_BYTES[c["kind"]] for _, c in picks), media_stock.MAX_FULL_BYTES)
+    sources = []
+    for _, c in picks:
+        name = phrases.text("VID_STOCK_FETCH_WEB", cfg, host=_text(c.get("page_host"), TEXT)) if c["licence"] == media_stock.UNVERIFIED else c["source"]
+        if name not in sources:
+            sources.append(name)
+    return phrases.text("VID_STOCK_FETCH_PREVIEW", cfg, count=len(picks), mb=math.ceil(most / 1e6), sources=", ".join(sources))
 
 
 def _source_link(root: str, source: str) -> str:

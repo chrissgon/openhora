@@ -7,6 +7,7 @@ Run: uv run --with pytest==9.1.1 pytest runtime/tests/test_media_direct.py
 """
 from __future__ import annotations
 
+from confirm_kit import sure
 import contextlib
 import json
 import os
@@ -113,7 +114,7 @@ def direct_world(world, monkeypatch, *answers, words=CHECKS, autonomy="proven", 
 
 
 def direct(world, task, **kw):
-    return ops.video_direct(world["path"], task, **kw)
+    return sure(ops.video_direct, world["path"], task, **kw)
 
 
 def refused(call, *args, **kw) -> str:
@@ -459,7 +460,7 @@ def test_the_operation_is_terminal_and_page_only_internal_and_never_over_the_net
     assert "video-direct" in operations.LAN_REFUSED_OPS
     gated = json.loads((REPO / "runtime" / "gated_ops.json").read_text(encoding="utf-8"))["rows"]
     assert [g for g in gated if g["op"] == "video-direct"][0]["kind"] == "internal"
-    assert refused(ops.video_direct, world["path"], 1, channel="messaging")
+    assert refused(sure, ops.video_direct, world["path"], 1, channel="messaging")
 
 
 # --- 14. the intonation step --------------------------------------------------------------------------------------------------------------------------
@@ -520,7 +521,7 @@ def test_a_library_search_with_the_words_the_director_wrote_needs_the_consent_an
     assert ops.video_media_find(world["path"], found["task"])["confirmed"] is False, "the person's own words: no consent word is asked"
     plant(world)
     assert refused(ops.video_media_find, world["path"], found["task"]).startswith("media_consent_missing")
-    assert refused(ops.video_media_find, world["path"], found["task"], confirm=True).startswith("media_consent_missing") and found["sources"].calls == []
+    assert refused(sure, ops.video_media_find, world["path"], found["task"], confirm=True).startswith("media_consent_missing") and found["sources"].calls == []
     set_consent(world, ["transcript"])
     assert ops.video_media_find(world["path"], found["task"])["confirmed"] is False
     plant(world, search="other words")
@@ -545,9 +546,9 @@ def gate_holds(world, found) -> None:
     """With the consent withdrawn, a send of the director's words is refused by both senders, whatever else is in the review."""
     set_consent(world, None)
     assert refused(ops.video_media_find, world["path"], found["task"]).startswith("media_consent_missing")
-    assert refused(ops.video_media_find, world["path"], found["task"], confirm=True).startswith("media_consent_missing")
+    assert refused(sure, ops.video_media_find, world["path"], found["task"], confirm=True).startswith("media_consent_missing")
     assert refused(ops.video_media_websearch, world["path"], found["task"]).startswith("media_consent_missing")
-    assert refused(ops.video_media_websearch, world["path"], found["task"], confirm=True).startswith("media_consent_missing")
+    assert refused(sure, ops.video_media_websearch, world["path"], found["task"], confirm=True).startswith("media_consent_missing")
 
 
 def test_the_gate_of_the_directors_search_words_holds_after_two_presses_and_a_revision(world, monkeypatch):

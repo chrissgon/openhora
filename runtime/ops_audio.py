@@ -457,10 +457,11 @@ def _shown(handle: str, c: dict) -> dict:
     return {"candidate": handle, "source": c["source"], "item": c["item"], "kind": c["kind"], "title": c["title"], "author": c["author"], "licence": c["licence"], "seconds": c["seconds"], "page": c["page"]}
 
 
-def audio_find(project: str, kind, query, confirm=False, channel=None) -> dict:
+def audio_find(project: str, kind, query, confirm=False, hash=None, channel=None) -> dict:      # noqa: A002  (the flag is --hash)
     """Search the sources of this project that serve the sound kind. Without `confirm` it sends nothing and answers {"confirmed": False, "kind", "query", "sources", "warnings", "message"}. With
     it each source is searched once (at the same time): {"confirmed": True, "find": the id the later calls name, "refused": [{source, code}] for a source that refused, "kind", "query", "found", "candidates": [{candidate: "c1".., source, item, kind, title, author, licence, seconds, page}],
-    "dropped", "warnings", "message"}, and the find is kept for a day (`.found-<sha12>.json`). core.OpsError for every refusal, with nothing kept."""
+    "dropped", "warnings", "message"}, and the find is kept for a day (`.found-<sha12>.json`). The preview also answers `sha256`, of what would be sent; `confirm` searches only with `hash` equal
+    to it, and answers `stale` with the new preview otherwise. core.OpsError for every refusal, with nothing kept."""
     ctx = core.context(project)
     ops_media._channel(ctx, "audio-find", channel)
     if not (type(confirm) is bool or confirm is None):
@@ -468,9 +469,11 @@ def audio_find(project: str, kind, query, confirm=False, channel=None) -> dict:
     query = _check_kind_and_query(kind, query)
     names = _need_audio_sources(ctx, kind)
     root, cfg = ctx["root"], ctx["cfg"]
-    if not confirm:
-        return {"confirmed": False, "kind": kind, "query": query, "sources": names, "warnings": _warnings(cfg["workbench"], names),
-                "message": phrases.text("VID_AUDIO_FIND_PREVIEW", cfg, sources=", ".join(names), kind=kind, words=query)}
+    held = ops_media_stock.previewed(cfg, "audio-find", {"kind": kind, "query": query, "sources": names, "count": FIND_PER_SOURCE},
+                                     {"kind": kind, "query": query, "sources": names, "warnings": _warnings(cfg["workbench"], names),
+                                      "message": phrases.text("VID_AUDIO_FIND_PREVIEW", cfg, sources=", ".join(names), kind=kind, words=query)}, confirm, hash)
+    if held is not None:
+        return held
     data_dir = cfg["data_dir"]
     try:
         folder = audio_library.root_of(data_dir)      # an audio search downloads nothing; the library's folder is the real, private folder the class asks for
@@ -594,10 +597,11 @@ def _download(sources, source: str, kind: str, item: str, licence: str, folder: 
     return path, digest
 
 
-def audio_fetch(project: str, find, candidate, confirm=False, channel=None) -> dict:
+def audio_fetch(project: str, find, candidate, confirm=False, hash=None, channel=None) -> dict:      # noqa: A002  (the flag is --hash)
     """Fetch the file of one candidate of the find `find` (the id `audio-find` answered) and make the listen copy. Without `confirm`: {"fetched": False, "candidate", "source", "bytes_at_most", "warnings", "message"} and nothing is
     sent. With it: {"fetched": True, "candidate", "listen": "<sha12>.wav", "seconds", "already": the id of the item the library already holds of this file or None, "warnings", "message"}.
-    The file is the one the source's own answer names (no URL passes here), downloaded under the class's caps, normalised by the renderer's container; the listen copy is not an item."""
+    The file is the one the source's own answer names (no URL passes here), downloaded under the class's caps, normalised by the renderer's container; the listen copy is not an item.
+    The preview also answers `sha256`, of what would be downloaded; `confirm` does it only with `hash` equal to it, and answers `stale` with the new preview otherwise."""
     ctx = core.context(project)
     ops_media._channel(ctx, "audio-fetch", channel)
     if not (type(confirm) is bool or confirm is None):
@@ -607,9 +611,11 @@ def audio_fetch(project: str, find, candidate, confirm=False, channel=None) -> d
     cfg, data_dir = ctx["cfg"], ctx["cfg"]["data_dir"]
     cap = media_stock.AUDIO_BYTES[c["kind"]]
     warnings = _warnings(cfg["workbench"], [c["source"]])
-    if not confirm:
-        return {"fetched": False, "candidate": candidate, "source": c["source"], "kind": c["kind"], "bytes_at_most": cap, "warnings": warnings,
-                "message": phrases.text("VID_AUDIO_FETCH_PREVIEW", cfg, candidate=candidate, source=c["source"], mib=cap >> 20)}
+    sends = {"find": find, "candidate": candidate, "source": c["source"], "item": c["item"], "kind": c["kind"], "licence": c["licence"], "bytes": cap}
+    held = ops_media_stock.previewed(cfg, "audio-fetch", sends, {"fetched": False, "candidate": candidate, "source": c["source"], "kind": c["kind"], "bytes_at_most": cap, "warnings": warnings,
+                                                                 "message": phrases.text("VID_AUDIO_FETCH_PREVIEW", cfg, candidate=candidate, source=c["source"], mib=cap >> 20)}, confirm, hash)
+    if held is not None:
+        return held
     sources = _sources_for(ctx)
     try:
         with audio_library.scratch(data_dir) as folder:
@@ -624,7 +630,7 @@ def audio_fetch(project: str, find, candidate, confirm=False, channel=None) -> d
         same = audio_library.find_source(data_dir, digest)
     except audio_library.LibError as e:
         raise _lib(e) from None
-    return {"fetched": True, "candidate": candidate, "kind": c["kind"], "listen": done["sha256"][:12] + ".wav", "seconds": round(float(seconds), 3), "already": same["id"] if same else None,
+    return {"confirmed": True, "fetched": True, "candidate": candidate, "kind": c["kind"], "listen": done["sha256"][:12] + ".wav", "seconds": round(float(seconds), 3), "already": same["id"] if same else None,
             "warnings": warnings, "message": phrases.text("VID_AUDIO_FETCHED", cfg, candidate=candidate)}
 
 
@@ -724,11 +730,12 @@ def _starter_one(ctx: dict, sources, entry: dict) -> dict:
     return {"status": "held" if made["replayed"] else "kept", "id": item["id"], "role": item["role"], "role_kept_by": kept_by}
 
 
-def audio_starter(project: str, confirm=False, channel=None) -> dict:
+def audio_starter(project: str, confirm=False, hash=None, channel=None) -> dict:      # noqa: A002  (the flag is --hash)
     """The starter set of the sound guide (CC0 and public-domain sounds only). Without `confirm` it sends nothing: {"confirmed": False, "entries": [{role, kind, description, licence, source, held}], "sources",
     "warnings", "message"}; an empty list says there is no starter set yet. With it each entry the library does not hold is fetched in order and kept: {"confirmed": True, "entries": [{role, kind, description,
     licence, source, held, status, id?, role_kept_by?}], "kept", "message"}; `status` is `kept`, `held` or `stock_off`, `changed`, `licence_changed`, `not_ready`, `timeout`, `failed`, `library_full`. A guide
-    that is not valid is `guide_invalid` and nothing is sent. A role another sound holds stays with that sound."""
+    that is not valid is `guide_invalid` and nothing is sent. A role another sound holds stays with that sound. A preview that would fetch something also answers `sha256`, of what would be
+    fetched; `confirm` does it only with `hash` equal to it, and answers `stale` with the new preview otherwise."""
     ctx = core.context(project)
     ops_media._channel(ctx, "audio-starter", channel)
     if not (type(confirm) is bool or confirm is None):
@@ -750,9 +757,11 @@ def audio_starter(project: str, confirm=False, channel=None) -> dict:
     if not todo:
         return {"confirmed": bool(confirm), "entries": [dict(e, status="held") for e in entries] if confirm else entries, "sources": [], "warnings": [], **({"kept": 0} if confirm else {}),
                 "message": phrases.text("VID_AUDIO_STARTER_ALL_HELD", cfg)}
-    if not confirm:
-        return {"confirmed": False, "entries": entries, "sources": names, "warnings": _warnings(cfg["workbench"], names),
-                "message": phrases.text("VID_AUDIO_STARTER_PREVIEW", cfg, count=len(todo), sources=", ".join(names) or "-")}
+    sends = {"entries": [[e["role"], e["kind"], e["source"], e["item"], e["source_sha256"], e["licence"]] for e in todo]}
+    held = ops_media_stock.previewed(cfg, "audio-starter", sends, {"entries": entries, "sources": names, "warnings": _warnings(cfg["workbench"], names),
+                                                                   "message": phrases.text("VID_AUDIO_STARTER_PREVIEW", cfg, count=len(todo), sources=", ".join(names) or "-")}, confirm, hash)
+    if held is not None:
+        return held
     sources = _sources_for(ctx)
     results = {}
     for e in todo:

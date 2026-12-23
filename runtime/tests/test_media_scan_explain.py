@@ -7,6 +7,7 @@ Run: uv run --with pytest==9.1.1 pytest runtime/tests/test_media_scan_explain.py
 """
 from __future__ import annotations
 
+from confirm_kit import sure
 import contextlib
 import importlib.util
 import json
@@ -92,7 +93,7 @@ def items_of(world) -> list:
 
 
 def explain(world, task, confirm=True, **kw):
-    return ops.video_media_scan_explain(world["path"], task, confirm=confirm, **kw)
+    return sure(ops.video_media_scan_explain, world["path"], task, confirm=confirm, **kw)
 
 
 def refused(call, *args, **kw) -> str:
@@ -513,6 +514,7 @@ def test_the_operation_is_internal_terminal_and_page_only_and_never_on_the_local
 def test_limit_83_the_text_a_scan_read_leaves_only_by_the_button_to_the_routed_model_and_nothing_else_goes(world, monkeypatch):
     text = (HERE.parent / "ops_media_scan_explain.py").read_text(encoding="utf-8")
     assert text.count("ops_media_consent.require(") == 1 and "def _render_consent" in text, "no consent word for the pictures of the media set: the press of the button is the decision (P9-3); the one call is the render mode's"
+    text = text.replace("ops_media_stock.previewed", "")      # the one gate of a confirm (API-B7), not a preview picture: the check below is about what is read
     for private in ('["search"]', '"description"', "asset_name(", "read_served", "file_facts", "read_bytes", "transcript", "preview", "sheet"):
         assert private not in text, private + ": nothing of a picture, the words of a slot or the recording is read here"
     w = explain_world(world, monkeypatch)

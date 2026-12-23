@@ -7,6 +7,7 @@ Run: uv run --with pytest==9.1.1 pytest runtime/tests/test_step_media_assets.py
 """
 from __future__ import annotations
 
+from confirm_kit import sure
 import json
 import os
 import sys
@@ -44,9 +45,9 @@ def approved_video(world, monkeypatch, licence="cc0-1.0"):
     layout_engine(world["engine"])
     found = to_found(world, monkeypatch)
     found["sources"].licences = {"shelf": licence}
-    done = ops.video_media_find(world["path"], found["task"], confirm=True)
+    done = sure(ops.video_media_find, world["path"], found["task"], confirm=True)
     pick(world, found["task"], "beat7", done["slots"][0]["candidates"][0]["pick"], review_of(world)["revision"])
-    ops.video_media_fetch_picks(world["path"], found["task"])
+    sure(ops.video_media_fetch_picks, world["path"], found["task"])
     shown = ops.video_media_approve(world["path"], found["task"])
     ops.video_media_approve(world["path"], found["task"], hash=shown["sha256"])
     return dict(found, shown=shown)
@@ -68,12 +69,12 @@ def stock_dir(world) -> Path:
 def test_continue_is_refused_while_a_pick_is_not_approved_and_the_next_step_says_what_to_do(world, monkeypatch):
     layout_engine(world["engine"])
     found = to_found(world, monkeypatch)
-    done = ops.video_media_find(world["path"], found["task"], confirm=True)
+    done = sure(ops.video_media_find, world["path"], found["task"], confirm=True)
     pick(world, found["task"], "beat7", done["slots"][0]["candidates"][0]["pick"], review_of(world)["revision"])
     out = go_on(world, found["task"])
     assert out["ok"] is False and out["code"] == "media_not_approved" and out["failed"] == "remap"
     assert out["next"] == "Approve the media set, or clear the picks, before you continue." and not world["engine"].of("render")
-    ops.video_media_fetch_picks(world["path"], found["task"])      # fetched but not approved: still refused
+    sure(ops.video_media_fetch_picks, world["path"], found["task"])      # fetched but not approved: still refused
     assert run_task(world, found["task"])["code"] == "media_not_approved"
     shown = ops.video_media_approve(world["path"], found["task"])
     ops.video_media_approve(world["path"], found["task"], hash=shown["sha256"])
@@ -187,9 +188,9 @@ def test_s4_library_text_is_absent_from_the_decision_the_hash_input_and_the_mess
     layout_engine(world["engine"])
     found = to_found(world, monkeypatch, {"beat7": ("zqx title", "image")})
     found["sources"].licences, found["sources"].authors, found["sources"].titles = {"shelf": "cc-by-4.0"}, {"shelf": MARK_AUTHOR}, {"shelf": MARK_TITLE}
-    done = ops.video_media_find(world["path"], found["task"], confirm=True)
+    done = sure(ops.video_media_find, world["path"], found["task"], confirm=True)
     pick(world, found["task"], "beat7", done["slots"][0]["candidates"][0]["pick"], review_of(world)["revision"])
-    ops.video_media_fetch_picks(world["path"], found["task"])
+    sure(ops.video_media_fetch_picks, world["path"], found["task"])
     shown = ops.video_media_approve(world["path"], found["task"])
     ops.video_media_approve(world["path"], found["task"], hash=shown["sha256"])
     assert go_on(world, found["task"])["stopped"] == "deliver"
@@ -461,10 +462,10 @@ def added_layout_video(world, monkeypatch, block="oh:cutaway", params=None, more
     ops_media.captions_edit(world["path"], found["task"], review_of(world)["revision"], edits=json.dumps([{"op": "slot", "slot": "a1", "choice": "stock"}]))
     for slot, search in more:      # the other pictures of a layout (P4e): their own search words, through `slot_search`
         ops_media.captions_edit(world["path"], found["task"], review_of(world)["revision"], edits=json.dumps([{"op": "slot_search", "slot": slot, "search": search, "want": "image"}]))
-    done = ops.video_media_find(world["path"], found["task"], confirm=True)
+    done = sure(ops.video_media_find, world["path"], found["task"], confirm=True)
     for row in done["slots"]:
         pick(world, found["task"], row["slot"], row["candidates"][0]["pick"], review_of(world)["revision"])
-    ops.video_media_fetch_picks(world["path"], found["task"])
+    sure(ops.video_media_fetch_picks, world["path"], found["task"])
     shown = ops.video_media_approve(world["path"], found["task"])
     ops.video_media_approve(world["path"], found["task"], hash=shown["sha256"])
     return found["task"]
@@ -687,11 +688,11 @@ def two_pictures_video(world, monkeypatch, answer, overlays=()):
     plain = engine._render
     engine._render = lambda a: dict(plain(a), **(answer(a) if callable(answer) else answer))
     found = to_found(world, monkeypatch, {"beat7": ("market stall", "image"), "beat8": ("fruit crate", "image")})
-    done = ops.video_media_find(world["path"], found["task"], confirm=True)
+    done = sure(ops.video_media_find, world["path"], found["task"], confirm=True)
     revision = review_of(world)["revision"]
     pick(world, found["task"], "beat7", done["slots"][0]["candidates"][0]["pick"], revision)
     pick(world, found["task"], "beat8", done["slots"][1]["candidates"][0]["pick"], revision + 1)
-    ops.video_media_fetch_picks(world["path"], found["task"])
+    sure(ops.video_media_fetch_picks, world["path"], found["task"])
     shown = ops.video_media_approve(world["path"], found["task"])
     ops.video_media_approve(world["path"], found["task"], hash=shown["sha256"])
     return found

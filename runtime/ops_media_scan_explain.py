@@ -300,9 +300,10 @@ def _render_mode_prompt(item: dict, language: str) -> str:
 # --- the operation ----------------------------------------------------------------------------------------------------------------------------
 
 
-def video_media_scan_explain(project: str, task_id, confirm=False, channel=None, render=False) -> dict:
+def video_media_scan_explain(project: str, task_id, confirm=False, channel=None, render=False, hash=None) -> dict:      # noqa: A002  (the flag is --hash)
     """Explain the text a scan found in the pictures of this video's media set. Without `confirm` it sends nothing and answers {"confirmed": False, "slots": what would be sent, "left_out", "model",
     "autonomy", "message": the sentence that says what goes to whom, "confirm": the label of the button that sends it}; with it, {"confirmed": True, "left_out", "explained": the report of the page}.
+    The answer without `confirm` also holds `sha256`, of what would be sent; `confirm` does it only with `hash` equal to it, and answers `stale` otherwise (`ops_media_stock.previewed`).
     core.OpsError for every refusal, with nothing kept. The text is shown on this computer's own page and the terminal, in fields of their own."""
     ops_media_stock._channel("video-media-scan-explain", channel)
     ctx = core.context(project)
@@ -313,7 +314,7 @@ def video_media_scan_explain(project: str, task_id, confirm=False, channel=None,
         raise core.OpsError("render is true or false", 2)
     task, rid, state = ops_media_stock._task(ctx, task_id)      # 1
     if render:
-        return _explain_render(ctx, rid, bool(confirm))
+        return _explain_render(ctx, task_id, rid, bool(confirm), hash)
     ops_media_stock._at_review(ctx, task, state)
     found = ops_media_stock._fetched_set(ctx, task_id, rid)      # 2
     try:
@@ -331,10 +332,9 @@ def video_media_scan_explain(project: str, task_id, confirm=False, channel=None,
     _scope()      # 5
     meta, keys, routing = ops_contained.routed(ctx, SKILL)      # 6
     prompt = ops_runs.task_prompt(_render_prompt(sent, LANGUAGES.get(phrases.tag(cfg), "English")), "", [])
-    if not confirm:      # 7
-        return {"confirmed": False, "slots": _shown(sent), "left_out": left_out, "model": routing["model"], "autonomy": routing["autonomy"], "supervised": routing["autonomy"] != "proven",
-                "message": phrases.text("VID_SCAN_EXPLAIN_PREVIEW", cfg, model=routing["model"]), "confirm": phrases.text("VID_SCAN_EXPLAIN_CONFIRM", cfg),
-                "supervised_note": phrases.text("VID_SCAN_EXPLAIN_SUPERVISED", cfg)}
+    held = ops_media_stock.previewed(cfg, "video-media-scan-explain", _sends(task_id, "media", prompt, routing), _announced(cfg, sent, left_out, routing), confirm, hash)      # 7
+    if held is not None:
+        return held
     try:
         identity = lab.skill_identity(SKILL)
     except lab.LabError:
@@ -354,7 +354,19 @@ def video_media_scan_explain(project: str, task_id, confirm=False, channel=None,
             shutil.rmtree(dest, ignore_errors=True)      # this folder held the lines of a picture and what a model said about them
 
 
-def _explain_render(ctx: dict, rid: str, confirm: bool) -> dict:
+def _sends(task_id, mode: str, prompt: str, routing: dict) -> dict:
+    """What a press of the explanation sends, to whom and at most for how much (both modes)."""
+    return {"task": task_id, "mode": mode, "prompt": prompt, "model": routing["model"], "adapter": routing["adapter"], "usd": EXPLAIN_MAX_COST_USD, "seconds": EXPLAIN_TIMEOUT}
+
+
+def _announced(cfg: dict, items: list, left_out: list, routing: dict) -> dict:
+    """What the answer without `confirm` shows in both modes: what would be sent, to which model, and the label of the button that sends it (`confirm`, so the flags to add are in `confirm_with`)."""
+    return {"confirmed": False, "slots": _shown(items), "left_out": left_out, "model": routing["model"], "autonomy": routing["autonomy"], "supervised": routing["autonomy"] != "proven",
+            "message": phrases.text("VID_SCAN_EXPLAIN_PREVIEW", cfg, model=routing["model"]), "confirm": phrases.text("VID_SCAN_EXPLAIN_CONFIRM", cfg),
+            "supervised_note": phrases.text("VID_SCAN_EXPLAIN_SUPERVISED", cfg)}
+
+
+def _explain_render(ctx: dict, task_id, rid: str, confirm: bool, hash) -> dict:      # noqa: A002
     """The render mode: the lines of the finished render's scan, behind the `render-ocr` consent. Nothing leaves before `_render_consent` has passed; a missing, `not_checked` or empty scan is `nothing_to_explain`."""
     cfg = ctx["cfg"]
     _render_consent(ctx)
@@ -365,10 +377,9 @@ def _explain_render(ctx: dict, rid: str, confirm: bool) -> dict:
     _scope()
     meta, keys, routing = ops_contained.routed(ctx, SKILL)
     prompt = ops_runs.task_prompt(_render_mode_prompt(item, LANGUAGES.get(phrases.tag(cfg), "English")), "", [])
-    if not confirm:
-        return {"confirmed": False, "mode": "render", "slots": _shown([item]), "left_out": [], "model": routing["model"], "autonomy": routing["autonomy"], "supervised": routing["autonomy"] != "proven",
-                "message": phrases.text("VID_SCAN_EXPLAIN_PREVIEW", cfg, model=routing["model"]), "confirm": phrases.text("VID_SCAN_EXPLAIN_CONFIRM", cfg),
-                "supervised_note": phrases.text("VID_SCAN_EXPLAIN_SUPERVISED", cfg)}
+    held = ops_media_stock.previewed(cfg, "video-media-scan-explain", _sends(task_id, "render", prompt, routing), dict(_announced(cfg, [item], [], routing), mode="render"), confirm, hash)
+    if held is not None:
+        return held
     try:
         identity = lab.skill_identity(SKILL)
     except lab.LabError:

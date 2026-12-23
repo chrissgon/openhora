@@ -410,7 +410,7 @@ def view(ctx: dict, task_id: int) -> dict:
     shown["looks"]["stills"] = ops_media_looks.view_part(ctx, media_store, rid, state, shown, task_id)      # VQ-P10b: the stills drawn for this face still and these presets, or None (a read)
     found = {"task": task_id, "media": rid, "mode": mode, "still": _still_name(state), "view": shown, "audio_import": command, "draft": drawn}
     import ops_media_direct      # inside the function: ops_media_direct imports this module, so a module-level import would be circular
-    found["director"] = ops_media_direct.view_part(ctx, media_store, rid, mode, read_review)      # VQ-P8e: the button, the last proposal's marks and reasons (a read)
+    found["director"] = ops_media_direct.view_part(ctx, media_store, rid, mode, read_review, task)      # VQ-P8e: the button, the last proposal's marks and reasons (a read)
     hint = _starter_hint(ctx)
     if hint:      # VQ-P5-4a: the starter set is there to fetch; no key at all when there is nothing to say
         found["audio_starter"] = hint

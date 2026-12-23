@@ -7,6 +7,7 @@ Run: uv run --with pytest==9.1.1 pytest runtime/tests/test_media_scan.py
 """
 from __future__ import annotations
 
+from confirm_kit import sure
 import json
 import re
 import string
@@ -45,7 +46,7 @@ def two(world, monkeypatch):
 
 
 def fetch(world, found):
-    return ops.video_media_fetch_picks(world["path"], found["task"])
+    return sure(ops.video_media_fetch_picks, world["path"], found["task"])
 
 
 def scanned(world, monkeypatch, planted=None):
@@ -188,10 +189,10 @@ def test_an_approval_made_before_the_scan_existed_still_binds_the_set(world, mon
 def test_the_one_file_box_of_an_open_web_file_carries_that_files_rows(world, monkeypatch):
     w = walk(world, monkeypatch, set_approved=False)
     w["sheets"].planted = {}
-    ops.video_media_fetch_picks(world["path"], w["task"])      # the same picks, scanned again with a finding planted for the slot
+    sure(ops.video_media_fetch_picks, world["path"], w["task"])      # the same picks, scanned again with a finding planted for the slot
     w["sheets"].planted = {"beat7": PLANTED["qr_link"]}
     (stock_folder(world) / "scan.json").unlink()
-    ops.video_media_fetch_picks(world["path"], w["task"])
+    sure(ops.video_media_fetch_picks, world["path"], w["task"])
     shown = ops.video_media_approve(world["path"], w["task"])
     ops.video_media_approve(world["path"], w["task"], hash=shown["sha256"])
     box = approve_asset(world, dict(w, sha=shown["set"]["assets"][0]["sha256"]))

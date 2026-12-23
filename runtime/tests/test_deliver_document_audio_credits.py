@@ -7,6 +7,7 @@ Run: uv run --with pytest==9.1.1 pytest runtime/tests/test_deliver_document_audi
 """
 from __future__ import annotations
 
+from confirm_kit import sure
 import copy
 import hashlib
 import json
@@ -98,12 +99,12 @@ def test_the_caps_and_the_words_of_the_credit_and_warning_lines_are_the_ones_the
 
 
 def kept(found, handle, **more):
-    ops_audio.audio_fetch(found["path"], fid(found), handle, confirm=True)
+    sure(ops_audio.audio_fetch, found["path"], fid(found), handle, confirm=True)
     return ops_audio.audio_keep(found["path"], fid(found), handle, confirm=True, **more)
 
 
 def test_a_cc_by_sound_kept_from_a_search_reaches_the_credits_the_card_and_the_delivery(found):
-    ops_audio.audio_find(found["path"], "music", "calm piano", confirm=True)
+    sure(ops_audio.audio_find, found["path"], "music", "calm piano", confirm=True)
     plain, credited = kept(found, "c1", item_id="calm-plain"), kept(found, "c2", item_id="calm-credit")
     assert plain["credit"] is None and "Ione Marsh" in credited["credit"]
     task = to_review(found)
@@ -122,7 +123,7 @@ def test_a_cc_by_sound_kept_from_a_search_reaches_the_credits_the_card_and_the_d
 
 
 def test_a_video_whose_only_sound_is_cc0_has_no_credit_key_and_a_source_without_a_warning_has_no_warning_key(found, monkeypatch):
-    ops_audio.audio_find(found["path"], "music", "calm piano", confirm=True)
+    sure(ops_audio.audio_find, found["path"], "music", "calm piano", confirm=True)
     kept(found, "c1", item_id="calm-plain")
     monkeypatch.setattr(ops_audio.media_stock, "warning_of", lambda root, name: None)
     monkeypatch.setattr(st.load("ops_step_seams").media_stock, "warning_of", lambda root, name: None)
@@ -147,7 +148,7 @@ def approved_and_delivered(found, item):
 
 
 def test_the_caption_lines_of_the_download_carry_the_credit_of_a_cc_by_sound_and_a_cc0_video_gives_none(found, tmp_path):
-    ops_audio.audio_find(found["path"], "music", "calm piano", confirm=True)
+    sure(ops_audio.audio_find, found["path"], "music", "calm piano", confirm=True)
     plain, credited = kept(found, "c1", item_id="calm-plain"), kept(found, "c2", item_id="calm-credit")
     task = approved_and_delivered(found, "calm-credit")
     got = ops_media.video_download(found["path"], task, out=str(tmp_path / "out.mp4"), channel="terminal")
@@ -157,7 +158,7 @@ def test_the_caption_lines_of_the_download_carry_the_credit_of_a_cc_by_sound_and
 
 
 def test_the_download_of_a_video_whose_only_sound_is_cc0_has_no_credit_lines(found, tmp_path):
-    ops_audio.audio_find(found["path"], "music", "calm piano", confirm=True)
+    sure(ops_audio.audio_find, found["path"], "music", "calm piano", confirm=True)
     kept(found, "c1", item_id="calm-plain")
     task = approved_and_delivered(found, "calm-plain")
     assert "credits" not in ops_media.video_download(found["path"], task, out=str(tmp_path / "out.mp4"), channel="terminal")

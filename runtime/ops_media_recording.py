@@ -67,21 +67,31 @@ def _read(data_dir: str, rid: str, names, missing: str) -> bytes:
     return _read_named(data_dir, rid, names, missing)[1]
 
 
-def bind(ctx: dict, rid: str, prepared_dir: str) -> list:
-    """Hand the recording's transcript and intonation to a run: [(source, rel)] for the two files written under `prepared_dir`; see the module's docstring."""
+def texts(ctx: dict, rid: str) -> list:
+    """[(run path, bytes)] of the transcript and the intonation a run is handed, after the consent: what `bind` writes. A caller that binds what a person was shown reads them once
+    and hands them to `bind` (runtime/ops_media_direct.py)."""
+    ops_media_consent.require(ctx, ["transcript", "intonation"])
+    data_dir = ctx["cfg"]["data_dir"]
+    which, transcript = _read_named(data_dir, rid, TRANSCRIPT_NAMES, "recording_transcript_missing")
+    prosody = _read(data_dir, rid, (PROSODY_NAME,), "recording_prosody_missing")
+    if which == TRANSCRIPT_NAMES[0]:      # the edited words are numbered again: so are the rows of their intonation
+        prosody = _prosody_for(transcript, prosody)
+    return [(RUN_TRANSCRIPT, transcript), (RUN_PROSODY, prosody)]
+
+
+def bind(ctx: dict, rid: str, prepared_dir: str, given: list = None) -> list:
+    """Hand the recording's transcript and intonation to a run: [(source, rel)] for the two files written under `prepared_dir`; see the module's docstring. `given`, what `texts` answered,
+    is written as it is; with none the files are read here."""
     ops_media_consent.require(ctx, ["transcript", "intonation"])
     data_dir = ctx["cfg"]["data_dir"]
     real = os.path.realpath(prepared_dir)
     if os.path.dirname(real) != os.path.realpath(os.path.join(data_dir, "prepared")) or not os.path.basename(real).startswith(upkeep.PREPARED_PREFIX):
         # the upkeep's net covers `<data_dir>/prepared/contained-*` and nothing else, so the words are written nowhere else
         raise _fail("recording_not_written", "the prepared folder is not <data_dir>/prepared/contained-<n>")
-    which, transcript = _read_named(data_dir, rid, TRANSCRIPT_NAMES, "recording_transcript_missing")
-    prosody = _read(data_dir, rid, (PROSODY_NAME,), "recording_prosody_missing")
-    if which == TRANSCRIPT_NAMES[0]:      # the edited words are numbered again: so are the rows of their intonation
-        prosody = _prosody_for(transcript, prosody)
+    read = texts(ctx, rid) if given is None else given
     pairs = []
     try:
-        for rel, data in ((RUN_TRANSCRIPT, transcript), (RUN_PROSODY, prosody)):
+        for rel, data in read:
             pairs.append((_write(prepared_dir, rel, data), rel))
     except OSError:
         unbind(prepared_dir)
