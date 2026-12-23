@@ -5,20 +5,20 @@
     "REFUSED_POST_SECRET": "O post ou o primeiro comentário tem algo que parece uma senha ou uma chave. Ele não foi enviado para aprovação. Tire isso do texto e peça outra vez.",
     "REFUSED_POST_BLOCKED": "O arquivo deste post está marcado como bloqueado. Ele não foi enviado para aprovação. Corrija o post, tire a marca e peça outra vez, ou deixe sem publicar.",
     "REFUSED_POST_PUBLISHED": "Este post já foi publicado, então não há nada para aprovar.",
-    "REFUSED_POST_IMAGE_CHANGED": "A imagem mudou enquanto o post era preparado. Ele não foi enviado para aprovação. Peça outra vez para usar a imagem como está agora.",
+    "REFUSED_POST_IMAGE_CHANGED": "A imagem mudou enquanto o post era preparado. O post não foi enviado para aprovação. Peça outra vez para usar a imagem como está agora.",
     "REFUSED_POST_MISSING": "O arquivo deste post não foi encontrado. Escreva o post primeiro e peça outra vez.",
     "REFUSED_POST_IMAGE_MISSING": "A imagem deste post não foi encontrada. Coloque a imagem de volta no projeto e peça outra vez.",
     "REFUSED_GATE_NO_KIND": "Esta tarefa parou para pedir a sua aprovação, mas a plataforma não sabe fazer o que ela pede. Nada foi enviado. Leia abaixo o que ela preparou.",
-    "REFUSED_PR_TEXT_MISSING": "O texto dele não foi encontrado. Responda aqui para que seja escrito de novo.",
+    "REFUSED_PR_TEXT_MISSING": "Não foi possível ter certeza de qual é o texto dele. Responda aqui para que seja escrito de novo.",
     "REFUSED_PR_TEXT_FORM": "O texto dele não está na forma esperada. Responda aqui para que seja escrito de novo.",
     "REFUSED_PR_NOT_SET_UP": "Este projeto não diz onde o código dele fica guardado. Coloque isso nas configurações do projeto e responda aqui para tentar de novo.",
     "REFUSED_PR_BRANCHES": "Ele foi escrito para um lugar do código que não é o deste pedido. Responda aqui para que seja escrito de novo.",
     "REFUSED_PR_CHANGES_BLOCKED": "As mudanças dele incluem algo que não é permitido. A lista está no fim do texto abaixo. Responda aqui com o que mudar.",
     "REFUSED_PR_CHANGES_UNREAD": "Não foi possível ler as mudanças dele. Responda aqui para tentar de novo.",
-    "REFUSED_PR_NO_CHANGES": "Não há mudanças para enviar nele. Responda aqui com o que mudar.",
+    "REFUSED_PR_NO_CHANGES": "Ele não tem mudanças para enviar. Responda aqui com o que mudar.",
     "REFUSED_PR_HIDDEN": "O texto dele tem caracteres que ninguém consegue ver. Ele não foi enviado para aprovação, porque você não conseguiria conferir tudo. Responda aqui para que seja escrito de novo.",
     "REFUSED_PR_HIDDEN_NEAR": "O texto dele tem caracteres que ninguém consegue ver. Procure perto de \"{words}\". Ele não foi enviado para aprovação, porque você não conseguiria conferir tudo. Responda aqui para que essa parte seja escrita de novo.",
-    "REFUSED_POST_NOT_ACCEPTED": "Não foi possível preparar este post, então ele não foi enviado para aprovação. Ele pode estar longo demais, sem dia e hora, ou com uma imagem que falta ou não é aceita. Corrija o post e peça outra vez."
+    "REFUSED_POST_NOT_ACCEPTED": "Não foi possível preparar este post, então ele não foi enviado para aprovação. Ele pode estar longo demais, sem uma parte necessária, como o dia e a hora, ou com uma imagem que falta ou não é aceita. Corrija o post e peça outra vez."
   },
   "same_as_english": []
 }

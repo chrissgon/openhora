@@ -71,7 +71,8 @@ def test_a_refused_post_says_why_whole_in_the_language_of_the_person(world, cfg,
     assert row["step_state"]["failure"]["said"] == NEAR and "said" not in json.dumps(out)
     assert [ops.task(world["path"], task, channel=c)["task"]["note"] for c in ("terminal", "page", "chat")] == [want] * 3
     assert status_note(world["path"], task) == want
-    assert ops.task(world["path"], task)["task"]["note"] == ops.task(world["path"], task, channel="mcp")["task"]["note"] == row["note"]
+    for channel, sender in ((None, None), ("mcp", None), ("messaging", "telegram:830461975213")):
+        assert ops.task(world["path"], task, channel=channel, sender=sender)["task"]["note"] == row["note"]
 
 
 REASONS = {"a key": (dict(text=f"The key: {KEY}"), "REFUSED_POST_SECRET"), "a mark": (dict(status="blocked"), "REFUSED_POST_BLOCKED")}
@@ -111,6 +112,16 @@ def test_a_post_whose_image_is_gone_or_changed_while_it_was_prepared_has_its_phr
         assert status_note(world["path"], task) == said(key, PT)
 
 
+@pytest.mark.parametrize("where", ["text", "comment"])
+@pytest.mark.parametrize("control", ["\x07", "\x7f", "\x1b"])
+def test_an_ordinary_control_character_is_one_nobody_can_see_too(world, where, control):
+    speak(world["path"], "pt-BR")
+    write(world, **{where: f"Pay{control} now"})
+    task = add(world)
+    run_task(world, task)
+    assert status_note(world["path"], task) == said("HIDDEN_CHARACTERS_NEAR", PT, words="Pay now")
+
+
 @pytest.mark.parametrize("why", ["an image that is not there", "a text that is too long"])
 def test_a_post_the_publishing_skill_does_not_accept_has_its_phrase_and_no_command(world, why):
     speak(world["path"], "pt-BR")
@@ -130,6 +141,8 @@ def test_the_page_reads_a_task_in_the_language_of_its_profile_and_status_in_the_
     run_task(world, task)
     note = lambda channel: ops.task(world["path"], task, channel=channel)["task"]["note"]  # noqa: E731
     assert (note("page"), note("terminal")) == tuple(said("HIDDEN_CHARACTERS_NEAR", cfg, words="Pay") for cfg in (PT, EN))
+    with phrases.scope("pt-BR"):      # a line of the conversation: the language of the one who is answered
+        assert note("chat") == note("page")
     assert status_note(world["path"], task) == note("terminal"), "status is not told who reads: the limit the decision entry names"
 
 
@@ -170,7 +183,7 @@ def test_only_a_note_that_is_the_one_its_record_makes_is_said():
 @pytest.mark.parametrize("bad", [None, "HIDDEN_CHARACTERS", [], ["HIDDEN_CHARACTERS"], ["HIDDEN_CHARACTERS", {"words": "a"}], ["HIDDEN_CHARACTERS_NEAR", {}],
                                  ["HIDDEN_CHARACTERS_NEAR", {"words": "a", "x": "b"}], ["HIDDEN_CHARACTERS_NEAR", {"words": ["a"]}], ["HIDDEN_CHARACTERS_NEAR", {"words": 3}],
                                  ["HIDDEN_CHARACTERS_NEAR", {"words": ""}], ["HIDDEN_CHARACTERS_NEAR", {"words": "a" * 61}], ["HIDDEN_CHARACTERS_NEAR", {"words": "a\nb"}],
-                                 ["HIDDEN_CHARACTERS_NEAR", {"words": "a\u202eb"}], ["HIDDEN_CHARACTERS_NEAR", {"words": "a\u2028b"}], ["QUEUED", {}], [["HIDDEN_CHARACTERS"], {}],
+                                 ["HIDDEN_CHARACTERS_NEAR", {"words": "a\u202eb"}], ["HIDDEN_CHARACTERS_NEAR", {"words": "a\u2028b"}], ["HIDDEN_CHARACTERS_NEAR", {"words": "a\u3164b"}], ["QUEUED", {}], [["HIDDEN_CHARACTERS"], {}],
                                  ["REFUSED_PR_BRANCHES", {}]])
 def test_a_record_that_is_not_in_its_form_is_never_said(bad):
     row = failed(said=bad)
@@ -201,8 +214,16 @@ def test_a_refused_pull_request_says_why_in_the_language_of_the_person_and_never
         assert shown["body"] == want + stored["body"][len(lead):] and {**shown, "body": 0} == {**stored, "body": 0}
         listed = [p for p in ops.task(case["path"], stored["task_id"], channel=channel)["pending"] if p["id"] == number]
         assert listed[0]["body"] == shown["body"]
-    assert ops.pending(case["path"], number, channel="mcp")["body"] == stored["body"]
+    for channel, sender in (("mcp", None), ("messaging", "telegram:830461975213")):
+        assert ops.pending(case["path"], number, channel=channel, sender=sender)["body"] == stored["body"]
     assert "effect" not in want.lower() and "efeito" not in want.lower()
+
+
+def test_the_page_reads_a_refused_pull_request_in_the_language_of_its_profile(tree):  # noqa: F811
+    case = gate_project(tree, gate=shown_gate(tree, HIDDEN))
+    speak(case["path"], "en", policies={"mine": {"groups": ["read"], "sentence_language": "pt-BR"}}, channels={"page": "mine"})
+    for channel, cfg in (("page", PT), ("terminal", EN)):
+        assert ops.pending(case["path"], case["item"]["id"], channel=channel)["body"].startswith(said("REFUSED_PR_NOT_OPENED", cfg))
 
 
 def test_no_hash_moves_for_a_refused_pull_request_whatever_the_language_of_the_one_who_is_served(tree):  # noqa: F811
@@ -241,6 +262,8 @@ CHANGED = {"files": [], "removed": [], "blocked": False}
     ("REFUSED_PR_HIDDEN", "create", {**PARSED, "title": "1\u200b2"}, FOUND, {}, None),
     ("REFUSED_PR_CHANGES_BLOCKED", "create", PARSED, FOUND, {"blocked": True}, None),
     ("REFUSED_PR_CHANGES_UNREAD", "create", PARSED, FOUND, {"file": "gone.json"}, None),
+    ("REFUSED_PR_CHANGES_UNREAD", "create", PARSED, FOUND, {"error": "the change set could not be computed"}, None),
+    ("REFUSED_PR_CHANGES_UNREAD", "create", PARSED, FOUND, {"error": "the change set could not be computed"}, {**CHANGED, "files": [{"path": "a"}]}),
     ("REFUSED_PR_NO_CHANGES", "create", PARSED, FOUND, {}, CHANGED),
     ("REFUSED_PR_NOT_SET_UP", "create", PARSED, FOUND, {}, None)])
 def test_each_reason_found_at_the_gate_is_kept_with_its_own_phrase(tmp_path, key, effect, parsed, found, made, current):

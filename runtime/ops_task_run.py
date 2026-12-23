@@ -377,6 +377,8 @@ def _effect_or_review(ctx: dict, task: dict, request: dict, dest: str, decision:
         reason, said = mismatch
     elif stored.get("blocked"):
         reason, said = "the change set is blocked", ("REFUSED_PR_CHANGES_BLOCKED", {})
+    elif stored.get("error"):      # never an earlier change set in its place: it is not what this run left
+        reason, said = "the change set could not be computed", ("REFUSED_PR_CHANGES_UNREAD", {})
     else:
         try:
             chosen = changeset.load(dest) if stored.get("file") else (code or {}).get("current")

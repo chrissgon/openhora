@@ -19,7 +19,7 @@ A stored text is replaced only when it is exactly what its own record makes, so 
 package (no `said`), a note written later over an older record (a stopped task), and a record that is not in its form. A value is put in the phrase as text and is
 never read as a template. `tag` is the language of the person (phrases.sentence_tag); None is the open scope's or the project's.
 
-It reads and writes no file and prints no value. Standard library only, plus the phrase table and the step engine's note_text. Runs on Python 3.9: python3 runtime/refusal_note.py --help
+It reads and writes no file and prints no value. Standard library only, plus the phrase table, the table of runtime/hidden_text.py and the step engine's note_text. Runs on Python 3.9: python3 runtime/refusal_note.py --help
 """
 from __future__ import annotations
 
@@ -29,7 +29,8 @@ import sys
 import unicodedata
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import phrases  # noqa: E402  (the same folder)
+import hidden_text  # noqa: E402  (the same folder)
+import phrases  # noqa: E402
 import steps  # noqa: E402  (note_text: the note a failure record makes)
 
 POST = ("HIDDEN_CHARACTERS", "HIDDEN_CHARACTERS_NEAR", "REFUSED_POST_NOT_ACCEPTED", "REFUSED_POST_SECRET", "REFUSED_POST_BLOCKED", "REFUSED_POST_PUBLISHED", "REFUSED_POST_IMAGE_CHANGED", "REFUSED_POST_MISSING", "REFUSED_POST_IMAGE_MISSING")
@@ -46,7 +47,7 @@ def _fields(key: str) -> set:
 
 
 def _plain(value) -> bool:
-    return isinstance(value, str) and 0 < len(value) <= VALUE_MAX and not any(unicodedata.category(c)[0] == "C" or unicodedata.category(c) in ("Zl", "Zp") for c in value)
+    return isinstance(value, str) and 0 < len(value) <= VALUE_MAX and not any(unicodedata.category(c)[0] == "C" or unicodedata.category(c) in ("Zl", "Zp") for c in value) and not hidden_text.refused(value)
 
 
 def valid(said, keys=KEYS) -> bool:
