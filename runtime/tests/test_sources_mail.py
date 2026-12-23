@@ -431,7 +431,7 @@ def test_a_message_that_holds_a_credential_is_left_out_on_its_own_and_the_rest_i
     assert done["imported"] is True and done["items"] == 2 and done["left_out"] == 1
     text_ = desk.text("inbox")
     assert KEY not in text_ and "Your key is" not in text_ and "Your new key" not in text_
-    assert "1 message was left out:" in text_ and "- 2026-10-16, from bank.example: it holds what looks like a credential" in text_
+    assert "1 message was left out:" in text_ and "- 2026-10-16, from bank.example: it holds what looks like a password or a key" in text_
     assert "alerts@" not in text_ and "Bank" not in text_.split("1 message was left out:")[1].split("\n")[1]
     assert "Your appointment is confirmed." in text_ and "See you soon." in text_ and "# Mail snapshot of inbox: 2 messages," in text_
     assert desk.manifest("inbox")["left_out"] == 1
@@ -454,7 +454,7 @@ def test_a_credential_in_the_title_of_an_event_leaves_that_event_out_and_the_res
     assert done["items"] == 1 and done["left_out"] == 2
     text_ = desk.text("agenda")
     assert KEY not in text_ and BEARER not in text_ and "Dentist" in text_
-    assert "2 events were left out:" in text_ and "- 2026-10-18: it holds what looks like a credential" in text_ and "- 2026-10-19: it holds what looks like a credential" in text_
+    assert "2 events were left out:" in text_ and "- 2026-10-18: it holds what looks like a password or a key" in text_ and "- 2026-10-19: it holds what looks like a password or a key" in text_
 
 
 def test_a_senders_domain_that_looks_like_a_key_is_not_written_into_the_left_out_line_and_the_snapshot_still_imports(desk):
@@ -468,8 +468,8 @@ def test_a_senders_domain_that_looks_like_a_key_is_not_written_into_the_left_out
     assert done["imported"] is True and done["items"] == 1 and done["left_out"] == 3
     text_ = desk.text("inbox")
     assert slack not in text_ and model not in text_ and KEY not in text_
-    assert "- 2026-10-17: it holds what looks like a credential" in text_ and "- 2026-10-16: it holds what looks like a credential" in text_
-    assert "- 2026-10-15, from bank.example: it holds what looks like a credential" in text_, "a plain domain is still named"
+    assert "- 2026-10-17: it holds what looks like a password or a key" in text_ and "- 2026-10-16: it holds what looks like a password or a key" in text_
+    assert "- 2026-10-15, from bank.example: it holds what looks like a password or a key" in text_, "a plain domain is still named"
     again = desk.refresh("inbox")
     assert again["unchanged"] is True, "the second scan found nothing to refuse, so the next refresh is not a failure either"
 
@@ -948,7 +948,7 @@ def test_the_outlook_mail_provider_is_read_through_the_runtime_and_the_snapshot_
         assert done["imported"] is True and done["items"] == 1 and done["left_out"] == 1
         text_ = desk.text("work")
         assert "Hello Sam," in text_ and "<link: clinic.example>" in text_ and "<address>" in text_ and "Attachments: invoice.pdf (pdf, 123 KB)" in text_
-        assert JWT not in text_ and KEY not in text_ and "HIDDEN-INSTRUCTION" not in text_ and "- 2026-10-17, from bank.example: it holds what looks like a credential" in text_
+        assert JWT not in text_ and KEY not in text_ and "HIDDEN-INSTRUCTION" not in text_ and "- 2026-10-17, from bank.example: it holds what looks like a password or a key" in text_
         assert set(fake.methods) == {"GET"}, "nothing is written to the mailbox"
         assert desk.latest("work")["origin_version"] and desk.refresh("work")["unchanged"] is True
         fake.messages["AAMk1"]["changeKey"] = "CK-edited"
