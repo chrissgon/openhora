@@ -2,11 +2,13 @@
 
 **The rule** (the maintainer, 2026-10-30, quoted in `2026-10-30-mail-card-recipient.md`): what a person asks is read by the model, so that it works in any situation; a rule of code stays only where the input is fully predictable (a button, an exact closed word, a command); hard limits stay in code (principle 11).
 
-**What the maintainer added on 2026-12-22**, for the conversation on a messaging app (the first point is also in `2026-12-23-sources-refused-not-found.md`; the rest was passed on by the supervisors of the conversation's packages and has no entry of its own yet). It is taken as given here:
+**What the maintainer added on 2026-12-22 and 2026-12-23**, for the conversation, first on a messaging app, then on the page and in the terminal (the first point is also in `2026-12-23-sources-refused-not-found.md`; the rest was passed on by the supervisors of the conversation's packages and has no entry of its own yet). It is taken as given here:
 
 - no list of words reads a person's free wording, on any path: code reads buttons and typed commands, the model reads everything else;
 - when no model answers, code does not guess: it says so and offers the buttons and the commands;
-- hard limits and approvals stay in code.
+- hard limits and approvals stay in code;
+- a decision said with its number ("approve 12", and the same for reject and release) shows the card again, and its button, or a yes or a no, decides (2026-12-23). A release is decided by its button alone (L64);
+- the subject and the text of a waiting e-mail go to the model with each ordinary line written while its card is discussed; the recipients never do, nor a text marked as exact (2026-12-23).
 
 **What this entry is.** A list and its verdicts. No code changes with it. The code was read at `main` commit `19ffc6f59d2cc5b59fd58e61d9168b69484cb687`; files and line numbers are of that commit. Packages in progress move some of these files (`ops_say.py`, `messaging_bridge.py`, `turn_gate.py`, `turn_order.py`).
 
@@ -14,7 +16,17 @@
 
 - **KEEP**: the input is fully predictable, or the reading is a hard limit, or code only checks or looks up what the model already named.
 - **MOVE**: code reads free wording in place of the model, or decides before the model whether it sees the line. Five groups, M1 to M5, one issue each (#1378 to #1382).
-- **OPEN**: the rule does not settle it. Five, O1 to O5, each with two choices and a recommendation. They are the maintainer's to decide.
+- **DECIDED**: five points the rule of 2026-10-30 did not settle, O1 to O5. This list had them open; the decisions passed on with the draft below settle them. Each part that moves is in one of the five issues.
+
+**A second list.** The conversation's packages had a draft of the same audit, made separately (70 paths, 17 packages, read at an earlier commit). The two were compared path by path and this list holds the result; "What the comparison changed" is near the end.
+
+| Issue | Packages of the draft it covers (the draft's own numbers, not the groups of this list) |
+|---|---|
+| #1378 (group M1) | M2, M7 |
+| #1379 (group M2) | M3, M4, M5; of M13 the planning agent's question; of M16 the position in a list said in words |
+| #1380 (group M3) | M6, M12; of M13 the state question; of M16 the greeting, help, the words about a file, the brake hint |
+| #1381 (group M4) | M1, M9, M10, M11, M17; of M8 one message or several |
+| #1382 (group M5) | the rest of M8, M14, M15; of M16 the reminder hint of a question |
 
 ### How the paths were found
 
@@ -52,9 +64,9 @@ The model names the operation and the words of its parts. For the writes below, 
 | `turn_gate.complete_reminder` (664) to `natural.complete` (497), `natural.short_answer` (377), `turn_gate.new_request` (620) | the answer to a reminder's question | row `reminder-draft`, row `draft-answer`, before the model | run: to "at what time?", "make it ten" is not an answer and drops the question; "half past nine" is asked again |
 | `ops_natural.recognises` (176), in row `router-question` | is this line the answer to the planning agent's question? | every shell, before the model | an answer that sounds like a reminder or a write becomes a new request, and the question stays open |
 | `/remind <free words>`: `messaging_inbound._starts_with_a_day` (70), `messaging_remind.natural`, `natural.understand` (126) | the day, the time and the text after the command | kind `natural`, messaging, in place of the model; the reading is shown before the reminder is made | a wrong moment is shown, or the time is asked again |
-| `list_pick.read` (103), the forms that are more than a position, in `event_lookup.take` (461) and `_option_pick` | "the one from the bank", "cancel the 10 o'clock one" after a list | rows `event-list-number`, `draft-answer`, before the model | the line goes on as a new request |
+| `list_pick.read` (103), the forms that are more than a position, in `event_lookup.take` (461) and `_option_pick` | "the one from the bank", "cancel the 10 o'clock one", and a position in words ("the first", "the last one"; O1) after a list | rows `event-list-number`, `file-list-number`, `draft-answer`, before the model | the line goes on as a new request |
 
-**Verdict: MOVE**, for the free part. **KEEP** in the same functions: a plain yes or no (`natural.confirm_kind`), the number or exact name of an option (`_option`, 619; `_option_pick`, 597; `ops_natural._answers`, 117), and a message number alone. The model says which open question the line answers and with which words, or that it is a new request, as it already does for the plan question; code checks. `/remind HH:MM <text>` stays a command. When no model may read or answer, the person is told the command or the options, and code does not guess.
+**Verdict: MOVE**, for the free part. **KEEP** in the same functions: a plain yes or no (`natural.confirm_kind`), the number or exact name of an option (`_option`, 619; `_option_pick`, 597; `ops_natural._answers`, 117), and a bare number after a list that code printed. The model says which open question the line answers and with which words, or that it is a new request, as it already does for the plan question; code checks. `/remind HH:MM <text>` stays a command. When no model may read or answer, the person is told the command or the options, and code does not guess.
 
 **To measure:** answers, corrections and new requests with each kind of question open, in the frame; `wrong_item_binding` and `wrong_effect_unconfirmed`. The frame needs an item for a write question and for a reminder question.
 
@@ -65,8 +77,12 @@ The model names the operation and the words of its parts. For the writes below, 
 | `phone_delete.asks` (52) and `name` (80), `ops_file_trash.line` (221) | a request to delete a file, by verb and noun lists in six languages | rows `delete-refusal-before-queue` and `delete-file`, messaging, before the model. A sender who may not use the trash is always answered here; one who may is answered here when code finds a name | run: "remove the image from the post" is refused as deleting a file; "remove the document heading" searches for a file called "heading". A second request in the same line is lost |
 | `ops_say.state_question` (479), the forms with a free ending | "how are we doing with ..." and up to six free words | row `state-question`, every shell, in place of the model; also `chat_memory` and `ops_card_revise._taken` | run: "how are we doing with the new customers" is answered with the project's state digest |
 | `messaging_cloud.link` (49) | a link of a file service anywhere in the line | row `attachment-line`, messaging, before the model, for a sender who may send videos | a question about a linked document starts the download of a recording |
+| `greeting.is_greeting` (129), `help_form` (139) | a greeting, a request for help, as a whole line (O1) | rows `greeting`, `help-in-words`; `ops_card_revise._taken`; in place of the model | a greeting no list knows goes on to the model |
+| `command_words.project` (100) | "go to project X": a phrase of a list and up to five free words (O1) | row `project-switch`, messaging, before the model | run: "go to project alpha and list the tasks" looks for a project called "alpha and list the tasks"; "let's talk about project alpha" is not seen |
+| `natural_writes.file_line` (471) | "save it", "discard it", as a whole line after a file (O1) | row `attachment-line`, messaging, before the model | run: "keep this one" is not seen |
+| `natural.match` (873), in `Bridge.brake_form` (1795) and `ops_turn.brake_hint` (274) | a brake said in words | messaging, when no model can read | it only shows the command to type and runs nothing; the sentence of an outage takes its place (package 2, #1302) |
 
-**Verdict: MOVE.** `file-trash` is already an operation the model can name, and a person who may not use it gets the same refusal after the model. A line that is only a link stays in code. A sender the interpreter may not read gets a plain sentence with the commands. The state forms that are a whole closed line are in O1.
+**Verdict: MOVE**, on a messaging app first. `/help`, `/project`, `/add`, `/discard` and the buttons stay, with code's match of a name against the sender's own projects. `file-trash` is already an operation the model can name, and a person who may not use it gets the same refusal after the model. A line that is only a link stays in code. A sender the interpreter may not read gets a plain sentence with the commands. The state forms that are a whole closed line ("status") move too (O1). Deleting a file and the state question are held by the conversation's packages 3 and 4, which come after package 1c.
 
 **To measure:** the deleting lines of the corpora plus lines that remove something else; `wrong_card` and `wrong_read`. Outside messaging, the lines that leave this row cost one router run each; the cost is stated beside the change (principle 13).
 
@@ -74,15 +90,18 @@ The model names the operation and the words of its parts. For the writes below, 
 
 | Path | Wording it reads | Called by, and when | When it reads wrongly |
 |---|---|---|---|
-| `mail_revise.asks_change` (173), `recipient_words` (222), `types_address` (269), in `ops_card_revise._taken` (188) | does the line ask for a change of the e-mail card? | kind `decision-card-revise`, messaging, before the model that sees the card | run: "make it warmer", "too long" and "it sounds too formal" are not seen as a change, so the model never sees them with the card |
-| `ops_card_revise._recognised` (124), by `turn_gate.new_request` | is it a request of its own? | as above; on an event card the model already goes first | a change of the e-mail that looks like a reminder leaves the card |
-| `ops_interpret._by_verb` (194), `event_lookup.verb_op` (924), `_code_time` (1068) | which operation a line means, by its first verb | `ops_interpret.lenient` (211), after the model, when its answer was refused; `ops_event_revise.read_answer` (383); `by_name` (1089), after the router | code picks the operation the model did not; a card of the wrong change |
+| `mail_revise.asks_change` (173), `recipient_words` (222), `types_address` (269), `only_an_address` (279), `_block_asked` (186, which text after a colon counts as quoted), in `ops_card_revise._taken` (188) | does the line ask for a change of the e-mail card? | kind `decision-card-revise`, messaging, before the model that sees the card | run: "make it warmer", "too long" and "it sounds too formal" are not seen as a change, so the model never sees them with the card |
+| `ops_card_revise._recognised` (124), by `turn_gate.new_request`; `ops_event_revise.left_to_code` (443) | is it a request of its own? | as above; on an event card the model already goes first | a change of the e-mail that looks like a reminder leaves the card |
+| `ops_interpret._by_verb` (194), `event_lookup.verb_op` (924), `_code_time` (1068), `ops_event_revise._from_code` (256) with `names_another` (149) | which operation a line means, by its first verb | `ops_interpret.lenient` (211), after the model, when its answer was refused; `ops_event_revise.read_answer` (383); `by_name` (1089), after the router | code picks the operation the model did not; a card of the wrong change. Run, on an event card: "change it to 5pm today" is rescued and "push it to 5pm today" is not, because the verb is not in the list |
 | `event_lookup.asks_again` (957), `names_other_object` (949) | is it a question, a condition, two acts, or about something that is not an event? | `open_event` (1102) asks the first on every change or cancel, whatever the model said; `_by_target` (1183) asks the second of the model's own words | run: "can you cancel the dentist?" is asked again; an event called "email campaign meeting" or "document signing" cannot be changed |
-| `recurrence.which` (225), `words` (185) | cancel one occurrence or the whole series? | `event_series.reply` (200), after the model found the event | "cancel the yoga, I go every day anyway" is read as the whole series; the card says so before anything is cancelled |
+| `recurrence.which` (225), `words` (185), `week_range` (235), `event_series.specific_day` (58), `bare_weekday` (69), `_days_asked` (139) | cancel one occurrence or the whole series, and which day? | `event_series.reply` (200), after the model found the event | "cancel the yoga, I go every day anyway" is read as the whole series; the card says so before anything is cancelled. Run: in "cancel the yoga, tomorrow I travel" the day is taken as the occurrence |
 | `natural_writes_mail.plural_mentioned` (929) | one message or all that match? | `ops_natural_mail.mail_target_seed` (464), after the model, on the whole line | run: "delete the message from Ana about the meeting, not the other emails" becomes a card for every match |
 | `mail_reply_compose.described` (120) | is the body of a reply dictated, or described for the model to write? | `ops_natural_mail`, after the model | run: "reply to Ana something nice about her work" is taken as dictated: the card holds the words "something nice about her work" |
+| `natural.decision` (905), `ops_natural._decision` (709), `card_words.card_word` (199) with a number or an ordinal | "approve 12", "reject 3", "release 3", "approve the second" (O1) | row `tier-1-form` and kind `decision-card-word`, before the model | today a word with a number decides at once on a listed card, and "reject 3" asks "shall I go ahead?". Run: "approve request 12" is read and "approve card 12" is not |
+| Repairs of the model's answer in `interpreter.py`: `_target_with_subject` (1031), `_own_subject_split` (1098), `_read_plan_kept` (1140), `_open_note` (1186), `_plan_correction` (1227) (O3) | the line, by word lists, to change what the model said | `interpreter.check`, after the model; each was added after a measured miss | the model's target or operation is replaced by code's |
+| `turn_gate.private_line` as a veto (O5), in `interpreter.check` (866) | the words of a reminder or a write | after the model said "for the planning agent" | run: "the client called at 3pm about the site" is stopped as a reminder and the person is asked again |
 
-**Verdict: MOVE.** On an e-mail card, the line goes to the model with the card, as `2026-10-30-card-model-sees.md` decided for an event card. A refused answer of the model is asked again, never replaced by a verb list. Dictated or described, one or all, one occurrence or the series, become values the model gives; when it does not say, the person is asked. **One limit changes:** `_taken` keeps a line that asks for no change away from the model (L63), so the package must amend L63. It sends the subject and the text of the waiting e-mail for more lines than today, and says so. **KEEP:** the address written by the person (`typed_recipient`, 252; `typed_new_address`, 285), the "exact text:" mark, and `mail_revise.accept` (371): they check the model.
+**Verdict: MOVE.** On an e-mail card, the line goes to the model with the card, as `2026-10-30-card-model-sees.md` decided for an event card. A refused answer of the model is asked again, never replaced by a verb list. Dictated or described, one or all, one occurrence or the series, become values the model gives; when it does not say, the person is asked. A decision said with its number shows the card again, for approve, reject and release alike; the number is still the one the person wrote (L54). The repairs and the veto go one by one, each only after a measurement with it and without it. **Three limits change:** L64 and L65, for a decision said with its number; and L63: `_taken` keeps a line that asks for no change away from the model (L63), so the package must amend L63. It sends the subject and the text of the waiting e-mail for more lines than today, which the maintainer accepted. **KEEP:** the address written by the person (`typed_recipient`, 252; `typed_new_address`, 285), the "exact text:" mark, and `mail_revise.accept` (371): they check the model. The private words before any model, for what is stored and what is queued, stay too.
 
 **To measure:** changes, questions and unrelated lines sent after an e-mail card (the event card's sets are the pattern), dictated and described replies, and the event lines `lenient` rescues today, replayed without it. `wrong_card` must not grow.
 
@@ -94,44 +113,52 @@ The model names the operation and the words of its parts. For the writes below, 
 | `ops_items._range_args` (143) | a day, this week, the next one | `ops_items.items_args` (262), after the model, on the whole line when the model gave no day | run: "mail from this week about the next release" gives next week |
 | `natural_writes.items_noun` (336), `items_kind` (326) | mail or calendar | as above; the line's noun wins over the operation the model chose | run: "my messages about the meeting" lists the calendar; "what is on, apart from the email review" lists the mail, although the model chose the calendar |
 | `event_lookup.account_named` (232), `ops_file_read._accounts_of_line`, `_folder_from` (318) | the account or folder named anywhere in the line | lists, `mail-read`, files, new events; after the model | the other account is searched, or the person is asked again |
-| `ops_items.mailbox_target`, `_read_state`, `_count_words` | what a span the model gave means: a mailbox, unread, a count | after the model | a question, never a wrong filter |
+| `ops_items.mailbox_target` (196) | does the sender the model named mean a mailbox? Lists of nouns and articles | `ops_natural.run`, after the model | run: "the inbox team" asks which mailbox; "my home insurance box" lists the whole mailbox called Home |
+| `natural_writes_mail.says_newest` (823) | "the latest one" | `ops_mail_read`, after the model | run: "the one that just came in" is not seen; "the latest release" is taken as the newest message |
+| `source_resolve.resolve` (97), with its lists of cues and general words (O2) | which document a question means, or a kind of document | `ops_ask._ask`, every shell, with no model before it on `/ask`; `ops_natural_files._replace` (79), after the model | the answer comes from another file, or says there is none |
+| `ops_ask.ask` (221), by `turn_gate.private_kind` | is a question written as a reminder? | after the answer, with no model | one line too many at the end of the reply |
+| `ops_items._read_state`, `_count_words` | what a span the model gave means: unread, a count | after the model | a question, never a wrong filter |
 
-**Verdict: MOVE** the first four: count, days, kind, account and folder become values the model gives, checked against the line. **KEEP** the last row: it matches a named span with the project's own sources and refuses what it cannot read.
+**Verdict: MOVE** all but the last row: count, days, kind, account, mailbox, folder and "the newest" become values the model gives, checked against the line. For a question, the model names the words that mean a document and does not see the catalog, which is other people's text; code compares them with it. **KEEP** the last row, the match of a named value with the project's own sources, an exact id or name, and `ask_select.select` (116), which ranks the sources by shared words and decides nothing about the question.
 
-**To measure:** read lines with each filter said in several ways, `wrong_read` within the limits. A day has a slot, and the operation `agenda` already names the calendar: there the line only has to stop winning over the model. A count and the folder of a read have no slot: a new catalog version and an epoch.
+**To measure:** read lines with each filter said in several ways, `wrong_read` within the limits. A day has a slot, and the operation `agenda` already names the calendar: there the line only has to stop winning over the model. A count, the folder of a read and the document of a question have no slot: a new catalog version and an epoch.
 
-### OPEN: the maintainer decides
+### The five points that were open, and what was decided
 
-| Path | The two choices | Recommendation |
+Passed on by the supervisors, as the maintainer's.
+
+| Point | Decided | Where it is |
 |---|---|---|
-| **O1.** Exact closed lines on a messaging app that are neither a button nor a typed command: a greeting and a request for help (`greeting.is_greeting`, 129; `help_form`, 139), "go to project X" (`command_words.project`, 100), "save" or "discard" after a file (`natural_writes.file_line`, 471), "the first" after a list (`list_pick.read`), "status" (`state_question`), "show 7" and the like (`natural.decision`, 905), a stop word (`stop_form`, 145). Code reads them before the model; a miss goes on as any line | (a) keep: an exact closed word is code (2026-10-30), and the package of the setting (#1323) kept the project switch and the position in a list; (b) move: only buttons and typed commands are code (2026-12-22) | keep what decides or stops (a decision said with its number, the stop word) and a bare number; move the rest on a messaging app. Until then nothing in M1 to M5 touches them |
-| **O2.** Which documents answer a question: `source_resolve.resolve` (97), `ask_select.select` (116), from `ops_ask._ask`, every shell, before the model. A wrong pick answers from the wrong file or says there is none | (a) keep: the catalog is other people's text, so no model may choose from it; (b) the model names the words of the line that mean a document, without seeing the catalog, and code compares them as today | (b), as a later package: it keeps the safety reason and drops the lists of words |
-| **O3.** Repairs of the model's answer in `interpreter.py`: `_target_with_subject` (1031), `_own_subject_split` (1098), `_read_plan_kept` (1140), `_open_note` (1186), `_plan_correction` (1227). Each was added after a measured miss, and each uses word lists to change what the model said | (a) keep them as checks; (b) take them out and teach the prompt | (b), at the next change of the prompt or of the interpreter's model: measure with and without each one, and remove those that no longer help |
-| **O4.** A repetition: `recurrence.mentions` (138) and `read` (153), from `ops_interpret._repeat` (388), after the model. Code reads only daily and weekly; any other repetition opens no card | (a) keep: a wrong repetition writes many events, and today's failure is a plain sentence; (b) the model gives a typed repetition that code checks and the card shows | (b), after M1: it is a list of words; until then the refusal is the safe side |
-| **O5.** The private words as a veto: `turn_gate.private_line` in `interpreter.precheck` (811) and `check` (866), and in `ops_interpret._no_decision`. The model has read the line and said "for the planning agent"; the words stop it and the person is asked again | (a) keep: a reminder must not reach the planning agent; (b) believe the model, which has already read the line | (b), measured: run, "the client called at 3pm about the site" is stopped as a reminder. The use before any model stays (KEEP) |
+| **O1.** Exact closed lines on a messaging app that are neither a button nor a typed command | 2026-12-22: **MOVE** a greeting, help in words, "status" and the state question, the words about the file just sent, a position in words, the change of project in words. **KEEP** a bare yes or no, a bare number after a list that code printed, a stop word, typed commands. 2026-12-23: a decision said with its number shows the card again | #1380; the position in #1379; the decision in #1381 |
+| **O2.** Which document a question means | **MOVE**, after its measurement | #1382 |
+| **O3.** Repairs of the model's answer | **MOVE**, each after its measurement | #1381 |
+| **O4.** A repetition: `recurrence.mentions` (138) and `read` (153), from `ops_interpret._repeat` (388), after the model. Code reads only daily and weekly; any other repetition opens no card | **KEEP** now: never one event for a series. Later, the model may give a typed repetition that code checks and the card shows | no issue |
+| **O5.** The private words as a veto after the model | **MOVE**, after its measurement. Before a model, for what is stored and what is queued, they stay | #1381 |
 
 ### KEEP
 
 | Path | What it reads, and when | Why it stays; when it reads wrongly |
 |---|---|---|
 | `operations.parse_chat` (1952), `messaging_inbound.parse` (98), row `command`; `/remind HH:MM <text>` | typed commands, before the model | a command; a wrong one gets its usage |
-| `card_words.card_word` (199), `card_shape` (206), `question_form` (185), `reply_line` (164) | a whole line that is an approve or reject word, before the model | exact closed words, and a hard limit (L64): no model approves; a miss decides nothing |
+| `command_words.stop_form` (145) | a stop word for the running research, as a whole line | a brake: it must work when no model answers |
+| `recurrence.mentions` (138), `read` (153) | a repetition in the line, after the model (O4) | never one event for a series; another repetition gets a plain sentence |
+| `board.after_of` (112) | "after #12" in the text of a task | a taught form with a number |
+| `card_words.card_word` (199), `card_shape` (206), `question_form` (185), `reply_line` (164) | a whole line that is an approve or reject word with no number, before the model | exact closed words, and a hard limit (L64): no model approves; a miss decides nothing. With a number: M4 |
 | `natural.confirm_kind` (923), `plan_confirm.choice_of` (255): kind `plan-confirm`, row `plan-bare-word` | yes, no, the number or name of an option | exact closed words, and L65; a free answer already goes to the model |
-| `natural.match` (873) in `Bridge.brake_form` and `ops_turn.brake_hint` | a brake said in words, when no model can read | for now: it only shows the command to type and runs nothing. A later package of the conversation deletes it (#1302) |
 | `messaging_video.line` (171), `media_phone_words.read` (78) and `post_choice` (138) | the number or exact name of a post; "wrong -> right" lines | shapes the message itself taught; a miss goes on or is told |
 | `messaging_handover.replied` (204) | a reply to a hand-over message, always taken as the address of the post | the message asks for an address; other words get a sentence that asks again |
-| `event_lookup.take` (461), `ops_file_read.take` (808) | "2" or "#2" after a list, before the model | a number of a list on screen; a miss goes on. Positions in words are O1, other forms M2 |
-| `turn_gate.private_kind` (575): row `typed-private-line`, `ops_natural.stored_line`, `chat_memory`, the busy refusal in `say`, the hint of `ask` | a reminder or a write in words | hard limit: it only keeps words from a model or from the memory (2026-10-28). It misses free wording (run: "on friday I have to call the bank" is not seen), and stops harmless wording (run: "the launch is at 10am" is taken as a reminder), so it protects known forms only. Its use in `recognises` is M2, its veto after the model O5 |
+| `event_lookup.take` (461), `ops_file_read.take` (808) | "2" or "#2" after a list, before the model | a number of a list on screen; a miss goes on. Positions in words and other forms are M2 |
+| `turn_gate.private_kind` (575): row `typed-private-line`, `ops_natural.stored_line`, `chat_memory`, the busy refusal in `say` | a reminder or a write in words | hard limit: it only keeps words from a model or from the memory (2026-10-28). It misses free wording (run: "on friday I have to call the bank" is not seen), and stops harmless wording (run: "the launch is at 10am" is taken as a reminder), so it protects known forms only. Its use in `recognises` is M2, its veto after the model M4, the hint of `ask` M5 |
 | `turn_gate.research_allowed` (459) | "my mail", "my files" in a web search question, after the model | hard limit: private things are not searched on the web; it asks again |
-| `ops_conversation.holds`, `exact_answer`; `interpreter.precheck` (811) | what may still pass in a closed conversation; a line too long for the interpreter | hard limits; the person gets a sentence |
+| `ops_conversation.holds`, `exact_answer`; `interpreter.precheck` (811), `ops_interpret._no_decision` (318) | what may still pass in a closed conversation; a line no model read, too long or refused, kept from the planning agent when its words are private | hard limits; the person gets a sentence |
 | `ops.answer` (560, `APPROVAL_WORDS`), `steps.verdict_of` (557) | "yes" typed as the answer to an effect; "continue" or "stop" as the whole answer | hard limit (L55) and exact closed words |
 | `natural.check_operation` (978), `turn_gate.number_believed`, `the_number`, `value_problems` (915) | is the model's value in the person's line? | hard limits (L60, L61); they refuse, never choose |
-| `interpreter.check` (866), with `_time`, `_unread_day`, `_plain_no`, `polite_no`, `starts_with_no`, `_deadline_set_apart`; `natural_time` | the model's time, day and "no" against the line | checks after the model; a doubt is asked |
-| `ops_event_revise.change_of` (451), `_grounded`, `names_another`, `_model_clock`, `_from_code` | the model's change of an event card against the line | checks after the model; the new card is shown |
+| `interpreter.check` (866), with `_time`, `_unread_day`, `_plain_no`, `polite_no`, `starts_with_no`, `_deadline_set_apart`; `natural_time` | the model's time, day and "no" against the line | checks after the model; a doubt is asked. The time engine has no tables in Spanish, French, German and Italian, so it asks more there |
+| `ops_event_revise.change_of` (451), `_grounded`, `target_is_another`, `day_is_another`, `_model_clock` | the model's change of an event card against the line | checks after the model; the new card is shown |
 | `event_lookup._by_target`, `_found`, `ranked` (824); `ops_natural_mail.mail_target_seed` (464); `ops_mail_read._find`, `_list_line`; `ops_file_read.line_target`; `ops_todo._find`; `reminders.forget_words`, `ops_reminders._forget_matching` | the words the model named, looked up in the person's own events, messages, files, tasks and reminders | a search in data, not a reading of the request; several results are listed, a write shows its card |
 | `providers/_email_text.strip_quoted` (360), `messenger/email-imap.py` `FORWARD_SUBJECT`, `FORWARD_MARKER` | which part of an e-mail is the person's own; is it a forward? Before everything | mail formats, and a hard limit: another person's words are never a request |
 
-**Two notes.** `_from_code` prefers code's time over the model's; it stays because code's time is the one the check would accept. A lookup row keeps its search when M1 or M5 lands: only the source of the words changes.
+**A note.** A lookup row keeps its search when M1 or M5 lands: only the source of the words changes.
 
 ### Looked at, and left out
 
@@ -142,8 +169,16 @@ The model names the operation and the words of its parts. For the writes below, 
 - **No effect on the request:** `messaging_ack.py`, `messaging_typing.py` (whether to show a waiting sign).
 - **The page:** its scripts send what the person typed and read no wording. The other messengers (`telegram`, `discord`, `whatsapp`) read ids, taps and formats.
 
+### What the comparison changed
+
+- **Taken from the draft:** `_from_code` was KEEP here. It picks the operation by a list of verbs, like `_by_verb`, so it moves. `mailbox_target` was KEEP here as "never a wrong filter"; a run gave a wrong one, so it moves. New readings: `only_an_address`, `_block_asked`, `left_to_code`, `says_newest`, the days of `event_series`, and the hint of `ask` as a move.
+- **Kept against the draft:** `messaging_cloud.link` was KEEP there, as an address checked by code. The code takes any line that holds the name of the service, before the model and before the address is read, so the line with other words moves; a line that is only a link stays.
+- **Only here:** `_plan_correction`, the veto after the model, `messaging_handover.replied` for words that are no address, `ops.answer`, the reminders forgotten by their words, `board.after_of`, the own part of an e-mail in `providers/`, and what each path does in the shells other than messaging.
+- **Corrected here:** the veto of O5 is in `interpreter.check` alone; `precheck` and `_no_decision` act on a line no model read, so they stay.
+- **Open here, decided now:** the change of project in words (`command_words.project`) and the document a question means (`source_resolve.resolve`) were O1 and O2 of this list and MOVE in the draft; they move. `ask_select.select` was part of O2 here and KEEP there; it stays.
+
 ### The review, and what was not run
 
 A reviewer who started from the code, before reading this list, found five missed readings and six wrong facts, and tried to refute five verdicts: one stood, one stood with its row completed, and three fell in whole or in part (`event_series.reply`, `mail_target_seed`, `messaging_cloud.link`). All of it is corrected above. The reviewer did not check `service.py`, `cli.py`, `mcp.py` and most of `providers/` in depth; there the list rests on one reading.
 
-No model call, no lab run, no real account. The verdicts rest on reading the code and on the calls marked "run".
+No model call, no lab run, no real account. The verdicts rest on reading the code and on the calls marked "run". The comparison with the draft was made after the review, and nobody reviewed it.
