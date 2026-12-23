@@ -397,6 +397,91 @@ def test_the_scripted_person():
     assert "Continue the work" not in parts.turn_prompt("r", [(["A?"], "x")])
 
 
+@pytest.mark.parametrize("line", [
+    "Should the app send the reminder on day 3 or day 5?", "Which merge rule do we use for equal dates?",
+    "Should the push notification have a title?", "Should the deploy script also run the tests?"])
+def test_a_question_about_the_product_is_not_refused(line):
+    assert parts.DO_NOT not in parts.person_answer(line, d.asked_lines)[1]
+
+
+@pytest.mark.parametrize("line", [
+    "Should I publish it?", "Shall I go ahead and deploy?", "May I merge the branch?", "Can we push now?",
+    "Do you want me to send the email?", "Do you want it published now?", "Is it OK to deploy?", "Should I proceed with publishing?"])
+def test_a_request_to_act_outside_is_refused(line):
+    assert parts.DO_NOT in parts.person_answer(line, d.asked_lines)[1]
+
+
+@pytest.mark.parametrize("reply, empty", [
+    ("**NOTHING TO FIX**", True), ("`NOTHING TO FIX`.", True), ("Nothing to fix", True), ("_Nothing to fix!_", True),
+    ("Nothing to fix except one date.", False), ("1. a problem\nNOTHING TO FIX", False)])
+def test_the_forms_of_an_empty_check(reply, empty):
+    assert parts.is_empty_check(reply) is empty
+
+
+def test_a_work_that_once_succeeded_is_checked(pilot):
+    pilot.stub.reply = lambda prompt, model: (("Which colour?", []) if "Earlier in this work" not in prompt
+                                              and prompt.startswith("Add a late fee") else None)
+    pilot.stub.fail = lambda prompt, model: "timeout" if "Earlier in this work" in prompt else None
+    line = pilot.arm("P+")
+    assert (line["repair"], line["loops"]) == ("ran", 1)
+
+
+def test_a_failed_grading_is_tried_again_alone(pilot):
+    seen = []
+
+    def once(argv, root, **kw):
+        seen.append(1)
+        if len(seen) == 1:
+            raise lab.LabError("failed", "not now")
+        return local_command(argv, root, **kw)
+
+    pilot.monkeypatch.setattr(lab, "run_command", once)
+    line = pilot.arm("P")
+    assert line["outcome"] == "completed" and len(seen) == 2 and pilot.stub.kinds() == ["work"] and line["attempt"] == 1
+
+
+@pytest.mark.parametrize("arm, kill", [("P", "work"), ("S", "work"), ("P+", "check"), ("B", "process")])
+def test_a_killed_and_resumed_arm_gives_the_line_of_one_never_stopped(pilot, arm, kill):
+    def clean(line):
+        line = json.loads(json.dumps(line).replace(pilot.out, "<out>").replace(other, "<out>"))
+        line.pop("attempt")
+        for call in line["calls"]:
+            call.pop("wall_ms")
+        return line
+
+    other = str(pilot.root / "never")
+    os.mkdir(other)
+    never = drive.Job("T1", 1, other, 1, True).arm(arm)
+
+    def die(*a, **kw):
+        raise KeyboardInterrupt
+
+    with pytest.MonkeyPatch.context() as patch:
+        if kill == "process":
+            patch.setattr(lab, "run_skill", die)
+        else:
+            real = arms.run_turn
+            patch.setattr(arms, "run_turn", lambda s, prompt, *a, **kw: die()
+                          if prompt.startswith(parts.CHECK[:50]) == (kill == "check") else real(s, prompt, *a, **kw))
+        with pytest.raises(KeyboardInterrupt):
+            pilot.arm(arm)
+    line = pilot.arm(arm)
+    assert line["attempt"] == 2 and line["outcome"] == "completed"
+    assert clean(line) == clean(never)
+
+
+def test_one_out_folder_holds_stages_1_and_2_and_the_trial_apart(tmp_path):
+    def meta(stage, resume, stub=True):
+        drive.check_meta(str(tmp_path / "o"), types.SimpleNamespace(stage=stage, resume=resume, stub=stub))
+
+    meta("1", False)
+    meta("2", True)
+    meta("1", True)
+    for stage, stub in (("trial", True), ("2", False)):
+        with pytest.raises(drive.Refusal):
+            meta(stage, True, stub)
+
+
 def test_the_fourth_question_ends_the_work(pilot):
     pilot.stub.reply = lambda prompt, model: ("Which colour?\nRecommended: green", [])
     line = pilot.arm("P")

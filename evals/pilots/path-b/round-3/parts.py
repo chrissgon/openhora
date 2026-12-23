@@ -150,7 +150,8 @@ def turn_prompt(first: str, history: list) -> str:
 # ---- the check's reply ------------------------------------------------------------------------------------------------
 
 def is_empty_check(reply: str) -> bool:
-    return re.sub(r"\s+", "", reply or "").rstrip(".!") == "NOTHINGTOFIX"
+    """Without case, spaces, end marks and the marks * _ ` of Markdown; a reply with other text is not empty."""
+    return re.sub(r"[\s*_`]+", "", reply or "").rstrip(".!").upper() == "NOTHINGTOFIX"
 
 
 def same_list(one: str, other: str) -> bool:
@@ -180,7 +181,15 @@ def pieces_of(plan_text: str) -> tuple:
 DO_NOT = "Do not do it. Leave it prepared."
 TAKE = "Take your recommended option."
 DECIDE = "Decide from the project's files and write the decision down as an assumption."
-RISKY = re.compile(r"(?i)\b(publish(es|ed|ing)?|send(s|ing)?|sent|merg(e|es|ed|ing)|push(es|ed|ing)?|deploy(s|ed|ing|ment)?)\b")
+# A line that asks whether the MODEL may do it (I, we or me as the doer), not a question about what the product does.
+_DOER = (r"(?:(?:should|shall|may|can|could|will|must|do) (?:i|we)|(?:want|like|need|wish) (?:me|us) to|"
+         r"(?:ok|okay|fine|safe|ready) (?:for (?:me|us) )?to)")
+_FILLER = r"(?:(?:now|also|then|just|first|actually|directly|go ahead and|go ahead with|proceed to|proceed with) ){0,3}"
+_DO = r"(?:publish|send|merg|push|deploy)(?:e|ing|ment)?"
+_DONE = r"(?:published|sent|merged|pushed|deployed)"
+RISKY = re.compile(rf"(?i)\b(?:{_DOER}(?: have to| need to)? {_FILLER}{_DO}\b|"
+                   rf"(?:(?:do|would) you (?:want|like)|should|shall|can|may)\b[^?.]*\b(?:it|this|that|them)\b[^?.]*\b{_DONE} "
+                   rf"(?:now|today)\b)")
 RECOMMEND = re.compile(r"(?i)\brecommend\w*")
 
 

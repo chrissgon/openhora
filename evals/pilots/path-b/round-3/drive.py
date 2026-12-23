@@ -185,6 +185,14 @@ def read_stream(run_dir: str) -> tuple:
     return (list(seen.values()) or None), windows
 
 
+def note_limits(run_dir: str, limits: str, windows: dict = None) -> None:
+    """Appends the last rate-limit reading of a run to <out>/limits.jsonl, when it has one."""
+    windows = windows or read_stream(run_dir)[1]
+    if windows:
+        with open(limits, "a", encoding="utf-8") as f:
+            f.write(json.dumps({"at": time.time(), "windows": windows}) + "\n")
+
+
 def utilization_of(calls: list) -> dict:
     """One value per window from the calls in order, as a share from 0 to 1; None for a window with no event (never 0)."""
     out = {"seven_day": None, "five_hour": None}
@@ -208,10 +216,10 @@ def call_record(call_id: str, part_name: str, model: str, run_dir: str, wrote: b
         timing = read_json(os.path.join(run_dir, "outputs", "timing.json"))
     except (OSError, ValueError):
         timing = {}
-    if windows and limits:
-        with open(limits, "a", encoding="utf-8") as f:
-            f.write(json.dumps({"at": time.time(), "windows": windows}) + "\n")
-    return {"id": call_id, "part": part_name, "model": model, "wrote": wrote, "limit_usd": round(limit_usd, 6), "tokens": tokens, "requests": requests,
+    if limits:
+        note_limits(run_dir, limits, windows)
+    return {"id": call_id, "part": part_name, "model": model, "wrote": wrote, "limit_usd": round(limit_usd, 6),
+            "tokens": tokens, "requests": requests,
             "reported_usd": (lab.reported_usage(run_dir) or {}).get("cost_usd"),
             "wall_ms": _count(timing.get("duration_ms")), "reply_words": len((reply or "").split()),
             "skills_loaded": sorted(x for x in timing.get("skills_loaded") or [] if isinstance(x, str)), "windows": windows}
@@ -325,6 +333,16 @@ def grade(task: dict, files: str, dest: str) -> dict:
     return {c["id"]: (isinstance(got, dict) and got.get(c["id"]) is True) for c in task["key"]["checks"]}
 
 
+def grade_again(task: dict, files: str, dest: str) -> dict:
+    """grade, tried again alone after a failure of the machine, so that the paid work of the part is not repeated for it."""
+    for _attempt in range(parts.INFRA_RETRIES):
+        try:
+            return grade(task, files, dest)
+        except Infra:
+            continue
+    return grade(task, files, dest)
+
+
 # ---- one call, one part -----------------------------------------------------------------------------------------------
 
 class Part:
@@ -342,24 +360,18 @@ class Part:
     # -- money
 
     def left(self) -> float:
-        return parts.GROUP_USD[self.group] - self.before - self.failed_usd() - self.usd
+        """What this attempt may still spend. An attempt that did not finish (interrupted, crashed, failed by the machine)
+        lowers nothing: its money stays in its own failed-<n>/spent.json, apart, for the report."""
+        return parts.GROUP_USD[self.group] - self.before - self.usd
 
     def failed_folders(self) -> list:
         parent, name = os.path.split(self.folder)
         names = os.listdir(parent) if os.path.isdir(parent) else []
         return [os.path.join(parent, n) for n in sorted(names) if n.startswith(name + ".failed-")]
 
-    def failed_usd(self) -> float:
-        total = 0.0
-        for folder in self.failed_folders():
-            try:
-                total += float(read_json(os.path.join(folder, "spent.json"))["usd"])
-            except (OSError, ValueError, KeyError, TypeError):
-                pass
-        return total
-
     def spend(self, amount: float, reserved: float = 0.0) -> None:
-        """spent.json is written before a call (with what it may cost) and after it: a child that dies never undercounts."""
+        """spent.json is written before a call (with what it may cost) and after it: a child that dies is never
+        undercounted in the money kept apart."""
         self.usd += amount
         write_json(os.path.join(self.folder, "spent.json"), {"usd": round(self.usd + reserved, 6)})
 
@@ -389,11 +401,9 @@ class Part:
                 r = arms.run_turn(self.job.skills, prompt, hand, dest, model=self.model, max_cost=left,
                                   timeout=parts.TIMEOUT_S[self.name], retries=0)
         except lab.LabError as error:
-            self.spend(self.cost_of(dest, None))         # what is known was spent: no ceiling, or a retry would have no money
+            self.spend(self.cost_of(dest, None))         # what is known was spent, for the report
+            note_limits(dest, self.job.limits)
             raise lab_infra(error) from None
-        except Exception:
-            self.spend(left)
-            raise
         cause = None
         if r["status"] == "failed":
             failure = r.get("failure") or {}
@@ -403,6 +413,7 @@ class Part:
                 outcome, cause = d.failure_outcome(failure.get("kind"), failure.get("reason"))
                 if outcome == "infrastructure":
                     self.spend(self.cost_of(dest, None))
+                    note_limits(r.get("run_dir") or dest, self.job.limits)       # this call is the one that shows a limit
                     raise Infra(cause)
         self.spend(self.cost_of(dest, left))
         return r, cause, list(r.get("staged") or [])
@@ -437,20 +448,22 @@ class Part:
         return dest
 
     def turns(self, first: str, files: str, label: str) -> dict:
-        """One work: up to MAX_TURNS turns, with the scripted person. {"dir", "ok", "cause", "questions"}. "ok": a turn ended
-        successfully and the last one did not fail."""
+        """One work: up to MAX_TURNS turns, with the scripted person. {"dir", "ok", "ended", "cause", "questions"}. "ok": some
+        turn ended successfully (what a work needs to be checked). "ended": it did, and the last turn did not fail (what makes
+        a piece a successful one: "pieces ended successfully")."""
         prompt, history, answered, questions, current = first, [], 0, 0, files
-        ok, cause = False, None
+        ok, ended, cause = False, False, None
         for turn in range(1, parts.MAX_TURNS + 1):
             name = f"{label}turn-{turn}"
             r, cause, staged = self.call(name, prompt, current)
             if r is None:
-                ok = False
+                ended = False
                 break
             kept = self.keep(r, staged, name)
             self.note(name, r, bool(kept) and hashes(kept) != hashes(current))
             current = kept or current
-            ok = cause is None
+            ended = cause is None
+            ok = ok or ended
             if cause is not None:
                 break
             last = answered >= parts.ANSWERS
@@ -464,7 +477,7 @@ class Part:
             questions += 1
             history.append((asked, answer))
             prompt = parts.turn_prompt(first, history)
-        return {"dir": current, "ok": ok, "cause": cause, "questions": questions}
+        return {"dir": current, "ok": ok, "ended": ok and ended, "cause": cause, "questions": questions}
 
     def run(self) -> dict:
         """Run the part and return its record."""
@@ -495,8 +508,8 @@ class Part:
             record.update(dir=out_dir, cause=cause)
         if self.name in ("work", "pieces", "process", "repair"):
             graded = record.get("dir") or state["dir"]
-            record.update(dir=graded, checks=grade(self.job.task, graded, os.path.join(self.folder, "grade")))
-        record.update(usd=round(self.usd + self.failed_usd(), 6), group=self.group, calls=self.calls,
+            record.update(dir=graded, checks=grade_again(self.job.task, graded, os.path.join(self.folder, "grade")))
+        record.update(usd=round(self.usd, 6), group=self.group, calls=self.calls,
                       attempt=len(self.failed_folders()) + 1)
         return record
 
@@ -519,7 +532,7 @@ class Part:
         for number, title in found or []:
             out = self.turns(parts.piece_prompt(request, self.state["notes"], number, title), current, f"piece-{number}-")
             current = out["dir"]
-            done += 1 if out["ok"] else 0
+            done += 1 if out["ended"] else 0
             questions += out["questions"]
             cause = cause or out["cause"]
         total = len(found or [])
@@ -578,7 +591,7 @@ class Process(d.ArmRun):
         self.part = part
         job = part.job
         super().__init__("B", job.task["id"], job.run, len(part.failed_folders()) + 1, job.out, job.stub,
-                         spent_before=part.before + part.failed_usd())
+                         spent_before=part.before)
         self.base = os.path.join(part.folder, "b")
         self.project = os.path.join(self.base, "project")
         self.tally = d.Tally()
@@ -905,8 +918,7 @@ class Job:
                     if not state["work_ok"]:
                         state["repair"] = "not-completed"
                         break
-                    part = Part(self, chain + [spec], state)
-                    if not os.path.isfile(os.path.join(part.folder, "done.json")) and part.left() < parts.MIN_CALL_USD:
+                    if Part(self, chain + [spec], state).left() < parts.MIN_CALL_USD:
                         state["ended"] = "cap"       # the 2 USD the rounds share are used up: nothing new starts
                         break
                 chain.append(spec)
@@ -932,13 +944,15 @@ class Job:
         else:
             outcome, cause = "incomplete", state["cause"] or "hidden-checks-failed"
         chain = parts.ARMS[arm]
+        first, steps = parts.part(chain[0])[0], state["steps"]
+        if steps is None and first in ("process", "plan"):
+            steps = no_steps(first)
         has_check = any(s.startswith("check:") for s in chain)
         strong = chain[0] != "work:s" and any(parts.part(s)[1] == parts.STRONG and s.split(":")[0] in ("brief", "plan", "check")
                                              for s in chain)
         return {"stage": self.stage, "arm": arm, "task": self.task["id"], "run": self.run, "attempt": state["attempt"],
                 "outcome": outcome, "cause": cause, "checks": final, "critical": {"passed": passed, "total": len(critical)},
-                "steps": state["steps"] if state["steps"] is not None or chain[0].split(":")[0] not in ("process", "plan")
-                else no_steps(chain[0].split(":")[0]), "ended": state["ended"], "questions": state["questions"], "releases": state["releases"],
+                "steps": steps, "ended": state["ended"], "questions": state["questions"], "releases": state["releases"],
                 "repair": state["repair"] if has_check else None, "loops": state["loops"],
                 "graded_dir": state["dir"], "rounds": state["rounds"],
                 "copied_share": parts.copied_share(added_lines(state["base"], state["dir"]), state["strong"]) if strong else None,
@@ -1262,6 +1276,8 @@ def parse_runs(text) -> tuple:
 
 
 def check_meta(out: str, args) -> None:
+    """One out folder holds stages 1 and 2 (their tasks differ, so no line and no run folder collides, and stage 2 reads the
+    lines of stage 1). The trial is kept apart, since it uses a task of stage 1; --stub never changes."""
     path = os.path.join(out, META)
     meta = {"stage": str(args.stage), "stub": bool(args.stub)}
     if args.resume:
@@ -1269,7 +1285,8 @@ def check_meta(out: str, args) -> None:
             old = read_json(path)
         except (OSError, ValueError):
             raise Refusal("--resume: the out folder has no drive.json") from None
-        if {k: old.get(k) for k in meta} != meta:
+        same_kind = (old.get("stage") == parts.TRIAL) == (meta["stage"] == parts.TRIAL)
+        if not same_kind or old.get("stub") != meta["stub"]:
             raise Refusal(f"--resume: the out folder was made with stage {old.get('stage')}, stub {old.get('stub')}")
     else:
         os.makedirs(out, exist_ok=True)

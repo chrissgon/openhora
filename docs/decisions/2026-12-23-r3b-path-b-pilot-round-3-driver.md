@@ -21,7 +21,10 @@ only; rounds 1 and 2, `runtime/`, `skills/` and `evals/*.py` are unchanged.
 - A hidden check that exits non-zero fails every check.
 - After the fourth answer a review that still asks is released; an open question stays open.
 - A request to publish, send, merge, push or deploy is refused in every answer, the fourth included.
-- A call that failed on infrastructure is charged what it left a count of, not its whole cap, so that the repeat has money.
+- An attempt that did not finish (interrupted, crashed or failed by the machine) lowers no later limit: each attempt gets the
+  full one, and its money stays apart in its `failed-<n>/spent.json`. A charge would turn a stop into a false loss.
+- A work is checked when any of its turns ended successfully; a piece is successful when its last turn did not fail.
+- One out folder holds stages 1 and 2; the trial has its own.
 - A step of B has `wrote: null`: the runtime does not say which files a step changed.
 - `--tasks-dir` (only with `--stub`) lets the pipeline run before the practice tasks exist.
 
