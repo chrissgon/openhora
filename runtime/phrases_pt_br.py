@@ -10,6 +10,11 @@ compare them. It is a module of its own so that the one file in the repository t
 file is English (`english-only`) stays on phrases.py and on everything else. The maintainer reviews this column in the pull request that changes it. The words are
 "plataforma", never "bancada"; a command inside a sentence (`/approve 12`, `/pending`) and the angle-bracket argument after it are the same as in English.
 
+The rules of a sentence are in contracts/runtime.md, "How a sentence for a person is written". The one word for each thing, in this column: "a plataforma"
+(never "este computador", "terminal" or "ambiente"), "a página da plataforma", "nas configurações do projeto", "o agente de planejamento", "a última leitura",
+"código de conferência", "senha ou chave" (never "credencial"), "a conexão da conta", "quem cuida da plataforma" (who does a technical step), "pedido de
+aprovação" (an approval card; never "card" or "cartão", and never "pedido" alone, which is what the person asked for), "post", "internet".
+
 Standard library only. Runs on Python 3.9.
 """
 from __future__ import annotations
