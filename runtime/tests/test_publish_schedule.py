@@ -883,16 +883,23 @@ def test_a_cancel_whose_removal_is_not_confirmed_is_not_reported_cancelled(world
     ({"status": "failed"}, "may be out"), ({"status": "cancelled", "interrupted": True}, "may be out"),
     ({"status": "cancelled", "interrupted": True, "unloaded": False}, "may be out"),
     ({"status": "missed"}, "ended without publishing (missed)"), ({"status": "refused", "unloaded": False}, "ended without publishing (refused)"),
-    ({"status": "zz-sentinel"}, "ended without publishing"), ({"status": "cancelled", "unloaded": False}, "recorded as cancelled and will not run")])
+    ({"status": "cancelled", "unloaded": False}, "recorded as cancelled and will not run")])
 def test_only_a_job_that_was_cancelled_before_it_ran_is_reported_cancelled(world, answer, says):
     out, _ = withdraw_from({"would_cancel": {"status": "scheduled"}}, answer)
     assert out["state"] == "not_cancelled" and says in out["reason"] and "zz-sentinel" not in out["reason"], out
 
 
-@pytest.mark.parametrize("answer", [{"status": "cancelled", "finished_at": "2027-10-13T00:00:00Z"}, {"cancelled": "a stand-in's answer"}],
-                         ids=["cancelled", "no status"])
-def test_a_job_that_was_cancelled_is_reported_cancelled(world, answer):
+@pytest.mark.parametrize("answer", [
+    {}, {"cancelled": f"publish-{KEY}"}, {"status": None}, {"status": True}, {"status": ["cancelled"]}, {"status": "Cancelled"}, {"status": "zz-sentinel"},
+    {"status": "scheduled"}, {"status": "running"}, None, [], ["cancelled"], "cancelled", 0], ids=repr)
+def test_an_answer_that_does_not_clearly_say_cancelled_is_not_reported_cancelled(world, answer):
     out, _ = withdraw_from({"would_cancel": {"status": "scheduled"}}, answer)
+    assert out["state"] == "not_cancelled" and "did not say what happened to the job" in out["reason"] and "look for the post" in out["reason"], out
+    assert "zz-sentinel" not in out["reason"]
+
+
+def test_a_job_that_was_cancelled_is_reported_cancelled(world):
+    out, _ = withdraw_from({"would_cancel": {"status": "scheduled"}}, {"status": "cancelled", "finished_at": "2027-10-13T00:00:00Z"})
     assert out["state"] == "cancelled"
 
 

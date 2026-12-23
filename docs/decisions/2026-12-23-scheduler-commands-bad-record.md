@@ -8,7 +8,7 @@
 
 **Folders, locks and files.** A command follows no link: a job folder or a `run.lock` that cannot be used, or a record that cannot be written, ends in one sentence that says whether the job was stopped and what to do. Every private file is written through a new temporary file, so no link is written through and no pipe holds a writer, in the runner too.
 
-**Callers.** The publish path refuses when any job is `unreadable`, since its command, and so its key and ledger, cannot be read; before, the failed `list` refused. The withdrawal goes on beside an unrelated unreadable job. It does not cancel an unreadable one, and it answers `cancelled` only for a job that was cancelled before it ran and was really unloaded: a job that had ended, was interrupted, an unreadable job that may be this one, a record that turned unusable and an unconfirmed unload are each `not_cancelled`, with the reason.
+**Callers.** The publish path refuses when any job is `unreadable`, since its command, and so its key and ledger, cannot be read; before, the failed `list` refused. The withdrawal goes on beside an unrelated unreadable job. It does not cancel an unreadable one, and it answers `cancelled` only for a job that was cancelled before it ran and was really unloaded: a job that had ended, was interrupted, an unreadable job that may be this one, a record that turned unusable, an unconfirmed unload and an answer without a clear status are each `not_cancelled`, with the reason.
 
 A `cancel` answer with no `status` key is taken as `cancelled`, as before, since both providers always print one.
 

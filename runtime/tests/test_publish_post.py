@@ -837,7 +837,7 @@ if argv[:1] == ["cancel"]:
         sys.exit(1)
     if "--confirmed" in argv:
         json.dump([j for j in jobs if j.get("id") != cid], open(path, "w"))
-    print(json.dumps({"cancelled": cid}))
+    print(json.dumps({"id": cid, "status": "cancelled"} if "--confirmed" in argv else {"would_cancel": {"id": cid, "status": "scheduled"}}))
     sys.exit(0)
 print(json.dumps({"jobs": jobs}))
 '''

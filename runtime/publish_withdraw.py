@@ -78,19 +78,21 @@ JOB_ID = re.compile(r"[a-z0-9][a-z0-9.-]{0,62}")      # the scheduler's rule for
 UNREAD = "the scheduler cannot read the saved data of this job, so it is not known whether this approval set it"
 
 
-def not_cancelled_because(answer: dict):
-    """Why the scheduler's answer to `cancel --confirmed` does not say the post was stopped before it could go out, or None. An answer with no status
-    at all is taken as cancelled: both providers always print one."""
-    status = answer.get("status", "cancelled")
+def not_cancelled_because(answer):
+    """Why the scheduler's answer to `cancel --confirmed` does not say the post was stopped before it could go out, or None. Only a clear status
+    `cancelled` says it: an answer that is no object, has no status or has one that says nothing of how the job ended is never taken as cancelled."""
+    answer = answer if isinstance(answer, dict) else {}
+    status = answer.get("status")
     if answer.get("record_problem"):
         return "the job was stopped, but its saved data could not be used, so it is not known whether it ran: look for the post"
     if status == "done":
         return "the job already ran, so the post is out: look for it"
     if status == "failed" or answer.get("interrupted"):
         return "the job was stopped while it ran or had failed, so the post may be out: look for it"
+    if status in ("refused", "missed"):
+        return f"the job had already ended without publishing ({status})"
     if status != "cancelled":
-        named = f" ({status})" if status in ("scheduled", "running", "refused", "missed") else ""
-        return f"the job had already ended without publishing{named}"
+        return "the scheduler did not say what happened to the job, so it is not known whether it ran: look for the post"
     if answer.get("unloaded") is False:
         return "the job is recorded as cancelled and will not run, but its removal could not be confirmed: run the scheduler's cancel again"
     return None
@@ -122,7 +124,7 @@ def withdraw_job(call, key: str, digest: str) -> dict:
         if isinstance(would, dict) and would.get("status") == "unreadable":
             return not_cancelled(UNREAD)
         answer = call.scheduler("cancel", plan + ["--confirmed"])
-        why = not_cancelled_because(answer if isinstance(answer, dict) else {})
+        why = not_cancelled_because(answer)
         if why:
             return not_cancelled(why)
     except effects.EffectError as e:

@@ -32,7 +32,6 @@ Work on the workbench itself that is not writing a skill: tooling, checks, rules
 - LAYOUT-CHECK: Every project keeps the same kind of file in the same place (#981, `backlog: tooling`)
 - Lab: a run stopped at the token budget has no score; the DeepSeek baseline of core-orchestrator case 16 cannot enter (#1109, `backlog: tooling`)
 - EVAL-COMPLETE-REFUSED-RECORD: A completed test whose evidence is refused leaves a record (#1316, `backlog: tooling`)
-- SCHEDULER-COMMANDS-BAD-RECORD: The scheduler's commands say which job record they cannot read (#1317, `backlog: tooling`)
 
 ## Agent runtime
 
