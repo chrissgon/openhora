@@ -530,8 +530,35 @@ def _compose(ctx: dict, rid: str, task_id, slots: list, per_source: dict, droppe
         media_stock.write_doc(data_dir, rid, media_stock.SET, doc)
     except media_stock.StockError as e:
         raise _stock_error(e) from None
-    return {"confirmed": True, "found": total, "sheet": sheet, "dropped": dropped, "message": phrases.text("VID_STOCK_FOUND", cfg, found=total, slots=len(slots)),
-            "slots": [dict(s, candidates=[_shown(c) | {"col": n + 1} for n, c in enumerate(merged[s["slot"]])]) for s in slots]}
+    return _found_answer(ctx, doc, sheet)
+
+
+def _found_answer(ctx: dict, doc: dict, sheet) -> dict:
+    """The answer of a search, from the set as it is stored: what `find` and the web search answer, and `video-media-set` reads back."""
+    total = sum(len(s["candidates"]) for s in doc["slots"])
+    return {"confirmed": True, "found": total, "sheet": sheet, "dropped": doc["dropped"], "message": phrases.text("VID_STOCK_FOUND", ctx["cfg"], found=total, slots=len(doc["slots"])),
+            "slots": [dict(s, candidates=[_shown(c) | {"col": n + 1} for n, c in enumerate(s["candidates"])]) for s in doc["slots"]]}
+
+
+def _fetched_answer(ctx: dict, rid: str, doc: dict) -> dict:
+    """The answer of a fetch of the picks, from the set as it is stored in phase `fetched`: what `fetch-picks` answers, and `video-media-set` reads back."""
+    cfg, assets = ctx["cfg"], doc["assets"]
+    picked = {a["slot"] for a in assets}
+    without = [s["slot"] for s in doc["slots"] if s["slot"] not in picked]
+    message = "Check the pictures, then approve the media set."
+    if any(a["kind"] == "clip" for a in assets):
+        message += " " + phrases.text("VID_STOCK_CLIP_TRIM", cfg, max=int(media_stock.CLIP_SECONDS_MAX))
+    if without:
+        message += " " + phrases.text("VID_STOCK_NO_PICTURE", cfg, slots=", ".join(without))
+    return {"confirmed": True, "assets": [{k: a[k] for k in ("slot", "source", "kind", "licence", "width", "height", "seconds")}
+                       | {"pick": f"{a['source']}:{a['item']}", "file": None if a["kind"] == "clip" else media_stock.asset_name(a)}
+                       for a in assets],
+            "sheet": media_stock.SHEET if _has(cfg["data_dir"], rid, media_stock.SHEET) else None, "provided": _provided(assets, cfg), "without_picture": without,
+            "message": message, "scan": _scan_report(ctx, rid, assets)}
+
+
+def _has(data_dir: str, rid: str, name: str) -> bool:
+    return os.path.isfile(os.path.join(media_stock.folder_of(data_dir, rid), name))
 
 
 # --- a confirm is bound to what was shown (API-B7) -----------------------------------------------------------------------------------------------
@@ -841,15 +868,27 @@ def video_media_fetch_picks(project: str, task_id, hash=None, channel=None) -> d
     except media_stock.StockError as e:
         raise _stock_error(e) from None
     _scan_set(ctx, data_dir, rid, assets)      # P9-a: text and QR codes, in a container of its own; it fails alone and refuses nothing
-    message = "Check the pictures, then approve the media set."
-    if any(a["kind"] == "clip" for a in assets):
-        message += " " + phrases.text("VID_STOCK_CLIP_TRIM", cfg, max=int(media_stock.CLIP_SECONDS_MAX))
-    if without:
-        message += " " + phrases.text("VID_STOCK_NO_PICTURE", cfg, slots=", ".join(without))
-    return {"confirmed": True, "assets": [{k: a[k] for k in ("slot", "source", "kind", "licence", "width", "height", "seconds")}
-                       | {"pick": f"{a['source']}:{a['item']}", "file": None if a["kind"] == "clip" else media_stock.asset_name(a)}
-                       for a in assets],
-            "sheet": media_stock.SHEET, "provided": _provided(assets, cfg), "without_picture": without, "message": message, "scan": _scan_report(ctx, rid, assets)}
+    return _fetched_answer(ctx, rid, found)
+
+
+def video_media_set(project: str, task_id, channel=None) -> dict:
+    """What was found and fetched for this video, read back from the stored set: {"task", "phase": "none", "found" or "fetched", "found": the answer of the search (in phase
+    `fetched` too, with `sheet` null: the preview sheet is deleted by the fetch) or None, "fetched": the answer of `fetch-picks` or None}. `skipped` of a web search is not stored.
+    No set, or the set of another task, is "none". A read: no lock, no write, no network, and no caption review is asked."""
+    _channel("video-media-set", channel)
+    ctx = core.context(project)
+    _, rid, _ = _task(ctx, task_id)
+    data_dir = ctx["cfg"]["data_dir"]
+    try:
+        doc = media_stock.read_doc(data_dir, rid, media_stock.SET)
+    except media_stock.StockError as e:
+        raise _stock_error(e) from None
+    if doc is None or doc.get("task") != task_id or not isinstance(doc.get("slots"), list):
+        return {"task": task_id, "phase": "none", "found": None, "fetched": None}
+    fetched = doc.get("phase") == "fetched"
+    sheet = SHEET_NAME if not fetched and _has(data_dir, rid, SHEET_NAME) else None
+    return {"task": task_id, "phase": "fetched" if fetched else "found", "found": _found_answer(ctx, doc, sheet),
+            "fetched": _fetched_answer(ctx, rid, doc) if fetched else None}
 
 
 def _host_lists(cfg: dict) -> list:

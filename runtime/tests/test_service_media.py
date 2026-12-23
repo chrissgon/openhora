@@ -365,11 +365,11 @@ def test_p9_a3_the_explanation_of_the_text_found_is_refused_on_the_lan_socket_an
 
 def test_the_constants_of_the_media_routes():
     assert service.MEDIA_UPLOAD_BYTES == media.MEDIA_MAX_BYTES
-    assert operations.LAN_REFUSED_OPS == ("media-in", "video-download", "video-still", "video-look-stills", "video-look-still-file", "video-watch", "video-media-find", "video-media-fetch-picks", "video-media-approve", "video-credits", "video-render-scan", "video-media-websearch", "video-media-approve-asset", "video-media-scan-explain", "video-direct", "audio-import", "audio-remove", "video-audio-approve", "video-draft-approve", "audio-find", "audio-fetch", "audio-keep", "audio-role", "audio-starter", "audio-listen-file")
+    assert operations.LAN_REFUSED_OPS == ("media-in", "video-download", "video-still", "video-look-stills", "video-look-still-file", "video-watch", "video-media-find", "video-media-fetch-picks", "video-media-set", "video-media-approve", "video-credits", "video-render-scan", "video-media-websearch", "video-media-approve-asset", "video-media-scan-explain", "video-direct", "audio-import", "audio-remove", "video-audio-approve", "video-draft-approve", "audio-find", "audio-fetch", "audio-keep", "audio-role", "audio-starter", "audio-listen-file")
     group = operations.GROUPS["media"]
-    assert len(group["operations"]) == 36 and group["kind"] is None
+    assert len(group["operations"]) == 37 and group["kind"] is None
     assert {op for _, _, op in MEDIA_ROUTES} | {"video-catalogue", "video-checklist", "video-look-stills", "video-look-still-file", "video-storyboard", "video-storyboard-file", "media-remove", "video-watch",
-                                                "video-media-find", "video-media-fetch-picks", "video-media-sheet-file", "video-media-approve", "video-credits", "video-render-scan",
+                                                "video-media-find", "video-media-fetch-picks", "video-media-set", "video-media-sheet-file", "video-media-approve", "video-credits", "video-render-scan",
                                                 "video-media-websearch", "video-media-approve-asset", "video-media-scan-explain", "video-direct", "audio-list", "audio-remove", "video-audio-approve", "video-draft-approve", "audio-find", "audio-fetch", "audio-keep", "audio-role", "audio-starter", "audio-listen-file"} == set(group["operations"])
     for channel, listed in operations.GRANTS.items():
         assert "media" not in listed, channel

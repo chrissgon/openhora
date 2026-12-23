@@ -29,6 +29,7 @@ Usage:
   python3 runtime/cli.py video-storyboard --project <dir> --post docs/marketing/content/<name>.md
   python3 runtime/cli.py video-media-find --project <dir> --task <id> [--confirm --hash <sha256>]
   python3 runtime/cli.py video-media-fetch-picks --project <dir> --task <id> [--hash <sha256>]
+  python3 runtime/cli.py video-media-set --project <dir> --task <id>
   python3 runtime/cli.py video-media-approve --project <dir> --task <id> [--hash <sha256>]
   python3 runtime/cli.py video-credits --project <dir> --task <id>
   python3 runtime/cli.py video-render-scan --project <dir> --task <id>
@@ -255,6 +256,8 @@ video-media-find searches the licensed picture libraries the project uses (media
 video-media-fetch-picks (--task <id>) without --hash downloads nothing and prints how many files, how large and from where; with --hash <the sha256 it printed> it fetches the full file of each pick, has the renderer's container normalise it to a PNG, and deletes the previews and the other
           files; every slot with candidates needs a pick or another
           choice first.
+video-media-set prints what was found and fetched for a new video (--task <id>), read back from the stored set: the candidates of the last search and the fetched pictures. It
+          searches and downloads nothing.
 video-media-approve prints the media set of a new video (--task <id>): each picture, its source and licence, its sha256, the credit lines the licences ask for (put them in
           the caption) and the files that need an approval of their own; with --hash <the set's sha256> it approves exactly that set. A pick changed afterwards voids it, and
           the video cannot continue while a pick is not approved.

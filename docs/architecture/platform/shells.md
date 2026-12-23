@@ -405,6 +405,7 @@ The words a held ready task carries, from `REASONS` of `runtime/dispatcher.py`:
 | `reference-export` | `--reference` `--export-kind` | `reference_export` |
 | `video-media-find` | `--task` `[--confirm]` `[--hash]` | `video_media_find` |
 | `video-media-fetch-picks` | `--task` `[--hash]` | `video_media_fetch_picks` |
+| `video-media-set` | `--task` | `video_media_set` |
 | `video-media-approve` | `--task` `[--hash]` | `video_media_approve` |
 | `video-credits` | `--task` | `video_credits` |
 | `video-render-scan` | `--task` | `video_render_scan` |
@@ -589,6 +590,7 @@ The routes of the local service, from `ROUTES` of `runtime/service.py`:
 | GET | `/projects/{p}/video-storyboard/{key}/{name}` | `video-storyboard-file` | `key` from `{key}`, `file` from `{name}` | none | - | answers bytes |
 | POST | `/projects/{p}/videos/{id}/media/find` | `video-media-find` | `task_id` from `{id}` | `confirm`, `hash` | - | - |
 | POST | `/projects/{p}/videos/{id}/media/fetch-picks` | `video-media-fetch-picks` | `task_id` from `{id}` | `hash` | - | - |
+| GET | `/projects/{p}/videos/{id}/media` | `video-media-set` | `task_id` from `{id}` | none | - | - |
 | GET | `/projects/{p}/videos/{id}/media/file/{name}` | `video-media-sheet-file` | `task_id` from `{id}`, `file` from `{name}` | none | - | answers bytes |
 | POST | `/projects/{p}/videos/{id}/media/approve` | `video-media-approve` | `task_id` from `{id}` | `hash` | - | - |
 | GET | `/projects/{p}/videos/{id}/media/credits` | `video-credits` | `task_id` from `{id}` | none | - | - |

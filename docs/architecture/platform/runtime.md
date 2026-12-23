@@ -875,6 +875,7 @@ The limit's text and the stage that built it come from the contract's table; the
 | `reference-export` | `--reference` `--export-kind` | `reference_export` |
 | `video-media-find` | `--task` `[--confirm]` `[--hash]` | `video_media_find` |
 | `video-media-fetch-picks` | `--task` `[--hash]` | `video_media_fetch_picks` |
+| `video-media-set` | `--task` | `video_media_set` |
 | `video-media-approve` | `--task` `[--hash]` | `video_media_approve` |
 | `video-credits` | `--task` | `video_credits` |
 | `video-render-scan` | `--task` | `video_render_scan` |
@@ -1064,6 +1065,7 @@ The verbs that call a model: `route` (without `--flow`), `run-next`, `contained-
 | `reference_export` | `reference-export` | terminal | no | copy the numbers of a reference into the project (--reference <id> --export-kind own\|reference): never its title, text or link; written to .workbench-local/video/facts/<id>.json, and removed with the reference |
 | `video_media_find` | `video-media-find` | terminal, page | no | find licensed pictures for the slots of a new video that waits at the caption review (--task <id>): without --confirm it sends nothing and says which words go to which sources; with --confirm --hash <the sha256 it printed> the sources are searched and the previews drawn on a sheet |
 | `video_media_fetch_picks` | `video-media-fetch-picks` | terminal, page | no | fetch the full file of each picture picked for a new video (--task <id>) and have the renderer normalise it: without --hash it downloads nothing and says how many files, how large and from where; with --hash <the sha256 it printed> it does it; every slot with candidates needs a pick or another choice first |
+| `video_media_set` | `video-media-set` | terminal, page | no | what was found and fetched for a new video (--task <id>), read back from the stored set: the candidates of the last search and the fetched pictures; it searches and downloads nothing |
 | `video_media_sheet_file` | `video-media-sheet-file` | page | no | one PNG of a new video's media set that the renderer made (a sheet or a picture), for the page; never a raw preview or download |
 | `video_media_approve` | `video-media-approve` | terminal, page | no | approve the media set of a new video (--task <id>): without --hash it prints the set, its sha256, the credits it asks for and the files that need their own approval; with --hash <sha256> of that set it approves exactly that set |
 | `video_credits` | `video-credits` | terminal, page | no | the credits record of a new video's approved media set (--task <id>): where each picture came from and the credit its licence asks for; kept a year |

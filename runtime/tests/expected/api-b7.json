@@ -5,6 +5,12 @@
       "cost_note",
       "previewed",
       "sends_digest"
+    ],
+    "mcp.CHANNEL_ARG": [
+      "video-media-set"
+    ],
+    "interpreter_coverage.INTERNAL": [
+      "video-media-set"
     ]
   }
 }

@@ -422,6 +422,7 @@ ROUTES = (
     # V9b-3a: the licensed pictures of a video. The search, the fetch and the approval are loopback only (operations.LAN_REFUSED_OPS, limit L75); the PNGs the container made may cross.
     _route("POST", "/projects/{p}/videos/{id}/media/find", "video-media-find", bind={"task_id": "id"}, take=("confirm", "hash")),
     _route("POST", "/projects/{p}/videos/{id}/media/fetch-picks", "video-media-fetch-picks", bind={"task_id": "id"}, take=("hash",)),
+    _route("GET", "/projects/{p}/videos/{id}/media", "video-media-set", bind={"task_id": "id"}, take=()),
     _route("GET", "/projects/{p}/videos/{id}/media/file/{name}", "video-media-sheet-file", bind={"task_id": "id", "file": "name"}, take=(), raw=True),
     _route("POST", "/projects/{p}/videos/{id}/media/approve", "video-media-approve", bind={"task_id": "id"}, take=("hash",)),
     _route("GET", "/projects/{p}/videos/{id}/media/credits", "video-credits", bind={"task_id": "id"}, take=()),
