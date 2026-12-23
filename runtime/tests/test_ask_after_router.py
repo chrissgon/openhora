@@ -32,6 +32,7 @@ phrases = st.load("phrases")
 QUESTION = "what is the deadline of the contract"
 WAYS = ["terminal", "chat", "page", "queued-line", "queued-request"]
 ONCE = ["core-orchestrator 1", f"{ANSWER} 1"]
+WIRING = pytest.mark.xfail(strict=True, reason="LINE-ONCE-2: the wiring")      # goes with the wiring of runtime/ops_say.py and runtime/messaging_bridge.py; none is left at the end
 
 
 @pytest.fixture
@@ -191,6 +192,64 @@ def test_any_other_operation_the_router_names_runs_with_the_router_free(asking, 
     monkeypatch.setattr(ops_natural, "run_routed", lambda *a, **k: seen.append((free(asking), k["held"])) or real(*a, **k))
     go(asking, "terminal")
     assert seen == [(True, False)]
+
+
+@WIRING
+@pytest.mark.parametrize("how", ["terminal", "queued-line", "queued-request"])
+@pytest.mark.parametrize("name", sorted(set(ops_natural.HELD_OPS) - {"ask"}))
+def test_the_other_operations_that_run_a_model_keep_the_router_their_line_took(asking, monkeypatch, name, how):
+    """LINE-ONCE-2: `file-ask`, `mail-ask` and `research` take the same lock as `ask`, so another shell could take it in between. Their own tests hold what each does with `held`."""
+    router_says(asking, OPERATION.format(name=name))
+    prepare(asking, how)
+    seen = []
+    monkeypatch.setattr(ops_natural, "run_routed", lambda *a, **k: seen.append((free(asking), k["held"])) or "done")
+    go(asking, how)
+    assert seen == [(False, True)] and free(asking) and queue(asking) == []
+
+
+# --- a process that dies between the answer and the queue (LINE-ONCE-2) -------------------------------------------------------------------------------
+
+
+def dies(run) -> None:
+    """`run` in a child process, which kills itself there; the child never comes back to the test runner."""
+    child = os.fork()
+    if child == 0:
+        try:
+            run()
+        finally:
+            os._exit(9)
+    end, done = time.monotonic() + 60, (0, 0)
+    while done[0] == 0 and time.monotonic() < end:
+        time.sleep(0.02)
+        done = os.waitpid(child, os.WNOHANG)
+    if done[0] == 0:
+        os.kill(child, signal.SIGKILL)
+        os.waitpid(child, 0)
+    assert done[0] == child and os.WIFSIGNALED(done[1]), "it was killed there"
+
+
+@WIRING
+@pytest.mark.parametrize("how", ["queued-line", "queued-request"])
+def test_a_process_killed_right_after_the_answer_was_stored_never_says_that_the_line_was_not_answered(asking, monkeypatch, how):
+    prepare(asking, how)
+    store = ops_core.context(asking["path"])["store"]
+    real = store.message_add
+
+    def add(conn, *a, **k):
+        out = real(conn, *a, **k)
+        if k.get("role") == "assistant":
+            os.kill(os.getpid(), signal.SIGKILL)
+        return out
+
+    def run():
+        store.message_add = add
+        go(asking, how)
+    dies(run)
+    answered = replies(asking)
+    assert len(answered) == 1 and queue(asking) == [], "the answer and the queue are one write"
+    monkeypatch.setattr(ops_say, "queue_stale", lambda: -1.0)
+    ops.route_queued(asking["path"])
+    assert replies(asking) == answered
 
 
 def test_a_phone_is_asked_first_and_the_router_is_free_while_it_waits(asking):
