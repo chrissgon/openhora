@@ -314,7 +314,7 @@ def test_the_english_help_is_laid_out_the_same_way_and_ends_with_the_same_two_se
     world.say("/help")
     pk.assert_said(world.texts()[-1], "HELP", {})
     assert padded(world.texts()[-1]) == []
-    assert "<text>" in world.texts()[-1] and "planning agent" not in world.texts()[-1]
+    assert "your text" in world.texts()[-1] and "<" not in world.texts()[-1] and "planning agent" not in world.texts()[-1]
 
 
 def test_the_page_and_the_terminal_keep_their_padded_list():

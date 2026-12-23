@@ -163,7 +163,7 @@ def test_an_update_with_files_is_an_intent_with_the_caption_and_a_command_is_a_c
     assert set(usage_add) == set(usage_discard) == {"kind", "text"} and usage_add["kind"] == usage_discard["kind"] == "usage"
     told([usage_add["text"]], 1, "USAGE_ADD")
     told([usage_discard["text"]], 1, "USAGE_DISCARD")
-    assert "/add <n>" in inbound.HELP and "/discard <n>" in inbound.HELP
+    assert "/add 3" in inbound.HELP and "/discard 3" in inbound.HELP
 
 
 def test_the_attachments_of_an_update_are_checked_and_an_invalid_one_drops_the_update():
