@@ -34,7 +34,7 @@ exactly the list that was shown, and nobody types a phone number.
   dump(snapshot), parse(text)   the cursor's text, and the snapshot it holds (None when the text is not one)
   baseline(effective, grants, accepted_before)   the snapshot the next acceptance compares with, from the two cursors' texts
   widening(old, new)         [{"place", "channel", "group", "means"}], channels in the order of ORDER, then senders by key
-  widening_sha256(list)      the sha256 of the list written one `<place>:<group>` per line, a newline after each; None for an empty list
+  widening_sha256(list)      the sha256 of the list written one `<place>:<group>` per line (for `interpret-fallback`, `<place>:<group>: <means>`, so that the hash binds the companies shown), a newline after each; None for an empty list
 
 The reference videos (package V7b: `media.references` turned on, its terms in `REFERENCES_TERMS`) are an item of the same record and the same hash as the accounts below (`reference_items`).
 
@@ -83,6 +83,7 @@ ACCOUNTS = "config:accounts"     # the store's cursor that holds the digests of 
 FALLBACKS = "config:fallbacks"   # S41-10: the store's cursor that holds the keyed digests of the fallback routes the person was shown (and accepted) when they last accepted a file
 LEGACY = "config:grants"         # POL-1's cursor: the grants of that file, as a JSON list of "<channel>:<group>" (read when EFFECTIVE is absent)
 FALLBACKS_VERSION = 2       # of the FALLBACKS record. A version 1 record may have been written by an agent's change, which shows no company, so it covers nothing
+ACCOUNTS_VERSION = 2        # of the ACCOUNTS record, for the same reason: an agent's change could record new terms of a source or of a consent word
 # The masks of the record. Versions 2 (no key) and 3 (keyed) wrote each mask as hexadecimal digits (4 bits a digit); S41-10 added the 49th group, which would have been one more digit on each
 # of 100 senders (3,969 bytes of the 4,096 a cursor holds), so versions 4 (no key) and 5 (keyed) write a digit of 6 bits (the record's own `groups` list says which bit is which group, as before).
 # A record of version 2 or 3 is still read as it was written; every acceptance writes version 4 or 5, and code that reads only 2 and 3 finds no record and lists everything once (the safe side).
@@ -425,10 +426,10 @@ def consent_missing(accounts_text, cfg: dict, words, secret: str = "") -> list:
 
 def dump_accounts(cfg: dict, secret: str = "") -> str:
     """The cursor's text: the (keyed) digests of the items, sorted, in one string (two providers of 154 items each fit in a cursor)."""
-    return json.dumps({"v": 1, "items": "".join(sorted(i["digest"] for i in account_items(cfg, secret)))}, separators=(",", ":"))
+    return json.dumps({"v": ACCOUNTS_VERSION, "items": "".join(sorted(i["digest"] for i in account_items(cfg, secret)))}, separators=(",", ":"))
 
 
-def parse_accounts(text, version: int = 1):
+def parse_accounts(text, version: int = ACCOUNTS_VERSION):
     """The set of digests a cursor holds, or None when there is none or the text is not one this module wrote at this `version`."""
     try:
         found = json.loads(text) if text else None
@@ -512,10 +513,12 @@ def fallback_refusal(listed, routes=None):
 
 
 def widening_sha256(listed):
-    """The sha256 of the widening list, one `<place>:<group>` line each with a newline after it; None for an empty list."""
+    """The sha256 of the widening list, one `<place>:<group>` line each with a newline after it; None for an empty list. A line of `interpret-fallback` is
+    `<place>:<group>: <means>`, as the terminal prints it: its group does not say which company, so the hash binds the text that names it, and a hash read
+    before the companies changed is refused."""
     if not listed:
         return None
-    text = "".join(line_of(item["place"], item["group"]) + "\n" for item in listed)
+    text = "".join(line_of(item["place"], item["group"]) + (f": {item['means']}" if item["group"] == FALLBACK_GROUP else "") + "\n" for item in listed)
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 

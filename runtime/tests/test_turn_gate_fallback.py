@@ -779,7 +779,7 @@ def test_widening_the_group_says_that_no_fallback_is_enabled_when_the_newest_ent
     assert len(mine) == 1 and mine[0]["place"] == KEY["owner"]
     assert "No fallback route is in force in this checkout" in mine[0]["means"] and "second model service of another company" in mine[0]["means"]
     assert "cannot be accepted until the maintainer's dated entry names one" in mine[0]["means"]
-    assert policy_widening.widening_sha256([{"place": KEY["owner"], "group": "interpret-fallback"}]) is not None
+    assert policy_widening.widening_sha256(mine) is not None
 
 
 def test_widening_the_group_names_luna_and_its_retention_on_an_entry_that_names_it(world, monkeypatch, tmp_path):
@@ -904,6 +904,33 @@ def test_a_later_entry_that_names_another_company_lists_the_group_again_for_ever
     assert accepted_now(world, FIRST, SECOND) is True
     with_entry(monkeypatch, tmp_path, SECOND, name="only-second.json")      # a subset of what was accepted: nothing to show again
     assert holders(ops.config(world["path"])) == [] and accepted_now(world, SECOND) is True
+
+
+def test_a_hash_read_before_the_company_changed_accepts_nothing(world, monkeypatch, tmp_path):
+    widen_owner(world, monkeypatch, tmp_path, FIRST)
+    read = ops.config(world["path"])
+    with_entry(monkeypatch, tmp_path, SECOND, name="swap.json")      # the entry changes between the reading and the acceptance
+    with pytest.raises(ops_core.OpsError) as refused:
+        ops.accept_config(world["path"], read["sha256"], widen=read["widening_sha256"])
+    assert interpreter_route.find(SECOND)["retention"] in str(refused.value), "the refusal names the company now in force"
+    assert accepted_now(world, FIRST) is False and accepted_now(world, SECOND) is False
+    again = ops.config(world["path"])
+    ops.accept_config(world["path"], again["sha256"], widen=again["widening_sha256"])
+    assert accepted_now(world, SECOND) is True and accepted_now(world, FIRST) is False
+
+
+def test_an_accounts_record_written_before_the_version_lists_its_items_again(world):
+    accept(world["path"], media={"consent": ["transcript"]})
+    ctx = ops_core.context(world["path"])
+    held = json.loads(ctx["store"].cursor_get(ctx["conn"], policy_widening.ACCOUNTS))
+    assert held["v"] == 2 and ops.config(world["path"])["widening"] == [], "the control"
+    ctx["store"].cursor_set(ctx["conn"], policy_widening.ACCOUNTS, json.dumps(dict(held, v=1), separators=(",", ":")))
+    version = policy_widening.CONSENT_TERMS["transcript"][0]
+    assert f"media-consent=transcript@{version}" in [i["group"] for i in ops.config(world["path"])["widening"]]
+    cfg = project_config.load(world["path"])
+    secret = ctx["store"].cursor_get(ctx["conn"], policy_widening.KEY)
+    assert policy_widening.consent_missing(json.dumps(dict(held, v=1)), cfg, ["transcript"], secret) == ["transcript"], "the use asks again too"
+    assert policy_widening.consent_missing(json.dumps(held), cfg, ["transcript"], secret) == []
 
 
 def test_a_company_that_replaces_the_one_accepted_is_a_new_company(world, monkeypatch, tmp_path):
