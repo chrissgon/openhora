@@ -144,5 +144,5 @@ def test_the_terminal_and_the_conversation_keep_their_form_for_an_empty_source(w
 
 
 def test_the_oracle_tells_the_two_sentences_apart():
-    assert is_not_added(phrases.text("NW_ITEMS_ADD_MAIL", EN, where="in the terminal")) and is_not_added(phrases.text("NW_ITEMS_ADD_MAIL_ACCOUNT", PT, service="Outlook", where="no terminal"))      # validate: allow english-only -- the Portuguese words under test
+    assert is_not_added(phrases.text("NW_ITEMS_ADD_MAIL", EN)) and is_not_added(phrases.text("NW_ITEMS_ADD_MAIL_ACCOUNT", PT, service="Outlook"))
     assert not is_not_added(phrases.text("NW_ITEMS_EMPTY_MAIL", PT, name="caixa do Outlook", days=7, state="lido às 07:12")) and not is_not_added(phrases.text("NW_ITEMS_EMPTY_MAIL_ONE", EN, name="Outlook inbox", state="read at 07:12"))      # validate: allow english-only -- the Portuguese words under test
