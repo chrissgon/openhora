@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import base64
 import importlib.util
+import io
+import json
 import sys
 
 import pytest
@@ -29,6 +31,10 @@ email_imap = importlib.util.module_from_spec(spec)
 sys.modules[spec.name] = email_imap
 spec.loader.exec_module(email_imap)
 mail = email_imap.helpers()
+kit_path = st.REPO / "providers" / "messenger" / "tests" / "email_kit.py"
+kit_spec = importlib.util.spec_from_file_location("email_kit_for_the_bridge_test", kit_path)
+email_kit = importlib.util.module_from_spec(kit_spec)
+kit_spec.loader.exec_module(email_kit)
 
 OWN = "assistant@office.example"
 OWNER = "owner@office.example"
@@ -82,7 +88,7 @@ def test_a_pdf_from_the_email_provider_is_fetched_held_and_carded_like_one_from_
     w = mailworld
     handle(w, w.update)
     [call] = w.fetches()
-    assert call["ref"] == REF and call["max_bytes"] == 1048576 and call["out"].split("/")[-2] == "incoming"
+    assert call["ref"] == REF and call["max_bytes"] == 26214400 and call["out"].split("/")[-2] == "incoming"
     assert [(r["status"], r["platform"], r["name"]) for r in w.case.rows()] == [("held", "chirp", "Q3 plan.pdf")]
     [sent] = w.sent()
     assert sent["chat"] == OWNER and sent["message"]["actions"] == []
@@ -110,11 +116,11 @@ def test_a_channel_without_the_group_fetches_nothing_from_an_email_file(mailworl
     assert [x for x in w.log if OWNER in x or REF in x or "Q3" in x] == [], "one log line, no address, no ref"
 
 
-def test_an_email_file_declared_over_one_mebibyte_is_refused_before_any_fetch(mailworld):
+def test_an_email_file_declared_over_25_mib_is_refused_before_any_fetch(mailworld):
     w = mailworld
-    big = {**w.update, "attachments": [{**w.update["attachments"][0], "size": email_imap.MAX_SIZE + 1}]}
+    big = {**w.update, "attachments": [{**w.update["attachments"][0], "size": email_imap.CAPABILITIES["max_attachment_bytes"] + 1}]}
     handle(w, big)
-    told(w.texts(), 1, "ATT_TOO_LARGE", name="Q3 plan.pdf", size="1.0 MiB", cap="1.0 MiB")
+    told(w.texts(), 1, "ATT_TOO_LARGE", name="Q3 plan.pdf", size="25.0 MiB", cap="25.0 MiB")
     assert w.fetches() == [] and w.case.rows() == [] and w.incoming() == []
 
 
@@ -130,4 +136,64 @@ def test_a_sender_the_project_does_not_list_gets_no_fetch(mailworld):
     w = mailworld
     stranger = {**w.update, "sender": "stranger@elsewhere.example", "chat": "stranger@elsewhere.example"}
     handle(w, stranger)
+    assert w.fetches() == [] and w.case.rows() == [] and w.incoming() == []
+
+
+# --- a message over 1 MiB, by the provider's own large path (AT4) --------------------------------------------------------------------------
+
+
+@pytest.fixture
+def large_path(tmp_path, monkeypatch):
+    """The provider's own large path over the fake inbox: (the update as the bridge reads it, the bytes its `fetch` wrote, the inbox)."""
+    for name, value in (("OPENHORA_STATE_DIR", str(tmp_path / "provider-state")), ("OPENHORA_MAIL_TEST_PLAIN", "1"), ("MESSENGER_EMAIL_TIMEOUT", "5")):
+        monkeypatch.setenv(name, value)
+
+    def run(data):
+        with email_kit.FakeInbox("app-password-x") as inbox:
+            uid = inbox.add(message(data))
+            settings = {"address": OWN, "username": None, "imap_host": "127.0.0.1", "imap_port": inbox.port, "imap_security": "plain",
+                        "smtp_host": "127.0.0.1", "smtp_port": 1, "smtp_security": "plain", "authserv_id": ID}
+            out = io.BytesIO()
+            listener = email_imap.Listener(settings, "app-password-x", out=email_imap.Out(out), stdin=io.BytesIO())
+            listener.validity = 1000
+            box = email_imap.Mailbox(email_imap.connect_imap(settings, mail, "app-password-x"))
+            box.examine()
+            listener.handle_uid(box, uid)
+            listener.close_reader()
+            box.logout()
+            [line] = [json.loads(x) for x in out.getvalue().splitlines()]
+            assert f"UID FETCH {uid} (BODY.PEEK[])" not in inbox.commands
+            folder = tmp_path / "fetched"
+            folder.mkdir(mode=0o700)
+            written = None
+            if line["update"]["attachments"][0]["size"] is None:
+                written = listener.fetch_file(1000, uid, 1, str(folder), email_imap.CAPABILITIES["max_attachment_bytes"])
+                assert written["bytes"] == len(data)
+        valid = providers.valid_update(line["update"])
+        assert valid is not None
+        return {**valid, "update_id": 1}, (folder / "content").read_bytes() if written else None
+
+    return run
+
+
+def test_a_10_mb_pdf_read_by_the_large_path_is_held_and_carded_like_a_small_one(mailworld, large_path):
+    w = mailworld
+    data = make_pdf("The Q3 plan: grow the newsletter by a third.") + b"%" + b"0" * (10 * (1 << 20)) + b"\n%%EOF\n"
+    update, fetched = large_path(data)
+    assert fetched == data and update["attachments"][0]["size"] is None
+    w.put(update["attachments"][0]["ref"], fetched)
+    handle(w, update)
+    [call] = w.fetches()
+    assert call["max_bytes"] == 26214400
+    assert [(r["status"], r["name"], r["bytes"]) for r in w.case.rows()] == [("held", "Q3 plan.pdf", len(data))]
+    assert w.sent()[-1]["message"]["text"].endswith("Send /add 1\nSend /discard 1")
+
+
+def test_a_file_over_the_cap_from_the_large_path_is_told_too_large_with_no_fetch(mailworld, large_path, monkeypatch):
+    w = mailworld
+    update, fetched = large_path(b"%PDF-1.4\n" + b"0" * (37 * (1 << 20)))
+    assert fetched is None and update["attachments"][0]["size"] > 26214400
+    handle(w, update)
+    [text] = w.texts()
+    assert pk.which(text)[0] == "ATT_TOO_LARGE" and "Q3 plan.pdf" in text
     assert w.fetches() == [] and w.case.rows() == [] and w.incoming() == []
