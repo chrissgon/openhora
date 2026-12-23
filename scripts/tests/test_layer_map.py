@@ -201,7 +201,7 @@ NOT_RUNTIME_OR_LAB = CORE + ("scripts/", "adapters/")
 PILOT_FILES = tuple(f"evals/pilots/path-b/{n}.py" for n in ("compile", "round-2/compile", "round-3/compile", "drive", "arms",
                                                                "decide", "report", "round-3/parts", "round-3/drive",
                                                                "round-3/fixture_check", "round-3/price", "round-3/decide",
-                                                               "round-3/report"))
+                                                               "round-3/report", "round-3/adjudicate"))
 
 # What a runtime module may reach outside runtime/: the resolver of providers, the store (a provider the runtime
 # owns), the secret resolver (rule R13: a credential is read through it), the scripts the runtime shares with the

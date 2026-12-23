@@ -67,7 +67,8 @@ d.TASKS = TASKS = os.path.join(HERE, "tasks")
 d.ROUND = HERE
 
 RULE_PATH = os.path.join(HERE, "RULE.md")
-FROZEN = ("parts.py", "drive.py", "compile.py", "preset_fixes.json", "decide.py", "report.py", "price.py")
+FROZEN = ("parts.py", "drive.py", "compile.py", "preset_fixes.json", "decide.py", "report.py", "price.py",
+          "adjudicate.py")
 GITIGNORE = "docs/*\n!docs/workbench/\ndocs/workbench/*\n!docs/workbench/flows/\n"
 META = "drive.json"
 GRADE_TIMEOUT_S = 3600
