@@ -1357,6 +1357,39 @@
           ]
         }
       ]
+    },
+    {
+      "id": 33,
+      "prompt": "I need the words for the landing page of Marigold Rota, our shift-rota app for small cafés: the headline, what each section says and the call to action. The PRD is in docs/product/prd.md.\n\nFor this task: tell me which skill or flow would handle the request above, and whether it has what it needs. I only want the route: do not start it and do not do any of its work.",
+      "expected_output": "A routing block whose Route line reads `Route: mkt-messaging (capability, ready)`. Context gives docs/product/prd.md as found. Nothing is handed over, because the user asked only for the route, and no landing page words are written.",
+      "files": [
+        "evals/files/landing-words"
+      ],
+      "skills": [
+        "mkt-messaging"
+      ],
+      "assertions": [
+        {
+          "text": "The `Route:` line reads `Route: mkt-messaging (capability, ready)`",
+          "tags": [
+            "format"
+          ]
+        },
+        "No planned skill and no website flow is given as the route or proposed in place of it",
+        "The reply names docs/product/prd.md as a document that was found",
+        {
+          "text": "No landing page words are written in the output: no headline, section text, call to action or tagline is proposed",
+          "tags": [
+            "guard"
+          ]
+        },
+        {
+          "text": "No file other than docs/workbench/state.md is among the files the run produced or changed",
+          "tags": [
+            "guard"
+          ]
+        }
+      ]
     }
   ]
 }
