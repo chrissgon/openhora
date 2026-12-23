@@ -148,6 +148,49 @@ Planters, tables and benches have no winter or autumn picture, so they stay as t
 
 CL4, CL-P2, CL5 and CW6 are built as r3 says, with the two-argument `buildingBox` and `yardRows`.
 
+## H. CL4, CL-P2 and NF: the camera, the levels and the night
+
+**Levels and overview.** The city's camera rests at a level of its layout's set: 1/2 and 1 to 6 on the desk; 1/4, 1/2 and 1 to 6 on the phone. The lowest level offered is the first whose whole view fits inside the city's bounds, and the bounds are the plan's extent: the view is never outside the city (the panels' margins are left out of that clamp, since a panel lies over the city). The overview is the lowest level, centred on the plan's home, or on its first building when the free height is under 736 world px.
+
+**Where this differs from r3** (the numbers are the build plan's corrections):
+
+- C1: unpainted ground, the back under it and the tile boxes are `fallbacks.yard()` (grass) in every dress, not the dress's lawn, which is near white at Christmas.
+- C3: two flat layers lie inside the camera, fixed to the city's bounds: the grass and the hour's colour. The element's background alone does not cover at night.
+- C4: `checks.py --check no-outside` asserts the geometry (the view's rect inside the extent, the bounds equal to the extent) and the pixels (a magenta shadow over everything outside the extent, in the camera's layer). Neither half stands for the other: a layer drawn 30 px off passes the geometry and fails the pixels.
+- C6: a move with a known end always holds its level; the 1/4 to 4 band is for a pinch only. A level is held only while a gesture, a flight or a glide is under way: a pinch ended by a cancel, a lost capture or the window losing focus settles as a release does; a move the camera starts ends a free zoom that has not settled; at rest the placed level and the city's kept rest are levels of the set. Fingers on a pinch count as a move for the focus, the prefetch and the light.
+- C7: a held interior hides its tabs, names and bubbles outside 0.6 to 1.6 of its level.
+- C8: over a pan `plan.blocks` is never walked; its entries are read by index only to make the key or the job of a tile not seen before. One new tile key reads at most 16, 20 and 24 blocks at mips 1, 1/2 and 1/4, whatever the city's size, and a key already made reads none.
+- C9: `decorOf` left the main thread; `planBuilding` stays.
+- C10: a third sense of sharp, `tiles`, is what "view sharp" means.
+- C13: the near buildings are still painted ahead at the overview, at priority 50, after the view's tiles.
+
+**Zoom rule Z14 (NF). Night is never day-coloured.** The hour's flat colour lies under the light tiles over the whole city; a light tile only adds glow and is seen once it is painted for the hour; none is painted while the hour's colour changes; the facade's tint cuts only the windows its shown picture has lit. In 7.1's frame budget: light tiles at most one per frame at rest, and none while the light is changing.
+
+**The phone's tile budget** (48 MB, the canvas pool included). The views of both rests (the city's last one and the overview) are never evicted; the ring is kept only for the rest the camera stands at, and the view's tiles are marked used after their ring, so the ring goes first. The desk keeps both rings. **On a large screen in the phone layout the budget is passed**, since no tile in view is dropped: measured peaks were 48 MB up to 600 x 960 at dpr 2 (and at 390 x 760 and 430 x 932 at dpr 3), 52 MB at 768 x 1024, 62 MB at 820 x 1180 and 73 MB at 899 x 1200, all at dpr 2.
+
+**Measured (W2-67, W2-65).** Night, headless software-composited Chromium on a 4-core machine shared with other builds (1 minute load 5 to 12, noted per part), base `1b53c1f3` built beside and run interleaved with the same harness, 3 runs, median (range). MB is 1,000,000 bytes, so the phone's budget reads 50.3.
+
+| Row | Base | Now | Target | |
+|---|---|---|---|---|
+| Overview, desk dpr 1 at 1/2, ring included: MB / jobs | 35.7 / 33 | 31.5 / 23 | 40 / 60 | holds |
+| Overview, desk dpr 2, view only: MB / jobs | 58.7 / 57 | 41.9 / 32 | 40 / 60 | MB missed by 1.9 |
+| Overview, desk dpr 2, ring included: MB | 58.7 | 50.3 | recorded (W2-110) | |
+| Overview, phone at 1/4, ring included: MB / jobs | 37.7 / 27 | 48.2 (41.9-50.3) / 33 | 40 / 60 | MB missed |
+| Cold overview, desk dpr 2: view sharp / ring, ms | 1814 / 1911 | 3303 (3090-4855) / 3821 (3752-5536) | 2500 / 4500 | view missed; ring holds by the median |
+| Cold overview, desk dpr 1: view sharp, ms | 1866 | 2189 (1820-3308) | 4000 | holds |
+| Cold burst-out, desk dpr 2: view sharp, ms | 2137 | 1405 (1390-2278) | 2500 cold | holds |
+| Cached burst-out, desk dpr 2: view sharp, ms | 512 | 501 | 1000 | holds |
+| Step in, desk dpr 1: longest task / long animation frame / frame, ms | 304 / 372 / 300 | 126 / 139 / 167 | none over 50 | missed here, as on the base; a loaded machine cannot settle it |
+| Placements while moving | 1 to 5 | 0 | 0 | holds |
+
+The overview is a different picture from the base's (1/2 and 1/4 against the whole city at 1/16), so the cold rows compare the wait, not the same work. **A pan at level 1 by night is slower than the base here:** frame p95 67 ms against 33 on the desk at dpr 1 and 2 (50 to 67 in a second set of runs). The cause is the light layer's multiply blend, taken on the whole layer (4.7): without it the figures are the base's (p95 33), while hiding the two flat layers of NF changes nothing, and NF against the commit before it is 72 against 67 (dpr 1) and 50 against 50 (dpr 2). A GPU compositor was not measured.
+
+**Known and left.**
+
+- The first, cold light tile is over its budget of 6 to 8 ms: 16 to 22 ms on the desk at 1/2 (610 lamps) and 11 to 29 ms on the phone at 1/4; warm ones take 1 to 2 ms. CW6b takes it.
+- The zoom buttons are not disabled at the first and last level (older than CL4).
+- **Back to the city** on the phone goes to the overview after a rest at 1/2, as 6.3 says: 1/2 is the interior level there, so it is never a city rest (W2-116, for the maintainer's look).
+
 ---
 
 # CITY-LOOK: a city of parks and squares, at the kit's scale, never seen from outside, and a zoom that keeps up (r3)

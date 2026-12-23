@@ -33,6 +33,14 @@ Earlier work (the API batches, WP packages, ART-CITY, GUIDE-PICS, TOUR-STEPS, CW
 4. **Doc amendments** in the private docs repository (spec section 14, plus the CITY-WORLD ones): written as local commits for the maintainer to push; never pushed from a session.
 5. **Final pull request** from `feat/interface-live` into `main`, last: regenerate the guide pictures last, list every decision of `DECISIONS.md`, list the open items below, and wait for the maintainer's yes before any merge.
 
+## CL4, CL-P2 and NF (branch `app/CL4`)
+
+- Built: the levels, the overview, the never-outside clamp, the held level, the interiors' rescale and the night rule; what differs from r3 is in "Amendments as built" H, the decisions are W2-104 to W2-116. This replaces item 1 of "What remains" once the branch is merged.
+- `fallbacks.yard()` already existed (CL3), and labels already stood at the building's box (CL3).
+- `checks.py` gained `no-outside` and `night-flash`. `checks.py --check insets`, which item 1's done-when names, does not exist.
+- W2-67 and W2-65: the table is in CL4's merge.
+- Left: the cold light tile (CW6b), the zoom buttons at the ends, and the maintainer's look at W2-116.
+
 ## Merge conditions that must not be forgotten
 
 - **W2-67:** CL2a's interim misses (72 MB, 146 jobs at the 1/16 fit; targets 40 MB and 60 jobs) are accepted on the integration branch only. CL4 re-measures both at its new lowest level (1/2, desk) before anything leaves `feat/interface-live`. Report the table in CL4's merge.
