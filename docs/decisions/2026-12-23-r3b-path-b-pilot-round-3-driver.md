@@ -1,19 +1,19 @@
-# R3-B: the parts, the arms and the driver of round 3 of the path B pilot
+## 2026-12-23: the parts, the arms and the driver of round 3 of the path B pilot (R3-B)
 
-## What
+### What
 
 `evals/pilots/path-b/round-3/`: `parts.py` (fixed texts, arms, scripted person), `drive.py` (jobs, limits, grading, result lines,
 resume, stub), `fixture_check.py` (a task folder). It loads a private copy of round 2's `drive.py` and changes that copy's globals
 only; rounds 1 and 2, `runtime/`, `skills/` and `evals/*.py` are unchanged.
 
-## Why
+### Why
 
 - An arm is a chain of parts, and arms share the runs of their first parts, so a new idea costs one line and only its own runs.
 - Every part is graded by code on what it left, so an arm that stops early is measured, not lost.
 - The token budget of a contained run is raised to 40,000,000 by wrapping `executor.hold` in the child process: the gate
   file's budget would cut the long turns of the free arms and favour arm B.
 
-## Choices the task did not fix (to be confirmed by its author)
+### Choices the task did not fix (to be confirmed by its author)
 
 - No dependent of the compile is accepted in arm B (the round's keys name none).
 - The second ask for a plan says why the first was refused (`parts.PLAN_AGAIN`).
@@ -26,6 +26,6 @@ only; rounds 1 and 2, `runtime/`, `skills/` and `evals/*.py` are unchanged.
 - A step of B has `wrote: null`: the runtime does not say which files a step changed.
 - `--tasks-dir` (only with `--stub`) lets the pipeline run before the practice tasks exist.
 
-## Not proven
+### Not proven
 
 No model ran. A real run needs round 3's `compile.py` (R3-A); until then only `--stub` runs, with round 2's compile.
