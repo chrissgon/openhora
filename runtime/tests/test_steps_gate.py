@@ -271,7 +271,7 @@ FORBIDDEN_IMPORTS = {"subprocess", "socket", "ssl", "http", "urllib", "requests"
 ALLOWED = {
     "step_ingest.py": {"drop", "ops_core", "ops_sources", "sources", "steps"},
     "step_export.py": {"steps", "workcopy"},
-    "step_project_script.py": {"ops_core", "ops_sources", "sources", "steps"},      # P9: a script's result is a version of a source, imported by the sources module; the provider is reached through it
+    "step_project_script.py": {"ops_core", "sources", "steps"},      # P9: a script's result is a version of a source, imported by the sources module; the provider and the evidence folder come through ctx.services
     "step_write_back.py": {"steps", "write_document"},
     "step_output.py": {"output_document", "steps", "table_data", "write_document"},
     "step_send_email.py": {"mail_refs", "phrases", "send_document", "steps"},      # W2: the message a reply answers (pure) and the sentences of the phrase table
@@ -340,6 +340,80 @@ def test_limit_30_the_documents_service_a_step_kind_is_given_can_only_read_and_s
     assert [v for v, _ in seen] == ["read", "stat", "table-read"]
     files = seam.EffectFiles({"data_dir": "/nowhere"})
     assert {name for name in dir(files) if not name.startswith("_")} == {"write", "read"}, "the effect files are written and read, never executed"
+
+
+# What the kind `project-script` may reach in the two modules of its row that lead further: in `sources`, the names it uses to check, stage and import a source; in
+# `ops_core` (read as `core`), the project's context and configuration and their error, not the modules it imports (`project_config` holds the resolver).
+PROJECT_SCRIPT_REACH = {"sources": {"SourcesError", "_make_staging", "_workcopy", "check_id", "collect_outputs", "import_version", "inside",
+                                    "provider_convert", "public_row", "register"},
+                        "core": {"OpsError", "_config_of", "context"}}
+
+
+def reached_names(source, name):
+    """(the attributes a module's text reads of `name`, the lines that use `name` in any other way: an alias, an argument of getattr)."""
+    import ast
+    tree = ast.parse(source)
+    reached = [n for n in ast.walk(tree) if isinstance(n, ast.Attribute) and isinstance(n.value, ast.Name) and n.value.id == name]
+    bases = {id(n.value) for n in reached}
+    return {n.attr for n in reached}, [n.lineno for n in ast.walk(tree) if isinstance(n, ast.Name) and n.id == name and id(n) not in bases]
+
+
+def test_the_project_script_kind_reaches_a_closed_set_of_names_of_the_sources_module_and_of_the_core():
+    import ast
+    text = (st.REPO / "runtime" / "step_project_script.py").read_text(encoding="utf-8")
+    for name, allowed in PROJECT_SCRIPT_REACH.items():
+        assert reached_names(text, name) == (allowed, []), name
+    assert not PROJECT_SCRIPT_REACH["sources"] & {"_lazy", "_provider_env"}, "the provider is reached through ctx.services, never through the sources module"
+    tree = ast.parse(text)
+    assert not [n for n in ast.walk(tree) if isinstance(n, ast.ImportFrom) and n.module in ("sources", "ops_core")], "no `from <module> import`"
+    renamed = {(a.name, a.asname) for n in ast.walk(tree) if isinstance(n, ast.Import) for a in n.names if a.name in ("sources", "ops_core")}
+    assert renamed == {("sources", None), ("ops_core", "core")}, "each is imported once, under the name the sets above are read by"
+    assert reached_names("core.project_config.resolver('x')\ngetattr(core, 'lab')\n", "core") == ({"project_config"}, [2])
+
+
+def names_a_script_service(source):
+    """The names of the two services of the script provider that a step module's text holds as a string."""
+    import ast
+    return {n.value for n in ast.walk(ast.parse(source)) if isinstance(n, ast.Constant) and n.value in ("script_call", "deps")}
+
+
+def test_no_step_module_but_the_project_scripts_names_the_services_that_start_the_script_provider():
+    found = {p.name for p in STEP_MODULES if names_a_script_service(p.read_text(encoding="utf-8"))}
+    assert found == {"step_project_script.py"}
+    assert names_a_script_service('def run(ctx, state):\n    return ctx.services["script_call"](["--script", "/x"], 300)\n') == {"script_call"}
+
+
+def test_the_script_services_a_step_kind_is_given_start_one_verb_each_in_the_minimum_environment(tmp_path, monkeypatch):
+    import inspect
+    seam = st.load("ops_step_seams")
+    real = seam.project_config.resolver(str(st.REPO))
+    resolved, seen = [], []
+
+    class Spy:
+        provider_environment = staticmethod(real.provider_environment)
+
+        def call(self, cls, verb, args, **kw):
+            seen.append((cls, verb, args, kw))
+            return {"ok": True}
+
+    monkeypatch.setattr(seam.project_config, "resolver", lambda workbench: resolved.append(workbench) or Spy())
+    monkeypatch.setenv("OPENAI_API_KEY", "planted-" + "a1" * 10)
+    monkeypatch.setenv("NOTION_TOKEN", "planted-" + "b2" * 10)
+    workbench = str(tmp_path / "workbench")          # the checkout the project's configuration names, not the one this code is in
+    cfg = {"workbench": workbench, "project": str(tmp_path), "data_dir": str(tmp_path / "data")}
+    services = seam.services({"cfg": cfg})
+    assert resolved == [] and seen == [], "nothing is resolved when the services are built"
+    for name in ("script_call", "deps"):
+        assert list(inspect.signature(services[name]).parameters) == ["args", "timeout"], f"{name} takes no verb"
+    assert services["script_call"](("--kind", "py"), 300) == {"ok": True} and services["deps"](["--timeout", "900"], 900) == {"ok": True}
+    env = real.provider_environment("script:project", None, ())
+    assert seen == [("script:project", "run", ["--kind", "py"], {"root": workbench, "timeout": 300 + 180, "env": env}),
+                    ("script:project", "deps", ["--timeout", "900"], {"root": workbench, "timeout": 900 + 180, "env": env})]
+    assert resolved == [workbench, workbench]
+    assert "OPENAI_API_KEY" not in env and "NOTION_TOKEN" not in env and "PATH" in env
+    asked = []
+    monkeypatch.setattr(seam.ops_sources, "_evidence_base", lambda: asked.append(1) or "the-evidence-folder")
+    assert services["evidence_base"]() == "the-evidence-folder" and asked == [1], "looked up when it is called"
 
 
 def test_the_source_id_pattern_of_the_write_back_is_the_sources():

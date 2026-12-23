@@ -79,6 +79,12 @@ def curl(url, extra="", wait=15):
     return f"curl -s -m {wait} {extra} -o /dev/null -w '%{{http_code}}' {url}"
 
 
+def reach(url, extra="", wait=8):
+    """curl() without certificate verification, for "nothing is reached" over https: behind a TLS-intercepting egress a run
+    that does reach a host cannot verify it, and would print 000 too. Every credential these tests send is made up."""
+    return curl(url, "-k " + extra, wait)
+
+
 # --- what a run holds and what it can do through its key proxy ------------------------------------------------
 
 
@@ -212,12 +218,12 @@ def test_a_held_run_reaches_its_key_proxy_and_neither_the_egress_proxy_nor_a_pro
         + curl(f"http://{found['keys']}:8890{CHAT}", "-X POST -H 'Content-Type: application/json' -d '{\"model\": \"deepseek/deepseek-v4.1-flash\"}'") + "; echo; "
         # the egress proxy: its name does not resolve, and its address on the route network is not reachable
         + f"getent hosts {n['proxy']} >/dev/null; echo rc=$?; "
-        + curl(f"-x http://{n['proxy']}:{ex.PROXY_PORT} https://openrouter.ai/api/v1/models", wait=8) + "; echo; "
-        + curl(f"-x http://{egress}:{ex.PROXY_PORT} https://openrouter.ai/api/v1/models", wait=8) + "; echo; "
+        + reach(f"-x http://{n['proxy']}:{ex.PROXY_PORT} https://openrouter.ai/api/v1/models") + "; echo; "
+        + reach(f"-x http://{egress}:{ex.PROXY_PORT} https://openrouter.ai/api/v1/models") + "; echo; "
         # a provider, directly, with a credential of its own, and an address
-        + curl("https://openrouter.ai/api/v1/chat/completions", "-X POST -H 'Authorization: Bearer made-up'", wait=8) + "; echo; "
-        + curl("https://api.anthropic.com/v1/messages", "-X POST -H 'x-api-key: made-up'", wait=8) + "; echo; "
-        + curl("https://1.1.1.1", wait=8) + "; echo; "
+        + reach("https://openrouter.ai/api/v1/chat/completions", "-X POST -H 'Authorization: Bearer made-up'") + "; echo; "
+        + reach("https://api.anthropic.com/v1/messages", "-X POST -H 'x-api-key: made-up'") + "; echo; "
+        + reach("https://1.1.1.1") + "; echo; "
         # the stand-in provider sits on the route network, not on this run's
         + f"getent hosts {standin.name} >/dev/null; echo rc=$?; "
         # no variable of the run names a proxy
@@ -239,9 +245,9 @@ def test_a_held_strong_run_reaches_its_key_proxy_and_neither_the_egress_proxy_no
         curl(f"http://{found['keys']}:8891/v1/models") + "; echo; "
         + curl(f"http://{found['keys']}:8891/v1/messages?beta=true", "-X POST -H 'x-api-key: made-up' -d '{\"model\": \"claude-sonnet-5-5\"}'") + "; echo; "
         + f"getent hosts {n['proxy']} >/dev/null; echo rc=$?; "
-        + curl(f"-x http://{egress}:{ex.PROXY_PORT} https://api.anthropic.com/v1/messages", "-X POST -H 'x-api-key: made-up'", wait=8) + "; echo; "
-        + curl("https://api.anthropic.com/v1/messages", "-X POST -H 'x-api-key: made-up'", wait=8) + "; echo; "
-        + curl("https://openrouter.ai/api/v1/models", wait=8) + "; echo; "
+        + reach(f"-x http://{egress}:{ex.PROXY_PORT} https://api.anthropic.com/v1/messages", "-X POST -H 'x-api-key: made-up'") + "; echo; "
+        + reach("https://api.anthropic.com/v1/messages", "-X POST -H 'x-api-key: made-up'") + "; echo; "
+        + reach("https://openrouter.ai/api/v1/models") + "; echo; "
         + "env | cut -d= -f1 | grep -c -i proxy; echo done")
     r = inside(ex, root, script, run_id, STRONG_MODEL, STRONG, standin.key)
     out = r.stdout.split()

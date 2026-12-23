@@ -23,6 +23,7 @@ from pathlib import Path
 
 import pytest
 
+import phrase_kit as pk
 import standin_tree as st
 from closed_heads import closed_heads  # noqa: F401  (S41-11: the claim of the write families, as a fixture: the event reviser's world opens its card from a plain line)
 import test_event_revise_flow as ter
@@ -76,6 +77,11 @@ def admission():
 
 def ctx_of(project):
     return {"cfg": {"project": str(project)}}
+
+
+def admitted(got) -> bool:
+    """Whether `turn_gate.admit` gave the right to a call (else it gave a `Refusal`, which names the state)."""
+    return isinstance(got, turn_gate.Admission)
 
 
 # --- only the gate calls the daily route -----------------------------------------------------------------------------------------------------------------
@@ -272,7 +278,7 @@ def test_two_threads_of_one_sender_with_the_window_at_nine_calls_admit_at_most_o
     for _ in range(25):
         turn_gate.forget_all()
         clock.now += 1000.0
-        assert all(turn_gate.admit(ctx_of(tmp_path), "owner") is not None for _ in range(turn_gate.RATE_MAX - 1))
+        assert all(admitted(turn_gate.admit(ctx_of(tmp_path), "owner")) for _ in range(turn_gate.RATE_MAX - 1))
         gate, got = threading.Barrier(2), []
 
         def go():
@@ -282,34 +288,34 @@ def test_two_threads_of_one_sender_with_the_window_at_nine_calls_admit_at_most_o
         threads = [threading.Thread(target=go) for _ in range(2)]
         [t.start() for t in threads]
         [t.join() for t in threads]
-        assert len([g for g in got if g is not None]) == 1
+        assert len([g for g in got if admitted(g)]) == 1 and [g.state for g in got if not admitted(g)] == [turn_gate.LIMIT]
 
 
 def test_three_hundred_per_project_per_local_day_and_the_next_day_admits_again(tmp_path, monkeypatch):
     clock = Frozen(monkeypatch)
     for _ in range(turn_gate.DAY_MAX):
-        assert turn_gate.admit(ctx_of(tmp_path), f"sender-{clock.now}") is not None
+        assert admitted(turn_gate.admit(ctx_of(tmp_path), f"sender-{clock.now}"))
         clock.now += 61.0      # a new sender each time and a new window: only the day's count is in play
-    assert turn_gate.admit(ctx_of(tmp_path), "a-new-sender") is None
+    assert turn_gate.admit(ctx_of(tmp_path), "a-new-sender").state == turn_gate.DAY
     other = tmp_path / "other"
     other.mkdir()
-    assert turn_gate.admit(ctx_of(other), "a-new-sender") is not None, "another project has its own day"
+    assert admitted(turn_gate.admit(ctx_of(other), "a-new-sender")), "another project has its own day"
     day = ops_natural._clock()
     monkeypatch.setattr(ops_natural, "_clock", lambda: day.replace(day=day.day + 1) if day.day < 28 else day.replace(day=1, month=day.month % 12 + 1))
-    assert turn_gate.admit(ctx_of(tmp_path), "a-new-sender") is not None
+    assert admitted(turn_gate.admit(ctx_of(tmp_path), "a-new-sender"))
 
 
 def test_the_breaker_opens_at_the_third_failure_in_a_row_stays_five_minutes_and_a_success_closes_the_count(tmp_path, monkeypatch):
     clock = Frozen(monkeypatch)
     for outcome in (False, False, True, False, False):
         turn_gate.record(outcome)
-    assert turn_gate.admit(ctx_of(tmp_path), "owner") is not None, "a success between failures keeps it closed"
+    assert admitted(turn_gate.admit(ctx_of(tmp_path), "owner")), "a success between failures keeps it closed"
     turn_gate.record(False)
-    assert turn_gate.admit(ctx_of(tmp_path), "owner") is None and turn_gate.admit(ctx_of(tmp_path), "another-sender") is None
+    assert [turn_gate.admit(ctx_of(tmp_path), who).state for who in ("owner", "another-sender")] == [turn_gate.DOWN, turn_gate.DOWN]
     clock.now += turn_gate.BREAKER_OPEN - 1
-    assert turn_gate.admit(ctx_of(tmp_path), "owner") is None
+    assert turn_gate.admit(ctx_of(tmp_path), "owner").state == turn_gate.DOWN
     clock.now += 2
-    assert turn_gate.admit(ctx_of(tmp_path), "owner") is not None
+    assert admitted(turn_gate.admit(ctx_of(tmp_path), "owner"))
 
 
 def test_the_constants_are_the_contracts(tmp_path):
@@ -321,9 +327,9 @@ def test_the_constants_are_the_contracts(tmp_path):
 def test_forget_all_of_the_interpreter_is_the_gates_and_holds_no_state_of_its_own(tmp_path):
     for _ in range(3):
         turn_gate.record(False)
-    assert turn_gate.admit(ctx_of(tmp_path), "owner") is None
+    assert turn_gate.admit(ctx_of(tmp_path), "owner").state == turn_gate.DOWN
     ops_interpret.forget_all()
-    assert turn_gate.admit(ctx_of(tmp_path), "owner") is not None
+    assert admitted(turn_gate.admit(ctx_of(tmp_path), "owner"))
 
 
 # --- the four callers ------------------------------------------------------------------------------------------------------------------------------------
@@ -336,6 +342,7 @@ class Env:
     def __init__(self, kind, request, monkeypatch):
         self.kind, self.monkeypatch = kind, monkeypatch
         getattr(self, "build_" + kind.replace("-", "_"))(request)
+        self.cfg = ops_core.context(self.world["path"])["cfg"]
 
     def build_interpreter(self, request):
         world = request.getfixturevalue("line_world")
@@ -378,11 +385,12 @@ class Env:
             return len(self.model.of("revise"))      # the line that opened the card made its own two calls
         return len(self.model.calls)
 
-    def fell_back(self, result):
-        return {"interpreter": lambda r: r == "ROUTED",
+    def fell_back(self, result, key):
+        """The caller's own fallback for a refusal whose sentence is `key`: the interpreter and the two card changes say it (the card changes send the card again); the composer keeps the person's words."""
+        return {"interpreter": lambda r: pk.said(r, key, self.cfg),
                 "composer": lambda r: r["composed"] is False and r["body"] == tmc.SPAN,
-                "mail-reviser": lambda r: r.get("say") == tmr.FAILED,
-                "event-reviser": lambda r: r == {"pass": True}}[self.kind](result)
+                "mail-reviser": lambda r: pk.said(r.get("say"), key, self.cfg) and r.get("resend") == self.number,
+                "event-reviser": lambda r: pk.said(r.get("say"), key, self.cfg) and r.get("resend") == self.number}[self.kind](result)
 
     def fail(self):
         if self.kind == "interpreter":
@@ -411,7 +419,7 @@ def rate_wrong(env, frozen):
     result = env.attempt()
     if env.made() != turn_gate.RATE_MAX:
         wrong.append("the eleventh call was made")
-    if not env.fell_back(result):
+    if not env.fell_back(result, "IX_LIMIT"):
         wrong.append(f"the eleventh attempt did not end in the caller's fallback: {result!r}")
     frozen.now += 61.0
     env.attempt()
@@ -445,10 +453,10 @@ def breaker_wrong(env, frozen):
     result = env.attempt()
     if env.made() != turn_gate.BREAKER_FAILS:
         wrong.append("a call was made with the breaker open")
-    if not env.fell_back(result):
+    if not env.fell_back(result, "IX_DOWN"):
         wrong.append(f"the attempt with the breaker open did not end in the caller's fallback: {result!r}")
     elsewhere = ctx_of(Path(env.world["path"]) / "elsewhere")
-    if turn_gate.admit(elsewhere, "someone-else") is not None:
+    if admitted(turn_gate.admit(elsewhere, "someone-else")):
         wrong.append("the breaker is not shared: another sender of another project was admitted")
     return wrong
 
@@ -476,7 +484,8 @@ def test_the_failures_of_the_composer_stop_the_interpreter_and_the_failures_of_t
         assert mail_compose.write(ctx, "messaging", tmc.SENDER, [tmc.ADDRESS], "Assunto", tmc.SPAN)["composed"] is False      # validate: allow english-only -- a Portuguese subject under test
         frozen.now += 1.0
     assert len(model.of("compose")) == 3
-    assert ops_interpret.turn(world["path"], ctx, "tell me something about the unicorns", tmc.SENDER, extras) is None and model.of("interpret") == []      # the breaker is open: no call, the line goes on as before
+    said = ops_interpret.turn(world["path"], ctx, "tell me something about the unicorns", tmc.SENDER, extras)
+    assert pk.said(said[0], "IX_DOWN", ctx["cfg"]) and model.of("interpret") == []      # the breaker is open: no call, and the line goes to no agent
     frozen.now += turn_gate.BREAKER_OPEN + 1
     model.compose, model.interpret = tmc.COMPOSED, None
     assert mail_compose.write(ctx, "messaging", tmc.SENDER, [tmc.ADDRESS], "Assunto", tmc.SPAN)["composed"] is True      # validate: allow english-only -- a Portuguese subject under test; the half-open call succeeds and closes the count
@@ -487,17 +496,16 @@ def test_the_failures_of_the_composer_stop_the_interpreter_and_the_failures_of_t
     assert mail_compose.write(ctx, "messaging", tmc.SENDER, [tmc.ADDRESS], "Assunto", tmc.SPAN)["composed"] is False and len(model.of("compose")) == 4      # validate: allow english-only -- a Portuguese subject under test
 
 
-def test_a_failure_before_the_call_is_recorded_as_a_failure_the_way_it_was(request, monkeypatch):
-    """The interpreter's zone that cannot be named is an admitted attempt that ends before the call: counted, recorded as a failure, never a call."""
-    world, frozen = request.getfixturevalue("line_world"), Frozen(monkeypatch)
+def test_a_zone_that_cannot_be_named_makes_no_call_counts_nothing_and_keeps_the_planning_agent(request, monkeypatch):
+    """No time zone is checked before admission: three lines and more take no slot and leave the breaker closed for another project, and the line goes on to the planning agent as before."""
+    world = request.getfixturevalue("line_world")
     calls = []
     tid.prepare(world, monkeypatch, calls, {"text": NONE})
     monkeypatch.setattr(ops_interpret, "_zone", lambda now: (_ for _ in ()).throw(ValueError("no zone")))
-    for _ in range(turn_gate.BREAKER_FAILS):
+    for _ in range(turn_gate.BREAKER_FAILS + 1):
         assert tid.phone(world, PLAIN_LINE)["reply"] == "ROUTED"
-        frozen.now += 1.0
-    assert calls == [] or all("user" not in c for c in calls)
-    assert turn_gate._breaker["until"] > frozen.now, "three attempts that failed before the call opened the breaker, as before"
+    assert all("user" not in c for c in calls), "no request"
+    assert turn_gate._breaker == {"fails": 0, "until": 0.0} and turn_gate._calls == {} and turn_gate._days == {}
 
 
 def test_a_call_asked_for_without_an_admission_makes_no_call_and_counts_nothing_against_the_breaker(monkeypatch):

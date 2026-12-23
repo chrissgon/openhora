@@ -68,7 +68,7 @@ def test_a_spanish_reminder_a_french_event_and_a_failed_call_leave_the_token_now
     monkeypatch.setattr(interpreter_route, "complete", lambda route_id, system, user, **kw: {"ok": False, "code": "E_NETWORK"})
     write_config(world["path"], language="es")
     accept(world["path"], policies=IX_PROFILES, messaging={"senders": IX_SENDERS})
-    pk.assert_said(phone(world, "llama a Zebulon42 manana")["reply"], "IX_OUTAGE", {"language": "es"})      # es has no table: the English sentence
+    pk.assert_said(phone(world, "llama a Zebulon42 manana")["reply"], "IX_DOWN", {"language": "es"})      # es has no table: the English sentence
     assert where_found(tmp_path, caplog, capfd) == []
     ctx = ops_core.context(world["path"])
     shown = [m["text"] for m in ctx["store"].messages_list(ctx["conn"], ops.CONVERSATION, limit=50)]

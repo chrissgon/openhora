@@ -159,11 +159,13 @@ def test_what_a_phone_is_told_is_the_family_sentence_with_the_page_link_when_the
     ctx = ops_core.context(world["path"])
     for name, key in (("accept-config", "PHONE_SETTINGS"), ("source-add", "PHONE_SOURCES"), ("instructions-add", "PHONE_INSTRUCTIONS"), ("routine-create", "PHONE_ROUTINES"),
                       ("dispatch", "PHONE_ELSEWHERE"), ("event-create", "PHONE_ACCOUNT_WRITE")):
-        assert ps.placed(ops_natural.phone_sentence(ctx, name), key, ctx["cfg"]), (name, key)
+        said = ops_natural.phone_sentence(ctx, name)
+        assert ps.alone(said, key, ctx["cfg"]) if key == "PHONE_SETTINGS" else ps.placed(said, key, ctx["cfg"]), (name, key)      # the settings sentence names its place itself
     assert ops_natural.phone_sentence(ctx, "event-create", retry=True) == phrases.phone("PHONE_EVENT_AGAIN", ctx["cfg"])
     linked = dict(ctx, cfg=dict(ctx["cfg"], page_url="https://page.example/open", language="pt-BR"))
-    said = ops_natural.phone_sentence(linked, "set-model")
-    assert ps.placed(said, "PHONE_SETTINGS", linked["cfg"]) and said.endswith("https://page.example/open"), said
+    said = ops_natural.phone_sentence(linked, "source-add")
+    assert ps.placed(said, "PHONE_SOURCES", linked["cfg"]) and said.endswith("https://page.example/open"), said
+    assert ps.alone(ops_natural.phone_sentence(linked, "set-model"), "PHONE_SETTINGS", linked["cfg"]), "the settings sentence is the same with a page link"
 
 
 def test_the_terminal_the_page_and_the_conversation_keep_the_exact_command(world):

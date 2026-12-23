@@ -6,7 +6,8 @@ every TLS connection a container makes (a cloud container). No model is called a
 
 WB_EVAL_DOCKER_TESTS=1 is needed for all of them; the tests that reach a provider's real address also need
 WB_EVAL_LIVE_TLS=1. They need the published run image present (`python3 scripts/image_lock.py pull`) and the CA file named by
-WB_EVAL_EXTRA_CA_FILE (the test sets WB_EVAL_EXTRA_CA to it for itself: the repository's conftest.py removes it from every test).
+WB_EVAL_EXTRA_CA_FILE (the test sets WB_EVAL_EXTRA_CA to it for itself, so it does not rely on the shell's, which the repository's conftest.py keeps
+in a `*_docker.py` file).
 They build the proxy images on first use and remove everything labelled wb.eval.extra_ca at the end.
 """
 from __future__ import annotations

@@ -11,11 +11,16 @@ networked script or that a standing effect policy covers: limit L33), and it is 
 its exact content (runtime/routines.py, `content`). It carries no mode, cap, policy or standing approval of its own: the tasks a fire
 creates are the area agents' tasks, count against their daily caps and follow their modes.
 
+A routine may have a language of its own (issue #899; runtime/language.py has the tag rule): set in the terminal or by the service, never
+from a messaging app, part of the approved content only when set, and at a fire written on the request and on every task that runs a
+skill. Without one the routine follows the project's `language` setting. The page approves a routine that has one only when it says it
+showed it (`language_shown`).
+
   routines(project[, routine_id])                  the routines with their state, content, hash now and last fire; with an id, its fires and,
                                                    for a draft, what approving it needs (the preview)
   routine_create(project, name, flow, ...)         a draft; the flow must pass the flow check and take no file (nobody is there to hand one over)
   routine_change(project, routine_id, ...)         change fields; the approval is cleared and the routine is a draft again
-  routine_approve(project, routine_id[, sha256])   without sha256 a preview (the content, its hash, the consent warning when one is needed);
+  routine_approve(project, routine_id[, sha256, language_shown])   without sha256 a preview (the content, its hash, the consent warning when one is needed);
                                                    with it, refused unless it is the hash of the content now
   routine_pause / routine_resume / routine_cancel  the brakes; cancel is final, a routine is never deleted
 
@@ -46,12 +51,14 @@ import autonomy  # noqa: E402
 import flow_check  # noqa: E402
 import flow_files  # noqa: E402
 import lab  # noqa: E402
+import language as language_rules  # noqa: E402
 import operations  # noqa: E402
 import ops_cancel  # noqa: E402
 import ops_actor  # noqa: E402
 import ops_core as core  # noqa: E402
 import ops_flows  # noqa: E402
 import ops_instructions  # noqa: E402
+import ops_language  # noqa: E402
 import ops_models  # noqa: E402
 import ops_waits  # noqa: E402
 import plan  # noqa: E402
@@ -61,7 +68,7 @@ import steps  # noqa: E402
 
 AUTO = ops_models.AUTO
 DIRECT = "direct"        # the word for a model the gate file routes to no provider (proof: provider None)
-FIELDS = ("flow", "params", "schedule", "model", "consent", "providers", "window_seconds")
+FIELDS = ("flow", "params", "schedule", "model", "consent", "providers", "window_seconds", "language")
 
 
 # --- the content -----------------------------------------------------------------------------------------------------------------------
@@ -114,7 +121,8 @@ def content_of(ctx: dict, record: dict, loaded: dict | None = None) -> dict:
         scripts=steps.routine_slots(loaded["tasks"], core.ROOT),
         model=word, consent=bool(record.get("consent")) and word != AUTO, warning_sha256=autonomy.CONSENT_WARNING_SHA256,
         providers=record.get("providers") or [] if word == AUTO else [],
-        instructions=ops_instructions.hash_of(ctx["cfg"]["project"]))   # the person's standing instructions: the file's sha256, only when it is there
+        instructions=ops_instructions.hash_of(ctx["cfg"]["project"]),   # the person's standing instructions: the file's sha256, only when it is there
+        language=record.get("language"))
 
 
 def _preview(ctx: dict, record: dict) -> dict:
@@ -257,6 +265,26 @@ def _consent_given(channel, consent, warning_sha256, word: str) -> bool:
     return True
 
 
+def _language_given(channel, language):
+    """The language this call gives a routine (None: none, "" included); given from a messaging app it is refused, "" included, as the
+    consent is; a text that is not a tag is refused (ops_language.checked)."""
+    if language is not None and channel is not None and channel not in operations.ROUTINE_LOCAL_CHANNELS:
+        raise core.OpsError("the language of a routine cannot be set from a messaging app", 1)
+    return ops_language.checked(language)
+
+
+def _require_language_shown(channel, shown: str | None, language: str | None) -> None:
+    """A person approves no language they were not shown. The terminal's preview prints the content, so it may say nothing;
+    every other channel says which language it showed, and nothing means none."""
+    given = shown or None
+    if given == language or (given is None and channel in (None, "terminal")):
+        return
+    if given is None:
+        raise core.OpsError(f"This routine has its own language, {language}, and you were not shown it, so it was not approved. "
+                            "Open the page again, check the language and approve.", 1)
+    raise core.OpsError("The language shown is not the routine's language, so it was not approved. Open the routine again and check it.", 1)
+
+
 # --- the operations ---------------------------------------------------------------------------------------------------------------------
 
 
@@ -265,7 +293,7 @@ def _row(ctx: dict, routine_id: int) -> dict:
 
 
 def _view(ctx: dict, record: dict) -> dict:
-    out = {k: v for k, v in record.items() if k != "approved_content"}
+    out = {k: v for k, v in record.items() if k != "approved_content" and not (k == "language" and v is None)}
     try:
         shown = _preview(ctx, record)
         out.update(sha256=shown["sha256"], content=shown["content"], current=shown["sha256"] == record.get("approved_sha256"))
@@ -322,12 +350,14 @@ def _consent_needed(ctx: dict, record: dict) -> bool:
 def routine_create(project: str, name: str, flow: str, params: list | None = None, every: str | None = None, at: str | None = None,
                    weekday: int | None = None, minutes: int | None = None, model: str | None = None, providers: list | None = None,
                    window_seconds: int | None = None, consent: bool = False, warning_sha256: str | None = None,
-                   channel: str | None = None) -> dict:
+                   language: str | None = None, channel: str | None = None) -> dict:
     """Create a routine as a draft (it fires nothing until routine_approve). `flow` is the flow (a workbench's or the project's); `params`
     its fixed arguments, "name=value" (the dates are filled at each fire); the schedule is every day at HH:MM, every week on a weekday at
     HH:MM, or every N minutes; `model` is a model id of the gate file, `auto` or nothing (the project's default); `providers` the
-    approved set for `auto`; `consent` the routine's own consent for a fixed model (D34). Returns the routine and what approving it needs."""
+    approved set for `auto`; `consent` the routine's own consent for a fixed model (D34); `language` the language of its deliverables
+    (none: the project's). Returns the routine and what approving it needs."""
     ctx = core.context(project)
+    tag = _language_given(channel, language)
     fixed = ops_flows.parse_params(params)
     loaded = _check_flow(ctx, flow, fixed)
     _require_local(ctx, channel, loaded)
@@ -338,17 +368,20 @@ def routine_create(project: str, name: str, flow: str, params: list | None = Non
     if given and chosen is None:      # the consent is for a model: the one the project's default names is written on the record
         chosen = word
     record = core._stored(ctx, ctx["store"].routine_add, name=name, flow=flow, params=fixed, schedule=schedule, model=chosen, consent=given,
-                          providers=_check_providers(word, providers) if word == AUTO else [], window_seconds=window_seconds)
+                          providers=_check_providers(word, providers) if word == AUTO else [], window_seconds=window_seconds, language=tag)
     return routines_read(project, record["id"])
 
 
 def routine_change(project: str, routine_id: int, flow: str | None = None, params: list | None = None, every: str | None = None,
                    at: str | None = None, weekday: int | None = None, minutes: int | None = None, model: str | None = None,
                    providers: list | None = None, window_seconds: int | None = None, consent: bool = False,
-                   warning_sha256: str | None = None, channel: str | None = None) -> dict:
+                   warning_sha256: str | None = None, language: str | None = None, channel: str | None = None) -> dict:
     """Change a routine: what is given replaces what is there. The approval is cleared and the routine is a draft until the person
-    approves the new content's hash. A change of the model clears the consent unless it is given again."""
+    approves the new content's hash. A change of the model clears the consent unless it is given again. A `language` of "" removes the
+    routine's own language; none given keeps it. `params` of None keeps the fixed arguments and an empty list
+    clears them; `providers` the same for a routine on `auto`, which needs at least one. A fixed model has no providers: giving one clears them."""
     ctx = core.context(project)
+    tag = _language_given(channel, language)
     old = _row(ctx, routine_id)
     new_flow = flow or old["flow"]
     fixed = ops_flows.parse_params(params) if params is not None else old["params"]
@@ -361,20 +394,27 @@ def routine_change(project: str, routine_id: int, flow: str | None = None, param
         fields["model"] = ops_models.check_word(model)
     if window_seconds is not None:
         fields["window_seconds"] = window_seconds
+    if language is not None:
+        fields["language"] = tag
     word = fields.get("model", old["model"]) or _default(ctx)
     changed_model = "model" in fields and fields["model"] != old["model"]
     fields["consent"] = _consent_given(channel, consent, warning_sha256, word) or (bool(old["consent"]) and not changed_model and word != AUTO)
     if fields["consent"] and fields.get("model", old["model"]) is None:      # the consent is for a model: the project's default is written on the record
         fields["model"] = word
-    fields["providers"] = _check_providers(word, providers if providers is not None else old["providers"]) if word == AUTO else []
+    if word == AUTO:
+        fields["providers"] = _check_providers(word, providers if providers is not None else old["providers"])
+    elif fields.get("model", old["model"]) is not None:
+        fields["providers"] = []      # a fixed model has none; a routine that only follows the project's default keeps its set, for when that is `auto` again
     core._stored(ctx, ctx["store"].routine_change, routine_id, **fields)
     _close_stops(ctx, routine_id)
     return routines_read(project, routine_id)
 
 
-def routine_approve(project: str, routine_id: int, sha256: str | None = None) -> dict:
-    """Without sha256, the preview (routines_read with the id). With it: refused unless it is the sha256 of the content now; then the
-    routine is active, with that content on record, and a request an earlier stop left open is cancelled."""
+def routine_approve(project: str, routine_id: int, sha256: str | None = None, language_shown: str | None = None,
+                    channel: str | None = None) -> dict:
+    """Without sha256, the preview (routines_read with the id). With it: refused unless it is the sha256 of the content now, and unless
+    `language_shown` fits the content's language (_require_language_shown); then the routine is active, with that content on record,
+    and a request an earlier stop left open is cancelled."""
     ctx = core.context(project)
     record = _row(ctx, routine_id)
     if record["state"] == "cancelled":
@@ -384,6 +424,7 @@ def routine_approve(project: str, routine_id: int, sha256: str | None = None) ->
     shown = _preview(ctx, record)
     if sha256 != shown["sha256"]:
         raise core.OpsError(f"the routine's content has the hash {shown['sha256']} now, not {sha256}: nothing was approved", 1)
+    _require_language_shown(channel, language_shown, shown["content"].get("language"))
     core._stored(ctx, ctx["store"].routine_approve, routine_id, sha256=sha256, by="user", content=shown["content"])
     _close_stops(ctx, routine_id)
     return routines_read(project, routine_id)
@@ -552,6 +593,8 @@ def fire(ctx: dict, record: dict, slot: str, now) -> dict:
             tasks, why = _models_for(ctx, record, tasks)
             if why:
                 return _ask(ctx, record, slot, why)
+        language = now_content.get("language")      # from the content just compared with the approved hash, never from another read
+        language_rules.with_language(tasks, language)
         waits = ops_waits.for_plan(ctx, tasks, None)["store"]
     except ImageUnavailable as e:      # not the routine's fault: the slot is tried again at the next tick (and skipped if the window passes first)
         return {"routine": record["name"], "slot": slot, "status": "deferred", "reason": str(e), "request": None}
@@ -560,7 +603,7 @@ def fire(ctx: dict, record: dict, slot: str, now) -> dict:
     request = {"title": f"{record['name']} · {slot}"[:200], "text": f"Routine {record['name']}, slot {slot}. Dates: today {bound['bound']['dates']['today']}, "
                                                                 f"week {bound['bound']['dates']['week']} ({bound['bound']['dates']['zone']}). "
                                                                 f"Next week {bound['bound']['dates']['next_week']}, from {bound['bound']['dates']['next_monday']}.",
-               "flow": bound["flow"]["flow"], "tasks": tasks, "waits": waits, "model": None if word == AUTO else word}
+               "flow": bound["flow"]["flow"], "tasks": tasks, "waits": waits, "model": None if word == AUTO else word, "language": language}
     with core._claim_lock(cfg):
         made = core._stored(ctx, store.routine_fire, routine_id=record["id"], slot=slot, status="created", reason=None, request=request,
                             approved_sha256=record["approved_sha256"])

@@ -114,6 +114,7 @@ def state_of(tmp_path, kind: str, *, layout: str = "desk", allowed: list | None 
 
 HARNESS = r"""
 import "@FAKE@";
+import { waitFor } from "@FAKE@";
 import { createDesktopFrame, createPhoneFrame } from "@JS@/screens/frame.js";
 import { createReads } from "@JS@/app/reads.js";
 import * as routes from "@JS@/app/routes.js";
@@ -219,6 +220,8 @@ const out = {
   ],
   covered: model.contentLines({ ...A.one.content, scripts: [{ script: "scripts/fetch.py", sha256: "f".repeat(64), destinations: ["api.example.com"], lock_sha256: null, image_definition: "x" }], instructions: "9".repeat(64) }),
   bare: model.contentLines({ ...A.one.content, scripts: [] }),
+  spoken: model.contentLines({ ...A.one.content, language: "pt-BR" }),
+  unreadable: ["", 5, null, ["pt-BR"]].map((language) => model.contentLines({ ...A.one.content, language })),
   paused: [model.stateWords({ ...A.listed.routines[0], state: "paused", current: true, problem: undefined }),
     model.stateWords({ ...A.listed.routines[0], state: "paused", current: false, problem: undefined })],
   notMocked: [model.notMocked({ value: undefined, error: { status: 404, word: "not_mocked", message: "x", next: null }, loaded: true }),
@@ -274,6 +277,10 @@ def test_the_model_draws_the_real_answers_and_never_a_hash(tmp_path, world):  # 
     covers = dict(preview["covers"])
     assert covers["Skills"] == ", ".join(f"{k} {v}" for k, v in one["content"]["skills"].items()) and covers["Consent"] == "not given"
     assert covers["Eval image"] == one["content"]["image"] and covers["Fixed arguments"] == "none"
+    assert "language" not in one["content"] and "Language" not in covers, "a routine with no language of its own draws no line"
+    words = [k for k, _ in out["spoken"]]
+    assert words[words.index("Model") + 1] == "Language" and dict(out["spoken"])["Language"] == "pt-BR", "the tag as the service gives it, after the model"
+    assert [k for lines in out["unreadable"] for k, _ in lines if k == "Language"] == [], "a language that is not a non-empty string draws no line"
     covered, bare = dict(out["covered"]), dict(out["bare"])
     assert covered["Scripts"] == "scripts/fetch.py (sends to api.example.com)" and bare["Scripts"] == "none", "a project script and its destinations are drawn"
     assert covered["Standing instructions"].startswith("the project's instructions file as it is now"), "the instructions are covered by their file"
@@ -440,6 +447,7 @@ await settle();
 const preview = panel().querySelector(".wb-blk-pl-preview");
 const shown = { text: textOf(preview), read: sent("routines").filter((c) => c[1] && c[1].id !== undefined).map((c) => c[1].id) };
 press(preview, "Give this routine's consent");
+await waitFor(() => sent("routineChange").length === 1, () => calls);      // the mount hashes the warning first
 await settle();
 // the consent changes the content: the service gives the new content and its hash, which the preview draws for a second, separate click
 S.answers.routine["1"] = @AFTER@;
@@ -473,7 +481,7 @@ console.log(JSON.stringify({ opened, paused: sent("routinePause"), cancelled: se
     assert "Approve morning" in s["text"] and WARNING in s["text"] and "Fixed arguments" in s["text"]
     assert HASH_A not in s["text"] and HASH_A[:12] not in s["text"], "the content's hash is never drawn"
     assert out["consent"] == [[PID, 1, {"consent": True, "warning_sha256": WARNING_SHA}]], "the consent sends the hash of the warning text drawn"
-    assert out["approved"] == {"sent": [[PID, 1, HASH_B]], "preview": False}, "the approval is a second click, on the new content drawn"
+    assert out["approved"] == {"sent": [[PID, 1, HASH_B, None]], "preview": False}, "the approval is a second click, on the new content drawn"
     assert out["offered"] == ["weekly-report"], "New routine offers the flows that take no file"
     assert out["created"] == [[PID, {"name": "evening", "flow": "weekly-report", "every": "minutes", "minutes": 30}]]
     assert "Created as a draft" in out["said"]

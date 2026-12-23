@@ -20,6 +20,7 @@ import sys
 from pathlib import Path
 
 import pytest
+import standin_tree as st
 
 REPO = Path(__file__).resolve().parents[2]
 HANDLER = REPO / "runtime" / "handlers" / "published_posts.py"
@@ -320,11 +321,13 @@ def test_the_handler_hands_the_effect_to_the_operations_layer_and_confirms_nothi
     assert (code, out["status"], out["added"], out["commit"]) == (0, "committed", 2, {"commit": "0123abcd"})
     assert len(calls(env, "cli")) == 1 and len(effects_handed(env)) == 1
     effect = effects_handed(env)[0]
-    assert set(effect) == {"policy", "kind", "target", "files", "items", "idempotency_key", "payload_sha256", "args"}
+    assert set(effect) == {"policy", "kind", "target", "files", "items", "idempotency_key", "payload_sha256", "args",
+                           "files_sha256", "message_sha256"}
     assert (effect["policy"], effect["kind"], effect["target"]) == ("published-posts", "push", f"{TARGET_REPO}@{BRANCH}")
     assert effect["files"] == [FILE, "assets/posts/2026-10-07-tidy-notes.png"] and effect["items"] == 2
     assert effect["idempotency_key"] == f"published-posts-{WEEK}"
-    assert effect["payload_sha256"] == hashlib.sha256((env["remote"] / FILE).read_bytes()).hexdigest()
+    assert effect["files_sha256"] == {path: hashlib.sha256((env["remote"] / path).read_bytes()).hexdigest() for path in effect["files"]}
+    st.load("effect_commit").policy_argv(effect)  # the form the operation asks for, the hash of the whole content included
     args = effect["args"]
     assert args[args.index("--repo") + 1] == TARGET_REPO and args[args.index("--branch") + 1] == BRANCH
     named = [args[i + 1].split("=", 1)[0] for i, a in enumerate(args) if a == "--file"]
@@ -336,6 +339,21 @@ def test_the_handler_hands_the_effect_to_the_operations_layer_and_confirms_nothi
     assert store(env, "cursor-get", "--name", "routine:published-posts")["value"] == WEEK
     today = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT00:00:00Z")
     assert store(env, "action-count", "--kind", "published-posts", "--since", today)["count"] == 0  # recorded by the operation
+
+
+def test_the_message_hash_is_of_the_file_the_handler_hands_over(env, capsys, monkeypatch):
+    post(env, "2026-10-07-tidy-notes", title="Zürich notes ✓")
+    ledger(env, ("2026-10-07-tidy-notes", "2026-10-07T12:00:00Z"))
+    seen, real = [], env["module"]._cli
+
+    def reads_then_calls(argv, what):  # the handler's folder exists only while the command line runs
+        effect = json.loads(Path(argv[-1]).read_text(encoding="utf-8"))
+        args = effect["args"]
+        seen.append((effect["message_sha256"], hashlib.sha256(Path(args[args.index("--message-file") + 1]).read_bytes()).hexdigest()))
+        return real(argv, what)
+    monkeypatch.setattr(env["module"], "_cli", reads_then_calls)
+    assert run(env, capsys=capsys)[1]["status"] == "committed"
+    assert len(seen) == 1 and seen[0][0] == seen[0][1]
 
 
 def test_the_preview_writes_nothing(env, capsys):

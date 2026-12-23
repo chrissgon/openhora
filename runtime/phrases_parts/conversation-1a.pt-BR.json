@@ -1,0 +1,10 @@
+{
+ "package": "conversation-1a",
+ "table": {
+  "IX_DOWN": "Não consigo ler frases agora. Os botões e os comandos continuam funcionando: /help. Tente de novo em alguns minutos.",
+  "IX_NO_KEY": "A conversa está ligada, mas falta o acesso ao serviço de inteligência artificial. Avise o dono do projeto. Os botões e os comandos continuam funcionando: /help.",
+  "IX_LIMIT": "São mais mensagens do que consigo ler agora. Os botões e os comandos continuam funcionando: /help.",
+  "IX_DAY": "Cheguei ao limite de frases de hoje. Amanhã volto a ler. Os botões e os comandos continuam funcionando: /help."
+ },
+ "same_as_english": []
+}
