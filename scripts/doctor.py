@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Report which environment requirement classes are satisfied.
 
-Usage: python3 scripts/doctor.py [--harness <name>] [--json] [--strict]
+Usage: python3 scripts/doctor.py [--harness <name>] [--project <dir>] [--json] [--strict]
        python3 scripts/doctor.py --unattended [--project <dir>] [--min-free-gib <n>] [--ack-lease] [--json] [--strict]
        python3 scripts/doctor.py --remove-old-images (--dry-run | --confirmed)
 
@@ -28,10 +28,12 @@ Options:
                     scripts/doctor_ops.py): the user manager's linger on Linux, whether a macOS scheduler job can read the sources
                     folder, free disk on data_dir and sources_dir, the log limits of the harness's proxy containers, whether the
                     OS secret store answers, whether the password manager answers (`password_manager`: na without a
-                    mapping file, otherwise `op whoami`, S16), and the eval image with the command that sets it up. Each
+                    mapping file, otherwise `op whoami`, S16), whether a messaging app says that it is not delivering
+                    messages (`delivery`), and the eval image with the command that sets it up. Each
                     check says what it can and cannot verify (see the text of scripts/doctor_ops.py); in --json they are the "unattended" key. It asks docker
                     to list and inspect the harness's containers, which no other mode does.
-  --project <dir>   with --unattended: the project whose runtime.json names data_dir and sources_dir
+  --project <dir>   the project whose skills and settings the skill list check looks at too; with --unattended, also
+                    the project whose runtime.json names data_dir and sources_dir
   --min-free-gib <n>  with --unattended: the free space under which a disk warns (default 5)
   --ack-lease       with --unattended and --project: acknowledge a takeover of another host's lease (removes the record
                     <data_dir>/lease-takeover.json, which the `lease` check warns about), then run the checks
@@ -58,6 +60,14 @@ builds it:
                             never taken for an empty one)
 The image does not change the exit code. In --json it is the "image" key: {"state", "detail"}, and, when it is not present, "setup": the
 command to run (the first pull of the published image is an explicit step, never automatic: decision D39).
+
+It also says, for each adapter with an installer (only the one of --harness when given), whether the list of installed
+skills has room for their descriptions, so that the model can tell when to use each: `fits`, `tight` (they fit, with little
+room to spare), `short` (some are listed by name only), `not-set` (no room is set), `none` (no skill installed) or
+`not-known` (the doctor cannot say: the adapter has no rule, or a file cannot be read). The adapter's own check
+(listing_budget.py `check`) gives the answer; it only reads. It never changes the exit code, --strict included: like the
+image, it is a report on the person's own tool, partly a guess about what the tool adds, and --strict stays the test of
+requirement classes. In --json it is the "listing" key: {<adapter>: {"state", "detail", ...}}.
 
 It also lists every secret registered in providers/secrets/resolver.py or by an adapter (the
 "secrets" list of its adapter.json): found, missing, locked or unsafe, where
@@ -332,6 +342,36 @@ def load_connectors(harness):
         return (json.load(f) or {}).get("classes") or {}
 
 
+def listing_report(harness, project):
+    """{adapter: what its check says about the room of its skill list}, for the adapters that have an installer."""
+    out = {}
+    for name in [harness] if harness else sorted(os.listdir(ADAPTERS)):
+        folder = os.path.join(ADAPTERS, name)
+        if not os.path.isfile(os.path.join(folder, "install.sh")):
+            continue
+        rule, result = os.path.join(folder, "listing_budget.py"), None
+        kept, sys.dont_write_bytecode = sys.dont_write_bytecode, True  # the check leaves nothing behind
+        try:
+            if os.path.isfile(rule):
+                check = getattr(_load(f"workbench_doctor_listing_{name}", rule), "check", None)
+                result = check(project=project) if check else None
+        except Exception as e:  # noqa: BLE001  (never the message: it may hold a file's content)
+            result = {"state": "not-known", "detail": f"the check of the skill list failed ({type(e).__name__})"}
+        finally:
+            sys.dont_write_bytecode = kept
+        if result is None:
+            try:
+                with open(os.path.join(folder, "adapter.json"), encoding="utf-8") as f:
+                    tools = f" ({', '.join(json.load(f)['covers'])})"
+            except (OSError, ValueError, KeyError, TypeError):
+                tools = ""
+            result = {"state": "not-known", "detail": f"the workbench does not know how much room the tools it serves{tools} "
+                      "give the list, so it cannot say whether the descriptions fit; to see, ask the tool in a session to "
+                      "list its skills with their descriptions"}
+        out[name] = result
+    return out
+
+
 def secrets_report(classes):
     """Every registered secret (providers/secrets/resolver.py): found or not, where, and which of the
     installed skills' classes read it. Never the value."""
@@ -414,6 +454,7 @@ def main(argv):
     setup = image_setup(image)
     if setup:
         image = {**image, "setup": setup}
+    listing = listing_report(harness, project)
     secrets = secrets_report(report)
     secrets_missing = [s["name"] for s in secrets if not s["found"] and s["state"] == "missing"]
     secrets_locked = [s["name"] for s in secrets if s["state"] in ("locked", "unsafe")]
@@ -430,7 +471,7 @@ def main(argv):
         checks = doctor_ops.run_all(project=project, min_free_gib=min_free or doctor_ops.MIN_FREE_GIB, image=image,
                                     probe=store_probe, load_config=load_project_config, manager_probe=manager_probe, families=image_families(), box=container_box())
     if as_json:
-        out = {"harness": harness, "classes": report, "missing": missing, "image": image, "secrets": secrets}
+        out = {"harness": harness, "classes": report, "missing": missing, "image": image, "listing": listing, "secrets": secrets}
         if checks is not None:
             out["unattended"] = checks
         print(json.dumps(out, indent=2))
@@ -441,6 +482,11 @@ def main(argv):
         print(f"{'image':<9} {'eval image':<28} {shown}", file=sys.stderr)
         if setup:
             print(f"{'':<9} {'':<28} setup: {setup}", file=sys.stderr)
+        for name, found in listing.items():
+            print(f"{found['state']:<9} {'skill list: ' + name:<28} {found['detail']}", file=sys.stderr)
+            more = ([("fix", found["fix"])] if found.get("fix") else []) + [("note", n) for n in found.get("notes", [])]
+            for label, text in more:
+                print(f"{'':<9} {'':<28} {label}: {text}", file=sys.stderr)
         for sec in secrets:
             if sec["found"]:
                 state = f"found     {sec['name']:<28} {sec['source']}{' (' + sec['service'] + ')' if sec['service'] else ''}"
@@ -455,12 +501,13 @@ def main(argv):
                 state = f"missing   {sec['name']:<28} set it: {sec['set']}"
             print(f"{state}  <- {', '.join(sec['classes'] or sec['readers'])}", file=sys.stderr)
         if checks is not None:
-            for name in ("linger", "sources_access", "disk", "proxy_logs", "lease", "secret_store", "password_manager", "images", "project"):
+            for name in ("linger", "sources_access", "disk", "proxy_logs", "lease", "delivery", "secret_store", "password_manager", "images", "project"):
                 c = checks[name]
                 print(f"{c['status']:<10} {name:<28} {c['detail']}", file=sys.stderr)
                 if c.get("fix") and (c["status"] in ("warn", "unverified") or name == "images"):
                     print(f"{'':<10} {'':<28} fix: {c['fix']}", file=sys.stderr)
         summary = {"harness": harness, "classes": len(report), "missing": missing, "image": image["state"],
+                   "listing": {name: found["state"] for name, found in listing.items()},
                    "secrets_missing": secrets_missing, "secrets_locked": secrets_locked}
         if checks is not None:
             summary["unattended_warnings"] = sorted(n for n, c in checks.items() if c["status"] == "warn")

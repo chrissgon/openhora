@@ -334,7 +334,7 @@ def test_a_reference_alone_is_passed_on_and_the_operation_itself_refuses_the_sta
     assert out == {"args": {"account": "google", "messages": "inbox#3"}}, "the family resolves no snapshot for a written reference"
     with pytest.raises(ops.OpsError) as refused:
         ops.mail_trash(world["path"], "google", "inbox#3", channel="messaging", sender=READER)
-    assert "too old to name a message" in str(refused.value) and reads(world) == [] and cards(world) == []
+    assert "The last reading of inbox is too old" in str(refused.value) and reads(world) == [] and cards(world) == []
 
 
 def test_a_message_the_person_chose_from_a_list_is_never_looked_up_again_and_reads_nothing(world):

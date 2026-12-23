@@ -45,6 +45,7 @@ import unicodedata
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import card_line  # noqa: E402
 import effects  # noqa: E402  (the error class only)
 import mail_address  # noqa: E402
 import operations  # noqa: E402  (the command line the preview shows)
@@ -79,7 +80,7 @@ CONTROL_TEXT = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")       # a body ma
 ACCOUNTS = {"google": "gmail", "microsoft": "outlook"}      # the account of the person's own -> the mailer (an implementation of the class sender:email) that sends from it
 ACCOUNT_KEYS = ("account", "thread_id", "references", "reply")      # the keys an own-account document has beside KEYS
 REPLY_KEYS = ("ref", "address", "reply_to", "subject", "read_at", "provider_id", "message_id")
-REPLY_OPTIONAL = ("received",)      # S16C-REPLY-DATE: a key a reply document has only when the index recorded the time the message came; a document without it keeps its keys and its hash
+REPLY_OPTIONAL = ("received", "marks_dropped")      # keys a reply document has only when they say something (a document without them keeps its keys and its hash): the time the message came, when the index recorded it (S16C-REPLY-DATE), and `true` when marks were taken out of its subject (W-FRAME)
 RECEIVED = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z")      # as runtime/item_refs.py reads it back (this module imports no item_refs)
 ENGLISH_WEEKDAY = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")      # the shape phrases.localize_dates turns into the language's word on a phone
 THREAD_ID = re.compile(r"[A-Za-z0-9_=-]{1,200}")
@@ -145,9 +146,21 @@ def check_recipients(sender_address: str, to: list, cc: list, bcc: list) -> None
         raise _usage(f"the address {twice[0]} is listed twice")
 
 
-def check_subject(subject) -> str:
+def typed_subject(subject):
+    """A subject the person typed in its normal form (runtime/card_line.py `typed`); anything that is not text as it is."""
+    return card_line.typed(subject) if isinstance(subject, str) else subject
+
+
+def check_subject(subject, read: bool = False) -> str:
+    """The subject in its normal form (runtime/card_line.py `typed`), or EffectError usage. With `read` it is the subject of a reply, made from the message answered: another person's words,
+    returned as they are and refused, of what card_line names, for marks that pile up alone."""
+    subject = subject if read else typed_subject(subject)
     if not isinstance(subject, str) or not subject.strip() or subject != subject.strip() or len(subject) > SUBJECT_MAX or CONTROL.search(subject):
         raise _usage(f"the subject is one line of at most {SUBJECT_MAX} characters, with no space around it")
+    if not read and any(card_line.draws_nothing(c) or (unicodedata.category(c) in HIDDEN and c not in card_line.JOINERS) for c in subject):
+        raise _usage(phrases.en("ACCT_MAIL_TEXT_HIDDEN"))
+    if card_line.stacked(subject) if read else card_line.problem(subject):
+        raise _usage(f"the subject holds {card_line.REFUSED}")
     if "=?" in subject:
         raise _usage("the subject holds no =? (a mail library decodes an encoded word, and the text sent would not be the text approved)")
     return subject
@@ -184,11 +197,13 @@ def key_of(*, task_id: int, from_addr: str, to, cc, bcc, subject: str, body: str
 
 
 def reply_of(facts: dict) -> dict:
-    """The `reply` of a document from the facts of the message answered (runtime/mail_refs.py reply_facts): the REPLY_KEYS, and `received` only when the index
+    """The `reply` of a document from the facts of the message answered (runtime/mail_refs.py reply_facts): the REPLY_KEYS, `marks_dropped` only when true, and `received` only when the index
     recorded the time (a null one is no key: the document of such a message is the one it was before the key existed, with the hash it had)."""
     reply = {k: facts[k] for k in REPLY_KEYS}
     if facts.get("received") is not None:
         reply["received"] = facts["received"]
+    if facts.get("marks_dropped"):
+        reply["marks_dropped"] = True
     return reply
 
 
@@ -256,7 +271,7 @@ def check(doc) -> dict:
         raise _usage("the sender is in its normal form")
     to, cc, bcc = (_addresses_in(doc, n) for n in ("to", "cc", "bcc"))
     check_recipients(doc["from"], to, cc, bcc)
-    check_subject(doc["subject"])
+    check_subject(doc["subject"], read=is_own(doc) and doc["reply"] is not None)
     data = check_body(doc["body"])
     if doc["body_sha256"] != sha(data):
         raise _usage("the body is not the one whose hash the document states")
@@ -374,10 +389,10 @@ def guttered(text: str) -> str:
     return "\n".join(f"{GUTTER} {line}" if line else GUTTER for line in lines)
 
 
-def text_problem(text, multiline: bool = True) -> str:
+def text_problem(text, multiline: bool = True, read: bool = False) -> str:
     """Why a text of an e-mail from the person's own account cannot be on a card as it is, or "": it holds a control character (but the line end and the tab of a
     body), a format, separator, surrogate or private-use character (a card with one is no card: a hidden character could make a line say what it does not), or a
-    line that could pass for the frame of the card."""
+    line that could pass for the frame of the card. One line is also held to card_line.problem or, with `read` (another person's words), to marks that pile up alone."""
     if not isinstance(text, str):
         return ""
     for c in text:
@@ -385,6 +400,8 @@ def text_problem(text, multiline: bool = True) -> str:
             continue
         if unicodedata.category(c) in HIDDEN or c in INVISIBLE:
             return phrases.en("ACCT_MAIL_TEXT_HIDDEN")
+    if not multiline and (card_line.stacked(text) if read else card_line.problem(text)):
+        return phrases.en("ACCT_MAIL_TEXT_HIDDEN")
     if multiline and any(frame_like(line) for line in text.split("\n")):
         return phrases.en("ACCT_MAIL_FRAME")
     return ""
@@ -404,13 +421,13 @@ def _check_own(doc: dict) -> None:
         check_reference(item)
     if account == "google" and doc["bcc"]:
         raise _usage("a Bcc is not sent from a Google account in this version")
-    if text_problem(doc["body"]) or text_problem(doc["subject"], multiline=False):
+    if text_problem(doc["body"]) or text_problem(doc["subject"], multiline=False, read=reply is not None):
         raise _usage("the subject or the body holds a character or a line a card cannot show")
     if reply is None:
         if thread is not None or references or doc["in_reply_to"] is not None:
             raise _usage("an e-mail that answers no message has no conversation and no references")
         return
-    if not isinstance(reply, dict) or set(reply) not in (set(REPLY_KEYS), set(REPLY_KEYS) | set(REPLY_OPTIONAL)):
+    if not isinstance(reply, dict) or not set(REPLY_KEYS) <= set(reply) <= set(REPLY_KEYS) | set(REPLY_OPTIONAL) or reply.get("marks_dropped", True) is not True:
         raise _usage("the message answered has exactly its keys")
     if "received" in reply and reply["received"] is not None and (not isinstance(reply["received"], str) or not RECEIVED.fullmatch(reply["received"])
                                                                    or snapshot_text.parse_moment(reply["received"]) is None):      # the shape, and a date that exists
@@ -427,7 +444,7 @@ def _check_own(doc: dict) -> None:
     if not isinstance(reply["ref"], str) or not SNAPSHOT_REF.fullmatch(reply["ref"]):
         raise _usage("the message answered is named by a reference of a snapshot")
     if not isinstance(reply["subject"], str) or len(reply["subject"]) > REPLY_SUBJECT_MAX or CONTROL.search(reply["subject"]) \
-            or text_problem(reply["subject"], multiline=False) or not isinstance(reply["read_at"], str) or len(reply["read_at"]) > 40 \
+            or text_problem(reply["subject"], multiline=False, read=True) or not isinstance(reply["read_at"], str) or len(reply["read_at"]) > 40 \
             or text_problem(reply["read_at"], multiline=False):
         raise _usage("the message answered has a subject of at most 120 characters, and the time of its snapshot")
     if reply["provider_id"] is not None and (not isinstance(reply["provider_id"], str) or not PROVIDER_ID.fullmatch(reply["provider_id"])):
@@ -492,11 +509,12 @@ def card_lines(doc: dict, digest: str, new_addresses=()) -> list:
             own.append([key, {"addresses": ", ".join(doc[name])}])
     if new_addresses:
         own.append(["CARD_MAIL_FIRST_TIME", {"addresses": ", ".join(new_addresses)}])
-    own += [["CARD_MAIL_SUBJECT_REPLY" if reply else "CARD_MAIL_SUBJECT", {"subject": doc["subject"]}], ["CARD_MAIL_COUNT", {"count": str(len(recipients(doc)))}],
+    own += [["CARD_MAIL_SUBJECT_REPLY" if reply else "CARD_MAIL_SUBJECT", {"subject": doc["subject"]}], *([["CARD_MAIL_REPLY_MARKS", {}]] if reply and reply.get("marks_dropped") else []),
+            ["CARD_MAIL_COUNT", {"count": str(len(recipients(doc)))}],
             ["CARD_MAIL_MESSAGE", {"body": guttered(doc["body"])}]]
     if doc["attachments"]:
         own.append(["CARD_MAIL_ATTACHMENTS", {"count": str(len(doc["attachments"]))}])
-        own += [["CARD_MAIL_ATTACHMENT", {"name": a["name"], "bytes": str(a["bytes"]), "sha": a["sha256"], "path": a["path"]}] for a in doc["attachments"]]
+        own += [["CARD_MAIL_ATTACHMENT", {"name": a["name"], "bytes": phrases.size(a["bytes"]), "sha": a["sha256"], "path": a["path"]}] for a in doc["attachments"]]
         own.append(["CARD_MAIL_ATTACH_NOTE", {}])
     own += [["CARD_MAIL_HASH", {"sha": digest}],
             ["CARD_MAIL_APPROVE", {"command": operations.command_line("approve", "<project>", pending_id="<this pending decision's id>", sha256=digest)}],
@@ -523,10 +541,9 @@ def body(doc: dict, digest: str, new_addresses=()) -> str:
         lines += [f"Attachments ({len(doc['attachments'])}), each a copy of a file of the project, sent only if it is still the same file:"]
         lines += [f"  {a['name']}: {a['bytes']} bytes, sha256 {a['sha256']} (from {a['path']})" for a in doc["attachments"]]
         lines += ["The file itself is not on this card: read it in the project before you approve.", ""]
-    lines += [f"Hash of this effect (it covers every recipient above, the text and the attachments): {digest}",
+    lines += [f"Check code of this request (it covers every recipient above, the text and the attachments): {digest}",
               "Approve exactly this: " + operations.command_line("approve", "<project>", pending_id="<this pending decision's id>", sha256=digest),
-              "It is sent once, whatever the number of approvals of this hash. Or answer with what to change, or reject it: nothing is "
-              "sent until you approve."]
+              "It is sent only once, even if you approve this same card again. You can also answer with what to change, or reject it: nothing is sent until you approve."]
     return "\n".join(lines) + "\n"
 
 

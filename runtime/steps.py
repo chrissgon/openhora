@@ -75,6 +75,9 @@ import sys
 from typing import Callable
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+if HERE not in sys.path:
+    sys.path.insert(0, HERE)
+import quotes  # noqa: E402  (`unquoted`: the one reading of a pair of quotes)
 
 OWNER = "runtime"                         # the agent of every step task (a copy of the store's STEP_OWNER; a test holds them equal)
 STOPS = ("review", "draft-review", "reply")        # the words a kind's stops may use: the person reviews what was made (a draft of it, VQ-P11, is one more thing made); a reply stop waits for the person's text, which ends the stop whatever it says (PB24). No `approval`: see the module text
@@ -83,8 +86,8 @@ VERDICTS = (CONTINUE, STOP_WORD)
 LINK_ERRNOS = (errno.ELOOP, errno.ENOTDIR)  # what O_NOFOLLOW | O_DIRECTORY answers for a link where a folder must be (the platform's own numbers)
 PLACEHOLDER = re.compile(r"<[^<>/]*>")
 REL_PATH = re.compile(r"[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*")
-VERDICT_LINE = "Answer `continue` to go on, or `stop` to end this step. Any other answer is no verdict: you will be asked again."
-NOT_A_VERDICT = "Your last answer was neither `continue` nor `stop`, so nothing went on. "
+VERDICT_LINE = "Answer \"continue\" to go on, or \"stop\" to end this step. Any other answer is no verdict: you will be asked again."
+NOT_A_VERDICT = "Your last answer was neither \"continue\" nor \"stop\", so nothing went on. "
 STATE_VERSION = 1
 REPLY = "reply"                           # PB24: a stop that waits for the person's text; any non-empty answer ends it
 LAPSED = "lapsed"                         # the resolution code writes on a reply question nobody answered in time (providers/store pending_lapse)
@@ -552,9 +555,13 @@ def _execute(ctx: Context, kind: Kind, state: dict, name: str) -> dict:
 
 
 def verdict_of(answer):
-    """The verdict an answer is: `continue` or `stop` when the whole answer is that word (case and a closing full stop aside), else None.
-    Free text is never a verdict."""
-    text = (answer or "").strip().rstrip(".").strip().casefold()
+    """The verdict an answer is: `continue` or `stop` when the whole answer is that word (case, a closing full stop and one pair of quotes around it
+    aside: `quotes.unquoted`), else None. Free text is never a verdict."""
+    text = (answer or "").strip().rstrip(".").strip()
+    inner = quotes.unquoted(text)
+    if inner is not None:
+        text = inner.strip().rstrip(".").strip()
+    text = text.casefold()
     return text if text in VERDICTS else None
 
 

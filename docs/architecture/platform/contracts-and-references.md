@@ -204,7 +204,7 @@ Each invariant with its guard. A rule of `scripts/validate.py` is named in brack
 | `python3 scripts/owner_table.py [--check\|--print] [--root <path>]` | writes the table of owning skills between its markers, checks it (exit 1 on a difference), or prints it | no |
 | `python3 providers/resolve.py --class <class> [--json] [--root <path>]` | prints the path of the provider script for a class; exit 3 when nothing resolves, 2 on an unknown class | no |
 | `python3 providers/resolve.py --list` | every class, its folder, variables, implementations and the one that resolves now | no |
-| `python3 scripts/doctor.py [--harness <adapter>] [--json] [--strict]` | every class the checkout's skills require and whether a connector or a provider satisfies it (each provider's `--check` through `uv run`), and the secrets each adapter registers; `--json` prints the report as JSON, `--strict` exits 1 when a required class is missing | no |
+| `python3 scripts/doctor.py [--harness <adapter>] [--json] [--strict]` | every class the checkout's skills require and whether a connector or a provider satisfies it (each provider's `--check` through `uv run`), the secrets each adapter registers, and whether each installing adapter's skill list has room (never changes the exit code); `--json` prints the report as JSON, `--strict` exits 1 when a required class is missing | no |
 | `python3 providers/secrets/resolver.py --list [--registry <file>]` | where each registered secret is found, never its value | no |
 | `python3 scripts/sync_copies.py --check` | whether the router's copies of the two contract tables equal their source | no |
 

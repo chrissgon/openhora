@@ -41,6 +41,7 @@ import urllib.parse
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import card_line  # noqa: E402
 import effects  # noqa: E402  (the error class only)
 import operations  # noqa: E402  (the command line the card shows)
 import phrases  # noqa: E402
@@ -110,7 +111,7 @@ def name_problem(name, extensions) -> str:
     form, no leading or trailing space, no `..`, not starting with a hyphen, not ending in a dot, with an extension of `extensions`."""
     if not isinstance(name, str) or not 1 <= len(name) <= NAME_MAX or name != unicodedata.normalize("NFC", name) or name != name.strip(" ") \
             or ".." in name or name.startswith("-") or name.endswith(".") or not any(c.isalnum() for c in name) \
-            or not all(c.isalnum() or c in NAME_EXTRA for c in name):
+            or not all(c.isalnum() or c in NAME_EXTRA for c in name) or card_line.problem(name):
         return phrases.en("ACCT_FILE_NAME_BAD")
     extension = name.rsplit(".", 1)[-1].lower() if "." in name else ""
     if extension not in extensions:
@@ -118,12 +119,17 @@ def name_problem(name, extensions) -> str:
     return ""
 
 
+def typed_name(name):
+    """A name the person typed in its normal form (runtime/card_line.py `typed_name`), before name_problem is asked; anything that is not text as it is."""
+    return card_line.typed_name(name) if isinstance(name, str) else name
+
+
 def safe_name(name, fallback: str = "file") -> str:
     """A name a person was sent, as a name this platform writes (name_problem accepts it, the extension kept): any character outside the letters, digits and ` ._-()` becomes
     `_`, the NFC form, no `..`, no leading hyphen, no trailing dot or space, at most NAME_MAX characters. A name that is already one is returned unchanged."""
     text = unicodedata.normalize("NFC", name if isinstance(name, str) else "").strip(" ")
     stem, dot, extension = text.rpartition(".") if "." in text else (text, "", "")
-    clean = lambda part: "".join(c if c.isalnum() or c in NAME_EXTRA else "_" for c in part)      # noqa: E731
+    clean = lambda part: "".join(c if (c.isalnum() or c in NAME_EXTRA) and not card_line.draws_nothing(c) else "_" for c in part)      # noqa: E731
     stem, extension = clean(stem).replace("..", "."), clean(extension).replace(" ", "")
     stem = stem.strip(" .").lstrip("-")
     if not any(c.isalnum() for c in stem):
@@ -143,12 +149,22 @@ def extension_of(name: str) -> str:
     return name.rsplit(".", 1)[-1].lower() if "." in name else ""
 
 
+def _one_line(value) -> str:
+    """A text on one line: the space folded, a control, format or separator character a `?`."""
+    text = value if isinstance(value, str) else ""
+    return "".join("?" if unicodedata.category(c) in HIDDEN else c for c in " ".join(text.split()))
+
+
 def clean_display(value, width: int = 200) -> str:
     """A name a service gave (another person's text in principle), as a card line may show it: one line, no control, format or separator character (each
-    becomes `?`), at most `width` characters."""
-    text = value if isinstance(value, str) else ""
-    text = "".join("?" if unicodedata.category(c) in HIDDEN else c for c in " ".join(text.split()))
-    return text[:width]
+    becomes `?`), in the form of card_line.service, at most `width` characters. A name that shows nothing at all is a `?`: its file can still be named on a card."""
+    text = _one_line(value)
+    return card_line.service(text, width) or ("?" if text else "")
+
+
+def _shown_as_read(value: str) -> bool:
+    """Whether a stored name or path of a service is a clean line; one stored before W-FRAME may not be NFC."""
+    return _one_line(value) == value and not card_line.stacked(value)
 
 
 def text_problem(text) -> str:
@@ -158,7 +174,7 @@ def text_problem(text) -> str:
     if not isinstance(text, str) or not text.strip():
         return phrases.en("ACCT_FILE_TEXT_EMPTY")
     if len(text.encode("utf-8", errors="replace")) > TEXT_MAX:
-        return phrases.en("ACCT_FILE_TEXT_BIG").format(max=TEXT_MAX)
+        return phrases.en("ACCT_FILE_TEXT_BIG").format(max=phrases.size(TEXT_MAX, limit=True))
     for c in text:
         if c in "\n\t":
             continue
@@ -262,7 +278,7 @@ def _shape(doc) -> None:
     _content(doc, operation, account)
     _base(doc["base"], operation, account)
     if operation in ("replace", "trash"):
-        if not isinstance(doc["name"], str) or not 1 <= len(doc["name"]) <= 200 or clean_display(doc["name"]) != doc["name"]:      # the current name is a service's word, shown cleaned
+        if not isinstance(doc["name"], str) or not 1 <= len(doc["name"]) <= 200 or not _shown_as_read(doc["name"]):      # the current name is a service's word, shown cleaned
             raise _usage("the name of the file is one line without a control or invisible character")
         return
     gdoc = doc["content"]["gdoc"]
@@ -350,7 +366,7 @@ def _content(doc: dict, operation: str, account: str) -> None:
 def _trash_common(base: dict) -> None:
     """The pieces of a trash's base that both services carry: the granted folder's id, the file's folder path by real names, its size and the exactness of the name."""
     if not isinstance(base["root"], str) or not (DRIVE_ID.fullmatch(base["root"]) or MS_FOLDER_ID.fullmatch(base["root"]) or _ms_path(base["root"])) \
-            or not isinstance(base["path"], str) or not 1 <= len(base["path"]) <= 400 or clean_display(base["path"], 400) != base["path"] \
+            or not isinstance(base["path"], str) or not 1 <= len(base["path"]) <= 400 or not _shown_as_read(base["path"]) \
             or not isinstance(base["exact"], bool) or not (base["size"] is None or (_is_int(base["size"]) and base["size"] >= 0)):
         raise _usage("the base of a trash names the granted folder, the file's folder path, its size and whether its name was the exact one")
 
@@ -562,11 +578,8 @@ def title(doc: dict) -> str:
 
 
 def size_text(count: int) -> str:
-    """A size as a unit symbol, the same in every language: `812 B`, `3.5 KiB`, `12.0 MiB`."""
-    for symbol, unit in (("MiB", 1024 * 1024), ("KiB", 1024)):
-        if count >= unit:
-            return f"{count / unit:.1f} {symbol}"
-    return f"{count} B"
+    """A size on a card, the same in every language: `812 bytes`, `3.5 KB`, `12.6 MB`."""
+    return phrases.size(count)
 
 
 def kept_line(doc: dict) -> str:

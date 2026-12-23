@@ -549,6 +549,20 @@ def picks(ctx: dict, said: str, sender, now) -> bool:
     return form is not None and item_refs.may_read(ctx, CHANNEL, sender) and _pick(ctx, record, form, now)[0] != "skip"
 
 
+def takes(ctx: dict, said: str, sender, now) -> bool:
+    """Whether `take` would answer `said`, a number or a pick of the sender's live list: read-only, it drops nothing and counts nothing (`picks` with the number forms)."""
+    with _lock:
+        record = _LISTS.get(_slot(ctx, CHANNEL, sender))
+    if record is None or (now - record["at"]).total_seconds() > LIST_WINDOW_S or record["seen"] > 0 or _last_pending(ctx) > record["pending"] or not item_refs.may_read(ctx, CHANNEL, sender):
+        return False
+    form = _number_form(said)
+    if form is None:
+        return picks(ctx, said, sender, now)
+    if record.get("positional"):
+        return 1 <= form["n"] <= len(record["items"])
+    return any(n == form["n"] for _source, n, _read_at in record["items"])
+
+
 def _taken(project: str, ctx: dict, said: str, sender, extras: dict, writes, record: dict, now=None) -> tuple:
     """(reply or None, keep the list): the list is kept only by a reply that asks what to do with an entry, or that asks for the number (a pick that names none, several or an unsafe reading).
     A line that is no number form may be a pick (runtime/list_pick.py): the row it names is one of the rows the list printed, and from there it goes exactly as that row's number goes."""

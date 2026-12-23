@@ -31,6 +31,7 @@ Work on the workbench itself that is not writing a skill: tooling, checks, rules
 - SKILL-SEARCH: Before writing a new skill, look for what already exists (#980, `backlog: tooling`)
 - LAYOUT-CHECK: Every project keeps the same kind of file in the same place (#981, `backlog: tooling`)
 - Lab: a run stopped at the token budget has no score; the DeepSeek baseline of core-orchestrator case 16 cannot enter (#1109, `backlog: tooling`)
+- EVAL-COMPLETE-REFUSED-RECORD: A completed test whose evidence is refused leaves a record (#1316, `backlog: tooling`)
 
 ## Agent runtime
 
@@ -58,6 +59,11 @@ Work on the workbench itself that is not writing a skill: tooling, checks, rules
 - AC11: Questions between agents by level, with delegations (#1000, `backlog: runtime`)
 - AC12: Peer review and the autonomous work mode (#1001, `backlog: runtime`)
 - CODE-RULES-AUDIT: List the code forms that still read a person's free wording, and keep or move each one (#1071, `backlog: runtime`)
+- WRITE-SPANS: The parts of a write come from the words the model named, not from a second reading of the line (#1378, `backlog: runtime`)
+- FREE-ANSWERS: A free answer to an open question is read by the model (#1379, `backlog: runtime`)
+- LINES-BEFORE-MODEL: Lines said in words stop being taken by code before the model (#1380, `backlog: runtime`)
+- CARD-WORD-LISTS: The word lists around a waiting card, an event and the model's own answer leave the code (#1381, `backlog: runtime`)
+- LIST-FILTERS: The count, days, kind, account and folder of a read, and the document a question means, come from the model (#1382, `backlog: runtime`)
 - INTERPRETER-NON-LLM: Measure a decision model and small local models as readers of a person's free line (#1280, `backlog: runtime`)
 - TC1: A request in the team channel starts work without always waiting for a plan approval (#1032, `backlog: runtime`)
 - UI-LIVE: The page shows the project's real data, one screen at a time (#1298, `backlog: runtime`)
@@ -80,10 +86,8 @@ Work on the workbench itself that is not writing a skill: tooling, checks, rules
 
 ## Files from messaging apps
 
-- AT4: Files larger than 1 MiB by e-mail; priority high (#1025, `backlog: attachments`)
 - AT1: The live checks of the attachments (ATT-1 to ATT-4) (#892, `backlog: attachments`)
 - AT3: Follow-ups the maintainer deferred (#894, `backlog: attachments`)
-- AT5: The files of a forwarded e-mail are offered (#1026, `backlog: attachments`)
 - AT6: A photo sent in the chat becomes a post's image (hard limit) (#1058, `backlog: attachments`)
 - AT7: Hold kind "an image for a task": a screenshot read by one task's model, figures confirmed before they are recorded (hard limit) (#1059, `backlog: attachments`)
 

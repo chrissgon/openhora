@@ -45,9 +45,9 @@ export const SKILLS = {
       { model: "example-model-b", route: "fallback", language: "English", band: "below the gate", tone: "muted" },
       { model: "example-model-a", route: "daily", language: "Spanish", band: "needs a run", tone: "error" },
     ],
-    leaves: ["A plain line from a messaging sender who holds the group interpret, sent to the daily route.", "A line typed on the page or in the terminal never reaches it."],
+    leaves: ["A plain line from a messaging sender who holds talk or interpret, sent to the daily route after the sender was told.", "A line typed on the page or in the terminal never reaches it."],
     profiles: [["interpret", "owner"], ["interpret-fallback", "the channel's default"]],
-    turnOn: "To turn it on, add the group interpret to a sender's profile in the configuration file. No command makes that edit.",
+    turnOn: "Conversation is on by default once the project's configuration is accepted. A sender can turn it off with /conversation off.",
     command: `openhora accept-config --widen --project ${PROJECT.id}`,
   },
 };

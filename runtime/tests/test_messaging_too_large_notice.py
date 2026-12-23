@@ -216,11 +216,11 @@ def test_the_sentences_name_the_limit_of_the_provider_and_the_size_of_a_file_tha
         [sys.executable, str(st.REPO / "providers" / "messenger" / "email-imap.py"), "capabilities", "--platform", "email"],
         capture_output=True, text=True, timeout=30).stdout)
     limit = caps["max_attachment_bytes"]
-    assert limit == 1048576, "the limit changed: change TOO_LARGE_ONE and TOO_LARGE_MANY (en and pt-BR) with it, then this number"
-    file_kb = limit * 3 // 4 // 1000 // 100 * 100      # base64 makes a file a third larger; rounded down to 100 KB
-    assert file_kb == 700
+    assert limit == 26214400, "the limit changed: change TOO_LARGE_ONE and TOO_LARGE_MANY (en and pt-BR) with it, then this number"
+    source = (st.REPO / "providers" / "messenger" / "email-imap.py").read_text(encoding="utf-8")
+    assert "\nMAX_SIZE = 1 << 20 " in source, "what makes a message a large one: change the sentences with it"
     for lang in ("en", "pt-BR"):
         for key in ("TOO_LARGE_ONE", "TOO_LARGE_MANY"):
             text = phrases.text(key, {"language": lang}, n=2)
-            assert "1 MB" in text and f"{file_kb} KB" in text, (lang, key)
-            assert ("in all" if lang == "en" else "no total") in text, "the limit is that of the whole message, not of each file"
+            assert "1 MB" in text and f"{limit // 1048576} MB" in text and "KB" not in text, (lang, key)
+            assert ("each file" if lang == "en" else "cada arquivo") in text, "the limit is that of each file, not of the whole message"

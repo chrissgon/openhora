@@ -667,7 +667,7 @@ OPERATIONS = (
               {"name": "declared_type", "kind": "str", "flag": "declared-type"}, {"name": "declared_bytes", "kind": "int", "flag": "declared-bytes"},
               {"name": "target", "kind": "str"}, {"name": "direct", "kind": "flag"},
               {"name": "max_bytes", "kind": "int", "flag": "max-bytes"}, {"name": "failed", "kind": "str"},
-              {"name": "fetched_bytes", "kind": "int", "flag": "fetched-bytes"}),
+              {"name": "fetched_bytes", "kind": "int", "flag": "fetched-bytes"}, {"name": "forwarded", "kind": "flag"}),
      "channels": ("messaging",), "model": False, "channel_arg": True,
      "help": "the messaging bridge's call after it fetched a file into an incoming folder it made: the intake bounds it, reads its type from its bytes and hashes it, and it is kept for your answer; with the grant add-sources-direct a file for a new source is added at once; with failed, a fetch that ended with no file is recorded so that it counts against the day",
      "natural": {"class": "G", "since": 1, "order": 92, "privacy": "own", "cost": "none",
@@ -1502,6 +1502,7 @@ LINE_BRAKES = tuple(op for group in ("brakes", "retry", "routine-brakes") for op
 # whole ceiling; the terminal is never narrowed. The messaging channel is closed: what changes the work other than a
 # line to the planning agent and an answer is turned on explicitly.
 DEFAULT_POLICY = {"messaging": ("read", "talk", "answer", "routine-brakes")}
+CONVERSATION_DEFAULT = "on"      # the project's runtime.json key "conversation" when it is absent (package 1b, runtime/conversation.py)
 NEVER_NARROWED = ("terminal",)
 POLICY_CHANNELS = ("page", "mcp", "messaging")     # the channels a project's configuration narrows; `chat` (local access, equal to the terminal) and `terminal` never are
 MUST_READ = ("page", "mcp")                        # a policy for these lists `read`
@@ -1618,7 +1619,7 @@ GROUP_TEXT = {
     "tasks-read": "lists the open tasks of your own to-do lists (Google Tasks, Microsoft To Do) in the chat, found in the lists the project names; a messaging app's servers see the titles as they see any message, and no model reads them",
     "tasks-write": "prepares adding a task to your own to-do list and marking one as completed; each one waits for approval of its card, and nothing is removed",
     "mail-organize": "prepares changes to your mailbox (a draft, archive, a move to a folder, read state, the trash); each one waits for approval of its card, and nothing is sent or deleted for good",
-    "interpret": "sends the plain lines no list takes to the interpreter's model service, in any language, with the title, place, start and end of an open event card; retention: the route's terms (adds to talk, never grants it)",
+    "interpret": "sends the plain lines no list takes to the interpreter's model service, in any language, with the title, place, start and end of an open event card; retention: the route's terms (never grants talk)",
     "read-files": "shows the text of the files in your configured Drive and OneDrive folders in the chat, found by their names; a messaging app's servers see it as they see any message, and no model reads it",
     "confirm-reads-off": "turns off the question \u201cShall I go ahead?\u201d before a read asked in words on a messaging app: the read runs at once (a web search, an answer from the sources and an act such as cancel or reject still ask)",
     "send-files": "sends the found file itself to the chat, not only its text: the whole file leaves your drive for the messaging app's servers; one whose text looks like a password or a key is not sent (adds to read-files)",

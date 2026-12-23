@@ -307,7 +307,7 @@ def test_limit_55_a_calendar_or_account_the_accounts_do_not_name_is_refused_befo
     path.write_text(json.dumps(raw), encoding="utf-8")
     ops.accept_config(world["path"], ops.config(world["path"])["sha256"])
     error = refused(world, account="microsoft")
-    assert "not set up for this project" in str(error) and error.code == 3
+    assert "is not set up in this project yet" in str(error) and error.code == 3
     assert world["google"].requests == [] and world["graph"].requests == []
 
 
@@ -551,7 +551,7 @@ def test_an_event_that_is_gone_and_a_change_that_changes_nothing_are_refused(wor
 def test_a_reference_that_is_not_in_the_grammar_or_names_nothing_is_refused_with_a_sentence_of_the_table(world, monkeypatch):
     for bad, needle in (("calendar", "not a reference"), ("calendar#0", "start at 1"), ("calendar #1", "not a reference"), ("Calendar#1", "not a reference"),
                         ("created:0", "not a reference"), ("created:x", "not a reference"), ("../x#1", "not a reference"), ("calendar#1; rm", "not a reference"),
-                        ("calendar#1", "There is no source calendar"), ("created:9999", "did not create an event")):
+                        ("calendar#1", "did not find the source calendar"), ("created:9999", "did not create an event")):
         with pytest.raises(ops.OpsError) as why:
             ops.event_change(world["path"], "google", bad, title="New")
         assert why.value.code in (1, 2) and (needle in str(why.value) or "name the event as" in str(why.value)), bad      # the grammar is checked twice: when the task is planned, and by item_refs
@@ -868,6 +868,23 @@ def test_a_lost_answer_of_a_change_goes_on_to_the_writer_which_finds_it_done_and
     done = approve(world, started)
     assert done["task_state"] == "done" and done["result"]["replayed"] is True
     assert not [r for r in world["google"].requests if r["method"] == "PATCH"], "the change was not made twice"
+
+
+def test_a_title_and_a_place_typed_with_decomposed_accents_are_shown_hashed_and_sent_in_one_form(world):
+    started = create(world, title="Reunia\u0303o\u00a0geral", location="Cafe\u0301  Azul")
+    doc = effect_doc(world, started)
+    assert (doc["event"]["title"], doc["event"]["location"]) == ("Reuni\u00e3o geral", "Caf\u00e9 Azul")
+    assert pk.said(item_of(world, started)["body"], "CARD_CAL_TITLE", CFG, title="Reuni\u00e3o geral") and pk.said(item_of(world, started)["body"], "CARD_CAL_WHERE", CFG, location="Caf\u00e9 Azul")
+    approve(world, started)
+    [sent] = [b for m, _, _, b in calls(world["google"]) if m == "POST"]
+    assert (sent["summary"], sent["location"]) == ("Reuni\u00e3o geral", "Caf\u00e9 Azul")
+
+
+def test_a_change_approved_before_the_rule_whose_answer_was_lost_is_still_found_done():
+    now = {"all_day": False, "start": START, "end": END, "title": "Reunia\u0303o\u00a0geral", "location": "", "notes": "", "reminder_minutes": None}
+    event = {**calendar_document.from_service(now), "title": now["title"]}      # as such a document holds it
+    assert effect_calendar._applied({"operation": "change", "changed": ["title"], "event": event}, {"event": now}) is True
+    assert effect_calendar._applied({"operation": "change", "changed": ["title"], "event": {**event, "title": "Another"}}, {"event": now}) is False
 
 
 def test_a_lost_answer_of_a_removal_is_found_by_the_event_being_gone(world):

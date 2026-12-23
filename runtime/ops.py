@@ -209,6 +209,7 @@ import ops_requests  # noqa: E402  (the router's run on a request: `route` calls
 import ops_runs  # noqa: E402  (the runs of tasks and the dispatcher's round; this file re-exports `run_task`, `dispatch` and `reap`)
 import ops_task_run  # noqa: E402  (the start and the body of a run and the gate that turns its effect into a pending approval, 44-C4a; this file re-exports the names at its end)
 import ops_round  # noqa: E402  (the dispatcher's round and the releases a mode makes, 44-C4b; this file re-exports the names at its end)
+from ops_conversation import conversation_closed, conversation_command, conversation_company, conversation_holds, conversation_state, conversation_told, exact_answer, notice_state  # noqa: E402,F401  (1b: what the messaging bridge asks about the conversation)
 import ops_say  # noqa: E402  (the conversation and its queue; this file re-exports `say` at its end)
 import sources  # noqa: E402  (limit L26: the protected paths gain the sources folder when it sits inside the project)
 import ops_sources  # noqa: E402  (the sources of the project: the ingest operations and the pieces the planner and a run ask of them)
@@ -223,6 +224,7 @@ import ops_config  # noqa: E402  (the configuration's acceptance: accept_config,
 import ops_models  # noqa: E402  (which model a run goes to: the choice, the key, the billing and the consent)
 import ops_waits  # noqa: E402  (the derived waits between requests: rederive, for_plan, annotate, approve_plan)
 import ops_language  # noqa: E402  (the language of a deliverable: the check of a request's choice and the line of a run)
+import ops_simple_route  # noqa: E402  (the simple router's run; `config` shows its setting through it)
 import language as language_rules  # noqa: E402  (the rule and the words; the operation `request` has an argument of the same name)
 import autonomy  # noqa: E402  (the same folder, as runtime/handlers/social.py imports social_vote)
 import board  # noqa: E402
@@ -1014,7 +1016,7 @@ def execute_under_policy(project: str, policy: str, effect_file: str, replay_log
 
 
 def status(project: str) -> dict:
-    """{"config": {"file", "sha256"} (the configuration's file name and hash, never its path: a reply to a messaging app carries no home folder; `config` has the path), "requests": [{"id", "title", "flow", "state", "model" (the model id or "auto" the person chose for the request, or None), "tasks": [{"id", "key", "title",
+    """{"config": {"file", "sha256"} (the configuration's file name and hash, never its path: a reply to a messaging app carries no home folder; `config` has the path), "requests": [{"id", "title", "flow", "state", "model" (the model id or "auto" the person chose for the request, or None), "language" (the tag the person chose for it, or None), "tasks": [{"id", "key", "title",
     "agent", "skill", "state", "note", "waiting_for"}], "after", "routing"}], "pending": [... each with "agent" and "actions"], "documents": [{"path", "status", "note", "on_platform"}],
     "board": {"left_out_final"} or None, "held": [{"task_id", "agent", "reason", "at", "next"}]}: everything from the
     store's records. A task's "holds_slot" says whether it holds a slot of its agent now (running, waiting for the person, or
@@ -1033,7 +1035,7 @@ def status(project: str) -> dict:
             comments[c["task_id"]] = comments.get(c["task_id"], 0) + 1
     board_of = lambda t: {"on_board": bool(t.get("remote_id")), "open_comments": comments.get(t["id"], 0)}
     holders = {h["id"] for h in core._stored(ctx, ctx["store"].task_slot_holders)}
-    requests = [{**{key: r[key] for key in ("id", "flow", "state", "model")}, "title": plan.request_title(r), **board_of(r),
+    requests = [{**{key: r[key] for key in ("id", "flow", "state", "model", "language")}, "title": plan.request_title(r), **board_of(r),
                  "tasks": [{**{key: t[key] for key in ("id", "key", "title", "agent", "skill", "state", "note")}, **board_of(t),
                             "holds_slot": t["id"] in holders}
                            for t in rows if t["parent_id"] == r["id"]]}
@@ -1048,7 +1050,7 @@ def status(project: str) -> dict:
 
 
 def config(project: str) -> dict:
-    """What a shell may know of a project's configuration, and the one read that never refuses an unaccepted one:
+    """What a shell may know of a project's configuration ("router": the key's setting and whether the simple router's test on record is of this code), and the one read that never refuses an unaccepted one:
     {"path", "sha256", "accepted", "data_dir", "messaging", "channels", "policies", "channel_profiles", "language", "grants", "widening", "widening_sha256", "warnings", and "google_folders" {name: {"path", "id" (None until accepted)}} when the file gives a Google folder as a path}. "accepted" says
     whether the file's hash is the one the person accepted last; "policies" are the profiles of the file; "language" is the key of that name (None when it is not set), which the messaging bridge reads to say its sentences in the project's language (runtime/phrases.py); "grants" are the widenings of operations.GRANTS
     the file lists ([{"channel", "group", "means"}], a sender's also "sender"); "widening" is every group a channel or a listed sender has in this file
@@ -1061,9 +1063,9 @@ def config(project: str) -> dict:
     got = lambda name: core._stored(ctx, ctx["store"].cursor_get, name)
     return {"path": cfg["path"], "sha256": cfg["sha256"], "accepted": accepted == cfg["sha256"],
             "data_dir": cfg["data_dir"], "messaging": cfg["messaging"], "channels": cfg["channels"], "policies": cfg["policies"],
-            "channel_profiles": cfg["channel_profiles"], "language": cfg.get("language"), **({"google_folders": cfg["google_folders"]} if cfg.get("google_folders") else {}),
+            "channel_profiles": cfg["channel_profiles"], "language": cfg.get("language"), "router": ops_simple_route.setting_view(cfg), **({"google_folders": cfg["google_folders"]} if cfg.get("google_folders") else {}),
             **policy_grants.view(got(policy_widening.EFFECTIVE), got(policy_widening.LEGACY), cfg, accepted is not None, got(policy_widening.ACCOUNTS),
-                                     got(policy_widening.KEY) or policy_widening.PENDING_SECRET, got(policy_widening.FALLBACKS))}   # POL-1/POL-2: grants, widening, its hash, warnings
+                                     got(policy_widening.KEY) or policy_widening.PENDING_SECRET, got(policy_widening.FALLBACKS), got("config:conversation"))}   # POL-1/POL-2: grants, widening, its hash, warnings
 
 
 def task(project: str, task_id: int, channel: str | None = None, sender: str | None = None) -> dict:
@@ -1152,7 +1154,7 @@ def route(project: str, request_id: int, flow: str | None = None, channel: str |
                 raise core.RunBusy("older lines or requests wait for the planning agent", 1)
             return ops_requests._route_request(ctx, request_id)
         except core.RunBusy:
-            if channel not in ops_say.QUEUING_CHANNELS + (ops_say.DRAIN,):
+            if channel not in ops_say.QUEUING_CHANNELS:
                 raise
             ops_requests._routable(ctx, request_id)
             return ops_say.queue_route(ctx, request_id)

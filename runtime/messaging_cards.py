@@ -83,7 +83,7 @@ def decision_text(item: dict) -> str:
 
 
 def router_asks(item: dict) -> bool:
-    """Whether the decision is the question the router asked about a request (ops_requests._route_run writes it whole: the kind `question`, the title "The router asks"
+    """Whether the decision is the question the router asked about a request (ops_requests._route_run writes it whole: the kind `question`, the title TITLE_ROUTER_ASKS
     and the ending `question`). A card shows such a question as the question alone (phrases.asked_view); a task's question, whose title names its skill, is shown whole."""
     return phrases.is_router_question(item)      # the one test, shared with the conversation's reply (ops_say), so that the reply and the card stay in lockstep
 
@@ -235,6 +235,9 @@ def build(project_name: str, item: dict, caps: dict, policy, notices: str = "tex
     groups = private_groups(policy, sender, operations)
     owner = bool(sender) and item.get("reader_sent_file") is True      # the sender who sent the held file a save card writes (W4a) sees its name there and approves it
     unreadable = kind == "effect" and not private and item.get("effect_word") in operations.ACCOUNT_APPROVAL_WORDS and not phrases.card_valid((item.get("payload") or {}).get("card"))
+    stored = (item.get("payload") or {}).get("card") if kind == "effect" else None
+    if phrases.card_valid(stored) and effect_card_text(item, None, True) is None and len(phrases.card_without_private(stored, owner, groups)) < len(stored):
+        unreadable = True      # the stored body is not the card's lines in today's words (a card open across an update), so no line can be cut out of it: hidden whole (fail closed)
     shown_body = phrases.text("CARD_HIDDEN_NOTE_WHOLE", cfg) if unreadable else (effect_card_text(item, cfg, groups, owner, False) if kind == "effect" else None)      # an effect that carries its card as lines (FND), said line by line in the language; the line that tells how to approve is a command, which a phone is never given (limit L62)
     if shown_body is None and router_asks(item):
         shown_body = phrases.asked_view(item.get("body"), cfg)      # the router's question reaches a phone as the question and its framing, not as the template around it; the hash is made of the stored body
@@ -368,7 +371,7 @@ def attachment_card(project_name: str, row: dict, next_version: int, caps: dict,
     **Add to project** (only for a type that can become a source, when it permits `attachment-add`) and **Discard**. A platform with no buttons gets the typed lines
     (`Send /add 3`, `Send /discard 3`, or the words that save); what the policy refuses is neither drawn nor offered (the card says to act on the platform's page).
     With notices "count" the card carries nothing of the project or of the file. `row` is the held file as `attachments` reads it (its name, kind and size are the sender's own
-    words, already cleaned and cut); `accounts` the accounts ("google", "microsoft") the project lists with folders; `extra` is lines (already said) added under the question: the note that
+    words, already cleaned and cut); `accounts` the accounts ("google", "microsoft") the project lists with folders; `extra` is lines (already said) added under the question: that the file came in a forwarded message, the note that
     the text sent with the file is read only as a request to save it, or that the service the text named is not set up. Returns {"message", "content_sha256" (the one of attachments.card_sha256), "kind": "attachment", "attachment_id",
     "actionable", "words"}; the bridge records it in the ledger with the file's number in place of a decision's."""
     t = lambda key, **fields: phrases.text(key, cfg, **fields)  # noqa: E731

@@ -10,7 +10,7 @@ imports this file. It reaches nothing of ops.py. Page, terminal and chat never g
 question about the state, a tier-1 form, a reminder or a write in the words of the pt/en tables, the answer to a draft): the order is the hybrid the maintainer
 confirmed on 2026-10-21, so the interpreter reads only the rest.
 
-  enabled(ctx, channel, sender)   messaging, the sender holds the group `interpret`, and the newest entry of runtime/interpreter_enable.json is in force for the project's language
+  enabled(ctx, channel, sender)   messaging, the sender is covered (`talk`, or `interpret` without `talk`), and the newest entry of runtime/interpreter_enable.json is in force for the project's language
   turn(project, ctx, said, sender, extras)
                                   the reply tuple of ops_say (reply, request_id, pending_id, ran, run_id), or None when the line is to be routed to the planning agent as today
                                   or answers the sender's bound router question (`extras["frame"]`, below)
@@ -110,11 +110,19 @@ def _tag(cfg: dict) -> str:
 
 
 def enabled(ctx: dict, channel, sender) -> bool:
-    """Whether a plain line of this sender is read by the interpreter: messaging, the group `interpret`, and the enabling entry in force for the project's language."""
+    """Whether a plain line of this sender is read by the interpreter: messaging, the enabling entry in force for the project's language, and the group `interpret` or (package 1c) a sender who may
+    talk, in a project that is readable on this machine."""
     if channel != CHANNEL:
         return False
     cfg = ctx["cfg"]
-    return operations.holds("interpret", CHANNEL, cfg["channels"], sender) and interpreter_enable.active(_tag(cfg)) is not None
+    if operations.holds("interpret", CHANNEL, cfg["channels"], sender):
+        return interpreter_enable.active(_tag(cfg)) is not None
+    return bool(sender) and operations.permitted("say", CHANNEL, cfg["channels"], None, sender) and turn_gate.readable(cfg) is not None
+
+
+def turn_table():
+    """runtime/ops_turn.py, loaded when asked, for this module and for ops_conversation.notice_state: ops_turn imports this one."""
+    return importlib.import_module("ops_turn")
 
 
 # --- the call and the decision -------------------------------------------------------------------------------------------------------------------------
@@ -325,7 +333,14 @@ def _no_decision(ctx: dict, said: str, sender, extras: dict, state: str):
             extras["interpreted"] = False
             return None
         return _said(phrases.text("IX_OUTAGE", ctx["cfg"]), extras)
-    if extras.get("decide") and not turn_gate.private_line(said) and importlib.import_module("ops_turn").brake_hint(ctx, said, sender) is not None:
+    extras["plan_keep"] = True      # 1b: a line that is refused drops no live plan
+    if state == turn_gate.NOT_TOLD:      # 1c: the bridge holds the line and sends the notice; nothing is said and nothing of the line is stored
+        extras["closed"] = extras["notice"] = True
+        return _said("", extras)
+    if state in turn_gate.CLOSED:
+        extras["closed"] = True
+        return _said(phrases.text(turn_gate.SENTENCES[state], ctx["cfg"]), extras)
+    if extras.get("decide") and not turn_gate.private_line(said) and turn_table().brake_hint(ctx, said, sender) is not None:
         extras["interpreted"] = False
         return None
     return _said(phrases.text(turn_gate.SENTENCES[state], ctx["cfg"]), extras)

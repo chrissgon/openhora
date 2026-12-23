@@ -1,8 +1,8 @@
 {
   "package": "p9a",
   "table": {
-    "CARD_VIDEO_SCAN_HEADING": "Checked on this computer for text and QR codes:",
-    "CARD_VIDEO_SCAN_TEXT_FOUND": "{slot}: the picture shows text ({chars} characters). Read by the computer, not checked:",
+    "CARD_VIDEO_SCAN_HEADING": "Checked by the platform for text and QR codes (the pictures were not sent to anyone for this):",
+    "CARD_VIDEO_SCAN_TEXT_FOUND": "{slot}: the picture shows text ({chars} characters). Read automatically, not checked:",
     "CARD_VIDEO_SCAN_QR_LINK": "{slot}: the picture shows a QR code that opens a link on {host}. Anyone who points a phone at your video can open it.",
     "CARD_VIDEO_SCAN_QR_LINK_UNKNOWN": "{slot}: the picture shows a QR code with a link whose address could not be read as a site name.",
     "CARD_VIDEO_SCAN_QR_ACTION": "{slot}: the picture shows a QR code that starts an action on a phone ({scheme}).",

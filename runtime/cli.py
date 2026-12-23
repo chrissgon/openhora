@@ -337,7 +337,7 @@ stop-task stops one running task the same way (--task <id>): its run is cancelle
 status    requests, tasks (each with its title and area agent) and pending decisions (each with its task's "agent" and
           "actions", the words it may be resolved with), from the store's records; for each request and task, whether it is
           on the task board and how many comments saved from there are open; each mirrored document, its status
-          and its note.
+          and its note. A request also has the "model" and the "language" you chose for it, each null when you chose none.
 task      one task or request: its row, its runs (status, failure, ending, attempts, duration, tokens, cost, model) and
           its pending decisions of every status, each with "actions". For a request: the router's runs and the
           decisions on the request itself.
@@ -500,7 +500,8 @@ source-calendar  makes one calendar's window a source, the same way: --origin na
           authorize for Google Calendar, or providers/calendar/outlook_auth.py authorize). Read only.
 sources   the catalog of the sources: each one's newest version (name, type, size, date, sheets and columns with sample values,
           first headings), your description, and whether its files changed outside the runtime. It calls no model.
-attachments  the files people sent through a messaging app that wait for your answer (what each is, the source it would become, when it expires), the
+attachments  the files people sent through a messaging app that wait for your answer (what each is, the source it would become, when it expires,
+          whether it came in a forwarded message), the
           latest decisions, the day's count and the limits. A held file lives in the data folder, never in a run, a prompt or the sources
           folder; it is deleted when it is added, refused, discarded or after 7 days. It calls no model.
 items     the numbered items of the newest snapshot of each mail or calendar source (--kind and --source narrow it): a message by its sender and subject, an event by

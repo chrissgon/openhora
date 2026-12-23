@@ -93,7 +93,7 @@ def test_a_messaging_sender_prepares_a_card_only_with_the_group_and_may_name_a_m
     assert [w["group"] for w in accepted["widened"]] == ["mail-organize"] and "mailbox" in accepted["widened"][0]["means"]
     with pytest.raises(ops.OpsError) as unreadable:
         prepare(desk)
-    assert "this channel may not read it" in str(unreadable.value) and "ask-mail" in str(unreadable.value) and rows(desk) == ([], []) and desk["google"].requests == []
+    assert "You do not have permission to use" in str(unreadable.value) and "it is a message of your mailbox" in str(unreadable.value) and rows(desk) == ([], []) and desk["google"].requests == []
     accept(desk["path"], {"messaging": ["read", "mail-organize", "ask-mail"]})
     started = prepare(desk)
     assert started["word"] == "mailbox" and started["on_cards"] is True
@@ -241,7 +241,7 @@ def test_every_card_of_every_action_is_said_line_by_line_in_portuguese_with_the_
         item = item_of(desk, each)
         assert phrases.card_valid(item["payload"]["card"]) and cards.effect_card_text(item, {}) == item["body"] == phrases.card_text(item["payload"]["card"])
         portuguese = cards.effect_card_text(item, {"language": "pt-BR"})
-        assert portuguese != item["body"] and portuguese.splitlines()[0].startswith("O c\u00f3digo ")
+        assert portuguese != item["body"] and portuguese.splitlines()[0].startswith("A plataforma ")
         for key, _ in item["payload"]["card"]:
             assert key in phrases.TABLE["pt-BR"] and key.startswith("CARD_")
         full = ops.pending(desk["path"], each["pending"])
@@ -421,7 +421,8 @@ def test_a_reader_who_cannot_approve_is_not_shown_the_line_that_says_how(desk):
     assert not shows(view("mcp", None)["body"]) and command not in json.dumps(view("mcp", None)["payload"]["card"]), "the MCP mode never approves"
     accept(desk["path"], {"messaging": ["read", "mail-organize", "ask-mail"]})
     assert not shows(view("messaging", SENDER)["body"]), "a reader of the mail without the grant of the word is not offered an approval"
-    assert shows(view(None, None)["body"]) and shows(view("page", None)["body"]), "the terminal and the page read it"
+    assert shows(view(None, None)["body"]) and shows(view("terminal", None)["body"]), "the terminal reads it"
+    assert not shows(view("page", None)["body"]) and command not in json.dumps(view("page", None)["payload"]["card"]), "the page has the button instead"
     accept(desk["path"], {"messaging": ["read", "mail-organize", "ask-mail", "approve-effect-mailbox"]})
     assert shows(view("messaging", SENDER)["body"]), "a reader who may approve reads it"
     assert not shows(card_for(desk, started, ["read", "ask-mail"])["message"]["text"]), "the messaging card of a reader without the grant leaves it out"
@@ -440,3 +441,31 @@ def test_the_private_card_of_a_mailbox_change_a_holder_reads_is_not_kept_in_the_
     messages = ops.conversation(desk["path"], channel="mcp")["messages"]
     assert [m["text"] for m in messages if m["role"] == "assistant"] == [neutral, neutral]
     assert not any("ana@clinic.example" in m["text"] or "bob@shop.example" in m["text"] for m in messages)
+
+
+def with_old_words(world, started):
+    """The stored body as an update of the words leaves it: it no longer equals today's lines, while the card's lines are the same. The added line marks the stored text."""
+    ctx = ops_core.context(world["path"])
+    body = ctx["store"].pending_get(ctx["conn"], started["pending"])["body"] + "\nA line in yesterday's words."
+    ctx["conn"].execute("UPDATE pending_decisions SET body = ? WHERE id = ?", (body, started["pending"]))
+    ctx["conn"].commit()
+
+    return body
+
+
+def test_a_mailbox_card_whose_stored_words_are_not_todays_is_hidden_whole_from_a_sender_without_ask_mail(desk):
+    started = ops.mail_archive(desk["path"], "google", "inbox#1,inbox#2")
+    before = card_for(desk, started, ["read", "approve-effect-mailbox"], sender=OTHER)["content_sha256"]
+    with_old_words(desk, started)
+    other = card_for(desk, started, ["read", "approve-effect-mailbox"], sender=OTHER)
+    text = other["message"]["text"]
+    for hidden in ("Appointment confirmed", "Your order", "ana@clinic.example", "bob@shop.example", "yesterday's words"):
+        assert hidden not in text, hidden
+    pk.assert_said(text, "CARD_HIDDEN_NOTE_WHOLE")
+    assert other["approvable"] is False and not has_label(other) and other["content_sha256"] == before
+    portuguese = card_for(desk, started, ["read", "approve-effect-mailbox"], sender=OTHER, cfg=PT)["message"]["text"]
+    assert pk.said(portuguese, "CARD_HIDDEN_NOTE_WHOLE", PT) and "Appointment" not in portuguese
+    holder = card_for(desk, started, ["read", "approve-effect-mailbox", "ask-mail"])
+    for shown in ("Appointment confirmed", "ana@clinic.example", "yesterday's words"):
+        assert shown in holder["message"]["text"], shown
+    assert holder["approvable"] is True and has_label(holder), "a reader of the mail gets the stored text as it is"

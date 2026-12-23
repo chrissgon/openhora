@@ -55,14 +55,14 @@ def test_every_row_of_the_stage_has_code_and_every_code_a_row_in_the_kits_order(
     assert set(ops_turn.ROWS) == set(OPS), "every row of the stage has its code, and no code is without a row"
     assert OPS == ek.OPS_NAMES, "the names are the ones the entry kit's trace uses, in the same order"
     assert OPS == tuple(n for n in ek.CLAIMER_NAMES if n in OPS)
-    assert len(OPS) == 17 and OPS[-1] == FINAL, "the last row of the stage is the one that always takes the line"
+    assert len(OPS) == 18 and OPS[-1] == FINAL, "the last row of the stage is the one that always takes the line"
     assert OPS[0] == ops_turn.EARLY == "confirmed-plan", "the OK of a plan is the first row, and runs out of the dispatch of the turn"
     assert set(ops_turn.TAKE_ROWS) <= set(OPS) and ops_turn.TAKE_ROWS == tuple(n for n in OPS if n in ops_turn.TAKE_ROWS), "the five rows that were `ops_natural.take`, in the table's order"
 
 
 def test_the_channels_of_the_rows_are_the_shells_the_code_reads():
     expected = {"confirmed-plan": {"messaging"}, "plan-bare-word": {"messaging"}, "delete-file": {"messaging"}, "event-list-number": {"messaging"}, "file-list-number": {"messaging"},
-                "interpreter": {"messaging"}, "talk-refusal-after-interpreter": {"messaging"}, "route-pass": {"messaging"}, "typed-private-line": {"messaging"}}
+                "conversation-closed-ops": {"messaging"}, "interpreter": {"messaging"}, "talk-refusal-after-interpreter": {"messaging"}, "route-pass": {"messaging"}, "typed-private-line": {"messaging"}}
     for name in OPS:
         assert set(turn_order.channels(name)) == expected.get(name, set(turn_order.SHELLS)), name
     assert set(turn_order.SHELLS) == {"messaging", "page", "terminal", "mcp", "chat", "queue"}
@@ -92,7 +92,7 @@ def test_ops_turn_adds_no_module_level_import_that_joins_the_import_cycle():
     """Probe 5 of the review, as 44-B left it. `ops_say` reaches this module at call time (the one lazy edge between them); this module imports at module level the siblings it calls
     and the plain modules its rows use, never `ops` and never `ops_core`: that no path of these leads back to this module is `test_import_breakers.py` (no cycle at the top level)."""
     found = module_level_imports(RUNTIME / "ops_turn.py")
-    assert found == {"__future__", "sys", "card_words", "drafts", "event_lookup", "greeting", "natural", "operations", "ops_file_read", "ops_file_trash", "ops_instructions", "ops_interpret", "ops_natural",
+    assert found == {"__future__", "sys", "card_words", "drafts", "event_lookup", "greeting", "natural", "operations", "ops_conversation", "ops_file_read", "ops_file_trash", "ops_instructions", "ops_interpret", "ops_natural",
                      "ops_say", "phone_delete", "phone_refusal", "phrases", "plan_confirm", "route_pass", "turn_gate", "turn_order"}, found
     assert not {"ops", "ops_core", "messaging_bridge", "messaging_turn"} & found
     say_top = module_level_imports(RUNTIME / "ops_say.py")
@@ -336,7 +336,7 @@ def missing_retired(row: str, retired) -> list:
 def test_l63_lists_the_order_of_the_table(path):
     """L63(3) says the order of the claimers; this is the test that reads it against the table. Every stage, in the order of `ORDER`."""
     assert listed_names(l63_row(path)) == order_names()
-    assert len(order_names()) == 23 + 4 + 17, "S41-8: the stage `bridge` is 25 rows, the seven claimers of the frame being the one row `frame`; S41-11 retired `write-form` and `say-natural` (23) and `write-form-ops`, and added `talk-refusal-after-interpreter` (the stage `ops` stays 15)"
+    assert len(order_names()) == 24 + 6 + 18, "S41-8: the stage `bridge` is 25 rows, the seven claimers of the frame being the one row `frame`; S41-11 retired `write-form` and `say-natural` (23) and `write-form-ops`, and added `talk-refusal-after-interpreter` (the stage `ops` stays 15); 1b added one row to each stage, 1c `conversation-notice`"
 
 
 @pytest.mark.parametrize("path", [CONTRACT, MIRROR], ids=["contract", "mirror"])
@@ -415,16 +415,22 @@ def swapped(first, second):
 
 
 SWAPS = [("draft-answer", "tier-1-form"), ("router-question", "state-question"), ("tier-1-form", "interpreter"), ("interpreter", "talk-refusal-after-interpreter")]
+# the id prefix of the scenarios a swap is known to change: `changed` stops at the first difference, so they are replayed first and only the ORDER of the list costs (one of these swaps is first seen on scenario 340 of 383, at about 0.5 s each)
+SEEN_ON = {("draft-answer", "tier-1-form"): "s41-11-brake.tier1_after_draft.", ("router-question", "state-question"): "opscomp.router_question_and_a_state_line.",
+           ("tier-1-form", "interpreter"): "drop-unlisted.near.04", ("interpreter", "talk-refusal-after-interpreter"): "opscomp.interpreter_sender_without_talk."}
 
 
 @pytest.mark.parametrize("first, second", SWAPS)
 def test_the_order_matters_two_rows_that_swap_change_a_scenario(first, second, tmp_path):
     """L63(3): a reminder question or a write question is answered, or dropped, before a form is read; the router's question is bound before the state question is looked at; the forms of code come
     before the interpreter; the refusal of a sender the interpreter reads and who may not talk comes after the interpreter (S41-11, the scenarios of `reader_interpret`: `interpret` and a read group, no `talk`). Swapped, a line the golden
-    has taken by one of the two is taken by the other, and the outcome differs from the golden's."""
+    has taken by one of the two is taken by the other, and the outcome differs from the golden's. The scenarios of `SEEN_ON` are replayed first; the whole list stays behind them, so a swap nothing sees walks all of it and fails."""
     _, recorded = rp.golden()
     scenarios = [s for s in rp.corpus() if {first, second} & set(recorded[s["id"]]["trace"])]
     assert scenarios, "the corpus holds lines that one of the two takes"
+    prefix = SEEN_ON[(first, second)]
+    scenarios.sort(key=lambda s: not s["id"].startswith(prefix))      # stable: the rest stays in the corpus's order
+    assert scenarios[0]["id"].startswith(prefix), f"no scenario of the list starts with {prefix!r} (renamed?): the test would be slow again"
     assert bridge_side.changed(swapped(first, second), scenarios, tmp_path), f"swapping {first} and {second} changes no scenario: the corpus does not see this order"
 
 

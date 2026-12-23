@@ -34,6 +34,7 @@ import unicodedata
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import card_line  # noqa: E402
 import effects  # noqa: E402  (the error class only)
 import phrases  # noqa: E402
 import workcopy  # noqa: E402  (the credential formats, loaded from this checkout)
@@ -72,21 +73,30 @@ def _usage(reason: str):
 
 
 def line(value, what: str, maximum: int, required: bool = False) -> str:
-    """A one-line text of the person's: at most `maximum` characters, no control, format or separator character, no space around it. EffectError usage otherwise."""
+    """A one-line text of the person's in its normal form (runtime/card_line.py `typed`): at most `maximum` characters, no control, format or separator character, no space around
+    it, nothing `card_line.problem` names. EffectError usage otherwise."""
     if not isinstance(value, str):
         raise _usage(f"{what} is a text")
     if required and not value.strip():
         raise _usage(f"{what} is not empty")
-    if len(value) > maximum or value != value.strip() or any(unicodedata.category(c) in HIDDEN for c in value):
+    text = card_line.typed(value)
+    if len(text) > maximum or text != text.strip() or any(unicodedata.category(c) in HIDDEN for c in text):
         raise _usage(f"{what} is one line of at most {maximum} characters, with no space around it and no hidden or control character")
-    return value
+    if card_line.problem(text):
+        raise _usage(f"{what} holds {card_line.REFUSED}")
+    return text
+
+
+def _clean(value) -> str:
+    """A text on one line: hidden characters removed, the space folded."""
+    spaced = "".join(" " if c in "\n\r\t\v\f" else c for c in str(value if value is not None else ""))      # a line end or a tab is a space, not nothing: two words never run together
+    text = "".join(c for c in spaced if unicodedata.category(c) not in HIDDEN or c == " ")
+    return " ".join(text.split())
 
 
 def line_or_blank(value, maximum: int = TITLE_MAX) -> str:
-    """Another person's text on one line for the card: hidden characters removed, the space folded, cut at `maximum`."""
-    spaced = "".join(" " if c in "\n\r\t\v\f" else c for c in str(value if value is not None else ""))      # a line end or a tab is a space, not nothing: two words never run together
-    text = "".join(c for c in spaced if unicodedata.category(c) not in HIDDEN or c == " ")
-    return " ".join(text.split())[:maximum]
+    """Another person's text on one line for the card: hidden characters removed, the space folded, in the form of card_line.service, cut at `maximum`."""
+    return card_line.service(_clean(value), maximum)
 
 
 def utc_text(stamp) -> str:
@@ -153,7 +163,7 @@ def check(doc) -> dict:
         if not isinstance(doc["task_id"], str) or not TASK_ID.fullmatch(doc["task_id"]) or not isinstance(doc["base_etag"], str) or not ETAG.fullmatch(doc["base_etag"]) \
                 or not isinstance(doc["read_at"], str) or not READ_AT.fullmatch(doc["read_at"]):
             raise _usage("a completion names the task, the version of it that was read, and when")
-        if not isinstance(doc["title"], str) or len(doc["title"]) > TITLE_MAX or line_or_blank(doc["title"]) != doc["title"]:
+        if not isinstance(doc["title"], str) or len(doc["title"]) > TITLE_MAX or _clean(doc["title"]) != doc["title"] or card_line.stacked(doc["title"]):      # a card stored before W-FRAME may hold a title that is not NFC
             raise _usage("the title of a task read from the service is one clean line of at most 200 characters")
     if not isinstance(doc["dry_run_sha256"], str) or not SHA256.fullmatch(doc["dry_run_sha256"]):
         raise _usage("dry_run_sha256 is the hash of what the writer's dry run printed")

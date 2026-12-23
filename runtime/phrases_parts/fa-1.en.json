@@ -1,8 +1,8 @@
 {
  "package": "fa-1",
  "table": {
-  "UNDERSTOOD_FILE_ASK": "answer about the file “{file}” in your Drive or OneDrive (a model reads the file in an isolated run, up to US$ {cap})",
-  "FA_NOT_BUILT": "I cannot answer questions about files yet: the reader is not installed.",
+  "UNDERSTOOD_FILE_ASK": "answer about the file “{file}” in your Drive or OneDrive (a model reads the file, with no access to your accounts or to the internet, up to US$ {cap})",
+  "FA_NOT_BUILT": "I cannot answer questions about files yet: that part of the platform is not ready.",
   "FA_TOO_LARGE": "I found {name} ({account}), but its text is too large to hand to the reader here.",
   "FA_DAY_LIMIT": "I already answered {count} questions about files today, which is the limit for a day.",
   "FA_DAY_LIMIT_ONE": "I already answered 1 question about a file today, which is the limit for a day.",
@@ -16,6 +16,6 @@
   "FA_TIMEOUT": "The question about the file took too long and was stopped.",
   "FA_CAP": "The question about the file reached its cost limit and was stopped.",
   "FA_NOT_FOUND": "The file does not hold the answer.",
-  "FA_NOT_PROVEN": "I cannot answer questions about files yet: the reader has not passed its first full test."
+  "FA_NOT_PROVEN": "I cannot answer questions about files yet: that part of the platform has not passed its tests."
  }
 }

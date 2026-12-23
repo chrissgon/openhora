@@ -50,9 +50,9 @@ import sources  # noqa: E402
 RECENT = 20
 FILE_CODES = ("credential", "size", "type", "convert", "macro")     # the codes of a SourcesError that are the file's doing: the file is refused and deleted
                                                                       # (`convert` is the converter refusing the file's content; `converter`, the machine failing to run it, is not)
-REASONS = {"credential": "it holds what looks like a credential", "size": "its text is too large for one source",
-           "convert": "it could not be read as a document", "macro": "it holds macros, which are never converted", "type": "it is not a type that is read as a source",
-           "changed": "it changed on this machine while it waited", "mismatch": "its bytes are not what it says", "target": "the source it names is not a file source"}
+REASONS = {"credential": "it holds what looks like a password or a key", "size": "its text is too large for one source",
+           "convert": "it could not be read as a document", "macro": "it holds macros (small programs inside the file), which are never converted", "type": "it is not a type that is read as a source",
+           "changed": "it changed while it waited", "mismatch": "its content is not of the type it says", "target": "the source it names is not a file source"}
 LIMITS = {"file_cap": att.FILE_CAP, "day_files": att.DAY_FILES, "day_bytes": att.DAY_BYTES, "held_max": att.HELD_MAX,
           "per_message": att.PER_MESSAGE, "held_days": att.HELD_DAYS}
 
@@ -100,7 +100,7 @@ def _decide(ctx: dict, row: dict, status: str, **fields) -> dict:
 
 def attachments(project: str, channel: str | None = None, sender: str | None = None) -> dict:
     """The files held for an answer (oldest first), the latest decisions (newest first) and the day's count. Returns {"held": [...], "recent": [...],
-    "today": {"files", "bytes"}, "limits": {...}}; a row never carries the sender's id. From a messaging app (`channel`, and the `sender` who asks) the lists hold
+    "today": {"files", "bytes"}, "limits": {...}}; a row never carries the sender's id, and a held one says whether it came in a forwarded message (`forwarded`). From a messaging app (`channel`, and the `sender` who asks) the lists hold
     only the files THAT sender sent; the terminal and the page, which are the person's own, see them all. The bridge's own checks read the whole list with no
     channel (outside the policy, like `pending`)."""
     ctx = core.context(project)
@@ -111,7 +111,7 @@ def attachments(project: str, channel: str | None = None, sender: str | None = N
     if channel == att.CHANNEL:
         platform, ident = ops_actor.split(sender)
         held, recent = [r for r in held if (r["platform"], r["sender"]) == (platform, ident)], [r for r in recent if (r["platform"], r["sender"]) == (platform, ident)]
-    return {"held": [att.public(r) for r in held], "recent": [att.public(r) for r in reversed(recent)],
+    return {"held": [att.public(r, att.held_forwarded(ctx["cfg"]["data_dir"], r["id"])) for r in held], "recent": [att.public(r) for r in reversed(recent)],
             "today": core._stored(ctx, store.attachments_since, att.day_start()), "limits": dict(LIMITS)}
 
 
@@ -155,7 +155,7 @@ def _refuse(ctx: dict, platform: str, digest: str, ident: str, profile: str, nam
 
 def attachment_hold(project: str, incoming: str | None, platform: str, ref: str, name: str, declared_type: str | None = None,
                     declared_bytes: int | None = None, target: str | None = None, direct: bool = False, max_bytes: int | None = None,
-                    failed: str | None = None, fetched_bytes: int | None = None, channel: str | None = None,
+                    failed: str | None = None, fetched_bytes: int | None = None, forwarded: bool = False, channel: str | None = None,
                     sender: str | None = None) -> dict:
     """Hold the file the messaging bridge fetched into the incoming folder `incoming` (attachments.make_incoming): bound by the intake (length, free
     space, one at a time with the page's uploads), its type read from its bytes and its hash made as it streams, compared with the type the platform
@@ -163,6 +163,7 @@ def attachment_hold(project: str, incoming: str | None, platform: str, ref: str,
     (cleaned and cut), `target` the source id the caption named (`@<id>` alone) or None, `direct` true when the sender's profile has the grant
     `add-sources-direct` and the file is to be added at once (checked here against the profile). The incoming folder is removed whatever happens.
     `max_bytes` is the cap the fetch ran under (the provider's, the day's bytes left): the intake bounds the file by the least of it and the 25 MiB.
+    `forwarded` is whether the message was a forward (anything but False is yes): the fact is kept with the held file, for its card, and nothing of who wrote it first.
     With `failed` (a word of attachments.FAILED_FETCH) the fetch did not end in a file: nothing is held, the attempt is recorded as a refused row with
     `fetched_bytes` (what was allowed or written) so that it counts against the day's files and bytes, and {"recorded": True, "code"} is returned.
     Returns {"attachment": row, "held": True, "target", "label", "next_version", "card_sha256"} and, when `direct`, {"added": the add's answer}; a direct
@@ -184,7 +185,8 @@ def attachment_hold(project: str, incoming: str | None, platform: str, ref: str,
             folder = att.incoming_path(cfg["data_dir"], incoming)
         except att.FolderError:
             raise _fail(att.GONE.format(platform=platform)) from None
-        return _hold(project, ctx, folder, platform, ref, att.clean_name(name), declared_type, declared_bytes, target, bool(direct), max_bytes, ident, sender)
+        return _hold(project, ctx, folder, platform, ref, att.clean_name(name), declared_type, declared_bytes, target, bool(direct), max_bytes, ident, sender,
+                     forwarded is not False)
     finally:
         if incoming is not None:
             att.remove_incoming(cfg["data_dir"], incoming)      # whatever happens, a refused call too: the folder is ours and a fetched file waits nowhere else
@@ -201,7 +203,7 @@ def _failed_fetch(ctx, platform, ref, name, declared, declared_bytes, failed, fe
     return {"recorded": True, "code": failed}
 
 
-def _hold(project, ctx, folder, platform, ref, name, declared, declared_bytes, wanted, direct, max_bytes, ident, sender) -> dict:
+def _hold(project, ctx, folder, platform, ref, name, declared, declared_bytes, wanted, direct, max_bytes, ident, sender, forwarded) -> dict:
     store, cfg = ctx["store"], ctx["cfg"]
     profile = ops_actor.profile_of(cfg, sender)
     digest = att.ref_digest(platform, ref, ident)
@@ -220,11 +222,13 @@ def _hold(project, ctx, folder, platform, ref, name, declared, declared_bytes, w
                            later["declared_bytes"], kind, sha, length, code, sentence)
         found = core._stored(ctx, store.attachment_held_by_ref, platform, digest)
         if found is not None:
+            if forwarded:
+                att.mark_forwarded(cfg["data_dir"], found["id"])      # one arrival that was a forward is enough for the card to say it
             raise refuse(None, None, "duplicate", att.DUPLICATE.format(name=name, id=found["id"]))      # fetched twice (delivery is at least once): the second fetch counts
         problem = att.declared_problem({"type": declared, "size": declared_size}, att.FILE_CAP)      # what the bridge checked before the fetch, checked again by the authority
         if problem is not None:
             raise refuse(None, None, problem["code"], att.MEDIA if problem["code"] == "media" else att.TOO_LARGE.format(
-                name=name, size=att.size_text(problem["size"]), cap=att.size_text(att.FILE_CAP)))
+                name=name, size=att.size_text(problem["size"]), cap=att.size_text(att.FILE_CAP, limit=True)))
         today = core._stored(ctx, store.attachments_since, att.day_start())
         waiting = len(core._stored(ctx, store.attachments_list, ["held"]))
         if today["files"] >= att.DAY_FILES or today["bytes"] >= att.DAY_BYTES:
@@ -261,16 +265,18 @@ def _hold(project, ctx, folder, platform, ref, name, declared, declared_bytes, w
                                    target=chosen, label=label, direct=direct, created_at=att.iso(att.utcnow()))
     except store.StoreError as e:
         if "already held" in str(e):
-            raise refuse(sniffed, received.sha256, "duplicate", att.DUPLICATE.format(name=name, id=(core._stored(ctx, store.attachment_held_by_ref, platform, digest)
-                                                                                                      or {}).get("id", "?"))) from None
+            found = core._stored(ctx, store.attachment_held_by_ref, platform, digest) or {}
+            if forwarded and found:
+                att.mark_forwarded(cfg["data_dir"], found["id"])
+            raise refuse(sniffed, received.sha256, "duplicate", att.DUPLICATE.format(name=name, id=found.get("id", "?"))) from None
         raise _fail(str(e)) from None
     try:
-        att.keep_held(cfg["data_dir"], row["id"], folder, os.path.basename(received.path))
+        att.keep_held(cfg["data_dir"], row["id"], folder, os.path.basename(received.path), forwarded)
     except att.FolderError as e:
         _decide(ctx, row, "refused", code="lost")
         raise MachineProblem(f"{name} could not be kept on this machine: {e}", 1, att.KEPT_FAILED.format(name=name)) from None
     known = _registered(ctx).get(chosen) or {}
-    out = {"attachment": att.public(row), "held": True, "target": chosen, "label": label,
+    out = {"attachment": att.public(row, forwarded), "held": True, "target": chosen, "label": label,
            "next_version": (known.get("versions") or 0) + 1, "card_sha256": att.card_sha256(received.sha256, chosen, label)}
     if save_only:
         out["save_only"] = True

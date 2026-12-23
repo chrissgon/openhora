@@ -23,6 +23,7 @@ from test_messaging import wait_for
 from test_sender_profiles import OWNER, STAFF, accept, write_config
 from test_sender_profiles_bridge import NOT_ENABLED, POLICIES_ALL, configure, lab  # noqa: F401  (the lab fixture)
 
+ack = st.load("messaging_ack")
 bridge = st.load("messaging_bridge")
 ops = st.load("ops")
 ops_core = st.load("ops_core")
@@ -68,7 +69,7 @@ class Planner:
         if refuse:
             raise ops_core.RunBusy(BUSY, 1)
         if held:
-            self.gate(k).wait(WAIT)
+            self.gate(k).wait(6 * WAIT)      # longer than the waits of a test: a held call is let go by the test, not by a slow machine
         return {"reply": f"Answer {k}", "request_id": None, "pending_id": None, "ran": True, "queued": False}
 
     def texts(self):
@@ -90,6 +91,7 @@ def planner(lab, monkeypatch):  # noqa: F811
     p = Planner()
     p.real = ops.say
     monkeypatch.setattr(ops, "say", p.say)
+    monkeypatch.setattr(ack, "ACK_DELAY", 3600)      # a line held here for long, or on a slow machine, gets no acknowledgement among the texts these tests count (test_messaging_ack.py proves it)
     yield p
     p.open_all()      # a thread a test left holding ends before the lab fixture joins it
 
@@ -376,7 +378,7 @@ def test_no_line_is_kept_once_the_bridge_is_stopping(lab, planner):  # noqa: F81
     assert planner.reached(0).wait(WAIT)
     lab.bridge.stopping.set()
     lab.say(STAFF, LINE)
-    assert lab.texts(STAFF) == [] and not lab.bridge.waiting, "a stopping bridge starts nothing and keeps nothing"
+    assert lab.texts(STAFF) == [bridge.QUEUE_STOPPED] and not lab.bridge.waiting, "a stopping bridge starts nothing and keeps nothing, and says so"
     assert lab.bridge.keep(lab.bridge.projects[0], STAFF, LINE) is False
     planner.gate(0).set()
     assert settle(lab)

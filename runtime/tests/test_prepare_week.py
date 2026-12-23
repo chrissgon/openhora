@@ -345,7 +345,7 @@ def test_ac_15_a_token_expiring_before_the_third_slot_is_stated_and_the_third_po
     [record] = records(world)
     assert {p["key"]: p["status"] for p in record["posts"]}["2027-10-15-recap"] == "after_token"
     [(chat, text, kw)] = deliver(world).sent
-    assert "The publisher's token expires on 2027-10-14, before the week's last slot." in text and "After the token's expiry: no card." in text
+    assert "The connection of the account that publishes ends on 2027-10-14, before the week's last post." in text and "The account's connection ends before this time: no card." in text
     assert "2027-10-15-recap" not in dry_run_keys(world), "the publisher was not asked about a post past the token"
 
 
@@ -359,7 +359,7 @@ def test_ac_15_an_expired_token_fails_the_step_after_a_summary_that_says_to_rene
     [record] = records(world)
     assert record["token"] == {"problem": "not_configured"} and {p["status"] for p in record["posts"]} == {"not_configured"}
     [(chat, text, kw)] = deliver(world).sent
-    assert "The publisher is not set up or its token has expired. Renew it" in text and "No card: the publisher is not ready." in text
+    assert "The account that publishes is not connected, or its connection ended. Connect it" in text and "No card: the account that publishes is not connected." in text
     assert dry_run_keys(world) == []
     mode(world)      # the person renewed the token, and starts the task again: it is checked again, not read as before
     again = run_parent(world, task)

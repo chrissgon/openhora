@@ -297,7 +297,7 @@ def test_an_instance_that_only_overlaps_the_day_is_not_the_instance_of_that_day(
         ops.event_cancel(world["path"], "google", "agenda#1", occurrence="2026-11-05")
     assert "no occurrence on that day" in str(refused.value) and no_card(world) and google_writes(world) == [], "the typed path does not take the instance of the day before"
     started = ops.event_cancel(world["path"], "google", "agenda#1", occurrence="2026-11-04")
-    assert "Event: gymmaster_1" in ops.pending(world["path"], started["pending"])["body"].splitlines(), "and the one of 04/11 is its own day's"
+    assert "The event's code in the calendar: gymmaster_1" in ops.pending(world["path"], started["pending"])["body"].splitlines(), "and the one of 04/11 is its own day's"
 
 
 def test_the_preparation_takes_the_instance_by_its_start_day_whatever_the_provider_lists(world, monkeypatch):
@@ -349,11 +349,11 @@ def test_vacuity_with_the_start_day_not_checked_the_instance_of_the_day_before_i
     world["google"].events.pop("gymmaster_2")
     monkeypatch.setattr(st.load("step_calendar_event"), "_starts_on", lambda start, day: True)      # the filter removed in a copy: the oracle above must fail on it
     started = ops.event_cancel(world["path"], "google", "agenda#1", occurrence="2026-11-05")
-    assert "Event: gymmaster_1" in ops.pending(world["path"], started["pending"])["body"].splitlines(), "the card of the 04/11 instance for the day 05/11"
+    assert "The event's code in the calendar: gymmaster_1" in ops.pending(world["path"], started["pending"])["body"].splitlines(), "the card of the 04/11 instance for the day 05/11"
 
 
 def test_vacuity_with_the_bare_weekday_read_as_the_next_one_a_monday_morning_gets_next_monday(world, monkeypatch):
     google_series(world, monkeypatch, wall=MONDAY_6AM)
     monkeypatch.setattr(event_series, "bare_weekday", lambda text: None)      # in a copy: the oracles above must fail on it
     _, extras = cancel(world, "cancela só a academia teste de segunda", target="academia teste", day="de segunda")      # validate: allow english-only -- the Portuguese line under test
-    assert "Event: gymmaster_2" in body_lines(world, extras), "the card of next Monday (16/11), which the person did not say"
+    assert "The event's code in the calendar: gymmaster_2" in body_lines(world, extras), "the card of next Monday (16/11), which the person did not say"

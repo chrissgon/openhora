@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import datetime
 import hashlib
+import importlib.util
 import json
 import os
 import shutil
@@ -42,6 +43,8 @@ steps = st.load("steps")
 publish_job = st.load("publish_job")
 publish_notice = st.load("publish_notice")
 publish_schedule = st.load("publish_schedule")
+phrases = st.load("phrases")
+ops_say = st.load("ops_say")
 
 KEY = "2027-10-11-launch"
 CONTENT = f"docs/marketing/content/{KEY}.md"
@@ -573,6 +576,64 @@ def test_a_post_that_holds_a_credential_opens_no_effect_and_the_key_is_not_echoe
     assert confirmed(world) == []
 
 
+# --- characters nobody can see (package HIDDEN-CHARS) ---------------------------------------------------------------------------------------------
+
+TAGS = "".join(chr(0xE0000 + ord(c)) for c in "approve")
+SCOTLAND = "\U0001f3f4" + "".join(chr(0xE0000 + ord(c)) for c in "gbsct") + "\U000e007f"
+UNSEEN = {"a direction control": "pay \u202eevil", "a direction mark": "a\u200fb", "a tag run": "hello" + TAGS, "a tag run after a flag": SCOTLAND + TAGS, "a C1 control": "a\u009bb",
+          "a zero-width space": "pay\u200bment", "a run of selectors": "\U0001f600\U000e0148\U000e0159",
+          "a Syriac mark": "Refund 100 \u070f 200 - 900", "an object with no object": "a\ufffcb", "a null notehead": "a\U0001d159b", "a blank braille pattern": "a\u2800b"}
+SEEN = ("caf\u00e9 na\u00efve \u00e3o! \u2764\ufe0f\u200d\U0001f525 1\ufe0f\u20e3 " + SCOTLAND + " \U0001f468\u200d\U0001f469\u200d\U0001f467 \u0645\u06cc\u200c\u062e\u0648\u0627\u0647\u0645 \u070f\u072c\u072b\u0725 \u2813\u2800\u280a \u0600\u0661")
+
+
+@pytest.mark.parametrize("where", ["text", "comment"])
+@pytest.mark.parametrize("name", UNSEEN)
+def test_a_post_with_a_character_nobody_can_see_opens_no_card_and_says_so_in_a_plain_sentence(world, name, where):
+    (Path(world["path"]) / CONTENT).write_text(content_file(**{where: UNSEEN[name]}), encoding="utf-8")
+    task = add(world)
+    out = run_task(world, task)
+    assert out["ok"] is False and out["code"] == "content_refused" and out["next"] == publish_document.hidden_text.sentence([UNSEEN[name]])      # whole: the step cuts a reason at 200 characters
+    ctx = ops_core.context(world["path"])
+    row = ctx["store"].task_get(ctx["conn"], task)
+    assert row["state"] == "failed" and row["note"].endswith(out["next"]) and phrases.en("HIDDEN_CHARACTERS").split(". ")[0] in row["note"], "what the terminal and the page read"
+    assert "The text holds characters nobody can see." in ops_say.state_reply(world["path"]), "a messaging app cuts the note: the first sentence is whole"
+    assert ctx["store"].pending_list(ctx["conn"], "open", task) == [] and confirmed(world) == []
+
+
+def test_a_refused_post_is_asked_again_with_the_same_task_once_its_file_is_written_again(world):
+    (Path(world["path"]) / CONTENT).write_text(content_file(text=UNSEEN["a zero-width space"]), encoding="utf-8")
+    task = add(world)
+    assert 'Look near "payment".' in run_task(world, task)["next"]
+    (Path(world["path"]) / CONTENT).write_text(content_file(), encoding="utf-8")
+    ops.retry(world["path"], task)
+    assert ops_steps.run_step(world["path"], task)["task_state"] == "waiting" and pending_of(world, task)["kind"] == "effect"
+
+
+def test_a_post_with_accents_emoji_a_flag_a_keycap_and_a_persian_word_is_on_a_card_as_it_is(world):
+    (Path(world["path"]) / CONTENT).write_text(content_file(text=SEEN, comment=SEEN), encoding="utf-8")
+    task, item = opened(world)
+    assert effect_doc(world, task)["text"].rstrip("\n") == SEEN and SEEN in item["body"]
+
+
+def test_a_check_line_with_a_character_nobody_can_see_is_not_shown_on_the_card(world):
+    (Path(world["path"]) / CONTENT).write_text(content_file(checks="ok \u202eko"), encoding="utf-8")
+    task, item = opened(world)
+    assert effect_doc(world, task)["checks"] is None and "\u202e" not in item["body"]
+
+
+@pytest.mark.parametrize("name", ["a tag run", "a Syriac mark"])
+def test_a_post_prepared_before_the_rule_keeps_its_hash_and_its_card_and_is_still_approved(world, monkeypatch, name):
+    """The refusal is where a document is made. One that is stored and waits at the upgrade is read, shown and executed as it was."""
+    (Path(world["path"]) / CONTENT).write_text(content_file(text=UNSEEN[name], image=None), encoding="utf-8")
+    with monkeypatch.context() as before:
+        before.setattr(publish_document.hidden_text, "refused", lambda text: False)
+        task, item = opened(world)
+    doc = effect_doc(world, task)
+    assert publish_document.hidden_text.refused(doc["text"]) and publish_document.check(doc) is doc and publish_document.sha(effects._text(doc)) == item["payload_sha256"]
+    approve(world, item)
+    assert len(scheduled_jobs(world)) == 1 and task_state(world, task) == "done"
+
+
 def test_a_publisher_that_is_not_set_up_or_whose_token_ran_out_opens_no_effect(world):
     mode(world, check_exit=3)
     out = run_task(world, add(world))
@@ -836,7 +897,7 @@ if argv[:1] == ["cancel"]:
         sys.exit(1)
     if "--confirmed" in argv:
         json.dump([j for j in jobs if j.get("id") != cid], open(path, "w"))
-    print(json.dumps({"cancelled": cid}))
+    print(json.dumps({"id": cid, "status": "cancelled"} if "--confirmed" in argv else {"would_cancel": {"id": cid, "status": "scheduled"}}))
     sys.exit(0)
 print(json.dumps({"jobs": jobs}))
 '''
@@ -894,6 +955,59 @@ def test_a_scheduled_job_for_this_key_pinned_to_another_ledger_opens_no_effect_a
     assert out["code"] == "ledger_differs" and confirmed(world) == []
     scheduled(world, [])
     assert approve_and_fire(world, item)["task_state"] == "done" and len(posts(world)) == 1
+
+
+@pytest.mark.parametrize("job_id", [KEY, "2027-10-13-unrelated"], ids=["this post's id", "another id"])
+def test_a_job_the_scheduler_cannot_read_opens_no_effect_and_blocks_the_approval(world, job_id):
+    """Whatever its id says: its command, so its key and its ledger, cannot be read."""
+    task, item = opened(world)
+    scheduled(world, [{"id": job_id, "status": "unreadable", "record_problem": "the job record is not valid JSON", "plist_present": True}])
+    with pytest.raises(ops_core.OpsError) as refused:
+        approve(world, item)
+    assert f"cannot read the saved data of the job {job_id}," in str(refused.value) and f"cancel --id {job_id} --confirmed" in str(refused.value)
+    assert run_task(world, add(world))["code"] == "ledger_differs"
+    assert confirmed(world) == [] and len(scheduled_jobs(world)) == 1 and posts(world) == []
+
+
+def test_an_unreadable_jobs_own_sentence_is_what_the_refusal_says_to_do(world):
+    task, item = opened(world)
+    reason = "This folder is not named like a job. Move /jobs/Old out of the jobs folder."
+    scheduled(world, [{"id": "Old", "status": "unreadable", "record_problem": "the folder's name is not a job id", "reason": reason}])
+    with pytest.raises(ops_core.OpsError) as refused:
+        approve(world, item)
+    assert reason in str(refused.value) and "cancel --id" not in str(refused.value) and confirmed(world) == []
+
+
+@pytest.mark.parametrize("provider", ["launchd", "systemd"])
+def test_a_folder_the_real_list_cannot_look_into_refuses_the_post(tmp_path, monkeypatch, capsys, provider):
+    """A job.json that cannot be looked at, under a name that is no job id, is not "no record": what it pins is not known."""
+    spec = importlib.util.spec_from_file_location(f"{provider}_for_ledger", st.REPO / "providers" / "scheduler" / f"{provider}.py")
+    scheduler = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(scheduler)
+    for name in [n for n in os.environ if n.startswith("PUBLISHER_")]:
+        monkeypatch.delenv(name)
+    monkeypatch.setenv("SCHEDULER_HOME", str(tmp_path))
+    (tmp_path / "Old folder").mkdir()
+    real = os.lstat
+
+    def lstat(path, *args, **kwargs):
+        if str(path) == str(tmp_path / "Old folder" / "job.json"):
+            raise PermissionError(13, "Permission denied")
+        return real(path, *args, **kwargs)
+
+    monkeypatch.setattr(os, "lstat", lstat)
+
+    class Resolve:
+        ProviderCallError = RuntimeError
+        provider_environment = staticmethod(lambda *args, **kwargs: {})
+
+        @staticmethod
+        def call(cls, verb, args, **kwargs):
+            assert scheduler.main(["list"]) == 0
+            return json.loads(capsys.readouterr().out)
+
+    problem = st.load("publish_payload").ledger_problem(Resolve, str(st.REPO), "linkedin", KEY, [], "/x/ledger.json")
+    assert problem and "cannot read the saved data of the job Old folder" in problem
 
 
 def scheduler_mode(world, **mode):

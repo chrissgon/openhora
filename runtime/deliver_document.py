@@ -83,20 +83,20 @@ ADVICE_WORDS = {
 }
 # VQ-P9b-2: what a scan of the finished render read that the edit did not draw (runtime/step_media.py `_scan`, the file `render-scan.json`). The document carries COUNTS AND KINDS ONLY: no
 # line, host or scheme read from a frame is ever in the document, its body or its card, because the body is what a messaging card says (runtime/messaging_cards.py). The rows themselves
-# are shown on this computer's page by `scan_view`, from the file, quoted and marked "read by the computer, not checked". `scan` is present only when there is something to say.
+# are shown on this computer's page by `scan_view`, from the file, quoted and marked "read automatically, not checked". `scan` is present only when there is something to say.
 SCAN_REASONS = ("scan_failed", "scan_timeout", "image_not_built")      # = runtime/step_media.py SCAN_REASONS
 SCAN_COUNT_MAX = 99
 SCAN_KEYS = ("partial", "qr_action", "qr_link", "qr_text", "qr_unreadable", "reason", "status", "texts")
 SCAN_WORDS = {      # each key is a phrase key `CARD_VIDEO_RENDER_SCAN_<KEY>` of runtime/phrases_parts/vq-p9b-2.*.json (a test compares them)
-    "found": "Read by the computer in the video, not drawn by the edit: {texts} text lines and {qr} QR codes. Open the delivery to see them.",
+    "found": "Read automatically in the video, not drawn by the edit: {texts} text lines and {qr} QR codes. Open the video's card to see them.",
     "kinds": "QR codes by kind: links {link}, actions {action}, text {text}, not readable {unreadable}.",
     "partial": "The reading of the video stopped before its end.",
     "not_checked_scan_failed": "The video was not checked for text and QR codes the edit did not draw: the reading failed.",
     "not_checked_scan_timeout": "The video was not checked for text and QR codes the edit did not draw: the reading took too long.",
-    "not_checked_image_not_built": "The video was not checked for text and QR codes the edit did not draw: the reader is not set up on this computer.",
+    "not_checked_image_not_built": "The video was not checked for text and QR codes the edit did not draw: the reader is not set up yet.",
 }
 SCAN_ROW_WORDS = {      # the rows of this computer's page, each a phrase key `VID_SCAN_RENDER_<KEY>` (a test compares them)
-    "text": "Text read by the computer, not checked: \"{line}\" at {time}",
+    "text": "Text read automatically, not checked: \"{line}\" at {time}",
     "qr_link": "QR code with a link to {host}, at {time}",
     "qr_link_no_host": "QR code with a link, at {time}",
     "qr_action": "QR code that starts an action ({scheme}), at {time}",
@@ -173,7 +173,7 @@ def scan_time(frame, fps) -> str:
 
 
 def scan_view(scan, say=None) -> list:
-    """What this computer's page lists of a scan, one sentence each: a text line quoted and marked "read by the computer, not checked" with its time, a QR code by its host (a link),
+    """What this computer's page lists of a scan, one sentence each: a text line quoted and marked "read automatically, not checked" with its time, a QR code by its host (a link),
     its scheme (an action) or "a text code", a "not checked" scan by its reason in plain words. `scan` is the file `render-scan.json` after the step cleaned it; `say(key, **fields)` says a
     phrase key of this module (the page's language), the English sentence by default. Never used on a messaging card."""
     if not isinstance(scan, dict):
@@ -230,13 +230,13 @@ def _measured_ok(value) -> bool:
     return True
 
 
-AUDIO_WORDS = {"counts": "Sound: {music} music, {effects} effects", "loudness": "Target loudness: {lufs} LUFS, {peak} dBTP",
-               "measured_linear": "Mix measured before the master: {lufs} LUFS, {peak} dBTP; the master applied a constant gain",
-               "measured_limited": "Mix measured before the master: {lufs} LUFS, {peak} dBTP; the master applied a constant gain and a peak limiter",
-               "measured_dynamic": "Mix measured before the master: {lufs} LUFS, {peak} dBTP; the level could not be held with a constant gain",
-               "measured_silent": "Mix measured before the master: silent, no gain was applied",
-               "licences": "{count} sounds; their licences are on this computer's page (sha256 {sha})",
-               "credits": "{count} sounds need a credit; the credit text is on this computer's page (sha256 {sha})", "warning": "Warning: {text}"}
+AUDIO_WORDS = {"counts": "Sound: {music} music, {effects} effects", "loudness": "Volume asked for: {lufs}, highest peak {peak}",
+               "measured_linear": "Volume measured before the final adjustment: {lufs}, peak {peak}; the adjustment raised or lowered the whole sound equally",
+               "measured_limited": "Volume measured before the final adjustment: {lufs}, peak {peak}; the adjustment raised or lowered the whole sound equally and held back the loudest peaks",
+               "measured_dynamic": "Volume measured before the final adjustment: {lufs}, peak {peak}; adjusting the whole sound equally was not enough to reach the volume",
+               "measured_silent": "Volume measured before the final adjustment: no sound, so nothing was adjusted",
+               "licences": "{count} sounds; their licences are on the platform's page, but not yet on one opened on a phone (check code {sha})",
+               "credits": "{count} sounds need a credit; the credit text is on the platform's page, but not yet on one opened on a phone (check code {sha})", "warning": "Warning: {text}"}
 
 
 def _loudness_text(x) -> str:
@@ -684,18 +684,18 @@ def body(doc: dict, digest: str) -> str:
     video, cover, preview = doc["video"], doc["cover"], doc["preview"]
     lines = [f"Platform: {doc['platform']}",
              f"Post: {doc['post']}",
-             f"Video: {video['name']}, {video['size'] / 1_000_000:.1f} MB, {video['duration_ms'] / 1000:.1f} s, sha256 {video['sha256']}"]
-    lines.append(f"Cover: {cover['name']}, sha256 {cover['sha256']}" if cover else "Cover: no cover")
+             f"Video: {video['name']}, {video['size'] / 1_000_000:.1f} MB, {video['duration_ms'] / 1000:.1f} s, check code {video['sha256']}"]
+    lines.append(f"Cover: {cover['name']}, check code {cover['sha256']}" if cover else "Cover: no cover")
     lines.append(f"verified for {doc['verify']['platform']}")
     if doc["blocks"]:
-        lines.extend(f"Animation block: {b['id']} {b['sha256']}" for b in doc["blocks"])
+        lines.extend(f"Animation: {b['id']}, check code {b['sha256']}" for b in doc["blocks"])
     else:
         lines.append("no animation blocks")
-    lines.append(f"preview {preview['sha256']}, made from {preview['from_sha256']}" if preview else "no preview")
+    lines.append(f"preview, check code {preview['sha256']}, made from {preview['from_sha256']}" if preview else "no preview")
     for a in doc.get("assets") or []:
-        lines.append(f"Picture: {a['slot']}, {a['source']}, {a['licence']}, sha256 {a['sha256']}")
+        lines.append(f"Picture: {a['slot']}, {a['source']}, {a['licence']}, check code {a['sha256']}")
     if doc.get("credits"):
-        lines.append(f"{doc['credits']['count']} pictures need a credit; the credit text is on this computer's page (sha256 {doc['credits']['sha256']})")
+        lines.append(f"{doc['credits']['count']} pictures need a credit; the credit text is on the platform's page, but not yet on one opened on a phone (check code {doc['credits']['sha256']})")
     for w in doc.get("web") or []:
         lines.append(f"Found on the web, licence not checked: {w['page_host']}")
     lines.extend(audio_sentences(doc))
@@ -703,6 +703,6 @@ def body(doc: dict, digest: str) -> str:
         lines.append(f"Left out of the video: {r['id']}, {LEFT_OUT_KIND_WORDS[r['kind']]}, {left_out_reasons(r['kind'])[r['reason']]}")
     lines.extend(advice_sentence(r) for r in doc.get("advice") or [])
     lines.extend(scan_sentences(doc))
-    lines.append(f"Delivery document sha256 {digest}")
+    lines.append(f"Check code of this delivery: {digest}")
     lines.append(CLOSING)
     return "\n".join(lines)

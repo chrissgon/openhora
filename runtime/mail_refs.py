@@ -30,6 +30,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
+import card_line  # noqa: E402
 import mail_address  # noqa: E402
 import phrases  # noqa: E402
 import send_document  # noqa: E402
@@ -82,10 +83,11 @@ def reply_facts(found: dict, account: str) -> dict:
         other = mail_address.normalize_address(entry.get("reply_to_address")) if entry.get("reply_to_address") else None
     except mail_address.AddressError:
         other = None      # an address that cannot be shown in its normal form is not shown: it was never going to be used
-    subject = entry.get("subject") or ""
+    subject = card_line.service(entry.get("subject") or "", send_document.REPLY_SUBJECT_MAX)      # another person's words: NFC, and no marks that pile up
     return {"ref": reference, "address": sender, "reply_to": other if other and mail_address.address_key(other) != mail_address.address_key(sender) else None,
             "subject": subject, "read_at": found["read_at"], "provider_id": provider_id, "message_id": message_id,
-            "thread_id": thread if account == "google" else None, "received": entry.get("received")}
+            "thread_id": thread if account == "google" else None, "received": entry.get("received"),
+            "marks_dropped": card_line.dropped(entry.get("subject") or "")}
 
 
 def pin_of(found: dict):

@@ -964,6 +964,14 @@ def failure_kind(why, out_dir: str, refusal_markers, response: str, changed) -> 
     return _lab_call(LAB.load_attempts).classify(LAB, why, out_dir, refusal_markers, response, changed)
 
 
+# costs.metered_usage() counts a failed-<n>/ folder only once the next call left its own meter.json: read the usage first.
+def set_aside_refused(dest: str) -> str:
+    """Keep what the last call left in the run folder `dest` as <dest>/failed-<n>/, by set_aside() of
+    evals/run_attempts.py, and return that folder. For an answer the caller refused: it has spent all the same,
+    and reported_usage() and costs.metered_usage() count failed-<n>/."""
+    return _lab_call(LAB.load_attempts).set_aside(LAB, dest, "failed")
+
+
 PLATFORMS_CITED = "shared/references/platforms/"
 # A platform's name, as scripts/stage_skills.py accepts it (its NAME_RE); the folder's README.md is not one.
 PLATFORM_NAME = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
@@ -1108,10 +1116,11 @@ def _platform_names(platforms) -> list:
     return sorted(set(platforms))
 
 
-def run_skill(skill: str, prompt: str, files, dest: str, *, web: bool = False,
+def run_skill(skill: str | None, prompt: str, files, dest: str, *, web: bool = False,
               model: str | None = None, adapter: str | None = None, pass_env=None,
               timeout: int | None = None, retries: int | None = None, prepare=None, finish=None,
-              tmp_in_run: bool = False, platforms=None, max_cost=None, skill_dir: str | None = None) -> dict:
+              tmp_in_run: bool = False, platforms=None, max_cost=None, skill_dir: str | None = None,
+              no_tools: bool = False) -> dict:
     """Run one skill once on one task text, in the eval container, on a fresh copy.
 
     skill    a folder name under skills/ of this checkout: it is staged where the adapter's tool finds skills,
@@ -1149,6 +1158,10 @@ def run_skill(skill: str, prompt: str, files, dest: str, *, web: bool = False,
     skill_dir  an imported skill's folder (absolute, named as the skill, holding SKILL.md: the runtime's own copy of it): staged
              in place of skills/<skill>, without its evals/ and scripts/tests/ as the staging always leaves them out. None, the
              default, is the skill of this checkout
+    no_tools True makes one call with no skill, no project files and no tools: the model is given the prompt in an
+             empty folder with no base commit. skill is None then, files is empty, and web, prepare, finish,
+             tmp_in_run, platforms and skill_dir are not used (LabError("config") otherwise); "staged" is [] and
+             "base_commit" None
 
     Returns {"status": "ok" | "failed", "failure": None | {"kind", "reason", "detail"}, "response", "changes":
     {"created", "modified", "deleted", "unchanged"} or None, "staged": [paths the runtime put in the copy],
@@ -1161,6 +1174,15 @@ def run_skill(skill: str, prompt: str, files, dest: str, *, web: bool = False,
     Call it inside `with session():`."""
     if isinstance(model, str) and model.startswith(LOCAL_MODEL_PREFIX):  # one guard, before anything is resolved or started
         raise LabError("config", LOCAL_MODEL_REFUSAL)
+    if no_tools:
+        given = [name for name, used in (("skill", skill is not None), ("files", bool(files)), ("web", bool(web)),
+                                         ("prepare", prepare is not None), ("finish", finish is not None),
+                                         ("tmp_in_run", bool(tmp_in_run)), ("platforms", platforms is not None),
+                                         ("skill_dir", skill_dir is not None)) if used]
+        if given:
+            raise LabError("config", f"a call with no tools takes no {', '.join(given)}")
+    elif skill is None:
+        raise LabError("config", "no skill: only a call with no tools (no_tools) runs without one")
     named = _platform_names(platforms)
     if model is not None and adapter is not None and pass_env is not None:  # a stand-in: the gate file gives the control only
         ref = reference()
@@ -1174,7 +1196,9 @@ def run_skill(skill: str, prompt: str, files, dest: str, *, web: bool = False,
     timeout = ref["timeout_seconds"] if timeout is None else timeout
     retries = ref["retries"] if retries is None else retries
     control = ref["control"]
-    if skill_dir is None:
+    if no_tools:
+        pass  # no skill folder is looked for
+    elif skill_dir is None:
         skill_dir = os.path.join(LAB.ROOT, "skills", skill)
         if not os.path.isfile(os.path.join(skill_dir, "SKILL.md")):
             raise LabError("config", f"no skill {skill!r} under skills/ of {LAB.ROOT}")
@@ -1245,13 +1269,15 @@ def run_skill(skill: str, prompt: str, files, dest: str, *, web: bool = False,
         if hook:
             raise LabError("copy", hook)
 
-    spec = {"dest": dest, "names": [skill], "label": f"task run {os.path.basename(dest)}", "runner": runner,
+    spec = {"dest": dest, "names": [] if no_tools else [skill], "label": f"task run {os.path.basename(dest)}", "runner": runner,
             "model": model, "account": {"key": adapter, "markers": eval_cfg["account_limit"], "probe": probe},
             "refusal_markers": eval_cfg["refusal_markers"], "pass_env": pass_env, "values": values,
             "settings": settings, "control": control, "web": bool(web), "timeout": timeout,
             "max_cost": None if max_cost is None else f"{max_cost:.2f}", "retries": retries, "prompt": prompt, "response_limit": RESPONSE_LIMIT,
             "counts": counts, "env_extra": (lambda root: _run_tmp(root, runner)) if tmp_in_run else None}
     hooks = types.SimpleNamespace(build=build, after_base=after_base, stage=stage, after_run=after_run)
+    if no_tools:
+        spec["no_tools"], hooks = True, None  # nothing to build, prepare, stage or finish
     attempts = _lab_call(LAB.load_attempts)
     try:
         try:

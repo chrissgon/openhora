@@ -53,7 +53,7 @@ REVISED_BODY = CLOSED + "\nRenato Bragança"      # validate: allow english-only
 REVISED = json.dumps({"subject": "Reunião amanhã às 16h", "body": REVISED_BODY}, ensure_ascii=False)      # validate: allow english-only -- the stand-in model's Portuguese answer
 RECIPIENTS = "RV_RECIPIENTS"      # the sentences of a refused revision are phrase keys (pt-BR replies): `says`, `reply_is`
 FAILED_KEY = "RV_FAILED"
-FAILED = "Não consegui fazer esse ajuste. Diga de outro jeito ou rejeite o card."      # literal: imported as a string by test_turn_gate_admit.py (not this package's file); this file asserts FAILED_KEY  # validate: allow english-only -- the Portuguese sentence under test
+FAILED = "Não consegui fazer esse ajuste. Diga de outro jeito, ou rejeite o pedido de aprovação."      # literal: imported as a string by test_turn_gate_admit.py (not this package's file); this file asserts FAILED_KEY  # validate: allow english-only -- the Portuguese sentence under test
 ZEBRA = "ZEBRA-INSTRUCTION-5521"
 GROUPS = ("read", "talk", "interpret", "mail-send", "mail-organize", "reject-cancel")
 

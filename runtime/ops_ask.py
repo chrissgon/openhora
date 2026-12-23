@@ -167,11 +167,11 @@ def _refusal(word: str, picked: dict, cfg=None) -> str:
         return phrases.text("NO_MATCH", cfg, ids=", ".join("@" + i for i in detail))
     if word == ask_select.TOO_MANY:
         return phrases.text("TOO_MANY", cfg, max=ask_select.ASK_SOURCES_MAX, n=detail)
-    return phrases.text("ASK_TOO_LARGE", cfg, kib=ask_select.ASK_BYTES_MAX // 1024, named=_sized(detail))
+    return phrases.text("ASK_TOO_LARGE", cfg, named=_sized(detail, cfg))
 
 
-def _sized(rows: list) -> str:
-    return ", ".join(f"{r['id']} ({r['bytes'] // 1024} KiB)" for r in rows)
+def _sized(rows: list, cfg=None) -> str:
+    return ", ".join(f"{r['id']} ({phrases.size(r['bytes'], cfg)})" for r in rows)
 
 
 def _catalog(ctx: dict) -> list:
@@ -222,20 +222,29 @@ def ask(project: str, text: str, channel: str | None = None, sender: str | None 
     """`_ask`, and, when the question is written as a reminder (the private words of runtime/turn_gate.py), one more line at the end of the reply that
     says how to ask for a reminder in words (package NR-2, contracts/runtime.md "Natural requests"). The question is never rerouted: an explicit
     /ask stays an ask."""
-    out = _ask(project, text, channel, sender)
+    return _with_hint(project, text, _ask(project, text, channel, sender))
+
+
+def ask_held(project: str, text: str, channel: str | None = None, sender: str | None = None) -> dict:
+    """`ask` for a caller that is inside the project's router lock (`core._route_lock`) and stays in it until this returns: `ops_natural._ask`, for a line the router
+    named as an `ask` (ASK-AFTER-ROUTER). The lock is not taken here. Not an operation of the table and not exposed by ops.py: a shell calls `ask`, which takes it."""
+    return _with_hint(project, text, _ask(project, text, channel, sender, held=True))
+
+
+def _with_hint(project: str, text: str, out: dict) -> dict:
     if turn_gate.private_kind(text) == "reminder" and isinstance(out.get("reply"), str):      # S41-11: the private words of S41-9 say it, not the claimers of the tables
         out = dict(out, reply=out["reply"] + "\n\n" + phrases.text("NAT_ASK_REMIND_HINT", core._config_of(project)))
     return out
 
 
-def _ask(project: str, text: str, channel: str | None = None, sender: str | None = None) -> dict:
+def _ask(project: str, text: str, channel: str | None = None, sender: str | None = None, held: bool = False) -> dict:
     """Answer one question from the project's sources (see the module's text). `channel` is the shell that carries it (the terminal, the
     page, a messaging app, or `chat`, with the carrying channel recorded by ops_actor.carried_by when a typed line made the call);
     `sender` is the messaging sender (`<platform>:<id>`) who asked. Returns {"reply": the text for the person, "ran": whether a model
     ran, "answer": found | partial | not-found | unchecked | None, "refusal": the word of ask_select or "not-built" or "not-started"
     or "source" or "failed" or "cancelled" or "withheld" when nothing was answered, "request_id", "run_id", "sources": [{"source", "version"}], "flags"}. Raises
     OpsError for what is not an answer: a refused channel (1), an empty or long question (2), a configuration that names an answer
-    skill no enabled agent owns (2), RunBusy while the router answers another request."""
+    skill no enabled agent owns (2), RunBusy while the router answers another request. `held`: the caller holds the router's lock (`ask_held`)."""
     ctx = core.context(project)
     cfg = ctx["cfg"]
     _check_policy(ctx, channel, sender)
@@ -271,7 +280,7 @@ def _ask(project: str, text: str, channel: str | None = None, sender: str | None
     actor = ops_actor.label(cfg, channel, sender)
     attended = actor in (None, "terminal", "chat")    # a version the person changed by hand goes only to an ask typed where the person is
     meta, keys, routing = ops_contained.routed(ctx, skill)
-    with core._route_lock(cfg):                       # RunBusy: one conversation model call per project at a time
+    with contextlib.nullcontext() if held else core._route_lock(cfg):      # RunBusy: one conversation model call per project at a time
         ops_runs._recover(ctx, holding_route=True)     # ends the run a dead ask left and cancels its question
         number, dest = ops_contained._contained_folder(cfg)
         prepared_dir = os.path.join(cfg["data_dir"], core.PREPARED_DIR, f"contained-{number}")
@@ -297,8 +306,8 @@ def _answer(ctx, said, skill, meta, keys, routing, agent, actor, attended, picke
         return _outcome(phrases.text("SOURCE_REFUSED", cfg, why=str(e).rstrip(".") + "."), refusal="source")
     sizes = {r["source"]: os.path.getsize(path) for (path, _rel), r in zip(got["files"], got["records"])}
     if sum(sizes.values()) > ask_select.ASK_BYTES_MAX:
-        return _outcome(phrases.text("ASK_TOO_LARGE", cfg, kib=ask_select.ASK_BYTES_MAX // 1024,
-                                     named=_sized([{"id": i, "bytes": n} for i, n in sizes.items()])), refusal=ask_select.TOO_LARGE)
+        return _outcome(phrases.text("ASK_TOO_LARGE", cfg,
+                                     named=_sized([{"id": i, "bytes": n} for i, n in sizes.items()], cfg)), refusal=ask_select.TOO_LARGE)
     prompt = ops_instructions.contained_prompt(cfg["project"], ops_runs.task_prompt(said, ASK_TASK_TEXT, [], sourced=got["lines"]))
     given = [{"source": r["source"], "version": r["version"]} for r in got["records"]]
     try:
@@ -355,7 +364,7 @@ def _answer(ctx, said, skill, meta, keys, routing, agent, actor, attended, picke
     checked = ask_reply.check(body, given, texts, routing["autonomy"] == "proven", skill, routing["model"], cfg)
     text, _ = workcopy.masked_reply(checked["text"])
     if picked["skipped"]:
-        text += "\n\n" + phrases.text("SKIPPED", cfg, named=_sized(picked["skipped"]))
+        text += "\n\n" + phrases.text("SKIPPED", cfg, named=_sized(picked["skipped"], cfg))
     number_of = lambda key, kind: timing.get(key) if isinstance(timing.get(key), kind) and not isinstance(timing.get(key), bool) else None  # noqa: E731
     every = ops_runs._reported_usage(lab.reported_usage(dest), routing)
     cancelled = finish(status="ok", attempts=counts["attempts"],

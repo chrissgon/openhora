@@ -1,6 +1,6 @@
 {
   "package": "sources-refused",
   "table": {
-    "EV_STORE_LOCKED": "I could not read {name} just now, so I do not know whether the event is there. Try again in a few minutes. If it goes on, check that the access to your accounts is unlocked."
+    "EV_STORE_LOCKED": "I could not read {name} just now, so I do not know whether the event is there. Try again in a few minutes. If it goes on, ask whoever looks after the platform to check the connection of your account."
   }
 }

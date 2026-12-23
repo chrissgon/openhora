@@ -2,7 +2,7 @@
 # and go (the HyperFrames job was retired in PF-b), moved here unchanged from checks.yml so that two workflows can start them without writing them twice. checks.yml
 # calls this file with what its job `changes` found (a pull request: the jobs whose paths changed; a manual run and the label full-suite:
 # all of them); nightly.yml calls it with every input true. A job is skipped when its input is false. Read-only, no secret, no write
-# permission. No job is named like a required check (validate, tests). The two live steps print every test's duration (-rA --durations=0).
+# permission. No job is named like a required check (validate, tests). The last job, every-live-job, compares each job with its input (N10). The two live steps print every test's duration (-rA --durations=0).
 name: live-jobs
 
 on:
@@ -169,3 +169,34 @@ jobs:
         env:
           GOFLAGS: -mod=readonly
         run: go mod verify && go vet ./... && go test -count=1 ./...
+
+  # What each live job ended in, against what was asked (N10): asked for, it succeeded; not asked for, it was skipped. Anything else fails: a
+  # failure, a cancel, a job that was asked for and did not run. It always runs, so the caller's result (`needs.live.result`, read by `live-gate`
+  # of checks.yml) is never "skipped" because every job was. A new live job goes in `needs` and gets a line of its own here
+  # (scripts/tests/test_checks_wiring.py fails without them).
+  every-live-job:
+    name: every live job
+    needs: [container, converter, renderer, go]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Every live job that was asked for passed, and no other ran
+        env:
+          CONTAINER: ${{ inputs.container }} ${{ needs.container.result }}
+          CONVERTER: ${{ inputs.converter }} ${{ needs.converter.result }}
+          RENDERER: ${{ inputs.renderer }} ${{ needs.renderer.result }}
+          GO: ${{ inputs.go }} ${{ needs.go.result }}
+        run: |
+          failed=0
+          check() {
+            case "$2" in
+              "true success"|"false skipped") echo "$1: $2" ;;
+              *) echo "$1: $2 (asked for and passed, or not asked for and skipped, is what passes)"; failed=1 ;;
+            esac
+          }
+          check container "$CONTAINER"
+          check converter "$CONVERTER"
+          check renderer "$RENDERER"
+          check go "$GO"
+          exit "$failed"

@@ -289,7 +289,7 @@ def test_vacuity_a_column_that_repeats_the_english_or_says_the_router_is_noticed
     for live in ("northwind-shop: #14 pergunta: A rota não foi reconhecida", "pending decision 14 is a question: reject takes a plan, an acceptance or an effect",  # validate: allow english-only -- the live lines of the maintainer's screen
                  "O roteador pergunta"):
         assert problems(live), live
-    assert problems("Pergunta #14 dispensada.") == [] and problems("Para dispensar, responda: /reject <número>.") == []  # validate: allow english-only -- the Portuguese sentences under test
+    assert problems("Pergunta #14 dispensada.") == [] and problems('Para dispensar, envie "/reject" e o número dela.') == []  # validate: allow english-only -- the Portuguese sentences under test
 
 
 # --- /help ---------------------------------------------------------------------------------------------------------------------------------------
@@ -314,7 +314,7 @@ def test_the_english_help_is_laid_out_the_same_way_and_ends_with_the_same_two_se
     world.say("/help")
     pk.assert_said(world.texts()[-1], "HELP", {})
     assert padded(world.texts()[-1]) == []
-    assert "<text>" in world.texts()[-1] and "planning agent" not in world.texts()[-1]
+    assert "your text" in world.texts()[-1] and "<" not in world.texts()[-1] and "planning agent" not in world.texts()[-1]
 
 
 def test_the_page_and_the_terminal_keep_their_padded_list():

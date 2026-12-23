@@ -22,6 +22,7 @@ phrases = st.load("phrases")
 ops = st.load("ops")
 ops_sources = st.load("ops_sources")
 ops_items = st.load("ops_items")
+ops_actor = st.load("ops_actor")
 
 LIVE = "Liste o ultimo email do meu Outlook"
 PT = {"language": "pt-BR"}
@@ -141,6 +142,16 @@ def test_the_terminal_and_the_conversation_keep_their_form_for_an_empty_source(w
     pk.assert_said(chat, "NW_ITEMS_HEAD", EN, source="work", read_at="2026-10-17 10:12")
     assert not is_not_added(chat)
     assert mail_reads(snaps) == []
+
+
+def test_a_mailbox_that_is_missing_is_told_with_the_command_in_the_conversation_and_without_it_on_the_page(world, snaps, clock):
+    register(world, snaps, "en", gmail=[bia()])
+    line = "show me the last email on my outlook"
+    chat = ask(world, line, sender=None, channel="chat")
+    assert pk.which(chat)[0] == "NW_ITEMS_CMD_MAIL_ACCOUNT" and "source-mail" in chat
+    with ops_actor.carried_by("page"):
+        pk.assert_said(ask(world, line, sender=None, channel="chat"), "NW_ITEMS_ADD_MAIL_ACCOUNT", EN, service="Outlook")
+    pk.assert_said(ask(world, line, sender=None, channel="page"), "NW_ITEMS_ADD_MAIL_ACCOUNT", EN, service="Outlook")
 
 
 def test_the_oracle_tells_the_two_sentences_apart():

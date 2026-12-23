@@ -30,7 +30,7 @@ ONE_GMAIL = [tsm.message(1, "2026-10-17T09:00:00Z", "Bia Costa <bia@clinic.examp
 THREE_OUTLOOK = [tsm.message(n, f"2026-10-17T0{n}:00:00Z", f"Dan Reis <dan@work.example>", f"Weekly report {n}", f"Weekly numbers {n} attached.", source="outlook") for n in (1, 2, 3)]
 MOVED = "The list I showed has changed since: ask for the list again, then tell me the number."      # ML_LIST_MOVED
 WHICH = "Which e-mail? Say its number, or some words of its sender or subject."      # MR_ASK
-PLAN_THREE = "I understood: answer about e-mail 3 (a model reads that e-mail in an isolated run, up to US$ 0.25). Shall I go ahead?"
+PLAN_THREE = "I understood: answer about e-mail 3 (a model reads that e-mail, with no access to your accounts or to the internet, up to US$ 0.25). Shall I go ahead?"
 
 
 def ask_plan(world, args=None, line="resume o 3"):
@@ -62,7 +62,7 @@ def test_the_bound_number_names_the_box_on_screen_and_reads_nothing_when_it_is_p
     before = len(mail_reads(snaps))
     answer = accept(two_boxes, extras)
     assert "Weekly numbers 3 attached." not in answer and "Weekly report 3" not in answer, "Outlook's message 3 was not on the screen: nothing of it is read or named"
-    assert answer == "Gmail has 1 e-mails in its newest snapshot, so there is no e-mail 3 there."
+    assert answer == "Gmail has 1 e-mails in the last reading, so there is no e-mail 3 there."
     assert len(mail_reads(snaps)) == before, "no provider is called to name it: the snapshot answers"
 
 
