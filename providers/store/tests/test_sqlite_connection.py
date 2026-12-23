@@ -174,11 +174,25 @@ def sqlite_connect_calls(source: str):
     return found
 
 
+def pilot_task_data(parts):
+    """A file under evals/pilots/<pilot>/<round>/tasks/: the project and checks of an experiment's task, not our code."""
+    return parts[:2] == ("evals", "pilots") and len(parts) > 5 and parts[4] == "tasks"
+
+
 def production_files():
     for folder in ("runtime", "providers", "scripts", "evals"):
         for path in sorted((ROOT / folder).rglob("*.py")):
-            if "tests" not in path.relative_to(ROOT).parts:
+            parts = path.relative_to(ROOT).parts
+            if "tests" not in parts and not pilot_task_data(parts):
                 yield path
+
+
+def test_the_tasks_of_a_pilot_are_not_production_code():
+    files = {path.relative_to(ROOT).as_posix() for path in production_files()}
+    assert "evals/pilots/path-b/round-3/drive.py" in files
+    assert not [f for f in files if "/round-3/tasks/" in f]
+    assert pilot_task_data(("evals", "pilots", "path-b", "round-3", "tasks", "L1", "hidden", "run.py"))
+    assert not pilot_task_data(("evals", "pilots", "path-b", "round-3", "drive.py"))
 
 
 def test_sqlite_connect_is_called_in_one_place_only():
