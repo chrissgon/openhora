@@ -28,6 +28,8 @@ BAD_KIND = "the job record holds a kind the scheduler does not know"
 BAD_STATUS = "the job record holds no status the scheduler knows"
 MISSING = "the job record is missing"
 NOT_JSON = "the job record is not valid JSON"
+NOTICE = ("This scheduled task did not run, because its saved data could not be read or was changed. "
+          "Schedule it again and approve it.")
 REREAD = "the job record changed while the runner was reading it"
 SENTINEL = "zz-sentinel-from-the-record"
 KINDS = ("one-shot", "recurring")
@@ -124,7 +126,9 @@ class Rig:
         assert self.unloaded
         assert not self.s.marker.exists()
         assert self.s.listed(self.job_id)["status"] == "refused"
-        assert (f"openhora: {self.job_id} refused", job["reason"]) in self.notifications()
+        unusable = any(self.folder.glob("job.unusable*")) or MISSING in job["reason"] or "could not set" in self.last.stderr
+        told = NOTICE if unusable else job["reason"]  # a refusal of the approval check says what it said before
+        assert (f"openhora: {self.job_id} refused", told) in self.notifications()
         return job["reason"]
 
 
@@ -479,7 +483,7 @@ def test_a_refusal_that_cannot_be_written_still_notifies_and_unloads(rig, kind):
     rig.monkeypatch.setattr(module, "write_job", fail)
     rig.fire(in_process=True)
     assert rig.last.returncode == 1 and rig.unloaded and not unit_file(rig.s.env, rig.job_id).exists()
-    assert (f"openhora: {rig.job_id} refused", NOT_OBJECT + AGAIN) in rig.notifications()
+    assert (f"openhora: {rig.job_id} refused", NOTICE) in rig.notifications()
     assert rig.firings()[-1]["status"] == "refused" and not rig.s.marker.exists()
 
 
@@ -595,6 +599,23 @@ def test_when_every_name_is_taken_the_refusal_goes_on(rig):
     assert len(list(rig.folder.glob("job.unusable*"))) == len(names)
 
 
+def test_the_tenth_name_is_used(rig):
+    rig.start("recurring")
+    for name in ["job.unusable.json"] + [f"job.unusable-{n}.json" for n in range(2, 10)]:
+        (rig.folder / name).write_text(name)
+    rig.put(b"[]")
+    rig.fire()
+    rig.assert_refused(NOT_OBJECT + AGAIN)
+    assert (rig.folder / "job.unusable-10.json").read_bytes() == b"[]"
+
+
+def test_the_notice_is_in_plain_words(rig):
+    notice = rig.module().UNUSABLE_NOTICE
+    assert notice == NOTICE
+    for word in ("record", "JSON", "unit", "hash", "traceback", "computer", "Mac"):
+        assert word.lower() not in notice.lower().split()
+
+
 def failing_manager(rig: Rig):
     (rig.s.tmp / "manager").write_text(f'#!/bin/sh\necho "$@" >> "{rig.s.calls}"\nexit 1\n')
 
@@ -653,38 +674,143 @@ def test_an_id_that_breaks_the_rule_touches_nothing(rig, job_id):
 # --- 13: a schedule in progress, and what stands in the way of a refusal --------------------------
 
 
+def lose(rig: Rig, how: str):
+    """Leave the id free to be scheduled again while its unit is still there: the record is lost, or the job is over."""
+    if how == "record lost":
+        rig.path.unlink()
+    else:
+        rig.edit(lambda d: d.update(status="failed"))
+
+
+def reschedule(rig: Rig):
+    rig.s.schedule(rig.s.command_file(snapshot_text="second"), rig.job_id, every=None if rig.kind == "one-shot" else 15)
+
+
+def assert_new_job_is_whole(rig: Rig):
+    job = rig.s.job(rig.job_id)
+    assert job["status"] == "scheduled" and unit_file(rig.s.env, rig.job_id).exists()
+    assert launch_arguments(rig.s.env, rig.job_id)[-1] == job["approved"]
+    assert not any(rig.folder.glob("job.unusable*")) and not rig.firings()
+    assert not rig.s.marker.exists() and not rig.notifications()
+
+
+@pytest.mark.parametrize("how", ["record lost", "job over"])
+@pytest.mark.parametrize("moment", ["before the lock", "between the reads"])
 @BOTH_KINDS
-def test_a_firing_while_the_folder_is_being_filled_touches_nothing(rig, kind):
-    # schedule writes job.json after the copies and the unit last: a stale unit that fires in between saw no record,
-    # and a refusal there would have undone the job just approved.
+def test_a_firing_of_the_old_job_leaves_the_one_scheduled_meanwhile_alone(rig, kind, moment, how):
     rig.start(kind)
-    rig.path.unlink()
-    unit_file(rig.s.env, rig.job_id).unlink()
-    before, calls = sorted(p.name for p in rig.folder.iterdir()), rig.calls()
-    rig.fire()
-    assert rig.last.returncode == 2 and "no job with id" in rig.last.stderr and "Traceback" not in rig.last.stderr
-    assert sorted(p.name for p in rig.folder.iterdir()) == before and rig.calls() == calls
-    assert not rig.notifications()
+    lose(rig, how)
+    module = rig.module()
+    name = "acquire_lock" if moment == "before the lock" else "trim_in_place"
+    real, done = getattr(module, name), []
+
+    def first_schedule(*args):
+        if not done:
+            done.append(True)
+            reschedule(rig)
+        return real(*args)
+
+    rig.monkeypatch.setattr(module, name, first_schedule)
+    rig.fire(in_process=True)
+    assert done and rig.last.returncode == 2 and "nothing to run" in rig.last.stderr, rig.last.stderr
+    assert "Traceback" not in rig.last.stderr
+    assert_new_job_is_whole(rig)
 
 
 @BOTH_KINDS
-def test_a_folder_replaced_between_the_reads_is_left_alone(rig, kind):
+def test_a_firing_while_schedule_fills_the_folder_touches_nothing(rig, kind):
+    rig.start(kind)
+    lose(rig, "record lost")
+    module = rig.module()
+    lock, _ = module.new_folder(rig.job_id)  # what schedule holds while it copies the files
+    calls, before = rig.calls(), sorted(p.name for p in rig.folder.iterdir())
+    assert before == ["run.lock"]
+    rig.args[1] = str(rig.s.script)
+    rig.fire()
+    assert rig.last.returncode == 0 and "holds it; nothing to run" in rig.last.stderr
+    assert sorted(p.name for p in rig.folder.iterdir()) == before and rig.calls() == calls and not rig.notifications()
+    module.release_lock(lock)
+
+
+@BOTH_KINDS
+def test_a_record_that_appears_after_the_first_read_is_not_this_firings_job(rig, kind):
+    rig.start(kind)
+    data = rig.path.read_bytes()
+    rig.path.unlink()
+    calls = rig.calls()
+    swap_before_the_lock(rig, data)
+    rig.fire(in_process=True)
+    assert rig.last.returncode == 2 and "nothing to run" in rig.last.stderr
+    assert rig.path.read_bytes() == data and rig.calls() == calls and not rig.firings() and not rig.s.marker.exists()
+
+
+@BOTH_KINDS
+def test_a_record_that_disappears_between_the_reads_is_refused(rig, kind):
     rig.start(kind)
     module = rig.module()
     real = module.acquire_lock
 
     def acquire(folder):
         rig.path.unlink()
-        unit_file(rig.s.env, rig.job_id).unlink()
         return real(folder)
 
     rig.monkeypatch.setattr(module, "acquire_lock", acquire)
-    calls = rig.calls()
     rig.fire(in_process=True)
-    assert rig.last.returncode == 2 and rig.calls() == calls and not rig.path.exists() and not rig.firings()
-    fd, _ = real(rig.folder)  # and the lock was let go
-    assert fd is not None
+    rig.assert_refused(MISSING + AGAIN)
+
+
+@BOTH_KINDS
+def test_schedule_waits_for_the_firing_that_holds_the_job(rig, kind, capsys):
+    rig.start(kind)
+    lose(rig, "job over")
+    module = rig.module()
+    rig.monkeypatch.setattr(module, "CANCEL_WAIT_SECONDS", 0.3)
+    fd, _ = module.acquire_lock(rig.folder)
+    before = rig.path.read_bytes()
+    with pytest.raises(module.ProviderError, match="still holds"):
+        module.new_folder(rig.job_id)
+    assert rig.path.read_bytes() == before
     module.release_lock(fd)
+
+
+@pytest.mark.parametrize("step", ["load", "write"])
+@BOTH_KINDS
+def test_schedule_lets_go_of_the_lock_before_the_job_is_loaded(rig, kind, step):
+    """The new job's first firing may come at once: it must find the lock free, and a finished record."""
+    module = rig.module()
+    seen = []
+    name = {"write": "write_job", "load": "run_launchctl" if rig.s.name == "launchd" else "run_systemctl"}[step]
+    real = getattr(module, name)
+
+    def spy(*args):
+        folder = rig.s.job_path("post-1" if kind == "one-shot" else "tick").parent
+        fd, _ = module.acquire_lock(folder)
+        seen.append(fd is not None)
+        if fd is not None:
+            module.release_lock(fd)
+        return real(*args)
+
+    rig.monkeypatch.setattr(module, name, spy)
+    when = ["--at", rig.s.at] if kind == "one-shot" else ["--every", "15"]
+    base = ["schedule", "--id", "post-1" if kind == "one-shot" else "tick", *when, "--command-file", str(rig.s.command_file())]
+    rig.capsys.readouterr()
+    assert module.main([*base, "--dry-run"]) == 0
+    approved = json.loads(rig.capsys.readouterr().out)["approved"]
+    assert module.main([*base, "--confirmed", "--approved", approved]) == 0
+    assert seen and set(seen) == {step == "load"}
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root reads every folder")
+@BOTH_KINDS
+def test_a_units_folder_that_cannot_be_read_does_not_stop_a_good_job(rig, kind):
+    rig.start("recurring" if kind == "recurring" else "one-shot")
+    units = unit_file(rig.s.env, rig.job_id).parent
+    units.chmod(0)
+    try:
+        rig.fire()
+    finally:
+        units.chmod(0o700)
+    assert rig.last.returncode == 0 and rig.s.marker.exists()
 
 
 @BOTH_KINDS

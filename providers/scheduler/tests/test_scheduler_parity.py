@@ -29,14 +29,14 @@ SHARED = (
     "split_argument", "tail", "test_mode", "trim_in_place", "unverified_file", "validate_id", "wait_for_lock",
     "write_job", "write_private",
     "read_record", "record_bytes", "record_problem", "reread_record", "set_aside",
-    "kept_unusable",
+    "cmd_run", "finished_job", "kept_unusable", "lock_job",
 )
 # The same name and another body, because the two services differ (unit files or a plist, the service's own
 # time limit, where the jobs live). A function moves here only with that reason.
 DIFFERENT = (
     "Stopped", "approval_digest", "build_parser", "cmd_cancel", "cmd_check", "cmd_list", "cmd_resolve",
-    "cmd_run", "cmd_schedule", "finish", "home", "notify", "plan_job", "resolve_program", "run_command",
-    "run_recurring", "unload", "refuse_record", "unit_present",
+    "cmd_schedule", "finish", "home", "notify", "plan_job", "resolve_program", "run_command",
+    "run_recurring", "unload", "refuse_record", "fill_folder", "fire", "new_folder",
 )
 
 
