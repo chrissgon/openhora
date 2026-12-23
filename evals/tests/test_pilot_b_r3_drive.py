@@ -491,6 +491,26 @@ def test_the_driver_says_what_the_failed_attempts_cost(pilot, capsys):
     assert "Failed attempts, not in the lines: 1.20 USD in 3 attempts" in capsys.readouterr().out
 
 
+def test_a_failed_grading_never_runs_the_work_again(pilot, capsys):
+    def broken(argv, root, **kw):
+        raise lab.LabError("failed", "no container")
+
+    pilot.monkeypatch.setattr(d, "budget_stopped", lambda dest, cost: True)         # a capped work
+    pilot.stub.fail = lambda prompt, model: "adapter"
+    pilot.monkeypatch.setattr(lab, "run_command", broken)
+    assert drive.drive(args_for(pilot), [("T1", 1, ["S"])], child=in_process(pilot)) == drive.EXIT_INFRA
+    err = capsys.readouterr().err
+    assert "the grading failed" in err and "S T1 run 1" in err
+    line = json.loads(Path(pilot.out, "lines", "S-T1-r1.json").read_text())
+    assert (line["outcome"], line["cause"]) == ("infrastructure", "grading") and len(pilot.stub.log) == 1
+    assert drive.failed_money(pilot.out) == (0.0, 0)
+    pilot.monkeypatch.setattr(lab, "run_command", local_command)
+    jobs = drive.plan_jobs(pilot.out, 1, ["S"], ["T1"], drive.parse_runs("1"))       # what --resume would run
+    assert drive.drive(args_for(pilot), jobs, child=in_process(pilot)) == 0
+    line = json.loads(Path(pilot.out, "lines", "S-T1-r1.json").read_text())
+    assert line["outcome"] == "completed" and len(line["calls"]) == 1 and len(pilot.stub.log) == 1
+
+
 def test_one_out_folder_holds_stages_1_and_2_and_the_trial_apart(tmp_path):
     def meta(stage, resume, stub=True):
         drive.check_meta(str(tmp_path / "o"), types.SimpleNamespace(stage=stage, resume=resume, stub=stub))

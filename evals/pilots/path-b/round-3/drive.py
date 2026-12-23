@@ -8,7 +8,8 @@ Usage:
   python3 evals/pilots/path-b/round-3/drive.py --one <TASK>:<RUN>:<ARM,ARM> --out <dir> --stage <s> [--stub]   (internal)
 
 A job is one task, one repetition and one first part, with every arm that starts with it: one child process. A part's folder is
-named by its whole chain (runs/<task>-r<run>/parts/work-h/check-s/); a finished part holds done.json and is never made again.
+named by its whole chain (runs/<task>-r<run>/parts/work-h/check-s/); a finished part holds done.json and is never made again. A
+part whose work ended holds worked.json before it is graded: a grading that fails never runs the model's work again.
 --stub runs everything with no model call and refuses to start when a credential variable is set; the token is read only
 through the lab's own pass-env path, and this file never reads, prints or stores it.
 
@@ -351,6 +352,10 @@ def grade_again(task: dict, files: str, dest: str) -> dict:
     return grade(task, files, dest)
 
 
+GRADED = ("work", "pieces", "process", "repair")                          # the parts whose project the hidden checks judge
+GRADING = "grading"                                                        # the cause of a line whose grading failed
+
+
 # ---- one call, one part -----------------------------------------------------------------------------------------------
 
 class Part:
@@ -515,9 +520,8 @@ class Part:
                 self.note("call", r, bool(kept) and hashes(kept) != hashes(state["dir"]))
                 out_dir = kept or out_dir
             record.update(dir=out_dir, cause=cause)
-        if self.name in ("work", "pieces", "process", "repair"):
-            graded = record.get("dir") or state["dir"]
-            record.update(dir=graded, checks=grade_again(self.job.task, graded, os.path.join(self.folder, "grade")))
+        if self.name in GRADED:
+            record["dir"] = record.get("dir") or state["dir"]
         record.update(usd=round(self.usd, 6), group=self.group, calls=self.calls,
                       attempt=len(self.failed_folders()) + 1)
         return record
@@ -903,7 +907,25 @@ class Job:
             return read_json(done)
         if part.chain in self.given_up:                   # another arm of this job already met the three failures
             raise Infra(self.given_up[part.chain])
+        worked = os.path.join(part.folder, "worked.json")
+        if os.path.isfile(worked):                        # the work ended in an earlier run: only the grading is left
+            record = read_json(worked)
+        else:
+            record = self.work(chain, state)
+        if parts.part(chain[-1])[0] in GRADED:
+            try:
+                record["checks"] = grade_again(self.task, record["dir"], os.path.join(part.folder, "grade"))
+            except Infra:
+                self.given_up[part.chain] = GRADING
+                raise Infra(GRADING) from None
+        write_json(done, record)
+        return record
+
+    def work(self, chain: list, state: dict) -> dict:
+        """The model's work of a part, recorded as worked.json: a new attempt only after a failure of the machine or the account,
+        at most two more."""
         for attempt in range(parts.INFRA_RETRIES + 1):
+            part = Part(self, chain, state)
             if os.path.isdir(part.folder):                # an earlier attempt that did not finish
                 os.rename(part.folder, f"{part.folder}.failed-{len(part.failed_folders()) + 1}")
             part = Part(self, chain, state)
@@ -914,7 +936,7 @@ class Job:
                     self.given_up[part.chain] = e.cause
                     raise
                 continue
-            write_json(done, record)
+            write_json(os.path.join(part.folder, "worked.json"), record)
             return record
 
     def arm(self, arm: str) -> dict:
@@ -1209,11 +1231,11 @@ def collect(out: str) -> list:
 
 
 def failed_money(out: str) -> tuple:
-    """(USD, attempts) of the attempts that did not finish: every part folder with a spent.json and no done.json. None of it
+    """(USD, attempts) of the attempts that did not finish: every part folder with a spent.json and no worked.json. None of it
     is in the lines. For a child that was killed during a call it is the most that call could have spent."""
     usd, attempts = 0.0, 0
     for folder, _dirs, names in os.walk(os.path.join(out, "runs")):
-        if "spent.json" in names and "done.json" not in names:
+        if "spent.json" in names and "worked.json" not in names and "done.json" not in names:
             try:
                 spent = float(read_json(os.path.join(folder, "spent.json"))["usd"])
             except (OSError, ValueError, KeyError, TypeError):
@@ -1224,7 +1246,7 @@ def failed_money(out: str) -> tuple:
 
 def drive(args, jobs: list, sleep=time.sleep, now=time.time, child=run_child) -> int:
     todo, running = collections.deque(jobs), {}
-    failure, quota, interrupted = None, False, False
+    failure, quota, interrupted, ungraded = None, False, False, []
     d.INTERRUPTED.clear()
     previous = {}
     for name in ("SIGTERM", "SIGHUP"):
@@ -1257,6 +1279,8 @@ def drive(args, jobs: list, sleep=time.sleep, now=time.time, child=run_child) ->
                         for line in got["lines"]:
                             word = "finished" if str(args.stage) == "2" else f"{line['outcome']}/{line['cause']}"
                             print(f"{line['arm']} {line['task']} run {line['run']}: {word}")
+                            if line["cause"] == GRADING:
+                                ungraded.append(f"{line['arm']} {line['task']} run {line['run']}")
                             if line["outcome"] == "infrastructure":
                                 failure = failure or ("infra", f"Error: {line['arm']} {line['task']} run {line['run']} failed on "
                                                               f"infrastructure: {line['cause']}")
@@ -1273,6 +1297,9 @@ def drive(args, jobs: list, sleep=time.sleep, now=time.time, child=run_child) ->
     usd, attempts = failed_money(args.out)
     if attempts:
         print(f"Failed attempts, not in the lines: {usd:.2f} USD in {attempts} attempts")
+    if ungraded:
+        print(f"Error: the grading failed, look at it (--resume repeats only the grading): {', '.join(ungraded)}",
+              file=sys.stderr)
     if interrupted:
         print("Error: interrupted; the children were ended", file=sys.stderr)
         return 130
