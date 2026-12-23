@@ -221,6 +221,7 @@ A card draws one button per word of its decision's `actions` and none for a word
 | The profile: `profile-accept` and `profile-reject` carry the drawn proposal's sha256, `profile-set` the base sha256 of the answer that drew the section | `runtime/tests/test_interface_app_approvals_profile.py` |
 | The long forms: the routines approval carries the sha256 of the `routines` answer whose preview was drawn, with the routine's own language that preview showed (none: nothing), and sends nothing when a newer answer came in and is not drawn yet; the instructions' Save carries the base sha256 read with the text drawn | `runtime/tests/test_interface_app_approvals_longform.py` |
 | A confirm is bound to what was shown (API-B7): every confirm sends the preview's `sha256`, a preview without one draws no button, a stale answer draws the new preview, fetching the picks lists them first, and a review opened again reads the stored set back (`video-media-set`) | `runtime/tests/test_interface_confirm_bound.py` |
+| A start whose answer is lost is asked for by its press id and never read as a refusal (API-B7) | `runtime/tests/test_interface_press.py` |
 | The video's draft, media and audio approvals of the kept modules | `runtime/tests/test_interface_draft.py`, `test_interface_videos.py`, `test_interface_captions.py`, `test_interface_audio.py` |
 
 ## How the service serves it
@@ -254,7 +255,8 @@ cookie, a log line or the page's source. The service has no cross-origin header,
   to open.
 - **A job is asked for again.** A route whose operation calls a model or a platform answers `202` with a job; the page asks
   `GET /api/v1/jobs/<n>` until its `state` is `done` or `failed`. The records are in the store; a job lives only in the
-  service's memory.
+  service's memory. A press that confirms a paid or outgoing step of a video also carries an id of its own; when its answer
+  is lost, the page asks for the job by that id and keeps the step's buttons off until it knows.
 - **A button for each word of `actions`, and for no other.** Whether a decision can be approved, rejected, answered or
   released is the operation's answer.
 

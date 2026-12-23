@@ -6,7 +6,7 @@
 // URL. Every control is drawn only when the page may (js/permissions.js) and asks again when clicked. It lives with the Lobby's modules because a write may not be sent
 // from the Building itself (test_interface_files.py); the Building only places it. Text from the service goes in as text.
 
-import { LOST, NOT_ANSWERED, GONE, begin, follow, keyOf as stepKey, running, kept, keep } from "./steps-running.js";
+import { LOST, NOT_ANSWERED, GONE, UNKNOWN, NOT_STARTED, newPress, begin, follow, keyOf as stepKey, running, kept, keep } from "./steps-running.js";
 import { h } from "../dom.js";
 import { failureText } from "../cards/plan-rows.js";
 import { can as pageMay } from "../permissions.js";
@@ -434,11 +434,12 @@ export function createCaptionReview(env) {
     try {
       job = await follow(env.api, key, step, { signal, every: POLL_MS, firstWait: env.retryMs,
         onLost: (line) => { if (mine === generation && notice !== line) { notice = line; draw(); } },
-        onBack: () => { if (mine === generation && (notice === LOST || notice === NOT_ANSWERED)) { notice = ""; draw(); } } });
+        onBack: () => { if (mine === generation && (notice === LOST || notice === NOT_ANSWERED || notice === UNKNOWN)) { notice = ""; draw(); } } });
     } catch (e) {
       if (e && e.status === 401) return new Promise(() => {});      // the page is asking for the sign-in again: the step stays kept and every control off
       throw e;
     }
+    if (job && job.notStarted) return { state: "failed", gone: true, error: { message: NOT_STARTED } };
     return job || { state: "failed", gone: true, error: { message: GONE } };
   }
 
@@ -448,7 +449,7 @@ export function createCaptionReview(env) {
     const signal = control ? control.signal : undefined;      // taken before the request: a dialog closed while it is on its way polls nothing
     stepOp = op;
     draw();
-    const step = await begin(key, { project: project(), task, op, done }, call);
+    const step = await begin(key, { project: project(), task, op, done, press: call.press }, () => call({ press: call.press }));
     if (signal && signal.aborted) throw new DOMException("aborted", "AbortError");
     return ended(key, step);
   }
@@ -737,6 +738,7 @@ export function createCaptionReview(env) {
   function send(clear, op, call, done) {
     if (busy) return null;
     clear();
+    remember();      // the preview that was put away must not come back with the kept step
     return mediaStep(call, op, done);
   }
 
@@ -745,8 +747,11 @@ export function createCaptionReview(env) {
 
   const mediaMay = (op) => may(op) && editable() && modeNow() === "review";
 
+  /** The request of a press: one that confirms (it has a sha256) carries an id of its own, by which its job can be asked for if the answer is lost. */
+  const pressed = (hash, call) => Object.assign((more) => call(more), hash ? { press: newPress() } : {});
+
   function findMedia(hash) {
-    return send(() => { if (hash) mediaPreview = null; }, "video-media-find", () => env.api.videoMediaFind(project(), task, hash), ["find"]);
+    return send(() => { if (hash) mediaPreview = null; }, "video-media-find", pressed(hash, (more) => env.api.videoMediaFind(project(), task, hash, more)), ["find"]);
   }
 
   /** The answer of a search of either kind, in place of what an earlier one left. */
@@ -769,7 +774,7 @@ export function createCaptionReview(env) {
   }
 
   function searchWeb(hash) {
-    return send(() => { if (hash) webPreview = null; }, "video-media-websearch", () => env.api.videoMediaWebsearch(project(), task, hash), ["web"]);
+    return send(() => { if (hash) webPreview = null; }, "video-media-websearch", pressed(hash, (more) => env.api.videoMediaWebsearch(project(), task, hash, more)), ["web"]);
   }
 
   async function webDone(result, mine) {
@@ -828,7 +833,7 @@ export function createCaptionReview(env) {
 
   /** Without a hash: what would be sent and to which model, shown with the button that sends it; with the preview's, the model runs and its explanation is kept and shown. */
   function explainText(hash) {
-    return send(() => { if (hash) explainPreview = null; }, "video-media-scan-explain", () => env.api.videoMediaScanExplain(project(), task, hash), ["explain"]);
+    return send(() => { if (hash) explainPreview = null; }, "video-media-scan-explain", pressed(hash, (more) => env.api.videoMediaScanExplain(project(), task, hash, more)), ["explain"]);
   }
 
   async function explainDone(result, mine) {
@@ -887,7 +892,7 @@ export function createCaptionReview(env) {
     const earlier = mediaFetched;
     const mine = generation;      // taken before the call: what comes back late is this video's alone
     const count = answered;
-    return send(() => { fetchPreview = null; }, "video-media-fetch-picks", () => env.api.videoMediaFetchPicks(project(), task, hash), ["fetch"]).then(() => {
+    return send(() => { fetchPreview = null; }, "video-media-fetch-picks", pressed(hash, (more) => env.api.videoMediaFetchPicks(project(), task, hash, more)), ["fetch"]).then(() => {
       if (mine !== generation || busy || count !== answered || !failure || fetchPreview) return null;
       dropFetched();
       draw();
@@ -1063,7 +1068,7 @@ export function createCaptionReview(env) {
   function findSound(kind, hash) {
     const words = hash ? soundFind.asked : soundTyped[kind].trim();      // the confirm sends the words that were previewed, not what the field holds now
     if (!words) return null;
-    return send(() => { if (hash) soundFind = null; }, "audio-find", () => env.api.audioFind(project(), kind, words, hash), ["sounds", kind, words]);
+    return send(() => { if (hash) soundFind = null; }, "audio-find", pressed(hash, (more) => env.api.audioFind(project(), kind, words, hash, more)), ["sounds", kind, words]);
   }
 
   function soundsDone(words) {
@@ -1076,7 +1081,7 @@ export function createCaptionReview(env) {
 
   function fetchSound(candidate, hash) {
     const find = soundFind.find;
-    return send(() => { if (hash) soundStep = null; }, "audio-fetch", () => env.api.audioFetch(project(), find, candidate, hash), ["listen", candidate]);
+    return send(() => { if (hash) soundStep = null; }, "audio-fetch", pressed(hash, (more) => env.api.audioFetch(project(), find, candidate, hash, more)), ["listen", candidate]);
   }
 
   function listenDone(candidate) {
@@ -1517,7 +1522,7 @@ export function createCaptionReview(env) {
   /** Ask the director for the edit (or, with the person's words, for a revision of its last proposal): a job; its result says how many edits were applied, and the review is read again. */
   function proposeEdit(words) {
     const hash = director().sha256;      // of what the review shows would be sent: with another, nothing runs
-    return mediaStep(() => env.api.videoDirect(project(), task, words, hash), "video-direct", ["direct"]);
+    return mediaStep(pressed(hash, (more) => env.api.videoDirect(project(), task, words, hash, more)), "video-direct", ["direct"]);
   }
 
   async function directDone(result) {

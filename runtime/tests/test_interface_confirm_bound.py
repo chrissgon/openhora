@@ -138,7 +138,8 @@ globalThis.fetch = async (url, o = {}) => { seen.push([o.method || "GET", String
 setToken("t");
 for (const call of [() => api.videoMediaFind("p", 1), () => api.videoMediaFind("p", 1, h), () => api.videoMediaFetchPicks("p", 1), () => api.videoMediaFetchPicks("p", 1, h),
   () => api.videoDirect("p", 1, "", h), () => api.videoDirect("p", 1, "w"), () => api.audioFind("p", "music", "calm"), () => api.audioFind("p", "music", "calm", h),
-  () => api.audioStarter("p"), () => api.videoMediaSet("p", 1)]) await call();
+  () => api.audioStarter("p"), () => api.videoMediaSet("p", 1), () => api.videoMediaFind("p", 1, h, { press: "e".repeat(32) }), () => api.videoDirect("p", 1, "", h, { press: "e".repeat(32) }),
+  () => api.videoMediaFind("p", 1, undefined, { press: "e".repeat(32) })]) await call();
 console.log(JSON.stringify(seen));
 """
 
@@ -151,4 +152,5 @@ def test_the_client_confirms_only_with_a_sha256(tmp_path):
         ["POST", "/videos/1/media/fetch-picks", {}], ["POST", "/videos/1/media/fetch-picks", {"hash": h}],
         ["POST", "/videos/1/direct", {"hash": h}], ["POST", "/videos/1/direct", {"revise": "w"}],
         ["POST", "/audio/find", {"kind": "music", "query": "calm"}], ["POST", "/audio/find", {"kind": "music", "query": "calm", "confirm": True, "hash": h}],
-        ["POST", "/audio/starter", {}], ["GET", "/videos/1/media", None]]
+        ["POST", "/audio/starter", {}], ["GET", "/videos/1/media", None],
+        ["POST", "/videos/1/media/find", {"confirm": True, "hash": h, "press": "e" * 32}], ["POST", "/videos/1/direct", {"hash": h, "press": "e" * 32}], ["POST", "/videos/1/media/find", {}]]

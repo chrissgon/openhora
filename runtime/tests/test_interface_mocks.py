@@ -95,7 +95,7 @@ LIVE_HIDDEN = {"remind", "audioRemove", "audioRole", "audioStarter"}
 LIVE_SOURCES = {"videoMediaFind", "videoMediaFetchPicks", "audioFind", "audioFetch", "audioKeep"}
 LIVE_MONEY = {"videoMediaWebsearch", "videoMediaScanExplain", "videoDirect"}
 # API-B7: the stored set read back, so that a review opened again searches nothing.
-LIVE_SET = {"videoMediaSet"}
+LIVE_SET = {"videoMediaSet", "pressJob"}
 LIVE_APPROVALS = {"videoMediaApprove", "videoMediaApproveAsset", "videoAudioApprove", "videoDraftApprove"}
 LIVE_REST = LIVE_SOURCES | LIVE_MONEY | LIVE_APPROVALS
 LIVE = LIVE_READS | set(GAPS) | LIVE_WRITES | LIVE_FILES | LIVE_STOPS | LIVE_DECISIONS | LIVE_SETTINGS | LIVE_CONSENTS | LIVE_VIDEO | LIVE_HIDDEN | LIVE_REST | LIVE_SET
@@ -131,7 +131,7 @@ CALLS = {
     "videoMediaFetchPicks": f"api.videoMediaFetchPicks('{P}', 1)", "videoMediaApprove": f"api.videoMediaApprove('{P}', 1)", "videoMediaWebsearch": f"api.videoMediaWebsearch('{P}', 1)",
     "videoMediaScanExplain": f"api.videoMediaScanExplain('{P}', 1)", "videoDirect": f"api.videoDirect('{P}', 1)",
     "videoMediaApproveAsset": f"api.videoMediaApproveAsset('{P}', 1, 's', 'h', false)", "videoMediaFile": f"api.videoMediaFile('{P}', 1, 'sheet.png')",
-    "videoCredits": f"api.videoCredits('{P}', 1)", "videoMediaSet": f"api.videoMediaSet('{P}', 1)", "videoRenderScan": f"api.videoRenderScan('{P}', 1)", "audioList": f"api.audioList('{P}')",
+    "videoCredits": f"api.videoCredits('{P}', 1)", "videoMediaSet": f"api.videoMediaSet('{P}', 1)", "pressJob": f"api.pressJob('{P}', '{'a' * 32}')", "videoRenderScan": f"api.videoRenderScan('{P}', 1)", "audioList": f"api.audioList('{P}')",
     "audioRemove": f"api.audioRemove('{P}', 1, false)", "audioFind": f"api.audioFind('{P}', 'music', 'calm')", "audioFetch": f"api.audioFetch('{P}', 1, 1)",
     "audioKeep": f"api.audioKeep('{P}', 1, 1, null, false)", "audioRole": f"api.audioRole('{P}', 1, {{ role: 'intro' }})", "audioStarter": f"api.audioStarter('{P}')",
     "audioListenFile": f"api.audioListenFile('{P}', 'a.wav')", "videoAudioApprove": f"api.videoAudioApprove('{P}', 1)", "videoDraftApprove": f"api.videoDraftApprove('{P}', 1)",
@@ -564,7 +564,7 @@ out.noWords = await take(() => api.feedSearch('{P}', '  '));
 
 
 def test_the_batches_live_set_is_the_reads_the_gaps_and_the_writes_so_far():
-    assert len(LIVE_READS) == 40 and len(GAPS) == 48 and len(LIVE_WRITES) == 12 and len(LIVE_FILES) == 7 and len(LIVE_STOPS) == 3 and len(LIVE_DECISIONS) == 8 and len(LIVE_SETTINGS) == 3 and len(LIVE_CONSENTS) == 4 and len(LIVE_VIDEO) == 6 and len(LIVE_HIDDEN) == 4 and len(LIVE_REST) == 12 and len(LIVE_SET) == 1 and len(LIVE) == 148
+    assert len(LIVE_READS) == 40 and len(GAPS) == 48 and len(LIVE_WRITES) == 12 and len(LIVE_FILES) == 7 and len(LIVE_STOPS) == 3 and len(LIVE_DECISIONS) == 8 and len(LIVE_SETTINGS) == 3 and len(LIVE_CONSENTS) == 4 and len(LIVE_VIDEO) == 6 and len(LIVE_HIDDEN) == 4 and len(LIVE_REST) == 12 and len(LIVE_SET) == 2 and len(LIVE) == 149
     source = CLIENT.read_text(encoding="utf-8")
     for name in LIVE_READS:
         body = source[source.index(f"function {name}("):]

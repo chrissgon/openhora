@@ -612,6 +612,7 @@ The routes of the local service, from `ROUTES` of `runtime/service.py`:
 | GET | `/projects/{p}/videos/{id}/watch` | `video-watch` | `task_id` from `{id}` | none | - | answers bytes |
 | POST | `/projects/{p}/media/remove` | `media-remove` | - | `media_id`, `confirm` | - | - |
 | GET | `/jobs/{id}` | the service's own `job` | - | - | - | - |
+| GET | `/projects/{p}/jobs/press/{press}` | the service's own `press` | - | - | - | - |
 <!-- /generated -->
 
 ## Known limits and improvements

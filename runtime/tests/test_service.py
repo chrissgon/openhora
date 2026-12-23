@@ -183,7 +183,7 @@ def sample(row, route):
 
 
 def path_of(world, route):
-    return "/api/v1" + route["pattern"].replace("{p}", world.projects[0]["id"]).replace("{id}", ID["id"]).replace("{name}", ID["name"]).replace("{key}", ID["key"]).replace("{sound}", ID["sound"]).replace("{listen}", ID["listen"])
+    return "/api/v1" + route["pattern"].replace("{press}", "0" * 32).replace("{p}", world.projects[0]["id"]).replace("{id}", ID["id"]).replace("{name}", ID["name"]).replace("{key}", ID["key"]).replace("{sound}", ID["sound"]).replace("{listen}", ID["listen"])
 
 
 OP_ROUTES = [r for r in service.ROUTES if r["op"] and not r["upload"] and not r["stream"] and not r["download"]]   # the two are tested in test_service_media.py
@@ -1418,3 +1418,111 @@ def test_a_job_that_failed_or_never_started_leaves_nothing_held(world, monkeypat
     assert press(world, "video-media-find")[0] == 500
     monkeypatch.setattr(threading.Thread, "start", real)
     assert press(world, "video-media-find")[0] == 202
+
+
+# --- API-B7: a press id, so that a start whose answer was lost can be asked for ------------------------------------------------------------------------------
+
+
+PAID = tuple(sorted(ALONE["media-set"] + ALONE["sounds"] + ("video-direct",)))
+PRESS = "ab" * 16
+
+
+def press_with(world, op, press_id, n=0, task=7, **more):
+    [route] = [r for r in OP_ROUTES if r["op"] == op and r["method"] == "POST"]
+    given, _ = sample(operations.by_name(op), route)
+    path = path_of(world, route).replace(world.projects[0]["id"], world.projects[n]["id"]).replace("/videos/7/", f"/videos/{task}/")
+    return call(world, "POST", path, dict(given, press=press_id, **more))
+
+
+def asked(world, press_id, n=0, **kw):
+    return call(world, "GET", api(world, f"/jobs/press/{press_id}", n=n), **kw)
+
+
+def calls_of(world, op):
+    """A stand-in for the operation of `op` that counts its calls and waits for the gate this returns."""
+    gate, ran = threading.Event(), []
+    world.fake.answers[operations.by_name(op)["call"]] = lambda project, **kw: ran.append(1) or (gate.wait(WAIT) and {"ran": len(ran)})
+    return gate, ran
+
+
+def test_the_paid_and_outgoing_steps_are_the_ones_that_take_a_press_id(world):
+    assert tuple(sorted(r["op"] for r in service.ROUTES if service.takes_press(r))) == PAID
+    status, _, body = call(world, "POST", api(world, "/videos/7/run"), {"press": PRESS})
+    assert status == 400, body
+
+
+@pytest.mark.parametrize("op", PAID)
+def test_a_press_id_answers_its_job_and_the_same_press_starts_no_second_one(world, op):
+    gate, ran = calls_of(world, op)
+    status, _, first = press_with(world, op, PRESS)
+    assert status == 202, first
+    status, _, found = asked(world, PRESS)
+    assert status == 200 and found == call(world, "GET", f"/api/v1/jobs/{first['job']}")[2] and found["state"] == "running"
+    status, _, again = press_with(world, op, PRESS)
+    assert (status, again["job"]) == (202, first["job"])
+    gate.set()
+    wait_job(world, first["job"])
+    assert asked(world, PRESS)[2]["state"] == "done"
+    status, _, again = press_with(world, op, PRESS)
+    assert (status, again["job"], again["state"]) == (202, first["job"], "done") and len(ran) == 1
+
+
+def test_a_press_id_is_bound_to_its_project_its_operation_and_its_arguments(world):
+    gate, ran = calls_of(world, "video-media-find")
+    gate.set()
+    status, _, first = press_with(world, "video-media-find", PRESS)
+    wait_job(world, first["job"])
+    for op, more in (("video-media-find", {"task": 8}), ("audio-starter", {})):
+        status, _, body = press_with(world, op, PRESS, **more)
+        assert (status, body["error"]) == (409, "refused"), (op, body)
+    assert asked(world, PRESS, n=1)[0] == 404 and len(ran) == 1
+    assert asked(world, "cd" * 16)[0] == 404
+    assert asked(world, PRESS, auth=False)[0] == 401
+    assert call(world, "GET", f"/api/v1/projects/{'0' * 12}/jobs/press/{PRESS}")[0] == 404
+    for bad in ("AB" * 16, "ab" * 15, "zz" * 16, 7, ["a"]):
+        assert press_with(world, "video-media-find", bad, task=9)[0] == 400, bad
+
+
+def test_a_press_the_page_was_told_did_not_start_never_starts(world):
+    """The request may still be on its way when the page asks: after "not known", that press id is spent."""
+    gate, ran = calls_of(world, "video-media-find")
+    gate.set()
+    assert asked(world, PRESS)[0] == 404
+    assert press_with(world, "video-media-find", PRESS)[0] == 409 and ran == []
+    assert press_with(world, "video-media-find", "cd" * 16)[0] == 202
+
+
+def test_a_service_started_again_does_not_know_the_press(world, tmp_path):
+    gate, _ran = calls_of(world, "video-direct")
+    gate.set()
+    wait_job(world, press_with(world, "video-direct", PRESS)[2]["job"])
+    again = service.Service(world.fake, [dict(p) for p in world.projects], TOKEN, PORT, None, log=lambda line: None)
+    assert again.pressed(world.projects[0]["id"], PRESS) is None
+
+
+def test_two_requests_with_one_press_id_at_the_same_moment_make_one_job(world):
+    gate, ran = calls_of(world, "video-media-websearch")
+    together, got = threading.Barrier(8), []
+
+    def one():
+        together.wait(WAIT)
+        got.append(press_with(world, "video-media-websearch", PRESS))
+
+    threads = [threading.Thread(target=one) for _ in range(8)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(WAIT)
+    gate.set()
+    assert {(status, body["job"]) for status, _, body in got} == {(202, got[0][2]["job"])} and len(got) == 8
+    wait_job(world, got[0][2]["job"])
+    assert len(ran) == 1
+
+
+def test_a_press_refused_at_the_start_is_not_kept(world):
+    gate, _ran = calls_of(world, "video-media-find")
+    status, _, first = press_with(world, "video-media-find", PRESS)
+    assert press_with(world, "video-media-find", "cd" * 16)[0] == 409
+    gate.set()
+    wait_job(world, first["job"])
+    assert press_with(world, "video-media-find", "cd" * 16)[0] == 202
