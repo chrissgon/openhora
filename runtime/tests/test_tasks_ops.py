@@ -223,6 +223,30 @@ def test_a_title_with_a_hidden_character_or_too_long_makes_no_card(world):
     assert google.requests == [] and open_decisions(world) == []
 
 
+def test_a_title_typed_with_decomposed_accents_and_a_no_break_space_is_shown_hashed_and_sent_in_one_form(world):
+    google = world["google"]
+    started = ops.todo_add(world["path"], "google", "comprar cafe\u0301\u00a0e pa\u0303o")
+    item, doc = item_of(world, started), effect_doc(world, started)
+    assert doc["title"] == "comprar caf\u00e9 e p\u00e3o" and pk.said(item["body"], "CARD_TODO_TITLE", title="comprar caf\u00e9 e p\u00e3o")
+    assert item["payload_sha256"] == tasks_document.sha(effects._text(doc)) and approve(world, started)["result"]["done"] is True
+    assert [b for _m, _p, _q, b in writes(google)] == [{"title": "comprar caf\u00e9 e p\u00e3o"}]
+    for bad in ("cafe\u0301\u0302\u0303\u0304", "\u0301cafe", "\u3164"):
+        with pytest.raises(ops.OpsError):
+            ops.todo_add(world["path"], "google", bad)
+    assert len(writes(google)) == 1
+
+
+def test_a_task_with_an_odd_title_is_shown_clean_and_completed_by_its_id_with_the_title_never_written(world):
+    google = world["google"]
+    odd = "dentista e\u0301\u0302\u0303\u0304\u0305"
+    google.tasks[fg.DEFAULT_LIST]["t2"]["title"] = odd
+    started = ops.todo_done(world["path"], "google", "dentista")
+    assert effect_doc(world, started)["title"] == "dentista \u00e9\u0302\u0303" and effect_doc(world, started)["task_id"] == "t2"
+    assert approve(world, started)["result"]["done"] is True
+    assert [(m, p, b) for m, p, _q, b in writes(google)] == [("PATCH", "/tasks/v1/lists/@default/tasks/t2", {"status": "completed"})]
+    assert google.tasks[fg.DEFAULT_LIST]["t2"]["title"] == odd
+
+
 def test_the_conversation_shell_is_never_a_carrier_of_a_write_and_the_mcp_mode_never_starts_one(world):
     for channel in ("chat", "mcp"):
         with pytest.raises(ops.OpsError):

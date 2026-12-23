@@ -189,9 +189,11 @@ CARD_BOX_DRAFT_SUBJECT: Assunto: Lunch on Friday
 CARD_BOX_DRAFT_TEXT: O texto do rascunho, exatamente como será salvo (cada linha começa com │):\nSee you on Friday.
 CARD_BOX_DRAFT_TO: Para: ana@mail.example
 CARD_BOX_ITEM: 1. 21/10/2026 · de Bruno Reis · Lunch on Friday
+CARD_BOX_MARKS: Um assunto acima tinha sinais que não mostram nada ou se empilham em uma letra. Eles não aparecem aqui; a mensagem em si não muda.
 CARD_BOX_MOVE: Mover para "Inbox": 3 mensagem(ns)
 CARD_BOX_READ: Marcar como lida: 3 mensagem(ns)
 CARD_BOX_READ_AT: Lidas na sua caixa de e-mail em Wed 21/10/2026 12:00. Nada é alterado se alguma mensagem não estiver como listada.
+CARD_BOX_REPLY_MARKS: O assunto da mensagem tinha sinais que não mostram nada ou se empilham em uma letra. Eles foram retirados, e o assunto acima vai sem eles.
 CARD_BOX_SNAPSHOT: Escolhidas na leitura da sua caixa de e-mail feita em Wed 21/10/2026 12:00.
 CARD_BOX_TRASH_GMAIL: Mover para a lixeira (o Gmail a esvazia depois de 30 dias): 3 mensagem(ns)
 CARD_BOX_TRASH_OUTLOOK: Mover para Itens Excluídos (o Outlook as apaga de lá depois de 30 dias): 3 mensagem(ns)
@@ -290,6 +292,7 @@ CARD_MAIL_IN_REPLY: Em resposta à mensagem m-9001
 CARD_MAIL_MESSAGE: ----- a mensagem, exatamente como será enviada (cada linha começa com │) -----\nSee you on Friday.\n----- fim da mensagem -----
 CARD_MAIL_ONCE: Ele é enviado uma vez só, mesmo que você aprove este mesmo pedido de aprovação de novo. Você também pode responder com o que mudar, ou rejeitar: nada é enviado até você aprovar.
 CARD_MAIL_REPLY: A plataforma envia esta resposta da sua própria conta quando você aprovar, só para o destinatário abaixo e mais ninguém, e nada mais.
+CARD_MAIL_REPLY_MARKS: O assunto da mensagem tinha sinais que não mostram nada ou se empilham em uma letra. Eles foram retirados, e o assunto acima vai sem eles.
 CARD_MAIL_REPLY_TO: Resposta para: ana@mail.example, quem enviou R-17 (na leitura feita em Wed 21/10/2026 12:00): Lunch on Friday
 CARD_MAIL_REPLY_TO_AT: Resposta para: ana@mail.example, quem enviou R-17, recebida em Wed 21/10/2026 09:30 (na leitura feita em Wed 21/10/2026 12:00): Lunch on Friday
 CARD_MAIL_REPLY_TO_DIFFERS: A mensagem pede que as respostas vão para another one: esta resposta vai para quem enviou, acima, e não para lá.

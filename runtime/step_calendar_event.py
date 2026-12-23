@@ -142,9 +142,9 @@ def check(args) -> dict:
     for name in content:
         value = args[name]
         if name == "title":
-            _checked(calendar_document.line, value, "the title", calendar_document.TITLE_MAX, True, field=name)
+            value = _checked(calendar_document.line, value, "the title", calendar_document.TITLE_MAX, True, field=name)
         elif name == "location":
-            _checked(calendar_document.line, value, "the location", calendar_document.LOCATION_MAX, field=name)
+            value = _checked(calendar_document.line, value, "the location", calendar_document.LOCATION_MAX, field=name)
         elif name == "notes":
             if _checked(calendar_document.notes_text, value, field=name) != value:
                 raise _bad(name, "the notes use \\n for a line end")
