@@ -8,7 +8,7 @@
         "depends_on": [
           "review"
         ],
-        "text": "the change is reviewed (docs/engineering/reviews/<change>.md). Apply every finding the review marks blocking or high, and run the project's checks. If there is none, change nothing, reply \"No change needed\" and ask nothing."
+        "text": "the change is reviewed (docs/engineering/reviews/<change>.md). Each finding `#<n>` it marks blocking or high is a task: take them one by one, in the file's order, until all are applied, and run the project's checks after each. If there is none, change nothing, reply \"No change needed\" and ask nothing."
       }
     ],
     "depends_on": {
@@ -49,7 +49,7 @@
         "depends_on": [
           "review"
         ],
-        "text": "the change is reviewed (docs/engineering/reviews/<change>.md). Apply every finding the review marks blocking or high, and run the project's checks. If there is none, change nothing, reply \"No change needed\" and ask nothing."
+        "text": "the change is reviewed (docs/engineering/reviews/<change>.md). Each finding `#<n>` it marks blocking or high is a task: take them one by one, in the file's order, until all are applied, and run the project's checks after each. If there is none, change nothing, reply \"No change needed\" and ask nothing."
       }
     ],
     "depends_on": {
@@ -76,7 +76,7 @@
         "depends_on": [
           "review"
         ],
-        "text": "the change is reviewed (docs/engineering/reviews/<change>.md). Apply every finding the review marks blocking or high, and run the project's checks. If there is none, change nothing, reply \"No change needed\" and ask nothing."
+        "text": "the change is reviewed (docs/engineering/reviews/<change>.md). Each finding `#<n>` it marks blocking or high is a task: take them one by one, in the file's order, until all are applied, and run the project's checks after each. If there is none, change nothing, reply \"No change needed\" and ask nothing."
       }
     ],
     "depends_on": {
