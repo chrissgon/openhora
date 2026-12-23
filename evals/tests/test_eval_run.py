@@ -4451,18 +4451,13 @@ def in_ca_mode(monkeypatch, cpus=4, free_gb=100):
 WEB_AND_PLAIN = [{"id": 1, "prompt": "p", "assertions": ["a"], "allow_web": True}, {"id": 2, "prompt": "q", "assertions": ["a"]}]
 
 
-def test_the_extra_ca_refuses_a_web_case_before_any_event_folder_and_names_the_way_out(tmp_path, monkeypatch, capsys):
+@pytest.mark.parametrize("argv, web", [([], [1]), (["--cases", "1"], [1]), (["--quick"], [1]), (["--cases", "2"], [])])
+def test_behind_the_extra_ca_a_web_case_runs_in_every_kind_of_test(tmp_path, monkeypatch, capsys, argv, web):
     write_demo(tmp_path, monkeypatch, FAKE, WEB_AND_PLAIN)
     configure_gate(tmp_path, web_cases={"demo": [1]})
     in_ca_mode(monkeypatch)
-    for argv, words in ((["--skill", "demo"], ("--cases <ids>", "case(s) 1")), (["--skill", "demo", "--cases", "1"], ("--cases <ids>",)),
-                        (["--skill", "demo", "--quick"], ("quick test", "Mac"))):
-        with pytest.raises(SystemExit) as e:
-            er.main(argv)
-        err = capsys.readouterr().err
-        assert e.value.code == 2 and all(w in err for w in words), argv
-        assert not (tmp_path / "evals-workspace").exists()  # no event folder exists
-    assert er.main(["--skill", "demo", "--cases", "2"]) == 0  # the cases without the web run as usual
+    assert er.main(["--skill", "demo", *argv]) == 0
+    assert (bench_of(tmp_path).get("web_cases") or []) == web
     capsys.readouterr()
 
 
