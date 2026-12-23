@@ -18,7 +18,6 @@ Work on the workbench itself that is not writing a skill: tooling, checks, rules
 - LAN-PAIRING: A phone pairs with the service by a one-time code and gets its own session (#986, `backlog: security`)
 - INBOUND-TEXT-CAP: A size limit on a person's inbound text, with a sentence that says so (#1070, `backlog: security`)
 - SCHEDULER-RUNNER-COPY: The scheduler's runner copy is checked before it starts (#1271, `backlog: security`)
-- PUSH-PAYLOAD-TIE: The policy path checks a push document's payload hash against the file the provider commits (#1273, `backlog: security`)
 
 ## Tooling
 
@@ -33,7 +32,6 @@ Work on the workbench itself that is not writing a skill: tooling, checks, rules
 - SKILL-SEARCH: Before writing a new skill, look for what already exists (#980, `backlog: tooling`)
 - LAYOUT-CHECK: Every project keeps the same kind of file in the same place (#981, `backlog: tooling`)
 - SCHEDULER-RECORD-TRACEBACK: A scheduled job with an unreadable record ends in a recorded refusal (#1272, `backlog: tooling`)
-- FLAKY-RESEARCH-ACK: The research brake test does not depend on the acknowledgement winning a race (#1278, `backlog: tooling`)
 - Lab: a run stopped at the token budget has no score; the DeepSeek baseline of core-orchestrator case 16 cannot enter (#1109, `backlog: tooling`)
 
 ## Agent runtime
