@@ -57,7 +57,7 @@ def test_a_store_at_13_with_a_drive_row_migrates_to_the_type_and_the_bare_id_and
     before = {t: old.execute(f"SELECT * FROM {t} ORDER BY 1, 2").fetchall() for t in ("source_versions", "task_sources")}
     old.close()
     out = store.init_db(path)
-    assert out["migrated_from"] == 13 and out["applied"] == [14, 15, 16, 17, 18, 19, 20, 21, 22, 23] and out["schema_version"] == 23
+    assert out["migrated_from"] == 13 and out["applied"] == [14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24] and out["schema_version"] == 24
     conn = store.open_db(path)
     rows = {r["id"]: r for r in store.sources_list(conn)}
     assert (rows["notes"]["type"], rows["notes"]["origin"]) == ("drive", DOC)
@@ -186,3 +186,62 @@ def test_a_resume_records_when_it_happened_and_a_fire_of_a_routine_no_longer_act
     store.routine_change(conn, made["id"], model="fm")
     assert store.routine_fire(conn, routine_id=made["id"], slot="2026-10-15T08:00", status="skipped", reason="x") == {"fired": False, "inactive": True}
     assert store.routine_fires_list(conn, made["id"]) == [] and [t for t in store.tasks_list(conn) if t["parent_id"] is None] == []
+
+
+# --- the language of a routine (migration 24) --------------------------------------------------------------------------------------
+
+
+def test_a_store_at_23_migrates_to_24_keeps_every_routine_row_and_adds_an_empty_language(tmp_path):
+    path = tmp_path / "twenty-three.sqlite"
+    old = sqlite3.connect(path)
+    old.execute("PRAGMA foreign_keys = ON")
+    old.execute("CREATE TABLE schema_version (version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL, description TEXT NOT NULL)")
+    for version in range(1, 24):
+        for statement in store.MIGRATIONS[version][1]:
+            old.execute(statement)
+        old.execute("INSERT INTO schema_version VALUES (?, '2026-12-01T00:00:00.000000Z', 'x')", (version,))
+    old.execute("INSERT INTO routines (name, flow, params, schedule, model, consent, providers, state, approved_sha256, approved_content, "
+                "created_at, updated_at) VALUES ('morning', 'demo', '{}', '{}', 'm', 0, '[]', 'active', ?, '{\"model\":\"m\"}', 'a', 'a')", (SHA,))
+    old.commit()
+    before = [tuple(r) for r in old.execute("SELECT * FROM routines ORDER BY 1")]
+    old.close()
+    out = store.init_db(path)
+    assert out["migrated_from"] == 23 and out["applied"] == [24] and out["schema_version"] == 24
+    conn = store.open_db(path)
+    after = [tuple(r) for r in conn.execute("SELECT * FROM routines ORDER BY 1")]
+    assert [row[:-1] for row in after] == before and [row[-1] for row in after] == [None]
+    assert [r["name"] for r in conn.execute("PRAGMA table_info(routines)")][-1] == "language"
+    assert conn.execute("PRAGMA integrity_check").fetchone()[0] == "ok" and store.init_db(path)["applied"] == []
+
+
+def test_the_language_of_a_routine_is_added_changed_and_removed_and_a_bad_tag_is_refused_twice(conn):
+    made = add(conn, language="pt-BR")
+    assert made["language"] == "pt-BR"
+    assert add(conn, name="plain")["language"] is None
+    store.routine_approve(conn, made["id"], sha256=SHA, by="user")
+    changed = store.routine_change(conn, made["id"], language="es")
+    assert changed["language"] == "es" and changed["state"] == "draft" and changed["approved_sha256"] is None
+    assert store.routine_change(conn, made["id"], model="fm")["language"] == "es", "a change that names no language keeps it"
+    assert store.routine_change(conn, made["id"], language=None)["language"] is None
+    for bad in ("pt_BR", "pt-br", "portuguese", "es-419", "EN"):
+        with pytest.raises(store.StoreError, match="language must be a language tag"):
+            add(conn, name="bad", language=bad)
+        with pytest.raises(store.StoreError, match="language must be a language tag"):
+            store.routine_change(conn, made["id"], language=bad)
+        with pytest.raises(sqlite3.IntegrityError):
+            conn.execute("UPDATE routines SET language = ? WHERE id = ?", (bad, made["id"]))
+
+
+def test_a_fire_writes_the_language_on_the_request_and_on_the_tasks_that_name_it(conn):
+    made = add(conn, language="pt-BR")
+    store.routine_approve(conn, made["id"], sha256=SHA, by="user")
+    task = {"key": "market", "skill": "biz-market-analysis", "title": "Market", "text": "Do it.", "depends_on": [], "language": "pt-BR"}
+    request = {"title": "morning", "text": "Routine morning.", "flow": "demo", "model": "m", "waits": [], "language": "pt-BR", "tasks": [task]}
+    first = store.routine_fire(conn, routine_id=made["id"], slot="2026-10-15T08:00", status="created", request=request)
+    assert store.task_get(conn, first["request"])["language"] == "pt-BR"
+    assert [t["language"] for t in store.tasks_list(conn) if t["parent_id"] == first["request"]] == ["pt-BR"]
+    bare = {key: value for key, value in request.items() if key != "language"}
+    bare["tasks"] = [{key: value for key, value in task.items() if key != "language"}]
+    second = store.routine_fire(conn, routine_id=made["id"], slot="2026-10-16T08:00", status="created", request=bare)
+    assert store.task_get(conn, second["request"])["language"] is None
+    assert [t["language"] for t in store.tasks_list(conn) if t["parent_id"] == second["request"]] == [None]

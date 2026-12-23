@@ -85,7 +85,6 @@ Work on the workbench itself that is not writing a skill: tooling, checks, rules
 
 ## Project language
 
-- L2: A routine's language (#899, `backlog: language`)
 - L3: Translated headings per skill (#900, `backlog: language`)
 - L4: The language on a request's line (#901, `backlog: language`)
 
