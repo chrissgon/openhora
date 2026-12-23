@@ -64,6 +64,9 @@ What a job guarantees (as in launchd.py):
   failed. A job left "running" by a runner that died is settled with cancel or resolve.
 - A recurring job never overlaps (run.lock: flock plus the holder's PID), bounds each firing with
   timeout_minutes by killing the command's process group, and appends to runs.jsonl.
+- A record the runner cannot use (missing, not JSON, not an object, too deep, not writable back, of an unknown
+  kind or status, or one that changed kind while it was read) ends in a recorded refusal: the file is set
+  aside under a job.unusable*.json name, never over an earlier one, and nothing of it is shown.
 - Job folders are 0700, files 0600, copies 0400; the unit files are 0600.
 
 systemd mapping (why: providers/scheduler/README.md, "Linux systemd"):
@@ -102,6 +105,9 @@ BASE_RUN_PATH = "/usr/local/bin:/usr/bin:/bin:/usr/local/sbin:/usr/sbin:/sbin"
 PLAIN_PATH = re.compile(r"^[A-Za-z0-9/._@+,:=~-]+$")  # written into unit files without quoting
 HISTORY = ".history"
 GROUP_FILE = "run.group"  # the running command's process-group id, beside run.lock
+UNUSABLE_FILE = "job.unusable.json"  # a record the runner could not use, kept as it was found beside the refusal
+MAX_RECORD_DEPTH = 32  # a record schedule writes nests 3 levels; a deep one could not be written back
+JOB_STATUSES = ("scheduled", "running", "done", "failed", "refused", "missed", "cancelled")
 EVERY_MIN_MINUTES, EVERY_MAX_MINUTES = 5, 1440
 DEFAULT_TIMEOUT_MINUTES, MAX_TIMEOUT_MINUTES = 30, 240
 PIN_WARNING = ("the interpreter of uv run inside this job is chosen by uv at each firing; "
@@ -365,9 +371,96 @@ def read_job(job_id: str) -> dict:
     return json.loads(path.read_text(encoding="utf-8"))
 
 
+def record_bytes(job: dict) -> bytes:
+    return (json.dumps(job, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
+
+
 def write_job(job: dict) -> None:
-    data = (json.dumps(job, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
-    write_private(job_dir(job["id"]) / "job.json", data)
+    write_private(job_dir(job["id"]) / "job.json", record_bytes(job))
+
+
+def record_problem(record) -> str | None:
+    """Why the runner cannot use a parsed job record, or None. The text is fixed: no value of the record is in it."""
+    again = "; schedule it again through the dry run and the gate"
+    if not isinstance(record, dict):
+        return "the job record is not a JSON object" + again
+    unwritable = "the job record holds a value that cannot be written back" + again
+    level, depth = [record], 0
+    while level:  # level by level: a deep record must not exhaust the stack here
+        depth += 1
+        if depth > MAX_RECORD_DEPTH:
+            return unwritable
+        level = [child for item in level for child in (item.values() if isinstance(item, dict) else item)
+                 if isinstance(child, (dict, list))]
+    try:
+        record_bytes(record)
+    except ValueError:  # a lone surrogate reads and does not encode
+        return unwritable
+    if "kind" in record and record["kind"] != "recurring":  # a one-shot record has none, and it is not in its digest
+        return "the job record holds a kind the scheduler does not know" + again
+    if record.get("status") not in JOB_STATUSES:
+        return "the job record holds no status the scheduler knows" + again
+    return None
+
+
+def unit_present(job_id: str) -> bool:
+    """Whether the job's service's unit file is there: schedule writes it after job.json, and unload removes it."""
+    return service_path(job_id).exists()
+
+
+def kept_unusable(folder: Path) -> bool:
+    """Whether the folder keeps a record an earlier firing could not use (set_aside)."""
+    return any(folder.glob(UNUSABLE_FILE.replace(".json", "*.json")))
+
+
+def read_record(job_id: str) -> tuple[dict, str | None]:
+    """The job record the runner acts on and None, or a blank record (its id, and its kind when that reads as
+    recurring) and why the record cannot be used.
+
+    A missing record is a refusal only for a job that was scheduled: its unit is there, or an earlier refusal could
+    not be written. Otherwise a schedule may be filling the folder at this moment, and the firing touches nothing.
+    The unit is looked for first: it is written last, so a unit that is there means the record was."""
+    again = "; schedule it again through the dry run and the gate"
+    path = job_dir(job_id) / "job.json"
+    scheduled = unit_present(job_id) or kept_unusable(path.parent)
+    record = None
+    try:
+        if not path.is_file():
+            if not scheduled and not path.exists():
+                raise ProviderError(f"no job with id {job_id!r}", EXIT_USAGE)
+            problem = "the job record is missing" + again
+        else:
+            record = json.loads(path.read_text(encoding="utf-8"))
+            problem = record_problem(record)
+    except OSError:
+        problem = "the job record cannot be read" + again
+    except (ValueError, RecursionError):
+        problem = "the job record is not valid JSON" + again
+    if problem:
+        blank = {"id": job_id}
+        if isinstance(record, dict) and record.get("kind") == "recurring":
+            blank["kind"] = "recurring"
+        return blank, problem
+    if record.get("id") != job_id:  # a record that names another job was edited or copied: it fails the digest check
+        record["approved"] = "0" * 64
+    record["id"] = job_id  # the id the unit names is the anchor: nothing reads, locks or writes another folder
+    return record, None
+
+
+def reread_record(job: dict, problem: str | None) -> tuple[dict, str | None]:
+    """Read the record again, under run.lock; job and problem are the first read's. The record returned is the one
+    to act on. A recorded outcome is returned as it is, whatever the first read was: it is never written over."""
+    again, changed = read_record(job["id"])
+    if changed is None and again["status"] != "scheduled":
+        return again, None
+    kinds = (job.get("kind"), again.get("kind"))
+    found = changed or problem
+    if not found and kinds[0] != kinds[1]:
+        found = ("the job record changed while the runner was reading it"
+                 "; schedule it again through the dry run and the gate")
+    if found and "recurring" in kinds:
+        again["kind"] = "recurring"
+    return again, found
 
 
 def python_for_systemd() -> str:
@@ -691,8 +784,11 @@ def copy_verified(source: str, copy: Path, expected: str, mode: int) -> None:
 
 
 def remove_unit_files(job_id: str) -> None:
-    timer_path(job_id).unlink(missing_ok=True)
-    service_path(job_id).unlink(missing_ok=True)
+    for path in (timer_path(job_id), service_path(job_id)):
+        try:
+            path.unlink(missing_ok=True)
+        except OSError as exc:  # the timer is already disabled, and the job's record keeps it from running
+            log(f"could not remove {path}: {exc}")
     run_systemctl("daemon-reload")
 
 
@@ -776,7 +872,10 @@ def cmd_schedule(args) -> int:
         job["replaced"] = archive_finished(job_id, existing)
     folder = job_dir(job_id)
     if folder.exists() and not (folder / "job.json").exists():
-        shutil.rmtree(folder)  # left by an interrupted schedule; it never held a job record
+        if kept_unusable(folder):  # left by a refusal that could not be written: what it kept is not deleted
+            job["replaced"] = archive_finished(job_id, {})
+        else:
+            shutil.rmtree(folder)  # left by an interrupted schedule; it never held a job record
     private_dir(folder / "files")
     private_dir(folder / "runner")
     try:
@@ -936,6 +1035,55 @@ def finish(job: dict, status: str, **fields) -> int:
     return EXIT_OK if status == "done" else EXIT_SERVICE
 
 
+def set_aside(folder: Path) -> None:
+    """Rename an unusable job.json to the first free of job.unusable.json and job.unusable-2.json to -10.json.
+
+    A rename only: no link is followed, nothing is copied and no earlier file is overwritten. It never raises
+    OSError: the refusal goes on whether or not the file could be kept."""
+    names = [UNUSABLE_FILE] + [UNUSABLE_FILE.replace(".json", f"-{n}.json") for n in range(2, 11)]
+    try:
+        free = next((name for name in names if not os.path.lexists(folder / name)), None)
+        if free is None:
+            log(f"{len(names)} unusable records are already kept in {folder}: this one is not kept")
+        else:
+            os.replace(folder / "job.json", folder / free)
+    except FileNotFoundError:
+        pass
+    except OSError as exc:
+        log(f"could not set the unusable job record aside: {exc}")
+
+
+def refuse_record(job: dict, problem: str) -> int:
+    """Record the refusal of a record the runner cannot use; call with run.lock held. Of job only id and kind are used.
+
+    The unusable file is set aside (set_aside) and a new record with status "refused" and the reason takes its
+    place in job.json; runs.jsonl gets the firing, a notification is sent and the job is unloaded. Nothing of the
+    unusable record is copied into those or shown: it is not the approved record, so anyone may have written its
+    text, and a notification must not carry it."""
+    job_id = job["id"]
+    folder = job_dir(job_id)
+    set_aside(folder)
+    stamp = iso(now())
+    record = {"id": job_id, "unit": unit_base(job_id)}
+    if job.get("kind") == "recurring":
+        record["kind"] = "recurring"
+    record.update(status="refused", reason=problem, finished_at=stamp)
+    try:
+        write_job(record)
+    except OSError as exc:
+        log(f"could not write the refused job record: {exc}")
+    try:
+        record_firing(folder, {"started_at": stamp, "ended_at": stamp, "status": "refused", "exit_code": None,
+                               "reason": problem})
+    except OSError as exc:
+        log(f"could not record the refused firing: {exc}")
+    notify(f"openhora: {job_id} refused", problem)
+    log(f"job {job_id}: refused ({problem})")
+    # Unloading may stop this process, so it is the last thing done.
+    unload(record)
+    return EXIT_SERVICE
+
+
 def differs(path: Path, expected: str) -> bool:
     """True when the file is gone, cannot be read or no longer has the hash: all of them are a change."""
     try:
@@ -958,19 +1106,23 @@ def record_changed_since_approval(job: dict, launched: str | None) -> str | None
     approved = job.get("approved")
     if not isinstance(approved, str) or not DIGEST_PATTERN.fullmatch(approved):
         return "the job record holds no approved digest" + again
+    broken = "the job record no longer holds the fields it was approved with" + again
     try:
         if approval_digest(job) != approved:
             return "the job record changed after approval: its digest no longer matches the approved one" + again
+    except (KeyError, TypeError, AttributeError, ValueError):
+        return broken
+    if launched is None:
+        return "the job's launch arguments hold no approved digest" + again
+    if launched != approved:
+        return "the approved digest in the job's launch arguments is not the one in the job record" + again
+    try:  # a file name of the record is shown only after the launch digest vouched for the record
         folder = job_dir(job["id"]) / "files"
         for source, entry in job["files"].items():
             if entry.get("copy") != str(folder / Path(source).name):
                 return f"the copy of {Path(source).name} is not where it was approved" + again
     except (KeyError, TypeError, AttributeError, ValueError):
-        return "the job record no longer holds the fields it was approved with" + again
-    if launched is None:
-        return "the job's launch arguments hold no approved digest" + again
-    if launched != approved:
-        return "the approved digest in the job's launch arguments is not the one in the job record" + again
+        return broken
     return None
 
 
@@ -1027,7 +1179,7 @@ def record_firing(folder: Path, record: dict) -> None:
     if path.is_file() and path.stat().st_size > RUNS_MAX_BYTES:
         os.replace(path, folder / "runs.1.jsonl")
     line = (json.dumps(record, ensure_ascii=False) + "\n").encode("utf-8")
-    fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
+    fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT | os.O_NONBLOCK, 0o600)  # a FIFO there is an error, not a wait
     try:
         os.fchmod(fd, 0o600)
         os.write(fd, line)
@@ -1193,10 +1345,10 @@ def run_command(job: dict, timeout: float, limit: str) -> tuple[dict, bytes | No
     return result, out, err
 
 
-def run_recurring(job: dict, launched: str | None) -> int:
+def run_recurring(job: dict, problem: str | None, launched: str | None) -> int:
     """One firing of a recurring job: lock, verify, run, record. Never runs two firings at once."""
     folder = job_dir(job["id"])
-    if job["status"] != "scheduled":
+    if problem is None and job["status"] != "scheduled":
         log(f"job {job['id']} is {job['status']}; nothing to run")
         unload(job)
         return EXIT_OK
@@ -1206,18 +1358,25 @@ def run_recurring(job: dict, launched: str | None) -> int:
         record_firing(folder, {"started_at": started, "ended_at": iso(now()), "status": "skipped-overlap",
                                "exit_code": None, "reason": f"the previous firing (pid {other or 'unknown'}) still runs"})
         return EXIT_OK
-    orphan = orphan_group(folder)
-    if orphan:
-        record_firing(folder, {"started_at": started, "ended_at": iso(now()), "status": "skipped-overlap",
-                               "exit_code": None, "reason": f"the command of an earlier firing (process group {orphan}) "
-                                                            "still runs; its runner is gone"})
-        release_lock(fd)
-        return EXIT_OK
-    previous = last_firing(folder)
-    record = {"started_at": started}
-    if other:
-        record["stale_lock_pid"] = other
     try:
+        job, problem = reread_record(job, problem)  # from here on, only this record: the digest check covers it
+        if problem:  # before the orphan check: a refusal starts nothing
+            return refuse_record(job, problem)
+        if job["status"] != "scheduled":
+            log(f"job {job['id']} is {job['status']}; nothing to run")
+            unload(job)
+            return EXIT_OK
+        orphan = orphan_group(folder)
+        if orphan:
+            record_firing(folder, {"started_at": started, "ended_at": iso(now()), "status": "skipped-overlap",
+                                   "exit_code": None,
+                                   "reason": f"the command of an earlier firing (process group {orphan}) still runs; "
+                                             "its runner is gone"})
+            return EXIT_OK
+        previous = last_firing(folder)
+        record = {"started_at": started}
+        if other:
+            record["stale_lock_pid"] = other
         reason = changed_since_approval(job, launched)
         if reason:
             record.update(ended_at=iso(now()), status="refused", exit_code=None, reason=reason)
@@ -1244,14 +1403,13 @@ def run_recurring(job: dict, launched: str | None) -> int:
 
 def cmd_run(args) -> int:
     job_id = validate_id(args.id)
-    job = read_job(job_id)
-    if job.get("id") != job_id:  # a record that names another job was edited or copied: it fails the digest check
-        job["approved"] = "0" * 64
-    job["id"] = job_id  # the id the unit names is the anchor: nothing below reads, locks or writes another folder
+    if not job_dir(job_id).is_dir():  # there is no folder to record a refusal in
+        raise ProviderError(f"no job with id {job_id!r}", EXIT_USAGE)
+    job, problem = read_record(job_id)
     for name in ("systemd.out.log", "systemd.err.log"):
         trim_in_place(job_dir(job["id"]) / name)
     if job.get("kind") == "recurring":
-        return run_recurring(job, args.approved)
+        return run_recurring(job, problem, args.approved)
     folder = job_dir(job["id"])
     launched = args.approved
     fd, other = acquire_lock(folder)
@@ -1261,10 +1419,9 @@ def cmd_run(args) -> int:
     # From here to the recorded outcome the runner holds the lock, as cancel and resolve do: none of them writes
     # over another. Unloading at the end may stop this process; the kernel then drops the lock.
     try:
-        job = read_job(job_id)  # again, now that no other runner can change it
-        if job.get("id") != job_id:
-            job["approved"] = "0" * 64
-        job["id"] = job_id
+        job, problem = reread_record(job, problem)  # again, now that no other runner can change it
+        if problem:
+            return refuse_record(job, problem)
         if job["status"] != "scheduled":
             log(f"job {job['id']} is {job['status']}; nothing to run")
             unload(job)
