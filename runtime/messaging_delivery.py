@@ -122,7 +122,7 @@ def failing(folder: str, platform: str) -> list:
 
 
 class Deliveries:
-    """The writer: one per bridge, called by the thread that reads the provider's output. A record that cannot be read or written never stops the bridge."""
+    """What writes the record, one per bridge, called by the thread that reads the provider's output. A record that cannot be read or written never stops the bridge."""
 
     def __init__(self, folder: str, platform: str, log, clock=time.time, write_again=WRITE_AGAIN):
         self.write_again, self.timer = write_again, None
