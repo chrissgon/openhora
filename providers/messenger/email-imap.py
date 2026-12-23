@@ -1200,14 +1200,15 @@ def login_refused(text: str) -> bool:
 
 
 def connect_imap(settings: dict, mail, password: str):
-    """A logged-in IMAP connection, TLS before the password. A refused login is not-configured (exit 3)."""
+    """A logged-in IMAP connection, TLS before the password, capped from the server's first word (Capped). A refused login is not-configured (exit 3)."""
     try:
         port = int(settings.get("imap_port") or 993)
         security = mail.security_for("imap", settings["imap_host"], port, settings.get("imap_security"))
     except (mail.EmailError, ValueError) as e:
         raise ProviderError(str(getattr(e, "reason", e)), EXIT_USAGE, "usage") from None
     try:
-        imap = mail.imap_connect(settings["imap_host"], port, security, timeout_seconds())
+        imap = mail.imap_connect(settings["imap_host"], port, security, timeout_seconds(), opened=Capped)
+        imap.capped.arm()
         imap.login(settings.get("username") or settings["address"], password)
     except mail.TlsError as e:
         raise ProviderError(e.reason, EXIT_NOT_CONFIGURED, "not-configured") from None
@@ -1333,15 +1334,16 @@ class Bounded:
 
 
 class Capped:
-    """What one command may make the mailbox's own connection hold: imaplib reads as it always did, and an answer over the limit is refused, a
-    literal on its `{n}`, before a byte of it is stored. The size a server states for a message is only its word."""
+    """What the greeting, the login or one command may make a connection hold: imaplib reads as it always did, and an answer over the limit is
+    refused, a literal on its `{n}`, before a byte of it is stored. The size a server states for a message is only its word."""
 
-    LIMIT = 2 * MAX_SIZE + 65536        # some servers state a size a little under the true one, and that message is still read
+    LIMIT = 2 * MAX_SIZE + 65536        # some servers state a size a little under the true one: a message of at most MAX_SIZE is still read
 
     def __init__(self, imap):
         self.imap, self.left = imap, self.LIMIT
         self.inner_read, self.inner_readline = imap.read, imap.readline
         imap.read, imap.readline = self.read, self.readline
+        imap.capped = self
 
     def arm(self) -> None:
         self.left = self.LIMIT
@@ -1366,7 +1368,7 @@ class Mailbox:
     """The INBOX, opened with EXAMINE. Nothing here changes it; the only commands are those of ALLOWED_IMAP."""
 
     def __init__(self, imap):
-        self.imap, self.cap = imap, Capped(imap)
+        self.imap, self.cap = imap, getattr(imap, "capped", None) or Capped(imap)
 
     def examine(self):
         """(uidvalidity, highest uid now) of the INBOX."""
@@ -1978,8 +1980,7 @@ class Listener:
             if bounded is not None:
                 bounded.arm(65536, time.monotonic() + 5.0)
             box.logout()
-            if bounded is not None:
-                box.drop()          # the LOGOUT may not have gone: the socket is closed whatever it said
+            box.drop()              # the LOGOUT may not have gone: the socket is closed whatever it said
         ref = f"{validity}:{uid}:{part}"
         update, _ = inspect_message(raw, self.own, self.authserv, self.sent.ids, self.mail, ref_base=f"{validity}:{uid}")
         if update is None or ref not in [item["ref"] for item in update.get("attachments", ())]:
@@ -2043,24 +2044,28 @@ class Listener:
     def cursor(self, validity: int, highest: int) -> int:
         """The last uid already handled. No cursor, or another UIDVALIDITY (the uids mean something else now): from now on, never the whole
         mailbox. The messages still to be tried again are read with it, only in the shape this provider writes; with another UIDVALIDITY they
-        cannot be found any more, and each large one is told (give_up) before the list is cleared."""
+        cannot be found any more, and each large one is told. The new place is kept with what a stop left untold (`untold`), so that what arrives
+        while this provider is down is read by the next start."""
         saved = read_json(self.cursor_path, {})
         found = saved.get("retry")
         pending = {k: v for k, v in found.items() if stored_entry(k, v)} if isinstance(found, dict) else {}
         if saved.get("uidvalidity") == validity and isinstance(saved.get("last_uid"), int):
-            self.retry = pending
-            return saved["last_uid"]
-        self.retry = {}
+            self.retry, last, lost = pending, saved["last_uid"], 0
+            if "untold" not in saved:
+                return last
+        else:
+            self.retry, last, lost = {}, highest, sum(1 for entry in pending.values() if entry.get("large"))
+        untold = saved.get("untold")
+        lost += untold if type(untold) is int and 0 < untold <= RETRY_MAX else 0
         try:
-            for key, entry in list(pending.items()):
-                if entry.get("large"):
-                    self.give_up(entry, "the mailbox changed", "")
-                del pending[key]
+            while lost:
+                self.set_aside("unreadable")
+                lost -= 1
         except Stopping:
-            write_private_json(self.cursor_path, {**saved, "retry": pending})      # those already told are not told again
+            write_private_json(self.cursor_path, {"uidvalidity": validity, "last_uid": last, "retry": self.retry, "untold": min(lost, RETRY_MAX)})
             raise
-        write_private_json(self.cursor_path, {"uidvalidity": validity, "last_uid": highest})
-        return highest
+        self.save(validity, last)
+        return last
 
     def save(self, validity: int, last: int) -> None:
         found = {"uidvalidity": validity, "last_uid": last}
@@ -2343,7 +2348,10 @@ class Listener:
             log("dropped a message: unreadable")
             return
         update, why = inspect_message(raw, self.own, self.authserv, self.sent.ids, self.mail, allow=self.permit, ref_base=f"{self.validity}:{uid}")
-        if update is None:
+        if update is None and len(raw) > MAX_SIZE:          # over the limit after all: told, as every large one that is dropped
+            self.large = True
+            self.set_aside(why)
+        elif update is None:
             log(f"dropped a message: {why}")
         else:
             self.tell({"event": "update", "update": update})

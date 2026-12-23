@@ -14,6 +14,7 @@ import itertools
 import json
 import os
 import re
+import socketserver
 import threading
 import time
 import tracemalloc
@@ -1072,7 +1073,7 @@ def test_a_line_for_a_closed_pipe_is_said_not_to_have_gone():
     assert out.write({"event": "ready"}) is False
 
 
-def test_a_stop_while_a_renumbered_mailbox_is_told_keeps_what_was_not_told(world):
+def test_a_stop_while_a_renumbered_mailbox_is_told_keeps_what_was_not_told_and_the_new_place(world):
     entry = {"n": 1, "first": 1000.0, "large": True}
     cursor = preload(world, {"1": dict(entry), "2": dict(entry), "3": {"n": 1, "first": 1000.0}}, last=3)
     listener = provider.Listener(world["settings"], PASSWORD, out=provider.Out(io.BytesIO()), stdin=io.BytesIO())
@@ -1085,9 +1086,20 @@ def test_a_stop_while_a_renumbered_mailbox_is_told_keeps_what_was_not_told(world
     listener.tell = tell
     with pytest.raises(provider.Stopping):
         listener.cursor(2000, 9)
-    assert told == ["too-large"] and set(stored(cursor)) == {"2", "3"} and json.loads(cursor.read_text())["uidvalidity"] == 1000
+    assert told == ["too-large"] and json.loads(cursor.read_text()) == {"uidvalidity": 2000, "last_uid": 9, "retry": {}, "untold": 1}
     told.clear()
-    assert listener.cursor(2000, 9) == 9 and told == ["too-large"] and stored(cursor) == {}
+    assert listener.cursor(2000, 12) == 9, "what arrived while the provider was down is still to be read"
+    assert told == ["too-large"] and json.loads(cursor.read_text()) == {"uidvalidity": 2000, "last_uid": 9}
+
+
+@pytest.mark.parametrize("untold", [True, -1, 0, 201, 10 ** 400, 1.5, "1", None, [1]])
+def test_a_stored_count_of_another_shape_tells_nothing(world, untold):
+    cursor = preload(world, last=3)
+    cursor.write_text(json.dumps({"uidvalidity": 1000, "last_uid": 3, "untold": untold}))
+    listener = provider.Listener(world["settings"], PASSWORD, out=provider.Out(io.BytesIO()), stdin=io.BytesIO())
+    told = []
+    listener.tell = told.append
+    assert listener.cursor(1000, 9) == 3 and told == [] and json.loads(cursor.read_text()) == {"uidvalidity": 1000, "last_uid": 3}
 
 
 def test_a_full_list_keeps_the_oldest_when_a_stop_leaves_it_untold(world, monkeypatch):
@@ -1132,3 +1144,60 @@ def test_a_message_a_little_over_the_size_the_server_said_is_read_as_before(worl
     deliver(pipe, world, raw(text="Here is the plan."))
     pipe.wait(lambda x: x.get("event") == "update")
     assert pipe.end() == 0
+
+
+@pytest.mark.parametrize("over", [0, 1, 400000])
+def test_a_message_over_the_limit_that_the_server_called_smaller_is_told(world, over):
+    pipe = ready(world)
+    data = raw(text="Here is the plan.")
+    data = data.replace(b"\r\n\r\n", b"\r\n\r\nHere is the plan.\r\n-- \r\n", 1)
+    data += (b"x" * 70 + b"\r\n") * ((MIB + over - len(data)) // 72)
+    data += b"y" * (MIB + over - len(data))
+    world["imap"].sizes[max(world["imap"].messages, default=0) + 1] = MIB - 500
+    deliver(pipe, world, data)
+    assert len(data) == MIB + over
+    assert (len(mine(pipe)), len(too_large_events(pipe))) == ((1, 0) if not over else (0, 1)) and pipe.end() == 0
+
+
+@pytest.mark.parametrize("where", [b"greeting", b"CAPABILITY", b"LOGIN", b"EXAMINE"])
+def test_a_server_that_floods_before_any_message_is_not_held(world, where):
+    size = 64 << 20
+    sent = []
+
+    class Handler(socketserver.StreamRequestHandler):
+        def flood(self):
+            self.wfile.write(b"* OK {%d}\r\n" % size)
+            for _ in range(size >> 20):
+                self.wfile.write(b"a" * (1 << 20))
+                sent.append(1)
+            self.wfile.write(b"\r\n")
+
+        def handle(self):
+            try:
+                if where == b"greeting":
+                    self.flood()
+                self.wfile.write(b"* OK hello\r\n")
+                for line in self.rfile:
+                    tag, rest = line.rstrip().split(b" ", 1)
+                    if rest.upper().startswith(where):
+                        self.flood()
+                    if rest.upper() == b"CAPABILITY":
+                        self.wfile.write(b"* CAPABILITY IMAP4rev1\r\n")
+                    self.wfile.write(tag + b" OK done\r\n")
+            except OSError:
+                pass
+
+    with socketserver.ThreadingTCPServer(("127.0.0.1", 0), Handler) as server:
+        server.daemon_threads = True
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        world["settings"]["imap_port"] = server.server_address[1]
+        tracemalloc.start()
+        try:
+            pipe = Pipe(world)
+            until(lambda: pipe.code is not None)
+            peak = tracemalloc.get_traced_memory()[1]
+        finally:
+            tracemalloc.stop()
+            server.shutdown()
+    pipe.end()
+    assert pipe.code == provider.EXIT_SERVICE and peak < 16 << 20 and len(sent) < size >> 20, f"{peak} bytes held"
