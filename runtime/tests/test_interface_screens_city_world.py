@@ -2460,6 +2460,12 @@ def test_the_buildings_brackets_stand_as_far_outside_as_an_agents():
     assert "overflow" not in mark and "z-index" not in mark, "its place in the document puts it over the world and under the names and the panels"
 
 
+def test_the_world_keeps_its_names_under_the_pages_panels():
+    """A name's z-index counts inside the world only: with no stacking context of its own, the world let a name (z 2) be drawn over the phone's bar and spend panel, which are z 2 and earlier in the page."""
+    assert rule(".wb-scr-02-world")["isolation"] == "isolate"
+    assert rule(".wb-scr-02-labels")["z-index"] == "2", "inside the world the names still stand over the camera's layer and the mark"
+
+
 # --- CL5, review round 1 -----------------------------------------------------------------------------------------------------------------------------------------
 HOVERED = r"""
 const bareMake = (opts = {}) => make("s3-c-world", { prep: (m) => ({ ...m, interiors: {} }), ...opts });
