@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""fixture_check.py [--local] <task folder>: is this task of round 3 well formed and large? Prints one line per rule; exit 1 when
+"""fixture_check.py [--local] [--sealed-ready] <task folder>: is this task of round 3 well formed and large? Prints one line per rule; exit 1 when
 one fails, 2 on usage. It prints ids, paths and counts, never the content of a file. It is check_task.py of tasks/R3-T.md with
 the same rules and output, and: the two runs happen in the eval container with no network (--local runs them on this machine);
 no tool settings in the project; a list, not a failure, of the deliverables that are not .py and not under docs/, for the
-reviewer to judge."""
+reviewer to judge. When the folder has review/other-words/ or review/thin/ (files laid over the untouched project, like
+solution/), they are run too: other-words passes every critical check, thin fails at least one. --sealed-ready needs both."""
 import json, os, shutil, subprocess, sys, tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))))
@@ -39,13 +40,15 @@ def command(argv, root, local):
     done = lab.run_command(argv, root, network="none", timeout=600)
     return (None if done.get("timed_out") else done.get("returncode")), done.get("stdout") or ""
 
-def run(task, with_solution, key, local):
+REVIEWS = ("other-words", "thin")
+
+def run(task, overlay, key, local):
     """(the checks' results, the return code of the project's own tests or None) in a fresh copy."""
     with tempfile.TemporaryDirectory() as tmp:
         work = os.path.join(tmp, "work")
         shutil.copytree(os.path.join(task, "fixture"), work)
-        if with_solution:
-            shutil.copytree(os.path.join(task, "solution"), work, dirs_exist_ok=True)
+        if overlay:
+            shutil.copytree(os.path.join(task, *overlay.split("/")), work, dirs_exist_ok=True)
             for rel in key.get("deleted", []):
                 os.remove(os.path.join(work, rel))
         tests = None
@@ -65,7 +68,8 @@ def main(argv=None):
         print(__doc__)
         return 0
     local = "--local" in argv
-    rest = [a for a in argv if a != "--local"]
+    sealed = "--sealed-ready" in argv
+    rest = [a for a in argv if a not in ("--local", "--sealed-ready")]
     if len(rest) != 1 or not os.path.isdir(rest[0]):
         print(__doc__, file=sys.stderr)
         return 2
@@ -128,8 +132,8 @@ def main(argv=None):
         "each check has a kind of the list, and carried and constraint are among them")
     say(len(checks) >= 25 and len(checks) == len(key["checks"]), f"{len(checks)} checks with different ids (at least 25)")
     say(len(critical) >= 8, f"{len(critical)} critical checks (at least 8)")
-    done, tests_after = run(task, True, key, local)
-    untouched, tests_before = run(task, False, key, local)
+    done, tests_after = run(task, "solution", key, local)
+    untouched, tests_before = run(task, None, key, local)
     say(set(done) == set(checks) == set(untouched), "hidden/run.py prints every id of key.json, with and without the solution")
     failed = [i for i in checks if done.get(i) is not True]
     say(not failed, f"the solution passes every check {failed}")
@@ -138,6 +142,17 @@ def main(argv=None):
     broken = [i for i, c in checks.items() if c.get("holds_before") and untouched.get(i) is not True]
     say(not broken, f"each holds_before check passes on the untouched project {broken}")
     say(tests_before in (None, 0) and tests_after in (None, 0), "the project's own tests pass before and after")
+    for name in REVIEWS:
+        if not os.path.isdir(os.path.join(task, "review", name)):
+            if sealed:
+                say(False, f"review/{name}/ is there")
+            continue
+        got = run(task, f"review/{name}", key, local)[0]
+        lost = [i for i in critical if got.get(i) is not True]
+        if name == "thin":
+            say(bool(lost), "review/thin fails at least one critical check")
+        else:
+            say(not lost, f"review/other-words passes every critical check {lost}")
     print(f"{len(bad)} rule(s) failed")
     return 1 if bad else 0
 

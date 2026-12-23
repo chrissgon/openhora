@@ -128,10 +128,12 @@ def ids(line):
     return [c["id"] for c in line["calls"]]
 
 
+CALL_FIELDS = {"id", "part", "model", "wrote", "limit_usd", "tokens", "requests", "reported_usd", "wall_ms", "reply_words",
+               "skills_loaded"}
 # ---- the arms and the sharing --------------------------------------------------------------------------------------------
 
 FIELDS = {"stage", "arm", "task", "run", "attempt", "outcome", "cause", "checks", "critical", "steps", "questions", "releases",
-          "repair", "loops", "graded_dir", "rounds", "copied_share", "calls", "utilization", "stub", "commit", "date"}
+          "repair", "loops", "graded_dir", "rounds", "ended", "copied_share", "calls", "utilization", "stub", "commit", "date"}
 
 
 @pytest.mark.parametrize("arm", [a for a in parts.ARMS if a not in ("B", "B+")])
@@ -141,6 +143,9 @@ def test_each_free_arm_runs_to_a_line(pilot, arm):
     assert line["outcome"] == "completed" and line["cause"] == "ok", line
     assert line["critical"] == {"passed": 2, "total": 2}
     assert line["rounds"][-1] == line["checks"]
+    assert line["ended"] == {"P": None, "S": None}.get(arm, "all-rounds")
+    assert line["steps"] == ({"done": 3, "total": 3} if arm == "D" else None)
+    assert all(set(c) == CALL_FIELDS and c["limit_usd"] > 0 for c in line["calls"])
     assert json.loads(Path(pilot.out, "lines", f"{arm}-T1-r1.json").read_text()) == line
     assert all(not c.skills.count("core-orchestrator") and len(c.skills) == 55 for c in pilot.stub.log)
     assert line["utilization"] == {"seven_day": 0.01, "five_hour": None}
@@ -152,7 +157,10 @@ def test_b_and_b_plus_share_the_process(pilot):
     plus = pilot.arm("B+")
     assert set(b) == set(plus) == FIELDS
     assert b["steps"]["total"] >= 1 and b["steps"]["done"] >= 1, b
-    assert b["repair"] is None and plus["loops"] == 1
+    assert b["repair"] is None and b["ended"] is None and plus["loops"] == 1 and plus["ended"] == "all-rounds"
+    assert set(b["steps"]["dependents"]) == {"offered", "accepted"}
+    assert all(set(c) == CALL_FIELDS for c in plus["calls"])
+    assert {c["limit_usd"] for c in b["calls"]} == {d.PICK_CAP_USD, d.NODE_CAP_USD}
     assert ids(plus)[: len(ids(b))] == ids(b)                               # the same process calls, not run again
     assert len(pilot.stub.log) == calls + 2                                  # only B+'s check and repair
     assert not Path(b["graded_dir"], "docs", "workbench", "runtime.json").exists()
@@ -172,6 +180,22 @@ def test_k_and_l_share_up_to_the_first_repair(pilot):
     assert pilot.stub.kinds().count("list") == 1 and pilot.stub.kinds().count("work") == 1
     assert k["loops"] == 1 and long["loops"] == 4 and len(long["rounds"]) == 5 and long["repair"] == "ran"
     assert "Go through these notes item by item:" in pilot.stub.log[2].prompt
+    assert (k["ended"], long["ended"]) == ("all-rounds", "all-rounds")
+
+
+def test_k_without_l_runs_one_check_and_one_repair(pilot):
+    line = pilot.arm("K")
+    assert pilot.stub.kinds() == ["list", "work", "check", "repair"]
+    assert (line["loops"], len(line["rounds"]), line["ended"]) == (1, 2, "all-rounds")
+
+
+def test_k_with_l_takes_nothing_from_the_end_of_l(pilot):
+    pilot.stub.reply = checks_reply("1. one thing", "NOTHING TO FIX")
+    jobs = drive.plan_jobs(pilot.out, 1, ["K", "L"], ["T1"], drive.parse_runs("1"))
+    assert jobs == [("T1", 1, ["K", "L"])]
+    k, long = drive.run_job("T1", 1, ["K", "L"], pilot.out, 1, True)
+    assert pilot.stub.kinds() == ["list", "work", "check", "repair", "check"]
+    assert (k["ended"], long["ended"]) == ("all-rounds", "empty")
 
 
 def test_reply_only_parts_keep_no_file(pilot):
@@ -202,25 +226,69 @@ def checks_reply(*replies):
 def test_an_empty_check_skips_the_repair_and_ends_the_chain(pilot):
     pilot.stub.reply = checks_reply("NOTHING TO FIX.\n")
     line = pilot.arm("L")
-    assert line["repair"] == "empty" and line["loops"] == 1 and len(line["rounds"]) == 1
+    assert line["repair"] == "empty" and line["ended"] == "empty" and line["loops"] == 1 and len(line["rounds"]) == 1
     assert "repair" not in pilot.stub.kinds()
 
 
-@pytest.mark.parametrize("replies, loops, rounds", [
-    (("1. one thing", "NOTHING TO FIX"), 2, 2),
-    (("1. one thing", "2)  One  Thing"), 2, 2),
-    (("1. a", "1. b", "1. c", "1. d", "1. e"), 4, 5),
+@pytest.mark.parametrize("replies, loops, rounds, ended", [
+    (("1. one thing", "NOTHING TO FIX"), 2, 2, "empty"),
+    (("1. one thing", "2)  One  Thing"), 2, 2, "same-list"),
+    (("1. a", "1. b", "1. c", "1. d", "1. e"), 4, 5, "all-rounds"),
 ])
-def test_l_stops_on_empty_on_the_same_list_and_at_four_repairs(pilot, replies, loops, rounds):
+def test_l_stops_on_empty_on_the_same_list_and_at_four_repairs(pilot, replies, loops, rounds, ended):
     pilot.stub.reply = checks_reply(*replies)
     line = pilot.arm("L")
-    assert (line["loops"], len(line["rounds"]), line["repair"]) == (loops, rounds, "ran")
+    assert (line["loops"], len(line["rounds"]), line["repair"], line["ended"]) == (loops, rounds, "ran", ended)
 
 
 def test_the_check_and_repair_share_two_usd(pilot):
-    pilot.monkeypatch.setitem(parts.GROUP_USD, parts.CHECK_GROUP, 0.0001)
-    line = pilot.arm("P+")
-    assert line["repair"] == "check-failed" and "check" not in pilot.stub.kinds() and line["checks"]["fee-code"]
+    pilot.monkeypatch.setattr(drive.Part, "cost_of", lambda self, dest, ceiling: 0.5 if self.group == "check" else 0.0)
+    line = pilot.arm("L")                                    # two rounds of 1 USD each, then nothing new starts
+    assert (line["ended"], line["repair"], line["loops"], len(line["rounds"])) == ("cap", "ran", 2, 3)
+    assert [c["limit_usd"] for c in line["calls"] if c["part"] in ("check", "repair")] == [2.0, 1.5, 1.0, 0.5]
+
+
+def test_a_check_that_fails_ends_the_chain(pilot):
+    pilot.stub.fail = lambda prompt, model: "timeout" if prompt.startswith(parts.CHECK[:50]) else None
+    line = pilot.arm("L")
+    assert (line["ended"], line["repair"], line["loops"]) == ("check-failed", "check-failed", 1)
+
+
+# ---- the dependents of the compile -------------------------------------------------------------------------------------
+
+def test_every_offered_dependent_that_compiles_is_accepted(pilot):
+    class CompileError(Exception):
+        pass
+
+    def compile_(room):
+        def fake(view, root, picks, accept, name):
+            if len(accept) > room:
+                raise CompileError("too-large")
+            return {"report": {"dependents": ["b", "a"]}, "accept": list(accept)}
+        return types.SimpleNamespace(compile=fake, CompileError=CompileError)
+
+    first = {"report": {"dependents": ["b", "a"]}}
+    for room, accepted in ((2, ["a", "b"]), (1, ["a"])):              # two offered, then only one fits
+        pilot.monkeypatch.setattr(drive, "C", compile_(room))
+        final, got = drive.accept_dependents({}, ["x"], "n", first)
+        assert got == {"offered": ["a", "b"], "accepted": accepted} and final["accept"] == accepted
+    assert drive.accept_dependents({}, ["x"], "n", {"report": {"dependents": []}})[1] == {"offered": [], "accepted": []}
+
+
+def test_b_with_a_refused_pick_has_empty_steps(pilot):
+    pilot.monkeypatch.setattr(arms, "pick_call", lambda prompt, dest, *a, **kw: pilot.stub.pick_call(prompt, dest) | {
+        "response": "no picks"})
+    line = pilot.arm("B+")
+    assert line["steps"] == {"done": 0, "total": 0, "after_code_outside_code": [], "dependents": {"offered": [], "accepted": []}}
+    assert (line["cause"], line["repair"], line["outcome"]) == ("pick-invalid", "not-completed", "incomplete")
+
+
+def test_the_review_folder_of_a_task_never_reaches_a_run(pilot):
+    (pilot.tasks / "T1" / "review" / "thin").mkdir(parents=True)
+    (pilot.tasks / "T1" / "review" / "thin" / "secret.md").write_text("x", encoding="utf-8")
+    line = pilot.arm("P")
+    assert not any("secret.md" in f for c in pilot.stub.log for f in c.files)
+    assert not list(Path(line["graded_dir"]).rglob("secret.md"))
 
 
 # ---- B's steps -------------------------------------------------------------------------------------------------------
@@ -228,6 +296,7 @@ def test_the_check_and_repair_share_two_usd(pilot):
 def process_with(pilot, states, waiting=()):
     process = drive.Process.__new__(drive.Process)
     process.project = "x"
+    process.dependents = {"offered": [], "accepted": []}
     keys = [f"k{i}" for i in range(len(states))]
     process.flow = {"tasks": [{"key": k, "depends_on": keys[i - 1:i] if i else []} for i, k in enumerate(keys)]}
     process.report = {"nodes": [{"key": k, "area": "engineering" if i == 0 else "product"} for i, k in enumerate(keys)]}
@@ -274,7 +343,8 @@ def test_a_bad_plan_is_asked_once_more_and_a_second_bad_one_ends_d(pilot):
     line = pilot.arm("D")
     assert pilot.stub.kinds() == ["plan", "plan"]
     assert "It was refused:" in pilot.stub.log[1].prompt
-    assert (line["outcome"], line["cause"], line["repair"], line["steps"]) == ("incomplete", "plan-invalid", "not-completed", None)
+    assert (line["outcome"], line["cause"], line["repair"], line["steps"]) == ("incomplete", "plan-invalid", "not-completed",
+                                                                              {"done": 0, "total": 0})
     assert parts.pieces_of("".join(f"## Piece {n}: t\n" for n in range(9)))[0] is None
 
 
@@ -482,6 +552,7 @@ def test_copied_share(pilot, tmp_path):
     added = drive.added_lines(str(base), str(done))
     assert parts.copied_share(added, ["Brief:\n" + "\n".join(lines)]) == 1.0
     assert parts.copied_share(added, ["something else"]) == 0.0
+    assert parts.copied_share(["short"], ["short"]) is None
 
 
 def test_the_command_refuses(monkeypatch, tmp_path, capsys):

@@ -195,3 +195,43 @@ def test_without_local_the_two_runs_happen_in_the_container_with_no_network(task
     check.main([str(task)])
     assert seen == [("hidden/run.py", "none")] * 2
     assert check.main([]) == 2
+
+
+# ---- the reviewer's folders ----------------------------------------------------------------------------------------------
+
+def overlay(task, name, pages):
+    for rel in pages:
+        path = task / "review" / name / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("other words\n", encoding="utf-8")
+
+
+def sealed(task, capsys):
+    code = check.main(["--local", "--sealed-ready", str(task)])
+    return code, capsys.readouterr().out
+
+
+def test_right_review_folders_pass(task, capsys):
+    overlay(task, "other-words", NAMES)
+    overlay(task, "thin", ["docs/help/page1.md"])            # the hidden checks look at page0
+    code, out = sealed(task, capsys)
+    assert code == 0, out
+    assert "ok    review/other-words passes" in out and "ok    review/thin fails" in out
+
+
+@pytest.mark.parametrize("words, thin, line", [
+    (["docs/help/page1.md"], ["docs/help/page1.md"], "FAIL  review/other-words passes every critical check"),
+    (NAMES, NAMES, "FAIL  review/thin fails at least one critical check"),
+])
+def test_a_wrong_review_folder_fails(task, capsys, words, thin, line):
+    overlay(task, "other-words", words)
+    overlay(task, "thin", thin)
+    code, out = sealed(task, capsys)
+    assert code == 1 and line in out, out
+
+
+def test_a_missing_review_folder_fails_only_when_sealed_ready(task, capsys):
+    overlay(task, "other-words", NAMES)
+    code, out = sealed(task, capsys)
+    assert code == 1 and "FAIL  review/thin/ is there" in out, out
+    assert check.main(["--local", str(task)]) == 0

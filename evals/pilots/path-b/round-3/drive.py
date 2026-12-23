@@ -194,7 +194,8 @@ def utilization_of(calls: list) -> dict:
     return out
 
 
-def call_record(call_id: str, part_name: str, model: str, run_dir: str, wrote: bool, reply: str, limits: str = None) -> dict:
+def call_record(call_id: str, part_name: str, model: str, run_dir: str, wrote: bool, reply: str, limit_usd: float,
+                limits: str = None) -> dict:
     """The entry of `calls` for one contained call, and the reading of its stream (also appended to <out>/limits.jsonl)."""
     requests, windows = read_stream(run_dir)
     usage = costs.usage_of(run_dir)
@@ -210,7 +211,7 @@ def call_record(call_id: str, part_name: str, model: str, run_dir: str, wrote: b
     if windows and limits:
         with open(limits, "a", encoding="utf-8") as f:
             f.write(json.dumps({"at": time.time(), "windows": windows}) + "\n")
-    return {"id": call_id, "part": part_name, "model": model, "wrote": wrote, "tokens": tokens, "requests": requests,
+    return {"id": call_id, "part": part_name, "model": model, "wrote": wrote, "limit_usd": round(limit_usd, 6), "tokens": tokens, "requests": requests,
             "reported_usd": (lab.reported_usage(run_dir) or {}).get("cost_usd"),
             "wall_ms": _count(timing.get("duration_ms")), "reply_words": len((reply or "").split()),
             "skills_loaded": sorted(x for x in timing.get("skills_loaded") or [] if isinstance(x, str)), "windows": windows}
@@ -336,7 +337,7 @@ class Part:
         self.folder = os.path.join(job.folder, "parts", *self.chain.split("/"))
         self.group = parts.GROUP_OF[self.name]
         self.before = state["spent"].get(self.group, 0.0)        # what earlier parts of the chain spent of this group
-        self.usd, self.calls = 0.0, []
+        self.usd, self.calls, self.limit = 0.0, [], 0.0
 
     # -- money
 
@@ -382,6 +383,7 @@ class Part:
         os.makedirs(self.folder, exist_ok=True)
         hand = [(os.path.join(files, *rel.split("/")), rel) for rel in d.ArmRun.files_to_hand(None, files, [])]
         self.spend(0.0, reserved=left)
+        self.limit = left
         try:
             with lab.session():
                 r = arms.run_turn(self.job.skills, prompt, hand, dest, model=self.model, max_cost=left,
@@ -407,7 +409,7 @@ class Part:
 
     def note(self, label: str, r: dict, wrote: bool) -> None:
         self.calls.append(call_record(f"{self.job.id}/{self.chain}/{label}", self.name, self.model, r["run_dir"], wrote,
-                                      r.get("response"), self.job.limits))
+                                      r.get("response"), self.limit, self.job.limits))
 
     # -- the parts
 
@@ -522,7 +524,7 @@ class Part:
             cause = cause or out["cause"]
         total = len(found or [])
         record.update(dir=current, questions=questions, cause=cause, work_ok=bool(total) and 2 * done >= total,
-                      steps={"done": done, "total": total} if found else None)
+                      steps={"done": done, "total": total})
 
     def check(self, record: dict, request: str) -> None:
         state = self.state
@@ -537,6 +539,33 @@ class Part:
         else:
             record.update(result="problems", problems=reply)
         record["reply"] = reply
+
+
+def no_steps(first: str) -> dict:
+    """The steps of B (first part "process") or D ("plan") when nothing was compiled or planned: never null."""
+    if first == "plan":
+        return {"done": 0, "total": 0}
+    return {"done": 0, "total": 0, "after_code_outside_code": [], "dependents": {"offered": [], "accepted": []}}
+
+
+def accept_dependents(view: dict, picks: list, name: str, final: dict) -> tuple:
+    """(the compile's result, {"offered", "accepted"}): every dependent offered is accepted, since it only brings an existing
+    document in line with the change. When all of them do not compile together, they are added one by one in sorted order and
+    each that still compiles is kept: a dependent never fails the run."""
+    offered = sorted(final["report"]["dependents"])
+    if not offered:
+        return final, {"offered": [], "accepted": []}
+    try:
+        return C.compile(view, ROOT, picks, offered, name), {"offered": offered, "accepted": offered}
+    except C.CompileError:
+        accepted = []
+        for skill in offered:
+            try:
+                final = C.compile(view, ROOT, picks, accepted + [skill], name)
+            except C.CompileError:
+                continue
+            accepted.append(skill)
+        return final, {"offered": offered, "accepted": accepted}
 
 
 # ---- the process of arm B -----------------------------------------------------------------------------------------------
@@ -555,6 +584,7 @@ class Process(d.ArmRun):
         self.tally = d.Tally()
         self.questions_count, self.releases, self.calls_made = 0, 0, 0
         self.cause, self.report, self.flow, self.tasks_done = None, None, None, None
+        self.dependents = {"offered": [], "accepted": []}
 
     def setup(self) -> None:
         os.makedirs(self.base, exist_ok=True)
@@ -571,10 +601,10 @@ class Process(d.ArmRun):
         write_json(os.path.join(self.project, "docs", "workbench", "runtime.json"), config)
         ops.accept_config(self.project, ops.project_config.load(self.project)["sha256"])
 
-    def step_call(self, run_dir: str, response: str, ok_cause=None) -> None:
+    def step_call(self, run_dir: str, response: str, limit_usd: float) -> None:
         self.calls_made += 1
         call = call_record(f"{self.part.job.id}/{self.part.chain}/step-{self.calls_made}", "process", CHEAP, run_dir,
-                           None, response, self.part.job.limits)     # wrote: not known for a step of the runtime
+                           None, response, limit_usd, self.part.job.limits)     # wrote: not known for a step of the runtime
         self.part.calls.append(call)
 
     def count_spend(self, run_dir: str, ceiling: float) -> None:
@@ -597,7 +627,7 @@ class Process(d.ArmRun):
         def ask(prompt: str, label: str) -> str:
             with lab.session():
                 got = arms.pick_call(prompt, os.path.join(self.base, label))
-            self.step_call(got["run_dir"], got.get("response"))
+            self.step_call(got["run_dir"], got.get("response"), d.PICK_CAP_USD)
             self.count_spend(got["run_dir"], d.PICK_CAP_USD)
             if got["failure_kind"]:
                 raise Infra("infra-adapter")
@@ -609,7 +639,9 @@ class Process(d.ArmRun):
             except C.PickError as e:
                 return ("pick", e.code, e.args[0]), None
             try:
-                return None, C.compile(view, ROOT, picks, (), name)          # no dependent is accepted
+                final = C.compile(view, ROOT, picks, (), name)
+                final, self.dependents = accept_dependents(view, picks, name, final)
+                return None, final
             except C.CompileError as e:
                 return ("compile", e.code, e.args[0]), None
 
@@ -620,6 +652,8 @@ class Process(d.ArmRun):
             refusal, final = attempt(reply)
             if refusal:
                 raise d.Done("incomplete", "pick-invalid" if refusal[0] == "pick" else "compile-refused")
+        if self.dependents["offered"]:
+            self.releases += 1               # the person said yes to them: a release, no question
         return final
 
     def write_flow(self, final: dict) -> None:
@@ -649,7 +683,7 @@ class Process(d.ArmRun):
                 made = r["status"] != "failed" or os.path.exists(r["run_dir"])
                 if made:
                     text = arms.EV.read_text(os.path.join(r["run_dir"], "outputs", "response.md"), lab.RESPONSE_LIMIT)
-                    self.step_call(r["run_dir"], text)
+                    self.step_call(r["run_dir"], text, d.NODE_CAP_USD)
                     self.count_spend(r["run_dir"], d.NODE_CAP_USD)
                 if r["status"] == "failed":
                     if failure.get("kind") is None:
@@ -727,7 +761,7 @@ class Process(d.ArmRun):
                     todo += parents[k]
             return seen
 
-        return {"done": done, "total": len(self.flow["tasks"]),
+        return {"done": done, "total": len(self.flow["tasks"]), "dependents": self.dependents,
                 "after_code_outside_code": [n["key"] for n in nodes if n["key"] not in code and ancestors(n["key"]) & code]}
 
     def graded(self) -> str:
@@ -748,7 +782,7 @@ class Process(d.ArmRun):
 
     def play(self, record: dict) -> None:
         state = self.part.state
-        steps, files = None, state["base"]
+        steps, files = no_steps("process"), state["base"]
         self.part.spend(0.0, reserved=self.part.left())      # a child that dies is charged all that was left
         self.setup()
         try:
@@ -766,6 +800,8 @@ class Process(d.ArmRun):
             files = self.graded()
         except d.Done as done:
             self.cause = done.cause          # no valid pick or a refused compile, or the cap at the pick: nothing was built
+            if self.flow:
+                steps = self.steps()
         except lab.LabError as error:
             self.part.spend(0.0)
             raise lab_infra(error) from None
@@ -774,7 +810,7 @@ class Process(d.ArmRun):
             raise
         self.part.spend(0.0)
         record.update(dir=files, steps=steps, cause=self.cause, questions=self.questions_count, releases=self.releases,
-                      work_ok=bool(steps) and 2 * steps["done"] >= steps["total"])
+                      work_ok=steps["total"] > 0 and 2 * steps["done"] >= steps["total"])
 
 
 # ---- one job: the arms of one task, one repetition and one first part -----------------------------------------------------
@@ -782,7 +818,7 @@ class Process(d.ArmRun):
 def start_state(job) -> dict:
     base = make_base(job.task, job.folder)
     return {"base": base, "dir": base, "notes": None, "pieces": None, "problems": None, "work_ok": False, "strong": [],
-            "spent": {}, "calls": [], "rounds": [], "loops": 0, "checks_seen": 0, "repairs": 0, "repair": None, "stop": False,
+            "spent": {}, "calls": [], "rounds": [], "loops": 0, "checks_seen": 0, "repairs": 0, "repair": None, "stop": False, "ended": None,
             "steps": None, "questions": 0, "releases": 0, "cause": None, "attempt": 1}
 
 
@@ -816,6 +852,7 @@ def apply(state: dict, record: dict) -> dict:
             state["problems"] = record["problems"]
         else:
             state["stop"] = True
+            state["ended"] = {"empty": "empty", "same": "same-list", "failed": "check-failed"}[record["result"]]
             if state["repair"] is None:
                 state["repair"] = "check-failed" if record["result"] == "failed" else "empty"
     if name == "repair":
@@ -868,10 +905,15 @@ class Job:
                     if not state["work_ok"]:
                         state["repair"] = "not-completed"
                         break
-                if name == "repair" and Part(self, chain + [spec], state).left() < parts.MIN_CALL_USD:
-                    break
+                    part = Part(self, chain + [spec], state)
+                    if not os.path.isfile(os.path.join(part.folder, "done.json")) and part.left() < parts.MIN_CALL_USD:
+                        state["ended"] = "cap"       # the 2 USD the rounds share are used up: nothing new starts
+                        break
                 chain.append(spec)
                 state = apply(state, self.part(chain, state))
+            else:
+                if any(s.startswith("check:") for s in chain):
+                    state["ended"] = "all-rounds"
             line = self.line(arm, state, None)
         except Infra as e:
             line = self.line(arm, state, e.cause)
@@ -895,7 +937,8 @@ class Job:
                                              for s in chain)
         return {"stage": self.stage, "arm": arm, "task": self.task["id"], "run": self.run, "attempt": state["attempt"],
                 "outcome": outcome, "cause": cause, "checks": final, "critical": {"passed": passed, "total": len(critical)},
-                "steps": state["steps"], "questions": state["questions"], "releases": state["releases"],
+                "steps": state["steps"] if state["steps"] is not None or chain[0].split(":")[0] not in ("process", "plan")
+                else no_steps(chain[0].split(":")[0]), "ended": state["ended"], "questions": state["questions"], "releases": state["releases"],
                 "repair": state["repair"] if has_check else None, "loops": state["loops"],
                 "graded_dir": state["dir"], "rounds": state["rounds"],
                 "copied_share": parts.copied_share(added_lines(state["base"], state["dir"]), state["strong"]) if strong else None,

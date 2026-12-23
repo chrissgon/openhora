@@ -206,10 +206,10 @@ def person_answer(reply: str, asked_lines, last: bool = False) -> tuple:
 
 # ---- copied_share ------------------------------------------------------------------------------------------------------
 
-def copied_share(added: list, replies: list) -> float:
+def copied_share(added: list, replies: list):
     """Of the lines the final result added, at least 40 characters long (stripped), the share that stands word for word in a
-    reply of the strong model. 0.0 when there is no such line."""
+    reply of the strong model. None when there is no such line: nothing to compare."""
     long = [x.strip() for x in added if len(x.strip()) >= 40]
     if not long:
-        return 0.0
+        return None
     return round(sum(1 for x in long if any(x in r for r in replies)) / len(long), 4)
