@@ -1,0 +1,103 @@
+#!/usr/bin/env python3
+# /// script
+# requires-python = ">=3.9"
+# dependencies = []
+# ///
+"""Why a post or a pull request was refused before its card, kept with its phrase and said in the person's language (package REFUSAL-NOTE).
+
+The reason is stored as a finished English sentence, as it always was, and beside it as `said`: [the key of its phrase, {field: value}]. For a post, both
+are in the failure record of the step task (`step_state.failure`), and the task's note holds the English; for a pull request, in the payload of the review
+that is opened instead of its card (`payload.effect`), and the review's body begins with the English. No hash covers `said`: it exists only where there is no effect.
+
+  valid(said)                  whether it can be said: a key of KEYS, exactly the fields of its phrase, each a short text of one line with nothing hidden in it
+  note(row, cfg, tag)          the note of a task row as a person reads it: its phrase, or the note as it is stored
+  task(row, cfg, tag)          the row with that note (the same row when it has none to say)
+  opening(why, said)           how the body of a refused pull request's review begins, in English: what is stored
+  decision(item, cfg, tag)     a pending decision with that beginning said in the language, or the decision as it is
+
+A stored text is replaced only when it is exactly what its own record makes, so three things are shown as they are: a note or a review stored before this
+package (no `said`), a note written later over an older record (a stopped task), and a record that is not in its form. A value is put in the phrase as text and is
+never read as a template. `tag` is the language of the person, which runtime/ops_grants.py reads; None is the open scope's or the project's.
+
+It reads and writes no file and prints no value. Standard library only, plus the phrase table, the table of runtime/hidden_text.py and the step engine's note_text. Runs on Python 3.9: python3 runtime/refusal_note.py --help
+"""
+from __future__ import annotations
+
+import os
+import string
+import sys
+import unicodedata
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import hidden_text  # noqa: E402  (the same folder)
+import phrases  # noqa: E402
+import steps  # noqa: E402  (note_text: the note a failure record makes)
+
+POST = ("HIDDEN_CHARACTERS", "HIDDEN_CHARACTERS_NEAR", "REFUSED_POST_NOT_ACCEPTED", "REFUSED_POST_SECRET", "REFUSED_POST_BLOCKED", "REFUSED_POST_PUBLISHED", "REFUSED_POST_IMAGE_CHANGED", "REFUSED_POST_MISSING", "REFUSED_POST_IMAGE_MISSING")
+NO_KIND = "REFUSED_GATE_NO_KIND"      # the task's gate is not one of a pull request: the review says nothing of one
+PULL_REQUEST = (NO_KIND, "REFUSED_PR_HIDDEN", "REFUSED_PR_HIDDEN_NEAR", "REFUSED_PR_TEXT_MISSING", "REFUSED_PR_TEXT_FORM", "REFUSED_PR_NOT_SET_UP", "REFUSED_PR_BRANCHES", "REFUSED_PR_CHANGES_BLOCKED",
+                         "REFUSED_PR_CHANGES_UNREAD", "REFUSED_PR_NO_CHANGES")
+KEYS = frozenset(POST + PULL_REQUEST)
+VALUE_MAX = 60      # characters of one value
+OPENED, NOT_OPENED = "Nothing was opened: ", "The pull request was not opened: "
+
+
+def _fields(key: str) -> set:
+    return {name for _text, name, _spec, _conversion in string.Formatter().parse(phrases.en(key)) if name}
+
+
+def _plain(value) -> bool:
+    return isinstance(value, str) and 0 < len(value) <= VALUE_MAX and not any(unicodedata.category(c)[0] == "C" or unicodedata.category(c) in ("Zl", "Zp") for c in value) and not hidden_text.refused(value)
+
+
+def valid(said, keys=KEYS) -> bool:
+    if not isinstance(said, (list, tuple)) or len(said) != 2:
+        return False
+    key, fields = said
+    return isinstance(key, str) and key in keys and isinstance(fields, dict) and set(fields) == _fields(key) and all(_plain(v) for v in fields.values())
+
+
+def _text(said, cfg, tag) -> str:
+    with phrases.scope(tag or phrases.current_scope()):
+        return phrases.text(said[0], cfg, **said[1])
+
+
+def note(row: dict, cfg=None, tag=None):
+    stored = row.get("note")
+    state = row.get("step_state")
+    record = state.get("failure") if isinstance(state, dict) else None
+    if not isinstance(stored, str) or row.get("state") != "failed" or not isinstance(record, dict) or not valid(record.get("said"), POST):
+        return stored
+    if any(not isinstance(record.get(name), str) for name in ("step", "code", "field", "next")) or stored != steps.note_text(record):
+        return stored
+    return _text(record["said"], cfg, tag)
+
+
+def task(row: dict, cfg=None, tag=None) -> dict:
+    said = note(row, cfg, tag)
+    return row if said == row.get("note") else {**row, "note": said}
+
+
+def opening(why: str, said) -> str:
+    return (OPENED if said and said[0] == NO_KIND else NOT_OPENED) + why.rstrip(".") + "."
+
+
+def decision(item: dict, cfg=None, tag=None) -> dict:
+    payload = item.get("payload")
+    record = payload.get("effect") if isinstance(payload, dict) else None
+    body = item.get("body")
+    if item.get("kind") != "review" or not isinstance(body, str) or not isinstance(record, dict) or record.get("opened") is not False \
+            or not isinstance(record.get("why"), str) or not valid(record.get("said"), PULL_REQUEST):
+        return item
+    stored = opening(record["why"], record["said"])
+    if not body.startswith(stored + "\n\n"):
+        return item
+    said = _text(record["said"], cfg, tag)
+    if record["said"][0] != NO_KIND:
+        said = _text(("REFUSED_PR_NOT_OPENED", {}), cfg, tag) + " " + said
+    return {**item, "body": said + body[len(stored):]}
+
+
+if __name__ == "__main__":
+    print(__doc__.strip(), file=sys.stdout if sys.argv[1:] in (["--help"], ["-h"]) else sys.stderr)
+    sys.exit(0 if sys.argv[1:] in (["--help"], ["-h"]) else 2)

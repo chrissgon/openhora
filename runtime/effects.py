@@ -184,11 +184,12 @@ NOT_A_REGULAR_FILE = "the payload file is not a regular file"
 class EffectError(Exception):
     """kind is "deviation" (something moved since the gate), "provider" (the code provider failed), "not-configured"
     or "usage"; and, for a write-back (runtime/effect_write.py), "stale" (the target was edited since it was read) and
-    "unknown" (the write call failed, so whether the target holds the content is not known)."""
+    "unknown" (the write call failed, so whether the target holds the content is not known). `said` is the reason as a
+    phrase, (key, fields), when it has one (runtime/refusal_note.py)."""
 
-    def __init__(self, kind: str, reason: str):
+    def __init__(self, kind: str, reason: str, said=None):
         super().__init__(reason)
-        self.kind, self.reason = kind, reason
+        self.kind, self.reason, self.said = kind, reason, said
 
 
 def module_for(kind):

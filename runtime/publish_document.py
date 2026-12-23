@@ -80,8 +80,8 @@ def sha(data) -> str:
     return hashlib.sha256(data.encode("utf-8") if isinstance(data, str) else data).hexdigest()
 
 
-def _usage(reason: str):
-    return effects.EffectError("usage", reason)
+def _usage(reason: str, said=None):
+    return effects.EffectError("usage", reason, said)
 
 
 def content_key(content) -> str:
@@ -197,10 +197,11 @@ def document(*, task_id: int, provider: str, platform: str, content: str, slot: 
            "text": text, "text_sha256": sha(text) if isinstance(text, str) else "", "comment": comment,
            "comment_sha256": sha(comment) if isinstance(comment, str) else None, "image": image, "checks": checks,
            "token_expires_at": token_expires_at, "person_urn": person_urn, "ledger": ledger, "dry_run": dry_run, "idempotency_key": content_key(content)}
-    check(doc)
-    unseen = hidden_text.sentence([doc["text"], doc["comment"], doc["checks"]])
+    texts = [value for value in (text, comment, checks) if isinstance(value, str)]
+    unseen = hidden_text.refusal(texts)      # before `check`, which refuses a control character too and does not say where to look
     if unseen:
-        raise _usage(unseen)
+        raise _usage(hidden_text.sentence(texts), unseen)
+    check(doc)
     return doc
 
 
@@ -258,7 +259,7 @@ def check(doc) -> dict:
         raise _usage("dry_run is the provider's dry run without the ledger and what it holds now")
     why = workcopy.scan((doc["text"] + "\n" + comment).encode("utf-8"))
     if why:
-        raise _usage(f"the post or its first comment {why}: it is not published anywhere")
+        raise _usage(f"the post or its first comment {why}: it is not published anywhere", ("REFUSED_POST_SECRET", {}))
     return doc
 
 
