@@ -2,7 +2,7 @@
 table and its decision rule cannot drift from the files and the code they name. Offline; no model, no git.
 
 The six files with a sha256 line are frozen, so they are compared with the working tree. The tree and manifest lines are a
-record of what the runs used at the base commit, not a freeze: only their form is checked, so that a later change of flows/,
+record of what the runs use, not a freeze: only their form is checked, so that a later change of flows/,
 runtime/ or a manifest does not fail this test for no fault."""
 from __future__ import annotations
 

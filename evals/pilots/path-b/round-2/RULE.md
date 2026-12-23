@@ -33,20 +33,22 @@ Each `round-2/tasks/<T>/expected.json` is the output of this compile, printed by
 
 A resume requires these six files, `RULE.md` and every task file unchanged.
 
+Found before any real run, two skills whose runtime manifest held only `skill` and `reply_phrases`; the runtime builds no plan with a partial manifest. The stub validation of round 2 found the first: it ended with exit 5 on `product-roadmap`, a skill of H2's expected compile, and by the maintainer's decision of 2026-12-22 its manifest was completed before any real run. The second, `eng-security-review`, was found not by the stub but by reading which targets arm B can reach: a `new:` pick of its report reaches it in all 9 tasks; the supervisor had its manifest completed too. Two partial manifests stay, `core-agents-md` and `ops-branch-sync`, because no pick on the 9 fixtures reaches them. No frozen file and no task file changed. Of the two arms only B starts a node through a manifest (`ops.route` and the runtime's runs); arm P stages the skills without their `evals/` folder and reads no manifest to run them. The compile reads only whether the file exists, so no expected compile changed.
+
 Round 1 ran on two driver commits, `406e6e78` and `eed76ae2`, and was checked identical across them for the compile, the fixes, the rule and the tasks, not for the driver. Round 2 closes that gap.
 
 ### What else the runs use: recorded, not frozen
 
-The lines below record, at the base commit `d1b339df7933e27b152578d75d1f5ddbf99f7c07`, part of what the runs read besides the six files.
+The lines below record part of what the runs read besides the six files: the two trees at the base commit `d1b339df7933e27b152578d75d1f5ddbf99f7c07`, and the two manifest hashes at the run's commit, which holds the manifests completed after that base (below).
 
 - Recorded tree of `flows/`: git tree `ac83713cf7b1cdb345a1d0d7682ffe7155e9329a`
 - Recorded tree of `runtime/`: git tree `a14513b40bd1cfb9532d18264fd2227ed638dd47`
-- Recorded manifests of the skills of the expected compiles: 23 files, combined hash `b5b83a35c4db2572295f609824f09bb32160dc4ba41393ead3014c8ceedc2123`
-- Recorded manifests of every skill: 46 files, combined hash `f6cf0199e4639a20387ebb4b4dd9fb468ba32e9624b3347778e17bcd8d28eb42`
+- Recorded manifests of the skills of the expected compiles: 23 files, combined hash `89a5fb9d02b3b2a854c57647c5efc7e0bad08c41593e9176cee66be6c8a8cb9a`
+- Recorded manifests of every skill: 46 files, combined hash `00ff1b14763f71ad02a237bad209bfa8cbb4470ad16674402d90933a2f31669d`
 
 Which manifests a run uses, read from the code: arm P stages `report.skills` of the task's `expected.json` (or `p_skills` of `key.json` for a refused one; no task of this round is refused), and arm B runs the skills of whatever its own pick compiles to. The compile also reads, for every skill, whether it has a runtime manifest. So B can reach a skill outside the expected compiles, and the last line covers all of them.
 
-The commands that recompute the four values, from the root of a checkout of `d1b339df7933e27b152578d75d1f5ddbf99f7c07` (the last two read the working tree):
+The commands that recompute the four values, from the root of a clean checkout of the run's commit (the first names the base commit; the last two read the working tree):
 
 ```
 git rev-parse d1b339df7933e27b152578d75d1f5ddbf99f7c07:flows d1b339df7933e27b152578d75d1f5ddbf99f7c07:runtime
@@ -65,8 +67,8 @@ What each kind of line means:
 
 This is an instruction to the operator, not a check of the driver: a resume from another commit passes when the frozen files and task files match.
 
-- The run's commit differs from `d1b339df7933e27b152578d75d1f5ddbf99f7c07` only by `evals/pilots/path-b/round-2/RULE.md` and `evals/tests/test_pilot_b_r2_rule.py`.
-- Before the run and before each resume, this prints those two paths and nothing else: `git diff --name-only d1b339df7933e27b152578d75d1f5ddbf99f7c07 HEAD`
+- The run's commit differs from `d1b339df7933e27b152578d75d1f5ddbf99f7c07` only by six files: `evals/pilots/path-b/round-2/RULE.md`, `evals/tests/test_pilot_b_r2_rule.py`, `skills/product-roadmap/evals/runtime-manifest.json`, `skills/eng-security-review/evals/runtime-manifest.json`, `runtime/tests/test_runtime_manifest.py` and `runtime/tests/test_gate_kind_by_requirement.py`. So the `runtime/` tree of the run's commit differs from the recorded one by those two tests alone.
+- Before the run and before each resume, this prints those six paths and nothing else: `git diff --name-only d1b339df7933e27b152578d75d1f5ddbf99f7c07 HEAD`
 - After the run, every `commit` in `runs.jsonl` is that one commit.
 - `drive.json` and each line record the commit, which fixes `skills/`, `adapters/`, `evals/`, `flows/` and `runtime/`.
 - Outside the commit: the hosted models behind their ids, the machine (Docker, CPU platform, Python), git-ignored files, and `WB_EVAL_EXTRA_CA` / `WB_EVAL_IMAGE_PLATFORM`.
@@ -78,7 +80,7 @@ As round 1, with what round 2 adds.
 - **B, the compiled process.** Haiku picks targets from the compile's closed list; `round-2/compile.py` turns them into a project flow file, offering dependents that the answer key accepts or declines; the runtime's named-flow path runs it, and the scripted person answers from the key. After a refused pick or compile, B makes one repair pick.
 - **P, the same skills with the model choosing.** Exactly the skills of B's expected compile are staged together. Haiku decides which to use, in what order and what to skip, over at most 8 turns; the scripted person answers from the same key. For a task whose expected compile is refused, P gets `p_skills` of its `key.json`.
 - **An `unclassified` reply that asks** is answered when the key can, in both arms (D4). Section 7 says what happens when it cannot.
-- **An offer is an asked line** (the maintainer's G5, D10): a line with no "?" that offers more work, wherever it is in the reply. It is read in P, and in B on a question, draft or unclassified ending; never on a `done` ending. T1's key holds one entry that answers P's offers.
+- **An offer is an asked line** (the maintainer's G5, D10): a line with no "?" that offers more work, wherever it is in the reply. It is read in P, and in B on a question, draft or unclassified ending; never on a `done` ending. T1's key holds one entry that answers P's offers. So a B node that writes nothing and only offers, when its document already exists, ends `done`: the offer is not answered and the run is graded with the document unchanged (incomplete when that deliverable is `must_change`), while P's same reply is `unclassified` and is answered.
 - **R, today's runtime:** not run in round 2; `drive.py` refuses it.
 
 ## 5. Tasks
@@ -191,6 +193,22 @@ find "$OUT/runs" -mindepth 1 -maxdepth 1 -type d | sort | while IFS= read -r d; 
 4. Resume. A moved attempt runs again under the same attempt number, with only its earlier attempts' spend.
 
 The published report lists each moved folder (`ls "$OUT-interrupted"/*`) with its arm, task, run and attempt, and says that its spend is unknown and is in neither `cb` nor `cp`.
+
+### The one known crash of arm B
+
+One crash of arm B is known and is not fixed, because `drive.py` is frozen: when no node left a change, the pull-request node is refused and the child ends with no line (exit 5). When that refused node's 1.00 USD charge takes the arm run past 4.00 USD, there is no crash: the run is counted `incomplete/capped`, a failure of B in both statements of the decision.
+
+It is this crash only when both hold:
+
+- `error.txt` of the run's folder says `ValueError: a failure of kind 'internal' is not one the pilot knows`;
+- the `ops-pull-request` row of `task_runs` in the run's `store/tasks.sqlite` says `there is no change to open a pull request for`.
+
+Any other exit 5 stops the round and goes to the maintainer.
+
+- The run is resumed. Its `spent.json` is not edited, and it charges the next attempt 1.00 USD that was not spent.
+- `--max-infra` is not raised for this crash: a run that crashes this way on its last attempt leaves the round with no answer and nothing built.
+- `report.py` does not see a crashed attempt. So the operator lists each one by hand, with its task, run, attempt and token cost, recomputed with `runtime/costs.py` and not taken from `spent.json`.
+- The decision is stated twice: as `report.py` computes it, and with each such run counted as incomplete, at the token cost of its first crashed attempt, in place of its new attempt. If the two answers (`b-ahead`, `stop-b`, `report`) differ, the result is a report to the maintainer, with nothing built.
 
 ## 8. Decision rule
 
