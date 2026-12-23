@@ -198,6 +198,9 @@ CORE = ("skills/", "shared/", "providers/", "contracts/", "agents/", "templates/
 NOT_RUNTIME = CORE + ("scripts/", "evals/", "adapters/")
 NOT_RUNTIME_OR_LAB = CORE + ("scripts/", "adapters/")
 
+# the router pilot's own files (evals/pilots/router/): named one by one, so that no fixture under it is matched
+ROUTER_PILOT_FILES = tuple(f"evals/pilots/router/{n}.py" for n in ("simple", "drive", "decide", "report"))
+
 # What a runtime module may reach outside runtime/: the resolver of providers, the store (a provider the runtime
 # owns), the secret resolver (rule R13: a credential is read through it), the scripts the runtime shares with the
 # first runtime.
@@ -221,6 +224,9 @@ ALLOWED = (
     ("templates/**", ("templates/",)),
     ("packs/**", ("packs/",)),
     # layer 4, the lab: never the runtime
+    # the router pilot (evals/pilots/router/, outside the measurement fingerprint): a harness of the runtime that
+    # drives it in its own process; nothing of runtime/ imports the pilot, so no cycle is made
+    *((f, NOT_RUNTIME + ("runtime/",)) for f in ROUTER_PILOT_FILES),
     ("evals/**", NOT_RUNTIME),
     # layer 5, adapters: never the runtime, never the lab
     ("adapters/**", NOT_RUNTIME_OR_LAB),
@@ -399,7 +405,7 @@ def test_the_rules_the_diagram_states_hold_for_the_code_as_it_is():
             assert not target.startswith(("evals/", "runtime/", "adapters/", "scripts/")), (file, target)
         if file.startswith("skills/"):
             assert not target.startswith(("evals/", "runtime/", "adapters/", "scripts/")), (file, target)
-        if file.startswith("evals/") or file.startswith("adapters/"):
+        if (file.startswith("evals/") and file not in ROUTER_PILOT_FILES) or file.startswith("adapters/"):
             assert not target.startswith("runtime/"), (file, target)
         if file.startswith("runtime/") and target.startswith("evals/"):
             assert file == "runtime/lab.py", (file, target)
@@ -543,3 +549,10 @@ if __name__ == "__main__":
             state = ("allowed" if allowed(source, target) else "tolerated" if (source, target) in TOLERATED
                      else "not a dependency" if (source, target) in NOT_A_DEPENDENCY else "REFUSED")
             print(f"{source} -> {target}  [{state}]")
+
+
+def test_the_router_pilot_row_names_four_files_only():
+    for name in ("simple", "drive", "decide", "report"):
+        assert allowed(f"evals/pilots/router/{name}.py", "runtime/lab.py")
+    assert not allowed("evals/pilots/router/other.py", "runtime/lab.py")
+    assert _row("evals/pilots/router/fixtures/dev-pt/app.py") == NOT_RUNTIME
