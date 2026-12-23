@@ -27,7 +27,6 @@ Work on the workbench itself that is not writing a skill: tooling, checks, rules
 - T22: Move the dated fixtures forward before 2027-10-02 (#864, `backlog: tooling`)
 - T48: The runtime workarounds marked `T23:` (formerly workarounds 4 to 8 of T23) (#866, `backlog: tooling`)
 - T31: The installers carry what a skill needs of `providers/` and print the workbench root (#870, `backlog: tooling`)
-- T41: A step kind reaches the script provider through a `ctx.services` seam (#873, `backlog: tooling`)
 - T42: Channel restrictions that stay fixed after POL-1 (phase 2) (#874, `backlog: tooling`)
 - T43: What policies per person leave out (POL-2) (#875, `backlog: tooling`)
 - T46: Versioned, immutable measured pairs: adding a model or updating the image never changes a pair already meas... (#877, `backlog: tooling`)
@@ -61,7 +60,6 @@ Work on the workbench itself that is not writing a skill: tooling, checks, rules
 - AC10: The office: a spike of the Habblaud fork, then its wiring (#999, `backlog: runtime`)
 - AC11: Questions between agents by level, with delegations (#1000, `backlog: runtime`)
 - AC12: Peer review and the autonomous work mode (#1001, `backlog: runtime`)
-- R24: A flow's skill task carries a cost limit and a time limit (#1046, `backlog: runtime`)
 - CODE-RULES-AUDIT: List the code forms that still read a person's free wording, and keep or move each one (#1071, `backlog: runtime`)
 
 ## Website
@@ -85,7 +83,6 @@ Work on the workbench itself that is not writing a skill: tooling, checks, rules
 
 ## Project language
 
-- L1: The language in field evidence (#898, `backlog: language`)
 - L2: A routine's language (#899, `backlog: language`)
 - L3: Translated headings per skill (#900, `backlog: language`)
 - L4: The language on a request's line (#901, `backlog: language`)
@@ -182,7 +179,6 @@ Work on the workbench itself that is not writing a skill: tooling, checks, rules
 - PHONE-NET: A phone's net finds shell lines by their shape (#966, `backlog: account writes`)
 - LIVE1-REGRESSIONS: Regressions the review of #488 listed (#967, `backlog: account writes`)
 - IX-1B: Interpreter Round 1b (#968, `backlog: account writes`)
-- GOLDEN-APPEND-ONLY-CHECK: A code check that the merged rows of the entry golden files are append-only (#969, `backlog: account writes`)
 - P5B-SERIES: A series of the calendar is not cancelled as a series (#970, `backlog: account writes`)
 - P5B-AGENDA-SERVICE: `agenda` has no `service` slot (#971, `backlog: account writes`)
 - P5B-TWO-WORD-TO: A two-word recipient name in the word slot `to` (#973, `backlog: account writes`)
