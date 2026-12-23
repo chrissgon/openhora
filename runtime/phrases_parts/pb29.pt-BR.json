@@ -16,7 +16,7 @@
   "HANDOVER_WHY_OTHER_IMAGE": "o post cita outra imagem que não a anexada",
   "HANDOVER_WHY_APP": "este aplicativo não conseguiu recebê-la",
   "HANDOVER_NO_TEXT": "Não foi possível ler o texto do post em {content}: pegue-o do projeto.",
-  "HANDOVER_IMAGE": "A imagem do post acima, como arquivo ({size}, sha256 {sha12}...).",
+  "HANDOVER_IMAGE": "A imagem do post acima, como arquivo ({size}, código de conferência {sha12}...).",
   "HANDOVER_PIECE_FAILED": "Uma parte deste post não pôde ser enviada aqui: pegue o post nos arquivos do projeto.",
   "HANDOVER_REMIND": "Ainda sem endereço para o post de {day} {time} {zone} em {place}. Se ele foi publicado, responda à entrega dele com o endereço do post.",
   "HANDOVER_RECORDED": "Registrado: {address}. O horário dele no calendário agora é manual.",

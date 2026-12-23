@@ -7,7 +7,7 @@
     "VID_STOCK_NOT_APPROVED": "Aprove o conjunto de mídia, ou limpe as escolhas, antes de continuar.",
     "VID_STOCK_CREDIT": "Crédito para colocar na legenda",
     "VID_STOCK_CLIP_NOT_DRAWN": "Este motor ainda não desenha vídeos. Escolha uma imagem para este espaço.",
-    "CARD_VIDEO_ASSET": "Imagem: {slot}, {source}, {licence}, sha256 {sha}",
+    "CARD_VIDEO_ASSET": "Imagem: {slot}, {source}, {licence}, código de conferência {sha}",
     "CARD_VIDEO_WEB": "Encontrado na internet, licença não verificada: {host}",
     "VID_STOCK_PROVIDED": "Mídia fornecida por {source} ({link})",
     "CARD_VIDEO_CREDITS_COUNT": "{count} imagens precisam de crédito; o texto do crédito está na página da plataforma, mas ainda não na aberta no celular (código de conferência {sha})",

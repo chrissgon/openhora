@@ -281,7 +281,7 @@ def test_the_same_reference_twice_is_one_file_and_the_second_answers_with_its_id
 
 
 def test_a_declared_type_that_the_bytes_contradict_is_refused_and_still_counts_for_the_day(case):
-    with pytest.raises(ops.OpsError, match="says it is a application/pdf and its bytes are a Word document, so it was not taken"):
+    with pytest.raises(ops.OpsError, match="says it is a application/pdf, but inside it is a Word document, so I did not take it"):
         case.hold(make_docx(["a paragraph"]))
     rows = case.rows()
     assert [(r["status"], r["code"], r["kind"]) for r in rows] == [("refused", "mismatch", "docx")]

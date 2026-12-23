@@ -523,10 +523,9 @@ def body(doc: dict, digest: str, new_addresses=()) -> str:
         lines += [f"Attachments ({len(doc['attachments'])}), each a copy of a file of the project, sent only if it is still the same file:"]
         lines += [f"  {a['name']}: {a['bytes']} bytes, sha256 {a['sha256']} (from {a['path']})" for a in doc["attachments"]]
         lines += ["The file itself is not on this card: read it in the project before you approve.", ""]
-    lines += [f"Hash of this effect (it covers every recipient above, the text and the attachments): {digest}",
+    lines += [f"Check code of this request (it covers every recipient above, the text and the attachments): {digest}",
               "Approve exactly this: " + operations.command_line("approve", "<project>", pending_id="<this pending decision's id>", sha256=digest),
-              "It is sent once, whatever the number of approvals of this hash. Or answer with what to change, or reject it: nothing is "
-              "sent until you approve."]
+              "It is sent only once, even if you approve this same card again. You can also answer with what to change, or reject it: nothing is sent until you approve."]
     return "\n".join(lines) + "\n"
 
 

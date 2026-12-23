@@ -54,7 +54,7 @@ def test_the_rows_reach_the_document_the_body_the_card_and_the_summary():
     dd.check(doc)
     assert doc["advice"] == ROWS and dd.summary(doc)["advice"] == 3
     lines = dd.body(doc, DIGEST).splitlines()
-    assert lines[-5:-2] == [dd.advice_sentence(r) for r in ROWS] and lines[-2].startswith("Delivery document sha256") and lines[-1] == dd.CLOSING
+    assert lines[-5:-2] == [dd.advice_sentence(r) for r in ROWS] and lines[-2].startswith("Check code of this delivery: ") and lines[-1] == dd.CLOSING
     assert "Advice: Captions reach 1580.5 px, below the usual line at 1560 px, where the app's buttons may cover them." in lines
     assert "Advice: A text has 30 characters, more than the 24 its animation was made for; it may be cut or shrink." in lines
     card = dd.card_lines(doc, DIGEST)

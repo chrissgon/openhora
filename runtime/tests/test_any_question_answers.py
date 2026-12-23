@@ -97,7 +97,7 @@ def event_card(world, **more):
     ("when", "The card says:\nWhen: Sat 24/10/2026 08:00-09:00 (America/Sao_Paulo)\nNothing was changed; the card is below."),
     ("place", "The card says:\nWhere: Main Street\nNothing was changed; the card is below."),
     ("title", "The card says:\nTitle: evento social\nNothing was changed; the card is below."),
-    ("approve", "This is what approving does, as the card says:\nCode creates this event after your approval, and nothing else.\nRejecting it does nothing. Nothing was changed; the card is below."),
+    ("approve", "This is what approving does, as the card says:\nThe platform creates this event when you approve, and nothing else.\nRejecting it does nothing. Nothing was changed; the card is below."),
 ])
 def test_the_card_call_answers_a_question_about_the_card_from_its_own_lines_and_changes_nothing(world, monkeypatch, field, sentence):
     model = built(world, monkeypatch, op_object("card", field=field))

@@ -684,16 +684,16 @@ def body(doc: dict, digest: str) -> str:
     video, cover, preview = doc["video"], doc["cover"], doc["preview"]
     lines = [f"Platform: {doc['platform']}",
              f"Post: {doc['post']}",
-             f"Video: {video['name']}, {video['size'] / 1_000_000:.1f} MB, {video['duration_ms'] / 1000:.1f} s, sha256 {video['sha256']}"]
-    lines.append(f"Cover: {cover['name']}, sha256 {cover['sha256']}" if cover else "Cover: no cover")
+             f"Video: {video['name']}, {video['size'] / 1_000_000:.1f} MB, {video['duration_ms'] / 1000:.1f} s, check code {video['sha256']}"]
+    lines.append(f"Cover: {cover['name']}, check code {cover['sha256']}" if cover else "Cover: no cover")
     lines.append(f"verified for {doc['verify']['platform']}")
     if doc["blocks"]:
-        lines.extend(f"Animation block: {b['id']} {b['sha256']}" for b in doc["blocks"])
+        lines.extend(f"Animation: {b['id']}, check code {b['sha256']}" for b in doc["blocks"])
     else:
         lines.append("no animation blocks")
-    lines.append(f"preview {preview['sha256']}, made from {preview['from_sha256']}" if preview else "no preview")
+    lines.append(f"preview, check code {preview['sha256']}, made from {preview['from_sha256']}" if preview else "no preview")
     for a in doc.get("assets") or []:
-        lines.append(f"Picture: {a['slot']}, {a['source']}, {a['licence']}, sha256 {a['sha256']}")
+        lines.append(f"Picture: {a['slot']}, {a['source']}, {a['licence']}, check code {a['sha256']}")
     if doc.get("credits"):
         lines.append(f"{doc['credits']['count']} pictures need a credit; the credit text is on the platform's page, but not yet on one opened on a phone (check code {doc['credits']['sha256']})")
     for w in doc.get("web") or []:
@@ -703,6 +703,6 @@ def body(doc: dict, digest: str) -> str:
         lines.append(f"Left out of the video: {r['id']}, {LEFT_OUT_KIND_WORDS[r['kind']]}, {left_out_reasons(r['kind'])[r['reason']]}")
     lines.extend(advice_sentence(r) for r in doc.get("advice") or [])
     lines.extend(scan_sentences(doc))
-    lines.append(f"Delivery document sha256 {digest}")
+    lines.append(f"Check code of this delivery: {digest}")
     lines.append(CLOSING)
     return "\n".join(lines)

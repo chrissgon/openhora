@@ -16,7 +16,7 @@
   "HANDOVER_WHY_OTHER_IMAGE": "the post names another image than the one attached",
   "HANDOVER_WHY_APP": "this app could not take it",
   "HANDOVER_NO_TEXT": "The post's text could not be read from {content}: take it from the project.",
-  "HANDOVER_IMAGE": "The image of the post above, as a file ({size}, sha256 {sha12}...).",
+  "HANDOVER_IMAGE": "The image of the post above, as a file ({size}, check code {sha12}...).",
   "HANDOVER_PIECE_FAILED": "A part of this post could not be sent here: take the post from the project's files.",
   "HANDOVER_REMIND": "No address yet for the post of {day} {time} {zone} on {place}. If it is published, reply to its hand-over with the post's address.",
   "HANDOVER_RECORDED": "Recorded: {address}. Its calendar slot is now manual.",
