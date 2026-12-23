@@ -3,6 +3,7 @@
 // and the hemisphere of the clock's time zone), the outside of the building painted for it, the art of its rooms, and the costumes its figures wear. The
 // building, the phone and the city all read it. Pure: no page object, no clock of its own, no storage; the clock, the language and the preferences come from the caller.
 
+import { decorIn } from "../office/idle-spots.js";
 import { DEFAULT_REGION, rowOf, rowOn } from "../office/dress/calendar.js";
 import { outsideGeo, outsideWith } from "../office/art/decor/scenes.js";
 import { glassOf, keepGlass, paintInterior, paintOccluders } from "../office/building/paint.js";
@@ -220,16 +221,7 @@ export const interiorPainter = Object.assign((/** @type {string | null} */ id, /
  * @returns {Map<string, { x: number, y: number, w: number, h: number, foot: number }>}
  */
 export function decorOf(id, plan) {
-  /** @type {Map<string, { x: number, y: number, w: number, h: number, foot: number }>} */
-  const out = new Map();
-  if (!roomArtOf(id)) return out;
-  const list = occludersOf(id, plan);
-  plan.rooms.forEach((room, ri) => {
-    if (room.role !== "area" || room.key === null) return;
-    const piece = list.find((o) => o.id === `prop:${ri}:0`);
-    if (piece) out.set(room.key, { x: piece.x, y: piece.y, w: piece.buf.w, h: piece.buf.h, foot: piece.ay });
-  });
-  return out;
+  return roomArtOf(id) ? decorIn(plan, occludersOf(id, plan)) : new Map();
 }
 
 /**

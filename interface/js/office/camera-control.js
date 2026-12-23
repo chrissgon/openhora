@@ -1,6 +1,6 @@
 // @ts-check
 // Ported from habblaud (the repository marmottajr/habblaud on GitHub), commit faa1a01, client/src/world/index.ts (its camera part) and client/src/ui/viewport.ts (FreeArea's double-click guard and ensureVisibleSoon). MIT License, Copyright (c) 2026 Márcio Junior. // validate: allow english-only -- the copyright holder's name
-// Changes: TypeScript types moved into JSDoc, comments translated to English; the world's closure is one factory per building view, given its clock, reduced motion, its figures and what to write; minZoom stays 1 and the overview always takes the whole step under the fit (world-layout REQ-7, NFR-7: the source lowers minZoom to 0.25 and keeps a fractional fit above 82 % of a step); a character's point is the stage's foot point less 12, and ensureVisibleSoon measures it (the source measures the head and takes an intent, which nothing here passes); a measure frames again only when the size or the insets changed, and a change of the bottom inset alone on the phone's sheet only clamps; the loop's plan change is replan; tick returns without an update when nothing moves (no clamp on an idle frame); the loop's dt is the stage's frames'; the guard and ensureVisibleSoon, timed by setTimeout in the source, are timed by the frames, the guard begins only when no drawer was open, nothing is measured while it holds, and the selection is the drawer's agent; added: the page's layer (pieces at a whole zoom, the layer scaled by the rest), rest (a move lands before the person takes the camera), reduced motion (every move lands at once), the boards' given frame, and the input's camera face; for a camera built with `levels` (the city's world): the explicit set of rest levels, the live zoom's level with hysteresis during a pinch, the bounds given by the world, a home target (the city, a building or an agent) framed through `frameOf` and re-applied by fit, start, replan and measure, flights given by `flyPath`, the `moved` flag, the last rest below the interior level (seeded by `start` or `setCityRest`), `rehome`, and the live zoom's level during a move; every camera built without levels is unchanged; `release`, the wheel's take of the camera that lands no move (CITY-LOOK Z8).
+// Changes: TypeScript types moved into JSDoc, comments translated to English; the world's closure is one factory per building view, given its clock, reduced motion, its figures and what to write; minZoom stays 1 and the overview always takes the whole step under the fit (world-layout REQ-7, NFR-7: the source lowers minZoom to 0.25 and keeps a fractional fit above 82 % of a step); a character's point is the stage's foot point less 12, and ensureVisibleSoon measures it (the source measures the head and takes an intent, which nothing here passes); a measure frames again only when the size or the insets changed, and a change of the bottom inset alone on the phone's sheet only clamps; the loop's plan change is replan; tick returns without an update when nothing moves (no clamp on an idle frame); the loop's dt is the stage's frames'; the guard and ensureVisibleSoon, timed by setTimeout in the source, are timed by the frames, the guard begins only when no drawer was open, nothing is measured while it holds, and the selection is the drawer's agent; added: the page's layer (pieces at a whole zoom, the layer scaled by the rest), rest (a move lands before the person takes the camera), reduced motion (every move lands at once), the boards' given frame, and the input's camera face; for a camera built with `levels` (the city's world): the explicit set of rest levels, the placed level held while the camera moves (a move to its end, a pinch until the zoom is over four times away: CITY-LOOK Z12), a move's end clamped before its path is made, a zoom never under the lowest level whose view fits in the bounds (the overview's level), the bounds given by the world, a home target (the city, a building or an agent) framed through `frameOf` and re-applied by fit, start, replan and measure, flights given by `flyPath`, the `moved` flag, the last rest below the interior level (seeded by `start` or `setCityRest`), `rehome`; a move the camera starts by itself ends a free zoom that has not settled, and at rest the placed level and the city's kept rest are levels of the set; every camera built without levels is unchanged; `release`, the wheel's take of the camera that lands no move (CITY-LOOK Z8).
 // MIT License
 //
 // Copyright (c) 2026 Márcio Junior // validate: allow english-only -- the copyright holder's name
@@ -40,6 +40,8 @@ import { CAMERA_SETTLE_MS, DBLCLICK_GUARD_MS, isVisible, sameInsets } from "./vi
 export const FOCUS_MS = 420;
 /** A frame that moved a follow less than this (CSS pixels) has settled it: no more frames for it (new). */
 export const SETTLED_PX = 0.05;
+/** How many times the zoom may leave the placed level in a pinch before the world is placed again (CITY-LOOK Z12). */
+const HOLD = 4;
 /** A time past the end of any move: `update` at it lands the move (reduced motion, new). */
 const END = Number.MAX_SAFE_INTEGER;
 
@@ -50,13 +52,13 @@ const END = Number.MAX_SAFE_INTEGER;
  * - `figures()` is the stage's actors; `footOf(figure)` is a figure's foot point in art pixels; `selected()` is the agent whose drawer is open (null: none).
  * With `levels` (the city's world, new) the camera rests only at a level of that set, `bounds()` gives the world's bounds, `frameOf(target)` turns a home target
  * (`{ kind: "city" }`, `{ kind: "building", id }` or `{ kind: "agent", project, agent }`) into a rect in world px or null, `zInt` is the interior level (a
- * building's frame never goes below it) and `flyPath(from, to, view)` gives a flight's waypoints and duration.
+ * building's frame never goes below it) and `flyPath(from, to, view, levels)` gives a flight's waypoints and duration.
  * @typedef {{ kind: "city" } | { kind: "building", id: string } | { kind: "agent", project: string, agent: string }} HomeTarget
  * @typedef {{ x: number, y: number, zoom: number }} CameraPoint
  * @param {{ now: () => number, reduced: () => boolean, apply: (t: LayerTransform) => void, rezoom: (level: number) => void, marked: (id: string | null) => void,
  *   frames: () => void, remeasure: () => void, minZoom?: number, figures: () => Map<string, Figure>, footOf: (f: Figure) => { x: number, y: number },
  *   selected: () => string | null, levels?: readonly number[], bounds?: () => Bounds, frameOf?: (target: HomeTarget) => Bounds | null, zInt?: number,
- *   flyPath?: (from: CameraPoint, to: CameraPoint, view: { w: number, h: number }) => { points: { x: number, y: number, zoom: number, u: number }[], dur: number } }} deps
+ *   flyPath?: (from: CameraPoint, to: CameraPoint, view: { w: number, h: number }, levels: readonly number[]) => { points: { x: number, y: number, zoom: number, u: number }[], dur: number } }} deps
  */
 export function createCameraControl(deps) {
   const camera = new Camera(deps.levels || null);
@@ -89,22 +91,36 @@ export function createCameraControl(deps) {
   let settleAt = 0;
 
   /**
-   * the world's level of the live zoom during a pinch, with hysteresis: the placed level stays while the zoom is within [0.7, 1.5] of it (B1)
+   * The world's level while the camera moves (CITY-LOOK Z12): the placed one, so that nothing is placed again in the middle of a gesture. A move that knows its end keeps it to the end (the
+   * end's tiles are asked at the end's own mip); a pinch, which knows none, lets it go once the zoom is over HOLD times away from it.
    * @returns {number}
    */
-  function liveLevel() {
-    const ratio = placed ? camera.zoom / placed : 0;
-    return ratio >= 0.7 && ratio <= 1.5 ? placed : camera.snapZoom(camera.zoom);
+  function heldLevel() {
+    if (!placed) return camera.snapZoom(camera.zoom);
+    if (camera.anim) return placed;
+    const ratio = camera.zoom / placed;
+    return ratio >= 1 / HOLD - 1e-6 && ratio <= HOLD + 1e-6 ? placed : camera.snapZoom(camera.zoom);
   }
 
   /**
-   * the whole zoom the pieces stand at: a move's end, the pinch's start, or the zoom itself; the world: the live zoom's level during a pinch and during a move
-   * (a flight included, so that the pieces are never placed far from the zoom: at most one new level per octave crossed), the zoom itself at rest
+   * the whole zoom the pieces stand at: a move's end, the pinch's start, or the zoom itself; the world: the level held since the camera last rested, the zoom itself at rest
    */
-  const level = () => (world ? (camera.anim || camera.freeZoom ? liveLevel() : camera.zoom) : camera.anim ? camera.anim.tz : camera.freeZoom ? placed : camera.zoom);
+  const level = () => (world ? (camera.anim || camera.freeZoom ? heldLevel() : restLevel(camera.zoom) ? camera.zoom : camera.snapZoom(camera.zoom)) : camera.anim ? camera.anim.tz : camera.freeZoom ? placed : camera.zoom);
 
   /** a whole zoom, or 1/2 where the camera may go below 1 (the phone); the world: a level of its set */
   const restLevel = (/** @type {number} */ v) => (world ? /** @type {readonly number[]} */ (deps.levels).includes(v) : Number.isInteger(v) || (v === 0.5 && camera.minZoom === 0.5));
+
+  /** a move of the camera's own replaces a pinch that has not settled: nothing snaps it afterwards, and no placed level is held for it */
+  function endFreeZoom() {
+    settleAt = 0;
+    camera.freeZoom = false;
+  }
+
+  /** a rest given from outside is kept as a level of the set, the nearest in log2 of the whole set: `start` may hand it over before the view is measured @param {CameraPoint} p */
+  function keepRest(p) {
+    const off = (/** @type {number} */ z) => Math.abs(Math.log2(z / p.zoom));
+    cityRest = { x: p.x, y: p.y, zoom: world ? /** @type {readonly number[]} */ (deps.levels).reduce((best, z) => (off(z) < off(best) ? z : best)) : p.zoom };
+  }
 
   function write() {
     const lv = level();
@@ -137,6 +153,7 @@ export function createCameraControl(deps) {
     camera.zoom = g.zoom;
     camera.x = (camera.viewW / 2 - g.ox) / g.zoom;
     camera.y = (camera.viewH / 2 - g.oy) / g.zoom;
+    if (world) camera.hold();                   // a board's frame of the city obeys the city's edge too
   }
 
   /** @param {string | null} id */
@@ -160,8 +177,8 @@ export function createCameraControl(deps) {
   function updateBounds() {
     if (world) {
       camera.bounds = deps.bounds ? deps.bounds() : camera.bounds;
-      camera.minZoom = camera.range()[0];
-      if (!given) camera.clamp();
+      camera.minZoom = camera.lowest();
+      if (!given) camera.hold();
       return;
     }
     const b = /** @type {Bounds} */ (building);
@@ -185,12 +202,12 @@ export function createCameraControl(deps) {
     const early = target.kind === "agent" && !r;
     if (early && deps.frameOf) r = deps.frameOf({ kind: "building", id: target.project });
     if (!r) return null;
-    const [lo] = camera.range();
     let zoom;
-    if (target.kind === "agent" && !early) zoom = Math.max(camera.anim ? camera.anim.tz : camera.snapZoom(camera.zoom), camera.snapZoom(3));
+    if (target.kind === "city") zoom = camera.lowest();
+    else if (target.kind === "agent" && !early) zoom = Math.max(camera.anim ? camera.anim.tz : camera.snapZoom(camera.zoom), camera.snapZoom(3));
     else {
       const down = camera.snapZoom(camera.fitZoom(r, 0), "down");
-      zoom = target.kind === "city" ? Math.min(0.5, Math.max(lo, down)) : Math.min(4, Math.max(deps.zInt || 1, down));
+      zoom = Math.min(4, Math.max(deps.zInt || 1, down));
     }
     const c = camera.centerFor(r.x + r.w / 2, r.y + r.h / 2, zoom);
     return { x: c.x, y: c.y, zoom };
@@ -201,6 +218,11 @@ export function createCameraControl(deps) {
    * @param {CameraPoint} v @param {boolean} animate
    */
   function goTo(v, animate) {
+    if (world) {
+      // the end is where the camera will really stand, so that the path and the tiles asked first are the end's
+      const zoom = Math.max(v.zoom, camera.lowest());
+      v = { ...camera.clampedAt(v.x, v.y, zoom), zoom };
+    }
     if (!animate) {
       camera.stop();
       camera.x = v.x;
@@ -212,7 +234,7 @@ export function createCameraControl(deps) {
     }
     const from = { x: camera.x, y: camera.y, zoom: camera.zoom };
     const free = freeSize();
-    const fl = deps.flyPath ? deps.flyPath(from, v, free) : null;
+    const fl = deps.flyPath ? deps.flyPath(from, v, free, camera.levels()) : null;
     if (fl) camera.animateTo(v.x, v.y, v.zoom, deps.now(), fl.dur, fl.points);
     else camera.animateTo(v.x, v.y, v.zoom, deps.now(), FOCUS_MS);
     after();
@@ -284,8 +306,7 @@ export function createCameraControl(deps) {
     given = null;
     // a whole-step target: the source's `camera.zoom` is a fraction during a move or a pinch's free zoom, and the pieces only stand at whole zooms (WP-7 review B1)
     const zoom = Math.max(camera.anim ? camera.anim.tz : camera.snapZoom(camera.zoom), camera.snapZoom(3));
-    camera.freeZoom = false;
-    settleAt = 0;
+    endFreeZoom();
     const p = pointOf(ch);
     const c = camera.centerFor(p.x, p.y, zoom);
     camera.animateTo(c.x, c.y, zoom, deps.now(), FOCUS_MS);
@@ -306,6 +327,7 @@ export function createCameraControl(deps) {
     // the world never frames a room below the interior level (its rooms are drawn from there up)
     const zoom = Math.min(4, Math.max(camera.minZoom, world ? deps.zInt || 0 : 0, camera.snapZoom(fit, "down")));
     const c = camera.centerFor(rect.x + rect.w / 2, rect.y + rect.h / 2, zoom);
+    endFreeZoom();
     camera.animateTo(c.x, c.y, zoom, deps.now(), FOCUS_MS);
     after();
   }
@@ -316,6 +338,7 @@ export function createCameraControl(deps) {
     userMoved = true;
     takeInput();
     given = null;
+    endFreeZoom();
     camera.zoomAt(camera.stepZoom(steps), sx, sy, deps.now(), true, true);
     after();
   }
@@ -356,6 +379,7 @@ export function createCameraControl(deps) {
     /** the fit button and the 0 key (index.ts:401-404) */
     fit() {
       userMoved = false;
+      endFreeZoom();
       if (world) {
         homeTarget = { kind: "city" };
         moved = true;
@@ -378,7 +402,7 @@ export function createCameraControl(deps) {
       if (world) {
         // the world's first view: a home target (the city when none is given); a deep link jumps, a first measure frames it
         homeTarget = nextBuilding && "kind" in nextBuilding ? nextBuilding : { kind: "city" };
-        if (opts.cityRest) cityRest = { x: opts.cityRest.x, y: opts.cityRest.y, zoom: opts.cityRest.zoom };
+        if (opts.cityRest) keepRest(opts.cityRest);
         userMoved = false;
         framed = false;
         setFollow(null);
@@ -388,9 +412,10 @@ export function createCameraControl(deps) {
         updateBounds();
         if (given) { placeGiven(); write(); return; }
         if (measured && applyHome(false)) { framed = true; return; }
-        camera.zoom = fallbackZoom;
-        camera.x = camera.viewW / (2 * fallbackZoom);
-        camera.y = camera.viewH / (2 * fallbackZoom);
+        camera.zoom = Math.max(fallbackZoom, camera.lowest());
+        camera.x = camera.viewW / (2 * camera.zoom);
+        camera.y = camera.viewH / (2 * camera.zoom);
+        camera.clamp();
         write();
         return;
       }
@@ -500,12 +525,12 @@ export function createCameraControl(deps) {
     /** The world's `moved` flag (6.2): set by any input and by the start of a fly, cleared by the settle that reads it. */
     moved: () => moved,
     clearMoved() { moved = false; },
-    /** The world's bounds now (the plan's extent grown by 10 tiles). */
+    /** The world's bounds now (the plan's extent, exactly). */
     bounds: () => ({ ...camera.bounds }),
     /** The last rest below the interior level in this page's life, or null. */
     cityRest: () => (cityRest ? { ...cityRest } : null),
     /** Seeds the last rest (the mount keeps it at module level and gives it back after a remount). @param {CameraPoint | null} p */
-    setCityRest(p) { cityRest = p ? { x: p.x, y: p.y, zoom: p.zoom } : null; },
+    setCityRest(p) { if (p) keepRest(p); else cityRest = null; },
     /**
      * Applies the home target again, with no flag set (the world only): for a target whose frame was not known when it was given (an agent, until its interior is
      * mounted). The caller calls it when the interior becomes ready. True when it was applied.
@@ -527,8 +552,7 @@ export function createCameraControl(deps) {
       moved = true;
       userMoved = false;
       setFollow(null);
-      settleAt = 0;
-      camera.freeZoom = false;
+      endFreeZoom();
       return measured ? applyHome(opts.animate !== false) : false;
     },
 
@@ -538,7 +562,7 @@ export function createCameraControl(deps) {
       moved = true;
       userMoved = false;
       setFollow(null);
-      camera.freeZoom = false;
+      endFreeZoom();
       if (cityRest && measured) { homeTarget = null; given = null; goTo({ ...cityRest }, true); return; }
       homeTarget = { kind: "city" };
       if (measured) applyHome(true);
@@ -552,7 +576,12 @@ export function createCameraControl(deps) {
       /** @param {number} z @param {number} sx @param {number} sy @param {number} _now @param {boolean} animate */
       zoomAt(z, sx, sy, _now, animate) { takeInput(); camera.zoomAt(z, sx, sy, deps.now(), animate); if (animate) after(); else write(); },
       /** @param {number} _now */
-      settle(_now) { takeInput(); camera.settle(deps.now()); after(); },
+      settle(_now) {
+        takeInput();
+        camera.settle(deps.now());
+        after();
+        deps.frames();   // under reduced motion the settle may land where the layer already is: nothing is written, and the world still has its rest to read
+      },
       /** the trackpad pinch settles at `t` unless another wheel event comes first (input.ts:233-235) @param {number} t */
       settleAt(t) { settleAt = t; deps.frames(); },
     },

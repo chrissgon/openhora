@@ -253,3 +253,57 @@ def test_attach_input_drags_pinches_wheels_and_double_taps_like_its_source(tmp_p
     assert t["settleAt"] == [7000 + 180], "and settles 180 ms after the last event"
     assert o["ignored"] == {"interact": 0, "pan": 0, "step": 0, "dbl": 0, "click": 0, "zoomAt": 0}, "the twin list's events are left alone"
     assert o["detached"] == {"classes": [], "listeners": 0}
+
+
+CANCEL = ATTACH[:ATTACH.index("const out = {};")] + r"""
+const out = {};
+/** a rig whose element lives in a window that can lose focus; `two` presses two fingers and spreads them */
+function held(fingers) {
+  const win = { l: {}, addEventListener(t, fn) { (this.l[t] ||= []).push(fn); }, removeEventListener(t, fn) { this.l[t] = (this.l[t] || []).filter((f) => f !== fn); } };
+  const r = rig();
+  r.detach();
+  r.el.ownerDocument = { defaultView: win };
+  const detach = attachInput(r.el, { zoom: 2, panBy: (dx, dy) => r.rec.pan.push([dx, dy]), zoomAt: (...a) => r.rec.zoomAt.push(a), settle: (n) => r.rec.settle.push(n), settleAt: () => {} },
+    { pick: () => null, click: () => r.rec.click.push(1), doubleClick: () => {}, hover: () => {}, interact: () => {}, overview: () => {}, zoomStep: () => {}, ignore: () => false }, { now: () => T });
+  for (let i = 0; i < fingers; i++) r.ptr("pointerdown", i + 1, 100 + 100 * i, 100, "touch");
+  r.ptr("pointermove", 2, 260, 100, "touch");
+  const blur = () => { for (const fn of [...(win.l.blur || [])]) fn({}); };
+  return { ...r, win, blur, detach };
+}
+/** after the gesture's end, a move of a finger that is gone does nothing */
+const after = (r, id) => { const n = r.rec.zoomAt.length + r.rec.pan.length; r.ptr("pointermove", id, 400, 300, "touch"); return r.rec.zoomAt.length + r.rec.pan.length - n; };
+{ const r = held(2); r.ptr("pointercancel", 2, 260, 100, "touch"); out.one = [r.rec.settle.length]; r.ptr("pointercancel", 1, 100, 100, "touch"); out.one.push(r.rec.settle.length, after(r, 1)); }
+{ const r = held(2); r.ptr("pointercancel", 1, 100, 100, "touch"); r.ptr("pointercancel", 2, 260, 100, "touch"); out.both = [r.rec.settle.length, after(r, 1), r.classes.has("is-dragging")]; }
+{ const r = held(3); r.ptr("pointercancel", 3, 300, 100, "touch"); out.third = [r.rec.settle.length]; r.ptr("pointercancel", 2, 260, 100, "touch"); out.third.push(r.rec.settle.length); }
+{ const r = held(2); r.fire("lostpointercapture", { pointerId: 2, target: { a: "child" } }); out.child = [r.rec.settle.length]; r.fire("lostpointercapture", { pointerId: 2 }); out.child.push(r.rec.settle.length); }
+{ const r = held(2); r.blur(); out.blur = [r.rec.settle.length, after(r, 1), after(r, 2)]; r.blur(); out.blur.push(r.rec.settle.length); r.detach(); out.blur.push((r.win.l.blur || []).length); }
+{ // a drag that the window's blur ends: the next press starts a new one, and nothing is clicked by the old release
+  const r = held(1); r.ptr("pointermove", 1, 160, 100, "touch"); r.blur(); r.ptr("pointerup", 1, 160, 100, "touch"); out.drag = [r.classes.has("is-dragging"), r.rec.click.length, r.rec.settle.length]; }
+{ // three fingers: when one of the pair lifts, the pinch starts again from the two that remain, so the zoom does not move
+  for (const end of ["pointerup", "pointercancel"]) {
+    const r = rig();
+    r.detach();
+    const camera = { zoom: 2, panBy: () => {}, zoomAt: (z) => { camera.zoom = z; }, settle: () => {}, settleAt: () => {} };
+    attachInput(r.el, camera, { pick: () => null, click: () => {}, doubleClick: () => {}, hover: () => {}, interact: () => {}, overview: () => {}, zoomStep: () => {}, ignore: () => false }, { now: () => T });
+    r.ptr("pointerdown", 1, 100, 100, "touch"); r.ptr("pointerdown", 2, 200, 100, "touch"); r.ptr("pointerdown", 3, 400, 100, "touch");
+    r.ptr("pointermove", 2, 260, 100, "touch");
+    const before = camera.zoom;
+    r.ptr(end, 1, 100, 100, "touch");
+    r.ptr("pointermove", 3, 400, 100, "touch");
+    (out.lift ||= []).push([before, camera.zoom]);
+  }
+}
+console.log(JSON.stringify(out));
+"""
+
+
+@needs_node
+def test_a_pinch_that_is_cancelled_or_loses_its_pointers_settles_as_a_release_does(tmp_path):
+    o = run_node(tmp_path, CANCEL)
+    assert o["one"] == [1, 1, 0], "the cancel of one of the two fingers settles, once"
+    assert o["both"] == [1, 0, False], "the cancel of both settles once and leaves no pointer behind"
+    assert o["third"] == [0, 1], "a third finger's cancel leaves the pinch running"
+    assert o["child"] == [0, 1], "a capture lost by a child (the touch's own, moved to the world) ends nothing; the world's own does"
+    assert o["blur"] == [1, 0, 0, 1, 0], "the window losing focus ends the gesture once, and detach lets the window go"
+    assert o["drag"] == [False, 0, 0], "a drag the blur ended clicks nothing and leaves no grab cursor"
+    assert all(abs(before - after) < 1e-9 and before > 2 for before, after in o["lift"]), f"a lifted finger of three moves no zoom: {o['lift']}"

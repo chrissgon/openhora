@@ -34,7 +34,7 @@ SCREENS = [
 ]
 # The state frames (a screen that draws its states as frames), the view frames and the holiday frames of the index board, by screen.
 STATES = {3: ["s3-c-loading", "s3-c-empty", "s3-c-not-accepted", "s3-c-not-accepted-drawer", "s3-c-unreachable", "s3-c-no-canvas", "s3-c-unknown"]}
-VIEWS = {2: ["s2-c-fit", "s2-c-1-16", "s2-c-1-8", "s2-c-half", "s2-c-fade", "s3-c-world", "s3-c-night", "s2-c-night", "s2-p-city", "s3-p-world", "s2-p-fade", "s2-p-375"],
+VIEWS = {2: ["s2-c-overview", "s2-c-half", "s2-c-fade", "s3-c-world", "s3-c-night", "s2-c-night", "s2-p-overview", "s3-p-world", "s2-p-fade", "s2-p-375"],
          3: ["s3-c-projects", "s3-c-next", "s3-c-spend", "s3-c-places"], 4: ["s4-c-chat", "s4-p-chat"], 11: ["s11-c-mini", "s11-p-mini"],
          26: ["s26-p-projects", "s26-p-list", "s26-p-next", "s26-p-spend", "s26-p-places"]}
 HOLIDAYS = {2: ["s2-c-christmas", "s2-c-carnival", "s2-c-dress-christmas", "s2-c-dress-carnival", "s2-c-dress-june", "s2-c-dress-halloween", "s2-c-dress-spring",
@@ -61,7 +61,7 @@ console.log(JSON.stringify({ screens: SCREENS, layouts: ["s3-c", "s3-p", "s4-c-c
         n = screen["n"]
         assert screen["frames"] == [f"s{n}-c", f"s{n}-p"]
         assert screen.get("states", []) == STATES.get(n, []) and screen["views"] == VIEWS.get(n, []) and screen["holidays"] == HOLIDAYS.get(n, [])
-    assert sum(len(s["views"]) for s in out["screens"]) == 25 and sum(len(s["holidays"]) for s in out["screens"]) == 19
+    assert sum(len(s["views"]) for s in out["screens"]) == 23 and sum(len(s["holidays"]) for s in out["screens"]) == 19
     assert out["layouts"] == ["desk", "phone", "desk", "phone", "phone", "desk"]
 
 
@@ -143,7 +143,7 @@ def test_the_page_draws_a_section_per_screen_and_shows_what_is_not_built(tmp_pat
     expected = []
     for n, _, _ in SCREENS:
         expected += [f"s{n}-c", f"s{n}-p", *STATES.get(n, []), *VIEWS.get(n, []), *HOLIDAYS.get(n, [])]
-    assert out["frames"] == expected and len(expected) == 109
+    assert out["frames"] == expected and len(expected) == 107
     assert out["boxes"] == ["wb-spg-box is-desk", "wb-spg-box is-phone", "wb-spg-box is-phone"]
     assert out["built"] == {"cls": "wb-spg-frame is-built", "text": "desks29-c · 1440 px, default"}
     assert out["drawnText"] == "desk", "a module draws its frames over the backdrop the page passes"
@@ -518,10 +518,11 @@ def test_the_frames_measure_their_parts_into_habblauds_insets(tmp_path):
 # ../office/overlay.js: the heads' placement (WP-CHAT, ported from Habblaud), pure: no DOM, no timer, no clock of its own.
 # ../office/world-lod.js: the city world's levels, mips, mounting and settling, pure (CW1). ../office/loop.js: the frame scheduler, no page of its own (the city world's).
 # ../office/city/sizes.js: the facade's yard rows and the building's box (CITY-LOOK), pure.
+# ../office/idle-spots.js: the idle life's places from the building's plan (CITY-LOOK Z13: the interior finds its decor spots from the pieces), pure: no DOM, no timer, no clock.
 # ../office/daylight.js: the ambient's colours and whether it is neutral, pure (the city world's tint and light layer).
 # ../office/lighting.js: the light of the day and night cycle (WP-9, ported from Habblaud), pure: no DOM, no timer, no clock of its own (the frame and the time come in).
 ALLOWED_IMPORTS = {"../dom.js", "../format.js", "../frame/icons.js", "../frame/arrows.js", "../office/stage.js", "../office/walk.js", "../office/owl-trips.js",
-                   "../office/handovers.js", "../office/idle.js", "../office/camera-control.js", "../office/viewport.js", "../office/overlay.js", "../office/lighting.js", "../office/world-lod.js", "../office/loop.js", "../office/daylight.js", "../office/city/sizes.js"}
+                   "../office/handovers.js", "../office/idle.js", "../office/camera-control.js", "../office/viewport.js", "../office/overlay.js", "../office/lighting.js", "../office/world-lod.js", "../office/loop.js", "../office/daylight.js", "../office/city/sizes.js", "../office/idle-spots.js"}
 FORBIDDEN_WORDS = ("fetch(", "XMLHttpRequest", "api.js", "transport.js", "token.js", "localStorage", "sessionStorage", "document.cookie", "wb-blk")
 
 

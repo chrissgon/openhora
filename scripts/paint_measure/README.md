@@ -53,17 +53,27 @@ python3 scripts/build_demo.py --out <dir> --replace
 python3 scripts/paint_measure/measure.py --demo <dir> --runs 3 --trace --jobs 3 [--before <earlier summary.json>] [--out <folder>]
 python3 scripts/paint_measure/checks.py --demo <dir> --check half-tile
 python3 scripts/paint_measure/checks.py --demo <dir> --check bitmap-upload
+python3 scripts/paint_measure/checks.py --demo <dir> --check no-outside
+python3 scripts/paint_measure/checks.py --demo <dir> --check night-flash [--shots <folder>]
 ```
 
 - Time to sharp is written by two rules, side by side: the **honest rule** counts from the last input event to the view sharp **and** the ring (asked after SETTLE_MS of rest) painted, and
-  the **old rule** counts the view only. Wheel bursts and pinches are dispatched in the page, 16 ms apart by the page's own clock (a DevTools call awaits each event and would stretch the
+  the **old rule** counts the view only. A third figure, **tiles** (the camera at rest, no tile of the view unpainted or of an old mip, the shown facades in, whatever the service
+  still does for the ring), is what "view sharp" means in the targets of CITY-LOOK 7.3. Wheel bursts and pinches are dispatched in the page, 16 ms apart by the page's own clock (a DevTools call awaits each event and would stretch the
   burst); the step scenarios pause between notches, never after the last.
 - The browser is the pinned Playwright (`uv run --with playwright==1.63.0`, re-run by the script itself); `WB_CHROME` may name another Chromium executable.
 - The built demo is copied to a scratch folder and one line, `globalThis.__wbWorld = world; globalThis.__wbPaint = paintOf();`, is put after the one `world = createWorld(...)`
   statement of the copy's `js/app/mount/world.js`; the script exits 2 unless that statement is found exactly once. The repository and the built demo are never patched.
 - Each scenario of each view (desk 1440 by 900 at dpr 1 and 2, phone 390 by 760 at dpr 3) runs in a fresh page on a free 127.0.0.1 port. `measure.py` prints the table of every
-  scenario (median of the runs, the range in brackets) and the done-when tables of the spec (time to sharp, the other measures) with the target beside each.
+  scenario (median of the runs, the range in brackets) and the done-when tables of the spec (time to sharp, the other measures) with the target beside each, then per row the jobs
+  by kind, the MB kept, the placements, the longest frame and long animation frame and the forced style time, and the targets of 7.3.
+- `cold-overview` (the city opened from the demo's building, timed from the change of address; the few tiles that page already keeps are in its record) and `cold-burst-out` (a burst
+  out from level 3 with nothing of the city seen) each run in one more fresh page. The pans start at the level they name (1/2 and 1).
 - Several runs at once share the cores: compare two tables only if both were taken with the same `--jobs`, in one session.
 - `checks.py` exits 0 when the check passes, 1 when it fails, 2 on a usage error. `half-tile`: a 1/2 tile composed from its four 1:1 children is within a colour difference of 6 on every
   8 by 8 block of the Worker's picture. `bitmap-upload`: an uploaded tile is not blank and equals its job's pixels by the bitmap path and, with `createImageBitmap` removed, by strips.
+  `no-outside`: on a desk of 1440 by 900 and a phone of 375 by 760, at 9 pans of the overview, the world's bounds are the plan's extent, the view's rect is inside them and, with the
+  page's ground colour set to magenta, no pixel of the world is magenta.
+  `night-flash`: the page's frames are run one at a time and each is read from a screenshot, over the opening, zooms, a pan, a flight and the switch of the light: no frame shows a
+  day-coloured area at night, nor a dark one by day. It takes several minutes and is run by hand, as the other checks are.
 - Offline tests of the statistics, the wheel-step rule, the trace reading and the injection: `scripts/tests/test_paint_measure.py`.

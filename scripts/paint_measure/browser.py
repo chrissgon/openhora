@@ -123,8 +123,8 @@ def new_context(b, cfg: str):
     return ctx
 
 
-def open_city(ctx, port: int):
-    """Open the demo, take the autopilot over with a key press, go to the city and wait for the first tiles. Returns the page."""
+def open_demo(ctx, port: int):
+    """Open the demo and take the autopilot over with a key press, on whatever screen the demo's tour has reached. Returns the page."""
     import time
 
     pg = ctx.new_page()
@@ -132,6 +132,12 @@ def open_city(ctx, port: int):
     time.sleep(1.5)
     pg.keyboard.press("Shift")
     time.sleep(0.3)
+    return pg
+
+
+def open_city(ctx, port: int):
+    """`open_demo`, then go to the city and wait for the first tiles. Returns the page."""
+    pg = open_demo(ctx, port)
     pg.evaluate("location.hash = '#/city'")
     pg.wait_for_function("() => globalThis.__wbWorld && globalThis.__wbWorld.stats().tiles > 0", timeout=15000)
     return pg

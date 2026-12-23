@@ -148,7 +148,7 @@ export function facadesOf(plan, projects, interiors) {
 export function interiorOf({ entry, reads, setting = "important", seasons = true, daylight = "automatic", fallbackClock = null }) {
   if (!entry || !reads || !reads.agents || reads.notAccepted) return null;
   const dress = dressFor({ clock: reads.clock || fallbackClock, language: reads.configRead ? reads.configRead.language : null, seasons });
-  const made = worldOf({ entry, reads, setting, dress, origin: { x: 0, y: 0 } });
+  const made = worldOf({ entry, reads, setting, dress, origin: { x: 0, y: 0 }, painted: false });
   const dressed = dressWorld(made, dress);
   const world = /** @type {import("../../screens/building_view.js").BuildingWorld} */ ({ ...dressed, light: lightOf(daylight, reads.clock, fallbackClock) });
   const planKey = world.plan ? world.plan.key : "none";

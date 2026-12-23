@@ -297,6 +297,8 @@ export function mountWith(first, makeHost) {
   const configs = new Map();
   /** @type {string | null} */
   let drawn = null;
+  /** @type {string | null} the same without the interiors: what decides a measure */
+  let drawnRound = null;
   // the shell's own projects read (the cache holds one entry for it): the world reads its `service_start` (G-4) for the empty state's start line
   const list = typeof first.api.projects === "function" ? first.reads.use({ read: "projects" }, first.api.projects) : null;
 
@@ -512,11 +514,11 @@ export function mountWith(first, makeHost) {
     const place = route.project ? "building" : "city";
     const state = stateOf(next, model.state, footprint);
     // what decides a draw: the model without the plan and the worlds themselves (their keys stand for them, m14)
-    const key = JSON.stringify({
-      ...model, plan: model.plan ? model.plan.key : null,
-      interiors: Object.fromEntries(Object.entries(model.interiors || {}).map(([id, e]) => [id, `${e.key}|${e.ahead ? 1 : 0}`])),
+    const round = JSON.stringify({
+      ...model, plan: model.plan ? model.plan.key : null, interiors: null,
       place, state, follow: next.chrome.follow, rail: next.chrome.rail, host: host.key ? host.key() : "",
     });
+    const key = `${round}|${Object.entries(model.interiors || {}).map(([id, e]) => `${id}:${e.key}|${e.ahead ? 1 : 0}`).join(",")}`;
     if (key !== drawn) {
       drawn = key;
       const showing = model.state === "ready" || model.state === "unreachable";
@@ -533,7 +535,8 @@ export function mountWith(first, makeHost) {
       const own = refusedAt && refusedEntry ? interiorOf({ entry: refusedEntry, reads: footprint[refusedAt] || null,
         setting: settingOf(next), seasons: next.prefs.values().seasons !== false, daylight: next.prefs.values().daylight, fallbackClock: browserClock() }) : null;
       host.draw({ screen, next, model, state, place, route, footprint, refusedAt, own, el: cityEl });
-      world.reframe();
+      // measured again only when what stands round the world changed: an interior that came (asked for in the world's own frame) moves no panel (Z13)
+      if (round !== drawnRound) { drawnRound = round; world.reframe(); }
     }
     const dim = state === "not-accepted" ? route.project : null;
     world.setDim(dim);

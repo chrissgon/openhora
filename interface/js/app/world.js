@@ -22,7 +22,7 @@ import { OBJECT_RULES, controlHash, objectHash } from "./routes.js";
 import { lookFor } from "../office/look.js";
 import { planBuilding } from "../office/building/plan.js";
 import { decorOf } from "./dress.js";
-import { idleSpotsOf } from "../office/idle-spots.js";
+import { figureSpots } from "../office/idle-spots.js";
 
 /**
  * @typedef {import("../screens/building_view.js").BuildingWorld} BuildingWorld
@@ -213,10 +213,10 @@ function deskCount(room) {
  * the control room and the break room alone, with the dashed markers where the area rooms would stand (EDGE-19).
  * `origin` is the building's top left corner in the picture: the plan's points add it. The default is `ORIGIN`, the building drawn in the whole picture; the world's
  * interiors, which are drawn alone, give `{ x: 0, y: 0 }`.
- * @param {{ entry: ProjectEntry, reads?: ProjectReads | null, setting?: BubbleSetting, dress?: Dress | null, origin?: Point }} input
+ * @param {{ entry: ProjectEntry, reads?: ProjectReads | null, setting?: BubbleSetting, dress?: Dress | null, origin?: Point, painted?: boolean }} input
  * @returns {BuildingWorld | null}
  */
-export function worldOf({ entry, reads, setting = "important", dress = null, origin = ORIGIN }) {
+export function worldOf({ entry, reads, setting = "important", dress = null, origin = ORIGIN, painted = true }) {
   if (!reads || !reads.agents) return null;
   const agents = listOf(reads.agents.agents);
   const states = agentStates(reads, isAccepted(entry, reads));
@@ -302,7 +302,7 @@ export function worldOf({ entry, reads, setting = "important", dress = null, ori
   const project = entry.name || entry.id;
   /** @type {BuildingWorld} */
   const world = { project, dress, scale: SCALE, building: { x: origin.x, y: origin.y, w: plan.w, h: plan.h }, rooms: worldRooms, figures, setting, plan, origin: { x: origin.x, y: origin.y }, cells: plan.cells,
-    idle: plan.idle.map((spot) => pointOf(spot, origin)), idleSpots: idleSpotsOf(plan, decorOf(dress, plan)).map((s) => ({ ...s, x: origin.x + s.x - CHAR_AX, y: origin.y + s.y - CHAR_AY, depth: origin.y + s.depth })),
+    idle: plan.idle.map((spot) => pointOf(spot, origin)), idleSpots: figureSpots(plan, painted ? decorOf(dress, plan) : new Map(), origin), ...(painted ? {} : { decorLater: true }),
     seed: entry.id };
   const handovers = handoversOf(reads.feedDay);
   if (handovers) world.handovers = handovers;

@@ -4,7 +4,7 @@
     uv run --with playwright==1.63.0 python3 scripts/paint_measure/driver.py --root <demo copy> --config desk1 --rep 1 --out <dir> [--trace] [--only a,b]
 
 Input goes through the DevTools protocol (`Input.dispatchMouseEvent`, `Input.dispatchTouchEvent`), the autopilot is taken over with a key press, reduced motion is off and
-the route is `#/city`. Each scenario runs in the same page, one after the other, and writes the file after each one.
+the route is `#/city`. The scenarios run in that page one after the other, except the two cold ones, each in a fresh page of its own; the file is written after each one.
 """
 from __future__ import annotations
 
@@ -51,7 +51,7 @@ def main() -> int:
                 return {m["name"]: m["value"] for m in cdp.send("Performance.getMetrics")["metrics"]}
 
             def stats():
-                return pg.evaluate("""() => { const w = __wbWorld; const s = w.stats(); let px = 0, n = 0; for (const c of document.querySelectorAll('canvas')) { n++; px += c.width * c.height; }
+                return pg.evaluate("""() => { const w = globalThis.__wbWorld; if (!w) return {}; const s = w.stats(); let px = 0, n = 0; for (const c of document.querySelectorAll('canvas')) { n++; px += c.width * c.height; }
                   return { ...s, levels: w.control.camera.levels(), canvases: n, canvasMPx: px / 1e6 }; }""")
 
             def target():
@@ -124,12 +124,22 @@ def main() -> int:
                 pg.evaluate("__wbWorld.fit()")
                 return pg.evaluate("__waitIdle(30000)")
 
-            def run(name, action, prep=None):
+            def zoom_to(z):
+                """Step the zoom from where it is until it rests at the level `z`."""
+                for _ in range(12):
+                    now = pg.evaluate("__wbWorld.stats().zoom")
+                    if abs(now - z) < 1e-6:
+                        return
+                    button("Zoom in" if now < z else "Zoom out", 1)
+                    pg.evaluate("__waitIdle(30000)")
+                raise RuntimeError(f"the zoom never rested at {z}")
+
+            def run(name, action, prep=None, idle=True):
                 if only and name not in only:
                     return
                 if prep:
                     prep()
-                pre_idle = pg.evaluate("__waitIdle(30000)")
+                pre_idle = pg.evaluate("__waitIdle(30000)") if idle else None
                 before = stats()
                 m0 = metrics()
                 lat.clear()
@@ -153,15 +163,39 @@ def main() -> int:
                 after = stats()
                 dm = {k: m1[k] - m0.get(k, 0) for k in m1 if isinstance(m1[k], (int, float))}
                 results["scenarios"].append({"name": name, "pre_idle_ms": pre_idle, "input_ms": t_in, "sharp_after_input_ms": sharp, "sharp_ring_ms": sharp_ring, "before": before, "after": after,
+                                             "sharp_tiles_ms": sharp_both["tiles"], "bytes_tiles": sharp_both["bytesTiles"], "bytes_ring": sharp_both["bytesRing"], "jobs_tiles": sharp_both["jobsTiles"],
                                              "metrics_delta": dm, "rec": rec, "dispatch_ms": list(lat), "trace": trace, "page_errors": list(page_errors)})
                 page_errors.clear()
                 path.write_text(json.dumps(results), encoding="utf-8")
-                print(cfg, rep, name, "frames", len(rec["frames"]), "p", before["p"], "->", after["p"], "sharp", round(sharp), "ring", round(sharp_ring), flush=True)
+                print(cfg, rep, name, "frames", len(rec["frames"]), "p", before.get("p"), "->", after.get("p"), "tiles", round(sharp_both["tiles"]), "sharp", round(sharp), "ring", round(sharp_ring), flush=True)
 
-            def to_half():
+            def to_level(z):
                 reset_fit()
-                button("Zoom in", 1)
+                zoom_to(z)
+
+            def cold(name, action, prep=None):
+                """One scenario in a page of its own, on the screen the demo's tour reached (a building): what that page holds of the city is in the record's `before`."""
+                nonlocal pg, cdp
+                if only and name not in only:
+                    return
+                first, first_cdp = pg, cdp
+                fresh = B.new_context(b, cfg)
+                try:
+                    pg = B.open_demo(fresh, port)
+                    pg.on("pageerror", lambda e: page_errors.append(str(e)))
+                    cdp = fresh.new_cdp_session(pg)
+                    cdp.send("Performance.enable")
+                    pg.wait_for_function("() => globalThis.__wbWorld && globalThis.__wbPaint", timeout=15000)
+                    run(name, action, prep=prep, idle=False)
+                finally:
+                    pg, cdp = first, first_cdp
+                    fresh.close()
+
+            def inside_at_three():
+                if not pg.evaluate("location.hash.startsWith('#/p/')"):
+                    raise RuntimeError("the demo's tour is not on a building")
                 pg.evaluate("__waitIdle(30000)")
+                zoom_to(3)
 
             if cfg != "phone":
                 run("wheel-step-in", lambda: notches(-100), prep=reset_fit)
@@ -174,8 +208,8 @@ def main() -> int:
                 run("pinch-out", lambda: burst(52, 4, ctrl=True))
                 run("buttons-in", lambda: button("Zoom in", 4), prep=reset_fit)
                 run("buttons-out", lambda: button("Zoom out", 4))
-                run("pan-at-half", lambda: (drag(1000, 500, -500, -150), drag(500, 350, 500, 150)), prep=to_half)
-                run("pan-at-one", lambda: (drag(1000, 500, -500, -150), drag(500, 350, 500, 150)), prep=lambda: (button("Zoom in", 1), pg.evaluate("__waitIdle(30000)")))
+                run("pan-at-half", lambda: (drag(1000, 500, -500, -150), drag(500, 350, 500, 150)), prep=lambda: to_level(0.5))
+                run("pan-at-one", lambda: (drag(1000, 500, -500, -150), drag(500, 350, 500, 150)), prep=lambda: to_level(1))
             else:
                 run("buttons-in", lambda: button("Zoom in", 4), prep=reset_fit)
                 run("buttons-out", lambda: button("Zoom out", 4))
@@ -184,7 +218,9 @@ def main() -> int:
                     return pg.evaluate("(() => { const r = __wbWorld.el.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 3]; })()")
                 run("touch-pinch-in", lambda: (lambda xy: pinch_touch(xy[0], xy[1], 60, 300))(mid()), prep=reset_fit)
                 run("touch-pinch-out", lambda: (lambda xy: pinch_touch(xy[0], xy[1], 300, 60))(mid()))
-                run("touch-pan-mid", lambda: (lambda xy: (drag(xy[0] + 100, xy[1], -200, -80, touch=True), drag(xy[0] - 100, xy[1] - 80, 200, 80, touch=True)))(mid()), prep=to_half)
+                run("touch-pan-mid", lambda: (lambda xy: (drag(xy[0] + 100, xy[1], -200, -80, touch=True), drag(xy[0] - 100, xy[1] - 80, 200, 80, touch=True)))(mid()), prep=lambda: to_level(0.5))
+            cold("cold-overview", lambda: pg.evaluate("location.hash = '#/city'"))
+            cold("cold-burst-out", lambda: burst(24, 12), prep=inside_at_three)
             results["errors"] = page_errors[:20]
         finally:
             path.write_text(json.dumps(results), encoding="utf-8")

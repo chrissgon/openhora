@@ -1,6 +1,6 @@
-"""Tests of the world's camera (CITY-WORLD, CW1): the ported camera and its control (`office/camera.js`, `office/camera-control.js`) when they are built with an explicit
-set of `levels` (the city's world), and their unchanged behaviour when they are not (the building's camera and the phone's). With levels: the set is the camera's
-levels, every level is a rest, the minimum zoom is the set's first, a pinch places the pieces again at each level it crosses (B1), snapping and stepping and moves
+"""Tests of the world's camera (CITY-WORLD, CW1; the never-outside rule and the overview's counts, CITY-LOOK CL4): the ported camera and its control (`office/camera.js`, `office/camera-control.js`) when they are built with an explicit
+set of `levels` (the city's world), and their unchanged behaviour when they are not (the building's camera and the phone's). With levels: the camera uses the levels
+whose whole view fits in its bounds, the view never leaves the bounds, every usable level is a rest, nothing is placed again in the middle of a gesture (Z12: a pinch only past four times the placed level), snapping and stepping and moves
 are in log2, a flight is one or three segments, the home target (the city, a building, an agent) is framed again on a measure and a replan and cleared by any
 input, the `moved` flag is set by input and by a fly, and the last rest below the interior level is kept. Without levels: whole steps, linear snapping and moves,
 byte for byte as `test_interface_office_camera.py` pins them (R2-M7). Offline: Node and a fake clock.
@@ -14,7 +14,7 @@ from interface_kit import needs_node, run_lobby_node as run_node
 RIG = r"""
 import { createCameraControl } from "@JS@/office/camera-control.js";
 import { Camera } from "@JS@/office/camera.js";
-import { LEVELS, flyPath } from "@JS@/office/world-lod.js";
+import { levelsOf, overviewOf, flyPath, zInt } from "@JS@/office/world-lod.js";
 import { cityPlan } from "@JS@/office/city/plan.js";
 let T = 1000;
 const ZERO = { top: 0, right: 0, bottom: 0, left: 0 };
@@ -25,7 +25,8 @@ function rig(plan = mkPlan(), over = {}) {
   const rec = { apply: [], rezoom: [], marked: [], frames: 0, remeasure: 0 };
   const st = { reduced: false, plan, figures: new Map() };
   const frameOf = (t) => {
-    if (t.kind === "city") { const e = st.plan.extent; return { x: e.x - 80, y: e.y - 80, w: e.w + 160, h: e.h + 160 }; }
+    // the world's own rule (city_view-world.js `frameOf`): the overview's rect for the free area at the lowest level
+    if (t.kind === "city") { const cam = c.camera; return overviewOf(st.plan, Math.max(80, cam.viewH - cam.insets.top - cam.insets.bottom) / cam.lowest()); }
     if (t.kind === "building") {
       const f = st.plan.buildings.find((b) => b.id === t.id);
       if (!f) return null;
@@ -38,7 +39,7 @@ function rig(plan = mkPlan(), over = {}) {
   const c = createCameraControl({
     now: () => T, reduced: () => st.reduced, apply: (t) => rec.apply.push({ ...t }), rezoom: (l) => rec.rezoom.push(l), marked: (id) => rec.marked.push(id),
     frames: () => { rec.frames += 1; }, remeasure: () => { rec.remeasure += 1; }, figures: () => st.figures, footOf: (f) => ({ x: f.at.x, y: f.at.y }),
-    selected: () => null, levels: LEVELS, bounds: () => { const e = st.plan.extent; return { x: e.x - 160, y: e.y - 160, w: e.w + 320, h: e.h + 320 }; },
+    selected: () => null, levels: levelsOf("desk"), bounds: () => ({ ...st.plan.extent }),
     frameOf, zInt: 1, flyPath, ...over,
   });
   const run = (ms, step = 16) => { for (let t = 0; t < ms; t += step) { T += step; c.tick(st.figures, T); } };
@@ -51,22 +52,28 @@ const freeCentre = (cam) => ({ x: cam.x + (cam.insets.left - cam.insets.right) /
 LEVELS_AND_STEPS = RIG + r"""
 const out = {};
 {
-  const { c } = rig();
+  const { c } = rig(mkPlan(), { levels: levelsOf("phone") });
   const cam = c.camera;
-  out.levels = cam.levels();
-  out.isSet = JSON.stringify(cam.levels()) === JSON.stringify([...LEVELS]);
-  out.range = cam.range();
   c.start({ kind: "city" }, null, 0.25);
   c.measure({ w: 1440, h: 900, insets: { ...INSETS } });
+  out.levels = cam.levels();
+  out.isSet = JSON.stringify(cam.levels()) === JSON.stringify([...levelsOf("phone")]);
+  out.range = cam.range();
   out.minZoom = cam.minZoom;
   out.snap = [cam.snapZoom(0.7), cam.snapZoom(0.72), cam.snapZoom(1.4), cam.snapZoom(1.5), cam.snapZoom(0.03), cam.snapZoom(9), cam.snapZoom(2.4), cam.snapZoom(2.5)];
   out.down = [cam.snapZoom(0.7, "down"), cam.snapZoom(0.2, "up")];
-  cam.zoom = 0.125; out.step = [cam.stepZoom(1), cam.stepZoom(-1), cam.stepZoom(-3)];
-  cam.zoom = 0.5; out.step2 = [cam.stepZoom(1), cam.stepZoom(-1)];
+  cam.zoom = 0.5; out.step = [cam.stepZoom(1), cam.stepZoom(-1), cam.stepZoom(-3)];
+  cam.zoom = 1; out.step2 = [cam.stepZoom(1), cam.stepZoom(-1)];
+  // a view wider than the bounds at a level leaves that level out: every method that chooses one reads the set from the lowest up
+  const b = cam.bounds;
+  cam.setView(b.w * 0.75, 600, 1);
+  out.filtered = { lowest: cam.lowest(), levels: cam.levels(), range: cam.range(), snap: cam.snapZoom(0.05), step: cam.stepZoom(-9) };
+  cam.setView(b.w * 100, 600, 1);
+  out.none = [cam.lowest(), cam.levels()];
 }
 {
   // every level is a rest: stepping up and down through the whole set places the pieces at each of them
-  const { c, rec, run } = rig();
+  const { c, rec, run } = rig(mkPlan(), { levels: levelsOf("phone") });
   c.start({ kind: "city" }, null, 0.25);
   c.measure({ w: 1440, h: 900, insets: { ...ZERO } });
   const seen = [];
@@ -77,11 +84,11 @@ const out = {};
   out.free = c.camera.freeZoom;
 }
 {
-  // log2 moves: the midpoint of 1/16 to 4 is 1/2, and the path is linear in x and y
-  const cam = new Camera(LEVELS);
+  // log2 moves: the midpoint of 1/4 to 4 is 1, and the path is linear in x and y
+  const cam = new Camera(levelsOf("phone"));
   cam.setView(800, 600, 1);
   cam.bounds = { x: -1e6, y: -1e6, w: 2e6, h: 2e6 };
-  cam.zoom = 1 / 16; cam.x = 0; cam.y = 0;
+  cam.zoom = 1 / 4; cam.x = 0; cam.y = 0;
   cam.animateTo(1000, 0, 4, 0, 400);
   cam.update(200, null, 0);
   out.logMid = [cam.zoom, cam.x];
@@ -105,62 +112,99 @@ console.log(JSON.stringify(out));
 @needs_node
 def test_a_camera_built_with_levels_rests_at_every_level_and_snaps_in_log2(tmp_path):
     o = run_node(tmp_path, LEVELS_AND_STEPS)
-    assert o["levels"] == [0.0625, 0.125, 0.25, 0.5, 1, 2, 3, 4, 5, 6] and o["isSet"] is True, "`levels()` is the given set"
-    assert o["range"] == [0.0625, 6], "the clamps are the set's ends"
-    assert o["minZoom"] == 0.0625, "`minZoom` is the set's first level"
+    every = [0.25, 0.5, 1, 2, 3, 4, 5, 6]
+    assert o["levels"] == every and o["isSet"] is True, "`levels()` is the given set when every level's view fits in the bounds"
+    assert o["range"] == [0.25, 6], "the clamps are the set's ends"
+    assert o["minZoom"] == 0.25, "`minZoom` is the lowest level the view can use"
     # log2: the threshold between 1/2 and 1 is 0.7071, between 1 and 2 it is 1.4142 (linear: 0.75 and 1.5)
-    assert o["snap"] == [0.5, 1, 1, 2, 0.0625, 6, 2, 3], "0.72 snaps to 1 where the linear camera takes 1/2; 1.4 to 1 and 1.5 to 2; 2.4 to 2 and 2.5 to 3 (log2)"
+    assert o["snap"] == [0.5, 1, 1, 2, 0.25, 6, 2, 3], "0.72 snaps to 1 where the linear camera takes 1/2; 1.4 to 1 and 1.5 to 2; 2.4 to 2 and 2.5 to 3 (log2)"
     assert o["down"] == [0.5, 0.25]
-    assert o["step"] == [0.25, 0.0625, 0.0625] and o["step2"] == [1, 0.25]
-    assert o["rested"] == [0.0625, 0.125, 0.25, 0.5, 1, 2, 3, 4, 5, 6], "the camera rests at every level and only at them"
-    assert o["rezoom"] == [0.0625, 0.125, 0.25, 0.5, 1, 2, 3, 4, 5, 6] and o["free"] is False, "and the pieces are placed again at each"
-    assert abs(o["logMid"][0] - 0.5) < 1e-9 and o["logMid"][1] == 500, "a move's zoom is interpolated in log2: the midpoint of 1/16 to 4 is 1/2"
+    assert o["step"] == [1, 0.25, 0.25] and o["step2"] == [2, 0.5]
+    f = o["filtered"]
+    assert f["lowest"] == 1 and f["levels"] == [1, 2, 3, 4, 5, 6] and f["range"] == [1, 6] and f["snap"] == 1 and f["step"] == 1, "a level whose view is wider than the bounds is in no method's reach"
+    assert o["none"] == [6, [6]], "no level fits: the highest one alone"
+    assert o["rested"] == every, "the camera rests at every level and only at them"
+    assert o["rezoom"] == every and o["free"] is False, "and the pieces are placed again at each"
+    assert abs(o["logMid"][0] - 1) < 1e-9 and o["logMid"][1] == 500, "a move's zoom is interpolated in log2: the midpoint of 1/4 to 4 is 1"
     assert o["logEnd"] == [4, 1000, False]
     z = [s[0] for s in o["path"]]
     assert z[0] == 1 and z[-1] == 1 and min(z) < 1 and o["path"][-1][1] == 2000, "a flight along a path goes out, across and back in"
-    assert o["top"] == 6 and o["bottom"] == 0.0625
+    assert o["top"] == 6 and o["bottom"] == 0.25
 
 
-PINCH = RIG + r"""
+HELD = RIG + r"""
 const out = {};
+const M = { w: 1440, h: 900, insets: { ...ZERO } };
+/** a rig at the overview, whose every placement is recorded with whether the camera was moving */
+function held() {
+  const g = rig(mkPlan(Array.from({ length: 20 }, (_, i) => ({ id: "p" + i, cols: 4 }))), { rezoom: (l) => rezooms.push({ level: l, moving: Boolean(g.c.camera.anim || g.c.camera.freeZoom), zoom: g.c.camera.zoom }) });
+  const rezooms = [];
+  g.c.start({ kind: "city" }, null, 0);
+  g.c.measure(M);
+  g.run(600);
+  rezooms.length = 0;
+  return { ...g, rezooms };
+}
+const state = (g) => ({ rez: g.rezooms.slice(), zoom: g.c.camera.zoom, level: g.c.level(), animating: g.c.camera.animating });
 {
-  // B1: a pinch from 1/8 to 1 places the pieces again at 1/4, 1/2 and 1 before the settle, and only when the live zoom leaves [0.7, 1.5] of the placed level
-  const { c, rec, st } = rig();
-  c.start({ kind: "city" }, null, 0.125);
-  c.measure({ w: 1000, h: 700, insets: { ...ZERO } });
-  c.camera.stop();
-  c.camera.zoom = 0.125; c.camera.freeZoom = false;
-  c.zoomStep(0); // places the pieces at 1/8 (a no-op move to the same level)
-  const first = rec.rezoom.length;
-  const steps = [];
-  let z = 0.125;
-  while (z < 1) {
-    z = Math.min(1, z * 1.05);
-    c.input.zoomAt(z, 500, 350, 0, false);
-    steps.push([Math.round(z * 1000) / 1000, c.level()]);
-  }
-  out.sequence = rec.rezoom.slice(first);
-  out.free = c.camera.freeZoom;
-  out.levelsSeen = [...new Set(steps.map((s) => s[1]))];
-  // each re-place happened where the ratio left [0.7, 1.5]
-  let placed = 0.125, ok = true;
-  for (const [zoom, level] of steps) { if (level !== placed) { const r = zoom / placed; if (r >= 0.7 && r <= 1.5) ok = false; placed = level; } }
-  out.hysteresis = ok;
-  // the trackpad's settle then takes the nearest level
-  c.input.settle(0); c.camera.update(T + 1000, null, 0);
-  out.settled = [c.camera.zoom, c.camera.freeZoom];
+  // a flight from 1/2 into a building, then one to the building farthest from it
+  const g = held();
+  out.from = g.c.camera.zoom;
+  g.c.flyTo({ kind: "building", id: "p0" }); g.run(1500);
+  out.into = state(g);
+  g.rezooms.length = 0;
+  const list = g.st.plan.buildings;
+  const far = list.reduce((a, b) => (Math.hypot(b.x - list[0].x, b.y - list[0].y) > Math.hypot(a.x - list[0].x, a.y - list[0].y) ? b : a), list[0]);
+  g.c.flyTo({ kind: "building", id: far.id });
+  out.farPath = g.c.camera.anim.path.length;
+  g.run(1500);
+  out.across = state(g);
+}
+{
+  // a wheel burst over every level, both ways: the steps come while the move runs
+  const g = held();
+  for (let k = 0; k < 6; k++) { g.c.zoomStep(1); g.run(48); }
+  g.run(3000);
+  out.burstIn = state(g);
+  g.rezooms.length = 0;
+  for (let k = 0; k < 6; k++) { g.c.zoomStep(-1); g.run(48); }
+  g.run(3000);
+  out.burstOut = state(g);
+}
+for (const [name, to] of [["near", 1.9], ["far", 3]]) {
+  // a pinch from 1/2, which knows no end
+  const g = held();
+  let z = 0.5;
+  while (z < to) { z = Math.min(to, z * 1.05); g.c.input.zoomAt(z, 700, 450, 0, false); }
+  const before = g.rezooms.slice();
+  g.c.input.settle(0); g.run(1500);
+  out[name] = { before, ...state(g) };
 }
 console.log(JSON.stringify(out));
 """
 
 
 @needs_node
-def test_a_pinch_places_the_pieces_again_at_each_level_with_hysteresis(tmp_path):
-    o = run_node(tmp_path, PINCH)
-    assert o["sequence"] == [0.25, 0.5, 1], "rezoom is called at 1/4, 1/2 and 1 during the pinch from 1/8 to 1, before the settle (B1)"
-    assert o["free"] is True and o["levelsSeen"] == [0.125, 0.25, 0.5, 1]
-    assert o["hysteresis"] is True, "the placed level changes only when zoom / placed leaves [0.7, 1.5]"
-    assert o["settled"] == [1, False], "the settle lands on a level"
+def test_nothing_is_placed_again_in_the_middle_of_a_gesture(tmp_path):
+    """CITY-LOOK Z12: a move with a known end keeps the placed level to its end, and places once, at rest."""
+    o = run_node(tmp_path, HELD)
+    assert o["from"] == 0.5 and o["into"]["zoom"] >= 1 and o["across"]["zoom"] >= 1 and o["farPath"] == 4, "a flight into a building, and one out, across and in to the farthest"
+    for name in ("into", "across", "burstIn", "burstOut"):
+        r = o[name]
+        assert len(r["rez"]) <= 1 and not any(x["moving"] for x in r["rez"]), f"{name}: at most one placement, after the last moving frame: {r['rez']}"
+        assert r["animating"] is False and r["level"] == r["zoom"], f"{name}: at rest the placed level is the zoom"
+    assert len(o["into"]["rez"]) == 1 and o["into"]["rez"][0]["level"] == o["into"]["zoom"]
+    assert o["burstIn"]["zoom"] == 6 and len(o["burstIn"]["rez"]) == 1 and o["burstOut"]["zoom"] == 0.5 and len(o["burstOut"]["rez"]) == 1, "the bursts crossed every level"
+
+
+@needs_node
+def test_a_pinch_places_the_pieces_again_only_past_four_times_the_placed_level(tmp_path):
+    """CITY-LOOK Z12: a pinch knows no end, so it lets the placed level go once the zoom is over four times away from it."""
+    o = run_node(tmp_path, HELD)
+    assert o["near"]["before"] == [], "from 1/2 to 1.9 nothing is placed before the settle"
+    assert len(o["near"]["rez"]) == 1 and o["near"]["zoom"] == 2 and o["near"]["level"] == 2, "the settle places once"
+    assert len(o["far"]["before"]) == 1 and o["far"]["before"][0]["zoom"] > 2, "from 1/2 to 3 it is placed once, past 2"
+    assert o["far"]["zoom"] == 3 and o["far"]["level"] == 3
 
 
 HOME = RIG + r"""
@@ -293,7 +337,7 @@ const big = Array.from({ length: 30 }, (_, i) => ({ id: "p" + i, cols: 4 }));
   c.start({ kind: "city" }, null, 0.25);
   c.measure(M);
   out.rest0 = c.cityRest();
-  c.zoomStep(1); run(600);
+  c.input.panBy(-900, -500); c.zoomStep(0); run(600);
   out.rest1 = c.cityRest();
   c.flyTo({ kind: "building", id: "p7" }); run(1500);
   out.inside = c.camera.zoom;
@@ -329,7 +373,7 @@ console.log(JSON.stringify(out));
 def test_fit_and_flights_frame_the_home_target_at_a_level_and_remember_the_cities_rest(tmp_path):
     o = run_node(tmp_path, FLY)
     c = o["city"]
-    assert c["inSet"] is True and 0.0625 <= c["zoom"] <= 0.5 and c["home"] == {"kind": "city"}, "the city's frame is at a level in [1/16, 1/2]"
+    assert c["inSet"] is True and c["zoom"] == 0.5 and c["home"] == {"kind": "city"}, "the overview is at the lowest level the desk's view can use"
     f = o["fly"]
     assert f["moved"] is True and f["home"] == {"kind": "building", "id": "p7"} and f["animating"] is True and f["log"] is True, "a fly sets `moved` and the home target"
     assert 420 <= f["dur"] <= 900 and f["path"] in (2, 4), "its duration is between 420 and 900 ms, along a path"
@@ -337,7 +381,7 @@ def test_fit_and_flights_frame_the_home_target_at_a_level_and_remember_the_citie
     assert o["fit"]["moved"] is True and o["fit"]["home"] == {"kind": "city"} and o["fit"]["animating"] is True, "fit is a move to the city's frame"
     assert o["fitDone"]["same"] is True, "and lands where the first view of the city was"
     assert o["rest0"] is not None and o["rest0"]["zoom"] < 1, "the first view of the city is itself a rest below the interior level"
-    assert o["rest1"] is not None and o["rest1"]["zoom"] < 1, "a rest below the interior level is kept"
+    assert o["rest1"] is not None and o["rest1"]["zoom"] < 1 and o["rest1"] != o["rest0"], "a rest below the interior level is kept: the last one"
     assert o["inside"] >= 1
     b = o["back"]
     assert abs(b["zoom"] - o["rest1"]["zoom"]) < 1e-9 and b["moved"] is True and b["home"] is None, "back to the city goes to the last rest below the interior level"
@@ -405,43 +449,10 @@ def test_a_camera_built_without_levels_keeps_its_linear_whole_steps(tmp_path):
 
 MOVES = RIG + r"""
 const out = {};
-function flight(startZoom, target, endTick = 1200) {
-  const { c, rec, st, run } = rig();
-  c.start({ kind: "city" }, null, 0.25);
-  c.measure({ w: 1440, h: 900, insets: { ...ZERO } });
-  c.camera.stop(); c.camera.zoom = startZoom; c.camera.x = 4000; c.camera.y = 800; c.camera.clamp();
-  c.tick(st.figures, T);
-  const before = rec.rezoom.length;
-  c.flyTo(target);
-  let worst = 0, levels = [];
-  for (let t = 0; t < endTick; t += 16) {
-    T += 16; c.tick(st.figures, T);
-    const lv = c.level();
-    levels.push(lv);
-    worst = Math.max(worst, c.camera.zoom / lv, lv / c.camera.zoom);
-  }
-  return { rez: rec.rezoom.slice(before), worst, end: c.camera.zoom, level: c.level(), animating: c.camera.animating };
-}
-// a fly from the city (1/16) into a building at 1: the pieces follow the live zoom, one new level per octave, ratio in [0.7, 1.5] at every frame
-{
-  const f = flight(1 / 16, { kind: "building", id: "p5" });
-  out.into = { rez: f.rez, worst: Math.round(f.worst * 1000) / 1000, end: f.end, level: f.level, animating: f.animating };
-}
-// and from a building out to the city
-{
-  const f = flight(1, { kind: "city" });
-  out.out = { rez: f.rez, worst: Math.round(f.worst * 1000) / 1000, end: f.end, level: f.level, animating: f.animating };
-}
-// a camera without levels: a move's level is still the animation's target (byte for byte)
-{
-  const cam = new Camera();
-  cam.setView(800, 600, 1);
-  out.plain = [cam.levels().length, cam.log];
-}
 // seeding the last rest, and applying the home target again with no flag
 {
   const { c, st, run } = rig();
-  c.start({ kind: "city" }, null, 0.25, { cityRest: { x: 1234, y: 567, zoom: 0.25 } });
+  c.start({ kind: "city" }, null, 0.25, { cityRest: { x: 1234, y: 567, zoom: 0.5 } });
   out.seeded = c.cityRest();
   c.measure({ w: 1440, h: 900, insets: { ...ZERO } });
   c.setCityRest(null); out.cleared = c.cityRest();
@@ -464,20 +475,9 @@ console.log(JSON.stringify(out));
 
 
 @needs_node
-def test_a_world_camera_places_the_pieces_at_the_live_zoom_through_a_flight(tmp_path):
-    o = run_node(tmp_path, MOVES)
-    i = o["into"]
-    assert i["rez"] == sorted(i["rez"]) and i["rez"][-1] == 1 and 0.5 in i["rez"] and 0.25 in i["rez"] and len(i["rez"]) <= 5, "a fly from 1/16 into a building places the pieces at each octave it crosses, at most 5 times"
-    assert i["worst"] <= 1.5 + 1e-9 and i["end"] == 1 and i["level"] == 1 and i["animating"] is False, "the zoom stays within [0.7, 1.5] of the level, and the fly lands on 1"
-    out = o["out"]
-    assert out["rez"][-1] <= 0.5 and len(out["rez"]) <= 5 and out["worst"] <= 1.5 + 1e-9, "and from a building out to the city"
-    assert o["plain"] == [10, False] or o["plain"][1] is False, "a camera built without levels is not a log camera"
-
-
-@needs_node
 def test_the_last_rest_can_be_seeded_and_a_pending_agent_is_framed_by_its_building_until_rehome(tmp_path):
     o = run_node(tmp_path, MOVES)
-    assert o["seeded"] == {"x": 1234, "y": 567, "zoom": 0.25} and o["cleared"] is None, "`start` and `setCityRest` seed the last rest"
+    assert o["seeded"] == {"x": 1234, "y": 567, "zoom": 0.5} and o["cleared"] is None, "`start` and `setCityRest` seed the last rest"
     assert o["rehomed"] is True and o["rehomeMoved"] is False, "`rehome` applies the home target again and sets no flag"
     assert o["earlyNear"] is True, "until the figure is known the camera frames the agent's building"
     assert abs(o["after"]["x"] - o["at"]["x"]) <= 1 and abs(o["after"]["y"] - o["at"]["y"]) <= 1, "after rehome the camera is on the agent"
@@ -544,3 +544,275 @@ console.log(JSON.stringify(out));
         assert o[name]["reads"] == 1, f"{name}: the element's box is read once for the whole gesture"
     assert o["burst"]["still"] == 0, "the retarget keeps the move's speed: no frame of the burst stands still"
     assert o["burst"]["z1"] > o["burst"]["z0"] and o["out"]["z1"] < o["out"]["z0"]
+
+
+OUTSIDE = RIG + r"""
+const PLANTED = @PLANTED@;
+if (PLANTED) {
+  // the planted case: the clamp of the free area (what a camera without levels does) lets a panel's margin show beyond the city's edge
+  Camera.prototype.clampedAt = function (x, y, z) {
+    const b = this.bounds, i = this.insets;
+    const l = (-this.viewW / 2 + i.left) / z, r = (this.viewW / 2 - i.right) / z, t = (-this.viewH / 2 + i.top) / z, d = (this.viewH / 2 - i.bottom) / z;
+    return { x: b.w <= r - l ? b.x + b.w / 2 - (l + r) / 2 : Math.max(b.x - l, Math.min(b.x + b.w - r, x)), y: b.h <= d - t ? b.y + b.h / 2 - (t + d) / 2 : Math.max(b.y - t, Math.min(b.y + b.h - d, y)) };
+  };
+}
+let worst = 0, checks = 0, stage = "";
+const bad = [];
+const many = (n) => cityPlan(Array.from({ length: n }, (_, i) => ({ id: "p" + i, cols: [3, 4, 14, 9, 5][i % 5], floors: 1 + i % 4 })));
+const DESK = { top: 80, right: 60, bottom: 60, left: 354 }, PHONE = { top: 128, right: 0, bottom: 8, left: 0 };
+const VIEWS = [["desk", 1920, 1080, DESK], ["desk", 1440, 900, DESK], ["desk", 1280, 720, { top: 80, right: 466, bottom: 400, left: 354 }], ["phone", 390, 760, PHONE], ["phone", 360, 640, { ...PHONE, bottom: 330 }]];
+for (const n of [0, 1, 3, 20, 60]) for (const [layout, w, h, insets] of VIEWS) {
+  const g = rig(many(n), { levels: levelsOf(layout), zInt: zInt(layout) });
+  const { c, st } = g;
+  const cam = c.camera;
+  const check = (tag) => {
+    const e = st.plan.extent;
+    const out = Math.max(e.x - (cam.x - cam.viewW / 2 / cam.zoom), e.y - (cam.y - cam.viewH / 2 / cam.zoom), (cam.x + cam.viewW / 2 / cam.zoom) - e.x - e.w, (cam.y + cam.viewH / 2 / cam.zoom) - e.y - e.h) * cam.zoom;
+    checks += 1;
+    if (out > worst) worst = out;
+    if (out > 1e-6 && bad.length < 8) bad.push([tag, n, layout, cam.viewW, cam.viewH, cam.zoom, out]);
+  };
+  // every frame of a move
+  const settle = (tag, frames = 200) => { for (let i = 0; i < frames; i++) { T += 16; const more = c.tick(st.figures, T); check(tag); if (!more) break; } };
+  const measure = (W, H) => { c.measure({ w: W, h: H, insets: { ...insets } }); check("measure"); };
+  c.measure({ w, h, insets: { ...insets } });
+  c.start({ kind: "city" }, null, 0); check("start");
+  const e = st.plan.extent;
+  for (const z of cam.levels()) {
+    cam.zoom = z;
+    for (let a = 0; a < 9; a++) for (let b = 0; b < 9; b++) { cam.x = e.x + e.w * a / 8; cam.y = e.y + e.h * b / 8; c.input.panBy(0, 0); check("grid"); }
+  }
+  for (const [dx, dy] of [[5e4, 5e4], [-5e4, -5e4], [5e4, -5e4], [-5e4, 5e4]]) {
+    c.input.panBy(dx, dy); check("pan");
+    c.input.zoomAt(0.01, w - 1, h - 1, 0, false); check("pinch out at a corner");
+    c.input.settle(0); settle("settle");
+  }
+  c.fit(); check("fit"); settle("fit");
+  const list = st.plan.buildings;
+  if (list.length > 1) {
+    const far = list.reduce((a, b) => (Math.hypot(b.x - list[0].x, b.y - list[0].y) > Math.hypot(a.x - list[0].x, a.y - list[0].y) ? b : a), list[0]);
+    for (const id of [list[0].id, far.id]) { c.flyTo({ kind: "building", id }); check("fly"); settle("flight"); }
+    c.backToCity(); settle("back");
+  }
+  for (const [dir, sx, sy] of [[1, w - 5, h - 5], [-1, 5, 5], [1, 5, h - 5], [-1, w - 5, 5]]) { for (let k = 0; k < 7; k++) { c.zoomStep(dir, sx, sy); check("burst"); settle("burst", 4); } settle("burst"); }
+  // resizes, the last two of which raise the lowest level
+  c.input.panBy(5e4, 5e4);
+  for (const [W, H] of [[360, 640], [1920, 1080], [w, h], [7000, 4000], [8000, 600], [w, h]]) { measure(W, H); settle("resize"); }
+  // the view grows past the lowest level while a move runs: towards a building, towards home, and during a follow
+  c.fit(); settle("fit");
+  if (list.length) {
+    c.flyTo({ kind: "building", id: list[list.length - 1].id }); settle("mid", 8); measure(8000, 600); settle("resize in a flight"); measure(w, h); settle("back");
+    c.flyTo({ kind: "building", id: list[0].id }); settle("in"); c.fit(); settle("mid", 8); measure(8000, 600); settle("resize on the way home"); measure(w, h); settle("back");
+    c.zoomStep(1); settle("in"); c.zoomStep(-1, w - 5, h - 5); settle("mid", 3); measure(8000, 600); settle("resize in a step"); measure(w, h); settle("back");
+    const f = list[list.length - 1];
+    st.figures.set("a", { at: { x: f.x + f.w, y: f.y + f.h } });
+    c.focusAgent("a", { follow: true }); check("follow"); settle("follow", 40); measure(8000, 600); settle("resize in a follow", 40); measure(w, h); settle("follow", 40);
+    st.figures.get("a").at = { x: -5e4, y: 5e4 }; settle("follow out of the city", 60);
+    c.interact(); check("interact");
+  }
+  // a board's frame that looks outside the city
+  c.start({ kind: "city" }, { zoom: 1 / 16, ox: 9e4, oy: -9e4 }, 0); check("board"); measure(w + 1, h); c.tick(st.figures, (T += 16)); check("board resized");
+  // a plan that shrinks to none, with the camera at a far corner
+  c.start({ kind: "city" }, null, 0); c.input.panBy(-5e4, -5e4); st.plan = many(0); c.replan(st.plan.extent); check("replan"); settle("replan");
+}
+console.log(JSON.stringify({ worst, checks, bad }));
+"""
+
+
+@needs_node
+def test_no_camera_position_shows_anything_beyond_the_citys_extent(tmp_path):
+    """CITY-LOOK 6.2: at every size, level, pan, pinch, flight, resize or change of plan the whole view stays inside `plan.extent` (in CSS px)."""
+    o = run_node(tmp_path, OUTSIDE.replace("@PLANTED@", "false"))
+    assert o["checks"] > 20000 and o["worst"] <= 1e-6 and o["bad"] == [], f"outside the city by {o['worst']} px: {o['bad']}"
+
+
+@needs_node
+def test_the_never_outside_check_finds_a_clamp_of_the_free_area(tmp_path):
+    o = run_node(tmp_path, OUTSIDE.replace("@PLANTED@", "true"))
+    assert o["worst"] > 1, "the check above can fail: with the free area's clamp a panel's margin shows beyond the edge"
+
+
+COUNTS = RIG + r"""
+const DESK = { top: 80, right: 60, bottom: 60, left: 354 }, PHONE = { top: 128, right: 0, bottom: 8, left: 0 };
+// the panels as the real frame measures them; the feed takes the lower half of what is left, the drawer 466 px on the right, the phone's half sheet 430 of 844
+const feed = (h) => ({ ...DESK, bottom: 16 + (h - 104) / 2 + 8 });
+const closed = [["desk", 1920, 1080, DESK], ["desk", 1440, 900, DESK], ["desk", 1280, 720, DESK], ["phone", 390, 760, PHONE], ["phone", 360, 640, PHONE]];
+const open = [];
+for (const [w, h] of [[1920, 1080], [1440, 900], [1280, 720]]) open.push(["desk", w, h, feed(h)], ["desk", w, h, { ...DESK, right: 466 }], ["desk", w, h, { ...feed(h), right: 466 }]);
+for (const [w, h] of [[390, 760], [360, 640]]) open.push(["phone", w, h, { ...PHONE, bottom: Math.round(h * 430 / 844) }]);
+/** a building counts when half its footprint is in the free area, or its visible part covers 90 % of the free width and half the building's height */
+const counted = (f, r) => {
+  const ix = Math.max(0, Math.min(f.x + f.w, r.x + r.w) - Math.max(f.x, r.x)), iy = Math.max(0, Math.min(f.y + f.h, r.y + r.h) - Math.max(f.y, r.y));
+  return ix * iy >= 0.5 * f.w * f.h - 1e-6 || (ix >= 0.9 * r.w && iy >= 0.5 * f.h);
+};
+const rows = [];
+for (const [shut, views] of [[true, closed], [false, open]]) for (const [layout, w, h, insets] of views) for (const cols of [3, 4, 5, 8, 9, 13, 14]) for (const n of [1, 2, 3, 6, 20]) {
+  const plan = cityPlan(Array.from({ length: n }, (_, i) => ({ id: "p" + i, cols, floors: 1 + i % 4 })));
+  const { c } = rig(plan, { levels: levelsOf(layout), zInt: zInt(layout) });
+  const cam = c.camera;
+  c.measure({ w, h, insets: { ...insets } });
+  c.start({ kind: "city" }, null, 0);
+  const count = () => {
+    const z = cam.zoom;
+    const free = { x: cam.x + (-w / 2 + insets.left) / z, y: cam.y + (-h / 2 + insets.top) / z, w: (w - insets.left - insets.right) / z, h: (h - insets.top - insets.bottom) / z };
+    return plan.buildings.filter((f) => counted(f, free)).length;
+  };
+  const zoom = cam.zoom, first = count();
+  // the most at any pan: rows every 32 px, and across each row the places where a building's edge or centre meets the free area's centre
+  let most = first;
+  const e = plan.extent;
+  const xs = [...new Set(plan.buildings.flatMap((f) => [f.x + f.w / 2, f.x, f.x + f.w, f.x - 1800 + f.w / 2, f.x + 1800 + f.w / 2].map((q) => q - (insets.left - insets.right) / 2 / zoom)))];
+  for (let y = e.y + h / 2 / zoom; y <= e.y + e.h - h / 2 / zoom; y += 32) for (const x of xs) {
+    cam.x = x; cam.y = y; cam.clamp();
+    most = Math.max(most, count());
+  }
+  rows.push({ shut, view: `${layout} ${w}x${h} ${JSON.stringify(insets)}`, lowest: zoom === levelsOf(layout)[0], cols, n, first, most });
+}
+console.log(JSON.stringify(rows));
+"""
+
+
+@needs_node
+def test_the_overview_shows_two_buildings_at_the_lowest_level_and_one_with_one_project(tmp_path):
+    rows = run_node(tmp_path, COUNTS)
+    assert len(rows) == (5 + 11) * 7 * 5
+    for r in rows:
+        assert r["lowest"] is True, f"the overview is at the layout's lowest level: {r}"
+        if r["shut"]:
+            assert r["first"] == min(r["n"], 2), f"the overview with the panels closed: {r}"
+        else:
+            assert r["first"] >= 1, f"the overview with the feed or the drawer open: {r}"
+        assert r["most"] <= 3, f"at most three at any pan: {r}"
+
+
+# --- a placed level is held only while a gesture, a flight or a glide is under way (review round 1: H2, M1, L5) ------------------------------------------------------
+
+REST = RIG + r"""
+import { attachInput } from "@JS@/blocks/world-input.js";
+const M = { w: 390, h: 760, insets: { ...ZERO } };
+/** the camera with the world's own input on a fake element, the handlers as city_view-world.js wires them */
+function wired() {
+  const set = levelsOf("phone");
+  const r = rig(mkPlan(), { levels: set });
+  const listeners = {}, win = {};
+  const el = { classList: { add: () => {}, remove: () => {} }, addEventListener: (t, fn) => { (listeners[t] ||= []).push(fn); }, removeEventListener: () => {},
+    getBoundingClientRect: () => ({ left: 0, top: 0, width: M.w, height: M.h }), setPointerCapture: () => {}, ownerDocument: { defaultView: { addEventListener: (t, fn) => { (win[t] ||= []).push(fn); }, removeEventListener: () => {} } } };
+  r.c.start({ kind: "city" }, null, 0.25);
+  r.c.measure(M);
+  attachInput(el, r.c.input, { ignore: () => false, pick: () => null, click: () => {}, doubleClick: () => {}, hover: () => {}, interact: () => r.c.interact(), release: () => r.c.release(),
+    overview: () => r.c.fit(), zoomStep: (s, x, y) => r.c.zoomStep(s, x, y) }, { now: () => T });
+  const fire = (type, e) => { for (const fn of listeners[type] || []) fn({ target: el, preventDefault: () => {}, stopPropagation: () => {}, button: 0, pointerType: "touch", deltaMode: 0, ctrlKey: false, ...e }); };
+  const ptr = (type, id, x, y) => fire(type, { pointerId: id, clientX: x, clientY: y });
+  const trackpad = (dy) => fire("wheel", { clientX: 200, clientY: 300, deltaY: dy, ctrlKey: true });
+  const state = () => ({ zoom: r.c.camera.zoom, level: r.c.level(), free: r.c.camera.freeZoom, inSet: set.includes(r.c.camera.zoom), cityRest: r.c.cityRest() });
+  return { ...r, el, fire, ptr, trackpad, state, set, blur: () => { for (const fn of win.blur || []) fn({}); } };
+}
+"""
+
+AT_REST = REST + r"""
+const out = {};
+{ // L5: fit pressed within the trackpad pinch's 180 ms is not cancelled by it
+  const w = wired();
+  w.c.flyTo({ kind: "building", id: "p0" }, { animate: false });
+  for (let i = 0; i < 6; i++) { w.trackpad(12); w.run(16); }
+  w.c.fit();
+  w.run(2000);
+  out.fit = { ...w.state(), lowest: w.c.camera.lowest() };
+  // and "+" within it ends a step above, with the pinch over
+  for (let i = 0; i < 6; i++) { w.trackpad(-7); w.run(16); }
+  w.c.zoomStep(1);
+  w.run(2000);
+  out.plus = w.state();
+}
+{ // a camera whose zoom is a fraction at rest (whatever left it there) is still placed at a level
+  const w = wired();
+  w.c.camera.zoom = 1.28;
+  out.fraction = { level: w.c.level(), want: w.c.camera.snapZoom(1.28) };
+  w.c.setCityRest({ x: 100, y: 100, zoom: 0.483 });
+  out.seeded = w.c.cityRest().zoom;
+  const started = wired();
+  started.c.start({ kind: "building", id: "p0" }, null, 0.25, { cityRest: { x: 100, y: 100, zoom: 0.483 } });
+  out.startSeeded = started.c.cityRest().zoom;
+}
+{ // random sequences of input: after 2 s without any, the zoom is a level of the set, the pieces stand at it and no free zoom is left
+  let seed = 7;
+  const rnd = (n) => { seed = (seed * 48271) % 2147483647; return seed % n; };
+  const bad = [];
+  for (let round = 0; round < 400 && bad.length < 3; round++) {
+    const w = wired();
+    const down = new Set();
+    const acts = [];
+    const n = 3 + rnd(30);
+    for (let i = 0; i < n; i++) {
+      const kind = rnd(14), id = 1 + rnd(3), x = 20 + rnd(350), y = 20 + rnd(700);
+      acts.push([kind, id]);
+      if (kind === 0 && !down.has(id)) { down.add(id); w.ptr("pointerdown", id, x, y); }
+      else if (kind <= 2 && down.has(id)) w.ptr("pointermove", id, x, y);
+      else if (kind === 3 && down.has(id)) { down.delete(id); w.ptr("pointerup", id, x, y); }
+      else if (kind === 4 && down.has(id)) { down.delete(id); w.ptr("pointercancel", id, x, y); }
+      else if (kind === 5) w.fire("wheel", { clientX: x, clientY: y, deltaY: [-120, 120, -30, 30][rnd(4)] });
+      else if (kind === 6) w.trackpad(rnd(41) - 20);
+      else if (kind === 7) w.c.zoomStep(rnd(2) ? 1 : -1);
+      else if (kind === 8) w.c.fit();
+      else if (kind === 9) w.c.flyTo({ kind: "building", id: "p" + rnd(8) });
+      else if (kind === 10) w.c.backToCity();
+      else if (kind === 11) w.c.focusRoom({ x: rnd(3000), y: rnd(2000), w: 300, h: 200 });
+      else if (kind === 12) { down.clear(); w.blur(); }
+      else w.run(16 * (1 + rnd(20)));
+    }
+    for (const id of down) w.ptr(rnd(2) ? "pointerup" : "pointercancel", id, 200, 300);
+    w.run(2000);
+    const s = w.state();
+    if (!(s.inSet && s.level === s.zoom && !s.free && (!s.cityRest || w.set.includes(s.cityRest.zoom)))) bad.push({ round, s, acts });
+  }
+  out.bad = bad;
+}
+console.log(JSON.stringify(out));
+"""
+
+
+@needs_node
+def test_at_rest_the_placed_level_is_the_zoom_and_a_level_of_the_set_whatever_ended_the_move(tmp_path):
+    o = run_node(tmp_path, AT_REST)
+    f = o["fit"]
+    assert f["zoom"] == f["lowest"] and f["level"] == f["zoom"] and f["free"] is False, f"fit within a trackpad pinch's settle reaches the overview: {f}"
+    assert o["plus"]["inSet"] is True and o["plus"]["level"] == o["plus"]["zoom"] and o["plus"]["free"] is False, o["plus"]
+    assert o["fraction"]["level"] == o["fraction"]["want"], "at rest a zoom out of the set is placed at the nearest level"
+    assert o["seeded"] in (0.25, 0.5, 1), f"the city's rest is kept as a level: {o['seeded']}"
+    assert o["startSeeded"] == o["seeded"] == 0.5, f"`start` keeps it as the same level, before the view is measured too: {o['startSeeded']}"
+    assert o["bad"] == [], f"after 2 s without input: {o['bad']}"
+
+
+CUT = REST + r"""
+const out = {};
+const moves = {
+  zoomStep: (w) => w.c.zoomStep(2),
+  fit: (w) => w.c.fit(),
+  flyTo: (w) => w.c.flyTo({ kind: "building", id: "p5" }),
+  backToCity: (w) => w.c.backToCity(),
+  focusRoom: (w) => w.c.focusRoom({ x: w.st.plan.buildings[3].x, y: w.st.plan.buildings[3].y, w: 300, h: 200 }),
+  focusAgent: (w) => { const b = w.st.plan.buildings[2]; w.st.figures.set("p2/a", { at: { x: b.x + 100, y: b.y + 100 } }); w.c.focusAgent("p2/a", { follow: false }); },
+};
+for (const [name, move] of Object.entries(moves)) {
+  const w = wired();
+  w.c.flyTo({ kind: "building", id: "p0" }, { animate: false });
+  for (let i = 0; i < 6; i++) { w.trackpad(8); w.run(16); }
+  w.run(80);   // inside the trackpad pinch's 180 ms
+  move(w);
+  const a = w.c.camera.anim;
+  const to = a ? { x: a.tx, y: a.ty, zoom: a.tz } : null;
+  const free = w.c.camera.freeZoom;
+  w.run(2000);
+  out[name] = { to, free, at: { x: w.c.camera.x, y: w.c.camera.y, zoom: w.c.camera.zoom } };
+}
+console.log(JSON.stringify(out));
+"""
+
+
+@needs_node
+def test_every_move_the_camera_starts_within_a_trackpad_pinchs_settle_reaches_its_end(tmp_path):
+    o = run_node(tmp_path, CUT)
+    assert len(o) == 6
+    for name, m in o.items():
+        assert m["to"] is not None and m["free"] is False, f"{name}: a move under way and no free zoom left: {m}"
+        assert m["at"]["zoom"] == m["to"]["zoom"] and abs(m["at"]["x"] - m["to"]["x"]) < 1 and abs(m["at"]["y"] - m["to"]["y"]) < 1, f"{name}: the pinch's settle does not cut it short: {m}"

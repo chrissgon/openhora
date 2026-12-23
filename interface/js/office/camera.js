@@ -1,6 +1,6 @@
 // @ts-check
 // Ported from habblaud (the repository marmottajr/habblaud on GitHub), commit faa1a01, client/src/world/camera.ts. MIT License, Copyright (c) 2026 Márcio Junior. // validate: allow english-only -- the copyright holder's name
-// Changes: TypeScript types moved into JSDoc, comments translated to English; private fields are plain properties (the camera control reads `anim` and `freeZoom`); ZOOM_MIN and ZOOM_MAX of client/src/world/constants.ts are defined here and TILE is read from ./art/api.js; the zoom levels are the whole steps 1 to 6 only (no half levels, no device-pixel levels); for a camera built with an explicit set of levels (the city's world) `levels()` returns that set, the clamps use its ends, and, when the set holds a level below 1, snapping and stepping compare in log2, a move interpolates the zoom in log2 and may follow a path of waypoints (a flight of three segments); every camera built without levels is unchanged; a move lands exactly on its target (CITY-LOOK Z2) and `clampedAt` is `clamp`'s pure form; `retargetTo` (the wheel's step on a log camera) starts the new move from the last frame with the running move's speed, lasts at least 160 ms and one more for each level of distance, and caps the zoom's change per frame at half a level (CITY-LOOK Z8).
+// Changes: TypeScript types moved into JSDoc, comments translated to English; private fields are plain properties (the camera control reads `anim` and `freeZoom`); ZOOM_MIN and ZOOM_MAX of client/src/world/constants.ts are defined here and TILE is read from ./art/api.js; the zoom levels are the whole steps 1 to 6 only (no half levels, no device-pixel levels); for a camera built with an explicit set of levels (the city's world) `levels()` returns that set from `lowest()` up (the first level whose whole view fits inside the bounds), the clamps use its ends, the clamp keeps the whole view inside the bounds with the panels' margins left out, `hold` raises a zoom or a move's end under the lowest level after the view or the bounds changed, and, when the set holds a level below 1, snapping and stepping compare in log2, a move interpolates the zoom in log2 and may follow a path of waypoints (a flight of three segments); every camera built without levels is unchanged; a move lands exactly on its target (CITY-LOOK Z2) and `clampedAt` is `clamp`'s pure form; `retargetTo` (the wheel's step on a log camera) starts the new move from the last frame with the running move's speed, lasts at least 160 ms and one more for each level of distance, and caps the zoom's change per frame at half a level (CITY-LOOK Z8).
 // MIT License
 //
 // Copyright (c) 2026 Márcio Junior // validate: allow english-only -- the copyright holder's name
@@ -84,6 +84,9 @@ export function pathAt(path, k) {
   return { x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f, zoom: a.zoom * Math.pow(b.zoom / a.zoom, f) };
 }
 
+/** A camera with levels keeps its whole view inside the bounds, whatever covers it. */
+const NO_INSETS = Object.freeze({ top: 0, right: 0, bottom: 0, left: 0 });
+
 export class Camera {
   /** @param {readonly number[] | null} [levels] the explicit set of rest levels (the city's world); none: the whole steps 1 to 6 and the phone's 1/2 */
   constructor(levels = null) {
@@ -129,7 +132,10 @@ export class Camera {
    * @returns {number[]}
    */
   levels() {
-    if (this.given) return [...this.given];
+    if (this.given) {
+      const lo = this.lowest();
+      return this.given.filter((l) => l >= lo - 1e-6);
+    }
     const min = Math.min(this.minZoom, ZOOM_MIN);
     const set = new Set();
     // the whole steps 1 to 6 only: one art pixel is a whole number of CSS pixels at rest (world-layout REQ-7, NFR-7)
@@ -175,9 +181,33 @@ export class Camera {
     return lv[Math.max(0, Math.min(lv.length - 1, i + steps))];
   }
 
+  /**
+   * The lowest level of an explicit set whose whole view fits inside the bounds (CITY-LOOK 6: a view never shows what is outside the city); the highest one when none does.
+   * @returns {number}
+   */
+  lowest() {
+    if (!this.given) return Math.min(this.minZoom, ZOOM_MIN);
+    for (const l of this.given) if (this.viewW / l <= this.bounds.w + 1e-6 && this.viewH / l <= this.bounds.h + 1e-6) return l;
+    return this.given[this.given.length - 1];
+  }
+
+  /**
+   * Holds a camera with levels inside its bounds after the view or the bounds changed: a zoom below the lowest level jumps up to it, a move that ends below it ends there now, and the
+   * centre is clamped. A camera without levels is only clamped.
+   */
+  hold() {
+    if (this.given) {
+      const lo = this.lowest();
+      const a = this.anim;
+      if (a && a.tz < lo - 1e-6) { this.anim = null; this.x = a.tx; this.y = a.ty; this.zoom = lo; }
+      if (this.zoom < lo) this.zoom = lo;
+    }
+    this.clamp();
+  }
+
   /** The lowest and the highest zoom a move may reach: the explicit set's ends, else the whole steps and the dynamic minimum. @returns {[number, number]} */
   range() {
-    return this.given ? [this.given[0], this.given[this.given.length - 1]] : [Math.min(this.minZoom, ZOOM_MIN), ZOOM_MAX];
+    return this.given ? [this.lowest(), this.given[this.given.length - 1]] : [Math.min(this.minZoom, ZOOM_MIN), ZOOM_MAX];
   }
 
   /**
@@ -302,10 +332,11 @@ export class Camera {
       this.x += (followTarget.x - this.x) * k;
       this.y += (followTarget.y - this.y) * k;
     }
+    if (this.given) this.zoom = Math.max(this.zoom, this.lowest());
     this.clamp();
   }
 
-  /** Keeps the free area (outside the UI's panels) inside the bounds; if it fits whole, centres it. */
+  /** Keeps the free area (outside the UI's panels) inside the bounds, or, for a camera with levels, the whole view (the panels are over the city, never over nothing); what fits whole is centred. */
   clamp() {
     const c = this.clampedAt(this.x, this.y, this.zoom);
     this.x = c.x;
@@ -319,7 +350,7 @@ export class Camera {
    */
   clampedAt(x, y, z) {
     const b = this.bounds;
-    const ins = this.insets;
+    const ins = this.given ? NO_INSETS : this.insets;
     const l = (-this.viewW / 2 + ins.left) / z;
     const r = (this.viewW / 2 - ins.right) / z;
     const t = (-this.viewH / 2 + ins.top) / z;

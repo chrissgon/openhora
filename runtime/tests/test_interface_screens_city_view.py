@@ -128,19 +128,19 @@ const twinButtons = all(s.el.querySelector(".wb-scr-02-twin"), "button");
 const marked = () => all(s.el, ".wb-blk-wp-blabel").filter((n) => cls(n).includes("is-selected")).map((n) => n.attrs["data-project"]);
 twinButtons[1].click();
 const before = marked();
-for (const fn of twinButtons[2].listeners.focus) fn({});
+for (const fn of twinButtons[1].listeners.focus) fn({});
 await pump(3);
 const focused = marked();
-twinButtons[2].click();
-for (const fn of twinButtons[2].listeners.blur) fn({});
+twinButtons[1].click();
+for (const fn of twinButtons[1].listeners.blur) fn({});
 await pump(3);
 const blurred = marked();
 all(s.frame.controls.el, "button")[2].click();
 console.log(JSON.stringify({ calls, before, focused, blurred }));
 """)
-    assert out["calls"] == [["open", "harbor-app"], ["open", "atlas-docs"], ["fit"]], "a twin entry opens the project; the controls are the frame's"
+    assert out["calls"] == [["open", "harbor-app"], ["open", "harbor-app"], ["fit"]], "a twin entry opens the project; the controls are the frame's"
     assert out["before"] == [] and out["blurred"] == [], "no building is marked by default or after the focus leaves"
-    assert out["focused"] == ["atlas-docs"], "the focused twin entry marks the building it names: its label takes the theme edge"
+    assert out["focused"] == ["harbor-app"], "the focused twin entry marks the building it names: its label takes the theme edge"
 
 
 STATES = PRELUDE + r"""
@@ -226,9 +226,9 @@ console.log(JSON.stringify({
   dress: Object.fromEntries(Object.entries(drawn).map(([id, f]) => [id, f.el.querySelector(".wb-scr-02-city").attrs["data-dress"] || null])),
 }));
 """)
-    assert sorted(out["ids"]) == sorted(out["registered"]) and len(out["ids"]) == 24
-    for wanted in ("s2-c", "s2-p", "s2-c-christmas", "s2-c-carnival", "s2-c-fit", "s2-c-1-16", "s2-c-1-8", "s2-c-half", "s2-c-fade", "s3-c-world", "s3-c-night", "s2-c-night",
-                   "s2-p-city", "s3-p-world", "s2-p-fade", "s2-p-375", "s2-c-dress-christmas", "s2-c-dress-winter"):
+    assert sorted(out["ids"]) == sorted(out["registered"]) and len(out["ids"]) == 22
+    for wanted in ("s2-c", "s2-p", "s2-c-christmas", "s2-c-carnival", "s2-c-overview", "s2-c-half", "s2-c-fade", "s3-c-world", "s3-c-night", "s2-c-night",
+                   "s2-p-overview", "s3-p-world", "s2-p-fade", "s2-p-375", "s2-c-dress-christmas", "s2-c-dress-winter"):
         assert wanted in out["ids"], wanted
     assert out["captions"]["s2-c"] == "1440 px, default" and out["captions"]["s2-p"] == "390 px, default (phone layout of SCREEN-26)"
     assert out["captions"]["s2-c-christmas"] == "1440 px · Christmas" and out["captions"]["s2-c-carnival"] == "1440 px · Carnival"

@@ -330,21 +330,22 @@ console.log(JSON.stringify({ atFit, inA, released: reads.released.filter((k) => 
 
 @needs_node
 def test_the_near_buildings_are_prefetched_once_and_painted_ahead_from_parked_answers_asking_nothing(tmp_path):
-    out = stage(tmp_path, "#/city", r"""
+    out = stage(tmp_path, "#/city", pre=r"""
+// set before the mount: the overview's own first rest prefetches
 const prefetched = [];
 reads.prefetch = (key) => { prefetched.push(`${key.project}|${key.read}`); };
-await tick(500);
-const atFit = prefetched.length;
-const at = screenOf(A);
-await wheel(at.sx, at.sy, 1, 3); await tick(1500);
+""", body=r"""
+// the overview is at 1/2 on the desk, half the interior level: the near buildings are prefetched and painted ahead there
+await tick(2000);
 const first = prefetched.slice();
 const used = reads.used.length;
 const stats = m.camera.stats();
-for (let i = 0; i < 4; i++) { advance(200); m.update(put()); }
-console.log(JSON.stringify({ atFit, first, again: prefetched.length, usedAfter: reads.used.length - used, zoom: stats.zoom, mounted: stats.mounted, models: stats.models, peeks: peeks.length }));
+for (let i = 0; i < 8; i++) { advance(200); m.update(put()); await tick(50); }
+console.log(JSON.stringify({ first, again: prefetched.length, usedAfter: reads.used.length - used, zoom: stats.zoom, mounted: stats.mounted, models: stats.models, peeks: peeks.length }));
 """)
-    assert out["atFit"] == 0 and out["zoom"] == 0.5 and out["mounted"] == 0, "nothing at the fit; at half the interior level no interior is shown"
-    assert f"{PID}|status" in out["first"] and out["again"] == len(out["first"]), "the near building's reads are prefetched once for the rest, not once for each frame"
+    assert out["zoom"] == 0.5 and out["mounted"] == 0, "at the overview, half the interior level, no interior is shown"
+    assert f"{PID}|status" in out["first"] and len(out["first"]) == len(set(out["first"])), "the near buildings' reads are prefetched at the overview, each once"
+    assert out["again"] == len(out["first"]), "not once more for each frame after it"
     assert out["models"] >= 1 and out["peeks"] > 0, "its interior is painted ahead from the parked answers"
     assert out["usedAfter"] == 0, "painting ahead registers no read, so a later change of the project's mark asks nothing (R2-m11)"
 
@@ -449,3 +450,28 @@ console.log(JSON.stringify({ clicks, expected: [`go ${roomHash(A, room)}`, `go $
 """)
     assert out["clicks"] == out["expected"], "a room's tab and a figure open that project's routes"
     assert out["hadRetry"] and out["writes"] == []
+
+
+@needs_node
+def test_the_frame_is_measured_again_only_when_what_stands_round_the_world_changes_not_when_an_interior_does(tmp_path):
+    """CITY-LOOK Z13: an interior that comes or changes (asked for in the world's own frame) moves no panel, so the mount measures nothing for it."""
+    out = stage(tmp_path, f"#/p/{PID}", r"""
+await tick(2000);
+let measured = 0;
+worldEl.getBoundingClientRect = () => { measured += 1; return { width: 1440, height: 900, top: 0, left: 0, right: 1440, bottom: 900 }; };
+const figures = () => all(m.el, "[data-agent]").map((n) => `${n.textContent}:${[...n.walk()].map((x) => (x.attrs && x.attrs.class) || "").join(",")}`).join("|");
+const before = figures();
+// an interior's own read changes: what its figures say
+const names = FIX.agents.agents.map((a) => a.name);
+STATES[`${A}|agent-states`] = answered({ agents: names.map((agent) => ({ agent, state: "waiting" })) });
+STATES[`${A}|doing-now`] = answered({ events: names.map((agent, i) => ({ agent, kind: "edit", target: "the sign", id: i + 1 })) });
+await tick(1000);
+const interior = { measured, changed: figures() !== before };
+// something round the world changes: the list of the projects
+L[0].name = "Renamed shop";
+m.update(put());
+console.log(JSON.stringify({ interior, panel: measured - interior.measured }));
+""", pre="api.agentStates = async () => ({}); api.doingNow = async () => ({});")
+    assert out["interior"]["changed"] is True, "the interior was made again from the new read and drawn"
+    assert out["interior"]["measured"] == 0, "and nothing was measured for it"
+    assert out["panel"] >= 1, "a change round the world is measured"
