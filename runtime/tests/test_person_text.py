@@ -65,7 +65,7 @@ def test_what_is_no_text_is_not_too_long(text):
 
 
 def test_the_folded_length_is_the_length_of_what_the_time_engine_reads():
-    every = [chr(n) for n in range(sys.maxunicode + 1) if not 0xD800 <= n <= 0xDFFF and unicodedata.decomposition(chr(n))]
+    every = [chr(n) for n in range(sys.maxunicode + 1) if not 0xD800 <= n <= 0xDFFF and unicodedata.normalize("NFKD", chr(n)) != chr(n)]
     for char in every + ["\u00ad", "\u200b", "\u0301", "\u00b0", "\uac01", "\u0130", "n\u00b0 3", "well-known", "a\u0301\u0327" * 5]:
         assert person_text.folded_length(char) == len(nt.normalise(char)[0]), hex(ord(char[0]))
     assert len(every) > 10000
