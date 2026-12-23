@@ -2223,6 +2223,27 @@ console.log(JSON.stringify({ mb: most / 1048576, corner, inside: inside.unpainte
     assert out["again"] == 0, f"at rest nothing is painted again: {out}"
 
 
+@needs_node
+def test_going_to_the_whole_city_from_a_building_tells_the_route_at_once_and_an_open_overlay_keeps_it(tmp_path):
+    out = node(tmp_path, RIG + r"""
+const rows = [];
+for (const [how, act] of [["fit", (w) => w.fit()], ["key", (w) => w.keyPress({ key: "0", preventDefault() {} }, null)]]) for (const pinned of [false, true]) {
+  const told = [];
+  const { world, model } = await make("s3-c-world", { hooks: { onFocus: (id, before) => told.push([id, before]), pinned: () => pinned } });
+  const id = model.plan.buildings[0].id;
+  world.setFocus(id);
+  act(world);
+  const atOnce = told.slice();
+  await run(90, 16, 1);
+  rows.push({ how, pinned, id, atOnce, told });
+}
+console.log(JSON.stringify(rows));
+""")
+    for r in out:
+        assert r["atOnce"] == ([] if r["pinned"] else [[None, r["id"]]]), r
+        assert len(r["told"]) <= 1, f"the settle tells nothing more: {r}"
+
+
 # --- CITY-LOOK CL5: the building mark (9) -----------------------------------------------------------------------------------------------------------------------
 BLOCKS_CSS = (INTERFACE / "css" / "blocks.css").read_text(encoding="utf-8")
 MARK = r"""

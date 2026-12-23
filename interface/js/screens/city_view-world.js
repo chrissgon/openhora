@@ -1586,7 +1586,7 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
    * @param {{ type: string, id: string, project?: string } | null} hit
    */
   function doubleClick(hit) {
-    if (!hit) { overview(); return; }
+    if (!hit) { goOverview(); return; }
     if (hit.type === "building") { flyTo({ kind: "building", id: hit.id }); if (hooks.onOpen) hooks.onOpen(hit.id); return; }
     const project = hit.project;
     const m = project ? mountedOf.get(project) : null;
@@ -1604,8 +1604,22 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
     }
   }
 
-  /** To the overview: the fit button, `0` and a double tap on empty ground. */
-  function overview() { control.fit(); flying = undefined; loop.requestRender(); }
+  /**
+   * To the whole city: the fit button, `0` and a double tap or click on empty ground. From inside a building with no overlay the route is told at once, as Back to the city tells it, and
+   * not when the camera has settled: what the building's page keeps over the world (its follow bar) goes while the camera moves, so the overview is framed once, in the city's own free area.
+   */
+  function goOverview() {
+    const before = focus;
+    control.fit();
+    flying = undefined;
+    if (before !== null && !(hooks.pinned && hooks.pinned())) {
+      flying = null;
+      focus = null;
+      if (hooks.onFocus) hooks.onFocus(null, before);
+      drawTwin();
+    }
+    loop.requestRender();
+  }
 
   /** Whether the pointer's building is the one the camera is inside (a click on its floor, off a figure or a room, opens nothing). @param {string} id */
   const inside = (id) => id === focus && a > 0.5;
@@ -1619,7 +1633,7 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
     // a drag carries the world with the mouse and tells no position: the mark stays on the building it holds until the mouse moves again
     interact: () => { mouseAt = null; control.interact(); taken(); },
     release: () => { control.release(); taken(); },
-    overview,
+    overview: goOverview,
     zoomStep: (steps, sx, sy) => { if (sx !== undefined && sy !== undefined && !el.classList.contains("is-dragging")) mouseAt = { x: sx, y: sy }; control.zoomStep(steps, sx, sy); flying = undefined; },
   }, { now: clock.now });
 
@@ -1687,7 +1701,7 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
     /** The frame's measure; measured at once and again by `reframe`. @param {typeof measure} fn */
     setMeasure(fn) { measure = fn; control.measure(measure()); loop.requestRender(); },
     reframe() { control.measure(measure()); loop.requestRender(); },
-    fit() { control.fit(); flying = undefined; loop.requestRender(); },
+    fit() { goOverview(); },
     /** @param {number} steps */
     zoomBy(steps) { control.zoomStep(steps); flying = undefined; loop.requestRender(); },
     flyTo,
@@ -1742,7 +1756,7 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
       const act = keyAction(e, target);
       if (!act) return null;
       if ("pan" in act && !panScope(target)) return null;
-      if ("pan" in act) { control.interact(); taken(); control.input.panBy(act.pan[0], act.pan[1]); } else if ("zoom" in act) { control.zoomStep(act.zoom); flying = undefined; } else { control.fit(); flying = undefined; }
+      if ("pan" in act) { control.interact(); taken(); control.input.panBy(act.pan[0], act.pan[1]); } else if ("zoom" in act) { control.zoomStep(act.zoom); flying = undefined; } else goOverview();
       if (typeof e.preventDefault === "function") e.preventDefault();
       loop.requestRender();
       return act;
