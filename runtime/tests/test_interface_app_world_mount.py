@@ -450,3 +450,28 @@ console.log(JSON.stringify({ clicks, expected: [`go ${roomHash(A, room)}`, `go $
 """)
     assert out["clicks"] == out["expected"], "a room's tab and a figure open that project's routes"
     assert out["hadRetry"] and out["writes"] == []
+
+
+@needs_node
+def test_the_frame_is_measured_again_only_when_what_stands_round_the_world_changes_not_when_an_interior_does(tmp_path):
+    """CITY-LOOK Z13: an interior that comes or changes (asked for in the world's own frame) moves no panel, so the mount measures nothing for it."""
+    out = stage(tmp_path, f"#/p/{PID}", r"""
+await tick(2000);
+let measured = 0;
+worldEl.getBoundingClientRect = () => { measured += 1; return { width: 1440, height: 900, top: 0, left: 0, right: 1440, bottom: 900 }; };
+const figures = () => all(m.el, "[data-agent]").map((n) => `${n.textContent}:${[...n.walk()].map((x) => (x.attrs && x.attrs.class) || "").join(",")}`).join("|");
+const before = figures();
+// an interior's own read changes: what its figures say
+const names = FIX.agents.agents.map((a) => a.name);
+STATES[`${A}|agent-states`] = answered({ agents: names.map((agent) => ({ agent, state: "waiting" })) });
+STATES[`${A}|doing-now`] = answered({ events: names.map((agent, i) => ({ agent, kind: "edit", target: "the sign", id: i + 1 })) });
+await tick(1000);
+const interior = { measured, changed: figures() !== before };
+// something round the world changes: the list of the projects
+L[0].name = "Renamed shop";
+m.update(put());
+console.log(JSON.stringify({ interior, panel: measured - interior.measured }));
+""", pre="api.agentStates = async () => ({}); api.doingNow = async () => ({});")
+    assert out["interior"]["changed"] is True, "the interior was made again from the new read and drawn"
+    assert out["interior"]["measured"] == 0, "and nothing was measured for it"
+    assert out["panel"] >= 1, "a change round the world is measured"

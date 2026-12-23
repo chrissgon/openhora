@@ -25,6 +25,11 @@ import { isNeutral, rgbCss } from "../office/daylight.js";
 import { ASLEEP_MAX, MOUNT_CAP, SETTLE_MS, chunksOf, fadeOf, flyPath, keep, labelMode, levelsOf, mipOf, nearOf, overviewOf, settledOf, wantedOf, zInt } from "../office/world-lod.js";
 import { createInterior, browserClock } from "./building_view-interior.js";
 
+/** The pictures of an interior nobody is in yet are painted after the view's tiles (their places in the queue start at 0) and before the ring's (100). */
+const AHEAD_PRIORITY = 50;
+/** Outside these shares of its own level an interior's tabs, names and bubbles are hidden (CITY-LOOK Z12). */
+const FAR = Object.freeze({ lo: 0.6, hi: 1.6 });
+
 /**
  * @typedef {import("./frame.js").Layout} Layout
  * @typedef {import("./building_view.js").Clock} Clock
@@ -860,7 +865,7 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
   // --- the buildings ---------------------------------------------------------------------------------------------------------------------------------------
   /**
    * @typedef {{ id: string, box: HTMLElement, facade: HTMLElement, canvas: HTMLCanvasElement | null, facadeKey: string, asked: string, interior: ReturnType<typeof createInterior> | null,
-   *   key: string, ready: boolean, readyAt: number, asleep: boolean, hidden: boolean, wrap: HTMLElement | null, drawnKey: string, r: number, shown: boolean, tint: HTMLCanvasElement, tintKey: string, waited: number, jobId?: number | null }} Mounted
+   *   key: string, ready: boolean, readyAt: number, asleep: boolean, hidden: boolean, wrap: HTMLElement | null, drawnKey: string, r: number, shown: boolean, tint: HTMLCanvasElement, tintKey: string, waited: number, q: number, jobId?: number | null }} Mounted
    */
   /** @type {Map<string, Mounted>} every building with a container, mounted or not */
   const mountedOf = new Map();
@@ -879,7 +884,7 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
     const facade = h("div", { class: "wb-scr-02-facade", "aria-hidden": "true" });
     const tint = /** @type {HTMLCanvasElement} */ (h("canvas", { class: "wb-scr-02-tint", "aria-hidden": "true" }));
     box.append(facade, tint);
-    m = { id, box, facade, canvas: null, facadeKey: "", asked: "", interior: null, key: "", ready: false, readyAt: 0, asleep: true, hidden: true, wrap: null, drawnKey: "", r: 0, shown: true, tint, tintKey: "", waited: 0 };
+    m = { id, box, facade, canvas: null, facadeKey: "", asked: "", interior: null, key: "", ready: false, readyAt: 0, asleep: true, hidden: true, wrap: null, drawnKey: "", r: 0, shown: true, tint, tintKey: "", waited: 0, q: 1 };
     mountedOf.set(id, m);
     return m;
   }
@@ -1031,7 +1036,8 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
       m.wrap = interior.el;
       m.box.append(interior.el);
       // placed before it draws, so that the pieces are made once, at the zoom they stand at
-      interior.place(p, 0);
+      m.q = Math.max(endLevel(), 0.5);
+      interior.place(p, 0, m.q);
     }
     if (m.key !== entry.key) {
       m.key = entry.key;
@@ -1224,8 +1230,6 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
         own.box.style.setProperty("top", `${f.y * p}px`);
         own.box.style.setProperty("width", `${f.w * p}px`);
         own.box.style.setProperty("height", `${f.h * p}px`);
-        own.box.style.setProperty("--wb-int-w", `${f.w * Math.max(p, 0.5)}px`);
-        own.box.style.setProperty("--wb-int-h", `${f.h * Math.max(p, 0.5)}px`);
         own.box.setAttribute("data-placed", String(p));
       }
       own.box.classList.toggle("is-dim", dimmed === f.id);
@@ -1254,7 +1258,7 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
     }
     const signature = `${kept3.awake.join(",")}|${kept3.asleep.join(",")}`;
     if (signature !== lastMounted) { lastMounted = signature; if (hooks.onInteriors) hooks.onInteriors({ wanted: kept3.awake, near }); }
-    for (const [id, entry] of Object.entries(model.interiors)) askInterior(id, entry, kept3.awake.includes(id) ? 0 : 5);
+    for (const [id, entry] of Object.entries(model.interiors)) askInterior(id, entry, kept3.awake.includes(id) ? 0 : AHEAD_PRIORITY);
     let created = 0;
     for (const id of kept3.awake) {
       const entry = model.interiors[id];
@@ -1262,6 +1266,8 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
       if (!entry || !m || !pictured(entry)) continue;
       // the frame's budget holds a new mount too: one a frame, and only while the budget lasts (it waits three frames at the most, so it is never starved)
       if (!m.interior) {
+        // on the way out to a level that shows no interior, none is made
+        if (fadeOf(endLevel(), desk) === 0 && moving) continue;
         if (created > 0 || (spent() && m.waited < 3)) { m.waited += 1; loop.requestRender(); continue; }
         created += 1;
       } else if (spent()) continue;
@@ -1273,6 +1279,8 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
       const m = mountedOf.get(id);
       if (m && m.interior) { m.asleep = true; m.interior.sleep(); }
     }
+    let redone = 0;
+    let placeLeft = false;
     for (const [id, m] of mountedOf) {
       const f = footOf(id);
       if (!f || !m.interior || !m.wrap) continue;
@@ -1287,7 +1295,19 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
       if (!awake && (hooks.project ? hooks.project() : focus) !== id) { if (m.wrap.parentElement) m.wrap.remove(); }
       else if (!m.wrap.parentElement) m.box.append(m.wrap);
       m.interior.el.classList.toggle("is-fading", a * ramp > 0 && a * ramp < 1);
-      if (!m.hidden) m.interior.place(p, a * ramp);
+      // an interior stands at a level of its own (Z13): the one it was mounted for, kept while the camera moves and brought to the rest's afterwards, in place; its wrapper's scale is the rest
+      const rested = Math.max(p, 0.5);
+      if (!moving && m.q !== rested && (redone === 0 || !spent())) { m.q = rested; redone += 1; }
+      if (!moving && m.q !== rested) placeLeft = true;
+      if (m.wrap.getAttribute("data-q") !== String(m.q)) {
+        m.box.style.setProperty("--wb-int-w", `${f.w * m.q}px`);
+        m.box.style.setProperty("--wb-int-h", `${f.h * m.q}px`);
+        m.wrap.setAttribute("data-q", String(m.q));
+      }
+      if (!m.hidden) m.interior.place(p, a * ramp, m.q);
+      // its tabs, names and bubbles are drawn for its own level: far from it they are hidden, and come back at rest
+      const far = z / m.q < FAR.lo || z / m.q > FAR.hi;
+      if (far !== m.wrap.classList.contains("is-far")) { m.wrap.classList.toggle("is-far", far); m.wrap.classList.toggle("wb-blk-wp-far", far); }
       // the facade stays visible until the interior covers it fully; a not-ready building shows it at every zoom
       m.facade.hidden = !m.hidden && a * ramp >= 1 && !moving && !redo;
     }
@@ -1347,7 +1367,7 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
     // the loop entries: moving or waiting work is a frame on every browser frame, the settle is ambient. The service's busy flag is read after this frame's work: a job
     // posted in it holds the entries too
     const busyNow = service.busy || busy;
-    if (moving || uploads.length || decoding || halves.size || busyNow || lightLeft || readyMoving || control.following() !== null) loop.start("move");
+    if (moving || placeLeft || uploads.length || decoding || halves.size || busyNow || lightLeft || readyMoving || control.following() !== null) loop.start("move");
     else loop.stop("move");
     if (control.moved() || ringWait) loop.start("settle", { ambient: true });
     else loop.stop("settle");

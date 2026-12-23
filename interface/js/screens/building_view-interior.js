@@ -7,9 +7,10 @@
 // What the camera does is the caller's: the interior asks it through three hooks (`hooks.camera`, the camera's reads and commands; `hooks.frames`, the camera's step in
 // each frame of the stage; `hooks.figures`, what a figure's opening tells it) and holds none. With no hooks it draws at the model's scale and moves nothing.
 
+import { decorIn, figureSpots } from "../office/idle-spots.js";
 import { h } from "../dom.js";
 import { artCanvas, rescaleArt } from "../blocks/pixel-art.js";
-import { createFigure } from "../blocks/world-figure.js";
+import { createFigure, createSizes } from "../blocks/world-figure.js";
 import { createOwl } from "../blocks/world-owl.js";
 import { createWorldLight } from "../blocks/world-light.js";
 import { createStage } from "../office/stage.js";
@@ -136,6 +137,8 @@ export function createInterior({ layout, paint, handlers = {}, clock = browserCl
   const parts = twinList ? [cam, twinBox] : [cam];
   el.replaceChildren(...parts);
 
+  /** the sizes of the heads' parts, for every figure of this interior: a new one places the heads again before the page paints */
+  const sizes = createSizes(() => stage.relayout());
   /** each figure's `mark`, by its agent's id @type {Map<string, (on: boolean) => void>} */
   const marks = new Map();
   /** the brackets round the room under the pointer or named by the twin list's focus: one element, put over the room and taken off when none is marked @type {HTMLElement | null} */
@@ -247,13 +250,13 @@ export function createInterior({ layout, paint, handlers = {}, clock = browserCl
         const owl = createOwl({ onOpen: () => { figures.opened(cast.id); onAgent(cast.id); }, onWing: () => wing(cast.id), onFocusLost: () => el.focus() });
         pointable(owl.el, cast.id);
         marks.set(cast.id, owl.mark);
-        return { el: owl.el, set: owl.set, setFrame: owl.setFrame };
+        return { el: owl.el, set: owl.set, setFrame: owl.setFrame, rescale: owl.rescale };
       }
-      const made = createFigure({ onOpen: () => { figures.opened(cast.id); onAgent(cast.id); }, onFollow: () => {} });
+      const made = createFigure({ onOpen: () => { figures.opened(cast.id); onAgent(cast.id); }, onFollow: () => {}, sizes });
       made.el.setAttribute("data-agent", cast.id);
       pointable(made.el, cast.id);
       marks.set(cast.id, made.mark);
-      return { el: made.el, set: (model) => made.set(/** @type {import("../blocks/world-figure.js").FigureModel} */ (model)), setFrame: made.setFrame, slots: made.slots, arrange: made.arrange };
+      return { el: made.el, set: (model) => made.set(/** @type {import("../blocks/world-figure.js").FigureModel} */ (model)), setFrame: made.setFrame, slots: made.slots, arrange: made.arrange, rescale: made.rescale };
     },
     // a figure is sorted with the pieces of the floor by its foot line (`depth`: where its seat sorts it, else where its feet are)
     place: (node, p, depth) => {
@@ -315,8 +318,19 @@ export function createInterior({ layout, paint, handlers = {}, clock = browserCl
   /** @type {HTMLElement | null} */
   let artEl = null;
   let viewZoom = 0;
+  /** the notes and the markers of the last draw, for `rescale` @type {{ el: HTMLElement, at: Point, size: { w: number, h: number } | null, sizer: HTMLElement | null }[]} */
+  let standing = [];
+  /** a gap's side inside its 1 px dashed border @param {number} n @param {number} z */
+  const sizerOf = (n, z) => Math.max(0, Math.round(n * z) - 2);
   /** the zoom the container placed the interior at (`place`), or null while none did: then the camera's level decides @type {number | null} */
   let placed = null;
+
+  /**
+   * The idle life's spots: the world's own, or, for a world made before its pictures (`decorLater`), found from the pieces the Worker painted, never painted here (Z13).
+   * @param {BuildingWorld} world
+   */
+  const spotsOf = (world) => (world.decorLater && world.plan && paint.occluders
+    ? figureSpots(world.plan, decorIn(world.plan, paint.occluders(world.dress, world.plan)), world.origin || { x: 0, y: 0 }) : world.idleSpots || []);
 
   /** @param {BuildingWorld} world */
   function set(world) {
@@ -330,7 +344,7 @@ export function createInterior({ layout, paint, handlers = {}, clock = browserCl
     const nextSpotsKey = `${world.plan ? world.plan.key : "none"}|${world.dress || "plain"}`;
     if (nextSpotsKey !== spotsKey) {
       spotsKey = nextSpotsKey;
-      idle.setSpots(world.idleSpots || [], world.origin || { x: 0, y: 0 });
+      idle.setSpots(spotsOf(world), world.origin || { x: 0, y: 0 });
     }
     if (world.seed && world.seed !== seed) {
       // a new project's open tasks and messages are its state, not a change: no trip walks (decision 12), and the same agent ids of the last one are let go
@@ -340,7 +354,7 @@ export function createInterior({ layout, paint, handlers = {}, clock = browserCl
       trips = createOwlTrips();
       handovers = createHandovers({ anchorOf });
       seed = world.seed;
-      idle = createIdle({ spots: world.idleSpots || [], origin: world.origin || { x: 0, y: 0 }, hour: clock.hour || (() => null) });
+      idle = createIdle({ spots: spotsOf(world), origin: world.origin || { x: 0, y: 0 }, hour: clock.hour || (() => null) });
       spotsKey = `${world.plan ? world.plan.key : "none"}|${world.dress || "plain"}`;
     }
     const dressKey = world.dress || "plain";
@@ -430,15 +444,17 @@ export function createInterior({ layout, paint, handlers = {}, clock = browserCl
     });
     const figures = stage.sync(casts);
 
+    standing = [];
     const notes = (world.notes || []).map((note) => {
       const point = at(note.at);
       // a gap is sized by an empty canvas inside its 1 px dashed border (the canvas's own width and height attributes: the script writes no size to a
       // style), so that the whole place is the missing art's size; the caption is laid over it
       const size = note.size;
-      const inner = (/** @type {number} */ n) => Math.max(0, Math.round(n * z) - 2);
+      const inner = (/** @type {number} */ n) => sizerOf(n, z);
       const sizer = size ? h("canvas", { class: "wb-scr-03-sizer", width: inner(size.w), height: inner(size.h), "aria-hidden": "true" }) : null;
       const caption = size ? h("div", { class: "wb-scr-03-caption" }, missingArt(note.text)) : missingArt(note.text);
       const box = h("div", { class: size ? "wb-scr-03-gap" : "wb-scr-03-note" }, sizer, caption);
+      standing.push({ el: box, at: note.at, size: size || null, sizer });
       return placeAt(box, point.x, point.y);
     });
 
@@ -447,6 +463,7 @@ export function createInterior({ layout, paint, handlers = {}, clock = browserCl
       const point = at(p);
       const dashed = marker();
       dashed.classList.add("wb-scr-03-marker");
+      standing.push({ el: dashed, at: p, size: null, sizer: null });
       return placeAt(dashed, point.x, point.y);
     });
 
@@ -480,6 +497,34 @@ export function createInterior({ layout, paint, handlers = {}, clock = browserCl
   }
 
 
+  /**
+   * Bring what is drawn to another zoom in place (CITY-LOOK Z13): no node is made, moved or read, only classes, custom properties and the figures' own scale change.
+   * @param {number} z
+   */
+  function rescale(z) {
+    const world = /** @type {BuildingWorld} */ (lastWorld);
+    viewZoom = z;
+    rescaleArt(/** @type {HTMLCanvasElement} */ (/** @type {unknown} */ (/** @type {HTMLElement} */ (artEl).children[0])), z);
+    for (const o of occluded) {
+      rescaleArt(/** @type {HTMLCanvasElement} */ (o.el.children[0]), z);
+      o.el.style.setProperty("--wb-x", `${o.x * z}px`);
+      o.el.style.setProperty("--wb-y", `${o.y * z}px`);
+    }
+    for (const room of world.rooms) {
+      const tab = tabsById.get(room.id);
+      if (!tab || !room.at) continue;
+      placeAt(tab, room.at.x * z, room.at.y * z);
+      if (room.size) { const rc = rectOf(room); /** @type {any} */ (tab).roomSize = { w: rc.w * z, h: rc.h * z }; }
+    }
+    for (const n of standing) {
+      placeAt(n.el, n.at.x * z, n.at.y * z);
+      if (n.sizer && n.size) { n.sizer.setAttribute("width", String(sizerOf(n.size.w, z))); n.sizer.setAttribute("height", String(sizerOf(n.size.h, z))); }
+    }
+    layer.place(z);
+    stage.rescale({ scale: z, origin: { x: 0, y: 0 } });
+    showMarks();
+  }
+
   /** the camera's frame for the factor the wrapper is scaled by below the half zoom (R3-M3): 1 at the half zoom and above */
   let factor = 1;
   /** @param {number} n */
@@ -506,15 +551,15 @@ export function createInterior({ layout, paint, handlers = {}, clock = browserCl
      * decides the zoom (the wrapper, which never places, still follows its camera).
      * @param {number} p @param {number} a
      */
-    place: (p, a) => {
-      const zoom = Math.max(p, 0.5);
-      factor = p < 0.5 ? p / 0.5 : 1;
+    place: (p, a, q = Math.max(p, 0.5)) => {
+      const zoom = q;
+      factor = p / zoom;
       el.classList.add("is-interior");
       el.style.setProperty("--wb-int-a", String(a));
       el.style.setProperty("--wb-int-s", String(factor));
       if (placed !== zoom) {
         placed = zoom;
-        if (lastWorld) draw();
+        if (lastWorld) rescale(zoom);
       }
     },
     /**
@@ -591,7 +636,7 @@ export function createInterior({ layout, paint, handlers = {}, clock = browserCl
     redraw: () => { if (lastWorld) draw(); },
     /** force a table tennis match or a talk among idle figures (a test, a trial by hand) @param {"pingpong" | "talk"} kind @param {string[]} ids */
     forceIdle: (kind, ids) => idle.force(kind, ids, clock.now()),
-    dispose: () => { stage.dispose(); lights.dispose(); },
+    dispose: () => { if (sizes) sizes.dispose(); stage.dispose(); lights.dispose(); },
     /** the light now: the hour, the mode, the ambient, each room's level and whether the light is changing (a test reads it) */
     light: () => lights.state(),
     /** how many times the light map was painted and how many panes were built since the view was made (a test: a steady world repaints no light) */

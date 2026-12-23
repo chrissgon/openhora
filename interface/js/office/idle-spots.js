@@ -2,6 +2,7 @@
 // The places of the idle life, from the building's plan: the homes where an idle figure rests (the break room's floor), and the spots the idle director may
 // use, a whitelist of the break room's, the Reception's, the Archive's and each area room's objects, plus one spot by the date's decor in each area room.
 // New code for the interface (the spots themselves are the plan's, ported from Habblaud). Pure: no document, no timer, no clock.
+import { CHAR_AX, CHAR_AY } from "./art/character/render.js";
 import { FREE } from "./building/cells.js";
 import { FOOT_DX, FOOT_DY, TILE } from "./building/constants.js";
 
@@ -128,3 +129,28 @@ export function idleSpotsOf(plan, decor = new Map()) {
   }
   return out;
 }
+
+/**
+ * Where the dress's decor stands in each area room, from the pieces a figure can stand behind (`paintOccluders`, wherever they were painted): the box of the room's first floor prop,
+ * by the room's key, in building pixels, with its foot line. Empty for pieces with no dress prop.
+ * @param {{ rooms: { role: string, key: string | null }[] }} plan
+ * @param {{ id: string, x: number, y: number, ay: number, buf: { w: number, h: number } }[]} pieces
+ * @returns {Map<string, { x: number, y: number, w: number, h: number, foot: number }>}
+ */
+export function decorIn(plan, pieces) {
+  /** @type {Map<string, { x: number, y: number, w: number, h: number, foot: number }>} */
+  const out = new Map();
+  plan.rooms.forEach((room, ri) => {
+    if (room.role !== "area" || room.key === null) return;
+    const piece = pieces.find((o) => o.id === `prop:${ri}:0`);
+    if (piece) out.set(room.key, { x: piece.x, y: piece.y, w: piece.buf.w, h: piece.buf.h, foot: piece.ay });
+  });
+  return out;
+}
+
+/**
+ * The idle spots as figure points of a building whose corner is `origin`: the figure's anchor is taken off, so a spot is where the figure's picture is placed.
+ * @param {PlanLike} plan @param {Map<string, { x: number, y: number, w: number, h: number, foot: number }>} decor @param {{ x: number, y: number }} origin
+ * @returns {IdleSpot[]}
+ */
+export const figureSpots = (plan, decor, origin) => idleSpotsOf(plan, decor).map((s) => ({ ...s, x: origin.x + s.x - CHAR_AX, y: origin.y + s.y - CHAR_AY, depth: origin.y + s.depth }));

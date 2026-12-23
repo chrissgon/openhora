@@ -4,7 +4,7 @@
 // owl is one target: a click on its body opens the Reception's drawer; its label is the twin list's, so nothing is drawn over it.
 
 import { fill, h } from "../dom.js";
-import { artCanvas } from "./pixel-art.js";
+import { artCanvas, rescaleArt } from "./pixel-art.js";
 import { brackets } from "./world-marks.js";
 import { paintOwl } from "../office/carried.js";
 
@@ -18,7 +18,7 @@ const WING = Object.freeze({ x: 0, y: 2, w: 5, h: 11 });
 
 /**
  * @param {{ onOpen?: () => void, onWing?: () => void, onFocusLost?: () => void, paint?: Paint }} [handlers]
- * @returns {{ el: HTMLElement, set: (model: object) => void, setFrame: (frame: number) => void, mark: (on: boolean) => void }}
+ * @returns {{ el: HTMLElement, set: (model: object) => void, setFrame: (frame: number) => void, mark: (on: boolean) => void, rescale: (scale: number) => void }}
  */
 export function createOwl({ onOpen = () => {}, onWing = () => {}, onFocusLost = () => {}, paint } = {}) {
   const el = h("div", { class: "wb-blk wb-blk-wp-fig wb-blk-wp-owl", "data-agent": "planning", "aria-label": "Reception" });
@@ -92,5 +92,13 @@ export function createOwl({ onOpen = () => {}, onWing = () => {}, onFocusLost = 
     if (current) draw(current, shown);
   }
 
-  return { el, set, setFrame, mark };
+  /** The same owl at another scale, in place: its frames' class and the wing's box change; nothing is drawn or made. @param {number} scale */
+  function rescale(scale) {
+    if (!current) return;
+    current = { ...current, scale };
+    for (const canvas of frames.values()) rescaleArt(canvas, scale);
+    if (wing) wingOf(current);
+  }
+
+  return { el, set, setFrame, mark, rescale };
 }

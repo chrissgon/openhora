@@ -8,7 +8,7 @@
 // `missingArt`.
 
 import { fill, h } from "../dom.js";
-import { figureCanvas, hairRow } from "./pixel-art.js";
+import { figureCanvas, hairRow, rescaleArt } from "./pixel-art.js";
 import { bubbleKind, bubbleOf, emoteOf, isImportant, nameLabel, showsLabel } from "./world-labels.js";
 import { brackets } from "./world-marks.js";
 
@@ -26,9 +26,33 @@ const FOOT = 34;
 /** @typedef {{ w: number, h: number }} Size */
 
 /**
- * @param {{ onOpen?: () => void, onFollow?: () => void, onPoint?: (over: boolean) => void, paint?: Paint }} [handlers]
+ * The sizes of the heads' parts, told by the page after its own layout and before it paints (a ResizeObserver), so that no frame has to ask for one (CITY-LOOK Z13): `onSized` is
+ * called once per batch in which a size is new. Null where the page has no ResizeObserver: the figure then reads the size itself.
+ * @param {() => void} onSized
  */
-export function createFigure({ onOpen = () => {}, onFollow = () => {}, onPoint = () => {}, paint } = {}) {
+export function createSizes(onSized) {
+  if (typeof ResizeObserver !== "function") return null;
+  /** @type {WeakMap<Element, Size>} */
+  const sizes = new WeakMap();
+  const watch = new ResizeObserver((entries) => {
+    let fresh = false;
+    for (const e of entries) {
+      const box = e.borderBoxSize && e.borderBoxSize[0];
+      // a chip is 28 by 20 and a hidden part is 0 by 0: neither is the part's own size, and the first real one is kept
+      if (!box || !(box.inlineSize > 0) || !(box.blockSize > 0) || e.target.classList.contains("is-chip") || sizes.has(e.target)) continue;
+      sizes.set(e.target, { w: Math.round(box.inlineSize), h: Math.round(box.blockSize) });
+      watch.unobserve(e.target);
+      fresh = true;
+    }
+    if (fresh) onSized();
+  });
+  return { of: (/** @type {Element} */ el) => sizes.get(el) || null, watch: (/** @type {Element} */ el) => watch.observe(el), dispose: () => watch.disconnect() };
+}
+
+/**
+ * @param {{ onOpen?: () => void, onFollow?: () => void, onPoint?: (over: boolean) => void, paint?: Paint, sizes?: ReturnType<typeof createSizes> }} [handlers]
+ */
+export function createFigure({ onOpen = () => {}, onFollow = () => {}, onPoint = () => {}, paint, sizes = null } = {}) {
   const el = h("div", { class: "wb-blk wb-blk-wp-fig" });
   // a double-click fires click twice before dblclick: only its first click opens
   el.addEventListener("click", (/** @type {MouseEvent} */ event) => { if (!(event && event.detail > 1)) onOpen(); });
@@ -60,6 +84,20 @@ export function createFigure({ onOpen = () => {}, onFollow = () => {}, onPoint =
   /** The frames drawn for the current model, by frame number (a frame is drawn once per model). @type {Map<number, HTMLCanvasElement>} */
   const frames = new Map();
 
+  /** Put the head, the label and the emote where the current pose and scale have them. */
+  function offsets() {
+    const { pose, seated, scale = 3 } = /** @type {FigureModel} */ (current);
+    const hair = hairRow(pose, seated);
+    // the label's foot (or the bubble's, with no label) stands 4 px above the hair: the stack ends at the hair's top row, and its padding is the 4 px
+    if (head) head.style.setProperty("--wb-y", `${hair * scale}px`);
+    // under the feet the label stands 4 px below them: from the head's bottom (the hair row) down to the foot row
+    if (labelEl) labelEl.style.setProperty("--wb-y", `${(FOOT - hair) * scale + 4}px`);
+    if (emote) {
+      emote.style.setProperty("--wb-y", `${hair * scale - 2}px`);
+      emote.style.setProperty("--wb-x", `${4 * scale + 6}px`);
+    }
+  }
+
   /**
    * Draw the figure. `setting` is the bubble setting (all by default here; the page's default is important); `marked` draws the brackets; `dim` is the
    * not-accepted look (the idle figure at half opacity).
@@ -76,17 +114,11 @@ export function createFigure({ onOpen = () => {}, onFollow = () => {}, onPoint =
     const bubble = bubbleOf(setting, model);
     labelEl = label;
     bubbleEl = bubble;
+    if (sizes) for (const part of [label, bubble]) if (part) sizes.watch(part);
     head = label || bubble ? h("div", { class: "wb-blk-wp-head" }, bubble, label) : null;
-    // the label's foot (or the bubble's, with no label) stands 4 px above the hair: the stack ends at the hair's top row, and its padding is the 4 px
-    if (head) head.style.setProperty("--wb-y", `${hairRow(pose, seated) * scale}px`);
-    // under the feet the label stands 4 px below them: from the head's bottom (the hair row) down to the foot row
-    if (label) label.style.setProperty("--wb-y", `${(FOOT - hairRow(pose, seated)) * scale + 4}px`);
     // a new head and a new emote carry none of the layout's classes: they are measured at their full size, and the layout (run in the same frame) puts them back
     emote = emoteOf(setting, model);
-    if (emote) {
-      emote.style.setProperty("--wb-y", `${hairRow(pose, seated) * scale - 2}px`);
-      emote.style.setProperty("--wb-x", `${4 * scale + 6}px`);
-    }
+    offsets();
     forget();
     const on = marked || hot;
     el.classList.toggle("is-marked", on);
@@ -129,6 +161,7 @@ export function createFigure({ onOpen = () => {}, onFollow = () => {}, onPoint =
    * @param {HTMLElement} node @returns {Size | null}
    */
   function sizeOf(node) {
+    if (sizes) return sizes.of(node);
     const hit = measured.get(node);
     if (hit) return hit;
     if (node.classList.contains("is-chip")) return null;   // a chip is 28 by 20: never taken for the line's size
@@ -203,5 +236,16 @@ export function createFigure({ onOpen = () => {}, onFollow = () => {}, onPoint =
       if (emoteHidden !== wrote.emoteHidden) { emote.classList.toggle("is-hidden", emoteHidden); wrote.emoteHidden = emoteHidden; }
     }
   }
-  return { el, set, setFrame, mark, slots, arrange };
+
+  /**
+   * The same figure at another scale, in place: the frames drawn change their class, the head and the emote their offsets; nothing is drawn, made or read.
+   * @param {number} scale
+   */
+  function rescale(scale) {
+    if (!current) return;
+    current = { ...current, scale };
+    for (const canvas of frames.values()) { const dim = canvas.classList.contains("is-dim"); rescaleArt(canvas, scale); if (dim) canvas.classList.add("is-dim"); }
+    offsets();
+  }
+  return { el, set, setFrame, mark, slots, arrange, rescale };
 }

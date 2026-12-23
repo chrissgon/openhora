@@ -1531,3 +1531,199 @@ console.log(JSON.stringify({ before, after: widths(), asked: asked.map((j) => j.
     assert out["asked"] and set(out["asked"]) == {0.25}, "the step out asked the facades at its end's mip"
     assert out["zoom"] == 0.5 and out["cancelled"] == len(out["asked"]), "the step back cancels them"
     assert out["before"] and dict(out["before"]).items() <= dict(out["after"]).items(), f"every facade keeps the right mip's picture: {out['before']} {out['after']}"
+
+
+# --- CITY-LOOK CL-P2: interiors rescale in place at a level of their own (Z12, Z13) ----------------------------------------------------------------------------------
+
+SCALED = r"""
+// a fake page that counts what reads its layout, and whose ResizeObserver the test drives: every observed part is told it is 100 by 30
+const layoutReads = [];
+const proto = Object.getPrototypeOf(document.createElement("div"));
+for (const key of ["offsetWidth", "offsetHeight"]) Object.defineProperty(proto, key, { configurable: true, get() { layoutReads.push(key); return 100; } });
+proto.getBoundingClientRect = function () { layoutReads.push("getBoundingClientRect"); return { width: 0, height: 0, top: 0, left: 0, right: 0, bottom: 0 }; };
+const watched = new Set();
+let observer = null;
+globalThis.ResizeObserver = class {
+  constructor(cb) { this.cb = cb; this.els = new Set(); watched.add(this); }
+  observe(el) { this.els.add(el); }
+  unobserve(el) { this.els.delete(el); }
+  disconnect() { this.els.clear(); }
+};
+const sized = () => { for (const o of watched) { const entries = [...o.els].map((target) => ({ target, borderBoxSize: [{ inlineSize: 100, blockSize: 30 }] })); if (entries.length) o.cb(entries); } };
+const frames = async (n, ms = 16) => { for (let i = 0; i < n; i++) { await run(1, ms, 2); sized(); } };
+const still = async (w) => { for (let i = 0; i < 200 && w.control.camera.anim; i++) await frames(1); await frames(20); };
+const inner = (w) => all(w.el, ".wb-scr-02-bld").flatMap((b) => { const wrap = b.children.find((c) => (c.attrs.class || "").includes("is-interior")); return wrap ? [{ id: b.attrs["data-project"], wrap }] : []; });
+"""
+
+
+@needs_node
+def test_a_level_change_rescales_the_mounted_interiors_in_place_with_no_node_made_moved_or_measured(tmp_path):
+    """CITY-LOOK Z13: a step in, a step out and a burst change classes and custom properties only; no layout is read in a frame and no figure is set again."""
+    out = node(tmp_path, RIG + SCALED + r"""
+const { world } = await make("s3-c-world");
+await frames(20);
+const [{ id, wrap }] = inner(world);
+const interior = world.interiorOf(id);
+const cam = wrap.children.find((c) => c.attrs.class === "wb-scr-03-cam");
+// a figure's own frames are left out: its animation draws a new one when it comes to it, at any zoom
+const frame = (n) => (n.attrs.class || "").includes("wb-blk-art") && n.parent && (n.parent.attrs.class || "").includes("wb-blk-wp-fig");
+const nodes = () => [...wrap.walk()].filter((n) => n.attrs && !frame(n));
+const before = nodes();
+let replaced = 0;
+const real = cam.replaceChildren.bind(cam);
+cam.replaceChildren = (...items) => { replaced += 1; real(...items); };
+layoutReads.length = 0;
+const levels = [wrap.attrs["data-q"]];
+for (const step of [[1], [-1], [1, 1, 1]]) {
+  for (const by of step) { world.zoomBy(by); await frames(3); }
+  await still(world);
+  levels.push(wrap.attrs["data-q"]);
+}
+const after = nodes();
+const reads = [...layoutReads];
+const made = replaced;
+let set = 0;
+for (const actor of interior.stage.actors.values()) { const own = actor.figure.set; actor.figure.set = (m) => { set += 1; own(m); }; }
+interior.redraw();
+console.log(JSON.stringify({ levels, replaced: made, reads: reads.length, first: reads[0] || null, actors: interior.stage.actors.size, set,
+  same: after.length === before.length && after.every((n, i) => n === before[i]), observed: watched.size }));
+""")
+    assert out["levels"] == ["1", "2", "1", "4"], f"the interior was brought to each rest's level: {out['levels']}"
+    assert out["replaced"] == 0, "no node of the interior is made or moved"
+    assert out["observed"] >= 1 and out["reads"] == 0, f"no layout read in a frame: {out['reads']} ({out['first']})"
+    assert out["same"], "the same nodes in the same order"
+    assert out["actors"] >= 1 and out["set"] == 0, "the stage's next sync with the same model sets no figure"
+
+
+@needs_node
+def test_the_interiors_own_level_times_its_scale_times_the_cameras_is_the_live_zoom_and_a_pick_finds_the_figure(tmp_path):
+    """CITY-LOOK Z12, Z13: an interior stands at its own level q; (z / p) on the camera layer, (p / q) on the interior and q in its pieces make z, at every frame."""
+    out = node(tmp_path, RIG + SCALED + r"""
+const { world, model } = await make("s2-c-half");
+const f = model.plan.buildings[0];
+const c = world.control.camera;
+const camEl = world.el.children.find((n) => n.attrs.class === "wb-scr-03-cam");
+const rows = [];
+let pick = null;
+const read = () => {
+  const found = inner(world).find((x) => x.id === f.id);
+  if (!found || found.wrap.hidden) return;
+  const q = Number(found.wrap.attrs["data-q"]), s = Number(found.wrap.style.props["--wb-int-s"]), layer = Number(camEl.style.props["--wb-cam-s"]), p = world.stats().p;
+  rows.push({ q, p, z: c.zoom, got: q * s * layer, far: found.wrap.attrs.class.includes("is-far") });
+  const interior = world.interiorOf(f.id);
+  const actor = [...interior.stage.actors.values()].find((x) => x.id !== "planning");
+  const at = actor && interior.figurePoint(actor.id, true);
+  if (at && q !== p && !pick) {
+    const screen = c.worldToScreen(f.x + at.x, f.y + at.y);   // the point is in building pixels
+    pick = { want: actor.id, got: world.pick(actor.figure.el, { x: screen.x, y: screen.y - 1 }), q, p };
+  }
+};
+RED.v = false;
+world.flyTo({ kind: "building", id: f.id });
+for (let i = 0; i < 90; i++) { await frames(1); read(); }
+world.zoomBy(1); for (let i = 0; i < 40; i++) { await frames(1); read(); }
+for (const z of [1.7, 1.3, 1.0, 0.8, 0.6]) { world.control.input.zoomAt(z, 720, 450, T, false); await frames(2); read(); }
+// following an agent through a zoom: the camera keeps the figure where it put it while the interior's level lags the live zoom
+let follow = null;
+const wanted = [...world.interiorOf(f.id).stage.actors.values()].find((x) => x.id !== "planning").id;
+world.follow(f.id, wanted);
+for (let i = 0; i < 90; i++) await frames(1);
+const where = () => { const at = world.interiorOf(f.id).figurePoint(wanted, false), s = c.worldToScreen(f.x + at.x, f.y + at.y); return { x: s.x, y: s.y }; };
+const first = where();
+let off = 0;
+for (const z of [1.7, 1.3, 1.0, 0.8]) {
+  world.control.input.zoomAt(z, 720, 450, T, false);
+  for (let i = 0; i < 60; i++) {
+    await frames(1);
+  }
+  const now = where();
+  off = Math.max(off, Math.hypot(now.x - first.x, now.y - first.y));
+}
+follow = { following: world.stats().following, off, key: wanted };
+console.log(JSON.stringify({ rows, pick, follow }));
+""")
+    rows = out["rows"]
+    assert len(rows) > 40 and any(r["q"] != r["p"] for r in rows), "frames where the interior's level differs from the placed one are among them"
+    worst = max(abs(r["got"] - r["z"]) / r["z"] for r in rows)
+    assert worst < 1e-9, f"q x (p / q) x (z / p) is z at every frame: off by {worst}"
+    assert all(r["far"] == (r["z"] / r["q"] < 0.6 or r["z"] / r["q"] > 1.6) for r in rows), "tabs, names and bubbles hide outside 0.6 to 1.6 of the interior's level"
+    assert any(r["far"] for r in rows)
+    p = out["pick"]
+    assert p and p["q"] != p["p"] and p["got"] and p["got"]["type"] == "agent" and p["got"]["id"] == p["want"], f"a pick at a figure's foot finds it while q differs from p: {p}"
+    f = out["follow"]
+    assert f["following"] and f["key"] in f["following"] and f["off"] < 40, f"the followed figure stays in place on the screen through the zooms: {f}"
+
+
+@needs_node
+def test_the_city_paints_no_piece_on_the_main_thread_and_the_decor_spots_come_from_the_painted_pieces(tmp_path):
+    """CITY-LOOK Z13: `interiorOf` makes the world without decor spots; the interior finds them from the pieces the Worker painted."""
+    out = node(tmp_path, r"""
+import { register } from "node:module";
+// a loader that counts the calls of the painter of the occluders, wherever it is imported from
+const hook = `export async function load(url, context, next) {
+  const out = await next(url, context);
+  if (!url.endsWith("/office/building/paint.js")) return out;
+  const source = out.source.toString().replace("export function paintOccluders(", "export function paintOccluders(...a) { globalThis.__occluders = (globalThis.__occluders || 0) + 1; return counted(...a); }\\nfunction counted(");
+  return { ...out, source };
+}`;
+register("data:text/javascript," + encodeURIComponent(hook));
+await import("@FAKE@");
+const { interiorOf } = await import("@JS@/app/models/city.js");
+const { worldOf } = await import("@JS@/app/world.js");
+const { decorOf, paintOccludersFresh } = await import("@JS@/app/dress.js");
+const { decorIn, figureSpots } = await import("@JS@/office/idle-spots.js");
+const entry = { id: "a", name: "A", config: { accepted: true } };
+const reads = { agents: { agents: [{ name: "planning", pack: "planning" }, { name: "ada", pack: "engineering" }, { name: "clara", pack: "design" }] }, configRead: { language: "pt" } };
+const clock = { now: "2026-12-10T12:00:00Z", offset_minutes: 0 };
+globalThis.__occluders = 0;
+const made = interiorOf({ entry, reads, fallbackClock: clock });
+const calls = globalThis.__occluders;
+const world = made.world;
+const here = worldOf({ entry, reads, dress: world.dress, origin: { x: 0, y: 0 } });
+const later = figureSpots(world.plan, decorIn(world.plan, paintOccludersFresh(world.dress, world.plan)), world.origin);
+console.log(JSON.stringify({ calls, counted: globalThis.__occluders, dress: world.dress, later: world.decorLater === true, without: world.idleSpots.length,
+  here: here.idleSpots, painted: later, decor: decorOf(world.dress, world.plan).size }));
+""")
+    assert out["calls"] == 0, "no occluder is painted on the main thread for the city's interiors"
+    assert out["counted"] >= 1, "the counter counts: the painters called here are seen"
+    assert out["dress"] and out["later"] and out["decor"] > 0, "a dressed plan with decor, made without its spots"
+    assert out["painted"] == out["here"] and len(out["painted"]) == out["without"] + out["decor"], "the pieces give the same spots the main thread's painting gave"
+
+
+@needs_node
+def test_a_pan_reads_the_plans_blocks_only_for_a_new_tile_and_never_walks_them(tmp_path):
+    """CITY-LOOK 7.1: `plan.blocks` is never walked; its entries are read by index only to make the key or the job of a tile not seen before, so a pan back over the same ground reads none."""
+    out = node(tmp_path, RIG + SPY + r"""
+import { cityProjects, planOf, facadesOf } from "@JS@/app/models/city.js";
+const sp = spy();
+const list = cityProjects(Array.from({ length: 40 }, (_, i) => ({ id: `p${i}`, name: `P${i}`, config: { accepted: true } })), {});
+const real = planOf(list);
+const seen = { indexed: 0, other: [] };
+const blocks = new Proxy(real.blocks, { get(t, key) { if (typeof key === "string" && /^\d+$/.test(key)) seen.indexed += 1; else seen.other.push(String(key)); return t[key]; } });
+const plan = { ...real, blocks };
+const base = worldView("fit").model;
+const world = createWorld({ layout: "desk", painter: sp.painter, service: sp.svc, clock, dpr: () => 1, glass: paintPlan.glass, given: null, measure: measureOf("desk") });
+world.set({ ...base, projects: list, plan, facades: facadesOf(real, list, {}), interiors: {} });
+await run(40, 16, 3);
+const keys = new Set();
+const own = sp.painter.keys.tile.bind(sp.painter.keys);
+sp.painter.keys.tile = (...a) => { const key = own(...a); keys.add(key); return key; };
+const tiles = () => sp.log.jobs.filter((j) => j.kind === "ground" || j.kind === "low").length;
+for (let i = 0; i < 4; i++) { world.control.input.panBy(1, 0); await run(1, 16, 1); }
+const start = tiles();
+const known = keys.size;
+seen.indexed = 0;
+seen.other.length = 0;
+const from = world.control.camera.x;
+for (let i = 0; i < 100; i++) { world.control.input.panBy(i < 50 ? -40 : 0, i < 50 ? 0 : -30); await run(1, 16, 1); }
+const there = seen.indexed;
+const moved = world.control.camera.x - from;
+// back over the same ground: every tile's key is kept, and no tile is painted again
+seen.indexed = 0;
+const again = tiles();
+for (let i = 0; i < 100; i++) { world.control.input.panBy(i < 50 ? 0 : 40, i < 50 ? 30 : 0); await run(1, 16, 1); }
+console.log(JSON.stringify({ back: seen.indexed, askedBack: tiles() - again, there, moved, fresh: tiles() - start, keyed: keys.size - known, other: [...new Set(seen.other)] }));
+""")
+    assert out["moved"] > 1000 and out["fresh"] > 0 and out["there"] > 0, "the pan brought new tiles"
+    assert out["other"] == [], f"the blocks are never walked: {out['other']}"
+    assert out["askedBack"] == 0 and out["back"] == 0, f"nothing is read for tiles already seen: {out['back']} reads, {out['askedBack']} tiles asked"

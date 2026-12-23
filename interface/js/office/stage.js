@@ -11,8 +11,8 @@ import { ANIMATED, frameAt, phaseOf } from "./poses.js";
  * @typedef {{ x: number, y: number }} Point
  * @typedef {{ id: string, kind: ActorKind, model: object, pose: import("./poses.js").Pose, at: Point, carrying?: "envelope" | "box" | null, wander?: boolean, reach?: Point, depth?: number, room?: string }} Cast
  *   one figure as the view gives it; `wander` marks an idle figure the idle life may take to the room's objects and back (false: it has a task); `reach` is where a colleague stands to hand this figure something, as a figure point (an agent's); without it, the hand-overs stand beside; `room` is the agent's area key (the idle life takes the shelf, the window and the decor of its own room); `depth` is the figure's sort line while it stands at its cast point (a seat's own, just after its furniture), in art pixels: without it, or once the figure has moved off the point, the line is where its feet are (`place`'s third argument says which)
- * @typedef {{ el: HTMLElement, set: (model: object) => void, setFrame: (frame: number) => void, slots?: () => (import("./overlay.js").HeadSlots | null), arrange?: (place: import("./overlay.js").HeadPlace | undefined) => void }} Figure
- *   `slots` and `arrange` are the figure's head placement (WP-CHAT): its sizes and offsets for the layout, and the classes the layout chose
+ * @typedef {{ el: HTMLElement, set: (model: object) => void, setFrame: (frame: number) => void, slots?: () => (import("./overlay.js").HeadSlots | null), arrange?: (place: import("./overlay.js").HeadPlace | undefined) => void, rescale?: (scale: number) => void }} Figure
+ *   `slots` and `arrange` are the figure's head placement (WP-CHAT): its sizes and offsets for the layout, and the classes the layout chose; `rescale` takes another scale in place (CITY-LOOK Z13)
  * @typedef {{ id: string, kind: ActorKind, figure: Figure, model: string, pose: import("./poses.js").Pose, poseSince: number, phase: number, frameShown: number,
  *   at: Point, target: Point, castAt: Point, placedAt: Point | null, carrying: "envelope" | "box" | null, walk: import("./art/api.js").Dir | null,
  *   walkShown: import("./art/api.js").Dir | null, carryingShown: "envelope" | "box" | null, wander: boolean, cast: object,
@@ -119,10 +119,11 @@ export function createStage(deps) {
   const shownPose = (actor) => (actor.walk ? (actor.run ? "run" : "walk") : actor.kind !== "owl" && actor.face ? "stand" : actor.kind !== "owl" && actor.act ? actor.act.pose : actor.pose);
 
   /**
-   * Set the figure again when what it shows changed (minor 2: its right frame at once).
-   * @param {Actor} actor @param {number} now
+   * Set the figure again when what it shows changed (minor 2: its right frame at once). With `inPlace`, the change is one the figure takes on itself (another scale: Z13): it is
+   * called in place of `set`, and the frame shown stays.
+   * @param {Actor} actor @param {number} now @param {() => void} [inPlace]
    */
-  function redraw(actor, now) {
+  function redraw(actor, now, inPlace) {
     const model = shown(actor);
     const key = JSON.stringify(model);
     actor.walkShown = actor.walk;
@@ -134,9 +135,10 @@ export function createStage(deps) {
     actor.carryShown = actor.carry;
     actor.runShown = actor.run;
     if (key === actor.model) return;
-    actor.figure.set(model);
     layoutDue = true;
     actor.model = key;
+    if (inPlace) { inPlace(); return; }
+    actor.figure.set(model);
     const f = frameAt(shownPose(actor), now - actor.poseSince, deps.reduced(), actor.phase);
     if (f !== 0) {
       actor.figure.setFrame(f);
@@ -292,6 +294,25 @@ export function createStage(deps) {
     for (const actor of actors.values()) placeActor(actor);
   }
 
+  /**
+   * The view's scale changed and nothing else did (CITY-LOOK Z13): each figure takes the scale in place and is placed again, with no model set and no node made.
+   * A figure without `rescale`, or one whose pose or item changed since it was last set, is set whole.
+   * @param {View} next
+   */
+  function rescale(next) {
+    view = next;
+    const now = deps.now();
+    for (const actor of actors.values()) {
+      const current = actor.walk === actor.walkShown && actor.face === actor.faceShown && actor.act === actor.actShown && actor.run === actor.runShown
+        && actor.carrying === actor.carryingShown && actor.carry === actor.carryShown && actor.say === actor.sayShown && actor.emote === actor.emoteShown;
+      actor.cast = { ...actor.cast, scale: next.scale };
+      const take = actor.figure.rescale;
+      redraw(actor, now, current && take ? () => take(next.scale) : undefined);
+      placeActor(actor);
+    }
+    relayout();
+  }
+
   /** The camera moves (WP-7): draw frames until it says it stopped. A view not alive draws none; `wake` starts it later. */
   function glide() {
     if (deps.alive && !deps.alive()) return;
@@ -326,5 +347,5 @@ export function createStage(deps) {
     actors.clear();
   }
 
-  return { sync, setView, wake, glide, actors, stats, relayout, cssOf, dispose };
+  return { sync, setView, rescale, wake, glide, actors, stats, relayout, cssOf, dispose };
 }
