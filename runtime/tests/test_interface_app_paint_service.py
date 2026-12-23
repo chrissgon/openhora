@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import re
 
+import pytest
 import standin_tree as st
 from interface_kit import needs_node, run_lobby_node as run_node
 from test_interface_files import strip_js
@@ -430,44 +431,69 @@ console.log(JSON.stringify({ badError, goodOk: g.data.byteLength > 0, workers: s
     assert out["badError"] == "DataCloneError" and out["goodOk"] and out["workers"] == 1 and out["inline"] is False, "one job that cannot be sent never moves the page inline"
 
 
-@needs_node
-def test_the_tile_keys_read_the_window_of_their_mip_and_the_slice_matches_the_full_plan_over_many_tiles(tmp_path):
-    out = run_node(tmp_path, HEAD + r"""
-import { chunksOf } from "@JS@/office/world-lod.js";
+# The tile keys and the slices against the full plan, over the city of six projects, split so that each part stays well under run_node's limit on a loaded machine.
+CITY_TILES = r"""
 const svc = createPaintService({ worker: false });
 const wp = worldPainter(svc);
 const six = cityPlan(Array.from({ length: 6 }, (_, i) => ({ id: "p" + i, cols: 3 })));
+const same = (a, b) => a.w === b.w && a.h === b.h && Buffer.compare(Buffer.from(a.data), Buffer.from(b.data)) === 0;
+"""
+
+
+@needs_node
+@pytest.mark.parametrize("m", [0.5, 0.25, 0.0625])
+def test_the_tile_keys_read_the_window_of_their_mip(tmp_path, m):
+    out = run_node(tmp_path, HEAD + CITY_TILES + r"""
+import { chunksOf } from "@JS@/office/world-lod.js";
+const m = @M@;
 const seven = cityPlan(Array.from({ length: 7 }, (_, i) => ({ id: "p" + i, cols: 3 })));
 const view = { x0: six.extent.x, y0: six.extent.y, x1: six.extent.x + six.extent.w, y1: six.extent.y + six.extent.h };
-const result = {};
-for (const m of [0.5, 0.25, 0.0625]) {
-  const side = 512 / m;
-  const tiles = chunksOf(view, m, 1, 1).tiles.slice(0, 400);
-  let changedInside = 0, stale = 0, equalKeys = 0, n = 0;
-  const paintOf = async (plan, c) => (m === 0.5 ? await wp.ground({ plan, tx: c.tx, ty: c.ty, m }) : await wp.low({ plan, tx: c.tx, ty: c.ty, m }));
-  const eq = (x, y) => x.w === y.w && x.h === y.h && Buffer.compare(Buffer.from(x.data), Buffer.from(y.data)) === 0;
-  for (const c of tiles.filter((_, i) => i % Math.max(1, Math.floor(tiles.length / 30)) === 0)) {
-    const a = wp.keys.tile(six, null, c.tx, c.ty, m), b = wp.keys.tile(seven, null, c.tx, c.ty, m);
-    n++;
-    if (a !== b) { changedInside++; continue; }
-    equalKeys++;
-    // a tile whose key did not change must paint the same pixels: the key reads the window the job paints
-    if (!eq(await paintOf(six, c), await paintOf(seven, c))) stale++;
-  }
-  result[m] = { n, changedInside, equalKeys, stale };
+const tiles = chunksOf(view, m, 1, 1).tiles.slice(0, 400);
+let changedInside = 0, stale = 0, equalKeys = 0, n = 0;
+const paintOf = async (plan, c) => (m === 0.5 ? await wp.ground({ plan, tx: c.tx, ty: c.ty, m }) : await wp.low({ plan, tx: c.tx, ty: c.ty, m }));
+for (const c of tiles.filter((_, i) => i % Math.max(1, Math.floor(tiles.length / 30)) === 0)) {
+  const a = wp.keys.tile(six, null, c.tx, c.ty, m), b = wp.keys.tile(seven, null, c.tx, c.ty, m);
+  n++;
+  if (a !== b) { changedInside++; continue; }
+  equalKeys++;
+  // a tile whose key did not change must paint the same pixels: the key reads the window the job paints
+  if (!same(await paintOf(six, c), await paintOf(seven, c))) stale++;
 }
-// the slice paints what the whole plan paints: every tile of the city at 1:1, the edges and a tile off the plan, and the low tiles at 1/4
-const same = (a, b) => a.w === b.w && a.h === b.h && Buffer.compare(Buffer.from(a.data), Buffer.from(b.data)) === 0;
+console.log(JSON.stringify({ n, changedInside, equalKeys, stale }));
+""".replace("@M@", str(m)))
+    assert out["n"] > 4 and out["changedInside"] > 0 and out["equalKeys"] > 0, (m, out)
+    assert out["stale"] == 0, f"a tile that keeps its key paints the same pixels, at m={m}: {out}"
+
+
+SLICE_PARTS = 4
+
+
+@needs_node
+@pytest.mark.parametrize("part", range(SLICE_PARTS))
+def test_the_slice_paints_what_the_full_plan_paints_at_every_tile_of_the_city(tmp_path, part):
+    out = run_node(tmp_path, HEAD + CITY_TILES + r"""
+// every tile of the city at 1:1, the edges and a tile off the plan; each part takes every @PARTS@th column, so the parts together take each column once
 const ex = six.extent;
+const x0 = Math.floor(ex.x / 512) - 1, x1 = Math.floor((ex.x + ex.w) / 512) + 1;
+const y0 = Math.floor(ex.y / 512) - 1, y1 = Math.floor((ex.y + ex.h) / 512) + 1;
 let tilesChecked = 0, tilesBad = 0;
-for (let ty = Math.floor(ex.y / 512) - 1; ty <= Math.floor((ex.y + ex.h) / 512) + 1; ty++) {
-  for (let tx = Math.floor(ex.x / 512) - 1; tx <= Math.floor((ex.x + ex.w) / 512) + 1; tx++) {
+for (let ty = y0; ty <= y1; ty++) {
+  for (let tx = x0 + @PART@; tx <= x1; tx += @PARTS@) {
     const a = await wp.ground({ plan: six, tx, ty });
     const b = paintGroundTile({ tx, ty, slice: six, dress: null });
     tilesChecked++;
     if (!same(a, b)) tilesBad++;
   }
 }
+console.log(JSON.stringify({ tilesChecked, tilesBad, columns: x1 - x0 + 1, rows: y1 - y0 + 1 }));
+""".replace("@PARTS@", str(SLICE_PARTS)).replace("@PART@", str(part)))
+    assert out["tilesChecked"] == len(range(part, out["columns"], SLICE_PARTS)) * out["rows"] > 30, out
+    assert out["tilesBad"] == 0, "every tile of the city and its edges is the full plan's tile"
+
+
+@needs_node
+def test_the_low_tiles_of_a_slice_are_the_full_plans(tmp_path):
+    out = run_node(tmp_path, HEAD + CITY_TILES + r"""
 const { paintCityLow } = await import("@JS@/office/art/city/ground.js");
 let lowBad = 0, lowN = 0;
 for (const [tx, ty] of [[-1, -1], [0, 0], [1, 0], [0, 1], [-2, 0]]) {
@@ -476,6 +502,14 @@ for (const [tx, ty] of [[-1, -1], [0, 0], [1, 0], [0, 1], [-2, 0]]) {
   lowN++;
   if (!same(a, b)) lowBad++;
 }
+console.log(JSON.stringify({ lowN, lowBad }));
+""")
+    assert out["lowN"] == 5 and out["lowBad"] == 0
+
+
+@needs_node
+def test_the_half_ground_tile_is_halved_a_lower_one_is_refused_and_the_fallbacks_are_colours(tmp_path):
+    out = run_node(tmp_path, HEAD + CITY_TILES + r"""
 // the 1/2 ground tile is the halved 1:1 tiles
 import { halve } from "@JS@/office/art/city/mip.js";
 const h = await wp.ground({ plan: six, tx: 0, ty: 0, m: 0.5 });
@@ -483,13 +517,8 @@ const q = halve(paintGroundTile({ tx: 1, ty: 1, slice: six, dress: null }));
 const half = [h.w, h.h, Array.from(h.data.slice(((256) * 512 + 256) * 4, ((256) * 512 + 256) * 4 + 4)).join() === Array.from(q.data.slice(0, 4)).join()];
 let tooLow = null;
 try { wp.ground({ plan: six, tx: 0, ty: 0, m: 0.25 }); } catch (e) { tooLow = e.message.length > 0; }
-console.log(JSON.stringify({ result, tilesChecked, tilesBad, lowN, lowBad, half, tooLow, fall: [typeof wp.fallbacks.lawn(null), /^#|^rgb/.test(wp.fallbacks.lawn(null)), /^#/.test(wp.fallbacks.wall(7))] }));
+console.log(JSON.stringify({ half, tooLow, fall: [typeof wp.fallbacks.lawn(null), /^#|^rgb/.test(wp.fallbacks.lawn(null)), /^#/.test(wp.fallbacks.wall(7))] }));
 """)
-    for m, r in out["result"].items():
-        assert r["n"] > 4 and r["changedInside"] > 0 and r["equalKeys"] > 0, (m, r)
-        assert r["stale"] == 0, f"a tile that keeps its key paints the same pixels, at m={m}: {r}"
-    assert out["tilesChecked"] > 30 and out["tilesBad"] == 0, "every tile of the city and its edges is the full plan's tile"
-    assert out["lowN"] == 5 and out["lowBad"] == 0
     assert out["half"] == [512, 512, True], "the 1/2 ground tile is its four 1:1 tiles halved"
     assert out["tooLow"] is True
     assert out["fall"] == ["string", True, True], "the flat colours of an unpainted lawn and wall"
