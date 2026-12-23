@@ -334,6 +334,7 @@ export function worldPainter(service) {
     /** Frees every cache (the page's end, or a test). */
     clear() {
       for (const c of Object.values(caches)) c.clear();
+      lampsKept.clear();
     },
   };
 }

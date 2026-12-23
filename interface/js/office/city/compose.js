@@ -332,7 +332,6 @@ function plazaRequests(ask, lot, dressed) {
     ask(LAYER.trees, "tree", null, X(tx + 1.5), Y(ty + 0.4), 200 + i * 11);
     ask(LAYER.hedges, "flowers", null, X(tx), Y(ty + 1.6), 300 + i);
     ask(LAYER.fill, "bush", null, X(tx - 3), Y(ty + 1.4), 400 + i);
-    ask(LAYER.fill, "bush", null, X(tx + 3), Y(ty + 1.2), 500 + i);
   });
   /** @type {[number, number][]} */
   const lamps = [[12, 4], [60, 4], [12, 32], [60, 32]];

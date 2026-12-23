@@ -92,7 +92,7 @@ export const PARKS = {
     copses: [[330, 196, 210, 60], [300, 410, 190, 62], [1760, 200, 180, 58], [2060, 420, 150, 58], [2600, 190, 190, 58], [3060, 420, 220, 62], [3140, 180, 170, 46]],
     clusters: [[640, 180, 5], [600, 440, 4], [1640, 430, 4], [2480, 440, 5], [2830, 230, 4]],
     items: [["bench", 1100, 474], ["bench", 1204, 474], ["bench", 1010, 474], ["bench", 1294, 474], ["bench", 1980, 274], ["bench", 2700, 274], ["bench", 440, 274], ["lamp", 668, 276], ["lamp", 1636, 276], ["lamp", 2278, 274], ["lamp", 2330, 346], ["lamp", 3000, 276], ["lamp", 220, 276], ["lamp", 1126, 490], ["lamp", 1178, 490]],
-    fill: [["flowers", 2262, 200], ["flowers", 2262, 218], ["flowers", 2346, 200], ["flowers", 2346, 218], ["bush", 2090, 230], ["bush", 2700, 360], ["rock", 2730, 366], ["bush", 100, 250], ["bush", 1860, 360], ["rock", 1838, 364]],
+    fill: [["flowers", 2262, 200], ["flowers", 2346, 200], ["bush", 2090, 230], ["bush", 2700, 360], ["rock", 2730, 366], ["bush", 100, 250], ["bush", 1860, 360], ["rock", 1838, 364]],
     spots: [[1700, 350, 160, 96], [2680, 380, 160, 96]],
   },
   garden: {
@@ -132,8 +132,12 @@ export const PARK_TEMPLATES = Object.freeze(["promenade", "lake", "garden", "gro
 /** A park block's template. Blocks that share an edge differ. */
 export const parkTemplate = (/** @type {{ x: number, y: number }} */ b) => PARK_TEMPLATES[mod(2 * b.x + 3 * b.y + 1, 5)];
 export const GARDEN_TEMPLATES = Object.freeze(["pondGarden", "flowerGarden", "grove", "cafe"]);
-/** A side garden's template (`side` 0 west, 1 east): the two of a block differ. */
-export const gardenTemplate = (/** @type {{ x: number, y: number }} */ b, /** @type {number} */ side) => GARDEN_TEMPLATES[mod(side + 2 * b.x + 3 * b.y + 2, 4)];
+/**
+ * A side garden's template (`side` 0 west, 1 east): the two of a block differ. Project rows repeat every 4 rows of blocks, and 3 * 4 is 0 modulo 4, so every second
+ * group of 4 rows swaps the two sides: a project and the one 4 rows away have different gardens.
+ * @param {{ x: number, y: number }} b @param {number} side
+ */
+export const gardenTemplate = (b, side) => GARDEN_TEMPLATES[mod((mod(Math.floor(b.y / 4), 2) ? 1 - side : side) + 2 * b.x + 3 * b.y + 2, 4)];
 
 /**
  * The walk of a garden from the sidewalk on its street side (`side` 0 west, 1 east) to `short` px before its far end, where a plaza or a bed stands, so that it

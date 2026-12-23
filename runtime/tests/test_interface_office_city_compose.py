@@ -131,8 +131,8 @@ def test_the_composer_is_a_ported_file_with_its_notice_and_is_pure():
 
 
 # The invariant over every plan and dress is one long Node run (a minute and more), past the runner's limit: it is split by plan size and by thirds of the dresses.
-# The plans of 60 projects are a run each: their sizes and the shifts of their column widths.
-SIZES_OF_PLANS = {"small": ([0, 1, 3, 6], [0, 1, 2]), "20": ([20], [0, 1, 2]), "60a": ([60], [0]), "60b": ([60], [1]), "60c": ([60], [2])}
+# The plans of 20 and of 60 projects are a run for each shift of their column widths: each entry holds its sizes and shifts.
+SIZES_OF_PLANS = {"small": ([0, 1, 3, 6], [0, 1, 2]), "20a": ([20], [0]), "20b": ([20], [1]), "20c": ([20], [2]), "60a": ([60], [0]), "60b": ([60], [1]), "60c": ([60], [2])}
 
 
 @needs_node
@@ -499,16 +499,25 @@ import * as T from "@JS@/office/city/templates.js";
 @needs_node
 def test_blocks_that_share_an_edge_differ_and_so_do_the_two_gardens_of_a_block(tmp_path):
     out = run_node(tmp_path, CHECK + TEMPLATES + r"""
-let edge = 0, same = 0; const used = new Set(), gardens = new Set();
+let edge = 0, same = 0, twins = 0, near = 0; const used = new Set(), gardens = new Set();
 for (let x = -4; x <= 4; x++) for (let y = -4; y <= 4; y++) {
   const b = { x, y }; used.add(T.parkTemplate(b));
   if (T.parkTemplate(b) === T.parkTemplate({ x: x + 1, y }) || T.parkTemplate(b) === T.parkTemplate({ x, y: y + 1 })) edge++;
   if (T.gardenTemplate(b, 0) === T.gardenTemplate(b, 1)) same++;
   gardens.add(T.gardenTemplate(b, 0)); gardens.add(T.gardenTemplate(b, 1));
 }
-console.log(JSON.stringify({ edge, same, used: [...used].sort(), gardens: [...gardens].sort(), parks: Object.keys(T.PARKS).sort(), all: Object.keys(T.GARDENS).sort() }));
+// projects stand in the rows 4k + 2 and 4k + 3 of the blocks, so a choice with a period of 4 rows gives a small city the same gardens twice
+for (let x = -20; x <= 20; x++) for (let y = -20; y <= 20; y++) for (const side of [0, 1]) {
+  const b = { x, y }, mine = T.gardenTemplate(b, side);
+  if (mine === T.gardenTemplate(b, 1 - side)) same++;
+  if (mine === T.gardenTemplate({ x, y: y + 4 }, side)) twins++;
+  // neighbours that both have gardens: along a row, and the two project rows of a pair
+  if (mine === T.gardenTemplate({ x: x + 1, y }, side) || (((y % 4) + 4) % 4 === 2 && mine === T.gardenTemplate({ x, y: y + 1 }, side))) near++;
+}
+console.log(JSON.stringify({ edge, same, twins, near, used: [...used].sort(), gardens: [...gardens].sort(), parks: Object.keys(T.PARKS).sort(), all: Object.keys(T.GARDENS).sort() }));
 """)
     assert out["edge"] == 0 and out["same"] == 0
+    assert out["twins"] == 0 and out["near"] == 0, "a garden differs from the one four rows away and from a neighbour's"
     assert out["used"] == out["parks"] and len(out["used"]) == 5 and out["gardens"] == out["all"] and len(out["all"]) == 4
 
 
@@ -958,7 +967,7 @@ console.log(JSON.stringify({ parks: Object.values(seen).map((v) => v.length), ro
 # The decor of a fixed small city, hashed: every feature and piece of its blocks, plain and for two dresses. When this changes, what the templates put on the ground
 # has changed, and a tile painted before the change must not be reused: raise COMPOSE_VERSION in compose.js and add the new version's hash here. Only while a
 # version has never been shipped may its hash be replaced instead.
-PINNED = {2: "2308635725"}
+PINNED = {2: "597013357"}
 
 
 @needs_node
@@ -1020,6 +1029,6 @@ for (const p of PLANS) for (const blk of p.blocks) {
 }
 console.log(JSON.stringify({ pieces: own.length, off: off.slice(0, 8), meadows, over }));
 """)
-    # in each corner two trees, the flower bed and the west bush (the east bush never fits beside its tree)
+    # in each corner two trees, the flower bed and a bush
     assert out["pieces"] == 16 and out["off"] == [], out
     assert out["meadows"] > 20 and out["over"] == 0, out

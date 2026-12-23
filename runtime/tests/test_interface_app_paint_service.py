@@ -592,6 +592,22 @@ console.log(JSON.stringify({ missed, checked }));
 
 
 @needs_node
+def test_one_painter_gives_each_plan_its_own_lamps(tmp_path):
+    """Two plans hold blocks and projects of the same ids: the lamps the painter keeps for one are never given to the other."""
+    out = run_node(tmp_path, HEAD + r"""
+import { lampsOf } from "@JS@/office/city/compose.js";
+const plans = [[3, 4, 5, 3, 8, 4], [9, 3, 12, 5, 3, 7, 6, 4]].map((cols) => cityPlan(cols.map((c, i) => ({ id: "p" + i, cols: c }))));
+const painter = worldPainter(createPaintService({ worker: false }));
+const text = (list) => list.map((l) => l.x + "," + l.y).sort().join(" ");
+const want = plans.map((p) => text(p.blocks.flatMap((b) => lampsOf(p, b.b, null))));
+const all = (p) => ({ x: p.extent.x - 2000, y: p.extent.y - 2000, w: p.extent.w + 4000, h: p.extent.h + 4000 });
+const wrong = [0, 1, 0, 1].filter((i) => text(painter.lamps(plans[i], null, all(plans[i]))) !== want[i]);
+console.log(JSON.stringify({ wrong, differ: want[0] !== want[1] }));
+""")
+    assert out["differ"] is True and out["wrong"] == [], out
+
+
+@needs_node
 def test_the_lamps_of_a_cold_city_compose_no_block(tmp_path):
     """A light tile is painted on the main thread: its lamps come from a lamps-only pass with its own small memo, never from the blocks' composition."""
     out = run_node(tmp_path, HEAD + r"""

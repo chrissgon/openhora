@@ -43,7 +43,7 @@ The spec below is r3, as it was accepted as the build spec (W2-62). Six packages
 
 ## E. CL2b is merged (parks, gardens, the square and ponds)
 
-Built as r3 says, with these differences (W2-69 to W2-90). Where a number below and the spec differ, this number is the built one. "Local y" is from the block's north edge.
+Built as r3 says, with these differences (W2-69 to W2-92). Where a number below and the spec differ, this number is the built one. "Local y" is from the block's north edge.
 
 | Subject | As built |
 |---|---|
@@ -52,7 +52,7 @@ Built as r3 says, with these differences (W2-69 to W2-90). Where a number below 
 | Lake sizes | half sizes of the lake's real box: large rx 330 to 409, ry 100 to 113; medium 150 to 189 by 80 to 93; small 96 to 119 by 52 to 59 |
 | Lake shapes | 5 outlines x 5 places for a cove, signature `mod(5x + y, 25)`: unique in every 5 by 5 window and never the same five rows down a column (where the park template repeats); the closest pair differs in 8 % of its area |
 | Walk and verge | the walk follows the shore: a verge of 30, then a walk of 24. `walk` paints over `paths` |
-| Garden choice | `mod(side + 2bx + 3by + 2, 4)` |
+| Garden choice | `mod(s + 2bx + 3by + 2, 4)`, where `s` is the side, swapped in every second group of 4 rows (`floor(by / 4)` odd): project rows repeat every 4, and a project and the one 4 rows away have different gardens |
 | Walks | the east-west walk of `flowerGarden` and `grove` starts at a mouth on the street side and ends at a flower bed (`flowerGarden`) or a round plaza (`grove`), short of the far end |
 | Small gardens | `SIDE_LAWN` has one look per side: west, a round plaza and two small beds on one line; east, one long bed at the head of the path. A `STRIP` (under 256 px: 12 and 13 columns) is the same on both sides |
 | Meadow | the lake stands at local y 228, so its walk ends north of the main path; one path runs from under the water to the south sidewalk |
@@ -65,21 +65,21 @@ Built as r3 says, with these differences (W2-69 to W2-90). Where a number below 
 | Painter | `surface.js` has the `blob` (row spans) and `dots` (a hash per cell) ops; `plaza.js` has `pavingOps`, which the wings use |
 | The square | the wings are lawn parterres in the plaza's paving (10 tree beds, 8 benches, 6 lamps, 4 planters); the plaza gains 8 tree beds and 4 benches; its north corner plantings stand on the corner lawns |
 | Exports | for the tests, from `compose.js`: `lakeKeepouts`, `mirrored`, `requestsOf`, `placeRequests`, `sidewalkRequests`, `composedBlocks`; `CLUSTER` and `copseLattice` in `templates.js` |
-| Night lamps | `lampsOf(slice, at, dress)` places only the layers up to the structure's, with the requests and the placer of `composeBlock`; `city-art.js` keeps the positions of 512 blocks (`LAMPS_KEPT`: a phone at 1/4 meets 44 and 52 blocks in its two tiles, 192 for two such views, with room for an overview of a whole large city) |
+| Night lamps | `lampsOf(slice, at, dress)` places only the layers up to the structure's, with the requests and the placer of `blockDecor`; `city-art.js` keeps the positions of 512 blocks (`LAMPS_KEPT`: a phone at 1/4 meets 44 and 52 blocks in its two tiles, 192 for two such views, with room for an overview of a whole large city) |
 | Island | the lake park's two paths that meet at the lake stop short of its middle, under the water: through the middle their keep-outs refused the island's pine, bush and rock. The painted ground is the same pixel for pixel |
 | Cache | `COMPOSE_VERSION` 2, with a test that pins a hash of a small city's decor to it; `MEMO_BYTES` stays 2 MB: only the ground painters read the block memo, in the Worker, and on the main thread only as the fallback without a Worker and in the gallery |
 
 ### Densities (these replace the spec's table; tested)
 
-| Place | Lowest in the tests' plans, all dresses | Asserted |
+| Place | Lowest over every block of the tests' plans, all dresses | Asserted |
 |---|---|---|
-| park, any template | 183 trees | at least 150 |
+| park, any template | 177 trees (`garden`) | at least 150 |
 | garden with W >= 640, patio or not | 20 (`flowerGarden` at 640) | at least 20 |
-| `SIDE_LAWN` and `PATIO_LAWN` | 11 (W 256) | at least 8 |
+| `SIDE_LAWN` and `PATIO_LAWN` | 10 (W 256) | at least 8 |
 | `STRIP` (W 128) | 4 | at least 2 |
 | wing | 18 | at least 16 |
 | north and south sidewalk of a block (trees and lamps) | 33 of 36 slots | at least 1 per 128 px, door and mouths aside |
-| largest bare disc in a park, sidewalk included | 113 px (`meadow`) | at most 130 px |
+| largest bare disc in a park, sidewalk included | 119 px (`meadow`; over every park of the tests' plans and of a city of 60 projects) | at most 130 px |
 
 ### Costs as measured
 
@@ -116,7 +116,7 @@ In the live page (20 projects, night, the city opened and panned; load 3 to 5, 3
 
 At load 7 to 10 the built one reached 104 ms: the figures move with the machine, so CW6 measures them again.
 
-The interim lines of D are closed: the plain lawns and the garden edge hedges are gone, and the two gardens of every block differ.
+The interim lines of D are closed: the plain lawns and the garden edge hedges are gone, and the two gardens of every block differ, except strips.
 
 ## F. What is still as written
 
