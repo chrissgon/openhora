@@ -91,7 +91,7 @@ const OVERVIEW_PROJECTS = [...PROJECTS, { id: "birch-shop", name: "Birch shop" }
 
 /**
  * The views the page draws beyond the default: where the camera stands (`at`: the city, or the index of a building; `zoom`), the day or the night, and the board's caption.
- * @type {ReadonlyArray<{ id: string, caption: string, zoom: number | null, at: "city" | number, night?: boolean }>}
+ * @type {ReadonlyArray<{ id: string, caption: string, zoom: number | null, at: "city" | number, night?: boolean, marked?: boolean, bare?: boolean }>}
  */
 export const WORLD_VIEWS = Object.freeze([
   { id: "s2-c-overview", caption: "1440 px · the first projects of the city", zoom: null, at: "city" },
@@ -99,6 +99,8 @@ export const WORLD_VIEWS = Object.freeze([
   { id: "s2-c-fade", caption: "1440 px · between the facades and the interiors", zoom: 0.7, at: 0 },
   { id: "s3-c-world", caption: "1440 px · a building's interior in the city, by day", zoom: 1, at: 0 },
   { id: "s3-c-night", caption: "1440 px · a building's interior in the city, at night", zoom: 1, at: 0, night: true },
+  { id: "s2-c-mark", caption: "1440 px · a building pointed at, at zoom 1/2: the brackets round it", zoom: 1 / 2, at: 0, marked: true },
+  { id: "s3-c-mark-notready", caption: "1440 px · a building pointed at whose interior is not ready, at zoom 1", zoom: 1, at: 0, marked: true, bare: true },
   { id: "s2-c-night", caption: "1440 px · the first projects of the city at night", zoom: null, at: "city", night: true },
 ]);
 
@@ -121,7 +123,7 @@ export const PHONE_VIEWS = Object.freeze([
  * the others three.
  * @param {string} id a view's id of WORLD_VIEWS, or "fit"
  * @param {"desk" | "phone"} [layout] @param {string | null} [dress] @param {number} [count] how many projects the city holds @param {number | null} [zoom] a zoom of the board's camera in place of the view's (the phone's interior level is 1/2)
- * @returns {{ model: CityModel, given: { zoom: number, ox: number, oy: number } | null }}
+ * @returns {{ model: CityModel, given: { zoom: number, ox: number, oy: number } | null, marked?: string }} `marked`: the building the board points at
  */
 export function worldView(id, layout = "desk", dress = null, count = undefined, zoom = null) {
   const view = WORLD_VIEWS.find((v) => v.id === id) || null;
@@ -138,7 +140,7 @@ export function worldView(id, layout = "desk", dress = null, count = undefined, 
   }));
   const base = cityModel("ready", layout);
   const model = {
-    ...base, projects: list, dress, plan, facades: facadesOf(plan, list, interiors), interiors,
+    ...base, projects: list, dress, plan, facades: facadesOf(plan, list, interiors), interiors: view && view.bare ? {} : interiors,
     light: { mode: night ? "night" : "day", offset: 0 },
   };
   if (!view || (view.zoom === null && zoom === null)) return { model: /** @type {CityModel} */ (model), given: null };
@@ -147,5 +149,5 @@ export function worldView(id, layout = "desk", dress = null, count = undefined, 
   const m = layout === "phone" ? PHONE_MEASURE : DESK_MEASURE;
   const cx = m.insets.left + (m.w - m.insets.left - m.insets.right) / 2;
   const cy = m.insets.top + (m.h - m.insets.top - m.insets.bottom) / 2;
-  return { model: /** @type {CityModel} */ (model), given: { zoom: z, ox: cx - f.x * z, oy: cy - f.y * z } };
+  return { model: /** @type {CityModel} */ (model), given: { zoom: z, ox: cx - f.x * z, oy: cy - f.y * z }, ...(view.marked && view.at !== "city" ? { marked: plan.buildings[view.at].id } : {}) };
 }
