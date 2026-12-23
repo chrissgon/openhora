@@ -68,6 +68,12 @@ def code(url):
     return f"curl -s -m 15 -o /dev/null -w '%{{http_code}}' {url}"
 
 
+def reach(url):
+    """code() without certificate verification, for "nothing is reached": behind a TLS-intercepting egress a run that does
+    reach a host cannot verify it, and would print 000 too. No credential is sent."""
+    return code("-k " + url)
+
+
 def test_the_environment_names_the_definition_the_image_its_digest_and_its_platform(environment, root):
     assert environment["kind"] == "container" and environment["definition_sha256"] == ex.definition_hash()
     assert environment["image_source"] in ("local", "published")
@@ -109,14 +115,14 @@ def test_a_run_sees_its_folder_and_the_one_adapter_script_and_nothing_else_of_th
 
 
 def test_without_a_network_nothing_is_reached(environment, root):
-    r = inside(root, code(PROVIDER) + "; echo; " + code(OTHER))
+    r = inside(root, reach(PROVIDER) + "; echo; " + reach(OTHER))
     assert r.stdout.split() == ["000", "000"]
 
 
 def test_through_the_proxy_only_the_providers_are_reached(environment, root):
     tunnel = code(PROVIDER).replace("%{http_code}", "%{http_connect}")  # the proxy's own answer: behind a TLS-intercepting egress the run cannot verify the provider
-    r = inside(root, tunnel + "; echo; " + code(OTHER) + "; echo; "
-                     + code("--noproxy '*' " + OTHER) + "; echo; " + code("--noproxy '*' https://1.1.1.1"), network="proxy")
+    r = inside(root, tunnel + "; echo; " + reach(OTHER) + "; echo; "
+                     + reach("--noproxy '*' " + OTHER) + "; echo; " + reach("--noproxy '*' https://1.1.1.1"), network="proxy")
     provider, other, direct, address = r.stdout.split()
     assert provider == "200" and other == "000" and direct == "000" and address == "000"
 
