@@ -432,21 +432,23 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
   let restMemo = null;
   /**
    * The keys that are never evicted (Z7, ruling W2-64): the tiles of the level the city last rested at (`control.cityRest()`) and of the overview level (the camera's last rest at the city's own
-   * view), each inside the view it rested with and its ring, at that level's mip.
+   * view), each inside the view it rested with, at that level's mip. On the desk both with their ring; on the phone, whose budget cannot hold two rings, only the one the camera stands at.
    * @returns {Set<string>}
    */
   function restKeys() {
     const rests = [control.cityRest(), overviewAt].filter((r) => r && r.zoom > 0);
     const c = control.camera;
-    const memoKey = rests.map((r) => `${r && r.x}|${r && r.y}|${r && r.zoom}`).join(";") + `|${c.viewW}|${c.viewH}|${dpr()}|${dressed()}`;
+    const stands = rests.map((r) => Boolean(r) && !c.anim && c.zoom === r?.zoom && Math.abs(c.x - r.x) < 0.5 && Math.abs(c.y - r.y) < 0.5);
+    const rings = stands.map((here) => (desk === "desk" || here ? 1 : 0));
+    const memoKey = rests.map((r, i) => `${r && r.x}|${r && r.y}|${r && r.zoom}|${rings[i]}`).join(";") + `|${c.viewW}|${c.viewH}|${dpr()}|${dressed()}`;
     if (restMemo && restMemo.plan === plan && restMemo.key === memoKey) return restMemo.keys;
     const keys = new Set();
     restMemo = { plan, key: memoKey, keys };
     if (!plan) return keys;
-    for (const rest of rests) {
+    for (const [i, rest] of rests.entries()) {
       if (!rest) continue;
       const at = { x0: rest.x - c.viewW / 2 / rest.zoom, y0: rest.y - c.viewH / 2 / rest.zoom, x1: rest.x + c.viewW / 2 / rest.zoom, y1: rest.y + c.viewH / 2 / rest.zoom };
-      const chunks = chunksOf(at, rest.zoom, dpr(), 1);
+      const chunks = chunksOf(at, rest.zoom, dpr(), rings[i]);
       for (const t of chunks.tiles) keys.add(tileKey(t.tx, t.ty, chunks.m));
     }
     return keys;
@@ -1413,6 +1415,8 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
     const pictures = new Set();
     for (const [, entry] of Object.entries(model.interiors)) if (entry.world.plan) pictures.add(pictureKey(entry.world.dress ? String(entry.world.dress) : null, entry.world.plan));
     painter.caches.interiors.keep(pictures, Math.max(0, PICTURES_MAX[desk] - pictures.size));
+    // a canvas given back to the pool this frame (a light tile let go, a half) counts against the tiles' budget as much as a kept tile does
+    shrink();
 
     // the loop entries: moving or waiting work is a frame on every browser frame, the settle is ambient. The service's busy flag is read after this frame's work: a job
     // posted in it holds the entries too

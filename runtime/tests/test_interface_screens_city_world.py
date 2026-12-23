@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import re
 
+import pytest
 from test_interface_blocks import INTERFACE, needs_node, run_node, rule as css_rule
 from test_interface_files import strip_js
 from test_interface_screens import DEMO
@@ -1939,3 +1940,53 @@ console.log(JSON.stringify({ before, during, back: state(world) }));
     assert out["during"]["free"] is True and out["during"]["rest"] == out["before"], f"with the fingers down the city's rest is not read again: {out['before']} then {out['during']['rest']}"
     b = out["back"]
     assert b["zoom"] in (0.25, 0.5, 1) and b["p"] == b["zoom"] and b["far"] == 0, f"Back to the city rests on a level, with the names: {b}"
+
+
+# --- the phone's tiles stay inside their budget (review round 1: M2) ----------------------------------------------------------------------------------------------------
+
+BUDGET = r"""
+import { cityProjects, planOf, facadesOf } from "@JS@/app/models/city.js";
+DPR.v = 3;
+const sp = spy();
+const base = worldView("fit", "phone").model;
+async function tour(n, sx, sy) {
+  const list = cityProjects(Array.from({ length: n }, (_, i) => ({ id: `p${i}`, name: `P${i}`, config: { accepted: true } })), {});
+  const plan = planOf(list);
+  const world = createWorld({ layout: "phone", painter: sp.painter, service: sp.svc, clock, dpr: () => DPR.v, glass: paintPlan.glass, given: null, measure: measureOf("phone") });
+  world.set({ ...base, projects: list, plan, facades: facadesOf(plan, list, {}), interiors: {} });
+  let most = 0;
+  const c = world.control.camera;
+  const step = async () => { await run(1, 16, 0); most = Math.max(most, world.stats().bytes); };
+  const settle = async () => { for (let i = 0; i < 200; i++) { await step(); const s = world.stats(); if (i > 30 && !s.jobs && !s.uploads && !c.anim) break; } for (let i = 0; i < 4; i++) { await run(1, 100, 1); most = Math.max(most, world.stats().bytes); } };
+  const asked = () => sp.log.jobs.filter((j) => j.kind === "ground" || j.kind === "low").length;
+  /** frames with a tile of the view unpainted, from the first of a move to 10 frames after it lands, and the tiles asked meanwhile */
+  const back = async (act) => { const from = asked(); let holes = 0; act(); for (let i = 0, after = 0; i < 300 && after < 10; i++) { await step(); if (!c.anim) { after += 1; if (world.stats().unpainted) holes += 1; } } return { holes, asked: asked() - from }; };
+  await settle();
+  for (let i = 0; i < 25; i++) { world.control.input.panBy(sx * 200, sy * 200); await step(); }
+  await settle();
+  const corner = { x: c.x, y: c.y, zoom: c.zoom, rest: world.stats().restKept };
+  for (let i = 0; i < 3; i++) { world.zoomBy(1); await settle(); }
+  // Back to the city: the view of the last rest was never let go
+  const toRest = await back(() => world.backToCity());
+  await settle();
+  for (let i = 0; i < 3; i++) { world.zoomBy(1); await settle(); }
+  const toOverview = await back(() => world.fit());
+  world.dispose();
+  return { n, sx, sy, mb: most / 1048576, corner, toRest, toOverview };
+}
+const rows = [];
+for (const n of [@CITIES@]) for (const [sx, sy] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) rows.push(await tour(n, sx, sy));
+console.log(JSON.stringify(rows));
+"""
+
+
+@needs_node
+@pytest.mark.parametrize("cities", ["3", "6", "20"])
+def test_the_phones_tiles_and_free_canvases_stay_inside_the_budget_from_the_overview_to_every_corner_and_in(tmp_path, cities):
+    """CITY-LOOK Z7: 48 MB on the phone, whatever the city's size; the views of the two rests are never let go, the ring only of the one the camera stands at."""
+    rows = node(tmp_path, RIG + SPY + BUDGET.replace("@CITIES@", cities))
+    for r in rows:
+        assert r["mb"] <= 48, f"tiles and the pool's free canvases inside the budget: {r}"
+        assert r["corner"]["rest"][0] == r["corner"]["rest"][1] > 0, f"at a rest, its view and ring are kept: {r}"
+        assert r["toRest"]["holes"] <= 1, f"the view of the last rest is never evicted: {r}"
+        assert r["toOverview"]["holes"] <= 1, f"the overview's view is never evicted: {r}"
