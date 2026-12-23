@@ -1,12 +1,8 @@
 // @ts-check
-// The city's painter (SCREEN-2): what the city screen is given to draw its ground and its buildings. It paints the office's art of the city
-// (office/art/city/) once for each (building, floors, side, dress, lit) and each (layout, lot count, dress) and keeps the pictures, so nothing is painted
-// per frame. It holds no colour literal: the art's own modules do (the app modules' rule, stated beside dress.js's accessories).
-import { FACADE_STYLES, FACADE_VARIANTS, facadeHeight, facadeSpec, paintFacade } from "../office/art/city/facade.js";
-import { CITY, GROUND_LOTS_MAX, lotOf, paintGround } from "../office/art/city/ground.js";
-import { cityDressOf } from "../office/art/city/dresses.js";
-import { rowOf } from "../office/dress/calendar.js";
-import { hash32 } from "../office/art/core/rng.js";
+// The city world's painter (SCREEN-2; CITY-WORLD, 4 and 8.3): what the city screen is given to make its pictures. It paints nothing itself: it builds the
+// jobs of the paint service, whose Worker runs the office's art of the city (office/art/city/), and it keeps the pictures the screen made. It holds no colour
+// literal: the art's own modules do (the app modules' rule, stated beside dress.js's accessories).
+import { FACADE_STYLES, FACADE_VARIANTS } from "../office/art/city/facade.js";
 import { fnv1a32 } from "../office/hash.js";
 import { lawnColourOf } from "../office/art/city/ground.js";
 import { floorMean } from "../office/art/city/surface.js";
@@ -14,90 +10,10 @@ import { COMPOSE_VERSION, lampsOf } from "../office/city/compose.js";
 import { blocksIn, sliceOf as planSlice } from "../office/city/plan.js";
 import { yardRows } from "../office/city/sizes.js";
 
-/**
- * @typedef {import("../screens/city_view.js").CityPainter} CityPainter
- * @typedef {import("../screens/city_view.js").Pixels} Pixels
- * @typedef {import("../screens/city_view.js").CityProject} CityProject
- */
-
-/** The building pictures kept at most (the oldest goes first). */
-const BUILDINGS_KEPT = 48;
-/** The ground pictures kept at most (the oldest goes first). */
-const GROUNDS_KEPT = 2;
-
-/** @type {Map<string, Pixels>} */
-const buildings = new Map();
-/** @type {Map<string, Pixels>} */
-const grounds = new Map();
-
-/** The calendar row's art for a dress id, or null (an unknown id paints the plain city). @param {string | null} dress */
-function artOf(dress) {
-  const row = dress ? rowOf(dress) : null;
-  return row ? row.art : null;
-}
-
-/** @param {string | null} dress */
-function outsideOf(dress) {
-  return (artOf(dress) || {}).outside || {};
-}
-
-/** @param {string | null} dress */
-function decorOf(dress) {
-  return (cityDressOf(artOf(dress)) || {}).facade || null;
-}
-
-/** Keeps a value, letting the oldest one go past `limit`. @template V @param {Map<string, V>} map @param {string} key @param {V} value @param {number} limit */
-function keep(map, key, value, limit) {
-  if (map.size >= limit) map.delete(/** @type {string} */ (map.keys().next().value));
-  map.set(key, value);
-}
-
-/** Empties both caches (for tests). */
-export function clearCityArt() {
-  buildings.clear();
-  grounds.clear();
-}
-
-/**
- * The painter of a layout: the scale it draws at, the box of each lot in CSS px, and the pictures of a building and of the ground.
- * @param {"desk" | "phone"} layout
- * @returns {CityPainter}
- */
-export function cityPainter(layout) {
-  const scale = CITY[layout].scale;
-  return {
-    scale,
-    lot(i, project) {
-      const l = lotOf(layout, i, project.floors || 1);
-      return { x: l.x * scale, y: l.y * scale, w: l.w * scale, h: l.h * scale };
-    },
-    building(i, project, dress, lit = 0) {
-      const floors = project.floors || 1;
-      const side = i % 2 === 0 ? "front" : "back";
-      const key = `${dress || "plain"}|${project.id}|${facadeHeight(floors)}|${side}|${lit}`;
-      let pixels = buildings.get(key);
-      if (!pixels) {
-        pixels = /** @type {Pixels} */ (paintFacade(facadeSpec({ floors, lit }, side, hash32(project.id)), decorOf(dress)));
-        keep(buildings, key, pixels, BUILDINGS_KEPT);
-      }
-      return pixels;
-    },
-    ground(count, dress) {
-      const key = `${dress || "plain"}|${layout}|${Math.min(count, GROUND_LOTS_MAX)}`;
-      let pixels = grounds.get(key);
-      if (!pixels) {
-        pixels = /** @type {Pixels} */ (paintGround(layout, count, outsideOf(dress), cityDressOf(artOf(dress))));
-        keep(grounds, key, pixels, GROUNDS_KEPT);
-      }
-      return pixels;
-    },
-  };
-}
-
 // ------------------------------------------------------------------ the world's painter (CITY-WORLD, 4 and 8.3)
 // `worldPainter(service)` is what the city world asks for pictures: the job builders (plain data for the paint service's Worker, one per kind of job) and the
-// main-thread caches of 8.3. It holds no `document`: a cache keeps whatever the screen puts in it (a canvas) and frees it with the `free` the screen gives.
-// `cityPainter` above stays until CW6 removes it.
+// main-thread cache of the interiors (8.3). It holds no `document`: the cache keeps whatever the screen puts in it (a canvas) and frees it with the `free`
+// the screen gives.
 
 /** @typedef {import("../office/city/plan.js").CityPlan} CityPlan */
 /** @typedef {import("../office/city/plan.js").DecorItem} DecorItem */
@@ -106,6 +22,12 @@ export function cityPainter(layout) {
 
 /** The side of a ground or light tile, in world px (at mip 1). */
 export const TILE = 512;
+
+/** Keeps a value, letting the oldest one go past `limit`. @template V @param {Map<string, V>} map @param {string} key @param {V} value @param {number} limit */
+function keep(map, key, value, limit) {
+  if (map.size >= limit) map.delete(/** @type {string} */ (map.keys().next().value));
+  map.set(key, value);
+}
 
 /**
  * A cache of the pictures the screen made (canvases), keyed by strings. `keep(wanted, margin)` is the end of a frame's work: what is not in `wanted` and is past
@@ -206,7 +128,7 @@ export const fallbacks = Object.freeze({
 export const LAMPS_KEPT = 512;
 
 /**
- * The painter of the world: the job builders and the caches. Every picture job goes to the paint service and resolves with its `{ w, h, data }` (null when it was
+ * The painter of the world: the job builders, the keys and the cache of interiors. Every picture job goes to the paint service and resolves with its `{ w, h, data }` (null when it was
  * cancelled).
  * @param {PaintLike} service
  */
@@ -219,12 +141,6 @@ export function worldPainter(service) {
     return { kind: "ground", tx: spec.tx, ty: spec.ty, m, slice, dress: spec.dress ?? null };
   };
   const caches = {
-    /** Ground tiles (canvases): attached plus one ring (8.3). */
-    tiles: createPictureCache(),
-    /** Light tiles: attached plus one ring. */
-    light: createPictureCache(),
-    /** Facade canvases: the buildings in view plus 12. */
-    facades: createPictureCache(),
     /** Interior pictures: mounted plus hidden (at most 12 on the desk, 7 on the phone). */
     interiors: createPictureCache(),
   };
@@ -262,10 +178,6 @@ export function worldPainter(service) {
           memo.set(at, key);
         }
         return key;
-      },
-      /** A light tile's key. @param {number} step the ambient step @param {string} lit a hash of the lit set @param {number} tx @param {number} ty */
-      light(step, lit, tx, ty) {
-        return `${step}|${lit}|${tx},${ty}`;
       },
       /**
        * A facade's key: dress, id, seed, entrance, lit bays (sorted), width, floors and mip, and the footprint's world origin when the facade has a back yard (A2: its

@@ -40,9 +40,6 @@ import { WORLD_WORDS } from "../blocks/world-marks.js";
 
 /**
  * @typedef {{ w: number, h: number, data: Uint8ClampedArray<ArrayBuffer> }} Pixels
- * @typedef {{ x: number, y: number, w: number, h: number }} CityBox  in CSS px
- * @typedef {{ scale: number, lot: (i: number, project: CityProject) => CityBox, building: (i: number, project: CityProject, dress: string | null, lit?: number) => Pixels,
- *   ground: (count: number, dress: string | null) => Pixels }} CityPainter the old city's art (it stays until CW6 removes it): the scale it is drawn at, the box of each lot and the pictures of a building and of the ground
  * @typedef {import("./city_view-world.js").WorldPainter} WorldPainter the world's painter: the paint service's pictures and the caches
  * @typedef {import("./city_view-world.js").FacadeData} FacadeData what a building's facade is drawn from
  * @typedef {import("./city_view-world.js").WorldHooks} WorldHooks

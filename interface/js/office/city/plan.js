@@ -80,8 +80,6 @@ export function spanOf(cols) {
   return n;
 }
 
-/** The visual seed of a block. @param {Point} b */
-export const blockSeed = (b) => fnv1a32(`block:${b.x},${b.y}`);
 /** The visual seed of a lot: `part` is `w`, `e`, `built`, `0`, `1` or `2`. @param {number} bx @param {number} by @param {string} part */
 export const lotSeed = (bx, by, part) => fnv1a32(`lot:${bx},${by}:${part}`);
 
