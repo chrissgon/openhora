@@ -41,7 +41,7 @@ RULES = [
     ('.wb-blk-dcd-text.is-plain', 'font-family: var(--wb-font-mono); font-size: 12.5px; white-space: pre-wrap;'),
     ('.wb-blk-dcd-md > .wb-md', 'white-space: pre-line;'),
     ('.wb-blk-dcd-rows', 'list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px;'),
-    ('.wb-blk-dcd-rows > li', 'font-size: 13px; line-height: 1.5; overflow-wrap: anywhere;'),
+    ('.wb-blk-dcd-rows > li', 'font-size: 13px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere;'),
     ('.wb-blk-dcd-rows-foot', 'overflow-wrap: anywhere;'),
     ('.wb-blk-dcd-line', 'margin: 0; font-size: 13px; line-height: 1.5; color: var(--pui-text-muted); overflow-wrap: anywhere;'),
     ('.wb-blk-dcd-actions', 'align-items: center; flex-wrap: wrap;'),
@@ -62,7 +62,7 @@ RULES = [
     ('.wb-blk-dcd-av-s > .wb-blk-avatar-art', 'width: 20px; height: 20px;'),
     ('.wb-blk-dcd-paths', 'list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px;'),
     ('.wb-blk-dcd-path', 'display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 28px;'),
-    ('.wb-blk-dcd-path > code', 'flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;'),
+    ('.wb-blk-dcd-path > code', 'flex: 1 1 auto; min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere;'),
     ('.wb-blk-dcd-textlink', 'flex: none; font-size: 13px; color: var(--wb-link); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 2px; text-decoration-color: var(--wb-link);'),
     ('.wb-blk-dcd-textlink:hover', 'text-decoration-thickness: 2px;'),
     ('.wb-blk-dcd-kept', 'margin-top: 4px;'),
@@ -80,7 +80,7 @@ RULES = [
     ('.wb-blk-dcd-verdicts', 'justify-content: flex-start;'),
     ('.wb-blk-dcd-tbox', 'box-sizing: border-box; width: 100%; max-width: 100%; overflow-x: auto; border: 1px solid var(--pui-border); border-radius: var(--pui-radius); background-color: var(--wb-raised); scrollbar-width: thin; scrollbar-color: var(--pui-text-muted) transparent;'),
     ('.wb-blk-dcd-table', 'width: max-content; min-width: 100%; font-size: 12px; line-height: 1.5;'),
-    ('.wb-blk-dcd-table th, .wb-blk-dcd-table td', 'box-sizing: border-box; padding: 7px 8px; white-space: nowrap; vertical-align: middle;'),
+    ('.wb-blk-dcd-table th, .wb-blk-dcd-table td', 'box-sizing: border-box; padding: 7px 8px; white-space: pre-wrap; vertical-align: middle;'),
     ('.wb-blk-dcd-num', 'text-align: end; font-variant-numeric: tabular-nums;'),
     ('.wb-blk-dcd-twho', 'display: flex; align-items: center; gap: 6px; min-width: 0;'),
     ('.wb-blk-dcd-twho > .wb-blk-name-link', 'min-width: 0; max-width: 88px;'),
@@ -336,7 +336,7 @@ def test_every_kind_draws_one_anatomy_with_the_boards_copy(tmp_path):
     assert o["table"]["agent"] == "Bruno" and o["table"]["check"] == "checkbox" and o["table"]["waits"] == (
         "Before it startsGo ahead on Check the linkswaits for Build the pricing pageTick Go ahead to start a task without waiting for what is listed; a task you leave unticked waits.")
     ro = o["route"]
-    assert ro["plain"] is None and ro["summaries"] == ["Show the agent's reply"]
+    assert ro["plain"] == ["Plain text", "false"] and ro["summaries"] == ["Show the agent's reply"]
     assert [(b["text"], b["cls"]) for b in ro["buttons"]] == [("Cancel the request", "pui-btn pui-outline pui-surface"), ("Choose a flow", "pui-btn pui-outline pui-theme")]
     assert ro["exact"] == [["0", "The planning agent's reply", "Request #14 asks for a page."]]
     co = o["choose"]
@@ -885,7 +885,7 @@ def test_a_question_an_acceptance_and_a_review_body_render_as_markdown_and_the_e
     assert o["plain"] == {"text": body, "strong": 0, "pressed": "true"}, "Plain text shows the body exactly as it came"
     assert o["bare"] == {"text": body, "strong": 0}, "with no renderer the body is its text, line breaks and all"
     assert o["effect"] == {"strong": 0, "items": 0, "exact": "Publish **this** exactly.\n- not a list"}, "what will be sent is never rendered"
-    assert o["route"] == {"strong": ["a page"], "label": "The planning agent's reply", "toggle": 0}, "the planning agent's reply is rendered too"
+    assert o["route"] == {"strong": ["a page"], "label": "The planning agent's reply", "toggle": 1}, "the planning agent's reply is rendered too"
 
 
 ESCAPE_TYPED = r"""

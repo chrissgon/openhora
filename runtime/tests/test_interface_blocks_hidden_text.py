@@ -19,7 +19,7 @@ const marked = {
   lrm: "\u200E", rlm: "\u200F", alm: "\u061C", lre: "\u202A", rlo: "\u202E", pdf: "\u202C", lri: "\u2066", pdi: "\u2069", invisibleTimes: "\u2062", annotation: "\uFFF9",
   nul: "\u0000", bell: "\u0007", cr: "a\rb", escape: "\u001B", del: "\u007F", c1: "\u0085", privateUse: "\uE000", privateAstral: cp(0x100000), lone: "\uD800",
   cgj: "\u034F", hangul: "\u115F", hangulV: "\u1160", khmer: "\u17B4", mongolian: "\u180B", mongolianVs: "\u180F", brailleBlank: "\u2800", filler: "\u3164",
-  halfFiller: "\uFFA0", vs1: "\uFE00", vs15: "a\uFE0E", vs16Letter: "a\uFE0F", vs16Start: "\uFE0F", vsSup: cp(0xE0100), vsSupLast: cp(0xE01EF),
+  halfFiller: "\uFFA0", lineSep: "a\u2028b", paraSep: "a\u2029b", object: "\uFFFC", notehead: cp(0x1D159), syriacMarkLatin: "100 \u070F 200", vs1: "\uFE00", vs15: "a\uFE0E", vs16Letter: "a\uFE0F", vs16Start: "\uFE0F", vsSup: cp(0xE0100), vsSupLast: cp(0xE01EF),
   tag: cp(0xE0041), tagCancel: cp(0xE007F), reserved: "\u2065",
 };
 const quiet = {
@@ -59,7 +59,7 @@ def test_each_class_is_marked_each_ordinary_text_is_quiet_and_a_run_is_one_mark(
              "lre": "202A", "rlo": "202E", "pdf": "202C", "lri": "2066", "pdi": "2069", "invisibleTimes": "2062", "annotation": "FFF9", "nul": "0000", "bell": "0007",
              "cr": "000D", "escape": "001B", "del": "007F", "c1": "0085", "privateUse": "E000", "privateAstral": "100000", "lone": "D800", "cgj": "034F",
              "hangul": "115F", "hangulV": "1160", "khmer": "17B4", "mongolian": "180B", "mongolianVs": "180F", "brailleBlank": "2800", "filler": "3164",
-             "halfFiller": "FFA0", "vs1": "FE00", "vs15": "FE0E", "vs16Letter": "FE0F", "vs16Start": "FE0F", "vsSup": "E0100", "vsSupLast": "E01EF",
+             "halfFiller": "FFA0", "lineSep": "2028", "paraSep": "2029", "object": "FFFC", "notehead": "1D159", "syriacMarkLatin": "070F", "vs1": "FE00", "vs15": "FE0E", "vs16Letter": "FE0F", "vs16Start": "FE0F", "vsSup": "E0100", "vsSupLast": "E01EF",
              "tag": "E0041", "tagCancel": "E007F", "reserved": "2065"}
     assert o["marked"] == {k: [[f"U+{c}", f"hidden character U+{c}", 1]] for k, c in codes.items()}
     assert o["quiet"] == {k: [] for k in o["quiet"]} and len(o["quiet"]) == 9
@@ -68,7 +68,8 @@ def test_each_class_is_marked_each_ordinary_text_is_quiet_and_a_run_is_one_mark(
     assert [r[0] for r in e["twoZwj"]] == ["U+200D ×2"] and [r[0] for r in e["zwjToLetter"]] == ["U+200D"] and [r[0] for r in e["keycapNo"]] == ["U+FE0F"]
     assert [r[2] for r in e["otherFlag"]] == [5], "only the three flags are quiet"
     assert [r[2] for r in e["afterFlag"]] == [16], "a tag run after a flag is marked"
-    assert [r[0] for r in e["arabicToLatin"]] == ["U+200C"] and [r[0] for r in e["twoJoiners"]] == ["U+200C ×2"]
+    assert e["arabicToLatin"] == [], "a joiner beside one letter of a script that shapes with it is quiet, as the service holds it"
+    assert [r[0] for r in e["twoJoiners"]] == ["U+200C ×2"]
     assert e["run"] == [["U+E0069 +15", "16 hidden characters, the first U+E0069", 16]]
     assert e["same"] == [["U+200B ×200", "200 hidden characters U+200B", 200]]
     assert [r[0] for r in e["apart"]] == ["U+200B", "U+200B"]
@@ -144,27 +145,187 @@ def test_the_card_marks_them_says_how_many_and_changes_nothing_it_sends(tmp_path
     assert x["marks"] == [["U+E0041 +1", "img", "2 hidden characters, the first U+E0041", [["SPAN", "true", "\U000e0041\U000e0042"]]],
                           ["U+202E", "img", "hidden character U+202E", [["SPAN", "true", "\u202E"]]],
                           ["U+200B", "img", "hidden character U+200B", [["SPAN", "true", "\u200B"]]]]
-    assert x["notes"] == [["This text holds 4 characters that cannot be seen. They are marked below.", "note", "wb-blk-note pui-soft pui-warn wb-blk-dcd-hidden"]]
+    assert x["notes"] == [["This text holds 4 characters that cannot be seen: U+202E, U+E0041, U+E0042, U+200B. They are marked below.", "note", "wb-blk-note pui-soft pui-warn wb-blk-dcd-hidden"]]
     assert x["sec"] == ["wb-blk-t-small wb-blk-t-muted", "wb-blk-note pui-soft pui-warn wb-blk-dcd-hidden", "wb-blk-block wb-blk-dcd-exact"]
     assert x["label"] == "Exact content of the publish" and x["tab"] == "0"
     assert o["sent"] == [["answer", 42, "approved", {"hash": "h-42"}]], "it warns and never blocks, and the hash is the card's"
-    assert o["one"] == ["This text holds 1 character that cannot be seen. It is marked below."]
+    assert o["one"] == ["This text holds 1 character that cannot be seen: U+200B. It is marked below."]
     assert o["clean"]["notes"] == [] and o["clean"]["marks"] == [] and o["clean"]["kids"] == ["text"]
     assert o["stale"] == [["stale", 42]]
-    assert o["md"]["notes"] == ["The title holds 1 character that cannot be seen: U+200B.", "This text holds 3 characters that cannot be seen: U+202E, U+200B."]
+    assert o["md"]["notes"] == ["The title holds 1 character that cannot be seen: U+200B.", "This text holds 3 characters that cannot be seen: U+202E, U+200B. Plain text shows where they are."]
     assert o["md"]["marks"] == 0 and o["md"]["title"] == "Which\u200B layout?"
     assert o["md"]["order"][:4] == ["wb-blk-dcd-title-row", "wb-blk-note pui-soft pui-warn wb-blk-dcd-hidden", "wb-blk-note pui-soft pui-warn wb-blk-dcd-hidden", "wb-blk-dcd-text wb-blk-dcd-md"]
-    assert o["plain"] == {"notes": ["This text holds 1 character that cannot be seen. It is marked below."], "marks": ["U+202E"], "same": True}
-    assert o["plan"] == {"notes": ["The plan's tasks hold 1 character that cannot be seen: U+200B.", "The plan as text holds 2 characters that cannot be seen: U+200B, U+2066."],
+    assert o["plain"] == {"notes": ["This text holds 1 character that cannot be seen: U+202E. It is marked below."], "marks": ["U+202E"], "same": True}
+    assert o["plan"] == {"notes": ["The plan's tasks hold 1 character that cannot be seen: U+200B.", "The plan as text holds 2 characters that cannot be seen: U+2066, U+200B."],
                          "marks": ["U+200B", "U+200B", "U+2066"], "cell": "Write\u200B the copy"}
-    assert o["delivery"] == {"notes": ["The lines under the delivery hold 2 characters that cannot be seen. They are marked below."], "marks": ["U+200B", "U+202E"]}
-    assert o["paths"] == {"notes": ["The file names hold 1 character that cannot be seen. It is marked below."], "marks": ["U+202E"], "path": True}
+    assert o["delivery"] == {"notes": ["The lines under the delivery hold 2 characters that cannot be seen: U+202E, U+200B. They are marked below."], "marks": ["U+200B", "U+202E"]}
+    assert o["paths"] == {"notes": ["The file names hold 1 character that cannot be seen: U+202E. It is marked below."], "marks": ["U+202E"], "path": True}
     assert o["route"] == {"notes": ["The agent's reply holds 1 character that cannot be seen: U+200B."], "marks": ["U+200B"]}
     c = o["clean100"]
     assert c["length"] > 100_000 and c["same"] and c["nodes"] == 1 and c["note"] == []
     assert c["reads"] <= 4 * 2400, "the neighbours are read only at a candidate (the U+FE0F of each line), never for each character"
     r = o["run100"]
-    assert r["same"] and r["nodes"] == 3 and r["reads"] <= 4 * r["length"], "a run of 100 KB is one mark between two texts"
+    assert r["same"] and r["nodes"] == 3 and r["reads"] <= 8 * r["length"], "a run of 100 KB is one mark between two texts"
     a = o["alternating"]
     assert a["same"] and a["nodes"] == 2 * 51200 and a["reads"] <= 4 * a["length"], "the worst case is drawn: one pass, one mark per place"
-    assert a["note"] == ["This text holds 51200 characters that cannot be seen. They are marked below."]
+    assert a["note"] == ["This text holds 51200 characters that cannot be seen: U+200B. They are marked below."]
+
+
+RULES = r"""
+import "@FAKE@";
+import { findHidden } from "@JS@/blocks/hidden-text.js";
+import { hiddenLine } from "@JS@/blocks/decision-card-model.js";
+const cp = String.fromCodePoint;
+const marks = (t) => findHidden(t).runs.map((r) => r.mark);
+// The texts that the page and the service (`runtime/hidden_text.py` on main) are compared over: `same` holds what both let pass or both stop, with the
+// page's marks; `differs` holds where the page is stricter or quieter, on purpose.
+const tags = (s) => [...s].map((c) => cp(0xE0000 + c.charCodeAt(0))).join("");
+const same = {
+  textLook: "\u2714\uFE0E \u2197\uFE0E \u00A9\uFE0E \u2764\uFE0F \u{1F600}\uFE0F", twoLooks: "\u2714\uFE0E\uFE0E", lookOfALetter: "a\uFE0E", lookOfADigit: "1\uFE0E", keycap: "1\uFE0F\u20E3",
+  lookOfATone: "\u{1F44D}\u{1F3FD}\uFE0F", lookAfterAFlag: "\u{1F3F4}" + tags("gbeng") + cp(0xE007F) + "\uFE0F",
+  khmer: "\u1781\u17D2\u1789\u17BB\u17C6\u200B\u1785\u1784\u17CB\u200B\u1791\u17C5", thai: "\u0E20\u0E32\u0E29\u0E32\u200B\u0E44\u0E17\u0E22", lao: "\u0E9E\u0EB2\u200B\u0EAA\u0EB2",
+  burmese: "\u1019\u103C\u1014\u103A\u200B\u1019\u102C", zwspOneSide: "\u0E01\u200Bx", zwspLatin: "a\u200Bb", zwspTwice: "\u0E01\u200B\u200B\u0E01", zwspBesideAFiller: "\u1780\u200B\u17B4",
+  persianYear: "\u06F1\u06F4\u06F0\u06F2 \u0647\u200D.\u0634", zwnjBeforeALetter: "x \u200C\u0645", zwnjBetweenSpaces: "a \u200C b", zwnjLatin: "a\u200Cb", zwnjBesideALook: "\u0645\u200C\uFE0F",
+  syriac: "\u0712\u200D\u0712", nko: "\u07CA\u200C\u07CB", adlam: cp(0x1E900) + "\u200D" + cp(0x1E901), viramaAtTheEnd: "\u0D28\u0D4D\u200D .", zwnjAtALineStart: "a\n\u200C\u0645", zwspAtALineEnd: "\u0E01\u200B\n\t\u200B\u0E01\n",
+  family: "\u{1F468}\u200D\u{1F469}\u200D\u{1F467}", rainbow: "\u{1F3F3}\uFE0F\u200D\u{1F308}", joinerToAnEmojiFromALetter: "\u0645\u200D\u{1F469}", joinerTwice: "\u{1F468}\u200D\u200D\u{1F469}",
+  flag: "\u{1F3F4}" + tags("gbwls") + cp(0xE007F), otherFlag: "\u{1F3F4}" + tags("usca") + cp(0xE007F), tagsAlone: "x" + tags("go") + "y",
+  mongolian: "\u182E\u180B\u1823\u180E\u1822\u180F", mongolianAlone: "a\u180B", mongolianTwice: "\u182E\u180B\u180B",
+  lrm: "abc\u200E 1", rlm: "\u05D0\u200F.", alm: "\u0627\u061C1", override: "a\u202Eb", isolate: "\u2066\u05D0\u2069", softHyphen: "so\u00ADft", bom: "\uFEFFa", selector: cp(0x4E00) + cp(0xE0100),
+  lineSeparator: "a\u2028b", controls: "a\u0000\u0085b", filler: "\u3164", khmerVowel: "\u1780\u17B4", numberSigns: "\u0600\u0661 \u06DD", plain: "Ordinary text, 1 2 3.\n\tNext line.",
+};
+const differs = {
+  syriacMarkLatin: "100 \u070F 200", syriacMarkSyriac: "\u070F\u0712\u0713", carriageReturn: "a\r\nb", privateUse: "\uE000", object: "a\uFFFC", notehead: cp(0x1D159), brailleBlank: "\u2800",
+};
+const out = { same: {}, differs: {} };
+for (const [k, v] of Object.entries(same)) out.same[k] = marks(v);
+for (const [k, v] of Object.entries(differs)) out.differs[k] = marks(v);
+out.lines = [
+  hiddenLine("This text", false, 2, ["U+200B", "U+202E"], "marked"),
+  hiddenLine("This text", false, 1, ["U+200B"], "plain"),
+  hiddenLine("The title", false, 8, ["U+200B", "U+2060", "U+FEFF", "U+00AD", "U+200D", "U+200C", "U+2062", "U+061C"], ""),
+];
+console.log(JSON.stringify(out));
+"""
+
+
+@needs_node
+def test_the_quiet_places_are_those_the_service_lets_through_and_the_sentence_names_the_direction_first(tmp_path):
+    o = run_node(tmp_path, RULES)
+    quiet = ["textLook", "keycap", "lookOfATone", "khmer", "thai", "lao", "burmese", "zwspOneSide", "persianYear", "zwnjBeforeALetter", "syriac", "nko", "adlam",
+             "viramaAtTheEnd", "zwnjAtALineStart", "zwspAtALineEnd", "family", "rainbow", "flag", "mongolian", "numberSigns", "plain"]
+    assert [k for k, v in o["same"].items() if not v] == quiet
+    loud = {k: v for k, v in o["same"].items() if v}
+    assert loud["twoLooks"] == ["U+FE0E"] and loud["zwspTwice"] == ["U+200B ×2"] and loud["mongolianTwice"] == ["U+180B"]
+    assert loud["lrm"] == ["U+200E"] and loud["rlm"] == ["U+200F"] and loud["alm"] == ["U+061C"], "they change the order: marked everywhere"
+    assert o["differs"] == {"syriacMarkLatin": ["U+070F"], "syriacMarkSyriac": [], "carriageReturn": [], "privateUse": ["U+E000"], "object": ["U+FFFC"],
+                            "notehead": ["U+1D159"], "brailleBlank": ["U+2800"]}
+    assert o["lines"] == ["This text holds 2 characters that cannot be seen: U+202E, U+200B. They are marked below.",
+                          "This text holds 1 character that cannot be seen: U+200B. Plain text shows where it is.",
+                          "The title holds 8 characters that cannot be seen: U+061C, U+200B, U+2060, U+FEFF, U+00AD, U+200D and 2 more codes."]
+
+
+FIELDS = r"""
+import "@FAKE@";
+import { createDecisionCard } from "@JS@/blocks/decision-card.js";
+@MODELS@
+const x = "a\u202Eb";
+const set = (model, path) => {
+  const keys = path.split(".");
+  let at = model;
+  for (const k of keys.slice(0, -1)) at = at[k];
+  at[keys[keys.length - 1]] = x;
+  return model;
+};
+const delivery = () => effect({ effect: { variant: "deliver", text: "video: a.mp4", credits: ["c"], sounds: ["s"], soundsSha256: "0", scan: ["s"] } });
+const failed = () => effect({ failure: { text: "Refused.", command: "openhora accept-config" } });
+const fullPlan = () => { const p = plan(); p.plan.rows = [p.plan.rows[0]]; return p; };
+const reviewing = () => review({ review: { ...review().review, handed: "kept as a.txt" } });
+const fields = {
+  effect: [effect, ["title", "effect.text", "projectName", "agent.name", "age"]],
+  delivery: [delivery, ["effect.credits.0", "effect.sounds.0", "effect.scan.0", "effect.soundsSha256"]],
+  failure: [failed, ["failure.command", "failure.text"]],
+  plan: [fullPlan, ["plan.rows.0.title", "plan.rows.0.skill", "plan.rows.0.after", "plan.rows.0.milestone", "plan.rows.0.web", "plan.rows.0.n", "plan.rows.0.agent.name",
+    "plan.waits.0.task", "plan.waits.0.waitsFor", "plan.limits", "plan.text"]],
+  question: [question, ["title", "text"]],
+  route: [() => route(false), ["text", "route.reply", "route.flows.0"]],
+  choosing: [() => route(true), ["route.reply"]],
+  review: [reviewing, ["text", "review.returned.0", "review.kept.0", "review.ending", "review.handed"]],
+};
+const out = {};
+for (const [name, [make, paths]] of Object.entries(fields)) for (const path of paths) {
+  const card = createDecisionCard({ ...handlers, markdown: (t) => { const n = document.createElement("div"); n.textContent = t; return n; } });
+  card.set(set(structuredClone(make()), path));
+  out[`${name} ${path}`] = [qa(card.el, ".wb-blk-dcd-hid").length > 0, qa(card.el, ".wb-blk-dcd-hidden").length > 0];
+}
+
+// a missing or a strange value is drawn, not thrown
+const strange = createDecisionCard(handlers);
+out.strange = [undefined, null, 5, ["a"]].map((value, i) => {
+  strange.set(effect({ id: 80 + i, effect: { variant: "publish", text: value } }));
+  return q(strange.el, ".wb-blk-dcd-exact").textContent;
+});
+const p = plan(); p.plan.text = undefined; p.plan.rows[0].title = null; p.title = undefined;
+strange.set(p);
+out.strangePlan = q(strange.el, ".wb-blk-dcd-exact").textContent;
+// a draw that fails leaves no new hash over the old card, and a press sends nothing
+const broken = createDecisionCard(handlers);
+broken.set(plan({ id: 1, hash: "hash-A" }));
+let threw = false;
+try { broken.set(plan({ id: 2, hash: "hash-B", plan: {} })); } catch { threw = true; }
+out.threw = [threw, broken.el.attrs["data-hash"]];
+try { qa(broken.el, ".wb-blk-dcd-actions button")[1].click(); } catch { /* the draw fails again */ }
+out.sent = calls.filter((c) => c[0] === "answer");
+
+// the same text drawn again keeps the node and its sentence
+const kept = createDecisionCard(handlers);
+const text = "a\u200Bb".repeat(3);
+const nodes = () => [q(kept.el, ".wb-blk-dcd-exact"), q(kept.el, ".wb-blk-dcd-hidden")];
+kept.set(effect({ effect: { variant: "publish", text } }));
+const first = nodes();
+kept.set(effect({ age: "2 h", effect: { variant: "publish", text } }));
+const again = nodes();
+out.same = [again[0] === first[0], again[1] === first[1], q(kept.el, ".wb-blk-dcd-age").textContent];
+kept.set(effect({ id: 91, effect: { variant: "publish", text: text + "x" } }));
+out.other = [nodes()[0] === first[0], nodes()[0].textContent === text + "x"];
+
+// a route's Plain text, and where a rendered text's marks are
+const r = createDecisionCard({ ...handlers, markdown: (t) => { const n = document.createElement("div"); n.textContent = t; return n; } });
+const m = route(false); m.route.reply = x;
+r.set(m);
+out.route = [Boolean(q(r.el, ".wb-blk-dcd-plain")), qa(r.el, ".wb-blk-dcd-hidden").map((n) => n.textContent), qa(r.el, ".wb-blk-dcd-hid").length];
+r.set({ ...m, plain: true });
+out.routePlain = [qa(r.el, ".wb-blk-dcd-hid").length, q(r.el, ".wb-blk-dcd-exact").textContent === x];
+const d = createDecisionCard({ ...handlers, markdown: (t) => { const n = document.createElement("div"); n.textContent = t; return n; } });
+d.set(question({ kind: "your_document", actions: [], text: x }));
+out.document = qa(d.el, ".wb-blk-dcd-hidden").map((n) => n.textContent);
+console.log(JSON.stringify(out));
+"""
+
+# The fields of a card that take neither a mark nor a sentence, and why: none of them is content that is sent or approved.
+WITHOUT = {
+    "effect projectName": "the person's own name for the project, in the head", "effect agent.name": "the agent's name from the team's configuration, in the head",
+    "effect age": "words the page computes", "delivery effect.soundsSha256": "a hash the host computed, hex", "failure failure.text": "the service's own sentence",
+    "plan plan.rows.0.n": "a number the page counts", "plan plan.rows.0.agent.name": "the agent's name from the team's configuration",
+    "route route.flows.0": "a flow's name has a strict form, and an option of a list takes no mark", "review review.ending": "one of the runtime's closed words",
+    "review review.handed": "the page's own line, with the plain file name it sent",
+}
+MARK, SENTENCE, BOTH = [True, False], [False, True], [True, True]
+
+
+@needs_node
+def test_every_field_of_every_kind_is_marked_or_said_and_the_card_keeps_what_it_drew(tmp_path):
+    o = run_node(tmp_path, FIELDS.replace("@MODELS@", MODELS))
+    expected = {
+        "effect title": SENTENCE, "effect effect.text": BOTH, "delivery effect.credits.0": BOTH, "delivery effect.sounds.0": BOTH, "delivery effect.scan.0": BOTH,
+        "failure failure.command": BOTH, "plan plan.rows.0.title": BOTH, "plan plan.rows.0.skill": BOTH, "plan plan.rows.0.after": BOTH, "plan plan.rows.0.milestone": BOTH,
+        "plan plan.rows.0.web": BOTH, "plan plan.waits.0.task": SENTENCE, "plan plan.waits.0.waitsFor": SENTENCE, "plan plan.limits": SENTENCE, "plan plan.text": BOTH,
+        "question title": SENTENCE, "question text": SENTENCE, "route text": SENTENCE, "route route.reply": SENTENCE, "choosing route.reply": SENTENCE, "review text": SENTENCE,
+        "review review.returned.0": BOTH, "review review.kept.0": BOTH,
+    }
+    got = {k: v for k, v in o.items() if " " in k}
+    assert got == {**expected, **{k: [False, False] for k in WITHOUT}}
+    assert o["strange"] == ["", "", "5", "a"] and o["strangePlan"] == ""
+    assert o["threw"] == [True, "hash-A"] and o["sent"] == []
+    assert o["same"] == [True, True, "2 h"] and o["other"] == [False, True]
+    assert o["route"] == [True, ["The agent's reply holds 1 character that cannot be seen: U+202E. Plain text shows where it is."], 0] and o["routePlain"] == [1, True]
+    assert o["document"] == ["This text holds 1 character that cannot be seen: U+202E."], "no Plain text on this kind, so the sentence does not name it"

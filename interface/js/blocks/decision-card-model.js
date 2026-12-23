@@ -32,7 +32,7 @@ export const OPS = Object.freeze({ approved: "approve", accepted: "approve", rej
 /** The words whose request is a job: while it runs, "Working..." stands beside the buttons (today's `isJob`). */
 const JOBS = Object.freeze({ question: ["route"], effect: ["approved"], plan: ["approved"], acceptance: ["accepted"], review: ["released"] });
 
-/** The kinds whose title carries "Plain text" (a question, an acceptance and a review; never the unrecognised route). */
+/** The kinds whose title carries "Plain text" (a question, also of an unrecognised route, an acceptance and a review). */
 export const PLAIN_KINDS = Object.freeze(["question", "acceptance", "review"]);
 
 /** The card's own sentences (decisions REQ-56; copy approved by the maintainer 2026-12-01) and today's fixed lines. */
@@ -173,17 +173,22 @@ export function dropRefusal(limit) {
   return `This file is larger than ${limit}.`;
 }
 
+/** The codes that change the order of what is seen: a sentence names them first. */
+const DIRECTION = /^U\+(061C|070F|200E|200F|202[A-E]|206[6-9])$/;
+
 /**
- * The sentence over content that holds characters nobody can see (B6c): how many, and either that they are marked below or which codes they are.
- * @param {string} subject @param {boolean} many whether the subject is plural @param {number} count
- * @param {string[] | null} codes null when the marks stand below the sentence
+ * The sentence over content that holds characters nobody can see (B6c): how many, which codes (at most six, those of direction first), and where they are
+ * seen: marked below, under "Plain text", or nothing said.
+ * @param {string} subject @param {boolean} many whether the subject is plural @param {number} count @param {string[]} codes
+ * @param {"marked" | "plain" | ""} where
  * @returns {string}
  */
-export function hiddenLine(subject, many, count, codes) {
-  const lead = `${subject} ${many ? "hold" : "holds"} ${count} ${count === 1 ? "character" : "characters"} that cannot be seen`;
-  if (!codes) return `${lead}. ${count === 1 ? "It is" : "They are"} marked below.`;
-  const named = codes.slice(0, 6).join(", ");
-  return codes.length > 6 ? `${lead}: ${named} and ${codes.length - 6} more codes.` : `${lead}: ${named}.`;
+export function hiddenLine(subject, many, count, codes, where) {
+  const one = count === 1;
+  const ordered = [...codes.filter((c) => DIRECTION.test(c)), ...codes.filter((c) => !DIRECTION.test(c))];
+  const named = ordered.slice(0, 6).join(", ") + (ordered.length > 6 ? ` and ${ordered.length - 6} more codes` : "");
+  const tail = where === "marked" ? ` ${one ? "It is" : "They are"} marked below.` : where === "plain" ? ` Plain text shows where ${one ? "it is" : "they are"}.` : "";
+  return `${subject} ${many ? "hold" : "holds"} ${count} ${one ? "character" : "characters"} that cannot be seen: ${named}.${tail}`;
 }
 
 /** "Go ahead on <task>": the label of a waiting task's check box. @param {string} task */
