@@ -6,7 +6,7 @@ This file is committed before any run of stage 1. It says what is run, how each 
 
 **What had been seen when this was written (2026-12-23):** the trial, one run of each arm on the practice task S1, made to find defects. Every arm passed 29 to 31 of 31 critical checks. No bar was changed because of it.
 
-The numbers of this rule are also in `decide.py` (`RULES`), `parts.py` and `adjudicate.py`. If this file and the code differ, the round stops until a dated line in section 11 says which one was wrong.
+The numbers of this rule are also in `decide.py` (`RULES`), `parts.py` and `adjudicate.py`. If this file and the code differ before the first run of stage 2, the round stops until a dated line in section 11 says which one was wrong. After it, this text wins: the code is corrected to match it, and the line says which verdicts it touched.
 
 ## 1. The question
 
@@ -44,14 +44,14 @@ Each arm is a chain of parts. A part has a fixed text (`parts.py`), the same in 
 
 - **Practice, stage 1:** S1, S2 and S3.
 - **Sealed, stage 2:** L1 to L6, six different kinds of large work. Their authors and reviewers know them. Nobody who changes the arms, the texts or this rule has read them.
-- **What is known of the sealed tasks without opening them:** the author of this rule chose their six kinds in one line each, and their authors wrote the rest. The task reviewers' reports gave the number of critical checks per task, that L4's checks are slow, that a check had misread a date, and that in L6 five critical checks read one file in a form the project prescribes. The L6 fact shaped section 5: no limit on the number of failed checks, and a form counts only if it is asked for. The slow checks shaped the time for grading. No arm, text of a part or bar changed because of any of this.
+- **What is known of the sealed tasks without opening them:** the author of this rule chose their six kinds in one line each, and their authors wrote the rest. The task reviewers' reports gave the number of critical checks per task, that L4's checks are slow, that a check had misread a date, and that in L6 five critical checks read one file in a form the project prescribes. The L6 fact shaped section 5: no limit on the number of failed checks, and a form counts only if it is asked for. The slow checks shaped the time for grading. No arm, text of a part or bar changed because of any of this. The reviewer of this rule, its code and its texts knew the same facts and opened no sealed task.
 - Each task has hidden checks, run by code on the finished project. A **critical** check is one whose failure means that the person must redo or correct the work before using it. The task reviewers confirmed each mark.
 
 ## 4. How a run is judged
 
 - **Completed:** all its critical checks pass, after the reading of section 5.
 - **Score:** the share of its critical checks that pass, after the same reading.
-- **A failure of the machine, the account or the network is not a result.** Only the part that failed is run again, with its full limit. A work that reached its limit of money, time or turns, or ended badly, is a result and is never run again. A failed grading repeats only the grading.
+- **A failure of the machine, the account or the network, or an interruption, is not a result.** Only the part that failed is run again, with its full limit. A work that reached its limit of money, time or turns, or ended badly, is a result and is never run again. A failed grading repeats only the grading.
 - **Cost** is counted from the tokens and the price table, with the higher price of the cheap model for requests above 100,000 prompt tokens. When the counts leave a doubt, a cost has a low and a high value. Each rule below says which it uses. A part that arms share counts in full in each of them.
 
 ## 5. Misread checks
@@ -80,7 +80,7 @@ A check that reads free text can fail a right answer in other words. So:
 
 Stage 1 explores. It gives no verdict on path B.
 
-- **Runs:** 3 per task for P, P+, C, K, L, H, D and S; 1 per task for B and B+. If S3 cannot be used, 5 runs on S1 and S2 in place of 3 on each task.
+- **Runs:** 3 per task for P, P+, C, K, L, H, D and S; 1 per task for B and B+. Decided on 2026-12-23, before the first run of stage 1: S3 is used, so the runs are on S1, S2 and S3.
 - **Score of an arm:** the mean of its runs per task, then the mean of the tasks.
 - **P+ goes on**, always: it is the arm to beat.
 - **B+ goes on**, unless B got no valid compile in any run.
@@ -88,13 +88,13 @@ Stage 1 explores. It gives no verdict on path B.
   1. K or L: L if its score is at least 0.05 above K's, else K.
   2. That one is compared with C, H and D. The highest score, and among those within 0.05 of it, the cheapest (high cost of each, mean per task, then the mean of the tasks).
   3. Still equal: the higher score, then the order C, K or L, H, D.
-- **How sure this choice is:** an arm that is truly 0.10 better has the best score about 66% of the time. Because a tie within 0.05 goes to the cheaper, it goes on 82% of the time if it is the cheapest and 44% if it is the dearest. The preference for cheap is on purpose. If all scores are within 0.05, the report says that stage 1 chose by cost.
+- **How sure this choice is:** an arm that is truly 0.10 better has the best score about 66% of the time. Because a tie within 0.05 goes to the cheaper, it goes on 82% of the time if it is the cheapest and 44% if it is the dearest. The preference for cheap is on purpose. If the scores of C, H, D and the winner of K and L are all within 0.05, `decide.py` and the report say that stage 1 chose by cost.
 - If S completed fewer than half of its runs, the report says so. Nothing starts because of it.
-- After stage 1 the fixed texts of the parts may be corrected once, in one commit that says why. Then everything is frozen.
+- After stage 1 the fixed texts of the parts may be corrected once, in one commit that says why. This is for defects, such as a text that is misunderstood, and not to improve one arm. Each arm that uses a corrected text gets one run on S1 before the freeze. Then everything is frozen.
 
 ## 7. Stage 2: the confirmation
 
-> Path B, or the best other idea, is kept only if, out of 48 large jobs each, it finishes at least 9 more than the free model with its final check, is worse on at most one of the 6 kinds of job, costs at most 5 times as much, usually asks at most 2 questions per job, and a blind reviewer does not clearly prefer the free model's work. If both pass, the one that finishes more is kept. If the strong model alone does as well for no more money, it is used instead and no process is built. Otherwise path B is dropped and only the skills are improved.
+> Path B, or the best other idea, is kept only if, out of 48 large jobs each, it finishes at least 9 more than the free model with its final check, is better on at least 3 of the 6 kinds of job and worse on at most one, costs at most 5 times as much, usually asks at most 2 questions per job, and a blind reviewer does not clearly prefer the free model's work. If both pass, the one that finishes more is kept. If the strong model alone does as well for no more money, it is used instead and no process is built. Otherwise path B is dropped and only the skills are improved.
 
 One repetition is one run of each of the 6 tasks. **Gain** is the completed runs of an arm minus those of P+, over the same repetitions. A pass can come before 48 runs, by the table.
 
@@ -118,14 +118,14 @@ One repetition is one run of each of the 6 tasks. **Gain** is the completed runs
 - It is ahead of P+ in at least 3 tasks and behind in at most 1.
 - The cost of all its runs is at most 5 times that of P+ (its high cost against P+'s low cost).
 - The median of its questions per run is at most 2. Releases are reported and decide nothing.
-- **Blind review:** 18 pairs with P+, 3 per task, drawn by code. One reviewer who does not know the arms' names says A, B or equal for each. P+ preferred in 13 or more is a clear loss.
+- **Blind review:** 18 pairs with P+, 3 per task, drawn by code. One fresh Opus agent, which has read no batch of section 5 and has no access to the results, gets only the `review/` folder and says A, B or equal for each. P+ preferred in 13 or more is a clear loss. If it does not answer all 18, the same pairs go once to a new one.
 
 **Then:**
 
 - One of the first three does not hold: the arm goes on to the next look, and is dropped at 8 repetitions.
 - The first three hold: the blind review is made. One review per arm; a clear loss drops it, at any look.
 - A verdict is final. Later runs do not change it.
-- Between looks nobody reads a result, only the verdicts and the number of runs.
+- Between looks nobody reads a result, only the verdicts and the number of runs. The reading of section 5 prints only counts per batch, with no arm and no task. Its figures per arm come after the final answer.
 
 **Both arms pass:** the one with more completed runs, over the repetitions both have. With a difference of 3 or less, the cheaper (high cost of each). Equal cost: more completed runs; equal too: the one that is not path B.
 
@@ -150,7 +150,7 @@ One repetition is one run of each of the 6 tasks. **Gain** is the completed runs
 
 **What the round cannot say**
 
-- A drop means that no gain of about 25 points or more was seen, not that there is no gain. The rule finds a true gain of 25 points in about 77% of the cases when the tasks behave alike, and in about 62% when they differ. A useless arm passes in about 5% and 14%.
+- A drop means that no gain of about 25 points or more was seen, not that there is no gain. The rule finds a true gain of 25 points in about 76% of the cases when the tasks behave alike, and in 54 to 62% when they differ. One useless arm passes in 4 to 10%; at least one of two in 8 to 17%. Misread checks, also with the reader, lower the 76% by 2 to 6 points.
 - Path B with a strong check was not tested. If H passes and B+ does not, that does not say that the process is worse.
 - The other arm was chosen on 3 kinds of work only.
 
@@ -158,7 +158,7 @@ One repetition is one run of each of the 6 tasks. **Gain** is the completed runs
 
 **Money, per run of an arm:**
 
-- 8 USD for the list and the work together, or the pieces, or the process. Inside a process, 1 USD per step.
+- 8 USD for the list and the work together, or the pieces, or the process. Inside a process, 1 USD per step. The runtime looks at the 8 USD after each step, so B can pass them by the cost of its last step, at most 1 USD.
 - 2 USD more for the brief or the plan.
 - 2 USD more for all checks and repairs together, all rounds of L included.
 
@@ -167,7 +167,7 @@ All of it counts in the arm's cost.
 **Time:**
 
 - Work or a piece: 4 hours. A list, a brief, a plan, a check or a repair: 1 hour. A step of a process: 30 minutes.
-- **Grading:** 3,600 seconds in all. One call of project code has 60 seconds, or up to 180 in a task where one call took more than 20 on a busy machine. In every task, calls times limit is at most 3,600. A grading that reaches the 3,600 seconds is tried once more with no other grading beside it. If it reaches them again, its checks fail and the driver names the job.
+- **Grading:** 3,600 seconds in all. One call of project code has 60 seconds, or up to 180 in a task where one call took more than 20 on a busy machine. In every task, calls times limit is at most 3,300, which leaves room to start the container and each call. A grading that reaches the 3,600 seconds is tried once more with no other grading beside it. If it reaches them again, its checks fail and the driver names the job.
 
 **Tokens:** 40,000,000 per contained run, the same for every arm, so that a long free run is not cut.
 
@@ -178,8 +178,10 @@ All of it counts in the arm's cost.
 
 ## 10. The freeze
 
-Not made yet. After stage 1 and its one correction of texts, a commit adds here the sha256 of `parts.py`, `drive.py`, `compile.py`, `preset_fixes.json`, `decide.py`, `report.py`, `price.py`, `adjudicate.py` and of every file of the tasks. One line per file: its path from the root of the repository between backticks, then its hash. `--stage 2` starts only when all of them match, and so does each resume.
+Not made yet. After stage 1 and its one correction of texts, a commit adds here the sha256 of `parts.py`, `drive.py`, `compile.py`, `preset_fixes.json`, `decide.py`, `report.py`, `price.py`, `adjudicate.py` and of every file of the tasks. One line per file: its path from the root of the repository between backticks, then its hash. `--stage 2` starts only when all of them match, and so does each resume. The commit also adds the id of the eval image.
+
+**All runs of a stage come from one commit**, because the arms also use code outside this list: `runtime/`, `skills/`, the prices and the files of the earlier rounds. Each line names its commit. The driver refuses to go on with stage 1 or 2 when a line of that stage has another commit than the checkout, unless section 11 names that earlier commit in full, between backticks, and says why the change does not touch the results. Results and notes are committed from another checkout.
 
 ## 11. Changes after the first run of stage 1
 
-None. Each change gets a line here: the date, what changed, why, and what had been seen by then. After the first run of stage 2, no bar, arm, text or task changes.
+None. Each change gets a line here: the date, what changed, why, and what had been seen by then. After the first run of stage 2, no bar, arm, text or task changes; only code that differs from this file is corrected to match it.

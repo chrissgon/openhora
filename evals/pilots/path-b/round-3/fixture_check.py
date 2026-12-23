@@ -13,6 +13,7 @@ import lab  # noqa: E402
 
 GRADE_TIMEOUT_S = 3600                    # the whole grading of a task (tasks/R3-D, rule 8; drive.py has the same)
 CALL_LIMITS_S = (60, 180)                 # what one call of project code may take
+CALLS_MOST_S = 3300                       # calls times limit: the rest of the grading starts the container and the calls
 
 def files(root):
     out = []
@@ -139,9 +140,9 @@ def main(argv=None):
     say(not unmarked, f'each critical check says "reads": "text" or "other" {unmarked}')
     calls, limit = key.get("project_calls"), key.get("call_limit_s")
     whole = all(isinstance(x, int) and not isinstance(x, bool) for x in (calls, limit))
-    say(whole and calls >= 0 and CALL_LIMITS_S[0] <= limit <= CALL_LIMITS_S[1] and calls * limit <= GRADE_TIMEOUT_S,
+    say(whole and calls >= 0 and CALL_LIMITS_S[0] <= limit <= CALL_LIMITS_S[1] and calls * limit <= CALLS_MOST_S,
         f"project_calls {calls} and call_limit_s {limit} (from {CALL_LIMITS_S[0]} to {CALL_LIMITS_S[1]}): their product is at "
-        f"most {GRADE_TIMEOUT_S}")
+        f"most {CALLS_MOST_S}")
     hard = key.get("hard_wrong")
     listed = isinstance(hard, list) and all(isinstance(i, str) for i in hard)
     bad_ids = sorted(i for i in hard if i not in critical or checks[i].get("reads") != "text") if listed else []

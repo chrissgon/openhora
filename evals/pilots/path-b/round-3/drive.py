@@ -28,6 +28,7 @@ import hashlib
 import importlib.util
 import json
 import os
+import re
 import shutil
 import signal
 import subprocess
@@ -1348,7 +1349,8 @@ def drive(args, jobs: list, sleep=time.sleep, now=time.time, child=run_child) ->
         print(f"Failed attempts, not in the lines: {usd:.2f} USD in {attempts} attempts")
     slow = slow_gradings(args.out)
     if slow:
-        print(f"The grading reached {GRADE_TIMEOUT_S} s twice, its checks failed: {', '.join(slow)}")
+        said = "" if str(args.stage) == "2" else ", its checks failed"            # between looks nobody reads a result
+        print(f"The grading reached {GRADE_TIMEOUT_S} s twice{said}: {', '.join(slow)}")
     if ungraded:
         print(f"Error: the grading failed, look at it (--resume repeats only the grading): {', '.join(ungraded)}",
               file=sys.stderr)
@@ -1383,6 +1385,34 @@ def parse_runs(text) -> tuple:
     return first, last + 1
 
 
+def named_commits() -> set:
+    """The commits that section 11 of RULE.md names in full, between backticks."""
+    try:
+        with open(RULE_PATH, encoding="utf-8") as f:
+            text = f.read()
+    except OSError:
+        return set()
+    section = text.partition("\n## 11.")[2].partition("\n## ")[0]
+    return set(re.findall(r"`([0-9a-f]{40})`", section))
+
+
+def one_commit(out: str, stage) -> None:
+    """All runs of a stage come from one commit (RULE.md, section 10), since the arms also use code outside the frozen files:
+    a line of the stage from another commit stops the start and the resume, unless section 11 names that commit."""
+    if str(stage) == parts.TRIAL:
+        return
+    folder, others = os.path.join(out, "lines"), set()
+    for name in sorted(os.listdir(folder)) if os.path.isdir(folder) else []:
+        if name.endswith(".json"):
+            line = read_json(os.path.join(folder, name))
+            if str(line.get("stage")) == str(stage):
+                others.add(str(line.get("commit")))
+    others -= named_commits() | {d.head_commit()}
+    if others:
+        raise Refusal(f"stage {stage} has lines of another commit than the checkout: {', '.join(sorted(others))}. Run from that "
+                      f"commit, or name it in section 11 of RULE.md")
+
+
 def check_meta(out: str, args) -> None:
     """One out folder holds stages 1 and 2 (their tasks differ, so no line and no run folder collides, and stage 2 reads the
     lines of stage 1). The trial is kept apart, since it uses a task of stage 1; --stub never changes."""
@@ -1396,7 +1426,8 @@ def check_meta(out: str, args) -> None:
         same_kind = (old.get("stage") == parts.TRIAL) == (meta["stage"] == parts.TRIAL)
         if not same_kind or old.get("stub") != meta["stub"]:
             raise Refusal(f"--resume: the out folder was made with stage {old.get('stage')}, stub {old.get('stub')}")
-    else:
+    one_commit(out, args.stage)
+    if not args.resume:
         os.makedirs(out, exist_ok=True)
         write_json(path, {**meta, "commit": d.head_commit()})
 
