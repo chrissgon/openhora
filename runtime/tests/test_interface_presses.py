@@ -126,7 +126,7 @@ const SHA = "b".repeat(64);
 const view = { revision: 1, words: [{ index: 0, text: "Aster", segment: 0, chunk: 0 }], chunks: [{ chunk: 0, words: [0] }], retakes: [], beats: [], animations: [], counts: {},
   slots: [{ slot: "beat7", type: "image", description: "a shop", choice: "stock", search: "shop front", want: "image", pick: "shelf:item-1" }],
   audio: { library: { music: [{ id: "calm" }], sfx: [] }, events: {}, sfx: [], bed: { item: "calm" } } };
-const found = { confirmed: true, message: "found", slots: [{ slot: "beat7", candidates: [] }] };
+const found = { confirmed: true, message: "found", slots: [{ slot: "beat7", candidates: [{ pick: "shelf:item-1", source: "shelf", licence: "cc0-1.0", title: "A shop", col: 1 }] }] };
 const results = {
   videoMediaFind: (p, t, confirm) => (confirm ? found : { confirmed: false, message: "words" }),
   videoMediaWebsearch: () => ({ confirmed: false, message: "web words", slots: [], skipped: [] }),

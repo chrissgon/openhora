@@ -72,6 +72,15 @@ export function overlayEdit(beat, dropped) {
 }
 
 /** Remove one animation of the review. */
+/** The kinds of effect of a review, each by the name a person reads (= captions.py EFFECT_KINDS; a test compares). */
+const EFFECT_NAMES = { punch: "Zoom in", flash: "Flash", dip: "Dip", mono: "Black and white", tint: "Colour tint" };
+
+export const effectLine = (e) => `${EFFECT_NAMES[e.kind] || "Effect"} over words ${e.word_from} to ${e.word_to}${e.lost ? ", lost" : ""}`;
+
+export function removeEffect(id) {
+  return { op: "effect", id, remove: true };
+}
+
 export function removeAnimation(id) {
   return { op: "animation", id, remove: true };
 }

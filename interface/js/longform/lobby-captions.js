@@ -12,7 +12,7 @@ import { failureText } from "../cards/plan-rows.js";
 import { can as pageMay } from "../permissions.js";
 import { hostOf, onLoopback, LAN_MEDIA } from "../cards/deliver.js";
 import {
-  selection, grow, shrink, sameSegment, editOf, retakeEdit, anchorEdit, clearAnchor, overlayEdit, removeAnimation, addAnimation, gradeEdit, clearGradeEdit, gradeSpanEdit, removeGradeEdit, slotGradeEdit, looksView,
+  selection, grow, shrink, sameSegment, editOf, retakeEdit, anchorEdit, clearAnchor, overlayEdit, removeAnimation, removeEffect, effectLine, addAnimation, gradeEdit, clearGradeEdit, gradeSpanEdit, removeGradeEdit, slotGradeEdit, looksView,
   fieldsOf, paramsOf, WHY_TEXT, canEdit, RETAKE_REASONS, retakeState, wordsText,
   audioBedEdit, audioEventEdit, DRAFT_LABEL, DRAFT_LAN, DRAFT_AGAIN_LINE, DRAFT_STALE_LINE, blobSha256, draftLine, audioSfxRemoveEdit, soundView, importLine, soundCandidateLine, soundWarnings, soundRefusals,
   slotStockEdit, slotSearchEdit, slotAssetEdit, clearPickEdit, stockSlots, searchProblem, WANT_KINDS, candidateText, approvalSummary, scanView, explainView, explainPreviewView, directorView, layoutFieldsOf, addLayout, isWebCandidate, webLines, SCREEN_WORK_LINE,
@@ -140,6 +140,7 @@ export function createCaptionReview(env) {
   let explainPreview = null;   // the answer of video-media-scan-explain without confirm: the text that would go to the model that explains it, and which model
   let ownInfo = {};            // slot -> the answer of video-media-approve-asset without confirm: the warning, the host, the page and the claim of a file found on the web
   let mediaLine = "";          // a plain line about the media set
+  let soundLine = "";          // the same about the sounds: its section is drawn with or without picture slots
   let fetchAsked = false;      // "Fetch the picks" was pressed: what would be downloaded, and from where, stands with the button that does it
   let stepOp = "";             // the service's name of the step this open waits for
   let reviseText = "";         // the person's words for a revision of the director's last proposal (VQ-P8e)
@@ -646,6 +647,7 @@ export function createCaptionReview(env) {
     failure = "";
     notice = "";
     mediaLine = "";
+    soundLine = "";
     draw();
     try {
       let result;
@@ -836,7 +838,7 @@ export function createCaptionReview(env) {
       const source = String(s.pick).split(":")[0];
       if (source !== "web") return source;
       const found = candidatesOf(s.slot).find((c) => c.pick === s.pick);
-      return found && found.page_host ? `the web (${found.page_host})` : "the web";
+      return found && found.page_host ? `the web (found on ${found.page_host})` : "the web";
     }))];
     const list = from.length > 1 ? `${from.slice(0, -1).join(", ")} and ${from[from.length - 1]}` : from[0];
     return `This downloads ${noun(picks.length, "file", "files")} from ${list} for this video.`;
@@ -844,14 +846,36 @@ export function createCaptionReview(env) {
 
   function fetchPicks() {
     if (busy) return null;
-    // the service voids an earlier approval and removes the earlier files before it downloads, so none of them is shown from here, whatever the job answers
+    // a download voids the earlier approval and files, so none of them is shown while it runs; one that is refused may have voided nothing, so the set is then read again
+    const stood = Boolean(mediaFetched || mediaApproval);
+    const earlier = mediaFetched;
     fetchAsked = false;
     mediaFetched = null;
     mediaApproval = null;
     ownInfo = {};
     for (const name of Object.keys(sheetUrls)) if (name === "sheet.png" || name.startsWith("asset-")) dropSheet(name);
     remember();
-    return mediaStep(() => env.api.videoMediaFetchPicks(project(), task), "video-media-fetch-picks", ["fetch"]);
+    return mediaStep(() => env.api.videoMediaFetchPicks(project(), task), "video-media-fetch-picks", ["fetch"]).then(() => (stood && !mediaFetched ? standing(earlier) : null));
+  }
+
+  /** What the service still holds after a download that did not happen. When it holds nothing, nothing is shown and the refusal stays said. */
+  async function standing(earlier) {
+    const mine = generation;
+    if (busy || !failure || !mediaMay("video-media-approve")) return;
+    try {
+      const read = await env.api.videoMediaApprove(project(), task);
+      if (mine !== generation) return;
+      mediaApproval = read;
+      mediaFetched = earlier;
+      await loadSheet("sheet.png", mine);
+      if (earlier) await loadPictures(mine, earlier);
+      await loadOwn(read, mine);
+    } catch {
+      return;
+    }
+    if (mine !== generation) return;
+    remember();
+    draw();
   }
 
   async function fetchDone(result, mine) {
@@ -974,7 +998,7 @@ export function createCaptionReview(env) {
     const read = audioApproval;
     return mediaStep(() => env.api.videoAudioApprove(project(), task, read.sha256), false, async (result) => {
       audioApproval = result && result.approved ? Object.assign({}, result, { set: read.set, needed: true }) : result;
-      mediaLine = result && result.approved ? "The sounds are approved." : "";
+      soundLine = result && result.approved ? "The sounds are approved." : "";
     });
   }
 
@@ -993,7 +1017,7 @@ export function createCaptionReview(env) {
     return async (result) => {
       if (confirm) { dropListen(); soundStep = null; }
       soundFind = { ...result, asked: words };
-      mediaLine = result.message || "";
+      soundLine = result.message || "";
     };
   }
 
@@ -1006,7 +1030,7 @@ export function createCaptionReview(env) {
     return async (result, mine) => {
       dropListen();
       soundStep = { candidate, fetch: result, keep: null };
-      mediaLine = result.message || "";
+      soundLine = result.message || "";
       if (confirm && result.listen) await loadListen(mine, result.listen);
     };
   }
@@ -1024,10 +1048,13 @@ export function createCaptionReview(env) {
     if (confirm) soundStep = Object.assign({}, soundStep, { keep: null });      // the preview is put away as it is sent
     return mediaStep(() => env.api.audioKeep(project(), find, candidate, "", confirm), false, async (result) => {
       if (confirm) {
-        dropListen();
-        soundStep = null;
-        soundFind = null;
-        mediaLine = result && result.replayed ? "That sound was already in the library." : "The sound is kept in the library.";
+        if (result && result.stored === true) {
+          dropListen();
+          soundStep = null;
+          soundFind = null;
+        }
+        if (result && result.stored === true) soundLine = result.replayed ? "That sound was already in the library." : "The sound is kept in the library.";
+        else soundLine = (result && result.message) || "The sound was not kept.";
         await read(true);
       } else {
         soundStep = Object.assign({}, soundStep, { keep: result });
@@ -1082,6 +1109,11 @@ export function createCaptionReview(env) {
     return parts;
   }
 
+  /** The sound section, always with its own line. */
+  function soundBox(...parts) {
+    return section("Sound", ...parts, soundLine ? h("p", { class: "wb-steps-note wb-cr-notice wb-cr-sound-line", role: "status", text: soundLine }) : null);
+  }
+
   function soundSection(view) {
     if (!mediaMay("video-audio-approve")) return null;
     if (!loopback()) return section("Sound", h("p", { class: "wb-steps-note wb-cr-note", text: SOUND_LAN }));      // the choice and the approval of sounds are never taken over the local network: no picker is drawn
@@ -1092,7 +1124,7 @@ export function createCaptionReview(env) {
     if (!s.music.length && !s.effects.length) {
       parts.push(h("p", { class: "wb-cr-line", text: "Your audio library is empty." }), h("p", { class: "wb-steps-note wb-cr-note", text: importLine(data && data.audio_import) }));
       parts.push(...searchParts());
-      return section("Sound", ...parts);
+      return soundBox(...parts);
     }
     parts.push(pickOf("Music under the speech", s.bed ? s.bed.item : "", s.music, (item) => sendEdit(audioBedEdit(item))));
     for (const e of s.events) parts.push(pickOf(`Sound effect at each ${e.event}`, e.item, s.effects, (item) => sendEdit(audioEventEdit(e.event, item))));
@@ -1109,7 +1141,7 @@ export function createCaptionReview(env) {
       for (const line of Array.isArray(audioApproval.lines) ? audioApproval.lines : []) if (typeof line === "string") parts.push(h("p", { class: "wb-steps-note wb-cr-note", text: line }));      // the person's own words, drawn as text
       if (!audioApproval.approved) parts.push(h("div", { class: "wb-cr-actions" }, button("Approve these sounds", approveSounds)));
     }
-    return section("Sound", ...parts);
+    return soundBox(...parts);
   }
 
   function mediaSection(view) {
@@ -1137,10 +1169,13 @@ export function createCaptionReview(env) {
     if (mediaFound && Array.isArray(mediaFound.skipped)) for (const k of mediaFound.skipped) parts.push(h("p", { class: "wb-steps-note wb-cr-note", text: `Slot ${k.slot}: ${k.message}` }));
     const preview = sheetImage("sheet-preview.png", "The candidates, drawn on a sheet");
     if (preview) parts.push(preview);
-    const picked = slots.length > 0 && slots.every((s) => s.pick);
-    const picks = slots.filter((s) => s.pick);
+    const wanted = slots.filter((s) => candidatesOf(s.slot).length);      // a slot with no candidate is left without a picture: the service takes that
+    const picks = wanted.filter((s) => candidatesOf(s.slot).some((c) => c.pick === s.pick));
+    const missing = wanted.filter((s) => !picks.includes(s));
+    const picked = picks.length > 0 && !missing.length;
     if (mediaFound && picks.length) parts.push(h("div", { class: "wb-cr-actions" }, button("Fetch the picks", () => { fetchAsked = true; draw(); }, { disabled: !picked })));
     if (mediaFound && picked && fetchAsked) parts.push(h("p", { class: "wb-cr-line wb-cr-fetch-words", text: fetchWords(picks) }), h("div", { class: "wb-cr-actions" }, button("Download them", fetchPicks)));
+    if (mediaFound && picks.length && missing.length) parts.push(h("p", { class: "wb-steps-note wb-cr-note wb-cr-missing", text: `Slot ${missing.map((s) => s.slot).join(", ")} still needs a pick.` }));
     const final = sheetImage("sheet.png", "The pictures that were picked");
     if (final) parts.push(final);
     if (mediaFetched) {
@@ -1338,6 +1373,18 @@ export function createCaptionReview(env) {
       parts.push(list);
     } else {
       parts.push(h("p", { class: "wb-steps-note wb-cr-note", text: "No animation yet." }));
+    }
+    const effects = Array.isArray(view.effects) ? view.effects : [];      // the director may propose them, and each is drawn in the video
+    if (effects.length) {
+      const list = h("ul", { class: "wb-cr-list", "aria-label": "Effects" });
+      for (const e of effects) {
+        const li = h("li", { class: "wb-cr-item" }, h("p", { class: "wb-cr-line", text: effectLine(e) }));
+        const made = director().items[e.id];
+        if (made && made.why) li.append(h("p", { class: "wb-steps-note wb-cr-note wb-cr-director-why", text: made.why }));
+        if (editable()) li.append(h("div", { class: "wb-cr-actions" }, button("Remove", () => sendEdit(removeEffect(e.id)))));
+        list.append(li);
+      }
+      parts.push(list);
     }
     parts.push(...directorParts());
     if (editable()) parts.push(addSection(view));

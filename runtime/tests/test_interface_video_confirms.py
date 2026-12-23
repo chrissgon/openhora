@@ -39,7 +39,8 @@ def test_the_sound_search_sends_the_words_it_previewed_and_not_what_was_typed_af
 PICKS = DIALOG + r"""
 const picked = (slot, source, n) => ({ ...SLOT, slot, choice: "stock", search: "shop front", want: "image", pick: `${source}:item-${n}` });
 const view = { ...STOCK_VIEW(SLOT), slots: [picked("beat7", "shelf", 1), picked("beat8", "loft", 2)] };
-const r = makeStock({ view });
+const rows = view.slots.map((s) => ({ slot: s.slot, candidates: [{ pick: s.pick, source: s.pick.split(":")[0], licence: "cc0-1.0", title: "A shop", col: 1 }] }));
+const r = makeStock({ view, rows });
 await r.review.open(900, "review"); await settle();
 click(btn(r.el, "Find media")); await settle(); click(btn(r.el, "Send the words and search")); await settle();
 const fetched = () => r.calls.filter((c) => c[0] === "fetch").length;
@@ -48,7 +49,7 @@ out.first = { sent: fetched(), words: byClass(r.el, "wb-cr-fetch-words").map(tex
 click(btn(r.el, "Download them")); await settle();
 out.second = { sent: fetched(), words: byClass(r.el, "wb-cr-fetch-words").length, confirm: labels(r.el).includes("Download them") };
 // one pick: the singular
-const one = makeStock({ view: { ...STOCK_VIEW(SLOT), slots: [picked("beat7", "shelf", 1)] } });
+const one = makeStock({ view: { ...STOCK_VIEW(SLOT), slots: [picked("beat7", "shelf", 1)] }, rows: [rows[0]] });
 await one.review.open(900, "review"); await settle();
 click(btn(one.el, "Find media")); await settle(); click(btn(one.el, "Send the words and search")); await settle();
 click(btn(one.el, "Fetch the picks")); await settle();
