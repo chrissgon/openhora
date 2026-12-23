@@ -76,6 +76,12 @@ class Refusal(Exception):
     pass
 
 
+def lab_infra(error):
+    """The infrastructure failure of a lab error, with its reason said on stderr (the log of the child keeps it)."""
+    print(f"Error: the lab failed: {error}", file=sys.stderr)
+    return Infra("infra-lab-error")
+
+
 class Infra(Exception):
     """A part failed by the machine or the account; .cause is the line's cause."""
 
@@ -307,8 +313,8 @@ def grade(task: dict, files: str, dest: str) -> dict:
     shutil.copytree(os.path.join(task["dir"], "hidden"), target)
     try:
         done = lab.run_command(["python3", "hidden/run.py"], cwd, network="none", timeout=GRADE_TIMEOUT_S)
-    except lab.LabError:
-        raise Infra("infra-lab-error") from None
+    except lab.LabError as error:
+        raise lab_infra(error) from None
     got = {}
     if done.get("returncode") == 0 and not done.get("timed_out"):
         try:
@@ -380,9 +386,9 @@ class Part:
             with lab.session():
                 r = arms.run_turn(self.job.skills, prompt, hand, dest, model=self.model, max_cost=left,
                                   timeout=parts.TIMEOUT_S[self.name], retries=0)
-        except lab.LabError:
+        except lab.LabError as error:
             self.spend(self.cost_of(dest, None))         # what is known was spent: no ceiling, or a retry would have no money
-            raise Infra("infra-lab-error") from None
+            raise lab_infra(error) from None
         except Exception:
             self.spend(left)
             raise
@@ -760,9 +766,9 @@ class Process(d.ArmRun):
             files = self.graded()
         except d.Done as done:
             self.cause = done.cause          # no valid pick or a refused compile, or the cap at the pick: nothing was built
-        except lab.LabError:
+        except lab.LabError as error:
             self.part.spend(0.0)
-            raise Infra("infra-lab-error") from None
+            raise lab_infra(error) from None
         except Infra:
             self.part.spend(0.0)
             raise
