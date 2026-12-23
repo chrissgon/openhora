@@ -309,9 +309,16 @@ def test_per_arm_numbers_of_stage_2_wait_for_the_final_look(world, capsys):
     pack = world.pack(stage=2)
     answer(pack)
     assert world.apply(pack, stage=2) == 0
-    assert "H " not in capsys.readouterr().out
+    said = capsys.readouterr().out
+    assert "wrong controls" in said and "1 checks read" in said                # counts of the batch
+    assert "H " not in said and "T1" not in said and "completed" not in said
     assert world.apply(pack, stage=2, more=["--final"]) == 0
     assert "H " in capsys.readouterr().out
+    world.line("K", stage=2, failed=("t2",), body={"docs/help/new.md": "later\n"})
+    world.save()
+    assert world.apply(pack, stage=2) == 1
+    out = capsys.readouterr()
+    assert "1 runs still need reading" in out.err and "K" not in out.err and "T1" not in out.out + out.err
 
 
 def test_near(world, tmp_path):
@@ -340,3 +347,14 @@ def test_the_rules_and_the_report_run_on_the_written_file(world):
 
 def test_adjudicate_is_frozen():
     assert "adjudicate.py" in drive.FROZEN
+
+
+@pytest.mark.parametrize("h_failed, said", [((), True), (("t1", "t2"), False)])
+def test_stage_1_says_that_it_chose_by_cost_when_the_scores_are_close(world, h_failed, said):
+    for arm in ("P", "P+", "C", "K", "L", "H", "D", "B", "B+", "S"):
+        for task in ("T1", "T2"):
+            world.line(arm, task=task, failed=h_failed if arm == "H" else ())
+    got = decide.stage1(world.lines, runs_of={"*": 1}, practice=("T1", "T2"), stub=True)
+    text = report.render(world.lines, str(world.tasks), 1, practice=["T1", "T2"])
+    assert any("chose by cost" in x for x in got["sentences"].values()) is said
+    assert ("chose by cost" in text) is said

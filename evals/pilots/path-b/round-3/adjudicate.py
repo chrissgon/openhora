@@ -136,7 +136,8 @@ def runs_to_read(lines: list, stage: int, tasks: str) -> list:
             continue
         graded = line.get("graded_dir")
         if not graded or not os.path.isdir(graded):
-            raise Refusal(f"arm {line['arm']}, task {line['task']}, run {line['run']}: no graded folder")
+            which = f"arm {line['arm']}, task {line['task']}, run {line['run']}" if stage == 1 else "a run of stage 2"
+            raise Refusal(f"{which}: no graded folder")
         out.append((line, task, project_hash(report.project_files(graded)), ids))
     return out
 
@@ -343,6 +344,7 @@ def write_lines(path: str, results: str, lines: list) -> None:
 
 
 def apply(args) -> int:
+    quiet = args.stage == 2 and not args.final             # between looks: counts of a batch, no arm and no task
     lines = decide.read_jsonl(args.results)
     judged = [judge(folder, args.stage) for folder in args.packs.split(",") if folder]
     void_file = beside(args.results, "void.jsonl")
@@ -350,7 +352,7 @@ def apply(args) -> int:
     done = decided(args.results)
     for got in judged:
         print(f"pack {got['pack'][:8]}: {got['wrong_right']} of {got['wrong']} wrong controls called right, "
-              f"{got['right_wrong']} of {got['right']} right controls called wrong")
+              f"{got['right_wrong']} of {got['right']} right controls called wrong, {len(got['decisions'])} checks read")
         if got["pack"] in known:
             print("  this batch is void already: none of its answers is used")
         elif got["void"]:
@@ -381,7 +383,8 @@ def apply(args) -> int:
         if right:
             turned[key] = (task, right)
     if waiting:
-        print(f"Not written: {len(waiting)} runs still need reading ({', '.join(waiting[:5])})", file=sys.stderr)
+        which = "" if quiet else f" ({', '.join(waiting[:5])})"
+        print(f"Not written: {len(waiting)} runs still need reading{which}", file=sys.stderr)
         return 1
     out, by_arm = [], {}
     for line in lines:
@@ -396,10 +399,11 @@ def apply(args) -> int:
             n[2] += len(got.get("turned", ()))
             n[3] += got["outcome"] == "completed" and line["outcome"] != "completed"
     write_lines(args.write, args.results, out)
+    if quiet:
+        return 0
     total = [sum(n[i] for n in by_arm.values()) for i in range(4)]
     print("arm    runs  checks read  checks turned  runs now completed")
-    shown = list(by_arm.items()) if args.stage == 1 or args.final else []
-    for arm, n in shown + [("all", total)]:
+    for arm, n in list(by_arm.items()) + [("all", total)]:
         print(f"{arm:<6} {n[0]:>4} {n[1]:>12} {n[2]:>14} {n[3]:>19}")
     return 0
 

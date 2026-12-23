@@ -4,7 +4,8 @@
 
 `evals/pilots/path-b/round-3/adjudicate.py`: `pack` writes the cases a reader judges (with the controls of RULE.md section 5),
 `apply` accepts a `right` only with a quote that stands in the named file and writes a copy of the lines, `near` writes the
-"nearly completed" reading. `adjudicate.py` joins the files the rule freezes. `decide.py` and `report.py` are unchanged.
+"nearly completed" reading. `adjudicate.py` joins the files the rule freezes. `decide.py` and `report.py` change in one
+thing: they say when stage 1 chose by cost. In stage 2, before `--final`, `apply` prints counts per batch only.
 
 ### Why
 

@@ -302,6 +302,16 @@ def weekly(lines: list) -> str:
     return f"- Weekly use: {of(lines[0])} at the first run, {of(lines[-1])} at the last" if lines else "- Weekly use: unknown"
 
 
+def chose_by_cost(lines: list) -> list:
+    """decide.py's sentence that stage 1 chose by cost, when the scores of these lines are that close."""
+    arms = ("K", "L") + decide.RULES["others"]
+    mine = {a: [x for x in lines if x["arm"] == a] for a in arms}
+    if not all(mine.values()):
+        return []
+    said = decide.by_cost({a: decide.task_mean(mine[a], decide.score_of) for a in arms})
+    return [said, ""] if said else []
+
+
 def render(all_lines: list, tasks: str, stage: int, other: str = None, reviews: dict = None,
            practice: tuple = None) -> str:
     stub = any(x.get("stub") for x in all_lines)
@@ -319,6 +329,8 @@ def render(all_lines: list, tasks: str, stage: int, other: str = None, reviews: 
         final, other_cost = got["final"], got.get("other_cost", [])
     out = [f"# {'STUB: ' if stub else ''}Round 3 of the path B pilot: stage {stage}", ""]
     out += first_tables(lines, stage)
+    if stage == 1:
+        out += chose_by_cost(lines)
     if other_cost:
         out += ["## The 5-times rule with the other costs", ""] + [f"- {line}" for line in other_cost] + [""]
     out += ["## Where the runs fail", ""] + (kinds_table(lines, tasks) if final else [WAITS]) + [""]

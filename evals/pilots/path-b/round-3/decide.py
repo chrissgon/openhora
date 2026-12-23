@@ -148,6 +148,18 @@ def parse_runs_of(text=None) -> dict:
     return got
 
 
+def by_cost(scores: dict):
+    """The sentence that stage 1 chose by cost (RULE.md, section 6), or None: the scores of C, H, D and the winner of K and L
+    are all within `close` of each other."""
+    loop = "L" if scores["L"] - scores["K"] >= RULES["l_over_k"] else "K"
+    four = (loop,) + RULES["others"]
+    values = [scores[a] for a in four]
+    if max(values) - min(values) > RULES["close"]:
+        return None
+    return (f"Stage 1 chose by cost: the scores of {', '.join(four[:-1])} and {four[-1]} are all within "
+            f"{float(RULES['close']):.2f} ({float(min(values)):.3f} to {float(max(values)):.3f}).")
+
+
 def stage1(lines: list, runs_of=None, practice=None, stub: bool = False) -> dict:
     practice = tuple(practice or RULES["practice"])
     runs_of = dict(runs_of or RULES["runs_of"])
@@ -180,6 +192,8 @@ def stage1(lines: list, runs_of=None, practice=None, stub: bool = False) -> dict
     sentences["other"] = (f"other: {other} goes on with score {float(scores[other]):.3f}; the best of the other three is "
                           f"{second} with {float(scores[second]):.3f}, {float(abs(scores[other] - scores[second])):.3f} "
                           f"apart; chosen on the kinds of work of {on}.")
+    if by_cost(scores):
+        sentences["cost"] = by_cost(scores)
     sentences["P+"] = "P+ always goes on."
     b_runs = mine["B"]
     n = sum(1 for x in b_runs if compiled(x))
