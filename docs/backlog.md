@@ -17,7 +17,6 @@ Work on the workbench itself that is not writing a skill: tooling, checks, rules
 - S17: `ops-repo-baseline` applies the host settings itself, when the user wants it (#861, `backlog: security`)
 - LAN-PAIRING: A phone pairs with the service by a one-time code and gets its own session (#986, `backlog: security`)
 - INBOUND-TEXT-CAP: A size limit on a person's inbound text, with a sentence that says so (#1070, `backlog: security`)
-- SCHEDULER-RUNNER-COPY: The scheduler's runner copy is checked before it starts (#1271, `backlog: security`)
 
 ## Tooling
 
