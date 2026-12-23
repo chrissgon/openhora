@@ -18,7 +18,6 @@ Standard library only. Runs on Python 3.9.
 """
 from __future__ import annotations
 
-import contextlib
 import importlib.util
 import itertools
 import json
@@ -84,18 +83,6 @@ class Sent(str):
         return found
 
 
-# The words `messaging_kept.Kept.add` answers instead of an entry (they are here so that this file imports nothing of the bridge's).
-DUPLICATE, NOT_KEPT, FAILED, OFF = "duplicate", "not-kept", "failed", "off"
-
-
-class Update(dict):
-    """An update with `kept`, its entry in the store of runtime/messaging_kept.py."""
-
-    def __init__(self, value: dict, kept):
-        super().__init__(value)
-        self.kept = kept
-
-
 class MessengerError(Exception):
     """A provider verb failed. `kind` is the resolver's word (usage, not-configured, failed, timeout)."""
 
@@ -123,11 +110,6 @@ class Messenger:
         self._caps = None
         self.session = None                  # a ListenSession, once open_session started one
         self.session_options = session_options or {}
-        self.kept = None                     # the store of a listen provider's updates (keep_updates)
-
-    def keep_updates(self, kept) -> None:
-        """Keep each update of a provider that listens in `kept` before it is queued (runtime/messaging_kept.py). Before `open_session`."""
-        self.kept = kept
 
     def _call(self, verb: str, args: list, timeout: int = SEND_SECONDS) -> dict:
         try:
@@ -160,7 +142,7 @@ class Messenger:
     def open_session(self, log=None) -> None:
         """For a provider that listens: start its long-lived verb. A provider that does not listen: nothing."""
         if self.session is None and self.capabilities()["listen"]:
-            self.session = ListenSession(self.module, self.platform, self.root, self.implementation, log=log, kept=self.kept, **self.session_options)
+            self.session = ListenSession(self.module, self.platform, self.root, self.implementation, log=log, **self.session_options)
             self.session.start()
 
     def close_session(self) -> None:
@@ -346,8 +328,8 @@ class Run:
 class ListenSession:
     """One long-lived provider process that receives and sends (`listen`), kept running for as long as the bridge does.
 
-    Threads per start: a writer (the only one that touches stdin), a reader (parses stdout and, with a store (`kept`), writes
-    each update to disk before it queues it; it never takes the writer's queue and waits a second at most for the inbox's lock), a drain of stderr (keeps the last 300 characters, never logs them) and a watcher on `proc.wait()`
+    Threads per start: a writer (the only one that touches stdin), a reader (parses stdout, never blocks and never takes the
+    writer's queue), a drain of stderr (keeps the last 300 characters, never logs them) and a watcher on `proc.wait()`
     (an exit is the leader's, never the end of stdout: a grandchild may keep that open). One supervisor thread starts the
     process, waits for `ready`, and decides after an exit: 2 or 3 stops the bridge (`fatal`), anything else starts again
     after a backoff. Delivery is at least once: a send in flight when the process dies fails, and the bridge sends the card
@@ -356,8 +338,7 @@ class ListenSession:
     def __init__(self, module, platform, root, implementation, log=None, ready_seconds=READY_SECONDS, send_seconds=SEND_SECONDS,
                  fetch_seconds=FETCH_SECONDS, backoff=BACKOFF, reset_after=RESET_AFTER, stdin_wait=STDIN_WAIT, term_wait=TERM_WAIT, max_starts=MAX_STARTS,
                  window=START_WINDOW, clock=time.monotonic, queue_size=UPDATE_QUEUE, env=None, join_wait=5.0,
-                 paused_wait=PAUSED_WAIT, paused_repeat=PAUSED_REPEAT, kept=None):
-        self.kept = kept                         # where an update is written before it is queued, or None
+                 paused_wait=PAUSED_WAIT, paused_repeat=PAUSED_REPEAT):
         self.module, self.platform, self.root, self.implementation = module, platform, root, implementation
         self.log = log or (lambda text: print(text, file=sys.stderr, flush=True))
         self.ready_seconds, self.send_seconds, self.backoff, self.reset_after = ready_seconds, send_seconds, backoff, reset_after
@@ -367,9 +348,8 @@ class ListenSession:
         self.paused_wait, self.paused_repeat, self.paused_logged = paused_wait, paused_repeat, None
         self.queue_size = queue_size
         self.inbox = deque()                     # the updates, bounded by queue_size
-        self.inbox_cv = threading.Condition()    # its own lock: the reader takes it for an instant, through `reading`
+        self.inbox_cv = threading.Condition()    # its own lock: the reader takes it for an instant and never waits on it
         self.woken = False
-        self.inbox_stuck = False                 # the reader's side once found the inbox's lock never given back (`reading`)
         self.skip_noted = False                  # one log line for a burst of skipped events, until the bridge takes the count
         self.unread = 0                          # messages the provider gave up (error events of kind "skipped") and the bridge has not taken; under inbox_cv
         self.too_large_noted = False             # the same, for the events of kind "too-large"
@@ -405,23 +385,10 @@ class ListenSession:
             self.woken = False
             return self.inbox.popleft() if self.inbox else None
 
-    @contextlib.contextmanager
-    def reading(self):
-        """The inbox's lock as the reader takes it, yielding whether it got it. A signal's Stop raised while the main thread was taking it can leave it
-        held for good, and the reader must still write the updates that are left, so it goes on without it (one writer of the inbox that matters)."""
-        held = self.inbox_cv.acquire(timeout=0 if self.inbox_stuck else 1.0)
-        self.inbox_stuck = self.inbox_stuck or not held
-        try:
-            yield held
-        finally:
-            if held:
-                self.inbox_cv.release()
-
     def wake(self) -> None:
-        with self.reading() as held:
+        with self.inbox_cv:
             self.woken = True
-            if held:
-                self.inbox_cv.notify_all()
+            self.inbox_cv.notify_all()
 
     def take_unread(self) -> int:
         """The number of messages the provider gave up since the last call, and reset it. Only the count: what the provider said of them is never kept."""
@@ -498,7 +465,7 @@ class ListenSession:
         end = time.monotonic() + 2.0
         if self.thread is not None:
             self.thread.join(2.0)
-        for thread in run.threads if run is not None else []:      # what the provider wrote last is read, and kept, before the process ends
+        for thread in run.threads if run is not None else []:      # what the provider wrote last reaches the inbox (messaging_stop)
             if thread.name == "listen-read_loop":
                 thread.join(max(0.0, end - time.monotonic()))
         self.fail_waiting("the messenger provider was stopped")
@@ -735,31 +702,24 @@ class ListenSession:
             if update is None:
                 self.log("an update that is not valid was dropped")
                 return
-            room = len(self.inbox) < self.queue_size      # only this thread adds: the room stays while the update is kept
-            if room and self.kept is not None:      # on disk before it is in the inbox, and outside the inbox's lock
-                entry = self.kept.add(update, found["update"].get("update_id"))
-                if entry == DUPLICATE:
-                    self.log("a repeated update was dropped")
-                    return
-                if not isinstance(entry, str):
-                    update = Update(update, entry)
-            if room:
-                with self.reading() as held:
+            with self.inbox_cv:
+                room = len(self.inbox) < self.queue_size
+                if room:
                     self.inbox.append(update)
-                    if held:
-                        self.inbox_cv.notify_all()
+                    self.inbox_cv.notify_all()
+            if room:
                 self.full_noted = False
             elif not self.full_noted:
                 self.full_noted = True
                 self.log("the update queue is full; the newest updates are dropped")
         elif event == "error" and found.get("kind") == "skipped":
-            with self.reading():      # a skip is not the state of the run: `kind` and `reason` stay as they were, and the reason is never stored, logged or forwarded
+            with self.inbox_cv:      # a skip is not the state of the run: `kind` and `reason` stay as they were, and the reason is never stored, logged or forwarded
                 self.unread += 1
                 first, self.skip_noted = not self.skip_noted, True
             if first:      # one line for a burst (a list of 200 given up at once), like full_noted
                 self.log("the messenger provider gave up a message it could not read (skipped)")
         elif event == "error" and found.get("kind") == "too-large":
-            with self.reading():      # like a skip: not the state of the run, and the reason is never stored, logged or forwarded
+            with self.inbox_cv:      # like a skip: not the state of the run, and the reason is never stored, logged or forwarded
                 self.too_large += 1
                 first, self.too_large_noted = not self.too_large_noted, True
             if first:

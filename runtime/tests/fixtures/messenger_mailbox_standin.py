@@ -3,11 +3,10 @@
 # requires-python = ">=3.9"
 # dependencies = []
 # ///
-"""A stand-in messenger provider that listens and remembers its place, as the real ones do (runtime/tests/test_messaging_kept.py). The mailbox is the folder
+"""A stand-in messenger provider that listens and remembers its place, as the real ones do (runtime/tests/test_messaging_stop.py). The mailbox is the folder
 STANDIN_DIR/box: a file `<nnn>.json` is one update, written there whole by the test. The provider writes each one, in the order of the names, as an update event and
-then saves its place (STANDIN_DIR/place: the last name handed over), so a new start never gives it again. `again` in STANDIN_DIR/script.json is a list of
-names it gives once more at every start, place or not (a provider that was killed before it saved). It looks at the box until its input ends, and goes on
-for `linger` seconds after that. Every send is recorded in sent.jsonl (the chat and the message) and answered. No network.
+then saves its place (STANDIN_DIR/place: the last name handed over), so a new start never gives it again. It looks at the box until its input ends, and goes on
+for `linger` seconds after that (then the file `ended` is there). Every send is recorded in sent.jsonl (the chat and the message) and answered. No network.
 """
 import json
 import os
@@ -59,12 +58,11 @@ def main() -> int:
             count += 1
             write({"id": asked["id"], "ok": True, "message_id": f"m{os.getpid()}-{count}"})
         ended.set()
+        save("ended", 1)
 
     save("pid", os.getpid())
     write({"event": "ready"})
     threading.Thread(target=requests, daemon=True).start()
-    for name in script.get("again", []):
-        give(name)
     until = None
     while until is None or time.monotonic() < until:
         if ended.is_set() and until is None:

@@ -149,7 +149,6 @@ The modules of the runtime, one row each, from the first sentence of their docst
 | `runtime/messaging_guard.py` | What a phone never reads (package LIVE-2): a shell command of this platform, or a path of this machine, in a message sent to a messaging app. |
 | `runtime/messaging_handover.py` | The messaging bridge's part of a week published by hand (package PB29): each post's hand-over at its time, as separate messages, and the address a sender sends back. |
 | `runtime/messaging_inbound.py` | What a person sent to the messaging bridge, as an intent (runtime/messaging.py). |
-| `runtime/messaging_kept.py` | A stop of the messaging bridge loses no update of a listed sender and runs none twice (LISTEN-STOP). |
 | `runtime/messaging_ledger.py` | The messaging bridge's ledger: what it sent, so that a restart sends nothing twice and a tapped button or a reply is bound to the card the person saw (runtime/messaging.py). |
 | `runtime/messaging_outcome.py` | What a messaging app is told when an effect it approved has run (package LIVE-2): the outcome in plain words, not only "Approved #3." The approval of an effect from a card runs the effect inside the approving call (ops_step_effects.approve): when the call returns, the write has landed, so the bridge says what was done in the same job and the same chat. |
 | `runtime/messaging_pending.py` | The line a question gets in `/pending` on a messaging app (slice S14, limit L62): what is asked, in plain words, never the router's internals. |
