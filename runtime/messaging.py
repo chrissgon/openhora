@@ -72,6 +72,7 @@ sys.path.insert(0, HERE)
 import ops  # noqa: E402  (the same folder: the operations layer)
 import shell_kit  # noqa: E402  (the same folder: the kit the shells share)
 import messaging_bridge as bridge  # noqa: E402  (its own modules: runtime/messaging_*.py)
+import messaging_delivery  # noqa: E402
 import messaging_ledger as ledgers  # noqa: E402
 import messaging_provider as providers  # noqa: E402
 import messaging_stop  # noqa: E402
@@ -139,6 +140,7 @@ def serve(argv_projects, platform: str, notice_every: float = DEFAULT_NOTICE_EVE
         state_dir = state_dir or ledgers.prepare_state_dir()
         ledger = ledgers.Ledger(state_dir, platform, legacy_folder=found[0]["data_dir"], served=[p["id"] for p in found], log=log)
         messenger = messenger or providers.Messenger(platform)
+        messenger.deliveries = messaging_delivery.Deliveries(state_dir, platform, log)      # what the app says it did not deliver, for a provider that listens
         messenger.capabilities()
     except (Refused, ledgers.StateError) as e:
         print(f"error: {e}", file=sys.stderr)
