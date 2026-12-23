@@ -109,7 +109,7 @@ def test_a_video_that_does_not_wait_at_the_review_is_refused_first_and_nothing_i
 def test_each_gate_refuses_in_its_order_and_nothing_is_run(world, monkeypatch):
     w = with_candidates(web_world(world, monkeypatch))
     ctx = ops_core.context(world["path"])
-    ctx["store"].cursor_set(ctx["conn"], policy_widening.ACCOUNTS, json.dumps({"v": 1, "items": ""}))      # a record from before the open web's item was accepted
+    ctx["store"].cursor_set(ctx["conn"], policy_widening.ACCOUNTS, json.dumps({"v": policy_widening.ACCOUNTS_VERSION, "items": ""}))      # a record from before the open web's item was accepted
     assert "stock_not_accepted" in refused(search, world, w["task"]) and "accept-config --widen" in refused(search, world, w["task"])      # 2
     accepted(world)
     skill_md = Path(world["tree"]) / "skills" / SKILL / "SKILL.md"
@@ -540,7 +540,7 @@ def test_a_missing_web_item_never_blocks_a_licensed_find_and_a_web_search_needs_
     items = policy_widening.account_items(ctx["cfg"], st.load("ops_config")._digest_key(ctx))
     licensed = [i for i in items if i["group"].startswith("stock=shelf@")]
     assert licensed and any(i["group"] == "stock=web@none" for i in items)
-    ctx["store"].cursor_set(ctx["conn"], policy_widening.ACCOUNTS, json.dumps({"v": 1, "items": "".join(sorted(i["digest"] for i in items if i["group"] != "stock=web@none"))}))      # the record of a project accepted under V9b-3a
+    ctx["store"].cursor_set(ctx["conn"], policy_widening.ACCOUNTS, json.dumps({"v": policy_widening.ACCOUNTS_VERSION, "items": "".join(sorted(i["digest"] for i in items if i["group"] != "stock=web@none"))}))      # the record of a project accepted under V9b-3a
     assert find(world, found["task"])["found"] == 2
     assert "stock_not_accepted" in refused(search, world, found["task"])
 
@@ -640,7 +640,7 @@ def test_limit_78_the_web_search_runs_only_after_the_acceptance_and_the_confirm_
     assert "web_no_web" in refused(search, world, w["task"]) and w["run"].calls == []      # a pair that was not measured with the web: nothing is run
     w["routing"]["web"] = True
     ctx = ops_core.context(world["path"])
-    ctx["store"].cursor_set(ctx["conn"], policy_widening.ACCOUNTS, json.dumps({"v": 1, "items": ""}))
+    ctx["store"].cursor_set(ctx["conn"], policy_widening.ACCOUNTS, json.dumps({"v": policy_widening.ACCOUNTS_VERSION, "items": ""}))
     assert "stock_not_accepted" in refused(search, world, w["task"]) and w["run"].calls == []      # the item of the open web was not accepted: nothing is run
     accepted(world)
     done = search(world, w["task"])

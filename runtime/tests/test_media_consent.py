@@ -162,7 +162,7 @@ def test_a_file_that_lists_a_word_is_not_in_force_until_it_is_accepted_with_the_
 def test_the_record_must_hold_the_item_even_when_the_file_lists_the_word(world):
     set_consent(world, ["transcript"])
     ctx = ctx_of(world)
-    ctx["store"].cursor_set(ctx["conn"], policy_widening.ACCOUNTS, json.dumps({"v": 1, "items": ""}))
+    ctx["store"].cursor_set(ctx["conn"], policy_widening.ACCOUNTS, json.dumps({"v": policy_widening.ACCOUNTS_VERSION, "items": ""}))
     with pytest.raises(ops_core.OpsError):
         require(world, ["transcript"])
 
