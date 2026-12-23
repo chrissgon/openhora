@@ -26,6 +26,7 @@ import entry_kit as ek
 import interpreter_route
 import messaging_notice
 import messaging_provider
+import messaging_stop
 import messaging_turn
 import ops
 import ops_core
@@ -303,6 +304,18 @@ def test_a_queue_entry_with_no_stamp_is_held(world):
     w.b.bridge.drain()
     ek.settle(w)
     assert w.model.calls == 0 and held(w) == LINE and notices(w)
+
+
+def test_a_message_missed_while_the_platform_was_away_is_no_received_line(world, monkeypatch):
+    """DISCORD-GAP: an update marked `missed` says only that a chat wrote. It takes no held line's place, answers no notice and reaches no gate."""
+    w = world()
+    say(w, LINE)
+    told = []
+    w.b.bridge.__class__ = messaging_stop.StopBridge
+    monkeypatch.setattr(w.b.bridge, "missed", told.append, raising=False)
+    kept = dict(w.b.bridge.notice.held[ek.OWNER])
+    assert say(w, None, missed=True, received=later()) == []
+    assert told == [ek.OWNER] and w.b.bridge.notice.held[ek.OWNER] == kept and len(notices(w)) == 1 and w.model.calls == 0
 
 
 # --- two projects -------------------------------------------------------------------------------------------------------------------------------------

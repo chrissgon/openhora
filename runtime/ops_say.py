@@ -200,7 +200,7 @@ def say(project: str, text: str, channel: str | None = None, sender: str | None 
     another request of the project (it holds the route lock) is queued, not refused, when the shell that carries it drains the queue (QUEUING_CHANNELS:
     the local service): it is stored, its reply is pending (`queued` true, `reply` None), and `route_queued` answers it
     when the lock is free; it also waits when older entries still wait, so that the queue is first in, first out. A shell that drains nothing (the terminal, the conversation's own shell, the MCP mode) is
-    refused (RunBusy, code 1) before anything is stored, as it always was. A reply of the router that is a direct turn is answered
+    refused (RunBusy, code 1) before anything is stored; a run that takes the router after that look is refused too, and then the line itself may already be in the conversation. A reply of the router that is a direct turn is answered
     by code too, and the request the line recorded is cancelled by code. The reply is stored too. A model's reply is
     shown, never executed.
     `channel` is the shell that carries the line (the terminal, the local page, the MCP mode; the conversation's own
