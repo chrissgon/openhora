@@ -380,7 +380,7 @@ def conversation(project: str, conversation: str | None = ops_say.CONVERSATION, 
     queue). The answer to a `/ask` is in the conversation, stored with the id of its answer run, and is shown only to the channel that asked
     (`channel`: the terminal, the page; on a messaging app only to the sender, `sender`): every other reader, the MCP mode always, and a call
     that names no channel, gets "(answered from the sources: request <n>)" in its place (limit L50). An older answer that holds the whole note of a failed step, which can
-    quote the person's own accounts (a `/status` or `/progress` they typed) is a neutral line for the same readers (steps.quotes_failure). Reads nothing else."""
+    quote the person's own accounts (a `/status` or `/progress` they typed), or a decision whose card has a private line (`/pending <id>`), is a neutral line for the same readers (steps.quotes_failure). Reads nothing else."""
     ctx = core.context(project)
     conversation, after = ops_say.CONVERSATION if conversation is None else conversation, 0 if after is None else after
     if isinstance(after, bool) or not isinstance(after, int) or after < 0:
@@ -392,11 +392,25 @@ def conversation(project: str, conversation: str | None = ops_say.CONVERSATION, 
     queued = ops_say.queued_ids(ctx) if conversation == ops_say.CONVERSATION else set()
     asker = ops_ask.asked_by
     own = channel in ("terminal", "page", "chat")
-    private = {} if own else {**{row["id"]: "STATUS_PRIVATE_LINE" for row in rows if row["role"] == "assistant" and step_engine.quotes_failure(row["text"])}, **ops_natural.private_ids(rows)}      # the person's own shells see their line; no other reader sees a reminder's words (limit L51)
+    private = {} if own else {**{row["id"]: "STATUS_PRIVATE_LINE" for row in rows if row["role"] == "assistant" and (step_engine.quotes_failure(row["text"]) or _private_card(row["text"]))}, **ops_natural.private_ids(rows)}      # the person's own shells see their line; no other reader sees a reminder's words (limit L51)
     return {"conversation": conversation,
             "messages": [{**{key: row[key] for key in keys}, "text": phrases.text(private[row["id"]], ctx["cfg"]) if row["id"] in private else _shown_text(ctx, row, asker, channel, sender),
                           "queued": row["id"] in queued}
                          for row in rows]}
+
+
+def _private_card(text) -> bool:
+    """Whether an answer is a decision as `/pending <id>` prints it whose card has a line the MCP mode is not shown (phrases.CARD_PRIVATE), or a card that cannot be read as one."""
+    if not isinstance(text, str) or not text.startswith("{"):
+        return False
+    try:
+        item = json.loads(text)
+    except ValueError:
+        return False
+    if item.get("kind") != "effect" or not isinstance(item.get("payload"), dict):
+        return False
+    card = item["payload"].get("card")
+    return not phrases.card_valid(card) or len(phrases.card_without_private(card)) < len(card)
 
 
 def _shown_text(ctx: dict, row: dict, asked_by, channel, sender) -> str:

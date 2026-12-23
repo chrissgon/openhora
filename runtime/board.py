@@ -58,6 +58,7 @@ import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import ops_grants  # noqa: E402  (the note of a write to the person's own accounts, as a reader nobody named may read it)
 import ops_cancel  # noqa: E402  (a cancel leaves open the effect whose write is running)
 import project_config  # noqa: E402  (the same folder: the resolver is loaded, and the bounds read, from here)
 import router  # noqa: E402  (the same folder: the router's skill name)
@@ -339,7 +340,7 @@ def push(ctx: dict, dry_run: bool = False) -> dict:
     waiting = {}
     for w in store.waits_list(conn):
         waiting.setdefault(w["task_id"], []).append(w)
-    for task in tasks:
+    for task in ops_grants.noted(ctx, tasks, None):      # other people may read the board (STATUS-PRIVATE-2)
         if task["id"] in never:
             continue
         exists = bool(task.get("remote_id"))
