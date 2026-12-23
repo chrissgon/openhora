@@ -27,7 +27,7 @@ from test_messenger_email import GOOD, ID, OWN, OWNER, PASSWORD, Pipe, admit, ma
 REPO = Path(__file__).resolve().parents[3]
 PDF = b"%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF\n"
 DOCX = b"PK\x03\x04" + bytes(range(256)) * 3
-CAP = 1 << 20
+CAP = 1 << 20          # the max_bytes these tests ask with
 
 
 def bridge():
@@ -221,7 +221,7 @@ def test_the_update_and_the_capabilities_pass_the_bridges_own_checks():
         assert type(caps.get(key)) is kind, key
     for key, kind in mp.OPTIONAL_KEYS.items():
         assert key not in caps or type(caps[key]) is kind, key
-    assert caps["attachments"] is True and caps["max_attachment_bytes"] == 1048576 == provider.MAX_SIZE      # a literal, which the generated table reads
+    assert caps["attachments"] is True and caps["max_attachment_bytes"] == 26214400 and provider.MAX_SIZE == 1048576      # a literal, which the generated table reads
     assert "gone" in mp.ANSWER_KINDS and len(update["attachments"]) <= mp.ATTACHMENTS_MAX
 
 
@@ -412,13 +412,13 @@ def test_a_fetch_of_a_message_that_no_longer_passes_the_checks_is_refused(world,
     assert "office.example" not in err and "1000:" not in err and "Plan for Q3" not in err and "Q3 plan" not in err and PASSWORD not in err
 
 
-def test_a_message_over_a_mebibyte_is_never_read_for_a_fetch(world):
+def test_a_message_over_a_mebibyte_is_never_read_whole_for_a_fetch(world):
     pipe = ready(world)
     uid, update = new_update(pipe, world, mime([file_part()]))
     world["imap"].sizes[uid] = provider.MAX_SIZE + 1
     out = out_folder(world)
     answer = fetch(pipe, 21, update["attachments"][0]["ref"], out)
-    assert answer["ok"] is False and answer["kind"] == "failed" and "larger than the channel reads" in answer["reason"] and os.listdir(out) == []
+    assert answer["ok"] is True and (out / "content").read_bytes() == PDF, "read by its header, its structure and the part alone"
     assert world["imap"].commands.count(f"UID FETCH {uid} (BODY.PEEK[])") == 1, "only the mailbox thread's own read of it"
     assert pipe.end() == 0
 
