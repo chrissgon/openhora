@@ -16,8 +16,16 @@ BATTERY=evalrun
 BATTERY_UID=1001
 CA=/usr/local/share/ca-certificates/egress-gateway-ca-production.crt
 DOCKER_PID=/var/run/docker.pid
+CONTAINERD_PID=/var/run/docker/containerd/containerd.pid
 DOCKERD_LOG=/var/log/dockerd.log
+PROC=/proc
 die() { echo "Error: $*" >&2; exit 2; }
+# drop_stale <pid file> <program>: after a restart of the machine the file stays behind and its id may now be another program's.
+drop_stale() {
+  [[ -f "$1" ]] || return 0
+  local pid; pid="$(cat "$1")"
+  [[ "$pid" =~ ^[0-9]+$ && "$(cat "$PROC/$pid/comm" 2>/dev/null)" == "$2" ]] || rm -f "$1"
+}
 usage() { sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'; }
 [[ $# -gt 0 ]] || { usage >&2; exit 2; }
 MODE="$1"; shift
@@ -28,22 +36,30 @@ case "$MODE" in --help|-h) usage; exit 0 ;; setup|run) ;; *) die "unknown mode '
 if [[ "$MODE" == setup ]]; then
   [[ $# == 0 ]] || die "setup takes no argument"
   if ! docker info >/dev/null 2>&1; then
-    # A restart of the machine leaves dockerd's pid file behind: remove it when no process has that id.
-    if [[ -f "$DOCKER_PID" ]] && ! { pid="$(cat "$DOCKER_PID")"; [[ "$pid" =~ ^[0-9]+$ ]] && kill -0 "$pid" 2>/dev/null; }; then
-      rm -f "$DOCKER_PID"
-    fi
-    setsid nohup dockerd >"$DOCKERD_LOG" 2>&1 </dev/null &
+    drop_stale "$DOCKER_PID" dockerd
+    drop_stale "$CONTAINERD_PID" containerd
+    # A cleared environment: the daemon outlives this command, and the battery user can reach it, so it holds no key.
+    daemon_env=("PATH=$PATH" "HOME=${HOME:-/root}")
+    for name in HTTP_PROXY HTTPS_PROXY NO_PROXY http_proxy https_proxy no_proxy; do
+      [[ -z "${!name:-}" ]] || daemon_env+=("$name=${!name}")
+    done
+    setsid nohup env -i "${daemon_env[@]}" dockerd >"$DOCKERD_LOG" 2>&1 </dev/null &
     for _ in $(seq 60); do docker info >/dev/null 2>&1 && break; sleep 1; done
     docker info >/dev/null 2>&1 || die "dockerd did not start: see $DOCKERD_LOG"
   fi
   id "$BATTERY" >/dev/null 2>&1 || useradd -m -s /bin/bash -u "$BATTERY_UID" -G docker "$BATTERY"
+  [[ "$(id -u "$BATTERY")" == "$BATTERY_UID" ]] || die "the user $BATTERY exists with another uid than $BATTERY_UID"
+  [[ " $(id -nG "$BATTERY") " == *" docker "* ]] || die "the user $BATTERY is not in the docker group"
   HOME_DIR="$(getent passwd "$BATTERY" | cut -d: -f6)"
   command -v uv >/dev/null || die "uv is not on PATH"
   [[ -x /usr/local/bin/uv ]] || install -m 0755 "$(command -v uv)" /usr/local/bin/uv
   if [[ ! -d "$HOME_DIR/openhora" ]]; then      # cloned as root: git refuses another user's folder
-    git clone -q "$ROOT" "$HOME_DIR/openhora"
-    git -C "$HOME_DIR/openhora" remote set-url origin "$(git -C "$ROOT" remote get-url origin)"
-    bash "$HOME_DIR/openhora/scripts/install-hooks.sh" >&2
+    clone="$HOME_DIR/openhora.new"              # moved into place when it is complete: a stopped setup starts it again
+    rm -rf "${HOME_DIR:?}/openhora.new"
+    git clone -q "$ROOT" "$clone"
+    git -C "$clone" remote set-url origin "$(git -C "$ROOT" remote get-url origin)"
+    bash "$clone/scripts/install-hooks.sh" >&2
+    mv "$clone" "$HOME_DIR/openhora"
   fi
   mkdir -p "$HOME_DIR/tmp" "$HOME_DIR/state" "$HOME_DIR/bin" "$HOME_DIR/ca-base"
   python3 "$ROOT/scripts/image_lock.py" pull >&2
@@ -54,7 +70,8 @@ if [[ "$MODE" == setup ]]; then
   for base in $(grep -hoE '^FROM debian@sha256:[0-9a-f]{64}' "$ROOT"/providers/*/Dockerfile | cut -d' ' -f2 | sort -u); do
     tag="openhora-ca-base:${base:14:12}"
     printf 'FROM %s\nCOPY extra-ca.crt /usr/local/share/ca-certificates/extra-ca.crt\nCOPY pip.conf /etc/pip.conf\n' "$base" \
-      | docker build -q -t "$tag" -f - "$HOME_DIR/ca-base" >&2
+      | docker build -q -t "$tag" -f - "$HOME_DIR/ca-base" >&2 \
+      || die "$base did not build with the gateway's CA. If Docker says 401 'incorrect username or password' for Docker Hub, the environment's saved auth.docker.io credential is wrong: fix it in the environment's settings."
     contexts+=(--build-context "$base=docker-image://$tag")
   done
   { printf '#!/bin/bash\n[[ "${1:-}" == build ]] || exec %q "$@"\nshift\nexec %q build' "$(command -v docker)" "$(command -v docker)"

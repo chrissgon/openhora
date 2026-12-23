@@ -23,21 +23,27 @@ KEY_NAMES = set(LAB + INTERPRETER + ["CLAUDE_OAUTH_API_KEY"])
 
 FAKES = {
     "uname": 'echo "${FAKE_UNAME:-Linux}"',
-    "id": 'if [[ "$1" == -u ]]; then echo "${FAKE_UID:-0}"; else [[ -f "$FAKE_STATE/user" ]]; fi',
+    "id": """case "$*" in
+  -u) echo "${FAKE_UID:-0}" ;;
+  "-u evalrun") echo "${FAKE_BATTERY_UID:-1001}" ;;
+  "-nG evalrun") echo "${FAKE_GROUPS:-evalrun docker}" ;;
+  *) [[ -f "$FAKE_STATE/user" ]] ;;
+esac""",
     "getent": 'echo "evalrun:x:1001:1001::$FAKE_HOME:/bin/bash"',
     "useradd": 'echo "$@" >> "$FAKE_STATE/useradd"; touch "$FAKE_STATE/user"',
     "uv": ":",
     "install": ":",
     "chown": ":",
     "setsid": 'exec "$@"',
-    "dockerd": 'if [[ -e "$FAKE_PIDFILE" ]]; then echo present; else echo absent; fi >> "$FAKE_STATE/dockerd"; touch "$FAKE_STATE/up"',
     "git": """if [[ "$1" == clone ]]; then
-  to="${@: -1}"; mkdir -p "$to/scripts" "$to/evals"; : > "$to/scripts/install-hooks.sh"
+  [[ ! -e "$FAKE_STATE/clone-fails" ]] || { mkdir -p "${@: -1}"; exit 1; }
+  to="${@: -1}"; mkdir -p "$to/scripts" "$to/evals"; echo 'echo hooks >> "$FAKE_STATE/hooks"' > "$to/scripts/install-hooks.sh"
   : > "$to/evals/executor.py"; echo clone >> "$FAKE_STATE/clones"
+elif [[ "$*" == *set-url* && -e "$FAKE_STATE/set-url-fails" ]]; then exit 1
 elif [[ "$*" == *get-url* ]]; then echo https://git.example/repo; fi""",
     "docker": """printf '%s\\n' "$*" >> "$FAKE_STATE/docker"
 [[ "$1" != info ]] || [[ -f "$FAKE_STATE/up" ]] || exit 1
-[[ "$1" != build ]] || cat >/dev/null 2>&1 || true""",
+if [[ "$1" == build ]]; then cat >/dev/null 2>&1 || true; [[ ! -e "$FAKE_STATE/build-fails" ]] || exit 1; fi""",
 }
 
 RUNUSER = f"""#!{sys.executable}
@@ -57,10 +63,12 @@ class Box:
         self.repo, self.home, self.state, self.bin = tmp / "repo", tmp / "home", tmp / "state", tmp / "bin"
         for folder in (self.repo / "scripts", self.repo / "providers" / "one", self.repo / "providers" / "two", self.state, self.bin):
             folder.mkdir(parents=True)
-        self.ca, self.pidfile = tmp / "ca.crt", tmp / "docker.pid"
+        self.ca, self.pidfile, self.proc = tmp / "ca.crt", tmp / "docker.pid", tmp / "proc"
+        self.containerd_pidfile = tmp / "containerd.pid"
         self.ca.write_text(CERT)
         text = SCRIPT.read_text(encoding="utf-8")
-        for name, value in (("CA", self.ca), ("DOCKER_PID", self.pidfile), ("DOCKERD_LOG", tmp / "dockerd.log")):
+        for name, value in (("CA", self.ca), ("DOCKER_PID", self.pidfile), ("CONTAINERD_PID", self.containerd_pidfile),
+                            ("DOCKERD_LOG", tmp / "dockerd.log"), ("PROC", self.proc)):
             lines = [line for line in text.splitlines() if line.startswith(name + "=")]
             assert len(lines) == 1, name
             text = text.replace(lines[0], f"{name}={value}")
@@ -72,8 +80,15 @@ class Box:
         for name, body in FAKES.items():
             self._tool(name, "#!/usr/bin/env bash\n" + body + "\n")
         self._tool("runuser", RUNUSER)
-        self.env = {"PATH": f"{self.bin}{os.pathsep}{os.environ['PATH']}", "HOME": str(tmp), "FAKE_STATE": str(self.state),
-                    "FAKE_HOME": str(self.home), "FAKE_PIDFILE": str(self.pidfile)}
+        # The daemon starts from a cleared environment, so its fake holds its paths itself. It records which pid files it finds
+        # and the names it was given.
+        self._tool("dockerd", f"""#!/usr/bin/env bash
+for f in "{self.pidfile}" "{self.containerd_pidfile}"; do [[ -e "$f" ]] && printf 'present ' || printf 'absent '; done >> "{self.state}/dockerd"
+echo >> "{self.state}/dockerd"
+env | cut -d= -f1 > "{self.state}/dockerd-env"
+touch "{self.state}/up"
+""")
+        self.env = {"PATH": f"{self.bin}{os.pathsep}{os.environ['PATH']}", "HOME": str(tmp), "FAKE_STATE": str(self.state), "FAKE_HOME": str(self.home)}
 
     def _tool(self, name, text):
         path = self.bin / name
@@ -218,27 +233,78 @@ def test_the_battery_users_docker_adds_the_ca_bases_to_a_build_alone(box):
     assert "ENV" not in "".join((box.home / "ca-base" / "pip.conf").read_text())
 
 
-def test_a_pid_file_left_by_a_restart_is_removed_before_dockerd_starts(box):
-    gone = subprocess.Popen(["true"])
-    gone.wait()
-    for content in (f"{gone.pid}\n", ""):
-        box.pidfile.write_text(content)
-        (box.state / "up").unlink(missing_ok=True)
-        done = box.run("setup")
-        assert done.returncode == 0, done.stderr
-        assert box.log("dockerd")[-1] == "absent"
+def process(box, pid, program):
+    """What the script reads of a live process: its program's name under PROC."""
+    folder = box.proc / str(pid)
+    folder.mkdir(parents=True)
+    (folder / "comm").write_text(program + "\n")
 
 
-def test_a_pid_file_of_a_live_process_is_left(box):
-    box.pidfile.write_text(f"{os.getpid()}\n")
+@pytest.mark.parametrize("content", ["4001\n", "", "not a number\n"])
+def test_pid_files_of_no_process_are_removed_before_dockerd_starts(box, content):
+    box.pidfile.write_text(content)
+    box.containerd_pidfile.write_text(content)
     done = box.run("setup")
     assert done.returncode == 0, done.stderr
-    assert box.log("dockerd") == ["present"]
-    assert box.pidfile.exists()
+    assert box.log("dockerd") == ["absent absent "]
 
 
-def test_a_daemon_that_answers_is_not_started_and_its_pid_file_is_not_read(box):
+def test_an_id_a_restart_gave_to_another_program_does_not_keep_a_pid_file(box):
+    box.pidfile.write_text("41\n")
+    box.containerd_pidfile.write_text("42\n")
+    process(box, 41, "containerd")
+    process(box, 42, "sleep")
+    assert box.run("setup").returncode == 0
+    assert box.log("dockerd") == ["absent absent "]
+
+
+def test_the_pid_file_of_a_live_daemon_of_that_name_is_left(box):
+    box.pidfile.write_text("41\n")
+    box.containerd_pidfile.write_text("42\n")
+    process(box, 41, "dockerd")
+    process(box, 42, "containerd")
+    assert box.run("setup").returncode == 0
+    assert box.log("dockerd") == ["present present "]
+
+
+def test_a_daemon_that_answers_is_not_started_and_its_pid_files_are_not_read(box):
     (box.state / "up").touch()
     box.pidfile.write_text("999999999\n")
+    box.containerd_pidfile.write_text("999999999\n")
     assert box.run("setup").returncode == 0
-    assert box.log("dockerd") == [] and box.pidfile.exists()
+    assert box.log("dockerd") == [] and box.pidfile.exists() and box.containerd_pidfile.exists()
+
+
+def test_the_daemon_is_started_with_no_key_in_its_environment(box):
+    done = box.run("setup", HTTPS_PROXY="http://127.0.0.1:1", NO_PROXY="localhost", **keys())
+    assert done.returncode == 0, done.stderr
+    names = set(box.log("dockerd-env"))
+    assert {"PATH", "HOME", "HTTPS_PROXY", "NO_PROXY"} <= names
+    assert not names & (KEY_NAMES | {"FAKE_STATE"})
+
+
+@pytest.mark.parametrize("fault", ["clone-fails", "set-url-fails"])
+def test_a_setup_stopped_while_it_cloned_clones_and_installs_the_hooks_again(box, fault):
+    (box.state / fault).touch()
+    assert box.run("setup").returncode != 0
+    assert not (box.home / "openhora").exists() and box.log("hooks") == []
+    (box.state / fault).unlink()
+    done = box.run("setup")
+    assert done.returncode == 0, done.stderr
+    assert (box.home / "openhora").is_dir() and box.log("hooks") == ["hooks"]
+
+
+@pytest.mark.parametrize("env, message", [({"FAKE_BATTERY_UID": "1002"}, "another uid"),
+                                          ({"FAKE_GROUPS": "evalrun dockers"}, "not in the docker group")])
+def test_an_existing_battery_user_must_be_the_one_setup_makes(box, env, message):
+    (box.state / "user").touch()
+    done = box.run("setup", **env)
+    assert done.returncode == 2 and message in done.stderr
+    assert box.log("clones") == []
+
+
+def test_a_base_that_does_not_build_names_the_docker_hub_credential(box):
+    (box.state / "build-fails").touch()
+    done = box.run("setup")
+    assert done.returncode == 2 and "auth.docker.io" in done.stderr
+    assert not (box.home / "bin" / "docker").exists()
