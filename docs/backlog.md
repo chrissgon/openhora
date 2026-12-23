@@ -32,6 +32,8 @@ Work on the workbench itself that is not writing a skill: tooling, checks, rules
 - SKILL-SEARCH: Before writing a new skill, look for what already exists (#980, `backlog: tooling`)
 - LAYOUT-CHECK: Every project keeps the same kind of file in the same place (#981, `backlog: tooling`)
 - Lab: a run stopped at the token budget has no score; the DeepSeek baseline of core-orchestrator case 16 cannot enter (#1109, `backlog: tooling`)
+- EVAL-COMPLETE-REFUSED-RECORD: A completed test whose evidence is refused leaves a record (#1316, `backlog: tooling`)
+- SCHEDULER-COMMANDS-BAD-RECORD: The scheduler's commands say which job record they cannot read (#1317, `backlog: tooling`)
 
 ## Agent runtime
 
@@ -72,6 +74,7 @@ Work on the workbench itself that is not writing a skill: tooling, checks, rules
 - ONLINE-HEALTH: A health page for who takes care of the platform (#1310, `backlog: runtime`)
 - ONLINE-CHANNEL: Connect a messaging app from the page (#1311, `backlog: runtime`)
 - ONLINE-BUTTONS: The buttons and forms the page does not have yet (#1312, `backlog: runtime`)
+- ROUTINE-CHANGE-KEEPS-LISTS: Changing a routine in the terminal keeps the arguments that were not typed (#1315, `backlog: runtime`)
 
 ## Website
 
@@ -81,7 +84,6 @@ Work on the workbench itself that is not writing a skill: tooling, checks, rules
 
 ## Files from messaging apps
 
-- AT4: Files larger than 1 MiB by e-mail; priority high (#1025, `backlog: attachments`)
 - AT1: The live checks of the attachments (ATT-1 to ATT-4) (#892, `backlog: attachments`)
 - AT3: Follow-ups the maintainer deferred (#894, `backlog: attachments`)
 - AT5: The files of a forwarded e-mail are offered (#1026, `backlog: attachments`)
