@@ -150,7 +150,7 @@ def test_good_answers(offer):
 
 
 def test_one_code_fence_is_allowed(offer):
-    for fence in ("```json\n%s\n```", "```\n%s\n```"):
+    for fence in ("```json\n%s\n```", "```\n%s\n```", "```json\r\n%s\r\n```"):
         assert simple.parse(fence % reply(), offer, [])[0]["choice"] == "eng-implement"
 
 
@@ -171,6 +171,12 @@ def test_a_planted_question_line(offer):
     assert simple.parse(reply(choice="ask", text="Q1: x", recommended="y"), offer, [])[1] == simple.QUESTION_TEXT
     lines = simple.to_lines(answer(offer, choice="flow-brand", text="Q1: x\nQ2: y"), offer)
     assert router.read_route(lines)["kind"] == "route"
+
+
+def test_a_lone_surrogate(offer):
+    for kwargs in ({"choice": "direct", "text": "\ud800x"}, {"choice": "ask", "text": "a", "recommended": "\udfff"}):
+        assert simple.parse(reply(**kwargs), offer, []) == (None, simple.BAD_LINES)
+    assert answer(offer, why="\ud800")["why"] == "?"
 
 
 # --- route_once ------------------------------------------------------------------------------------------------------
@@ -223,7 +229,10 @@ def test_t2_task_text(offer):
     assert text.startswith(router.ROUTE_TASK_TEXT)
     assert all(e["id"] in text for e in offer)
     assert "can be planned here" in text and "(flow, ready)" not in text and "installed" not in text
-    assert "Route: none (direct)" in text and "Sources:" in text and "\n" not in text
+    assert "Route: none (direct)" in text and "Sources:" in text and "`" not in text
+    lines = text.split("\n")
+    assert "When nothing on the list does it: Route: none" in lines
+    assert any(line.endswith("starts with Next:") for line in lines)
 
 
 @pytest.mark.parametrize("text,expected", [
@@ -248,7 +257,7 @@ def test_loose_outcome(offer, text, expected):
 
 def test_frozen_hashes(offer, monkeypatch):
     first = simple.frozen_hashes()
-    assert set(first) == {"build_prompt", "t2_task_text"} and all(len(v) == 64 for v in first.values())
+    assert set(first) == {"build_prompt", "t2_task_text", "simple_py"} and all(len(v) == 64 for v in first.values())
     assert simple.frozen_hashes() == first
     monkeypatch.setattr(simple, "PROMPT_HEAD", simple.PROMPT_HEAD + " ")
     assert simple.frozen_hashes()["build_prompt"] != first["build_prompt"]
