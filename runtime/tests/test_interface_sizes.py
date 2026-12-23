@@ -14,7 +14,7 @@ import pytest
 import standin_tree as st
 from interface_kit import INTERFACE, needs_node, run_lobby_node as run_node
 
-drop, media, phrases = st.load("drop"), st.load("media"), st.load("phrases")
+drop, media, phrases, sources = st.load("drop"), st.load("media"), st.load("phrases"), st.load("sources")
 
 #: Each unit's edges, the halves of a tenth (where the two languages round differently), the limits the page says, and numbers drawn with a fixed seed.
 NUMBERS = sorted({0, 1, 2, 812, 999, 1000, 1001, 1049, 1050, 1150, 1250, 1350, 3500, 999949, 999950, 999999, 1000000, 1048576, 1050000, 1250000, 25 * 1000 ** 2,
@@ -35,7 +35,7 @@ console.log(JSON.stringify({
   said: each((n) => byteSize(n)), limits: each((n) => byteSize(n, true)),
   places: each((n) => places.sizeWords(n)), longform: each((n) => longform.sizeWords(n)), held: each((n) => held.sizeWords(n)), video: each((n) => video.sizeWords(n)),
   draft: each((n) => draftLine({ size: n })),
-  asLimit: [places.sizeWords, longform.sizeWords, held.sizeWords, video.sizeWords].map((f) => each((n) => f(n, true))),
+  asLimit: [places.sizeWords, video.sizeWords].map((f) => each((n) => f(n, true))),
   handOver: HAND_OVER, recording: video.fileProblem({ size: video.MAX_BYTES + 1 }), max: video.MAX_BYTES,
   plan: places.addPlan({ files: [{ name: "a.pdf", size: 26214401 }], cap: 26214400 })[0].refused,
 }));
@@ -52,7 +52,7 @@ def test_every_place_of_the_page_says_a_size_as_the_runtime_does(tmp_path):
     for name in ("places", "longform", "held", "video"):
         assert out[name] == said, name
     assert out["draft"] == [s if n > 0 else "" for n, s in zip(NUMBERS, said)]
-    assert out["asLimit"] == [limits] * 4
+    assert out["asLimit"] == [limits] * 2
 
 
 @needs_node
@@ -62,6 +62,12 @@ def test_the_limits_the_page_says_are_the_runtimes_own_rounded_down_and_unchange
     assert out["max"] == media.MEDIA_MAX_BYTES
     assert out["recording"] == f"A recording is at most {phrases.size(media.MEDIA_MAX_BYTES, limit=True)}."
     assert out["plan"] == f"a.pdf is larger than {phrases.size(26214400, limit=True)}."
+
+
+@needs_node
+def test_the_pages_caps_of_a_recording_and_of_a_source_file_are_the_runtimes(tmp_path):
+    out = run_node(tmp_path, 'import { RECORDING_MAX_BYTES, SOURCE_MAX_BYTES } from "@JS@/format.js"; console.log(JSON.stringify([RECORDING_MAX_BYTES, SOURCE_MAX_BYTES]));')
+    assert out == [media.MEDIA_MAX_BYTES, sources.ORIGINAL_CAP]
 
 
 def test_no_text_of_the_page_or_of_the_demo_says_a_binary_unit():

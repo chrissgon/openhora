@@ -104,7 +104,7 @@ const BROWSE = {
     { id: "d-1", name: "Pricing research", kind: "folder", bytes: null, ago: 4000 },
     { id: "d-2", name: "plans-2026.csv", kind: "file", bytes: 2140, ago: 3000 },
     { id: "d-3", name: "support-answers.docx", kind: "file", bytes: 18320, ago: 2000 },
-    { id: "d-4", name: "launch-video.mov", kind: "file", bytes: 310000000, ago: 1000, reason: "over 25 MB: a source holds files of 25 MB at most" },
+    { id: "d-4", name: "launch-video.mov", kind: "file", bytes: 310000000, ago: 1000, reason: "over 26.2 MB: a source holds files of 26.2 MB at most" },
   ] },
   onedrive: { connected: false, items: [] },
   notion: { connected: true, items: [{ id: "n-1", name: "Launch checklist", kind: "page", bytes: null, ago: 500, address: "notion.example/launch-checklist" }] },

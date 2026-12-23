@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import re
 
+import standin_tree as st
 from test_interface_blocks import BLOCKS, CSS, EXPECTED_STATES, INTERFACE, declarations, needs_node, rule, run_node, strip_comments
 
 MODULES = ["place-panel.js", "place-channel.js", "place-archive.js", "place-new-source.js", "place-source.js", "place-board.js", "place-forms.js", "place-reminders.js", "dropzone.js"]
@@ -448,7 +449,7 @@ import "@FAKE@";
 const byName = (root, name) => [...root.walk()].find((n) => n !== root && n.attrs && n.attrs["aria-label"] === name) || null;
 import { dropZone } from "@JS@/blocks/dropzone.js";
 const got = [];
-const z = dropZone({ id: "d1", label: "File", hint: "PDF, Word, Excel, PowerPoint, HTML, CSV or text · up to 25 MB", onFiles: (f) => got.push(f.length) });
+const z = dropZone({ id: "d1", label: "File", hint: "PDF, Word, Excel, PowerPoint, HTML, CSV or text · up to 26.2 MB", onFiles: (f) => got.push(f.length) });
 const box = z.querySelector(".wb-blk-pl-drop");
 const title = box.querySelector(".wb-blk-pl-drop-t");
 const ev = (files) => ({ preventDefault() {}, dataTransfer: { files } });
@@ -460,7 +461,7 @@ const dropped = [title.textContent, box.attrs.class];
 const removed = [];
 const chosen = dropZone({ id: "d2", label: "File", hint: "x", files: [{ name: "pricing-notes.docx", size: "86 KB" }], onRemove: (n) => removed.push(n) });
 chosen.querySelector("button").click();
-const err = dropZone({ id: "d3", label: "File", hint: "x", error: "This file is larger than 25 MB." });
+const err = dropZone({ id: "d3", label: "File", hint: "x", error: "This file is larger than 26.2 MB." });
 const bare = dropZone({ id: "d4", label: null, hint: "x" });
 console.log(JSON.stringify({ idle, over, dropped, got, removed,
   chosen: [chosen.querySelector(".wb-blk-pl-drop").attrs.class, chosen.querySelector(".wb-blk-pl-file").textContent, chosen.querySelector("input").attrs.tabindex,
@@ -478,7 +479,7 @@ def test_the_drop_zone_idle_over_chosen_refused(tmp_path):
     assert o["over"] == ["Drop to add", "wb-blk-pl-drop is-over"]
     assert o["dropped"] == ["Drop a file here or click to choose", "wb-blk-pl-drop"] and o["got"] == [1], "a one-file zone hands one file"
     assert o["chosen"] == ["wb-blk-pl-drop is-chosen", "pricing-notes.docx86 KB", "-1", "Remove pricing-notes.docx"] and o["removed"] == ["pricing-notes.docx"]
-    assert o["err"] == ["wb-blk-pl-drop is-refused", "This file is larger than 25 MB.", "alert", "true", True]
+    assert o["err"] == ["wb-blk-pl-drop is-refused", "This file is larger than 26.2 MB.", "alert", "true", True]
     assert o["bare"] == [1, "File"], "a zone with no label names its input File"
 
 
@@ -678,6 +679,30 @@ console.log(JSON.stringify({
   calls,
 }));
 """
+
+
+HINTS = r"""
+import "@FAKE@";
+import { sourceView } from "@JS@/blocks/place-source.js";
+import { newSourceView } from "@JS@/blocks/place-new-source.js";
+import { videosView } from "@JS@/blocks/place-forms.js";
+const hint = (v) => { const b = document.createElement("div"); b.append(...v.body.filter(Boolean)); const z = b.querySelector(".wb-blk-pl-drop"); return z ? z.textContent : "none"; };
+console.log(JSON.stringify({
+  recording: hint(videosView({ state: "ready", posts: [], videos: [] }, {})),
+  version: hint(sourceView({ state: "ready", id: "a", type: "file", canWrite: true, upload: { open: true, file: null } }, {})),
+  one: hint(newSourceView({ place: "computer", files: [{ name: "a.pdf", size: "1.0 KB", short: "a" }] }, {})),
+  many: hint(newSourceView({ place: "computer", files: [] }, {})),
+}));
+"""
+
+
+@needs_node
+def test_the_drawn_hints_say_the_runtimes_two_limits_rounded_down(tmp_path):
+    media, phrases, sources = st.load("media"), st.load("phrases"), st.load("sources")
+    out = run_node(tmp_path, HINTS)
+    assert f"up to {phrases.size(media.MEDIA_MAX_BYTES, limit=True)}" in out["recording"], out
+    for where in ("version", "one", "many"):
+        assert f"up to {phrases.size(sources.ORIGINAL_CAP, limit=True)}" in out[where], (where, out)
 
 
 @needs_node

@@ -31,6 +31,8 @@ export function dollars(value) {
 
 /** The most a recording may weigh (= `runtime/media.py` MEDIA_MAX_BYTES). */
 export const RECORDING_MAX_BYTES = 1073741824;
+/** The most a source's file may weigh (= `runtime/sources.py` ORIGINAL_CAP). */
+export const SOURCE_MAX_BYTES = 26214400;
 
 /** @type {[string, number][]} */
 const SIZES = [["GB", 1e9], ["MB", 1e6], ["KB", 1000]];

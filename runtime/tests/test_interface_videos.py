@@ -276,6 +276,12 @@ if (revokers[0]) revokers[0](); out.download.revokedAfter = revoked.length === 1
 const many = Array.from({ length: 13 }, (_, i) => R(`${String(i).padStart(2, "0")}000000aaaaaaaa`, "01", null, null));
 const big = createVideos({ api: { ...api, mediaList: async () => ({ recordings: many, used_bytes: 0, quota_bytes: 8589934592 }) }, project: "p", entry: () => null, refresh: async () => {}, host: () => host });
 big.update(DETAIL, true, 1); await settle();
+out.full = [];
+for (const used of [8589934592, 8589934591, 8555000000, 8589934593]) {
+  const one = createVideos({ api: { ...api, mediaList: async () => ({ recordings: [], used_bytes: used, quota_bytes: 8589934592 }) }, project: "p", entry: () => null, refresh: async () => {}, host: () => host });
+  one.update(DETAIL, true, 1); await settle();
+  out.full.push(textOf(byClass(one.el, "wb-vd-quota")[0]));
+}
 out.many = { items: byClass(big.el, "wb-vd-item").length, first: byClass(big.el, "wb-vd-item")[0].attrs["data-media"], more: textOf(byClass(big.el, "wb-vd-more")[0]) };
 
 // the local network: no file input, the line, no Download, Start still drawn
@@ -318,7 +324,8 @@ def test_the_section_lists_newest_first_offers_each_state_its_action_and_says_ea
                              "e2": "Waiting for you: check the captions.", "d1": "Delivered."}
     assert got["buttons"] == {"a7": [], "c6": ["Start"], "b5": ["Start"], "a4": ["Run"], "f3": ["Check the captions", "Watch the video"], "e2": ["Check the captions"], "d1": ["Download", "Check the captions"]}
     assert got["links"] == {"review": [], "deliver": []}, "with no link builder given, no link to the inbox is drawn (X-1: the old page's hash is gone)"
-    assert got["quota"] == "Recordings use 1.3 GB of 8.5 GB."
+    assert got["quota"] == "Recordings use 1.2 GB of 8.5 GB."
+    assert got["full"] == ["Recordings use 8.5 GB of 8.5 GB."] * 3 + ["Recordings use 8.6 GB of 8.5 GB: over the limit."], "at or under the quota the used size never reads larger than it"
     assert got["form"] == {"options": ["Choose a post", "docs/marketing/content/launch-day.md"], "file": 1, "upload": True, "reads": [1, 1]}
     assert got["uploadOff"] is True
     assert got["noPost"] == {"note": "Choose a post in the form above first.", "sent": 0}

@@ -140,11 +140,11 @@ export function instructionsModel({ state, answer, text: sent = null, refused = 
 
 // --- the held files ----------------------------------------------------------------------------------------------------------------------------
 
-/** A size for a person (`format.js` `byteSize`); nothing when the service gave none. @param {unknown} count @param {boolean} [limit] */
-export function sizeWords(count, limit = false) {
+/** A size for a person (`format.js` `byteSize`); nothing when the service gave none. @param {unknown} count */
+export function sizeWords(count) {
   const n = Number(count);
   if (count === null || count === undefined || !Number.isFinite(n) || n < 0) return "";
-  return byteSize(n, limit);
+  return byteSize(n);
 }
 
 /** Where a held file came from: `telegram, profile staff` (the profile only when it is not the default one). @param {AttachmentRow} row */

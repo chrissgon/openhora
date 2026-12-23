@@ -16,10 +16,10 @@ const REREAD_MS = 15000;      // the list is read again when it is older than th
 const LATEST = 5;             // how many of the latest decisions are shown
 
 /** A size for a person (`format.js` `byteSize`). */
-export function sizeWords(count, limit = false) {
+export function sizeWords(count) {
   const n = Number(count);
   if (!Number.isFinite(n) || n < 0) return "";
-  return byteSize(n, limit);
+  return byteSize(n);
 }
 
 /** Where a held file came from: `telegram, profile staff` (the profile only when there is one). */

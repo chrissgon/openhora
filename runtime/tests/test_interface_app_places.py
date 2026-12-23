@@ -77,7 +77,7 @@ CONNECTIONS = {"connections": [{"provider": "google-drive", "connected": True, "
 BROWSE = {"provider": "google-drive", "folder": None, "items": [
     {"id": "d-1", "name": "Research", "kind": "folder", "bytes": None, "date": "2026-10-09T10:00:00Z", "reason": None},
     {"id": "d-2", "name": "Price list.csv", "kind": "file", "bytes": 2140, "date": "2026-10-10T10:00:00Z", "reason": None},
-    {"id": "d-3", "name": "launch.mov", "kind": "file", "bytes": 310000000, "date": "2026-10-10T11:00:00Z", "reason": "over 25 MB"}]}
+    {"id": "d-3", "name": "launch.mov", "kind": "file", "bytes": 310000000, "date": "2026-10-10T11:00:00Z", "reason": "over 26.2 MB"}]}
 FOLDER = {"provider": "google-drive", "folder": "d-1", "items": [{"id": "d-5", "name": "Survey.csv", "kind": "file", "bytes": 300, "date": "2026-10-08T10:00:00Z", "reason": None}]}
 MISSING = {"status": 404, "word": "not_found", "message": "not_found"}
 
@@ -523,6 +523,22 @@ out.uploaded = p().textContent.includes("Version 2 kept.");
 """, NAME="Pre\u00e7os (novo).csv")
     assert out["writes"] == [["sourceImport", PID, SID, "Precos-novo.csv", base64.b64encode(b"x,y").decode()]], out["writes"]
     assert out["uploaded"], "the panel says the new version was kept"
+
+
+@needs_node
+def test_an_upload_over_the_services_cap_is_refused_with_the_cap_rounded_down(tmp_path):
+    """1,990,000 bytes are "1.9 MB" as a limit and "2.0 MB" as a size."""
+    out = mount_run(tmp_path, r"""
+const t = setup(R.objectHash(PID, "archive", "sources"));
+await settle(); t.redraw();
+all(t.panel()).find((n) => n.attrs && n.attrs["data-id"] === SID).click();
+t.go(t.nav[t.nav.length - 1][1]);
+await settle(); t.redraw();
+buttons(t.panel(), "Upload new version")[0].click();
+choose(t.panel(), [{ name: "big.pdf", size: 2000000 }]);
+out.text = t.panel().textContent;
+""", sources={**SOURCES, "caps": {**SOURCES["caps"], "original_bytes": 1990000}})
+    assert f"big.pdf is larger than {phrases.size(1990000, limit=True)}." in out["text"], out["text"]
 
 
 @needs_node

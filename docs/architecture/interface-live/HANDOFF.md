@@ -85,7 +85,6 @@ Playwright is `playwright==1.63.0` only, with its pinned headless shell, never t
 - Unfixed minors named in "Amendments as built": the twin list's avatars redrawn while moving (CL-P2), the cut lamp pool not shown in the gallery (m10, accepted). Since done: the winter yard fallback (`fallbacks.yard()`), labels anchored at `buildingBox`, a building with no facade data found by its box, and Z9's stylesheet assertion.
 - Facade bays are not lit from room lights (W2-100). The two benches beyond the approved tables are open to the maintainer's look (W2-96).
 - The night pan at level 1 is slower with no graphics card (p95 50 to 83 ms against 33 to 50); a cold light tile is not proven under 8 ms (J).
-- The page's strings for the 25 MiB cap of a source file still say "25 MB", where the runtime's rule for sizes would say 26.2 MB.
 - Backlog, older than or beside this work: the zoom buttons are not disabled at the first and last level; a building's name is not part of its target, so the mark goes when the mouse moves onto it; the paler lawn behind a building at 1/4.
 - Report to the maintainer: the unpinned downloads of this work (Playwright, in `DECISIONS.md`); Safari was not measured by a person (W2-50).
 

@@ -316,7 +316,9 @@ export function createVideos(env) {
     if (media && !found.length) items.push(h("li", { class: "wb-vd-more", text: "No recording yet." }));
     list.replaceChildren(...items);
     const have = media && Number.isFinite(Number(media.used_bytes)) && Number.isFinite(Number(media.quota_bytes));
-    quota.textContent = have ? `Recordings use ${sizeWords(media.used_bytes)} of ${sizeWords(media.quota_bytes, true)}.` : "";
+    // at or under the quota both take the limit's rounding, so that the used size never reads larger than the quota
+    const over = have && Number(media.used_bytes) > Number(media.quota_bytes);
+    quota.textContent = have ? `Recordings use ${sizeWords(media.used_bytes, !over)} of ${sizeWords(media.quota_bytes, true)}${over ? ": over the limit" : ""}.` : "";
     quota.hidden = !have;
   }
 
