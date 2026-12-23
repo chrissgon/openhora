@@ -82,7 +82,7 @@ function makeStock(options = {}) {
     videoMediaFind: async (p, t, confirm) => {
       calls.push(["find", confirm]);
       results.jf = confirm ? { confirmed: true, found: 2, sheet: "sheet-preview.png", message: "2 candidates for 1 slots; pick one per slot, then fetch the picks.",
-        slots: [{ slot: "beat7", show: "a shop front", search: "shop front", want: "image", candidates: [CAND(1), CAND(2, { licence: "cc0-1.0", author: "", page: "" })] }] }
+        slots: o.rows || [{ slot: "beat7", show: "a shop front", search: "shop front", want: "image", candidates: [CAND(1), CAND(2, { licence: "cc0-1.0", author: "", page: "" })] }] }
         : { confirmed: false, sources: ["shelf"], slots: [], message: "These words will be sent to shelf: shop front." };
       return { job: "jf" };
     },

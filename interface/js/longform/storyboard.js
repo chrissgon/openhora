@@ -93,6 +93,7 @@ export function createStoryboard(env) {
   async function run() {
     if (busy || !post || !may()) return;      // a click asks the policy again
     const asked = post;
+    const at = env.project;
     busy = true;
     clear();
     say("");
@@ -100,7 +101,7 @@ export function createStoryboard(env) {
     draw();
     try {
       const signal = controller ? controller.signal : undefined;
-      const started = await env.api.videoStoryboard(env.project, asked, { signal });
+      const started = await env.api.videoStoryboard(at, asked, { signal });
       const final = await env.api.pollJob(started.job, POLL_MS, { signal });
       if (final && final.state === "failed") {
         fail({ message: (final.error && final.error.message) || "The storyboard could not be drawn." });
@@ -108,7 +109,7 @@ export function createStoryboard(env) {
         const found = final && final.result;
         if (!found || !Array.isArray(found.beats) || typeof found.key !== "string") throw new Error("The storyboard came back in a shape the page does not know.");
         const files = ["sheet.png", ...found.beats.map((beat) => beat.file)];
-        const blobs = await Promise.all(files.map((file) => env.api.videoStoryboardFile(env.project, found.key, file, { signal })));
+        const blobs = await Promise.all(files.map((file) => env.api.videoStoryboardFile(at, found.key, file, { signal })));
         if (asked === post) show(found, blobs);
       }
     } catch (e) {

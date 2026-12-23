@@ -18,7 +18,7 @@ LONGFORM = INTERFACE / "js" / "longform"
 SHEET = INTERFACE / "css" / "longform.css"
 BASE = INTERFACE / "css" / "base.css"
 MODULES = {"lobby-videos.js", "lobby-captions.js", "lobby-captions-model.js", "lobby-video-model.js", "storyboard.js", "video-checklist.js",
-           "lobby-instructions.js", "lobby-attachments.js", "lobby-routines.js"}
+           "lobby-instructions.js", "lobby-attachments.js", "lobby-routines.js", "steps-running.js"}
 CLASS = re.compile(r"\bwb-[a-z0-9]+(?:-[a-z0-9]+)*")      # the old page's class guard's own pattern (test_interface_files.py)
 COMMENT = re.compile(r"/\*.*?\*/", re.S)
 COLOUR = re.compile(r"#[0-9a-fA-F]{3,8}\b|\brgba?\(|\bhsla?\(")
@@ -31,7 +31,7 @@ HOOKS = {name: UNSTYLED for name in (
     "wb-cr-audio", "wb-cr-candidate", "wb-cr-credit", "wb-cr-director-field", "wb-cr-director-left", "wb-cr-director-mark", "wb-cr-director-note",
     "wb-cr-director-sent", "wb-cr-director-why", "wb-cr-draft", "wb-cr-draft-label", "wb-cr-explain-by", "wb-cr-explain-finding", "wb-cr-explain-slot",
     "wb-cr-explain-text", "wb-cr-explain-words", "wb-cr-fetch-words", "wb-cr-follow", "wb-cr-look", "wb-cr-look-hint", "wb-cr-look-span", "wb-cr-look-video", "wb-cr-looks",
-    "wb-cr-media-slot", "wb-cr-media-words", "wb-cr-no-picture", "wb-cr-notice", "wb-cr-own", "wb-cr-page", "wb-cr-provided", "wb-cr-scan-clean", "wb-cr-scan-head",
+    "wb-cr-media-slot", "wb-cr-media-words", "wb-cr-no-picture", "wb-cr-notice", "wb-cr-own", "wb-cr-page", "wb-cr-missing", "wb-cr-provided", "wb-cr-running", "wb-cr-scan-clean", "wb-cr-sound-line", "wb-cr-typed", "wb-cr-scan-head",
     "wb-cr-scan-scope", "wb-cr-sheet", "wb-cr-slot-look", "wb-cr-slot-still", "wb-cr-warning", "wb-cr-web", "wb-cr-web-words",
     "wb-in-add", "wb-in-ask", "wb-in-dismiss", "wb-in-reload", "wb-in-save",
     "wb-input",

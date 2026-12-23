@@ -71,6 +71,27 @@ export function overlayEdit(beat, dropped) {
   return { op: "overlay", beat, dropped: Boolean(dropped) };
 }
 
+/** The kinds of effect of a review, each by the name a person reads (= captions.py EFFECT_KINDS; a test compares). */
+const EFFECT_NAMES = { punch: "Zoom in", flash: "Flash", dip: "Dip", mono: "Black and white", tint: "Colour tint" };
+
+export const effectLine = (e) => `${EFFECT_NAMES[e.kind] || "Effect"}${e.lost || e.word_from === null ? ": its words are gone" : ` over words ${e.word_from} to ${e.word_to}`}`;
+
+/** The same for the transitions (= captions.py TRANSITION_KINDS; a test compares): one stands at a word, or at a beat. */
+const TRANSITION_NAMES = { glitch: "Glitch", bloom: "Bloom", zoom_blur: "Zoom blur", blur_to_card: "Blur to a card", dip: "Dip", slide: "Slide", zoom: "Zoom" };
+
+export function transitionLine(t) {
+  const at = t.lost ? ": its place is gone" : t.beat !== undefined ? ` at beat ${t.beat}` : ` at word ${t.word}`;
+  return `${TRANSITION_NAMES[t.kind] || "A"} transition${at}`;
+}
+
+export function removeTransition(id) {
+  return { op: "transition", id, remove: true };
+}
+
+export function removeEffect(id) {
+  return { op: "effect", id, remove: true };
+}
+
 /** Remove one animation of the review. */
 export function removeAnimation(id) {
   return { op: "animation", id, remove: true };

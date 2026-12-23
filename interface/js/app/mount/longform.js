@@ -264,7 +264,7 @@ export function mount(first) {
     dropDiscard();
     generation += 1;
     releaseAll();
-    if (form === "videos" && next !== "videos") stopVideos();
+    if (form === "videos" && (next !== "videos" || project !== id)) stopVideos();      // another project's videos: the review open over them closes
     project = id;
     form = next;
     drawn = null;
