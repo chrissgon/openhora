@@ -48,7 +48,7 @@ with open(os.path.join(os.environ["FAKE_STATE"], "runuser"), "a", encoding="utf-
 names = argv[argv.index("-w") + 1].split(",")
 env = {{n: os.environ[n] for n in names if n in os.environ}}
 env.update(HOME=os.environ["FAKE_HOME"], PATH=os.environ["PATH"], FAKE_STATE=os.environ["FAKE_STATE"])
-os.execvpe("bash", ["bash", "-c", argv[argv.index("-c") + 1]], env)
+os.execvpe("bash", ["bash", "-c", argv[argv.index("-c") + 1]], env)  # security-scan: allow shell-string -- the fake runs the command the script under test built
 """
 
 
@@ -184,7 +184,7 @@ def test_a_key_set_goes_by_name_and_its_value_is_never_written(ready, group, nam
 def test_the_battery_user_gets_the_values_under_the_names_the_lab_reads(ready):
     check = ('test "$CLAUDE_CODE_OAUTH_TOKEN" = "$1-account" && test "$WB_RUNTIME_KEY_OPENROUTER_API_KEY" = "$1-router" '
              '&& test -z "${OPENROUTER_API_KEY:-}${CLAUDE_OAUTH_API_KEY:-}"')
-    done = ready.run("run", "--keys", "interpreter", "--", "bash", "-c", check, "check", PLANTED, **keys())
+    done = ready.run("run", "--keys", "interpreter", "--", "bash", "-c", check, "check", PLANTED, **keys())  # security-scan: allow shell-string -- a fixed check string of this test
     assert done.returncode == 0, done.stderr
 
 
