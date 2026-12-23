@@ -198,8 +198,9 @@ CORE = ("skills/", "shared/", "providers/", "contracts/", "agents/", "templates/
 NOT_RUNTIME = CORE + ("scripts/", "evals/", "adapters/")
 NOT_RUNTIME_OR_LAB = CORE + ("scripts/", "adapters/")
 # the path B pilot's own files: named one by one, because a glob would also match the fixtures under its tasks/ folder
-PILOT_FILES = tuple(f"evals/pilots/path-b/{n}.py" for n in ("compile", "round-2/compile", "drive", "arms", "decide", "report",
-                                                               "round-3/parts", "round-3/drive", "round-3/fixture_check"))
+PILOT_FILES = tuple(f"evals/pilots/path-b/{n}.py" for n in ("compile", "round-2/compile", "round-3/compile", "drive", "arms",
+                                                               "decide", "report", "round-3/parts", "round-3/drive",
+                                                               "round-3/fixture_check"))
 
 # What a runtime module may reach outside runtime/: the resolver of providers, the store (a provider the runtime
 # owns), the secret resolver (rule R13: a credential is read through it), the scripts the runtime shares with the
