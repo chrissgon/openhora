@@ -372,3 +372,13 @@ def test_vacuity_a_pick_that_chooses_the_first_row_opens_the_wrong_card_and_the_
     monkeypatch.setattr(list_pick, "choose", lambda form, rows_, day_of, more=False: ("one", 0, None))
     say(world, "a das 15h")
     assert card_problems(ops.pending(world["path"], 1), *M_5) != [], "the planted choice opened the 10h card"
+
+
+@pytest.mark.parametrize("said", ['"2"', "\u201co 2\u201d", "\u00ab2\u00bb", "'2'", "\u2018#2\u2019"])
+def test_a_number_in_quotes_after_a_list_of_events_is_answered_by_code(world, monkeypatch, said):
+    build(world, monkeypatch)
+    model = Model(monkeypatch)
+    listed(world)
+    reply = say(world, said)
+    assert says(reply, CARD_1) and model.calls == 0
+    assert "agenda#2" in ops.pending(world["path"], 1)["body"]

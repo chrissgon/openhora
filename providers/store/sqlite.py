@@ -32,6 +32,8 @@ not requested: the project's `language` setting decides then).
 Schema version 17 adds the `actor` column of pending_decisions and of approvals (POL-2): who acted when a decision was resolved or an approval
 was made (`terminal`, `page`, `mcp`, or `messaging:<platform>:<profile>:<sender id>`), NULL for a row older than the column. It names a person's
 messaging account, so it lives in the store only; the approvals trigger refuses to change it, as it refuses every other column but the status.
+Schema version 24 adds the `language` column of routines (the language tag the person set for the routine's deliverables, NULL when none: the
+project's `language` setting decides then).
 
 Concurrency: the database runs in WAL mode (readers never block the writer) with a 10-second busy
 timeout, and every write is one BEGIN IMMEDIATE transaction, so several agents and overlapping
@@ -60,7 +62,7 @@ from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-SCHEMA_VERSION = 23
+SCHEMA_VERSION = 24
 BUSY_TIMEOUT_SECONDS = 10
 PATH_ENV = "STORE_SQLITE_PATH"
 
@@ -712,6 +714,12 @@ MIGRATIONS = {
     # the release rule reads this column only (runtime/autonomy.py review_action rule 2), never the file. NULL: the rule as before.
     23: ("a skill task whose draft with questions passes", [
         "ALTER TABLE tasks ADD COLUMN draft_passes INTEGER CHECK (draft_passes IS NULL OR draft_passes = 1)",
+    ]),
+    # L2 (issue #899): a routine's language. NULL: the routine follows the project's `language` setting, as every row older than the column
+    # does. The CHECK is migration 16's. It is part of what a routine's approval covers only when set (runtime/routines.py).
+    24: ("the language a routine asks its deliverables in", [
+        "ALTER TABLE routines ADD COLUMN language TEXT CHECK (language IS NULL OR language GLOB '[a-z][a-z]' "
+        "OR language GLOB '[a-z][a-z]-[A-Z][A-Z]')",
     ]),
 }
 
@@ -3792,7 +3800,7 @@ def _source_row(conn: sqlite3.Connection, source_id: str):
 
 ROUTINE_STATES = ("draft", "active", "paused", "stopped", "cancelled")
 ROUTINE_JSON = ("params", "schedule", "providers", "approved_content")
-ROUTINE_FIELDS = ("flow", "params", "schedule", "model", "consent", "providers", "window_seconds")
+ROUTINE_FIELDS = ("flow", "params", "schedule", "model", "consent", "providers", "window_seconds", "language")
 FIRE_STATUSES = ("created", "asked", "skipped")
 ROUTINE_NAME_RE = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
 
@@ -3829,28 +3837,30 @@ def _routine_args(fields: dict) -> dict:
         if window is not None and (isinstance(window, bool) or not isinstance(window, int) or window < 60):
             raise StoreError("a routine's catch-up window is a whole number of seconds, at least 60", EXIT_USAGE)
         out["window_seconds"] = window
+    if "language" in fields:
+        out["language"] = _language_arg(fields["language"])
     if len(json.dumps(out)) > PAYLOAD_MAX:
         raise StoreError("a routine's record is over the cap", EXIT_USAGE)
     return out
 
 
 def routine_add(conn: sqlite3.Connection, *, name: str, flow: str, params: dict, schedule: dict, model=None, consent=False,
-                providers=(), window_seconds=None) -> dict:
+                providers=(), window_seconds=None, language=None) -> dict:
     """Create a routine as a draft. The name is lowercase words joined by hyphens, once. Returns the row."""
     name = text_arg(name, "name", LABEL_MAX)
     if not ROUTINE_NAME_RE.fullmatch(name):
         raise StoreError("a routine's name is lowercase words joined by hyphens", EXIT_USAGE)
     args = _routine_args({"flow": flow, "params": params, "schedule": schedule, "model": model, "consent": consent,
-                          "providers": list(providers), "window_seconds": window_seconds})
+                          "providers": list(providers), "window_seconds": window_seconds, "language": language})
     now = iso(utcnow())
     with write(conn):
         if conn.execute("SELECT 1 FROM routines WHERE name = ?", (name,)).fetchone():
             raise StoreError(f"there is a routine named {name}", EXIT_USAGE)
         new = conn.execute(
-            "INSERT INTO routines (name, flow, params, schedule, model, consent, providers, window_seconds, state, created_at, updated_at) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'draft', ?, ?)",
+            "INSERT INTO routines (name, flow, params, schedule, model, consent, providers, window_seconds, language, state, created_at, updated_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'draft', ?, ?)",
             (name, args["flow"], args["params"], args["schedule"], args["model"], args["consent"], args["providers"],
-             args["window_seconds"], now, now)).lastrowid
+             args["window_seconds"], args["language"], now, now)).lastrowid
         return _routine_row(conn, new)
 
 
@@ -3871,8 +3881,8 @@ def routines_list(conn: sqlite3.Connection) -> list:
 
 
 def routine_change(conn: sqlite3.Connection, routine_id: int, **fields) -> dict:
-    """Change the fields of a routine (flow, params, schedule, model, consent, providers, window_seconds). The approval is cleared and the
-    routine is a draft again: it fires nothing until the person approves the new content's hash. A cancelled routine is not changed."""
+    """Change the fields of a routine (flow, params, schedule, model, consent, providers, window_seconds, language). The approval is cleared and
+    the routine is a draft again: it fires nothing until the person approves the new content's hash. A cancelled routine is not changed."""
     unknown = sorted(set(fields) - set(ROUTINE_FIELDS))
     if unknown:
         raise StoreError(f"a routine has no field {', '.join(unknown)}", EXIT_USAGE)
@@ -3931,7 +3941,7 @@ def routine_fire(conn: sqlite3.Connection, *, routine_id: int, slot: str, status
                  request: dict | None = None, question: dict | None = None, state: str | None = None,
                  approved_sha256: str | None = None) -> dict:
     """Write the fire of one slot, once: the row (routine, slot) and, in the same transaction, what it created. status `created`
-    carries `request` ({"title", "text", "flow", "tasks", "waits", "model"}: the request and its plan, as request_add makes them);
+    carries `request` ({"title", "text", "flow", "tasks", "waits", "model", "language"}: the request and its plan, as request_add makes them);
     `asked` carries `question` ({"title", "body", "payload"}: a request that waits for its route with one question on it, which the
     person answers) and may move the routine to `state` (stopped); `skipped` carries neither. A slot already recorded creates nothing:
     {"fired": False, "duplicate": True}. Inside the transaction the routine must still be `active`, and, when approved_sha256 is given, still
@@ -3948,7 +3958,7 @@ def routine_fire(conn: sqlite3.Connection, *, routine_id: int, slot: str, status
         text = text_arg(request.get("text"), "text", TEXT_MAX, multiline=True)
         flow = text_arg(request.get("flow"), "flow", LABEL_MAX)
         plan = _plan_items(request.get("tasks") or [])
-        made = (title, text, flow, plan, request.get("waits"), _model_arg(request.get("model")))
+        made = (title, text, flow, plan, request.get("waits"), _model_arg(request.get("model")), _language_arg(request.get("language")))
     asking = None
     if question is not None:
         asking = (text_arg(question.get("title"), "title", TITLE_MAX), text_arg(question.get("body"), "body", TEXT_MAX, multiline=True),
@@ -3964,7 +3974,7 @@ def routine_fire(conn: sqlite3.Connection, *, routine_id: int, slot: str, status
             return {"fired": False, "duplicate": True}
         result, request_id, pending_id = None, None, None
         if made is not None:
-            result = _request_in(conn, made[0], made[1], made[2], made[3], None, made[4], made[5], now)
+            result = _request_in(conn, made[0], made[1], made[2], made[3], None, made[4], made[5], now, made[6])
             request_id = result["request"]
         if asking is not None:
             request_id = conn.execute("INSERT INTO tasks (title, text, state, created_at, updated_at) VALUES (?, ?, 'requested', ?, ?)",

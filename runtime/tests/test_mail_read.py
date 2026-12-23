@@ -279,7 +279,7 @@ def test_a_snapshot_whose_text_does_not_match_the_record_shows_nothing(world, sn
 def test_no_mail_source_is_one_plain_sentence_with_no_command(world, snaps, clock):
     configure(world)
     reply, _ = ask(world, {"number": 1}, "read 1")
-    assert pk.said(reply, "NW_ITEMS_ADD_MAIL", CFG, where="on the platform's page.") and "\n" not in reply, reply
+    assert pk.said(reply, "NW_ITEMS_ADD_MAIL", CFG) and "\n" not in reply, reply
 
 
 # --- a number never refreshes; words may ----------------------------------------------------------------------------------------------------------------------

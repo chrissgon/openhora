@@ -202,7 +202,8 @@ def test_an_answer_that_is_not_the_change_leaves_the_old_card_open_and_says_one_
     model, old, sha = live_card(world, monkeypatch, revise=answer)
     caplog.set_level(logging.DEBUG)
     got = revise(world, old, sha, INSTRUCTION)
-    assert reply_is(got, FAILED_KEY, old), "the sentence, and the old card sent once more so that a word still decides it"
+    down = answer is None or isinstance(answer, BaseException)      # a call that was made and failed
+    assert reply_is(got, "IX_DOWN" if down else FAILED_KEY, old), "the sentence, and the old card sent once more so that a word still decides it"
     assert status(world, old) == "open" and open_cards(world) == [old]
     assert ZEBRA not in got["say"] and ZEBRA not in caplog.text
     assert len(model.of("revise")) == 1
@@ -450,3 +451,15 @@ def test_nothing_of_the_instruction_the_subject_or_the_body_is_logged_or_printed
     revise(world, old, sha, INSTRUCTION + " " + ZEBRA)
     out = capsys.readouterr()
     assert ZEBRA not in caplog.text and ZEBRA not in out.out + out.err and "Renato" not in caplog.text + out.out + out.err
+
+
+def test_with_no_time_zone_a_change_of_the_card_is_refused_with_the_sentence_that_says_to_reject_it_and_no_call(world, clock, monkeypatch):
+    model, old, sha = live_card(world, monkeypatch)
+
+    def no_zone(now):
+        raise ValueError("no zone")
+
+    monkeypatch.setattr(ops_interpret, "_zone", no_zone)
+    got = revise(world, old, sha, INSTRUCTION)
+    assert reply_is(got, "RV_NOT_REVISABLE", old), got
+    assert model.of("revise") == [] and open_cards(world) == [old] and status(world, old) == "open"

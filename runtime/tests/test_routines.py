@@ -143,3 +143,30 @@ def test_a_version_1_content_with_the_instructions_key_differs_only_by_the_forma
     old["version"], old["workflow"] = 1, new["flow"]
     assert routines.differences(old, new) == ["the format of the approved content (version 1 to 2)"]
     assert routines.differences(old, sample(instructions="b" * 64)) == ["the format of the approved content (version 1 to 2)", "the project's instructions"]
+
+
+# --- the language (issue #899) -------------------------------------------------------------------------------------------------------
+
+
+def plain(**change):
+    base = dict(schedule=DAILY, window_seconds=None, flow="demo", template_sha256="t" * 64, params={"topic": "dental"},
+                skills={"demo-asks": "0.1", "demo-writes": "0.1"}, image="sha256:" + "1" * 64, model="m", consent=False,
+                warning_sha256="w" * 64, providers=[])
+    base.update(change)
+    return routines.content(**base)
+
+
+def test_a_routine_with_no_language_hashes_as_it_did_before_the_language_existed():
+    # computed with runtime/routines.py of the base commit, before the language existed
+    before = "70f28f9ccef1ee63d7b49b0ea98fcb9eaa1a9264d90593281c7e3743241961f4"
+    assert routines.sha256_of(plain()) == before and routines.sha256_of(plain(language=None)) == before
+    assert "language" not in plain() and "language" not in plain(language=None) and routines.CONTENT_VERSION == 2
+
+
+def test_a_language_is_in_the_content_only_when_set_moves_the_hash_and_is_named_in_the_stop():
+    none, pt, es = plain(), plain(language="pt-BR"), plain(language="es")
+    assert pt["language"] == "pt-BR"
+    assert len({routines.sha256_of(b) for b in (none, pt, es)}) == 3
+    for old, new in ((none, pt), (pt, es), (pt, none)):
+        assert routines.differences(old, new) == ["the language"]
+    assert routines.differences(none, plain(language="es", instructions="a" * 64)) == ["the project's instructions", "the language"], "it is named last"

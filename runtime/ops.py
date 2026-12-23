@@ -360,8 +360,8 @@ def _provider_path(cfg: dict, cls: str, platform: str | None = None) -> str:
 
 
 def _approve_effect(ctx: dict, item: dict, sha256, actor=None) -> dict:
-    """approve() for an `effect`: the approval row, then, holding the write lock, the checks and the execution by code,
-    then the effect is done and the state file gets the generated row. Refused, before anything is executed, while a code
+    """approve() for an `effect`: the checks of the document and of the payload file it records, then the approval row,
+    then, holding the write lock, the checks of what moved since the gate and the execution by code; then the effect is done and the state file gets the generated row. Refused, before anything is executed, while a code
     task of the effect's request is running (the checks read the project's tracked files and the request's change set)."""
     store, cfg, pending_id = ctx["store"], ctx["cfg"], item["id"]
     if sha256 is None:
@@ -399,20 +399,22 @@ def _approve_step_effect(ctx: dict, item: dict, sha256, stepped, actor=None) -> 
 
 
 def _execute_effect(ctx: dict, item: dict, sha256, actor=None) -> dict:
-    """The rest of _approve_effect, with the request's effect lock held: the document, the approval row, the checks and the
-    execution under the write lock."""
+    """The rest of _approve_effect, with the request's effect lock held: the document, read by the approved hash, and the tie
+    between it and the payload file the run kept (effects.check_payload_file, limit L16); then the approval row, the checks and
+    the execution under the write lock. A refusal before the approval row records nothing and calls no provider."""
     store, cfg, pending_id = ctx["store"], ctx["cfg"], item["id"]
     payload = item.get("payload") or {}
     try:
-        with open(payload["effect_file"], "rb") as f:
-            doc = json.loads(f.read().decode("ascii"))
+        doc = effects.read_document(payload["effect_file"], sha256)
         kind = effects.module_for(doc["effect"])
         if getattr(kind, "GATE", False) is not True:
             raise effects.EffectError("usage", f"the effect kind {doc['effect']!r} is not one a confirmation gate opens")
+        effects.check_payload_file(doc, payload.get("payload_file"))
     except (OSError, KeyError, ValueError) as e:
         raise core.OpsError(f"the effect document of pending decision {pending_id} cannot be read: {e}", 1) from None
     except effects.EffectError as e:
-        raise core.OpsError(f"the effect of pending decision {pending_id} cannot be approved: {e.reason}", 1) from None
+        raise core.OpsError(f"the effect of pending decision {pending_id} cannot be approved: {e.reason}; this approval recorded "
+                            "nothing and sent nothing, and the effect stays open", 1) from None
     if kind.unconfigured(cfg):
         raise core.OpsError(kind.unconfigured(cfg), 3)
     what = kind.describe(doc)
@@ -874,7 +876,7 @@ def standing(project: str, policy: str) -> dict:
 
 
 def _effect_document(path: str, policy: str) -> dict:
-    """The effect document a handler hands over, checked whole: exactly EFFECT_KEYS, the right types, the policy it
+    """The effect document a handler hands over, checked whole: exactly the keys of its kind (effects.policy_keys), the right types, the policy it
     was called for, a kind of the side-effect vocabulary whose module (effects.KINDS) may run under a policy, no
     reserved flag among args."""
     try:
@@ -887,9 +889,6 @@ def _effect_document(path: str, policy: str) -> dict:
     for key in effects.EFFECT_KEYS:
         if key not in doc:
             raise core.OpsError(f"the effect file lacks the key {key}", 2)
-    unknown = sorted(set(doc) - set(effects.EFFECT_KEYS))
-    if unknown:
-        raise core.OpsError(f"the effect file has the unknown key {unknown[0]} (known: {', '.join(effects.EFFECT_KEYS)})", 2)
     for key in ("policy", "kind", "target", "idempotency_key", "payload_sha256"):
         if not isinstance(doc[key], str) or not doc[key].strip():
             raise core.OpsError(f"{key} of the effect file is a non-empty text", 2)
@@ -913,6 +912,12 @@ def _effect_document(path: str, policy: str) -> dict:
     if reserved:
         raise core.OpsError(f"args of the effect file holds {reserved[0]}: the operation adds it, the handler never does", 2)
     module = effects.module_for(doc["kind"])
+    known = effects.policy_keys(module)
+    lacking, unknown = [key for key in known if key not in doc], sorted(set(doc) - set(known))
+    if lacking:
+        raise core.OpsError(f"the effect file lacks the key {lacking[0]}, which the kind {doc['kind']!r} needs", 2)
+    if unknown:
+        raise core.OpsError(f"the effect file has the unknown key {unknown[0]} (known: {', '.join(known)})", 2)
     try:  # the kind reads its own document: one that does not fit it is refused before anything else is checked
         module.policy_platform(doc), module.policy_effect(doc), module.policy_argv(doc)
     except effects.EffectError as e:
@@ -936,7 +941,7 @@ def execute_under_policy(project: str, policy: str, effect_file: str, replay_log
     (_standing; a class of targets in its bounds resolved from the kind's recorded fact, before the lock; then
     autonomy.covers on the whole row, the policy file's hash now, and today's count read again under the write lock),
     the kind's judgement is made on the exact content (policy_judgement; the bytes it judged are written to a private
-    folder the operation removes, and the provider is given that file, so what is sent is what was judged), and only
+    folder the operation removes, and the provider is given those files, so what is sent is what was judged), and only
     then the provider's verb runs: a dry run, then the confirmed call, with --allow for exactly the approval's file globs and the document's idempotency
     key; the action is recorded after it, with the target the kind resolved.
     Returns {"executed": false, "policy", "why"} when the approval does not cover the effect (nothing ran), else
@@ -982,10 +987,10 @@ def execute_under_policy(project: str, policy: str, effect_file: str, replay_log
             added = [a for a in argv if a in effects.RESERVED_FLAGS]
             if added:  # exact equality is the rule, as for the document's args; the kind's own arguments never carry what only the operation adds (the bounds' globs, the key, the flag)
                 raise core.OpsError(f"the arguments of the effect kind {doc['kind']!r} hold {added[0]}: the operation adds it", 1)
-            for flag, path in copies.items():  # the provider gets the bytes that were judged, not the file they came from
-                if argv.count(flag) != 1 or argv.index(flag) + 1 >= len(argv):
-                    raise core.OpsError(f"the arguments of the effect kind {doc['kind']!r} lack {flag} once with a value", 1)
-                argv[argv.index(flag) + 1] = path
+            try:  # the provider gets the bytes that were judged, not the files they came from
+                argv = effects.with_copies(argv, copies)
+            except effects.EffectError as e:
+                raise core.OpsError(f"the arguments of the effect kind {doc['kind']!r} {e.reason}", 1) from None
             if replay_log is not None:
                 return {"executed": False, "policy": policy, "checked": True, "would_execute": True, "why": ""}
             for glob in row["bounds"]["files"]:

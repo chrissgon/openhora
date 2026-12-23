@@ -293,7 +293,7 @@ def test_before_the_agents_answer_the_drawer_loads_and_an_unknown_agent_is_outsi
 
 HARNESS = r"""
 import "@FAKE@";
-import { settle } from "@FAKE@";
+import { settle, waitFor } from "@FAKE@";
 import { createReads } from "@JS@/app/reads.js";
 import { createDesktopFrame } from "@JS@/screens/frame.js";
 import { mount } from "@JS@/app/mount/drawer.js";

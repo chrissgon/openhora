@@ -418,14 +418,16 @@ def card_decision(ctx: dict, entry: dict, line: str, sender, doc: dict, admissio
     """The decision for a line sent after the card of an event, or None when no call could be made. The model is called once, as the interpreter calls it, with the card in view
     (runtime/event_card.py: the fixed text and the line `card:`), and its answer is read FOR the card (`read_answer`). The same checks decide, as for any line."""
     line_stage.publish("think")
+    called = False
     try:
         now = ops_natural._clock()
         zone = ops_interpret._zone(now)
         system, user = event_card.messages(interpreter.SERVED, now, zone, doc, line)
+        called = True
         got = turn_gate.call(admission, entry, system, user, deadline_ms=interpreter.PROTOCOL["deadline_ms"], params=interpreter.PROTOCOL["params"])
     except Exception:      # noqa: BLE001 - nothing of the fault is kept: it can hold the line
         got = {"ok": False}
-    if got.get("code") != "E_GATE" and not (by_code and not got.get("ok")):      # no usable admission is a fault of the caller, not of the provider: no call was made, so nothing is counted against the breaker; a failed call on a line code owns is not counted either: the line makes its own plain call next, which counts once, as at the base
+    if called and got.get("code") != "E_GATE" and not (by_code and not got.get("ok")):      # recorded only after a call was made; no usable admission is a fault of the caller, not of the provider: no call was made, so nothing is counted against the breaker; a failed call on a line code owns is not counted either: the line makes its own plain call next, which counts once, as at the base
         turn_gate.record(bool(got.get("ok")))
     if not got.get("ok"):
         return None
@@ -505,12 +507,18 @@ def _goes_on(by_code: bool, give_back=None, remembered: bool = False) -> dict:
 def revise(project: str, ctx: dict, pending_id, entry, line: str, doc: dict, channel, sender) -> dict:
     """See the module's text."""
     by_code = base.owned_by_code(ctx, line, sender)
-    admission = None if interpreter.precheck(line) is not None else turn_gate.admit(ctx, sender)
-    if admission is None:
-        return _goes_on(by_code)
+    if interpreter.precheck(line) is not None:
+        return _goes_on(by_code)      # a long line goes on as before: the gate is not asked
+    admission = turn_gate.admit(ctx, sender)
+    if isinstance(admission, turn_gate.Refusal):
+        if by_code or admission.state == turn_gate.NOT_READABLE:
+            return _goes_on(by_code)      # a line code owns goes on to code's own path
+        return base.say(ctx, turn_gate.SENTENCES[admission.state], pending_id)      # the sentence of the state, then the card again
     decision = card_decision(ctx, entry, line, sender, doc, admission, by_code)
     if decision is None:
-        return _goes_on(by_code, admission)
+        if by_code:
+            return _goes_on(by_code, admission)      # not counted and not remembered: the line makes its own plain call next
+        return base.say(ctx, turn_gate.SENTENCES[turn_gate.DOWN], pending_id)      # a call that was made and failed: the sentence, then the card again
     if left_to_code(decision, by_code):
         return _goes_on(by_code, admission)      # a reminder, a bare time or a write said in words that the card call did not read as a change of the card: it takes the path it would have taken, unread and unremembered
     if decision.get("kind") == "question" and decision.get("about") == "card":      # ANY-QUESTION: a question about this card is answered from the card's own lines and the card is sent again; nothing is ended, opened or remembered

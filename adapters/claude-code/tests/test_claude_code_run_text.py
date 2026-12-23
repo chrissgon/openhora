@@ -753,12 +753,12 @@ def test_a_slow_version_check_is_inside_the_deadline_and_is_e_timeout(e):
 
 
 def test_the_version_check_and_the_call_share_one_deadline(e):
-    mode(e, "hang", version_sleep=1.5)
+    mode(e, "hang", version_sleep=4)
     started = time.monotonic()
-    res = run(e, request(deadline_ms=2000))
+    res = run(e, request(deadline_ms=5000))
     elapsed = time.monotonic() - started
     assert (res.returncode, res.stderr) == (1, "run-text: E_TIMEOUT\n")
-    assert elapsed < 3.0          # a deadline of its own for each would give 1.5 + 2.0 and more
+    assert elapsed < 8.0          # a deadline of its own for each would give 4 + 5 and more
     written = (e["fake"] / "child.pid").read_text() if (e["fake"] / "child.pid").exists() else ""
     if written.strip():      # the call started and made its child before the shared deadline: that child is gone too
         assert wait_gone(int(written))

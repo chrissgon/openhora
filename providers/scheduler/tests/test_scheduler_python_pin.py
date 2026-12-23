@@ -19,6 +19,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
+from launch_kit import as_launched
 # Every pinned hash of the test suite is in scripts/tests/pinned_hashes.json, with what it hashes and why it is pinned.
 PINNED_HASHES = json.loads((Path(__file__).resolve().parents[3] / "scripts" / "tests" / "pinned_hashes.json").read_text(encoding="utf-8"))["pins"]
 
@@ -65,7 +66,7 @@ class Scheduler:
         self.unload_word = "bootout" if name == "launchd" else "disable"
 
     def run(self, *args):
-        return subprocess.run([sys.executable, str(self.script), *args], env=self.env, capture_output=True,
+        return subprocess.run([sys.executable, str(self.script), *as_launched(args, self.env)], env=self.env, capture_output=True,
                               text=True, timeout=120)
 
     def interpreter(self, content: str = "#!/bin/sh\nexit 0\n") -> Path:

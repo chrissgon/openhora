@@ -9,11 +9,14 @@ Gated by the variable of the image, as the other live files are (the parameter o
 
 with no `-n`. The build comes first, into the same folder (the `build` verb of the host).
 
-Two kinds of leg. The functional legs (F1-F13, short inputs) run in CI's docker jobs and on the Mac. The machine legs (M1, M2, M4, M5, `test_mac_*`) need
-8 cores, a long run or the real size, so they run only with `WB_ENGINE_MAC_LEGS=1` (the maintainer's machine), one after another, and write the
-committed report when `WB_ENGINE_REPORT=<a new file>` is set (a file that exists is refused):
+Two kinds of leg. The functional legs (F1-F18, short inputs) run in CI's docker jobs and on a person's machine. The long legs (M1, M2, M4, M5, M7,
+`test_long_*`) take a long run or the real size, so they run only with `WB_ENGINE_LONG_LEGS=1`, one after another, on any machine whose Docker daemon has
+4 CPUs or more, and write the committed report when `WB_ENGINE_REPORT=<a new file>` is set (a file that exists is refused):
 
-    ... WB_ENGINE_MAC_LEGS=1 WB_ENGINE_REPORT=<folder>/engine-contract-<date>-<arch>.json pytest -q <this file> -k mac_
+    ... WB_ENGINE_LONG_LEGS=1 WB_ENGINE_REPORT=<folder>/engine-contract-<date>-<arch>.json pytest -q <this file> -k long_
+
+The core counts they compare follow the daemon (`core_pairs`): 4 and 8 with 8 CPUs or more, 2 and 4 from 4 to 7. M2 never runs at 2, so from 4 to 7 it
+runs once, at 4: it proves the limits and the frames there, not that two core counts give the same bytes. The report's runs name the counts that ran.
 
 Memory in the report is what `docker stats` reports once a second (usage less the inactive file cache on cgroup v2) and the OOM kills `docker
 events` counts. A new report is schema 2 (the one engine); the two committed reports are schema 1 and are never edited.
@@ -45,7 +48,7 @@ import _edl
 import _media
 
 FFMPEG_ON = os.environ.get("WB_RENDERER_DOCKER_TESTS") == "1"
-MAC_ON = os.environ.get("WB_ENGINE_MAC_LEGS") == "1"
+LONG_ON = os.environ.get("WB_ENGINE_LONG_LEGS") == "1"
 REPORT_PATH = os.environ.get("WB_ENGINE_REPORT")
 REAL_STATE_DIR = os.environ.get("OPENHORA_STATE_DIR")
 HOSTS = {"ffmpeg": str(K.HOST)}
@@ -66,7 +69,7 @@ def legs(name: str, engines=BOTH):
     return pytest.mark.parametrize("engine", params)
 
 
-mac_only = pytest.mark.skipif(not MAC_ON, reason="a machine leg: set WB_ENGINE_MAC_LEGS=1 (8 cores, hours, the maintainer's machine)")
+long_only = pytest.mark.skipif(not LONG_ON, reason="a long leg: set WB_ENGINE_LONG_LEGS=1")
 
 
 # ---------------------------------------------------------------- docker and the host's verbs
@@ -625,10 +628,10 @@ def test_f18_a_picture_graded_by_the_verb_is_the_pass_the_image_makes_one_sha256
     assert rc == 0 and other["sha256"] != out["sha256"]
 
 
-@mac_only
+@long_only
 @legs("M7", ("ffmpeg",))
-def test_mac_m7_the_looks_are_one_sha256_at_four_and_at_eight_cores(engine, lab, eight_cpus):
-    """VQ-P10a. The F17 case at 4 and at 8 cores: one sha256 (the machine's own comparison, as M1)."""
+def test_long_m7_the_looks_are_one_sha256_at_two_core_counts(engine, lab, core_pair):
+    """VQ-P10a. The F17 case at both core counts: one sha256 (the machine's own comparison, as M1)."""
     lab.need(engine)
     transcript = K.build_transcript(CUTAWAY_SENTENCES)
     rec = lab.recording("cutaway", transcript)
@@ -636,7 +639,7 @@ def test_mac_m7_the_looks_are_one_sha256_at_four_and_at_eight_cores(engine, lab,
     looked_edl, looked_beats = with_looks(lab, beats_file, doc, "m7.json")
     (layout,) = [e for e in json.loads(Path(beats_file).read_text())["layouts"] if e["preset"] == "cutaway"]
     assets = {layout["params"]["asset"]: cutaway_picture(lab.folder)}
-    runs = [lab.render(engine, "m7-%d-%s" % (cpus, engine), rec, looked_edl, looked_beats, cpus, cpuset, assets=assets, timeout=7200) for cpus, cpuset in ((4, "0-3"), (8, "0-7"))]
+    runs = [lab.render(engine, "m7-%d-%s" % (cpus, engine), rec, looked_edl, looked_beats, cpus, cpuset, assets=assets, timeout=7200) for cpus, cpuset in core_pair]
     for run in runs:
         assert run.rc == 0, (run.out, run.err[-2000:])
     assert runs[0].out["sha256"] == runs[1].out["sha256"]
@@ -913,16 +916,27 @@ def test_f7_what_the_engine_cannot_draw_and_a_recording_that_is_not_the_list_are
     assert drawn.rc == 0 and "hf:spring-pop" in drawn.out["hf_proofs"], (drawn.rc, drawn.out, drawn.err[-800:])
 
 
-# ---------------------------------------------------------------- the machine legs (the maintainer's Mac)
+# ---------------------------------------------------------------- the long legs
 
 ROWS = {}                                       # case -> {"transcript", "edl", "runs": [row]}; the report is built from it at the end of the session
 
 
+def core_pairs(count: str):
+    """The two (cpus, cpuset) pairs the long legs compare on a Docker daemon that reports `count` CPUs; None under 4 or when the count is unknown."""
+    if not count.isdigit() or int(count) < 4:
+        return None
+    if int(count) >= 8:
+        return ((4, "0-3"), (8, "0-7"))
+    return ((2, "0-1"), (4, "0-3"))
+
+
 @pytest.fixture
-def eight_cpus(real_state):
+def core_pair(real_state):
     count = docker_info("{{.NCPU}}")
-    if not count.isdigit() or int(count) < 8:
-        pytest.skip("the docker daemon has fewer than 8 CPUs (%s): the machine legs need cores 0-7" % (count or "unknown"))
+    pairs = core_pairs(count)
+    if pairs is None:
+        pytest.skip("the docker daemon has fewer than 4 CPUs (%s): the long legs compare two core counts up to 4 or 8" % (count or "unknown"))
+    return pairs
 
 
 @pytest.fixture(scope="module", autouse=True)
@@ -974,23 +988,23 @@ def assert_one_sha(case, engine):
     assert len(shas) == 1, "STOP RULE 3, a nondeterminism on %s in the %s case: %s" % (engine, case, sorted(shas))
 
 
-@mac_only
+@long_only
 @legs("M1")
-def test_mac_m1_the_short_case_composed_is_one_sha256_at_four_and_at_eight_cores(engine, lab, eight_cpus):
+def test_long_m1_the_short_case_composed_is_one_sha256_at_two_core_counts(engine, lab, core_pair):
     lab.need(engine)
     rec, edl_file, beats, doc = lab.short()
-    for cpus, cpuset in ((4, "0-3"), (8, "0-7")):
+    for cpus, cpuset in core_pair:
         run = lab.render(engine, "m1-%s-%d" % (engine, cpus), rec, edl_file, beats, cpus, cpuset, memory=True, timeout=7200)
         record("short", C.short_transcript(), doc, engine, cpus, cpuset, run)
         assert run.rc == 0, (run.out, run.err[-2000:])
     assert_one_sha("short", engine)
 
 
-@mac_only
+@long_only
 @legs("M4")
-def test_mac_m4_the_cutaway_case_is_one_sha256_at_four_and_at_eight_cores(engine, lab, eight_cpus):
+def test_long_m4_the_cutaway_case_is_one_sha256_at_two_core_counts(engine, lab, core_pair):
     lab.need(engine)
-    runs = [cutaway_leg(lab, engine, "m4-4", 4, "0-3"), cutaway_leg(lab, engine, "m4-8", 8, "0-7")]
+    runs = [cutaway_leg(lab, engine, "m4-%d" % cpus, cpus, cpuset) for cpus, cpuset in core_pair]
     for run in runs:
         assert run.rc == 0, (run.out, run.err[-2000:])
     shas = {r.out["sha256"] for r in runs}
@@ -1016,13 +1030,13 @@ def clip_cutaway_leg(lab, label, cpus, cpuset, shape, engine="ffmpeg"):
     return lab.cached(("clip-cutaway", shape, label), make)
 
 
-@mac_only
+@long_only
 @legs("M5", ("ffmpeg",))
-def test_mac_m5_the_clip_cutaway_is_one_sha256_at_four_and_at_eight_cores_in_cover_and_in_glass(engine, lab, eight_cpus):
-    """V9b-5a: a normalised moving clip under a cover cutaway and under a glass cutaway, composed by the common image's ffmpeg, the same sha256 at 4 and 8 cores."""
+def test_long_m5_the_clip_cutaway_is_one_sha256_at_two_core_counts_in_cover_and_in_glass(engine, lab, core_pair):
+    """V9b-5a: a normalised moving clip under a cover cutaway and under a glass cutaway, composed by the common image's ffmpeg, the same sha256 at both core counts."""
     lab.need(engine)
     for shape in ("cover", "glass"):
-        runs = [clip_cutaway_leg(lab, "m5-4", 4, "0-3", shape), clip_cutaway_leg(lab, "m5-8", 8, "0-7", shape)]
+        runs = [clip_cutaway_leg(lab, "m5-%d" % cpus, cpus, cpuset, shape) for cpus, cpuset in core_pair]
         for run in runs:
             assert run.rc == 0, (shape, run.out, run.err[-2000:])
         shas = {r.out["sha256"] for r in runs}
@@ -1058,17 +1072,18 @@ def real_inputs(lab):
     return lab.cached(("real",), make)
 
 
-@mac_only
+@long_only
 @legs("M2")
-def test_mac_m2_the_real_size_case_composed_is_one_sha256_at_four_and_at_eight_cores_within_the_limits(engine, lab, eight_cpus):
+def test_long_m2_the_real_size_case_composed_is_within_the_limits_and_one_sha256_at_the_core_counts_it_runs(engine, lab, core_pair):
     lab.need(engine)
     transcript, rec, edl_file, beats, doc = real_inputs(lab)
     assert 32 <= len(doc["kept"]) <= 40 and doc["proposals"] == []
     last = None
-    for cpus, cpuset in ((4, "0-3"), (8, "0-7")):
+    pairs = core_pair if core_pair[0][0] >= 4 else core_pair[1:]      # never at 2 cpus: the real size could break a time limit there
+    for cpus, cpuset in pairs:
         run = lab.render(engine, "m2-%s-%d" % (engine, cpus), rec, edl_file, beats, cpus, cpuset, memory=True, timeout=7200)
         frames_ok = None
-        if run.rc == 0 and cpus == 8:                                                         # F2's check on the 8-core output
+        if run.rc == 0 and cpus == pairs[-1][0]:                                             # F2's check on the output of the most cores
             verdict = C.compare_frames(doc, lab.band(Path(run.out["path"])), only_unzoomed=True)
             frames_ok = verdict["bad"] == 0 and verdict["checked"] > 0 and verdict["frames"] == doc["out_frames"]
             print("M2 %s frames: %s" % (engine, verdict))

@@ -52,6 +52,8 @@ What a kind module exposes, in two groups:
     path               policy_platform(doc)              the platform the provider is resolved with, or None
                        policy_effect(doc)                {"kind", "target", "files", "items"}: what autonomy.covers
                                                          checks; its target, the resolved one, is the one recorded
+                       DOCUMENT_KEYS                     optional. The keys a document of the kind holds beside
+                                                         EFFECT_KEYS; without it a document holds EFFECT_KEYS alone
                        policy_argv(doc)                  the verb and the document's args, without the flags in
                                                          RESERVED_FLAGS: the operation adds --allow per bound glob,
                                                          --idempotency-key, then --dry-run or --confirmed
@@ -68,19 +70,23 @@ What a kind module exposes, in two groups:
                                                          provider call, on the exact content (the engagement gate, run
                                                          through run_script, the credential scan). `private` is a folder
                                                          the operation made (0700) and removes; the kind writes there
-                                                         the bytes it judged, and copies {flag: path} makes the
-                                                         operation give the provider that path in place of the value
-                                                         after the flag, so the content sent is the content judged.
+                                                         the bytes it judged, and copies {flag: value} makes the
+                                                         operation give the provider that value in place of the one
+                                                         after the flag (a list of values for a flag given that many
+                                                         times, in order), so the content sent is the content judged.
                                                          `log` is None except in a replay, which names a copy of the log
                                                          the gate reads; `data_dir` is the project's data folder; `now`
                                                          is the operation's clock, ISO-8601 with its offset
+
+The effect document of a GATE kind (the gate path) must hold `payload_file_sha256`, the sha256 of the payload file the skill
+showed at its gate: check_payload_file compares it with the file the run kept, before an approval is recorded (limit L16).
 
 A kind of one path alone has only that path's names. EFFECT_KEYS and RESERVED_FLAGS are the common shape of a
 document a handler hands over and the flags the operation adds and a handler never may.
 
 Public names: recover_payload(reply, tmp_dir, readable), EffectError, KINDS, EFFECT_KEYS, RESERVED_FLAGS,
-module_for(kind), gate_kind(word, requires), policy_kinds(), step_only_words(), write(run_dir, doc), read_document(effect_file, sha256),
-provider_call(provider, args[, run]), approval_row(approval, doc).
+module_for(kind), gate_kind(word, requires), policy_kinds(), policy_keys(module), with_copies(argv, copies), step_only_words(), write(run_dir, doc), read_document(effect_file, sha256),
+check_payload_file(doc, payload_file), provider_call(provider, args[, run]), approval_row(approval, doc).
 
 Usage (a library): python3 runtime/effects.py --help
 
@@ -88,11 +94,13 @@ Standard library only. Runs on Python 3.9.
 """
 from __future__ import annotations
 
+import errno
 import hashlib
 import importlib
 import json
 import os
 import re
+import stat
 import subprocess
 import sys
 
@@ -169,6 +177,8 @@ RESERVED_FLAGS = ("--confirmed", "--dry-run", "--allow", "--idempotency-key")
 
 EFFECT_FILE = "effect.json"
 PROVIDER_TIMEOUT = 600
+HASH_CHUNK = 1 << 16
+NOT_A_REGULAR_FILE = "the payload file is not a regular file"
 
 
 class EffectError(Exception):
@@ -216,6 +226,25 @@ def policy_kinds() -> list:
     return sorted(word for word in KINDS if getattr(module_for(word), "POLICY", False) is True)
 
 
+def policy_keys(module) -> tuple:
+    """The keys a document of a policy kind holds, and no others: EFFECT_KEYS and the kind's own DOCUMENT_KEYS."""
+    return EFFECT_KEYS + tuple(getattr(module, "DOCUMENT_KEYS", ()))
+
+
+def with_copies(argv: list, copies: dict) -> list:
+    """argv with the values a kind's judgement gave (policy_judgement) in place of those after their flags: a text for a flag
+    given once, a list for a flag given as many times as it has values, in order. EffectError("usage") when they do not fit."""
+    out = list(argv)
+    for flag, given in copies.items():
+        values = [given] if isinstance(given, str) else list(given)
+        places = [i + 1 for i, arg in enumerate(out) if arg == flag]
+        if not values or len(places) != len(values) or places[-1] >= len(out):
+            raise EffectError("usage", f"lack {flag} {len(values)} time(s) with a value")
+        for place, value in zip(places, values):
+            out[place] = value
+    return out
+
+
 def _text(doc: dict) -> bytes:
     return (json.dumps(doc, sort_keys=True, indent=1, ensure_ascii=True) + "\n").encode("ascii")
 
@@ -240,6 +269,39 @@ def read_document(effect_file: str, sha256: str) -> dict:
     if _sha(data) != sha256:
         raise EffectError("deviation", "the effect file is not the one approved: its hash changed")
     return json.loads(data.decode("ascii"))
+
+
+def check_payload_file(doc: dict, payload_file) -> None:
+    """The tie of limit L16 at the approval: the document's payload_file_sha256 is the sha256 of the bytes at payload_file,
+    the payload file the run kept. Returns None when it holds; otherwise, and whenever the two cannot be compared, raises
+    EffectError("deviation"), with no path in its reason. The file is opened once, its last part never through a link, and
+    read from that descriptor; O_NONBLOCK keeps a named pipe from holding the approval."""
+    recorded = doc.get("payload_file_sha256")
+    if not isinstance(recorded, str) or not re.fullmatch(r"[0-9a-f]{64}", recorded):
+        raise EffectError("deviation", "the effect document records no hash of the payload the skill showed")
+    if not isinstance(payload_file, str) or not payload_file:
+        raise EffectError("deviation", "the pending decision names no payload file")
+    try:
+        descriptor = os.open(payload_file, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        try:
+            if not stat.S_ISREG(os.fstat(descriptor).st_mode):
+                raise EffectError("deviation", NOT_A_REGULAR_FILE)
+            digest = hashlib.sha256()
+            while True:  # in chunks: the file is never held whole in memory
+                chunk = os.read(descriptor, HASH_CHUNK)
+                if not chunk:
+                    break
+                digest.update(chunk)
+        finally:
+            os.close(descriptor)
+    except FileNotFoundError:
+        raise EffectError("deviation", "the payload file is not where the run kept it") from None
+    except (OSError, ValueError) as e:
+        if getattr(e, "errno", None) in (errno.ELOOP, errno.EISDIR, errno.ENXIO):
+            raise EffectError("deviation", NOT_A_REGULAR_FILE) from None
+        raise EffectError("deviation", f"the payload file cannot be read ({type(e).__name__})") from None
+    if digest.hexdigest() != recorded:
+        raise EffectError("deviation", "the payload file is not the one the effect document records: their hashes differ")
 
 
 def provider_call(provider: str, args: list, run=None) -> dict:

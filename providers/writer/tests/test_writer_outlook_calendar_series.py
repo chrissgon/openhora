@@ -625,3 +625,97 @@ def test_the_type_clause_of_the_occurrence_guard_a_master_is_never_an_occurrence
     master["seriesMasterId"] = MASTER
     refused(fake, tmp_path, state, occurrence_args(master["changeKey"], event=MASTER, series=MASTER, start="2099-03-02T10:00:00Z"), "not an occurrence of that series")
     assert MASTER in fake.events and fake.cancelled == []
+
+
+# --- a change is of one event, never of a series master (WRITER-PATCH-SERIES-GUARD) --------------------------------------------------------------------------
+
+PLAIN = "AAMkPlain0001="
+
+
+def patch_args(tmp_path, change_key, event=MASTER, mode="--confirmed", key=KEY, calendar="default"):
+    return ["event-patch", "--calendar", calendar, "--event", event, "--base-etag", change_key, "--spec-file", spec_file(tmp_path, {"title": "Pilates"}, "patch.json"),
+            "--idempotency-key", key, mode]
+
+
+def ledger_of(fake, tmp_path, state, change_key, event):
+    return out(run(fake, tmp_path, state, *patch_args(tmp_path, change_key, event, "--dry-run")))["ledger"]
+
+
+def a_plain(fake):
+    return fake.add_event(PLAIN, "Dentist", FIRST, LAST)
+
+
+def methods(fake):
+    return [m for m, _ in sent(fake)]
+
+
+@pytest.mark.parametrize("calendar", ["default", fgc.NAMED])
+@pytest.mark.parametrize("more, words", [({}, "a series master, and"), ({"isAllDay": True}, "a series master, and"), ({"recurrence": None}, "a series master, and"),
+                                         ({"type": None}, "Graph did not say"), ({"type": "somethingNew"}, "Graph did not say")], ids=str)
+def test_a_change_of_a_series_master_or_of_an_unknown_type_is_refused_with_nothing_sent_but_reads(fake, tmp_path, state, more, words, calendar):
+    master, _ = a_series(fake, _calendar=calendar)
+    master.update(more)
+    before = json.dumps(fake.events, sort_keys=True)
+    proc = refused(fake, tmp_path, state, patch_args(tmp_path, master["changeKey"], calendar=calendar), "error: not eligible:")
+    assert words in proc.stderr and "nothing was changed" in proc.stderr and json.dumps(fake.events, sort_keys=True) == before
+    assert ledger_of(fake, tmp_path, state, master["changeKey"], MASTER) == "absent"
+
+
+@pytest.mark.parametrize("event, more", [(OCC[1], {}), (OCC[1], {"type": "exception"}), (PLAIN, {}), (PLAIN, {"isAllDay": True})], ids=str)
+def test_a_change_of_an_occurrence_an_exception_or_a_single_event_sends_the_same_patch_and_touches_nothing_else(fake, tmp_path, state, event, more):      # vacuity
+    a_series(fake)
+    a_plain(fake)
+    fake.events[event].update(more)
+    change_key, others = fake.events[event]["changeKey"], {k: json.dumps(v) for k, v in fake.events.items() if k != event}
+    assert out(run(fake, tmp_path, state, *patch_args(tmp_path, change_key, event)))["replayed"] is False
+    assert methods(fake) == ["GET"] * (2 if more.get("isAllDay") else 1) + ["PATCH"]
+    assert fake.graph_requests()[-1]["body"] == {"subject": "Pilates", "singleValueExtendedProperties": [{"id": fgc.KEY_PROPERTY, "value": KEY}]}
+    assert {k: json.dumps(v) for k, v in fake.events.items() if k != event} == others and fake.unexpected() == []
+
+
+def test_a_change_of_an_event_that_is_gone_or_moved_is_refused_as_changed_before_the_patch(fake, tmp_path, state):
+    a_series(fake)
+    a_plain(fake)
+    for event in ("AAMkGone0001=", MASTER, OCC[1], PLAIN):
+        fake.requests.clear()
+        refused(fake, tmp_path, state, patch_args(tmp_path, "CQOLD", event), "error: changed:")
+        assert methods(fake) == ["GET"]
+
+
+@pytest.mark.parametrize("status, code", [(500, 1), (503, 1), (429, 1), (403, 1), (401, 3), (302, 1), (410, 1)])
+def test_a_guard_read_that_fails_sends_no_patch_and_frees_the_key(fake, tmp_path, state, status, code):
+    change_key = a_plain(fake)["changeKey"]
+    fake.fail_get_next = status
+    assert run(fake, tmp_path, state, *patch_args(tmp_path, change_key, PLAIN)).returncode == code
+    assert methods(fake) == ["GET"] and ledger_of(fake, tmp_path, state, change_key, PLAIN) == "absent"
+
+
+@pytest.mark.parametrize("answer", [b"", b"not json", b"[]", b"{}", b"null"], ids=repr)
+def test_a_guard_read_that_is_not_an_event_sends_no_patch_and_frees_the_key(fake, tmp_path, state, answer):
+    change_key = a_plain(fake)["changeKey"]
+    fake.answer_get_next = answer
+    assert run(fake, tmp_path, state, *patch_args(tmp_path, change_key, PLAIN)).returncode == 1
+    assert methods(fake) == ["GET"] and ledger_of(fake, tmp_path, state, change_key, PLAIN) == "absent"
+
+
+def test_the_known_window_an_event_turned_into_a_series_after_the_read_is_still_changed_because_graph_takes_no_if_match(fake, tmp_path, state):
+    plain = a_plain(fake)      # this states a limit, not a wish: if Graph ever takes a precondition, this test changes with the writer
+    change_key = plain["changeKey"]
+    fake.after_get_once = lambda: plain.update(type="seriesMaster", changeKey=fake.next_key())
+    assert out(run(fake, tmp_path, state, *patch_args(tmp_path, change_key, PLAIN)))["done"] is True and plain["subject"] == "Pilates"
+
+
+def test_a_pending_change_that_did_not_land_is_guarded_before_it_is_sent_again(fake, tmp_path, state):
+    plain = a_plain(fake)
+    fake.redirect_next = True
+    assert run(fake, tmp_path, state, *patch_args(tmp_path, plain["changeKey"], PLAIN)).returncode == 4
+    plain["type"] = "seriesMaster"      # the changeKey is kept: only the master check can stop it
+    fake.requests.clear()
+    refused(fake, tmp_path, state, patch_args(tmp_path, plain["changeKey"], PLAIN), "not eligible:")
+    assert methods(fake) == ["GET", "GET"]
+
+
+def test_the_dry_run_of_a_change_shows_the_guard_and_opens_no_connection(fake, tmp_path, state):
+    master, _ = a_series(fake)
+    would = out(run(fake, tmp_path, state, *patch_args(tmp_path, master["changeKey"], mode="--dry-run")))["would"]
+    assert fake.requests == [] and would["verb"] == "event-patch" and would["guard"] == {"series_master": False}

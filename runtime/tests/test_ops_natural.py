@@ -264,7 +264,7 @@ def test_a_gated_act_named_in_words_is_never_run_and_the_reply_names_the_place_a
     assert ops.config(world["path"])["sha256"] == before
     with_senders(world)
     phoned = phone(world, "owner", "muda o modelo do agente")["reply"]
-    pk.assert_said(phoned, "PHONE_SETTINGS", None, where="on the platform's page.")
+    pk.assert_said(phoned, "PHONE_SETTINGS", None)
     assert "python3" not in phoned and "--agent" not in phoned      # a phone has no terminal (LIVE-2)
 
 

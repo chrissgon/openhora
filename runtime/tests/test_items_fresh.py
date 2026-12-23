@@ -33,7 +33,6 @@ OLD, NEW = "Bia Costa · Appointment confirmed · today 06:00", "Cora Dias · Ne
 OUTLOOK_MAIL = "Dan Reis · Weekly report · today 06:00"
 PT = {"language": "pt-BR"}
 EN = {"language": "en"}
-WHERE_EN = "on the platform's page"
 
 
 def assert_alone(reply, key, cfg, **fields):
@@ -43,8 +42,8 @@ def assert_alone(reply, key, cfg, **fields):
 
 
 def assert_not_added(reply):
-    """The reply is the one sentence that says no mailbox has been added, and where it is added: on the platform's page (the reply ends it with a full stop)."""
-    assert_alone(reply, "NW_ITEMS_ADD_MAIL", EN, where=WHERE_EN + ".")
+    """The reply is the one sentence that says no mailbox has been added, and where it is added: in the project's settings."""
+    assert_alone(reply, "NW_ITEMS_ADD_MAIL", EN)
 
 
 def is_note(line, cfg=EN, time="07:12"):
@@ -121,19 +120,19 @@ def test_no_mail_source_on_a_phone_is_one_plain_sentence_with_no_command(world, 
 def test_the_live_line_without_a_source_names_the_outlook_mailbox_in_portuguese(world, snaps, clock):
     project(world, "pt-BR")
     reply = ask(world, OUTLOOK_LINE)
-    assert_alone(reply, "NW_ITEMS_ADD_MAIL_ACCOUNT", PT, service="Outlook", where="na página da plataforma.")      # validate: allow english-only -- the Portuguese words under test
+    assert_alone(reply, "NW_ITEMS_ADD_MAIL_ACCOUNT", PT, service="Outlook")
     assert phone_problems(reply) == []
 
 
 def test_no_calendar_source_on_a_phone_says_the_calendar(world, snaps, clock):
     project(world)
-    assert_alone(ask(world, "list my events"), "NW_ITEMS_ADD_CAL", EN, where=WHERE_EN + ".")
+    assert_alone(ask(world, "list my events"), "NW_ITEMS_ADD_CAL", EN)
     assert pk.said(ask(world, "list my events on my outlook calendar"), "NW_ITEMS_ADD_CAL_ACCOUNT", EN, service="Outlook")
 
 
-def test_the_page_link_is_the_place_when_the_project_has_one(world, snaps, clock):
+def test_the_sentence_is_the_same_when_the_project_has_a_page_link(world, snaps, clock):
     project(world, page_url="https://platform.example/p")
-    assert_alone(ask(world, "list my emails"), "NW_ITEMS_ADD_MAIL", EN, where="on the platform's page: https://platform.example/p")
+    assert_alone(ask(world, "list my emails"), "NW_ITEMS_ADD_MAIL", EN)
 
 
 def test_a_calendar_source_alone_does_not_answer_a_request_for_mail(world, snaps, clock):
@@ -185,14 +184,14 @@ def test_only_the_configured_accounts_get_an_example(world, snaps, clock):
 def test_a_line_that_names_outlook_with_only_a_gmail_source_says_the_outlook_mailbox_is_not_added(world, snaps, clock):
     with_inbox(world, snaps)
     reply = ask(world, OUTLOOK_LINE)
-    assert_alone(reply, "NW_ITEMS_ADD_MAIL_ACCOUNT", EN, service="Outlook", where=WHERE_EN + ".")
+    assert_alone(reply, "NW_ITEMS_ADD_MAIL_ACCOUNT", EN, service="Outlook")
     assert OLD not in reply and mail_reads(snaps) == [], "the other account's source is neither listed nor read"
     assert OLD in ask(world, "list my emails on my gmail"), "the control: the Gmail account lists its own source"
 
 
 def test_the_phone_oracle_fails_on_a_reply_that_holds_a_command():
     assert phone_problems("Add it with: python3 /x/runtime/cli.py source-mail --project /p --source a --origin b") != []
-    assert phone_problems(phrases.text("NW_ITEMS_ADD_MAIL", EN, where=phrases.text("PHONE_WHERE", EN))) == []
+    assert phone_problems(phrases.text("NW_ITEMS_ADD_MAIL", EN)) == []
 
 
 # --- fresh lists ---------------------------------------------------------------------------------------------------------------------------------

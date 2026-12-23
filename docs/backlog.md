@@ -16,8 +16,6 @@ Work on the workbench itself that is not writing a skill: tooling, checks, rules
 - S14: `eng-security-review` beyond dependency alerts (#860, `backlog: security`)
 - S17: `ops-repo-baseline` applies the host settings itself, when the user wants it (#861, `backlog: security`)
 - LAN-PAIRING: A phone pairs with the service by a one-time code and gets its own session (#986, `backlog: security`)
-- WRITER-PATCH-SERIES-GUARD: The calendar writers refuse a change sent to a series master (#1068, `backlog: security`)
-- APPROVE-DOC-PAYLOAD-TIE: The approval checks the effect document's payload hash against the payload file (#1069, `backlog: security`)
 - INBOUND-TEXT-CAP: A size limit on a person's inbound text, with a sentence that says so (#1070, `backlog: security`)
 
 ## Tooling
@@ -27,13 +25,12 @@ Work on the workbench itself that is not writing a skill: tooling, checks, rules
 - T22: Move the dated fixtures forward before 2027-10-02 (#864, `backlog: tooling`)
 - T48: The runtime workarounds marked `T23:` (formerly workarounds 4 to 8 of T23) (#866, `backlog: tooling`)
 - T31: The installers carry what a skill needs of `providers/` and print the workbench root (#870, `backlog: tooling`)
-- T41: A step kind reaches the script provider through a `ctx.services` seam (#873, `backlog: tooling`)
 - T42: Channel restrictions that stay fixed after POL-1 (phase 2) (#874, `backlog: tooling`)
 - T43: What policies per person leave out (POL-2) (#875, `backlog: tooling`)
 - T46: Versioned, immutable measured pairs: adding a model or updating the image never changes a pair already meas... (#877, `backlog: tooling`)
-- T50: Anchor the approved digest in the job's launch arguments (#1009, `backlog: tooling`)
 - SKILL-SEARCH: Before writing a new skill, look for what already exists (#980, `backlog: tooling`)
 - LAYOUT-CHECK: Every project keeps the same kind of file in the same place (#981, `backlog: tooling`)
+- Lab: a run stopped at the token budget has no score; the DeepSeek baseline of core-orchestrator case 16 cannot enter (#1109, `backlog: tooling`)
 
 ## Agent runtime
 
@@ -44,7 +41,6 @@ Work on the workbench itself that is not writing a skill: tooling, checks, rules
 - R16: Every skill reachable from the interface (#882, `backlog: runtime`)
 - R17: A task's footprint names its own files, so tasks of one area run together (#883, `backlog: runtime`)
 - R23: The interface as a virtual office: Habblaud as inspiration, and possibly as the agents' interface (#884, `backlog: runtime`)
-- INSTRUCTIONS: The field evidence of a use with standing instructions (#885, `backlog: runtime`)
 - UI-E2E: End-to-end tests of the interface against a mocked backend (#975, `backlog: runtime`)
 - A11Y-BROWSER: A browser accessibility check of the decision blocks of the interface (#1039, `backlog: runtime`)
 - SETUP-GUIDE: A guided setup of a project from zero, in the interface, over a command-line tool (#976, `backlog: runtime`)
@@ -61,8 +57,20 @@ Work on the workbench itself that is not writing a skill: tooling, checks, rules
 - AC10: The office: a spike of the Habblaud fork, then its wiring (#999, `backlog: runtime`)
 - AC11: Questions between agents by level, with delegations (#1000, `backlog: runtime`)
 - AC12: Peer review and the autonomous work mode (#1001, `backlog: runtime`)
-- R24: A flow's skill task carries a cost limit and a time limit (#1046, `backlog: runtime`)
 - CODE-RULES-AUDIT: List the code forms that still read a person's free wording, and keep or move each one (#1071, `backlog: runtime`)
+- INTERPRETER-NON-LLM: Measure a decision model and small local models as readers of a person's free line (#1280, `backlog: runtime`)
+- TC1: A request in the team channel starts work without always waiting for a plan approval (#1032, `backlog: runtime`)
+- UI-LIVE: The page shows the project's real data, one screen at a time (#1298, `backlog: runtime`)
+- ONLINE-SIGNIN: A person signs in to the platform (#1303, `backlog: runtime`)
+- ONLINE-SETTINGS: The page shows and accepts a change of the settings (#1304, `backlog: runtime`)
+- ONLINE-PEOPLE: People and permissions on the page (#1305, `backlog: runtime`)
+- ONLINE-ACCOUNTS: Connect, check and disconnect an account on the page (#1306, `backlog: runtime`)
+- ONLINE-PLACES: Choose folders, calendars, task lists and mail folders on the page (#1307, `backlog: runtime`)
+- ONLINE-AGENTS: An agent's limits, mode and approvals in advance on the page (#1308, `backlog: runtime`)
+- ONLINE-OUTCOME: The person says if a post went out, and accepts a picture source (#1309, `backlog: runtime`)
+- ONLINE-HEALTH: A health page for who takes care of the platform (#1310, `backlog: runtime`)
+- ONLINE-CHANNEL: Connect a messaging app from the page (#1311, `backlog: runtime`)
+- ONLINE-BUTTONS: The buttons and forms the page does not have yet (#1312, `backlog: runtime`)
 
 ## Website
 
@@ -85,8 +93,6 @@ Work on the workbench itself that is not writing a skill: tooling, checks, rules
 
 ## Project language
 
-- L1: The language in field evidence (#898, `backlog: language`)
-- L2: A routine's language (#899, `backlog: language`)
 - L3: Translated headings per skill (#900, `backlog: language`)
 - L4: The language on a request's line (#901, `backlog: language`)
 
@@ -182,9 +188,8 @@ Work on the workbench itself that is not writing a skill: tooling, checks, rules
 - PHONE-NET: A phone's net finds shell lines by their shape (#966, `backlog: account writes`)
 - LIVE1-REGRESSIONS: Regressions the review of #488 listed (#967, `backlog: account writes`)
 - IX-1B: Interpreter Round 1b (#968, `backlog: account writes`)
-- GOLDEN-APPEND-ONLY-CHECK: A code check that the merged rows of the entry golden files are append-only (#969, `backlog: account writes`)
 - P5B-SERIES: A series of the calendar is not cancelled as a series (#970, `backlog: account writes`)
 - P5B-AGENDA-SERVICE: `agenda` has no `service` slot (#971, `backlog: account writes`)
 - P5B-TWO-WORD-TO: A two-word recipient name in the word slot `to` (#973, `backlog: account writes`)
 - MEET-LINK: A meeting e-mail can create a video meeting link (#1072, `backlog: account writes`)
-- CALENDAR-AUTH-NOT-FOUND: An expired calendar authorization is not answered as "no such event" (#1073, `backlog: account writes`)
+- EXPIRED-ACCOUNT-SAME-ADVICE: An expired account gets one advice on every calendar reply (#1276, `backlog: account writes`)
