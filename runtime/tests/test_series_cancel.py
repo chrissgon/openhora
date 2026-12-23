@@ -364,7 +364,7 @@ def failing(monkeypatch, read, code="not_configured"):
 
 @pytest.mark.parametrize("read", READS)
 @pytest.mark.parametrize("kind,key", [("not-configured", "NW_ITEMS_REFUSED_AUTH"), ("store", "EV_STORE_LOCKED")])
-def test_an_account_that_is_not_connected_is_said_and_a_retry_is_never_advised(world, monkeypatch, read, kind, key):
+def test_a_read_of_an_account_that_is_not_connected_or_of_a_locked_store_says_why(world, monkeypatch, read, kind, key):
     google_series(world, monkeypatch)
     failing(monkeypatch, read)
     monkeypatch.setattr(sources_mail, "_closed_kind", lambda _cfg, _kind, names: kind if tuple(names) == ("GOOGLE_ACCOUNT_TOKEN",) else "failed")
@@ -386,8 +386,8 @@ def test_a_series_the_platform_created_with_no_calendar_source_names_the_service
     configure(world)
     monkeypatch.setattr(sources_mail, "_closed_kind", lambda *_a: kind)
     ctx = ops_core.context(world["path"])
-    rows_ = [{"source": event_created.SOURCE, "account": "google"}]
-    assert event_series._failed(ctx, ops_step_seams.StepServiceError("not_configured"), rows_) == text_of(wanted[0], **wanted[1])
+    row = {"source": event_created.SOURCE, "account": "google"}
+    assert event_series._failed(ctx, ops_step_seams.StepServiceError("not_configured"), row) == text_of(wanted[0], **wanted[1])
 
 
 # --- the event's own name is not the person's words (review of #626) ---------------------------------------------------------------------------
@@ -513,3 +513,26 @@ def test_vacuity_with_the_markers_taken_out_the_target_that_says_weekly_is_asked
     monkeypatch.setattr(recurrence, "markers", lambda text, *titles: "")
     reply, extras = cancel(world, "cancel my weekly piano lesson", target="weekly piano lesson")
     assert reply == text_of("RECUR_WHICH", title="Piano lesson", rule=text_of("RECUR_RULE_WEEKLY_MO", time="07:00"), example="Mon 09/11")
+
+
+@pytest.mark.parametrize("hour", [8, 12])          # the Outlook rows before and after the Google ones
+@pytest.mark.parametrize("failing_account,named,other", [("google", "agenda", "trabalho"), ("microsoft", "trabalho", "agenda")])
+def test_with_the_same_series_on_two_accounts_only_the_one_that_is_not_connected_is_named(world, monkeypatch, hour, failing_account, named, other):
+    google_series(world, monkeypatch)
+    _master, occurrences = world["graph"].add_series(GRAPH_MASTER, TITLE, f"2026-11-02T{hour:02d}:00:00", f"2026-11-02T{hour + 1:02d}:00:00", pattern=GRAPH_WEEKLY, days=4, step=7)
+    listed = [i for i in occurrences if i["start"]["dateTime"][:10] >= "2026-11-03"]
+    world["snaps"].calendar("trabalho", "outlook", "default", [tsm.event(n + 1, i["start"]["dateTime"][:19] + "Z", i["end"]["dateTime"][:19] + "Z", TITLE, id=i["id"], recurring=True)
+                                                             for n, i in enumerate(listed)])
+    real = ops_step_seams.CalendarReader.event_get
+
+    def event_get(self, account, calendar_id, event_id):
+        if account == failing_account:
+            raise ops_step_seams.StepServiceError("not_configured")
+        return real(self, account, calendar_id, event_id)
+    monkeypatch.setattr(ops_step_seams.CalendarReader, "event_get", event_get)
+    monkeypatch.setattr(sources_mail, "_closed_kind", lambda *_a: "not-configured")
+    reply, _extras = cancel(world, LINE_OF_READ["event_get"], target="academia teste")
+    ctx = ops_core.context(world["path"])
+    assert reply == event_lookup._reason_text(ctx, "authorization", [named])
+    assert reply != event_lookup._reason_text(ctx, "authorization", [other])
+    assert nothing_started(world)
