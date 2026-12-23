@@ -2236,11 +2236,12 @@ console.log(JSON.stringify({ mb: most / 1048576, corner, inside: inside.unpainte
 
 @needs_node
 @pytest.mark.parametrize("pinned", [False, True], ids=["no-overlay", "overlay"])
-@pytest.mark.parametrize("how", ["fit", "key"])
+@pytest.mark.parametrize("how", ["fit", "key", "double"])
 def test_going_to_the_whole_city_from_a_building_tells_the_route_at_once_and_an_open_overlay_keeps_it(tmp_path, how, pinned):
     out = node(tmp_path, RIG + r"""
 const rows = [];
-for (const [how, act] of [["fit", (w) => w.fit()], ["key", (w) => w.keyPress({ key: "0", preventDefault() {} }, null)]].filter(([name]) => name === "@HOW@")) for (const pinned of [@PINNED@]) {
+for (const [how, act] of [["fit", (w) => w.fit()], ["key", (w) => w.keyPress({ key: "0", preventDefault() {} }, null)],
+  ["double", (w) => { for (const fn of w.el.listeners.dblclick) fn({ target: w.el, clientX: 5, clientY: 5 }); }]].filter(([name]) => name === "@HOW@")) for (const pinned of [@PINNED@]) {
   const told = [];
   const { world, model } = await make("s3-c-world", { hooks: { onFocus: (id, before) => told.push([id, before]), pinned: () => pinned } });
   const id = model.plan.buildings[0].id;
@@ -2560,6 +2561,7 @@ const plus = async ({ layout = "desk", how = "button", mid = null, from = 0, pre
   const before = { x: c.x, y: c.y, zoom: c.zoom, low: c.lowest() };
   if (how === "wheel") fire(world.el, "wheel", { clientX: c.viewW / 2, clientY: c.viewH / 2, deltaY: -120, deltaMode: 0, ctrlKey: false });
   else if (how === "key") world.keyPress({ key: "+", preventDefault() {} });
+  else if (how === "minus") world.zoomBy(-1);
   else world.zoomBy(1);
   const ends = [];
   for (let i = 0; i < 40; i++) { await run(1, 16, 2); if (c.anim) ends.push(c.anim.tz); }
@@ -2592,7 +2594,7 @@ console.log(JSON.stringify(await plus(@CASE@)));
         assert got["off"][0] <= 0.01, "a tie: the plan's order"
 
 
-ELSEWHERE_CASES = {"above": "{ from: 1 }", "wheel": '{ how: "wheel" }', "phone": '{ layout: "phone" }', "none": "{ prep: (m) => m.plan.buildings.splice(0) }", "far": "{ far: true }"}
+ELSEWHERE_CASES = {"above": "{ from: 1 }", "minus": '{ how: "minus" }', "wheel": '{ how: "wheel" }', "phone": '{ layout: "phone" }', "none": "{ prep: (m) => m.plan.buildings.splice(0) }", "far": "{ far: true }"}
 
 
 @needs_node
@@ -2601,7 +2603,7 @@ def test_plus_elsewhere_and_on_the_phone_and_in_a_city_with_no_project_is_as_bef
     got = node(tmp_path, RIG + MARK + PLUS + r"""
 console.log(JSON.stringify(await plus(@CASE@)));
 """.replace("@CASE@", ELSEWHERE_CASES[case]))
-    assert got["after"]["zoom"] == 2 * got["before"]["zoom"], got
+    assert got["after"]["zoom"] == (1 if case == "minus" else 2) * got["before"]["zoom"], got
     if case == "far":
         assert got["inView"] == 0, f"the far corner shows no building: {got}"
     if case == "phone":
@@ -2863,3 +2865,68 @@ console.log(JSON.stringify({ id, rows }));
         assert r["route"] is None if below else r["inside"] in (None, r["route"]), f"the route is what is shown: {r}"
         if r["how"] in ("0", "fit"):
             assert r["route"] is None and r["again"] and r["there"], f"the whole city, and the same building flies again: {r}"
+
+
+# --- rules the review's mutations found no test for (CW6b) ------------------------------------------------------------------------------------------------------------------
+
+
+@needs_node
+def test_a_plus_in_a_move_that_no_plus_started_zooms_about_the_middle(tmp_path):
+    """A click has just started a flight and the camera is still at the lowest level: "+" is not the overview's "+" (W2-126)."""
+    out = node(tmp_path, RIG + PRESSED.replace("LAYOUT", "desk") + r"""
+const x = c.x, y = c.y;
+world.flyTo({ kind: "building", id: model.plan.buildings[0].id });
+world.zoomBy(1);
+await still();
+console.log(JSON.stringify({ moved: Math.hypot(c.x - x, c.y - y), z: c.zoom }));
+""")
+    assert out["z"] > 0.5 and out["moved"] <= 0.5, out
+
+
+@needs_node
+def test_in_a_zoom_the_names_wait_for_the_frame_that_draws_them(tmp_path):
+    """A trackpad's pinch writes the camera's layer at once: the names keep their places until the frame draws them at the new widths (W2-131)."""
+    out = node(tmp_path, RIG + MARK + r"""
+const { world } = await make("s3-c-world", { given: null });
+const at = () => all(world.el, ".wb-blk-wp-blabel").map((n) => [n.style.props["--wb-x"], n.style.props["--wb-y"]]);
+const before = at(), zoom = world.control.camera.zoom;
+fire(world.el, "wheel", { clientX: 100, clientY: 100, deltaY: -20, deltaMode: 0, ctrlKey: true });
+const inTheEvent = at();
+await run(2);
+console.log(JSON.stringify({ before, inTheEvent, after: at(), zoomed: world.control.camera.zoom / zoom }));
+""")
+    assert out["before"] and out["zoomed"] > 1.1, out
+    assert out["inTheEvent"] == out["before"] and out["after"] != out["before"], out
+
+
+@needs_node
+def test_on_the_phone_the_mark_is_on_the_building_the_flight_goes_to_and_not_the_pointed_one(tmp_path):
+    out = node(tmp_path, RIG + MARK + r"""
+const { world, model } = await make("s3-c-world", { layout: "phone", given: null });
+const [a, b] = model.plan.buildings;
+mouse(world, onScreen(world, model, a));
+await run(4);
+const still = marksOf(world);
+world.flyTo({ kind: "building", id: b.id });
+await run(2);
+console.log(JSON.stringify({ a: a.id, b: b.id, still, flying: marksOf(world) }));
+""")
+    assert out["still"] == [out["a"]] and out["flying"] == [out["b"]], out
+
+
+@needs_node
+def test_a_step_towards_a_building_at_the_citys_edge_is_one_straight_move_to_where_it_lands(tmp_path):
+    """A point beyond the edge: the move's end is clamped before the move starts, so that it neither runs into the edge half way nor names a place it cannot reach."""
+    out = node(tmp_path, RIG + PRESSED.replace("LAYOUT", "desk") + r"""
+world.zoomBy(1); await still();
+const from = { x: c.x, y: c.y };
+world.control.stepTowards(1, -1e6, c.y + 100);
+world.control.camera.anim.dur = 400;
+const named = { x: c.anim.tx, y: c.anim.ty }, path = [];
+for (let i = 0; i < 40 && c.anim; i++) { await run(1, 16, 1); path.push([c.x, c.y]); }
+const to = { x: c.x, y: c.y };
+const share = path.map(([x, y]) => [(x - from.x) / (to.x - from.x), (y - from.y) / (to.y - from.y)]);
+console.log(JSON.stringify({ named, to, share }));
+""")
+    assert abs(out["named"]["x"] - out["to"]["x"]) <= 0.5 and abs(out["named"]["y"] - out["to"]["y"]) <= 0.5, out
+    assert len(out["share"]) > 3 and all(abs(a - b) <= 0.02 for a, b in out["share"]), f"x and y go together: {out}"
