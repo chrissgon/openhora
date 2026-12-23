@@ -946,7 +946,8 @@ def _operation(service: Service, route: dict, params: dict, query: str, body: by
         return 200, headers, Streamed(found["stream"], found["size"])
     if row.get("job"):
         try:
-            return _json(202, service.start_job(project["id"], row["name"], call, queues=bool(row.get("queues")))[2])
+            hold = (row["alone"], args.get("task_id")) if row.get("alone") else None
+            return _json(202, service.start_job(project["id"], row["name"], call, queues=bool(row.get("queues")), hold=hold)[2])
         except Busy as e:
             return _error(409, "busy", str(e))
         except Stopping:
