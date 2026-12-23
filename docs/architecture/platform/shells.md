@@ -365,9 +365,9 @@ The words a held ready task carries, from `REASONS` of `runtime/dispatcher.py`:
 | `profile-accept` | `--agent` `--sha256` | `profile_accept` |
 | `profile-reject` | `--agent` `--sha256` | `profile_reject` |
 | `routines` | `[--id]` | `routines_read` |
-| `routine-create` | `--name` `--flow` `[--param]` `[--every]` `[--at]` `[--weekday]` `[--minutes]` `[--model]` `[--provider]` `[--window-seconds]` `[--consent]` `[--warning-sha256]` | `routine_create` |
-| `routine-change` | `--id` `[--flow]` `[--param]` `[--every]` `[--at]` `[--weekday]` `[--minutes]` `[--model]` `[--provider]` `[--window-seconds]` `[--consent]` `[--warning-sha256]` | `routine_change` |
-| `routine-approve` | `--id` `[--sha256]` | `routine_approve` |
+| `routine-create` | `--name` `--flow` `[--param]` `[--every]` `[--at]` `[--weekday]` `[--minutes]` `[--model]` `[--provider]` `[--window-seconds]` `[--consent]` `[--warning-sha256]` `[--language]` | `routine_create` |
+| `routine-change` | `--id` `[--flow]` `[--param]` `[--every]` `[--at]` `[--weekday]` `[--minutes]` `[--model]` `[--provider]` `[--window-seconds]` `[--consent]` `[--warning-sha256]` `[--language]` | `routine_change` |
+| `routine-approve` | `--id` `[--sha256]` `[--language-shown]` | `routine_approve` |
 | `routine-pause` | `--id` | `routine_pause` |
 | `routine-resume` | `--id` | `routine_resume` |
 | `routine-cancel` | `--id` | `routine_cancel` |
