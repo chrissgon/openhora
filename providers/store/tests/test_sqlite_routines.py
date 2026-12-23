@@ -139,6 +139,20 @@ def test_an_approval_that_carries_the_row_it_read_is_refused_when_the_row_moved(
         store.routine_approve(conn, made["id"], sha256=SHA, by="user", read=active)
 
 
+def test_a_change_that_carries_the_row_it_read_is_refused_when_the_row_moved(conn, monkeypatch):
+    stamp = store.utcnow()
+    monkeypatch.setattr(store, "utcnow", lambda: stamp)
+    made = add(conn, consent=True)
+    moved = store.routine_change(conn, made["id"], model="fm", consent=False, read=made)
+    assert moved["model"] == "fm" and moved["consent"] == 0, "the row was still the one that was read"
+    with pytest.raises(store.StoreError, match=rf"^Routine {made['id']} was changed somewhere else at the same moment, so this change was not saved\."):
+        store.routine_change(conn, made["id"], consent=True, read=made)
+    assert store.routine_get(conn, made["id"]) == moved, "nothing was written"
+    store.routine_move(conn, made["id"], "cancel")
+    with pytest.raises(store.StoreError, match="is cancelled: it is not changed"):
+        store.routine_change(conn, made["id"], consent=True, read=moved)
+
+
 def test_a_fire_is_keyed_by_the_routine_and_the_slot_and_makes_its_request_in_the_same_transaction(conn):
     made = add(conn)
     store.routine_approve(conn, made["id"], sha256=SHA, by="user")

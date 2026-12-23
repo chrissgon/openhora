@@ -920,15 +920,17 @@ def test_the_terminal_approves_without_saying_what_it_showed_and_is_refused_when
 # --- an approval that meets a change (ROUTINE-APPROVE-RACE) --------------------------------------------------------------------------------
 
 
-def between(monkeypatch, move):
-    """Run move() once, as another shell would, after the approval has read the routine and before it writes."""
-    real, left = ops_routines._require_language_shown, [move]
+def between(monkeypatch, move, step="_require_language_shown"):
+    """Run move() once, as another shell would, after the operation has read the routine and before it writes: right after `step`, a
+    check that an approval makes there (a change makes `_check_flow`)."""
+    real, left = getattr(ops_routines, step), [move]
 
     def patched(*args):
-        real(*args)
+        out = real(*args)
         while left:
             left.pop()()
-    monkeypatch.setattr(ops_routines, "_require_language_shown", patched)
+        return out
+    monkeypatch.setattr(ops_routines, step, patched)
 
 
 def approve_by(world, way, rid, sha):
@@ -991,6 +993,64 @@ def change_code(world, routine_id, *flags):
 def with_topic(world):
     write_flow(world, "daily-topic", DAILY_TOPIC)
     return make(world, flow="daily-topic", params=["topic=dental"])
+
+
+# --- a change that meets another change (ROUTINE-CHANGE-RACE) ----------------------------------------------------------------------------
+
+
+NOT_SAVED = "was changed somewhere else at the same moment, so this change was not saved"
+
+
+def change_by(world, way, rid, **fields):
+    """(done, the sentence of the refusal): one change from the terminal or through the page's service."""
+    if way == "page":
+        status, answer = page_of(world)(f"/{rid}/change", fields)
+        return status == 200, answer.get("message", "")
+    try:
+        ops.routine_change(world["path"], rid, channel="terminal", **fields)
+    except ops_core.OpsError as e:
+        return False, str(e)
+    return True, ""
+
+
+@pytest.mark.parametrize("way", ["terminal", "page"])
+def test_a_change_of_the_time_never_brings_back_the_consent_a_change_of_the_model_cleared(world, clock, monkeypatch, way):
+    first, second = "m", unproven(world)
+    made = make(world, model=first, consent=True)
+    rid = made["id"]
+    assert made["consent"] == 1 and made["approve"]["consent_needed"] is False
+    between(monkeypatch, lambda: ops.routine_change(world["path"], rid, model=second), "_check_flow")      # the clock stands still, as above
+    done, said = change_by(world, way, rid, at=OTHER_AT)
+    now = ops.routines_read(world["path"], rid)
+    assert now["model"] == second and now["consent"] == 0, "the consent was for the first model only"
+    assert now["approve"]["consent_needed"] is True and now["approve"]["warning"] == autonomy.CONSENT_WARNING
+    assert not done and f"Routine {rid} {NOT_SAVED}" in said and now["schedule"]["at"] == AT
+    assert change_by(world, way, rid, at=OTHER_AT)[0]
+    again = routine(world, rid)
+    assert (again["schedule"]["at"], again["model"], again["consent"]) == (OTHER_AT, second, 0), "made again, it loses neither change"
+
+
+@pytest.mark.parametrize("way", ["terminal", "page"])
+def test_a_change_of_the_time_never_puts_back_the_flow_and_the_arguments_another_change_replaced(world, clock, monkeypatch, way):
+    made = with_topic(world)
+    rid = made["id"]
+    for move, flow, params in ((dict(params=["topic=optics"]), "daily-topic", {"topic": "optics"}), (dict(flow="demo", params=[]), "demo", {})):
+        with monkeypatch.context() as patch:
+            between(patch, lambda: ops.routine_change(world["path"], rid, **move), "_check_flow")
+            done, said = change_by(world, way, rid, at=OTHER_AT)
+        row = routine(world, rid)
+        assert (row["flow"], row["params"], row["schedule"]["at"]) == (flow, params, AT)
+        assert not done and NOT_SAVED in said
+
+
+def test_a_change_that_meets_an_approval_or_a_cancel_leaves_it_standing(world, clock, monkeypatch):
+    for move, state, sentence in ((approve, "active", NOT_SAVED), (lambda w, rid: ops.routine_cancel(w["path"], rid), "cancelled", "is cancelled: it is not changed")):
+        made = make(world, name=f"r-{state}")
+        with monkeypatch.context() as patch:
+            between(patch, lambda: move(world, made["id"]), "_check_flow")
+            done, said = change_by(world, "terminal", made["id"], at=OTHER_AT)
+        row = routine(world, made["id"])
+        assert not done and (row["state"], row["schedule"]["at"]) == (state, AT) and sentence in said, said
 
 
 def test_a_change_of_the_time_alone_in_the_terminal_keeps_the_fixed_arguments(world, clock):
