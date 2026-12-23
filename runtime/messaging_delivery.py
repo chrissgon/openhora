@@ -16,7 +16,7 @@ number and no chat: the events carry none, and nothing else of an event is kept.
 The log gets one line for a run of a failure, at most one an hour for a code (a run that begins within the hour gets its line at the first failure after it), and
 one when a failure it told of is over. A record that cannot be written is tried again every minute, since what ends a failure is said only once.
 
-Who reads it: the local service (`undelivered` in the state of the bridge, runtime/service_bridge.py) and `scripts/doctor.py --unattended`, which reads the file
+Who reads it: the local service (`delivery` in the state of the bridge, runtime/service_bridge.py) and `scripts/doctor.py --unattended`, which reads the file
 itself. The person is never told on the app: the app is what fails. Nothing here sends a message again.
 
 Standard library only. Runs on Python 3.9.
@@ -32,6 +32,7 @@ import uuid
 
 VERSION = 1
 FILE = "messaging-{platform}-delivery.json"
+SET_ASIDE = ".unreadable"   # what a record that could not be read is renamed to; the next one replaces it
 ENTRIES_MAX = 20
 LOG_EVERY = 3600.0          # the seconds between two log lines of one code
 WRITE_AGAIN = 60.0          # the seconds before a record that could not be written is tried again
@@ -52,21 +53,37 @@ CAUSES = {
     "held": (False, "The app chose not to deliver this message to that person now. Wait a day, or ask them to write first."),
     "template": (False, "The reminder message set up in the messaging account was refused. Open the account's page and check that it is approved."),
     "content": (False, "The app did not take the message as openhora wrote it. This is a fault of openhora: report it with the code."),
-    "unknown": (False, "This code is not one openhora knows. Look it up in the app's own list of error codes."),
+    "unknown": (False, ""),
 }
+ONE_PERSON = ("rate-person", "country", "person", "held")      # the causes that are about who was written to
 
 
 def stamp(when: float) -> str:
     return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(when))
 
 
+def app_name(platform: str) -> str:
+    """The app as a person calls it: the platform's first word, and WhatsApp with its own capital."""
+    word = platform.split("-")[0]
+    return "WhatsApp" if word == "whatsapp" else word.capitalize()
+
+
 def said(platform: str, entry: dict) -> str:
-    """The sentence of an entry: what is not delivered, since when, how many, what to look at and the platform's code."""
+    """The sentence of an entry: what was not delivered, since when, how many, what to look at and the platform's code. That the app does not deliver is said only
+    of a failure that reaches everyone: a person who blocked the number is one message to one person."""
     everyone, look = CAUSES[entry["cause"]]
+    app, count, code = app_name(platform), entry["count"], entry["code"]
     since = entry["since"][:16].replace("T", " ") + " UTC"
-    count, code = entry["count"], entry["code"]
-    return (f"{'Messages' if everyone else 'Some messages'} sent through {platform} are not being delivered, since {since} ({count} so far). {look} "
-            + (f"The app's code: {code}." if code is not None else "The app gave no code.") + " They are not sent again.")
+    if everyone:
+        start = f"{app} is not delivering messages since {since} ({count} so far)."
+    else:
+        whom = (" to one person" if count == 1 else " to one person or more") if entry["cause"] in ONE_PERSON else ""
+        start = (f"A message{whom} was not delivered since {since}." if count == 1 else f"{count} messages{whom} were not delivered since {since}.")
+    if code is None:
+        meaning = f"{app} gave no code."
+    else:
+        meaning = f"{app} gave the code {code}." + (f" Its meaning is in {app}'s own help." if entry["cause"] == "unknown" else "")
+    return " ".join(part for part in (start, look, meaning, "What was not delivered is not sent again.") if part)
 
 
 def path_of(folder: str, platform: str) -> str:
@@ -97,9 +114,9 @@ def read(folder: str, platform: str) -> list:
 
 
 def failing(folder: str, platform: str) -> list:
-    """What is not being delivered now, for the state of the bridge: [{"code", "cause", "since", "last", "count", "text"}], [] for nothing or an unreadable record."""
+    """What is not being delivered now, for the state of the bridge: [{"code", "cause", "since", "last", "count"}], [] for nothing or an unreadable record."""
     try:
-        return [{k: e[k] for k in ("code", "cause", "since", "last", "count", "text")} for e in read(folder, platform) if e.get("until") is None]
+        return [{k: e[k] for k in ("code", "cause", "since", "last", "count")} for e in read(folder, platform) if e.get("until") is None]
     except (OSError, ValueError):
         return []
 
@@ -117,7 +134,11 @@ class Deliveries:
             self.entries = read(folder, platform)
         except (OSError, ValueError) as e:
             self.entries = []
-            log(f"the record of what was not delivered could not be read and starts again ({e.__class__.__name__})")
+            try:
+                os.replace(path_of(folder, platform), path_of(folder, platform) + SET_ASIDE)
+            except OSError:
+                pass            # the next write replaces it
+            log(f"the record of what was not delivered could not be read: it is set aside and starts again ({e.__class__.__name__})")
 
     def take(self, event: dict) -> bool:
         """One event of the provider, `undelivered` or `delivered`. False, and nothing kept, when it is not one."""
@@ -194,9 +215,13 @@ class Deliveries:
         except OSError as e:
             self._line("write", f"the record of what was not delivered could not be written ({e.__class__.__name__})")
             if self.timer is None:
-                self.timer = threading.Timer(self.write_again, self._retry)
-                self.timer.daemon = True
-                self.timer.start()
+                timer = threading.Timer(self.write_again, self._retry)
+                timer.daemon = True
+                try:
+                    timer.start()
+                    self.timer = timer
+                except RuntimeError:        # no thread can start: the next event tries again
+                    pass
 
 
 if __name__ == "__main__":

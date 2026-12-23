@@ -361,7 +361,7 @@ def delivery_check(folder) -> dict:
             unread.append(path)
     if said:
         return {"status": "warn", "detail": " ".join(said) + (f" (not read: {', '.join(unread)})" if unread else ""),
-                "fix": "mend what the sentence names. It clears when a later message arrives (for \"Some messages\", one to that same person), or, after the "
+                "fix": "mend what the sentence names. It clears when a later message arrives (for a failure that is not the whole account's, one to that same person), or, after the "
                        "bridge is started again, with the first message that arrives to anyone. If you no longer "
                        f"use that app, delete its messaging-<platform>-delivery.json in {folder}"}
     if unread:

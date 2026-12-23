@@ -76,7 +76,7 @@ serves the pages and the reads all the same.
                    the code and its meaning (4 another bridge serves the platform, 3 the messenger is not configured or
                    another program reads the bot, 2 usage) and the service goes on serving the page; nothing restarts it.
                    GET /api/v1/projects then has a top-level "messaging":
-                   {"platform", "state": "running" | "stopped", "exit_code"} (null without the option), and "undelivered"
+                   {"platform", "state": "running" | "stopped", "exit_code"} (null without the option), and "delivery"
                    while the app does not deliver messages it had accepted (messaging_delivery.py). When the service
                    stops it closes the child's input, sends SIGTERM to the child's process group, and after it ended its
                    own runs waits up to 150 s (one bound for all the children together) before SIGKILL to the group of

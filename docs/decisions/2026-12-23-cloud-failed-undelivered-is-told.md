@@ -8,6 +8,8 @@
 
 **The cost of keeping no chat in the record.** Which person a failure belongs to is only in the provider's memory. After a restart the first message that arrives, to anyone, ends what was recorded before it. If the failure goes on, the next failed message opens a new entry.
 
+**The sentences.** "WhatsApp is not delivering messages" is said only of a failure that reaches everyone. A person who blocked the number, or has no WhatsApp, is "A message to one person was not delivered". A code that is not known points to WhatsApp's own help.
+
 **Bounds.** 20 entries, what is over leaving first; one log line for a run of a failure, at most one an hour for a code. A record that could not be written is tried again every minute.
 
 **Rejected.** A kind of the event `error`: those are the state of the connection, and this is not. A hash of the chat in the record: a phone number is easily found from its hash. Ending a failure after a time: nothing proves it. Telling the person on the app: the app is what fails.

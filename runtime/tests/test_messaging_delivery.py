@@ -56,10 +56,19 @@ def test_each_cause_is_in_the_record_and_in_the_state_with_a_plain_sentence(lab,
     lab.open().take(fail(7, cause))
     [entry] = delivery.failing(lab.folder, APP)
     everyone, look = delivery.CAUSES[cause]
+    text = lab.file()["entries"][0]["text"]
     assert entry["since"] == "2027-01-15T08:00:00Z" and entry["code"] == 7 and entry["count"] == 1
-    assert "since 2027-01-15 08:00 UTC" in entry["text"] and look in entry["text"] and "code: 7." in entry["text"]
-    assert entry["text"].startswith("Messages" if everyone else "Some messages") and "your computer" not in entry["text"]
-    assert lab.logs == [entry["text"]]
+    assert "since 2027-01-15 08:00 UTC" in text and look in text and "Chirp gave the code 7." in text
+    assert text.startswith("Chirp is not delivering messages" if everyone else "A message ") and "your computer" not in text
+    assert ("to one person" in text) == (cause in delivery.ONE_PERSON) and lab.logs == [text]
+
+
+def test_the_sentences_a_person_reads():
+    entry = {"code": 131026, "cause": "person", "since": "2027-01-15T08:00:00Z", "count": 1}
+    assert delivery.said("whatsapp-cloud", entry).startswith("A message to one person was not delivered since 2027-01-15 08:00 UTC. Check the person's number")
+    assert delivery.said("whatsapp-cloud", {**entry, "count": 3}).startswith("3 messages to one person or more were not delivered since 2027-01-15 08:00 UTC.")
+    assert delivery.said("whatsapp-cloud", {**entry, "code": 131042, "cause": "payment"}).startswith("WhatsApp is not delivering messages since 2027-01-15 08:00 UTC (1 so far).")
+    assert "WhatsApp gave the code 999. Its meaning is in WhatsApp's own help." in delivery.said("whatsapp-cloud", {**entry, "code": 999, "cause": "unknown"})
 
 
 def test_a_run_of_one_failure_is_one_entry_and_one_log_line_and_the_file_does_not_grow(lab):
@@ -114,7 +123,7 @@ def test_a_failure_that_comes_back_within_the_hour_gets_its_line_after_it(lab):
     for n in range(1, 50):
         lab.clock.now = START + n * 3600
         d.take(fail())
-    assert len(lab.logs) == 3 and "not being delivered" in lab.logs[-1]
+    assert len(lab.logs) == 3 and "is not delivering" in lab.logs[-1]
 
 
 def test_the_record_survives_a_restart_and_the_run_goes_on(lab):
@@ -144,7 +153,7 @@ def test_a_record_that_cannot_be_read_starts_again_and_stops_nothing(lab, tmp_pa
     (tmp_path / f"messaging-{APP}-delivery.json").write_text(text, encoding="utf-8")
     assert delivery.failing(lab.folder, APP) == []
     d = lab.open()
-    assert "could not be read" in lab.logs[0]
+    assert "could not be read" in lab.logs[0] and (tmp_path / f"messaging-{APP}-delivery.json.unreadable").read_text(encoding="utf-8") == text
     d.take(fail())
     assert len(delivery.failing(lab.folder, APP)) == 1
 
@@ -153,7 +162,7 @@ def test_a_record_that_cannot_be_written_is_said_once_and_the_failure_is_still_i
     d = delivery.Deliveries(os.path.join(lab.folder, "gone"), APP, lab.logs.append, lab.clock)
     for _ in range(5):
         d.take(fail())
-    assert len(lab.logs) == 2 and "could not be written" in lab.logs[0] and "not being delivered" in lab.logs[1]
+    assert len(lab.logs) == 2 and "could not be written" in lab.logs[0] and "is not delivering" in lab.logs[1]
 
 
 def test_an_end_that_could_not_be_written_is_written_later(lab, monkeypatch):
@@ -240,7 +249,7 @@ def test_the_state_of_the_bridge_says_it_while_it_lasts(lab):
     assert child.state() == plain
     d = lab.open()
     d.take(fail())
-    [entry] = child.state()["undelivered"]
-    assert set(entry) == {"code", "cause", "since", "last", "count", "text"} and {k: child.state()[k] for k in plain} == plain
+    [entry] = child.state()["delivery"]
+    assert set(entry) == {"code", "cause", "since", "last", "count"} and {k: child.state()[k] for k in plain} == plain
     d.take(arrived())
     assert child.state() == plain
