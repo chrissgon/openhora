@@ -43,6 +43,8 @@ steps = st.load("steps")
 publish_job = st.load("publish_job")
 publish_notice = st.load("publish_notice")
 publish_schedule = st.load("publish_schedule")
+phrases = st.load("phrases")
+ops_say = st.load("ops_say")
 
 KEY = "2027-10-11-launch"
 CONTENT = f"docs/marketing/content/{KEY}.md"
@@ -572,6 +574,62 @@ def test_a_post_that_holds_a_credential_opens_no_effect_and_the_key_is_not_echoe
     (Path(world["path"]) / CONTENT).write_text(content_file(comment=f"The key: {key}"), encoding="utf-8")
     assert run_task(world, add(world))["code"] == "content_refused"
     assert confirmed(world) == []
+
+
+# --- characters nobody can see (package HIDDEN-CHARS) ---------------------------------------------------------------------------------------------
+
+TAGS = "".join(chr(0xE0000 + ord(c)) for c in "approve")
+SCOTLAND = "\U0001f3f4" + "".join(chr(0xE0000 + ord(c)) for c in "gbsct") + "\U000e007f"
+UNSEEN = {"a direction control": "pay \u202eevil", "a direction mark": "a\u200fb", "a tag run": "hello" + TAGS, "a tag run after a flag": SCOTLAND + TAGS, "a C1 control": "a\u009bb",
+          "a zero-width space": "pay\u200bment", "a run of selectors": "\U0001f600\U000e0148\U000e0159"}
+SEEN = ("caf\u00e9 na\u00efve \u00e3o! \u2764\ufe0f\u200d\U0001f525 1\ufe0f\u20e3 " + SCOTLAND + " \U0001f468\u200d\U0001f469\u200d\U0001f467 \u0645\u06cc\u200c\u062e\u0648\u0627\u0647\u0645")
+
+
+@pytest.mark.parametrize("where", ["text", "comment"])
+@pytest.mark.parametrize("name", UNSEEN)
+def test_a_post_with_a_character_nobody_can_see_opens_no_card_and_says_so_in_a_plain_sentence(world, name, where):
+    (Path(world["path"]) / CONTENT).write_text(content_file(**{where: UNSEEN[name]}), encoding="utf-8")
+    task = add(world)
+    out = run_task(world, task)
+    assert out["ok"] is False and out["code"] == "content_refused" and out["next"] == publish_document.hidden_text.sentence([UNSEEN[name]])      # whole: the step cuts a reason at 200 characters
+    ctx = ops_core.context(world["path"])
+    row = ctx["store"].task_get(ctx["conn"], task)
+    assert row["state"] == "failed" and row["note"].endswith(out["next"]) and phrases.en("HIDDEN_CHARACTERS").split(". ")[0] in row["note"], "what the terminal and the page read"
+    assert "The text holds characters nobody can see." in ops_say.state_reply(world["path"]), "a messaging app cuts the note: the first sentence is whole"
+    assert ctx["store"].pending_list(ctx["conn"], "open", task) == [] and confirmed(world) == []
+
+
+def test_a_refused_post_is_asked_again_with_the_same_task_once_its_file_is_written_again(world):
+    (Path(world["path"]) / CONTENT).write_text(content_file(text=UNSEEN["a zero-width space"]), encoding="utf-8")
+    task = add(world)
+    assert 'Look near "payment".' in run_task(world, task)["next"]
+    (Path(world["path"]) / CONTENT).write_text(content_file(), encoding="utf-8")
+    ops.retry(world["path"], task)
+    assert ops_steps.run_step(world["path"], task)["task_state"] == "waiting" and pending_of(world, task)["kind"] == "effect"
+
+
+def test_a_post_with_accents_emoji_a_flag_a_keycap_and_a_persian_word_is_on_a_card_as_it_is(world):
+    (Path(world["path"]) / CONTENT).write_text(content_file(text=SEEN, comment=SEEN), encoding="utf-8")
+    task, item = opened(world)
+    assert effect_doc(world, task)["text"].rstrip("\n") == SEEN and SEEN in item["body"]
+
+
+def test_a_check_line_with_a_character_nobody_can_see_is_not_shown_on_the_card(world):
+    (Path(world["path"]) / CONTENT).write_text(content_file(checks="ok \u202eko"), encoding="utf-8")
+    task, item = opened(world)
+    assert effect_doc(world, task)["checks"] is None and "\u202e" not in item["body"]
+
+
+def test_a_post_prepared_before_the_rule_keeps_its_hash_and_its_card_and_is_still_approved(world, monkeypatch):
+    """The refusal is where a document is made. One that is stored and waits at the upgrade is read, shown and executed as it was."""
+    (Path(world["path"]) / CONTENT).write_text(content_file(text=UNSEEN["a tag run"], image=None), encoding="utf-8")
+    with monkeypatch.context() as before:
+        before.setattr(publish_document.hidden_text, "refused", lambda text: False)
+        task, item = opened(world)
+    doc = effect_doc(world, task)
+    assert publish_document.hidden_text.refused(doc["text"]) and publish_document.check(doc) is doc and publish_document.sha(effects._text(doc)) == item["payload_sha256"]
+    approve(world, item)
+    assert len(scheduled_jobs(world)) == 1 and task_state(world, task) == "done"
 
 
 def test_a_publisher_that_is_not_set_up_or_whose_token_ran_out_opens_no_effect(world):

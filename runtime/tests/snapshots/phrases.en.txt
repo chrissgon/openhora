@@ -560,6 +560,8 @@ HAND_CHANGED: I did not answer: the newest version of a source for this question
 HEADER: Acme Launch · plan #42
 HEADER_FILE: Acme Launch · file #42
 HELP: Commands:\nUse the number of your item in place of 12 or 3.\n\nDecisions and questions\n/pending — what waits for you\n/approve 12 — approve what the last card of 12 showed\n/reject 12 [note] — reject it, or dismiss a question\n/release 12 — release a delivery\n/answer 12 your text — answer a question\n/ask your question — answer a question from the project's sources\n\nFiles\n/add 3 — add a file you sent as a source\n/discard 3 — delete a file you sent\n\nReminders\n/remind 15:00 your text — a reminder sent back to you once (15:00, 2026-10-20 09:30 or in 2h)\n/reminders — the reminders that wait\n/forget 3 — cancel a reminder\n\nProject\n/project name — choose the project your lines go to\n/conversation on or off — turn reading of messages in words on or off\n/help — this list\n\nEvery command above can also be asked for in your own words. Which of these are active depends on your permissions.
+HIDDEN_CHARACTERS: The text holds characters nobody can see. It was not sent for approval, as you could not check it all. Write or paste the text again, then ask again.
+HIDDEN_CHARACTERS_NEAR: The text holds characters nobody can see. Look near "move, review". It was not sent for approval, as you could not check it all. Write or paste that part again, then ask again.
 INSTRUCTIONS: Instructions found in external content:
 INSTRUCTION_LINE: [42] "the review is on Friday" (not followed)
 INSTRUCTION_LINE_ONE: "the review is on Friday" (not followed)
