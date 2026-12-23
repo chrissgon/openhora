@@ -58,6 +58,7 @@ SERVICE_CODES = {"not_configured": "not_configured", "provider_failed": "provide
 LEDGER_NEXT = ("the publisher's ledger is named differently by your environment or by a scheduled job for this key than by this path: make them one "
                "file (providers/publisher/README.md), then start the task again")
 GATE_STEP = "publish"
+NOT_ACCEPTED = ("REFUSED_POST_NOT_ACCEPTED", {})
 MISSING_SAID = {"post_missing": ("REFUSED_POST_MISSING", {}), "image_missing": ("REFUSED_POST_IMAGE_MISSING", {})}      # the phrase of the reason (runtime/refusal_note.py)
 REFUSED_NEXT = ("the publishing skill's payload builder refused this post (a limit of the platform, a missing block or time, an image it does not take): "
                 "run `skills/mkt-publish/scripts/payload.py build` by hand on the file to read why, fix the file, and start the task again")
@@ -96,7 +97,7 @@ def _asked(call, *args):
     except Exception as e:      # the services raise errors that carry a `code`; anything else is a provider failure
         code = SERVICE_CODES.get(getattr(e, "code", ""), "provider_failed")
         raise steps.StepFailure(code, "publisher", "publisher", REFUSED_NEXT if code == "payload_refused" else LEDGER_NEXT if code == "ledger_differs" else
-                                TOKEN_NEXT if code == "not_configured" else "") from None
+                                TOKEN_NEXT if code == "not_configured" else "", said=NOT_ACCEPTED if code == "payload_refused" else None) from None
 
 
 def _read(ctx: steps.Context, rel: str, limit: int, field: str, what: str) -> bytes:
@@ -151,7 +152,7 @@ def prepare_post(ctx: steps.Context, state: dict) -> dict:
     except Exception as e:      # an EffectError of the document: its reason names a limit, never the content
         raise steps.StepFailure("content_refused", "post", "", str(getattr(e, "reason", ""))[:200], said=getattr(e, "said", None)) from None
     if doc["idempotency_key"] != post["key"]:
-        raise steps.StepFailure("payload_refused", "post", "publisher", REFUSED_NEXT)
+        raise steps.StepFailure("payload_refused", "post", "publisher", REFUSED_NEXT, said=NOT_ACCEPTED)
     written = _asked(files.write, ctx.task_id, int(state.get("cycle", 0)), doc)
     return {"effect_sha256": written, "characters": len(doc["text"]), "first_comment": doc["comment"] is not None, "image": image is not None}
 

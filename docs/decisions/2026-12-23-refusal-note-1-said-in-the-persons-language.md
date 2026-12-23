@@ -6,9 +6,11 @@
 
 **What is said.** `runtime/refusal_note.py` says a phrase only when all of these hold: its key is in a closed list; its fields are exactly the phrase's; each value is a short text of one line with nothing hidden in it; and the stored English is exactly what the record makes. So a note or a review stored before, and a later note over an older record (a stopped task), are shown as they are. A value is put in as text and is never read as a template. The words of the text are chosen after the same credential scan as before.
 
-**Which reasons.** Of a post: characters nobody can see, what looks like a credential, a post marked blocked, one already published, an image that changed or is missing, a file that is missing. Of a pull request: every one. A technical detail (the names of branches, the reason of a change set) leaves the sentence the person reads and stays in `payload.effect.why`.
+**Which reasons.** Of a post: characters nobody can see, what looks like a credential, a post marked blocked, one already published, one that is not accepted (too long, no time, an image that is missing or not taken: one sentence for all), an image that went or changed while the post was prepared, a file that is missing. Of a pull request: every reason found when its task stops to ask for approval. A technical detail (the names of branches, the reason of a change set) leaves the sentence the person reads and stays in `payload.effect.why`.
 
 **The sentence.** The person reads the sentence alone: the step and its code (`prepare: content_refused post`) stay in the record. "No effect was opened" is now "The pull request was not opened".
+
+A pull request has its own sentences for characters nobody can see, because a skill wrote its text: the person answers the review and does not ask again.
 
 **No hash moves.** A review has no payload hash. A card of an open pull request has no `said`, and its effect file is as it was. The messaging bridge knows a card it sent by the hash of the decision's text, and reads decisions without naming a channel: such a read gets the stored English, whatever the language of the person being served. Only a read that names the terminal, the page or the conversation is said.
 
@@ -16,8 +18,10 @@
 
 **Known limits.**
 - `status` is not told who reads, so it follows the project's language (or the language of the line being answered), and not the `sentence_language` of the page's profile. `task` and `pending` do. What closes it: `status` in `runtime/operations.py` takes `"channel_arg": True`, `ops.status` takes `channel`, and `ops_waits.in_status` passes `phrases.sentence_tag(ctx["cfg"], channel)` to `refusal_note.note`.
+- Not said yet, and still in English: a task that could not start because there is no change to open a pull request for, or no place for the code in the settings (`refusal` in `runtime/effect_pull_request.py`: the note comes from `fail` in `runtime/ops_task_run.py`, whose record has no place for a phrase); a post whose file is not text or is too large; a publisher that is not set up; an earlier attempt whose outcome is not known; two ledgers; a provider that failed.
+- `status` read through the MCP mode gives the said sentence without the step and the code, because it is not told who reads. `task` there gives the stored note.
 - `progress` still says the stored note: `runtime/ops.py` hands the raw rows to `runtime/progress.py`.
-- On a messaging app the note is still cut at 80 characters (`_short` in `runtime/ops_say.py`, `state_reply`), and the review of a pull request is still in English (`runtime/messaging_cards.py`). The second slice does both.
+- The answer about the state still cuts the note at 80 characters, in the conversation and on a messaging app (`_short` in `runtime/ops_say.py`, `state_reply`), and the review of a pull request is still in English on a messaging app (`runtime/messaging_cards.py`). The second slice does both.
 - What `run-step` prints when a person types it says the reason in English.
 
 **Golden rows.** None. 0 model calls, 0 lab runs.

@@ -15,12 +15,13 @@ import pytest
 
 import standin_tree as st
 from test_effects import TAGS, gate_project, provider_calls, shown_gate, tree  # noqa: F401  (a fixture)
-from test_publish_post import CONTENT, add, approve, content_file, fire, opened, run_task, world  # noqa: F401  (a fixture)
+from test_publish_post import CONTENT, IMAGE, add, approve, content_file, fire, opened, run_task, world  # noqa: F401  (a fixture)
 
 cards = st.load("messaging_cards")
 ops = st.load("ops")
 ops_core = st.load("ops_core")
 ops_steps = st.load("ops_steps")
+ops_task_run = st.load("ops_task_run")
 phrases = st.load("phrases")
 refusal_note = st.load("refusal_note")
 steps = st.load("steps")
@@ -110,6 +111,18 @@ def test_a_post_whose_image_is_gone_or_changed_while_it_was_prepared_has_its_phr
         assert status_note(world["path"], task) == said(key, PT)
 
 
+@pytest.mark.parametrize("why", ["an image that is not there", "a text that is too long"])
+def test_a_post_the_publishing_skill_does_not_accept_has_its_phrase_and_no_command(world, why):
+    speak(world["path"], "pt-BR")
+    if why == "a text that is too long":
+        write(world, text="word " * 4000)
+    else:
+        (Path(world["path"]) / IMAGE).unlink()
+    task = add(world)
+    assert run_task(world, task)["code"] == "payload_refused"
+    assert status_note(world["path"], task) == said("REFUSED_POST_NOT_ACCEPTED", PT)
+
+
 def test_the_page_reads_a_task_in_the_language_of_its_profile_and_status_in_the_projects(world):
     speak(world["path"], "en", policies={"mine": {"groups": ["read"], "sentence_language": "pt-BR"}}, channels={"page": "mine"})
     write(world, text=HIDDEN)
@@ -180,9 +193,9 @@ def test_a_refused_pull_request_says_why_in_the_language_of_the_person_and_never
     speak(case["path"], cfg["language"])
     number = case["item"]["id"]
     stored = ops.pending(case["path"], number)
-    lead = "The pull request was not opened: " + said("HIDDEN_CHARACTERS_NEAR", EN, words="Pay") + "\n\n"
-    want = said("REFUSED_PR_NOT_OPENED", cfg) + " " + said("HIDDEN_CHARACTERS_NEAR", cfg, words="Pay") + "\n\n"
-    assert stored["body"].startswith(lead) and stored["payload"]["effect"] == {"opened": False, "why": lead[len("The pull request was not opened: "):-3], "said": NEAR}
+    lead = "The pull request was not opened: " + said("REFUSED_PR_HIDDEN_NEAR", EN, words="Pay") + "\n\n"
+    want = said("REFUSED_PR_NOT_OPENED", cfg) + " " + said("REFUSED_PR_HIDDEN_NEAR", cfg, words="Pay") + "\n\n"
+    assert stored["body"].startswith(lead) and stored["payload"]["effect"] == {"opened": False, "why": lead[len("The pull request was not opened: "):-3], "said": ["REFUSED_PR_HIDDEN_NEAR", {"words": "Pay"}]}
     for channel in ("terminal", "page", "chat"):
         shown = ops.pending(case["path"], number, channel=channel)
         assert shown["body"] == want + stored["body"][len(lead):] and {**shown, "body": 0} == {**stored, "body": 0}
@@ -214,13 +227,48 @@ def test_no_hash_moves_for_an_open_pull_request_and_it_is_approved_with_it(tree)
     assert ops.approve(case["path"], item["id"], digest, channel="page")["task_state"] == "done"
 
 
+PARSED = {"repository": "example-org/web", "base": "main", "head": "wb/request-1", "title": "T", "body": "B"}
+FOUND = {"recovered": True, "payload_sha256": "0" * 64}
+CHANGED = {"files": [], "removed": [], "blocked": False}
+
+
+@pytest.mark.parametrize("key,effect,parsed,found,made,current", [
+    ("REFUSED_GATE_NO_KIND", "push", PARSED, FOUND, {}, None),
+    ("REFUSED_PR_TEXT_MISSING", "create", None, {"recovered": False, "why": "no file"}, {}, None),
+    ("REFUSED_PR_TEXT_FORM", "create", None, FOUND, {}, None),
+    ("REFUSED_PR_BRANCHES", "create", {**PARSED, "base": "develop"}, FOUND, {}, None),
+    ("REFUSED_PR_HIDDEN_NEAR", "create", {**PARSED, "title": HIDDEN}, FOUND, {}, None),
+    ("REFUSED_PR_HIDDEN", "create", {**PARSED, "title": "1\u200b2"}, FOUND, {}, None),
+    ("REFUSED_PR_CHANGES_BLOCKED", "create", PARSED, FOUND, {"blocked": True}, None),
+    ("REFUSED_PR_CHANGES_UNREAD", "create", PARSED, FOUND, {"file": "gone.json"}, None),
+    ("REFUSED_PR_NO_CHANGES", "create", PARSED, FOUND, {}, CHANGED),
+    ("REFUSED_PR_NOT_SET_UP", "create", PARSED, FOUND, {}, None)])
+def test_each_reason_found_at_the_gate_is_kept_with_its_own_phrase(tmp_path, key, effect, parsed, found, made, current):
+    ctx = {"cfg": {"code": None if key == "REFUSED_PR_NOT_SET_UP" else {"provider": "github", "repo": "example-org/web", "base": "main", "branch_prefix": "wb/"}},
+           "store": type("Store", (), {"BODY_MAX": 65536})}
+    if found["recovered"]:
+        text = "no form" if parsed is None else "Repository: {repository}\nBase \u2190 head: {base} \u2190 {head}\nTitle: {title}\nBody:\n{body}\n".format(**parsed)
+        (tmp_path / "payload.md").write_text(text, encoding="utf-8")
+        found = {**found, "payload_file": str(tmp_path / "payload.md")}
+    if made.get("file"):
+        folder = tmp_path / ops_task_run.changeset.FOLDER
+        folder.mkdir()
+        (folder / ops_task_run.changeset.JSON_FILE).write_text("not a change set", encoding="utf-8")
+    out = ops_task_run._effect_or_review(ctx, {"id": 2, "parent_id": 1}, {"id": 1}, str(tmp_path), {"kind": "review", "body": "The reply.", "payload": {}}, found,
+                                         {"summary": made}, {"current": current}, effect, ["integration:vcs"])
+    record = out["payload"]["effect"]
+    assert record["said"][0] == key and out["body"] == refusal_note.opening(record["why"], record["said"]) + "\n\nThe reply."
+    fields = record["said"][1]
+    assert refusal_note.decision(out, PT)["body"].endswith(said(key, PT, **fields) + "\n\nThe reply.")
+
+
 def review(key, why="a reason", **record):
     said_ = [key, {}]
     return {"kind": "review", "body": refusal_note.opening(why, said_) + "\n\nThe reply.", "payload": {"effect": {"opened": False, "why": why, "said": said_, **record}}}
 
 
 @pytest.mark.parametrize("cfg", [PT, EN])
-@pytest.mark.parametrize("key", sorted(set(refusal_note.PULL_REQUEST) - {"HIDDEN_CHARACTERS_NEAR"}))
+@pytest.mark.parametrize("key", sorted(set(refusal_note.PULL_REQUEST) - {"REFUSED_PR_HIDDEN_NEAR"}))
 def test_each_reason_of_a_pull_request_is_said_without_its_technical_detail(key, cfg):
     body = refusal_note.decision(review(key, "the change set: x/y.py"), cfg)["body"]
     lead = "" if key == refusal_note.NO_KIND else said("REFUSED_PR_NOT_OPENED", cfg) + " "
@@ -238,5 +286,5 @@ def test_a_review_stored_before_or_edited_is_shown_as_it_is():
 def test_no_sentence_of_a_refusal_has_a_technical_word():
     for key in refusal_note.KEYS | {"REFUSED_PR_NOT_OPENED"}:
         for cfg in (PT, EN):
-            sentence = said(key, cfg, **({"words": "Pay"} if key == "HIDDEN_CHARACTERS_NEAR" else {})).lower()
-            assert not [w for w in ("effect", "efeito", "payload", "gate", "json", "hash", "commit", "computer", "computador") if w in sentence], key
+            sentence = said(key, cfg, **({"words": "Pay"} if key.endswith("_NEAR") else {})).lower()
+            assert not [w for w in ("effect", "efeito", "payload", "gate", "json", "hash", "commit", "computer", "computador", "branch", "script") if w in sentence], key

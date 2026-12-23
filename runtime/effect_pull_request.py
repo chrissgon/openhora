@@ -41,6 +41,7 @@ import changeset as changesets  # noqa: E402  (the same folder)
 import effects  # noqa: E402
 import hidden_text  # noqa: E402  (the characters nobody can see)
 import operations  # noqa: E402  (the table of operations: the one place that spells the terminal's command)
+import phrases  # noqa: E402
 
 PROVIDER_CLASS = "integration:vcs"
 GATE = True  # a skill's confirmation gate can name its word (runtime/effects.py)
@@ -56,6 +57,7 @@ def on_cards(doc) -> bool:
 FENCE = re.compile(r"^\s*(```|~~~)")
 BASE_HEAD = re.compile(r"^Base ← head:\s*(?P<base>\S+)\s*←\s*(?P<head>\S+)\s*$")
 EffectError = effects.EffectError
+HIDDEN_SAID = {"HIDDEN_CHARACTERS": "REFUSED_PR_HIDDEN", "HIDDEN_CHARACTERS_NEAR": "REFUSED_PR_HIDDEN_NEAR"}
 
 
 def unconfigured(cfg: dict):
@@ -94,9 +96,11 @@ def mismatch(parsed: dict, cfg: dict, task: dict):
     if (parsed["base"], parsed["head"]) != (cfg["code"]["base"], wanted_head):
         return (f"the payload's base and head ({parsed['base']} ← {parsed['head']}) are not the configuration's "
                 f"({cfg['code']['base']} ← {wanted_head})"), ("REFUSED_PR_BRANCHES", {})
-    texts = [parsed["title"], parsed["body"]]
-    unseen = hidden_text.refusal(texts)
-    return (hidden_text.sentence(texts).rstrip("."), unseen) if unseen else None
+    unseen = hidden_text.refusal([parsed["title"], parsed["body"]])
+    if unseen is None:
+        return None
+    said = (HIDDEN_SAID[unseen[0]], unseen[1])      # the skill wrote this text: the person answers the review, and writes nothing themselves
+    return phrases.en(said[0]).format(**said[1]).rstrip("."), said
 
 
 def title(doc: dict) -> str:

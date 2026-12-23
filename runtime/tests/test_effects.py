@@ -256,8 +256,9 @@ def test_a_pull_request_with_a_character_nobody_can_see_is_never_an_effect(name,
     parsed = {"repository": "example-org/web", "base": "main", "head": "wb/request-1", "title": "T", "body": "B\n\n\t- c", }
     cfg, task = {"code": {**CODE, "branch_prefix": "wb/"}}, {"parent_id": 1}
     assert effect_pull_request.mismatch(parsed, cfg, task) is None and effect_pull_request.mismatch({**parsed, "title": SEEN, "body": SEEN}, cfg, task) is None
-    assert effect_pull_request.mismatch({**parsed, where: UNSEEN[name]}, cfg, task) == (
-        effect_pull_request.hidden_text.sentence([UNSEEN[name]]).rstrip("."), effect_pull_request.hidden_text.refusal([UNSEEN[name]]))
+    key, fields = effect_pull_request.hidden_text.refusal([UNSEEN[name]])
+    key = {"HIDDEN_CHARACTERS": "REFUSED_PR_HIDDEN", "HIDDEN_CHARACTERS_NEAR": "REFUSED_PR_HIDDEN_NEAR"}[key]
+    assert effect_pull_request.mismatch({**parsed, where: UNSEEN[name]}, cfg, task) == (phrases.en(key).format(**fields).rstrip("."), (key, fields))
     assert "configuration" in effect_pull_request.mismatch({**parsed, "base": "develop", where: UNSEEN[name]}, cfg, task)[0], "the older refusal still comes first"
 
 
@@ -266,7 +267,7 @@ def test_the_person_reads_why_in_a_plain_sentence_and_no_card_of_the_pull_reques
     case = gate_project(tree, gate=shown_gate(tree, **{where: UNSEEN["a tag run"]}))
     item = case["item"]
     assert case["out"]["ending"] == "gate" and item["kind"] == "review" and item["payload_sha256"] is None and provider_calls(tree) == []
-    assert item["body"].startswith("The pull request was not opened: " + phrases.en("HIDDEN_CHARACTERS_NEAR").format(words="Carry") + "\n\n")
+    assert item["body"].startswith("The pull request was not opened: " + phrases.en("REFUSED_PR_HIDDEN_NEAR").format(words="Carry") + "\n\n")
 
 
 def test_a_refused_pull_request_is_written_again_after_the_persons_answer_and_then_has_its_card(tree):
