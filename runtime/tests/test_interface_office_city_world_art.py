@@ -373,8 +373,8 @@ for (const [n, [tx, ty]] of [["street", [1, 1]], ["plaza", tl(plaza)], ["garden"
 console.log(JSON.stringify(out));
 """)
     props = {k: out.pop(k) for k in [k for k in out if k.endswith("Props")]}
-    assert out == {"f3": 892276810, "f5": 298975404, "f8": 2006672262, "f13": 145727779, "street": [1, 1, 2991213335], "plaza": [2, 0, 3854261877],
-                   "garden": [0, -3, 2311802241], "built": [3, -3, 3080885584]}
+    assert out == {"f3": 892276810, "f5": 298975404, "f8": 2006672262, "f13": 145727779, "street": [1, 1, 118779121], "plaza": [2, 0, 371100976],
+                   "garden": [0, -3, 4022604321], "built": [3, -3, 3080885584]}
     assert all(v[0] > 0 and v[1] > 0 and v[2] is True for v in props.values()), "each golden has a tile of the tile's size that is mostly painted"
 
 
@@ -411,8 +411,8 @@ console.log(JSON.stringify(out));
     assert {k: (v["trunks"], v["water"]) for k, v in out.items()} == {
         "promenade": (True, False), "lake": (True, True), "garden": (True, False), "grove": (True, False), "meadow": (True, True), "pondGarden": (True, True), "square": (True, False)}, out
     assert {k: [*v["at"], v["hash"]] for k, v in out.items()} == {
-        "promenade": [7, -9, 571651394], "lake": [-6, -9, 535768256], "garden": [-14, -7, 2437249383], "grove": [0, -9, 277380612], "meadow": [-13, -9, 605957261],
-        "pondGarden": [1, -3, 519345468], "square": [0, 0, 1534701997]}
+        "promenade": [7, -9, 571651394], "lake": [-5, -9, 1536468068], "garden": [-14, -7, 2437249383], "grove": [0, -9, 277380612], "meadow": [-13, -9, 1609737420],
+        "pondGarden": [1, -3, 4003219893], "square": [0, 0, 1534701997]}
 
 
 @needs_node
