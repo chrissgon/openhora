@@ -1,0 +1,9 @@
+## 2026-12-23: a stopped run keeps the count of what it spent (CANCEL-METER; infrastructure)
+
+**Fault.** A stop ended the run's container and key proxy and moved the run folder (or ended the process) before the run's own thread wrote `outputs/meter.json`, so the row of the run said nothing of what it spent. The lock of the process groups was not re-entrant either: a stop handler on top of the thread that held it would have waited for itself.
+
+**Decision.** `evals/execution.py` keeps every contained run in progress in `PENDING`, and one function, `settle_meter`, writes its meter once: the run's own thread calls it when its key proxy is gone, and `stop_all_groups` calls it for what is left, after it removed the containers and released the key proxies and before any folder is moved. A stop waits for nothing new: it reads and writes small files under `RUN_ROOTS_LOCK`. The meter says one of three things: the key proxy's count; `{"lost": true}`, when the proxy was there and its count cannot be read; or zero counts with `"proxy": "not_started"`, when the stop came before the proxy had a meter. A reader never takes a lost count for a spend of zero: `lab.reported_usage` gives no token figure when nothing was counted and something is not known. The write follows no link of the run's and sets aside a folder planted at the name. `GROUPS_LOCK` is re-entrant.
+
+**Rejected.** Making the stop wait for the run's thread (it cannot, when the handler runs on top of that thread). Returning the folders later (the process ends right after).
+
+**Left.** A stop before `run_failure` (the fixture's commit, the staging) leaves no meter file, as a run with no key proxy. A stop handler on top of the few lines that register a new process may miss that process; its key proxy is released, so it can spend nothing. No file of the measurement fingerprint changed.

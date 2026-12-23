@@ -31,6 +31,7 @@ Usage (a library):
 
 Standard library only. Runs on Python 3.9.
 """
+import contextlib
 import datetime
 import glob
 import hashlib
@@ -603,7 +604,8 @@ def stop_group(pgid, proc=None, grace=STOP_GRACE):
 
 
 def stop_all_groups(grace=STOP_GRACE):
-    """End every group still registered; no new one starts afterwards."""
+    """End every group still registered; no new one starts afterwards. When their containers and key proxies are gone,
+    the meter of every run in progress is written to its out folder (settle_meter), before a caller moves it."""
     STOPPING.set()
     with GROUPS_LOCK:
         pending, containers, held, served = list(GROUPS), list(CONTAINERS), list(HELD), list(LOCAL_HELD)
@@ -635,12 +637,82 @@ def stop_all_groups(grace=STOP_GRACE):
             os.killpg(pgid, signal.SIGKILL)
         except (ProcessLookupError, PermissionError):
             pass
+    with RUN_ROOTS_LOCK:
+        keys = list(PENDING)
+    for key in keys:
+        settle_meter(key)
 
 
 CONTAINERS = set()  # names of containers started and not yet ended; guarded by GROUPS_LOCK
 HELD = set()  # run ids whose key proxy and network are up and not yet released; guarded by GROUPS_LOCK
 LOCAL_HELD = set()  # run ids whose model server and network are up and not yet released; guarded by GROUPS_LOCK
 METER_POLL = 0.25  # how long the meter file must stay unchanged, after the run container is gone, before it is read
+
+
+# Contained runs whose meter is not yet in their out folder: {key: entry}, guarded by RUN_ROOTS_LOCK. An entry is made by
+# run_group for a box that names its "out", and taken out by settle_meter(), called by whoever gets there first: the run's
+# own thread when its key proxy is gone, or a stop, which may end the process before that thread goes on.
+#
+# The order of the two locks. settle_meter() holds RUN_ROOTS_LOCK for its own file work only: never while it waits for a
+# process, for Docker or for GROUPS_LOCK. So no thread waits for RUN_ROOTS_LOCK while it holds GROUPS_LOCK. A stop handler
+# that runs on top of a holder of RUN_ROOTS_LOCK may take GROUPS_LOCK (RUN_ROOTS_LOCK first, then GROUPS_LOCK), which is
+# safe only because nothing takes the two the other way round.
+PENDING = {}
+NOT_STARTED = {"input": 0, "output": 0, "cache_read": 0, "cache_write": 0, "unknown_responses": 0, "proxy": "not_started"}
+LOST = {"lost": True}  # no counts: a reader takes it as a count that is not known (runtime/costs.py), never as zero
+
+
+def settle_meter(key):
+    """Write what is known of a run's spend into <out>/meter.json, once: the key proxy's count; LOST when the proxy was
+    there and its count cannot be read; NOT_STARTED when a stop arrived before the proxy had a meter. A run with no key
+    proxy only loses a meter.json of its own making. Never raises."""
+    with RUN_ROOTS_LOCK:
+        entry = PENDING.get(key)
+        if entry is None:
+            return
+        meter, path = None, entry["meter"]
+        if path:
+            meter = entry["read"](path)
+        box = entry["box"]
+        box["meter"] = meter
+        said = meter
+        if path and not meter:
+            if entry["held"] or os.path.lexists(path):
+                said = LOST
+            elif STOPPING.is_set():
+                said = NOT_STARTED
+        place_meter(entry["out"], said)
+        PENDING.pop(key, None)
+
+
+def place_meter(out_dir, meter):
+    """Put meter (or nothing, when None) at <out>/meter.json, whatever the run left there: the run's container could write
+    in <out>, so no link of its is followed, a folder at the name is set aside and the file is written under a random new
+    name and renamed over it. Never raises."""
+    path = os.path.join(out_dir, "meter.json")
+    try:
+        if os.path.islink(out_dir) or not os.path.isdir(out_dir):
+            if not os.path.isdir(os.path.dirname(out_dir)):
+                return  # the run folder was already moved back: nothing is made where it was
+            if os.path.lexists(out_dir):
+                os.remove(out_dir)
+            os.mkdir(out_dir)
+        mode = os.stat(out_dir).st_mode
+        if mode & 0o700 != 0o700:
+            os.chmod(out_dir, mode | 0o700)
+        if os.path.isdir(path) and not os.path.islink(path):
+            os.rename(path, tempfile.mkdtemp(prefix=".meter-planted-", dir=out_dir))  # over an empty folder: no walk, no wait
+        elif os.path.lexists(path):
+            os.remove(path)
+        if meter:
+            handle, temporary = tempfile.mkstemp(prefix=".meter-", dir=out_dir)  # O_EXCL and a random name: never a link
+            with os.fdopen(handle, "w", encoding="utf-8") as f:
+                json.dump(meter, f)
+            os.replace(temporary, path)
+    except OSError:
+        if meter:  # not silence: an empty file at the name reads as a count that was lost
+            with contextlib.suppress(OSError):
+                open(path, "x").close()
 
 
 def run_group(cmd, timeout, cwd=None, env=None, box=None):
@@ -661,7 +733,7 @@ def run_group(cmd, timeout, cwd=None, env=None, box=None):
     local model's run: its weights are checked against the file's (device, inode, size, mtime) taken with their hash, then
     a model server and an internal network of the run's own are started (executor.hold_local()) and the run is put on
     that network only, with no key; both are removed with the container on every way out (executor.release_local())."""
-    container = held = run_id = meter_dir = None
+    container = held = run_id = meter_dir = pending = None
     started = served = False  # hold() / hold_local() was called: what it made is released, whatever fails after it
     try:
         if box is not None and EXECUTOR == "container":
@@ -672,6 +744,11 @@ def run_group(cmd, timeout, cwd=None, env=None, box=None):
             try:
                 route = None if local else executor.held_route(box.get("pass") or (), env, network, model)
                 run_id = executor.new_run_id()
+                if box.get("out"):
+                    pending = run_id
+                    with RUN_ROOTS_LOCK:
+                        PENDING[pending] = {"out": box["out"], "box": box, "meter": None, "held": False, "read": executor.read_meter}
+                        box["settled"] = True  # its meter.json is settle_meter()'s from here on
                 if local:
                     models = load_local_models()
                     models.assert_unchanged(local["weights"], local["stat"])  # the file the id was hashed from, before each server
@@ -683,10 +760,18 @@ def run_group(cmd, timeout, cwd=None, env=None, box=None):
                         print(f"MODEL SERVER {local['alias']} ready after {loaded['seconds']} s (run {run_id})", file=sys.stderr)
                 if route:  # the key stays there; the run gets a placeholder and its own proxy's address
                     meter_dir = executor.meter_folder(temp_base())
+                    if pending:  # where hold() has the key proxy write, known before it starts: a stop may come first
+                        with RUN_ROOTS_LOCK:
+                            if pending in PENDING:
+                                PENDING[pending]["meter"] = os.path.join(meter_dir, f"{run_id}.json")
                     with GROUPS_LOCK:
                         HELD.add(run_id)  # before it starts: a stop in the meantime releases what hold() has made so far
                     started = True
                     held = executor.hold(run_id, model, env, network, meter_dir=meter_dir)
+                    if pending:
+                        with RUN_ROOTS_LOCK:
+                            if pending in PENDING:
+                                PENDING[pending].update(meter=held["meter"], held=True)
                 cmd, container = executor.command(cmd, box["root"], cwd=cwd, env=env, runner=box.get("runner"),
                                                   pass_names=box.get("pass") or (), network=network, model=model, run_id=run_id,
                                                   **({"local": local} if local else {}))
@@ -715,7 +800,9 @@ def run_group(cmd, timeout, cwd=None, env=None, box=None):
                         finally:
                             with GROUPS_LOCK:
                                 HELD.discard(run_id)
-                    if held:  # read last: it holds what the proxy wrote when it stopped
+                    if pending:  # read last: it holds what the proxy wrote when it stopped; a stop may have done it
+                        settle_meter(pending)
+                    elif held:
                         box["meter"] = load_executor().read_meter(held["meter"])
                 finally:
                     try:
@@ -746,17 +833,8 @@ def wait_idle(executor, path, route):
 
 def write_meter(out_dir, box):
     """Leave the run's meter in <out>/meter.json, or remove a file of that name: the run could have made one, and
-    only the key proxy's count is the run's meter. Called by the host after the run's container is gone."""
-    path = os.path.join(out_dir, "meter.json")
-    meter = (box or {}).get("meter")
-    try:
-        if os.path.lexists(path):
-            os.remove(path)
-        if meter:
-            with open(path, "w", encoding="utf-8") as f:
-                json.dump(meter, f)
-    except OSError:
-        pass
+    only the key proxy's count is the run's meter. For a run that settle_meter() does not write (no container)."""
+    place_meter(out_dir, (box or {}).get("meter"))
 
 
 def _run_group(cmd, timeout, cwd, env, container):
@@ -797,7 +875,7 @@ def run_failure(runner, prompt_path, cwd, model, out, env=None, timeout=900, max
         cmd += ["--allow-web"]
     if no_tools:  # a grading call: the model judges text and is given nothing to act with
         cmd += ["--no-tools"]
-    box = {**box, "model": model} if box is not None else None
+    box = {**box, "model": model, "out": out} if box is not None else None
 
     def stopped():
         return " (the key proxy stopped the run at its token budget)" if ((box or {}).get("meter") or {}).get("budget_reached") else ""
@@ -806,7 +884,8 @@ def run_failure(runner, prompt_path, cwd, model, out, env=None, timeout=900, max
         try:
             r = run_group(cmd, timeout, cwd=start_dir, env=env, box=box)
         finally:
-            write_meter(out, box)
+            if not (box or {}).get("settled"):
+                write_meter(out, box)
     except subprocess.TimeoutExpired:
         with open(os.path.join(out, "error.log"), "w", encoding="utf-8") as f:
             f.write(f"stopped after --timeout {timeout}s\n")

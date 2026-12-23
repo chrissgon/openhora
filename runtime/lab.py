@@ -932,7 +932,9 @@ def reported_usage(dest: str) -> dict:
                 sums[key] = (sums[key] or 0) + value
     metered = costs.metered_usage(dest)  # the key proxy's own count, which the run could not change, when it has one
     if metered is not None:  # a lower bound when the proxy could not count every answer (metered["unknown_responses"])
-        sums["total_tokens"] = sum(metered[kind] for kind in costs.KINDS)
+        total = sum(metered[kind] for kind in costs.KINDS)
+        # nothing counted and something not known (a count that was lost): unknown, never a spend of zero
+        sums["total_tokens"] = None if total == 0 and metered["unknown_responses"] else total
     return sums
 
 
