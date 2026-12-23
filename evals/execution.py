@@ -567,7 +567,8 @@ def contained_env(run_dir, pass_env=()):
 
 
 # Process groups started and not yet ended, so that stopping this script stops every one of them.
-GROUPS, GROUPS_LOCK, STOPPING = set(), threading.Lock(), threading.Event()
+# Re-entrant: a stop handler may run on top of a change of these sets in its own thread; stop_all_groups reads copies.
+GROUPS, GROUPS_LOCK, STOPPING = set(), threading.RLock(), threading.Event()
 STOP_GRACE = 5.0  # seconds between TERM and KILL; an adapter needs about two to stop its own runner
 
 
