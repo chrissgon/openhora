@@ -2197,6 +2197,32 @@ console.log(JSON.stringify({ full, over, fewer }));
     assert out["over"] <= 48, f"a canvas given back is counted in its own frame: {out}"
 
 
+@needs_node
+def test_a_large_screen_in_the_phone_layout_lets_a_rests_view_go_rather_than_pass_the_budget(tmp_path):
+    """The two rests' views and the view itself do not fit together at 820 by 1180, dpr 2: what is pinned and out of view goes last, and it goes."""
+    out = node(tmp_path, RIG + SPY + ROUND2 + r"""
+const world = await view({ w: 820, h: 1180 }, 2);
+world.fit();
+await settle(world);
+for (let i = 0; i < 12; i++) { world.control.input.panBy(300, 300); await step(world); }
+await settle(world);
+const corner = world.stats().restKept;
+world.zoomBy(1);
+await settle(world);
+for (let i = 0; i < 6; i++) { world.control.input.panBy(-300, -300); await step(world); }
+await settle(world);
+const inside = world.stats();
+world.backToCity();
+await settle(world);
+const jobs = sp.log.jobs.length;
+await run(40, 100, 1);
+console.log(JSON.stringify({ mb: most / 1048576, corner, inside: inside.unpainted, back: world.stats().unpainted, again: sp.log.jobs.length - jobs }));
+""")
+    assert out["mb"] <= 48, f"inside the budget at every step: {out}"
+    assert out["inside"] == 0 and out["back"] == 0, f"no tile of the view is let go: {out}"
+    assert out["again"] == 0, f"at rest nothing is painted again: {out}"
+
+
 # --- CITY-LOOK CL5: the building mark (9) -----------------------------------------------------------------------------------------------------------------------
 BLOCKS_CSS = (INTERFACE / "css" / "blocks.css").read_text(encoding="utf-8")
 MARK = r"""

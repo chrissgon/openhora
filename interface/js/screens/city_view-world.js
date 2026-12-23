@@ -465,7 +465,7 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
   /** @type {{ plan: unknown, key: string, keys: Set<string> } | null} */
   let restMemo = null;
   /**
-   * The keys that are never evicted (Z7, ruling W2-64): the tiles of the level the city last rested at (`control.cityRest()`) and of the overview level (the camera's last rest at the city's own
+   * The keys that are never evicted on the desk, and last on the phone (Z7, ruling W2-64): the tiles of the level the city last rested at (`control.cityRest()`) and of the overview level (the camera's last rest at the city's own
    * view), each inside the view it rested with, at that level's mip. On the desk both with their ring; on the phone, whose budget cannot hold two rings, only the one the camera stands at.
    * @returns {Set<string>}
    */
@@ -488,12 +488,12 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
     return keys;
   }
 
-  /** Bring the bytes under the budget (Z7): the pool's free canvases first, then the least recently used kept tile that is not shown and not the rest level's. */
+  /** Bring the bytes under the budget (Z7): the pool's free canvases first, then the least recently used kept tile that is not shown and not the rest level's; on the phone the rest level's that are not shown go last. */
   function shrink() {
     const budget = tileBudget ?? TILE_BUDGET[desk];
     if (bytesHeld() <= budget) return;
     const shown = new Set([...tiles.values(), ...under.values()].map((t) => t.canvas));
-    const keep = restKeys();
+    let keep = restKeys();
     while (bytesHeld() > budget) {
       if (pool.shrink()) continue;
       let victim = null;
@@ -503,7 +503,12 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
         const at = used.get(key) || 0;
         if (at < oldest) { oldest = at; victim = key; }
       }
-      if (victim === null) return;
+      if (victim === null) {
+        // only what is shown and what is kept for the rests is left: a large screen in the phone layout cannot hold both rests' views beside its own, so the oldest of them goes too
+        if (!keep.size || desk !== "phone") return;
+        keep = new Set();
+        continue;
+      }
       const canvas = /** @type {HTMLCanvasElement} */ (kept.get(victim));
       kept.delete(victim);
       used.delete(victim);
