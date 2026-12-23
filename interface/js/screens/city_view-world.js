@@ -607,6 +607,9 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
     }
   }
 
+  /** The level the world will rest at: the running move's end, else the placed one. */
+  const endLevel = () => { const at = control.camera.anim; return at ? at.tz : p; };
+
   /** The view in world px: the whole element, and the free area. @returns {{ view: { x0: number, y0: number, x1: number, y1: number }, free: { x0: number, y0: number, x1: number, y1: number } }} */
   function views() {
     const c = control.camera;
@@ -887,10 +890,15 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
     if (!data) return;
     // lit windows are painted lit at night (3.6); by day none (the facade of a ready building lights the bays of the rooms WP-9 lights: CW6)
     const lit = ambient().night >= 0.12 ? data.nightBays : [];
-    const mip = mipOf(p, dpr()).m;
+    // while a move runs, the mip of its end: the picture is there when the camera rests (CITY-LOOK Z12)
+    const mip = mipOf(endLevel(), dpr()).m;
     const spec = { dress: dressed(), id: f.id, seed: data.seed, lit, w: f.w, floors: data.floors, m: mip, x: f.x, y: f.y };
     const key = painter.keys.facade(spec);
-    if (key === m.facadeKey || key === m.asked) return;
+    if (key === m.asked) return;
+    // a facade job the new key supersedes is cancelled, whether the new picture is shown already, kept, or still to be asked (CITY-LOOK Z4)
+    if (typeof m.jobId === "number" && typeof service.cancel === "function") service.cancel(m.jobId);
+    m.jobId = null;
+    if (key === m.facadeKey) { m.asked = key; return; }
     const have = store.facades.get(key);
     if (have && have.width > 0) {
       m.asked = key;
@@ -900,8 +908,6 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
       m.facade.style.setProperty("background", "");
       return;
     }
-    // a facade job the new key supersedes is cancelled (CITY-LOOK Z4)
-    if (typeof m.jobId === "number" && typeof service.cancel === "function") service.cancel(m.jobId);
     m.asked = key;
     const job = painter.facade({ ...spec, entranceX: undefined }, priority);
     const jid = /** @type {any} */ (job).id;

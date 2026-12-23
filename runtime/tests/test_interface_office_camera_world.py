@@ -1,6 +1,6 @@
 """Tests of the world's camera (CITY-WORLD, CW1; the never-outside rule and the overview's counts, CITY-LOOK CL4): the ported camera and its control (`office/camera.js`, `office/camera-control.js`) when they are built with an explicit
 set of `levels` (the city's world), and their unchanged behaviour when they are not (the building's camera and the phone's). With levels: the camera uses the levels
-whose whole view fits in its bounds, the view never leaves the bounds, every usable level is a rest, a pinch places the pieces again at each level it crosses (B1), snapping and stepping and moves
+whose whole view fits in its bounds, the view never leaves the bounds, every usable level is a rest, nothing is placed again in the middle of a gesture (Z12: a pinch only past four times the placed level), snapping and stepping and moves
 are in log2, a flight is one or three segments, the home target (the city, a building, an agent) is framed again on a measure and a replan and cleared by any
 input, the `moved` flag is set by input and by a fly, and the last rest below the interior level is kept. Without levels: whole steps, linear snapping and moves,
 byte for byte as `test_interface_office_camera.py` pins them (R2-M7). Offline: Node and a fake clock.
@@ -132,46 +132,79 @@ def test_a_camera_built_with_levels_rests_at_every_level_and_snaps_in_log2(tmp_p
     assert o["top"] == 6 and o["bottom"] == 0.25
 
 
-PINCH = RIG + r"""
+HELD = RIG + r"""
 const out = {};
+const M = { w: 1440, h: 900, insets: { ...ZERO } };
+/** a rig at the overview, whose every placement is recorded with whether the camera was moving */
+function held() {
+  const g = rig(mkPlan(Array.from({ length: 20 }, (_, i) => ({ id: "p" + i, cols: 4 }))), { rezoom: (l) => rezooms.push({ level: l, moving: Boolean(g.c.camera.anim || g.c.camera.freeZoom), zoom: g.c.camera.zoom }) });
+  const rezooms = [];
+  g.c.start({ kind: "city" }, null, 0);
+  g.c.measure(M);
+  g.run(600);
+  rezooms.length = 0;
+  return { ...g, rezooms };
+}
+const state = (g) => ({ rez: g.rezooms.slice(), zoom: g.c.camera.zoom, level: g.c.level(), animating: g.c.camera.animating });
 {
-  // B1: a pinch from 1/4 to 2 places the pieces again at 1/2, 1 and 2 before the settle, and only when the live zoom leaves [0.7, 1.5] of the placed level
-  const { c, rec, st } = rig(mkPlan(), { levels: levelsOf("phone") });
-  c.start({ kind: "city" }, null, 0.25);
-  c.measure({ w: 1000, h: 700, insets: { ...ZERO } });
-  c.camera.stop();
-  c.camera.zoom = 0.25; c.camera.freeZoom = false;
-  c.zoomStep(0); // places the pieces at 1/4 (a no-op move to the same level)
-  const first = rec.rezoom.length;
-  const steps = [];
-  let z = 0.25;
-  while (z < 2) {
-    z = Math.min(2, z * 1.05);
-    c.input.zoomAt(z, 500, 350, 0, false);
-    steps.push([Math.round(z * 1000) / 1000, c.level()]);
-  }
-  out.sequence = rec.rezoom.slice(first);
-  out.free = c.camera.freeZoom;
-  out.levelsSeen = [...new Set(steps.map((s) => s[1]))];
-  // each re-place happened where the ratio left [0.7, 1.5]
-  let placed = 0.25, ok = true;
-  for (const [zoom, level] of steps) { if (level !== placed) { const r = zoom / placed; if (r >= 0.7 && r <= 1.5) ok = false; placed = level; } }
-  out.hysteresis = ok;
-  // the trackpad's settle then takes the nearest level
-  c.input.settle(0); c.camera.update(T + 1000, null, 0);
-  out.settled = [c.camera.zoom, c.camera.freeZoom];
+  // a flight from 1/2 into a building, then one to the building farthest from it
+  const g = held();
+  out.from = g.c.camera.zoom;
+  g.c.flyTo({ kind: "building", id: "p0" }); g.run(1500);
+  out.into = state(g);
+  g.rezooms.length = 0;
+  const list = g.st.plan.buildings;
+  const far = list.reduce((a, b) => (Math.hypot(b.x - list[0].x, b.y - list[0].y) > Math.hypot(a.x - list[0].x, a.y - list[0].y) ? b : a), list[0]);
+  g.c.flyTo({ kind: "building", id: far.id });
+  out.farPath = g.c.camera.anim.path.length;
+  g.run(1500);
+  out.across = state(g);
+}
+{
+  // a wheel burst over every level, both ways: the steps come while the move runs
+  const g = held();
+  for (let k = 0; k < 6; k++) { g.c.zoomStep(1); g.run(48); }
+  g.run(3000);
+  out.burstIn = state(g);
+  g.rezooms.length = 0;
+  for (let k = 0; k < 6; k++) { g.c.zoomStep(-1); g.run(48); }
+  g.run(3000);
+  out.burstOut = state(g);
+}
+for (const [name, to] of [["near", 1.9], ["far", 3]]) {
+  // a pinch from 1/2, which knows no end
+  const g = held();
+  let z = 0.5;
+  while (z < to) { z = Math.min(to, z * 1.05); g.c.input.zoomAt(z, 700, 450, 0, false); }
+  const before = g.rezooms.slice();
+  g.c.input.settle(0); g.run(1500);
+  out[name] = { before, ...state(g) };
 }
 console.log(JSON.stringify(out));
 """
 
 
 @needs_node
-def test_a_pinch_places_the_pieces_again_at_each_level_with_hysteresis(tmp_path):
-    o = run_node(tmp_path, PINCH)
-    assert o["sequence"] == [0.5, 1, 2], "rezoom is called at 1/2, 1 and 2 during the pinch from 1/4 to 2, before the settle (B1)"
-    assert o["free"] is True and o["levelsSeen"] == [0.25, 0.5, 1, 2]
-    assert o["hysteresis"] is True, "the placed level changes only when zoom / placed leaves [0.7, 1.5]"
-    assert o["settled"] == [2, False], "the settle lands on a level"
+def test_nothing_is_placed_again_in_the_middle_of_a_gesture(tmp_path):
+    """CITY-LOOK Z12: a move with a known end keeps the placed level to its end, and places once, at rest."""
+    o = run_node(tmp_path, HELD)
+    assert o["from"] == 0.5 and o["into"]["zoom"] >= 1 and o["across"]["zoom"] >= 1 and o["farPath"] == 4, "a flight into a building, and one out, across and in to the farthest"
+    for name in ("into", "across", "burstIn", "burstOut"):
+        r = o[name]
+        assert len(r["rez"]) <= 1 and not any(x["moving"] for x in r["rez"]), f"{name}: at most one placement, after the last moving frame: {r['rez']}"
+        assert r["animating"] is False and r["level"] == r["zoom"], f"{name}: at rest the placed level is the zoom"
+    assert len(o["into"]["rez"]) == 1 and o["into"]["rez"][0]["level"] == o["into"]["zoom"]
+    assert o["burstIn"]["zoom"] == 6 and len(o["burstIn"]["rez"]) == 1 and o["burstOut"]["zoom"] == 0.5 and len(o["burstOut"]["rez"]) == 1, "the bursts crossed every level"
+
+
+@needs_node
+def test_a_pinch_places_the_pieces_again_only_past_four_times_the_placed_level(tmp_path):
+    """CITY-LOOK Z12: a pinch knows no end, so it lets the placed level go once the zoom is over four times away from it."""
+    o = run_node(tmp_path, HELD)
+    assert o["near"]["before"] == [], "from 1/2 to 1.9 nothing is placed before the settle"
+    assert len(o["near"]["rez"]) == 1 and o["near"]["zoom"] == 2 and o["near"]["level"] == 2, "the settle places once"
+    assert len(o["far"]["before"]) == 1 and o["far"]["before"][0]["zoom"] > 2, "from 1/2 to 3 it is placed once, past 2"
+    assert o["far"]["zoom"] == 3 and o["far"]["level"] == 3
 
 
 HOME = RIG + r"""
@@ -416,39 +449,6 @@ def test_a_camera_built_without_levels_keeps_its_linear_whole_steps(tmp_path):
 
 MOVES = RIG + r"""
 const out = {};
-function flight(startZoom, target, endTick = 1200) {
-  const { c, rec, st, run } = rig(mkPlan(), { levels: levelsOf("phone") });
-  c.start({ kind: "city" }, null, 0.25);
-  c.measure({ w: 1440, h: 900, insets: { ...ZERO } });
-  c.camera.stop(); c.camera.zoom = startZoom; c.camera.x = 4000; c.camera.y = 800; c.camera.clamp();
-  c.tick(st.figures, T);
-  const before = rec.rezoom.length;
-  c.flyTo(target);
-  let worst = 0, levels = [];
-  for (let t = 0; t < endTick; t += 16) {
-    T += 16; c.tick(st.figures, T);
-    const lv = c.level();
-    levels.push(lv);
-    worst = Math.max(worst, c.camera.zoom / lv, lv / c.camera.zoom);
-  }
-  return { rez: rec.rezoom.slice(before), worst, end: c.camera.zoom, level: c.level(), animating: c.camera.animating };
-}
-// a fly from the city (1/4) into a building at 1: the pieces follow the live zoom, one new level per octave, ratio in [0.7, 1.5] at every frame
-{
-  const f = flight(1 / 4, { kind: "building", id: "p5" });
-  out.into = { rez: f.rez, worst: Math.round(f.worst * 1000) / 1000, end: f.end, level: f.level, animating: f.animating };
-}
-// and from a building out to the city
-{
-  const f = flight(1, { kind: "city" });
-  out.out = { rez: f.rez, worst: Math.round(f.worst * 1000) / 1000, end: f.end, level: f.level, animating: f.animating };
-}
-// a camera without levels: a move's level is still the animation's target (byte for byte)
-{
-  const cam = new Camera();
-  cam.setView(800, 600, 1);
-  out.plain = [cam.levels().length, cam.log];
-}
 // seeding the last rest, and applying the home target again with no flag
 {
   const { c, st, run } = rig();
@@ -472,17 +472,6 @@ function flight(startZoom, target, endTick = 1200) {
 }
 console.log(JSON.stringify(out));
 """
-
-
-@needs_node
-def test_a_world_camera_places_the_pieces_at_the_live_zoom_through_a_flight(tmp_path):
-    o = run_node(tmp_path, MOVES)
-    i = o["into"]
-    assert i["rez"] == sorted(i["rez"]) and i["rez"][-1] == 1 and 0.5 in i["rez"] and len(i["rez"]) <= 5, "a fly from 1/4 into a building places the pieces at each octave it crosses, at most 5 times"
-    assert i["worst"] <= 1.5 + 1e-9 and i["end"] == 1 and i["level"] == 1 and i["animating"] is False, "the zoom stays within [0.7, 1.5] of the level, and the fly lands on 1"
-    out = o["out"]
-    assert out["rez"][-1] <= 0.5 and len(out["rez"]) <= 5 and out["worst"] <= 1.5 + 1e-9, "and from a building out to the city"
-    assert o["plain"] == [10, False] or o["plain"][1] is False, "a camera built without levels is not a log camera"
 
 
 @needs_node

@@ -493,14 +493,16 @@ dark.world.zoomBy(-1);
 for (let i = 0; i < 3; i++) for (const f of q.splice(0)) f(T += 16);
 const placed = all(dark.world.el, ".wb-scr-02-light").map((n) => n.attrs["data-p"]);
 const p = String(dark.world.stats().p);
-console.log(JSON.stringify({ far, lowSide: sideAt(low.world), lowLights: low.world.stats().lights, dayHidden: day.world.stats().lightsHidden, dayLights: day.world.stats().lights, nightHidden: night.world.stats().lightsHidden, t0side: t0.lightSide, placed, p, nowSide: dark.world.stats().lightSide }));
+const held = dark.world.stats().lightSide;
+await run(60, 16, 3);
+console.log(JSON.stringify({ held, far, lowSide: sideAt(low.world), lowLights: low.world.stats().lights, dayHidden: day.world.stats().lightsHidden, dayLights: day.world.stats().lights, nightHidden: night.world.stats().lightsHidden, t0side: t0.lightSide, placed, p, nowSide: dark.world.stats().lightSide }));
 """)
     assert out["far"]["side"] == 4096 and out["lowSide"] == 8192 and out["lowLights"] <= 9, "a light tile covers 2048 world px over the mip: the desk's overview at 1/2, the phone's at 1/4"
     assert out["far"]["lights"] <= 9 and all(size == [512, 512] for size in out["far"]["size"]), "the canvas stays 512 px, so the count at the far levels is small"
     assert out["dayHidden"] and out["dayLights"] == 0, "the light layer is hidden, and holds no tile, while the ambient is neutral"
     assert not out["nightHidden"]
     assert out["placed"] and all(v == out["p"] for v in out["placed"]), "light tiles are placed at the live level in the frames of the move"
-    assert out["nowSide"] != out["t0side"], "the light tile's window follows the mip"
+    assert out["held"] == out["t0side"] and out["nowSide"] != out["t0side"], "the light tile's window is held during the move and follows the mip at rest"
 
 
 @needs_node
@@ -548,25 +550,25 @@ console.log(JSON.stringify({ idle, queued: q.length }));
 
 
 @needs_node
-def test_a_pinch_places_the_pieces_at_each_level_it_crosses_and_the_tile_count_stays_within_the_ring(tmp_path):
+def test_a_pinch_keeps_the_placed_level_to_four_times_and_the_tile_count_stays_within_the_ring(tmp_path):
     out = node(tmp_path, RIG + r"""
 RED.v = false;
 const { world } = await make("s2-c-half", { layout: "phone", zoom: 0.25 });
 const input = world.control.input;
-const seenP = new Set();
+const seenP = [];
 const over = [];
-for (const z of [0.28, 0.36, 0.44, 0.6, 0.8, 1.1, 1.4, 1.8, 2.0]) {
+for (const z of [0.28, 0.36, 0.44, 0.6, 0.8, 1.0, 1.1, 1.4, 1.8, 2.0]) {
   input.zoomAt(z, 195, 380, T, false);
   await run(1, 16, 2);
   const s = world.stats();
-  seenP.add(s.p);
+  seenP.push([z, s.p]);
   const side = 512 / s.mip;
   const limit = (Math.ceil(PHONE_MEASURE.w / s.zoom / side) + 2) * (Math.ceil(PHONE_MEASURE.h / s.zoom / side) + 2);
   over.push([s.p, s.tiles, limit]);
 }
-console.log(JSON.stringify({ seen: [...seenP], over }));
+console.log(JSON.stringify({ seen: seenP, over }));
 """)
-    assert {0.5, 1, 2}.issubset(set(out["seen"])), "the pieces are placed again at 1/2, 1 and 2 while the pinch crosses them"
+    assert all(p == (0.25 if z <= 1.0 else 1) for z, p in out["seen"]), f"placed at 1/4 up to four times it, then once at 1: {out['seen']}"
     assert all(tiles <= limit for _, tiles, limit in out["over"]), "the attached tile count stays within (view / side + 2) squared during the pinch"
 
 
@@ -592,7 +594,7 @@ const screenAt = at ? cam.worldToScreen(f.x + at.x / s.p, f.y + at.y / s.p) : nu
 const pick = at ? world.pick(actor.figure.el, { x: screenAt.x, y: screenAt.y - 1 }) : null;
 console.log(JSON.stringify({ zoom: cam.zoom, p: s.p, a: s.a, mounted: s.mounted, w: Number(m.style.props.width.replace("px", "")), fw: f.w * s.p, actor: actor ? actor.id : null, pick }));
 """)
-    assert abs(out["zoom"] - 0.3) < 0.02 and out["p"] == 0.25, "the camera really stands at 0.3, the pieces at the level 1/4"
+    assert abs(out["zoom"] - 0.3) < 0.02 and out["p"] == 0.5, "the camera really stands at 0.3, the pieces held at the level 1/2 the pinch started from (Z12)"
     assert 0 < out["a"] < 1 and out["mounted"] >= 1, "the interior fades in below the half level on the phone"
     assert abs(out["w"] - out["fw"]) <= 1, "the box is the footprint times the placed level"
     assert out["actor"] and out["pick"] and out["pick"]["type"] == "agent" and out["pick"]["id"] == out["actor"], "a pick at the figure's point finds that figure, unconditionally"
@@ -1478,3 +1480,54 @@ for (const f of plan.buildings) {
 console.log(JSON.stringify({ rows, insets: m.insets }));
 """)
     assert len(out["rows"]) == 6 and all(r["ok"] and r["mid"] for r in out["rows"]), out["rows"]
+
+
+@needs_node
+def test_no_attached_tile_changes_its_level_during_a_move(tmp_path):
+    """CITY-LOOK Z12: nothing is placed again in the middle of a move; one placement, at rest."""
+    out = node(tmp_path, RIG + r"""
+const { world } = await make("s2-c-half", { layout: "phone", zoom: 0.25 });
+RED.v = false;
+const before = new Map(all(world.el, ".wb-scr-02-tile").map((n) => [n, n.attrs["data-p"]]));
+for (let k = 0; k < 3; k++) world.zoomBy(1);
+const changed = [];
+let frames = 0;
+while (world.control.camera.anim && frames < 200) {
+  await run(1, 16, 1);
+  frames += 1;
+  if (!world.control.camera.anim) break;
+  for (const [n, p] of before) if (n.parent && n.attrs["data-p"] !== p) changed.push(n.attrs["data-p"]);
+  changed.push(...(world.stats().p === 0.25 ? [] : ["p=" + world.stats().p]));
+}
+await run(80, 16, 3);
+const after = [...new Set(all(world.el, ".wb-scr-02-tile").map((n) => n.attrs["data-p"]))];
+console.log(JSON.stringify({ tiles: before.size, frames, changed, after, p: world.stats().p, zoom: world.stats().zoom }));
+""")
+    assert out["tiles"] > 0 and out["frames"] > 3 and out["changed"] == [], f"placed again in the middle of a move: {out['changed'][:5]}"
+    assert out["zoom"] == 2 and out["p"] == 2 and out["after"] == ["2"], "at rest everything stands at the new level"
+
+
+@needs_node
+def test_a_facade_job_of_a_destination_the_camera_left_never_replaces_the_picture(tmp_path):
+    """CITY-LOOK Z4: a step out reversed before its facades came: the jobs of the abandoned level are cancelled, though the picture shown is already the right one."""
+    out = node(tmp_path, RIG + SPY + r"""
+const sp = spy();
+const world = await build("s2-c-half", { sp, layout: "phone" });
+RED.v = false;
+const widths = () => boxes(world).flatMap((b) => { const c = b.querySelector(".wb-scr-02-facade").children[0]; return c ? [[b.attrs["data-project"], c.width]] : []; });
+const before = widths();
+const base = sp.log.jobs.length;
+sp.log.stall = true;
+world.zoomBy(-1);
+await run(2, 16, 0);
+const asked = sp.log.jobs.slice(base).filter((j) => j.kind === "facade");
+world.zoomBy(1);
+await run(2, 16, 0);
+const cancelled = asked.filter((j) => sp.log.cancels.includes(j.id)).length;
+sp.log.release();
+await run(120, 16, 3);
+console.log(JSON.stringify({ before, after: widths(), asked: asked.map((j) => j.m), cancelled, zoom: world.stats().zoom }));
+""")
+    assert out["asked"] and set(out["asked"]) == {0.25}, "the step out asked the facades at its end's mip"
+    assert out["zoom"] == 0.5 and out["cancelled"] == len(out["asked"]), "the step back cancels them"
+    assert out["before"] and dict(out["before"]).items() <= dict(out["after"]).items(), f"every facade keeps the right mip's picture: {out['before']} {out['after']}"
