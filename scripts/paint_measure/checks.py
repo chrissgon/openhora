@@ -1,19 +1,24 @@
 #!/usr/bin/env python3
-"""Pixel checks of the world's tile paths (CITY-LOOK CL-P1), run in the browser the measure harness uses.
+"""Checks of the world's picture (CITY-LOOK CL-P1 and CL4), run in the browser the measure harness uses.
 
   python3 scripts/paint_measure/checks.py --demo <built demo folder> --check half-tile
   python3 scripts/paint_measure/checks.py --demo <built demo folder> --check bitmap-upload
+  python3 scripts/paint_measure/checks.py --demo <built demo folder> --check no-outside
 
   half-tile        a 1/2 tile made on the main thread from its four 1:1 children (`drawImage` of each into a quarter, as Z6 does) is within a colour difference
                    (CIE76 delta E) of 6 of the Worker's `halve()` picture, on every 8 by 8 block of the tile.
   bitmap-upload    a ground tile the world uploaded is not blank and equals its job's pixels, by each path: the bitmap path (`createImageBitmap` then
                    `transferFromImageBitmap`) and, with `createImageBitmap` removed from the page, the strips of `putImageData`.
+  no-outside       on a desk of 1440x900 and a phone of 375x760, at 9 pans of the overview: the world's bounds are the plan's extent and the view's rect is inside
+                   them, and with the page's ground colour set to magenta no pixel of the world is magenta. The same count with the world hidden must find them.
 
 Exit code 0 when the check passes, 1 when it fails, 2 on a usage error. The pinned Playwright is run through `uv`; the demo is copied and the world file
 given the harness's one-line hook (never the repository)."""
 from __future__ import annotations
 
 import argparse
+import base64
+import contextlib
 import json
 import sys
 import tempfile
@@ -23,6 +28,22 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import browser as B  # noqa: E402
 
 DELTA_E_MAX = 6.0
+#: The views `no-outside` opens: the harness's desk, and its phone at the narrow width the check asks for.
+OUTSIDE_CONFIGS = ("desk1", "phone375")
+B.CONFIGS.setdefault("phone375", {**B.CONFIGS["phone"], "viewport": {"width": 375, "height": 760}})
+
+#: Keep the plan the mount gives the world: the injected line assigns `__wbWorld` before the first `set`.
+KEEP_PLAN = r"""
+(() => {
+  let world = null;
+  Object.defineProperty(globalThis, "__wbWorld", { configurable: true, get: () => world, set: (w) => {
+    world = w;
+    if (!w) return;
+    const set = w.set.bind(w);
+    w.set = (model) => { if (model.plan) globalThis.__wbPlan = model.plan; return set(model); };
+  } });
+})();
+"""
 
 COMMON = r"""
 const lab = (r, g, b) => {
@@ -97,19 +118,25 @@ async () => {
 """
 
 
-def run_page(demo: Path, script: str, strip_bitmaps: bool):
-    """Open the city in a fresh context, run `script` in the page and return its result."""
+@contextlib.contextmanager
+def city_page(demo: Path, config: str = "desk1", init: str | None = None):
+    """The city open in a fresh context of one view, with its first tiles; `init` is a script the page runs before its own."""
     with tempfile.TemporaryDirectory(prefix="wb-checks-") as tmp:
         copy = B.prepared_copy(demo, Path(tmp) / "demo")
         with B.serve(copy) as port, B.browser() as (_pw, b):
-            ctx = B.new_context(b, "desk1")
-            if strip_bitmaps:
-                ctx.add_init_script("delete globalThis.createImageBitmap;")
+            ctx = B.new_context(b, config)
+            if init:
+                ctx.add_init_script(init)
             pg = B.open_city(ctx, port)
             pg.wait_for_function("() => globalThis.__wbWorld.stats().keptTiles > 0", timeout=20000)
-            out = pg.evaluate(script)
+            yield pg
             ctx.close()
-            return out
+
+
+def run_page(demo: Path, script: str, strip_bitmaps: bool, config: str = "desk1"):
+    """Open the city in a fresh context, run `script` in the page and return its result."""
+    with city_page(demo, config, "delete globalThis.createImageBitmap;" if strip_bitmaps else None) as pg:
+        return pg.evaluate(script)
 
 
 def check_half(demo: Path) -> bool:
@@ -134,17 +161,73 @@ def check_upload(demo: Path) -> bool:
     return ok
 
 
+#: The pixels of magenta in a PNG given in base64.
+MAGENTA = r"""async (b64) => {
+  const image = new Image();
+  image.src = "data:image/png;base64," + b64;
+  await image.decode();
+  const c = document.createElement("canvas"); c.width = image.width; c.height = image.height;
+  const g = c.getContext("2d"); g.drawImage(image, 0, 0);
+  const d = g.getImageData(0, 0, c.width, c.height).data;
+  let n = 0;
+  for (let k = 0; k < d.length; k += 4) if (d[k] > 240 && d[k + 1] < 16 && d[k + 2] > 240) n += 1;
+  return n;
+}"""
+
+#: How far, in CSS pixels, the view's rect leaves the plan's extent, and whether the world's bounds are that extent.
+GEOMETRY = r"""() => {
+  const c = __wbWorld.control.camera, b = __wbWorld.control.bounds(), e = __wbPlan.extent;
+  const w = c.viewW / 2 / c.zoom, h = c.viewH / 2 / c.zoom;
+  return { out: Math.max(0, b.x - (c.x - w), b.y - (c.y - h), c.x + w - (b.x + b.w), c.y + h - (b.y + b.h)) * c.zoom,
+    bounds: b.x === e.x && b.y === e.y && b.w === e.w && b.h === e.h, zoom: c.zoom };
+}"""
+
+
+def check_outside(demo: Path) -> bool:
+    ok = True
+    for config in OUTSIDE_CONFIGS:
+        with city_page(demo, config, KEEP_PLAN) as pg:
+            pg.evaluate("__wbWorld.fit()")
+            pg.evaluate("__waitIdle(60000)")
+            pg.evaluate("document.querySelector('.wb-scr-02-city').style.setProperty('--wb-ground', '#ff00ff')")
+            clip = pg.evaluate("(() => { const r = __wbWorld.el.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; })()")
+
+            def magenta() -> int:
+                return pg.evaluate(MAGENTA, base64.b64encode(pg.screenshot(clip=clip)).decode())
+
+            pg.evaluate("__wbWorld.el.style.visibility = 'hidden'")
+            planted = magenta()
+            pg.evaluate("__wbWorld.el.style.visibility = ''")
+            rows = []
+            for ux in (-1, 0, 1):
+                for uy in (-1, 0, 1):
+                    pg.evaluate(f"() => {{ const w = __wbWorld; w.fit(); w.control.interact(); w.control.input.panBy({ux} * -50000, {uy} * -50000); w.reframe(); }}")
+                    pg.wait_for_timeout(120)
+                    rows.append({**pg.evaluate(GEOMETRY), "magenta": magenta()})
+        worst = max(r["out"] for r in rows)
+        bounds = all(r["bounds"] for r in rows)
+        found = max(r["magenta"] for r in rows)
+        good = planted > 0 and bounds and worst <= 1e-6 and found == 0
+        print(f"no-outside ({config}): bounds are the extent {bounds}, view out of it {worst:.6f} px, magenta {found} px (world hidden: {planted} px), "
+              f"zoom {rows[0]['zoom']} -> {'pass' if good else 'FAIL'}")
+        ok = ok and good
+    return ok
+
+
+CHECKS = {"half-tile": check_half, "bitmap-upload": check_upload, "no-outside": check_outside}
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--demo", required=True, type=Path, help="the built demo folder (the one holding index.html and js/)")
-    ap.add_argument("--check", required=True, choices=["half-tile", "bitmap-upload"])
+    ap.add_argument("--check", required=True, choices=list(CHECKS))
     args = ap.parse_args(argv)
     if not (args.demo / "index.html").is_file():
         print(f"checks.py: {args.demo} holds no index.html", file=sys.stderr)
         return 2
     B.ensure_playwright()
     try:
-        ok = check_half(args.demo) if args.check == "half-tile" else check_upload(args.demo)
+        ok = CHECKS[args.check](args.demo)
     except B.AnchorError as e:
         print(f"checks.py: {e}", file=sys.stderr)
         return 2

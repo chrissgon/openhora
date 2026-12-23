@@ -251,7 +251,11 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
   const groundLayer = h("div", { class: "wb-scr-02-ground", "aria-hidden": "true" });
   const lightLayer = h("div", { class: "wb-scr-02-lights", "aria-hidden": "true" });
   const blds = h("div", { class: "wb-scr-02-blds" });
-  cam.append(groundLayer, lightLayer, blds);
+  // under every tile, the flat lawn, and under every light tile the hour's colour: what is not painted yet still looks like the city, by day and by night (CITY-LOOK 6)
+  const lawnBack = h("div", { class: "wb-scr-02-back", "aria-hidden": "true" });
+  const lightBack = h("div", { class: "wb-scr-02-back" });
+  lightLayer.append(lightBack);
+  cam.append(lawnBack, groundLayer, lightLayer, blds);
   const labelLayer = h("div", { class: "wb-scr-02-labels" });
   const twin = createWorldTwin({ onOpen: (entry) => openEntry(entry), onFocusEntry: (entry) => point(entry && entry.kind === "project" ? entry.id : null) });
   const twinPlace = h("div", { class: "wb-scr-02-twin" }, twin.el);
@@ -407,7 +411,7 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
   /** Make the tile's element. @param {number} tx @param {number} ty @param {number} m @param {number} side @returns {Tile} */
   function tileBox(tx, ty, m, side) {
     const box = h("div", { class: "wb-scr-02-tile", "data-mip": String(m) });
-    box.style.setProperty("background-color", painter.fallbacks.lawn(dressed()));
+    box.style.setProperty("background-color", painter.fallbacks.yard());
     return { el: box, canvas: null, tx, ty, m, side };
   }
 
@@ -626,6 +630,34 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
     return { view, free };
   }
 
+  /** The world rect the two backs cover, and the level they were placed at. @type {{ x0: number, y0: number, x1: number, y1: number, p: number } | null} */
+  let backAt = null;
+  /**
+   * Keep the backs under the view: placed over the view and a move's end together, a quarter of that more on each side, and placed again only when the view leaves them or the level
+   * changes, so a frame of a move writes nothing.
+   * @param {{ x0: number, y0: number, x1: number, y1: number }} view
+   */
+  function placeBacks(view) {
+    if (backAt && backAt.p === p && view.x0 >= backAt.x0 && view.y0 >= backAt.y0 && view.x1 <= backAt.x1 && view.y1 <= backAt.y1) return;
+    const cam = control.camera;
+    let { x0, y0, x1, y1 } = view;
+    if (cam.anim) {
+      const at = cam.clampedAt(cam.anim.tx, cam.anim.ty, cam.anim.tz);
+      const w = cam.viewW / 2 / cam.anim.tz;
+      const hh = cam.viewH / 2 / cam.anim.tz;
+      x0 = Math.min(x0, at.x - w); x1 = Math.max(x1, at.x + w); y0 = Math.min(y0, at.y - hh); y1 = Math.max(y1, at.y + hh);
+    }
+    const mx = (x1 - x0) / 4;
+    const my = (y1 - y0) / 4;
+    backAt = { x0: x0 - mx, y0: y0 - my, x1: x1 + mx, y1: y1 + my, p };
+    for (const el of [lawnBack, lightBack]) {
+      el.style.setProperty("left", `${backAt.x0 * p}px`);
+      el.style.setProperty("top", `${backAt.y0 * p}px`);
+      el.style.setProperty("width", `${(backAt.x1 - backAt.x0) * p}px`);
+      el.style.setProperty("height", `${(backAt.y1 - backAt.y0) * p}px`);
+    }
+  }
+
   /** The box of a tile in world px. @param {Tile} t */
   const boxOfTile = (t) => ({ x: t.tx * t.side, y: t.ty * t.side, w: t.side, h: t.side });
 
@@ -770,6 +802,7 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
   /** @type {Set<string>} the light tiles to repaint */
   const stale = new Set();
   let lastNeutral = true;
+  let lightBackColour = "";
   let lastSceneKey = "";
 
   /** The pavement's glow under each lit ground-storey window of the facades that are shown (3.6, 6.8), in world px. @returns {any[]} */
@@ -812,6 +845,8 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
     if (lastNeutral && !neutral) lightDirty = true;
     lastNeutral = neutral;
     if (!plan || neutral) return;
+    const dark = rgbCss(ambient().outside);
+    if (dark !== lightBackColour) { lightBackColour = dark; lightBack.style.setProperty("background-color", dark); }
     const side = lightSide();
     const x0 = Math.floor(view.x0 / side);
     const x1 = Math.floor(view.x1 / side);
@@ -1346,6 +1381,7 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
     else if (!movedAt) movedAt = t;
 
     // the light: the tiles are placed every frame (cheap); one is drawn at most per frame, never during a move
+    placeBacks(view);
     placeLight(view, !moving);
     let lightLeft = false;
     if (!moving && !spent() && !redo) lightLeft = paintLight();
@@ -1502,6 +1538,8 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
       const before = plan;
       plan = next.plan;
       // the picture keys hold the plan and the dress, so a change makes new tiles and facades; the old ones show, scaled, until those are painted
+      el.style.setProperty("--wb-world-lawn", painter.fallbacks.yard());
+      lawnBack.style.setProperty("background-color", painter.fallbacks.yard());
       if (dressChanged) { stale.clear(); lightDirty = true; }
       if (plan && plan !== before) {
         control.measure(measure());

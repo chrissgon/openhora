@@ -63,15 +63,17 @@ def test_the_layers_stand_in_the_order_of_the_scene_and_the_labels_after_the_cam
     out = node(tmp_path, RIG + r"""
 const { world } = await make("s3-c-world");
 const cam = world.el.children.find((c) => c.attrs.class === "wb-scr-03-cam");
+const lights = cam.children.find((c) => c.attrs.class === "wb-scr-02-lights");
 console.log(JSON.stringify({
-  top: world.el.children.map((c) => c.attrs.class), cam: cam.children.map((c) => c.attrs.class),
+  top: world.el.children.map((c) => c.attrs.class), cam: cam.children.map((c) => c.attrs.class), lights: lights.children.map((c) => c.attrs.class),
   inLabels: all(cam, ".wb-scr-02-labels").length, labels: all(world.el.querySelector(".wb-scr-02-labels"), ".wb-blk-wp-blabel").length,
   projects: boxes(world).map((b) => b.attrs["data-project"]), tiles: all(cam, ".wb-scr-02-tile").length,
   facade: boxes(world).map((b) => b.children.map((c) => c.attrs.class)),
 }));
 """)
     assert out["top"] == ["wb-scr-03-cam", "wb-scr-02-labels"], "the labels layer is a sibling after the camera layer, not inside it"
-    assert out["cam"] == ["wb-scr-02-ground", "wb-scr-02-lights", "wb-scr-02-blds"], "ground tiles under the light tiles under every building's container"
+    assert out["cam"] == ["wb-scr-02-back", "wb-scr-02-ground", "wb-scr-02-lights", "wb-scr-02-blds"], "the lawn's back, ground tiles over it, the light layer, every building's container"
+    assert out["lights"][0] == "wb-scr-02-back" and set(out["lights"][1:]) <= {"wb-scr-02-light"}, "the hour's back under every light tile"
     assert out["inLabels"] == 0 and out["labels"] >= 1
     assert out["projects"] and all(p for p in out["projects"]), "each container carries data-project"
     assert out["tiles"] > 0
@@ -400,7 +402,11 @@ def test_the_stylesheet_isolates_each_building_and_stacks_the_facade_under_the_i
     assert rule(".wb-scr-02-facade")["z-index"] == "0"
     wrapper = rule(".wb-scr-02-bld > .wb-scr-02-int")
     assert wrapper["z-index"] == "1" and wrapper["width"] == "var(--wb-int-w)" and wrapper["height"] == "var(--wb-int-h)", "the interior's pre-scale box is the footprint times max(p, 1/2)"
-    assert rule(".wb-scr-02-light")["mix-blend-mode"] == "multiply"
+    assert rule(".wb-scr-02-lights")["mix-blend-mode"] == "multiply", "the layer multiplies the ground once"
+    text = (WORLD.parent.parent.parent / "css" / "screens.css").read_text(encoding="utf-8")
+    blended = [sel.strip() for sel, body in re.findall(r"([^{}]+)\{([^}]*mix-blend-mode[^}]*)\}", re.sub(r"/\*.*?\*/", "", text, flags=re.S)) if "wb-scr-02-light" in sel or "wb-scr-02-back" in sel]
+    assert blended == [".wb-scr-02-lights"], "no light tile and no back blends by itself: over the back, a tile covers it rather than darkening twice"
+    assert rule(".wb-scr-02-world")["background-color"] == "var(--wb-world-lawn, transparent)"
     assert rule(".wb-scr-02-labels")["z-index"] == "2"
 
 
@@ -1727,3 +1733,46 @@ console.log(JSON.stringify({ back: seen.indexed, askedBack: tiles() - again, the
     assert out["moved"] > 1000 and out["fresh"] > 0 and out["there"] > 0, "the pan brought new tiles"
     assert out["other"] == [], f"the blocks are never walked: {out['other']}"
     assert out["askedBack"] == 0 and out["back"] == 0, f"nothing is read for tiles already seen: {out['back']} reads, {out['askedBack']} tiles asked"
+
+
+@needs_node
+def test_with_a_stalled_painter_at_night_the_two_backs_cover_the_view_at_every_frame_of_a_move(tmp_path):
+    """CITY-LOOK: what is not painted yet looks like the city: the lawn under every tile and the hour's colour under every light tile, wherever the view is."""
+    out = node(tmp_path, RIG + SPY + r"""
+const sp = spy();
+sp.log.stall = true;
+const world = await build("s3-c-night", { sp });
+RED.v = false;
+const c = world.control.camera;
+const cam = world.el.children.find((n) => n.attrs.class === "wb-scr-03-cam");
+const lawn = cam.children[0];
+const light = cam.children.find((n) => n.attrs.class === "wb-scr-02-lights").children[0];
+const px = (v) => parseFloat(v);
+let worst = 0, frames = 0, moved = 0, writes = 0;
+const read = () => {
+  const p = world.stats().p;
+  const view = { x0: c.x - c.viewW / 2 / c.zoom, y0: c.y - c.viewH / 2 / c.zoom, x1: c.x + c.viewW / 2 / c.zoom, y1: c.y + c.viewH / 2 / c.zoom };
+  for (const el of [lawn, light]) {
+    const s = el.style.props;
+    const b = { x0: px(s.left) / p, y0: px(s.top) / p, x1: (px(s.left) + px(s.width)) / p, y1: (px(s.top) + px(s.height)) / p };
+    worst = Math.max(worst, b.x0 - view.x0, b.y0 - view.y0, view.x1 - b.x1, view.y1 - b.y1);
+  }
+  frames += 1;
+};
+const far = world.control.camera;
+const start = { x: far.x, y: far.y, z: far.zoom };
+const go = async (act, n) => { act(); for (let i = 0; i < n; i++) { await run(1, 16, 1); read(); if (c.anim) moved += 1; } };
+await go(() => world.flyTo({ kind: "building", id: world.stats().home.id || boxes(world)[0].attrs["data-project"] }), 60);
+await go(() => world.zoomBy(1), 30);
+await go(() => world.control.input.panBy(-5000, -3000), 4);
+await go(() => world.control.input.panBy(9000, 6000), 4);
+await go(() => world.fit(), 90);
+await go(() => world.control.input.zoomAt(4, 100, 100, T, false), 30);
+console.log(JSON.stringify({ worst, frames, moved, painted: all(world.el, ".wb-scr-02-tile canvas").length, lawn: lawn.style.props["background-color"], light: light.style.props["background-color"],
+  world: world.el.style.props["--wb-world-lawn"], tile: all(world.el, ".wb-scr-02-tile").map((n) => n.style.props["background-color"])[0], yard: sp.painter.fallbacks.yard(), hidden: world.stats().lightsHidden }));
+""")
+    assert out["painted"] == 0 and not out["hidden"], "nothing is painted and it is night"
+    assert out["moved"] > 30, "the frames of moves are among those read"
+    assert out["worst"] <= 0.5, f"both backs cover the view at every one of {out['frames']} frames: {out['worst']} world px out"
+    assert out["lawn"] == out["world"] == out["tile"] == out["yard"], "one grass colour under unpainted ground, in every dress"
+    assert out["light"] and out["light"] != out["yard"], "the hour's colour over it"
