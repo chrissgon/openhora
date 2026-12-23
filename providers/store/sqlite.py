@@ -3880,9 +3880,11 @@ def routines_list(conn: sqlite3.Connection) -> list:
     return out
 
 
-def routine_change(conn: sqlite3.Connection, routine_id: int, **fields) -> dict:
+def routine_change(conn: sqlite3.Connection, routine_id: int, *, read: dict | None = None, **fields) -> dict:
     """Change the fields of a routine (flow, params, schedule, model, consent, providers, window_seconds, language). The approval is cleared and
-    the routine is a draft again: it fires nothing until the person approves the new content's hash. A cancelled routine is not changed."""
+    the routine is a draft again: it fires nothing until the person approves the new content's hash. A cancelled routine is not changed.
+    `read` is the row the caller worked the fields out from (routine_get), compared as routine_approve compares it: when the row is no longer
+    that one, nothing is written."""
     unknown = sorted(set(fields) - set(ROUTINE_FIELDS))
     if unknown:
         raise StoreError(f"a routine has no field {', '.join(unknown)}", EXIT_USAGE)
@@ -3892,6 +3894,9 @@ def routine_change(conn: sqlite3.Connection, routine_id: int, **fields) -> dict:
         row = _routine_row(conn, routine_id)
         if row["state"] == "cancelled":
             raise StoreError(f"routine {routine_id} is cancelled: it is not changed")
+        if read is not None and row != read:
+            raise StoreError(f"Routine {routine_id} was changed somewhere else at the same moment, so this change was not saved. "
+                             "Open the routine again, check it, and make the change again if you still want it.")
         sets = ", ".join(f"{k} = ?" for k in args)
         conn.execute(f"UPDATE routines SET {sets + ', ' if sets else ''}state = 'draft', approved_sha256 = NULL, approved_content = NULL, "
                      "approved_at = NULL, approved_by = NULL, updated_at = ? WHERE id = ?", (*args.values(), now, routine_id))
