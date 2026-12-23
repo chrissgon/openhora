@@ -26,6 +26,7 @@ lab = st.load("lab")
 ops = st.load("ops")
 ops_core = st.load("ops_core")
 ops_steps = st.load("ops_steps")
+ops_step_seams = st.load("ops_step_seams")
 sources = st.load("sources")
 steps = st.load("steps")
 kind = st.load("step_project_script")
@@ -51,6 +52,7 @@ def world(tmp_path, monkeypatch):
     monkeypatch.setattr(ops_core, "ROOT", str(built["tree"]))
     monkeypatch.setattr(sources, "provider_convert", lambda cfg, call=None: standin_convert)
     fx.install(built["tree"])
+    fx.replace(monkeypatch, ops_step_seams, built["tree"])
     project = str(built["project"])
     ops.accept_config(project, ops.project_config.load(project)["sha256"])
     built["path"] = project
@@ -77,7 +79,7 @@ def test_limit_34_no_credential_reaches_a_project_script_its_environment_is_a_li
     assert not [n for n in host.ENV_ALLOWED if any(w in n for w in ("KEY", "TOKEN", "SECRET", "PASSWORD", "PASSWD", "AUTH", "CRED", "PRIVATE"))]
     with pytest.raises(host.ProviderError):
         host.env_args({"OPENAI_API_KEY": "x"})
-    # the provider's own process: the resolver's minimum environment, no key (tested against the stand-in provider)
+    # the provider's own process: the resolver's minimum environment, no key (tested against the stand-in process in test_step_project_script.py)
     assert "ENV_MINIMUM" in Path(REPO / "providers" / "resolve.py").read_text(encoding="utf-8")
     # before approval: prepare names the line and never prints the value
     secret = "AKIA" + "Q" * 16
