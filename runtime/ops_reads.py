@@ -400,17 +400,23 @@ def conversation(project: str, conversation: str | None = ops_say.CONVERSATION, 
 
 
 def _private_card(text) -> bool:
-    """Whether an answer is a decision as `/pending <id>` prints it whose card has a line the MCP mode is not shown (phrases.CARD_PRIVATE), or a card that cannot be read as one."""
+    """Whether an answer is a decision as `/pending <id>` prints it that holds what the MCP mode's own call hides (ops_grants.private_view): a private line of its card
+    (phrases.CARD_PRIVATE), a card that cannot be read as one, or the messaging sender who asked (`result.asker`)."""
     if not isinstance(text, str) or not text.startswith("{"):
         return False
     try:
         item = json.loads(text)
-    except ValueError:
+    except (ValueError, RecursionError):
         return False
-    if item.get("kind") != "effect" or not isinstance(item.get("payload"), dict):
+    payload = item.get("payload")
+    if item.get("kind") != "effect" or not isinstance(payload, dict):
         return False
-    card = item["payload"].get("card")
-    return not phrases.card_valid(card) or len(phrases.card_without_private(card)) < len(card)
+    if isinstance(payload.get("result"), dict) and "asker" in payload["result"]:
+        return True
+    card = payload.get("card")
+    if not phrases.card_valid(card):
+        return "card" in payload or item.get("effect_word") in operations.ACCOUNT_APPROVAL_WORDS      # a post or a write-back has no card, and nothing of the accounts
+    return len(phrases.card_without_private(card)) < len(card)
 
 
 def _shown_text(ctx: dict, row: dict, asked_by, channel, sender) -> str:

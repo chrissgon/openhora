@@ -16,7 +16,7 @@ from test_board_mirror import tree  # noqa: F401  (the board world)
 from test_calendar_write import TITLE, made_event, ops, world  # noqa: F401  (the calendar world)
 from test_status_private import ACCOUNT_KINDS, CODE, NAME, failed
 
-ops_actor, phrases = (st.load(name) for name in ("ops_actor", "phrases"))
+ops_actor, ops_core, ops_say, phrases = (st.load(name) for name in ("ops_actor", "ops_core", "ops_say", "phrases"))
 
 
 def changed(world) -> int:
@@ -42,6 +42,24 @@ def test_the_conversation_does_not_give_the_mcp_mode_a_card_the_person_read(worl
         assert ops.conversation(world["path"], channel=channel)["messages"][-1]["text"] == phrases.en("STATUS_PRIVATE_LINE"), channel
     for channel in ("terminal", "page"):
         assert TITLE in ops.conversation(world["path"], channel=channel)["messages"][-1]["text"], channel
+
+
+PUBLIC_CARD = [["CARD_CAL_CREATE", {}]]
+
+
+@pytest.mark.parametrize("text, private", [
+    (json.dumps({"kind": "effect", "effect_word": "write", "payload": {"cycle": 0}}), False),      # a write-back has no card
+    (json.dumps({"kind": "effect", "effect_word": "calendar", "payload": {"cycle": 0}}), True),
+    (json.dumps({"kind": "effect", "effect_word": "write", "payload": {"card": [["CARD_NOT_A_KEY", {}]]}}), True),
+    (json.dumps({"kind": "effect", "effect_word": "calendar", "payload": {"card": PUBLIC_CARD}}), False),
+    (json.dumps({"kind": "effect", "effect_word": "calendar", "payload": {"card": PUBLIC_CARD, "result": {"asker": "telegram:777"}}}), True),
+    (json.dumps({"kind": "review", "payload": {"card": "no card"}}), False), (json.dumps({"kind": "effect", "payload": None}), False),
+    ("{not json", False), ('{"a":' * 12000, False)])
+def test_which_stored_decisions_are_private(world, text, private):  # noqa: F811
+    ctx = ops_core.context(world["path"])
+    ctx["store"].message_add(ctx["conn"], conversation=ops_say.CONVERSATION, role="assistant", text=text)
+    [shown] = ops.conversation(world["path"], channel="mcp")["messages"]
+    assert shown["text"] == (phrases.en("STATUS_PRIVATE_LINE") if private else text)
 
 
 @pytest.mark.parametrize("kind", ACCOUNT_KINDS)
