@@ -323,3 +323,28 @@ def test_the_subprocess_helper_never_reaches_a_mapping_under_the_real_home(tmp_p
         done = run(*args)
         assert SENTINEL not in done.stdout + done.stderr, args
     assert op.calls() == []
+
+
+@pytest.mark.parametrize("reads", ["report", "credentials_status"])
+def test_a_name_registered_while_the_registry_is_read_does_not_stop_the_reading(monkeypatch, tmp_path, reads):
+    """The service answers requests in threads: one lists the secrets while another registers a model's key (ops_core._own_key). The name
+    is added here in the middle of the reading, at the first secret read, so no thread and no luck is needed (issue #1393)."""
+    monkeypatch.setattr(res, "REGISTRY", dict(res.REGISTRY))
+    before, name = list(res.REGISTRY), "EXAMPLE_REGISTERED_MEANWHILE"
+    step = {"report": "resolve_state", "credentials_status": "_from_directory"}[reads]
+    real, read = getattr(res, step), []
+
+    def and_registers(*args, **kwargs):
+        read.append(args[0])
+        if len(read) == 1:
+            res.register([{"name": name, "purpose": "invented", "permission": "none", "readers": ["a test"]}], origin="a test")
+        return real(*args, **kwargs)
+    monkeypatch.setattr(res, step, and_registers)
+    folder = tmp_path / "credentials"
+    folder.mkdir(mode=0o700)
+    environ = {"OPENHORA_CREDENTIALS_DIR": str(folder), "XDG_CONFIG_HOME": str(tmp_path)}
+    if reads == "report":
+        assert [row["name"] for row in res.report(environ, store=None)] == before
+    else:
+        assert res.credentials_status(environ)["state"] == "ok" and len(read) == len(before)
+    assert name in res.REGISTRY

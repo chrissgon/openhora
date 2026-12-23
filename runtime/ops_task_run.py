@@ -83,6 +83,13 @@ MANDATORY_LINE = ("This delivery is a mandatory milestone: the next task accepts
 PREPARE_ERRORS = (skill_meta.SkillError, manifest.ManifestError, lab.LabError, core.OpsError, OSError, KeyError)
 
 
+def start_note(failure: Exception) -> str:
+    """The note of a task whose run could not start: the reason the platform words itself; an error nobody expected gives its type and place, never its message."""
+    if isinstance(failure, (skill_meta.SkillError, manifest.ManifestError, lab.LabError, core.OpsError)):
+        return f"the run could not start: {failure}"
+    return refusal_note.unexpected(core.place(failure))
+
+
 def _owner_of(root: str):
     """owner_of(path) for runtime/imported.py: the workbench skill that owns an artifact (a declared output, the artifact contract's
     one owner, placeholders read as wildcards, in either direction), or None."""
@@ -159,7 +166,7 @@ def _run_body(ctx: dict, started: dict) -> dict:
         return out
 
     # No use is recorded for an imported skill: scripts/evidence.py records the uses of the workbench's skills (decision I2).
-    out["use"] = None if started.get("imported") else ops_runs._use_start(ctx, run_id, skill, routing, instructions=bool(started["instructions"]))  # one use per run, also for a run made after an answer
+    out["use"] = None if started.get("imported") else ops_runs._use_start(ctx, run_id, skill, routing, instructions=bool(started["instructions"]), quiet=bool(started.get("child")))  # one use per run, also for a run made after an answer
     # Outside the run folder: the facade sets aside whatever it finds there.
     prepared_dir = os.path.join(cfg["data_dir"], core.PREPARED_DIR, str(run_id))
     skill_copy, copy = None, None
@@ -242,9 +249,16 @@ def _run_body(ctx: dict, started: dict) -> dict:
         ending_facts = manifest.ending_facts(core.ROOT, skill, skill_dir=copy) if copy else None
     except lab.LabError as e:
         return fail("internal", f"{e.kind}: {e.reason}", getattr(e, "attempts", 0))  # attempts: how many began (A-57)
+    except (core.OpsError, manifest.ManifestError) as e:      # a refusal the platform words itself: the record keeps it
+        if not started.get("child"):
+            traceback.print_exc()
+        return fail("internal", str(e), getattr(e, "attempts", 0))
     except Exception as e:  # the task never stays `running`: the error is recorded, then shown
-        traceback.print_exc()
-        return fail("internal", f"{type(e).__name__}: {e}", getattr(e, "attempts", 0))
+        if started.get("child"):      # its stderr is a file kept for days: no message (RUN-OUT)
+            print(f"internal error: {core.place(e)}", file=sys.stderr)
+        else:
+            traceback.print_exc()
+        return fail("internal", refusal_note.unexpected(core.place(e)), getattr(e, "attempts", 0))
     finally:
         shutil.rmtree(prepared_dir, ignore_errors=True)
         if skill_copy:

@@ -47,7 +47,7 @@ Standard library only. Runs on Python 3.9.
 from __future__ import annotations
 
 import hashlib
-import importlib.util
+import importlib
 import json
 import os
 import re
@@ -56,6 +56,7 @@ from urllib.parse import urlsplit
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import load_once  # noqa: E402
 import project_config  # noqa: E402  (the same folder: the one loader of providers/resolve.py)
 
 ROOT = os.path.dirname(HERE)
@@ -250,18 +251,13 @@ def route_sha256(route: dict) -> str:
 
 def _key(name: str, root: str):
     """The value of the secret `name`, or None. Never printed, logged, stored or put in a message."""
+    module, resolver = "workbench_secret_resolver_interpreter", None
     try:
-        spec = importlib.util.spec_from_file_location("workbench_secret_resolver_interpreter",
-                                                      os.path.join(root, "providers", "secrets", "resolver.py"))
-        resolver = sys.modules.get(spec.name)
-        if resolver is None:
-            resolver = importlib.util.module_from_spec(spec)
-            sys.modules[spec.name] = resolver     # its dataclasses look their module up by name
-            spec.loader.exec_module(resolver)
+        resolver = load_once.load(module, os.path.join(root, "providers", "secrets", "resolver.py"))
         resolver.register_file(os.path.join(root, "runtime", "secrets.json"))
         got = resolver.resolve_state(name)
     except Exception:   # noqa: BLE001 - an interpreter the resolver does not run on, a missing store library: no key, no reason
-        sys.modules.pop("workbench_secret_resolver_interpreter", None)
+        load_once.forget(module, resolver)     # the next call asks again, with a fresh one
         return None
     return got.value if got.state == "found" and got.value else None
 

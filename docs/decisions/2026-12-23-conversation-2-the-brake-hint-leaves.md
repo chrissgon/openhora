@@ -7,7 +7,7 @@
 - With no key, the service down or a spent limit, a brake in words gets the sentence of the state, the same as every other line. That sentence says that buttons and commands work and names `/help`.
 - In a project that is not readable (no entry in force for its language, or no time zone), a brake in words goes to the planning agent like any other line. It may wait behind the current run. With a question of the planning agent open, it is taken as its answer.
 - With conversation open nothing changes: the model reads the brake and asks before it acts, at once, while the planning agent works too.
-- `/cancel`, `/stop-task`, `/retry` and the buttons work in every state.
+- `/cancel`, `/stop-task`, `/retry` and the buttons work in every state of the conversation; while the planning agent is answering, a typed command is refused and must be sent again.
 
 **What stays in code.** A private line (a reminder, a write) in a project that is not readable gets the typed command and goes to no model and no planning agent.
 

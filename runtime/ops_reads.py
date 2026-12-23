@@ -34,6 +34,7 @@ import costs as costs_calc  # the operation `costs` would hide the module
 import dispatcher
 import drop
 import lab
+import load_once
 import manifest
 import operations
 import path_rule
@@ -543,7 +544,7 @@ def _secret_rows() -> tuple:
     (resolver.report(): the environment or the secret store), then the variables the lab names for the models'
     keys (lab.credential_missing). Never a value: the resolver's report holds none, and only its name, found and
     source are taken. note is None, or why a part could not be read."""
-    notes, rows = [], []
+    notes, rows, resolver = [], [], None
     try:
         resolver = core._load("workbench_secret_resolver_runtime", os.path.join(core.ROOT, *SECRET_RESOLVER))
         resolver.register_file(os.path.join(core.ROOT, "runtime", "secrets.json"))
@@ -553,7 +554,7 @@ def _secret_rows() -> tuple:
             notes.append(secret_state.LOCKED_NOTE)
         notes.extend(sorted({f"the credentials directory is unsafe: {r['detail']}" for r in report if r.get("state") == "unsafe"}))
     except Exception as e:  # an interpreter the resolver does not run on, a bad registry
-        sys.modules.pop("workbench_secret_resolver_runtime", None)
+        load_once.forget("workbench_secret_resolver_runtime", resolver)
         notes.append(f"the secret resolver could not be used: {type(e).__name__}")
     have = {row["name"] for row in rows}
     try:

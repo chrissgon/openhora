@@ -49,7 +49,6 @@ from __future__ import annotations
 
 import fnmatch
 import hashlib
-import importlib.util
 import os
 import re
 import stat
@@ -59,6 +58,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import lab  # noqa: E402  (the same folder)
+import load_once  # noqa: E402
 import path_rule  # noqa: E402
 import roles  # noqa: E402
 import skill_meta  # noqa: E402
@@ -115,13 +115,7 @@ def _oauth_label(line: str):
 
 
 def _redact():
-    name = "workbench_runtime_redact"
-    if name not in sys.modules:
-        spec = importlib.util.spec_from_file_location(name, REDACT)
-        module = importlib.util.module_from_spec(spec)
-        sys.modules[name] = module
-        spec.loader.exec_module(module)
-    return sys.modules[name]
+    return load_once.load("workbench_runtime_redact", REDACT)
 
 
 def credential_findings(text: str) -> list:
