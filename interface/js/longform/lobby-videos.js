@@ -41,7 +41,7 @@ export function createVideos(env) {
   const noPost = h("p", { class: "wb-steps-note wb-vd-no-post", text: "No post file under docs/marketing/content/ yet.", hidden: true });
   const uploadButton = h("button", { class: "pui-btn pui-solid pui-theme wb-vd-upload", type: "button", text: "Upload and start" });
   const form = h("div", { class: "wb-vd-form" }, fileBox, postLabel, postSelect, noPost, uploadButton);
-  const storyboard = createStoryboard({ api: env.api, project: env.project, entry: env.entry });      // V5-1: the advisory drawing of the chosen post's script
+  const storyboard = createStoryboard({ api: env.api, get project() { return env.project; }, entry: env.entry });      // V5-1: the advisory drawing of the chosen post's script
   const stage = h("div", { class: "wb-vd-stage", hidden: true });   // holds the playing video outside the list, so a redraw of the list never detaches (and so never pauses) it
   const checklist = createChecklist();      // VQ-P10c: advice above the upload; open while no video has started, folded after, then the person's own toggle
   const el = h("section", { class: "wb-sec wb-vd-sec", hidden: true }, head, lead, checklist.el, form, storyboard.el, list, stage, quota, note, error);
@@ -61,6 +61,7 @@ export function createVideos(env) {
   let adviceSet = false;    // the block's first open or folded state was decided; never again while the page lives
   let controller = null;
   let watching = null;      // {task, url, video}: the one video played before its approval, from a blob URL the page built
+  let of = env.project;     // the project what is above belongs to
   const may = (op) => pageMay(env.entry ? env.entry() : null, op);
   const here = () => onLoopback(hostOf(env));
 
@@ -83,13 +84,15 @@ export function createVideos(env) {
   async function load(force = false) {
     if (reading || !shown || !may("media-list") || !(force || Date.now() - readAt >= REREAD_MS)) return;
     reading = true;
+    const at = env.project;
     try {
-      media = await env.api.mediaList(env.project);
-      readAt = Date.now();
+      const got = await env.api.mediaList(at);
+      if (env.project === at) { media = got; readAt = Date.now(); }
     } catch (e) {
-      fail(e);
+      if (env.project === at) fail(e);
     }
     reading = false;
+    if (env.project !== at) return load(true);      // the list of the project now on screen was held back by this one
     draw();
   }
 
@@ -97,12 +100,15 @@ export function createVideos(env) {
   async function loadPosts() {
     if (readingPosts || !shown || !may("video-new")) return;
     readingPosts = true;
+    const at = env.project;
     try {
-      artifacts = await env.api.artifacts(env.project);
+      const got = await env.api.artifacts(at);
+      if (env.project === at) artifacts = got;
     } catch (e) {
-      fail(e);
+      if (env.project === at) fail(e);
     }
     readingPosts = false;
+    if (env.project !== at) return loadPosts();
     draw();
   }
 
@@ -110,11 +116,15 @@ export function createVideos(env) {
   async function loadChecklist() {
     if (adviceTried || !shown || !may("video-checklist")) return;
     adviceTried = true;
+    const at = env.project;
+    let got = null;
     try {
-      advice = await env.api.videoChecklist(env.project);
+      got = await env.api.videoChecklist(at);
     } catch (e) {
-      advice = null;
+      got = null;
     }
+    if (env.project !== at) return;
+    advice = got;
     draw();
   }
 
@@ -138,22 +148,24 @@ export function createVideos(env) {
   }
 
   /** Hands a started job to the poll and returns the sentence of its end. */
-  async function followed(queued) {
-    return resultText(await env.api.pollJob(queued.job, POLL_MS, { signal: controller ? controller.signal : undefined }));
+  async function followed(queued, signal = controller ? controller.signal : undefined) {
+    return resultText(await env.api.pollJob(queued.job, POLL_MS, { signal }));
   }
 
   /** One write of this section: every control is off while it sends, a refusal shows as it came, and the list is read again after it. */
   async function perform(key, label, work, { reread = true } = {}) {
     if (busy) return;
+    const at = env.project;
     busy = { key, label };
     clearMessages();
     draw();
     let sentence = "";
     try {
-      sentence = await work((next) => { busy = { key, label: next }; draw(); });
+      sentence = await work((next) => { if (env.project === at) { busy = { key, label: next }; draw(); } });
     } catch (e) {
-      if (!(e && e.name === "AbortError")) fail(e);
+      if (env.project === at && !(e && e.name === "AbortError")) fail(e);
     }
+    if (env.project !== at) return;      // the page went to another project: nothing of this one is said there
     busy = null;
     say(sentence);
     if (reread) {
@@ -175,12 +187,16 @@ export function createVideos(env) {
       return;
     }
     const post = picked.post;
+    const at = env.project;      // the recording and its video go where the press was made
+    const signal = controller ? controller.signal : undefined;
     await perform("upload", "Uploading...", async (relabel) => {
-      const received = await env.api.mediaIn(env.project, file);
-      picked.file = null;
-      fileInput.value = "";      // a second click never uploads the same recording twice
+      const received = await env.api.mediaIn(at, file);
+      if (env.project === at) {
+        picked.file = null;
+        fileInput.value = "";      // a second click never uploads the same recording twice
+      }
       relabel("Starting...");
-      return followed(await env.api.videoNew(env.project, received.media, post));
+      return followed(await env.api.videoNew(at, received.media, post), signal);
     });
   }
 
@@ -236,7 +252,9 @@ export function createVideos(env) {
   function watch(record, key) {
     if (!may("video-watch") || !here()) return;
     perform(key, "Loading the video...", async () => {
-      const blob = await env.api.videoWatch(env.project, record.task);
+      const at = env.project;
+      const blob = await env.api.videoWatch(at, record.task);
+      if (env.project !== at) return "";
       stopWatching();      // one at a time: the earlier address is given back
       const url = URL.createObjectURL(blob);
       const video = h("video", { class: "wb-vd-video", controls: "", playsinline: "", src: url, "aria-label": "The video waiting for your approval" });
@@ -378,6 +396,21 @@ export function createVideos(env) {
       const moved = stamp !== undefined && stamp !== seen;
       seen = stamp;
       shown = Boolean(isShown && detail);
+      if (env.project !== of) {      // another project: nothing chosen, read or said for the one before stays
+        of = env.project;
+        media = artifacts = advice = choicesShown = busy = null;
+        adviceTried = adviceSet = false;
+        readAt = 0;
+        picked.file = null;
+        picked.post = "";
+        fileInput.value = "";
+        stopWatching();
+        storyboard.stop();
+        storyboard.update("", false);
+        clearMessages();
+        if (controller) controller.abort();
+        controller = null;
+      }
       if (moved) adviceTried = false;
       rows = detail && detail.status && Array.isArray(detail.status.pending) ? detail.status.pending : [];
       if (!shown) {

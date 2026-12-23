@@ -12,7 +12,8 @@
 //     Check for updates and Keep as version → `source-refresh` with no body; the description's Save → `source-describe`; Remove from Archive →
 //     `source-remove` (G-28), then the Archive with the line and its Undo;
 //   - the reminders: `reminders` (with the recently cancelled, G-12) and `reminder-recipients` (G-11); Set reminder → `remind` with the recipient's
-//     reference (`to` for a service that lacks the recipients read); Forget → `reminder-forget`; Restore → `reminder-restore`.
+//     reference (while the service lacks the recipients read, one line stands where New reminder would); Forget → `reminder-forget`; Restore →
+//     `reminder-restore`.
 // No route of the service is named here: every call goes through the client the shell gives (`ctx.api`), and nothing is written that the person did
 // not press. The refusal of a write is drawn as the service's own sentence where the control stands; a write's answer asks one reload of every read
 // (the client's `onWrite`, which the shell registers). A read is held while its panel shows it and let go when it no longer does (one read per resource).
@@ -728,10 +729,8 @@ export function mount(first) {
       onSet: (value) => {
         if (!project) return;
         const p = project;
-        // the recipient's reference of `reminder-recipients` (G-11); a service that lacks that read takes the chat as `to`
-        const recipients = stateOf(R.recipients());
-        const by = recipients.error && M.isMissing(recipients.error) ? { to: value.recipient } : { recipient: value.recipient };
-        write(() => ctx.api.remind(p, value.time, value.text, by), (answer) => {
+        // the recipient's reference of `reminder-recipients` (G-11): the form is offered only when that read exists
+        write(() => ctx.api.remind(p, value.time, value.text, { recipient: value.recipient }), (answer) => {
           const a = isObject(answer) ? answer : {};
           const made = isObject(a.reminder) && typeof a.reminder.id === "number" ? a.reminder.id : null;
           saved = typeof a.reply === "string" ? a.reply : null;
@@ -776,8 +775,8 @@ export function mount(first) {
       drawing(() => {
         const state = stateOf(R.reminders());
         const recipients = stateOf(R.recipients());
-        const reminders = M.remindersModel({ reminders: state.value, error: state.error, canWrite: ctx.can("remind") && ctx.can("reminder-forget")
-          && ctx.can("reminder-restore"), memory: { forgotten, rowErrors, saved, fresh } });
+        const reminders = M.remindersModel({ reminders: state.value, error: state.error, canWrite: ctx.can("reminder-forget") && ctx.can("reminder-restore"),
+          canSet: ctx.can("remind"), unsettable: M.isMissing(recipients.error), memory: { forgotten, rowErrors, saved, fresh } });
         if (!reminders) return;
         if (!recipients.value && !recipients.error) return;
         const people = JSON.stringify([recipients.value, recipients.error && recipients.error.word]);

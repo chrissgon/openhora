@@ -9,6 +9,7 @@ Written 2026-12-22 for a cloud session and kept up to date by each package. The 
 | the CW6b merge | CW6b: the last clean-up: cold light tiles over several frames, each ground storey's own glass at night, the phone's tile budget, one move to the overview, names that follow a drag and stay under the panels, corners for the whole flight on the phone, "+" from the desk's overview to the nearest building, sizes said as the runtime says them; what differs from r3 is in "Amendments as built" J, the decisions are W2-125 to W2-137 |
 | the CL5 merge | CL5: one building mark, its corners outside the box (I; W2-117 to W2-124); `checks.py` gained `bmark-outside` |
 | the CL4 merge | CL4, CL-P2 and NF: the levels, the overview, the never-outside clamp, the held level, the interiors' rescale and the night rule (H; W2-104 to W2-116); `checks.py` gained `no-outside` and `night-flash`. The table of W2-65 and W2-67 is in that merge |
+| the API-B6 merge | API-B6a and B6b: the last 24 writes. 18 go to the service, `remind`, `audioRemove`, `audioRole` and `audioStarter` are not offered, `sync` and `dispatch` left the client; `MOCKS` is empty. Corrected after two reviews (W2-B6-3, -5, -6). Follow-ups for API-B7: the service's `confirm` is not bound to the previewed words; the web search and the explanation do not say their price before the press; only jobs that call a model are refused as `busy`; no read of the stored media set, so a reload of the page loses what a search found; a step whose start answer is lost can be sent, and paid, again, since the service does not recognise it as the same step; `project_config.resolver` registers `providers/resolve.py` before it has run |
 | the CW6a merge | CW6a: the old city painter is gone (`cityPainter`, `paintFacade`, `facadeHeight`, `paintGround`, the old branches of the dresses, the unused caches and keys of `worldPainter`); no picture of the world changed |
 | the CL2c merge | CL2c: the furnished patio (`TERRACE`), a path from its opening to the sidewalk, three looks of the small lawns chosen by block and side, `COMPOSE_VERSION` 3 |
 | the CL2b merge | CL2b: five park templates, four garden templates, lakes of 25 shapes, the square's wings (`js/office/city/templates.js`), `COMPOSE_VERSION` 2; night lamps placed without composing their blocks |
@@ -88,6 +89,14 @@ Playwright is `playwright==1.63.0` only, with its pinned headless shell, never t
 - Backlog, older than or beside this work: the zoom buttons are not disabled at the first and last level; a building's name is not part of its target, so the mark goes when the mouse moves onto it; the paler lawn behind a building at 1/4.
 - For CW7: a building's name may lie under the top bar while its facade is in view (1024 x 640 at rest; a landscape phone); prefer the side of the building that lies in the free area.
 - Report to the maintainer: the unpinned downloads of this work (Playwright, in `DECISIONS.md`); Safari was not measured by a person (W2-50).
+
+## Later polish (API-B6 review, not done)
+
+- L9: on the phone the selects (about 22 px) and the director's and sound search's fields (about 24 px) are small targets; "Follow the look" sits above its label.
+- N1: technical words reach the person: `stock_off`, `no_set` and command names, 64-digit hashes, slot names such as "beat7".
+- N2: a preview's words are drawn twice (under the button and as the notice); "1 changes" and "2 candidates for 1 slots" come from the service.
+- N3: the sound search field takes 80 characters and the service 60 plain letters, so the limit is learnt by a refusal.
+- N4: the credit lines of the sounds' approval, and `already` and `warnings` of a keep's preview, are not drawn.
 
 ## What stays with the maintainer
 

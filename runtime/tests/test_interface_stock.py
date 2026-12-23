@@ -82,7 +82,7 @@ function makeStock(options = {}) {
     videoMediaFind: async (p, t, confirm) => {
       calls.push(["find", confirm]);
       results.jf = confirm ? { confirmed: true, found: 2, sheet: "sheet-preview.png", message: "2 candidates for 1 slots; pick one per slot, then fetch the picks.",
-        slots: [{ slot: "beat7", show: "a shop front", search: "shop front", want: "image", candidates: [CAND(1), CAND(2, { licence: "cc0-1.0", author: "", page: "" })] }] }
+        slots: o.rows || [{ slot: "beat7", show: "a shop front", search: "shop front", want: "image", candidates: [CAND(1), CAND(2, { licence: "cc0-1.0", author: "", page: "" })] }] }
         : { confirmed: false, sources: ["shelf"], slots: [], message: "These words will be sent to shelf: shop front." };
       return { job: "jf" };
     },
@@ -120,13 +120,13 @@ out.preview = { calls: r.calls.filter((c) => c[0] === "find"), line: textOf(byCl
 click(btn(r.el, "Send the words and search")); await settle();
 const cands = byClass(r.el, "wb-cr-candidate");
 out.found = { calls: r.calls.filter((c) => c[0] === "find"), lines: cands.map((c) => textOf(byClass(c, "wb-cr-line")[0])), pages: cands.map((c) => byClass(c, "wb-cr-page").map(textOf)),
-  files: r.calls.filter((c) => c[0] === "file").map((c) => c[1]), imgs: tag(r.el, "img").map((i) => i.attrs.src.slice(0, 5)), anchors: tag(r.el, "a").length, fetchDisabled: btn(r.el, "Fetch the picks").disabled,
+  files: r.calls.filter((c) => c[0] === "file").map((c) => c[1]), imgs: tag(r.el, "img").map((i) => i.attrs.src.slice(0, 5)), anchors: tag(r.el, "a").length, fetchButton: labels(r.el).includes("Fetch the picks"),
   notice: textOf(byClass(r.el, "wb-cr-notice").slice(-1)[0]) };
 // a pick, then the fetch, then the set to read and approve
 click(btn(cands[0], "Pick this")); await settle();
 out.pick = { sent: r.calls.filter((c) => c[0] === "edit").slice(-1)[0][2], fetchDisabled: btn(r.el, "Fetch the picks").disabled, picked: textOf(byClass(r.el, "wb-cr-media-slot")[0]).includes("Picked: shelf:item-1"),
   button: labels(byClass(r.el, "wb-cr-candidate")[0]) };
-click(btn(r.el, "Fetch the picks")); await settle();
+click(btn(r.el, "Fetch the picks")); await settle(); click(btn(r.el, "Download them")); await settle();
 out.fetched = { calls: r.calls.filter((c) => c[0] === "fetch").length, files: r.calls.filter((c) => c[0] === "file").map((c) => c[1]).slice(-2), imgs: tag(r.el, "img").length, provided: byClass(r.el, "wb-cr-provided").map(textOf), anchorsToo: tag(r.el, "a").length, read: labels(r.el).includes("Read the media set") };
 click(btn(r.el, "Read the media set")); await settle();
 out.read = { text: textOf(r.el).includes(`This set has the hash ${"a".repeat(64)}.`), credit: byClass(r.el, "wb-cr-credit").map(textOf), head: textOf(r.el).includes(MEDIA_CREDIT_LINE), approve: labels(r.el).includes("Approve the media"), calls: r.calls.filter((c) => c[0] === "approve") };
@@ -153,7 +153,7 @@ def test_the_pictures_section_sends_nothing_until_the_words_are_confirmed_and_wa
     assert got["found"]["lines"] == ["Picture 1: shelf: cc-by-4.0, by Bram Hollow, 1600x1200, \"A shop 1\"", "Picture 2: shelf: cc0-1.0, 1600x1200, \"A shop 2\""]
     assert got["found"]["pages"] == [["Page: https://shelf.example/p/item-1"], []], "the page address is text"
     assert got["found"]["files"] == ["sheet-preview.png"] and got["found"]["imgs"] == ["blob:"] and got["found"]["anchors"] == 0, "no link and no image from another host"
-    assert got["found"]["fetchDisabled"] is True and got["found"]["notice"].startswith("2 candidates for 1 slots")
+    assert got["found"]["fetchButton"] is False and got["found"]["notice"].startswith("2 candidates for 1 slots")
     assert got["pick"]["sent"] == [{"op": "slot_asset", "slot": "beat7", "pick": "shelf:item-1"}] and got["pick"]["fetchDisabled"] is False and got["pick"]["picked"] is True
     assert got["pick"]["button"] == ["Picked"]
     assert got["fetched"]["provided"] == ["Media provided by shelf (https://shelf.example/terms)"] and got["fetched"]["anchorsToo"] == 0 and got["fetched"]["imgs"] == 2, "the sheet and the picture of the set load (the file name the answer sends)"
@@ -175,7 +175,7 @@ const r = makeStock({ scan });
 await r.review.open(900, "review"); await settle();
 type(tag(byClass(r.el, "wb-cr-media-slot")[0], "input")[0], "shop front"); click(btn(r.el, "Use these words")); await settle();
 click(btn(r.el, "Find media")); await settle(); click(btn(r.el, "Send the words and search")); await settle();
-click(btn(byClass(r.el, "wb-cr-candidate")[0], "Pick this")); await settle(); click(btn(r.el, "Fetch the picks")); await settle();
+click(btn(byClass(r.el, "wb-cr-candidate")[0], "Pick this")); await settle(); click(btn(r.el, "Fetch the picks")); await settle(); click(btn(r.el, "Download them")); await settle();
 out.beforeRead = byClass(r.el, "wb-cr-scan-row").length;
 click(btn(r.el, "Read the media set")); await settle();
 const quote = byClass(r.el, "wb-cr-scan-quote");
@@ -186,7 +186,7 @@ const none = makeStock({ scan: { state: "done", reason: null, heading: "h", scop
 await none.review.open(900, "review"); await settle();
 type(tag(byClass(none.el, "wb-cr-media-slot")[0], "input")[0], "shop front"); click(btn(none.el, "Use these words")); await settle();
 click(btn(none.el, "Find media")); await settle(); click(btn(none.el, "Send the words and search")); await settle();
-click(btn(byClass(none.el, "wb-cr-candidate")[0], "Pick this")); await settle(); click(btn(none.el, "Fetch the picks")); await settle(); click(btn(none.el, "Read the media set")); await settle();
+click(btn(byClass(none.el, "wb-cr-candidate")[0], "Pick this")); await settle(); click(btn(none.el, "Fetch the picks")); await settle(); click(btn(none.el, "Download them")); await settle(); click(btn(none.el, "Read the media set")); await settle();
 out.nothing = byClass(none.el, "wb-cr-scan-head").length;
 console.log(JSON.stringify(out));
 """
@@ -223,7 +223,7 @@ const walkTo = async (r) => {
   await r.review.open(900, "review"); await settle();
   type(tag(byClass(r.el, "wb-cr-media-slot")[0], "input")[0], "shop front"); click(btn(r.el, "Use these words")); await settle();
   click(btn(r.el, "Find media")); await settle(); click(btn(r.el, "Send the words and search")); await settle();
-  click(btn(byClass(r.el, "wb-cr-candidate")[0], "Pick this")); await settle(); click(btn(r.el, "Fetch the picks")); await settle(); click(btn(r.el, "Read the media set")); await settle();
+  click(btn(byClass(r.el, "wb-cr-candidate")[0], "Pick this")); await settle(); click(btn(r.el, "Fetch the picks")); await settle(); click(btn(r.el, "Download them")); await settle(); click(btn(r.el, "Read the media set")); await settle();
 };
 const r = makeStock({ explained: offered, extraApi: extra });
 await walkTo(r);
@@ -273,7 +273,7 @@ const own = makeStock({ own: ["beat9"] });
 await own.review.open(900, "review"); await settle();
 type(tag(byClass(own.el, "wb-cr-media-slot")[0], "input")[0], "shop front"); click(btn(own.el, "Use these words")); await settle();
 click(btn(own.el, "Find media")); await settle(); click(btn(own.el, "Send the words and search")); await settle();
-click(btn(byClass(own.el, "wb-cr-candidate")[0], "Pick this")); await settle(); click(btn(own.el, "Fetch the picks")); await settle(); click(btn(own.el, "Read the media set")); await settle();
+click(btn(byClass(own.el, "wb-cr-candidate")[0], "Pick this")); await settle(); click(btn(own.el, "Fetch the picks")); await settle(); click(btn(own.el, "Download them")); await settle(); click(btn(own.el, "Read the media set")); await settle();
 out.own = { text: textOf(own.el).includes("These files need their own approval: beat9."), disabled: btn(own.el, "Approve the media").disabled };
 // the local network: the section says so and draws no control and loads no picture
 const lan = makeStock({ host: "192.168.1.20" });
@@ -419,7 +419,7 @@ out.found = { calls: r.calls.filter((c) => c[0] === "web"), head: cands.map((c) 
   pages: cands.map((c) => byClass(c, "wb-cr-page").map(textOf)), anchors: tag(r.el, "a").length, imgs: tag(r.el, "img").map((i) => i.attrs.src.slice(0, 5)), files: r.calls.filter((c) => c[0] === "file").map((c) => c[1]),
   skipped: byClass(r.el, "wb-cr-note").map(textOf).filter((t) => t.startsWith("Slot beat8")).length, buttons: labels(r.el).includes("Send the words and search the web") };
 click(btn(cands[0], "Pick this")); await settle();
-click(btn(r.el, "Fetch the picks")); await settle();
+click(btn(r.el, "Fetch the picks")); await settle(); click(btn(r.el, "Download them")); await settle();
 click(btn(r.el, "Read the media set")); await settle();
 out.read = { own: textOf(r.el).includes("These files need their own approval: beat7."), approveDisabled: btn(r.el, "Approve the media").disabled, panels: byClass(r.el, "wb-cr-own").length, calls: r.calls.filter((c) => c[0] === "own") };
 click(btn(r.el, "Approve the media")); await settle();
@@ -463,3 +463,57 @@ def test_the_web_search_sends_nothing_until_the_words_are_confirmed_and_each_web
 
 # The deliver card's credits and sound licences, read for this computer's own page only and drawn as text, are the new card's: their tests are
 # test_interface_app_card.py (the mount's reads, over the real shell) and test_interface_blocks_decision_card.py (the block draws them as text).
+
+
+# --- a preview shows the words that will go (API-B6, R1) --------------------------------------------------------------------------------------
+
+PREVIEWS = DIALOG + r"""
+const offered = { available: true, button: "Explain the text found", by: null, slots: [] };
+const extra = (stale) => (calls, results) => ({
+  videoMediaWebsearch: async (p, t, confirm) => { calls.push(["web", confirm]); results.jw = { confirmed: false, slots: [], skipped: [], message: "Web words: shop front." }; return { job: "jw" }; },
+  videoMediaScanExplain: async (p, t, confirm) => { calls.push(["explain", confirm]); results.je = { confirmed: false, message: "Text to explain.", confirm: "Send this text and explain it", slots: [], left_out: [] }; return { job: "je" }; },
+  videoMediaApprove: async (p, t, hash) => {
+    calls.push(["approve", hash || null]);
+    return { approved: Boolean(hash), sha256: HASH, credits: [], needs_own_approval: [], provided: [], explained: offered, set: { assets: [] } };
+  },
+  ...(stale.on ? { captionsEdit: async () => { stale.state.view.revision += 1; throw Object.assign(new Error("refused: stale_revision revision"), { name: "ApiError", status: 409, word: "refused" }); } } : {}),
+});
+const stale = { on: false, state: null };
+const shown = (r) => ({ find: labels(r.el).includes("Send the words and search"), web: labels(r.el).includes("Send the words and search the web"), explain: labels(r.el).includes("Send this text and explain it"),
+  approve: labels(r.el).includes("Approve the media"), words: byClass(r.el, "wb-cr-media-words").length, text: ["These words will be sent to shelf", "Web words", "Text to explain"].filter((t) => textOf(r.el).includes(t)) });
+const walkTo = async (r) => {
+  stale.state = r.state;
+  await r.review.open(900, "review"); await settle();
+  type(tag(byClass(r.el, "wb-cr-media-slot")[0], "input")[0], "shop front"); click(btn(r.el, "Use these words")); await settle();
+  click(btn(r.el, "Find media")); await settle(); click(btn(r.el, "Send the words and search")); await settle();
+  click(btn(byClass(r.el, "wb-cr-candidate")[0], "Pick this")); await settle(); click(btn(r.el, "Fetch the picks")); await settle(); click(btn(r.el, "Download them")); await settle(); click(btn(r.el, "Read the media set")); await settle();
+  click(btn(r.el, "Explain the text found")); await settle();
+  click(btn(r.el, "Find media")); await settle(); click(btn(r.el, "Search the web")); await settle();
+};
+// a saved edit drops every preview and the set that was read
+const r = makeStock({ extraApi: extra(stale) });
+await walkTo(r);
+out.before = shown(r);
+type(tag(byClass(r.el, "wb-cr-media-slot")[0], "input")[0], "market stall"); click(btn(r.el, "Use these words")); await settle();
+out.saved = shown(r);
+// captions changed elsewhere: the read that finds another revision drops them too
+const other = { on: false, state: null };
+const s = makeStock({ extraApi: (calls, results) => ({ ...extra(stale)(calls, results), captionsEdit: async (p, t, rev, edits) => {
+  if (!other.on) { for (const e of edits) { const row = s.state.view.slots.find((x) => x.slot === e.slot); if (e.op === "slot_search") { row.search = e.search; row.want = e.want; } if (e.op === "slot_asset") row.pick = e.pick; } s.state.view.revision += 1; return {}; }
+  s.state.view.revision += 1; throw Object.assign(new Error("refused: stale_revision revision"), { name: "ApiError", status: 409, word: "refused" });
+} }) });
+await walkTo(s);
+other.on = true;
+click(btn(s.el, "Clear the pick")); await settle();
+out.elsewhere = shown(s);
+console.log(JSON.stringify(out));
+"""
+
+
+@needs_node
+def test_a_preview_and_a_set_that_was_read_go_when_the_captions_change(tmp_path):
+    got = run_node(tmp_path, PREVIEWS)
+    assert got["before"]["find"] and got["before"]["web"] and got["before"]["explain"] and got["before"]["approve"]
+    gone = {"find": False, "web": False, "explain": False, "approve": False, "words": 0, "text": []}
+    assert got["saved"] == gone, "a saved edit: the confirm buttons stand under no words that were not previewed"
+    assert got["elsewhere"] == gone, "another revision read from the service drops them too"

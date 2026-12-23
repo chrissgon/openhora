@@ -16,10 +16,13 @@
 //     and Remove from Archive (G-28);
 //   - the reminders: the recipients of `reminder-recipients` (G-11) and the recently cancelled of `reminders` (G-12) under Not sent.
 // A read the service lacks (404 with no sentence of its own, an older service) still draws the one sentence NEEDS_NEWER where its part stands: the
-// channel falls back to the bridge's state of `GET /projects`, the source's versions to its newest one, the reminders' form to a field that says so.
+// channel falls back to the bridge's state of `GET /projects`, the source's versions to its newest one, the reminders to one line in place of New reminder.
 
 /** The one sentence of a part whose read the service lacks (Q-1 of the interface plan): no command. */
 export const NEEDS_NEWER = "This needs a newer openhora service.";
+
+/** The line that stands where New reminder would, while the service has no read of the recipients (G-11). */
+export const CANNOT_SET = "New reminders cannot be set here yet.";
 
 /** The sentence of a Restore the service answered with nothing to bring back (`reminder-restore`: only one cancelled in the last 10 minutes comes back). */
 export const NOTHING_BACK = "Nothing to bring back: only a reminder forgotten in the last 10 minutes comes back.";
@@ -598,11 +601,12 @@ function cancelledRow(r, errors) {
 
 /**
  * The reminders panel from the answer of `GET /projects/{p}/reminders` (null while it is not read) and the error of its read. `canWrite`: the page's
- * permissions allow `remind` (New reminder, Forget, Restore). Null while there is nothing to draw yet.
- * @param {{ reminders: unknown, error?: ReadError, canWrite?: boolean, memory?: RemindersMemory }} input
+ * permissions allow Forget and Restore. `canSet` (as `canWrite` when not given): they allow `remind`, and New reminder is offered; `unsettable`: the
+ * service has no read of the recipients, so no reminder can be set here and one line says so. Null while there is nothing to draw yet.
+ * @param {{ reminders: unknown, error?: ReadError, canWrite?: boolean, canSet?: boolean, unsettable?: boolean, memory?: RemindersMemory }} input
  * @returns {RemindersModel | null}
  */
-export function remindersModel({ reminders, error = null, canWrite = false, memory = {} }) {
+export function remindersModel({ reminders, error = null, canWrite = false, canSet = canWrite, unsettable = false, memory = {} }) {
   if (!isObject(reminders)) {
     if (!error) return null;
     return { state: "error", error: errorWords(error), waiting: [], notSent: [], about: [], canWrite: false };
@@ -625,7 +629,7 @@ export function remindersModel({ reminders, error = null, canWrite = false, memo
   if (typeof limits.text_characters === "number") about.push(["Text", `${limits.text_characters} characters`]);
   if (typeof limits.late_window_hours === "number") about.push(["Late window", `${limits.late_window_hours} h`]);
   return {
-    state: "ready", canWrite: Boolean(canWrite), saved: memory.saved || null,
+    state: "ready", canWrite: Boolean(canWrite), canSet: Boolean(canSet) && !unsettable, setLine: unsettable ? CANNOT_SET : null, saved: memory.saved || null,
     waiting: open.map((r) => waitingRow(r, memory.fresh ?? null, errors)),
     notSent: [...forgotten.map((r) => notSentRow(r, errors)), ...cancelled.map((r) => cancelledRow(r, errors)), ...gone.map((r) => notSentRow(r, errors))],
     about,
