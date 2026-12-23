@@ -68,12 +68,12 @@ def tasks(tmp_path):
 
 
 def stage2_lines(h_done=4, **h_extra):
-    """P+ fails all, H completes the first three tasks, S none; four repetitions."""
+    """P+ fails all, C completes the first three tasks, S none; four repetitions."""
     out = []
     for i, task in enumerate(TASKS):
         for run in range(1, 5):
             out.append(line("P+", task, run, failed=("price-right",)))
-            out.append(line("H", task, run, failed=() if i < 3 and run <= h_done else ("price-right",), **h_extra))
+            out.append(line("C", task, run, failed=() if i < 3 and run <= h_done else ("price-right",), **h_extra))
         out += [line("S", task, run, failed=("doc-there",)) for run in (1, 2)]
     return out
 
@@ -83,8 +83,18 @@ def no_b_plus():
     return [line("B", "S1", 1, stage=1, steps={"done": 0, "total": 0})]
 
 
+def with_h(lines):
+    """Stage 2 always has the added arm H: without lines of its own it does what P+ does, so it drops."""
+    if any(x["arm"] == "H" for x in lines):
+        return lines
+    return lines + [dict(x, arm="H") for x in lines if x["arm"] == "P+" and x["stage"] == 2]
+
+
 def text_of(lines, tasks, stage=2, **kwargs):
-    kwargs.setdefault("other", "H")
+    kwargs.setdefault("other", "C")
+    if stage == 2:
+        lines = with_h(lines)
+        kwargs.setdefault("raw", [{k: v for k, v in x.items() if k != "turned"} for x in lines])
     return report.render(lines, str(tasks), stage, **kwargs)
 
 
@@ -99,9 +109,9 @@ def test_two_tables_of_stage_2(tasks):
     assert "### On the 12 jobs every row has" in text
     assert "### Without S's limit, on the 24 jobs the other rows have" in text
     first = text.split("### On the 12 jobs")[1].split("###")[0]
-    assert "| S | 0 of 12 |" in first and "| H | 6 of 12 |" in first and "| P+ | 0 of 12 |" in first
+    assert "| S | 0 of 12 |" in first and "| C | 6 of 12 |" in first and "| P+ | 0 of 12 |" in first
     second = text.split("### Without S's limit")[1].split("\n## ")[0]
-    assert "| H | 12 of 24 |" in second and "| S |" not in second
+    assert "| C | 12 of 24 |" in second and "| S |" not in second
     assert "| S (its own 12 jobs only) | 0 of 12 |" in second
 
 
@@ -133,7 +143,7 @@ def test_the_table_of_kinds(tasks):
     lines = stage2_lines()
     lines += [line("P+", t, r, failed=("price-right", "no-extra")) for t in TASKS for r in (5,)]
     del lines[-1]["checks"]["other-doc"]                                      # a missing id is a failed check
-    text = text_of(lines + no_b_plus(), tasks, reviews={"H": {"arm": 18, "pp": 0, "equal": 0}})
+    text = text_of(lines + no_b_plus(), tasks, reviews={"C": {"arm": 18, "pp": 0, "equal": 0}})
     table = section(text, "Where the runs fail")
     assert "| arm | missing | fact | carried | constraint | code | untouched |" in table
     # P+: 30 runs, every one fails price-right; 6 fail no-extra; 1 lacks other-doc
@@ -171,10 +181,106 @@ def test_what_each_check_brought(tasks):
     lines = [line("P", "S1", 1, stage=1, failed=("price-right",)),
              line("P+", "S1", 1, stage=1),
              line("L", "S1", 1, stage=1, rounds=[before, dict(before, **{"price-right": True, "doc-there": False})])]
-    text = section(text_of(lines, tasks, stage=1, practice=("S1",)), "What each check brought")
+    text = section(text_of(lines, tasks, stage=1, practice=("S1",), raw=lines), "What each check brought")
     assert "- P to P+: 1 critical check went from fail to pass, 0 from pass to fail (1 pair of runs)." in text
-    assert "- L, round 1: 1 critical check went from fail to pass, 1 from pass to fail (1 run)." in text
+    assert "- L, round 1, raw checks: 1 critical check went from fail to pass, 1 from pass to fail (1 run)." in text
     assert "- P to C: no run in both." in text
+
+
+def test_the_rounds_of_l_are_counted_on_the_raw_lines(tasks):
+    before = {"doc-there": True, "price-right": False, "other-doc": True, "no-extra": True}
+    raw = [line("L", "S1", 1, stage=1, failed=("price-right",), rounds=[before, dict(before)])]
+    read = [line("L", "S1", 1, stage=1, turned=["price-right"], rounds=[before, dict(before, **{"price-right": True})])]
+    said = section(text_of(read, tasks, stage=1, practice=("S1",), raw=raw), "What each check brought")
+    assert "- L, round 1, raw checks: 0 critical checks went from fail to pass" in said    # the turned round is no repair
+    without = section(text_of(read, tasks, stage=1, practice=("S1",)), "What each check brought")
+    assert "- L's rounds are counted from the raw checks: give --raw." in without and "round 1" not in without
+    with pytest.raises(decide.RuleError, match="turned"):
+        text_of(read, tasks, stage=1, practice=("S1",), raw=read)
+    with pytest.raises(decide.RuleError, match="same arms"):
+        text_of(read, tasks, stage=1, practice=("S1",), raw=raw + [line("P", "S1", 1, stage=1)])
+
+
+# --- what stands at the top of stage 2 (tasks/R3-H) --------------------------------------------------------------------------
+
+H_SENTENCE = ("H was added after its result in stage 1 was seen, by the maintainer's decision. It needs one job more than the "
+              "others for a pass (RULE.md, section 11).")
+WON = {"arm": 18, "pp": 0, "equal": 0}
+
+
+def passing(c, h, checks=("price-right",)):
+    """Four repetitions: P+ fails all, C and H complete that many tasks, S none."""
+    out = []
+    for i, task in enumerate(TASKS):
+        for run in range(1, 5):
+            out.append(line("P+", task, run, failed=checks))
+            out.append(line("C", task, run, failed=() if i < c else checks))
+            out.append(line("H", task, run, failed=() if i < h else checks))
+        out += [line("S", task, run, failed=("doc-there",)) for run in (1, 2)]
+    return out + no_b_plus()
+
+
+def above(text):
+    return text.split("**Read this first:**")[0]
+
+
+def test_the_top_of_the_report_of_stage_2(tasks):
+    text = text_of(passing(3, 6), tasks, reviews={"C": WON, "H": WON})
+    want = ["Answer: drop path B, keep H.", "Without H: drop path B, keep C.", "B+ against P+: not run in stage 2.", H_SENTENCE]
+    got = above(text).split("\n\n")
+    assert got[1:-1] == want, got
+    assert "On the raw checks the answer is the same." in section(text, "Notes beside the answer")
+    assert "C was chosen, and H was added, on 3 kinds of work only: those of S1, S2 and S3." in text
+    assert H_SENTENCE not in text_of([line("P", "S1", 1, stage=1)], tasks, stage=1, practice=("S1",))
+
+
+def test_the_raw_checks_that_give_another_answer_come_first(tasks):
+    lines, won = passing(3, 6), {"C": WON, "H": WON}
+    other = passing(6, 3)
+    text = text_of(lines, tasks, reviews=won, raw=with_h(other))
+    assert above(text).split("\n\n")[1] == "On the raw checks the answer would be: drop path B, keep C."
+    open_raw = [dict(x, outcome="incomplete") if x["arm"] == "C" and x["run"] > 2 else x for x in lines]
+    text = text_of(lines, tasks, reviews=won, raw=with_h(open_raw))
+    assert above(text).split("\n\n")[1] == ("On the raw checks the round would not have ended here: C would need more "
+                                             "repetitions.")
+
+
+K_SENTENCE = ("Without an unfair half of one check of S3, stage 1 would have sent K instead of C (RULE.md, section 11).")
+S3_SENTENCES = ("**A check of S3 was unfair.** The critical check on the reminder also asks for 18 hours for islanders, "
+    "and the project contradicts itself on them. Without that half, P+ would have completed 5 of 9, B+ 2 of 3, "
+    "and K would have gone on instead of C. The figures below are those of the frozen key (RULE.md, section "
+    "11).")
+
+
+def test_the_fixed_texts_on_the_check_of_s3(tasks):
+    stage1 = [line(arm, task, run, stage=1) for arm in decide.RULES["arms"] for task in PRACTICE
+              for run in range(1, decide.RULES["runs_of"].get(arm, 3) + 1)]
+    with_s3 = text_of(stage1, tasks, stage=1)
+    assert with_s3.split("\n\n")[1] == S3_SENTENCES
+    without = text_of([line("P", "S1", 1, stage=1)], tasks, stage=1, practice=("S1", "S2"))
+    assert "A check of S3 was unfair" not in without
+    second = text_of(passing(3, 6), tasks, reviews={"C": WON, "H": WON})
+    assert "A check of S3 was unfair" not in second and f"- {K_SENTENCE}" in section(second, "Notes beside the answer")
+
+
+def test_the_note_of_the_raw_checks_names_the_answer_without_h_when_only_that_differs(tasks):
+    lines, won = passing(3, 6), {"C": WON, "H": WON}
+    raw = [dict(x, outcome="incomplete") if x["arm"] == "C" else x for x in lines]
+    text = text_of(lines, tasks, reviews=won, raw=with_h(raw))
+    assert "On the raw checks" not in above(text)
+    assert ("- On the raw checks the answer is the same. Without H it would be: drop path B, improve the skills."
+            in section(text, "Notes beside the answer"))
+
+
+def test_the_raw_lines_are_needed_for_a_final_answer_only(tasks):
+    lines = passing(3, 6)
+    with pytest.raises(decide.RuleError, match="--raw"):
+        report.render(lines, str(tasks), 2, other="C", reviews={"C": WON, "H": WON})
+    waiting = report.render(lines, str(tasks), 2, other="C")                                  # the reviews are missing
+    assert "Answer:" not in waiting and "Without H" not in waiting and "B+ against P+" not in waiting
+    assert H_SENTENCE in above(waiting)
+    with pytest.raises(decide.RuleError, match="same arms"):
+        text_of(lines, tasks, reviews={"C": WON, "H": WON}, raw=lines[1:])
 
 
 # --- the rest ----------------------------------------------------------------------------------------------------------------
@@ -182,7 +288,7 @@ def test_what_each_check_brought(tasks):
 def test_the_parts_of_the_report(tasks):
     lines = stage2_lines()
     for x in lines:
-        if x["arm"] == "H" and x["task"] == "L1" and x["run"] == 1:
+        if x["arm"] == "C" and x["task"] == "L1" and x["run"] == 1:
             x["copied_share"] = 0.25
             x["calls"] = [call("L1-r1/brief", model=SONNET, words=900, skills=("eng-docs",)), call("L1-r1/work-h")]
     lines += [line("B+", t, r, failed=("price-right",), steps={"done": 1, "total": 3, "after_code_outside_code": ["docs"],
@@ -192,15 +298,15 @@ def test_the_parts_of_the_report(tasks):
     text = text_of(lines, tasks)
     assert text.startswith("# Round 3")
     assert "- B+: steps done 24 of 72; steps that saw the original code: 24 (docs); dependents offered 48, accepted 24" in text
-    assert "H: copied share: mean 0.25, highest 0.25; longest reply of the strong model: 900 words" in text
-    assert "above 0.10: H L1 run 1 (0.25)" in text
+    assert "C: copied share: mean 0.25, highest 0.25; longest reply of the strong model: 900 words" in text
+    assert "above 0.10: C L1 run 1 (0.25)" in text
     assert "eng-docs (1 run)" in text
     assert "Weekly use: 0.05 at the first run, 0.10 at the last" in text
     assert "model time, calls added up" in text
     assert "Path B with a strong check was not tested." in text
-    assert "chosen on 3 kinds of work only: those of S1, S2 and S3." in text
+    assert "C was chosen, and H was added, on 3 kinds of work only: those of S1, S2 and S3." in text
     assert "Failed attempts are counted only where a line holds them." in text
-    for sentence in report.FIXTURE_RULES + report.cannot_say(PRACTICE):
+    for sentence in report.FIXTURE_RULES + report.cannot_say(PRACTICE, "C"):
         assert sentence in text
     assert "no lab evidence" in text and "moves no band" in text
 
@@ -231,7 +337,7 @@ def graded(tmp_path, tasks):
     out = tmp_path / "out"
     lines = stage2_lines()
     for x in lines:
-        home = out / "jobs" / f"{x['task']}-r{x['run']}" / {"P+": "x", "H": "y", "S": "z"}[x["arm"]]
+        home = out / "jobs" / f"{x['task']}-r{x['run']}" / {"P+": "x", "C": "y", "S": "z"}[x["arm"]]
         (home / "docs" / "help").mkdir(parents=True)
         (home / "docs" / "workbench" / "flows").mkdir(parents=True)
         (home / "docs" / "workbench" / "flows" / "pb.json").write_text("{}")
@@ -252,7 +358,7 @@ def graded(tmp_path, tasks):
 
 
 def pairs(results, tasks, folder, seed=5):
-    assert report.main(["--results", str(results), "--tasks", str(tasks), "--pairs", str(folder), "--arm", "H",
+    assert report.main(["--results", str(results), "--tasks", str(tasks), "--pairs", str(folder), "--arm", "C",
                         "--seed", str(seed)]) == 0
 
 
@@ -275,11 +381,11 @@ def test_the_pairs(graded, tasks, tmp_path):
     assert review["pair-01/A/docs/help/credit.md"] == b"see <run>/docs and <run>/jobs\n"
     assert not any(b"P+" in body or str(tmp_path).encode() in body for body in review.values())
     sides = json.loads(one["sides.json"])
-    assert sides["arm"] == "H" and len(sides["pairs"]) == 18
+    assert sides["arm"] == "C" and len(sides["pairs"]) == 18
     assert sorted({(p["task"], p["A"] != p["B"]) for p in sides["pairs"].values()}) == [(t, True) for t in TASKS]
-    assert {p["A"] for p in sides["pairs"].values()} == {"H", "P+"}
-    answers = {name: ("A" if p["A"] == "H" else "B") for name, p in sides["pairs"].items()}
-    assert decide.load_review("H", answers, sides) == {"arm": 18, "pp": 0, "equal": 0}
+    assert {p["A"] for p in sides["pairs"].values()} == {"C", "P+"}
+    answers = {name: ("A" if p["A"] == "C" else "B") for name, p in sides["pairs"].items()}
+    assert decide.load_review("C", answers, sides) == {"arm": 18, "pp": 0, "equal": 0}
     pairs(graded, tasks, tmp_path / "three", seed=6)
     assert files_of(tmp_path / "three")["sides.json"] != one["sides.json"]
 
@@ -287,7 +393,7 @@ def test_the_pairs(graded, tasks, tmp_path):
 def test_pairs_need_three_repetitions_and_an_empty_folder(graded, tasks, tmp_path, capsys):
     (tmp_path / "full").mkdir()
     (tmp_path / "full" / "x").write_text("x")
-    args = ["--results", str(graded), "--tasks", str(tasks), "--arm", "H", "--seed", "1", "--pairs"]
+    args = ["--results", str(graded), "--tasks", str(tasks), "--arm", "C", "--seed", "1", "--pairs"]
     assert report.main(args + [str(tmp_path / "full")]) == 2
     lines = [x for x in map(json.loads, graded.read_text().splitlines()) if x["run"] <= 2]
     graded.write_text("".join(json.dumps(x) + "\n" for x in lines))
@@ -297,16 +403,16 @@ def test_pairs_need_three_repetitions_and_an_empty_folder(graded, tasks, tmp_pat
 
 def test_the_short_calls_and_the_other_costs_are_named(tasks):
     lines = stage2_lines() + no_b_plus()
-    lines += [line(arm, t, r, failed=("price-right",)) for arm in ("P+", "H") for t in TASKS for r in range(5, 9)]
+    lines += [line(arm, t, r, failed=("price-right",)) for arm in ("P+", "C") for t in TASKS for r in range(5, 9)]
     for x in lines:
         if x["arm"] == "P+":
             x["calls"][0]["requests"] = None
-        if x["arm"] == "H":
+        if x["arm"] == "C":
             x["calls"] = [call(f"{x['task']}-r{x['run']}/H", tokens=6000)]
     of_s = [x["calls"][0] for x in lines if x["arm"] == "S"]
     of_s[0]["tokens"]["output"] = 7
-    text = text_of(lines, tasks, reviews={"H": {"arm": 18, "pp": 0, "equal": 0}})
-    assert "H at 4 repetitions: with the costs taken the other way" in text
+    text = text_of(lines, tasks, reviews={"C": {"arm": 18, "pp": 0, "equal": 0}})
+    assert "C at 4 repetitions: with the costs taken the other way" in text
     assert "1 short in output only, 0 with a missing request" in text
     of_s[0]["tokens"]["input"] = 2000
     assert "0 short in output only, 1 with a missing request" in text_of(lines, tasks)

@@ -439,9 +439,7 @@ def near(args) -> int:
     out = []
     for line in decide.read_jsonl(args.results):
         if line["outcome"] != "infrastructure":
-            total = line["critical"]["total"]
-            done = total - line["critical"]["passed"] <= total // 10
-            line = dict(line, outcome="completed" if done else "incomplete")
+            line = dict(line, outcome="completed" if decide.nearly(line) else "incomplete")
         out.append(line)
     write_lines(args.write, args.results, out)
     return 0

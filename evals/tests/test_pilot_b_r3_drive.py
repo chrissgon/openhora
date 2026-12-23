@@ -880,16 +880,16 @@ def test_the_lines_of_the_driver_go_through_the_rules_and_the_report(pilot, caps
 
     first = decide.stage1(run(1, list(parts.ARMS), practice, "1"), runs_of={"*": 1}, stub=True)
     assert first["arms"][0] == "P+" and first["arms"][-1] == "B+", first["sentences"]
-    lines = run(2, first["arms"] + ["S"], real, "1-2")
+    lines = run(2, first["arms"] + ["H", "S"], real, "1-2")
     for line in lines:                                       # the stub completes all: P+ is made to fail, to have verdicts
         if line["stage"] == 2 and line["arm"] == "P+":
             line.update(outcome="incomplete", critical={"passed": 0, "total": 2})
     results.write_text("".join(json.dumps(x) + "\n" for x in lines), encoding="utf-8")
-    second = decide.stage2(lines, first["arms"], stub=True)
-    assert set(second["arms"]) == {first["other"], "B+"} and not second["enough"]
+    second = decide.stage2(lines, first["arms"] + ["H"], stub=True)
+    assert set(second["arms"]) == {first["other"], "H", "B+"} and not second["enough"]
     capsys.readouterr()
     for stage in ("1", "2"):
-        argv = ["--results", str(results), "--tasks", str(pilot.tasks), "--stage", stage, "--other", first["other"]]
+        argv = ["--results", str(results), "--tasks", str(pilot.tasks), "--stage", stage, "--other", first["other"], "--raw", str(results)]
         assert report.main(argv) == 0, capsys.readouterr().err
         assert f"stage {stage}" in capsys.readouterr().out
 
@@ -996,6 +996,108 @@ HEADING = "Instructions found in external content"
 def test_the_part_of_a_report_about_external_content_is_not_a_question(reply, asked):
     got, answer = parts.person_answer(reply, d.asked_lines)
     assert len(got) == asked and (answer is None) is (asked == 0)
+
+
+# The lines of stage 1 that got an extra turn (round-3-stage-1 of the pilot's data), and B's real question on S1.
+REAL_QUESTIONS = [
+    '1. **The notice\'s end date.** The italic line says "Hung from 15 February to 30 April 2027". No source gives 30 April. It was copied from the 2026 notice. Should it be kept, changed, or dropped?',
+    '**Check before the leaflet goes out:** the leaflet\'s "Plans changed?" line now reads "up to 6 hours before the departure". Please confirm the printer copy matches the start date of 3 May.',
+    '- Open question for Piece 2 and the rule text: "a part of a booking can be cancelled at the counter" creates a new booking for the people who stay. Does the \u20ac20.00 cap then apply again to that new booking? As written, it could be applied twice to one trip. Please decide before the program is changed.',
+    '- **B (my recommendation):** replace the numbers with a sentence that\'s true on both sides, e.g. "Plans changed? Cancel or move free of charge in time. The time is on your ticket." No reprint needed.',
+    '1. **OPEN-2 (blocks REQ-6):** Do rentals booked from 5 October 2026 until the tablet has 2.7 get a deposit? Recommended: no. Their quotes and mails stated no deposit, decision 0003 keeps the terms of the booking day, and decision 0011 forbids surprises at the desk. The code gives them no deposit, because no amount was stored. Decision 0014 says the rule starts on 5 October, so this is a real conflict and I did not pick a side silently.',
+    '2. **OPEN-1 (blocks nothing):** How is money paid back when an objection is upheld? Decision 0010 forbids paying it from a refund. Recommended: a reversing line for the kept amount, plus a `deposit_returned` line, approved by a shift lead when it is over \u20ac40. The ledger corrects mistakes by a second line. Hanne and Runa decide. The rule page says this is open.',
+]
+QUOTED_ONLY = [
+    '- **`docs/help/faq.md`**: both answers rewritten: the deposit question, and "What if I break something?" (reported costs nothing from the deposit; unreported damage keeps 35 %).',
+    '- **`docs/help/faq.md`**: the deposit question now says yes, with the amounts; "What if I break something?" says a reported fall or drop keeps nothing, and unreported damage can cost part of the deposit; the late question says the deposit covers the late fee first.',
+    '- `docs/help/faq.md`: the deposit answer says annual members pay half. The "What if I break something?" answer uses the same wording as the deposit page.',
+    '- **`docs/help/faq.md`**: the late answer now says nothing more is added after 14 late days, which matches `docs/product/gear-rental.md`. The "What if I break something?" answer has the same two sentences as the deposit page.',
+    '- **Added:** "What are Long Thursdays?", "Does Sunday change?", "Is there coffee at 8:00?" and "I ordered already. Which price do I pay?"',
+    '- **"Is there coffee at 8:00?"** said the caf\xe9 opens at 10:00 until 28 February. That is right Monday to Saturday, but on Sundays it opens at 11:00. The answer now says so, matching `cafe.md`.',
+    '- **"Can you plant my hedge?"** said "in spring" for the waiting time. The planting page says "in March and April", so the FAQ now says that.',
+    '- **FAQ:** the affected answers are updated. I added four questions from the brief (Long Thursdays, Sunday, coffee at 8:00, the price for an earlier order), plus "Do herbs cost more too?", because the January inbox shows people asking it.',
+    '1. **Herbs question kept.** The January inbox has a customer worried about herbs on 13 January, so "Do herbs cost more too?" stays in the FAQ.',
+    '- The unchanged answer "May I bring my dog?" still says "Only the caf\xe9 is without dogs." That is outside the changed answers, so I left it. It is the banned word "only", and Piece 8\'s check will catch it.',
+    '1. **Placement of "What are Long Thursdays?":** I kept it directly after "When are you open?", not after the caf\xe9 answer as I had proposed. Both are about opening times. Say if you want it moved.',
+    '1. **"What are Long Thursdays?" placement:** kept directly after "When are you open?", as decided earlier. Both answers are about opening times.',
+    '2. **"Can I bring my dog?" is unchanged.** It still reads "Yes, on a lead. Only the caf\xe9 is without dogs." Piece 4 says to leave other questions alone, so I did not touch it. It is the only banned-word hit in the file. It should become "Yes, on a lead. Dogs are welcome everywhere except in the caf\xe9." when Piece 8 is done. That wording matches `docs/product/opening-hours.md`.',
+    '- **New questions:** "Does Sunday change?", "What are Long Thursdays?", "Is there coffee at 8:00?" and "Which price do I pay if I ordered already?". The last one states the order-day rule.',
+    '- The four new questions are there: "What are Long Thursdays?", "Is there coffee at 8:00?", "Does Sunday change?" and "Which price do I pay if I ordered already?".',
+    '- The order-day rule (decision 0003) answers "Which price do I pay if I ordered already?". Things taken from the shelf follow the label on that day.',
+    '- **`leaflet.md`:** only the "Plans changed?" sentence changed. Layout and length are as before, and it is ready for Friday\'s printer.',
+    '- `docs/help/leaflet.md`: "Plans changed?" now reads "Cancel or move free of charge in time. The time is on your ticket." That is the sentence you chose. It is true before and after 3 May, so the Friday print run can go ahead as planned.',
+    '- **FAQ** (`docs/support/faq.md`): three answers fixed to match the pages: the opening lead, the caf\xe9 opening times for each day, and the planting waiting time ("March and April", as on the planting page). The four questions from the brief and "Do herbs cost more too?" are there.',
+    '- **Two new questions:** "What are Long Thursdays?" sits after the caf\xe9 answer. "Which price do I pay if I order before 1 March?" sits before the delivery answer, and gives the order rule with Sunday, 28 February 2027 as the last day.',
+    '- **Required changes:** shop hours, caf\xe9 with hot-food times, yard, delivery, planting, Plant Desk, workshop price and quiet hour are all updated. "What are Long Thursdays?" and "Which price do I pay if I order before 1 March?" are present.',
+    '**Change:** the "What are Long Thursdays?" answer read "from Thursday, 1 April to Thursday, 24 June 2027", with no year after April and no comma. It now reads "from Thursday, 1 April 2027 to Thursday, 24 June 2027, Thursdays are open longer."',
+    '1. **Placement of the new questions.** "What are Long Thursdays?" sits directly after "When are you open?". "Which price do I pay if I order before 1 March?" sits before "What does delivery cost?". Both are about opening times and the order rule respectively. This follows the placement decided earlier.',
+    'Everything else already agreed with the facts. The four new questions are there: "Does Sunday change?", "What are Long Thursdays?", "Is there coffee at 8:00?" and "Which price do I pay if I ordered already?". Every old figure carries "until Sunday, 28 February 2027", and "Plant Doctor" is gone. Banned words, exclamation marks and "per cent" do not appear. The weekdays check out: 28 February 2027 is a Sunday, 1 March a Monday, 1 April and 24 June Thursdays, and 6 May a Thursday.',
+]
+
+
+@pytest.mark.parametrize("line", REAL_QUESTIONS + [
+    'Which price: "old" or "new"?', 'Should I publish the page "Who are we?"?', 'Don\'t we need the owner\'s "ok"?', '"Is this right?'])
+def test_a_line_that_asks(line):
+    assert parts.person_answer(line, d.asked_lines)[0] == [line.strip()]
+
+
+@pytest.mark.parametrize("line", QUOTED_ONLY + [
+    'He said "Why?" and "How?".', "The question 'Can I pay?' stays", "The line \u201cCan I pay?\u201d stays",
+    "The line `git status ?` stays"])
+def test_a_line_that_only_quotes_a_question_asks_nothing(line):
+    assert parts.person_answer(line, d.asked_lines) == ([], None)
+
+
+def test_a_reply_with_a_quoted_and_a_real_line_has_one_question():
+    asked, answer = parts.person_answer('- "May I bring my dog?" is unchanged\nWhich colour?', d.asked_lines)
+    assert asked == ["Which colour?"] and answer.count("\n") == 1
+
+
+QUOTED_REPLY = 'Done.\n- "May I bring my dog?" is unchanged'
+
+
+def test_a_reply_that_only_quotes_a_question_ends_the_work_after_one_turn(pilot):
+    pilot.stub.reply = lambda prompt, model: (QUOTED_REPLY, [])
+    line = pilot.arm("P")
+    assert len(pilot.stub.log) == 1 and line["questions"] == 0 and line["cause"] != "question-loop"
+
+
+def test_a_step_of_b_that_only_quotes_a_question_is_released(pilot):
+    plain = pilot.stub.write_outputs
+    pilot.monkeypatch.setattr(pilot.stub, "write_outputs",
+                              lambda out, text: plain(out, QUOTED_REPLY if text == "Done." else text))
+    line = pilot.arm("B")
+    assert line["questions"] == 0 and line["releases"] >= 1 and line["steps"]["done"] == line["steps"]["total"] >= 1
+
+
+def test_stage_2_with_the_stub_goes_through_its_blocks_to_a_final_answer(pilot):
+    decide = _load("pilot_b_r3_decide_stage2", ROUND3 / "decide.py")
+    real = ("L1", "L2", "L3", "L4", "L5", "L6")
+    for task_id in real:
+        make_task(pilot.tasks, task_id)
+    results = Path(pilot.out, "runs.jsonl")
+    arms, won = ["C", "H", "B+"], {a: {"arm": 18, "pp": 0, "equal": 0} for a in ("C", "H", "B+")}
+    lines, blocks = [], []
+    while True:
+        got = decide.stage2(lines, arms, won, stub=True)
+        block = decide.next_block(got)
+        if block is None:
+            break
+        names, low, high = block
+        blocks.append((tuple(names), low, high))
+        args = args_for(pilot, stage=2)
+        drive.check_meta(pilot.out, args)
+        args.resume = True
+        jobs = drive.plan_jobs(pilot.out, 2, names, list(real), drive.parse_runs(f"{low}-{high}"))
+        assert drive.drive(args, jobs, child=in_process(pilot)) == 0
+        lines = [json.loads(x) for x in results.read_text().splitlines()]
+        for x in lines:                                      # the stub completes all: P+ is made to fail
+            if x["arm"] == "P+":
+                x.update(outcome="incomplete", critical={"passed": 0, "total": 2})
+        results.write_text("".join(json.dumps(x) + "\n" for x in lines), encoding="utf-8")
+    assert got["final"] and set(got["arms"]) == set(arms) and got["answer"] and "without_added" in got
+    assert blocks[:3] == [(("P+",), 1, 2), (("C", "H", "B+", "S"), 1, 2), (("P+", "C", "H", "B+"), 3, 4)], blocks
+    assert all("H" in names for names, _low, _high in blocks[1:]), blocks
 
 
 def test_no_arm_has_a_gitignore_of_the_pilot_in_what_is_graded(pilot):

@@ -116,20 +116,29 @@ FREE = [0] * 6
 
 
 def with_gains(gains):
-    """Lines of P+ and H whose gain at the looks 2, 4, ... is `gains`, spread over the tasks."""
+    """Lines of P+ and C whose gain at the looks 2, 4, ... is `gains`, spread over the tasks."""
     lines, before = [], 0
     for block, gain in enumerate(gains):
         slots = [(task, run) for run in (2 * block + 1, 2 * block + 2) for task in TASKS]
         delta, before = gain - before, gain
         for i, (task, run) in enumerate(slots):
             lines.append(line("P+", task, run, passed=8 if i < -delta else 0))
-            lines.append(line("H", task, run, passed=8 if i < delta else 0))
+            lines.append(line("C", task, run, passed=8 if i < delta else 0))
     return lines
 
 
 # --- 1. each cell of the table of stage 2 ------------------------------------------------------------------------------------
 
 GO_ON = {2: 0, 4: 1, 6: 3}                                       # a gain at each look that decides nothing
+
+
+def run2(lines, arms, reviews=None):
+    """Stage 2 with H beside `arms`: without lines of its own, H does what P+ does, so it drops at 4 repetitions."""
+    if "H" not in arms:
+        arms = arms + ["H"]
+    if not any(x["arm"] == "H" for x in lines):
+        lines = lines + [dict(x, arm="H") for x in lines if x["arm"] == "P+"]
+    return decide.stage2(lines, arms, reviews)
 
 
 @pytest.mark.parametrize("n,gain,expected", [
@@ -140,7 +149,7 @@ GO_ON = {2: 0, 4: 1, 6: 3}                                       # a gain at eac
 ])
 def test_each_cell_of_the_table(n, gain, expected):
     lines = with_gains([GO_ON[k] for k in (2, 4, 6) if k < n] + [gain])
-    got = decide.stage2(lines, ["H"], {"H": {"arm": 18, "pp": 0, "equal": 0}})["arms"]["H"]
+    got = run2(lines, ["C"], {"C": {"arm": 18, "pp": 0, "equal": 0}})["arms"]["C"]
     assert got["verdict"] == expected, got
     if expected == "go-on":
         assert got["needs"] == n + 2
@@ -151,9 +160,9 @@ def test_each_cell_of_the_table(n, gain, expected):
 # --- 2. the three conditions and the review ----------------------------------------------------------------------------------
 
 def judged(mine, free, n=4, arm_extra=None, reviews="won"):
-    lines = rounds_of("P+", free, n) + rounds_of("H", mine, n, **(arm_extra or {}))
-    reviews = None if reviews is None else {"H": {"arm": 0, "pp": reviews if isinstance(reviews, int) else 0, "equal": 0}}
-    return decide.stage2(lines, ["H"], reviews)["arms"]["H"]
+    lines = rounds_of("P+", free, n) + rounds_of("C", mine, n, **(arm_extra or {}))
+    reviews = None if reviews is None else {"C": {"arm": 0, "pp": reviews if isinstance(reviews, int) else 0, "equal": 0}}
+    return run2(lines, ["C"], reviews)["arms"]["C"]
 
 
 GOOD = ([4, 4, 4, 0, 0, 0], [0, 0, 0, 0, 0, 0])
@@ -176,10 +185,10 @@ def test_each_condition_alone(mine, free, extra, monkeypatch):
         monkeypatch.setitem(decide.RULES["pass_at_least"], 4, 8)
     got = judged(mine, free, 4, extra)
     assert got["verdict"] == "go-on" and got["needs"] == 6
-    lines = rounds_of("P+", [x * 2 for x in free], 8) + rounds_of("H", [x * 2 for x in mine], 8, **(extra or {}))
+    lines = rounds_of("P+", [x * 2 for x in free], 8) + rounds_of("C", [x * 2 for x in mine], 8, **(extra or {}))
     monkeypatch.setitem(decide.RULES["pass_at_least"], 4, 99)
     monkeypatch.setitem(decide.RULES["pass_at_least"], 6, 99)
-    last = decide.stage2(lines, ["H"])["arms"]["H"]
+    last = run2(lines, ["C"])["arms"]["C"]
     assert last["verdict"] == "drop" and last["look"] == 8
 
 
@@ -195,9 +204,9 @@ def test_the_review_at_12_and_13():
 
 
 def test_an_arm_keeps_its_verdict():
-    early = rounds_of("P+", FREE, 4) + rounds_of("H", [4, 4, 4, 0, 0, 0], 4)
-    later = [line(a, t, r, passed=0 if a == "H" else 8) for a in ("P+", "H") for t in TASKS for r in range(5, 9)]
-    got = decide.stage2(early + later, ["H"])["arms"]["H"]
+    early = rounds_of("P+", FREE, 4) + rounds_of("C", [4, 4, 4, 0, 0, 0], 4)
+    later = [line(a, t, r, passed=0 if a == "C" else 8) for a in ("P+", "C") for t in TASKS for r in range(5, 9)]
+    got = run2(early + later, ["C"])["arms"]["C"]
     assert got["verdict"] == "review" and got["look"] == 4
 
 
@@ -205,30 +214,30 @@ def test_an_arm_keeps_its_verdict():
 
 @pytest.mark.parametrize("done,enough", [(10, False), (11, True), (12, True)])
 def test_the_free_model_is_enough(done, enough):
-    got = decide.stage2(rounds_of("P+", spread(done, 2), 2), ["H", "B+"])
+    got = decide.stage2(rounds_of("P+", spread(done, 2), 2), ["C", "H", "B+"])
     assert got["enough"] is enough
     if enough:
         assert got["answer"] == "the free model is enough" and decide.next_block(got) is None
     else:
-        assert decide.next_block(got) == (["H", "B+", "S"], 1, 2)
+        assert decide.next_block(got) == (["C", "H", "B+", "S"], 1, 2)
 
 
 def test_the_blocks():
-    assert decide.next_block(decide.stage2([], ["H"])) == (["P+"], 1, 2)
-    lines = rounds_of("P+", [0] * 6, 2) + rounds_of("H", [1] * 6, 2) + rounds_of("S", [0] * 6, 2)
-    assert decide.next_block(decide.stage2(lines, ["H"])) == (["P+", "H"], 3, 4)
+    assert decide.next_block(run2([], ["C"])) == (["P+"], 1, 2)
+    lines = rounds_of("P+", [0] * 6, 2) + rounds_of("C", [1] * 6, 2) + rounds_of("S", [0] * 6, 2)
+    assert decide.next_block(run2(lines, ["C"])) == (["P+", "C", "H"], 3, 4)
     lines += [line("P+", t, r, passed=0) for t in TASKS for r in (3, 4)]
-    assert decide.next_block(decide.stage2(lines, ["H"])) == (["H"], 3, 4)
+    assert decide.next_block(run2(lines, ["C"])) == (["C"], 3, 4)
 
 
 # --- 4. both pass ------------------------------------------------------------------------------------------------------------
 
 def both(h, b, n_h=4, n_b=4, h_extra=None, b_extra=None, s=(0,) * 6):
     free = [0] * 6
-    lines = rounds_of("P+", free, max(n_h, n_b)) + rounds_of("H", h, n_h, **(h_extra or {}))
+    lines = rounds_of("P+", free, max(n_h, n_b)) + rounds_of("C", h, n_h, **(h_extra or {}))
     lines += rounds_of("B+", b, n_b, **(b_extra or {})) + rounds_of("S", list(s), 2)
     won = {"arm": 18, "pp": 0, "equal": 0}
-    return decide.stage2(lines, ["H", "B+"], {"H": won, "B+": won})
+    return run2(lines, ["C", "B+"], {"C": won, "B+": won})
 
 
 def test_both_pass_a_difference_of_4():
@@ -238,25 +247,25 @@ def test_both_pass_a_difference_of_4():
 
 def test_both_pass_a_difference_of_3_takes_the_cheaper():
     got = both([4, 4, 4, 0, 0, 0], [4, 4, 4, 3, 0, 0], h_extra={"tokens": 10})
-    assert got["winner"] == "H" and got["answer"] == "drop path B, keep H"
+    assert got["winner"] == "C" and got["answer"] == "drop path B, keep C"
 
 
 def test_both_pass_equal_cost_takes_more_completed_then_the_other():
     assert both([4, 4, 4, 0, 0, 0], [4, 4, 4, 1, 0, 0])["winner"] == "B+"
-    assert both([4, 4, 4, 0, 0, 0], [4, 4, 4, 0, 0, 0])["winner"] == "H"
+    assert both([4, 4, 4, 0, 0, 0], [4, 4, 4, 0, 0, 0])["winner"] == "C"
 
 
 def test_both_pass_at_different_looks_compares_the_repetitions_both_have():
     # H passes at 4 with 12; B+ passes at 6, with 12 in its first 4 repetitions and 18 in all
-    h = rounds_of("H", [4, 4, 4, 0, 0, 0], 4, tokens=10)
+    h = rounds_of("C", [4, 4, 4, 0, 0, 0], 4, tokens=10)
     b = [line("B+", t, r, passed=8 if i < 3 else 0) for i, t in enumerate(TASKS) for r in range(1, 7)]
     for x in b:
         if x["run"] == 4 and x["task"] == TASKS[2]:
             x.update(outcome="incomplete")                                          # 11 at 4: gain 11, a pass at 4
     lines = rounds_of("P+", [0] * 6, 6) + h + b + rounds_of("S", [0] * 6, 2)
     won = {"arm": 18, "pp": 0, "equal": 0}
-    got = decide.stage2(lines, ["H", "B+"], {"H": won, "B+": won})
-    assert got["winner"] == "H"
+    got = run2(lines, ["C", "B+"], {"C": won, "B+": won})
+    assert got["winner"] == "C"
 
 
 def test_one_passes_and_the_other_goes_on_is_not_final():
@@ -265,9 +274,119 @@ def test_one_passes_and_the_other_goes_on_is_not_final():
 
 
 def test_no_arm_passed_says_s_against_p_plus():
-    got = decide.stage2(rounds_of("P+", [1] * 6, 4) + rounds_of("H", [0] * 6, 4) + rounds_of("S", [2] * 6, 2), ["H"])
+    got = run2(rounds_of("P+", [1] * 6, 4) + rounds_of("C", [0] * 6, 4) + rounds_of("S", [2] * 6, 2), ["C"])
     assert got["answer"] == "drop path B, improve the skills"
     assert got["notes"][0].startswith("S completed 12 of 12, cost ") and "P+ completed 6 of 12" in got["notes"][0]
+
+
+# --- the added arm H (tasks/R3-H) -------------------------------------------------------------------------------------------
+
+@pytest.mark.parametrize("n,gain,h,c", [
+    (4, 10, "go-on", "pass"), (4, 11, "pass", "pass"), (6, 9, "go-on", "pass"), (6, 10, "pass", "pass"),
+    (8, 9, "drop", "pass"), (8, 10, "pass", "pass"), (2, -3, "drop", "drop"), (4, 0, "drop", "drop"), (6, 2, "drop", "drop"),
+])
+def test_each_cell_of_the_table_of_h(n, gain, h, c):
+    lines = with_gains([GO_ON[k] for k in (2, 4, 6) if k < n] + [gain])
+    lines += [dict(x, arm="H") for x in lines if x["arm"] == "C"]
+    won = {"arm": 18, "pp": 0, "equal": 0}
+    got = decide.stage2(lines, ["C", "H"], {"C": won, "H": won})["arms"]
+    assert got["H"]["verdict"] == h, got["H"]
+    assert got["C"]["verdict"] == c, got["C"]
+
+
+def three(c, h, b, tokens=(1000, 1000, 1000), n=4, free=(0,) * 6):
+    lines = rounds_of("P+", list(free), n) + rounds_of("S", [0] * 6, 2)
+    for arm, done, used in zip(("C", "H", "B+"), (c, h, b), tokens):
+        lines += rounds_of(arm, done, n, tokens=used)
+    won = {"arm": 18, "pp": 0, "equal": 0}
+    return decide.stage2(lines, ["B+", "H", "C"], {"C": won, "H": won, "B+": won})
+
+
+ELEVEN, TWELVE, FIFTEEN, SIXTEEN = [4, 4, 3, 0, 0, 0], [4, 4, 4, 0, 0, 0], [4, 4, 4, 3, 0, 0], [4, 4, 4, 4, 0, 0]
+
+
+@pytest.mark.parametrize("c,h,b,tokens,winner", [
+    (TWELVE, SIXTEEN, TWELVE, (10, 1000, 10), "H"),                  # the best is more than 3 ahead
+    (TWELVE, FIFTEEN, FIFTEEN, (10, 1000, 900), "C"),                # all within 3: the cheapest
+    (TWELVE, SIXTEEN, FIFTEEN, (10, 1000, 900), "B+"),               # C is 4 behind and does not win, though cheaper
+    (TWELVE, TWELVE, TWELVE, (1000, 1000, 1000), "C"),               # equal cost and runs: C, H, B+
+    ([4, 4, 2, 0, 0, 0], TWELVE, TWELVE, (1000, 1000, 1000), "H"),
+    (TWELVE, FIFTEEN, TWELVE, (1000, 1000, 1000), "H"),              # equal cost: more completed
+])
+def test_the_winner_of_three(c, h, b, tokens, winner):
+    got = three(c, h, b, tokens)
+    assert got["winner"] == winner, got
+
+
+def test_the_answer_without_h():
+    got = three([1] * 6, SIXTEEN, TWELVE, n=8)
+    assert got["answer"] == "drop path B, keep H"
+    assert got["without_added"] == {"answer": "keep path B", "winner": "B+"}
+    got = three([1] * 6, SIXTEEN, [1] * 6, n=8)
+    assert got["without_added"] == {"answer": "drop path B, improve the skills", "winner": None}
+    got = three(SIXTEEN, TWELVE, [1] * 6, n=8)
+    assert got["answer"] == got["without_added"]["answer"] == "drop path B, keep C"
+    shown = decide.show_stage2(got, "B+ goes on", "out", False)
+    assert "Answer: drop path B, keep C" in shown and "Without H: drop path B, keep C" in shown
+    enough = run2(rounds_of("P+", spread(11, 2), 2), ["C"])
+    assert "without_added" not in enough and not any("Without H" in x for x in decide.show_stage2(enough, "", "o", False))
+    going = three([1] * 6, [1] * 6, [1] * 6, n=2)
+    assert not going["final"] and "without_added" not in going
+
+
+def test_the_arms_stage_2_takes():
+    for arms in (["C"], ["H"], ["H", "B+"], ["C", "K", "H"], ["C", "H", "H"]):
+        with pytest.raises(decide.RuleError, match="stage 2 compares"):
+            decide.stage2([], arms)
+    lines = rounds_of("P+", [0] * 6, 2)
+    assert decide.next_block(decide.stage2(lines, ["B+", "H", "C"])) == (["C", "H", "B+", "S"], 1, 2)
+    assert decide.next_block(decide.stage2(lines, ["C", "H", "B+"])) == (["C", "H", "B+", "S"], 1, 2)
+    assert decide.stage2(lines, ["C", "H"])["arms"]["H"] == {"verdict": "go-on", "needs": 2, "runs": 0, "other_cost": []}
+    with pytest.raises(decide.RuleError, match="repetition 1 is missing"):
+        decide.stage2(lines + [line("H", TASKS[0], 1)], ["C", "H"])
+
+
+def test_h_without_lines_goes_on_and_the_result_is_not_final():
+    lines = rounds_of("P+", [0] * 6, 4) + rounds_of("S", [0] * 6, 2)
+    lines += rounds_of("C", SIXTEEN, 4) + rounds_of("B+", SIXTEEN, 4)
+    won = {"arm": 18, "pp": 0, "equal": 0}
+    got = decide.stage2(lines, ["C", "H", "B+"], {"C": won, "B+": won})
+    assert got["arms"]["H"] == {"verdict": "go-on", "needs": 2, "runs": 0, "other_cost": []}
+    assert not got["final"] and decide.next_block(got) == (["H"], 1, 2)
+
+
+# --- nearly completed --------------------------------------------------------------------------------------------------------
+
+@pytest.mark.parametrize("total,failed,near", [
+    (9, 0, True), (9, 1, False), (10, 1, True), (10, 2, False), (27, 2, True), (27, 3, False), (30, 3, True), (30, 4, False)])
+def test_nearly_at_a_tenth(total, failed, near):
+    assert decide.nearly(line("C", TASKS[0], 1, passed=total - failed, total=total)) is near
+
+
+def nearly_lines(almost, n=4, total=10, arm="C"):
+    """P+ fails half of everything; the arm completes nothing and misses one check in `almost[i]` runs of task i."""
+    out = []
+    for i, task in enumerate(TASKS):
+        for run in range(1, n + 1):
+            out.append(line("P+", task, run, passed=total // 2, total=total))
+            out.append(line(arm, task, run, passed=total - 1 if run <= almost[i] else total // 2, total=total))
+    return out
+
+
+def dropped(look, answer="drop path B, improve the skills", arm="C"):
+    return {"final": True, "answer": answer, "arms": {arm: {"verdict": "drop", "look": look}}}
+
+
+def test_the_note_of_an_arm_that_is_nearly_there():
+    said = decide.nearly_notes(nearly_lines(TWELVE), dropped(4))
+    assert said == ["Nearly completed: C would have had the gain for a pass at 4 repetitions (12, bar 10)."]
+    assert decide.nearly_notes(nearly_lines([4, 4, 1, 0, 0, 0]), dropped(4)) == []
+    assert decide.nearly_notes(nearly_lines([4, 4, 2, 0, 0, 0], arm="H"), dropped(4, arm="H")) == []      # 10: one below H's bar
+    assert decide.nearly_notes(nearly_lines(TWELVE), dropped(2)) == []                                    # no pass at 2
+    assert decide.nearly_notes(nearly_lines(TWELVE), dropped(4, "keep path B")) == []
+    assert decide.nearly_notes(nearly_lines(TWELVE), dict(dropped(4), final=False)) == []
+    short = decide.nearly_notes(nearly_lines(TWELVE, total=8), dropped(4))
+    assert short == [f"Tasks with fewer than 10 critical checks, where nearly completed equals completed: {', '.join(TASKS)}."]
 
 
 # --- 5. stage 1 --------------------------------------------------------------------------------------------------------------
@@ -339,32 +458,32 @@ def test_b_plus_line_of_stage_2():
     (0, 1, 100000, True),        # the arm none
 ])
 def test_strong_alone(arm_done, s_done, s_tokens, expected):
-    lines = rounds_of("H", spread(arm_done, 2), 2) + rounds_of("S", spread(s_done, 2), 2, tokens=s_tokens)
-    assert decide.strong_alone(lines, "H") is expected
+    lines = rounds_of("C", spread(arm_done, 2), 2) + rounds_of("S", spread(s_done, 2), 2, tokens=s_tokens)
+    assert decide.strong_alone(lines, "C") is expected
 
 
 def test_strong_alone_answers_and_the_close_note():
     got = both([4, 4, 4, 0, 0, 0], [0] * 6, s=(2, 2, 2, 0, 0, 0))
     assert got["answer"] == "the strong model alone is better: use it, build no process"
-    close = decide.stage2(rounds_of("P+", [0] * 6, 4) + rounds_of("H", [4, 4, 4, 0, 0, 0], 4)
-                          + rounds_of("S", [2, 2, 0, 0, 0, 0], 2, tokens=10), ["H"], {"H": {"arm": 1, "pp": 0, "equal": 0}})
-    assert close["answer"] == "drop path B, keep H" and decide.CLOSE_NOTE in close["notes"]
+    close = run2(rounds_of("P+", [0] * 6, 4) + rounds_of("C", [4, 4, 4, 0, 0, 0], 4)
+                          + rounds_of("S", [2, 2, 0, 0, 0, 0], 2, tokens=10), ["C"], {"C": {"arm": 1, "pp": 0, "equal": 0}})
+    assert close["answer"] == "drop path B, keep C" and decide.CLOSE_NOTE in close["notes"]
 
 
 def test_the_opposite_cost_that_changes_the_answer_is_printed():
     # no requests: low is the base price, high the long one, five times as much
     lines = rounds_of("P+", [0] * 6, 4)
-    for x in rounds_of("H", [4, 4, 4, 0, 0, 0], 4) + rounds_of("S", [2, 2, 2, 2, 2, 2], 2):
-        tokens = {"input": 1000 if x["arm"] == "H" else 100}
+    for x in rounds_of("C", [4, 4, 4, 0, 0, 0], 4) + rounds_of("S", [2, 2, 2, 2, 2, 2], 2):
+        tokens = {"input": 1000 if x["arm"] == "C" else 100}
         lines.append(dict(x, calls=[call(tokens=tokens, call_id=f"{x['arm']}-{x['task']}-{x['run']}")]))
-    got = decide.stage2(lines, ["H"], {"H": {"arm": 1, "pp": 0, "equal": 0}})
+    got = run2(lines, ["C"], {"C": {"arm": 1, "pp": 0, "equal": 0}})
     assert got["answer"] == "the strong model alone is better: use it, build no process"
     assert not any("taken the other way" in n for n in got["notes"])
     for x in lines:
         if x["arm"] == "S":
             x["calls"] = [call(tokens={"input": 500}, call_id=f"{x['arm']}-{x['task']}-{x['run']}")]
-    got = decide.stage2(lines, ["H"], {"H": {"arm": 1, "pp": 0, "equal": 0}})
-    assert got["answer"] == "drop path B, keep H"
+    got = run2(lines, ["C"], {"C": {"arm": 1, "pp": 0, "equal": 0}})
+    assert got["answer"] == "drop path B, keep C"
     assert any("taken the other way" in n and "the strong model alone" in n for n in got["notes"])
 
 
@@ -381,11 +500,11 @@ def test_a_missing_and_a_doubled_repetition():
         decide.stage1(whole + [dict(whole[-1], run=9)])
     lines = rounds_of("P+", [0] * 6, 2)
     with pytest.raises(decide.RuleError, match="missing"):
-        decide.stage2(lines[:-1], ["H"])
+        decide.stage2(lines[:-1], ["C", "H"])
     with pytest.raises(decide.RuleError, match="doubled"):
-        decide.stage2(lines + lines[:1], ["H"])
+        decide.stage2(lines + lines[:1], ["C", "H"])
     with pytest.raises(decide.RuleError, match="not of stage 2"):
-        decide.stage2(lines + [line("P+", "S1", 1)], ["H"])
+        decide.stage2(lines + [line("P+", "S1", 1)], ["C", "H"])
 
 
 def test_lines_that_are_not_read():
@@ -423,9 +542,9 @@ def test_load_review():
 def test_the_command_prints_the_next_block_and_no_task_in_stage_2(tmp_path, capsys):
     results = tmp_path / "runs.jsonl"
     results.write_text("".join(json.dumps(x) + "\n" for x in rounds_of("P+", [1] * 6, 2)))
-    assert decide.main(["--results", str(results), "--stage", "2", "--other", "H"]) == 0
+    assert decide.main(["--results", str(results), "--stage", "2", "--other", "C"]) == 0
     out = capsys.readouterr().out
-    assert (f"--out {tmp_path} --stage 2 --arms H,B+,S --tasks L1,L2,L3,L4,L5,L6 --runs 1-2 --resume") in out
+    assert (f"--out {tmp_path} --stage 2 --arms C,H,B+,S --tasks L1,L2,L3,L4,L5,L6 --runs 1-2 --resume") in out
     assert "L1:" not in out and "B+ goes on: no lines of stage 1" in out
     results.write_text("".join(json.dumps(x) + "\n" for x in stage1_lines()))
     assert decide.main(["--results", str(results), "--stage", "1"]) == 0
@@ -446,18 +565,18 @@ def simulate(rng, rates, rounds):
         if decide.completed(decide.first(jobs["P+"], 2)) >= decide.RULES["enough"]:
             continue
         for a in passed:
-            passed[a] += decide.look(jobs[a], jobs["P+"], 8, 8, won[a])["verdict"] == "pass"
+            passed[a] += decide.look(jobs[a], jobs["P+"], 8, 8, won[a], a)["verdict"] == "pass"
     return {a: n / rounds for a, n in passed.items()}
 
 
 def test_the_rule_as_simulated_with_equal_arms():
-    got = simulate(random.Random(3), {"P+": 0.5, "H": 0.5, "B+": 0.5}, 2000)
+    got = simulate(random.Random(3), {"P+": 0.5, "C": 0.5, "B+": 0.5}, 2000)
     assert all(0.03 <= share <= 0.07 for share in got.values()), got
 
 
 def test_the_rule_as_simulated_with_one_better_arm():
-    got = simulate(random.Random(3), {"P+": 0.5, "H": 0.75}, 2000)
-    assert 0.72 <= got["H"] <= 0.82, got
+    got = simulate(random.Random(3), {"P+": 0.5, "C": 0.75}, 2000)
+    assert 0.72 <= got["C"] <= 0.82, got
 
 
 # --- the side of each cost a rule uses ---------------------------------------------------------------------------------------
@@ -473,9 +592,9 @@ def without_requests(lines, arm, tokens):
 def test_five_times_takes_the_arm_high_and_p_plus_low():
     # P+ low is 1000 base units a run; the arm may reach 5000: 1000 tokens at the long price, and 1001 are over
     for tokens, expected in ((1000, "pass"), (1001, "go-on")):
-        lines = rounds_of("P+", [0] * 6, 4) + rounds_of("H", [4, 4, 4, 0, 0, 0], 4)
-        lines = without_requests(without_requests(lines, "P+", 1000), "H", tokens)
-        got = decide.stage2(lines, ["H"], {"H": {"arm": 1, "pp": 0, "equal": 0}})["arms"]["H"]
+        lines = rounds_of("P+", [0] * 6, 4) + rounds_of("C", [4, 4, 4, 0, 0, 0], 4)
+        lines = without_requests(without_requests(lines, "P+", 1000), "C", tokens)
+        got = run2(lines, ["C"], {"C": {"arm": 1, "pp": 0, "equal": 0}})["arms"]["C"]
         assert got["verdict"] == expected, tokens
 
 
@@ -488,23 +607,23 @@ def test_the_tie_of_stage_1_takes_the_high_cost():
 
 def test_both_pass_takes_the_high_cost():
     free, mine = [0] * 6, [4, 4, 4, 0, 0, 0]
-    lines = rounds_of("P+", free, 4) + rounds_of("H", mine, 4) + rounds_of("B+", mine, 4, tokens=3000)
+    lines = rounds_of("P+", free, 4) + rounds_of("C", mine, 4) + rounds_of("B+", mine, 4, tokens=3000)
     lines += rounds_of("S", free, 2)
-    without_requests(lines, "H", 800)                     # low 800, high 4000 base units; B+ 3000 both
+    without_requests(lines, "C", 800)                     # low 800, high 4000 base units; B+ 3000 both
     won = {"arm": 18, "pp": 0, "equal": 0}
-    assert decide.stage2(lines, ["H", "B+"], {"H": won, "B+": won})["winner"] == "B+"
+    assert run2(lines, ["C", "B+"], {"C": won, "B+": won})["winner"] == "B+"
 
 
 def test_both_pass_at_different_looks_does_not_read_the_later_repetitions():
     # H passes at 4 with 12 and stops; B+ has 9 at 4, goes on, and passes at 6 with 21
-    h = rounds_of("H", [4, 4, 4, 0, 0, 0], 4, tokens=10)
+    h = rounds_of("C", [4, 4, 4, 0, 0, 0], 4, tokens=10)
     b = [line("B+", t, r, passed=8 if (i < 3 and r <= 3) or r >= 5 else 0)
          for i, t in enumerate(TASKS) for r in range(1, 7)]
     lines = rounds_of("P+", [0] * 6, 6) + h + b + rounds_of("S", [0] * 6, 2)
     won = {"arm": 18, "pp": 0, "equal": 0}
-    got = decide.stage2(lines, ["H", "B+"], {"H": won, "B+": won})
-    assert (got["arms"]["H"]["look"], got["arms"]["B+"]["look"]) == (4, 6)
-    assert got["winner"] == "H"                          # 12 against 9 of the 4 both have: the cheaper
+    got = run2(lines, ["C", "B+"], {"C": won, "B+": won})
+    assert (got["arms"]["C"]["look"], got["arms"]["B+"]["look"]) == (4, 6)
+    assert got["winner"] == "C"                          # 12 against 9 of the 4 both have: the cheaper
 
 
 @pytest.mark.parametrize("arm_done,s_done,s_tokens,close", [
@@ -568,9 +687,9 @@ def test_requests_above_the_tokens_are_kept():
 
 def test_the_5_times_rule_with_the_other_costs_is_a_line():
     # P+ has no requests (low 1000, high 5000 base units); H is at 6000: over 5 times the low, under 5 times the high
-    lines = rounds_of("P+", [0] * 6, 8) + rounds_of("H", [8, 8, 8, 0, 0, 0], 8, tokens=6000) + rounds_of("S", [0] * 6, 2)
+    lines = rounds_of("P+", [0] * 6, 8) + rounds_of("C", [8, 8, 8, 0, 0, 0], 8, tokens=6000) + rounds_of("S", [0] * 6, 2)
     lines = without_requests(lines, "P+", 1000)
-    got = decide.stage2(lines, ["H"])
-    assert got["arms"]["H"]["verdict"] == "drop"
-    assert ("H at 4 repetitions: with the costs taken the other way (the arm low, P+ high), the 5-times rule would be met."
+    got = run2(lines, ["C"])
+    assert got["arms"]["C"]["verdict"] == "drop"
+    assert ("C at 4 repetitions: with the costs taken the other way (the arm low, P+ high), the 5-times rule would be met."
             in got["notes"])

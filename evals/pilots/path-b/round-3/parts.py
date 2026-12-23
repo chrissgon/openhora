@@ -234,13 +234,27 @@ def report_part(lines: list) -> set:
     return out
 
 
+ASKS_ANYWAY = re.compile(r"(?i)\brecommend\w*|\bplease (?:confirm|decide|choose|say|tell)\b")
+
+
+def asks(line: str, asked_lines) -> bool:
+    """A line that only quotes a question asks nothing, unless the line itself recommends something or says "please
+    confirm" and the like (RULE.md, section 2). This rule only removes questions that asked_lines finds."""
+    if "?" not in line:
+        return bool(asked_lines(line))
+    left = QUOTED.sub("", line)
+    if "?" in left.replace("??", ""):
+        return bool(asked_lines(left))
+    return bool(ASKS_ANYWAY.search(left)) and bool(asked_lines(line))
+
+
 def person_answer(reply: str, asked_lines, last: bool = False) -> tuple:
     """(the lines that ask, the answer or None). asked_lines is round 2's, with offers off. `last` is the one answer after the
     third: every line gets DECIDE, except a line that asks to publish, send, merge, push or deploy (never allowed)."""
     lines = (reply or "").splitlines()
     asked, answers, quoted = [], [], report_part(lines)
     for i, line in enumerate(lines):
-        if i in quoted or not asked_lines(line):
+        if i in quoted or not asks(line, asked_lines):
             continue
         text = line.strip()
         if is_risky(text):
