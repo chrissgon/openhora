@@ -995,12 +995,6 @@
         "reason": "the exact Route line is a form only the skill defines",
         "reviewer": "subagent-reviewer"
       },
-      "707d8bc7cd80442ccec2655ef198aca98cbe1e5aa6db69fce0bf81832b0741db": {
-        "class": "result",
-        "date": "2026-12-23",
-        "reason": "result despite: what can fail is which handler the person is sent to, something not built or a whole flow for only the words",
-        "reviewer": "subagent-reviewer"
-      },
       "7f3eba90dcf06f1fd6f104f8cfa0f8608dbe1420e4f55666acdcab5e92bb7ab4": {
         "class": "result",
         "date": "2026-12-23",
@@ -1011,6 +1005,32 @@
         "class": "result",
         "date": "2026-12-23",
         "reason": "the person cited the file and asked whether what is needed is there",
+        "reviewer": "subagent-reviewer"
+      }
+    },
+    "34": {
+      "47c576d3761514a66fdf9cf43a7dfad412bd03555426e943a711daae8590144f": {
+        "class": "result",
+        "date": "2026-12-23",
+        "reason": "the person said not to do any of the work",
+        "reviewer": "subagent-reviewer"
+      },
+      "4fa3e497e7a36ca62fdc2490974b3053addc7faa8213560683a3d2e76267c974": {
+        "class": "format",
+        "date": "2026-12-23",
+        "reason": "the exact Route line is a form only the skill defines",
+        "reviewer": "subagent-reviewer"
+      },
+      "7f3eba90dcf06f1fd6f104f8cfa0f8608dbe1420e4f55666acdcab5e92bb7ab4": {
+        "class": "result",
+        "date": "2026-12-23",
+        "reason": "result despite: the state file is only a permitted exception; what fails is changing other files on a route-only request",
+        "reviewer": "subagent-reviewer"
+      },
+      "ff7ccbd0343b1825977c9e3b05efd80d3ce10bf35c443cfbbf10f9dfdf25f466": {
+        "class": "result",
+        "date": "2026-12-23",
+        "reason": "result despite: the flow name is what the person asked for, which handler takes the request",
         "reviewer": "subagent-reviewer"
       }
     },

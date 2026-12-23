@@ -21,7 +21,7 @@ Read these before you match a row:
 | Size the market, map competitors and alternatives | biz-market-analysis |
 | Who exactly we sell to; how we position against alternatives | biz-icp-positioning |
 | How we make money; pricing; unit economics; validate the business model | biz-business-model |
-| How to launch and get the first customers: which channels, where to find buyers, a go-to-market plan written as the launch plan | biz-gtm |
+| How to launch and get the first customers: the launch plan (go-to-market), which channels to use, where to find buyers | biz-gtm |
 | The whole plan in one document; investor narrative | biz-business-plan (planned) |
 | Validate or build a business end to end | flow-business-plan (planned) |
 | Size the market, then choose who to sell to first and how to stand out | flow-market-positioning |
@@ -30,21 +30,21 @@ Read these before you match a row:
 
 | Intent | Skill |
 |--------|-------|
-| Frame the problem and the hypotheses to test before deciding what to build | product-discovery (planned) |
+| Frame the problem, hypotheses and segments before deciding what to build | product-discovery (planned) |
 | Product-level requirements document | product-prd |
 | Feature-level spec with edge cases and acceptance criteria | product-feature-spec |
-| Order a product's features into releases: what ships first and why, a roadmap, plan or timeline | product-roadmap |
-| Break an approved specification and its design into ordered, implementable tasks | product-backlog |
-| North star, KPIs and the instrumentation that measures the product's success metrics | product-metrics (planned) |
+| What to build first and why; prioritization | product-roadmap |
+| Break work into epics, stories, tasks | product-backlog |
+| How we measure product success | product-metrics (planned) |
 
 ## Brand (`brand-`)
 
 | Intent | Skill |
 |--------|-------|
-| Goal, audiences, positioning statement, headline, content pillars and claim rules: how a person or company shows up in public | brand-strategy |
-| A brand's visual identity proved on a first piece (a cover or banner): colours, typefaces, recurring elements, formats and tokens | brand-identity |
-| A brand's video identity from approved references and its own videos: cut rate, shot length, captions, colour, hook and length | brand-video-identity |
-| How a person or brand writes, from their own texts: tone of voice, register, post structure, reply rules and checkable limits | brand-voice |
+| Purpose, personality, positioning of the brand | brand-strategy |
+| A brand's look: colours, typefaces, recurring visual elements, formats and tokens, shown on a first cover or banner | brand-identity |
+| How my videos should look, a video style, copy the style of videos I like, cut rate, captions and hook from references | brand-video-identity |
+| How a person or brand writes and sounds: a tone-of-voice guide taken from their own texts | brand-voice |
 | The brand book that compiles it all | brand-guidelines |
 | Find or check a name, a handle or a domain: is it free, who else uses it, is it the same everywhere | brand-name |
 | The profile a personal brand stands on: who the person is, the proof, the goal, the audiences, the themes | brand-profile |
@@ -103,7 +103,7 @@ Read these before you match a row:
 | Intent | Skill |
 |--------|-------|
 | What we say and to whom; the words of a landing page or a site (headline, sections, call to action); a value proposition, taglines | mkt-messaging |
-| The launch day run sheet: what goes out where, at what time and who does it, for a launch already planned | mkt-launch-plan (planned) |
+| The dated sequence of launch posts and messages (teaser, launch day, follow-ups), for a launch already planned | mkt-launch-plan (planned) |
 | Content calendar | mkt-content-plan |
 | What is rising in the person's field this fortnight, from the open web, vetted against the strategy (nothing posted, no calendar) | mkt-trend-scan |
 | Write a social post (text only, nothing published) | mkt-social-copy |
@@ -112,7 +112,7 @@ Read these before you match a row:
 | Find pictures or short clips on the web for a short video's cutaways from given words (nothing downloaded) | mkt-video-media-search |
 | Explain the text and QR codes a scan found in a short video's pictures, clips or finished render, and why each may matter, before the person approves them (it decides nothing) | mkt-video-media-explain |
 | Direct the edit of a recorded short video: where each card, picture, transition, zoom and sound goes, from its script, transcript and intonation (a proposal file only, nothing rendered) | mkt-video-animations |
-| Publish or schedule drafted social posts, each with its first comment | mkt-publish |
+| Publish or schedule a post that is already written and illustrated | mkt-publish |
 | Reply to comments on the person's own posts; write an engagement policy or set up automatic replies | mkt-engage |
 | An audience vote closed: write the post on the winning topic and propose the next round | mkt-vote-round |
 | Versions of a landing page to test against each other, for a page whose words are already written | mkt-landing-page (planned) |
@@ -139,11 +139,11 @@ Read these before you match a row:
 |--------|-------|
 | Set up a project for the workbench: docs layout, state, autonomy, project instructions | core-project-init |
 | Create or update the project's instruction file | core-agents-md |
-| Interview about a plan, idea or request until goal, scope, constraints, decisions and open points are written down | core-clarify |
+| Interrogate me about a plan until we agree | core-clarify |
 | Research a question with sources | core-research |
 | Find what's wrong with this plan or artifact; stress-test it; a second opinion before building | core-critique |
 | Create or improve a skill of the workbench | core-skill-creator |
-| Security audit of the workbench itself; vet a skill from outside before it is installed | core-security-audit |
+| Security audit of the workbench itself; vet a skill from outside before it is installed ("is this skill safe?") | core-security-audit |
 
 ## Assistant (`asst-`, optional)
 

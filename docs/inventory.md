@@ -41,7 +41,7 @@ All six come from splitting two earlier prompts of more than 500 lines each, whi
 |-------|----------|-------|-------|------|
 | product-feature-spec | docs/product/specs/<feature>.md: requirements, edge cases, acceptance criteria | prd (optional) | reuse | 1 |
 | product-backlog | docs/product/backlog.md: epics, stories, tasks, dependencies | prd or spec | reuse | 1 |
-| product-discovery | docs/product/discovery.md: problem, hypotheses to test | business artifacts | create | 2 |
+| product-discovery | docs/product/discovery.md: problem, hypotheses, segments | business artifacts | create | 2 |
 | product-prd | docs/product/prd.md | discovery, positioning | rewrite | 2 |
 | product-roadmap | docs/product/roadmap.md: prioritized, with method stated | prd | create | 2 |
 | product-metrics | docs/product/metrics.md: north star, KPIs, instrumentation | prd | create | 2 |
@@ -115,7 +115,7 @@ No prior content. Every skill here is `create` and must be written alongside a r
 | Skill | Produces | Reads | State | Wave |
 |-------|----------|-------|-------|------|
 | mkt-messaging | docs/marketing/messaging.md | positioning, brand voice | create | 4 |
-| mkt-launch-plan | docs/marketing/launch-plan.md: the launch day run sheet | messaging, gtm | create (backlog NS2) | 4 |
+| mkt-launch-plan | docs/marketing/launch-plan.md: the dated sequence of launch posts and messages | messaging, gtm | create (backlog NS2) | 4 |
 | mkt-content-plan | docs/marketing/calendar.md | launch-plan | create | 4 |
 | mkt-social-copy | docs/marketing/content/<post>.md | messaging, voice | create | 4 |
 | mkt-publish | a scheduled or published post, recorded in calendar and state | content, asset | create; requires `publisher:<platform>`; side effect `publish` | 4 |
