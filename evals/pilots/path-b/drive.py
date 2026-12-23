@@ -68,11 +68,13 @@ sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(ROOT, "runtime"))
 import changeset  # noqa: E402
 import costs  # noqa: E402
+import effect_pull_request  # noqa: E402
 import endings  # noqa: E402
 import flow_files  # noqa: E402
 import lab  # noqa: E402
 import ops  # noqa: E402
 import ops_core  # noqa: E402
+import plan  # noqa: E402
 import prices  # noqa: E402
 import skill_meta  # noqa: E402
 
@@ -106,7 +108,12 @@ DEFAULT_MAX_USD = 1.00          # --pick-only: the default of --max-usd
 EXIT_CAP = 4
 CHILD_TIMEOUT_S = 8 * 14400     # one arm run: eight P turns at their longest; the parent ends a child that runs longer
 BUDGET_REASON = "the task's cost limit was reached"
-LAB_ERROR_PREFIXES = ("config:", "container:", "copy:")      # how the runtime words a LabError that came back as kind "internal"
+LAB_ERROR_PREFIXES = ("config:", "container:", "copy:", "docker:")   # how the runtime words a LabError that came back as kind "internal"
+# the runtime's own words for the failures of a node that count against the arm (RULE.md section 7); the tests fail if the runtime's words change
+NO_CHANGE_REASON = effect_pull_request.refusal({"code": True}, None)      # asked of the runtime, never copied
+OWN_WORK_PREFIXES = ("dependencies: ", "the copy could not be built: ")   # runtime/ops_task_run.py; the machine could also be the cause
+UNCOMMITTED_REASON = "commit or stash the changes to tracked files first: a change set is made against a commit"
+BLOCKED_REVIEW = re.compile(r"pending decision \d+: its change set is blocked \(")   # runtime/ops_round.py, at a release
 PROCESS_PREFIXES = ("docs/workbench/", "hidden/")            # the runtime's own files and the hidden checks: never a deliverable
 INFRA_KINDS = ("adapter", "early_end", "refused", "auth", "stopped", "paused")
 CAUSES = ("ok", "unanswered-question", "pick-invalid", "compile-refused", "node-failed", "node-blocked", "node-cancelled",
@@ -117,7 +124,7 @@ LINE_KEYS = ("arm", "task", "run", "attempt", "counted", "outcome", "cause", "en
              "grade_mean", "assertions", "tokens", "cost_usd", "contained_runs", "wall_ms", "interruptions",
              "predicted_interruptions", "nodes", "pick", "turns", "skills_loaded", "changeset_blocked", "release_started", "stub",
              "commit", "model", "adapter", "grader", "measurement_version", "date")
-INTERRUPTION_KINDS = ("plan", "dependents", "question", "draft", "review_milestone", "review_other", "effect")
+INTERRUPTION_KINDS = ("plan", "dependents", "question", "draft", "review_milestone", "review_other", "effect", "acceptance")
 TOKEN_KEYS = ("input", "output", "cache_read", "cache_write", "unknown_responses")
 GIT_IDENTITY = ["-c", "user.name=Pilot Person", "-c", "user.email=pilot@crumbandco.example", "-c", "commit.gpgsign=false"]
 CODE_BLOCK = {"provider": "github", "repo": "crumbandco/site", "base": "main", "branch_prefix": "wb/"}
@@ -294,11 +301,14 @@ def deliverable_counts(deliverables: list, files: list, cwd: str = None, fixture
 def failure_outcome(kind, reason=None) -> tuple:
     """(outcome, cause) of a run that failed with this kind and reason (PILOT-SPEC 6.6, step 9). A stop at the run's own spend limit is
     incomplete/capped whatever the kind says, in both arms (ruling 1); a LabError that came back from the runtime as kind "internal" is
-    infrastructure, as in P (ruling 2). ValueError for any other kind, and for any other "internal" failure: that is a bug."""
+    infrastructure, as in P (ruling 2). A node's own failure (no change for the pull request, or own_work_failure) is
+    incomplete/node-failed. ValueError for any other kind, and for any other "internal" failure: that is a bug."""
     if isinstance(reason, str) and reason.startswith(BUDGET_REASON):
         return "incomplete", "capped"
     if kind == "internal" and isinstance(reason, str) and reason.startswith(LAB_ERROR_PREFIXES):
         return "infrastructure", "infra-lab-error"
+    if kind == "internal" and (reason == NO_CHANGE_REASON or own_work_failure(kind, reason)):
+        return "incomplete", "node-failed"
     if kind in INFRA_KINDS:
         return "infrastructure", "infra-" + ("adapter" if kind == "paused" else kind.replace("_", "-"))
     if kind == "timeout":
@@ -306,6 +316,12 @@ def failure_outcome(kind, reason=None) -> tuple:
     if kind == "settings":
         return "incomplete", "settings-written"
     raise ValueError(f"a failure of kind {kind!r} is not one the pilot knows")
+
+
+def own_work_failure(kind, reason) -> bool:
+    """True for an "internal" failure that the run's own work can cause, and the machine too: the driver writes its reason down."""
+    return (kind == "internal" and isinstance(reason, str)
+            and (reason == UNCOMMITTED_REASON or reason.startswith(OWN_WORK_PREFIXES)))
 
 
 def raise_for_failure(kind, reason=None) -> None:
@@ -671,6 +687,12 @@ class ArmRun:
         if self.total() > CAP_USD:
             raise Done("incomplete", "capped")
 
+    def write_node_failure(self, reason: str) -> None:
+        """<run folder>/node-failure.txt: the reasons of the failed nodes that the machine could also have caused, for the report."""
+        os.makedirs(self.base, exist_ok=True)
+        with open(os.path.join(self.base, "node-failure.txt"), "a", encoding="utf-8") as f:
+            f.write(reason + "\n")
+
     def record(self, record: dict) -> None:
         self.questions.append({"arm": self.arm, "task": self.t["id"], "run": self.run, "attempt": self.attempt, **record})
 
@@ -744,10 +766,16 @@ class ArmRun:
                     raise Done("incomplete", "node-failed")
                 raise
             if r.get("ran") is not None:
+                failure = r.get("failure") or {}
+                # the refused pull-request node ran no model and has no run folder: there is nothing to count
+                if (failure.get("kind") == "internal" and failure.get("reason") == NO_CHANGE_REASON
+                        and not os.path.exists(r["run_dir"])):
+                    raise Done("incomplete", "node-failed")
+                if own_work_failure(failure.get("kind"), failure.get("reason")):
+                    self.write_node_failure(failure["reason"])        # before the count, which can end the run
                 self.count(r["run_dir"])
                 self.last_response = arms.EV.read_text(os.path.join(r["run_dir"], "outputs", "response.md"), lab.RESPONSE_LIMIT)
                 if r["status"] == "failed":
-                    failure = r.get("failure") or {}
                     if failure.get("kind") is None:
                         raise RuntimeError("a run failed with no failure kind (it was cancelled?)")
                     if budget_stopped(r["run_dir"], NODE_CAP_USD):      # as in P: the reported cost or the CLI's subtype alone
@@ -788,11 +816,21 @@ class ArmRun:
                             ops.answer(project, item["id"], answer)
                             resolved += 1
                             continue
-                    out = ops.release(project, item["id"])
+                    try:
+                        out = ops.release(project, item["id"])
+                    except ops_core.OpsError as e:
+                        if not BLOCKED_REVIEW.match(str(e)):
+                            raise
+                        self.changeset_blocked = True             # a file the node wrote may not be committed: a counted failure of B
+                        raise Done("incomplete", "node-failed")
                     self.release_started = self.release_started or bool(out.get("after"))
                     resolved += 1
                 elif kind == "effect":
                     self.interruptions["effect"] = 1          # counted once; an effect is never approved or rejected here
+                elif kind == "acceptance":
+                    # the backlog's tasks, proposed on the release of its review: the request asked for the backlog, not for its
+                    # tasks to be built, and arm P gets no such offer. Left open: it resolves nothing, so the loop can end
+                    self.interruptions["acceptance"] = 1      # counted once
                 else:
                     raise RuntimeError(f"a pending decision of kind {kind!r} is not one the pilot expects")
             if resolved == 0:
@@ -1113,6 +1151,11 @@ class Stub:
             full = os.path.join(cwd, *rel.split("/"))
             os.makedirs(os.path.dirname(full), exist_ok=True)
             with open(full, "w", encoding="utf-8") as f:
+                if label == "product-backlog" and rel == plan.BACKLOG:
+                    # two tasks the runtime can read (plan.backlog_tasks), so that the release of this review proposes them
+                    f.write(f"# Backlog: stub\n\n## Tasks\n\n- T-stub-1: Stub task for {self.t['id']}\n  Depends on: none\n"
+                            "- T-stub-2: Second stub task\n  Depends on: T-stub-1\n")
+                    continue
                 f.write(f"# {rel}\n\nStub content for task {self.t['id']} ({label}).\n")
 
     def gate_reply(self, cwd: str, dest: str) -> str:

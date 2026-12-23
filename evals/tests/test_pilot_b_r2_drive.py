@@ -5,11 +5,13 @@ Run: uv run --with pytest==9.1.1 pytest evals/tests/test_pilot_b_r2_drive.py
 """
 from __future__ import annotations
 
+import contextlib
 import importlib.util
 import json
 import math
 import re
 import shutil
+import sqlite3
 import subprocess
 import sys
 import threading
@@ -399,6 +401,127 @@ def test_b_releases_an_unclassified_review_the_key_cannot_answer(pilot, monkeypa
 
 
 # --- 7. P: an unclassified turn is continued when the key answers it ----------------------------------------------------------
+
+# --- R2-X: the acceptance of the backlog's tasks stays open -------------------------------------------------------------------------
+
+def test_b_leaves_the_backlog_acceptance_open_and_grades_the_run(tmp_path):
+    """The real runtime with the stand-in runs, on H3 in a child of its own (the stand-ins replace module functions): the release of the
+    backlog's review proposes its tasks in one `acceptance`, which stays open, and the run ends and is graded. The old driver raised."""
+    env = {k: v for k, v in __import__("os").environ.items() if k != TOKEN}
+    done = subprocess.run([sys.executable, str(PILOT / "drive.py"), "--one", "B:H3:1:1", "--out", str(tmp_path / "out"), "--stub"],
+                          capture_output=True, text=True, env=env, timeout=600)
+    assert done.returncode == 0, done.stderr[-4000:]
+    line = json.loads((tmp_path / "out" / "lines" / "B-H3-r1-a1.json").read_text(encoding="utf-8"))
+    assert (line["outcome"], line["cause"], line["ended"]) == ("completed", "ok", "end")
+    assert line["interruptions"]["acceptance"] == 1 and line["nodes"]["done"] == line["nodes"]["planned"] == 2
+    store = tmp_path / "out" / "runs" / "B-H3-r1-a1" / "store" / "tasks.sqlite"
+    with contextlib.closing(sqlite3.connect(store)) as db:
+        rows = db.execute("SELECT status, resolution FROM pending_decisions WHERE kind = 'acceptance'").fetchall()
+    assert rows == [("open", None)]
+
+
+# --- R2-X: the failures of a node that count against the arm, and those that do not --------------------------------------------------
+
+RUNTIME = REPO / "runtime"
+
+
+def test_the_runtimes_own_words_for_a_counted_failure(tmp_path):
+    """Each text the driver matches is read from the runtime, so that a change of the runtime's words fails here."""
+    assert drive.NO_CHANGE_REASON == "there is no change to open a pull request for"
+    source = (RUNTIME / "ops_task_run.py").read_text(encoding="utf-8")
+    for prefix in drive.OWN_WORK_PREFIXES:
+        assert f'fail("internal", f"{prefix}{{' in source, prefix
+    assert 'fail("internal", code["refused"])' in source and 'fail("internal", f"{e.kind}: {e.reason}"' in source
+    assert 'LabError("docker", ' in (RUNTIME / "lab.py").read_text(encoding="utf-8")
+    project = tmp_path / "project"
+    project.mkdir()
+    (project / "a.txt").write_text("one\n", encoding="utf-8")
+    drive.init_repo(str(project))
+    (project / "a.txt").write_text("two\n", encoding="utf-8")
+    code_state = sys.modules.get("ops_task_run") or importlib.import_module("ops_task_run")
+    assert code_state._code_state({"cfg": {"project": str(project)}}, {}) == {"refused": drive.UNCOMMITTED_REASON}
+
+
+def test_how_the_driver_reads_a_failed_node():
+    for reason in (drive.NO_CHANGE_REASON, drive.UNCOMMITTED_REASON, "dependencies: the install exited 1",
+                   "the copy could not be built: x is too large"):
+        assert drive.failure_outcome("internal", reason) == ("incomplete", "node-failed"), reason
+    assert drive.failure_outcome("internal", "docker: the daemon is not running") == ("infrastructure", "infra-lab-error")
+    for other in (drive.NO_CHANGE_REASON + " now", "git failed in the project: x", "ValueError: boom", None):
+        with pytest.raises(ValueError, match="not one the pilot knows"):
+            drive.failure_outcome("internal", other)
+
+
+class FailedNodeOps(FakeOps):
+    def __init__(self, tmp_path, reason, ran_a_model):
+        super().__init__(tmp_path, "x")
+        self.reason = reason
+        if not ran_a_model:
+            self.run_dir = tmp_path / "no-such-run"
+
+    def run_next(self, project, model=None):
+        return {"ran": 1, "run_dir": str(self.run_dir), "status": "failed", "failure": {"kind": "internal", "reason": self.reason}}
+
+
+@pytest.mark.parametrize("reason, ran_a_model, counted, noted", [
+    (drive.NO_CHANGE_REASON, False, 0, False),
+    (drive.NO_CHANGE_REASON, True, 1, False),                      # with a run folder, what is there is counted as always
+    ("dependencies: the install exited 1", False, 1, True),
+    (drive.UNCOMMITTED_REASON, False, 1, True),
+])
+def test_b_counts_and_notes_a_failed_node(pilot, monkeypatch, tmp_path, reason, ran_a_model, counted, noted):
+    make_task(tmp_path)
+    monkeypatch.setattr(drive, "ops", FailedNodeOps(tmp_path, reason, ran_a_model))
+    run = drive.ArmRun("B", "T1", 1, 1, pilot["out"], stub=True)
+    run.project, run.rid, run.plan_keys = "project", 1, {}
+    with pytest.raises(drive.Done) as done:
+        run.loop()
+    assert (done.value.outcome, done.value.cause) == ("incomplete", "node-failed")
+    assert run.tally.runs == counted and run.total() == counted * drive.NODE_CAP_USD      # a run with no token count is charged its cap
+    note = Path(run.base) / "node-failure.txt"
+    assert (note.read_text(encoding="utf-8") == reason + "\n") if noted else not note.exists()
+
+
+def test_b_counts_a_review_that_cannot_be_released(pilot, monkeypatch, tmp_path):
+    """The message is the runtime's own: ops_round._release on a review with a blocked change set."""
+    ops_round = importlib.import_module("ops_round")
+
+    class Store:
+        StoreError = RuntimeError
+
+        def pending_get(self, conn, pending_id):
+            return {"kind": "review", "task_id": 1,
+                    "payload": {"changeset": {"blocked": True, "refused": [{"path": "a", "reason": "r"}]}}}
+
+    class Blocked(FakeOps):
+        def release(self, project, item):
+            ops_round._release({"store": Store(), "conn": None}, item, by="user")
+
+    make_task(tmp_path, questions=[])
+    monkeypatch.setattr(drive, "ops", Blocked(tmp_path, "All done.\n", ending="done"))
+    run = drive.ArmRun("B", "T1", 1, 1, pilot["out"], stub=True)
+    run.project, run.rid, run.plan_keys = "project", 1, {}
+    with pytest.raises(drive.Done) as done:
+        run.loop()
+    assert (done.value.outcome, done.value.cause) == ("incomplete", "node-failed") and run.changeset_blocked is True
+
+
+def test_b_still_raises_for_another_refused_release(pilot, monkeypatch, tmp_path):
+    class Busy(FakeOps):
+        def release(self, project, item):
+            raise drive.ops_core.OpsError("the files stayed busy", 1)
+
+    make_task(tmp_path, questions=[])
+    monkeypatch.setattr(drive, "ops", Busy(tmp_path, "All done.\n", ending="done"))
+    run = drive.ArmRun("B", "T1", 1, 1, pilot["out"], stub=True)
+    run.project, run.rid, run.plan_keys = "project", 1, {}
+    with pytest.raises(drive.ops_core.OpsError, match="stayed busy"):
+        run.loop()
+
+
+def test_the_report_counts_the_acceptance_kind():
+    assert report.KINDS == drive.INTERRUPTION_KINDS and "acceptance" in report.KINDS
+
 
 def test_p_continues_an_unclassified_turn(pilot, monkeypatch):
     monkeypatch.setattr(drive.ArmRun, "classify_turn", lambda self, r: "unclassified")

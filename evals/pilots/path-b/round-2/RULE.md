@@ -1,6 +1,6 @@
 # The committed rule of round 2 of the path B pilot
 
-This file is committed before any real run of round 2. It names the model, the grader, the frozen compile and driver, the arms, the tasks, the caps, the outcomes and the decision rule that turns the counts and costs into one answer. Nothing in it changes once a run has started. A first start was made on 2026-12-23, and this file changed after it: "The run's commit", below, says how. The tests in `evals/tests/test_pilot_b_r2_rule.py` check the decision rule and its numbers, the six hashes, the form of the freeze commit line, the 4.00 USD cap and the P skills table against this file. Once round 2 is published, that test is retired or pinned to the run's commit. Round 1's rule is `evals/pilots/path-b/RULE.md`, which round 2 does not edit.
+This file is committed before any real run of round 2. It names the model, the grader, the frozen compile and driver, the arms, the tasks, the caps, the outcomes and the decision rule that turns the counts and costs into one answer. Nothing in it changes once a run has started. Two starts were made on 2026-12-23 and dropped, and this file changed after each: "The run's commit", below, says how. The tests in `evals/tests/test_pilot_b_r2_rule.py` check the decision rule and its numbers, the six hashes, the form of the freeze commit line, the 4.00 USD cap and the P skills table against this file. Once round 2 is published, that test is retired or pinned to the run's commit. Round 1's rule is `evals/pilots/path-b/RULE.md`, which round 2 does not edit.
 
 ## 1. What this pilot measures
 
@@ -19,15 +19,17 @@ It writes no lab evidence, moves no band and releases nothing; its provenance ca
 
 ## 3. The frozen compile and driver
 
-The freeze commit is the last change to `round-2/compile.py` or `round-2/preset_fixes.json`. The hashes are those of `shasum -a 256` at the base commit of this file, `d1b339df7933e27b152578d75d1f5ddbf99f7c07`; all six files are the same there as at the freeze commit.
+The freeze commit is the last change to `round-2/compile.py` or `round-2/preset_fixes.json`. The hashes are those of `shasum -a 256` of the six files at the run's commit.
+
+Two of them changed after the freeze: `drive.py` and `report.py`. The second start (below) stopped on a gap of the driver: it did not expect the `acceptance` that proposes the backlog's tasks. The maintainer said yes on 2026-12-23 to fix the driver and to start all 54 runs again; that yes opens the freeze for this fix only. The fix is in section 7: the `acceptance` is left open, and a pull-request node with no change is a counted result. `report.py` lists the new kind of interruption. `compile.py` and `preset_fixes.json` are still those of the freeze commit, and `arms.py` and `decide.py` are unchanged too.
 
 - Freeze commit: `c7f720d6f8c96ae94d9c119d825fda3855bc9c85`
 - `evals/pilots/path-b/round-2/compile.py`: sha256 `6c44ff34eb1d1b22d9c71f592b6e2f14ba1cb02c82a993ef8936909a74b50627`
 - `evals/pilots/path-b/round-2/preset_fixes.json`: sha256 `d1a90418ba3b649fe26b1fbddf099bbc604e680b336332cb64d30d8ade22dc82`
-- `evals/pilots/path-b/drive.py`: sha256 `eb86206ff2e230aaae459c3528fa07009575223dc2bbcd458c1e5185ae8b0c75`
+- `evals/pilots/path-b/drive.py`: sha256 `6c542319a6d0073c3049449db4e55baa82ccbb67eb2f44d2124b4ee6f5c265e5`
 - `evals/pilots/path-b/arms.py`: sha256 `5277a652861bb080f074c73dac57e8af5bb8ef1946a94bacfadbcd400d438365`
 - `evals/pilots/path-b/decide.py`: sha256 `03560eee8af04494807781353fa0cd6d7c6906fb8bc2c0f4aad064c253a32d4d`
-- `evals/pilots/path-b/report.py`: sha256 `d41d41f7193b111b138a293fdf3b33e1ab48a2a170e7f2fdfe1249e9d1e0ece9`
+- `evals/pilots/path-b/report.py`: sha256 `8b624e389d5e2e1f3f19bb77ad315f8877332699d1f151f9ab4852bb2fcbe177`
 
 Each `round-2/tasks/<T>/expected.json` is the output of this compile, printed by `python3 evals/pilots/path-b/round-2/compile.py --project <fixture copy> --pick <id>... --accept <skill>... --name pb-<t>-0` on a git copy of the task's fixture (a refusal is written as `{"refused": {"code", "message"}}`), and never edited.
 
@@ -67,11 +69,13 @@ What each kind of line means:
 
 This is an instruction to the operator, not a check of the driver: a resume from another commit passes when the frozen files and task files match.
 
-- The run's commit differs from `d1b339df7933e27b152578d75d1f5ddbf99f7c07` only by twelve files: `evals/pilots/path-b/round-2/RULE.md`, `evals/tests/test_pilot_b_r2_rule.py`, `skills/product-roadmap/evals/runtime-manifest.json`, `skills/eng-security-review/evals/runtime-manifest.json`, `runtime/tests/test_runtime_manifest.py`, `runtime/tests/test_gate_kind_by_requirement.py`, `evals/executor.py`, `evals/tests/test_executor_extra_ca.py`, `evals/README.md`, `evals/eval-gate.json`, `docs/decisions/2026-12-23-r2-extra-ca-pick-measurement-infrastructure.md` and `docs/decisions/2026-12-23-r2-extra-ca-web-runs.md`. So the `runtime/` tree of the run's commit differs from the recorded one by those two tests alone.
-- The last six are an infrastructure change of the executor's extra CA (measurement version unchanged). The code and the setting are the same for both arms, but what they unblock is in arm B alone: its pick and its web nodes, since `arms.py` runs every P turn with the web off. A first start on 2026-12-23 (00:36:20 to 00:37:08 UTC, commit `c862a4f4020bab73d7fd5432f3894332ab00277e`) ended with exit 4 before any call of arm B, because a one-prompt process had no `ensure()`; these changes were made after it.
+- The run's commit differs from `d1b339df7933e27b152578d75d1f5ddbf99f7c07` only by sixteen files: `evals/pilots/path-b/round-2/RULE.md`, `evals/tests/test_pilot_b_r2_rule.py`, `skills/product-roadmap/evals/runtime-manifest.json`, `skills/eng-security-review/evals/runtime-manifest.json`, `runtime/tests/test_runtime_manifest.py`, `runtime/tests/test_gate_kind_by_requirement.py`, `evals/executor.py`, `evals/tests/test_executor_extra_ca.py`, `evals/README.md`, `evals/eval-gate.json`, `docs/decisions/2026-12-23-r2-extra-ca-pick-measurement-infrastructure.md`, `docs/decisions/2026-12-23-r2-extra-ca-web-runs.md`, `evals/pilots/path-b/drive.py`, `evals/pilots/path-b/report.py`, `evals/pilots/path-b/README.md` and `evals/tests/test_pilot_b_r2_drive.py`. So the `runtime/` tree of the run's commit differs from the recorded one by those two tests alone. The last four files are the fix of the driver after the second start, with its test and README.
+- The six files from `evals/executor.py` to `docs/decisions/2026-12-23-r2-extra-ca-web-runs.md` are an infrastructure change of the executor's extra CA (measurement version unchanged). The code and the setting are the same for both arms, but what they unblock is in arm B alone: its pick and its web nodes, since `arms.py` runs every P turn with the web off. A first start on 2026-12-23 (00:36:20 to 00:37:08 UTC, commit `c862a4f4020bab73d7fd5432f3894332ab00277e`) ended with exit 4 before any call of arm B, because a one-prompt process had no `ensure()`; these changes were made after it.
 - That start's lines: B's H1 run 1 and H2 run 1, three attempts each, all `infrastructure` (infra-adapter), cost 0; P's H1 run 1, attempt 1, `completed`, grade mean 1.0, hidden checks passed, one turn, 0.0098 USD. The P line is dropped whatever it showed, stays out of the counts and of `cp`, and its folder is kept; the supervisor saw it.
+- A second start on 2026-12-23 (from 01:40:27 to 02:15:20 UTC, out folder `r2-20261223-014027`, commit `a47c3c81573b937f2816c228717dff63218f1e35`) stopped with exit 5 after 24 lines. `B` H3 run 2, attempt 1, raised `a pending decision of kind 'acceptance' is not one the pilot expects`: the backlog node had written the backlog, and on the release of its review the runtime proposed the backlog's tasks in one `acceptance`.
+- Its 24 lines (12 of B, 12 of P, 1.19 USD at token cost) are dropped whatever they show. They stay out of the counts, of `cb` and of `cp`, and their folder is kept and listed in the report. The supervisor saw the outcome of some of them while watching, and no grade; the change was decided from the crash alone.
 - All 54 runs start again in a new out folder, never with `--resume`.
-- Before the run and before each resume, this prints those twelve paths and nothing else: `git diff --name-only d1b339df7933e27b152578d75d1f5ddbf99f7c07 HEAD`
+- Before the run and before each resume, this prints those sixteen paths and nothing else: `git diff --name-only d1b339df7933e27b152578d75d1f5ddbf99f7c07 HEAD`
 - After the run, every `commit` in `runs.jsonl` is that one commit.
 - `drive.json` and each line record the commit, which fixes `skills/`, `adapters/`, `evals/`, `flows/` and `runtime/`.
 - Outside the commit: the hosted models behind their ids, the machine (Docker, CPU platform, Python), git-ignored files, and `WB_EVAL_EXTRA_CA` / `WB_EVAL_IMAGE_PLATFORM`.
@@ -156,10 +160,12 @@ Precedence: **infrastructure first**, but only for the lab's failure kinds. Then
 |---|---|---|
 | `infrastructure` | A contained run of the arm failed with kind `adapter`, `early_end`, `refused`, `auth`, `stopped` or `paused` (the account pause); or `lab.LabError` was raised; or the grader refused twice (`infra-grade-refused`). | The **whole arm run** is run again, at most 2 times (`--max-infra 2`); it is never counted. After exit 4, once the cause is fixed, the resume may raise `--max-infra` by 1, for every arm and task alike; each raise and its cause is listed in the report. |
 | `unanswered` | An ending `question` asks and no key entry fits (B: a question decision; P: a turn classified `question`). | Counted: not completed. |
-| `incomplete` | Any of: a node failed (a timeout included); a node is blocked or cancelled; the pick was invalid or the compile refused the picks, after the one repair pick; a B node or P turn stopped at its own spend cap (`capped`, even below 4.00 USD); the arm-run cap of 4.00 USD was reached; 8 P turns were used; a B `question` was answered more than 3 times; a settings name was written; a deliverable is missing; the hidden checks failed; the mean is below 0.8. | Counted: not completed. |
+| `incomplete` | Any of: a node failed (a timeout included, and the failures listed under the table); a node is blocked or cancelled; the pick was invalid or the compile refused the picks, after the one repair pick; a B node or P turn stopped at its own spend cap (`capped`, even below 4.00 USD); the arm-run cap of 4.00 USD was reached; 8 P turns were used; a B `question` was answered more than 3 times; a settings name was written; a deliverable is missing; the hidden checks failed; the mean is below 0.8. | Counted: not completed. |
 | `completed` | The run reached its end (`end`, `effect` or `end-question`), every deliverable is present, the hidden checks pass, and the grader's mean is 0.8 or above. | Counted: completed. |
 
 The driver sets `retries=0`: the lab never runs a contained run again by itself.
+
+**What stays open.** An `effect` is never approved or rejected. An `acceptance` (the backlog's tasks, proposed on the release of the backlog's review) is never accepted or rejected either: the request asked for the backlog, not for its tasks to be built, and arm P gets no such offer. Both resolve nothing, so the run ends and the plan's tasks are read. Each is counted once as an interruption of its kind (`effect`, `acceptance`). Any other kind of pending decision that is unknown to the driver crashes the child (exit 5).
 
 **A reply that asks and finds no key entry, on another ending:**
 
@@ -197,21 +203,19 @@ find "$OUT/runs" -mindepth 1 -maxdepth 1 -type d | sort | while IFS= read -r d; 
 
 The published report lists each moved folder (`ls "$OUT-interrupted"/*`) with its arm, task, run and attempt, and says that its spend is unknown and is in neither `cb` nor `cp`.
 
-### The one known crash of arm B
+### Which failures count, which run again, which stop the round
 
-One crash of arm B is known and is not fixed, because `drive.py` is frozen: when no node left a change, the pull-request node is refused and the child ends with no line (exit 5). When that refused node's 1.00 USD charge takes the arm run past 4.00 USD, there is no crash: the run is counted `incomplete/capped`, a failure of B in both statements of the decision.
+A failure of the run's own work counts against the arm, a failure of the machine is run again, and what nobody foresaw stops the round. Each text below is the runtime's own.
 
-It is this crash only when both hold:
+**Counted, `incomplete/node-failed`** (arm B):
 
-- `error.txt` of the run's folder says `ValueError: a failure of kind 'internal' is not one the pilot knows`;
-- the `ops-pull-request` row of `task_runs` in the run's `store/tasks.sqlite` says `there is no change to open a pull request for`.
+- A pull-request node refused because no node left a change: kind `internal`, reason exactly `there is no change to open a pull request for`. It is refused before any model call and has no run folder, so nothing is counted for it: no cost, no token count, no contained run, and nothing toward the 4.00 USD cap.
+- A review that cannot be released because its change set is blocked (a file the node wrote may not be committed).
+- Three `internal` failures that the run's own work can cause, and the machine too: `dependencies: ...`, `the copy could not be built: ...` and `commit or stash the changes to tracked files first: a change set is made against a commit`. The driver writes each reason to `node-failure.txt` in the run's folder. The report lists each such file with its arm, task, run and reason; if one exists, the supervisor states the decision with and without that run counted as a failure of the arm.
 
-Any other exit 5 stops the round and goes to the maintainer.
+**Infrastructure**, run again: the lab's kinds (first row of the table), and an `internal` failure that starts with `config:`, `container:`, `copy:` or `docker:`.
 
-- The run is resumed. Its `spent.json` is not edited, and it charges the next attempt 1.00 USD that was not spent.
-- `--max-infra` is not raised for this crash: a run that crashes this way on its last attempt leaves the round with no answer and nothing built.
-- `report.py` does not see a crashed attempt. So the operator lists each one by hand, with its task, run, attempt and token cost, recomputed with `runtime/costs.py` and not taken from `spent.json`.
-- The decision is stated twice: as `report.py` computes it, and with each such run counted as incomplete, at the token cost of its first crashed attempt, in place of its new attempt. If the two answers (`b-ahead`, `stop-b`, `report`) differ, the result is a report to the maintainer, with nothing built.
+**Exit 5:** every other `internal` failure and every unknown kind. Any exit 5 stops the round and goes to the maintainer.
 
 ## 8. Decision rule
 

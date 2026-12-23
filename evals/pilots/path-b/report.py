@@ -30,7 +30,7 @@ ROUND_TASKS = os.path.join(HERE, "round-2", "tasks")
 TASKS = tuple(sorted(n for n in os.listdir(ROUND_TASKS) if os.path.isdir(os.path.join(ROUND_TASKS, n)))) if os.path.isdir(ROUND_TASKS) else ()
 RUNS = (1, 2, 3)
 EXPECTED_KEYS = {(t, r) for t in TASKS for r in RUNS}
-KINDS = ("plan", "dependents", "question", "draft", "review_milestone", "review_other", "effect")
+KINDS = ("plan", "dependents", "question", "draft", "review_milestone", "review_other", "effect", "acceptance")
 TOKEN_KINDS = ("input", "output", "cache_read", "cache_write", "unknown_responses")
 PROVENANCE = ("Provenance: not checkable (a pilot, outside the measurement fingerprint). It writes no lab evidence, moves no "
               "band and releases nothing.")

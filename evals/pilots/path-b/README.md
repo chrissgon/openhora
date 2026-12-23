@@ -77,6 +77,8 @@ It is for the same task, run and arm lists as the first run; `--resume` does not
 
 **A node that cannot start.** When the runtime cannot start a node of the compiled plan (for example a skill with no runtime manifest), the arm run of B ends as the counted result `incomplete/node-failed`: the compile gave a plan the runtime cannot run, which is a property of path B, never a crash and never infrastructure. Any other runtime error still crashes the child (exit 5).
 
+**What the driver leaves open.** An `effect` is never approved or rejected, and neither is an `acceptance` (the backlog's tasks, proposed when its review is released): both stay open, resolve nothing and are counted once as an interruption of their kind. Some failed nodes of B are counted results, `incomplete/node-failed`: see `round-2/RULE.md` section 7.
+
 **The out folder** holds `drive.json` (what made the folder, for `--resume`), `runs.jsonl` (one line per arm run attempt, sorted by arm, task, run and attempt), `questions.jsonl` (every question the scripted person met), `lines/` and `questions/` (what each child wrote), `logs/` (each child's output) and `runs/<arm>-<task>-r<run>-a<attempt>/` (the project, the runtime's data and every contained run). Then the results are copied and the report is written:
 
 ```
