@@ -17,7 +17,7 @@ that is opened instead of its card (`payload.effect`), and the review's body beg
 
 A stored text is replaced only when it is exactly what its own record makes, so three things are shown as they are: a note or a review stored before this
 package (no `said`), a note written later over an older record (a stopped task), and a record that is not in its form. A value is put in the phrase as text and is
-never read as a template. `tag` is the language of the person (phrases.sentence_tag); None is the open scope's or the project's.
+never read as a template. `tag` is the language of the person, which runtime/ops_grants.py reads; None is the open scope's or the project's.
 
 It reads and writes no file and prints no value. Standard library only, plus the phrase table, the table of runtime/hidden_text.py and the step engine's note_text. Runs on Python 3.9: python3 runtime/refusal_note.py --help
 """
