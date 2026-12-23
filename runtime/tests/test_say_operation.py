@@ -170,10 +170,8 @@ def test_the_router_naming_a_decision_a_gated_act_or_a_planned_effect_executes_n
     assert ops.pending(world["path"], plan_id)["status"] == "open"
     router_says(world, OPERATION.format(name="set-model"))
     gated = phone(world, "owner", "use the cheap model for the writer")
-    assert gated["reply"].endswith("."), "a full stop closes the sentence that ends with the place"
-    key, fields = pk.which(gated["reply"][:-1])
-    assert key == "PHONE_SETTINGS", gated["reply"]
-    pk.assert_said(fields["where"], "PHONE_WHERE")
+    assert gated["reply"].endswith("."), "a full stop closes the sentence"
+    pk.assert_said(gated["reply"], "PHONE_SETTINGS", None)
     router_says(world, OPERATION.format(name="event-create"))
     planned = phone(world, "owner", "pon al dentista en mi calendario")      # a line in a language no table ships has no head the code reads: the place and the command, as before (NR-5)
     assert planned["reply"] == phrases.text("PHONE_EVENT_AGAIN", None) and "event-create" not in planned["reply"]

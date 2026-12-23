@@ -71,6 +71,8 @@ file's "lab_models"): it is complete when every run with the skill and every bas
 run that is missing on another model leaves it complete; that run is listed and the event exits 1, its evidence
 is written, and that model has no gate in the event. Such an event is refused by --resume: the INCOMPLETE message names
 the new event that makes the missing runs again (--cases <ids> [--baseline] --model <that model>).
+An event whose skill folder changed is not resumed either: its messages name the command of the whole event, which runs
+everything again, and, for an event that is open and not a trial, --close first.
 Only a full test evaluates the gate, when it ends, and writes it into its event line, for each model of the event
 whose runs were all graded: over the run lines of kind full with the skill on that model of the X.Y version its
 newest full test ran on, its own and those of every earlier full test that lists the model, of that X.Y and
@@ -80,9 +82,14 @@ for that model (evals/eval_status.py gate [--model <id>]).
 A partial test never moves the gate. (A closed pool, below, is evaluated by the status script from the lines, not by an event.)
 An interrupted event is resumed (--resume). A full test or a quick test that is abandoned instead is closed:
 `--close <event folder>` writes its file into the skill as an incomplete event, whose lines stay in the gate of
-that version, where the next full test adds its own. While an event of a skill that may write evidence is
-open (neither complete nor closed), the runner starts no new such event of that skill: a test that is going
-badly cannot be interrupted, dropped and drawn again. A trial (below) is never open in that sense.
+that version, where the next full test adds its own. When the skill folder changed since the event started (or cannot be
+read), --close writes none of those lines: it runs nothing and leaves, in place of the event, one record of the dropped
+test ("record": "dropped", evals/evidence_lines.py) that no figure reads and `eval_status.py status` names on stderr. So a
+person can still edit the folder to drop a test, and the record shows it; a trial is closed with no record.
+The event's own process must have ended first: a close with a record is refused while it runs.
+While an event of a skill that may write evidence is open (neither complete nor closed), the runner starts no new such event
+of that skill: a test that is going badly cannot be interrupted, dropped and drawn again. A trial (below) is never open in
+that sense.
 
 Quick tests (--quick; package P11). `eval_run.py --skill <name> --quick [--model <id>]` runs every current case once with
 the skill, on every model the event runs, and nothing else: no baseline (the event line says "none" for every case), no
@@ -197,10 +204,11 @@ the credential, and such a run is an adapter failure, retried and capped) is nev
 event stops: no run starts after it, the runs in progress end, the run is listed in "infra_failures" with
 kind "auth", and the message names the variable that carried the key (with its secret store username), never
 its value. The runs not started are listed as not run; --resume runs them once a valid key is stored (a new event does,
-when this one wrote its evidence: the INCOMPLETE message names it).
+when this one wrote its evidence or its skill folder changed: the INCOMPLETE message names it).
 --resume <event folder> runs again the failed runs of an event, and only them (and a run that never ended,
 when the event was stopped), with the options the event started with and on the same content of the skill
-(a skill folder that changed since is refused), and computes benchmark.json again. One run is resumed at
+(a skill folder that changed since is refused, so a message printed then names a new event, never --resume, after
+--close for an event that is open and not a trial), and computes benchmark.json again. One run is resumed at
 most "max_resumes" times (3). A run still incomplete after that is written as a result with "outcome":
 "timeout" and score 0, with the skill and without it alike, and listed in benchmark.json "timeouts": dropping
 it would raise a mean. That is the only way a run that did not complete scores. A contaminated baseline and a
@@ -482,10 +490,13 @@ a run measures changed in this checkout); chosen variants (--only, --ablate, --n
 with no version; a skill folder that changed during the event. An incomplete event writes nothing into the
 skill either: resume it. The reason is printed, and stored in benchmark.json "scratch".
 An extra CA. With WB_EVAL_EXTRA_CA set (the executor's opt-in for a host behind a TLS-intercepting egress), an event is a trial unless
-the gate file says "extra_ca_evidence": true; a trial is recorded in event.json ("extra_ca_trial") and stays one when it is resumed.
-A web case is refused before the event exists (a web run does not trust the extra CA), a quick test of a skill that has one
-included; an event starts only with 4 GB free (evals-workspace/ and the temporary base). The event line carries "upstream_tls":
-"extra-ca" exactly when the executor reported it; benchmark.json carries "upstream_ca_sha256", "upstream_ca_passes" and "host_cpus".
+the gate file says "extra_ca_evidence": true; a trial is recorded in event.json ("extra_ca_trial") by the first
+pass behind the CA, and stays one on every later pass. A --resume behind the CA of an event that may still write evidence and ran
+without it is refused while the gate file does not say true. Only a pass that runs writes that mark and the CA's
+hash: --close reads them and takes nothing from the CA of its own shell, and an event with any pass behind the CA is behind it.
+A web case runs: its container alone trusts the extra CA (the executor mounts it). An event starts only with 4 GB free
+(evals-workspace/ and the temporary base). The event line carries "upstream_tls": "extra-ca" when any pass of the event ran behind the CA;
+benchmark.json carries "upstream_ca_sha256", "upstream_ca_passes" and "host_cpus".
 Extra variables. A variable named with --pass-env changes what a run is (an adapter reads several, and one replaces the runner by a command). The event
 line names them in "extra_pass_env", and such an event is a trial. The runner refuses the variables that would sign a host
 or the password manager back in: the git-host and npm tokens, and the whole OP_ family (OP_SERVICE_ACCOUNT_TOKEN, OP_SESSION_*,
@@ -2635,6 +2646,38 @@ def extra_ca_trial(environment, gate, resumed=None):
     return (environment or {}).get("upstream_tls") == "extra-ca" and (gate or {}).get("extra_ca_evidence") is not True
 
 
+def resume_would_lose_evidence(gate, event):
+    """Whether resuming the event from this shell would turn it from evidence into a trial: its passes ran without the extra CA,
+    it may still write evidence, this shell asks for the CA and the gate file does not accept lines made behind it. An event
+    that ran behind the CA, or is a trial already, loses nothing."""
+    if (gate or {}).get("extra_ca_evidence") is True or event.get("scratch") is not None:
+        return False
+    return not (event.get("extra_ca_trial") or event.get("upstream_ca_passes")) and extra_ca_requested()
+
+
+def recorded_host_cpus(it_dir):
+    """"host_cpus" of the benchmark.json an earlier pass left in the event folder, or None."""
+    try:
+        with open(os.path.join(it_dir, "benchmark.json"), encoding="utf-8") as f:
+            return json.load(f).get("host_cpus")
+    except (OSError, ValueError):
+        return None
+
+
+def environment_of_event(environment, event, closing):
+    """The environment of a resumed or closed event as it describes the whole event. An event with a pass behind the extra
+    CA is behind it (event.json "upstream_ca_passes", written by those passes), whatever the shell of a later pass has set.
+    A close runs nothing, so the CA of its own shell is not the event's."""
+    if not environment:
+        return environment
+    passes = event.get("upstream_ca_passes") or []
+    if closing:
+        environment = {k: v for k, v in environment.items() if k not in ("upstream_tls", "upstream_ca_sha256")}
+    if passes and not environment.get("upstream_tls"):
+        environment = {**environment, "upstream_tls": "extra-ca", "upstream_ca_sha256": passes[-1]}
+    return environment
+
+
 def free_space_problem(paths, floor_gb=EXTRA_CA_FREE_GB):
     """Why an event may not start for want of disk: the first of `paths` (folders, or what would hold them) with less than
     floor_gb GB free, with its free space; None when each has enough."""
@@ -2867,6 +2910,248 @@ def event_command(o, gate, model, harness, cases=(), baseline=False):
     return "python3 evals/eval_run.py " + shlex.join(args)
 
 
+def same_event_command(o, gate):
+    """The command that runs the whole event of the stored options o again (event.json "options": parse()'s resolved values),
+    keeping everything that is part of what it measures; --jobs is not. A key an older event.json lacks is read as not given.
+    o["configured"] marks an event that is no trial: its runs, timeout, retries and grader were the gate file's, whatever that
+    file says now, so they are left out (named, they would make the new event a trial)."""
+    status = load_status()
+    control = status.event_config(gate)
+    configured_event = bool(gate) and o.get("configured")
+    entry = lambda name: (status.model_entry(gate, name) if gate else None) or {}
+    local = o.get("local")
+    args = ["--skill-dir", o["skill_dir"]] if o.get("skill_dir") else ["--skill", o["skill"]]
+    args += ["--platform", o["platform"]] if o.get("platform") else []
+    args += ["--quick"] if o.get("quick") else []
+    args += ["--cases", ",".join(o["cases"])] if o.get("cases") else []
+    args += ["--baseline"] if o.get("baseline") else []
+    for model in o.get("baseline_on") or []:
+        args += ["--baseline-on", model]
+    for model in o.get("models") or []:
+        args += ["--model", model]
+    if not o.get("skill_dir") and not local:
+        adapters = o.get("adapters") or {}
+        # With several models --harness is the adapter of the unlisted ones, and is refused when all are listed: a listed one runs
+        # through the adapter its entry names now.
+        other = [adapters[m] for m in o.get("models") or [] if adapters.get(m) and adapters[m] != entry(m).get("adapter")
+                 and (len(o["models"]) == 1 or not entry(m).get("adapter"))]
+        args += ["--harness", other[0]] if other else []
+    args += ["--only", o["only"]] if o.get("only") else []
+    args += ["--ablate", o["ablate"]] if o.get("ablate") is not None else []
+    for name in o.get("pass_env") or []:
+        args += ["--pass-env", name]
+    grader = gate.get("grader")
+    configured_grader = entry(grader).get("id", grader) if grader else o.get("model")
+    args += ["--grader", o["grader"]] if o.get("grader") and not configured_event and o["grader"] != configured_grader else []
+    threshold = gate.get("threshold")
+    if (o.get("threshold") is not None and o.get("threshold_set", True)
+            and o["threshold"] != (0.8 if threshold is None else threshold)):
+        args += ["--threshold", str(o["threshold"])]
+    keys = (("runs", "runs", "--runs"), ("timeout", "timeout_seconds", "--timeout"), ("retries", "retries", "--retries"))
+    for key, name, flag in () if configured_event else keys:
+        configured = (local or {}).get("timeout_seconds") or control[name] if key == "timeout" else control[name]
+        if o.get(key) is not None and o[key] != configured and not (key == "runs" and o.get("quick")):
+            args += [flag, str(o[key])]
+    args += ["--max-cost-usd", o["max_cost"]] if o.get("max_cost") else []
+    args += ["--early-end-rate", str(o["early_rate"])] if o.get("early_rate", 0.15) != 0.15 else []
+    args += ["--no-grade"] if not o.get("grade", True) else []
+    args += ["--scratch"] if o.get("scratch") else []
+    args += ["--allow-web-cases"] if o.get("allow_web_cases") else []
+    return "python3 evals/eval_run.py " + shlex.join(args)
+
+
+def extra_ca_note(ran_behind):
+    """What a command cannot carry: the variable of an event that ran behind the extra CA (its path is stored nowhere)."""
+    return (" Set WB_EVAL_EXTRA_CA for the new event, as it was for this one: the command does not carry it."
+            if ran_behind else "")
+
+
+def new_event_text(o, gate):
+    """The new event that runs everything again, and what a new event of the skill needs first. o["extra_ca"], set when the
+    event is read and not an option, says that a pass of it ran behind the extra CA."""
+    text = f"start a new event, which runs everything again: `{same_event_command(o, gate)}`." + extra_ca_note(o.get("extra_ca"))
+    if o.get("skill_dir"):
+        name, home = shlex.quote(o["skill"]), shlex.quote(os.path.dirname(o["skill_dir"]))
+        text += (" The new event is refused until the folder is checked and audited at its new content: before the new event, "
+                 f"run `python3 scripts/skill_import.py check --name {name} --home {home}` and then "
+                 f"`python3 scripts/skill_import.py audit --name {name} --record <file> --home {home}`.")
+    if o.get("ablate") is not None:
+        text += " The --ablate text must still be in SKILL.md."
+    return text
+
+
+EVENT_LOCK = "event.lock"  # in an event's folder: every process of the event holds it, shared, for its whole life
+
+
+def hold_event(it_dir, cleanup):
+    """The shared lock of an event's folder, held until the invocation ends (the system frees it when the process dies). It is
+    refused only while another process records the event as a dropped test."""
+    handle = open(os.path.join(it_dir, EVENT_LOCK), "a+", encoding="utf-8")  # a shared lock on NFS needs a file open to read
+    cleanup.append(handle.close)
+    if fcntl is None:
+        return handle
+    try:
+        fcntl.flock(handle, fcntl.LOCK_SH | fcntl.LOCK_NB)
+    except BlockingIOError:
+        die(f"another process is closing the event {os.path.relpath(it_dir, ROOT)}: try again when it has ended.", 2)
+    except OSError:  # a file system with no such lock: the event runs without it, as it did before the lock
+        pass
+    return handle
+
+
+def held_alone(handle):
+    """Whether no other process holds the event's lock; it is then held exclusively."""
+    if fcntl is None:
+        return True
+    try:
+        fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        return False
+    except OSError:  # no such lock on this file system: nothing can be told
+        pass
+    return True
+
+
+def event_running(folder):
+    """Whether a process of the event in `folder` (not this one) is alive. An event of before the lock has no such file: False."""
+    try:
+        with open(os.path.join(folder, EVENT_LOCK), "r+", encoding="utf-8") as handle:
+            return not held_alone(handle)
+    except OSError:
+        return False
+
+
+def record_needs_folder(o, gate):
+    """Whether the record of a dropped test cannot be written now: it goes into the skill's folder, which holds no SKILL.md."""
+    models = [(f"m{i}", m) for i, m in enumerate(o["models"], 1)]
+    home, _ = evidence_home(o, gate, models, {slot: o["adapters"][m] for slot, m in models})
+    return home == "repository" and not os.path.isfile(os.path.join(skill_folder(o), "SKILL.md"))
+
+
+def close_step(o, gate, folder):
+    """The close of an open event whose skill folder changed, and what it leaves."""
+    back = "put the skill's folder back, with any content, then " if record_needs_folder(o, gate) else ""
+    return (f"{back}close it first, which runs nothing and leaves a visible record of the dropped test: "
+            f"`python3 evals/eval_run.py --close {shlex.quote(folder)}`")
+
+
+def how_to_go_on(o, gate, close=None):
+    """What follows "the runs are of another content and " for an event whose skill folder changed: it is not resumed and the
+    whole event is run again. close is the folder of an event that is open and not a trial: it is closed first."""
+    new = new_event_text(o, gate)
+    if close:
+        return f"the event cannot be resumed; {close_step(o, gate, close)}. Then {new}"
+    return f"the event cannot be resumed; {new}"
+
+
+def changed_note(o, gate, close=None):
+    """What the messages say of an event whose skill folder changed during it, in place of --resume."""
+    return "The skill folder changed during the event, so its runs are of another content and " + how_to_go_on(o, gate, close)
+
+
+def changed_since(o, gate, event, it_dir, running=False):
+    """Why --resume refuses an event whose skill folder changed since it started, and what to run instead. running: another
+    process of the event is alive."""
+    rel = os.path.relpath(it_dir, ROOT)
+    if running:
+        return (f"the skill folder changed since the event {rel} started, and another process of the event is still running: it says "
+                "what to run when it ends.")
+    in_the_way = event.get("scratch") is None and event.get("state") == "open"
+    return (f"the skill folder changed since the event {rel} started: an event runs on one content of the skill, so "
+            + how_to_go_on(o, gate, rel if in_the_way else None))
+
+
+def current_hash(status, folder):
+    """The content hash of the skill folder, or None when it cannot be read: no folder, no SKILL.md, an OSError."""
+    try:
+        with open(os.path.join(folder, "SKILL.md"), "rb") as f:
+            f.read(1)
+        return status.content_hash(folder)
+    except OSError:
+        return None
+
+
+def drop_event(o, gate, control, event, it_dir, found):
+    """--close of an open event whose skill folder no longer holds the content it started with (found: its hash now, or None).
+    Nothing runs and no run line is written. A trial is closed; any other event leaves the record of a dropped test where its
+    evidence would have gone, built from event.json and the ledger only."""
+    status = load_status()
+    rel = os.path.relpath(it_dir, ROOT)
+    test, kind = event["test"], event["kind"]
+    models = [(f"m{i}", m) for i, m in enumerate(o["models"], 1)]
+    harness_for = {slot: o["adapters"][model] for slot, model in models}
+    home, _ = evidence_home(o, gate, models, harness_for)
+    state_file = os.path.join(it_dir, "event.json")
+
+    def answer(record):
+        print(json.dumps({"iteration_dir": rel, "evidence": {"written": False, "record": record, "reason": "skill-folder-changed",
+                                                            "test": test, "kind": kind, "home": home}}))
+        return 0
+
+    if event.get("scratch") is not None:
+        write_json(state_file, {**event, "state": "closed"})
+        print(f"CLOSED {rel}: the skill folder changed since the event started. It is a trial: no record is written.",
+              file=sys.stderr)
+        return answer(None)
+    if record_needs_folder(o, gate):
+        die(f"{skill_folder(o)} holds no SKILL.md, and the event {rel} is open: put the folder back, with any content, and close "
+            "again. Nothing was written and the event stays open.", 2)
+    baseline_count = o["runs"] if o.get("baseline") else min(o["runs"], control["baseline_runs"])
+    planned = [job_key(cid, variant, slot, k) for cid, variant, slot in event.get("plan") or []
+               for k in range(1, (baseline_count if variant == "without_skill" else o["runs"]) + 1)]
+    ledger = ledger_read(it_dir)
+    scored = sum(1 for key in planned if ledger.get(key) and (ledger[key][-1].get("row") or {}).get("pass_rate") is not None)
+    ids = {slot: status.model_id(model_cfg(gate, model), model) for slot, model in models}
+    record = {"record": "dropped", "skill": o["skill"], "test": test, "kind": kind, "version": event["version"],
+              "content_sha256": event["content_sha256"], "found_sha256": found, "reason": "skill-folder-changed",
+              "started": event["started"][:10], "date": datetime.datetime.now(datetime.timezone.utc).date().isoformat(),
+              "models": [ids[slot] for slot, _ in models], "adapters": {ids[slot]: harness_for[slot] for slot, _ in models},
+              "cases": event["cases"], "planned_runs": len(planned), "scored_runs": scored,
+              **({"imported": True} if o.get("skill_dir") else {})}
+    name = os.path.basename(evidence_file(it_dir, o["skill"], test))
+    if home == "local":
+        local_base = status.local_evidence_base()
+        kept_as = status.imported_evidence_name(o["skill"]) if o.get("skill_dir") else o["skill"]
+        if problem := status.local_base_problem(local_base, ROOT, kept_as):
+            die(problem, 2)
+        target = os.path.join(local_base, kept_as, name)
+    else:
+        target = os.path.join(ROOT, "skills", o["skill"], "evals", "evidence", name)
+    if os.path.lexists(target):
+        # A crash between the record and event.json leaves the record: it is kept. Anything else at its name is never replaced.
+        line = status.read_evidence_file(target)[0]
+        if status.evidence_file_problems(target, ROOT, o["skill"]) or line.get("record") != "dropped":
+            die(f"{target} exists and is not the record of this dropped test: an evidence file is never overwritten. When it is the event's own "
+                "evidence, put the skill's folder back as it was when the event started and close again.", 2)
+        scored = line["scored_runs"]
+    else:
+        in_run_folder = os.path.join(it_dir, "dropped", name)  # beside what the event left, which stays as it is
+        write_evidence(in_run_folder, record, [])
+        problems = status.evidence_file_problems(in_run_folder, ROOT, o["skill"], strict=home == "repository")
+        if problems:
+            die("the record of the dropped test is not valid, and the event stays open: " + "; ".join(problems[:5]), 1)
+        os.makedirs(os.path.dirname(target), exist_ok=True)
+        if home == "local" and (problem := status.local_base_problem(local_base, ROOT, kept_as)):  # the folder may be a link
+            die(problem, 2)
+        shutil.copyfile(in_run_folder, target + ".tmp")
+        os.replace(target + ".tmp", target)
+    path = target if home == "local" else os.path.relpath(target, ROOT)
+    write_json(state_file, {**event, "state": "closed", "written": path, "dropped": True})
+    kept = "Commit it; it is never edited." if home == "repository" else "It stays on this machine, outside the checkout."
+    print(f"DROPPED {o['skill']}: the skill folder changed since the event {rel} started. The dropped test is recorded in {path} "
+          f"({scored} of {len(planned)} runs scored; no score and no run line). {kept}\nThe event is closed; "
+          f"{new_event_text(o, gate)}", file=sys.stderr)
+    return answer(path)
+
+
+def folder_changed(status, folder, start_hash):
+    """Whether the skill folder no longer holds the content the event started with; one that cannot be read counts as changed."""
+    try:
+        return status.content_hash(folder) != start_hash
+    except OSError:
+        return True
+
+
 def new_event_commands(o, gate, models, harness_for, failures):
     """The commands that make the failed runs of an event again when its evidence is written: a file that is never edited, so the
     event is not resumed. One new event per model and variant set, in the order of the event's models: the cases whose baseline
@@ -2893,11 +3178,14 @@ def no_gate_note(o, gate, models, harness_for, failures):
             f"themselves; `{status}` says what the band still needs; and {full}. ")
 
 
-def incomplete_message(o, failures, planned, evidence, folder, commands, no_gate, configured_runs, max_resumes):
+def incomplete_message(o, failures, planned, evidence, folder, commands, no_gate, configured_runs, max_resumes, changed=None):
     """The INCOMPLETE message of an event some of whose runs have no score: how to make them again, which depends on
-    whether the event wrote its evidence (evidence["written"]). no_gate is no_gate_note's, said of a full test only."""
+    whether the event wrote its evidence (evidence["written"]). no_gate is no_gate_note's, said of a full test only; changed is
+    changed_note's, given when the skill folder changed during an event that does not stay in the way of a new one."""
     head = (f"INCOMPLETE: {len(failures)} of {planned} runs failed on infrastructure and have no score "
             "(benchmark.json infra_failures). ")
+    if changed:
+        return head + changed
     if not evidence["written"]:
         return head + (f"Run them again, and only them, with: python3 evals/eval_run.py --resume {folder} (a run still failing "
                        f"after {max_resumes} resumption(s) is written as a timeout with score 0). Do not change the skill for them.")
@@ -2922,14 +3210,20 @@ def run_event(argv, cleanup):
     resumed, it_dir, closing = None, None, o["close"] is not None
     if o["resume"] is not None or closing:
         it_dir = find_event(o["close"] if closing else o["resume"], "--close" if closing else "--resume")
+        held_lock = hold_event(it_dir, cleanup)  # before event.json is read
         with open(os.path.join(it_dir, "event.json"), encoding="utf-8") as f:
             resumed = json.load(f)
+        if resumed.get("dropped"):
+            die(f"the event {os.path.relpath(it_dir, ROOT)} was closed with a record of a dropped test ({resumed['written']}): "
+                "nothing more is done with it; start a new event.", 2)
         if resumed.get("written"):
             die(f"the event {os.path.relpath(it_dir, ROOT)} wrote its evidence ({resumed['written']}), which "
                 "is never edited: start a new event.", 2)
         if closing and resumed.get("state") != "open":
             die(f"the event {os.path.relpath(it_dir, ROOT)} is {resumed.get('state')}, not open: there is nothing to close.", 2)
-        o = {**resumed["options"], "jobs": o["jobs"], "resume": o["resume"], "close": o["close"], "dry": False}
+        o = {**resumed["options"], "jobs": o["jobs"], "resume": o["resume"], "close": o["close"], "dry": False,
+             "configured": resumed.get("scratch") is None, "threshold_set": resumed.get("threshold_set", True),
+             "extra_ca": bool(resumed.get("upstream_ca_passes"))}
         if o.get("local") and not closing:  # the weights are hashed again: a file that changed is not the model the event began with
             saved, lm = o["local"], local_models()
             keys = ("weights", "context", "memory_gb", "accelerator", "cpus", "parallel", "timeout_seconds", "load_timeout_seconds")
@@ -2945,6 +3239,24 @@ def run_event(argv, cleanup):
     control = status.event_config(gate)
     skill_dir = skill_folder(o)
     origin_dir = o.get("skill_dir")  # the folder of a skill from outside as the person keeps it
+    if resumed is not None:  # before the cases, the keys, an import's audit or the container are read
+        found = current_hash(status, skill_dir)
+        if found != resumed["content_sha256"]:
+            alone = held_alone(held_lock)
+            if closing and not alone:  # its process would write its own state, and its evidence, over the record
+                die(f"the event {os.path.relpath(it_dir, ROOT)} is still running and its skill folder changed: close it when its process "
+                    "has ended. Nothing was written.", 2)
+            if closing:  # a folder that changed closes with a record only
+                with open(os.path.join(it_dir, "event.json"), encoding="utf-8") as f:
+                    if json.load(f) != resumed:  # its process ended between the first reading and the lock
+                        die(f"the event {os.path.relpath(it_dir, ROOT)} ended while it was being closed: run the command again.", 2)
+                return drop_event(o, gate, control, resumed, it_dir, found)
+            die(changed_since(o, gate, resumed, it_dir, running=not alone), 2)
+    if resumed is not None and not closing and EXECUTOR == "container" and resume_would_lose_evidence(gate, resumed):
+        rel = os.path.relpath(it_dir, ROOT)
+        die(f"the event {rel} ran without the extra CA, and the gate file does not say \"extra_ca_evidence\": true, so a resume "
+            f"behind it would leave it with no evidence: unset WB_EVAL_EXTRA_CA and resume it where it began, or give it up "
+            f"(--close {rel}).", 2)
     if origin_dir and not o["dry"] and not closing:
         # The event runs from one copy, made now: what the checks below read, what is staged and what is hashed are the same bytes.
         sweep_stale_copies(temp_base())
@@ -2974,15 +3286,6 @@ def run_event(argv, cleanup):
         die(f"case(s) {', '.join(webbed)} of {o['skill']} set \"allow_web\": a local model's run has no web (its network reaches "
             "its model server and nothing else; web cases of a local model are a later package). Run the others with "
             f"--cases <ids> (a partial test).", 2)
-    if extra_ca_requested() and any(web.values()) and not closing:
-        # A web run does TLS from the run container, which does not trust the extra CA: its fetches would fail and its scores would
-        # not be the Mac's. Stopped here, before any event folder, because a refusal raised later comes back as a capped adapter failure.
-        webbed = [str(c["id"]) for c in cases if web[c["id"]]]
-        if o.get("quick"):
-            die(f"case(s) {', '.join(webbed)} of {o['skill']} set \"allow_web\": a web run does not work behind an extra CA "
-                "(WB_EVAL_EXTRA_CA), and a quick test takes no --cases. Run this quick test on the Mac, with no extra CA.", 2)
-        die(f"case(s) {', '.join(webbed)} of {o['skill']} set \"allow_web\": a web run does not work behind an extra CA "
-            "(WB_EVAL_EXTRA_CA). Run the others with --cases <ids> (a partial test), and the web cases on the Mac, with no extra CA.", 2)
     # Only the cases the gate file lists run on the open network: nothing else opens it, whatever a case says.
     unlisted = [str(c["id"]) for c in cases if web[c["id"]] and not status.web_case_allowed(gate, o["skill"], c["id"])]
     if o.get("skill_dir"):  # a skill from outside is in no list: its web cases are for the flag and the audit (imported_event_problems)
@@ -3060,8 +3363,7 @@ def run_event(argv, cleanup):
     deps = {c["id"]: dependency_dirs(c) for c in cases}
     start_hash = status.content_hash(skill_dir)
     if resumed is not None and resumed["content_sha256"] != start_hash:
-        die(f"the skill folder changed since the event {os.path.relpath(it_dir, ROOT)} started: an event runs on one "
-            "content of the skill. Start a new event.", 2)
+        die(changed_since(o, gate, resumed, it_dir), 2)  # it changed after the check above
     if not o["dry"] and not closing:
         problem = root_guard_problem(list(harness_for.values()) + [o["grader_harness"]])
         if problem:
@@ -3076,12 +3378,14 @@ def run_event(argv, cleanup):
             environment = environment if early else load_executor().ensure()
         except Exception as e:
             die(f"the eval container is not available: {e}", 1)
-        if (environment or {}).get("upstream_tls"):
+        if (environment or {}).get("upstream_tls") and not closing:  # a close runs nothing behind any CA
             print(f"UPSTREAM TLS: extra CA {str(environment.get('upstream_ca_sha256') or '')[:12]}", file=sys.stderr)
             try:  # read once, here and never at the end of the event; a failed read is recorded as null and the event goes on
                 host_cpus = load_executor().host_cpus()
             except Exception:
                 host_cpus = None
+    if resumed is not None:  # from here on, what the event's passes ran behind decides, not the shell of this one
+        environment = environment_of_event(environment, resumed, closing)
     local_line = None
     if local and EXECUTOR == "container" and not o["dry"]:
         try:  # the model server image is present (a test never pulls); what served the model is described once per event
@@ -3101,6 +3405,8 @@ def run_event(argv, cleanup):
                  if local and not o["dry"] else None)  # a plan (--dry-run) hashed no file and has none of this
     if resumed is None:
         it_dir = next_iteration(os.path.join(ROOT, "evals-workspace", o["skill"]), claim=not o["dry"])
+        if not o["dry"]:
+            hold_event(it_dir, cleanup)
     ablated_dir, ablated_lines = None, 0
     if "ablated_skill" in with_variants:
         ablated_lines = ablated_line_count(skill_dir, o["ablate"])
@@ -3183,9 +3489,18 @@ def run_event(argv, cleanup):
                     state = json.load(f)
             except (OSError, ValueError):
                 continue
-            if state.get("state") == "open" and state.get("scratch") is None and "test" in state:
+            if state.get("state") == "open" and state.get("scratch") is None and "test" in state and not state.get("dropped"):
                 folder = os.path.relpath(os.path.dirname(other), ROOT)
                 shutil.rmtree(it_dir, ignore_errors=True)
+                theirs = state.get("options") or o  # the folder that event came from: two origins can share a skill's name
+                if current_hash(status, skill_folder(theirs)) != state.get("content_sha256"):
+                    if event_running(os.path.dirname(other)):
+                        die(f"the event {folder} of {o['skill']} is still running and the skill folder changed since it started: "
+                            "wait until it ends; it says then what to run.", 2)
+                    die(f"the event {folder} of {o['skill']} is open and the skill folder changed since it started, so it cannot "
+                        f"be resumed: {close_step(theirs, gate, folder)}. Then start the new event: `{same_event_command(o, gate)}`. No new "
+                        "event of the skill starts while one is open: a test that goes badly is not drawn again."
+                        + extra_ca_note(bool(state.get("upstream_ca_passes"))), 2)
                 die(f"the event {folder} of {o['skill']} is open: resume it (--resume {folder}) or, to give it up, close it "
                     f"(--close {folder}), which writes its runs as an incomplete event. No new event of the skill starts while "
                     "one is open: a test that goes badly is not drawn again.", 2)
@@ -3198,9 +3513,10 @@ def run_event(argv, cleanup):
                  "tools": tool_versions(), "state": "open", "passes": 1, "scratch": scratch,
                  **({"local_model": local_line} if local_line else {}),
                  "plan": sorted({(str(c["id"]), v, t) for c, v, t, _, _ in jobs}),
-                 "options": dict(o)}
-        if extra_ca_trial(environment, gate):  # a trial stays a trial on every later pass, whatever the gate file says then
-            event["extra_ca_trial"] = True
+                 "options": dict(o),
+                 # whether --threshold gave another value than the gate file's, which may say another one later
+                 "threshold_set": o["threshold"] != (0.8 if gate.get("threshold") is None else gate["threshold"])}
+        o["configured"] = scratch is None  # what the messages rebuild the command from: not an option, so not stored
     else:
         pass_no = resumed.get("passes", 1)
         if resumed.get("cases") != hashes:
@@ -3210,9 +3526,18 @@ def run_event(argv, cleanup):
             die(f"a file that decides what a run measures changed since the event {os.path.relpath(it_dir, ROOT)} started: "
                 "its runs would not be one measurement. Start a new event.", 2)
         event = {**resumed, "state": "open", "passes": pass_no + (0 if closing else 1), "scratch": scratch}
+    # One pass behind the CA makes the event a trial for good, a resumed one too. The pass writes the mark; a close runs none.
+    if not closing and extra_ca_trial(environment, gate):
+        event["extra_ca_trial"] = True
     ca_hash = (environment or {}).get("upstream_ca_sha256")
     if ca_hash and not closing and ca_hash not in event.get("upstream_ca_passes", [])[-1:]:
         event["upstream_ca_passes"] = event.get("upstream_ca_passes", []) + [ca_hash]  # the CA of each pass, for benchmark.json
+    o["extra_ca"] = bool(event.get("upstream_ca_passes"))  # for the messages; event.json holds the passes themselves
+    if resumed is not None:  # where no lock is held (hold_event), another process can have closed it since event.json was read
+        with open(os.path.join(it_dir, "event.json"), encoding="utf-8") as f:
+            if json.load(f).get("dropped"):
+                die(f"the event {os.path.relpath(it_dir, ROOT)} was closed with a record of a dropped test: nothing more is done "
+                    "with it; start a new event.", 2)
     write_json(os.path.join(it_dir, "event.json"), event)
     test, kind = event["test"], event["kind"]
 
@@ -3376,8 +3701,11 @@ def run_event(argv, cleanup):
                     "key under that name")
             if not refused_note:
                 refused_note.append(note)
-                print(f"{note}; how to run what is left is said when the event ends (if the event is stopped before it ends, "
-                      f"`python3 evals/eval_run.py --resume {os.path.relpath(it_dir, ROOT)}` runs what is left).", file=sys.stderr)
+                how = "" if folder_changed(status, origin_dir or skill_dir, start_hash) else (
+                    " (if the event is stopped before it ends, "
+                    f"`python3 evals/eval_run.py --resume {os.path.relpath(it_dir, ROOT)}` runs what is left). "
+                    "That command is refused once the skill folder changes")
+                print(f"{note}; how to run what is left is said when the event ends{how}.", file=sys.stderr)
             return entry(None, infra(reason, "auth", detail=detail, attempts=count["attempts"]), [
                 f"RUN FAILED  case {c['id']} {name} run {k} ({reason}; not retried): see "
                 f"{os.path.relpath(os.path.join(out, 'error.log'), ROOT)}"])
@@ -3564,6 +3892,8 @@ def run_event(argv, cleanup):
     if (environment or {}).get("upstream_tls"):  # local to this machine: an evidence line holds no hash of a CA
         bench["upstream_ca_sha256"] = environment.get("upstream_ca_sha256")
         bench["upstream_ca_passes"] = event.get("upstream_ca_passes") or []
+        if host_cpus is None and resumed is not None:  # a pass with no CA reads none: the value an earlier pass recorded stays
+            host_cpus = recorded_host_cpus(it_dir)
         bench["host_cpus"] = host_cpus
     write_json(os.path.join(it_dir, "benchmark.json"), bench)
     for hit in timeouts:
@@ -3699,6 +4029,11 @@ def run_event(argv, cleanup):
             event_line["gate"] = {**gates, **{who: {"judged": False, "reason": why} for who, why in no_gain.items()}}
     evidence = {"written": False, "path": None, "scratch": None, "reason": scratch, "test": test, "kind": kind,
                 "lines": len(run_lines), "gate": gate_result, "home": home}
+    with open(os.path.join(it_dir, "event.json"), encoding="utf-8") as f:
+        on_disk = json.load(f)
+    if on_disk.get("dropped"):  # closed with a record while it ran, which the lock prevents: its lock file was removed
+        die(f"the event {os.path.relpath(it_dir, ROOT)} was closed with a record of a dropped test while it ran "
+            f"({on_disk.get('written')}): its runs are not evidence. Start a new event.", 2)
     if not o["grade"]:
         evidence["reason"] = scratch or "--no-grade: nothing was scored"
     else:
@@ -3708,10 +4043,16 @@ def run_event(argv, cleanup):
         if scratch:
             pass
         elif not complete_ref and not closing:
-            evidence["reason"] = (f"the event is incomplete: resume it (--resume {os.path.relpath(it_dir, ROOT)}), or give it "
-                                  f"up and keep its runs (--close {os.path.relpath(it_dir, ROOT)})")
+            rel = os.path.relpath(it_dir, ROOT)
+            if folder_changed(status, origin_dir or skill_dir, start_hash):
+                evidence["reason"] = ("the skill folder changed during the event: its runs are of another content, and "
+                                      + how_to_go_on(o, gate, rel))
+            else:
+                evidence["reason"] = (f"the event is incomplete: resume it (--resume {rel}), or give it up and keep its runs "
+                                      f"(--close {rel})")
         elif status.content_hash(origin_dir or skill_dir) != start_hash and not closing:
-            evidence["reason"] = "the skill folder changed during the event: its runs are of another content"
+            evidence["reason"] = ("the skill folder changed during the event: its runs are of another content, and "
+                                  + how_to_go_on(o, gate))
         elif origin_dir and status.content_hash(skill_dir) != start_hash and not closing:
             evidence["reason"] = "the copy of the skill the runs were staged from was damaged during the event: its runs are of another content"
         else:
@@ -3737,6 +4078,9 @@ def run_event(argv, cleanup):
                 shutil.copyfile(in_run_folder, target)
                 evidence.update(written=True, path=os.path.relpath(target, ROOT), reason=None)
     bench["evidence"] = evidence
+    # An event whose folder changed is not resumed; one that is open and not a trial is closed before a new one starts.
+    changed = not evidence["written"] and not closing and folder_changed(status, origin_dir or skill_dir, start_hash)
+    to_close = os.path.relpath(it_dir, ROOT) if changed and not (scratch or complete_ref) else None
     state = ("closed" if closing else "complete" if complete_ref else "open") if not scratch else ("complete" if complete else "open")
     with open(os.path.join(it_dir, "event.json"), encoding="utf-8") as f:
         write_json(os.path.join(it_dir, "event.json"), {**json.load(f), "state": state, "scratch": scratch,
@@ -3746,9 +4090,12 @@ def run_event(argv, cleanup):
         print(incomplete_message(o, infra_failures, len(jobs), evidence, os.path.relpath(it_dir, ROOT),
                                  new_event_commands(o, gate, models, harness_for, infra_failures),
                                  no_gate_note(o, gate, models, harness_for, infra_failures), control["runs"],
-                                 control["max_resumes"]), file=sys.stderr)
+                                 control["max_resumes"], changed_note(o, gate, to_close) if changed else None), file=sys.stderr)
     for note in refused_note:  # said again at the end, where the operator reads the outcome
-        print(note + (", then start the new event(s) named above." if evidence["written"] else
+        if to_close:
+            print(f"{note}. {changed_note(o, gate, to_close)}", file=sys.stderr)
+            continue
+        print(note + (", then start the new event(s) named above." if evidence["written"] or changed else
                       f", then run what is left with: python3 evals/eval_run.py --resume {os.path.relpath(it_dir, ROOT)}"), file=sys.stderr)
     print(f"EVIDENCE {o['skill']}: " + (
         f"{evidence['path']} written ({'an incomplete ' if not complete_ref else ''}{kind} test, {len(run_lines)} lines"

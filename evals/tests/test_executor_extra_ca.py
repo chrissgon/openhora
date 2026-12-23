@@ -278,21 +278,62 @@ def test_a_live_file_whose_hash_differs_from_a_running_xca_proxy_is_refused_with
         ex.ensure()
     assert "run `python3 evals/executor.py clean`, then `--resume` the open event (or start the next one)" in str(e.value)
     assert not [c for c in fake.calls if c[0] in ("build", "network")]
-    fake.running = [(f"wb-eval-proxy-{tag}-xca" + ex.extra_ca_state()["sha256"][:12], ex.extra_ca_state()["sha256"])]
+    sha = hashlib.sha256(live.read_bytes()).hexdigest()
+    fake.running = [(f"wb-eval-proxy-{tag}-xca" + sha[:12], sha)]
     ex.ensure()  # the same CA: fine
 
 
-def test_names_and_hold_raise_when_ensure_has_not_run_and_never_read_the_live_file(on, tmp_path):
+def _count_ensure(ex, monkeypatch):
+    """The calls of ensure() from here on, which still run it."""
+    calls, real = [], ex.ensure
+
+    def counted(env=None):
+        calls.append(env)
+        return real(env)
+
+    monkeypatch.setattr(ex, "ensure", counted)
+    return calls
+
+
+@pytest.mark.parametrize("first", ["names", "hold", "command"])
+def test_the_first_use_of_the_ca_in_a_process_with_no_ensure_runs_it_once_with_its_checks(on, tmp_path, monkeypatch, first):
     ex, fake, live = on
-    with pytest.raises(ex.ExecutorError, match="ensure"):
-        ex.names()
+    calls = _count_ensure(ex, monkeypatch)
     meter = tmp_path / "meter"
     meter.mkdir()
-    with pytest.raises(ex.ExecutorError, match="ensure"):
-        ex.hold(RUN, "strong", {"CLAUDE_CODE_OAUTH_TOKEN": "k"}, meter_dir=str(meter))
-    with pytest.raises(ex.ExecutorError, match="ensure"):
-        ex.command(["true"], str(tmp_path), network="none")
+    use = {"names": lambda: ex.names(), "command": lambda: ex.command(["true"], str(tmp_path), network="none"),
+           "hold": lambda: ex.hold(RUN, "strong", {"CLAUDE_CODE_OAUTH_TOKEN": "k"}, meter_dir=str(meter))}[first]
+    use()
+    assert len(calls) == 1  # once: the names() inside ensure() does not call it again
+    assert len([c for c in fake.named("run") if "--entrypoint" in c]) == 1  # the probe ran
+    use_again = ex.names()
+    ex.hold(RUN, "strong", {"CLAUDE_CODE_OAUTH_TOKEN": "k"}, meter_dir=str(meter))
+    assert len(calls) == 1 and use_again["tag"].endswith(hashlib.sha256(live.read_bytes()).hexdigest()[:12])
     assert ex.names(standard=True)["image"]  # the standard names are always there
+
+
+def test_a_refused_ensure_at_the_first_use_refuses_with_its_own_message_again_and_again_and_starts_nothing(tmp_path, monkeypatch):
+    ex, fake, live = setup_module_for(tmp_path, monkeypatch, probe={h: {"system": "verify", "ca": "bad"} for h in HOSTS})
+    calls = _count_ensure(ex, monkeypatch)
+    meter = tmp_path / "meter"
+    meter.mkdir()
+    for attempt in (1, 2):  # the CA was taken before the probe refused it: that never counts as ensured
+        with pytest.raises(ex.ExecutorError, match="does not verify the provider"):
+            ex.hold(RUN, "strong", {"CLAUDE_CODE_OAUTH_TOKEN": "k"}, meter_dir=str(meter))
+        assert len(calls) == attempt
+    assert not fake.named("network", "create") and not [c for c in fake.named("run") if "-d" in c]
+
+
+def test_with_the_setting_unset_no_use_calls_ensure(tmp_path, monkeypatch):
+    ex, fake, live = setup_module_for(tmp_path, monkeypatch)
+    monkeypatch.delenv(ex.EXTRA_CA_ENV)
+    calls = _count_ensure(ex, monkeypatch)
+    meter = tmp_path / "meter"
+    meter.mkdir()
+    ex.names()
+    ex.hold(RUN, "strong", {"CLAUDE_CODE_OAUTH_TOKEN": "k"}, meter_dir=str(meter))
+    ex.command(["true"], str(tmp_path), network="none")
+    assert calls == []
 
 
 # --- the names and the labels -----------------------------------------------------------------------------------------------
@@ -493,14 +534,52 @@ def test_an_explicit_cafile_or_upstream_or_no_egress_wins_over_the_setting(on, t
     assert "--cafile=/etc/keyproxy/upstream-ca.pem" not in key_proxy_start(fake)
 
 
-def test_a_web_run_is_refused_while_the_setting_is_on_and_the_other_networks_are_not(on, tmp_path):
+# --- a web run behind the extra CA ------------------------------------------------------------------------------------------
+
+
+def _web_run(ex, tmp_path, network):
+    argv, _ = ex.command(["true"], str(tmp_path), network=network, run_id=RUN)
+    return argv
+
+
+def test_only_a_web_run_mounts_the_copy_and_gets_the_variables(on, tmp_path, monkeypatch):
+    ex, fake, live = on
+    argv = _web_run(ex, tmp_path, "open")  # the first use: ensure() runs here
+    copy = os.path.realpath(ex.extra_ca_state()["path"])
+    assert f"{copy}:{ex.EXTRA_CA_RUN_MOUNT}:ro" in argv and str(live) not in " ".join(argv)
+    for key in ("NODE_EXTRA_CA_CERTS", "SSL_CERT_FILE", "CURL_CA_BUNDLE", "REQUESTS_CA_BUNDLE", "GIT_SSL_CAINFO", "PIP_CERT"):
+        assert f"{key}={ex.EXTRA_CA_RUN_MOUNT}" in argv
+    assert "--network" not in argv  # no key is held here: the default network, as without the CA
+    for network in ("none", "proxy"):
+        assert ex.EXTRA_CA_RUN_MOUNT not in " ".join(_web_run(ex, tmp_path, network))
+
+
+def test_a_web_run_with_a_held_key_is_on_its_own_open_network_and_trusts_the_copy(on, tmp_path):
+    ex, fake, live = on
+    meter = tmp_path / "meter"
+    meter.mkdir()
+    env = {"CLAUDE_CODE_OAUTH_TOKEN": "k"}
+    ex.hold(RUN, "strong", env, network="open", meter_dir=str(meter))
+    assert not [c for c in fake.named("network", "create") if "--internal" in c and ex.run_names(RUN)["network"] in c]
+    argv, _ = ex.command(["true"], str(tmp_path), env=env, network="open", model="strong", run_id=RUN,
+                         pass_names=["CLAUDE_CODE_OAUTH_TOKEN"])
+    assert argv[argv.index("--network") + 1] == ex.run_names(RUN)["network"]
+    assert f"SSL_CERT_FILE={ex.EXTRA_CA_RUN_MOUNT}" in argv
+
+
+def test_with_the_setting_unset_a_web_run_mounts_no_ca(on, tmp_path, monkeypatch):
+    ex, fake, live = on
+    monkeypatch.delenv(ex.EXTRA_CA_ENV)
+    argv = " ".join(_web_run(ex, tmp_path, "open"))
+    assert ex.EXTRA_CA_RUN_MOUNT not in argv and "SSL_CERT_FILE" not in argv
+
+
+def test_a_changed_copy_is_refused_before_a_web_run_mounts_it(on, tmp_path):
     ex, fake, live = on
     ex.ensure()
-    with pytest.raises(ex.ExecutorError, match="web run"):
+    Path(ex.extra_ca_state()["path"]).write_bytes(b"another")
+    with pytest.raises(ex.ExecutorError, match="changed since ensure"):
         ex.command(["true"], str(tmp_path), network="open")
-    for network in ("none", "proxy"):
-        argv, _ = ex.command(["true"], str(tmp_path), network=network)
-        assert argv[0] == "docker"
 
 
 # --- clean() ----------------------------------------------------------------------------------------------------------------

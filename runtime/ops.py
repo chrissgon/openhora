@@ -876,7 +876,7 @@ def standing(project: str, policy: str) -> dict:
 
 
 def _effect_document(path: str, policy: str) -> dict:
-    """The effect document a handler hands over, checked whole: exactly EFFECT_KEYS, the right types, the policy it
+    """The effect document a handler hands over, checked whole: exactly the keys of its kind (effects.policy_keys), the right types, the policy it
     was called for, a kind of the side-effect vocabulary whose module (effects.KINDS) may run under a policy, no
     reserved flag among args."""
     try:
@@ -889,9 +889,6 @@ def _effect_document(path: str, policy: str) -> dict:
     for key in effects.EFFECT_KEYS:
         if key not in doc:
             raise core.OpsError(f"the effect file lacks the key {key}", 2)
-    unknown = sorted(set(doc) - set(effects.EFFECT_KEYS))
-    if unknown:
-        raise core.OpsError(f"the effect file has the unknown key {unknown[0]} (known: {', '.join(effects.EFFECT_KEYS)})", 2)
     for key in ("policy", "kind", "target", "idempotency_key", "payload_sha256"):
         if not isinstance(doc[key], str) or not doc[key].strip():
             raise core.OpsError(f"{key} of the effect file is a non-empty text", 2)
@@ -915,6 +912,12 @@ def _effect_document(path: str, policy: str) -> dict:
     if reserved:
         raise core.OpsError(f"args of the effect file holds {reserved[0]}: the operation adds it, the handler never does", 2)
     module = effects.module_for(doc["kind"])
+    known = effects.policy_keys(module)
+    lacking, unknown = [key for key in known if key not in doc], sorted(set(doc) - set(known))
+    if lacking:
+        raise core.OpsError(f"the effect file lacks the key {lacking[0]}, which the kind {doc['kind']!r} needs", 2)
+    if unknown:
+        raise core.OpsError(f"the effect file has the unknown key {unknown[0]} (known: {', '.join(known)})", 2)
     try:  # the kind reads its own document: one that does not fit it is refused before anything else is checked
         module.policy_platform(doc), module.policy_effect(doc), module.policy_argv(doc)
     except effects.EffectError as e:
@@ -938,7 +941,7 @@ def execute_under_policy(project: str, policy: str, effect_file: str, replay_log
     (_standing; a class of targets in its bounds resolved from the kind's recorded fact, before the lock; then
     autonomy.covers on the whole row, the policy file's hash now, and today's count read again under the write lock),
     the kind's judgement is made on the exact content (policy_judgement; the bytes it judged are written to a private
-    folder the operation removes, and the provider is given that file, so what is sent is what was judged), and only
+    folder the operation removes, and the provider is given those files, so what is sent is what was judged), and only
     then the provider's verb runs: a dry run, then the confirmed call, with --allow for exactly the approval's file globs and the document's idempotency
     key; the action is recorded after it, with the target the kind resolved.
     Returns {"executed": false, "policy", "why"} when the approval does not cover the effect (nothing ran), else
@@ -984,10 +987,10 @@ def execute_under_policy(project: str, policy: str, effect_file: str, replay_log
             added = [a for a in argv if a in effects.RESERVED_FLAGS]
             if added:  # exact equality is the rule, as for the document's args; the kind's own arguments never carry what only the operation adds (the bounds' globs, the key, the flag)
                 raise core.OpsError(f"the arguments of the effect kind {doc['kind']!r} hold {added[0]}: the operation adds it", 1)
-            for flag, path in copies.items():  # the provider gets the bytes that were judged, not the file they came from
-                if argv.count(flag) != 1 or argv.index(flag) + 1 >= len(argv):
-                    raise core.OpsError(f"the arguments of the effect kind {doc['kind']!r} lack {flag} once with a value", 1)
-                argv[argv.index(flag) + 1] = path
+            try:  # the provider gets the bytes that were judged, not the files they came from
+                argv = effects.with_copies(argv, copies)
+            except effects.EffectError as e:
+                raise core.OpsError(f"the arguments of the effect kind {doc['kind']!r} {e.reason}", 1) from None
             if replay_log is not None:
                 return {"executed": False, "policy": policy, "checked": True, "would_execute": True, "why": ""}
             for glob in row["bounds"]["files"]:

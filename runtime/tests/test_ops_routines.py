@@ -23,6 +23,7 @@ ops_steps = st.load("ops_steps")
 routines = st.load("routines")
 autonomy = st.load("autonomy")
 lab = st.load("lab")
+cli = st.load("cli")
 steps = st.load("steps")
 skill_meta = st.load("skill_meta")
 
@@ -709,3 +710,328 @@ def test_a_default_model_the_gate_file_no_longer_lists_is_that_routines_problem_
     detail = ops.routines_read(world["path"], auto["id"])                                  # the preview does not raise either
     assert "problem" in detail and "approve" not in detail
     assert ops.routines_read(world["path"], fixed["id"])["approve"]["sha256"] == rows["fixed"]["sha256"]
+
+
+# --- the language of a routine (issue #899) ----------------------------------------------------------------------------------------------
+
+
+NOT_SHOWN = "This routine has its own language, pt-BR, and the page does not show it yet, so it was not approved. For now, approve it with the command routine-approve --id 1."
+OTHER_SHOWN = "The language shown is not the routine's language, so it was not approved. Open the routine again and check it."
+
+
+def kept_prompts(monkeypatch):
+    from test_instructions_runs import kept_prompts as keep      # that module imports this one, so not at the top
+    return keep(monkeypatch)
+
+
+def request_of(world, request_id):
+    ctx = ctx_of(world)
+    return ctx["store"].task_get(ctx["conn"], request_id)
+
+
+def all_routines(world):
+    ctx = ctx_of(world)
+    return ctx["store"].routines_list(ctx["conn"])
+
+
+def test_a_routines_language_is_in_the_preview_and_on_the_request_every_skill_task_and_the_prompt_of_each_fire(world, clock, monkeypatch):
+    seen = kept_prompts(monkeypatch)
+    write_flow(world, "with-steps", {"flow": "with-steps", "title": "Steps", "tasks": [
+        {"key": "market", "skill": "demo-asks", "title": "Market", "text": "Do the market analysis."},
+        {"key": "refresh", "step": "ingest", "title": "Refresh", "args": {"source": "survey"}}]})
+    made = make(world, flow="with-steps", language="pt-BR")
+    assert made["language"] == "pt-BR" and made["content"]["language"] == "pt-BR"
+    assert ops.routine_approve(world["path"], made["id"])["content"]["language"] == "pt-BR"
+    approve(world, made["id"])
+    for slot in (dict(minutes=61), dict(days=1, minutes=61)):
+        [one] = tick(world, clock.to(**slot))
+        assert one["status"] == "created" and request_of(world, one["request"])["language"] == "pt-BR"
+        rows = tasks_of(world, one["request"])
+        assert rows["market"]["language"] == "pt-BR" and rows["refresh"]["language"] is None, "a step is code: it has no language"
+    ops.run_next(world["path"])
+    assert seen and all("Language of this deliverable: `pt-BR` (requested)" in prompt for prompt in seen)
+
+
+def test_a_routine_with_no_language_answers_with_no_new_key_and_follows_the_project(world, clock, monkeypatch):
+    seen = kept_prompts(monkeypatch)
+    made = make(world)
+    approve(world, made["id"])
+    for answer in (made, ops.routines_read(world["path"], made["id"]), ops.routines_read(world["path"])["routines"][0]):
+        assert "language" not in answer and "language" not in answer["content"]
+    [one] = tick(world, clock.to(minutes=61))
+    assert request_of(world, one["request"])["language"] is None
+    assert [t["language"] for t in tasks_of(world, one["request"]).values()] == [None, None]
+    ops.run_next(world["path"])
+    assert seen and all("Project language: `en`" in prompt and "(requested)" not in prompt for prompt in seen)
+
+
+def test_a_change_an_addition_or_a_removal_of_the_language_is_a_draft_that_does_not_fire_and_the_old_hash_is_refused(world, clock):
+    rid = approved_routine(world)
+    for step, (given, shown) in enumerate((("pt-BR", "pt-BR"), ("es", "es"), ("", None))):
+        old = routine(world, rid)["approved_sha256"]
+        changed = ops.routine_change(world["path"], rid, language=given)
+        assert changed["state"] == "draft" and changed["approved_sha256"] is None and changed.get("language") == shown
+        assert changed["content"].get("language") == shown and changed["sha256"] != old
+        assert tick(world, clock.to(days=step + 1, minutes=61)) == []
+        with pytest.raises(ops_core.OpsError, match="nothing was approved"):
+            ops.routine_approve(world["path"], rid, old)
+        approve(world, rid)
+
+
+@pytest.mark.parametrize("first, written", [(None, "es"), ("pt-BR", "es"), ("pt-BR", None)])
+def test_a_language_written_in_the_row_after_the_approval_stops_the_routine_and_asks_naming_it(world, clock, first, written):
+    rid = approved_routine(world, language=first)
+    ctx = ctx_of(world)
+    ctx["conn"].execute("UPDATE routines SET language = ? WHERE id = ?", (written, rid))
+    ctx["conn"].commit()
+    one = stopped(world, clock, "the language")
+    assert routine(world, rid)["state"] == "stopped" and tasks_of(world, one["request"]) == {}
+    assert request_of(world, one["request"])["language"] is None
+
+
+def test_the_language_of_a_fire_is_the_one_of_the_content_it_compared_not_of_a_later_read_of_the_row(world, clock, monkeypatch):
+    rid = approved_routine(world, language="pt-BR")
+    real = ops_routines.content_of
+
+    def then_moved(ctx, record, loaded=None):
+        body = real(ctx, record, loaded)
+        ctx["conn"].execute("UPDATE routines SET language = 'es' WHERE id = ?", (rid,))
+        ctx["conn"].commit()
+        return body
+    monkeypatch.setattr(ops_routines, "content_of", then_moved)
+    [one] = tick(world, clock.to(minutes=61))
+    assert one["status"] == "created" and routine(world, rid)["language"] == "es"
+    assert request_of(world, one["request"])["language"] == "pt-BR"
+    assert {t["language"] for t in tasks_of(world, one["request"]).values()} == {"pt-BR"}
+
+
+def test_a_bad_language_is_refused_with_the_right_form_and_nothing_is_written(world, clock):
+    with pytest.raises(ops_core.OpsError, match="did you mean pt-BR") as raised:
+        make(world, language="pt_br")
+    assert raised.value.code == 2 and all_routines(world) == []
+    rid = approved_routine(world)
+    before = routine(world, rid)
+    with pytest.raises(ops_core.OpsError, match="did you mean pt-BR") as raised:
+        ops.routine_change(world["path"], rid, language="pt_br")
+    assert raised.value.code == 2 and routine(world, rid) == before
+
+
+def test_a_messaging_app_never_sets_the_language_and_a_change_from_it_keeps_the_one_there(world, clock):
+    refusal = "the language of a routine cannot be set from a messaging app"
+    for given in ("es", ""):
+        with pytest.raises(ops_core.OpsError, match=refusal) as raised:
+            make(world, language=given, channel="messaging")
+        assert raised.value.code == 1 and all_routines(world) == []
+    rid = approved_routine(world, language="pt-BR", channel="page")
+    before = routine(world, rid)
+    for given in ("es", ""):
+        with pytest.raises(ops_core.OpsError, match=refusal):
+            ops.routine_change(world["path"], rid, at=OTHER_AT, language=given, channel="messaging")
+        assert routine(world, rid) == before
+    changed = ops.routine_change(world["path"], rid, at=OTHER_AT, channel="messaging")
+    assert changed["language"] == "pt-BR" and changed["content"]["language"] == "pt-BR"
+
+
+def test_the_brakes_leave_the_language_the_content_and_the_hash_alone(world, clock):
+    rid = approved_routine(world, language="pt-BR")
+    before = routine(world, rid)
+    for move in (ops.routine_pause, ops.routine_resume, ops.routine_cancel):
+        move(world["path"], rid)
+        now = routine(world, rid)
+        for key in ("language", "approved_content", "approved_sha256"):
+            assert now[key] == before[key], key
+
+
+def page_of(world):
+    """The local service over the real operations and this project; returns a function that POSTs one JSON body."""
+    import types
+    import test_service as ts
+    path = world["path"]
+    projects = [{"id": ts.service.project_id(path), "name": "project", "path": path}]
+    served = types.SimpleNamespace(svc=ts.service.Service(ops, projects, ts.TOKEN, ts.PORT, str(world["files"] / "no-interface"), log=lambda line: None),
+                                   projects=projects)
+
+    def post(tail, body):
+        status, _headers, answer = ts.call(served, "POST", ts.api(served, "/routines" + tail), body)
+        return status, answer
+    return post
+
+
+def test_the_service_routes_of_create_and_change_carry_the_language(world, clock):
+    post = page_of(world)
+    status, made = post("", {"name": "morning", "flow": "demo", "every": "day", "at": AT, "model": "m", "language": "pt-BR"})
+    assert status == 200, made
+    assert made["language"] == "pt-BR" and made["content"]["language"] == "pt-BR"
+    status, changed = post(f"/{made['id']}/change", {"language": "es"})
+    assert status == 200 and changed["language"] == "es"
+    status, removed = post(f"/{made['id']}/change", {"language": ""})
+    assert status == 200 and "language" not in removed
+
+
+@pytest.mark.parametrize("way", ["service", "ops"])
+def test_the_page_approves_a_language_only_when_it_says_it_showed_it(world, clock, way):
+    made = make(world, language="pt-BR")
+    rid, sha = made["id"], made["sha256"]
+    assert rid == 1      # the sentence names it
+    post = page_of(world)
+
+    def approve_from_page(**extra):
+        if way == "service":
+            status, answer = post(f"/{rid}/approve", {"sha256": sha, **extra})
+            return status == 200, answer.get("message", "") if status != 200 else answer
+        try:
+            return True, ops.routine_approve(world["path"], rid, sha, channel="page", **extra)
+        except ops_core.OpsError as e:
+            assert e.code == 1
+            return False, str(e)
+    for extra, sentence in (({}, NOT_SHOWN), ({"language_shown": ""}, NOT_SHOWN), ({"language_shown": "es"}, OTHER_SHOWN), ({"language_shown": "PT-BR"}, OTHER_SHOWN)):
+        done, said = approve_from_page(**extra)
+        assert not done and sentence in said, (extra, said)
+        assert routine(world, rid)["state"] == "draft" and routine(world, rid)["approved_sha256"] is None
+    assert ops.routine_approve(world["path"], rid, channel="page")["content"]["language"] == "pt-BR", "the preview is never refused"
+    done, _said = approve_from_page(language_shown="pt-BR")
+    assert done and routine(world, rid)["state"] == "active"
+
+
+def test_the_page_approves_a_routine_with_no_language_as_before_a_stopped_one_too(world, clock):
+    write_flow(world, "daily-demo", {"flow": "daily-demo", "title": "Daily", "tasks": [
+        {"key": "market", "skill": "demo-asks", "title": "Market", "text": "Do it."}]})
+    made = make(world, flow="daily-demo")
+    post = page_of(world)
+    status, answer = post(f"/{made['id']}/approve", {"sha256": made["sha256"], "language_shown": "es"})
+    assert status != 200 and OTHER_SHOWN in answer["message"]
+    status, answer = post(f"/{made['id']}/approve", {"sha256": made["sha256"]})
+    assert status == 200 and answer["state"] == "active", answer
+    write_flow(world, "daily-demo", {"flow": "daily-demo", "title": "Daily", "tasks": [
+        {"key": "market", "skill": "demo-asks", "title": "Market", "text": "Do it again."}]})
+    stopped(world, clock, "the flow's template")
+    status, answer = post(f"/{made['id']}/approve", {"sha256": ops.routines_read(world["path"], made["id"])["sha256"]})
+    assert status == 200 and answer["state"] == "active", answer
+
+
+def test_the_terminal_approves_without_saying_what_it_showed_and_is_refused_when_it_says_another(world, clock):
+    made = make(world, language="pt-BR")
+    with pytest.raises(ops_core.OpsError, match="The language shown is not the routine's language"):
+        ops.routine_approve(world["path"], made["id"], made["sha256"], language_shown="es", channel="terminal")
+    assert routine(world, made["id"])["state"] == "draft"
+    assert ops.routine_approve(world["path"], made["id"], made["sha256"], channel="terminal")["state"] == "active"
+
+
+# --- a change keeps the lists nobody typed (ROUTINE-CHANGE-KEEPS-LISTS) ------------------------------------------------------------------
+
+
+DAILY_TOPIC = {"flow": "daily-topic", "title": "Daily", "params": {"topic": {"description": "the topic", "type": "text", "default": "x"}},
+               "tasks": [{"key": "market", "skill": "demo-asks", "title": "Market", "text": "Do {topic}."}]}
+
+
+def change(world, routine_id, *flags):
+    return cli.run(["routine-change", "--project", world["path"], "--id", str(routine_id), *flags])
+
+
+def change_code(world, routine_id, *flags):
+    return cli.main(["routine-change", "--project", world["path"], "--id", str(routine_id), *flags])
+
+
+def with_topic(world):
+    write_flow(world, "daily-topic", DAILY_TOPIC)
+    return make(world, flow="daily-topic", params=["topic=dental"])
+
+
+def test_a_change_of_the_time_alone_in_the_terminal_keeps_the_fixed_arguments(world, clock):
+    made = with_topic(world)
+    approve(world, made["id"])
+    changed = change(world, made["id"], "--at", OTHER_AT)
+    assert changed["params"] == {"topic": "dental"} and changed["content"]["flow"]["params"] == {"topic": "dental"}
+    assert changed["state"] == "draft" and changed["approved_sha256"] is None and changed["sha256"] != made["sha256"]
+
+
+def test_a_routine_on_auto_takes_a_change_of_the_time_alone_and_keeps_its_providers(world, clock):
+    made = make(world, model="auto", providers=["direct"])
+    changed = change(world, made["id"], "--at", OTHER_AT)
+    assert changed["content"]["providers"] == ["direct"] and changed["content"]["schedule"]["at"] == OTHER_AT
+
+
+def test_an_empty_param_clears_the_fixed_arguments_and_new_ones_replace_the_whole_list(world, clock, capsys):
+    made = with_topic(world)
+    assert change(world, made["id"], "--param", "topic=optics")["params"] == {"topic": "optics"}
+    before = routine(world, made["id"])
+    for flags in (("--param", "", "--param", "topic=a"), ("--param", "topic=a", "--param", "")):
+        assert change_code(world, made["id"], *flags) == 2
+        assert '--param "" clears the list, so it goes alone' in capsys.readouterr().err
+        assert routine(world, made["id"]) == before
+    assert change(world, made["id"], "--param", "")["params"] == {}
+
+
+def test_an_empty_provider_is_refused_on_auto_and_a_fixed_model_clears_the_providers(world, clock, capsys):
+    made = make(world, model="auto", providers=["direct"])
+    before = routine(world, made["id"])
+    assert change_code(world, made["id"], "--provider", "") == 2
+    assert routine(world, made["id"]) == before
+    assert change(world, made["id"], "--model", "m")["content"].get("providers", []) == []
+    assert routine(world, made["id"])["providers"] == []
+
+
+def test_a_routine_that_follows_the_default_model_keeps_its_providers_while_the_default_is_a_fixed_one(world, clock):
+    path = world["project"] / "docs" / "workbench" / "runtime.json"
+
+    def default_model(word):
+        raw = json.loads(path.read_text(encoding="utf-8"))
+        raw["default_model"] = word
+        path.write_text(json.dumps(raw), encoding="utf-8")
+        ops.accept_config(world["path"], ops.project_config.load(world["path"])["sha256"])
+    default_model("auto")
+    made = make(world, model=None, providers=["direct"])
+    default_model("m")
+    changed = change(world, made["id"], "--at", OTHER_AT)
+    assert changed["content"]["providers"] == [] and routine(world, made["id"])["providers"] == ["direct"], "kept, and no part of a fixed model's content"
+    for flags in (("--provider", "nope"), ("--provider", ""), ("--model", "")):
+        assert change(world, made["id"], *flags)["providers"] == ["direct"], flags
+    default_model("auto")
+    assert change(world, made["id"], "--at", AT)["content"]["providers"] == ["direct"]
+    default_model("m")
+    other = make(world, name="other", model=None)
+    ctx = ctx_of(world)
+    ctx["store"].routine_change(ctx["conn"], other["id"], providers=["direct"])
+    fixed = change(world, other["id"], "--consent")
+    assert fixed["model"] == "m" and fixed["providers"] == [], "the consent writes the default on the record, so the model is fixed"
+    assert change(world, made["id"], "--model", "m")["providers"] == [], "a model given clears them"
+
+
+def test_a_change_of_the_flow_keeps_the_arguments_and_is_refused_until_they_are_cleared(world, clock, capsys):
+    made = with_topic(world)
+    before = routine(world, made["id"])
+    assert change_code(world, made["id"], "--flow", "demo") != 0
+    assert "topic" in capsys.readouterr().err
+    assert routine(world, made["id"]) == before
+    changed = change(world, made["id"], "--flow", "demo", "--param", "")
+    assert changed["content"]["flow"]["name"] == "demo" and changed["params"] == {}
+
+
+def test_the_service_route_of_change_keeps_a_list_left_out_and_clears_an_empty_one(world, clock):
+    made = with_topic(world)
+    post = page_of(world)
+    status, kept = post(f"/{made['id']}/change", {"at": OTHER_AT})
+    assert status == 200 and kept["params"] == {"topic": "dental"}, kept
+    status, cleared = post(f"/{made['id']}/change", {"params": []})
+    assert status == 200 and cleared["params"] == {}, cleared
+
+
+def test_a_store_at_23_with_an_approved_routine_migrates_byte_for_byte_and_still_fires(world, clock):
+    rid = approved_routine(world)
+    ctx = ctx_of(world)
+    conn, store = ctx["conn"], ctx["store"]
+    columns = [r["name"] for r in conn.execute("PRAGMA table_info(routines)") if r["name"] != "language"]
+    conn.execute("ALTER TABLE routines DROP COLUMN language")      # the store as version 23 left it
+    conn.execute("DELETE FROM schema_version WHERE version = 24")
+    conn.commit()
+    assert [r["name"] for r in conn.execute("PRAGMA table_info(routines)")] == columns
+    before = [tuple(r) for r in conn.execute("SELECT * FROM routines ORDER BY id")]
+    path = conn.execute("PRAGMA database_list").fetchone()[2]
+    out = store.init_db(path)
+    assert out["migrated_from"] == 23 and out["applied"] == [24]
+    after = ctx_of(world)["conn"]
+    rows = [tuple(r) for r in after.execute("SELECT * FROM routines ORDER BY id")]
+    assert [row[:-1] for row in rows] == before and [row[-1] for row in rows] == [None], "approved_sha256 and approved_content included"
+    shown = ops.routines_read(world["path"], rid)
+    assert shown["current"] is True and shown["sha256"] == shown["approved_sha256"]
+    assert [o["status"] for o in tick(world, clock.to(minutes=61))] == ["created"]

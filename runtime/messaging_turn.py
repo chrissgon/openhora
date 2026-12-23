@@ -129,12 +129,27 @@ class Turn:
         return self.record(self.bridge.last_sent.get(self.chat))
 
 
+def _unquote_command(bridge, turn) -> None:
+    """A command sent inside quotes is the command: the update's own text is rewritten before the parse, because the question of a write reads that text and not the parse. On a
+    platform whose acts are replies (e-mail) the line is the reply's first line, over its signature. A tap, a forward and a file's caption are not touched."""
+    update = turn.update
+    text = update.get("text")
+    if not isinstance(text, str) or turn.forwarded or update.get("attachments") or update.get("action"):
+        return
+    if bridge.messenger.capabilities().get("actions_need_reply"):
+        text = card_words.reply_line(text)
+    command = inbound.bare_command(text)
+    if command is not None:
+        turn.update = dict(update, text=command)
+
+
 def _read(bridge, turn) -> None:
     """The parse of the update, the project it is for and its kind, done once, by the first of the three envelope rows that
     call it (`ignore`, `forwarded-refusal`, `reply-to-card`; a row disabled by a test leaves the reading to the next). The frame and kind rows never call it: they read the turn, so one of those three
     must have run before them."""
     if turn.intent is None:
         turn.project = bridge.project_of(turn.sender, turn.listed)
+        _unquote_command(bridge, turn)
         turn.intent = inbound.parse(turn.update)
         turn.kind = turn.intent["kind"]
         turn.replied = turn.update.get("reply_to")

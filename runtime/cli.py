@@ -74,9 +74,9 @@ Usage:
   python3 runtime/cli.py profile-accept --project <dir> --agent <agent> --sha256 <sha256 of the proposal>
   python3 runtime/cli.py profile-reject --project <dir> --agent <agent> --sha256 <sha256 of the proposal>
   python3 runtime/cli.py routines --project <dir> [--id <routine id>]
-  python3 runtime/cli.py routine-create --project <dir> --name <name> --flow <flow> [--param <name>=<value>]... (--every day --at HH:MM | --every week --weekday 1-7 --at HH:MM | --every minutes --minutes N) [--model <id>|auto] [--provider <name>]... [--window-seconds <n>] [--consent]
-  python3 runtime/cli.py routine-change --project <dir> --id <routine id> [the fields of routine-create, except --name]
-  python3 runtime/cli.py routine-approve --project <dir> --id <routine id> [--sha256 <hash>]
+  python3 runtime/cli.py routine-create --project <dir> --name <name> --flow <flow> [--param <name>=<value>]... (--every day --at HH:MM | --every week --weekday 1-7 --at HH:MM | --every minutes --minutes N) [--model <id>|auto] [--provider <name>]... [--window-seconds <n>] [--consent] [--language <tag>]
+  python3 runtime/cli.py routine-change --project <dir> --id <routine id> [the fields of routine-create, except --name; --param "" clears the fixed arguments]
+  python3 runtime/cli.py routine-approve --project <dir> --id <routine id> [--sha256 <hash>] [--language-shown <tag>]
   python3 runtime/cli.py routine-pause --project <dir> --id <routine id>
   python3 runtime/cli.py routine-resume --project <dir> --id <routine id>
   python3 runtime/cli.py routine-cancel --project <dir> --id <routine id>
@@ -386,11 +386,17 @@ routine-create  makes a routine as a draft; it fires nothing until you approve i
           gate file, auto (with --provider, the providers it may use: the cheapest reliable pair inside them, and a better candidate outside
           them stops the routine and asks) or none (the project's default). --consent (terminal only; the page sends the hash of the warning)
           is the routine's own consent for a fixed model that has no evidence: its tasks' reviews are released by their agent's mode, each
-          run recorded as autonomy by consent; a change of the model asks again. The agent's consent is never read for a routine.
-routine-change  changes the fields given; the approval is cleared and the routine is a draft again.
+          run recorded as autonomy by consent; a change of the model asks again. The agent's consent is never read for a routine. --language is the
+          language tag of its deliverables (en, pt-BR); without it the routine follows the project's `language` setting.
+routine-change  changes the fields given; the approval is cleared and the routine is a draft again. --language "" removes the routine's
+          own language. Without --param the routine keeps its fixed arguments; given, --param replaces them all, and --param "" alone clears
+          them. A new --flow keeps them too: if it has no parameter for one, the change is refused until you give --param "" or new ones.
+          --provider works the same way on auto, which needs at least one, so --provider "" is refused there; a fixed model has no
+          providers, so changing to one clears them and a --provider given with one is ignored.
 routine-approve  without --sha256 prints the preview and the hash; with it, approves exactly that content: the schedule, the flow's template and
           fixed arguments (not the dates), the X.Y of each skill (a Z change stops nothing), the eval image, the model and consent, the
-          providers, and the sha256 of the project's instructions when the file is there. At each fire the hash is computed again; if it differs the routine stops and a question says what changed.
+          providers, the routine's own language when it has one, and the sha256 of the project's instructions when the file is there. At each fire the hash is computed again; if it differs the routine stops and a question says what changed.
+          --language-shown is for a shell that does not print the content: one that differs from the routine's language is refused.
 routine-pause  pauses an active routine: nothing fires while it is paused, and the slots it passes are not made up.
 routine-resume  resumes a paused routine; its approval stands, and every fire still compares the hash.
 routine-cancel  cancels a routine for good (it is never deleted; its fires stay on record).
@@ -750,7 +756,7 @@ def build_parser() -> Parser:
             elif kind == "choice":
                 p.add_argument(flag, dest=dest_of(arg), choices=arg["choices"])
             elif kind in ("pairs", "list"):
-                p.add_argument(flag, dest=dest_of(arg), action="append", default=[])
+                p.add_argument(flag, dest=dest_of(arg), action="append")  # None when not typed: run_row reads it
             else:
                 p.add_argument(flag, dest=dest_of(arg))
     return p
@@ -780,6 +786,18 @@ def pairs_of(items: list, flag: str) -> dict:
     return pairs
 
 
+def list_of(items: list | None, arg: dict, flag: str) -> list | None:
+    """The values of a repeated flag. Not typed: an empty list, or None for an argument marked `keeps`. For a marked argument, one
+    empty value is the empty list, which clears."""
+    if not arg.get("keeps"):
+        return items or []
+    if items is not None and "" in items:
+        if len(items) > 1:
+            raise Usage(f'--{flag} "" clears the list, so it goes alone')
+        return []
+    return items
+
+
 def file_text_of(path: str, flag: str) -> str:
     """The whole text of the file a `file` argument names, line ends as they are."""
     try:
@@ -801,6 +819,11 @@ def run_row(argv) -> tuple:
             kwargs[arg["name"]] = text_of(a)
             continue
         value = getattr(a, dest_of(arg))
+        if arg["kind"] in ("list", "pairs"):
+            value = list_of(value, arg, flag)
+            if value is None:  # not typed, and the operation keeps what is there
+                kwargs[arg["name"]] = None
+                continue
         if value is None and arg.get("required"):
             raise Usage(f"{a.command} needs --{flag}")
         if arg["kind"] == "pairs":
