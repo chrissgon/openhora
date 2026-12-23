@@ -104,11 +104,12 @@ _CORE_EN = (
         "RELEASED": "Released #{id}.",
         "NOT_APPROVABLE": "Pending decision {number} is a {kind}: approve takes a plan or an acceptance.",
         # --- /help and the usage lines (messaging_inbound.py) ---
-        "HELP": ("Commands:\n\nDecisions and questions\n/pending \u2014 what waits for you\n/approve <id> \u2014 approve what the last card of <id> showed\n/reject <id> [note] \u2014 reject it, or dismiss "
-                 "a question\n/release <id> \u2014 release a delivery\n/answer <id> <text> \u2014 answer a question\n/ask <question> \u2014 answer a question from the project's sources\n\nFiles\n/add <n> "
-                 "\u2014 add a file you sent as a source\n/discard <n> \u2014 delete a file you sent\n\nReminders\n/remind <time> <text> \u2014 a reminder sent back to you once (15:00, 2026-10-20 09:30 or "
-                 "in 2h)\n/reminders \u2014 the reminders that wait\n/forget <n> \u2014 cancel a reminder\n\nProject\n/project [name] \u2014 choose the project your lines go to\n/conversation on or off \u2014 turn reading of messages in words on or off\n/help \u2014 this list\n\nEvery "
-                 "command above can also be asked for in your own words. Which of these are active depends on your permissions."),
+        "HELP": ("Commands:\nUse the number of your item in place of 12 or 3.\n\nDecisions and questions\n/pending \u2014 what waits for you\n/approve 12 \u2014 approve what the last card of 12 "
+                 "showed\n/reject 12 [note] \u2014 reject it, or dismiss a question\n/release 12 \u2014 release a delivery\n/answer 12 your text \u2014 answer a question\n/ask your question \u2014 answer a "
+                 "question from the project's sources\n\nFiles\n/add 3 \u2014 add a file you sent as a source\n/discard 3 \u2014 delete a file you sent\n\nReminders\n/remind 15:00 your text \u2014 a "
+                 "reminder sent back to you once (15:00, 2026-10-20 09:30 or in 2h)\n/reminders \u2014 the reminders that wait\n/forget 3 \u2014 cancel a reminder\n\nProject\n/project name \u2014 choose "
+                 "the project your lines go to\n/conversation on or off \u2014 turn reading of messages in words on or off\n/help \u2014 this list\n\nEvery command above can also be asked for in your "
+                 "own words. Which of these are active depends on your permissions."),
         "USAGE_APPROVE": "Write it like this: /approve <number>",
         "USAGE_REJECT": "Write it like this: /reject <number> [reason]",
         "USAGE_RELEASE": "Write it like this: /release <number>",
@@ -922,7 +923,7 @@ _CORE_EN = (
         "NOT_RELEASABLE": "Pending decision {number} is a {kind}: it is answered, not released.",
         "NOT_REJECTABLE": "Pending decision {number} is a {kind}: reject takes a plan, an acceptance, an effect or a question.",
         "QUESTION_HAS_COMPANY": "Question {number} was not dismissed: its request still has other decisions open.",
-        "PHONE_USE_CARD": "Use the card's button, or send \"/approve\" and the card's number, with nothing else in the message.",
+        "PHONE_USE_CARD": "Use the card's button, or send only the command and the card's number, for example: /approve 12",
         "PHONE_FAILED": "I could not finish that. Try again; if it keeps failing, see what happened {where}",
         "PHONE_ROUTER_FAILED": "I could not look at your request right now. Try again in a few minutes.",
         "PHONE_NOT_PLANNED": "Not planned {n}: {item}.",

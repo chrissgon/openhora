@@ -253,6 +253,10 @@ def valid_update(raw):
             return None
         if found:
             out["attachments"] = found      # the key is there only when the update carries a file
+    if raw.get("missed") is True:      # a message nobody saw, told of and never served (messaging_stop): the mark comes with no word of it
+        if any(raw.get(key) is not None for key in ("text", "action", "attachments")):
+            return None
+        out["missed"] = True
     return out
 
 
