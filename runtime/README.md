@@ -684,7 +684,7 @@ uv run --with keyring==25.7.0 python3 runtime/service.py --project <dir> [--no-d
 At its start it logs, on standard error, what it found (the secret store, the credential, docker, the eval image, dispatch) and, when the secret store cannot be read, the command above. The commands that the service and the operations name in their sentences (the `accept-config` that a refused route asks for, the `next` of `set-mode`) are absolute and carry the same `uv run` prefix when the service was started that way, so they can be copied and typed from any folder. From the page the mode of an agent can only be narrowed (stop, supervise): code accepts that change at once, because it widens nothing. A wider mode is yours, in the terminal: the Agent tab shows `set-mode --project <dir> --agent <name> --mode <mode> --accept`, one command that sets the mode and accepts the hash it makes (`by: "person"`), provided the file was the accepted one before, so the only difference you accept is that mode; with any other unaccepted change in the file it refuses and writes nothing, and you read the file and type `accept-config`. A page never passes `--accept`.
 
 Every run records a use of its skill with the existing recorder (`scripts/evidence.py record --start`, with the
-model and adapter of the gate file), in the project's `.workbench-local/evidence/`; a use that cannot be recorded
+model and adapter of the gate file and with whether a language was chosen, never which), in the project's `.workbench-local/evidence/`; a use that cannot be recorded
 never stops a run. The verdict on what a run delivered is yours, once per run:
 `python3 runtime/cli.py verdict --project <dir> --run <run id> --word worked|corrected|failed`.
 
