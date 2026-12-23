@@ -21,7 +21,7 @@ import tracemalloc
 
 import pytest
 
-from test_messenger_email import GOOD, ID, OWN, OWNER, PASSWORD, Pipe, private, provider, raw, settings_for, settle, too_large_events, updates, world  # noqa: F401
+from test_messenger_email import GOOD, ID, OWN, OWNER, PASSWORD, Pipe, email_kit, private, provider, raw, settings_for, settle, too_large_events, updates, world  # noqa: F401
 
 CAP = 26214400
 MIB = 1 << 20
@@ -202,12 +202,12 @@ def test_a_large_message_that_fails_a_check_costs_a_header_at_most_and_is_told_o
         assert planted not in err and planted not in too_large_events(pipe)[0]["reason"], planted
 
 
-def test_a_forward_by_subject_is_told_from_the_header_alone(world):
+def test_a_forward_by_subject_is_told_from_the_header_and_the_structure_with_its_files(world):
     pipe = ready(world)
     [uid] = deliver(pipe, world, large(subject="Fwd: plan"))
     assert mine(pipe) == [{"sender": OWNER, "chat": OWNER, "private": True, "text": None, "action": None, "action_ref": None, "reply_to": None,
-                           "forwarded": True}]
-    assert asked(world, uid) == ["RFC822.SIZE", HEADER_ASK] and too_large_events(pipe) == [] and pipe.end() == 0
+                           "forwarded": True, "attachments": [{"ref": f"1000:{uid}:1", "name": "Q3 plan.pdf", "size": None, "type": "application/pdf"}]}]
+    assert asked(world, uid) == ["RFC822.SIZE", HEADER_ASK, "BODYSTRUCTURE"] and too_large_events(pipe) == [] and pipe.end() == 0
 
 
 def reply(body, tag_line=b"TAG OK done"):
@@ -415,13 +415,82 @@ def test_signed_inline_and_several_files_with_their_names_as_the_library_reads_t
     assert pipe.end() == 0
 
 
-def test_an_attached_message_is_not_descended_and_makes_it_a_forward(world):
+def attached(body):
+    return b"Content-Type: message/rfc822\r\nContent-Disposition: attachment\r\n\r\n" + message(body)
+
+
+INNER = pdf(MIB + 777)
+
+
+@pytest.mark.parametrize("subject", ["Plan for Q3", "Fwd: plan"])
+@pytest.mark.parametrize("body,section", [(multi(text("old"), part(INNER, "Inner.pdf"), boundary="B2"), "2.2"), (part(INNER, "Inner.pdf"), "2.1")],
+                         ids=["multipart", "one-part"])
+def test_a_file_of_an_attached_message_is_listed_after_the_outer_one_and_fetched_byte_for_byte(world, subject, body, section):
     pipe = ready(world)
-    inner = message(multi(text("old"), part(b"x", "Inner.pdf"), boundary="B2"))
-    attached = b"Content-Type: message/rfc822\r\nContent-Disposition: attachment\r\n\r\n" + inner
-    [uid] = deliver(pipe, world, large(attached, part()))
+    [uid] = deliver(pipe, world, large(attached(body), part(b"x", "Beside.pdf"), subject=subject))
     [update] = mine(pipe)
-    assert update["forwarded"] is True and [f["name"] for f in update["attachments"]] == ["Q3 plan.pdf"] and pipe.end() == 0
+    forward = subject.startswith("Fwd")
+    assert update["forwarded"] is True and update["text"] == (None if forward else "Here is the plan.")
+    assert [(f["ref"], f["name"]) for f in update["attachments"]] == [(f"1000:{uid}:1", "Beside.pdf"), (f"1000:{uid}:2", "Inner.pdf")]
+    listening = asked(world, uid)
+    assert listening[:3] == ["RFC822.SIZE", HEADER_ASK, "BODYSTRUCTURE"]
+    assert listening[3:] == [] if forward else len(listening) == 4 and listening[3].startswith("BODY.PEEK[1]<0.")
+    out = out_folder(world)
+    answer = request(pipe, 5, f"1000:{uid}:2", out)
+    assert answer["ok"] is True and (out / "content").read_bytes() == INNER, answer
+    fetched = asked(world, uid)[len(listening):]
+    assert fetched[:3] == ["RFC822.SIZE", HEADER_ASK, "BODYSTRUCTURE"]
+    rest = len(email_kit.parts_of(world["imap"].messages[uid])[1][section]) - MIB + 1      # what the structure says is left, and a byte to find the end
+    assert fetched[3:] == [f"BODY.PEEK[{section}]<0.{MIB}>", f"BODY.PEEK[{section}]<{MIB}.{rest}>"]
+    assert pipe.end() == 0
+
+
+@pytest.mark.parametrize("subject", ["Plan for Q3", "Fwd: plan"])
+def test_the_same_forward_has_the_same_files_numbers_and_bytes_on_the_small_and_the_large_path(world, subject):
+    deeper = b"Content-Type: message/rfc822\r\n\r\n" + message(multi(text("older"), part(b"third", "Third.pdf"), boundary="B3"))
+    data = message(multi(text(), part(b"one", "One.pdf"),
+                         attached(multi(text("old"), part(b"in one", "In one.pdf"), deeper, part(b"in two", "=?utf-8?q?In_t=C3=A9_two.pdf?="), boundary="B2")),
+                         part(b"two", "Two.pdf"), attached(part(b"alone", "Alone.pdf"))), subject=subject)
+    want = [("One.pdf", b"one"), ("Two.pdf", b"two"), ("In one.pdf", b"in one"), ("In t\u00e9 two.pdf", b"in two"), ("Alone.pdf", b"alone")]
+    pipe, uid = ready(world), 7
+    for path, stated in (("small", len(data)), ("large", 2 * MIB)):          # the size the server states chooses the path
+        world["imap"].sizes[uid] = stated
+        assert deliver_at(pipe, world, uid, data) == uid
+        update = mine(pipe)[-1]
+        assert update["forwarded"] is True and update["text"] == (None if subject.startswith("Fwd") else "Here is the plan."), path
+        assert [(f["ref"], f["name"]) for f in update["attachments"]] == [(f"1000:{uid}:{n}", name) for n, (name, _) in enumerate(want, 1)], path
+        for n, (_, content) in enumerate(want, 1):
+            out = out_folder(world, f"{path}-{n}")
+            answer = request(pipe, uid * 10 + n, f"1000:{uid}:{n}", out)
+            assert answer["ok"] is True and (out / "content").read_bytes() == content, (path, n, answer)
+        assert ("BODY.PEEK[]" in asked(world, uid)) is (path == "small")
+        uid += 2
+    assert pipe.end() == 0
+
+
+def deliver_at(pipe, world, uid, data):
+    seen = sum(1 for u in updates(pipe) if u["text"] == "the next one")
+    world["imap"].add(data, uid)
+    world["imap"].add(SENTINEL, uid + 1)
+    pipe.wait(lambda x: sum(1 for u in updates(pipe) if u["text"] == "the next one") > seen)
+    return uid
+
+
+@pytest.mark.parametrize("how", ["odd", "bad", "over the limit"])
+def test_a_forward_by_subject_whose_structure_cannot_be_used_is_still_told_as_a_forward_and_the_next_one_is_read(world, how):
+    pipe, imap, uid = ready(world), world["imap"], 7
+    if how == "odd":
+        imap.structures[uid] = b"(" * 120 + b")" * 120
+    elif how == "bad":
+        imap.bad_structure.add(uid)
+    else:
+        imap.structures[uid] = b'("text" "plain" ("a" "' + b"x" * (300 * 1024) + b'") NIL NIL "7bit" 5 1)'
+    deliver_at(pipe, world, uid, large(subject="Fwd: plan"))
+    [update] = mine(pipe)
+    assert update["forwarded"] is True and update["text"] is None and "attachments" not in update
+    assert too_large_events(pipe) == [] and asked(world, uid) == ["RFC822.SIZE", HEADER_ASK, "BODYSTRUCTURE"]
+    deliver_at(pipe, world, uid + 2, large(subject="Fwd: plan"))
+    assert [f["name"] for f in mine(pipe)[-1]["attachments"]] == ["Q3 plan.pdf"] and pipe.end() == 0
 
 
 # --- the fetch ----------------------------------------------------------------------------------------------------------------------------
@@ -518,7 +587,7 @@ def test_a_message_that_is_gone_or_no_longer_passes_gives_no_file(world, capfd):
     uid, ref = told_file(pipe, world, large())
     out = out_folder(world)
     good = world["imap"].messages[uid]
-    for rid, data in enumerate((large(auth=None), large(subject="Fwd: plan"), large(words="x" * MIB, sender="intruder@elsewhere.example")), 5):
+    for rid, data in enumerate((large(auth=None), large(extra=["Precedence: bulk"]), large(words="x" * MIB, sender="intruder@elsewhere.example")), 5):
         world["imap"].messages[uid] = data
         answer = request(pipe, rid, ref, out)
         assert answer["ok"] is False and answer["kind"] == "failed" and "no longer passes the channel's checks" in answer["reason"]

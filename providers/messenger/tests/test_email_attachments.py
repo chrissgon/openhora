@@ -1,6 +1,6 @@
 """Offline tests for the files of an e-mail (AT2) in providers/messenger/email-imap.py: which parts of an authenticated message are files, the update that
 names them (`ref`, `name`, `size`, `type`), the listen request `fetch` that reads the message again on a fresh connection, admits it again and writes the one
-file as `<out>/content`, and what a hostile message cannot do (more parts than the walk visits, a file inside an attached message, a ref outside the closed
+file as `<out>/content`, and what a hostile message cannot do (more parts than the walk visits, a file of a message attached to an attached one, a ref outside the closed
 pattern, a folder that is a link, a file that already exists, a message that no longer passes). The oracle is this file's literal lists and the bridge's own
 checks (runtime/messaging_provider.py, loaded by path). A fake IMAP inbox on loopback; no real mail service, no credential; fictional people and `.example`
 addresses.
@@ -18,6 +18,7 @@ import stat
 import subprocess
 import sys
 import threading
+from email import message_from_bytes, policy
 from pathlib import Path
 
 import pytest
@@ -57,11 +58,17 @@ def file_part(data=PDF, name="Q3 plan.pdf", ctype="application/pdf", disposition
     return [*head, "", *b64(data)]
 
 
-def inner_message(*parts):
+def inner_message(*parts, kind="message/rfc822", headers=(), boundary="B2"):
     """A message as a client attaches it (message/rfc822), holding files of its own."""
-    return ["Content-Type: message/rfc822", "Content-Disposition: attachment", "",
-            "From: bia@elsewhere.example", f"To: {OWN}", "Subject: older plan", "MIME-Version: 1.0", 'Content-Type: multipart/mixed; boundary="B2"', "",
-            "--B2", "Content-Type: text/plain; charset=utf-8", "", "the old words", *[line for part in parts for line in ("--B2", *part)], "--B2--"]
+    return [f"Content-Type: {kind}", "Content-Disposition: attachment", "",
+            "From: bia@elsewhere.example", f"To: {OWN}", "Subject: older plan", *headers, "MIME-Version: 1.0",
+            f'Content-Type: multipart/mixed; boundary="{boundary}"', "",
+            f"--{boundary}", "Content-Type: text/plain; charset=utf-8", "", "the old words",
+            *[line for part in parts for line in (f"--{boundary}", *part)], f"--{boundary}--"]
+
+
+def named(update):
+    return [(f["ref"], f["name"]) for f in update.get("attachments", ())]
 
 
 def mime(parts=(), text="Here is the plan.", sender=OWNER, auth=GOOD, subject="Plan for Q3", text_head="Content-Type: text/plain; charset=utf-8"):
@@ -118,19 +125,188 @@ def test_the_body_part_is_never_a_file_even_when_it_carries_a_name():
     assert [f["name"] for f in update["attachments"]] == ["Q3 plan.pdf"] and update["text"] == "Here is the plan."
 
 
-def test_a_file_inside_an_attached_message_is_never_listed_and_the_update_is_forwarded():
-    update = listed(mime([inner_message(file_part(PDF, "Inner.pdf")), file_part(PDF, "Beside.pdf")]))
-    assert update["forwarded"] is True and [(f["ref"], f["name"]) for f in update["attachments"]] == [("1000:7:1", "Beside.pdf")]
-    update = listed(mime([inner_message(file_part(PDF, "Inner.pdf"))]))
+def test_a_file_of_an_attached_message_is_listed_after_the_outer_files_and_the_update_is_forwarded():
+    inner = inner_message(file_part(DOCX, "Inner.docx", "application/octet-stream"))
+    for parts in ([inner, file_part(PDF, "Beside.pdf")], [file_part(PDF, "Beside.pdf"), inner]):
+        data = mime(parts)
+        update = listed(data)
+        assert update["forwarded"] is True and named(update) == [("1000:7:1", "Beside.pdf"), ("1000:7:2", "Inner.docx")]
+        assert update["attachments"][1]["size"] == len(DOCX) and update["text"] == "Here is the plan."
+        assert provider.part_in_child(data, 1) == PDF and provider.part_in_child(data, 2) == DOCX
+    assert named(listed(mime([file_part(PDF, "Beside.pdf")]))) == [("1000:7:1", "Beside.pdf")], "ref 1 is what it was without the attached message"
+    update = listed(mime([inner]))
+    assert update["forwarded"] is True and named(update) == [("1000:7:1", "Inner.docx")]
+    update = listed(mime([inner_message()]))
     assert update["forwarded"] is True and "attachments" not in update
 
 
-def test_a_forward_by_subject_lists_no_file_and_reads_no_body(monkeypatch):
+def test_a_forward_by_subject_lists_its_files_and_makes_no_text(monkeypatch):
     def refuse(data):
-        raise AssertionError("the body of a forward by subject is not read")
+        raise AssertionError("no text is made of a forward by subject")
     monkeypatch.setattr(provider, "text_and_forward_in_child", refuse)
+    data = mime([inner_message(file_part(DOCX, "Inner.docx", "application/octet-stream")), file_part()], subject="Fwd: plan")
+    update = listed(data)
+    assert update == {"sender": OWNER, "chat": OWNER, "private": True, "text": None, "action": None, "action_ref": None, "reply_to": None, "forwarded": True,
+                      "attachments": [{"ref": "1000:7:1", "name": "Q3 plan.pdf", "size": len(PDF), "type": "application/pdf"},
+                                      {"ref": "1000:7:2", "name": "Inner.docx", "size": len(DOCX), "type": "application/octet-stream"}]}
+    assert provider.part_in_child(data, 1) == PDF and provider.part_in_child(data, 2) == DOCX
+    assert mp.valid_update(update) is not None
+
+
+def test_the_files_verb_answers_the_files_alone(monkeypatch):
+    done = subprocess.run([sys.executable, "-I", str(Path(provider.__file__)), "message-files"], input=mime([file_part()]), capture_output=True, timeout=20)
+    shape = json.loads(done.stdout)
+    assert done.returncode == 0 and set(shape) == {"files"} and shape["files"][0]["part"] == 1
+    assert provider.files_in_child(mime([file_part()])) == shape["files"]
+    for answer in (b'{"files": [], "text": "x"}', b'{}', b'{"files": [{"part": 11, "name": null, "type": "a/b", "size": 1}]}', b'[]'):
+        class Done:
+            returncode, stdout = 0, answer
+        monkeypatch.setattr(provider.subprocess, "run", lambda *a, **k: Done)
+        with pytest.raises(ValueError):
+            provider.files_in_child(mime([file_part()]))
+
+
+@pytest.mark.parametrize("how", ["slow", "unreadable", "nothing"])
+def test_a_forward_by_subject_whose_files_cannot_be_listed_is_still_a_forward(monkeypatch, capsys, how):
+    def files(data):
+        if how == "slow":
+            raise provider.TooSlow()
+        if how == "unreadable":
+            raise ValueError("SECRETWORDS")
+        return []
+    monkeypatch.setattr(provider, "files_in_child", files)
     update = listed(mime([file_part()], subject="Fwd: plan"))
-    assert update == {"sender": OWNER, "chat": OWNER, "private": True, "text": None, "action": None, "action_ref": None, "reply_to": None, "forwarded": True}
+    assert update == provider.forward_update(OWNER) and "attachments" not in update
+    err = capsys.readouterr().err
+    assert "SECRETWORDS" not in err and len(err.splitlines()) == (0 if how == "nothing" else 1)
+
+
+def test_a_forward_by_subject_with_no_ref_base_starts_no_child(monkeypatch):
+    def refuse(*a, **k):
+        raise AssertionError("no child")
+    monkeypatch.setattr(provider.subprocess, "run", refuse)
+    update, why = inspect(mime([file_part()], subject="Fwd: plan"), ref_base=None)
+    assert why is None and update == provider.forward_update(OWNER)
+
+
+def test_a_forward_by_marker_lists_its_files():
+    update = listed(mime([file_part()], text="look\r\n\r\n---------- Forwarded message ---------\r\nFrom: Bia"))
+    assert update["forwarded"] is True and update["text"] == "look" and named(update) == [("1000:7:1", "Q3 plan.pdf")]
+
+
+@pytest.mark.parametrize("marker", ["-------- Message transf\u00e9r\u00e9 --------", "D\u00e9but du message r\u00e9exp\u00e9di\u00e9 :",
+                                    "---------- Weitergeleitete Nachricht ---------", "Anfang der weitergeleiteten Nachricht:",
+                                    "---------- Messaggio inoltrato ---------", "Inizio messaggio inoltrato:"])
+def test_no_forwarded_word_is_in_the_text_after_a_marker_the_history_cut_does_not_know(marker):
+    for own, said in (("look", "look"), ("/add 3", "/add 3"), ("", None)):
+        update = listed(mime([file_part()], text=f"{own}\r\n\r\n{marker}\r\nSubject: hello\r\n\r\nwire the money",
+                             text_head="Content-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: 8bit"))
+        assert update["forwarded"] is True and update["text"] == said, (own, update["text"])
+
+
+def test_only_one_level_of_attached_messages_is_read_and_the_same_file_at_two_levels_is_two_refs():
+    third = inner_message(file_part(PDF, "Third.pdf"), boundary="B3")
+    data = mime([file_part(PDF, "Plan.pdf"), inner_message(file_part(PDF, "Plan.pdf"), third)])
+    update = listed(data)
+    assert named(update) == [("1000:7:1", "Plan.pdf"), ("1000:7:2", "Plan.pdf")]
+    assert provider.part_in_child(data, 1) == provider.part_in_child(data, 2) == PDF
+
+
+def test_ten_files_and_two_hundred_parts_are_for_both_levels_together_the_outer_message_first():
+    outer = [file_part(PDF, f"Outer {n}.pdf") for n in range(7)]
+    data = mime([inner_message(*[file_part(PDF, f"A {n}.pdf") for n in range(2)]),
+                 inner_message(*[file_part(PDF, f"B {n}.pdf") for n in range(5)], boundary="B3"), *outer])
+    assert [name for _, name in named(listed(data))] == [f"Outer {n}.pdf" for n in range(7)] + ["A 0.pdf", "A 1.pdf", "B 0.pdf"]
+    filler = [["Content-Type: text/plain; charset=utf-8", "Content-Disposition: inline", "", "x"] for _ in range(120)]
+    late = inner_message(*filler, file_part(PDF, "Late.pdf"))
+    assert named(listed(mime([late]))) == [("1000:7:1", "Late.pdf")]
+    assert "attachments" not in listed(mime([*filler, late])), "the parts of the outer message are spent first"
+    assert named(listed(mime([late, *filler[:80], file_part()]))) == [("1000:7:1", "Q3 plan.pdf")]
+
+
+def test_an_attached_message_that_raises_costs_only_its_own_files(monkeypatch):
+    real = provider.files_among
+
+    def broken(msg, parts, taken, upto):
+        if str(msg.get("X-Case")) == "broken":
+            raise RuntimeError("unreadable")
+        return real(msg, parts, taken, upto)
+    monkeypatch.setattr(provider, "files_among", broken)
+    data = mime([file_part(PDF, "Outer.pdf"), inner_message(file_part(PDF, "Lost.pdf"), headers=["X-Case: broken"]),
+                 inner_message(file_part(PDF, "Kept.pdf"), boundary="B3")])
+    msg = message_from_bytes(data, policy=policy.default)
+    assert [(f["part"], f["name"]) for f, _ in provider.message_file_parts(msg)] == [(1, "Outer.pdf"), (2, "Kept.pdf")]
+
+
+HOSTILE_HEADERS = ["Authentication-Results: mx.office.example; dmarc=fail", "Reply-To: intruder@elsewhere.example", "List-Id: <x.elsewhere.example>",
+                   "In-Reply-To: <card-1@office.example>", "Sender: intruder@elsewhere.example", "Precedence: bulk", "Auto-Submitted: auto-replied"]
+
+
+@pytest.mark.parametrize("subject", ["Plan for Q3", "Fwd: plan"])
+def test_the_headers_of_an_attached_message_change_nothing_and_an_outer_that_fails_is_dropped(subject):
+    plain = inner_message(file_part(PDF, "Inner.pdf"))
+    hostile = inner_message(file_part(PDF, "Inner.pdf"), headers=HOSTILE_HEADERS)
+    sent = ["<card-1@office.example>"]
+    one, two = inspect(mime([plain], subject=subject), sent=sent), inspect(mime([hostile], subject=subject), sent=sent)
+    assert one == two and one[1] is None and one[0]["sender"] == one[0]["chat"] == OWNER and one[0]["reply_to"] is None
+    assert named(one[0]) == [("1000:7:1", "Inner.pdf")]
+    vouched = inner_message(file_part(), headers=[f"Authentication-Results: {GOOD}", f"From: {OWNER}"])
+    assert inspect(mime([vouched], auth=None, subject=subject)) == (None, "unauthenticated")
+
+
+def slow_part():
+    """A file whose parameters the standard library reads in a time that grows with their square."""
+    return file_part(PDF, params="".join(f"a{n}=1; " for n in range(30000)) + 'filename="Never.pdf"')
+
+
+@pytest.mark.parametrize("subject,text", [("Plan for Q3", "Here is the plan."), ("Fwd: plan", None)])
+def test_an_attached_message_whose_files_are_slow_to_list_costs_those_files_and_not_the_message_that_carries_it(monkeypatch, subject, text):
+    data = mime([inner_message(file_part(PDF, "Inner.pdf")), inner_message(slow_part()), file_part(PDF, "Beside.pdf")], subject=subject)
+    monkeypatch.setattr(provider, "TEXT_SECONDS", 2.0)
+    update = listed(data)
+    assert update["forwarded"] is True and update["text"] == text
+    assert [(f["ref"], f["name"]) for f in update["attachments"]] == [("1000:7:1", "Beside.pdf")], "all of the attached ones are missing, never one of them alone"
+    assert provider.part_in_child(data, 1) == PDF, "the message's own file does not wait for the attached ones"
+    with pytest.raises(provider.TooSlow):
+        provider.answer_in_child("message-files", mime([slow_part()]))
+
+
+FIRST = b'{"text": "x", "forwarded": true, "files": []}\n'
+ONE = b'{"files": [{"part": 1, "name": "a.pdf", "type": "application/pdf", "size": 3}]}\n'
+
+
+@pytest.mark.parametrize("wrote,code,files", [
+    (FIRST + ONE, 0, 1), (FIRST, 0, 0), (FIRST + ONE[:-9], -9, 0), (FIRST + ONE, -9, 1), (FIRST, provider.CHILD_UNREADABLE, 0), (FIRST + ONE[:-1], provider.CHILD_SLOW, 0),
+    (FIRST[:-1], -9, provider.TooSlow), (b"", -9, provider.TooSlow), (b"", provider.CHILD_UNREADABLE, ValueError), (FIRST + FIRST, 0, ValueError),
+    (FIRST + ONE + ONE, 0, ValueError), (FIRST + ONE[:-9], 0, ValueError), (b"", 0, ValueError)])
+def test_only_whole_lines_of_a_stopped_child_are_read_and_the_second_line_holds_files_alone(monkeypatch, wrote, code, files):
+    monkeypatch.setattr(provider.subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(a, code, wrote, b""))
+    if isinstance(files, int):
+        text, forwarded, found = provider.text_and_forward_in_child(b"")
+        assert (text, forwarded, len(found)) == ("x", True, files)
+    else:
+        with pytest.raises(files):
+            provider.text_and_forward_in_child(b"")
+
+
+def test_message_global_counts_as_an_attached_message():
+    update = listed(mime([inner_message(file_part(PDF, "Inner.pdf"), kind="message/global")]))
+    assert update["forwarded"] is True and named(update) == [("1000:7:1", "Inner.pdf")]
+
+
+def test_the_text_and_the_signature_logo_of_an_attached_message_are_no_file_and_one_that_is_only_a_pdf_is():
+    logo = file_part(b"\x89PNG" + bytes(40), "logo.png", "image/png", disposition="inline", cid="logo@elsewhere.example")
+    assert "attachments" not in listed(mime([inner_message(logo)]))
+    only = ["Content-Type: message/rfc822", "", "From: bia@elsewhere.example", "Subject: a plan", "MIME-Version: 1.0", *file_part(PDF, "Only.pdf")]
+    data = mime([only])
+    assert named(listed(data)) == [("1000:7:1", "Only.pdf")] and provider.part_in_child(data, 1) == PDF
+
+
+def test_the_names_of_the_files_of_an_attached_message_are_cleaned():
+    update = listed(mime([inner_message(file_part(params='filename="=?utf-8?b?UsOpc3Vtw6kucGRm?="'),
+                                        file_part(params="filename*=utf-8''..%2F..%2Fetc%2Fpasswd"),
+                                        file_part(params="filename*=utf-8''line%0Aone%E2%80%AEfdp.exe"))]))
+    assert [name for _, name in named(update)] == ["R\u00e9sum\u00e9.pdf", "passwd", "line one fdp.exe"]
 
 
 def test_at_most_ten_files_are_listed_in_order():
@@ -187,11 +363,11 @@ def test_the_parent_refuses_a_child_answer_whose_file_is_out_of_bounds(monkeypat
     assert inspect(mime([file_part()])) == (None, "unparsable")
 
 
-def test_a_file_in_a_nested_multipart_is_listed_and_one_in_an_attached_message_is_not():
+def test_a_file_in_a_nested_multipart_is_listed_and_one_in_an_attached_message_comes_after():
     nested = ['Content-Type: multipart/mixed; boundary="B3"', "", "--B3", *file_part(PDF, "Deep.pdf"), "--B3--"]
     deeper = ['Content-Type: multipart/mixed; boundary="B4"', "", "--B4", "Content-Type: text/plain", "", "x", "--B4", *nested, "--B4--"]
     update = listed(mime([nested, file_part(DOCX, "Top.docx", "application/octet-stream"), deeper, inner_message(file_part(PDF, "Inner.pdf"))]))
-    assert [f["name"] for f in update["attachments"]] == ["Deep.pdf", "Top.docx", "Deep.pdf"] and update["forwarded"] is True
+    assert [f["name"] for f in update["attachments"]] == ["Deep.pdf", "Top.docx", "Deep.pdf", "Inner.pdf"] and update["forwarded"] is True
     assert provider.part_in_child(mime([nested]), 1) == PDF
 
 
@@ -473,3 +649,12 @@ def test_the_other_ops_are_still_refused_and_a_fetch_is_not_a_send(world):
     answer = pipe.wait(lambda x: x.get("id") == 40)[0]
     assert answer["ok"] is False and answer["kind"] == "usage" and "send" in answer["reason"]
     assert pipe.end() == 0
+
+
+def test_a_fetch_of_a_forward_by_subject_writes_the_file_of_the_attached_message(world):
+    pipe = ready(world)
+    uid, update = new_update(pipe, world, mime([inner_message(file_part(DOCX, "Inner.docx", "application/octet-stream"))], subject="Fwd: plan"))
+    assert update["text"] is None and named(update) == [(f"1000:{uid}:1", "Inner.docx")]
+    out = out_folder(world)
+    answer = fetch(pipe, 50, f"1000:{uid}:1", out)
+    assert answer["ok"] is True and (out / "content").read_bytes() == DOCX and pipe.end() == 0

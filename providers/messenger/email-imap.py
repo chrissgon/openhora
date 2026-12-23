@@ -28,7 +28,7 @@ budgeted child, and its bytes leave the provider only through the fetch request)
 a `-- ` signature line, or an attribution or forward marker of a closed list (English, Portuguese, Spanish), so only the sender's own words
 reach the bridge. When the first line is a command (`/approve 12`), that line alone is the text, so a signature a phone adds cannot turn it
 into a typed hash. At most 8,000 characters. `reply_to` is the In-Reply-To of the message, only when it is a Message-ID this provider sent to
-that chat. `action` and `action_ref` are null, `private` is true. A forward is never a request (FWD): a Subject that starts with a forward prefix (Fwd, Fw, Enc, Rv, Tr, Wg, I, Vs, after any reply prefixes), a forward marker line in the body (English, Portuguese, Spanish, French, German, Italian) or an attached message (message/rfc822) makes the update carry `forwarded: true`; for a subject the body is not read (`text` null). The bridge answers it with one sentence. Hidden text is removed when the `hidden` attribute or an inline style hides it: `display:none`, `visibility:hidden`, `mso-hide:all`,
+that chat. `action` and `action_ref` are null, `private` is true. A forward is never a request (FWD): a Subject that starts with a forward prefix (Fwd, Fw, Enc, Rv, Tr, Wg, I, Vs, after any reply prefixes), a forward marker line in the body (English, Portuguese, Spanish, French, German, Italian) or an attached message (message/rfc822, message/global) makes the update carry `forwarded: true`; for a subject no text is made (`text` null) and only the files are listed; in a body, what a marker line starts is not part of the text. The bridge answers it with one sentence. Hidden text is removed when the `hidden` attribute or an inline style hides it: `display:none`, `visibility:hidden`, `mso-hide:all`,
 `opacity:0`, a zero `width`, `height`, `max-width` or `max-height` together with `overflow:hidden` (all of what is in the element), or a
 `font-size` of zero (the text written in that element, unless an element inside it sets a size of its own: a size, the `font` shorthand,
 `calc(...)` or a `font` tag's `size`; template e-mails do). The open elements are kept as a browser keeps them where it matters: a stray end
@@ -45,13 +45,17 @@ whole, the header, or one part in partial pieces: `BODY.PEEK[<section>]<origin.l
 copy or delete, ever. TLS is code: IMAP 993 from the first byte, SMTP 465 or 587 with a required STARTTLS, the certificate verified, no
 password before TLS (providers/_email.py); plain only to a loopback host with the test variable set.
 
-Files (AT2, AT4). A part of an admitted message is a file when it is not multipart, not under an attached message (message/rfc822), not the part taken as
-the text, and has the disposition attachment, or a name and no Content-ID; at most 10 are listed, from at most 200 parts, each as {ref, name, size, type}, with
-the ref <uidvalidity>:<uid>:<file number>. The largest file is 25 MiB, counted decoded (max_attachment_bytes). A file is never read while listening. The listen
+Files (AT2, AT4, AT5). A part of an admitted message is a file when it is not multipart, not an attached message (message/rfc822, message/global), not the part
+taken as the text, and has the disposition attachment, or a name and no Content-ID. The files directly in an attached message are listed by the same rule,
+after those of the outer message, one level only: a message attached to an attached one is not entered, and of an attached message only its parts' MIME
+fields are read. At most 10 files are listed, from at most 200 parts, both levels together, each as {ref, name, size, type}, with the ref
+<uidvalidity>:<uid>:<file number>. An attached message that cannot be read gives no file, and
+when their files take too long to list none of them does; the message that carries them is then served without. (A message that the library cannot parse
+within the budget at all, whichever part of it is the cause, is dropped as `slow` or `unparsable`.) The largest file is 25 MiB, counted decoded (max_attachment_bytes). A file is never read while listening. The listen
 request `fetch` ({id, op, ref, out, max_bytes}) checks the ref against a closed pattern before any connection, reads the message again on a connection of
 its own, admits it again with every check above (a message that no longer passes gives no file), and writes the one file only as <out>/content (new, never
 through a link, mode 0600): from a message of at most 1 MiB, read by the budgeted child; from a larger one, streamed 1 MiB at a time and decoded as it comes,
-within 110 s of its start (checked at each read once the size is known), so that memory holds a few pieces and never the file. Any failure leaves no file. A forward by subject brings no file.
+within 110 s of its start (checked at each read once the size is known), so that memory holds a few pieces and never the file. Any failure leaves no file.
 
 Cards. One text/plain message, no HTML, no attachment (the capabilities say `documents` false: the whole text of a decision travels in the
 body, and a card that does not fit is cut; a decision whose approval needs its whole text then cannot be approved here). `Auto-Submitted: auto-generated`, a random Message-ID that is
@@ -133,7 +137,7 @@ SENT_KEEP = 1000                   # Message-IDs remembered for each chat
 POLL_DEFAULT, POLL_MIN = 30, 15
 SUBJECT_MAX = 78
 HTML_MAX = 200_000                 # characters of an HTML part that are tried at all
-CHILD_SLOW, CHILD_UNREADABLE, CHILD_NO_PART = 3, 4, 6  # exit codes of the child (6: the message has no file with that number); what the child writes is one JSON line, `forwarded` in it
+CHILD_SLOW, CHILD_UNREADABLE, CHILD_NO_PART = 3, 4, 6  # exit codes of the child (6: the message has no file with that number); what the child writes is JSON lines (answer_in_child)
 FILES_MAX = 10                     # files of a message that are listed (the bridge's ATTACHMENTS_MAX)
 PARTS_MAX = 200                    # MIME parts visited at most when the files are looked for
 FILE_NAME_MAX = 1024               # characters of a file name kept
@@ -171,6 +175,7 @@ FORWARD_MARKER = re.compile(
     r"weitergeleitete nachricht|anfang der weitergeleiteten nachricht|"                                           # German
     r"messaggio inoltrato|inizio messaggio inoltrato)"                                                           # Italian
     r"[ \t]*:?[-_=* \t]{0,40}$", re.I | re.M)
+ATTACHED = ("message/rfc822", "message/global")      # an attached message: it makes a forward, and its own files are listed (one level)
 TYPED_LINE = re.compile(r"^Send (/(?:approve|reject|release) \d+)$", re.M)
 ALLOWED_IMAP = ("CAPABILITY", "LOGIN", "EXAMINE", "UID", "NOOP", "LOGOUT")      # what this file may ever cause to be sent to a mailbox
 
@@ -508,27 +513,31 @@ def text_in_child(raw: bytes) -> str:
 
 
 def answer_in_child(verb: str, raw: bytes) -> dict:
-    """The JSON object the child verb writes for `raw`. Over its budget is TooSlow; a message it cannot read is a ValueError."""
+    """The JSON object the child verb writes for `raw`. Over its budget is TooSlow; a message it cannot read is a ValueError. A second line replaces `files`
+    with the list that has those of the attached messages too: a child that did not finish it leaves the first line, so attached messages whose
+    files take too long to list cost those files (all of them, so that no number shifts) and not the message that carries them."""
     try:
         done = subprocess.run([sys.executable, "-I", os.path.abspath(__file__), verb], input=raw, capture_output=True, timeout=TEXT_SECONDS)
-    except subprocess.TimeoutExpired:
-        raise TooSlow() from None
-    if done.returncode == CHILD_UNREADABLE:
-        raise ValueError("the message could not be read")        # inspect_message: unparsable
-    if done.returncode != 0:
+        wrote, code = done.stdout, done.returncode
+    except subprocess.TimeoutExpired as e:
+        wrote, code = e.output or b"", CHILD_SLOW
+    lines = wrote.split(b"\n") if code == EXIT_OK else wrote.split(b"\n")[:-1]       # of a child that was stopped, only what ends in a line end is whole
+    if code != EXIT_OK and not lines:
+        if code == CHILD_UNREADABLE:
+            raise ValueError("the message could not be read")        # inspect_message: unparsable
         raise TooSlow()
     try:
-        found = json.loads(done.stdout.decode("utf-8"))
+        answers = [json.loads(line.decode("utf-8")) for line in lines if line]
     except UnicodeDecodeError:
         raise ValueError("the child's answer is not the shape it writes") from None
-    if not isinstance(found, dict):
+    if not 1 <= len(answers) <= 2 or not all(isinstance(a, dict) for a in answers) or (len(answers) == 2 and set(answers[1]) != {"files"}):
         raise ValueError("the child's answer is not the shape it writes")
-    return found
+    return {**answers[0], **answers[-1]}
 
 
 def text_and_forward_in_child(raw: bytes):
     """(text, forwarded, files): the text of a message, whether its body holds a forward marker line or an attached message (message/rfc822), and the files
-    it carries (`message_files`), all found by the child, which writes one JSON line. The text is made by a short-lived child process with a time and CPU budget: the standard library takes time that grows
+    it carries (`file_lists`), all found by the child, which writes a JSON line, and a second one when messages are attached. The text is made by a short-lived child process with a time and CPU budget: the standard library takes time that grows
     with the square of the input on unclosed HTML tags (`<a <a <a ...`) and on a part whose Content-Type or Content-Disposition has tens of
     thousands of parameters, and the sender is a stranger who passed authentication for their own domain. The parent reads only the HEADERS
     of the message (headersonly); the structure of the body, each part's headers and the HTML are all parsed in the child. A child that
@@ -536,15 +545,30 @@ def text_and_forward_in_child(raw: bytes):
     found = answer_in_child("message-text", raw)
     try:
         text, forwarded, files = found["text"], found["forwarded"], found["files"]
-        if not isinstance(text, str) or not isinstance(forwarded, bool) or not isinstance(files, list) or len(files) > FILES_MAX \
-                or not all(isinstance(f, dict) and set(f) == {"part", "name", "type", "size"} and type(f["part"]) is int and 1 <= f["part"] <= FILES_MAX
-                           and type(f["size"]) is int and f["size"] >= 0
-                           and (f["name"] is None or (isinstance(f["name"], str) and len(f["name"]) <= FILE_NAME_MAX))
-                           and (f["type"] is None or (isinstance(f["type"], str) and len(f["type"]) <= FILE_TYPE_MAX)) for f in files):
+        if not isinstance(text, str) or not isinstance(forwarded, bool):
             raise ValueError("not the shape of the child's answer")
-    except (KeyError, TypeError):
+    except KeyError:
         raise ValueError("the child's answer is not the shape it writes") from None
-    return text, forwarded, files
+    return text, forwarded, checked_files(files)
+
+
+def checked_files(files) -> list:
+    """The `files` of a child's answer, when each is within the bounds of what the child writes; else a ValueError."""
+    if not isinstance(files, list) or len(files) > FILES_MAX \
+            or not all(isinstance(f, dict) and set(f) == {"part", "name", "type", "size"} and type(f["part"]) is int and 1 <= f["part"] <= FILES_MAX
+                       and type(f["size"]) is int and f["size"] >= 0
+                       and (f["name"] is None or (isinstance(f["name"], str) and len(f["name"]) <= FILE_NAME_MAX))
+                       and (f["type"] is None or (isinstance(f["type"], str) and len(f["type"]) <= FILE_TYPE_MAX)) for f in files):
+        raise ValueError("the child's answer is not the shape it writes")
+    return files
+
+
+def files_in_child(raw: bytes) -> list:
+    """The files of a message with no text made and no marker looked for (a forward by subject), by the same child and budget."""
+    found = answer_in_child("message-files", raw)
+    if set(found) != {"files"}:
+        raise ValueError("the child's answer is not the shape it writes")
+    return checked_files(found["files"])
 
 
 def part_text_in_child(raw: bytes):
@@ -558,7 +582,7 @@ def part_text_in_child(raw: bytes):
 
 
 def part_in_child(raw: bytes, n: int) -> bytes:
-    """The decoded bytes of file number `n` of a message (`message_files` numbers them), read by a child with the same budget as the one that makes the text.
+    """The decoded bytes of file number `n` of a message (`file_lists` numbers them), read by a child with the same budget as the one that makes the text.
     Any failure, a timeout, or a number that is no file of this message is a `failed` ProviderError."""
     try:
         done = subprocess.run([sys.executable, "-I", os.path.abspath(__file__), "message-part", str(n)], input=raw, capture_output=True,
@@ -604,9 +628,10 @@ def plain_block(msg) -> str:
 
 def message_text_and_forward(msg):
     """(text, forwarded): the text as `message_text` always made it, and whether the body is a forward: a line of the whole text (before the quoted history is cut) is a forward
-    marker of the closed list in FORWARD_MARKER, or a part of the message is an attached message (message/rfc822).
+    marker of the closed list in FORWARD_MARKER, or a part of the message is an attached message (ATTACHED).
 
-    The sender's own words: text/plain, else the HTML part's text; quoted history cut; controls removed; the first-line command alone;
+    The sender's own words: text/plain, else the HTML part's text; quoted history cut, and what a forward marker starts (the history cut does not know every
+    marker); controls removed; the first-line command alone;
     at most MAX_TEXT characters. Runs in the child of text_in_child (a part of a hostile message can take minutes)."""
     text = plain_block(msg)
     if not text.strip():
@@ -620,29 +645,32 @@ def message_text_and_forward(msg):
     # a forward marker counts only where the quoted history is cut, or above the cut: a marker deep in the history of a reply (after an attribution, in an older message) is not this message's
     after = text[text.find(kept) + len(kept):].lstrip("\n") if kept and kept in text else text.lstrip("\n") if not kept else ""
     cut_line = after.split("\n", 1)[0] if after else ""
-    forward = bool(FORWARD_MARKER.search(kept + "\n" + cut_line)) or any(part.get_content_type() == "message/rfc822" for part in msg.walk())
-    text = command_only(kept).strip()
+    forward = bool(FORWARD_MARKER.search(kept + "\n" + cut_line)) or any(part.get_content_type() in ATTACHED for part in msg.walk())
+    marked = FORWARD_MARKER.search(kept)
+    text = command_only(kept[:marked.start()] if marked else kept).strip()
     return (text[:MAX_TEXT].rstrip() + "\n" + CUT_LINE if len(text) > MAX_TEXT else text), forward
 
 
-def message_parts(msg):
-    """The non-multipart parts of a message in order, as (part) items: a recursion over `iter_parts()` that visits at most PARTS_MAX parts and never
-    descends into an attached message (message/rfc822) or into any container that is not a `multipart/*`. Not `msg.walk()`, which descends into an
-    attached message. Runs in the child."""
-    found, visited = [], [0]
+def message_parts(msg, visits: list):
+    """(parts, attached): the non-multipart parts of a message and the messages attached to it (ATTACHED), each in order: a recursion over `iter_parts()`
+    that never descends into an attached message or into any container that is not a `multipart/*`. Not `msg.walk()`, which descends into an attached
+    message. `visits` is [the parts visited so far], the caller's, at most PARTS_MAX for a message and its attached ones together. Runs in the child."""
+    found, attached = [], []
 
     def visit(part):
-        if visited[0] >= PARTS_MAX:
+        if visits[0] >= PARTS_MAX:
             return
-        visited[0] += 1
+        visits[0] += 1
         if part.get_content_maintype() == "multipart":
             for sub in part.iter_parts():
                 visit(sub)
+        elif part.get_content_type() in ATTACHED:
+            attached.append(part)
         elif not part.is_multipart():
             found.append(part)
 
     visit(msg)
-    return found
+    return found, attached
 
 
 def clean_file_name(named):
@@ -657,16 +685,17 @@ def clean_file_name(named):
     return text[:FILE_NAME_MAX] or None
 
 
-def message_file_parts(msg) -> list:
-    """[(file, part)] for the files of a message, as `message_files` lists them: the one function numbers the files for the update and for the fetch.
-    A file is `{"part": <1-based number among the files>, "name", "type", "size"}`, at most FILES_MAX, in order. A part is a file
-    when it is not multipart, is not under an attached message, is not the part taken as the text of the message (the plain or the HTML body), and either
-    has the disposition `attachment`, or has a name and no Content-ID (an inline PDF with a name is one; a signature image that the text points to with
-    `cid:` is not). `size` is that of the decoded bytes; `name` is cleaned as the bridge cleans one (clean_file_name) and cut to FILE_NAME_MAX, null when empty
-    or unreadable. Runs in the child, where a part of a hostile message can take minutes to read."""
+def files_among(msg, parts: list, taken: int, upto: int) -> list:
+    """[(file, part)] for those of `parts`, parts of the message `msg`, that are files, numbered after the `taken` already found, up to `upto` in all.
+    A file is `{"part": <1-based number among the files>, "name", "type", "size"}`. A part is a file when it is not the part taken as the text of `msg` (the
+    plain or the HTML body), and either has the disposition `attachment`, or has a name and no Content-ID (an inline PDF with a name is one; a signature
+    image that the text points to with `cid:` is not). `size` is that of the decoded bytes; `name` is cleaned as the bridge cleans one (clean_file_name) and
+    cut to FILE_NAME_MAX, null when empty or unreadable."""
     bodies = [msg.get_body(preferencelist=("plain",)), msg.get_body(preferencelist=("html",))]
     files = []
-    for part in message_parts(msg):
+    for part in parts:
+        if taken + len(files) >= upto:
+            break
         if any(part is body for body in bodies if body is not None):
             continue
         disposition = part.get_content_disposition()
@@ -678,14 +707,38 @@ def message_file_parts(msg) -> list:
             continue
         name = clean_file_name(named)
         kind = part.get_content_type()
-        files.append(({"part": len(files) + 1, "name": name, "type": kind if len(kind) <= FILE_TYPE_MAX else None, "size": len(part.get_payload(decode=True) or b"")}, part))
-        if len(files) >= FILES_MAX:
-            break
+        files.append(({"part": taken + len(files) + 1, "name": name, "type": kind if len(kind) <= FILE_TYPE_MAX else None,
+                       "size": len(part.get_payload(decode=True) or b"")}, part))
     return files
 
 
-def message_files(msg) -> list:
-    return [found for found, _ in message_file_parts(msg)]
+def file_lists(msg, upto: int = FILES_MAX):
+    """The files of a message as lists of (file, part), at most `upto`: first those of the message itself, then, when messages are attached and there is room,
+    the whole list. The one function numbers the files for the update and for the fetch (files_among says what a file is). The files of the message itself come
+    first, then those directly in each attached message, in the order of the attached messages, with what is left of FILES_MAX and PARTS_MAX; a message
+    attached to an attached one is not entered. An attached message that cannot be read gives no file. Runs in the child, where a part of a hostile message can
+    take minutes to read: what comes first is written before what may never come."""
+    visits = [0]
+    parts, attached = message_parts(msg, visits)
+    files = files_among(msg, parts, 0, upto)
+    yield files
+    if not attached or len(files) >= upto:
+        return
+    files = list(files)
+    for one in attached:
+        if len(files) >= upto or visits[0] >= PARTS_MAX:
+            break
+        try:
+            inner = one.get_payload()[0]
+            files += files_among(inner, message_parts(inner, visits)[0], len(files), upto)
+        except Exception:       # its own files alone are lost
+            pass
+    yield files
+
+
+def message_file_parts(msg, upto: int = FILES_MAX) -> list:
+    """[(file, part)]: the whole list of file_lists."""
+    return list(file_lists(msg, upto))[-1]
 
 
 # --- one message in: the update, or why not -----------------------------------------------------------------------------------------
@@ -745,10 +798,16 @@ def inspect_message(raw: bytes, own: str, authserv: str, sent_ids, mail, allow=N
     if why is not None:
         return None, why
     try:
-        if forwarded_subject(msg):          # the subject says it: the body is not read at all (a forward is never a request)
-            return forward_update(key), None
+        if forwarded_subject(msg):          # the subject says it: no text is made of the body (a forward is never a request), its files are listed
+            found = []
+            if ref_base:
+                try:
+                    found = with_refs(ref_base, files_in_child(raw))
+                except Exception as e:      # the forward is told all the same
+                    log(f"the files of a forward were not listed ({e.__class__.__name__})")
+            return forward_update(key, found), None
         text, forward, files = text_and_forward_in_child(raw)
-        found = [{"ref": f"{ref_base}:{f['part']}", "name": f["name"], "size": f["size"], "type": f["type"]} for f in files] if ref_base else []
+        found = with_refs(ref_base, files) if ref_base else []
         return build_update(msg, key, text, forward, found, sent_ids)
     except TooSlow:
         return None, "slow"
@@ -797,9 +856,17 @@ def admit_headers(raw: bytes, own: str, authserv: str, mail, allow=None):
         return None, None, "unparsable"
 
 
-def forward_update(key: str) -> dict:
-    """The update of a forward told by its subject: nothing of the body."""
-    return {"sender": key, "chat": key, "private": True, "text": None, "action": None, "action_ref": None, "reply_to": None, "forwarded": True}
+def with_refs(ref_base: str, files: list) -> list:
+    """The `attachments` of an update: each file with its ref `<ref_base>:<file number>`."""
+    return [{"ref": f"{ref_base}:{f['part']}", "name": f["name"], "size": f["size"], "type": f["type"]} for f in files]
+
+
+def forward_update(key: str, found=()) -> dict:
+    """The update of a forward told by its subject: its files, and no word of the body."""
+    update = {"sender": key, "chat": key, "private": True, "text": None, "action": None, "action_ref": None, "reply_to": None, "forwarded": True}
+    if found:
+        update["attachments"] = list(found)
+    return update
 
 
 def build_update(msg, key: str, text: str, forward: bool, found: list, sent_ids):
@@ -1004,16 +1071,18 @@ def optional_string(value):
     return value
 
 
-def structure(value) -> dict:
+def structure(value, within: str = "") -> dict:
     """The tree of a BODYSTRUCTURE value, built with no recursion. A node: section, type, subtype, params, cid, encoding, octets, disposition,
-    dparams, children. An attached message (message/*) has no children: it is never descended into."""
+    dparams, children, inner. An attached message (message/*) has no children; `inner` is the body value of an attached message (rfc822, global), kept as
+    the server gave it and read by structure_files. `within` is the section of the attached message that `value` is the body of: its multipart root has
+    that section, a root of one part `<within>.1` (RFC 3501 6.4.5)."""
     root = {}
-    pending = [(value, "", root)]
+    pending = [(value, within, root)]
     while pending:
         body, section, node = pending.pop()
         if not isinstance(body, list) or not body:
             raise Odd("a body is a list")
-        node.update(section=section, params={}, cid=None, encoding="7bit", octets=0, disposition=None, dparams={}, children=[])
+        node.update(section=section, params={}, cid=None, encoding="7bit", octets=0, disposition=None, dparams={}, children=[], inner=None)
         if isinstance(body[0], list):
             count = 1
             while count < len(body) and isinstance(body[count], list):
@@ -1039,12 +1108,14 @@ def structure(value) -> dict:
         if type(octets) is not Atom or not octets.isdigit() or len(octets) > 12:
             raise Odd("a size is a number")
         encoding = optional_string(body[5])
-        node.update(section=section or "1", type=kind, subtype=subtype, params=structure_params(body[2]), cid=optional_string(body[3]),
+        node.update(section=f"{within}.1" if within and node is root else section or "1", type=kind, subtype=subtype, params=structure_params(body[2]), cid=optional_string(body[3]),
                     encoding=encoding.decode("latin-1").lower() if encoding else "7bit", octets=int(octets))
         if kind == "text":
             at = 9          # lines, md5, then the disposition
         elif kind == "message" and subtype in ("rfc822", "global") and len(body) > 7 and isinstance(body[7], list):
             at = 11         # envelope, body, lines, md5
+            if len(body) > 8:
+                node["inner"] = body[8]
         else:
             at = 8          # md5
         if len(body) > at:
@@ -1052,10 +1123,10 @@ def structure(value) -> dict:
     return root
 
 
-def visited(root: dict) -> list:
-    """The nodes in the order message_parts visits them: at most PARTS_MAX, containers counted."""
+def visited(root: dict, limit: int = PARTS_MAX) -> list:
+    """The nodes in the order message_parts visits them: at most `limit`, containers counted."""
     found, pending = [], [root]
-    while pending and len(found) < PARTS_MAX:
+    while pending and len(found) < limit:
         node = pending.pop()
         found.append(node)
         pending.extend(reversed(node["children"]))
@@ -1147,13 +1218,15 @@ def structure_name(node: dict):
     return named.strip() if named else None
 
 
-def structure_files(root: dict) -> list:
-    """[(file, node)]: the files of a large message by the rule of message_file_parts, numbered the same way; the one function numbers them for the
-    update and for the fetch. `size` is exact for an identity encoding; for base64 it is null unless what the octets must decode to (at least 45
-    of every 62) is over the cap, so that the bridge refuses it by name before any fetch."""
+def structure_files_among(root: dict, nodes: list, taken: int) -> list:
+    """[(file, node)]: the files among `nodes` of the body `root` by the rule of files_among, numbered after `taken`. `size` is exact for an identity
+    encoding; for base64 it is null unless what the octets must decode to (at least 45 of every 62) is over the cap, so that the bridge refuses it by name
+    before any fetch."""
     bodies = [body_part(root, "plain"), body_part(root, "html")]
     cap, files = CAPABILITIES["max_attachment_bytes"], []
-    for node in visited(root):
+    for node in nodes:
+        if taken + len(files) >= FILES_MAX:
+            break
         if node["type"] in ("multipart", "message") or any(node is body for body in bodies):
             continue
         attachment = node["disposition"] == "attachment"
@@ -1168,9 +1241,28 @@ def structure_files(root: dict) -> list:
         elif node["encoding"] == "base64" and node["octets"] * 45 // 62 > cap:
             size = node["octets"] * 45 // 62
         kind = f"{node['type']}/{node['subtype']}"
-        files.append(({"part": len(files) + 1, "name": clean_file_name(named), "type": kind if len(kind) <= FILE_TYPE_MAX else None, "size": size}, node))
-        if len(files) >= FILES_MAX:
+        files.append(({"part": taken + len(files) + 1, "name": clean_file_name(named), "type": kind if len(kind) <= FILE_TYPE_MAX else None,
+                       "size": size}, node))
+    return files
+
+
+def structure_files(root: dict) -> list:
+    """[(file, node)]: the files of a large message by the rule of message_file_parts, numbered the same way; the one function numbers them for the
+    update and for the fetch. An attached message whose body is Odd gives no file."""
+    nodes = visited(root)
+    files, spent = structure_files_among(root, nodes, 0), len(nodes)
+    for node in nodes:
+        if len(files) >= FILES_MAX or spent >= PARTS_MAX:
             break
+        if node["inner"] is None:
+            continue
+        try:
+            inner = structure(node["inner"], node["section"])
+        except Odd:         # its own files alone are lost
+            continue
+        within = visited(inner, PARTS_MAX - spent)
+        spent += len(within)
+        files += structure_files_among(inner, within, len(files))
     return files
 
 
@@ -2003,7 +2095,7 @@ class Listener:
             if header is None:
                 raise Gone()
             msg, _, why = admit_headers(header, self.own, self.authserv, self.mail)
-            if why is not None or forwarded_subject(msg):
+            if why is not None:
                 raise self.no_longer_passes()
             root = box.structure_of(uid, bounded)
             if root is None:
@@ -2248,8 +2340,8 @@ class Listener:
         self.error_event("too-large", TOO_LARGE_REASON)
 
     def handle_large(self, box: Mailbox, uid: int) -> None:
-        """A message over MAX_SIZE: the header alone and its checks; only for a sender who passes, the structure and then the text. The files are
-        listed and not read. Every permanent drop is told (set_aside). A header, structure or text the side connection has nothing for is no drop:
+        """A message over MAX_SIZE: the header alone and its checks; only for a sender who passes, the structure and then the text (none for a
+        forward by subject). The files are listed and not read. Every permanent drop is told (set_aside). A header, structure or text the side connection has nothing for is no drop:
         that connection may not know the uid yet, so while the mailbox's own (`box`) gives its size it is tried again; with no size it is gone."""
         side, bounded = self.side_reader()
         bounded.arm(MAX_SIZE, time.monotonic() + LARGE_SECONDS)
@@ -2291,18 +2383,27 @@ class Listener:
             self.set_aside(why)
 
     def read_large(self, box: Mailbox, bounded: Bounded, uid: int, header: bytes):
-        """(update, None) or (None, the class) from the header the server gave."""
+        """(update, None) or (None, the class) from the header the server gave. A forward by subject: the structure for its files, and no
+        text; a structure that cannot be used costs the files, and the forward is told all the same (a lost connection is tried again, as for any message)."""
         msg, key, why = admit_headers(header, self.own, self.authserv, self.mail, self.permit_once(uid))
         if why is not None:
             return None, why
-        if forwarded_subject(msg):
+        subject = forwarded_subject(msg)
+        try:
+            root = box.structure_of(uid, bounded)
+            if root is None:
+                raise NotThere()
+            found = with_refs(f"{self.validity}:{uid}", [f for f, _ in structure_files(root)])
+        except (Odd, OverBudget, imaplib.IMAP4.error) as e:
+            if not subject or isinstance(e, imaplib.IMAP4.abort):
+                raise
+            if not isinstance(e, Odd):
+                self.give_back_reader()         # the connection is not used again
+            log(f"the files of a forward were not listed ({e.__class__.__name__})")
             return forward_update(key), None
-        root = box.structure_of(uid, bounded)
-        if root is None:
-            raise NotThere()
-        files = structure_files(root)
+        if subject:
+            return forward_update(key, found), None
         text, forward = self.large_text(box, bounded, uid, root)
-        found = [{"ref": f"{self.validity}:{uid}:{f['part']}", "name": f["name"], "size": f["size"], "type": f["type"]} for f, _ in files]
         return build_update(msg, key, text, forward or attached(root), found, self.sent.ids)
 
     def large_text(self, box: Mailbox, bounded: Bounded, uid: int, root: dict):
@@ -2604,7 +2705,7 @@ def run(argv) -> int:
 
 def main(argv=None) -> int:
     argv = sys.argv[1:] if argv is None else argv
-    if argv in (["message-text"], ["part-text"]) or (len(argv) == 2 and argv[0] == "message-part" and re.fullmatch(r"[0-9]{1,2}", argv[1])
+    if argv in (["message-text"], ["message-files"], ["part-text"]) or (len(argv) == 2 and argv[0] == "message-part" and re.fullmatch(r"[0-9]{1,2}", argv[1])
                                     and 1 <= int(argv[1]) <= FILES_MAX):
         # the child that reads a message (text_and_forward_in_child, part_in_child): the message on stdin, the answer on stdout
         try:
@@ -2616,22 +2717,27 @@ def main(argv=None) -> int:
             msg = message_from_bytes(sys.stdin.buffer.read(MAX_SIZE + 1), policy=policy.default)
             if argv[0] == "message-part":
                 # the same function numbers the files here and in the update
-                chosen = [part for found, part in message_file_parts(msg) if found["part"] == int(argv[1])]
-                if not chosen:
+                chosen = message_file_parts(msg, int(argv[1]))         # up to that file: one of the message itself never waits for an attached message
+                if len(chosen) < int(argv[1]):
                     return CHILD_NO_PART
-                sys.stdout.buffer.write(chosen[0].get_payload(decode=True) or b"")
+                sys.stdout.buffer.write(chosen[-1][1].get_payload(decode=True) or b"")
                 return EXIT_OK
-            found, forward = message_text_and_forward(msg)
+            first = {}
+            if argv[0] != "message-files":
+                found, forward = message_text_and_forward(msg)
+                first = {"text": found, "forwarded": forward}
             if argv[0] == "part-text":
                 blank = msg.get_content_type() == "text/plain" and not plain_block(msg).strip()
-                sys.stdout.buffer.write(json.dumps({"text": found, "forwarded": forward, "blank": blank}).encode("ascii"))
+                sys.stdout.buffer.write(json.dumps({**first, "blank": blank}).encode("ascii"))
                 return EXIT_OK
-            files = message_files(msg)
+            for files in file_lists(msg):
+                sys.stdout.buffer.write(json.dumps({**first, "files": [found for found, _ in files]}).encode("ascii") + b"\n")
+                sys.stdout.buffer.flush()
+                first = {}
         except TooSlow:
             return CHILD_SLOW
         except Exception:
             return CHILD_UNREADABLE
-        sys.stdout.buffer.write(json.dumps({"text": found, "forwarded": forward, "files": files}).encode("ascii"))
         return EXIT_OK
     try:
         return run(argv)
