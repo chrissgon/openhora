@@ -162,7 +162,7 @@ def test_a_video_over_the_providers_limit_says_both_sizes_and_the_provider_fetch
     w = phone
     w.send([w.video_file(size=30 * MIB, name="big.mp4")])
     [text] = w.texts()
-    pk.assert_said(text, "VID_TOO_BIG", size="30.0 MiB", cap="20.0 MiB")
+    pk.assert_said(text, "VID_TOO_BIG", size="31.5 MB", cap="20.9 MB")
     assert w.fetches() == [] and w.calls == [] and w.bridge.video.held == {}
 
 

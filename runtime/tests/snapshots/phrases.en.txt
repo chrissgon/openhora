@@ -10,7 +10,7 @@ ACCT_FILE_ONE_CONTENT: Give the new text or a file of the project, one of the tw
 ACCT_FILE_RETARGET: The place this file goes to changed after I asked you: the source or the folder is now another one. Say again where it goes and start over.
 ACCT_FILE_SOURCE: The source @notes.example is not a file of your Example Calendar account: only a source added from that account is replaced.
 ACCT_FILE_TAKEN_ANSWER: Nothing was written: a file with that name is in the folder now. The task starts over from the step that reads; start it again.
-ACCT_FILE_TEXT_BIG: The text is too long for here (over 10 bytes): put it in a file of the project and say which file.
+ACCT_FILE_TEXT_BIG: The text is too long for here (over 10): put it in a file of the project and say which file.
 ACCT_FILE_TEXT_EMPTY: The text is empty.
 ACCT_FILE_TEXT_FRAME: One line of the text starts with five dashes, like the edge of the card: change that line.
 ACCT_FILE_TEXT_HIDDEN: The text holds a character that cannot be seen (one that hides or turns letters around, for example): remove it.
@@ -104,15 +104,15 @@ ASK_POST_LINE: - <post_key> (21/10/2026): https://page.example/p/1
 ASK_REPLY_LINE: Reply to this message with the numbers typed. To send a CSV file or a spreadsheet, send the file first, choose to add it to the project when asked, then reply here.
 ASK_STALE: This question is closed: no answer came in time. Answer the newer question instead.
 ASK_TITLE: This week's numbers
-ASK_TOO_LARGE: The text of these sources is too large for one question (at most 64 KiB in all): Ana Lima. Name fewer or smaller ones.
+ASK_TOO_LARGE: The text of these sources is too large for one question (at most 262 KB in all): Ana Lima. Name fewer or smaller ones.
 ASK_TYPE: Type the numbers, or send them as a CSV file or a spreadsheet.
 ASK_UNDATED: 3 post(s) in the platform's record have no date and are not listed.
-ATTACH_ASK: File from you on social-x: Ana Lima (3.5 KiB, plan).\nAdd it to Acme Launch as the source `42`?
-ATTACH_ASK_VERSION: File from you on social-x: Ana Lima (3.5 KiB, plan).\nAdd it to Acme Launch as version 3 of the source `42`?
+ATTACH_ASK: File from you on social-x: Ana Lima (3.5 KB, plan).\nAdd it to Acme Launch as the source `42`?
+ATTACH_ASK_VERSION: File from you on social-x: Ana Lima (3.5 KB, plan).\nAdd it to Acme Launch as version 3 of the source `42`?
 ATTACH_COUNT: A file from you waits for your answer.
 ATTACH_TYPED_SAVE_GOOGLE: To save it, write "save to Google Drive".
 ATTACH_TYPED_SAVE_MICROSOFT: To save it, write "save to OneDrive".
-ATTACH_WHAT: I received Ana Lima (3.5 KiB, plan). What should I do?
+ATTACH_WHAT: I received Ana Lima (3.5 KB, plan). What should I do?
 ATTACH_WHAT_ADD: "Add to project" makes it a document the assistant can read in Acme Launch, as `42`.
 ATTACH_WHAT_VERSION: "Add to project" makes it version 3 of the document `42`.
 ATT_ACCOUNT_MISSING: Example Calendar is not set up in this project.
@@ -120,7 +120,7 @@ ATT_ADDED: Added Ana Lima as `42`, version 3.
 ATT_ADDED_SAME: Ana Lima is already the newest version of `42` (version 3): nothing changed.
 ATT_BUSY: Another file is being fetched. Send this one again in a moment.
 ATT_CAPTION_IGNORED: The text sent with a file is read only as a request to save it; use the buttons on its card for anything else.
-ATT_DAY: This project took 3 files (3.5 KiB) from messaging apps today, its limit. Send it again tomorrow, or add it on the page.
+ATT_DAY: This project took 3 files (3.5 KB) from messaging apps today, its limit. Send it again tomorrow, or add it on the page.
 ATT_DISCARDED: Discarded Ana Lima.
 ATT_DUPLICATE: Ana Lima already waits for your answer (file 42).
 ATT_EXPIRED: Ana Lima waited more than 2 days and was deleted. Send it again.
@@ -159,7 +159,7 @@ ATT_SUBTYPE_TEXT: text file
 ATT_SUBTYPE_XLSX: spreadsheet
 ATT_TARGET_CHANGED: The source 42 changed since this file arrived. Send "/discard 3" to discard it, then send the file again.
 ATT_TARGET_TYPE: `42` is not a source made from a file (it is of the type image/png), so a file cannot be added to it. Send the file without that text, or name a source made from a file.
-ATT_TOO_LARGE: Ana Lima is 3.5 KiB; a file from this app is at most 25.
+ATT_TOO_LARGE: Ana Lima is 3.5 KB; a file from this app is at most 25.
 ATT_WAITING_HEAD: Acme Launch: files waiting for your answer
 ATT_WAITING_LINE: file #42 Ana Lima: /add 42 or /discard 42
 A_MESSAGING_APP: a messaging app
@@ -260,22 +260,22 @@ CARD_FILE_NAME: File: Ana Lima (Example Calendar)
 CARD_FILE_NEW: A new file: nothing that exists is replaced.
 CARD_FILE_NOW: File as it is now: Ana Lima (Example Calendar)
 CARD_FILE_OWNED: The file belongs to this account: ana@mail.example.
-CARD_FILE_PROJECT: A file of the project: docs/notes.md, 3.5 KiB, check code 0123456. Its content is not on this card.
-CARD_FILE_SAVE: Saves the file you sent: Ana Lima, 3.5 KiB, check code 0123456.
+CARD_FILE_PROJECT: A file of the project: docs/notes.md, 3.5 KB, check code 0123456. Its content is not on this card.
+CARD_FILE_SAVE: Saves the file you sent: Ana Lima, 3.5 KB, check code 0123456.
 CARD_FILE_SENT: File sent: Ana Lima (Example Calendar)
 CARD_FILE_SOURCE: Source: @notes.example
 CARD_FILE_TEXT: ----- the new text; the mark │ at the start of each line is not part of it -----\na short note\n----- end of the new text -----
 CARD_FILE_TRASH_DRIVE: Goes to the Google Drive trash (recoverable for about 30 days)
 CARD_FILE_TRASH_MODIFIED: Last changed: Tue 20/10/2026 18:00
 CARD_FILE_TRASH_ONEDRIVE: Goes to the OneDrive trash (recoverable while it is in the trash)
-CARD_FILE_TRASH_SIZE: Size: 3.5 KiB
+CARD_FILE_TRASH_SIZE: Size: 3.5 KB
 CARD_HIDDEN_NOTE: Some of the current text of the event or the message is not shown here: the platform's page shows all of it.
 CARD_HIDDEN_NOTE_FILE: Some of the file's name is not shown here: the platform's page shows all of it.
 CARD_HIDDEN_NOTE_MAIL: Some of the addresses, subjects and text of the e-mail are not shown here: the platform's page shows all of it.
 CARD_HIDDEN_NOTE_TODO: The title of the task as it is now is not shown here: the platform's page shows all of it.
 CARD_HIDDEN_NOTE_WHOLE: The card of this change is not shown here: the platform's page shows it.
 CARD_MAIL_APPROVE: Approve exactly this: /pending
-CARD_MAIL_ATTACHMENT: Attachment: Ana Lima, 2048 bytes, check code 0123456789abcdef (from docs/notes.md)
+CARD_MAIL_ATTACHMENT: Attachment: Ana Lima, 2.0 KB, check code 0123456789abcdef (from docs/notes.md)
 CARD_MAIL_ATTACHMENTS: Attachments (3), each a copy of a file of the project, sent only if it is still the same file:
 CARD_MAIL_ATTACH_NOTE: The file itself is not on this card: read it in the project before you approve.
 CARD_MAIL_BCC: Bcc (hidden from the others, listed here for you): ana@mail.example, bruno@mail.example
@@ -518,7 +518,7 @@ GREET_REMIND: - set reminders
 GREET_SEND: - draft and send e-mails, each one only after you approve it
 HANDOVER_COUNT_ONLY: This app gets counts only, so the post is not sent here: take the caption and the image from the project's files, then reply to this message with the post's address.
 HANDOVER_HEAD: To post by hand: Wed 21/10/2026 13:00 America/Sao_Paulo, Room 4.
-HANDOVER_IMAGE: The image of the post above, as a file (3.5 KiB, check code <sha12>...).
+HANDOVER_IMAGE: The image of the post above, as a file (3.5 KB, check code <sha12>...).
 HANDOVER_IMAGE_NOT_SENT: The image is not sent here: it is the only free slot. Take it from the project's files.
 HANDOVER_LATE: Late: this post's slot, 13:00, has passed.
 HANDOVER_NO_TEXT: The post's text could not be read from a short note: take it from the project.
@@ -904,11 +904,11 @@ PHONE_FAILED: I could not finish that. Try again; if it keeps failing, see what 
 PHONE_FILE_BASE: Replaces the version of Tue 20/10/2026 18:00.
 PHONE_FILE_CODE_REPLACE: The platform writes a new version of this file when you approve, only if it is still the file as it is now.
 PHONE_FILE_CODE_TRASH: The platform moves this file to the trash when you approve, only if it is still the file as it is now, and nothing else.
-PHONE_FILE_PROJECT: A file of the project: 3.5 KiB. Its content is not on this card.
-PHONE_FILE_SAVE: Saves the file you sent: Ana Lima, 3.5 KiB.
+PHONE_FILE_PROJECT: A file of the project: 3.5 KB. Its content is not on this card.
+PHONE_FILE_SAVE: Saves the file you sent: Ana Lima, 3.5 KB.
 PHONE_INSTRUCTIONS: The project's standing instructions are changed on the platform's page
 PHONE_LEDGER_FILE: a file kept by the platform
-PHONE_MAIL_ATTACHMENT: Attachment: Ana Lima, 2048 bytes
+PHONE_MAIL_ATTACHMENT: Attachment: Ana Lima, 2.0 KB
 PHONE_MAIL_REPLY_TO: Reply to: ana@mail.example, the sender of message R-17: Lunch on Friday
 PHONE_MAIL_REPLY_TO_AT: Reply to: ana@mail.example, the sender of message R-17 of Wed 21/10/2026 09:30: Lunch on Friday
 PHONE_NOT_ALLOWED: You do not have permission for that here yet. It is given in the project's settings.
@@ -944,7 +944,7 @@ PLAN_REPLY_HOW_EMAIL: Reply "yes" to this message to confirm.
 PLAN_STEP: step 2
 PLAN_STORED: (a plan was shown and waits for an OK)
 PLAN_TWO_OPEN: Two questions wait for your answer: a card and "Shall I go ahead?". Reply to the message you mean.
-POST_IMAGE: The image of the post below, as a file (3.5 KiB, check code <sha12>...): exactly the file you approve.
+POST_IMAGE: The image of the post below, as a file (3.5 KB, check code <sha12>...): exactly the file you approve.
 POST_IMAGE_LINE: The post's image did not arrive in this chat, so this card cannot be approved here: approve it on the platform's page, or send "/pending" to try the image again.
 POST_IMAGE_NOT_HERE: This post's image did not arrive in this chat with this card, so it is not approved from here: approve it on the platform's page, or send "/pending" to get the image and the card again.
 PQ_LABEL_NEXT: Next
@@ -1244,7 +1244,7 @@ USAGE_REJECT: Write it like this: /reject <number> [reason]
 USAGE_RELEASE: Write it like this: /release <number>
 VID_AMBIGUOUS: "<wrong>" is in the captions more than once. Add a word before or after it.
 VID_AUDIO_FETCHED: The listen copy of <candidate> is ready. Listen to it, then keep it to put it in the audio library.
-VID_AUDIO_FETCH_PREVIEW: Candidate <candidate> will be downloaded from notes.example, at most <mib> MiB, and made a listen copy. Nothing is kept in the audio library until you keep it.
+VID_AUDIO_FETCH_PREVIEW: Candidate <candidate> will be downloaded from notes.example, at most <mib> MB, and made a listen copy. Nothing is kept in the audio library until you keep it.
 VID_AUDIO_FIND_PREVIEW: These words will be sent to <sources> to look for a sound (plan): move, review. Nothing is sent until you confirm.
 VID_AUDIO_FOUND: <found> sounds found; fetch one to listen to it, then keep it.
 VID_AUDIO_LINE_MUSIC: Music: 42, notes.example, licence: <licence>, check code 0123456789abcdef
@@ -1293,7 +1293,7 @@ VID_DIRECT_NOT_APPLIED: 3 proposed changes were not applied; each says why.
 VID_DIRECT_REVISE_BUTTON: Ask for changes
 VID_DIRECT_SENT: Pressing this sends model-x, and that model's company, the words of your recording and when each was said, the tone of voice (only as words of a fixed list and numbers), the script of the post, four figures of your video identity, and the codes and descriptions of your sound library and your fonts. Never a picture, a frame or any audio. It runs up to 3 times, at most 15 minutes and <usd> dollars in all. Nothing is applied until it is in this review, where you can change or remove it.
 VID_DIRECT_SUPERVISED: This proposal comes from a part of the platform that has no proven result yet. Read it with care.
-VID_DRAFT: The draft of the video (3.5 KiB), smaller and faster than the final one. Reply "continue" to make the final video, or send one line per correction, like this: word -> word
+VID_DRAFT: The draft of the video (3.5 KB), smaller and faster than the final one. Reply "continue" to make the final video, or send one line per correction, like this: word -> word
 VID_DRAFT_ON_PAGE: The draft is on the platform's page (a page opened on a phone cannot show it yet).
 VID_EDITED: Changed. The captions now read:\n\nmove, review
 VID_EDITED_DRAFT: Changed. A new draft will be made and sent to you.
@@ -1317,8 +1317,8 @@ VID_NOT_STARTED: The video did not start. Open the page to see why.
 VID_NO_POST: No post with a script is ready for a video. Write the script first, then send the recording again.
 VID_PICK_POST: Which post did you record? Reply with its number:\none, two, three
 VID_POST_GONE: That number is not on the list. Reply with a number from 1 to 3.
-VID_PREVIEW: The video to approve (3.5 KiB). Its approval card follows.
-VID_RECEIVED: Recording received (3.5 KiB).
+VID_PREVIEW: The video to approve (3.5 KB). Its approval card follows.
+VID_RECEIVED: Recording received (3.5 KB).
 VID_RENDERING: Making the final video. The approval card comes when it is ready.
 VID_REVIEW_WORDS: These are the captions. To correct them, reply to the caption card with one line per correction: wrong -> right. When they are right, reply "continue".\n\nmove, review
 VID_SCAN_CONCERN_BRAND: Someone else's name
@@ -1359,7 +1359,7 @@ VID_STOCK_PREVIEW: These words will be sent to <sources>: move, review.
 VID_STOCK_PROVIDED: Media provided by notes.example (<link>)
 VID_STORYBOARD_ADVISORY: A still per beat over a placeholder. The video may look different.
 VID_STORYBOARD_NO_SCRIPT: This post has no script to draw.
-VID_TOO_BIG: This video is 3.5 KiB, and this app takes at most 25 here. Upload it on the platform's page (a page opened on a phone cannot take it yet), or send a Google Drive link to it here.
+VID_TOO_BIG: This video is 3.5 KB, and this app takes at most 25 here. Upload it on the platform's page (a page opened on a phone cannot take it yet), or send a Google Drive link to it here.
 VID_WEB_FAILED: The web search did not finish; nothing was kept.
 VID_WEB_LIMIT: The web search already ran 3 times today, the limit of this project.
 VID_WEB_NEEDS_OWN: This file needs its own approval after the warning.

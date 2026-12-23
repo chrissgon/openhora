@@ -46,7 +46,7 @@ def test_the_refusals_before_a_byte_is_fetched_are_in_portuguese(world):
     [media] = world.texts()
     pk.assert_said(media, "ATT_MEDIA", PT_CFG)
     world.send([world.file("big", "Big.pdf", 30 * 1024 * 1024)])
-    pk.assert_said(world.texts()[-1], "ATT_TOO_LARGE", PT_CFG, name="Big.pdf", size="30,0 MiB", cap="20,0 MiB")
+    pk.assert_said(world.texts()[-1], "ATT_TOO_LARGE", PT_CFG, name="Big.pdf", size="31,5 MB", cap="20,9 MB")
     before = len(world.texts())
     world.send([world.file()], text="please read the file")
     assert pk.said(world.texts()[before].splitlines()[-1], "ATT_CAPTION_IGNORED", PT_CFG)

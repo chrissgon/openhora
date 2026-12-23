@@ -10,7 +10,7 @@ ACCT_FILE_ONE_CONTENT: Informe o texto novo ou um arquivo do projeto, um dos doi
 ACCT_FILE_RETARGET: O lugar para onde o arquivo vai mudou depois que eu perguntei: a fonte ou a pasta agora é outra. Diga de novo para onde ele vai e recomece.
 ACCT_FILE_SOURCE: A fonte @notes.example não é um arquivo da sua conta Example Calendar: só se substitui uma fonte adicionada dessa conta.
 ACCT_FILE_TAKEN_ANSWER: Nada foi escrito: já existe um arquivo com esse nome na pasta. A tarefa recomeça na etapa que lê; comece de novo.
-ACCT_FILE_TEXT_BIG: O texto é grande demais para cá (passa de 10 bytes): coloque-o em um arquivo do projeto e diga qual é o arquivo.
+ACCT_FILE_TEXT_BIG: O texto é grande demais para cá (passa de 10): coloque-o em um arquivo do projeto e diga qual é o arquivo.
 ACCT_FILE_TEXT_EMPTY: O texto está vazio.
 ACCT_FILE_TEXT_FRAME: Uma linha do texto começa com cinco hifens, igual à borda do pedido de aprovação: mude essa linha.
 ACCT_FILE_TEXT_HIDDEN: O texto tem um caractere que não dá para ver (um que esconde ou inverte letras, por exemplo): tire-o.
@@ -104,15 +104,15 @@ ASK_POST_LINE: - <post_key> (21/10/2026): https://page.example/p/1
 ASK_REPLY_LINE: Responda a esta mensagem com os números digitados. Para enviar um arquivo CSV ou uma planilha, envie o arquivo primeiro, escolha adicioná-lo ao projeto quando perguntado e depois responda aqui.
 ASK_STALE: Esta pergunta está encerrada: nenhuma resposta chegou a tempo. Responda à pergunta mais nova.
 ASK_TITLE: Os números desta semana
-ASK_TOO_LARGE: O texto destas fontes é grande demais para uma pergunta (no máximo 64 KiB no total): Ana Lima. Indique menos fontes ou fontes menores.
+ASK_TOO_LARGE: O texto destas fontes é grande demais para uma pergunta (no máximo 262 KB no total): Ana Lima. Indique menos fontes ou fontes menores.
 ASK_TYPE: Digite os números, ou envie-os como um arquivo CSV ou uma planilha.
 ASK_UNDATED: 3 post(s) no registro da plataforma não têm data e não estão na lista.
-ATTACH_ASK: Arquivo seu enviado por social-x: Ana Lima (3.5 KiB, plan).\nAdicionar a Acme Launch como a fonte `42`?
-ATTACH_ASK_VERSION: Arquivo seu enviado por social-x: Ana Lima (3.5 KiB, plan).\nAdicionar a Acme Launch como a versão 3 da fonte `42`?
+ATTACH_ASK: Arquivo seu enviado por social-x: Ana Lima (3.5 KB, plan).\nAdicionar a Acme Launch como a fonte `42`?
+ATTACH_ASK_VERSION: Arquivo seu enviado por social-x: Ana Lima (3.5 KB, plan).\nAdicionar a Acme Launch como a versão 3 da fonte `42`?
 ATTACH_COUNT: Um arquivo seu espera pela sua resposta.
 ATTACH_TYPED_SAVE_GOOGLE: Para salvar, escreva "salvar no Google Drive".
 ATTACH_TYPED_SAVE_MICROSOFT: Para salvar, escreva "salvar no OneDrive".
-ATTACH_WHAT: Recebi Ana Lima (3.5 KiB, plan). O que faço?
+ATTACH_WHAT: Recebi Ana Lima (3.5 KB, plan). O que faço?
 ATTACH_WHAT_ADD: "Adicionar ao projeto" a transforma em um documento que o assistente pode ler em Acme Launch, como `42`.
 ATTACH_WHAT_VERSION: "Adicionar ao projeto" a torna a versão 3 do documento `42`.
 ATT_ACCOUNT_MISSING: O Example Calendar não está configurado neste projeto.
@@ -120,7 +120,7 @@ ATT_ADDED: Ana Lima adicionado como `42`, versão 3.
 ATT_ADDED_SAME: Ana Lima já é a versão mais nova de `42` (versão 3): nada mudou.
 ATT_BUSY: Outro arquivo está sendo baixado. Envie este de novo daqui a pouco.
 ATT_CAPTION_IGNORED: O texto que vem junto com um arquivo só serve para pedir que ele seja salvo. Para o resto, use os botões desta mensagem.
-ATT_DAY: Este projeto já recebeu 3 arquivos (3.5 KiB) de aplicativos de mensagens hoje, que é o limite. Envie de novo amanhã ou adicione na página.
+ATT_DAY: Este projeto já recebeu 3 arquivos (3.5 KB) de aplicativos de mensagens hoje, que é o limite. Envie de novo amanhã ou adicione na página.
 ATT_DISCARDED: Ana Lima descartado.
 ATT_DUPLICATE: Ana Lima já espera pela sua resposta (arquivo 42).
 ATT_EXPIRED: Ana Lima esperou mais de 2 dias e foi apagado. Envie de novo.
@@ -159,7 +159,7 @@ ATT_SUBTYPE_TEXT: arquivo de texto
 ATT_SUBTYPE_XLSX: planilha
 ATT_TARGET_CHANGED: A fonte 42 mudou desde que este arquivo chegou. Envie "/discard 3" para descartá-lo e depois envie o arquivo de novo.
 ATT_TARGET_TYPE: `42` não é uma fonte feita de arquivo (é do tipo image/png), então não dá para adicionar um arquivo a ela. Envie o arquivo sem esse texto, ou indique uma fonte feita de arquivo.
-ATT_TOO_LARGE: Ana Lima tem 3.5 KiB; um arquivo deste aplicativo pode ter no máximo 25.
+ATT_TOO_LARGE: Ana Lima tem 3.5 KB; um arquivo deste aplicativo pode ter no máximo 25.
 ATT_WAITING_HEAD: Acme Launch: arquivos esperando pela sua resposta
 ATT_WAITING_LINE: arquivo #42 Ana Lima: /add 42 ou /discard 42
 A_MESSAGING_APP: um aplicativo de mensagens
@@ -260,22 +260,22 @@ CARD_FILE_NAME: Arquivo: Ana Lima (Example Calendar)
 CARD_FILE_NEW: Um arquivo novo: nada que já exista é substituído.
 CARD_FILE_NOW: Arquivo como está agora: Ana Lima (Example Calendar)
 CARD_FILE_OWNED: O arquivo pertence a esta conta: ana@mail.example.
-CARD_FILE_PROJECT: Um arquivo do projeto: docs/notes.md, 3.5 KiB, código de conferência 0123456. O conteúdo dele não aparece neste pedido de aprovação.
-CARD_FILE_SAVE: Salva o arquivo que você enviou: Ana Lima, 3.5 KiB, código de conferência 0123456.
+CARD_FILE_PROJECT: Um arquivo do projeto: docs/notes.md, 3.5 KB, código de conferência 0123456. O conteúdo dele não aparece neste pedido de aprovação.
+CARD_FILE_SAVE: Salva o arquivo que você enviou: Ana Lima, 3.5 KB, código de conferência 0123456.
 CARD_FILE_SENT: Arquivo enviado: Ana Lima (Example Calendar)
 CARD_FILE_SOURCE: Fonte: @notes.example
 CARD_FILE_TEXT: ----- o texto novo; a marca │ no começo de cada linha não faz parte dele -----\na short note\n----- fim do texto novo -----
 CARD_FILE_TRASH_DRIVE: Vai para a lixeira do Google Drive (recuperável por cerca de 30 dias)
 CARD_FILE_TRASH_MODIFIED: Última alteração: Tue 20/10/2026 18:00
 CARD_FILE_TRASH_ONEDRIVE: Vai para a lixeira do OneDrive (recuperável enquanto estiver na lixeira)
-CARD_FILE_TRASH_SIZE: Tamanho: 3.5 KiB
+CARD_FILE_TRASH_SIZE: Tamanho: 3.5 KB
 CARD_HIDDEN_NOTE: Parte do texto atual do evento ou da mensagem não aparece aqui: a página da plataforma mostra tudo.
 CARD_HIDDEN_NOTE_FILE: Parte do nome do arquivo não aparece aqui: a página da plataforma mostra tudo.
 CARD_HIDDEN_NOTE_MAIL: Parte dos endereços, dos assuntos e do texto do e-mail não aparece aqui: a página da plataforma mostra tudo.
 CARD_HIDDEN_NOTE_TODO: O título da tarefa como ela está agora não aparece aqui: a página da plataforma mostra tudo.
 CARD_HIDDEN_NOTE_WHOLE: O conteúdo deste pedido de aprovação não aparece aqui: a página da plataforma o mostra.
 CARD_MAIL_APPROVE: Aprove exatamente isto: /pending
-CARD_MAIL_ATTACHMENT: Anexo: Ana Lima, 2048 bytes, código de conferência 0123456789abcdef (de docs/notes.md)
+CARD_MAIL_ATTACHMENT: Anexo: Ana Lima, 2.0 KB, código de conferência 0123456789abcdef (de docs/notes.md)
 CARD_MAIL_ATTACHMENTS: Anexos (3), cada um uma cópia de um arquivo do projeto, enviado só se ainda for o mesmo arquivo:
 CARD_MAIL_ATTACH_NOTE: O arquivo em si não aparece neste pedido de aprovação: leia-o no projeto antes de aprovar.
 CARD_MAIL_BCC: Cópia oculta (Cco; escondida dos outros, listada aqui para você): ana@mail.example, bruno@mail.example
@@ -518,7 +518,7 @@ GREET_REMIND: - criar lembretes
 GREET_SEND: - escrever e enviar e-mails, cada um só depois da sua aprovação
 HANDOVER_COUNT_ONLY: Este aplicativo recebe apenas contagens, então o post não é enviado aqui: pegue a legenda e a imagem nos arquivos do projeto e depois responda a esta mensagem com o endereço do post.
 HANDOVER_HEAD: Para publicar à mão: Wed 21/10/2026 13:00 America/Sao_Paulo, Room 4.
-HANDOVER_IMAGE: A imagem do post acima, como arquivo (3.5 KiB, código de conferência <sha12>...).
+HANDOVER_IMAGE: A imagem do post acima, como arquivo (3.5 KB, código de conferência <sha12>...).
 HANDOVER_IMAGE_NOT_SENT: A imagem não é enviada aqui: it is the only free slot. Pegue-a nos arquivos do projeto.
 HANDOVER_LATE: Atrasado: o horário deste post, 13:00, já passou.
 HANDOVER_NO_TEXT: Não foi possível ler o texto do post em a short note: pegue-o do projeto.
@@ -904,11 +904,11 @@ PHONE_FAILED: Não consegui concluir isso. Tente de novo; se continuar falhando,
 PHONE_FILE_BASE: Substitui a versão de Tue 20/10/2026 18:00.
 PHONE_FILE_CODE_REPLACE: A plataforma grava uma nova versão deste arquivo quando você aprovar, só se ele ainda for o arquivo como está agora.
 PHONE_FILE_CODE_TRASH: A plataforma move este arquivo para a lixeira quando você aprovar, só se ele ainda for o arquivo como está agora, e nada mais.
-PHONE_FILE_PROJECT: Um arquivo do projeto: 3.5 KiB. O conteúdo dele não aparece neste pedido de aprovação.
-PHONE_FILE_SAVE: Salva o arquivo que você enviou: Ana Lima, 3.5 KiB.
+PHONE_FILE_PROJECT: Um arquivo do projeto: 3.5 KB. O conteúdo dele não aparece neste pedido de aprovação.
+PHONE_FILE_SAVE: Salva o arquivo que você enviou: Ana Lima, 3.5 KB.
 PHONE_INSTRUCTIONS: As instruções permanentes do projeto se mudam on the platform's page
 PHONE_LEDGER_FILE: um arquivo guardado pela plataforma
-PHONE_MAIL_ATTACHMENT: Anexo: Ana Lima, 2048 bytes
+PHONE_MAIL_ATTACHMENT: Anexo: Ana Lima, 2.0 KB
 PHONE_MAIL_REPLY_TO: Resposta para: ana@mail.example, quem enviou a mensagem R-17: Lunch on Friday
 PHONE_MAIL_REPLY_TO_AT: Resposta para: ana@mail.example, quem enviou a mensagem R-17 de Wed 21/10/2026 09:30: Lunch on Friday
 PHONE_NOT_ALLOWED: Você ainda não tem permissão para isso por aqui. Ela é dada nas configurações do projeto.
@@ -944,7 +944,7 @@ PLAN_REPLY_HOW_EMAIL: Responda "sim" a esta mensagem para confirmar.
 PLAN_STEP: etapa 2
 PLAN_STORED: (um plano foi mostrado e aguarda um OK)
 PLAN_TWO_OPEN: Duas perguntas esperam a sua resposta: um pedido de aprovação e "Posso?". Responda à mensagem certa.
-POST_IMAGE: A imagem do post abaixo, como arquivo (3.5 KiB, código de conferência <sha12>...): exatamente o arquivo que você aprova.
+POST_IMAGE: A imagem do post abaixo, como arquivo (3.5 KB, código de conferência <sha12>...): exatamente o arquivo que você aprova.
 POST_IMAGE_LINE: A imagem do post não chegou a esta conversa, então este pedido de aprovação não pode ser aprovado aqui. Aprove na página da plataforma, ou envie "/pending" para tentar a imagem de novo.
 POST_IMAGE_NOT_HERE: A imagem deste post não chegou a esta conversa junto com o pedido de aprovação, então ele não é aprovado por aqui. Aprove na página da plataforma, ou envie "/pending" para receber os dois de novo.
 PQ_LABEL_NEXT: Próximo passo
@@ -1244,7 +1244,7 @@ USAGE_REJECT: Escreva assim: /reject <número> [motivo]
 USAGE_RELEASE: Escreva assim: /release <número>
 VID_AMBIGUOUS: "<wrong>" aparece mais de uma vez nas legendas. Acrescente uma palavra antes ou depois.
 VID_AUDIO_FETCHED: A cópia para ouvir de <candidate> está pronta. Ouça e depois guarde para pôr na biblioteca de sons.
-VID_AUDIO_FETCH_PREVIEW: A opção <candidate> será baixada de notes.example, no máximo <mib> MiB, e virará uma cópia para ouvir. Nada vai para a biblioteca de sons até você guardar.
+VID_AUDIO_FETCH_PREVIEW: A opção <candidate> será baixada de notes.example, no máximo <mib> MB, e virará uma cópia para ouvir. Nada vai para a biblioteca de sons até você guardar.
 VID_AUDIO_FIND_PREVIEW: Estas palavras serão enviadas para <sources> para procurar um som (plan): move, review. Nada é enviado antes de você confirmar.
 VID_AUDIO_FOUND: <found> sons encontrados; busque um para ouvir e depois guarde.
 VID_AUDIO_LINE_MUSIC: Música: 42, notes.example, licença: <licence>, código de conferência 0123456789abcdef
@@ -1293,7 +1293,7 @@ VID_DIRECT_NOT_APPLIED: 3 mudanças propostas não foram aplicadas; cada uma diz
 VID_DIRECT_REVISE_BUTTON: Pedir mudanças
 VID_DIRECT_SENT: Ao apertar, model-x e a empresa desse modelo recebem as palavras da sua gravação e quando cada uma foi dita, o tom de voz (só em palavras de uma lista fixa e números), o roteiro do post, quatro números da identidade do seu vídeo e os códigos e as descrições da sua biblioteca de sons e das suas fontes. Nunca uma imagem, um quadro ou qualquer áudio. Roda até 3 vezes, no máximo 15 minutos e <usd> dólares no total. Nada é aplicado até aparecer nesta revisão, onde você pode mudar ou remover.
 VID_DIRECT_SUPERVISED: Esta proposta vem de uma parte da plataforma que ainda não tem resultado comprovado. Leia com cuidado.
-VID_DRAFT: O rascunho do vídeo (3.5 KiB), menor e mais rápido que o final. Responda "continuar" para fazer o vídeo final, ou envie uma linha por correção, assim: palavra -> palavra
+VID_DRAFT: O rascunho do vídeo (3.5 KB), menor e mais rápido que o final. Responda "continuar" para fazer o vídeo final, ou envie uma linha por correção, assim: palavra -> palavra
 VID_DRAFT_ON_PAGE: O rascunho está na página da plataforma (a página aberta no celular ainda não mostra).
 VID_EDITED: Alterado. As legendas agora estão assim:\n\nmove, review
 VID_EDITED_DRAFT: Alterado. Um novo rascunho será feito e enviado a você.
@@ -1317,8 +1317,8 @@ VID_NOT_STARTED: O vídeo não começou. Abra a página para ver o motivo.
 VID_NO_POST: Nenhum post com roteiro está pronto para vídeo. Escreva o roteiro primeiro e depois envie a gravação de novo.
 VID_PICK_POST: Qual post você gravou? Responda com o número:\none, two, three
 VID_POST_GONE: Esse número não está na lista. Responda com um número de 1 a 3.
-VID_PREVIEW: O vídeo para você ver (3.5 KiB). O pedido de aprovação vem em seguida.
-VID_RECEIVED: Gravação recebida (3.5 KiB).
+VID_PREVIEW: O vídeo para você ver (3.5 KB). O pedido de aprovação vem em seguida.
+VID_RECEIVED: Gravação recebida (3.5 KB).
 VID_RENDERING: Fazendo o vídeo final. O pedido de aprovação chega quando ele estiver pronto.
 VID_REVIEW_WORDS: Estas são as legendas. Para corrigir, responda à mensagem que pede a revisão delas, com uma linha por correção: errado -> certo. Quando estiverem certas, responda "continuar".\n\nmove, review
 VID_SCAN_CONCERN_BRAND: Nome de outra pessoa ou empresa
@@ -1359,7 +1359,7 @@ VID_STOCK_PREVIEW: Estas palavras serão enviadas para <sources>: move, review.
 VID_STOCK_PROVIDED: Mídia fornecida por notes.example (<link>)
 VID_STORYBOARD_ADVISORY: Uma imagem por cena sobre um fundo neutro. O vídeo pode ficar diferente.
 VID_STORYBOARD_NO_SCRIPT: Este post não tem roteiro para desenhar.
-VID_TOO_BIG: Este vídeo tem 3.5 KiB, e este aplicativo aceita no máximo 25. Envie pela página da plataforma (a página aberta no celular ainda não recebe vídeos), ou mande aqui um link do Google Drive.
+VID_TOO_BIG: Este vídeo tem 3.5 KB, e este aplicativo aceita no máximo 25. Envie pela página da plataforma (a página aberta no celular ainda não recebe vídeos), ou mande aqui um link do Google Drive.
 VID_WEB_FAILED: A busca na internet não terminou; nada foi guardado.
 VID_WEB_LIMIT: A busca na internet já rodou 3 vezes hoje, o limite deste projeto.
 VID_WEB_NEEDS_OWN: Este arquivo precisa da sua própria aprovação depois do aviso.

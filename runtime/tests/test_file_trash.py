@@ -162,7 +162,7 @@ def test_the_live_lines_open_the_card_of_the_file_in_the_google_subfolder_and_no
     assert not pk.said(lines[0], "CARD_FILE_FOUND", PT), "the name given is the file's whole name: the card does not ask"
     assert_card(lines[:7], PT, ("CARD_FILE_CODE_TRASH", {"read_at": effect_doc(desk, started)["read_at"].replace("T", " ").replace("Z", " UTC")}),
                 ("CARD_ACCOUNT", {"account": "google", "address": "pat@example.com"}), ("CARD_FILE_NAME", {"name": "openhora-mark.png", "service": "Google Drive"}),
-                ("CARD_FILE_FOLDER", {"folder": "Arquivos › openhora"}), ("CARD_FILE_TRASH_SIZE", {"size": f"{len(PNG)} B"}),
+                ("CARD_FILE_FOLDER", {"folder": "Arquivos › openhora"}), ("CARD_FILE_TRASH_SIZE", {"size": f"{len(PNG)} bytes"}),
                 ("CARD_FILE_TRASH_MODIFIED", {"modified": "2026-10-10T09:00:00.000Z"}), ("CARD_FILE_TRASH_DRIVE", {}))
     doc = effect_doc(desk, started)
     assert doc["operation"] == "trash" and doc["content"] is None and doc["target"] == {"kind": "file", "label": "default", "id": fdw.FILE_ID}

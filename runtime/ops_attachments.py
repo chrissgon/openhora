@@ -224,7 +224,7 @@ def _hold(project, ctx, folder, platform, ref, name, declared, declared_bytes, w
         problem = att.declared_problem({"type": declared, "size": declared_size}, att.FILE_CAP)      # what the bridge checked before the fetch, checked again by the authority
         if problem is not None:
             raise refuse(None, None, problem["code"], att.MEDIA if problem["code"] == "media" else att.TOO_LARGE.format(
-                name=name, size=att.size_text(problem["size"]), cap=att.size_text(att.FILE_CAP)))
+                name=name, size=att.size_text(problem["size"]), cap=att.size_text(att.FILE_CAP, limit=True)))
         today = core._stored(ctx, store.attachments_since, att.day_start())
         waiting = len(core._stored(ctx, store.attachments_list, ["held"]))
         if today["files"] >= att.DAY_FILES or today["bytes"] >= att.DAY_BYTES:

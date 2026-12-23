@@ -496,7 +496,7 @@ def card_lines(doc: dict, digest: str, new_addresses=()) -> list:
             ["CARD_MAIL_MESSAGE", {"body": guttered(doc["body"])}]]
     if doc["attachments"]:
         own.append(["CARD_MAIL_ATTACHMENTS", {"count": str(len(doc["attachments"]))}])
-        own += [["CARD_MAIL_ATTACHMENT", {"name": a["name"], "bytes": str(a["bytes"]), "sha": a["sha256"], "path": a["path"]}] for a in doc["attachments"]]
+        own += [["CARD_MAIL_ATTACHMENT", {"name": a["name"], "bytes": phrases.size(a["bytes"]), "sha": a["sha256"], "path": a["path"]}] for a in doc["attachments"]]
         own.append(["CARD_MAIL_ATTACH_NOTE", {}])
     own += [["CARD_MAIL_HASH", {"sha": digest}],
             ["CARD_MAIL_APPROVE", {"command": operations.command_line("approve", "<project>", pending_id="<this pending decision's id>", sha256=digest)}],
