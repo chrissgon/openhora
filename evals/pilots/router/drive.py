@@ -190,7 +190,8 @@ def cost_of(arm: str, folders: list, price) -> dict:
 
 
 def utilization(folders: list):
-    """The account's utilization of the last rate-limit event of the runs' streams, or None."""
+    """The account's utilization of the last rate-limit event of the runs' streams, or None: the highest of the event's
+    windows (rate_limit_info.unifiedWindows.<window>.utilization, a fraction)."""
     last = None
     for folder in folders:
         try:
@@ -205,9 +206,12 @@ def utilization(folders: list):
                     if not isinstance(event, dict) or event.get("type") != "rate_limit_event":
                         continue
                     info = event.get("rate_limit_info")
-                    value = (info if isinstance(info, dict) else event).get("utilization")
-                    if isinstance(value, (int, float)) and not isinstance(value, bool):
-                        last = value
+                    windows = info.get("unifiedWindows") if isinstance(info, dict) else None
+                    values = [w.get("utilization") for w in windows.values() if isinstance(w, dict)] \
+                        if isinstance(windows, dict) else []
+                    values = [v for v in values if isinstance(v, (int, float)) and not isinstance(v, bool)]
+                    if values:
+                        last = max(values)
         except OSError:
             continue
     return last
@@ -431,8 +435,9 @@ def stub_leave(case: dict, folder: str, reply: str) -> None:
             json.dump({"input": 1000, "output": 100, "cache_read": 500, "cache_write": 0,
                        "unknown_responses": extra.get("unknown", 0)}, f)
     with open(os.path.join(out, "stream.jsonl"), "w", encoding="utf-8") as f:
-        f.write(json.dumps({"type": "rate_limit_event",
-                            "rate_limit_info": {"utilization": extra.get("utilization", 0.1)}}) + "\n")
+        window = {"utilization": extra.get("utilization", 0.1), "resetsAt": 1798239600}
+        f.write(json.dumps({"type": "rate_limit_event", "rate_limit_info": {
+            "status": "allowed", "rateLimitType": "seven_day", "unifiedWindows": {"seven_day": window}}}) + "\n")
 
 
 def install_stub(case: dict, arm: str) -> None:

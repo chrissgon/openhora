@@ -278,13 +278,33 @@ def test_costs_with_a_meter_without_one_and_with_unknown_responses(tmp_path):
     assert drive.cost_of("T2", [], price)["charge"] == 0.50
 
 
-def test_utilization_is_the_last_events(tmp_path):
-    (tmp_path / "outputs").mkdir()
-    events = [{"type": "rate_limit_event", "rate_limit_info": {"utilization": 0.2}}, {"type": "assistant"},
-              {"type": "rate_limit_event", "rate_limit_info": {"utilization": 0.4}},
-              {"type": "rate_limit_event", "rate_limit_info": {"status": "allowed"}}]
-    (tmp_path / "outputs" / "stream.jsonl").write_text("".join(json.dumps(e) + "\n" for e in events) + "rate_limit_event\n")
-    assert drive.utilization([str(tmp_path)]) == 0.4
+# one event as a real run left it, byte for byte
+REAL_EVENT = ('{"type":"rate_limit_event","rate_limit_info":{"status":"allowed","resetsAt":1798239600,'
+              '"rateLimitType":"seven_day","isUsingOverage":false,'
+              '"unifiedWindows":{"seven_day":{"utilization":0.09,"resetsAt":1798239600}}}}')
+
+
+def stream(tmp_path, *lines):
+    (tmp_path / "outputs").mkdir(exist_ok=True)
+    (tmp_path / "outputs" / "stream.jsonl").write_text("".join(line + "\n" for line in lines))
+    return drive.utilization([str(tmp_path)])
+
+
+def windows(**values):
+    info = {"status": "allowed", "unifiedWindows": {name: {"utilization": v} for name, v in values.items()}}
+    return json.dumps({"type": "rate_limit_event", "rate_limit_info": info})
+
+
+def test_utilization_of_a_real_event(tmp_path):
+    assert stream(tmp_path, REAL_EVENT) == 0.09
+
+
+def test_utilization_is_the_highest_window_of_the_last_event(tmp_path):
+    bare = json.dumps({"type": "rate_limit_event", "rate_limit_info": {"status": "allowed"}})
+    assert stream(tmp_path, windows(seven_day=0.9), windows(seven_day=0.2, five_hour=0.96), '{"type":"assistant"}',
+                  bare, "rate_limit_event") == 0.96
+    assert stream(tmp_path, windows(five_hour=0.96), windows(seven_day=0.4, five_hour=0.3)) == 0.4
+    assert stream(tmp_path, bare) is None
     assert drive.utilization([str(tmp_path / "none")]) is None
 
 
