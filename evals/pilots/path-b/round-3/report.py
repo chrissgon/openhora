@@ -51,7 +51,8 @@ FIXTURE_RULES = (
     "A step outside the code areas brings back only what it writes under `docs/` (so every written deliverable that is not "
     "code is under `docs/`).",
     "A step gets `AGENTS.md` only if its skill declares it (so the driver gives it to every step).",
-)
+    "A pull request needs a change outside the documents. In a task whose files are all under `docs/`, B's "
+    "last step is refused before any model call and counts as not done, and no file is lost.")
 CANNOT_SAY = (
     "A drop means that no gain of about 25 points or more was seen, not that there is no gain.",
     "Path B with a strong check was not tested. If H passes and B does not, that does not say the process is worse.",
@@ -82,8 +83,8 @@ def keys_of(tasks: str, task: str) -> list:
         return [{"id": c["id"], "kind": c["kind"], "critical": bool(c["critical"])} for c in json.load(f)["checks"]]
 
 
-B_HELPED = ("**Read this first:** B got four corrections before stage 1 and the other arms got none of their own (RULE.md, "
-            "introduction and section 11). In the product today, B would meet these limits of the runtime.")
+B_HELPED = ("Path B was helped once more after its last trial, before any run of stage 1 (RULE.md, section 11). No other arm "
+            "got help of its own.")
 
 
 # --- table 1 ---------------------------------------------------------------------------------------------------------------
