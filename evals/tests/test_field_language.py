@@ -52,12 +52,17 @@ def figures(uses, judged, mean):
     return {"uses": uses, "judged": judged, "mean": mean}
 
 
+def language(row):
+    """The totals and the language split of a model's field columns (the other split is test_field_instructions')."""
+    return {k: v for k, v in row["models"]["s-model"]["field"].items() if k != "instructions_present"}
+
+
 def test_the_field_columns_are_split_by_the_key_and_the_three_groups_add_up(root, repo):
     B.field(repo, saying(B.use(1, "worked") + B.use(2), True) + saying(B.use(3, "failed"), False) + B.use(4, "corrected"))
     B.git(root, "add", "-A")
     B.git(root, "commit", "-q", "-m", "field")
     row = B.band(root, repo, authors=es.evidence_authors(str(root)))
-    assert row["models"]["s-model"]["field"] == {
+    assert language(row) == {
         "uses": 4, "judged": 3, "mean": 0.5,
         "language_set": {"true": figures(2, 1, 1.0), "false": figures(1, 1, 0.0), "unknown": figures(1, 1, 0.5)}}
 
@@ -72,9 +77,9 @@ def test_the_split_is_of_the_capped_lines_of_each_contributor(root, repo, newest
     B.git(root, "commit", "-q", "-m", "field", author="Ana <ana@mail.example>")
     row = B.band(root, repo, authors=es.evidence_authors(str(root)))
     empty = figures(0, 0, None)
-    assert row["models"]["s-model"]["field"] == {"uses": 20, "judged": 20, "mean": 1.0,
-                                                 "language_set": {"true": empty, "false": empty, "unknown": empty,
-                                                                  str(newest).lower(): figures(20, 20, 1.0)}}
+    assert language(row) == {"uses": 20, "judged": 20, "mean": 1.0,
+                             "language_set": {"true": empty, "false": empty, "unknown": empty,
+                                              str(newest).lower(): figures(20, 20, 1.0)}}
 
 
 # --- the real repository ----------------------------------------------------------------------------------------------
@@ -100,9 +105,9 @@ def bands(status):
             for r in status["skills"]}
 
 
-def test_the_key_moves_nothing_on_any_skill_of_the_repository(tmp_path):
-    """Every skill gets three `failed` uses on the lead model after its newest lab event, by the owner, so that the field
-    signal is on: the status is the same with the key absent, true and false, but for the split itself."""
+def statuses(tmp_path, say=saying):
+    """A function of (value, signal) giving the status of the real repository with every committed field line saying `value`
+    (through `say`) and, with `signal`, three `failed` uses per skill that turn its field signal on."""
     authors, lead = es.evidence_authors(str(REPO)), es.subject_model(es.load_gate(str(REPO)))
     if authors is None:
         pytest.skip("no git history to read the contributors from")
@@ -116,15 +121,15 @@ def test_the_key_moves_nothing_on_any_skill_of_the_repository(tmp_path):
     def status(value, signal):
         base, files, known = tmp_path / f"{value}-{signal}", {}, dict(authors)
         for skill in skills:
-            found = [(authors.get(os.path.relpath(p, REPO).replace(os.sep, "/"), owner), saying(lines, value))
+            found = [(authors.get(os.path.relpath(p, REPO).replace(os.sep, "/"), owner), say(lines, value))
                      for p, lines in committed.get(skill, [])]
             if signal:
                 folder = str(REPO / "skills" / skill)
                 version = es.skill_version(folder)
                 digest = {l["version"]: l["content_sha256"] for l in es.read_versions(folder)[0]}[version]
-                found.append((owner, saying([{"record": "verdict", "skill": skill, "version": version, "content_sha256": digest,
-                                              "model": lead, "adapter": "unknown", "use": f"{n:08x}", "week": "2099-W10",
-                                              "score": 0, "judge": "user"} for n in range(1, 4)], value)))
+                found.append((owner, say([{"record": "verdict", "skill": skill, "version": version, "content_sha256": digest,
+                                          "model": lead, "adapter": "unknown", "use": f"{n:08x}", "week": "2099-W10",
+                                          "score": 0, "judge": "user"} for n in range(1, 4)], value)))
             for who, lines in found:
                 path = write(base, skill, lines)
                 files.setdefault(skill, []).append(path)
@@ -134,6 +139,13 @@ def test_the_key_moves_nothing_on_any_skill_of_the_repository(tmp_path):
             patch.setattr(es, "evidence_authors", lambda root=None: known)
             return es.all_status(str(REPO))
 
+    return status
+
+
+def test_the_key_moves_nothing_on_any_skill_of_the_repository(tmp_path):
+    """Every skill gets three `failed` uses on the lead model after its newest lab event, by the owner, so that the field
+    signal is on: the status is the same with the key absent, true and false, but for the split itself."""
+    status, lead, skills = statuses(tmp_path), es.subject_model(es.load_gate(str(REPO))), es.skill_names(str(REPO))
     absent, true, false = (status(value, True) for value in (None, True, False))
     assert [r["skill"] for r in absent["skills"] if not r["field"]["on"]] == []
     assert without_key(absent) == without_key(true) == without_key(false)
