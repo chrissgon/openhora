@@ -1176,6 +1176,7 @@ STATE_STUCK: Stuck: task 42, "Quarterly review", is openbring the report.
 STATE_WAITING: Waiting for you: Ana Lima, Bruno Reis.
 STATE_WAITS: What waits for you: 3.
 STATE_WAIT_ITEM: plan "Quarterly review" (decision 42)
+STATUS_PRIVATE_LINE: (where the work stands, with words from your accounts)
 STILL_WORKING: Still working on the last message.
 TAP_CLOSED: This card was already decided or closed, so nothing was done.
 TAP_REPLACED: This card was replaced by a newer one, so nothing was done. Use the newer card.
