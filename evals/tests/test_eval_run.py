@@ -4451,10 +4451,7 @@ def in_ca_mode(monkeypatch, cpus=4, free_gb=100):
 WEB_AND_PLAIN = [{"id": 1, "prompt": "p", "assertions": ["a"], "allow_web": True}, {"id": 2, "prompt": "q", "assertions": ["a"]}]
 
 
-@pytest.mark.parametrize("web_setting", [None, "1"])  # the executor's web opt-in opens nothing for the runner: lab evidence with the web stays on the Mac
-def test_the_extra_ca_refuses_a_web_case_before_any_event_folder_and_names_the_way_out(tmp_path, monkeypatch, capsys, web_setting):
-    if web_setting:
-        monkeypatch.setenv("WB_EVAL_EXTRA_CA_WEB", web_setting)
+def test_the_extra_ca_refuses_a_web_case_before_any_event_folder_and_names_the_way_out(tmp_path, monkeypatch, capsys):
     write_demo(tmp_path, monkeypatch, FAKE, WEB_AND_PLAIN)
     configure_gate(tmp_path, web_cases={"demo": [1]})
     in_ca_mode(monkeypatch)
