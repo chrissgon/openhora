@@ -187,7 +187,7 @@ EXPECTED_STATES += [
     "ub-15/effect", "ub-15/question", "ub-15/acceptance", "ub-15/your-document", "ub-15/plan", "ub-15/route", "ub-15/route-choose", "ub-15/review", "ub-15/delivery",
     "ub-15/error-write", "ub-15/error-elsewhere", "ub-15/drop-over", "ub-15/drop-refused", "ub-15/error-stale", "ub-15/error-config", "ub-15/resolved",
     "ub-15/resolved-last", "ub-15/resolved-colleague", "ub-15/resolved-delegation", "ub-15/resolved-peers", "ub-15/withheld", "ub-15/lan", "ub-15/reopened",
-    "ub-15/reopen-refused", "ub-15/long-title", "ub-15/markup-title", "ub-15/long-exact",
+    "ub-15/reopen-refused", "ub-15/long-title", "ub-15/markup-title", "ub-15/long-exact", "ub-15/hidden",
     "ub-15/computer", "ub-15/phone", "ub-15/phone-question", "ub-15/phone-resolved",
 ]
 EXPECTED_STATES += [  # UB-16 task detail and the day's decisions, drawn after UB-15

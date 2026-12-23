@@ -18,6 +18,9 @@ const HASH = "fictional-hash-of-the-content";   // bound to the card, never show
 // The exact content of the publish: the canvas's address is written without its scheme (no gallery file names one).
 const PUBLISH = "Telegram · Northwind channel\nThe pricing page is live: three plans, one clear price list. northwind.example/pricing";
 const LONG_PUBLISH = `${PUBLISH}\n\nWhat changed: the Starter plan now includes custom domains, Pro adds the analytics export, and Team gets single sign-on and an uptime promise. The old prices stay valid for current customers until the end of their term. Questions go to the help page or to the Northwind channel.\n\n#pricing #launch`;
+// A publish with characters nobody can see, written as escapes: a zero-width space, a direction override and a run of tag letters.
+const TAGS = [..."read this first"].map((letter) => String.fromCodePoint(0xe0000 + letter.charCodeAt(0))).join("");
+const HIDDEN_PUBLISH = `Telegram · Northwind channel\nRead the\u200B guide at northwind.example/\u202Eegap${TAGS}\nThe three plans are live \u{1F468}\u200D\u{1F4BB} \u2764\uFE0F`;
 const DELIVERY = "video: launch-teaser.mp4\nlength: 0:42\nformat: 1080 × 1920, H.264\nfor: Telegram · Northwind channel";
 
 const effect = (changes = {}) => ({
@@ -199,6 +202,8 @@ export function drawDecisionCard(col, cell) {
     ["ub-15/markup-title", "A title that holds markup is shown as typed, as text", () => drawer(effect({ title: "<img src=x onerror=alert(1)>" }))],
     ["ub-15/long-exact", "Long exact content: the block grows with the text and never scrolls inside the card (the body scrolls inside)",
       () => drawer(effect({ effect: { variant: "publish", text: LONG_PUBLISH } }))],
+    ["ub-15/hidden", "Characters nobody can see: each is marked where it stands, a run in one mark with its count, and a sentence above the content says how many; the text is unchanged and the approval is offered. The emoji stay quiet",
+      () => drawer(effect({ effect: { variant: "publish", text: HIDDEN_PUBLISH } }))],
   ];
   const place = [
     ["ub-15/computer", "On a computer: Bruno’s card in the right drawer over the building, opened from his raised hand (or the amber count of his row); the world stays drawn beside it, the drawer stands 8 px left of the column at the right edge, which holds the agent rail at its top and the floating world group at its foot and does not move, and the address reads #/p/northwind-site/card/42; the left list stands at the left edge; the feed's closed line stands at the foot with its handle above it, and the group's bottom edge is level with the drawer's (the drawer, the list and the group stop above the handle, 730 px tall)", computer],

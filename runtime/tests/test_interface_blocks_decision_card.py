@@ -34,11 +34,14 @@ RULES = [
     ('.wb-blk-dcd-plain', 'flex: none; height: 28px; box-sizing: border-box; padding: 0 10px; font-size: 12px;'),
     ('.wb-blk-dcd-sec', 'display: flex; flex-direction: column; gap: 4px; min-width: 0;'),
     ('.wb-blk-dcd-exact', 'margin: 0; font-family: var(--wb-font-mono); font-size: 12.5px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--pui-text);'),
+    ('.wb-blk-dcd-hid', 'display: inline-block; unicode-bidi: isolate; direction: ltr; margin: 0 1px; padding: 0 3px; border: 1px solid var(--wb-ink-warn); border-radius: 4px; background-color: color-mix(in oklab, var(--pui-warn) 22%, transparent); color: var(--pui-text); font-family: var(--wb-font-mono); font-size: 10.5px; line-height: 1.4; white-space: nowrap;'),
+    ('.wb-blk-dcd-hid::before', 'content: attr(data-mark);'),
+    ('.wb-blk-dcd-hid > span', 'font-size: 0;'),
     ('.wb-blk-dcd-text', 'margin: 0; overflow-wrap: anywhere; white-space: pre-line;'),
     ('.wb-blk-dcd-text.is-plain', 'font-family: var(--wb-font-mono); font-size: 12.5px; white-space: pre-wrap;'),
     ('.wb-blk-dcd-md > .wb-md', 'white-space: pre-line;'),
     ('.wb-blk-dcd-rows', 'list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px;'),
-    ('.wb-blk-dcd-rows > li', 'font-size: 13px; line-height: 1.5; overflow-wrap: anywhere;'),
+    ('.wb-blk-dcd-rows > li', 'font-size: 13px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere;'),
     ('.wb-blk-dcd-rows-foot', 'overflow-wrap: anywhere;'),
     ('.wb-blk-dcd-line', 'margin: 0; font-size: 13px; line-height: 1.5; color: var(--pui-text-muted); overflow-wrap: anywhere;'),
     ('.wb-blk-dcd-actions', 'align-items: center; flex-wrap: wrap;'),
@@ -59,7 +62,7 @@ RULES = [
     ('.wb-blk-dcd-av-s > .wb-blk-avatar-art', 'width: 20px; height: 20px;'),
     ('.wb-blk-dcd-paths', 'list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px;'),
     ('.wb-blk-dcd-path', 'display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 28px;'),
-    ('.wb-blk-dcd-path > code', 'flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;'),
+    ('.wb-blk-dcd-path > code', 'flex: 1 1 auto; min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere;'),
     ('.wb-blk-dcd-textlink', 'flex: none; font-size: 13px; color: var(--wb-link); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 2px; text-decoration-color: var(--wb-link);'),
     ('.wb-blk-dcd-textlink:hover', 'text-decoration-thickness: 2px;'),
     ('.wb-blk-dcd-kept', 'margin-top: 4px;'),
@@ -77,7 +80,7 @@ RULES = [
     ('.wb-blk-dcd-verdicts', 'justify-content: flex-start;'),
     ('.wb-blk-dcd-tbox', 'box-sizing: border-box; width: 100%; max-width: 100%; overflow-x: auto; border: 1px solid var(--pui-border); border-radius: var(--pui-radius); background-color: var(--wb-raised); scrollbar-width: thin; scrollbar-color: var(--pui-text-muted) transparent;'),
     ('.wb-blk-dcd-table', 'width: max-content; min-width: 100%; font-size: 12px; line-height: 1.5;'),
-    ('.wb-blk-dcd-table th, .wb-blk-dcd-table td', 'box-sizing: border-box; padding: 7px 8px; white-space: nowrap; vertical-align: middle;'),
+    ('.wb-blk-dcd-table th, .wb-blk-dcd-table td', 'box-sizing: border-box; padding: 7px 8px; white-space: pre-wrap; vertical-align: middle;'),
     ('.wb-blk-dcd-num', 'text-align: end; font-variant-numeric: tabular-nums;'),
     ('.wb-blk-dcd-twho', 'display: flex; align-items: center; gap: 6px; min-width: 0;'),
     ('.wb-blk-dcd-twho > .wb-blk-name-link', 'min-width: 0; max-width: 88px;'),
@@ -123,7 +126,7 @@ STATES = [
     "ub-15/effect", "ub-15/question", "ub-15/acceptance", "ub-15/your-document", "ub-15/plan", "ub-15/route", "ub-15/route-choose", "ub-15/review", "ub-15/delivery",
     "ub-15/error-write", "ub-15/error-elsewhere", "ub-15/drop-over", "ub-15/drop-refused", "ub-15/error-stale", "ub-15/error-config", "ub-15/resolved",
     "ub-15/resolved-last", "ub-15/resolved-colleague", "ub-15/resolved-delegation", "ub-15/resolved-peers", "ub-15/withheld", "ub-15/lan", "ub-15/reopened",
-    "ub-15/reopen-refused", "ub-15/long-title", "ub-15/markup-title", "ub-15/long-exact",
+    "ub-15/reopen-refused", "ub-15/long-title", "ub-15/markup-title", "ub-15/long-exact", "ub-15/hidden",
     "ub-15/computer", "ub-15/phone", "ub-15/phone-question", "ub-15/phone-resolved",
 ]
 
@@ -166,7 +169,7 @@ def test_the_modules_draw_with_icon_files_and_reach_nothing():
     card = (BLOCKS / "decision-card.js").read_text(encoding="utf-8")
     model = (BLOCKS / "decision-card-model.js").read_text(encoding="utf-8")
     assert "<svg" not in card and "innerHTML" not in card and "innerHTML" not in model
-    assert re.findall(r"""from\s+["']([^"']+)["']""", card) == ["../dom.js", "../frame/icons.js", "./spinner.js", "./bust.js", "./children.js", "./inbox-model.js", "./decision-card-model.js"]
+    assert re.findall(r"""from\s+["']([^"']+)["']""", card) == ["../dom.js", "../frame/icons.js", "./spinner.js", "./bust.js", "./children.js", "./inbox-model.js", "./hidden-text.js", "./decision-card-model.js"]
     assert re.findall(r"""from\s+["']([^"']+)["']""", model) == ["../format.js"]
     assert not re.search(r"\bdocument\.[a-z]", model) and "../dom.js" not in model, "the model is pure"
     assert "location" not in card and "fetch" not in card
@@ -333,7 +336,7 @@ def test_every_kind_draws_one_anatomy_with_the_boards_copy(tmp_path):
     assert o["table"]["agent"] == "Bruno" and o["table"]["check"] == "checkbox" and o["table"]["waits"] == (
         "Before it startsGo ahead on Check the linkswaits for Build the pricing pageTick Go ahead to start a task without waiting for what is listed; a task you leave unticked waits.")
     ro = o["route"]
-    assert ro["plain"] is None and ro["summaries"] == ["Show the agent's reply"]
+    assert ro["plain"] == ["Plain text", "false"] and ro["summaries"] == ["Show the agent's reply"]
     assert [(b["text"], b["cls"]) for b in ro["buttons"]] == [("Cancel the request", "pui-btn pui-outline pui-surface"), ("Choose a flow", "pui-btn pui-outline pui-theme")]
     assert ro["exact"] == [["0", "The planning agent's reply", "Request #14 asks for a page."]]
     co = o["choose"]
@@ -882,7 +885,7 @@ def test_a_question_an_acceptance_and_a_review_body_render_as_markdown_and_the_e
     assert o["plain"] == {"text": body, "strong": 0, "pressed": "true"}, "Plain text shows the body exactly as it came"
     assert o["bare"] == {"text": body, "strong": 0}, "with no renderer the body is its text, line breaks and all"
     assert o["effect"] == {"strong": 0, "items": 0, "exact": "Publish **this** exactly.\n- not a list"}, "what will be sent is never rendered"
-    assert o["route"] == {"strong": ["a page"], "label": "The planning agent's reply", "toggle": 0}, "the planning agent's reply is rendered too"
+    assert o["route"] == {"strong": ["a page"], "label": "The planning agent's reply", "toggle": 1}, "the planning agent's reply is rendered too"
 
 
 ESCAPE_TYPED = r"""
