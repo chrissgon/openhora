@@ -10,4 +10,8 @@
 
 **Left out.** `RM_WHY_LATE` and `WEEK_SUMMARY_EARLIER_MISSED` keep their text: the new ones said the platform was off, which is not the only way a reminder or a hand-over is missed. Their new texts ship in package 7, after the maintainer approves them.
 
+**Still open.** `RM_WHY_LATE` still names the bridge until package 7. The terminal's help in `runtime/cli.py` and `runtime/operations.py` still says "read by the computer"; those files are outside this package.
+
+**At the update.** A question already open with the old English body (for example a video draft) is shown in English to a person whose language is Portuguese, because the translation is found by the exact English sentence. It affects only what is open when the new version starts.
+
 **Golden rows.** The two rows `cb-9.fa_line_not_built.01` and `cb-9.fa_line_not_proven.01` of `runtime/tests/entry_ext/cb-9.golden.jsonl` were recorded again for this decision. Only the words sent differ; no operation, kind, card or count changed.
