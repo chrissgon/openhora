@@ -1262,9 +1262,9 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
     return f && m && m.box.parentElement && outsideShown(m) ? f : null;
   }
 
-  /** The label's theme edge: the first of pointed and focused whose outside is drawn, so that it goes where the corners go; else the one pointed at. */
+  /** The label's theme edge: the first of pointed and focused whose outside is drawn, so that it goes where the corners go; else pointed or focused, so that an open one keeps it. */
   function markLabel() {
-    const edge = [pointed, focused].find((id) => outsideOf(id)) || pointed;
+    const edge = [pointed, focused].find((id) => outsideOf(id)) || pointed || focused;
     for (const [id, label] of labelEls) label.classList.toggle("is-selected", id === edge);
   }
 

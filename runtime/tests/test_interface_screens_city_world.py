@@ -2482,6 +2482,23 @@ console.log(JSON.stringify({ ...o, both: { marks: marksOf(world), edge: selected
     assert out["both"] == {"marks": [out["g"]], "edge": [out["g"]]}
 
 
+@needs_node
+def test_an_open_building_focused_by_the_keyboard_keeps_its_labels_edge(tmp_path):
+    out = node(tmp_path, RIG + MARK + r"""
+const { world, model } = await make("s3-c-world");
+const f = model.plan.buildings[0];
+const entry = entryOf(world, model.projects.find((x) => x.id === f.id).name);
+const o = { id: f.id, open: Boolean(world.interiorOf(f.id)) };
+fire(entry, "focus"); await run(4);
+o.focus = { marks: marksOf(world), edge: selectedOf(world) };
+fire(entry, "blur"); await run(4);
+console.log(JSON.stringify({ ...o, blur: selectedOf(world) }));
+""")
+    assert out["open"]
+    assert out["focus"] == {"marks": [], "edge": [out["id"]]}, "no corners over an open building, and its name still says where the keyboard is"
+    assert out["blur"] == []
+
+
 # --- review round 3, L1: a double tap or click on empty ground goes to the overview -----------------------------------------------------------------------------------------
 
 
