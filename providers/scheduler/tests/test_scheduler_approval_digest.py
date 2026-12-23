@@ -21,7 +21,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
-from launch_kit import as_launched, launch_arguments, unit_file
+from launch_kit import as_launched, launch_arguments, runner_arguments, runner_copy, unit_file
 
 HERE = Path(__file__).resolve().parent.parent
 MARKER_CODE = "import sys; open({marker!r}, 'w').write(open(sys.argv[1]).read())"
@@ -587,7 +587,8 @@ def assert_refused(s, kind, reason, marker=None):
 def test_the_unit_carries_the_digest_that_was_approved(s, kind):
     job_id = start(s, kind)
     job = s.job(job_id)
-    assert launch_arguments(s.env, job_id)[1:] == [job["runner"]["copy"], "run", "--id", job_id, "--approved", job["approved"]]
+    args = launch_arguments(s.env, job_id)
+    assert [runner_copy(args), *runner_arguments(args)] == [job["runner"]["copy"], "run", "--id", job_id, "--approved", job["approved"]]
 
 
 @KINDS

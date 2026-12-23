@@ -21,7 +21,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-from launch_kit import as_launched
+from launch_kit import as_launched, runner_copy as launched_copy
 
 SCRIPT = Path(__file__).resolve().parent.parent / "launchd.py"
 
@@ -338,7 +338,7 @@ def test_launchd_calls_the_runner_copy_and_a_changed_runner_is_refused(env, tmp_
     _, _, marker = schedule(env, tmp_path, datetime.now(timezone.utc) + timedelta(minutes=1))
     data = job(env)
     plist = plistlib.loads((Path(env["SCHEDULER_AGENTS_DIR"]) / "dev.openhora.scheduler.post-1.plist").read_bytes())
-    runner_copy = Path(plist["ProgramArguments"][1])
+    runner_copy = Path(launched_copy(plist["ProgramArguments"]))
     assert runner_copy == Path(data["runner"]["copy"])
     assert runner_copy.parent.parent == Path(env["SCHEDULER_HOME"]) / "post-1"
     assert runner_copy.read_bytes() == SCRIPT.read_bytes()
