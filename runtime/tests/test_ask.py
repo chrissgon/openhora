@@ -284,7 +284,7 @@ def test_with_docker_off_the_answer_says_the_environment_is_off_and_never_shows_
     assert out["ran"] is True and out["refusal"] == "failed" and out["answer"] is None
     only(out["reply"], "ASK_NO_ENV")
     assert out["reply"] == phrases.en("ASK_NO_ENV")
-    for private in ("daemon", "docker:", "internal", "answer run failed", "Nothing was answered"):
+    for private in ("daemon", "docker:", "internal", "answer run failed", "could not finish the answer", "Nothing was answered"):
         assert private not in out["reply"], private
     store, conn = two["ctx"]["store"], two["ctx"]["conn"]
     run = store.task_run_get(conn, out["run_id"])

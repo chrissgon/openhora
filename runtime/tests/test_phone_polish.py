@@ -124,14 +124,14 @@ def test_a_phone_card_prints_no_hash_says_pedido_in_portuguese_and_request_in_en
     configure(day, language="pt-BR")
     day.say(OWNER, LINE)
     card = the_card(day)
-    assert "pedido #" in card["text"] and "efeito" not in card["text"] and "sha256" not in card["text"]
+    assert "pedido de aprovação #" in card["text"] and "efeito" not in card["text"] and "sha256" not in card["text"]  # validate: allow english-only -- the pt-BR words
     pk.assert_said(card["text"], "APPROVES_LINE", PT)
 
 
 def test_the_kind_words_are_plain_in_both_columns():
     assert [phrases.kind_word(k, None) for k in ("plan", "effect", "question", "review", "acceptance")] == ["plan", "request", "question", "review", "acceptance"]
     assert [phrases.kind_word(k, {"language": "pt-BR"}) for k in ("plan", "effect", "question", "review", "acceptance")] == [
-        "plano", "pedido", "pergunta", "revisão", "aceite"]  # validate: allow english-only -- the pt-BR words
+        "plano", "pedido de aprovação", "pergunta", "revisão", "aceite"]  # validate: allow english-only -- the pt-BR words
 
 
 def test_the_button_still_binds_to_the_stored_hash_and_a_card_that_changed_is_refused(day):

@@ -361,9 +361,9 @@ def test_vacuity_a_stop_that_ignores_whose_run_it_is_stops_the_askers_search_for
 
 
 def quoted(sentence):
-    """The word between the two single quotes of a sentence."""
-    first = sentence.index("'")
-    return sentence[first + 1:sentence.index("'", first + 1)]
+    """The word between the two double quotes of a sentence."""
+    first = sentence.index('"')
+    return sentence[first + 1:sentence.index('"', first + 1)]
 
 
 @pytest.mark.parametrize("tag", ["pt-BR", "en", "es", "fr", "de", "it"])
@@ -379,12 +379,12 @@ def test_the_word_the_research_acknowledgement_names_is_in_the_stop_list_of_its_
 
 def test_the_acknowledgements_literal_words_are_pare_and_stop_and_the_sentences_are_the_makers_wording():
     # literal: the stop word the acknowledgement shows is in the closed list of stop words (the text is the limit)
-    assert phrases.text("ACK_RESEARCH", {"language": "en"}) == "Searching... Send 'Stop' to cancel."
-    assert phrases.text("ACK_RESEARCH", {"language": "pt-BR"}) == "Pesquisando... Digite 'Pare' para cancelar."
+    assert phrases.text("ACK_RESEARCH", {"language": "en"}) == 'Searching... Send "Stop" to cancel.'
+    assert phrases.text("ACK_RESEARCH", {"language": "pt-BR"}) == 'Pesquisando... Digite "Pare" para cancelar.'
 
 
 def test_vacuity_a_sentence_that_names_a_word_no_list_holds_is_noticed(monkeypatch):
     table = phrases.TABLE["en"]
-    monkeypatch.setitem(table, "ACK_RESEARCH", "Searching... Send 'Halt' to cancel.")
+    monkeypatch.setitem(table, "ACK_RESEARCH", 'Searching... Send "Halt" to cancel.')
     word = quoted(phrases.text("ACK_RESEARCH", {"language": "en"}))
     assert natural.ascii_normal(word) not in plan_confirm.STOP_WORDS["en"] and plan_confirm.stop_form(word) is False, "the check of the test above fails for 'Halt'"

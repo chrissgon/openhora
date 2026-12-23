@@ -24,7 +24,7 @@ PT = {"language": "pt-BR"}
 PROSE = "I looked around and I am not sure what you want.\n"
 SENTENCE = phrases.text("PHONE_NOT_UNDERSTOOD", None)      # the sentence of the table: the oracle `problems` reads it as a text
 COMMAND = re.compile(r"(^|\s)/[a-z]+")
-FORBIDDEN = ("route --flow", "python3", "uv run", "pedido 8", "/cancel", "/new", "did not name a flow")
+FORBIDDEN = ("route --flow", "python3", "uv run", "pedido 8", "/cancel", "/new", "did not name a flow", "did not say how to do")
 
 
 def problems(reply: str) -> list:

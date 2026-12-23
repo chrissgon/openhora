@@ -3,7 +3,7 @@
   "table": {
     "VID_DIRECT_BUTTON": "Propose the edit",
     "VID_DIRECT_REVISE_BUTTON": "Ask for changes",
-    "VID_DIRECT_SENT": "Pressing this sends {model}, and that model's company, the words of your recording and when each was said, their intonation as closed words and numbers, the script of the post, four figures of your video identity, and the ids and descriptions of your sound library and your fonts. Never a picture, a frame or any audio. It runs up to {runs} times, at most {minutes} minutes and {usd} dollars in all. Nothing is applied until it is in this review, where you can change or remove it.",
+    "VID_DIRECT_SENT": "Pressing this sends {model}, and that model's company, the words of your recording and when each was said, the tone of voice (only as words of a fixed list and numbers), the script of the post, four figures of your video identity, and the codes and descriptions of your sound library and your fonts. Never a picture, a frame or any audio. It runs up to {runs} times, at most {minutes} minutes and {usd} dollars in all. Nothing is applied until it is in this review, where you can change or remove it.",
     "VID_DIRECT_DONE": "The director's proposal is in the review: {count} changes you can edit or remove here. Nothing is approved for you.",
     "VID_DIRECT_NOT_APPLIED": "{count} proposed changes were not applied; each says why.",
     "VID_DIRECT_FAILED": "The director did not finish; nothing was applied.",
@@ -19,7 +19,7 @@
     "VID_DIRECT_CODE_NOTHING_TO_REVISE": "There is no proposal of the director to revise yet.",
     "VID_DIRECT_CODE_SKILL_MISSING": "The video director is not available on the platform yet.",
     "VID_DIRECT_CODE_SKILL_UNFIT": "The video director does not fit this version of the platform, so it did not start.",
-    "VID_DIRECT_CODE_INVALID": "The director's answer was not a proposal the checker could read; nothing was applied.",
+    "VID_DIRECT_CODE_INVALID": "The director's answer could not be read as a proposal; nothing was applied.",
     "VID_DIRECT_CODE_CONFLICT": "The review changed while the proposal was being put in; nothing was applied. Press the button again.",
     "VID_DIRECT_CODE_RECORD_LOST": "The edits were applied, but the director's marks and reasons could not be saved; the review holds the edits and shows no mark for them. Reload the review.",
     "VID_DIRECT_CODE_REVISE_CONFLICT": "What the director put in earlier cannot be taken out as it stands; nothing was applied.",

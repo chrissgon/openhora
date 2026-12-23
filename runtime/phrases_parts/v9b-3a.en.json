@@ -6,7 +6,7 @@
     "VID_STOCK_FOUND": "{found} candidates for {slots} slots; pick one per slot, then fetch the picks.",
     "VID_STOCK_NOT_APPROVED": "Approve the media set, or clear the picks, before you continue.",
     "VID_STOCK_CREDIT": "Credit to put in the caption",
-    "VID_STOCK_CLIP_NOT_DRAWN": "This engine cannot draw clips yet. Pick a picture for this slot.",
+    "VID_STOCK_CLIP_NOT_DRAWN": "Clips cannot be placed in this video yet. Pick a picture for this slot.",
     "CARD_VIDEO_ASSET": "Picture: {slot}, {source}, {licence}, check code {sha}",
     "CARD_VIDEO_WEB": "Found on the web, licence not checked: {host}",
     "VID_STOCK_PROVIDED": "Media provided by {source} ({link})",

@@ -289,7 +289,7 @@ def test_vacuity_a_column_that_repeats_the_english_or_says_the_router_is_noticed
     for live in ("northwind-shop: #14 pergunta: A rota não foi reconhecida", "pending decision 14 is a question: reject takes a plan, an acceptance or an effect",  # validate: allow english-only -- the live lines of the maintainer's screen
                  "O roteador pergunta"):
         assert problems(live), live
-    assert problems("Pergunta #14 dispensada.") == [] and problems("Para dispensar, responda: /reject <número>.") == []  # validate: allow english-only -- the Portuguese sentences under test
+    assert problems("Pergunta #14 dispensada.") == [] and problems('Para dispensar, envie "/reject" e o número dela.') == []  # validate: allow english-only -- the Portuguese sentences under test
 
 
 # --- /help ---------------------------------------------------------------------------------------------------------------------------------------

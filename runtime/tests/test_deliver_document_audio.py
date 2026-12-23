@@ -46,7 +46,7 @@ def test_the_document_holds_the_rows_and_the_body_and_card_hold_counts_and_the_l
     assert dd.check(copy.deepcopy(d)) and d["audio"] == ROWS and d["audio_drawn"] == DRAWN
     assert dd.audio_lines(d) == [["CARD_VIDEO_AUDIO_COUNTS", {"music": "1", "effects": "3"}], ["CARD_VIDEO_AUDIO_LOUDNESS", {"lufs": "-14.0", "peak": "-1.5"}],
                                 ["CARD_VIDEO_AUDIO_LICENCES", {"count": "2", "sha": SHA_ROWS}]]
-    assert dd.audio_sentences(d) == ["Sound: 1 music, 3 effects", "Target loudness: -14.0 LUFS, -1.5 dBTP", f"2 sounds; their licences are on the platform's page, but not yet on one opened on a phone (check code {SHA_ROWS})"]
+    assert dd.audio_sentences(d) == ["Sound: 1 music, 3 effects", "Volume asked for: -14.0, highest peak -1.5", f"2 sounds; their licences are on the platform's page, but not yet on one opened on a phone (check code {SHA_ROWS})"]
     assert SHA_ROWS == hashlib.sha256(json.dumps(ROWS, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")).hexdigest()
     card, body = dd.card_lines(d, DIGEST), dd.body(d, DIGEST)
     assert phrases.card_valid(card) and phrases.card_text(card) == body
@@ -115,9 +115,9 @@ def test_the_delivery_of_a_video_with_sounds_carries_the_rows_the_counts_and_no_
     assert gate["payload"]["effect"].get("audio") == 2
 
 
-MIX = "Mix measured before the master: -23.4 LUFS, -6.1 dBTP; "
-LINES = {"linear": MIX + "the master applied a constant gain", "limited": MIX + "the master applied a constant gain and a peak limiter",
-         "dynamic": MIX + "the level could not be held with a constant gain", "silent": "Mix measured before the master: silent, no gain was applied"}
+MIX = "Volume measured before the final adjustment: -23.4, peak -6.1; "
+LINES = {"linear": MIX + "the adjustment raised or lowered the whole sound equally", "limited": MIX + "the adjustment raised or lowered the whole sound equally and held back the loudest peaks",
+         "dynamic": MIX + "adjusting the whole sound equally was not enough to reach the volume", "silent": "Volume measured before the final adjustment: no sound, so nothing was adjusted"}
 
 
 @pytest.mark.parametrize("mode", list(MEASURED))
@@ -125,7 +125,7 @@ def test_the_measured_loudness_is_said_with_its_mode_in_the_body_and_the_card(mo
     line = LINES[mode]
     d = doc(audio=ROWS, audio_drawn=dict(DRAWN, measured=copy.deepcopy(MEASURED[mode])))
     assert dd.check(copy.deepcopy(d))
-    assert line in dd.audio_sentences(d) and "Target loudness: -14.0 LUFS, -1.5 dBTP" in dd.audio_sentences(d)
+    assert line in dd.audio_sentences(d) and "Volume asked for: -14.0, highest peak -1.5" in dd.audio_sentences(d)
     card, body = dd.card_lines(d, DIGEST), dd.body(d, DIGEST)
     assert phrases.card_valid(card) and phrases.card_text(card) == body and line in body
     assert ("-23.4" in body) == (mode != "silent")

@@ -89,25 +89,25 @@ def test_the_review_body_a_task_stores_is_the_whole_template_and_is_said_in_port
     task = to_review(world)
     [review] = open_items(world, task)
     text = review["body"]
-    line = "A still was made for the face box." if still else "No still was made for the face box."
+    line = "A picture was made to show where the face is." if still else "No picture was made to show where the face is."
     assert review["title"] == "Check the captions" and text.endswith("\n\n" + steps.VERDICT_LINE) and line in text and "still-" not in text
     said = phrases.body(text, PT)
-    assert said != text and "palavras foram transcritas" in said and "caixa do rosto" in said and ("Uma imagem" in said) is still
-    assert "`continue`" in said and "`stop`" in said
+    assert said != text and "palavras foram transcritas" in said and "mostrar onde" in said and ("Uma imagem" in said) is still
+    assert '"continue"' in said and '"stop"' in said
     assert phrases.heading(review["title"], PT) == "Revise as legendas"
 
 
 def test_the_review_bodies_match_the_template_the_step_builds_character_for_character_with_one_take_and_with_many():
     verdict = "\n\n" + steps.VERDICT_LINE
-    for key, line in (("BODY_VIDEO_REVIEW_STILL", "A still was made for the face box."), ("BODY_VIDEO_REVIEW_NO_STILL", "No still was made for the face box.")):
+    for key, line in (("BODY_VIDEO_REVIEW_STILL", "A picture was made to show where the face is."), ("BODY_VIDEO_REVIEW_NO_STILL", "No picture was made to show where the face is.")):
         for cut, template, said in ((3, key, "3 tomadas repetidas serão cortadas pela regra"), (0, key, "0 tomadas repetidas serão cortadas pela regra"),  # validate: allow english-only -- the Portuguese sentence of the phrase table that the test compares
                                     (1, key + "_ONE", "1 tomada repetida será cortada pela regra")):
-            built = "\n".join(["{words} words were transcribed.", "{beats} beats are below the match threshold.", line,
+            built = "\n".join(["{words} words were transcribed.", "In {beats} parts, what was said matches the script poorly.", line,
                                "%s repeated take%s will be cut by rule; open the captions to keep one." % ("{cut}" if cut != 1 else 1, "" if cut == 1 else "s"),
                                "Edit the captions, then continue."]) + verdict
             assert phrases.en(template) == built
             body = built.format(words=7, beats=2, cut=cut)
-            assert phrases.body(body, PT).startswith("7 palavras foram transcritas.\n2 trechos") and said in phrases.body(body, PT)
+            assert phrases.body(body, PT).startswith("7 palavras foram transcritas.\nEm 2 trechos") and said in phrases.body(body, PT)
             assert phrases.body(body, None) == body
 
 
