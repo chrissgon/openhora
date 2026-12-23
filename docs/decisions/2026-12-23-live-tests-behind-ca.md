@@ -11,4 +11,4 @@
 
 **Rejected.** Turning the extra CA off for the live tests and running them only on a host with no such egress. Making the run container of a `proxy` run trust the CA: a change of the executor for the sake of one test.
 
-**Known limit.** Until the executor runs its check in a process that has not passed it (open pull request 1290), two tests of `test_executor_docker.py` fail with the setting on: the web-run case, which the executor refuses, and the version-control facts case.
+**Depends on.** The run of `test_executor_docker.py` with the setting on also needs the executor's change of CLOUD-WEB (pull request 1290, merged): it runs the CA check in a process that has not passed it, and lets a web run trust the CA.
