@@ -33,6 +33,9 @@ import unicodedata
 from collections import deque
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import person_text  # noqa: E402  (the same folder: the highest limit of a person's text)
+
 ROOT = os.path.dirname(HERE)
 CAPABILITY_KEYS = {"max_text": int, "buttons": bool, "max_buttons": int, "max_button_label": int, "lists": bool,
                    "max_list_rows": int, "url_buttons": bool, "reply_context": bool, "documents": bool}
@@ -238,7 +241,7 @@ def line_of(value: dict) -> bytes:
 def valid_update(raw):
     """The update the bridge handles, or None when `raw` is not one: a private chat, a non-empty sender and chat, and text,
     action and reply_to each a string or null. `action_ref` is always null here: the provider has already acknowledged. `forwarded` is
-    always there, a boolean (`forwarded_of`)."""
+    always there, a boolean (`forwarded_of`). `text_length` is there only for a text the provider found too long to send, over the highest limit a project may set (person_text.CEILING): the text is then null."""
     if not isinstance(raw, dict) or raw.get("private") is not True:
         return None
     for key in ("sender", "chat"):
@@ -255,6 +258,10 @@ def valid_update(raw):
             return None
         if found:
             out["attachments"] = found      # the key is there only when the update carries a file
+    if raw.get("text_length") is not None:      # INBOUND-TEXT-CAP: a text the provider did not send whole: only its length comes, never a part of it
+        if type(raw["text_length"]) is not int or raw["text_length"] <= person_text.CEILING or raw.get("text") is not None or raw.get("action") is not None:
+            return None
+        out["text_length"] = raw["text_length"]
     if raw.get("missed") is True:      # a message nobody saw, told of and never served (messaging_stop): the mark comes with no word of it
         if any(raw.get(key) is not None for key in ("text", "action", "attachments")):
             return None
