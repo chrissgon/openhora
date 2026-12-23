@@ -80,7 +80,7 @@ As round 1, with what round 2 adds.
 - **B, the compiled process.** Haiku picks targets from the compile's closed list; `round-2/compile.py` turns them into a project flow file, offering dependents that the answer key accepts or declines; the runtime's named-flow path runs it, and the scripted person answers from the key. After a refused pick or compile, B makes one repair pick.
 - **P, the same skills with the model choosing.** Exactly the skills of B's expected compile are staged together. Haiku decides which to use, in what order and what to skip, over at most 8 turns; the scripted person answers from the same key. For a task whose expected compile is refused, P gets `p_skills` of its `key.json`.
 - **An `unclassified` reply that asks** is answered when the key can, in both arms (D4). Section 7 says what happens when it cannot.
-- **An offer is an asked line** (the maintainer's G5, D10): a line with no "?" that offers more work, wherever it is in the reply. It is read in P, and in B on a question, draft or unclassified ending; never on a `done` ending. T1's key holds one entry that answers P's offers.
+- **An offer is an asked line** (the maintainer's G5, D10): a line with no "?" that offers more work, wherever it is in the reply. It is read in P, and in B on a question, draft or unclassified ending; never on a `done` ending. T1's key holds one entry that answers P's offers. So a B node that writes nothing and only offers, when its document already exists, ends `done`: the offer is not answered and the run is graded with the document unchanged (incomplete when that deliverable is `must_change`), while P's same reply is `unclassified` and is answered.
 - **R, today's runtime:** not run in round 2; `drive.py` refuses it.
 
 ## 5. Tasks
