@@ -2119,3 +2119,60 @@ console.log(JSON.stringify({ returns, mb: most / 1048576 }));
 def test_a_block_whose_names_are_not_hidden_keeps_what_an_ancestor_says():
     blocks = (INTERFACE / "css" / "blocks.css").read_text(encoding="utf-8")
     assert css_rule(".wb-blk-wp-head, .wb-blk-wp-emote", blocks)["visibility"] == "var(--wb-blk-wp-far, inherit)"
+
+
+# --- review round 2, L4: the parts of round 1 nothing held ------------------------------------------------------------------------------------------------------------------
+
+
+@needs_node
+def test_the_focus_is_not_read_on_request_while_fingers_pinch(tmp_path):
+    out = node(tmp_path, RIG + r"""
+const { world } = await make("s2-c-half");
+const stale = () => world.setFocus("not-a-project");
+world.control.input.zoomAt(world.control.camera.zoom * 1.1, 720, 450, T, false);
+stale();
+const during = { free: world.control.camera.freeZoom, read: world.evaluate() };
+world.control.input.settle(T);
+await run(60, 16, 2);
+stale();
+console.log(JSON.stringify({ during, after: world.evaluate() }));
+""")
+    assert out["during"] == {"free": True, "read": False}, f"nothing is read under a pinch: {out}"
+    assert out["after"] is True, "and is read once the camera rests"
+
+
+@needs_node
+def test_the_phone_keeps_the_ring_of_the_rest_the_camera_stands_at(tmp_path):
+    out = node(tmp_path, RIG + SPY + ROUND2 + r"""
+const world = await view({ w: 390, h: 760 }, 3);
+await settle(world);
+console.log(JSON.stringify({ view: world.stats().tiles, rest: world.stats().restKept }));
+""")
+    assert out["rest"][0] == out["rest"][1] >= 2 * out["view"] > 0, f"the pinned tiles of the standing rest are its view and the ring around it: {out}"
+
+
+@needs_node
+def test_a_light_tiles_canvas_given_back_at_a_full_budget_is_counted_in_the_same_frame(tmp_path):
+    out = node(tmp_path, RIG + SPY + ROUND2 + r"""
+const world = await view({ w: 390, h: 760 }, 3);
+world.set(worldView("s3-c-night", "phone").model);
+await settle(world);
+// warm every level once, so that the steps that follow paint no new ground tile (nothing else brings the budget down)
+for (const s of [1, -1, 1, -1]) { world.zoomBy(s); await settle(world); }
+const full = world.stats().bytes / 1048576;
+let over = 0, fewer = 0, last = world.stats().lights;
+for (const s of [1, -1, 1, -1]) {
+  world.zoomBy(s);
+  for (let i = 0; i < 60; i++) {
+    await run(1, 16, 1);
+    const now = world.stats();
+    over = Math.max(over, now.bytes / 1048576);
+    if (now.lights < last) fewer += 1;
+    last = now.lights;
+  }
+  await settle(world);
+}
+console.log(JSON.stringify({ full, over, fewer }));
+""")
+    assert out["full"] == 48 and out["fewer"] >= 1, f"the budget is full and light tiles are let go: {out}"
+    assert out["over"] <= 48, f"a canvas given back is counted in its own frame: {out}"

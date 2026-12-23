@@ -18,7 +18,7 @@
                    by button, wheel and pinch, a pan, a flight into a building and back, and the switch of the light, on the desk and the phone. A second pass keeps the art and holds the
                    painter's answers back: no pixel may be brighter than the hour's colour, nor be that bare colour (a hole with nothing under the light). Both passes empty the model of
                    interiors, lit windows and street lamps (the second also hides the names). A third pass, on the desk and the phone, keeps the real model (lit windows, lamps, interiors,
-                   names), with the painter held: no bare colour, and every hole the night tint leaves over a facade must show a window the picture has lit (the picture there differs
+                   names), with the painter held; it opens by day and turns to the night first, so that the facades shown at the switch are the day's: no bare colour, and every hole the night tint leaves over a facade must show a window the picture has lit (the picture there differs
                    from the same facade painted unlit). Left out: the brightness of the interiors, the names and the halos themselves (the real pass does not judge day-coloured
                    pixels), lamps lit at a low light (no mode of the check paints a light tile there), reduced motion. `--shots` keeps the worst frames.
 
@@ -472,25 +472,35 @@ def night_walk(q: NightPage, phone: bool, stall: bool) -> None:
     go("fly-out", 1, script("() => __wbWorld.fit()"))
 
 
-def night_turns(q: NightPage, real: bool) -> None:
-    """The switch of the light, at rest and during a flight. In the real pass the painter is held through the switch to the night, so the facades shown are the day's: no hole may be cut in their tint."""
+def night_turns(q: NightPage, held: bool = False) -> None:
+    """The switch of the light, at rest and during a flight. With `held` the page is the real model's, opened by day: it turns to the night first, at a level where the facades show, the
+    painter held through each switch to the night and released only once the light is the day's again. So no night facade is ever painted, the pictures shown are the day's, and no hole
+    may be cut in their tint. It ends at night."""
     pg = q.pg
-    for to in ("day", "night"):
-        q.settle(1)
-        if real and to == "night":
-            pg.evaluate("() => __nf.stall()")
-        pg.evaluate("(m) => __nf.turn(m)", to)
-        q.frames(f"turn-to-{to}", 80)
-    for to in ("day", "night"):
-        q.settle(0.5)
+    far = 0.25 if q.cfg == "phone" else 0.5
 
-        def act(i, to=to):
-            if i == 0:
+    def turn(to: str, zoom: float, flight: bool) -> None:
+        # a held night is left before the painter is released: a release at night would paint the night's facades
+        if not (held and to == "day"):
+            q.settle(zoom)
+        if held and to == "night":
+            pg.evaluate("() => __nf.stall()")
+
+        def act(i):
+            if flight and i == 0:
                 pg.evaluate("() => __wbWorld.flyTo({ kind: 'building', id: __nf.model.plan.buildings[0].id })")
-            if i == 6:
+            if i == (6 if flight else 0):
                 pg.evaluate("(m) => __nf.turn(m)", to)
 
-        q.frames(f"turn-to-{to}-in-flight", 7, act, most=120)
+        q.frames(f"turn-to-{to}{'-in-flight' if flight else ''}", 7 if flight else 1, act, most=120 if flight else 80)
+
+    order = ("night", "day") if held else ("day", "night")
+    for flight in (False, True):
+        for to in order:
+            turn(to, far if held else 0.5 if flight else 1, flight)
+    if held:
+        pg.evaluate("() => __nf.turn('night')")
+        q.want = None   # the last frame read was by day: the walk's first frame is compared with its own hour only
 
 
 def check_night(demo: Path, shots: Path | None = None) -> bool:
@@ -501,10 +511,13 @@ def check_night(demo: Path, shots: Path | None = None) -> bool:
         copy = B.prepared_copy(demo, Path(tmp) / "demo")
         with B.serve(copy) as port, B.browser() as (_pw, b):
             for cfg, kind, mode in NIGHT_CONFIGS:
-                q = NightPage(b, port, cfg, kind, mode, shots)
+                # the real model's pass opens by day: a page that opens at night keeps the night's facades, and a switch back to the night shows them at once
+                q = NightPage(b, port, cfg, kind, "day" if kind == "real" else mode, shots)
+                if kind == "real":
+                    night_turns(q, held=True)
                 night_walk(q, cfg == "phone", kind != "flat")
-                if kind != "art" and mode == "night":
-                    night_turns(q, kind == "real")
+                if kind == "flat" and mode == "night":
+                    night_turns(q)
                 for name, r in q.rows.items():
                     good = not r["wrong"]
                     ok = ok and good

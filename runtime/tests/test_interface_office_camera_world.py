@@ -781,3 +781,38 @@ def test_at_rest_the_placed_level_is_the_zoom_and_a_level_of_the_set_whatever_en
     assert o["seeded"] in (0.25, 0.5, 1), f"the city's rest is kept as a level: {o['seeded']}"
     assert o["startSeeded"] == o["seeded"] == 0.5, f"`start` keeps it as the same level, before the view is measured too: {o['startSeeded']}"
     assert o["bad"] == [], f"after 2 s without input: {o['bad']}"
+
+
+CUT = REST + r"""
+const out = {};
+const moves = {
+  zoomStep: (w) => w.c.zoomStep(2),
+  fit: (w) => w.c.fit(),
+  flyTo: (w) => w.c.flyTo({ kind: "building", id: "p5" }),
+  backToCity: (w) => w.c.backToCity(),
+  focusRoom: (w) => w.c.focusRoom({ x: w.st.plan.buildings[3].x, y: w.st.plan.buildings[3].y, w: 300, h: 200 }),
+  focusAgent: (w) => { const b = w.st.plan.buildings[2]; w.st.figures.set("p2/a", { at: { x: b.x + 100, y: b.y + 100 } }); w.c.focusAgent("p2/a", { follow: false }); },
+};
+for (const [name, move] of Object.entries(moves)) {
+  const w = wired();
+  w.c.flyTo({ kind: "building", id: "p0" }, { animate: false });
+  for (let i = 0; i < 6; i++) { w.trackpad(8); w.run(16); }
+  w.run(80);   // inside the trackpad pinch's 180 ms
+  move(w);
+  const a = w.c.camera.anim;
+  const to = a ? { x: a.tx, y: a.ty, zoom: a.tz } : null;
+  const free = w.c.camera.freeZoom;
+  w.run(2000);
+  out[name] = { to, free, at: { x: w.c.camera.x, y: w.c.camera.y, zoom: w.c.camera.zoom } };
+}
+console.log(JSON.stringify(out));
+"""
+
+
+@needs_node
+def test_every_move_the_camera_starts_within_a_trackpad_pinchs_settle_reaches_its_end(tmp_path):
+    o = run_node(tmp_path, CUT)
+    assert len(o) == 6
+    for name, m in o.items():
+        assert m["to"] is not None and m["free"] is False, f"{name}: a move under way and no free zoom left: {m}"
+        assert m["at"]["zoom"] == m["to"]["zoom"] and abs(m["at"]["x"] - m["to"]["x"]) < 1 and abs(m["at"]["y"] - m["to"]["y"]) < 1, f"{name}: the pinch's settle does not cut it short: {m}"
