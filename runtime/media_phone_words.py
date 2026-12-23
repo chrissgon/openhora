@@ -12,14 +12,14 @@ A person who looks at the captions of a video on a messaging app answers in one 
                captions as one run, `right` is what they become (nothing after the arrow deletes them)
   unknown      anything else
 
-`read(text)` tells which. One pair of quotes around the whole reply is taken off first (`natural_writes.unquoted`): a reply copied with its quotes is the reply.
+`read(text)` tells which. One pair of quotes around the whole reply is taken off first (`quotes.unquoted`): a reply copied with its quotes is the reply.
 `find(words, wrong)` locates a `wrong` run in the caption words of the review (the rows of `captions.view`), compared without
 case and without the punctuation at the edge of a word, and refuses a run that is absent (`not_found`) or appears more than once (`ambiguous`).
 `edits(words, pairs)` maps the corrections to the closed edit objects of runtime/captions.py (`edit`, `delete`, `merge`), in the numbering of the revision
 the words were read from; whether two corrections touch one word is left to `captions.apply_edits`, which refuses it. `post_choice(text, count)` reads the
 number of a post in a list.
 
-Nothing here reads a file or the network; the one module of this checkout it imports is natural_writes, for the quotes. The words are the person's own: they are not kept or logged here.
+Nothing here reads a file or the network; the one module of this checkout it imports is quotes, a leaf of the standard library. The words are the person's own: they are not kept or logged here.
 
 Standard library only. Runs on Python 3.9.
 """
@@ -32,7 +32,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
-import natural_writes  # noqa: E402  (`unquoted`: the one reading of a pair of quotes)
+import quotes  # noqa: E402  (`unquoted`: the one reading of a pair of quotes)
 
 CONTINUE_WORDS = ("continue", "go on", "next",                                                    # en
                   "continuar", "continua", "seguir", "segue", "pode seguir", "pode continuar")   # pt-BR ("continue" is also pt-BR)
@@ -81,7 +81,7 @@ def read(text) -> dict:
         return {"kind": "unknown"}
     bare = text.strip()
     closing = bare[-1:] if bare[-1:] in (".", "!") else ""          # `"continue".`: the closing mark is outside the quotes
-    inner = natural_writes.unquoted(bare[:len(bare) - len(closing)])
+    inner = quotes.unquoted(bare[:len(bare) - len(closing)])
     if inner is not None and inner.strip():
         text = inner.strip() + closing
     whole = text.strip().lower()

@@ -62,6 +62,7 @@ if HERE not in sys.path:
     sys.path.insert(0, HERE)
 import natural  # noqa: E402  (the same folder: the language tables, the time engine and the calendar intent)
 import natural_time as nt  # noqa: E402
+from quotes import QUOTE_PAIRS, unquoted  # noqa: E402,F401  (a leaf module; both names stay readable here)
 
 # The registry of the families: name -> the module that reads it. The module of the resolution is `ops_natural_<name>`. Order is the order of recognition.
 # NR-5b adds the line  "mail": "natural_writes_mail",  (first, so that "marca o e-mail 3 como lido" is a mail form before it is a calendar verb).
@@ -477,21 +478,6 @@ def file_line(text, languages=None):
     for word, key in (("save", "save_lines"), ("add", "add_lines"), ("discard", "discard_lines")):
         if files.whole(text, tables, key):
             return word
-    return None
-
-
-QUOTE_PAIRS = (('"', '"'), ("\u201c", "\u201d"), ("\u00ab", "\u00bb"), ("'", "'"), ("\u2018", "\u2019"))
-
-
-def unquoted(text):
-    """What is inside one pair of quotes when the whole line is inside it, else None. The pair is one of QUOTE_PAIRS (the two marks of one family), and what is inside is one line
-    that holds no other mark of that family, so two quoted parts, a quote on one side and an apostrophe of the family are no pair."""
-    line = text.strip() if isinstance(text, str) else ""
-    for first, last in QUOTE_PAIRS:
-        if len(line) > 2 and line[0] == first and line[-1] == last:
-            inner = line[1:-1]
-            if first not in inner and last not in inner and len(inner.splitlines()) == 1:
-                return inner
     return None
 
 

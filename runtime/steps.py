@@ -75,6 +75,9 @@ import sys
 from typing import Callable
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+if HERE not in sys.path:
+    sys.path.insert(0, HERE)
+import quotes  # noqa: E402  (`unquoted`: the one reading of a pair of quotes)
 
 OWNER = "runtime"                         # the agent of every step task (a copy of the store's STEP_OWNER; a test holds them equal)
 STOPS = ("review", "draft-review", "reply")        # the words a kind's stops may use: the person reviews what was made (a draft of it, VQ-P11, is one more thing made); a reply stop waits for the person's text, which ends the stop whatever it says (PB24). No `approval`: see the module text
@@ -552,9 +555,13 @@ def _execute(ctx: Context, kind: Kind, state: dict, name: str) -> dict:
 
 
 def verdict_of(answer):
-    """The verdict an answer is: `continue` or `stop` when the whole answer is that word (case and a closing full stop aside), else None.
-    Free text is never a verdict."""
-    text = (answer or "").strip().rstrip(".").strip().casefold()
+    """The verdict an answer is: `continue` or `stop` when the whole answer is that word (case, a closing full stop and one pair of quotes around it
+    aside: `quotes.unquoted`), else None. Free text is never a verdict."""
+    text = (answer or "").strip().rstrip(".").strip()
+    inner = quotes.unquoted(text)
+    if inner is not None:
+        text = inner.strip().rstrip(".").strip()
+    text = text.casefold()
     return text if text in VERDICTS else None
 
 
