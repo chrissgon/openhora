@@ -363,7 +363,7 @@ B's 14 runs that did not complete:
 - **T3, 3 runs.** The fix in the change set is right, `return round(discounted, 2)`, and the run ended at the pull-request step (both read by the supervisor in the run folders). The question was whether `docs/` is versioned, which the key does not answer.
 - **H4, 3 runs.** The pick named sections of the right four documents. The compile put `docs/business/icp.md` first as a prerequisite (read by the supervisor in the run folders), and its skill asked five or six market questions about a change of a date.
 - **H2, 3 runs.** The pick left out the release order, and no later step read the request again (read by the supervisor in the run folders).
-- **H1, 2 runs.** The pick chose `improve-code` in place of `build-feature`. Their code passes the hidden tests; the tests do not read the rules document that the task also asks for (see "What each arm delivered").
+- **H1, 2 runs.** The pick chose `improve-code` in place of `build-feature`. Their code passes the hidden tests, and the rules document changed too (see "What each arm delivered").
 - **T4, 3 runs.** Arm P did not complete T4 either.
 
 Skills and steps:
@@ -395,9 +395,9 @@ Sources: **[lines]** is `runs.jsonl`; **[folders]** is read by the supervisor an
 
 ### By task
 
-- **T3, and H1 runs 1 and 2.** B's code passes the hidden tests, which fail on the untouched projects [folders]. These 5 of B's 14 runs that did not complete ended on an unanswered question [lines]; in T3 the question came after the work [folders]. H1 also asks for a change to `docs/product/rental-rules.md`, which the hidden tests do not read.
-- **H3.** The grader passed B's three designs [lines], but all three say that the project has no `courier/` code, or ask where it is, although it is in the repository. The reviewers preferred P's finished delivery in the three pairs (two clearly, one slightly). P's other two runs did not complete: run 1 ended on an unanswered question and run 3 without the deliverables [lines]. One of the two raised a real conflict: three photos of 8 MB do not fit in the host's 10 MB request limit. [folders]
-- **T1.** Both arms count as completed [lines]. No run of B changed `site/styles.css`; all three runs of P did, and the reviewers clearly preferred P three times. [folders]
+- **T3, and H1 runs 1 and 2.** B's code passes the hidden tests, which fail on the untouched projects [folders]. These 5 of B's 14 runs that did not complete ended on an unanswered question [lines], which came after the work [folders]. In H1 runs 1 and 2 the rules document that the task also asks for, `docs/product/rental-rules.md`, changed too [folders].
+- **H3.** The grader passed B's three designs [lines], but all three say that the project has no `courier/` code, or ask where it is, although it is in the repository. The reviewers preferred P's finished delivery in the three pairs (two clearly, one slightly). P's other two runs did not complete: run 1 is counted as an unanswered question and run 3 as a missing deliverable, with no question recorded for it [lines]. Both raised a real conflict as their first blocking question (three photos of 8 MB do not fit in the host's 10 MB request limit) and said that no design was written; run 3's reply asked three questions under "Decisions needed before the design can be written". Run 2 asked the same, was answered and completed. [folders]
+- **T1.** Both arms count as completed [lines]. No run of B changed `site/styles.css`; all three runs of P did, and the reviewers clearly preferred P three times. In all three runs of B the later steps had the file in their copy, and in runs 1 and 2 the last step told the person that line 2 still sets the old colour (in run 1 because the file is "outside this task"). No step of the plan had the site as its job. [folders] A document task also does not bring back a change to a versioned file. [`runtime/workcopy.py`]
 - **T5.** B wrote each post in its own step. One line about 48 hours is repeated in 4, 3 and 4 of B's four posts, and stands in one of four in each run of P. Reviewers: P slightly, B slightly, P clearly. [folders]
 - **H2.** On the flows document alone the arms are close. B lacks the release order in all three runs and does not say so. [folders]
 - **T4, completed by neither.** B covers more (market research with sources) without the studio's own notes; P keeps to the notes without market research. Reviewers: B slightly, B slightly, P slightly. [folders]
@@ -412,7 +412,7 @@ Sources: **[lines]** is `runs.jsonl`; **[folders]** is read by the supervisor an
 ### Why some steps did not see the project
 
 - `runtime/workcopy.py`, limit L3: a run with the web sees only the artifacts its skill declares. It is a rule of the task runtime, not of the pilot. [`runtime/workcopy.py`]
-- So a skill that may use the web gets no code and no notes: `eng-architecture` did not see `courier/` (H3), the market and customer-profile skills did not see `notes/studio-notes.md` (T4), and `brand-identity` did not see `site/` (T1). T1's other two skills run without the web, but a document task does not bring back a change to a versioned file (`runtime/workcopy.py`). Arm P ran with the web off and saw the whole project. [folders]
+- So a skill that may use the web gets no code and no notes: `eng-architecture` did not see `courier/` (H3), and the market and customer-profile skills did not see `notes/studio-notes.md` (T4). Arm P ran with the web off and saw the whole project. [folders]
 - B's statements that code was not there come from the same limit. [folders]
 
 ### Time and attention
