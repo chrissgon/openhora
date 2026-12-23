@@ -9,7 +9,8 @@
 // The hard limit of these forms (principle 11, the plan's 7.3 paths 3 and 7): a write bound to a hash sends the hash the service gave with the content
 // that was drawn, kept beside it when it was drawn, never a hash read at the click. A Save of the instructions sends the base sha256 of the answer
 // whose text the field was filled from (a file changed since is refused by the service, and the person's text stays with the refusal); "Approve this
-// content" sends the sha256 of the `routines` answer whose preview was drawn, and sends nothing when a newer answer came in and is not drawn yet; the
+// content" sends the sha256 of the `routines` answer whose preview was drawn, with the routine's language that same preview showed, and sends nothing
+// when a newer answer with other content came in and is not drawn yet; the
 // routine's own consent sends the sha256 the browser computes of the warning text the preview drew (none without `crypto.subtle`), and only where
 // the page's policy lists both `routine-change` and `give-consent`. No hash is shown (connections-control decision 31).
 //
@@ -43,9 +44,10 @@ import { sha256Hex, subtleOf } from "./drawer.js";
  */
 
 /**
- * The routine preview as it was drawn: the routine, the sha256 of the content the preview showed, and the consent's warning text as drawn (null
- * when no consent was asked). The approval sends that sha256, the consent the sha256 the browser computes of that text; nothing read later.
- * @typedef {{ id: number, name: string, sha256: string, consent: boolean, warning: string | null }} DrawnPreview
+ * The routine preview as it was drawn: the routine, the sha256 of the content the preview showed, the routine's own language as it showed it (null
+ * when none), and the consent's warning text as drawn (null when no consent was asked). The approval sends that sha256 and that language, the consent
+ * the sha256 the browser computes of that text; nothing read later.
+ * @typedef {{ id: number, name: string, sha256: string, language: string | null, consent: boolean, warning: string | null }} DrawnPreview
  */
 
 /** The sentences of a write the page may not send, and of the checks the mount makes before a write. */
@@ -431,7 +433,8 @@ export function mount(first) {
       preview = model.routinePreview(answer);
       const a = answer.approve;
       if (preview && a && typeof a.sha256 === "string") {
-        next = { id: answer.id, name: preview.name, sha256: a.sha256, consent: preview.warning !== null, warning: preview.warning ?? null };
+        next = { id: answer.id, name: preview.name, sha256: a.sha256, language: model.languageOf(answer.content),
+          consent: preview.warning !== null, warning: preview.warning ?? null };
       }
     }
     const flows = stateOf("flows");
@@ -493,7 +496,7 @@ export function mount(first) {
     draw();
   }
 
-  /** "Approve this content": the sha256 of the content the preview drew, kept when it was drawn. @param {string} name */
+  /** "Approve this content": the sha256 of the content the preview drew and the language it showed, both kept when it was drawn. @param {string} name */
   function approve(name) {
     const shown = rt.drawn;
     const p = project;
@@ -504,7 +507,7 @@ export function mount(first) {
     const now = isObject(latest) && isObject(latest.approve) ? latest.approve.sha256 : null;
     if (now !== shown.sha256) { noteRoutine(name, CHANGED); return; }
     act(name, async () => {
-      await ctx.api.routineApprove(p, shown.id, shown.sha256);
+      await ctx.api.routineApprove(p, shown.id, shown.sha256, shown.language);
       if (rt.preview) rt.preview.release();
       rt.preview = null;
       rt.drawn = null;

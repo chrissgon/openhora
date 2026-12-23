@@ -14,6 +14,7 @@ import os
 import pytest
 
 import standin_tree as st
+from interface_kit import needs_node, run_lobby_node
 from test_ops_flows import (CSV, FILE_FLOW, WEB_WITH_SOURCES, csv_file, new_request, ops, ops_core, ops_flows, pending, plan,  # noqa: F401
                             tasks_of, world, write_flow)
 
@@ -891,6 +892,32 @@ def test_the_page_approves_a_language_only_when_it_says_it_showed_it(world, cloc
     assert ops.routine_approve(world["path"], rid, channel="page")["content"]["language"] == "pt-BR", "the preview is never refused"
     done, _said = approve_from_page(language_shown="pt-BR")
     assert done and routine(world, rid)["state"] == "active"
+
+
+PAGE_BODY = r"""
+import { setToken } from "@JS@/token.js";
+
+let sent = null;
+globalThis.fetch = async (url, init) => { sent = JSON.parse(init.body); return { ok: true, status: 200, json: async () => ({}) }; };
+setToken("t".repeat(40));
+const api = await import("@JS@/api.js");
+const model = await import("@JS@/app/models/longform.js");
+const content = @CONTENT@;
+const line = model.contentLines(content).find(([term]) => term === "Language");
+await api.routineApprove("abc", 1, "@SHA@", line ? line[1] : null);
+console.log(JSON.stringify(sent));
+"""
+
+
+@needs_node
+@pytest.mark.parametrize("language", ["pt-BR", None], ids=["its-own", "none"])
+def test_the_service_accepts_the_body_the_page_sends(world, clock, tmp_path, language):
+    """The page's own client and model make the body, from the content the service gave; the real route takes it."""
+    made = make(world, **({"language": language} if language else {}))
+    body = run_lobby_node(tmp_path, PAGE_BODY.replace("@CONTENT@", json.dumps(made["content"])).replace("@SHA@", made["sha256"]))
+    assert body == {"sha256": made["sha256"], **({"language_shown": language} if language else {})}
+    status, answer = page_of(world)(f"/{made['id']}/approve", body)
+    assert status == 200 and answer["state"] == "active", answer
 
 
 def test_the_page_approves_a_routine_with_no_language_as_before_a_stopped_one_too(world, clock):

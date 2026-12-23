@@ -27,8 +27,8 @@ from test_interface_app_longform import HASH_A, HASH_B, JS_APP, MOUNT, PID, ROUT
 from test_interface_blocks import INTERFACE, needs_node
 
 # The two ways a mount could read the hash at the click instead of keeping the drawn one, planted in a copy of the mount.
-APPROVE_LINE = "await ctx.api.routineApprove(p, shown.id, shown.sha256);"
-APPROVE_PLANT = "const fresh = await ctx.api.routines(p, { id: shown.id }); await ctx.api.routineApprove(p, shown.id, fresh.approve.sha256);"
+APPROVE_LINE = "await ctx.api.routineApprove(p, shown.id, shown.sha256, shown.language);"
+APPROVE_PLANT = "const fresh = await ctx.api.routines(p, { id: shown.id }); await ctx.api.routineApprove(p, shown.id, fresh.approve.sha256, shown.language);"
 BASE_LINE = "const base = model.instructionsBase(ins.answer);"
 BASE_PLANT = "const base = model.instructionsBase(await ctx.api.instructions(p));"
 
@@ -81,10 +81,10 @@ def approve_scenario(tmp_path, mount_path=MOUNT) -> dict:
 
 def check_approve(out: dict) -> None:
     assert HASH_A not in out["drawnText"] and HASH_A[:12] not in out["drawnText"], "the content's hash is never drawn (decision 31)"
-    assert out["first"]["sent"] == [[PID, 1, HASH_A]], "Approve sends the hash of the preview drawn, never the one the service holds at the click"
+    assert out["first"]["sent"] == [[PID, 1, HASH_A, None]], "Approve sends the hash of the preview drawn, never the one the service holds at the click"
     assert out["first"]["readAtClick"] == 0, "nothing is read at the click"
     assert "nothing was approved" in out["first"]["line"], "the service refuses the drawn hash of content it changed, and the refusal is drawn"
-    assert out["second"]["sent"] == [[PID, 1, HASH_B]], "once the new content is drawn, its approval sends its hash"
+    assert out["second"]["sent"] == [[PID, 1, HASH_B, None]], "once the new content is drawn, its approval sends its hash"
 
 
 @needs_node
@@ -97,7 +97,7 @@ def test_path_3_a_mount_that_reads_the_hash_at_the_click_fails_the_guard(tmp_pat
     out = approve_scenario(tmp_path, planted(tmp_path, APPROVE_LINE, APPROVE_PLANT))
     with pytest.raises(AssertionError):
         check_approve(out)
-    assert out["first"]["sent"] == [[PID, 1, HASH_B]], "the planted mount approved content the person never saw: the guard caught it"
+    assert out["first"]["sent"] == [[PID, 1, HASH_B, None]], "the planted mount approved content the person never saw: the guard caught it"
 
 
 @needs_node
@@ -123,7 +123,7 @@ await settle();
 console.log(JSON.stringify({ held, after: sent("routineApprove") }));
 """.replace("@MOVED@", json.dumps(preview_of(ROUTINES[0], HASH_B))))
     assert out["held"]["sent"] == [] and out["held"]["changed"] in out["held"]["line"], "content read and not drawn is not approved, and the line says why"
-    assert out["after"] == [[PID, 1, HASH_B]], "drawn, it is approved by its own hash"
+    assert out["after"] == [[PID, 1, HASH_B, None]], "drawn, it is approved by its own hash"
 
 
 @needs_node
@@ -147,6 +147,56 @@ console.log(JSON.stringify({ consent, preview: Boolean(panel().querySelector(".w
 """.replace("@EMPTY@", json.dumps(preview_of(ROUTINES[0], ""))))
     assert out["consent"] == [[PID, 1, {"consent": True, "warning_sha256": WARNING_SHA}]], "the consent covers the warning drawn, by the hash of its text"
     assert out["preview"] is False and out["approve"] == 0 and out["approved"] == 0, "a preview with no hash draws no approval and sends none"
+
+
+# --- path 3: the language the routine's preview showed ---------------------------------------------------------------------------------------------
+
+LANGUAGE_PLANT = ("const read = rt.preview.state().value.content.language; "
+                  "await ctx.api.routineApprove(p, shown.id, shown.sha256, typeof read === \"string\" && read ? read : null);")
+
+
+def spoken(language) -> dict:
+    """The preview of the first routine, its content with `language` (None: no key), the hash kept."""
+    answer = json.loads(json.dumps(preview_of(ROUTINES[0], HASH_A)))
+    if language is not None:
+        answer["content"]["language"] = language
+    return answer
+
+
+def language_scenario(tmp_path, drawn, later, mount_path=MOUNT) -> dict:
+    """Draw the preview of `drawn`; the cache then reads `later` and the page is not drawn again before the press."""
+    scenario = state_of(tmp_path, "routines", routine={"1": spoken(drawn)})
+    return node(tmp_path, scenario, r"""
+press(rowOf(panel(), "morning"), "Review and approve");
+await settle();
+const box = panel().querySelector(".wb-blk-pl-preview");
+const terms = [...box.walk()].filter((n) => n.tagName === "DT").map((n) => n.textContent);
+const values = [...box.walk()].filter((n) => n.tagName === "DD").map((n) => n.textContent);
+const line = terms.indexOf("Language") < 0 ? null : values[terms.indexOf("Language")];
+const button = named(box, "Approve this content")[0];
+hold = true;
+S.answers.routine["1"] = @LATER@;
+await reads.reload("write");
+await settle();
+button.click();
+await settle();
+console.log(JSON.stringify({ line, sent: sent("routineApprove") }));
+""".replace("@LATER@", json.dumps(spoken(later))), mount_path)
+
+
+@needs_node
+@pytest.mark.parametrize("drawn, later, shown", [("pt-BR", "pt-BR", "pt-BR"), ("pt-BR", "es", "pt-BR"), (None, "es", None), (5, "es", None), ("", "es", None)],
+                         ids=["drawn", "changed-after", "arrived-after", "not-a-string", "empty"])
+def test_path_3_approve_sends_the_language_of_the_answer_drawn(tmp_path, drawn, later, shown):
+    out = language_scenario(tmp_path, drawn, later)
+    assert out["line"] == shown, "the language line is the drawn answer's, and there is none for a language that is not a non-empty string"
+    assert out["sent"] == [[PID, 1, HASH_A, shown]], "the hash and the language sent are both the drawn ones"
+
+
+@needs_node
+def test_path_3_a_mount_that_reads_the_language_at_the_click_fails_the_guard(tmp_path):
+    out = language_scenario(tmp_path, "pt-BR", "es", planted(tmp_path, APPROVE_LINE, LANGUAGE_PLANT))
+    assert out["line"] == "pt-BR" and out["sent"] == [[PID, 1, HASH_A, "es"]], "the planted mount said it showed a language nobody saw: the case above catches it"
 
 
 CONSENT_LINE = "act(name, async () => ctx.api.routineChange(p, shown.id, { consent: true, warning_sha256: await sha256Hex(warning, subtle) }));"
