@@ -64,7 +64,7 @@ def test_the_bridge_names_are_the_ones_of_the_entry_kit_in_the_same_order():
     assert read_as_claimers(turn_order.names("bridge")) == ek.BRIDGE_NAMES
     assert turn_order.names("bridge-say") == ek.BRIDGE_SAY_NAMES
     assert read_as_claimers(turn_order.names("bridge")) + turn_order.names("bridge-say") == tuple(n for n in ek.CLAIMER_NAMES if n in ek.BRIDGE_NAMES + ek.BRIDGE_SAY_NAMES)
-    assert len(turn_order.names("bridge")) == 23 and len(turn_order.names("bridge-say")) == 4, "31 rows before S41-8, the seven of the frame replaced by one, and S41-11 took `write-form` and `say-natural` out"
+    assert len(turn_order.names("bridge")) == 24 and len(turn_order.names("bridge-say")) == 5, "31 rows before S41-8, the seven of the frame replaced by one, and S41-11 took `write-form` and `say-natural` out; 1b added `conversation-typed` and `conversation-closed`"
     assert turn_order.names("bridge").count(FRAME_ROW) == 1 and len(FRAME_TRACE) == 8
 
 

@@ -107,7 +107,7 @@ _CORE_EN = (
         "HELP": ("Commands:\n\nDecisions and questions\n/pending \u2014 what waits for you\n/approve <id> \u2014 approve what the last card of <id> showed\n/reject <id> [note] \u2014 reject it, or dismiss "
                  "a question\n/release <id> \u2014 release a delivery\n/answer <id> <text> \u2014 answer a question\n/ask <question> \u2014 answer a question from the project's sources\n\nFiles\n/add <n> "
                  "\u2014 add a file you sent as a source\n/discard <n> \u2014 delete a file you sent\n\nReminders\n/remind <time> <text> \u2014 a reminder sent back to you once (15:00, 2026-10-20 09:30 or "
-                 "in 2h)\n/reminders \u2014 the reminders that wait\n/forget <n> \u2014 cancel a reminder\n\nProject\n/project [name] \u2014 choose the project your lines go to\n/help \u2014 this list\n\nEvery "
+                 "in 2h)\n/reminders \u2014 the reminders that wait\n/forget <n> \u2014 cancel a reminder\n\nProject\n/project [name] \u2014 choose the project your lines go to\n/conversation on or off \u2014 turn reading of messages in words on or off\n/help \u2014 this list\n\nEvery "
                  "command above can also be asked for in your own words. Which of these are active depends on your permissions."),
         "USAGE_APPROVE": "Write it like this: /approve <number>",
         "USAGE_REJECT": "Write it like this: /reject <number> [reason]",

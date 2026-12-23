@@ -56,7 +56,7 @@ TABLE = {
              "ou dispensa uma pergunta\n/release <id> \u2014 libera uma entrega\n/answer <id> <texto> \u2014 responde a uma pergunta\n/ask <pergunta> \u2014 responde a uma pergunta com as fontes do "
              "projeto\n\nArquivos\n/add <n> \u2014 adiciona como fonte um arquivo que você enviou\n/discard <n> \u2014 apaga um arquivo que você enviou\n\nLembretes\n/remind <hora> <texto> \u2014 um "
              "lembrete enviado a você uma vez (15:00, 2026-10-20 09:30 ou in 2h)\n/reminders \u2014 os lembretes que esperam\n/forget <n> \u2014 cancela um lembrete\n\nProjeto\n/project [nome] \u2014 "
-             "escolhe o projeto para onde vão suas mensagens\n/help \u2014 esta lista\n\nTodo comando acima também pode ser pedido com as suas palavras. Os comandos ativos dependem das suas "
+             "escolhe o projeto para onde vão suas mensagens\n/conversation on ou off \u2014 liga ou desliga a leitura de frases\n/help \u2014 esta lista\n\nTodo comando acima também pode ser pedido com as suas palavras. Os comandos ativos dependem das suas "
              "permissões."),
     "USAGE_APPROVE": "Escreva assim: /approve <número>",
     "USAGE_REJECT": "Escreva assim: /reject <número> [motivo]",

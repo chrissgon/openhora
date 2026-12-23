@@ -209,6 +209,7 @@ import ops_requests  # noqa: E402  (the router's run on a request: `route` calls
 import ops_runs  # noqa: E402  (the runs of tasks and the dispatcher's round; this file re-exports `run_task`, `dispatch` and `reap`)
 import ops_task_run  # noqa: E402  (the start and the body of a run and the gate that turns its effect into a pending approval, 44-C4a; this file re-exports the names at its end)
 import ops_round  # noqa: E402  (the dispatcher's round and the releases a mode makes, 44-C4b; this file re-exports the names at its end)
+from ops_conversation import conversation_closed, conversation_command, conversation_holds, conversation_state, exact_answer  # noqa: E402,F401  (1b: what the messaging bridge asks about the conversation)
 import ops_say  # noqa: E402  (the conversation and its queue; this file re-exports `say` at its end)
 import sources  # noqa: E402  (limit L26: the protected paths gain the sources folder when it sits inside the project)
 import ops_sources  # noqa: E402  (the sources of the project: the ingest operations and the pieces the planner and a run ask of them)
@@ -1063,7 +1064,7 @@ def config(project: str) -> dict:
             "data_dir": cfg["data_dir"], "messaging": cfg["messaging"], "channels": cfg["channels"], "policies": cfg["policies"],
             "channel_profiles": cfg["channel_profiles"], "language": cfg.get("language"), **({"google_folders": cfg["google_folders"]} if cfg.get("google_folders") else {}),
             **policy_grants.view(got(policy_widening.EFFECTIVE), got(policy_widening.LEGACY), cfg, accepted is not None, got(policy_widening.ACCOUNTS),
-                                     got(policy_widening.KEY) or policy_widening.PENDING_SECRET, got(policy_widening.FALLBACKS))}   # POL-1/POL-2: grants, widening, its hash, warnings
+                                     got(policy_widening.KEY) or policy_widening.PENDING_SECRET, got(policy_widening.FALLBACKS), got("config:conversation"))}   # POL-1/POL-2: grants, widening, its hash, warnings
 
 
 def task(project: str, task_id: int, channel: str | None = None, sender: str | None = None) -> dict:

@@ -15,7 +15,9 @@ Every model call on the daily route a person's line can cause (the interpreter's
 
   conversation_state(ctx, sender, line, received)
                        the name of the first state of the conversation that applies to this line (the rows of the table of the conversation's specification that exist so far), and it changes
-                       nothing: no slot of the rate, no count, no record. In order: NOT_READABLE (no enabling entry in force for the project's language, or no time zone this machine can name),
+                       nothing: no slot of the rate, no count, no record. In order: OFF_PROJECT and OFF_PERSON (the setting of the project, then the sender's own `/conversation off`) and WAIT (a readable
+                       project whose owner has not accepted the terms of the route in use), the three from `closed_state`, which reads no key (a sender with `talk` alone is in WAIT too, though until package 1c nothing closes their line for it); then NOT_READABLE (no enabling entry in force for
+                       the project's language, or no time zone this machine can name),
                        LONG_PRIVATE and LONG (a `line` over the model's limit, told apart by `private_line`), NO_KEY (no key, or one that does not start with the route's prefix), DAY (the
                        project's day is spent; it goes before the minute, which would say "in a few minutes" of a limit that lasts until tomorrow), LIMIT (the sender's minute), DOWN (the
                        breaker is open), else OPEN. With no `line` (None) the two long states never apply. `received` (the line's time of receipt) is read by no state yet.
@@ -180,8 +182,10 @@ _breaker = {"fails": 0, "until": 0.0}      # the primary route's: the one the en
 _MINT = object()         # only `admit` holds it: nothing else can make an Admission
 
 # the states of the conversation (`conversation_state`), in the order they apply
+OFF_PROJECT, OFF_PERSON, WAIT = "off-project", "off-person", "wait"      # 1b: the closed states of the conversation, on a messaging app alone
 NOT_READABLE, LONG_PRIVATE, LONG, NO_KEY, DAY, LIMIT, DOWN, OPEN = "not-readable", "long-private", "long", "no-key", "day", "limit", "down", "open"
-SENTENCES = {NO_KEY: "IX_NO_KEY", LIMIT: "IX_LIMIT", DAY: "IX_DAY", DOWN: "IX_DOWN"}      # the phrase a person reads for a state that says one (runtime/phrases.py); the others have their own paths
+CLOSED = (OFF_PROJECT, OFF_PERSON, WAIT)      # no model reads a line in these, the planning agent's included
+SENTENCES = {OFF_PROJECT: "CONV_OFF_PROJECT", OFF_PERSON: "CONV_OFF_PERSON", WAIT: "CONV_WAIT", NO_KEY: "IX_NO_KEY", LIMIT: "IX_LIMIT", DAY: "IX_DAY", DOWN: "IX_DOWN"}      # the phrase a person reads for a state that says one (runtime/phrases.py); the others have their own paths
 
 
 class Refusal:
@@ -234,15 +238,47 @@ def _day(ctx: dict) -> tuple:
     return (ops_natural.project_key(ctx["cfg"]["project"]), ops_natural._clock().date().isoformat())
 
 
-def _readable(ctx: dict):
+def readable(cfg: dict):
     """The enabling entry in force for the project's language (`interpreter_enable.active`: its hashes match this checkout) on a machine whose time zone can be named, else None."""
     interpret = importlib.import_module("ops_interpret")
     try:
-        entry = importlib.import_module("interpreter_enable").active(interpret._tag(ctx["cfg"]))
+        entry = importlib.import_module("interpreter_enable").active(interpret._tag(cfg))
         interpret._zone(importlib.import_module("ops_natural")._clock())
     except Exception:      # noqa: BLE001 - a fault is "not readable", never the model
         return None
     return entry
+
+
+def _holds(ctx: dict, sender, group: str) -> bool:
+    return importlib.import_module("operations").holds(group, "messaging", ctx["cfg"]["channels"], sender)
+
+
+def _setting():
+    return importlib.import_module("conversation")
+
+
+def _unaccepted(ctx: dict, entry) -> bool:
+    """A readable project whose owner has not accepted the terms of the route in use."""
+    return entry is not None and not _setting().accepted(ctx, entry["route"])
+
+
+def closed_state(ctx: dict, sender):
+    """OFF_PROJECT, OFF_PERSON or WAIT when the conversation is closed to this messaging sender, else None; a line with no sender is no messaging line and is never closed. It reads no key, counts
+    nothing and records nothing, so a caller may ask it for every line. Off is for every listed sender whose words would reach a model (`talk` or `interpret`); WAIT, until package 1c, for the holders
+    of `interpret` alone."""
+    if not sender:
+        return None
+    conversation = _setting()
+    off = OFF_PROJECT if not conversation.project_on(ctx["cfg"]) else OFF_PERSON if conversation.choice_off(ctx, sender) else None
+    if off:
+        return off if _holds(ctx, sender, "interpret") or _talks(ctx, sender) else None
+    if not _unaccepted(ctx, readable(ctx["cfg"])):
+        return None
+    return WAIT if _holds(ctx, sender, "interpret") else None
+
+
+def _talks(ctx: dict, sender) -> bool:
+    return importlib.import_module("operations").permitted("say", "messaging", ctx["cfg"]["channels"], None, sender)
 
 
 def _has_key(entry: dict) -> bool:
@@ -271,9 +307,14 @@ def _fallback_open(fallback_ok: bool, fallback, now: float) -> bool:
 
 def conversation_state(ctx: dict, sender, line, received) -> str:
     """The name of the first state that applies to this line (see section 1 of the module's text). It takes no slot, counts nothing and records nothing."""
-    entry = _readable(ctx)
+    closed = closed_state(ctx, sender)
+    if closed:
+        return closed
+    entry = readable(ctx["cfg"])
     if entry is None:
         return NOT_READABLE
+    if sender and _unaccepted(ctx, entry) and _talks(ctx, sender):
+        return WAIT          # `talk` alone: the state says it already; the line itself goes on to the planning agent until package 1c (`closed_state`)
     if line is not None and importlib.import_module("interpreter").precheck(line) is not None:
         return LONG_PRIVATE if private_line(line) else LONG
     if not _has_key(entry):
@@ -289,7 +330,10 @@ def admit(ctx: dict, sender, fallback=None):
     """An Admission when one more call may be made now, else a Refusal with the state that refuses it (see `conversation_state`; never a long line, which it does not take). The call is counted
     only when it may be made. With `fallback` (the entry's outage routes, section 5) a line whose primary breaker is open is also admitted when the sender holds the group `interpret-fallback`
     and a fallback route's breaker is closed."""
-    entry = _readable(ctx)
+    closed = closed_state(ctx, sender)
+    if closed:
+        return Refusal(closed)
+    entry = readable(ctx["cfg"])
     if entry is None:
         return Refusal(NOT_READABLE)
     if not _has_key(entry):

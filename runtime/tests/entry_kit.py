@@ -35,7 +35,9 @@ import time
 from pathlib import Path
 
 import closed_heads
+import conversation
 import old_claim
+import ops_conversation
 import standin_tree as st
 import test_calendar_write as tcw
 import test_sources_mail as tsm
@@ -109,11 +111,11 @@ ACTIONS = (None, "yes", "no", "approve", "reject", "release", "invalid")      # 
 # The name of every claimer, as S41-2 (bridge) and S41-3 (operations) will name the rows of `turn_order.ORDER` (the two specs list them: they are asserted equal there).
 BRIDGE_NAMES = ("drop-unlisted", "drop-invalid-attachments", "ignore", "forwarded-refusal", "reply-to-card", "reminder-draft-answer", "reminder-expired-yes", "write-draft-answer",
                 "plan-confirm-word", "card-word", "research-stop", "card-again", "card-revise", "project-switch", "help-in-words", "attachment-line", "attachment-arrived", "attachment-typed",
-                "remind-typed", "reminder-form", "reminders-list", "forget-typed", "tap", "usage", "help-typed", "project-typed", "pending-typed",
+                "remind-typed", "reminder-form", "reminders-list", "forget-typed", "tap", "usage", "help-typed", "conversation-typed", "project-typed", "pending-typed",
                 "decision-typed", "reply", "say")
-BRIDGE_SAY_NAMES = ("delete-refusal-before-queue", "closed-form-without-slot", "decide-without-slot", "say-queue")
+BRIDGE_SAY_NAMES = ("conversation-closed", "delete-refusal-before-queue", "closed-form-without-slot", "decide-without-slot", "say-queue")
 OPS_NAMES = ("confirmed-plan", "command", "greeting", "plan-bare-word", "delete-file", "router-question", "state-question", "draft-answer", "event-list-number", "file-list-number",
-             "tier-1-form", "talk-refusal", "interpreter", "talk-refusal-after-interpreter", "route-pass", "typed-private-line", "planning-agent")
+             "tier-1-form", "conversation-closed-ops", "talk-refusal", "interpreter", "talk-refusal-after-interpreter", "route-pass", "typed-private-line", "planning-agent")
 CLAIMER_NAMES = BRIDGE_NAMES + BRIDGE_SAY_NAMES + OPS_NAMES
 # S41-11: the rows the interpreter replaced. Their authored scenarios stay in the base corpus (the corpus is closed: a scenario is never removed), so `entry_corpus_build.CLAIMERS` keeps an entry for
 # each, but no row of the table has the name any more: after the re-record the trace of their lines holds `interpreter`, `planning-agent` or another row, never the retired name.
@@ -399,6 +401,29 @@ BLOCKED_STARTS = ("providers/model/", "providers/writer/")      # no provider pr
 
 
 # --- helpers ------------------------------------------------------------------------------------------------------------------------------------------
+
+
+# 1b (issue #1071): the conversation closed to the sender: turned off by the sender, or not accepted by the owner.
+CONV1B_PRESTATES = ("conversation1b_off", "conversation1b_wait", "conversation1b_off_card_last", "conversation1b_off_plan_last")
+PRESTATES = (*PRESTATES, *CONV1B_PRESTATES)
+
+
+def prestate_conversation1b_off(w):
+    ops_conversation.conversation_command(w.path, f"telegram:{SENDER_ID[w.scenario['sender']]}", "off")
+
+
+def prestate_conversation1b_wait(w):
+    w.monkeypatch.setattr(conversation, "accepted", lambda ctx, row: False)
+
+
+def prestate_conversation1b_off_card_last(w):
+    prestate_card_last(w)
+    prestate_conversation1b_off(w)
+
+
+def prestate_conversation1b_off_plan_last(w):
+    prestate_plan_last(w)
+    prestate_conversation1b_off(w)
 
 
 def mask(text):
@@ -858,6 +883,7 @@ def trace_claimers(monkeypatch):
     wrap(monkeypatch, bridge.Bridge, "greets", ("fact", "greets_false"), "false")      # "help" in words is the fixed help only when the line is no greeting
     wrap(monkeypatch, bridge.attach.Attachments, "line", bridge_event(0), "truthy", "attachment-line")
     wrap(monkeypatch, bridge.remind.Reminders, "natural", bridge_event(0), "truthy", "reminder-form")
+    wrap(monkeypatch, bridge.Bridge, "closed_line", ("event", "bridge-say"), "truthy", "conversation-closed")
     # the parse: an update that is nothing, or a forward, is claimed by the envelope (the typed lines the operations layer hands back never parse to either)
     original_parse = inbound.parse
 
@@ -921,7 +947,7 @@ def trace_claimers(monkeypatch):
     wrap(monkeypatch, ops_file_read, "take", ops_event, "not-none", "file-list-number")
     # S41-11: `write-form-ops` is retired (`open_line` is now called by the interpreter's carry-out, which is the row `interpreter`), and `tier-1-form` and the two talk refusals are named by their own
     # rows (a function of `ops_turn.ROWS`), not by `ops_natural.run`, which the interpreter's carry-out calls too
-    for row_name in ("tier-1-form", "talk-refusal", "talk-refusal-after-interpreter", "route-pass", "typed-private-line"):
+    for row_name in ("conversation-closed-ops", "tier-1-form", "talk-refusal", "talk-refusal-after-interpreter", "route-pass", "typed-private-line"):
         monkeypatch.setitem(ops_turn.ROWS, row_name, named_row(ops_turn.ROWS[row_name], row_name))
     wrap(monkeypatch, ops_interpret, "turn", ops_event, "not-none", "interpreter")
     original_ask = plan_confirm.ask
@@ -963,7 +989,7 @@ def infer_bridge(recorder, update) -> str:
     if kind == "natural":
         return "say"
     return {"attachment": "attachment-arrived", "add": "attachment-typed", "discard": "attachment-typed", "remind": "remind-typed", "reminders": "reminders-list",
-            "forget": "forget-typed", "action": "tap", "usage": "usage", "help": "help-typed", "project": "project-typed", "pending": "pending-typed",
+            "forget": "forget-typed", "action": "tap", "usage": "usage", "help": "help-typed", "conversation": "conversation-typed", "project": "project-typed", "pending": "pending-typed",
             "approve": "decision-typed", "reject": "decision-typed", "release": "decision-typed", "answer": "decision-typed", "reply": "reply", "text": "say"}.get(kind, "")
 
 
@@ -1129,6 +1155,7 @@ def open_world(scenario, tmp_path, monkeypatch) -> World:
     table = SENDER_TABLE if scenario["sender"] != "reader_interpret" else {"telegram": [*SENDER_TABLE["telegram"], {"id": VIEWER, "policy": "viewer"}]}      # the other worlds are as they were
     table, policies, more = world_for(scenario, table, PROFILES)      # TT-2: the pre-state `two_languages`; every other world is as it was
     accept(w.path, policies=policies, messaging={"senders": table}, accounts=ACCOUNTS, **more)
+    monkeypatch.setattr(conversation, "accepted", lambda ctx, row: True)      # 1b: every world has accepted the conversation (the recorder runs without pytest, so here and not only in conftest.py)
     monkeypatch.setattr(ops_interpret, "_zone", lambda now_: ZONE)
     w.model = StandInModel()
     w.model.use_gold = scenario["id"].startswith(("guard.", "composite.", "reply."))
@@ -1625,7 +1652,7 @@ def run_scenario(scenario, tmp_path, monkeypatch, line_hook=None) -> dict:
     w = open_world(scenario, tmp_path, monkeypatch)
     w.monkeypatch.setattr(natural, "understand", old_claim.understand)      # S41-11 PR 2b: a draft a pre-state builds has the way `trigger`, which the product no longer makes; the old reading answers it (the same function for the other ways)
     try:
-        if scenario["channel"] != "messaging" and scenario["prestate"] not in OPS_PRESTATES:
+        if scenario["channel"] != "messaging" and scenario["prestate"] not in OPS_PRESTATES and not (scenario["channel"] == "ops" and scenario["prestate"] in ("conversation1b_off", "conversation1b_wait")):
             raise ValueError(f"{scenario['id']}: no pre-state {scenario['prestate']} on a {scenario['channel']} line")
         w.model.setup = True
         if scenario["channel"] != "messaging" and scenario["prestate"] == "router_question":
@@ -1697,9 +1724,9 @@ def check_scenario(scenario):
     problems += vocabulary_problems(scenario)
     if scenario.get("channel") in OPS_CHANNELS and (scenario.get("prestate") not in OPS_PRESTATES or scenario.get("platform") != "buttons" or scenario.get("sender") != "owner"):
         problems.append("a page, terminal, mcp or chat line is the owner's, on no platform, in a pre-state of OPS_PRESTATES")
-    if scenario.get("channel") == "ops" and (scenario.get("prestate") != "none" or scenario.get("platform") != "buttons" or scenario.get("sender") not in ("owner", "reader", "asker", "reader_interpret")
+    if scenario.get("channel") == "ops" and (scenario.get("prestate") not in ("none", "conversation1b_off", "conversation1b_wait") or scenario.get("platform") != "buttons" or scenario.get("sender") not in ("owner", "reader", "asker", "reader_interpret")
                                               or scenario.get("kind") != "text" or scenario.get("reply_to") or scenario.get("forwarded")):
-        problems.append("an ops line is a listed sender's plain text, in the pre-state none")
+        problems.append("an ops line is a listed sender's plain text, in the pre-state none (or one of the conversation closed, 1b)")
     if not isinstance(scenario.get("text"), (str, type(None))):
         problems.append("text")
     if scenario.get("kind") == "action" and scenario.get("action") in (None, "invalid"):

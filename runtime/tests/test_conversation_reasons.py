@@ -91,7 +91,7 @@ def test_each_reason_has_its_own_sentence_and_the_line_reaches_no_model_and_no_p
 
 def test_the_sentences_of_the_states_are_all_different():
     said = [phrases.text(key, {"language": language}) for language in ("en", "pt-BR") for key in turn_gate.SENTENCES.values()]
-    assert len(set(said)) == len(said) == 8
+    assert len(set(said)) == len(said) == 14
 
 
 @pytest.mark.parametrize("cause", ["no-key", "wrong-prefix", "no-zone"])

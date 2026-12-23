@@ -169,7 +169,7 @@ TASK_RUNTIME_KEYS = ("workbench", "data_dir", "store_db", "sources_dir", "area_a
                      "protected_paths", "code", "dependencies", "max_cost_usd_per_run", "model_prices", "messaging", "channels",
                      "max_running", "default_model", "price_max_age_days", "run_retention_days", "source_versions_kept",
                      "sweep_orphan_containers", "language", "outbox", "policies", "accounts", "research", "file_ask", "media",
-                     "imported_skills")
+                     "imported_skills", "conversation")
 # The top-level keys runtime/handlers/social.py, social_vote.py and social_vote_job.py read from the same file
 # (the social agent, which the first runtime was ported to).
 FIRST_RUNTIME_KEYS = ("agent", "harness", "model", "mailbox", "publisher", "store", "scheduler", "notification_query",
@@ -254,6 +254,7 @@ def load(project: str) -> dict:
     out["price_max_age_days"] = _price_max_age(raw)
     out["policies"] = _policies(raw.get("policies"))
     out["messaging"] = _messaging(raw.get("messaging"), out["policies"])
+    out["conversation"] = _conversation(raw.get("conversation", {"default": operations.CONVERSATION_DEFAULT}))
     out["channels"] = _channels(raw.get("channels"), out["policies"])
     out["channel_profiles"] = channel_profiles(raw.get("channels"))
     senders = sender_policy(out["messaging"], out["policies"])
@@ -554,6 +555,13 @@ def sender_policy(messaging: dict, policies: dict) -> dict:
         for sender, profile in named.items():
             out[operations.sender_key(platform, sender)] = list(policies[profile]["groups"])
     return out
+
+
+def _conversation(value) -> str:
+    """The key "conversation", checked: {"default": "on"} or {"default": "off"}; the answer is the word. Anything else refuses the file (an unreadable setting never leaves it on)."""
+    if not isinstance(value, dict) or set(value) != {"default"} or value["default"] not in ("on", "off"):
+        raise ConfigError('runtime.json conversation must be {"default": "on"} or {"default": "off"}')
+    return value["default"]
 
 
 MESSAGING_KEYS = ("senders", "notices", "page_url")
