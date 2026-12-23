@@ -964,6 +964,7 @@ def failure_kind(why, out_dir: str, refusal_markers, response: str, changed) -> 
     return _lab_call(LAB.load_attempts).classify(LAB, why, out_dir, refusal_markers, response, changed)
 
 
+# costs.metered_usage() counts a failed-<n>/ folder only once the next call left its own meter.json: read the usage first.
 def set_aside_refused(dest: str) -> str:
     """Keep what the last call left in the run folder `dest` as <dest>/failed-<n>/, by set_aside() of
     evals/run_attempts.py, and return that folder. For an answer the caller refused: it has spent all the same,
