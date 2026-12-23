@@ -1242,6 +1242,10 @@ class Gone(ProviderError):
         super().__init__("the mailbox no longer has this message", kind="gone")
 
 
+class Stopping(Exception):
+    """Nobody reads what this process says any more: the message stays as it was, and the next start handles it."""
+
+
 class NotThere(Exception):
     """A header, a structure or a text that the side connection has no response for."""
 
@@ -1328,14 +1332,45 @@ class Bounded:
         return self.take(size)
 
 
+class Capped:
+    """What one command may make the mailbox's own connection hold: imaplib reads as it always did, and an answer over the limit is refused, a
+    literal on its `{n}`, before a byte of it is stored. The size a server states for a message is only its word."""
+
+    LIMIT = 2 * MAX_SIZE + 65536        # some servers state a size a little under the true one, and that message is still read
+
+    def __init__(self, imap):
+        self.imap, self.left = imap, self.LIMIT
+        self.inner_read, self.inner_readline = imap.read, imap.readline
+        imap.read, imap.readline = self.read, self.readline
+
+    def arm(self) -> None:
+        self.left = self.LIMIT
+        self.imap.untagged_responses.clear()        # what an earlier command left is held no longer
+
+    def take(self, n: int) -> None:
+        self.left -= n
+        if self.left < 0:
+            raise OverBudget("the mailbox server sent more than the channel reads")
+
+    def read(self, size: int) -> bytes:
+        self.take(size)
+        return self.inner_read(size)
+
+    def readline(self) -> bytes:
+        line = self.inner_readline()
+        self.take(len(line))
+        return line
+
+
 class Mailbox:
     """The INBOX, opened with EXAMINE. Nothing here changes it; the only commands are those of ALLOWED_IMAP."""
 
     def __init__(self, imap):
-        self.imap = imap
+        self.imap, self.cap = imap, Capped(imap)
 
     def examine(self):
         """(uidvalidity, highest uid now) of the INBOX."""
+        self.cap.arm()
         typ, _ = self.imap.select("INBOX", readonly=True)       # EXAMINE
         if typ != "OK":
             raise ProviderError("the IMAP server would not open the INBOX")
@@ -1353,9 +1388,11 @@ class Mailbox:
             return None
 
     def noop(self) -> None:
+        self.cap.arm()
         self.imap.noop()
 
     def search(self, spec: str) -> list:
+        self.cap.arm()
         typ, data = self.imap.uid("SEARCH", "UID", spec)
         if typ != "OK":
             raise ProviderError("the IMAP search failed")
@@ -1378,6 +1415,7 @@ class Mailbox:
 
     def size(self, uid: int):
         """The size of a message, or None when the server has no such message any more; a failed command is an error, not a bad message."""
+        self.cap.arm()
         typ, data = self.imap.uid("FETCH", str(uid), "(RFC822.SIZE)")
         if typ != "OK":
             raise FetchRefused("the IMAP fetch was refused")
@@ -1385,6 +1423,7 @@ class Mailbox:
         return int(found.group(1)) if found else None
 
     def fetch(self, uid: int, part: str = "BODY.PEEK[]"):
+        self.cap.arm()
         typ, data = self.imap.uid("FETCH", str(uid), f"({part})")
         if typ != "OK":
             raise FetchRefused("the IMAP fetch was refused")
@@ -1763,7 +1802,8 @@ class Out:
         self.stream, self.lock = stream, threading.Lock()
         self.written = 0            # lines so far: whether something left this process since a given moment
 
-    def write(self, line: dict) -> None:
+    def write(self, line: dict) -> bool:
+        """Whether the line went out: False when the pipe is closed."""
         data = json.dumps(line, ensure_ascii=True).encode("ascii") + b"\n"
         with self.lock:
             self.written += 1
@@ -1771,7 +1811,8 @@ class Out:
                 self.stream.write(data)
                 self.stream.flush()
             except (OSError, ValueError):
-                pass
+                return False
+        return True
 
 
 def stored_entry(key: str, value) -> bool:
@@ -1816,11 +1857,21 @@ class Listener:
                 self.code = code
         self.stop.set()
 
+    def error_line(self, kind: str, reason: str) -> dict:
+        return {"event": "error", "kind": kind, "reason": redact(reason, self.password)}
+
     def error_event(self, kind: str, reason: str) -> None:
-        self.out.write({"event": "error", "kind": kind, "reason": redact(reason, self.password)})
+        """The end of one message, told (tell)."""
+        self.tell(self.error_line(kind, reason))
+
+    def tell(self, line: dict) -> None:
+        """What became of one message. Once a stop is under way, or when the pipe is closed, nobody reads it: the caller must then leave the message
+        as it was (Stopping), so that the next start serves it and nothing is saved as done that was not."""
+        if self.stop.is_set() or not self.out.write(line):
+            raise Stopping()
 
     def fatal(self, code: int, kind: str, reason: str) -> None:
-        self.error_event(kind, reason)
+        self.out.write(self.error_line(kind, reason))
         self.finish(code)
 
     # stdin: the bridge's requests
@@ -2000,9 +2051,14 @@ class Listener:
             self.retry = pending
             return saved["last_uid"]
         self.retry = {}
-        for entry in pending.values():
-            if entry.get("large"):
-                self.give_up(entry, "the mailbox changed", "")
+        try:
+            for key, entry in list(pending.items()):
+                if entry.get("large"):
+                    self.give_up(entry, "the mailbox changed", "")
+                del pending[key]
+        except Stopping:
+            write_private_json(self.cursor_path, {**saved, "retry": pending})      # those already told are not told again
+            raise
         write_private_json(self.cursor_path, {"uidvalidity": validity, "last_uid": highest})
         return highest
 
@@ -2052,15 +2108,17 @@ class Listener:
                         entry["large"] = True
                     self.tried(entry)
                     if entry["n"] >= ATTEMPTS and self.wall() - entry["first"] >= RETRY_SPAN:
-                        del self.retry[str(uid)]
                         self.give_up(entry, "refused by the server on every try",
                                      f"a message in the mailbox could not be read after {entry['n']} tries over "
                                      f"{int((self.wall() - entry['first']) // 60)} minutes and was skipped; look at it in the mailbox")
+                        del self.retry[str(uid)]
+                except Stopping:
+                    raise       # the entry stays
                 except (ProviderError, imaplib.IMAP4.error, OSError, EOFError):
                     raise       # the connection, not the message
                 except Exception as e:      # one message never ends the mailbox thread
-                    del self.retry[str(uid)]
                     self.drop_unreadable(e)
+                    del self.retry[str(uid)]
                 if self.out.written != written or entry["n"] != tries:
                     self.keep(validity, last)
         finally:
@@ -2094,9 +2152,10 @@ class Listener:
         """Keep the list to RETRY_MAX: those tried at least once go first, the oldest first; one never tried is the last to go."""
         while len(self.retry) > RETRY_MAX:
             key = min(self.retry, key=lambda k: (self.retry[k]["n"] < 1, self.retry[k]["first"], int(k)))
-            self.give_up(self.retry.pop(key), "the list of messages to try again was full; the oldest is given up",
+            self.give_up(self.retry[key], "the list of messages to try again was full; the oldest is given up",
                          "a message in the mailbox could not be read and was given up because the list of messages to try again was full; "
                          "look at it in the mailbox")
+            del self.retry[key]
 
     def drop_unreadable(self, e: Exception) -> None:
         """A message that raised what nothing expects is dropped for good."""
@@ -2222,7 +2281,7 @@ class Listener:
             self.drop_reader()
             raise FetchRefused("the connection for a large message does not have it")
         if update is not None:
-            self.out.write({"event": "update", "update": update})
+            self.tell({"event": "update", "update": update})
         else:
             self.set_aside(why)
 
@@ -2273,7 +2332,13 @@ class Listener:
             self.large = True
             self.handle_large(box, uid)
             return
-        raw = box.fetch(uid)
+        try:
+            raw = box.fetch(uid)
+        except OverBudget:          # larger than the server said: it is over, or the next start would meet it again; the connection is too
+            self.large = True
+            self.set_aside("size")
+            box.drop()
+            return
         if raw is None:
             log("dropped a message: unreadable")
             return
@@ -2281,7 +2346,7 @@ class Listener:
         if update is None:
             log(f"dropped a message: {why}")
         else:
-            self.out.write({"event": "update", "update": update})
+            self.tell({"event": "update", "update": update})
 
     def run_mailbox(self) -> None:
         box = None
@@ -2323,6 +2388,8 @@ class Listener:
                         self.evict()
                     except (ProviderError, imaplib.IMAP4.error, OSError, EOFError):
                         raise       # the connection, not the message: the cursor stays, and the bridge starts this again
+                    except Stopping:
+                        raise       # the cursor stays before it
                     except Exception as e:      # one message never ends the process
                         self.drop_unreadable(e)
                     last = uid
@@ -2333,6 +2400,8 @@ class Listener:
                 if self.stop.wait(self.poll):
                     break
                 box.noop()
+        except Stopping:
+            self.finish(EXIT_SERVICE)       # with no stop asked for, the pipe is closed: this process is of no use to anyone
         except ProviderError as e:
             self.fatal(e.code, e.kind, str(e))
         except (imaplib.IMAP4.error, OSError, ssl.SSLError, EOFError) as e:

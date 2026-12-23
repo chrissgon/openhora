@@ -1017,3 +1017,118 @@ def test_each_entry_that_told_something_or_counted_a_try_is_saved_at_once(world,
     monkeypatch.setattr(listener, "handle_uid", handle)
     listener.retry_pending(Box(), 1000, 4)
     assert saves == [["2", "3", "4"], ["3", "4"], ["3"]], "after the event, after the counted try, and once at the end"
+
+
+# --- a stop, and a server whose word on a size is false (the third review) --------------------------------------------------------------
+
+
+KINDS = {"small": lambda: raw(text="Here is the plan."), "large": lambda: large(), "large, dropped": lambda: large(auth=None)}
+
+
+def said(pipe):
+    """What was told of the messages: updates and the events of a dropped one."""
+    return len(updates(pipe)) + len(too_large_events(pipe))
+
+
+@pytest.mark.parametrize("pending", [False, True], ids=["new", "waiting"])
+@pytest.mark.parametrize("kind", sorted(KINDS))
+def test_a_message_being_read_when_the_stop_comes_is_served_by_the_next_start(world, kind, pending):
+    cursor = preload(world, {"1": {"n": 0, "first": 1000.0, "large": kind != "small"}} if pending else {}, last=1 if pending else 0)
+    world["imap"].add(KINDS[kind]())
+    first = Pipe(world, wall=Wall())
+
+    def stop(uid, item):
+        if item.startswith("BODY.PEEK["):
+            first.listener.finish(0)
+    world["imap"].before = stop
+    until(lambda: first.code is not None)
+    first.end()
+    assert said(first) == 0, "nobody reads it after a stop"
+    assert json.loads(cursor.read_text())["last_uid"] == int(pending) and set(stored(cursor)) == ({"1"} if pending else set())
+    world["imap"].before = None
+    second = ready(world, wall=Wall())
+    until(lambda: said(second) == 1)
+    settle(second)
+    assert said(second) == 1 and len(too_large_events(second)) == (kind == "large, dropped") and second.end() == 0
+    assert json.loads(cursor.read_text()) == {"uidvalidity": 1000, "last_uid": 1}
+
+
+def test_an_update_the_closed_pipe_does_not_take_is_not_saved_as_done_and_ends_the_process(world, monkeypatch):
+    cursor = preload(world)
+    world["imap"].add(raw(text="Here is the plan."))
+    write = provider.Out.write
+    monkeypatch.setattr(provider.Out, "write", lambda self, line: write(self, line) if line.get("event") != "update" else False)
+    pipe = Pipe(world)
+    until(lambda: pipe.code is not None)
+    pipe.end()
+    assert pipe.code == provider.EXIT_SERVICE and json.loads(cursor.read_text())["last_uid"] == 0
+
+
+def test_a_line_for_a_closed_pipe_is_said_not_to_have_gone():
+    stream = io.BytesIO()
+    out = provider.Out(stream)
+    assert out.write({"event": "ready"}) is True
+    stream.close()
+    assert out.write({"event": "ready"}) is False
+
+
+def test_a_stop_while_a_renumbered_mailbox_is_told_keeps_what_was_not_told(world):
+    entry = {"n": 1, "first": 1000.0, "large": True}
+    cursor = preload(world, {"1": dict(entry), "2": dict(entry), "3": {"n": 1, "first": 1000.0}}, last=3)
+    listener = provider.Listener(world["settings"], PASSWORD, out=provider.Out(io.BytesIO()), stdin=io.BytesIO())
+    told = []
+
+    def tell(line):
+        if told:
+            raise provider.Stopping()
+        told.append(line["kind"])
+    listener.tell = tell
+    with pytest.raises(provider.Stopping):
+        listener.cursor(2000, 9)
+    assert told == ["too-large"] and set(stored(cursor)) == {"2", "3"} and json.loads(cursor.read_text())["uidvalidity"] == 1000
+    told.clear()
+    assert listener.cursor(2000, 9) == 9 and told == ["too-large"] and stored(cursor) == {}
+
+
+def test_a_full_list_keeps_the_oldest_when_a_stop_leaves_it_untold(world, monkeypatch):
+    monkeypatch.setattr(provider, "RETRY_MAX", 1)
+    listener = provider.Listener(world["settings"], PASSWORD, out=provider.Out(io.BytesIO()), stdin=io.BytesIO())
+    listener.retry = {"1": {"n": 2, "first": 1, "large": True}, "2": {"n": 1, "first": 7}}
+    listener.finish(0)
+    with pytest.raises(provider.Stopping):
+        listener.evict()
+    assert set(listener.retry) == {"1", "2"}
+
+
+@pytest.mark.parametrize("pending", [False, True], ids=["new", "waiting"])
+@pytest.mark.parametrize("how", ["literal", "lines"])
+def test_a_message_far_larger_than_the_server_said_is_not_held_told_once_and_not_met_again(world, how, pending):
+    cursor = preload(world, {"1": {"n": 1, "first": 1000.0}} if pending else {}, last=1 if pending else 0)
+    for _ in range(2):
+        world["imap"].add(raw(text="Here is the plan."))
+    flood = b"* 1 FETCH (UID 1 BODY[] {314572800}\r\n" if how == "literal" else (b"* OK " + b"x" * 9000 + b"\r\n") * 400
+    world["imap"].answers[(1, "BODY.PEEK[]")] = flood
+    tracemalloc.start()
+    try:
+        first = Pipe(world, wall=Wall())
+        until(lambda: first.code is not None)
+        peak = tracemalloc.get_traced_memory()[1]
+    finally:
+        tracemalloc.stop()
+    first.end()
+    assert len(too_large_events(first)) == 1 and updates(first) == [] and first.code == provider.EXIT_SERVICE
+    assert peak < 24 << 20, f"{peak} bytes held"
+    assert stored(cursor) == {} and json.loads(cursor.read_text())["last_uid"] == 1
+    second = ready(world, wall=Wall())
+    until(lambda: len(updates(second)) == 1)
+    settle(second)
+    assert len(updates(second)) == 1 and too_large_events(second) == [] and second.end() == 0
+
+
+def test_a_message_a_little_over_the_size_the_server_said_is_read_as_before(world):
+    pipe = ready(world)
+    uid = max(world["imap"].messages, default=0) + 1
+    world["imap"].sizes[uid] = 200
+    deliver(pipe, world, raw(text="Here is the plan."))
+    pipe.wait(lambda x: x.get("event") == "update")
+    assert pipe.end() == 0
