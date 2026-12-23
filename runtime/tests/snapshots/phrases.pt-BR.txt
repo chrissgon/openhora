@@ -1055,6 +1055,7 @@ REPLY_LINE: Responda a esta mensagem com a sua resposta.
 REPLY_TO_CARD: Para decidir, responda à mensagem do pedido de aprovação.
 REPLY_WORDS_LINE: Responda "sim" para aprovar ou "não" para recusar.
 REQUEST_NOT_ROUTED: O pedido 42 não foi planejado: it is the only free slot. Peça de novo quando quiser que ele seja planejado.
+REST_OF_REQUEST: o resto deste pedido
 RM_ALREADY_BACK: O lembrete 3 já está de volta.
 RM_BACK: O lembrete #Wed 21/10/2026 13:00 está de volta como #Thu 22/10/2026 13:00.
 RM_BEING_SENT: O lembrete 3 está sendo enviado agora.

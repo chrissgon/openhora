@@ -315,3 +315,23 @@ The check code of a file is its SHA-256. To compare it yourself, run `sha256sum 
 ## 11. Sounds of the video library
 
 `python3 runtime/cli.py audio-starter --project <project>` lists the starter sounds, their licences and where they come from, and sends nothing. The same command with `--confirm` downloads them, from the sources this project accepted. The volume on a video's approval is in LUFS and its peak in dBTP, the usual units for sound on the internet.
+
+## 12. Choose the simple router
+
+The router reads a request and proposes who does it. There are two: the usual one, and a simpler one that makes one short call with no tools.
+
+```json
+{
+  "router": "simple"
+}
+```
+
+`skill` (the usual one) is the default. Change the file, then accept it (section 1).
+
+The key has an effect only when **all** of these are true:
+
+- The simple router's test is on record and matches this version of the platform. Today no test is on record, so the key changes nothing yet.
+- The router's model is the tested one. It is `default_model`, else `auto`. With any other model or adapter the key does nothing.
+- The request is not being routed again after its brief.
+
+When it has no effect, the usual router answers. The read operation `config` shows the setting and whether the tested record matches.

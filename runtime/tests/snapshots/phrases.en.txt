@@ -1055,6 +1055,7 @@ REPLY_LINE: Reply to this message to answer.
 REPLY_TO_CARD: Reply to the card of this decision to act on it.
 REPLY_WORDS_LINE: Reply "yes" to approve or "no" to decline.
 REQUEST_NOT_ROUTED: Request 42 was not planned: it is the only free slot. Ask for it again when you want it planned.
+REST_OF_REQUEST: the rest of this request
 RM_ALREADY_BACK: Reminder 3 is already back.
 RM_BACK: Reminder #Wed 21/10/2026 13:00 is back as #Thu 22/10/2026 13:00.
 RM_BEING_SENT: Reminder 3 is being sent now.

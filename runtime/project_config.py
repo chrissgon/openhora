@@ -169,12 +169,14 @@ TASK_RUNTIME_KEYS = ("workbench", "data_dir", "store_db", "sources_dir", "area_a
                      "protected_paths", "code", "dependencies", "max_cost_usd_per_run", "model_prices", "messaging", "channels",
                      "max_running", "default_model", "price_max_age_days", "run_retention_days", "source_versions_kept",
                      "sweep_orphan_containers", "language", "outbox", "policies", "accounts", "research", "file_ask", "media",
-                     "imported_skills", "conversation")
+                     "imported_skills", "conversation", "router")
 # The top-level keys runtime/handlers/social.py, social_vote.py and social_vote_job.py read from the same file
 # (the social agent, which the first runtime was ported to).
 FIRST_RUNTIME_KEYS = ("agent", "harness", "model", "mailbox", "publisher", "store", "scheduler", "notification_query",
                       "first_lookback_minutes", "max_events_per_tick", "daily_cost_cap_usd", "timeout_seconds",
                       "notify", "path", "vote")
+ROUTERS = ("skill", "simple")   # the key "router": today's router skill, or the simple router (runtime/simple_router.py)
+ROUTER_DEFAULT = ROUTERS[0]
 ACCEPTED = "config:accepted-sha256"  # the store's cursor that holds the hash the person accepted last
 PLATFORM_KEYS = {"task_board": "integration:issue-tracker", "documents": "integration:documents"}
 
@@ -251,6 +253,9 @@ def load(project: str) -> dict:
     out["handlers"] = _handlers(raw.get("handlers"), out["area_agents"])
     out["model_prices"] = _model_prices(raw.get("model_prices"))
     out["default_model"] = _default_model(raw.get("default_model"))
+    out["router"] = raw.get("router", ROUTER_DEFAULT)
+    if out["router"] not in ROUTERS:
+        raise ConfigError(f"runtime.json router must be one of {', '.join(ROUTERS)}")
     out["price_max_age_days"] = _price_max_age(raw)
     out["policies"] = _policies(raw.get("policies"))
     out["messaging"] = _messaging(raw.get("messaging"), out["policies"])
