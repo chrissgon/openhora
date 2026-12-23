@@ -761,10 +761,27 @@ def test_set_reminder_sends_remind_with_the_recipients_reference_and_a_refusal_k
 
 
 @needs_node
-def test_a_service_without_the_recipients_read_says_so_and_sends_the_chat_as_to(tmp_path):
-    out = mount_run(tmp_path, "fail.reminderRecipients = missing();\n" + SET_REMINDER, TO="telegram:1")
-    assert out["missing"], "the recipient field says the one sentence (G-11 missing)"
-    assert out["writes"] == [["remind", PID, "10:00", "Call the supplier.", {"to": "telegram:1"}]]
+def test_without_the_recipients_read_no_new_reminder_is_offered_and_forget_and_restore_stay(tmp_path):
+    first = REMINDERS["open"][0]
+    out = mount_run(tmp_path, r"""
+fail.reminderRecipients = missing();
+const t = setup(R.objectHash(PID, "reminders", "project"));
+await settle(); t.redraw();
+const p = () => t.panel();
+out.buttons = ["New reminder", "Forget", "Restore"].map((w) => buttons(p(), w).length > 0);
+out.line = p().textContent.includes("New reminders cannot be set here yet.");
+buttons(p(), "Forget")[0].click(); await settle(); t.redraw();
+buttons(p(), "Restore")[0].click(); await settle(); t.redraw();
+out.writes = calls.filter((c) => !["reminders", "projects", "reminderRecipients"].includes(c[0])).map((c) => c[0]);
+const only = setup(R.objectHash(PID, "reminders", "project"), { can: (op) => op !== "remind" });
+fail.reminderRecipients = null;
+await settle(); only.redraw();
+out.withheld = ["New reminder", "Forget", "Restore"].map((w) => buttons(only.panel(), w).length > 0);
+""")
+    assert out["buttons"] == [False, True, True], "no New reminder, in the head or in the empty list"
+    assert out["line"]
+    assert out["writes"] == ["reminderForget", "reminderRestore"]
+    assert out["withheld"] == [False, True, True], "a policy that withholds only remind leaves Forget and Restore"
 
 
 @needs_node

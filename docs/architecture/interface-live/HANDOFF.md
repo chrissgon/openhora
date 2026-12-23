@@ -6,6 +6,7 @@ Written 2026-12-22 for a cloud session. The integration branch is `feat/interfac
 
 | Commit | What |
 |---|---|
+| the API-B6 merge | API-B6a and B6b: the last 24 writes. 18 go to the service, `remind`, `audioRemove`, `audioRole` and `audioStarter` are not offered, `sync` and `dispatch` left the client; `MOCKS` is empty. Corrected after two reviews (W2-B6-3, -5, -6). Follow-ups for API-B7: the service's `confirm` is not bound to the previewed words; the web search and the explanation do not say their price before the press; only jobs that call a model are refused as `busy`; no read of the stored media set, so a reload of the page loses what a search found; a step whose start answer is lost can be sent, and paid, again, since the service does not recognise it as the same step; `project_config.resolver` registers `providers/resolve.py` before it has run |
 | the CW6a merge | CW6a: the old city painter is gone (`cityPainter`, `paintFacade`, `facadeHeight`, `paintGround`, the old branches of the dresses, the unused caches and keys of `worldPainter`); no picture of the world changed |
 | the CL2c merge | CL2c: the furnished patio (`TERRACE`), a path from its opening to the sidewalk, three looks of the small lawns chosen by block and side, `COMPOSE_VERSION` 3 |
 | the CL2b merge | CL2b: five park templates, four garden templates, lakes of 25 shapes, the square's wings (`js/office/city/templates.js`), `COMPOSE_VERSION` 2; night lamps placed without composing their blocks |
@@ -97,6 +98,14 @@ Playwright is `playwright==1.63.0` only, with its pinned headless shell, never t
 - Lamp, tree, pine and hedge are the kit's own pictures at Habblaud's exact boxes; only bench and parasol are Habblaud's pictures (W2-63).
 - Unfixed minors named in "Amendments as built": the twin list's avatars redrawn while moving (CL-P2), the cut lamp pool not shown in the gallery (m10, accepted). Since done: the winter yard fallback (`fallbacks.yard()`), labels anchored at `buildingBox`, a building with no facade data found by its box, and Z9's stylesheet assertion.
 - Report to the maintainer: the Playwright incident; Safari was not measured by a person (W2-50).
+
+## Later polish (API-B6 review, not done)
+
+- L9: on the phone the selects (about 22 px) and the director's and sound search's fields (about 24 px) are small targets; "Follow the look" sits above its label.
+- N1: technical words reach the person: `stock_off`, `no_set` and command names, 64-digit hashes, slot names such as "beat7".
+- N2: a preview's words are drawn twice (under the button and as the notice); "1 changes" and "2 candidates for 1 slots" come from the service.
+- N3: the sound search field takes 80 characters and the service 60 plain letters, so the limit is learnt by a refusal.
+- N4: the credit lines of the sounds' approval, and `already` and `warnings` of a keep's preview, are not drawn.
 
 ## What stays with the maintainer
 
