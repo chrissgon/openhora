@@ -527,3 +527,50 @@ def test_an_unknown_response_without_requests_costs_the_limit_in_high():
     assert got["low"] == pytest.approx(1000 * 0.1 / M) and got["high"] == 2.0
     assert price.cost([call(requests=[], tokens={}, unknown=1, limit=2.0)])["high"] == 2.0
     assert price.cost([call(tokens={"input": 10 * M}, unknown=1, limit=2.0)])["high"] == pytest.approx(5.0)
+
+
+# --- requests that show less than the tokens ---------------------------------------------------------------------------------
+
+def short_call(requests, **extra):
+    """A call whose tokens are the sum of the requests plus `extra`."""
+    tokens = {k: sum(r[k] for r in requests) + extra.get(k, 0) for k in ("input", "output", "cache_read", "cache_write")}
+    return call(requests=requests, tokens=tokens)
+
+
+def test_only_the_output_short_without_a_long_request():
+    got = short_call([request(50_000, output=1)] * 20, output=59_980)
+    known = 20 * (50_000 * 0.1 + 0.5) / M
+    assert price.difference(got) == "output"
+    cost = price.cost([got])
+    assert cost["low"] == cost["high"] == pytest.approx(known + 59_980 * 0.5 / M)
+    assert cost["low"] == pytest.approx(0.13)
+
+
+def test_only_the_output_short_with_a_long_request():
+    cost = price.cost([short_call([request(200_000)], output=M)])
+    assert cost["low"] == pytest.approx(0.1 + 0.5) and cost["high"] == pytest.approx(0.1 + 2.5)
+
+
+def test_a_whole_request_missing():
+    got = short_call([request(1000)], input=M, output=M)
+    cost, known = price.cost([got]), 1000 * 0.1 / M
+    assert price.difference(got) == "missing"
+    assert cost["low"] == pytest.approx(known + 0.1 + 0.5) and cost["high"] == pytest.approx(known + 0.5 + 2.5)
+
+
+def test_requests_above_the_tokens_are_kept():
+    got = call(requests=[request(1000, output=10)], tokens={"input": 5, "output": 0})
+    assert price.difference(got) is None
+    assert price.cost([got])["low"] == pytest.approx((1000 * 0.1 + 10 * 0.5) / M)
+
+
+# --- the 5-times rule with the other costs -----------------------------------------------------------------------------------
+
+def test_the_5_times_rule_with_the_other_costs_is_a_line():
+    # P+ has no requests (low 1000, high 5000 base units); H is at 6000: over 5 times the low, under 5 times the high
+    lines = rounds_of("P+", [0] * 6, 8) + rounds_of("H", [8, 8, 8, 0, 0, 0], 8, tokens=6000) + rounds_of("S", [0] * 6, 2)
+    lines = without_requests(lines, "P+", 1000)
+    got = decide.stage2(lines, ["H"])
+    assert got["arms"]["H"]["verdict"] == "drop"
+    assert ("H at 4 repetitions: with the costs taken the other way (the arm low, P+ high), the 5-times rule would be met."
+            in got["notes"])

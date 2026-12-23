@@ -6,6 +6,12 @@ Prices come from runtime/prices.json through runtime/prices.py. A request with m
 Haiku 5.5; the price table has no tiers, so that price is in LONG below. A call whose requests are known is priced request by
 request, each by its own size (low equals high); without them, low is all at the base price and high all at the long price.
 An unknown response counts 0 in low; in high it costs as much as the dearest request of the same call.
+
+`requests` may show less than `tokens`; what `tokens` holds above their sum is priced too (requests above tokens are kept):
+  "output"   only the output differs, so all the requests are known: base price in low; in high the long price only when the
+             call has a request above the long size
+  "missing"  the input, a cache read or a cache write differs, so a request is missing: for every kind that differs, base
+             price in low and long price in high
 """
 from __future__ import annotations
 
@@ -37,6 +43,22 @@ def _at(usage: dict, entry: dict, model: str) -> float:
     return usd
 
 
+def _short(call: dict) -> dict:
+    """{kind: tokens} that `tokens` holds above the sum of the requests; {} without requests."""
+    if not call["requests"]:
+        return {}
+    over = {k: (call["tokens"].get(k) or 0) - sum(r[k] for r in call["requests"]) for k in prices.KINDS}
+    return {k: n for k, n in over.items() if n > 0}
+
+
+def difference(call: dict):
+    """"output", "missing" or None: how the requests of a call fall short of its tokens."""
+    short = _short(call)
+    if not short:
+        return None
+    return "output" if set(short) == {"output"} else "missing"
+
+
 def _call(call: dict) -> tuple:
     """(low, high) of one call."""
     model = call["model"]
@@ -47,7 +69,13 @@ def _call(call: dict) -> tuple:
     requests, unknown = call["requests"], call["tokens"]["unknown_responses"]
     if requests:
         each = [_at(r, long if r["prompt"] > LONG_ABOVE else base, model) for r in requests]
-        return sum(each), sum(each) + unknown * max(each)
+        short = _short(call)
+        low, high = sum(each), sum(each) + unknown * max(each)
+        if short:
+            tiered = difference(call) == "missing" or any(r["prompt"] > LONG_ABOVE for r in requests)
+            low += _at(short, base, model)
+            high += _at(short, long if tiered else base, model)
+        return low, high
     low, high = _at(call["tokens"], base, model), _at(call["tokens"], long, model)
     if unknown:
         high = max(high, call["limit_usd"])

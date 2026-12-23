@@ -182,8 +182,9 @@ def test_the_parts_of_the_report(tasks):
     assert "Weekly use: 0.05 at the first run, 0.10 at the last" in text
     assert "model time, calls added up" in text
     assert "Path B with a strong check was not tested." in text
+    assert "chosen on 3 kinds of work only: those of S1, S2 and S3." in text
     assert "Failed attempts are counted only where a line holds them." in text
-    for sentence in report.FIXTURE_RULES + report.CANNOT_SAY:
+    for sentence in report.FIXTURE_RULES + report.cannot_say(PRACTICE):
         assert sentence in text
     assert "no lab evidence" in text and "moves no band" in text
 
@@ -275,3 +276,24 @@ def test_pairs_need_three_repetitions_and_an_empty_folder(graded, tasks, tmp_pat
     graded.write_text("".join(json.dumps(x) + "\n" for x in lines))
     assert report.main(args + [str(tmp_path / "new")]) == 2
     assert "3 repetitions" in capsys.readouterr().err
+
+
+def test_the_short_calls_and_the_other_costs_are_named(tasks):
+    lines = stage2_lines() + no_b_plus()
+    lines += [line(arm, t, r, failed=("price-right",)) for arm in ("P+", "H") for t in TASKS for r in range(5, 9)]
+    for x in lines:
+        if x["arm"] == "P+":
+            x["calls"][0]["requests"] = None
+        if x["arm"] == "H":
+            x["calls"] = [call(f"{x['task']}-r{x['run']}/H", tokens=6000)]
+    of_s = [x["calls"][0] for x in lines if x["arm"] == "S"]
+    of_s[0]["tokens"]["output"] = 7
+    text = text_of(lines, tasks, reviews={"H": {"arm": 18, "pp": 0, "equal": 0}})
+    assert "H at 4 repetitions: with the costs taken the other way" in text
+    assert "1 short in output only, 0 with a missing request" in text
+    of_s[0]["tokens"]["input"] = 2000
+    assert "0 short in output only, 1 with a missing request" in text_of(lines, tasks)
+
+
+def test_the_practice_tasks_used_are_named():
+    assert report.cannot_say(("S1", "S2"))[-1].endswith("chosen on 2 kinds of work only: those of S1 and S2.")

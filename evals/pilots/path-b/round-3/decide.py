@@ -223,6 +223,11 @@ def first(jobs: dict, n: int) -> list:
     return [x for (_, run), x in sorted(jobs.items()) if run <= n]
 
 
+def cheap_enough(arm: list, free: list, arm_side: str, free_side: str) -> bool:
+    """The 5-times rule."""
+    return _round(usd(arm, arm_side)) <= _round(RULES["cost_times"] * usd(free, free_side))
+
+
 def conditions(arm: list, free: list) -> dict:
     """The three conditions beside the gain, over the same repetitions of both."""
     ahead = behind = 0
@@ -230,25 +235,29 @@ def conditions(arm: list, free: list) -> dict:
         diff = completed(x for x in arm if x["task"] == task) - completed(x for x in free if x["task"] == task)
         ahead += diff > 0
         behind += diff < 0
-    mine, theirs = RULES["five_times_cost"]
     return {"tasks": ahead >= RULES["tasks_ahead"] and behind <= RULES["tasks_behind"],
-            "cost": _round(usd(arm, mine)) <= _round(RULES["cost_times"] * usd(free, theirs)),
+            "cost": cheap_enough(arm, free, *RULES["five_times_cost"]),
             "questions": statistics.median(x["questions"] for x in arm) <= RULES["median_questions"]}
 
 
 def look(arm: dict, free: dict, have: int, have_free: int, review) -> dict:
-    """The verdict of one arm: the looks in order, up to the first drop, pass or review."""
+    """The verdict of one arm: the looks in order, up to the first drop, pass or review. "other_cost" lists the looks at which
+    the 5-times rule would turn out differently with the sides of the costs swapped (information: the verdict does not)."""
+    flips = []
     for n in RULES["looks"]:
         if have < n or have_free < n:
-            return {"verdict": "go-on", "needs": n, "runs": have * len(RULES["tasks"])}
+            return {"verdict": "go-on", "needs": n, "runs": have * len(RULES["tasks"]), "other_cost": flips}
         a, f = first(arm, n), first(free, n)
-        out = {"look": n, "runs": len(a), "gain": completed(a) - completed(f)}
+        out = {"look": n, "runs": len(a), "gain": completed(a) - completed(f), "other_cost": flips}
         if out["gain"] <= RULES["drop_at_most"][n]:
             return dict(out, verdict="drop")
         bar = RULES["pass_at_least"][n]
         if bar is not None and out["gain"] >= bar:
             met = conditions(a, f)
             out["conditions"] = met
+            swapped = cheap_enough(a, f, *reversed(RULES["five_times_cost"]))
+            if swapped != met["cost"]:
+                flips.append((n, swapped))
             if all(met.values()):
                 if review is None:
                     return dict(out, verdict="review")
@@ -343,6 +352,11 @@ def stage2(lines: list, arms: list, reviews: dict = None, stub: bool = False) ->
     if any(v["verdict"] in ("go-on", "review") for v in out["arms"].values()) or have["S"] < RULES["strong_reps"]:
         return out
     out["final"] = True
+    mine, theirs = RULES["five_times_cost"]
+    other_cost = [f"{arm} at {n} repetitions: with the costs taken the other way (the arm {theirs}, P+ {mine}), the 5-times "
+                  f"rule would be {'met' if met else 'not met'}."
+                  for arm in arms for n, met in out["arms"][arm]["other_cost"]]
+    out["other_cost"] = other_cost
     passed = [a for a in arms if out["arms"][a]["verdict"] == "pass"]
     if not passed:
         sides = []
@@ -350,7 +364,7 @@ def stage2(lines: list, arms: list, reviews: dict = None, stub: bool = False) ->
             mine = first(jobs[name], RULES["strong_reps"])
             sides.append(f"{name} completed {completed(mine)} of {RULES['strong_reps'] * n_tasks}, cost "
                          f"{usd(mine, 'low'):.4f} to {usd(mine, 'high'):.4f} USD")
-        out.update(answer=NONE_PASSED, notes=["; ".join(sides) + "."])
+        out.update(answer=NONE_PASSED, notes=["; ".join(sides) + "."] + other_cost)
         return out
     winner = _winner(got, passed, out["arms"], other)
     arm_side, s_side = RULES["strong_cost"]
@@ -363,6 +377,7 @@ def stage2(lines: list, arms: list, reviews: dict = None, stub: bool = False) ->
     if opposite != strong:
         out["notes"].append(f"With the costs taken the other way ({winner} {s_side}, S {arm_side}), the answer would be: "
                             f"{_answer(winner, opposite)}")
+    out["notes"] += other_cost
     return out
 
 

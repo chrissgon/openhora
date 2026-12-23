@@ -16,4 +16,9 @@
 - Stage 2 reads from the stage 1 lines of the same file whether `B` ever compiled; with none of them, `B+` goes on.
 - A result line needs the field `ended` (how the chain of checks ended), which the driver of R3-B writes: `repair` alone cannot tell an empty last check from a repeated or a failed one.
 
+**After the review.**
+
+- A call's `requests` may show less than its `tokens` (early counts in the stream, or an attempt it does not hold), which would make a cost silently low. The difference is priced: output alone at the base price in the low figure, and at the long price in the high one only when the call has a long request; a difference of input or cache means a missing request, priced at the base price in low and the long price in high. The report counts both kinds.
+- When the 5-times rule would turn out differently with the sides of the costs swapped, a note names the arm and the look. The verdict stays as the rule gives it.
+
 **Saving and loss (principle 13).** The saving is a round that is judged by code written before its results. The loss is a third set of rules beside the two earlier rounds', which share no code on purpose.

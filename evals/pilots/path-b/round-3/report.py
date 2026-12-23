@@ -54,8 +54,13 @@ FIXTURE_RULES = (
 CANNOT_SAY = (
     "A drop means that no gain of about 25 points or more was seen, not that there is no gain.",
     "Path B with a strong check was not tested. If H passes and B does not, that does not say the process is worse.",
-    "The arm of stage 1 was chosen on 3 kinds of work only: those of S1, S2 and S3.",
 )
+
+
+def cannot_say(practice: tuple) -> tuple:
+    """CANNOT_SAY and the sentence about the practice tasks used."""
+    ids = ", ".join(practice[:-1]) + (" and " if practice[1:] else "") + practice[-1]
+    return CANNOT_SAY + (f"The arm of stage 1 was chosen on {len(practice)} kinds of work only: those of {ids}.",)
 
 
 def count(n: int, word: str, plural: str = None) -> str:
@@ -268,15 +273,26 @@ def skills_block(lines: list) -> list:
     return out
 
 
-def spent(all_lines: list) -> tuple:
-    """(low, high) of every call of the file, each once. A call is its id and its tokens, so that a repeated attempt that
-    reuses an id counts and a shared call counts once."""
+def calls_of(all_lines: list) -> list:
+    """Every call of the file, each once. A call is its id and its tokens, so that a repeated attempt that reuses an id counts
+    and a shared call counts once."""
     calls = {}
     for x in all_lines:
         for c in x.get("calls") or []:
             calls[(c["id"], json.dumps(c["tokens"], sort_keys=True))] = c
-    got = price.cost(list(calls.values()))
+    return list(calls.values())
+
+
+def spent(all_lines: list) -> tuple:
+    got = price.cost(calls_of(all_lines))
     return got["low"], got["high"]
+
+
+def short_line(all_lines: list) -> str:
+    """How many calls had requests that show less than their tokens (price.py prices the difference)."""
+    found = [price.difference(c) for c in calls_of(all_lines)]
+    return (f"- Calls whose requests show less than their tokens: {found.count('output')} short in output only, "
+            f"{found.count('missing')} with a missing request")
 
 
 def weekly(lines: list) -> str:
@@ -289,18 +305,22 @@ def weekly(lines: list) -> str:
 def render(all_lines: list, tasks: str, stage: int, other: str = None, reviews: dict = None,
            practice: tuple = None) -> str:
     stub = any(x.get("stub") for x in all_lines)
+    practice = tuple(practice or decide.RULES["practice"])
+    other_cost = []
     lines = decide.select(all_lines, stage, stub=True)
     if stage == 1:
-        practice = tuple(practice or decide.RULES["practice"])
         lines = [x for x in lines if x["task"] in practice]
         final = True
     else:
         if not other:
             raise decide.RuleError("a report of stage 2 needs --other")
         plus, _ = decide.b_plus_line(all_lines, stub=True)
-        final = decide.stage2(all_lines, [other] + (["B+"] if plus else []), reviews, stub=True)["final"]
+        got = decide.stage2(all_lines, [other] + (["B+"] if plus else []), reviews, stub=True)
+        final, other_cost = got["final"], got.get("other_cost", [])
     out = [f"# {'STUB: ' if stub else ''}Round 3 of the path B pilot: stage {stage}", ""]
     out += first_tables(lines, stage)
+    if other_cost:
+        out += ["## The 5-times rule with the other costs", ""] + [f"- {line}" for line in other_cost] + [""]
     out += ["## Where the runs fail", ""] + (kinds_table(lines, tasks) if final else [WAITS]) + [""]
     out += ["## Per arm", ""]
     for arm in rows_of(lines):
@@ -311,11 +331,11 @@ def render(all_lines: list, tasks: str, stage: int, other: str = None, reviews: 
     out += ["## Skills loaded", ""] + skills_block(lines) + [""]
     low, high = spent(all_lines)
     out += ["## Use and money", "", weekly(lines), f"- Money really spent: {span(low, high)} USD (every line of the file, "
-            f"each call once)", "- Failed attempts are counted only where a line holds them.", ""]
+            f"each call once)", "- Failed attempts are counted only where a line holds them.", short_line(all_lines), ""]
     out += ["## Hidden defects of the runtime", "",
             "These fixture rules removed obstacles that would only hurt B. A \"keep path B\" means they must be fixed in the "
             "product:", ""] + [f"- {s}" for s in FIXTURE_RULES] + [""]
-    out += ["## What this round cannot say", ""] + [f"- {s}" for s in CANNOT_SAY]
+    out += ["## What this round cannot say", ""] + [f"- {s}" for s in cannot_say(practice)]
     out += ["", "This report writes no lab evidence and moves no band."]
     return "\n".join(out) + "\n"
 
