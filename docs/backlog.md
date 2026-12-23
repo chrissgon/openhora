@@ -73,7 +73,6 @@ Work on the workbench itself that is not writing a skill: tooling, checks, rules
 - ONLINE-HEALTH: A health page for who takes care of the platform (#1310, `backlog: runtime`)
 - ONLINE-CHANNEL: Connect a messaging app from the page (#1311, `backlog: runtime`)
 - ONLINE-BUTTONS: The buttons and forms the page does not have yet (#1312, `backlog: runtime`)
-- ROUTINE-CHANGE-KEEPS-LISTS: Changing a routine in the terminal keeps the arguments that were not typed (#1315, `backlog: runtime`)
 
 ## Website
 
