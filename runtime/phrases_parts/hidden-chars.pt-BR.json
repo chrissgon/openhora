@@ -1,7 +1,8 @@
 {
   "package": "hidden-chars",
   "table": {
-    "HIDDEN_CHARACTERS": "O texto tem caracteres que ninguém consegue ver. Você não conseguiria conferir tudo, então ele não foi enviado para a sua aprovação. Escreva o texto de novo, ou cole de outro lugar, e tente outra vez."
+    "HIDDEN_CHARACTERS": "O texto tem caracteres que ninguém consegue ver. Ele não foi enviado para aprovação, porque você não conseguiria conferir tudo. Escreva ou cole o texto de novo e peça outra vez.",
+    "HIDDEN_CHARACTERS_NEAR": "O texto tem caracteres que ninguém consegue ver. Procure perto de \"{words}\". Ele não foi enviado para aprovação, porque você não conseguiria conferir tudo. Escreva ou cole essa parte de novo e peça outra vez."
   },
   "same_as_english": []
 }

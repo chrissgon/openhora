@@ -28,8 +28,7 @@ keeps the ledger's path in the document so that the approval covers it and the e
 A post or a first comment with a character nobody can see (runtime/hidden_text.py) is refused by `document`, which makes the document, and not by `check`,
 which also reads a stored one: a document that waits for its approval keeps its hash and is executed as before (package HIDDEN-CHARS).
 
-Standard library only, plus the credential scan of runtime/workcopy.py, the table of runtime/hidden_text.py, the phrase table and the error class of
-runtime/effects.py. Runs on Python 3.9.
+Standard library only, plus the credential scan of runtime/workcopy.py, the table of runtime/hidden_text.py and the error class of runtime/effects.py. Runs on Python 3.9.
 """
 from __future__ import annotations
 
@@ -45,7 +44,6 @@ sys.path.insert(0, HERE)
 import effects  # noqa: E402  (the error class only)
 import hidden_text  # noqa: E402  (the characters nobody can see)
 import operations  # noqa: E402  (the command line the preview shows)
-import phrases  # noqa: E402  (the refusal's sentence)
 import workcopy  # noqa: E402  (the credential formats, loaded from this checkout)
 
 WORD = "publish"
@@ -200,8 +198,9 @@ def document(*, task_id: int, provider: str, platform: str, content: str, slot: 
            "comment_sha256": sha(comment) if isinstance(comment, str) else None, "image": image, "checks": checks,
            "token_expires_at": token_expires_at, "person_urn": person_urn, "ledger": ledger, "dry_run": dry_run, "idempotency_key": content_key(content)}
     check(doc)
-    if any(hidden_text.refused(doc[name]) for name in ("text", "comment", "checks") if doc[name] is not None):
-        raise _usage(phrases.en("HIDDEN_CHARACTERS"))
+    unseen = hidden_text.sentence([doc["text"], doc["comment"], doc["checks"]])
+    if unseen:
+        raise _usage(unseen)
     return doc
 
 

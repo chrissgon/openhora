@@ -255,7 +255,7 @@ def test_a_pull_request_with_a_character_nobody_can_see_is_never_an_effect(name,
     parsed = {"repository": "example-org/web", "base": "main", "head": "wb/request-1", "title": "T", "body": "B\n\n\t- c", }
     cfg, task = {"code": {**CODE, "branch_prefix": "wb/"}}, {"parent_id": 1}
     assert effect_pull_request.mismatch(parsed, cfg, task) is None and effect_pull_request.mismatch({**parsed, "title": SEEN, "body": SEEN}, cfg, task) is None
-    assert effect_pull_request.mismatch({**parsed, where: UNSEEN[name]}, cfg, task) == phrases.en("HIDDEN_CHARACTERS").rstrip(".")
+    assert effect_pull_request.mismatch({**parsed, where: UNSEEN[name]}, cfg, task) == effect_pull_request.hidden_text.sentence([UNSEEN[name]]).rstrip(".")
     assert "configuration" in effect_pull_request.mismatch({**parsed, "base": "develop", where: UNSEEN[name]}, cfg, task), "the older refusal still comes first"
 
 
@@ -264,7 +264,21 @@ def test_the_person_reads_why_in_a_plain_sentence_and_no_card_of_the_pull_reques
     case = gate_project(tree, gate=shown_gate(tree, **{where: UNSEEN["a tag run"]}))
     item = case["item"]
     assert case["out"]["ending"] == "gate" and item["kind"] == "review" and item["payload_sha256"] is None and provider_calls(tree) == []
-    assert item["body"].startswith(f"No effect was opened: {phrases.en('HIDDEN_CHARACTERS')}\n\n")
+    assert item["body"].startswith("No effect was opened: " + phrases.en("HIDDEN_CHARACTERS_NEAR").format(words="Carry") + "\n\n")
+
+
+def test_a_refused_pull_request_is_written_again_after_the_persons_answer_and_then_has_its_card(tree):
+    case = gate_project(tree, gate=shown_gate(tree, UNSEEN["a tag run"]))
+    shown_gate(tree, "Carry")      # what the skill writes the next time
+    ops.answer(case["path"], case["item"]["id"], "Write the title again.")
+    item = ops.pending(case["path"], ops.run_next(case["path"])["pending_id"])
+    assert item["kind"] == "effect" and item["title"] == "Pull request: Carry"
+
+
+def test_the_line_ends_of_another_system_are_no_hidden_character_in_a_pull_request():
+    shown = "Repository: example-org/web\r\nBase ← head: main ← wb/request-1\r\nTitle: T\r\nBody:\r\n- a\r\n\t- b\r\n"
+    parsed = effect_pull_request.parse(shown)
+    assert parsed["body"] == "- a\n\t- b" and effect_pull_request.mismatch(parsed, {"code": {**CODE, "branch_prefix": "wb/"}}, {"parent_id": 1}) is None
 
 
 def test_a_pull_request_with_accents_emoji_a_flag_a_keycap_and_a_persian_word_is_on_a_card_as_it_is(tree):

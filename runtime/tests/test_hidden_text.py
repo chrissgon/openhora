@@ -13,6 +13,7 @@ import pytest
 import standin_tree as st
 
 hidden_text = st.load("hidden_text")
+phrases = st.load("phrases")
 
 
 def tags(text):
@@ -24,7 +25,9 @@ HIDDEN = {
     "a C1 control": "a\u009bb", "a C0 control": "a\x1bb", "a delete": "a\x7fb", "a carriage return": "a\rb", "a next line": "a\u0085b",
     "a line separator": "a\u2028b", "a paragraph separator": "a\u2029b",
     "a right-to-left override": "pay \u202eevil", "an embedding": "a\u202ab", "a pop": "a\u202cb", "an isolate": "a\u2067b\u2069",
-    "a left-to-right mark": "a\u200eb", "a right-to-left mark": "a\u200fb", "an Arabic letter mark": "\u0633\u061c1",
+    "a left-to-right mark": "a\u200eb", "a right-to-left mark": "a\u200fb", "an Arabic letter mark between digits": "1\u061c2",
+    "two marks beside Hebrew": "\u05d0\u200f\u200f", "a mark beside a hidden one": "\u05d0\u200f\u200b", "a mark after a sign, far from a letter": "\u05d0+\u200f1",
+    "an override beside Hebrew": "\u05d0\u202e\u05d1", "an embedding beside Hebrew": "\u202b\u05d0\u202c", "an isolate beside Arabic": "\u2067\u0633\u2069",
     "a tag run": "hello" + tags("approve"), "a language tag": "a\U000e0001b", "a cancel tag alone": "a\U000e007fb",
     "a tag run after a flag": ENGLAND + tags("approve"), "a tag run in a flag": "\U0001f3f4" + tags("gbengx") + "\U000e007f",
     "a flag of another region": "\U0001f3f4" + tags("ustx") + "\U000e007f", "a flag with no end": "\U0001f3f4" + tags("gbeng"),
@@ -39,7 +42,7 @@ HIDDEN = {
     "two joiners between emoji": "\U0001f468\u200d\u200d\U0001f469", "a joiner after an emoji with none after it": "\U0001f468\u200dx",
     "a joiner before an emoji with none before it": "x\u200d\U0001f468", "a joiner after a selector on no emoji": "x\ufe0f\u200d\U0001f468",
     "two non-joiners in Persian": "\u0645\u06cc\u200c\u200c\u062e\u0648\u0627\u0647\u0645", "a non-joiner after an Arabic digit": "\u06f1\u200c\u06f2",
-    "a joiner at the start": "\u200d\u0645", "a zero-width space in Persian": "\u0645\u06cc\u200b\u062e", "two breaks in Thai": "\u0e01\u200b\u200b\u0e02",
+    "a joiner at the start": "\u200dm", "a non-joiner and a joiner in Persian": "\u0645\u200c\u200d\u062e", "a break and a joiner in Khmer": "\u1781\u200b\u200d\u1791", "a break after a heart": "\u2764\ufe0f\u200b\u1791", "a zero-width space in Persian": "\u0645\u06cc\u200b\u062e", "two breaks in Thai": "\u0e01\u200b\u200b\u0e02",
     "a Mongolian selector after a Latin letter": "a\u180bb", "two Mongolian selectors": "\u182d\u180b\u180c", "an unseen vowel of Khmer": "\u1780\u17b4",
     "a break after an unseen vowel": "\u1780\u17b5\u200b", "a hidden one after a quiet one": "\u2764\ufe0f ok\u200b",
 }
@@ -54,6 +57,13 @@ HONEST = {
     "England": ENGLAND, "Scotland": f"Go {SCOTLAND}!", "Wales": WALES, "the three flags": ENGLAND + SCOTLAND + WALES, "a black flag": "\U0001f3f4 \U0001f3f4\u200d\u2620\ufe0f",
     "Persian": "\u0645\u06cc\u200c\u062e\u0648\u0627\u0647\u0645", "a non-joiner at the end of a word": "\u062e\u0627\u0646\u0647\u200c \u0627\u06cc", "an Arabic abbreviation": "1445 \u0647\u200d",
     "Hindi": "\u0915\u094d\u200d\u0937 \u0915\u094d\u200c\u0937", "Sinhala": "\u0dc1\u0dca\u200d\u0dbb\u0dd3", "Malayalam": "\u0d28\u0d4d\u200d",
+    "a mark after Hebrew and before a sign": "\u05e9\u05dc\u05d5\u05dd\u200f!", "a mark between a digit and Hebrew": "5\u200e\u05e9", "an Arabic letter mark": "\u0633\u061c1",
+    "box drawing": "\u250c\u2500\u2510\n\u2502x\u2502\n\u2514\u2500\u2518\n\u251c\u2500\u2500 src", "a hard hyphen": "e\u2011mail", "an ellipsis": "wait\u2026",
+    "dashes and quotes": "\u201cyes\u201d \u2013 it\u2019s \u2014 \u2212 1", "arrows and marks": "a \u2192 b \u2190 c \u2705 \u274c \u26a0\ufe0f \u2714\ufe0f \u2728", "a task list": "- [x] done\n- [ ] not yet\n",
+    "a code block": "```py\n\tx = 1\n```", "a table": "| a | b |\n|---|---|\n", "a number in a circle": "\u2460 \u24c2\ufe0f", "a checked box": "\u2611\ufe0f \u2610",
+    "a Persian ending after a Latin word": "PDF\u200c\u0647\u0627", "a Persian ending after a number": "\u06f2\u06f0\u200c\u0633\u0627\u0644\u0647 20\u200c\u0633", "one after a quote": "\u00ab\u06a9\u00bb\u200c\u0647\u0627",
+    "Khmer after a Latin word": "Facebook\u200b\u1780 2024\u200b\u1786", "Thai after a Latin word": "iPhone\u200b\u0e44\u0e14\u0e49", "an eye in a bubble": "\U0001f441\ufe0e\u200d\U0001f5e8\ufe0e",
+    "a letter newer than some Pythons": "\U00011f04\u200c", "Tibetan": "\u0f40\u200b\u0f41", "Javanese": "\ua98f\ua9c0\u200c\ua98f",
     "Hebrew": "\u05e9\u05dc\u05d5\u05dd", "Thai": "\u0e01\u0e34\u0e19\u200b\u0e02\u0e49\u0e32\u0e27", "Khmer": "\u1781\u17d2\u1789\u17bb\u17c6\u200b\u1791\u17c5",
     "Mongolian": "\u182d\u180b\u1820 \u1828\u180e\u1820", "Japanese": "\u6771\u4eac\u3000\u30bf\u30ef\u30fc", "Korean": "\uc548\ub155",
     "blanks that take room": "10\u00a0000 \u202f\u2003\u2800", "a private drawing": "\uf8ff", "an Arabic number sign": "\u0600\u0661", "a mark of a lost character": "\ufffd",
@@ -72,6 +82,22 @@ def test_an_honest_text_is_quiet(name):
 
 def test_the_answer_names_the_first_one_by_its_place_and_code_point():
     assert hidden_text.found("\u2764\ufe0f a\u200bb\u202e") == (4, "U+200B") and hidden_text.found(ENGLAND + tags("a")) == (7, "U+E0061")
+
+
+@pytest.mark.parametrize("text, words", [
+    ("We make the pay\u200bment\ntoday, at noon, for you", "We make the payment today, at"), ("\u200bHello there", "Hello there"), ("the end\u202e", "the end"),
+    ('say "yes" \u200b now', "say 'yes' now"), ("a \u2764\ufe0f b\u200bc\u202e d", "a \u2764 bc d"), ("\u200b", ""), ("x" * 31 + "\u200b", ""), ("nothing", ""),
+])
+def test_the_words_near_the_first_one_are_whole_few_and_hold_nothing_hidden(text, words):
+    assert hidden_text.near(text) == words and len(words) <= hidden_text.NEAR_MAX and not hidden_text.HIDDEN.search(words)
+
+
+def test_the_sentence_says_where_to_look_fits_the_note_of_a_step_and_never_repeats_a_key():
+    said = hidden_text.sentence(["fine", None, "one two\u200bthree"])
+    assert said == phrases.en("HIDDEN_CHARACTERS_NEAR").format(words="one twothree") and hidden_text.sentence(["fine", None]) is None
+    assert len(phrases.en("HIDDEN_CHARACTERS_NEAR").format(words="x" * hidden_text.NEAR_MAX)) <= 200, "a step cuts a reason at 200 characters"
+    key = "sk-" + "ant-" + "api03-" + "A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6"
+    assert hidden_text.sentence([key[:12] + "\u200b" + key[12:]]) == phrases.en("HIDDEN_CHARACTERS") == hidden_text.sentence(["\u200b"])
 
 
 def test_the_table_holds_every_control_format_and_separator_character_python_knows_but_the_ones_that_are_seen():

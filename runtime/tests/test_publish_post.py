@@ -591,12 +591,21 @@ def test_a_post_with_a_character_nobody_can_see_opens_no_card_and_says_so_in_a_p
     (Path(world["path"]) / CONTENT).write_text(content_file(**{where: UNSEEN[name]}), encoding="utf-8")
     task = add(world)
     out = run_task(world, task)
-    assert out["ok"] is False and out["code"] == "content_refused" and out["next"] == phrases.en("HIDDEN_CHARACTERS")      # whole: the step cuts a reason at 200 characters
+    assert out["ok"] is False and out["code"] == "content_refused" and out["next"] == publish_document.hidden_text.sentence([UNSEEN[name]])      # whole: the step cuts a reason at 200 characters
     ctx = ops_core.context(world["path"])
     row = ctx["store"].task_get(ctx["conn"], task)
-    assert row["state"] == "failed" and row["note"].endswith(phrases.en("HIDDEN_CHARACTERS")), "what the terminal and the page read"
+    assert row["state"] == "failed" and row["note"].endswith(out["next"]) and phrases.en("HIDDEN_CHARACTERS").split(". ")[0] in row["note"], "what the terminal and the page read"
     assert "The text holds characters nobody can see." in ops_say.state_reply(world["path"]), "a messaging app cuts the note: the first sentence is whole"
     assert ctx["store"].pending_list(ctx["conn"], "open", task) == [] and confirmed(world) == []
+
+
+def test_a_refused_post_is_asked_again_with_the_same_task_once_its_file_is_written_again(world):
+    (Path(world["path"]) / CONTENT).write_text(content_file(text=UNSEEN["a zero-width space"]), encoding="utf-8")
+    task = add(world)
+    assert 'Look near "payment".' in run_task(world, task)["next"]
+    (Path(world["path"]) / CONTENT).write_text(content_file(), encoding="utf-8")
+    ops.retry(world["path"], task)
+    assert ops_steps.run_step(world["path"], task)["task_state"] == "waiting" and pending_of(world, task)["kind"] == "effect"
 
 
 def test_a_post_with_accents_emoji_a_flag_a_keycap_and_a_persian_word_is_on_a_card_as_it_is(world):

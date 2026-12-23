@@ -41,7 +41,6 @@ import changeset as changesets  # noqa: E402  (the same folder)
 import effects  # noqa: E402
 import hidden_text  # noqa: E402  (the characters nobody can see)
 import operations  # noqa: E402  (the table of operations: the one place that spells the terminal's command)
-import phrases  # noqa: E402  (the refusal's sentence)
 
 PROVIDER_CLASS = "integration:vcs"
 GATE = True  # a skill's confirmation gate can name its word (runtime/effects.py)
@@ -94,9 +93,8 @@ def mismatch(parsed: dict, cfg: dict, task: dict):
     if (parsed["base"], parsed["head"]) != (cfg["code"]["base"], wanted_head):
         return (f"the payload's base and head ({parsed['base']} ← {parsed['head']}) are not the configuration's "
                 f"({cfg['code']['base']} ← {wanted_head})")
-    if hidden_text.refused(parsed["title"]) or hidden_text.refused(parsed["body"]):
-        return phrases.en("HIDDEN_CHARACTERS").rstrip(".")
-    return None
+    unseen = hidden_text.sentence([parsed["title"], parsed["body"]])
+    return unseen.rstrip(".") if unseen else None
 
 
 def title(doc: dict) -> str:

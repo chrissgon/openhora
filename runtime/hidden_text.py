@@ -8,6 +8,9 @@ the title and body of a pull request (runtime/effect_pull_request.py) refuse whe
 
   found(text)     the first character that is refused, as (its place, its code point), or None
   refused(text)   whether there is one
+  near(text)      a few words of the text around it, with nothing hidden in them: where to look, or ""
+  sentence(texts) what the person reads when one of these texts is refused (the phrases HIDDEN_CHARACTERS and HIDDEN_CHARACTERS_NEAR), or None. The words are
+                  left out when the texts, read without their hidden characters, hold what looks like a credential: a key split by one is not repeated
 
 REFUSED is the table of code points that draw nothing: the controls but the line end and the tab, the marks and controls of the text's direction, the
 zero-width characters, the fillers and selectors, the tag characters. A code point of the table is quiet only in a place where it has a use, and these are all:
@@ -16,23 +19,30 @@ zero-width characters, the fillers and selectors, the tag characters. A code poi
   keycap         U+FE0F between a digit, `#` or `*` and U+20E3
   emoji joiner   U+200D between two emoji (the first may end in its selector): a family, a profession
   flag           the tag characters of the flags of England, Scotland and Wales, whole and exact (FLAGS)
-  script joiner  U+200C or U+200D, one, right after a letter or a mark of a script that shapes with it (JOINING: Arabic, the Indic scripts...)
-  word break     U+200B, one, right after a character of a script written without spaces (UNSPACED: Thai, Lao, Khmer, Myanmar)
+  script joiner  U+200C or U+200D, one, right before or right after a letter or a mark of a script that shapes with it (JOINING: Arabic, the Indic scripts...)
+  direction mark U+200E, U+200F or U+061C, one, right before or right after a letter of a script written from right to left (RIGHT_TO_LEFT)
+  word break     U+200B, one, right before or right after a character of a script written without spaces (UNSPACED: Thai, Lao, Khmer, Myanmar...)
   Mongolian      a selector or the vowel separator of Mongolian, one, right after a Mongolian letter
 
-The place is decided by the character before (and after, for an emoji), so two hidden characters in a row are refused everywhere but in those sequences.
+The place is decided by the characters before and after, so two hidden characters in a row are refused everywhere but in those sequences.
 A character that is seen is never refused: a blank (a no-break space, an ideographic space), a private-use character (a box, or a font's own drawing), the
-number signs of Arabic. Known cost: a direction mark and a soft hyphen of an honest text are refused, because a run of them is as hidden as any other.
+number signs of Arabic. The embeddings, the overrides and the isolates of the direction are never quiet.
 
-The table is written out and does not follow the Unicode version of the Python that runs it, so a text is judged the same everywhere.
+The table is written out and does not follow the Unicode version of the Python that runs it. What is a letter does; a character that Python does not know
+yet counts as one.
 
-Pure: a text in, an answer out. Standard library only. Runs on Python 3.9: python3 runtime/hidden_text.py --help
+It reads and writes no file. Standard library only, plus the phrase table and the credential scan of runtime/workcopy.py. Runs on Python 3.9: python3 runtime/hidden_text.py --help
 """
 from __future__ import annotations
 
+import os
 import re
 import sys
 import unicodedata
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import phrases  # noqa: E402  (the same folder)
+import workcopy  # noqa: E402  (the credential formats)
 
 REFUSED = (
     (0x0000, 0x0008), (0x000B, 0x001F), (0x007F, 0x009F),      # the controls, C0 and C1, but the tab and the line end
@@ -54,9 +64,14 @@ EMOJI = ((0x00A9, 0x00A9), (0x00AE, 0x00AE), (0x203C, 0x203C), (0x2049, 0x2049),
          (0x2460, 0x24FF), (0x25A0, 0x27BF), (0x2900, 0x297F), (0x2B00, 0x2BFF), (0x3030, 0x3030), (0x303D, 0x303D), (0x3297, 0x3297), (0x3299, 0x3299),
          (0x1F000, 0x1FAFF))      # emoji, their skin tones, and the symbols that have an emoji look
 JOINING = ((0x0600, 0x08FF), (0x0900, 0x0DFF), (0x1000, 0x109F), (0x1780, 0x17FF), (0x1800, 0x18AF), (0xA840, 0xA87F), (0xA8E0, 0xA8FF), (0xFB50, 0xFDFF),
-           (0xFE70, 0xFEFE), (0x11000, 0x11FFF))      # Arabic, Syriac, N'Ko, the Indic scripts, Myanmar, Khmer, Mongolian, Phags-pa
-UNSPACED = ((0x0E00, 0x0EFF), (0x1000, 0x109F), (0x1780, 0x17FF), (0x19E0, 0x19FF))      # Thai, Lao, Myanmar, Khmer
+           (0xFE70, 0xFEFE), (0x11000, 0x11FFF), (0x1B00, 0x1BFF), (0xA980, 0xA9DF), (0xAAE0, 0xAAFF), (0xABC0, 0xABFF), (0x10D00, 0x10D3F),
+           (0x1E900, 0x1E95F))      # Arabic, Syriac, N'Ko, the Indic scripts, Myanmar, Khmer, Mongolian, Phags-pa, Balinese, Javanese, Meetei Mayek, Rohingya, Adlam
+UNSPACED = ((0x0E00, 0x0FFF), (0x1000, 0x109F), (0x1780, 0x17FF), (0x1950, 0x19FF), (0x1A20, 0x1AAF), (0xA9E0, 0xA9FF),
+            (0xAA00, 0xAA7F))      # Thai, Lao, Tibetan, Myanmar, Khmer, the Tai scripts, Cham
+RIGHT_TO_LEFT = ((0x0590, 0x08FF), (0xFB1D, 0xFDFF), (0xFE70, 0xFEFE), (0x10800, 0x10FFF), (0x1E800, 0x1EFFF))      # Hebrew, Arabic, Syriac, Thaana, N'Ko and the older ones
 MONGOLIAN = ((0x1820, 0x18AA),)
+MARKS = "\u200e\u200f\u061c"
+NEAR_SIDE, NEAR_MAX = 60, 30      # characters read on each side of the hidden one, and characters of the words shown
 ZWSP, ZWNJ, ZWJ, TEXT_LOOK, EMOJI_LOOK, KEYCAP = "\u200b", "\u200c", "\u200d", "\ufe0e", "\ufe0f", "\u20e3"
 FLAGS = tuple("\U0001f3f4" + "".join(chr(0xE0000 + ord(c)) for c in region) + "\U000e007f" for region in ("gbeng", "gbsct", "gbwls"))
 
@@ -74,7 +89,7 @@ def _in(char: str, ranges) -> bool:
 
 
 def _letter(char: str, ranges) -> bool:
-    return _in(char, ranges) and unicodedata.category(char)[0] in "LM"
+    return _in(char, ranges) and (unicodedata.category(char)[0] in "LM" or unicodedata.category(char) == "Cn")
 
 
 def _quiet(text: str, at: int) -> bool:
@@ -85,13 +100,16 @@ def _quiet(text: str, at: int) -> bool:
     if char in (TEXT_LOOK, EMOJI_LOOK):
         return _in(before, EMOJI)
     if char == ZWJ and _in(after, EMOJI):
-        if before == EMOJI_LOOK:      # a selector is there only after an emoji: it was judged before this one
+        if before and before in (TEXT_LOOK, EMOJI_LOOK):      # a selector is there only after an emoji: it was judged before this one
             before = text[at - 2:at - 1] if at > 1 else ""
         return _in(before, EMOJI)
-    if char in (ZWNJ, ZWJ):
-        return _letter(before, JOINING)
-    if char == ZWSP:
-        return _in(before, UNSPACED)
+    if char in (ZWNJ, ZWJ, ZWSP) or char in MARKS:
+        if HIDDEN.match(before or " ") or HIDDEN.match(after or " "):      # one: a hidden neighbour is a run
+            return False
+        if char == ZWSP:
+            return _in(before, UNSPACED) or _in(after, UNSPACED)
+        ranges = RIGHT_TO_LEFT if char in MARKS else JOINING
+        return _letter(before, ranges) or _letter(after, ranges)
     return "\u180b" <= char <= "\u180f" and _letter(before, MONGOLIAN)
 
 
@@ -114,6 +132,44 @@ def found(text: str):
 
 def refused(text: str) -> bool:
     return found(text) is not None
+
+
+def near(text: str) -> str:
+    """At most NEAR_MAX characters of whole words around the first refused character, on one line, with nothing hidden and no double quote in them."""
+    first = found(text)
+    if first is None:
+        return ""
+    at = first[0]
+    before, after = (HIDDEN.sub("", part).replace('"', "'") for part in (text[max(0, at - NEAR_SIDE):at], text[at:at + NEAR_SIDE]))
+    left, right = before.split(), after.split()
+    middle = left.pop() if left and not before[-1:].isspace() else ""      # the word the character stands in, or the one beside it
+    if right and not after[:1].isspace():
+        middle += right.pop(0)
+    if len(middle) > NEAR_MAX:
+        return ""
+    words = [middle] if middle else []
+    while left or right:
+        if left:
+            if len(" ".join([left[-1]] + words)) > NEAR_MAX:
+                left = []
+            else:
+                words.insert(0, left.pop())
+        if right:
+            if len(" ".join(words + [right[0]])) > NEAR_MAX:
+                right = []
+            else:
+                words.append(right.pop(0))
+    return " ".join(words)
+
+
+def sentence(texts):
+    """Why these texts are refused, for the person, or None when none is. A text that is None is left out."""
+    texts = [text for text in texts if text is not None]
+    bad = next((text for text in texts if refused(text)), None)
+    if bad is None:
+        return None
+    words = "" if workcopy.scan(HIDDEN.sub("", "\n".join(texts)).encode("utf-8", errors="replace")) else near(bad)
+    return phrases.en("HIDDEN_CHARACTERS_NEAR").format(words=words) if words else phrases.en("HIDDEN_CHARACTERS")
 
 
 if __name__ == "__main__":
