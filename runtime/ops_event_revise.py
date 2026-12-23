@@ -511,6 +511,8 @@ def revise(project: str, ctx: dict, pending_id, entry, line: str, doc: dict, cha
         return _goes_on(by_code)      # a long line goes on as before: the gate is not asked
     admission = turn_gate.admit(ctx, sender)
     if isinstance(admission, turn_gate.Refusal):
+        if admission.state == turn_gate.NOT_TOLD:
+            return {"notice": True}      # 1c: the bridge holds the line and tells the sender first
         if by_code or admission.state == turn_gate.NOT_READABLE:
             return _goes_on(by_code)      # a line code owns goes on to code's own path
         return base.say(ctx, turn_gate.SENTENCES[admission.state], pending_id)      # the sentence of the state, then the card again

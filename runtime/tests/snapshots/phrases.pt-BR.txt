@@ -394,9 +394,15 @@ CMD_TASK_NOT_RUNNING: A tarefa 3 não estava em execução.
 CMD_TASK_RETRY: A tarefa 3 está pronta para rodar de novo.
 CMD_TASK_STOPPED: Tarefa 3 parada.
 CONFIG_PENDING: As configurações do projeto mudaram, então parei. Quem cuida da plataforma precisa aceitar a mudança antes de eu continuar.
+CONV_BTN_CONTINUE: Continuar
+CONV_BTN_OFF: Desligar conversa
 CONV_COMPANY_DEEPSEEK: DeepSeek, servido pela DeepInfra através do OpenRouter
 CONV_KEPT_DEEPSEEK: As mensagens podem ficar guardadas pelo tempo que as regras dessas empresas permitirem. Pedimos que elas não treinem IA com as mensagens.
 CONV_NA: A conversa não está disponível neste projeto por enquanto. Os botões e os comandos funcionam: /help.
+CONV_NOTICE: Antes de eu ler: o que você escreve em frases vai para um serviço de inteligência artificial (IA) de outra empresa (<company>), que pode guardar as mensagens. Se houver um pedido de aprovação esperando, o texto dele pode ir junto. Pedidos de trabalho também vão para a IA que faz o trabalho do projeto. Botões e comandos não vão.
+CONV_NOTICE_TAP: Para desligar a conversa, toque abaixo ou digite "/conversation off" quando quiser. Sua mensagem está esperando: toque em Continuar para enviar.
+CONV_NOTICE_WORDS: Para desligar a conversa, responda "não" ou digite "/conversation off" quando quiser. Sua mensagem está esperando: responda "sim" para enviar.
+CONV_NOTSENT: A mensagem que estava esperando não foi enviada. Se ainda precisar dela, escreva de novo.
 CONV_OFF_PERSON: A conversa está desligada para você, então só leio botões e comandos. Para ligar, digite /conversation on.
 CONV_OFF_PROJECT: A conversa está desligada nas configurações do projeto, então só leio botões e comandos.
 CONV_OFF_REPLY: Conversa desligada. O que você escreve em frases não vai para nenhuma IA, a não ser quando você responde a uma pergunta do projeto ou usa "/ask", "/research" ou "/new". Para ligar: /conversation on.

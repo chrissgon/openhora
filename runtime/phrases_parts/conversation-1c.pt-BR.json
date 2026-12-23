@@ -1,0 +1,12 @@
+{
+ "package": "conversation-1c",
+ "table": {
+  "CONV_NOTICE": "Antes de eu ler: o que você escreve em frases vai para um serviço de inteligência artificial (IA) de outra empresa ({company}), que pode guardar as mensagens. Se houver um pedido de aprovação esperando, o texto dele pode ir junto. Pedidos de trabalho também vão para a IA que faz o trabalho do projeto. Botões e comandos não vão.",
+  "CONV_NOTICE_TAP": "Para desligar a conversa, toque abaixo ou digite \"/conversation off\" quando quiser. Sua mensagem está esperando: toque em Continuar para enviar.",
+  "CONV_NOTICE_WORDS": "Para desligar a conversa, responda \"não\" ou digite \"/conversation off\" quando quiser. Sua mensagem está esperando: responda \"sim\" para enviar.",
+  "CONV_BTN_CONTINUE": "Continuar",
+  "CONV_BTN_OFF": "Desligar conversa",
+  "CONV_NOTSENT": "A mensagem que estava esperando não foi enviada. Se ainda precisar dela, escreva de novo."
+ },
+ "same_as_english": []
+}
