@@ -143,7 +143,6 @@ from __future__ import annotations
 import datetime
 import difflib
 import hashlib
-import importlib.util
 import json
 import math
 import os
@@ -157,6 +156,7 @@ import autonomy  # noqa: E402  (the same folder: the check of the key "area_agen
 import deps  # noqa: E402  (the same folder: the recipes and the check of the key "dependencies")
 import language  # noqa: E402  (the same folder: the rule of the key "language")
 import lease  # noqa: E402  (the same folder: a database or a lock is refused in a synced folder)
+import load_once  # noqa: E402  (the same folder: a file loaded by path, once, whatever the threads)
 import mail_address  # noqa: E402  (the same folder: the form of the outbox's sender)
 import operations  # noqa: E402  (the same folder: the groups and the ceilings the key "channels" is checked against)
 import phrases  # noqa: E402  (the same folder: the sentence of an account that is not set up)
@@ -1077,16 +1077,12 @@ def resolver(workbench: str):
     """providers/resolve.py of the workbench checkout, as a module: the one place that resolves a class and calls a
     provider's verb (resolve.call). Raises ConfigError when the checkout has none."""
     path = os.path.join(workbench, "providers", "resolve.py")
-    name = "workbench_config_resolve"
-    module = sys.modules.get(name)
-    if module is None or getattr(module, "__file__", None) != path:
-        if not os.path.isfile(path):
-            raise ConfigError(f"the workbench {workbench} has no providers/resolve.py")
-        spec = importlib.util.spec_from_file_location(name, path)
-        module = importlib.util.module_from_spec(spec)
-        sys.modules[name] = module
-        spec.loader.exec_module(module)
-    return module
+    try:
+        return load_once.load("workbench_config_resolve", path, same_file=True)
+    except OSError:
+        if os.path.isfile(path):
+            raise
+        raise ConfigError(f"the workbench {workbench} has no providers/resolve.py") from None
 
 
 def _implementations(workbench: str, cls: str) -> list:

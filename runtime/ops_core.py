@@ -22,7 +22,6 @@ from __future__ import annotations
 import contextlib
 import datetime
 import fcntl
-import importlib.util
 import os
 import re
 import subprocess
@@ -37,6 +36,7 @@ if HERE not in sys.path:
 import autonomy  # noqa: E402
 import billing  # noqa: E402
 import lab  # noqa: E402
+import load_once  # noqa: E402
 import operations  # noqa: E402
 import policy_grants  # noqa: E402
 import policy_widening  # noqa: E402
@@ -100,12 +100,7 @@ class DispatchBusy(OpsError):
 
 
 def _load(name: str, path: str):
-    if name not in sys.modules:
-        spec = importlib.util.spec_from_file_location(name, path)
-        module = importlib.util.module_from_spec(spec)
-        sys.modules[name] = module
-        spec.loader.exec_module(module)
-    return sys.modules[name]
+    return load_once.load(name, path)
 
 
 def store_module():
@@ -215,6 +210,7 @@ def _own_key(variable: str) -> tuple:
     entry registered from the same pattern (store username runtime-<the variable in lower case, hyphens>). The environment is
     looked at first, then the OS secret store. The value is never printed, logged, stored or put in a message."""
     name = own_key_name(variable)
+    resolver = None
     try:
         resolver = _load("workbench_secret_resolver_runtime", os.path.join(ROOT, "providers", "secrets", "resolver.py"))
         resolver.register_file(os.path.join(ROOT, "runtime", "secrets.json"))
@@ -227,7 +223,7 @@ def _own_key(variable: str) -> tuple:
                                 "store_username": "runtime-" + variable.lower().replace("_", "-")}], origin="the runtime")
         got = resolver.resolve_state(name)
     except Exception as e:  # an interpreter the resolver does not run on, a missing store library, a bad registry
-        sys.modules.pop("workbench_secret_resolver_runtime", None)
+        load_once.forget("workbench_secret_resolver_runtime", resolver)
         return None, f"the secret resolver could not be used: {type(e).__name__}"
     if got.state in ("locked", "unsafe"):   # a store that cannot be read is not a key that is not stored (finding I3)
         return None, got.detail
