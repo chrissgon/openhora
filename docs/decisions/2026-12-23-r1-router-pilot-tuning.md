@@ -2,12 +2,14 @@
 
 The texts of round 1 are final for both arms of the router pilot: the prompt of the simple router (S) and the better task text of today's router (T2). Each arm got one round, on the 24 development cases only. The blind cases were not seen.
 
-Right answers out of 48 runs (the 24 cases, run twice), as the test's supervisor reported them; the author of the texts ran no model:
+Model `claude-haiku-5-5` through the adapter `claude-code`, on 2026-12-23. Right answers out of 48 runs (the 24 cases, run twice), as the test's supervisor reported them; the author of the texts ran no model:
 
 | Texts | S | T2 |
 |---|---|---|
 | Round 0 (as merged) | 45 | 43 |
 | Round 1 | 44 | 45 |
+
+Round 1 is kept although S went from 45 to 44: a difference of one run in 48 is within chance, and it fixes a guess between entries and a wasted retry on a list id given as a source.
 
 What round 1 changed, as general rules:
 
