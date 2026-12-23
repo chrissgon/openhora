@@ -2228,7 +2228,7 @@ console.log(JSON.stringify({ a: world.stats().a, rows, before, gap, left, touch:
         assert all(abs(g - w) <= 0.01 for g, w in zip(r["got"], r["want"])), f"the mark is the building's box, the yard rows left out: {r}"
         assert r["order"] == ["wb-scr-03-cam", "wb-scr-02-bmark", "wb-scr-02-labels"], "out of the building's container (it clips) and of the camera's scale, over the world and under the names"
         assert r["kids"] == ["wb-blk-wp-ring"] and r["hidden"] == "true"
-        assert r["selected"] in ([r["id"]], []), "no other building's label is selected"
+        assert r["selected"] == [r["id"]], "the label of the building pointed at takes the edge, and no other"
     assert out["gap"] == {"marks": [], "pick": None}, "the brackets do not widen what counts as the building"
     assert out["before"] == [out["rows"][0]["id"]] and out["left"] == [] and out["touch"] == [], "a leave takes the mark away and a touch makes none"
 
@@ -2257,7 +2257,7 @@ world.set(without); await run(3); o.gone = marksOf(world);
 console.log(JSON.stringify(o));
 """)
     assert out["focus"] == [out["g"]], "the focused entry's building is marked"
-    assert out["label"] in ([out["g"]], [])
+    assert out["label"] == [out["g"]], "the focused entry's label takes the edge"
     assert out["both"] == [out["f"]], "the building pointed at comes before the focused one, and there is one mark"
     assert out["left"] == [out["g"]], "a mouse leave clears its own mark only"
     assert out["blur"] == [] and out["click"] == [] and out["gone"] == []
@@ -2356,3 +2356,129 @@ def test_the_buildings_brackets_stand_as_far_outside_as_an_agents():
     assert {k: mark[k] for k in ("position", "left", "top", "width", "height", "pointer-events")} == {
         "position": "absolute", "left": "var(--wb-x)", "top": "var(--wb-y)", "width": "var(--wb-w)", "height": "var(--wb-h)", "pointer-events": "none"}
     assert "overflow" not in mark and "z-index" not in mark, "its place in the document puts it over the world and under the names and the panels"
+
+
+# --- CL5, review round 1 -----------------------------------------------------------------------------------------------------------------------------------------
+HOVERED = r"""
+const bareMake = (opts = {}) => make("s3-c-world", { prep: (m) => ({ ...m, interiors: {} }), ...opts });
+const drag = (w, from, to) => { mouse(w, from, "pointerdown"); mouse(w, to); };
+const wheel = (w, s, deltaY = -120) => fire(w.el, "wheel", { clientX: s.x, clientY: s.y, deltaY, deltaMode: 0, ctrlKey: false });
+const under = (w, s) => { const hit = w.pick(null, s); return hit ? hit.project || hit.id : null; };
+const listed = (id) => (id ? [id] : []);
+/** a point of the screen over the ground: over no building, now */
+const ground = (w) => { for (let y = 100; y < 700; y += 20) for (let x = 340; x < 1400; x += 40) if (!under(w, { x, y })) return { x, y }; return null; };
+"""
+
+
+@needs_node
+def test_the_mark_is_placed_with_the_cameras_layer_before_any_frame_is_drawn(tmp_path):
+    out = node(tmp_path, RIG + MARK + r"""
+const { world, model } = await make("s2-c-half");
+const f = model.plan.buildings[0];
+mouse(world, onScreen(world, model, f)); await run(2);
+const before = markBox(world);
+world.control.input.panBy(-12, 8);
+console.log(JSON.stringify({ before, got: markBox(world), want: seenBox(world, model, f) }));
+""")
+    assert out["want"] != out["before"], "the pan moved the building"
+    assert all(abs(g - w) <= 0.01 for g, w in zip(out["got"], out["want"])), f"the corners move with the layer, not a frame after it: {out}"
+
+
+@needs_node
+def test_a_resize_under_a_still_mouse_reads_the_building_again(tmp_path):
+    out = node(tmp_path, RIG + MARK + HOVERED + r"""
+const { world, model } = await make("s2-c-overview", { given: null });
+const f = model.plan.buildings[0];
+const s = onScreen(world, model, f, 0.95, 0.5);
+mouse(world, s); await run(2);
+const at = () => { const t = world.stats(); return [t.x, t.y, t.zoom]; };
+const o = { id: f.id, marks: marksOf(world), at: at() };
+world.setMeasure(() => ({ ...DESK_MEASURE, w: DESK_MEASURE.w - 340, insets: { ...DESK_MEASURE.insets } }));
+await run(80, 16, 1);
+console.log(JSON.stringify({ ...o, then: at(), under: under(world, s), after: marksOf(world) }));
+""")
+    assert out["marks"] == [out["id"]]
+    assert out["then"] == out["at"], "only the view's size changed"
+    assert out["under"] != out["id"], "the building left the mouse"
+    assert out["after"] == ([out["under"]] if out["under"] else [])
+
+
+@needs_node
+def test_a_drag_forgets_the_mouses_place_and_a_wheel_step_after_it_gives_it_again_but_not_during_it(tmp_path):
+    out = node(tmp_path, RIG + MARK + HOVERED + r"""
+const { world, model } = await bareMake();
+const f = model.plan.buildings[0];
+const s = onScreen(world, model, f);
+mouse(world, s); await run(2);
+const o = { id: f.id, hovered: marksOf(world) };
+const to = { x: s.x, y: s.y - 420 };
+drag(world, s, to); await run(20, 16, 1);
+o.underStart = under(world, s); o.dragging = marksOf(world);
+// a wheel step while the button is held gives no place
+wheel(world, ground(world)); await run(80, 16, 1);
+o.wheelInDrag = marksOf(world); o.underInDrag = under(world, s);
+mouse(world, to, "pointerup"); await run(40, 16, 1);
+o.released = marksOf(world);
+const g = ground(world);
+wheel(world, g); await run(80, 16, 1);
+o.wheelAfter = marksOf(world); o.underGround = under(world, g);
+console.log(JSON.stringify(o));
+""")
+    assert out["hovered"] == [out["id"]] and out["underStart"] != out["id"] and out["underInDrag"] != out["id"], "the drag carried the building from where the mouse was seen"
+    assert out["dragging"] == [out["id"]] and out["wheelInDrag"] == [out["id"]] and out["released"] == [out["id"]], out
+    assert out["underGround"] is None and out["wheelAfter"] == [], "a wheel step says where the mouse is: over the ground, no building"
+
+
+@needs_node
+def test_a_new_plan_reads_again_what_the_mouse_is_over(tmp_path):
+    out = node(tmp_path, RIG + MARK + HOVERED + r"""
+const { world, model } = await make("s2-c-half");
+const f = model.plan.buildings[0];
+const s = onScreen(world, model, f);
+mouse(world, s); await run(2);
+const at = () => { const t = world.stats(); return [t.x, t.y, t.zoom]; };
+const o = { id: f.id, marks: marksOf(world), at: at() };
+world.set({ ...model, plan: { ...model.plan, buildings: model.plan.buildings.map((q) => (q.id === f.id ? { ...q, x: q.x + 2400 } : q)) } });
+await run(20, 16, 1);
+console.log(JSON.stringify({ ...o, then: at(), under: under(world, s), after: marksOf(world) }));
+""")
+    assert out["marks"] == [out["id"]]
+    assert out["then"] == out["at"], "the camera did not move"
+    assert out["under"] != out["id"] and out["after"] == ([out["under"]] if out["under"] else [])
+
+
+@needs_node
+def test_in_a_move_the_building_under_the_mouse_is_not_read_again_until_the_camera_rests(tmp_path):
+    out = node(tmp_path, RIG + MARK + HOVERED + r"""
+const { world, model } = await bareMake();
+const f = model.plan.buildings[0];
+const s = onScreen(world, model, f, 0.02, 0.5);
+mouse(world, s); await run(2);
+const o = { id: f.id, at: marksOf(world), rows: [] };
+world.zoomBy(-1);
+for (let i = 0; i < 80; i++) { await run(1, 16, 1); if (world.control.camera.animating) o.rows.push({ under: under(world, s), marks: marksOf(world) }); }
+await run(20, 16, 1);
+console.log(JSON.stringify({ ...o, after: marksOf(world), under: under(world, s) }));
+""")
+    assert out["at"] == [out["id"]]
+    assert any(r["under"] != out["id"] for r in out["rows"]), "the move carried the building from under the mouse"
+    assert all(r["marks"] == [out["id"]] for r in out["rows"]), "the mark holds through the move"
+    assert out["under"] != out["id"] and out["after"] == ([out["under"]] if out["under"] else [])
+
+
+@needs_node
+def test_the_labels_edge_goes_where_the_corners_go_when_the_mouse_is_in_an_open_building(tmp_path):
+    out = node(tmp_path, RIG + MARK + HOVERED + r"""
+const { world, model } = await make("s3-c-world", { prep: (m) => ({ ...m, interiors: Object.fromEntries(Object.entries(m.interiors).slice(0, 1)) }) });
+const [f, g] = model.plan.buildings;
+// pan so that the building north of the open one, and its name, are on the screen too
+world.control.input.panBy(0, 260); await run(40, 16, 1);
+mouse(world, onScreen(world, model, f, 0.5, 0.2)); await run(4);
+const o = { f: f.id, g: g.id, open: model.plan.buildings.filter((q) => world.interiorOf(q.id)).map((q) => q.id), alone: { marks: marksOf(world), edge: selectedOf(world) } };
+fire(entryOf(world, model.projects.find((x) => x.id === g.id).name), "focus"); await run(4);
+console.log(JSON.stringify({ ...o, both: { marks: marksOf(world), edge: selectedOf(world) } }));
+""")
+    assert out["open"] == [out["f"]]
+    assert out["alone"] == {"marks": [], "edge": [out["f"]]}, "nothing else is marked: the open building's label keeps the edge"
+    assert out["both"] == {"marks": [out["g"]], "edge": [out["g"]]}
+

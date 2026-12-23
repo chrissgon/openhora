@@ -3,7 +3,7 @@
 // ground is a set of tiles at the mip the zoom asks for, the buildings stand in rows each in a container of its own (its facade under its interior), and below
 // the interior level the facades are the picture. Where the person zooms in, the interiors of the buildings in view are mounted over their facades and fade in.
 //
-// The layers of the camera layer, from the bottom: the ground tiles, the outside light's tiles, the buildings' containers. After it, in screen space, the labels. A
+// The layers of the camera layer, from the bottom: the ground tiles, the outside light's tiles, the buildings' containers. After it, in screen space, the building mark (CITY-LOOK 9, when a building wears it) and the labels. A
 // building's container holds its facade (opaque, with its night tint) and, over it, the interior's wrapper (`createInterior`, isolated, `hidden` while asleep or
 // not ready). The composite is (1 - a * r) * facade + a * r * interior, with `a` the zoom's fade and `r` the interior's readiness ramp (150 ms; at once under
 // reduced motion), and a building whose interior is not ready shows its facade at every zoom.
@@ -89,7 +89,7 @@ const LABEL_H = 30;
 const LABEL_W = Object.freeze({ min: 72, max: 200 });
 /** The gap a name keeps from the screen's edge when its building is cut by it. */
 const LABEL_EDGE = 6;
-/** What a building's brackets take of its width at each end, in CSS px (6 of the corner, 1 of its halo): a name leaves it free, so that it covers none of them. */
+/** What a building's brackets take of its width at each end, in CSS px (6 of the corner, 1 of its halo): a name leaves it free, so that it covers none of those of a building whole in the view. */
 const CORNER_W = 7;
 /** The city lot's height below a building's footprint: the south edge the interior's label stands under (the lot's 592). */
 const BELOW = 8;
@@ -288,6 +288,21 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
   const ambient = () => lights.state().ambient;
 
   // --- the camera ------------------------------------------------------------------------------------------------------------------------------------------
+  /** The one building mark (CITY-LOOK 9): the corner brackets round the marked building. @type {HTMLElement | null} */
+  let bmark = null;
+  /** The box the mark was last given, on the screen. */
+  let bmarkAt = "";
+  /** Give the mark the box of its building as the camera shows it now. @param {Footprint} f */
+  function placeMark(f) {
+    if (!bmark) return;
+    const c = control.camera;
+    const box = boxOf(f);
+    const s = c.worldToScreen(box.x, box.y);
+    const at = [s.x, s.y, box.w * c.zoom, box.h * c.zoom];
+    if (at.join() === bmarkAt) return;
+    bmarkAt = at.join();
+    for (const [i, name] of ["--wb-x", "--wb-y", "--wb-w", "--wb-h"].entries()) bmark.style.setProperty(name, `${at[i]}px`);
+  }
   /** @param {import("../office/camera-control.js").HomeTarget} target @returns {Box | null} */
   function frameOf(target) {
     if (!plan) return null;
@@ -341,6 +356,9 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
       cam.style.setProperty("--wb-cam-x", `${t.ox}px`);
       cam.style.setProperty("--wb-cam-y", `${t.oy}px`);
       cam.style.setProperty("--wb-cam-s", String(t.scale));
+      // the mark stands on the screen, and a pan writes the layer in its pointer event, a frame or more before the world draws: it moves here, with the layer
+      const marked = bmark && bmark.parentElement ? footOf(bmark.getAttribute("data-project") || "") : null;
+      if (marked) placeMark(marked);
       loop.requestRender();
     },
     rezoom: (l) => { level = l; p = l; replace = true; if (hooks.onLevel) hooks.onLevel(l); loop.requestRender(); },
@@ -1176,12 +1194,10 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
       taken.push(box);
       shown.add(f.id);
       let label = labelEls.get(f.id);
-      const marked = (pointed || focused) === f.id;
-      const sig = `${name}|${marked}`;
-      if (!label || label.getAttribute("data-sig") !== sig) {
-        label = buildingLabel({ name, selected: marked });
+      if (!label || label.getAttribute("data-sig") !== name) {
+        label = buildingLabel({ name });
         label.classList.add("wb-scr-02-blabel");
-        label.setAttribute("data-sig", sig);
+        label.setAttribute("data-sig", name);
         label.setAttribute("data-project", f.id);
         const old = labelEls.get(f.id);
         if (old) old.remove();
@@ -1239,10 +1255,19 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
   /** Whether the outside of a building is what is drawn: no interior of it is on the page, or none of it shows yet. @param {Mounted} m */
   const outsideShown = (m) => !m.interior || m.hidden || a * m.r === 0;
 
-  /** The one building mark (CITY-LOOK 9): the corner brackets round the marked building. @type {HTMLElement | null} */
-  let bmark = null;
-  /** The box the mark was last given, on the screen. */
-  let bmarkAt = "";
+  /** The footprint of a building that is on the page and whose outside is drawn, or null. @param {string | null | undefined} id */
+  function outsideOf(id) {
+    const f = id ? footOf(id) : null;
+    const m = f ? mountedOf.get(f.id) : null;
+    return f && m && m.box.parentElement && outsideShown(m) ? f : null;
+  }
+
+  /** The label's theme edge: the first of pointed and focused whose outside is drawn, so that it goes where the corners go; else the one pointed at. */
+  function markLabel() {
+    const edge = [pointed, focused].find((id) => outsideOf(id)) || pointed;
+    for (const [id, label] of labelEls) label.classList.toggle("is-selected", id === edge);
+  }
+
   /**
    * Put the mark on the building pointed at, else the focused one, else the one a flight goes to: the first of them whose outside is what is drawn; on none otherwise.
    * It stands on the screen, between the camera's layer and the labels: the building's container clips, and the brackets stand a little outside the box they are put in, as on an
@@ -1250,19 +1275,11 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
    */
   function drawMark() {
     for (const id of [pointed, focused, flying]) {
-      const f = id ? footOf(id) : null;
-      const m = f ? mountedOf.get(f.id) : null;
-      if (!f || !m || !m.box.parentElement || !outsideShown(m)) continue;
+      const f = outsideOf(id);
+      if (!f) continue;
       const mark = bmark || (bmark = h("div", { class: "wb-scr-02-bmark", "aria-hidden": "true" }, brackets()));
-      const c = control.camera;
-      const box = boxOf(f);
-      const s = c.worldToScreen(box.x, box.y);
-      const at = [s.x, s.y, box.w * c.zoom, box.h * c.zoom];
-      if (at.join() !== bmarkAt) {
-        bmarkAt = at.join();
-        ["--wb-x", "--wb-y", "--wb-w", "--wb-h"].forEach((name, i) => mark.style.setProperty(name, `${at[i]}px`));
-      }
-      mark.setAttribute("data-project", f.id);
+      placeMark(f);
+      if (mark.getAttribute("data-project") !== f.id) mark.setAttribute("data-project", f.id);
       if (!mark.parentElement) el.insertBefore(mark, labelLayer);
       return;
     }
@@ -1316,7 +1333,7 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
     replace = false;
     const mount = plan ? plan.buildings : [];
     // under a mouse that stands still the camera moves the buildings: the one under it is read again at rest (CITY-LOOK 9)
-    const viewNow = `${c.x}|${c.y}|${z}`;
+    const viewNow = `${c.x}|${c.y}|${z}|${c.viewW}|${c.viewH}`;
     if (mouseAt && !moving && viewNow !== pickedIn) { pickedIn = viewNow; pointed = projectAt(mouseAt); }
     // labels first (the budget's first item), then the rest while it lasts
     drawLabels();
@@ -1449,6 +1466,7 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
       drawTwin();
     }
     drawMark();
+    markLabel();
     // an agent's target waits for its figure (its interior mounts after the camera arrives): the camera is framed again once it is there, with no flag set (6.1)
     const home = control.home();
     if (home && home.kind === "agent" && !moving && rehomedFor !== keyOf(home.project, home.agent) && figureAt(keyOf(home.project, home.agent))) {
@@ -1585,7 +1603,7 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
     interact: () => { mouseAt = null; control.interact(); taken(); },
     release: () => { control.release(); taken(); },
     overview: () => { control.fit(); flying = undefined; loop.requestRender(); },
-    zoomStep: (steps, sx, sy) => { if (sx !== undefined && sy !== undefined) mouseAt = { x: sx, y: sy }; control.zoomStep(steps, sx, sy); flying = undefined; },
+    zoomStep: (steps, sx, sy) => { if (sx !== undefined && sy !== undefined && !el.classList.contains("is-dragging")) mouseAt = { x: sx, y: sy }; control.zoomStep(steps, sx, sy); flying = undefined; },
   }, { now: clock.now });
 
   /**
