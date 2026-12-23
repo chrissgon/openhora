@@ -8,7 +8,7 @@
     "VID_DIRECT_NOT_APPLIED": "{count} mudanças propostas não foram aplicadas; cada uma diz por quê.",
     "VID_DIRECT_FAILED": "O diretor não terminou; nada foi aplicado.",
     "VID_DIRECT_CANCELLED": "Cancelado; nada foi aplicado.",
-    "VID_DIRECT_SUPERVISED": "Esta proposta vem de uma skill que ainda não tem resultado comprovado. Leia com cuidado.",
+    "VID_DIRECT_SUPERVISED": "Esta proposta vem de uma parte da plataforma que ainda não tem resultado comprovado. Leia com cuidado.",
     "VID_DIRECT_MARK_SPOKEN": "dito no vídeo",
     "VID_DIRECT_MARK_OWN": "do seu roteiro",
     "VID_DIRECT_MARK_NEW": "texto novo",

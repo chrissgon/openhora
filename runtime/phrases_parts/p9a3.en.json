@@ -8,7 +8,7 @@
     "VID_SCAN_EXPLAIN_NOTHING": "There is no text or QR code found that can be explained.",
     "VID_SCAN_EXPLAIN_FAILED": "The explanation did not finish; nothing was kept.",
     "VID_SCAN_EXPLAIN_BY": "Explained by {model}, not checked:",
-    "VID_SCAN_EXPLAIN_SUPERVISED": "This explanation comes from a skill that has no proven result yet. Read it with care.",
+    "VID_SCAN_EXPLAIN_SUPERVISED": "This explanation comes from a part of the platform that has no proven result yet. Read it with care.",
     "VID_SCAN_CONCERN_LICENCE_MARK": "Stock or licence mark",
     "VID_SCAN_CONCERN_CONTACT": "Contact",
     "VID_SCAN_CONCERN_LINK": "Link",

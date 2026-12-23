@@ -82,7 +82,7 @@ def test_a_plain_line_becomes_a_request_and_the_reply_shows_its_plan(tree):
     item = ops.pending(str(tree["project"]), out["pending_id"])
     assert item["kind"] == "plan"
     assert "- market: Market (demo-asks)" in out["reply"] and "- profile: Profile (demo-writes)" in out["reply"]
-    assert "Estimate: 4 runs" in out["reply"]      # literal: the sentence sits inside a longer line the kit does not match
+    assert "Estimate: a model is used 4 times" in out["reply"].splitlines()
     pk.assert_said(out["reply"].splitlines()[-1], "PLAN_NEXT", None, pending=out["pending_id"])
 
 

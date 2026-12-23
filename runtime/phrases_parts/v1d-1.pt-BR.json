@@ -9,9 +9,9 @@
   "VID_REVIEW_WORDS": "Estas são as legendas. Para corrigir, responda ao cartão das legendas com uma linha por correção: errado -> certo. Quando estiverem certas, responda continuar.\n\n{words}",
   "VID_CUT": "O resto das legendas está na página.",
   "VID_EDITED": "Alterado. As legendas agora estão assim:\n\n{words}",
-  "VID_EDITED_GATE": "Alterado. O vídeo será renderizado de novo e enviado para uma nova aprovação.",
+  "VID_EDITED_GATE": "Alterado. O vídeo será feito de novo e enviado para uma nova aprovação.",
   "VID_NOT_FOUND": "\"{wrong}\" não está nas legendas. Copie as palavras como estão escritas.",
   "VID_AMBIGUOUS": "\"{wrong}\" aparece mais de uma vez nas legendas. Acrescente uma palavra antes ou depois.",
   "VID_HOW": "Responda continuar quando as legendas estiverem certas, ou corrija com uma linha por correção: errado -> certo.",
-  "VID_RENDERING": "Renderizando o vídeo. O cartão de aprovação chega quando estiver pronto."
+  "VID_RENDERING": "Fazendo o vídeo final. O pedido de aprovação chega quando ele estiver pronto."
 }, "same_as_english": []}
