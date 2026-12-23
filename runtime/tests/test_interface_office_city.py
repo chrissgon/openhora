@@ -30,7 +30,7 @@ import { fallbacks } from "@JS@/app/city-art.js";
 """
 
 
-# ---- 1 to 5: the facade
+# ---- the facade
 
 
 @needs_node
@@ -81,7 +81,7 @@ console.log(JSON.stringify({ own: cityDressOf({ id: "christmas", city: X }) === 
     assert out == {"own": True, "table": True, "none": None, "unknown": None, "proto": None}
 
 
-# ---- 11 and 12: the ports and the rules of the app modules
+# ---- the ports and the rules of the app modules
 
 
 def test_the_ports_keep_their_licence_notice():

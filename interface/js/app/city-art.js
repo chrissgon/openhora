@@ -12,11 +12,9 @@ import { yardRows } from "../office/city/sizes.js";
 
 // ------------------------------------------------------------------ the world's painter (CITY-WORLD, 4 and 8.3)
 // `worldPainter(service)` is what the city world asks for pictures: the job builders (plain data for the paint service's Worker, one per kind of job) and the
-// main-thread cache of the interiors (8.3). It holds no `document`: the cache keeps whatever the screen puts in it (a canvas) and frees it with the `free`
-// the screen gives.
+// main-thread cache of the interiors (8.3). It holds no `document`: the cache keeps whatever the screen puts in it.
 
 /** @typedef {import("../office/city/plan.js").CityPlan} CityPlan */
-/** @typedef {import("../office/city/plan.js").DecorItem} DecorItem */
 /** @typedef {import("../office/city/plan.js").PlanSlice} PlanSlice */
 /** @typedef {Pick<ReturnType<typeof import("./paint-service.js").createPaintService>, "paint" | "cancel">} PaintLike the part of the paint service the painter uses */
 
@@ -74,11 +72,6 @@ export function createPictureCache({ free } = {}) {
         evicted++;
       }
       return evicted;
-    },
-    /** Frees everything. */
-    clear() {
-      for (const v of map.values()) if (free) free(v);
-      map.clear();
     },
     get size() {
       return map.size;
@@ -242,11 +235,6 @@ export function worldPainter(service) {
     /** The floor pieces a figure stands behind. @param {string | null} dress @param {import("../office/building/plan.js").Plan} plan @param {number} [priority] */
     occluders(dress, plan, priority = 0) {
       return service.paint({ kind: "occluders", dress, plan }, priority);
-    },
-    /** Frees every cache (the page's end, or a test). */
-    clear() {
-      for (const c of Object.values(caches)) c.clear();
-      lampsKept.clear();
     },
   };
 }
