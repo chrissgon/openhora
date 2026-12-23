@@ -288,8 +288,8 @@ def test_a_question_that_is_not_the_routers_is_shown_whole_and_a_reply_with_no_q
     unrecognised = {"kind": "question", "title": phrases.text("TITLE_ROUTE_UNRECOGNISED"), "body": "A sentence.", "payload": {"ending": "unclassified"}}
     assert not cards.router_asks(task_question) and not cards.router_asks(unrecognised)
     assert cards.router_asks({"kind": "question", "title": phrases.text("TITLE_ROUTER_ASKS"), "body": TEMPLATE, "payload": {"ending": "question"}})
-    assert phrases.asked_view("Route: x (flow, ready)\nWhy: y\n", {"language": "en"}) == "Route: x (flow, ready)\nWhy: y\n"
-    assert phrases.asked_view("Route: x (flow, ready)\nWhy: y\n", {"language": "pt-BR"}) == "Rota: x (flow, ready)\nPor quê: y\n", "no question: the reply cleaned, its fixed labels said in the language (S9)"  # validate: allow english-only -- the Portuguese labels under test
+    assert phrases.asked_view("Route: x (flow, ready)\nWhy: y\n", {"language": "en"}) == "Path: x (flow, ready)\nWhy: y\n"
+    assert phrases.asked_view("Route: x (flow, ready)\nWhy: y\n", {"language": "pt-BR"}) == "Caminho: x (flow, ready)\nPor quê: y\n", "no question: the reply cleaned, its fixed labels said in the language (S9)"  # validate: allow english-only -- the Portuguese labels under test
     assert phrases.question_lines(TEMPLATE) == [Q1, Q2] and phrases.question_lines("Next: " + Q1 + "\n" + Q1) == [Q1], "the Next label goes, a question twice is one"
     assert phrases.QUESTION_LINE.pattern == router.QUESTION_RE.pattern, "the phrase table's shape is the router's"
 

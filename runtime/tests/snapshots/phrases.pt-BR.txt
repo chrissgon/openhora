@@ -88,7 +88,7 @@ ASK_ACCOUNT: Para a conta, envie os seguidores e as impressões da conta.
 ASK_AGAIN: Lembrete: os números abaixo foram pedidos ontem e nenhuma resposta chegou. Sem resposta em 24 horas, os números desta semana serão pulados.
 ASK_CANCELLED: A pergunta foi cancelada. Nada foi respondido.
 ASK_CLOSED: Esta pergunta está encerrada e nenhum número foi registrado esta semana.
-ASK_FAILED: A execução da resposta falhou (plan): the file is too large. Nada foi respondido.
+ASK_FAILED: Não consegui terminar a resposta (plan): the file is too large. Nada foi respondido.
 ASK_HINT: Para eu responder a partir das suas fontes, envie "/ask" e a sua pergunta.
 ASK_INTRO: Envie os números de social-x dos últimos 7 dias.
 ASK_NEXT: Responda numa mensagem comum ou recomece com "/new" e o seu texto
@@ -164,7 +164,7 @@ ATT_WAITING_HEAD: Acme Launch: arquivos esperando pela sua resposta
 ATT_WAITING_LINE: arquivo #42 Ana Lima: /add 42 ou /discard 42
 A_MESSAGING_APP: um aplicativo de mensagens
 BIDI_LEFT_OUT: Uma linha com controles de direção de texto foi retirada.
-BODY_NOT_NAMED: O agente de planejamento não indicou um fluxo nem uma skill para o pedido move the review
+BODY_NOT_NAMED: O agente de planejamento não disse como fazer o pedido move the review
 BODY_VIDEO_DRAFT: O rascunho do vídeo está pronto. Ele é menor e fica pronto mais rápido que o vídeo final.\nAssista na página da plataforma (a página aberta no celular ainda não mostra), ou nesta conversa, se este aplicativo puder enviar vídeos.\nSe estiver certo, peça o vídeo final. Se quiser mudar algo, mude as legendas: um novo rascunho é feito.\n\nResponda "continue" para fazer o vídeo final com este rascunho, ou mude as legendas ou as imagens para fazer um novo.
 BODY_VIDEO_REVIEW_NO_STILL: move, review palavras foram transcritas.\n<beats> trechos estão abaixo do limite de correspondência.\nNenhuma imagem foi feita para a caixa do rosto.\n<cut> tomadas repetidas serão cortadas pela regra; abra as legendas para manter uma.\nEdite as legendas e depois continue.\n\nResponda `continue` para seguir, ou `stop` para encerrar esta etapa. Qualquer outra resposta não é um veredito: a pergunta será feita de novo.
 BODY_VIDEO_REVIEW_NO_STILL_ONE: move, review palavras foram transcritas.\n<beats> trechos estão abaixo do limite de correspondência.\nNenhuma imagem foi feita para a caixa do rosto.\n1 tomada repetida será cortada pela regra; abra as legendas para manter uma.\nEdite as legendas e depois continue.\n\nResponda `continue` para seguir, ou `stop` para encerrar esta etapa. Qualquer outra resposta não é um veredito: a pergunta será feita de novo.
@@ -402,7 +402,7 @@ DONE_STATE_REJECTED: rejeitado, nada foi feito
 DONE_STATE_REPLACED: substituído por um card mais novo, nada foi feito
 EFFECT_LABEL: Aprovar este conteúdo
 EFFECT_LINE: Aprove na página da plataforma.
-EFFECT_REPLY: Um efeito é aprovado onde o texto inteiro aparece, on the platform's page
+EFFECT_REPLY: Isto se aprova onde o texto inteiro aparece, on the platform's page
 EMPTY_REPLY: (resposta vazia)
 EV_ACCOUNT_NONE: Não há agenda configurada para Example Calendar aqui, então não fiz nada. Diga outra conta, ou deixe a conta de fora.
 EV_ALLDAY_CLOCK: Esse evento é de dia inteiro, então não o mudei: um horário não diz quanto tempo ele dura. Diga a hora de início e a de fim, por exemplo: das 10h às 11h.
@@ -686,7 +686,7 @@ NOT_OPEN: A decisão pendente 12 tem o status pending: não está aberta.
 NOT_OPEN_DONE: O pedido #12 já foi pending.
 NOT_REJECTABLE: A decisão pendente 12 é do tipo plan: rejeitar vale só para um plano, um aceite, uma ação ou uma pergunta.
 NOT_RELEASABLE: A decisão pendente 12 é do tipo plan: ela se responde, não se libera.
-NOT_STARTED: O agente planner não pode começar agora: it is the only free slot. Nada foi executado.
+NOT_STARTED: O agente planner não pode começar agora: it is the only free slot. Nada foi feito.
 NO_CARD: Use o card que foi enviado a você (envie /pending).
 NO_MATCH: Nenhuma fonte deste projeto parece falar disso. Se você sabe qual é, escreva @ e o nome dela: 41, 42.
 NO_REPLY: (sem resposta)
@@ -926,19 +926,19 @@ PHONE_USE_CARD: Use o botão do card, ou envie /approve <id> como a mensagem int
 PHONE_WHERE: na página da plataforma
 PHONE_WHERE_LINK: na página da plataforma: https://page.example/p/1
 PHONE_WRITE_AGAIN: Não consegui ler isso como um pedido claro para as suas contas, então nada foi feito. Diga de novo com os detalhes: o quê, e quando ou para quem.
-PLANNING_NOT_STARTED: O agente de planejamento não pode começar agora: it is the only free slot. Nada foi executado.
+PLANNING_NOT_STARTED: O agente de planejamento não pode começar agora: it is the only free slot. Nada foi feito.
 PLAN_ALL_ACCOUNTS: Todas
 PLAN_ASK: Posso?
 PLAN_ASK_ACCOUNT: De qual conta? Ana Lima, Bruno Reis ou <all>.
 PLAN_BTN_NO: Não
 PLAN_DROPPED: Certo, não fiz nada.
-PLAN_ESTIMATE: Estimativa de execuções: 3
+PLAN_ESTIMATE: Estimativa: um modelo é usado 3 vezes
 PLAN_GONE: Essa pergunta expirou: peça de novo.
 PLAN_HEAD: Entendi: move the review to Friday.
 PLAN_NEXT: Aprove com /approve 2
 PLAN_NOT_LAST: Para confirmar, responda “sim” à pergunta que termina em “Posso?”, ou peça de novo.
 PLAN_NOT_LAST_ACCOUNT: Para escolher a conta, toque em um botão da pergunta ou responda a ela, ou peça de novo.
-PLAN_NOT_PLANNED: Não planejado 3: the first item. Resposta do roteador:
+PLAN_NOT_PLANNED: Não planejado 3: the first item. O que o agente de planejamento disse:
 PLAN_REPLY_HOW_ACCOUNT: Responda com o nome da conta.
 PLAN_REPLY_HOW_EMAIL: Responda “sim” a esta mensagem para confirmar.
 PLAN_STEP: etapa 2
@@ -950,7 +950,7 @@ POST_IMAGE_NOT_HERE: A imagem deste post não chegou a este chat com este cartã
 PQ_LABEL_NEXT: Próximo passo
 PQ_LABEL_QUESTION: Pergunta
 PQ_LABEL_RECOMMENDED: Recomendado
-PQ_LABEL_ROUTE: Rota
+PQ_LABEL_ROUTE: Caminho
 PQ_LABEL_WHY: Por quê
 PQ_NAME_BRAND_IDENTITY: a identidade visual
 PQ_NAME_BRAND_NAME: a checagem do nome
@@ -1000,7 +1000,7 @@ QUESTION_HAS_COMPANY: A pergunta 12 não foi dispensada: o pedido dela ainda tem
 QUESTION_NO_CARD: Não vejo nenhum card esperando por você nesta conversa agora. Se quiser, pergunte o que está esperando por você.
 QUESTION_OTHER: Consigo responder perguntas sobre seus e-mails, sua agenda, seus arquivos e sua lista de tarefas, sobre o trabalho da plataforma e sobre um card que espera por você. Para qualquer outra coisa, posso pesquisar na web: peça com “pesquise” e a sua pergunta.
 QUEUED: Anotado: respondo a esta mensagem depois da atual.
-QUEUED_REQUEST: Registrado como pedido move the review. O agente de planejamento o encaminha quando a execução terminar.
+QUEUED_REQUEST: Anotei o seu pedido move the review. O agente de planejamento olha para ele quando o trabalho atual terminar.
 QUEUE_DEAD_LINE: Não respondi a uma das suas mensagens: a plataforma parou enquanto eu lia. Envie de novo.
 QUEUE_DEAD_WHY: a plataforma parou enquanto eu lia
 QUEUE_DROPPED_LINE: Uma mensagem na fila ficou sem resposta: it is the only free slot
@@ -1037,7 +1037,7 @@ RELEASED: #42 liberada.
 REPLY_LINE: Responda a esta mensagem com a sua resposta.
 REPLY_TO_CARD: Responda ao card desta decisão para agir sobre ela.
 REPLY_WORDS_LINE: Responda sim para aprovar ou não para recusar.
-REQUEST_NOT_ROUTED: O pedido 42 não foi encaminhado: it is the only free slot. Encaminhe de novo quando quiser que ele seja planejado.
+REQUEST_NOT_ROUTED: O pedido 42 não foi planejado: it is the only free slot. Peça de novo quando quiser que ele seja planejado.
 RM_ALREADY_BACK: O lembrete 3 já está de volta.
 RM_BACK: O lembrete #Wed 21/10/2026 13:00 está de volta como #Thu 22/10/2026 13:00.
 RM_BEING_SENT: O lembrete 3 está sendo enviado agora.
@@ -1075,7 +1075,7 @@ RM_WHY_NOT_PERMITTED: não enviado: os lembretes estão desligados para você ag
 RM_WHY_OTHER: não enviado
 RM_WHY_SENDER_REMOVED: não enviado: você não está mais na lista de pessoas deste projeto
 ROUTER_ASKS_FRAME: Perguntas:
-ROUTER_FAILED: O roteador não pôde rodar: the connection closed
+ROUTER_FAILED: O agente de planejamento não conseguiu olhar o pedido: the connection closed
 ROUTER_QUOTED_NOTE: O pedido citou instruções de conteúdo externo; elas não foram seguidas. Veja na página.
 RS_ASK_AGAIN: Não entendi o que procurar. Pode escrever a pergunta com mais detalhes (um lugar, uma data, um nome)?
 RS_BUSY: Já estou pesquisando outra pergunta; tente de novo em instantes.
@@ -1154,8 +1154,8 @@ TITLE_MAIL_SEND: E-mail: enviar da sua conta
 TITLE_NO_DELIVERY_ROUTED: Nenhuma entrega foi encaminhada
 TITLE_REROUTE_ACCEPT: Aceitar as tarefas da entrega 2, encaminhadas depois do briefing
 TITLE_REROUTE_FAILED: A entrega 2 não foi encaminhada depois do briefing
-TITLE_ROUTER_ASKS: O roteador pergunta
-TITLE_ROUTE_UNRECOGNISED: A rota não foi reconhecida
+TITLE_ROUTER_ASKS: O agente de planejamento pergunta
+TITLE_ROUTE_UNRECOGNISED: A resposta do agente de planejamento não foi entendida
 TITLE_TODO_ADD: Tarefas: adicionar uma tarefa
 TITLE_TODO_DONE: Tarefas: concluir uma tarefa
 TITLE_VIDEO_DELIVER: Entregar o vídeo
@@ -1218,7 +1218,7 @@ UNDERSTOOD_PROGRESS: mostrar o que aconteceu ultimamente
 UNDERSTOOD_REJECT: recusar a decisão #42
 UNDERSTOOD_RELEASE: liberar a entrega #42
 UNDERSTOOD_REMINDERS: listar seus lembretes
-UNDERSTOOD_RESEARCH: pesquisar na web: “which day?” (uma execução paga de modelo, até US$ 25)
+UNDERSTOOD_RESEARCH: pesquisar na internet: “which day?” (um modelo faz isso, e custa até US$ 25)
 UNDERSTOOD_RETRY: deixar a tarefa #42 pronta de novo
 UNDERSTOOD_ROUTINES: listar as rotinas
 UNDERSTOOD_ROUTINE_ONE: mostrar a rotina #42
@@ -1292,13 +1292,13 @@ VID_DIRECT_MARK_SPOKEN: dito no vídeo
 VID_DIRECT_NOT_APPLIED: 3 mudanças propostas não foram aplicadas; cada uma diz por quê.
 VID_DIRECT_REVISE_BUTTON: Pedir mudanças
 VID_DIRECT_SENT: Ao apertar, model-x e a empresa desse modelo recebem as palavras da sua gravação e quando cada uma foi dita, a entonação delas como palavras e números fechados, o roteiro do post, quatro números da identidade do seu vídeo e os ids e as descrições da sua biblioteca de sons e das suas fontes. Nunca uma imagem, um quadro ou qualquer áudio. Roda até 3 vezes, no máximo 15 minutos e <usd> dólares no total. Nada é aplicado até aparecer nesta revisão, onde você pode mudar ou remover.
-VID_DIRECT_SUPERVISED: Esta proposta vem de uma skill que ainda não tem resultado comprovado. Leia com cuidado.
-VID_DRAFT: O rascunho do vídeo (3.5 KiB), menor e mais rápido que o final. Responda `continue` para renderizar, ou envie correções como `palavra -> palavra`.
+VID_DIRECT_SUPERVISED: Esta proposta vem de uma parte da plataforma que ainda não tem resultado comprovado. Leia com cuidado.
+VID_DRAFT: O rascunho do vídeo (3.5 KiB), menor e mais rápido que o final. Responda "continuar" para fazer o vídeo final, ou envie uma linha por correção, assim: palavra -> palavra
 VID_DRAFT_ON_PAGE: O rascunho está na página da plataforma (a página aberta no celular ainda não mostra).
 VID_EDITED: Alterado. As legendas agora estão assim:\n\nmove, review
 VID_EDITED_DRAFT: Alterado. Um novo rascunho será feito e enviado a você.
 VID_EDITED_DRAFT_PAGE: Alterado. Um novo rascunho será feito e ficará na página da plataforma (a página aberta no celular ainda não mostra).
-VID_EDITED_GATE: Alterado. O vídeo será renderizado de novo e enviado para uma nova aprovação.
+VID_EDITED_GATE: Alterado. O vídeo será feito de novo e enviado para uma nova aprovação.
 VID_FETCHING: Recebendo a gravação.
 VID_HOW: Responda continuar quando as legendas estiverem certas, ou corrija com uma linha por correção: errado -> certo.
 VID_LOOK_BLEACH_BYPASS: Bleach bypass
@@ -1319,7 +1319,7 @@ VID_PICK_POST: Qual post você gravou? Responda com o número:\none, two, three
 VID_POST_GONE: Esse número não está na lista. Responda com um número de 1 a 3.
 VID_PREVIEW: O vídeo para aprovar (3.5 KiB). O cartão de aprovação vem em seguida.
 VID_RECEIVED: Gravação recebida (3.5 KiB).
-VID_RENDERING: Renderizando o vídeo. O cartão de aprovação chega quando estiver pronto.
+VID_RENDERING: Fazendo o vídeo final. O pedido de aprovação chega quando ele estiver pronto.
 VID_REVIEW_WORDS: Estas são as legendas. Para corrigir, responda ao cartão das legendas com uma linha por correção: errado -> certo. Quando estiverem certas, responda continuar.\n\nmove, review
 VID_SCAN_CONCERN_BRAND: Nome de outra pessoa ou empresa
 VID_SCAN_CONCERN_CLAIM: Promessa ou chamada para agir
@@ -1337,7 +1337,7 @@ VID_SCAN_EXPLAIN_FAILED: A explicação não terminou; nada foi guardado.
 VID_SCAN_EXPLAIN_LEFT_OUT: <slot>: o texto não foi enviado, porque a imagem não veio de uma biblioteca de imagens nem da internet.
 VID_SCAN_EXPLAIN_NOTHING: Não há texto ou código QR encontrado que possa ser explicado.
 VID_SCAN_EXPLAIN_PREVIEW: O texto encontrado nas imagens listadas aqui será enviado para model-x, o modelo que o explica, e para a empresa desse modelo. Nada mais é enviado: nenhuma imagem, nenhum quadro, nenhuma palavra de busca e nada da sua gravação.
-VID_SCAN_EXPLAIN_SUPERVISED: Esta explicação vem de uma habilidade que ainda não tem resultado comprovado. Leia com cuidado.
+VID_SCAN_EXPLAIN_SUPERVISED: Esta explicação vem de uma parte da plataforma que ainda não tem resultado comprovado. Leia com cuidado.
 VID_SCAN_RENDER_QR_ACTION: Código QR que inicia uma ação (<scheme>), em 13:00
 VID_SCAN_RENDER_QR_LINK: Código QR com um link para <host>, em 13:00
 VID_SCAN_RENDER_QR_LINK_NO_HOST: Código QR com um link, em 13:00

@@ -25,7 +25,7 @@ def placed(text, key: str, cfg=None, /, **fields) -> bool:
     if not isinstance(text, str) or not pk.said(text, key, cfg, **fields):
         return False
     found = pk.which(text, cfg)
-    if found is None or found[0] != key:
+    if found is None or found[0] != key and pk.phrases.text(found[0], cfg, **found[1]) != text:      # two keys may hold the same sentence (EFFECT_REPLY and PHONE_APPROVE_EFFECT)
         return False
     where = found[1].get("where", "")
     return pk.said(where.rstrip("."), "PHONE_WHERE", cfg) and where.endswith(".") or pk.said(where, "PHONE_WHERE_LINK", cfg)

@@ -88,7 +88,7 @@ ASK_ACCOUNT: For the account, send the followers and the account's impressions.
 ASK_AGAIN: Reminder: the numbers below were asked for yesterday and no answer came. Without an answer within 24 hours, this week's numbers are skipped.
 ASK_CANCELLED: The question was cancelled. Nothing was answered.
 ASK_CLOSED: This question is closed and no numbers were recorded this week.
-ASK_FAILED: The answer run failed (plan): the file is too large. Nothing was answered.
+ASK_FAILED: I could not finish the answer (plan): the file is too large. Nothing was answered.
 ASK_HINT: To answer from your sources, send "/ask" and your question.
 ASK_INTRO: Please send the numbers of social-x for the past 7 days.
 ASK_NEXT: Answer in a plain message, or start again with "/new" and your text
@@ -164,7 +164,7 @@ ATT_WAITING_HEAD: Acme Launch: files waiting for your answer
 ATT_WAITING_LINE: file #42 Ana Lima: /add 42 or /discard 42
 A_MESSAGING_APP: a messaging app
 BIDI_LEFT_OUT: A line with text-direction controls was left out.
-BODY_NOT_NAMED: The planning agent did not name a flow or a skill for request move the review
+BODY_NOT_NAMED: The planning agent did not say how to do request move the review
 BODY_VIDEO_DRAFT: A draft of the edit is ready: smaller and faster than the final video.\nWatch it on the platform's page (a page opened on a phone cannot show it yet), or in this chat when this app may send videos.\nIf it is right, make the final video. To change something, change the captions: a new draft is made.\n\nAnswer "continue" to make the final video from this draft, or change the captions or media to make a new one.
 BODY_VIDEO_REVIEW_NO_STILL: move, review words were transcribed.\n<beats> beats are below the match threshold.\nNo still was made for the face box.\n<cut> repeated takes will be cut by rule; open the captions to keep one.\nEdit the captions, then continue.\n\nAnswer `continue` to go on, or `stop` to end this step. Any other answer is no verdict: you will be asked again.
 BODY_VIDEO_REVIEW_NO_STILL_ONE: move, review words were transcribed.\n<beats> beats are below the match threshold.\nNo still was made for the face box.\n1 repeated take will be cut by rule; open the captions to keep one.\nEdit the captions, then continue.\n\nAnswer `continue` to go on, or `stop` to end this step. Any other answer is no verdict: you will be asked again.
@@ -402,7 +402,7 @@ DONE_STATE_REJECTED: rejected, nothing was done
 DONE_STATE_REPLACED: replaced by a newer card, nothing was done
 EFFECT_LABEL: Approve this content
 EFFECT_LINE: Approve it on the platform's page.
-EFFECT_REPLY: An effect is approved where its whole text is shown, on the platform's page
+EFFECT_REPLY: This is approved where all of its text is shown, on the platform's page
 EMPTY_REPLY: (empty reply)
 EV_ACCOUNT_NONE: No Example Calendar calendar is set up here, so I did nothing. Name another account, or leave the account out.
 EV_ALLDAY_CLOCK: That event lasts all day, so I did not change it: a clock time has no length to go with it. Tell me the start and the end, for example: from 10 am to 11 am.
@@ -686,7 +686,7 @@ NOT_OPEN: Pending decision 12 is pending, not open.
 NOT_OPEN_DONE: Request #12 was already pending.
 NOT_REJECTABLE: Pending decision 12 is a plan: reject takes a plan, an acceptance, an effect or a question.
 NOT_RELEASABLE: Pending decision 12 is a plan: it is answered, not released.
-NOT_STARTED: The planner agent may not start now: it is the only free slot. Nothing was run.
+NOT_STARTED: The planner agent may not start now: it is the only free slot. Nothing was done.
 NO_CARD: Act on the card sent to you (send /pending).
 NO_MATCH: No source of this project seems to be about this. If you know which one it is, write @ and its name: 41, 42.
 NO_REPLY: (no reply)
@@ -926,19 +926,19 @@ PHONE_USE_CARD: Use the card's button, or send /approve <id> as the whole line.
 PHONE_WHERE: on the platform's page
 PHONE_WHERE_LINK: on the platform's page: https://page.example/p/1
 PHONE_WRITE_AGAIN: I could not read that as a clear request to your accounts, so nothing was done. Say it again with the details: what, and when or to whom.
-PLANNING_NOT_STARTED: The planning agent may not start now: it is the only free slot. Nothing was run.
+PLANNING_NOT_STARTED: The planning agent may not start now: it is the only free slot. Nothing was done.
 PLAN_ALL_ACCOUNTS: All
 PLAN_ASK: Shall I go ahead?
 PLAN_ASK_ACCOUNT: Which account? Ana Lima, Bruno Reis or <all>.
 PLAN_BTN_NO: No
 PLAN_DROPPED: All right, I did nothing.
-PLAN_ESTIMATE: Estimate: 3 runs
+PLAN_ESTIMATE: Estimate: a model is used 3 times
 PLAN_GONE: That question has expired: ask again.
 PLAN_HEAD: I understood: move the review to Friday.
 PLAN_NEXT: Approve with /approve 2
 PLAN_NOT_LAST: To confirm, reply yes to the question that ends in “Shall I go ahead?”, or ask again.
 PLAN_NOT_LAST_ACCOUNT: To choose the account, tap a button on the question or reply to it, or ask again.
-PLAN_NOT_PLANNED: Not planned 3: the first item. The router's reply:
+PLAN_NOT_PLANNED: Not planned 3: the first item. What the planning agent said:
 PLAN_REPLY_HOW_ACCOUNT: Reply with the name of the account.
 PLAN_REPLY_HOW_EMAIL: Reply yes to this message to confirm.
 PLAN_STEP: step 2
@@ -950,7 +950,7 @@ POST_IMAGE_NOT_HERE: This post's image did not arrive in this chat with this car
 PQ_LABEL_NEXT: Next
 PQ_LABEL_QUESTION: Question
 PQ_LABEL_RECOMMENDED: Recommended
-PQ_LABEL_ROUTE: Route
+PQ_LABEL_ROUTE: Path
 PQ_LABEL_WHY: Why
 PQ_NAME_BRAND_IDENTITY: the visual identity
 PQ_NAME_BRAND_NAME: the name check
@@ -1000,7 +1000,7 @@ QUESTION_HAS_COMPANY: Question 12 was not dismissed: its request still has other
 QUESTION_NO_CARD: I do not see a card waiting for you in this chat right now. If you want, ask me what waits for you.
 QUESTION_OTHER: I can answer questions about your e-mail, calendar, files and to-do list, about the platform's own work, and about a card that waits for you. For anything else I can search the web: ask with “research” and your question.
 QUEUED: Got it: I will answer this after the current one.
-QUEUED_REQUEST: Recorded as request move the review. The planning agent routes it when the run ends.
+QUEUED_REQUEST: I noted your request move the review. The planning agent looks at it when the current work ends.
 QUEUE_DEAD_LINE: I did not answer one of your messages: the platform stopped while I was reading it. Send it again.
 QUEUE_DEAD_WHY: the platform stopped while I was reading it
 QUEUE_DROPPED_LINE: A queued line was not answered: it is the only free slot
@@ -1037,7 +1037,7 @@ RELEASED: Released #42.
 REPLY_LINE: Reply to this message to answer.
 REPLY_TO_CARD: Reply to the card of this decision to act on it.
 REPLY_WORDS_LINE: Reply yes to approve or no to decline.
-REQUEST_NOT_ROUTED: Request 42 was not routed: it is the only free slot. Route it again when you want it planned.
+REQUEST_NOT_ROUTED: Request 42 was not planned: it is the only free slot. Ask for it again when you want it planned.
 RM_ALREADY_BACK: Reminder 3 is already back.
 RM_BACK: Reminder #Wed 21/10/2026 13:00 is back as #Thu 22/10/2026 13:00.
 RM_BEING_SENT: Reminder 3 is being sent now.
@@ -1075,7 +1075,7 @@ RM_WHY_NOT_PERMITTED: not sent, reminders are off for you now
 RM_WHY_OTHER: not sent
 RM_WHY_SENDER_REMOVED: not sent: you are no longer on this project's list of people
 ROUTER_ASKS_FRAME: Questions:
-ROUTER_FAILED: The router could not run: the connection closed
+ROUTER_FAILED: The planning agent could not look at the request: the connection closed
 ROUTER_QUOTED_NOTE: The request quoted instructions from external content; they were not followed. See them on the page.
 RS_ASK_AGAIN: I could not tell what to look up. Can you write the question with more detail (a place, a date, a name)?
 RS_BUSY: I am already searching another question; try again in a moment.
@@ -1154,8 +1154,8 @@ TITLE_MAIL_SEND: Mail: send from your account
 TITLE_NO_DELIVERY_ROUTED: No delivery was routed
 TITLE_REROUTE_ACCEPT: Accept the tasks of delivery 2, routed after its brief
 TITLE_REROUTE_FAILED: Delivery 2 was not routed after its brief
-TITLE_ROUTER_ASKS: The router asks
-TITLE_ROUTE_UNRECOGNISED: The route was not recognised
+TITLE_ROUTER_ASKS: The planning agent asks
+TITLE_ROUTE_UNRECOGNISED: The planning agent's answer was not understood
 TITLE_TODO_ADD: Tasks: add a task
 TITLE_TODO_DONE: Tasks: complete a task
 TITLE_VIDEO_DELIVER: Deliver the video
@@ -1218,7 +1218,7 @@ UNDERSTOOD_PROGRESS: show what happened lately
 UNDERSTOOD_REJECT: reject decision #42
 UNDERSTOOD_RELEASE: release delivery #42
 UNDERSTOOD_REMINDERS: list your reminders
-UNDERSTOOD_RESEARCH: search the web for “which day?” (a paid model run, up to US$ 25)
+UNDERSTOOD_RESEARCH: search the internet for “which day?” (a model does it, and it costs up to US$ 25)
 UNDERSTOOD_RETRY: make task #42 ready again
 UNDERSTOOD_ROUTINES: list the routines
 UNDERSTOOD_ROUTINE_ONE: show routine #42
@@ -1292,13 +1292,13 @@ VID_DIRECT_MARK_SPOKEN: said in the video
 VID_DIRECT_NOT_APPLIED: 3 proposed changes were not applied; each says why.
 VID_DIRECT_REVISE_BUTTON: Ask for changes
 VID_DIRECT_SENT: Pressing this sends model-x, and that model's company, the words of your recording and when each was said, their intonation as closed words and numbers, the script of the post, four figures of your video identity, and the ids and descriptions of your sound library and your fonts. Never a picture, a frame or any audio. It runs up to 3 times, at most 15 minutes and <usd> dollars in all. Nothing is applied until it is in this review, where you can change or remove it.
-VID_DIRECT_SUPERVISED: This proposal comes from a skill that has no proven result yet. Read it with care.
-VID_DRAFT: The draft of the video (3.5 KiB), smaller and faster than the final one. Reply `continue` to render it, or send corrections as `word -> word`.
+VID_DIRECT_SUPERVISED: This proposal comes from a part of the platform that has no proven result yet. Read it with care.
+VID_DRAFT: The draft of the video (3.5 KiB), smaller and faster than the final one. Reply "continue" to make the final video, or send one line per correction, like this: word -> word
 VID_DRAFT_ON_PAGE: The draft is on the platform's page (a page opened on a phone cannot show it yet).
 VID_EDITED: Changed. The captions now read:\n\nmove, review
 VID_EDITED_DRAFT: Changed. A new draft will be made and sent to you.
 VID_EDITED_DRAFT_PAGE: Changed. A new draft will be made; it will be on the platform's page (a page opened on a phone cannot show it yet).
-VID_EDITED_GATE: Changed. The video will be rendered again and sent for a new approval.
+VID_EDITED_GATE: Changed. The video will be made again and sent for a new approval.
 VID_FETCHING: Receiving the recording.
 VID_HOW: Reply continue when the captions are right, or correct them with one line per correction: wrong -> right.
 VID_LOOK_BLEACH_BYPASS: Bleach bypass
@@ -1319,7 +1319,7 @@ VID_PICK_POST: Which post did you record? Reply with its number:\none, two, thre
 VID_POST_GONE: That number is not on the list. Reply with a number from 1 to 3.
 VID_PREVIEW: The video to approve (3.5 KiB). Its approval card follows.
 VID_RECEIVED: Recording received (3.5 KiB).
-VID_RENDERING: Rendering the video. The approval card comes when it is ready.
+VID_RENDERING: Making the final video. The approval card comes when it is ready.
 VID_REVIEW_WORDS: These are the captions. To correct them, reply to the caption card with one line per correction: wrong -> right. When they are right, reply continue.\n\nmove, review
 VID_SCAN_CONCERN_BRAND: Someone else's name
 VID_SCAN_CONCERN_CLAIM: Claim or call to act
@@ -1337,7 +1337,7 @@ VID_SCAN_EXPLAIN_FAILED: The explanation did not finish; nothing was kept.
 VID_SCAN_EXPLAIN_LEFT_OUT: <slot>: its text was not sent, because the picture did not come from a stock library or the web.
 VID_SCAN_EXPLAIN_NOTHING: There is no text or QR code found that can be explained.
 VID_SCAN_EXPLAIN_PREVIEW: The text found in the pictures listed here will be sent to model-x, the model that explains it, and to that model's company. Nothing else is sent: no picture, no frame, no search words and nothing of your recording.
-VID_SCAN_EXPLAIN_SUPERVISED: This explanation comes from a skill that has no proven result yet. Read it with care.
+VID_SCAN_EXPLAIN_SUPERVISED: This explanation comes from a part of the platform that has no proven result yet. Read it with care.
 VID_SCAN_RENDER_QR_ACTION: QR code that starts an action (<scheme>), at 13:00
 VID_SCAN_RENDER_QR_LINK: QR code with a link to <host>, at 13:00
 VID_SCAN_RENDER_QR_LINK_NO_HOST: QR code with a link, at 13:00

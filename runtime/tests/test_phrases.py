@@ -208,8 +208,8 @@ def test_english_is_byte_for_byte_what_the_modules_said_before_the_table():
         "ATT_OFF": "Files are not taken from this app for this project. Add it on the platform's page.",
         "ATT_MACHINE": "This could not be done now. Try again later, or use the platform's page.",
         "STATE_STUCK": 'Stuck: task {id}, "{title}", is {state}{note}.',
-        "PLANNING_NOT_STARTED": "The planning agent may not start now: {why}. Nothing was run.",
-        "ROUTER_FAILED": "The router could not run: {failure}",
+        "PLANNING_NOT_STARTED": "The planning agent may not start now: {why}. Nothing was done.",
+        "ROUTER_FAILED": "The planning agent could not look at the request: {failure}",
     }
     for key, sentence in pinned.items():
         assert EN[key] == sentence and phrases.en(key) == sentence and phrases.text(key, None) == sentence and phrases.text(key, {}) == sentence, key

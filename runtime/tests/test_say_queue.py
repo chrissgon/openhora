@@ -96,7 +96,7 @@ def test_the_oldest_queued_line_is_answered_when_the_lock_is_free_one_per_call_w
     assert done["request_id"] and done["pending_id"] and done["ran"] is True
     assert [(m["role"], m["queued"]) for m in conversation(tree)] == [("user", False), ("user", True), ("assistant", False)]
     # the oldest first: its reply is stored (the plan), the newer line still waits
-    assert "Estimate: 4 runs" in [m for m in messages(tree) if m["role"] == "assistant"][0]["text"]
+    assert "Estimate: a model is used 4 times" in [m for m in messages(tree) if m["role"] == "assistant"][0]["text"]
     prompt = (tree["adapter"] / "last-router-prompt.md").read_text(encoding="utf-8")
     assert prompt.startswith("Which market first?") and "Who buys first?" not in prompt  # not given the later line
     # the second is answered by the next call; it carries the memory of the first exchange, which is settled or not

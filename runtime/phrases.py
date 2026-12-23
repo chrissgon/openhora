@@ -79,7 +79,7 @@ _CORE_EN = (
         "STILL_WORKING": "Still working on the last message.",
         "RUN_BUSY": "The planning agent is answering another request. Send it again in a moment.",
         "NOT_ACCEPTED": "This project's settings are not accepted yet, so I did nothing. Whoever looks after the platform must accept them.",
-        "EFFECT_REPLY": "An effect is approved where its whole text is shown, {where}",
+        "EFFECT_REPLY": "This is approved where all of its text is shown, {where}",
         "TOO_LONG": "Too long to approve here. Approve it {where}",
         "WRONG_HASH": "The check code you typed is not the one of the card you saw, so nothing was approved. Send \"/pending\" to see the card again.",
         "NOT_OPEN": "Pending decision {number} is {status}, not open.",
@@ -295,7 +295,7 @@ _CORE_EN = (
         "ROUTER_ASKS_FRAME": "Questions:",
         "ROUTER_QUOTED_NOTE": "The request quoted instructions from external content; they were not followed. See them on the page.",
         # --- the router's questions on a phone (phone_questions.py, slice S9): the labels it says, and the plain names of installed skills and flows ---
-        "PQ_LABEL_ROUTE": "Route",
+        "PQ_LABEL_ROUTE": "Path",
         "PQ_LABEL_WHY": "Why",
         "PQ_LABEL_NEXT": "Next",
         "PQ_LABEL_QUESTION": "Question",
@@ -324,22 +324,22 @@ _CORE_EN = (
         "INSTR_WHERE_SAYS": "or on the platform's page, under Instructions",
         "INSTR_WHERE_ELSEWHERE": "accept it on the platform's page, under Instructions",
         "ANSWERED_AS": "(answered from the sources: request {request})",
-        "BODY_NOT_NAMED": "The planning agent did not name a flow or a skill for request {request}",
+        "BODY_NOT_NAMED": "The planning agent did not say how to do request {request}",
         "NOT_NAMED_NEXT": "Cancel it with \"/cancel {request}\", choose a flow on the platform's page or with: {route}, or start again with \"/new\" and your text",
         "NOT_NAMED_NEXT_PHONE": "Cancel it with \"/cancel {request}\", choose a flow {where}, or start again with \"/new\" and your text",
-        "QUEUED_REQUEST": "Recorded as request {request}. The planning agent routes it when the run ends.",
+        "QUEUED_REQUEST": "I noted your request {request}. The planning agent looks at it when the current work ends.",
         "PROPOSES": "The planning agent proposes: ",
-        "PLANNING_NOT_STARTED": "The planning agent may not start now: {why}. Nothing was run.",
-        "ROUTER_FAILED": "The router could not run: {failure}",
-        "PLAN_ESTIMATE": "Estimate: {runs} runs",
-        "PLAN_NOT_PLANNED": "Not planned {n}: {item}. The router's reply:",
+        "PLANNING_NOT_STARTED": "The planning agent may not start now: {why}. Nothing was done.",
+        "ROUTER_FAILED": "The planning agent could not look at the request: {failure}",
+        "PLAN_ESTIMATE": "Estimate: a model is used {runs} times",
+        "PLAN_NOT_PLANNED": "Not planned {n}: {item}. What the planning agent said:",
         "PLAN_STEP": "step {step}",
         "QUEUE_DEAD_LINE": "I did not answer one of your messages: the platform stopped while I was reading it. Send it again.",
         "QUEUE_DROPPED_LINE": "A queued line was not answered: {why}",
-        "REQUEST_NOT_ROUTED": "Request {id} was not routed: {why}. Route it again when you want it planned.",
+        "REQUEST_NOT_ROUTED": "Request {id} was not planned: {why}. Ask for it again when you want it planned.",
         "QUEUE_DEAD_WHY": "the platform stopped while I was reading it",
-        "TITLE_ROUTER_ASKS": "The router asks",
-        "TITLE_ROUTE_UNRECOGNISED": "The route was not recognised",
+        "TITLE_ROUTER_ASKS": "The planning agent asks",
+        "TITLE_ROUTE_UNRECOGNISED": "The planning agent's answer was not understood",
         "TITLE_NO_DELIVERY_ROUTED": "No delivery was routed",
         "TITLE_REROUTE_ACCEPT": "Accept the tasks of delivery {k}, routed after its brief",
         "TITLE_REROUTE_FAILED": "Delivery {k} was not routed after its brief",
@@ -363,12 +363,12 @@ _CORE_EN = (
         "TOO_MANY": "A question reads at most {max} sources, and you named {n}.",
         "ASK_TOO_LARGE": "The text of these sources is too large for one question (at most {kib} KiB in all): {named}. Name fewer or smaller ones.",
         "SKIPPED": "Not read, too large for one question: {named}.",
-        "NOT_STARTED": "The {agent} agent may not start now: {why}. Nothing was run.",
+        "NOT_STARTED": "The {agent} agent may not start now: {why}. Nothing was done.",
         "SOURCE_REFUSED": "I could not use one of the sources: {why} Nothing was done.",
         "HAND_CHANGED": ("I did not answer: the newest version of a source for this question is a file changed by hand, and I do not read it on my own. Import a new file for that source on "
                          "the platform's page, then ask again."),
         "WITHHELD": "The answer was withheld: you may no longer ask on this channel.",
-        "ASK_FAILED": "The answer run failed ({kind}): {reason}. Nothing was answered.",
+        "ASK_FAILED": "I could not finish the answer ({kind}): {reason}. Nothing was answered.",
         "ASK_HINT": "To answer from your sources, send \"/ask\" and your question.",
         "ASK_CANCELLED": "The question was cancelled. Nothing was answered.",
         "SNAPSHOT_HERE": "Questions about your e-mail and calendar are not answered here. Ask on the platform's page. Nothing was done.",
@@ -983,7 +983,7 @@ _CORE_EN = (
         "UNDERSTOOD_ITEMS_CALENDAR": "show the events of your calendar",
         "UNDERSTOOD_ON_DAY": " for {day}",
         "UNDERSTOOD_FILE_READ": "show the file “{file}” from your Drive or OneDrive",
-        "UNDERSTOOD_RESEARCH": "search the web for “{question}” (a paid model run, up to US$ {cap})",
+        "UNDERSTOOD_RESEARCH": "search the internet for “{question}” (a model does it, and it costs up to US$ {cap})",
         "UNDERSTOOD_ASK": "answer your question from the project's sources (a model reads them)",
         "UNDERSTOOD_CANCEL": "cancel request #{id}",
         "UNDERSTOOD_STOP_TASK": "stop task #{id}",
@@ -1123,6 +1123,8 @@ STATUS = {
 DEFAULT = language.DEFAULT
 HEADINGS = ("TITLE_",)      # the family of keys for the headings of a decision that code writes whole
 BODIES = ("BODY_",)         # ... and for a body that code writes whole, with nothing of a person's or a model's in it
+BEFORE = {"TITLE_ROUTER_ASKS": "The router asks", "TITLE_ROUTE_UNRECOGNISED": "The route was not recognised",      # what these keys said before: a decision stored then keeps
+          "BODY_NOT_NAMED": "The planning agent did not name a flow or a skill for request {request}"}      # its words, and is still known by them
 LOCALIZED = ("ATT_", "RM_", "ACCT_")      # the families of keys `localize` knows by their English sentence
 VALUE_FAMILIES = ("ATT_REASON_", "ATT_SUBTYPE_")      # a field of such a sentence that is itself one of these English words is translated too
 VALUE_FIELDS = ("reason", "declared", "sniffed")      # ... but only in these fields: a file named `presentation` is not a word of the table
@@ -1261,18 +1263,18 @@ def heads(key: str) -> list:
     return [t[key].split("[", 1)[0].strip() for t in TABLE.values() if key in t]
 
 
-def _pattern(key: str, numbers: bool = False):
-    """The regular expression that matches the English sentence of `key` with any text in its fields, or with whole numbers only (a heading or a body that code
+def _pattern(key: str, numbers: bool = False, before: bool = False):
+    """The regular expression that matches the English sentence of `key` (the one it said before, BEFORE, with `before`) with any text in its fields, or with whole numbers only (a heading or a body that code
     writes whole holds the number of a delivery or a request and nothing else of anyone's), cached."""
-    found = _patterns.get((key, numbers))
+    found = _patterns.get((key, numbers, before))
     if found is None:
         seen, parts = set(), []
-        for literal, name, _spec, _conv in string.Formatter().parse(en(key)):
+        for literal, name, _spec, _conv in string.Formatter().parse(BEFORE[key] if before else en(key)):
             parts.append(re.escape(literal))
             if name is not None:
                 parts.append(f"(?P={name})" if name in seen else f"(?P<{name}>" + (r"\d+" if numbers else ".+?") + ")")
                 seen.add(name)
-        found = _patterns[(key, numbers)] = re.compile("".join(parts), re.S)
+        found = _patterns[(key, numbers, before)] = re.compile("".join(parts), re.S)
     return found
 
 
@@ -1290,11 +1292,20 @@ def _match(sentence, families, skip=()):
         found = _pattern(key, numbers=families in (HEADINGS, BODIES)).fullmatch(sentence)
         if found:
             return key, found.groupdict()
+    for key in (k for k in BEFORE if k.startswith(families) and not k.startswith(skip)):
+        found = _pattern(key, numbers=True, before=True).fullmatch(sentence)
+        if found:
+            return key, found.groupdict()
     return None
 
 
+def is_title(title, key: str) -> bool:
+    """Whether a decision's stored title is the one of `key`: the English of today, or the one the key said when the decision was stored (BEFORE)."""
+    return isinstance(title, str) and title in (en(key), BEFORE.get(key))
+
+
 def heading(title, cfg=None):
-    """The title of a decision as it is rendered for a person: when code wrote it whole (a key of the family TITLE_, such as "The router asks"), in the project's
+    """The title of a decision as it is rendered for a person: when code wrote it whole (a key of the family TITLE_, such as "The planning agent asks"), in the project's
     language; a title with a flow, a skill or any person's or model's word in it, and any title in a project whose language has no table, comes back as it was. The
     stored title is never changed: a card's hash is made of it."""
     if not isinstance(title, str) or tag(cfg) not in TABLE or tag(cfg) == DEFAULT:
@@ -1410,10 +1421,10 @@ def asked_view(reply, cfg=None) -> str:
 
 
 def is_router_question(item) -> bool:
-    """Whether a decision is the question the router asked about a request (ops_requests._route_run writes it whole: the kind `question`, the title "The router asks" and
+    """Whether a decision is the question the router asked about a request (ops_requests._route_run writes it whole: the kind `question`, the title TITLE_ROUTER_ASKS and
     the ending `question`). A messaging app shows such a question as the question alone, in the reply and on the card, by this one test."""
     payload = item.get("payload") if isinstance(item, dict) else None
-    return isinstance(item, dict) and item.get("kind") == "question" and item.get("title") == en("TITLE_ROUTER_ASKS") \
+    return isinstance(item, dict) and item.get("kind") == "question" and is_title(item.get("title"), "TITLE_ROUTER_ASKS") \
         and isinstance(payload, dict) and payload.get("ending") == "question"
 
 
