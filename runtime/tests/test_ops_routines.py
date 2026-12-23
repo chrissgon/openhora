@@ -716,7 +716,8 @@ def test_a_default_model_the_gate_file_no_longer_lists_is_that_routines_problem_
 # --- the language of a routine (issue #899) ----------------------------------------------------------------------------------------------
 
 
-NOT_SHOWN = "This routine has its own language, pt-BR, and the page does not show it yet, so it was not approved. For now, approve it with the command routine-approve --id 1."
+NOT_SHOWN = ("This routine has its own language, pt-BR, and you were not shown it, so it was not approved. Open the page again, check the language "
+             "and approve.")
 OTHER_SHOWN = "The language shown is not the routine's language, so it was not approved. Open the routine again and check it."
 
 

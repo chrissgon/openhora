@@ -45,9 +45,9 @@ import { sha256Hex, subtleOf } from "./drawer.js";
 
 /**
  * The routine preview as it was drawn: the routine, the sha256 of the content the preview showed, the routine's own language as it showed it (null
- * when none), and the consent's warning text as drawn (null when no consent was asked). The approval sends that sha256 and that language, the consent
- * the sha256 the browser computes of that text; nothing read later.
- * @typedef {{ id: number, name: string, sha256: string, language: string | null, consent: boolean, warning: string | null }} DrawnPreview
+ * when none), the consent's warning text as drawn (null when no consent was asked), and whether its content changed since it was opened. The approval
+ * sends that sha256 and that language, the consent the sha256 the browser computes of that text; nothing read later.
+ * @typedef {{ id: number, name: string, sha256: string, language: string | null, consent: boolean, warning: string | null, changed: boolean }} DrawnPreview
  */
 
 /** The sentences of a write the page may not send, and of the checks the mount makes before a write. */
@@ -434,7 +434,11 @@ export function mount(first) {
       const a = answer.approve;
       if (preview && a && typeof a.sha256 === "string") {
         next = { id: answer.id, name: preview.name, sha256: a.sha256, language: model.languageOf(answer.content),
-          consent: preview.warning !== null, warning: preview.warning ?? null };
+          consent: preview.warning !== null, warning: preview.warning ?? null, changed: false };
+        // the same preview drawn again with other content says so until it is closed or opened again (both forget what was drawn)
+        const before = rt.drawn;
+        if (before && before.id === next.id) next.changed = before.changed || before.sha256 !== next.sha256;
+        preview.changed = next.changed;
       }
     }
     const flows = stateOf("flows");

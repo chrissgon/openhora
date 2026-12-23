@@ -200,6 +200,58 @@ def test_path_3_a_mount_that_reads_the_language_at_the_click_fails_the_guard(tmp
     assert out["line"] == "pt-BR" and out["sent"] == [[PID, 1, HASH_A, "es"]], "the planted mount said it showed a language nobody saw: the case above catches it"
 
 
+# --- path 3: a preview whose content changed while it was open ----------------------------------------------------------------------------------
+
+CHANGED_WHILE_OPEN = "The content changed. Read it again before you approve."
+
+
+@needs_node
+def test_path_3_a_preview_redrawn_with_other_content_says_so_until_it_is_closed_or_opened_again(tmp_path):
+    same = preview_of(ROUTINES[0], HASH_A)
+    same["model_word"] = "example-model-redrawn"       # drawn again, the same content hash
+    other = preview_of(ROUTINES[0], HASH_B)
+    out = node(tmp_path, state_of(tmp_path, "routines", routine={"1": preview_of(ROUTINES[0], HASH_A)}), r"""
+const box = () => panel().querySelector(".wb-blk-pl-preview");
+const look = () => {
+  const lines = [...box().walk()].filter((n) => n.attrs.role === "status");
+  return { lines: lines.map((n) => n.textContent), top: lines.length === 1 && box().children[0] === lines[0], text: textOf(box()) };
+};
+const read = async (answer) => { S.answers.routine["1"] = answer; await reads.reload("write"); await settle(); };
+const open = async () => { press(rowOf(panel(), "morning"), "Review and approve"); await settle(); };
+const out = {};
+await open();
+out.opened = look();
+await read(@SAME@);
+out.same = look();
+await read(@OTHER@);
+out.other = look();
+await read({ ...@OTHER@, model_word: "example-model-again" });
+out.after = look();
+press(box(), "Approve this content");
+await settle();
+out.sent = sent("routineApprove");
+await open();
+await read(@FIRST@);
+await read(@OTHER@);
+press(box(), "Close");
+await settle();
+await open();
+out.reopened = look();
+await read(@FIRST@);
+out.changedAgain = look();
+await open();
+out.openedAgain = look();
+console.log(JSON.stringify(out));
+""".replace("@SAME@", json.dumps(same)).replace("@OTHER@", json.dumps(other)).replace("@FIRST@", json.dumps(preview_of(ROUTINES[0], HASH_A))))
+    assert out["opened"]["lines"] == [] and out["same"]["lines"] == [], "nothing is said when the preview opens, nor when the same content is drawn again"
+    assert "example-model-redrawn" in out["same"]["text"], "it was drawn again"
+    for key in ("other", "after"):
+        assert out[key]["lines"] == [CHANGED_WHILE_OPEN] and out[key]["top"], f"{key}: one line, at the top of the preview, for the person to read"
+    assert out["sent"] == [[PID, 1, HASH_B, None]], "the approval sends what is drawn"
+    assert out["reopened"]["lines"] == [], "closed and opened again, the line is gone"
+    assert out["changedAgain"]["lines"] == [CHANGED_WHILE_OPEN] and out["openedAgain"]["lines"] == [], "opened again with the preview open, it is gone too"
+
+
 CONSENT_LINE = "act(name, async () => ctx.api.routineChange(p, shown.id, { consent: true, warning_sha256: await sha256Hex(warning, subtle) }));"
 CONSENT_PLANT = ("act(name, async () => { const fresh = await ctx.api.routines(p, { id: shown.id }); "
                  "return ctx.api.routineChange(p, shown.id, { consent: true, warning_sha256: fresh.approve.warning_sha256 }); });")

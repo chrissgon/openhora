@@ -70,7 +70,7 @@ export function heldFilesView(model, { onDiscard, onAdd, onRetry }) {
 
 /**
  * @typedef {{ name: string, flow: string, schedule: string, state: string, lastFire: string, paused?: boolean, draft?: boolean }} RoutineRow
- * @typedef {{ name: string, schedule: string, flow: string, model: string, covers: Array<[string, string]>, warning?: string | null }} RoutinePreview
+ * @typedef {{ name: string, schedule: string, flow: string, model: string, covers: Array<[string, string]>, warning?: string | null, changed?: boolean }} RoutinePreview
  * @typedef {{ state: "ready" | "error", error?: string | null, routines: RoutineRow[], preview?: RoutinePreview | null, canWrite?: boolean, sheet?: "half" | "full" | null }} RoutinesModel
  */
 
@@ -104,6 +104,7 @@ export function routinesView(model, handlers) {
   });
   const p = canWrite ? model.preview || null : null;
   const preview = p ? h("div", { class: "wb-blk-pl-preview", role: "group", "aria-label": `Approve ${p.name}` },
+    p.changed ? h("div", { role: "status" }, note("warn", "The content changed. Read it again before you approve.")) : null,
     h("p", { class: "wb-blk-pl-preview-t" }, h("b", { text: `Approve ${p.name}` })),
     h("p", { class: "wb-blk-t-small wb-blk-t-muted wb-blk-pl-note", text: `${p.schedule} · flow ${p.flow} · model ${p.model}` }),
     h("p", { class: "wb-blk-pl-sub", text: "What the approval covers" }),
