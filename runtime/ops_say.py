@@ -265,7 +265,7 @@ def say(project: str, text: str, channel: str | None = None, sender: str | None 
                         "message_id": stored["id"]}
             if channel not in QUEUING_CHANNELS and route_busy(ctx):
                 busy = core.RunBusy(RUN_BUSY, 1)
-                names_option = seen is not None and plan_confirm.choice_of(seen, said) is not None      # "outlook" to the plan that asks which account: a row of code answers it, and the plan stays
+                names_option = seen is not None and plan_confirm.choice_of(seen, said) is not None      # the line names one of the accounts the plan asks about: a row of code answers it, and the plan stays
                 if first and channel == "messaging" and not names_option and (said.startswith("/") or not ops_interpret.enabled(ctx, channel, sender)):      # a line no model reads first is no correction of the plan: it ends it now
                     _end_plan(seen)
                     busy.again = {"stored_line": line_passes.issue_stored(project, sender, said, None)}      # nothing is stored: the pass only says that this line was said before
