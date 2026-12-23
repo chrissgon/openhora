@@ -129,6 +129,7 @@ The modules of the runtime, one row each, from the first sentence of their docst
 | `runtime/line_received.py` | When the messaging bridge received the line a thread is working on (package 1c, issue #1071): the one moment the bridge leaves for the operations layer, made as runtime/line_card.py is. |
 | `runtime/line_stage.py` | The stage of the line being answered (slice S19): the one word the operations layer leaves for the messaging bridge to say what is being done. |
 | `runtime/list_pick.py` | A row of a list the platform just showed, named by an ordinal word or by a value the list shows (package LP-1, lane A3', scenario 38): "a última", "o primeiro", "a das 15h", "a do dia 23", "the second one", "o do banco". |
+| `runtime/load_once.py` | A file loaded by its path as a module, once, by one thread while the others wait for it (issue #1393). |
 | `runtime/mail_address.py` | What the runtime needs to know of an e-mail address, and nothing else (package EMAIL-SEND): the same rule as providers/_email.py `normalize_address`, written again because the runtime does not import a provider; a test holds the two equal on a table of addresses. |
 | `runtime/mail_compose.py` | The text of a new e-mail worded by the model from what the person described (slice S7), and the seed that opens its card from the interpreter's decision. |
 | `runtime/mail_refresh.py` | The platform reads a stale mail snapshot again, once, for the line that needs it (package BL5E, SPEC-BLITE-5E-MAIL-REFRESH). |

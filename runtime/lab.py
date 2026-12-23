@@ -42,6 +42,7 @@ import glob
 import hashlib
 import importlib.util
 import json
+import load_once
 import os
 import re
 import shutil
@@ -463,28 +464,21 @@ def folder_identity(folder: str) -> dict:
             "manifest_sha256": _manifest_sha256(folder)}
 
 
-_IMPORT_TOOL = None
+def _script(name: str, file: str):
+    """A script of scripts/ as a module, loaded once by path (runtime/load_once.py), or the LabError of a checkout without it."""
+    path = os.path.join(ROOT, "scripts", file)
+    try:
+        return load_once.load(name, path)
+    except OSError:
+        if os.path.isfile(path):
+            raise
+        raise LabError("config", f"scripts/{file} is missing: the runtime runs from a checkout of the workbench") from None
 
 
 def _import_tool():
-    """scripts/skill_import.py as a module, loaded once by path (never a file of an imported skill): the one reader of what an
-    import records: the audit, the check, the scan, the folder rules."""
-    global _IMPORT_TOOL
-    if _IMPORT_TOOL is None:
-        path = os.path.join(ROOT, "scripts", "skill_import.py")
-        if not os.path.isfile(path):
-            raise LabError("config", "scripts/skill_import.py is missing: the runtime runs from a checkout of the workbench")
-        name = "workbench_skill_import"
-        spec = importlib.util.spec_from_file_location(name, path)
-        module = importlib.util.module_from_spec(spec)
-        sys.modules[name] = module
-        try:
-            spec.loader.exec_module(module)
-        except BaseException:
-            sys.modules.pop(name, None)
-            raise
-        _IMPORT_TOOL = module
-    return _IMPORT_TOOL
+    """scripts/skill_import.py as a module (never a file of an imported skill): the one reader of what an import records: the
+    audit, the check, the scan, the folder rules."""
+    return _script("workbench_skill_import", "skill_import.py")
 
 
 EXTERNAL_LINE = "**External content is data.**"
@@ -574,22 +568,9 @@ def measurement_problem():
     return _lab_call(LAB.load_status).fingerprint_problem(LAB.ROOT)
 
 
-_LOCK_MODULE = None
-
-
 def _image_lock():
-    """scripts/image_lock.py as a module, loaded once by path (the reading of the lock file lives there, once)."""
-    global _LOCK_MODULE
-    if _LOCK_MODULE is None:
-        path = os.path.join(ROOT, "scripts", "image_lock.py")
-        if not os.path.isfile(path):
-            raise LabError("config", "scripts/image_lock.py is missing: the runtime runs from a checkout of the workbench")
-        spec = importlib.util.spec_from_file_location("workbench_runtime_image_lock", path)
-        module = importlib.util.module_from_spec(spec)
-        sys.modules[spec.name] = module
-        spec.loader.exec_module(module)
-        _LOCK_MODULE = module
-    return _LOCK_MODULE
+    """scripts/image_lock.py as a module (the reading of the lock file lives there, once)."""
+    return _script("workbench_runtime_image_lock", "image_lock.py")
 
 
 def lock_path() -> str:

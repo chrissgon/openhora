@@ -231,6 +231,8 @@ One paragraph per module, `file`: what it owns, a blank line between (SPEC-HOTSP
 
 `lease.py`: The lease of the sources folder (`.openhora-lease`; limit L28): two hosts do not write within one lease window, and a live lease of another host refuses the write and names that host; the host id in `<data_dir>/host-id`; `synced_reason`, which refuses `data_dir` and `store_db` in a synced folder
 
+`load_once.py`: A file loaded by its path as a module, once: one thread loads it and the others wait (one re-entrant lock for every name), a load that fails leaves nothing in `sys.modules`, and `forget` takes away only the module it is given
+
 `secret_state.py`: Whether the OS secret store is locked or unavailable, for the runtime's messages: a locked store is told apart from a missing key
 
 `sources.py`: The sources of a project (P4 of the delegation plan; `contracts/runtime.md`, "The sources"; `docs/architecture/platform/sources.md`): the registry, the immutable versions in the sources folder (`sources_dir`), the catalog built by code from the converted text, the guardrails of the folder (limits L21 to L27), the type sniffers it adds to the intake (PDF, Office Open XML, text), `import_version`, `recheck`, the copies a task receives (`task_copies`) a Notion page read by its address and a Google Drive file read through the Drive provider (`drive_import`, `drive_refresh`, `public_row`). It imports nothing of the operations layer. A marker that names another device but this folder's inode and a path that still leads to this folder is the same project (`_remounted`, limit L21), and the next writer renews it under the lease (`_renew_marker`); a read writes nothing.

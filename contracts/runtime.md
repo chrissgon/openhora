@@ -397,6 +397,8 @@ The sound guide (package VQ-P5-4a, decision `docs/decisions/2026-12-13-vq-p5-4-s
 
 `runtime/lease.py`: The lease of the sources folder (`.openhora-lease`: host id, name, pid, expiry; limit L28), taken right before a write, the host id kept in `<data_dir>/host-id`, and `synced_reason`: a folder taken as synced, where `data_dir` and `store_db` are refused
 
+`runtime/load_once.py`: A file loaded by its path as a module, once: the service answers requests in threads, so one thread loads and the others wait, and nobody is given a module half made; a load that fails leaves nothing behind and the next call tries again
+
 `runtime/secret_state.py`: Whether the OS secret store is locked or unavailable, for the messages of the runtime: a probe with a name nothing stores, kept 30 seconds; a locked store is not a missing secret (finding I3)
 
 `providers/converter/`: The provider of the class `converter:document` (runtime only): PDF, Word, spreadsheet, presentation, CSV, HTML and text to Markdown or CSV by poppler's `pdftotext`, pandoc, openpyxl and python-pptx (presentations) in a container with no network ("The sources" below)
