@@ -254,7 +254,7 @@ export const SIDE_LAWN = (W, c, look) => {
  */
 export const lawnLook = (b, side) => mod(2 * b.x + side + b.y + Math.floor(b.y / 4), 3);
 /**
- * Which of two looks the lawn of an east garden with a patio and under 640 px in all takes (6 columns at most: the patio stands in the lawn). Project rows repeat
+ * Which of two looks the lawn of an east garden with a patio and under 640 px in all takes (9 and 10 columns: the patio stands in the lawn). Project rows repeat
  * every 4 rows of blocks, so the row's group of 4 is part of the choice. It differs from the next block's along a row, in the other row of a pair and 4 rows away.
  * Two looks cannot do all of it: a project's lower row and the next upper one, 3 rows down, always take the same one, as do projects 8 rows apart.
  * @param {{ x: number, y: number }} b

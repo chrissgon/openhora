@@ -395,7 +395,7 @@ function spansOf(w, cuts) {
 /**
  * What a template is stamped into: the block's requests, keep-outs and features.
  * @typedef {{ ask: ReturnType<typeof asker>, group: (layer: number, list: DecorItem[], min: number) => void, keepouts: Keepout[], features: Feature[],
- *   blk: Rect & { b: { x: number, y: number } }, dressed: (kind: string) => string | null, last: number, way?: [number, number] }} Stamping
+ *   blk: Rect & { b: { x: number, y: number } }, dressed: (kind: string) => string | null, last: number, way?: PathsFeature }} Stamping
  */
 /** The mouths a lot's paths make in the north and south sidewalks, as lot-local spans of x. @typedef {{ n: [number, number][], s: [number, number][] }} Mouths */
 
@@ -605,7 +605,7 @@ function gardenRequests(ctx, lot, dress, patio) {
   if (W < 256) return stamp(ctx, lot, STRIP(W), dress);
   if (patio) {
     stampGround(ctx, lot, { paths: [PATIO_WAY], spots: [] }, wayId(lot.b));
-    ctx.way = [lot.x + PATIO_WAY[0], lot.x + PATIO_WAY[0] + PATIO_WAY[2]];
+    ctx.way = /** @type {PathsFeature} */ (ctx.features[ctx.features.length - 1]);   // the way's ground is that one feature
   }
   if (W < 640) return stamp(ctx, lot, patio ? PATIO_LAWN(W, eastLawn(lot.b)) : SIDE_LAWN(W, axis(lot), lawnLook(lot.b, /** @type {number} */ (lot.side))), dress);
   const cut = patio ? PATIO_SIDE : 0;
@@ -680,6 +680,7 @@ export const COMPOSE_VERSION = 3;
  *   | { f: "pond", parts: Ellipse[], island: Ellipse[], sig: number, seed: number }
  *   | { f: "meadow", parts: Ellipse[], seed: number }} Feature
  */
+/** @typedef {Extract<Feature, { f: "paths" }>} PathsFeature */
 /** The decor of a block: the ground features and the items placed, and the items the placer refused. @typedef {{ features: Feature[], items: DecorItem[], dropped: DecorItem[] }} Composed */
 
 /**
@@ -745,8 +746,8 @@ export function requestsOf(slice, at, dress, last) {
   /** @type {Request[]} */
   const streets = [];
   // the way in to a patio is not one of the mouths: the sidewalk keeps its pieces, which step aside
-  const walks = ctx.way ? features.filter((g) => !(g.f === "paths" && g.rects[0][0] === /** @type {[number, number]} */ (ctx.way)[0])) : features;
-  sidewalkRequests(asker(streets), blk, here.map((f) => f.x + COL_PX), walks, dressed, ctx.way);
+  const way = ctx.way && ctx.way.rects[0];
+  sidewalkRequests(asker(streets), blk, here.map((f) => f.x + COL_PX), features.filter((g) => g !== ctx.way), dressed, way && [way[0], way[0] + way[2]]);
   requests.unshift(...streets);
   return { blk, features, keepouts, requests };
 }

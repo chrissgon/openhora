@@ -120,7 +120,7 @@ The interim lines of D are closed: the plain lawns and the garden edge hedges ar
 
 ## F. CL2c: the furnished patio
 
-The project's patio, the 260 by 170 deck east of a building of 3 to 10 columns, is a terrace (W2-93 to W2-99). It is decor only: it shows no state, no agent walks or stands on it and nothing on it can be clicked. The deck, its keep-out, the door, the sign and the trees are as they were. Where this section and E differ, this one is the built one.
+The project's patio, the 260 by 170 deck east of a building of 3 to 10 columns, is a terrace (W2-93 to W2-99). It is decor only: it shows no state, no agent walks or stands on it and nothing on it can be clicked. The deck, its keep-out, the door and the sign are as they were; the way takes one tree of the south row and one hedge, and at 9 and 10 columns a flower box too. Where this section and E differ, this one is the built one.
 
 | Piece (px from the deck's north-west corner; y is the foot) | x | foot y | Why there |
 |---|---|---|---|
@@ -139,7 +139,7 @@ The project's patio, the 260 by 170 deck east of a building of 3 to 10 columns, 
 | Small lawns | `SIDE_LAWN` has three looks: a walk to a round plaza with two small beds (0), a walk that ends at one long bed (1), a cross walk between two small plazas behind an orchard (2). `lawnLook(b, side)` = `mod(2bx + side + by + floor(by / 4), 3)` chooses every one, both sides alike |
 | East garden beside the patio, 6 to 8 columns | under 640 px are left beside the patio: a `SIDE_LAWN` by `lawnLook(b, 1)` |
 | East garden with the patio, 9 and 10 columns | `PATIO_LAWN` has two looks, chosen by `eastLawn(b)` = `mod(bx + by + floor(by / 4), 2)`: the copse behind the deck as before, or two groves about a clearing with a long bed behind the deck |
-| What differs | the two sides of a block, two gardens that face each other across a street, and two one above the other within 4 rows of blocks, at any widths. Two cases repeat, both 3 rows down from a project's lower row to the next upper one: `PATIO_LAWN` (two looks cannot avoid it), and the grove or the pond garden (CL2b's choice; the two lakes differ in shape). Projects 8 rows apart may be alike too, and 12 and 13 columns keep their strips |
+| What differs | the two sides of a block, two gardens that face each other across a street, the same side of neighbouring blocks in a row, and two one above the other within 4 rows of blocks, at any widths. Two cases repeat, both 3 rows down from a project's lower row to the next upper one: `PATIO_LAWN` (two looks cannot avoid it), and the grove or the pond garden (CL2b's choice; the two lakes differ in shape). Projects 8 rows apart may be alike too, two gardens corner to corner across a crossing may be alike, and 12 and 13 columns keep their strips |
 | Cache | `COMPOSE_VERSION` 3 |
 
 Planters, tables and benches have no winter or autumn picture, so they stay as they are under snow, as in the parks.
