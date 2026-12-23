@@ -746,6 +746,7 @@ def test_a_routines_language_is_in_the_preview_and_on_the_request_every_skill_ta
     for slot in (dict(minutes=61), dict(days=1, minutes=61)):
         [one] = tick(world, clock.to(**slot))
         assert one["status"] == "created" and request_of(world, one["request"])["language"] == "pt-BR"
+        assert {r["id"]: r["language"] for r in ops.status(world["path"])["requests"]}[one["request"]] == "pt-BR"
         rows = tasks_of(world, one["request"])
         assert rows["market"]["language"] == "pt-BR" and rows["refresh"]["language"] is None, "a step is code: it has no language"
     ops.run_next(world["path"])
