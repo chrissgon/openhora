@@ -430,6 +430,8 @@ One paragraph per module, `file`: what it owns, a blank line between (SPEC-HOTSP
 
 `hidden_text.py`: The characters of a text that nobody can see, in one closed table, and the places where one has a use and is quiet (an emoji, a keycap, three flags, the joiners of Arabic and the Indic scripts...): what the document of a post and the title and body of a pull request refuse when they are made (HIDDEN-CHARS)
 
+`refusal_note.py`: Why a post or a pull request was refused before its card, kept with its phrase and its values beside the English sentence, and said in the person's language by `status`, `task` and `pending` (REFUSAL-NOTE); a text stored before is shown as it is
+
 `publish_payload.py`: Runs `skills/mkt-publish/scripts/payload.py` unedited and isolated on one content file in a private folder and reads what it wrote (PUBLISH-EFFECT): the one place the post's files come from, at the preview and at the approval; the check of the image's path; the token rule for "now"; the environment the publisher starts with
 
 `ops_step_seams.py`: What a step kind is handed to reach anything outside the project's files (P8, limit L30): the services of the engine's context (the configuration, a documents reader with no `write`, the source pin, the outbox with a dry run and no way to send, the publisher with a check and a dry run and no way to publish, `calendar_read` (W1) with the project's `accounts`, the reference of an event, the one `event-get` of a calendar writer and the writer's dry run, and no way to write); a kind imports no module that calls a provider
@@ -510,7 +512,7 @@ One paragraph per module, `file`: what it owns, a blank line between (SPEC-HOTSP
 
 `policy_grants.py`: The grants of the channel policy, pure (POL-1): what a configuration widens, the hash of the widening list that `accept-config --widen` takes, and the warnings `config` shows
 
-`ops_steps.py`: The run of a step task (`run-step --project <dir> --task <id>`, the operation `run_step`): the task's lock before its claim, recovery, admission and claim under the claim lock, the engine's run, and the end of the task `failed` on a stop signal or a bug. The dispatcher starts it for every ready step task, as it starts `run-task` for a skill task
+`ops_steps.py`: The run of a step task (`run-step --project <dir> --task <id>`, the operation `run_step`): the task's lock before its claim, recovery, admission and claim under the claim lock, the engine's run, and the end of the task `failed` on a stop signal or a bug. The dispatcher starts it for every ready step task, as it starts `run-task` for a skill task, with `--unattended`: the answer then has no `next` and no `detail`, and an error nobody expected gives its type and place only, because what it prints is kept in a file (STEP-OUT)
 
 `intake.py`: The generic streaming intake of a body of a declared length (P0 of the delegation plan): the length bounded before a byte is read, the type read from the first bytes through an extensible table (`SNIFF_TABLE`, `add_sniffer`), the body written in chunks to an exclusive, no-follow, mode 0600 temporary file while sha256 is computed, a wall deadline and a stall limit per read, a free-space margin, an optional upload lock held across the check and the write (`lock_path`), the folder opened once and the file made through its descriptor, the temporary file removed on every failure. It knows no store, recording or slot and imports nothing of the runtime; a module that owns a kind of source calls it
 

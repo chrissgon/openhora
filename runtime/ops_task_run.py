@@ -55,6 +55,7 @@ import lab
 import manifest
 import path_rule
 import plan
+import refusal_note
 import skill_meta
 import sources
 import workcopy
@@ -364,28 +365,31 @@ def _effect_or_review(ctx: dict, task: dict, request: dict, dest: str, decision:
         with open(gate_found["payload_file"], encoding="utf-8", errors="replace") as f:
             parsed = kind.parse(f.read())
     stored = (made or {}).get("summary") or {}
-    reason, chosen = None, None
+    reason, said, chosen = None, None, None      # said: the reason as a phrase, for the person's language (runtime/refusal_note.py)
+    mismatch = kind.mismatch(parsed, cfg, task) if parsed is not None else None
     if kind is None:
-        reason = f"the gate's effect {effect!r} names no kind of effect"
+        reason, said = f"the gate's word {effect!r} names nothing that code can do", (refusal_note.NO_KIND, {})
     elif not gate_found.get("recovered"):
-        reason = f"the payload was not recovered: {gate_found.get('why')}"
+        reason, said = f"the payload was not recovered: {gate_found.get('why')}", ("REFUSED_PR_TEXT_MISSING", {})
     elif parsed is None:
-        reason = "the payload is not in the form its kind of effect reads"
-    elif kind.mismatch(parsed, cfg, task):
-        reason = kind.mismatch(parsed, cfg, task)
+        reason, said = "the payload is not in the form its kind reads", ("REFUSED_PR_TEXT_FORM", {})
+    elif mismatch:
+        reason, said = mismatch
     elif stored.get("blocked"):
-        reason = "the change set is blocked"
+        reason, said = "the change set is blocked", ("REFUSED_PR_CHANGES_BLOCKED", {})
+    elif stored.get("error"):      # never an earlier change set in its place: it is not what this run left
+        reason, said = "the change set could not be computed", ("REFUSED_PR_CHANGES_UNREAD", {})
     else:
         try:
             chosen = changeset.load(dest) if stored.get("file") else (code or {}).get("current")
         except changeset.ChangesetError as e:
-            reason = f"the change set: {e.reason}"
+            reason, said = f"the change set: {e.reason}", ("REFUSED_PR_CHANGES_UNREAD", {})
         if reason is None and (chosen is None or chosen.get("blocked") or not (chosen["files"] or chosen["removed"])):
-            reason = "there is no unblocked change set for the effect"
+            reason, said = "there is no unblocked change set to send", ("REFUSED_PR_NO_CHANGES", {})
     if reason is not None:
         cut = decision["body"].encode("utf-8")[:ctx["store"].BODY_MAX - 2048].decode("utf-8", errors="ignore")
-        return {**decision, "body": f"No effect was opened: {reason}.\n\n{cut}",
-                "payload": {**decision["payload"], "effect": {"opened": False, "why": reason}}}
+        return {**decision, "body": f"{refusal_note.opening(reason, said)}\n\n{cut}",
+                "payload": {**decision["payload"], "effect": {"opened": False, "why": reason, "said": list(said)}}}
     doc = kind.document(effect, cfg, request, parsed, chosen, task, gate_found["payload_sha256"])
     path, digest = effects.write(dest, doc)
     payload = {**decision["payload"], "effect_file": path, "changeset_file": os.path.join(chosen["dir"], changeset.JSON_FILE),

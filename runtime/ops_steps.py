@@ -32,10 +32,12 @@ from __future__ import annotations
 
 import contextlib
 import datetime
+import errno
 import os
 import signal
 import sys
 import threading
+import traceback
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import ops_cancel  # noqa: E402
@@ -49,6 +51,7 @@ import parallel  # noqa: E402
 import sources  # noqa: E402
 import steps  # noqa: E402
 
+NOT_CONFIGURED = "the project's configuration was refused: it is not valid, or not the accepted one; run config or status in the terminal to read why"
 MODE_CURSOR = "steps:mode"              # the store's cursor that holds the brake: absent or "autonomous", or "stopped"
 MODES = ("stopped", "autonomous")       # the two modes of the runtime's own pseudo-agent (set-mode --agent runtime)
 STOP_NOTE = "stopped: the run was ended by stop-runs; retry the task"
@@ -199,13 +202,40 @@ def _body(ctx: dict, task: dict) -> dict:
     return out
 
 
+def _crashed(error: Exception) -> core.OpsError:
+    """An error nobody expected, as a step the platform started says it: its type (with the system's closed word, such as ENOSPC) and its place (file
+    and line, the outermost first), never its message, which can quote the content of a file or an answer. The shell prints it and exits 1, as for a traceback."""
+    places = " > ".join(f"{os.path.basename(f.filename)}:{f.lineno}" for f in traceback.extract_tb(error.__traceback__))
+    word = errno.errorcode.get(error.errno) if isinstance(error, OSError) else None
+    return core.OpsError(f"internal error ({type(error).__name__}{' ' + word if word else ''}) at {places}", 1)
+
+
 def run_step(project: str, task_id: int, unattended: bool = False) -> dict:
     """Run one named step task in this process: take its lock, end what dead processes left, admit and claim it under the claim
     lock, run its steps until a stop, a failure or the end. What it returns: {"ran": the task id, "step": the kind, "task_state",
     "ok", and the engine's result ("done", or "stopped" and "pending", or "failed", "code", "field", "next")}; a refusal is
     {"ran": None, "reason", "held"}, as run_task's. The process that starts it (the dispatcher) reads the exit code: 4 for a refusal
     that is not one of the words of the held tasks. `unattended` is the dispatcher's flag (`run-step --unattended`): the brake and the
-    kind's flag are checked again under the claim lock."""
+    kind's flag are checked again under the claim lock.
+
+    What a step the platform started prints is kept in a file for days (ops_runs.spawn), so with `unattended` the answer has no `next` and no
+    `detail`, which can hold words of the content (`next` is in the task's note and state; `detail` is stored nowhere), and an error nobody
+    expected is an OpsError with its type and place only. A refusal of the configuration (code 3) can quote its values, an account's address among
+    them: it is said in one fixed sentence."""
+    if not unattended:
+        return _run_step(project, task_id, False)
+    try:
+        out = _run_step(project, task_id, True)
+    except core.OpsError as e:
+        if e.code == 3:
+            raise core.OpsError(NOT_CONFIGURED, 3) from None
+        raise
+    except Exception as e:
+        raise _crashed(e) from None
+    return {key: value for key, value in out.items() if key not in ("next", "detail")}
+
+
+def _run_step(project: str, task_id: int, unattended: bool) -> dict:
     ctx = core.context(project)
     with core._task_lock(ctx["cfg"], task_id):
         recovered = ops_runs._recover(ctx)

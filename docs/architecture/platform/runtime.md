@@ -287,6 +287,7 @@ The modules of the runtime, one row each, from the first sentence of their docst
 | `runtime/quotes.py` | One pair of quotes around a whole line: the one reading of it. |
 | `runtime/recurrence.py` | A repetition in the person's own words, read by code from closed lists and never by a model (package CB-7, limits L54 and L61). |
 | `runtime/references.py` | The store of the reference videos a person gave (package V7b, decision 15): `&lt;data_dir&gt;/references/`, outside the project, so a reference's files never enter git. |
+| `runtime/refusal_note.py` | Why a post or a pull request was refused before its card, kept with its phrase and said in the person's language (package REFUSAL-NOTE). |
 | `runtime/registry.py` | The registry: what a line in the person's own words may do with each operation, read from one place (PLAN-BRAIN section 4.2, package CB-0). |
 | `runtime/registry_data.py` | The data the registry owns before PLAN-BRAIN section 4 step 2 builds the registry (S41-9; contracts/runtime.md, limit L63; decisions OPEN-41-10 and OPEN-41-11). |
 | `runtime/reminders.py` | Reminders, the pure part (package RM-1): what a person types, as a moment and a text, and the rules that decide whether a reminder is still to be sent. |
