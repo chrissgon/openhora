@@ -8,13 +8,14 @@ only, Python 3.9. The rule functions read no file; no model is called.
 
   stage1(lines, runs_of=None, practice=PRACTICE, stub=False)   the arms that go on, every score and cost, one sentence a choice
   stage2(lines, arms, reviews=None, stub=False)                one verdict per arm against P+, and the answer when it is final
+  nearly_notes(raw_lines, result)                              the notes about nearly completed runs
   strong_alone(lines, arm, arm_side="low", s_side="high")      whether S did at least as well as the arm for no more per job
   next_block(result)                                           the arms and repetitions the next drive.py command needs
   load_review(arm, answers, sides)                             the blind review's answers as counts
 
 Usage:
   python3 evals/pilots/path-b/round-3/decide.py --results <runs.jsonl> --stage 1|2 [--runs-of "B=1,B+=1,*=3"]
-      [--practice S1,S2,S3] [--other H] [--stub] [--reviews <arm>=<answers.json>,<sides.json>]...
+      [--practice S1,S2,S3] [--other C] [--stub] [--reviews <arm>=<answers.json>,<sides.json>]...
 
 Only the lines of --stage are read, never one with outcome "infrastructure". A missing or doubled repetition is an error.
 """
@@ -50,6 +51,11 @@ RULES = {
     "looks": (2, 4, 6, 8),
     "drop_at_most": {2: -3, 4: 0, 6: 2, 8: 8},
     "pass_at_least": {2: None, 4: 10, 6: 9, 8: 9},
+    "added": "H",                            # the arm added after stage 1, with its own two tables (RULE.md, section 11)
+    "added_pass_at_least": {2: None, 4: 11, 6: 10, 8: 10},
+    "added_drop_at_most": {2: -3, 4: 0, 6: 2, 8: 9},
+    "pass_order": ("C", "H", "B+"),          # equal cost and completed runs: the first of these wins
+    "nearly_tenth": 10,                      # nearly completed: at most one critical check in this many failed
     "tasks_ahead": 3,
     "tasks_behind": 1,
     "cost_times": 5,
@@ -254,18 +260,25 @@ def conditions(arm: list, free: list) -> dict:
             "questions": statistics.median(x["questions"] for x in arm) <= RULES["median_questions"]}
 
 
-def look(arm: dict, free: dict, have: int, have_free: int, review) -> dict:
+def tables(name: str) -> tuple:
+    """(drop at most, gain for a pass) of an arm."""
+    if name == RULES["added"]:
+        return RULES["added_drop_at_most"], RULES["added_pass_at_least"]
+    return RULES["drop_at_most"], RULES["pass_at_least"]
+
+
+def look(arm: dict, free: dict, have: int, have_free: int, review, name: str) -> dict:
     """The verdict of one arm: the looks in order, up to the first drop, pass or review. "other_cost" lists the looks at which
     the 5-times rule would turn out differently with the sides of the costs swapped (information: the verdict does not)."""
-    flips = []
+    flips, (drop_at_most, pass_at_least) = [], tables(name)
     for n in RULES["looks"]:
         if have < n or have_free < n:
             return {"verdict": "go-on", "needs": n, "runs": have * len(RULES["tasks"]), "other_cost": flips}
         a, f = first(arm, n), first(free, n)
         out = {"look": n, "runs": len(a), "gain": completed(a) - completed(f), "other_cost": flips}
-        if out["gain"] <= RULES["drop_at_most"][n]:
+        if out["gain"] <= drop_at_most[n]:
             return dict(out, verdict="drop")
-        bar = RULES["pass_at_least"][n]
+        bar = pass_at_least[n]
         if bar is not None and out["gain"] >= bar:
             met = conditions(a, f)
             out["conditions"] = met
@@ -316,21 +329,18 @@ def came_close(f: dict) -> bool:
                 and a["done"] - s["done"] <= RULES["strong_close"])
 
 
-def _winner(lines: list, passed: list, verdicts: dict, other: str) -> str:
+def _winner(lines: list, passed: list, verdicts: dict) -> str:
+    """More than one arm passes (RULE.md, section 7): over the repetitions all of them have, the cheapest of those at most
+    `both_pass_close` completed runs behind the best; equal cost: more completed runs; equal too: `pass_order`."""
     if len(passed) == 1:
         return passed[0]
     n = min(verdicts[a]["look"] for a in passed)
     runs = {a: first(by_job(lines, a), n) for a in passed}
     done = {a: completed(runs[a]) for a in passed}
-    b_plus = "B+"
-    if abs(done[b_plus] - done[other]) > RULES["both_pass_close"]:
-        return max(passed, key=done.get)
-    cost = {a: _round(usd(runs[a], RULES["tie_cost"][0])) for a in passed}
-    if cost[b_plus] != cost[other]:
-        return min(passed, key=cost.get)
-    if done[b_plus] != done[other]:
-        return max(passed, key=done.get)
-    return other
+    near = [a for a in passed if max(done.values()) - done[a] <= RULES["both_pass_close"]]
+    cost = {a: _round(usd(runs[a], RULES["tie_cost"][0])) for a in near}
+    order = RULES["pass_order"]                  # an `other` that is not named there stands where C does
+    return min(near, key=lambda a: (cost[a], -done[a], order.index(a) if a in order else 0))
 
 
 def _answer(winner: str, strong: bool) -> str:
@@ -339,13 +349,44 @@ def _answer(winner: str, strong: bool) -> str:
     return KEEP if winner == "B+" else DROP_KEEP.format(winner)
 
 
+def _judge(got: list, jobs: dict, arms: list, verdicts: dict) -> dict:
+    """The answer for these arms, which all have their verdict: {"answer", "winner", "notes"}."""
+    mine, theirs = RULES["five_times_cost"]
+    other_cost = [f"{arm} at {n} repetitions: with the costs taken the other way (the arm {theirs}, P+ {mine}), the 5-times "
+                  f"rule would be {'met' if met else 'not met'}."
+                  for arm in arms for n, met in verdicts[arm]["other_cost"]]
+    passed = [a for a in arms if verdicts[a]["verdict"] == "pass"]
+    if not passed:
+        sides = []
+        for name in ("S", "P+"):
+            runs = first(jobs[name], RULES["strong_reps"])
+            sides.append(f"{name} completed {completed(runs)} of {RULES['strong_reps'] * len(RULES['tasks'])}, cost "
+                         f"{usd(runs, 'low'):.4f} to {usd(runs, 'high'):.4f} USD")
+        return {"answer": NONE_PASSED, "winner": None, "notes": ["; ".join(sides) + "."] + other_cost,
+                "other_cost": other_cost}
+    winner = _winner(got, passed, verdicts)
+    arm_side, s_side = RULES["strong_cost"]
+    figures = strong_figures(got, winner, arm_side, s_side)
+    strong, notes = _strong(figures), []
+    if not strong and came_close(figures):
+        notes.append(CLOSE_NOTE)
+    opposite = _strong(strong_figures(got, winner, s_side, arm_side))
+    if opposite != strong:
+        notes.append(f"With the costs taken the other way ({winner} {s_side}, S {arm_side}), the answer would be: "
+                     f"{_answer(winner, opposite)}")
+    return {"answer": _answer(winner, strong), "winner": winner, "notes": notes + other_cost, "other_cost": other_cost}
+
+
 def stage2(lines: list, arms: list, reviews: dict = None, stub: bool = False) -> dict:
-    """`arms` are those compared with P+: the `other` of stage 1, and B+ when it went on."""
+    """`arms` are those compared with P+: the `other` of stage 1, the added arm, and B+ when it went on. A final answer that
+    is not "enough" also holds "without_added": the answer and winner of the same rule without the added arm."""
+    added = RULES["added"]
     arms = [a for a in arms if a != "P+"]
-    others = [a for a in arms if a != "B+"]
-    if len(others) != 1 or others[0] not in RULES["tie_order"]:
-        raise RuleError(f"stage 2 compares one of {', '.join(RULES['tie_order'])}, and B+, not {arms}")
-    other = others[0]
+    others = [a for a in arms if a not in ("B+", added)]
+    if len(others) != 1 or others[0] not in RULES["tie_order"] or arms.count(added) != 1 or arms.count("B+") > 1:
+        raise RuleError(f"stage 2 compares one of {', '.join(a for a in RULES['tie_order'] if a != added)}, {added}, and "
+                        f"B+ when it goes on, not {arms}")
+    arms = others + [added] + [a for a in arms if a == "B+"]
     got = select(lines, 2, stub)
     odd = sorted({x["task"] for x in got} - set(RULES["tasks"]))
     if odd:
@@ -353,7 +394,6 @@ def stage2(lines: list, arms: list, reviews: dict = None, stub: bool = False) ->
     names = ["P+"] + arms + ["S"]
     jobs = {a: by_job(got, a) for a in names}
     have = {a: repetitions(jobs[a], a) for a in names}
-    n_tasks = len(RULES["tasks"])
     out = {"enough": False, "arms": {}, "final": False, "answer": None, "winner": None, "notes": [], "have": have}
     start = RULES["looks"][0]
     if have["P+"] < start:
@@ -362,36 +402,13 @@ def stage2(lines: list, arms: list, reviews: dict = None, stub: bool = False) ->
         out.update(enough=True, final=True, answer=ENOUGH)
         return out
     for arm in arms:
-        out["arms"][arm] = look(jobs[arm], jobs["P+"], have[arm], have["P+"], (reviews or {}).get(arm))
+        out["arms"][arm] = look(jobs[arm], jobs["P+"], have[arm], have["P+"], (reviews or {}).get(arm), arm)
     if any(v["verdict"] in ("go-on", "review") for v in out["arms"].values()) or have["S"] < RULES["strong_reps"]:
         return out
     out["final"] = True
-    mine, theirs = RULES["five_times_cost"]
-    other_cost = [f"{arm} at {n} repetitions: with the costs taken the other way (the arm {theirs}, P+ {mine}), the 5-times "
-                  f"rule would be {'met' if met else 'not met'}."
-                  for arm in arms for n, met in out["arms"][arm]["other_cost"]]
-    out["other_cost"] = other_cost
-    passed = [a for a in arms if out["arms"][a]["verdict"] == "pass"]
-    if not passed:
-        sides = []
-        for name in ("S", "P+"):
-            mine = first(jobs[name], RULES["strong_reps"])
-            sides.append(f"{name} completed {completed(mine)} of {RULES['strong_reps'] * n_tasks}, cost "
-                         f"{usd(mine, 'low'):.4f} to {usd(mine, 'high'):.4f} USD")
-        out.update(answer=NONE_PASSED, notes=["; ".join(sides) + "."] + other_cost)
-        return out
-    winner = _winner(got, passed, out["arms"], other)
-    arm_side, s_side = RULES["strong_cost"]
-    figures = strong_figures(got, winner, arm_side, s_side)
-    strong = _strong(figures)
-    out.update(winner=winner, answer=_answer(winner, strong))
-    if not strong and came_close(figures):
-        out["notes"].append(CLOSE_NOTE)
-    opposite = _strong(strong_figures(got, winner, s_side, arm_side))
-    if opposite != strong:
-        out["notes"].append(f"With the costs taken the other way ({winner} {s_side}, S {arm_side}), the answer would be: "
-                            f"{_answer(winner, opposite)}")
-    out["notes"] += other_cost
+    out.update(_judge(got, jobs, arms, out["arms"]))
+    without = _judge(got, jobs, [a for a in arms if a != added], out["arms"])
+    out["without_added"] = {"answer": without["answer"], "winner": without["winner"]}
     return out
 
 
@@ -414,6 +431,35 @@ def next_block(result: dict):
     if target == start and have["S"] < RULES["strong_reps"]:
         arms.append("S")
     return arms, target - 1, target
+
+
+# --- nearly completed (RULE.md, section 8) ----------------------------------------------------------------------------------
+
+def nearly(line: dict) -> bool:
+    """At most 10% of the critical checks failed, rounded down."""
+    total = line["critical"]["total"]
+    return total - line["critical"]["passed"] <= total // RULES["nearly_tenth"]
+
+
+def nearly_notes(raw_lines: list, result: dict) -> list:
+    """The notes of a final "drop path B" answer about nearly completed runs, on the raw checks."""
+    if not result["final"] or not (result["answer"] or "").startswith("drop path B"):
+        return []
+    got = select(raw_lines, 2, stub=True)
+    free, out = by_job(got, "P+"), []
+    for arm, verdict in result["arms"].items():
+        n = verdict["look"]
+        bar = tables(arm)[1][n]
+        if verdict["verdict"] == "pass" or bar is None:
+            continue
+        gain = sum(map(nearly, first(by_job(got, arm), n))) - sum(map(nearly, first(free, n)))
+        if gain >= bar:
+            out.append(f"Nearly completed: {arm} would have had the gain for a pass at {n} repetitions ({gain}, bar {bar}).")
+    short = sorted({x["task"] for x in got if x["critical"]["total"] < RULES["nearly_tenth"]})
+    if short:
+        out.append(f"A task with fewer than {RULES['nearly_tenth']} critical checks, where nearly completed is completed: "
+                   f"{', '.join(short)}.")
+    return out
 
 
 # --- the review ------------------------------------------------------------------------------------------------------------
@@ -485,7 +531,9 @@ def show_stage2(got: dict, b_line: str, folder: str, stub: bool) -> list:
         out.append(f"{arm}: {v['verdict']}{where} ({v['runs']} runs)")
     out.append(f"S: {got['have']['S'] * len(RULES['tasks'])} runs")
     if got["final"]:
-        return out + ["", f"Answer: {got['answer']}"] + got["notes"]
+        without = got.get("without_added")
+        said = [f"Without {RULES['added']}: {without['answer']}"] if without else []
+        return out + ["", f"Answer: {got['answer']}"] + said + got["notes"]
     block = next_block(got)
     if block is None:
         names = [a for a, v in got["arms"].items() if v["verdict"] == "review"]
@@ -514,7 +562,7 @@ def main(argv=None) -> int:
             if not args.other:
                 raise RuleError("stage 2 needs --other")
             plus, b_line = b_plus_line(lines, args.stub)
-            arms = [args.other] + (["B+"] if plus else [])
+            arms = [args.other, RULES["added"]] + (["B+"] if plus else [])
             got = stage2(lines, arms, read_reviews(args.reviews), stub=args.stub)
             out = show_stage2(got, b_line, folder, args.stub)
     except (OSError, ValueError, KeyError) as e:

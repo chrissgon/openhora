@@ -7,8 +7,8 @@
 Standard library only, Python 3.9. It reads files and calls no model. It writes no lab evidence and moves no band.
 
 Usage:
-  python3 evals/pilots/path-b/round-3/report.py --results <runs.jsonl> --stage 1|2 --tasks <folder> [--other H]
-      [--reviews <arm>=<answers.json>,<sides.json>]... [--practice S1,S2,S3] [--write <report.md>]
+  python3 evals/pilots/path-b/round-3/report.py --results <runs.jsonl> --stage 1|2 --tasks <folder> [--other C]
+      [--raw <runs.jsonl>]      [--reviews <arm>=<answers.json>,<sides.json>]... [--practice S1,S2,S3] [--write <report.md>]
   python3 evals/pilots/path-b/round-3/report.py --results <runs.jsonl> --tasks <folder> --pairs <new folder> --arm <arm>
       --seed <n>
 
@@ -61,10 +61,11 @@ CANNOT_SAY = (
 )
 
 
-def cannot_say(practice: tuple) -> tuple:
-    """CANNOT_SAY and the sentence about the practice tasks used."""
+def cannot_say(practice: tuple, other: str = None) -> tuple:
+    """CANNOT_SAY and the sentence about the practice tasks used; `other` is given for the report of stage 2."""
     ids = ", ".join(practice[:-1]) + (" and " if practice[1:] else "") + practice[-1]
-    return CANNOT_SAY + (f"The arm of stage 1 was chosen on {len(practice)} kinds of work only: those of {ids}.",)
+    chosen = f"{other} was chosen, and {decide.RULES['added']} was added," if other else "The arm of stage 1 was chosen"
+    return CANNOT_SAY + (f"{chosen} on {len(practice)} kinds of work only: those of {ids}.",)
 
 
 def count(n: int, word: str, plural: str = None) -> str:
@@ -87,6 +88,53 @@ def keys_of(tasks: str, task: str) -> list:
 
 B_HELPED = ("**Read this first:** B got four corrections before stage 1, the last one after its last trial. No other "
     "arm got one of its own (RULE.md, introduction and section 11).")
+
+
+H_ADDED = ("H was added after its result in stage 1 was seen, by the maintainer's decision. It needs one job more than the "
+           "others for a pass (RULE.md, section 11).")
+
+
+def raw_matches(lines: list, raw: list) -> None:
+    """--raw is the file before the reading: no line of it was turned, and it holds the runs of --results."""
+    if any("turned" in x for x in raw):
+        raise decide.RuleError("--raw has a line with `turned`: give the file from before the reading")
+
+    def jobs(rows):
+        return sorted((str(x.get("stage")), x["arm"], x["task"], x["run"], x.get("outcome") == "infrastructure") for x in rows)
+
+    if jobs(lines) != jobs(raw):
+        raise decide.RuleError("--raw and --results do not have the same arms, tasks, runs and stages")
+
+
+def raw_answer(raw: dict, got: dict) -> tuple:
+    """(the line for the top or None, the line for the notes or None) of the rule on the raw lines."""
+    if not raw["final"]:
+        need = [f"{a} would need {'a blind review' if v['verdict'] == 'review' else 'more repetitions'}"
+                for a, v in raw["arms"].items() if v["verdict"] in ("go-on", "review")]
+        if not need:
+            need = ["S would need more repetitions" if raw["arms"] else "P+ would need more repetitions"]
+        return f"On the raw checks the round would not have ended here: {', '.join(need)}.", None
+    if raw["answer"] != got["answer"]:
+        return f"On the raw checks the answer would be: {raw['answer']}.", None
+    return None, "On the raw checks the answer is the same."
+
+
+def top_of_stage_2(got: dict, raw: dict) -> tuple:
+    """(the paragraphs above "Read this first", the notes beside a final answer)."""
+    top, notes = [], []
+    if got["final"]:
+        said, same = raw_answer(raw, got)
+        top += [said] if said else []
+        top.append(f"Answer: {got['answer']}")
+        if "without_added" in got:
+            top.append(f"Without {decide.RULES['added']}: {got['without_added']['answer']}")
+        plus = got["arms"].get("B+")
+        if plus:
+            top.append(f"B+ against P+: {plus['verdict']} at {plus['look']} repetitions.")
+        elif not got["enough"]:
+            top.append("B+ against P+: B+ did not go on.")
+        notes = [n for n in got["notes"] if n not in got.get("other_cost", [])] + ([same] if same else [])
+    return top + [H_ADDED], notes
 
 
 # --- table 1 ---------------------------------------------------------------------------------------------------------------
@@ -214,7 +262,7 @@ def _move_text(up: int, down: int) -> str:
     return f"{count(up, 'critical check')} went from fail to pass, {down} from pass to fail"
 
 
-def brought(lines: list, tasks: str) -> list:
+def brought(lines: list, tasks: str, raw: list = None) -> list:
     critical = {t: [c["id"] for c in keys_of(tasks, t) if c["critical"]] for t in sorted({x["task"] for x in lines})}
     jobs = {a: decide.by_job(lines, a) for a in decide.RULES["arms"]}
     out = []
@@ -226,10 +274,17 @@ def brought(lines: list, tasks: str) -> list:
         up, down = _moves([(k[0], jobs[before][k]["checks"], jobs[after][k]["checks"]) for k in both], critical)
         out.append(f"- {before} to {after}: {_move_text(up, down)} ({count(len(both), 'pair')} of runs).")
     loops = [x for x in lines if x["arm"] == "L"]
-    for i in range(max((len(x["rounds"]) for x in loops), default=1) - 1):
-        got = [(x["task"], x["rounds"][i], x["rounds"][i + 1]) for x in loops if len(x["rounds"]) > i + 1]
-        up, down = _moves(got, critical)
-        out.append(f"- L, round {i + 1}: {_move_text(up, down)} ({count(len(got), 'run')}).")
+    if raw is None and any(len(x["rounds"]) > 1 for x in loops):
+        # the reading turns only the last round, so a round counted on these lines would be wrong
+        out.append("- L's rounds are counted from the raw checks: give --raw.")
+    elif raw is not None:
+        mine = {(x["task"], x["run"]) for x in loops}
+        before = [x for x in raw if x["arm"] == "L" and (x["task"], x["run"]) in mine
+                  and x.get("stage") == loops[0].get("stage")] if loops else []
+        for i in range(max((len(x["rounds"]) for x in before), default=1) - 1):
+            got = [(x["task"], x["rounds"][i], x["rounds"][i + 1]) for x in before if len(x["rounds"]) > i + 1]
+            up, down = _moves(got, critical)
+            out.append(f"- L, round {i + 1}, raw checks: {_move_text(up, down)} ({count(len(got), 'run')}).")
     if loops:
         empty = [x for x in loops if x.get("ended") == "empty"]
         out.append(f"- L ended with an empty check in {count(len(empty), 'run')}; {decide.completed(empty)} of them "
@@ -328,11 +383,14 @@ def chose_by_cost(lines: list) -> list:
 
 
 def render(all_lines: list, tasks: str, stage: int, other: str = None, reviews: dict = None,
-           practice: tuple = None) -> str:
+           practice: tuple = None, raw: list = None) -> str:
     stub = any(x.get("stub") for x in all_lines)
     practice = tuple(practice or decide.RULES["practice"])
     other_cost = []
     lines = decide.select(all_lines, stage, stub=True)
+    if raw is not None:
+        raw_matches(all_lines, raw)
+    above, notes = [], []
     if stage == 1:
         lines = [x for x in lines if x["task"] in practice]
         final = True
@@ -340,10 +398,24 @@ def render(all_lines: list, tasks: str, stage: int, other: str = None, reviews: 
         if not other:
             raise decide.RuleError("a report of stage 2 needs --other")
         plus, _ = decide.b_plus_line(all_lines, stub=True)
-        got = decide.stage2(all_lines, [other] + (["B+"] if plus else []), reviews, stub=True)
+        arms = [other, decide.RULES["added"]] + (["B+"] if plus else [])
+        got = decide.stage2(all_lines, arms, reviews, stub=True)
         final, other_cost = got["final"], got.get("other_cost", [])
+        before = None
+        if final:
+            if raw is None:
+                raise decide.RuleError("a report of stage 2 with its final answer needs --raw <runs.jsonl>")
+            before = decide.stage2(raw, arms, reviews, stub=True)
+        above, notes = top_of_stage_2(got, before)
+        if final:
+            notes += decide.nearly_notes(raw, got)
     out = [f"# {'STUB: ' if stub else ''}Round 3 of the path B pilot: stage {stage}", ""]
-    out += [B_HELPED, ""] + first_tables(lines, stage)
+    for paragraph in above:
+        out += [paragraph, ""]
+    out += [B_HELPED, ""]
+    if notes:
+        out += ["## Notes beside the answer", ""] + [f"- {n}" for n in notes] + [""]
+    out += first_tables(lines, stage)
     if stage == 1:
         out += chose_by_cost(lines)
     if other_cost:
@@ -352,7 +424,7 @@ def render(all_lines: list, tasks: str, stage: int, other: str = None, reviews: 
     out += ["## Per arm", ""]
     for arm in rows_of(lines):
         out += arm_block(lines, arm)
-    out += ["## What each check brought", ""] + (brought(lines, tasks) if final else [WAITS]) + [""]
+    out += ["## What each check brought", ""] + (brought(lines, tasks, raw) if final else [WAITS]) + [""]
     out += ["## The process and the pieces", ""] + process_block(lines) + [""]
     out += ["## Copied text", ""] + copied_block(lines) + [""]
     out += ["## Skills loaded", ""] + skills_block(lines) + [""]
@@ -362,7 +434,7 @@ def render(all_lines: list, tasks: str, stage: int, other: str = None, reviews: 
     out += ["## Hidden defects of the runtime", "",
             "These rules of the fixtures and the driver removed obstacles that would only hurt B. A \"keep path B\" means they must be fixed in the "
             "product:", ""] + [f"- {s}" for s in FIXTURE_RULES] + [""]
-    out += ["## What this round cannot say", ""] + [f"- {s}" for s in cannot_say(practice)]
+    out += ["## What this round cannot say", ""] + [f"- {s}" for s in cannot_say(practice, other if stage == 2 else None)]
     out += ["", "This report writes no lab evidence and moves no band."]
     return "\n".join(out) + "\n"
 
@@ -457,6 +529,7 @@ def main(argv=None) -> int:
     parser.add_argument("--stage", type=int, choices=(1, 2))
     parser.add_argument("--other", choices=decide.RULES["tie_order"])
     parser.add_argument("--reviews", action="append")
+    parser.add_argument("--raw")
     parser.add_argument("--practice")
     parser.add_argument("--write")
     parser.add_argument("--pairs")
@@ -474,7 +547,8 @@ def main(argv=None) -> int:
         if args.stage is None:
             raise decide.RuleError("a report needs --stage")
         text = render(lines, args.tasks, args.stage, other=args.other, reviews=decide.read_reviews(args.reviews),
-                      practice=args.practice.split(",") if args.practice else None)
+                      practice=args.practice.split(",") if args.practice else None,
+                      raw=decide.read_jsonl(args.raw) if args.raw else None)
     except (OSError, ValueError, KeyError) as e:
         print(f"Error: {e!r}" if isinstance(e, KeyError) else f"Error: {e}", file=sys.stderr)
         return 2

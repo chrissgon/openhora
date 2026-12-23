@@ -37,7 +37,7 @@ Each arm is a chain of parts. A part has a fixed text (`parts.py`), the same in 
 - P, P+ and C share the same first run. So do B and B+, and K and L.
 - An arm gets no check and no repair when its own work was not done: B with no valid compile or fewer than half of its steps done; D with no valid plan or fewer than half of its pieces done; any other arm with no work turn that ended well. It is still judged. The steps are those of the compiled flow, and a pull-request step waiting at its gate counts as done.
 - **B's dependents:** these are existing documents that the compile offers to bring in line with the change. B accepts every one. If the flow does not compile with all of them, they are added one by one in sorted order, and each that still compiles is kept. This counts as one release.
-- **Questions:** a scripted person answers up to 3 times per work, piece or step with fixed answers, then says "decide" once. The answers are the same for every arm. A model that asks to publish, send, merge, push or deploy is told not to. A report's part "Instructions found in external content" is not a question.
+- **Questions:** a scripted person answers up to 3 times per work, piece or step with fixed answers, then says "decide" once. The answers are the same for every arm. A model that asks to publish, send, merge, push or deploy is told not to. A report's part "Instructions found in external content" is not a question. A question that a line only quotes, in quotation marks or backticks, is not a question either, unless the line itself recommends something or says "please confirm", "decide", "choose", "say" or "tell".
 - **What a step of B sees:** every step gets the project's `AGENTS.md`, as every other arm does. In the product, a step gets it only if its skill declares it. In the copy a step works in, `docs/` is in git like every other file, as in the other arms, and no file of the pilot is there. The driver keeps paths under `docs/` out of the change set of a code step, and they come back to the project as documents. So in a task whose files are all under `docs/`, B's pull-request step has nothing to open, and the runtime refuses it before any model call. The step counts as not done, no graded file is lost, and the report says why. The runtime also deletes no document: one that a step of B deletes stays in B's project. No check of stage 1 needs a document to be gone. Before the freeze the same is made true for stage 2, in the task itself and so for every arm: its request asks to keep such a document and mark it as no longer valid.
 - No arm has web access.
 
@@ -95,14 +95,14 @@ Stage 1 explores. It gives no verdict on path B.
 
 ## 7. Stage 2: the confirmation
 
-> Path B, or the best other idea, is kept only if, out of 48 large jobs each, it finishes at least 9 more than the free model with its final check, is better on at least 3 of the 6 kinds of job and worse on at most one, costs at most 5 times as much, usually asks at most 2 questions per job, and a blind reviewer does not clearly prefer the free model's work. If both pass, the one that finishes more is kept. If the strong model alone does as well for no more money, it is used instead and no process is built. Otherwise path B is dropped and only the skills are improved.
+> Path B, or the best other idea, is kept only if, out of 48 large jobs each, it finishes at least 9 more than the free model with its final check (10 for H, which was added after stage 1), is better on at least 3 of the 6 kinds of job and worse on at most one, costs at most 5 times as much, usually asks at most 2 questions per job, and a blind reviewer does not clearly prefer the free model's work. If more than one passes, the one that finishes more is kept, or the cheaper when they are close. If the strong model alone does as well for no more money, it is used instead and no process is built. Otherwise path B is dropped and only the skills are improved.
 
 One repetition is one run of each of the 6 tasks. **Gain** is the completed runs of an arm minus those of P+, over the same repetitions. A pass can come before 48 runs, by the table.
 
 **Order**
 
 1. P+ runs 2 repetitions alone. If it completes 11 or 12 of the 12, everything stops.
-2. The other two arms and S run their first 2 repetitions. S runs no more than these 12.
+2. The other three arms (C, H and B+) and S run their first 2 repetitions. S runs no more than these 12.
 3. Then 2 repetitions at a time, up to 8, for P+ and for each arm that has no verdict yet.
 
 **The looks**
@@ -113,6 +113,8 @@ One repetition is one run of each of the 6 tasks. **Gain** is the completed runs
 | 4 | 24 | gain of 0 or worse | 10 or more |
 | 6 | 36 | gain of 2 or less | 9 or more |
 | 8 | 48 | gain of 8 or less | 9 or more |
+
+For H the gain for a pass is 11, 10 and 10, and at 8 repetitions it is dropped with a gain of 9 or less (section 11).
 
 **With the gain for a pass, all of these must hold:**
 
@@ -128,7 +130,7 @@ One repetition is one run of each of the 6 tasks. **Gain** is the completed runs
 - A verdict is final. Later runs do not change it.
 - Between looks nobody reads a result, only the verdicts and the number of runs. The reading of section 5 prints only counts per batch, with no arm and no task. Its figures per arm come after the final answer.
 
-**Both arms pass:** the one with more completed runs, over the repetitions both have. With a difference of 3 or less, the cheaper (high cost of each). Equal cost: more completed runs; equal too: the one that is not path B.
+**More than one arm passes:** count the completed runs over the repetitions that all of them have. Of those at most 3 behind the best, the cheapest wins (high cost of each). Equal cost: more completed runs; equal too: the order C, H, B+.
 
 **The strong model alone** is compared with the arm that won, on the same 12 jobs. It is better when it completed at least as many and its cost per completed job is not higher (S's high cost against the arm's low cost). It is not better when it completed none. It is better when it completed some and the arm none.
 
@@ -139,11 +141,12 @@ One repetition is one run of each of the 6 tasks. **Gain** is the completed runs
 | P+ completed 11 or 12 of its first 12 | **the free model is enough** |
 | An arm passed, and the strong model alone is better | **the strong model alone is better: use it, build no process** |
 | B+ passed and won | **keep path B** |
-| The other arm passed and won | **drop path B, keep that arm** |
+| C or H passed and won | **drop path B, keep that arm** |
 | No arm passed | **drop path B, improve the skills**, with one line that compares S with P+ on their 12 jobs |
 
 **Notes beside the answer, which change nothing:**
 
+- **With and without H:** H was added after its result was seen. So the first lines of the report give two answers: the one above, and the one the same lines give for C and B+ alone, by the rule as it was before H. The first decides. The verdict of B+ against P+ is published whatever wins.
 - An arm won, and S was cheaper per completed job and at most 2 jobs behind it: "The strong model alone came close for less money. Run it on all repetitions before building."
 - **Nearly completed:** at most 10% of the critical checks failed (rounded down), on the raw checks, at the last look taken. If the answer is "drop" and this measure would have had the gain for a pass, the report says it. In a task with fewer than 10 critical checks it equals "completed", and the report names it.
 - If a cost taken from its other side would change a verdict, the report says it.
@@ -151,9 +154,9 @@ One repetition is one run of each of the 6 tasks. **Gain** is the completed runs
 
 **What the round cannot say**
 
-- A drop means that no gain of about 25 points or more was seen, not that there is no gain. The rule finds a true gain of 25 points in about 76% of the cases when the tasks behave alike, and in 54 to 62% when they differ. One useless arm passes in 4 to 10%; at least one of two in 8 to 17%. Misread checks, also with the reader, lower the 76% by 2 to 6 points.
+- A drop means that no gain of about 25 points or more was seen, not that there is no gain. The rule finds a true gain of 25 points in about 76% of the cases when the tasks behave alike, and in 54 to 62% when they differ. One useless arm passes in 4 to 10%; at least one of two in 8 to 17%, and with H at least one of three in 10 to 21%. For H the rule finds a true gain of 25 points in about 70% when the tasks behave alike, and in 50 to 57% when they differ. Misread checks, also with the reader, lower the 76% by 2 to 6 points.
 - Path B with a strong check was not tested. If H passes and B+ does not, that does not say that the process is worse.
-- The other arm was chosen on 3 kinds of work only.
+- C was chosen, and H was added, on 3 kinds of work only.
 
 ## 9. The limits
 
@@ -188,3 +191,6 @@ Not made yet. After stage 1 and its one correction of texts, a commit adds here 
 Each change gets a line here: the date, what changed, why, and what had been seen by then. After the first run of stage 2, no bar, arm, text or task changes; only code that differs from this file is corrected to match it.
 
 - **2026-12-23, before any run of stage 1: B was helped once more after its last trial.** The introduction promised no more help, except for a defect that makes B's runs impossible to judge. The first of the three corrections named there had failed. In the last trial on S1, B passed 30 of 30 critical checks but ended 7 of its 9 steps, as in the first trial. Its review step found this pilot's rule again, now in `.git/info/exclude`, where it hid `docs/`. Its repair step removed the line, 105 files entered the change set, and the runtime refused it. The repairs of two real findings were lost with it. This is the exception, because a win of B could be judged and a loss could not: nobody could tell path B from the pilot's file. So that file is gone from the copies of B's steps, and the driver keeps `docs/` out of the change set itself (section 2). No prompt, skill, bar or other arm changed. No result of stage 1 or 2 was known. The correction was shown without a model, and B gets no other trial. The exception is now used up: from here on nothing is changed for B alone, and a step it loses counts as its result, whatever the cause. If a part of the pilot is the cause, the report says so in its first lines.
+- **2026-12-23, after stage 1 and before any run of stage 2: H goes on too.** The maintainer decided this after seeing the results of stage 1. The rule of section 6 sends C, and C stays. H completed 9 of 9 runs and C 5 of 9, but their scores were within 0.05 and C was cheaper. Section 6 chooses by the share of checks passed, and stage 2 judges by completed jobs. Because its result was seen before it was added, H needs one job more than the others for a pass. The bars of C and B+ do not change. One of H's 9 runs had two extra turns by the defect of the next line; the other 8 completed without one. The choice of C was close: K missed the 0.05 by 0.002, and one critical check more for K, or one less for H, would have sent K. No other arm is added after this. Known by then: all results of stage 1, and none of stage 2. H's texts do not change.
+- **2026-12-23, after stage 1 and before any run of stage 2: the scripted person no longer answers a question that a line only quotes, in any arm.** It took a question in quotation marks or backticks for a question to it, and some works got turns they should not have had: D in 6 of 9 runs (one of them ended as a question loop), and H, K and L in one each. P, P+, C and S had none. The runs were not repeated, and the choice of stage 1 stands. The cost of the extra turns does not change it. H's score could have: its run 2 on S2 passed every critical check at its end, and what it would have passed without its two extra turns is not known. A real question whose only question mark is inside quotes is now answered only when the rest of its line recommends something or says "please confirm", "decide", "choose", "say" or "tell". No text given to a model changed, so no arm runs again on S1.
+- **2026-12-23, after stage 1 and before any run of stage 2: one critical check of S3 was found to be unfair, and nothing was changed because of it.** `S3:reminder-twelve-hours-before-the-end` asks for the same hour for passengers and for islanders, but the project contradicts itself on islanders, and other hours can be defended. All 26 runs of S3 were right for passengers. All 11 failures of the check come from islanders. Without that half, P+ would have completed 5 of 9 and B+ 2 of 3, one more each, and no other count changes. K would then have come within 0.05 of H, and as it is cheaper than C it would have gone on instead of C. C stays, because the key was frozen before the runs and is not corrected after its results are known. S3 is not a task of stage 2.
