@@ -65,6 +65,7 @@ Work on the workbench itself that is not writing a skill: tooling, checks, rules
 - AC12: Peer review and the autonomous work mode (#1001, `backlog: runtime`)
 - R24: A flow's skill task carries a cost limit and a time limit (#1046, `backlog: runtime`)
 - CODE-RULES-AUDIT: List the code forms that still read a person's free wording, and keep or move each one (#1071, `backlog: runtime`)
+- INTERPRETER-NON-LLM: Measure a decision model and small local models as readers of a person's free line (#1280, `backlog: runtime`)
 
 ## Website
 
