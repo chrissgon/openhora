@@ -66,7 +66,8 @@ def test_every_shell_names_the_reader_of_both_reads():
 
 def test_the_kinds_of_an_account_write_are_these():
     steps.load_builtin()
-    assert {name for name in steps.REGISTRY if steps.is_account_step(name, ACCOUNT_KINDS.get(name))} == set(ACCOUNT_KINDS)
+    own = {kind.name for kind in (getattr(st.load(path.stem), "KIND", None) for path in st.RUNTIME.glob("step_*.py")) if kind is not None}      # not the stand-in kinds another test registered
+    assert {name for name in own if steps.is_account_step(name, ACCOUNT_KINDS.get(name))} == set(ACCOUNT_KINDS)
 
 
 @pytest.mark.parametrize("kind", ACCOUNT_KINDS)
