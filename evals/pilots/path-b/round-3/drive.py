@@ -21,7 +21,9 @@ from __future__ import annotations
 import argparse
 import collections
 import concurrent.futures
+import contextlib
 import datetime
+import fcntl
 import hashlib
 import importlib.util
 import json
@@ -68,7 +70,8 @@ RULE_PATH = os.path.join(HERE, "RULE.md")
 FROZEN = ("parts.py", "drive.py", "compile.py", "preset_fixes.json", "decide.py", "report.py", "price.py")
 GITIGNORE = "docs/*\n!docs/workbench/\ndocs/workbench/*\n!docs/workbench/flows/\n"
 META = "drive.json"
-GRADE_TIMEOUT_S = 600
+GRADE_TIMEOUT_S = 3600
+SLOW_MARK = "grade-timeout"                       # in the folder of a part whose grading reached the time twice
 EXIT_INFRA, EXIT_CRASH, EXIT_QUOTA = 4, 5, 6
 SKIP_DIRS = (".git", "__pycache__")
 
@@ -315,9 +318,25 @@ def make_base(task: dict, folder: str) -> str:
 
 # ---- grading ----------------------------------------------------------------------------------------------------------
 
-def grade(task: dict, files: str, dest: str) -> dict:
-    """{check id: True | False} of the task's hidden checks on a copy of `files`, in the container with no network. A missing id,
-    a value that is not true, a timeout, a non-zero exit or unreadable output is a failed check."""
+@contextlib.contextmanager
+def grading_turn(locks: str, alone: bool):
+    """One grading's place among the gradings of all jobs: any number run side by side, and one `alone` waits for them to end
+    and lets none start until it has. `locks` is the out folder; None (a grading outside the driver) takes no lock. The gate
+    keeps the gradings that keep coming from starving the one that waits."""
+    if locks is None:
+        yield
+        return
+    os.makedirs(locks, exist_ok=True)
+    with open(os.path.join(locks, "grading.gate"), "a") as gate, open(os.path.join(locks, "grading.lock"), "a") as all_:
+        fcntl.flock(gate, fcntl.LOCK_EX)
+        fcntl.flock(all_, fcntl.LOCK_EX if alone else fcntl.LOCK_SH)
+        if not alone:
+            fcntl.flock(gate, fcntl.LOCK_UN)
+        yield
+
+
+def _graded_run(task: dict, files: str, dest: str) -> dict:
+    """One run of the task's hidden checks on a fresh copy of `files`, in the container with no network."""
     cwd = os.path.join(dest, "cwd")
     if os.path.lexists(dest):
         shutil.rmtree(dest, ignore_errors=True)
@@ -330,9 +349,23 @@ def grade(task: dict, files: str, dest: str) -> dict:
         os.remove(target)
     shutil.copytree(os.path.join(task["dir"], "hidden"), target)
     try:
-        done = lab.run_command(["python3", "hidden/run.py"], cwd, network="none", timeout=GRADE_TIMEOUT_S)
+        return lab.run_command(["python3", "hidden/run.py"], cwd, network="none", timeout=GRADE_TIMEOUT_S)
     except lab.LabError as error:
         raise lab_infra(error) from None
+
+
+def grade(task: dict, files: str, dest: str, locks: str = None) -> dict:
+    """{check id: True | False} of the task's hidden checks on a copy of `files`. A missing id, a value that is not true, a
+    non-zero exit or unreadable output is a failed check. A grading that reaches GRADE_TIMEOUT_S is tried once more with no
+    other grading beside it; when it reaches it again its checks fail and <dest>/../grade-timeout names it for the driver."""
+    with grading_turn(locks, alone=False):
+        done = _graded_run(task, files, dest)
+    if done.get("timed_out"):
+        with grading_turn(locks, alone=True):
+            done = _graded_run(task, files, dest)
+        if done.get("timed_out"):
+            with open(os.path.join(os.path.dirname(dest), SLOW_MARK), "w", encoding="utf-8") as f:
+                f.write("the grading reached its time twice\n")
     got = {}
     if done.get("returncode") == 0 and not done.get("timed_out"):
         try:
@@ -342,14 +375,30 @@ def grade(task: dict, files: str, dest: str) -> dict:
     return {c["id"]: (isinstance(got, dict) and got.get(c["id"]) is True) for c in task["key"]["checks"]}
 
 
-def grade_again(task: dict, files: str, dest: str) -> dict:
+def grade_again(task: dict, files: str, dest: str, locks: str = None) -> dict:
     """grade, tried again alone after a failure of the machine, so that the paid work of the part is not repeated for it."""
     for _attempt in range(parts.INFRA_RETRIES):
         try:
-            return grade(task, files, dest)
+            return grade(task, files, dest, locks)
         except Infra:
             continue
-    return grade(task, files, dest)
+    return grade(task, files, dest, locks)
+
+
+def slow_gradings(out: str) -> list:
+    """One "<arm> <task> run <n>" for each arm with a line whose chain holds a part whose grading reached its time twice (arms
+    share parts, so one slow grading can name several)."""
+    root, named = os.path.join(out, "runs"), []
+    for folder, _dirs, names in os.walk(root):
+        if SLOW_MARK not in names:
+            continue
+        job, _parts, *chain = os.path.relpath(folder, root).split(os.sep)
+        task_id, run = job.rsplit("-r", 1)
+        named += [(task_id, int(run), arm) for arm, specs in parts.ARMS.items()
+                  if [parts.folder_name(x) for x in specs[:len(chain)]] == chain
+                  and os.path.isfile(line_path(out, arm, task_id, int(run)))]
+    order = list(parts.ARMS)
+    return [f"{arm} {task_id} run {run}" for task_id, run, arm in sorted(set(named), key=lambda x: (x[0], x[1], order.index(x[2])))]
 
 
 GRADED = ("work", "pieces", "process", "repair")                          # the parts whose project the hidden checks judge
@@ -914,7 +963,7 @@ class Job:
             record = self.work(chain, state)
         if parts.part(chain[-1])[0] in GRADED:
             try:
-                record["checks"] = grade_again(self.task, record["dir"], os.path.join(part.folder, "grade"))
+                record["checks"] = grade_again(self.task, record["dir"], os.path.join(part.folder, "grade"), self.out)
             except Infra:
                 self.given_up[part.chain] = GRADING
                 raise Infra(GRADING) from None
@@ -1297,6 +1346,9 @@ def drive(args, jobs: list, sleep=time.sleep, now=time.time, child=run_child) ->
     usd, attempts = failed_money(args.out)
     if attempts:
         print(f"Failed attempts, not in the lines: {usd:.2f} USD in {attempts} attempts")
+    slow = slow_gradings(args.out)
+    if slow:
+        print(f"The grading reached {GRADE_TIMEOUT_S} s twice, its checks failed: {', '.join(slow)}")
     if ungraded:
         print(f"Error: the grading failed, look at it (--resume repeats only the grading): {', '.join(ungraded)}",
               file=sys.stderr)
