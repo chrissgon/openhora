@@ -1,15 +1,19 @@
 #!/usr/bin/env python3
-"""Checks of the world's picture (CITY-LOOK CL-P1 and CL4), run in the browser the measure harness uses.
+"""Checks of the world's picture (CITY-LOOK CL-P1, CL4 and CL5), run in the browser the measure harness uses.
 
   python3 scripts/paint_measure/checks.py --demo <built demo folder> --check half-tile
   python3 scripts/paint_measure/checks.py --demo <built demo folder> --check bitmap-upload
   python3 scripts/paint_measure/checks.py --demo <built demo folder> --check no-outside
   python3 scripts/paint_measure/checks.py --demo <built demo folder> --check night-flash [--shots <folder>]
+  python3 scripts/paint_measure/checks.py --demo <built demo folder> --check bmark-outside
 
   half-tile        a 1/2 tile made on the main thread from its four 1:1 children (`drawImage` of each into a quarter, as Z6 does) is within a colour difference
                    (CIE76 delta E) of 6 of the Worker's `halve()` picture, on every 8 by 8 block of the tile.
   bitmap-upload    a ground tile the world uploaded is not blank and equals its job's pixels, by each path: the bitmap path (`createImageBitmap` then
                    `transferFromImageBitmap`) and, with `createImageBitmap` removed from the page, the strips of `putImageData`.
+  bmark-outside    the brackets of a marked building (CL5) stand outside it by the gap an agent's have (read from the block's ring), whole and over everything of the world: on the desk and the
+                   phone, by day and at night, at the level of the outsides and, for buildings that are not ready, one level in. Each corner that the view holds and no panel covers is read
+                   from a screenshot: its blue at the two ends and the vertex, and its halo. The same reading must fail with a planted fault: the mark clipped to the building's box.
   no-outside       on a desk of 1440x900 and a phone of 375x760, at 9 pans of the overview: the world's bounds are the plan's extent, the view's rect is inside
                    them, and with everything outside the extent covered in magenta, in the camera's own layer, no pixel of the world is magenta. The same count with the
                    camera's clamp removed and the view outside the city must find it.
@@ -141,6 +145,76 @@ def city_page(demo: Path, config: str = "desk1", init: str | None = None):
             pg.wait_for_function("() => globalThis.__wbWorld.stats().keptTiles > 0", timeout=20000)
             yield pg
             ctx.close()
+
+
+# before the page's own scripts: the world's `set` is told what the check needs, the light and (`bare`) that no interior is ready; from the first model on, as a mounted interior stays
+MARK_INIT = r"""
+globalThis.__wbOver = { night: false, bare: %s };
+let world = null;
+Object.defineProperty(globalThis, "__wbWorld", { configurable: true, get: () => world, set: (w) => {
+  const set = w.set, over = (m) => ({ ...m, light: { mode: globalThis.__wbOver.night ? "night" : "day", offset: 0 }, ...(globalThis.__wbOver.bare ? { interiors: {} } : {}) });
+  w.set = (m) => { w.markModel = m; set(over(m)); };
+  world = w;
+} });
+"""
+
+MARK_LIGHT = r"""
+async (night) => { const w = globalThis.__wbWorld; globalThis.__wbOver.night = night; w.set(w.markModel); await __waitIdle(20000); }
+"""
+
+# out to the highest level that draws the outsides (1/2 on the desk, 1/4 on the phone) with the first building in the middle; `into`: one level in, about its top left corner
+MARK_LEVEL = r"""
+async (into) => {
+  const w = globalThis.__wbWorld, desk = w.el.classList.contains("is-desk"), out = desk ? 0.5 : 0.25;
+  const first = w.markModel.plan.buildings[0].id;
+  w.flyTo({ kind: "building", id: first }, { animate: false });
+  await __waitIdle(20000);
+  for (let i = 0; i < 8 && w.stats().zoom > out; i++) { w.control.zoomStep(-1); await __waitIdle(20000); }
+  const box = () => w.el.querySelector(`.wb-scr-02-bld[data-project="${CSS.escape(first)}"]`).getBoundingClientRect();
+  if (into) { const r = box(), v = w.el.getBoundingClientRect(); w.control.zoomStep(1, Math.max(r.left, v.left + 20) - v.left, r.top + r.height / 2 - v.top); await __waitIdle(20000); }
+  // the page reads the camera's rest a while later, and its panels may move the frame
+  for (let was = ""; ;) { await new Promise((r) => setTimeout(r, 1200)); await __waitIdle(20000); const c = w.stats(), now = `${c.x}|${c.y}|${c.zoom}`; if (now === was) break; was = now; }
+  return { zoom: w.stats().zoom, buildings: [...w.el.querySelectorAll(".wb-scr-02-bld")].map((b) => {
+    const r = b.getBoundingClientRect(), v = w.el.getBoundingClientRect();
+    // a point of the facade that the view holds and nothing covers, for the mouse
+    for (const fx of [0.5, 0.2, 0.05, 0.8, 0.95]) for (const fy of [0.8, 0.6, 0.95]) {
+      const x = r.left + r.width * fx, y = r.top + r.height * fy, top = x > v.left && x < v.right && y > v.top && y < v.bottom ? document.elementFromPoint(x, y) : null;
+      if (top && w.el.contains(top) && !top.closest(".wb-scr-02-blabel")) return { id: b.dataset.project, x, y };
+    }
+    return { id: b.dataset.project, x: null, y: null };
+  }) };
+}
+"""
+
+# the marks of the page, each corner with its distance from the building's sides, and the points of it to read
+MARK_READ = r"""
+() => {
+  const w = globalThis.__wbWorld, view = w.el.getBoundingClientRect();
+  const rgb = (name) => { const i = document.createElement("i"); i.style.color = `var(${name})`; document.body.append(i); const c = getComputedStyle(i).color; i.remove(); return c.match(/\d+/g).slice(0, 3).map(Number); };
+  // the gap an agent's brackets have: the block's ring, put in a box of its own
+  const agent = document.createElement("div"); agent.style.cssText = "position:fixed;left:50px;top:50px;width:40px;height:40px";
+  agent.innerHTML = `<span class="wb-blk-wp-ring"></span>`; document.body.append(agent);
+  const gap = 50 - agent.firstChild.getBoundingClientRect().left; agent.remove();
+  return { gap, blue: rgb("--wb-select"), halo: rgb("--wb-select-halo"), marks: [...document.querySelectorAll(".wb-scr-02-bmark")].map((m) => {
+    const b = w.el.querySelector(`.wb-scr-02-bld[data-project="${CSS.escape(m.dataset.project)}"]`).getBoundingClientRect(), box = m.getBoundingClientRect();
+    const whole = b.left >= view.left && b.right <= view.right && b.top >= view.top && b.bottom <= view.bottom;
+    return { id: m.dataset.project, corners: [...m.querySelectorAll(".wb-blk-wp-br")].map((e) => {
+      const q = e.getBoundingClientRect(), left = /is-(tl|bl)/.test(e.className), up = /is-(tl|tr)/.test(e.className);
+      // the north side is the mark's own box, whose yard rows the container still holds; the other three sides are the container's
+      const off = [left ? b.left - q.left : q.right - b.right, up ? box.top - q.top : q.bottom - b.bottom];
+      const X = (d) => (left ? q.left + d : q.right - d), Y = (d) => (up ? q.top + d : q.bottom - d);
+      const blue = [[X(1.5), Y(1.5)], [X(10.5), Y(1.5)], [X(1.5), Y(10.5)]], halo = [[X(6), Y(-0.5)], [X(-0.5), Y(6)]];
+      const inView = q.left - 1 >= view.left && q.right + 1 <= view.right && q.top - 1 >= view.top && q.bottom + 1 <= view.bottom;
+      const tops = [...blue, ...halo].map(([x, y]) => document.elementFromPoint(x, y));
+      const panel = tops.some((t) => !t || !w.el.contains(t)), name = tops.some((t) => t && t.closest(".wb-scr-02-blabel"));
+      return { at: e.className.slice(-2), off, blue, halo, under: !inView ? "view" : panel ? "panel" : name ? (whole ? "name" : "name of a cut building") : "" };
+    }) };
+  }) };
+}
+"""
+
+#: the fault the check must see: what the building's container does to a child of it
+MARK_CLIPPED = ".wb-scr-02-bmark { clip-path: inset(0); }"
 
 
 def run_page(demo: Path, script: str, strip_bitmaps: bool, config: str = "desk1"):
@@ -530,7 +604,65 @@ def check_night(demo: Path, shots: Path | None = None) -> bool:
     return ok
 
 
-CHECKS = {"half-tile": check_half, "bitmap-upload": check_upload, "no-outside": check_outside, "night-flash": check_night}
+def mark_faults(pg, building: str) -> tuple[list[str], int]:
+    """What is wrong with the mark of `building` as the page shows it, and how many corners were read."""
+    r = pg.evaluate(MARK_READ)
+    if [m["id"] for m in r["marks"]] != [building]:
+        return [f"marked: {[m['id'] for m in r['marks']]}"], 0
+    faults, seen = [], 0
+    for c in r["marks"][0]["corners"]:
+        if max(abs(v - r["gap"]) for v in c["off"]) > 0.51:
+            faults.append(f"{c['at']} stands {c['off']} px out, an agent's {r['gap']}")
+        if c["under"] == "name":
+            faults.append(f"{c['at']} is under a name")
+        if c["under"]:
+            continue
+        seen += 1
+        for want, points in ((r["blue"], c["blue"]), (r["halo"], c["halo"])):
+            for x, y in points:
+                got = B.pixel(pg, x, y)
+                # (within 12: a panel's shadow may fall on a corner)
+                if max(abs(g - v) for g, v in zip(got, want)) > 12:
+                    faults.append(f"{c['at']} shows {got} at {x:.1f},{y:.1f}, not {want}")
+    return faults, seen
+
+
+def check_mark(demo: Path) -> bool:
+    ok = True
+    for cfg, bare in (("desk1", False), ("desk1", True), ("phone", False), ("phone", True)):
+        with tempfile.TemporaryDirectory(prefix="wb-checks-") as tmp:
+            copy = B.prepared_copy(demo, Path(tmp) / "demo")
+            with B.serve(copy) as port, B.browser() as (_pw, b):
+                ctx = B.new_context(b, cfg)
+                ctx.add_init_script(MARK_INIT % ("true" if bare else "false"))
+                pg = B.open_city(ctx, port)
+                for night in (False, True):
+                    pg.evaluate(MARK_LIGHT, night)
+                    found = pg.evaluate(MARK_LEVEL, bare)
+                    faults, seen, planted = [], 0, 0
+                    for q in found["buildings"]:
+                        if q["x"] is None:
+                            continue
+                        if cfg == "phone":
+                            pg.evaluate("(id) => globalThis.__wbWorld.point(id)", q["id"])
+                        else:
+                            pg.mouse.move(q["x"], q["y"])
+                        pg.wait_for_timeout(200)
+                        wrong, read = mark_faults(pg, q["id"])
+                        faults += [f"{q['id']}: {w}" for w in wrong]
+                        seen += read
+                        style = pg.add_style_tag(content=MARK_CLIPPED)
+                        planted += len(mark_faults(pg, q["id"])[0]) if read else 0
+                        style.evaluate("(e) => e.remove()")
+                    good = not faults and seen >= 1 and planted >= 1
+                    where = f"{cfg}, zoom {found['zoom']}, {'night' if night else 'day'}{', not ready' if bare else ''}"
+                    print(f"bmark-outside ({where}): {seen} corners read, faults {json.dumps(faults)}, the planted clip gives {planted} -> {'pass' if good else 'FAIL'}")
+                    ok = ok and good
+                ctx.close()
+    return ok
+
+
+CHECKS = {"half-tile": check_half, "bitmap-upload": check_upload, "no-outside": check_outside, "night-flash": check_night, "bmark-outside": check_mark}
 
 
 def main(argv: list[str] | None = None) -> int:

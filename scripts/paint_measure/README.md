@@ -55,6 +55,7 @@ python3 scripts/paint_measure/checks.py --demo <dir> --check half-tile
 python3 scripts/paint_measure/checks.py --demo <dir> --check bitmap-upload
 python3 scripts/paint_measure/checks.py --demo <dir> --check no-outside
 python3 scripts/paint_measure/checks.py --demo <dir> --check night-flash [--shots <folder>]
+python3 scripts/paint_measure/checks.py --demo <dir> --check bmark-outside
 ```
 
 - Time to sharp is written by two rules, side by side: the **honest rule** counts from the last input event to the view sharp **and** the ring (asked after SETTLE_MS of rest) painted, and
@@ -76,4 +77,6 @@ python3 scripts/paint_measure/checks.py --demo <dir> --check night-flash [--shot
   page's ground colour set to magenta, no pixel of the world is magenta.
   `night-flash`: the page's frames are run one at a time and each is read from a screenshot, over the opening, zooms, a pan, a flight and the switch of the light: no frame shows a
   day-coloured area at night, nor a dark one by day. It takes several minutes and is run by hand, as the other checks are.
+  `bmark-outside`: the brackets of a marked building stand outside it by the gap an agent's have, whole, with their halo, on the desk and the phone, by day and at night; the same
+  reading must fail with the mark clipped to the building's box.
 - Offline tests of the statistics, the wheel-step rule, the trace reading and the injection: `scripts/tests/test_paint_measure.py`.
