@@ -119,5 +119,5 @@
       "cause": "web search of the opencode adapter uses the maintainer's Exa key; the free endpoint answered 429 to every search"
     }
   ],
-  "measurement_sha256": "cc4bc67a8aa8df3056e27e1f475b66997505b26a25a72cedcf59882cb29e4668"
+  "measurement_sha256": "fabfd8c4b1339e1f4ce7dd563a18d95dc8e5ecd08457a4d1ae2cf03a4c66e345"
 }
