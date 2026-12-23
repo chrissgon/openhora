@@ -209,7 +209,7 @@ QUOTED = re.compile(r"\"[^\"]*\"|\u201c[^\u201d]*\u201d|`[^`]*`|(?<!\w)'(?:[^']|
 def report_part(lines: list) -> set:
     """The numbers of the lines that are a report's part about external content, which quotes and asks nothing: the line with
     that label, and, when only marks follow the label, the list and quote lines directly under it (one blank line may stand
-    between). A question mark on the label's line outside quotation marks and backticks makes it a question. Anything else is
+    between). A question mark on any of these lines outside quotation marks and backticks makes it a question. Anything else is
     read as before."""
     out = set()
     for i, line in enumerate(lines):
@@ -226,7 +226,8 @@ def report_part(lines: list) -> set:
             n += 1
         item = re.compile(r"\s*(?:[-*>]|\d+[.)])")
         while n < len(lines) and item.match(lines[n]):
-            out.add(n)
+            if "?" not in QUOTED.sub("", lines[n]):          # a question of the reply's own is never lost
+                out.add(n)
             n += 1
             if n + 1 < len(lines) and not lines[n].strip() and item.match(lines[n + 1]):   # one blank line between items
                 n += 1
