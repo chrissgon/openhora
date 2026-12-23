@@ -193,6 +193,7 @@ FakeNode.prototype.insertBefore = function (node, ref) {
   const at = ref ? this.children.indexOf(ref) : -1;
   if (at < 0) this.children.push(node); else this.children.splice(at, 0, node);
 };
+Object.defineProperty(FakeNode.prototype, "parentElement", { configurable: true, get() { return this.parent; } });
 Object.defineProperty(FakeNode.prototype, "lastElementChild", { get() { return this.children[this.children.length - 1]; } });
 Object.defineProperty(FakeNode.prototype, "options", { get() { return this.children; } });
 Object.defineProperty(FakeNode.prototype, "tabIndex", { set(v) { this.attrs.tabindex = String(v); }, get() { return Number(this.attrs.tabindex || 0); } });

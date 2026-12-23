@@ -63,7 +63,7 @@ CHECK_TIMEOUT = 30
 EXPLAIN_TIMEOUT = 300      # validity: a run must end
 EXPLAIN_MAX_COST_USD = 0.6      # validity: a run is bounded in money (the figure of a web search's default)
 LANGUAGES = {"en": "English", "pt-BR": "Brazilian Portuguese"}      # the language the explanations are asked in; a tag with no entry gets English
-PHRASE_FIELDS = frozenset({"slot", "model", "count", "usd"})      # S4: the only fields a sentence of this operation is built from; a line the scan read is never one of them (L82, L83)
+PHRASE_FIELDS = frozenset({"slot", "model", "count", "usd", "price"})      # S4: the only fields a sentence of this operation is built from; a line the scan read is never one of them (L82, L83)
 PHRASE_KEYS = ("VID_SCAN_EXPLAIN_BUTTON", "VID_SCAN_EXPLAIN_PREVIEW", "VID_SCAN_EXPLAIN_CONFIRM", "VID_SCAN_EXPLAIN_LEFT_OUT", "VID_SCAN_EXPLAIN_NOTHING", "VID_SCAN_EXPLAIN_FAILED",
                "VID_SCAN_EXPLAIN_BY", "VID_SCAN_EXPLAIN_SUPERVISED") + tuple(ops_media_stock.CONCERN_PHRASE.values())
 LEFT_OUT_REASONS = ("source_not_stock",)
@@ -362,7 +362,7 @@ def _sends(task_id, mode: str, prompt: str, routing: dict) -> dict:
 def _announced(cfg: dict, items: list, left_out: list, routing: dict) -> dict:
     """What the answer without `confirm` shows in both modes: what would be sent, to which model, and the label of the button that sends it (`confirm`, so the flags to add are in `confirm_with`)."""
     return {"confirmed": False, "slots": _shown(items), "left_out": left_out, "model": routing["model"], "autonomy": routing["autonomy"], "supervised": routing["autonomy"] != "proven",
-            "message": phrases.text("VID_SCAN_EXPLAIN_PREVIEW", cfg, model=routing["model"], usd="%.2f" % EXPLAIN_MAX_COST_USD) + ops_media_stock.cost_note(cfg, routing), "confirm": phrases.text("VID_SCAN_EXPLAIN_CONFIRM", cfg),
+            "message": phrases.text("VID_SCAN_EXPLAIN_PREVIEW", cfg, model=routing["model"], price=ops_media_stock.price_sentence(cfg, routing, "VID_PRICE_AT_MOST", EXPLAIN_MAX_COST_USD, EXPLAIN_TIMEOUT)), "confirm": phrases.text("VID_SCAN_EXPLAIN_CONFIRM", cfg),
             "supervised_note": phrases.text("VID_SCAN_EXPLAIN_SUPERVISED", cfg)}
 
 

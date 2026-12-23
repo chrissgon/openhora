@@ -565,11 +565,13 @@ def _has(data_dir: str, rid: str, name: str) -> bool:
 # --- a confirm is bound to what was shown (API-B7) -----------------------------------------------------------------------------------------------
 
 
-def cost_note(cfg: dict, routing: dict) -> str:
-    """"" for a model that is stopped at the amount a preview announces (the adapter's manifest says `stops_at_cost`), else a space and the sentence that says only the
-    time limit stops it. An adapter with no manifest, or one that does not say it, gets the sentence."""
+def price_sentence(cfg: dict, routing: dict, at_most: str, usd: float, seconds: int) -> str:
+    """The sentence of a preview about money. For a model that is stopped at the amount (the adapter's manifest says `stops_at_cost`) it is the phrase `at_most`;
+    for any other, "at most" would not be true, and it says instead that the amount can be passed and that only the time ends the run. An adapter with no manifest,
+    or one that does not say it, is the second case."""
     manifest = billing.load(core.ROOT).get(routing.get("adapter")) or {}
-    return "" if manifest.get("stops_at_cost") is True else " " + phrases.text("VID_COST_NOT_STOPPED", cfg)
+    key = at_most if manifest.get("stops_at_cost") is True else "VID_PRICE_NOT_STOPPED"
+    return phrases.text(key, cfg, usd="%.2f" % usd, minutes=-(-seconds // 60))
 
 
 def sends_digest(operation: str, sends: dict) -> str:
@@ -762,7 +764,7 @@ def _picked(found: dict, review: dict, store_kinds: list, cfg=None, clip_ok=None
 
 def video_media_fetch_picks(project: str, task_id, hash=None, channel=None) -> dict:      # noqa: A002  (the flag is --hash)
     """Fetch the full file of each pick, have the renderer normalise it, and delete the previews and the unpicked files. Without `hash` nothing is downloaded, deleted or voided: it
-    answers {"confirmed": False, "task", "count", "picks": [{"slot", "pick", "source", "kind"}], "without_picture", "message", "sha256"}. With `hash` equal to that sha256 it answers
+    answers {"confirmed": False, "task", "count", "picks": [{"slot", "pick", "source", "kind", "title"}], "without_picture", "message", "sha256"}. With `hash` equal to that sha256 it answers
     {"confirmed": True, "assets": [{"slot", "pick", "source", "kind", "licence", "width", "height"}], "sheet": "sheet.png", "message"}, and the approval, if there was one, is void.
     Another hash answers `stale` with the new preview."""
     _channel("video-media-fetch-picks", channel)
@@ -792,7 +794,7 @@ def video_media_fetch_picks(project: str, task_id, hash=None, channel=None) -> d
         if chosen["source"] not in names or (media_stock.tier_of(root, chosen["source"]) != "unverified" and chosen["source"] not in accepted):
             raise _fail("source_off", "a pick comes from a source this project no longer uses: pick again")
     held = previewed(cfg, "video-media-fetch-picks", _fetch_sends(cfg, task_id, picks, without),
-                     {"task": task_id, "count": len(picks), "picks": [{"slot": row["slot"], "pick": c["pick"], "source": c["source"], "kind": c["kind"]} for row, c in picks],
+                     {"task": task_id, "count": len(picks), "picks": [{"slot": row["slot"], "pick": c["pick"], "source": c["source"], "kind": c["kind"], "title": c["title"]} for row, c in picks],
                       "without_picture": without, "message": _fetch_message(cfg, picks)}, hash is not None, hash, flags="--hash")
     if held is not None:      # before the first side effect: `reopen`, then the approval and the earlier files
         return held

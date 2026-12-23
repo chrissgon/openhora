@@ -4,6 +4,8 @@
     "VID_PREVIEW_STALE": "What would be sent or downloaded has changed since you read it, or you have not seen it yet. Nothing was sent, downloaded or spent. Read it again and confirm.",
     "VID_STOCK_FETCH_PREVIEW": "Files to download for this video: {count}, at most {mb} MB in all. They come from: {sources}. They replace the files downloaded before for this video, and the pictures will need your approval again.",
     "VID_STOCK_FETCH_WEB": "the web, found on {host} (the file itself may be on another site)",
-    "VID_COST_NOT_STOPPED": "The model chosen here cannot be stopped at that amount: only the time limit stops it."
+    "VID_PRICE_AT_MOST": "This can cost at most {usd} dollars.",
+    "VID_PRICE_DIRECT_AT_MOST": "In all this takes at most {minutes} minutes and costs at most {usd} dollars.",
+    "VID_PRICE_NOT_STOPPED": "The limit for this is {usd} dollars, but the model chosen here is not stopped when it reaches it, so it can cost more. It stops after {minutes} minutes at the latest."
   }
 }

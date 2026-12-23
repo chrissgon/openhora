@@ -126,7 +126,7 @@ def test_without_confirm_it_says_what_is_sent_and_to_whom_and_runs_nothing(world
     assert shown["confirmed"] is False and shown["left_out"] == [] and shown["model"] == "m-test" and shown["supervised"] is True
     assert shown["slots"] == [{"slot": "beat7", "lines": ["SAMPLE PHOTO DO NOT USE", HOSTILE], "qr": [{"kind": "link", "host": "shop.example"}]}, {"slot": "beat8", "lines": ["Call 555 0100"], "qr": []}]
     cfg = ops_core.context(world["path"])["cfg"]
-    assert shown["message"] == phrases.text("VID_SCAN_EXPLAIN_PREVIEW", cfg, model="m-test", usd="0.60") + " " + phrases.text("VID_COST_NOT_STOPPED", cfg) and "m-test" in shown["message"]
+    assert shown["message"] == phrases.text("VID_SCAN_EXPLAIN_PREVIEW", cfg, model="m-test", price=phrases.text("VID_PRICE_NOT_STOPPED", cfg, usd="0.60", minutes=5)) and "m-test" in shown["message"]
     assert "no picture, no frame, no search words and nothing of your recording" in shown["message"]
     assert shown["confirm"] == "Send this text and explain it" and "no proven result" in shown["supervised_note"]
     assert w["run"].calls == [] and rows(world) == [] and not explained_file(world).exists()

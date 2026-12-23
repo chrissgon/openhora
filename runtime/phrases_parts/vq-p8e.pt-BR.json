@@ -3,7 +3,7 @@
   "table": {
     "VID_DIRECT_BUTTON": "Propor a edição",
     "VID_DIRECT_REVISE_BUTTON": "Pedir mudanças",
-    "VID_DIRECT_SENT": "Ao apertar, {model} e a empresa desse modelo recebem as palavras da sua gravação e quando cada uma foi dita, a entonação delas como palavras e números fechados, o roteiro do post, quatro números da identidade do seu vídeo e os ids e as descrições da sua biblioteca de sons e das suas fontes. Nunca uma imagem, um quadro ou qualquer áudio. Roda até {runs} vezes, no máximo {minutes} minutos e {usd} dólares no total. Nada é aplicado até aparecer nesta revisão, onde você pode mudar ou remover.",
+    "VID_DIRECT_SENT": "Ao apertar, {model} e a empresa desse modelo recebem as palavras da sua gravação e quando cada uma foi dita, a entonação delas como palavras e números fechados, o roteiro do post, quatro números da identidade do seu vídeo e os ids e as descrições da sua biblioteca de sons e das suas fontes. Nunca uma imagem, um quadro ou qualquer áudio. Roda até {runs} vezes. {price} Nada é aplicado até aparecer nesta revisão, onde você pode mudar ou remover.",
     "VID_DIRECT_DONE": "A proposta do diretor está na revisão: {count} mudanças que você pode editar ou remover aqui. Nada é aprovado por você.",
     "VID_DIRECT_NOT_APPLIED": "{count} mudanças propostas não foram aplicadas; cada uma diz por quê.",
     "VID_DIRECT_FAILED": "O diretor não terminou; nada foi aplicado.",

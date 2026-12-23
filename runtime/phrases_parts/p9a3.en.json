@@ -2,7 +2,7 @@
   "package": "p9a3",
   "table": {
     "VID_SCAN_EXPLAIN_BUTTON": "Explain the text found",
-    "VID_SCAN_EXPLAIN_PREVIEW": "The text found in the pictures listed here will be sent to {model}, the model that explains it, and to that model's company. Nothing else is sent: no picture, no frame, no search words and nothing of your recording. This can cost at most {usd} dollars.",
+    "VID_SCAN_EXPLAIN_PREVIEW": "The text found in the pictures listed here will be sent to {model}, the model that explains it, and to that model's company. Nothing else is sent: no picture, no frame, no search words and nothing of your recording. {price}",
     "VID_SCAN_EXPLAIN_CONFIRM": "Send this text and explain it",
     "VID_SCAN_EXPLAIN_LEFT_OUT": "{slot}: its text was not sent, because the picture did not come from a stock library or the web.",
     "VID_SCAN_EXPLAIN_NOTHING": "There is no text or QR code found that can be explained.",

@@ -129,6 +129,8 @@ export function createCaptionReview(env) {
   let typed = {};
   let formProblem = "";
   let focusKey = "";
+  let pressedKeys = [];        // the button last pressed, then the one that stands for it once it is gone
+  let scrolledTo = "";         // the line last brought into view
   let drawn = {};              // how many buttons of a label this draw has made: with the label, it is the place a press gives the keyboard back to
   let typedKept = "";          // a caption the service refused because the captions had changed: shown, so that it can be typed again
   let mediaPreview = null;     // the answer of video-media-find without confirm: the words and the sources a search would use
@@ -281,6 +283,14 @@ export function createCaptionReview(env) {
     if (busy) event.preventDefault();      // Escape closes unless a send is in flight
   });
 
+  /** A line about the last press stands in the row of the button that was pressed, so that it is seen where the person is; with no such button, at the top. */
+  function atPressed(line) {
+    const target = pressedKeys.map((key) => refs.get(key)).find(Boolean);
+    const row = target && target.parentElement;
+    if (row) row.append(line);
+    return Boolean(row);
+  }
+
   function button(label, onClick, options = {}) {
     const b = h("button", { class: `pui-btn pui-surface pui-outline wb-small-button wb-cr-button${options.extra ? ` ${options.extra}` : ""}`, type: "button", text: label });
     b.disabled = Boolean(options.disabled) || (busy && !options.always);
@@ -289,7 +299,7 @@ export function createCaptionReview(env) {
     const name = options.name || label;
     drawn[name] = (drawn[name] || 0) + 1;
     const key = options.key || `b:${name}#${drawn[name]}`;
-    b.addEventListener("click", (event) => { focusKey = options.after || key; onClick(event); });
+    b.addEventListener("click", (event) => { focusKey = options.after || key; pressedKeys = [key, options.after || key]; onClick(event); });
     b.addEventListener("keydown", (event) => { if (event.repeat && (event.key === "Enter" || event.key === " ")) event.preventDefault(); });      // the keyboard is moved after a press: a held key must not press what it lands on
     refs.set(key, b);
     return b;
@@ -400,6 +410,7 @@ export function createCaptionReview(env) {
       await env.api.captionsEdit(project(), task, data.view.revision, list);
       if (mine !== generation) return;
       edited = true;
+      for (const e of list) if (e.op === "slot_search") delete wordsTyped[e.slot];      // sent: the field shows what the review holds from here on
       dropPreviews();      // the saved words are no longer the ones any preview or set shows
       addFor = null;
       catalogueOpen = false;
@@ -479,6 +490,8 @@ export function createCaptionReview(env) {
       if (job.state === "failed") failure = (job.error && job.error.message) || "The step failed.";
       else {
         const [name, ...args] = step.done;
+        await readAfterStale(job.result, name);
+        if (mine !== generation) return;
         const stored = DONE[name](...args)(job.result || {}, mine);
         remember();
         await stored;
@@ -495,6 +508,12 @@ export function createCaptionReview(env) {
     if (mine !== generation) return;
     await read(true);
     await loadSet();
+  }
+
+  /** A confirm answered `stale` did nothing because what would be sent has changed: the review is read again, so that it shows what the new preview is about. What the
+   *  person typed and has not sent stays in its fields. The director's own end reads it. */
+  async function readAfterStale(result, name) {
+    if (result && typeof result.stale === "string" && name !== "direct") await read(true);
   }
 
   /** What was sent is not what is there now: the service did nothing and says so; the new preview it answered is already stored. */
@@ -714,6 +733,8 @@ export function createCaptionReview(env) {
         }
         result = job.result;
         const [name, ...args] = done;
+        await readAfterStale(result, name);
+        if (mine !== generation) return;
         const stored = DONE[name](...args)(result, mine);
         remember();
         await stored;
@@ -1044,7 +1065,7 @@ export function createCaptionReview(env) {
     const select = h("select", { class: "wb-select wb-cr-field", "aria-label": label }, h("option", { value: "" }, "none"), ...choices.map((i) => h("option", { value: i.id }, i.id)));
     select.value = choices.some((i) => i.id === current) ? current : "";
     select.disabled = busy;
-    select.addEventListener("change", () => onPick(select.value));
+    select.addEventListener("change", () => { pressedKeys = []; onPick(select.value); });
     return h("label", { class: "wb-cr-label" }, label, select);
   }
 
@@ -1128,12 +1149,12 @@ export function createCaptionReview(env) {
     input.addEventListener("input", () => { soundTyped[kind] = input.value; });
     parts.push(h("label", { class: "wb-cr-label" }, `Find ${label} online`, input));
     const actions = h("div", { class: "wb-cr-actions" }, button(`Find ${label}`, () => findSound(kind), { key: `find-${kind}` }));
-    if (soundFind && soundFind.kind === kind && isPreview(soundFind)) { const { sha256 } = soundFind; actions.append(button("Send the words and search", () => findSound(kind, sha256), { after: `find-${kind}` })); }
     parts.push(actions);
     if (soundFind && soundFind.kind === kind) {
       if (soundFind.confirmed === false) parts.push(h("p", { class: "wb-cr-line wb-cr-media-words", text: soundFind.message || "" }));
       for (const w of soundWarnings(soundFind.warnings)) parts.push(h("p", { class: "wb-cr-line wb-cr-warning", role: "note", text: w }));
       for (const line of soundRefusals(soundFind.refused)) parts.push(h("p", { class: "wb-cr-line wb-cr-problem", role: "note", text: line }));      // a source that did not answer, in words
+      if (isPreview(soundFind)) { const { sha256 } = soundFind; parts.push(h("div", { class: "wb-cr-actions" }, button("Send the words and search", () => findSound(kind, sha256), { after: `find-${kind}` }))); }
       const list = Array.isArray(soundFind.candidates) ? soundFind.candidates : [];
       if (soundFind.confirmed === true && !list.length) parts.push(h("p", { class: "wb-cr-line", text: "Nothing usable was found for those words." }));
       if (list.length) {
@@ -1216,15 +1237,15 @@ export function createCaptionReview(env) {
     parts.push(ul);
     const ready = slots.length > 0 && slots.every((s) => s.search);
     const actions = h("div", { class: "wb-cr-actions" }, button("Find media", () => findMedia(), { disabled: !ready, key: "find" }));
-    if (isPreview(mediaPreview)) { const { sha256 } = mediaPreview; actions.append(button("Send the words and search", () => findMedia(sha256), { after: "find" })); }
     if (web) actions.append(button("Search the web", () => searchWeb(), { disabled: !ready, key: "web" }));
-    if (web && isPreview(webPreview)) { const { sha256 } = webPreview; actions.append(button("Send the words and search the web", () => searchWeb(sha256), { after: "web" })); }
     parts.push(actions);
     if (mediaPreview) parts.push(h("p", { class: "wb-cr-line wb-cr-media-words", text: mediaPreview.message || "" }));
+    if (isPreview(mediaPreview)) { const { sha256 } = mediaPreview; parts.push(h("div", { class: "wb-cr-actions" }, button("Send the words and search", () => findMedia(sha256), { after: "find" }))); }
     if (webPreview) {
       parts.push(h("p", { class: "wb-cr-line wb-cr-media-words wb-cr-web-words", text: webPreview.message || "" }));
       for (const k of webPreview.skipped || []) parts.push(h("p", { class: "wb-steps-note wb-cr-note", text: `Slot ${k.slot}: ${k.message}` }));
     }
+    if (web && isPreview(webPreview)) { const { sha256 } = webPreview; parts.push(h("div", { class: "wb-cr-actions" }, button("Send the words and search the web", () => searchWeb(sha256), { after: "web" }))); }
     if (mediaFound && Array.isArray(mediaFound.skipped)) for (const k of mediaFound.skipped) parts.push(h("p", { class: "wb-steps-note wb-cr-note", text: `Slot ${k.slot}: ${k.message}` }));
     const preview = sheetImage("sheet-preview.png", "The candidates, drawn on a sheet");
     if (preview) parts.push(preview);
@@ -1233,7 +1254,11 @@ export function createCaptionReview(env) {
     const missing = wanted.filter((s) => !picks.includes(s));
     const picked = picks.length > 0 && !missing.length;
     if (mediaFound && picks.length) parts.push(h("div", { class: "wb-cr-actions" }, button("Fetch the picks", previewFetch, { disabled: !picked, key: "fetch", after: "download" })));
-    if (mediaFound && picked && isPreview(fetchPreview)) parts.push(h("p", { class: "wb-cr-line wb-cr-fetch-words", role: "status", text: fetchPreview.message }), h("div", { class: "wb-cr-actions" }, button("Download them", fetchPicks, { key: "download", after: "fetch" })));
+    if (mediaFound && picked && isPreview(fetchPreview)) {
+      const named = (Array.isArray(fetchPreview.picks) ? fetchPreview.picks : []).map((p) => h("li", { class: "wb-cr-line wb-cr-fetch-pick", text: p.title ? `${p.slot}: ${p.title}, from ${p.source} (${p.pick})` : `${p.slot}: ${p.pick}, from ${p.source}` }));
+      parts.push(h("p", { class: "wb-cr-line wb-cr-fetch-words", role: "status", text: fetchPreview.message }), named.length ? h("ul", { class: "wb-cr-list", "aria-label": "Files to download" }, ...named) : null,
+        h("div", { class: "wb-cr-actions" }, button("Download them", fetchPicks, { key: "download", after: "fetch" })));
+    }
     if (mediaFound && picks.length && missing.length) parts.push(h("p", { class: "wb-steps-note wb-cr-note wb-cr-missing", text: `Slot ${missing.map((s) => s.slot).join(", ")} still needs a pick.` }));
     const final = sheetImage("sheet.png", "The pictures that were picked");
     if (final) parts.push(final);
@@ -1702,6 +1727,8 @@ export function createCaptionReview(env) {
     refs.clear();
     drawn = {};
     const parts = [];
+    let topNotice = null;
+    let topFailure = null;
     if (loading && !data) {
       parts.push(h("p", { class: "wb-steps-note", role: "status", text: "Loading the captions..." }));
     } else if (!data) {
@@ -1709,9 +1736,9 @@ export function createCaptionReview(env) {
     } else {
       const view = data.view;
       parts.push(h("p", { class: "wb-cr-counts", text: countsText(view.counts) }));
-      if (notice) parts.push(h("p", { class: "wb-steps-note wb-cr-notice", role: "status", text: notice }));
+      if (notice) parts.push((topNotice = h("p", { class: "wb-steps-note wb-cr-notice", role: "status", text: notice })));
       if (typedKept) parts.push(typedLine());
-      if (failure) parts.push(h("p", { class: "notice pui-soft pui-error wb-notice-card", role: "alert", text: failure }));
+      if (failure) parts.push((topFailure = h("p", { class: "notice pui-soft pui-error wb-notice-card", role: "alert", text: failure })));
       const still = stillSection();
       const at = busy ? STEP_PARTS[stepOp] : undefined;
       for (const [name, piece] of [["draft", draftSection()], ["still", still], ["words", wordsSection(view)], ["retakes", retakesSection(view)], ["beats", beatsSection(view)],
@@ -1731,7 +1758,21 @@ export function createCaptionReview(env) {
       if (!loading && readError && seenRevision !== null) parts.push(h("div", { class: "wb-cr-actions" }, button("Try again", () => { loading = true; draw(); read(false); }, { always: true })));
     }
     parts.push(data ? footer() : h("div", { class: "wb-cr-footer" }, button("Close", close, { always: true, key: "close" })));
-    body.replaceChildren(...parts);
+    let shown = parts.filter(Boolean);
+    const moved = [];
+    const atRow = (top, attrs) => {
+      const line = h("p", attrs);
+      if (!top || !atPressed(line)) return;
+      shown = shown.filter((part) => part !== top);
+      moved.push(line);
+    };
+    if (failure) atRow(topFailure, { class: "notice pui-soft pui-error wb-notice-card wb-cr-at", role: "alert", text: failure });
+    if (busy && notice && notice !== STILL_RUNNING) atRow(topNotice, { class: "wb-steps-note wb-cr-notice wb-cr-at", role: "status", text: notice });
+    body.replaceChildren(...shown);
+    // brought into view once, when it is new: a redraw while the person reads elsewhere must not take them back
+    const said = moved.map((line) => line.textContent).join("\n");
+    if (said && said !== scrolledTo) for (const line of moved) if (typeof line.scrollIntoView === "function") line.scrollIntoView({ block: "nearest" });
+    scrolledTo = said;
     const target = refs.get(focusKey);
     if (target && !target.disabled && typeof target.focus === "function") target.focus();
     if (!busy && !loading) focusKey = "";      // while a step runs, its control is off: the keyboard goes back to it when it is on again
@@ -1788,6 +1829,7 @@ export function createCaptionReview(env) {
       fetchPreview = null;
       mediaProblem = "";
       wordsTyped = {};
+      pressedKeys = [];
       revokeLooks();
       lookLine = "";
       lookSkipped = [];

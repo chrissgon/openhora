@@ -13,6 +13,7 @@ import hashlib
 import io
 import json
 import os
+import re
 import threading
 from pathlib import Path
 
@@ -685,13 +686,19 @@ def test_the_terminal_shows_the_preview_and_needs_the_second_command(world, monk
 # --- 9. the price is said -------------------------------------------------------------------------------------------------------------------------------
 
 
-NOT_STOPPED = {"en": " The model chosen here cannot be stopped at that amount: only the time limit stops it.",
-               "pt-BR": " O modelo escolhido aqui não pode ser parado nesse valor: só o limite de tempo o interrompe."}  # validate: allow english-only -- the pt-BR sentence the preview must say
-SAYS = {"WebSearch": {"en": ("at most 18, up to 17 MB each", "at most 0.60 dollars", "counting this one: 5."),
-                      "pt-BR": ("no máximo 18, até 17 MB cada", "no máximo 0.60 dólares", "contando esta: 5.")},  # validate: allow english-only -- the pt-BR sentence the preview must say
-        "ScanExplain": {"en": ("at most 0.60 dollars",), "pt-BR": ("no máximo 0.60 dólares",)},  # validate: allow english-only -- the pt-BR sentence the preview must say
-        "ExplainRender": {"en": ("at most 0.60 dollars",), "pt-BR": ("no máximo 0.60 dólares",)},  # validate: allow english-only -- the pt-BR sentence the preview must say
-        "Direct": {"en": ("4.00 dollars",), "pt-BR": ("4.00 dólares",)}}
+def not_stopped(language: str, usd: str, minutes: int) -> str:
+    """The price sentence of a model that is not stopped at the amount: it never says "at most ... dollars"."""
+    return {"en": f"The limit for this is {usd} dollars, but the model chosen here is not stopped when it reaches it, so it can cost more. It stops after {minutes} minutes at the latest.",
+            "pt-BR": f"O limite para isto é {usd} dólares, mas o modelo escolhido aqui não para quando chega nele, então pode custar mais. Ele para em no máximo {minutes} minutos."}[language]  # validate: allow english-only -- the pt-BR sentence the preview must say
+
+
+AT_MOST = {"en": r"at most [0-9.]+ dollars", "pt-BR": r"no máximo [0-9.]+ dólares"}  # validate: allow english-only -- what must never stand beside a model that is not stopped
+SAYS = {"WebSearch": {"en": ("at most 18, up to 17 MB each", "This can cost at most 0.60 dollars.", "counting this one: 5."),
+                      "pt-BR": ("no máximo 18, até 17 MB cada", "Isto pode custar no máximo 0.60 dólares.", "contando esta: 5.")},  # validate: allow english-only -- the pt-BR sentence the preview must say
+        "ScanExplain": {"en": ("This can cost at most 0.60 dollars.",), "pt-BR": ("Isto pode custar no máximo 0.60 dólares.",)},  # validate: allow english-only -- the pt-BR sentence the preview must say
+        "ExplainRender": {"en": ("This can cost at most 0.60 dollars.",), "pt-BR": ("Isto pode custar no máximo 0.60 dólares.",)},  # validate: allow english-only -- the pt-BR sentence the preview must say
+        "Direct": {"en": ("In all this takes at most 60 minutes and costs at most 4.00 dollars.",), "pt-BR": ("No total leva no máximo 60 minutos e custa no máximo 4.00 dólares.",)}}  # validate: allow english-only -- the pt-BR sentence the preview must say
+LIMITS = {"WebSearch": ("0.60", 5), "ScanExplain": ("0.60", 5), "ExplainRender": ("0.60", 5), "Direct": ("4.00", 60)}
 
 
 def speak(case, language):
@@ -702,7 +709,7 @@ def speak(case, language):
 
 @pytest.mark.parametrize("language", ["en", "pt-BR"])
 @pytest.mark.parametrize("name", list(SAYS))
-def test_the_preview_says_the_most_it_can_cost_and_when_a_model_cannot_be_stopped_there(world, monkeypatch, name, language):
+def test_the_preview_says_the_most_it_can_cost_and_never_so_of_a_model_that_is_not_stopped_there(world, monkeypatch, name, language):
     case = BY_NAME[name](world, monkeypatch)
     speak(case, language)
     manifests(world)
@@ -710,12 +717,14 @@ def test_the_preview_says_the_most_it_can_cost_and_when_a_model_cannot_be_stoppe
     said = case.call()["message"]
     for part in SAYS[name][language]:
         assert part in said, part + " | " + said
-    assert NOT_STOPPED[language] not in said and "computer" not in said and "computador" not in said and "MiB" not in said
+    assert "computer" not in said and "computador" not in said and "MiB" not in said
     case.routing["adapter"] = "api"
-    assert NOT_STOPPED[language] not in case.call()["message"]
+    assert re.search(AT_MOST[language], case.call()["message"])
+    usd, minutes = LIMITS[name]
     for adapter in ("agents-dir", "another-runner"):
         case.routing["adapter"] = adapter
-        assert case.call()["message"] == said + NOT_STOPPED[language]
+        other = case.call()["message"]
+        assert not_stopped(language, usd, minutes) in other and not re.search(AT_MOST[language], other), other
 
 
 def manifests(world):
@@ -737,12 +746,20 @@ def test_the_web_search_says_how_many_searches_are_left_today(world, monkeypatch
 def test_the_adapters_that_stop_at_the_amount_are_the_ones_whose_runner_takes_it():
     said = {path.parent.name for path in REPO.glob("adapters/*/adapter.json") if json.loads(path.read_text(encoding="utf-8")).get("stops_at_cost") is True}
     assert said == {"claude-code", "api"}
-    assert all(ops_media_stock.cost_note({}, {"adapter": name}) == "" for name in said) and ops_media_stock.cost_note({}, {"adapter": "nobody"})
+    price = lambda name: ops_media_stock.price_sentence({}, {"adapter": name}, "VID_PRICE_AT_MOST", 0.6, 300)
+    assert all("at most 0.60 dollars" in price(name) for name in said) and "can cost more" in price("nobody")
 
 
 @pytest.mark.parametrize("language", ["en", "pt-BR"])
 def test_the_sentences_of_this_package_name_no_computer(language):
-    keys = ("VID_WEB_PREVIEW", "VID_SCAN_EXPLAIN_PREVIEW", "VID_PREVIEW_STALE", "VID_STOCK_FETCH_PREVIEW", "VID_STOCK_FETCH_WEB", "VID_COST_NOT_STOPPED")
+    keys = ("VID_WEB_PREVIEW", "VID_SCAN_EXPLAIN_PREVIEW", "VID_PREVIEW_STALE", "VID_STOCK_FETCH_PREVIEW", "VID_STOCK_FETCH_WEB", "VID_PRICE_AT_MOST", "VID_PRICE_DIRECT_AT_MOST", "VID_PRICE_NOT_STOPPED")
     for key in keys:
-        with_tag = phrases.text(key, {"language": language}, **{f: "x" for f in ("words", "count", "mb", "usd", "left", "model", "sources", "host")})
+        with_tag = phrases.text(key, {"language": language}, **{f: "x" for f in ("words", "count", "mb", "usd", "left", "model", "sources", "host", "price", "minutes")})
         assert "computer" not in with_tag and "computador" not in with_tag and "MiB" not in with_tag, (key, with_tag)
+
+
+def test_the_download_preview_names_each_pick_by_its_title(world, monkeypatch):
+    case = FetchPicks(world, monkeypatch)
+    shown = case.call()
+    titles = {c["pick"]: c["title"] for slot in ops.video_media_set(world["path"], case.task)["found"]["slots"] for c in slot["candidates"]}
+    assert shown["picks"] and all(row["title"] and row["title"] == titles[row["pick"]] for row in shown["picks"])

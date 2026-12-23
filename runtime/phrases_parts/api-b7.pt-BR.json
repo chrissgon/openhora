@@ -4,6 +4,8 @@
     "VID_PREVIEW_STALE": "O que seria enviado ou baixado mudou desde que você leu, ou você ainda não viu. Nada foi enviado, baixado nem gasto. Leia de novo e confirme.",
     "VID_STOCK_FETCH_PREVIEW": "Arquivos a baixar para este vídeo: {count}, no máximo {mb} MB no total. Eles vêm de: {sources}. Eles substituem os arquivos já baixados para este vídeo, e as imagens vão precisar da sua aprovação de novo.",
     "VID_STOCK_FETCH_WEB": "a internet, na página de {host} (o arquivo em si pode estar em outro site)",
-    "VID_COST_NOT_STOPPED": "O modelo escolhido aqui não pode ser parado nesse valor: só o limite de tempo o interrompe."
+    "VID_PRICE_AT_MOST": "Isto pode custar no máximo {usd} dólares.",
+    "VID_PRICE_DIRECT_AT_MOST": "No total leva no máximo {minutes} minutos e custa no máximo {usd} dólares.",
+    "VID_PRICE_NOT_STOPPED": "O limite para isto é {usd} dólares, mas o modelo escolhido aqui não para quando chega nele, então pode custar mais. Ele para em no máximo {minutes} minutos."
   }
 }

@@ -91,7 +91,7 @@ FEEDBACK_MAX = 40      # the refusals a retry's feedback line lists
 LANGUAGES = {"en": "English", "pt-BR": "Brazilian Portuguese"}      # the language the director replies in; a tag with no entry gets English
 CODES = ("revise_twice", "revise_bad", "credential_in_revise", "not_at_review", "nothing_to_revise", "direct_skill_missing", "direct_skill_unfit", "direct_failed", "direct_cancelled",
          "direct_invalid", "direct_conflict", "direct_revise_conflict", "credential_in_proposal", "recording_prosody_missing", "direct_record_lost")      # the closed codes of this operation's own refusals
-PHRASE_FIELDS = frozenset({"model", "count", "runs", "minutes", "usd"})      # S4: the only fields a sentence of this operation is built from; a word of the recording, the script or the person is never one
+PHRASE_FIELDS = frozenset({"model", "count", "runs", "minutes", "usd", "price"})      # S4: the only fields a sentence of this operation is built from; a word of the recording, the script or the person is never one
 PHRASE_KEYS = ("VID_DIRECT_BUTTON", "VID_DIRECT_REVISE_BUTTON", "VID_DIRECT_SENT", "VID_DIRECT_DONE", "VID_DIRECT_NOT_APPLIED", "VID_DIRECT_FAILED", "VID_DIRECT_CANCELLED", "VID_DIRECT_SUPERVISED",
                "VID_DIRECT_MARK_SPOKEN", "VID_DIRECT_MARK_OWN", "VID_DIRECT_MARK_NEW", "VID_DIRECT_CODE_REVISE_TWICE", "VID_DIRECT_CODE_REVISE_BAD", "VID_DIRECT_CODE_CREDENTIAL_IN_REVISE",
                "VID_DIRECT_CODE_NOT_AT_REVIEW", "VID_DIRECT_CODE_NOTHING_TO_REVISE", "VID_DIRECT_CODE_SKILL_MISSING", "VID_DIRECT_CODE_SKILL_UNFIT", "VID_DIRECT_CODE_INVALID",
@@ -542,7 +542,8 @@ def _sends(task_id, pack: dict) -> dict:
 
 def _sent_sentence(cfg: dict, routing: dict) -> str:
     """What pressing the button sends, to whom and at most how much."""
-    return phrases.text("VID_DIRECT_SENT", cfg, model=routing["model"], runs=DIRECT_RUNS, minutes=DIRECT_RUNS * DIRECT_TIMEOUT // 60, usd="%.2f" % (DIRECT_RUNS * DIRECT_MAX_COST_USD)) + ops_media_stock.cost_note(cfg, routing)
+    return phrases.text("VID_DIRECT_SENT", cfg, model=routing["model"], runs=DIRECT_RUNS,
+                        price=ops_media_stock.price_sentence(cfg, routing, "VID_PRICE_DIRECT_AT_MOST", DIRECT_RUNS * DIRECT_MAX_COST_USD, DIRECT_RUNS * DIRECT_TIMEOUT))
 
 
 def view_part(ctx: dict, media_store, rid: str, mode, review: dict, task: dict) -> dict:

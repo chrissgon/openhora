@@ -1,4 +1,5 @@
-"""The page's half of the press id (API-B7): a confirming press carries an id of its own, so that a start whose answer is lost is asked for and never read as a refusal. The real dialog and client under the fake document with a stand-in. No browser, no service, no model. Every name is invented.
+"""The page's half of the press id (API-B7): a confirming press carries an id of its own, so that a start whose answer is lost is asked for and never read as a refusal. And
+where a preview, a refusal and the list of picks stand. The real dialog and client under the fake document with a stand-in. No browser, no service, no model. Every name is invented.
 
 Run: uv run --with pytest==9.1.1 pytest runtime/tests/test_interface_press.py
 """
@@ -89,6 +90,75 @@ out.refused = { said: says(x.el, "something broke"), asked: asked.length - n, se
 console.log(JSON.stringify(out));
 """
 
+PLACE = BUSY = KIT + r"""
+const H = (n) => String(n).repeat(64);
+const BUSY = "A search or a download is already running here. Wait for it to end, then try again.";
+const STALE = "What would be sent changed. Read it again.";
+const order = (el) => [...el.walk()];
+const before = (el, text, label) => { const all = order(el); return all.findIndex((n) => textOf(n) === text) < all.indexOf(btn(el, label)); };
+/** True when the line stands in the row of the button. */
+const at = (el, text, label) => { const row = btn(el, label).parent; return [...row.walk()].some((n) => textOf(n) === text); };
+const job = (result) => { const id = ++jobs; end[id] = result; return { job: id }; };
+const two = { ...view, slots: [{ ...view.slots[0], pick: "shelf:item-1" }] };
+let answers = [];
+const r = open({ view: two, api: {
+  videoMediaWebsearch: async () => { const a = answers.shift(); if (a.throws) throw Object.assign(new Error(a.throws), { status: 409 }); return job(a); },
+  videoMediaFind: async () => job(answers.shift()),
+  videoMediaFetchPicks: async () => job(answers.shift()),
+} });
+await r.review.open(1, "review"); await settle();
+answers = [{ result: preview }];
+click(btn(r.el, "Search the web")); await settle();
+out.web = before(r.el, preview.message, SEND);
+answers = [{ throws: BUSY }];
+click(btn(r.el, SEND)); await settle();
+out.busy = { at: at(r.el, BUSY, "Search the web"), once: textOf(r.el).split(BUSY).length - 1 };
+answers = [{ result: preview }, { state: "failed", error: { message: "web_failed: the search gave nothing" } }];
+click(btn(r.el, "Search the web")); await settle(); click(btn(r.el, SEND)); await settle();
+out.failed = { at: at(r.el, "web_failed: the search gave nothing", "Search the web"), busyGone: !says(r.el, BUSY) };
+answers = [{ result: preview }, { result: { ...preview, stale: STALE, sha256: H(2) } }];
+click(btn(r.el, "Search the web")); await settle(); click(btn(r.el, SEND)); await settle();
+out.stale = { at: at(r.el, STALE, SEND), order: before(r.el, preview.message, SEND) };
+answers = [{ result: preview }];
+click(btn(r.el, "Find media")); await settle();
+out.find = before(r.el, preview.message, "Send the words and search");
+// the picks are named, one line each, between the sentence and the button
+answers = [{ result: found }];
+click(btn(r.el, "Send the words and search")); await settle();
+answers = [{ throws: BUSY }];
+r.api.videoMediaFetchPicks = async () => { const a = answers.shift(); if (a.throws) throw Object.assign(new Error(a.throws), { status: 409 }); return job(a); };
+click(btn(r.el, "Fetch the picks")); await settle();
+out.fetchBusy = at(r.el, BUSY, "Fetch the picks");
+const picks = [{ slot: "beat7", pick: "shelf:item-1", source: "shelf", kind: "image", title: "A shop front" }, { slot: "beat8", pick: "loft:item-2", source: "loft", kind: "image", title: "" }];
+answers = [{ result: { ...listed, picks } }];
+click(btn(r.el, "Fetch the picks")); await settle();
+out.picks = byClass(r.el, "wb-cr-fetch-pick").map(textOf);
+out.between = before(r.el, listed.message, "Download them") && order(r.el).indexOf(byClass(r.el, "wb-cr-fetch-pick")[1]) < order(r.el).indexOf(btn(r.el, "Download them"));
+console.log(JSON.stringify(out));
+"""
+
+REREAD = KIT + r"""
+const two = { ...view, slots: [view.slots[0], { ...view.slots[0], slot: "beat8", search: "old chairs" }] };
+let now = two;
+const r = open({ view: two, api: { videoMediaWebsearch: async (p, t, hash) => {
+  const id = ++jobs;
+  if (hash) { now = { ...two, revision: two.revision + 1, slots: [{ ...two.slots[0], search: "other words" }, two.slots[1]] }; end[id] = { result: { ...preview, message: "Now: other words.", stale: "Changed.", sha256: "e".repeat(64) } }; }
+  else end[id] = { result: preview };
+  return { job: id };
+} } });
+const read = r.api.captionsRead;
+r.api.captionsRead = async (...a) => ({ ...(await read(...a)), view: now });
+await r.review.open(1, "review"); await settle();
+const field = (slot) => order().find((n) => n.attrs && n.attrs["aria-label"] === `Search words for ${slot}`);
+const order = () => [...r.el.walk()];
+type(field("beat8"), "typed and not sent");
+click(btn(r.el, "Search the web")); await settle(); click(btn(r.el, SEND)); await settle();
+out.fields = [field("beat7").value, field("beat8").value];
+out.preview = { words: byClass(r.el, "wb-cr-web-words").map(textOf), confirm: off(r.el, SEND) };
+console.log(JSON.stringify(out));
+"""
+
+
 @needs_node
 def test_a_start_with_no_answer_is_not_known_and_stays_off_across_closing_the_review(tmp_path):
     got = run_node(tmp_path, LOST_RUNNING)
@@ -113,3 +183,21 @@ def test_a_lost_start_the_service_does_not_know_reads_the_review_and_the_next_pr
     assert got["again"] == {"confirm": False, "sent": 1}
     assert got["second"] == {"sent": 2, "different": True}
     assert got["refused"] == {"said": True, "asked": 0, "search": False}
+
+
+@needs_node
+def test_the_price_stands_above_its_button_a_failure_at_the_pressed_one_and_the_picks_are_named(tmp_path):
+    got = run_node(tmp_path, PLACE)
+    assert got["web"] is True and got["find"] is True
+    assert got["busy"] == {"at": True, "once": 1}
+    assert got["failed"] == {"at": True, "busyGone": True}
+    assert got["stale"] == {"at": True, "order": True}
+    assert got["picks"] == ["beat7: A shop front, from shelf (shelf:item-1)", "beat8: loft:item-2, from loft"]
+    assert got["between"] is True and got["fetchBusy"] is True
+
+
+@needs_node
+def test_after_a_stale_answer_the_review_is_read_again_and_typed_words_stay(tmp_path):
+    got = run_node(tmp_path, REREAD)
+    assert got["fields"] == ["other words", "typed and not sent"]
+    assert got["preview"] == {"words": ["Now: other words."], "confirm": False}

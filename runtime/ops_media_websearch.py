@@ -329,7 +329,7 @@ def video_media_websearch(project: str, task_id, confirm=False, hash=None, chann
     sends = {"task": task_id, "prompt": prompt, "source": name, "hosts": ops_media_stock._host_lists(cfg), "previews": [PREVIEW_MAX, PREVIEW_BYTES, FILE_PREVIEW_BYTES],
              "model": routing["model"], "adapter": routing["adapter"], "usd": limits["max_cost_usd"], "seconds": limits["timeout_seconds"]}      # not the searches left today: another search would make this one stale
     message = phrases.text("VID_WEB_PREVIEW", cfg, words="; ".join(s["search"] for s in sent), count=PREVIEW_MAX, mb=math.ceil(FILE_PREVIEW_BYTES / 1e6),
-                           usd="%.2f" % limits["max_cost_usd"], left=limits["max_per_day"] - made) + ops_media_stock.cost_note(cfg, routing)
+                           price=ops_media_stock.price_sentence(cfg, routing, "VID_PRICE_AT_MOST", limits["max_cost_usd"], limits["timeout_seconds"]), left=limits["max_per_day"] - made)
     held = ops_media_stock.previewed(cfg, "video-media-websearch", sends, {"slots": sent, "skipped": skipped, "message": message}, confirm, hash)      # 7
     if held is not None:
         return held

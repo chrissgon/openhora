@@ -2,7 +2,7 @@
   "package": "p9a3",
   "table": {
     "VID_SCAN_EXPLAIN_BUTTON": "Explicar o texto encontrado",
-    "VID_SCAN_EXPLAIN_PREVIEW": "O texto encontrado nas imagens listadas aqui será enviado para {model}, o modelo que o explica, e para a empresa desse modelo. Nada mais é enviado: nenhuma imagem, nenhum quadro, nenhuma palavra de busca e nada da sua gravação. Isto pode custar no máximo {usd} dólares.",
+    "VID_SCAN_EXPLAIN_PREVIEW": "O texto encontrado nas imagens listadas aqui será enviado para {model}, o modelo que o explica, e para a empresa desse modelo. Nada mais é enviado: nenhuma imagem, nenhum quadro, nenhuma palavra de busca e nada da sua gravação. {price}",
     "VID_SCAN_EXPLAIN_CONFIRM": "Enviar este texto e explicar",
     "VID_SCAN_EXPLAIN_LEFT_OUT": "{slot}: o texto não foi enviado, porque a imagem não veio de uma biblioteca de imagens nem da internet.",
     "VID_SCAN_EXPLAIN_NOTHING": "Não há texto ou código QR encontrado que possa ser explicado.",
