@@ -77,7 +77,7 @@ export function sizeOf(kind, variant = null) {
  *     approach (`… door + 20`) and the sign's grown rect (`door + 51 …`), so every lantern fits by construction.
  *   - `yard`: `k` items of one kind in the yard slots (every `YARD_STEP` px from `f.x + 32` to `f.x + f.w - 32`, leaving out `[door - 64, door + 96)`), taken
  *     from the door outwards, west then east, each with its foot `dy` under the south edge. A slot the placer refuses is skipped, the next one is taken.
- *   - `lawn`: what stands on each lawn spot of a park, a garden or a wing (CL2b places them; CL1 only holds the table). `dx`, `dy` are from the spot's anchor,
+ *   - `lawn`: what stands on each lawn spot of a park, a garden or a wing (the composer places them on the templates' spots). `dx`, `dy` are from the spot's anchor,
  *     `pick` names a kind drawn from the item's seed ("tombstone": `rounded` or `cross`).
  *   - `patio`: the hooks of a patio, at `dx` from the patio's west edge and `dy` from the building's south edge, with alternatives of ± 40 and ± 80 in x; they
  *     stand only when the building has a patio.

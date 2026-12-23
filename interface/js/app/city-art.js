@@ -10,7 +10,7 @@ import { hash32 } from "../office/art/core/rng.js";
 import { fnv1a32 } from "../office/hash.js";
 import { lawnColourOf } from "../office/art/city/ground.js";
 import { floorMean } from "../office/art/city/surface.js";
-import { COMPOSE_VERSION, blockDecor } from "../office/city/compose.js";
+import { COMPOSE_VERSION, lampsOf } from "../office/city/compose.js";
 import { blocksIn, sliceOf as planSlice } from "../office/city/plan.js";
 import { yardRows } from "../office/city/sizes.js";
 
@@ -46,10 +46,10 @@ function decorOf(dress) {
   return (cityDressOf(artOf(dress)) || {}).facade || null;
 }
 
-/** Keeps a picture, letting the oldest one go past `limit`. @param {Map<string, Pixels>} map @param {string} key @param {Pixels} pixels @param {number} limit */
-function keep(map, key, pixels, limit) {
+/** Keeps a value, letting the oldest one go past `limit`. @template V @param {Map<string, V>} map @param {string} key @param {V} value @param {number} limit */
+function keep(map, key, value, limit) {
   if (map.size >= limit) map.delete(/** @type {string} */ (map.keys().next().value));
-  map.set(key, pixels);
+  map.set(key, value);
 }
 
 /** Empties both caches (for tests). */
@@ -200,6 +200,12 @@ export const fallbacks = Object.freeze({
 });
 
 /**
+ * The blocks whose lamps a painter keeps (positions only, a few hundred bytes a block). The largest listed case, the phone at 1/4 and dpr 1, has 44 and 52 blocks
+ * under two neighbouring light tiles: 192 for two views. 512 leaves room for an overview that shows a whole large city.
+ */
+export const LAMPS_KEPT = 512;
+
+/**
  * The painter of the world: the job builders and the caches. Every picture job goes to the paint service and resolves with its `{ w, h, data }` (null when it was
  * cancelled).
  * @param {PaintLike} service
@@ -221,6 +227,17 @@ export function worldPainter(service) {
     facades: createPictureCache(),
     /** Interior pictures: mounted plus hidden (at most 12 on the desk, 7 on the phone). */
     interiors: createPictureCache(),
+  };
+  /** The lamps of the blocks asked, by `"<slice key>|<bx>,<by>|<dress>"`, the least recently used first. @type {Map<string, { x: number, y: number }[]>} */
+  const lampsKept = new Map();
+  /** @param {CityPlan | PlanSlice} plan @param {{ x: number, y: number }} b @param {string | null} dress */
+  const blockLamps = (plan, b, dress) => {
+    const key = `${plan.key}|${b.x},${b.y}|${dress || ""}`;
+    let list = lampsKept.get(key);
+    if (list) lampsKept.delete(key);
+    else list = lampsOf(plan, b, dress);
+    keep(lampsKept, key, list, LAMPS_KEPT);
+    return list;
   };
   return {
     /** The paint service, for the caller's `cancel`. */
@@ -293,8 +310,8 @@ export function worldPainter(service) {
       return service.paint({ kind: "low", slice, dress: spec.dress ?? null, m: spec.m, rect }, priority);
     },
     /**
-     * The street lamps (feet, world px) of the blocks that meet `rect`, for the light tiles (6.5): the composer's memo of each block's decor, on the main thread, so it is
-     * asked at rest only.
+     * The street lamps (feet, world px) of the blocks that meet `rect`, for the light tiles (6.5): a lamps-only pass on the main thread, never the blocks' composition,
+     * with its own memo of positions.
      * @param {CityPlan | PlanSlice} plan @param {string | null} dress @param {{ x: number, y: number, w: number, h: number }} rect
      * @returns {{ x: number, y: number }[]}
      */
@@ -303,7 +320,7 @@ export function worldPainter(service) {
       const out = [];
       // a lamp's halo reaches 60 px sideways and 42 above, and its head glows: the blocks are asked for the rect grown by 64, so no lamp whose halo meets it is missed
       const grown = { x: rect.x - 64, y: rect.y - 64, w: rect.w + 128, h: rect.h + 128 };
-      for (const blk of blocksIn(plan, grown)) for (const it of blockDecor(plan, blk.b, dress).items) if (it.kind === "lamp") out.push({ x: it.x, y: it.y });
+      for (const blk of blocksIn(plan, grown)) for (const l of blockLamps(plan, blk.b, dress)) out.push(l);
       return out;
     },
     /** A building's interior, footprint-sized. @param {string | null} dress @param {import("../office/building/plan.js").Plan} plan @param {number} [priority] */
@@ -317,6 +334,7 @@ export function worldPainter(service) {
     /** Frees every cache (the page's end, or a test). */
     clear() {
       for (const c of Object.values(caches)) c.clear();
+      lampsKept.clear();
     },
   };
 }

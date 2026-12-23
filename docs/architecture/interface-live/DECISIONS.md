@@ -130,3 +130,27 @@ One line per decision. "Maintainer" means the maintainer answered it; "recommend
 - W2-66: CL-P1 harness: "sharp" includes the ring around the view; bursts are dispatched in the page at 16 ms; report both the honest numbers and the old rule's. 2026-12-22.
 - W2-67: CL2a review: the 40 MB and 60-jobs targets stay and are re-measured by CL4 at its lowest level; CL4 lands right after CL2a, before anything leaves `feat/interface-live`; CL2a's interim misses (72 MB, 146 jobs at fit 1/16) are accepted on the integration branch only. 2026-12-22.
 - W2-68: CL2a deviations: accepted the back hedge at +28 with edge rows aligned, interim lawns, no Worker buffers with a 2 MB memo, and the removed `garden-lots` row; the weakened tests accepted in part; the deep-link test rewrite rejected (follow fixed); "the two gardens differ" moves to CL2b. 2026-12-22.
+- W2-69: CL2b: the south tree row stands at local y 544, not 540: at 540 the patio removes every tree over it by 1 px. 2026-12-23.
+- W2-70: CL2b: the park templates are denser than the spec's (at least 150 trees, no bare disc over 130 px): the spec's own lists leave the emptiness of the interim lawn. 2026-12-23.
+- W2-71: CL2b: lakes are 5 outlines by 5 coves with a walk that follows the shore: the spec's 25 signatures differ in 4 % of their area and look like one lake. 2026-12-23.
+- W2-72: CL2b: the garden choice adds 2, so the first four projects each have a lake garden (up to 5 columns; wider ones when it falls on the west side). 2026-12-23.
+- W2-73: CL2b: mouths stand on the 96 px sidewalk grid and variety comes from a mirror bit: free x positions remove street trees. 2026-12-23.
+- W2-74: CL2b: a garden beside the patio uses `PATIO_LAWN` under 640 px and a template on the rest from 640: the spec's rule leaves two widths without trees. 2026-12-23.
+- W2-75: CL2b: the wings are lawn parterres in the plaza's paving, and the plaza gains tree beds: bare stone reads as a car park. 2026-12-23.
+- W2-76: CL2b: decks hold cafe tables (`table`), because `parasol` is the patio's umbrella. 2026-12-23.
+- W2-77: CL2b: `surface.js` gains `dots` beside `blob`, and `templates.js` is a file of its own: the data beside the composer's code would hide both. 2026-12-23.
+- W2-78: CL2b: `MEMO_BYTES` stays 2 MB: a pass over a whole city recomposes a few blocks at 1 to 3 ms each. 2026-12-23.
+- W2-79: CL2b: the no-overlap test is split by plan group and by thirds of the dresses, because it took 62 s against a limit of 60 s before CL2b and 133 s with it. 2026-12-23.
+- W2-80: CL2b: the lake park's paths stop short of the lake's middle, under the water: their keep-outs left every island bare, and no rule is weakened to fill it. 2026-12-23.
+- W2-81: CL2b: the composed-ground tests are a file of their own (`test_interface_office_city_ground.py`), and `lakeKeepouts`, `CLUSTER` and `copseLattice` are exported: the tests use the composer's own numbers. 2026-12-23.
+- W2-82: CL2b: the paint service's slice-and-keys test is split into independent parts with the same tiles and assertions, rather than given a longer timeout: it passed the 60 s limit of one Node run. 2026-12-23.
+- W2-83: CL2b review: the night lamps are placed without composing their blocks (`lampsOf`, one code path with `blockDecor`) and kept in a memo of 512 blocks: a first light tile composed every block under it on the main thread. 2026-12-23.
+- W2-84: CL2b review: the flower garden's and the grove's walks start at a mouth and end at a bed or a plaza, and the path test checks both ends of every path. 2026-12-23.
+- W2-85: CL2b review: the lake signature is `mod(5x + y, 25)`: with `mod(x + 5y, 25)` two parks of one template five rows apart had the same lake. 2026-12-23.
+- W2-86: CL2b review: the two small gardens of a block differ by side; at strip widths (12 and 13 columns, 128 px of lawn) they stay alike, an accepted exception to "the two gardens of every block differ": nothing but a row of trees fits. 2026-12-23.
+- W2-87: CL2b review: the meadow's lake moved north (local y 228) and the square's north corner plantings moved onto the lawns. 2026-12-23.
+- W2-88: CL2b review: the pond garden's planters and winter spots moved south, clear of the larger lakes; the loss check runs over every garden lot, also of two cities of 60 projects. 2026-12-23.
+- W2-89: CL2b review: the composer exports `mirrored`, `requestsOf`, `placeRequests` and `sidewalkRequests` so that the stage's rules can be tested; no copse is thinned as far as two trees in the tests' plans, so that test also reads the minimum as asked. 2026-12-23.
+- W2-90: the furnished patio is accepted by the maintainer and is the next stage, CL2c. Maintainer, 2026-12-22.
+- W2-91: CL2b review round 2: the gardens swap their sides in every second group of 4 rows of blocks: with `mod(side + 2bx + 3by + 2, 4)` alone, a project and the one 4 rows away had the same two gardens. 2026-12-23.
+- W2-92: CL2b review round 2: that every east garden of a 6, 7 or 8 column project is the same composition is left to CL2c, which draws that garden's patio. 2026-12-23.
