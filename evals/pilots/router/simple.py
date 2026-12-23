@@ -333,10 +333,13 @@ def model_call(prompt: str, dest: str) -> str:
 def t2_task_text(offer: list) -> str:
     """Today's task text, plus the list of names and the forms of the reply."""
     ids = ", ".join(entry["id"] for entry in offer)
-    return " ".join([
+    head = " ".join([
         router.ROUTE_TASK_TEXT,
         f"Choose only a name of this list: {ids}.",
         "The listed names can be planned here.",
+    ])
+    return "\n".join([     # one part a line, so that no form runs into the next sentence
+        head,
         "Write exactly one route or question line, with no bold and no code marks, in one of these forms.",
         "For a name of the list: Route: <name> (flow, <ready or pending>) or Route: <name> (capability, <ready or "
         "pending>)",

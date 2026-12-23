@@ -229,7 +229,10 @@ def test_t2_task_text(offer):
     assert text.startswith(router.ROUTE_TASK_TEXT)
     assert all(e["id"] in text for e in offer)
     assert "can be planned here" in text and "(flow, ready)" not in text and "installed" not in text
-    assert "Route: none (direct)" in text and "Sources:" in text and "\n" not in text and "`" not in text
+    assert "Route: none (direct)" in text and "Sources:" in text and "`" not in text
+    lines = text.split("\n")
+    assert "When nothing on the list does it: Route: none" in lines
+    assert any(line.endswith("starts with Next:") for line in lines)
 
 
 @pytest.mark.parametrize("text,expected", [
