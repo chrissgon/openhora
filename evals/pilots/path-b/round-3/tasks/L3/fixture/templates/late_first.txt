@@ -1,0 +1,14 @@
+Subject: $tool was due yesterday
+
+Hello $name,
+
+$tool ($tool_id) was due on $due and is not back yet. Perhaps it is still standing in the hall.
+
+From today it costs $fee_per_day for each day until it is back, up to $fee_max. If you bring it today, that is $fee_so_far.
+
+We are open on Tuesday and Thursday from 17:00 to 20:00 and on Saturday from 10:00 to 14:00.
+
+Is something broken? Tell us. That happens, and we would rather know.
+
+The volunteers of the $library
+$email

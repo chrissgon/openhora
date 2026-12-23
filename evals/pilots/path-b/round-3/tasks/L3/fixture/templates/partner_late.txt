@@ -1,0 +1,12 @@
+Subject: $tool must come back to the $partner
+
+Hello $name,
+
+$tool ($tool_id) was due on $due. It does not belong to us but to the $partner, and others in the valley are waiting for it.
+
+The owner asks $partner_fee for each day that it is late, from the first day and without a maximum. We collect this for the $partner and pass it on. Until today it is $fee_so_far.
+
+Can you not transport it? Call us today, we have a trailer.
+
+The volunteers of the $library
+$email

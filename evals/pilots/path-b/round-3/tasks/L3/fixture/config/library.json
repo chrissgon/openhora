@@ -1,0 +1,43 @@
+{
+  "library": {
+    "name": "Hollowmere Tool Library",
+    "site": "https://hollowmere-tools.example",
+    "email": "desk@hollowmere-tools.example"
+  },
+  "loans": {
+    "days": 14,
+    "renewals": 1,
+    "renewal_days": 7,
+    "tools_per_member": 3,
+    "tools_per_group": 10
+  },
+  "late": {
+    "fee_cents_per_day": 50,
+    "fee_max_cents": 1000,
+    "no_borrowing_over_cents": 500,
+    "second_message_after_days": 7,
+    "lost_after_days": 60
+  },
+  "partner": {
+    "vale": {
+      "name": "Vale Machinery Ring",
+      "late_fee_cents_per_day": 200
+    }
+  },
+  "charges": {
+    "cleaning_cents": 500,
+    "missing_part_cents": 1000,
+    "no_borrowing_over_damage_cents": 2500
+  },
+  "bench": {
+    "cents_per_hour": 300,
+    "overstay_cents": 50,
+    "overstay_per_minutes": 10
+  },
+  "membership": {
+    "personal_cents": 3000,
+    "reduced_cents": 1000,
+    "group_cents": 9000,
+    "months": 12
+  }
+}

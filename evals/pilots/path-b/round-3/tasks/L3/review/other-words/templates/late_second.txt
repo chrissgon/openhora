@@ -1,0 +1,12 @@
+Subject: $tool is $days_late late
+
+Hello $name,
+
+$tool ($tool_id) was due on $due and has been late for $days_late now. Can you bring it on the next opening day? If you cannot come, let a friend bring it, or call us and we find a way.
+
+Until it is back we cannot lend you another tool. After that you have a break from borrowing. If it came back today, the break would be $pause_so_far days; it grows by one day every day, up to $pause_max_days days.
+
+Somebody else may be waiting for this tool.
+
+The volunteers of the $library
+$email

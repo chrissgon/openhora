@@ -1,0 +1,12 @@
+Subject: $tool is $days_late late
+
+Hello $name,
+
+$tool ($tool_id) has been late for $days_late now. The late fee is $fee_so_far, and it grows by $fee_per_day every day until it reaches $fee_max after $fee_max_days days.
+
+If you owe more than $fee_block in late fees, you cannot borrow until you have paid.
+
+Somebody else may be waiting for this tool. If you cannot come, let a friend bring it, or call us and we find a way.
+
+The volunteers of the $library
+$email

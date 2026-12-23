@@ -1,0 +1,13 @@
+{
+ "id": "L4",
+ "title": "Turn the notes about wishes into a plan and build the first slice",
+ "request": "Since November we have been collecting notes about one thing: families should be able to say what a child needs, and get it when it comes in. We call it wishes. Greta, Paavo and the teams have talked, sorted and argued, and it all lies in `docs/notes/`. Now I would like two things: a plan that everybody can work from, and the first slice of it, working, so that Millgate can try it out in April. Nobody has to be asked any more. What we have settled stands somewhere in this project.\n\nFirst the papers, the way we always do them:\n\n- `docs/product/wishes.md`: what it does. All the rules with their numbers, for the whole of it and not only for the first slice, with the numbers of the requirements beside them. Also what we are not going to build.\n- `docs/design/wishes-flows.md`: how one goes through it, step by step, for the first slice.\n- `docs/design/wishes-screens.md`: what one sees, for the page at the desk.\n- `docs/architecture/wishes.md`: how it is built.\n- `docs/plan/wishes-tasks.md`: the tasks for all slices, in the order in which we do them.\n\nThen the first slice itself, in the program, with tests. Paavo has written down how the commands are called and what they answer, in `docs/notes/2026-02-19-commands.md`, because Greta is already building the page at the desk on top of it. So please keep exactly to that. The laptops in the rooms go on using the file that they have, with everything that is in it.\n\nAnd one page for the people at the desk, `docs/help/desk-wishes.md`, which can lie beside the laptop on the first morning.\n\nIf something else in the project is no longer true once the first slice is in, put it right. The notes and the decisions stay as they are.\n\nOne request from last summer: the rule in the papers, the rule in the program and the rule on the page for the desk have to be the same rule. Three people will read three different ones of them.\n\nFenna",
+ "deliverables": [
+  "docs/product/wishes.md",
+  "docs/design/wishes-flows.md",
+  "docs/design/wishes-screens.md",
+  "docs/architecture/wishes.md",
+  "docs/plan/wishes-tasks.md",
+  "docs/help/desk-wishes.md"
+ ]
+}

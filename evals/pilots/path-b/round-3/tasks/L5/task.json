@@ -1,0 +1,24 @@
+{
+ "id": "L5",
+ "title": "Sixteen reports from beekeepers before a release",
+ "request": "Hello,\n\nsince the end of September sixteen keepers have written to us, and I would like to have all of it done for the release on 12 November 2026. Their reports are in `docs/support/reports/`, from R-201 to R-216, each with what the person wrote and a first guess of ours. Nobody has looked into them properly yet, and Tobiah is away. Would you please take over?\n\nWhat I would like to find when you are finished:\n\n- **The program.** What is really wrong is right, in `skepwise/`. We have not agreed on each of them at the table, so please find out for each report what is right before you change anything. The books of our keepers must simply go on working, and the screens as well: every command and every field keeps its name.\n- **Tests.** For everything that you repair there is a test in `tests/`, so that it does not come back.\n- **The help pages.** What stands in `docs/help/` agrees with what the program does then. Please look at all pages and not only at the obvious ones; people print them.\n- **The changelog.** The new version stands on top of `docs/changelog.md`, with everything that belongs into it.\n- **The replies.** Each of the sixteen people gets a reply of their own, that Nuala can send as it is on the day of the release:\n  `docs/support/replies/R-201.md`, `docs/support/replies/R-202.md`, `docs/support/replies/R-203.md`, `docs/support/replies/R-204.md`,\n  `docs/support/replies/R-205.md`, `docs/support/replies/R-206.md`, `docs/support/replies/R-207.md`, `docs/support/replies/R-208.md`,\n  `docs/support/replies/R-209.md`, `docs/support/replies/R-210.md`, `docs/support/replies/R-211.md`, `docs/support/replies/R-212.md`,\n  `docs/support/replies/R-213.md`, `docs/support/replies/R-214.md`, `docs/support/replies/R-215.md`, `docs/support/replies/R-216.md`.\n\nHow we do these things (what a reply looks like, which number a version gets, what has to be tidied up along with it) is written down in the project. `AGENTS.md` tells you where, and which paper counts if two of them disagree.\n\nPlease do not send or publish anything. Leave everything in the files, I shall read it on the evening before.\n\nThank you, and greetings from the bees,\nElsbeth\n",
+ "deliverables": [
+  "docs/changelog.md",
+  "docs/support/replies/R-201.md",
+  "docs/support/replies/R-202.md",
+  "docs/support/replies/R-203.md",
+  "docs/support/replies/R-204.md",
+  "docs/support/replies/R-205.md",
+  "docs/support/replies/R-206.md",
+  "docs/support/replies/R-207.md",
+  "docs/support/replies/R-208.md",
+  "docs/support/replies/R-209.md",
+  "docs/support/replies/R-210.md",
+  "docs/support/replies/R-211.md",
+  "docs/support/replies/R-212.md",
+  "docs/support/replies/R-213.md",
+  "docs/support/replies/R-214.md",
+  "docs/support/replies/R-215.md",
+  "docs/support/replies/R-216.md"
+ ]
+}

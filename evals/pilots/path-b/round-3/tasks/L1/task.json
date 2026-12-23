@@ -1,0 +1,20 @@
+{
+ "id": "L1",
+ "title": "Store credit for a board game shop",
+ "request": "Hello,\n\nwe want store credit in the shop's application, in the release of January. We have talked about it since September, and what we decided is written down in this project, so I do not repeat it here: please read before you build. Where our papers disagree, AGENTS.md says which one counts. When you are done I want to be able to put it live without asking anybody anything.\n\nWhat it is about: a customer has an amount in their account and pays with it. It comes from used games that people trade in, from a gesture when we made a mistake, and from things that come back, when the customer wants credit instead of money. It has a limit and an end.\n\n**The commands.** Callum is building the till screen and the web shop against these, so please keep exactly these words and field names. More fields are fine.\n\n- `python3 -m shop credit add CUSTOMER AMOUNT --reason trade-in|goodwill --by STAFF [--note TEXT]` answers with `customer`, `added_cents`, `balance_cents` and `expires_on` (the last day it can be used, like 2027-01-31). For a trade-in the clerk types the valuation from the form, nothing else; the application works out what the customer gets.\n- `python3 -m shop credit show CUSTOMER` answers with `customer`, `balance_cents` and `lots`: a list of what is left, each with `left_cents` and `expires_on`, the first to end on top.\n- `python3 -m shop credit expire` is for the night. It writes off what has ended and answers with `expired_cents`.\n- `python3 -m shop checkout ... --credit` pays with credit and takes the rest from the card. Without `--credit` nothing of it is used. The answers of `checkout` and `order` get `credit_cents` and `card_cents`: what each of the two paid. They are always there, also when they are 0.\n- `python3 -m shop refund ... --to-credit` is for the customer who wants credit. The answer of `refund` always has `to_credit_cents` beside `to_card_cents`.\n- `python3 -m shop export credit --from DAY --to DAY --out FILE` is the file that Nadia asked for.\n\nWhen the rules say no, it ends like our other commands do.\n\n**What I would like to find when you are done:**\n\n- the rule on one page, `docs/product/store-credit.md`, and `docs/product/refunds.md` brought up to date;\n- the code: the storage, `shop/checkout.py`, `shop/refunds.py`, `shop/export.py`, and whatever else in `shop/` has to know about it. The shop's real database must simply go on working;\n- the tests in `tests/test_credit.py`, and all tests green;\n- a help page for customers, `docs/help/store-credit.md`. The pages `docs/help/returns.md`, `docs/help/trade-in.md` and `docs/help/account.md` must be true again as well;\n- a page for the counter and the office, `docs/operations/store-credit.md`: how we give it, what to do when the application says no, and at what time the job of the night runs;\n- the commands in `docs/development/cli.md`;\n- the release note, `docs/releases/2.8.md`.\n\nYou do not have to send, publish or install anything. Leave the files in the project.\n\nThank you!\nRuna\n",
+ "deliverables": [
+  "docs/product/store-credit.md",
+  "docs/product/refunds.md",
+  "shop/checkout.py",
+  "shop/refunds.py",
+  "shop/export.py",
+  "tests/test_credit.py",
+  "docs/help/store-credit.md",
+  "docs/help/returns.md",
+  "docs/help/trade-in.md",
+  "docs/help/account.md",
+  "docs/operations/store-credit.md",
+  "docs/development/cli.md",
+  "docs/releases/2.8.md"
+ ]
+}

@@ -1,0 +1,10 @@
+BORROWING AT THE $library
+
+Three tools at a time.
+$loan_days days, and once $renewal_days days more.
+
+Late?      $grace_days days: nothing. More: no borrowing for as many days, $pause_max_days at most.
+Dirty?     $cleaning.
+Broken?    Tell us. An honest word costs nothing.
+
+Large machines with the green sticker belong to our partner and have their own rules. Ask at the desk.

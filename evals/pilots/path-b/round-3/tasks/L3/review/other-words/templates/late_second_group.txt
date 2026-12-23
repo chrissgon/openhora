@@ -1,0 +1,10 @@
+Subject: $tool is $days_late late
+
+Hello $name,
+
+$tool ($tool_id) was due on $due and has been late for $days_late now. Somebody else may be waiting for it.
+
+Please find out who of you has it. If nobody can come, call us and we find a way. You can go on borrowing in the meantime.
+
+The volunteers of the $library
+$email

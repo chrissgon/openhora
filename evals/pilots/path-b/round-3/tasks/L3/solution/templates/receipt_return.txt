@@ -1,0 +1,17 @@
+$library
+RETURN $loan
+
+$name
+$tool ($tool_id)
+
+Due       $due
+Back      $returned
+Late      $days_late
+
+To pay:
+$lines
+
+If something is open, you can pay it at the desk.
+
+Thank you for bringing it back.
+$email

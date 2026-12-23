@@ -1,0 +1,16 @@
+$library
+LOAN $loan
+
+$name
+$tool ($tool_id)
+This machine belongs to the $partner.
+
+Borrowed  $borrowed
+Due       $due
+
+You can renew once for $renewal_days days, before the due day.
+Late: $partner_fee per day from the first day, without a maximum. The owner decides this, not we.
+Dirty: $cleaning.
+
+Read the card that hangs on the machine before you switch it on.
+$email

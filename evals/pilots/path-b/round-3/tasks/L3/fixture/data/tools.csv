@@ -1,0 +1,215 @@
+id,name,category,owner,value_cents,state
+T-001,Cordless drill 18 V (A),drilling,own,14000,ready
+T-002,Cordless drill 18 V (B),drilling,own,14000,ready
+T-003,Cordless drill 18 V (C),drilling,own,14000,ready
+T-004,Cordless drill 18 V (D),drilling,own,14000,ready
+T-005,Cordless drill 18 V (E),drilling,own,14000,ready
+T-006,Cordless drill 18 V (F),drilling,own,14000,ready
+T-007,Hammer drill (A),drilling,own,11000,ready
+T-008,Hammer drill (B),drilling,own,11000,ready
+T-009,Hammer drill (C),drilling,own,11000,ready
+T-010,Hammer drill (D),drilling,own,11000,ready
+T-011,Rotary hammer (A),drilling,own,24000,ready
+T-012,Rotary hammer (B),drilling,own,24000,ready
+T-013,Drill stand,drilling,own,6000,ready
+T-014,Hole saw set (A),drilling,own,4500,ready
+T-015,Hole saw set (B),drilling,own,4500,ready
+T-016,Tile drill set (A),drilling,own,3500,ready
+T-017,Tile drill set (B),drilling,own,3500,ready
+T-018,Right-angle drill,drilling,own,13000,ready
+T-019,Jigsaw (A),sawing,own,9500,ready
+T-020,Jigsaw (B),sawing,own,9500,ready
+T-021,Jigsaw (C),sawing,own,9500,ready
+T-022,Jigsaw (D),sawing,own,9500,ready
+T-023,Circular saw (A),sawing,own,15000,ready
+T-024,Circular saw (B),sawing,own,15000,ready
+T-025,Circular saw (C),sawing,own,15000,ready
+T-026,Mitre saw (A),sawing,own,28000,ready
+T-027,Mitre saw (B),sawing,own,28000,ready
+T-028,"Hand saw, coarse (A)",sawing,own,2200,ready
+T-029,"Hand saw, coarse (B)",sawing,own,2200,ready
+T-030,"Hand saw, coarse (C)",sawing,own,2200,ready
+T-031,"Hand saw, coarse (D)",sawing,own,2200,repair
+T-032,"Hand saw, fine (A)",sawing,own,2400,ready
+T-033,"Hand saw, fine (B)",sawing,own,2400,ready
+T-034,"Hand saw, fine (C)",sawing,own,2400,ready
+T-035,Hacksaw (A),sawing,own,1500,ready
+T-036,Hacksaw (B),sawing,own,1500,ready
+T-037,Hacksaw (C),sawing,own,1500,ready
+T-038,Coping saw (A),sawing,own,1400,ready
+T-039,Coping saw (B),sawing,own,1400,ready
+T-040,Reciprocating saw (A),sawing,own,16000,ready
+T-041,Reciprocating saw (B),sawing,own,16000,ready
+T-042,"Tile cutter, manual (A)",sawing,own,8500,ready
+T-043,"Tile cutter, manual (B)",sawing,own,8500,ready
+T-044,"Tile saw, wet",sawing,own,19000,ready
+T-045,Orbital sander (A),sanding,own,8500,ready
+T-046,Orbital sander (B),sanding,own,8500,ready
+T-047,Orbital sander (C),sanding,own,8500,ready
+T-048,Orbital sander (D),sanding,own,8500,ready
+T-049,Belt sander (A),sanding,own,17000,ready
+T-050,Belt sander (B),sanding,own,17000,ready
+T-051,Delta sander (A),sanding,own,6000,ready
+T-052,Delta sander (B),sanding,own,6000,ready
+T-053,Long-reach wall sander,sanding,own,26000,ready
+T-054,Wallpaper steamer (A),sanding,own,5500,ready
+T-055,Wallpaper steamer (B),sanding,own,5500,ready
+T-056,Wallpaper steamer (C),sanding,own,5500,ready
+T-057,Paint sprayer,painting,own,18000,ready
+T-058,Heat gun (A),painting,own,4500,ready
+T-059,Heat gun (B),painting,own,4500,ready
+T-060,Heat gun (C),painting,own,4500,ready
+T-061,"Extension pole, 3 m (A)",painting,own,2800,ready
+T-062,"Extension pole, 3 m (B)",painting,own,2800,ready
+T-063,"Extension pole, 3 m (C)",painting,own,2800,ready
+T-064,"Dust sheet, large (A)",painting,own,1200,ready
+T-065,"Dust sheet, large (B)",painting,own,1200,ready
+T-066,"Dust sheet, large (C)",painting,own,1200,ready
+T-067,"Dust sheet, large (D)",painting,own,1200,ready
+T-068,"Socket set, 94 pieces (A)",fixing,own,12000,ready
+T-069,"Socket set, 94 pieces (B)",fixing,own,12000,ready
+T-070,"Socket set, 94 pieces (C)",fixing,own,12000,ready
+T-071,Torque wrench (A),fixing,own,7500,ready
+T-072,Torque wrench (B),fixing,own,7500,ready
+T-073,Pipe wrench (A),fixing,own,4000,ready
+T-074,Pipe wrench (B),fixing,own,4000,ready
+T-075,Pipe wrench (C),fixing,own,4000,ready
+T-076,Basin wrench (A),fixing,own,2200,ready
+T-077,Basin wrench (B),fixing,own,2200,ready
+T-078,Staple gun (A),fixing,own,3000,repair
+T-079,Staple gun (B),fixing,own,3000,ready
+T-080,Staple gun (C),fixing,own,3000,ready
+T-081,Brad nailer,fixing,own,14000,ready
+T-082,Rivet gun (A),fixing,own,2800,ready
+T-083,Rivet gun (B),fixing,own,2800,ready
+T-084,Glue gun (A),fixing,own,2000,ready
+T-085,Glue gun (B),fixing,own,2000,ready
+T-086,Glue gun (C),fixing,own,2000,ready
+T-087,Glue gun (D),fixing,own,2000,ready
+T-088,"Clamp set, 8 pieces (A)",fixing,own,6400,ready
+T-089,"Clamp set, 8 pieces (B)",fixing,own,6400,ready
+T-090,"Clamp set, 8 pieces (C)",fixing,own,6400,ready
+T-091,"Sash clamps, pair (A)",fixing,own,5800,ready
+T-092,"Sash clamps, pair (B)",fixing,own,5800,ready
+T-093,"Sash clamps, pair (C)",fixing,own,5800,ready
+T-094,Soldering iron (A),fixing,own,3500,ready
+T-095,Soldering iron (B),fixing,own,3500,ready
+T-096,Crimping tool,fixing,own,3800,ready
+T-097,Laser level (A),measuring,own,16000,ready
+T-098,Laser level (B),measuring,own,16000,ready
+T-099,"Spirit level, 120 cm (A)",measuring,own,4200,ready
+T-100,"Spirit level, 120 cm (B)",measuring,own,4200,ready
+T-101,"Spirit level, 120 cm (C)",measuring,own,4200,ready
+T-102,Moisture meter (A),measuring,own,4800,ready
+T-103,Moisture meter (B),measuring,own,4800,ready
+T-104,Stud finder (A),measuring,own,3900,ready
+T-105,Stud finder (B),measuring,own,3900,ready
+T-106,Stud finder (C),measuring,own,3900,ready
+T-107,"Tape measure, 30 m (A)",measuring,own,2400,ready
+T-108,"Tape measure, 30 m (B)",measuring,own,2400,ready
+T-109,"Tape measure, 30 m (C)",measuring,own,2400,ready
+T-110,Multimeter (A),measuring,own,3300,ready
+T-111,Multimeter (B),measuring,own,3300,ready
+T-112,"Ladder, 3 m (A)",climbing,own,9000,ready
+T-113,"Ladder, 3 m (B)",climbing,own,9000,ready
+T-114,"Ladder, 3 m (C)",climbing,own,9000,ready
+T-115,"Ladder, 3 m (D)",climbing,own,9000,ready
+T-116,"Extension ladder, 7 m (A)",climbing,own,21000,ready
+T-117,"Extension ladder, 7 m (B)",climbing,own,21000,ready
+T-118,"Step ladder, 5 steps (A)",climbing,own,6500,ready
+T-119,"Step ladder, 5 steps (B)",climbing,own,6500,ready
+T-120,"Step ladder, 5 steps (C)",climbing,own,6500,ready
+T-121,"Trestles, pair (A)",climbing,own,7000,ready
+T-122,"Trestles, pair (B)",climbing,own,7000,ready
+T-123,"Trestles, pair (C)",climbing,own,7000,ready
+T-124,"Scaffold tower, small",climbing,own,68000,ready
+T-125,Hedge trimmer (A),garden,own,13000,ready
+T-126,Hedge trimmer (B),garden,own,13000,ready
+T-127,Hedge trimmer (C),garden,own,13000,ready
+T-128,"Lawn mower, electric (A)",garden,own,22000,ready
+T-129,"Lawn mower, electric (B)",garden,own,22000,ready
+T-130,"Lawn aerator, manual (A)",garden,own,3500,ready
+T-131,"Lawn aerator, manual (B)",garden,own,3500,ready
+T-132,Pruning saw on a pole (A),garden,own,7500,ready
+T-133,Pruning saw on a pole (B),garden,own,7500,ready
+T-134,Loppers (A),garden,own,3200,ready
+T-135,Loppers (B),garden,own,3200,ready
+T-136,Loppers (C),garden,own,3200,ready
+T-137,Post hole digger (A),garden,own,4800,ready
+T-138,Post hole digger (B),garden,own,4800,ready
+T-139,Wheelbarrow (A),garden,own,8000,ready
+T-140,Wheelbarrow (B),garden,own,8000,ready
+T-141,Wheelbarrow (C),garden,own,8000,ready
+T-142,Garden shredder,garden,own,31000,repair
+T-143,"Leaf blower, battery",garden,own,14000,ready
+T-144,Seed spreader,garden,own,4500,ready
+T-145,"Pressure sprayer, 5 l (A)",garden,own,2600,ready
+T-146,"Pressure sprayer, 5 l (B)",garden,own,2600,ready
+T-147,Cement mixer,building,own,29000,ready
+T-148,Mixing paddle (A),building,own,5200,ready
+T-149,Mixing paddle (B),building,own,5200,ready
+T-150,Plastering set (A),building,own,4400,ready
+T-151,Plastering set (B),building,own,4400,ready
+T-152,Sledgehammer (A),building,own,3800,ready
+T-153,Sledgehammer (B),building,own,3800,ready
+T-154,Pickaxe (A),building,own,3400,ready
+T-155,Pickaxe (B),building,own,3400,ready
+T-156,Concrete vibrator,building,own,33000,ready
+T-157,Bolster and club hammer (A),building,own,2900,ready
+T-158,Bolster and club hammer (B),building,own,2900,ready
+T-159,Bolster and club hammer (C),building,own,2900,ready
+T-160,"Suction lifter, pair",building,own,4600,ready
+T-161,Pressure washer (A),cleaning,own,23000,ready
+T-162,Pressure washer (B),cleaning,own,23000,ready
+T-163,Carpet cleaner (A),cleaning,own,32000,ready
+T-164,Carpet cleaner (B),cleaning,own,32000,ready
+T-165,Wet and dry vacuum (A),cleaning,own,15000,ready
+T-166,Wet and dry vacuum (B),cleaning,own,15000,ready
+T-167,Wet and dry vacuum (C),cleaning,own,15000,ready
+T-168,Window vacuum (A),cleaning,own,5500,ready
+T-169,Window vacuum (B),cleaning,own,5500,ready
+T-170,"Drain snake, 10 m (A)",cleaning,own,4200,ready
+T-171,"Drain snake, 10 m (B)",cleaning,own,4200,ready
+T-172,Chimney brush set,cleaning,own,3800,ready
+T-173,Hand truck (A),moving,own,7000,ready
+T-174,Hand truck (B),moving,own,7000,ready
+T-175,Hand truck (C),moving,own,7000,ready
+T-176,"Furniture rollers, set (A)",moving,own,3000,ready
+T-177,"Furniture rollers, set (B)",moving,own,3000,ready
+T-178,"Furniture rollers, set (C)",moving,own,3000,ready
+T-179,"Ratchet straps, 4 (A)",moving,own,2500,ready
+T-180,"Ratchet straps, 4 (B)",moving,own,2500,ready
+T-181,"Ratchet straps, 4 (C)",moving,own,2500,ready
+T-182,"Ratchet straps, 4 (D)",moving,own,2500,ready
+T-183,Roof rack bars,moving,own,8500,ready
+T-184,Sewing machine (A),household,own,19000,ready
+T-185,Sewing machine (B),household,own,19000,ready
+T-186,Pasta machine,household,own,4500,ready
+T-187,Preserving kettle (A),household,own,6000,ready
+T-188,Preserving kettle (B),household,own,6000,ready
+T-189,Projector,household,own,35000,ready
+T-190,"Folding tables, 4 (A)",household,own,16000,ready
+T-191,"Folding tables, 4 (B)",household,own,16000,ready
+T-192,"Pavilion, 3 x 6 m",household,own,24000,ready
+T-193,Button press,household,own,7500,ready
+T-194,Spoke folding machine,cycling,own,26000,ready
+T-195,Wheel truing stand,cycling,own,9500,ready
+T-196,Chain tool set (A),cycling,own,3000,ready
+T-197,Chain tool set (B),cycling,own,3000,ready
+T-198,"Cordless drill 18 V (older, blue label)",drilling,own,8400,ready
+T-199,"Jigsaw (older, red label)",sawing,own,5700,ready
+T-200,"Reciprocating saw (older, blue label)",sawing,own,9600,ready
+T-201,"Wallpaper steamer (older, red label)",sanding,own,3300,ready
+T-202,"Pipe wrench (older, blue label)",fixing,own,2400,ready
+T-203,"Sash clamps, pair (older, red label)",fixing,own,3480,ready
+T-204,"Tape measure, 30 m (older, blue label)",measuring,own,1440,ready
+T-205,"Hedge trimmer (older, red label)",garden,own,7800,ready
+T-206,"Garden shredder (older, blue label)",garden,own,18600,ready
+T-207,Tractor-drawn rotavator,large,vale,290000,ready
+T-208,"Wood chipper, 12 hp",large,vale,340000,ready
+T-209,"Log splitter, hydraulic",large,vale,180000,ready
+T-210,"Trench digger, small",large,vale,410000,ready
+T-211,"Trailer, 750 kg",large,vale,120000,ready
+T-212,Stump grinder,large,vale,260000,ready
+T-213,Turf cutter,large,vale,150000,ready
+T-214,Plate compactor,large,vale,135000,ready

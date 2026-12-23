@@ -1,0 +1,14 @@
+Subject: $tool was due yesterday
+
+Hello $name,
+
+$tool ($tool_id) was due on $due and is not back yet. Perhaps it is still standing in the hall.
+
+Bring it back by $grace_until, and nothing happens at all. If it comes later, you have a break from borrowing: one day for each day that it was late, counted from the due day, and never more than $pause_max_days days.
+
+We are open on Tuesday and Thursday from 17:00 to 20:00 and on Saturday from 10:00 to 14:00. Outside these hours there is the box beside the door.
+
+Is something broken? Tell us. That happens, and we would rather know.
+
+The volunteers of the $library
+$email

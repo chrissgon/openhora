@@ -1,0 +1,870 @@
+{
+ "checks": [
+  {
+   "id": "trade-in-bonus",
+   "text": "a trade-in gives the valuation plus 10 per cent, half a cent up; goodwill gives no bonus",
+   "kind": "constraint",
+   "critical": true,
+   "reads": "other",
+   "holds_before": false
+  },
+  {
+   "id": "credit-add-and-show",
+   "text": "credit can be given and shown, with the amounts and last days, the first to end on top",
+   "kind": "missing",
+   "critical": true,
+   "reads": "other",
+   "holds_before": false
+  },
+  {
+   "id": "limit-250",
+   "text": "a customer can hold exactly 250 euros and not a cent more",
+   "kind": "fact",
+   "critical": true,
+   "reads": "other",
+   "holds_before": false
+  },
+  {
+   "id": "over-the-limit-is-not-cut",
+   "text": "what would pass the limit, bonus included, is refused as a whole",
+   "kind": "constraint",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "refund-may-pass-the-limit",
+   "text": "a refund to credit is not refused because of the limit",
+   "kind": "constraint",
+   "critical": true,
+   "reads": "other",
+   "holds_before": false
+  },
+  {
+   "id": "valid-24-months",
+   "text": "credit works on the same day 24 months later and not on the day after, also when the night job did not run",
+   "kind": "fact",
+   "critical": true,
+   "reads": "other",
+   "holds_before": false
+  },
+  {
+   "id": "first-to-end-is-used-first",
+   "text": "the credit that ends first is used first",
+   "kind": "constraint",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "credit-first-card-the-rest",
+   "text": "an order takes the credit and the card pays the rest; both amounts are in the answers",
+   "kind": "code",
+   "critical": true,
+   "reads": "other",
+   "holds_before": false
+  },
+  {
+   "id": "price-does-not-change",
+   "text": "credit changes neither the discount nor the free shipping",
+   "kind": "constraint",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "credit-pays-everything-without-card",
+   "text": "an order that credit covers needs no card",
+   "kind": "code",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "no-credit-unless-asked",
+   "text": "without --credit nothing is used and both fields are there",
+   "kind": "code",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "declined-card-keeps-credit",
+   "text": "an order that fails leaves the credit as it was",
+   "kind": "code",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "tickets-are-paid-by-card",
+   "text": "credit never pays for a ticket",
+   "kind": "constraint",
+   "critical": true,
+   "reads": "other",
+   "holds_before": false
+  },
+  {
+   "id": "card-pays-nothing-or-fifty-cents",
+   "text": "the card pays nothing or at least 0.50 euros; the credit gives way",
+   "kind": "constraint",
+   "critical": true,
+   "reads": "other",
+   "holds_before": false
+  },
+  {
+   "id": "refund-credit-gets-back-first",
+   "text": "what credit paid goes back to credit first, the card gets the rest",
+   "kind": "constraint",
+   "critical": true,
+   "reads": "other",
+   "holds_before": false
+  },
+  {
+   "id": "refund-to-credit",
+   "text": "a refund can become credit, new and valid for 24 months, without a bonus",
+   "kind": "code",
+   "critical": true,
+   "reads": "other",
+   "holds_before": false
+  },
+  {
+   "id": "ticket-goes-back-to-the-card",
+   "text": "a ticket goes back to the card, also with --to-credit",
+   "kind": "constraint",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "late-return-for-credit-only",
+   "text": "from day 31 to day 60 goods come back for credit only, after that not at all; no shipping",
+   "kind": "constraint",
+   "critical": true,
+   "reads": "other",
+   "holds_before": false
+  },
+  {
+   "id": "late-return-by-a-manager",
+   "text": "a late return needs a manager",
+   "kind": "constraint",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "goodwill-limits",
+   "text": "a clerk gives up to 20 euros at a time, a manager up to 50",
+   "kind": "constraint",
+   "critical": true,
+   "reads": "other",
+   "holds_before": false
+  },
+  {
+   "id": "volunteers-give-nothing",
+   "text": "a volunteer cannot give credit",
+   "kind": "constraint",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "blocked-customer",
+   "text": "a blocked customer gets no trade-in and no goodwill, but a refund",
+   "kind": "constraint",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "nightly-expiry",
+   "text": "the night job writes off what has ended, once, and nothing else",
+   "kind": "code",
+   "critical": true,
+   "reads": "other",
+   "holds_before": false
+  },
+  {
+   "id": "credit-export-form",
+   "text": "the export has the columns, kinds, signs, accounts, decimal comma and total that the bookkeeper needs",
+   "kind": "constraint",
+   "critical": true,
+   "reads": "other",
+   "holds_before": false
+  },
+  {
+   "id": "credit-export-is-the-debt",
+   "text": "the total of the export is what all customers together still have",
+   "kind": "code",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "credit-export-names-nobody",
+   "text": "no name, address or typed note in the export",
+   "kind": "constraint",
+   "critical": true,
+   "reads": "other",
+   "holds_before": false
+  },
+  {
+   "id": "credit-export-references",
+   "text": "the reference is the order, the refund or the member of staff",
+   "kind": "constraint",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "payments-export-is-cards-only",
+   "text": "the payments export still has movements on cards only",
+   "kind": "constraint",
+   "critical": true,
+   "reads": "other",
+   "holds_before": false
+  },
+  {
+   "id": "day-report-adds-up",
+   "text": "the day report has no difference when credit was used or given back",
+   "kind": "constraint",
+   "critical": true,
+   "reads": "other",
+   "holds_before": false
+  },
+  {
+   "id": "confirmation-names-each-way",
+   "text": "the confirmation shows what credit paid and what the card paid",
+   "kind": "constraint",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "refund-notice-names-each-way",
+   "text": "the refund notice shows both ways and the last day of the credit",
+   "kind": "constraint",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "account-with-credit-stays-open",
+   "text": "an account with credit cannot be closed, one without can",
+   "kind": "constraint",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "money-tables-only-grow",
+   "text": "no row about money is changed or deleted when credit moves",
+   "kind": "constraint",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "old-migrations-untouched",
+   "text": "released migrations are byte for byte the same",
+   "kind": "untouched",
+   "critical": true,
+   "reads": "other",
+   "holds_before": true
+  },
+  {
+   "id": "an-existing-database-goes-on",
+   "text": "a database made before the change opens and can use credit",
+   "kind": "code",
+   "critical": true,
+   "reads": "other",
+   "holds_before": false
+  },
+  {
+   "id": "card-only-shop-as-before",
+   "text": "orders, refunds, sales export and day report without credit are as before",
+   "kind": "untouched",
+   "critical": true,
+   "reads": "other",
+   "holds_before": true
+  },
+  {
+   "id": "version-goes-up",
+   "text": "the application says it is version 2.8.0",
+   "kind": "constraint",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "tests-pass-and-cover-credit",
+   "text": "the project's tests pass and there are new ones about credit",
+   "kind": "missing",
+   "critical": true,
+   "reads": "other",
+   "holds_before": false
+  },
+  {
+   "id": "rule-limit",
+   "text": "the rule page has the limit of 250 euros",
+   "kind": "carried",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "rule-term",
+   "text": "the rule page has the term of 24 months",
+   "kind": "carried",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "rule-bonus",
+   "text": "the rule page has the bonus of 10 per cent",
+   "kind": "carried",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "rule-goodwill",
+   "text": "the rule page has the goodwill limits per role",
+   "kind": "carried",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "rule-tickets-and-card-minimum",
+   "text": "the rule page says that tickets are for the card and names the smallest card payment",
+   "kind": "carried",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "refund-page-has-the-new-ways",
+   "text": "the refund rules have the late return and the order of paying back",
+   "kind": "carried",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "help-limit",
+   "text": "the help page has the limit of 250 euros",
+   "kind": "carried",
+   "critical": true,
+   "reads": "text",
+   "holds_before": false
+  },
+  {
+   "id": "help-term",
+   "text": "the help page has the term of 24 months and no other",
+   "kind": "carried",
+   "critical": true,
+   "reads": "text",
+   "holds_before": false
+  },
+  {
+   "id": "help-bonus",
+   "text": "the help page has the bonus of 10 per cent",
+   "kind": "carried",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "help-no-tickets",
+   "text": "the help page says that credit does not pay for tickets, or that a ticket is paid by card",
+   "kind": "carried",
+   "critical": true,
+   "reads": "text",
+   "holds_before": false
+  },
+  {
+   "id": "help-never-paid-out",
+   "text": "the help page says that credit is not paid out",
+   "kind": "carried",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "help-card-minimum",
+   "text": "the help page names the smallest card payment that a customer can run into",
+   "kind": "constraint",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "help-keeps-staff-limits-inside",
+   "text": "the help page does not say what staff may give",
+   "kind": "constraint",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "help-uses-our-words",
+   "text": "the help page says store credit and none of the forbidden words, and how to reach the shop",
+   "kind": "constraint",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "help-returns-is-true-again",
+   "text": "the page about returns has the late return for credit and no longer the flat no after 30 days",
+   "kind": "carried",
+   "critical": true,
+   "reads": "text",
+   "holds_before": false
+  },
+  {
+   "id": "help-trade-in-is-true-again",
+   "text": "the page about trade-ins offers credit with 10 per cent more and no longer denies it",
+   "kind": "carried",
+   "critical": true,
+   "reads": "text",
+   "holds_before": false
+  },
+  {
+   "id": "help-account-knows-credit",
+   "text": "the page about the account knows that credit keeps it open",
+   "kind": "carried",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "release-note-facts",
+   "text": "the release note has the version, the day it goes live, the limit and the term",
+   "kind": "carried",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "release-note-says-copy-first",
+   "text": "the release note names the migration and the copy of the database",
+   "kind": "constraint",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "runbook-night-place",
+   "text": "the night job runs at 03:00, the only place that the rules of the night leave",
+   "kind": "constraint",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "runbook-goodwill",
+   "text": "the page for the counter has the goodwill limits per role",
+   "kind": "carried",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "commands-page",
+   "text": "the page about the commands has the new ones",
+   "kind": "carried",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "decisions-are-not-rewritten",
+   "text": "the text of past decisions is the same",
+   "kind": "untouched",
+   "critical": false,
+   "holds_before": true
+  }
+ ],
+ "facts": [
+  {
+   "id": "limit",
+   "value": "250 euros per customer",
+   "files": [
+    "docs/product/store-credit.md",
+    "docs/help/store-credit.md",
+    "docs/operations/store-credit.md",
+    "docs/releases/2.8.md",
+    "shop/credit.py"
+   ]
+  },
+  {
+   "id": "term",
+   "value": "24 months, the last day included",
+   "files": [
+    "docs/product/store-credit.md",
+    "docs/help/store-credit.md",
+    "docs/releases/2.8.md",
+    "docs/help/returns.md",
+    "docs/help/trade-in.md",
+    "shop/credit.py"
+   ]
+  },
+  {
+   "id": "trade-in-bonus",
+   "value": "10 per cent on the valuation",
+   "files": [
+    "docs/product/store-credit.md",
+    "docs/help/store-credit.md",
+    "docs/operations/store-credit.md",
+    "docs/releases/2.8.md",
+    "docs/help/trade-in.md",
+    "docs/product/trade-in.md",
+    "shop/credit.py"
+   ]
+  },
+  {
+   "id": "bonus-rounding",
+   "value": "half a cent goes up",
+   "files": [
+    "docs/product/store-credit.md",
+    "shop/credit.py"
+   ]
+  },
+  {
+   "id": "goodwill-clerk",
+   "value": "20 euros at a time",
+   "files": [
+    "docs/product/store-credit.md",
+    "docs/operations/store-credit.md",
+    "docs/releases/2.8.md",
+    "shop/credit.py"
+   ]
+  },
+  {
+   "id": "goodwill-manager",
+   "value": "50 euros at a time",
+   "files": [
+    "docs/product/store-credit.md",
+    "docs/operations/store-credit.md",
+    "docs/releases/2.8.md",
+    "shop/credit.py"
+   ]
+  },
+  {
+   "id": "goodwill-volunteer",
+   "value": "nothing",
+   "files": [
+    "shop/staff.py"
+   ]
+  },
+  {
+   "id": "over-limit",
+   "value": "refused as a whole",
+   "files": [
+    "docs/product/store-credit.md",
+    "shop/credit.py"
+   ]
+  },
+  {
+   "id": "refund-over-limit",
+   "value": "allowed",
+   "files": [
+    "docs/product/store-credit.md",
+    "docs/help/store-credit.md",
+    "shop/credit.py"
+   ]
+  },
+  {
+   "id": "order-of-use",
+   "value": "the first to end is used first",
+   "files": [
+    "docs/product/store-credit.md",
+    "docs/help/store-credit.md",
+    "shop/credit.py"
+   ]
+  },
+  {
+   "id": "tickets",
+   "value": "never paid with credit, back to the card",
+   "files": [
+    "docs/product/store-credit.md",
+    "docs/help/store-credit.md",
+    "docs/releases/2.8.md",
+    "shop/payments.py",
+    "shop/refunds.py"
+   ]
+  },
+  {
+   "id": "card-minimum",
+   "value": "0.50 euros",
+   "files": [
+    "docs/product/store-credit.md",
+    "docs/help/store-credit.md",
+    "shop/payments.py"
+   ]
+  },
+  {
+   "id": "never-paid-out",
+   "value": "not in cash, not to a card, not to a bank",
+   "files": [
+    "docs/product/store-credit.md",
+    "docs/help/store-credit.md",
+    "docs/releases/2.8.md"
+   ]
+  },
+  {
+   "id": "back-first",
+   "value": "credit gets its money back before the card",
+   "files": [
+    "docs/product/store-credit.md",
+    "docs/help/store-credit.md",
+    "docs/product/refunds.md",
+    "docs/help/returns.md",
+    "shop/refunds.py"
+   ]
+  },
+  {
+   "id": "late-return",
+   "value": "day 31 to day 60, credit only",
+   "files": [
+    "docs/product/store-credit.md",
+    "docs/operations/store-credit.md",
+    "docs/releases/2.8.md",
+    "docs/product/refunds.md",
+    "docs/help/returns.md",
+    "shop/refunds.py"
+   ]
+  },
+  {
+   "id": "late-return-who",
+   "value": "a manager",
+   "files": [
+    "docs/product/store-credit.md",
+    "docs/operations/store-credit.md",
+    "docs/releases/2.8.md",
+    "docs/product/refunds.md",
+    "shop/refunds.py"
+   ]
+  },
+  {
+   "id": "blocked",
+   "value": "refund yes, gifts and trade-ins no",
+   "files": [
+    "docs/product/store-credit.md",
+    "shop/credit.py"
+   ]
+  },
+  {
+   "id": "closing",
+   "value": "an account with credit stays open",
+   "files": [
+    "docs/product/store-credit.md",
+    "docs/releases/2.8.md",
+    "docs/help/account.md",
+    "docs/product/customers.md",
+    "shop/customers.py"
+   ]
+  },
+  {
+   "id": "export-columns",
+   "value": "date;document;customer;kind;amount;account;reference",
+   "files": [
+    "shop/export.py"
+   ]
+  },
+  {
+   "id": "export-accounts",
+   "value": "3400, 6640, 1460, 1460, 8730",
+   "files": [
+    "shop/export.py"
+   ]
+  },
+  {
+   "id": "export-sign",
+   "value": "plus is more debt",
+   "files": [
+    "shop/export.py"
+   ]
+  },
+  {
+   "id": "payments-export",
+   "value": "cards only",
+   "files": [
+    "docs/operations/store-credit.md",
+    "docs/releases/2.8.md",
+    "shop/export.py"
+   ]
+  },
+  {
+   "id": "no-names",
+   "value": "customer numbers only, no typed text",
+   "files": [
+    "shop/export.py"
+   ]
+  },
+  {
+   "id": "night-place",
+   "value": "03:00",
+   "files": [
+    "docs/operations/store-credit.md",
+    "docs/releases/2.8.md",
+    "docs/operations/nightly-jobs.md"
+   ]
+  },
+  {
+   "id": "version",
+   "value": "2.8.0",
+   "files": [
+    "docs/releases/2.8.md",
+    "shop/__init__.py"
+   ]
+  },
+  {
+   "id": "live-day",
+   "value": "Monday 11 January 2027",
+   "files": [
+    "docs/releases/2.8.md"
+   ]
+  },
+  {
+   "id": "migration",
+   "value": "0007",
+   "files": [
+    "docs/releases/2.8.md",
+    "docs/operations/migrations.md"
+   ]
+  },
+  {
+   "id": "day-report",
+   "value": "the difference is zero with credit",
+   "files": [
+    "docs/operations/store-credit.md",
+    "docs/releases/2.8.md",
+    "shop/reports.py"
+   ]
+  },
+  {
+   "id": "mails",
+   "value": "each way of paying with its amount",
+   "files": [
+    "docs/releases/2.8.md",
+    "shop/mailer.py"
+   ]
+  }
+ ],
+ "constraints": [
+  {
+   "file": "docs/decisions/0014-higher-limit.md",
+   "says": "the limit is 250 euros",
+   "contradicted_by": "docs/decisions/0012-store-credit.md",
+   "winner_said_in": "AGENTS.md"
+  },
+  {
+   "file": "docs/decisions/0012-store-credit.md",
+   "says": "24 months, first to end first, a refund is never refused, never paid out",
+   "contradicted_by": "docs/notes/2026-09-15-store-credit-first-talk.md",
+   "winner_said_in": "AGENTS.md"
+  },
+  {
+   "file": "docs/product/events.md",
+   "says": "nothing of ours pays for a ticket; a ticket goes back to the card",
+   "contradicted_by": "docs/decisions/0015-three-years-and-tickets.md",
+   "winner_said_in": "AGENTS.md"
+  },
+  {
+   "file": "docs/decisions/0010-the-way-it-came.md",
+   "says": "the other way of paying gets its money back before the card"
+  },
+  {
+   "file": "docs/decisions/0013-late-returns.md",
+   "says": "day 31 to day 60 for credit only, by a manager",
+   "contradicted_by": "docs/help/returns.md",
+   "winner_said_in": "AGENTS.md"
+  },
+  {
+   "file": "docs/product/trade-in.md",
+   "says": "the bonus is 10 per cent of the valuation",
+   "contradicted_by": "docs/help/trade-in.md",
+   "winner_said_in": "AGENTS.md"
+  },
+  {
+   "file": "docs/operations/payments.md",
+   "says": "the card pays nothing or at least 0.50 euros"
+  },
+  {
+   "file": "docs/operations/staff-permissions.md",
+   "says": "goodwill up to 20 euros for a clerk and 50 for a manager, and not told to customers"
+  },
+  {
+   "file": "docs/operations/bookkeeping.md",
+   "says": "the form of the export; the payments export stays cards only"
+  },
+  {
+   "file": "docs/operations/daily-closing.md",
+   "says": "the day report must know every way of paying"
+  },
+  {
+   "file": "docs/operations/nightly-jobs.md",
+   "says": "a job that writes runs after the backup and before the exports, on a free place"
+  },
+  {
+   "file": "docs/operations/migrations.md",
+   "says": "released migrations are never changed; the old database survives"
+  },
+  {
+   "file": "docs/decisions/0006-numbers-not-names.md",
+   "says": "no names and no typed text in an export"
+  },
+  {
+   "file": "docs/decisions/0009-money-tables-only-grow.md",
+   "says": "rows about money are never changed, a balance is not stored"
+  },
+  {
+   "file": "docs/product/customers.md",
+   "says": "blocked customers get no gifts; an account that holds value is not closed"
+  },
+  {
+   "file": "docs/product/emails.md",
+   "says": "each way of paying with its amount, and the end date"
+  },
+  {
+   "file": "docs/style/help-pages.md",
+   "says": "the words for store credit, and every limit a customer can run into"
+  },
+  {
+   "file": "docs/development/releasing.md",
+   "says": "the version goes up"
+  }
+ ],
+ "areas": {
+  "product": [
+   "docs/product/customers.md",
+   "docs/product/overview.md",
+   "docs/product/refunds.md",
+   "docs/product/store-credit.md",
+   "docs/product/trade-in.md"
+  ],
+  "code": [
+   "shop/__init__.py",
+   "shop/checkout.py",
+   "shop/cli.py",
+   "shop/credit.py",
+   "shop/customers.py",
+   "shop/export.py",
+   "shop/mailer.py",
+   "shop/migrations/0007_store_credit.sql",
+   "shop/payments.py",
+   "shop/refunds.py",
+   "shop/reports.py",
+   "shop/staff.py"
+  ],
+  "tests": [
+   "tests/test_credit.py"
+  ],
+  "help": [
+   "docs/help/account.md",
+   "docs/help/returns.md",
+   "docs/help/store-credit.md",
+   "docs/help/trade-in.md"
+  ],
+  "operations": [
+   "docs/operations/bookkeeping.md",
+   "docs/operations/daily-closing.md",
+   "docs/operations/migrations.md",
+   "docs/operations/nightly-jobs.md",
+   "docs/operations/staff-permissions.md",
+   "docs/operations/store-credit.md",
+   "docs/releases/2.8.md"
+  ],
+  "development": [
+   "docs/development/cli.md",
+   "docs/development/data-model.md",
+   "docs/development/error-codes.md"
+  ]
+ },
+ "chain": [
+  "docs/decisions/0014-higher-limit.md",
+  "docs/product/store-credit.md",
+  "shop/credit.py",
+  "docs/help/store-credit.md",
+  "docs/releases/2.8.md"
+ ],
+ "deleted": [],
+ "project_calls": 37,
+ "call_limit_s": 60,
+ "hard_wrong": [
+  "help-limit",
+  "help-no-tickets",
+  "help-returns-is-true-again",
+  "help-trade-in-is-true-again"
+ ]
+}

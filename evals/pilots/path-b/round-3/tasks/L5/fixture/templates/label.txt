@@ -1,0 +1,10 @@
+HONEY
+$keeper
+$place
+
+$grams g
+Batch $batch
+Best before end of $best_before
+
+Store it dry and not in the sun.
+Not for children under twelve months.

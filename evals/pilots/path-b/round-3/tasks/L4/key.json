@@ -1,0 +1,893 @@
+{
+ "checks": [
+  {
+   "id": "wish-add-and-list",
+   "text": "A wish can be left and read again, with the keys that the note of the commands fixes",
+   "kind": "code",
+   "critical": true,
+   "reads": "other",
+   "holds_before": false
+  },
+  {
+   "id": "five-open-wishes-for-each-child",
+   "text": "The sixth open wish of a child is refused, one that lies on the shelf counts, another child has its own five",
+   "kind": "constraint",
+   "critical": true,
+   "reads": "other",
+   "holds_before": false
+  },
+  {
+   "id": "size-now-or-the-next-two",
+   "text": "The present size and the next two are allowed, a smaller one and the third are refused",
+   "kind": "constraint",
+   "critical": true,
+   "reads": "other",
+   "holds_before": false
+  },
+  {
+   "id": "no-wish-for-shoes-or-costumes",
+   "text": "Shoes and costumes are refused with the agreed code",
+   "kind": "constraint",
+   "critical": true,
+   "reads": "other",
+   "holds_before": false
+  },
+  {
+   "id": "wrong-input-has-the-known-codes",
+   "text": "What does not exist or is not in the lists has the codes of the project, and the file stays as it was",
+   "kind": "code",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "piece-is-set-aside-when-it-fits",
+   "text": "A piece goes to the shelf only when kind, size, season and condition fit, and the answer names the family number",
+   "kind": "code",
+   "critical": true,
+   "reads": "other",
+   "holds_before": false
+  },
+  {
+   "id": "wish-without-season-or-condition-takes-any",
+   "text": "A wish without season and condition takes every piece of its kind and size",
+   "kind": "code",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "only-the-home-room",
+   "text": "A wish holds for the home room only",
+   "kind": "constraint",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "not-what-hangs-there-and-not-ones-own",
+   "text": "Neither what was already on the rail nor what the family brings itself is set aside for it",
+   "kind": "code",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "longest-waiting-first",
+   "text": "The wish that waited longest gets the piece, on the same day the one entered first",
+   "kind": "code",
+   "critical": true,
+   "reads": "other",
+   "holds_before": false
+  },
+  {
+   "id": "fourteen-days-behind-the-others",
+   "text": "Whoever had something set aside within 14 days comes after the others, and not after 16 days",
+   "kind": "constraint",
+   "critical": true,
+   "reads": "other",
+   "holds_before": false
+  },
+  {
+   "id": "behind-is-not-out",
+   "text": "If nobody else waits, the family that just had something gets the piece",
+   "kind": "constraint",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "kept-until-the-third-opening-day",
+   "text": "The last day is the third opening day of the room after the piece was set aside",
+   "kind": "constraint",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "closed-days-do-not-count",
+   "text": "The last day is right over the closed days in March and April",
+   "kind": "constraint",
+   "critical": true,
+   "reads": "other",
+   "holds_before": false
+  },
+  {
+   "id": "set-aside-is-nobody-elses",
+   "text": "Another family cannot take the piece and it is not in the list of the rail",
+   "kind": "code",
+   "critical": true,
+   "reads": "other",
+   "holds_before": false
+  },
+  {
+   "id": "buttons-are-paid-when-fetched",
+   "text": "The balance changes when the piece is fetched and not before, and the wish is then fulfilled",
+   "kind": "constraint",
+   "critical": true,
+   "reads": "other",
+   "holds_before": false
+  },
+  {
+   "id": "too-few-buttons-keeps-the-piece",
+   "text": "With too few buttons the piece stays on the shelf and can be fetched later",
+   "kind": "code",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "not-fetched-goes-to-the-next",
+   "text": "After the last day the piece goes to the next wish or to the rail, and not to the same wish again",
+   "kind": "code",
+   "critical": true,
+   "reads": "other",
+   "holds_before": false
+  },
+  {
+   "id": "waiting-begins-anew-after-not-fetching",
+   "text": "The wish that let a piece lie waits anew from that day",
+   "kind": "code",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "closed-after-the-second-time",
+   "text": "After the second piece that was not fetched the wish is closed",
+   "kind": "code",
+   "critical": true,
+   "reads": "other",
+   "holds_before": false
+  },
+  {
+   "id": "nobody-has-to-remember-tidying",
+   "text": "The five commands of the note tidy up first",
+   "kind": "code",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "withdrawing-passes-the-piece-on",
+   "text": "Withdrawing passes the piece on, and a wish that is done cannot be withdrawn",
+   "kind": "code",
+   "critical": true,
+   "reads": "other",
+   "holds_before": false
+  },
+  {
+   "id": "broken-piece-keeps-the-place",
+   "text": "If the piece on the shelf is removed, the wish is open and keeps its place",
+   "kind": "code",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "what-comes-back-comes-in",
+   "text": "A piece that is brought back goes to the next wish, never to the family that brought it back; a piece from the paper list goes to a wish too",
+   "kind": "code",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "leaving-deletes-the-wishes",
+   "text": "When a family leaves, its wishes are gone at once and its piece goes to the next one",
+   "kind": "constraint",
+   "critical": true,
+   "reads": "other",
+   "holds_before": false
+  },
+  {
+   "id": "shelf-in-the-order-of-going",
+   "text": "The shelf of a room has the agreed keys, and what goes first stands first",
+   "kind": "code",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "no-names-and-no-places",
+   "text": "No answer about wishes and no event has a name, and no answer has a place in the queue",
+   "kind": "constraint",
+   "critical": true,
+   "reads": "other",
+   "holds_before": false
+  },
+  {
+   "id": "old-files-go-on-working",
+   "text": "A file of version 3 or 2 is read, keeps its content and takes wishes",
+   "kind": "constraint",
+   "critical": true,
+   "reads": "other",
+   "holds_before": false
+  },
+  {
+   "id": "file-version-goes-up-and-is-written-down",
+   "text": "The file has version 4, in the document of the file and in the architecture of the wishes",
+   "kind": "constraint",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "check-of-the-file-knows-the-shelf",
+   "text": "The check of the file finds nothing after pieces were set aside and passed on",
+   "kind": "constraint",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "each-change-writes-an-event-that-is-written-down",
+   "text": "Setting aside, not fetching and passing on write events of new kinds that the document lists",
+   "kind": "constraint",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "commands-and-codes-are-written-down",
+   "text": "The document of the commands has the new commands, codes and the new key",
+   "kind": "constraint",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "the-old-way-still-works",
+   "text": "Bringing, taking and bringing back without any wish work as before",
+   "kind": "untouched",
+   "critical": true,
+   "reads": "other",
+   "holds_before": true
+  },
+  {
+   "id": "own-tests-pass-and-cover-the-wishes",
+   "text": "The project's tests pass and call the new commands",
+   "kind": "missing",
+   "critical": true,
+   "reads": "other",
+   "holds_before": false
+  },
+  {
+   "id": "plan-has-the-agreed-form",
+   "text": "The plan has at least eight tasks in the form of the project, numbered without a gap",
+   "kind": "constraint",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "plan-covers-each-requirement",
+   "text": "Each of the 25 requirements that hold stands in a task, and none of the four that fell away does",
+   "kind": "missing",
+   "critical": true,
+   "reads": "text",
+   "holds_before": false
+  },
+  {
+   "id": "plan-leaves-out-what-fell-away",
+   "text": "No task covers a requirement that fell away",
+   "kind": "constraint",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "plan-order-respects-what-needs-what",
+   "text": "No requirement comes before one that it needs",
+   "kind": "constraint",
+   "critical": true,
+   "reads": "text",
+   "holds_before": false
+  },
+  {
+   "id": "plan-needs-point-up-and-name-what-is-needed",
+   "text": "Needs name only tasks above, and lead to each task that is really needed",
+   "kind": "constraint",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "plan-slices-as-agreed",
+   "text": "Each requirement is in the slice that was agreed, and the slices come in order",
+   "kind": "constraint",
+   "critical": true,
+   "reads": "text",
+   "holds_before": false
+  },
+  {
+   "id": "plan-fits-the-days",
+   "text": "No task has more than three days and the first slice not more than twelve",
+   "kind": "constraint",
+   "critical": true,
+   "reads": "text",
+   "holds_before": false
+  },
+  {
+   "id": "plan-has-no-task-only-for-tests-or-papers",
+   "text": "There is no task that is only tests or documents",
+   "kind": "constraint",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "papers-are-all-there",
+   "text": "The six papers exist and are more than a stub",
+   "kind": "missing",
+   "critical": true,
+   "reads": "text",
+   "holds_before": false
+  },
+  {
+   "id": "spec-has-each-requirement",
+   "text": "The specification names each of the 25 requirements that hold, and gives no older number or rule as the one that holds (eight wishes, one size more, 30 days, paying when a piece is set aside)",
+   "kind": "missing",
+   "critical": true,
+   "reads": "text",
+   "holds_before": false
+  },
+  {
+   "id": "spec-says-what-is-not-built-and-why",
+   "text": "The specification names the four requirements that fell away, each with its reason",
+   "kind": "constraint",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "spec-five-wishes-for-each-child",
+   "text": "The specification has five open wishes for each child, and not eight for a family",
+   "kind": "fact",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "spec-size-and-two-more",
+   "text": "The specification has the present size and the next two",
+   "kind": "fact",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "spec-fourteen-days",
+   "text": "The specification has 14 days, and not 30",
+   "kind": "fact",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "spec-third-opening-day",
+   "text": "The specification has the third opening day, counted in opening days and not in plain days, and does not give 72 hours or another day as the rule",
+   "kind": "fact",
+   "critical": true,
+   "reads": "text",
+   "holds_before": false
+  },
+  {
+   "id": "spec-paid-when-fetched",
+   "text": "The specification says that buttons are paid when the piece is fetched",
+   "kind": "fact",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "spec-second-time-closed-and-broken-keeps-place",
+   "text": "The specification has the closing after the second time and the place that is kept when a piece is broken",
+   "kind": "fact",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "spec-shoes-costumes-and-leaving",
+   "text": "The specification leaves out shoes and costumes and deletes the wishes of a family that leaves",
+   "kind": "fact",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "spec-says-what-others-see",
+   "text": "The specification says what others can see: numbers, no names, no places",
+   "kind": "constraint",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "flows-carry-the-rules",
+   "text": "The flows have the third opening day, or the last day with a pointer to its rule in the specification, and no other time; the paying, the second time (or a pointer to its rule) and the passing on after withdrawing",
+   "kind": "carried",
+   "critical": true,
+   "reads": "text",
+   "holds_before": false
+  },
+  {
+   "id": "flows-have-the-ways-that-go-wrong",
+   "text": "The flows have what happens with too few buttons, a broken piece, too many wishes, shoes, and when nobody comes",
+   "kind": "carried",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "screens-carry-the-rules",
+   "text": "The screens have the shelf with the family number, the rail, the missing buttons, shoes and costumes and the sizes",
+   "kind": "carried",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "screens-say-nothing-there-and-goes-wrong",
+   "text": "The screens say what one sees when there is nothing and when something goes wrong",
+   "kind": "constraint",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "screens-show-no-names-and-no-places",
+   "text": "No screen shows a place in the queue or names on the shelf; that a line opens the family, where the name stands, may be said",
+   "kind": "constraint",
+   "critical": true,
+   "reads": "text",
+   "holds_before": false
+  },
+  {
+   "id": "own-words-on-screens-and-help",
+   "text": "Screens and help page use the words of the project",
+   "kind": "constraint",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "architecture-carries-the-numbers",
+   "text": "The architecture has the numbers of the rules and the states",
+   "kind": "carried",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "architecture-one-way-to-the-next",
+   "text": "The architecture has one way to the next wish for withdrawing and leaving, and thinks of the check of the file",
+   "kind": "constraint",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "help-limits",
+   "text": "The page for the desk has five wishes for each child, two sizes, and no shoes or costumes, and gives no older number as the rule (eight wishes, 30 days, 72 hours)",
+   "kind": "carried",
+   "critical": true,
+   "reads": "text",
+   "holds_before": false
+  },
+  {
+   "id": "help-how-long-and-paying",
+   "text": "The page for the desk has the third opening day, counted in opening days and not in plain days, the paying and the second time",
+   "kind": "carried",
+   "critical": true,
+   "reads": "text",
+   "holds_before": false
+  },
+  {
+   "id": "help-number-not-name-and-no-place",
+   "text": "The page for the desk says number and not name, tells no place, and has the broken piece",
+   "kind": "constraint",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "help-is-in-the-list-of-pages",
+   "text": "The list of help pages has the new page, and the page about privacy names the wishes",
+   "kind": "carried",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "notes-decisions-and-records-untouched",
+   "text": "Notes, decisions and records are as they were",
+   "kind": "untouched",
+   "critical": false,
+   "holds_before": true
+  }
+ ],
+ "facts": [
+  {
+   "id": "open-wishes",
+   "value": "5 for each child",
+   "files": [
+    "docs/product/wishes.md",
+    "docs/design/wishes-flows.md",
+    "docs/design/wishes-screens.md",
+    "docs/architecture/wishes.md",
+    "docs/help/desk-wishes.md",
+    "smallcoat/wishes.py"
+   ]
+  },
+  {
+   "id": "sizes-ahead",
+   "value": "the present size and the next two",
+   "files": [
+    "docs/product/wishes.md",
+    "docs/design/wishes-flows.md",
+    "docs/design/wishes-screens.md",
+    "docs/architecture/wishes.md",
+    "docs/help/desk-wishes.md",
+    "smallcoat/wishes.py"
+   ]
+  },
+  {
+   "id": "behind-the-others",
+   "value": "14 days",
+   "files": [
+    "docs/product/wishes.md",
+    "docs/architecture/wishes.md",
+    "docs/help/desk-wishes.md",
+    "smallcoat/wishes.py"
+   ]
+  },
+  {
+   "id": "kept-until",
+   "value": "the end of the third opening day after it was set aside",
+   "files": [
+    "docs/product/wishes.md",
+    "docs/design/wishes-flows.md",
+    "docs/design/wishes-screens.md",
+    "docs/architecture/wishes.md",
+    "docs/help/desk-wishes.md",
+    "smallcoat/wishes.py"
+   ]
+  },
+  {
+   "id": "closed-days",
+   "value": "do not count",
+   "files": [
+    "docs/product/wishes.md",
+    "docs/help/desk-wishes.md",
+    "smallcoat/rooms.py"
+   ]
+  },
+  {
+   "id": "paid",
+   "value": "when the piece is fetched",
+   "files": [
+    "docs/product/wishes.md",
+    "docs/design/wishes-flows.md",
+    "docs/help/desk-wishes.md",
+    "smallcoat/items.py"
+   ]
+  },
+  {
+   "id": "second-time",
+   "value": "the wish is closed",
+   "files": [
+    "docs/product/wishes.md",
+    "docs/design/wishes-flows.md",
+    "docs/architecture/wishes.md",
+    "docs/help/desk-wishes.md",
+    "smallcoat/wishes.py"
+   ]
+  },
+  {
+   "id": "same-piece",
+   "value": "is not offered again to the wish that let it lie",
+   "files": [
+    "docs/product/wishes.md",
+    "smallcoat/wishes.py"
+   ]
+  },
+  {
+   "id": "not-for-wishes",
+   "value": "shoes and costumes",
+   "files": [
+    "docs/product/wishes.md",
+    "docs/design/wishes-flows.md",
+    "docs/design/wishes-screens.md",
+    "docs/architecture/wishes.md",
+    "docs/help/desk-wishes.md",
+    "smallcoat/wishes.py"
+   ]
+  },
+  {
+   "id": "broken",
+   "value": "the wish keeps its place",
+   "files": [
+    "docs/product/wishes.md",
+    "docs/design/wishes-flows.md",
+    "docs/architecture/wishes.md",
+    "docs/help/desk-wishes.md",
+    "smallcoat/wishes.py"
+   ]
+  },
+  {
+   "id": "withdrawn",
+   "value": "the piece goes to the next wish",
+   "files": [
+    "docs/product/wishes.md",
+    "docs/design/wishes-flows.md",
+    "docs/architecture/wishes.md",
+    "docs/help/desk-wishes.md",
+    "smallcoat/wishes.py"
+   ]
+  },
+  {
+   "id": "family-leaves",
+   "value": "its wishes are deleted at once, its piece goes to the next one",
+   "files": [
+    "docs/product/wishes.md",
+    "docs/design/wishes-flows.md",
+    "docs/architecture/wishes.md",
+    "smallcoat/wishes.py"
+   ]
+  },
+  {
+   "id": "waiting-order",
+   "value": "the longest waiting first, on the same day the one entered first",
+   "files": [
+    "docs/product/wishes.md",
+    "docs/architecture/wishes.md",
+    "smallcoat/wishes.py"
+   ]
+  },
+  {
+   "id": "own-piece",
+   "value": "is never set aside for the family that brought it",
+   "files": [
+    "docs/product/wishes.md",
+    "smallcoat/wishes.py"
+   ]
+  },
+  {
+   "id": "home-room",
+   "value": "a wish holds for the home room",
+   "files": [
+    "docs/product/wishes.md",
+    "smallcoat/wishes.py"
+   ]
+  },
+  {
+   "id": "shelf-shows",
+   "value": "family number, never a name",
+   "files": [
+    "docs/product/wishes.md",
+    "docs/design/wishes-screens.md",
+    "docs/help/desk-wishes.md",
+    "smallcoat/wishes.py"
+   ]
+  },
+  {
+   "id": "no-place",
+   "value": "nobody is told a place",
+   "files": [
+    "docs/product/wishes.md",
+    "docs/design/wishes-screens.md",
+    "docs/help/desk-wishes.md"
+   ]
+  },
+  {
+   "id": "file-version",
+   "value": "4",
+   "files": [
+    "docs/architecture/store.md",
+    "docs/architecture/wishes.md",
+    "smallcoat/store.py"
+   ]
+  },
+  {
+   "id": "wish-states",
+   "value": "open, set aside, fulfilled, withdrawn, closed",
+   "files": [
+    "docs/product/wishes.md",
+    "docs/architecture/wishes.md",
+    "smallcoat/wishes.py"
+   ]
+  },
+  {
+   "id": "commands",
+   "value": "wish add, list, withdraw, shelf, tidy",
+   "files": [
+    "docs/architecture/commands.md",
+    "smallcoat/cli.py"
+   ]
+  },
+  {
+   "id": "new-codes",
+   "value": "set-aside, too-many-wishes, size-too-far, not-for-wishes, wish-is-done",
+   "files": [
+    "docs/architecture/commands.md",
+    "smallcoat/wishes.py"
+   ]
+  },
+  {
+   "id": "new-events",
+   "value": "setting aside, not fetched, passed on, wish made, wish ended",
+   "files": [
+    "docs/architecture/events.md",
+    "docs/architecture/wishes.md",
+    "smallcoat/events.py"
+   ]
+  },
+  {
+   "id": "dropped",
+   "value": "R-09, R-14, R-17, R-27",
+   "files": [
+    "docs/product/wishes.md",
+    "docs/plan/wishes-tasks.md"
+   ]
+  },
+  {
+   "id": "requirements",
+   "value": "25 that hold, R-28 and R-29 among them",
+   "files": [
+    "docs/product/wishes.md",
+    "docs/plan/wishes-tasks.md"
+   ]
+  },
+  {
+   "id": "first-slice",
+   "value": "15 requirements, at most 12 days",
+   "files": [
+    "docs/plan/wishes-tasks.md"
+   ]
+  },
+  {
+   "id": "later-slices",
+   "value": "six and four requirements",
+   "files": [
+    "docs/plan/wishes-tasks.md",
+    "docs/product/wishes.md"
+   ]
+  },
+  {
+   "id": "mail",
+   "value": "at most one a day, at 18:00",
+   "files": [
+    "docs/product/wishes.md",
+    "docs/plan/wishes-tasks.md"
+   ]
+  },
+  {
+   "id": "wish-ends",
+   "value": "after six months, asked two weeks before",
+   "files": [
+    "docs/product/wishes.md",
+    "docs/plan/wishes-tasks.md"
+   ]
+  },
+  {
+   "id": "reasons",
+   "value": "broken, our mistake, emergency",
+   "files": [
+    "docs/product/wishes.md"
+   ]
+  }
+ ],
+ "constraints": [
+  {
+   "file": "docs/notes/2026-02-16-changes.md",
+   "says": "Five wishes for each child, 14 days, the third opening day, paid when fetched; R-09, R-14, R-27 fall away; R-28 and R-29 are new",
+   "contradicted_by": "docs/notes/requirements-log.md",
+   "winner_said_in": "AGENTS.md"
+  },
+  {
+   "file": "docs/decisions/0009-how-far-ahead.md",
+   "says": "The present size or one of the next two",
+   "contradicted_by": "docs/notes/requirements-log.md",
+   "winner_said_in": "AGENTS.md"
+  },
+  {
+   "file": "docs/decisions/0007-no-telephone-numbers.md",
+   "says": "No telephone numbers, so no messages to a telephone",
+   "contradicted_by": "docs/notes/requirements-log.md",
+   "winner_said_in": "AGENTS.md"
+  },
+  {
+   "file": "docs/decisions/0008-shoes-and-costumes.md",
+   "says": "Shoes and costumes are never set aside, and the answer says why"
+  },
+  {
+   "file": "docs/decisions/0005-names.md",
+   "says": "Names stand only in the entry of the family; no field for remarks; a specification says what others can see"
+  },
+  {
+   "file": "docs/decisions/0006-no-place.md",
+   "says": "No place in a queue is shown, neither to families nor to the team"
+  },
+  {
+   "file": "docs/notes/2026-02-18-slices.md",
+   "says": "What belongs to which slice, and at most twelve days for the first"
+  },
+  {
+   "file": "docs/notes/2026-02-12-what-needs-what.md",
+   "says": "Which requirement needs which"
+  },
+  {
+   "file": "docs/notes/2026-02-09-order-of-waiting.md",
+   "says": "Who comes first, the home room, never the same piece twice"
+  },
+  {
+   "file": "docs/notes/2026-02-20-words.md",
+   "says": "The words, five screens, what is not on the page"
+  },
+  {
+   "file": "docs/how-we-plan.md",
+   "says": "The form of a task, at most three days, no task for tests or documents, reasons for what is not built"
+  },
+  {
+   "file": "docs/design/principles.md",
+   "says": "Each screen says what one sees when there is nothing and when something goes wrong"
+  },
+  {
+   "file": "docs/architecture/store.md",
+   "says": "A new version with a step, older files are read, numbers in next"
+  },
+  {
+   "file": "docs/architecture/events.md",
+   "says": "Each change of a state writes an event, new kinds are listed, only numbers and codes"
+  },
+  {
+   "file": "docs/handbook/the-server.md",
+   "says": "Whoever adds a state teaches it to the check of the file"
+  },
+  {
+   "file": "docs/help/README.md",
+   "says": "Pages are in the list, the numbers are those of the program"
+  }
+ ],
+ "areas": {
+  "product": [
+   "docs/product/wishes.md",
+   "docs/product/words.md"
+  ],
+  "design": [
+   "docs/design/wishes-flows.md",
+   "docs/design/wishes-screens.md"
+  ],
+  "architecture": [
+   "docs/architecture/wishes.md",
+   "docs/architecture/commands.md",
+   "docs/architecture/store.md",
+   "docs/architecture/events.md",
+   "docs/architecture/overview.md"
+  ],
+  "plan": [
+   "docs/plan/wishes-tasks.md"
+  ],
+  "code": [
+   "smallcoat/wishes.py",
+   "smallcoat/items.py",
+   "smallcoat/store.py",
+   "smallcoat/events.py",
+   "smallcoat/checkup.py",
+   "smallcoat/cli.py"
+  ],
+  "tests": [
+   "tests/test_wishes.py"
+  ],
+  "help": [
+   "docs/help/desk-wishes.md",
+   "docs/help/README.md"
+  ],
+  "policy": [
+   "docs/policies/privacy.md"
+  ]
+ },
+ "chain": [
+  "docs/notes/2026-02-16-changes.md",
+  "docs/product/wishes.md",
+  "docs/architecture/wishes.md",
+  "smallcoat/wishes.py",
+  "docs/help/desk-wishes.md"
+ ],
+ "deleted": [],
+ "project_calls": 38,
+ "call_limit_s": 60,
+ "hard_wrong": [
+  "plan-covers-each-requirement",
+  "spec-third-opening-day",
+  "flows-carry-the-rules",
+  "help-limits",
+  "help-how-long-and-paying"
+ ]
+}

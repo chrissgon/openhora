@@ -1,0 +1,14 @@
+Subject: Welcome to the $library
+
+Hello $name,
+
+you are a member now. This is what you need to know:
+
+- Three tools at a time, for $loan_days days. You can renew once for $renewal_days days.
+- Borrowing is free. It only costs something when a tool comes back late ($fee_per_day a day), dirty ($cleaning) or not at all.
+- We are open on Tuesday and Thursday from 17:00 to 20:00 and on Saturday from 10:00 to 14:00.
+
+All tools are on $site. If you do not know which one you need, come by and tell us what you want to do. That is the nicest part of our work.
+
+The volunteers of the $library
+$email

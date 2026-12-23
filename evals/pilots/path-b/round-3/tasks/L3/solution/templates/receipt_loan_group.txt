@@ -1,0 +1,15 @@
+$library
+LOAN $loan
+
+$name
+$tool ($tool_id)
+
+Borrowed  $borrowed
+Due       $due
+
+You can renew once for $renewal_days days, before the due day.
+Late: we call your coordinator.
+Dirty: $cleaning. Please brush it off, that is all we ask.
+
+Something broken? Tell us. We do not bite.
+$email
