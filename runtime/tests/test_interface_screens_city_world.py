@@ -2608,6 +2608,21 @@ console.log(JSON.stringify({ ...o, blur: selectedOf(world) }));
     assert out["blur"] == []
 
 
+@needs_node
+def test_with_two_open_buildings_the_labels_edge_goes_to_the_one_under_the_mouse_and_not_to_the_keyboards(tmp_path):
+    """Neither outside is drawn, so no corners: the order of the two is all that says where the edge goes."""
+    out = node(tmp_path, RIG + MARK + HOVERED + r"""
+const { world, model } = await make("s3-c-world");
+const [f, g] = model.plan.buildings;
+world.control.input.panBy(0, 260); await run(40, 16, 1);
+mouse(world, onScreen(world, model, f, 0.5, 0.2)); await run(4);
+fire(entryOf(world, model.projects.find((x) => x.id === g.id).name), "focus"); await run(4);
+console.log(JSON.stringify({ f: f.id, open: [f, g].map((b) => Boolean(world.interiorOf(b.id))), marks: marksOf(world), edge: selectedOf(world), named: all(world.el, ".wb-scr-02-blabel").map((n) => n.attrs["data-project"]), g: g.id }));
+""")
+    assert out["open"] == [True, True] and {out["f"], out["g"]} <= set(out["named"]), out
+    assert out["marks"] == [] and out["edge"] == [out["f"]], out
+
+
 # --- review round 3, L1: a double tap or click on empty ground goes to the overview -----------------------------------------------------------------------------------------
 
 
