@@ -391,9 +391,15 @@ CMD_TASK_NOT_RUNNING: Task 3 was not running.
 CMD_TASK_RETRY: Task 3 is ready to run again.
 CMD_TASK_STOPPED: Task 3 stopped.
 CONFIG_PENDING: The project's settings changed, so I stopped. Whoever looks after the platform must accept the change before I go on.
+CONV_BTN_CONTINUE: Continue
+CONV_BTN_OFF: Turn it off
 CONV_COMPANY_DEEPSEEK: DeepSeek, served by DeepInfra through OpenRouter
 CONV_KEPT_DEEPSEEK: The messages may be kept for as long as the terms of these companies allow. We ask them not to train AI with the messages.
 CONV_NA: Conversation is not available in this project for now. Buttons and commands work: /help.
+CONV_NOTICE: Before I read this: messages you write in words go to an artificial intelligence (AI) service of another company (<company>), which may keep them. If a card is waiting, its text may go too. Requests for work also go to the AI that does the project's work. Buttons and commands do not.
+CONV_NOTICE_TAP: To turn conversation off, tap below or type "/conversation off" at any time. Your message is waiting: tap Continue to send it.
+CONV_NOTICE_WORDS: To turn conversation off, answer "no", or type "/conversation off" at any time. Your message is waiting: answer "yes" to send it.
+CONV_NOTSENT: The message that was waiting was not sent. If you still need it, write it again.
 CONV_OFF_PERSON: Conversation is off for you, so I only read buttons and commands. To turn it on, type /conversation on.
 CONV_OFF_PROJECT: Conversation is off in the project's settings, so I only read buttons and commands.
 CONV_OFF_REPLY: Conversation is off. What you write in words goes to no AI, except when you answer a question of the project or use "/ask", "/research" or "/new". To turn it on: /conversation on.
