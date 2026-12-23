@@ -110,7 +110,7 @@ KINDS = ("text", "action", "attachment")
 ACTIONS = (None, "yes", "no", "approve", "reject", "release", "invalid")      # a button of the question or a card; "invalid" is an update whose attachments are not valid
 
 # The name of every claimer, as S41-2 (bridge) and S41-3 (operations) will name the rows of `turn_order.ORDER` (the two specs list them: they are asserted equal there).
-BRIDGE_NAMES = ("drop-unlisted", "drop-invalid-attachments", "ignore", "forwarded-refusal", "reply-to-card", "conversation-answer", "reminder-draft-answer", "reminder-expired-yes", "write-draft-answer",
+BRIDGE_NAMES = ("drop-unlisted", "drop-invalid-attachments", "text-too-long", "ignore", "forwarded-refusal", "reply-to-card", "conversation-answer", "reminder-draft-answer", "reminder-expired-yes", "write-draft-answer",
                 "plan-confirm-word", "card-word", "research-stop", "card-again", "card-revise", "project-switch", "help-in-words", "attachment-line", "attachment-arrived", "attachment-typed",
                 "remind-typed", "reminder-form", "reminders-list", "forget-typed", "tap", "usage", "help-typed", "conversation-typed", "project-typed", "pending-typed",
                 "decision-typed", "reply", "say")
@@ -920,6 +920,14 @@ def trace_claimers(monkeypatch):
     # the bridge's claimers, in the order `_handle` calls them
     wrap(monkeypatch, bridge.Bridge, "config_pending", bridge_event(0), "called", "drop-unlisted")
     wrap(monkeypatch, bridge.provider, "valid_attachments", bridge_event(0), "none", "drop-invalid-attachments")
+    too_long = messaging_turn.ROWS["text-too-long"]
+
+    def text_too_long(*args):
+        taken = too_long(*args)
+        if taken:
+            rec().event("bridge", "text-too-long")
+        return taken
+    monkeypatch.setitem(messaging_turn.ROWS, "text-too-long", text_too_long)
     wrap(monkeypatch, bridge.remind.Reminders, "answer", bridge_event(0), "truthy", "reminder-draft-answer")
     wrap(monkeypatch, bridge.remind.Reminders, "late", bridge_event(0), "truthy", "reminder-expired-yes")
     wrap(monkeypatch, bridge.Bridge, "write_answers", bridge_event(0), "truthy", "write-draft-answer")

@@ -64,6 +64,7 @@ import ops_file_read
 import ops_interpret
 import ops_natural_writes
 import ops_todo
+import person_text
 
 
 def _turns():
@@ -195,6 +196,13 @@ def reads_words(project: str, sender=None, channel: str = "messaging") -> bool:
     return operations.holds("interpret", "messaging", ctx["cfg"]["channels"], sender) or ops_interpret.enabled(ctx, channel, sender)
 
 
+def within_limit(ctx: dict, text, channel=None) -> None:
+    """Refuse a person's text over the project's limit (runtime/person_text.py) before anything stores or reads it: a line here, a request and an answer in runtime/ops.py."""
+    too_long = person_text.refusal(text, ctx["cfg"], "parts" if channel == "messaging" else "project")
+    if too_long:
+        raise core.OpsError(too_long, 2)
+
+
 def say(project: str, text: str, channel: str | None = None, sender: str | None = None, can_send: dict | None = None, plan_ok: dict | None = None, decide: bool = False,
         route_pass: str | None = None, stored_line: str | None = None) -> dict:
     """One turn of the conversation with the planning agent (decision D12), one more shell of this layer. The person's
@@ -237,6 +245,7 @@ def say(project: str, text: str, channel: str | None = None, sender: str | None 
         raise core.OpsError("decide, route_pass and stored_line are messaging arguments", 2)
     ops_actor.require(channel, sender)
     ctx = core.context(project)
+    within_limit(ctx, text, channel)
     said = core._text(text, "the line")
     store = ctx["store"]
     turns = _turns()      # the order of who takes the line is the table of runtime/turn_order.py, stage `ops`; its dispatcher is runtime/ops_turn.py (S41-3)
@@ -828,6 +837,7 @@ def _drain_line(project: str, ctx: dict, message_id: int) -> dict:
              if m["id"] == message_id]
     if not found:
         raise core.OpsError(f"message {message_id} is not in the conversation", 1)
+    within_limit(ctx, found[0]["text"], DRAIN)      # a line stored before the limit went down: the queue tells its sender why it was not answered
     extras = {}
     reply, request_id, pending_id, ran, run_id, offered = _turns().dispatch(project, ctx, found[0]["text"], DRAIN, message_id, None, extras)
     core._stored(ctx, ctx["store"].message_add, conversation=CONVERSATION, role="assistant",

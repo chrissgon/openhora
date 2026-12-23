@@ -41,6 +41,7 @@ import messaging_inbound as inbound
 import messaging_provider as provider
 import natural
 import natural_writes
+import person_text
 import turn_order
 
 TRACE = None      # None, or a function that a test sets to receive `(name, turn)` of the row that took a line
@@ -173,6 +174,25 @@ def drop_invalid_attachments(bridge, turn) -> bool:
             return True
         turn.update = dict(turn.update, attachments=found)
     return False
+
+
+def text_too_long(bridge, turn) -> bool:
+    """The project's limit of a person's text, before `_read` parses it. Nothing of the message is done or kept: a file that came with it is not fetched. The log has no size, no sender and no text."""
+    update = turn.update
+    if update.get("action") or turn.forwarded:
+        return False
+    project = bridge.project_of(turn.sender, turn.listed)
+    cfg = bridge.cfg(project)
+    limit = person_text.limit_of(cfg)
+    found = person_text.longer(update.get("text_length") or 0, limit) or person_text.problem(update.get("text"), limit)
+    if found is None:
+        return False
+    said = person_text.sentence(found, cfg, "files" if bridge.messenger.capabilities().get("attachments") else "parts")
+    if update.get("attachments"):
+        said += " " + bridge.t("TEXT_LIMIT_FILE_LEFT", project=project)
+    bridge.log("a text over the limit was refused")
+    bridge.reply(turn.chat, said, project)
+    return True
 
 
 def ignore(bridge, turn) -> bool:
@@ -665,7 +685,7 @@ def say_queue(bridge, turn) -> bool:
 
 
 ROWS = {
-    "drop-unlisted": drop_unlisted, "drop-invalid-attachments": drop_invalid_attachments, "ignore": ignore, "forwarded-refusal": forwarded_refusal, "reply-to-card": reply_to_card,
+    "drop-unlisted": drop_unlisted, "drop-invalid-attachments": drop_invalid_attachments, "text-too-long": text_too_long, "ignore": ignore, "forwarded-refusal": forwarded_refusal, "reply-to-card": reply_to_card,
     "frame": frame, "project-switch": project_switch, "help-in-words": help_in_words,
     "attachment-line": attachment_line, "attachment-arrived": attachment_arrived, "attachment-typed": attachment_typed, "remind-typed": remind_typed,
     "reminder-form": reminder_form, "reminders-list": reminders_list, "forget-typed": forget_typed, "tap": tap, "usage": usage, "help-typed": help_typed, "conversation-typed": conversation_typed,

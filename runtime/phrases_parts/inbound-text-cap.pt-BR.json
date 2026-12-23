@@ -1,0 +1,13 @@
+{
+  "package": "inbound-text-cap",
+  "table": {
+    "TEXT_LIMIT_POINT": ".",
+    "TEXT_TOO_LONG": "Sua mensagem é longa demais: tem {n} caracteres e o limite é {max}. Nada foi feito.",
+    "TEXT_TOO_LONG_FOLDED": "Sua mensagem tem caracteres especiais que a deixam maior do que parece: ela conta como {n} e o limite é {max}. Nada foi feito.",
+    "TEXT_LIMIT_WAY_FILES": "Envie em partes menores ou como arquivo.",
+    "TEXT_LIMIT_WAY_PARTS": "Envie em partes menores.",
+    "TEXT_LIMIT_WAY_PROJECT": "Coloque o texto em um arquivo do projeto e escreva aqui o nome do arquivo, ou aumente text_limit nas configurações do projeto.",
+    "TEXT_LIMIT_FILE_LEFT": "O arquivo que veio junto não foi guardado."
+  },
+  "same_as_english": []
+}

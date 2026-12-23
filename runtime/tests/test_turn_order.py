@@ -64,7 +64,7 @@ def test_the_bridge_names_are_the_ones_of_the_entry_kit_in_the_same_order():
     assert read_as_claimers(turn_order.names("bridge")) == ek.BRIDGE_NAMES
     assert turn_order.names("bridge-say") == ek.BRIDGE_SAY_NAMES
     assert read_as_claimers(turn_order.names("bridge")) + turn_order.names("bridge-say") == tuple(n for n in ek.CLAIMER_NAMES if n in ek.BRIDGE_NAMES + ek.BRIDGE_SAY_NAMES)
-    assert len(turn_order.names("bridge")) == 24 and len(turn_order.names("bridge-say")) == 5, "31 rows before S41-8, the seven of the frame replaced by one, and S41-11 took `write-form` and `say-natural` out; 1b added `conversation-typed` and `conversation-closed`, 1c `conversation-notice`, conversation-4 took `delete-refusal-before-queue` out"
+    assert len(turn_order.names("bridge")) == 25 and len(turn_order.names("bridge-say")) == 5, "31 rows before S41-8, the seven of the frame replaced by one, and S41-11 took `write-form` and `say-natural` out; 1b added `conversation-typed` and `conversation-closed`, 1c `conversation-notice`, INBOUND-TEXT-CAP `text-too-long`"
     assert turn_order.names("bridge").count(FRAME_ROW) == 1 and len(FRAME_TRACE) == 9
 
 
@@ -117,7 +117,7 @@ def test_the_table_imports_only_the_standard_library():
 def test_the_dispatcher_imports_no_operations_module():
     """The layer map (scripts/tests/test_layer_map.py) says it too; the names are checked here, where the reader looks."""
     found = imported(RUNTIME / "messaging_turn.py")
-    assert found == {"__future__", "card_words", "command_words", "greeting", "messaging_inbound", "messaging_provider", "natural", "natural_writes", "turn_order"}, found
+    assert found == {"__future__", "card_words", "command_words", "greeting", "messaging_inbound", "messaging_provider", "natural", "natural_writes", "person_text", "turn_order"}, found
     assert not {name for name in found if name.startswith("ops") or name in ("operations", "shell_kit", "messaging_bridge")}
 
 
@@ -185,6 +185,9 @@ class Double:
     @contextlib.contextmanager
     def read_once(self):
         yield
+
+    def cfg(self, project=None, chat=None):      # INBOUND-TEXT-CAP: the row `text-too-long` reads the project's limit; the default here
+        return {}
 
     def projects_for(self, sender):
         return [{"id": "p1"}]
