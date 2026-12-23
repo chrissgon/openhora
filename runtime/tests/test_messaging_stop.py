@@ -408,6 +408,21 @@ def test_a_disk_that_refuses_the_file_ends_the_stop_as_ever(world, monkeypatch):
     assert list((world.base / "state").iterdir()) == [] and any("could not be written" in line for line in world.log)
 
 
+@pytest.mark.parametrize("end", ["a crash", "a stop, the disk still full"])
+def test_a_list_that_cannot_be_written_again_does_not_tell_a_person_who_was_served(world, monkeypatch, end):
+    world.ops.senders, served = [SENDER, OTHER], []
+    world.stop_with(update("old"), update("b", OTHER))
+    target = world.start()
+    monkeypatch.setattr(stop_module.bridge.Bridge, "handle", lambda _, given: served.append(given["text"]))
+    with monkeypatch.context() as full:
+        full.setattr(stop_module.os, "replace", lambda *_: (_ for _ in ()).throw(OSError(28, "no")))
+        target.handle(update("old, sent again"))
+        if end != "a crash":
+            target.finish()
+    world.start().tick()
+    assert served == ["old, sent again"] and world.chat.sent.count((SENDER, STOPPED)) == 1
+
+
 def test_a_provider_that_is_polled_is_left_alone(world):
     world.chat = Chat(listen=False)
     target = world.start()

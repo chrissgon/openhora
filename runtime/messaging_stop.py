@@ -59,7 +59,7 @@ class StopBridge(bridge.Bridge):
             pass
 
     def save_untold(self) -> None:
-        """Atomic, mode 0600; no file when no chat is left. A failure is logged: the chats are still told while this process runs."""
+        """Atomic, mode 0600; no file when no chat is left. A failure is logged and leaves no file: the chats are still told while this process runs."""
         temporary = f"{self.untold_path}.{uuid.uuid4().hex}.tmp"
         try:
             left = sorted(dict(self.untold).items(), key=lambda item: item[1])[-MAX_CHATS:]
@@ -74,10 +74,11 @@ class StopBridge(bridge.Bridge):
             os.replace(temporary, self.untold_path)
         except OSError as e:
             self.note(f"the list of chats to tell after a stop could not be written ({e.__class__.__name__})")
-            try:
-                os.unlink(temporary)
-            except OSError:
-                pass
+            for path in (temporary, self.untold_path):      # an old list would tell a person who was told and served since; none tells nobody
+                try:
+                    os.unlink(path)
+                except OSError:
+                    pass
 
     # --- telling ---------------------------------------------------------------------------------------------------
 
