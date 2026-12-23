@@ -269,6 +269,8 @@ One paragraph per module, `file`: what it owns, a blank line between (SPEC-HOTSP
 
 `ops_mailbox.py`: The operations `mail-draft`, `mail-archive`, `mail-move`, `mail-mark` and `mail-trash` (W3): the references `<source>#<n>` are resolved with the caller's own right to read the snapshot, then `account_start.start` prepares the card; none writes, sends or deletes
 
+`card_line.py`: The one rule for a person's text in a one-line field of a card (W-FRAME, decision W0-D8): the normal form of what the person typed (NFC, plain spaces), what is refused (marks that pile up, a mark on nothing, a character that draws nothing), and how a service's text is shown. Used by the five documents of the writes to the person's own accounts and by `mail_refs.py`.
+
 `tasks_document.py`: The document of a change to the person's own task list and nothing that writes (CB-5): the effect document, its card, its closed facts and the flags of the writer's verbs; a task is a title only.
 
 `effect_tasks.py`: The effect kind `tasks` (CB-5), the step path like `calendar`: `execute`, the one place a task is added or completed, which refuses an approval of another hash, reads a completion's task again (its etag must be the one read) and sends the one verb after the dry run's hash matches.

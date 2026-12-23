@@ -608,3 +608,24 @@ def test_limit_57_a_trash_of_the_writer_is_never_a_permanent_delete_every_reques
         module.common.guarded(module.ALLOWED, r["method"], r["path"])
     assert {r["method"] for r in fake.requests} == {"GET", "PATCH"} and fake.violations == []
     assert fake.files[fdw.FILE_ID]["trashed"] is True, "the file is in the trash, not gone"
+
+
+def test_a_name_with_accents_is_looked_for_in_both_forms_and_a_plain_name_once(fake, home):
+    fake.add_file(fdw.FILE_ID, "Relato\u0301rio.md", b"the person's own\n")
+    found = json.loads(run(["file-meta", "--folder", fdw.FOLDER_ID, "--name", "Relat\u00f3rio.md"], fake, home).stdout)
+    assert found["exists"] is True
+    done = run(create_args(TEXT, home, name="Relat\u00f3rio.md"), fake, home)
+    assert done.returncode == 1 and done.stderr.startswith("error: taken:") and not [m for m, *_ in fake.listing() if m in ("POST", "PUT")]
+    assert json.loads(run(["file-meta", "--folder", fdw.FOLDER_ID, "--name", "S\u00f3.md"], fake, home).stdout)["exists"] is False
+    fake.requests.clear()
+    run(["file-meta", "--folder", fdw.FOLDER_ID, "--name", "Plain.md"], fake, home)
+    assert [m for m, *_ in fake.listing()] == ["GET", "GET"], "the folder and the one name"
+
+
+def test_a_lost_answer_of_a_name_with_accents_is_found_by_the_retry(fake, home):
+    args = create_args(TEXT, home, name="Relat\u00f3rio.md")
+    fake.lose_answer = "POST"
+    assert run(args, fake, home).returncode == 4
+    fake.lose_answer = None
+    done = run(args, fake, home)
+    assert done.returncode == 0 and json.loads(done.stdout)["replayed"] is True, done.stderr

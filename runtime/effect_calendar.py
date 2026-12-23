@@ -188,7 +188,10 @@ def _applied(doc: dict, got: dict) -> bool:
         return False
     try:
         now = calendar_document.from_service(got["event"])
-        return not [name for name in calendar_document.changed_fields(now, doc["event"]) if name in doc["changed"]]
+        event = doc["event"]      # one approved before W-FRAME may hold a title or a place that is not in the form `now` has
+        want = {**event, "title": calendar_document.line_or_blank(event["title"], calendar_document.TITLE_MAX),
+                "location": calendar_document.line_or_blank(event["location"], calendar_document.LOCATION_MAX)}
+        return not [name for name in calendar_document.changed_fields(now, want) if name in doc["changed"]]
     except effects.EffectError:
         return False
 

@@ -88,7 +88,7 @@ def zone():
 
 
 def test_a_document_made_before_this_change_has_the_hash_and_the_keys_it_had():
-    assert send_document.REPLY_KEYS == ("ref", "address", "reply_to", "subject", "read_at", "provider_id", "message_id") and send_document.REPLY_OPTIONAL == ("received",)
+    assert send_document.REPLY_KEYS == ("ref", "address", "reply_to", "subject", "read_at", "provider_id", "message_id") and send_document.REPLY_OPTIONAL == ("received", "marks_dropped")
     doc = send_document.document(**old_pieces())      # the facts of an index that has no time: none is carried
     assert doc == OLD_DOCUMENT
     assert doc["idempotency_key"] == OLD_REPLY_HASH and doc["message_id"] == OLD_MESSAGE_ID and set(doc["reply"]) == set(send_document.REPLY_KEYS)
@@ -288,7 +288,7 @@ def test_the_facts_of_a_reply_carry_the_time_the_index_recorded(world):  # noqa:
     found = item_refs.resolve(ctx, "inbox#1", channel=None, clock=clock)
     got = mail_refs.reply_facts(found, "google")
     assert got["received"] == "2026-10-17T09:00:00Z" and got["ref"] == "inbox#1" and got["address"] == "ana@clinic.example"
-    assert {"ref", "address", "reply_to", "subject", "read_at", "provider_id", "message_id", "thread_id", "received"} == set(got)
+    assert {"ref", "address", "reply_to", "subject", "read_at", "provider_id", "message_id", "thread_id", "received", "marks_dropped"} == set(got)
     document = send_document.document(**old_pieces(send_document.reply_of(got)))
     assert document["reply"]["received"] == "2026-10-17T09:00:00Z" and send_document.check(document) is document
     without = mail_refs.reply_facts({**found, "entry": {**found["entry"], "received": None}}, "google")

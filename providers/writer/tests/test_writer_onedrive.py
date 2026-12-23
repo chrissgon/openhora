@@ -624,3 +624,67 @@ def test_a_trash_needs_the_base_the_runtime_read(fake, home):
     seeded(fake)
     done = run(["trash", "--id", ITEM, "--idempotency-key", KEY, "--confirmed"], fake, home)
     assert done.returncode == 2 and fake.requests == []
+
+
+def test_a_name_with_accents_is_looked_for_in_both_forms_and_a_plain_name_once(fake, home):
+    fake.add_file("01DECOMPOSED!1", "Relato\u0301rio.md", b"the person's own\n")
+    found = json.loads(run(["file-meta", "--folder", fod.FOLDER_ID, "--name", "Relat\u00f3rio.md"], fake, home).stdout)
+    assert found["exists"] is True
+    done = run(create_args(TEXT, home, name="Relat\u00f3rio.md"), fake, home)
+    assert done.returncode == 1 and done.stderr.startswith("error: taken:") and not [m for m, *_ in fake.listing() if m in ("POST", "PUT")]
+    assert json.loads(run(["file-meta", "--folder", fod.FOLDER_ID, "--name", "S\u00f3.md"], fake, home).stdout)["exists"] is False
+    fake.requests.clear()
+    run(["file-meta", "--folder", fod.FOLDER_ID, "--name", "Plain.md"], fake, home)
+    assert [m for m, *_ in fake.listing()] == ["GET", "GET"], "the folder and the one name"
+
+
+def test_a_lost_answer_of_a_name_with_accents_is_found_by_the_retry(fake, home):
+    args = create_args(TEXT, home, name="Relat\u00f3rio.md")
+    fake.lose_answer = "PUT"
+    assert run(args, fake, home).returncode == 4
+    fake.lose_answer = None
+    done = run(args, fake, home)
+    assert done.returncode == 0 and json.loads(done.stdout)["replayed"] is True, done.stderr
+
+
+def test_a_retry_never_doubles_the_same_name_stored_decomposed(fake, home):
+    args = create_args(TEXT, home, name="Relat\u00f3rio.md")
+    fake.lose_answer = "PUT"
+    assert run(args, fake, home).returncode == 4, "the key stays pending"
+    fake.lose_answer = None
+    for ident in [i for i, item in fake.items.items() if item.get("name") == "Relat\u00f3rio.md"]:
+        del fake.items[ident]      # as if the first attempt had never landed
+    fake.add_file("01DECOMPOSED!1", "Relato\u0301rio.md", b"the person's own\n")
+    fake.requests.clear()
+    done = run(args, fake, home)
+    assert done.returncode == 1 and done.stderr.startswith("error: taken:"), done.stderr
+    assert not [m for m, *_ in fake.listing() if m in ("POST", "PUT")]
+
+
+@pytest.mark.parametrize("name", ["\uac01" * 23 + ".md", "\uac00" * 40 + ".md", "\u1ec7" * 50 + ".md"])
+def test_a_long_name_that_grows_when_decomposed_is_still_looked_for_and_made(fake, home, name):
+    found = run(["file-meta", "--folder", fod.FOLDER_ID, "--name", name], fake, home)
+    assert found.returncode == 0 and json.loads(found.stdout)["exists"] is False, found.stderr
+    done = run(create_args(TEXT, home, name=name), fake, home)
+    assert done.returncode == 0, done.stderr
+
+
+@pytest.mark.parametrize("other", [b"the person's own\n", TEXT])
+def test_a_retry_finds_its_own_file_although_the_decomposed_name_is_there_too(fake, home, other):
+    args = create_args(TEXT, home, name="Relat\u00f3rio.md")
+    fake.lose_answer = "PUT"
+    assert run(args, fake, home).returncode == 4
+    fake.lose_answer = None
+    fake.add_file("01DECOMPOSED!1", "Relato\u0301rio.md", other)
+    done = run(args, fake, home)
+    assert done.returncode == 0, done.stderr
+    out = json.loads(done.stdout)
+    assert out["replayed"] is True and "01DECOMPOSED!1" not in json.dumps(out), "the file this approval made, never the other"
+
+
+def test_a_name_too_long_for_the_write_is_refused_before_anything_is_read(fake, home):
+    name = "\u6771" * 70 + ".md"
+    for args in (["file-meta", "--folder", fod.FOLDER_ID, "--name", name], create_args(TEXT, home, name=name)):
+        done = run(args, fake, home)
+        assert done.returncode == 2 and "too long" in done.stderr
+    assert fake.requests == []

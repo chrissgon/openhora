@@ -328,6 +328,11 @@ def name_step(folder: str, name: str) -> dict:
             "query": {"fields": LIST_FIELDS, "pageSize": "10", "q": f"{quoted(folder)} in parents and name = {quoted(name)} and trashed = false"}, "body": None}
 
 
+def other_forms(name: str) -> list:
+    """The name with its accents decomposed (NFD), when that is another text: a file made on another system may be stored so, and it is the same name to a reader."""
+    return [n for n in (unicodedata.normalize("NFD", name),) if n != name]
+
+
 def plan_create(folder: str, name: str, media_type: str, count: int, sha: str, key: str, gdoc: bool) -> list:
     """folder check, name check, upload. A Google Doc is made from Markdown text: the metadata names the Google type and the media is text/markdown."""
     kind = DOC_MIME if gdoc else media_type
@@ -435,8 +440,10 @@ def cmd_file_meta(a) -> int:
     parent = described(read_json(session, folder_step(folder), "files.get (folder)"))
     if not parent["folder"] or parent["in_trash"]:
         raise WriterError("the folder is not a folder of the account, or it is in the trash")
-    listing = read_json(session, name_step(folder, name), "files.list")
-    files = [f for f in (listing.get("files") or []) if isinstance(f, dict)]
+    files = []
+    for form in [name, *other_forms(name)]:
+        listing = read_json(session, name_step(folder, form), "files.list")
+        files += [f for f in (listing.get("files") or []) if isinstance(f, dict) and f.get("id") not in [g.get("id") for g in files]]
     return emit({"folder": {"id": parent["id"], "name": parent["name"]}, "exists": bool(files),
                  "matches": [{"id": f.get("id"), "name": one_line(f.get("name"), 200)} for f in files[:2]]})
 
@@ -495,6 +502,8 @@ def cmd_create(a) -> int:
             out = result_of(ours[0], True, folder=folder)
             ledger.done(key, out)
             return emit(out)
+        for form in other_forms(name):      # a read more than the plan names, only for a name with accents: the same name stored decomposed is the same name to a reader
+            same = same or (read_json(session, name_step(folder, form), "files.list").get("files") or [])
         if same:
             raise WriterError(f"taken: a file named {name!r} is already in the folder: create never replaces a file, nothing was written")
         boundary = boundary_of(key, sha)

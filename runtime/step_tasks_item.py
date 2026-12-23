@@ -95,8 +95,7 @@ def check(args) -> dict:
             raise _bad("task", "a new task names no earlier task")
         if args.get("title") is None:
             raise _bad("title", "a new task needs a title")
-        _checked(tasks_document.line, args["title"], "the title", tasks_document.TITLE_MAX, True, field="title")
-        out["title"] = args["title"]
+        out["title"] = _checked(tasks_document.line, args["title"], "the title", tasks_document.TITLE_MAX, True, field="title")      # in its normal form (runtime/card_line.py)
     else:
         if args.get("title") is not None:
             raise _bad("title", "completing a task takes no title: the task is the one the list holds")
@@ -162,7 +161,7 @@ def _prepare(ctx: steps.Context, state: dict) -> dict:
     pieces = dict(task_id=ctx.task_id, account=account, address=address, list_name=name, list_id=resolved, operation=operation, default_list=(list_id == "default" and resolved != "default"))      # the flag: the id was resolved from `default` (Microsoft), and the effect resolves it again
     try:
         if operation == "add":
-            pieces.update(title=args["title"])
+            pieces.update(title=tasks_document.line(args["title"], "the title", tasks_document.TITLE_MAX, True))
         else:
             read = _asked(reader.task_get, account, address, resolved, args["task"], field="task")
             task = read.get("task") if isinstance(read, dict) and read.get("found") is True else None

@@ -97,11 +97,13 @@ CLOCK_SLACK = datetime.timedelta(seconds=90)      # between this machine's clock
 # (Graph moves it to the recycle bin; the call that deletes for good is a different one and is not here), and there is no move or rename
 # (PATCH), no copy, no permission or sharing call, and no call on the recycle bin.
 SEG = r"(?!\.+(?:[/:]|$))[A-Za-z0-9_%.~=-]{1,600}"
+NAME_SEG = r"(?!\.+(?:[/:]|$))[A-Za-z0-9_%.~=-]{1,4400}"      # a file name that is only looked for: NAME_MAX characters in the decomposed form, percent-encoded (a Korean syllable is 27)
+NAME_ENCODED_MAX = 600      # the length a segment of a write takes (SEG): a longer name is refused before anything is read, so no card is made for it
 ALLOWED = (
     ("GET", r"/me/drive"),
     ("GET", r"/me/drive/items/" + SEG),
-    ("GET", r"/me/drive/items/" + SEG + r":/" + SEG),
-    ("GET", r"/me/drive/root:(/" + SEG + r")+"),
+    ("GET", r"/me/drive/items/" + SEG + r":/" + NAME_SEG),
+    ("GET", r"/me/drive/root:(/" + SEG + r")*/" + NAME_SEG),
     ("GET", r"/drives/" + SEG + r"/items/" + SEG),
     ("PUT", r"/me/drive/items/" + SEG + r":/" + SEG + r":/content"),
     ("PUT", r"/me/drive/root:(/" + SEG + r")+:/content"),
@@ -281,7 +283,14 @@ def check_name(value) -> str:
             or ".." in value or value.endswith(".") or value.startswith("-") or not any(c.isalnum() for c in value)
             or not all(c.isalnum() or c in NAME_EXTRA for c in value)):
         raise WriterError("--name is 1 to 120 characters: letters, digits, spaces and . _ - ( ), not ending in a dot or starting with a hyphen", EXIT_USAGE)
+    if len(enc(value)) > NAME_ENCODED_MAX:
+        raise WriterError(f"--name is too long: percent-encoded it takes at most {NAME_ENCODED_MAX} characters", EXIT_USAGE)
     return value
+
+
+def other_forms(name: str) -> list:
+    """The name with its accents decomposed (NFD), when that is another text: a file made on another system may be stored so, and it is the same name to a reader."""
+    return [n for n in (unicodedata.normalize("NFD", name),) if n != name]
 
 
 def folder_ref(value) -> tuple:
@@ -467,8 +476,10 @@ def cmd_file_meta(a) -> int:
     folder = read_json(session, {"method": "GET", "path": folder_path(ref), "query": {"$select": FOLDER_FIELDS}}, "driveItem get (folder)")
     if not facet(folder, "folder") or facet(folder, "deleted"):
         raise WriterError("the folder is not a folder of the account, or it is deleted")
-    step = {"method": "GET", "path": child_path(ref, name), "query": {"$select": ITEM_FIELDS}}
-    status, headers, body = send(session, step)
+    for form in [name, *other_forms(name)]:
+        status, headers, body = send(session, {"method": "GET", "path": child_path(ref, form), "query": {"$select": ITEM_FIELDS}})
+        if status != 404:
+            break
     if status == 404:
         return emit({"folder": {"name": one_line(folder.get("name"), 200)}, "exists": False, "match": None})
     if status != 200:
@@ -506,14 +517,11 @@ def cmd_create(a) -> int:
         folder = read_json(session, steps[0], "driveItem get (folder)")
         if not facet(folder, "folder") or facet(folder, "deleted"):
             raise WriterError("the folder is not a folder of the account, or it is deleted: nothing was written")
-        try:
-            status, headers, answer = send(session, steps[1], data, {"Content-Type": media_type, "Content-Length": str(len(data))})
-        except WriterError as e:
-            raise unknown_after(e) from None
-        if status == 409:       # a file of that name is there: ours when an earlier attempt of this approval made it, else a refusal
-            probe = {"method": "GET", "path": child_path(ref, name), "query": {"$select": ITEM_FIELDS}}
-            pstatus, pheaders, pbody = send(session, probe)
-            present = described(as_object(pbody, "driveItem get (name)")) if pstatus == 200 else None
+
+        taken = f"taken: a file named {name!r} is already in the folder: create never replaces a file, nothing was written"
+
+        def already_there(present) -> int:
+            """A file of that name is there: ours when an earlier attempt of this approval made it, else a refusal."""
             same = present is not None and claim["state"] == "pending" and present["kind"] == "file" and present["size"] == count
             proof = content_matches(present, data) if same else False
             if proof is True:       # the file holds the approved bytes: the earlier attempt of this approval made it and its answer was lost
@@ -522,7 +530,26 @@ def cmd_create(a) -> int:
                 return emit(out)
             if proof is None and not_before(present["created"], claim["since"]):      # made since the key was claimed, but Graph reports no hash to prove it is ours
                 raise WriterError(f"a file named {name!r} was made since the earlier attempt and its content cannot be compared: the outcome is unknown", EXIT_UNKNOWN)
-            raise WriterError(f"taken: a file named {name!r} is already in the folder: create never replaces a file, nothing was written")
+            raise WriterError(taken)
+
+        # Reads more than the plan names, only for a name with accents. On a retry the name itself is asked first: a file there is settled by its bytes, before the other form is looked for.
+        others = other_forms(name)
+        for form in ([name] if claim["state"] == "pending" and others else []) + others:
+            status, headers, answer = send(session, {"method": "GET", "path": child_path(ref, form), "query": {"$select": ITEM_FIELDS}})
+            if status == 200 and form == name:
+                return already_there(described(as_object(answer, "driveItem get (name)")))
+            if status == 200:
+                raise WriterError(taken)
+            if status != 404:
+                raise failure(session, status, headers, answer, "driveItem get (name)")
+        try:
+            status, headers, answer = send(session, steps[1], data, {"Content-Type": media_type, "Content-Length": str(len(data))})
+        except WriterError as e:
+            raise unknown_after(e) from None
+        if status == 409:
+            probe = {"method": "GET", "path": child_path(ref, name), "query": {"$select": ITEM_FIELDS}}
+            pstatus, pheaders, pbody = send(session, probe)
+            return already_there(described(as_object(pbody, "driveItem get (name)")) if pstatus == 200 else None)
         if status not in (200, 201):
             raise unknown_after(failure(session, status, headers, answer, "driveItem put content"))
         try:

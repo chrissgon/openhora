@@ -189,9 +189,11 @@ CARD_BOX_DRAFT_SUBJECT: Subject: Lunch on Friday
 CARD_BOX_DRAFT_TEXT: The draft's text, exactly as it will be saved (every line starts with │):\nSee you on Friday.
 CARD_BOX_DRAFT_TO: To: ana@mail.example
 CARD_BOX_ITEM: 1. 21/10/2026 · from Bruno Reis · Lunch on Friday
+CARD_BOX_MARKS: A subject above had signs that show nothing or pile up on one letter. They are not shown here; the message itself does not change.
 CARD_BOX_MOVE: Move to "Inbox": 3 message(s)
 CARD_BOX_READ: Mark as read: 3 message(s)
 CARD_BOX_READ_AT: Read from your mailbox at Wed 21/10/2026 12:00. Nothing is changed unless every message is still as listed.
+CARD_BOX_REPLY_MARKS: The subject of the message had signs that show nothing or pile up on one letter. They were taken out, and the subject above goes without them.
 CARD_BOX_SNAPSHOT: Chosen from the reading of your mailbox made at Wed 21/10/2026 12:00.
 CARD_BOX_TRASH_GMAIL: Move to the trash (Gmail empties it after 30 days): 3 message(s)
 CARD_BOX_TRASH_OUTLOOK: Move to Deleted Items (Outlook deletes them from there after 30 days): 3 message(s)
@@ -290,6 +292,7 @@ CARD_MAIL_IN_REPLY: In reply to the message m-9001
 CARD_MAIL_MESSAGE: ----- the message, exactly as it will be sent (every line starts with │) -----\nSee you on Friday.\n----- end of the message -----
 CARD_MAIL_ONCE: It is sent only once, even if you approve this same card again. You can also answer with what to change, or reject it: nothing is sent until you approve.
 CARD_MAIL_REPLY: The platform sends this reply from your own account when you approve, to exactly the recipient below and no one else, and nothing else.
+CARD_MAIL_REPLY_MARKS: The subject of the message had signs that show nothing or pile up on one letter. They were taken out, and the subject above goes without them.
 CARD_MAIL_REPLY_TO: Reply to: ana@mail.example, who sent R-17 (in the reading made at Wed 21/10/2026 12:00): Lunch on Friday
 CARD_MAIL_REPLY_TO_AT: Reply to: ana@mail.example, who sent R-17, received Wed 21/10/2026 09:30 (in the reading made at Wed 21/10/2026 12:00): Lunch on Friday
 CARD_MAIL_REPLY_TO_DIFFERS: The message asks replies to go to another one: this reply goes to the sender above, not there.

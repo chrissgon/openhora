@@ -283,7 +283,7 @@ def _prepare_own(ctx: steps.Context, state: dict) -> dict:
     else:
         read = _attachments(ctx)
         recipients = dict(to=send_document.addresses(args["to"], "to"), cc=send_document.addresses(args.get("cc", ""), "cc"),
-                          bcc=send_document.addresses(args.get("bcc", ""), "bcc"), subject=args["subject"], in_reply_to=None, references=[], thread_id=None)
+                          bcc=send_document.addresses(args.get("bcc", ""), "bcc"), subject=send_document.typed_subject(args["subject"]), in_reply_to=None, references=[], thread_id=None)
     pieces = dict(task_id=ctx.task_id, provider=mail.implementation(account), from_addr=mail.address(account), body=args["body"], account=account, reply=reply,
                   attachments=[{k: a[k] for k in ("path", "name", "bytes", "sha256")} for a in read], **recipients)
     try:
@@ -310,7 +310,7 @@ def _prepare(ctx: steps.Context, state: dict) -> dict:
     read = _attachments(ctx)
     pieces = dict(task_id=ctx.task_id, provider=provider, from_addr=outbox.sender(), to=send_document.addresses(args["to"], "to"),
                   cc=send_document.addresses(args.get("cc", ""), "cc"), bcc=send_document.addresses(args.get("bcc", ""), "bcc"),
-                  subject=args["subject"], body=args["body"], in_reply_to=args.get("in_reply_to"),
+                  subject=send_document.typed_subject(args["subject"]), body=args["body"], in_reply_to=args.get("in_reply_to"),
                   attachments=[{k: a[k] for k in ("path", "name", "bytes", "sha256")} for a in read])
     try:
         draft = send_document.document(**pieces, dry_run_sha256="0" * 64)
