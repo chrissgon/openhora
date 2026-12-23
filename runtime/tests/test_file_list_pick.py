@@ -169,3 +169,16 @@ def test_vacuity_a_pick_that_ignored_the_verb_would_read_with_lê_o_primeiro(dri
     monkeypatch.setattr(list_pick, "read", lambda said: dict(real("o primeiro"), verb=None))
     assert take(drives, "lê o primeiro") is not None
     assert drives["drives"].reads() == [FIRST]
+
+
+@pytest.mark.parametrize("said", ['"2"', "\u201co 2\u201d", "\u00ab2\u00bb", "'#2'", "\u2018the 2nd\u2019"])
+def test_a_number_in_quotes_picks_the_file_as_the_number_does(drives, said):
+    two(drives)
+    reply = phone(drives, said)
+    assert drives["drives"].reads() == [SECOND] and reply.startswith(HEAD)
+
+
+@pytest.mark.parametrize("said", ['"2" e "1"', '"2', 'abre o "2"', '"l\u00ea o 2"', '"2 contratos"'])
+def test_a_quoted_line_that_is_not_a_bare_number_is_no_pick(drives, said):
+    two(drives)
+    assert take(drives, said) is None and drives["drives"].reads() == []

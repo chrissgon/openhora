@@ -44,6 +44,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import natural  # noqa: E402  (the same folder: a line in the person's own words, matched by code to an operation; package NR-1)
+import natural_writes  # noqa: E402  (the same folder: the pairs of quotes, `unquoted`, which the number of a list reads too)
 import phrases  # noqa: E402  (the same folder: the sentences, in the project's language; the bridge says them, this module only names them)
 import reminders  # noqa: E402  (the same folder: the pure part of a reminder, which reads the words after /remind)
 
@@ -80,6 +81,16 @@ def _starts_with_a_day(text: str) -> bool:
         return True
     week = natural._week(norm, tables)
     return bool(week and lead(norm[:week[0]])) or bool(re.match(r"\s*[0-9]{1,2}/[0-9]{1,2}(?:/[0-9]{2,4})?(?![0-9])", text or ""))
+
+
+COMMAND_WORD = re.compile(r"/[A-Za-z-]+(?:@[A-Za-z0-9_]+)?(?![^\s])")
+
+
+def bare_command(text):
+    """The command inside one pair of quotes when the whole line is that pair ("/help"; `natural_writes.unquoted`) and what is inside starts with a command word, else None.
+    It gives no right: the caller reads the result as if it had been typed with no quotes."""
+    inner = natural_writes.unquoted(text)
+    return inner if inner is not None and COMMAND_WORD.match(inner) else None
 
 
 def parse(update: dict) -> dict:
