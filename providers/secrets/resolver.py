@@ -444,7 +444,7 @@ def credentials_status(environ=None) -> dict:
         _UNSAFE["detail"] = ""
         return {"state": "absent", "path": path, "detail": "no credentials directory is set or present"}
     try:
-        for secret in REGISTRY.values():
+        for secret in list(REGISTRY.values()):      # a copy: another thread may register a name meanwhile
             _from_directory(secret, {"OPENHORA_CREDENTIALS_DIR": path})
     except CredentialsUnsafe as e:
         _UNSAFE["detail"] = str(e)
@@ -887,7 +887,7 @@ def report(environ=None, store="default") -> list[dict]:
     except MappingUnsafe:
         mapped = set()
     rows, locked, manager_said = [], False, ""
-    for secret in REGISTRY.values():
+    for secret in list(REGISTRY.values()):      # a copy: another thread may register a name meanwhile
         got = resolve_state(secret.name, environ=environ, store=None if locked else store, manager_failed=manager_said)
         if got.state == "missing" and locked and secret.store_username:
             got = Lookup("locked", detail=LOCKED_SENTENCE, backend="keyring")
