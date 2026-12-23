@@ -249,7 +249,9 @@ def say(project: str, text: str, channel: str | None = None, sender: str | None 
             confirmed = turns.confirmed(project, ctx, said, sender, can_send, plan_ok)      # the row `confirmed-plan`
             if confirmed is not None:
                 return confirmed
-        plan_before = channel == "messaging" and plan_confirm.live(project, sender) is not None      # D5: any other line than a yes, a no or a correction drops the plan, as a line drops a draft
+        seen = plan_confirm.live(project, sender) if channel == "messaging" else None
+        plan_before = seen is not None      # D5: any other line than a yes, a no or a correction drops the plan, as a line drops a draft
+        first = route_pass is None and stored_line is None      # LINE-ONCE: the first time this line is said; the route leg and a retry were said before, and ended the plan that waited then
         closed = channel == "messaging" and not said.startswith("/") and turn_gate.closed_state(ctx, sender) is not None      # 1b: read before the line is stored
         handled = closed or turns.code_claims(ctx, said, channel, sender, plan_before)      # a line code answers by itself waits for no run and no queue: a form, a draft's answer, a greeting, a request to delete a file, a bare yes or no with a live plan
         if not decide and _turn_routes(said) and not asks_state(ctx, said, channel, sender) and not handled:      # the decide leg takes no route lock: only a line handed back is queued, in the route leg
@@ -262,7 +264,11 @@ def say(project: str, text: str, channel: str | None = None, sender: str | None 
                 return {"reply": None, "request_id": None, "pending_id": None, "ran": False, "queued": True,
                         "message_id": stored["id"]}
             if channel not in QUEUING_CHANNELS and route_busy(ctx):
-                raise core.RunBusy(RUN_BUSY, 1)
+                busy = core.RunBusy(RUN_BUSY, 1)
+                if first and channel == "messaging" and (said.startswith("/") or not ops_interpret.enabled(ctx, channel, sender)):      # a line no model reads first is no correction of the plan: it ends it now
+                    _end_plan(seen)
+                    busy.again = {"stored_line": line_passes.issue_stored(project, sender, said, None)}      # nothing is stored: the pass only says that this line was said before
+                raise busy
         kept = ops_natural.stored_line(ctx, said, _natural_channel(channel), sender)
         # A plain line of a sender whom the interpreter reads (S1, limit L63) is stored AFTER the decision: as a neutral word unless the interpreter sent it to the planning agent
         # (`extras["interpreted"]`), so that a line the model service read is never kept in the store. Every other line is stored first, as it always was.
@@ -285,23 +291,31 @@ def say(project: str, text: str, channel: str | None = None, sender: str | None 
             reply, request_id, pending_id, ran, run_id, offered = turns.dispatch(project, ctx, said, channel, stored["id"] if stored else None, sender, extras)
         except ToAgent as hand:
             handed = True
-            if plan_before and "plan_confirm" not in extras and not extras.get("plan_keep"):
-                plan_confirm.drop(project, sender)      # the line arrived now: any other line than a yes drops the old plan, here, in the first leg (the route leg runs later and must not drop a plan a newer brake made)
+            if "plan_confirm" not in extras and not extras.get("plan_keep"):
+                _end_plan(seen)      # the line arrived now: any other line than a yes drops the old plan, here, in the first leg (the route leg runs later and must not drop a plan a newer brake made)
             return {"reply": None, "to_agent": hand.id, "request_id": None, "pending_id": None, "ran": False, "queued": False}
         except core.RunBusy as refused:
             busy = refused
+            if first:
+                _end_plan(seen)      # LINE-ONCE: at the refusal, not at the retry, which must not end a plan a newer line made
             raise
         finally:
             if stored is None and not handed:
                 stored = core._stored(ctx, store.message_add, conversation=CONVERSATION, role="user", text=phrases.text("IX_PRIVATE_LINE", ctx["cfg"]) if extras.get("interpreted") or extras.get("closed") else kept)
             if busy is not None and channel == "messaging":
                 busy.again = _again(project, said, sender, stored["id"], extras)
-        if plan_before and route_pass is None and "plan_confirm" not in extras and not extras.get("plan_keep"):
-            plan_confirm.drop(project, sender)      # D5: this line asked no new plan and is not a yes nobody could take: the old plan is gone (a line the decide leg handed back dropped it in its first leg)
+        if first and "plan_confirm" not in extras and not extras.get("plan_keep"):
+            _end_plan(seen)      # D5: this line asked no new plan and is not a yes nobody could take: the old plan is gone (a line the decide leg handed back dropped it in its first leg)
         if not extras.get("notice"):      # 1c: nothing was said
             core._stored(ctx, store.message_add, conversation=CONVERSATION, role="assistant",
                          text=extras.get("stored") or reply or phrases.text("NO_REPLY", ctx["cfg"]), task_id=extras.get("task_id", request_id), run_id=extras.get("run_id", run_id))
         return {"reply": reply, "request_id": request_id, "pending_id": pending_id, "ran": ran, "queued": False, **_carried(extras, channel, offered)}
+
+
+def _end_plan(seen) -> None:
+    """End the plan ("Shall I go ahead?") that was live when the line arrived (`seen`, or None), by its id: one that a newer line made in the meantime has another id and stays."""
+    if seen is not None:
+        pending_items.pop(seen["id"])
 
 
 def _stored_before(project: str, ctx: dict, said: str, sender, stored_line):
@@ -310,7 +324,7 @@ def _stored_before(project: str, ctx: dict, said: str, sender, stored_line):
     if stored_line is None:
         return None
     found = line_passes.take_stored(project, sender, said, stored_line)
-    if found is None:
+    if found is None:      # no such pass, or the pass of a line refused before it was stored
         return None
     rows = core._stored(ctx, ctx["store"].messages_list, CONVERSATION, limit=500, after_id=found - 1)
     return next((m for m in rows if m["id"] == found and m["role"] == "user" and (m["text"] == said or ops_natural.is_placeholder(m["text"]))), None)

@@ -17,7 +17,7 @@ import pytest
 import entry_kit as ek
 import plan_bridge_kit
 import standin_tree as st
-from test_commands_in_words import docs, rig  # noqa: F401  (the bridge, the real operations layer and the stand-in model, in each language)
+from test_commands_in_words import docs, op, rig  # noqa: F401  (the bridge, the real operations layer and the stand-in model, in each language)
 from test_conversation_notice import LINE as FREE_LINE, fresh, held, notices, say as say_free, tap, world as told_world  # noqa: F401
 from test_messaging_brake_leg import ROUTE, deliver, until
 from test_one_line_one_request import LINE, Other, other, requests, quick  # noqa: F401
@@ -29,6 +29,7 @@ ops = st.load("ops")
 ops_core = st.load("ops_core")
 ops_say = st.load("ops_say")
 phrases = st.load("phrases")
+plan_confirm = st.load("plan_confirm")
 route_pass = st.load("route_pass")
 
 
@@ -160,14 +161,101 @@ def test_the_notice_and_its_continue_keep_their_records_when_the_router_is_busy(
     assert texts() == before + [FREE_LINE] and len(notices(w)) == 1
 
 
+# --- a plan that waits for its OK ----------------------------------------------------------------------------------------------------------------
+
+
+def words(rig, pt, en):  # noqa: F811
+    return pt if rig.language == "pt-BR" else en
+
+
+def planned(rig, n) -> str:  # noqa: F811
+    """A newer line of the owner asks for an act: its plan is live. Its id."""
+    was, rig.model["text"] = rig.model["text"], op("stop-task", {"id": str(n)})
+    ops_say.say(rig.project["path"], words(rig, f"para a tarefa {n}", f"stop task {n}"), channel="messaging", sender=KEY["owner"], decide=True)
+    rig.model["text"] = was
+    return plan_confirm.live(rig.project["path"], KEY["owner"])["id"]
+
+
+@pytest.fixture
+def waits(rig, monkeypatch):  # noqa: F811
+    """A plan of the owner that waits for its OK; `yes()` presses its old button and answers what ran."""
+    stopped = []
+    monkeypatch.setattr(ops, "stop_task", lambda project, task_id, channel=None, sender=None: stopped.append(task_id) or {"task": task_id, "already": False})
+    rig.line(OWNER, words(rig, "para a tarefa 5", "stop task 5"), model=op("stop-task", {"id": "5"}), confirm=False)
+    button = next(action for action, word in rig.plan_cards(OWNER)[-1]["actions"].items() if word == "yes")
+    rig.model["text"] = ROUTE
+    router_says(rig.world, FLOW)
+    rig.live = lambda: (plan_confirm.live(rig.project["path"], KEY["owner"]) or {}).get("id")
+    assert rig.live()
+
+    def yes():
+        rig.bridge.handle({"update_id": 9, "sender": OWNER, "chat": OWNER, "private": True, "text": None, "action": button, "action_ref": "ref-1", "reply_to": None})
+        assert until(lambda: stopped or rig.texts(OWNER)[-1] in phrases.every("PLAN_GONE"))
+        return stopped
+    rig.yes = yes
+    rig.retried = lambda: until(lambda: (rig.bridge.drain(), not rig.bridge.waiting and not rig.bridge.exclusive)[1], 10.0)
+    return rig
+
+
+@pytest.mark.parametrize("newer", [False, True])
+@pytest.mark.parametrize("look", ["after", "first"])
+def test_a_refused_line_ends_the_plan_that_waited_and_its_retry_keeps_a_newer_one(waits, monkeypatch, look, newer):
+    """The old Yes, pressed after the retry, must run nothing (limit L65): the line was refused after it was stored, or at the first look (`/new`, which no model reads first)."""
+    rig = waits  # noqa: F811
+    taken = Other(rig.world, monkeypatch)
+    if look == "first":
+        taken.asked(ops_core.context(rig.project["path"]))      # before the line comes
+        line = "/new which market first"
+    else:
+        line = words(rig, "me conta o que voce acha do mar", "tell me what you think of the sea")
+    rig.bridge.line(rig.project, OWNER, line, None)()
+    assert len(rig.bridge.waiting) == 1 and lines(rig.world).count(line) == (look == "after")
+    assert rig.live() is None, "ended at the refusal"
+    made = planned(rig, 6) if newer else None
+    taken.ends()
+    assert rig.retried() and lines(rig.world).count(line) == 1
+    assert rig.live() == made, "the retry neither brings a plan back nor ends a newer one"
+    assert rig.yes() == []
+
+
+def test_a_plan_made_while_the_line_waits_for_the_router_is_not_the_one_it_ends(waits, monkeypatch):
+    rig = waits  # noqa: F811
+    real, made = ops_say._say_route, []
+
+    def route(*a, **k):      # a newer line of the person is planned between the look at the plan and the refusal
+        monkeypatch.setattr(ops_say, "_say_route", real)
+        made.append(planned(rig, 6))
+        raise ops_core.RunBusy("the planning agent is answering another request of this project", 1)
+    monkeypatch.setattr(ops_say, "_say_route", route)
+    rig.bridge.line(rig.project, OWNER, "/new which market first", None)()
+    assert len(rig.bridge.waiting) == 1 and rig.live() == made[0]
+    assert rig.retried() and rig.live() == made[0] and rig.yes() == []
+
+
+def test_a_line_the_interpreter_has_yet_to_read_leaves_the_plan_when_it_is_refused_at_the_first_look(waits, monkeypatch):
+    """It may be a correction of the plan ("no, task 7"): only the model can tell, so the plan ends when the line is read, not before."""
+    rig = waits  # noqa: F811
+    was, taken = rig.live(), Other(rig.world, monkeypatch)
+    taken.asked(ops_core.context(rig.project["path"]))      # before the line comes
+    rig.bridge.line(rig.project, OWNER, words(rig, "me conta o que voce acha do mar", "tell me what you think of the sea"), None)()
+    assert len(rig.bridge.waiting) == 1 and rig.live() == was
+    taken.ends()
+    assert rig.retried() and rig.live() is None and rig.yes() == []
+
+
 # --- the pass ----------------------------------------------------------------------------------------------------------------------------------
 
 
-def test_a_refused_line_hands_its_pass_back_and_a_line_refused_at_the_first_look_has_none(world, other):  # noqa: F811
+def test_a_refused_line_hands_its_pass_back_and_one_refused_at_the_first_look_a_pass_with_no_message(world, other):  # noqa: F811
     with_senders(world)
     again = refused(world)
     assert set(again) == {"stored_line"}, "no decision of the interpreter was made, so none is carried"
-    assert refused(world) is None and lines(world) == [LINE]
+    early = refused(world)
+    assert set(early) == {"stored_line"} and lines(world) == [LINE], "refused before it was stored"
+    assert refused(world, **early) is None, "a retry keeps the pass it has"
+    other.ends()
+    ops.say(world["path"], LINE, channel="messaging", sender=KEY["owner"], **early)
+    assert lines(world) == [LINE, LINE], "that pass names no message: the second line is stored, and is a second line"
 
 
 def test_a_pass_with_another_text_sender_or_project_or_used_before_is_no_pass_and_the_line_is_stored(world, other):  # noqa: F811

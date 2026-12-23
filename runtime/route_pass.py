@@ -11,7 +11,8 @@ runs the planning agent without asking the interpreter again.
 
     issue(project, sender, line, frame) -> id     a pass for this line of this sender in this project; `frame` is the word the interpreter's decision left ("new" or "answer")
     take(project, sender, line, id) -> {"frame"}  the pass once: None when it is missing, expired, already taken, or its project, sender or line differs
-    issue_stored(project, sender, line, message_id) -> id    a pass for a line that is in the conversation already and was refused by a busy router (LINE-ONCE): the bridge's retry hands it back
+    issue_stored(project, sender, line, message_id) -> id    a pass for a line that is in the conversation already and was refused by a busy router (LINE-ONCE): the bridge's retry hands it back. `message_id` is None for a
+                                                             line refused before it was stored: the pass then only says that the line was said before
     take_stored(project, sender, line, id) -> message_id     that pass once, under the same rules: the retry uses the stored message in place of a second one
 
 It holds the project, the sender, the sha256 of the line as the interpreter collapses it (blanks of one kind), the frame word and an expiry: never the line, a span or a model's text (limit L63),
@@ -51,7 +52,7 @@ def take(project: str, sender, line: str, found) -> "dict | None":
     return None if frame is None else {"frame": frame}
 
 
-def issue_stored(project: str, sender, line: str, message_id: int) -> str:
+def issue_stored(project: str, sender, line: str, message_id: "int | None") -> str:
     return _put(_stored, project, sender, line, message_id)
 
 
