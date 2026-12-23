@@ -388,7 +388,7 @@ CMD_STATUS_HELD: A tarefa 3 está retida: the file is too large.
 CMD_TASK_NOT_RUNNING: A tarefa 3 não estava em execução.
 CMD_TASK_RETRY: A tarefa 3 está pronta para rodar de novo.
 CMD_TASK_STOPPED: Tarefa 3 parada.
-CONFIG_PENDING: A configuração do projeto mudou e precisa ser aceita no terminal antes de eu continuar.
+CONFIG_PENDING: As configurações do projeto mudaram, então parei. Quem cuida da plataforma precisa aceitar a mudança antes de eu continuar.
 CONV_COMPANY_DEEPSEEK: DeepSeek, servido pela DeepInfra através do OpenRouter
 CONV_KEPT_DEEPSEEK: As mensagens podem ficar guardadas pelo tempo que as regras dessas empresas permitirem. Pedimos que elas não treinem IA com as mensagens.
 CONV_NA: A conversa não está disponível neste projeto por enquanto. Os botões e os comandos funcionam: /help.
@@ -450,7 +450,8 @@ FAIL_LOOK_SENT: nos seus e-mails enviados
 FAIL_LOOK_TASKS: na sua lista de tarefas
 FAIL_NAME_TAKEN: Já existe um arquivo com esse nome na pasta, e um arquivo novo nunca substitui outro. Escolha outro nome.
 FAIL_NETWORK: Example Calendar: o serviço não respondeu, então nada foi feito. Tente de novo daqui a pouco.
-FAIL_NOT_AUTHORIZED: Sua conta Example Calendar ainda não está conectada, então nada foi feito. Peça de novo depois de conectá-la on the platform's page
+FAIL_NOT_AUTHORIZED: Sua conta Example Calendar não está conectada, então nada foi feito. Conecte-a nas configurações do projeto e peça de novo.
+FAIL_NOT_AUTHORIZED_ANY: Sua conta não está conectada, então nada foi feito. Conecte-a nas configurações do projeto e peça de novo.
 FAIL_NOT_DONE: Não foi feito, e nada foi escrito. Tente de novo daqui a pouco, ou confira on the platform's page
 FAIL_QUOTA: Example Calendar: não há mais espaço para isso, então nada foi escrito. Libere espaço lá e peça de novo.
 FAIL_REFUSED: Example Calendar: o serviço recusou, então nada foi feito. Confira os detalhes e as permissões da conta.
@@ -682,7 +683,7 @@ NAT_USED: Usei: Ana Lima.
 NAT_WHICH_DECISION: Qual decisão? Diga o número dela na mesma frase.
 NOTHING_TO_ACT: Ana Lima: nada aguarda uma ação sua.
 NOTHING_WAITS: Ana Lima: nada pendente para você.
-NOT_ACCEPTED: A configuração deste projeto ainda não foi aceita. Aceite on the platform's page
+NOT_ACCEPTED: As configurações deste projeto ainda não foram aceitas, então não fiz nada. Quem cuida da plataforma precisa aceitar.
 NOT_ANSWERABLE: A decisão pendente 12 é do tipo plan: ela se aprova ou se rejeita, não se responde.
 NOT_APPROVABLE: A decisão pendente 12 é do tipo plan: aprovar vale só para um plano ou um aceite.
 NOT_BUILT: Nenhuma skill desta instalação responde a partir das fontes ainda (asst-answer está planejada).
@@ -766,10 +767,10 @@ NW_CARD_NOT_SENT: O card #2 foi aberto, mas não pôde ser enviado para este cha
 NW_CHANGE_BY_NUMBER: Para mudar um evento, diga o número dele e o novo horário, por exemplo: remarca o evento 2 para sexta às 15h. Peça a sua agenda para ver os números.
 NW_CHECK_DATE: Confira a data: entendi Wed 21/10/2026 13:00.
 NW_GIVE_UP: Não consegui entender o que você quis dizer, então nada foi aberto. Diga o pedido de novo.
-NW_ITEMS_ADD_CAL: A sua agenda ainda não foi adicionada a este projeto, então não há o que listar. Ela é adicionada uma vez, on the platform's page
-NW_ITEMS_ADD_CAL_ACCOUNT: A sua agenda do Example Calendar ainda não foi adicionada a este projeto, então não há o que listar. Ela é adicionada uma vez, on the platform's page
-NW_ITEMS_ADD_MAIL: A sua caixa de e-mail ainda não foi adicionada a este projeto, então não há o que listar. Ela é adicionada uma vez, on the platform's page
-NW_ITEMS_ADD_MAIL_ACCOUNT: A sua caixa de e-mail do Example Calendar ainda não foi adicionada a este projeto, então não há o que listar. Ela é adicionada uma vez, on the platform's page
+NW_ITEMS_ADD_CAL: A sua agenda ainda não está neste projeto, então não há o que mostrar. Ela é adicionada uma vez só, nas configurações do projeto.
+NW_ITEMS_ADD_CAL_ACCOUNT: A sua agenda do Example Calendar ainda não está neste projeto, então não há o que mostrar. Ela é adicionada uma vez só, nas configurações do projeto.
+NW_ITEMS_ADD_MAIL: A sua caixa de e-mail ainda não está neste projeto, então não há o que mostrar. Ela é adicionada uma vez só, nas configurações do projeto.
+NW_ITEMS_ADD_MAIL_ACCOUNT: A sua caixa de e-mail do Example Calendar ainda não está neste projeto, então não há o que mostrar. Ela é adicionada uma vez só, nas configurações do projeto.
 NW_ITEMS_ALLDAY: dia inteiro
 NW_ITEMS_ALLDAY_UNTIL: dia inteiro até 21/10/2026
 NW_ITEMS_CMD_CAL: A sua agenda ainda não foi adicionada a este projeto. Adicione uma vez, no terminal, e peça de novo:\n/pending, /help
@@ -808,8 +809,8 @@ NW_ITEMS_OLD: (lista de 13:00)
 NW_ITEMS_ORG: organizado por Bruno Reis
 NW_ITEMS_PREVIEW: Início do texto: see you soon
 NW_ITEMS_RANGE_HEAD: Agenda work:
-NW_ITEMS_REFUSED_AUTH: Não consegui ler Ana Lima: a autorização expirou ou não existe. A conta precisa ser autorizada de novo no computador; tentar de novo por aqui não resolve.
-NW_ITEMS_REFUSED_FOLDER: Não consegui ler Ana Lima: a pasta de fontes deste projeto precisa de um ajuste no computador. Tentar de novo por aqui não resolve.
+NW_ITEMS_REFUSED_AUTH: Não consegui ler Ana Lima: a conexão da conta acabou ou nunca foi feita. Conecte-a de novo nas configurações do projeto; antes disso, pedir de novo não resolve.
+NW_ITEMS_REFUSED_FOLDER: Não consegui ler Ana Lima: o lugar onde este projeto guarda as fontes precisa de conserto. Quem cuida da plataforma pode consertar; antes disso, pedir de novo não resolve.
 NW_ITEMS_REFUSED_PHONE: Não consegui ler Ana Lima agora.
 NW_ITEMS_RL_DAY: de Wed 21/10/2026
 NW_ITEMS_RL_TODAY: de hoje, Wed 21/10/2026
@@ -919,7 +920,7 @@ PHONE_LEDGER_FILE: um arquivo nesta máquina
 PHONE_MAIL_ATTACHMENT: Anexo: Ana Lima, 2048 bytes
 PHONE_MAIL_REPLY_TO: Resposta para: ana@mail.example, quem enviou a mensagem R-17: Lunch on Friday
 PHONE_MAIL_REPLY_TO_AT: Resposta para: ana@mail.example, quem enviou a mensagem R-17 de Wed 21/10/2026 09:30: Lunch on Friday
-PHONE_NOT_ALLOWED: Você ainda não tem permissão para isso por aqui. Ela pode ser liberada on the platform's page
+PHONE_NOT_ALLOWED: Você ainda não tem permissão para isso por aqui. Ela é dada nas configurações do projeto.
 PHONE_NOT_PLANNED: Não planejado 3: the first item.
 PHONE_NOT_UNDERSTOOD: Não entendi o pedido e não comecei nada. Pode dizer de outro jeito?
 PHONE_NO_FILE_DELETE: Ainda não consigo apagar arquivos por mensagem. Você pode apagar pelo Drive ou OneDrive.
@@ -927,7 +928,7 @@ PHONE_RESTORE: Trazer um lembrete de volta, quando não tenho certeza de qual vo
 PHONE_ROUTER_FAILED: Não consegui olhar o seu pedido agora. Tente de novo em alguns minutos.
 PHONE_ROUTINES: Uma rotina se cria, se muda e se aprova on the platform's page
 PHONE_ROUTINE_CANCEL: Para parar uma rotina por enquanto, diga "pausa a rotina" e o número dela. Uma rotina se cancela de vez on the platform's page
-PHONE_SETTINGS: Configurações, contas e permissões se mudam on the platform's page
+PHONE_SETTINGS: Isso se muda nas configurações do projeto, não por mensagem.
 PHONE_SOURCES: Fontes e arquivos são adicionados ao projeto on the platform's page
 PHONE_STRIPPED: O resto se faz on the platform's page
 PHONE_USE_CARD: Use o botão do card, ou envie /approve <id> como a mensagem inteira.
@@ -1178,7 +1179,7 @@ TODO_HEAD: Tarefas abertas no Example Calendar, lista one, two, three:
 TODO_ITEM: 3. Quarterly review
 TODO_MORE: Há mais tarefas abertas do que as mostradas.
 TODO_NONE: Não encontrei nenhuma tarefa aberta assim.
-TODO_NOT_CONNECTED: Não consigo ler o Example Calendar: a conta não está conectada para tarefas. Conecte-a de novo na página da plataforma.
+TODO_NOT_CONNECTED: Não consigo ler o Example Calendar: a sua conta não está conectada para tarefas. Conecte-a de novo nas configurações do projeto.
 TODO_NO_LISTS: Nenhuma lista de tarefas está configurada ainda. Indique uma na configuração do projeto, nas listas de tarefas da conta.
 TODO_NO_LIST_SHOWN: Não tenho uma lista de tarefas para apontar. Peça suas tarefas primeiro e depois diga o número.
 TODO_SEVERAL: Qual tarefa? 3 tarefas abertas combinam:

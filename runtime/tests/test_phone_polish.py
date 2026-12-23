@@ -244,7 +244,7 @@ def resolved(fields, cfg):
 def failed_with(text, key, fields, cfg):
     """True when `text` is the sentence of `key` with `fields` in the language of `cfg` (a place at the end is the page)."""
     fields = resolved(fields, cfg)
-    return ps.placed(text, key, cfg, **fields) if key in ("FAIL_NOT_AUTHORIZED", "FAIL_NOT_DONE") else pk.said(text, key, cfg, **fields)
+    return ps.placed(text, key, cfg, **fields) if key == "FAIL_NOT_DONE" else pk.said(text, key, cfg, **fields)
 
 
 @pytest.mark.parametrize("text,code,key,fields", [
@@ -264,6 +264,13 @@ def test_a_failed_approval_is_told_by_the_words_of_its_cause_and_never_by_the_en
     assert failed_with(english, key, fields, None), english
     said = failure.from_error(error, PT, word="files", account="microsoft")
     assert failed_with(said, key, fields, PT) and said != english and guard.find(said) == [] and "hash" not in said and "effect stays open" not in said and text not in said, said
+
+
+@pytest.mark.parametrize("cfg", [None, PT])
+def test_an_account_the_caller_cannot_name_is_said_without_a_name_and_never_twice(cfg):
+    error = ops.OpsError("nothing was written: the account is not authorized", 3)
+    pk.assert_said(failure.from_error(error, cfg), "FAIL_NOT_AUTHORIZED_ANY", cfg)
+    pk.assert_said(failure.from_step(None, None, "not_configured", "", None, cfg), "FAIL_NOT_AUTHORIZED_ANY", cfg)
 
 
 def test_the_onedrive_folder_that_could_not_be_read_is_told_with_its_name_and_a_hint_and_no_step_jargon():

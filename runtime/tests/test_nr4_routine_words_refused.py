@@ -31,7 +31,7 @@ def test_a_routine_create_change_or_cancel_in_words_is_refused_or_sent_elsewhere
     text = words[0] if rig.language == "en" else words[1]
     out = rig.line(OWNER, text, op(name, slots))
     assert calls == [], (name, calls)      # the operation of the routine is never reached, whatever the reply
-    assert len(out) == 1 and (is_said(rig, out[0], "PHONE_NOT_ALLOWED", where=PAGE[rig.language]) if name != "routine-cancel" else is_said(rig, out[0], key, where=PAGE[rig.language])), (name, out)      # the rig's owner may not edit routines: the policy turns create and change back
+    assert len(out) == 1 and (is_said(rig, out[0], "PHONE_NOT_ALLOWED") if name != "routine-cancel" else is_said(rig, out[0], key, where=PAGE[rig.language])), (name, out)      # the rig's owner may not edit routines: the policy turns create and change back
     if name != "routine-cancel":      # a sender who MAY edit routines (the grant on the channel and in the sender's profile) still cannot do it from words
         accept(rig.world["path"], policies={**PROFILES2, "owner": [*PROFILES2["owner"], "routine-edit"]}, messaging={"senders": SENDERS2},
                channels={"messaging": ["read", "talk", "answer", "routine-brakes", "routine-edit"]}, **({} if rig.language == "en" else {"language": "pt-BR"}))
