@@ -34,11 +34,11 @@ def a_phone_may_read(text: str, name: str) -> bool:
     return "/" not in text and "error" not in low and "channels." not in low and name not in low and "configuration" not in low
 
 
-def test_the_sentence_in_both_languages_and_with_the_page_link():
+def test_the_sentence_in_both_languages_and_the_same_with_a_page_link():
     assert ps.refused(phone_refusal.sentence(EN), EN) and ps.refused(phone_refusal.sentence(None), None)
     assert ps.refused(phone_refusal.sentence(PT), PT)
     linked = phone_refusal.sentence({"messaging": {"page_url": "https://page.example/open"}})
-    assert ps.placed(linked, "PHONE_NOT_ALLOWED", EN) and linked.endswith("https://page.example/open")      # a link is never closed by a stop
+    assert linked == phone_refusal.sentence(EN)      # the sentence names the project's settings itself; a page link changes nothing
 
 
 def test_on_a_phone_the_reply_is_the_plain_sentence_and_everywhere_else_the_precise_text():

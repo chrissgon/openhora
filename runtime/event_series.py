@@ -36,9 +36,11 @@ import calendar_document
 import event_created
 import event_lookup
 import natural_time as nt
+import ops_natural_calendar
 import ops_step_seams
 import phrases
 import recurrence
+import sources_mail
 import turn_gate
 
 CHANNEL = "messaging"
@@ -174,6 +176,24 @@ def _open(project: str, ctx: dict, said: str, sender, extras: dict, writes, row:
     return opened
 
 
+def _failed(ctx: dict, error, rows: list) -> str:
+    """The sentence of a read of the calendar that failed. A writer that answers with the closed code `not_configured` has an account whose connection ended or was never made: asking again in a moment
+    would not help, so the reason is said, by the sentence the lists use for it. A secret store that is locked ends with the same code and is told apart as the reads of a source tell it
+    (`sources_mail._closed_kind`). Any other failure is EV_CHECK_FAILED. Nothing of the fault is said (it can hold a provider's words)."""
+    if getattr(error, "code", None) != "not_configured":
+        return _text(ctx, "EV_CHECK_FAILED")
+    listed = ops_natural_calendar.calendar_sources(ctx)
+    account = rows[0].get("account") or next((s["account"] for s in listed if s["id"] == rows[0]["source"]), None)
+    if account not in calendar_document.SECRET:
+        return _text(ctx, "EV_CHECK_FAILED")
+    ids = [s["id"] for s in listed if s["account"] == account]
+    if sources_mail._closed_kind(ctx["cfg"], "not-configured", (calendar_document.SECRET[account],)) == "store":
+        return event_lookup._reason_text(ctx, "store", ids) if ids else _text(ctx, "EV_CHECK_FAILED")
+    if ids:
+        return event_lookup._reason_text(ctx, "authorization", ids)
+    return _text(ctx, "FAIL_NOT_AUTHORIZED", service=_text(ctx, "OUT_CAL_MICROSOFT" if account == "microsoft" else "OUT_CAL_GOOGLE"))
+
+
 def reply(project: str, ctx: dict, op: str, found: list, kind: str, value, spans: dict, said: str, sender, extras: dict, writes, now, account):
     """The reply for the events `found` (all part of a series: see the module's text), or None when the lookup should go on as before."""
     extras["stored"] = _text(ctx, "NW_PRIVATE_REPLY")
@@ -181,8 +201,8 @@ def reply(project: str, ctx: dict, op: str, found: list, kind: str, value, spans
         return _text(ctx, "RECUR_CHANGE_REFUSED")
     try:
         read = _read(ctx, found, sender)
-    except Exception:      # noqa: BLE001 - a failed read is one plain sentence; nothing of the fault (it can hold a provider's words) is kept
-        return _text(ctx, "EV_CHECK_FAILED")
+    except Exception as e:      # noqa: BLE001 - a failed read is one plain sentence; nothing of the fault (it can hold a provider's words) is kept
+        return _failed(ctx, e, found)
     if read is None:
         return None
     pairs, reader, (where_account, calendar_id) = read
@@ -212,8 +232,8 @@ def reply(project: str, ctx: dict, op: str, found: list, kind: str, value, spans
         return _text(ctx, "RECUR_OCCURRENCE_PAST", title=title)
     try:
         listed = _instances(reader, where_account, calendar_id, first["series_id"], days)
-    except Exception:      # noqa: BLE001 - as above
-        return _text(ctx, "EV_CHECK_FAILED")
+    except Exception as e:      # noqa: BLE001 - as above
+        return _failed(ctx, e, found)
     span = _day_text(days[0]) if len(days) == 1 else f"{_day_text(days[0])} - {_day_text(days[-1])}"
     if not listed:
         return _text(ctx, "RECUR_NO_OCCURRENCE", title=title, day=span)

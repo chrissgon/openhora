@@ -32,7 +32,7 @@ def placed(text, key: str, cfg=None, /, **fields) -> bool:
 
 
 def refused(text, cfg=None) -> bool:
-    return placed(text, "PHONE_NOT_ALLOWED", cfg)
+    return alone(text, "PHONE_NOT_ALLOWED", cfg)
 
 
 def alone(text, key: str, cfg=None, /, **fields) -> bool:

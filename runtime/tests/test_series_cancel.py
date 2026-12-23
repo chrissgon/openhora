@@ -38,6 +38,9 @@ event_lookup = st.load("event_lookup")
 step_calendar_event = st.load("step_calendar_event")
 calendar_document = st.load("calendar_document")
 messaging_cards = st.load("messaging_cards")
+event_created = st.load("event_created")
+ops_step_seams = st.load("ops_step_seams")
+sources_mail = st.load("sources_mail")
 
 OWNER = "telegram:830461975213"
 PROFILES = {"owner": ["read", "talk", "calendar-write", "ask-mail", "interpret"]}
@@ -343,6 +346,48 @@ def test_a_series_the_platform_created_is_found_by_its_name_and_cancelled_whole(
     assert [m for m, _, _, _ in google_writes(world)] == ["POST", "DELETE"] and world["google"].events == {}, "the series the platform made is the series the platform removed"
     again, _ = cancel(world, "cancela a série academia teste", target="academia teste")      # validate: allow english-only -- the Portuguese line under test
     assert again != text_of("ACCT_CARD_SENT", pending=3), "a removed series is no longer an event of the platform's ledger"
+
+
+# --- the account of the calendar is not connected (#1276) ----------------------------------------------------------------------------------------
+
+
+READS = ("event_get", "event_instances")
+LINE_OF_READ = {"event_get": "cancela a série academia teste", "event_instances": "cancela a academia teste do dia 9"}      # validate: allow english-only -- the Portuguese lines under test
+
+
+def failing(monkeypatch, read, code="not_configured"):
+    """The named read of the calendar ends with the closed code of a writer; its reason holds a provider's words, which no reply may say."""
+    def refuse(*_args, **_named):
+        raise ops_step_seams.StepServiceError(code, "invalid_grant from the provider")
+    monkeypatch.setattr(ops_step_seams.CalendarReader, read, refuse)
+
+
+@pytest.mark.parametrize("read", READS)
+@pytest.mark.parametrize("kind,key", [("not-configured", "NW_ITEMS_REFUSED_AUTH"), ("store", "EV_STORE_LOCKED")])
+def test_an_account_that_is_not_connected_is_said_and_a_retry_is_never_advised(world, monkeypatch, read, kind, key):
+    google_series(world, monkeypatch)
+    failing(monkeypatch, read)
+    monkeypatch.setattr(sources_mail, "_closed_kind", lambda _cfg, _kind, names: kind if tuple(names) == ("GOOGLE_ACCOUNT_TOKEN",) else "failed")
+    reply, extras = cancel(world, LINE_OF_READ[read], target="academia teste")
+    pk.assert_said(reply, key, PT)
+    assert not pk.said(reply, "EV_CHECK_FAILED", PT) and "invalid_grant" not in reply
+    assert "resend" not in extras and nothing_started(world) and google_writes(world) == []
+
+
+@pytest.mark.parametrize("read", READS)
+def test_any_other_failure_of_the_read_keeps_its_own_sentence(world, monkeypatch, read):
+    google_series(world, monkeypatch)
+    failing(monkeypatch, read, code="provider_failed")
+    assert cancel(world, LINE_OF_READ[read], target="academia teste")[0] == text_of("EV_CHECK_FAILED")
+
+
+@pytest.mark.parametrize("kind,wanted", [("not-configured", ("FAIL_NOT_AUTHORIZED", {"service": "Google Agenda"})), ("store", ("EV_CHECK_FAILED", {}))])
+def test_a_series_the_platform_created_with_no_calendar_source_names_the_service(world, monkeypatch, kind, wanted):
+    configure(world)
+    monkeypatch.setattr(sources_mail, "_closed_kind", lambda *_a: kind)
+    ctx = ops_core.context(world["path"])
+    rows_ = [{"source": event_created.SOURCE, "account": "google"}]
+    assert event_series._failed(ctx, ops_step_seams.StepServiceError("not_configured"), rows_) == text_of(wanted[0], **wanted[1])
 
 
 # --- the event's own name is not the person's words (review of #626) ---------------------------------------------------------------------------
