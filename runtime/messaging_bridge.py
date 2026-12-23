@@ -162,6 +162,7 @@ import card_words
 import command_words
 import greeting
 import line_card
+import line_received
 import messaging_ack as ack
 import messaging_attach as attach
 import messaging_cards as cards
@@ -176,6 +177,7 @@ import messaging_inbound as inbound
 import messaging_provider as provider
 import messaging_publish as publish_notices
 import messaging_handover as handover
+import messaging_notice as notice
 import messaging_remind as remind
 import messaging_turn
 import messaging_typing as indicator
@@ -235,7 +237,7 @@ QUEUE_POLL = 2        # seconds a polling loop waits for the messenger while a l
 QUEUE_STOP_WAIT = 10.0   # seconds, in all, the stop messages may take (they go out together); the runs end after that
 LIST_SECONDS = 600.0   # seconds the numbered list of cards waits for a position: the conversation spec's choice (3.5, LIST_TTL), not measured
 LIST_MAX = 10          # cards the numbered list names (the newest)
-NOT_DECISION = ("reminder", "question", "attachment", "plan-confirm", "handover")   # the kinds of ledger record that are not a decision card a word could decide
+NOT_DECISION = ("reminder", "question", "attachment", "plan-confirm", "handover", "conversation-notice")   # the kinds of ledger record that are not a decision card a word could decide
 RESEND_EVERY = 60.0   # seconds: a decision named in words has its card sent again at most this often to one chat
 SENT_IDS = 50   # message ids of each chat the bridge remembers having sent (memory only): an e-mail stop word must reply to one of them
 PLAN_TEXT = "plan"   # what the typing indicator and the acknowledgement are shown for a confirmed plan, whose line is a bare "yes" (a card word, which neither of them serves)
@@ -339,6 +341,8 @@ class Bridge(shell_kit.Jobs):
         except ValueError as e:
             raise Fatal(f"the natural-request language tables are not valid: {e}") from None
         self.attach = attach.Attachments(self)
+        self.notice = notice.Notices(self)      # 1c: the notice to each sender, and the line it holds
+        self.wall = time.time      # the clock of the moment a line was received and of the notice's delivery (a test moves it)
         self.remind = remind.Reminders(self)
         self.publications = publish_notices.Notices(self)      # PB18: the notices of the job that publishes an approved post at its slot
         self.handovers = handover.Handovers(self)      # PB29: a week published by hand: the hand-overs at their time, and the address sent back
@@ -437,13 +441,14 @@ class Bridge(shell_kit.Jobs):
         """`call` as a job that sees the languages read by the thread that creates it, and the language of the fixed sentences for the person it is run for (`sentences_for`)."""
         cache = getattr(self.scope, "cache", None)
         said = phrases.current_scope()
-        if cache is None and said is None:
+        received = line_received.current()      # 1c: the job of a line knows when the line was received
+        if cache is None and said is None and received is None:
             return call
 
         def run():
             self.scope.cache = cache
             try:
-                with phrases.scope(said):
+                with phrases.scope(said), line_received.hold(received):
                     return call()
             finally:
                 self.scope.cache = None
@@ -888,6 +893,7 @@ class Bridge(shell_kit.Jobs):
                         sent = self.reply(chat, phrases.text("MORE_LINE", settings, n=left), project)
                     if sent is not None:
                         self.more[key] = left      # a deferred line is not recorded: it is tried again at the next notice period
+        self.notice.sweep()
         self.remind.deliver()
         self.publications.deliver()
         self.handovers.deliver()      # PB29: the hand-over of each post of a week published by hand, `lead_minutes` before its slot (this tick is its timer: no scheduler job)
@@ -941,7 +947,7 @@ class Bridge(shell_kit.Jobs):
     # --- updates in ------------------------------------------------------------------------------------------
 
     def handle(self, update: dict) -> None:
-        with self.read_once():
+        with line_received.hold(update.get("received")), self.read_once():
             self._handle(update)
 
     def _handle(self, update: dict) -> None:
@@ -1278,6 +1284,7 @@ class Bridge(shell_kit.Jobs):
             return False
         try:
             closed = self.closed_state(project, chat)
+            told = None if closed is not None else self.notice_state(project, chat, text, card=True)
         except self.ops.OpsError as e:
             self.oops(chat, e, project)
             return True
@@ -1285,6 +1292,11 @@ class Bridge(shell_kit.Jobs):
             self.reply(chat, self.t(closed, project=project), project)
             self.resend(project, chat, card["pending_id"], force=True)
             return True
+        if told == "due":          # 1c: the sender was not told: the line waits, and no model reads it
+            self.notice.hold(project, chat, text, card=card)
+            return True
+        if told == "told":
+            self.notice.read_normally(project, chat)
         self.start(project, chat, "event-create", lambda: self.revise_now(project, chat, card, text, kind))          # the label of a row that takes no model slot: the model here is the daily route's
         return True
 
@@ -1305,6 +1317,9 @@ class Bridge(shell_kit.Jobs):
             if shown is not None:
                 shown.stop()
             self.ack_end(acked)
+        if result.get("notice"):          # 1c: the lock behind the two places: the card call was not made
+            self.notice.hold(project, chat, text, card=card)
+            return
         if result.get("pass"):
             if kind == "natural":
                 self.write_now(project, chat, text)
@@ -1504,6 +1519,9 @@ class Bridge(shell_kit.Jobs):
             return
         if card.get("kind") == "plan-confirm":
             self.plan_tapped(project, chat, card, card["actions"][action_id])
+            return
+        if card.get("kind") == notice.KIND:
+            self.notice.answer(project, chat, card, card["actions"].get(action_id))
             return
         self.act(project, chat, card["actions"][action_id], card["pending_id"], card=card)
 
@@ -1767,8 +1785,31 @@ class Bridge(shell_kit.Jobs):
         except self.ops.OpsError:
             return True
 
+    def talks(self, project: dict, chat: str) -> bool:
+        """Whether this sender may talk to the planning agent in this project (the policy read now); False on any fault."""
+        try:
+            self.allow(project, "say", None, chat)
+        except (Refused, self.ops.OpsError):
+            return False
+        return True
+
+    def notice_state(self, project: dict, chat: str, text: str, card: bool = False):
+        """1c: "due" when this line needs the notice first, "told" when the sender was told before it was received, else None (code answers it, or no model would read it). With `card` the line changes a
+        waiting card, so what code answers by itself is not asked about. An operations object without it (a test's) has nothing to tell."""
+        found = getattr(self.ops, "notice_state", None)
+        return None if found is None else found(project["path"], self.key(chat), text, card=card)
+
+    @staticmethod
+    def card_hash(item: dict) -> str:
+        return cards.content_sha256(item)
+
     def conversation_command(self, project: dict, chat: str, arg: str) -> None:
-        """/conversation [on|off] for the chosen project: the operations layer writes the choice and words the reply."""
+        """/conversation [on|off] for the chosen project: the operations layer writes the choice and words the reply; a line that was waiting for the project is not sent when it goes off."""
+        self.conversation_reply(project, chat, arg)
+        if arg == "off" and self.notice.dropped_by_off(project, chat):
+            self.notice.not_sent(project, chat)
+
+    def conversation_reply(self, project: dict, chat: str, arg: str) -> None:
         try:
             said = self.ops.conversation_command(project["path"], self.key(chat), arg)
         except self.ops.OpsError as e:
@@ -1950,7 +1991,7 @@ class Bridge(shell_kit.Jobs):
                     if plan_ok is None:
                         legs = ({"decide": True} if decide else {}) | ({"route_pass": route_pass} if route_pass is not None else {})
                         with line_card.hold(waiting):
-                            result = self.run_op(project, "say", kind="interpret" if decide and self.reads_words(project, chat) else None, sender=chat, allow_as=self.needs(text, project, chat), text=text, **legs, **self.send_arguments())      # review C1-b: leg 1 asks the policy with the kind `interpret`, so that `interpret` alone reaches the decision (the refusal after it is the operations layer's, decision #6)
+                            result = self.run_op(project, "say", kind="interpret" if decide and self.reads_words(project, chat) and not self.talks(project, chat) else None, sender=chat, allow_as=self.needs(text, project, chat), text=text, **legs, **self.send_arguments())      # review C1-b: leg 1 asks the policy with the kind `interpret`, so that `interpret` alone reaches the decision (the refusal after it is the operations layer's, decision #6)
                     else:
                         result = self.run_op(project, "say", sender=chat, allow_as=allow_as, text=text, plan_ok=plan_ok, **self.send_arguments())
                 finally:
@@ -1959,6 +2000,9 @@ class Bridge(shell_kit.Jobs):
                     self.ack_end(acked)
                 if result.get("to_agent"):      # S41-11: the decide leg handed the line back: the route leg, with its pass, as `say_queue` always did (nothing was stored, nothing is said)
                     self.say_queue(project, chat, text, route_pass=result["to_agent"])
+                    return
+                if result.get("notice"):      # 1c: the sender was not told: the line waits here, the notice is sent, and nothing else is said
+                    self.notice.hold(project, chat, text)
                     return
                 planned = result.get("plan_confirm")
                 if isinstance(planned, dict):      # the reply is the question "Posso?" of a plan (D5): it is sent with its buttons and bound in the ledger
@@ -2134,7 +2178,7 @@ class Bridge(shell_kit.Jobs):
                         or sum(1 for e in self.waiting if e["project"]["id"] == project["id"]) >= QUEUE_PER_PROJECT:
                     return False
                 self.ticket += 1
-                entry = {"n": self.ticket, "project": project, "chat": chat, "text": text, "since": self.monotonic(), "after": 0.0, "starting": False, "route_pass": route_pass}
+                entry = {"n": self.ticket, "project": project, "chat": chat, "text": text, "since": self.monotonic(), "after": 0.0, "starting": False, "route_pass": route_pass, "received": line_received.current()}
             if retry:
                 entry["after"] = self.monotonic() + QUEUE_RETRY
             self.waiting.append(entry)
@@ -2171,7 +2215,7 @@ class Bridge(shell_kit.Jobs):
                             continue
                         oldest["starting"] = True
                     try:
-                        with self.sentences_for(oldest["chat"], oldest["project"]):      # TT-2: the job says its sentences in the language of the chat's sender
+                        with line_received.hold(oldest.get("received")), self.sentences_for(oldest["chat"], oldest["project"]):      # TT-2: the job says its sentences in the language of the chat's sender; 1c: it keeps the line's moment
                             job = self.inherit(self.line(oldest["project"], oldest["chat"], oldest["text"], oldest, route_pass=oldest.get("route_pass")))
                         self.start_job(oldest["project"]["id"], "say", job)
                     except shell_kit.Stopping:
@@ -2247,8 +2291,9 @@ class Bridge(shell_kit.Jobs):
     def poll_once(self, timeout: int) -> int:
         """One receive and the handling of what it returned. Returns the number of updates handled."""
         found = self.messenger.receive(self.ledger.offset, timeout)
+        received = self.wall()      # 1c: two updates of one poll have the same moment
         for update in found["updates"]:
-            self.handle_safely(update)
+            self.handle_safely(dict(update, received=received))
         try:
             self.ledger.set_offset(found["next_offset"])
         except OSError as e:

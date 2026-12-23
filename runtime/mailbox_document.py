@@ -43,6 +43,7 @@ import urllib.parse
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import card_line  # noqa: E402
 import effects  # noqa: E402  (the error class only)
 import mail_address  # noqa: E402
 import phrases  # noqa: E402
@@ -60,6 +61,7 @@ KEYS = ("effect", "task", "account", "implementation", "address", "action", "fol
         "idempotency_key", "dry_run_sha256")
 MESSAGE_KEYS = ("n", "ref", "id", "subject", "sender", "date", "snapshot_at", "labels", "change_key", "folder_id", "is_read", "internet_id")
 DRAFT_KEYS = ("to", "cc", "bcc", "subject", "body", "reply")
+MARKS = "marks_dropped"      # an optional key of a message and of the message answered, only ever `true`: marks were taken out of its subject, and the card says so (W-FRAME)
 REPLY_KEYS = ("ref", "id", "thread_id", "message_id", "sender", "reply_to", "subject", "date", "snapshot_at")
 MESSAGES_MAX = 20            # messages in one card: the platform's cap, and the writers hold the same
 SUBJECT_SHOWN = 80           # characters of a subject on a card
@@ -95,11 +97,11 @@ def _usage(reason: str):
 FORBIDDEN_MOVE_FOLDERS = ("deleteditems", "junkemail", "recoverableitemsdeletions", "recoverableitemspurges", "drafts", "outbox", "sentitems")      # Outlook folders a mail_folders id may never be (trash is mail-trash's)
 
 
-def text_problem(text, *, lines: bool = False):
+def text_problem(text, *, lines: bool = False, read: bool = False):
     """Why a draft's subject or text cannot be shown on a card and saved as it is shown, or None: W2's check (send_document.text_problem) of a text of an e-mail from
     the person's own account: a control, format, separator, surrogate or private-use character, a filler that draws nothing (U+3164 and its kind), and, for a text of
     lines, a line that could pass for the frame of the card. The card also puts the gutter mark in front of every line of the text (send_document.guttered)."""
-    return send_document.text_problem(text, multiline=lines) or None
+    return send_document.text_problem(text, multiline=lines, read=read) or None
 
 
 def destination_ok(account: str, value) -> bool:
@@ -114,11 +116,25 @@ def destination_ok(account: str, value) -> bool:
 # --- the words of other people, as a card shows them ---------------------------------------------------------------------------------------------------------
 
 
+def _spaced(value) -> str:
+    text = "".join(" " if unicodedata.category(c) in ("Cc", "Zl", "Zp") else "" if unicodedata.category(c) in HIDDEN else c for c in str(value if value is not None else ""))
+    return " ".join(text.split())
+
+
+def marks_note(value, maximum: int) -> dict:
+    """{MARKS: True} when clean_line(value, maximum) takes marks out of the part it shows, else {}."""
+    plain = card_line.typed(_spaced(value))
+    whole = card_line.service(plain, len(plain) * 4 + 1)
+    same = whole == plain if len(whole) <= maximum else plain.startswith(whole[:maximum - 1])
+    return {} if same else {MARKS: True}
+
+
 def clean_line(value, maximum: int) -> str:
     """Another person's text on one line for the card: a control character or a line or paragraph separator is a space, the other hidden characters (a
-    right-to-left override, a zero-width character) are removed, the space is folded, and the text is cut at `maximum` (an ellipsis marks a cut)."""
-    text = "".join(" " if unicodedata.category(c) in ("Cc", "Zl", "Zp") else "" if unicodedata.category(c) in HIDDEN else c for c in str(value if value is not None else ""))
-    text = " ".join(text.split())
+    right-to-left override, a zero-width character) are removed, the space is folded, the marks are those card_line.service leaves, and the text is cut at `maximum` (an ellipsis marks a
+    cut)."""
+    text = _spaced(value)
+    text = card_line.service(text, len(text) * 4)      # no cut here (NFC may lengthen a text, never by four): the cut is the next line's
     return text if len(text) <= maximum else text[:maximum - 1].rstrip() + "…"
 
 
@@ -153,7 +169,11 @@ def utc_text(stamp) -> str:
 
 def reply_subject(subject: str) -> str:
     """`Re: <subject>` unless the subject already starts with `Re:` (any case), cut at the subject limit of an e-mail."""
-    text = clean_line(subject, send_document.SUBJECT_MAX) or "-"
+    return _answered(clean_line(subject, send_document.SUBJECT_MAX))
+
+
+def _answered(subject: str) -> str:
+    text = subject or "-"
     out = text if re.match(r"re:", text, re.I) else f"Re: {text}"
     return out[:send_document.SUBJECT_MAX].rstrip()
 
@@ -169,10 +189,11 @@ def message_item(account: str, n: int, ref: str, snapshot_at: str, live: dict) -
         raise _usage("the writer's answer about a message is not in its form")
     subject = clean_line(live.get("subject"), SUBJECT_SHOWN)
     sender = live.get("from_address") if isinstance(live.get("from_address"), str) else ""
+    note = marks_note(live.get("subject"), SUBJECT_SHOWN)
     if workcopy.scan(f"{subject}\n{sender}".encode("utf-8")):
-        subject, sender = "", ""
+        subject, sender, note = "", "", {}
     item = {"n": n, "ref": ref, "id": live["id"], "subject": subject, "sender": sender[:SENDER_SHOWN], "date": local_text(live.get("date")), "snapshot_at": snapshot_at,
-            "labels": None, "change_key": None, "folder_id": None, "is_read": None, "internet_id": None}
+            "labels": None, "change_key": None, "folder_id": None, "is_read": None, "internet_id": None, **note}
     if account == "google":
         labels = live.get("labels")
         if not isinstance(labels, list) or not all(isinstance(v, str) for v in labels):
@@ -211,7 +232,7 @@ def document(*, task_id: int, account: str, address: str, action: str, folder=No
 
 
 def _check_message(account: str, item, n: int) -> None:
-    if not isinstance(item, dict) or set(item) != set(MESSAGE_KEYS) or item["n"] != n or type(item["n"]) is not int:
+    if not isinstance(item, dict) or set(item) - {MARKS} != set(MESSAGE_KEYS) or item.get(MARKS, True) is not True or item["n"] != n or type(item["n"]) is not int:
         raise _usage("a message of the document has exactly its keys, numbered from 1 in order")
     if not isinstance(item["ref"], str) or not REF.fullmatch(item["ref"]):
         raise _usage("a message is named by a reference <source id>#<number>")
@@ -219,7 +240,7 @@ def _check_message(account: str, item, n: int) -> None:
     if not isinstance(item["id"], str) or not pattern.fullmatch(item["id"]):
         raise _usage("a message has the id the service gave it")
     for name, limit in (("subject", SUBJECT_SHOWN), ("sender", SENDER_SHOWN)):
-        if not isinstance(item[name], str) or len(item[name]) > limit or any(unicodedata.category(c) in HIDDEN for c in item[name]):
+        if not isinstance(item[name], str) or len(item[name]) > limit or any(unicodedata.category(c) in HIDDEN for c in item[name]) or card_line.stacked(item[name]):
             raise _usage(f"the {name} of a message is one clean line of at most {limit} characters")
     if not isinstance(item["date"], str) or not (LOCAL.fullmatch(item["date"]) or item["date"] == "-"):
         raise _usage("the date of a message is a local date and time")
@@ -249,14 +270,15 @@ def _check_draft(account: str, draft) -> None:
         except mail_address.AddressError as e:
             raise _usage(f"{name}: {e.reason}") from None
     send_document.check_recipients("", draft["to"], draft["cc"], draft["bcc"])
-    send_document.check_subject(draft["subject"])
+    answers = draft["reply"] is not None      # the subject is then the one of the message answered, not the person's words
+    send_document.check_subject(draft["subject"], read=answers)
     send_document.check_body(draft["body"])
-    for what, found in (("subject", text_problem(draft["subject"])), ("body", text_problem(draft["body"], lines=True))):
+    for what, found in (("subject", text_problem(draft["subject"], read=answers)), ("body", text_problem(draft["body"], lines=True))):
         if found:
             raise _usage(f"the {what} of a draft: {found}")
     reply = draft["reply"]
     if reply is not None:
-        if not isinstance(reply, dict) or set(reply) != set(REPLY_KEYS):
+        if not isinstance(reply, dict) or set(reply) - {MARKS} != set(REPLY_KEYS) or reply.get(MARKS, True) is not True:
             raise _usage("the message a draft answers has exactly its keys")
         pattern = GMAIL_ID if account == "google" else GRAPH_ID
         if not REF.fullmatch(str(reply["ref"])) or not isinstance(reply["id"], str) or not pattern.fullmatch(reply["id"]):
@@ -275,11 +297,13 @@ def _check_draft(account: str, draft) -> None:
             raise _usage("a reply goes to the sender of the message it answers, and to no one else")
         if reply["reply_to"] is not None and (not isinstance(reply["reply_to"], str) or reply["reply_to"].lower() == sender.lower()):
             raise _usage("reply_to is the Reply-To address when it differs from the sender, else null")
-        if draft["subject"] != reply_subject(reply["subject"]):
+        if not isinstance(reply["subject"], str) or " ".join(reply["subject"].split()) != reply["subject"] or draft["subject"] != _answered(reply["subject"]):
             raise _usage("the subject of a reply is Re: and the subject of the message it answers")
         for name in ("subject", "date"):
             if not isinstance(reply[name], str) or any(unicodedata.category(c) in HIDDEN for c in reply[name]):
                 raise _usage("the message a draft answers is shown by clean lines")
+        if card_line.stacked(reply["subject"]):
+            raise _usage("the subject of the message a draft answers has no letter with too many marks on it")
     if workcopy.scan(f"{draft['subject']}\n{draft['body']}".encode("utf-8")):
         raise _usage("the subject or the body " + (workcopy.scan(f"{draft['subject']}\n{draft['body']}".encode("utf-8")) or "") + ": it is not saved anywhere")
 
@@ -407,10 +431,13 @@ def card_lines(doc: dict, digest: str) -> list:
             out.append(["CARD_BOX_DRAFT_CC", {"cc": ", ".join(draft["cc"])}])
         if draft["bcc"]:
             out.append(["CARD_BOX_DRAFT_BCC", {"bcc": ", ".join(draft["bcc"])}])
-        return out + [["CARD_BOX_DRAFT_REPLY_SUBJECT" if reply is not None else "CARD_BOX_DRAFT_SUBJECT", {"subject": draft["subject"]}], ["CARD_BOX_DRAFT_TEXT", {"body": send_document.guttered(draft["body"])}], ["CARD_BOX_DRAFT_END", {}]]
+        return out + [["CARD_BOX_DRAFT_REPLY_SUBJECT" if reply is not None else "CARD_BOX_DRAFT_SUBJECT", {"subject": draft["subject"]}],
+                      *([["CARD_BOX_REPLY_MARKS", {}]] if reply is not None and reply.get(MARKS) else []), ["CARD_BOX_DRAFT_TEXT", {"body": send_document.guttered(draft["body"])}], ["CARD_BOX_DRAFT_END", {}]]
     out = [["CARD_BOX_CODE", {"address": doc["address"]}], account, _action_line(doc)]
     for item in doc["messages"]:
         out.append(["CARD_BOX_ITEM", {"i": str(item["n"]), "date": item["date"], "sender": item["sender"] or "-", "subject": item["subject"] or "-"}])
+    if any(item.get(MARKS) for item in doc["messages"]):
+        out.append(["CARD_BOX_MARKS", {}])
     oldest = min(m["snapshot_at"] for m in doc["messages"])
     return out + [["CARD_BOX_READ_AT", {"read_at": doc["read_at"]}], ["CARD_BOX_SNAPSHOT", {"snapshot_at": oldest}]]
 

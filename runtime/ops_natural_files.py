@@ -59,7 +59,7 @@ def _create(ctx: dict, slots: dict):
         return w.ask_spec("name", "NW_ASK_FILE_NAME")
     if slots.get("gdoc") and not fd.extension_of(name):
         name = name + "." + fd.GDOC_WORD
-    if fd.name_problem(name, fd.CREATE_EXTENSIONS + (fd.GDOC_WORD,)):
+    if fd.name_problem(fd.typed_name(name), fd.CREATE_EXTENSIONS + (fd.GDOC_WORD,)):
         return w.ask_spec("name", "NW_ASK_FILE_NAME")
     args = {"account": account, "file_name": name, "content": slots["content"]}
     origins = {"account": turn_gate.account_origin(slots, wanted), "file_name": turn_gate.origin_of(slots, "name", "line-span"), "content": turn_gate.origin_of(slots, "content", "line-span")}

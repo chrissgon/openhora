@@ -427,3 +427,40 @@ def test_a_runs_call_passes_the_key_of_its_account_and_a_local_model_passes_none
     lab = StandIn(tmp_path / "t", [{}])
     ra.run(lab, spec_for(tmp_path / "run2", local={"name": "x"}))
     assert ("slots", "m", False, None) in lab.log
+
+
+class NoToolsStandIn(StandIn):
+    """run_failure() takes what follows box by name, so that a test reads whether no_tools was passed at all."""
+
+    def run_failure(self, *args, start_dir=None, box=None, **more):
+        why = super().run_failure(*args, start_dir=start_dir, box=box)
+        self.log.append(("run_failure_more", more))
+        return why
+
+
+def test_a_call_with_no_tools_makes_no_base_commit_and_tells_the_adapter(tmp_path, no_sleep):
+    (tmp_path / "t").mkdir()
+    lab = NoToolsStandIn(tmp_path / "t", [{}])
+    hooks = SimpleNamespace(after_base=lambda case_dir, root: pytest.fail("after_base of a call with no tools"))
+    result = ra.run(lab, spec_for(tmp_path / "run", no_tools=True), hooks)
+    assert result["status"] == "ok" and result["response"] == "done"
+    assert "isolate_git" not in names(lab.log)
+    assert ("run_failure_more", {"no_tools": True}) in lab.log
+
+
+@pytest.mark.parametrize("more", [{}, {"no_tools": False}], ids=["absent", "false"])
+def test_without_no_tools_the_base_commit_is_made_and_the_adapter_call_has_no_new_argument(tmp_path, no_sleep, more):
+    (tmp_path / "t").mkdir()
+    lab = NoToolsStandIn(tmp_path / "t", [{}])
+    seen = []
+    ra.run(lab, spec_for(tmp_path / "run", **more), SimpleNamespace(after_base=lambda case_dir, root: seen.append(1)))
+    assert "isolate_git" in names(lab.log) and seen == [1]
+    assert ("run_failure_more", {}) in lab.log
+
+
+def test_no_tools_with_web_is_refused_before_any_attempt(tmp_path, no_sleep):
+    (tmp_path / "t").mkdir()
+    lab = NoToolsStandIn(tmp_path / "t", [{}])
+    with pytest.raises(ValueError, match="no_tools"):
+        ra.run(lab, spec_for(tmp_path / "run", no_tools=True, web=True))
+    assert lab.log == [] and lab.calls == 0 and not (tmp_path / "run").exists()

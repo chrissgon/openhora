@@ -189,9 +189,11 @@ CARD_BOX_DRAFT_SUBJECT: Assunto: Lunch on Friday
 CARD_BOX_DRAFT_TEXT: O texto do rascunho, exatamente como será salvo (cada linha começa com │):\nSee you on Friday.
 CARD_BOX_DRAFT_TO: Para: ana@mail.example
 CARD_BOX_ITEM: 1. 21/10/2026 · de Bruno Reis · Lunch on Friday
+CARD_BOX_MARKS: Um assunto acima tinha sinais que não mostram nada ou se empilham em uma letra. Eles não aparecem aqui; a mensagem em si não muda.
 CARD_BOX_MOVE: Mover para "Inbox": 3 mensagem(ns)
 CARD_BOX_READ: Marcar como lida: 3 mensagem(ns)
 CARD_BOX_READ_AT: Lidas na sua caixa de e-mail em Wed 21/10/2026 12:00. Nada é alterado se alguma mensagem não estiver como listada.
+CARD_BOX_REPLY_MARKS: O assunto da mensagem tinha sinais que não mostram nada ou se empilham em uma letra. Eles foram retirados, e o assunto acima vai sem eles.
 CARD_BOX_SNAPSHOT: Escolhidas na leitura da sua caixa de e-mail feita em Wed 21/10/2026 12:00.
 CARD_BOX_TRASH_GMAIL: Mover para a lixeira (o Gmail a esvazia depois de 30 dias): 3 mensagem(ns)
 CARD_BOX_TRASH_OUTLOOK: Mover para Itens Excluídos (o Outlook as apaga de lá depois de 30 dias): 3 mensagem(ns)
@@ -290,6 +292,7 @@ CARD_MAIL_IN_REPLY: Em resposta à mensagem m-9001
 CARD_MAIL_MESSAGE: ----- a mensagem, exatamente como será enviada (cada linha começa com │) -----\nSee you on Friday.\n----- fim da mensagem -----
 CARD_MAIL_ONCE: Ele é enviado uma vez só, mesmo que você aprove este mesmo pedido de aprovação de novo. Você também pode responder com o que mudar, ou rejeitar: nada é enviado até você aprovar.
 CARD_MAIL_REPLY: A plataforma envia esta resposta da sua própria conta quando você aprovar, só para o destinatário abaixo e mais ninguém, e nada mais.
+CARD_MAIL_REPLY_MARKS: O assunto da mensagem tinha sinais que não mostram nada ou se empilham em uma letra. Eles foram retirados, e o assunto acima vai sem eles.
 CARD_MAIL_REPLY_TO: Resposta para: ana@mail.example, quem enviou R-17 (na leitura feita em Wed 21/10/2026 12:00): Lunch on Friday
 CARD_MAIL_REPLY_TO_AT: Resposta para: ana@mail.example, quem enviou R-17, recebida em Wed 21/10/2026 09:30 (na leitura feita em Wed 21/10/2026 12:00): Lunch on Friday
 CARD_MAIL_REPLY_TO_DIFFERS: A mensagem pede que as respostas vão para another one: esta resposta vai para quem enviou, acima, e não para lá.
@@ -391,9 +394,15 @@ CMD_TASK_NOT_RUNNING: A tarefa 3 não estava em execução.
 CMD_TASK_RETRY: A tarefa 3 está pronta para rodar de novo.
 CMD_TASK_STOPPED: Tarefa 3 parada.
 CONFIG_PENDING: As configurações do projeto mudaram, então parei. Quem cuida da plataforma precisa aceitar a mudança antes de eu continuar.
+CONV_BTN_CONTINUE: Continuar
+CONV_BTN_OFF: Desligar conversa
 CONV_COMPANY_DEEPSEEK: DeepSeek, servido pela DeepInfra através do OpenRouter
 CONV_KEPT_DEEPSEEK: As mensagens podem ficar guardadas pelo tempo que as regras dessas empresas permitirem. Pedimos que elas não treinem IA com as mensagens.
 CONV_NA: A conversa não está disponível neste projeto por enquanto. Os botões e os comandos funcionam: /help.
+CONV_NOTICE: Antes de eu ler: o que você escreve em frases vai para um serviço de inteligência artificial (IA) de outra empresa (<company>), que pode guardar as mensagens. Se houver um pedido de aprovação esperando, o texto dele pode ir junto. Pedidos de trabalho também vão para a IA que faz o trabalho do projeto. Botões e comandos não vão.
+CONV_NOTICE_TAP: Para desligar a conversa, toque abaixo ou digite "/conversation off" quando quiser. Sua mensagem está esperando: toque em Continuar para enviar.
+CONV_NOTICE_WORDS: Para desligar a conversa, responda "não" ou digite "/conversation off" quando quiser. Sua mensagem está esperando: responda "sim" para enviar.
+CONV_NOTSENT: A mensagem que estava esperando não foi enviada. Se ainda precisar dela, escreva de novo.
 CONV_OFF_PERSON: A conversa está desligada para você, então só leio botões e comandos. Para ligar, digite /conversation on.
 CONV_OFF_PROJECT: A conversa está desligada nas configurações do projeto, então só leio botões e comandos.
 CONV_OFF_REPLY: Conversa desligada. O que você escreve em frases não vai para nenhuma IA, a não ser quando você responde a uma pergunta do projeto ou usa "/ask", "/research" ou "/new". Para ligar: /conversation on.
@@ -560,6 +569,8 @@ HAND_CHANGED: Não respondi: a versão mais nova de uma fonte desta pergunta é 
 HEADER: Acme Launch · plan #42
 HEADER_FILE: Acme Launch · arquivo #42
 HELP: Comandos:\nUse o número do seu item no lugar de 12 ou 3.\n\nDecisões e perguntas\n/pending — o que espera por você\n/approve 12 — aprova o que o último pedido de aprovação de 12 mostrou\n/reject 12 [nota] — rejeita, ou dispensa uma pergunta\n/release 12 — libera uma entrega\n/answer 12 seu texto — responde a uma pergunta\n/ask sua pergunta — responde a uma pergunta com as fontes do projeto\n\nArquivos\n/add 3 — adiciona como fonte um arquivo que você enviou\n/discard 3 — apaga um arquivo que você enviou\n\nLembretes\n/remind 15:00 seu texto — um lembrete enviado a você uma vez (15:00, 2026-10-20 09:30 ou in 2h)\n/reminders — os lembretes que esperam\n/forget 3 — cancela um lembrete\n\nProjeto\n/project nome — escolhe o projeto para onde vão suas mensagens\n/conversation on ou off — liga ou desliga a leitura de frases\n/help — esta lista\n\nTodo comando acima também pode ser pedido com as suas palavras. Os comandos ativos dependem das suas permissões.
+HIDDEN_CHARACTERS: O texto tem caracteres que ninguém consegue ver. Ele não foi enviado para aprovação, porque você não conseguiria conferir tudo. Escreva ou cole o texto de novo e peça outra vez.
+HIDDEN_CHARACTERS_NEAR: O texto tem caracteres que ninguém consegue ver. Procure perto de "move, review". Ele não foi enviado para aprovação, porque você não conseguiria conferir tudo. Escreva ou cole essa parte de novo e peça outra vez.
 INSTRUCTIONS: Instruções encontradas em conteúdo externo:
 INSTRUCTION_LINE: [42] "the review is on Friday" (não seguida)
 INSTRUCTION_LINE_ONE: "the review is on Friday" (não seguida)

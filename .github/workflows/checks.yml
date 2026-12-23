@@ -14,11 +14,13 @@
 # shards (`if: always()`, `needs: tests-shard`) and fails unless every shard succeeded. `always()` is the condition that never skips. The jobs
 # that need docker or Go are in .github/workflows/live-jobs.yml, called by `live` below: on a pull request they run when the paths they depend
 # on changed, on a manual run and with the label `full-suite` all of them run, and on a push to main none runs.
-# A DRAFT pull request runs only `validate` and `changes` (which then says nothing changed: every job of `live` skips), and
+# A DRAFT pull request runs only `validate` and `changes` (which then says nothing changed: every job of `live` skips but its last, which compares), the gates below, and
 # its `tests` FAILS on purpose with "a draft pull request runs no tests; mark it ready for review to run them" (approved by the maintainer
 # on 2026-10-27): a job skipped by its condition counts as passing, so `tests` is never skipped and is red, never a false
 # green. Marking the pull request ready (`ready_for_review`) runs everything once. GitHub refuses to merge a draft at all. A red `tests` on
 # a draft means "not run", and is never read as a failure of the code.
+# Two more aggregators give the other jobs a stable name a ruleset can require (N10): `python39 gate` for the six python39 shards and
+# `live gate` for the live jobs. They fail closed as `tests` does. Requiring them is a setting of the repository, not of this file.
 name: checks
 
 on:
@@ -325,6 +327,36 @@ jobs:
           uv run --python 3.9 --with pytest==8.4.2 --with pytest-xdist==3.8.0 pytest -q --lf --lfnf=none -o faulthandler_timeout=120
           $(cat "$RUNNER_TEMP/py39.txt")
 
+  # The stable name of the six shards above (N10), an aggregator as `tests` is: never skipped (`if: always()`), it fails unless every shard
+  # succeeded. One case differs from `tests`: a label other than full-suite starts no python39 shard, so this run has no verdict. A green or
+  # a skipped check of the same name would hide a red one of the last push (the same commit), and a red one would block a pull request for a
+  # label. So on that event alone the job takes ANOTHER NAME, and the check `python39 gate` of the last push stands. Exactly one step runs on
+  # every event; the condition of the last one is the job condition of `python39`, word for word.
+  python39-gate:
+    name: ${{ github.event.action == 'labeled' && github.event.label.name != 'full-suite' && 'python39 gate (not run for this label)' || 'python39 gate' }}
+    needs: python39
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: "Draft: no python39 shard has run"
+        if: github.event_name == 'pull_request' && github.event.pull_request.draft
+        run: |
+          echo "a draft pull request runs no tests; mark it ready for review to run them"
+          exit 1
+      - name: "Another label: the run of the last push has the verdict"
+        if: github.event.action == 'labeled' && github.event.label.name != 'full-suite' && !github.event.pull_request.draft
+        run: echo "this label starts none of these jobs; the check of the last push stands"
+      - name: Every python39 shard passed
+        if: >-
+          (github.event.action != 'labeled' || github.event.label.name == 'full-suite')
+          && (github.event_name != 'pull_request' || !github.event.pull_request.draft)
+        env:
+          SHARDS: ${{ needs.python39.result }}
+        run: |
+          echo "the python39 shards: $SHARDS"
+          test "$SHARDS" = "success"
+
   # The jobs that run in real containers, and the Go program (.github/workflows/live-jobs.yml, CI-1): each runs when `changes` found its paths
   # changed (a pull request), on a manual run and with the label full-suite; the nightly calls the same file with every input true.
   live:
@@ -337,3 +369,44 @@ jobs:
       renderer: ${{ needs.changes.outputs.renderer == 'true' }}
       go: ${{ needs.changes.outputs.go == 'true' }}
       ref: ""
+
+  # The stable name of the live jobs (N10), with the steps and the name of `python39-gate`. A live job whose paths did not change is rightly
+  # skipped: the job `every-live-job` of live-jobs.yml always runs and compares each live job with its input, so `live` is `success` only when
+  # every job that was asked for succeeded and only the others were skipped. Here: `changes` succeeded and said true or false for each job (an
+  # empty output would read as "not asked for"), and `live` succeeded (it is skipped when `changes` failed, which fails this check).
+  live-gate:
+    name: ${{ github.event.action == 'labeled' && github.event.label.name != 'full-suite' && 'live gate (not run for this label)' || 'live gate' }}
+    needs: [changes, live]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: "Draft: no live job has run"
+        if: github.event_name == 'pull_request' && github.event.pull_request.draft
+        run: |
+          echo "a draft pull request runs no tests; mark it ready for review to run them"
+          exit 1
+      - name: "Another label: the run of the last push has the verdict"
+        if: github.event.action == 'labeled' && github.event.label.name != 'full-suite' && !github.event.pull_request.draft
+        run: echo "this label starts none of these jobs; the check of the last push stands"
+      - name: Every live job this change asks for passed
+        if: >-
+          (github.event.action != 'labeled' || github.event.label.name == 'full-suite')
+          && (github.event_name != 'pull_request' || !github.event.pull_request.draft)
+        env:
+          CHANGES: ${{ needs.changes.result }}
+          CONTAINER: ${{ needs.changes.outputs.container }}
+          CONVERTER: ${{ needs.changes.outputs.converter }}
+          RENDERER: ${{ needs.changes.outputs.renderer }}
+          GO: ${{ needs.changes.outputs.go }}
+          LIVE: ${{ needs.live.result }}
+        run: |
+          echo "changes: $CHANGES; container: $CONTAINER, converter: $CONVERTER, renderer: $RENDERER, go: $GO; live: $LIVE"
+          for asked in "$CONTAINER" "$CONVERTER" "$RENDERER" "$GO"; do
+            case "$asked" in
+              true|false) ;;
+              *) echo "changes did not say true or false for every live job"; exit 1 ;;
+            esac
+          done
+          test "$CHANGES" = "success"
+          test "$LIVE" = "success"

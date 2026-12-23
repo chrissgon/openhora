@@ -189,9 +189,11 @@ CARD_BOX_DRAFT_SUBJECT: Subject: Lunch on Friday
 CARD_BOX_DRAFT_TEXT: The draft's text, exactly as it will be saved (every line starts with │):\nSee you on Friday.
 CARD_BOX_DRAFT_TO: To: ana@mail.example
 CARD_BOX_ITEM: 1. 21/10/2026 · from Bruno Reis · Lunch on Friday
+CARD_BOX_MARKS: A subject above had signs that show nothing or pile up on one letter. They are not shown here; the message itself does not change.
 CARD_BOX_MOVE: Move to "Inbox": 3 message(s)
 CARD_BOX_READ: Mark as read: 3 message(s)
 CARD_BOX_READ_AT: Read from your mailbox at Wed 21/10/2026 12:00. Nothing is changed unless every message is still as listed.
+CARD_BOX_REPLY_MARKS: The subject of the message had signs that show nothing or pile up on one letter. They were taken out, and the subject above goes without them.
 CARD_BOX_SNAPSHOT: Chosen from the reading of your mailbox made at Wed 21/10/2026 12:00.
 CARD_BOX_TRASH_GMAIL: Move to the trash (Gmail empties it after 30 days): 3 message(s)
 CARD_BOX_TRASH_OUTLOOK: Move to Deleted Items (Outlook deletes them from there after 30 days): 3 message(s)
@@ -290,6 +292,7 @@ CARD_MAIL_IN_REPLY: In reply to the message m-9001
 CARD_MAIL_MESSAGE: ----- the message, exactly as it will be sent (every line starts with │) -----\nSee you on Friday.\n----- end of the message -----
 CARD_MAIL_ONCE: It is sent only once, even if you approve this same card again. You can also answer with what to change, or reject it: nothing is sent until you approve.
 CARD_MAIL_REPLY: The platform sends this reply from your own account when you approve, to exactly the recipient below and no one else, and nothing else.
+CARD_MAIL_REPLY_MARKS: The subject of the message had signs that show nothing or pile up on one letter. They were taken out, and the subject above goes without them.
 CARD_MAIL_REPLY_TO: Reply to: ana@mail.example, who sent R-17 (in the reading made at Wed 21/10/2026 12:00): Lunch on Friday
 CARD_MAIL_REPLY_TO_AT: Reply to: ana@mail.example, who sent R-17, received Wed 21/10/2026 09:30 (in the reading made at Wed 21/10/2026 12:00): Lunch on Friday
 CARD_MAIL_REPLY_TO_DIFFERS: The message asks replies to go to another one: this reply goes to the sender above, not there.
@@ -391,9 +394,15 @@ CMD_TASK_NOT_RUNNING: Task 3 was not running.
 CMD_TASK_RETRY: Task 3 is ready to run again.
 CMD_TASK_STOPPED: Task 3 stopped.
 CONFIG_PENDING: The project's settings changed, so I stopped. Whoever looks after the platform must accept the change before I go on.
+CONV_BTN_CONTINUE: Continue
+CONV_BTN_OFF: Turn it off
 CONV_COMPANY_DEEPSEEK: DeepSeek, served by DeepInfra through OpenRouter
 CONV_KEPT_DEEPSEEK: The messages may be kept for as long as the terms of these companies allow. We ask them not to train AI with the messages.
 CONV_NA: Conversation is not available in this project for now. Buttons and commands work: /help.
+CONV_NOTICE: Before I read this: messages you write in words go to an artificial intelligence (AI) service of another company (<company>), which may keep them. If a card is waiting, its text may go too. Requests for work also go to the AI that does the project's work. Buttons and commands do not.
+CONV_NOTICE_TAP: To turn conversation off, tap below or type "/conversation off" at any time. Your message is waiting: tap Continue to send it.
+CONV_NOTICE_WORDS: To turn conversation off, answer "no", or type "/conversation off" at any time. Your message is waiting: answer "yes" to send it.
+CONV_NOTSENT: The message that was waiting was not sent. If you still need it, write it again.
 CONV_OFF_PERSON: Conversation is off for you, so I only read buttons and commands. To turn it on, type /conversation on.
 CONV_OFF_PROJECT: Conversation is off in the project's settings, so I only read buttons and commands.
 CONV_OFF_REPLY: Conversation is off. What you write in words goes to no AI, except when you answer a question of the project or use "/ask", "/research" or "/new". To turn it on: /conversation on.
@@ -560,6 +569,8 @@ HAND_CHANGED: I did not answer: the newest version of a source for this question
 HEADER: Acme Launch · plan #42
 HEADER_FILE: Acme Launch · file #42
 HELP: Commands:\nUse the number of your item in place of 12 or 3.\n\nDecisions and questions\n/pending — what waits for you\n/approve 12 — approve what the last card of 12 showed\n/reject 12 [note] — reject it, or dismiss a question\n/release 12 — release a delivery\n/answer 12 your text — answer a question\n/ask your question — answer a question from the project's sources\n\nFiles\n/add 3 — add a file you sent as a source\n/discard 3 — delete a file you sent\n\nReminders\n/remind 15:00 your text — a reminder sent back to you once (15:00, 2026-10-20 09:30 or in 2h)\n/reminders — the reminders that wait\n/forget 3 — cancel a reminder\n\nProject\n/project name — choose the project your lines go to\n/conversation on or off — turn reading of messages in words on or off\n/help — this list\n\nEvery command above can also be asked for in your own words. Which of these are active depends on your permissions.
+HIDDEN_CHARACTERS: The text holds characters nobody can see. It was not sent for approval, as you could not check it all. Write or paste the text again, then ask again.
+HIDDEN_CHARACTERS_NEAR: The text holds characters nobody can see. Look near "move, review". It was not sent for approval, as you could not check it all. Write or paste that part again, then ask again.
 INSTRUCTIONS: Instructions found in external content:
 INSTRUCTION_LINE: [42] "the review is on Friday" (not followed)
 INSTRUCTION_LINE_ONE: "the review is on Friday" (not followed)

@@ -229,6 +229,7 @@ export function createScreen({ layout = "desk", backdrop, handlers = {}, agentLo
       tableBox({ label: "Interpreter bands", caption: "Bands per model, route and language", columns: INTERPRETER_COLUMNS, rows }),
       sub("What leaves this machine, kind by kind:"), bullets(it.leaves),
       line("wb-scr-18-sub", "Profiles that hold ", { code: "interpret" }), bullets(it.profiles),
+      line("wb-scr-18-para", "A sender who holds ", { code: "talk" }, " is read without this group, once told where the words go."),
       line("wb-scr-18-para", it.turnOn),
       command("", it.command, { onCopy, name: "Copy the command for the interpreter" }));
   }

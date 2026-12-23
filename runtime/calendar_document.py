@@ -40,6 +40,7 @@ import unicodedata
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import card_line  # noqa: E402
 import effects  # noqa: E402  (the error class only)
 import phrases  # noqa: E402
 import workcopy  # noqa: E402  (the credential formats, loaded from this checkout)
@@ -101,14 +102,18 @@ def _usage(reason: str):
 
 
 def line(value, what: str, maximum: int, required: bool = False) -> str:
-    """A one-line text of the person's: at most `maximum` characters, no control, format or separator character, no space around it. EffectError usage otherwise."""
+    """A one-line text of the person's in its normal form (runtime/card_line.py `typed`): at most `maximum` characters, no control, format or separator character, no space around
+    it, nothing `card_line.problem` names. EffectError usage otherwise."""
     if not isinstance(value, str):
         raise _usage(f"{what} is a text")
     if required and not value.strip():
         raise _usage(f"{what} is not empty")
-    if len(value) > maximum or value != value.strip() or any(unicodedata.category(c) in HIDDEN for c in value):
+    text = card_line.typed(value)
+    if len(text) > maximum or text != text.strip() or any(unicodedata.category(c) in HIDDEN for c in text):
         raise _usage(f"{what} is one line of at most {maximum} characters, with no space around it and no hidden or control character")
-    return value
+    if card_line.problem(text):
+        raise _usage(f"{what} holds {card_line.REFUSED}")
+    return text
 
 
 def notes_text(value) -> str:
@@ -226,7 +231,8 @@ def _wall_of(aware: datetime.datetime) -> datetime.datetime:
 
 
 def event_of(title, location, reminder_minutes, notes, when: dict) -> dict:
-    """An event of the document, from its checked pieces."""
+    """An event of the document, from its checked pieces; the title and the place in their normal form."""
+    title, location = (card_line.typed(v) if isinstance(v, str) else v for v in (title, location))
     return {"title": title, "all_day": when["all_day"], "start": when["start"], "end": when["end"], "start_at": when["start_at"], "end_at": when["end_at"],
             "location": location, "reminder_minutes": reminder_minutes, "notes": notes}
 
@@ -254,9 +260,9 @@ def from_service(got: dict) -> dict:
 
 
 def line_or_blank(value, maximum: int) -> str:
-    """Another person's text on one line for the card: hidden characters removed, the space folded, cut at `maximum`."""
+    """Another person's text on one line for the card: hidden characters removed, the space folded, in the form of card_line.service, cut at `maximum`."""
     text = "".join(c for c in str(value if value is not None else "") if unicodedata.category(c) not in HIDDEN or c == " ")
-    return " ".join(text.split())[:maximum]
+    return card_line.service(" ".join(text.split()), maximum)
 
 
 def notes_or_blank(value) -> str:
@@ -334,12 +340,17 @@ def _check_event(event, what: str, operation: str, changed=()) -> None:
     if not isinstance(event, dict) or set(event) != set(EVENT_KEYS):
         raise _usage(f"{what} has exactly the keys of an event")
     if what == "event":      # the event as it will be: the person's words, held to the limits of a create
-        line(event["title"], "the title", TITLE_MAX, operation == "create" or "title" in changed)
-        line(event["location"], "the location", LOCATION_MAX)
+        for name, words, maximum in (("title", "the title", TITLE_MAX), ("location", "the location", LOCATION_MAX)):
+            if operation == "create" or name in changed:
+                line(event[name], words, maximum, name == "title")
+            elif not isinstance(event[name], str) or len(event[name]) > maximum or event[name] != event[name].strip() or any(unicodedata.category(c) in HIDDEN for c in event[name]):
+                raise _usage(f"{words} is one line of at most {maximum} characters, with no space around it and no hidden or control character")      # the service's own, not changed
         if notes_text(event["notes"]) != event["notes"]:
             raise _usage("the notes are in their normal form")
     if not isinstance(event["title"], str) or not isinstance(event["location"], str) or not isinstance(event["notes"], str):
         raise _usage(f"{what}: the title, location and notes are texts")
+    if card_line.stacked(event["title"]) or card_line.stacked(event["location"]):      # as read, too: a stored card shows it
+        raise _usage(f"{what}: the title and the location have no letter with too many marks on it")
     reminder(event["reminder_minutes"])
     if not isinstance(event["all_day"], bool):
         raise _usage(f"{what}: all_day is true or false")

@@ -83,6 +83,7 @@ def attempt(lab, spec, hooks, counts) -> dict:
     are replaced again and the folders return before it reaches the caller."""
     dest, values = spec["dest"], spec.get("values") or []
     pass_env = list(spec.get("pass_env") or [])
+    no_tools = bool(spec.get("no_tools"))
     root = lab.new_run_root(dest, names=tuple(spec.get("names") or ()))
     case_dir, out_tmp = os.path.join(root, "case"), os.path.join(root, "out")
     why, carried, delta, changed, staged, started, raised = None, None, None, [], [], False, False
@@ -91,11 +92,12 @@ def attempt(lab, spec, hooks, counts) -> dict:
         if build:
             build(case_dir, root)
         env = lab.contained_env(root, pass_env)
-        quiet = {"root": root, "network": "none"}  # the fixture commit: no secret, no network
-        lab.isolate_git(case_dir, lab.contained_env(root), box=quiet)
-        after_base = _hook(hooks, "after_base")
-        if after_base:
-            after_base(case_dir, root)
+        if not no_tools:  # a call with no tools has no fixture, so there is no base commit
+            quiet = {"root": root, "network": "none"}  # the fixture commit: no secret, no network
+            lab.isolate_git(case_dir, lab.contained_env(root), box=quiet)
+            after_base = _hook(hooks, "after_base")
+            if after_base:
+                after_base(case_dir, root)
         carried = lab.settings_in(case_dir, spec.get("settings") or ())
         if not carried:
             stage = _hook(hooks, "stage")
@@ -116,7 +118,8 @@ def attempt(lab, spec, hooks, counts) -> dict:
                                   spec.get("timeout"), spec.get("max_cost"), web, start_dir=root,
                                   box={"root": root, "runner": spec["runner"], "pass": pass_env + list(extra),
                                        "network": "open" if web else "proxy",
-                                       **({"local": spec["local"]} if spec.get("local") else {})})
+                                       **({"local": spec["local"]} if spec.get("local") else {})},
+                                  **({"no_tools": True} if no_tools else {}))  # only when asked for
             # Before anything is read or stored: each passed value is replaced by a marker, by exact value.
             counts["redactions"] += lab.redact_folder(case_dir, values, staged) + lab.redact_folder(out_tmp, values)
             if not why:
@@ -150,7 +153,9 @@ def run(lab, spec, hooks=None) -> dict:
     "retries", "prompt", "response_limit", and optionally "local" (a local model's description: the box's "local" of
     evals/execution.py run_group), "counts" (a dictionary updated in place) and
     "env_extra" ({name: value}, or a function of the attempt's fresh folder that returns one, called right before
-    the adapter call: set in its environment and added to its box's passed names, never to the values replaced).
+    the adapter call: set in its environment and added to its box's passed names, never to the values replaced),
+    and "no_tools" (absent is false: the call is made with no tools, so no base commit is made, after_base is not
+    called and the adapter is told so; with "web" it is a ValueError before the first attempt).
 
     hooks is an object whose attributes are optional callables: before_attempt(), build(case_dir, root),
     after_base(case_dir, root), stage(case_dir) -> list, before_run(case_dir, root, staged),
@@ -164,6 +169,8 @@ def run(lab, spec, hooks=None) -> dict:
     early end. events lists {"event": "paused" | "retry" | "early_end", "kind", "attempt", "why", "detail",
     "kept"} in order. It prints nothing and builds no message, and it catches nothing: an exception of a hook or
     of the runner reaches the caller after the folders returned."""
+    if spec.get("no_tools") and spec.get("web"):
+        raise ValueError("no_tools and web do not go together: the adapter refuses the pair")
     dest = spec["dest"]
     account = spec["account"]
     retries = spec["retries"]
