@@ -413,3 +413,145 @@ def test_resume_of_an_imported_skill_that_changed_names_the_close_before_the_aud
     err = capsys.readouterr().err
     assert e.value.code == 2 and "not tested yet" not in err
     assert err.index("--close ") < err.index("skill_import.py check") and "--skill-dir" in err
+
+
+# --- an event whose process is alive, a folder that is gone, a gate file that moved ------------------------------------------------
+
+@pytest.mark.parametrize("fails", [True, False], ids=["ends open", "ends complete, folder put back"])
+def test_a_running_event_is_not_closed_with_a_record(tmp_path, monkeypatch, capsys, fails):
+    monkeypatch.chdir(tmp_path)
+    skill = t.control_demo(tmp_path, monkeypatch, **({"fail_q_with_m": 99} if fails else {}))
+    t.configure_gate(tmp_path)
+    versioned(tmp_path, skill)
+    before, real, tried = (skill / "SKILL.md").read_text(), er.stage_run, []
+
+    def spy(*args, **kwargs):
+        staged = real(*args, **kwargs)
+        if not tried:
+            tried.append(None)
+            (skill / "SKILL.md").write_text(before + "An edit.\n")
+            event = "evals-workspace/demo/iteration-1"
+            for argv in (["--close", event], ["--resume", event], ["--skill", "demo"]):
+                with pytest.raises(SystemExit) as e:
+                    er.run(argv)  # main() would sweep the live event's folders: it is one process here
+                tried.append((e.value.code, capsys.readouterr().err))
+            if not fails:
+                (skill / "SKILL.md").write_text(before)
+        return staged
+    monkeypatch.setattr(er, "stage_run", spy)
+    code = er.main(["--skill", "demo", "--jobs", "1"])
+    monkeypatch.setattr(er, "stage_run", real)
+    out = last_json(capsys)
+    assert [c for c, _ in tried[1:]] == [2, 2, 2]
+    assert all("still running" in err and "python3 evals/eval_run.py --" not in err for _, err in tried[1:])
+    if fails:
+        assert code == 1 and not dropped_files(skill)
+        close(capsys, out["iteration_dir"])
+        assert len(dropped_files(skill)) == 1
+        assert er.main(["--skill", "demo", "--quick", "--model", "f"]) == 0
+    else:
+        assert code == 0 and out["evidence"]["written"] is True and not dropped_files(skill)
+
+
+def test_the_messages_say_to_put_a_missing_folder_back_before_the_close(tmp_path, monkeypatch, capsys):
+    skill, out = make_open(tmp_path, monkeypatch, capsys)
+    (skill / "SKILL.md").unlink()
+    with pytest.raises(SystemExit) as e:
+        er.main(["--resume", out["iteration_dir"]])
+    err = capsys.readouterr().err
+    assert e.value.code == 2 and err.index("folder back, with any content") < err.index("--close ")
+
+
+def test_the_rebuilt_command_is_no_trial_when_the_gate_file_moved(tmp_path, monkeypatch, capsys):
+    skill, out = make_open(tmp_path, monkeypatch, capsys)
+    t.configure_gate(tmp_path, runs=2, timeout_seconds=1200, retries=1)
+    with pytest.raises(SystemExit):
+        er.main(["--resume", out["iteration_dir"]])
+    refused = capsys.readouterr().err
+    _, err = close(capsys, out["iteration_dir"])
+    for text in (refused, err):
+        assert "--skill demo --model m --model f`" in text
+        assert not any(flag in text for flag in ("--runs", "--timeout", "--retries", "--grader"))
+
+
+def test_an_open_event_of_another_skill_of_the_same_name_is_judged_by_its_own_folder(tmp_path, tmp_path_factory, monkeypatch, capsys):
+    monkeypatch.setattr(ti, "t", t)
+    monkeypatch.setattr(ti, "er", er)
+    ti.standin(tmp_path, monkeypatch, runner=t.CONTROL)
+    folder = ti.imported(tmp_path, tmp_path_factory)
+    marker = tmp_path / "adapters" / "h" / "fail-q-with-m"
+    marker.write_text("99\n")
+    assert er.main(["--skill-dir", str(folder), "--quick", "--model", "m"]) == 1
+    event = last_json(capsys)["iteration_dir"]
+    shutil.copytree(folder, tmp_path / "skills" / "demo")
+    (tmp_path / "skills" / "demo" / "SKILL.md").write_text((folder / "SKILL.md").read_text() + "An edit.\n")
+    with pytest.raises(SystemExit) as e:
+        er.main(["--skill", "demo", "--quick", "--model", "m"])
+    err = capsys.readouterr().err
+    assert e.value.code == 2 and f"resume it (--resume {event})" in err and "changed" not in err
+    marker.unlink()
+    assert er.main(["--resume", str(tmp_path / event)]) == 0  # as the message says
+
+
+@pytest.mark.parametrize("fails", [True, False], ids=["a run failed", "every run passed"])
+def test_an_event_closed_while_it_ran_with_its_lock_file_removed_stays_dropped(tmp_path, monkeypatch, capsys, fails):
+    monkeypatch.chdir(tmp_path)
+    skill = t.control_demo(tmp_path, monkeypatch, **({"fail_q_with_m": 99} if fails else {}))
+    t.configure_gate(tmp_path)
+    versioned(tmp_path, skill)
+    before, real, done = (skill / "SKILL.md").read_text(), er.stage_run, []
+
+    def spy(*args, **kwargs):
+        staged = real(*args, **kwargs)
+        if not done:
+            done.append(True)
+            (skill / "SKILL.md").write_text(before + "An edit.\n")
+            (tmp_path / "evals-workspace/demo/iteration-1" / er.EVENT_LOCK).unlink()
+            assert er.run(["--close", "evals-workspace/demo/iteration-1"]) == 0
+            (skill / "SKILL.md").write_text(before)
+        return staged
+    monkeypatch.setattr(er, "stage_run", spy)
+    with pytest.raises(SystemExit) as e:
+        er.main(["--skill", "demo", "--jobs", "1"])
+    monkeypatch.setattr(er, "stage_run", real)
+    assert e.value.code == 2 and "not evidence" in capsys.readouterr().err
+    (path, lines), = dropped_files(skill)
+    assert len(lines) == 1
+    state = tmp_path / "evals-workspace/demo/iteration-1/event.json"
+    event = json.loads(state.read_text())
+    assert (event["state"], event["dropped"]) == ("closed", True)
+    # What a runner of before the lock leaves: its own state over the close. A new event is still accepted.
+    state.write_text(json.dumps({**event, "state": "open", "written": None}))
+    for left in (tmp_path / "adapters" / "h").glob("fail-*"):
+        left.unlink()
+    assert er.main(["--skill", "demo"]) == 0
+
+
+def test_a_file_system_with_no_lock_runs_the_event_without_it(tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    skill = t.control_demo(tmp_path, monkeypatch)
+    t.configure_gate(tmp_path)
+    real = er.fcntl.flock
+
+    def flock(handle, how):
+        if str(getattr(handle, "name", "")).endswith(er.EVENT_LOCK):
+            raise OSError(37, "No locks available")
+        return real(handle, how)
+    monkeypatch.setattr(er.fcntl, "flock", flock)
+    assert er.main(["--skill", "demo"]) == 0 and last_json(capsys)["evidence"]["written"] is True
+
+
+@pytest.mark.parametrize("given, moved, kept", [([], 0.9, False), (["--threshold", "0.7"], 0.9, True)])
+def test_the_threshold_is_named_only_when_it_was_given(tmp_path, monkeypatch, capsys, given, moved, kept):
+    skill, out = make_open(tmp_path, monkeypatch, capsys, argv=["--skill", "demo", *given])
+    t.configure_gate(tmp_path, threshold=moved)
+    _, err = close(capsys, out["iteration_dir"])
+    assert ("--threshold 0.7" in err) is kept and ("--threshold" in err) is kept
+
+
+def test_no_harness_is_named_for_several_listed_models():
+    gate = {"models": {"m": {"aliases": [], "adapter": "h2"}, "f": {"aliases": [], "adapter": "h"}}}
+    o = {"skill": "demo", "models": ["m", "f"], "adapters": {"m": "h", "f": "h"}}
+    assert "--harness" not in er.same_event_command(o, gate)
+    one = er.same_event_command({**o, "models": ["m"], "adapters": {"m": "h"}}, gate)
+    assert one.split()[-2:] == ["--harness", "h"]
