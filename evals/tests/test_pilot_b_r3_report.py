@@ -112,16 +112,19 @@ def test_two_tables_of_stage_1(tasks):
     assert "### On the 3 jobs every row has" in text and "### Without B, B+, on the 9 jobs those rows have" in text
 
 
-def test_both_reports_say_that_path_b_was_helped_and_what_a_task_of_documents_does_to_it(tasks):
-    helped = ("Path B was helped once more after its last trial, before any run of stage 1 (RULE.md, section 11). No other "
-              "arm got help of its own.")
-    rule = ("A pull request needs a change outside the documents. In a task whose files are all under `docs/`, B's last step "
-            "is refused before any model call and counts as not done, and no file is lost.")
+def test_both_reports_say_that_path_b_was_helped_and_what_the_runtime_does_to_its_documents(tasks):
+    helped = ("**Read this first:** B got four corrections before stage 1, the last one after its last trial. No other "
+              "arm got one of its own (RULE.md, introduction and section 11).")
+    rules = ["A pull request needs a change outside the documents. In a task whose files are all under `docs/`, B's "
+             "last step is refused before any model call and counts as not done, and no file is lost.",
+             "The runtime deletes no document: one that a step of B deletes stays in B's project, and in the other arms "
+             "it is gone."]
     stage1 = [line(arm, task, run, stage=1) for arm in decide.RULES["arms"] for task in PRACTICE
               for run in range(1, decide.RULES["runs_of"].get(arm, 3) + 1)]
     for text in (text_of(stage1, tasks, stage=1), text_of(stage2_lines(), tasks)):
         assert helped in text.split("## Completed")[0]                     # above the first table
-        assert f"- {rule}" in section(text, "Hidden defects of the runtime")
+        for rule in rules:
+            assert f"- {rule}" in section(text, "Hidden defects of the runtime")
 
 
 # --- 11. the table of kinds --------------------------------------------------------------------------------------------------
