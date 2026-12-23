@@ -94,8 +94,9 @@ RUNTIME = REPO / "runtime"
 # runtime/ops_turn.py holds (ops_interpret -> ops_turn): +6 calls, +4 edges, all cycle. The file's own AST count on the head: 72 lazy calls, 57 edges, 0 debt.
 # CONVERSATION 1b (the setting, issue #1071): `closed_state` asks what the owner accepted and the sender chose (turn_gate -> conversation, which imports the gate at the top: one cycle edge, one call)
 # and whether the sender holds the group or may talk (two more calls on the edge to `operations`, already listed): +3 calls, +1 edge. 75 lazy calls, 58 edges, 0 debt.
+# ASK-AFTER-ROUTER (issue #1370): the three calls ops_say made to ops_ask are one, in `ops_say._asks()`, which ops_natural reaches through its `_say()`: -2 calls, +0 edges. 73 lazy calls, 58 edges, 0 debt.
 # Nothing raises a number without a reason written beside it; 44-B and 44-C lower them.
-LAZY_CALLS_BUDGET = 75
+LAZY_CALLS_BUDGET = 73
 LAZY_EDGES_BUDGET = 58
 PLAIN_DEBT_BUDGET = 0
 
