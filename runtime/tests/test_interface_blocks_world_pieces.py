@@ -427,6 +427,28 @@ for (const mode of ["wb-gal-dark", "wb-gal-light"]) {
 console.log(JSON.stringify(out));
 """
 
+# UB-11 drawn alone, with canvases that keep the pixels put on them: what each building of UB-11b shows, and where the picture and its label are placed.
+# The footprint of a building is 896 px wide and shown at 1/8, and the picture is the box of a four-floor building.
+CITY_GALLERY = r"""
+import "@FAKE@";
+import { ub11 } from "@DEMO@/gallery-world_pieces.js";
+import { buildingBox } from "@JS@/office/city/sizes.js";
+globalThis.ImageData = class { constructor(data, w, h) { this.data = data; this.width = w; this.height = h; } };
+const element = document.createElement;
+document.createElement = (tag) => { const n = element(tag); if (tag === "canvas") n.getContext = () => ({ putImageData: (image) => { n.pixels = image; } }); return n; };
+const column = document.createElement("div");
+ub11(column);
+const box = buildingBox({ x: 0, y: 0, w: 896 }, 4);
+const city = (cell) => ({
+  pictures: cell.querySelectorAll("canvas").map(({ pixels }) => ({ w: pixels.width, h: pixels.height, data: Buffer.from(pixels.data).toString("base64"),
+    colours: new Set(new Uint32Array(Uint8ClampedArray.from(pixels.data).buffer)).size })),
+  tops: cell.querySelectorAll(".wb-gal-bld").map((b) => b.style.props["--wb-y"]), feet: cell.querySelectorAll(".wb-blk-wp-blabel").map((l) => l.style.props["--wb-y"]),
+});
+const out = { size: [box.w / 8, box.h / 8] };
+for (const state of ["city-default", "city-one-building"]) out[state] = city(column.querySelector(`[data-state="ub-11/${state}"]`));
+console.log(JSON.stringify(out));
+"""
+
 CAPTIONS = {
     "ub-11/fig-working": "Working · pose type, at its seat, faces up (its back to the room), screen code · with its name label and its step bubble (setting all)",
     "ub-11/fig-waiting": "Waiting for you · pose raise_hand, standing at the room's board, faces down (towards the person) · no bubble until OPEN-23 is answered",
@@ -435,6 +457,19 @@ CAPTIONS = {
     "ub-11/city-default": "Default: one building per project, labelled with its name",
     "ub-11/more-than-24": "More than 24 agents: the first 24 are drawn and the rooms of the others are drawn empty; the twin list is open on the building’s entry, which says “2 more agents are not drawn; they are listed below.”",
 }
+
+
+@needs_node
+def test_the_gallery_city_draws_a_live_building_for_each_project_with_its_label_on_the_roof(tmp_path):
+    o = run_node(tmp_path, CITY_GALLERY.replace("@DEMO@", DEMO.as_uri()))
+    three, one = o["city-default"], o["city-one-building"]
+    assert len(three["pictures"]) == 3 and len(one["pictures"]) == 1
+    for picture in three["pictures"] + one["pictures"]:
+        assert [picture["w"], picture["h"]] == o["size"], "the live painter's facade over a footprint, at the size the code gives"
+        assert picture["colours"] > 8, "a painted picture, not a blank one"
+    assert len({p["data"] for p in three["pictures"]}) == 3, "each project has its own building"
+    for cell in (three, one):
+        assert cell["feet"] == cell["tops"] and all(cell["tops"]), "each label stands on the roof of its building, with no back yard between them"
 
 
 @needs_node
@@ -459,7 +494,7 @@ def test_the_gallery_section_draws_every_state_in_both_modes(tmp_path):
     assert cells["ub-11/figure-hover"]["rings"] == 1 and cells["ub-11/figure-click"]["rings"] == 0
     assert cells["ub-11/figure-focus"]["focus"] == ["Ada, working, in Engineering, 1 decision"]
     assert cells["ub-11/city-focus"]["focus"] == ["Atlas docs"] and cells["ub-11/city-hover"]["rings"] == 1
-    assert cells["ub-11/city-default"]["arts"] == 3 and cells["ub-11/city-one-building"]["arts"] == 1, "each city building is drawn by the city painter"
+    assert cells["ub-11/city-default"]["arts"] == 3 and cells["ub-11/city-one-building"]["arts"] == 1, "one canvas for each building the live painter drew"
     assert not any("city art" in m for c in dark for m in c["missing"]), "no city cell is captioned as missing"
     assert cells["ub-11/more-than-24"]["focus"] == ["Northwind site, 26 agents, 2 more agents are not drawn; they are listed below."]
     assert "No agent works in this room yet." in cells["ub-11/room-empty"]["text"]
