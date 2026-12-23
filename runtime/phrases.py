@@ -1479,9 +1479,10 @@ CARD_PRIVATE += ("CARD_MAIL_TO", "CARD_MAIL_CC", "CARD_MAIL_BCC", "CARD_MAIL_SUB
 # mode, not to another messaging sender. (The name of a file the service holds now, CARD_FILE_NOW, is in CARD_PRIVATE above.)
 CARD_PRIVATE += ("CARD_TODO_NOW_TITLE",)      # CB-5: the title of a task as the service holds it now (a completion's card), shown by the group `tasks-read` (CARD_PRIVATE_GROUP_OF); the title of a task the person is adding is their own words and is not private
 CARD_PRIVATE += ("CARD_MAIL_REPLY_MARKS", "CARD_BOX_REPLY_MARKS", "CARD_BOX_MARKS")      # W-FRAME: they say something about a subject that is private, and point at its line
+CARD_PRIVATE += ("CARD_FILE_FOUND", "CARD_FILE_TRASH_NAME", "CARD_FILE_TRASH_FOLDER")      # STATUS-PRIVATE-3: the name and the folder of a file as the service holds them, shown by the group that reads files
 CARD_PRIVATE_OWNER = ("CARD_FILE_SENT", "CARD_FILE_SAVE")
 CARD_PRIVATE_GROUP = "ask-mail"
-CARD_PRIVATE_GROUP_OF = {"CARD_TODO_NOW_TITLE": "tasks-read"}      # CB-5: a private key that names its own group; every other private key is gated by CARD_PRIVATE_GROUP
+CARD_PRIVATE_GROUP_OF = {"CARD_TODO_NOW_TITLE": "tasks-read", **{key: "read-files" for key in ("CARD_FILE_FOUND", "CARD_FILE_TRASH_NAME", "CARD_FILE_TRASH_FOLDER")}}      # CB-5: a private key that names its own group; every other private key is gated by CARD_PRIVATE_GROUP
 PRIVATE_GROUPS = (CARD_PRIVATE_GROUP,) + tuple(g for g in dict.fromkeys(CARD_PRIVATE_GROUP_OF.values()) if g != CARD_PRIVATE_GROUP)      # the groups that show some private line
 CARD_MULTILINE = ("body", "text", "notes", "content", "change")      # the fields that may hold line ends and tabs (a message, a note, a file's text, a diff); every other field is one line
 CARD_REFUSED = ("Cc", "Cf", "Zl", "Zp", "Cs", "Co")      # control, format (a right-to-left override, a zero-width character), line and paragraph separator, surrogate, private use

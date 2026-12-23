@@ -597,7 +597,7 @@ def trash_card_lines(doc: dict, digest: str) -> list:
     shown = clean_display(doc["name"])
     lines = [] if base["exact"] else [["CARD_FILE_FOUND", {"name": shown, "folder": base["path"]}]]
     lines += [["CARD_FILE_CODE_TRASH", {"read_at": doc["read_at"].replace("T", " ").replace("Z", " UTC")}], ["CARD_ACCOUNT", {"account": doc["account"], "address": doc["address"]}],
-              ["CARD_FILE_NAME", {"name": shown, "service": service}], ["CARD_FILE_FOLDER", {"folder": base["path"]}]]
+              ["CARD_FILE_TRASH_NAME", {"name": shown, "service": service}], ["CARD_FILE_TRASH_FOLDER", {"folder": base["path"]}]]
     if base["size"] is not None:
         lines.append(["CARD_FILE_TRASH_SIZE", {"size": size_text(base["size"])}])
     lines.append(["CARD_FILE_TRASH_MODIFIED", {"modified": clean_display(base["modified"])}])
