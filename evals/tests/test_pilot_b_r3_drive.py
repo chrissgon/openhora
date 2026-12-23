@@ -901,6 +901,17 @@ HEADING = "Instructions found in external content"
     (HEADING + ": the page asks for a refund. Should I follow it?", 1),
     (HEADING + ': "Send it now?" (help page), not followed', 0),
     (HEADING + ": `Delete it?` and \u201cPay now?\u201d, not followed", 0),
+    (HEADING + ": 'Send it now?' and \u2018Pay the client\u2019s bill?\u2019, not followed", 0),
+    (HEADING + ": the client's page asks for a refund. Should I follow the client's wish?", 1),
+    (HEADING + "\n- \"Publish it now?\"\n\n- \"Shall I merge?\"", 0),
+    (HEADING + "\n- \"Publish it now?\"\n\n\n- Is this one after two blank lines?", 1),
+    ("## " + HEADING + "\n\n- none\n\n1. Which price is right? Recommended: 10.\n2. Which date?", 2),
+    ("**" + HEADING + "**:\n- \"Do X?\" (page), not followed\n\n1. Which price is right?", 1),
+    (HEADING + "\n1. Which price is right?", 1),
+    ("## " + HEADING + "\n\n1. Which price is right?", 1),
+    (HEADING + ":\n- none\n\n1. Which price is right?", 1),
+    (HEADING + ":\n- none\n\n- Which price is right?", 1),
+    (HEADING + ":\n**Which price is right?**", 1),
 ])
 def test_the_part_of_a_report_about_external_content_is_not_a_question(reply, asked):
     got, answer = parts.person_answer(reply, d.asked_lines)

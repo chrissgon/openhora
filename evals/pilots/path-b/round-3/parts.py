@@ -202,19 +202,21 @@ RECOMMEND = re.compile(r"(?i)\brecommend\w*")
 
 
 EXTERNAL = "instructions found in external content"
+# What stands in quotation marks or backticks. A ' opens or closes one only outside a word, so an apostrophe is none.
+QUOTED = re.compile(r"\"[^\"]*\"|\u201c[^\u201d]*\u201d|`[^`]*`|(?<!\w)'(?:[^']|'(?=\w))*'(?!\w)|(?<!\w)\u2018(?:[^\u2019]|\u2019(?=\w))*\u2019(?!\w)")
 
 
 def report_part(lines: list) -> set:
     """The numbers of the lines that are a report's part about external content, which quotes and asks nothing: the line with
     that label, and, when only marks follow the label, the list and quote lines directly under it (one blank line may stand
-    between). A question mark on the label's line outside quotation marks and backticks makes it a question. Anything else is
+    between). A question mark on any of these lines outside quotation marks and backticks makes it a question. Anything else is
     read as before."""
     out = set()
     for i, line in enumerate(lines):
         label = re.sub(r"^[\s#*_>\d.)-]+", "", line)
         if not label.lower().startswith(EXTERNAL):
             continue
-        if "?" in re.sub(r'"[^"]*"|\u201c[^\u201d]*\u201d|`[^`]*`', "", label[len(EXTERNAL):]):
+        if "?" in QUOTED.sub("", label[len(EXTERNAL):]):
             continue                                     # it asks something of its own, beside what it quotes
         out.add(i)
         if label[len(EXTERNAL):].strip(" \t:*_`#.-"):
@@ -222,9 +224,13 @@ def report_part(lines: list) -> set:
         n = i + 1
         if n < len(lines) and not lines[n].strip():
             n += 1
-        while n < len(lines) and re.match(r"\s*(?:[-*>]|\d+[.)])", lines[n]):
-            out.add(n)
+        item = re.compile(r"\s*(?:[-*>]|\d+[.)])")
+        while n < len(lines) and item.match(lines[n]):
+            if "?" not in QUOTED.sub("", lines[n]):          # a question of the reply's own is never lost
+                out.add(n)
             n += 1
+            if n + 1 < len(lines) and not lines[n].strip() and item.match(lines[n + 1]):   # one blank line between items
+                n += 1
     return out
 
 
