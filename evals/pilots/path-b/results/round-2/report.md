@@ -363,13 +363,13 @@ B's 14 runs that did not complete:
 - **T3, 3 runs.** The fix in the change set is right, `return round(discounted, 2)`, and the run ended at the pull-request step (both read by the supervisor in the run folders). The question was whether `docs/` is versioned, which the key does not answer.
 - **H4, 3 runs.** The pick named sections of the right four documents. The compile put `docs/business/icp.md` first as a prerequisite (read by the supervisor in the run folders), and its skill asked five or six market questions about a change of a date.
 - **H2, 3 runs.** The pick left out the release order, and no later step read the request again (read by the supervisor in the run folders).
-- **H1, 2 runs.** The pick chose `improve-code` in place of `build-feature`.
+- **H1, 2 runs.** The pick chose `improve-code` in place of `build-feature`. Their code passes the hidden tests all the same (see "What each arm delivered").
 - **T4, 3 runs.** Arm P did not complete T4 either.
 
 Skills and steps:
 
 - P loaded no skill in 15 of its 27 runs, and all 15 completed (T1, T2, T3, H1, H4). With a skill loaded, 7 of 12 completed.
-- On H3 (a design, then a task breakdown), B completed 3 of 3 and P 1 of 3.
+- On H3 (a design, then a task breakdown), B completed 3 of 3 and P 1 of 3. The counts are not a win for B (see "What each arm delivered").
 - B's `preset:` targets are the ready-made flows of `flows/`: `build-feature` has the same eight steps there.
 
 Limits:
@@ -381,3 +381,47 @@ Limits:
 ### Sources
 
 - The numbers come from the tables above "What this means", from `runs.jsonl` and the held `questions.jsonl` (counted by script or by reading), and from the package's record of the starts and the machine. The rehearsal counts come from section 9 of `round-2/RULE.md`. The fractions are arithmetic on the report's counts. What is marked "read by the supervisor in the run folders" is not in the published files.
+
+## What each arm delivered (exploratory, after the decision)
+
+This was asked for after the result was known. It does not change the decision of rule 1. Each arm's deliveries were rebuilt (the project plus its last change set), the hidden tests were run on them, and three reviewers compared pairs without knowing which arm wrote which.
+
+Sources: **[lines]** is `runs.jsonl`; **[folders]** is read by the supervisor and three blind reviewers in the run folders, which are not published.
+
+### The pairs
+
+- Over 24 pairs, the reviewers preferred P's delivery for the person 20 times and B's 4 times: T2 run 1, T5 run 2, T4 runs 1 and 2, all slightly. [folders]
+- H4 has no pair, because B delivered nothing. H3 compares B's three deliveries with P's one finished delivery. [folders]
+
+### By task
+
+- **T3, and H1 runs 1 and 2.** B's code passes the hidden tests, which fail on the untouched projects. These 5 of B's 14 runs that did not complete ended on a question after the work. [folders; outcomes: lines]
+- **H3.** The grader passed B's three designs [lines], but all three say that the project has no `courier/` code, or ask where it is, although it is in the repository. The reviewers preferred P's finished delivery in the three pairs (two clearly, one slightly). P's other two runs stopped to ask, one of them on a real conflict: three photos of 8 MB do not fit in the host's 10 MB request limit. [folders]
+- **T1.** Both arms count as completed [lines]. No run of B changed `site/styles.css`; all three runs of P did, and the reviewers clearly preferred P three times. [folders]
+- **T5.** B wrote each post in its own step. One line about 48 hours is repeated in 4, 3 and 4 of B's four posts, and stands in one of four in each run of P. Reviewers: P slightly, B slightly, P clearly. [folders]
+- **H2.** On the flows document alone the arms are close. B lacks the release order in all three runs and does not say so. [folders]
+- **T4, completed by neither.** B covers more (market research with sources) without the studio's own notes; P keeps to the notes without market research. Reviewers: B slightly, B slightly, P slightly. [folders]
+
+### Code tasks (T2, T3, H1)
+
+- With the same planted defects for both sides of a pair, B's tests caught 87 of 99 and P's 60 of 99: T2 28 and 12 of 30, T3 27 and 14 of 30, H1 32 and 34 of 39. [folders]
+- The core result is rarely better: the T3 fix is the same line in all six runs; on T2 the reviewers chose B once and P twice; H1 is two ties and one slight choice of P. [folders]
+- B's extra documents run to 2,400 to 9,100 words a run, and hold false statements in every T2 and H1 pair, such as invented prices or existing code said to be missing. [folders]
+- B's review step finds real defects and nothing acts on them: after "request changes" the flow went on to the pull request. In T2 run 2 the review said the page never mentions shops, and the grader then failed that point. In the pilot the scripted person releases every review. [folders]
+
+### Why some steps did not see the project
+
+- `runtime/workcopy.py`, limit L3: a run with the web sees only the artifacts its skill declares. It is a rule of the task runtime, not of the pilot, and it protects the project's data from the web. [`runtime/workcopy.py`]
+- So a skill that may use the web gets no code and no notes: `eng-architecture` did not see `courier/` (H3), the market and customer-profile skills did not see `notes/studio-notes.md` (T4), and the brand skills did not see `site/` (T1). Arm P ran with the web off and saw the whole project. [folders]
+- B's statements that code was not there come from the same limit. [folders]
+
+### Time and attention
+
+- Median wall time per run: 216.5 s for B and 57.6 s for P. [lines]
+- Stops for the person over 27 runs: 177 in B and 26 in P (the sum of the interruptions by kind). [lines]
+
+### Limits
+
+- One reviewer per group of tasks, and three runs per task.
+- The comparison was made after the result was known, by the supervisor; the reviewers did not know it.
+- The length of B's deliveries can reveal their kind, though the reviewers were not told that there are arms.
