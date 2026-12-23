@@ -12,7 +12,7 @@ The spec below is r3, as it was accepted as the build spec (W2-62). Six packages
 - The cornice shadow is `rgba(8,12,24,a)` with `a` adaptive between 0.28 and 0.6, because a fixed 0.28 fails the "at least 15 darker than the wall" check on dark styles.
 - The facade gallery cells render with an optional `kinds` override (gallery only; the Worker never passes it). `FacadeMetrics.deck` is dead.
 - The roof band in `test_interface_dress_calendar.py` is asserted "lighter than plain by 4", not 20: the 20 encoded the veil, which F1 deletes. Measured over seeds 0 to 9 it is 5.9 to 13.7 lighter in winter and Christmas. The real checks are in `test_interface_office_facade.py`.
-- Known and open (the CL3 review's minors, to close in CL4 or CL5): the yard's unpainted fallback colour in winter is near white while the picture's mean is green (add a `fallbacks.yard()` from the grass op); labels float above the yard until CL4 anchors them at `buildingBox`; a building with no facade data is assumed to be one floor in `buildingAt` (fall back to the footprint).
+- Known and open (the CL3 review's minors, to close in CL4 or CL5): the yard's unpainted fallback colour in winter is near white while the picture's mean is green (add a `fallbacks.yard()` from the grass op) (closed, see G); labels float above the yard until CL4 anchors them at `buildingBox` (closed, see G); a building with no facade data is assumed to be one floor in `buildingAt` (fall back to the footprint) (closed, see G).
 
 ## B. CL1 is merged (kit pieces and the placer)
 
@@ -31,7 +31,7 @@ The spec below is r3, as it was accepted as the build spec (W2-62). Six packages
 - Desk dpr 2 cold burst-out is 1825 ms median and 3024 ms worst against a cached target of 1000: accepted for now (W2-65); CL4's new lowest level removes most of that path and the figure is re-measured after CL4.
 - Fix after merge: `.wb-scr-02-ground` has `isolation: isolate`, so its tiles' stacking stays inside the ground layer and buildings paint over the ground again.
 - Phone pan runaway was fixed in the review round. `scripts/paint_measure/checks.py` `bitmap-upload` waits for rest before zooming and asserts the path used.
-- Minor findings that stay open: report "view sharp" and "sharp, ring included" separately; tile canvases are never given back to the pool (accepted: a bitmaprenderer canvas has no backing store); the twin list's avatars redraw while moving (give to CL-P2); Z9's "no rule other than `.wb-scr-03-world.is-interior` reads the interior variables" assertion is missing.
+- Minor findings that stay open: report "view sharp" and "sharp, ring included" separately; tile canvases are never given back to the pool (accepted: a bitmaprenderer canvas has no backing store); the twin list's avatars redraw while moving (give to CL-P2); Z9's "no rule other than `.wb-scr-03-world.is-interior` reads the interior variables" assertion is missing (closed, see G).
 
 ## D. CL2a is merged (plan v2, slices, decor out of the Worker)
 
@@ -114,7 +114,7 @@ In the live page (20 projects, night, the city opened and panned; load 3 to 5, 3
 | desk, 1/2 | 48 to 68 ms | 119 to 203 ms | 21 to 46 ms |
 | phone, 1/4 | 50 to 110 ms | 127 to 238 ms | 24 to 30 ms |
 
-At load 7 to 10 the built one reached 104 ms: the figures move with the machine, so CW6 measures them again.
+At load 7 to 10 the built one reached 104 ms: the figures move with the machine, so CW6b measures them again.
 
 The interim lines of D are closed: the plain lawns and the garden edge hedges are gone, and the two gardens of every block differ, except strips.
 
@@ -144,9 +144,13 @@ The project's patio, the 260 by 170 deck east of a building of 3 to 10 columns, 
 
 Planters, tables and benches have no winter or autumn picture, so they stay as they are under snow, as in the parks.
 
-## G. What is still as written
+## G. CW6a: the old city painter is gone
 
-CL4, CL-P2, CL5 and CW6 are built as r3 says, with the two-argument `buildingBox` and `yardRows`.
+The city of one street, painted on the main thread, is deleted: `cityPainter` and its picture caches, the 108 art px facade (`paintFacade`, `facadeHeight`, `facadeSpec`), `paintGround` with its lot geometry and far lawn, the branches of the dresses for that facade and its ground, `cellPicture`, `plazaPicture`, `blockSeed` and the unused tile, light and facade caches, light key and `clear` of `worldPainter`. A dress hook is given `{ variant, w, g, units }`. The gallery's UB-11b buildings are the facade over a footprint of four floors, which has no back yard, at the mip 1/8. No picture of the world changed (the hashes of 360 facades and of 27 ground tiles and one low tile are the same, and `COMPOSE_VERSION` stays 3). Where the sections below name the old painter, they are history. Of section A's minors, the winter yard fallback, the labels above the yard and the building with no facade data are closed, as is section C's Z9 assertion (W2-100 to W2-103).
+
+## H. What is still as written
+
+CL4, CL-P2, CL5 and CW6b are built as r3 says, with the two-argument `buildingBox` and `yardRows`.
 
 ---
 

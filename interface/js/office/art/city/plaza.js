@@ -28,7 +28,7 @@
 // (surface.js) so the same list paints a ground tile at 1:1 and a low tile at any mip; the pictures are those lists painted on a buffer of their own.
 import { mulberry32 } from '../core/rng.js';
 import { PixelBuf } from '../core/pixbuf.js';
-import { ellipseOp, ringOp, inEllipse, paintOps } from './surface.js';
+import { ellipseOp, ringOp, inEllipse } from './surface.js';
 
 /** @typedef {import('./surface.js').Op} Op */
 /** @typedef {{ x: number, y: number, w: number, h: number }} Rect */
@@ -181,30 +181,6 @@ export function plazaOps(lot) {
   ops.push({ t: 'shape', x: sx - 12, y: sy - 4, w: 24, h: 8, c: rose, test: diamond(12, 4, sx, sy) });
   ops.push({ t: 'rect', x: sx - 1, y: sy - 11, w: 2, h: 6, c: '#f2a33a' });
   return ops;
-}
-
-/**
- * The picture of a block's cell inside `win` (world px; the whole cell when it is not given).
- * @param {Rect} blk @param {Parameters<typeof cellOps>[1]} o @param {Rect} [win]
- * @returns {PixelBuf}
- */
-export function cellPicture(blk, o, win) {
-  const w = win || { x: blk.x - RING, y: blk.y - RING, w: blk.w + 2 * RING + STREET_W, h: blk.h + 2 * RING + STREET_W };
-  const b = new PixelBuf(w.w, w.h);
-  paintOps(b, cellOps(blk, o), { x: w.x, y: w.y, s: 1 });
-  return b;
-}
-
-/**
- * The picture of the plaza lot inside `win` (the whole lot when it is not given), without the fountain, which is its own picture.
- * @param {Rect} lot @param {Rect} [win]
- * @returns {PixelBuf}
- */
-export function plazaPicture(lot, win) {
-  const w = win || lot;
-  const b = new PixelBuf(w.w, w.h);
-  paintOps(b, plazaOps(lot), { x: w.x, y: w.y, s: 1 });
-  return b;
 }
 
 /**
