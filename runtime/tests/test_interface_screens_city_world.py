@@ -452,7 +452,7 @@ console.log(JSON.stringify({ beforePlan, told, wanted, mounted: world.stats().mo
 def test_the_ground_keeps_the_previous_levels_picture_until_the_new_tiles_are_painted(tmp_path):
     out = node(tmp_path, RIG + r"""
 RED.v = true;
-const { world } = await make("s2-c-1-8");
+const { world } = await make("s2-c-overview");
 const before = { mip: world.stats().mip, painted: all(world.el, ".wb-scr-02-tile").filter((t) => t.querySelector("canvas")).length };
 world.zoomBy(1);
 // one frame after the level changed: the new tiles are asked for, not painted
@@ -1730,11 +1730,34 @@ const moved = world.control.camera.x - from;
 seen.indexed = 0;
 const again = tiles();
 for (let i = 0; i < 100; i++) { world.control.input.panBy(i < 50 ? 0 : 40, i < 50 ? 30 : 0); await run(1, 16, 1); }
-console.log(JSON.stringify({ back: seen.indexed, askedBack: tiles() - again, there, moved, fresh: tiles() - start, keyed: keys.size - known, other: [...new Set(seen.other)] }));
+const report = { back: seen.indexed, askedBack: tiles() - again, there, moved, fresh: tiles() - start, keyed: keys.size - known, other: [...new Set(seen.other)] };
+// what one key reads, over every tile of a city of 20 projects and of one of 60, at each mip: the first time it is made, and the second
+const most = {};
+for (const n of [20, 60]) {
+  const city = planOf(cityProjects(Array.from({ length: n }, (_, i) => ({ id: `p${i}`, name: `P${i}`, config: { accepted: true } })), {}));
+  const counted = { ...city, blocks: new Proxy(city.blocks, { get(t, key) { if (typeof key === "string" && /^\d+$/.test(key)) seen.indexed += 1; return t[key]; } }) };
+  const e = city.extent;
+  most[n] = [1, 0.5, 0.25].map((m) => {
+    const side = 512 / m;
+    let fresh = 0, made = 0, keysOf = 0;
+    for (let ty = Math.floor(e.y / side); ty * side < e.y + e.h; ty++) {
+      for (let tx = Math.floor(e.x / side); tx * side < e.x + e.w; tx++) {
+        seen.indexed = 0; own(counted, null, tx, ty, m); fresh = Math.max(fresh, seen.indexed);
+        seen.indexed = 0; own(counted, null, tx, ty, m); made = Math.max(made, seen.indexed);
+        keysOf += 1;
+      }
+    }
+    return { fresh, made, keys: keysOf };
+  });
+}
+console.log(JSON.stringify({ ...report, most }));
 """)
     assert out["moved"] > 1000 and out["fresh"] > 0 and out["there"] > 0, "the pan brought new tiles"
     assert out["other"] == [], f"the blocks are never walked: {out['other']}"
     assert out["askedBack"] == 0 and out["back"] == 0, f"nothing is read for tiles already seen: {out['back']} reads, {out['askedBack']} tiles asked"
+    for small, large, bound in zip(out["most"]["20"], out["most"]["60"], (16, 20, 24)):
+        assert 0 < small["fresh"] == large["fresh"] <= bound, f"a new key reads only the blocks its window meets, however large the city: {small} {large}, at most {bound}"
+        assert small["made"] == large["made"] == 0 and large["keys"] > small["keys"], f"a key already made reads none: {small} {large}"
 
 
 @needs_node
@@ -1828,19 +1851,24 @@ const one = { made: world.stats().lights, lit: lit(world) };
 await run(60, 16, 1);
 const rest = { made: world.stats().lights, lit: lit(world) };
 world.set({ ...model, light: { mode: "day", offset: 0 } });
-const turn = [];
-for (let i = 0; i < 400 && (i < 5 || world.light().busy); i++) { for (const f of q.splice(0)) f(T += 16); turn.push({ lit: lit(world), night: world.light().ambient.night, ok: world.stats().lightsHidden || covered(world) || i }); }
+const turn = [], backs_ = [];
+const hourOf = () => backs_.push({ shown: !world.stats().lightsHidden, want: rgbCss(world.light().ambient.outside), has: world.el.querySelector(".wb-scr-02-lights").children[0].style.props["background-color"] });
+hourOf();
+for (let i = 0; i < 400 && (i < 5 || world.light().busy); i++) { for (const f of q.splice(0)) f(T += 16); hourOf(); turn.push({ lit: lit(world), night: world.light().ambient.night }); }
 await run(20, 16, 1);
+hourOf();
 world.set({ ...model, light: { mode: "night", offset: 0 } });
 const back = [];
-for (let i = 0; i < 400 && (i < 5 || world.light().busy); i++) { for (const f of q.splice(0)) f(T += 16); back.push({ lit: lit(world), night: world.light().ambient.night }); }
+for (let i = 0; i < 400 && (i < 5 || world.light().busy); i++) { for (const f of q.splice(0)) f(T += 16); hourOf(); back.push({ lit: lit(world), night: world.light().ambient.night }); }
 await run(60, 16, 1);
-console.log(JSON.stringify({ one, rest, turnLit: turn.slice(1).filter((r) => r.lit).length, frames: turn.length, backLit: back.filter((r) => r.lit && r.night < 0.9).length, end: { made: world.stats().lights, lit: lit(world) } }));
+// the light steps after the world's frame of the same tick, so a step is on the back one frame later
+console.log(JSON.stringify({ hours: new Set(backs_.map((b) => b.want)).size, stale: backs_.filter((b, i) => b.shown && b.has !== b.want && b.has !== backs_[i - 1]?.want), one, rest, turnLit: turn.slice(1).filter((r) => r.lit).length, frames: turn.length, backLit: back.filter((r) => r.lit && r.night < 0.9).length, end: { made: world.stats().lights, lit: lit(world) } }));
 """)
     assert out["one"]["made"] >= 1 and out["one"]["lit"] <= 1, "at most one is painted a frame, and the others, whose canvases may hold an old picture, are not seen"
     assert out["rest"]["lit"] == out["rest"]["made"] >= 1, "at rest every tile is painted and seen"
     assert out["frames"] > 30 and out["turnLit"] == 0 and out["backLit"] == 0, "while the light changes no tile of another hour is seen: the back carries the change"
     assert out["end"]["lit"] == out["end"]["made"] >= 1, "they come back once the light has settled"
+    assert out["hours"] > 10 and out["stale"] == [], f"the back wears each hour's colour by the next frame, through every step of {out['hours']}: {out['stale'][:3]}"
 
 
 @needs_node
@@ -1990,3 +2018,22 @@ def test_the_phones_tiles_and_free_canvases_stay_inside_the_budget_from_the_over
         assert r["corner"]["rest"][0] == r["corner"]["rest"][1] > 0, f"at a rest, its view and ring are kept: {r}"
         assert r["toRest"]["holes"] <= 1, f"the view of the last rest is never evicted: {r}"
         assert r["toOverview"]["holes"] <= 1, f"the overview's view is never evicted: {r}"
+
+
+@needs_node
+def test_a_view_that_does_not_exist_is_refused_and_a_label_finds_its_projects_name_without_a_search(tmp_path):
+    """Review round 1: N1 (a deleted view's id silently gave the overview) and N2 (CITY-LOOK 6.4: the names are looked up in an index)."""
+    out = node(tmp_path, RIG + r"""
+let refused = "";
+try { worldView("s2-c-1-8"); } catch (e) { refused = e.message; }
+let searched = 0;
+const { world, model } = await make("s2-c-overview", { prep: (m) => { const projects = [...m.projects]; projects.find = (fn) => { searched += 1; return Array.prototype.find.call(projects, fn); }; return { ...m, projects }; } });
+// the frames of a flight draw the labels and nothing else reads the projects (the twin list is drawn once, when the flight is asked)
+world.flyTo({ kind: "building", id: model.plan.buildings[0].id });
+searched = 0;
+await run(8, 16, 1);
+console.log(JSON.stringify({ refused, searched, names: all(world.el, ".wb-scr-02-blabel").map((n) => n.textContent), want: model.projects.map((p) => p.name) }));
+""")
+    assert "s2-c-1-8" in out["refused"], f"an unknown view is named in the refusal: {out['refused']!r}"
+    assert out["names"] and set(out["names"]) <= set(out["want"]), f"each label wears its project's name: {out['names']}"
+    assert out["searched"] == 0, f"no search of the projects in a frame: {out['searched']}"

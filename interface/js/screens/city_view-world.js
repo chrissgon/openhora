@@ -1104,6 +1104,8 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
   // --- the frame -------------------------------------------------------------------------------------------------------------------------------------------
   /** @type {Map<string, HTMLElement>} */
   const labelEls = new Map();
+  /** The projects' names by id (CITY-LOOK 6.4), made again only for another list of projects. @type {{ of: unknown, at: Map<string, string> }} */
+  let names = { of: null, at: new Map() };
 
   /** The labels, in screen space: culled by collision in the plan's order, the focused or pointed one first (3.2, 6.7). */
   function drawLabels() {
@@ -1111,6 +1113,7 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
     const c = control.camera;
     const z = c.zoom;
     const viewBox = { x: 0, y: 0, w: c.viewW, h: c.viewH };
+    if (names.of !== model.projects) names = { of: model.projects, at: new Map(model.projects.map((q) => [q.id, q.name])) };
     mode = labelMode(a, mode);
     const order = [...plan.buildings];
     const first = focus || pointed;
@@ -1126,7 +1129,7 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
       const foot = /** @type {Box} */ (feet.get(f.id));
       // a building with any part on the screen keeps its label; one wholly off it has none
       if (!meets(foot, viewBox)) continue;
-      const name = (model.projects.find((q) => q.id === f.id) || { name: f.id }).name;
+      const name = names.at.get(f.id) ?? f.id;
       // the width is the name's, capped by the building's width on the screen (72 at the least) and by the clamp, and never wider than the screen; the rest is an ellipsis (CSS)
       const width = Math.min(c.viewW - 2 * LABEL_EDGE, LABEL_W.max, Math.max(LABEL_W.min, Math.min(name.length * 8 + 36, f.w * z)));
       // over the part of the building that is on the screen, and kept inside the screen's edge: a building cut by the edge still has its name, readable
@@ -1358,7 +1361,7 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
       if (!m.hidden) m.interior.place(p, a * ramp, m.q);
       // its tabs, names and bubbles are drawn for its own level: far from it they are hidden, and come back at rest
       const far = z / m.q < FAR.lo || z / m.q > FAR.hi;
-      if (far !== m.wrap.classList.contains("is-far")) { m.wrap.classList.toggle("is-far", far); m.wrap.classList.toggle("wb-blk-wp-far", far); }
+      if (far !== m.wrap.classList.contains("is-far")) m.wrap.classList.toggle("is-far", far);
       // the facade stays visible until the interior covers it fully; a not-ready building shows it at every zoom
       m.facade.hidden = !m.hidden && a * ramp >= 1 && !moving && !redo;
     }

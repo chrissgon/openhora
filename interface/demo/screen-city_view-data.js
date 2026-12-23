@@ -125,6 +125,7 @@ export const PHONE_VIEWS = Object.freeze([
  */
 export function worldView(id, layout = "desk", dress = null, count = undefined, zoom = null) {
   const view = WORLD_VIEWS.find((v) => v.id === id) || null;
+  if (!view && id !== "fit") throw new Error(`no view of the city is named ${id}`);
   const held = OVERVIEW_PROJECTS.slice(0, count ?? (zoom === null && (!view || view.zoom === null) ? OVERVIEW_PROJECTS.length : PROJECTS.length));
   const night = Boolean(view && view.night);
   const entries = held.map((p, i) => ({ ...p, config: { accepted: true }, open_pending: i < PROJECTS.length ? 1 : 0 }));

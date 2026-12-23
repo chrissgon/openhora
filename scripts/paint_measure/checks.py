@@ -10,12 +10,17 @@
                    (CIE76 delta E) of 6 of the Worker's `halve()` picture, on every 8 by 8 block of the tile.
   bitmap-upload    a ground tile the world uploaded is not blank and equals its job's pixels, by each path: the bitmap path (`createImageBitmap` then
                    `transferFromImageBitmap`) and, with `createImageBitmap` removed from the page, the strips of `putImageData`.
-  no-outside       on a desk of 1440x900 and a phone of 375x760, at 9 pans of the overview: the world's bounds are the plan's extent and the view's rect is inside
-                   them, and with the page's ground colour set to magenta no pixel of the world is magenta. The same count with the world hidden must find them.
+  no-outside       on a desk of 1440x900 and a phone of 375x760, at 9 pans of the overview: the world's bounds are the plan's extent, the view's rect is inside
+                   them, and with everything outside the extent covered in magenta, in the camera's own layer, no pixel of the world is magenta. The same count with the
+                   camera's clamp removed and the view outside the city must find it.
   night-flash      no frame shows a day-coloured area at night, nor a dark one by day. The art is replaced by white and the lamps, lit windows and interiors are left out, so every pixel of
                    the world must be the hour's own colour, in every frame: the page's frames are held and run one at a time, each read from a screenshot, over the first opening, zooms
                    by button, wheel and pinch, a pan, a flight into a building and back, and the switch of the light, on the desk and the phone. A second pass keeps the art and holds the
-                   painter's answers back: no pixel may be brighter than the hour's colour, nor be that bare colour (a hole with nothing under the light). `--shots` keeps the worst frames.
+                   painter's answers back: no pixel may be brighter than the hour's colour, nor be that bare colour (a hole with nothing under the light). Both passes empty the model of
+                   interiors, lit windows and street lamps (the second also hides the names). A third pass, on the desk and the phone, keeps the real model (lit windows, lamps, interiors,
+                   names), with the painter held: no bare colour, and every hole the night tint leaves over a facade must show a window the picture has lit (the picture there differs
+                   from the same facade painted unlit). Left out: the brightness of the interiors, the names and the halos themselves (the real pass does not judge day-coloured
+                   pixels), lamps lit at a low light (no mode of the check paints a light tile there), reduced motion. `--shots` keeps the worst frames.
 
 Exit code 0 when the check passes, 1 when it fails, 2 on a usage error. The pinned Playwright is run through `uv`; the demo is copied and the world file
 given the harness's one-line hook (never the repository)."""
@@ -179,6 +184,15 @@ MAGENTA = r"""async (b64) => {
   return n;
 }"""
 
+#: magenta over everything outside the plan's extent: a clear box on the extent, in the camera's own layer (so it moves and scales as the picture does), with a
+#: shadow that reaches past any view, over the tiles (which the painter paints outside the city too, so that no colour under them could tell)
+OUTSIDE_MAGENTA = r"""() => {
+  const world = __wbWorld, cam = world.el.querySelector(".wb-scr-03-cam"), e = __wbPlan.extent, p = world.stats().p;
+  let box = cam.querySelector("[data-outside]");
+  if (!box) { box = document.createElement("div"); box.setAttribute("data-outside", ""); cam.append(box); }
+  Object.assign(box.style, { position: "absolute", left: `${e.x * p}px`, top: `${e.y * p}px`, width: `${e.w * p}px`, height: `${e.h * p}px`, boxShadow: "0 0 0 1000000px #ff00ff", zIndex: "1000" });
+}"""
+
 #: How far, in CSS pixels, the view's rect leaves the plan's extent, and whether the world's bounds are that extent.
 GEOMETRY = r"""() => {
   const c = __wbWorld.control.camera, b = __wbWorld.control.bounds(), e = __wbPlan.extent;
@@ -194,26 +208,28 @@ def check_outside(demo: Path) -> bool:
         with city_page(demo, config, KEEP_PLAN) as pg:
             pg.evaluate("__wbWorld.fit()")
             pg.evaluate("__waitIdle(60000)")
-            pg.evaluate("document.querySelector('.wb-scr-02-city').style.setProperty('--wb-ground', '#ff00ff')")
             clip = pg.evaluate("(() => { const r = __wbWorld.el.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; })()")
 
             def magenta() -> int:
                 return pg.evaluate(MAGENTA, base64.b64encode(pg.screenshot(clip=clip)).decode())
 
-            pg.evaluate("__wbWorld.el.style.visibility = 'hidden'")
-            planted = magenta()
-            pg.evaluate("__wbWorld.el.style.visibility = ''")
             rows = []
             for ux in (-1, 0, 1):
                 for uy in (-1, 0, 1):
                     pg.evaluate(f"() => {{ const w = __wbWorld; w.fit(); w.control.interact(); w.control.input.panBy({ux} * -50000, {uy} * -50000); w.reframe(); }}")
                     pg.wait_for_timeout(120)
+                    pg.evaluate(OUTSIDE_MAGENTA)
                     rows.append({**pg.evaluate(GEOMETRY), "magenta": magenta()})
+            # the control: with the camera's clamp taken away and the view far outside the city, the same count must find magenta
+            pg.evaluate("() => { const w = __wbWorld, c = w.control.camera; c.clamp = () => {}; c.clampedAt = (x, y) => ({ x, y }); w.fit(); w.control.interact(); w.control.input.panBy(50000, 50000); }")
+            pg.wait_for_timeout(120)
+            pg.evaluate(OUTSIDE_MAGENTA)
+            planted = magenta()
         worst = max(r["out"] for r in rows)
         bounds = all(r["bounds"] for r in rows)
         found = max(r["magenta"] for r in rows)
         good = planted > 0 and bounds and worst <= 1e-6 and found == 0
-        print(f"no-outside ({config}): bounds are the extent {bounds}, view out of it {worst:.6f} px, magenta {found} px (world hidden: {planted} px), "
+        print(f"no-outside ({config}): bounds are the extent {bounds}, view out of it {worst:.6f} px, magenta {found} px (clamp removed: {planted} px), "
               f"zoom {rows[0]['zoom']} -> {'pass' if good else 'FAIL'}")
         ok = ok and good
     return ok
@@ -222,6 +238,7 @@ def check_outside(demo: Path) -> bool:
 # before the page's own scripts: frames and the clock that the check runs by hand, and the world given the light and the content the check asks for
 NIGHT_INIT = r"""
 (() => {
+  const REAL = false;
   const N = globalThis.__nf = { mode: "night", held: true, t: 0, off: 0, id: 0, wait: new Map(), gate: null, open: null };
   const raf = globalThis.requestAnimationFrame.bind(globalThis), now = performance.now.bind(performance);
   performance.now = () => (N.held ? N.t : now() + N.off);
@@ -238,14 +255,15 @@ NIGHT_INIT = r"""
   let world = null, paint = null;
   Object.defineProperty(globalThis, "__wbWorld", { configurable: true, get: () => world, set: (w) => {
     const set = w.set;
-    const over = (m) => ({ ...m, interiors: {}, light: { mode: N.mode, offset: 0 }, facades: Object.fromEntries(Object.entries(m.facades).map(([id, f]) => [id, { ...f, nightBays: [] }])) });
+    const over = (m) => REAL ? { ...m, light: { mode: N.mode, offset: 0 } } : ({ ...m, interiors: {}, light: { mode: N.mode, offset: 0 }, facades: Object.fromEntries(Object.entries(m.facades).map(([id, f]) => [id, { ...f, nightBays: [] }])) });
     w.set = (m) => { N.model = m; set(over(m)); };
     N.turn = (mode) => { N.mode = mode; set(over(N.model)); };
     world = w;
   } });
   Object.defineProperty(globalThis, "__wbPaint", { configurable: true, get: () => paint, set: (p) => {
     paint = p;
-    p.painter.lamps = () => [];
+    N.painter = p.painter;
+    if (!REAL) p.painter.lamps = () => [];
     const ask2 = p.service.paint.bind(p.service);
     p.service.paint = (job, priority) => { const answer = ask2(job, priority); if (!N.gate) return answer; return Object.assign(N.gate.then(() => answer), { id: answer.id }); };
   } });
@@ -261,6 +279,66 @@ NIGHT_FLAT = NIGHT_BARE + """
 .wb-scr-02-tile > canvas, .wb-scr-02-facade > canvas { opacity: 0 !important; }
 .wb-scr-02-city, .wb-scr-02-world, .wb-scr-02-tile, .wb-scr-02-facade, .wb-scr-02-back:not(.wb-scr-02-lights > *) { background: #fff !important; }
 """
+
+#: the real model's pass: the whole world is seen, names included
+NIGHT_REAL = """
+body * { visibility: hidden !important; }
+.wb-scr-02-city, .wb-scr-02-world, .wb-scr-02-world * { visibility: visible !important; }
+"""
+
+# the holes of the shown night tints that show no lit window: each connected clear area of a tint must lie over a part of the facade's picture that differs from the same facade painted unlit
+NIGHT_HOLES = r"""
+async () => {
+  const N = globalThis.__nf, w = globalThis.__wbWorld, model = N.model;
+  const dark = N.unlit || (N.unlit = new Map());
+  const read = (source, width, height) => {
+    const c = document.createElement("canvas"); c.width = width; c.height = height;
+    const g = c.getContext("2d", { willReadFrequently: true }); g.drawImage(source, 0, 0, width, height);
+    return g.getImageData(0, 0, width, height).data;
+  };
+  let wrong = 0, seen = 0;
+  for (const box of w.el.querySelectorAll(".wb-scr-02-bld")) {
+    const tint = box.querySelector(".wb-scr-02-tint"), facade = box.querySelector(".wb-scr-02-facade");
+    if (!tint || !facade || tint.hidden || facade.hidden || !box.isConnected || !tint.width) continue;
+    const id = box.getAttribute("data-project"), f = model.plan.buildings.find((b) => b.id === id), data = model.facades[id];
+    const W = tint.width, H = tint.height, mask = read(tint, W, H), done = new Uint8Array(W * H), holes = [];
+    for (let at = 0; at < W * H; at++) {
+      if (done[at] || mask[4 * at + 3] !== 0) continue;
+      const hole = [at]; done[at] = 1;
+      for (let i = 0; i < hole.length; i++) {
+        const k = hole[i];
+        for (const n of [k % W ? k - 1 : -1, k % W < W - 1 ? k + 1 : -1, k - W, k + W]) if (n >= 0 && n < W * H && !done[n] && mask[4 * n + 3] === 0) { done[n] = 1; hole.push(n); }
+      }
+      holes.push(hole);
+    }
+    if (!holes.length) continue;
+    seen += holes.length;
+    const canvas = facade.querySelector("canvas");
+    if (!canvas || !canvas.width) { wrong += holes.length; continue; }
+    const m = canvas.width / f.w, key = `${id}|${m}|${model.dress}`;
+    if (!dark.has(key)) {
+      const gate = N.gate; N.gate = null;
+      const job = N.painter.facade({ dress: model.dress, id, seed: data.seed, lit: [], w: f.w, floors: data.floors, m, x: f.x, y: f.y }, 0);
+      N.gate = gate;
+      const px = await job;
+      dark.set(key, px);
+    }
+    const unlit = dark.get(key), shown = read(canvas, canvas.width, canvas.height);
+    for (const hole of holes) {
+      let differ = 0;
+      for (const k of hole) {
+        const x = Math.min(canvas.width - 1, Math.floor(((k % W) + 0.5) * canvas.width / W)), y = Math.min(canvas.height - 1, Math.floor((Math.floor(k / W) + 0.5) * canvas.height / H));
+        const a = 4 * (y * canvas.width + x), b = 4 * (Math.min(unlit.h - 1, y) * unlit.w + Math.min(unlit.w - 1, x));
+        if (Math.abs(shown[a] - unlit.data[b]) + Math.abs(shown[a + 1] - unlit.data[b + 1]) + Math.abs(shown[a + 2] - unlit.data[b + 2]) > 24) differ += 1;
+      }
+      if (differ < hole.length * HOLE_LIT) wrong += 1;
+    }
+  }
+  return { wrong, seen };
+}
+"""
+#: the least share of a tint's hole that must differ from the unlit picture: a ground storey's hole holds frames and awnings beside its lit glass
+HOLE_LIT = 0.15
 
 # run in a page of its own: how far the pixels of a screenshot are from the hour's colour, as shares of the picture
 NIGHT_READ = r"""
@@ -287,22 +365,24 @@ NIGHT_SHARE = 0.001
 NIGHT_TOL = 4
 #: the share of bare light allowed with the art in place: white art (a snowman) is exactly the hour's colour too
 NIGHT_WHITE = 0.01
-#: the passes: the view, whether the art is kept (and the painter held), and the light
-NIGHT_CONFIGS = (("desk1", False, "night"), ("desk1", True, "night"), ("desk1", False, "day"), ("phone", False, "night"))
+#: the passes: the view, what is seen (the flat light, the art with the painter held, the real model) and the light
+NIGHT_CONFIGS = (("desk1", "flat", "night"), ("desk1", "art", "night"), ("desk1", "flat", "day"), ("phone", "flat", "night"), ("desk1", "real", "night"), ("phone", "real", "night"))
 
 
 class NightPage:
     """The city opened with its frames held: `frame` runs one, takes its picture and reads it."""
 
-    def __init__(self, b, port: int, cfg: str, css: str, mode: str, shots: Path | None):
+    def __init__(self, b, port: int, cfg: str, kind: str, mode: str, shots: Path | None):
+        css = {"flat": NIGHT_FLAT, "art": NIGHT_BARE, "real": NIGHT_REAL}[kind]
         self.ctx = B.new_context(b, cfg)
-        self.ctx.add_init_script(NIGHT_INIT.replace('mode: "night"', f'mode: "{mode}"'))
+        init = NIGHT_INIT.replace('mode: "night"', f'mode: "{mode}"')
+        self.ctx.add_init_script(init.replace("const REAL = false;", "const REAL = true;") if kind == "real" else init)
         self.reader = b.new_page()
         self.pg = self.ctx.new_page()
         self.pg.goto(f"http://127.0.0.1:{port}/index.html#/city")
         self.pg.add_style_tag(content=css)
         self.cdp = self.ctx.new_cdp_session(self.pg)
-        self.cfg, self.shots, self.flat, self.rows, self.want = cfg, shots, css is NIGHT_FLAT, {}, None
+        self.cfg, self.shots, self.kind, self.rows, self.want = cfg, shots, kind, {}, None
         for _ in range(600):
             if self.pg.evaluate("() => { __nf.frame(); return Boolean(globalThis.__wbWorld && globalThis.__wbWorld.stats().tiles > 0); }"):
                 break
@@ -324,14 +404,22 @@ class NightPage:
         r = self.reader.evaluate(NIGHT_READ, [shot, self.want or want, want, NIGHT_TOL])
         self.want = want
         # with the art in place a dark pixel is art; a bare one is the light on nothing
-        wrong = r["day"] + (r["dark"] if self.flat else r["bare"] if want[0] < 200 and r["bare"] > NIGHT_WHITE else 0)
-        row = self.rows.setdefault(name, {"frames": 0, "wrong": 0, "day": 0.0, "dark": 0.0, "bare": 0.0, "worst": 0.0})
+        bare = r["bare"] if want[0] < 200 and r["bare"] > NIGHT_WHITE else 0
+        # with the real model a bright pixel may be a lit window, a lamp or a room: the tint's holes are judged instead
+        holes = self.pg.evaluate(NIGHT_HOLES.replace("HOLE_LIT", str(HOLE_LIT))) if self.kind == "real" and want[0] < 200 else {"wrong": 0, "seen": 0}
+        if self.kind == "real":
+            wrong = bare + holes["wrong"]
+        else:
+            wrong = r["day"] + (r["dark"] if self.kind == "flat" else bare)
+        row = self.rows.setdefault(name, {"frames": 0, "wrong": 0, "day": 0.0, "dark": 0.0, "bare": 0.0, "worst": 0.0, "holes": 0, "bad_holes": 0})
+        row["holes"] = max(row["holes"], holes["seen"])
+        row["bad_holes"] = max(row["bad_holes"], holes["wrong"])
         row["frames"] += 1
         row["wrong"] += wrong > NIGHT_SHARE
         for k in ("day", "dark", "bare"):
             row[k] = max(row[k], r[k])
         if self.shots and wrong > max(NIGHT_SHARE, row["worst"]):
-            (self.shots / f"{self.cfg}-{'flat' if self.flat else 'art'}-{name}.png").write_bytes(base64.b64decode(shot))
+            (self.shots / f"{self.cfg}-{self.kind}-{name}.png").write_bytes(base64.b64decode(shot))
         row["worst"] = max(row["worst"], wrong)
 
     def frames(self, name: str, steps: int, act=None, most: int = 90) -> None:
@@ -384,6 +472,27 @@ def night_walk(q: NightPage, phone: bool, stall: bool) -> None:
     go("fly-out", 1, script("() => __wbWorld.fit()"))
 
 
+def night_turns(q: NightPage, real: bool) -> None:
+    """The switch of the light, at rest and during a flight. In the real pass the painter is held through the switch to the night, so the facades shown are the day's: no hole may be cut in their tint."""
+    pg = q.pg
+    for to in ("day", "night"):
+        q.settle(1)
+        if real and to == "night":
+            pg.evaluate("() => __nf.stall()")
+        pg.evaluate("(m) => __nf.turn(m)", to)
+        q.frames(f"turn-to-{to}", 80)
+    for to in ("day", "night"):
+        q.settle(0.5)
+
+        def act(i, to=to):
+            if i == 0:
+                pg.evaluate("() => __wbWorld.flyTo({ kind: 'building', id: __nf.model.plan.buildings[0].id })")
+            if i == 6:
+                pg.evaluate("(m) => __nf.turn(m)", to)
+
+        q.frames(f"turn-to-{to}-in-flight", 7, act, most=120)
+
+
 def check_night(demo: Path, shots: Path | None = None) -> bool:
     ok = True
     if shots:
@@ -391,19 +500,18 @@ def check_night(demo: Path, shots: Path | None = None) -> bool:
     with tempfile.TemporaryDirectory(prefix="wb-checks-") as tmp:
         copy = B.prepared_copy(demo, Path(tmp) / "demo")
         with B.serve(copy) as port, B.browser() as (_pw, b):
-            for cfg, art, mode in NIGHT_CONFIGS:
-                q = NightPage(b, port, cfg, NIGHT_BARE if art else NIGHT_FLAT, mode, shots)
-                night_walk(q, cfg == "phone", art)
-                if not art and mode == "night":
-                    for to in ("day", "night"):
-                        q.settle(1)
-                        q.pg.evaluate("(m) => __nf.turn(m)", to)
-                        q.frames(f"turn-to-{to}", 80)
+            for cfg, kind, mode in NIGHT_CONFIGS:
+                q = NightPage(b, port, cfg, kind, mode, shots)
+                night_walk(q, cfg == "phone", kind != "flat")
+                if kind != "art" and mode == "night":
+                    night_turns(q, kind == "real")
                 for name, r in q.rows.items():
                     good = not r["wrong"]
                     ok = ok and good
-                    print(f"night-flash ({cfg}, {mode}, {'art, painter held' if art else 'flat'}) {name}: {r['wrong']} of {r['frames']} frames wrong; worst share day-coloured {r['day']:.1%}, "
-                          f"{'bare ' + format(r['bare'], '.1%') if art else 'too dark ' + format(r['dark'], '.1%')} -> {'pass' if good else 'FAIL'}", flush=True)
+                    detail = {"flat": f"worst share day-coloured {r['day']:.1%}, too dark {r['dark']:.1%}", "art": f"worst share day-coloured {r['day']:.1%}, bare {r['bare']:.1%}",
+                              "real": f"worst share bare {r['bare']:.1%}, tint holes with no lit window {r['bad_holes']} (most holes in a frame {r['holes']})"}[kind]
+                    label = {"flat": "flat", "art": "art, painter held", "real": "real model, painter held"}[kind]
+                    print(f"night-flash ({cfg}, {mode}, {label}) {name}: {r['wrong']} of {r['frames']} frames wrong; {detail} -> {'pass' if good else 'FAIL'}", flush=True)
                 q.ctx.close()
                 q.reader.close()
     return ok
