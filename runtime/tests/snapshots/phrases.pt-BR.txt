@@ -1,5 +1,5 @@
 ACCT_CARD_SENT: O card #2 espera a sua aprovação.
-ACCT_FILE_BEHIND: A fonte @notes.example foi lida na versão notes.example, plan.example, mas o arquivo agora está em Wed 21/10/2026 12:00: atualize a fonte primeiro e peça de novo.
+ACCT_FILE_BEHIND: O arquivo de @notes.example mudou depois que eu o li (li notes.example, plan.example; agora é Wed 21/10/2026 12:00). Atualize a fonte e peça de novo.
 ACCT_FILE_KIND: Um arquivo do tipo plan ainda não pode ser escrito: .md, .txt, .csv, .docx, .pdf, .xlsx, .pptx e Google Docs podem.
 ACCT_FILE_NAME_BAD: O nome de um arquivo tem de 1 a 120 caracteres: letras, dígitos, espaços e . _ - ( ), sem começar com hífen nem terminar com ponto.
 ACCT_FILE_NAME_EXT: O nome do arquivo deve terminar em um destes: pdf, png.
@@ -17,54 +17,54 @@ ACCT_FILE_TEXT_HIDDEN: O texto tem um caractere de controle ou invisível (uma i
 ACCT_FILE_TYPE: Um plan não pode substituir um pdf: informe um arquivo do projeto do mesmo tipo.
 ACCT_MAIL_BCC_GMAIL: Nesta versão uma conta Google não envia Cco: envie para Para e Cc, ou use a caixa de saída do projeto.
 ACCT_MAIL_FRAME: Uma linha do texto começa como a moldura do card (cinco hifens, ou algo parecido): reescreva essa linha, para que o texto não possa ser tomado pelo fim da mensagem.
-ACCT_MAIL_NOT_REPLIABLE: Essa mensagem não pode ser respondida daqui: o retrato dela não guarda o que a conta precisa para pôr a resposta na conversa. Atualize a fonte e peça de novo.
+ACCT_MAIL_NOT_REPLIABLE: Não consigo responder a essa mensagem daqui: a última leitura não tem tudo de que preciso para manter a resposta na mesma conversa. Atualize essa fonte e peça de novo.
 ACCT_MAIL_NO_SENDER: Essa mensagem não tem um único endereço de quem enviou, então uma resposta não pode ser endereçada a ninguém.
 ACCT_MAIL_OTHER_ACCOUNT: R-17 é uma mensagem de outra conta que não ana@mail.example: a resposta sai da conta que recebeu a mensagem.
-ACCT_MAIL_REF_INTEGRITY: O retrato de R-17 não bate com o registro dele, ou o índice não bate com o texto: atualize-o e peça de novo.
-ACCT_MAIL_REF_MALFORMED: R-17 não é uma referência a uma mensagem: escreva <source id>#<número>, por exemplo inbox#3.
+ACCT_MAIL_REF_INTEGRITY: Não posso confiar na última leitura de R-17: os arquivos dela não combinam. Atualize essa fonte e peça de novo.
+ACCT_MAIL_REF_MALFORMED: Não entendi qual mensagem é R-17. Escreva a fonte, # e o número, por exemplo "inbox#3".
 ACCT_MAIL_REF_NOT_READABLE: Você não tem permissão para usar R-17 por aqui: é uma mensagem da sua caixa de e-mail. Peça na página da plataforma.
-ACCT_MAIL_REF_NOT_SNAPSHOT: R-17 não é uma fonte de e-mail: só o retrato de e-mail tem mensagens numeradas.
-ACCT_MAIL_REF_NO_INDEX: O retrato mais novo de R-17 foi feito antes de as mensagens poderem ser referidas: atualize-o primeiro.
-ACCT_MAIL_REF_NO_SOURCE: Não há fonte de e-mail para R-17: uma referência nomeia uma fonte de e-mail registrada.
-ACCT_MAIL_REF_NO_VERSION: A fonte de R-17 ainda não tem retrato: atualize-a primeiro.
-ACCT_MAIL_REF_PAST_END: R-17 nomeia uma mensagem além do fim do retrato dela.
-ACCT_MAIL_REF_STALE: O retrato mais novo de R-17 tem mais de 26 horas, ou a hora dele não é confiável: atualize-o e peça de novo.
-ACCT_MAIL_REF_WRONG_KIND: R-17 não é uma mensagem de um retrato de e-mail: uma resposta responde a uma mensagem.
-ACCT_MAIL_REF_ZERO: Os números de um retrato começam em 1: R-17 não nomeia nenhuma mensagem.
+ACCT_MAIL_REF_NOT_SNAPSHOT: R-17 não está em uma caixa de e-mail deste projeto: só os e-mails têm esses números.
+ACCT_MAIL_REF_NO_INDEX: A última leitura de R-17 é de antes de as mensagens terem número. Atualize essa fonte e peça de novo.
+ACCT_MAIL_REF_NO_SOURCE: Não achei uma caixa de e-mail deste projeto para R-17.
+ACCT_MAIL_REF_NO_VERSION: Ainda não li a fonte de R-17. Atualize essa fonte e peça de novo.
+ACCT_MAIL_REF_PAST_END: Não existe a mensagem R-17: a última leitura tem menos mensagens.
+ACCT_MAIL_REF_STALE: A última leitura de R-17 tem mais de 26 horas, ou não posso confiar na hora dela. Atualize essa fonte e peça de novo.
+ACCT_MAIL_REF_WRONG_KIND: R-17 não é um e-mail, e só dá para responder a um e-mail.
+ACCT_MAIL_REF_ZERO: Os números começam em 1, então R-17 não é uma mensagem.
 ACCT_MAIL_REPLY_FIELDS: Uma resposta não tem Para, Cc, Cco, assunto nem anexo próprios: ela vai para quem enviou a mensagem, com o assunto depois de Re:.
-ACCT_MAIL_REPLY_MOVED: R-17 não nomeia mais a mensagem que você pediu para responder (o retrato foi atualizado e os itens mudaram de número): nada foi preparado; peça de novo.
+ACCT_MAIL_REPLY_MOVED: R-17 não é mais a mensagem que você pediu para responder: os seus e-mails foram lidos de novo e os números mudaram. Não preparei nada; peça de novo.
 ACCT_MAIL_TEXT_HIDDEN: O texto ou o assunto tem um caractere escondido (de controle, de direção ou invisível) que o card não consegue mostrar: tire-o.
 ACCT_MBOX_DUPLICATE: R-17 foi citada duas vezes.
-ACCT_MBOX_NO_ID: R-17 não pode ser alterada: o retrato dela não guardou o id da mensagem. Atualize a fonte e cite de novo.
-ACCT_MBOX_NO_MESSAGES: Cite pelo menos uma mensagem: <id da fonte>#<número>, várias separadas por vírgula.
+ACCT_MBOX_NO_ID: Não posso alterar R-17: a última leitura não guardou qual é a mensagem. Atualize essa fonte e peça de novo.
+ACCT_MBOX_NO_MESSAGES: Diga pelo menos uma mensagem: a fonte, # e o número, por exemplo "inbox#3". Separe várias com vírgula.
 ACCT_MBOX_OTHER_ACCOUNT: R-17 é uma mensagem de outra conta que não a conta ana@mail.example.
 ACCT_MBOX_REF_EVENT: R-17 cita um evento, não uma mensagem.
-ACCT_MBOX_REF_INTEGRITY: Não dá para confiar no retrato de notes.example para citar uma mensagem (os arquivos foram alterados fora do runtime, ou não conferem com o texto): atualize notes.example primeiro.
-ACCT_MBOX_REF_MALFORMED: R-17 não é uma referência a uma mensagem: escreva <source id>#<número>, por exemplo inbox#3.
+ACCT_MBOX_REF_INTEGRITY: Não posso confiar na última leitura de notes.example: os arquivos dela foram mudados fora da plataforma, ou não combinam. Atualize notes.example e peça de novo.
+ACCT_MBOX_REF_MALFORMED: Não entendi qual mensagem é R-17. Escreva a fonte, # e o número, por exemplo "inbox#3".
 ACCT_MBOX_REF_NOT_READABLE: Você não tem permissão para usar R-17 por aqui: é uma mensagem da sua caixa de e-mail. Peça na página da plataforma.
 ACCT_MBOX_REF_NOT_SNAPSHOT: notes.example não é uma fonte de e-mail.
-ACCT_MBOX_REF_NO_INDEX: O retrato mais recente de notes.example foi feito antes de as mensagens poderem ser citadas: atualize notes.example primeiro.
-ACCT_MBOX_REF_NO_SOURCE: Não existe a fonte notes.example: uma mensagem é citada por uma fonte de e-mail cadastrada e um número.
-ACCT_MBOX_REF_NO_VERSION: notes.example ainda não tem retrato: atualize notes.example primeiro.
-ACCT_MBOX_REF_PAST_END: R-17 não existe: o retrato mais recente de notes.example tem menos mensagens.
-ACCT_MBOX_REF_STALE: O retrato mais recente de notes.example é antigo demais para citar uma mensagem: atualize notes.example primeiro.
-ACCT_MBOX_REF_WRONG_KIND: R-17 não cita uma mensagem da sua caixa de e-mail: uma mensagem é citada como <id da fonte>#<número> de uma fonte de e-mail.
-ACCT_MBOX_REF_ZERO: Os números de um retrato começam em 1: R-17 não nomeia nenhuma mensagem.
+ACCT_MBOX_REF_NO_INDEX: A última leitura de notes.example é de antes de as mensagens terem número. Atualize notes.example e peça de novo.
+ACCT_MBOX_REF_NO_SOURCE: Não achei a fonte notes.example neste projeto.
+ACCT_MBOX_REF_NO_VERSION: Ainda não li notes.example. Atualize notes.example e peça de novo.
+ACCT_MBOX_REF_PAST_END: Não existe a mensagem R-17: a última leitura de notes.example tem menos mensagens.
+ACCT_MBOX_REF_STALE: A última leitura de notes.example é antiga demais. Atualize notes.example e peça de novo.
+ACCT_MBOX_REF_WRONG_KIND: R-17 não é uma mensagem da sua caixa de e-mail. Escreva a fonte, # e o número, por exemplo "inbox#3".
+ACCT_MBOX_REF_ZERO: Os números começam em 1, então R-17 não é uma mensagem.
 ACCT_MBOX_TOO_MANY: Um card altera no máximo 10 mensagens; foram citadas 3.
 ACCT_NOT_CONFIGURED: A conta ana@mail.example ainda não está configurada neste projeto, então nada foi feito. Ela é adicionada nas configurações do projeto, com o que a plataforma pode mudar nela.
 ACCT_REF_CREATED_UNKNOWN: Esse card não criou um evento, ou o seu resultado não está registrado.
-ACCT_REF_INTEGRITY: O instantâneo mais recente de notes.example não confere com o seu registro, ou nomeia uma agenda que a sua fonte não nomeia: atualize notes.example primeiro.
-ACCT_REF_MALFORMED: Isso não é uma referência a um item: escreva <id da fonte>#<número>, por exemplo caixa#3, ou created:<número do card> para um evento que você criou.
+ACCT_REF_INTEGRITY: Não posso confiar na última leitura de notes.example: ela não combina com o registro ou com a agenda dela. Atualize notes.example e peça de novo.
+ACCT_REF_MALFORMED: Não entendi qual é o item. Escreva a fonte, # e o número, por exemplo "caixa#3", ou "created:" e o número do pedido de aprovação, para um evento que você criou por aqui.
 ACCT_REF_NOT_AN_EVENT: Essa referência não nomeia um evento da sua conta Google ou Microsoft.
 ACCT_REF_NOT_READABLE: Você não tem permissão para usar notes.example por aqui: ela guarda os seus e-mails ou a sua agenda. Peça na página da plataforma.
-ACCT_REF_NOT_SNAPSHOT: notes.example não é uma fonte de e-mail ou de agenda: só essas têm itens numerados.
-ACCT_REF_NO_INDEX: O instantâneo mais recente de notes.example foi feito antes de os itens poderem ser referidos: atualize notes.example primeiro.
-ACCT_REF_NO_SOURCE: Não existe a fonte notes.example: as referências nomeiam uma fonte de e-mail ou de agenda registrada.
-ACCT_REF_NO_VERSION: notes.example ainda não tem instantâneo: atualize notes.example primeiro.
-ACCT_REF_PAST_END: notes.example tem menos itens do que isso no instantâneo mais recente.
-ACCT_REF_STALE: O instantâneo mais recente de notes.example tem mais de 26 horas, ou a sua hora não é confiável: atualize notes.example primeiro.
-ACCT_REF_WRONG_KIND: notes.example não é uma fonte de agenda: um evento é nomeado por um item de uma fonte de agenda.
-ACCT_REF_ZERO: Os números de um instantâneo começam em 1.
+ACCT_REF_NOT_SNAPSHOT: notes.example não é uma caixa de e-mail nem uma agenda: só essas têm itens com número.
+ACCT_REF_NO_INDEX: A última leitura de notes.example é de antes de os itens terem número. Atualize notes.example e peça de novo.
+ACCT_REF_NO_SOURCE: Não achei a fonte notes.example neste projeto.
+ACCT_REF_NO_VERSION: Ainda não li notes.example. Atualize notes.example e peça de novo.
+ACCT_REF_PAST_END: notes.example tem menos itens do que isso na última leitura.
+ACCT_REF_STALE: A última leitura de notes.example tem mais de 26 horas, ou não posso confiar na hora dela. Atualize notes.example e peça de novo.
+ACCT_REF_WRONG_KIND: notes.example não é uma agenda, então não tem eventos.
+ACCT_REF_ZERO: Os números começam em 1.
 ACCT_TRASH_NOT_FILE: O item não pode ir para a lixeira como arquivo (the file is too large).
 ACCT_TRASH_NOT_GRANTED: O arquivo não está dentro de uma pasta que este projeto lista para a sua conta, então ele não vai para a lixeira.
 ACCT_TRASH_NOT_OWNED: O arquivo não pertence à sua conta Example Calendar (foi compartilhado ou está em outro drive): só um arquivo que a conta possui vai para a lixeira.
@@ -190,7 +190,7 @@ CARD_BOX_ITEM: 1. 21/10/2026 · de Bruno Reis · Lunch on Friday
 CARD_BOX_MOVE: Mover para "Inbox": 3 mensagem(ns)
 CARD_BOX_READ: Marcar como lida: 3 mensagem(ns)
 CARD_BOX_READ_AT: Lidas na sua caixa de e-mail em Wed 21/10/2026 12:00. Nada é alterado se alguma mensagem não estiver como listada.
-CARD_BOX_SNAPSHOT: Escolhidas de um retrato lido em Wed 21/10/2026 12:00.
+CARD_BOX_SNAPSHOT: Escolhidas na leitura da sua caixa de e-mail feita em Wed 21/10/2026 12:00.
 CARD_BOX_TRASH_GMAIL: Mover para a lixeira (o Gmail a esvazia depois de 30 dias): 3 mensagem(ns)
 CARD_BOX_TRASH_OUTLOOK: Mover para Itens Excluídos (o Outlook as apaga de lá depois de 30 dias): 3 mensagem(ns)
 CARD_BOX_UNREAD: Marcar como não lida: 3 mensagem(ns)
@@ -239,7 +239,7 @@ CARD_CAL_REPEAT_WEEKLY_WE: Repete: toda quarta-feira, sem data de fim
 CARD_CAL_SERIES_CANCEL: O código cancela a série inteira depois da sua aprovação: todas as ocorrências saem da agenda. O Google deve movê-la para a lixeira da agenda, de onde você pode restaurá-la por 30 dias (Google Agenda, Lixeira); isso ainda não foi verificado.
 CARD_CAL_SERIES_CANCEL_OUTLOOK: O código cancela a série inteira depois da sua aprovação: todas as ocorrências saem da agenda. O Outlook a move para Itens Excluídos; se dá para restaurá-la de lá ainda não foi verificado.
 CARD_CAL_SERIES_SINCE: A série começou em: Wed 21/10/2026 13:00
-CARD_CAL_SNAPSHOT: Nomeado como REF-7, do instantâneo lido em Wed 21/10/2026 12:00.
+CARD_CAL_SNAPSHOT: Escolhido como REF-7, na leitura feita em Wed 21/10/2026 12:00.
 CARD_CAL_TITLE: Título: Quarterly review
 CARD_CAL_WHEN: Quando: Wed 21/10/2026 13:00
 CARD_CAL_WHERE: Onde: Room 4
@@ -288,8 +288,8 @@ CARD_MAIL_IN_REPLY: Em resposta à mensagem m-9001
 CARD_MAIL_MESSAGE: ----- a mensagem, exatamente como será enviada (cada linha começa com │) -----\nSee you on Friday.\n----- fim da mensagem -----
 CARD_MAIL_ONCE: Ele é enviado uma vez só, qualquer que seja o número de aprovações deste hash. Ou responda com o que mudar, ou rejeite: nada é enviado até você aprovar.
 CARD_MAIL_REPLY: O código envia esta resposta da sua própria conta depois da sua aprovação, só para o destinatário abaixo e mais ninguém, e nada mais.
-CARD_MAIL_REPLY_TO: Resposta para: ana@mail.example, quem enviou R-17 (no retrato lido em Wed 21/10/2026 12:00): Lunch on Friday
-CARD_MAIL_REPLY_TO_AT: Resposta para: ana@mail.example, quem enviou R-17, recebida em Wed 21/10/2026 09:30 (no retrato lido em Wed 21/10/2026 12:00): Lunch on Friday
+CARD_MAIL_REPLY_TO: Resposta para: ana@mail.example, quem enviou R-17 (na leitura feita em Wed 21/10/2026 12:00): Lunch on Friday
+CARD_MAIL_REPLY_TO_AT: Resposta para: ana@mail.example, quem enviou R-17, recebida em Wed 21/10/2026 09:30 (na leitura feita em Wed 21/10/2026 12:00): Lunch on Friday
 CARD_MAIL_REPLY_TO_DIFFERS: A mensagem pede que as respostas vão para another one: esta resposta vai para quem enviou, acima, e não para lá.
 CARD_MAIL_SEND: O código envia este e-mail da sua própria conta depois da sua aprovação, só para estes destinatários e mais ninguém, e nada mais.
 CARD_MAIL_SUBJECT: Assunto: Lunch on Friday
@@ -635,10 +635,10 @@ MR_BOX_NOTE: Não consegui ler Inbox, Archive agora, então pode haver mais.
 MR_DAY_UNREAD: Não consegui entender qual dia você quer, ou um e-mail está sem horário registrado, então não escolhi por data. Diga o número dele ou algumas palavras do remetente ou do assunto.
 MR_FOUND_ONE: Achei 1 e-mail que combina:\n8
 MR_HEAD: Inbox · one line of text
-MR_NONE: Não achei nenhum e-mail com essas palavras no snapshot mais novo das suas caixas.
+MR_NONE: Não achei nenhum e-mail com essas palavras na última leitura das suas caixas.
 MR_NO_TEXT: (sem texto)
 MR_OR: ou
-MR_PAST_END: O Inbox tem 3 e-mails no snapshot mais novo, então não existe o e-mail 3 ali.
+MR_PAST_END: O Inbox tem 3 e-mails na última leitura, então não existe o e-mail 3 ali.
 MR_PICK: Diga “lê o 3 do Inbox”, com o número e a caixa do que você quer.
 MR_ROW: 3. Inbox · one line of text
 MR_SEVERAL: Achei 3 e-mails que combinam:\n8
@@ -688,9 +688,9 @@ NOT_REJECTABLE: A decisão pendente 12 é do tipo plan: rejeitar vale só para u
 NOT_RELEASABLE: A decisão pendente 12 é do tipo plan: ela se responde, não se libera.
 NOT_STARTED: O agente planner não pode começar agora: it is the only free slot. Nada foi executado.
 NO_CARD: Use o card que foi enviado a você (envie /pending).
-NO_MATCH: Nenhuma fonte deste projeto parece tratar disso. Indique uma com @<id>: 41, 42.
+NO_MATCH: Nenhuma fonte deste projeto parece falar disso. Se você sabe qual é, escreva @ e o nome dela: 41, 42.
 NO_REPLY: (sem resposta)
-NO_SOURCES: Este projeto não tem nenhuma fonte com versão para usar na resposta. Importe uma primeiro.
+NO_SOURCES: Este projeto ainda não tem nenhuma fonte que eu possa ler. Adicione uma primeiro, na página da plataforma.
 NO_SUCH_DECISION: Não encontrei a decisão 12.
 NT_ASK_AGAIN: Para quando? Responda com o dia e a hora, por exemplo amanhã às 13h.
 NT_ASK_EVENT_OR_OTHER: Evento na agenda, ou outra coisa? Responda agenda, ou outra coisa para enviar a mensagem adiante.
@@ -795,7 +795,7 @@ NW_ITEMS_MORE: ... e mais 3
 NW_ITEMS_NAMEIN_CAL: Agenda do Example Calendar
 NW_ITEMS_NAMEIN_MAIL: caixa do Example Calendar
 NW_ITEMS_NAME_CAL: Agenda do Example Calendar
-NW_ITEMS_NONE: Ainda não há itens numerados: uma fonte de e-mail ou agenda precisa de um retrato antes.
+NW_ITEMS_NONE: Ainda não há o que listar: a sua caixa de e-mail ou agenda ainda não foi lida. Atualize-a primeiro.
 NW_ITEMS_OLD: (lista de 13:00)
 NW_ITEMS_ORG: organizado por Bruno Reis
 NW_ITEMS_PREVIEW: Início do texto: see you soon
@@ -819,7 +819,7 @@ NW_ITEMS_T_ONLINE: reunião online
 NW_ITEMS_T_RECURRING: recorrente
 NW_ITEMS_T_TENTATIVE: provisório
 NW_ITEMS_UNREAD_MARK: •
-NW_ITEMS_UNREAD_UNKNOWN: Não consigo saber quais e-mails da Ana Lima não foram lidos: o provedor não informou quais foram lidos.
+NW_ITEMS_UNREAD_UNKNOWN: Não consigo saber quais e-mails da Ana Lima não foram lidos: o serviço de e-mail não informou.
 NW_ITEMS_WHEN_DAY: em Wed 21/10/2026 às 13:00
 NW_ITEMS_WHEN_TODAY: às 13:00
 NW_ITEMS_YESTERDAY: ontem
@@ -835,7 +835,7 @@ NW_MAIL_ASK_TO: Qual o e-mail de Ana Lima?
 NW_MAIL_ASK_TO_UNNAMED: Qual o e-mail de quem vai receber?
 NW_MAIL_BY_DATE: Ainda não sei escolher e-mails por data: diga os números (peça a lista dos seus e-mails para vê-los).
 NW_MAIL_LIST_CHANGED: Sua caixa de e-mail mudou desde que listei essas mensagens, então não fiz nada. Peça de novo que eu listo outra vez.
-NW_MAIL_NONE: Nenhuma mensagem do snapshot mais novo de notes.example tem todas estas palavras: move, review.
+NW_MAIL_NONE: Nenhuma mensagem da última leitura de notes.example tem todas estas palavras: move, review.
 NW_MAIL_NO_FOLDERS: Ainda não posso mover e-mails da conta ana@mail.example: nenhuma pasta está configurada para isso. As pastas são listadas nas configurações do projeto.
 NW_MAIL_NO_FORWARD: Ainda não sei encaminhar um e-mail, e 'Ana Lima' não é uma das suas pastas de e-mail (Ana Lima, Bruno Reis). Mover é para uma delas.
 NW_MAIL_NO_SOURCE: A sua caixa de e-mail ainda não está neste projeto, então não consigo achar a mensagem. Ela é adicionada nas configurações do projeto; depois, peça de novo.
@@ -1110,7 +1110,7 @@ RV_REPLACED: Esse card foi substituído por um mais novo. Ajuste o card mais nov
 SEND_LINE: Envie one line of text
 SKIPPED: Não lidas, grandes demais para uma pergunta: Ana Lima.
 SNAPSHOT_HERE: Perguntas sobre os seus e-mails e a sua agenda não são respondidas por aqui. Pergunte na página da plataforma. Nada foi feito.
-SOURCE_REFUSED: Não foi possível entregar uma fonte: it is the only free slot Nada foi executado.
+SOURCE_REFUSED: Não consegui usar uma das fontes: it is the only free slot Nada foi feito.
 SRC_BOX_IMPORTANT: importantes
 SRC_BOX_INBOX: caixa de entrada
 SRC_BOX_STARRED: com estrela
@@ -1230,7 +1230,7 @@ UNDERSTOOD_STATUS: mostrar como está o trabalho
 UNDERSTOOD_STOP_TASK: parar a tarefa #42
 UNDERSTOOD_TASK: mostrar a tarefa #42
 UNDERSTOOD_TODO_LIST: listar suas tarefas abertas
-UNKNOWN_SOURCE: Esta fonte não foi entregue à execução: 42.
+UNKNOWN_SOURCE: Esta fonte não foi entregue ao modelo que respondeu: 42.
 UNPROVEN: Atenção: eng-implement ainda não passou nos testes com o modelo model-x; confira a resposta com os trechos citados.
 UNREAD_MANY: 3 mensagens enviadas a este canal não puderam ser lidas e foram deixadas de lado: nada foi feito com elas. Se alguma era sua, envie de novo.
 UNREAD_ONE: Uma mensagem enviada a este canal não pôde ser lida e foi deixada de lado: nada foi feito com ela. Se era sua, envie de novo.

@@ -1,5 +1,5 @@
 ACCT_CARD_SENT: Card #2 waits for your approval.
-ACCT_FILE_BEHIND: The source @notes.example was read at version notes.example, plan.example, but the file is now at Wed 21/10/2026 12:00: refresh the source first, then ask again.
+ACCT_FILE_BEHIND: The file of @notes.example changed after I read it (I read notes.example, plan.example; it is now Wed 21/10/2026 12:00). Refresh the source, then ask again.
 ACCT_FILE_KIND: A file of type plan cannot be written yet: .md, .txt, .csv, .docx, .pdf, .xlsx, .pptx and Google Docs can.
 ACCT_FILE_NAME_BAD: A file name is 1 to 120 characters: letters, digits, spaces and . _ - ( ), not starting with a hyphen or ending in a dot.
 ACCT_FILE_NAME_EXT: The file name must end in one of: pdf, png.
@@ -17,54 +17,54 @@ ACCT_FILE_TEXT_HIDDEN: The text holds a control or invisible character (a right-
 ACCT_FILE_TYPE: A plan cannot replace a pdf: give a file of the project of the same type.
 ACCT_MAIL_BCC_GMAIL: A Bcc is not sent from a Google account in this version: send to To and Cc, or use the project's outbox.
 ACCT_MAIL_FRAME: A line of the text begins like the frame of the card (five hyphens, or a look-alike): rewrite that line, so that the text cannot be taken for the end of the message.
-ACCT_MAIL_NOT_REPLIABLE: That message cannot be answered from here: its snapshot does not hold what the account needs to put the reply in the conversation. Refresh the source, then ask again.
+ACCT_MAIL_NOT_REPLIABLE: I cannot answer that message from here: the last reading does not hold all I need to keep the reply in the same conversation. Refresh that source, then ask again.
 ACCT_MAIL_NO_SENDER: That message has no single sender address, so a reply cannot be addressed to anyone.
 ACCT_MAIL_OTHER_ACCOUNT: R-17 is a message of another account than ana@mail.example: a reply is sent from the account that received the message.
-ACCT_MAIL_REF_INTEGRITY: The snapshot of R-17 does not match its record, or its index does not match its text: refresh it, then ask again.
-ACCT_MAIL_REF_MALFORMED: R-17 is not a reference to a message: write <source id>#<number>, for example inbox#3.
+ACCT_MAIL_REF_INTEGRITY: I cannot trust the last reading of R-17: its files do not match. Refresh that source, then ask again.
+ACCT_MAIL_REF_MALFORMED: I did not understand which message R-17 is. Write the source, # and the number, for example "inbox#3".
 ACCT_MAIL_REF_NOT_READABLE: You do not have permission to use R-17 here: it is a message of your mailbox. Ask on the platform's page.
-ACCT_MAIL_REF_NOT_SNAPSHOT: R-17 is not a mail source: only a mail snapshot has numbered messages.
-ACCT_MAIL_REF_NO_INDEX: The newest snapshot of R-17 was made before messages could be referred to: refresh it first.
-ACCT_MAIL_REF_NO_SOURCE: There is no mail source for R-17: a reference names a registered mail source.
-ACCT_MAIL_REF_NO_VERSION: The source of R-17 has no snapshot yet: refresh it first.
-ACCT_MAIL_REF_PAST_END: R-17 names a message past the end of its snapshot.
-ACCT_MAIL_REF_STALE: The newest snapshot of R-17 is more than 26 hours old, or its time cannot be trusted: refresh it, then ask again.
-ACCT_MAIL_REF_WRONG_KIND: R-17 is not a message of a mail snapshot: a reply answers a message.
-ACCT_MAIL_REF_ZERO: The numbers of a snapshot start at 1: R-17 names no message.
+ACCT_MAIL_REF_NOT_SNAPSHOT: R-17 is not in a mailbox of this project: only e-mails have these numbers.
+ACCT_MAIL_REF_NO_INDEX: The last reading of R-17 is from before messages had numbers. Refresh that source, then ask again.
+ACCT_MAIL_REF_NO_SOURCE: I did not find a mailbox of this project for R-17.
+ACCT_MAIL_REF_NO_VERSION: I have not read the source of R-17 yet. Refresh that source, then ask again.
+ACCT_MAIL_REF_PAST_END: There is no message R-17: the last reading has fewer messages.
+ACCT_MAIL_REF_STALE: The last reading of R-17 is more than 26 hours old, or I cannot trust its time. Refresh that source, then ask again.
+ACCT_MAIL_REF_WRONG_KIND: R-17 is not an e-mail, and only an e-mail can be answered.
+ACCT_MAIL_REF_ZERO: The numbers start at 1, so R-17 is not a message.
 ACCT_MAIL_REPLY_FIELDS: A reply has no To, Cc, Bcc, subject or attachment of its own: it goes to the sender of the message, with its subject after Re:.
-ACCT_MAIL_REPLY_MOVED: R-17 no longer names the message you asked to answer (the snapshot was refreshed and its items were renumbered): nothing was prepared; ask again.
+ACCT_MAIL_REPLY_MOVED: R-17 is no longer the message you asked to answer: your e-mails were read again and the numbers changed. I prepared nothing; ask again.
 ACCT_MAIL_TEXT_HIDDEN: The text or the subject holds a hidden character (a control, direction or invisible one) that the card cannot show: remove it.
 ACCT_MBOX_DUPLICATE: R-17 is named twice.
-ACCT_MBOX_NO_ID: R-17 cannot be changed: its snapshot could not keep the message's id. Refresh the source and name it again.
-ACCT_MBOX_NO_MESSAGES: Name at least one message: <source id>#<number>, several separated by commas.
+ACCT_MBOX_NO_ID: I cannot change R-17: the last reading did not keep which message it is. Refresh that source, then ask again.
+ACCT_MBOX_NO_MESSAGES: Say at least one message: the source, # and the number, for example "inbox#3". Put commas between several.
 ACCT_MBOX_OTHER_ACCOUNT: R-17 is a message of another account than the ana@mail.example account.
 ACCT_MBOX_REF_EVENT: R-17 names an event, not a message.
-ACCT_MBOX_REF_INTEGRITY: The snapshot of notes.example cannot be trusted to name a message (its files were changed outside the runtime, or do not match its text): refresh notes.example first.
-ACCT_MBOX_REF_MALFORMED: R-17 is not a reference to a message: write <source id>#<number>, for example inbox#3.
+ACCT_MBOX_REF_INTEGRITY: I cannot trust the last reading of notes.example: its files were changed outside the platform, or do not match. Refresh notes.example, then ask again.
+ACCT_MBOX_REF_MALFORMED: I did not understand which message R-17 is. Write the source, # and the number, for example "inbox#3".
 ACCT_MBOX_REF_NOT_READABLE: You do not have permission to use R-17 here: it is a message of your mailbox. Ask on the platform's page.
 ACCT_MBOX_REF_NOT_SNAPSHOT: notes.example is not a mail source.
-ACCT_MBOX_REF_NO_INDEX: The newest snapshot of notes.example was made before messages could be named: refresh notes.example first.
-ACCT_MBOX_REF_NO_SOURCE: There is no source notes.example: a message is named by a registered mail source and a number.
-ACCT_MBOX_REF_NO_VERSION: notes.example has no snapshot yet: refresh notes.example first.
-ACCT_MBOX_REF_PAST_END: R-17 does not exist: the newest snapshot of notes.example has fewer messages.
-ACCT_MBOX_REF_STALE: The newest snapshot of notes.example is too old to name a message: refresh notes.example first.
-ACCT_MBOX_REF_WRONG_KIND: R-17 does not name a message of your mailbox: a message is named <source id>#<number> of a mail source.
-ACCT_MBOX_REF_ZERO: The numbers of a snapshot start at 1: R-17 names no message.
+ACCT_MBOX_REF_NO_INDEX: The last reading of notes.example is from before messages had numbers. Refresh notes.example, then ask again.
+ACCT_MBOX_REF_NO_SOURCE: I did not find the source notes.example in this project.
+ACCT_MBOX_REF_NO_VERSION: I have not read notes.example yet. Refresh notes.example, then ask again.
+ACCT_MBOX_REF_PAST_END: There is no message R-17: the last reading of notes.example has fewer messages.
+ACCT_MBOX_REF_STALE: The last reading of notes.example is too old. Refresh notes.example, then ask again.
+ACCT_MBOX_REF_WRONG_KIND: R-17 is not a message of your mailbox. Write the source, # and the number, for example "inbox#3".
+ACCT_MBOX_REF_ZERO: The numbers start at 1, so R-17 is not a message.
 ACCT_MBOX_TOO_MANY: One card changes at most 10 messages; 3 were named.
 ACCT_NOT_CONFIGURED: The account ana@mail.example is not set up in this project yet, so nothing was done. It is added in the project's settings, with what the platform may change in it.
 ACCT_REF_CREATED_UNKNOWN: That card did not create an event, or its result is not recorded.
-ACCT_REF_INTEGRITY: The newest snapshot of notes.example does not match its record, or names a calendar its source does not: refresh notes.example first.
-ACCT_REF_MALFORMED: That is not a reference to an item: write <source id>#<number>, for example inbox#3, or created:<card number> for an event you created.
+ACCT_REF_INTEGRITY: I cannot trust the last reading of notes.example: it does not match its record or its calendar. Refresh notes.example, then ask again.
+ACCT_REF_MALFORMED: I did not understand which item you mean. Write the source, # and the number, for example "inbox#3", or "created:" and the card's number for an event you created here.
 ACCT_REF_NOT_AN_EVENT: That reference does not name an event of your Google or Microsoft account.
 ACCT_REF_NOT_READABLE: You do not have permission to use notes.example here: it holds your e-mail or calendar. Ask on the platform's page.
-ACCT_REF_NOT_SNAPSHOT: notes.example is not a mail or calendar source: only those have numbered items.
-ACCT_REF_NO_INDEX: The newest snapshot of notes.example was made before items could be referred to: refresh notes.example first.
-ACCT_REF_NO_SOURCE: There is no source notes.example: references name a registered mail or calendar source.
-ACCT_REF_NO_VERSION: notes.example has no snapshot yet: refresh notes.example first.
-ACCT_REF_PAST_END: notes.example has fewer items than that in its newest snapshot.
-ACCT_REF_STALE: The newest snapshot of notes.example is more than 26 hours old, or its time cannot be trusted: refresh notes.example first.
-ACCT_REF_WRONG_KIND: notes.example is not a calendar source: an event is named by an item of a calendar source.
-ACCT_REF_ZERO: The numbers of a snapshot start at 1.
+ACCT_REF_NOT_SNAPSHOT: notes.example is not a mailbox or a calendar: only those have numbered items.
+ACCT_REF_NO_INDEX: The last reading of notes.example is from before items had numbers. Refresh notes.example, then ask again.
+ACCT_REF_NO_SOURCE: I did not find the source notes.example in this project.
+ACCT_REF_NO_VERSION: I have not read notes.example yet. Refresh notes.example, then ask again.
+ACCT_REF_PAST_END: notes.example has fewer items than that in the last reading.
+ACCT_REF_STALE: The last reading of notes.example is more than 26 hours old, or I cannot trust its time. Refresh notes.example, then ask again.
+ACCT_REF_WRONG_KIND: notes.example is not a calendar, so it has no events.
+ACCT_REF_ZERO: The numbers start at 1.
 ACCT_TRASH_NOT_FILE: The item cannot be moved to the trash as a file (the file is too large).
 ACCT_TRASH_NOT_GRANTED: The file is not inside a folder this project lists for your account, so it is not moved to the trash.
 ACCT_TRASH_NOT_OWNED: The file is not owned by your Example Calendar account (it is shared with you, or it belongs to another drive): only a file the account owns is moved to the trash.
@@ -190,7 +190,7 @@ CARD_BOX_ITEM: 1. 21/10/2026 · from Bruno Reis · Lunch on Friday
 CARD_BOX_MOVE: Move to "Inbox": 3 message(s)
 CARD_BOX_READ: Mark as read: 3 message(s)
 CARD_BOX_READ_AT: Read from your mailbox at Wed 21/10/2026 12:00. Nothing is changed unless every message is still as listed.
-CARD_BOX_SNAPSHOT: Chosen from a snapshot read at Wed 21/10/2026 12:00.
+CARD_BOX_SNAPSHOT: Chosen from the reading of your mailbox made at Wed 21/10/2026 12:00.
 CARD_BOX_TRASH_GMAIL: Move to the trash (Gmail empties it after 30 days): 3 message(s)
 CARD_BOX_TRASH_OUTLOOK: Move to Deleted Items (Outlook deletes them from there after 30 days): 3 message(s)
 CARD_BOX_UNREAD: Mark as unread: 3 message(s)
@@ -239,7 +239,7 @@ CARD_CAL_REPEAT_WEEKLY_WE: Repeats: every Wednesday, no end date
 CARD_CAL_SERIES_CANCEL: Code cancels the whole series after your approval: every occurrence leaves the calendar. Google is expected to move it to the calendar's trash, where you can restore it for 30 days (Google Calendar, Trash); this has not been verified yet.
 CARD_CAL_SERIES_CANCEL_OUTLOOK: Code cancels the whole series after your approval: every occurrence leaves the calendar. Outlook moves it to Deleted Items; whether it can be restored from there has not been verified yet.
 CARD_CAL_SERIES_SINCE: The series began at: Wed 21/10/2026 13:00
-CARD_CAL_SNAPSHOT: Named as REF-7, from the snapshot read at Wed 21/10/2026 12:00.
+CARD_CAL_SNAPSHOT: Chosen as REF-7, in the reading made at Wed 21/10/2026 12:00.
 CARD_CAL_TITLE: Title: Quarterly review
 CARD_CAL_WHEN: When: Wed 21/10/2026 13:00
 CARD_CAL_WHERE: Where: Room 4
@@ -288,8 +288,8 @@ CARD_MAIL_IN_REPLY: In reply to the message m-9001
 CARD_MAIL_MESSAGE: ----- the message, exactly as it will be sent (every line starts with │) -----\nSee you on Friday.\n----- end of the message -----
 CARD_MAIL_ONCE: It is sent once, whatever the number of approvals of this hash. Or answer with what to change, or reject it: nothing is sent until you approve.
 CARD_MAIL_REPLY: Code sends this reply from your own account after your approval, to exactly the recipient below and no one else, and nothing else.
-CARD_MAIL_REPLY_TO: Reply to: ana@mail.example, the sender of R-17 (in the snapshot read at Wed 21/10/2026 12:00): Lunch on Friday
-CARD_MAIL_REPLY_TO_AT: Reply to: ana@mail.example, the sender of R-17, received Wed 21/10/2026 09:30 (in the snapshot read at Wed 21/10/2026 12:00): Lunch on Friday
+CARD_MAIL_REPLY_TO: Reply to: ana@mail.example, who sent R-17 (in the reading made at Wed 21/10/2026 12:00): Lunch on Friday
+CARD_MAIL_REPLY_TO_AT: Reply to: ana@mail.example, who sent R-17, received Wed 21/10/2026 09:30 (in the reading made at Wed 21/10/2026 12:00): Lunch on Friday
 CARD_MAIL_REPLY_TO_DIFFERS: The message asks replies to go to another one: this reply goes to the sender above, not there.
 CARD_MAIL_SEND: Code sends this e-mail from your own account after your approval, to exactly these recipients and no one else, and nothing else.
 CARD_MAIL_SUBJECT: Subject: Lunch on Friday
@@ -635,10 +635,10 @@ MR_BOX_NOTE: I could not read Inbox, Archive just now, so there may be more.
 MR_DAY_UNREAD: I could not tell which day you mean, or an e-mail has no time recorded, so I did not choose by date. Say its number or some words of its sender or subject.
 MR_FOUND_ONE: I found 1 e-mail that fits:\n8
 MR_HEAD: Inbox · one line of text
-MR_NONE: I found no e-mail with those words in the newest snapshot of your mailboxes.
+MR_NONE: I found no e-mail with those words in the last reading of your mailboxes.
 MR_NO_TEXT: (no text)
 MR_OR: or
-MR_PAST_END: Inbox has 3 e-mails in its newest snapshot, so there is no e-mail 3 there.
+MR_PAST_END: Inbox has 3 e-mails in the last reading, so there is no e-mail 3 there.
 MR_PICK: Say “read 3 from Inbox”, with the number and the mailbox of the one you want.
 MR_ROW: 3. Inbox · one line of text
 MR_SEVERAL: I found 3 e-mails that fit:\n8
@@ -688,9 +688,9 @@ NOT_REJECTABLE: Pending decision 12 is a plan: reject takes a plan, an acceptanc
 NOT_RELEASABLE: Pending decision 12 is a plan: it is answered, not released.
 NOT_STARTED: The planner agent may not start now: it is the only free slot. Nothing was run.
 NO_CARD: Act on the card sent to you (send /pending).
-NO_MATCH: No source of this project seems to be about this. Name one with @<id>: 41, 42.
+NO_MATCH: No source of this project seems to be about this. If you know which one it is, write @ and its name: 41, 42.
 NO_REPLY: (no reply)
-NO_SOURCES: This project has no source with a version to answer from. Import one first.
+NO_SOURCES: This project has no source I can read yet. Add one first, on the platform's page.
 NO_SUCH_DECISION: I did not find decision 12.
 NT_ASK_AGAIN: For when? Reply with a day and a time, for example tomorrow at 1 pm.
 NT_ASK_EVENT_OR_OTHER: An event in your calendar, or something else? Reply calendar, or something else to send the line on.
@@ -795,7 +795,7 @@ NW_ITEMS_MORE: ... and 3 more
 NW_ITEMS_NAMEIN_CAL: Example Calendar calendar
 NW_ITEMS_NAMEIN_MAIL: Example Calendar inbox
 NW_ITEMS_NAME_CAL: Example Calendar calendar
-NW_ITEMS_NONE: No numbered items yet: a mail or calendar source needs a snapshot first.
+NW_ITEMS_NONE: There is nothing to list yet: your mailbox or calendar has not been read. Refresh it first.
 NW_ITEMS_OLD: (list from 13:00)
 NW_ITEMS_ORG: organized by Bruno Reis
 NW_ITEMS_PREVIEW: Start of the text: see you soon
@@ -819,7 +819,7 @@ NW_ITEMS_T_ONLINE: online meeting
 NW_ITEMS_T_RECURRING: recurring
 NW_ITEMS_T_TENTATIVE: tentative
 NW_ITEMS_UNREAD_MARK: •
-NW_ITEMS_UNREAD_UNKNOWN: I cannot tell which e-mails in the Ana Lima are unread: the provider did not say which ones were read.
+NW_ITEMS_UNREAD_UNKNOWN: I cannot tell which e-mails in the Ana Lima are unread: the e-mail service did not say.
 NW_ITEMS_WHEN_DAY: on Wed 21/10/2026 at 13:00
 NW_ITEMS_WHEN_TODAY: at 13:00
 NW_ITEMS_YESTERDAY: yesterday
@@ -835,7 +835,7 @@ NW_MAIL_ASK_TO: What is the e-mail address of Ana Lima?
 NW_MAIL_ASK_TO_UNNAMED: What is the e-mail address of the recipient?
 NW_MAIL_BY_DATE: I cannot pick e-mails by date yet: say their numbers (ask for your e-mails to see the list).
 NW_MAIL_LIST_CHANGED: Your mailbox changed since I listed those messages, so I did nothing. Ask again and I will list them again.
-NW_MAIL_NONE: No message of the newest snapshot of notes.example has all of these words: move, review.
+NW_MAIL_NONE: No message in the last reading of notes.example has all of these words: move, review.
 NW_MAIL_NO_FOLDERS: I cannot move e-mails of the ana@mail.example account yet: no folder is set up for that. The folders are listed in the project's settings.
 NW_MAIL_NO_FORWARD: I cannot forward an e-mail yet, and 'Ana Lima' is not one of your mail folders (Ana Lima, Bruno Reis). A move goes to one of them.
 NW_MAIL_NO_SOURCE: Your mailbox is not in this project yet, so I cannot find the message. It is added in the project's settings; then ask again.
@@ -1110,7 +1110,7 @@ RV_REPLACED: That card was replaced by a newer one. Change the newer card, or as
 SEND_LINE: Send one line of text
 SKIPPED: Not read, too large for one question: Ana Lima.
 SNAPSHOT_HERE: Questions about your e-mail and calendar are not answered here. Ask on the platform's page. Nothing was done.
-SOURCE_REFUSED: A source could not be handed over: it is the only free slot Nothing was run.
+SOURCE_REFUSED: I could not use one of the sources: it is the only free slot Nothing was done.
 SRC_BOX_IMPORTANT: important
 SRC_BOX_INBOX: inbox
 SRC_BOX_STARRED: starred
@@ -1230,7 +1230,7 @@ UNDERSTOOD_STATUS: show where the work stands
 UNDERSTOOD_STOP_TASK: stop task #42
 UNDERSTOOD_TASK: show task #42
 UNDERSTOOD_TODO_LIST: list your open tasks
-UNKNOWN_SOURCE: This source was not given to the run: 42.
+UNKNOWN_SOURCE: This source was not given to the model that answered: 42.
 UNPROVEN: Take care: eng-implement has not passed its tests on the model model-x yet; check the answer against the quotes.
 UNREAD_MANY: 3 messages sent to this channel could not be read and were set aside: nothing was done with them. If one was yours, send it again.
 UNREAD_ONE: A message sent to this channel could not be read and was set aside: nothing was done with it. If it was yours, send it again.

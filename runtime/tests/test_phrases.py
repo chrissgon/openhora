@@ -158,7 +158,7 @@ def test_every_key_is_in_every_language_with_the_same_fields():
 def test_the_commands_and_mentions_of_a_sentence_are_the_same_in_every_language():
     for key, sentence in EN.items():
         assert sorted(TOKENS.findall(PT[key])) == sorted(TOKENS.findall(sentence)), key
-    assert "/approve" in TOKENS.findall(EN["PLAN_NEXT"]) and "/ask" in TOKENS.findall(PT["HELP"]) and "@<id>" in TOKENS.findall(PT["NO_MATCH"])
+    assert "/approve" in TOKENS.findall(EN["PLAN_NEXT"]) and "/ask" in TOKENS.findall(PT["HELP"]) and "@" in PT["NO_MATCH"]
 
 
 def test_the_command_words_are_not_translated_and_a_command_has_as_many_arguments_in_both_languages():

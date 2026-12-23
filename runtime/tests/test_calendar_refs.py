@@ -60,14 +60,14 @@ def test_a_snapshot_older_than_26_hours_and_a_source_that_is_not_a_calendar_are_
     snaps.later(hours=27)
     with pytest.raises(ops.OpsError) as old:
         ops.event_change(world["path"], "google", "agenda#1", title="X")
-    assert "more than 26 hours old" in str(old.value) and "refresh agenda first" in str(old.value)
+    assert "more than 26 hours old" in str(old.value) and "Refresh agenda, then ask again" in str(old.value)
     snaps.refresh("agenda")
     assert ops.event_change(world["path"], "google", "agenda#1", title="X")["pending"]
     snaps.providers.mail["gmail"] = [tsm.message(1, "2026-10-17T09:00:00Z")]
     ops_sources.source_mail(world["path"], "inbox", tsm.GMAIL)
     with pytest.raises(ops.OpsError) as mail:
         ops.event_change(world["path"], "google", "inbox#1", title="X")
-    assert "is not a calendar source" in str(mail.value)
+    assert "inbox is not a calendar, so it has no events" in str(mail.value)
 
 
 def test_a_reference_takes_the_account_from_the_source_rows_origin_never_from_the_index(world, monkeypatch):

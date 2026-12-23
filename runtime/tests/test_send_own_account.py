@@ -788,7 +788,7 @@ def test_the_message_a_reply_answers_is_pinned_and_a_preparation_that_resolves_t
     args = {"account": "google", "reply": "inbox#1", "reply_pin": pin, "body": BODY, "channel": "terminal"}
     with pytest.raises(ops.OpsError) as moved:
         account_start.start(world["path"], "send-email", args, key_words="mail-reply", title_key="TITLE_MAIL_REPLY", account="google")
-    assert "no longer names the message you asked to answer" in str(moved.value)
+    assert "is no longer the message you asked to answer" in str(moved.value)
     assert world["gmail"].requests == []
     still = account_start.start(world["path"], "send-email", {**args, "reply": "inbox#2", "reply_pin": {"id": "m1", "message_id": "<a1@clinic.example>"}},
                                 key_words="mail-reply", title_key="TITLE_MAIL_REPLY", account="google")

@@ -39,7 +39,7 @@ PT = {"language": "pt-BR"}
 OUTLOOK_LINE = "remova o evento corte de cabelos da agenda"
 # the lines a phone must not show of the live card, as the page and the terminal show them (fragments that cannot be in a plain card)
 # literal: a phone card shows no raw event id, snapshot name or version, and the text itself is the limit
-TECHNICAL = ("Evento: AAMk", "Nomeado como", "instantâneo lido", "Baseado na versão", "Removendo, título:", "Event: AAMk", "Named as", "snapshot read at", "Based on version")      # validate: allow english-only -- the Portuguese fragments under test
+TECHNICAL = ("Evento: AAMk", "Escolhido como", "na leitura feita", "Baseado na versão", "Removendo, título:", "Event: AAMk", "Chosen as", "in the reading made at", "Based on version")      # validate: allow english-only -- the Portuguese fragments under test
 
 
 def snapshot_world(world, monkeypatch, outlook=True):
