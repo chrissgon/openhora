@@ -202,6 +202,79 @@ def test_import_refuses_a_whole_file_with_one_line_outside_its_form(tree, tmp_pa
     assert not (tree["skill"] / "evals" / "evidence").exists()
 
 
+@pytest.mark.parametrize("flag, value", [("true", True), ("false", False), (None, None)])
+def test_language_set_is_written_only_when_the_recorder_is_told(tree, flag, value):
+    use = start(tree, *(() if flag is None else ("--language-set", flag)))
+    [line] = lines(tree)
+    assert line.get("language_set") is value and ("language_set" in line) == (flag is not None)
+    assert es.field_line_problems(line, {"s-model", "f-model"}) == [] and line["use"] == use
+
+
+@pytest.mark.parametrize("given", ["pt-BR", "1", "0", "True", "yes", "null", "false "])
+def test_the_language_flag_takes_two_words_and_never_repeats_the_value(tree, given):
+    r = run(tree, "record", "--start", "--skill-dir", tree["installed"], "--project", tree["project"], "--language-set", given, code=2)
+    assert "true or false" in r.stderr and (given in ("1", "0") or given.strip() not in r.stderr.replace("true or false", ""))
+    assert r.stdout == "" and not (tree["project"] / ".workbench-local").exists()
+
+
+def test_the_language_flag_goes_with_start_only(tree):
+    use = start(tree)
+    run(tree, "record", "--verdict", "worked", "--use", use, "--project", tree["project"], "--language-set", "true", code=2)
+    assert len(lines(tree)) == 1
+
+
+@pytest.mark.parametrize("flag", ["true", "false"])
+def test_a_verdict_and_an_export_and_import_carry_language_set_after_the_week(tree, tmp_path, flag):
+    use = start(tree, "--model", "s-model", "--language-set", flag)
+    run(tree, "record", "--verdict", "worked", "--use", use, "--project", tree["project"])
+    assert [l["language_set"] for l in lines(tree)] == [flag == "true"] * 2
+    out = tmp_path / "contribution.jsonl"
+    run(tree, "export", "--project", tree["project"], "--out", out)
+    written = json.loads(run(tree, "import", "--file", out).stdout)["written"]
+    data = (tree["wb"] / written[0]).read_text()
+    assert data == out.read_text()
+    for raw in data.splitlines():
+        keys = list(json.loads(raw))
+        assert keys[keys.index("week") + 1] == "language_set"
+    assert es.field_file_problems(str(tree["wb"] / written[0]), str(tree["wb"])) == []
+
+
+def test_a_line_without_language_set_is_exported_with_the_same_bytes_as_before(tree, tmp_path):
+    """File names are hashes of the bytes: the canonical form of a line with no language_set does not change."""
+    use = start(tree, "--model", "s-model")
+    run(tree, "record", "--verdict", "failed", "--use", use, "--project", tree["project"])
+    first, verdict = lines(tree)
+    out = tmp_path / "contribution.jsonl"
+    run(tree, "export", "--project", tree["project"], "--out", out)
+    old = [{k: first[k] for k in es.FIELD_USE_KEYS}, {k: verdict[k] for k in es.FIELD_VERDICT_KEYS}]
+    assert out.read_text() == "".join(json.dumps(l) + "\n" for l in old)
+
+
+@pytest.mark.parametrize("bad", ["pt-BR", 1, 0, None, "true", [True], {"tag": True}])
+def test_export_drops_and_import_refuses_a_language_set_that_is_not_a_bool(tree, tmp_path, bad):
+    start(tree)
+    good = lines(tree)[0]
+    path = tree["project"] / ".workbench-local" / "evidence" / "core-demo.jsonl"
+    with path.open("a") as f:
+        f.write(json.dumps({**good, "language_set": bad}) + "\n")
+    out = tmp_path / "contribution.jsonl"
+    summary = json.loads(run(tree, "export", "--project", tree["project"], "--out", out).stdout)
+    assert summary["lines"] == 1 and summary["dropped"]["not of the closed form"] == 1 and "pt-BR" not in out.read_text()
+    contributed = tmp_path / "other.jsonl"
+    contributed.write_text(json.dumps({**good, "language_set": bad}) + "\n")
+    r = run(tree, "import", "--file", contributed, code=1)
+    assert "language_set must be true or false" in r.stderr and "pt-BR" not in r.stderr + r.stdout
+    assert not (tree["skill"] / "evals" / "evidence").exists()
+
+
+def test_import_refuses_a_language_key(tree, tmp_path):
+    start(tree)
+    path = tmp_path / "contribution.jsonl"
+    path.write_text(json.dumps({**lines(tree)[0], "language": "pt-BR"}) + "\n")
+    r = run(tree, "import", "--file", path, code=1)
+    assert "unknown key 'language'" in r.stderr and "pt-BR" not in r.stderr + r.stdout
+
+
 def test_the_recorder_says_when_the_project_would_commit_its_evidence(tree):
     subprocess.run(["git", "init", "-q", str(tree["project"])], check=True)
     r = run(tree, "record", "--start", "--skill-dir", tree["installed"], "--project", tree["project"])
