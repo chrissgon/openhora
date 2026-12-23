@@ -491,7 +491,7 @@ GALLERY = r"""
 import "@FAKE@";
 import { buildGallery } from "@DEMO@/gallery.js";
 const main = document.createElement("main");
-buildGallery(main);
+buildGallery(main, ["ub-10"]);
 const cells = main.querySelectorAll(".wb-gal-dark .wb-gal-cell").filter((c) => c.attrs["data-state"].startsWith("ub-10/"));
 const light = main.querySelectorAll(".wb-gal-light .wb-gal-cell").filter((c) => c.attrs["data-state"].startsWith("ub-10/"));
 const section = main.querySelectorAll(".wb-gal-block").find((s) => s.attrs.id === "ub-10");

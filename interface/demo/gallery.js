@@ -314,8 +314,9 @@ const BLOCKS = [
   CITY_WORLD_ART_BLOCK,
 ];
 
-export function buildGallery(root) {
-  for (const block of BLOCKS) {
+/** Draw the gallery's blocks into `root`; with `only`, those of these ids (a block's own test needs no other: UB-32 alone paints for half a minute). */
+export function buildGallery(root, only = BLOCKS.map((b) => b.id)) {
+  for (const block of BLOCKS.filter((b) => only.includes(b.id))) {
     const cols = h("div", { class: "wb-gal-cols" });
     for (const [cls, label] of [["wb-gal-dark", "Dark · the default"], ["wb-gal-light", "Light"]]) {
       const col = h("div", { class: `wb-gal-col ${cls}` }, h("p", { class: "wb-gal-col-label", text: label }));

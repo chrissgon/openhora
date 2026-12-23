@@ -161,7 +161,7 @@ import "@FAKE@";
 import { buildGallery } from "@DEMO@/gallery.js";
 import { DEMO_FRAME_CAPTIONS, DEMO_FRAME_DATA } from "@DEMO@/gallery-demo_frame.js";
 const main = document.createElement("main");
-buildGallery(main);
+buildGallery(main, ["ub-20"]);
 const section = main.querySelector("#ub-20");
 const out = { title: section.children[0].textContent, captions: DEMO_FRAME_CAPTIONS, data: DEMO_FRAME_DATA, cells: {} };
 for (const mode of ["wb-gal-dark", "wb-gal-light"]) {

@@ -290,7 +290,7 @@ GALLERY = r"""
 import "@FAKE@";
 import { buildGallery } from "@DEMO@/gallery.js";
 const main = document.createElement("main");
-buildGallery(main);
+buildGallery(main, ["ub-22"]);
 const section = main.querySelector("#ub-22");
 const col = (cls) => section.querySelectorAll(`.${cls} .wb-gal-cell`).map((c) => ({ state: c.attrs["data-state"], cap: c.querySelector("figcaption").textContent,
   root: c.children[0].attrs.class, canvases: c.querySelectorAll("canvas").length }));
