@@ -7,10 +7,14 @@ Run: uv run --with pytest==9.1.1 pytest runtime/tests/test_conversation_setting.
 """
 from __future__ import annotations
 
+import json
+import shutil
 import sys
 from pathlib import Path
 
 import pytest
+
+import standin_tree as st
 
 sys.path[:0] = [str(Path(__file__).resolve().parents[1]), str(Path(__file__).resolve().parent)]
 import conversation  # noqa: E402
@@ -29,6 +33,7 @@ import project_config
 import turn_gate
 from test_ask import accept, write_config
 
+shell_kit = st.load("shell_kit")
 REAL = {name: getattr(conversation, name) for name in ("accepted", "items", "choice_off")}      # read at import, before any fixture replaces them
 OWNER_KEY = ek.OWNER_KEY
 LINE = "me conta como foi a semana"      # validate: allow english-only -- a fictional free line in Portuguese
@@ -327,3 +332,61 @@ def test_a_number_after_a_list_is_answered_by_code_while_closed(world, monkeypat
     calls = w.model.calls
     assert ops_conversation.exact_answer(w.path, OWNER_KEY, "2")
     assert say(w, "2") != [sentence(w, "CONV_OFF_PERSON")] and w.model.calls == calls
+
+
+# --- exact answers that stay while closed -------------------------------------------------------------------------------------------------------------
+
+
+def close(w, closed):
+    """The current project closed to the owner: by the person's own word, or not accepted by the project's owner. Returns the key of the sentence it says."""
+    if closed == "off":
+        say(w, "/conversation off")
+        return "CONV_OFF_PERSON"
+    forget_acceptance(w)
+    return "CONV_WAIT"
+
+
+def add_second_project(w):
+    """A second project the bridge serves, `second-shop`: a copy of the first whose own setting of the conversation is off, so its state has a sentence of its own."""
+    folder = Path(w.tmp_path) / "second-shop"
+    shutil.copytree(w.path, folder)
+    config = Path(str(ops.config(str(folder))["path"]))
+    assert folder in config.parents
+    own = Path(w.tmp_path) / "second"      # its own store, data and sources: nothing the first project keeps is read here
+    own.mkdir()
+    changed = dict(json.loads(config.read_text(encoding="utf-8")), conversation={"default": "off"}, data_dir=str(own / "data"), store_db=str(own / "store.db"), sources_dir=str(own / "sources"))
+    config.write_text(json.dumps(changed), encoding="utf-8")
+    shown = ops.config(str(folder))
+    ops.accept_config(str(folder), shown["sha256"], widen=shown.get("widening_sha256"))
+    project = {"id": shell_kit.project_id(str(folder)), "name": "second-shop", "path": str(folder), "data_dir": str(w.world["data"])}
+    w.b.bridge.everyone.append(project)
+    w.b.bridge.projects.append(project)
+
+
+@pytest.mark.parametrize("closed", ["off", "wait"])
+def test_a_person_in_a_closed_project_can_move_to_another_in_words(world, closed):
+    w = world()
+    add_second_project(w)
+    key = close(w, closed)
+    assert say(w, LINE) == [sentence(w, key)]
+    assert say(w, "muda para o projeto second-shop") == [sentence(w, "PROJECT_SET", name="second-shop")]      # validate: allow english-only -- the Portuguese line under test
+    assert say(w, LINE) == [sentence(w, "CONV_OFF_PROJECT")], "the next free line gets the state of the project chosen"
+    assert w.model.calls == 0
+
+
+def decisions(w):
+    return ops.pending(w.path)["pending"]
+
+
+@pytest.mark.parametrize("closed", ["off", "wait"])
+def test_a_position_past_the_end_of_the_list_on_the_screen_sends_the_list_again_while_closed(world, monkeypatch, closed):
+    w = world()
+    pre(w, monkeypatch, "card_list_shown")
+    key, before, calls = close(w, closed), decisions(w), w.model.calls
+    if closed == "off":
+        pre(w, monkeypatch, "card_list_shown")      # `/conversation off` answered after the list, so the list is sent again to be the last message
+        before, calls = decisions(w), w.model.calls
+    listed = w.b.sent()[-1]["message"]["text"]
+    assert say(w, "aprova o 12") == [listed], "the list again, not the closed sentence"      # validate: allow english-only -- the Portuguese line under test
+    assert sentence(w, key) != listed
+    assert decisions(w) == before and w.model.calls == calls
