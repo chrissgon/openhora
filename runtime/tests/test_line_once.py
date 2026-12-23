@@ -243,6 +243,21 @@ def test_a_line_the_interpreter_has_yet_to_read_leaves_the_plan_when_it_is_refus
     assert rig.retried() and rig.live() is None and rig.yes() == []
 
 
+@pytest.mark.parametrize("line", ["outlook", "the second"])
+def test_the_answer_to_an_account_question_keeps_the_plan_when_it_is_refused_at_the_first_look(world, other, brig, line):  # noqa: F811
+    """A sender no model reads first: a row of code answers the word at the retry, so the refusal does not end the plan and the router is given no request."""
+    ctx, path, key = ops_core.context(world["path"]), world["path"], KEY["owner"]
+    choices = [{"value": "g", "label": "Gmail", "words": ["gmail"]}, {"value": "o", "label": "Outlook", "words": ["outlook"]}]
+    plan_confirm.ask(path, ctx, "items", {"kind": "mail"}, "my mail", key, {}, choices=choices)
+    was = plan_confirm.live(path, key)["id"]
+    other.asked(ctx)
+    brig.say(line, sender=OWNER)
+    assert brig.idle() and len(brig.bridge.waiting) == 1 and plan_confirm.live(path, key)["id"] == was
+    other.ends()
+    brig.again()
+    assert brig.bridge.waiting == [] and plan_confirm.live(path, key)["id"] == was and requests(world) == []
+
+
 # --- the pass ----------------------------------------------------------------------------------------------------------------------------------
 
 
