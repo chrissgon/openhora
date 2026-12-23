@@ -68,9 +68,9 @@
     "temperature": null
    },
    "deadline_ms": 60000,
-   "runner_version": "run-text/1 cli/2.1.356",
+   "runner_version": "run-text/1 cli/2.1.357",
    "runner_sha256": "e265b8c3c726e1bc4edf82c3f42737359b5197446be04384723c4635ae5a7efd",
-   "envelope_sha256": "7ac31211b6e597148a9d15f51183f03d15e9219bc9a06aeaf64015584f56feb3",
+   "envelope_sha256": "c34a0d434784fb2124d9a56695058ce277b46f3ba2b34d4ad24bcc75a0d5cb1d",
    "reference": false,
    "retention": "Sent to the vendor under the maintainer's subscription account terms; zero data retention is not confirmed."
   },

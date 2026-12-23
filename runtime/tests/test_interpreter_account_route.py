@@ -50,7 +50,7 @@ HAIKU_ROW = {"id": HAIKU_ID, "kind": "account", "model": "claude-haiku-4-5", "up
              "reference": False, "retention": RETENTION}
 
 HAIKU_55_ROW = dict(HAIKU_ROW, id=HAIKU_55_ID, model="claude-haiku-5-5", upstream_model="claude-haiku-5-5", lab_model="claude-haiku-5-5",
-                    runner_version="run-text/1 cli/2.1.356", envelope_sha256="7ac31211b6e597148a9d15f51183f03d15e9219bc9a06aeaf64015584f56feb3",
+                    runner_version="run-text/1 cli/2.1.357", envelope_sha256="c34a0d434784fb2124d9a56695058ce277b46f3ba2b34d4ad24bcc75a0d5cb1d",
                     params={"max_tokens": 2000, "reasoning": "low", "temperature": None})
 
 
