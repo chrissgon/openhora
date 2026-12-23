@@ -440,3 +440,31 @@ def test_the_private_card_of_a_mailbox_change_a_holder_reads_is_not_kept_in_the_
     messages = ops.conversation(desk["path"], channel="mcp")["messages"]
     assert [m["text"] for m in messages if m["role"] == "assistant"] == [neutral, neutral]
     assert not any("ana@clinic.example" in m["text"] or "bob@shop.example" in m["text"] for m in messages)
+
+
+def with_old_words(world, started):
+    """The stored body as an update of the words leaves it: it no longer equals today's lines, while the card's lines are the same. The added line marks the stored text."""
+    ctx = ops_core.context(world["path"])
+    body = ctx["store"].pending_get(ctx["conn"], started["pending"])["body"] + "\nA line in yesterday's words."
+    ctx["conn"].execute("UPDATE pending_decisions SET body = ? WHERE id = ?", (body, started["pending"]))
+    ctx["conn"].commit()
+
+    return body
+
+
+def test_a_mailbox_card_whose_stored_words_are_not_todays_is_hidden_whole_from_a_sender_without_ask_mail(desk):
+    started = ops.mail_archive(desk["path"], "google", "inbox#1,inbox#2")
+    before = card_for(desk, started, ["read", "approve-effect-mailbox"], sender=OTHER)["content_sha256"]
+    with_old_words(desk, started)
+    other = card_for(desk, started, ["read", "approve-effect-mailbox"], sender=OTHER)
+    text = other["message"]["text"]
+    for hidden in ("Appointment confirmed", "Your order", "ana@clinic.example", "bob@shop.example", "yesterday's words"):
+        assert hidden not in text, hidden
+    pk.assert_said(text, "CARD_HIDDEN_NOTE_WHOLE")
+    assert other["approvable"] is False and not has_label(other) and other["content_sha256"] == before
+    portuguese = card_for(desk, started, ["read", "approve-effect-mailbox"], sender=OTHER, cfg=PT)["message"]["text"]
+    assert pk.said(portuguese, "CARD_HIDDEN_NOTE_WHOLE", PT) and "Appointment" not in portuguese
+    holder = card_for(desk, started, ["read", "approve-effect-mailbox", "ask-mail"])
+    for shown in ("Appointment confirmed", "ana@clinic.example", "yesterday's words"):
+        assert shown in holder["message"]["text"], shown
+    assert holder["approvable"] is True and has_label(holder), "a reader of the mail gets the stored text as it is"
