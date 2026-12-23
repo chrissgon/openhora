@@ -25,7 +25,8 @@ What a job guarantees:
   folder with their SHA-256 and the arguments are swapped for the copies, so switching
   branches or editing the originals cannot change what runs.
 - The scheduled program (argv[0]) and this runner script are hashed too; the runner itself is
-  copied into the job folder and launchd calls the copy.
+  copied into the job folder. launchd starts a fixed check held in the plist (LAUNCH_CHECK), which runs the
+  copy only when its hash is the one in the plist's arguments, and otherwise records the job as refused.
 - The hashes are fixed at approval: the dry run prints a digest of everything that will run,
   and the confirmed call must pass it back with --approved. At run time the copies, the
   program and the runner are hashed again and the command is refused if any differs.
@@ -143,7 +144,8 @@ verbs:
             or --failed, and --confirmed (or --dry-run). Refused while the
             runner still holds the job's lock.
   run       Internal: what launchd calls at the set time or at each interval,
-            with --approved: the digest it was scheduled with.
+            after checking the runner copy's hash, with --approved: the digest
+            it was scheduled with.
 
 command file (JSON):
   {
@@ -208,7 +210,10 @@ class ProviderError(Exception):
 
 
 def log(message: str) -> None:
-    print(message, file=sys.stderr)
+    try:
+        print(message, file=sys.stderr)
+    except OSError:  # a full disk must not stop a refusal or an unload
+        pass
 
 
 def now() -> datetime:
@@ -642,6 +647,174 @@ def plan_job(job_id: str, at: datetime | None, spec: dict, every: int | None = N
     return job
 
 
+# What the service starts, in front of the runner: a fixed program held by the unit itself, not by the job folder. It reads
+# the runner copy once, compares its hash with the one in the unit's arguments and runs those very bytes; otherwise it
+# records the refusal without running, importing or showing anything of the job folder. Python starts it with
+# CHECK_FLAGS: -I (no PYTHON* variable, no user site, no module from the script's or the current folder) and -S (no
+# site: no .pth file, no sitecustomize). Printable ASCII with no backslash, double quote, % or $: it is quoted into a unit.
+CHECK_FLAGS = ("-I", "-S")
+# Python 3.11 and later read these two even with -I, and take the standard library from the folder they lead to. That is
+# before the check's first line, so the unit sets them empty: its environment wins over the user's service environment.
+CHECK_ENVIRONMENT = {"PYTHONEXECUTABLE": "", "__PYVENV_LAUNCHER__": ""}
+CHECK_START = '''\
+# openhora: runs a scheduled job only when the copy of its runner is the approved one, and refuses the job otherwise.
+import os
+# hashlib loads OpenSSL, which loads the libraries its settings file names: the environment must not choose that file.
+held = {name: os.environ.pop(name) for name in list(os.environ) if name.startswith('OPENSSL_')}
+for name in ('PYTHONEXECUTABLE', '__PYVENV_LAUNCHER__'):  # the unit sets them empty: that is for this start only
+    os.environ.pop(name, None)
+import fcntl, hashlib, json, stat, subprocess, sys
+from datetime import datetime, timezone
+
+expected, manager, copy = sys.argv[1:4]
+sys.argv = sys.argv[3:]
+job_id = sys.argv[3]
+folder = os.path.dirname(os.path.dirname(copy))
+LIMIT = 4 * 1024 * 1024
+NOTICE = ('This scheduled task did not run, because its saved files are not the ones that were approved. '
+          'Schedule it again and approve it.')
+REASON = 'the runner copy is not the one that was scheduled'
+
+
+def say(text):
+    try:
+        print('job ' + job_id + ': ' + text, file=sys.stderr)
+    except OSError:  # a full disk must not stop the refusal
+        pass
+
+
+def read(name):
+    handle = os.open(name, os.O_RDONLY | os.O_NONBLOCK, dir_fd=opened)
+    with os.fdopen(handle, 'rb') as file:
+        if not stat.S_ISREG(os.fstat(handle).st_mode):
+            raise OSError('not a regular file')
+        data = file.read(LIMIT)
+        if data is None:
+            raise OSError('no data')
+        return data
+
+
+def put(name, data, how):
+    handle = os.open(name, os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW | os.O_NONBLOCK | how, 0o600, dir_fd=opened)
+    try:
+        if os.write(handle, data) != len(data):
+            raise OSError('not all of it could be written')
+    finally:
+        os.close(handle)
+
+
+def call(*command):
+    try:
+        subprocess.run(command, stdin=subprocess.DEVNULL, capture_output=True, timeout=30)
+    except (OSError, subprocess.SubprocessError) as error:
+        say(command[0] + ' failed: ' + type(error).__name__)
+
+
+def remove(path):
+    try:
+        os.unlink(path)
+    except FileNotFoundError:
+        pass
+    except OSError as error:
+        say('could not remove ' + path + ': ' + str(error))
+
+
+try:
+    opened = os.open(folder, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)  # a link would lead to another job
+except OSError as error:
+    say('its folder cannot be opened, so nothing was run: ' + str(error))
+    sys.exit(2)
+try:
+    beside = os.open('runner', os.O_RDONLY | os.O_DIRECTORY, dir_fd=opened)
+    added = [name for name in os.listdir(beside) if name != os.path.basename(copy) and not name.startswith('.')]
+    os.close(beside)
+    code = read(os.path.relpath(copy, folder))
+except OSError:
+    added, code = [], b''
+approved = hashlib.sha256(code).hexdigest() == expected
+if approved and added:  # it would not be imported (-I), but somebody put it there after the approval
+    REASON = 'another file was put beside the runner copy'
+REASON += '; schedule it again through the dry run and the gate'
+if approved and not added:
+    os.close(opened)
+    os.environ.update(held)  # OpenSSL is loaded: the job's command gets the environment it always had
+    # security-scan: allow dynamic-eval -- the bytes whose hash was just compared with the approved one, never read again
+    exec(compile(code, copy, 'exec', dont_inherit=True), {'__name__': '__main__', '__file__': copy})
+    sys.exit(0)
+
+os.umask(0o077)
+try:
+    lock = os.open('run.lock', os.O_RDWR | os.O_CREAT | os.O_NONBLOCK | os.O_NOFOLLOW, 0o600, dir_fd=opened)
+    fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+except BlockingIOError:
+    say('its runner files changed, and another process holds the job: nothing was run or recorded')
+    sys.exit(1)
+except OSError as error:
+    say('its lock cannot be taken: ' + str(error))
+try:
+    same = os.path.samestat(os.fstat(opened), os.stat(folder))
+except OSError:
+    same = False
+if not same:
+    say('it was scheduled again while this firing started: nothing was run or recorded')
+    sys.exit(1)
+try:
+    found = json.loads(read('job.json').decode('utf-8'), parse_int=str)
+except (OSError, ValueError, RecursionError):
+    found = None
+if not isinstance(found, dict):
+    found = {}
+settled = found.get('status') in ('running', 'done', 'failed', 'refused', 'missed', 'cancelled')
+if settled:
+    say('its runner files changed, and its outcome is already recorded: nothing was run')
+else:
+    stamp = datetime.now(timezone.utc).isoformat().replace('+00:00', 'Z')
+    record = {'id': job_id, 'status': 'refused', 'reason': REASON, 'finished_at': stamp}
+    if found.get('kind') == 'recurring':
+        record['kind'] = 'recurring'
+    firing = {'started_at': stamp, 'ended_at': stamp, 'status': 'refused', 'exit_code': None, 'reason': REASON}
+    fresh = 'job.json.refused-' + os.urandom(8).hex()
+    try:  # the new record is on the disk before the old one is moved: a full disk loses neither
+        put(fresh, (json.dumps(record, indent=2) + os.linesep).encode('ascii'), os.O_EXCL)
+        kept = os.listdir(opened)
+        names = ['job.unusable.json'] + ['job.unusable-' + str(n) + '.json' for n in range(2, 11)]
+        free = [name for name in names if name not in kept]
+        if free and 'job.json' in kept:
+            os.replace('job.json', free[0], src_dir_fd=opened, dst_dir_fd=opened)
+        os.replace(fresh, 'job.json', src_dir_fd=opened, dst_dir_fd=opened)
+    except OSError as error:
+        say('could not write its record: ' + str(error))
+        try:
+            os.unlink(fresh, dir_fd=opened)
+        except OSError:
+            pass
+    try:
+        put('runs.jsonl', (json.dumps(firing) + os.linesep).encode('ascii'), os.O_APPEND)
+    except OSError as error:
+        say('could not record the refused firing: ' + str(error))
+    say('refused (' + REASON + ')')
+tell = not settled and os.environ.get('SCHEDULER_NOTIFY', '1') != '0'
+title = 'openhora: ' + job_id + ' refused'
+'''
+
+CHECK_UNLOAD = '''\
+if tell:
+    call('/usr/bin/osascript', '-e',
+         'display notification ' + json.dumps(NOTICE) + ' with title ' + json.dumps(title))
+label = 'dev.openhora.scheduler.' + job_id
+remove(os.path.join(os.environ['SCHEDULER_AGENTS_DIR'], label + '.plist'))
+call(manager, 'bootout', 'gui/' + str(os.getuid()) + '/' + label)
+sys.exit(1)
+'''
+LAUNCH_CHECK = CHECK_START + CHECK_UNLOAD
+
+
+def check_command(python: str, manager: str, job: dict) -> list:
+    """The argument list the service holds: LAUNCH_CHECK, what it compares the runner copy with, then the runner's own."""
+    return [python, *CHECK_FLAGS, "-c", LAUNCH_CHECK, job["runner"]["sha256"], manager, job["runner"]["copy"],
+            "run", "--id", job["id"], "--approved", job["approved"]]
+
+
 def build_plist(job: dict) -> dict:
     folder = job_dir(job["id"])
     if job.get("kind") == "recurring":
@@ -654,13 +827,16 @@ def build_plist(job: dict) -> dict:
         }}
     return {
         "Label": label(job["id"]),
-        "ProgramArguments": [python_for_launchd(), job["runner"]["copy"], "run", "--id", job["id"],
-                             "--approved", job["approved"]],
+        "ProgramArguments": check_command(python_for_launchd(), launchctl(), job),
         **start,
         "EnvironmentVariables": {
             "PATH": RUN_PATH,
             "SCHEDULER_HOME": str(home()),
             "SCHEDULER_AGENTS_DIR": str(agents_dir()),
+            # The tests' seam stays shut: with it, an override in the user's own service environment would make the
+            # approved runner start another program.
+            "SCHEDULER_TEST": "0",
+            **CHECK_ENVIRONMENT,
         },
         "StandardOutPath": str(folder / "launchd.out.log"),
         "StandardErrorPath": str(folder / "launchd.err.log"),
@@ -1057,7 +1233,7 @@ def changed_since_approval(job: dict, launched: str | None) -> str | None:
     pin = job.get("python")
     if pin and differs(Path(pin["path"]), pin["sha256"]):
         return f"the interpreter {pin['path']} changed after scheduling"
-    if sha256(Path(__file__).resolve()) != job["runner"]["sha256"]:
+    if differs(Path(__file__).resolve(), job["runner"]["sha256"]):  # gone since the start: a recorded refusal too
         return "the runner script changed after scheduling"
     return None
 

@@ -17,7 +17,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-from launch_kit import launch_arguments, unit_file
+from launch_kit import launch_arguments, runner_arguments, unit_file, with_runner_copy
 from test_scheduler_approval_digest import (BROKEN, CHANGED, MOVED, NOT_THE_ANCHOR, UNSIGNED, Scheduler, load,
                                             only_file)
 
@@ -68,6 +68,13 @@ class Rig:
         self.original = self.s.job(self.job_id)
         return self
 
+    def copy_elsewhere(self) -> Path:
+        """An approved runner copy in a folder of its own, for a firing whose job folder is not there: only then does
+        the runner itself get to say what is missing. Never the script of the checkout: the check would write there."""
+        folder = self.s.tmp / "elsewhere" / "runner"
+        folder.mkdir(parents=True)
+        return Path(shutil.copy(self.s.script, folder))
+
     def put(self, data: bytes) -> bytes:
         self.path.write_bytes(data)
         return data
@@ -90,7 +97,7 @@ class Rig:
             self.capsys.readouterr()
             mask = os.umask(0o077)
             try:
-                code = module.main(self.args[2:])
+                code = module.main(runner_arguments(self.args))
             finally:
                 os.umask(mask)
             self.last = SimpleNamespace(returncode=code, stderr=self.capsys.readouterr().err)
@@ -247,7 +254,7 @@ def test_a_directory_in_the_place_of_the_record_is_refused(rig, kind):
 def test_an_id_without_a_folder_is_a_usage_error(rig, kind):
     rig.start(kind)
     shutil.rmtree(rig.folder)
-    rig.args[1] = str(rig.s.script)  # the unit's runner copy went with the folder
+    rig.args = with_runner_copy(rig.args, rig.copy_elsewhere())  # the unit's runner copy went with the folder
     rig.fire()
     assert rig.last.returncode == 2 and "no job with id" in rig.last.stderr and "Traceback" not in rig.last.stderr
     assert not rig.folder.exists() and not rig.notifications()
@@ -664,7 +671,7 @@ def test_an_id_that_breaks_the_rule_touches_nothing(rig, job_id):
         return sorted((str(p), p.stat().st_mtime_ns) for p in [home, *home.rglob("*")])
 
     before, calls = tree(), rig.calls()
-    rig.args = rig.args[:2] + ["run", "--id", job_id]
+    rig.args = rig.args[:-len(runner_arguments(rig.args))] + ["run", "--id", job_id]
     rig.fire()
     assert rig.last.returncode == 2 and "--id must be" in rig.last.stderr and "Traceback" not in rig.last.stderr
     assert tree() == before and rig.calls() == calls and not (home.parent / "x").exists()
@@ -725,7 +732,7 @@ def test_a_firing_while_schedule_fills_the_folder_touches_nothing(rig, kind):
     lock, _ = module.new_folder(rig.job_id)  # what schedule holds while it copies the files
     calls, before = rig.calls(), sorted(p.name for p in rig.folder.iterdir())
     assert before == ["run.lock"]
-    rig.args[1] = str(rig.s.script)
+    rig.args = with_runner_copy(rig.args, rig.copy_elsewhere())
     rig.fire()
     assert rig.last.returncode == 0 and "holds it; nothing to run" in rig.last.stderr
     assert sorted(p.name for p in rig.folder.iterdir()) == before and rig.calls() == calls and not rig.notifications()
@@ -997,7 +1004,7 @@ def test_a_job_folder_that_cannot_be_opened_is_a_plain_error(rig):
     rig.start("one-shot")
     shutil.rmtree(rig.folder)
     rig.folder.symlink_to(rig.folder)
-    rig.args[1] = str(rig.s.script)
+    rig.args = with_runner_copy(rig.args, rig.copy_elsewhere())
     rig.fire()
     assert rig.last.returncode == 1 and "cannot be opened" in rig.last.stderr and "Traceback" not in rig.last.stderr
 

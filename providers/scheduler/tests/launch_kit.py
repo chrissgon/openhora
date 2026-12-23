@@ -14,12 +14,33 @@ def unit_file(env, job_id) -> Path:
 
 
 def launch_arguments(env, job_id) -> list:
-    """The whole argument list of the job's unit: interpreter, runner copy, run, --id, <id>, --approved, <digest>."""
+    """The whole argument list of the job's unit: interpreter, -I, -S, -c, the launch check, the runner's hash, the
+    service manager, the runner copy, run, --id, <id>, --approved, <digest>."""
     path = unit_file(env, job_id)
     if path.suffix == ".plist":
         return plistlib.loads(path.read_bytes())["ProgramArguments"]
     (line,) = [x for x in path.read_text().splitlines() if x.startswith("ExecStart=")]
-    return [x.replace("$$", "$").replace("%%", "%") for x in shlex.split(line[len("ExecStart="):])]
+    items = [x.replace("$$", "$").replace("%%", "%") for x in shlex.split(line[len("ExecStart="):])]
+    if "-c" in items:  # the program's newlines are written as the C escape \n; it holds no backslash of its own
+        program = items.index("-c") + 1
+        items[program] = items[program].replace("\\n", "\n")
+    return items
+
+
+def runner_arguments(args) -> list:
+    """What the runner itself is given: from "run" on."""
+    return args[args.index("run"):]
+
+
+def runner_copy(args) -> str:
+    """The runner copy the unit names: the argument before "run"."""
+    return args[args.index("run") - 1]
+
+
+def with_runner_copy(args, path) -> list:
+    """args with another path where the runner copy is."""
+    at = args.index("run") - 1
+    return args[:at] + [str(path)] + args[at + 1:]
 
 
 def as_launched(args, env=None) -> list:
