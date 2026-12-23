@@ -37,6 +37,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import account_start  # noqa: E402
 import event_lookup  # noqa: E402
+import line_received  # noqa: E402
 import natural  # noqa: E402
 import operations  # noqa: E402
 import ops_actor  # noqa: E402
@@ -92,15 +93,15 @@ def _remember(ctx: dict, channel, sender, items: dict) -> None:
     with _lock:
         for old in [k for k, v in _LISTS.items() if (now - v["at"]).total_seconds() > LIST_WINDOW_S]:
             del _LISTS[old]
-        _LISTS[_slot(ctx, channel, sender)] = {"at": now, "items": {a: list(rows) for a, rows in items.items()}, "seen": 0, "pending": _last_pending(ctx)}
+        _LISTS[_slot(ctx, channel, sender)] = {"at": now, "items": {a: list(rows) for a, rows in items.items()}, "seen": 0, "n": line_received.tick(), "pending": _last_pending(ctx)}
 
 
-def begin_turn(ctx: dict, channel, sender, came=None) -> None:
-    """Called by `ops_say.say` at the start of every line of a messaging sender: the list is valid only for the line right after it (as the list of files is, ops_file_read.begin_turn). `came` (LINE-ONCE-2): the moment the line arrived; a list made after it is not the one the line follows, so it does not count."""
+def begin_turn(ctx: dict, channel, sender) -> None:
+    """Called by `ops_say.say` at the start of every line of a messaging sender: the list is valid only for the line right after it (as the list of files is, ops_file_read.begin_turn). A list made after the line came is not the one it follows, so it does not count (LINE-ONCE-2)."""
     if channel == "messaging":
         with _lock:
             found = _LISTS.get(_slot(ctx, channel, sender))
-            if found is not None and (came is None or found["at"] <= came):
+            if found is not None and not line_received.after(found):
                 found["seen"] += 1
 
 
@@ -109,7 +110,7 @@ def _live(ctx: dict, channel, sender):
     now = _clock()
     with _lock:
         found = _LISTS.get(_slot(ctx, channel, sender))
-    if found is None:
+    if found is None or line_received.after(found):      # LINE-ONCE-2: a list made after the line came stays for the next one
         return None
     if (now - found["at"]).total_seconds() > LIST_WINDOW_S or (_channel(channel) == "messaging" and (found["seen"] > 1 or _last_pending(ctx) > found["pending"])):
         with _lock:

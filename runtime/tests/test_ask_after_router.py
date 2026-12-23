@@ -207,6 +207,15 @@ def test_the_other_operations_that_run_a_model_keep_the_router_their_line_took(a
     assert seen == [(False, True)] and free(asking) and queue(asking) == []
 
 
+@pytest.mark.parametrize("held", [False, True])
+@pytest.mark.parametrize("name", sorted(set(ops_natural.HELD_OPS) - {"ask"}))
+def test_the_dispatcher_tells_each_operation_whether_its_caller_holds_the_router(asking, monkeypatch, name, held):
+    seen = []
+    monkeypatch.setattr(st.load("ops_" + name.replace("-", "_")), "reply", lambda *a, **k: seen.append(k["held"]) or "done")
+    args = {"file-ask": {"file": "the contract"}, "mail-ask": {"match": "the contract"}, "research": {"question": QUESTION}}[name]
+    assert ops_natural.run(asking["path"], ops_core.context(asking["path"]), name, args, QUESTION, "terminal", None, {}, confirmed=True, held=held) == "done" and seen == [held]
+
+
 # --- a process that dies between the answer and the queue (LINE-ONCE-2) -------------------------------------------------------------------------------
 
 

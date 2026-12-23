@@ -78,6 +78,7 @@ import threading
 import event_created
 import interpreter
 import item_refs
+import line_received
 import line_stage
 import list_pick
 import natural
@@ -316,7 +317,7 @@ def _remember(ctx: dict, channel, sender, op, start, items: list, shown=None, mo
         for old in [k for k, v in _LISTS.items() if (now - v["at"]).total_seconds() > LIST_WINDOW_S]:
             del _LISTS[old]
         if items:
-            _LISTS[_slot(ctx, channel, sender)] = {"at": now, "op": op, "start": start, "start_source": None, "items": list(items), "shown": list(shown or []), "more": bool(more), "seen": 0,
+            _LISTS[_slot(ctx, channel, sender)] = {"at": now, "op": op, "start": start, "start_source": None, "items": list(items), "shown": list(shown or []), "more": bool(more), "seen": 0, "n": line_received.tick(),
                                                    "pending": _last_pending(ctx), "positional": bool(positional)}
         else:
             _LISTS.pop(_slot(ctx, channel, sender), None)
@@ -383,13 +384,13 @@ def remember_items(ctx: dict, channel, sender, out: dict) -> None:
     _remember(ctx, channel, sender, None, None, shown, values, any(len(e["items"]) > ITEMS_SHOWN for e in listing))
 
 
-def begin_turn(ctx: dict, channel, sender, came=None) -> None:
+def begin_turn(ctx: dict, channel, sender) -> None:
     """Called by `ops_say.say` at the start of every line of a messaging sender: a list is valid only for the line that comes right after it (the bot's next message is the
-    answer to that line, and a list is then no longer the last thing it said). `came` (LINE-ONCE-2): the moment the line arrived; a list made after it is not the one the line follows, so it does not count."""
+    answer to that line, and a list is then no longer the last thing it said). A list made after the line came is not the one it follows, so it does not count (LINE-ONCE-2)."""
     if channel == CHANNEL:
         with _lock:
             found = _LISTS.get(_slot(ctx, channel, sender))
-            if found is not None and (came is None or found["at"] <= came):
+            if found is not None and not line_received.after(found):
                 found["seen"] += 1
 
 
@@ -407,9 +408,12 @@ def list_open(ctx: dict, sender, now) -> bool:
 
 
 def _live(ctx: dict, sender, now):
-    """The sender's record while it is the last thing said to them: not older than the window, no line since the one that is being read, no decision card made since."""
+    """The sender's record while it is the last thing said to them: not older than the window, no line since the one that is being read, no decision card made since. A list made after the line
+    came is not its own and stays for the next one (LINE-ONCE-2)."""
     with _lock:
         found = _LISTS.get(_slot(ctx, CHANNEL, sender))
+    if line_received.after(found):
+        return None
     if found is not None and ((now - found["at"]).total_seconds() > LIST_WINDOW_S or found["seen"] > 1 or _last_pending(ctx) > found["pending"]):
         _drop(ctx, sender)
         return None
@@ -462,12 +466,12 @@ def take(project: str, ctx: dict, said: str, sender, extras: dict, writes, now):
     """The reply to a number after a list (see the module's text), or None when the line is not one: no live list for this sender, a line that is no number form, a number the list
     did not show, or a numbered line the family does not read. A line that is not taken ends the sender's list: it is valid for the line right after it and no other."""
     record = _live(ctx, sender, now)
-    if record is None or (extras.get("moment") is not None and record["seen"] == 0):      # LINE-ONCE-2: a list no line counted for was made after this line came: it stays for the next one
+    if record is None:
         return None
     reply, keep = _taken(project, ctx, said, sender, extras, writes, record, now)
     if keep:          # a question about the list's entry (what to do with it): the list is still the last thing said
         with _lock:
-            record["seen"], record["at"] = 0, now
+            record["seen"], record["at"], record["n"] = 0, now, line_received.tick()
     else:
         _drop(ctx, sender)
     return reply

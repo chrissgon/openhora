@@ -56,6 +56,7 @@ import threading
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import line_received  # noqa: E402
 import operations  # noqa: E402
 import ops_actor  # noqa: E402
 import snapshot_text as text  # noqa: E402
@@ -339,22 +340,21 @@ def remember_listed(ctx: dict, sender, source_id, mail_count: int, clock=None, m
         _LISTED.pop(_listed_key(ctx, sender), None)
         _MAIL_LISTED.pop(_listed_key(ctx, sender), None)
         if latest is not None:
-            _LISTED[_listed_key(ctx, sender)] = {"at": LISTED_CLOCK(), "source": source_id, "version": latest["version"], "ids": ids, "seen": 0}
+            _LISTED[_listed_key(ctx, sender)] = {"at": LISTED_CLOCK(), "source": source_id, "version": latest["version"], "ids": ids, "seen": 0, "n": line_received.tick()}
         if mail_shown:
-            _MAIL_LISTED[_listed_key(ctx, sender)] = {"at": LISTED_CLOCK(), "seen": 0}
+            _MAIL_LISTED[_listed_key(ctx, sender)] = {"at": LISTED_CLOCK(), "seen": 0, "n": line_received.tick()}
 
 
-def begin_turn(ctx: dict, channel, sender, came=None) -> None:
-    """Called by `ops_say.say` at the start of every line of a messaging sender: the list is for the line right after it, so a line counts. `came` (LINE-ONCE-2): the
-    moment the line arrived, by LISTED_CLOCK; a list made after it does not count the line."""
+def begin_turn(ctx: dict, channel, sender) -> None:
+    """Called by `ops_say.say` at the start of every line of a messaging sender: the list is for the line right after it, so a line counts. A list made after the line came is not the one it follows, so it does not count (LINE-ONCE-2)."""
     if channel != "messaging":
         return
     with _LISTED_LOCK:
         found = _LISTED.get(_listed_key(ctx, sender))
-        if found is not None and (came is None or found["at"] <= came):
+        if found is not None and not line_received.after(found):
             found["seen"] += 1
         on_screen = _MAIL_LISTED.get(_listed_key(ctx, sender))
-        if on_screen is not None and (came is None or on_screen["at"] <= came):
+        if on_screen is not None and not line_received.after(on_screen):
             on_screen["seen"] += 1
 
 
@@ -373,7 +373,7 @@ def listed_source(ctx: dict, channel, sender, clock=None):
         return None
     with _LISTED_LOCK:
         found = dict(_LISTED.get(_listed_key(ctx, sender)) or {})
-    if not found or found["seen"] != 1 or LISTED_CLOCK() - found["at"] > LISTED_S:
+    if not found or line_received.after(found) or found["seen"] != 1 or LISTED_CLOCK() - found["at"] > LISTED_S:
         return None
     latest = _latest(ctx, found["source"])
     return found["source"] if latest is not None and _same_numbering(ctx, sender, found, latest, clock) else None
@@ -387,7 +387,7 @@ def mail_list_on_screen(ctx: dict, channel, sender) -> bool:
         return False
     with _LISTED_LOCK:
         found = dict(_MAIL_LISTED.get(_listed_key(ctx, sender)) or {})
-    return bool(found) and found["seen"] == 1 and LISTED_CLOCK() - found["at"] <= LISTED_S
+    return bool(found) and not line_received.after(found) and found["seen"] == 1 and LISTED_CLOCK() - found["at"] <= LISTED_S
 
 
 def list_moved(ctx: dict, channel, sender, clock=None):
@@ -398,7 +398,7 @@ def list_moved(ctx: dict, channel, sender, clock=None):
         return None
     with _LISTED_LOCK:
         found = dict(_LISTED.get(_listed_key(ctx, sender)) or {})
-    if not found or found["seen"] < 1 or LISTED_CLOCK() - found["at"] > LISTED_S:
+    if not found or line_received.after(found) or found["seen"] < 1 or LISTED_CLOCK() - found["at"] > LISTED_S:
         return None
     latest = _latest(ctx, found["source"])
     return found["source"] if latest is not None and not _same_numbering(ctx, sender, found, latest, clock) else None

@@ -11,15 +11,23 @@ received at or before the delivery of the notice to its sender, is one the sende
   hold(received)   a context manager: inside it, `current()` on the calling thread is `received` (a number; anything else holds None); the earlier value comes back on exit, an exception included
   current()        the calling thread's moment (seconds since the epoch), or None
 
+The ORDER of what came (LINE-ONCE-2, issue 1404): a line that waited or is tried again must not read a list that was made after it came. One count, for the lines and the lists of the process:
+
+  tick()           the next number of the count: a line takes one when it arrives (runtime/ops_turn.py `arrived`), a list when it is made
+  line(number)     a context manager: the calling thread reads the line that came at `number` (None: no line of a messaging app); the earlier value comes back on exit
+  after(record)    whether `record` (a list, with its number in "n") was made after the line the thread reads: False when the thread reads none, or the record has no number
+
 Nothing here holds a line, a name or a path. Standard library only. Runs on Python 3.9: python3 runtime/line_received.py --help
 """
 from __future__ import annotations
 
 import contextlib
+import itertools
 import sys
 import threading
 
 _local = threading.local()
+_count = itertools.count(1)
 
 
 def current():
@@ -36,6 +44,28 @@ def hold(received):
         yield
     finally:
         _local.received = before
+
+
+def tick() -> int:
+    """The next number of the count (each is given once, whatever thread asks)."""
+    return next(_count)
+
+
+@contextlib.contextmanager
+def line(number):
+    """Hold the number of the line the calling thread reads while the block runs; restore the earlier value on exit."""
+    before = getattr(_local, "line", None)
+    _local.line = number
+    try:
+        yield
+    finally:
+        _local.line = before
+
+
+def after(record) -> bool:
+    """Whether `record` was made after the line the calling thread reads."""
+    number = getattr(_local, "line", None)
+    return number is not None and record is not None and record.get("n", 0) > number
 
 
 if __name__ == "__main__":

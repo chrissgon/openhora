@@ -95,47 +95,43 @@ def find(key: tuple, kind: str):
     return next((item for item in items(key) if item["kind"] == kind), None)
 
 
-def find_id(item_id: str):
-    """The item with this id, or None."""
-    with _LOCK:
-        return _ITEMS.get(item_id)
-
-
 def close(key: tuple, kind: str, token: str):
-    """Close the key's item of `kind` for the line `token` (LINE-ONCE-2) and return it, or None: a closed item stays where it is, for that line to read, and `pop_open` gives it to nobody. A later
-    line's token takes the place of an earlier one's."""
+    """Close the key's item of `kind` for the line `token` (LINE-ONCE-2) and return it, or None: a closed item stays where it is, for that line to read, and `pop_open` gives it to nobody until
+    every line that closed it has let it go (`release`)."""
     with _LOCK:
         item = find(key, kind)
         if item is not None:
-            item["closed"] = token
+            item.setdefault("closed", set()).add(token)
         return item
 
 
-def reopen(item_id: str, token: str) -> bool:
-    """Open the item again when the line `token` was the last to close it, once; False, and nothing changes, in every other case."""
+def release(item_id: str, token: str, ends) -> bool:
+    """The line `token` lets the item go, once; then the item is removed when `ends(item)` says so. True when it was removed. Nothing happens for a line that did not close it, or let it go before."""
     with _LOCK:
         item = _ITEMS.get(item_id)
-        if item is None or token is None or item.get("closed") != token:
+        if item is None or token not in item.get("closed", ()):
             return False
-        del item["closed"]
+        item["closed"].discard(token)
+        if not ends(item):
+            return False
+        del _ITEMS[item_id]
         return True
 
 
 def pop_open(item_id: str):
-    """`pop`, unless a line closed the item: None, and it stays."""
+    """`pop`, unless a line closed the item and has not let it go: None, and it stays."""
     with _LOCK:
         item = _ITEMS.get(item_id)
-        return None if item is None or item.get("closed") is not None else _ITEMS.pop(item_id)
+        return None if item is None or item.get("closed") else _ITEMS.pop(item_id)
 
 
-def renew(item: dict, old_id: str) -> None:
-    """Keep `item` in the place of the item `old_id` of the same key and kind: with its id, and closed if it was. When that one is gone, `item` is kept under its own id (`put`)."""
+def put_over(item: dict, takes) -> None:
+    """`put`; when `takes(old)` says that the key's item of the kind is the same question, `item` keeps its id, and stays closed for the lines that closed it."""
     with _LOCK:
-        old = _ITEMS.get(old_id)
-        if old is not None and key_of(old) == key_of(item) and old["kind"] == item["kind"]:
-            item["id"] = old_id
-            if old.get("closed") is not None:
-                item["closed"] = old["closed"]
+        old = find(key_of(item), item["kind"])
+        if old is not None and takes(old):
+            item["id"] = old["id"]
+            item["closed"] = set(old.get("closed", ()))
         put(item)
 
 
@@ -145,10 +141,10 @@ def pop(item_id: str):
         return _ITEMS.pop(item_id, None)
 
 
-def drop_key(key: tuple, kind=None) -> list:
-    """Remove every item of the key (only those of `kind` when it is given); the ids removed."""
+def drop_key(key: tuple, kind=None, item_id=None) -> list:
+    """Remove every item of the key (only those of `kind`, only the one with `item_id`, when they are given); the ids removed."""
     with _LOCK:
-        gone = [i for i, item in _ITEMS.items() if key_of(item) == (key[0], key[1], key[2] or "") and (kind is None or item["kind"] == kind)]
+        gone = [i for i, item in _ITEMS.items() if key_of(item) == (key[0], key[1], key[2] or "") and (kind is None or item["kind"] == kind) and (item_id is None or i == item_id)]
         for item_id in gone:
             del _ITEMS[item_id]
         return gone

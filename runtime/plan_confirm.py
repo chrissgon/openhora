@@ -215,15 +215,26 @@ def ask(project: str, ctx: dict, name: str, args: dict, said: str, sender, extra
         state["language"] = cfg.get("language")      # the leads a line may carry before a name depend on it (`choice_of`)
         state["question"] = head + " " + phrases.text("PLAN_ASK_ACCOUNT", cfg, names=", ".join(c["label"] for c in choices[:-1]), all=choices[-1]["label"].lower())
     state["sha256"] = plan_sha256(key[0], sender, name, kept, when, routed, bound, choices, question_done)
-    item, was = pending_items.new_item("plan-confirm", *key, state=state), live(project, sender)
-    item["line"] = _line_digest(said)
-    if was is not None and was["state"]["sha256"] == state["sha256"]:      # the very same call asked again (a line the platform delivered twice): one plan, which both questions name and which runs once
-        pending_items.renew(item, was["id"])
-    else:
-        pending_items.put(item)
+    question = state["question"] if choices else head + " " + phrases.text("PLAN_ASK", cfg)
+    item = _keep(key, state, question, {(extras.get("moment") or {}).get("line") or _line_digest(said)})
     extras["plan_confirm"] = {"item": item["id"], "sha256": state["sha256"], "op": name, **({"choices": [c["label"] for c in choices]} if choices else {})}
     extras["stored"] = phrases.text("PLAN_STORED", cfg)
-    return state["question"] if choices else head + " " + phrases.text("PLAN_ASK", cfg)
+    return question
+
+
+def _keep(key: tuple, state: dict, question: str, lines: set) -> dict:
+    """Keep the plan of `state`, asked with `question`, and return its item. The very same call asked again (a line the platform delivered twice) is one plan, which both questions name and which runs
+    once; it is another asking of it (`asked`), which a line that came before it neither answers nor ends. `lines`: the digests of the lines it was asked for, never a word of them."""
+    item = pending_items.new_item("plan-confirm", *key, state=state)
+    item.update(asked=secrets.token_hex(8), question=question, lines=set(lines))
+
+    def same(old):
+        if _age(old) >= PLAN_TTL or old["state"]["sha256"] != state["sha256"]:
+            return False
+        item["lines"] |= old.get("lines", set())
+        return True
+    pending_items.put_over(item, same)
+    return item
 
 
 def _age(item: dict) -> float:
@@ -241,39 +252,34 @@ def _line_digest(line) -> str:
 
 
 def arrive(project: str, sender, line: str) -> dict:
-    """What a line of this sender finds when it arrives (LINE-ONCE-2): {"token", "plan": the id of their live plan or None, "sha256", "same": whether the line is the one that plan was made of}. That plan is
-    closed from now on: no OK takes it, whether the line is read at once or waits, until `settle` says what the line did to it. Holds no word of the line. A crash loses the plan and the moment together."""
-    moment = {"token": secrets.token_hex(8), "plan": None, "sha256": None, "same": False}
+    """What a line of this sender finds when it arrives (LINE-ONCE-2): {"token", "plan": the id of their live plan or None, "asked": which asking of it, "line": the line's digest, "same": whether that
+    plan was asked for this very line}. The plan is closed from now on: no OK takes it, whether the line is read at once or waits, until `settle` says what the line did to it. Holds no word of
+    the line. A crash loses the plan and the moment together."""
+    moment = {"token": secrets.token_hex(8), "plan": None, "asked": None, "line": _line_digest(line), "same": False}
     item = pending_items.close(_key(project, sender), "plan-confirm", moment["token"])
     if item is not None and _age(item) < PLAN_TTL:
-        moment.update(plan=item["id"], sha256=item["state"]["sha256"], same=item.get("line") == _line_digest(line))
+        moment.update(plan=item["id"], asked=item["asked"], same=moment["line"] in item["lines"])
     return moment
 
 
 def seen(project: str, sender, moment=None):
-    """The plan a line may act on: the one that was live when it arrived, if it still is, never a newer one. Without a moment, the live plan."""
+    """The plan a line may act on: the one that was live when it arrived, if it still is, never a newer one, nor a newer asking of the same. Without a moment, the live plan."""
     item = live(project, sender)
-    return item if moment is None or (item is not None and item["id"] == moment["plan"]) else None
+    return item if moment is None or (item is not None and item["id"] == moment["plan"] and item["asked"] == moment["asked"]) else None
 
 
 def settle(moment, keep: bool = False) -> bool:
-    """What the line of `moment` did to the plan it found: `keep` opens it again, once, only when no other line of the sender arrived since and the plan is the one the line found, unchanged; else the plan
-    ends, by its id. A line that is the plan's own, delivered twice, ends nothing. True when this call ended a plan. A second call does nothing."""
+    """What the line of `moment` did to the plan it found, said once: with `keep` the line lets it go, and it is open again when no other line of the sender holds it; else the plan ends, by its id. A
+    line that is the plan's own, delivered twice, ends nothing, and neither does a line that came before the question was asked again. True when this call ended a plan. A second call does nothing."""
     if not moment or moment["plan"] is None:
         return False
-    item = pending_items.find_id(moment["plan"])
-    if item is None:
-        return False
-    if (keep or moment["same"]) and item["state"]["sha256"] == moment["sha256"]:
-        pending_items.reopen(item["id"], moment["token"])
-        return False
-    return pending_items.pop(item["id"]) is not None
+    return pending_items.release(moment["plan"], moment["token"], lambda item: item["asked"] == moment["asked"] and not keep and not moment["same"])
 
 
 def reading(project: str, sender, plan_ok) -> bool:
     """Whether the plan `plan_ok` names is live and closed: a newer line of the sender is being read, so its OK is not taken now."""
     item = live(project, sender)
-    return item is not None and isinstance(plan_ok, dict) and plan_ok.get("item") == item["id"] and item.get("closed") is not None
+    return item is not None and isinstance(plan_ok, dict) and plan_ok.get("item") == item["id"] and bool(item.get("closed"))
 
 
 def take(project: str, sender, plan_ok):
@@ -296,10 +302,7 @@ def take(project: str, sender, plan_ok):
 
 def drop(project: str, sender, item=None) -> bool:
     """Forget the sender's plan (a no); True when one was there. With `item` (an id), that plan and no other: the one the no was said to."""
-    if item is not None:
-        found = pending_items.find(_key(project, sender), "plan-confirm")
-        return found is not None and found["id"] == item and pending_items.pop(item) is not None
-    return bool(pending_items.drop_key(_key(project, sender), "plan-confirm"))
+    return bool(pending_items.drop_key(_key(project, sender), "plan-confirm", item))
 
 
 def choice_of(item: dict, said: str):
@@ -359,6 +362,15 @@ def again(item: dict, ctx: dict, extras: dict) -> str:
     extras["plan_confirm"] = {"item": item["id"], "sha256": state["sha256"], "op": state["op"], "choices": [c["label"] for c in state["choices"]]}
     extras["stored"] = phrases.text("PLAN_STORED", ctx["cfg"])
     return state["question"]
+
+
+def repeat(project: str, ctx: dict, item: dict, sender, extras: dict) -> str:
+    """The question of a live plan, again, for the line it was asked for (the platform delivered the line twice): the same plan, asked once more, and no model reads the line."""
+    state = item["state"]
+    kept = _keep(_key(project, sender), state, item["question"], item["lines"])
+    extras["plan_confirm"] = {"item": kept["id"], "sha256": state["sha256"], "op": state["op"], **({"choices": [c["label"] for c in state["choices"]]} if state.get("choices") else {})}
+    extras["stored"] = phrases.text("PLAN_STORED", ctx["cfg"])
+    return item["question"]
 
 
 def frame_parts(item: dict) -> tuple:
