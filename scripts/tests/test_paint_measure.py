@@ -130,3 +130,21 @@ def test_the_done_tables_are_written_by_both_rules_and_only_the_honest_one_carri
     view = M.done_tables(summary, None, "view")
     assert "ring included" in ring and "530" in ring and "Other measures" in ring
     assert "the old rule" in view and "12" in view and "Other measures" not in view
+
+
+def test_the_city_rows_read_the_tiles_time_the_memory_the_placements_and_the_forced_style():
+    s = _scenario(900.0, 1500.0) | {"sharp_tiles_ms": 400.0, "bytes_tiles": 24e6, "bytes_ring": 48e6, "jobs_tiles": 20}
+    s["rec"] |= {"jobs": {"ground@0.5": {"n": 20, "stale": 0, "cancelled": 0, "failed": 0}, "facade": {"n": 3, "stale": 0, "cancelled": 0, "failed": 0}}, "pchanges": 1, "pmoving": 0,
+                 "loaf": [{"dur": 60.0, "scripts": [{"url": "js/a.js", "forced": 2.5}, {"url": "js/b.js", "forced": 1.0}, {"url": "", "forced": 9.0}]}, {"dur": 80.0, "scripts": []}]}
+    row = M.scenario_row(s, 900)
+    assert (row["sharp_tiles"], row["mb_tiles"], row["mb_ring"], row["jobs_tiles"]) == (400.0, 24.0, 48.0, 20)
+    assert (row["loafmax"], row["forced"], row["pchanges"], row["pmoving"]) == (80.0, 3.5, 1, 0)
+    assert M.kinds_of([row]) == "facade 3, ground@0.5 20"
+    old = M.scenario_row(_scenario(12.0, 530.0), 900)
+    assert old["sharp_tiles"] is None and old["mb_ring"] is None, "a file of an older driver has no such figure"
+    table = {"desk2": {"cold-overview": [row]}}
+    summary = M.summarise(table, [])
+    out = M.city_targets(summary, None)
+    assert "| cold-overview, desk dpr 2: view sharp ms | n/a | 400 | <= 2500 | met |" in out
+    assert "| Overview, desk dpr 2, ring included: MB kept | n/a | 48 | - | recorded |" in out and "desk dpr 1" not in out
+    assert "ground@0.5 20" in M.city_table(table)

@@ -59,7 +59,7 @@
   Worker.prototype.postMessage = function () { C.post++; return pm.apply(this, arguments); };
 
   // the recorder: rAF frame times, the zoom of every frame, long tasks, long animation frames, the world's stats, the wheel events, the paint jobs and the errors
-  const R = { on: false, frames: [], zooms: [], long: [], loaf: [], pchanges: 0, lastP: null, maxTiles: 0, maxUnder: 0, maxUploads: 0, jobs: {}, wheel: [], errors: [], ps: [] };
+  const R = { on: false, frames: [], zooms: [], long: [], loaf: [], pchanges: 0, pmoving: 0, lastP: null, maxTiles: 0, maxUnder: 0, maxUploads: 0, jobs: {}, wheel: [], errors: [], ps: [] };
   globalThis.__rec = R;
   let last = 0;
   function tick(t) {
@@ -70,7 +70,7 @@
       if (w) {
         const s = w.stats();
         R.zooms.push(s.zoom);
-        if (R.lastP !== null && s.p !== R.lastP) { R.pchanges++; R.ps.push(s.p); }
+        if (R.lastP !== null && s.p !== R.lastP) { R.pchanges++; R.ps.push(s.p); if (moving()) R.pmoving++; }
         R.lastP = s.p;
         R.maxTiles = Math.max(R.maxTiles, s.tiles);
         R.maxUnder = Math.max(R.maxUnder, s.under);
@@ -91,10 +91,9 @@
     }).observe({ type: "long-animation-frame", buffered: false });
   } catch (e) { /* none */ }
 
-  globalThis.__recStart = () => {
-    Object.assign(R, { on: true, frames: [], zooms: [], long: [], loaf: [], pchanges: 0, lastP: null, maxTiles: 0, maxUnder: 0, maxUploads: 0, jobs: {}, wheel: [], errors: [], ps: [], seen: new Set() });
-    for (const k of Object.keys(C)) C[k] = k === "ctxKinds" ? {} : 0;
-    // paint jobs: wrap the service once; a job resolved after its mip was left counts as stale, a cancelled one (null) as cancelled
+  // paint jobs: wrap the service once, as soon as the page is given it (a world made during a recording asks its first jobs at once) and again at each start; a job resolved
+  // after its mip was left counts as stale, a cancelled one (null) as cancelled
+  function wrapPaint() {
     const S = globalThis.__wbPaint && globalThis.__wbPaint.service;
     if (S && !S.__wrapped) {
       S.__wrapped = true;
@@ -119,8 +118,16 @@
         return pr2;
       };
     }
+  }
+  let paintGiven;
+  Object.defineProperty(globalThis, "__wbPaint", { configurable: true, get: () => paintGiven, set: (p) => { paintGiven = p; wrapPaint(); } });
+
+  globalThis.__recStart = () => {
+    Object.assign(R, { on: true, frames: [], zooms: [], long: [], loaf: [], pchanges: 0, pmoving: 0, lastP: null, maxTiles: 0, maxUnder: 0, maxUploads: 0, jobs: {}, wheel: [], errors: [], ps: [], seen: new Set() });
+    for (const k of Object.keys(C)) C[k] = k === "ctxKinds" ? {} : 0;
+    wrapPaint();
   };
-  globalThis.__recStop = () => { R.on = false; return { frames: R.frames, zooms: R.zooms, long: R.long, loaf: R.loaf, pchanges: R.pchanges, ps: R.ps, maxTiles: R.maxTiles, maxUnder: R.maxUnder, maxUploads: R.maxUploads, jobs: R.jobs, wheel: R.wheel, errors: R.errors, C: JSON.parse(JSON.stringify(C)) }; };
+  globalThis.__recStop = () => { R.on = false; return { frames: R.frames, zooms: R.zooms, long: R.long, loaf: R.loaf, pchanges: R.pchanges, pmoving: R.pmoving, ps: R.ps, maxTiles: R.maxTiles, maxUnder: R.maxUnder, maxUploads: R.maxUploads, jobs: R.jobs, wheel: R.wheel, errors: R.errors, C: JSON.parse(JSON.stringify(C)) }; };
   // sharp: no upload left, the service not busy, no old-mip tile left, the camera at rest, for 6 frames; resolves with the ms it took after the call (or -1 past `max`)
   // a burst of wheel events dispatched IN THE PAGE, every `every` ms by the page's own clock (a DevTools call awaits each event, 25 to 50 ms each, which would stretch a 16 ms burst to a second);
   // resolves when the last one is delivered
@@ -136,14 +143,26 @@
     };
     next();
   });
-  // sharp in two senses, both timed from the call (the last input): `view` (the old rule: no upload left, the service idle, no old-mip tile, the camera at rest, for 6 frames) and `ring`
-  // (the view sharp AND the ring asked after SETTLE_MS of rest, painted and uploaded: the service idle again for 6 frames, at least RING_MS after the camera came to rest); -1 past `max`
+  /** Whether every facade shown inside the world's view holds its picture. */
+  const facadesIn = (w) => {
+    const v = w.el.getBoundingClientRect();
+    return [...w.el.querySelectorAll(".wb-scr-02-facade")].every((f) => {
+      if (f.hidden || f.querySelector("canvas")) return true;
+      const r = f.getBoundingClientRect();
+      return !(r.width > 0 && r.right > v.left && r.left < v.right && r.bottom > v.top && r.top < v.bottom);
+    });
+  };
+  // sharp in three senses, all timed from the call (the last input): `tiles` (what the person sees: the camera at rest, no tile of the view unpainted, no old-mip tile left and the
+  // shown facades in, for 6 frames, whatever the service still does for the ring), `view` (the old rule: no upload left, the service idle, no old-mip tile, the camera at rest, for 6
+  // frames) and `ring` (the view sharp AND the ring asked after SETTLE_MS of rest, painted and uploaded: the service idle again for 6 frames, at least RING_MS after the camera came to
+  // rest); -1 past `max`. With `tiles` and `ring`, the bytes the kept tiles and the pool hold at that moment, and with `tiles` the jobs asked until then.
   globalThis.__waitSharp = (max, ringMs = 450) => new Promise((res) => {
     const t0 = performance.now();
     let calm = 0;
+    let seen = 0;
     let view = null;
     let restAt = null;
-    const out = { view: -1, ring: -1 };
+    const out = { view: -1, ring: -1, tiles: -1, bytesTiles: null, bytesRing: null, jobsTiles: null };
     const step = () => {
       const w = globalThis.__wbWorld;
       const S = globalThis.__wbPaint && globalThis.__wbPaint.service;
@@ -154,8 +173,14 @@
       restAt = still ? (restAt === null ? now : restAt) : null;
       const idle = Boolean(s) && s.uploads === 0 && s.under === 0 && !s.unpainted && Boolean(S) && !S.busy && still;
       calm = idle ? calm + 1 : 0;
+      seen = out.tiles < 0 && Boolean(s) && still && s.under === 0 && !s.unpainted && facadesIn(w) ? seen + 1 : 0;   // the facades are read from the layout only until it is found
+      if (seen >= 6) {
+        out.tiles = Math.max(0, now - t0 - 5 * 16.7);
+        out.bytesTiles = s.bytes;
+        out.jobsTiles = Object.values(R.jobs).reduce((n, j) => n + j.n, 0);
+      }
       if (view === null && calm >= 6) { view = now - t0 - 5 * 16.7; out.view = Math.max(0, view); }
-      if (view !== null && calm >= 6 && restAt !== null && now - restAt >= ringMs) { out.ring = Math.max(out.view, now - t0 - 5 * 16.7); return res(out); }
+      if (view !== null && calm >= 6 && restAt !== null && now - restAt >= ringMs) { out.ring = Math.max(out.view, now - t0 - 5 * 16.7); out.bytesRing = s.bytes; return res(out); }
       if (now - t0 > max) return res(out);
       requestAnimationFrame(step);
     };

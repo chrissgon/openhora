@@ -11,9 +11,11 @@ What it does:
      into the copy's `js/app/mount/world.js`, on the line after the one `world = createWorld(...)` statement. It exits 2 unless that statement is found exactly once. The
      repository and the built demo are never patched.
   2. Runs `driver.py` for each view (desk 1440 x 900 at dpr 1 and 2, phone 390 x 760 at dpr 3) and each repetition, with the pinned Playwright (`uv run --with
-     playwright==1.63.0`), `--jobs` runs at once. The scenarios are the profiler's: wheel step, wheel burst, pinch, buttons and pans.
+     playwright==1.63.0`), `--jobs` runs at once. The scenarios are the profiler's: wheel step, wheel burst, pinch, buttons and pans; and two of a fresh page each, the overview and a
+     burst out of a building with nothing of the city seen.
   3. Takes the median of the repetitions of each measure and prints it with its range, as markdown tables on stdout: every scenario, then the done-when tables of 7.2 (time to
-     sharp, and the other measures) with the target beside each and whether it is met.
+     sharp, and the other measures) with the target beside each and whether it is met; then, per row, the jobs by kind, the kept MB, the placements, the longest frame and long
+     animation frame and the forced style time, and the targets of 7.3, where "view sharp" is the time the tiles and facades of the view are in.
   4. With `--trace` it also runs `--runs` traced repetitions of the desk's pinch in and prints the median of their style-recalculation p95 (a traced run is slower, so its other
      numbers are never used).
 
@@ -61,6 +63,29 @@ SCALE_OVER = 0.30
 #: 7.2: the desk dpr 2 zoom-outs have a second target, for the case the destination is not in the cache yet
 COLD_MS = 2500
 COLD_ROWS = {"desk2/wheel-step-out", "desk2/wheel-burst-out", "desk2/buttons-out"}
+
+#: CITY-LOOK 7.3: (label, view/scenario, measure, target or None for a figure only recorded). "view sharp" is `sharp_tiles`; MB is the kept tiles and pool.
+CITY_ROWS = [
+    ("Overview, desk dpr 1 at 1/2, ring included: MB kept", "desk1/cold-overview", "mb_ring", 40),
+    ("Overview, desk dpr 1 at 1/2, ring included: jobs", "desk1/cold-overview", "jobs", 60),
+    ("Overview, phone at 1/4, ring included: MB kept", "phone/cold-overview", "mb_ring", 40),
+    ("Overview, phone at 1/4, ring included: jobs", "phone/cold-overview", "jobs", 60),
+    ("Overview, desk dpr 2, view only: MB kept", "desk2/cold-overview", "mb_tiles", 40),
+    ("Overview, desk dpr 2, view only: jobs", "desk2/cold-overview", "jobs_tiles", 60),
+    ("Overview, desk dpr 2, ring included: MB kept", "desk2/cold-overview", "mb_ring", None),
+    ("Overview, desk dpr 2, ring included: jobs", "desk2/cold-overview", "jobs", None),
+    ("cold-overview, desk dpr 2: view sharp ms", "desk2/cold-overview", "sharp_tiles", 2500),
+    ("cold-overview, desk dpr 2: ring ms", "desk2/cold-overview", "sharp_ring", 4500),
+    ("cold-overview, desk dpr 1: view sharp ms", "desk1/cold-overview", "sharp_tiles", 4000),
+    ("cold-burst-out, desk dpr 2: view sharp ms, cached target", "desk2/cold-burst-out", "sharp_tiles", 1000),
+    ("cold-burst-out, desk dpr 2: view sharp ms, cold target", "desk2/cold-burst-out", "sharp_tiles", 2500),
+    ("Step in, desk dpr 1: longest long task ms", "desk1/wheel-step-in", "longmax", 50),
+    ("First zoom in, desk dpr 1: longest long animation frame ms", "desk1/wheel-step-in", "loafmax", 50),
+    ("Step in, desk dpr 1: longest frame ms", "desk1/wheel-step-in", "max", 50),
+    ("Step in, desk dpr 1: placements while moving", "desk1/wheel-step-in", "pmoving", 0),
+    ("Step in, desk dpr 1: placements in all", "desk1/wheel-step-in", "pchanges", None),
+    ("Step in, desk dpr 1: forced style ms", "desk1/wheel-step-in", "forced", 0),
+]
 
 
 class UsageError(Exception):
@@ -166,7 +191,17 @@ def scenario_row(s: dict, view_h: float, style_p95: float | None = None) -> dict
     if levels and wheel_events:
         steps = level_index(levels, s["after"]["zoom"]) - level_index(levels, s["before"]["zoom"])
     c = r["C"]
+    loaf = r.get("loaf", [])
+    mb = lambda b: None if b is None else b / 1e6  # noqa: E731
+    tiles_ms = s.get("sharp_tiles_ms")
     return {
+        "sharp_tiles": None if tiles_ms is None else 20000 if tiles_ms == -1 else max(0.0, tiles_ms),
+        "mb_tiles": mb(s.get("bytes_tiles")), "mb_ring": mb(s.get("bytes_ring")), "jobs_tiles": s.get("jobs_tiles"),
+        "kinds": {k: v["n"] for k, v in jobs.items()},
+        "pchanges": r.get("pchanges", 0), "pmoving": r.get("pmoving", 0),
+        "loafmax": max((x["dur"] for x in loaf), default=0.0),
+        # the page's own modules only: this recorder reads the layout too, to see the facades in
+        "forced": sum(sc.get("forced") or 0.0 for x in loaf for sc in x.get("scripts", []) if str(sc.get("url", "")).startswith("js/")),
         "sharp": 20000 if s["sharp_after_input_ms"] == -1 else max(0.0, s["sharp_after_input_ms"]),
         "never_sharp": s["sharp_after_input_ms"] == -1,
         # the honest figure: from the last input event to the ring painted too (a file of an older driver has none: the view's figure stands in)
@@ -225,7 +260,8 @@ def summarise(table: dict[str, dict[str, list[dict]]], style_runs: list[float]) 
     for view, names in table.items():
         for name, rows in names.items():
             key = f"{view}/{name}"
-            out["scenarios"][key] = {k: median(column(rows, k)) for k in ("sharp", "sharp_ring", "p50", "p95", "max", "longmax", "jobs", "stale", "cancelled", "canvases", "moving_canvases", "moving_contexts", "alloc_mb", "errors", "max_jump", "whole_level_frames") if column(rows, k)}
+            out["scenarios"][key] = {k: median(column(rows, k)) for k in ("sharp", "sharp_ring", "p50", "p95", "max", "longmax", "jobs", "stale", "cancelled", "canvases", "moving_canvases", "moving_contexts", "alloc_mb", "errors", "max_jump", "whole_level_frames",
+                                                                      "sharp_tiles", "mb_tiles", "mb_ring", "jobs_tiles", "pchanges", "pmoving", "loafmax", "forced") if column(rows, k)}
             out["scenarios"][key]["sharp_runs"] = column(rows, "sharp")
             out["scenarios"][key]["sharp_ring_runs"] = column(rows, "sharp_ring")
             out["scenarios"][key]["never_ring"] = sum(1 for r in rows if r["never_ring"])
@@ -246,6 +282,36 @@ def scenario_table(table: dict[str, dict[str, list[dict]]]) -> str:
                 f"{' (never sharp in ' + str(sum(1 for r in rows if r['never_sharp'])) + ')' if any(r['never_sharp'] for r in rows) else ''} | {with_range(column(rows, 'sharp_ring'))}"
                 f" | {median(column(rows, 'jobs')):.0f} / {median(column(rows, 'stale')):.0f} / {median(column(rows, 'cancelled')):.0f}"
                 f" | {median(column(rows, 'canvases')):.0f} ({median(column(rows, 'alloc_mb')):.0f}) | {median(column(rows, 'moving_canvases')):.0f} | {median(column(rows, 'errors')):.0f} |")
+    return "\n".join(lines)
+
+
+def kinds_of(rows: list[dict]) -> str:
+    """The jobs asked by kind, the median over the runs (a kind a run did not ask counts 0)."""
+    names = sorted({k for r in rows for k in r.get("kinds", {})})
+    return ", ".join(f"{k} {median([r.get('kinds', {}).get(k, 0) for r in rows]):.0f}" for k in names) or "none"
+
+
+def city_table(table: dict[str, dict[str, list[dict]]]) -> str:
+    """CITY-LOOK 7.3, per row."""
+    lines = ["| view / scenario | view sharp (tiles) ms | jobs by kind | MB kept at tiles / ring | placements (moving) | longest frame ms | longest long animation frame ms | forced style ms |",
+             "|---|---|---|---|---|---|---|---|"]
+    for view, names in table.items():
+        for name, rows in names.items():
+            lines.append(f"| {view}/{name} | {with_range(column(rows, 'sharp_tiles'))} | {kinds_of(rows)} | {with_range(column(rows, 'mb_tiles'), 1)} / {with_range(column(rows, 'mb_ring'), 1)}"
+                         f" | {with_range(column(rows, 'pchanges'))} ({with_range(column(rows, 'pmoving'))}) | {with_range(column(rows, 'max'))} | {with_range(column(rows, 'loafmax'))} | {with_range(column(rows, 'forced'), 1)} |")
+    return "\n".join(lines)
+
+
+def city_targets(summary: dict, before: dict | None) -> str:
+    """The targets of 7.3 with what was measured; a row whose scenario was not run is left out."""
+    lines = ["| Measure | Before | After | Target | |", "|---|---|---|---|---|"]
+    for label, key, field, target in CITY_ROWS:
+        now = get(summary, key, field)
+        if now is None:
+            continue
+        b = get(before, key, field)
+        verdict = "recorded" if target is None else mark(now <= target)
+        lines.append(f"| {label} | {'n/a' if b is None else f'{b:.0f}'} | {now:.0f} | {'-' if target is None else f'<= {target}'} | {verdict} |")
     return "\n".join(lines)
 
 
@@ -401,6 +467,10 @@ def main(argv: list[str] | None = None) -> int:
     print(done_tables(summary, before, "ring"))
     print()
     print(done_tables(summary, before, "view"))
+    print()
+    print(city_table(table))
+    print()
+    print(city_targets(summary, before))
     return 1 if failed else 0
 
 
