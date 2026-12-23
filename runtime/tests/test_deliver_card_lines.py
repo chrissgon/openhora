@@ -56,7 +56,7 @@ def test_the_lines_that_the_document_decides_are_present_or_absent_by_what_it_ho
 def test_the_english_body_is_what_it_was_before_the_lines_so_a_stored_body_and_its_hash_do_not_change():
     doc = make(blocks=2)
     assert dd.body(doc, DIGEST).splitlines()[:3] == [
-        "Platform: instagram", f"Post: {POST}", f"Video: render-{VIDEO_SHA[:12]}.mp4, 12.3 MB, 31.0 s, sha256 {VIDEO_SHA}"]
+        "Platform: instagram", f"Post: {POST}", f"Video: render-{VIDEO_SHA[:12]}.mp4, 12.3 MB, 31.0 s, check code {VIDEO_SHA}"]
     assert dd.body(doc, DIGEST).splitlines()[-1] == dd.CLOSING
 
 
@@ -128,12 +128,12 @@ def test_a_render_with_nothing_left_out_has_the_document_the_body_and_the_card_i
     assert dd.build(task=12, recording="0123456789abcdef", platform="instagram", post=POST, video=doc["video"], cover=doc["cover"], verify_platform="instagram",
                     preview=doc["preview"], left_out=()) == doc
     assert not any("LEFT_OUT" in k for k, _ in dd.card_lines(doc, DIGEST)) and "Left out" not in dd.body(doc, DIGEST)
-    # pinned against the output of the code before V9b-3f: the same document, and so the same digest, and the same body
+    # the document is pinned against the output of the code before V9b-3f; the body, against the words of the sentences of 2026-12-23
     assert hashlib.sha256(json.dumps(doc, sort_keys=True).encode()).hexdigest() == "12db81b2a4dfa9bc2d580b6a0470b171a882673ff712cbd1e04618cacda5c332"
-    assert hashlib.sha256(dd.body(doc, "d" * 64).encode()).hexdigest() == "9b8402d9b1da2cfa60feb66bf46b35cc9f8f48b28784fa98a7f07652ea8b9784"
+    assert hashlib.sha256(dd.body(doc, "d" * 64).encode()).hexdigest() == "6a6ec02591479561b6c6ef3f838bc04d901fa13efd9ed57c640e79d555eabf32"
     assert dd.body(doc, DIGEST).splitlines() == [
-        "Platform: instagram", f"Post: {POST}", f"Video: render-{VIDEO_SHA[:12]}.mp4, 12.3 MB, 31.0 s, sha256 {VIDEO_SHA}", f"Cover: cover-{COVER_SHA[:12]}.png, sha256 {COVER_SHA}",
-        "verified for instagram", "no animation blocks", f"preview {VIDEO_SHA}, made from {VIDEO_SHA}", f"Delivery document sha256 {DIGEST}", dd.CLOSING]
+        "Platform: instagram", f"Post: {POST}", f"Video: render-{VIDEO_SHA[:12]}.mp4, 12.3 MB, 31.0 s, check code {VIDEO_SHA}", f"Cover: cover-{COVER_SHA[:12]}.png, check code {COVER_SHA}",
+        "verified for instagram", "no animation blocks", f"preview, check code {VIDEO_SHA}, made from {VIDEO_SHA}", f"Check code of this delivery: {DIGEST}", dd.CLOSING]
 
 
 def test_the_card_has_one_line_per_row_and_the_body_one_line_per_row_and_they_say_the_same_in_english():
@@ -145,7 +145,7 @@ def test_the_card_has_one_line_per_row_and_the_body_one_line_per_row_and_they_sa
     assert [l for l in dd.body(doc, DIGEST).splitlines() if l.startswith("Left out")] == [
         "Left out of the video: a3, picture, another scene starts at the same time", "Left out of the video: b1, text highlight, a picture covers it",
         "Left out of the video: p1, effect, the zoom is too short"]
-    assert dd.body(doc, DIGEST).splitlines()[-2].startswith("Delivery document sha256") and dd.summary(doc)["left_out"] == 3
+    assert dd.body(doc, DIGEST).splitlines()[-2].startswith("Check code of this delivery: ") and dd.summary(doc)["left_out"] == 3
 
 
 def test_in_portuguese_the_card_says_the_rows_in_words():

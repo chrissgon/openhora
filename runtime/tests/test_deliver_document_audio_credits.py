@@ -32,7 +32,7 @@ OWN_CC0 = [{"id": "calm-loop", "kind": "music", "sha256": SHA, "source": "own", 
            {"id": "pop", "kind": "sfx", "sha256": "b" * 64, "source": "tune", "licence": "cc0-1.0, tune item pop-1"}]
 DRAWN = {"sfx": 3, "dropouts": 2, "loudness": {"integrated_lufs": -14, "true_peak_db": -1.5}}
 CREDITS = ['"Soft rain" by Ione Marsh, CC BY 4.0, https://tune.example/s/rain-1']
-GOLDEN = "0a4956c7161be27d85972ffb9c9a7d658d09be494be5756360d125f2bd116b5e"      # sha256 of [document, body, card] for OWN_CC0 and DRAWN, made by the code of the commit before this package, and again when the words of the body changed (SENTENCES)
+GOLDEN = "50625dd0b21c1ee130670226d0189b31a3e35f5736544f2d56958ebd71271ecb"      # sha256 of [document, body, card] for OWN_CC0 and DRAWN, made by the code of the commit before this package, and again when the words of the body changed (SENTENCES)
 
 
 def doc(rows, **more):

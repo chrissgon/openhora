@@ -1,8 +1,8 @@
 {
   "package": "cb-7",
   "table": {
-    "CARD_CAL_OCCURRENCE_CANCEL": "O código cancela só esta vez depois da sua aprovação, e nada mais. Se dá para restaurar uma ocorrência cancelada ainda não foi verificado.",
-    "CARD_CAL_OCCURRENCE_CANCEL_OUTLOOK": "O código cancela só esta vez depois da sua aprovação, e nada mais. O Outlook a move para Itens Excluídos; se dá para restaurá-la de lá ainda não foi verificado.",
+    "CARD_CAL_OCCURRENCE_CANCEL": "A plataforma cancela só esta vez quando você aprovar, e nada mais. Se dá para restaurar uma ocorrência cancelada ainda não foi verificado.",
+    "CARD_CAL_OCCURRENCE_CANCEL_OUTLOOK": "A plataforma cancela só esta vez quando você aprovar, e nada mais. O Outlook a move para Itens Excluídos; se dá para restaurá-la de lá ainda não foi verificado.",
     "CARD_CAL_OCCURRENCE_STAYS": "O resto da série continua como está.",
     "CARD_CAL_REPEAT_DAILY": "Repete: todo dia, sem data de fim",
     "CARD_CAL_REPEAT_NOTE": "Para mudar a série, use o app da agenda; para cancelar a série inteira, peça aqui.",
@@ -13,8 +13,8 @@
     "CARD_CAL_REPEAT_WEEKLY_TH": "Repete: toda quinta-feira, sem data de fim",
     "CARD_CAL_REPEAT_WEEKLY_TU": "Repete: toda terça-feira, sem data de fim",
     "CARD_CAL_REPEAT_WEEKLY_WE": "Repete: toda quarta-feira, sem data de fim",
-    "CARD_CAL_SERIES_CANCEL": "O código cancela a série inteira depois da sua aprovação: todas as ocorrências saem da agenda. O Google deve movê-la para a lixeira da agenda, de onde você pode restaurá-la por 30 dias (Google Agenda, Lixeira); isso ainda não foi verificado.",
-    "CARD_CAL_SERIES_CANCEL_OUTLOOK": "O código cancela a série inteira depois da sua aprovação: todas as ocorrências saem da agenda. O Outlook a move para Itens Excluídos; se dá para restaurá-la de lá ainda não foi verificado.",
+    "CARD_CAL_SERIES_CANCEL": "A plataforma cancela a série inteira quando você aprovar: todas as ocorrências saem da agenda. O Google deve movê-la para a lixeira da agenda, de onde você pode restaurá-la por 30 dias (Google Agenda, Lixeira); isso ainda não foi verificado.",
+    "CARD_CAL_SERIES_CANCEL_OUTLOOK": "A plataforma cancela a série inteira quando você aprovar: todas as ocorrências saem da agenda. O Outlook a move para Itens Excluídos; se dá para restaurá-la de lá ainda não foi verificado.",
     "CARD_CAL_SERIES_SINCE": "A série começou em: {when}",
     "OUT_CAL_CANCEL_OCCURRENCE": "Só essa vez foi cancelada ({service}); a série continua.",
     "OUT_CAL_CANCEL_SERIES": "Série cancelada ({service}).",
