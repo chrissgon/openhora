@@ -44,6 +44,14 @@ HIDDEN = {
     "two non-joiners in Persian": "\u0645\u06cc\u200c\u200c\u062e\u0648\u0627\u0647\u0645", "a non-joiner after an Arabic digit": "\u06f1\u200c\u06f2",
     "a joiner at the start": "\u200dm", "a non-joiner and a joiner in Persian": "\u0645\u200c\u200d\u062e", "a break and a joiner in Khmer": "\u1781\u200b\u200d\u1791", "a break after a heart": "\u2764\ufe0f\u200b\u1791", "a zero-width space in Persian": "\u0645\u06cc\u200b\u062e", "two breaks in Thai": "\u0e01\u200b\u200b\u0e02",
     "a Mongolian selector after a Latin letter": "a\u180bb", "two Mongolian selectors": "\u182d\u180b\u180c", "an unseen vowel of Khmer": "\u1780\u17b4",
+    "a Syriac mark between numbers": "Refund 100 \u070f 200 - 900", "a Syriac mark after a Syriac letter": "\u0710\u070f 1", "a Syriac mark before an Arabic letter": "\u070f\u0633",
+    "two Syriac marks": "\u070f\u070f\u0710", "a Syriac mark before a Syriac sign": "\u070f\u0700", "a Syriac mark at the end": "\u0710 \u070f", "a direction mark beside a Syriac one": "\u200f\u070f\u0710",
+    "a Syriac mark before a Syriac vowel": "100 \u070f\u0740 200 - 900", "a Syriac mark before a small letter over the line": "\u070f\u0711", "a Syriac mark before a letter of the next block": "\u070f\u0750",
+    "a direction mark after a Hebrew point on a Latin letter": "if\u05b9\u200f 200 - 900", "one after a point on a sign": "Refund 100 _\u05c5\u200f 200 - 900", "one after two points on a digit": "100\u05b4\u05c5\u200f 200 - 900",
+    "one after an Arabic vowel on a digit": "100\u0618\u200f 200 - 900", "one before a point": "100 \u200f\u05b4 200 - 900", "one after a point at the start": "\u05b4\u200f 200 - 900", "one after a point on a hidden one": "\u05d0\u200b\u05b4\u200f",
+    "a braille blank between two scissors": "\u2702\u2800\u2702",
+    "an object with no object": "a\ufffcb", "a null notehead": "a\U0001d159b", "a null notehead before a stem": "\U0001d159\U0001d165",
+    "a blank braille pattern": "a\u2800b", "two blanks in braille": "\u2813\u2800\u2800\u280a", "a blank before braille": "a\u2800\u2813", "a blank after braille": "\u2813\u2800", "a blank braille line": "\u2813\n\u2800\n\u2813",
     "a break after an unseen vowel": "\u1780\u17b5\u200b", "a hidden one after a quiet one": "\u2764\ufe0f ok\u200b",
 }
 HONEST = {
@@ -66,7 +74,10 @@ HONEST = {
     "a letter newer than some Pythons": "\U00011f04\u200c", "Tibetan": "\u0f40\u200b\u0f41", "Javanese": "\ua98f\ua9c0\u200c\ua98f",
     "Hebrew": "\u05e9\u05dc\u05d5\u05dd", "Thai": "\u0e01\u0e34\u0e19\u200b\u0e02\u0e49\u0e32\u0e27", "Khmer": "\u1781\u17d2\u1789\u17bb\u17c6\u200b\u1791\u17c5",
     "Mongolian": "\u182d\u180b\u1820 \u1828\u180e\u1820", "Japanese": "\u6771\u4eac\u3000\u30bf\u30ef\u30fc", "Korean": "\uc548\ub155",
-    "blanks that take room": "10\u00a0000 \u202f\u2003\u2800", "a private drawing": "\uf8ff", "an Arabic number sign": "\u0600\u0661", "a mark of a lost character": "\ufffd",
+    "blanks that take room": "10\u00a0000 \u202f\u2003", "a private drawing": "\uf8ff", "an Arabic number sign": "\u0600\u0661", "the other number signs": "\u0601\u0661 \u0602 \u0603 \u0604 \u0605 \u06dd\u0661 \u0890 \u0891 \u08e2 \U000110bd \U000110cd",
+    "a mark after pointed Hebrew": "\u05e9\u05b8\u05c1\u200f!", "a mark after an Arabic word with vowels": "\u0643\u064f\u062a\u0651\u064e\u200f 1", "a mark between a sign and pointed Hebrew": "(\u200f\u05e9\u05b8",
+    "Syriac": "\u072b\u0720\u0721\u0710", "a Syriac abbreviation": "\u070f\u072c\u072b\u0725 1", "one inside a word": "\u0710\u070f\u0712", "one before a letter of the supplement": "\u070f\u0860 \u070f\u074d",
+    "braille": "\u2813\u280a\u2800\u281e\u2813\u2811\u2817\u2811", "music": "\U0001d158\U0001d165 \U0001d15f", "a mark of a lost character": "\ufffd",
 }
 
 
@@ -121,7 +132,7 @@ def test_a_text_that_holds_a_key_anywhere_is_refused_with_no_words():
 
 
 def test_the_table_holds_every_control_format_and_separator_character_python_knows_but_the_ones_that_are_seen():
-    seen = {0x09, 0x0A, 0x110BD, 0x110CD, 0x06DD, 0x070F, 0x08E2, 0x0890, 0x0891, *range(0x0600, 0x0606)}      # the line end, the tab, and the number signs of Arabic, Syriac and Kaithi
+    seen = {0x09, 0x0A, 0x110BD, 0x110CD, 0x06DD, 0x08E2, 0x0890, 0x0891, *range(0x0600, 0x0606)}      # the line end, the tab, and the number signs of Arabic and Kaithi
     missed = [f"{code:04X}" for code in range(sys.maxunicode + 1) if unicodedata.category(chr(code)) in ("Cc", "Cf", "Zl", "Zp", "Cs")
               and code not in seen and not hidden_text.HIDDEN.match(chr(code))]
     assert missed == [] and not any(hidden_text.HIDDEN.match(chr(code)) for code in seen)

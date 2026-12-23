@@ -13,23 +13,27 @@ the title and body of a pull request (runtime/effect_pull_request.py) refuse whe
                   when the texts, read without their hidden characters, hold what looks like a credential
 
 REFUSED is the table of code points that draw nothing: the controls but the line end and the tab, the marks and controls of the text's direction, the
-zero-width characters, the fillers and selectors, the tag characters. A code point of the table is quiet only in a place where it has a use, and these are all:
+zero-width characters, the fillers and selectors, the tag characters, and the four of HIDDEN-CHARS-2 (some draw a blank, or a box in some fonts).
+A code point of the table is quiet only in a place where it has a use, and these are all:
 
   selector       U+FE0F or U+FE0E, one, right after an emoji or a symbol that has two looks (EMOJI)
   keycap         U+FE0F between a digit, `#` or `*` and U+20E3
   emoji joiner   U+200D between two emoji (the first may end in its selector): a family, a profession
   flag           the tag characters of the flags of England, Scotland and Wales, whole and exact (FLAGS)
   script joiner  U+200C or U+200D, one, right before or right after a letter or a mark of a script that shapes with it (JOINING: Arabic, the Indic scripts...)
-  direction mark U+200E, U+200F or U+061C, one, right before or right after a letter of a script written from right to left (RIGHT_TO_LEFT)
+  direction mark U+200E, U+200F or U+061C, one, right before a letter of a script written from right to left (RIGHT_TO_LEFT), or right after one with its points and vowels.
+                 A point alone does not count: on a Latin letter or a sign it is nearly unseen, and the mark would turn the order
   word break     U+200B, one, right before or right after a character of a script written without spaces (UNSPACED: Thai, Lao, Khmer, Myanmar...)
   Mongolian      a selector or the vowel separator of Mongolian, one, right after a Mongolian letter
+  Syriac mark    U+070F right before a Syriac letter (SYRIAC): the line over an abbreviation. Anywhere else it is one more mark of direction
+  braille blank  U+2800, one, between two braille patterns that have dots: how braille writes the space between two words
 
 The place is decided by the characters before and after, so two hidden characters in a row are refused everywhere but in those sequences.
 A character that is seen is never refused: a blank (a no-break space, an ideographic space), a private-use character (a box, or a font's own drawing), the
-number signs of Arabic. The embeddings, the overrides and the isolates of the direction are never quiet.
+number signs of Arabic and Kaithi. The embeddings, the overrides and the isolates of the direction are never quiet.
 
 The table is written out and does not follow the Unicode version of the Python that runs it. What is a letter does; a character that Python does not know
-yet counts as one.
+yet counts as one, but not beside a direction mark, where it could be a point.
 
 It reads and writes no file. Standard library only, plus the phrase table and the credential scan of runtime/workcopy.py. Runs on Python 3.9: python3 runtime/hidden_text.py --help
 """
@@ -48,6 +52,7 @@ REFUSED = (
     (0x0000, 0x0008), (0x000B, 0x001F), (0x007F, 0x009F),      # the controls, C0 and C1, but the tab and the line end
     (0x00AD, 0x00AD),                                          # the soft hyphen
     (0x034F, 0x034F),                                          # the combining grapheme joiner
+    (0x070F, 0x070F),                                          # the abbreviation mark of Syriac: outside Syriac it turns the order as U+200F does
     (0x061C, 0x061C), (0x200E, 0x200F), (0x202A, 0x202E), (0x2066, 0x2069),      # the direction of the text: marks, embeddings, overrides, isolates
     (0x115F, 0x1160), (0x3164, 0x3164), (0xFFA0, 0xFFA0), (0x17B4, 0x17B5),      # fillers of Hangul, the unseen vowels of Khmer
     (0x180B, 0x180F),                                          # the selectors and the vowel separator of Mongolian
@@ -56,7 +61,9 @@ REFUSED = (
     (0x206A, 0x206F),                                          # deprecated format controls
     (0xD800, 0xDFFF),                                          # surrogates: no character at all
     (0xFE00, 0xFE0F),                                          # selectors
-    (0xFFF0, 0xFFFB),                                          # unassigned and unseen, and the annotation controls
+    (0x2800, 0x2800),                                          # the braille pattern with no dots
+    (0xFFF0, 0xFFFC),                                          # unassigned and unseen, the annotation controls, and the object replacement character
+    (0x1D159, 0x1D159),                                        # the null notehead of music
     (0x13430, 0x1343F), (0x1BCA0, 0x1BCA3), (0x1D173, 0x1D17A),      # format controls of hieroglyphs, shorthand and music
     (0xE0000, 0xE0FFF),                                        # the tag characters, the other selectors, and what is unseen around them
 )
@@ -70,10 +77,13 @@ UNSPACED = ((0x0E00, 0x0FFF), (0x1000, 0x109F), (0x1780, 0x17FF), (0x1950, 0x19F
             (0xAA00, 0xAA7F))      # Thai, Lao, Tibetan, Myanmar, Khmer, the Tai scripts, Cham
 RIGHT_TO_LEFT = ((0x0590, 0x08FF), (0xFB1D, 0xFDFF), (0xFE70, 0xFEFE), (0x10800, 0x10FFF), (0x1E800, 0x1EFFF))      # Hebrew, Arabic, Syriac, Thaana, N'Ko and the older ones
 MONGOLIAN = ((0x1820, 0x18AA),)
+SYRIAC = ((0x0710, 0x0710), (0x0712, 0x072F), (0x074D, 0x074F), (0x0860, 0x086A))      # its letters, and not its signs and vowels
+BRAILLE = ((0x2801, 0x28FF),)      # the patterns that have dots
 MARKS = "\u200e\u200f\u061c"
 NEAR_SIDE, NEAR_MAX, WORD_MAX = 200, 30, 12      # characters read on each side of the hidden one, of the words shown, and of one word
 PUNCTUATION = ".,;:!?()[]\"'\u201c\u201d\u2018\u2019\u00ab\u00bb\u2026"
 ZWSP, ZWNJ, ZWJ, TEXT_LOOK, EMOJI_LOOK, KEYCAP = "\u200b", "\u200c", "\u200d", "\ufe0e", "\ufe0f", "\u20e3"
+SYRIAC_MARK, BRAILLE_BLANK = "\u070f", "\u2800"
 FLAGS = tuple("\U0001f3f4" + "".join(chr(0xE0000 + ord(c)) for c in region) + "\U000e007f" for region in ("gbeng", "gbsct", "gbwls"))
 
 
@@ -93,6 +103,17 @@ def _letter(char: str, ranges) -> bool:
     return _in(char, ranges) and (unicodedata.category(char)[0] in "LM" or unicodedata.category(char) == "Cn")
 
 
+def _right_to_left(char: str) -> bool:
+    return _in(char, RIGHT_TO_LEFT) and unicodedata.category(char)[0] == "L"
+
+
+def _base(text: str, at: int) -> str:
+    """The character that the points and vowels right before `at` stand on (the one right before it when there is none), or "" at the start of the text."""
+    while at and unicodedata.category(text[at - 1])[0] == "M" and not HIDDEN.match(text[at - 1]):
+        at -= 1
+    return text[at - 1:at] if at else ""
+
+
 def _quiet(text: str, at: int) -> bool:
     """Whether the hidden character at `at` is in a place where it has a use (the module's text lists them all)."""
     char, before, after = text[at], text[at - 1:at], text[at + 1:at + 2]
@@ -109,8 +130,13 @@ def _quiet(text: str, at: int) -> bool:
             return False
         if char == ZWSP:
             return _in(before, UNSPACED) or _in(after, UNSPACED)
-        ranges = RIGHT_TO_LEFT if char in MARKS else JOINING
-        return _letter(before, ranges) or _letter(after, ranges)
+        if char in MARKS:
+            return _right_to_left(_base(text, at)) or _right_to_left(after)
+        return _letter(before, JOINING) or _letter(after, JOINING)
+    if char == SYRIAC_MARK:
+        return _letter(after, SYRIAC)
+    if char == BRAILLE_BLANK:
+        return _in(before, BRAILLE) and _in(after, BRAILLE)
     return "\u180b" <= char <= "\u180f" and _letter(before, MONGOLIAN)
 
 
