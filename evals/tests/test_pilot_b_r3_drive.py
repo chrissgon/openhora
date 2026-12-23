@@ -467,7 +467,27 @@ def test_a_killed_and_resumed_arm_gives_the_line_of_one_never_stopped(pilot, arm
             pilot.arm(arm)
     line = pilot.arm(arm)
     assert line["attempt"] == 2 and line["outcome"] == "completed"
-    assert clean(line) == clean(never)
+    assert clean(line) == clean(never)                                  # with it: every call was given its full limit
+    usd, attempts = drive.failed_money(pilot.out)
+    assert attempts == 1 and usd > 0 and drive.failed_money(other) == (0.0, 0)
+
+
+def test_a_capped_call_is_not_run_again(pilot):
+    pilot.monkeypatch.setattr(d, "budget_stopped", lambda dest, cost: True)
+    pilot.stub.fail = lambda prompt, model: "adapter"
+    first = pilot.arm("S")
+    calls = len(pilot.stub.log)
+    assert first["cause"] in ("ok", "capped") and first["outcome"] != "infrastructure" and len(first["calls"]) == 1
+    assert drive.plan_jobs(pilot.out, 1, ["S"], ["T1"], drive.parse_runs("1")) == []      # the resume has nothing to do
+    assert pilot.arm("S")["calls"] == first["calls"] and len(pilot.stub.log) == calls     # nor would a new walk run it
+    assert drive.failed_money(pilot.out) == (0.0, 0)
+
+
+def test_the_driver_says_what_the_failed_attempts_cost(pilot, capsys):
+    pilot.monkeypatch.setattr(drive.Part, "cost_of", lambda self, dest, ceiling: 0.4)
+    pilot.stub.fail = lambda prompt, model: "adapter"
+    assert drive.drive(args_for(pilot), [("T1", 1, ["P"])], child=in_process(pilot)) == drive.EXIT_INFRA
+    assert "Failed attempts, not in the lines: 1.20 USD in 3 attempts" in capsys.readouterr().out
 
 
 def test_one_out_folder_holds_stages_1_and_2_and_the_trial_apart(tmp_path):

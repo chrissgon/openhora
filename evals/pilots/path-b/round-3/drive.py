@@ -1196,6 +1196,20 @@ def collect(out: str) -> list:
     return lines
 
 
+def failed_money(out: str) -> tuple:
+    """(USD, attempts) of the attempts that did not finish: every part folder with a spent.json and no done.json. None of it
+    is in the lines. For a child that was killed during a call it is the most that call could have spent."""
+    usd, attempts = 0.0, 0
+    for folder, _dirs, names in os.walk(os.path.join(out, "runs")):
+        if "spent.json" in names and "done.json" not in names:
+            try:
+                spent = float(read_json(os.path.join(folder, "spent.json"))["usd"])
+            except (OSError, ValueError, KeyError, TypeError):
+                continue
+            usd, attempts = usd + spent, attempts + 1
+    return usd, attempts
+
+
 def drive(args, jobs: list, sleep=time.sleep, now=time.time, child=run_child) -> int:
     todo, running = collections.deque(jobs), {}
     failure, quota, interrupted = None, False, False
@@ -1244,6 +1258,9 @@ def drive(args, jobs: list, sleep=time.sleep, now=time.time, child=run_child) ->
         for number, handler in previous.items():
             signal.signal(number, handler)
     collect(args.out)
+    usd, attempts = failed_money(args.out)
+    if attempts:
+        print(f"Failed attempts, not in the lines: {usd:.2f} USD in {attempts} attempts")
     if interrupted:
         print("Error: interrupted; the children were ended", file=sys.stderr)
         return 130
