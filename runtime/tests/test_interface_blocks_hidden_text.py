@@ -19,7 +19,7 @@ const marked = {
   lrm: "\u200E", rlm: "\u200F", alm: "\u061C", lre: "\u202A", rlo: "\u202E", pdf: "\u202C", lri: "\u2066", pdi: "\u2069", invisibleTimes: "\u2062", annotation: "\uFFF9",
   nul: "\u0000", bell: "\u0007", cr: "a\rb", escape: "\u001B", del: "\u007F", c1: "\u0085", privateUse: "\uE000", privateAstral: cp(0x100000), lone: "\uD800",
   cgj: "\u034F", hangul: "\u115F", hangulV: "\u1160", khmer: "\u17B4", mongolian: "\u180B", mongolianVs: "\u180F", brailleBlank: "\u2800", filler: "\u3164",
-  halfFiller: "\uFFA0", lineSep: "a\u2028b", paraSep: "a\u2029b", object: "\uFFFC", notehead: cp(0x1D159), syriacMarkLatin: "100 \u070F 200", vs1: "\uFE00", vs15: "a\uFE0E", vs16Letter: "a\uFE0F", vs16Start: "\uFE0F", vsSup: cp(0xE0100), vsSupLast: cp(0xE01EF),
+  halfFiller: "\uFFA0", hairSpace: "north\u200Awind", lineSep: "a\u2028b", paraSep: "a\u2029b", object: "\uFFFC", notehead: cp(0x1D159), syriacMarkLatin: "100 \u070F 200", vs1: "\uFE00", vs15: "a\uFE0E", vs16Letter: "a\uFE0F", vs16Start: "\uFE0F", vsSup: cp(0xE0100), vsSupLast: cp(0xE01EF),
   tag: cp(0xE0041), tagCancel: cp(0xE007F), reserved: "\u2065",
 };
 const quiet = {
@@ -59,7 +59,7 @@ def test_each_class_is_marked_each_ordinary_text_is_quiet_and_a_run_is_one_mark(
              "lre": "202A", "rlo": "202E", "pdf": "202C", "lri": "2066", "pdi": "2069", "invisibleTimes": "2062", "annotation": "FFF9", "nul": "0000", "bell": "0007",
              "cr": "000D", "escape": "001B", "del": "007F", "c1": "0085", "privateUse": "E000", "privateAstral": "100000", "lone": "D800", "cgj": "034F",
              "hangul": "115F", "hangulV": "1160", "khmer": "17B4", "mongolian": "180B", "mongolianVs": "180F", "brailleBlank": "2800", "filler": "3164",
-             "halfFiller": "FFA0", "lineSep": "2028", "paraSep": "2029", "object": "FFFC", "notehead": "1D159", "syriacMarkLatin": "070F", "vs1": "FE00", "vs15": "FE0E", "vs16Letter": "FE0F", "vs16Start": "FE0F", "vsSup": "E0100", "vsSupLast": "E01EF",
+             "halfFiller": "FFA0", "hairSpace": "200A", "lineSep": "2028", "paraSep": "2029", "object": "FFFC", "notehead": "1D159", "syriacMarkLatin": "070F", "vs1": "FE00", "vs15": "FE0E", "vs16Letter": "FE0F", "vs16Start": "FE0F", "vsSup": "E0100", "vsSupLast": "E01EF",
              "tag": "E0041", "tagCancel": "E007F", "reserved": "2065"}
     assert o["marked"] == {k: [[f"U+{c}", f"hidden character U+{c}", 1]] for k, c in codes.items()}
     assert o["quiet"] == {k: [] for k in o["quiet"]} and len(o["quiet"]) == 9
@@ -194,7 +194,7 @@ const same = {
   lineSeparator: "a\u2028b", controls: "a\u0000\u0085b", filler: "\u3164", khmerVowel: "\u1780\u17B4", numberSigns: "\u0600\u0661 \u06DD", plain: "Ordinary text, 1 2 3.\n\tNext line.",
 };
 const differs = {
-  syriacMarkLatin: "100 \u070F 200", syriacMarkSyriac: "\u070F\u0712\u0713", carriageReturn: "a\r\nb", privateUse: "\uE000", object: "a\uFFFC", notehead: cp(0x1D159), brailleBlank: "\u2800",
+  syriacMarkLatin: "100 \u070F 200", syriacMarkSyriac: "\u070F\u0712\u0713", carriageReturn: "a\r\nb", privateUse: "\uE000", object: "a\uFFFC", notehead: cp(0x1D159), brailleBlank: "\u2800", hairSpace: "a\u200Ab", thinSpace: "a\u2009b",
 };
 const out = { same: {}, differs: {} };
 for (const [k, v] of Object.entries(same)) out.same[k] = marks(v);
@@ -218,7 +218,7 @@ def test_the_quiet_places_are_those_the_service_lets_through_and_the_sentence_na
     assert loud["twoLooks"] == ["U+FE0E"] and loud["zwspTwice"] == ["U+200B ×2"] and loud["mongolianTwice"] == ["U+180B"]
     assert loud["lrm"] == ["U+200E"] and loud["rlm"] == ["U+200F"] and loud["alm"] == ["U+061C"], "they change the order: marked everywhere"
     assert o["differs"] == {"syriacMarkLatin": ["U+070F"], "syriacMarkSyriac": [], "carriageReturn": [], "privateUse": ["U+E000"], "object": ["U+FFFC"],
-                            "notehead": ["U+1D159"], "brailleBlank": ["U+2800"]}
+                            "notehead": ["U+1D159"], "brailleBlank": ["U+2800"], "hairSpace": ["U+200A"], "thinSpace": []}
     assert o["lines"] == ["This text holds 2 characters that cannot be seen: U+202E, U+200B. They are marked below.",
                           "This text holds 1 character that cannot be seen: U+200B. Plain text shows where it is.",
                           "The title holds 8 characters that cannot be seen: U+061C, U+200B, U+2060, U+FEFF, U+00AD, U+200D and 2 more codes."]
@@ -272,21 +272,42 @@ const broken = createDecisionCard(handlers);
 broken.set(plan({ id: 1, hash: "hash-A" }));
 let threw = false;
 try { broken.set(plan({ id: 2, hash: "hash-B", plan: {} })); } catch { threw = true; }
-out.threw = [threw, broken.el.attrs["data-hash"]];
-try { qa(broken.el, ".wb-blk-dcd-actions button")[1].click(); } catch { /* the draw fails again */ }
+out.threw = [threw, broken.el.children.length, qa(broken.el, "button").length];
+// the same with a kind that has no hash, where only the card's own state could stop an answer for the decision that was never drawn
+const accept = (id, title) => question({ id, title, hash: "", kind: "acceptance", actions: ["accepted", "rejected"] });
+const failing = createDecisionCard({ ...handlers, markdown: (t) => { if (t === "B") throw new Error("renderer"); const n = document.createElement("div"); n.textContent = t; return n; } });
+failing.set({ ...accept(1, "first"), text: "A" });
+const stale = q(failing.el, ".wb-blk-dcd-actions button");
+try { failing.set({ ...accept(2, "second"), text: "B" }); } catch { /* the draw fails */ }
+stale.click();
+out.emptied = failing.el.children.length;
+failing.set({ ...accept(3, "third"), text: "C" });
+out.drawnAgain = q(failing.el, ".wb-blk-dcd-title").textContent;
 out.sent = calls.filter((c) => c[0] === "answer");
 
-// the same text drawn again keeps the node and its sentence
-const kept = createDecisionCard(handlers);
-const text = "a\u200Bb".repeat(3);
-const nodes = () => [q(kept.el, ".wb-blk-dcd-exact"), q(kept.el, ".wb-blk-dcd-hidden")];
-kept.set(effect({ effect: { variant: "publish", text } }));
-const first = nodes();
-kept.set(effect({ age: "2 h", effect: { variant: "publish", text } }));
-const again = nodes();
-out.same = [again[0] === first[0], again[1] === first[1], q(kept.el, ".wb-blk-dcd-age").textContent];
-kept.set(effect({ id: 91, effect: { variant: "publish", text: text + "x" } }));
-out.other = [nodes()[0] === first[0], nodes()[0].textContent === text + "x"];
+// a drawn text altered from outside (a page translation, an extension): the press is refused, the card is drawn again from the decision, and then it works
+const altered = createDecisionCard(handlers);
+altered.set(effect({ effect: { variant: "publish", text: "a\\u200Bb" } }));
+q(altered.el, ".wb-blk-dcd-exact").textContent = "translated";
+const before = calls.length;
+qa(altered.el, ".wb-blk-dcd-actions button")[1].click();
+const redrawn = q(altered.el, ".wb-blk-dcd-exact").textContent === "a\\u200Bb";
+qa(altered.el, ".wb-blk-dcd-actions button")[1].click();
+out.altered = [redrawn, calls.slice(before).map((c) => c[0])];
+// no place that draws content with marks is translated
+const untranslated = [];
+const seen = (model, selector) => { const c = createDecisionCard(handlers); c.set(model); for (const n of qa(c.el, selector)) untranslated.push([selector, n.attrs.translate]); };
+seen(effect(), ".wb-blk-dcd-exact");
+seen(effect({ effect: { variant: "deliver", text: "v", credits: ["c"] } }), ".wb-blk-dcd-rows li");
+seen(question({ plain: true }), ".wb-blk-dcd-text");
+seen(fullPlan(), ".wb-blk-dcd-exact");
+seen(route(false), ".wb-blk-dcd-exact");
+seen(review(), ".wb-blk-dcd-path code");
+seen(failed(), ".wb-blk-dcd-command code");
+const p3 = createDecisionCard(handlers); p3.set(fullPlan());
+const cells = qa(p3.el, "tbody tr")[0].children;
+for (const i of [1, 2, 4, 5, 6]) untranslated.push([`cell ${i}`, cells[i].attrs.translate]);
+out.untranslated = untranslated;
 
 // a route's Plain text, and where a rendered text's marks are
 const r = createDecisionCard({ ...handlers, markdown: (t) => { const n = document.createElement("div"); n.textContent = t; return n; } });
@@ -325,7 +346,9 @@ def test_every_field_of_every_kind_is_marked_or_said_and_the_card_keeps_what_it_
     got = {k: v for k, v in o.items() if " " in k}
     assert got == {**expected, **{k: [False, False] for k in WITHOUT}}
     assert o["strange"] == ["", "", "5", "a"] and o["strangePlan"] == ""
-    assert o["threw"] == [True, "hash-A"] and o["sent"] == []
-    assert o["same"] == [True, True, "2 h"] and o["other"] == [False, True]
+    assert o["threw"] == [True, 0, 0] and o["sent"] == []
+    assert o["emptied"] == 0 and o["drawnAgain"] == "third"
+    assert o["altered"] == [True, ["stale", "answer"]]
+    assert len(o["untranslated"]) >= 12 and all(value == "no" for _, value in o["untranslated"]), o["untranslated"]
     assert o["route"] == [True, ["The agent's reply holds 1 character that cannot be seen: U+202E. Plain text shows where it is."], 0] and o["routePlain"] == [1, True]
     assert o["document"] == ["This text holds 1 character that cannot be seen: U+202E."], "no Plain text on this kind, so the sentence does not name it"

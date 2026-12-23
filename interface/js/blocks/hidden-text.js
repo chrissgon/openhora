@@ -1,10 +1,10 @@
 // @ts-check
 // Characters nobody can see in a text a person is asked to approve (B6c): which of them are marked, and the text drawn with each run of them in its own mark.
 // The text is never changed: the raw characters stay in the document, inside the mark, so `textContent`, a copy and the card's check at the press hold the
-// text as it came. The mark's words are drawn by the stylesheet (`data-mark`) and said by `aria-label`; neither is text of the document.
+// text as it came. Every node filled here says `translate="no"`: a translated text would not be the text of the decision. The mark's words are drawn by the stylesheet (`data-mark`) and said by `aria-label`; neither is text of the document.
 //
 // Marked: the format, control, private use, lone surrogate and default ignorable characters, the line and paragraph separators, the object replacement
-// character, the null notehead and the blank braille pattern. Quiet, and only these: tab, a newline (also as CR LF); the Arabic number signs, which are
+// character, the null notehead, the blank braille pattern and the hair space (under a pixel wide: two words read as one). Quiet, and only these: tab, a newline (also as CR LF); the Arabic number signs, which are
 // drawn although Unicode calls them format characters; the Syriac abbreviation mark before a Syriac letter; and the places where the service lets a hidden
 // character through (`runtime/hidden_text.py`, its tables EMOJI, JOINING, UNSPACED and MONGOLIAN): one U+FE0E or U+FE0F after an emoji or a symbol of two
 // looks, or U+FE0F in a keycap; U+200D between two emoji; the flags of England, Scotland and Wales, exactly; one U+200C or U+200D beside a letter or mark
@@ -12,14 +12,15 @@
 // hidden characters in a row are never quiet but in the emoji sequences. The marks of direction (U+200E, U+200F, U+061C) change the order and are marked
 // everywhere.
 //
-// The known limit: a quiet joiner carries one unseen bit per place (U+200C after a letter that does not join changes no pixel), and so does U+FE0F or
-// U+FE0E after a picture. It changes no order and no visible word; closing it would alarm on ordinary Persian and on ordinary emoji.
+// The known limit: the quiet places carry up to about two and a half unseen bits each. Between two letters of Khmer and its like, nothing, U+200B, U+200C
+// and U+200D look the same; between two emoji, no selector, U+FE0E or U+FE0F, each with or without U+200D; a joiner after a letter that does not join
+// changes no pixel. It changes no order and no visible word; closing it would alarm on ordinary text.
 //
 // The text is read once, and a neighbour is looked at only at a character that could be quiet.
 
 import { h } from "../dom.js";
 
-const UNSEEN = "[\\p{Cc}\\p{Cf}\\p{Co}\\p{Cs}\\p{Zl}\\p{Zp}\\p{Default_Ignorable_Code_Point}\\u2800\\uFFFC\\u{1D159}]";
+const UNSEEN = "[\\p{Cc}\\p{Cf}\\p{Co}\\p{Cs}\\p{Zl}\\p{Zp}\\p{Default_Ignorable_Code_Point}\\u2800\\u200A\\uFFFC\\u{1D159}]";
 const CANDIDATE = new RegExp(UNSEEN, "gu");
 const HIDDEN = new RegExp(UNSEEN, "u");
 /** The Arabic number signs and their like: format characters that are drawn. */
@@ -143,6 +144,7 @@ export function findHidden(value) {
  */
 export function withMarks(node, value) {
   const text = asText(value);
+  node.setAttribute("translate", "no");
   let from = 0;
   for (const run of findHidden(text).runs) {
     if (run.start > from) node.append(text.slice(from, run.start));
