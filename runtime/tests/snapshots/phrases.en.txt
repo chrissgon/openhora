@@ -1053,12 +1053,31 @@ RECUR_RULE_WEEKLY_TU: every Tuesday at 13:00
 RECUR_RULE_WEEKLY_WE: every Wednesday at 13:00
 RECUR_WHICH: Quarterly review repeats no weekends. Do you want to cancel just one time (say "cancel only Quarterly review on an example") or the whole series (say "cancel the whole series Quarterly review")?
 RECUR_WHICH_DAY: Quarterly review happens more than once in that period: 2. Say which day, for example "cancel only Quarterly review on an example".
+REFUSED_GATE_NO_KIND: This task stopped to ask for your approval, but the platform cannot do what it asks for. Nothing was sent. Read what it prepared below.
+REFUSED_POST_BLOCKED: The file of this post is marked as blocked. It was not sent for approval. Fix the post, take the mark off and ask again, or leave it unpublished.
+REFUSED_POST_IMAGE_CHANGED: The image changed while the post was being prepared. The post was not sent for approval. Ask again to use the image as it is now.
+REFUSED_POST_IMAGE_MISSING: The image of this post was not found. Put the image back in the project, then ask again.
+REFUSED_POST_MISSING: The file of this post was not found. Write the post first, then ask again.
+REFUSED_POST_NOT_ACCEPTED: This post could not be prepared, so it was not sent for approval. It may be too long, lack a part it needs, such as its day and time, or have an image that is missing or not accepted. Fix the post, then ask again.
+REFUSED_POST_PUBLISHED: This post was published already, so there is nothing to approve.
+REFUSED_POST_SECRET: The post or its first comment holds what looks like a password or a key. It was not sent for approval. Take it out of the text, then ask again.
+REFUSED_PR_BRANCHES: It was written for another place in the code than the one of this request. Answer here to have it written again.
+REFUSED_PR_CHANGES_BLOCKED: Its changes include something that is not allowed. The list is at the end of the text below. Answer here with what to change.
+REFUSED_PR_CHANGES_UNREAD: Its changes could not be read. Answer here to try again.
+REFUSED_PR_HIDDEN: Its text holds characters nobody can see. It was not sent for approval, as you could not check it all. Answer here to have it written again.
+REFUSED_PR_HIDDEN_NEAR: Its text holds characters nobody can see. Look near "move, review". It was not sent for approval, as you could not check it all. Answer here to have that part written again.
+REFUSED_PR_NOT_OPENED: The pull request was not opened.
+REFUSED_PR_NOT_SET_UP: This project does not say where its code is kept. Add that to the project's settings, then answer here to try again.
+REFUSED_PR_NO_CHANGES: It has no changes to send. Answer here with what to change.
+REFUSED_PR_TEXT_FORM: Its text is not in the expected form. Answer here to have it written again.
+REFUSED_PR_TEXT_MISSING: It was not possible to be sure which text it should have. Answer here to have it written again.
 REJECTED: Rejected #42.
 RELEASED: Released #42.
 REPLY_LINE: Reply to this message to answer.
 REPLY_TO_CARD: Reply to the card of this decision to act on it.
 REPLY_WORDS_LINE: Reply "yes" to approve or "no" to decline.
 REQUEST_NOT_ROUTED: Request 42 was not planned: it is the only free slot. Ask for it again when you want it planned.
+REST_OF_REQUEST: the rest of this request
 RM_ALREADY_BACK: Reminder 3 is already back.
 RM_BACK: Reminder #Wed 21/10/2026 13:00 is back as #Thu 22/10/2026 13:00.
 RM_BEING_SENT: Reminder 3 is being sent now.

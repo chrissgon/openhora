@@ -107,11 +107,12 @@ BUILTIN = re.compile(r"step_[a-z0-9_]+\.py")
 class StepFailure(Exception):
     """A step that stopped: a closed `code`, the `field` it names (never text), the `provider` word and what to do next
     (`next`: a command the person runs, or one fixed sentence). `detail` is the exact sentence of a service, which may quote an address, a subject or a file
-    name: it is returned to the one who started the step (the engine's result) and is never stored, in the task's note or in its state (W2)."""
+    name: it is returned to the one who started the step (the engine's result) and is never stored, in the task's note or in its state (W2). `said` is `next` as a phrase,
+    (key, fields), when it has one: it is kept in the failure record beside `next` and is not in the engine's result (runtime/refusal_note.py)."""
 
-    def __init__(self, code: str, field: str = "", provider: str = "", next: str = "", *, detail: str = ""):
+    def __init__(self, code: str, field: str = "", provider: str = "", next: str = "", *, detail: str = "", said=None):
         super().__init__(f"{code} {field}".strip())
-        self.code, self.field, self.provider, self.next, self.detail = code, field, provider, next, detail
+        self.code, self.field, self.provider, self.next, self.detail, self.said = code, field, provider, next, detail, said
 
 
 class Cancelled(Exception):
@@ -522,14 +523,18 @@ def next_step(kind: Kind, state: dict):
 def failure_record(name: str, failure: StepFailure, at: str) -> dict:
     code = failure.code if CODE.fullmatch(failure.code or "") else "failed"
     return {"step": name, "code": code, "field": failure.field if FIELD.fullmatch(failure.field or "") else "",
-            "provider": failure.provider if CODE.fullmatch(failure.provider or "") else "", "next": failure.next, "at": at}
+            "provider": failure.provider if CODE.fullmatch(failure.provider or "") else "", "next": failure.next, "at": at, **({"said": list(failure.said)} if failure.said else {})}
 
 
 def note_of(step: str, failure: StepFailure) -> str:
     """The task's note for a failed step: the step, the closed code, the field it names and the sentence that says what to do."""
-    record = failure_record(step, failure, "")
-    text = f"{step}: {record['code']}" + (f" {record['field']}" if record["field"] else "")
-    return text + (f" -- {failure.next}" if failure.next else "")
+    return note_text(failure_record(step, failure, ""))
+
+
+def note_text(record: dict) -> str:
+    """The note a failure record makes: what runtime/refusal_note.py compares a stored note with."""
+    text = f"{record['step']}: {record['code']}" + (f" {record['field']}" if record["field"] else "")
+    return text + (f" -- {record['next']}" if record["next"] else "")
 
 
 # --- running -------------------------------------------------------------------------------------------------------------------
