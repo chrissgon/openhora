@@ -143,7 +143,7 @@ def line(tmp_path, sender="telegram:1", *, channels=WITH, fallback=None, entry_=
     ctx = ctx_of(tmp_path, channels, accepted)
     given = outage() if fallback is None else fallback
     admission = turn_gate.admit(ctx, sender, fallback=given)
-    if admission is None:
+    if not isinstance(admission, turn_gate.Admission):
         return None, None
     got = turn_gate.call(admission, entry_ or entry(), SYSTEM, USER, deadline_ms=deadline_ms, params=PARAMS, fallback=given)
     if got.get("code") != "E_GATE":
@@ -306,8 +306,8 @@ def test_with_no_consent_and_the_primarys_breaker_open_the_line_is_not_admitted(
     Model(monkeypatch, {})
     for _ in range(turn_gate.BREAKER_FAILS):
         turn_gate.record(False)
-    assert turn_gate.admit(ctx_of(tmp_path, accepted=()), "telegram:1", fallback=outage()) is None
-    assert turn_gate.admit(ctx_of(tmp_path, accepted=(FIRST,)), "telegram:1", fallback=outage()) is not None
+    assert turn_gate.admit(ctx_of(tmp_path, accepted=()), "telegram:1", fallback=outage()).state == turn_gate.DOWN
+    assert isinstance(turn_gate.admit(ctx_of(tmp_path, accepted=(FIRST,)), "telegram:1", fallback=outage()), turn_gate.Admission)
 
 
 def test_a_context_with_no_store_has_no_consent_and_a_store_that_raises_neither(tmp_path):
@@ -370,7 +370,7 @@ def test_a_sender_without_the_group_gets_todays_behaviour_on_a_primary_failure(t
     assert model.routes() == [PRIMARY] and got == {"ok": False, "code": "E_UPSTREAM"}, "one call, the primary's own failure, no `attempts`"
     for _ in range(turn_gate.BREAKER_FAILS - 1):
         line(tmp_path, channels=WITHOUT, sender="telegram:2")
-    assert turn_gate.admit(ctx_of(tmp_path, WITHOUT), "telegram:3", fallback=outage()) is None, "with the primary's breaker open and no group, the line is not admitted (the line goes on as before)"
+    assert turn_gate.admit(ctx_of(tmp_path, WITHOUT), "telegram:3", fallback=outage()).state == turn_gate.DOWN, "with the primary's breaker open and no group, the line is not admitted (the sentence of the state)"
     assert model.routes() == [PRIMARY] * 3
 
 
@@ -473,7 +473,7 @@ def test_the_breakers_are_per_route_and_both_open_means_the_line_is_not_admitted
         clock.now += 1
     assert turn_gate._fallback_breakers[FIRST]["until"] > clock.now, "three fallback failures opened its own breaker"
     calls = len(model.calls)
-    assert turn_gate.admit(ctx_of(tmp_path), "telegram:99", fallback=outage()) is None, "both open: no admission, no call: `_no_decision` is what the caller does"
+    assert turn_gate.admit(ctx_of(tmp_path), "telegram:99", fallback=outage()).state == turn_gate.DOWN, "both open: no admission, no call: `_no_decision` is what the caller does"
     assert len(model.calls) == calls
     clock.now += turn_gate.BREAKER_OPEN + 1
     assert turn_gate.admit(ctx_of(tmp_path), "telegram:99", fallback=outage()) is not None, "both close after their time"

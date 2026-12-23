@@ -280,20 +280,26 @@ def swap(project: str, ctx: dict, old_id, open_new, matches, done_key: str, chan
 
 def _mail(project: str, ctx: dict, pending_id, entry, line, mail, channel, sender) -> dict:
     admission = turn_gate.admit(ctx, sender)
-    if admission is None:
-        return say(ctx, "RV_FAILED", pending_id)
+    if isinstance(admission, turn_gate.Refusal):
+        return say(ctx, turn_gate.SENTENCES.get(admission.state, "RV_FAILED"), pending_id)      # the sentence of the state, then the card again
     revised, ok, asked = None, False, None
+    called, answered = False, False
     try:
-        got = turn_gate.call(admission, entry, mail_revise.prompt_template(), mail_revise.message(ops_interpret._tag(ctx["cfg"]), mail["subject"], mail["body"], line),
+        system, user = mail_revise.prompt_template(), mail_revise.message(ops_interpret._tag(ctx["cfg"]), mail["subject"], mail["body"], line)
+        called = True
+        got = turn_gate.call(admission, entry, system, user,
                         deadline_ms=mail_revise.DEADLINE_MS, params=mail_revise.PARAMS)
-        ok = bool(got.get("ok"))
+        ok = answered = bool(got.get("ok"))
         if ok:
             asked = mail_revise.recipient_answer(got.get("text"))
             if asked is None:
                 revised = mail_revise.accept(got.get("text"), mail["to"], mail["subject"], mail["body"], line)
     except Exception:      # noqa: BLE001 - nothing of the fault is kept: it can hold the person's words
         ok, revised, asked = False, None, None
-    turn_gate.record(ok)
+    if called:
+        turn_gate.record(ok)      # only after a call was made
+    if called and not answered:
+        return say(ctx, turn_gate.SENTENCES[turn_gate.DOWN], pending_id)      # a call that was made and failed: the sentence, then the card again
     if asked == "" and mail_revise.only_an_address(line):
         return {"pass": True}      # a new request in free words that holds an address, typed while the card waits: the model found nothing about this card, so the line goes on to the turn that reads it, as before
     if asked is not None:

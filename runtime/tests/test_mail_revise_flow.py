@@ -202,7 +202,8 @@ def test_an_answer_that_is_not_the_change_leaves_the_old_card_open_and_says_one_
     model, old, sha = live_card(world, monkeypatch, revise=answer)
     caplog.set_level(logging.DEBUG)
     got = revise(world, old, sha, INSTRUCTION)
-    assert reply_is(got, FAILED_KEY, old), "the sentence, and the old card sent once more so that a word still decides it"
+    down = answer is None or isinstance(answer, BaseException)      # a call that was made and failed
+    assert reply_is(got, "IX_DOWN" if down else FAILED_KEY, old), "the sentence, and the old card sent once more so that a word still decides it"
     assert status(world, old) == "open" and open_cards(world) == [old]
     assert ZEBRA not in got["say"] and ZEBRA not in caplog.text
     assert len(model.of("revise")) == 1
