@@ -39,7 +39,7 @@ const FAR = Object.freeze({ lo: 0.6, hi: 1.6 });
  * @typedef {{ x: number, y: number, w: number, h: number }} Box
  * @typedef {{ id: string, x: number, y: number, w: number, h: number, b: { x: number, y: number }, wide: boolean, floors: number }} Footprint
  * @typedef {import("../office/city/plan.js").CityPlan} Plan
- * @typedef {{ h: number, ground: number, bay: number, winW: number, winH: number, doorX: number, doorW: number, yard: number }} FacadeGeo the facade's rows and columns in its own px (the art's `BUILDING`), and the rows of back yard above the roof band (0 unless the facade's top is A2's)
+ * @typedef {{ h: number, ground: number, bay: number, winW: number, winH: number, doorX: number, doorW: number, yard: number, glass: readonly { x: number, y: number, w: number, h: number }[] }} FacadeGeo the facade's rows and columns in its own px (the art's `BUILDING`), the glass a ground-storey bay lights (from the bay's left edge and the storey's top), and the rows of back yard above the roof band (0 unless the facade's top is A2's)
  * @typedef {{ seed: number, floors: number, agents: number, w: number, bays: number, storeys: number[], nightBays: number[], geo: FacadeGeo }} FacadeData
  * What the world draws: the plan, the dress, the facades' data, the mounted interiors' worlds (with their key; `ahead` marks one only painted ahead) and the
  * projects' names.
@@ -1066,7 +1066,7 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
     for (const bay of lit) {
       for (const top of data.storeys) ctx.clearRect(bay * g.bay + 18, top + 20, g.winW, g.winH);
       const x = bay * g.bay + 6;
-      if (!(x + 52 > g.doorX - 14 && x < g.doorX + g.doorW + 14)) ctx.clearRect(x, g.ground + 44, 52, 48);
+      if (!(x + 52 > g.doorX - 14 && x < g.doorX + g.doorW + 14)) for (const q of g.glass) ctx.clearRect(bay * g.bay + q.x, g.ground + q.y, q.w, q.h);
     }
     ctx.setTransform(1, 0, 0, 1, 0, 0);
   }

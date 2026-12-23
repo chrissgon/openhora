@@ -773,18 +773,22 @@ document.createElement = (tag) => {
   if (tag === "canvas") n.getContext = () => new Proxy({}, { get: (_, k) => (k === "canvas" ? n : (...a) => { log.push([String(k), ...a]); return { addColorStop() {} }; }), set: (_, k, v) => { if (k === "fillStyle") log.push(["fillStyle", v]); return true; } });
   return n;
 };
-const night = await make("s2-c-night");
+// every building wears a lobby's glass here: what is cut is the building's own glass, not a shop window's
+const night = await make("s2-c-night", { prep: (m) => ({ ...m, facades: Object.fromEntries(Object.entries(m.facades).map(([id, f]) => [id, { ...f, geo: { ...f.geo, glass: [{ x: 13, y: 37, w: 38, h: 64 }] } }])) }) });
 const tints = all(night.world.el, ".wb-scr-02-tint");
 const cuts = log.filter((c) => c[0] === "clearRect" && c.length === 5 && c[3] === 28 && c[4] === 40).length;
 const fills = log.filter((c) => c[0] === "fillStyle" && String(c[1]).startsWith("rgb(")).map((c) => c[1]);
 document.createElement = create;
 const day = await make("s2-c-overview");
-console.log(JSON.stringify({ tints: tints.length, shown: tints.filter((t) => !t.hidden).length, cuts, fills: fills.length, glows: night.world.stats().glows, dayGlows: day.world.stats().glows,
+const own = (r) => log.filter((c) => c[0] === "clearRect" && c[3] === r[0] && c[4] === r[1]).length;
+const glass = { own: own([38, 64]), shop: own([52, 48]) };
+console.log(JSON.stringify({ glass, tints: tints.length, shown: tints.filter((t) => !t.hidden).length, cuts, fills: fills.length, glows: night.world.stats().glows, dayGlows: day.world.stats().glows,
   dayHidden: all(day.world.el, ".wb-scr-02-tint").every((t) => t.hidden) }));
 """)
     assert out["tints"] >= 1 and out["shown"] >= 1, "a facade wears the tint at night"
     assert out["fills"] >= 1, "it is filled with the ambient's own colour (rgb), as the ground's light tiles are"
     assert out["cuts"] >= 1, "the lit windows' rects are cut out of it, so they stay warm"
+    assert out["glass"]["own"] >= 1 and out["glass"]["shop"] == 0, f"the ground storey is cut where its own kind has glass: {out['glass']}"
     assert out["glows"] >= 1 and out["dayGlows"] == 0, "the pavement glows under the lit windows of the facades shown, at night only"
     assert out["dayHidden"], "no tint while the ambient is neutral"
 

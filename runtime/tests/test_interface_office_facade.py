@@ -279,3 +279,28 @@ import { CITY_DRESSES } from "@JS@/office/art/city/dresses.js";
 console.log(JSON.stringify(Object.fromEntries(Object.keys(CITY_DRESSES).map((dress) => [dress, fnv(paintBuildingFacade({ w: 768, seed: 4, floors: 2, lit: [1], dress, x: 512, y: 1024 }))]))));
 """)
     assert out == GOLDEN_DRESSES
+
+
+@needs_node
+def test_the_ground_storeys_lit_glass_lies_in_the_rects_the_night_tint_leaves_out(tmp_path):
+    out = run_node(tmp_path, r"""
+import { facadeMetrics, groundGlassOf, kindsOf, paintBuildingFacade } from "@JS@/office/art/city/facade.js";
+const w = 1024, bay = 8, rows = [];
+for (const seed of [0, 16, 32]) {
+  const kind = kindsOf(seed).ground, g = facadeMetrics(w, 2), cuts = groundGlassOf(kind);
+  const on = paintBuildingFacade({ w, seed, floors: 2, lit: [bay] }), off = paintBuildingFacade({ w, seed, floors: 2, lit: [0] });
+  let held = 0, dark = 0, other = 0;
+  for (let y = g.ground; y < on.h; y++) for (let x = bay * 64; x < (bay + 1) * 64; x++) {
+    const q = (y * w + x) * 4;
+    const warm = on.data[q] !== off.data[q] || on.data[q + 1] !== off.data[q + 1];
+    const cut = cuts.some((r) => x - bay * 64 >= r.x && x - bay * 64 < r.x + r.w && y - g.ground >= r.y && y - g.ground < r.y + r.h);
+    if (warm && cut) held++; else if (warm) dark++; else if (cut) other++;
+  }
+  rows.push({ kind, held: held / (held + dark), other: other / (held + other) });
+}
+console.log(JSON.stringify(rows));
+""")
+    assert [r["kind"] for r in out] == [0, 1, 2]
+    for r in out:
+        assert r["held"] >= 0.97, f"the lit glass stays warm: {r}"
+        assert r["other"] <= 0.09, f"little but the mullions is left bright beside it: {r}"
