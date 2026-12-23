@@ -5,11 +5,14 @@ Run: uv run --with pytest==9.1.1 pytest evals/tests/test_pilot_b_r2_drive.py
 """
 from __future__ import annotations
 
+import contextlib
 import importlib.util
 import json
 import math
+import os
 import re
 import shutil
+import sqlite3
 import subprocess
 import sys
 import threading
@@ -399,6 +402,250 @@ def test_b_releases_an_unclassified_review_the_key_cannot_answer(pilot, monkeypa
 
 
 # --- 7. P: an unclassified turn is continued when the key answers it ----------------------------------------------------------
+
+# --- R2-X: the acceptance of the backlog's tasks stays open -------------------------------------------------------------------------
+
+def test_b_leaves_the_backlog_acceptance_open_and_grades_the_run(tmp_path):
+    """The real runtime with the stand-in runs, on H3 in a child of its own (the stand-ins replace module functions): the release of the
+    backlog's review proposes its tasks in one `acceptance`, which stays open, and the run ends and is graded. The old driver raised."""
+    env = {k: v for k, v in os.environ.items() if k != TOKEN}
+    done = subprocess.run([sys.executable, str(PILOT / "drive.py"), "--one", "B:H3:1:1", "--out", str(tmp_path / "out"), "--stub"],
+                          capture_output=True, text=True, env=env, timeout=600)
+    assert done.returncode == 0, done.stderr[-4000:]
+    line = json.loads((tmp_path / "out" / "lines" / "B-H3-r1-a1.json").read_text(encoding="utf-8"))
+    assert (line["outcome"], line["cause"], line["ended"]) == ("completed", "ok", "end")
+    assert line["interruptions"]["acceptance"] == 1 and line["nodes"]["done"] == line["nodes"]["planned"] == 2
+    store = tmp_path / "out" / "runs" / "B-H3-r1-a1" / "store" / "tasks.sqlite"
+    with contextlib.closing(sqlite3.connect(store)) as db:
+        rows = db.execute("SELECT status, resolution FROM pending_decisions WHERE kind = 'acceptance'").fetchall()
+    assert rows == [("open", None)]
+
+
+# --- R2-X: the failures of a node that count against the arm, and those that do not --------------------------------------------------
+
+RUNTIME = REPO / "runtime"
+
+
+def test_the_runtimes_own_words_for_a_counted_failure(tmp_path):
+    """Each text the driver matches is read from the runtime, so that a change of the runtime's words fails here."""
+    assert drive.NO_CHANGE_REASON == "there is no change to open a pull request for"
+    source = (RUNTIME / "ops_task_run.py").read_text(encoding="utf-8")
+    for prefix in drive.OWN_WORK_PREFIXES:
+        assert f'fail("internal", f"{prefix}{{' in source, prefix
+    assert 'fail("internal", code["refused"])' in source and 'fail("internal", f"{e.kind}: {e.reason}"' in source
+    assert 'LabError("docker", ' in (RUNTIME / "lab.py").read_text(encoding="utf-8")
+    project = tmp_path / "project"
+    project.mkdir()
+    (project / "a.txt").write_text("one\n", encoding="utf-8")
+    drive.init_repo(str(project))
+    (project / "a.txt").write_text("two\n", encoding="utf-8")
+    code_state = sys.modules.get("ops_task_run") or importlib.import_module("ops_task_run")
+    assert code_state._code_state({"cfg": {"project": str(project)}}, {}) == {"refused": drive.UNCOMMITTED_REASON}
+
+
+def test_how_the_driver_reads_a_failed_node():
+    for reason in (drive.NO_CHANGE_REASON, drive.UNCOMMITTED_REASON, "dependencies: the install exited 1",
+                   "the copy could not be built: x is too large"):
+        assert drive.failure_outcome("internal", reason) == ("incomplete", "node-failed"), reason
+    assert drive.failure_outcome("internal", "docker: the daemon is not running") == ("infrastructure", "infra-lab-error")
+    for other in (drive.NO_CHANGE_REASON + " now", "git failed in the project: x", "ValueError: boom", None):
+        with pytest.raises(ValueError, match="not one the pilot knows"):
+            drive.failure_outcome("internal", other)
+
+
+class FailedNodeOps(FakeOps):
+    def __init__(self, tmp_path, reason, ran_a_model, kind="internal"):
+        super().__init__(tmp_path, "x")
+        self.reason, self.kind = reason, kind
+        if not ran_a_model:
+            self.run_dir = tmp_path / "no-such-run"
+
+    def run_next(self, project, model=None):
+        return {"ran": 1, "run_dir": str(self.run_dir), "status": "failed", "failure": {"kind": self.kind, "reason": self.reason}}
+
+
+@pytest.mark.parametrize("reason, ran_a_model, counted, noted", [
+    (drive.NO_CHANGE_REASON, False, 0, False),
+    (drive.NO_CHANGE_REASON, True, 1, False),                      # with a run folder, what is there is counted as always
+    ("dependencies: the install exited 1", False, 0, True),
+    ("dependencies: the install exited 1", True, 1, True),
+    (drive.UNCOMMITTED_REASON, False, 0, True),
+    ("the copy could not be built: x", False, 0, True),
+])
+def test_b_counts_and_notes_a_failed_node(pilot, monkeypatch, tmp_path, reason, ran_a_model, counted, noted):
+    make_task(tmp_path)
+    monkeypatch.setattr(drive, "ops", FailedNodeOps(tmp_path, reason, ran_a_model))
+    run = drive.ArmRun("B", "T1", 1, 1, pilot["out"], stub=True)
+    run.project, run.rid, run.plan_keys = "project", 1, {}
+    with pytest.raises(drive.Done) as done:
+        run.loop()
+    assert (done.value.outcome, done.value.cause) == ("incomplete", "node-failed")
+    assert run.tally.runs == counted and run.total() == counted * drive.NODE_CAP_USD      # a run with no token count is charged its cap
+    note = Path(run.base) / "node-failure.txt"
+    assert (note.read_text(encoding="utf-8") == reason + "\n") if noted else not note.exists()
+
+
+@pytest.mark.parametrize("kind, outcome", [("timeout", "incomplete"), ("adapter", "infrastructure")])
+def test_b_counts_nothing_for_any_failed_node_with_no_run_folder(pilot, monkeypatch, tmp_path, kind, outcome):
+    make_task(tmp_path)
+    monkeypatch.setattr(drive, "ops", FailedNodeOps(tmp_path, "x", False, kind=kind))
+    run = drive.ArmRun("B", "T1", 1, 1, pilot["out"], stub=True)
+    run.project, run.rid, run.plan_keys = "project", 1, {}
+    with pytest.raises(drive.Done) as done:
+        run.loop()
+    assert done.value.outcome == outcome and run.tally.runs == 0 and run.total() == 0
+
+
+# --- R2-X: what a run left in its workspace never crashes the grading ---------------------------------------------------------------
+
+def _workspace(folder):
+    (folder / "docs").mkdir(parents=True)
+    (folder / "docs" / "a.md").write_text("a\n", encoding="utf-8")
+    (folder / "docs" / "good").symlink_to("a.md")
+    (folder / "docs" / "dangling").symlink_to("no-such-file")
+    (folder / "docs" / "self").symlink_to(".")
+    (folder / "one" / "x").mkdir(parents=True)                      # two links that loop through each other
+    (folder / "two").mkdir()
+    (folder / "one" / "x" / "to-two").symlink_to("../../two")
+    (folder / "two" / "to-one").symlink_to("../one/x")
+    os.mkfifo(folder / "docs" / "pipe")
+    (folder / "docs" / "outside").symlink_to(Path(__file__).resolve())
+    (folder / "docs" / "locked").write_text("x\n", encoding="utf-8")
+
+
+@pytest.mark.parametrize("arm", ["B", "P"])
+def test_a_workspace_with_links_to_nothing_is_still_graded(pilot, monkeypatch, tmp_path, arm):
+    make_task(tmp_path)
+    Path(drive.ArmRun(arm, "T1", 1, 1, pilot["out"], stub=True).base).mkdir(parents=True)
+    real_access = os.access            # the tests may run as root, who reads any file
+    monkeypatch.setattr(drive.os, "access", lambda p, mode: not str(p).endswith("locked") and real_access(p, mode))
+    run = drive.ArmRun(arm, "T1", 1, 1, pilot["out"], stub=True)
+    work = tmp_path / "work"
+    _workspace(work)
+    if arm == "B":
+        monkeypatch.setattr(drive, "ops", types.SimpleNamespace())
+        run.project = str(work)
+        run.grade_runtime([])
+    else:
+        run.final_cwd = str(work)
+        run.finish_p()
+    graded = Path(run.base) / "grade" / "cwd" / "docs"
+    assert sorted(p.name for p in graded.iterdir()) == ["a.md", "good"] and (graded / "good").read_text() == "a\n"
+    listed = (Path(run.base) / "skipped-files.txt").read_text(encoding="utf-8").splitlines()
+    assert {"docs/dangling", "docs/locked", "docs/outside", "docs/pipe", "docs/self", "one/x/to-two/to-one"} <= set(listed)
+
+
+def _tree(folder):
+    return {p.relative_to(folder).as_posix(): (p.is_symlink(), None if p.is_dir() else p.read_bytes()) for p in folder.rglob("*")}
+
+
+def test_a_workspace_with_nothing_to_leave_out_is_copied_as_before(tmp_path):
+    work = tmp_path / "work"
+    (work / "docs" / "sub").mkdir(parents=True)
+    (work / "docs" / "sub" / "a.md").write_text("a\n", encoding="utf-8")
+    (work / "docs" / "file-link").symlink_to("sub/a.md")
+    (work / "folder-link").symlink_to("docs/sub")
+    drive.copy_workspace(str(work), str(tmp_path / "new"), lambda rel: False, str(tmp_path / "skipped.txt"))
+    shutil.copytree(work, tmp_path / "today")
+    assert _tree(tmp_path / "new") == _tree(tmp_path / "today") and not (tmp_path / "skipped.txt").exists()
+
+
+def test_b_notes_a_change_set_the_runtime_could_not_compute(pilot, monkeypatch, tmp_path):
+    class Lost(FakeOps):
+        def pending(self, project, item=None):
+            found = super().pending(project, item)
+            return found if item is None else {**found, "payload": {"changeset": {"error": "the change set could not be computed: x"}}}
+
+    make_task(tmp_path, questions=[])
+    monkeypatch.setattr(drive, "ops", Lost(tmp_path, "All done.\n", ending="done"))
+    run = drive.ArmRun("B", "T1", 1, 1, pilot["out"], stub=True)
+    run.project, run.rid, run.plan_keys = "project", 1, {}
+    with pytest.raises(Stop):
+        run.loop()
+    assert (Path(run.base) / "node-failure.txt").read_text(encoding="utf-8") == "the change set could not be computed: x\n"
+
+
+def test_b_counts_a_change_set_that_cannot_be_applied_for_grading(pilot, monkeypatch, tmp_path):
+    """The message is the runtime's own: changeset.apply on a file where the workspace holds a folder."""
+    make_task(tmp_path)
+    run = drive.ArmRun("B", "T1", 1, 1, pilot["out"], stub=True)
+    work = tmp_path / "work"
+    (work / "tests").mkdir(parents=True)
+    run.project = str(work)
+    monkeypatch.setattr(drive, "ops", types.SimpleNamespace())
+    monkeypatch.setattr(drive.changeset, "current", lambda dirs: {"dir": str(tmp_path), "files": [{"path": "tests", "executable": False}]})
+    with pytest.raises(drive.Done) as done:
+        run.grade_runtime([])
+    assert (done.value.outcome, done.value.cause) == ("incomplete", "node-failed")
+
+
+@pytest.mark.parametrize("written", ["folder", "file", "link"])
+def test_only_the_tasks_own_hidden_checks_run(tmp_path, written):
+    task_dir, cwd, fixture = tmp_path / "task", tmp_path / "grade" / "cwd", tmp_path / "fixture"
+    (task_dir / "hidden").mkdir(parents=True)
+    (task_dir / "hidden" / "test_own.py").write_text("own\n", encoding="utf-8")
+    cwd.mkdir(parents=True)
+    fixture.mkdir()
+    (cwd / "a.md").write_text("a\n", encoding="utf-8")
+    if written == "folder":
+        (cwd / "hidden").mkdir()
+        (cwd / "hidden" / "test_run.py").write_text("run\n", encoding="utf-8")
+        (cwd / "hidden" / "test_own.py").write_text("changed by the run\n", encoding="utf-8")
+    elif written == "file":
+        (cwd / "hidden").write_text("x\n", encoding="utf-8")
+    else:
+        (cwd / "hidden").symlink_to("nowhere")
+    seen = {}
+
+    def hidden(folder):
+        seen.update({p.name: p.read_text() for p in (Path(folder) / "hidden").iterdir()})
+        return False
+
+    out = drive.assess({"deliverables": [{"glob": "a.md"}], "hidden": "hidden"}, "r", [], str(cwd), str(fixture), {}, "x",
+                       task_dir=str(task_dir), hidden=hidden)
+    assert seen == {"test_own.py": "own\n"} and out["hidden_checks"] == "failed"
+
+
+def test_b_counts_a_review_that_cannot_be_released(pilot, monkeypatch, tmp_path):
+    """The message is the runtime's own: ops_round._release on a review with a blocked change set."""
+    ops_round = importlib.import_module("ops_round")
+
+    class Store:
+        StoreError = RuntimeError
+
+        def pending_get(self, conn, pending_id):
+            return {"kind": "review", "task_id": 1,
+                    "payload": {"changeset": {"blocked": True, "refused": [{"path": "a", "reason": "r"}]}}}
+
+    class Blocked(FakeOps):
+        def release(self, project, item):
+            ops_round._release({"store": Store(), "conn": None}, item, by="user")
+
+    make_task(tmp_path, questions=[])
+    monkeypatch.setattr(drive, "ops", Blocked(tmp_path, "All done.\n", ending="done"))
+    run = drive.ArmRun("B", "T1", 1, 1, pilot["out"], stub=True)
+    run.project, run.rid, run.plan_keys = "project", 1, {}
+    with pytest.raises(drive.Done) as done:
+        run.loop()
+    assert (done.value.outcome, done.value.cause) == ("incomplete", "node-failed") and run.changeset_blocked is True
+
+
+def test_b_still_raises_for_another_refused_release(pilot, monkeypatch, tmp_path):
+    class Busy(FakeOps):
+        def release(self, project, item):
+            raise drive.ops_core.OpsError("the files stayed busy", 1)
+
+    make_task(tmp_path, questions=[])
+    monkeypatch.setattr(drive, "ops", Busy(tmp_path, "All done.\n", ending="done"))
+    run = drive.ArmRun("B", "T1", 1, 1, pilot["out"], stub=True)
+    run.project, run.rid, run.plan_keys = "project", 1, {}
+    with pytest.raises(drive.ops_core.OpsError, match="stayed busy"):
+        run.loop()
+
+
+def test_the_report_counts_the_acceptance_kind():
+    assert report.KINDS == drive.INTERRUPTION_KINDS and "acceptance" in report.KINDS
+
 
 def test_p_continues_an_unclassified_turn(pilot, monkeypatch):
     monkeypatch.setattr(drive.ArmRun, "classify_turn", lambda self, r: "unclassified")

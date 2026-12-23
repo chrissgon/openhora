@@ -68,11 +68,13 @@ sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(ROOT, "runtime"))
 import changeset  # noqa: E402
 import costs  # noqa: E402
+import effect_pull_request  # noqa: E402
 import endings  # noqa: E402
 import flow_files  # noqa: E402
 import lab  # noqa: E402
 import ops  # noqa: E402
 import ops_core  # noqa: E402
+import plan  # noqa: E402
 import prices  # noqa: E402
 import skill_meta  # noqa: E402
 
@@ -106,7 +108,13 @@ DEFAULT_MAX_USD = 1.00          # --pick-only: the default of --max-usd
 EXIT_CAP = 4
 CHILD_TIMEOUT_S = 8 * 14400     # one arm run: eight P turns at their longest; the parent ends a child that runs longer
 BUDGET_REASON = "the task's cost limit was reached"
-LAB_ERROR_PREFIXES = ("config:", "container:", "copy:")      # how the runtime words a LabError that came back as kind "internal"
+LAB_ERROR_PREFIXES = ("config:", "container:", "copy:", "docker:")   # how the runtime words a LabError that came back as kind "internal"
+# the runtime's own words for the failures of a node that count against the arm (RULE.md section 7); the tests fail if the runtime's words change
+NO_CHANGE_REASON = effect_pull_request.refusal({"code": True}, None)      # asked of the runtime, never copied
+OWN_WORK_PREFIXES = ("dependencies: ", "the copy could not be built: ")   # runtime/ops_task_run.py; the machine could also be the cause
+UNCOMMITTED_REASON = "commit or stash the changes to tracked files first: a change set is made against a commit"
+NOT_APPLICABLE_SUFFIX = " is a link or a folder in the copy"            # runtime/changeset.py, apply
+BLOCKED_REVIEW = re.compile(r"pending decision \d+: its change set is blocked \(")   # runtime/ops_round.py, at a release
 PROCESS_PREFIXES = ("docs/workbench/", "hidden/")            # the runtime's own files and the hidden checks: never a deliverable
 INFRA_KINDS = ("adapter", "early_end", "refused", "auth", "stopped", "paused")
 CAUSES = ("ok", "unanswered-question", "pick-invalid", "compile-refused", "node-failed", "node-blocked", "node-cancelled",
@@ -117,7 +125,7 @@ LINE_KEYS = ("arm", "task", "run", "attempt", "counted", "outcome", "cause", "en
              "grade_mean", "assertions", "tokens", "cost_usd", "contained_runs", "wall_ms", "interruptions",
              "predicted_interruptions", "nodes", "pick", "turns", "skills_loaded", "changeset_blocked", "release_started", "stub",
              "commit", "model", "adapter", "grader", "measurement_version", "date")
-INTERRUPTION_KINDS = ("plan", "dependents", "question", "draft", "review_milestone", "review_other", "effect")
+INTERRUPTION_KINDS = ("plan", "dependents", "question", "draft", "review_milestone", "review_other", "effect", "acceptance")
 TOKEN_KEYS = ("input", "output", "cache_read", "cache_write", "unknown_responses")
 GIT_IDENTITY = ["-c", "user.name=Pilot Person", "-c", "user.email=pilot@crumbandco.example", "-c", "commit.gpgsign=false"]
 CODE_BLOCK = {"provider": "github", "repo": "crumbandco/site", "base": "main", "branch_prefix": "wb/"}
@@ -294,11 +302,14 @@ def deliverable_counts(deliverables: list, files: list, cwd: str = None, fixture
 def failure_outcome(kind, reason=None) -> tuple:
     """(outcome, cause) of a run that failed with this kind and reason (PILOT-SPEC 6.6, step 9). A stop at the run's own spend limit is
     incomplete/capped whatever the kind says, in both arms (ruling 1); a LabError that came back from the runtime as kind "internal" is
-    infrastructure, as in P (ruling 2). ValueError for any other kind, and for any other "internal" failure: that is a bug."""
+    infrastructure, as in P (ruling 2). A node's own failure (no change for the pull request, or own_work_failure) is
+    incomplete/node-failed. ValueError for any other kind, and for any other "internal" failure: that is a bug."""
     if isinstance(reason, str) and reason.startswith(BUDGET_REASON):
         return "incomplete", "capped"
     if kind == "internal" and isinstance(reason, str) and reason.startswith(LAB_ERROR_PREFIXES):
         return "infrastructure", "infra-lab-error"
+    if kind == "internal" and (reason == NO_CHANGE_REASON or own_work_failure(kind, reason)):
+        return "incomplete", "node-failed"
     if kind in INFRA_KINDS:
         return "infrastructure", "infra-" + ("adapter" if kind == "paused" else kind.replace("_", "-"))
     if kind == "timeout":
@@ -306,6 +317,12 @@ def failure_outcome(kind, reason=None) -> tuple:
     if kind == "settings":
         return "incomplete", "settings-written"
     raise ValueError(f"a failure of kind {kind!r} is not one the pilot knows")
+
+
+def own_work_failure(kind, reason) -> bool:
+    """True for an "internal" failure that the run's own work can cause, and the machine too: the driver writes its reason down."""
+    return (kind == "internal" and isinstance(reason, str)
+            and (reason == UNCOMMITTED_REASON or reason.startswith(OWN_WORK_PREFIXES)))
 
 
 def raise_for_failure(kind, reason=None) -> None:
@@ -454,6 +471,46 @@ def run_hidden(cwd: str) -> bool:
     return done.get("returncode") == 0 and not done.get("timed_out")
 
 
+def copyable(root: str, chain: set, path: str) -> bool:
+    """Whether a name of a finished workspace can be copied to be graded: a readable file or folder, or a link to one whose target
+    is inside the workspace (root, a real path) and, for a folder, is not one the copy is already in (chain: a loop)."""
+    link, folder = os.path.islink(path), os.path.isdir(path)
+    if not (folder or os.path.isfile(path)) or not os.access(path, os.R_OK | (os.X_OK if folder else 0)):
+        return False
+    if not link:
+        return True
+    target = os.path.realpath(path)
+    if folder:
+        return target not in chain and target.startswith(os.path.join(root, ""))     # the root is always in the chain
+    return target.startswith(os.path.join(root, ""))
+
+
+def copy_workspace(source: str, dest: str, ignored, listing: str) -> None:
+    """The one copy of a finished workspace to be graded, both arms. ignored(relative path) names what never belongs to the copy.
+    What cannot be copied (copyable) is left out and its path written to the file `listing`; every other name is copied as
+    shutil.copytree copies it, links followed."""
+    root, left_out = os.path.realpath(source), []
+
+    def ignore(folder, names):
+        rel = os.path.relpath(folder, source)
+        parts = [] if rel == "." else rel.split(os.sep)
+        chain = {os.path.realpath(os.path.join(source, *parts[:i])) for i in range(len(parts) + 1)}
+        out = []
+        for name in names:
+            relative = "/".join(parts + [name])
+            if ignored(relative):
+                out.append(name)
+            elif not copyable(root, chain, os.path.join(folder, name)):
+                out.append(name)
+                left_out.append(relative)
+        return out
+
+    shutil.copytree(source, dest, ignore=ignore)
+    if left_out:
+        with open(listing, "w", encoding="utf-8") as f:
+            f.writelines(name.replace("\n", " ") + "\n" for name in sorted(left_out))
+
+
 def assess(task_def: dict, request: str, assertions: list, cwd: str, fixture_dir: str, fixture_index: dict, response: str,
            task_dir: str = None, hidden=None, grade=None) -> dict:
     """What a finished arm run is worth, in the order of PILOT-SPEC 6.5: the deliverables, then the hidden checks, then the
@@ -475,7 +532,12 @@ def assess(task_def: dict, request: str, assertions: list, cwd: str, fixture_dir
         return out
     if task_def.get("hidden"):
         source = os.path.join(task_dir, task_def["hidden"])
-        shutil.copytree(source, os.path.join(cwd, "hidden"))
+        target = os.path.join(cwd, "hidden")
+        if os.path.isdir(target) and not os.path.islink(target):       # what the run wrote there never runs as a check
+            shutil.rmtree(target)
+        elif os.path.lexists(target):
+            os.remove(target)
+        shutil.copytree(source, target)
         passed = hidden(cwd)
         out["hidden_checks"] = "passed" if passed else "failed"
         if not passed:
@@ -671,6 +733,12 @@ class ArmRun:
         if self.total() > CAP_USD:
             raise Done("incomplete", "capped")
 
+    def write_node_failure(self, reason: str) -> None:
+        """<run folder>/node-failure.txt: the failures of this run that the machine could also have caused, for the rule's second statement."""
+        os.makedirs(self.base, exist_ok=True)
+        with open(os.path.join(self.base, "node-failure.txt"), "a", encoding="utf-8") as f:
+            f.write(reason + "\n")
+
     def record(self, record: dict) -> None:
         self.questions.append({"arm": self.arm, "task": self.t["id"], "run": self.run, "attempt": self.attempt, **record})
 
@@ -744,10 +812,14 @@ class ArmRun:
                     raise Done("incomplete", "node-failed")
                 raise
             if r.get("ran") is not None:
-                self.count(r["run_dir"])
+                failure = r.get("failure") or {}
+                if own_work_failure(failure.get("kind"), failure.get("reason")):
+                    self.write_node_failure(failure["reason"])        # before the count, which can end the run
+                # a refused or failed node with no run folder made no contained run: there is nothing to count
+                if r["status"] != "failed" or os.path.exists(r["run_dir"]):
+                    self.count(r["run_dir"])
                 self.last_response = arms.EV.read_text(os.path.join(r["run_dir"], "outputs", "response.md"), lab.RESPONSE_LIMIT)
                 if r["status"] == "failed":
-                    failure = r.get("failure") or {}
                     if failure.get("kind") is None:
                         raise RuntimeError("a run failed with no failure kind (it was cancelled?)")
                     if budget_stopped(r["run_dir"], NODE_CAP_USD):      # as in P: the reported cost or the CLI's subtype alone
@@ -776,6 +848,9 @@ class ArmRun:
                     ops.answer(project, item["id"], answer)
                     resolved += 1
                 elif kind == "review":
+                    lost = ((whole.get("payload") or {}).get("changeset") or {}).get("error")
+                    if lost:                  # the node's change set was not computed, which can leave the pull request with no change
+                        self.write_node_failure(str(lost))
                     self.interruptions["review_milestone" if milestones.get(key_of.get(tid)) else "review_other"] += 1
                     ending = remembered.get(item["id"])
                     # PILOT-R2-SPEC 2.4: a person answers a reply that asks, whatever the classifier called it
@@ -788,11 +863,21 @@ class ArmRun:
                             ops.answer(project, item["id"], answer)
                             resolved += 1
                             continue
-                    out = ops.release(project, item["id"])
+                    try:
+                        out = ops.release(project, item["id"])
+                    except ops_core.OpsError as e:
+                        if not BLOCKED_REVIEW.match(str(e)):
+                            raise
+                        self.changeset_blocked = True             # a file the node wrote may not be committed: a counted failure of B
+                        raise Done("incomplete", "node-failed")
                     self.release_started = self.release_started or bool(out.get("after"))
                     resolved += 1
                 elif kind == "effect":
                     self.interruptions["effect"] = 1          # counted once; an effect is never approved or rejected here
+                elif kind == "acceptance":
+                    # the backlog's tasks, proposed on the release of its review: the request asked for the backlog, not for its
+                    # tasks to be built, and arm P gets no such offer. Left open: it resolves nothing, so the loop can end
+                    self.interruptions["acceptance"] = 1      # counted once
                 else:
                     raise RuntimeError(f"a pending decision of kind {kind!r} is not one the pilot expects")
             if resolved == 0:
@@ -817,8 +902,8 @@ class ArmRun:
 
     def grade_runtime(self, tasks: list) -> None:
         cwd = os.path.join(self.base, "grade", "cwd")
-        shutil.copytree(self.project, cwd, ignore=lambda folder, names: [
-            n for n in names if n == ".git" or (os.path.basename(folder) == "workbench" and n == "runtime.json")])
+        copy_workspace(self.project, cwd, lambda rel: rel.split("/")[-1] == ".git" or rel.split("/")[-2:] == ["workbench", "runtime.json"],
+                       os.path.join(self.base, "skipped-files.txt"))
         runs = []
         for t in tasks:
             runs += [r for r in ops.task(self.project, t["id"])["runs"] if r.get("status") == "ok" and r.get("run_dir")]
@@ -826,7 +911,12 @@ class ArmRun:
         self.changeset_blocked = any((changeset.load(d) or {}).get("blocked") for d in run_dirs)
         current = changeset.current(run_dirs)
         if current is not None:
-            changeset.apply(current, cwd)
+            try:
+                changeset.apply(current, cwd)
+            except changeset.ChangesetError as e:
+                if not e.reason.endswith(NOT_APPLICABLE_SUFFIX):
+                    raise
+                raise Done("incomplete", "node-failed")       # the run put a file where it left a folder: its own work
         self.final_cwd = cwd
 
     # -- P (PILOT-SPEC 6.3)
@@ -939,12 +1029,7 @@ class ArmRun:
         skip = [s.rstrip("/") for s in self.staged]
         source = self.final_cwd
 
-        def ignore(folder, names):
-            rel = os.path.relpath(folder, source).replace(os.sep, "/")
-            rel = "" if rel == "." else rel + "/"
-            return [n for n in names if n == ".git" or (rel + n) in skip]
-
-        shutil.copytree(source, cwd, ignore=ignore)
+        copy_workspace(source, cwd, lambda rel: rel.split("/")[-1] == ".git" or rel in skip, os.path.join(self.base, "skipped-files.txt"))
 
     # -- the end of an arm run (PILOT-SPEC 6.5), the line (5.5)
 
@@ -1113,6 +1198,11 @@ class Stub:
             full = os.path.join(cwd, *rel.split("/"))
             os.makedirs(os.path.dirname(full), exist_ok=True)
             with open(full, "w", encoding="utf-8") as f:
+                if label == "product-backlog" and rel == plan.BACKLOG:
+                    # two tasks the runtime can read (plan.backlog_tasks), so that the release of this review proposes them
+                    f.write(f"# Backlog: stub\n\n## Tasks\n\n- T-stub-1: Stub task for {self.t['id']}\n  Depends on: none\n"
+                            "- T-stub-2: Second stub task\n  Depends on: T-stub-1\n")
+                    continue
                 f.write(f"# {rel}\n\nStub content for task {self.t['id']} ({label}).\n")
 
     def gate_reply(self, cwd: str, dest: str) -> str:
