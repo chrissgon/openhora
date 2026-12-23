@@ -129,6 +129,29 @@ def test_two_calendars_that_failed_for_two_reasons_are_two_sentences(world, monk
     assert alone(first, "NW_ITEMS_REFUSED_AUTH", PT, name=PT_NAME) and alone(second, "EV_STORE_LOCKED", PT, name="Agenda do Outlook")
 
 
+# --- any other failed read ---------------------------------------------------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("why", ["lease", "convert", "integrity", "missing", None])
+def test_a_read_that_failed_with_no_closed_word_never_says_the_event_is_missing(world, monkeypatch, why):
+    build(world, monkeypatch)
+    world["snaps"].later(hours=30)
+
+    def refuse(project, source_id):
+        error = RuntimeError("ZEBRA-SECRET")
+        error.why = why
+        raise error
+    monkeypatch.setattr(st.load("ops_sources"), "source_refresh", refuse)
+    reply, extras = carry(world, LIVE, CANCEL)
+    assert alone(reply, "EV_CHECK_FAILED", PT) and nothing_opened(world, extras), reply
+
+
+def test_the_dentist_on_outlook_with_only_google_broken_is_still_not_found(world, monkeypatch):
+    two_calendars(world, monkeypatch, DENTIST)
+    fail(world, google=BROKEN)
+    assert alone(carry(world, "Cancel the dentist on outlook", CANCEL)[0], "EV_NAME_NONE", CFG, days=30)
+
+
 # --- #1277: an account word that may be part of the event's name ------------------------------------------------------------------------------------
 
 
@@ -202,12 +225,12 @@ def test_the_dentist_on_outlook_with_the_outlook_calendar_expired_names_outlook_
     assert expired(carry(world, "Cancel the dentist on outlook", CANCEL)[0], "Outlook", cfg=CFG)
 
 
-def test_such_a_name_is_not_found_when_every_calendar_answered_or_failed_for_another_reason(world, monkeypatch):
+def test_such_a_name_is_not_found_only_when_every_calendar_answered(world, monkeypatch):
     two_calendars(world, monkeypatch, [("22", "18:00", "19:00", "Yoga", "evyoga")])
     assert alone(carry(world, "Cancel my outlook meeting", op_text("event-cancel", {"target": "outlook meeting"}))[0], "EV_NAME_NONE", CFG, days=30)
     world["snaps"].later(hours=30)
     fail(world, google=BROKEN)
-    assert alone(carry(world, "Cancel my outlook meeting", op_text("event-cancel", {"target": "outlook meeting"}))[0], "EV_NAME_NONE", CFG, days=30)
+    assert alone(carry(world, "Cancel my outlook meeting", op_text("event-cancel", {"target": "outlook meeting"}))[0], "EV_CHECK_FAILED", CFG)
 
 
 def test_the_kind_of_a_failure_is_kept_for_the_line_only():

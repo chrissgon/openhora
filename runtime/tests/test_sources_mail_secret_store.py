@@ -73,6 +73,13 @@ def test_a_locked_or_unavailable_store_is_the_word_store_and_a_list_keeps_the_pl
     assert ops_items.reason_of(error.code, error.provider_kind) is None, "a retry after unlocking may work: not a reason only the computer solves... of authorization"
 
 
+def test_a_store_question_that_raises_is_the_word_store(tmp_path, monkeypatch):
+    def broken(*args, **kwargs):
+        raise RuntimeError("the question does not run here")
+    monkeypatch.setattr(secret_state, "unreadable_sentence", broken)
+    assert read(tmp_path).provider_kind == "store"
+
+
 def test_an_answering_store_keeps_the_authorization_word_so_a_401_and_an_expired_grant_say_so(tmp_path, monkeypatch):
     store_in_state(monkeypatch, "ok")
     error = read(tmp_path)

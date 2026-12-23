@@ -1,6 +1,6 @@
 ## 2026-12-23: a calendar that could not be read is not a missing event (SOURCES-REFUSED-NOT-FOUND, #1275; EVENT-TITLE-BRAND-WORD, #1277)
 
-**The decision.** When a calendar line by name finds nothing, "no such event" is not said if a calendar that may hold the event could not be read for one of three reasons: an expired or missing authorization (#1073, as before), a refused sources folder, or a secret store that is locked or did not answer. The reply is the reason, with the names of the calendars it stopped; two reasons are two sentences. This corrects three known limits of `docs/decisions/2026-12-22-calendar-auth-not-found.md` and closes the rest of OPEN-3 of `docs/decisions/2026-10-30-sources-identity-same-project-after-a-restart.md`.
+**The decision.** When a calendar line by name finds nothing, "no such event" is not said if a calendar that may hold the event could not be read. For three reasons the reply is the reason, with the names of the calendars it stopped: an expired or missing authorization (#1073, as before), a refused sources folder, or a secret store that is locked or did not answer; two reasons are two sentences. For any other failed read the reply is `EV_CHECK_FAILED` ("try again in a moment"), said only when no calendar of the line has one of the three reasons: the access to the accounts has nothing to do with it. This corrects three known limits of `docs/decisions/2026-12-22-calendar-auth-not-found.md` and closes the rest of OPEN-3 of `docs/decisions/2026-10-30-sources-identity-same-project-after-a-restart.md`.
 
 **The locked store.** `sources_mail._closed_kind` answers the closed word `store` where it dropped the word. The lists do not change: `ops_items.reason_of` knows no such reason. The lookup has a sentence of its own, `EV_STORE_LOCKED`, because unlocking and trying again may work. It asks to try again and, if it goes on, to check the access, because the same word covers a store that could not be asked. An expired authorization on such a machine was answered "not found" before; now it is not.
 
@@ -10,7 +10,7 @@
 
 **Known limits.**
 - An event made after the last snapshot, whose name joins the account word with a word such as "of", or that the model did not read as a `target`, is still "not found" when only another account's calendar was unread: neither sign is there.
-- Any other failed read (the network, the provider's own error) is still answered "not found".
+- With only another account's calendar unread, a line whose `target` holds the introducing word too ("my outlook meeting"), and no snapshot holding the event, is still "not found": sign A is lost.
 - A read-back of an event created here that fails while the store is locked keeps `EV_CHECK_FAILED`, which already says to try again.
 
 **Not run.** No real calendar, account or secret store; the tests are offline, with stand-in providers. 0 model calls, 0 lab runs.

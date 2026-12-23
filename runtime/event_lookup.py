@@ -31,7 +31,7 @@ never mistaken for one; a date word code cannot read is a question, not a guess.
 words and a Dice share of 0.5: `ranked`); for a change, the line without the spans that hold the new time and the new title (found in the line with its white space collapsed; a span not found is a question). The best fits alone when it beats
 the next by 0.15; else the rows within 0.15 of it are the several close ones. Exactly one fits: the card opens.
 Several: a short numbered list and the question which. The numbers are the snapshot's own, except when two rows would print the same number (AF-3: two sources number their snapshots from 1 each): that list is numbered by POSITION, 1 to k in the order shown. None: the calendar sources are read again once (`refresh`: only a sender who may read a snapshot gets here, no new
-group; a snapshot older than its limit counts as a miss too; a failure is dropped, except an authorization that expired or is missing, a refused sources folder and a secret store that is locked or did not answer: when nothing is found, its sentence is the reply and never "no such event", `_unread_text`), the search is made again, and still none is one plain sentence; never a second refresh for a line. The numbers listed are the snapshot's own (unless the list is positional), so "cancela o evento 7" is then the numbered form.
+group; a snapshot older than its limit counts as a miss too; when nothing is found and a calendar that may hold the event could not be read, the reply says why, or that the calendar could not be checked, and never "no such event": `_unread_text`), the search is made again, and still none is one plain sentence; never a second refresh for a line. The numbers listed are the snapshot's own (unless the list is positional), so "cancela o evento 7" is then the numbered form.
 
 A number after a list (slice S11). Right after the numbered list above (or the items list of the calendar, `remember_items`), "cancela o 2", "o 2", "2", "the 2nd" and "muda o 2 para as
 15h" from the SAME sender in the same chat, within LIST_WINDOW_S seconds, mean the entry with that number of the snapshot the list was made from, exactly as "cancela o evento 2" does (the
@@ -211,7 +211,7 @@ def fresh(project: str, ctx: dict, sender) -> None:
 def refresh(project: str, ctx: dict) -> None:
     """Read each registered calendar source again, once: the provider read the snapshots come from (`ops_sources.source_refresh`, which `snapshot_refresh` in
     runtime/sources_mail.py does), a new version only when the listing changed. The caller has passed `item_refs.may_read`, the right to read these snapshots; the
-    read is of the person's own calendar and writes nothing to it. A failure is dropped, but for the closed word of a reason only the computer solves, kept for this line (`turn_gate.note_reason`); a provider's words are never kept. A source is read only when the line's refresh budget allows it
+    read is of the person's own calendar and writes nothing to it. A failure does not stop the line: that the read failed (`turn_gate.mark_failed`), the closed word of a reason only the computer solves and the provider's closed word (`turn_gate.note_reason`) are kept for this line; a provider's words are never kept. A source is read only when the line's refresh budget allows it
     (`turn_gate.may_refresh`, limit L52: never more than once for a source in one line, none outside a turn): a source already read for this line is left as it is."""
     line_stage.publish("calendar")      # S19
     refresh_one = ops_sources.source_refresh
@@ -222,6 +222,7 @@ def refresh(project: str, ctx: dict) -> None:
             refresh_one(project, source["id"])
         except Exception as e:      # noqa: BLE001 - the fault can hold a provider's words: only closed words are kept, for this line (`_unread`)
             provider_kind = getattr(e, "provider_kind", None)
+            turn_gate.mark_failed(source["id"])
             turn_gate.note_reason(source["id"], ops_items.reason_of(getattr(e, "why", None), provider_kind), provider_kind)
 
 
@@ -974,16 +975,18 @@ def _own(ctx: dict, text: str, kind: str, value, today: datetime.date, said: str
     return [dict(r, n=i + 1, read_at=f"{r['pending']}:{event_created.signature(r)}") for i, r in enumerate(kept)], account, extra, unread
 
 
-UNREAD_KEYS = {**ops_items.REASON_KEYS, "store": "EV_STORE_LOCKED"}          # why a calendar was not read, when "no such event" would be a guess: the reasons of the lists, and a secret store that is locked or did not answer
+UNREAD_KEYS = {**ops_items.REASON_KEYS, "store": "EV_STORE_LOCKED", "other": "EV_CHECK_FAILED"}          # why a calendar was not read, when "no such event" would be a guess: the reasons of the lists, a secret store that is locked or did not answer, and any other failed read
 
 
 def _unread(ctx: dict, account=None) -> dict:
-    """{reason: {source id: its account}} of the calendar sources (those of `account` when one is given) whose read for this line failed for a reason of UNREAD_KEYS (noted by `fresh` and
-    `refresh` in the line's turn): {} when every read worked, failed for another reason, or no line is open."""
+    """{reason: {source id: its account}} of the calendar sources (those of `account` when one is given) whose read for this line failed, by a reason of UNREAD_KEYS (noted by `fresh` and
+    `refresh` in the line's turn; "other" when the read failed with none of them): {} when every read worked or no line is open."""
     out = {}
     for s in ops_natural_calendar.calendar_sources(ctx):
         reason = turn_gate.failed_reason(s["id"]) or turn_gate.failed_kind(s["id"])
-        if reason in UNREAD_KEYS and (not account or s["account"] == account):
+        if reason not in UNREAD_KEYS:
+            reason = "other" if turn_gate.failed_in_turn(s["id"]) else None
+        if reason and (not account or s["account"] == account):
             out.setdefault(reason, {})[s["id"]] = s["account"]
     return {reason: out[reason] for reason in UNREAD_KEYS if reason in out}
 
@@ -1023,11 +1026,13 @@ def _name_holds_account(ctx: dict, account: str, ids, spans: dict, said: str, te
 
 def _unread_text(ctx: dict, account, spans: dict, said: str, text: str, today: datetime.date):
     """What is said instead of "no such event" when a calendar that may hold the event could not be read: one sentence for each reason, or None. The calendars are those of the account the line names, and
-    all of them when it names none or its word may be part of the event's name."""
+    all of them when it names none or its word may be part of the event's name. A failure with no reason of its own is said only when no calendar of the line has one."""
     shut = _unread(ctx)
     others = [i for ids in shut.values() for i, owner in ids.items() if account and owner != account]
     if others and not _name_holds_account(ctx, account, others, spans, said, text, today):
         shut = _unread(ctx, account)
+    if len(shut) > 1:
+        shut.pop("other", None)
     return "\n".join(_reason_text(ctx, reason, ids) for reason, ids in shut.items()) or None
 
 

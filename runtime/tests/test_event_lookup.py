@@ -280,12 +280,12 @@ def test_a_sender_without_the_read_group_gets_no_refresh(world, monkeypatch):
     assert alone(reply, "NW_REF_NOT_READABLE", PT) and len(calendar_reads(world)) == before
 
 
-def test_a_refresh_that_fails_for_another_reason_is_the_not_found_sentence_and_nothing_else(world, monkeypatch, capfd):
+def test_a_refresh_that_fails_for_another_reason_is_the_could_not_check_sentence_and_nothing_else(world, monkeypatch, capfd):
     build(world, monkeypatch)
     add_new_event(world)
     world["snaps"].providers.fail = tsm.Failure("failed", "the provider said ZEBRA-SECRET")
     reply, extras = carry(world, "Cancela a reuniao com a Bia", CANCEL)
-    assert alone(reply, "EV_NAME_NONE", PT, days=30) and "resend" not in extras, reply
+    assert alone(reply, "EV_CHECK_FAILED", PT) and "resend" not in extras, reply
     assert "ZEBRA" not in reply + " ".join(capfd.readouterr())
 
 
@@ -298,11 +298,11 @@ def test_a_snapshot_older_than_26_hours_counts_as_a_miss_and_is_read_again(world
     assert card(world, extras)["status"] == "open"
 
 
-def test_a_stale_snapshot_whose_read_fails_for_another_reason_is_the_not_found_sentence(world, monkeypatch):
+def test_a_stale_snapshot_whose_read_fails_for_another_reason_never_says_the_event_is_missing(world, monkeypatch):
     build(world, monkeypatch)
     world["snaps"].later(hours=30)
     world["snaps"].providers.fail = tsm.Failure("failed", "exit 1")
-    assert alone(carry(world, LIVE, CANCEL)[0], "EV_NAME_NONE_DAY", PT)
+    assert alone(carry(world, LIVE, CANCEL)[0], "EV_CHECK_FAILED", PT)
 
 
 def test_a_cancelled_event_is_never_found(world, monkeypatch):
