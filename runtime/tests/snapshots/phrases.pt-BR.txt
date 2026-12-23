@@ -425,7 +425,7 @@ EV_NONE_DAY: Não encontrei esse evento na sua agenda nesse dia.
 EV_NONE_NO_SOURCE: Não encontrei esse evento. Nenhuma agenda sua foi adicionada a este projeto ainda, então só consigo achar os eventos que eu mesmo criei aqui. Adicione a sua agenda para achar os outros.
 EV_POS_CANCEL_HOW: Diga o número da lista, por exemplo: cancela o 3.
 EV_POS_CHANGE_HOW: Diga o número da lista e o novo horário, por exemplo: remarca o 3 para sexta às 15h.
-EV_STORE_LOCKED: Não consegui ler Ana Lima agora, então não sei se o evento está lá. O cofre de senhas do computador pode estar bloqueado: desbloqueie-o lá e tente de novo.
+EV_STORE_LOCKED: Não consegui ler Ana Lima agora, então não sei se o evento está lá. Tente de novo em alguns minutos. Se continuar, confira se o acesso às suas contas está liberado.
 FAIL_EVENT_GONE: Esse evento não está mais na agenda (foi removido ou está em outra agenda), então nada foi feito.
 FAIL_FILE: Não consegui abrir esse arquivo no seu Example Calendar. Confira se ele ainda existe e se você pode escrever nele.
 FAIL_FOLDER: Não consegui abrir a pasta "Inbox" no seu Example Calendar. Confira se ela existe e se o nome dela na configuração está certo.
