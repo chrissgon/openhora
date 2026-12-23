@@ -30,12 +30,14 @@ evidence = st.load("interpreter_evidence")
 REPO = Path(__file__).resolve().parents[2]
 RETENTION = "Sent to the vendor under the maintainer's subscription account terms; zero data retention is not confirmed."
 SONNET_ID, HAIKU_ID = "acct-claude-sonnet-5.5", "acct-claude-haiku-4.5"
+HAIKU_55_ID = "acct-claude-haiku-5.5"      # a candidate backup, for measurement alone
 DEEPSEEK_ID = "or-deepseek-v4.1-flash"
 # The sha256 of the canonical JSON of each row without `retention` and `reference`, computed once offline from the rows below; the values are in scripts/tests/pinned_hashes.json.
 HASHES = {
     DEEPSEEK_ID: PINNED_HASHES["route_or_deepseek_v4_1_flash"],
     SONNET_ID: PINNED_HASHES["route_acct_sonnet_5_5"],
     HAIKU_ID: PINNED_HASHES["route_acct_haiku_4_5"],
+    HAIKU_55_ID: PINNED_HASHES["route_acct_haiku_5_5"],
 }
 RUNNER_VERSION = "run-text/1 cli/2.1.283"
 SONNET_ROW = {"id": SONNET_ID, "kind": "account", "model": "claude-sonnet-5-5", "upstream_model": "claude-sonnet-5-5", "lab_model": "claude-sonnet-5-5",
@@ -46,6 +48,10 @@ HAIKU_ROW = {"id": HAIKU_ID, "kind": "account", "model": "claude-haiku-4-5", "up
              "pin": "anthropic", "params": {"max_tokens": 300, "reasoning": "off", "temperature": None}, "deadline_ms": 60000,
              "runner_version": RUNNER_VERSION, "envelope_sha256": "7203a61429bff45e54353b8cef836dd38c0307a2a058ece600455b649a75f646",
              "reference": False, "retention": RETENTION}
+
+HAIKU_55_ROW = dict(HAIKU_ROW, id=HAIKU_55_ID, model="claude-haiku-5-5", upstream_model="claude-haiku-5-5", lab_model="claude-haiku-5-5",
+                    runner_version="run-text/1 cli/2.1.357", envelope_sha256="c34a0d434784fb2124d9a56695058ce277b46f3ba2b34d4ad24bcc75a0d5cb1d",
+                    params={"max_tokens": 2000, "reasoning": "low", "temperature": None})
 
 
 def by_path(rel, name):
@@ -88,7 +94,7 @@ def canonical_hash(row):
 # --- the committed rows ----------------------------------------------------------------------------------------------------------------
 
 def test_the_committed_account_rows_are_the_literal_rows_the_probe_gave():
-    for literal in (SONNET_ROW, HAIKU_ROW):
+    for literal in (SONNET_ROW, HAIKU_ROW, HAIKU_55_ROW):
         assert raw_row(literal["id"]) == dict(literal, runner_sha256=runner_sha256_of_files())
 
 
@@ -158,10 +164,15 @@ def with_account(**over):
 FALLBACK_IDS = ("or-gemini-3.5-flash-lite", "or-gpt-6-luna")      # S41-10: the two fallback rows (http, zdr), which follow the account rows
 
 
-def test_the_committed_file_loads_with_the_two_account_rows_and_one_reference():
+def test_the_committed_file_loads_with_the_three_account_rows_and_one_reference():
     doc = ir.load()
-    assert [r["id"] for r in doc["routes"]] == [DEEPSEEK_ID, SONNET_ID, HAIKU_ID, *FALLBACK_IDS] and [r["kind"] for r in doc["routes"]] == ["http", "account", "account", "http", "http"]
+    assert [r["id"] for r in doc["routes"]] == [DEEPSEEK_ID, SONNET_ID, HAIKU_ID, HAIKU_55_ID, *FALLBACK_IDS] and [r["kind"] for r in doc["routes"]] == ["http", "account", "account", "account", "http", "http"]
     assert [r["id"] for r in doc["routes"] if r["reference"]] == [SONNET_ID]
+
+
+def test_the_haiku_5_5_row_is_never_a_daily_route_nor_the_reference():
+    assert HAIKU_55_ID in {r["id"] for r in ir.load()["routes"]}      # vacuity: the row is there to be listed
+    assert HAIKU_55_ID not in {r["id"] for r in ir.daily_routes()} and raw_row(HAIKU_55_ID)["reference"] is False
 
 
 REFUSED = {
@@ -226,7 +237,7 @@ def test_the_references_are_exactly_one_across_the_two_kinds(tmp_path):
 def test_daily_routes_holds_no_account_row_while_load_does():
     daily = ir.daily_routes()
     assert [r["id"] for r in daily] == [DEEPSEEK_ID, *FALLBACK_IDS] and all(r["kind"] == "http" for r in daily)
-    assert {r["id"] for r in ir.load()["routes"]} - {r["id"] for r in daily} == {SONNET_ID, HAIKU_ID}      # vacuity: the account rows exist
+    assert {r["id"] for r in ir.load()["routes"]} - {r["id"] for r in daily} == {SONNET_ID, HAIKU_ID, HAIKU_55_ID}      # vacuity: the account rows exist
 
 
 def test_daily_routes_of_a_file_whose_only_http_row_is_gone_is_empty(tmp_path):
