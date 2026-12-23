@@ -959,8 +959,7 @@ class Places:
     message. `lock` is held by whoever compares a place with what Discord says and acts on it. A file or a folder that cannot be used is a first start."""
 
     def __init__(self, log):
-        self.log, self.lock, self.kept, self.seen, self.path = log, threading.RLock(), {}, {}, None
-        self.current = set()      # the chats whose place this process made, moved or asked Discord about
+        self.log, self.lock, self.kept, self.seen, self.path = log, threading.Lock(), {}, {}, None      # seen: chat -> the id up to which this process knows it served or looked
         try:
             path = os.path.join(private_folder(), "places.json")
             self.path = path
@@ -1001,15 +1000,14 @@ class Places:
         self.seen[chat] = message_id
         if chat in self.kept and int(message_id) > int(self.kept[chat][1]):
             self.kept[chat] = [self.kept[chat][0], message_id]
-            self.current.add(chat)
             self.save()
 
     def sent(self, chat: str, channel: str, message_id: str) -> None:
         """A message of the bot makes a place; it never moves one, since it could step over a message nobody saw."""
         with self.lock:
             if self.kept.get(chat, [None])[0] != channel:
-                self.kept[chat] = [channel, max(message_id, self.seen.get(chat, "0"), key=int)]
-                self.current.add(chat)
+                self.seen[chat] = max(message_id, self.seen.get(chat, "0"), key=int)
+                self.kept[chat] = [channel, self.seen[chat]]
                 self.save()
 
 
@@ -1170,23 +1168,25 @@ class Listener:
             with self.places.lock:
                 if self.places.kept.get(chat) != place:      # the person wrote meanwhile: told after that message, they would send it twice
                     continue
-                self.places.current.add(chat)
+                self.places.seen[chat] = str(end)
                 if gone or not missed and int(place[1]) < end - (int(PLACE_AGE * 1000) << 22):
                     del self.places.kept[chat]
-                elif missed and self.out.write({"event": "update", "update": {
-                        **dict.fromkeys(("update_id", "text", "action", "action_ref", "reply_to")), "sender": chat, "chat": chat, "private": True, "missed": True}}):
+                elif missed and self.out.write({"event": "update", "update": {"sender": chat, "chat": chat, "private": True, "missed": True}}):
                     self.places.kept[chat] = [place[0], str(end)]
                 else:
                     continue
                 self.places.save()
 
     def missed_in(self, page, chat: str, since: int, end: int) -> bool:
-        """Whether a page of a chat holds a message of the person after `since` and before `end`. A place this process has not confirmed yet may be old (the
-        bot ran elsewhere, a backup came back), and an answer means somebody served the chat: then only what came after the bot's last message counts."""
-        page = [m for m in page if isinstance(m, dict) and _id(m.get("id"))] if isinstance(page, list) else []
-        if chat not in self.places.current:
+        """Whether a page of a chat holds a message of the person after `since` and before `end`. A chat this process has not served or looked at
+        may have an old place (the bot ran elsewhere, a backup came back), and an answer means somebody served it: only what came after the bot's last
+        message counts. From then on, what this process knows (`Places.seen`) counts and not the old place."""
+        page = [m for m in page if isinstance(m, dict) and _id(m.get("id")) and int(m["id"]) < end] if isinstance(page, list) else []
+        if chat in self.places.seen:
+            since = max(since, int(self.places.seen[chat]))
+        else:
             since = max([since, *(int(m["id"]) for m in page if isinstance(m.get("author"), dict) and m["author"].get("bot") is True)])
-        return any(since < int(m["id"]) < end and (message_update(m) or {}).get("sender") == chat for m in page)
+        return any(since < int(m["id"]) and (message_update(m) or {}).get("sender") == chat for m in page)
 
     def handle_fetch(self, request) -> None:
         rid = request.get("id")

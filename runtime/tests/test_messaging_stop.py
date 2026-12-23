@@ -496,6 +496,15 @@ def test_a_missed_message_left_when_the_bridge_stops_is_told_at_the_next_start(w
     assert world.left() == {SENDER: NOW}
 
 
+def test_a_missed_message_left_at_a_stop_is_not_told_again_when_the_sentence_was_said_on_that_connection(world):
+    world.stop_with(update("old"))
+    target = world.start()
+    target.tick()
+    world.chat.session.inbox.append(gap())
+    target.finish()
+    assert world.chat.sent == [(SENDER, STOPPED)] and world.left() == {}
+
+
 @pytest.mark.parametrize("more", [{"text": "yes"}, {"text": ""}, {"action": "1:approve"}, {"attachments": [{"ref": "a"}]}])
 def test_an_update_that_is_marked_missed_and_carries_something_is_dropped(more):
     assert gap(**more) is None

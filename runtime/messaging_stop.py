@@ -153,7 +153,8 @@ class StopBridge(bridge.Bridge):
             except Exception:  # noqa: BLE001 - a configuration that cannot be read now lists nobody, and the stop goes on
                 continue
         left = list(session.inbox) if session is not None else []      # the session's lock is not taken: a signal may have left it held
-        unanswered = listed & {str(update.get("sender")) for update in left if str(update.get("chat")) == str(update.get("sender"))}
+        unanswered = listed & {str(update.get("sender")) for update in left if str(update.get("chat")) == str(update.get("sender"))
+                               and not (update.get("missed") and self.told.get(update["chat"]) == session.generation)}
         self.untold.update(dict.fromkeys(unanswered, self.wall()))
         self.save_untold()
         if unanswered:

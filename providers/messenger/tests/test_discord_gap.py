@@ -106,8 +106,7 @@ def test_a_message_sent_while_the_provider_was_off_is_told_of_once_and_never_giv
     keep(state, {USER: ["7001", at(-900)]})
     opener = Dated(message(-900, content="served before"), bot(-800), message(-600), message(-500))
     rig = run(monkeypatch, opener)
-    assert missed(rig) == [{"update_id": None, "sender": USER, "chat": USER, "private": True, "text": None, "action": None, "action_ref": None,
-                            "reply_to": None, "missed": True}]
+    assert missed(rig) == [{"sender": USER, "chat": USER, "private": True, "missed": True}]
     assert "private words" not in "".join(map(json.dumps, rig.sink.lines)) + "".join(rig.logs) + state.read_text()
     assert missed(run(monkeypatch, opener)) == []      # a second start
 
@@ -119,7 +118,8 @@ def test_a_session_that_cannot_be_resumed_is_looked_at_and_one_that_is_resumed_i
     again = kit.Conn(kit.hello(), kit.ready(session="sess-2"))
     rig, conn = start(monkeypatch, opener, more=(resumed, again))
     settle(rig)
-    opener.history.append(message(-600))
+    opener.date = NOW + 900
+    opener.history.append(message(600))
     conn.push(discord.Closed(None))
     kit.wait_for(lambda: resumed.sent)
     kit.wait_for(lambda: resumed.frames.empty())
@@ -330,12 +330,50 @@ def test_a_place_older_than_an_answer_of_the_bot_is_not_trusted_by_a_new_process
     assert len(missed(run(monkeypatch, opener))) == 1
 
 
+def test_a_card_that_goes_out_at_the_start_does_not_hide_the_message(monkeypatch, state):
+    """Only the bot's messages before the end of the gap say that somebody served the chat."""
+    keep(state, {USER: ["7001", at(-900)]})
+    opener = Dated(message(-600))
+
+    def page(request, body):      # the card is in the chat before the look is answered, whatever Discord makes of `before`
+        opener.history.append(bot(1))
+        return [bot(1)] + Dated.page(opener, request, body)
+    opener.routes[-1] = (*opener.routes[-1][:2], [page])
+    assert len(missed(run(monkeypatch, opener))) == 1
+
+
 def test_a_process_trusts_its_own_place_when_the_bot_wrote_in_the_gap(monkeypatch, state):
     keep(state, {USER: ["7001", at(-900)]})
     opener = Dated()
     rig, conn = start(monkeypatch, opener, more=(kit.Conn(kit.hello(), kit.ready(session="sess-2")),))
     settle(rig)
-    opener.history += [message(-600), bot(-500)]      # a job of the bridge ended while only the Gateway was away
+    opener.date = NOW + 900
+    opener.history += [message(600), bot(700)]      # a job of the bridge ended while only the Gateway was away
+    conn.push({"op": 9, "d": False})
+    kit.wait_for(lambda: len(rig.sink.events("ready")) == 2)
+    settle(rig)
+    assert len(missed(rig)) == 1 and rig.end() == 0
+
+
+def test_an_old_place_is_not_trusted_by_the_second_look_either(monkeypatch, state):
+    keep(state, {USER: ["7001", at(-3 * DAY)]})
+    opener = Dated(message(-2 * DAY), bot(-DAY))
+    rig, conn = start(monkeypatch, opener, more=(kit.Conn(kit.hello(), kit.ready(session="sess-2")),))
+    settle(rig)
+    opener.date = NOW + 900
+    conn.push({"op": 9, "d": False})
+    kit.wait_for(lambda: len(rig.sink.events("ready")) == 2)
+    settle(rig)
+    assert missed(rig) == [] and rig.end() == 0
+
+
+def test_a_place_made_by_the_first_send_is_trusted_when_the_bot_wrote_in_the_gap(monkeypatch, state):
+    opener = Dated()
+    rig, conn = start(monkeypatch, opener, more=(kit.Conn(kit.hello(), kit.ready(session="sess-2")),))
+    rig.request(1)
+    assert rig.answer(1)["ok"]
+    opener.date = NOW + 900
+    opener.history += [message(600), bot(700)]
     conn.push({"op": 9, "d": False})
     kit.wait_for(lambda: len(rig.sink.events("ready")) == 2)
     settle(rig)
@@ -353,6 +391,9 @@ def test_a_chat_that_fails_does_not_hide_the_others_and_the_third_failure_ends_t
     opener.on("GET", r"^/channels/6666/messages", lambda *_: kit.http_error(500))
     assert missed(run(monkeypatch, opener)) == []      # the oldest place is asked about last
     assert len(opener.looks) == 3 and len(json.loads(state.read_text())) == 7
+    opener = Dated(message(-600))
+    opener.on("GET", r"^/channels/6666/messages", [])
+    assert len(missed(run(monkeypatch, opener))) == 1 and len(opener.looks) == 7      # what was not asked about is, on the next fresh connection
 
 
 @pytest.mark.parametrize("body", [{}, {"message": "blocked"}])
