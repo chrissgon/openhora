@@ -5,9 +5,11 @@ Run: uv run --with pytest==9.1.1 pytest evals/tests/test_pilot_b_r3_drive.py
 """
 from __future__ import annotations
 
+import fcntl
 import importlib.util
 import json
 import os
+import re
 import subprocess
 import sys
 import time
@@ -672,6 +674,36 @@ def test_stage_2_refuses_a_changed_file(monkeypatch, tmp_path):
         drive.rule_check()
 
 
+def test_stage_2_refuses_the_committed_rule_while_it_holds_no_hashes(monkeypatch, tmp_path):
+    text = (ROUND3 / "RULE.md").read_text(encoding="utf-8")
+    without = re.sub(r"\b[0-9a-f]{64}\b", "", text)                  # the file as it is committed now, also after a freeze
+    (tmp_path / "RULE.md").write_text(without, encoding="utf-8")
+    monkeypatch.setattr(drive, "RULE_PATH", str(tmp_path / "RULE.md"))
+    with pytest.raises(drive.Refusal, match="stage 2"):
+        drive.rule_check()
+
+
+@pytest.mark.parametrize("stage, named, refused", [
+    (1, False, True), (2, False, True), (1, True, False), ("trial", False, False)])
+def test_all_runs_of_a_stage_come_from_one_commit(monkeypatch, tmp_path, stage, named, refused):
+    head, other = drive.d.head_commit(), "a" * 40
+    rule = tmp_path / "RULE.md"
+    rule.write_text(f"## 10. Freeze\n`{'b' * 40}`\n## 11. Changes\n" + (f"`{other}`: a note only.\n" if named else "None.\n"),
+                    encoding="utf-8")
+    monkeypatch.setattr(drive, "RULE_PATH", str(rule))
+    lines = tmp_path / "lines"
+    lines.mkdir()
+    (lines / "P-T1-r1.json").write_text(json.dumps({"stage": stage, "commit": head}), encoding="utf-8")
+    (lines / "P-T1-r2.json").write_text(json.dumps({"stage": 3, "commit": "c" * 40}), encoding="utf-8")
+    drive.one_commit(str(tmp_path), stage)                                      # the same commit, and another stage
+    (lines / "P-T1-r3.json").write_text(json.dumps({"stage": stage, "commit": other}), encoding="utf-8")
+    if refused:
+        with pytest.raises(drive.Refusal, match=other):
+            drive.one_commit(str(tmp_path), stage)
+    else:
+        drive.one_commit(str(tmp_path), stage)
+
+
 def test_copied_share(pilot, tmp_path):
     base, done = tmp_path / "base", tmp_path / "done"
     base.mkdir()
@@ -733,3 +765,59 @@ def test_the_lines_of_the_driver_go_through_the_rules_and_the_report(pilot, caps
         argv = ["--results", str(results), "--tasks", str(pilot.tasks), "--stage", stage, "--other", first["other"]]
         assert report.main(argv) == 0, capsys.readouterr().err
         assert f"stage {stage}" in capsys.readouterr().out
+
+
+# ---- the time of a grading (tasks/R3-D, rule 8) --------------------------------------------------------------------------
+
+def slow_grading(pilot, times):
+    """run_command times out its first `times` calls; on each call, whether another grading could start beside it."""
+    beside = []
+
+    def run(argv, root, **kw):
+        assert kw["timeout"] == 3600
+        with open(os.path.join(pilot.out, "grading.lock"), "a") as f:
+            try:
+                fcntl.flock(f, fcntl.LOCK_SH | fcntl.LOCK_NB)
+                beside.append(True)
+            except OSError:
+                beside.append(False)
+        if len(beside) <= times:
+            return {"returncode": None, "stdout": "", "stderr": "", "timed_out": True}
+        return local_command(argv, root, **kw)
+
+    pilot.monkeypatch.setattr(lab, "run_command", run)
+    return beside
+
+
+def test_a_grading_that_times_out_once_is_tried_again_alone_and_counts(pilot, capsys):
+    beside = slow_grading(pilot, 1)
+    assert drive.drive(args_for(pilot), [("T1", 1, ["P"])], child=in_process(pilot)) == 0
+    assert beside == [True, False]                             # the second try has no grading beside it
+    assert json.loads(Path(pilot.out, "lines", "P-T1-r1.json").read_text())["outcome"] == "completed"
+    assert "reached" not in capsys.readouterr().out
+
+
+def test_a_grading_that_times_out_twice_fails_its_checks_and_is_named(pilot, capsys):
+    beside = slow_grading(pilot, 2)
+    assert drive.drive(args_for(pilot), [("T1", 1, ["P"])], child=in_process(pilot)) == 0
+    line = json.loads(Path(pilot.out, "lines", "P-T1-r1.json").read_text())
+    assert len(beside) == 2 and not any(line["checks"].values()) and line["outcome"] == "incomplete"
+    assert "The grading reached 3600 s twice, its checks failed: P T1 run 1\n" in capsys.readouterr().out
+
+
+def test_the_one_commit_rule_stops_a_resume(pilot):
+    args = args_for(pilot)
+    assert drive.drive(args, [("T1", 1, ["P"])], child=in_process(pilot)) == 0
+    path = Path(pilot.out, "lines", "P-T1-r1.json")
+    line = json.loads(path.read_text())
+    path.write_text(json.dumps(dict(line, commit="d" * 40)))
+    args.resume = True
+    drive.write_json(os.path.join(pilot.out, drive.META), {"stage": str(args.stage), "stub": args.stub})
+    with pytest.raises(drive.Refusal, match="another commit"):
+        drive.check_meta(pilot.out, args)
+
+
+def test_stage_2_names_a_slow_grading_without_its_result(pilot, capsys):
+    slow_grading(pilot, 2)
+    assert drive.drive(args_for(pilot, stage=2), [("T1", 1, ["P"])], child=in_process(pilot)) == 0
+    assert "The grading reached 3600 s twice: P T1 run 1\n" in capsys.readouterr().out
