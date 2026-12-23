@@ -575,6 +575,7 @@ IX_TYPE_BRAKE: Não leio frases para você. Para fazer isso agora, digite /pendi
 IX_TYPE_REMIND: Não leio frases para você. Para criar um lembrete, digite /pending.
 IX_TYPE_WRITE: Não leio frases para você. Escrever na sua agenda, no seu e-mail ou nos seus arquivos se faz digitando o comando, ou na página da plataforma.
 IX_WRITE_LANGUAGE: Por enquanto, peça isso em português ou em inglês.
+KEPT_UNSURE: A plataforma parou enquanto eu cuidava de uma das suas mensagens, então posso não ter terminado. Veja se foi feito antes de enviar de novo.
 KIND_ACCEPTANCE: aceite
 KIND_EFFECT: pedido
 KIND_PLAN: plano
