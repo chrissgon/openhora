@@ -34,7 +34,7 @@
   "WEEK_SUMMARY_POST_HANDOVER": "{day} {time} {zone}: {first_line} (imagem: {image}). Entregue aqui {lead} minutos antes do horário, para publicar à mão.",
   "WEEK_SUMMARY_POST_LATE_MANUAL": "{day} {time} {zone}: {first_line}. O horário passou há mais de uma hora: sem entrega.",
   "WEEK_SUMMARY_HANDOVER_NOBODY": "Ninguém pode receber os posts para publicar à mão ainda: alguém precisa da permissão de aprovar posts. Ela é dada nas configurações do projeto.",
-  "WEEK_SUMMARY_EARLIER_MISSED": "{day} {time} {zone} ({post}): a entrega dele não foi enviada (este computador estava desligado ou em repouso).",
+  "WEEK_SUMMARY_EARLIER_MISSED": "{day} {time} {zone} ({post}): não consegui enviar para você publicar, e o horário já passou.",
   "WEEK_SUMMARY_EARLIER_UNMARKED": "{day} {time} {zone} ({post}): entregue, e nenhum endereço voltou. Se foi publicado, responda à entrega dele com o endereço.",
   "ASK_POST_BY_HAND": " (publicado à mão)"
  }
