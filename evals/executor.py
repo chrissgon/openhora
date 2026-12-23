@@ -101,7 +101,8 @@ its --cafile, so its call leaves through the egress proxy and its allow list and
 The names of the proxy images, the egress proxy and the networks carry -xca<12 hex of the CA>, and the proxy and the
 networks the label wb.eval.extra_ca=<sha256>; the run image is the published one and never built here. The run
 container trusts nothing new, and a web run (network "open") is refused. One copy of the CA per process, named by its
-hash, is what names() and hold() use after `ensure`. macOS refuses it. `clean` removes everything that carries the
+hash, is what names() and hold() use after `ensure`; in a process that has not passed `ensure` yet (a child that only
+sends one prompt), the first of them to need the CA runs it, with all its checks. macOS refuses it. `clean` removes everything that carries the
 label, whatever its hash. The runtime must not be given this variable (evals/README.md, "Behind a TLS-intercepting egress").
 
 Usage (the runner imports this module; the commands are for a person):
@@ -126,6 +127,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import urllib.parse
 import uuid
@@ -186,7 +188,9 @@ class ExecutorError(RuntimeError):
     pass
 
 
-_EXTRA_CA = {}  # {"live": the setting's path, "sha256": hash of the CA, "path": the copy}, made by extra_ca() once per process
+_EXTRA_CA = {}  # {"live": the setting's path, "sha256": hash of the CA, "path": the copy}, made by extra_ca() once per process;
+                # "ensured" is added once ensure() has passed with it
+_ENSURING = threading.local()  # "on" while this thread is inside ensure(): its own names() never calls ensure() again
 
 
 def extra_ca_requested():
@@ -299,8 +303,10 @@ def verify_extra_ca_copy(ca):
 
 
 def extra_ca_state():
-    """The CA copy this process took ({"sha256", "path"}). Raises when ensure() has not run: names() and hold() never fall
-    back to the live file."""
+    """The CA copy this process took ({"sha256", "path"}). When ensure() has not passed in this process it is run first,
+    with all its checks and probes, and its refusal is this call's: names() and hold() never fall back to the live file."""
+    if not _EXTRA_CA.get("ensured") and not getattr(_ENSURING, "on", False):
+        ensure()
     if not _EXTRA_CA:
         raise ExecutorError(f"{EXTRA_CA_ENV} is set but ensure() has not run in this process: it takes the CA first")
     return {"sha256": _EXTRA_CA["sha256"], "path": _EXTRA_CA["path"]}
@@ -578,6 +584,19 @@ def host_platform(env=None):
 
 
 def ensure(env=None):
+    """_ensure(), which says what it does, marked so that the CA it took counts only when every check of it passed."""
+    outer = getattr(_ENSURING, "on", False)
+    _ENSURING.on = True
+    try:
+        environment = _ensure(env)
+    finally:
+        _ENSURING.on = outer
+    if extra_ca_requested() and _EXTRA_CA:
+        _EXTRA_CA["ensured"] = True
+    return environment
+
+
+def _ensure(env=None):
     """Build the local images that are missing, check that the published image the lock names is present, create
     the eval's networks (the run network, and an internal network per provider route where each key proxy and the
     egress proxy meet), and start the egress proxy, which joins the run network and every route network and never

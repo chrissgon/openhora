@@ -278,21 +278,62 @@ def test_a_live_file_whose_hash_differs_from_a_running_xca_proxy_is_refused_with
         ex.ensure()
     assert "run `python3 evals/executor.py clean`, then `--resume` the open event (or start the next one)" in str(e.value)
     assert not [c for c in fake.calls if c[0] in ("build", "network")]
-    fake.running = [(f"wb-eval-proxy-{tag}-xca" + ex.extra_ca_state()["sha256"][:12], ex.extra_ca_state()["sha256"])]
+    sha = hashlib.sha256(live.read_bytes()).hexdigest()
+    fake.running = [(f"wb-eval-proxy-{tag}-xca" + sha[:12], sha)]
     ex.ensure()  # the same CA: fine
 
 
-def test_names_and_hold_raise_when_ensure_has_not_run_and_never_read_the_live_file(on, tmp_path):
+def _count_ensure(ex, monkeypatch):
+    """The calls of ensure() from here on, which still run it."""
+    calls, real = [], ex.ensure
+
+    def counted(env=None):
+        calls.append(env)
+        return real(env)
+
+    monkeypatch.setattr(ex, "ensure", counted)
+    return calls
+
+
+@pytest.mark.parametrize("first", ["names", "hold", "command"])
+def test_the_first_use_of_the_ca_in_a_process_with_no_ensure_runs_it_once_with_its_checks(on, tmp_path, monkeypatch, first):
     ex, fake, live = on
-    with pytest.raises(ex.ExecutorError, match="ensure"):
-        ex.names()
+    calls = _count_ensure(ex, monkeypatch)
     meter = tmp_path / "meter"
     meter.mkdir()
-    with pytest.raises(ex.ExecutorError, match="ensure"):
-        ex.hold(RUN, "strong", {"CLAUDE_CODE_OAUTH_TOKEN": "k"}, meter_dir=str(meter))
-    with pytest.raises(ex.ExecutorError, match="ensure"):
-        ex.command(["true"], str(tmp_path), network="none")
+    use = {"names": lambda: ex.names(), "command": lambda: ex.command(["true"], str(tmp_path), network="none"),
+           "hold": lambda: ex.hold(RUN, "strong", {"CLAUDE_CODE_OAUTH_TOKEN": "k"}, meter_dir=str(meter))}[first]
+    use()
+    assert len(calls) == 1  # once: the names() inside ensure() does not call it again
+    assert len([c for c in fake.named("run") if "--entrypoint" in c]) == 1  # the probe ran
+    use_again = ex.names()
+    ex.hold(RUN, "strong", {"CLAUDE_CODE_OAUTH_TOKEN": "k"}, meter_dir=str(meter))
+    assert len(calls) == 1 and use_again["tag"].endswith(hashlib.sha256(live.read_bytes()).hexdigest()[:12])
     assert ex.names(standard=True)["image"]  # the standard names are always there
+
+
+def test_a_refused_ensure_at_the_first_use_refuses_with_its_own_message_again_and_again_and_starts_nothing(tmp_path, monkeypatch):
+    ex, fake, live = setup_module_for(tmp_path, monkeypatch, probe={h: {"system": "verify", "ca": "bad"} for h in HOSTS})
+    calls = _count_ensure(ex, monkeypatch)
+    meter = tmp_path / "meter"
+    meter.mkdir()
+    for attempt in (1, 2):  # the CA was taken before the probe refused it: that never counts as ensured
+        with pytest.raises(ex.ExecutorError, match="does not verify the provider"):
+            ex.hold(RUN, "strong", {"CLAUDE_CODE_OAUTH_TOKEN": "k"}, meter_dir=str(meter))
+        assert len(calls) == attempt
+    assert not fake.named("network", "create") and not [c for c in fake.named("run") if "-d" in c]
+
+
+def test_with_the_setting_unset_no_use_calls_ensure(tmp_path, monkeypatch):
+    ex, fake, live = setup_module_for(tmp_path, monkeypatch)
+    monkeypatch.delenv(ex.EXTRA_CA_ENV)
+    calls = _count_ensure(ex, monkeypatch)
+    meter = tmp_path / "meter"
+    meter.mkdir()
+    ex.names()
+    ex.hold(RUN, "strong", {"CLAUDE_CODE_OAUTH_TOKEN": "k"}, meter_dir=str(meter))
+    ex.command(["true"], str(tmp_path), network="none")
+    assert calls == []
 
 
 # --- the names and the labels -----------------------------------------------------------------------------------------------
