@@ -45,6 +45,14 @@ def test_a_copy_is_patched_and_the_built_demo_is_not(tmp_path):
     assert B.INJECTED not in target.read_text(encoding="utf-8"), "the built demo is never patched"
 
 
+def test_the_phone_pans_the_overview_too_and_no_job_at_a_sixteenth_is_timed():
+    driver = (HERE / "driver.py").read_text(encoding="utf-8")
+    phone = driver.split('run("touch-pinch-out"')[1].split('cold("cold-overview"')[0]
+    assert 'run("touch-pan-mid", touch_pan, prep=lambda: to_level(0.5))' in phone
+    assert 'run("touch-pan-overview", touch_pan, prep=lambda: to_level(0.25))' in phone, "the phone's overview is the level a finger pans first"
+    assert "1 / 16" not in (HERE / "measure.js").read_text(encoding="utf-8"), "the city paints nothing at 1/16: the lowest level is 1/4"
+
+
 def test_measure_exits_2_when_the_anchor_is_missing(tmp_path):
     demo = tmp_path / "demo"
     (demo / "js" / "app" / "mount").mkdir(parents=True)
