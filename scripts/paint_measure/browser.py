@@ -135,6 +135,20 @@ def open_demo(ctx, port: int):
     return pg
 
 
+def pixel(pg, x: float, y: float) -> list[int]:
+    """The red, green and blue the page shows at a point (CSS px): a screenshot of that pixel, decoded in the page."""
+    import base64
+
+    shot = base64.b64encode(pg.screenshot(clip={"x": int(x), "y": int(y), "width": 1, "height": 1})).decode()
+    return pg.evaluate("""async (b64) => {
+      const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+      const bitmap = await createImageBitmap(new Blob([bytes], { type: "image/png" }));
+      const c = document.createElement("canvas"); c.width = c.height = 1;
+      const g = c.getContext("2d"); g.drawImage(bitmap, 0, 0, 1, 1);
+      return [...g.getImageData(0, 0, 1, 1).data].slice(0, 3);
+    }""", shot)
+
+
 def open_city(ctx, port: int):
     """`open_demo`, then go to the city and wait for the first tiles. Returns the page."""
     pg = open_demo(ctx, port)

@@ -29,8 +29,8 @@ Earlier work (the API batches, WP packages, ART-CITY, GUIDE-PICS, TOUR-STEPS, CW
 ## What remains, in order
 
 1. **CL4 and CL-P2** (CL4: camera, levels and the never-outside rule, spec 2.3, 6, 7.1, 8.2, 12, 13; CL-P2: hold the level and rescale interiors, F5 to F7, rows Z12 and Z13). CL4 lands right after CL2a's merge in practice, and it must merge before anything leaves `feat/interface-live` (W2-67). CL-P2 is built with CL4 or right after it. Done when `checks.py --check no-outside` exits 0 and, for CL-P2, the driver on CL4's levels meets the CL-P2 targets of spec 7.2, including the retina overview, or the recorded choice.
-2. **CL5** (building marks, spec 9): brackets on hover, the box from `buildingBox`; `checks.py --check bmark-inside` exits 0 and the two frames go in the pull request.
-3. **CW6b** (the rest of CW6, CITY-WORLD step 6, last; CW6a, the old city painter, is done): the night tint's cuts in the ground storey (the lobby and the arcade have other glass than the shop), the leftovers of the world screen (`CityModel.pointed`, the unread `interiors` of `facadesOf`), the interior's one-shot upload if a measure says so, a world test that the interiors' cache is bounded (it calls `keep`; W2-103), a frame check, `checks.py --check insets` (owed since CL4: open the city at 1440 x 900, 1280 x 720 and 390 x 844, and fail unless `control.camera.insets` equals the constants of the count test, `COUNTS` in `test_interface_office_camera_world.py`, with the panels closed, the feed open, the drawer open and the phone's sheet half open), and letting go of a pinned view that does not fit the phone's budget (W2-115). Facade bays are not lit from room lights (W2-100); strip uploads are done for the world. Its frame-time rows change as spec 15 says: (b) "desk at 1/2, dragging", (e) "phone at the overview (1/4) and at 1/2", (f) "the first overview of a 20-project city", plus a row "a light tile over the densest block" (CL2b's figures are in "Amendments as built" E: the draw is inside the budget, and a cold `lamps()` no longer composes blocks: 7, 19 and 33 ms at mips 1, 1/2 and 1/4, against 22, 37 and 61 before CL2b). The CITY-WORLD spec is not in the repository.
+2. **CL5** (building marks, spec 9): built on branch `app/CL5`, see "CL5" below; this item is done once the branch is merged.
+3. **CW6b** (the rest of CW6, CITY-WORLD step 6, last; CW6a, the old city painter, is done): the night tint's cuts in the ground storey (the lobby and the arcade have other glass than the shop), the leftover of the world screen (the unread `interiors` of `facadesOf`), the interior's one-shot upload if a measure says so, a world test that the interiors' cache is bounded (it calls `keep`; W2-103), a frame check, `checks.py --check insets` (owed since CL4: open the city at 1440 x 900, 1280 x 720 and 390 x 844, and fail unless `control.camera.insets` equals the constants of the count test, `COUNTS` in `test_interface_office_camera_world.py`, with the panels closed, the feed open, the drawer open and the phone's sheet half open), and letting go of a pinned view that does not fit the phone's budget (W2-115). Facade bays are not lit from room lights (W2-100); strip uploads are done for the world. Its frame-time rows change as spec 15 says: (b) "desk at 1/2, dragging", (e) "phone at the overview (1/4) and at 1/2", (f) "the first overview of a 20-project city", plus a row "a light tile over the densest block" (CL2b's figures are in "Amendments as built" E: the draw is inside the budget, and a cold `lamps()` no longer composes blocks: 7, 19 and 33 ms at mips 1, 1/2 and 1/4, against 22, 37 and 61 before CL2b). The CITY-WORLD spec is not in the repository.
 4. **Doc amendments** in the private docs repository (spec section 14, plus the CITY-WORLD ones): written as local commits for the maintainer to push; never pushed from a session.
 5. **Final pull request** from `feat/interface-live` into `main`, last: regenerate the guide pictures last, list every decision of `DECISIONS.md`, list the open items below, and wait for the maintainer's yes before any merge.
 
@@ -41,6 +41,12 @@ Earlier work (the API batches, WP packages, ART-CITY, GUIDE-PICS, TOUR-STEPS, CW
 - `checks.py` gained `no-outside` and `night-flash`.
 - W2-67 and W2-65: the table is in CL4's merge.
 - Left: the cold light tile (CW6b), the zoom buttons at the ends, and the maintainer's look at W2-116.
+
+## CL5 (branch `app/CL5`)
+
+- Built: one building mark, its corners outside the box; what differs from r3 is in "Amendments as built" I, the decisions are W2-117 to W2-124. `checks.py` gained `bmark-outside`.
+- Open for the maintainer: on the phone a tap on a ready building shows the mark for one frame only ("Amendments as built" I).
+- Left: REQ-84's amendment for the private docs repository (spec 14); the guide pictures (item 5); a name label is not part of its building's target.
 
 ## Merge conditions that must not be forgotten
 
@@ -69,7 +75,7 @@ python3 scripts/test_slots.py -- uv run --with pytest==9.1.1 --with pytest-xdist
 
 - The shorter form `pytest -q -n auto runtime/tests scripts/tests -k "interface or office_page or paint_measure"` is the whole interface selection; run it before every merge. CI's own selection is `python3 scripts/select_tests.py --base origin/feat/interface-live`.
 - A Node-based test that times out at 90 s under load is rerun alone before it is called a failure. Known flaky only under load: `test_router_question_phone.py`, `test_router_question_stale.py`, `test_messaging_typing.py`.
-- `scripts/paint_measure/checks.py` checks `half-tile` and `bitmap-upload` must pass; CL4 adds `no-outside` and `night-flash`, CL5 adds `bmark-inside`. `scripts/paint_measure/measure.py` is the performance driver (see `scripts/paint_measure/README.md`); run it for CL4, CL-P2 and CW6 and put the table in the pull request.
+- `scripts/paint_measure/checks.py` checks `half-tile` and `bitmap-upload` must pass; CL4 adds `no-outside` and `night-flash`, CL5 adds `bmark-outside`. `scripts/paint_measure/measure.py` is the performance driver (see `scripts/paint_measure/README.md`); run it for CL4, CL-P2 and CW6 and put the table in the pull request.
 - `python3 scripts/architecture_tables.py --write` is never run by a package.
 
 ## Screenshots and browsers

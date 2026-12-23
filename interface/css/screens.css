@@ -100,6 +100,7 @@
 .wb-scr-02-tint { position: absolute; inset: 0; z-index: 0; width: 100%; height: 100%; mix-blend-mode: multiply; pointer-events: none; image-rendering: pixelated; }
 .wb-scr-02-facade[hidden], .wb-scr-02-tint[hidden] { display: none; }
 .wb-scr-02-bld > .wb-scr-02-int { inset: auto; left: 0; top: 0; width: var(--wb-int-w); height: var(--wb-int-h); z-index: 1; }
+.wb-scr-02-bmark { position: absolute; left: var(--wb-x); top: var(--wb-y); width: var(--wb-w); height: var(--wb-h); pointer-events: none; }
 .wb-scr-02-labels { position: absolute; inset: 0; z-index: 2; overflow: hidden; pointer-events: none; }
 .wb-scr-02-labels > .wb-scr-02-blabel { pointer-events: auto; }
 .wb-scr-02-labels > .wb-scr-02-blabel.is-below { translate: -50% 0; }

@@ -44,6 +44,7 @@ export function frames({ backdrop }) {
   for (const view of WORLD_VIEWS) {
     const made = worldView(view.id);
     const screen = city(backdrop, "desk", made.model, made.given);
+    if (made.marked) screen.city.world.point(made.marked);
     out[view.id] = { el: screen.el, caption: view.caption };
   }
   for (const view of PHONE_VIEWS) {
