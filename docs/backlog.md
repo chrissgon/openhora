@@ -77,7 +77,6 @@ Work on the workbench itself that is not writing a skill: tooling, checks, rules
 - ONLINE-HEALTH: A health page for who takes care of the platform (#1310, `backlog: runtime`)
 - ONLINE-CHANNEL: Connect a messaging app from the page (#1311, `backlog: runtime`)
 - ONLINE-BUTTONS: The buttons and forms the page does not have yet (#1312, `backlog: runtime`)
-- ASK-AFTER-ROUTER: A line the router names as an ask can be routed twice when another shell takes the router in between (#1370, `backlog: runtime`)
 
 ## Website
 

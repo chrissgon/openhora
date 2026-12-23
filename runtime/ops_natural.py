@@ -248,12 +248,12 @@ def is_placeholder(text) -> bool:
 # --- the entry points --------------------------------------------------------------------------------------------------------------------------
 
 
-def run(project: str, ctx: dict, name: str, args: dict, said: str, channel, sender, extras: dict, when=None, routed: bool = False, confirmed: bool = False) -> str:
+def run(project: str, ctx: dict, name: str, args: dict, said: str, channel, sender, extras: dict, when=None, routed: bool = False, confirmed: bool = False, held: bool = False) -> str:
     """Execute one operation chosen by a tier, and return the reply (see the module's text for the order). `args` are the arguments natural.py checked:
     {parameter: value}; `when` is the router's normalised time; `routed` says the router chose the operation: a notice or an own write it chose (a time
     it normalised, a reminder to forget) always asks first, because no code can check the choice against the line. `confirmed` (D5, limit L65) says the person said yes
     to the sentence code wrote from this very call (runtime/ops_say.py `_confirmed`, from the sender's `plan_ok`): on a messaging app a call that is not confirmed asks
-    "Posso?" instead of running (`plan_confirm.needed`), after the policy and the number have been checked."""
+    "Posso?" instead of running (`plan_confirm.needed`), after the policy and the number have been checked. `held` is read by an `ask` alone (`_ask`)."""
     cfg = ctx["cfg"]
     t = lambda key, **fields: phrases.text(key, cfg, **fields)  # noqa: E731
     cls = natural.class_of(name)
@@ -351,14 +351,14 @@ def run(project: str, ctx: dict, name: str, args: dict, said: str, channel, send
     if cls in ("G", "E"):      # run nothing: the place and the exact command (an E operation, run there, ends in a card of the exact content)
         return _gated(ctx, name, args, channel)
     if name == "ask":
-        return _ask(project, ctx, row, said, channel, sender, extras)
+        return _ask(project, ctx, row, said, channel, sender, extras, held=held)
     return f"error: {name} is not reached from a line"
 
 
-def run_routed(project: str, ctx: dict, operation: dict, said: str, channel, sender, extras: dict) -> str:
+def run_routed(project: str, ctx: dict, operation: dict, said: str, channel, sender, extras: dict, held: bool = False) -> str:
     """The reply for an operation the router named (router.read_route kind `operation`, already believed against the person's line): the dispatcher
     believes it against the line AGAIN, with the line the request holds, and executes it. A router-normalised time makes the reply a question. A write is read again by
-    the family's own parse and the router's time is never used for it: a time the line's words do not give is asked."""
+    the family's own parse and the router's time is never used for it: a time the line's words do not give is asked. `held`: the caller (`ops_say._run_named`) is inside the router's lock and stays in it until this returns; true for `ask` alone."""
     checked = natural.check_operation(operation.get("name"), _slots_of(operation), operation.get("when"), said)
     if not checked["ok"]:
         return phrases.text("NAT_NOT_BELIEVED", ctx["cfg"])
@@ -366,7 +366,7 @@ def run_routed(project: str, ctx: dict, operation: dict, said: str, channel, sen
         opened = _writes().open_line(project, ctx, said, channel, sender, extras, hint=checked["name"])
         if opened is not None:
             return opened
-    return run(project, ctx, checked["name"], checked["args"], said, channel, sender, extras, when=checked["when"], routed=True)
+    return run(project, ctx, checked["name"], checked["args"], said, channel, sender, extras, when=checked["when"], routed=True, held=held)
 
 
 def _slots_of(operation: dict) -> dict:
@@ -380,10 +380,10 @@ def _slots_of(operation: dict) -> dict:
 # --- R: reads ----------------------------------------------------------------------------------------------------------------------------------
 
 
-def _call(project: str, row: dict, found: dict, channel, sender):
+def _call(project: str, row: dict, found: dict, channel, sender, function=None):
     """Call the operation of a row as `_say_command` calls a typed command: the channel is `messaging` or `chat` (recorded as the carrying channel), and a
-    messaging call names the sender."""
-    function = ops_facade.function(row["call"])
+    messaging call names the sender. `function` stands in for the row's own call (`_ask`, inside the router's lock)."""
+    function = function or ops_facade.function(row["call"])
     found = dict(found)
     if row.get("channel_arg"):
         found["channel"] = channel if channel == "messaging" else "chat"
@@ -811,12 +811,13 @@ def keep_which(ctx: dict, channel, sender, line: str, out: dict) -> None:
                    ttl=DRAFT_TTL)
 
 
-def _ask(project: str, ctx: dict, row: dict, line: str, channel, sender, extras: dict, again=None) -> str:
+def _ask(project: str, ctx: dict, row: dict, line: str, channel, sender, extras: dict, again=None, held: bool = False) -> str:
     """`ask` with the person's WHOLE line as the question (never a model's rewrite, never the router's `Sources:` line): the sources are chosen by code in
-    the operation itself, and a mail or calendar snapshot only as it decides (ops_ask)."""
+    the operation itself, and a mail or calendar snapshot only as it decides (ops_ask). `held`: the router's lock is held by the caller, so the question is answered inside it (`ops_ask.ask_held`)
+    and not by the public `ask`, which takes it."""
     cfg = ctx["cfg"]
     try:
-        out = _call(project, row, {"text": line}, channel, sender)
+        out = _call(project, row, {"text": line}, channel, sender, function=_say()._asks().ask_held if held else None)
     except core.RunBusy:
         if again is not None:      # the router answers another request: the choice is kept, not lost
             drafts.put(*_slot(channel, sender), again, "ops", ttl=DRAFT_TTL)
