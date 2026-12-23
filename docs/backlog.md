@@ -33,7 +33,6 @@ Work on the workbench itself that is not writing a skill: tooling, checks, rules
 - LAYOUT-CHECK: Every project keeps the same kind of file in the same place (#981, `backlog: tooling`)
 - SCHEDULER-RECORD-TRACEBACK: A scheduled job with an unreadable record ends in a recorded refusal (#1272, `backlog: tooling`)
 - EVAL-RESUME-SKILL-CHANGED: The runner does not suggest --resume when the skill folder changed during the event (#1274, `backlog: tooling`)
-- FLAKY-RESEARCH-ACK: The research brake test does not depend on the acknowledgement winning a race (#1278, `backlog: tooling`)
 - Lab: a run stopped at the token budget has no score; the DeepSeek baseline of core-orchestrator case 16 cannot enter (#1109, `backlog: tooling`)
 
 ## Agent runtime
