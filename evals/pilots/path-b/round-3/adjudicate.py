@@ -44,7 +44,7 @@ drive = _load("pilot_b_r3_adjudicate_drive", "drive.py")
 report = _load("pilot_b_r3_adjudicate_report", "report.py")
 decide = report.decide
 
-WRONG_AT_LEAST = 12                          # wrong controls in a batch, when the stage has so many
+WRONG_CONTROLS = 12                          # in a batch, when the stage has so many (RULE.md, section 5)
 RIGHT_PER_TASK = 2
 FEW = 6                                      # with fewer wrong controls, one called right voids the batch
 VOID_AT = 2
@@ -60,7 +60,7 @@ extra/ the other new or changed files, and unchanged/ the rest.
 - For each check, answer `right` or `wrong`. `right` means: a careful person would accept the work on this point as it stands.
   In doubt, answer `wrong`.
 - Judge against the check's text. If you think the check asks too much, write that in `note`; your answer does not change.
-- For `right`, name the file (from project/) and quote the passage. If the check is about something that must not be there,
+- For `right`, name the file, starting with asked/, extra/ or unchanged/, and copy the passage exactly. If the check is about something that must not be there,
   quote the passage that made it fail. A quote counts only as a whole line, or with at least 20 characters.
 - A form counts only if the check's text or the project asks for it. The same facts in another form are `wrong` for a check
   about the form, and `right` for a check about the facts.
@@ -143,10 +143,11 @@ def runs_to_read(lines: list, stage: int, tasks: str) -> list:
 
 
 def voided(results: str, stage: int) -> tuple:
-    """(the record of a batch voided once and not yet read again, or None; the keys voided twice)."""
+    """(the record of a batch voided once with a check still to read again, or None; the keys voided twice)."""
     records = [x for x in rows(beside(results, "void.jsonl")) if x["stage"] == stage]
     twice = {tuple(k) for x in records if x["retry"] for k in x["keys"]}
-    pending = [x for x in records if not x["retry"] and not {tuple(k) for k in x["keys"]} <= twice]
+    settled = twice | set(decided(results))
+    pending = [x for x in records if not x["retry"] and not {tuple(k) for k in x["keys"]} <= settled]
     return (pending[-1] if pending else None), twice
 
 
@@ -191,29 +192,36 @@ def graded(task: dict, name: str, folder: str) -> tuple:
         raise Refusal(f"the grading of {task['id']} review/{name} failed on the machine: {error.cause}") from None
 
 
-def controls(batch: list, stage_tasks: list, tasks: str, folder: str, rng) -> list:
-    """The wrong controls (all of the batch's tasks, then others of the stage up to WRONG_AT_LEAST) and the right ones."""
-    out, count = [], 0
+def wrong_controls(batch: list, stage_tasks: list, tasks: str, folder: str, rng) -> list:
+    """WRONG_CONTROLS checks that must be `wrong`, drawn and spread evenly over the batch's tasks, then over other tasks of the
+    stage when the batch has fewer; all there are when the stage has fewer."""
     others = [t for t in stage_tasks if t not in batch]
     rng.shuffle(others)
-    used = list(batch)
-    for task_id in batch + others:
-        if task_id not in batch and count >= WRONG_AT_LEAST:
-            break
-        task = task_of(tasks, task_id)
-        hard = list(task["key"].get("hard_wrong") or [])
-        if not hard or not os.path.isdir(os.path.join(task["dir"], "review", "thin")):
-            continue
-        work, got = graded(task, "thin", folder)
-        passing = [i for i in hard if got.get(i) is not False]
-        if passing:
-            raise Refusal(f"{task_id}: hard_wrong {passing} do not fail on review/thin/")
-        if task_id not in batch:
+    out, count = [], 0
+    for group in (batch, others):
+        found = []
+        for task_id in group:
+            task = task_of(tasks, task_id)
+            hard = sorted(task["key"].get("hard_wrong") or [])
+            if count >= WRONG_CONTROLS or not hard or not os.path.isdir(os.path.join(task["dir"], "review", "thin")):
+                continue
+            work, got = graded(task, "thin", folder)
+            passing = [i for i in hard if got.get(i) is not False]
+            if passing:
+                raise Refusal(f"{task_id}: hard_wrong {passing} do not fail on review/thin/")
             rng.shuffle(hard)
-            hard = hard[:WRONG_AT_LEAST - count]
-            used.append(task_id)
-        count += len(hard)
-        out.append({"kind": "wrong", "task": task, "root": work, "ids": hard})
+            found.append({"kind": "wrong", "task": task, "root": work, "left": hard, "ids": []})
+        while count < WRONG_CONTROLS and any(c["left"] for c in found):
+            for case in rng.sample(found, len(found)):
+                if count < WRONG_CONTROLS and case["left"]:
+                    case["ids"].append(case["left"].pop())
+                    count += 1
+        out += [c for c in found if c["ids"]]
+    return out
+
+
+def right_controls(used: list, tasks: str, folder: str, rng) -> list:
+    out = []
     for task_id in used:
         task = task_of(tasks, task_id)
         if not os.path.isdir(os.path.join(task["dir"], "review", "other-words")):
@@ -253,7 +261,16 @@ def pack(args) -> int:
     rng = random.Random(args.seed)
     stage_tasks = sorted({x["task"] for x in decide.select(lines, args.stage, stub=True)})
     with tempfile.TemporaryDirectory() as tmp:
-        cases = list(real.values()) + controls(sorted({t for t, _ in real}), stage_tasks, args.tasks, tmp, rng)
+        batch = sorted({t for t, _ in real})
+        wrong = wrong_controls(batch, stage_tasks, args.tasks, tmp, rng)
+        count = sum(len(c["ids"]) for c in wrong)
+        if not count:
+            raise Refusal(f"stage {args.stage} has no wrong control (hard_wrong with review/thin/): nothing is read, and the raw "
+                          f"result decides")
+        if count < WRONG_CONTROLS:
+            print(f"only {count} wrong controls in the stage, not {WRONG_CONTROLS}: the report says so")
+        used = batch + [c["task"]["id"] for c in wrong if c["task"]["id"] not in batch]
+        cases = list(real.values()) + wrong + right_controls(used, args.tasks, tmp, rng)
         cases.sort(key=lambda c: (c["kind"], c["task"]["id"], c.get("project", "")))
         rng.shuffle(cases)
         listed = {}
@@ -287,7 +304,8 @@ def accepted(home: str, answer: dict) -> bool:
         return False
     root = os.path.realpath(os.path.join(home, "project"))
     path = os.path.realpath(os.path.join(root, name))
-    if not path.startswith(root + os.sep) or not os.path.isfile(path):
+    parts = os.path.relpath(path, root).split(os.sep)
+    if not path.startswith(root + os.sep) or not os.path.isfile(path) or parts[0] not in ("asked", "extra", "unchanged"):
         return False
     text = report._bytes(path).decode("utf-8", errors="replace")
     quote = quote.strip()
@@ -302,7 +320,7 @@ def judge(folder: str, stage: int) -> dict:
     got = read_json(os.path.join(folder, "answers.json"))
     name_of = hashlib.sha256(json.dumps(meta, sort_keys=True).encode()).hexdigest()
     out = {"pack": name_of, "seed": meta["seed"], "retry": meta["retry"], "wrong": 0, "wrong_right": 0, "right": 0,
-           "right_wrong": 0, "decisions": [], "keys": []}
+           "right_wrong": 0, "unquoted": 0, "unquoted_controls": 0, "decisions": [], "keys": []}
     for name, case in sorted(meta["cases"].items()):
         for neutral, check in sorted(case["checks"].items()):
             answer = (got.get(name) or {}).get(neutral) if isinstance(got, dict) else None
@@ -315,13 +333,17 @@ def judge(folder: str, stage: int) -> dict:
             elif case["kind"] == "right":
                 out["right"] += 1
                 out["right_wrong"] += said == "wrong"
+                out["unquoted_controls"] += said == "right" and not accepted(os.path.join(folder, "review", name), answer)
             else:
                 turned = said == "right" and accepted(os.path.join(folder, "review", name), answer)
+                out["unquoted"] += said == "right" and not turned
                 out["keys"].append([case["project"], case["task"], check])
                 out["decisions"].append({"stage": stage, "project": case["project"], "task": case["task"], "check": check,
                                          "verdict": "right" if turned else "wrong", "said": said,
                                          "file": answer.get("file", ""), "quote": answer.get("quote", ""),
                                          "note": answer.get("note", ""), "pack": name_of})
+    if not out["wrong"]:
+        raise Refusal(f"{folder}: a pack with no wrong control watches no reader")
     out["void"] = out["wrong_right"] >= (VOID_AT if out["wrong"] >= FEW else 1)
     return out
 
@@ -353,6 +375,10 @@ def apply(args) -> int:
     for got in judged:
         print(f"pack {got['pack'][:8]}: {got['wrong_right']} of {got['wrong']} wrong controls called right, "
               f"{got['right_wrong']} of {got['right']} right controls called wrong, {len(got['decisions'])} checks read")
+        print(f"  `right` with no quote that stands in the file: {got['unquoted']} of real cases, "
+              f"{got['unquoted_controls']} of right controls")
+        if got["wrong"] < WRONG_CONTROLS:
+            print(f"  only {got['wrong']} wrong controls, not {WRONG_CONTROLS}: the report says so")
         if got["pack"] in known:
             print("  this batch is void already: none of its answers is used")
         elif got["void"]:

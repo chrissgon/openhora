@@ -358,3 +358,69 @@ def test_stage_1_says_that_it_chose_by_cost_when_the_scores_are_close(world, h_f
     text = report.render(world.lines, str(world.tasks), 1, practice=["T1", "T2"])
     assert any("chose by cost" in x for x in got["sentences"].values()) is said
     assert ("chose by cost" in text) is said
+
+
+def test_after_a_good_retry_new_runs_are_packed_without_retry(world):
+    world.line("P", failed=("t1",))
+    pack = world.pack()
+    answer(pack, wrong=2)
+    assert world.apply(pack) == 1
+    again = world.pack("--retry", seed=9)
+    answer(again)
+    assert world.apply(again) == 0
+    world.line("K", failed=("t2",), body={"docs/help/new.md": "later\n"})
+    assert [c["runs"] for c in cases(world.pack(seed=10)).values() if c["kind"] == "real"] == [[["K", "T1", 1]]]
+
+
+def test_a_stage_with_no_wrong_control_is_not_read(world, capsys):
+    for name in ("T1", "T2"):
+        make_task(world.tasks, name, hard=[])
+    world.line("P", failed=("t1",))
+    assert not world.pack(code=2).exists()
+    assert "no wrong control" in capsys.readouterr().err
+
+
+def test_twelve_wrong_controls_are_spread_over_the_tasks_of_the_batch(world):
+    world.line("P", failed=("t1",))
+    world.line("P", task="T2", failed=("t1",))
+    wrong = [c for c in cases(world.pack()).values() if c["kind"] == "wrong"]
+    assert sorted((c["task"], len(c["checks"])) for c in wrong) == [("T1", 6), ("T2", 6)]
+    make_task(world.tasks, "T1", hard=TEXT)
+    make_task(world.tasks, "T2", hard=TEXT)
+    wrong = [c for c in cases(world.pack()).values() if c["kind"] == "wrong"]
+    assert sorted((c["task"], len(c["checks"])) for c in wrong) == [("T1", 6), ("T2", 6)]
+
+
+@pytest.mark.parametrize("file, turned", [("deleted.txt", False), ("../cases.json", False)])
+def test_only_a_file_of_the_project_can_be_quoted(world, file, turned):
+    line = world.line("P", failed=("t1",))
+    Path(line["graded_dir"], "shop", "credit.py").unlink()
+    pack = world.pack()
+    answer(pack, file=file, quote="shop/credit.py" if file == "deleted.txt" else '"kind": "wrong",')
+    assert world.apply(pack) == 0 and world.adjudicated()[("P", "T1", 1)]["checks"]["t1"] is turned
+
+
+def test_apply_counts_right_answers_with_no_valid_quote_and_right_controls_called_wrong(world, capsys):
+    world.line("P", failed=("t1",))
+    pack = world.pack()
+    answer(pack, file="project/asked/docs/help/t0.md", right_called_wrong=1)
+    assert world.apply(pack) == 0
+    out = capsys.readouterr().out
+    assert "1 of 2 right controls called wrong" in out and "1 of real cases, 1 of right controls" in out
+
+
+def test_a_decision_is_never_written_twice(world):
+    world.line("P", failed=("t1",))
+    pack, other = world.pack(), world.pack(seed=8)
+    answer(pack)
+    answer(other, real="wrong")
+    assert world.apply(pack, other) == 0
+    assert [x["verdict"] for x in world.decisions()] == ["right"]
+    assert world.apply(other) == 0 and len(world.decisions()) == 1
+
+
+def test_the_seed_draws_the_order_of_the_cases(world):
+    world.line("P", failed=("t1",))
+    world.line("P", task="T2", failed=("t1",))
+    orders = {tuple((c["kind"], c["task"]) for _n, c in sorted(cases(world.pack(seed=s)).items())) for s in range(6)}
+    assert len(orders) > 1

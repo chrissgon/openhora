@@ -14,8 +14,7 @@ answer, a quote that must exist, and decisions that are only added to.
 
 ### Choices the rule does not state
 
-- Wrong controls: all `hard_wrong` checks of the batch's tasks, then drawn ones from other tasks of the stage up to 12. The
-  stage's tasks are those with a line of the stage.
+- The stage's tasks, from which wrong controls are drawn, are those with a line of the stage.
 - A retry takes the checks of the void batch and draws its controls again, with another seed.
 - A batch counts once: applying a void pack again changes nothing.
 - A run with no graded round is not read.

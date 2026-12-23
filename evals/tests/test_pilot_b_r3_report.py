@@ -97,11 +97,12 @@ def section(text, title):
 def test_two_tables_of_stage_2(tasks):
     text = text_of(stage2_lines(), tasks)
     assert "### On the 12 jobs every row has" in text
-    assert "### Without S, on the 24 jobs those rows have" in text
+    assert "### Without S's limit, on the 24 jobs the other rows have" in text
     first = text.split("### On the 12 jobs")[1].split("###")[0]
     assert "| S | 0 of 12 |" in first and "| H | 6 of 12 |" in first and "| P+ | 0 of 12 |" in first
-    second = text.split("### Without S")[1].split("\n## ")[0]
+    second = text.split("### Without S's limit")[1].split("\n## ")[0]
     assert "| H | 12 of 24 |" in second and "| S |" not in second
+    assert "| S (its own 12 jobs only) | 0 of 12 |" in second
 
 
 def test_two_tables_of_stage_1(tasks):
