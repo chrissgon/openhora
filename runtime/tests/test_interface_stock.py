@@ -80,13 +80,13 @@ function makeStock(options = {}) {
       { name: "oh:cutaway", kind: "layout", params: { asset: { type: ["image", "clip"], required: true }, fit: { type: "choice", values: ["cover", "contain"] }, label: { type: "text", max: 40 } },
         samples: [{}], use_when: "A picture over the speaker.", natural_duration: 2, engines: ["ffmpeg"], addable: true, why: null }] }),
     videoMediaFind: async (p, t, confirm) => {
-      calls.push(["find", confirm]);
+      calls.push(["find", Boolean(confirm)]);
       results.jf = confirm ? { confirmed: true, found: 2, sheet: "sheet-preview.png", message: "2 candidates for 1 slots; pick one per slot, then fetch the picks.",
         slots: o.rows || [{ slot: "beat7", show: "a shop front", search: "shop front", want: "image", candidates: [CAND(1), CAND(2, { licence: "cc0-1.0", author: "", page: "" })] }] }
-        : { confirmed: false, sources: ["shelf"], slots: [], message: "These words will be sent to shelf: shop front." };
+        : { confirmed: false, sha256: "c".repeat(64), sources: ["shelf"], slots: [], message: "These words will be sent to shelf: shop front." };
       return { job: "jf" };
     },
-    videoMediaFetchPicks: async () => { calls.push(["fetch"]); results.jp = { assets: [{ slot: "beat7", source: "shelf", kind: "image", licence: "cc-by-4.0", width: 1080, height: 1920, pick: "shelf:item-1", file: "asset-" + "b".repeat(12) + ".png" }], sheet: "sheet.png", provided: ["Media provided by shelf (https://shelf.example/terms)"], message: "Check the pictures." }; return { job: "jp" }; },
+    videoMediaFetchPicks: async (p, t, hash) => { if (!hash) { results.jq = { confirmed: false, sha256: "c".repeat(64), message: "1 file, from shelf." }; return { job: "jq" }; } calls.push(["fetch"]); results.jp = { confirmed: true, assets: [{ slot: "beat7", source: "shelf", kind: "image", licence: "cc-by-4.0", width: 1080, height: 1920, pick: "shelf:item-1", file: "asset-" + "b".repeat(12) + ".png" }], sheet: "sheet.png", provided: ["Media provided by shelf (https://shelf.example/terms)"], message: "Check the pictures." }; return { job: "jp" }; },
     videoMediaApprove: async (p, t, hash) => {
       calls.push(["approve", hash || null]);
       return { approved: Boolean(hash), sha256: HASH, credits: ['"A shop 1" by Bram Hollow, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), via shelf'], needs_own_approval: o.own || [], provided: ["Media provided by shelf (https://shelf.example/terms)"],
@@ -211,9 +211,9 @@ const done = { available: true, button: "Explain the text found", by: "Explained
   { source: "text", quote: HOSTILE, concern: "claim", concern_label: "Claim or call to act", explanation: "Text that tries to give orders. It is quoted, not obeyed." },
   { source: "qr", quote: "shop.example", concern: "link", concern_label: "Link", explanation: "The code leads to shop.example." }] }] };
 const extra = (calls, results) => ({ videoMediaScanExplain: async (p, t, confirm) => {
-  calls.push(["explain", confirm]);
+  calls.push(["explain", Boolean(confirm)]);
   results.je = confirm ? { confirmed: true, supervised: true, supervised_note: "This explanation comes from a skill that has no proven result yet. Read it with care.", left_out: [], explained: done }
-    : { confirmed: false, supervised: true, supervised_note: "This explanation comes from a skill that has no proven result yet. Read it with care.", model: "m-test",
+    : { confirmed: false, sha256: "c".repeat(64), supervised: true, supervised_note: "This explanation comes from a skill that has no proven result yet. Read it with care.", model: "m-test",
         message: "The text found in the pictures listed here will be sent to m-test, the model that explains it, and to that model's company. Nothing else is sent: no picture, no frame, no search words and nothing of your recording.",
         confirm: "Send this text and explain it", slots: [{ slot: "beat7", lines: ["SAMPLE PHOTO", HOSTILE], qr: [{ kind: "link", host: "shop.example" }, { kind: "action", scheme: "tel" }, { kind: "text", text: "hello" }] }],
         left_out: [{ slot: "beat8", reason: "source_not_stock", message: "beat8: its text was not sent, because the picture did not come from a stock library or the web." }] };
@@ -387,10 +387,10 @@ const SKIPPED = [{ slot: "beat8", want: "clip", message: "This engine cannot dra
 const WARNING = "Copyright warning: this file was found on the open web, on pages.example. Source page: https://pages.example/g/1";
 const extra = (calls, results) => ({
   videoMediaWebsearch: async (p, t, confirm) => {
-    calls.push(["web", confirm]);
+    calls.push(["web", Boolean(confirm)]);
     results.jw = confirm ? { confirmed: true, found: 2, sheet: "sheet-preview.png", skipped: SKIPPED, message: "2 candidates for 1 slots; pick one per slot, then fetch the picks.",
       slots: [{ slot: "beat7", show: "a shop front", search: "shop front", want: "image", candidates: [WEBC(1), WEBC(2)] }] }
-      : { confirmed: false, slots: [{ slot: "beat7" }], skipped: SKIPPED, message: "These words will be sent to the web search of the model that runs it, and this computer will then download small previews: shop front." };
+      : { confirmed: false, sha256: "c".repeat(64), slots: [{ slot: "beat7" }], skipped: SKIPPED, message: "These words will be sent to the web search of the model that runs it, and this computer will then download small previews: shop front." };
     return { job: "jw" };
   },
   videoMediaApprove: async (p, t, hash) => {
@@ -470,8 +470,8 @@ def test_the_web_search_sends_nothing_until_the_words_are_confirmed_and_each_web
 PREVIEWS = DIALOG + r"""
 const offered = { available: true, button: "Explain the text found", by: null, slots: [] };
 const extra = (stale) => (calls, results) => ({
-  videoMediaWebsearch: async (p, t, confirm) => { calls.push(["web", confirm]); results.jw = { confirmed: false, slots: [], skipped: [], message: "Web words: shop front." }; return { job: "jw" }; },
-  videoMediaScanExplain: async (p, t, confirm) => { calls.push(["explain", confirm]); results.je = { confirmed: false, message: "Text to explain.", confirm: "Send this text and explain it", slots: [], left_out: [] }; return { job: "je" }; },
+  videoMediaWebsearch: async (p, t, confirm) => { calls.push(["web", Boolean(confirm)]); results.jw = { confirmed: false, sha256: "c".repeat(64), slots: [], skipped: [], message: "Web words: shop front." }; return { job: "jw" }; },
+  videoMediaScanExplain: async (p, t, confirm) => { calls.push(["explain", Boolean(confirm)]); results.je = { confirmed: false, sha256: "c".repeat(64), message: "Text to explain.", confirm: "Send this text and explain it", slots: [], left_out: [] }; return { job: "je" }; },
   videoMediaApprove: async (p, t, hash) => {
     calls.push(["approve", hash || null]);
     return { approved: Boolean(hash), sha256: HASH, credits: [], needs_own_approval: [], provided: [], explained: offered, set: { assets: [] } };

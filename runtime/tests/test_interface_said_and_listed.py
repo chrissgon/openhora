@@ -20,8 +20,8 @@ SOUND = KIT + r"""
 const bare = { ...VIEW(), slots: [], audio: { bed: null, events: [], sfx: [], library: { music: [{ id: "bed-1" }], sfx: [] } } };
 const sounds = ["video-audio-approve", "audio-find", "audio-fetch", "audio-keep", "audio-listen-file"];
 let kept = { stored: false, message: "That sound is over the size limit." };
-const api = { audioFind: async (p, kind, words, confirm) => { const id = ++jobs; end[id] = { result: confirm ? { confirmed: true, find: "f1", kind, message: "1 sound found.", candidates: [{ candidate: "c1", title: "A", source: "shelf", licence: "cc0-1.0" }] } : { confirmed: false, kind, message: "These words would be sent: rain." } }; return { job: id }; },
-  audioFetch: async (p, find, candidate, confirm) => { const id = ++jobs; end[id] = { result: confirm ? { fetched: true, message: "Downloaded." } : { fetched: false, message: "A file would be downloaded." } }; return { job: id }; },
+const api = { audioFind: async (p, kind, words, confirm) => { const id = ++jobs; end[id] = { result: confirm ? { confirmed: true, find: "f1", kind, message: "1 sound found.", candidates: [{ candidate: "c1", title: "A", source: "shelf", licence: "cc0-1.0" }] } : { confirmed: false, sha256: "c".repeat(64), kind, message: "These words would be sent: rain." } }; return { job: id }; },
+  audioFetch: async (p, find, candidate, confirm) => { const id = ++jobs; end[id] = { result: confirm ? { confirmed: true, fetched: true, message: "Downloaded." } : { confirmed: false, sha256: "c".repeat(64), fetched: false, message: "A file would be downloaded." } }; return { job: id }; },
   audioKeep: async (p, find, candidate, role, confirm) => (confirm ? kept : { stored: false, preview: { id: "rain-1", licence: "cc0-1.0" } }) };
 const x = make({ view: bare, allowed: [...ALL, ...sounds], director: DIRECTOR });
 Object.assign(x.api, extra(), api);
@@ -74,7 +74,7 @@ out.ready = { fetch: off(r.el, "Fetch the picks"), line: byClass(r.el, "wb-cr-mi
 click(btn(r.el, "Fetch the picks")); await settle();
 out.words = byClass(r.el, "wb-cr-fetch-words").map(textOf);
 // a download that the service refused: the set that stood is read again and stays on the page; one that voided it stays hidden
-const downloaded = { sheet: "sheet.png", message: "2 files downloaded.", assets: [{ slot: "beat7", file: "asset-aaaaaaaaaaaa.png" }] };
+const downloaded = { confirmed: true, sheet: "sheet.png", message: "2 files downloaded.", assets: [{ slot: "beat7", file: "asset-aaaaaaaaaaaa.png" }] };
 let stands = true;
 r.api.videoMediaApprove = async () => { sent.push(["read"]); if (!stands) throw new Error("no_set: find the media first"); return { approved: false, sha256: "a".repeat(64), set: { assets: [{ slot: "beat7", sha256: "a".repeat(64), source: "shelf", licence: "cc0-1.0" }] } }; };
 const fetchAgain = async (answer) => { click(btn(r.el, "Fetch the picks")); await settle(); click(btn(r.el, "Download them")); await settle(); finish(jobs, answer); await settle(); };
@@ -95,7 +95,7 @@ def test_a_download_asks_for_the_picks_that_can_be_made_names_their_source_and_h
     got = run_node(tmp_path, PICKS)
     assert got["missing"] == {"fetch": True, "line": ["Slot beat9 still needs a pick."]}
     assert got["ready"] == {"fetch": False, "line": []}, "beat11 has no candidate: it is left without a picture"
-    assert got["words"] == ["This downloads 2 files from the web (found on pages.example) and shelf for this video."]
+    assert got["words"] == ["1 file, from shelf."], "the line is the service's own"
     assert got["downloaded"] == 1
     assert got["stood"]["pictures"] == 1 and got["stood"]["said"] and got["stood"]["reads"] >= 1, got["stood"]
     assert got["voided"] == {"pictures": 0, "said": True}

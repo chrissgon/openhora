@@ -16,7 +16,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const view = { ...VIEW(), slots: [{ slot: "beat7", type: "image", description: "a shop", choice: "stock", search: "shop front", want: "image" }] };
 const allowed = [...ALL, "video-media-find", "video-media-websearch", "video-media-fetch-picks", "video-media-approve", "video-media-sheet-file", "video-media-scan-explain"];
 const found = { confirmed: true, message: "1 found.", sheet: "sheet-preview.png", slots: [{ slot: "beat7", candidates: [{ col: 1, pick: "shelf:item-1", source: "shelf", licence: "cc0-1.0", title: "A shop" }] }] };
-const preview = { confirmed: false, message: "These words will be searched: shop front." };
+const preview = { confirmed: false, sha256: "c".repeat(64), message: "These words will be searched: shop front." };
+const listed = { confirmed: false, sha256: "d".repeat(64), message: "1 file, from shelf." };
 const DIRECTOR = { available: true, revisable: false, button: "Propose the edit", sent: "s", items: {}, mark_labels: {}, not_applied: [] };
 const sent = [];
 const polls = [];
@@ -37,14 +38,18 @@ const pollJob = (id, every, { signal } = {}) => new Promise((resolve, reject) =>
   if (signal) signal.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")), { once: true });
   if (end[id] !== undefined || lost > 0) answer(); else waiting[id] = answer;
 });
+const searched = {};
+/** The stored set as the service holds it: what the last confirmed search of the video answered. */
+const videoMediaSet = async (p, t) => { const got = (end[searched[t]] || {}).result; return got && got.confirmed ? { task: t, phase: "found", found: got, fetched: null } : { task: t, phase: "none", found: null, fetched: null }; };
 const start = (name, immediate) => async (p, t, confirm) => {
-  sent.push([name, t, confirm]);
+  sent.push([name, t, Boolean(confirm)]);
   const id = ++jobs;
+  if (confirm && (name === "web" || name === "find")) searched[t] = id;
   if (immediate && !confirm) end[id] = { result: immediate };
   return { job: id };
 };
-const extra = () => ({ pollJob, videoMediaWebsearch: start("web", preview), videoMediaFind: start("find", preview), videoDirect: start("direct"),
-  videoMediaFetchPicks: start("fetch"), videoMediaFile: async () => new Blob(["png"]), videoMediaApprove: async () => { sent.push(["read"]); return { approved: false, sha256: "a".repeat(64), set: { assets: [] } }; } });
+const extra = () => ({ pollJob, videoMediaSet, videoMediaWebsearch: start("web", preview), videoMediaFind: start("find", preview), videoDirect: start("direct"),
+  videoMediaFetchPicks: start("fetch", listed), videoMediaFile: async () => new Blob(["png"]), videoMediaApprove: async () => { sent.push(["read"]); return { approved: false, sha256: "a".repeat(64), set: { assets: [] } }; } });
 function open(options = {}) {
   const base = make({ view: options.view || view, allowed, director: DIRECTOR });
   Object.assign(base.api, extra(), options.api || {});
@@ -126,7 +131,7 @@ out.onItsWay = { polls: polls.length - before, kept: Boolean(running(keyOf("proj
 const back = open();
 await back.review.open(2, "review"); await settle();
 out.back = { director: off(back.el, "Propose the edit"), polls: polls.slice(before) };
-finish(90, { result: { message: "1 edit was applied." } }); await settle();
+finish(90, { result: { confirmed: true, message: "1 edit was applied." } }); await settle();
 out.done = { director: off(back.el, "Propose the edit"), said: says(back.el, "1 edit was applied.") };
 // a set downloaded before this page was open can be read
 const fresh = open();

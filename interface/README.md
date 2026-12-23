@@ -220,6 +220,7 @@ A card draws one button per word of its decision's `actions` and none for a word
 | The consent of the Model section: `give-consent` carries the sha256 of the warning the section drew and the `config_sha256` of the same `agents` answer; with no `crypto.subtle` no consent button is drawn | `runtime/tests/test_interface_app_approvals_consent.py` |
 | The profile: `profile-accept` and `profile-reject` carry the drawn proposal's sha256, `profile-set` the base sha256 of the answer that drew the section | `runtime/tests/test_interface_app_approvals_profile.py` |
 | The long forms: the routines approval carries the sha256 of the `routines` answer whose preview was drawn, with the routine's own language that preview showed (none: nothing), and sends nothing when a newer answer came in and is not drawn yet; the instructions' Save carries the base sha256 read with the text drawn | `runtime/tests/test_interface_app_approvals_longform.py` |
+| A confirm is bound to what was shown (API-B7): every confirm sends the preview's `sha256`, a preview without one draws no button, a stale answer draws the new preview, fetching the picks lists them first, and a review opened again reads the stored set back (`video-media-set`) | `runtime/tests/test_interface_confirm_bound.py` |
 | The video's draft, media and audio approvals of the kept modules | `runtime/tests/test_interface_draft.py`, `test_interface_videos.py`, `test_interface_captions.py`, `test_interface_audio.py` |
 
 ## How the service serves it
