@@ -120,7 +120,7 @@ def test_an_email_file_declared_over_25_mib_is_refused_before_any_fetch(mailworl
     w = mailworld
     big = {**w.update, "attachments": [{**w.update["attachments"][0], "size": email_imap.CAPABILITIES["max_attachment_bytes"] + 1}]}
     handle(w, big)
-    told(w.texts(), 1, "ATT_TOO_LARGE", name="Q3 plan.pdf", size="25.0 MiB", cap="25.0 MiB")
+    told(w.texts(), 1, "ATT_TOO_LARGE", name="Q3 plan.pdf", size="26.2 MB", cap="26.2 MB")
     assert w.fetches() == [] and w.case.rows() == [] and w.incoming() == []
 
 

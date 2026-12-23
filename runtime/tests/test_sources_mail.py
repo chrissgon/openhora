@@ -947,7 +947,7 @@ def test_the_outlook_mail_provider_is_read_through_the_runtime_and_the_snapshot_
         done = desk.mail("work", "outlook:box=inbox;days=3;max=20")
         assert done["imported"] is True and done["items"] == 1 and done["left_out"] == 1
         text_ = desk.text("work")
-        assert "Hello Sam," in text_ and "<link: clinic.example>" in text_ and "<address>" in text_ and "Attachments: invoice.pdf (pdf, 120 KB)" in text_
+        assert "Hello Sam," in text_ and "<link: clinic.example>" in text_ and "<address>" in text_ and "Attachments: invoice.pdf (pdf, 123 KB)" in text_
         assert JWT not in text_ and KEY not in text_ and "HIDDEN-INSTRUCTION" not in text_ and "- 2026-10-17, from bank.example: it holds what looks like a credential" in text_
         assert set(fake.methods) == {"GET"}, "nothing is written to the mailbox"
         assert desk.latest("work")["origin_version"] and desk.refresh("work")["unchanged"] is True

@@ -251,11 +251,11 @@ def sender_domain(sender):
 def _size(size) -> str:
     if type(size) is not int or size < 0:
         return ""
-    if size < 1024:
+    if size < 1000:
         return f"{size} B"
-    if size < 1024 * 1024:
-        return f"{round(size / 1024)} KB"
-    return f"{size / (1024 * 1024):.1f} MB"
+    if size < 999_500:      # from here on it rounds to 1000 KB: a whole MB
+        return f"{round(size / 1000)} KB"
+    return f"{size / 1_000_000:.1f} MB"
 
 
 def _attachment(item) -> str:

@@ -107,8 +107,8 @@ def test_the_sentences_are_the_ones_the_spec_names():
     pk.assert_said(a.OFF, "ATT_OFF", None)
     pk.assert_said(a.MEDIA, "ATT_MEDIA", None)
     pk.assert_said(a.IMAGE_NOT_SOURCE, "ATT_IMAGE_NOT_SOURCE", None)
-    pk.assert_said(a.TOO_LARGE.format(name="a.pdf", size="30.0 MiB", cap="25.0 MiB"), "ATT_TOO_LARGE", None, name="a.pdf", size="30.0 MiB", cap="25.0 MiB")
-    pk.assert_said(a.DAY.format(n=20, size="80.0 MiB"), "ATT_DAY", None, n=20, size="80.0 MiB")
+    pk.assert_said(a.TOO_LARGE.format(name="a.pdf", size="31.5 MB", cap="26.2 MB"), "ATT_TOO_LARGE", None, name="a.pdf", size="31.5 MB", cap="26.2 MB")
+    pk.assert_said(a.DAY.format(n=20, size="83.9 MB"), "ATT_DAY", None, n=20, size="83.9 MB")
     pk.assert_said(a.HELD_FULL.format(n=10), "ATT_HELD_FULL", None, n=10)
     pk.assert_said(a.GONE.format(platform="telegram"), "ATT_GONE", None, platform="telegram")
     pk.assert_said(a.MISMATCH.format(name="a.pdf", declared="application/pdf", sniffed="Word document"), "ATT_MISMATCH", None, name="a.pdf", declared="application/pdf", sniffed="Word document")
@@ -117,7 +117,7 @@ def test_the_sentences_are_the_ones_the_spec_names():
 
 
 def test_a_size_is_said_in_binary_units_and_a_name_is_cleaned_and_cut():
-    assert [attachments.size_text(n) for n in (0, 812, 1024, 3584, 12 * 1024 * 1024)] == ["0 bytes", "812 bytes", "1.0 KiB", "3.5 KiB", "12.0 MiB"]
+    assert [attachments.size_text(n) for n in (0, 812, 1024, 3584, 12 * 1024 * 1024)] == ["0 bytes", "812 bytes", "1.0 KB", "3.6 KB", "12.6 MB"]
     clean = attachments.clean_name
     assert clean("Q3 plan.pdf") == "Q3 plan.pdf" and clean("../../etc/passwd") == "passwd" and clean("C:\\Users\\x\\plan.pdf") == "plan.pdf"
     assert clean("a\x00b\x1b[31m\nc.pdf") == "a b [31m c.pdf" and clean("") == "file" and clean(None) == "file" and clean(" \x00 ") == "file"
@@ -698,7 +698,7 @@ def test_a_fetch_that_reached_the_hold_and_was_refused_still_counts_a_duplicate_
     assert case.rows()[-1]["code"] == "busy"
     with pytest.raises(ops.OpsError, match="Voice notes, videos"):
         case.hold(PDF, declared="voice")                 # the authority checks what the bridge checked before the fetch
-    with pytest.raises(ops.OpsError, match="is 30.0 MiB; a file from this app is at most 25.0 MiB"):
+    with pytest.raises(ops.OpsError, match="is 31.5 MB; a file from this app is at most 26.2 MB"):
         case.hold(PDF, declared_bytes=30 * 1024 * 1024)
     assert [r["code"] for r in case.rows()][-2:] == ["media", "too_large"]
     assert ops.attachments(case.path)["today"]["files"] == 5

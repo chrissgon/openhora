@@ -43,6 +43,7 @@ text of a person that happens to be a word of the table. Sizes in a Portuguese s
   question_lines(reply)       the `Q<n>: ... Recommended: ...` lines of a router reply that asks, and nothing else of its template
   asked_view(reply, cfg)      what a messaging app shows of such a reply: the framing (ROUTER_ASKS_FRAME) in the project's language, then the questions numbered, each with its
                               recommended answer below it (runtime/phone_questions.py)
+  size(count, cfg, limit)     a number of bytes as KB, MB or GB for a person; a limit is rounded down
   localize(sentence, cfg)     an English sentence of a reminder or a file, as an operation raised it, in the project's language; any other text unchanged
   status(word, cfg)           a status word of the store as a word of the language (the word itself when unknown or the language has no table)
   heading(title, cfg)         the title of a decision that code wrote whole, as a word of the language; any other title unchanged
@@ -359,7 +360,7 @@ _CORE_EN = (
         "NO_SOURCES": "This project has no source I can read yet. Add one first, on the platform's page.",
         "NO_MATCH": "No source of this project seems to be about this. If you know which one it is, write @ and its name: {ids}.",
         "TOO_MANY": "A question reads at most {max} sources, and you named {n}.",
-        "ASK_TOO_LARGE": "The text of these sources is too large for one question (at most {kib} KiB in all): {named}. Name fewer or smaller ones.",
+        "ASK_TOO_LARGE": "The text of these sources is too large for one question (at most 262 KB in all): {named}. Name fewer or smaller ones.",
         "SKIPPED": "Not read, too large for one question: {named}.",
         "NOT_STARTED": "The {agent} agent may not start now: {why}. Nothing was done.",
         "SOURCE_REFUSED": "I could not use one of the sources: {why} Nothing was done.",
@@ -454,7 +455,7 @@ _CORE_EN = (
         "PHONE_MAIL_REPLY_TO": "Reply to: {address}, the sender of message {ref}: {subject}",
         "PHONE_MAIL_REPLY_TO_AT": "Reply to: {address}, the sender of message {ref} of {received}: {subject}",
         "PHONE_FILE_BASE": "Replaces the version of {modified}.",
-        "PHONE_MAIL_ATTACHMENT": "Attachment: {name}, {bytes} bytes",
+        "PHONE_MAIL_ATTACHMENT": "Attachment: {name}, {bytes}",
         "PHONE_BOX_READ_AT": "Nothing is changed unless every message is still as listed.",
         "PHONE_BOX_DRAFT_REPLY": "Reply to: {address}, the sender of the message ({date}, '{subject}')",
         "PHONE_FILE_CODE_REPLACE": "The platform writes a new version of this file when you approve, only if it is still the file as it is now.",
@@ -539,7 +540,7 @@ _CORE_EN = (
         "CARD_MAIL_COUNT": "Recipients in all: {count}",
         "CARD_MAIL_MESSAGE": "----- the message, exactly as it will be sent (every line starts with \u2502) -----\n{body}\n----- end of the message -----",
         "CARD_MAIL_ATTACHMENTS": "Attachments ({count}), each a copy of a file of the project, sent only if it is still the same file:",
-        "CARD_MAIL_ATTACHMENT": "Attachment: {name}, {bytes} bytes, check code {sha} (from {path})",
+        "CARD_MAIL_ATTACHMENT": "Attachment: {name}, {bytes}, check code {sha} (from {path})",
         "CARD_MAIL_ATTACH_NOTE": "The file itself is not on this card: read it in the project before you approve.",
         "CARD_MAIL_HASH": "Check code of this request (it covers every recipient above, the text and the attachments): {sha}",
         "CARD_MAIL_APPROVE": "Approve exactly this: {command}",
@@ -700,7 +701,7 @@ _CORE_EN = (
         "ACCT_FILE_NAME_BAD": "A file name is 1 to 120 characters: letters, digits, spaces and . _ - ( ), not starting with a hyphen or ending in a dot.",
         "ACCT_FILE_NAME_EXT": "The file name must end in one of: {extensions}.",
         "ACCT_FILE_TEXT_EMPTY": "The text is empty.",
-        "ACCT_FILE_TEXT_BIG": "The text is too long for here (over {max} bytes): put it in a file of the project and say which file.",
+        "ACCT_FILE_TEXT_BIG": "The text is too long for here (over {max}): put it in a file of the project and say which file.",
         "ACCT_FILE_TEXT_HIDDEN": "The text holds a character that cannot be seen (one that hides or turns letters around, for example): remove it.",
         "ACCT_FILE_ONE_CONTENT": "Give the new text or a file of the project, one of the two.",
         "ACCT_FILE_TEXT_FRAME": "One line of the text starts with five dashes, like the edge of the card: change that line.",
@@ -1127,7 +1128,7 @@ BEFORE = {"TITLE_ROUTER_ASKS": "The router asks", "TITLE_ROUTE_UNRECOGNISED": "T
 LOCALIZED = ("ATT_", "RM_", "ACCT_")      # the families of keys `localize` knows by their English sentence
 VALUE_FAMILIES = ("ATT_REASON_", "ATT_SUBTYPE_")      # a field of such a sentence that is itself one of these English words is translated too
 VALUE_FIELDS = ("reason", "declared", "sniffed")      # ... but only in these fields: a file named `presentation` is not a word of the table
-NUMBER_FIELDS = ("size", "cap")                         # fields that hold a size written with a decimal point (`3.5 KiB`)
+NUMBER_FIELDS = ("size", "cap", "max")                         # fields that hold a size written with a decimal point (`3.5 KB`)
 DECIMAL = {"pt-BR": ","}                                # the decimal mark of a language that does not use a point
 _patterns = {}
 
@@ -1240,9 +1241,22 @@ def phone(key: str, cfg=None, **fields) -> str:
 
 
 def decimal(number, cfg=None):
-    """A number as text written with a point (`3.5 KiB`), with the decimal mark of the language; unchanged for English and for a language with no table."""
+    """A number as text written with a point (`3.5 KB`), with the decimal mark of the language; unchanged for English and for a language with no table."""
     mark = DECIMAL.get(tag(cfg))
     return number.replace(".", mark) if mark and isinstance(number, str) else number
+
+
+SIZES = (("GB", 10 ** 9), ("MB", 10 ** 6), ("KB", 1000))
+
+
+def size(count: int, cfg=None, limit: bool = False) -> str:
+    """A number of bytes for a person: `812 bytes`, `3.5 KB`, `12.6 MB`, a KB being 1,000 bytes (a decimal comma for a language that writes one: `3,5 KB`). With `limit`,
+    the most that is taken: rounded down, so that nobody is told a larger file fits than the platform takes."""
+    for word, unit in SIZES:
+        if count >= unit:
+            tenths = count * 10 // unit if limit else round(count * 10 / unit)
+            return decimal(f"{tenths / 10:.1f}", cfg) + f" {word}"
+    return f"{count} bytes"
 
 
 def every(key: str) -> list:
@@ -1431,7 +1445,7 @@ def localize(sentence, cfg=None):
     """An English sentence that an operation raised for a reminder or a file (the families LOCALIZED), as it is in the project's language; any
     other text, and any text in a project whose language has no table, comes back as it was. The sentence is matched against the English
     template of each key whole (the fields may hold any text), the template with the most fixed words first. Only the fields `status` (`status`), `reason`, `declared`
-    and `sniffed` (the table's own words) and `size` and `cap` (the decimal mark) are said; every other field, a file's name first, is the sentence's own and stays."""
+    and `sniffed` (the table's own words) and `size`, `cap` and `max` (the decimal mark) are said; every other field, a file's name first, is the sentence's own and stays."""
     if not isinstance(sentence, str) or tag(cfg) not in TABLE or tag(cfg) == DEFAULT:
         return sentence
     found = _match(sentence, LOCALIZED, VALUE_FAMILIES)

@@ -43,7 +43,7 @@ COMMAND = "python3 runtime/tests/phrase_snapshot.py --write"
 VALUES = {
     "n": "3", "k": "2", "i": "1", "m": "5", "p": "4", "a": "6", "b": "7",
     "count": "3", "number": "12", "max": "10", "cap": "25", "days": "2", "minutes": "15", "rows": "8", "runs": "3", "step": "2", "done": "1", "total": "4",
-    "remaining": "2", "held": "1", "position": "2", "bytes": "2048", "size": "3.5 KiB", "kib": "64", "revision": "3", "version": "1.2.0",
+    "remaining": "2", "held": "1", "position": "2", "bytes": "2.0 KB", "size": "3.5 KB", "revision": "3", "version": "1.2.0",
     "id": "42", "ref": "R-17", "ids": "41, 42", "refs": "R-17, R-18", "message_id": "m-9001", "event_id": "ev-31", "reference": "REF-7",
     "name": "Ana Lima", "names": "Ana Lima, Bruno Reis", "sender": "Bruno Reis", "who": "Bruno Reis", "agent": "planner",
     "title": "Quarterly review", "subject": "Lunch on Friday", "text": "see you soon", "body": "See you on Friday.", "content": "a short note",

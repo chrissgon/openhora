@@ -225,7 +225,7 @@ def test_a_photo_and_a_file_declared_too_large_are_refused_before_any_fetch(worl
     world.send([world.file("p1", "pic.webp", 5000, "sticker")])
     assert world.texts() == [attachments.MEDIA]
     world.send([world.file("v1", "talk.mp4", 5000, "video/mp4"), world.file("big", "Big.pdf", 30 * 1024 * 1024)])
-    assert world.texts()[1].count(attachments.MEDIA) == 1 and pk.said(world.texts()[1], "ATT_TOO_LARGE", name="Big.pdf", size="30.0 MiB", cap="20.0 MiB")
+    assert world.texts()[1].count(attachments.MEDIA) == 1 and pk.said(world.texts()[1], "ATT_TOO_LARGE", name="Big.pdf", size="31.5 MB", cap="20.9 MB")
     assert world.fetches() == [] and world.case.rows() == []
 
 
