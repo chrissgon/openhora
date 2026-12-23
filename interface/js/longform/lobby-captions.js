@@ -127,6 +127,8 @@ export function createCaptionReview(env) {
   let typed = {};
   let formProblem = "";
   let focusKey = "";
+  let drawn = {};              // how many buttons of a label this draw has made: with the label, it is the place a press gives the keyboard back to
+  let typedKept = "";          // a caption the service refused because the captions had changed: shown, so that it can be typed again
   let mediaPreview = null;     // the answer of video-media-find without confirm: the words and the sources a search would use
   let mediaFound = null;       // the answer of video-media-find with confirm: the candidates per slot
   let mediaFetched = null;     // the answer of video-media-fetch-picks
@@ -281,8 +283,11 @@ export function createCaptionReview(env) {
     b.disabled = Boolean(options.disabled) || (busy && !options.always);
     if (options.name) b.setAttribute("aria-label", options.name);      // the name a screen reader says, when the visible label alone does not say what it is for
     if (busy && options.busyLabel) b.setAttribute("aria-busy", "true");
-    b.addEventListener("click", onClick);
-    if (options.key) refs.set(options.key, b);
+    const name = options.name || label;
+    drawn[name] = (drawn[name] || 0) + 1;
+    const key = options.key || `b:${name}#${drawn[name]}`;
+    b.addEventListener("click", (event) => { focusKey = options.after || key; onClick(event); });
+    refs.set(key, b);
     return b;
   }
 
@@ -385,6 +390,7 @@ export function createCaptionReview(env) {
     busy = true;
     failure = "";
     notice = "";
+    typedKept = "";
     draw();
     try {
       await env.api.captionsEdit(project(), task, data.view.revision, list);
@@ -402,6 +408,7 @@ export function createCaptionReview(env) {
       failure = isStale(e) ? "" : failureText(e);
       if (isStale(e)) {
         notice = STALE_TEXT;
+        typedKept = list.map((e) => e.text).find((t) => typeof t === "string" && t) || "";
         sel = null;
         fieldText = null;
         busy = false;
@@ -635,7 +642,7 @@ export function createCaptionReview(env) {
 
   /** In place of an approval whose picture is not on the page. */
   function noPicture(name) {
-    return [h("p", { class: "wb-cr-line wb-cr-problem wb-cr-no-picture", role: "note", text: NO_PICTURE }),
+    return [h("p", { class: "wb-cr-line wb-cr-problem wb-cr-no-picture", role: "status", text: NO_PICTURE }),
       h("div", { class: "wb-cr-actions" }, button("Try again", () => mediaStep(() => loadSheet(name, generation), false, () => {})))];
   }
 
@@ -1069,8 +1076,8 @@ export function createCaptionReview(env) {
     input.disabled = busy;
     input.addEventListener("input", () => { soundTyped[kind] = input.value; });
     parts.push(h("label", { class: "wb-cr-label" }, `Find ${label} online`, input));
-    const actions = h("div", { class: "wb-cr-actions" }, button(`Find ${label}`, () => findSound(kind, false)));
-    if (soundFind && soundFind.kind === kind && isPreview(soundFind)) actions.append(button("Send the words and search", () => findSound(kind, true)));
+    const actions = h("div", { class: "wb-cr-actions" }, button(`Find ${label}`, () => findSound(kind, false), { key: `find-${kind}` }));
+    if (soundFind && soundFind.kind === kind && isPreview(soundFind)) actions.append(button("Send the words and search", () => findSound(kind, true), { after: `find-${kind}` }));
     parts.push(actions);
     if (soundFind && soundFind.kind === kind) {
       if (soundFind.confirmed === false) parts.push(h("p", { class: "wb-cr-line wb-cr-media-words", text: soundFind.message || "" }));
@@ -1083,12 +1090,12 @@ export function createCaptionReview(env) {
         for (const c of list) {
           const li = h("li", { class: "wb-cr-item wb-cr-candidate" }, h("p", { class: "wb-cr-line", text: soundCandidateLine(c) }));
           if (typeof c.page === "string" && c.page) li.append(h("p", { class: "wb-steps-note wb-cr-note wb-cr-page", text: `Page: ${c.page}` }));      // text, never a link
-          li.append(h("div", { class: "wb-cr-actions" }, button("Listen", () => fetchSound(c.candidate, false))));
+          li.append(h("div", { class: "wb-cr-actions" }, button("Listen", () => fetchSound(c.candidate, false), { key: `listen-${c.candidate}` })));
           if (soundStep && soundStep.candidate === c.candidate) {
             const f = soundStep.fetch || {};
             if (f.message) li.append(h("p", { class: "wb-steps-note wb-cr-note", text: f.message }));
             for (const w of soundWarnings(f.warnings)) li.append(h("p", { class: "wb-cr-line wb-cr-warning", role: "note", text: w }));
-            if (f.fetched === false && String(f.message || "").trim()) li.append(h("div", { class: "wb-cr-actions" }, button("Download to listen", () => fetchSound(c.candidate, true))));
+            if (f.fetched === false && String(f.message || "").trim()) li.append(h("div", { class: "wb-cr-actions" }, button("Download to listen", () => fetchSound(c.candidate, true), { after: `listen-${c.candidate}` })));
             if (f.fetched === true) {
               if (soundUrl) li.append(h("audio", { class: "wb-cr-audio", controls: "", src: soundUrl, "aria-label": `Listen to ${c.candidate}` }));
               li.append(h("div", { class: "wb-cr-actions" }, button("Keep", () => keepSound(c.candidate, false))));
@@ -1156,10 +1163,10 @@ export function createCaptionReview(env) {
     for (const s of eligible) ul.append(slotBox(view, s));
     parts.push(ul);
     const ready = slots.length > 0 && slots.every((s) => s.search);
-    const actions = h("div", { class: "wb-cr-actions" }, button("Find media", () => findMedia(false), { disabled: !ready }));
-    if (isPreview(mediaPreview)) actions.append(button("Send the words and search", () => findMedia(true)));
-    if (web) actions.append(button("Search the web", () => searchWeb(false), { disabled: !ready }));
-    if (web && isPreview(webPreview)) actions.append(button("Send the words and search the web", () => searchWeb(true)));
+    const actions = h("div", { class: "wb-cr-actions" }, button("Find media", () => findMedia(false), { disabled: !ready, key: "find" }));
+    if (isPreview(mediaPreview)) actions.append(button("Send the words and search", () => findMedia(true), { after: "find" }));
+    if (web) actions.append(button("Search the web", () => searchWeb(false), { disabled: !ready, key: "web" }));
+    if (web && isPreview(webPreview)) actions.append(button("Send the words and search the web", () => searchWeb(true), { after: "web" }));
     parts.push(actions);
     if (mediaPreview) parts.push(h("p", { class: "wb-cr-line wb-cr-media-words", text: mediaPreview.message || "" }));
     if (webPreview) {
@@ -1173,8 +1180,8 @@ export function createCaptionReview(env) {
     const picks = wanted.filter((s) => candidatesOf(s.slot).some((c) => c.pick === s.pick));
     const missing = wanted.filter((s) => !picks.includes(s));
     const picked = picks.length > 0 && !missing.length;
-    if (mediaFound && picks.length) parts.push(h("div", { class: "wb-cr-actions" }, button("Fetch the picks", () => { fetchAsked = true; draw(); }, { disabled: !picked })));
-    if (mediaFound && picked && fetchAsked) parts.push(h("p", { class: "wb-cr-line wb-cr-fetch-words", text: fetchWords(picks) }), h("div", { class: "wb-cr-actions" }, button("Download them", fetchPicks)));
+    if (mediaFound && picks.length) parts.push(h("div", { class: "wb-cr-actions" }, button("Fetch the picks", () => { fetchAsked = true; focusKey = "download"; draw(); }, { disabled: !picked, key: "fetch" })));
+    if (mediaFound && picked && fetchAsked) parts.push(h("p", { class: "wb-cr-line wb-cr-fetch-words", role: "status", text: fetchWords(picks) }), h("div", { class: "wb-cr-actions" }, button("Download them", fetchPicks, { key: "download", after: "fetch" })));
     if (mediaFound && picks.length && missing.length) parts.push(h("p", { class: "wb-steps-note wb-cr-note wb-cr-missing", text: `Slot ${missing.map((s) => s.slot).join(", ")} still needs a pick.` }));
     const final = sheetImage("sheet.png", "The pictures that were picked");
     if (final) parts.push(final);
@@ -1634,6 +1641,7 @@ export function createCaptionReview(env) {
 
   function draw() {
     refs.clear();
+    drawn = {};
     const parts = [];
     if (loading && !data) {
       parts.push(h("p", { class: "wb-steps-note", role: "status", text: "Loading the captions..." }));
@@ -1643,6 +1651,7 @@ export function createCaptionReview(env) {
       const view = data.view;
       parts.push(h("p", { class: "wb-cr-counts", text: countsText(view.counts) }));
       if (notice) parts.push(h("p", { class: "wb-steps-note wb-cr-notice", role: "status", text: notice }));
+      if (typedKept) parts.push(typedLine());
       if (failure) parts.push(h("p", { class: "notice pui-soft pui-error wb-notice-card", role: "alert", text: failure }));
       const still = stillSection();
       const at = busy ? STEP_PARTS[stepOp] : undefined;
@@ -1659,13 +1668,17 @@ export function createCaptionReview(env) {
     }
     if (!data) {
       if (notice) parts.push(h("p", { class: "wb-steps-note wb-cr-notice", role: "status", text: notice }));
+      if (typedKept) parts.push(typedLine());
+      if (!loading && readError && seenRevision !== null) parts.push(h("div", { class: "wb-cr-actions" }, button("Try again", () => { loading = true; draw(); read(false); }, { always: true })));
     }
     parts.push(data ? footer() : h("div", { class: "wb-cr-footer" }, button("Close", close, { always: true, key: "close" })));
     body.replaceChildren(...parts);
     const target = refs.get(focusKey);
-    focusKey = "";
-    if (target && typeof target.focus === "function") target.focus();
+    if (target && !target.disabled && typeof target.focus === "function") target.focus();
+    if (!busy && !loading) focusKey = "";      // while a step runs, its control is off: the keyboard goes back to it when it is on again
   }
+
+  const typedLine = () => h("p", { class: "wb-steps-note wb-cr-typed", text: `What you typed: ${typedKept}` });
 
   /** The pictures and the listen copy of what was kept, asked for again. */
   async function redraw(mine) {
@@ -1721,6 +1734,7 @@ export function createCaptionReview(env) {
       lookSkipped = [];
       soundTyped = { music: "", sfx: "" };
       reviseText = "";
+      typedKept = "";
       focusKey = "";
       layoutExtra = { show: "", search: "", want: "image" };
       const key = keyOf();
