@@ -9,6 +9,7 @@ import contextlib
 import importlib.util
 import json
 import math
+import os
 import re
 import shutil
 import sqlite3
@@ -407,7 +408,7 @@ def test_b_releases_an_unclassified_review_the_key_cannot_answer(pilot, monkeypa
 def test_b_leaves_the_backlog_acceptance_open_and_grades_the_run(tmp_path):
     """The real runtime with the stand-in runs, on H3 in a child of its own (the stand-ins replace module functions): the release of the
     backlog's review proposes its tasks in one `acceptance`, which stays open, and the run ends and is graded. The old driver raised."""
-    env = {k: v for k, v in __import__("os").environ.items() if k != TOKEN}
+    env = {k: v for k, v in os.environ.items() if k != TOKEN}
     done = subprocess.run([sys.executable, str(PILOT / "drive.py"), "--one", "B:H3:1:1", "--out", str(tmp_path / "out"), "--stub"],
                           capture_output=True, text=True, env=env, timeout=600)
     assert done.returncode == 0, done.stderr[-4000:]
@@ -453,21 +454,23 @@ def test_how_the_driver_reads_a_failed_node():
 
 
 class FailedNodeOps(FakeOps):
-    def __init__(self, tmp_path, reason, ran_a_model):
+    def __init__(self, tmp_path, reason, ran_a_model, kind="internal"):
         super().__init__(tmp_path, "x")
-        self.reason = reason
+        self.reason, self.kind = reason, kind
         if not ran_a_model:
             self.run_dir = tmp_path / "no-such-run"
 
     def run_next(self, project, model=None):
-        return {"ran": 1, "run_dir": str(self.run_dir), "status": "failed", "failure": {"kind": "internal", "reason": self.reason}}
+        return {"ran": 1, "run_dir": str(self.run_dir), "status": "failed", "failure": {"kind": self.kind, "reason": self.reason}}
 
 
 @pytest.mark.parametrize("reason, ran_a_model, counted, noted", [
     (drive.NO_CHANGE_REASON, False, 0, False),
     (drive.NO_CHANGE_REASON, True, 1, False),                      # with a run folder, what is there is counted as always
-    ("dependencies: the install exited 1", False, 1, True),
-    (drive.UNCOMMITTED_REASON, False, 1, True),
+    ("dependencies: the install exited 1", False, 0, True),
+    ("dependencies: the install exited 1", True, 1, True),
+    (drive.UNCOMMITTED_REASON, False, 0, True),
+    ("the copy could not be built: x", False, 0, True),
 ])
 def test_b_counts_and_notes_a_failed_node(pilot, monkeypatch, tmp_path, reason, ran_a_model, counted, noted):
     make_task(tmp_path)
@@ -480,6 +483,72 @@ def test_b_counts_and_notes_a_failed_node(pilot, monkeypatch, tmp_path, reason, 
     assert run.tally.runs == counted and run.total() == counted * drive.NODE_CAP_USD      # a run with no token count is charged its cap
     note = Path(run.base) / "node-failure.txt"
     assert (note.read_text(encoding="utf-8") == reason + "\n") if noted else not note.exists()
+
+
+@pytest.mark.parametrize("kind, outcome", [("timeout", "incomplete"), ("adapter", "infrastructure")])
+def test_b_counts_nothing_for_any_failed_node_with_no_run_folder(pilot, monkeypatch, tmp_path, kind, outcome):
+    make_task(tmp_path)
+    monkeypatch.setattr(drive, "ops", FailedNodeOps(tmp_path, "x", False, kind=kind))
+    run = drive.ArmRun("B", "T1", 1, 1, pilot["out"], stub=True)
+    run.project, run.rid, run.plan_keys = "project", 1, {}
+    with pytest.raises(drive.Done) as done:
+        run.loop()
+    assert done.value.outcome == outcome and run.tally.runs == 0 and run.total() == 0
+
+
+# --- R2-X: what a run left in its workspace never crashes the grading ---------------------------------------------------------------
+
+def _workspace(folder):
+    (folder / "docs").mkdir(parents=True)
+    (folder / "docs" / "a.md").write_text("a\n", encoding="utf-8")
+    (folder / "docs" / "good").symlink_to("a.md")
+    (folder / "docs" / "dangling").symlink_to("no-such-file")
+    (folder / "docs" / "self").symlink_to(".")
+    os.mkfifo(folder / "docs" / "pipe")
+
+
+@pytest.mark.parametrize("arm", ["B", "P"])
+def test_a_workspace_with_links_to_nothing_is_still_graded(pilot, monkeypatch, tmp_path, arm):
+    make_task(tmp_path)
+    run = drive.ArmRun(arm, "T1", 1, 1, pilot["out"], stub=True)
+    work = tmp_path / "work"
+    _workspace(work)
+    if arm == "B":
+        monkeypatch.setattr(drive, "ops", types.SimpleNamespace())
+        run.project = str(work)
+        run.grade_runtime([])
+    else:
+        run.final_cwd = str(work)
+        run.finish_p()
+    graded = Path(run.base) / "grade" / "cwd" / "docs"
+    assert sorted(p.name for p in graded.iterdir()) == ["a.md", "good"] and (graded / "good").read_text() == "a\n"
+
+
+@pytest.mark.parametrize("written", ["folder", "file", "link"])
+def test_only_the_tasks_own_hidden_checks_run(tmp_path, written):
+    task_dir, cwd, fixture = tmp_path / "task", tmp_path / "grade" / "cwd", tmp_path / "fixture"
+    (task_dir / "hidden").mkdir(parents=True)
+    (task_dir / "hidden" / "test_own.py").write_text("own\n", encoding="utf-8")
+    cwd.mkdir(parents=True)
+    fixture.mkdir()
+    (cwd / "a.md").write_text("a\n", encoding="utf-8")
+    if written == "folder":
+        (cwd / "hidden").mkdir()
+        (cwd / "hidden" / "test_run.py").write_text("run\n", encoding="utf-8")
+        (cwd / "hidden" / "test_own.py").write_text("changed by the run\n", encoding="utf-8")
+    elif written == "file":
+        (cwd / "hidden").write_text("x\n", encoding="utf-8")
+    else:
+        (cwd / "hidden").symlink_to("nowhere")
+    seen = {}
+
+    def hidden(folder):
+        seen.update({p.name: p.read_text() for p in (Path(folder) / "hidden").iterdir()})
+        return False
+
+    out = drive.assess({"deliverables": [{"glob": "a.md"}], "hidden": "hidden"}, "r", [], str(cwd), str(fixture), {}, "x",
+                       task_dir=str(task_dir), hidden=hidden)
+    assert seen == {"test_own.py": "own\n"} and out["hidden_checks"] == "failed"
 
 
 def test_b_counts_a_review_that_cannot_be_released(pilot, monkeypatch, tmp_path):

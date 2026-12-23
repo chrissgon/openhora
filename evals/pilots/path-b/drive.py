@@ -470,6 +470,20 @@ def run_hidden(cwd: str) -> bool:
     return done.get("returncode") == 0 and not done.get("timed_out")
 
 
+def uncopyable(folder: str, names: list) -> list:
+    """The names of a finished workspace's folder that shutil.copytree cannot copy: a link with no target, a link to a folder that
+    holds the link, and anything that is neither a file nor a folder. Every other name is copied as before."""
+    out = []
+    for name in names:
+        path = os.path.join(folder, name)
+        if not (os.path.isfile(path) or os.path.isdir(path)):
+            out.append(name)
+        elif os.path.islink(path) and os.path.isdir(path):
+            if os.path.join(os.path.realpath(folder), "").startswith(os.path.join(os.path.realpath(path), "")):
+                out.append(name)
+    return out
+
+
 def assess(task_def: dict, request: str, assertions: list, cwd: str, fixture_dir: str, fixture_index: dict, response: str,
            task_dir: str = None, hidden=None, grade=None) -> dict:
     """What a finished arm run is worth, in the order of PILOT-SPEC 6.5: the deliverables, then the hidden checks, then the
@@ -491,7 +505,12 @@ def assess(task_def: dict, request: str, assertions: list, cwd: str, fixture_dir
         return out
     if task_def.get("hidden"):
         source = os.path.join(task_dir, task_def["hidden"])
-        shutil.copytree(source, os.path.join(cwd, "hidden"))
+        target = os.path.join(cwd, "hidden")
+        if os.path.isdir(target) and not os.path.islink(target):       # what the run wrote there never runs as a check
+            shutil.rmtree(target)
+        elif os.path.lexists(target):
+            os.remove(target)
+        shutil.copytree(source, target)
         passed = hidden(cwd)
         out["hidden_checks"] = "passed" if passed else "failed"
         if not passed:
@@ -767,13 +786,11 @@ class ArmRun:
                 raise
             if r.get("ran") is not None:
                 failure = r.get("failure") or {}
-                # the refused pull-request node ran no model and has no run folder: there is nothing to count
-                if (failure.get("kind") == "internal" and failure.get("reason") == NO_CHANGE_REASON
-                        and not os.path.exists(r["run_dir"])):
-                    raise Done("incomplete", "node-failed")
                 if own_work_failure(failure.get("kind"), failure.get("reason")):
                     self.write_node_failure(failure["reason"])        # before the count, which can end the run
-                self.count(r["run_dir"])
+                # a refused or failed node with no run folder made no contained run: there is nothing to count
+                if r["status"] != "failed" or os.path.exists(r["run_dir"]):
+                    self.count(r["run_dir"])
                 self.last_response = arms.EV.read_text(os.path.join(r["run_dir"], "outputs", "response.md"), lab.RESPONSE_LIMIT)
                 if r["status"] == "failed":
                     if failure.get("kind") is None:
@@ -855,7 +872,7 @@ class ArmRun:
 
     def grade_runtime(self, tasks: list) -> None:
         cwd = os.path.join(self.base, "grade", "cwd")
-        shutil.copytree(self.project, cwd, ignore=lambda folder, names: [
+        shutil.copytree(self.project, cwd, ignore=lambda folder, names: uncopyable(folder, names) + [
             n for n in names if n == ".git" or (os.path.basename(folder) == "workbench" and n == "runtime.json")])
         runs = []
         for t in tasks:
@@ -980,7 +997,7 @@ class ArmRun:
         def ignore(folder, names):
             rel = os.path.relpath(folder, source).replace(os.sep, "/")
             rel = "" if rel == "." else rel + "/"
-            return [n for n in names if n == ".git" or (rel + n) in skip]
+            return uncopyable(folder, names) + [n for n in names if n == ".git" or (rel + n) in skip]
 
         shutil.copytree(source, cwd, ignore=ignore)
 
