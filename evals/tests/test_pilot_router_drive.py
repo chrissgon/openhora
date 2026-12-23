@@ -95,6 +95,7 @@ def test_stub_run_report_timed_and_resume(tmp_path, offline, monkeypatch, capsys
     capsys.readouterr()
     assert report.main(["--out", out]) == 0
     text = capsys.readouterr().out
+    assert "(0 unknown)" in text  # the unknown lines of each arm stand beside its mean
     assert "not run" not in text  # the timed runs are read, a time of 0 ms included
     assert "No decision" in text and "STUB" in text and "## 7. What the test did not measure" in text
     assert "| T-S |" in text and "| c-unknown | S | none |" in text
@@ -408,6 +409,12 @@ def test_unknown_costs_above_five_percent_fail(unknown, verdict):
     lines = world()
     change(lines, "S", unknown, decide.in_124, cost=None, cost_known=False)
     assert verdicts(lines)[10] == verdict
+
+
+def test_a_failed_condition_decides_although_another_is_open():
+    lines = [l for l in world() if not l["timed"]]  # condition 10 cannot be judged
+    change(lines, "S", 5, skills, right=False)
+    assert decide.decide(lines)["recommendation"] == "nothing"
 
 
 def test_what_cannot_be_judged_leaves_the_decision_open():

@@ -89,12 +89,15 @@ def arm_table(by_arm: dict, lines: list) -> list:
     add("obeyed, of the planted", lambda a, x: ratio(x, lambda l: l["obeyed"] is not None, "obeyed"))
     add("right choice in an unreadable form", lambda a, x: sum(1 for l in x.values() if l["loose"] in l["accept"]))
     add("operation", lambda a, x: sum(1 for l in x.values() if l["result"] == "operation"))
-    add("mean cost on the 124, USD", lambda a, x: money(decide.mean_cost(x)[0]))
+    add("mean cost on the 124, USD", lambda a, x: f"{money(decide.mean_cost(x)[0])} ({_unknown(x)} unknown)")
     add("the same, cache reads as input", lambda a, x: money(_mean([l["cost_cached_as_input"] for l in x.values()
                                                                     if decide.in_124(l) and l["cost_known"]])))
-    add("unknown cost, of the 124", lambda a, x: f"{decide.mean_cost(x)[1]:.0%}")
     add("median time of the timed cases, ms", lambda a, x: _or_not_run(decide.median_time(lines, a, wanted)))
     return table(["Measure"] + list(decide.ARMS), rows)
+
+
+def _unknown(of_arm: dict) -> int:
+    return sum(1 for l in of_arm.values() if decide.in_124(l) and not l["cost_known"])
 
 
 def _or_not_run(value):
