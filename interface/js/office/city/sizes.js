@@ -30,9 +30,9 @@ export const SIZES = Object.freeze({
   tree: row(36, 48, 18, 45, 12, { on: ["treebed"] }), // outdoor.js treeIn(word) over kit.js roundTree(): 36 by 48
   pine: row(28, 48, 14, 45, 10),                  // outdoor.js pineIn(word) over kit.js pine(): 28 by 48
   hedge: row(34, 16, 17, 14, 34),                 // outdoor.js hedgeIn(word) over kit.js hedge(): 34 by 16
-  bench: row(26, 14, 13, 12, 26),                 // props.js bench() <- props.ts benchSprite() (not in the wireframes): 26 by 14
+  bench: row(26, 14, 13, 12, 26, { on: ["patio"] }), // props.js bench() <- props.ts benchSprite() (not in the wireframes): 26 by 14
   parasol: row(32, 38, 16, 33, 20, { on: ["patio"] }),         // street.js umbrella() <- kit.js patioUmbrella() (the wireframes' patio umbrella): 32 by 38, the base at y 33
-  table: row(32, 34, 16, 29, 28, { on: ["deck"] }),            // props.js cafeTable(seed) <- props.ts parasolSprite() (not in the wireframes): 32 by 34
+  table: row(32, 34, 16, 29, 28, { on: ["deck", "patio"] }),   // props.js cafeTable(seed) <- props.ts parasolSprite() (not in the wireframes): 32 by 34
   tombstone: row(14, 16, 7, 15, 12),              // outdoor.js tombstone(kind): 14 by 16
   snowBank: row(96, 20, 48, 19, 96),              // outdoor.js snowBank(): 96 by 20
   // pieces that keep the kit's size
@@ -41,7 +41,7 @@ export const SIZES = Object.freeze({
   bush: row(22, 16, 11, 14, 22, { rim: true }),   // props.js bush(seed) <- props.ts bushSprite() (not in the wireframes): 22 by 16
   rock: row(16, 12, 8, 11, 16, { rim: true }),    // props.js rock(seed) <- props.ts rockSprite() (not in the wireframes): 16 by 12
   tuft: row(7, 4),                                // ground.js tuft(): 7 by 4
-  planter: row(24, 16, 12, 14),                   // ground.ts planterCanvas(): foot (12, 14)
+  planter: row(24, 16, 12, 14, 24, { on: ["patio"] }), // ground.ts planterCanvas(): foot (12, 14)
   fountain: row(96, 80, 48, 78),                  // ground.ts fountainCanvas(): 6 by 5 tiles, foot (48, 78)
   snowman: row(30, 37),                           // seasons.js snowman(): 30 by 37
   pumpkin: row(28, 24),                           // holidays.js pumpkin(): 28 by 24

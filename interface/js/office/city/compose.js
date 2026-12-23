@@ -1,6 +1,6 @@
 // @ts-check
 // Ported from habblaud (the repository marmottajr/habblaud on GitHub), commit faa1a01, client/src/world/city/layout.ts (`sidewalkDecor`, `lotDecor`, `plazaDecor`, `blockDecor`). MIT License, Copyright (c) 2026 Márcio Junior. // validate: allow english-only -- the copyright holder's name
-// Changes: per-block composition with features and a placer; park and garden templates, the square's wings, dress slots and tree rows are new; Habblaud's `blockDecor` (layout.ts:418) is a different function of the same name. In CITY-LOOK CL1 the placer, the dress slots by kind of place and the invariant are new; in CL2a `blockDecor` reads a slice of the plan (one block, its lots and buildings; memoised as plain data), the built parcel, the side gardens (`sideLawn`, `strip`, plain lawns) and the park blocks have perimeter tree rows and edge hedges, and a building has its shadow feature. In CL2b the parks, gardens, wings and the square are stamped from the templates of `templates.js` (new, not ported): ground features, lakes, copses, clusters and rows.
+// Changes: per-block composition with features and a placer; park and garden templates, the square's wings, dress slots and tree rows are new; Habblaud's `blockDecor` (layout.ts:418) is a different function of the same name. In CITY-LOOK CL1 the placer, the dress slots by kind of place and the invariant are new; in CL2a `blockDecor` reads a slice of the plan (one block, its lots and buildings; memoised as plain data), the built parcel, the side gardens (`sideLawn`, `strip`, plain lawns) and the park blocks have perimeter tree rows and edge hedges, and a building has its shadow feature. In CL2b the parks, gardens, wings and the square are stamped from the templates of `templates.js` (new, not ported): ground features, lakes, copses, clusters and rows. In CL2c the patio is furnished (the terrace of `templates.js`) and the small east lawn beside it has two looks, chosen by block.
 // MIT License
 //
 // Copyright (c) 2026 Márcio Junior // validate: allow english-only -- the copyright holder's name
@@ -32,7 +32,7 @@ import { mulberry32 } from "../art/core/rng.js";
 import { fnv1a32 } from "../hash.js";
 import { COL_PX, LOT, PATIO_NEED, REACH, SIDEWALK, SIGN_DX, partsOf } from "./plan.js";
 import { DRESS_ITEMS, DRESS_VARIANTS, YARD_STEP, buildingBox, sizeOf } from "./sizes.js";
-import { CLUSTER, GARDENS, LAKE_SIZE, PARKS, PATIO_LAWN, PLAZA, SIDE_LAWN, STRIP, VERGE, WALK, WING, copseLattice, gardenTemplate, islandOf, lakeShape, lakeSig, parkTemplate } from "./templates.js";
+import { CLUSTER, GARDENS, LAKE_SIZE, PARKS, PATIO_LAWN, PLAZA, SIDE_LAWN, STRIP, TERRACE, VERGE, WALK, WING, copseLattice, eastLawn, gardenTemplate, islandOf, lakeShape, lakeSig, parkTemplate } from "./templates.js";
 
 /** @typedef {import("./plan.js").CityPlan} CityPlan */
 /** @typedef {import("./plan.js").PlanLot} PlanLot */
@@ -589,11 +589,12 @@ function gardenRequests(ctx, lot, dress, patio) {
   /** @param {PlanLot} l */
   const axis = (l) => Math.round((l.x + l.w / 2 - ctx.blk.x) / 96) * 96 + ctx.blk.x - l.x;
   if (W < 256) return stamp(ctx, lot, STRIP(W), dress);
-  if (W < 640) return stamp(ctx, lot, patio ? PATIO_LAWN(W) : SIDE_LAWN(W, axis(lot), /** @type {number} */ (lot.side)), dress);
+  if (W < 640) return stamp(ctx, lot, patio ? PATIO_LAWN(W, eastLawn(lot.b)) : SIDE_LAWN(W, axis(lot), /** @type {number} */ (lot.side)), dress);
   const cut = patio ? PATIO_SIDE : 0;
   if (cut) patioSide(ctx, lot, 0, cut);
   const rest = { ...lot, x: lot.x + cut, w: W - cut };
-  stamp(ctx, rest, rest.w < 640 ? SIDE_LAWN(rest.w, axis(rest), /** @type {number} */ (lot.side)) : GARDENS[gardenTemplate(lot.b, /** @type {number} */ (lot.side))](rest.w, axis(rest), /** @type {number} */ (lot.side)), dress);
+  // under 640 px are left beside the patio (only a patio leaves so few: 6 to 8 columns): one of the two small lawns by block (the west side there is a garden template, so the sides differ)
+  stamp(ctx, rest, rest.w < 640 ? SIDE_LAWN(rest.w, axis(rest), eastLawn(lot.b)) : GARDENS[gardenTemplate(lot.b, /** @type {number} */ (lot.side))](rest.w, axis(rest), /** @type {number} */ (lot.side)), dress);
 }
 
 /**
@@ -622,8 +623,8 @@ function builtRequests(ask, f, parcel, patio, dress, dressed) {
     }
   }
   if (patio !== null) {
-    ask(LAYER.furniture, "parasol", null, patio + 60, bottom - 42, seed + 3);
-    ask(LAYER.furniture, "parasol", null, patio + 190, bottom - 42, seed + 4);
+    // the tables of one patio share a palette (`seed % 3`): one cafe, and the next project's may differ
+    TERRACE.forEach(([kind, x, y], i) => ask(LAYER.furniture, kind, null, patio + x, bottom - 172 + y, kind === "table" ? seed : seed + 3 + i));
   }
   for (let x = 18; x <= parcel.w - 18; x += 36) ask(LAYER.hedges, "hedge", null, parcel.x + x, parcel.y + 28, seed + x);
   for (let x = f.x + 21; x <= f.x + f.w - 40; x += 38) {
@@ -649,7 +650,7 @@ function yardRequests(ask, f, yard, door, bottom, seed) {
 
 /** The version of the composition: raised when a template changes, so a cache of its output is dropped (3.1). */
 // a test pins a hash of a small city's decor to this number (test_interface_office_city_compose.py)
-export const COMPOSE_VERSION = 2;
+export const COMPOSE_VERSION = 3;
 
 /** An ellipse in lot or world px: its centre and radii. @typedef {[number, number, number, number]} Ellipse */
 /**

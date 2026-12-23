@@ -1,5 +1,5 @@
 // @ts-check
-// The park, garden, wing and square templates of the city (CITY-LOOK 3.3 to 3.5) as plain data, and the closed-form choices a block makes among them. New code,
+// The park, garden, wing and square templates of the city (CITY-LOOK 3.3 to 3.5) and the furniture of a project's patio (CL2c) as plain data, and the closed-form choices a block makes among them. New code,
 // not ported. Pure: no clock, no random, no DOM, no import. Coordinates are lot-local px: x from the lot's west edge, y from the block's north edge.
 /** A rect `[x, y, w, h]`, or an ellipse `[cx, cy, rx, ry]`. @typedef {[number, number, number, number]} Four */
 /**
@@ -224,13 +224,35 @@ export const SIDE_LAWN = (W, c, side) => {
     fill: [["flowers", c - 46, 470], ["flowers", c + 46, 470]],
   };
 };
-/** A garden of 320 to 640 px that holds the patio (260 px at its west edge): trees behind the patio and, where there is room, beside it. */
-export const PATIO_LAWN = (/** @type {number} */ W) => /** @type {Template} */ ({
-  rows: belts(W),
-  copses: [[W / 2, 180, W / 2 - 20, 52]],
-  clusters: W >= 400 ? [[(W + 260) / 2, 340, 5], [(W + 260) / 2 + 30, 440, 4]] : [[W - 56, 380, 4]],
-  spots: [[W / 2 - 64, 252, 128, 64]],
-});
+/**
+ * Which of two looks the lawn of an east garden with a patio and under 640 px of its own takes (6 to 10 columns, where no garden template fits). Project rows repeat
+ * every 4 rows of blocks, so the row's group of 4 is part of the choice: a project and the one 4 rows away differ, and so do neighbours.
+ * @param {{ x: number, y: number }} b
+ */
+export const eastLawn = (b) => mod(b.x + b.y + Math.floor(b.y / 4), 2);
+/**
+ * A garden of 320 to 640 px that holds the patio (260 px at its west edge), in one of two looks: trees behind the patio and, where there is room, beside it (0), or
+ * two groves about a clearing with a long bed before the deck (1).
+ * @param {number} W @param {number} look @returns {Template}
+ */
+export const PATIO_LAWN = (W, look) => {
+  if (!look) {
+    return {
+      rows: belts(W),
+      copses: [[W / 2, 180, W / 2 - 20, 52]],
+      clusters: W >= 400 ? [[(W + 260) / 2, 340, 5], [(W + 260) / 2 + 30, 440, 4]] : [[W - 56, 380, 4]],
+      spots: [[W / 2 - 64, 252, 128, 64]],
+    };
+  }
+  const rx = Math.round(W * 0.17) - 8;
+  return {
+    rows: belts(W),
+    copses: [[rx + 12, 190, rx, 56], [W - rx - 12, 190, rx, 56]],
+    beds: [[W / 2 - 56, 244, 112, 36]],   // it ends north of June's flag line, whose picture starts at local y 294
+    clusters: W >= 400 ? [[(W + 260) / 2, 420, 5]] : [[W - 56, 450, 4]],
+    spots: [[W / 2 - 64, 160, 128, 64]],
+  };
+};
 /** A lawn under 256 px. */
 export const STRIP = (/** @type {number} */ W) => /** @type {Template} */ ({ rows: belts(W), spots: [] });
 /** What stands on the plaza lot besides the fountain, its benches and its corners. @type {Template} */
@@ -251,3 +273,11 @@ export const WING = {
   items: [288, 480, 672, 864].flatMap((x) => /** @type {[string, number, number][]} */ ([["bench", x, 262], ["bench", x, 346]])).concat([["lamp", 80, 60], ["lamp", 576, 60], ["lamp", 1072, 60], ["lamp", 80, 560], ["lamp", 576, 560], ["lamp", 1072, 560], ["planter", 76, 250], ["planter", 76, 346], ["planter", 1076, 250], ["planter", 1076, 346]]),
   spots: [[372, 470, 96, 16], [900, 470, 96, 16]],
 };
+/** What stands on a project's patio (260 by 170), as `[kind, x, foot y]` from its north-west corner. The dress's pieces keep their places: June's bonfire
+ * (115 to 141, 50 to 74) between the two pairs of tables, summer's towel (80 to 126, 118 to 144) beside the west umbrella; the front is open from x 90 to 170. */
+export const TERRACE = /** @type {[string, number, number][]} */ ([
+  ...[26, 52, 78, 104, 130, 156, 182, 208, 234].map((x) => ["planter", x, 24]),
+  ...[36, 80, 180, 224].map((x) => ["table", x, 72]),
+  ["parasol", 60, 130], ["parasol", 190, 130], ["bench", 29, 134], ["bench", 221, 134],
+  ...[26, 52, 78, 182, 208, 234].map((x) => ["planter", x, 163]),
+]);

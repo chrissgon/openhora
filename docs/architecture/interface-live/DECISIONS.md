@@ -154,3 +154,9 @@ One line per decision. "Maintainer" means the maintainer answered it; "recommend
 - W2-90: the furnished patio is accepted by the maintainer and is the next stage, CL2c. Maintainer, 2026-12-22.
 - W2-91: CL2b review round 2: the gardens swap their sides in every second group of 4 rows of blocks: with `mod(side + 2bx + 3by + 2, 4)` alone, a project and the one 4 rows away had the same two gardens. 2026-12-23.
 - W2-92: CL2b review round 2: that every east garden of a 6, 7 or 8 column project is the same composition is left to CL2c, which draws that garden's patio. 2026-12-23.
+- W2-93: CL2c: the patio's two umbrellas stay where they are (the wireframes' drawing, and summer's towel is placed beside one); the furniture is built around them. 2026-12-23.
+- W2-94: CL2c: the terrace has fixed places that are free in every dress: the same furniture all year and nothing ever dropped. 2026-12-23.
+- W2-95: CL2c: a centre lane stays open. A fifth table at (130, 110) would fit, but in June it would stand 7 px from the fire and it would block the way in. 2026-12-23.
+- W2-96: CL2c: two benches are added beyond the tables and planters the maintainer approved, one beside each umbrella. Open to the maintainer's look: without them, two entries of `TERRACE` and the `bench` `on` go. 2026-12-23.
+- W2-97: CL2c: the tables of one patio share a colour; projects differ by seed. One layout for every patio, as a mirrored one would meet the towel and the fire. 2026-12-23.
+- W2-98: CL2c (CL2b review round 2, finding 4): the lawn beside the patio that no garden template fits (6 to 10 columns) has two looks chosen by `mod(bx + by + floor(by / 4), 2)`: at 6 to 8 columns the two `SIDE_LAWN` looks, at 9 and 10 two of `PATIO_LAWN`. A project and the one 4 rows away differ; projects 8 rows apart are alike. 2026-12-23.

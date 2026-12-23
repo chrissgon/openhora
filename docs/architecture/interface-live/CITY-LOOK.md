@@ -118,7 +118,30 @@ At load 7 to 10 the built one reached 104 ms: the figures move with the machine,
 
 The interim lines of D are closed: the plain lawns and the garden edge hedges are gone, and the two gardens of every block differ, except strips.
 
-## F. What is still as written
+## F. CL2c: the furnished patio
+
+The project's patio, the 260 by 170 deck east of a building of 3 to 10 columns, is a terrace (W2-93 to W2-98). It is decor only: it shows no state, no agent walks or stands on it and nothing on it can be clicked. The deck, its keep-out, the door, the sign and the trees are as they were. Where this section and E differ, this one is the built one.
+
+| Piece (px from the deck's north-west corner; y is the foot) | x | foot y | Why there |
+|---|---|---|---|
+| `planter` x 9 | 26, 52, 78, 104, 130, 156, 182, 208, 234 | 24 | back border, under June's flag line |
+| `table` x 4 | 36, 80, 180, 224 | 72 | two pairs; June's bonfire stands between them |
+| `parasol` x 2 | 60, 190 | 130 | the wireframes' places, unchanged |
+| `bench` x 2 | 29, 221 | 134 | the outer side of each umbrella; summer's towel has the inner side |
+| `planter` x 6 | 26, 52, 78, 182, 208, 234 | 163 | front border, open from x 90 to 170 |
+
+| Subject | As built |
+|---|---|
+| Data | `TERRACE` in `templates.js`; `builtRequests` asks each piece as furniture. The tables of one patio take the parcel's seed, so they share a palette (`seed % 3`) |
+| Sizes | `bench` and `planter` gain `on: ["patio"]`; `table` is `on: ["deck", "patio"]` |
+| East garden beside the patio, 6 to 8 columns | under 640 px are left beside the patio: one of the two `SIDE_LAWN` looks, chosen by block with `eastLawn(b)` = `mod(bx + by + floor(by / 4), 2)` |
+| East garden with the patio, 9 and 10 columns | `PATIO_LAWN` has two looks, chosen by `eastLawn(b)`: the copse behind the deck as before, or two groves about a clearing with a long bed before the deck |
+| What differs | a project and the one 4 rows away, neighbours along a row and the two rows of a pair take different looks; the two sides of a block differ as before |
+| Cache | `COMPOSE_VERSION` 3 |
+
+Planters, tables and benches have no winter or autumn picture, so they stay as they are under snow, as in the parks.
+
+## G. What is still as written
 
 CL4, CL-P2, CL5 and CW6 are built as r3 says, with the two-argument `buildingBox` and `yardRows`.
 

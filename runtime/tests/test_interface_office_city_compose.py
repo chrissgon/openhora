@@ -726,7 +726,7 @@ for (const c of cases.values()) {
   if (c.lot.kind !== "garden") continue;
   const patio = isPatio(c), l = c.lot, W = patio && l.w >= 640 ? l.w - 290 : l.w, x = l.x + l.w - W;
   const axis = Math.round((x + W / 2 - c.blk.x) / 96) * 96 + c.blk.x - x;
-  const t = W < 256 ? T.STRIP(W) : W < 640 ? (patio && l.w < 640 ? T.PATIO_LAWN(W) : T.SIDE_LAWN(W, axis, l.side)) : T.GARDENS[T.gardenTemplate(l.b, l.side)](W, axis, l.side);
+  const t = W < 256 ? T.STRIP(W) : W < 640 ? (patio && l.w < 640 ? T.PATIO_LAWN(W, T.eastLawn(l.b)) : T.SIDE_LAWN(W, axis, patio ? T.eastLawn(l.b) : l.side)) : T.GARDENS[T.gardenTemplate(l.b, l.side)](W, axis, l.side);
   spots.push(...t.spots.map((s) => [s, W]));
 }
 console.log(JSON.stringify({ lost: lost.slice(0, 12), n: lost.length, tombs, out: spots.filter(([[x, y, w, h], W]) => x < 0 || y < 0 || x + w > W || y + h > 592), spots: spots.length }));
@@ -967,7 +967,7 @@ console.log(JSON.stringify({ parks: Object.values(seen).map((v) => v.length), ro
 # The decor of a fixed small city, hashed: every feature and piece of its blocks, plain and for two dresses. When this changes, what the templates put on the ground
 # has changed, and a tile painted before the change must not be reused: raise COMPOSE_VERSION in compose.js and add the new version's hash here. Only while a
 # version has never been shipped may its hash be replaced instead.
-PINNED = {2: "597013357"}
+PINNED = {2: "597013357", 3: "1664451125"}
 
 
 @needs_node
@@ -1032,3 +1032,173 @@ console.log(JSON.stringify({ pieces: own.length, off: off.slice(0, 8), meadows, 
     # in each corner two trees, the flower bed and a bush
     assert out["pieces"] == 16 and out["off"] == [], out
     assert out["meadows"] > 20 and out["over"] == 0, out
+
+
+# CITY-LOOK CL2c: the furnished patio. The terrace as the plan's table draws it, from the deck's north-west corner (y is the foot), written apart from templates.js.
+# `seen` is every patio of seven projects of each width that has one (3 to 10 columns), for no dress and every dress.
+PATIOS = r"""
+import { partsOf } from "@JS@/office/city/plan.js";
+const WANT = [...[26, 52, 78, 104, 130, 156, 182, 208, 234].map((x) => ["planter", x, 24]), ...[36, 80, 180, 224].map((x) => ["table", x, 72]),
+  ["parasol", 60, 130], ["parasol", 190, 130], ["bench", 29, 134], ["bench", 221, 134], ...[26, 52, 78, 182, 208, 234].map((x) => ["planter", x, 163])];
+const seen = [];
+for (const cols of [3, 4, 5, 6, 7, 8, 9, 10]) {
+  const plan = cityPlan(Array.from({ length: 7 }, (_, i) => ({ id: "p" + i, cols })));
+  for (const f of plan.buildings) {
+    const east = partsOf(plan, f.b).lots.find((l) => l.kind === "garden" && l.side === 1), x = east.x, y = f.y + f.h - 172;
+    for (const dress of IDS) {
+      const { items, dropped } = blockDecor(plan, f.b, dress);
+      const on = (it) => it.kind !== "patio" && it.x >= x && it.x < x + 260 && it.y >= y && it.y < y + 170;
+      const local = (it) => ({ ...it, x: it.x - x, y: it.y - y });
+      seen.push({ cols, dress, items: items.filter(on).map(local), dropped: dropped.filter(on).map(local) });
+    }
+  }
+}
+const where = (p) => [p.cols, p.dress];
+"""
+
+
+@needs_node
+def test_the_whole_terrace_stands_on_every_patio_in_every_dress(tmp_path):
+    out = run_node(tmp_path, CHECK + PATIOS + r"""
+const bad = [];
+for (const p of seen) {
+  const missing = WANT.filter(([k, x, y]) => !p.items.some((i) => i.kind === k && i.x === x && i.y === y));
+  if (missing.length || p.dropped.length) bad.push([...where(p), missing.slice(0, 3), p.dropped.slice(0, 3)]);
+}
+console.log(JSON.stringify({ patios: seen.length, want: WANT.length, bad: bad.slice(0, 5), n: bad.length }));
+""")
+    assert out["patios"] == 8 * 7 * 9 and out["want"] == 23
+    assert out["n"] == 0, out["bad"]
+
+
+@needs_node
+def test_every_piece_of_a_patio_stays_on_its_boards(tmp_path):
+    """The deck is 260 by 170; its last 3 rows are the edge. June's flag line hangs over the back edge and is left out."""
+    out = run_node(tmp_path, CHECK + PATIOS + r"""
+const off = [];
+let fewest = 1e9;
+for (const p of seen) {
+  const mine = p.items.filter((i) => i.kind !== "patioLine");
+  fewest = Math.min(fewest, mine.length);
+  for (const it of mine) { const r = rectOf(it); if (r.x < 0 || r.y < 0 || r.x + r.w > 260 || r.y + r.h > 167) off.push([...where(p), it.kind, it.x, it.y]); }
+}
+console.log(JSON.stringify({ fewest, off: off.slice(0, 5) }));
+""")
+    assert out["fewest"] >= 23 and out["off"] == [], out
+
+
+@needs_node
+def test_the_dress_pieces_keep_their_places_among_the_furniture(tmp_path):
+    out = run_node(tmp_path, CHECK + PATIOS + r"""
+const bad = [];
+let june = 0, summer = 0;
+const has = (p, k, x, y) => p.items.some((i) => i.kind === k && i.x === x && i.y === y);
+for (const p of seen) {
+  if (p.dress === "june") {
+    june++;
+    if (!(has(p, "bonfire", 128, 73) && has(p, "patioLine", 130, 6) && has(p, "table", 80, 72) && has(p, "table", 180, 72))) bad.push(where(p));
+  }
+  if (p.dress === "summer") {
+    summer++;
+    if (!(has(p, "towel", 103, 143) && has(p, "bench", 29, 134) && has(p, "parasol", 60, 130))) bad.push(where(p));
+  }
+}
+console.log(JSON.stringify({ june, summer, bad: bad.slice(0, 5) }));
+""")
+    assert out["june"] == 56 and out["summer"] == 56 and out["bad"] == [], out
+
+
+@needs_node
+def test_a_lane_through_the_middle_of_the_patio_is_open_from_the_front(tmp_path):
+    """In the plain dress nothing meets x 96 to 164 from y 30 to 170; the tables stand on both its sides."""
+    out = run_node(tmp_path, CHECK + PATIOS + r"""
+const lane = { x: 96, y: 30, w: 68, h: 140 }, blocked = [];
+let narrow = 0;
+for (const p of seen) {
+  if (p.dress !== null) continue;
+  for (const it of p.items) if (meets(rectOf(it), lane)) blocked.push([p.cols, it.kind, it.x, it.y]);
+  const tables = p.items.filter((i) => i.kind === "table").map(rectOf);
+  if (tables.some((r) => r.x + r.w === lane.x) && tables.some((r) => r.x === lane.x + lane.w)) narrow++;
+}
+console.log(JSON.stringify({ narrow, blocked: blocked.slice(0, 5) }));
+""")
+    assert out["narrow"] == 56 and out["blocked"] == [], out
+
+
+@needs_node
+def test_a_patio_holds_the_terrace_and_no_piece_of_a_garden_and_a_wide_building_has_none(tmp_path):
+    out = run_node(tmp_path, CHECK + PATIOS + r"""
+const count = (items) => ["table", "planter", "bench", "parasol"].map((k) => items.filter((i) => i.kind === k).length);
+const odd = seen.filter((p) => String(count(p.items)) !== "4,15,2,2").map((p) => [...where(p), count(p.items)]);
+const wide = [];
+for (const cols of [11, 12, 13]) {
+  const plan = cityPlan([{ id: "x", cols }]), f = plan.buildings[0];
+  const lot = partsOf(plan, f.b).lots.find((l) => l.kind === "built");
+  for (const dress of IDS) {
+    const { items } = blockDecor(plan, f.b, dress);
+    const n = count(items.filter((i) => i.x >= lot.x && i.x < lot.x + lot.w && i.y >= lot.y && i.y < lot.y + lot.h));
+    if (String(n) !== "0,0,0,0" || items.some((i) => i.kind === "patio")) wide.push([cols, dress, n]);
+  }
+}
+console.log(JSON.stringify({ odd: odd.slice(0, 5), wide: wide.slice(0, 5) }));
+""")
+    assert out["odd"] == [] and out["wide"] == [], out
+
+
+@needs_node
+def test_the_tables_of_one_patio_share_a_palette(tmp_path):
+    """`props.js` draws a table in one of three palettes, by `seed % 3`: one patio is one cafe, and projects may differ."""
+    out = run_node(tmp_path, CHECK + PATIOS + r"""
+const mixed = [], all = new Set();
+for (const p of seen) {
+  const tables = p.items.filter((i) => i.kind === "table"), palettes = new Set(tables.map((i) => i.seed % 3));
+  if (tables.length !== 4 || palettes.size !== 1) mixed.push([...where(p), tables.length, [...palettes]]);
+  palettes.forEach((k) => all.add(k));
+}
+console.log(JSON.stringify({ mixed: mixed.slice(0, 5), palettes: all.size }));
+""")
+    assert out["mixed"] == [] and out["palettes"] == 3, out
+
+
+@needs_node
+def test_the_east_garden_of_a_patio_differs_from_the_one_four_rows_away_at_six_to_ten_columns(tmp_path):
+    """CL2b review round 2, finding 4: what stands beside and behind the patio is chosen by block, so two projects one above the other differ; the two sides of one
+    block differ too. Their ground (paths, plazas, beds) is not the same, and of the pieces between the perimeter rows at least 0.15 have no twin: a twin is a piece of
+    the other garden of the same class (a pine and a tree are one) within 12 px, more than the jitter of a copse. One composition jittered twice stays under 0.07."""
+    out = run_node(tmp_path, CHECK + PATIOS + r"""
+const cls = (k) => (isTree(k) ? "tree" : k);
+const res = {};
+for (const cols of [6, 7, 8, 9, 10]) {
+  const plan = cityPlan(Array.from({ length: 20 }, (_, i) => ({ id: "p" + i, cols })));
+  // the perimeter hedges and tree rows are the same in every garden of a width, so only what stands between them is compared
+  const edge = (f, i) => [28, 96, 544, 568].includes(i.y - (f.y - 32));
+  const garden = (f, side) => {
+    const lot = partsOf(plan, f.b).lots.find((l) => l.kind === "garden" && l.side === side);
+    // the patio's own ground is the same terrace everywhere and is left out
+    return blockDecor(plan, f.b, null).items.filter((i) => i.x >= lot.x && i.x < lot.x + lot.w && i.y >= lot.y && i.y < lot.y + lot.h
+      && !edge(f, i) && !(side === 1 && i.x < lot.x + 260 && i.y >= f.y + f.h - 172 && i.y < f.y + f.h)).map((i) => ({ k: cls(i.kind), x: i.x - lot.x, y: i.y - f.y }));
+  };
+  const ground = (f) => {
+    const lot = partsOf(plan, f.b).lots.find((l) => l.kind === "garden" && l.side === 1);
+    const at = ([x, y, ...rest]) => [x - lot.x, y - f.y, ...rest];
+    return JSON.stringify(blockDecor(plan, f.b, null).features.filter((g) => (g.f === "bed" && g.x >= lot.x) || g.f === "paths").map((g) => g.f === "bed"
+      ? ["bed", ...at([g.x, g.y, g.w, g.h])] : ["paths", g.rects.filter(([x]) => x >= lot.x).map(at), g.rounds.filter(([x]) => x >= lot.x).map(at)]));
+  };
+  const alone = (a, b) => a.filter((p) => !b.some((q) => q.k === p.k && Math.abs(q.x - p.x) <= 12 && Math.abs(q.y - p.y) <= 12)).length / a.length;
+  let pairs = 0, least = 1, sides = 1, sameGround = 0;
+  for (const f of plan.buildings) {
+    sides = Math.min(sides, alone(garden(f, 1), garden(f, 0)));
+    const below = plan.buildings.find((g) => g.b.x === f.b.x && g.b.y === f.b.y + 4);
+    if (!below) continue;
+    pairs++;
+    if (ground(f) === ground(below)) sameGround++;
+    const a = garden(f, 1), b = garden(below, 1);
+    least = Math.min(least, Math.max(alone(a, b), alone(b, a)));
+  }
+  res[cols] = { pairs, least, sides, sameGround };
+}
+console.log(JSON.stringify(res));
+""")
+    assert set(out) == {"6", "7", "8", "9", "10"}
+    for cols, r in out.items():
+        assert r["pairs"] >= 4 and r["sameGround"] == 0 and r["least"] >= 0.15 and r["sides"] >= 0.25, (cols, out)
