@@ -10,3 +10,5 @@
 **Given up.** On 4 CPUs, 4 against 8 cores is not compared, and M2 proves the limits and the frames but not that the real size gives the same bytes on two core counts. "Same bytes whatever the cores" is still tested, on 2 against 4, by M1 and F3, and the report's runs name the counts that ran.
 
 **Rejected.** Keeping the legs at 8 CPUs only (they would run on one machine, so a change to the engine could wait for it), and a second switch for the 4-CPU pairs (the daemon already says how many CPUs it has).
+
+**Measured** (2026-12-23, one amd64 cloud container, 4 CPUs, 16 GB): the 5 long legs passed in 28 minutes. M2 alone took 949 s (render 859 s at 4 CPUs, cap 1800), 1962 frames checked with none wrong, sampled memory 1378 MiB. M1 gave one sha256 at 2 and 4 CPUs.
