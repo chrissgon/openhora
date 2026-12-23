@@ -1,7 +1,7 @@
 {
  "package": "fa-1",
  "table": {
-  "UNDERSTOOD_FILE_ASK": "responder sobre o arquivo “{file}” do seu Drive ou OneDrive (um modelo lê o arquivo numa execução isolada, até US$ {cap})",
+  "UNDERSTOOD_FILE_ASK": "responder sobre o arquivo “{file}” do seu Drive ou OneDrive (um modelo lê o arquivo, sem acesso às suas contas nem à internet, até US$ {cap})",
   "FA_NOT_BUILT": "Ainda não consigo responder perguntas sobre arquivos: essa parte da plataforma não está pronta.",
   "FA_TOO_LARGE": "Encontrei {name} ({account}), mas o texto dele é grande demais para eu entregar ao leitor aqui.",
   "FA_DAY_LIMIT": "Já respondi {count} perguntas sobre arquivos hoje, que é o limite do dia.",

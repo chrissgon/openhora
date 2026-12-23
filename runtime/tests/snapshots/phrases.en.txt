@@ -1080,7 +1080,7 @@ RM_TOO_LONG: A reminder is at most 10 characters; yours has 3.
 RM_TOO_SOON: A reminder is at least one minute ahead. Now it is Wed 21/10/2026 12:00.
 RM_USAGE: Write it like this: /remind HH:MM <text>, /remind YYYY-MM-DD HH:MM <text> or /remind in <n>m|h|d <text> (24-hour clock, two digits).
 RM_WAITING_HEAD: reminders that wait (America/Sao_Paulo)
-RM_WHY_LATE: missed, it was more than 6 hours past its time when the bridge looked
+RM_WHY_LATE: missed: I could not send it, and more than 6 hours have passed since its time
 RM_WHY_NOT_PERMITTED: not sent, reminders are off for you now
 RM_WHY_OTHER: not sent
 RM_WHY_SENDER_REMOVED: not sent: you are no longer on this project's list of people
@@ -1203,7 +1203,7 @@ UNDERSTOOD_CANCEL: cancel request #42
 UNDERSTOOD_CONNECTIONS: show the connections
 UNDERSTOOD_COSTS: show the costs of the runs
 UNDERSTOOD_DONE: look at your cards of the last 7 days and tell you how each one ended
-UNDERSTOOD_FILE_ASK: answer about the file “photo.png” in your Drive or OneDrive (a model reads the file in an isolated run, up to US$ 25)
+UNDERSTOOD_FILE_ASK: answer about the file “photo.png” in your Drive or OneDrive (a model reads the file, with no access to your accounts or to the internet, up to US$ 25)
 UNDERSTOOD_FILE_READ: show the file “photo.png” from your Drive or OneDrive
 UNDERSTOOD_FLOWS: list the flows
 UNDERSTOOD_FLOW_CHECK: check the flow “weekly report”
@@ -1215,12 +1215,12 @@ UNDERSTOOD_ITEMS_CALENDAR_MATCH: show the events of your calendar with “move, 
 UNDERSTOOD_ITEMS_MAIL: list your e-mails
 UNDERSTOOD_ITEMS_MAIL_MATCH: list your e-mails with “move, review”
 UNDERSTOOD_ITEMS_UNREAD: (only the unread ones)
-UNDERSTOOD_MAIL_ASK: answer about <which> (a model reads that e-mail in an isolated run, up to US$ 25)
+UNDERSTOOD_MAIL_ASK: answer about <which> (a model reads that e-mail, with no access to your accounts or to the internet, up to US$ 25)
 UNDERSTOOD_MAIL_READ_DAY: show the text of the e-mail of “Wed 21/10/2026”
 UNDERSTOOD_MAIL_READ_N: show the text of e-mail 3
 UNDERSTOOD_MAIL_READ_WORDS: show the text of the e-mail with “move, review”
 UNDERSTOOD_MAIL_READ_WORDS_DAY: show the text of the e-mail with “move, review” of “Wed 21/10/2026”
-UNDERSTOOD_MAIL_SUMMARY: summarize <which>, because showing the original text is not enabled here (a model reads that e-mail in an isolated run, up to US$ 25)
+UNDERSTOOD_MAIL_SUMMARY: summarize <which>, because showing the original text is not enabled here (a model reads that e-mail, with no access to your accounts or to the internet, up to US$ 25)
 UNDERSTOOD_ON_DAY:  for Wed 21/10/2026
 UNDERSTOOD_PENDING: list what waits for you
 UNDERSTOOD_PENDING_ONE: show decision #42
@@ -1390,7 +1390,7 @@ WEEK_SUMMARY_ABSENT_ANALYTICS: The recommendations that precede the week <week_l
 WEEK_SUMMARY_ABSENT_TRENDS: No trend scan was read for the week <week_label>.
 WEEK_SUMMARY_APPROVE: Each post is approved on its own card, before its slot. Nothing is published without it.
 WEEK_SUMMARY_ATTACH_REFUSED: The image of <post> was not attached: <limit> is <found>, allowed <allowed>.
-WEEK_SUMMARY_EARLIER_MISSED: Wed 21/10/2026 13:00 America/Sao_Paulo (<post>): its hand-over was not sent (this computer was off or asleep).
+WEEK_SUMMARY_EARLIER_MISSED: Wed 21/10/2026 13:00 America/Sao_Paulo (<post>): I could not send it to you to post, and its time has passed.
 WEEK_SUMMARY_EARLIER_UNMARKED: Wed 21/10/2026 13:00 America/Sao_Paulo (<post>): handed over, and no address came back. If it was published, reply to its hand-over with the address.
 WEEK_SUMMARY_HANDOVER_NOBODY: Nobody may receive the posts to publish by hand yet: someone needs the permission to approve posts. It is given in the project's settings.
 WEEK_SUMMARY_HEAD: The week of <week> on social-x: 3 posts.
