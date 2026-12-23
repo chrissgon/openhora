@@ -71,7 +71,7 @@ import turn_order
 
 TRACE = None      # None, or a function that a test sets to receive `(name, state)` of the row that took a line
 EARLY = "confirmed-plan"      # the row `confirmed` runs; `dispatch` does not
-WALKED_SKIPS = ("greeting", "plan-bare-word", "delete-file", "draft-answer", "event-list-number", "file-list-number", "tier-1-form")      # LINE-ONCE-2: the rows of code a line does not meet twice (`dispatch`)
+WALKED_SKIPS = ("greeting", "plan-bare-word", "delete-file", "draft-answer", "event-list-number", "file-list-number", "tier-1-form", "state-question")      # LINE-ONCE-2: the rows of code a line does not meet twice (`dispatch`)
 TAKE_ROWS = ("draft-answer", "event-list-number", "file-list-number", "tier-1-form")      # what `ops_natural.take` was: for `dispatch_rows`, in tests
 
 
@@ -379,11 +379,21 @@ def confirmed(project: str, ctx: dict, said: str, sender, can_send, plan_ok) -> 
     return _walk(tuple(name for name in turn_order.names("ops") if name == EARLY), state)
 
 
-def arrived(project: str, ctx: dict, sender, line: str) -> dict:
-    """The moment of a line of a messaging sender (LINE-ONCE-2), made when it arrives, before it waits or is read: what was open then (the module's text). Memory only, never logged."""
+def line_arrived(project: str, sender, line: str) -> dict:
+    """The moment of a line of a messaging sender (`arrived`), for `say`: the bridge takes it when the line arrives, before it waits or is read. Not an operation of the table."""
+    return arrived(project, ops_say.core.context(project), sender, line)
+
+
+def arrived(project: str, ctx: dict, sender, line: str, later: bool = False) -> dict:
+    """The moment of a line of a messaging sender (LINE-ONCE-2), made when it arrives, before it waits or is read: what was open then (the module's text). Memory only, never logged.
+    `later`: a later leg or try of a line whose moment did not come with it: what is open now is newer than the line, so it touches no plan."""
     draft = ops_natural._live(ops_natural._slot("messaging", sender))
     question = ops_say._open_question(ctx, "messaging", sender) if ops_say.may_talk(ctx, "messaging", sender) else None
-    return {**plan_confirm.arrive(project, sender, line), "n": line_received.tick(), "draft": draft, "question": question}
+    moment = plan_confirm.arrive(project, sender, line)
+    if later:
+        plan_confirm.settle(moment, keep=True)
+        moment.update(plan=None, asked=None)
+    return {**moment, "n": line_received.tick(), "draft": draft, "question": question}
 
 
 def begin(ctx: dict, channel, sender, moment=None) -> None:

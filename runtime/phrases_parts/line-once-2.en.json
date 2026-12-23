@@ -3,6 +3,7 @@
  "table": {
   "PLAN_ENDED": "My earlier question no longer waits for an answer.",
   "PLAN_READING": "I am reading your newer message first.",
-  "QUESTION_GONE": "The question you answered no longer waits. Say it again if you still need it."
+  "QUESTION_GONE": "The question you answered no longer waits. Say it again if you still need it.",
+  "QUEUED_NEXT": "Got it: I will answer this next."
  }
 }

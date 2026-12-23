@@ -352,11 +352,6 @@ def test_a_walked_line_meets_no_row_of_code_again(world, project, routed, monkey
     assert sorted(met) == sorted(ops_turn.WALKED_SKIPS)
 
 
-def test_a_line_about_the_state_is_answered_by_code_on_its_second_leg_too(world, project, routed, monkeypatch):  # noqa: F811
-    go(world, "progress", moment_of(project, "progress", walked=True, answers=None), None, monkeypatch)
-    assert routed == []
-
-
 def leg(world, said, moment, open_now, monkeypatch, **extras):  # noqa: F811
     """The decide leg of a line: the frame of the pass it is handed back with."""
     passes = []

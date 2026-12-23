@@ -864,6 +864,7 @@ class Recorder:
                 self.facts.setdefault(key, value)
 
     def call(self, name, args):
+        args = {k: v for k, v in args.items() if k != "moment"} if isinstance(args, dict) else args      # LINE-ONCE-2: what was open when the line came, in memory only; what the line does with it is in the outcome
         if self.live:
             with self.lock:
                 self.ops_calls.append([name, args])
@@ -1007,6 +1008,7 @@ def trace_claimers(monkeypatch):
     for row_name in ("conversation-closed-ops", "tier-1-form", "talk-refusal", "talk-refusal-after-interpreter", "route-pass", "typed-private-line"):
         monkeypatch.setitem(ops_turn.ROWS, row_name, named_row(ops_turn.ROWS[row_name], row_name))
     wrap(monkeypatch, ops_interpret, "turn", ops_event, "not-none", "interpreter")
+    wrap(monkeypatch, plan_confirm, "repeat", ops_event, "not-none", "interpreter")      # LINE-ONCE-2: the row answers the very line of a waiting plan by code
     original_ask = plan_confirm.ask
 
     def plan_ask(*args, **kwargs):

@@ -147,7 +147,7 @@ def test_vacuity_a11_2_with_the_pass_never_taken_the_model_is_asked_twice(rig, m
     finally:
         let_go()
     assert until(lambda: not rig.bridge.waiting and not rig.bridge.exclusive, 10.0)
-    assert len(rig.asked) == 2, "without the pass the route leg asks again"
+    assert len(rig.asked) == 2, "without the pass and the moment the route leg asks again"
 
 
 # --- test 3: with no model decision no list reads a brake ------------------------------------------------------------------------------------------
@@ -431,7 +431,7 @@ def the_two_legs_scenario(rig, monkeypatch, strip_the_pass=False):
     if strip_the_pass:
         real = ops.say
 
-        def single_leg(project, text, channel=None, sender=None, can_send=None, plan_ok=None, decide=False, route_pass=None):      # the bridge reads this signature to pass the sender
+        def single_leg(project, text, channel=None, sender=None, can_send=None, plan_ok=None, decide=False, route_pass=None, moment=None):      # the bridge reads this signature to pass the sender
             return real(project, text, channel=channel, sender=sender, can_send=can_send, plan_ok=plan_ok, decide=decide)
         monkeypatch.setattr(ops, "say", single_leg)
         rig.model["text"] = ROUTE      # with no pass the route leg asks the model again: it says route, as it did for the line
@@ -446,4 +446,4 @@ def test_p3_the_route_leg_of_an_older_line_does_not_drop_the_plan_a_newer_brake_
 
 def test_vacuity_p3_with_the_pass_stripped_the_older_lines_route_leg_drops_the_brakes_plan(rig, monkeypatch):
     the_two_legs_scenario(rig, monkeypatch, strip_the_pass=True)
-    assert ops.plan_live(rig.project["path"], f"telegram:{OWNER}") is None, "without the pass the route leg is today's single leg: it drops the plan"
+    assert ops.plan_live(rig.project["path"], f"telegram:{OWNER}") is None, "without the pass and the moment the route leg is today's single leg: it drops the plan"

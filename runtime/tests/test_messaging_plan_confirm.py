@@ -235,7 +235,7 @@ def test_a_sim_after_the_policy_changed_runs_nothing_and_says_so(brig):
 def test_the_confirmed_call_is_labelled_with_the_plans_operation_and_a_read_takes_no_model_slot(brig, monkeypatch):
     labels = []
     real = brig.bridge.start
-    monkeypatch.setattr(brig.bridge, "start", lambda project, chat, label, call: labels.append(label) or real(project, chat, label, call))
+    monkeypatch.setattr(brig.bridge, "start", lambda project, chat, label, call, *more: labels.append(label) or real(project, chat, label, call, *more))
     brig.ask()
     brig.bridge.exclusive[brig.project["id"]] = "job 99"      # the project's model slot is held by another job
     brig.say("sim")

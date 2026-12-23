@@ -3,7 +3,8 @@
  "table": {
   "PLAN_ENDED": "Minha pergunta anterior não espera mais resposta.",
   "PLAN_READING": "Estou lendo primeiro a sua mensagem mais nova.",
-  "QUESTION_GONE": "A pergunta que você respondeu não espera mais. Diga de novo se ainda precisar."
+  "QUESTION_GONE": "A pergunta que você respondeu não espera mais. Diga de novo se ainda precisar.",
+  "QUEUED_NEXT": "Anotado: respondo a esta mensagem em seguida."
  },
  "same_as_english": []
 }

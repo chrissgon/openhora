@@ -1559,6 +1559,8 @@ from ops_media_direct import video_direct  # noqa: E402,F401  (VQ-P8e: the direc
 from ops_references import reference_add, reference_export, reference_list, reference_read, reference_remove, reference_video  # noqa: E402,F401  (V7b: the reference videos, terminal only)
 from ops_cancel import cancel, stop_task  # noqa: E402,F401  (the operations `cancel` and `stop-task`)
 # The flows (runtime/ops_flows.py): the list, the flow check, saving a plan as one, and a file staged for a request.
+from ops_turn import line_arrived  # noqa: E402,F401  (LINE-ONCE-2: the moment a line of a messaging app arrives, for the bridge; helpers, not operations)
+from plan_confirm import line_ended, line_settled  # noqa: E402,F401
 import ops_flows  # noqa: E402
 from ops_flows import check_flow, flow_save, flows, stage_file  # noqa: E402,F401
 import ops_instructions  # noqa: E402  (the standing instructions: three operations, the block of a prompt, the answer's proposal)

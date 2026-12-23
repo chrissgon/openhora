@@ -232,45 +232,41 @@ def test_a_plan_made_while_the_line_waits_for_the_router_is_not_the_one_it_ends(
     assert rig.retried() and rig.live() == made[0] and rig.yes() == []
 
 
-def test_a_line_the_interpreter_has_yet_to_read_leaves_the_plan_when_it_is_refused_at_the_first_look(waits, monkeypatch):
-    """It may be a correction of the plan ("no, task 7"): only the model can tell, so the plan ends when the line is read, not before."""
-    rig = waits  # noqa: F811
-    was, taken = rig.live(), Other(rig.world, monkeypatch)
+def test_a_line_the_interpreter_has_yet_to_read_ends_the_plan_when_it_is_refused_at_the_first_look(waits, monkeypatch):
+    """It may be a correction of the plan ("no, task 7"), and it waits unread: the old Yes must not run what it corrects (LINE-ONCE-2)."""
+    rig, taken = waits, Other(waits.world, monkeypatch)
     taken.asked(ops_core.context(rig.project["path"]))      # before the line comes
     rig.bridge.line(rig.project, OWNER, words(rig, "me conta o que voce acha do mar", "tell me what you think of the sea"), None)()
-    assert len(rig.bridge.waiting) == 1 and rig.live() == was
+    assert len(rig.bridge.waiting) == 1 and rig.live() is None and rig.yes() == []
     taken.ends()
-    assert rig.retried() and rig.live() is None and rig.yes() == []
+    assert rig.retried() and rig.live() is None
 
 
 @pytest.mark.parametrize("line", ["outlook", "the second"])
-def test_the_answer_to_an_account_question_keeps_the_plan_when_it_is_refused_at_the_first_look(world, other, brig, line):  # noqa: F811
-    """A sender no model reads first: a row of code answers the word at the retry, so the refusal does not end the plan and the router is given no request."""
+def test_the_answer_to_an_account_question_is_read_by_code_while_the_router_is_busy_and_keeps_the_plan(world, other, brig, line):  # noqa: F811
+    """A row of code answers the word, so it waits for no router, does not end the plan, and the router is given no request."""
     ctx, path, key = ops_core.context(world["path"]), world["path"], KEY["owner"]
     choices = [{"value": "g", "label": "Gmail", "words": ["gmail"]}, {"value": "o", "label": "Outlook", "words": ["outlook"]}]
     plan_confirm.ask(path, ctx, "items", {"kind": "mail"}, "my mail", key, {}, choices=choices)
     was = plan_confirm.live(path, key)["id"]
     other.asked(ctx)
     brig.say(line, sender=OWNER)
-    assert brig.idle() and len(brig.bridge.waiting) == 1 and plan_confirm.live(path, key)["id"] == was
-    other.ends()
-    brig.again()
-    assert brig.bridge.waiting == [] and plan_confirm.live(path, key)["id"] == was and requests(world) == []
+    assert brig.idle() and brig.bridge.waiting == [] and plan_confirm.live(path, key)["id"] == was and requests(world) == []
+    assert brig.texts()[-1] in phrases.every("PLAN_NOT_LAST_ACCOUNT") and not plan_confirm.live(path, key).get("closed")
 
 
 # --- the pass ----------------------------------------------------------------------------------------------------------------------------------
 
 
-def test_a_refused_line_hands_its_pass_back_and_one_refused_at_the_first_look_a_pass_with_no_message(world, other):  # noqa: F811
+def test_a_refused_line_hands_its_pass_back_and_one_refused_at_the_first_look_has_none(world, other):  # noqa: F811
     with_senders(world)
     again = refused(world)
     assert set(again) == {"stored_line"}, "no decision of the interpreter was made, so none is carried"
-    early = refused(world)
-    assert set(early) == {"stored_line"} and lines(world) == [LINE], "refused before it was stored"
-    assert refused(world, **early) is None, "a retry keeps the pass it has"
+    assert refused(world) is None and lines(world) == [LINE], "refused before it was stored"
+    assert refused(world, **again) is None, "a retry keeps the pass it has"
     other.ends()
-    ops.say(world["path"], LINE, channel="messaging", sender=KEY["owner"], **early)
-    assert lines(world) == [LINE, LINE], "that pass names no message: the second line is stored, and is a second line"
+    ops.say(world["path"], LINE, channel="messaging", sender=KEY["owner"], **again)
+    assert lines(world) == [LINE]
 
 
 def test_a_pass_with_another_text_sender_or_project_or_used_before_is_no_pass_and_the_line_is_stored(world, other):  # noqa: F811
@@ -322,9 +318,9 @@ def test_a_pass_whose_message_is_not_the_persons_line_in_this_conversation_store
 
 @pytest.mark.parametrize("shell", ["terminal", "page", "chat", "mcp", None])
 def test_no_public_shell_can_hand_a_pass_and_none_is_given_one(world, other, shell):  # noqa: F811
-    for name in ("stored_line", "route_pass"):
+    for name, value in (("stored_line", "x"), ("route_pass", "x"), ("moment", {"plan": None})):
         with pytest.raises(ops_core.OpsError, match="messaging arguments"):
-            ops.say(world["path"], LINE, channel=shell, **{name: "x"})
+            ops.say(world["path"], LINE, channel=shell, **{name: value})
     assert [a["name"] for a in operations.by_name("say")["args"]] == ["text"], "what a request can carry"
     if shell != "page":
         with pytest.raises(ops_core.RunBusy) as busy:

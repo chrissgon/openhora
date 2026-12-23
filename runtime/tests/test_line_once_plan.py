@@ -30,7 +30,6 @@ ops_core = st.load("ops_core")
 ops_say = st.load("ops_say")
 phrases = st.load("phrases")
 plan_confirm = st.load("plan_confirm")
-WIRING = pytest.mark.xfail(strict=True, reason="LINE-ONCE-2: the wiring")      # goes with the wiring of runtime/ops_say.py and runtime/messaging_bridge.py; none is left at the end
 
 
 def told_ended(texts) -> int:
@@ -105,7 +104,6 @@ def gone(text) -> bool:
     return text in phrases.every("PLAN_GONE")
 
 
-@WIRING
 @pytest.mark.parametrize("line", [LINE, "/new " + LINE])
 def test_the_old_yes_runs_nothing_once_a_newer_line_waits(desk, line):
     old = desk.ask(5)
@@ -116,7 +114,6 @@ def test_the_old_yes_runs_nothing_once_a_newer_line_waits(desk, line):
     assert gone(desk.press(old["yes"])) and desk.ran == []
 
 
-@WIRING
 def test_a_line_that_is_refused_because_too_many_wait_ends_the_plan_too(desk):
     desk.hold()
     desk.brig.say(LINE, sender=OWNER)
@@ -126,7 +123,6 @@ def test_a_line_that_is_refused_because_too_many_wait_ends_the_plan_too(desk):
     assert gone(desk.press(old["yes"])) and desk.ran == []
 
 
-@WIRING
 @pytest.mark.parametrize("newer", [False, True])
 def test_a_line_that_waited_too_long_brings_no_plan_back_and_ends_no_newer_one(desk, newer):
     old = desk.ask(5)
@@ -144,7 +140,6 @@ def test_a_line_that_waited_too_long_brings_no_plan_back_and_ends_no_newer_one(d
         assert desk.ran == [6]
 
 
-@WIRING
 def test_the_retry_of_a_kept_line_leaves_the_newer_plan(desk):
     desk.ask(5)
     let_go = desk.hold()
@@ -174,7 +169,7 @@ def test_a_word_said_to_the_question_is_read_at_once_while_the_project_works(des
     assert until(lambda: desk.plan() is None) and desk.bridge.waiting == [] and until(lambda: desk.ran == runs)
 
 
-@pytest.mark.parametrize("word", ["yes", pytest.param("no", marks=WIRING)])
+@pytest.mark.parametrize("word", ["yes", "no"])
 def test_a_word_that_was_refused_says_nothing_to_a_plan_made_later(desk, other, word):  # noqa: F811
     other.asked(ops_core.context(desk.world["path"]))      # before the line comes, with no plan live
     desk.brig.say(word, sender=OWNER)
@@ -188,7 +183,6 @@ def test_a_word_that_was_refused_says_nothing_to_a_plan_made_later(desk, other, 
     assert desk.ran == [6]
 
 
-@WIRING
 def test_a_no_that_was_refused_drops_no_draft_made_later(desk, other):  # noqa: F811
     other.asked(ops_core.context(desk.world["path"]))
     desk.brig.say("no", sender=OWNER)
@@ -200,7 +194,6 @@ def test_a_no_that_was_refused_drops_no_draft_made_later(desk, other):  # noqa: 
     assert desk.bridge.waiting == [] and draft is not None and drafts.get("messaging", KEY["owner"]) == draft
 
 
-@WIRING
 def test_a_no_whose_question_is_gone_answers_no_newer_one_and_starts_no_run(desk, other):  # noqa: F811
     path, other.armed = desk.world["path"], False
     router_says(desk.world, QUESTION)
@@ -219,6 +212,102 @@ def test_a_no_whose_question_is_gone_answers_no_newer_one_and_starts_no_run(desk
     desk.brig.again()
     assert desk.bridge.waiting == [] and open_questions(desk.world) == second and requests(desk.world) == made
     assert desk.brig.texts()[-1] in phrases.every("QUESTION_GONE")
+
+
+def test_the_kept_sentence_says_in_one_line_that_the_older_question_ended(desk):
+    desk.ask(5)
+    desk.hold()
+    desk.brig.say(LINE, sender=OWNER)
+    assert desk.brig.texts()[-1] == f"{phrases.en('QUEUED_NEXT')} {phrases.en('PLAN_ENDED')}"
+    desk.brig.say(LINE, sender=ASKER)
+    assert desk.brig.texts(ASKER)[-1] == phrases.en("QUEUED"), "no plan of theirs ended"
+
+
+@pytest.mark.parametrize("word,said,runs", [("yes", "PLAN_NOT_LAST", [5]), ("no", "PLAN_DROPPED", [])])
+def test_a_word_that_is_not_the_last_message_is_read_by_code_while_the_project_works(desk, word, said, runs):
+    old = desk.ask(5)
+    desk.hold()
+    desk.bridge.reply(OWNER, "a message in between")
+    desk.brig.say(word, sender=OWNER)
+    assert until(lambda: desk.brig.texts()[-1] in phrases.every(said)) and desk.bridge.waiting == [] and told_ended(desk.brig.texts()) == 0
+    assert until(lambda: all(j["state"] != "running" or j["op"] == "say" for j in desk.bridge.jobs.values()))
+    desk.press(old["yes"])
+    assert desk.ran == runs
+
+
+def test_a_command_that_is_refused_while_the_project_works_ends_the_plan_and_says_so(desk):
+    """A command that is no act of the bridge takes the project's place and is refused, as it always was (issue 1414 is about that); the older question ends with it."""
+    old = desk.ask(5)
+    desk.hold()
+    desk.bridge.say(desk.brig.project, OWNER, "/progress")
+    assert desk.brig.texts()[-1] == f"{phrases.en('STILL_WORKING')} {phrases.en('PLAN_ENDED')}" and desk.plan() is None and desk.bridge.waiting == []
+    assert gone(desk.press(old["yes"])) and desk.ran == []
+
+
+def test_a_line_whose_sender_may_no_longer_talk_ends_the_plan_and_the_person_is_told_once(desk, monkeypatch):
+    old, real = desk.ask(5), desk.bridge.allow
+
+    def allow(project, op, *a, **k):
+        if op == "say":
+            raise bridge.Refused("this is not allowed here")
+        return real(project, op, *a, **k)
+    monkeypatch.setattr(desk.bridge, "allow", allow)
+    desk.brig.say(LINE, sender=OWNER)
+    assert desk.brig.idle() and desk.plan() is None and told_ended(desk.brig.texts()) == 1
+    assert gone(desk.press(old["yes"])) and desk.ran == []
+
+
+def test_a_line_that_fails_ends_the_plan_and_the_person_is_told_once(desk, monkeypatch):
+    old = desk.ask(5)
+
+    def broken(*a, **k):
+        raise ops_core.OpsError("invented fault", 1)
+    monkeypatch.setattr(ops_say, "_say_route", broken)
+    desk.brig.say(LINE, sender=OWNER)
+    assert desk.brig.idle() and desk.plan() is None and told_ended(desk.brig.texts()) == 1
+    assert gone(desk.press(old["yes"])) and desk.ran == []
+
+
+@pytest.mark.parametrize("result,stays", [({"reply": "Which day?", "resend": None}, True), (None, False)])
+def test_a_write_leaves_the_plan_and_one_that_could_not_be_read_ends_it(desk, monkeypatch, result, stays):
+    old, inside = desk.ask(5), []
+
+    def write(*a, **k):
+        inside.append(bool(plan_confirm.live(desk.world["path"], KEY["owner"])["closed"]))
+        if result is None:
+            raise ops_core.OpsError("invented fault", 1)
+        return result
+    monkeypatch.setattr(ops, "natural_write", write)
+    desk.bridge.write(desk.brig.project, OWNER, "write to the clinic")
+    assert desk.brig.idle() and inside == [True], "closed while the line is read"
+    assert (desk.plan() is not None) == stays and told_ended(desk.brig.texts()) == (not stays)
+    desk.press(old["yes"])
+    assert desk.ran == ([5] if stays else [])
+
+
+@pytest.mark.parametrize("result,stays", [({"say": "Changed.", "resend": None}, True), ({"notice": True}, True), (None, False)])
+def test_a_change_of_a_card_leaves_the_plan_and_one_that_could_not_be_read_ends_it(desk, monkeypatch, result, stays):
+    old = desk.ask(5)
+
+    def revise(*a, **k):
+        assert plan_confirm.live(desk.world["path"], KEY["owner"])["closed"]
+        if result is None:
+            raise ops_core.OpsError("invented fault", 1)
+        return result
+    monkeypatch.setattr(ops, "card_revise", revise)
+    monkeypatch.setattr(desk.bridge.notice, "hold", lambda *a, **k: None)
+    moment = desk.bridge.arrived(desk.brig.project, OWNER, "make it 10")
+    desk.bridge.revise_now(desk.brig.project, OWNER, {"pending_id": 1, "content_sha256": "x"}, "make it 10", "text", moment)
+    assert (desk.plan() is not None) == stays and told_ended(desk.brig.texts()) == (not stays)
+    desk.press(old["yes"])
+    assert desk.ran == ([5] if stays else [])
+
+
+def test_a_try_that_comes_without_its_moment_touches_no_plan(desk):
+    desk.ask(5)
+    was = desk.plan()
+    ops.say(desk.world["path"], LINE, channel="messaging", sender=KEY["owner"], stored_line="spent")
+    assert desk.plan() == was and not plan_confirm.live(desk.world["path"], KEY["owner"])["closed"]
 
 
 # --- a sender the interpreter reads -----------------------------------------------------------------------------------------------------------------
@@ -255,7 +344,6 @@ def reading(rig, monkeypatch):  # noqa: F811
     rig.gate.set()
 
 
-@WIRING
 def test_the_old_yes_runs_nothing_while_a_newer_line_is_read_and_says_so(reading):
     deliver(reading, reading.sea)
     assert reading.read.wait(10)
@@ -273,7 +361,6 @@ def test_the_old_no_pressed_while_a_newer_line_is_read_ends_the_plan(reading):
     assert reading.idle() and gone(reading.press()) and reading.ran == []
 
 
-@WIRING
 def test_a_correction_read_after_the_old_yes_was_pressed_makes_the_one_plan_that_runs(reading):
     reading.model["text"] = op("stop-task", {"id": "7"})
     deliver(reading, words(reading, "nao, para a tarefa 7", "no, stop task 7"))
@@ -286,7 +373,6 @@ def test_a_correction_read_after_the_old_yes_was_pressed_makes_the_one_plan_that
     assert reading.ran == [7]
 
 
-@WIRING
 @pytest.mark.parametrize("fault", [{"ok": False, "kind": "network"}, {"ok": False, "kind": "timeout"}])
 def test_a_line_nobody_could_read_ends_the_plan_and_the_person_is_told_once(reading, fault):
     reading.fault = fault

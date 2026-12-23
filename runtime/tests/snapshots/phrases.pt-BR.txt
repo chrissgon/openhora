@@ -1024,6 +1024,7 @@ QUESTION_HAS_COMPANY: A pergunta 12 não foi dispensada: o pedido dela ainda tem
 QUESTION_NO_CARD: Não vejo nenhum pedido de aprovação esperando por você nesta conversa agora. Se quiser, pergunte o que está esperando por você.
 QUESTION_OTHER: Consigo responder perguntas sobre seus e-mails, sua agenda, seus arquivos e sua lista de tarefas, sobre o trabalho da plataforma e sobre um pedido de aprovação que espera por você. Para qualquer outra coisa, posso pesquisar na internet: peça com "pesquise" e a sua pergunta.
 QUEUED: Anotado: respondo a esta mensagem depois da atual.
+QUEUED_NEXT: Anotado: respondo a esta mensagem em seguida.
 QUEUED_REQUEST: Anotei o seu pedido move the review. O agente de planejamento olha para ele quando o trabalho atual terminar.
 QUEUE_DEAD_LINE: Não respondi a uma das suas mensagens: a plataforma parou enquanto eu lia. Envie de novo.
 QUEUE_DEAD_WHY: a plataforma parou enquanto eu lia

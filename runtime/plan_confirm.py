@@ -37,6 +37,7 @@ prints or writes them; `repr` of an item shows its kind and id only. Standard li
 """
 from __future__ import annotations
 
+import contextlib
 import datetime
 import hashlib
 import hmac
@@ -273,7 +274,38 @@ def settle(moment, keep: bool = False) -> bool:
     line that is the plan's own, delivered twice, ends nothing, and neither does a line that came before the question was asked again. True when this call ended a plan. A second call does nothing."""
     if not moment or moment["plan"] is None:
         return False
-    return pending_items.release(moment["plan"], moment["token"], lambda item: item["asked"] == moment["asked"] and not keep and not moment["same"])
+    ended = pending_items.release(moment["plan"], moment["token"], lambda item: item["asked"] == moment["asked"] and not keep and not moment["same"])
+    if ended:
+        moment["ended"] = True      # the person is told by the first reply that has to say it (`tell`)
+    return ended
+
+
+def tell(moment) -> bool:
+    """Whether the person has yet to be told that this line ended their plan; True once."""
+    return bool(moment and moment.pop("ended", False))
+
+
+@contextlib.contextmanager
+def settled(moment, extras: dict):
+    """The plan that waited when the line arrived is settled when the block that reads the line ends, whatever ends it: a line that raises ends it, one that returns ends it unless a row kept it
+    (`extras["plan_keep"]`)."""
+    try:
+        yield
+    except BaseException:
+        settle(moment)
+        raise
+    settle(moment, keep=bool(extras.get("plan_keep")))
+
+
+def line_settled(moment, keep: bool = False) -> None:
+    """The bridge is done with a line that `say` did not read: with `keep` the plan that waited when it came is open again, else it ends. Nothing for a line settled before. Not an operation of the table."""
+    settle(moment, keep)
+
+
+def line_ended(moment) -> bool:
+    """`line_settled` for a line that waits, is refused or is lost; whether the person has to be told now that their older question no longer waits (once for each line). Not an operation of the table."""
+    settle(moment)
+    return tell(moment)
 
 
 def reading(project: str, sender, plan_ok) -> bool:

@@ -89,7 +89,9 @@ def test_the_models_no_to_the_plan_item_with_a_new_detail_revises_the_plan_with_
     assert revised["reply"] == question(rig, "UNDERSTOOD_RESEARCH", question="weather in Lisbon", cap=cap), "a different span: a new question, nothing ran"
     assert revised["plan_confirm"]["item"] != first["plan_confirm"]["item"] and ops.plan_live(rig.world["path"], OWNER)["item"] == revised["plan_confirm"]["item"]
     rig.says["text"] = text("answer", answers_item="i1", confirm="no", slot="question", span="weather in Lisbon")
-    dropped = say(rig, OWNER, "no, weather in Lisbon")
+    again = say(rig, OWNER, "no, weather in Lisbon")
+    assert again["reply"] == revised["reply"] and ops.plan_live(rig.world["path"], OWNER)["item"] == revised["plan_confirm"]["item"], "the very line the plan was asked for, once more: the platform may have delivered it twice"
+    dropped = say(rig, OWNER, "no, the weather in Lisbon")
     assert dropped["reply"] == phrases.text("PLAN_DROPPED", rig.cfg) and ops.plan_live(rig.world["path"], OWNER) is None, "the same words: the no changed nothing"
 
 

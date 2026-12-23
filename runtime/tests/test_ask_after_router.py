@@ -19,7 +19,7 @@ import pytest
 import standin_tree as st
 from test_ask import ANSWER
 from test_one_line_one_request import free, queue, quick, requests  # noqa: F401
-from test_ops_natural import KEY, OPERATION, docs, router_says, stored, with_senders, world  # noqa: F401
+from test_ops_natural import FLOW, KEY, OPERATION, docs, router_says, stored, with_senders, world  # noqa: F401
 
 operations = st.load("operations")
 ops = st.load("ops")
@@ -32,7 +32,6 @@ phrases = st.load("phrases")
 QUESTION = "what is the deadline of the contract"
 WAYS = ["terminal", "chat", "page", "queued-line", "queued-request"]
 ONCE = ["core-orchestrator 1", f"{ANSWER} 1"]
-WIRING = pytest.mark.xfail(strict=True, reason="LINE-ONCE-2: the wiring")      # goes with the wiring of runtime/ops_say.py and runtime/messaging_bridge.py; none is left at the end
 
 
 @pytest.fixture
@@ -194,7 +193,6 @@ def test_any_other_operation_the_router_names_runs_with_the_router_free(asking, 
     assert seen == [(True, False)]
 
 
-@WIRING
 @pytest.mark.parametrize("how", ["terminal", "queued-line", "queued-request"])
 @pytest.mark.parametrize("name", sorted(set(ops_natural.HELD_OPS) - {"ask"}))
 def test_the_other_operations_that_run_a_model_keep_the_router_their_line_took(asking, monkeypatch, name, how):
@@ -237,7 +235,6 @@ def dies(run) -> None:
     assert done[0] == child and os.WIFSIGNALED(done[1]), "it was killed there"
 
 
-@WIRING
 @pytest.mark.parametrize("how", ["queued-line", "queued-request"])
 def test_a_process_killed_right_after_the_answer_was_stored_never_says_that_the_line_was_not_answered(asking, monkeypatch, how):
     prepare(asking, how)
@@ -259,6 +256,38 @@ def test_a_process_killed_right_after_the_answer_was_stored_never_says_that_the_
     monkeypatch.setattr(ops_say, "queue_stale", lambda: -1.0)
     ops.route_queued(asking["path"])
     assert replies(asking) == answered
+
+
+@pytest.mark.parametrize("state", ["planned", "as it was", "cancelled by code"])
+def test_a_request_that_a_dead_process_left_in_the_queue_is_told_as_not_planned_only_when_it_was_not(asking, monkeypatch, state):
+    path = asking["path"]
+    ctx = ops_core.context(path)
+    made = ops.request(path, QUESTION)["request"]
+    ops_say.queue_route(ctx, made)
+    if state == "planned":
+        router_says(asking, FLOW)
+        ops_say._take(ctx)
+        ops_say._requests()._route_request(ctx, made)
+    elif state == "cancelled by code":
+        ops_say._close_by_code(ctx, made, "code:operation")
+    ops_say._take(ctx)
+    monkeypatch.setattr(ops_say, "queue_stale", lambda: -1.0)
+    assert ops_say._take(ctx) is None and queue(asking) == []
+    assert len(replies(asking)) == (state != "planned")
+
+
+def test_an_answer_is_stored_when_the_queue_is_held_for_too_long(asking, monkeypatch):
+    prepare(asking, "queued-line")
+    real, left = ops_say._queue_lock, [None]
+
+    def lock(cfg):
+        if left and st.calls(asking["adapter"]):      # the write of the answer finds it held, the one after it does not
+            left.pop()
+            raise ops_core.OpsError("the queue is being changed by another process: try again in a moment", 1)
+        return real(cfg)
+    monkeypatch.setattr(ops_say, "_queue_lock", lock)
+    go(asking, "queued-line")
+    assert left == [] and len(replies(asking)) == 1 and queue(asking) == []
 
 
 def test_a_phone_is_asked_first_and_the_router_is_free_while_it_waits(asking):

@@ -1024,6 +1024,7 @@ QUESTION_HAS_COMPANY: Question 12 was not dismissed: its request still has other
 QUESTION_NO_CARD: I do not see a card waiting for you in this chat right now. If you want, ask me what waits for you.
 QUESTION_OTHER: I can answer questions about your e-mail, calendar, files and to-do list, about the platform's own work, and about a card that waits for you. For anything else I can search the internet: ask with "research" and your question.
 QUEUED: Got it: I will answer this after the current one.
+QUEUED_NEXT: Got it: I will answer this next.
 QUEUED_REQUEST: I noted your request move the review. The planning agent looks at it when the current work ends.
 QUEUE_DEAD_LINE: I did not answer one of your messages: the platform stopped while I was reading it. Send it again.
 QUEUE_DEAD_WHY: the platform stopped while I was reading it
