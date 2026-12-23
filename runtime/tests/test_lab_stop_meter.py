@@ -18,6 +18,9 @@ sys.path.insert(0, str(ROOT / "evals" / "tests"))
 sys.path.insert(0, str(ROOT / "runtime"))
 import costs  # noqa: E402
 import lab  # noqa: E402
+import ops  # noqa: E402,F401
+import ops_runs  # noqa: E402
+import ops_simple_route  # noqa: E402
 import stop_standin as s  # noqa: E402
 
 CHILD = """
@@ -99,3 +102,61 @@ def test_each_reader_of_a_meter_tells_a_lost_count_from_nothing_spent(tmp_path, 
     assert lab.reported_usage(str(tmp_path))["total_tokens"] == tokens
     meter = s.executor_module().read_meter(str(out / "meter.json"))
     assert (meter is None) == (tokens is None)
+
+
+LOST = '{"lost": true}'
+COUNT = json.dumps({"input": 100, "output": 10, "cache_read": 0, "cache_write": 0, "unknown_responses": 0})
+RUN_SAYS = '{"total_tokens": 7, "cost_usd": 0.5}'
+
+
+def folder(root, name, meter=None, timing=RUN_SAYS):
+    out = root / name / "outputs" if name else root / "outputs"
+    out.mkdir(parents=True)
+    (out / "timing.json").write_text(timing)
+    if meter is not None:
+        (out / "meter.json").write_text(meter)
+
+
+def test_a_lost_count_has_no_recomputed_cost(tmp_path):
+    """What the costs page's dollarsOf receives: no number, so it says unknown and never $0.00."""
+    folder(tmp_path, None, LOST)
+    row = {"started_at": "2026-01-01T12:00:00+00:00", "model": "m", "adapter": "a", "agent": None, "cost_usd": None,
+           "tokens": None, "run_dir": str(tmp_path)}
+    table = {"models": {"m": {f"{kind}_usd_per_mtok": 1.0 for kind in costs.KINDS}}}
+    priced = dict(table["models"]["m"])
+    original, costs.price_table.price_of = costs.price_table.price_of, lambda *a: priced
+    summary_of, costs.price_table.summary = costs.price_table.summary, lambda *a: None
+    try:
+        got = costs.summary([row], table)[0]
+    finally:
+        costs.price_table.price_of, costs.price_table.summary = original, summary_of
+    assert got["recomputed_usd"] is None and got["unknown_runs"] == 1 and got["lower_bound_runs"] == 1
+
+
+def test_a_stop_between_two_attempts_keeps_what_the_earlier_one_spent(tmp_path):
+    folder(tmp_path, "paused-1", COUNT)
+    folder(tmp_path, "failed-1")  # no key proxy count of its own: nothing is added for it
+    assert costs.metered_usage(str(tmp_path)) == {"input": 100, "output": 10, "cache_read": 0, "cache_write": 0,
+                                                  "unknown_responses": 0}
+    assert lab.reported_usage(str(tmp_path))["total_tokens"] == 110
+
+
+def test_a_run_with_no_meter_anywhere_has_no_count(tmp_path):
+    folder(tmp_path, None)
+    folder(tmp_path, "failed-1")
+    assert costs.metered_usage(str(tmp_path)) is None
+
+
+def test_no_caller_takes_the_runs_own_figures_for_a_lost_count(tmp_path):
+    """Every caller records `every.get("tokens", <the run's own>)`: the key must be there, holding nothing."""
+    folder(tmp_path, None, LOST)
+    every = ops_runs._reported_usage(lab.reported_usage(str(tmp_path)), {"billing": "metered"})
+    assert every.get("tokens", 7) is None and every.get("cost_usd", 0.5) is None
+
+
+def test_a_second_router_call_with_a_lost_count_stays_unknown():
+    first = {"counts": {}, "timing": {}, "image_digest": None}
+    lost = {"cost_usd": None, "total_tokens": None, "unknown": True}
+    second = {"status": "failed", "counts": {}, "timing": {}, "image_digest": None}
+    both = ops_simple_route._both(first, second, {"cost_usd": 0.5, "total_tokens": 7}, lost)
+    assert both["reported"] == lost

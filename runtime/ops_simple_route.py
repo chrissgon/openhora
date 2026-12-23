@@ -90,8 +90,7 @@ def run(ctx: dict, request: dict, text: str, offer: list, dest: str, *, answered
         return _lined(first, first["response"], answer, offer)
     if ops_cancel.stop_requested(ctx, request["id"]):   # the caller's own check ends the run as stopped
         return _lined(first, first["response"], None, offer)
-    # What the first call spent, read before its output is set aside: the key proxy's count of a folder set aside is
-    # added only when the next call left a count of its own (runtime/costs.py, metered_usage).
+    # What the first call spent, read before its output is set aside, in case the second attempt cannot be made.
     spent = lab.reported_usage(dest)
     try:
         lab.set_aside_refused(dest)
@@ -135,8 +134,9 @@ def _both(first: dict, second: dict, spent: dict, after: dict) -> dict:
         if found:
             out["timing"][key] = sum(found)
     if out["status"] != "ok":
-        out["reported"] = {key: max((v for v in (spent.get(key), (after or {}).get(key)) if v is not None), default=None)
-                           for key in ("cost_usd", "total_tokens")}
+        out["reported"] = after if (after or {}).get("unknown") else \
+            {key: max((v for v in (spent.get(key), (after or {}).get(key)) if v is not None), default=None)
+             for key in ("cost_usd", "total_tokens")}
     return out
 
 

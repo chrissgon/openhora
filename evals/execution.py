@@ -653,10 +653,11 @@ METER_POLL = 0.25  # how long the meter file must stay unchanged, after the run 
 # run_group for a box that names its "out", and taken out by settle_meter(), called by whoever gets there first: the run's
 # own thread when its key proxy is gone, or a stop, which may end the process before that thread goes on.
 #
-# The order of the two locks. settle_meter() holds RUN_ROOTS_LOCK for its own file work only: never while it waits for a
-# process, for Docker or for GROUPS_LOCK. So no thread waits for RUN_ROOTS_LOCK while it holds GROUPS_LOCK. A stop handler
-# that runs on top of a holder of RUN_ROOTS_LOCK may take GROUPS_LOCK (RUN_ROOTS_LOCK first, then GROUPS_LOCK), which is
-# safe only because nothing takes the two the other way round.
+# The order of the two locks. The rule: nobody takes GROUPS_LOCK while holding RUN_ROOTS_LOCK, and no code takes
+# RUN_ROOTS_LOCK while holding GROUPS_LOCK. settle_meter() holds RUN_ROOTS_LOCK for its own file work only: never while it
+# waits for a process, for Docker or for GROUPS_LOCK. The only nesting is a stop handler's, which runs in the main thread
+# on top of a holder of either lock and takes the other: both locks are re-entrant, and it cannot deadlock because no
+# other thread ever holds one of the two while it waits for the other.
 PENDING = {}
 NOT_STARTED = {"input": 0, "output": 0, "cache_read": 0, "cache_write": 0, "unknown_responses": 0, "proxy": "not_started"}
 LOST = {"lost": True}  # no counts: a reader takes it as a count that is not known (runtime/costs.py), never as zero
@@ -676,8 +677,8 @@ def settle_meter(key):
         box = entry["box"]
         box["meter"] = meter
         said = meter
-        if path and not meter:
-            if entry["held"] or os.path.lexists(path):
+        if entry["keyed"] and not meter:
+            if entry["held"] or (path and os.path.lexists(path)):
                 said = LOST
             elif STOPPING.is_set():
                 said = NOT_STARTED
@@ -700,10 +701,7 @@ def place_meter(out_dir, meter):
         mode = os.stat(out_dir).st_mode
         if mode & 0o700 != 0o700:
             os.chmod(out_dir, mode | 0o700)
-        if os.path.isdir(path) and not os.path.islink(path):
-            os.rename(path, tempfile.mkdtemp(prefix=".meter-planted-", dir=out_dir))  # over an empty folder: no walk, no wait
-        elif os.path.lexists(path):
-            os.remove(path)
+        clear_name(out_dir, path)
         if meter:
             handle, temporary = tempfile.mkstemp(prefix=".meter-", dir=out_dir)  # O_EXCL and a random name: never a link
             with os.fdopen(handle, "w", encoding="utf-8") as f:
@@ -713,6 +711,25 @@ def place_meter(out_dir, meter):
         if meter:  # not silence: an empty file at the name reads as a count that was lost
             with contextlib.suppress(OSError):
                 open(path, "x").close()
+
+
+def clear_name(out_dir, path):
+    """Take away what stands at <out>/meter.json, so that nothing a run wrote is read as its count: removed (a folder is
+    renamed over a new empty one: no walk, no wait), else emptied, which reads as lost, else the whole out folder is set
+    aside for a new one."""
+    if not os.path.lexists(path):
+        return
+    try:
+        if os.path.isdir(path) and not os.path.islink(path):
+            os.rename(path, tempfile.mkdtemp(prefix=".meter-planted-", dir=out_dir))
+        else:
+            os.remove(path)
+    except OSError:
+        try:
+            os.close(os.open(path, os.O_WRONLY | os.O_TRUNC | os.O_NOFOLLOW | os.O_NONBLOCK))
+        except OSError:
+            os.rename(out_dir, tempfile.mkdtemp(prefix="out-set-aside-", dir=os.path.dirname(out_dir)))
+            os.mkdir(out_dir)
 
 
 def run_group(cmd, timeout, cwd=None, env=None, box=None):
@@ -747,7 +764,7 @@ def run_group(cmd, timeout, cwd=None, env=None, box=None):
                 if box.get("out"):
                     pending = run_id
                     with RUN_ROOTS_LOCK:
-                        PENDING[pending] = {"out": box["out"], "box": box, "meter": None, "held": False, "read": executor.read_meter}
+                        PENDING[pending] = {"out": box["out"], "box": box, "meter": None, "keyed": bool(route), "held": False, "read": executor.read_meter}
                         box["settled"] = True  # its meter.json is settle_meter()'s from here on
                 if local:
                     models = load_local_models()

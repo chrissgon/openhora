@@ -248,7 +248,7 @@ def test_a_write_does_not_wait_for_the_groups_lock(kit, tmp_path):
     out.mkdir()
     path = tmp_path / "meter-of-the-proxy.json"
     path.write_text(json.dumps(s.AT_STOP))
-    kit.PENDING["x"] = {"out": str(out), "box": {}, "meter": str(path), "held": True, "read": docker.read_meter}
+    kit.PENDING["x"] = {"out": str(out), "box": {}, "meter": str(path), "keyed": True, "held": True, "read": docker.read_meter}
     with kit.GROUPS_LOCK:
         writer = threading.Thread(target=kit.settle_meter, args=("x",), daemon=True)
         writer.start()
@@ -298,3 +298,131 @@ def test_a_write_that_fails_leaves_a_count_that_reads_as_lost(kit, tmp_path, mon
     monkeypatch.setattr(kit.json, "dump", full)
     kit.place_meter(str(out), s.AT_STOP)
     assert (out / "meter.json").read_text() == ""
+
+
+def test_a_stop_before_the_meter_path_is_known_says_nothing_was_spent(kit, tmp_path, monkeypatch):
+    docker = s.install(kit, tmp_path)
+    run, here, stopped, real = Run(kit, tmp_path), threading.Event(), threading.Event(), docker.meter_folder
+
+    def meter_folder(base=None):
+        here.set()
+        assert stopped.wait(s.WAIT)
+        return real(base)
+    monkeypatch.setattr(docker, "meter_folder", meter_folder)
+    run.thread.start()
+    assert here.wait(s.WAIT)
+    stop(kit)
+    meter = run.meter()
+    stopped.set()
+    run.thread.join(s.WAIT)
+    assert meter == kit.NOT_STARTED and run.meter() == meter
+
+
+def test_a_meter_file_that_vanished_after_the_proxy_started_is_lost(kit, tmp_path):
+    docker = s.install(kit, tmp_path)
+    run = Run(kit, tmp_path)
+    run.thread.start()
+    wait_for(s.ready(tmp_path, run.root))
+    path = docker.meters.pop(next(iter(docker.meters)))
+    os.remove(path)
+    stop(kit)
+    run.thread.join(s.WAIT)
+    assert run.meter() == {"lost": True}
+
+
+def test_a_signal_between_the_claim_and_the_write_still_keeps_the_count(kit, tmp_path, monkeypatch):
+    """A handler that lands as the meter is about to be written: the entry is still there, so the handler writes it."""
+    docker = s.install(kit, tmp_path)
+    run, real, calls = Run(kit, tmp_path), kit.place_meter, []
+    meter_file = tmp_path / "proxy.json"
+    meter_file.write_text(json.dumps(s.AT_STOP))
+    Path(run.root, "out").mkdir(exist_ok=True)
+    kit.PENDING["x"] = {"out": os.path.join(run.root, "out"), "box": {}, "meter": str(meter_file), "keyed": True,
+                        "held": True, "read": docker.read_meter}
+
+    def interrupted(out, meter):
+        if not calls:
+            calls.append("signal")
+            stop(kit)
+        real(out, meter)
+    monkeypatch.setattr(kit, "place_meter", interrupted)
+    kit.settle_meter("x")
+    assert calls and run.meter() == s.AT_STOP and not os.path.exists(run.root)
+
+
+class Watched:
+    """A re-entrant lock that says who holds it."""
+
+    def __init__(self, name, held, nested):
+        self.name, self.held, self.nested, self.lock = name, held, nested, threading.RLock()
+
+    def __enter__(self):
+        mine = self.held.setdefault(threading.get_ident(), [])
+        if mine and self.name not in mine:
+            self.nested.append((mine[-1], self.name))
+        self.lock.acquire()
+        mine.append(self.name)
+        return self
+
+    def __exit__(self, *exc):
+        self.held[threading.get_ident()].pop()
+        self.lock.release()
+
+
+def test_neither_lock_is_taken_while_the_other_is_held(kit, tmp_path):
+    s.install(kit, tmp_path)
+    held, nested = {}, []
+    kit.GROUPS_LOCK = Watched("groups", held, nested)
+    kit.RUN_ROOTS_LOCK = Watched("roots", held, nested)
+    run = Run(kit, tmp_path)
+    run.thread.start()
+    wait_for(s.ready(tmp_path, run.root))
+    stop(kit)
+    run.thread.join(s.WAIT)
+    assert run.meter() == s.AT_STOP and nested == []
+
+
+def refused(*a, **k):
+    raise PermissionError("not allowed")
+
+
+@pytest.mark.parametrize("broken", [("remove",), ("remove", "open")], ids=["not removed", "not removed or emptied"])
+@pytest.mark.parametrize("meter", [s.AT_STOP, None], ids=["counted", "no key proxy"])
+def test_a_forged_meter_that_cannot_be_removed_is_not_the_count(kit, tmp_path, monkeypatch, broken, meter):
+    out = tmp_path / "out"
+    out.mkdir()
+    (out / "meter.json").write_text('{"input": 1, "forged": true}')
+    real_open = os.open
+
+    def no_emptying(path, flags, *a, **k):
+        if flags & os.O_TRUNC and not flags & os.O_CREAT:
+            refused()
+        return real_open(path, flags, *a, **k)
+    for name in broken:
+        monkeypatch.setattr(kit.os, name, refused if name == "remove" else no_emptying)
+    kit.place_meter(str(out), meter)
+    monkeypatch.undo()
+    path = out / "meter.json"
+    text = path.read_text() if path.exists() else ""
+    assert "forged" not in text and (meter is None or json.loads(text) == meter)
+
+
+def test_a_link_at_a_temporary_name_is_not_followed(kit, tmp_path, monkeypatch):
+    out, elsewhere = tmp_path / "out", tmp_path / "elsewhere"
+    out.mkdir()
+    elsewhere.write_text("the host's own")
+    for name in ("meter.json.tmp", ".meter-planted", "meter.tmp"):
+        (out / name).symlink_to(elsewhere)
+    monkeypatch.setattr(kit.tempfile, "_get_candidate_names", lambda: iter(["planted", "free"]))
+    placed(kit, out)
+    assert elsewhere.read_text() == "the host's own"
+
+
+def test_an_out_folder_the_run_closed_is_opened_again(kit, tmp_path):
+    out = tmp_path / "out"
+    out.mkdir()
+    out.chmod(0)
+    kit.place_meter(str(out), s.AT_STOP)
+    mode = out.stat().st_mode
+    out.chmod(0o700)
+    assert mode & 0o700 == 0o700 and json.loads((out / "meter.json").read_text()) == s.AT_STOP

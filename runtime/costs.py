@@ -91,18 +91,23 @@ def metered_usage(run_dir) -> dict | None:
     Once the run has a meter file it is the count, and the run's own report is never read in its place, since the run
     could have written that one. What the proxy could not count is not guessed: the counts are then a LOWER BOUND, and
     "unknown_responses" says how many answers (and set-aside attempts with no readable meter) are not in them; it is 0
-    when the count is whole. The set-aside folders are looked at only when the run's own outputs hold a meter."""
+    when the count is whole. When the run's own outputs hold no meter, the meters of the set-aside attempts alone are
+    summed: a last attempt that had a key proxy always leaves a file (evals/execution.py, settle_meter)."""
     if not isinstance(run_dir, str) or not run_dir or not os.path.isabs(run_dir):
         return None
     main = os.path.join(run_dir, "outputs")
-    if not os.path.lexists(os.path.join(main, METER)):
-        return None
     try:
         names = sorted(os.listdir(run_dir))
     except OSError:
         names = []
-    folders = [main] + [os.path.join(run_dir, n, "outputs") for n in names if n.startswith(ATTEMPT_PREFIXES)
-                        and not os.path.islink(os.path.join(run_dir, n)) and os.path.isdir(os.path.join(run_dir, n, "outputs"))]
+    folders = [os.path.join(run_dir, n, "outputs") for n in names if n.startswith(ATTEMPT_PREFIXES)
+               and not os.path.islink(os.path.join(run_dir, n)) and os.path.isdir(os.path.join(run_dir, n, "outputs"))]
+    if os.path.lexists(os.path.join(main, METER)):
+        folders.insert(0, main)
+    else:  # a stop between two attempts: what the earlier ones spent is counted; the last has no count, so it spent none
+        folders = [folder for folder in folders if os.path.lexists(os.path.join(folder, METER))]
+        if not folders:
+            return None
     total, unknown = {kind: 0 for kind in KINDS}, 0
     for folder in folders:
         text = _text(os.path.join(folder, METER), METER_MAX)
@@ -189,6 +194,11 @@ def _from_stream(text: str):
     return out if seen else None
 
 
+def nothing_known(usage) -> bool:
+    """True when a usage counted no token and says something was not counted (a count that was lost)."""
+    return bool(usage) and bool(usage.get("unknown_responses")) and not any(usage.get(kind) for kind in KINDS)
+
+
 def recompute(usage: dict, price: dict):
     """The cost in dollars of one usage at one price: for each kind, its tokens times its price per million
     (price["<kind>_usd_per_mtok"]), summed (runtime/prices.py, expected_cost). Arithmetic only. None when a kind the usage
@@ -231,8 +241,9 @@ def summary(runs, table: dict, since=None, *, today=None, max_days: int = price_
         costs = [r["cost_usd"] for r in members if r.get("cost_usd") is not None]
         tokens = [r["tokens"] for r in members if r.get("tokens") is not None]
         usages = [usage_of(r.get("run_dir")) for r in members]
+        lower_bound = sum(1 for u in usages if u is not None and u.get("unknown_responses"))  # "at least" for the tokens
+        usages = [None if nothing_known(u) else u for u in usages]  # and no cost: zero counted is not zero spent
         unknown = sum(1 for u in usages if u is None)
-        lower_bound = sum(1 for u in usages if u is not None and u.get("unknown_responses"))
         price = price_table.price_of(table, names_of(model) if names_of else [model])
         costs_of = [] if price is None or unknown else [recompute(u, price) for u in usages]
         recomputed = round(sum(costs_of), 6) if costs_of and None not in costs_of else None
