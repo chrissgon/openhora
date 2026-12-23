@@ -404,7 +404,7 @@ class Bridge(shell_kit.Jobs):
             return {}
 
     def cfg(self, project=None, chat=None) -> dict:
-        """What the phrase table reads of a project: {"language": its `language` setting}, read from its configuration now (an unaccepted one included: the
+        """What the phrase table reads of a project: {"language": its `language` setting}, with its `page_url` and its `text_limit` (runtime/person_text.py), read from its configuration now (an unaccepted one included: the
         sentence that says so is said in the project's language too), or {} when it cannot be read. With no project, the first project served that lists `chat`.
         Inside `read_once` (an update, a tick, a drain, and the jobs they start) a project is read once and the answer is kept until the scope ends."""
         cache = getattr(self.scope, "cache", None)
@@ -417,7 +417,7 @@ class Bridge(shell_kit.Jobs):
                 return cache[project["id"]]
             read = self.ops.config(project["path"])
             page_url = (read.get("messaging") or {}).get("page_url")
-            found = {"language": read.get("language"), **({"page_url": page_url} if page_url else {})}
+            found = {"language": read.get("language"), **({"page_url": page_url} if page_url else {}), **({"text_limit": read["text_limit"]} if read.get("text_limit") else {})}
             if cache is not None:
                 cache[project["id"]] = found
             return found
@@ -559,7 +559,7 @@ class Bridge(shell_kit.Jobs):
         in the project's language, with no hash, path or command (limit L62; those are in the terminal and in the log). The line is never acted on. Who is told is read from the
         file itself (the senders it lists for this platform), the one read of an unaccepted file: the sentence says nothing of the project; a chat that is not the sender's own
         private chat, an empty update and a sender no file lists are told nothing."""
-        if not (update.get("private") and chat == sender and ((update.get("text") or "").strip() or update.get("action") or update.get("attachments"))):
+        if not (update.get("private") and chat == sender and ((update.get("text") or "").strip() or update.get("action") or update.get("attachments") or update.get("text_length"))):
             return
         for project in self.everyone:
             try:

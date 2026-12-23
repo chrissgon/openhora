@@ -1180,6 +1180,13 @@ STATUS_PRIVATE_LINE: (o andamento do trabalho, com palavras das suas contas)
 STILL_WORKING: Ainda estou trabalhando na última mensagem.
 TAP_CLOSED: Este pedido de aprovação já foi decidido ou encerrado, então nada foi feito agora.
 TAP_REPLACED: Este pedido de aprovação foi trocado por um mais novo, então nada foi feito. Use o mais novo.
+TEXT_LIMIT_FILE_LEFT: O arquivo que veio junto não foi guardado.
+TEXT_LIMIT_POINT: .
+TEXT_LIMIT_WAY_FILES: Envie em partes menores ou como arquivo.
+TEXT_LIMIT_WAY_PARTS: Envie em partes menores.
+TEXT_LIMIT_WAY_PROJECT: Coloque o texto em um arquivo do projeto e escreva aqui o nome do arquivo, ou aumente text_limit nas configurações do projeto.
+TEXT_TOO_LONG: Sua mensagem é longa demais: tem 3 caracteres e o limite é 10. Nada foi feito.
+TEXT_TOO_LONG_FOLDED: Sua mensagem tem caracteres especiais que a deixam maior do que parece: ela conta como 3 e o limite é 10. Nada foi feito.
 TITLE_BOX_ARCHIVE: Caixa de e-mail: arquivar mensagens
 TITLE_BOX_DRAFT: Caixa de e-mail: salvar um rascunho
 TITLE_BOX_MARK: Caixa de e-mail: marcar mensagens como lidas ou não lidas

@@ -1180,6 +1180,13 @@ STATUS_PRIVATE_LINE: (where the work stands, with words from your accounts)
 STILL_WORKING: Still working on the last message.
 TAP_CLOSED: This card was already decided or closed, so nothing was done.
 TAP_REPLACED: This card was replaced by a newer one, so nothing was done. Use the newer card.
+TEXT_LIMIT_FILE_LEFT: The file that came with it was not kept.
+TEXT_LIMIT_POINT: ,
+TEXT_LIMIT_WAY_FILES: Send it in shorter parts, or as a file.
+TEXT_LIMIT_WAY_PARTS: Send it in shorter parts.
+TEXT_LIMIT_WAY_PROJECT: Put the text in a file of the project and write the name of the file here, or raise text_limit in the project's settings.
+TEXT_TOO_LONG: Your message is too long: it has 3 characters and the limit is 10. Nothing was done.
+TEXT_TOO_LONG_FOLDED: Your message has special characters that make it longer than it looks: it counts as 3 and the limit is 10. Nothing was done.
 TITLE_BOX_ARCHIVE: Mailbox: archive messages
 TITLE_BOX_DRAFT: Mailbox: save a draft
 TITLE_BOX_MARK: Mailbox: mark messages as read or unread

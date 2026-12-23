@@ -129,6 +129,7 @@ Every key is optional. These are the defaults, except the agent, which is an exa
 {
   "max_running": 3,
   "max_cost_usd_per_run": 0.5,
+  "text_limit": 8000,
   "research": {"max_cost_usd": 0.6, "timeout_seconds": 300, "max_per_day": 10},
   "file_ask": {"max_cost_usd": 0.25, "timeout_seconds": 180, "max_per_day": 20},
   "area_agents": {
@@ -140,6 +141,7 @@ Every key is optional. These are the defaults, except the agent, which is an exa
 | Key | What it limits | Range |
 |---|---|---|
 | `max_running` | tasks at the same time | 1 to 14 |
+| `text_limit` | the characters of a message, a request or an answer you type; a longer one is refused whole, never cut | 1000 to 20000 |
 | `max_cost_usd_per_run` | the spend of one task, on a paid key | more than 0; the platform does not check the value |
 | `research` | each web search, and how many a day | cost 0.01 to 5, seconds 30 to 900, 1 to 100 a day |
 | `file_ask` | each question about one file, and how many a day | the same |
@@ -148,7 +150,7 @@ Every key is optional. These are the defaults, except the agent, which is an exa
 
 An agent's daily limit (`max_runs_per_day`, `max_usd_per_day`) that is not written is 0, never unlimited. Change the file, then accept it (section 1).
 
-**Nothing warns you about a higher limit.** Raising one is accepted like any other change, with no list and no second hash: check the numbers yourself. The example above also turns on the marketing agent, which may then spend up to 2 dollars a day on a paid key.
+**Nothing warns you about a higher limit, except `text_limit`,** which is on the list of section 3 when it goes up. Raising any other is accepted like any other change, with no list and no second hash: check the numbers yourself. The example above also turns on the marketing agent, which may then spend up to 2 dollars a day on a paid key.
 
 ## 5. Connect an account, or connect it again
 
