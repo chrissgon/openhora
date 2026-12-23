@@ -45,13 +45,14 @@ class LockHeld(Exception):
 _HELD = []  # the open lock files: a lock lives as long as its descriptor, which is the process's
 
 
-def state_dir(flag=None) -> str:
+def state_dir(flag=None, environment=None) -> str:
     """The state folder's path: the flag, else OPENHORA_STATE_DIR, else $XDG_STATE_HOME/openhora (set and absolute),
-    else ~/.local/state/openhora. Not created here."""
-    chosen = flag or os.environ.get(STATE_ENV)
+    else ~/.local/state/openhora. Not created here. `environment` is read in place of this process's (the service asks for its bridge's)."""
+    environment = os.environ if environment is None else environment
+    chosen = flag or environment.get(STATE_ENV)
     if chosen:
         return os.path.abspath(chosen)
-    xdg = os.environ.get("XDG_STATE_HOME")
+    xdg = environment.get("XDG_STATE_HOME")
     if xdg and os.path.isabs(xdg):
         return os.path.join(xdg, "openhora")
     return os.path.join(os.path.expanduser("~"), ".local", "state", "openhora")
