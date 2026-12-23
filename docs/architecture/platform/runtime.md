@@ -275,6 +275,7 @@ The modules of the runtime, one row each, from the first sentence of their docst
 | `runtime/publish_payload.py` | The post as the publishing skill's own script builds it (package PUBLISH-EFFECT): runs skills/mkt-publish/scripts/payload.py, unedited, on one content file, in a private folder, and reads what it wrote. |
 | `runtime/publish_schedule.py` | What an approval of a post schedules (package PB18): the snapshot files of the approved post, the command file of the one job that publishes them (runtime/publish_job.py), the id of that job, and the question that is asked when a slot has passed. |
 | `runtime/publish_withdraw.py` | Withdrawing a scheduled post (package PB18): when a request is cancelled, a decision is rejected or a request ends cancelled while its post was being scheduled, the job `publish-&lt;key&gt;` that approval set is cancelled, through the scheduler's own `cancel` verb (its dry run, then `--confirmed`). |
+| `runtime/quotes.py` | One pair of quotes around a whole line: the one reading of it. |
 | `runtime/recurrence.py` | A repetition in the person's own words, read by code from closed lists and never by a model (package CB-7, limits L54 and L61). |
 | `runtime/references.py` | The store of the reference videos a person gave (package V7b, decision 15): `&lt;data_dir&gt;/references/`, outside the project, so a reference's files never enter git. |
 | `runtime/registry.py` | The registry: what a line in the person's own words may do with each operation, read from one place (PLAN-BRAIN section 4.2, package CB-0). |

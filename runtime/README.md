@@ -394,7 +394,9 @@ One paragraph per module, `file`: what it owns, a blank line between (SPEC-HOTSP
 
 `ops_references.py`: the operations `reference-add`, `reference-video`, `reference-list`, `reference-read`, `reference-remove`, `reference-export` (V7b and VQ-P7a-1, terminal only): `media.references` must be accepted as a widening; the provider `fetcher:video` fetches and measures; the video is deleted right after `measure`; `reference-read` prints the third-party text last and quoted; `reference-export --export-kind own|reference` copies only the numbers of a reference's facts (never a text, a link or a tool) to `<project>/.workbench-local/video/facts/<id>.json`, which `reference-remove` and the upkeep remove with the reference.
 
-`media_phone_words.py`: the pure reading of a reply about captions (V1d-1): `continue`, `wrong -> right` lines, the run of words a correction names, and its mapping to the closed edits of `captions.py`. It reads no file and imports nothing of this checkout; the words of a correction are read on the operations side because a messaging module may not import it.
+`media_phone_words.py`: the pure reading of a reply about captions (V1d-1): `continue`, `wrong -> right` lines, the run of words a correction names, and its mapping to the closed edits of `captions.py`. It reads no file and imports only the leaf `quotes.py`; the words of a correction are read on the operations side because a messaging module may not import it.
+
+`quotes.py`: the one reading of a pair of quotes around a whole line (`unquoted`, `QUOTE_PAIRS`); a leaf of the standard library with no subject, read by the step engine, the caption words and `natural_writes.py`.
 
 `ops_cancel.py`: Cancelling a request while the write of an output runs (NOTION-OUT): the one function the four ways of cancelling a request call; it cancels everything that is not being written and leaves open the effect decision whose lock is held, so the write records its outcome when it ends
 
