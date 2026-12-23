@@ -32,6 +32,7 @@ export function dollars(value) {
 /** The most a recording may weigh (= `runtime/media.py` MEDIA_MAX_BYTES). */
 export const RECORDING_MAX_BYTES = 1073741824;
 
+/** @type {[string, number][]} */
 const SIZES = [["GB", 1e9], ["MB", 1e6], ["KB", 1000]];
 
 /** Python's `round`: a half goes to the even number, so that the page and the runtime say the same tenth. @param {number} x */
@@ -46,7 +47,7 @@ function halfEven(x) {
  * @param {number} count @param {boolean} [limit]
  */
 export function byteSize(count, limit = false) {
-  for (const [word, unit] of /** @type {[string, number][]} */ (SIZES)) {
+  for (const [word, unit] of SIZES) {
     if (count >= unit) return `${((limit ? Math.floor((count * 10) / unit) : halfEven((count * 10) / unit)) / 10).toFixed(1)} ${word}`;
   }
   return `${count} bytes`;
