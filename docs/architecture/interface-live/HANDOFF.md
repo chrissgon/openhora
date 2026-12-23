@@ -6,6 +6,9 @@ Written 2026-12-22 for a cloud session. The integration branch is `feat/interfac
 
 | Commit | What |
 |---|---|
+| the CW6b merge | CW6b: the last clean-up: cold light tiles over several frames, each ground storey's own glass at night, the phone's tile budget, one move to the overview, names that follow a drag and stay under the panels, corners for the whole flight on the phone, "+" from the desk's overview to the nearest building, sizes said as the runtime says them; what differs from r3 is in "Amendments as built" J, the decisions are W2-125 to W2-137 |
+| the CL5 merge | CL5: one building mark, its corners outside the box (I; W2-117 to W2-124); `checks.py` gained `bmark-outside` |
+| the CL4 merge | CL4, CL-P2 and NF: the levels, the overview, the never-outside clamp, the held level, the interiors' rescale and the night rule (H; W2-104 to W2-116); `checks.py` gained `no-outside` and `night-flash`. The table of W2-65 and W2-67 is in that merge |
 | the CW6a merge | CW6a: the old city painter is gone (`cityPainter`, `paintFacade`, `facadeHeight`, `paintGround`, the old branches of the dresses, the unused caches and keys of `worldPainter`); no picture of the world changed |
 | the CL2c merge | CL2c: the furnished patio (`TERRACE`), a path from its opening to the sidewalk, three looks of the small lawns chosen by block and side, `COMPOSE_VERSION` 3 |
 | the CL2b merge | CL2b: five park templates, four garden templates, lakes of 25 shapes, the square's wings (`js/office/city/templates.js`), `COMPOSE_VERSION` 2; night lamps placed without composing their blocks |
@@ -28,24 +31,9 @@ Earlier work (the API batches, WP packages, ART-CITY, GUIDE-PICS, TOUR-STEPS, CW
 
 ## What remains, in order
 
-1. **CL4 and CL-P2** (CL4: camera, levels and the never-outside rule, spec 2.3, 6, 7.1, 8.2, 12, 13; CL-P2: hold the level and rescale interiors, F5 to F7, rows Z12 and Z13). CL4 lands right after CL2a's merge in practice, and it must merge before anything leaves `feat/interface-live` (W2-67). CL-P2 is built with CL4 or right after it. Done when `checks.py --check no-outside` exits 0 and, for CL-P2, the driver on CL4's levels meets the CL-P2 targets of spec 7.2, including the retina overview, or the recorded choice.
-2. **CL5** (building marks, spec 9): built on branch `app/CL5`, see "CL5" below; this item is done once the branch is merged.
-3. **CW6b** (the rest of CW6, CITY-WORLD step 6, last; CW6a, the old city painter, is done): the night tint's cuts in the ground storey (the lobby and the arcade have other glass than the shop), the leftover of the world screen (the unread `interiors` of `facadesOf`), the interior's one-shot upload if a measure says so, a world test that the interiors' cache is bounded (it calls `keep`; W2-103), a frame check, `checks.py --check insets` (owed since CL4: open the city at 1440 x 900, 1280 x 720 and 390 x 844, and fail unless `control.camera.insets` equals the constants of the count test, `COUNTS` in `test_interface_office_camera_world.py`, with the panels closed, the feed open, the drawer open and the phone's sheet half open), and letting go of a pinned view that does not fit the phone's budget (W2-115). Facade bays are not lit from room lights (W2-100); strip uploads are done for the world. Its frame-time rows change as spec 15 says: (b) "desk at 1/2, dragging", (e) "phone at the overview (1/4) and at 1/2", (f) "the first overview of a 20-project city", plus a row "a light tile over the densest block" (CL2b's figures are in "Amendments as built" E: the draw is inside the budget, and a cold `lamps()` no longer composes blocks: 7, 19 and 33 ms at mips 1, 1/2 and 1/4, against 22, 37 and 61 before CL2b). The CITY-WORLD spec is not in the repository.
-4. **Doc amendments** in the private docs repository (spec section 14, plus the CITY-WORLD ones): written as local commits for the maintainer to push; never pushed from a session.
-5. **Final pull request** from `feat/interface-live` into `main`, last: regenerate the guide pictures last, list every decision of `DECISIONS.md`, list the open items below, and wait for the maintainer's yes before any merge.
-
-## CL4, CL-P2 and NF (branch `app/CL4`)
-
-- Built: the levels, the overview, the never-outside clamp, the held level, the interiors' rescale and the night rule; what differs from r3 is in "Amendments as built" H, the decisions are W2-104 to W2-116. This replaces item 1 of "What remains" once the branch is merged.
-- `fallbacks.yard()` already existed (CL3), and labels already stood at the building's box (CL3).
-- `checks.py` gained `no-outside` and `night-flash`.
-- W2-67 and W2-65: the table is in CL4's merge.
-- Left: the cold light tile (CW6b), the zoom buttons at the ends, and the maintainer's look at W2-116.
-
-## CL5 (branch `app/CL5`)
-
-- Built: one building mark, its corners outside the box; what differs from r3 is in "Amendments as built" I, the decisions are W2-117 to W2-124. `checks.py` gained `bmark-outside`.
-- Left: REQ-84's amendment for the private docs repository (spec 14); the guide pictures (item 5); a name label is not part of its building's target.
+1. **The private documents:** the amendments to the private docs repository (spec section 14 with REQ-84, plus the CITY-WORLD ones), written as local commits for the maintainer to push; never pushed from a session.
+2. **The final pull request** from `feat/interface-live` into `main`, last: merge `main` in first, run `measure.py` on the final code for its table, take the guide pictures last, list every decision of `DECISIONS.md` and the open items, and wait for the maintainer's yes before any merge.
+3. **The open items** it carries: the list under "Open items to carry into the pull request".
 
 ## Merge conditions that must not be forgotten
 
@@ -74,7 +62,7 @@ python3 scripts/test_slots.py -- uv run --with pytest==9.1.1 --with pytest-xdist
 
 - The shorter form `pytest -q -n auto runtime/tests scripts/tests -k "interface or office_page or paint_measure"` is the whole interface selection; run it before every merge. CI's own selection is `python3 scripts/select_tests.py --base origin/feat/interface-live`.
 - A Node-based test that times out at 90 s under load is rerun alone before it is called a failure. Known flaky only under load: `test_router_question_phone.py`, `test_router_question_stale.py`, `test_messaging_typing.py`.
-- `scripts/paint_measure/checks.py` checks `half-tile` and `bitmap-upload` must pass; CL4 adds `no-outside` and `night-flash`, CL5 adds `bmark-outside`. `scripts/paint_measure/measure.py` is the performance driver (see `scripts/paint_measure/README.md`); run it for CL4, CL-P2 and CW6 and put the table in the pull request.
+- The checks of `scripts/paint_measure/checks.py` (`half-tile`, `bitmap-upload`, `no-outside`, `night-flash`, `bmark-outside`) must pass. `scripts/paint_measure/measure.py` is the performance driver (see `scripts/paint_measure/README.md`); run it on the final code and put the table in the pull request.
 - `python3 scripts/architecture_tables.py --write` is never run by a package.
 
 ## Screenshots and browsers
@@ -86,7 +74,7 @@ Playwright is `playwright==1.63.0` only, with its pinned headless shell, never t
 - No download from an unpinned source. A package that needs a download stops and asks.
 - Never merge into `main`. The final pull request records every decision and needs the maintainer's yes.
 - Never push the private docs repository, never stash, never `--no-verify`, never change git config.
-- Commits end with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`; the hook runs in the foreground (allow up to 30 minutes).
+- Commits end with the trailer the session gives; the hook runs in the foreground (allow up to 30 minutes).
 - Files are English only; the validator rejects Portuguese diacritics. Use fictional names in fixtures.
 - Decide by recommendation only where the maintainer is absent and the decision is reversible; log each as the next `W2-n`. Stop and ask for: migration numbering (Q-14, Q-15), a look the maintainer has not seen that he asked to see first, anything touching `main`.
 
@@ -95,7 +83,11 @@ Playwright is `playwright==1.63.0` only, with its pinned headless shell, never t
 - The "decisions open to the maintainer" of W2-20 (the clamp includes the street; wheel, pinch and arrows end a follow; FLOW-3's missing keys) and the ACCORDION gap (a project filter does not pick that project).
 - Lamp, tree, pine and hedge are the kit's own pictures at Habblaud's exact boxes; only bench and parasol are Habblaud's pictures (W2-63).
 - Unfixed minors named in "Amendments as built": the twin list's avatars redrawn while moving (CL-P2), the cut lamp pool not shown in the gallery (m10, accepted). Since done: the winter yard fallback (`fallbacks.yard()`), labels anchored at `buildingBox`, a building with no facade data found by its box, and Z9's stylesheet assertion.
-- Report to the maintainer: the Playwright incident; Safari was not measured by a person (W2-50).
+- Facade bays are not lit from room lights (W2-100). The two benches beyond the approved tables are open to the maintainer's look (W2-96).
+- The night pan at level 1 is slower with no graphics card (p95 50 to 83 ms against 33 to 50); a cold light tile is not proven under 8 ms (J).
+- The page's strings for the 25 MiB cap of a source file still say "25 MB", where the runtime's rule for sizes would say 26.2 MB.
+- Backlog, older than or beside this work: the zoom buttons are not disabled at the first and last level; a building's name is not part of its target, so the mark goes when the mouse moves onto it; the paler lawn behind a building at 1/4.
+- Report to the maintainer: the unpinned downloads of this work (Playwright, in `DECISIONS.md`); Safari was not measured by a person (W2-50).
 
 ## What stays with the maintainer
 

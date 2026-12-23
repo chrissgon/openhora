@@ -1,6 +1,6 @@
 # Amendments as built (read these first; they override the text below)
 
-The spec below is r3, as it was accepted as the build spec (W2-62). Six packages are merged into `feat/interface-live` since: CL1, CL3, CL-P1 (with its ground-stacking fix), CL2a and CL2b. What follows says where the code differs from r3. The sections after this one are unchanged r3 text, except for three mechanical edits: absolute paths of the supervisor's machine were made repository-relative or removed, the private docs repository is named by role, and one accented word was written without its accent.
+The spec below is r3, as it was accepted as the build spec (W2-62). These packages are merged into `feat/interface-live` since: CL1, CL3, CL-P1 (with its ground-stacking fix), CL2a, CL2b, CL2c, CW6a, CL4 (with CL-P2 and NF), CL5 and CW6b. What follows says where the code differs from r3. The sections after this one are unchanged r3 text, except for three mechanical edits: absolute paths of the supervisor's machine were made repository-relative or removed, the private docs repository is named by role, and one accented word was written without its accent.
 
 **Material that does not travel.** The spec cites files that lived only on the supervisor's machine (`integ/...`, `scratchpad/...`: the review files, `perf-ZOOM.md`, the profiler's tools, the count models). They are not in the repository. What a cloud session needs from them is in this folder: `HANDOFF.md` (what remains and how), `DECISIONS.md` (every ruling) and section 7.2 and 11 of the spec (the targets and the tests). The profiler's driver itself is in `scripts/paint_measure/` (shipped by CL-P1). Where the spec says "copy the tools into the branch first", they are already there. Where a count model or a probe is cited and absent, rewrite it as a test or a check.
 
@@ -114,7 +114,7 @@ In the live page (20 projects, night, the city opened and panned; load 3 to 5, 3
 | desk, 1/2 | 48 to 68 ms | 119 to 203 ms | 21 to 46 ms |
 | phone, 1/4 | 50 to 110 ms | 127 to 238 ms | 24 to 30 ms |
 
-At load 7 to 10 the built one reached 104 ms: the figures move with the machine, so CW6b measures them again.
+At load 7 to 10 the built one reached 104 ms: the figures move with the machine. CW6b changed how the lamps are placed ("Amendments as built" J).
 
 The interim lines of D are closed: the plain lawns and the garden edge hedges are gone, and the two gardens of every block differ, except strips.
 
@@ -164,11 +164,11 @@ The city of one street, painted on the main thread, is deleted: `cityPainter` an
 - C10: a third sense of sharp, `tiles`, is what "view sharp" means.
 - C13: the near buildings are still painted ahead at the overview, at priority 50, after the view's tiles.
 
-`checks.py --check insets` was not written: the places below that promise it point to the CW6b entry of `HANDOFF.md`.
+`checks.py --check insets` was not written ("Amendments as built" J).
 
 **Zoom rule Z14 (NF). Night is never day-coloured.** The hour's flat colour lies under the light tiles over the whole city; a light tile only adds glow and is seen once it is painted for the hour; none is painted while the hour's colour changes; the facade's tint cuts only the windows its shown picture has lit. In 7.1's frame budget: light tiles at most one per frame at rest, and none while the light is changing.
 
-**The phone's tile budget** (48 MB, the canvas pool included). The views of both rests (the city's last one and the overview) are never evicted; the ring is kept only for the rest the camera stands at, and the view's tiles are marked used after their ring, so the ring goes first. The desk keeps both rings. **On a large screen in the phone layout the budget is passed**, because the pinned views of the two rests are kept even when neither is in view (at 820 x 1180, 25 tiles are in view and 44 are pinned out of it): measured peaks (MB of 1,048,576 bytes) were 48 MB up to 600 x 960 at dpr 2 (and at 390 x 760 and 430 x 932 at dpr 3), 52 MB at 768 x 1024, 69 MB at 820 x 1180 and 73 MB at 899 x 1200, all at dpr 2. Letting go of a pin that does not fit is planned for CW6b.
+**The phone's tile budget** (48 MB, the canvas pool included). The views of both rests (the city's last one and the overview) are never evicted; the ring is kept only for the rest the camera stands at, and the view's tiles are marked used after their ring, so the ring goes first. The desk keeps both rings. On a large screen in the phone layout the rests' views give way too (J).
 
 **Measured (W2-67, W2-65).** Night, headless software-composited Chromium on a 4-core machine shared with other builds (1 minute load 5 to 12, noted per part), base `1b53c1f3` built beside and run interleaved with the same harness, 3 runs, median (range). MB is 1,000,000 bytes, so the phone's budget reads 50.3.
 
@@ -191,10 +191,9 @@ Slower too, on rows with no target (medians, base against now, ms): phone cold o
 
 **Known and left.**
 
-- The first, cold light tile is over its budget of 6 to 8 ms: 16 to 22 ms on the desk at 1/2 (610 lamps) and 11 to 29 ms on the phone at 1/4; warm ones take 1 to 2 ms. CW6b takes it.
 - The zoom buttons are not disabled at the first and last level (older than CL4).
 - **“+” from the overview on the desk goes to a building** (CW6b, the maintainer, W2-126): the “+” button and key, at the lowest level, go one level in and end with the building nearest the middle of the area no panel covers in that area's middle, as far as the city's edge allows (a building already there: itself; a tie: the plan's order; no project: a zoom about the screen's middle). One movement, to a level held to its end. The wheel, the pinch, “-”, every other level and the phone are as before.
-- **Back to the city** on the phone goes to the overview after a rest at 1/2, as 6.3 says: 1/2 is the interior level there, so it is never a city rest (W2-116, for the maintainer's look).
+- **Back to the city** on the phone goes to the overview after a rest at 1/2, as 6.3 says: 1/2 is the interior level there, so it is never a city rest (W2-116; the maintainer confirmed it, W2-134).
 
 ## I. CL5: the building mark
 
@@ -214,9 +213,16 @@ Built as section 9 says, with these differences. Where 7.3, 9, 10, 11, 14, 15 or
 - **The check is `checks.py --check bmark-outside`**, not `bmark-inside`: each corner that the view holds stands outside the building (its back yard left out) by the ring's gap and shows the blue and the halo in a screenshot, the same reading fails with the mark clipped to the box, and on the desk the mark stays on its building in every painted frame of a mouse drag.
 - **Known and left:** a building's name label is not part of its target, so moving the mouse onto it removes the mark.
 
-## J. What is still as written
+## J. CW6b: the last clean-up
 
-CW6b is built as r3 says, with the two-argument `buildingBox` and `yardRows`.
+- **A cold light tile places its lamps over several frames** (`painter.lampsReady`): at most 3 ms of a frame, and the tile is drawn in the frame after; until then the hour's flat colour stands there, so the night stays night. Which lamps are lit and the picture of a finished tile are unchanged. Before CW6b the first, cold light tile took 16 to 22 ms on the desk at 1/2 (610 lamps) and 11 to 29 ms on the phone at 1/4 (warm ones 1 to 2 ms). On the build machine under load, the slowest light step of an opening at night went from 30 to 91 ms to 19 to 24 ms on the desk and from 43 to 98 ms to 20 to 27 ms on the phone (one run of 68 ms, not explained). It is **not proven under 8 ms**: what is left is one block's first cost and the page's first drawing, and no quiet machine measured it.
+- **The night tint cuts each kind's own glass** (`groundGlassOf` in `facade.js`): shop, lobby and arcade. Lit glass inside the cuts: shop 100 %, lobby 100 % (was 75), arcade 98.9 % (was 73); the cut area that is not glass is 7.9, 5.3 and 8.1 %.
+- **The phone layout stays inside its 48 MB** on a large screen: when only what is shown and what is kept for the two rests is left, the oldest kept tile that is not shown goes (at 820 x 1180, dpr 2: 48 MB, was 74 in the test). Going back to a rest there may paint some tiles again. The desk is unchanged.
+- **Fit, `0` and a double tap on empty ground are one move** from inside a building with no overlay open: the route turns to the city at once, so the follow bar is gone before the overview is framed (it was two moves, about 1.5 s).
+- **In a drag the names move with their buildings,** in the pointer's event; which names show is still the drawn frame's to say.
+- **The names stay under the page's panels:** the world is its own stacking context.
+- **The interior's upload was measured and needs nothing:** one `putImageData` of 1280 x 464, 2048 x 464 and 3328 x 464 (13 columns) took a median 1.4, 2.1 and 3.4 ms, p95 1.5, 2.8 and 3.8, under the 4 ms limit.
+- **The `insets` check was not written.** The count test's constants are the live ones with the panels closed (desk 80/60/60/354, phone 128/0/8/0). With the drawer open the page gives 458 and the test holds 466, the stricter figure, so an equality check would fail with no defect.
 
 ---
 
@@ -431,7 +437,7 @@ extent = the blocks' rect grown by SIDEWALK                             // the c
 - drawer open: right 466;
 - phone sheet half open: bottom 430 on 390 × 844.
 
-The fixture insets of `test_interface_screens.py:497-506` are stubs, not the layout. CL4's count test uses the measured values, and the Playwright check `insets` (7.3) keeps them true (owed by CW6b: `HANDOFF.md`).
+The fixture insets of `test_interface_screens.py:497-506` are stubs, not the layout. CL4's count test uses the measured values, and the Playwright check `insets` (7.3) keeps them true (not written: "Amendments as built" J).
 
 **Measured** (`scratchpad/review-citylook-r2/counts_app.mjs`, an independent model, and `scratchpad/citylook/counts_r3.mjs`, the same with 6.3's first-building rule). Projects 1–60; columns all 3, mixed 3–9, wide 9/13/3/14/5, all 14.
 
@@ -927,9 +933,9 @@ CL-P1 ships `scripts/paint_measure/`: the profiler's tools (`scratchpad/perf-zoo
   |---|---|---|
   | `half-tile` | Z6's `drawImage` half against `halve()`: ΔE ≤ 6 per 8 × 8 block. | CL-P1 |
   | `bitmap-upload` | Z10, both paths. | CL-P1 |
-  | `insets` | The live insets of 2.3 (closed panels, feed open, drawer open, phone sheet) equal the constants CL4's count test uses. | CL4; owed by CW6b (`HANDOFF.md`) |
+  | `insets` | The live insets of 2.3 (closed panels, feed open, drawer open, phone sheet) equal the constants CL4's count test uses. | not written ("Amendments as built" J) |
   | `no-outside` | No `--wb-ground` pixel **inside the world element's rect** (minor 13) at 9 pans of the overview, on desk 1440 × 900 and phone 375 × 760. | CL4 |
-  | `bmark-inside` | Every `.wb-blk-wp-br` of a building mark lies inside its container's rect and is drawn in `--wb-select`. | CL5 |
+  | `bmark-outside` | Every `.wb-blk-wp-br` of a building mark stands outside its building by the ring's gap and is drawn in `--wb-select` (I). | CL5 |
 
 ---
 
@@ -1029,7 +1035,7 @@ Only while its facade is what is shown: `a·r = 0`, or the building is not ready
 | `js/office/camera-control.js` | CL-P1: `release` (Z8). CL4: `updateBounds` computes `lo`; `measure`, `replan` and `start` jump to `lo`; `animateTo` target ≥ `lo`; `homeView` = overview. CL-P2: `level` Z12. | CL-P1, CL4, CL-P2 |
 | `js/blocks/world-input.js` | `onWheel` Z8 (W2-61; `h.release?.()`) | CL-P1 |
 | `js/screens/building_view.js` | `createBuildingWorld`'s input handlers (`:166`) gain `release` (Z8) | CL-P1 |
-| `scripts/paint_measure/` (new: `measure.py`, `checks.py`, `hooks.js`) and `scripts/tests/test_paint_measure.py` | 7.3 | CL-P1 (`no-outside` added by CL4, `insets` owed by CW6b: `HANDOFF.md`; `bmark-inside` by CL5) |
+| `scripts/paint_measure/` (new: `measure.py`, `checks.py`, `hooks.js`) and `scripts/tests/test_paint_measure.py` | 7.3 | CL-P1 (`no-outside` added by CL4, `insets` not written: "Amendments as built" J; `bmark-outside` by CL5) |
 | `js/app/paint-service.js` | `takeNext` generation, newest first (Z4) | CL-P1 |
 | `js/screens/city_view-world.js` | CL-P1: `askTile` Z3; `syncTiles` and `placeTile` Z1, Z4, Z5; `halfFromCache` Z6; `TILE_BUDGET` Z7; `blank`, `free` and uploads Z10; sleep and wake, `placeLight` Z11. CL3: the facade fallback gradient and its clearing; `buildingAt` (pick by `buildingBox`). CL2a: `tileKey`, `askTile` spec and `lightScene` lamps with no `model.decor`. CL4: `levels`, `bounds = plan.extent`, `frameOf` city = `home` (phone branch deleted), `--wb-world-lawn`, `drawLabels` by `buildingBox`, the project index, the given frames clamped. CL5: the mark, `pointed` and `focused`, re-pick at settle. | CL-P1, CL3, CL2a, CL4, CL5 |
 | `css/screens.css` | CL-P1: `@property` (Z9), the `will-change` class. CL4: `.wb-scr-02-world { background-color: var(--wb-world-lawn); }`. CL5: `.wb-scr-02-bmark { position: absolute; left: 0; z-index: 2; pointer-events: none; }` and `.wb-scr-02-bmark > .wb-blk-wp-ring { inset: 0; }`, one rule per line. | CL-P1, CL4, CL5 |
@@ -1263,7 +1269,7 @@ python3 scripts/test_slots.py -- uv run --with pytest==9.1.1 --with pytest-xdist
 - **Tests:** the CL4 rows of 11; every CW test that named `LEVELS`.
 - **Done when:**
   - the tests pass;
-  - `checks.py --check insets` (owed by CW6b: `HANDOFF.md`) and `--check no-outside` exit 0.
+  - `checks.py --check insets` (not written: "Amendments as built" J) and `--check no-outside` exit 0.
 
 ### CL-P2: hold the level, rescale interiors (F5–F7)
 
@@ -1282,7 +1288,7 @@ python3 scripts/test_slots.py -- uv run --with pytest==9.1.1 --with pytest-xdist
 - **Read (code):** `screens/city_view-world.js` (`pick`, `buildingAt`, `point`, `pointed`, `flying`, `drawTwin`, the building container); `blocks/world-marks.js` `brackets`; `css/blocks.css:806-811`; `css/screens.css:93`; `blocks/world-figure.js:93-123`.
 - **Files:** `screens/city_view-world.js`, `css/screens.css`, the frames of 12.
 - **Tests:** the CL5 rows of 11.
-- **Done when:** the tests pass, `checks.py --check bmark-inside` exits 0, and the two frames are in the pull request.
+- **Done when:** the tests pass, `checks.py --check bmark-outside` exits 0, and the two frames are in the pull request.
 
 **Out of scope:** figures walking in parks; animated water; a playground (W2-55); buildings other than the projects'; any service change.
 
@@ -1292,7 +1298,7 @@ python3 scripts/test_slots.py -- uv run --with pytest==9.1.1 --with pytest-xdist
 
 1. **The city grows** (234 blocks at 60 projects). Mitigation: `blocksIn` on slices, per-block decor in the Worker with a capped cache, and memoised keys. The spy test of 7.1 guards it.
 2. **Cold tiles at the overview** (5.4). On dpr 2 the view is 40–54 ground@1 jobs and the ring 70–88. On dpr 1 the 1/2 tiles are `halfGround` until Z6 has their children. Facades show at once and lawn fills the rest; CL-P2 measures both against 7.2's cold targets.
-3. **Insets move.** The counts rest on the measured insets (2.3). The `insets` check (owed by CW6b: `HANDOFF.md`) fails when the frame changes them, and the count test is then updated with the new values. With the feed open at 1280 × 720 the overview shows 1 building, by rule (6.3).
+3. **Insets move.** The counts rest on the measured insets (2.3). The `insets` check (not written: "Amendments as built" J) fails when the frame changes them, and the count test is then updated with the new values. With the feed open at 1280 × 720 the overview shows 1 building, by rule (6.3).
 4. **Sparser city.** Drags between pairs are longer. The twin list and the left list give quick reach, and flights cap at 900 ms. A far flight crosses unpainted lawn: Z5 asks for the destination at the flight's start.
 5. **A2's yard seam** at the footprint's edges, if the lawn op is not position-continuous. Tested (≤ 6 mean difference) and seen at the gallery stop.
 6. **Dropped decor** where a garden is narrow. Accepted: the count is in the gallery, and every dress item of a 3-column building is pinned to fit.
@@ -1345,7 +1351,7 @@ Everything else is ruled (1, including W2-58 for spacing) or taken by recommenda
 
 | Finding | Answer | Where |
 |---|---|---|
-| MJ-A | Measured insets; free-height rule (first footprint under 736); feed and drawer cases with bound ≥ 1; the 2.3 text corrected; the `insets` check (owed by CW6b: `HANDOFF.md`). | 2.3, 6.3, 7.3, 11, 16 |
+| MJ-A | Measured insets; free-height rule (first footprint under 736); feed and drawer cases with bound ≥ 1; the 2.3 text corrected; the `insets` check (not written: "Amendments as built" J). | 2.3, 6.3, 7.3, 11, 16 |
 | MJ-B | W2-61: a notch is one step; smaller deltas keep the remainder; tests and the 7.2 target follow; `building_view.js` gets `release`, and the input guards it. | 7.1 Z8, 7.2, 10 |
 | MJ-C | Z5 covers the pinch, retargets, zoom-in, the clamped target and the upload timing. | 7.1 Z5 |
 | MJ-D | Z6 makes destination 1/2 tiles from children during moves; the child mapping is given. | 7.1 Z6 |
