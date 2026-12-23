@@ -550,8 +550,11 @@ def test_only_a_web_run_mounts_the_copy_and_gets_the_variables(on, tmp_path, mon
     for key in ("NODE_EXTRA_CA_CERTS", "SSL_CERT_FILE", "CURL_CA_BUNDLE", "REQUESTS_CA_BUNDLE", "GIT_SSL_CAINFO", "PIP_CERT"):
         assert f"{key}={ex.EXTRA_CA_RUN_MOUNT}" in argv
     assert "--network" not in argv  # no key is held here: the default network, as without the CA
+    policy = ex.extra_ca_state()["path"][:-len(".pem")] + ".policy.json"
+    assert f"{os.path.realpath(policy)}:{ex.EXTRA_CA_POLICY_MOUNT}:ro" in argv
     for network in ("none", "proxy"):
-        assert ex.EXTRA_CA_RUN_MOUNT not in " ".join(_web_run(ex, tmp_path, network))
+        other = " ".join(_web_run(ex, tmp_path, network))
+        assert ex.EXTRA_CA_RUN_MOUNT not in other and ex.EXTRA_CA_POLICY_MOUNT not in other
 
 
 def test_a_web_run_with_a_held_key_is_on_its_own_open_network_and_trusts_the_copy(on, tmp_path):
@@ -572,6 +575,29 @@ def test_with_the_setting_unset_a_web_run_mounts_no_ca(on, tmp_path, monkeypatch
     monkeypatch.delenv(ex.EXTRA_CA_ENV)
     argv = " ".join(_web_run(ex, tmp_path, "open"))
     assert ex.EXTRA_CA_RUN_MOUNT not in argv and "SSL_CERT_FILE" not in argv
+    assert ex.EXTRA_CA_POLICY_MOUNT not in argv and "policy" not in argv
+
+
+def test_the_chromium_policy_names_the_one_certificate_and_a_changed_one_is_written_again(on, tmp_path):
+    ex, fake, live = on
+    _web_run(ex, tmp_path, "open")
+    ca = ex.extra_ca_state()
+    path = Path(ex.extra_ca_policy(ca))
+    body = "".join(certificate("one").strip().splitlines()[1:-1])
+    want = {"CACertificates": [body]}
+    assert json.loads(path.read_text()) == want and "\n" not in body
+    assert path.stat().st_mode & 0o777 == 0o644
+    for spoil in (lambda: path.write_text('{"CACertificates": ["AAAA"]}'), lambda: path.chmod(0o666), path.unlink):
+        spoil()
+        _web_run(ex, tmp_path, "open")
+        assert json.loads(path.read_text()) == want and path.stat().st_mode & 0o777 == 0o644
+    path.unlink()
+    elsewhere = tmp_path / "elsewhere.json"
+    elsewhere.write_text(json.dumps(want))
+    path.symlink_to(elsewhere)  # a link is replaced by a file of ours, never followed
+    _web_run(ex, tmp_path, "open")
+    assert not path.is_symlink() and json.loads(path.read_text()) == want
+    assert sorted(p.name for p in path.parent.iterdir()) == sorted([path.name, Path(ca["path"]).name])  # no draft is left
 
 
 def test_a_changed_copy_is_refused_before_a_web_run_mounts_it(on, tmp_path):
