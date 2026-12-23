@@ -128,6 +128,23 @@ export function cellOps(blk, o) {
 }
 
 /**
+ * The square's stone: a paving a little warmer than the sidewalk with a dark band inside its edge (nearer the edge on a narrow rect). The plaza lot and the square's
+ * wings are laid with it.
+ * @param {Rect} lot
+ * @returns {Op[]}
+ */
+export function pavingOps(lot) {
+  const { x: bx, y: by, w: bw, h: bh } = lot;
+  const band = '#9a8f80';
+  const m = bw < 200 ? 4 : T(1);
+  return [
+    { t: 'floor', kind: 'sidewalk', x: bx, y: by, w: bw, h: bh, seed: 23 }, { t: 'rect', x: bx, y: by, w: bw, h: bh, c: 'rgba(196,150,96,0.10)' },
+    { t: 'rect', x: bx + m, y: by + m, w: bw - 2 * m, h: 3, c: band }, { t: 'rect', x: bx + m, y: by + bh - m - 3, w: bw - 2 * m, h: 3, c: band },
+    { t: 'rect', x: bx + m, y: by + m, w: 3, h: bh - 2 * m, c: band }, { t: 'rect', x: bx + bw - m - 3, y: by + m, w: 3, h: bh - 2 * m, c: band },
+  ];
+}
+
+/**
  * The plaza lot: stone paving a little warmer than the sidewalk with a dark band inside its edge, paths of light stone in a cross to the fountain's ring, lawn beds
  * with a stone edge in the four corners, a marble ring round the fountain with its mosaic, and a compass rose of stone on the south side.
  * @param {Rect} lot
@@ -135,11 +152,7 @@ export function cellOps(blk, o) {
  */
 export function plazaOps(lot) {
   const { x: bx, y: by, w: bw, h: bh } = lot;
-  /** @type {Op[]} */
-  const ops = [{ t: 'floor', kind: 'sidewalk', x: bx, y: by, w: bw, h: bh, seed: 23 }, { t: 'rect', x: bx, y: by, w: bw, h: bh, c: 'rgba(196,150,96,0.10)' }];
-  const band = '#9a8f80';
-  ops.push({ t: 'rect', x: bx + T(1), y: by + T(1), w: bw - T(2), h: 3, c: band }, { t: 'rect', x: bx + T(1), y: by + bh - T(1) - 3, w: bw - T(2), h: 3, c: band });
-  ops.push({ t: 'rect', x: bx + T(1), y: by + T(1), w: 3, h: bh - T(2), c: band }, { t: 'rect', x: bx + bw - T(1) - 3, y: by + T(1), w: 3, h: bh - T(2), c: band });
+  const ops = pavingOps(lot);
   ops.push({ t: 'rect', x: bx + T(1), y: by + T(1), w: bw - T(2), h: 1, c: 'rgba(255,248,232,0.5)' });
   const fcx = bx + bw / 2;
   const fcy = by + bh / 2 + 4;

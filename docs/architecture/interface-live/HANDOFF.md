@@ -6,6 +6,7 @@ Written 2026-12-22 for a cloud session. The integration branch is `feat/interfac
 
 | Commit | What |
 |---|---|
+| the CL2b merge | CL2b: five park templates, four garden templates, lakes of 25 shapes, the square's wings (`js/office/city/templates.js`), `COMPOSE_VERSION` 2; night lamps placed without composing their blocks |
 | `3d7e5e31` | CL2a: plan v2 (one project per block in row pairs, park and garden fill all around, bounded extent and home), the Worker paints slices with no decor, deep links follow an agent once its building mounts |
 | `831442ef` | merge of the ground-isolation fix into CL2a |
 | `4f53d120` | CLP1-fix: `.wb-scr-02-ground` has `isolation: isolate`, so buildings paint over the ground again |
@@ -25,10 +26,10 @@ Earlier work (the API batches, WP packages, ART-CITY, GUIDE-PICS, TOUR-STEPS, CW
 
 ## What remains, in order
 
-1. **CL2b** (spec 15 "CL2b", sections 3.3, 3.4 gardens and square, 3.5, 5.3): the five park templates, gardens with different lawns and ponds with fixed shapes, the square, the gallery stops `park-templates`, `gardens-square` and `ponds` shown before the goldens. It also owns "the two gardens of every block differ", moved from CL2a, and replaces the interim plain lawns and the interim garden edge hedges.
-2. **CL4 and CL-P2** (CL4: camera, levels and the never-outside rule, spec 2.3, 6, 7.1, 8.2, 12, 13; CL-P2: hold the level and rescale interiors, F5 to F7, rows Z12 and Z13). CL4 lands right after CL2a's merge in practice, so it may run in parallel with CL2b when their files are disjoint (W2-62); it must merge before anything leaves `feat/interface-live` (W2-67). CL4 also anchors labels at `buildingBox` (the CL3 review's m6) and adds the winter yard fallback colour (`fallbacks.yard()` from the grass op). CL-P2 is built with CL4 or right after it. Done when `checks.py --check insets` and `--check no-outside` exit 0 and, for CL-P2, the driver on CL4's levels meets the CL-P2 targets of spec 7.2, including the retina overview, or the recorded choice.
+1. **CL2c** (the furnished patio): accepted by the maintainer (2026-12-22). The project's patio is a large bare deck with two umbrellas and looks emptier than the gardens beside it.
+2. **CL4 and CL-P2** (CL4: camera, levels and the never-outside rule, spec 2.3, 6, 7.1, 8.2, 12, 13; CL-P2: hold the level and rescale interiors, F5 to F7, rows Z12 and Z13). CL4 lands right after CL2a's merge in practice, and it must merge before anything leaves `feat/interface-live` (W2-67). CL4 also anchors labels at `buildingBox` (the CL3 review's m6) and adds the winter yard fallback colour (`fallbacks.yard()` from the grass op). CL-P2 is built with CL4 or right after it. Done when `checks.py --check insets` and `--check no-outside` exit 0 and, for CL-P2, the driver on CL4's levels meets the CL-P2 targets of spec 7.2, including the retina overview, or the recorded choice.
 3. **CL5** (building marks, spec 9): brackets on hover, the box from `buildingBox`; `checks.py --check bmark-inside` exits 0 and the two frames go in the pull request.
-4. **CW6** (CITY-WORLD step 6, last): cleanup of the old city painter, `paintFacade` and `facadeHeight` leftovers, facade lit bays from room lights, strip uploads and a frame check. Its frame-time rows change as spec 15 says: (b) "desk at 1/2, dragging", (e) "phone at the overview (1/4) and at 1/2", (f) "the first overview of a 20-project city", plus a row "a light tile over the densest block". The CITY-WORLD spec is not in the repository; take the cleanup list from the spec text and from `git grep` for the names above.
+4. **CW6** (CITY-WORLD step 6, last): cleanup of the old city painter, `paintFacade` and `facadeHeight` leftovers, facade lit bays from room lights, strip uploads and a frame check. Its frame-time rows change as spec 15 says: (b) "desk at 1/2, dragging", (e) "phone at the overview (1/4) and at 1/2", (f) "the first overview of a 20-project city", plus a row "a light tile over the densest block" (CL2b's figures are in "Amendments as built" E: the draw is inside the budget, and a cold `lamps()` no longer composes blocks: 7, 19 and 33 ms at mips 1, 1/2 and 1/4, against 22, 37 and 61 before CL2b). The CITY-WORLD spec is not in the repository; take the cleanup list from the spec text and from `git grep` for the names above.
 5. **Doc amendments** in the private docs repository (spec section 14, plus the CITY-WORLD ones): written as local commits for the maintainer to push; never pushed from a session.
 6. **Final pull request** from `feat/interface-live` into `main`, last: regenerate the guide pictures last, list every decision of `DECISIONS.md`, list the open items below, and wait for the maintainer's yes before any merge.
 
@@ -37,7 +38,6 @@ Earlier work (the API batches, WP packages, ART-CITY, GUIDE-PICS, TOUR-STEPS, CW
 - **W2-67:** CL2a's interim misses (72 MB, 146 jobs at the 1/16 fit; targets 40 MB and 60 jobs) are accepted on the integration branch only. CL4 re-measures both at its new lowest level (1/2, desk) before anything leaves `feat/interface-live`. Report the table in CL4's merge.
 - **W2-65:** desk dpr 2 cold burst-out was 1825 ms median, 3024 ms worst, against a cached target of 1000. CL4's new lowest level removes most of that path; re-measure after CL4 and record the figure.
 - **W2-62:** a missed cold-overview target is decided when measured; rescaling a target by 30% when the re-measured "before" differs is accepted.
-- The page after CL2a is an interim: do not present it as the look until CL2b.
 - Targets and the harness: spec 7.2 and 7.3. Report both "view sharp" and "sharp, ring included" (W2-66).
 
 ## The pipeline each package follows
