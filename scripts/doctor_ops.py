@@ -34,6 +34,9 @@ What each check can and cannot verify:
                   ok, locked or not signed in, not installed or not recognised, and a mapping file that is refused (a link, readable by
                   others, a reference that fails the syntax check). It cannot tell that a given reference points at an item, or that a
                   service account's hourly limit is not spent. It may make a locked desktop app ask the person to unlock it, as any read.
+  delivery        whether a messaging app said that it did not deliver messages it had accepted (the bridge's record, <state folder>/messaging-<platform>-delivery.json,
+                  package CLOUD-FAILED). It CAN tell what the app last said and since when; it cannot tell of a message the app said nothing about, and a
+                  failure stays until a message sent after it arrives. It reads; it sends nothing.
   image           the eval image (the states of scripts/doctor.py image_state), with the setup command to run when it is not present
                   (decision D39: the first pull is an explicit step, never automatic and never in the middle of a dispatch).
   images          the images of earlier definitions of the providers that build one (the converter, the exporter): their count and total
@@ -47,6 +50,8 @@ Standard library only.
 from __future__ import annotations
 
 import getpass
+import glob
+import json
 import os
 import platform
 import shutil
@@ -313,7 +318,6 @@ def lease_check(data_dir, project=None) -> dict:
     `<data_dir>/lease-takeover.json`). A takeover is not an error, but two machines were writing one folder not long ago, so it is told."""
     if not data_dir:
         return {"status": "unverified", "detail": "no project was given (--project), so the lease record is not known"}
-    import json
     path = os.path.join(data_dir, "lease-takeover.json")
     try:
         with open(path, encoding="utf-8") as f:
@@ -328,9 +332,46 @@ def lease_check(data_dir, project=None) -> dict:
                    f"{project or '<project>'} --ack-lease"}
 
 
+def state_folder(environment=None) -> str:
+    """The per-user state folder of the messaging bridge: the rule of runtime/messaging_ledger.py, written again here because scripts/ may not import runtime/."""
+    environment = os.environ if environment is None else environment
+    if environment.get("OPENHORA_STATE_DIR"):
+        return os.path.abspath(environment["OPENHORA_STATE_DIR"])
+    xdg = environment.get("XDG_STATE_HOME")
+    if xdg and os.path.isabs(xdg):
+        return os.path.join(xdg, "openhora")
+    return os.path.join(os.path.expanduser("~"), ".local", "state", "openhora")
+
+
+def delivery_check(folder) -> dict:
+    """What the messaging apps say they are not delivering, from the records in the state folder: the open entries' own sentences, each with its last time."""
+    said, unread = [], []
+    try:
+        os.listdir(folder)
+    except FileNotFoundError:
+        return {"status": "ok", "detail": f"no messaging bridge has kept a record in {folder}"}
+    except OSError as e:
+        return {"status": "unverified", "detail": f"{folder} cannot be listed ({e.__class__.__name__}), so what was not delivered is not known"}
+    for path in sorted(glob.glob(os.path.join(glob.escape(folder), "messaging-*-delivery.json"))):
+        try:
+            with open(path, encoding="utf-8") as f:
+                entries = json.load(f)["entries"]
+            said += [f"{e['text']} The last one failed at {e['last']}." for e in entries if e["until"] is None]
+        except (OSError, ValueError, KeyError, TypeError):
+            unread.append(path)
+    if said:
+        return {"status": "warn", "detail": " ".join(said) + (f" (not read: {', '.join(unread)})" if unread else ""),
+                "fix": "mend what the sentence names. It clears when a later message arrives (for \"Some messages\", one to that same person), or, after the "
+                       "bridge is started again, with the first message that arrives to anyone. If you no longer "
+                       f"use that app, delete its messaging-<platform>-delivery.json in {folder}"}
+    if unread:
+        return {"status": "unverified", "detail": f"{', '.join(unread)} cannot be read, so what was not delivered is not known"}
+    return {"status": "ok", "detail": f"no messaging app said that it is not delivering messages (records in {folder})"}
+
+
 def run_all(*, project=None, min_free_gib=MIN_FREE_GIB, image=None, probe=None, load_config=None, tool=None, run=None,
-            system=None, usage=shutil.disk_usage, listdir=os.listdir, home=None, user=None, manager_probe=None, families=None, box=None) -> dict:
-    """Every check, as {"linger", "sources_access", "disk", "proxy_logs", "lease", "secret_store", "password_manager", "image", "images", "project"}. `load_config(project)` gives
+            system=None, usage=shutil.disk_usage, listdir=os.listdir, home=None, user=None, manager_probe=None, families=None, box=None, state=None) -> dict:
+    """Every check, as {"linger", "sources_access", "disk", "proxy_logs", "lease", "delivery", "secret_store", "password_manager", "image", "images", "project"}. `load_config(project)` gives
     the project's configuration (its data_dir and sources_dir) or raises; every seam is a keyword so a test passes a fake."""
     paths, note = {}, None
     if project:
@@ -345,6 +386,7 @@ def run_all(*, project=None, min_free_gib=MIN_FREE_GIB, image=None, probe=None, 
         "disk": disk_check(paths, min_free_gib, usage),
         "proxy_logs": proxy_logs_check(tool),
         "lease": lease_check(paths.get("data_dir"), project),
+        "delivery": delivery_check(state or state_folder()),
         "secret_store": secret_store_check(probe) if probe else {"status": "unverified", "detail": "no probe was given"},
         "password_manager": password_manager_check(manager_probe) if manager_probe else {"status": "unverified", "detail": "no probe was given"},
         "image": image_check(image),

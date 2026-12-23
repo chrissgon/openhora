@@ -231,7 +231,8 @@ ALLOWED = (
     ("runtime/cli.py", ("runtime/ops.py",)),
     ("runtime/chat.py", ("runtime/ops.py",)),
     ("runtime/service.py", ("runtime/ops.py", "runtime/shell_kit.py", "runtime/service_bridge.py")),
-    ("runtime/service_bridge.py", ("runtime/messaging.py",)),
+    # (CLOUD-FAILED: and it reads what the bridge recorded as not delivered, through two of the bridge's modules that import nothing else of the runtime)
+    ("runtime/service_bridge.py", ("runtime/messaging.py", "runtime/messaging_ledger.py", "runtime/messaging_delivery.py")),
     ("runtime/mcp.py", ("runtime/ops.py", "runtime/shell_kit.py")),
     ("runtime/shell_kit.py", ()),
     # the messaging bridge (MSG-1): a shell over ops.py and the kit, with its own modules; the modules reach the kit and the
@@ -411,8 +412,10 @@ def test_the_rules_the_diagram_states_hold_for_the_code_as_it_is():
             assert target in ("runtime/ops.py", "runtime/shell_kit.py"), (file, target)
         if file == "runtime/service.py":  # the same, and service_bridge.py, which starts the bridge as a child process
             assert target in ("runtime/ops.py", "runtime/shell_kit.py", "runtime/service_bridge.py"), (file, target)
-        if file == "runtime/service_bridge.py":  # it imports nothing of the runtime and names the bridge's command only
-            assert target == "runtime/messaging.py", (file, target)
+        if file == "runtime/service_bridge.py":  # it names the bridge's command and reads the bridge's own record
+            assert target in ("runtime/messaging.py", "runtime/messaging_ledger.py", "runtime/messaging_delivery.py"), (file, target)
+        if file in ("runtime/messaging_ledger.py", "runtime/messaging_delivery.py"):  # what the service's child module imports reaches nothing further
+            assert False, (file, target)
         if file == "runtime/shell_kit.py":  # the kit imports nothing of the runtime: it is handed the operations object
             assert not target.startswith("runtime/"), (file, target)
         if file.startswith("runtime/handlers/") and (file, target) not in TOLERATED:
