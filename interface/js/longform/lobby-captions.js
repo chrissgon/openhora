@@ -28,6 +28,9 @@ const OPTIONAL_HINT = "Optional; the renderer checks it";
 export const SOUND_LAN = "The sounds of the video are chosen and approved on this computer's own page (127.0.0.1) only.";
 export const MEDIA_LAN = "The pictures of the media set are shown on this computer's own page (127.0.0.1) only.";
 export const MEDIA_CREDIT_LINE = "Credit to put in the caption";
+export const NO_PICTURE = "The picture could not be shown, so it cannot be approved here.";
+export const CLIP_LINE = "This clip is not played here: the sheet of the chosen pictures shows it.";
+export const STILL_RUNNING = "A step you started is still running. This page waits for it.";
 export const MEDIA_WEB_NOTE = "They can also be searched on the web: no licence is checked, and each file found there needs its own approval after a copyright warning.";
 
 const noun = (n, one, many) => `${n} ${n === 1 ? one : many}`;
@@ -130,6 +133,8 @@ export function createCaptionReview(env) {
   let explainPreview = null;   // the answer of video-media-scan-explain without confirm: the text that would go to the model that explains it, and which model
   let ownInfo = {};            // slot -> the answer of video-media-approve-asset without confirm: the warning, the host, the page and the claim of a file found on the web
   let mediaLine = "";          // a plain line about the media set
+  let fetchAsked = false;      // "Fetch the picks" was pressed: what would be downloaded, and from where, stands with the button that does it
+  const running = new Map();   // "<project> <task>" -> the start of a step whose job has not ended: it outlives the dialog, so that a second one is never started beside it
   let reviseText = "";         // the person's words for a revision of the director's last proposal (VQ-P8e)
   let mediaProblem = "";       // the sentence for search words the page can tell are wrong
   let sheetUrls = {};          // the name of a picture the renderer made -> its blob URL
@@ -287,6 +292,7 @@ export function createCaptionReview(env) {
     audioApproval = null;
     ownInfo = {};
     mediaLine = "";
+    fetchAsked = false;
   }
 
   async function loadStill(mine) {
@@ -390,9 +396,52 @@ export function createCaptionReview(env) {
     draw();
   }
 
+  const keyOf = () => `${project()} ${task}`;
+
+  /** The end of the job `id` of the step kept under `key`. Closing the dialog stops the wait, never the job, so the step stays kept. */
+  async function follow(key, id) {
+    try {
+      const job = await env.api.pollJob(id, POLL_MS, { signal: control ? control.signal : undefined });
+      running.delete(key);
+      return job;
+    } catch (e) {
+      if (!(e && e.name === "AbortError")) running.delete(key);
+      throw e;
+    }
+  }
+
   async function runJob(call) {
-    const started = await call();
-    return env.api.pollJob(started.job, POLL_MS, { signal: control ? control.signal : undefined });
+    const key = keyOf();
+    const start = call();
+    running.set(key, start);
+    let started;
+    try {
+      started = await start;
+    } catch (e) {
+      running.delete(key);
+      throw e;
+    }
+    return follow(key, started.job);
+  }
+
+  /** A step left running when the dialog was closed: every control stays off until its job ends, then what it said is drawn and the review is read again. */
+  async function waitFor(key, start) {
+    const mine = generation;
+    try {
+      const job = await follow(key, (await start).job);
+      if (mine !== generation) return;
+      const result = job.result || {};
+      failure = job.state === "failed" ? (job.error && job.error.message) || "The step failed." : "";
+      notice = failure ? "" : result.message || (result.started !== undefined || result.failed ? resultText(job) : "");
+    } catch (e) {
+      if (mine !== generation) return;
+      notice = "";
+      failure = failureText(e);
+    }
+    busy = false;
+    if (env.refresh) await env.refresh();
+    if (mine !== generation) return;
+    await read(true);
   }
 
   async function continueVideo() {
@@ -540,8 +589,21 @@ export function createCaptionReview(env) {
       if (sheetUrls[name]) URL.revokeObjectURL(sheetUrls[name]);
       sheetUrls[name] = URL.createObjectURL(blob);
     } catch (e) {
-      if (mine === generation) mediaLine = failureText(e);
+      if (mine !== generation) return;
+      dropSheet(name);
+      mediaLine = failureText(e);
     }
+  }
+
+  function dropSheet(name) {
+    if (sheetUrls[name]) URL.revokeObjectURL(sheetUrls[name]);
+    delete sheetUrls[name];
+  }
+
+  /** In place of an approval whose picture is not on the page. */
+  function noPicture(name) {
+    return [h("p", { class: "wb-cr-line wb-cr-problem wb-cr-no-picture", role: "note", text: NO_PICTURE }),
+      h("div", { class: "wb-cr-actions" }, button("Try again", () => mediaStep(() => loadSheet(name, generation), false, () => {})))];
   }
 
   /** One call of the media set: `call()` answers a job (find, fetch) or the answer itself (approve); `done(result)` keeps what came back. A refusal is shown as it came. */
@@ -587,6 +649,7 @@ export function createCaptionReview(env) {
         mediaPreview = null;
         mediaFetched = null;
         mediaApproval = null;
+        fetchAsked = false;
         revokeSheets();
         mediaLine = result.message || "";
         if (result.sheet) await loadSheet(result.sheet, mine);
@@ -605,6 +668,7 @@ export function createCaptionReview(env) {
         webPreview = null;
         mediaFetched = null;
         mediaApproval = null;
+        fetchAsked = false;
         ownInfo = {};
         revokeSheets();
         mediaLine = result.message || "";
@@ -698,10 +762,28 @@ export function createCaptionReview(env) {
     });
   }
 
+  /** What "Download them" would download: the picked files and where each comes from (a web file by the host of its page, when this dialog has seen it). */
+  function fetchWords(picks) {
+    const from = [...new Set(picks.map((s) => {
+      const source = String(s.pick).split(":")[0];
+      if (source !== "web") return source;
+      const found = candidatesOf(s.slot).find((c) => c.pick === s.pick);
+      return found && found.page_host ? `the web (${found.page_host})` : "the web";
+    }))];
+    const list = from.length > 1 ? `${from.slice(0, -1).join(", ")} and ${from[from.length - 1]}` : from[0];
+    return `This downloads ${noun(picks.length, "file", "files")} from ${list} for this video.`;
+  }
+
   function fetchPicks() {
+    if (busy) return null;
+    // the service voids an earlier approval and removes the earlier files before it downloads, so none of them is shown from here, whatever the job answers
+    fetchAsked = false;
+    mediaFetched = null;
+    mediaApproval = null;
+    ownInfo = {};
+    for (const name of Object.keys(sheetUrls)) if (name === "sheet.png" || name.startsWith("asset-")) dropSheet(name);
     return mediaStep(() => env.api.videoMediaFetchPicks(project(), task), true, async (result, mine) => {
       mediaFetched = result;
-      mediaApproval = null;
       revokeSheets();
       mediaLine = result.message || "";
       await loadSheet(result.sheet, mine);
@@ -714,6 +796,7 @@ export function createCaptionReview(env) {
       mediaApproval = result;
       explainPreview = null;
       ownInfo = {};
+      await loadSheet("sheet.png", mine);      // the picture of the set as it is read now
       await loadOwn(result, mine);
     });
   }
@@ -826,11 +909,11 @@ export function createCaptionReview(env) {
   }
 
   function findSound(kind, confirm) {
-    const words = soundTyped[kind].trim();
+    const words = confirm ? soundFind.asked : soundTyped[kind].trim();      // the confirm sends the words that were previewed, not what the field holds now
     if (!words) return Promise.resolve();
     return mediaStep(() => env.api.audioFind(project(), kind, words, confirm), true, async (result) => {
       if (confirm) { dropListen(); soundStep = null; }
-      soundFind = result;
+      soundFind = { ...result, asked: words };
       mediaLine = result.message || "";
     });
   }
@@ -965,7 +1048,9 @@ export function createCaptionReview(env) {
     const preview = sheetImage("sheet-preview.png", "The candidates, drawn on a sheet");
     if (preview) parts.push(preview);
     const picked = slots.length > 0 && slots.every((s) => s.pick);
-    if (mediaFound) parts.push(h("div", { class: "wb-cr-actions" }, button("Fetch the picks", fetchPicks, { disabled: !picked })));
+    const picks = slots.filter((s) => s.pick);
+    if (mediaFound && picks.length) parts.push(h("div", { class: "wb-cr-actions" }, button("Fetch the picks", () => { fetchAsked = true; draw(); }, { disabled: !picked })));
+    if (mediaFound && picked && fetchAsked) parts.push(h("p", { class: "wb-cr-line wb-cr-fetch-words", text: fetchWords(picks) }), h("div", { class: "wb-cr-actions" }, button("Download them", fetchPicks)));
     const final = sheetImage("sheet.png", "The pictures that were picked");
     if (final) parts.push(final);
     if (mediaFetched) {
@@ -988,7 +1073,8 @@ export function createCaptionReview(env) {
         for (const line of summary.credits) parts.push(h("p", { class: "wb-steps-note wb-cr-note wb-cr-credit", text: line }));
       }
       if (summary.own.length) parts.push(h("p", { class: "wb-steps-note wb-cr-note", text: `These files need their own approval: ${summary.own.join(", ")}.` }));
-      if (!summary.approved) parts.push(h("div", { class: "wb-cr-actions" }, button("Approve the media", approveMedia)));      // a file found on the web is approved after the set, one by one, below
+      // nothing is approved unseen; a file found on the web is approved after the set, one by one, below
+      if (!summary.approved) parts.push(...(sheetUrls["sheet.png"] ? [h("div", { class: "wb-cr-actions" }, button("Approve the media", approveMedia))] : noPicture("sheet.png")));
       if (summary.approved) {
         for (const slot of summary.own) {
           const info = ownInfo[slot];
@@ -997,9 +1083,12 @@ export function createCaptionReview(env) {
           box.append(h("p", { class: "wb-steps-note wb-cr-note", text: `Claimed by the page, not checked: ${info.licence_claim || "none stated"}` }));
           if (info.screen_work) box.append(h("p", { class: "wb-steps-note wb-cr-note", text: SCREEN_WORK_LINE }));
           box.append(...scanParts(info.scan));
-          const img = info.file ? sheetImage(info.file, `The file for slot ${slot}`) : null;
-          if (img) box.append(img);
-          box.append(h("div", { class: "wb-cr-actions" }, button("Approve this file", () => approveOwn(slot))));
+          const clip = info.file === "sheet.png";      // a clip is shown by the sheet of the set; a picture by the file whose name holds the sha256 that is approved
+          const name = clip ? "sheet.png" : `asset-${info.sha256.slice(0, 12)}.png`;
+          const img = info.file === name ? sheetImage(name, `The file for slot ${slot}`) : null;
+          if (clip) box.append(h("p", { class: "wb-steps-note wb-cr-note", text: CLIP_LINE }));
+          if (img) box.append(img, h("div", { class: "wb-cr-actions" }, button("Approve this file", () => approveOwn(slot))));
+          else box.append(...noPicture(name));
           parts.push(box);
         }
       }
@@ -1224,8 +1313,10 @@ export function createCaptionReview(env) {
     if (view.revisable) {
       const field = h("input", { class: "wb-cr-director-field", type: "text", maxlength: "1000", "aria-label": "What to change" });
       field.value = reviseText;
-      field.addEventListener("input", () => { reviseText = field.value; });
-      out.push(h("div", { class: "wb-cr-actions" }, field, button(view.reviseButton, () => proposeEdit(reviseText.trim()))));
+      // off while the field is empty: with no words it would start a whole new proposal, which is paid for
+      const revise = button(view.reviseButton, () => { if (reviseText.trim()) proposeEdit(reviseText.trim()); }, { disabled: !reviseText.trim() });
+      field.addEventListener("input", () => { reviseText = field.value; revise.disabled = busy || !reviseText.trim(); });
+      out.push(h("div", { class: "wb-cr-actions" }, field, revise));
     }
     return out;
   }
@@ -1458,15 +1549,24 @@ export function createCaptionReview(env) {
       explainPreview = null;
       ownInfo = {};
       mediaLine = "";
+      fetchAsked = false;
       mediaProblem = "";
       wordsTyped = {};
       revokeLooks();
       lookLine = "";
       layoutExtra = { show: "", search: "", want: "image" };
+      const key = keyOf();
+      const left = running.get(key);
+      if (left) {
+        busy = true;
+        notice = STILL_RUNNING;
+      }
       loading = true;
       draw();
       if (!el.open && typeof el.showModal === "function") el.showModal();
+      const mine = generation;
       await read(false);
+      if (left && mine === generation) waitFor(key, left);      // not waited for here: the dialog is open and drawn
     },
   };
 }

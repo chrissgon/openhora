@@ -120,13 +120,13 @@ out.preview = { calls: r.calls.filter((c) => c[0] === "find"), line: textOf(byCl
 click(btn(r.el, "Send the words and search")); await settle();
 const cands = byClass(r.el, "wb-cr-candidate");
 out.found = { calls: r.calls.filter((c) => c[0] === "find"), lines: cands.map((c) => textOf(byClass(c, "wb-cr-line")[0])), pages: cands.map((c) => byClass(c, "wb-cr-page").map(textOf)),
-  files: r.calls.filter((c) => c[0] === "file").map((c) => c[1]), imgs: tag(r.el, "img").map((i) => i.attrs.src.slice(0, 5)), anchors: tag(r.el, "a").length, fetchDisabled: btn(r.el, "Fetch the picks").disabled,
+  files: r.calls.filter((c) => c[0] === "file").map((c) => c[1]), imgs: tag(r.el, "img").map((i) => i.attrs.src.slice(0, 5)), anchors: tag(r.el, "a").length, fetchButton: labels(r.el).includes("Fetch the picks"),
   notice: textOf(byClass(r.el, "wb-cr-notice").slice(-1)[0]) };
 // a pick, then the fetch, then the set to read and approve
 click(btn(cands[0], "Pick this")); await settle();
 out.pick = { sent: r.calls.filter((c) => c[0] === "edit").slice(-1)[0][2], fetchDisabled: btn(r.el, "Fetch the picks").disabled, picked: textOf(byClass(r.el, "wb-cr-media-slot")[0]).includes("Picked: shelf:item-1"),
   button: labels(byClass(r.el, "wb-cr-candidate")[0]) };
-click(btn(r.el, "Fetch the picks")); await settle();
+click(btn(r.el, "Fetch the picks")); await settle(); click(btn(r.el, "Download them")); await settle();
 out.fetched = { calls: r.calls.filter((c) => c[0] === "fetch").length, files: r.calls.filter((c) => c[0] === "file").map((c) => c[1]).slice(-2), imgs: tag(r.el, "img").length, provided: byClass(r.el, "wb-cr-provided").map(textOf), anchorsToo: tag(r.el, "a").length, read: labels(r.el).includes("Read the media set") };
 click(btn(r.el, "Read the media set")); await settle();
 out.read = { text: textOf(r.el).includes(`This set has the hash ${"a".repeat(64)}.`), credit: byClass(r.el, "wb-cr-credit").map(textOf), head: textOf(r.el).includes(MEDIA_CREDIT_LINE), approve: labels(r.el).includes("Approve the media"), calls: r.calls.filter((c) => c[0] === "approve") };
@@ -153,7 +153,7 @@ def test_the_pictures_section_sends_nothing_until_the_words_are_confirmed_and_wa
     assert got["found"]["lines"] == ["Picture 1: shelf: cc-by-4.0, by Bram Hollow, 1600x1200, \"A shop 1\"", "Picture 2: shelf: cc0-1.0, 1600x1200, \"A shop 2\""]
     assert got["found"]["pages"] == [["Page: https://shelf.example/p/item-1"], []], "the page address is text"
     assert got["found"]["files"] == ["sheet-preview.png"] and got["found"]["imgs"] == ["blob:"] and got["found"]["anchors"] == 0, "no link and no image from another host"
-    assert got["found"]["fetchDisabled"] is True and got["found"]["notice"].startswith("2 candidates for 1 slots")
+    assert got["found"]["fetchButton"] is False and got["found"]["notice"].startswith("2 candidates for 1 slots")
     assert got["pick"]["sent"] == [{"op": "slot_asset", "slot": "beat7", "pick": "shelf:item-1"}] and got["pick"]["fetchDisabled"] is False and got["pick"]["picked"] is True
     assert got["pick"]["button"] == ["Picked"]
     assert got["fetched"]["provided"] == ["Media provided by shelf (https://shelf.example/terms)"] and got["fetched"]["anchorsToo"] == 0 and got["fetched"]["imgs"] == 2, "the sheet and the picture of the set load (the file name the answer sends)"
@@ -175,7 +175,7 @@ const r = makeStock({ scan });
 await r.review.open(900, "review"); await settle();
 type(tag(byClass(r.el, "wb-cr-media-slot")[0], "input")[0], "shop front"); click(btn(r.el, "Use these words")); await settle();
 click(btn(r.el, "Find media")); await settle(); click(btn(r.el, "Send the words and search")); await settle();
-click(btn(byClass(r.el, "wb-cr-candidate")[0], "Pick this")); await settle(); click(btn(r.el, "Fetch the picks")); await settle();
+click(btn(byClass(r.el, "wb-cr-candidate")[0], "Pick this")); await settle(); click(btn(r.el, "Fetch the picks")); await settle(); click(btn(r.el, "Download them")); await settle();
 out.beforeRead = byClass(r.el, "wb-cr-scan-row").length;
 click(btn(r.el, "Read the media set")); await settle();
 const quote = byClass(r.el, "wb-cr-scan-quote");
@@ -186,7 +186,7 @@ const none = makeStock({ scan: { state: "done", reason: null, heading: "h", scop
 await none.review.open(900, "review"); await settle();
 type(tag(byClass(none.el, "wb-cr-media-slot")[0], "input")[0], "shop front"); click(btn(none.el, "Use these words")); await settle();
 click(btn(none.el, "Find media")); await settle(); click(btn(none.el, "Send the words and search")); await settle();
-click(btn(byClass(none.el, "wb-cr-candidate")[0], "Pick this")); await settle(); click(btn(none.el, "Fetch the picks")); await settle(); click(btn(none.el, "Read the media set")); await settle();
+click(btn(byClass(none.el, "wb-cr-candidate")[0], "Pick this")); await settle(); click(btn(none.el, "Fetch the picks")); await settle(); click(btn(none.el, "Download them")); await settle(); click(btn(none.el, "Read the media set")); await settle();
 out.nothing = byClass(none.el, "wb-cr-scan-head").length;
 console.log(JSON.stringify(out));
 """
@@ -223,7 +223,7 @@ const walkTo = async (r) => {
   await r.review.open(900, "review"); await settle();
   type(tag(byClass(r.el, "wb-cr-media-slot")[0], "input")[0], "shop front"); click(btn(r.el, "Use these words")); await settle();
   click(btn(r.el, "Find media")); await settle(); click(btn(r.el, "Send the words and search")); await settle();
-  click(btn(byClass(r.el, "wb-cr-candidate")[0], "Pick this")); await settle(); click(btn(r.el, "Fetch the picks")); await settle(); click(btn(r.el, "Read the media set")); await settle();
+  click(btn(byClass(r.el, "wb-cr-candidate")[0], "Pick this")); await settle(); click(btn(r.el, "Fetch the picks")); await settle(); click(btn(r.el, "Download them")); await settle(); click(btn(r.el, "Read the media set")); await settle();
 };
 const r = makeStock({ explained: offered, extraApi: extra });
 await walkTo(r);
@@ -273,7 +273,7 @@ const own = makeStock({ own: ["beat9"] });
 await own.review.open(900, "review"); await settle();
 type(tag(byClass(own.el, "wb-cr-media-slot")[0], "input")[0], "shop front"); click(btn(own.el, "Use these words")); await settle();
 click(btn(own.el, "Find media")); await settle(); click(btn(own.el, "Send the words and search")); await settle();
-click(btn(byClass(own.el, "wb-cr-candidate")[0], "Pick this")); await settle(); click(btn(own.el, "Fetch the picks")); await settle(); click(btn(own.el, "Read the media set")); await settle();
+click(btn(byClass(own.el, "wb-cr-candidate")[0], "Pick this")); await settle(); click(btn(own.el, "Fetch the picks")); await settle(); click(btn(own.el, "Download them")); await settle(); click(btn(own.el, "Read the media set")); await settle();
 out.own = { text: textOf(own.el).includes("These files need their own approval: beat9."), disabled: btn(own.el, "Approve the media").disabled };
 // the local network: the section says so and draws no control and loads no picture
 const lan = makeStock({ host: "192.168.1.20" });
@@ -419,7 +419,7 @@ out.found = { calls: r.calls.filter((c) => c[0] === "web"), head: cands.map((c) 
   pages: cands.map((c) => byClass(c, "wb-cr-page").map(textOf)), anchors: tag(r.el, "a").length, imgs: tag(r.el, "img").map((i) => i.attrs.src.slice(0, 5)), files: r.calls.filter((c) => c[0] === "file").map((c) => c[1]),
   skipped: byClass(r.el, "wb-cr-note").map(textOf).filter((t) => t.startsWith("Slot beat8")).length, buttons: labels(r.el).includes("Send the words and search the web") };
 click(btn(cands[0], "Pick this")); await settle();
-click(btn(r.el, "Fetch the picks")); await settle();
+click(btn(r.el, "Fetch the picks")); await settle(); click(btn(r.el, "Download them")); await settle();
 click(btn(r.el, "Read the media set")); await settle();
 out.read = { own: textOf(r.el).includes("These files need their own approval: beat7."), approveDisabled: btn(r.el, "Approve the media").disabled, panels: byClass(r.el, "wb-cr-own").length, calls: r.calls.filter((c) => c[0] === "own") };
 click(btn(r.el, "Approve the media")); await settle();
@@ -486,7 +486,7 @@ const walkTo = async (r) => {
   await r.review.open(900, "review"); await settle();
   type(tag(byClass(r.el, "wb-cr-media-slot")[0], "input")[0], "shop front"); click(btn(r.el, "Use these words")); await settle();
   click(btn(r.el, "Find media")); await settle(); click(btn(r.el, "Send the words and search")); await settle();
-  click(btn(byClass(r.el, "wb-cr-candidate")[0], "Pick this")); await settle(); click(btn(r.el, "Fetch the picks")); await settle(); click(btn(r.el, "Read the media set")); await settle();
+  click(btn(byClass(r.el, "wb-cr-candidate")[0], "Pick this")); await settle(); click(btn(r.el, "Fetch the picks")); await settle(); click(btn(r.el, "Download them")); await settle(); click(btn(r.el, "Read the media set")); await settle();
   click(btn(r.el, "Explain the text found")); await settle();
   click(btn(r.el, "Find media")); await settle(); click(btn(r.el, "Search the web")); await settle();
 };
