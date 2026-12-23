@@ -687,7 +687,11 @@ def test_no_lamp_bench_planter_table_or_lawn_piece_of_a_park_garden_wing_or_squa
     out = run_node(tmp_path, CHECK + PLANS + r"""
 const kinds = new Set(["lamp", "bench", "planter", "table", "snowman", "tombstone", "pumpkin", "snowBank"]);
 const lost = [], tombs = { lots: 0, odd: 0 };
-for (const dress of IDS) for (const [key, c] of cases) {
+// every garden lot of every plan, not one of each kind: a lake's shape comes from its block, and larger cities have shapes the small ones lack
+const every = [...cases];
+const larger = [[60, [3, 4, 5, 6, 7, 8]], [60, [3, 4, 5]]].map(([n, cols]) => cityPlan(Array.from({ length: n }, (_, i) => ({ id: "p" + i, cols: cols[i % cols.length] }))));
+for (const plan of [...PLANS, ...larger]) for (const blk of plan.blocks) for (const lot of partsOf(plan, blk.b).lots) if (lot.kind === "garden") every.push([keyOf(lot) + "@" + blk.b.x + "," + blk.b.y, { plan, blk, lot }]);
+for (const dress of IDS) for (const [key, c] of every) {
   const { items, dropped } = blockDecor(c.plan, c.blk.b, dress);
   for (const it of dropped) if (kinds.has(it.kind) && inLot(c.lot)(it)) lost.push([key, dress, it.kind, it.x - c.lot.x, it.y - c.lot.y]);
   if (dress === "halloween") { const n = items.filter((it) => it.kind === "tombstone" && inLot(c.lot)(it)).length; if (n) tombs.lots++; if (n % 3) tombs.odd++; }
@@ -817,3 +821,139 @@ console.log(JSON.stringify({ plans, blocks, dresses: dresses.length, compared, l
     print(out)
     assert out["plans"] == 122 and out["blocks"] > 300 and out["compared"] == out["blocks"] * out["dresses"] and out["lamps"] > 10000, out
     assert out["nbad"] == 0, out
+
+
+@needs_node
+def test_a_mirrored_template_is_the_template_reflected_in_every_list(tmp_path):
+    out = run_node(tmp_path, CHECK + TEMPLATES + r"""
+import { mirrored } from "@JS@/office/city/compose.js";
+const W = 5000;
+// how each key of a template reflects, written apart from the code it checks; a key with no rule here fails
+const rect = ([x, y, w, h]) => [W - x - w, y, w, h], centre = ([x, ...rest]) => [W - x, ...rest], piece = ([k, x, y]) => [k, W - x, y];
+const rules = { paths: rect, paving: rect, lawns: rect, stripes: rect, decks: rect, beds: rect, spots: rect, rounds: centre, copses: centre, clusters: centre, treebeds: centre,
+  rows: ([a, b, y, step]) => [W - b, W - a, y, step], hedges: ([a, b, y]) => [W - b, W - a, y], items: piece, singles: piece, fill: piece };
+const bad = [], seen = new Set();
+const all = [...Object.entries(T.PARKS), ["plaza", T.PLAZA], ["wing", T.WING]];
+for (const [name, t] of all) {
+  const m = mirrored(t, W);
+  for (const key of Object.keys(t)) {
+    seen.add(key);
+    const want = key === "meadows" ? t[key].map((l) => l.map(centre)) : key === "lake" ? { ...t[key], x: W - t[key].x } : rules[key] ? t[key].map(rules[key]) : "no rule for " + key;
+    if (JSON.stringify(m[key]) !== JSON.stringify(want)) bad.push([name, key]);
+  }
+}
+console.log(JSON.stringify({ bad: bad.slice(0, 8), seen: seen.size }));
+""")
+    assert out["bad"] == [] and out["seen"] >= 14, out
+
+
+@needs_node
+def test_no_copse_or_cluster_stands_with_one_or_two_trees(tmp_path):
+    out = run_node(tmp_path, CHECK + PLANS + r"""
+import { placeRequests, requestsOf } from "@JS@/office/city/compose.js";
+const few = [];
+let groups = 0, none = 0, thin = 0;
+for (const plan of PLANS) for (const blk of plan.blocks) {
+  const asked = requestsOf(plan, blk.b, null, 7);
+  const stands = new Set(placeRequests(asked, 7).items.map((i) => `${i.kind}|${i.x}|${i.y}|${i.seed}`));
+  for (const r of asked.requests) {
+    if (!("group" in r)) continue;
+    groups++;
+    // the rule as asked too: in these plans no copse is thinned as far as two trees, so only a cluster shows it on the ground
+    if (r.min < 3) few.push(["asked", blk.b.x, blk.b.y, r.min]);
+    const n = r.group.filter((i) => stands.has(`${i.kind}|${Math.round(i.x)}|${Math.round(i.y)}|${i.seed >>> 0}`)).length;
+    if (n === 0) none++;
+    else if (n < 3) few.push([blk.b.x, blk.b.y, n, r.group[0].x, r.group[0].y]);
+    else if (n < 5) thin++;
+  }
+}
+console.log(JSON.stringify({ groups, none, thin, few: few.slice(0, 6), n: few.length }));
+""")
+    assert out["groups"] > 500 and out["n"] == 0, out
+
+
+@needs_node
+def test_two_lakes_of_one_size_differ_in_width(tmp_path):
+    out = run_node(tmp_path, CHECK + PLANS + r"""
+const widths = {};
+for (const plan of PLANS) for (const blk of plan.blocks) for (const f of blockDecor(plan, blk.b, null).features) {
+  if (f.f !== "pond") continue;
+  const lot = partsOf(plan, blk.b).lots.find((l) => f.parts[0][0] >= l.x && f.parts[0][0] < l.x + l.w);
+  const tpl = lot.kind === "park" ? T.PARKS[T.parkTemplate(lot.b)] : T.GARDENS[T.gardenTemplate(lot.b, lot.side)](1024, 512, lot.side);
+  const w = Math.max(...f.parts.map((p) => p[0] + p[2])) - Math.min(...f.parts.map((p) => p[0] - p[2]));
+  (widths[tpl.lake.size] ||= []).push(w);
+}
+console.log(JSON.stringify(Object.fromEntries(Object.entries(widths).map(([k, v]) => [k, [v.length, Math.min(...v), Math.max(...v)]]))));
+""")
+    assert set(out) == {"large", "medium"}
+    for size, (n, least, most) in out.items():
+        assert n > 20 and most - least >= 40, (size, n, least, most)
+
+
+@needs_node
+def test_lawn_lies_between_the_water_of_a_lake_and_its_walk(tmp_path):
+    out = run_node(tmp_path, CHECK + PLANS + r"""
+import { featureOps } from "@JS@/office/art/city/ground.js";
+import { paintOps, boxOf } from "@JS@/office/art/city/surface.js";
+import { PixelBuf } from "@JS@/office/art/core/pixbuf.js";
+const inAny = (parts, x, y) => parts.some(([cx, cy, rx, ry]) => ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 <= 1);
+let lakes = 0, points = 0, bad = 0;
+for (const blk of PLANS[1].blocks) {
+  const { features } = blockDecor(PLANS[1], blk.b, null);
+  const walk = features.find((f) => f.f === "walk"), pond = features.find((f) => f.f === "pond");
+  if (!walk) continue;
+  lakes++;
+  const [x0, y0, x1, y1] = boxOf(walk.outer), view = { x: x0, y: y0, s: 1 };
+  const lawn = new PixelBuf(x1 - x0, y1 - y0), got = new PixelBuf(x1 - x0, y1 - y0);
+  paintOps(lawn, [{ t: "floor", kind: "grass", x: x0, y: y0, w: x1 - x0, h: y1 - y0, seed: 11, desat: 0.16 }], view);
+  // gravel everywhere first: what the walk's own operations leave as lawn inside the walk is the verge
+  paintOps(got, [{ t: "rect", x: x0, y: y0, w: x1 - x0, h: y1 - y0, c: "#c8b48c" }, ...featureOps(walk)], view);
+  for (let y = y0; y < y1; y += 3) for (let x = x0; x < x1; x += 3) {
+    const wx = x + 0.5, wy = y + 0.5;
+    if (!inAny(walk.inner.map(([a, b, c, d]) => [a, b, c - 3, d - 3]), wx, wy) || inAny(pond.parts.map(([a, b, c, d]) => [a, b, c + 8, d + 8]), wx, wy)) continue;
+    points++;
+    const k = ((y - y0) * (x1 - x0) + (x - x0)) * 4;
+    if ([0, 1, 2].some((c) => Math.abs(got.data[k + c] - lawn.data[k + c]) > 2)) bad++;
+  }
+}
+console.log(JSON.stringify({ lakes, points, bad }));
+""")
+    assert out["lakes"] >= 3 and out["points"] > 500 and out["bad"] == 0, out
+
+
+@needs_node
+def test_two_parks_of_one_template_differ_in_their_tree_rows(tmp_path):
+    out = run_node(tmp_path, CHECK + PLANS + r"""
+const plan = PLANS[PLANS.length - 1], seen = {};
+const same = [];
+for (const blk of plan.blocks) {
+  if (blk.kind !== "park") continue;
+  const lot = partsOf(plan, blk.b).lots[0];
+  // the kinds of the north and south perimeter rows, east to west for a mirrored park
+  const row = blockDecor(plan, blk.b, null).items.filter((i) => (i.kind === "tree" || i.kind === "pine") && (i.y === blk.y + 96 || i.y === blk.y + 544))
+    .map((i) => [lot.seed & 64 ? blk.x + blk.w - i.x : i.x - blk.x, i.y, i.kind]).sort((a, b) => a[1] - b[1] || a[0] - b[0]).map((i) => i[2][0]).join("");
+  const name = T.parkTemplate(blk.b);
+  if ((seen[name] ||= []).includes(row)) same.push([name, blk.b.x, blk.b.y]);
+  seen[name].push(row);
+}
+console.log(JSON.stringify({ parks: Object.values(seen).map((v) => v.length), rows: Math.min(...Object.values(seen).flat().map((r) => r.length)), same: same.slice(0, 5) }));
+""")
+    assert len(out["parks"]) == 5 and min(out["parks"]) >= 2 and out["rows"] >= 20 and out["same"] == [], out
+
+
+# The decor of a fixed small city, hashed: every feature and piece of its blocks, plain and for two dresses. When this changes, what the templates put on the ground
+# has changed, and a tile painted before the change must not be reused: raise COMPOSE_VERSION in compose.js and add the new version's hash here. Only while a
+# version has never been shipped may its hash be replaced instead.
+PINNED = {2: "2380774356"}
+
+
+@needs_node
+def test_the_decor_of_a_small_city_is_the_one_recorded_for_the_compose_version(tmp_path):
+    out = run_node(tmp_path, CHECK + r"""
+import { COMPOSE_VERSION } from "@JS@/office/city/compose.js";
+import { fnv1a32 } from "@JS@/office/hash.js";
+const plan = cityPlan([3, 5, 8, 11, 4, 12].map((c, i) => ({ id: "p" + i, cols: c })));
+const all = [null, "christmas", "halloween"].map((d) => plan.blocks.map((b) => { const r = blockDecor(plan, b.b, d); return [r.features, r.items]; }));
+console.log(JSON.stringify({ version: COMPOSE_VERSION, hash: String(fnv1a32(JSON.stringify(all))) }));
+""")
+    assert PINNED.get(out["version"]) == out["hash"], out

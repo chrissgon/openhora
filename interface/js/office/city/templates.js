@@ -152,9 +152,9 @@ export const GARDENS = {
     rows: belts(W),
     copses: [[(c - 230) / 2, 200, (c - 230) / 2 - 24, 54], [W - (W - c - 230) / 2, 200, (W - c - 230) / 2 - 24, 54]],
     clusters: W < 1100 ? [] : [[c - 250, 430, 4], [c + 250, 430, 4]],
-    items: [["bench", c - 40, 446], ["bench", c + 40, 446], ["lamp", c - 26, 490], ["lamp", c + 26, 490], ["planter", c - 74, 446], ["planter", c + 74, 446]],
+    items: [["bench", c - 40, 446], ["bench", c + 40, 446], ["lamp", c - 26, 490], ["lamp", c + 26, 490], ["planter", c - 74, 462], ["planter", c + 74, 462]],
     fill: [["flowers", c - 56, 482], ["flowers", c + 56, 482], ["bush", c - 270, 330], ["bush", c + 262, 330], ["rock", c + 284, 334]],
-    spots: W < 1100 ? [[c - 254, 424, 128, 72], [c + 126, 424, 128, 72]] : [[Math.round(c * 0.22), 340, 128, 84], [W - Math.round((W - c) * 0.22) - 128, 340, 128, 84]],
+    spots: W < 1100 ? [[c - 254, 452, 128, 72], [c + 126, 452, 128, 72]] : [[Math.round(c * 0.22), 340, 128, 84], [W - Math.round((W - c) * 0.22) - 128, 340, 128, 84]],
   }),
   flowerGarden: (W, c, side) => {
     const walk = walkIn(W, side, 150);

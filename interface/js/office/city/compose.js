@@ -547,7 +547,7 @@ function stamp(ctx, lot, tpl, dress) {
  * @param {Template} t @param {number} W
  * @returns {Template}
  */
-function mirrored(t, W) {
+export function mirrored(t, W) {
   /** @param {Four[] | undefined} list @returns {Four[] | undefined} */
   const rects = (list) => list && list.map(([x, y, w, h]) => [W - x - w, y, w, h]);
   /** A list whose entries start with a centre x. @template {number[]} E @param {E[] | undefined} list @returns {E[] | undefined} */
@@ -641,6 +641,7 @@ function yardRequests(ask, f, yard, door, bottom, seed) {
 }
 
 /** The version of the composition: raised when a template changes, so a cache of its output is dropped (3.1). */
+// a test pins a hash of a small city's decor to this number (test_interface_office_city_compose.py)
 export const COMPOSE_VERSION = 2;
 
 /** An ellipse in lot or world px: its centre and radii. @typedef {[number, number, number, number]} Ellipse */
@@ -675,7 +676,7 @@ function featuresOf(here) {
  * @param {number} last the last layer the caller will place: a template's requests of later layers are not collected when it is the structure's
  * @returns {{ blk: Rect, features: Feature[], keepouts: Keepout[], requests: Request[] } | null} null when the slice does not hold the block
  */
-function requestsOf(slice, at, dress, last) {
+export function requestsOf(slice, at, dress, last) {
   const i = slice.index.get(`${at.x},${at.y}`);
   const blk = i === undefined ? null : slice.blocks[i];
   if (!blk) return null;
@@ -723,7 +724,7 @@ function requestsOf(slice, at, dress, last) {
  * stops early places what the whole pass places up to there.
  * @param {NonNullable<ReturnType<typeof requestsOf>>} asked @param {number} last
  */
-function placeRequests({ blk, keepouts, requests }, last) {
+export function placeRequests({ blk, keepouts, requests }, last) {
   const placer = createPlacer({ keepouts, bounds: { x: blk.x - SIDEWALK, y: blk.y - SIDEWALK, w: blk.w + 2 * SIDEWALK, h: blk.h + 2 * SIDEWALK } });
   /** @type {Map<string, number>} */
   const taken = new Map();
