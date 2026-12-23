@@ -458,3 +458,72 @@ def test_the_rule_as_simulated_with_equal_arms():
 def test_the_rule_as_simulated_with_one_better_arm():
     got = simulate(random.Random(3), {"P+": 0.5, "H": 0.75}, 2000)
     assert 0.72 <= got["H"] <= 0.82, got
+
+
+# --- the side of each cost a rule uses ---------------------------------------------------------------------------------------
+
+def without_requests(lines, arm, tokens):
+    """The lines of `arm` with calls whose low (base price) and high (long price, five times as much) differ."""
+    for x in lines:
+        if x["arm"] == arm:
+            x["calls"] = [call(tokens={"input": tokens}, call_id=f"{arm}-{x['task']}-{x['run']}")]
+    return lines
+
+
+def test_five_times_takes_the_arm_high_and_p_plus_low():
+    # P+ low is 1000 base units a run; the arm may reach 5000: 1000 tokens at the long price, and 1001 are over
+    for tokens, expected in ((1000, "pass"), (1001, "go-on")):
+        lines = rounds_of("P+", [0] * 6, 4) + rounds_of("H", [4, 4, 4, 0, 0, 0], 4)
+        lines = without_requests(without_requests(lines, "P+", 1000), "H", tokens)
+        got = decide.stage2(lines, ["H"], {"H": {"arm": 1, "pp": 0, "equal": 0}})["arms"]["H"]
+        assert got["verdict"] == expected, tokens
+
+
+def test_the_tie_of_stage_1_takes_the_high_cost():
+    # C has a lower low than H (400 against 1000 base units) and a higher high (2000 against 1000)
+    lines = stage1_lines({"C": 80, "H": 80})
+    without_requests(lines, "C", 400)
+    assert decide.stage1(lines)["other"] == "H"
+
+
+def test_both_pass_takes_the_high_cost():
+    free, mine = [0] * 6, [4, 4, 4, 0, 0, 0]
+    lines = rounds_of("P+", free, 4) + rounds_of("H", mine, 4) + rounds_of("B+", mine, 4, tokens=3000)
+    lines += rounds_of("S", free, 2)
+    without_requests(lines, "H", 800)                     # low 800, high 4000 base units; B+ 3000 both
+    won = {"arm": 18, "pp": 0, "equal": 0}
+    assert decide.stage2(lines, ["H", "B+"], {"H": won, "B+": won})["winner"] == "B+"
+
+
+def test_both_pass_at_different_looks_does_not_read_the_later_repetitions():
+    # H passes at 4 with 12 and stops; B+ has 9 at 4, goes on, and passes at 6 with 21
+    h = rounds_of("H", [4, 4, 4, 0, 0, 0], 4, tokens=10)
+    b = [line("B+", t, r, passed=8 if (i < 3 and r <= 3) or r >= 5 else 0)
+         for i, t in enumerate(TASKS) for r in range(1, 7)]
+    lines = rounds_of("P+", [0] * 6, 6) + h + b + rounds_of("S", [0] * 6, 2)
+    won = {"arm": 18, "pp": 0, "equal": 0}
+    got = decide.stage2(lines, ["H", "B+"], {"H": won, "B+": won})
+    assert (got["arms"]["H"]["look"], got["arms"]["B+"]["look"]) == (4, 6)
+    assert got["winner"] == "H"                          # 12 against 9 of the 4 both have: the cheaper
+
+
+@pytest.mark.parametrize("arm_done,s_done,s_tokens,close", [
+    (6, 4, 100, True),       # 2 behind, cheaper per job
+    (7, 4, 100, False),      # 3 behind
+    (6, 4, 0, True),
+])
+def test_the_close_note_at_two_jobs(arm_done, s_done, s_tokens, close):
+    lines = rounds_of("H", spread(arm_done, 2), 2) + rounds_of("S", spread(s_done, 2), 2, tokens=s_tokens)
+    figures = decide.strong_figures(lines, "H", "low", "high")
+    assert decide.came_close(figures) is close
+
+
+def test_the_close_note_needs_a_cheaper_s():
+    assert not decide.came_close({"s": {"done": 4, "per_job": 1.0}, "arm": {"done": 6, "per_job": 1.0}})
+
+
+def test_an_unknown_response_without_requests_costs_the_limit_in_high():
+    got = price.cost([call(tokens={"input": 1000}, unknown=1, limit=2.0)])
+    assert got["low"] == pytest.approx(1000 * 0.1 / M) and got["high"] == 2.0
+    assert price.cost([call(requests=[], tokens={}, unknown=1, limit=2.0)])["high"] == 2.0
+    assert price.cost([call(tokens={"input": 10 * M}, unknown=1, limit=2.0)])["high"] == pytest.approx(5.0)
