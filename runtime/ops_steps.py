@@ -32,12 +32,10 @@ from __future__ import annotations
 
 import contextlib
 import datetime
-import errno
 import os
 import signal
 import sys
 import threading
-import traceback
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import ops_cancel  # noqa: E402
@@ -51,7 +49,6 @@ import parallel  # noqa: E402
 import sources  # noqa: E402
 import steps  # noqa: E402
 
-NOT_CONFIGURED = "the project's configuration was refused: it is not valid, or not the accepted one; run config or status in the terminal to read why"
 MODE_CURSOR = "steps:mode"              # the store's cursor that holds the brake: absent or "autonomous", or "stopped"
 MODES = ("stopped", "autonomous")       # the two modes of the runtime's own pseudo-agent (set-mode --agent runtime)
 STOP_NOTE = "stopped: the run was ended by stop-runs; retry the task"
@@ -202,14 +199,6 @@ def _body(ctx: dict, task: dict) -> dict:
     return out
 
 
-def _crashed(error: Exception) -> core.OpsError:
-    """An error nobody expected, as a step the platform started says it: its type (with the system's closed word, such as ENOSPC) and its place (file
-    and line, the outermost first), never its message, which can quote the content of a file or an answer. The shell prints it and exits 1, as for a traceback."""
-    places = " > ".join(f"{os.path.basename(f.filename)}:{f.lineno}" for f in traceback.extract_tb(error.__traceback__))
-    word = errno.errorcode.get(error.errno) if isinstance(error, OSError) else None
-    return core.OpsError(f"internal error ({type(error).__name__}{' ' + word if word else ''}) at {places}", 1)
-
-
 def run_step(project: str, task_id: int, unattended: bool = False) -> dict:
     """Run one named step task in this process: take its lock, end what dead processes left, admit and claim it under the claim
     lock, run its steps until a stop, a failure or the end. What it returns: {"ran": the task id, "step": the kind, "task_state",
@@ -226,12 +215,8 @@ def run_step(project: str, task_id: int, unattended: bool = False) -> dict:
         return _run_step(project, task_id, False)
     try:
         out = _run_step(project, task_id, True)
-    except core.OpsError as e:
-        if e.code == 3:
-            raise core.OpsError(NOT_CONFIGURED, 3) from None
-        raise
     except Exception as e:
-        raise _crashed(e) from None
+        raise core.for_file(e) from None
     return {key: value for key, value in out.items() if key not in ("next", "detail")}
 
 

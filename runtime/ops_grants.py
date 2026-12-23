@@ -119,7 +119,7 @@ def task_view(ctx: dict, row: dict, channel, sender=None) -> dict:
     notes, a file's name and text, a mail address, a subject, who asked) and the engine's state (`step_state`, whose failure sentence may quote a name), and its
     `note` the same sentence. The MCP mode, and a messaging reader who does not hold the group ask-mail, get the arguments reduced to the closed ones
     (steps.public_args; none for an e-mail from the person's own account), the failure reduced to its code, its step and its field, and the note to the step, the
-    code and the field. The terminal, the page, the conversation and a reader of mail get the row as it is. Any other task is returned as it is, but that the note of a refused post is said in the language
+    code and the field. The terminal, the page, the conversation and a reader of mail get the row as it is. Any other task is returned as it is, but that the note of a refused post, or of a run that met an error nobody expected, is said in the language
     of the person (runtime/refusal_note.py) to the readers of SAID_TO."""
     kind = row.get("step_kind")
     if channel in SAID_TO:

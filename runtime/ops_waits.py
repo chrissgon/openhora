@@ -290,7 +290,7 @@ def task_row(ctx: dict, row: dict) -> dict:
 
 def in_status(ctx: dict, requests: list, rows: list) -> list:
     """The requests of `status` with `after` (the request each runs after, or None) and, on each task, `waiting_for`; the note of a refused
-    post is said in the language of the open scope, else the project's (`status` is not told who reads)."""
+    post, or of a run that met an error nobody expected, is said in the language of the open scope, else the project's (`status` is not told who reads)."""
     waiting, after = waiting_for(ctx), {r["id"]: r.get("after_request") for r in rows}
     notes = {r["id"]: refusal_note.note(r, ctx["cfg"]) for r in rows}
     return [{**r, "after": after.get(r["id"]),

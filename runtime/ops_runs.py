@@ -59,6 +59,12 @@ import workcopy
 REFUSED_CURSOR = "dispatch:refused"    # the store's cursor: {task id: {"reason", "at"}}, the children that were refused or crashed
 REPORTED_CURSOR = "dispatch:reported"  # the store's cursor: {"low": run id, "seen": [run ids]}, the finished runs already reported
 REFUSED_FOR = 120.0                    # seconds a task a child could not start is held `could not start`
+STARTED_BY = "WORKBENCH_RUN_STARTED_BY"     # set by spawn on a run-task it starts, and taken out of the environment as run_task begins (RUN-OUT)
+DISPATCHER = "dispatcher"
+CHILD_KEYS = ("ran", "skill", "run_id", "status", "ending", "task_state", "pending_id", "use", "recovered", "pending", "held", "task")
+NOT_READY, NOT_TAKEN = "no task is ready", "a document was edited on the platform and was not taken"      # fixed sentences: a child may print them
+CHILD_ROUTING = ("model", "adapter", "web", "billing", "autonomy")
+CHILD_COUNTS = ("returned", "kept", "left_out", "sources")
 CHILDREN_DIR = "children"              # <data_dir>/task-runs/children/: the output files of the children
 CHILDREN_KEPT_DAYS = 14                # days the output files of the children are kept
 WAIT_RECHECK = 30.0                    # seconds after which a waiting round decides again although no child ended
@@ -281,13 +287,13 @@ def _record(args: list) -> "subprocess.CompletedProcess":
                           timeout=RECORDER_TIMEOUT, check=False)
 
 
-def _use_start(ctx: dict, run_id: int, skill: str, routing: dict, instructions=None):
+def _use_start(ctx: dict, run_id: int, skill: str, routing: dict, instructions=None, quiet: bool = False):
     """Record the start of a use of the skill with the recorder, with the model and adapter of the routing (the
     gate file's ids, never a model's own account), and keep its id in the cursor use:<run id>. The use also says whether
     a language was chosen (the run's task or request row, or the project's `language` key), never which: a row that
     cannot be read records the use without it. instructions says whether the run's prompt holds the block of the project's
     instructions, from the one read the run made: only a bool is passed on, so a text given by mistake never reaches the
-    command line. Returns the id, or None when the use could not be recorded: that never stops a run."""
+    command line. quiet: this process's stderr is kept in a file, so what the recorder said is left out. Returns the id, or None when the use could not be recorded: that never stops a run."""
     try:
         run = core._stored(ctx, ctx["store"].task_run_get, run_id)
         task = core._stored(ctx, ctx["store"].task_get, run["task_id"])
@@ -305,7 +311,7 @@ def _use_start(ctx: dict, run_id: int, skill: str, routing: dict, instructions=N
         return None
     use = done.stdout.strip()
     if done.returncode != 0 or not USE_ID.fullmatch(use):
-        print(f"the use of run {run_id} could not be recorded: {done.stderr.strip()[-500:]}", file=sys.stderr)
+        print(f"the use of run {run_id} could not be recorded: {f'exit {done.returncode}' if quiet else done.stderr.strip()[-500:]}", file=sys.stderr)
         return None
     core._stored(ctx, ctx["store"].cursor_set, f"use:{run_id}", use)
     return use
@@ -451,7 +457,40 @@ def run_task(project: str, task_id: int, requested=None, checked: bool = True) -
     {"ran": None, "reason", "held"} (held: the reason is one of the words of the held tasks, not an error). `checked`
     false is the person's own start: the daily caps are not asked, the rest is. `requested` is the model the person asked
     for this run (a checked id or "auto", ops_models.check_word), which wins over the request's, the task's, the agent's and the
-    project's default."""
+    project's default.
+
+    A run the dispatcher started (`checked`, and the variable STARTED_BY as `spawn` sets it) prints into a file kept for days, so its answer is made by
+    `_child_answer` and its errors by `core.for_file`: no words of the content. The variable is taken out before anything is started."""
+    child = os.environ.pop(STARTED_BY, None) == DISPATCHER and checked
+    if not child:
+        return _run_task(project, task_id, requested, checked)
+    try:
+        return _child_answer(_run_task(project, task_id, requested, checked, child=True))
+    except core.NotStarted as e:
+        raise core.OpsError(f"task {task_id} could not start ({e.kind}): the task's note says why", 1) from None
+    except Exception as e:
+        raise core.for_file(e) from None
+
+
+def _child_answer(out: dict) -> dict:
+    """What a run the dispatcher started prints: ids, closed words and counts, from a list of what may stay, so a key added later is out until it is
+    listed here. The rest is in the run's record, its folder and the decision, where the person reads it; a refusal has no record."""
+    said = {key: out[key] for key in CHILD_KEYS if key in out}
+    if out.get("reason") in (*dispatcher.REASONS, NOT_READY, NOT_TAKEN):      # a refusal: a closed word or a fixed sentence, never one that names a file
+        said["reason"] = out["reason"]
+    if out.get("failure"):
+        said["failure"] = {"kind": out["failure"]["kind"]}
+    if out.get("routing"):
+        said["routing"] = {key: out["routing"].get(key) for key in CHILD_ROUTING}
+    said.update({key: len(out[key]) for key in CHILD_COUNTS if isinstance(out.get(key), list)})
+    if out.get("state"):
+        said["state"] = {"accepted": out["state"]["accepted"], "rejected": len(out["state"]["rejected"])}
+    if isinstance(out.get("documents"), dict):
+        said["documents"] = {"failed": len(out["documents"].get("failed") or [])}
+    return said
+
+
+def _run_task(project: str, task_id: int, requested, checked: bool, child: bool = False) -> dict:
     ctx = core.context(project)
     cfg = ctx["cfg"]
     if _is_step(ctx, task_id):   # a step task runs no skill: it has its own process, `run-step` (runtime/ops_steps.py)
@@ -461,7 +500,7 @@ def run_task(project: str, task_id: int, requested=None, checked: bool = True) -
         started = _start(ctx, task_id, requested, checked)
         if started.get("ran", True) is None:
             return {**started, "recovered": recovered["tasks"], "pending": len(core._stored(ctx, ctx["store"].pending_list))}
-        out = {**_task_run_module()._run_body(ctx, started), "recovered": recovered["tasks"]}
+        out = {**_task_run_module()._run_body(ctx, {**started, "child": child}), "recovered": recovered["tasks"]}
         if documents.enabled(cfg):
             with core._write_lock(cfg, wait=None):
                 out["documents"] = _push_after_run(ctx, out)
@@ -499,7 +538,7 @@ def _start(ctx: dict, task_id: int, requested, checked: bool) -> dict:
             except skill_meta.SkillError:
                 stopped = []  # the run fails to start below, with its reason
             if stopped:
-                return {"ran": None, "reason": "a document was edited on the platform and was not taken", "held": False,
+                return {"ran": None, "reason": NOT_TAKEN, "held": False,
                         "task": task_id, "documents": stopped}
         if task is not None and task["state"] == "ready" and task["parent_id"] is not None:
             cache = {}
@@ -518,7 +557,7 @@ def _start(ctx: dict, task_id: int, requested, checked: bool) -> dict:
         claimed = core._stored(ctx, store.task_claim, task_id)
         claim = claimed["task"]
         if claim is None:
-            reason = "no task is ready" if claimed.get("reason") in (None, "not-ready") else f"task {task_id} is {claimed['reason']}"
+            reason = NOT_READY if claimed.get("reason") in (None, "not-ready") else f"task {task_id} is {claimed['reason']}"
             return {"ran": None, "reason": ops_waits.explain(ctx, task_id, reason), "held": False, "task": task_id}
         started = None
         if failure is None:
@@ -527,8 +566,8 @@ def _start(ctx: dict, task_id: int, requested, checked: bool) -> dict:
             except task_run.PREPARE_ERRORS as e:
                 failure = e
         if failure is not None:
-            core._stored(ctx, store.task_fail_orphans, [claim["id"]], [], _note(f"the run could not start: {failure}"))
-            raise core.OpsError(f"task {claim['id']} ({claim['skill']}) could not start: {failure}", 1)
+            core._stored(ctx, store.task_fail_orphans, [claim["id"]], [], _note(_task_run_module().start_note(failure)))
+            raise core.NotStarted(f"task {claim['id']} ({claim['skill']}) could not start: {failure}", type(failure).__name__)
         return {**started, "unattended": checked}   # a task the dispatcher starts is unattended; run-next is the person's own start
 
 
@@ -597,7 +636,8 @@ def spawn(cfg: dict, project: str, task_id: int, verb: str = "run-task"):
     """Start `run-task` (for a step task, `run-step`) for one task as a child process in a session of its own, its output in two files of
     <data_dir>/task-runs/children/, and keep it in SPAWNED. The one seam a test replaces. The environment is this
     process's, with every variable a router call is injecting at this moment put back as it was before: a child never
-    inherits a key a router call put in, and does inherit one the person exported."""
+    inherits a key a router call put in, and does inherit one the person exported. A `run-task` is also given STARTED_BY,
+    which `run_task` takes out again: its answer then holds no words of the content."""
     folder = os.path.join(cfg["data_dir"], core.RUNS_DIR, CHILDREN_DIR)
     os.makedirs(folder, mode=0o700, exist_ok=True)
     _prune(folder)
@@ -613,6 +653,9 @@ def spawn(cfg: dict, project: str, task_id: int, verb: str = "run-task"):
                     env.pop(name, None)
                 else:
                     env[name] = before
+        env.pop(STARTED_BY, None)
+        if verb == "run-task":      # a flag, as run-step has, is the better form (docs/decisions, RUN-OUT)
+            env[STARTED_BY] = DISPATCHER
         proc = subprocess.Popen([sys.executable, os.path.join(core.ROOT, "runtime", "cli.py"), verb, "--project", project,
                                  "--task", str(task_id), *(["--unattended"] if verb == "run-step" else [])], stdout=files[0], stderr=files[1], stdin=subprocess.DEVNULL,
                                 start_new_session=True, close_fds=True, env=env)

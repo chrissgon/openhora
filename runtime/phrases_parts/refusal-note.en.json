@@ -18,6 +18,7 @@
     "REFUSED_PR_NO_CHANGES": "It has no changes to send. Answer here with what to change.",
     "REFUSED_PR_HIDDEN": "Its text holds characters nobody can see. It was not sent for approval, as you could not check it all. Answer here to have it written again.",
     "REFUSED_PR_HIDDEN_NEAR": "Its text holds characters nobody can see. Look near \"{words}\". It was not sent for approval, as you could not check it all. Answer here to have that part written again.",
-    "REFUSED_POST_NOT_ACCEPTED": "This post could not be prepared, so it was not sent for approval. It may be too long, lack a part it needs, such as its day and time, or have an image that is missing or not accepted. Fix the post, then ask again."
+    "REFUSED_POST_NOT_ACCEPTED": "This post could not be prepared, so it was not sent for approval. It may be too long, lack a part it needs, such as its day and time, or have an image that is missing or not accepted. Fix the post, then ask again.",
+    "RUN_UNEXPECTED": "This task stopped because of an unexpected error. Ask for it again. If it happens again, this helps to find the cause: {error}"
   }
 }

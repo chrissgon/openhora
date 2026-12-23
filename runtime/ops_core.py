@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import contextlib
 import datetime
+import errno
 import fcntl
 import importlib.util
 import os
@@ -29,6 +30,7 @@ import subprocess
 import sys
 import threading
 import time
+import traceback
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -137,6 +139,36 @@ def _config_of(project: str) -> dict:
         raise OpsError(f"{cfg['path']} names the workbench checkout {cfg['workbench']}, and this command runs from "
                        f"{os.path.realpath(ROOT)}: run it from the checkout the project names, or correct the file", 3)
     return cfg
+
+
+NOT_CONFIGURED = "the project's configuration was refused: it is not valid, or not the accepted one; run config or status in the terminal to read why"
+PLACES = 8                                # how many calls of an error's place are named: the last ones
+PLACE_NAME = re.compile(r"[\w.-]{1,60}")
+
+
+def place(error: BaseException) -> str:
+    """An error nobody expected, in closed words: `KeyError at ops_steps.py:210 > steps.py:541`. Its type (with the system's word, such as ENOSPC) and the
+    base name and line of each call, the innermost last; never its message, which can quote the content of a file or an answer, and never a path."""
+    word = errno.errorcode.get(error.errno) if isinstance(error, OSError) else None
+    names = [(os.path.basename(f.filename), f.lineno) for f in traceback.extract_tb(error.__traceback__)[-PLACES:]]
+    places = " > ".join(f"{name if PLACE_NAME.fullmatch(name) else 'unknown'}:{line or 0}" for name, line in names)
+    return type(error).__name__ + (f" {word}" if word else "") + (f" at {places}" if places else "")
+
+
+def for_file(error: Exception) -> OpsError:
+    """An error as a process the platform started says it, since what it prints is kept in a file for days (ops_runs.spawn). A refusal of the configuration (code 3)
+    can quote its values, an account's address among them: one fixed sentence. Another refusal is as it is. Any other error is its place; the shell exits 1, as for a traceback."""
+    if isinstance(error, OpsError):
+        return OpsError(NOT_CONFIGURED, 3) if error.code == 3 else error
+    return OpsError(f"internal error: {place(error)}", 1)
+
+
+class NotStarted(OpsError):
+    """A task whose run could not start: its text holds the reason, which is in the task's note; `kind` is the type of the error behind it."""
+
+    def __init__(self, message: str, kind: str):
+        super().__init__(message, 1)
+        self.kind = kind
 
 
 class NotAccepted(OpsError):
