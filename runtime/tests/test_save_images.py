@@ -138,11 +138,11 @@ def test_the_grant_that_adds_at_once_never_adds_an_image(case):  # noqa: F811
 
 
 def test_an_image_whose_bytes_are_not_what_it_says_is_refused_and_counted(case):  # noqa: F811
-    with pytest.raises(ops.OpsError, match="says it is a image/png and its bytes are a"):
+    with pytest.raises(ops.OpsError, match="says it is a image/png, but inside it is a"):
         case.hold(JPEG, name="holiday.png", declared="image/png")
-    with pytest.raises(ops.OpsError, match="says it is a image/jpeg and its bytes are a PDF"):
+    with pytest.raises(ops.OpsError, match="says it is a image/jpeg, but inside it is a PDF"):
         case.hold(PDF, name="holiday.jpg", declared="image/jpeg")
-    with pytest.raises(ops.OpsError, match="says it is a photo and its bytes are a"):
+    with pytest.raises(ops.OpsError, match="says it is a photo, but inside it is a"):
         case.hold(PNG, name="x", declared="photo")
     assert [(r["status"], r["code"]) for r in case.rows()] == [("refused", "mismatch")] * 3 and ops.attachments(case.path)["today"]["files"] == 3
     assert not (case.data / "attachments" / "held").exists()

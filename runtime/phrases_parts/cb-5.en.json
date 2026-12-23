@@ -3,8 +3,8 @@
   "table": {
     "TITLE_TODO_ADD": "Tasks: add a task",
     "TITLE_TODO_DONE": "Tasks: complete a task",
-    "CARD_TODO_ADD": "Code adds this task after your approval, and nothing else.",
-    "CARD_TODO_DONE": "Code marks this task as completed after your approval, only if it is still as read at {read_at}.",
+    "CARD_TODO_ADD": "The platform adds this task when you approve, and nothing else.",
+    "CARD_TODO_DONE": "The platform marks this task as completed when you approve, only if it is still as read at {read_at}.",
     "CARD_TODO_LIST": "List: {list} ({service})",
     "CARD_TODO_TITLE": "Task: {title}",
     "CARD_TODO_NOW_TITLE": "Task: {title}",

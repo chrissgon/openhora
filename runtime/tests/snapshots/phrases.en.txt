@@ -7,16 +7,16 @@ ACCT_FILE_NAME_TAKEN: A file with the name on the request is already in that fol
 ACCT_FILE_NOT_FILE: The item is not a file that can be written (the file is too large).
 ACCT_FILE_NOT_OWNED: The file named on the request is not owned by your Example Calendar account (it is shared with you, or it belongs to another drive): only a file the account owns is replaced.
 ACCT_FILE_ONE_CONTENT: Give the new text or a file of the project, one of the two.
-ACCT_FILE_RETARGET: The target is no longer the one the card you were asked about named (the source or the folder now points somewhere else): name it again and start over.
+ACCT_FILE_RETARGET: The place this file goes to changed after I asked you: the source or the folder is now another one. Say again where it goes and start over.
 ACCT_FILE_SOURCE: The source @notes.example is not a file of your Example Calendar account: only a source added from that account is replaced.
 ACCT_FILE_TAKEN_ANSWER: Nothing was written: a file with that name is in the folder now. The task starts over from the step that reads; start it again.
-ACCT_FILE_TEXT_BIG: The text is over 10 bytes: write it to a file of the project and name that file.
+ACCT_FILE_TEXT_BIG: The text is too long for here (over 10 bytes): put it in a file of the project and say which file.
 ACCT_FILE_TEXT_EMPTY: The text is empty.
-ACCT_FILE_TEXT_FRAME: The text holds a line that looks like a rule of the card (it starts with five dashes): change that line.
-ACCT_FILE_TEXT_HIDDEN: The text holds a control or invisible character (a right-to-left override, a zero-width character, a stray control code): remove it.
+ACCT_FILE_TEXT_FRAME: One line of the text starts with five dashes, like the edge of the card: change that line.
+ACCT_FILE_TEXT_HIDDEN: The text holds a character that cannot be seen (one that hides or turns letters around, for example): remove it.
 ACCT_FILE_TYPE: A plan cannot replace a pdf: give a file of the project of the same type.
 ACCT_MAIL_BCC_GMAIL: A Bcc is not sent from a Google account in this version: send to To and Cc, or use the project's outbox.
-ACCT_MAIL_FRAME: A line of the text begins like the frame of the card (five hyphens, or a look-alike): rewrite that line, so that the text cannot be taken for the end of the message.
+ACCT_MAIL_FRAME: One line of the text starts with five dashes (or something that looks like it), like the edge of the card: change that line, so that nobody takes it for the end of the message.
 ACCT_MAIL_NOT_REPLIABLE: I cannot answer that message from here: the last reading does not hold all I need to keep the reply in the same conversation. Refresh that source, then ask again.
 ACCT_MAIL_NO_SENDER: That message has no single sender address, so a reply cannot be addressed to anyone.
 ACCT_MAIL_OTHER_ACCOUNT: R-17 is a message of another account than ana@mail.example: a reply is sent from the account that received the message.
@@ -33,7 +33,7 @@ ACCT_MAIL_REF_WRONG_KIND: R-17 is not an e-mail, and only an e-mail can be answe
 ACCT_MAIL_REF_ZERO: The numbers start at 1, so R-17 is not a message.
 ACCT_MAIL_REPLY_FIELDS: A reply has no To, Cc, Bcc, subject or attachment of its own: it goes to the sender of the message, with its subject after Re:.
 ACCT_MAIL_REPLY_MOVED: R-17 is no longer the message you asked to answer: your e-mails were read again and the numbers changed. I prepared nothing; ask again.
-ACCT_MAIL_TEXT_HIDDEN: The text or the subject holds a hidden character (a control, direction or invisible one) that the card cannot show: remove it.
+ACCT_MAIL_TEXT_HIDDEN: The text or the subject holds a character that cannot be seen, and the card could not show it to you: remove it.
 ACCT_MBOX_DUPLICATE: R-17 is named twice.
 ACCT_MBOX_NO_ID: I cannot change R-17: the last reading did not keep which message it is. Refresh that source, then ask again.
 ACCT_MBOX_NO_MESSAGES: Say at least one message: the source, # and the number, for example "inbox#3". Put commas between several.
@@ -132,7 +132,7 @@ ATT_KEPT_FAILED: I could not keep Ana Lima. Send it again in a while.
 ATT_LOST: I no longer have the file you sent. Send it again.
 ATT_MACHINE: This could not be done now. Try again later, or use the platform's page.
 ATT_MEDIA: Voice notes, videos, audio and stickers are not taken yet, and neither are images other than PNG, JPEG, WebP, GIF or HEIC. Send a photo or an image of those types to save it to Drive or OneDrive, or a PDF, a Word document, a spreadsheet, a presentation, an HTML page or a text file to add it to the project.
-ATT_MISMATCH: Ana Lima says it is a image/png and its bytes are a application/pdf, so it was not taken.
+ATT_MISMATCH: Ana Lima says it is a image/png, but inside it is a application/pdf, so I did not take it.
 ATT_NOTE: Note: bring the report
 ATT_NOT_HELD: That file is pending, not waiting for your answer.
 ATT_NO_FILES: This app's connection does not take files yet.
@@ -143,7 +143,7 @@ ATT_REASON_CHANGED: it changed while it waited
 ATT_REASON_CONVERT: it could not be read as a document
 ATT_REASON_CREDENTIAL: it holds what looks like a password or a key
 ATT_REASON_MACRO: it holds macros, which are never converted
-ATT_REASON_MISMATCH: its bytes are not what it says
+ATT_REASON_MISMATCH: its content is not of the type it says
 ATT_REASON_SIZE: its text is too large for one source
 ATT_REASON_TARGET: the source it names is not a file source
 ATT_REASON_TYPE: it is not a type that is read as a source
@@ -174,8 +174,8 @@ CAN_CARD: Yes: a card is approved or rejected with its own buttons, or by replyi
 CAN_YES: Yes, I can do that from here: just ask. Nothing is changed before you approve it.
 CARD_ACCOUNT: Account: ana@mail.example (ana@mail.example)
 CARD_BOX_ARCHIVE: Archive: 3 message(s)
-CARD_BOX_CODE: Code makes this change in your mailbox ana@mail.example after your approval. Nothing is sent and nothing is deleted.
-CARD_BOX_CODE_DRAFT: Code saves this draft in your mailbox ana@mail.example after your approval. It is not sent: it waits in your Drafts for you to read and send yourself.
+CARD_BOX_CODE: The platform makes this change in your mailbox ana@mail.example when you approve. Nothing is sent and nothing is deleted.
+CARD_BOX_CODE_DRAFT: The platform saves this draft in your mailbox ana@mail.example when you approve. It is not sent: it waits in your Drafts for you to read and send yourself.
 CARD_BOX_DRAFT_BCC: Bcc: carla@mail.example
 CARD_BOX_DRAFT_CC: Cc: bruno@mail.example
 CARD_BOX_DRAFT_END: ----- end of the draft -----
@@ -199,21 +199,21 @@ CARD_CAL_AFTER_REMIND: After: Calendar reminder (min before): 15
 CARD_CAL_AFTER_TITLE: After: Title: Quarterly review
 CARD_CAL_AFTER_WHEN: After: When: Wed 21/10/2026 13:00
 CARD_CAL_AFTER_WHERE: After: Where: Room 4
-CARD_CAL_BASE: Based on version a1b2c3d of the event.
+CARD_CAL_BASE: Made from the version of the event with the mark a1b2c3d.
 CARD_CAL_BEFORE_NOTES: Before: Notes: bring the report
 CARD_CAL_BEFORE_REMIND: Before: Calendar reminder (min before): 15
 CARD_CAL_BEFORE_TITLE: Before: Title: Quarterly review
 CARD_CAL_BEFORE_WHEN: Before: When: Wed 21/10/2026 13:00
 CARD_CAL_BEFORE_WHERE: Before: Where: Room 4
 CARD_CAL_CALENDAR: Calendar: Work
-CARD_CAL_CANCEL: Code removes this event after your approval. Google is expected to move it to the calendar's trash, where you can restore it for 30 days (Google Calendar, Trash); this has not been verified yet.
-CARD_CAL_CANCEL_OUTLOOK: Code removes this event after your approval. Outlook may not keep a copy of a removed event; once approved, it may not be possible to recover it.
-CARD_CAL_CHANGE: Code changes this event after your approval, only if it is still as read at Wed 21/10/2026 12:00.
-CARD_CAL_CREATE: Code creates this event after your approval, and nothing else.
+CARD_CAL_CANCEL: The platform removes this event when you approve. Google is expected to move it to the calendar's trash, where you can restore it for 30 days (Google Calendar, Trash); this has not been verified yet.
+CARD_CAL_CANCEL_OUTLOOK: The platform removes this event when you approve. Outlook may not keep a copy of a removed event; once approved, it may not be possible to recover it.
+CARD_CAL_CHANGE: The platform changes this event when you approve, only if it is still as read at Wed 21/10/2026 12:00.
+CARD_CAL_CREATE: The platform creates this event when you approve, and nothing else.
 CARD_CAL_DROP_NOTES: Removing, notes: bring the report
 CARD_CAL_DROP_TITLE: Removing, title: Quarterly review
 CARD_CAL_DROP_WHERE: Removing, where: Room 4
-CARD_CAL_EVENT: Event: ev-31
+CARD_CAL_EVENT: The event's code in the calendar: ev-31
 CARD_CAL_KEPT_NOTES: Unchanged: Notes: bring the report
 CARD_CAL_KEPT_REMIND: Unchanged: Calendar reminder (min before): 15
 CARD_CAL_KEPT_TITLE: Unchanged: Title: Quarterly review
@@ -223,8 +223,8 @@ CARD_CAL_NOBODY: No one is invited: no e-mail is sent.
 CARD_CAL_NOTES: Notes: bring the report
 CARD_CAL_NOW_TITLE: The event now: Quarterly review
 CARD_CAL_NOW_WHEN: The event now is at: Wed 21/10/2026 13:00
-CARD_CAL_OCCURRENCE_CANCEL: Code cancels only this one occurrence after your approval, and nothing else. Whether a cancelled occurrence can be restored has not been verified yet.
-CARD_CAL_OCCURRENCE_CANCEL_OUTLOOK: Code cancels only this one occurrence after your approval, and nothing else. Outlook moves it to Deleted Items; whether it can be restored from there has not been verified yet.
+CARD_CAL_OCCURRENCE_CANCEL: The platform cancels only this one occurrence when you approve, and nothing else. Whether a cancelled occurrence can be restored has not been verified yet.
+CARD_CAL_OCCURRENCE_CANCEL_OUTLOOK: The platform cancels only this one occurrence when you approve, and nothing else. Outlook moves it to Deleted Items; whether it can be restored from there has not been verified yet.
 CARD_CAL_OCCURRENCE_STAYS: The rest of the series stays as it is.
 CARD_CAL_REMIND: Calendar reminder: 15 min before
 CARD_CAL_REPEAT_DAILY: Repeats: every day, no end date
@@ -236,23 +236,23 @@ CARD_CAL_REPEAT_WEEKLY_SU: Repeats: every Sunday, no end date
 CARD_CAL_REPEAT_WEEKLY_TH: Repeats: every Thursday, no end date
 CARD_CAL_REPEAT_WEEKLY_TU: Repeats: every Tuesday, no end date
 CARD_CAL_REPEAT_WEEKLY_WE: Repeats: every Wednesday, no end date
-CARD_CAL_SERIES_CANCEL: Code cancels the whole series after your approval: every occurrence leaves the calendar. Google is expected to move it to the calendar's trash, where you can restore it for 30 days (Google Calendar, Trash); this has not been verified yet.
-CARD_CAL_SERIES_CANCEL_OUTLOOK: Code cancels the whole series after your approval: every occurrence leaves the calendar. Outlook moves it to Deleted Items; whether it can be restored from there has not been verified yet.
+CARD_CAL_SERIES_CANCEL: The platform cancels the whole series when you approve: every occurrence leaves the calendar. Google is expected to move it to the calendar's trash, where you can restore it for 30 days (Google Calendar, Trash); this has not been verified yet.
+CARD_CAL_SERIES_CANCEL_OUTLOOK: The platform cancels the whole series when you approve: every occurrence leaves the calendar. Outlook moves it to Deleted Items; whether it can be restored from there has not been verified yet.
 CARD_CAL_SERIES_SINCE: The series began at: Wed 21/10/2026 13:00
 CARD_CAL_SNAPSHOT: Chosen as REF-7, in the reading made at Wed 21/10/2026 12:00.
 CARD_CAL_TITLE: Title: Quarterly review
 CARD_CAL_WHEN: When: Wed 21/10/2026 13:00
 CARD_CAL_WHERE: Where: Room 4
 CARD_FILE_APPROVE: Approve exactly this: /pending
-CARD_FILE_BASE: Replaces revision 3 (changed Tue 20/10/2026 18:00).
-CARD_FILE_CODE_NEW: Code creates this file after your approval, and nothing else.
-CARD_FILE_CODE_REPLACE: Code writes a new revision of this file after your approval, only if it is still the file as read at Wed 21/10/2026 12:00.
-CARD_FILE_CODE_SAVE: Code saves the file you sent after your approval, and nothing else.
-CARD_FILE_CODE_TRASH: Code moves this file to the trash after your approval, only if it is still the file as read at Wed 21/10/2026 12:00, and nothing else.
+CARD_FILE_BASE: Replaces version 3 (changed Tue 20/10/2026 18:00).
+CARD_FILE_CODE_NEW: The platform creates this file when you approve, and nothing else.
+CARD_FILE_CODE_REPLACE: The platform writes a new version of this file when you approve, only if it is still the file as read at Wed 21/10/2026 12:00.
+CARD_FILE_CODE_SAVE: The platform saves the file you sent when you approve, and nothing else.
+CARD_FILE_CODE_TRASH: The platform moves this file to the trash when you approve, only if it is still the file as read at Wed 21/10/2026 12:00, and nothing else.
 CARD_FILE_FOLDER: Folder: Inbox
 CARD_FILE_FOUND: Found: Ana Lima in Inbox. Is this the one?
 CARD_FILE_GDOC: It is made as a Google Doc from this text.
-CARD_FILE_HASH: Hash of this effect (it covers the account, the target, the name and every byte): 0123456789abcdef
+CARD_FILE_HASH: Check code of this request (it covers the account, the target, the name and the whole content): 0123456789abcdef
 CARD_FILE_KEPT_DOC: A Google Doc keeps its own revision history, which Google may thin out over time: the replaced version is not kept for ever.
 CARD_FILE_KEPT_DRIVE: Drive keeps the replaced revision for ever (a file keeps at most 200 revisions for ever); if it cannot, nothing is written.
 CARD_FILE_KEPT_ONEDRIVE: OneDrive keeps earlier versions by its own retention settings, not for ever.
@@ -260,8 +260,8 @@ CARD_FILE_NAME: File: Ana Lima (Example Calendar)
 CARD_FILE_NEW: A new file: nothing that exists is replaced.
 CARD_FILE_NOW: File as it is now: Ana Lima (Example Calendar)
 CARD_FILE_OWNED: The file belongs to this account: ana@mail.example.
-CARD_FILE_PROJECT: A file of the project: docs/notes.md, 3.5 KiB, sha256 0123456. Its content is not on this card.
-CARD_FILE_SAVE: Saves the file you sent: Ana Lima, 3.5 KiB, sha256 0123456.
+CARD_FILE_PROJECT: A file of the project: docs/notes.md, 3.5 KiB, check code 0123456. Its content is not on this card.
+CARD_FILE_SAVE: Saves the file you sent: Ana Lima, 3.5 KiB, check code 0123456.
 CARD_FILE_SENT: File sent: Ana Lima (Example Calendar)
 CARD_FILE_SOURCE: Source: @notes.example
 CARD_FILE_TEXT: ----- the new text; the mark │ at the start of each line is not part of it -----\na short note\n----- end of the new text -----
@@ -275,7 +275,7 @@ CARD_HIDDEN_NOTE_MAIL: Some of the addresses, subjects and text of the e-mail ar
 CARD_HIDDEN_NOTE_TODO: The title of the task as it is now is not shown here: the platform's page shows all of it.
 CARD_HIDDEN_NOTE_WHOLE: The card of this change is not shown here: the platform's page shows it.
 CARD_MAIL_APPROVE: Approve exactly this: /pending
-CARD_MAIL_ATTACHMENT: Attachment: Ana Lima, 2048 bytes, sha256 0123456789abcdef (from docs/notes.md)
+CARD_MAIL_ATTACHMENT: Attachment: Ana Lima, 2048 bytes, check code 0123456789abcdef (from docs/notes.md)
 CARD_MAIL_ATTACHMENTS: Attachments (3), each a copy of a file of the project, sent only if it is still the same file:
 CARD_MAIL_ATTACH_NOTE: The file itself is not on this card: read it in the project before you approve.
 CARD_MAIL_BCC: Bcc (hidden from the others, listed here for you): ana@mail.example, bruno@mail.example
@@ -283,20 +283,20 @@ CARD_MAIL_CC: Cc: ana@mail.example, bruno@mail.example
 CARD_MAIL_COUNT: Recipients in all: 3
 CARD_MAIL_FIRST_TIME: First time you write to: ana@mail.example, bruno@mail.example
 CARD_MAIL_FROM_ACCOUNT: From your own account: ana@mail.example (ana@mail.example)
-CARD_MAIL_HASH: Hash of this effect (it covers every recipient above, the text and the attachments): 0123456789abcdef
+CARD_MAIL_HASH: Check code of this request (it covers every recipient above, the text and the attachments): 0123456789abcdef
 CARD_MAIL_IN_REPLY: In reply to the message m-9001
 CARD_MAIL_MESSAGE: ----- the message, exactly as it will be sent (every line starts with │) -----\nSee you on Friday.\n----- end of the message -----
-CARD_MAIL_ONCE: It is sent once, whatever the number of approvals of this hash. Or answer with what to change, or reject it: nothing is sent until you approve.
-CARD_MAIL_REPLY: Code sends this reply from your own account after your approval, to exactly the recipient below and no one else, and nothing else.
+CARD_MAIL_ONCE: It is sent only once, even if you approve this same card again. You can also answer with what to change, or reject it: nothing is sent until you approve.
+CARD_MAIL_REPLY: The platform sends this reply from your own account when you approve, to exactly the recipient below and no one else, and nothing else.
 CARD_MAIL_REPLY_TO: Reply to: ana@mail.example, who sent R-17 (in the reading made at Wed 21/10/2026 12:00): Lunch on Friday
 CARD_MAIL_REPLY_TO_AT: Reply to: ana@mail.example, who sent R-17, received Wed 21/10/2026 09:30 (in the reading made at Wed 21/10/2026 12:00): Lunch on Friday
 CARD_MAIL_REPLY_TO_DIFFERS: The message asks replies to go to another one: this reply goes to the sender above, not there.
-CARD_MAIL_SEND: Code sends this e-mail from your own account after your approval, to exactly these recipients and no one else, and nothing else.
+CARD_MAIL_SEND: The platform sends this e-mail from your own account when you approve, to exactly these recipients and no one else, and nothing else.
 CARD_MAIL_SUBJECT: Subject: Lunch on Friday
 CARD_MAIL_SUBJECT_REPLY: Subject: Lunch on Friday
 CARD_MAIL_TO: To: ana@mail.example, bruno@mail.example
-CARD_TODO_ADD: Code adds this task after your approval, and nothing else.
-CARD_TODO_DONE: Code marks this task as completed after your approval, only if it is still as read at Wed 21/10/2026 12:00.
+CARD_TODO_ADD: The platform adds this task when you approve, and nothing else.
+CARD_TODO_DONE: The platform marks this task as completed when you approve, only if it is still as read at Wed 21/10/2026 12:00.
 CARD_TODO_LIST: List: one, two, three (Example Calendar)
 CARD_TODO_NOW_TITLE: Task: Quarterly review
 CARD_TODO_PLAIN: A task with this title only: no due date and no note.
@@ -318,7 +318,7 @@ CARD_VIDEO_ADVICE_PUNCHES_OVER_DEFAULT: Advice: The script has yes zoom punches,
 CARD_VIDEO_ADVICE_PUNCH_SHORT: Advice: A zoom punch lasts yes s, less than the usual <default> s.
 CARD_VIDEO_ADVICE_SPLIT_BAND_OVER_FACE: Advice: A split leaves yes px of caption band clear of the face, less than the usual <default> px, so the captions go over it.
 CARD_VIDEO_ADVICE_TEXT_OVER_DEFAULT: Advice: A text has yes characters, more than the <default> its animation was made for; it may be cut or shrink.
-CARD_VIDEO_ASSET: Picture: <slot>, notes.example, <licence>, sha256 0123456789abcdef
+CARD_VIDEO_ASSET: Picture: <slot>, notes.example, <licence>, check code 0123456789abcdef
 CARD_VIDEO_AUDIO_COUNTS: Sound: <music> music, <effects> effects
 CARD_VIDEO_AUDIO_CREDITS: 3 sounds need a credit; the credit text is on the platform's page, but not yet on one opened on a phone (check code 0123456789abcdef)
 CARD_VIDEO_AUDIO_LICENCES: 3 sounds; their licences are on the platform's page, but not yet on one opened on a phone (check code 0123456789abcdef)
@@ -328,12 +328,12 @@ CARD_VIDEO_AUDIO_MEASURED_LIMITED: Mix measured before the master: <lufs> LUFS, 
 CARD_VIDEO_AUDIO_MEASURED_LINEAR: Mix measured before the master: <lufs> LUFS, <peak> dBTP; the master applied a constant gain
 CARD_VIDEO_AUDIO_MEASURED_SILENT: Mix measured before the master: silent, no gain was applied
 CARD_VIDEO_AUDIO_WARNING: Warning: see you soon
-CARD_VIDEO_BLOCK: Animation block: 42 0123456789abcdef
+CARD_VIDEO_BLOCK: Animation: 42, check code 0123456789abcdef
 CARD_VIDEO_CLOSING: Approving marks this exact file downloadable. Nothing is published.
-CARD_VIDEO_COVER: Cover: Ana Lima, sha256 0123456789abcdef
+CARD_VIDEO_COVER: Cover: Ana Lima, check code 0123456789abcdef
 CARD_VIDEO_CREDITS_COUNT: 3 pictures need a credit; the credit text is on the platform's page, but not yet on one opened on a phone (check code 0123456789abcdef)
-CARD_VIDEO_DIGEST: Delivery document sha256 <digest>
-CARD_VIDEO_FILE: Video: Ana Lima, <mb> MB, <seconds> s, sha256 0123456789abcdef
+CARD_VIDEO_DIGEST: Check code of this delivery: <digest>
+CARD_VIDEO_FILE: Video: Ana Lima, <mb> MB, <seconds> s, check code 0123456789abcdef
 CARD_VIDEO_LEFT_OUT_EFFECT_GRADE_OVERLAP: Left out of the video: 42, effect, another colour change covers it
 CARD_VIDEO_LEFT_OUT_EFFECT_GRADE_SHORT: Left out of the video: 42, effect, the colour change is too short
 CARD_VIDEO_LEFT_OUT_EFFECT_LUT_GRADE_OVERLAP: Left out of the video: 42, effect, another look covers it
@@ -355,7 +355,7 @@ CARD_VIDEO_NO_COVER: Cover: no cover
 CARD_VIDEO_NO_PREVIEW: no preview
 CARD_VIDEO_PLATFORM: Platform: social-x
 CARD_VIDEO_POST: Post: <post>
-CARD_VIDEO_PREVIEW: preview 0123456789abcdef, made from <origin>
+CARD_VIDEO_PREVIEW: preview, check code 0123456789abcdef, made from <origin>
 CARD_VIDEO_RENDER_SCAN_FOUND: Read automatically in the video, not drawn by the edit: <texts> text lines and <qr> QR codes. Open the video's card to see them.
 CARD_VIDEO_RENDER_SCAN_KINDS: QR codes by kind: links <link>, actions <action>, text see you soon, not readable <unreadable>.
 CARD_VIDEO_RENDER_SCAN_NOT_CHECKED_IMAGE_NOT_BUILT: The video was not checked for text and QR codes the edit did not draw: the reader is not set up yet.
@@ -518,7 +518,7 @@ GREET_REMIND: - set reminders
 GREET_SEND: - draft and send e-mails, each one only after you approve it
 HANDOVER_COUNT_ONLY: This app gets counts only, so the post is not sent here: take the caption and the image from the project's files, then reply to this message with the post's address.
 HANDOVER_HEAD: To post by hand: Wed 21/10/2026 13:00 America/Sao_Paulo, Room 4.
-HANDOVER_IMAGE: The image of the post above, as a file (3.5 KiB, sha256 <sha12>...).
+HANDOVER_IMAGE: The image of the post above, as a file (3.5 KiB, check code <sha12>...).
 HANDOVER_IMAGE_NOT_SENT: The image is not sent here: it is the only free slot. Take it from the project's files.
 HANDOVER_LATE: Late: this post's slot, 13:00, has passed.
 HANDOVER_NO_TEXT: The post's text could not be read from a short note: take it from the project.
@@ -737,7 +737,7 @@ NT_WD_6: Sun
 NT_WHEN_FAR: Wed Bruno Reis at 13:00
 NT_WHEN_REL: docs/notes.md, Wed Bruno Reis, at 13:00
 NT_WHICH: Which one? Send /forget <n>.
-NW_APPROVE_WITH: To approve it, with its hash: /pending
+NW_APPROVE_WITH: To approve exactly this, use: /pending
 NW_ASK_ACCOUNT: Which account?
 NW_ASK_ATTACHMENT: Which file?
 NW_ASK_CALENDAR: I do not have the calendar 'Ana Lima'. The calendars set up: Ana Lima, Bruno Reis. Which one?
@@ -896,15 +896,15 @@ PHONE_ACCOUNT_WRITE: A change to your accounts is made on the platform's page
 PHONE_APPROVE_EFFECT: This is approved where all of its text is shown, on the platform's page
 PHONE_BOX_DRAFT_REPLY: Reply to: ana@mail.example, the sender of the message (21/10/2026, 'Lunch on Friday')
 PHONE_BOX_READ_AT: Nothing is changed unless every message is still as listed.
-PHONE_CAL_CHANGE: Code changes this event after your approval, only if it is still as it is now.
+PHONE_CAL_CHANGE: The platform changes this event when you approve, only if it is still as it is now.
 PHONE_CAL_DROP_NOTES: Notes: bring the report
 PHONE_CAL_DROP_WHERE: Where: Room 4
 PHONE_ELSEWHERE: That is not done from a message. Do it on the platform's page
 PHONE_EVENT_AGAIN: I could not read that as a request for your calendar, so nothing was done. Say it again with the day and the time, for example: put the dentist on Thursday at 3 pm.
 PHONE_FAILED: I could not finish that. Try again; if it keeps failing, see what happened on the platform's page
 PHONE_FILE_BASE: Replaces the version of Tue 20/10/2026 18:00.
-PHONE_FILE_CODE_REPLACE: Code writes a new revision of this file after your approval, only if it is still the file as it is now.
-PHONE_FILE_CODE_TRASH: Code moves this file to the trash after your approval, only if it is still the file as it is now, and nothing else.
+PHONE_FILE_CODE_REPLACE: The platform writes a new version of this file when you approve, only if it is still the file as it is now.
+PHONE_FILE_CODE_TRASH: The platform moves this file to the trash when you approve, only if it is still the file as it is now, and nothing else.
 PHONE_FILE_PROJECT: A file of the project: 3.5 KiB. Its content is not on this card.
 PHONE_FILE_SAVE: Saves the file you sent: Ana Lima, 3.5 KiB.
 PHONE_INSTRUCTIONS: The project's standing instructions are changed on the platform's page
@@ -945,7 +945,7 @@ PLAN_REPLY_HOW_EMAIL: Reply yes to this message to confirm.
 PLAN_STEP: step 2
 PLAN_STORED: (a plan was shown and waits for an OK)
 PLAN_TWO_OPEN: Two questions wait for your answer: a card and “Shall I go ahead?”. Reply to the message you mean.
-POST_IMAGE: The image of the post below, as a file (3.5 KiB, sha256 <sha12>...): the exact bytes its approval covers.
+POST_IMAGE: The image of the post below, as a file (3.5 KiB, check code <sha12>...): exactly the file you approve.
 POST_IMAGE_LINE: The post's image did not arrive in this chat, so this card cannot be approved here: approve it on the platform's page, or send /pending to try the image again.
 POST_IMAGE_NOT_HERE: This post's image did not arrive in this chat with this card, so it is not approved from here: approve it on the platform's page, or send /pending to get the image and the card again.
 PQ_LABEL_NEXT: Next
@@ -1248,8 +1248,8 @@ VID_AUDIO_FETCHED: The listen copy of <candidate> is ready. Listen to it, then k
 VID_AUDIO_FETCH_PREVIEW: Candidate <candidate> will be downloaded from notes.example, at most <mib> MiB, and made a listen copy. Nothing is kept in the audio library until you keep it.
 VID_AUDIO_FIND_PREVIEW: These words will be sent to <sources> to look for a sound (plan): move, review. Nothing is sent until you confirm.
 VID_AUDIO_FOUND: <found> sounds found; fetch one to listen to it, then keep it.
-VID_AUDIO_LINE_MUSIC: Music: 42, notes.example, licence: <licence>, sha256 0123456789abcdef
-VID_AUDIO_LINE_SFX: Sound effect: 42, notes.example, licence: <licence>, sha256 0123456789abcdef
+VID_AUDIO_LINE_MUSIC: Music: 42, notes.example, licence: <licence>, check code 0123456789abcdef
+VID_AUDIO_LINE_SFX: Sound effect: 42, notes.example, licence: <licence>, check code 0123456789abcdef
 VID_AUDIO_NOT_APPROVED: Approve the sounds, or clear them, before you continue.
 VID_AUDIO_STARTER_ALL_HELD: Every starter sound is already in the audio library.
 VID_AUDIO_STARTER_DONE: <kept> of 4 starter sounds were added to the audio library.
@@ -1411,4 +1411,4 @@ WITHHELD: The answer was withheld: you may no longer ask on this channel.
 WORD_CARD_AGAIN: Nothing was decided: that card was no longer the last message, so I sent it again. Decide it there.
 WORD_LIST_HEAD: More than one decision waits. Say which one by its number, for example "approve 2":
 WORD_ONE_AT_A_TIME: I approve one decision at a time. Say which one, for example "approve 2".
-WRONG_HASH: The hash you typed is not the one of the card you saw. Send /pending.
+WRONG_HASH: The check code you typed is not the one of the card you saw, so nothing was approved. Send "/pending" to see the card again.

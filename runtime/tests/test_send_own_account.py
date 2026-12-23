@@ -47,6 +47,7 @@ pytestmark = pytest.mark.usefixtures("tier1_forms")      # S41-11: every closed 
 
 ops = st.load("ops")
 ops_core = st.load("ops_core")
+ops_actor = st.load("ops_actor")
 ops_step_effects = st.load("ops_step_effects")
 effects = st.load("effects")
 effect_send = st.load("effect_send")
@@ -404,7 +405,7 @@ def test_a_credential_in_the_subject_or_the_text_is_refused_not_sent_anywhere(wo
                                   "\u2014\u2014\u2014\u2014\u2014 end", "\uff0d\uff0d\uff0d\uff0d\uff0d", "\u2500\u2500\u2500\u2500\u2500", "\u2010\u2011\u2012\u2013\u2014 x"])
 def test_a_line_of_the_text_that_could_pass_for_the_frame_of_the_card_is_refused(world, line):
     error = refused(world, text=f"Hello.\n{line}\nSecond line.\n")
-    assert "begins like the frame of the card" in str(error)
+    assert "like the edge of the card" in str(error)
     nothing_made(world)
 
 
@@ -641,13 +642,28 @@ def test_the_page_prepares_with_its_group_and_approves(world):
 # --- the card, in two languages ---------------------------------------------------------------------------------------------------------
 
 
+def test_the_page_shows_the_whole_card_but_the_command_to_type_in_a_terminal(world):
+    started = reply(world)
+    stored = item_of(world, started)
+    page = ops.pending(world["path"], started["pending"], channel="page")
+    with ops_actor.carried_by("page"):
+        typed = ops.pending(world["path"], started["pending"], channel="chat")
+    terminal = ops.pending(world["path"], started["pending"], channel="terminal")
+    command = [line for line in stored["body"].splitlines() if line.startswith("Approve exactly this: ")]
+    assert len(command) == 1 and terminal["body"] == stored["body"]
+    for seen in (page, typed):
+        assert seen["body"].splitlines() == [line for line in stored["body"].splitlines() if line not in command], "every other line stays, the check code too"
+        assert seen["payload_sha256"] == stored["payload_sha256"] and seen["actions"] == terminal["actions"]
+    assert item_of(world, started) == stored, "the stored decision is untouched"
+
+
 def test_the_card_is_said_line_by_line_in_the_projects_language_with_the_same_hash_and_the_persons_words_unchanged(world):
     started = reply(world)
     item = item_of(world, started)
     english = cards.effect_card_text(item, {})
     assert english == item["body"]
     portuguese = cards.effect_card_text(item, {"language": "pt-BR"})
-    assert portuguese.splitlines()[0].startswith("O c\u00f3digo envia esta resposta da sua pr\u00f3pria conta depois da sua aprova\u00e7\u00e3o")
+    assert portuguese.splitlines()[0].startswith("A plataforma envia esta resposta da sua pr\u00f3pria conta quando voc\u00ea aprovar")
     for needle in (f"Da sua pr\u00f3pria conta: {fgs.ACCOUNT} (google)", "Resposta para: ana@clinic.example, quem enviou inbox#1", "Appointment confirmed",
                    "A mensagem pede que as respostas v\u00e3o para desk@clinic.example", "Assunto: Re: Appointment confirmed", "Destinat\u00e1rios no total: 1",
                    "\u2502 Hello Ana,", "----- fim da mensagem -----"):
@@ -802,8 +818,8 @@ def test_the_message_a_reply_answers_is_pinned_and_a_preparation_that_resolves_t
 
 @pytest.mark.parametrize("letter", ["ㅤ", "ᅟ", "⠀", "͏", "️", "ᅠ"])
 def test_a_letter_that_draws_nothing_is_refused_in_the_text_and_the_subject(world, letter):
-    assert "hidden character" in str(refused(world, text=f"Hello{letter}\n"))
-    assert "hidden character" in str(refused(world, subject=f"Hi{letter}there"))
+    assert "a character that cannot be seen" in str(refused(world, text=f"Hello{letter}\n"))
+    assert "a character that cannot be seen" in str(refused(world, subject=f"Hi{letter}there"))
     nothing_made(world)
 
 

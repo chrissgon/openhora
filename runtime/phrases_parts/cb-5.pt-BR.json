@@ -3,8 +3,8 @@
   "table": {
     "TITLE_TODO_ADD": "Tarefas: adicionar uma tarefa",
     "TITLE_TODO_DONE": "Tarefas: concluir uma tarefa",
-    "CARD_TODO_ADD": "O código adiciona esta tarefa depois da sua aprovação, e nada mais.",
-    "CARD_TODO_DONE": "O código marca esta tarefa como concluída depois da sua aprovação, só se ela ainda estiver como foi lida em {read_at}.",
+    "CARD_TODO_ADD": "A plataforma adiciona esta tarefa quando você aprovar, e nada mais.",
+    "CARD_TODO_DONE": "A plataforma marca esta tarefa como concluída quando você aprovar, só se ela ainda estiver como foi lida em {read_at}.",
     "CARD_TODO_LIST": "Lista: {list} ({service})",
     "CARD_TODO_TITLE": "Tarefa: {title}",
     "CARD_TODO_NOW_TITLE": "Tarefa: {title}",

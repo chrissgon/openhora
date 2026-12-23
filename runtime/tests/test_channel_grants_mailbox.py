@@ -241,7 +241,7 @@ def test_every_card_of_every_action_is_said_line_by_line_in_portuguese_with_the_
         item = item_of(desk, each)
         assert phrases.card_valid(item["payload"]["card"]) and cards.effect_card_text(item, {}) == item["body"] == phrases.card_text(item["payload"]["card"])
         portuguese = cards.effect_card_text(item, {"language": "pt-BR"})
-        assert portuguese != item["body"] and portuguese.splitlines()[0].startswith("O c\u00f3digo ")
+        assert portuguese != item["body"] and portuguese.splitlines()[0].startswith("A plataforma ")
         for key, _ in item["payload"]["card"]:
             assert key in phrases.TABLE["pt-BR"] and key.startswith("CARD_")
         full = ops.pending(desk["path"], each["pending"])
@@ -421,7 +421,8 @@ def test_a_reader_who_cannot_approve_is_not_shown_the_line_that_says_how(desk):
     assert not shows(view("mcp", None)["body"]) and command not in json.dumps(view("mcp", None)["payload"]["card"]), "the MCP mode never approves"
     accept(desk["path"], {"messaging": ["read", "mail-organize", "ask-mail"]})
     assert not shows(view("messaging", SENDER)["body"]), "a reader of the mail without the grant of the word is not offered an approval"
-    assert shows(view(None, None)["body"]) and shows(view("page", None)["body"]), "the terminal and the page read it"
+    assert shows(view(None, None)["body"]) and shows(view("terminal", None)["body"]), "the terminal reads it"
+    assert not shows(view("page", None)["body"]) and command not in json.dumps(view("page", None)["payload"]["card"]), "the page has the button instead"
     accept(desk["path"], {"messaging": ["read", "mail-organize", "ask-mail", "approve-effect-mailbox"]})
     assert shows(view("messaging", SENDER)["body"]), "a reader who may approve reads it"
     assert not shows(card_for(desk, started, ["read", "ask-mail"])["message"]["text"]), "the messaging card of a reader without the grant leaves it out"

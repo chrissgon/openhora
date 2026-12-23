@@ -173,7 +173,7 @@ def test_video_credits_gives_the_sounds_a_video_drew_with_their_licences_and_kee
     assert media_stock.read_credits(audio["data"], v["task"]) is None, "no picture credits for this video"
     shown = st.load("ops_media_stock").video_credits(audio["path"], v["task"])
     assert shown["credits"] == [] and shown["task"] == v["task"]
-    assert shown["sounds"][0].startswith("Music: calm-loop, own, licence: my own track, sha256 ") and shown["sounds"][1].startswith("Sound effect: pop")
+    assert shown["sounds"][0].startswith("Music: calm-loop, own, licence: my own track, check code ") and shown["sounds"][1].startswith("Sound effect: pop")
     assert shown["sounds_sha256"] == st.load("audio_set").rows_hash(record["sounds"])
     # the delivery's own line names the same hash and says nothing of the licence
     [gate] = open_items_of(audio, v["task"])
