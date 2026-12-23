@@ -160,6 +160,7 @@ import unicodedata
 import weakref
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import line_received
 import natural  # noqa: E402  (the same folder: the decision numbers, which section 2 asks)
 import natural_time as nt  # noqa: E402  (the same folder: the folding of a line and the time engine, which the private line asks)
 from natural_time import find as time_hits  # noqa: E402  (the engine's search of the times a line holds)
@@ -183,7 +184,7 @@ _MINT = object()         # only `admit` holds it: nothing else can make an Admis
 
 # the states of the conversation (`conversation_state`), in the order they apply
 OFF_PROJECT, OFF_PERSON, WAIT = "off-project", "off-person", "wait"      # 1b: the closed states of the conversation, on a messaging app alone
-NOT_READABLE, LONG_PRIVATE, LONG, NO_KEY, DAY, LIMIT, DOWN, OPEN = "not-readable", "long-private", "long", "no-key", "day", "limit", "down", "open"
+NOT_READABLE, LONG_PRIVATE, LONG, NO_KEY, DAY, LIMIT, DOWN, NOT_TOLD, OPEN = "not-readable", "long-private", "long", "no-key", "day", "limit", "down", "not-told", "open"
 CLOSED = (OFF_PROJECT, OFF_PERSON, WAIT)      # no model reads a line in these, the planning agent's included
 SENTENCES = {OFF_PROJECT: "CONV_OFF_PROJECT", OFF_PERSON: "CONV_OFF_PERSON", WAIT: "CONV_WAIT", NO_KEY: "IX_NO_KEY", LIMIT: "IX_LIMIT", DAY: "IX_DAY", DOWN: "IX_DOWN"}      # the phrase a person reads for a state that says one (runtime/phrases.py); the others have their own paths
 
@@ -250,7 +251,7 @@ def readable(cfg: dict):
 
 
 def _holds(ctx: dict, sender, group: str) -> bool:
-    return importlib.import_module("operations").holds(group, "messaging", ctx["cfg"]["channels"], sender)
+    return importlib.import_module("operations").holds(group, "messaging", ctx["cfg"].get("channels"), sender)
 
 
 def _setting():
@@ -264,21 +265,32 @@ def _unaccepted(ctx: dict, entry) -> bool:
 
 def closed_state(ctx: dict, sender):
     """OFF_PROJECT, OFF_PERSON or WAIT when the conversation is closed to this messaging sender, else None; a line with no sender is no messaging line and is never closed. It reads no key, counts
-    nothing and records nothing, so a caller may ask it for every line. Off is for every listed sender whose words would reach a model (`talk` or `interpret`); WAIT, until package 1c, for the holders
-    of `interpret` alone."""
+    nothing and records nothing, so a caller may ask it for every line. All three are for every listed sender whose words would reach a model (`talk` or `interpret`)."""
     if not sender:
         return None
     conversation = _setting()
     off = OFF_PROJECT if not conversation.project_on(ctx["cfg"]) else OFF_PERSON if conversation.choice_off(ctx, sender) else None
     if off:
-        return off if _holds(ctx, sender, "interpret") or _talks(ctx, sender) else None
+        return off if _covered(ctx, sender) else None
     if not _unaccepted(ctx, readable(ctx["cfg"])):
         return None
-    return WAIT if _holds(ctx, sender, "interpret") else None
+    return WAIT if _covered(ctx, sender) else None
+
+
+def _covered(ctx: dict, sender) -> bool:
+    """A listed sender who holds `talk`, or `interpret` without it."""
+    return _holds(ctx, sender, "interpret") or _talks(ctx, sender)
+
+
+def told(ctx: dict, sender, entry, received) -> bool:
+    """Whether this sender had the notice of the route in use before the line was received (a messaging sender who is covered; any other line needs none)."""
+    if not sender or not _covered(ctx, sender):
+        return True
+    return _setting().told(ctx, sender, entry["route"], received)
 
 
 def _talks(ctx: dict, sender) -> bool:
-    return importlib.import_module("operations").permitted("say", "messaging", ctx["cfg"]["channels"], None, sender)
+    return importlib.import_module("operations").permitted("say", "messaging", ctx["cfg"].get("channels"), None, sender)
 
 
 def _has_key(entry: dict) -> bool:
@@ -313,8 +325,6 @@ def conversation_state(ctx: dict, sender, line, received) -> str:
     entry = readable(ctx["cfg"])
     if entry is None:
         return NOT_READABLE
-    if sender and _unaccepted(ctx, entry) and _talks(ctx, sender):
-        return WAIT          # `talk` alone: the state says it already; the line itself goes on to the planning agent until package 1c (`closed_state`)
     if line is not None and importlib.import_module("interpreter").precheck(line) is not None:
         return LONG_PRIVATE if private_line(line) else LONG
     if not _has_key(entry):
@@ -323,7 +333,8 @@ def conversation_state(ctx: dict, sender, line, received) -> str:
     fallback = entry.get("fallback") or None
     fallback_ok = _may_fall_back(ctx, sender, fallback)
     with _lock:
-        return _spent(sender, day, now, _fallback_open(fallback_ok, fallback, now)) or OPEN
+        state = _spent(sender, day, now, _fallback_open(fallback_ok, fallback, now))
+    return state or (OPEN if told(ctx, sender, entry, received) else NOT_TOLD)
 
 
 def admit(ctx: dict, sender, fallback=None):
@@ -340,8 +351,11 @@ def admit(ctx: dict, sender, fallback=None):
         return Refusal(NO_KEY)
     now, day = clock(), _day(ctx)
     fallback_ok = _may_fall_back(ctx, sender, fallback)
+    heard = told(ctx, sender, entry, line_received.current())      # 1c: the lock behind the two places of the bridge
     with _lock:
         state = _spent(sender, day, now, _fallback_open(fallback_ok, fallback, now))
+        if state is None and not heard:
+            state = NOT_TOLD
         if state is not None:
             return Refusal(state)
         window = _calls.setdefault(sender or "", collections.deque())

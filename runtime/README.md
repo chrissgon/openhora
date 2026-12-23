@@ -37,6 +37,10 @@ One paragraph per module, `file`: what it owns, a blank line between (SPEC-HOTSP
 
 `conversation.py`: The setting of the conversation (package 1b of issue #1071, limit L63): the project's `conversation` key, the sender's choice, the owner's acceptance of the route's terms (the record `config:conversation`) and the item of the widening list. The sentences that say who receives a line and what they keep are keyed by the route in `conversation_routes.json`.
 
+`messaging_notice.py`: The notice to each sender and the line it holds (1c of issue #1071, limit L63): `Notices` keeps one line for each chat in memory, sends the notice with "Continue" and "Turn it off", and reads its answers; nothing written in words reaches a model before its sender was told
+
+`line_received.py`: The moment the line being answered was received, held for its thread (1c): the bridge sets it around each job that can reach a model, and `turn_gate` reads it
+
 `ops_conversation.py`: The operations the messaging bridge reaches for that setting: `/conversation`, the closed states, and `exact_answer` (whether code alone takes a line as the answer to what is open).
 
 `registry.py`: The registry (PLAN-BRAIN section 4.2, package CB-0): the one reader of the `natural` record every row of `operations.OPERATIONS` carries (its class, the catalog version it is served from, its `order`, its `what` and its model-facing `about`, its slots with a kind, a parameter and a version, its privacy class `own`, `account` or `off-host` and its cost class `none`, `provider` or `model`): `rows(version)` (the rows and slots served at a catalog version, default `operations.LINE_CATALOG`), `row(op)`, `privacy`, `cost`, `about`, `what`, `origins(op, slot)` (the origins an argument may have: for a card the gate's own `turn_gate.ALLOWED`, read and never copied, imported inside the function), `always(version)` (the served reads that always ask "Shall I go ahead?": `plan_confirm.ALWAYS`) and `data` (`registry_data`, unchanged); `--list` prints the rows. Pure, standard library only; `natural.CLASSES` and `natural.NATURAL` are views of these records (`natural.views(version)`)

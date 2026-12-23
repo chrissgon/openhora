@@ -181,7 +181,7 @@ def reads_words(project: str, sender=None, channel: str = "messaging") -> bool:
     if channel != "messaging" or not sender:
         return False
     ctx = core.context(project)
-    return operations.holds("interpret", "messaging", ctx["cfg"]["channels"], sender)
+    return operations.holds("interpret", "messaging", ctx["cfg"]["channels"], sender) or ops_interpret.enabled(ctx, channel, sender)
 
 
 def say(project: str, text: str, channel: str | None = None, sender: str | None = None, can_send: dict | None = None, plan_ok: dict | None = None, decide: bool = False,
@@ -277,8 +277,9 @@ def say(project: str, text: str, channel: str | None = None, sender: str | None 
                 core._stored(ctx, store.message_add, conversation=CONVERSATION, role="user", text=phrases.text("IX_PRIVATE_LINE", ctx["cfg"]) if extras.get("interpreted") or extras.get("closed") else kept)
         if plan_before and route_pass is None and "plan_confirm" not in extras and not extras.get("plan_keep"):
             plan_confirm.drop(project, sender)      # D5: this line asked no new plan and is not a yes nobody could take: the old plan is gone (a line the decide leg handed back dropped it in its first leg)
-        core._stored(ctx, store.message_add, conversation=CONVERSATION, role="assistant",
-                     text=extras.get("stored") or reply or phrases.text("NO_REPLY", ctx["cfg"]), task_id=extras.get("task_id", request_id), run_id=extras.get("run_id", run_id))
+        if not extras.get("notice"):      # 1c: nothing was said
+            core._stored(ctx, store.message_add, conversation=CONVERSATION, role="assistant",
+                         text=extras.get("stored") or reply or phrases.text("NO_REPLY", ctx["cfg"]), task_id=extras.get("task_id", request_id), run_id=extras.get("run_id", run_id))
         return {"reply": reply, "request_id": request_id, "pending_id": pending_id, "ran": ran, "queued": False, **_carried(extras, channel, offered)}
 
 
@@ -289,7 +290,8 @@ def _carried(extras: dict, channel: str, offered=None) -> dict:
             **({"typed": extras["typed"]} if channel == "messaging" and "typed" in extras else {}),
             **({"attachment": extras["attachment"]} if channel == "messaging" and "attachment" in extras else {}),
             **({"plan_confirm": extras["plan_confirm"]} if channel == "messaging" and "plan_confirm" in extras else {}),
-            **({"ask_yes": True} if channel == "messaging" and extras.get("ask_yes") else {})}
+            **({"ask_yes": True} if channel == "messaging" and extras.get("ask_yes") else {}),
+            **({"notice": True} if channel == "messaging" and extras.get("notice") else {})}
 
 
 def _say_confirmed(project: str, ctx: dict, said: str, sender, can_send, plan_ok: dict) -> dict:

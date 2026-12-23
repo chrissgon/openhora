@@ -702,6 +702,7 @@ class ListenSession:
             if update is None:
                 self.log("an update that is not valid was dropped")
                 return
+            update = dict(update, received=time.time())      # 1c: when it entered the inbox, not when `next_update` hands it over; a provider's own value is never kept
             with self.inbox_cv:
                 room = len(self.inbox) < self.queue_size
                 if room:

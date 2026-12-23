@@ -281,6 +281,8 @@ def swap(project: str, ctx: dict, old_id, open_new, matches, done_key: str, chan
 def _mail(project: str, ctx: dict, pending_id, entry, line, mail, channel, sender) -> dict:
     admission = turn_gate.admit(ctx, sender)
     if isinstance(admission, turn_gate.Refusal):
+        if admission.state == turn_gate.NOT_TOLD:
+            return {"notice": True}      # 1c: the bridge holds the line and tells the sender first
         key = "RV_NOT_REVISABLE" if admission.state == turn_gate.NOT_READABLE else turn_gate.SENTENCES.get(admission.state, "RV_FAILED")      # with no time zone no other wording can work: reject and ask again
         return say(ctx, key, pending_id)      # the sentence of the state, then the card again
     revised, ok, asked = None, False, None
