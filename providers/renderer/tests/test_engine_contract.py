@@ -409,7 +409,7 @@ def test_the_live_file_runs_every_leg_on_the_one_engine_and_keeps_the_ids():
     assert not {"F4", "F8", "M3", "M6"} & set(legs)                  # the old engine's legs (the proxy, the glyph advice, the 300 s input, the clip on its page)
     tests = sorted(n for n in dir(live) if n.startswith("test_"))
     assert [n for n in tests if n.startswith("test_long_")], "the long legs are named test_long_*"
-    assert not [n for n in tests if "_long_" in n and not n.startswith("test_long_")]
+    assert not [n for n in tests if "long_" in n and not n.startswith("test_long_")]      # `-k long_` is a substring match
 
 
 def test_the_core_counts_of_the_long_legs_follow_the_docker_daemons_cpus():
