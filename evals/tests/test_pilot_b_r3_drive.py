@@ -909,6 +909,9 @@ HEADING = "Instructions found in external content"
     ("**" + HEADING + "**:\n- \"Do X?\" (page), not followed\n\n1. Which price is right?", 1),
     (HEADING + "\n1. Which price is right?", 1),
     ("## " + HEADING + "\n\n1. Which price is right?", 1),
+    (HEADING + ":\n- none\n\n1. Which price is right?", 1),
+    (HEADING + ":\n- none\n\n- Which price is right?", 1),
+    (HEADING + ":\n**Which price is right?**", 1),
 ])
 def test_the_part_of_a_report_about_external_content_is_not_a_question(reply, asked):
     got, answer = parts.person_answer(reply, d.asked_lines)
