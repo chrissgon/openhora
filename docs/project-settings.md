@@ -2,7 +2,7 @@
 
 When the platform says "do it in the project's settings", this page says how. The settings are one file of the project and a few commands. Checked against the code on 2026-12-23.
 
-**Today the platform's page shows example data, not your project.** It does not read the service yet ([interface/js/mocks/index.js](../interface/js/mocks/index.js)). Do not check or change anything of your project there: use the steps below.
+**Today the platform's page shows example data, not your project, so it does none of these yet.**
 
 ## Before you start
 
@@ -225,7 +225,7 @@ python3 runtime/cli.py source-calendar --project <project> --source agenda --ori
 
 ## 8. Turn on the part that reads sources
 
-The platform reads your sources, files and web pages in a closed environment that runs on Docker. The platform's page does not show what is missing yet: the check in step 2 does.
+The platform reads your sources, files and web pages in a closed environment that runs on Docker.
 
 1. Start Docker. After a restart of the computer, this is usually the only step.
 2. Check:
