@@ -8,7 +8,19 @@ When the platform says "do it in the project's settings", this page says how. Th
 
 - **Who does it.** The person who looks after the platform, at the computer where it runs. Nothing here can be done from a messaging app.
 - **Where to type.** In a terminal, in the folder of the platform's checkout. `<project>` is the project's folder.
-- **The settings file.** `<project>/docs/workbench/runtime.json`. Its keys are listed in [runtime/README.md](../runtime/README.md), "The keys of `runtime.json`".
+- **The settings file.** `<project>/docs/workbench/runtime.json`. Its keys are listed in [runtime/README.md](../runtime/README.md), "The keys of `runtime.json`". It must always hold these four full paths:
+
+  ```json
+  {
+    "workbench": "/home/ana/openhora",
+    "data_dir": "/home/ana/openhora-data",
+    "store_db": "/home/ana/openhora-data/tasks.sqlite",
+    "sources_dir": "/home/ana/openhora-sources"
+  }
+  ```
+
+  They are, in order: the platform's checkout, a folder for its data outside every repository, the database file in it, and a folder used only for this project's sources.
+- **Each example below is a part of the file, not the whole file.** Add its keys inside the outer braces. Never replace the file with it. Never write a key twice: the last one wins, with no warning.
 - **No password goes in the file.** Passwords and keys are typed at a hidden prompt and kept in the system's secret store. On a computer with no desktop session, read [unattended.md](architecture/platform/unattended.md).
 - **What you need.** Python 3.9 or newer and `uv`. Docker too, for section 8. The GitHub CLI (`gh`), signed in, to get the image in section 8.
 
@@ -49,6 +61,21 @@ A mistake in the file (an unknown key, a number out of range) is refused with th
 
 A person is a sender id on a messaging app. A permission is a group, such as `ask` or `research`. A profile is a named list of groups.
 
+Start with one person and little:
+
+```json
+{
+  "policies": {
+    "guest": {"groups": ["read-limited", "talk"]}
+  },
+  "messaging": {
+    "senders": {"telegram": [{"id": "100000001", "policy": "guest"}]}
+  }
+}
+```
+
+This person sees what the work is and what waits, and can write to the planning agent. To give more, change the profile or add people:
+
 ```json
 {
   "policies": {
@@ -59,6 +86,9 @@ A person is a sender id on a messaging app. A permission is a group, such as `as
   }
 }
 ```
+
+- **Warning, `100000001` has no profile here:** this person sees everything the channel shows, the spend and the connections included, answers the questions of tasks, and pauses and cancels routines.
+- **Warning, `ask`:** answers made from the full text of all the project's sources are sent through the messaging app, and pass its company's servers.
 
 1. Add the keys to the settings file.
    - A sender with no profile has the groups of `channels.messaging`. With no such key, they are `read`, `talk`, `answer` and `routine-brakes`.
@@ -87,7 +117,9 @@ When the file gives something the accepted one did not, `accept-config` accepts 
 
 3. If you do not agree with a line, take it out of the file and go back to section 1.
 
-A new account, address, calendar, folder or task list is listed here too. Removing something never asks for this step.
+A new account, address, calendar, folder or task list is listed here too.
+
+Removing a person, or one group from a list, does not ask for this step. **Removing can also give more, and then it asks:** taking the profile off a person, taking away a channel's whole list, or removing the first calendar or task list (the next one becomes the default). Read the list every time.
 
 ## 4. Change the limits
 
@@ -116,9 +148,13 @@ Every key is optional. These are the defaults, except the agent, which is an exa
 
 An agent's daily limit (`max_runs_per_day`, `max_usd_per_day`) that is not written is 0, never unlimited. Change the file, then accept it (section 1).
 
+**Nothing warns you about a higher limit.** Raising one is accepted like any other change, with no list and no second hash: check the numbers yourself. The example above also turns on the marketing agent, which may then spend up to 2 dollars a day on a paid key.
+
 ## 5. Connect an account, or connect it again
 
 Run it on a computer with a browser. Use the same command the first time and every time the platform says the connection ended.
+
+**Warning: this gives access to the whole account.** Read, change and send e-mail, all the files of Drive or OneDrive, the calendars and the task lists. Google's and Microsoft's permissions even allow deleting some things for good; what prevents it is the platform's own code ([providers/accounts/README.md](../providers/accounts/README.md)). To take the access away, see the `forget` step below.
 
 **Google** (Gmail, Calendar, Drive, Tasks):
 
@@ -159,7 +195,19 @@ uv run providers/publisher/auth.py --provider linkedin --check
 
 ## 6. Choose the folders, calendars and task lists
 
-The platform writes only in the places the file lists. You choose each name (lowercase letters, digits and hyphens); the value is the place's id at the service.
+Listing an account lets the platform write in it. With the `address` alone it can already prepare e-mails from it. Calendars, folders and task lists are changed only in the places the file lists. Each e-mail and each change waits for a person's approval.
+
+You choose each name (lowercase letters, digits and hyphens); the value is the place's id at the service. Start with one account and one calendar:
+
+```json
+{
+  "accounts": {
+    "google": {"address": "ana@mail.example", "calendars": {"home": "primary"}}
+  }
+}
+```
+
+A full example:
 
 ```json
 {
@@ -197,7 +245,7 @@ The platform writes only in the places the file lists. You choose each name (low
 
 ## 7. Add a mailbox or a calendar
 
-This lets the platform answer questions about your messages and events. It only reads. Connect the account first (section 5).
+This lets the platform answer questions about your messages and events. It changes nothing in your account. When you ask about these messages or events, their text is sent to the company of the model that answers. Connect the account first (section 5).
 
 Keep the quotes around `--origin`: without them, the terminal cuts the line at the first `;`.
 
@@ -255,8 +303,8 @@ The platform reads your sources, files and web pages in a closed environment tha
 
 It is the folder `sources_dir` of the settings file. The command in the terminal names the reason; a messaging app does not. By reason:
 
-- **The folder does not exist:** accept the settings again (section 1). That creates it.
-- **It is not a plain folder** (a file, or a link to another place): put a real folder there.
+- **The folder does not exist:** first look whether it was moved, or its disk is not connected: your sources are still there. Accepting the settings again (section 1) creates an **empty** folder.
+- **It is not a plain folder** (a file, or a link to another place): put a real folder there: the old one, or an empty one, with `chmod 700 <folder>`.
 - **It is not owned by the user the platform runs as:** change the owner.
 - **Others can open it:** run `chmod 700 <folder>`, as the message says.
 
