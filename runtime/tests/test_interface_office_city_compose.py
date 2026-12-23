@@ -513,6 +513,20 @@ console.log(JSON.stringify({ edge, same, used: [...used].sort(), gardens: [...ga
 
 
 @needs_node
+def test_the_two_small_gardens_of_a_block_differ(tmp_path):
+    """Under 640 px of lawn (11 columns: 256 each) a garden is not one of the four templates; the two sides still differ."""
+    out = run_node(tmp_path, CHECK + TEMPLATES + r"""
+const same = [256, 320, 480, 608].filter((W) => JSON.stringify(T.SIDE_LAWN(W, 96, 0)) === JSON.stringify(T.SIDE_LAWN(W, 96, 1)));
+const beds = [0, 1].map((side) => new Set(T.SIDE_LAWN(256, 96, side).beds.map((b) => b[1])).size);
+const plan = cityPlan([{ id: "a", cols: 11 }]), home = plan.blocks.find((b) => b.kind === "project");
+const bed = blockDecor(plan, home.b, null).features.filter((f) => f.f === "bed").map((f) => [f.w, f.h]);
+console.log(JSON.stringify({ same, beds, sizes: [...new Set(bed.map(String))].length }));
+""")
+    assert out["same"] == [] and out["beds"] == [1, 1], "the sides differ, and each side's beds stand on one line"
+    assert out["sizes"] == 2, out
+
+
+@needs_node
 def test_no_two_lakes_of_a_window_of_five_by_five_blocks_look_alike(tmp_path):
     out = run_node(tmp_path, CHECK + TEMPLATES + r"""
 let repeats = 0;
@@ -703,7 +717,7 @@ for (const c of cases.values()) {
   if (c.lot.kind !== "garden") continue;
   const patio = isPatio(c), l = c.lot, W = patio && l.w >= 640 ? l.w - 290 : l.w, x = l.x + l.w - W;
   const axis = Math.round((x + W / 2 - c.blk.x) / 96) * 96 + c.blk.x - x;
-  const t = W < 256 ? T.STRIP(W) : W < 640 ? (patio && l.w < 640 ? T.PATIO_LAWN(W) : T.SIDE_LAWN(W, axis)) : T.GARDENS[T.gardenTemplate(l.b, l.side)](W, axis, l.side);
+  const t = W < 256 ? T.STRIP(W) : W < 640 ? (patio && l.w < 640 ? T.PATIO_LAWN(W) : T.SIDE_LAWN(W, axis, l.side)) : T.GARDENS[T.gardenTemplate(l.b, l.side)](W, axis, l.side);
   spots.push(...t.spots.map((s) => [s, W]));
 }
 console.log(JSON.stringify({ lost: lost.slice(0, 12), n: lost.length, tombs, out: spots.filter(([[x, y, w, h], W]) => x < 0 || y < 0 || x + w > W || y + h > 592), spots: spots.length }));
@@ -944,7 +958,7 @@ console.log(JSON.stringify({ parks: Object.values(seen).map((v) => v.length), ro
 # The decor of a fixed small city, hashed: every feature and piece of its blocks, plain and for two dresses. When this changes, what the templates put on the ground
 # has changed, and a tile painted before the change must not be reused: raise COMPOSE_VERSION in compose.js and add the new version's hash here. Only while a
 # version has never been shipped may its hash be replaced instead.
-PINNED = {2: "2380774356"}
+PINNED = {2: "2308635725"}
 
 
 @needs_node
@@ -957,3 +971,55 @@ const all = [null, "christmas", "halloween"].map((d) => plan.blocks.map((b) => {
 console.log(JSON.stringify({ version: COMPOSE_VERSION, hash: String(fnv1a32(JSON.stringify(all))) }));
 """)
     assert PINNED.get(out["version"]) == out["hash"], out
+
+
+@needs_node
+def test_no_street_tree_or_bench_is_asked_within_the_mouths_clearance(tmp_path):
+    """On each side of a block: a gravel path that reaches the edge is a mouth. No mouth of today's templates falls this near a slot, so the test brings its own."""
+    out = run_node(tmp_path, CHECK + r"""
+import { sidewalkRequests } from "@JS@/office/city/compose.js";
+const blk = { x: 0, y: 0, w: 960, h: 592, b: { x: 1, y: 1 } };
+// a mouth 10 px past a slot, on each side: slots at x = 48 + 96 k and y = 48 + 96 j
+const rects = [[154, 0, 24, 50], [250, 542, 24, 50], [0, 154, 50, 24], [910, 250, 50, 24]];
+const asked = [];
+sidewalkRequests((layer, kind, variant, x, y, seed, options) => asked.push({ kind, x, y, options }), blk, [], [{ f: "paths", rects, rounds: [], seed: 1 }], () => null);
+const near = [];
+for (const [x, y, w, h] of rects) {
+  const side = y === 0 ? "n" : y + h === blk.h ? "s" : x === 0 ? "w" : "e";
+  for (const i of asked) {
+    if (i.kind === "lamp") continue;
+    for (const p of [i, ...((i.options || {}).alternatives || [])]) {
+      const on = side === "n" ? p.y < 0 : side === "s" ? p.y > blk.h : side === "w" ? p.x < 0 : p.x > blk.w;
+      const v = side === "n" || side === "s" ? p.x : p.y, [a, b] = side === "n" || side === "s" ? [x, x + w] : [y, y + h];
+      if (on && v >= a - 24 && v <= b + 24) near.push([side, i.kind, v - a]);
+    }
+  }
+}
+console.log(JSON.stringify({ asked: asked.length, near }));
+""")
+    assert out["asked"] > 20 and out["near"] == [], out
+
+@needs_node
+def test_the_squares_corner_plantings_stand_on_its_lawns_and_the_meadows_walk_leaves_the_main_path_whole(tmp_path):
+    out = run_node(tmp_path, CHECK + PLANS + r"""
+const plan = PLANS[0], square = plan.blocks.find((b) => b.kind === "square");
+const { features, items } = blockDecor(plan, square.b, null);
+const lot = partsOf(plan, square.b).lots.find((l) => l.kind === "plaza");
+// the four lawns of the plaza lot's corners, as the painter draws them (10 by 6 tiles, 2 tiles in)
+const lawns = [[32, 32], [lot.w - 192, 32], [32, lot.h - 128], [lot.w - 192, lot.h - 128]].map(([x, y]) => ({ x: lot.x + x, y: lot.y + y, w: 160, h: 96 }));
+const own = items.filter((i) => ["tree", "pine", "bush", "flowers"].includes(i.kind) && i.x >= lot.x && i.x < lot.x + lot.w && i.y >= lot.y && i.y < lot.y + lot.h
+  // (the trees of the tree beds are another planting)
+  && !features.some((f) => f.f === "treebed" && i.x >= f.x && i.x < f.x + f.w && i.y >= f.y && i.y < f.y + f.h + 8));
+const off = own.filter((i) => !lawns.some((l) => i.x >= l.x && i.x <= l.x + l.w && i.y >= l.y && i.y <= l.y + l.h - 2)).map((i) => [i.kind, i.x - lot.x, i.y - lot.y]);
+let meadows = 0, over = 0;
+for (const p of PLANS) for (const blk of p.blocks) {
+  if (blk.kind !== "park" || T.parkTemplate(blk.b) !== "meadow") continue;
+  meadows++;
+  const walk = blockDecor(p, blk.b, null).features.find((f) => f.f === "walk");
+  if (walk.outer.some(([, cy, , ry]) => cy + ry + 2 > blk.y + 380)) over++;
+}
+console.log(JSON.stringify({ pieces: own.length, off: off.slice(0, 8), meadows, over }));
+""")
+    # in each corner two trees, the flower bed and the west bush (the east bush never fits beside its tree)
+    assert out["pieces"] == 16 and out["off"] == [], out
+    assert out["meadows"] > 20 and out["over"] == 0, out

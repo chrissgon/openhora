@@ -96,7 +96,7 @@ export const baseRect = (it, row) => ({ x: it.x - row.bw / 2, y: it.y - BASE_H /
  * Whether a rect meets an ellipse whose radii are grown by `m` (the nearest point of the rect to the centre lies inside it).
  * @param {Rect} r @param {Ellipse} e @param {number} [m]
  */
-export function rectMeetsEllipse(r, [cx, cy, rx, ry], m = 0) {
+function rectMeetsEllipse(r, [cx, cy, rx, ry], m = 0) {
   const x = Math.max(r.x, Math.min(cx, r.x + r.w));
   const y = Math.max(r.y, Math.min(cy, r.y + r.h));
   return ((x - cx) / (rx + m)) ** 2 + ((y - cy) / (ry + m)) ** 2 < 1;
@@ -262,19 +262,27 @@ const asker = (out) =>
  * The sidewalks of a block (3.2): on the north and south sides a slot every 96 px from x = 48, a lamp where `k mod 4 = 2` and a street tree elsewhere, one bench a
  * side with chance 0.7 in the tree gap nearest the block's middle; on the west and east sides trees every 96 px from y = 48 and a lamp at the middle slot. A
  * side's trees are all round, or all pines when the side's seed is a multiple of 5. No slot is within 48 of a door or 24 of a path's mouth.
- * @param {ReturnType<typeof asker>} ask @param {Rect & { b: { x: number, y: number } }} blk @param {number[]} doors @param {(kind: string) => string | null} dressed
+ * @param {ReturnType<typeof asker>} ask @param {Rect & { b: { x: number, y: number } }} blk @param {number[]} doors @param {readonly Feature[]} features the block's
+ * ground features, of which the gravel paths that reach an edge of the block make its mouths @param {(kind: string) => string | null} dressed
  */
-function sidewalkRequests(ask, blk, doors, dressed) {
+export function sidewalkRequests(ask, blk, doors, features, dressed) {
   const at = `${blk.b.x},${blk.b.y}`;
+  const paths = features.flatMap((f) => (f.f === "paths" ? f.rects : []));
+  /** The spans of the mouths on a side of the block, along it. @param {"n" | "s" | "w" | "e"} side @returns {[number, number][]} */
+  const mouthsOf = (side) => paths
+    .filter(([x, y, w, h]) => (side === "n" ? y === blk.y : side === "s" ? y + h === blk.y + blk.h : side === "w" ? x === blk.x : x + w === blk.x + blk.w))
+    .map(([x, y, w, h]) => (side === "n" || side === "s" ? [x, x + w] : [y, y + h]));
+  const past = (/** @type {number} */ v, /** @type {[number, number][]} */ mouths) => mouths.every(([a, b]) => v < a - MOUTH_CLEAR || v > b + MOUTH_CLEAR);
   const clear = (/** @type {number} */ x) => doors.every((d) => Math.abs(x - d) >= DOOR_CLEAR && (x < d - 18 - MOUTH_CLEAR || x > d + 18 + MOUTH_CLEAR));
   const across = Math.floor(blk.w / SLOT);
   for (const side of /** @type {const} */ (["n", "s"])) {
     const pines = fnv1a32(`side:${at}:${side}`) % 5 === 0;
     const treeY = side === "n" ? blk.y - 4 : blk.y + blk.h + 28;
     const lampY = side === "n" ? blk.y - 6 : blk.y + blk.h + 26;
+    const mouths = mouthsOf(side);
     for (let k = 0; k < across; k++) {
       const x = blk.x + 48 + SLOT * k;
-      if (!clear(x)) continue;
+      if (!clear(x) || !past(x, mouths)) continue;
       const seed = fnv1a32(`street:${at}:${side}:${k}`);
       if (k % 4 === 2) ask(LAYER.structure, "lamp", dressed("lamp"), x, lampY, seed);
       else ask(LAYER.trees, pines ? "pine" : "tree", null, x, treeY, seed);
@@ -282,7 +290,7 @@ function sidewalkRequests(ask, blk, doors, dressed) {
     const draw = mulberry32(fnv1a32(`bench:${at}:${side}`))();
     if (draw < 0.7) {
       const middle = blk.x + blk.w / 2;
-      const gaps = Array.from({ length: across - 1 }, (_, k) => blk.x + SLOT * (k + 1)).filter(clear).sort((p, q) => Math.abs(p - middle) - Math.abs(q - middle) || p - q);
+      const gaps = Array.from({ length: across - 1 }, (_, k) => blk.x + SLOT * (k + 1)).filter((x) => clear(x) && past(x, mouths)).sort((p, q) => Math.abs(p - middle) - Math.abs(q - middle) || p - q);
       const y = side === "n" ? blk.y - 10 : blk.y + blk.h + 10;
       // a mouth of a path may take the middle gap: the next four are tried
       if (gaps.length) ask(LAYER.furniture, "bench", null, gaps[0], y, fnv1a32(`bench:${at}:${side}:seed`), { alternatives: gaps.slice(1, 5).map((x) => ({ x, y })) });
@@ -297,7 +305,7 @@ function sidewalkRequests(ask, blk, doors, dressed) {
       const seed = fnv1a32(`street:${at}:${side}:${j}`);
       // the middle lamp steps 36 south when a path's mouth is where it would stand
       if (j === Math.floor(down / 2)) ask(LAYER.structure, "lamp", dressed("lamp"), x, y, seed, { alternatives: [{ x, y: y + 36 }] });
-      else ask(LAYER.trees, pines ? "pine" : "tree", null, x, y, seed);
+      else if (past(y, mouthsOf(side))) ask(LAYER.trees, pines ? "pine" : "tree", null, x, y, seed);
     }
   }
 }
@@ -318,7 +326,7 @@ function plazaRequests(ask, lot, dressed) {
     ask(LAYER.furniture, "bench", null, cx + dx, cy + 74, 4 + dx);
   }
   /** @type {[number, number][]} */
-  const corners = [[6, 8], [66, 8], [6, 33], [66, 33]];
+  const corners = [[6, 6], [66, 6], [6, 33], [66, 33]];
   corners.forEach(([tx, ty], i) => {
     ask(LAYER.trees, i % 2 ? "pine" : "tree", null, X(tx - 1.5), Y(ty), 100 + i * 7);
     ask(LAYER.trees, "tree", null, X(tx + 1.5), Y(ty + 0.4), 200 + i * 11);
@@ -582,11 +590,11 @@ function gardenRequests(ctx, lot, dress, patio) {
   /** @param {PlanLot} l */
   const axis = (l) => Math.round((l.x + l.w / 2 - ctx.blk.x) / 96) * 96 + ctx.blk.x - l.x;
   if (W < 256) return stamp(ctx, lot, STRIP(W), dress);
-  if (W < 640) return stamp(ctx, lot, patio ? PATIO_LAWN(W) : SIDE_LAWN(W, axis(lot)), dress);
+  if (W < 640) return stamp(ctx, lot, patio ? PATIO_LAWN(W) : SIDE_LAWN(W, axis(lot), /** @type {number} */ (lot.side)), dress);
   const cut = patio ? PATIO_SIDE : 0;
   if (cut) patioSide(ctx, lot, 0, cut);
   const rest = { ...lot, x: lot.x + cut, w: W - cut };
-  stamp(ctx, rest, rest.w < 640 ? SIDE_LAWN(rest.w, axis(rest)) : GARDENS[gardenTemplate(lot.b, /** @type {number} */ (lot.side))](rest.w, axis(rest), /** @type {number} */ (lot.side)), dress);
+  stamp(ctx, rest, rest.w < 640 ? SIDE_LAWN(rest.w, axis(rest), /** @type {number} */ (lot.side)) : GARDENS[gardenTemplate(lot.b, /** @type {number} */ (lot.side))](rest.w, axis(rest), /** @type {number} */ (lot.side)), dress);
 }
 
 /**
@@ -698,7 +706,6 @@ export function requestsOf(slice, at, dress, last) {
   const features = featuresOf(here);
   /** @type {Stamping} */
   const ctx = { ask, group: (layer, list, min) => requests.push({ layer, group: list, min }), keepouts, features, blk, dressed, last };
-  sidewalkRequests(ask, blk, here.map((f) => f.x + COL_PX), dressed);
   const east = lots.find((l) => l.kind === "garden" && l.side === 1);
   const patio = east && east.w >= PATIO_NEED ? east.x : null;
   for (const lot of lots) {
@@ -716,6 +723,11 @@ export function requestsOf(slice, at, dress, last) {
       if (f) builtRequests(ask, f, lot, patio, id, dressed);
     }
   }
+  // the sidewalks come first in the order of the requests, and are asked last, when the mouths of the paths are known
+  /** @type {Request[]} */
+  const streets = [];
+  sidewalkRequests(asker(streets), blk, here.map((f) => f.x + COL_PX), features, dressed);
+  requests.unshift(...streets);
   return { blk, features, keepouts, requests };
 }
 

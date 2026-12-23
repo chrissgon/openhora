@@ -144,3 +144,11 @@ One line per decision. "Maintainer" means the maintainer answered it; "recommend
 - W2-80: CL2b: the lake park's paths stop short of the lake's middle, under the water: their keep-outs left every island bare, and no rule is weakened to fill it. 2026-12-23.
 - W2-81: CL2b: the composed-ground tests are a file of their own (`test_interface_office_city_ground.py`), and `lakeKeepouts`, `CLUSTER` and `copseLattice` are exported: the tests use the composer's own numbers. 2026-12-23.
 - W2-82: CL2b: the paint service's slice-and-keys test is split into independent parts with the same tiles and assertions, rather than given a longer timeout: it passed the 60 s limit of one Node run. 2026-12-23.
+- W2-83: CL2b review: the night lamps are placed without composing their blocks (`lampsOf`, one code path with `composeBlock`) and kept in a memo of 512 blocks: a first light tile composed every block under it on the main thread. 2026-12-23.
+- W2-84: CL2b review: the flower garden's and the grove's walks start at a mouth and end at a bed or a plaza, and the path test checks both ends of every path. 2026-12-23.
+- W2-85: CL2b review: the lake signature is `mod(5x + y, 25)`: with `mod(x + 5y, 25)` two parks of one template five rows apart had the same lake. 2026-12-23.
+- W2-86: CL2b review: the two small gardens of a block differ by side; at strip widths (12 and 13 columns, 128 px of lawn) they stay alike, an accepted exception to "the two gardens of every block differ": nothing but a row of trees fits. 2026-12-23.
+- W2-87: CL2b review: the meadow's lake moved north (local y 228) and the square's north corner plantings moved onto the lawns. 2026-12-23.
+- W2-88: CL2b review: the pond garden's planters and winter spots moved south, clear of the larger lakes; the loss check runs over every garden lot, also of two cities of 60 projects. 2026-12-23.
+- W2-89: CL2b review: the composer exports `mirrored`, `requestsOf`, `placeRequests` and `sidewalkRequests` so that the stage's rules can be tested; no copse is thinned as far as two trees in the tests' plans, so that test also reads the minimum as asked. 2026-12-23.
+- W2-90: the furnished patio is accepted by the maintainer and is the next stage, CL2c. Maintainer, 2026-12-22.

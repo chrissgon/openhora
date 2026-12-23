@@ -18,8 +18,8 @@ const mod = (/** @type {number} */ a, /** @type {number} */ n) => ((a % n) + n) 
 /** The offsets of a cluster of trees: a template takes the first n of them. */
 export const CLUSTER = Object.freeze(/** @type {[number, number][]} */ ([[0, 0], [-30, 16], [30, 12], [-4, 30], [26, -18]]));
 /** The steps of a copse's lattice: along a row and between rows (odd rows are shifted by half a step). */
-export const COPSE_DX = 46;
-export const COPSE_DY = 26;
+const COPSE_DX = 46;
+const COPSE_DY = 26;
 /**
  * The places of a copse of radii (rx, ry) about its centre, row by row: every place of the lattice that may be in the ellipse, with `inside` saying whether it is.
  * @param {number} rx @param {number} ry
@@ -116,8 +116,8 @@ export const PARKS = {
     spots: [[460, 340, 128, 72], [2920, 330, 128, 72], [1600, 110, 100, 60], [1756, 110, 100, 60]],
   },
   meadow: {
-    lake: { x: 2496, y: 250, size: "medium" },
-    paths: [[0, 380, PARK_W, 24], [948, 236, 24, 356], [2484, 392, 24, 200]],
+    lake: { x: 2496, y: 228, size: "medium" },
+    paths: [[0, 380, PARK_W, 24], [948, 236, 24, 356], [2484, 260, 24, 332]],
     decks: [[800, 150, 320, 112]],
     meadows: [[[340, 220, 230, 66], [500, 268, 150, 50]], [[1560, 210, 220, 60], [1390, 262, 150, 48]], [[3120, 240, 200, 66], [3000, 290, 150, 44]], [[1800, 462, 260, 34]]],
     rows: belts(PARK_W),
@@ -192,17 +192,34 @@ export const GARDENS = {
     spots: [[Math.round(c * 0.2), 360, 128, 84], [W - Math.round((W - c) * 0.2) - 128, 360, 128, 84]],
   }),
 };
-/** A garden under 640 px with no patio, about the axis `c`. */
-export const SIDE_LAWN = (/** @type {number} */ W, /** @type {number} */ c) => /** @type {Template} */ ({
+/** A garden under 640 px with no patio, about the axis `c`: the west one. @param {number} W @param {number} c @returns {Template} */
+const westLawn = (W, c) => ({
   paths: [[c - 12, 262, 24, 330]],
   rounds: [[c, 262, 56, 42]],
   rows: belts(W),
-  beds: [[c - 84, 396, 60, 36], [c + 24, 440, 60, 36]],
+  beds: [[c - 84, 440, 60, 36], [c + 24, 440, 60, 36]],
   copses: [[(c - 60) / 2, 190, (c - 60) / 2 - 12, 48], [W - (W - c - 60) / 2, 190, (W - c - 60) / 2 - 12, 48]],
   clusters: [[c > W / 2 ? c + 84 : c - 84, 340, 3], ...(W - c > 230 ? [/** @type {[number, number, number]} */ ([W - 70, 400, 4])] : []), ...(c > 230 ? [/** @type {[number, number, number]} */ ([70, 400, 4])] : [])],
   items: [["bench", c - 26, 214], ["bench", c + 26, 214], ["lamp", c - 26, 344], ["lamp", c + 26, 344]],
   spots: [[c > W / 2 ? c - 146 : c + 18, 344, 128, 72]],
 });
+/**
+ * A garden under 640 px with no patio, about the axis `c`, on the block's `side`. The two of a block differ: the east one's path ends at one long bed instead of a
+ * round plaza with two small beds beside the path.
+ * @param {number} W @param {number} c @param {number} side @returns {Template}
+ */
+export const SIDE_LAWN = (W, c, side) => {
+  const west = westLawn(W, c);
+  if (side === 0) return west;
+  return {
+    ...west,
+    paths: [[c - 12, 290, 24, 302]],
+    rounds: [],
+    beds: [[c - 56, 256, 112, 40]],
+    items: [["bench", c - 46, 330], ["bench", c + 46, 330], ["lamp", c - 26, 440], ["lamp", c + 26, 440]],
+    fill: [["flowers", c - 46, 470], ["flowers", c + 46, 470]],
+  };
+};
 /** A garden of 320 to 640 px that holds the patio (260 px at its west edge): trees behind the patio and, where there is room, beside it. */
 export const PATIO_LAWN = (/** @type {number} */ W) => /** @type {Template} */ ({
   rows: belts(W),
