@@ -61,6 +61,17 @@ Work on the workbench itself that is not writing a skill: tooling, checks, rules
 - CODE-RULES-AUDIT: List the code forms that still read a person's free wording, and keep or move each one (#1071, `backlog: runtime`)
 - INTERPRETER-NON-LLM: Measure a decision model and small local models as readers of a person's free line (#1280, `backlog: runtime`)
 - TC1: A request in the team channel starts work without always waiting for a plan approval (#1032, `backlog: runtime`)
+- UI-LIVE: The page shows the project's real data, one screen at a time (#1298, `backlog: runtime`)
+- ONLINE-SIGNIN: A person signs in to the platform (#1303, `backlog: runtime`)
+- ONLINE-SETTINGS: The page shows and accepts a change of the settings (#1304, `backlog: runtime`)
+- ONLINE-PEOPLE: People and permissions on the page (#1305, `backlog: runtime`)
+- ONLINE-ACCOUNTS: Connect, check and disconnect an account on the page (#1306, `backlog: runtime`)
+- ONLINE-PLACES: Choose folders, calendars, task lists and mail folders on the page (#1307, `backlog: runtime`)
+- ONLINE-AGENTS: An agent's limits, mode and approvals in advance on the page (#1308, `backlog: runtime`)
+- ONLINE-OUTCOME: The person says if a post went out, and accepts a picture source (#1309, `backlog: runtime`)
+- ONLINE-HEALTH: A health page for who takes care of the platform (#1310, `backlog: runtime`)
+- ONLINE-CHANNEL: Connect a messaging app from the page (#1311, `backlog: runtime`)
+- ONLINE-BUTTONS: The buttons and forms the page does not have yet (#1312, `backlog: runtime`)
 
 ## Website
 
