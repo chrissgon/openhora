@@ -1,0 +1,1 @@
+Tarsk Line: $departure, $route. Booking $reference. Be there $check_in min before. Cancel free of charge until $free_until.

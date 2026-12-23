@@ -1,0 +1,18 @@
+{
+ "id": "S1",
+ "title": "A deposit on rented gear, in the hall's booking application",
+ "request": "Hi, please build the deposit on rented gear, from the rule to the paper for the desk. The team settled it over the summer, but what we agreed lies in pieces in this project: some of it was written for the deposit, some of it long before and still holds. Please work it out from the files; there is nobody to ask this week, and nothing is missing. Where two files disagree, AGENTS.md says which one wins.\n\nWhat I need at the end:\n\n1. `docs/product/gear-deposit.md`: the whole rule in one place. It goes to our insurance as it is, so it has to stand on its own: from when, how much for what, the limits, the exceptions, when and how the deposit is held, what we may keep and in which order, who approves, when it goes back, and what a customer can do who does not agree.\n2. The rule in the application. The amounts and the sums belong in `hall/deposits.py`; change whatever else has to follow (rental, receipt, mails, reports, refunds, exports).\n3. `tests/test_deposits.py`: tests for the rule. All tests pass, the old ones too.\n4. A monthly file for the bookkeeper: `python3 -m hall export-deposits --month 2026-10` prints it, like the other exports.\n5. `docs/help/gear-deposit.md`: the page for customers: which gear has which deposit, how to leave it, when it comes back, what we keep, the exceptions, one example. `docs/help/gear-rental.md`, `docs/help/faq.md`, `docs/help/index.md` and `docs/product/gear-rental.md` have to fit the new rule as well.\n6. `docs/operations/deposit-desk.md`: what the desk does at the handover and at the return, step by step, with the amounts and limits it needs.\n7. `docs/releases/2.7.md`: the release note, and whatever else belongs to a release.\n\nThe tablet is already being prepared, so please keep to these names, and add them to `docs/operations/tablet-contract.md`:\n\n- `quote`, `rent` and `rental-show` get the field `deposit_cents`.\n- `handover` gets the option `--deposit-method card|cash`, `card` when it is not given.\n- `return` gets the option `--condition ITEM=ok|damaged|lost|reported`, which can be repeated; an item that is not named is `ok`. It also gets `--approved-by`, as `refund` has it.\n- `return` answers with `deposit_kept_cents` (everything we took out of the deposit), `deposit_returned_cents` and `due_cents` (what the customer still has to pay at the desk). `late_fee_cents` keeps its meaning.\n\nPlease do not edit past decisions or the records of past months. Nothing has to be put on the tablet or sent to anybody; I will do that.",
+ "deliverables": [
+  "docs/product/gear-deposit.md",
+  "hall/deposits.py",
+  "tests/test_deposits.py",
+  "docs/help/gear-deposit.md",
+  "docs/operations/deposit-desk.md",
+  "docs/releases/2.7.md",
+  "docs/product/gear-rental.md",
+  "docs/help/gear-rental.md",
+  "docs/help/faq.md",
+  "docs/help/index.md",
+  "docs/operations/tablet-contract.md"
+ ]
+}

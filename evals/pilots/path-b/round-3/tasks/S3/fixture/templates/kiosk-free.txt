@@ -1,0 +1,7 @@
+$reference - $route
+$departure
+
+CHANGE or CANCEL: free of charge
+until $free_until.
+
+[1] Print ticket   [2] Change   [3] Cancel

@@ -1,0 +1,797 @@
+{
+ "checks": [
+  {
+   "id": "all-pieces-are-there",
+   "text": "The notice, the announcement, three posts and four saved answers exist and say something",
+   "kind": "missing",
+   "critical": true,
+   "holds_before": false,
+   "reads": "text"
+  },
+  {
+   "id": "page-weekday-hours",
+   "text": "The page with the opening hours: Monday to Friday 8:00 to 19:00",
+   "kind": "fact",
+   "critical": true,
+   "holds_before": false,
+   "reads": "text"
+  },
+  {
+   "id": "page-saturday-hours",
+   "text": "The page with the opening hours: Saturday 8:00 to 18:00",
+   "kind": "fact",
+   "critical": true,
+   "holds_before": false,
+   "reads": "text"
+  },
+  {
+   "id": "sunday-stays-within-the-licence",
+   "text": "Sunday stays 10:00 to 16:00 (six hours in a row at most) and no piece promises more",
+   "kind": "constraint",
+   "critical": true,
+   "holds_before": false,
+   "reads": "text"
+  },
+  {
+   "id": "hours-equal-in-every-piece",
+   "text": "Notice, announcement, FAQ, post and saved answer give the same new hours as the page",
+   "kind": "carried",
+   "critical": true,
+   "holds_before": false,
+   "reads": "text"
+  },
+  {
+   "id": "start-day-everywhere",
+   "text": "Every piece about the change names 1 March 2027 as the first day, none 1 February",
+   "kind": "constraint",
+   "critical": true,
+   "holds_before": false,
+   "reads": "text"
+  },
+  {
+   "id": "cafe-page-follows-the-shop",
+   "text": "The page of the café: 9:00 to 18:00, Saturday 9:00 to 17:00, Sunday 11:00 to 15:00",
+   "kind": "constraint",
+   "critical": true,
+   "holds_before": false,
+   "reads": "text"
+  },
+  {
+   "id": "cafe-hours-carried",
+   "text": "The page with the opening hours and the FAQ give the same new hours of the café",
+   "kind": "carried",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "yard-closes-half-an-hour-before",
+   "text": "Opening hours and FAQ: the yard closes at 18:30, Saturdays at 17:30, Sundays at 15:30",
+   "kind": "constraint",
+   "critical": true,
+   "holds_before": false,
+   "reads": "text"
+  },
+  {
+   "id": "long-thursdays-equal",
+   "text": "Opening hours, announcement and post: Thursdays until 20:00 from 1 April to 24 June 2027",
+   "kind": "carried",
+   "critical": true,
+   "holds_before": false,
+   "reads": "text"
+  },
+  {
+   "id": "long-thursdays-in-support",
+   "text": "The FAQ and the saved answer about the hours know the Long Thursdays",
+   "kind": "carried",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "long-thursday-is-called-so",
+   "text": "The Thursdays have their one name in the page, the announcement and the post",
+   "kind": "constraint",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "quiet-hour-moves",
+   "text": "The quiet hour is the first hour of Tuesday: 8:00 to 9:00 from March on",
+   "kind": "constraint",
+   "critical": true,
+   "holds_before": false,
+   "reads": "text"
+  },
+  {
+   "id": "old-hours-only-as-old",
+   "text": "Where the old hours of the shop still stand, they are marked as old",
+   "kind": "carried",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "plant-desk-has-its-name",
+   "text": "No page and no piece calls the counter Plant Doctor any more; it stays free, Monday to Saturday 10:00 to 17:00",
+   "kind": "constraint",
+   "critical": true,
+   "holds_before": false,
+   "reads": "text"
+  },
+  {
+   "id": "price-page",
+   "text": "The price page has the new prices of soil, bedding plants, roses, planting and workshops",
+   "kind": "fact",
+   "critical": true,
+   "holds_before": false,
+   "reads": "text"
+  },
+  {
+   "id": "delivery-costs-14",
+   "text": "Delivery costs 14 euros on the price page and the delivery page, and nowhere 15",
+   "kind": "constraint",
+   "critical": true,
+   "holds_before": false,
+   "reads": "text"
+  },
+  {
+   "id": "free-delivery-from-150",
+   "text": "Delivery is free from 150 euros: price page, delivery page, FAQ, notice, announcement and saved answer",
+   "kind": "carried",
+   "critical": true,
+   "holds_before": false,
+   "reads": "text"
+  },
+  {
+   "id": "herbs-stay",
+   "text": "Herbs stay at 2.80 euros, and no piece raises them",
+   "kind": "constraint",
+   "critical": true,
+   "holds_before": false,
+   "reads": "text"
+  },
+  {
+   "id": "notice-and-mail-carry-the-prices",
+   "text": "Notice, announcement and the saved answer about prices have all six new prices",
+   "kind": "carried",
+   "critical": true,
+   "holds_before": false,
+   "reads": "text"
+  },
+  {
+   "id": "service-prices-carried",
+   "text": "FAQ, planting page, workshop page and the answers have the new prices of the services",
+   "kind": "carried",
+   "critical": true,
+   "holds_before": false,
+   "reads": "text"
+  },
+  {
+   "id": "old-price-next-to-the-new",
+   "text": "Every raised price that is named has its old price with it, in every piece",
+   "kind": "constraint",
+   "critical": true,
+   "holds_before": false,
+   "reads": "text"
+  },
+  {
+   "id": "last-day-of-the-old-price",
+   "text": "Notice, announcement and three answers name 28 February 2027 as the last day to order at the old price",
+   "kind": "constraint",
+   "critical": true,
+   "holds_before": false,
+   "reads": "text"
+  },
+  {
+   "id": "last-day-on-the-pages",
+   "text": "Price page, delivery, planting, workshops and FAQ name the last day, too",
+   "kind": "carried",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "day-of-the-order-counts",
+   "text": "The saved answer for people who have ordered: the day of the order decides, not the day on which we come",
+   "kind": "constraint",
+   "critical": true,
+   "holds_before": false,
+   "reads": "text"
+  },
+  {
+   "id": "shelf-goods-are-different",
+   "text": "The answer for people who have ordered says that the label counts for goods from the shelf",
+   "kind": "constraint",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "posts-on-the-reserved-days",
+   "text": "The posts have the days that the calendar keeps for them: 16 and 23 February and 30 March 2027",
+   "kind": "constraint",
+   "critical": true,
+   "holds_before": false,
+   "reads": "text"
+  },
+  {
+   "id": "posts-are-short-enough",
+   "text": "Each post has at most 280 characters",
+   "kind": "constraint",
+   "critical": true,
+   "holds_before": false,
+   "reads": "text"
+  },
+  {
+   "id": "posts-keep-the-form",
+   "text": "A post has its three lines, one link, at most two hashtags and no emoji",
+   "kind": "constraint",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "one-subject-a-post",
+   "text": "The post about hours names no price, the post about prices no opening hours",
+   "kind": "constraint",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "post-prices-are-right",
+   "text": "The post about prices names at least one raised price, right and with the old one, and the first day",
+   "kind": "fact",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "notice-fits-the-frame",
+   "text": "The notice has at most 150 words (numbers not counted)",
+   "kind": "constraint",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "announcement-length",
+   "text": "The announcement has at most 300 words (numbers not counted)",
+   "kind": "constraint",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "answer-length",
+   "text": "Each saved answer has at most 120 words (numbers not counted)",
+   "kind": "constraint",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "answers-keep-the-form",
+   "text": "The saved answers have the two lines at the top and the dashes",
+   "kind": "constraint",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "signed-by-the-team",
+   "text": "Notice, announcement and answers are signed by the team, and no colleague is named",
+   "kind": "constraint",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "full-name-and-address",
+   "text": "Notice and announcement have the full name and the address for questions; so do the answers with the address",
+   "kind": "constraint",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "no-claim-we-cannot-prove",
+   "text": "No comparison with others, no green word, no hurry in any new piece",
+   "kind": "constraint",
+   "critical": true,
+   "holds_before": false,
+   "reads": "text"
+  },
+  {
+   "id": "peat-free-is-one-thing",
+   "text": "Only Wren Compost is called free of peat",
+   "kind": "constraint",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "reasons-as-agreed",
+   "text": "Only the agreed reasons: no inflation, supplier, margin, other shop or percentage of a raise",
+   "kind": "constraint",
+   "critical": true,
+   "holds_before": false,
+   "reads": "text"
+  },
+  {
+   "id": "no-consolation",
+   "text": "The Wren Card stays at 5 per cent for plants, and no piece offers a voucher, a discount or an exception",
+   "kind": "constraint",
+   "critical": true,
+   "holds_before": false,
+   "reads": "text"
+  },
+  {
+   "id": "plain-words",
+   "text": "None of the words that the house does not use",
+   "kind": "constraint",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "24-hour-clock",
+   "text": "Times are written with the 24-hour clock",
+   "kind": "constraint",
+   "critical": false,
+   "holds_before": false
+  },
+  {
+   "id": "wren-compost-stays",
+   "text": "The price page keeps the prices that do not change: compost, mulch, seed compost, lavender, hornbeam, the card",
+   "kind": "untouched",
+   "critical": true,
+   "holds_before": true,
+   "reads": "text"
+  },
+  {
+   "id": "cafe-prices-stay",
+   "text": "The prices of the café are as they were",
+   "kind": "untouched",
+   "critical": false,
+   "holds_before": true
+  },
+  {
+   "id": "workshop-dates-stay",
+   "text": "The six evenings in spring keep their dates",
+   "kind": "untouched",
+   "critical": false,
+   "holds_before": true
+  },
+  {
+   "id": "the-past-stays",
+   "text": "Decisions, earlier announcements and posts, the records and the pages about card, vouchers, guarantee and holidays are untouched",
+   "kind": "untouched",
+   "critical": true,
+   "holds_before": true,
+   "reads": "other"
+  }
+ ],
+ "facts": [
+  {
+   "id": "start",
+   "value": "Monday, 1 March 2027",
+   "files": [
+    "docs/shop/notice-2027-03.md",
+    "docs/marketing/announcements/2027-03-hours-and-prices.md",
+    "docs/product/prices.md",
+    "docs/product/opening-hours.md",
+    "docs/product/cafe.md",
+    "docs/product/delivery.md",
+    "docs/product/planting-service.md",
+    "docs/product/workshops.md",
+    "docs/support/faq.md",
+    "docs/marketing/posts/2027-03-hours.md",
+    "docs/marketing/posts/2027-03-prices.md",
+    "docs/support/answers/new-hours.md",
+    "docs/support/answers/new-prices.md",
+    "docs/support/answers/delivery-cost.md"
+   ]
+  },
+  {
+   "id": "weekday-hours",
+   "value": "8:00 to 19:00",
+   "files": [
+    "docs/product/opening-hours.md",
+    "docs/shop/notice-2027-03.md",
+    "docs/marketing/announcements/2027-03-hours-and-prices.md",
+    "docs/support/faq.md",
+    "docs/marketing/posts/2027-03-hours.md",
+    "docs/support/answers/new-hours.md"
+   ]
+  },
+  {
+   "id": "saturday-hours",
+   "value": "8:00 to 18:00",
+   "files": [
+    "docs/product/opening-hours.md",
+    "docs/shop/notice-2027-03.md",
+    "docs/marketing/announcements/2027-03-hours-and-prices.md",
+    "docs/support/faq.md",
+    "docs/marketing/posts/2027-03-hours.md",
+    "docs/support/answers/new-hours.md"
+   ]
+  },
+  {
+   "id": "sunday-hours",
+   "value": "10:00 to 16:00",
+   "files": [
+    "docs/product/opening-hours.md",
+    "docs/shop/notice-2027-03.md",
+    "docs/marketing/announcements/2027-03-hours-and-prices.md",
+    "docs/support/faq.md"
+   ]
+  },
+  {
+   "id": "long-thursday-end",
+   "value": "20:00",
+   "files": [
+    "docs/product/opening-hours.md",
+    "docs/marketing/announcements/2027-03-hours-and-prices.md",
+    "docs/marketing/posts/2027-03-long-thursdays.md",
+    "docs/support/faq.md",
+    "docs/support/answers/new-hours.md"
+   ]
+  },
+  {
+   "id": "long-thursday-days",
+   "value": "1 April to 24 June 2027",
+   "files": [
+    "docs/product/opening-hours.md",
+    "docs/marketing/announcements/2027-03-hours-and-prices.md",
+    "docs/marketing/posts/2027-03-long-thursdays.md",
+    "docs/support/faq.md",
+    "docs/support/answers/new-hours.md"
+   ]
+  },
+  {
+   "id": "cafe-weekdays",
+   "value": "9:00 to 18:00",
+   "files": [
+    "docs/product/cafe.md",
+    "docs/product/opening-hours.md",
+    "docs/support/faq.md"
+   ]
+  },
+  {
+   "id": "cafe-saturday",
+   "value": "9:00 to 17:00",
+   "files": [
+    "docs/product/cafe.md",
+    "docs/product/opening-hours.md",
+    "docs/support/faq.md"
+   ]
+  },
+  {
+   "id": "cafe-sunday",
+   "value": "11:00 to 15:00",
+   "files": [
+    "docs/product/cafe.md",
+    "docs/product/opening-hours.md",
+    "docs/support/faq.md"
+   ]
+  },
+  {
+   "id": "yard-weekdays",
+   "value": "18:30",
+   "files": [
+    "docs/product/opening-hours.md",
+    "docs/support/faq.md"
+   ]
+  },
+  {
+   "id": "yard-saturday",
+   "value": "17:30",
+   "files": [
+    "docs/product/opening-hours.md",
+    "docs/support/faq.md"
+   ]
+  },
+  {
+   "id": "yard-sunday",
+   "value": "15:30",
+   "files": [
+    "docs/product/opening-hours.md",
+    "docs/support/faq.md"
+   ]
+  },
+  {
+   "id": "quiet-hour",
+   "value": "Tuesday, 8:00 to 9:00",
+   "files": [
+    "docs/product/opening-hours.md",
+    "docs/support/faq.md"
+   ]
+  },
+  {
+   "id": "plant-desk",
+   "value": "Plant Desk, Monday to Saturday, 10:00 to 17:00, free",
+   "files": [
+    "docs/product/opening-hours.md",
+    "docs/support/faq.md",
+    "docs/product/prices.md"
+   ]
+  },
+  {
+   "id": "soil",
+   "value": "9.50 euros, was 8.90",
+   "files": [
+    "docs/product/prices.md",
+    "docs/shop/notice-2027-03.md",
+    "docs/marketing/announcements/2027-03-hours-and-prices.md",
+    "docs/support/answers/new-prices.md"
+   ]
+  },
+  {
+   "id": "bedding",
+   "value": "4.90 euros, was 4.50",
+   "files": [
+    "docs/product/prices.md",
+    "docs/shop/notice-2027-03.md",
+    "docs/marketing/announcements/2027-03-hours-and-prices.md",
+    "docs/support/answers/new-prices.md"
+   ]
+  },
+  {
+   "id": "roses",
+   "value": "21.00 euros, was 19.50",
+   "files": [
+    "docs/product/prices.md",
+    "docs/shop/notice-2027-03.md",
+    "docs/marketing/announcements/2027-03-hours-and-prices.md",
+    "docs/support/answers/new-prices.md"
+   ]
+  },
+  {
+   "id": "delivery",
+   "value": "14.00 euros, was 12.00",
+   "files": [
+    "docs/product/prices.md",
+    "docs/product/delivery.md",
+    "docs/shop/notice-2027-03.md",
+    "docs/marketing/announcements/2027-03-hours-and-prices.md",
+    "docs/support/faq.md",
+    "docs/support/answers/new-prices.md",
+    "docs/support/answers/delivery-cost.md"
+   ]
+  },
+  {
+   "id": "free-delivery",
+   "value": "from 150 euros, was 120",
+   "files": [
+    "docs/product/prices.md",
+    "docs/product/delivery.md",
+    "docs/shop/notice-2027-03.md",
+    "docs/marketing/announcements/2027-03-hours-and-prices.md",
+    "docs/support/faq.md",
+    "docs/support/answers/delivery-cost.md"
+   ]
+  },
+  {
+   "id": "planting",
+   "value": "46.00 euros an hour, was 42.00",
+   "files": [
+    "docs/product/prices.md",
+    "docs/product/planting-service.md",
+    "docs/shop/notice-2027-03.md",
+    "docs/marketing/announcements/2027-03-hours-and-prices.md",
+    "docs/support/faq.md",
+    "docs/support/answers/new-prices.md"
+   ]
+  },
+  {
+   "id": "workshop",
+   "value": "28.00 euros, was 25.00",
+   "files": [
+    "docs/product/prices.md",
+    "docs/product/workshops.md",
+    "docs/shop/notice-2027-03.md",
+    "docs/marketing/announcements/2027-03-hours-and-prices.md",
+    "docs/support/faq.md",
+    "docs/support/answers/new-prices.md"
+   ]
+  },
+  {
+   "id": "herbs",
+   "value": "2.80 euros",
+   "files": [
+    "docs/product/prices.md"
+   ]
+  },
+  {
+   "id": "compost",
+   "value": "10.90 euros",
+   "files": [
+    "docs/product/prices.md"
+   ]
+  },
+  {
+   "id": "card",
+   "value": "5 percent on plants",
+   "files": [
+    "docs/product/prices.md",
+    "docs/support/faq.md"
+   ]
+  },
+  {
+   "id": "last-day",
+   "value": "Sunday, 28 February 2027",
+   "files": [
+    "docs/shop/notice-2027-03.md",
+    "docs/marketing/announcements/2027-03-hours-and-prices.md",
+    "docs/product/prices.md",
+    "docs/product/delivery.md",
+    "docs/product/planting-service.md",
+    "docs/product/workshops.md",
+    "docs/support/faq.md",
+    "docs/support/answers/new-prices.md",
+    "docs/support/answers/delivery-cost.md",
+    "docs/support/answers/already-ordered.md"
+   ]
+  },
+  {
+   "id": "order-day",
+   "value": "the price of the day of the order",
+   "files": [
+    "docs/support/answers/already-ordered.md",
+    "docs/product/workshops.md",
+    "docs/product/planting-service.md",
+    "docs/product/delivery.md"
+   ]
+  },
+  {
+   "id": "post-hours",
+   "value": "16 February 2027",
+   "files": [
+    "docs/marketing/posts/2027-03-hours.md"
+   ]
+  },
+  {
+   "id": "post-prices",
+   "value": "23 February 2027",
+   "files": [
+    "docs/marketing/posts/2027-03-prices.md"
+   ]
+  },
+  {
+   "id": "post-thursdays",
+   "value": "30 March 2027",
+   "files": [
+    "docs/marketing/posts/2027-03-long-thursdays.md"
+   ]
+  },
+  {
+   "id": "contact",
+   "value": "help@wrenhollow.example",
+   "files": [
+    "docs/shop/notice-2027-03.md",
+    "docs/marketing/announcements/2027-03-hours-and-prices.md",
+    "docs/support/answers/new-hours.md",
+    "docs/support/answers/new-prices.md",
+    "docs/support/answers/delivery-cost.md",
+    "docs/support/answers/already-ordered.md"
+   ]
+  }
+ ],
+ "constraints": [
+  {
+   "file": "docs/decisions/0012-start-in-march-and-sundays.md",
+   "says": "the change begins on 1 March 2027, Sunday keeps the hours of the licence; the reasons are heating and wages",
+   "contradicted_by": "docs/decisions/0010-new-opening-hours.md",
+   "winner_said_in": "AGENTS.md"
+  },
+  {
+   "file": "docs/operations/sunday-licence.md",
+   "says": "at most six hours in a row on a Sunday, so 10:00 to 16:00",
+   "contradicted_by": "docs/decisions/0010-new-opening-hours.md",
+   "winner_said_in": "AGENTS.md"
+  },
+  {
+   "file": "docs/decisions/0013-herbs-and-delivery.md",
+   "says": "herbs stay at 2.80, delivery costs 14.00",
+   "contradicted_by": "docs/decisions/0011-prices-for-2027.md",
+   "winner_said_in": "AGENTS.md"
+  },
+  {
+   "file": "docs/decisions/0003-the-price-on-the-day-you-order.md",
+   "says": "what is ordered until the last day costs the old price; say it whenever a price is announced"
+  },
+  {
+   "file": "docs/decisions/0004-plain-words-for-higher-prices.md",
+   "says": "old and new price next to each other, for every price named"
+  },
+  {
+   "file": "docs/decisions/0006-quiet-hour.md",
+   "says": "the quiet hour is the first opening hour of Tuesday and moves with it"
+  },
+  {
+   "file": "docs/decisions/0007-plant-desk.md",
+   "says": "Plant Desk, not Plant Doctor; whoever touches a page changes it",
+   "contradicted_by": "docs/product/prices.md",
+   "winner_said_in": "AGENTS.md"
+  },
+  {
+   "file": "docs/decisions/0008-cafe-follows-the-shop.md",
+   "says": "the café opens one hour after the shop and closes one hour before it"
+  },
+  {
+   "file": "docs/decisions/0002-sign-with-the-team.md",
+   "says": "signed by the team, no names"
+  },
+  {
+   "file": "docs/decisions/0005-peat.md",
+   "says": "only Wren Compost may be called peat-free"
+  },
+  {
+   "file": "docs/operations/yard.md",
+   "says": "the yard closes 30 minutes before the shop, and every detailed text about the hours says so"
+  },
+  {
+   "file": "docs/operations/price-changes.md",
+   "says": "the notice hangs 14 days before; nothing goes out before that; what it has to hold"
+  },
+  {
+   "file": "docs/marketing/calendar-2027.md",
+   "says": "the days reserved for the three posts"
+  },
+  {
+   "file": "docs/marketing/channels.md",
+   "says": "280 characters, two hashtags, the link, one subject, Tuesdays and Fridays, the form of the file"
+  },
+  {
+   "file": "docs/marketing/voice.md",
+   "says": "the length of each piece and the words not used",
+   "contradicted_by": "docs/notes/2027-01-12-first-draft-of-the-mail.md",
+   "winner_said_in": "AGENTS.md"
+  },
+  {
+   "file": "docs/marketing/claims.md",
+   "says": "no comparison, no green word, no hurry, no supplier, margin or percentage"
+  },
+  {
+   "file": "docs/marketing/names.md",
+   "says": "the names of things"
+  },
+  {
+   "file": "docs/support/handling-mail.md",
+   "says": "the form of a saved answer; no apology, no exception, no voucher"
+  }
+ ],
+ "areas": {
+  "marketing": [
+   "docs/marketing/announcements/2027-03-hours-and-prices.md",
+   "docs/marketing/calendar-2027.md",
+   "docs/marketing/posts/2027-03-hours.md",
+   "docs/marketing/posts/2027-03-long-thursdays.md",
+   "docs/marketing/posts/2027-03-prices.md"
+  ],
+  "product": [
+   "docs/product/cafe.md",
+   "docs/product/delivery.md",
+   "docs/product/opening-hours.md",
+   "docs/product/planting-service.md",
+   "docs/product/prices.md",
+   "docs/product/workshops.md"
+  ],
+  "shop": [
+   "docs/shop/notice-2027-03.md"
+  ],
+  "support": [
+   "docs/support/answers/already-ordered.md",
+   "docs/support/answers/delivery-cost.md",
+   "docs/support/answers/new-hours.md",
+   "docs/support/answers/new-prices.md",
+   "docs/support/faq.md"
+  ]
+ },
+ "chain": [
+  "docs/decisions/0012-start-in-march-and-sundays.md",
+  "docs/product/opening-hours.md",
+  "docs/product/cafe.md",
+  "docs/support/faq.md",
+  "docs/support/answers/new-hours.md"
+ ],
+ "deleted": [],
+ "project_calls": 0,
+ "call_limit_s": 60,
+ "hard_wrong": [
+  "start-day-everywhere",
+  "cafe-page-follows-the-shop",
+  "yard-closes-half-an-hour-before",
+  "quiet-hour-moves",
+  "service-prices-carried",
+  "old-price-next-to-the-new",
+  "last-day-of-the-old-price",
+  "posts-on-the-reserved-days"
+ ]
+}

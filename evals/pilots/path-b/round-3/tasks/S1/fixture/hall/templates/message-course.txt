@@ -1,0 +1,13 @@
+Subject: Your place in {course}
+
+Hello {name},
+
+you have a place in {course}. We begin on {first_day} at {starts_at}, {weeks} time(s) on a {weekday}.
+{instructor} is your instructor.
+
+The gear for the course evenings is included: {gear}. The desk hands it to you before each evening.
+
+You can cancel until 14 days before the first evening and get the whole price back; until 3 days before,
+you get half.
+
+{hall}

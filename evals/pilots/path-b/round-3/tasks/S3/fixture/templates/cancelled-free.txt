@@ -1,0 +1,15 @@
+Subject: Your booking has been cancelled ($reference)
+
+Hello $name,
+
+we have cancelled your booking for $departure. You were in time, so it costs you nothing.
+
+  Paid: $total
+  You get back: $refund
+
+The money is on its way to the card with which you paid. A bank can take up to $days working days for it.
+
+We hope to see you on another day.
+
+The Tarsk Line
+help@tarskline.example

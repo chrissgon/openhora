@@ -1,0 +1,14 @@
+==============================================
+ THE TARSK LINE                    $reference
+==============================================
+ $route
+ $departure
+ $ship
+ $who
+ Paid: $total
+----------------------------------------------
+ At the pier: $check_in minutes before.
+----------------------------------------------
+$terms
+
+Lost it? The booking number is enough.

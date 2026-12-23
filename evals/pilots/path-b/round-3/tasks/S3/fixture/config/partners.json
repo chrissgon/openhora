@@ -1,0 +1,18 @@
+{
+  "harbour-hotel": {
+    "name": "Harbour Hotel Tarsk",
+    "contract": "docs/contracts/signed/2026-harbour-hotel.md",
+    "free_hours": 24,
+    "late_share_percent": 50,
+    "commission_percent": 8,
+    "until": "2027-12-31"
+  },
+  "orrin-field-school": {
+    "name": "Orrin Field School",
+    "contract": "docs/contracts/signed/2025-orrin-field-school.md",
+    "free_hours": 96,
+    "late_share_percent": 30,
+    "commission_percent": 0,
+    "until": "2028-07-31"
+  }
+}

@@ -1,0 +1,13 @@
+==============================================
+ THE TARSK LINE               24-HOUR TICKET
+==============================================
+ Adults: $adults   Children: $children
+ Paid: $total
+ Bought: $bought
+----------------------------------------------
+ Valid for $valid hours from your first
+ check-in, on both routes, as often as
+ you like, as long as there are seats.
+----------------------------------------------
+ As long as it has not been used, we take it
+ back at any counter for the full price.

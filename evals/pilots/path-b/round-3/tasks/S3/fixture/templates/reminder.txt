@@ -1,0 +1,17 @@
+Subject: Your trip is coming up ($reference)
+
+Hello $name,
+
+your ship leaves on $departure.
+
+  $route
+  Ship: $ship
+  $who
+  Booking number: $reference
+
+Please be at the pier $check_in minutes before the departure.
+
+You cannot come? Please tell us now and not on the pier. Until $free_until a cancellation costs you nothing. You have half a day left to make up your mind.
+
+The Tarsk Line
+help@tarskline.example

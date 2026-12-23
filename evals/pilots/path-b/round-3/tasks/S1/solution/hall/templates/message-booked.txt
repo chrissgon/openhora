@@ -1,0 +1,15 @@
+Subject: Your gear for {start}
+
+Hello {name},
+
+your gear is booked: {items}.
+You can pick it up at the desk on {start}; the last day is {end}, until the hall closes at {closes}.
+
+You have paid {fee}.
+{deposit}
+Please bring a card or paper with your name and photo. If you have not signed a waiver this year, the desk
+has one for you.
+
+If your plans change, cancel at least 24 hours before the first day and you get the whole fee back.
+
+{hall}

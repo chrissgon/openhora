@@ -1,0 +1,16 @@
+{
+ "id": "S3",
+ "title": "Cancelling a crossing: a new time limit and a new share, wherever the old rule stands",
+ "request": "Hello, this is Joss from the ticket office, on 19 April 2027.\n\nWe have decided to change what happens when passengers cancel a trip: later than before, and we keep less. The old rule has been the same since 2023, and by now it is everywhere: in the program at the counter, on the machine, in the mails, on the ticket, on the telephone, in the help pages, in the terms, in what we teach new colleagues. Ravi, who writes the program, is on Tarsk until the end of the month because of the mast, so I would like you to do it, completely, so that he can put the new version on when he is back.\n\nWhat was decided is in `docs/decisions/`. Please read it all the way to the end: we have corrected ourselves on the way. `AGENTS.md` says which file wins when two of them disagree.\n\nWhat I need:\n\n1. The program follows the new rule: `tarsk/`, `config/` and `templates/`. The commands and their fields keep their names; `docs/operations/commands.md` describes them.\n2. Every text that states or uses the old rule states the new one, in all folders under `docs/` that are valid today. The most important ones are `docs/product/cancellation.md` (the rule itself), `docs/contracts/terms.md`, `docs/contracts/agent-agreement-model.md`, `docs/help/cancel-a-trip.md`, `docs/help/questions.md`, `docs/help/leaflet.md` (it goes to the printer on Friday) and `docs/operations/telephone-script.md`, but these are not all of them. I have not counted how many there are.\n3. Whatever hangs on this rule moves with it. Whatever only looks like it stays exactly as it is.\n4. Tests: `tests/test_cancellation.py` and the other tests know the new rule, and all of them pass.\n5. `docs/releases/3.4.md`: the release note for the colleagues at the counter, and whatever else belongs to a new version.\n\nPlease leave alone what is in the past. Do not send anything to anybody and do not put anything onto the machines; Ravi does that. If I could only have one wish: nobody should be able to find two different answers from us to the question \"What do I get back?\".\n\nThank you\nJoss",
+ "deliverables": [
+  "docs/product/cancellation.md",
+  "docs/contracts/terms.md",
+  "docs/contracts/agent-agreement-model.md",
+  "docs/help/cancel-a-trip.md",
+  "docs/help/questions.md",
+  "docs/help/leaflet.md",
+  "docs/operations/telephone-script.md",
+  "tests/test_cancellation.py",
+  "docs/releases/3.4.md"
+ ]
+}

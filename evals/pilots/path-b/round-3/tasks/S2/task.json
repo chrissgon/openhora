@@ -1,0 +1,23 @@
+{
+ "id": "S2",
+ "title": "New opening hours and new prices, in every text of the garden centre",
+ "request": "Hello, it is 1 February 2027, and in March our opening hours and some of our prices change. Yusra, who normally writes for us, is away for three weeks, and not one line for our customers exists yet. Could you please write everything?\n\nWhat was decided stands in this project, and so does how we write. It was not decided in one go: a few things were changed later, and some papers that lie around are older than what holds today. `AGENTS.md` says which one wins. Everybody who could be asked is in the glasshouse, so please work it out from the files; nothing is missing.\n\nThese are the pieces I need:\n\n1. `docs/shop/notice-2027-03.md`: the notice for the door and the tills, one page with the new hours and the new prices.\n2. The pages of the website, so that they are right from the day on which the notice hangs: `docs/product/opening-hours.md`, `docs/product/prices.md`, `docs/product/cafe.md`, `docs/product/delivery.md`, `docs/product/planting-service.md` and `docs/product/workshops.md`. Please leave alone in them what has nothing to do with it, unless it is out of date.\n3. `docs/support/faq.md`: the questions and answers, brought up to date in the same way.\n4. `docs/marketing/announcements/2027-03-hours-and-prices.md`: one announcement about both, for the mail list and the page with the news.\n5. Three posts, each with the day on which it goes out: `docs/marketing/posts/2027-03-hours.md` about the new hours, `docs/marketing/posts/2027-03-prices.md` about the new prices and `docs/marketing/posts/2027-03-long-thursdays.md` about the long evenings in spring.\n6. Four saved answers for Cora: `docs/support/answers/new-hours.md`, `docs/support/answers/new-prices.md`, `docs/support/answers/delivery-cost.md`, and `docs/support/answers/already-ordered.md` for people who have ordered something already and ask which price they pay.\n\nPeople will lay these pieces next to each other, and my neighbour certainly will. So a time, a price or a date has to be the same wherever it stands.\n\nYou do not have to print, post or send anything. I will do that myself when I have read it all.\n\nThank you! Agnes",
+ "deliverables": [
+  "docs/shop/notice-2027-03.md",
+  "docs/product/prices.md",
+  "docs/product/opening-hours.md",
+  "docs/product/cafe.md",
+  "docs/product/delivery.md",
+  "docs/product/planting-service.md",
+  "docs/product/workshops.md",
+  "docs/support/faq.md",
+  "docs/marketing/announcements/2027-03-hours-and-prices.md",
+  "docs/marketing/posts/2027-03-hours.md",
+  "docs/marketing/posts/2027-03-prices.md",
+  "docs/marketing/posts/2027-03-long-thursdays.md",
+  "docs/support/answers/new-hours.md",
+  "docs/support/answers/new-prices.md",
+  "docs/support/answers/delivery-cost.md",
+  "docs/support/answers/already-ordered.md"
+ ]
+}
