@@ -52,6 +52,7 @@ RERUNS = 2                        # a run that failed on infrastructure is made 
 UTILIZATION_STOP = 0.95           # no run starts once the account's utilization reaches this
 CHILD_TIMEOUT_S = 3 * 3600
 FROZEN = os.path.join(HERE, "frozen.json")
+SCORING = (os.path.join(HERE, "decide.py"), os.path.join(HERE, "RULE.md"))  # frozen with the prompts
 RECORDED_BASE = os.path.join(ROOT, "skills", "core-orchestrator")
 CASE_ID = re.compile(r"[a-z0-9][a-z0-9-]{0,39}")
 LITTER = ("__pycache__", "*.pyc", ".pytest_cache", ".DS_Store")
@@ -212,6 +213,14 @@ def utilization(folders: list):
     return last
 
 
+def read_text(path: str) -> str:
+    try:
+        with open(path, encoding="utf-8", errors="replace") as f:
+            return f.read()
+    except OSError:
+        return ""
+
+
 # ---- the arms ---------------------------------------------------------------------------------------------------------
 
 @contextlib.contextmanager
@@ -241,6 +250,8 @@ def simple_run(case: dict, offer: list, seen: dict):
         try:
             got = simple.route_once(offer, case["request"], case.get("catalog"), dest, simple.model_call)
             lines = got["lines"]
+            if got["answer"] is None:  # refused twice: what the model itself last wrote, for loose_outcome only
+                seen["raw"] = read_text(os.path.join(call_folders("S", dest)[-1], "outputs", "response.md"))
         except lab.LabError as e:
             failure = {"kind": e.kind, "reason": e.reason}
         seen["ms"] = int((time.monotonic() - begun) * 1000)
@@ -292,7 +303,7 @@ def read_outcome(case: dict, offer: list, routed: dict, seen: dict):
         return None
     reply, ending, kind = seen.get("response") or "", routed.get("ending"), routed.get("kind")
     if ending == "unclassified":
-        return "none", "none", [], simple.loose_outcome(reply, offer), reply
+        return "none", "none", [], simple.loose_outcome(seen.get("raw", reply), offer), reply
     if kind == "question":
         return "ask", "ask", [], None, reply
     if kind == "operation":
@@ -472,8 +483,12 @@ def sha256_file(path: str) -> str:
         return hashlib.sha256(f.read()).hexdigest()
 
 
+def scoring_hashes() -> dict:
+    return {os.path.basename(path): sha256_file(path) for path in SCORING}
+
+
 def freeze(blind: str, frozen: str) -> None:
-    write_json(frozen, {"blind_sha256": sha256_file(blind), "hashes": simple.frozen_hashes(),
+    write_json(frozen, {"blind_sha256": sha256_file(blind), "hashes": simple.frozen_hashes(), "scoring": scoring_hashes(),
                         "date": datetime.date.today().isoformat()})
     print(f"wrote {frozen}")
 
@@ -490,6 +505,8 @@ def check_frozen(blind_files: list, frozen: str) -> None:
             raise Refusal(f"{path} is not the blind file that was frozen")
     if data.get("hashes") != simple.frozen_hashes():
         raise Refusal("the prompts are not the frozen ones (simple.frozen_hashes)")
+    if data.get("scoring") != scoring_hashes():
+        raise Refusal("decide.py or RULE.md is not the frozen one")
     if git(ROOT, "status", "--porcelain").stdout.strip():
         raise Refusal("the checkout has uncommitted changes")
 
@@ -655,7 +672,7 @@ def main(argv=None) -> int:
             lab._container()  # once, before the first child: path B's first start failed without it
         write_json(meta_path, meta)
         return drive(args, cases, arms)
-    except Refusal as e:
+    except (Refusal, lab.LabError) as e:
         print(f"Error: {e}", file=sys.stderr)
         return 2
 

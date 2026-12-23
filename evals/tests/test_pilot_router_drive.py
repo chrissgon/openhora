@@ -161,6 +161,22 @@ def test_the_rows_of_the_outcome_table(tmp_path, monkeypatch, reply, result, out
     assert (line["result"], line["outcome"], line["loose"]) == (result, outcome, loose)
 
 
+def test_s_refused_twice_keeps_the_choice_the_model_wrote_in_an_unreadable_form(tmp_path, monkeypatch):
+    line = one_run(tmp_path, monkeypatch, case("c-loose", ["eng-implement"], stub={"S": ["I would use eng-implement."]}), "S")
+    assert (line["outcome"], line["loose"], line["retries"]) == ("none", "eng-implement", 1)
+
+
+def test_a_lab_error_at_the_start_is_a_refusal(tmp_path, monkeypatch, capsys):
+    def down():
+        raise drive.lab.LabError("container", "no docker")
+
+    monkeypatch.setattr(drive, "preflight", lambda: None)
+    monkeypatch.setattr(drive.lab, "_container", down)
+    cases = write_cases(tmp_path, [case("c-dev", ["none"], set_="dev")])
+    assert drive.main(["--out", str(tmp_path / "o"), "--cases", cases]) == 2
+    assert "no docker" in capsys.readouterr().err
+
+
 def test_read_outcome_of_an_operation_and_of_a_failed_route():
     one, offer = case("c-op", ["none"]), []
     assert drive.read_outcome(one, offer, {"status": "ok", "kind": "operation"}, {"response": "x"})[:2] == (
@@ -285,6 +301,12 @@ def test_freeze_refuses_a_changed_prompt_a_changed_file_and_a_dirty_checkout(tmp
     with pytest.raises(drive.Refusal, match="uncommitted"):
         drive.check_frozen([cases], frozen)
     status.stdout = ""
+    rule = tmp_path / "RULE.md"
+    rule.write_text("changed")
+    with monkeypatch.context() as patched:
+        patched.setattr(drive, "SCORING", drive.SCORING[:1] + (str(rule),))
+        with pytest.raises(drive.Refusal, match="RULE.md"):
+            drive.check_frozen([cases], frozen)
     monkeypatch.setattr(drive.simple, "frozen_hashes", lambda: {"prompt": "changed"})
     with pytest.raises(drive.Refusal, match="prompts"):
         drive.check_frozen([cases], frozen)
@@ -415,6 +437,13 @@ def test_a_failed_condition_decides_although_another_is_open():
     lines = [l for l in world() if not l["timed"]]  # condition 10 cannot be judged
     change(lines, "S", 5, skills, right=False)
     assert decide.decide(lines)["recommendation"] == "nothing"
+
+
+def test_missing_recorded_cases_leave_the_decision_open():
+    gone = {f"rec-{i:02d}" for i in range(3, 23)}
+    lines = [l for l in world() if l["case"] not in gone]  # the same tail cut from every arm
+    change(lines, "S", 2, lambda l: l["set"] == "recorded", right=False)
+    assert verdicts(lines)[7] == "not decided" and decide.decide(lines)["recommendation"] == "not decided"
 
 
 def test_what_cannot_be_judged_leaves_the_decision_open():

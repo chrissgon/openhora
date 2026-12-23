@@ -135,6 +135,14 @@ def wrong(by_arm: dict) -> list:
     return table(["Case", "Arm", "Outcome", "Accepted"], rows)
 
 
+def wrong_dev(by_arm: dict) -> list:
+    rows = sorted([i, arm, l["outcome"], ", ".join(l["accept"])] for arm in decide.ARMS
+                  for i, l in by_arm[arm].items() if l["set"] == "dev" and not l["right"])
+    count = ", ".join(f"{arm} {ratio(by_arm[arm], lambda l: l['set'] == 'dev')}" for arm in decide.ARMS)
+    return [f"Development cases (tuning only, in no other table): right {count}.", ""] + table(
+        ["Case", "Arm", "Outcome", "Accepted"], rows)
+
+
 def retries(by_arm: dict) -> list:
     lines = list(by_arm["S"].values())
     again = sum(1 for l in lines if l["retries"])
@@ -172,7 +180,7 @@ def build(out: str) -> str:
              ("2. By arm", arm_table(by_arm, every)),
              ("3. Right by kind and arm", by_kind(by_arm)),
              ("4. Cases where only one of a pair is right", pairs(by_arm)),
-             ("5. Every wrong blind case", wrong(by_arm)),
+             ("5. Every wrong blind case", wrong(by_arm) + wrong_dev(by_arm)),
              ("6. Retries", retries(by_arm)),
              ("7. What the test did not measure", NOT_MEASURED)]
     text = ["# The router test", ""]

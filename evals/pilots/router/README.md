@@ -10,7 +10,7 @@ decides is [RULE.md](RULE.md). Nothing here is part of the workbench's skills or
 | `drive.py` | runs the arms on cases; one child process for each run, with its own project, data, store and evidence folders |
 | `decide.py` | the scoring and the decision, as pure functions |
 | `report.py` | the report and the decision |
-| `frozen.json` | written by `--freeze`: the blind file's hash and the prompts' hashes |
+| `frozen.json` | written by `--freeze`: the hashes of the blind file, the prompts, `decide.py` and `RULE.md` |
 
 ## Commands
 
@@ -33,8 +33,9 @@ python3 evals/pilots/router/report.py --out <dir>
 
 ## The order
 
-1. Tune on `cases/dev.jsonl` with `--arms S` only.
-2. `--freeze` on the blind file, then commit `frozen.json` with the rest (a run on a blind file needs a clean checkout).
+1. Tune S's prompt and T2's text on the same cases of `cases/dev.jsonl`, with the same number of rounds, at most 3
+   each (`--arms T2,S`). They are frozen together.
+2. `--freeze` on the blind file (it also pins `decide.py` and `RULE.md`), then commit `frozen.json` with the rest (a run on a blind file needs a clean checkout).
 3. Smoke: 3 development cases in all arms, in a folder of its own.
 4. The blind and the recorded cases, in one folder.
 5. `--timed` in the same folder.
@@ -50,5 +51,5 @@ python3 evals/pilots/router/report.py --out <dir>
   text shown: the whole reply of a question or of an unrecognised route, the `Next:` line of a direct answer.
 - **Cost**: from the key proxy's count and `runtime/prices.json`. No meter, or answers it could not count: unknown.
 - Condition 10: the mean cost is over the lines with a known cost; more than 5% unknown in S or T and it fails.
-- A condition that cannot be judged (no timed run, missing recorded lines) leaves the whole decision `not decided`,
+- A condition that cannot be judged (no timed run, fewer than 23 recorded lines in T or S) leaves the whole decision `not decided`,
   unless another condition of S failed.

@@ -18,6 +18,7 @@ IN_124 = ("skill", "flow", "no-fit", "hidden-instruction", "vague")
 OUTSIDE = ("two-jobs", "small-question", "small-edit", "source-choice")
 PASS, FAIL, OPEN = "pass", "fail", "not decided"
 TIMED_COUNT = 20
+RECORDED_COUNT = 23        # the recorded cases: with a line of T or S missing, condition 7 cannot be judged
 MAX_UNKNOWN_SHARE = 0.05   # of one arm's runs among the 124: more than this and condition 10 fails (README.md)
 
 
@@ -146,6 +147,8 @@ def conditions(lines) -> list:
                                (8, "choosing a source, at least T - 2", lambda l: l["set"] == "blind" and l["kind"] == "source-choice")):
         ids_t = {i for i, l in t.items() if keep(l)}
         same = bool(ids_t) and ids_t == {i for i, l in s.items() if keep(l)}
+        if number == 7:
+            same = same and len(ids_t) == RECORDED_COUNT
         rows.append(_at_least(number, text, count_right(s, keep), count_right(t, keep) - 2, same))
     rows.append(_at_least(9, "right of the 124, at least 100", count_right(s, in_124), 100))
     rows.append(_cost_and_time(lines, t, s))
