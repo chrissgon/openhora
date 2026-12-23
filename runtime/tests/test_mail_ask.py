@@ -256,7 +256,7 @@ def test_vacuity_the_pairing_is_load_bearing(desk, monkeypatch):
     assert operations.permitted("mail-ask", "messaging", cfg["channels"], None, KEYS["askonly"]) is True, "the oracle sees the second group no longer asked"
     reached, _ = ask(desk, {"message": "inbox#1"}, sender="askonly")
     assert reached != PLAIN_REFUSAL and not found(reached), "the policy lets the sender through; the snapshot's own right (item_refs, the group ask-mail) is a second lock that still refuses"
-    assert reads(desk) == 0 and "ask-mail" in reached
+    assert reads(desk) == 0 and pk.said(reached.removeprefix("error: "), "NW_REF_NOT_READABLE")
     assert ask(desk, {"message": "inbox#1"}, sender="mailonly")[0] == PLAIN_REFUSAL, "the pairing is not what refuses `mailonly`: it lacks `ask`, which lists the operation"
 
 

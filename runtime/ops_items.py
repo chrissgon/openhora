@@ -804,7 +804,7 @@ def reply(project: str, ctx: dict, out: dict, channel, budget=None) -> str:
         return render(out, ctx["cfg"], phone=phone, names={i: e["name"] for i, e in source_names.catalog(ctx).items()} if phone else None, budget=budget if phone else None)
     cfg, kind, account = ctx["cfg"], missing["kind"], missing["account"]
     tag = "MAIL" if kind == "mail" else "CAL"
-    if channel == ops_actor.MESSAGING:      # a phone: what and where, never a command or a path (limit L62)
+    if channel == ops_actor.MESSAGING or ops_actor.label(cfg, channel) in ("page", ops_actor.LAN_PAGE):      # a phone and the page: what and where, never a command or a path (limit L62)
         return phrases.phone(f"NW_ITEMS_ADD_{tag}" + ("_ACCOUNT" if account else ""), cfg, service=LABEL[kind].get(account, ""))
     configured = [a for a in ACCOUNTS if isinstance(((cfg.get("accounts") or {}).get(a)), dict)] or list(ACCOUNTS)
     lines = [f"{LABEL[kind][a]}: " + core._command(COMMAND[kind], project, source_id=EXAMPLES[kind][a][0], origin=EXAMPLES[kind][a][1])

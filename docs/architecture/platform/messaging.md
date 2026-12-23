@@ -505,7 +505,7 @@ An **update** is one element of what a provider receives (a `receive` answer, or
 | `project` | `/project [name]` | `name` (empty: say which) |
 | `reply` | a reply to a message, not a command | `reply_to`, `text` |
 | `text` | anything else, a command the bridge does not handle itself (such as `/status`) included | `text` (a line for the planning agent) |
-| `usage` | a command it handles with arguments it cannot read | `text` ("Usage: ...") |
+| `usage` | a command it handles with arguments it cannot read | `text` ("Write it like this: ...") |
 | `forwarded` | an update with `forwarded` that carries no file | none (no text is carried) |
 | `ignore` | an empty update | none |
 

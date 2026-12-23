@@ -1,7 +1,7 @@
 {
   "package": "v9b-3a",
   "table": {
-    "VID_STOCK_NOT_ACCEPTED": "A busca de mídia ainda não foi aceita neste projeto. Aceite docs/workbench/runtime.json no terminal com accept-config --widen.",
+    "VID_STOCK_NOT_ACCEPTED": "Este projeto ainda não pode buscar imagens e sons. Antes, você precisa aceitar isso nas configurações do projeto.",
     "VID_STOCK_PREVIEW": "Estas palavras serão enviadas para {sources}: {words}.",
     "VID_STOCK_FOUND": "{found} opções para {slots} espaços; escolha uma por espaço e busque as escolhidas.",
     "VID_STOCK_NOT_APPROVED": "Aprove o conjunto de mídia, ou limpe as escolhas, antes de continuar.",

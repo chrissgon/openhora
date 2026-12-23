@@ -105,7 +105,7 @@ def test_the_widening_record_must_hold_the_stock_items_or_the_search_is_refused(
     monkeypatch.setattr(ops_media_stock, "_sources_for", lambda ctx: FakeSources())
     with pytest.raises(ops_core.OpsError) as refused:
         ops.video_media_find(world["path"], task)
-    assert "stock_not_accepted" in str(refused.value) and "accept-config --widen" in str(refused.value)
+    assert "stock_not_accepted" in str(refused.value) and st.load("phrases").en("VID_STOCK_NOT_ACCEPTED") in str(refused.value)
 
 
 def test_one_widening_item_per_source_and_a_new_one_when_the_terms_date_changes(world, monkeypatch):

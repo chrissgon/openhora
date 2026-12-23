@@ -110,7 +110,7 @@ def test_each_gate_refuses_in_its_order_and_nothing_is_run(world, monkeypatch):
     w = with_candidates(web_world(world, monkeypatch))
     ctx = ops_core.context(world["path"])
     ctx["store"].cursor_set(ctx["conn"], policy_widening.ACCOUNTS, json.dumps({"v": policy_widening.ACCOUNTS_VERSION, "items": ""}))      # a record from before the open web's item was accepted
-    assert "stock_not_accepted" in refused(search, world, w["task"]) and "accept-config --widen" in refused(search, world, w["task"])      # 2
+    assert "stock_not_accepted" in refused(search, world, w["task"]) and phrases.en("VID_STOCK_NOT_ACCEPTED") in refused(search, world, w["task"])      # 2
     accepted(world)
     skill_md = Path(world["tree"]) / "skills" / SKILL / "SKILL.md"
     keep = skill_md.read_text(encoding="utf-8")

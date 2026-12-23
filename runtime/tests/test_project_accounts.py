@@ -157,7 +157,7 @@ def test_limit_55_only_what_the_file_names_is_a_target(project):
                        (("google", "mail_folders"), "name one of the mail folders"),
                        (("google", "mail_folders", "INBOX"), "is not one of the mail folders"),
                        (("google", "folders", "../etc"), "is not one of the folders"),
-                       (("aws", "calendars"), "is not set up for this project"),
+                       (("aws", "calendars"), "is not set up in this project yet"),
                        (("google", "elsewhere"), "there is no kind of target")]:
         found, why = target(*args)
         assert found is None and part in why, (args, why)

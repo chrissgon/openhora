@@ -22,7 +22,7 @@ ACCT_MAIL_NO_SENDER: Essa mensagem não tem um único endereço de quem enviou, 
 ACCT_MAIL_OTHER_ACCOUNT: R-17 é uma mensagem de outra conta que não ana@mail.example: a resposta sai da conta que recebeu a mensagem.
 ACCT_MAIL_REF_INTEGRITY: O retrato de R-17 não bate com o registro dele, ou o índice não bate com o texto: atualize-o e peça de novo.
 ACCT_MAIL_REF_MALFORMED: R-17 não é uma referência a uma mensagem: escreva <source id>#<número>, por exemplo inbox#3.
-ACCT_MAIL_REF_NOT_READABLE: R-17 é um retrato da sua caixa de e-mail, e este canal não pode lê-lo: peça no terminal ou na página, ou faça a configuração do projeto dar ao remetente o grupo ask-mail.
+ACCT_MAIL_REF_NOT_READABLE: Você não tem permissão para usar R-17 por aqui: é uma mensagem da sua caixa de e-mail. Peça na página da plataforma.
 ACCT_MAIL_REF_NOT_SNAPSHOT: R-17 não é uma fonte de e-mail: só o retrato de e-mail tem mensagens numeradas.
 ACCT_MAIL_REF_NO_INDEX: O retrato mais novo de R-17 foi feito antes de as mensagens poderem ser referidas: atualize-o primeiro.
 ACCT_MAIL_REF_NO_SOURCE: Não há fonte de e-mail para R-17: uma referência nomeia uma fonte de e-mail registrada.
@@ -41,7 +41,7 @@ ACCT_MBOX_OTHER_ACCOUNT: R-17 é uma mensagem de outra conta que não a conta an
 ACCT_MBOX_REF_EVENT: R-17 cita um evento, não uma mensagem.
 ACCT_MBOX_REF_INTEGRITY: Não dá para confiar no retrato de notes.example para citar uma mensagem (os arquivos foram alterados fora do runtime, ou não conferem com o texto): atualize notes.example primeiro.
 ACCT_MBOX_REF_MALFORMED: R-17 não é uma referência a uma mensagem: escreva <source id>#<número>, por exemplo inbox#3.
-ACCT_MBOX_REF_NOT_READABLE: R-17 aponta para um retrato da sua caixa de e-mail, e este canal não pode lê-lo: peça no terminal ou na página, ou configure o projeto para dar ao remetente o grupo ask-mail.
+ACCT_MBOX_REF_NOT_READABLE: Você não tem permissão para usar R-17 por aqui: é uma mensagem da sua caixa de e-mail. Peça na página da plataforma.
 ACCT_MBOX_REF_NOT_SNAPSHOT: notes.example não é uma fonte de e-mail.
 ACCT_MBOX_REF_NO_INDEX: O retrato mais recente de notes.example foi feito antes de as mensagens poderem ser citadas: atualize notes.example primeiro.
 ACCT_MBOX_REF_NO_SOURCE: Não existe a fonte notes.example: uma mensagem é citada por uma fonte de e-mail cadastrada e um número.
@@ -51,12 +51,12 @@ ACCT_MBOX_REF_STALE: O retrato mais recente de notes.example é antigo demais pa
 ACCT_MBOX_REF_WRONG_KIND: R-17 não cita uma mensagem da sua caixa de e-mail: uma mensagem é citada como <id da fonte>#<número> de uma fonte de e-mail.
 ACCT_MBOX_REF_ZERO: Os números de um retrato começam em 1: R-17 não nomeia nenhuma mensagem.
 ACCT_MBOX_TOO_MANY: Um card altera no máximo 10 mensagens; foram citadas 3.
-ACCT_NOT_CONFIGURED: A conta ana@mail.example não está configurada neste projeto: a chave accounts do runtime.json a lista, com o endereço e o que ela pode escrever.
+ACCT_NOT_CONFIGURED: A conta ana@mail.example ainda não está configurada neste projeto, então nada foi feito. Ela é adicionada nas configurações do projeto, com o que a plataforma pode mudar nela.
 ACCT_REF_CREATED_UNKNOWN: Esse card não criou um evento, ou o seu resultado não está registrado.
 ACCT_REF_INTEGRITY: O instantâneo mais recente de notes.example não confere com o seu registro, ou nomeia uma agenda que a sua fonte não nomeia: atualize notes.example primeiro.
 ACCT_REF_MALFORMED: Isso não é uma referência a um item: escreva <id da fonte>#<número>, por exemplo caixa#3, ou created:<número do card> para um evento que você criou.
 ACCT_REF_NOT_AN_EVENT: Essa referência não nomeia um evento da sua conta Google ou Microsoft.
-ACCT_REF_NOT_READABLE: notes.example é um instantâneo do seu e-mail ou da sua agenda, e este canal não pode lê-lo: peça no terminal ou na página, ou configure o projeto para dar ao remetente o grupo ask-mail.
+ACCT_REF_NOT_READABLE: Você não tem permissão para usar notes.example por aqui: ela guarda os seus e-mails ou a sua agenda. Peça na página da plataforma.
 ACCT_REF_NOT_SNAPSHOT: notes.example não é uma fonte de e-mail ou de agenda: só essas têm itens numerados.
 ACCT_REF_NO_INDEX: O instantâneo mais recente de notes.example foi feito antes de os itens poderem ser referidos: atualize notes.example primeiro.
 ACCT_REF_NO_SOURCE: Não existe a fonte notes.example: as referências nomeiam uma fonte de e-mail ou de agenda registrada.
@@ -89,9 +89,9 @@ ASK_AGAIN: Lembrete: os números abaixo foram pedidos ontem e nenhuma resposta c
 ASK_CANCELLED: A pergunta foi cancelada. Nada foi respondido.
 ASK_CLOSED: Esta pergunta está encerrada e nenhum número foi registrado esta semana.
 ASK_FAILED: A execução da resposta falhou (plan): the file is too large. Nada foi respondido.
-ASK_HINT: Para responder a partir das suas fontes, envie /ask <question>.
+ASK_HINT: Para eu responder a partir das suas fontes, envie "/ask" e a sua pergunta.
 ASK_INTRO: Envie os números de social-x dos últimos 7 dias.
-ASK_NEXT: Responda com uma mensagem comum ou recomece com /new <text>
+ASK_NEXT: Responda numa mensagem comum ou recomece com "/new" e o seu texto
 ASK_NEXT_PHONE: Responda numa mensagem simples.
 ASK_NOTICE: sem números esta semana
 ASK_NO_ENV: A parte da plataforma que lê as suas fontes está desligada, então não li nada. Quem cuida da plataforma pode ligar essa parte. Depois, peça de novo.
@@ -106,7 +106,7 @@ ASK_STALE: Esta pergunta está encerrada: nenhuma resposta chegou a tempo. Respo
 ASK_TITLE: Os números desta semana
 ASK_TOO_LARGE: O texto destas fontes é grande demais para uma pergunta (no máximo 64 KiB no total): Ana Lima. Indique menos fontes ou fontes menores.
 ASK_TYPE: Digite os números, ou envie-os como um arquivo CSV ou uma planilha.
-ASK_UNDATED: 3 post(s) no registro do publicador não têm data e não estão listados.
+ASK_UNDATED: 3 post(s) no registro da plataforma não têm data e não estão na lista.
 ATTACH_ASK: Arquivo seu enviado por social-x: Ana Lima (3.5 KiB, plan).\nAdicionar a Acme Launch como a fonte `42`?
 ATTACH_ASK_VERSION: Arquivo seu enviado por social-x: Ana Lima (3.5 KiB, plan).\nAdicionar a Acme Launch como a versão 3 da fonte `42`?
 ATTACH_COUNT: Um arquivo seu espera pela sua resposta.
@@ -141,7 +141,7 @@ ATT_OFF: Arquivos não são recebidos por este aplicativo neste projeto. Adicion
 ATT_OVER_MESSAGE: No máximo 3 arquivos são aceitos de uma mensagem; os demais não foram.
 ATT_REASON_CHANGED: mudou enquanto esperava
 ATT_REASON_CONVERT: não pôde ser lido como documento
-ATT_REASON_CREDENTIAL: contém algo que parece uma credencial
+ATT_REASON_CREDENTIAL: contém algo que parece uma senha ou uma chave
 ATT_REASON_MACRO: contém macros, que nunca são convertidas
 ATT_REASON_MISMATCH: o conteúdo não corresponde ao tipo declarado
 ATT_REASON_SIZE: o texto é grande demais para uma fonte
@@ -428,7 +428,7 @@ EV_POS_CHANGE_HOW: Diga o número da lista e o novo horário, por exemplo: remar
 EV_STORE_LOCKED: Não consegui ler Ana Lima agora, então não sei se o evento está lá. Tente de novo em alguns minutos. Se continuar, confira se o acesso às suas contas está liberado.
 FAIL_EVENT_GONE: Esse evento não está mais na agenda (foi removido ou está em outra agenda), então nada foi feito.
 FAIL_FILE: Não consegui abrir esse arquivo no seu Example Calendar. Confira se ele ainda existe e se você pode escrever nele.
-FAIL_FOLDER: Não consegui abrir a pasta "Inbox" no seu Example Calendar. Confira se ela existe e se o nome dela na configuração está certo.
+FAIL_FOLDER: Não consegui abrir a pasta "Inbox" no seu Example Calendar. Confira se ela existe e se o nome dela está certo nas configurações do projeto.
 FAIL_FOLDER_HINT: Em contas em português, a pasta padrão costuma se chamar Documentos.
 FAIL_GONE: Esse item não está mais lá, então nada foi feito.
 FAIL_LOOK_ANY: no serviço
@@ -529,7 +529,7 @@ HANDOVER_RECORDED_KEPT: Registrado: ana@mail.example. O horário dele no calend�
 HANDOVER_RECORDED_NO_ROW: Registrado: ana@mail.example. O calendário não tem horário para este post.
 HANDOVER_REFUSED_HOST: Esse endereço não é do site da própria plataforma: abra o post no aplicativo e copie o link dele.
 HANDOVER_REFUSED_NOT_AN_ADDRESS: Isso não é um único endereço: envie só o endereço do post, como o botão Copiar link do aplicativo o entrega.
-HANDOVER_REFUSED_NO_FORM: O arquivo de dados da plataforma não tem o formato do endereço de um post, então nenhum endereço pode ser registrado.
+HANDOVER_REFUSED_NO_FORM: Ainda não sei como é o endereço de um post nesta rede, então não consegui registrar.
 HANDOVER_REFUSED_PATH: Esse endereço não é o de um post: abra o próprio post e copie o link dele.
 HANDOVER_REFUSED_SCHEME: O endereço deve ser um endereço web seguro (https).
 HANDOVER_REMIND: Ainda sem endereço para o post de Wed 21/10/2026 13:00 America/Sao_Paulo em Room 4. Se ele foi publicado, responda à entrega dele com o endereço do post.
@@ -544,7 +544,7 @@ HANDOVER_WHY_CHANGED: ela mudou depois de ser anexada
 HANDOVER_WHY_MISSING: ela não está mais no projeto
 HANDOVER_WHY_NOT_ATTACHED: o passo de imagens desta semana não a anexou
 HANDOVER_WHY_OTHER_IMAGE: o post cita outra imagem que não a anexada
-HAND_CHANGED: A versão mais nova de uma fonte desta pergunta é um arquivo que você mudou à mão: ele só é lido por uma pergunta feita no terminal. Pergunte lá ou importe um novo arquivo para a fonte. Nada foi executado.
+HAND_CHANGED: Não respondi: a versão mais nova de uma fonte desta pergunta é um arquivo mudado à mão, e eu não o leio sozinho. Importe um arquivo novo para essa fonte na página da plataforma e pergunte de novo.
 HEADER: Acme Launch · plan #42
 HEADER_FILE: Acme Launch · arquivo #42
 HELP: Comandos:\n\nPedidos\n/pending — o que espera por você\n/approve <id> — aprova o que o último card de <id> mostrou\n/reject <id> [nota] — rejeita, ou dispensa uma pergunta\n/release <id> — libera uma entrega\n/answer <id> <texto> — responde a uma pergunta\n/ask <pergunta> — responde a uma pergunta com as fontes do projeto\n\nArquivos\n/add <n> — adiciona como fonte um arquivo que você enviou\n/discard <n> — apaga um arquivo que você enviou\n\nLembretes\n/remind <hora> <texto> — um lembrete enviado a você uma vez (15:00, 2026-10-20 09:30 ou in 2h)\n/reminders — os lembretes que esperam\n/forget <n> — cancela um lembrete\n\nProjeto\n/project [nome] — escolhe o projeto para onde vão suas mensagens\n/help — esta lista\n\nTodo comando acima também pode ser pedido com as suas palavras. Os comandos ativos dependem das suas permissões.
@@ -553,8 +553,8 @@ INSTRUCTION_LINE: [42] "the review is on Friday" (não seguida)
 INSTRUCTION_LINE_ONE: "the review is on Friday" (não seguida)
 INSTRUCTION_UNVERIFIED: Uma instrução encontrada em uma fonte foi retirada: o trecho citado não está nessa fonte.
 INSTR_PROPOSAL_ASK: Adicionar esta linha às instruções do projeto?
-INSTR_WHERE_ELSEWHERE: aceite na página (Building > Instructions) ou no terminal
-INSTR_WHERE_SAYS: ou na página: Building > Instructions
+INSTR_WHERE_ELSEWHERE: aceite na página da plataforma, em Instructions (instruções)
+INSTR_WHERE_SAYS: ou na página da plataforma, em Instructions (instruções)
 IX_ANSWER_ON_QUESTION: Uma pergunta se responde respondendo a ela: escreva a sua resposta.
 IX_ASK_AGAIN: Não tive certeza do que você quis dizer, então não fiz nada. Pode dizer de outro jeito?
 IX_ASK_FAR: Isso está a mais de um ano. Diga um dia mais perto.
@@ -637,6 +637,7 @@ MR_FOUND_ONE: Achei 1 e-mail que combina:\n8
 MR_HEAD: Inbox · one line of text
 MR_NONE: Não achei nenhum e-mail com essas palavras no snapshot mais novo das suas caixas.
 MR_NO_TEXT: (sem texto)
+MR_OR: ou
 MR_PAST_END: O Inbox tem 3 e-mails no snapshot mais novo, então não existe o e-mail 3 ali.
 MR_PICK: Diga “lê o 3 do Inbox”, com o número e a caixa do que você quer.
 MR_ROW: 3. Inbox · one line of text
@@ -647,7 +648,7 @@ MR_WHICH_BOX: 3 das suas caixas têm um e-mail 3: one, two, three.
 MR_WHICH_PAGE: Algumas dessas caixas são da mesma conta, então não consigo distingui-las só pelas palavras: escolha on the platform's page
 MR_WHICH_SAY_ONE: Diga “lê o 3 do Inbox” para ler o que está no Inbox.
 MR_WHICH_SAY_TWO: Diga “lê o 3 do Inbox” ou “do Archive”.
-MR_WHICH_TYPED: Indique qual com --message R-17, R-18.
+MR_WHICH_TYPED: Diga qual você quer: R-17, R-18.
 NAMES_MORE:  e mais 3
 NAT_ASK_ID: Qual número? Diga de novo com o número na mensagem.
 NAT_ASK_REMIND_HINT: Isso parece um lembrete: escreva em palavras, por exemplo 'me lembra sexta às 17h de pegar a encomenda na portaria'.
@@ -662,9 +663,9 @@ NAT_NOT_BELIEVED: Não consegui conferir isso com o que você escreveu, então n
 NAT_NO_DECISION: Não há decisão aberta #42.
 NAT_NO_SOURCE: Nenhuma fonte deste projeto corresponde a isso. A busca nas suas contas está planejada, ainda não foi construída.
 NAT_NO_SOURCES: Ainda não há fontes.
-NAT_PLACE_BOTH: no terminal ou na página
-NAT_PLACE_PAGE: na página
-NAT_PLACE_TERMINAL: no terminal
+NAT_PLACE_BOTH: na página da plataforma
+NAT_PLACE_PAGE: na página da plataforma
+NAT_PLACE_TERMINAL: nas configurações do projeto
 NAT_PRIVATE_LINE: (um lembrete)
 NAT_PRIVATE_REPLY: (lembrete)
 NAT_READ_REPLY: (mostrado onde foi pedido)
@@ -678,8 +679,8 @@ NOT_ANSWERABLE: A decisão pendente 12 é do tipo plan: ela se aprova ou se reje
 NOT_APPROVABLE: A decisão pendente 12 é do tipo plan: aprovar vale só para um plano ou um aceite.
 NOT_BUILT: Ainda não consigo responder a partir das fontes: essa parte da plataforma não está pronta.
 NOT_FOUND: Não encontrado nas fontes lidas: notes.example, plan.example.
-NOT_NAMED_NEXT: Cancele com /cancel move the review, indique um fluxo no terminal com: primary, ou comece de novo com /new <text>
-NOT_NAMED_NEXT_PHONE: Cancele com /cancel move the review, indique um fluxo on the platform's page, ou comece de novo com /new <text>
+NOT_NAMED_NEXT: Cancele com "/cancel move the review", escolha um fluxo na página da plataforma ou com: primary, ou comece de novo com "/new" e o seu texto
+NOT_NAMED_NEXT_PHONE: Cancele com "/cancel move the review", escolha um fluxo on the platform's page, ou comece de novo com "/new" e o seu texto
 NOT_OFFERED: Esse card não ofereceu uma aprovação. Envie /pending para ver o atual.
 NOT_OPEN: A decisão pendente 12 tem o status pending: não está aberta.
 NOT_OPEN_DONE: O pedido #12 já foi pending.
@@ -763,10 +764,10 @@ NW_ITEMS_ADD_MAIL: A sua caixa de e-mail ainda não está neste projeto, então 
 NW_ITEMS_ADD_MAIL_ACCOUNT: A sua caixa de e-mail do Example Calendar ainda não está neste projeto, então não há o que mostrar. Ela é adicionada uma vez só, nas configurações do projeto.
 NW_ITEMS_ALLDAY: dia inteiro
 NW_ITEMS_ALLDAY_UNTIL: dia inteiro até 21/10/2026
-NW_ITEMS_CMD_CAL: A sua agenda ainda não foi adicionada a este projeto. Adicione uma vez, no terminal, e peça de novo:\n/pending, /help
-NW_ITEMS_CMD_CAL_ACCOUNT: A sua agenda do Example Calendar ainda não foi adicionada a este projeto. Adicione uma vez, no terminal, e peça de novo:\n/pending, /help
-NW_ITEMS_CMD_MAIL: A sua caixa de e-mail ainda não foi adicionada a este projeto. Adicione uma vez, no terminal, e peça de novo:\n/pending, /help
-NW_ITEMS_CMD_MAIL_ACCOUNT: A sua caixa de e-mail do Example Calendar ainda não foi adicionada a este projeto. Adicione uma vez, no terminal, e peça de novo:\n/pending, /help
+NW_ITEMS_CMD_CAL: A sua agenda ainda não está neste projeto. Ela é adicionada uma vez só. Use isto e peça de novo:\n/pending, /help
+NW_ITEMS_CMD_CAL_ACCOUNT: A sua agenda do Example Calendar ainda não está neste projeto. Ela é adicionada uma vez só. Use isto e peça de novo:\n/pending, /help
+NW_ITEMS_CMD_MAIL: A sua caixa de e-mail ainda não está neste projeto. Ela é adicionada uma vez só. Use isto e peça de novo:\n/pending, /help
+NW_ITEMS_CMD_MAIL_ACCOUNT: A sua caixa de e-mail do Example Calendar ainda não está neste projeto. Ela é adicionada uma vez só. Use isto e peça de novo:\n/pending, /help
 NW_ITEMS_CUT: ... mais 3 não couberam nesta mensagem
 NW_ITEMS_EMPTY_CAL: Nenhum evento na Ana Lima entre 1 e 3 (open).
 NW_ITEMS_EMPTY_CAL_AT: Nenhum evento na Ana Lima Wed 21/10/2026 13:00 (open).
@@ -835,14 +836,14 @@ NW_MAIL_ASK_TO_UNNAMED: Qual o e-mail de quem vai receber?
 NW_MAIL_BY_DATE: Ainda não sei escolher e-mails por data: diga os números (peça a lista dos seus e-mails para vê-los).
 NW_MAIL_LIST_CHANGED: Sua caixa de e-mail mudou desde que listei essas mensagens, então não fiz nada. Peça de novo que eu listo outra vez.
 NW_MAIL_NONE: Nenhuma mensagem do snapshot mais novo de notes.example tem todas estas palavras: move, review.
-NW_MAIL_NO_FOLDERS: Nenhuma pasta de e-mail está configurada para a conta ana@mail.example, então nada pode ser movido: a chave accounts do runtime.json as lista.
+NW_MAIL_NO_FOLDERS: Ainda não posso mover e-mails da conta ana@mail.example: nenhuma pasta está configurada para isso. As pastas são listadas nas configurações do projeto.
 NW_MAIL_NO_FORWARD: Ainda não sei encaminhar um e-mail, e 'Ana Lima' não é uma das suas pastas de e-mail (Ana Lima, Bruno Reis). Mover é para uma delas.
-NW_MAIL_NO_SOURCE: Nenhuma fonte de e-mail da sua caixa está registrada para isso: registre uma com source-mail primeiro e peça de novo.
+NW_MAIL_NO_SOURCE: A sua caixa de e-mail ainda não está neste projeto, então não consigo achar a mensagem. Ela é adicionada nas configurações do projeto; depois, peça de novo.
 NW_MAIL_REFRESH_FAILED: Não consegui atualizar o notes.example agora, então não fiz nada. Tente de novo daqui a pouco; se continuar, veja na página da plataforma.
 NW_MAIL_STATE_READ: lido
 NW_MAIL_STATE_UNREAD: não lido
 NW_MAIL_TOO_MANY: Um card aceita no máximo 10 mensagens: indique menos.
-NW_NO_ACCOUNT: Nenhuma das suas contas está configurada para isso: a chave accounts do runtime.json lista as contas, com o que cada uma pode escrever.
+NW_NO_ACCOUNT: Nenhuma das suas contas está configurada para isso ainda, então nada foi feito. Elas são adicionadas nas configurações do projeto, com o que a plataforma pode mudar em cada uma.
 NW_NO_CALENDAR_SOURCE: Nenhuma agenda sua é fonte deste projeto, então não sei qual evento você quer dizer.
 NW_NO_CARDS: Você não recebe cards aqui: peça na página da plataforma.
 NW_NO_HELD: Não tenho nenhum arquivo seu aguardando. Envie o arquivo e diga onde salvar.
@@ -851,7 +852,7 @@ NW_PICK_ON_CARD: Escolha onde salvar no card do arquivo:
 NW_PRIVATE_LINE: (um pedido para as suas contas)
 NW_PRIVATE_REPLY: (pedido para as suas contas)
 NW_RECURRING_EVENT: Um evento que se repete ainda não está disponível. Para um evento só, diga o dia e a hora.
-NW_REF_NOT_READABLE: As mensagens e os eventos são numerados num retrato da sua caixa de e-mail ou agenda, e este canal não pode ler: peça na página da plataforma, ou configure no projeto o grupo ask-mail para você.
+NW_REF_NOT_READABLE: Você não tem permissão para usar os seus e-mails e eventos por aqui. Peça na página da plataforma.
 NW_WHICH_FILE: Qual arquivo? Escolha no card dele:
 OUT_ACCT_GOOGLE: Google
 OUT_ACCT_MICROSOFT: Microsoft
@@ -971,25 +972,25 @@ PQ_NAME_FLOW_SEND_EMAIL: o fluxo de e-mail
 PQ_NAME_FLOW_SHORT_VIDEO: o fluxo de vídeo curto
 PQ_NAME_FLOW_WEBSITE: o fluxo do site
 PQ_NAME_MKT_PUBLISH: a etapa de publicação
-PROFILE_PROPOSED: Há uma mudança proposta no perfil de planner. Leia e aceite na página ou com este comando:
+PROFILE_PROPOSED: Há uma mudança proposta no perfil de planner. Leia e aceite na página da plataforma, ou com este comando:
 PROFILE_TEMPLATE: # Ana Lima\n\n## Papel\nUma frase: o que este agente faz pelo projeto.\n\n## Como fala\nO tom, o tamanho das respostas, as palavras que prefere.\n\n## Nunca\nO que ele nunca deve fazer ou dizer.\n\n## Aparência\nComo o escritório o desenha.\n
 PROJECT_NONE: Esse projeto não existe. Projetos: Acme Launch, Beta Site.
 PROJECT_NOW: Suas mensagens vão para Ana Lima. Projetos: Acme Launch, Beta Site.
 PROJECT_SET: Suas mensagens agora vão para Ana Lima.
 PROPOSES: O agente de planejamento propõe: 
-PUB_NEXT_ACCOUNT_CHANGED: Próximo passo: a conta do publicador não é a conta para a qual você aprovou a publicação, então nada foi publicado. Veja em qual conta o publicador está conectado e inicie a tarefa de novo.
-PUB_NEXT_ALREADY_PUBLISHED: Próximo passo: nenhum. O registro do publicador já tem esta chave como publicada, por este job ou pela skill de publicação.
-PUB_NEXT_NOT_CONFIGURED: Próximo passo: configure o publicador da plataforma, ou renove o token dele (o auth.py do provedor, executado por você), e inicie a tarefa de novo.
-PUB_NEXT_OUTCOME_UNKNOWN: Próximo passo: veja no perfil se a publicação está lá, depois resolva a chave com o verbo resolve do publicador: dê o id da publicação se ela está lá, ou diga que não foi publicada. Depois inicie a tarefa de novo.
-PUB_NEXT_PROVIDER_FAILED: Próximo passo: a plataforma ou o publicador recusou a publicação e nenhuma chave está registrada como publicada. Leia o motivo na pasta do job do agendador, corrija, e inicie a tarefa de novo.
-PUB_NEXT_SNAPSHOT_CHANGED: Próximo passo: a publicação ou a imagem não é a que você aprovou, então nada foi publicado. Olhe os arquivos do projeto e inicie a tarefa de novo para ser perguntado sobre a publicação como ela está agora.
-PUB_NEXT_TOO_EARLY: Próximo passo: o job disparou antes do horário e não publicou nada. Inicie a tarefa de novo.
+PUB_NEXT_ACCOUNT_CHANGED: Próximo passo: a conta conectada não é a conta para a qual você aprovou o post, então nada foi publicado. Veja qual conta está conectada e inicie a tarefa de novo.
+PUB_NEXT_ALREADY_PUBLISHED: Próximo passo: nenhum. O registro da plataforma diz que este post já foi publicado.
+PUB_NEXT_NOT_CONFIGURED: Próximo passo: conecte a conta que publica, ou conecte de novo se a conexão acabou, nas configurações do projeto. Depois inicie a tarefa de novo.
+PUB_NEXT_OUTCOME_UNKNOWN: Próximo passo: não sei se o post saiu. Procure por ele no perfil e avise quem cuida da plataforma, que registra se ele está lá ou não. Depois, inicie a tarefa de novo.
+PUB_NEXT_PROVIDER_FAILED: Próximo passo: a rede social recusou o post, e nada está registrado como publicado. Veja o motivo nos registros da tarefa, corrija e inicie a tarefa de novo.
+PUB_NEXT_SNAPSHOT_CHANGED: Próximo passo: o post ou a imagem não é o que você aprovou, então nada foi publicado. Olhe os arquivos do projeto e inicie a tarefa de novo: vou perguntar sobre o post como ele está agora.
+PUB_NEXT_TOO_EARLY: Próximo passo: a publicação começou antes da hora e não publicou nada. Inicie a tarefa de novo.
 PUB_NOTICE_FAILED: Não publicado: <post_key> (<code>). Nada mais é publicado para ela até você agir.
 PUB_NOTICE_MISSED: Não publicado: <post_key> era para <slot> e não pôde ser publicado em até 15 minutos depois disso (perdido). Nada foi publicado. Publico agora, ou no próximo horário livre da semana?
 PUB_NOTICE_PUBLISHED: Publicado: <post_key>. A publicação está em https://page.example/p/1
 PUB_NOTICE_PUBLISHED_COMMENT_FAILED: Publicado: <post_key>. A publicação está em https://page.example/p/1\nO primeiro comentário não foi publicado. Nada mais é publicado para ela até você agir.
-PUB_NOTICE_PUBLISHED_NO_URL: Publicado: <post_key>. O endereço que o publicador deu não está na forma dos endereços de publicação da plataforma, então não o mostro: procure a publicação no perfil.
-PUB_NOTICE_PUBLISHED_NO_URL_COMMENT_FAILED: Publicado: <post_key>. O endereço que o publicador deu não está na forma dos endereços de publicação da plataforma, então não o mostro: procure a publicação no perfil.\nO primeiro comentário não foi publicado. Nada mais é publicado para ela até você agir.
+PUB_NOTICE_PUBLISHED_NO_URL: Publicado: <post_key>. Não consegui confirmar o endereço do post, então não o mostro: procure o post no perfil.
+PUB_NOTICE_PUBLISHED_NO_URL_COMMENT_FAILED: Publicado: <post_key>. Não consegui confirmar o endereço do post, então não o mostro: procure o post no perfil.\nO primeiro comentário não foi publicado. Nada mais é publicado para ele até você agir.
 QUESTION_CARD_APPROVE: É isto que a aprovação faz, como o card diz:\n<lines>\nRejeitar não faz nada. Nada foi mudado; o card está logo abaixo.
 QUESTION_CARD_NONE: O card não diz isso. Nada foi mudado; o card está logo abaixo.
 QUESTION_CARD_SAYS: O card diz:\n<lines>\nNada foi mudado; o card está logo abaixo.
@@ -1043,7 +1044,7 @@ RM_BEING_SENT: O lembrete 3 está sendo enviado agora.
 RM_CHAT_FULL: Já há 3 lembretes esperando neste chat. Cancele um primeiro.
 RM_COUNT_LATE:  Estava marcado para Wed 21/10/2026 13:00.
 RM_COUNT_LINE: Há um lembrete para agora (#42).
-RM_CREDENTIAL: Esse texto parece uma credencial (work, home); um lembrete é uma mensagem enviada ao seu celular, então não foi guardado.
+RM_CREDENTIAL: Esse texto parece uma senha ou uma chave (work, home). Um lembrete é uma mensagem enviada ao seu celular, então não o guardei.
 RM_DAY_FULL: Já foram feitos 3 lembretes neste chat hoje. Tente de novo amanhã.
 RM_FORGET_WORDS_NONE: Não achei um lembrete seu à espera com essas palavras. Peça a lista dos seus lembretes para ver quais são.
 RM_FORGET_WORDS_WHICH: Mais de um lembrete seu à espera combina com isso. Qual devo cancelar? Diga o número, por exemplo “cancela o lembrete 3”.
@@ -1051,7 +1052,7 @@ RM_FORGOT: Lembrete #42 cancelado.
 RM_NONE_WAIT: nenhum lembrete pendente.
 RM_NOTHING_TO_RESTORE: Não há lembrete seu cancelado nos últimos 10 minutos para trazer de volta.
 RM_NOT_A_TIME: plan não é uma hora do dia (00:00 a 23:59).
-RM_NOT_LISTED: Você não é um remetente listado deste projeto.
+RM_NOT_LISTED: Você ainda não está na lista de pessoas deste projeto.
 RM_NOT_SENT_HEAD: Não enviados recentemente:
 RM_NOT_WAITING: O lembrete 3 tem o status pending: não está esperando.
 RM_NO_SUCH: Não há lembrete 3 esperando por você.
@@ -1067,19 +1068,19 @@ RM_TEXT_LINE: Lembrete: see you soon
 RM_TOO_FAR: Um lembrete pode ser marcado com no máximo 366 dias de antecedência.
 RM_TOO_LONG: Um lembrete tem no máximo 10 caracteres; o seu tem 3.
 RM_TOO_SOON: Um lembrete precisa ser marcado com pelo menos um minuto de antecedência. Agora são Wed 21/10/2026 12:00.
-RM_USAGE: Uso: /remind HH:MM <text>, /remind YYYY-MM-DD HH:MM <text> ou /remind in <n>m|h|d <text> (relógio de 24 horas, dois dígitos).
+RM_USAGE: Escreva assim: /remind HH:MM <texto>, /remind AAAA-MM-DD HH:MM <texto> ou /remind in <n>m|h|d <texto> (relógio de 24 horas, dois dígitos).
 RM_WAITING_HEAD: lembretes pendentes (America/Sao_Paulo)
 RM_WHY_LATE: perdido: a ponte de mensagens só o verificou mais de 6 horas depois do horário marcado
 RM_WHY_NOT_PERMITTED: não enviado: os lembretes estão desligados para você agora
 RM_WHY_OTHER: não enviado
-RM_WHY_SENDER_REMOVED: não enviado: você não é mais um remetente listado
+RM_WHY_SENDER_REMOVED: não enviado: você não está mais na lista de pessoas deste projeto
 ROUTER_ASKS_FRAME: Perguntas:
 ROUTER_FAILED: O roteador não pôde rodar: the connection closed
 ROUTER_QUOTED_NOTE: O pedido citou instruções de conteúdo externo; elas não foram seguidas. Veja na página.
 RS_ASK_AGAIN: Não entendi o que procurar. Pode escrever a pergunta com mais detalhes (um lugar, uma data, um nome)?
 RS_BUSY: Já estou pesquisando outra pergunta; tente de novo em instantes.
 RS_CANCELLED: Parei a pesquisa, como você pediu. Nada foi respondido.
-RS_CAP: A pesquisa chegou ao limite de custo e foi interrompida. Tente de novo, ou aumente research.max_cost_usd no runtime.json do projeto e aceite a configuração de novo.
+RS_CAP: A pesquisa chegou ao limite de custo e parou. Tente de novo com uma pergunta menor, ou aumente o limite nas configurações do projeto.
 RS_ESTIMATE: estimativa
 RS_FAILED: Não consegui fazer a pesquisa agora. Tente de novo em alguns minutos.
 RS_LIMIT: Já fiz 3 pesquisas hoje, que é o limite do dia.
@@ -1108,7 +1109,7 @@ RV_RECIPIENTS: Só consigo trocar quem recebe quando este card tem um destinatá
 RV_REPLACED: Esse card foi substituído por um mais novo. Ajuste o card mais novo ou peça de novo.
 SEND_LINE: Envie one line of text
 SKIPPED: Não lidas, grandes demais para uma pergunta: Ana Lima.
-SNAPSHOT_HERE: Uma caixa de e-mail ou uma agenda só é lida por uma pergunta feita no terminal ou na página: pergunte lá. Nada foi executado.
+SNAPSHOT_HERE: Perguntas sobre os seus e-mails e a sua agenda não são respondidas por aqui. Pergunte na página da plataforma. Nada foi feito.
 SOURCE_REFUSED: Não foi possível entregar uma fonte: it is the only free slot Nada foi executado.
 SRC_BOX_IMPORTANT: importantes
 SRC_BOX_INBOX: caixa de entrada
@@ -1170,7 +1171,7 @@ TODO_ITEM: 3. Quarterly review
 TODO_MORE: Há mais tarefas abertas do que as mostradas.
 TODO_NONE: Não encontrei nenhuma tarefa aberta assim.
 TODO_NOT_CONNECTED: Não consigo ler o Example Calendar: a sua conta não está conectada para tarefas. Conecte-a de novo nas configurações do projeto.
-TODO_NO_LISTS: Nenhuma lista de tarefas está configurada ainda. Indique uma na configuração do projeto, nas listas de tarefas da conta.
+TODO_NO_LISTS: Nenhuma lista de tarefas está configurada ainda. Escolha uma nas configurações do projeto.
 TODO_NO_LIST_SHOWN: Não tenho uma lista de tarefas para apontar. Peça suas tarefas primeiro e depois diga o número.
 TODO_SEVERAL: Qual tarefa? 3 tarefas abertas combinam:
 TODO_UNAVAILABLE: Não consegui ler suas tarefas do Example Calendar agora. Tente de novo daqui a pouco.
@@ -1234,13 +1235,13 @@ UNPROVEN: Atenção: eng-implement ainda não passou nos testes com o modelo mod
 UNREAD_MANY: 3 mensagens enviadas a este canal não puderam ser lidas e foram deixadas de lado: nada foi feito com elas. Se alguma era sua, envie de novo.
 UNREAD_ONE: Uma mensagem enviada a este canal não pôde ser lida e foi deixada de lado: nada foi feito com ela. Se era sua, envie de novo.
 UNVERIFIED: Nenhuma citação desta resposta pôde ser verificada com as fontes; confira você mesmo.
-USAGE_ADD: Uso: /add <n>
-USAGE_ANSWER: Uso: /answer <id> <text>
-USAGE_APPROVE: Uso: /approve <id>
-USAGE_DISCARD: Uso: /discard <n>
-USAGE_FORGET: Uso: /forget <n>
-USAGE_REJECT: Uso: /reject <id> [note]
-USAGE_RELEASE: Uso: /release <id>
+USAGE_ADD: Escreva assim: /add <número>
+USAGE_ANSWER: Escreva assim: /answer <número> <texto>
+USAGE_APPROVE: Escreva assim: /approve <número>
+USAGE_DISCARD: Escreva assim: /discard <número>
+USAGE_FORGET: Escreva assim: /forget <número>
+USAGE_REJECT: Escreva assim: /reject <número> [motivo]
+USAGE_RELEASE: Escreva assim: /release <número>
 VID_AMBIGUOUS: "<wrong>" aparece mais de uma vez nas legendas. Acrescente uma palavra antes ou depois.
 VID_AUDIO_FETCHED: A cópia para ouvir de <candidate> está pronta. Ouça e depois guarde para pôr na biblioteca de sons.
 VID_AUDIO_FETCH_PREVIEW: A opção <candidate> será baixada de notes.example, no máximo <mib> MiB, e virará uma cópia para ouvir. Nada vai para a biblioteca de sons até você guardar.
@@ -1251,7 +1252,7 @@ VID_AUDIO_LINE_SFX: Efeito sonoro: 42, notes.example, licença: <licence>, sha25
 VID_AUDIO_NOT_APPROVED: Aprove os sons, ou limpe a escolha, antes de continuar.
 VID_AUDIO_STARTER_ALL_HELD: Todos os sons iniciais já estão na biblioteca de sons.
 VID_AUDIO_STARTER_DONE: <kept> de 4 sons iniciais foram para a biblioteca de sons.
-VID_AUDIO_STARTER_HINT: O conjunto inicial de sons ainda não está na biblioteca de sons: rode isto para buscá-lo: /pending
+VID_AUDIO_STARTER_HINT: A biblioteca ainda não tem os sons iniciais. Quem cuida da plataforma pode baixar esses sons.
 VID_AUDIO_STARTER_NONE: Ainda não há um conjunto inicial de sons.
 VID_AUDIO_STARTER_PREVIEW: 3 sons iniciais serão baixados de <sources>. São livres para usar e sem crédito. Nada é enviado antes de você confirmar.
 VID_CHECKLIST_ADVICE: Conselhos para o vídeo final: nada aqui é conferido nem recusado.
@@ -1351,7 +1352,7 @@ VID_STOCK_CLIP_SHORT: Este vídeo é curto demais para um corte; escolha um de p
 VID_STOCK_CLIP_TRIM: Um corte com vídeo termina quando o vídeo termina (um vídeo guarda no máximo os primeiros 10 segundos); um vídeo mais longo é cortado no fim das suas palavras.
 VID_STOCK_CREDIT: Crédito para colocar na legenda
 VID_STOCK_FOUND: <found> opções para <slots> espaços; escolha uma por espaço e busque as escolhidas.
-VID_STOCK_NOT_ACCEPTED: A busca de mídia ainda não foi aceita neste projeto. Aceite docs/workbench/runtime.json no terminal com accept-config --widen.
+VID_STOCK_NOT_ACCEPTED: Este projeto ainda não pode buscar imagens e sons. Antes, você precisa aceitar isso nas configurações do projeto.
 VID_STOCK_NOT_APPROVED: Aprove o conjunto de mídia, ou limpe as escolhas, antes de continuar.
 VID_STOCK_NO_PICTURE: Sem imagem para <slots>: esses espaços ficam vazios no vídeo. Para preencher um, dê novas palavras e busque de novo, ou escolha outra opção na revisão das legendas.
 VID_STOCK_PREVIEW: Estas palavras serão enviadas para <sources>: move, review.
@@ -1381,15 +1382,15 @@ WEEK_SUMMARY_APPROVE: Cada post é aprovado no seu próprio cartão, antes do ho
 WEEK_SUMMARY_ATTACH_REFUSED: A imagem de <post> não foi anexada: <limit> é <found>, o permitido é <allowed>.
 WEEK_SUMMARY_EARLIER_MISSED: Wed 21/10/2026 13:00 America/Sao_Paulo (<post>): a entrega dele não foi enviada (este computador estava desligado ou em repouso).
 WEEK_SUMMARY_EARLIER_UNMARKED: Wed 21/10/2026 13:00 America/Sao_Paulo (<post>): entregue, e nenhum endereço voltou. Se foi publicado, responda à entrega dele com o endereço.
-WEEK_SUMMARY_HANDOVER_NOBODY: Nenhum chat pode receber as entregas: um remetente listado precisa de approve-effect-publish.
+WEEK_SUMMARY_HANDOVER_NOBODY: Ninguém pode receber os posts para publicar à mão ainda: alguém precisa da permissão de aprovar posts. Ela é dada nas configurações do projeto.
 WEEK_SUMMARY_HEAD: A semana de <week> em social-x: 3 posts.
 WEEK_SUMMARY_IMAGE_NO: não
 WEEK_SUMMARY_IMAGE_YES: sim
 WEEK_SUMMARY_MANUAL_CHOSEN: manual: escolhido para social-x.
-WEEK_SUMMARY_MANUAL_NONE: manual: sem publicador para social-x.
-WEEK_SUMMARY_NOT_CONFIGURED: O publicador não está configurado ou o token venceu. Renove-o (o auth.py do provedor, executado por você) e inicie este passo de novo.
+WEEK_SUMMARY_MANUAL_NONE: à mão: a plataforma ainda não publica em social-x.
+WEEK_SUMMARY_NOT_CONFIGURED: A conta que publica não está conectada, ou a conexão acabou. Conecte-a nas configurações do projeto e inicie este passo de novo.
 WEEK_SUMMARY_NO_DAY: sem horário
-WEEK_SUMMARY_POST_AFTER_TOKEN: Wed 21/10/2026 13:00 America/Sao_Paulo: <first_line>. Depois do vencimento do token: sem cartão.
+WEEK_SUMMARY_POST_AFTER_TOKEN: Wed 21/10/2026 13:00 America/Sao_Paulo: <first_line>. A conexão da conta acaba antes desse horário: não vai para a sua aprovação.
 WEEK_SUMMARY_POST_ALREADY_OPEN: Wed 21/10/2026 13:00 America/Sao_Paulo: <first_line>. O cartão de uma preparação anterior ainda está aberto: sem segundo cartão.
 WEEK_SUMMARY_POST_CARD: Wed 21/10/2026 13:00 America/Sao_Paulo: <first_line> (imagem: <image>). O cartão de aprovação vem a seguir.
 WEEK_SUMMARY_POST_HANDOVER: Wed 21/10/2026 13:00 America/Sao_Paulo: <first_line> (imagem: <image>). Entregue aqui <lead> minutos antes do horário, para publicar à mão.
@@ -1397,10 +1398,10 @@ WEEK_SUMMARY_POST_LATE: Wed 21/10/2026 13:00 America/Sao_Paulo: <first_line>. O 
 WEEK_SUMMARY_POST_LATE_MANUAL: Wed 21/10/2026 13:00 America/Sao_Paulo: <first_line>. O horário passou há mais de uma hora: sem entrega.
 WEEK_SUMMARY_POST_LIMIT: Wed 21/10/2026 13:00 America/Sao_Paulo: <first_line>. Recusado, sem cartão: move the review to Friday tem <found> caracteres, mais que <allowed>.
 WEEK_SUMMARY_POST_MISSING: Linha 3 do calendário: ainda sem arquivo de conteúdo, então sem cartão.
-WEEK_SUMMARY_POST_NOT_CONFIGURED: Wed 21/10/2026 13:00 America/Sao_Paulo: <first_line>. Sem cartão: o publicador não está pronto.
+WEEK_SUMMARY_POST_NOT_CONFIGURED: Wed 21/10/2026 13:00 America/Sao_Paulo: <first_line>. Não vai para a sua aprovação: a conta que publica não está conectada.
 WEEK_SUMMARY_POST_NO_FILE: Ana Lima: o arquivo de conteúdo ainda não existe, então sem cartão.
 WEEK_SUMMARY_POST_REFUSED: Wed 21/10/2026 13:00 America/Sao_Paulo: <first_line>. Recusado, sem cartão: the file is too large.
-WEEK_SUMMARY_TOKEN: O token do publicador vence em 21/10/2026, antes do último horário da semana. Renove-o (o auth.py do provedor, executado por você) e execute a preparação da semana de novo.
+WEEK_SUMMARY_TOKEN: A conexão da conta que publica acaba em 21/10/2026, antes do último post da semana. Conecte-a de novo nas configurações do projeto e prepare a semana de novo.
 WEEK_SUMMARY_WHAT_COMMENT: o primeiro comentário
 WEEK_SUMMARY_WHAT_POST: o post
 WHOLE: (o texto inteiro segue como documento)

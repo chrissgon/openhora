@@ -307,7 +307,7 @@ def test_limit_55_a_calendar_or_account_the_accounts_do_not_name_is_refused_befo
     path.write_text(json.dumps(raw), encoding="utf-8")
     ops.accept_config(world["path"], ops.config(world["path"])["sha256"])
     error = refused(world, account="microsoft")
-    assert "not set up for this project" in str(error) and error.code == 3
+    assert "is not set up in this project yet" in str(error) and error.code == 3
     assert world["google"].requests == [] and world["graph"].requests == []
 
 
