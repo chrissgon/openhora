@@ -12,6 +12,6 @@
 
 **No migration.** A document lives for one run of its handler, so none in the old form is kept anywhere; one that is handed over is refused with exit 2 and the name of the key it lacks.
 
-**Known limits.** A process of the same user can still change the private copies while the operation runs, as for the reply kind. A handler that writes a wrong document with matching hashes is not caught here: the bounds of the standing approval are what holds it.
+**Known limits.** A process of the same user can still change the private copies while the operation runs, as for the reply kind. A process stopped by a signal during the operation (the handler's time limit ends the command line this way) leaves the private folder `wb-policy-*` in the temporary folder, with the copies, readable by the same user alone; for a push that can be 50 files of 5 MB. A handler that writes a wrong document with matching hashes is not caught here: the bounds of the standing approval are what holds it.
 
 **Not run.** No real repository and no push: the tests are offline, with the stand-in code provider.

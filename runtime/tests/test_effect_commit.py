@@ -80,6 +80,11 @@ def test_the_module_has_no_gate_path_function_since_no_skill_gate_names_this_wor
     ({"args": [*DOC["args"], *REPO]}, "the arguments of a commit are"),                            # the repository twice
     ({"args": [*DOC["args"], "--file"]}, "the arguments of a commit are"),                         # a flag with no value
     ({"args": [*DOC["args"], "--mode", "data/posts.json=755"]}, "the arguments of a commit are"),  # another flag
+    ({"args": [*REPO, *BRANCH, "--mode", MESSAGE[1], *POSTS, *PICTURE]}, "the arguments of a commit are"),  # in a flag's place
+    ({"args": [*REPO, "--branch", "-main", *MESSAGE, *POSTS, *PICTURE],                            # a value that is a flag's
+      "target": "example-owner/example-profile@-main"}, "the arguments of a commit are"),
+    ({"args": [*REPO, "--branch", " ", *MESSAGE, *POSTS, *PICTURE],                                # a blank value
+      "target": "example-owner/example-profile@ "}, "the arguments of a commit are"),
     ({"args": [*DOC["args"], *(w for n in range(49) for w in ("--file", f"data/{n}=/work/{n}"))]}, "at most 50 files"),
 ])
 def test_a_document_that_does_not_name_and_hash_each_file_once_does_not_fit_the_kind(changes, words):
