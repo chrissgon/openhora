@@ -6,7 +6,7 @@ Written 2026-12-22 for a cloud session. The integration branch is `feat/interfac
 
 | Commit | What |
 |---|---|
-| the CL2c merge | CL2c: the furnished patio (`TERRACE`), two looks of the lawn beside it chosen by block, `COMPOSE_VERSION` 3 |
+| the CL2c merge | CL2c: the furnished patio (`TERRACE`), a path from its opening to the sidewalk, three looks of the small lawns chosen by block and side, `COMPOSE_VERSION` 3 |
 | the CL2b merge | CL2b: five park templates, four garden templates, lakes of 25 shapes, the square's wings (`js/office/city/templates.js`), `COMPOSE_VERSION` 2; night lamps placed without composing their blocks |
 | `3d7e5e31` | CL2a: plan v2 (one project per block in row pairs, park and garden fill all around, bounded extent and home), the Worker paints slices with no decor, deep links follow an agent once its building mounts |
 | `831442ef` | merge of the ground-isolation fix into CL2a |

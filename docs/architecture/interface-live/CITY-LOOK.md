@@ -120,7 +120,7 @@ The interim lines of D are closed: the plain lawns and the garden edge hedges ar
 
 ## F. CL2c: the furnished patio
 
-The project's patio, the 260 by 170 deck east of a building of 3 to 10 columns, is a terrace (W2-93 to W2-98). It is decor only: it shows no state, no agent walks or stands on it and nothing on it can be clicked. The deck, its keep-out, the door, the sign and the trees are as they were. Where this section and E differ, this one is the built one.
+The project's patio, the 260 by 170 deck east of a building of 3 to 10 columns, is a terrace (W2-93 to W2-99). It is decor only: it shows no state, no agent walks or stands on it and nothing on it can be clicked. The deck, its keep-out, the door, the sign and the trees are as they were. Where this section and E differ, this one is the built one.
 
 | Piece (px from the deck's north-west corner; y is the foot) | x | foot y | Why there |
 |---|---|---|---|
@@ -134,9 +134,12 @@ The project's patio, the 260 by 170 deck east of a building of 3 to 10 columns, 
 |---|---|
 | Data | `TERRACE` in `templates.js`; `builtRequests` asks each piece as furniture. The tables of one patio take the parcel's seed, so they share a palette (`seed % 3`) |
 | Sizes | `bench` and `planter` gain `on: ["patio"]`; `table` is `on: ["deck", "patio"]` |
-| East garden beside the patio, 6 to 8 columns | under 640 px are left beside the patio: one of the two `SIDE_LAWN` looks, chosen by block with `eastLawn(b)` = `mod(bx + by + floor(by / 4), 2)` |
-| East garden with the patio, 9 and 10 columns | `PATIO_LAWN` has two looks, chosen by `eastLawn(b)`: the copse behind the deck as before, or two groves about a clearing with a long bed before the deck |
-| What differs | a project and the one 4 rows away, neighbours along a row and the two rows of a pair take different looks; the two sides of a block differ as before |
+| The way in | a path of the gardens' stone, 24 px wide, from the deck's front opening to the sidewalk (`PATIO_WAY`: deck x 118 to 142). It is not on the 96 px grid of the other mouths. Its keep-out leaves the mouth in the south hedge and tree row: only what stands on it goes, and the row is not centred again |
+| Sidewalk at the way | no slot is taken away: a street lamp, tree or bench that would stand on the path steps aside along the sidewalk to the nearer free side, the smallest step that leaves 2 px (`alternatives` of the placer, so `lampsOf` agrees) |
+| Small lawns | `SIDE_LAWN` has three looks: a walk to a round plaza with two small beds (0), a walk that ends at one long bed (1), a cross walk between two small plazas behind an orchard (2). `lawnLook(b, side)` = `mod(2bx + side + by + floor(by / 4), 3)` chooses every one, both sides alike |
+| East garden beside the patio, 6 to 8 columns | under 640 px are left beside the patio: a `SIDE_LAWN` by `lawnLook(b, 1)` |
+| East garden with the patio, 9 and 10 columns | `PATIO_LAWN` has two looks, chosen by `eastLawn(b)` = `mod(bx + by + floor(by / 4), 2)`: the copse behind the deck as before, or two groves about a clearing with a long bed behind the deck |
+| What differs | the two sides of a block, two gardens that face each other across a street, and two one above the other within 4 rows of blocks, at any widths. Two cases repeat, both 3 rows down from a project's lower row to the next upper one: `PATIO_LAWN` (two looks cannot avoid it), and the grove or the pond garden (CL2b's choice; the two lakes differ in shape). Projects 8 rows apart may be alike too, and 12 and 13 columns keep their strips |
 | Cache | `COMPOSE_VERSION` 3 |
 
 Planters, tables and benches have no winter or autumn picture, so they stay as they are under snow, as in the parks.
