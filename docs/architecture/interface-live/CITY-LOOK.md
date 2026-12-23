@@ -192,7 +192,7 @@ Slower too, on rows with no target (medians, base against now, ms): phone cold o
 **Known and left.**
 
 - The zoom buttons are not disabled at the first and last level (older than CL4).
-- **“+” from the overview on the desk goes to a building** (CW6b, the maintainer, W2-126): the “+” button and key, at the lowest level, go one level in and end with the building nearest the middle of the area no panel covers in that area's middle, as far as the city's edge allows (a building already there: itself; a tie: the plan's order; no project: a zoom about the screen's middle). One movement, to a level held to its end. The wheel, the pinch, “-”, every other level and the phone are as before.
+- **“+” from the overview on the desk goes to a building** (CW6b, the maintainer, W2-126): the “+” button and key, at the lowest level, go one level in and end with the building in view nearest the middle of the area no panel covers in that area's middle, as far as the city's edge allows (a building already there: itself; a tie: the plan's order; no building in view or no project: a zoom about the screen's middle). One movement, to a level held to its end; a “+” pressed again during it goes on towards the same building. The wheel, the pinch, “-”, every other level and the phone are as before.
 - **Back to the city** on the phone goes to the overview after a rest at 1/2, as 6.3 says: 1/2 is the interior level there, so it is never a city rest (W2-116; the maintainer confirmed it, W2-134).
 
 ## I. CL5: the building mark

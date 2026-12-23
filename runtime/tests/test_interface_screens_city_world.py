@@ -2548,12 +2548,15 @@ def test_the_world_keeps_its_names_under_the_pages_panels():
 
 PLUS = r"""
 /** the desk at its overview; `mid` moves the middle of the free area to a height of the world (the panels' margins), `press` is the "+" button or the key */
-const plus = async ({ layout = "desk", how = "button", mid = null, from = 0, prep = null } = {}) => {
+const plus = async ({ layout = "desk", how = "button", mid = null, from = 0, prep = null, far = false } = {}) => {
   const { world, model } = await make("s3-c-world", { layout, given: null });
   const c = world.control.camera;
   for (let i = 0; i < from; i++) { world.zoomBy(1); await run(40, 16, 2); }
   if (mid !== null) c.insets = { ...c.insets, top: c.insets.bottom + 2 * (mid - c.y) * c.zoom };
   if (prep) prep(model);
+  if (far) { c.x = 1e7; c.y = 1e7; c.clamp(); }
+  const meets = (f) => { const b = buildingBox(f, model.facades[f.id].floors), w = c.viewW / c.zoom / 2, h = c.viewH / c.zoom / 2; return b.x < c.x + w && b.x + b.w > c.x - w && b.y < c.y + h && b.y + b.h > c.y - h; };
+  const inView = far ? model.plan.buildings.filter(meets).length : null;
   const before = { x: c.x, y: c.y, zoom: c.zoom, low: c.lowest() };
   if (how === "wheel") fire(world.el, "wheel", { clientX: c.viewW / 2, clientY: c.viewH / 2, deltaY: -120, deltaMode: 0, ctrlKey: false });
   else if (how === "key") world.keyPress({ key: "+", preventDefault() {} });
@@ -2564,7 +2567,7 @@ const plus = async ({ layout = "desk", how = "button", mid = null, from = 0, pre
   const off = (model.plan.buildings || []).map(at);
   const seen = (model.plan.buildings || []).map((f) => { const b = buildingBox(f, model.facades[f.id].floors), p = c.worldToScreen(b.x + b.w / 2, b.y + b.h / 2), i = c.insets; return p.x >= i.left && p.x <= c.viewW - i.right && p.y >= i.top && p.y <= c.viewH - i.bottom; });
   /* where the screen's middle would leave the camera: today's "+" */
-  return { before, after: { x: c.x, y: c.y, zoom: c.zoom }, ends: [...new Set(ends)], off, seen, moved: Math.hypot(c.x - before.x, c.y - before.y) };
+  return { inView, before, after: { x: c.x, y: c.y, zoom: c.zoom }, ends: [...new Set(ends)], off, seen, moved: Math.hypot(c.x - before.x, c.y - before.y) };
 };
 """
 
@@ -2589,7 +2592,7 @@ console.log(JSON.stringify(await plus(@CASE@)));
         assert got["off"][0] <= 0.01, "a tie: the plan's order"
 
 
-ELSEWHERE_CASES = {"above": "{ from: 1 }", "wheel": '{ how: "wheel" }', "phone": '{ layout: "phone" }', "none": "{ prep: (m) => m.plan.buildings.splice(0) }"}
+ELSEWHERE_CASES = {"above": "{ from: 1 }", "wheel": '{ how: "wheel" }', "phone": '{ layout: "phone" }', "none": "{ prep: (m) => m.plan.buildings.splice(0) }", "far": "{ far: true }"}
 
 
 @needs_node
@@ -2599,6 +2602,8 @@ def test_plus_elsewhere_and_on_the_phone_and_in_a_city_with_no_project_is_as_bef
 console.log(JSON.stringify(await plus(@CASE@)));
 """.replace("@CASE@", ELSEWHERE_CASES[case]))
     assert got["after"]["zoom"] == 2 * got["before"]["zoom"], got
+    if case == "far":
+        assert got["inView"] == 0, f"the far corner shows no building: {got}"
     if case == "phone":
         assert got["off"][1] > 1, got
     else:
@@ -2797,3 +2802,64 @@ console.log(JSON.stringify(rows));
         assert r["ground"] and r["building"] and r["from"] > r["lowest"], f"the two points were found, above the overview: {r}"
         assert r["after"] == r["lowest"], f"on empty ground: the overview: {r}"
         assert r["opened"], f"on a building: it is opened, as before: {r}"
+
+
+# --- presses while the camera is still moving (CW6b review) ----------------------------------------------------------------------------------------------------------------
+
+#: the desk at its overview, the route the world is told and a settle: `still` waits for the camera to land and for the focus to be read
+PRESSED = r"""
+let route = null;
+const { world, model } = await make("s3-c-world", { layout: "LAYOUT", given: null, hooks: { onFocus: (id) => { route = id; } } });
+const c = world.control.camera;
+const still = async () => { for (let i = 0; i < 200 && (c.anim || world.flyingTo() !== undefined); i++) await run(1, 16, 1); await run(40, 16, 1); };
+"""
+
+
+@needs_node
+def test_a_second_and_third_plus_in_the_move_go_on_towards_the_same_building_at_every_gap(tmp_path):
+    out = node(tmp_path, RIG + MARK + PRESSED.replace("LAYOUT", "desk") + r"""
+const rows = [];
+/* gaps in ms; [] is one press. A double click on the button is two presses some 100 ms apart */
+for (const gaps of [[0], [50], [100], [150], [250], [350], [0, 0], [120, 120]]) {
+  world.fit(); route = null; await still();
+  world.zoomBy(1);
+  for (const gap of gaps) { if (gap) await run(1, gap, 2); world.zoomBy(1); }
+  await still();
+  const off = model.plan.buildings.map((f) => { const b = buildingBox(f, model.facades[f.id].floors), v = c.centerFor(b.x + b.w / 2, b.y + b.h / 2, c.zoom), want = c.clampedAt(v.x, v.y, c.zoom); return [Math.hypot(c.x - want.x, c.y - want.y), f.id]; }).sort((a, b) => a[0] - b[0])[0];
+  rows.push({ gaps, off: off[0], id: off[1], route, focus: world.focus(), z: c.zoom });
+}
+console.log(JSON.stringify(rows));
+""")
+    assert len({r["id"] for r in out}) == 1, f"every run ends on the same building: {out}"
+    for r in out:
+        assert r["z"] == (1, 2, 3)[len(r["gaps"])] and r["off"] <= 0.01, f"one level a press, centred on the building: {r}"
+        assert r["route"] == r["focus"] == (r["id"] if r["z"] >= 1 else None), r
+
+
+@needs_node
+@pytest.mark.parametrize("layout", ["desk", "phone"])
+def test_a_press_during_the_flight_to_a_building_leaves_the_route_with_what_is_shown(tmp_path, layout):
+    out = node(tmp_path, RIG + PRESSED.replace("LAYOUT", layout) + r"""
+const id = model.plan.buildings[0].id;
+/* a click on a building as the mount answers it: the route is its, and a flight starts unless the camera is there or on its way */
+const click = () => { if (route === id) return false; route = id; world.flyTo({ kind: "building", id }); return true; };
+const rows = [];
+for (const [how, act] of [["0", () => world.keyPress({ key: "0", preventDefault() {} }, null)], ["fit", () => world.fit()], ["-", () => world.zoomBy(-1)], ["+", () => world.zoomBy(1)]]) {
+  world.fit(); route = null; await still();
+  click(); await run(1, 120, 2);
+  const mid = world.flyingTo();
+  act(); await still();
+  const inside = model.plan.buildings.find((f) => c.x >= f.x && c.x < f.x + f.w && c.y >= f.y && c.y < f.y + f.h);
+  const row = { how, mid, z: c.zoom, inside: inside ? inside.id : null, route, focus: world.focus() };
+  if (how === "0" || how === "fit") { row.again = click(); await still(); row.there = world.focus() === id; }
+  rows.push(row);
+}
+console.log(JSON.stringify({ id, rows }));
+""")
+    for r in out["rows"]:
+        assert r["mid"] == out["id"], f"the press is in the flight: {r}"
+        assert r["route"] == r["focus"], r
+        below = r["z"] < (1 if layout == "desk" else 0.5)
+        assert r["route"] is None if below else r["inside"] in (None, r["route"]), f"the route is what is shown: {r}"
+        if r["how"] in ("0", "fit"):
+            assert r["route"] is None and r["again"] and r["there"], f"the whole city, and the same building flies again: {r}"

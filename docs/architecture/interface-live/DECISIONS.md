@@ -187,7 +187,7 @@ One line per decision. "Maintainer" means the maintainer answered it; "recommend
 - W2-123: CL5 (D7): the corners keep the agents' 12 px on buildings of 200 to 1000 px, since the request is "like agents". 2026-12-23.
 - W2-124: CL5 (D8): the mark stands on the screen, not in the world, so that no clip, light, neighbour or camera scale reaches it. 2026-12-23.
 - W2-125: CW6b: the maintainer chose that on the phone the building a flight goes to wears the corners until the camera lands, ready or not. It replaces, for the phone's flight only, the condition of W2-118 ("the first whose outside is drawn"). 2026-12-23.
-- W2-126: CW6b: the maintainer chose that on the desk “+” from the overview goes one level in towards the building nearest the middle of the free area, not the screen's middle, which may be a street with no building in view. Only that step: the wheel, the pinch, “-”, the other levels and the phone are unchanged. 2026-12-23.
+- W2-126: CW6b: the maintainer chose that on the desk “+” from the overview goes one level in towards the nearest building that is in view (nearest the middle of the free area), not the screen's middle, which may be a street; with none in view it zooms about the middle, and a “+” pressed again during the move goes on towards the same building. Only that step: the wheel, the pinch, “-”, the other levels and the phone are unchanged. 2026-12-23.
 - W2-127: CW6b: a cold light tile places its lamps over several frames, at most 3 ms of each, and is drawn after; the hour's flat colour stands until then. Not proven under 8 ms: the figure is written, and no lamp is thinned and no placer moved for it. 2026-12-23.
 - W2-128: CW6b: the night tint cuts each kind of ground storey's own glass, not the shop's rect out of all three. 2026-12-23.
 - W2-129: CW6b: the phone layout lets the oldest kept tile of a rest's view go, only when nothing else is left and only if it is not shown, so that 48 MB holds on a large screen too. It replaces W2-115. 2026-12-23.
@@ -199,3 +199,4 @@ One line per decision. "Maintainer" means the maintainer answered it; "recommend
 - W2-135: CW6b: the world is its own stacking context, so that a building's name is never drawn over the page's panels. 2026-12-23.
 - W2-136: CW6b: the page says sizes as the runtime does (KB, MB and GB of 1,000; a limit rounded down), from one function; no limit changes. 2026-12-23.
 - W2-137: CW6b: the guide's pictures are taken on one machine at a time, the maintainer's Mac or the cloud container, and no longer on the Mac only. 2026-12-23.
+- W2-138: CW6b: at rest, the route and what is shown always agree, whatever was pressed during a move. 2026-12-23.

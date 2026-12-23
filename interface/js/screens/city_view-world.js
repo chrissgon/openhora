@@ -1635,6 +1635,9 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
    * not when the camera has settled: what the building's page keeps over the world (its follow bar) goes while the camera moves, so the overview is framed once, in the city's own free area.
    */
   function goOverview() {
+    // a flight of the route's that this interrupts leaves its target as the focus, as `taken` does, so that the route is told
+    if (flying !== undefined) focus = flying;
+    pendingFollow = null;
     const before = focus;
     control.fit();
     flying = undefined;
@@ -1647,23 +1650,29 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
     loop.requestRender();
   }
 
-  /** The box's middle of the building nearest the middle of the area no panel covers (a building there: 0 away; a tie: the plan's order); null in a city with no project. */
+  /** The box's middle of the building in view nearest the middle of the area no panel covers (a building there: 0 away; a tie: the plan's order); null with no building in view. */
   function nearestMiddle() {
     const c = control.camera, i = c.insets, x = c.x + (i.left - i.right) / 2 / c.zoom, y = c.y + (i.top - i.bottom) / 2 / c.zoom;
+    const w = c.viewW / c.zoom / 2, h = c.viewH / c.zoom / 2;
     let best = null, least = Infinity;
     for (const f of plan ? plan.buildings : []) {
       const b = boxOf(f), d = Math.hypot(Math.max(b.x - x, 0, x - b.x - b.w), Math.max(b.y - y, 0, y - b.y - b.h));
+      if (b.x + b.w <= c.x - w || b.x >= c.x + w || b.y + b.h <= c.y - h || b.y >= c.y + h) continue;
       if (d < least) [best, least] = [{ x: b.x + b.w / 2, y: b.y + b.h / 2 }, d];
     }
     return best;
   }
 
+  /** The move "+" started towards a building, and where to: the next "+" while that move runs goes on towards it. @type {{ anim: unknown, to: { x: number, y: number } | null }} */
+  let aim = { anim: null, to: null };
+
   /** The zoom buttons and keys. From the overview on the desk, "+" goes to the building nearest the middle, which may be a street (W2-126); every other step is the camera's own. @param {number} steps */
   function stepBy(steps) {
     const c = control.camera;
-    const to = steps > 0 && desk === "desk" && !c.animating && Math.abs(c.zoom - c.lowest()) < 1e-6 ? nearestMiddle() : null;
-    if (to) control.stepTowards(steps, to.x, to.y);
-    else control.zoomStep(steps);
+    const desked = steps > 0 && desk === "desk";
+    const to = desked && c.anim && c.anim === aim.anim ? aim.to : desked && !c.animating && Math.abs(c.zoom - c.lowest()) < 1e-6 ? nearestMiddle() : null;
+    if (to) { control.stepTowards(steps, to.x, to.y); aim = { anim: c.anim, to }; } else control.zoomStep(steps);
+    if (flying !== undefined) focus = flying;
     flying = undefined;
   }
 

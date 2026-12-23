@@ -489,7 +489,7 @@ export function mountWith(first, makeHost) {
     const flying = world.flyingTo();
     const animate = seen;
     seen = true;
-    if (target === world.focus() || (flying !== undefined && flying === target)) return;
+    if (target === (flying !== undefined ? flying : world.focus())) return;
     if (target === null) world.backToCity();
     else if (route.name === "agent" && route.agent) world.flyTo({ kind: "agent", project: target, agent: route.agent }, { animate });
     else world.flyTo({ kind: "building", id: target }, { animate });
