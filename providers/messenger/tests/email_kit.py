@@ -7,7 +7,9 @@ range that ends in `*` always matches the highest message, even below n), UID FE
 structure and the sections are made from the stored message by the standard library's parser, so they are an oracle independent of the provider's
 own reader (`structures[uid]` replaces the structure with raw bytes); `served[uid]` counts the bytes of a message sent (header, structure, part or
 whole). Switches for a misbehaving server: `quote_short`, `ignore_partial`, `octets_off`, `cut_literal`, `bad_structure`, `garbage`, `answers` (the whole reply
-to one FETCH item), `refuse_login_after`, `drip_examine_after`.
+to one FETCH item), `refuse_login_after`, `drip_examine_after`,
+`fixed_view` (a connection fetches what was there at its EXAMINE, SEARCH or NOOP, as RFC 3501 allows), `examine_extra` (untagged bytes sent
+with the answer to EXAMINE), `before` (called before the answer to a FETCH item), `mute_logout`; `closed` counts the connections that ended.
 Any other command is answered BAD, and every command is kept in `commands`, so a test can assert that
 the provider never sent a command that changes a mailbox (SELECT, STORE, COPY, EXPUNGE, CLOSE, APPEND...), and never fetched a body without PEEK.
 """
@@ -122,6 +124,11 @@ class FakeInbox:
         self.answers = {}            # (uid, the start of an item, upper case) -> the whole reply in raw bytes, `TAG` standing for the command's tag
         self.refuse_login_after = None       # refuse LOGIN on every connection after this many
         self.drip_examine_after = None       # on every connection after this many, answer EXAMINE a byte at a time and never finish
+        self.fixed_view = False
+        self.examine_extra = b""
+        self.before = None           # before(uid, item), before the answer to a FETCH item: a test waits or changes the mailbox in it
+        self.mute_logout = False
+        self.closed = 0
         self.cache = {}              # raw message -> (structure, sections): made once, so that a server's work is not measured as the provider's
         self.commands, self.connections = [], 0
         self.lock = threading.Lock()
@@ -234,12 +241,16 @@ class FakeInbox:
                     self.serve()
                 except OSError:
                     pass            # the provider dropped the connection (over its budget, for one)
+                finally:
+                    with outer.lock:
+                        outer.closed += 1
 
             def serve(self):
                 with outer.lock:
                     outer.connections += 1
                     number = outer.connections
                 self.line("* OK fake IMAP ready")
+                view = {}
                 while True:
                     raw = self.rfile.readline()
                     if not raw or outer.kill:
@@ -251,6 +262,11 @@ class FakeInbox:
                     with outer.lock:
                         outer.commands.append(f"{verb} <redacted>" if verb == "LOGIN" else rest)
                         messages = dict(outer.messages)
+                    if outer.fixed_view:
+                        if verb == "UID" and args.upper().startswith("FETCH"):
+                            messages = view
+                        else:
+                            view = messages
                     uids = sorted(messages)
                     if verb == "CAPABILITY":
                         self.line("* CAPABILITY IMAP4rev1")
@@ -275,6 +291,7 @@ class FakeInbox:
                         self.line(f"* {len(uids)} EXISTS")
                         self.line(f"* OK [UIDVALIDITY {outer.uidvalidity}] uids are valid")
                         self.line(f"* OK [UIDNEXT {(uids[-1] if uids else 0) + 1}] next uid")
+                        self.wfile.write(outer.examine_extra)
                         self.line(f"{tag} OK [READ-ONLY] examined")
                     elif verb == "UID" and args.upper().startswith("SEARCH"):
                         found = re.search(r"UID (\d+):(\d+|\*)", args, re.I)
@@ -298,6 +315,8 @@ class FakeInbox:
                         if data is None:
                             self.line(f"{tag} OK fetch done")
                             continue
+                        if outer.before:
+                            outer.before(uid, item)
                         hooked = next((reply for (who, start), reply in outer.answers.items() if who == uid and item.startswith(start)), None)
                         if hooked is not None:
                             self.wfile.write(hooked.replace(b"TAG", tag.encode()))
@@ -307,6 +326,8 @@ class FakeInbox:
                     elif verb == "NOOP":
                         self.line(f"{tag} OK nothing new")
                     elif verb == "LOGOUT":
+                        if outer.mute_logout:
+                            continue
                         self.line("* BYE")
                         self.line(f"{tag} OK bye")
                         return

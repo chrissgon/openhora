@@ -14,6 +14,7 @@ import itertools
 import json
 import os
 import re
+import threading
 import time
 import tracemalloc
 
@@ -220,8 +221,6 @@ BAD_HEADERS = {
     "no-origin": header_reply(b"{4}\r\nabcd)\r\n", b"BODY[HEADER]"),
     "other-origin": header_reply(b"{4}\r\nabcd)\r\n", b"BODY[HEADER]<5>"),
     "bad": b"TAG BAD no\r\n",
-    "nothing-for-the-uid": b"TAG OK done\r\n",
-    "another-uid": b"* 1 FETCH (UID 2 BODY[HEADER]<0> {4}\r\nabcd)\r\nTAG OK done\r\n",
     "literal-over-budget": b"* 1 FETCH (UID 1 BODY[HEADER]<0> {2000000}\r\n",
     "literal-of-5000-digits": b"* 1 FETCH (UID 1 BODY[HEADER]<0> {" + b"9" * 5000 + b"}\r\n",
     "short-literal": header_reply(b"{2}\r\nabcd)\r\n"),
@@ -764,3 +763,255 @@ def test_another_uidvalidity_on_the_side_connection_is_tried_again_not_read(worl
     settle(pipe)
     assert set(asked(world, uid)) == {"RFC822.SIZE"} and mine(pipe) == [] and too_large_events(pipe) == []
     assert pipe.end() == 0
+
+
+NOTHING = {"nothing": b"TAG OK done\r\n", "another-uid": b"* 1 FETCH (UID 2 BODY[HEADER]<0> {4}\r\nabcd)\r\nTAG OK done\r\n"}
+
+
+@pytest.mark.parametrize("item,how", [("BODY.PEEK[HEADER]", "nothing"), ("BODY.PEEK[HEADER]", "another-uid"), ("BODYSTRUCTURE", "nothing"),
+                                      ("BODY.PEEK[1]", "nothing")])
+def test_what_the_side_connection_does_not_have_while_the_mailbox_has_it_is_tried_again_and_told_once(world, item, how):
+    wall = Wall()
+    pipe = ready(world, wall=wall)
+    world["imap"].answers[(1, item)] = NOTHING[how]
+    [uid] = deliver(pipe, world, large())
+
+    def tries():
+        return sum(1 for c in asked(world, uid) if c == HEADER_ASK)
+    assert uid == 1 and too_large_events(pipe) == [], "not dropped for good at once"
+    for n in (2, 3):
+        until(lambda: stored(world["state"] / "cursor.json").get("1", {}).get("n") == n - 1)         # the try before is over and saved
+        wall.now += 1801
+        until(lambda: tries() == n)
+    pipe.wait(lambda x: x.get("kind") == "too-large")
+    settle(pipe)
+    assert len(too_large_events(pipe)) == 1 and tries() == provider.ATTEMPTS and mine(pipe) == [] and pipe.end() == 0
+
+
+def refs(*pipes):
+    return sorted(int(u["attachments"][0]["ref"].split(":")[1]) for pipe in pipes for u in updates(pipe))
+
+
+def four_pending(world, **over):
+    for _ in range(4):
+        world["imap"].add(large(**over))
+    return preload(world, {str(k): {"n": 0, "first": 1000.0, "large": True} for k in range(1, 5)}, last=4)
+
+
+@pytest.mark.parametrize("over", [{}, {"auth": None}], ids=["updates", "events"])
+def test_a_stop_in_the_middle_of_a_retry_pass_repeats_nothing(world, monkeypatch, over):
+    cursor = four_pending(world, **over)
+    real = provider.Listener.handle_uid
+
+    def stopping(self, box, uid):
+        real(self, box, uid)
+        if uid == 2:
+            self.finish(0)
+    monkeypatch.setattr(provider.Listener, "handle_uid", stopping)
+    first = ready(world, wall=Wall())
+    until(lambda: first.code is not None)
+    assert set(stored(cursor)) == {"3", "4"}
+    monkeypatch.setattr(provider.Listener, "handle_uid", real)
+    second = ready(world, wall=Wall())
+    until(lambda: not stored(cursor))
+    settle(second)
+    if over:
+        assert len(too_large_events(first)) == 2 and len(too_large_events(second)) == 2
+    else:
+        assert refs(first, second) == [1, 2, 3, 4]
+    assert second.end() == 0
+
+
+def test_the_mailbox_connection_lost_in_the_middle_of_a_retry_pass_repeats_nothing(world):
+    cursor = four_pending(world)
+    world["imap"].answers[(4, "RFC822.SIZE")] = b"this is not IMAP at all\r\n"
+    first = ready(world, wall=Wall())
+    until(lambda: first.code is not None)
+    assert set(stored(cursor)) == {"4"}
+    world["imap"].answers.clear()
+    second = ready(world, wall=Wall())
+    until(lambda: not stored(cursor))
+    settle(second)
+    assert refs(first, second) == [1, 2, 3, 4] and second.end() == 0
+
+
+def test_a_message_that_arrives_while_the_retries_have_a_connection_is_read_on_a_fresh_one(world):
+    world["imap"].fixed_view = True
+    world["imap"].add(large())
+    cursor = preload(world, {"1": {"n": 0, "first": 1000.0, "large": True}}, last=1)
+
+    def arrive(uid, item):
+        if uid == 1 and item.startswith("BODY.PEEK[1]") and 2 not in world["imap"].messages:
+            world["imap"].add(large())
+    world["imap"].before = arrive
+    pipe = ready(world, wall=Wall(), poll_seconds=30)
+    until(lambda: len(updates(pipe)) == 2, 10.0)
+    settle(pipe)
+    assert refs(pipe) == [1, 2] and asked(world, 2).count(HEADER_ASK) == 1 and stored(cursor) == {} and pipe.end() == 0
+
+
+def test_a_uidvalidity_change_tells_every_pending_large_message_and_no_small_one(world):
+    folder = private(world["state"])
+    retry = {"1": {"n": 1, "first": 1000.0, "large": True}, "2": {"n": 1, "first": 1000.0}, "3": {"n": 0, "first": 1000.0, "large": True}}
+    (folder / "cursor.json").write_text(json.dumps({"uidvalidity": 999, "last_uid": 3, "retry": retry}))
+    pipe = ready(world)
+    deliver(pipe, world)
+    assert len(too_large_events(pipe)) == 2 and len([x for x in pipe.lines if x.get("event") == "error"]) == 2
+    assert stored(folder / "cursor.json") == {} and pipe.end() == 0
+
+
+def test_the_retries_try_the_small_ones_first_by_uid_and_then_the_least_tried_large_ones(world):
+    for data in (large(), SENTINEL, large(), SENTINEL):
+        world["imap"].add(data)
+    old = {"first": 1000.0}
+    cursor = preload(world, {"1": {"n": 2, "large": True, **old}, "2": {"n": 2, **old}, "3": {"n": 0, "large": True, **old}, "4": {"n": 1, **old}},
+                     last=4)
+    pipe = ready(world, wall=Wall())
+    until(lambda: not stored(cursor))
+    order = [int(c.split()[2]) for c in world["imap"].commands if c.endswith("(RFC822.SIZE)")]
+    assert order == [2, 4, 3, 1] and pipe.end() == 0
+
+
+def searches(world):
+    return sum(1 for c in world["imap"].commands if c.startswith("UID SEARCH"))
+
+
+def test_a_full_list_waits_for_the_poll_and_does_not_spin(world, monkeypatch):
+    monkeypatch.setattr(provider, "RETRY_MAX", 3)
+    for _ in range(4):
+        world["imap"].add(large())
+    world["imap"].garbage.update((1, 2, 3))
+    cursor = preload(world)
+    pipe = ready(world, wall=Wall(), poll_seconds=30)
+    until(lambda: len(stored(cursor)) == 3)
+    settle(pipe, 0.3)
+    before = searches(world)
+    settle(pipe, 0.5)
+    assert searches(world) == before and asked(world, 4) == ["RFC822.SIZE"]
+    assert json.loads(cursor.read_text())["last_uid"] == 3 and pipe.end() == 0
+
+
+def test_a_message_that_got_no_connection_is_on_the_list_with_no_try_counted(world):
+    for _ in range(5):
+        world["imap"].add(large())
+    world["imap"].garbage.update((1, 2, 3))
+    cursor = preload(world)
+    seen = []
+
+    def look(uid, item):
+        if uid == 4 and item.startswith("BODY.PEEK[HEADER]") and not seen:
+            seen.append({k: v["n"] for k, v in stored(cursor).items()})         # as the list stood when its turn came
+    world["imap"].before = look
+    pipe = ready(world, wall=Wall(), poll_seconds=30)
+    until(lambda: len(updates(pipe)) == 2)
+    assert seen == [{"1": 1, "2": 1, "3": 1, "4": 0, "5": 0}] and pipe.end() == 0
+
+
+def test_a_connection_dropped_for_a_permanent_refusal_is_not_counted_and_all_are_told_in_one_pass(world, capfd):
+    for uid in range(1, 6):
+        world["imap"].add(large())
+        world["imap"].structures[uid] = b'("text" "plain" ("x" "' + b"a" * (provider.STRUCTURE_MAX + 100) + b'") NIL NIL "7bit" 5 1)'
+    cursor = preload(world)
+    pipe = ready(world, poll_seconds=30)
+    until(lambda: len(too_large_events(pipe)) == 5, 10.0)
+    assert stored(cursor) == {} and world["imap"].connections == 6 and pipe.end() == 0
+    assert "tried again" not in capfd.readouterr().err, "none had to wait for a later pass"
+
+
+@pytest.mark.parametrize("extra", [b'* 1 FETCH (UID 1 FLAGS (\\Seen))\r\n', b'* 1 FETCH (UID 1 BODY[HEADER]<0> "x")\r\n'], ids=["flags", "body"])
+def test_what_an_earlier_command_left_untagged_is_not_read_as_the_answer(world, extra):
+    world["imap"].examine_extra = extra
+    pipe = ready(world)
+    deliver(pipe, world, large())
+    assert [u["text"] for u in mine(pipe)] == ["Here is the plan."] and too_large_events(pipe) == [] and pipe.end() == 0
+
+
+def test_the_socket_of_a_large_fetch_is_closed_when_its_logout_gets_no_answer(world, monkeypatch):
+    pipe = ready(world)
+    uid, ref = told_file(pipe, world, large())
+    held, connect = [], provider.connect_imap
+    monkeypatch.setattr(provider, "connect_imap", lambda *a: held.append(connect(*a)) or held[-1])      # so that no collector closes it
+    monkeypatch.setattr(provider, "timeout_seconds", lambda: 1.0)
+    until(lambda: world["imap"].closed == world["imap"].connections - 1)
+    world["imap"].mute_logout = True
+    before = world["imap"].closed
+    assert request(pipe, 5, ref, out_folder(world))["ok"] is True
+    until(lambda: world["imap"].closed == before + 1, 5.0)
+    world["imap"].mute_logout = False
+    assert pipe.end() == 0
+
+
+@pytest.mark.parametrize("how", ["slow-pieces", "silent-server"])
+def test_a_stop_during_a_streamed_fetch_leaves_no_file(world, monkeypatch, how):
+    monkeypatch.setattr(provider, "CHUNK", 65536)
+    if how == "slow-pieces":        # the piece loop alone ends it: no help from the socket
+        monkeypatch.setattr(provider.Listener, "interrupt_fetch", lambda self: None)
+    pipe = ready(world)
+    uid, ref = told_file(pipe, world, large())
+    pieces, release = [], threading.Event()
+
+    def slow(uid, item):
+        if item.startswith("BODY.PEEK[2]"):
+            pieces.append(item)
+            if how == "slow-pieces":
+                time.sleep(0.2)
+            elif len(pieces) > 2:
+                release.wait(30.0)
+    world["imap"].before = slow
+    out = out_folder(world)
+    pipe.request({"id": 5, "op": "fetch", "ref": ref, "out": str(out), "max_bytes": CAP})
+    until(lambda: len(pieces) > 2)
+    started = time.monotonic()
+    try:
+        assert pipe.end() == 0 and time.monotonic() - started < 4.0 and os.listdir(out) == []
+    finally:
+        release.set()
+
+
+def test_a_first_try_dated_in_the_future_counts_from_now(world):
+    world["imap"].add(large())
+    world["imap"].garbage.add(1)
+    wall = Wall()
+    cursor = preload(world, {"1": {"n": 5, "first": wall.now + 3e7, "large": True}}, last=1)
+    pipe = ready(world, wall=wall)
+    until(lambda: stored(cursor).get("1", {}).get("n") == 6)
+    for n in range(12):
+        if too_large_events(pipe):
+            break
+        wall.now += 400
+        until(lambda: too_large_events(pipe) or stored(cursor)["1"]["n"] == 7 + n)
+    assert len(too_large_events(pipe)) == 1 and stored(cursor) == {} and pipe.end() == 0
+
+
+@pytest.mark.parametrize("retry", [
+    {"x": {"n": 1, "first": 1}}, {" 1": {"n": 1, "first": 1}}, {"-1": {"n": 1, "first": 1}}, {"0": {"n": 1, "first": 1}},
+    {"01": {"n": 1, "first": 1}}, {"1" * 11: {"n": 1, "first": 1}}, {"1": {"n": True, "first": 1}}, {"1": {"n": -1, "first": 1}},
+    {"1": {"n": 1, "first": float("inf"), "large": True}}, {"1": {"n": 9, "first": float("-inf"), "large": True}},
+    {"1": {"n": 1, "first": float("nan")}}, {"1": {"n": 1, "first": 10 ** 400}}, {"1": {"n": 1, "first": True}}, {"1": [1]}])
+def test_a_stored_entry_of_another_shape_is_not_kept(world, retry):
+    world["imap"].add(large())
+    cursor = preload(world, retry, last=1)
+    pipe = ready(world)
+    deliver(pipe, world)
+    settle(pipe)
+    assert stored(cursor) == {} and asked(world, 1) == [] and pipe.code is None and pipe.end() == 0
+
+
+def test_each_entry_that_told_something_or_counted_a_try_is_saved_at_once(world, monkeypatch):
+    listener = provider.Listener(world["settings"], PASSWORD, out=provider.Out(io.BytesIO()), stdin=io.BytesIO())
+    listener.retry = {str(n): {"n": 0, "first": 1.0} for n in range(1, 5)}
+    saves = []
+    monkeypatch.setattr(listener, "save", lambda validity, last: saves.append(sorted(listener.retry)))
+
+    class Box:
+        def noop(self):
+            pass
+
+    def handle(box, uid):
+        if uid == 1:
+            listener.error_event("too-large", "x")
+        elif uid == 3:
+            raise provider.FetchRefused("not now")
+    monkeypatch.setattr(listener, "handle_uid", handle)
+    listener.retry_pending(Box(), 1000, 4)
+    assert saves == [["2", "3", "4"], ["3", "4"], ["3"]], "after the event, after the counted try, and once at the end"

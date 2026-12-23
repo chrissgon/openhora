@@ -85,6 +85,7 @@ import queue
 import re
 import signal
 import smtplib
+import socket
 import ssl
 import stat
 import subprocess
@@ -120,6 +121,7 @@ LARGE_SECONDS = 60.0               # header, structure and text of one message
 FETCH_TOTAL_SECONDS = 110.0        # a whole fetch from its start, checked at each read once the size of the message is known
 READER_OPENS = 3                   # connections for large messages that leave one pending, in one pass of the mailbox loop
 RETRY_LARGE = 300.0                # seconds before a large message that failed is tried again
+RETRY_UID = re.compile(r"[1-9][0-9]{0,9}")     # a key of the stored list of messages to try again
 RAW_NAME_MAX = 8192                # bytes of a file name parameter read ...
 WORD_NAME_MAX = 2048               # ... and when its encoded words are decoded (that decoding is quadratic)
 CONTINUATIONS_MAX = 100            # RFC 2231 pieces of one name
@@ -1240,6 +1242,10 @@ class Gone(ProviderError):
         super().__init__("the mailbox no longer has this message", kind="gone")
 
 
+class NotThere(Exception):
+    """A header, a structure or a text that the side connection has no response for."""
+
+
 class TooLarge(Exception):
     """A large message is not served: the class of the refusal, and nothing of the message."""
 
@@ -1726,11 +1732,13 @@ def decoded(chunks, encoding: str, max_bytes: int):
         yield piece
 
 
-def part_chunks(box: Mailbox, bounded: Bounded, uid: int, node: dict, deadline: float):
+def part_chunks(box: Mailbox, bounded: Bounded, uid: int, node: dict, deadline: float, stop: threading.Event):
     """The encoded bytes of one part, CHUNK at a time. Each answer is exactly the bytes asked for, or the fetch stops: a server whose count is
     wrong gives no file rather than a cut one (one byte more than stated is asked for at the end, so that a longer part is seen)."""
     section, octets, offset = node["section"], node["octets"], 0
     while True:
+        if stop.is_set():
+            raise ProviderError("the provider is stopping")
         want = min(CHUNK, octets - offset + 1)
         bounded.arm(want + 65536, deadline)
         chunk = string_of(box.item(uid, f"BODY.PEEK[{section}]<{offset}.{want}>", f"BODY[{section}]<{offset}>"))
@@ -1753,15 +1761,24 @@ class Out:
 
     def __init__(self, stream):
         self.stream, self.lock = stream, threading.Lock()
+        self.written = 0            # lines so far: whether something left this process since a given moment
 
     def write(self, line: dict) -> None:
         data = json.dumps(line, ensure_ascii=True).encode("ascii") + b"\n"
         with self.lock:
+            self.written += 1
             try:
                 self.stream.write(data)
                 self.stream.flush()
             except (OSError, ValueError):
                 pass
+
+
+def stored_entry(key: str, value) -> bool:
+    """Whether one entry of the stored list of messages to try again is one this provider could have written. The time is bounded, which leaves out
+    what is not finite and a whole number no subtraction from a clock can take."""
+    return bool(RETRY_UID.fullmatch(key) and isinstance(value, dict) and type(value.get("n")) is int and value["n"] >= 0
+                and type(value.get("first")) in (int, float) and -1e18 < value["first"] < 1e18)
 
 
 class Listener:
@@ -1786,6 +1803,7 @@ class Listener:
         self.cursor_path = os.path.join(self.base, CURSOR)
         self.seen = {}                  # sender -> deque of the times of its updates
         self.threads = []
+        self.fetching = None            # the connection of a large fetch under way, so that a stop can end its wait
         self.reader = None              # (box, bounded): the connection for large messages, open for one pass at most
         self.reader_opens = 0           # in this pass: the opens that did not end in a permanent outcome
         self.opens_limit = READER_OPENS
@@ -1899,11 +1917,13 @@ class Listener:
                 raise Gone()
             if size > MAX_SIZE:
                 bounded = Bounded(box.imap)
+                self.fetching = box
                 return self.fetch_large(box, bounded, uid, part, out, max_bytes, deadline)
             raw = box.fetch(uid)
             if raw is None:
                 raise Gone()
         finally:
+            self.fetching = None
             if bounded is not None:
                 bounded.arm(65536, time.monotonic() + 5.0)
             box.logout()
@@ -1945,7 +1965,7 @@ class Listener:
         if node["octets"] > max_bytes * 3 // 2 + 65536:
             raise ProviderError(f"the file is too large; at most {max_bytes} are taken", EXIT_USAGE, "usage")
         try:
-            return write_content(out, decoded(part_chunks(box, bounded, uid, node, deadline), node["encoding"], max_bytes))
+            return write_content(out, decoded(part_chunks(box, bounded, uid, node, deadline, self.stop), node["encoding"], max_bytes))
         except Odd:
             raise ProviderError("the mailbox server did not give the part it described") from None
 
@@ -1971,14 +1991,18 @@ class Listener:
     # the mailbox
     def cursor(self, validity: int, highest: int) -> int:
         """The last uid already handled. No cursor, or another UIDVALIDITY (the uids mean something else now): from now on, never the whole
-        mailbox. The messages still to be tried again are read with it."""
+        mailbox. The messages still to be tried again are read with it, only in the shape this provider writes; with another UIDVALIDITY they
+        cannot be found any more, and each large one is told (give_up) before the list is cleared."""
         saved = read_json(self.cursor_path, {})
+        found = saved.get("retry")
+        pending = {k: v for k, v in found.items() if stored_entry(k, v)} if isinstance(found, dict) else {}
         if saved.get("uidvalidity") == validity and isinstance(saved.get("last_uid"), int):
-            found = saved.get("retry")
-            self.retry = {str(k): v for k, v in found.items() if isinstance(v, dict) and isinstance(v.get("n"), int)
-                          and isinstance(v.get("first"), (int, float))} if isinstance(found, dict) else {}
+            self.retry = pending
             return saved["last_uid"]
         self.retry = {}
+        for entry in pending.values():
+            if entry.get("large"):
+                self.give_up(entry, "the mailbox changed", "")
         write_private_json(self.cursor_path, {"uidvalidity": validity, "last_uid": highest})
         return highest
 
@@ -1988,18 +2012,34 @@ class Listener:
             found["retry"] = self.retry
         write_private_json(self.cursor_path, found)
 
+    def keep(self, validity: int, last: int) -> None:
+        """Save the cursor and the list; a disk that does not take it ends nothing."""
+        try:
+            self.save(validity, last)
+        except OSError:
+            log("the cursor could not be written")
+
     def retry_pending(self, box: Mailbox, validity: int, last: int) -> None:
         """Try again the messages the server would not give. One that has failed ATTEMPTS times over RETRY_SPAN seconds is given up (give_up). A
         NOOP after each refusal raises when the connection is gone: that failure is the server's, is never counted against a message, and the bridge
-        starts this again. The least tried go first, and one connection for large messages is left for what is new."""
+        starts this again. An entry that told something or counted a try is saved at once, so that nothing is told or counted twice; the rest is saved
+        once, when the pass ends, however it ends (a stop, a lost connection). The small messages go first, by uid; then the large ones, the least
+        tried first, and one connection for them is left for what is new."""
+        def turn(uid: int):
+            entry = self.retry[str(uid)]
+            return (True, entry["n"], uid) if entry.get("large") else (False, 0, uid)
+
         self.opens_limit = READER_OPENS - 1
         try:
-            for uid in sorted((int(k) for k in self.retry), key=lambda n: (self.retry[str(n)]["n"], n)):
+            for uid in sorted((int(k) for k in self.retry), key=turn):
                 if self.stop.is_set():
                     return
                 entry = self.retry[str(uid)]
+                if entry.get("large") and entry["first"] > self.wall():
+                    entry["first"] = self.wall()        # a clock set back: the span counts from now, or it would never end
                 if not self.due(entry):
                     continue        # not a try
+                written, tries = self.out.written, entry["n"]
                 try:
                     self.handle_uid(box, uid)
                     del self.retry[str(uid)]
@@ -2021,9 +2061,11 @@ class Listener:
                 except Exception as e:      # one message never ends the mailbox thread
                     del self.retry[str(uid)]
                     self.drop_unreadable(e)
+                if self.out.written != written or entry["n"] != tries:
+                    self.keep(validity, last)
         finally:
             self.opens_limit = READER_OPENS
-        self.save(validity, last)       # once for the pass, not once for each message
+            self.keep(validity, last)
 
     def due(self, entry: dict) -> bool:
         """Whether an entry is tried in this pass: a large message that failed waits RETRY_LARGE. A stored time that is no number, or further
@@ -2143,17 +2185,20 @@ class Listener:
 
     def handle_large(self, box: Mailbox, uid: int) -> None:
         """A message over MAX_SIZE: the header alone and its checks; only for a sender who passes, the structure and then the text. The files are
-        listed and not read. Every permanent drop is told (set_aside), but for a message that is gone: the header answer has nothing of the uid and
-        the mailbox's own connection (`box`) gives no size of it any more."""
+        listed and not read. Every permanent drop is told (set_aside). A header, structure or text the side connection has nothing for is no drop:
+        that connection may not know the uid yet, so while the mailbox's own (`box`) gives its size it is tried again; with no size it is gone."""
         side, bounded = self.side_reader()
         bounded.arm(MAX_SIZE, time.monotonic() + LARGE_SECONDS)
         missing = False
         try:
             header = side.header(uid)
-            missing = header is None
-            update, why = (None, "unreadable") if missing else self.read_large(side, bounded, uid, header)
+            if header is None:
+                raise NotThere()
+            update, why = self.read_large(side, bounded, uid, header)
         except FetchRefused:
             raise
+        except NotThere:
+            missing = True
         except (imaplib.IMAP4.abort, OSError, EOFError):
             self.drop_reader()
             raise FetchRefused("the connection for a large message was lost") from None
@@ -2170,10 +2215,14 @@ class Listener:
             if isinstance(e, imaplib.IMAP4.error):
                 self.give_back_reader()
             update, why = None, "unreadable"
+        if missing:
+            if box.size(uid) is None:
+                log("dropped a message: unreadable")
+                return
+            self.drop_reader()
+            raise FetchRefused("the connection for a large message does not have it")
         if update is not None:
             self.out.write({"event": "update", "update": update})
-        elif missing and box.size(uid) is None:
-            log("dropped a message: unreadable")
         else:
             self.set_aside(why)
 
@@ -2186,7 +2235,7 @@ class Listener:
             return forward_update(key), None
         root = box.structure_of(uid, bounded)
         if root is None:
-            return None, "unreadable"
+            raise NotThere()
         files = structure_files(root)
         text, forward = self.large_text(box, bounded, uid, root)
         found = [{"ref": f"{self.validity}:{uid}:{f['part']}", "name": f["name"], "size": f["size"], "type": f["type"]} for f, _ in files]
@@ -2204,7 +2253,7 @@ class Listener:
             section = node["section"]
             data = string_of(box.item(uid, f"BODY.PEEK[{section}]<0.{want}>", f"BODY[{section}]<0>"))
             if data is None:
-                raise TooLarge("unreadable")
+                raise NotThere()
             if len(data) >= want:
                 raise TooLarge("size")
             if len(data) < node["octets"]:          # cut: a shortened sentence can say the opposite of the whole one
@@ -2249,6 +2298,9 @@ class Listener:
                 self.passed &= {int(k) for k in self.retry}
                 self.retry_pending(box, validity, last)
                 batch = box.new_uids(last)
+                if self.reader is not None:         # opened for the retries: it may not see what arrived since (RFC 3501)
+                    self.close_reader()
+                    self.reader_opens -= 1          # it broke nothing
                 full = False        # a large message has no connection and no room on the list: it waits, with the cursor before it
                 for uid in batch:
                     if self.stop.is_set():
@@ -2274,10 +2326,7 @@ class Listener:
                     except Exception as e:      # one message never ends the process
                         self.drop_unreadable(e)
                     last = uid
-                    try:
-                        self.save(validity, last)
-                    except OSError:
-                        log("the cursor could not be written")
+                    self.keep(validity, last)
                 self.close_reader()
                 if batch and not full:
                     continue        # more may wait beyond this window of uids
@@ -2293,6 +2342,15 @@ class Listener:
             if box is not None:
                 box.logout()
 
+    def interrupt_fetch(self) -> None:
+        """End the wait of a large fetch on a server that says nothing: the piece loop sees a stop only between answers."""
+        box = self.fetching
+        if box is not None:
+            try:
+                socket.socket.shutdown(box.imap.sock, socket.SHUT_RDWR)        # the plain socket's: the TLS one's own drops its TLS state first
+            except (OSError, AttributeError):
+                pass
+
     def run(self) -> int:
         lock_fd = take_lock(self.base)
         try:
@@ -2304,6 +2362,8 @@ class Listener:
                 thread.start()
             self.stop.wait()
             threads[0].join(3.0)
+            self.interrupt_fetch()
+            threads[3].join(1.0)        # a fetch under way removes its partial file
             return self.code or EXIT_OK
         finally:
             os.close(lock_fd)
