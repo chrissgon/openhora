@@ -25,6 +25,7 @@ Run: uv run --with pytest==9.1.1 pytest runtime/tests/test_turn_gate_fallback.py
 from __future__ import annotations
 
 import ast
+import hashlib
 import json
 import threading
 from pathlib import Path
@@ -33,7 +34,7 @@ import pytest
 
 import standin_tree as st
 from test_ask import accept, write_config
-from test_ops_natural import KEY, PROFILES, SENDERS, world  # noqa: F401  (the real-operations world fixture)
+from test_ops_natural import AGENTS, KEY, PROFILES, SENDERS, world  # noqa: F401  (the real-operations world fixture)
 
 turn_gate = st.load("turn_gate")
 interpreter_route = st.load("interpreter_route")
@@ -43,6 +44,8 @@ operations = st.load("operations")
 policy_widening = st.load("policy_widening")
 project_config = st.load("project_config")
 ops = st.load("ops")
+ops_config = st.load("ops_config")
+autonomy = st.load("autonomy")
 
 REPO = Path(__file__).resolve().parents[2]
 RUNTIME = REPO / "runtime"
@@ -944,7 +947,7 @@ def test_the_record_of_the_fallbacks_is_keyed_and_holds_no_route_name(world, mon
     text = ctx["store"].cursor_get(ctx["conn"], policy_widening.FALLBACKS)
     key = ctx["store"].cursor_get(ctx["conn"], policy_widening.KEY)
     assert key and "gemini" not in text.lower() and "google" not in text.lower() and FIRST not in text and hash_of(FIRST) not in text
-    assert policy_widening.parse_accounts(text) == {policy_widening.fallback_digest(FIRST, hash_of(FIRST), key)}
+    assert policy_widening.parse_accounts(text, policy_widening.FALLBACKS_VERSION) == {policy_widening.fallback_digest(FIRST, hash_of(FIRST), key)}
     assert policy_widening.fallback_digest(FIRST, hash_of(FIRST), key) != policy_widening.fallback_digest(FIRST, hash_of(FIRST))
 
 
@@ -952,9 +955,88 @@ def test_a_record_of_no_company_is_written_while_none_is_in_force_and_a_set_chan
     with_entry(monkeypatch, tmp_path)
     accept(world["path"], policies=PROFILES, messaging={"senders": SENDERS})
     ctx = ops_core.context(world["path"], check_config=False)
-    assert policy_widening.parse_accounts(ctx["store"].cursor_get(ctx["conn"], policy_widening.FALLBACKS)) == set()
+    assert policy_widening.parse_accounts(ctx["store"].cursor_get(ctx["conn"], policy_widening.FALLBACKS), policy_widening.FALLBACKS_VERSION) == set()
     with_entry(monkeypatch, tmp_path, FIRST, name="later.json")
     assert holders(ops.config(world["path"])) == [], "nobody holds the group: nothing to list"
+
+
+# --- only accept-config records what the person was shown -----------------------------------------------------------------------------------------------
+
+FIXED = "fm"      # a model of the gate file of the stand-in tree
+DOORS = {
+    "none": lambda world: None,      # the control
+    "set_mode to stopped, page": lambda world: ops.set_mode(world["path"], "assistant", "stopped", channel="page"),
+    "set_model to auto, page": lambda world: ops.set_model(world["path"], "assistant", "auto", channel="page"),
+    "set_model to a model, terminal": lambda world: ops.set_model(world["path"], "assistant", FIXED, accept=True, channel="terminal"),
+    "give_consent, page": lambda world: ops.give_consent(world["path"], "planning", FIXED, "autonomous", ops.config(world["path"])["sha256"],
+                                                         hashlib.sha256(autonomy.CONSENT_WARNING.encode("utf-8")).hexdigest(), channel="page"),
+}
+
+
+def two_companies_one_shown(world, monkeypatch, tmp_path):
+    """The person accepted the file while FIRST alone was in force; the newest entry now names SECOND too. The page's policy holds what the doors need."""
+    widen_owner(world, monkeypatch, tmp_path, FIRST)
+    write_config(world["path"], channels={"page": ["read", "set-mode", "consent"]},
+                 area_agents=dict(AGENTS, assistant={"pack": "assist", "max_runs_per_day": 10}, planning=dict(AGENTS["planning"], mode="autonomous")))
+    shown = ops.config(world["path"])
+    ops.accept_config(world["path"], shown["sha256"], widen=shown["widening_sha256"])
+    with_entry(monkeypatch, tmp_path, FIRST, SECOND, name="two.json")
+
+
+def after_an_agents_change(world, monkeypatch, tmp_path, door):
+    """What the person is listed and where a line of the owner goes, the primary out and the first fallback failing, after the door."""
+    two_companies_one_shown(world, monkeypatch, tmp_path)
+    done = DOORS[door](world)
+    assert door == "none" or ("unchanged" not in done), "the door wrote the file"
+    if done and not done["accepted"]:      # a model fixed on the page waits for the terminal: nothing was recorded by the call
+        assert done["by"] is None
+    Frozen(monkeypatch)
+    for _ in range(turn_gate.BREAKER_FAILS):
+        turn_gate.record(False)
+    model = Model(monkeypatch, {FIRST: "E_NETWORK"})
+    ctx = ops_core.context(world["path"], check_config=False)
+    pair = outage(FIRST, SECOND)
+    admission = turn_gate.admit(ctx, KEY["owner"], fallback=pair)
+    if admission is not None:
+        turn_gate.call(admission, entry(), SYSTEM, USER, deadline_ms=6000, params=PARAMS, fallback=pair)
+    return holders(ops.config(world["path"])), model.routes()
+
+
+@pytest.mark.parametrize("door", list(DOORS))
+def test_an_agents_change_records_no_company_as_shown(world, monkeypatch, tmp_path, door):
+    listed, asked = after_an_agents_change(world, monkeypatch, tmp_path, door)
+    assert listed == [(KEY["owner"], "interpret-fallback")] and asked == []
+
+
+def test_vacuity_with_the_record_written_by_every_acceptance_the_second_company_is_asked(world, monkeypatch, tmp_path):
+    real = ops_config._record_acceptance
+    monkeypatch.setattr(ops_config, "_record_acceptance", lambda *a, **k: real(*a, **dict(k, shown=True)))
+    listed, asked = after_an_agents_change(world, monkeypatch, tmp_path, "set_mode to stopped, page")
+    assert listed == [] and asked == [FIRST, SECOND]
+
+
+def test_an_agents_change_records_no_new_terms_of_a_consent_word_as_shown(world, monkeypatch):
+    accept(world["path"], media={"consent": ["transcript"]})
+    version, terms = policy_widening.CONSENT_TERMS["transcript"]
+    monkeypatch.setitem(policy_widening.CONSENT_TERMS, "transcript", (version + 1, terms + " and more"))
+    ops.set_mode(world["path"], "assistant", "stopped", channel="page")
+    assert [i["group"] for i in ops.config(world["path"])["widening"]] == [f"media-consent=transcript@{version + 1}"]
+
+
+def test_a_record_written_before_the_version_lists_every_company_again(world, monkeypatch, tmp_path):
+    widen_owner(world, monkeypatch, tmp_path, FIRST)
+    shown = ops.config(world["path"])
+    ops.accept_config(world["path"], shown["sha256"], widen=shown["widening_sha256"])
+    ctx = ops_core.context(world["path"])
+    held = json.loads(ctx["store"].cursor_get(ctx["conn"], policy_widening.FALLBACKS))
+    assert held["v"] == 2 and holders(ops.config(world["path"])) == [], "the control: the record this checkout writes"
+    ctx["store"].cursor_set(ctx["conn"], policy_widening.FALLBACKS, json.dumps(dict(held, v=1), separators=(",", ":")))
+    again = ops.config(world["path"])
+    mine = [i for i in again["widening"] if i["group"] == "interpret-fallback"]
+    assert [i["place"] for i in mine] == [KEY["owner"]] and FIRST in mine[0]["means"]
+    assert accepted_now(world, FIRST) is False, "no line goes out on a record nobody can attribute"
+    ops.accept_config(world["path"], again["sha256"], widen=again["widening_sha256"])
+    assert accepted_now(world, FIRST) is True and holders(ops.config(world["path"])) == []
 
 
 def test_the_pure_functions(tmp_path):
