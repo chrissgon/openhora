@@ -226,7 +226,7 @@ def test_a_payload_that_does_not_parse_or_disagrees_with_the_configuration_opens
     case = gate_project(tree, gate=gate)
     item = case["item"]
     assert case["out"]["ending"] == "gate" and item["kind"] == "review"
-    assert item["body"].startswith("No effect was opened: the payload's base and head (develop ← wb/request-1)")
+    assert item["body"].startswith("The pull request was not opened: the payload's base and head (develop ← wb/request-1)")
     assert item["payload_sha256"] is None and provider_calls(tree) == []
 
 
@@ -256,8 +256,9 @@ def test_a_pull_request_with_a_character_nobody_can_see_is_never_an_effect(name,
     parsed = {"repository": "example-org/web", "base": "main", "head": "wb/request-1", "title": "T", "body": "B\n\n\t- c", }
     cfg, task = {"code": {**CODE, "branch_prefix": "wb/"}}, {"parent_id": 1}
     assert effect_pull_request.mismatch(parsed, cfg, task) is None and effect_pull_request.mismatch({**parsed, "title": SEEN, "body": SEEN}, cfg, task) is None
-    assert effect_pull_request.mismatch({**parsed, where: UNSEEN[name]}, cfg, task) == effect_pull_request.hidden_text.sentence([UNSEEN[name]]).rstrip(".")
-    assert "configuration" in effect_pull_request.mismatch({**parsed, "base": "develop", where: UNSEEN[name]}, cfg, task), "the older refusal still comes first"
+    assert effect_pull_request.mismatch({**parsed, where: UNSEEN[name]}, cfg, task) == (
+        effect_pull_request.hidden_text.sentence([UNSEEN[name]]).rstrip("."), effect_pull_request.hidden_text.refusal([UNSEEN[name]]))
+    assert "configuration" in effect_pull_request.mismatch({**parsed, "base": "develop", where: UNSEEN[name]}, cfg, task)[0], "the older refusal still comes first"
 
 
 @pytest.mark.parametrize("where", ["title", "body"])
@@ -265,7 +266,7 @@ def test_the_person_reads_why_in_a_plain_sentence_and_no_card_of_the_pull_reques
     case = gate_project(tree, gate=shown_gate(tree, **{where: UNSEEN["a tag run"]}))
     item = case["item"]
     assert case["out"]["ending"] == "gate" and item["kind"] == "review" and item["payload_sha256"] is None and provider_calls(tree) == []
-    assert item["body"].startswith("No effect was opened: " + phrases.en("HIDDEN_CHARACTERS_NEAR").format(words="Carry") + "\n\n")
+    assert item["body"].startswith("The pull request was not opened: " + phrases.en("HIDDEN_CHARACTERS_NEAR").format(words="Carry") + "\n\n")
 
 
 def test_a_refused_pull_request_is_written_again_after_the_persons_answer_and_then_has_its_card(tree):
@@ -374,7 +375,7 @@ def test_a_gate_word_with_no_kind_opens_a_review_never_an_effect(tree, monkeypat
     case = gate_project(tree)
     item = case["item"]
     assert case["out"]["ending"] == "gate" and item["kind"] == "review"
-    assert item["body"].startswith("No effect was opened: the gate's effect 'create' names no kind of effect")
+    assert item["body"].startswith("Nothing was opened: the gate's word 'create' names nothing that code can do")
     assert item["payload_sha256"] is None and provider_calls(tree) == []
     with pytest.raises(effects.EffectError) as unknown:
         effects.module_for("nothing")
@@ -451,5 +452,5 @@ def test_a_gate_naming_a_kind_that_only_the_policy_path_uses_opens_a_review_neve
     case = gate_project(tree)
     item = case["item"]
     assert case["out"]["ending"] == "gate" and item["kind"] == "review"
-    assert item["body"].startswith("No effect was opened: the gate's effect 'push' names no kind of effect")
+    assert item["body"].startswith("Nothing was opened: the gate's word 'push' names nothing that code can do")
     assert item["payload_sha256"] is None and provider_calls(tree) == []

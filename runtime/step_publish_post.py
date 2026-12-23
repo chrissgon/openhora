@@ -58,6 +58,7 @@ SERVICE_CODES = {"not_configured": "not_configured", "provider_failed": "provide
 LEDGER_NEXT = ("the publisher's ledger is named differently by your environment or by a scheduled job for this key than by this path: make them one "
                "file (providers/publisher/README.md), then start the task again")
 GATE_STEP = "publish"
+MISSING_SAID = {"post_missing": ("REFUSED_POST_MISSING", {}), "image_missing": ("REFUSED_POST_IMAGE_MISSING", {})}      # the phrase of the reason (runtime/refusal_note.py)
 REFUSED_NEXT = ("the publishing skill's payload builder refused this post (a limit of the platform, a missing block or time, an image it does not take): "
                 "run `skills/mkt-publish/scripts/payload.py build` by hand on the file to read why, fix the file, and start the task again")
 TOKEN_NEXT = ("set up the publisher for this platform, or renew its token (the provider's auth.py, run by you; providers/publisher/README.md), then "
@@ -105,7 +106,7 @@ def _read(ctx: steps.Context, rel: str, limit: int, field: str, what: str) -> by
         return steps.read_file(ctx, rel, limit)
     except steps.StepFailure as e:
         code = {"missing": f"{what}_missing", "too_large": f"{what}_too_large"}.get(e.code, e.code)
-        raise steps.StepFailure(code, field, "", "write the file first, then start this task" if code.endswith("_missing") else "") from None
+        raise steps.StepFailure(code, field, "", "write the file first, then start this task" if code.endswith("_missing") else "", said=MISSING_SAID.get(code)) from None
 
 
 def prepare_post(ctx: steps.Context, state: dict) -> dict:
@@ -119,7 +120,8 @@ def prepare_post(ctx: steps.Context, state: dict) -> dict:
         raise steps.StepFailure("post_not_text", "post") from None
     facts = publish_document.header_facts(text)
     if facts["blocked"]:
-        raise steps.StepFailure("post_blocked", "post", "", "the drafting step marked this post blocked: fix the file, or leave it unpublished")
+        raise steps.StepFailure("post_blocked", "post", "", "the drafting step marked this post blocked: fix the file, or leave it unpublished",
+                                said=("REFUSED_POST_BLOCKED", {}))
     provider = _asked(reader.provider, platform)
     ready = _asked(reader.check, platform)
     if not isinstance(ready, dict) or ready.get("ready") is not True:
@@ -129,7 +131,7 @@ def prepare_post(ctx: steps.Context, state: dict) -> dict:
     recorded = shown.get("recorded")
     if recorded == "published":
         raise steps.StepFailure("already_published", "post", "publisher", "this key is published already, by this path or by the publishing skill: "
-                                "there is nothing to approve")
+                                "there is nothing to approve", said=("REFUSED_POST_PUBLISHED", {}))
     if recorded == "pending":
         raise steps.StepFailure("outcome_unknown", "post", "publisher", "an earlier attempt under this key left its outcome unknown: look at the "
                                 "profile, then settle the key with the provider's resolve verb (providers/publisher/README.md)")
@@ -138,7 +140,8 @@ def prepare_post(ctx: steps.Context, state: dict) -> dict:
     if image is not None:     # the image is a file of the project that the person can look at: read again here, with the engine's reader
         data = _read(ctx, image["source"], publish_document.IMAGE_MAX, "image", "image")
         if publish_document.sha(data) != image["sha256"]:
-            raise steps.StepFailure("image_changed", "post", "", "the image changed while the post was prepared: start the task again")
+            raise steps.StepFailure("image_changed", "post", "", "the image changed while the post was prepared: start the task again",
+                                    said=("REFUSED_POST_IMAGE_CHANGED", {}))
     try:
         doc = publish_document.document(task_id=ctx.task_id, provider=provider, platform=platform, content=content, slot=post["at"], text=post["text"],
                                         comment=post["comment"], image=image, checks=facts["checks"],
@@ -146,7 +149,7 @@ def prepare_post(ctx: steps.Context, state: dict) -> dict:
                                         person_urn=ready.get("person_urn") if isinstance(ready.get("person_urn"), str) and ready.get("person_urn") else None, ledger=shown["ledger"],
                                         dry_run=shown["dry_run"])
     except Exception as e:      # an EffectError of the document: its reason names a limit, never the content
-        raise steps.StepFailure("content_refused", "post", "", str(getattr(e, "reason", ""))[:200]) from None
+        raise steps.StepFailure("content_refused", "post", "", str(getattr(e, "reason", ""))[:200], said=getattr(e, "said", None)) from None
     if doc["idempotency_key"] != post["key"]:
         raise steps.StepFailure("payload_refused", "post", "publisher", REFUSED_NEXT)
     written = _asked(files.write, ctx.task_id, int(state.get("cycle", 0)), doc)

@@ -428,6 +428,8 @@ One paragraph per module, `file`: what it owns, a blank line between (SPEC-HOTSP
 
 `hidden_text.py`: The characters of a text that nobody can see, in one closed table, and the places where one has a use and is quiet (an emoji, a keycap, three flags, the joiners of Arabic and the Indic scripts...): what the document of a post and the title and body of a pull request refuse when they are made (HIDDEN-CHARS)
 
+`refusal_note.py`: Why a post or a pull request was refused before its card, kept with its phrase and its values beside the English sentence, and said in the person's language by `status`, `task` and `pending` (REFUSAL-NOTE); a text stored before is shown as it is
+
 `publish_payload.py`: Runs `skills/mkt-publish/scripts/payload.py` unedited and isolated on one content file in a private folder and reads what it wrote (PUBLISH-EFFECT): the one place the post's files come from, at the preview and at the approval; the check of the image's path; the token rule for "now"; the environment the publisher starts with
 
 `ops_step_seams.py`: What a step kind is handed to reach anything outside the project's files (P8, limit L30): the services of the engine's context (the configuration, a documents reader with no `write`, the source pin, the outbox with a dry run and no way to send, the publisher with a check and a dry run and no way to publish, `calendar_read` (W1) with the project's `accounts`, the reference of an event, the one `event-get` of a calendar writer and the writer's dry run, and no way to write); a kind imports no module that calls a provider

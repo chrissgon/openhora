@@ -33,6 +33,7 @@ import effects  # noqa: E402
 import item_refs  # noqa: E402
 import operations  # noqa: E402
 import phrases  # noqa: E402
+import refusal_note  # noqa: E402
 import steps  # noqa: E402
 import ops_actor  # noqa: E402
 import ops_core as core  # noqa: E402
@@ -69,11 +70,18 @@ def _without_command(item: dict) -> dict:
     return item if len(kept) == len(card) else {**item, "body": phrases.card_text(kept), "payload": {**payload, "card": kept}}
 
 
+# The channels whose reader is told why a post or a pull request was refused in their own language. A read that names no channel gets the stored text: the messaging
+# bridge reads so, and it knows a card it sent by the hash of the decision's text, which must not follow the language of whoever is being served.
+SAID_TO = ("terminal", "page", "chat")
+
+
 def private_view(ctx: dict, item: dict, channel, sender=None) -> dict:
     """The decision as `channel` may read it: an `effect` whose card has lines that show the current text of something the person owns (phrases.CARD_PRIVATE) is
     shown to the MCP mode, and to a messaging reader who does not hold the group ask-mail, without those lines (the body and the card's lines both, and a note
-    that some text is not shown). Anyone else, and any decision without such a line, gets it as it is, except that the MCP mode and a messaging reader other than the sender who asked never read `result.asker` (_without_asker). The stored decision, its hash and what a card is drawn
+    that some text is not shown). The review of a refused pull request says why in the language of the person (runtime/refusal_note.py) to the readers of SAID_TO. Anyone else, and any decision without such a line, gets it as it is, except that the MCP mode and a messaging reader other than the sender who asked never read `result.asker` (_without_asker). The stored decision, its hash and what a card is drawn
     from are untouched: this is a view."""
+    if item.get("kind") == "review" and channel in SAID_TO:
+        return refusal_note.decision(item, ctx["cfg"], phrases.current_scope() or phrases.sentence_tag(ctx["cfg"], channel))
     if item.get("kind") == "effect" and ops_actor.label(ctx["cfg"], channel) in ("page", ops_actor.LAN_PAGE):
         return _without_command(item)
     if item.get("kind") != "effect" or channel not in ("mcp", "messaging"):
@@ -111,8 +119,11 @@ def task_view(ctx: dict, row: dict, channel, sender=None) -> dict:
     notes, a file's name and text, a mail address, a subject, who asked) and the engine's state (`step_state`, whose failure sentence may quote a name), and its
     `note` the same sentence. The MCP mode, and a messaging reader who does not hold the group ask-mail, get the arguments reduced to the closed ones
     (steps.public_args; none for an e-mail from the person's own account), the failure reduced to its code, its step and its field, and the note to the step, the
-    code and the field. The terminal, the page, the conversation and a reader of mail get the row as it is. Any other task is returned as it is."""
+    code and the field. The terminal, the page, the conversation and a reader of mail get the row as it is. Any other task is returned as it is, but that the note of a refused post is said in the language
+    of the person (runtime/refusal_note.py) to the readers of SAID_TO."""
     kind = row.get("step_kind")
+    if channel in SAID_TO:
+        return refusal_note.task(row, ctx["cfg"], phrases.current_scope() or phrases.sentence_tag(ctx["cfg"], channel))
     if channel not in ("mcp", "messaging") or not steps.is_account_step(kind, row.get("step_args")) or item_refs.may_read(ctx, channel, sender):
         return row
     state = row.get("step_state") if isinstance(row.get("step_state"), dict) else None

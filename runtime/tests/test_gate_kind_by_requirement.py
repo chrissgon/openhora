@@ -72,7 +72,7 @@ def test_a_design_skill_that_reaches_its_gate_opens_a_review_and_never_an_effect
     assert out["status"] == "ok" and out["ending"] == "gate"
     item = ops.pending(path, out["pending_id"])
     assert item["kind"] == "review"
-    assert item["payload"]["effect"]["opened"] is False and "names no kind of effect" in item["payload"]["effect"]["why"]
+    assert item["payload"]["effect"]["opened"] is False and "names nothing that code can do" in item["payload"]["effect"]["why"]
     assert "effect_file" not in item["payload"] and item["payload_sha256"] is None  # nothing to approve by a hash
     assert item["payload"]["gate"]["recovered"] is True  # the person still reads exactly what the skill showed
     assert not [p for p in os.listdir(tree["data"]) if "effect" in p]
