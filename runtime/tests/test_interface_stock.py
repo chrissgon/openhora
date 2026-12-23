@@ -98,7 +98,7 @@ function makeStock(options = {}) {
   };
   const allowed = o.allowed || null;
   const review = createCaptionReview({ api, project: "proj", entry: () => (allowed ? { permissions: { allowed } } : null), host: () => o.host, refresh: async () => {} });
-  return { review, calls, el: review.el, state };
+  return { review, calls, el: review.el, state, api };
 }
 """
 
@@ -517,3 +517,41 @@ def test_a_preview_and_a_set_that_was_read_go_when_the_captions_change(tmp_path)
     gone = {"find": False, "web": False, "explain": False, "approve": False, "words": 0, "text": []}
     assert got["saved"] == gone, "a saved edit: the confirm buttons stand under no words that were not previewed"
     assert got["elsewhere"] == gone, "another revision read from the service drops them too"
+
+
+DROPPED = PREVIEWS[:PREVIEWS.index("// a saved edit drops")] + r"""
+// captions changed elsewhere while one preview is open: what it would confirm was read for the old words
+const open2 = async () => {
+  const other = { on: false };
+  const s = makeStock({ extraApi: (calls, results) => ({ ...extra(stale)(calls, results), captionsEdit: async (p, t, rev, edits) => {
+    if (!other.on) { for (const e of edits) { const row = s.state.view.slots.find((x) => x.slot === e.slot); if (e.op === "slot_search") { row.search = e.search; row.want = e.want; } if (e.op === "slot_asset") row.pick = e.pick; } s.state.view.revision += 1; return {}; }
+    s.state.view.revision += 1; throw Object.assign(new Error("refused: stale_revision revision"), { name: "ApiError", status: 409, word: "refused" });
+  } }) });
+  await s.review.open(900, "review"); await settle();
+  type(tag(byClass(s.el, "wb-cr-media-slot")[0], "input")[0], "shop front"); click(btn(s.el, "Use these words")); await settle();
+  click(btn(s.el, "Find media")); await settle(); click(btn(s.el, "Send the words and search")); await settle();
+  click(btn(byClass(s.el, "wb-cr-candidate")[0], "Pick this")); await settle(); click(btn(s.el, "Fetch the picks")); await settle();
+  return { s, change: async () => { other.on = true; click(btn(s.el, "Clear the pick")); await settle(); other.on = false; } };
+};
+const a = await open2();
+out.fetchBefore = labels(a.s.el).includes("Download them");
+await a.change();
+out.fetchAfter = labels(a.s.el).includes("Download them");
+const b = await open2();
+click(btn(b.s.el, "Download them")); await settle(); click(btn(b.s.el, "Read the media set")); await settle(); click(btn(b.s.el, "Explain the text found")); await settle();
+out.explainBefore = labels(b.s.el).includes("Send this text and explain it");
+await b.change();
+// the way back to a set that does not read it anew: a download that fails shows what still stands
+const fetch = b.s.api.videoMediaFetchPicks;
+b.s.api.videoMediaFetchPicks = async (p, t, hash, more) => { if (hash) throw Object.assign(new Error("source_failed: the source did not answer"), { status: 409 }); return fetch(p, t, hash, more); };
+click(btn(b.s.el, "Fetch the picks")); await settle(); click(btn(b.s.el, "Download them")); await settle();
+out.setBack = labels(b.s.el).includes("Approve the media");
+out.explainAfter = labels(b.s.el).includes("Send this text and explain it");
+console.log(JSON.stringify(out));
+"""
+
+
+@needs_node
+def test_an_open_download_or_explanation_preview_goes_when_the_captions_change(tmp_path):
+    got = run_node(tmp_path, DROPPED)
+    assert got == {"fetchBefore": True, "fetchAfter": False, "explainBefore": True, "setBack": True, "explainAfter": False}

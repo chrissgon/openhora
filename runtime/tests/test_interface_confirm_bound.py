@@ -154,3 +154,21 @@ def test_the_client_confirms_only_with_a_sha256(tmp_path):
         ["POST", "/audio/find", {"kind": "music", "query": "calm"}], ["POST", "/audio/find", {"kind": "music", "query": "calm", "confirm": True, "hash": h}],
         ["POST", "/audio/starter", {}], ["GET", "/videos/1/media", None],
         ["POST", "/videos/1/media/find", {"confirm": True, "hash": h, "press": "e" * 32}], ["POST", "/videos/1/direct", {"hash": h, "press": "e" * 32}], ["POST", "/videos/1/media/find", {}]]
+
+
+DIRECTOR_UNREAD = BOUND + r"""
+const r = open({ api: { videoDirect: step("direct", [{ confirmed: false, message: "Sends the script.", sha256: H(7) }]) } });
+const read = r.api.captionsRead;
+r.api.captionsRead = async () => ({ ...(await read()), director: { ...DIRECTOR, sent: "Sends the script.", sha256: null } });
+await r.review.open(1, "review"); await settle();
+click(btn(r.el, DIRECTOR.button)); await settle();
+const row = btn(r.el, DIRECTOR.button).parent;
+out.said = [...row.walk()].some((n) => textOf(n) === "Nothing was sent. Read what would be sent and press the button again.");
+out.calls = calls.length;
+console.log(JSON.stringify(out));
+"""
+
+
+@needs_node
+def test_a_director_press_that_only_brings_a_preview_back_is_said_at_the_button(tmp_path):
+    assert run_node(tmp_path, DIRECTOR_UNREAD) == {"said": True, "calls": 1}

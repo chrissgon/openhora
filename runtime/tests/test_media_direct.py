@@ -57,7 +57,7 @@ class DirectRun(FakeRun):
         super().__init__()
         self.answers, self.seen_files, self.metas, self.order, self.hook = list(answers), [], [], [], None
 
-    def __call__(self, ctx, skill, meta, keys, routing, prompt, *, platforms=(), timeout=None, dest, prepared_dir, max_cost, sourced=(), around=None, open_web=False, recording=None):
+    def __call__(self, ctx, skill, meta, keys, routing, prompt, *, platforms=(), timeout=None, dest, prepared_dir, max_cost, sourced=(), around=None, open_web=False, recording=None, one_start=False):
         self.metas.append(meta)
         files = {rel: Path(path).read_bytes() for path, rel in sourced}
         bound = {rel: Path(path).read_bytes() for path, rel in (recording or ())}

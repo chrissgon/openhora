@@ -574,9 +574,15 @@ def price_sentence(cfg: dict, routing: dict, at_most: str, usd: float, seconds: 
     return phrases.text(key, cfg, usd="%.2f" % usd, minutes=-(-seconds // 60))
 
 
-def sends_digest(operation: str, sends: dict) -> str:
-    """The sha256 that binds a press of `operation` to the values `sends`: what the preview answers and the confirm must give back."""
-    return media_stock.set_hash({"operation": operation, "sends": sends})
+def sends_digest(cfg: dict, operation: str, sends: dict) -> str:
+    """The sha256 that binds a press of `operation` in this project to the values `sends`: what the preview answers and the confirm must give back."""
+    return media_stock.set_hash({"project": cfg["project"], "operation": operation, "sends": sends})
+
+
+def _paid_runs(ctx: dict, skill: str) -> int:
+    """How many runs of `skill` this project has started, whatever their end. A paid press sends it with its other values, so that a confirm is good for one run:
+    the same one sent again meets another count and is answered with a new preview."""
+    return sum(1 for row in core._stored(ctx, ctx["store"].runs_since, "1970-01-01T00:00:00Z") if row.get("skill") == skill)
 
 
 def previewed(cfg: dict, operation: str, sends: dict, shown: dict, confirm, hash, flags="--confirm --hash"):      # noqa: A002  (the flag is --hash)
@@ -585,13 +591,16 @@ def previewed(cfg: dict, operation: str, sends: dict, shown: dict, confirm, hash
     with the sentence `stale`. Called after every gate of the operation, so that a hash never opens one."""
     if hash is not None and not (isinstance(hash, str) and media_stock.SHA256.fullmatch(hash)):
         raise core.OpsError("the hash is 64 lowercase hexadecimal characters", 2)
-    digest = sends_digest(operation, sends)
+    digest = sends_digest(cfg, operation, sends)
     if confirm and hash == digest:
         return None
     answer = dict(shown, confirmed=False, sha256=digest, confirm_with=f"{flags} {digest}")
     if confirm:
         answer["stale"] = phrases.text("VID_PREVIEW_STALE", cfg)
     return answer
+
+
+LIMIT_PHRASES = {"limit_before": "VID_LIMIT_BEFORE", "limit_spent": "VID_LIMIT_SPENT"}      # lab.run_skill(one_start=True), runtime/lab.py
 
 
 # --- find ----------------------------------------------------------------------------------------------------------------------------------------
@@ -804,6 +813,8 @@ def video_media_fetch_picks(project: str, task_id, hash=None, channel=None) -> d
         media_stock.remove_where(data_dir, rid, lambda n: n.startswith("full-") or n == media_stock.QUARANTINE or n.startswith(".work") or n == media_stock.SHEET
                                  or media_stock.ASSET_FILE.fullmatch(n) is not None)
         folder = media_stock.ensure_folder(data_dir, rid)
+        if found.get("phase") == "fetched":      # the files of an earlier download are gone now: the stored set says so before anything that can fail
+            media_stock.write_doc(data_dir, rid, media_stock.SET, dict(found, phase="found", assets=[], credits=[], credit_of={}))
     except media_stock.StockError as e:
         raise _stock_error(e) from None
     sources = _sources_for(ctx)

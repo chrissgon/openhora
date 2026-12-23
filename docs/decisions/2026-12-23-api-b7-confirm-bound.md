@@ -6,6 +6,12 @@
 
 **Also.** A preview of a paid run says the most it can cost. A model whose runner does not stop at that amount (its adapter's manifest does not say `stops_at_cost`) gets one more sentence: only the time limit stops it. One search or download of a video, and one of a project's sounds, runs at a time in the service. `video-media-set` reads the stored set back, so that a page opened again does not search again.
 
+**Which adapters stop at the amount (hard-limit review, 2026-12-23).** `claude-code` says it: from its code, `run-prompt.sh` gives `--max-cost-usd` to the tool as `--max-budget-usd`, the tool's own spend limit; no paid run measured how far past the amount its last call can go. `api` no longer says it: from its code, `run_agent.py` only refuses a run whose estimated input already passes the amount, and nothing stops a call that is running.
+
+**One press, one start.** For the web search, the explanation and the director, a limit of the account met after the model was started ends the step, and a paused account is refused with nothing sent (`lab.run_skill(one_start=True)`): the lab's wait and new start would spend the amount again, hours later, without a new press. The pause stays for every other run. Nothing under `evals/` changed.
+
+**A confirm is good for one run.** The hash of those three holds how many runs of the skill the project started, and every hash holds the project.
+
 **Rejected.** A token kept by the service between preview and press: it would not survive a restart and the terminal would not have it. A list of adapter names in the runtime: the runtime names no AI tool, so the adapter's manifest says it.
 
-**Known limits.** The one-at-a-time rule is per process: a terminal command at the same moment as the service is not covered by it. For the library search and the downloads this costs no money.
+**Known limits.** A paid step that meets a pause looks at it for up to a few seconds, and when the lab's trial of the account is due it makes that one small trial call first. A second download that fails leaves the set as before a download, with its previews already gone: the pictures are searched again. The one-at-a-time rule is per process: a terminal command at the same moment as the service is not covered by it. For the library search and the downloads this costs no money.

@@ -348,7 +348,7 @@ def _check_with_script(files: dict, script_path: str):
 # --- the run ----------------------------------------------------------------------------------------------------------------------------------------
 
 
-def _one_run(ctx: dict, rid: str, routing: dict, meta: dict, keys, identity: dict, world: dict, prompt: str, extra: dict) -> dict:
+def _one_run(ctx: dict, rid: str, routing: dict, meta: dict, keys, identity: dict, world: dict, prompt: str, extra: dict, earlier: bool = False) -> dict:
     """One contained run of the director: the answer it wrote, read back and checked. Returns {"status": "ok" | "failed", "answer": the bytes read or None, "check": the checker's object or None,
     "bound": the transcript bytes the run read, "cost": dollars or None, "tokens": a count or None}. A cancel, a lab that is off and a refusal of `bind` raise `core.OpsError`. Whatever happens, the run
     folder (`outputs/stream.jsonl` included) and the prepared folder are removed here, the recording's copies first (`unbind`)."""
@@ -381,8 +381,13 @@ def _one_run(ctx: dict, rid: str, routing: dict, meta: dict, keys, identity: dic
         try:
             # no file of the project enters this run: the artifacts the skill declares are replaced by the recording's two paths, which enter only from `bind` (and the rendered files, from `sourced`)
             result = ops_contained.execute(ctx, SKILL, dict(meta, inputs=list(path_rule.RECORDING_PATHS), outputs=[], updates=[]), keys, routing, prompt, timeout=DIRECT_TIMEOUT, dest=dest,
-                                           prepared_dir=prepared_dir, max_cost=DIRECT_MAX_COST_USD, sourced=sourced, recording=pairs, around=ops_cancel.watch(ctx, request_id), open_web=False)
+                                           prepared_dir=prepared_dir, max_cost=DIRECT_MAX_COST_USD, sourced=sourced, recording=pairs, around=ops_cancel.watch(ctx, request_id), open_web=False, one_start=True)
         except core.OpsError as e:
+            limit = ops_media_stock.LIMIT_PHRASES.get(getattr(e, "lab_kind", None))
+            if limit:      # after an earlier run of this press the money is spent, whenever the limit was met
+                limit = "VID_LIMIT_SPENT" if earlier else limit
+                failed("internal", "the account's limit was reached")
+                raise _fail("direct_failed", phrases.text(limit, cfg)) from None
             off = getattr(e, "lab_kind", None) == "docker"
             row = failed("internal", "the director's environment is off" if off else "the run could not be made")
             if off:
@@ -502,7 +507,7 @@ def read_record(media_store, rid: str):
 
 def _pack(ctx: dict, task: dict, rid: str, media_store) -> dict:
     """Everything a press of the director sends, read once: the only place that reads it. {"meta", "keys", "routing", "script", "identity", "library", "fonts", "language", "texts",
-    "record", "proposal"}. It is hashed (`_sends`) for what the person is shown and for the press, and every run of a press is handed these values and reads nothing again. `core.OpsError`
+    "record", "proposal", "ran": how many runs of the director were started (a confirm is good for one press)}. It is hashed (`_sends`) for what the person is shown and for the press, and every run of a press is handed these values and reads nothing again. `core.OpsError`
     with a closed code for what a press would refuse."""
     cfg = ctx["cfg"]
     meta, keys, routing = ops_contained.routed(ctx, SKILL)
@@ -527,7 +532,7 @@ def _pack(ctx: dict, task: dict, rid: str, media_store) -> dict:
             raise core.OpsError(f"refused: {e.code} {e.field}".strip(), 1) from None
         proposal = (json.dumps(direct_record.current_proposal(record, review, edited["words"]), indent=1, ensure_ascii=False) + "\n").encode("utf-8")
     return {"meta": meta, "keys": keys, "routing": routing, "script": script, "identity": identity, "library": library, "fonts": fonts, "language": language, "texts": texts,
-            "record": record, "proposal": proposal}
+            "record": record, "proposal": proposal, "ran": ops_media_stock._paid_runs(ctx, SKILL)}
 
 
 def _sends(task_id, pack: dict) -> dict:
@@ -535,7 +540,7 @@ def _sends(task_id, pack: dict) -> dict:
     as the hash, so they are not in it; the current proposal is, whenever there is one, because one hash serves both buttons."""
     files = {rel.rsplit("/", 1)[1]: data for rel, data in pack["texts"]}
     files.update({"script.md": pack["script"], "video-identity.json": pack["identity"], "current-proposal.json": pack["proposal"]})
-    return {"task": task_id, "model": pack["routing"]["model"], "adapter": pack["routing"]["adapter"], "runs": DIRECT_RUNS, "seconds": DIRECT_TIMEOUT, "usd": DIRECT_MAX_COST_USD,
+    return {"task": task_id, "ran": pack["ran"], "model": pack["routing"]["model"], "adapter": pack["routing"]["adapter"], "runs": DIRECT_RUNS, "seconds": DIRECT_TIMEOUT, "usd": DIRECT_MAX_COST_USD,
             "language": pack["language"], "library": pack["library"], "fonts": pack["fonts"],
             "files": {name: None if data is None else hashlib.sha256(data).hexdigest() for name, data in files.items()}}
 
@@ -557,15 +562,16 @@ def view_part(ctx: dict, media_store, rid: str, mode, review: dict, task: dict) 
     offered = mode == "review" and available(ctx)
     sent, digest = None, None
     if offered:      # what pressing the button sends, to whom and at most how much (one press: the page says it beside the button and sends this sha256 back)
-        try:
-            sent = _sent_sentence(cfg, ops_contained.routed(ctx, SKILL)[2])
-        except core.OpsError:
-            offered = False      # no model can be routed: the button is not offered
-    if offered:
-        try:
-            digest = ops_media_stock.sends_digest("video-direct", _sends(task["id"], _pack(ctx, task, rid, media_store)))
-        except (core.OpsError, ops_step_seams.StepServiceError):
-            pass      # the review is still read; a press answers the refusal's own sentence
+        try:      # one read makes the words shown and their sha256: a press that would send to another model or bound is answered as stale
+            pack = _pack(ctx, task, rid, media_store)
+            sent = _sent_sentence(cfg, pack["routing"])
+            if ops_media_edit.read_state(media_store, rid)[1]["revision"] == review["revision"]:      # words saved meanwhile are not the drawn ones: no sha256
+                digest = ops_media_stock.sends_digest(cfg, "video-direct", _sends(task["id"], pack))
+        except (core.OpsError, ops_step_seams.StepServiceError, captions.CaptionError):      # the review is still read; a press answers the refusal's own sentence
+            try:
+                sent = _sent_sentence(cfg, ops_contained.routed(ctx, SKILL)[2])
+            except core.OpsError:
+                offered = False      # no model can be routed: the button is not offered
     labels = {"spoken": phrases.text("VID_DIRECT_MARK_SPOKEN", cfg), "own": phrases.text("VID_DIRECT_MARK_OWN", cfg), "new": phrases.text("VID_DIRECT_MARK_NEW", cfg)}
     return {"available": offered, "revisable": record is not None, "model": None if record is None else record["model"], "sent": sent, "sha256": digest,
             "button": phrases.text("VID_DIRECT_BUTTON", cfg), "revise_button": phrases.text("VID_DIRECT_REVISE_BUTTON", cfg), "mark_labels": labels,
@@ -644,7 +650,7 @@ def video_direct(project: str, task_id, revise=None, revise_file=None, hash=None
             extra["current-proposal.json"] = pack["proposal"]
         for _ in range(DIRECT_RUNS):
             prompt = ops_runs.task_prompt(_render_prompt(world, language, text, feedback), "", [])
-            out = _one_run(ctx, rid, routing, meta, keys, identity, world, prompt, extra)
+            out = _one_run(ctx, rid, routing, meta, keys, identity, world, prompt, extra, earlier=made > 0)
             made += 1
             spent.append(out["cost"])
             if out["status"] != "ok":

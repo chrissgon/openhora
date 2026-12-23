@@ -43,8 +43,8 @@ cli = st.load("cli")
 project_config = st.load("project_config")
 
 
-def digest(operation: str, sends: dict) -> str:
-    return media_stock.set_hash({"operation": operation, "sends": sends})
+def digest(world, operation: str, sends: dict) -> str:
+    return media_stock.set_hash({"project": ops_core.context(world["path"])["cfg"]["project"], "operation": operation, "sends": sends})
 
 
 def files_under(root) -> dict:
@@ -438,7 +438,7 @@ def test_a_confirm_with_another_hash_is_stale_and_does_nothing(world, monkeypatc
     assert operation == case.operation
     before = case.state()
     is_stale(case.press("0" * 64), before, case)
-    is_stale(case.press(digest("another-operation", sends)), before, case)
+    is_stale(case.press(digest(world, "another-operation", sends)), before, case)
 
 
 # --- 2. the preview's hash confirms, and what is done is what was hashed ---------------------------------------------------------------------------
@@ -451,7 +451,7 @@ def test_the_previews_hash_confirms_and_what_is_done_is_what_was_hashed(world, m
     shown = case.call()
     assert shown["confirmed"] is False and "stale" not in shown and case.state() == before, "a preview sends and writes nothing"
     operation, sends = seen[-1]
-    assert shown["sha256"] == digest(operation, sends) and shown["confirm_with"].endswith("--hash " + shown["sha256"])
+    assert shown["sha256"] == digest(world, operation, sends) and shown["confirm_with"].endswith("--hash " + shown["sha256"])
     assert shown["confirm_with"].startswith("--confirm " if case.confirm else "--hash ")
     done = case.press(shown["sha256"])
     assert done["confirmed"] is True and "stale" not in done
@@ -510,15 +510,38 @@ def test_the_review_of_an_earlier_proposal_is_in_the_directors_hash(world, monke
     is_stale(case.press(old), before, case)
 
 
-def test_the_same_preview_gives_the_same_hash_also_after_another_web_search_today(world, monkeypatch):
+PAID_RUNS = ("WebSearch", "ScanExplain", "ExplainRender", "Direct")
+
+
+@pytest.mark.parametrize("name", PAID_RUNS)
+def test_a_confirm_is_good_for_one_run_of_a_paid_step(world, monkeypatch, name):
+    case = BY_NAME[name](world, monkeypatch)
+    shown = case.call()["sha256"]
+    assert case.press(shown)["confirmed"] is True
+    ran = case.outside()
+    again = case.press(shown)
+    assert again["confirmed"] is False and "stale" in again and again["sha256"] != shown, again
+    assert case.outside() == ran, "the same confirm sent again ran a second time"
+
+
+def test_a_paid_run_that_failed_also_uses_up_its_confirm(world, monkeypatch):
     case = WebSearch(world, monkeypatch)
-    first = case.call()
-    assert case.call()["sha256"] == first["sha256"]
-    assert case.press(first["sha256"])["confirmed"] is True and run_rows(world) == 1
-    assert case.call()["sha256"] == first["sha256"], "a count or a time is in the hash"
+    case.run.document = None      # the run is made, and paid, and writes no answer
+    shown = case.call()["sha256"]
+    with pytest.raises(ops_core.OpsError):
+        case.press(shown)
+    ran = case.outside()
+    again = case.press(shown)
+    assert again["confirmed"] is False and "stale" in again and case.outside() == ran
 
 
-@pytest.mark.parametrize("name", [n for n in BY_NAME if n != "WebSearch"])
+def test_the_project_is_in_the_hash():
+    sends = {"task": 1}
+    one, other = (ops_media_stock.sends_digest({"project": path}, "video-media-find", sends) for path in ("/a/one", "/a/two"))
+    assert one != other
+
+
+@pytest.mark.parametrize("name", list(BY_NAME))
 def test_the_same_preview_twice_gives_the_same_hash(world, monkeypatch, name):
     case = BY_NAME[name](world, monkeypatch)
     assert case.call()["sha256"] == case.call()["sha256"]
@@ -718,10 +741,8 @@ def test_the_preview_says_the_most_it_can_cost_and_never_so_of_a_model_that_is_n
     for part in SAYS[name][language]:
         assert part in said, part + " | " + said
     assert "computer" not in said and "computador" not in said and "MiB" not in said
-    case.routing["adapter"] = "api"
-    assert re.search(AT_MOST[language], case.call()["message"])
     usd, minutes = LIMITS[name]
-    for adapter in ("agents-dir", "another-runner"):
+    for adapter in ("api", "agents-dir", "another-runner"):
         case.routing["adapter"] = adapter
         other = case.call()["message"]
         assert not_stopped(language, usd, minutes) in other and not re.search(AT_MOST[language], other), other
@@ -745,9 +766,11 @@ def test_the_web_search_says_how_many_searches_are_left_today(world, monkeypatch
 
 def test_the_adapters_that_stop_at_the_amount_are_the_ones_whose_runner_takes_it():
     said = {path.parent.name for path in REPO.glob("adapters/*/adapter.json") if json.loads(path.read_text(encoding="utf-8")).get("stops_at_cost") is True}
-    assert said == {"claude-code", "api"}
+    assert said == {"claude-code"}, "the api runner looks only at an estimate of what goes in, before the call: it does not stop at the amount"
     price = lambda name: ops_media_stock.price_sentence({}, {"adapter": name}, "VID_PRICE_AT_MOST", 0.6, 300)
-    assert all("at most 0.60 dollars" in price(name) for name in said) and "can cost more" in price("nobody")
+    assert all("at most 0.60 dollars" in price(name) for name in said) and "can cost more" in price("api") and "can cost more" in price("nobody")
+    for name in said:      # shown from the runner's own code: the flag reaches the tool's own spend limit
+        assert re.search(r'--max-budget-usd "\$MAX_COST"', (REPO / "adapters" / name / "run-prompt.sh").read_text(encoding="utf-8")), name
 
 
 @pytest.mark.parametrize("language", ["en", "pt-BR"])
@@ -763,3 +786,53 @@ def test_the_download_preview_names_each_pick_by_its_title(world, monkeypatch):
     shown = case.call()
     titles = {c["pick"]: c["title"] for slot in ops.video_media_set(world["path"], case.task)["found"]["slots"] for c in slot["candidates"]}
     assert shown["picks"] and all(row["title"] and row["title"] == titles[row["pick"]] for row in shown["picks"])
+
+
+# --- what the hard-limit review found (API-B7) --------------------------------------------------------------------------------------------------------
+
+
+def test_the_directors_words_and_their_sha256_come_from_one_read(world, monkeypatch):
+    case = Direct(world, monkeypatch)
+    answers, hashed = [], []
+    real_routed, real_digest = ops_media_direct.ops_contained.routed, ops_media_stock.sends_digest
+
+    def routed(ctx, skill):      # the choice of the model changes between any two reads
+        meta, keys, routing = real_routed(ctx, skill)
+        answers.append("m-%d" % len(answers))
+        return meta, keys, dict(routing, model=answers[-1])
+
+    def digest_of(cfg, operation, sends):
+        hashed.append(sends["model"])
+        return real_digest(cfg, operation, sends)
+    monkeypatch.setattr(ops_media_direct.ops_contained, "routed", routed)
+    monkeypatch.setattr(ops_media_stock, "sends_digest", digest_of)
+    shown = ops.captions_read(world["path"], case.task)["director"]
+    assert shown["sha256"] and len(hashed) == 1 and hashed[0] in shown["sent"], (hashed, shown["sent"])
+
+
+def test_words_saved_while_the_review_is_read_leave_it_with_no_sha256(world, monkeypatch):
+    case = Direct(world, monkeypatch)
+    real = ops_media_direct._pack
+
+    def pack(*args):
+        edit_review(world, case.task, {"op": "edit", "index": 0, "text": "Hello"})
+        return real(*args)
+    monkeypatch.setattr(ops_media_direct, "_pack", pack)
+    shown = ops.captions_read(world["path"], case.task)["director"]
+    assert shown["available"] is True and shown["sent"] and shown["sha256"] is None, "the words drawn are not the words hashed"
+
+
+def test_a_second_download_that_fails_leaves_the_stored_set_saying_that_nothing_is_fetched(world, monkeypatch):
+    case = FetchPicks(world, monkeypatch)
+    case.press(case.call()["sha256"])
+    shown = case.call()["sha256"]
+
+    def fail(*args):
+        raise ops_core.OpsError("source_failed: the source did not answer", 1)
+    monkeypatch.setattr(ops_media_stock, "_fetch_one", fail)
+    with pytest.raises(ops_core.OpsError):
+        case.press(shown)
+    data_dir = ops_core.context(world["path"])["cfg"]["data_dir"]
+    stored = media_stock.read_doc(data_dir, world["rid"], media_stock.SET)
+    assert (stored["phase"], stored["assets"], stored["credits"], stored["credit_of"]) == ("found", [], [], {})
+    assert ops.video_media_set(world["path"], case.task)      # the page can still read it

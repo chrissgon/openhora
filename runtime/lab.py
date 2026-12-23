@@ -69,7 +69,9 @@ LOCAL_MODEL_REFUSAL = "a local model is for lab tests only; the runtime does not
 
 class LabError(Exception):
     """The run could not be made at all: a kind ("config", "container", "copy") and a one-line reason.
-    A run that was made and failed is not an error: run_skill returns it."""
+    A run that was made and failed is not an error: run_skill returns it. A run asked for one start (`one_start`)
+    ends with the kind "limit_before" (the account was paused already: nothing was sent) or "limit_spent" (the limit
+    was met after the model was started)."""
 
     def __init__(self, kind: str, reason: str):
         super().__init__(reason)
@@ -1108,10 +1110,56 @@ def _platform_names(platforms) -> list:
     return sorted(set(platforms))
 
 
+PAUSE_LOOK_SECONDS = 0.5  # how long a look at a pause may take before it is told to stop waiting
+
+
+def _paused(key, probe) -> bool:
+    """Whether the account `key` is still paused, without waiting for it. The lab's own wait is asked, on a thread:
+    it returns at once when there is no pause, and it lifts a pause whose time has come or whose trial call (one small
+    fixed question, nothing of the person's) is due and succeeds, so that a pause nobody else waits on still ends.
+    When it is still waiting after PAUSE_LOOK_SECONDS it is told to stop, which it reads at its next look."""
+    paused = []
+
+    def look():
+        try:
+            LAB.wait_while_paused(key, probe)
+        except Exception:      # "stopping", or a pause that cannot be read: nothing starts
+            paused.append(True)
+    thread = threading.Thread(target=look, daemon=True)
+    thread.start()
+    thread.join(PAUSE_LOOK_SECONDS)
+    if thread.is_alive():
+        LAB.STOPPING.set()      # only the run of this session reads it, and it has not started
+        try:
+            thread.join()
+        finally:
+            LAB.STOPPING.clear()
+    return bool(paused)
+
+
+class _OneStart:
+    """The kit as the attempts see it for a run that may start the model once: where they would wait for a paused account
+    and start the run again with the whole amount, this ends it (LabError). Everything else is the kit's own."""
+
+    def __init__(self, counts: dict):
+        self._counts = counts
+
+    def __getattr__(self, name):
+        return getattr(LAB, name)
+
+    def wait_while_paused(self, key, probe=None):
+        if self._counts["pauses"]:
+            raise LabError("limit_spent", "the account's limit was reached after the model was started")
+        if _paused(key, probe):
+            raise LabError("limit_before", "the account is paused on its limit; nothing was started")
+        return False
+
+
 def run_skill(skill: str, prompt: str, files, dest: str, *, web: bool = False,
               model: str | None = None, adapter: str | None = None, pass_env=None,
               timeout: int | None = None, retries: int | None = None, prepare=None, finish=None,
-              tmp_in_run: bool = False, platforms=None, max_cost=None, skill_dir: str | None = None) -> dict:
+              tmp_in_run: bool = False, platforms=None, max_cost=None, skill_dir: str | None = None,
+              one_start: bool = False) -> dict:
     """Run one skill once on one task text, in the eval container, on a fresh copy.
 
     skill    a folder name under skills/ of this checkout: it is staged where the adapter's tool finds skills,
@@ -1149,6 +1197,9 @@ def run_skill(skill: str, prompt: str, files, dest: str, *, web: bool = False,
     skill_dir  an imported skill's folder (absolute, named as the skill, holding SKILL.md: the runtime's own copy of it): staged
              in place of skills/<skill>, without its evals/ and scripts/tests/ as the staging always leaves them out. None, the
              default, is the skill of this checkout
+    one_start  True for a press that shows the person the most it can cost: the model is started at most once. A paused account is
+             LabError("limit_before") at once, and a limit met by the run is LabError("limit_spent") in place of the wait and the new
+             start the lab makes by itself; the pause stays set for every other run. False, the default, waits as the lab does
 
     Returns {"status": "ok" | "failed", "failure": None | {"kind", "reason", "detail"}, "response", "changes":
     {"created", "modified", "deleted", "unchanged"} or None, "staged": [paths the runtime put in the copy],
@@ -1255,7 +1306,7 @@ def run_skill(skill: str, prompt: str, files, dest: str, *, web: bool = False,
     attempts = _lab_call(LAB.load_attempts)
     try:
         try:
-            made = attempts.run(LAB, spec, hooks)
+            made = attempts.run(_OneStart(counts) if one_start else LAB, spec, hooks)
         except Exception as e:
             # An exception that leaves the attempts carries how many began (runtime/ops.py records it on the run row): 0
             # proves the adapter never ran, so a run that never reached the model is told from a crash mid-run (A-57).

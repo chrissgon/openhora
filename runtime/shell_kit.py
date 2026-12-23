@@ -201,7 +201,7 @@ class Jobs:
         result, error, state = None, None, "done"
         try:
             result = call()
-        except Exception as e:  # a job never takes the shell down; its failure is the job's
+        except BaseException as e:  # a job never takes the shell down and never ends holding its slot: however it ends, the failure is the job's
             state = "failed"
             if isinstance(e, self.ops.OpsError):
                 status, word = status_of(e)

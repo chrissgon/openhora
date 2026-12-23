@@ -90,6 +90,8 @@ function valueText(value) {
   return typeof value === "string" ? value : JSON.stringify(value);
 }
 
+/** A press that only brought a preview back, with nothing run: said at the button. */
+const NOT_SENT = "Nothing was sent. Read what would be sent and press the button again.";
 /**
  * env: {api (the client), project (getter), refresh(), entry() (the GET /projects entry, for the policy), host() (tests: the page's host name)}.
  * Returns {el, open(task, mode)}; `el` is appended to the document once by the Building.
@@ -1553,6 +1555,7 @@ export function createCaptionReview(env) {
   async function directDone(result) {
     if (result.confirmed !== true) {      // nothing ran: the person's words stay, and the review is read again for what would be sent now; no second press is made for them
       await read(true);
+      if (typeof result.stale !== "string") failure = NOT_SENT;      // the review held no sha256, so no `stale` sentence came either: the press is not left silent
       return;
     }
     reviseText = "";

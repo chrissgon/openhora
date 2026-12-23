@@ -6,6 +6,8 @@
     "VID_STOCK_FETCH_WEB": "a internet, na página de {host} (o arquivo em si pode estar em outro site)",
     "VID_PRICE_AT_MOST": "Isto pode custar no máximo {usd} dólares.",
     "VID_PRICE_DIRECT_AT_MOST": "No total leva no máximo {minutes} minutos e custa no máximo {usd} dólares.",
-    "VID_PRICE_NOT_STOPPED": "O limite para isto é {usd} dólares, mas o modelo escolhido aqui não para quando chega nele, então pode custar mais. Ele para em no máximo {minutes} minutos."
+    "VID_PRICE_NOT_STOPPED": "O limite para isto é {usd} dólares, mas o modelo escolhido aqui não para quando chega nele, então pode custar mais. Ele para em no máximo {minutes} minutos.",
+    "VID_LIMIT_BEFORE": "O limite da conta que roda o modelo já tinha sido atingido. Nada foi enviado e nada foi gasto. Tente de novo mais tarde.",
+    "VID_LIMIT_SPENT": "O limite da conta que roda o modelo foi atingido. Ela pode ter gastado parte do valor mostrado. Nada foi guardado. Tente de novo mais tarde."
   }
 }

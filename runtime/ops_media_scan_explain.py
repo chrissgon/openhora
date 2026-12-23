@@ -332,7 +332,7 @@ def video_media_scan_explain(project: str, task_id, confirm=False, channel=None,
     _scope()      # 5
     meta, keys, routing = ops_contained.routed(ctx, SKILL)      # 6
     prompt = ops_runs.task_prompt(_render_prompt(sent, LANGUAGES.get(phrases.tag(cfg), "English")), "", [])
-    held = ops_media_stock.previewed(cfg, "video-media-scan-explain", _sends(task_id, "media", prompt, routing), _announced(cfg, sent, left_out, routing), confirm, hash)      # 7
+    held = ops_media_stock.previewed(cfg, "video-media-scan-explain", _sends(ctx, task_id, "media", prompt, routing), _announced(cfg, sent, left_out, routing), confirm, hash)      # 7
     if held is not None:
         return held
     try:
@@ -354,9 +354,10 @@ def video_media_scan_explain(project: str, task_id, confirm=False, channel=None,
             shutil.rmtree(dest, ignore_errors=True)      # this folder held the lines of a picture and what a model said about them
 
 
-def _sends(task_id, mode: str, prompt: str, routing: dict) -> dict:
-    """What a press of the explanation sends, to whom and at most for how much (both modes)."""
-    return {"task": task_id, "mode": mode, "prompt": prompt, "model": routing["model"], "adapter": routing["adapter"], "usd": EXPLAIN_MAX_COST_USD, "seconds": EXPLAIN_TIMEOUT}
+def _sends(ctx: dict, task_id, mode: str, prompt: str, routing: dict) -> dict:
+    """What a press of the explanation sends, to whom and at most for how much (both modes), and how many explanations were started (a confirm is good for one)."""
+    return {"task": task_id, "mode": mode, "prompt": prompt, "model": routing["model"], "adapter": routing["adapter"], "usd": EXPLAIN_MAX_COST_USD, "seconds": EXPLAIN_TIMEOUT,
+            "ran": ops_media_stock._paid_runs(ctx, SKILL)}
 
 
 def _announced(cfg: dict, items: list, left_out: list, routing: dict) -> dict:
@@ -377,7 +378,7 @@ def _explain_render(ctx: dict, task_id, rid: str, confirm: bool, hash) -> dict: 
     _scope()
     meta, keys, routing = ops_contained.routed(ctx, SKILL)
     prompt = ops_runs.task_prompt(_render_mode_prompt(item, LANGUAGES.get(phrases.tag(cfg), "English")), "", [])
-    held = ops_media_stock.previewed(cfg, "video-media-scan-explain", _sends(task_id, "render", prompt, routing), dict(_announced(cfg, [item], [], routing), mode="render"), confirm, hash)
+    held = ops_media_stock.previewed(cfg, "video-media-scan-explain", _sends(ctx, task_id, "render", prompt, routing), dict(_announced(cfg, [item], [], routing), mode="render"), confirm, hash)
     if held is not None:
         return held
     try:
@@ -415,8 +416,12 @@ def _run(ctx, rid, found, sent, left_out, meta, keys, routing, prompt, started, 
     try:
         # no file of the project enters this run: the skill's declared artifacts are emptied, so that the copy the run sees has none (the answer file is written in the run's own folder)
         result = ops_contained.execute(ctx, SKILL, dict(meta, inputs=[], outputs=[], updates=[]), keys, routing, prompt, timeout=EXPLAIN_TIMEOUT, dest=dest, prepared_dir=prepared_dir,
-                                       max_cost=EXPLAIN_MAX_COST_USD, around=ops_cancel.watch(ctx, request_id), open_web=False)
+                                       max_cost=EXPLAIN_MAX_COST_USD, around=ops_cancel.watch(ctx, request_id), open_web=False, one_start=True)
     except core.OpsError as e:
+        limit = ops_media_stock.LIMIT_PHRASES.get(getattr(e, "lab_kind", None))
+        if limit:
+            finish(status="failed", failure="internal", attempts=int(e.lab_kind == "limit_spent"), error="the account's limit was reached")
+            raise _fail("explain_failed", phrases.text(limit, cfg))
         fail("internal", "the explanation environment is off" if getattr(e, "lab_kind", None) == "docker" else "the run could not be made")
     except Exception as e:      # the run row never stays `running`; the error is recorded by its type only, never its text (it can hold a line of a picture)
         print(f"media text explanation: internal error {type(e).__name__}", file=sys.stderr)

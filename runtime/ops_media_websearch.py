@@ -327,7 +327,7 @@ def video_media_websearch(project: str, task_id, confirm=False, hash=None, chann
     if made >= limits["max_per_day"]:
         raise _fail("web_limit", phrases.text("VID_WEB_LIMIT", cfg, count=made))
     sends = {"task": task_id, "prompt": prompt, "source": name, "hosts": ops_media_stock._host_lists(cfg), "previews": [PREVIEW_MAX, PREVIEW_BYTES, FILE_PREVIEW_BYTES],
-             "model": routing["model"], "adapter": routing["adapter"], "usd": limits["max_cost_usd"], "seconds": limits["timeout_seconds"]}      # not the searches left today: another search would make this one stale
+             "model": routing["model"], "adapter": routing["adapter"], "usd": limits["max_cost_usd"], "seconds": limits["timeout_seconds"], "ran": ops_media_stock._paid_runs(ctx, SKILL)}      # a confirm is good for one search
     message = phrases.text("VID_WEB_PREVIEW", cfg, words="; ".join(s["search"] for s in sent), count=PREVIEW_MAX, mb=math.ceil(FILE_PREVIEW_BYTES / 1e6),
                            price=ops_media_stock.price_sentence(cfg, routing, "VID_PRICE_AT_MOST", limits["max_cost_usd"], limits["timeout_seconds"]), left=limits["max_per_day"] - made)
     held = ops_media_stock.previewed(cfg, "video-media-websearch", sends, {"slots": sent, "skipped": skipped, "message": message}, confirm, hash)      # 7
@@ -371,8 +371,12 @@ def _run(ctx, rid, name, task_id, slots, sent, skipped, meta, keys, routing, pro
 
     try:
         result = ops_contained.execute(ctx, SKILL, meta, keys, routing, prompt, timeout=limits["timeout_seconds"], dest=dest, prepared_dir=prepared_dir, max_cost=limits["max_cost_usd"],
-                                       around=ops_cancel.watch(ctx, request_id), open_web=True)
+                                       around=ops_cancel.watch(ctx, request_id), open_web=True, one_start=True)
     except core.OpsError as e:
+        limit = ops_media_stock.LIMIT_PHRASES.get(getattr(e, "lab_kind", None))
+        if limit:
+            finish(status="failed", failure="internal", attempts=int(e.lab_kind == "limit_spent"), error="the account's limit was reached")
+            raise _fail("web_failed", phrases.text(limit, cfg))
         fail("internal", "the web search environment is off" if getattr(e, "lab_kind", None) == "docker" else "the run could not be made")
     except Exception as e:      # the run row never stays `running`; the error is recorded by its type only, never its text (it can hold a link)
         print(f"web media search: internal error {type(e).__name__}", file=sys.stderr)
