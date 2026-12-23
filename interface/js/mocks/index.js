@@ -32,6 +32,9 @@
 // Since API-B6a a video's local work goes to the service too (a recording sent, started and run, its captions saved, the looks and the storyboard drawn),
 // and so do the writes no control sends today (a new reminder, until the recipients read exists, and three of the audio library). `sync` and `dispatch`
 // are no longer functions of the client: each comes back with a control of its own.
+// Since API-B6b the rest of a video's writes go to the service too (the searches and the downloads, the director, the web search and the explanation,
+// which spend model money, and the four approvals by hash). The table is EMPTY: every request of the page reaches the service, and the world answers
+// only the demo, the gallery and the tests, so no press on a real project can be answered with example data.
 //
 // Every mock off at once: a test sets OPENHORA_MOCKS=off in its process's environment (or the global OPENHORA_MOCKS to "off") before it imports
 // `api.js`; the runtime's tests do, so the tests of the real routes keep proving the real requests. Nothing a page, a URL or a stored value holds
@@ -79,21 +82,7 @@ export const CHECKED = Object.freeze({ answer: fromWorld, checks: true });
  * an entry to prove the real request.)
  * @type {Record<string, Answerer>}
  */
-export const MOCKS = {
-  // --- the writes (the shapes of fixtures/*.json) ---
-  videoMediaFind: WORLD,
-  videoMediaFetchPicks: WORLD,
-  videoMediaApprove: WORLD,
-  videoMediaWebsearch: WORLD,
-  videoMediaScanExplain: WORLD,
-  videoDirect: WORLD,
-  videoMediaApproveAsset: WORLD,
-  audioFind: WORLD,
-  audioFetch: WORLD,
-  audioKeep: WORLD,
-  videoAudioApprove: WORLD,
-  videoDraftApprove: WORLD,
-};
+export const MOCKS = {};
 
 /** True when a test turned every mock off (OPENHORA_MOCKS=off in the environment, or on globalThis). */
 export function mocksOff() {

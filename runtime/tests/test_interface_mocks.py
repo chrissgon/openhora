@@ -91,7 +91,12 @@ LIVE_CONSENTS = {"giveConsent", "routineChange", "routineApprove", "routineResum
 # until the recipients read exists) and the three writes of the audio library that have no control yet.
 LIVE_VIDEO = {"mediaIn", "videoNew", "videoRun", "captionsEdit", "videoLookStills", "videoStoryboard"}
 LIVE_HIDDEN = {"remind", "audioRemove", "audioRole", "audioStarter"}
-LIVE = LIVE_READS | set(GAPS) | LIVE_WRITES | LIVE_FILES | LIVE_STOPS | LIVE_DECISIONS | LIVE_SETTINGS | LIVE_CONSENTS | LIVE_VIDEO | LIVE_HIDDEN
+# API-B6b: what sends words out or downloads, what spends model money, and the approvals by hash. The mock table is empty.
+LIVE_SOURCES = {"videoMediaFind", "videoMediaFetchPicks", "audioFind", "audioFetch", "audioKeep"}
+LIVE_MONEY = {"videoMediaWebsearch", "videoMediaScanExplain", "videoDirect"}
+LIVE_APPROVALS = {"videoMediaApprove", "videoMediaApproveAsset", "videoAudioApprove", "videoDraftApprove"}
+LIVE_REST = LIVE_SOURCES | LIVE_MONEY | LIVE_APPROVALS
+LIVE = LIVE_READS | set(GAPS) | LIVE_WRITES | LIVE_FILES | LIVE_STOPS | LIVE_DECISIONS | LIVE_SETTINGS | LIVE_CONSENTS | LIVE_VIDEO | LIVE_HIDDEN | LIVE_REST
 P, H, A = "3f9a1c07d2b4", "a84e6b2f0c19", "5c27d90e81fa"     # the dataset's three projects (js/mocks/content.js)
 
 # How each function is called in the runs below (JavaScript, `api` the client). A function of a long-form panel's video or audio route is called too:
@@ -557,18 +562,18 @@ out.noWords = await take(() => api.feedSearch('{P}', '  '));
 
 
 def test_the_batches_live_set_is_the_reads_the_gaps_and_the_writes_so_far():
-    assert len(LIVE_READS) == 40 and len(GAPS) == 48 and len(LIVE_WRITES) == 12 and len(LIVE_FILES) == 7 and len(LIVE_STOPS) == 3 and len(LIVE_DECISIONS) == 8 and len(LIVE_SETTINGS) == 3 and len(LIVE_CONSENTS) == 4 and len(LIVE_VIDEO) == 6 and len(LIVE_HIDDEN) == 4 and len(LIVE) == 135
+    assert len(LIVE_READS) == 40 and len(GAPS) == 48 and len(LIVE_WRITES) == 12 and len(LIVE_FILES) == 7 and len(LIVE_STOPS) == 3 and len(LIVE_DECISIONS) == 8 and len(LIVE_SETTINGS) == 3 and len(LIVE_CONSENTS) == 4 and len(LIVE_VIDEO) == 6 and len(LIVE_HIDDEN) == 4 and len(LIVE_REST) == 12 and len(LIVE) == 147
     source = CLIENT.read_text(encoding="utf-8")
     for name in LIVE_READS:
         body = source[source.index(f"function {name}("):]
         body = body[:body.index("\n}\n")]
         assert 'send("GET"' in body or "send('GET'" in body, f"{name} is a read"
-    for name in LIVE_WRITES | LIVE_FILES | LIVE_STOPS | LIVE_DECISIONS | LIVE_SETTINGS | LIVE_CONSENTS | LIVE_VIDEO | LIVE_HIDDEN:
+    for name in LIVE_WRITES | LIVE_FILES | LIVE_STOPS | LIVE_DECISIONS | LIVE_SETTINGS | LIVE_CONSENTS | LIVE_VIDEO | LIVE_HIDDEN | LIVE_REST:
         body = source[source.index(f"function {name}("):]
         body = body[:body.index("\n}\n")]
         assert 'send("POST"' in body, f"{name} is a write"
     assert not {"sync", "dispatch"} & set(exported(source)), "no control: they come back with one (a sync writes to outside platforms, a dispatch starts paid runs)"
-    assert all(n not in table_names() for n in LIVE)
+    assert table_names() == [] and re.search(r"^export const MOCKS = \{\};$", TABLE.read_text(encoding="utf-8"), re.M), "no function is mocked"
 
 
 @needs_node
@@ -711,3 +716,21 @@ def test_with_the_table_as_shipped_every_write_and_gap_reaches_the_service_for_t
             body.append(f"{{ const before = seen.length; await take(() => {call}); out[{json.dumps(name + ' ' + project)}] = seen.length - before; }}")
     got = run_node(tmp_path, "\n".join(body))
     assert got == {f"{name} {project}": 1 for name in names for project in (P, H, A)}
+
+
+@needs_node
+def test_the_videos_costly_outgoing_and_approving_writes_send_only_what_their_route_takes(tmp_path):
+    # each with the arguments its page caller sends
+    calls = {name: CALLS[name] for name in LIVE_REST}
+    calls["videoMediaFind"] = f"api.videoMediaFind('{P}', 1, true)"
+    calls["videoMediaWebsearch"] = f"api.videoMediaWebsearch('{P}', 1, true)"
+    calls["videoMediaScanExplain"] = f"api.videoMediaScanExplain('{P}', 1, true)"
+    calls["videoDirect"] = f"api.videoDirect('{P}', 1, 'shorter cards')"
+    calls["videoMediaApprove"] = f"api.videoMediaApprove('{P}', 1, 'a')"
+    calls["videoMediaApproveAsset"] = f"api.videoMediaApproveAsset('{P}', 1, 'beat7', 'a', 'a')"
+    calls["videoAudioApprove"] = f"api.videoAudioApprove('{P}', 1, 'a')"
+    calls["videoDraftApprove"] = f"api.videoDraftApprove('{P}', 1, 'a')"
+    calls["audioFind"] = f"api.audioFind('{P}', 'music', 'calm', true)"
+    calls["audioFetch"] = f"api.audioFetch('{P}', 'f', 'c1', true)"
+    calls["audioKeep"] = f"api.audioKeep('{P}', 'f', 'c1', '', true)"
+    sent_matches_routes(tmp_path, calls)
