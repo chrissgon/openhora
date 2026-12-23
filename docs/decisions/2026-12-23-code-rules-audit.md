@@ -13,7 +13,7 @@
 **The verdicts.**
 
 - **KEEP**: the input is fully predictable, or the reading is a hard limit, or code only checks or looks up what the model already named.
-- **MOVE**: code reads free wording in place of the model, or decides before the model whether it sees the line. Five groups, M1 to M5, one issue each.
+- **MOVE**: code reads free wording in place of the model, or decides before the model whether it sees the line. Five groups, M1 to M5, one issue each (#1378 to #1382).
 - **OPEN**: the rule does not settle it. Five, O1 to O5, each with two choices and a recommendation. They are the maintainer's to decide.
 
 ### How the paths were found
@@ -25,7 +25,7 @@
 
 The misreadings marked "run" were produced by calling the function at the commit above, with no model.
 
-### M1. The write forms read the line again after the model chose the operation
+### M1. The write forms read the line again after the model chose the operation (#1378)
 
 The model names the operation and the words of its parts. For the writes below, code then ignores those words and reads the whole line again with closed forms. On the page, in the terminal and in the conversation shell this is the only reading of a write: the router's own words and time are not used.
 
@@ -42,7 +42,7 @@ The model names the operation and the words of its parts. For the writes below, 
 
 **To measure:** the dev sets and a new blind set, with lines whose wording no form knows, for every write operation; `wrong_card` within `evals/interpreter/thresholds.json` and `wrong_effect_unconfirmed` 0. The catalog has no slot for the end of an event, so that part needs a new catalog version and an epoch. A caption needs lines of its own, with the kind of the file in view. The router's words need their own check in the other shells.
 
-### M2. A free answer to an open question
+### M2. A free answer to an open question (#1379)
 
 | Path | Wording it reads | Called by, and when | When it reads wrongly |
 |---|---|---|---|
@@ -58,7 +58,7 @@ The model names the operation and the words of its parts. For the writes below, 
 
 **To measure:** answers, corrections and new requests with each kind of question open, in the frame; `wrong_item_binding` and `wrong_effect_unconfirmed`. The frame needs an item for a write question and for a reminder question.
 
-### M3. Lines that code takes before the model
+### M3. Lines that code takes before the model (#1380)
 
 | Path | Wording it reads | Called by, and when | When it reads wrongly |
 |---|---|---|---|
@@ -70,7 +70,7 @@ The model names the operation and the words of its parts. For the writes below, 
 
 **To measure:** the deleting lines of the corpora plus lines that remove something else; `wrong_card` and `wrong_read`. Outside messaging, the lines that leave this row cost one router run each; the cost is stated beside the change (principle 13).
 
-### M4. Word lists around a card and an event
+### M4. Word lists around a card and an event (#1381)
 
 | Path | Wording it reads | Called by, and when | When it reads wrongly |
 |---|---|---|---|
@@ -86,7 +86,7 @@ The model names the operation and the words of its parts. For the writes below, 
 
 **To measure:** changes, questions and unrelated lines sent after an e-mail card (the event card's sets are the pattern), dictated and described replies, and the event lines `lenient` rescues today, replayed without it. `wrong_card` must not grow.
 
-### M5. The filters of a list, read from the line beside the model's words
+### M5. The filters of a list, read from the line beside the model's words (#1382)
 
 | Path | Wording it reads | Called by, and when | When it reads wrongly |
 |---|---|---|---|
