@@ -134,7 +134,7 @@ const results = {
   videoMediaScanExplain: () => ({ confirmed: false, message: "text", confirm: "Send this text and explain it", slots: [], left_out: [] }),
   videoDirect: () => ({ message: "proposed" }),
   audioFind: (p, kind, query, confirm) => (confirm ? { confirmed: true, find: "f".repeat(12), kind, candidates: [{ candidate: "c1", title: "Calm" }], refused: [], warnings: [] } : { confirmed: false, kind, message: "words" }),
-  audioFetch: (p, find, candidate, confirm) => (confirm ? { fetched: true, warnings: [] } : { fetched: false, warnings: [] }),
+  audioFetch: (p, find, candidate, confirm) => (confirm ? { fetched: true, warnings: [] } : { fetched: false, message: "words", warnings: [] }),
 };
 const answers = {
   videoMediaApprove: (p, t, hash) => ({ approved: Boolean(hash), sha256: "a".repeat(64), needs_own_approval: ["beat7"], set: { assets: [{ slot: "beat7", sha256: SHA }] }, explained: { available: true, button: "Explain the text found", slots: [] } }),
@@ -165,7 +165,7 @@ const words = async (r) => { type(tag(r.root, "input").find((i) => i.attrs["aria
 const PICKED = ["Find media", "Send the words and search"];
 const FETCHED = [...PICKED, "Fetch the picks", "Download them"];
 const SCENES = {
-  videoMediaFind: { steps: ["Find media"], label: "Send the words and search", job: true },
+  videoMediaFind: { steps: ["Find media"], label: "Send the words and search", back: "Find media", job: true },      // the preview is put away as it is sent
   videoMediaWebsearch: { steps: [], label: "Search the web", job: true },
   videoMediaFetchPicks: { steps: [...PICKED, "Fetch the picks"], label: "Download them", back: "Fetch the picks", job: true },
   videoMediaScanExplain: { steps: [...FETCHED, "Read the media set"], label: "Explain the text found", job: true },
