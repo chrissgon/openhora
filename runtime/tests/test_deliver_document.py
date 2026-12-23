@@ -194,7 +194,7 @@ def test_the_pictures_credits_and_unchecked_files_are_in_the_document_the_card_a
     assert keys.count("CARD_VIDEO_ASSET") == 2 and ["CARD_VIDEO_CREDITS_COUNT", {"count": "1", "sha": "d" * 64}] in lines
     assert ["CARD_VIDEO_WEB", {"host": "pics.example"}] in lines and not any(k in ("CARD_VIDEO_WEB_PAGE", "CARD_VIDEO_CREDIT", "CARD_VIDEO_PROVIDED") for k in keys)
     body = dd.body(doc, DIGEST)
-    assert "Picture: beat7, shelf, cc-by-4.0, sha256 " + "e" * 64 in body and "1 pictures need a credit; the credit text is on this computer's page (sha256 " + "d" * 64 + ")" in body and "Bram Hollow" not in body
+    assert "Picture: beat7, shelf, cc-by-4.0, sha256 " + "e" * 64 in body and "1 pictures need a credit; the credit text is on the platform's page, but not yet on one opened on a phone (check code " + "d" * 64 + ")" in body and "Bram Hollow" not in body
     assert "Found on the web, licence not checked: pics.example" in body and "gallery" not in body
     phrases = st.load("phrases")
     english = [phrases.text(k, None, **f) for k, f in lines]

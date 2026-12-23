@@ -122,11 +122,11 @@ def test_approve_without_a_hash_shows_one_row_per_finding_and_the_text_only_in_t
     found, got = scanned(world, monkeypatch, {"beat7": dict(PLANTED["text_found"], codes=["text_found", "qr_unreadable"], qr=[LINK, dict(LINK, host="other.example"), ACTION, QR_TEXT]), "beat8": PLANTED["scan_partial"]})
     shown = ops.video_media_approve(world["path"], found["task"])
     scan = shown["scan"]
-    assert scan["state"] == "done" and scan["clean"] == [] and scan["heading"] == "Checked on this computer for text and QR codes:"
+    assert scan["state"] == "done" and scan["clean"] == [] and scan["heading"] == "Checked by the platform for text and QR codes (the pictures were not sent to anyone for this):"
     assert scan["scope"] == "English, Portuguese and Spanish text is read; text in other alphabets is not." and scan["quote_label"] == "As read:"
     [text] = rows_of(scan, "beat7", "text_found")
     assert text["quote"] == ["SAMPLE PHOTO DO NOT USE", HOSTILE] and text["chars"] == len("SAMPLE PHOTO DO NOT USE") + len(HOSTILE)
-    assert text["sentence"] == "beat7: the picture shows text (%d characters). Read by the computer, not checked:" % text["chars"]
+    assert text["sentence"] == "beat7: the picture shows text (%d characters). Read automatically, not checked:" % text["chars"]
     assert [(r["host"], r["count"]) for r in rows_of(scan, "beat7", "qr_link")] == [("other.example", 1), ("shop.example", 1)]
     assert rows_of(scan, "beat7", "qr_link")[1]["sentence"].startswith("beat7: the picture shows a QR code that opens a link on shop.example.")
     assert rows_of(scan, "beat7", "qr_action")[0]["scheme"] == "tel" and "(tel)" in rows_of(scan, "beat7", "qr_action")[0]["sentence"]
@@ -148,7 +148,7 @@ def test_a_link_with_no_site_name_is_its_own_sentence_and_the_rows_follow_the_pr
     assert row["host"] is None and row["sentence"] == "beat7: the picture shows a QR code with a link whose address could not be read as a site name."
     cfg = ops_core.context(world["path"])["cfg"]
     pt = dict(cfg, language="pt-BR")
-    assert phrases.text("CARD_VIDEO_SCAN_HEADING", pt)== "Verificamos neste computador se há texto ou códigos QR:"
+    assert phrases.text("CARD_VIDEO_SCAN_HEADING", pt) == "A plataforma procurou texto e códigos QR (as imagens não foram enviadas a ninguém para isso):"      # validate: allow english-only -- the Portuguese sentence under test
     assert "{" not in phrases.text("CARD_VIDEO_SCAN_QR_LINK", pt, slot="beat7", host="shop.example")
 
 

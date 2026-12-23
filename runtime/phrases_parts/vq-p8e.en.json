@@ -17,14 +17,14 @@
     "VID_DIRECT_CODE_CREDENTIAL_IN_REVISE": "Your words look like they hold a password or a key; they were not sent.",
     "VID_DIRECT_CODE_NOT_AT_REVIEW": "The director works only while the video waits at the caption review.",
     "VID_DIRECT_CODE_NOTHING_TO_REVISE": "There is no proposal of the director to revise yet.",
-    "VID_DIRECT_CODE_SKILL_MISSING": "The video director skill is not in this checkout.",
-    "VID_DIRECT_CODE_SKILL_UNFIT": "The video director skill in this checkout is not the one this version runs.",
+    "VID_DIRECT_CODE_SKILL_MISSING": "The video director is not available on the platform yet.",
+    "VID_DIRECT_CODE_SKILL_UNFIT": "The video director does not fit this version of the platform, so it did not start.",
     "VID_DIRECT_CODE_INVALID": "The director's answer was not a proposal the checker could read; nothing was applied.",
     "VID_DIRECT_CODE_CONFLICT": "The review changed while the proposal was being put in; nothing was applied. Press the button again.",
     "VID_DIRECT_CODE_RECORD_LOST": "The edits were applied, but the director's marks and reasons could not be saved; the review holds the edits and shows no mark for them. Reload the review.",
     "VID_DIRECT_CODE_REVISE_CONFLICT": "What the director put in earlier cannot be taken out as it stands; nothing was applied.",
     "VID_DIRECT_CODE_CREDENTIAL_IN_PROPOSAL": "The proposal looks like it holds a password or a key; nothing was applied.",
-    "VID_DIRECT_CODE_NO_INTONATION": "The intonation of this recording could not be computed on this computer, so the director cannot start.",
-    "VID_DIRECT_ENVIRONMENT_OFF": "The environment the director runs in is off; nothing was applied."
+    "VID_DIRECT_CODE_NO_INTONATION": "I could not measure the tone of voice in this recording, so the director cannot start.",
+    "VID_DIRECT_ENVIRONMENT_OFF": "The part of the platform that the director uses is off, so nothing was applied. Whoever looks after the platform can turn it on."
   }
 }

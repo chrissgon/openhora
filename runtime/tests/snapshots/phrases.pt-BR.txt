@@ -94,7 +94,7 @@ ASK_INTRO: Envie os números de social-x dos últimos 7 dias.
 ASK_NEXT: Responda com uma mensagem comum ou recomece com /new <text>
 ASK_NEXT_PHONE: Responda numa mensagem simples.
 ASK_NOTICE: sem números esta semana
-ASK_NO_ENV: O ambiente que lê as suas fontes está desligado neste computador (o Docker não está aberto). Abra o Docker e peça de novo.
+ASK_NO_ENV: A parte da plataforma que lê as suas fontes está desligada, então não li nada. Quem cuida da plataforma pode ligar essa parte. Depois, peça de novo.
 ASK_NO_POST: Nenhum post foi publicado nos últimos 7 dias.
 ASK_POSTS_HEAD: Posts publicados nos últimos 7 dias:
 ASK_POSTS_MORE: ...e mais 3.
@@ -128,8 +128,8 @@ ATT_FETCH_FAILED: Não foi possível baixar o arquivo. Envie de novo.
 ATT_GONE: Esse arquivo não pode mais ser baixado de social-x. Envie de novo.
 ATT_HELD_FULL: 3 arquivos já esperam pela sua resposta. Responda a eles primeiro (/pending).
 ATT_IMAGE_NOT_SOURCE: Imagens não viram fonte; posso salvar no Drive ou no OneDrive.
-ATT_KEPT_FAILED: Não foi possível guardar Ana Lima nesta máquina. Envie de novo daqui a pouco.
-ATT_LOST: O arquivo guardado sumiu desta máquina. Envie de novo.
+ATT_KEPT_FAILED: Não consegui guardar Ana Lima. Envie de novo daqui a pouco.
+ATT_LOST: Não tenho mais o arquivo que você enviou. Envie de novo.
 ATT_MACHINE: Não foi possível fazer isso agora. Tente de novo mais tarde ou use a página da plataforma.
 ATT_MEDIA: Notas de voz, vídeos, áudios e figurinhas ainda não são aceitos, nem imagens que não sejam PNG, JPEG, WebP, GIF ou HEIC. Envie uma foto ou imagem desses tipos para salvar no Drive ou no OneDrive, ou um PDF, um documento Word, uma planilha, uma apresentação, uma página HTML ou um arquivo de texto para adicionar ao projeto.
 ATT_MISMATCH: Ana Lima declara o tipo image/png, mas o conteúdo é outro (application/pdf); por isso não foi aceito.
@@ -139,7 +139,7 @@ ATT_NO_FILES: A conexão deste aplicativo ainda não recebe arquivos.
 ATT_NO_SUCH: Não há arquivo 3 esperando por você.
 ATT_OFF: Arquivos não são recebidos por este aplicativo neste projeto. Adicione na página da plataforma.
 ATT_OVER_MESSAGE: No máximo 3 arquivos são aceitos de uma mensagem; os demais não foram.
-ATT_REASON_CHANGED: mudou nesta máquina enquanto esperava
+ATT_REASON_CHANGED: mudou enquanto esperava
 ATT_REASON_CONVERT: não pôde ser lido como documento
 ATT_REASON_CREDENTIAL: contém algo que parece uma credencial
 ATT_REASON_MACRO: contém macros, que nunca são convertidas
@@ -165,7 +165,7 @@ ATT_WAITING_LINE: arquivo #42 Ana Lima: /add 42 ou /discard 42
 A_MESSAGING_APP: um aplicativo de mensagens
 BIDI_LEFT_OUT: Uma linha com controles de direção de texto foi retirada.
 BODY_NOT_NAMED: O agente de planejamento não indicou um fluxo nem uma skill para o pedido move the review
-BODY_VIDEO_DRAFT: Um rascunho da edição está pronto: menor e mais rápido que o vídeo final.\nAssista na página deste computador, ou no celular quando este aplicativo puder enviar vídeos.\nSe estiver certo, renderize. Para mudar algo, mude as legendas: um novo rascunho é feito.\nRenderize quando o rascunho estiver certo.\n\nResponda `continue` para renderizar este rascunho, ou mude as legendas ou a mídia para fazer um novo.
+BODY_VIDEO_DRAFT: O rascunho do vídeo está pronto. Ele é menor e fica pronto mais rápido que o vídeo final.\nAssista na página da plataforma (a página aberta no celular ainda não mostra), ou nesta conversa, se este aplicativo puder enviar vídeos.\nSe estiver certo, peça o vídeo final. Se quiser mudar algo, mude as legendas: um novo rascunho é feito.\n\nResponda "continue" para fazer o vídeo final com este rascunho, ou mude as legendas ou as imagens para fazer um novo.
 BODY_VIDEO_REVIEW_NO_STILL: move, review palavras foram transcritas.\n<beats> trechos estão abaixo do limite de correspondência.\nNenhuma imagem foi feita para a caixa do rosto.\n<cut> tomadas repetidas serão cortadas pela regra; abra as legendas para manter uma.\nEdite as legendas e depois continue.\n\nResponda `continue` para seguir, ou `stop` para encerrar esta etapa. Qualquer outra resposta não é um veredito: a pergunta será feita de novo.
 BODY_VIDEO_REVIEW_NO_STILL_ONE: move, review palavras foram transcritas.\n<beats> trechos estão abaixo do limite de correspondência.\nNenhuma imagem foi feita para a caixa do rosto.\n1 tomada repetida será cortada pela regra; abra as legendas para manter uma.\nEdite as legendas e depois continue.\n\nResponda `continue` para seguir, ou `stop` para encerrar esta etapa. Qualquer outra resposta não é um veredito: a pergunta será feita de novo.
 BODY_VIDEO_REVIEW_STILL: move, review palavras foram transcritas.\n<beats> trechos estão abaixo do limite de correspondência.\nUma imagem foi feita para a caixa do rosto.\n<cut> tomadas repetidas serão cortadas pela regra; abra as legendas para manter uma.\nEdite as legendas e depois continue.\n\nResponda `continue` para seguir, ou `stop` para encerrar esta etapa. Qualquer outra resposta não é um veredito: a pergunta será feita de novo.
@@ -320,8 +320,8 @@ CARD_VIDEO_ADVICE_SPLIT_BAND_OVER_FACE: Conselho: uma divisão de tela deixa yes
 CARD_VIDEO_ADVICE_TEXT_OVER_DEFAULT: Conselho: um texto tem yes caracteres, mais que os <default> para os quais a animação foi feita; ele pode ser cortado ou encolher.
 CARD_VIDEO_ASSET: Imagem: <slot>, notes.example, <licence>, sha256 0123456789abcdef
 CARD_VIDEO_AUDIO_COUNTS: Som: <music> música, <effects> efeitos
-CARD_VIDEO_AUDIO_CREDITS: 3 sons precisam de crédito; o texto do crédito está na página deste computador (sha256 0123456789abcdef)
-CARD_VIDEO_AUDIO_LICENCES: 3 sons; as licenças deles estão na página deste computador (sha256 0123456789abcdef)
+CARD_VIDEO_AUDIO_CREDITS: 3 sons precisam de crédito; o texto do crédito está na página da plataforma, mas ainda não na aberta no celular (código de conferência 0123456789abcdef)
+CARD_VIDEO_AUDIO_LICENCES: 3 sons; as licenças deles estão na página da plataforma, mas ainda não na aberta no celular (código de conferência 0123456789abcdef)
 CARD_VIDEO_AUDIO_LOUDNESS: Volume alvo: <lufs> LUFS, <peak> dBTP
 CARD_VIDEO_AUDIO_MEASURED_DYNAMIC: Mixagem medida antes da masterização: <lufs> LUFS, <peak> dBTP; o volume não pôde ser mantido com um ganho constante
 CARD_VIDEO_AUDIO_MEASURED_LIMITED: Mixagem medida antes da masterização: <lufs> LUFS, <peak> dBTP; a masterização aplicou um ganho constante e um limitador de pico
@@ -331,7 +331,7 @@ CARD_VIDEO_AUDIO_WARNING: Aviso: see you soon
 CARD_VIDEO_BLOCK: Bloco de animação: 42 0123456789abcdef
 CARD_VIDEO_CLOSING: Aprovar marca este arquivo exato como disponível para baixar. Nada é publicado.
 CARD_VIDEO_COVER: Capa: Ana Lima, sha256 0123456789abcdef
-CARD_VIDEO_CREDITS_COUNT: 3 imagens precisam de crédito; o texto do crédito está na página deste computador (sha256 0123456789abcdef)
+CARD_VIDEO_CREDITS_COUNT: 3 imagens precisam de crédito; o texto do crédito está na página da plataforma, mas ainda não na aberta no celular (código de conferência 0123456789abcdef)
 CARD_VIDEO_DIGEST: Documento de entrega sha256 <digest>
 CARD_VIDEO_FILE: Vídeo: Ana Lima, <mb> MB, <seconds> s, sha256 0123456789abcdef
 CARD_VIDEO_LEFT_OUT_EFFECT_GRADE_OVERLAP: Ficou fora do vídeo: 42, efeito, outra mudança de cor cobre esse trecho
@@ -356,15 +356,15 @@ CARD_VIDEO_NO_PREVIEW: sem prévia
 CARD_VIDEO_PLATFORM: Plataforma: social-x
 CARD_VIDEO_POST: Publicação: <post>
 CARD_VIDEO_PREVIEW: prévia 0123456789abcdef, feita de <origin>
-CARD_VIDEO_RENDER_SCAN_FOUND: Lidos pelo computador no vídeo, sem terem sido desenhados pela edição: <texts> linhas de texto e <qr> códigos QR. Abra a entrega para ver.
+CARD_VIDEO_RENDER_SCAN_FOUND: Lidos automaticamente no vídeo, sem terem sido colocados pela edição: <texts> linhas de texto e <qr> códigos QR. Abra o pedido de aprovação do vídeo para ver.
 CARD_VIDEO_RENDER_SCAN_KINDS: Códigos QR por tipo: links <link>, ações <action>, texto see you soon, ilegíveis <unreadable>.
-CARD_VIDEO_RENDER_SCAN_NOT_CHECKED_IMAGE_NOT_BUILT: O vídeo não foi verificado quanto a texto e códigos QR que a edição não desenhou: o leitor não está configurado neste computador.
+CARD_VIDEO_RENDER_SCAN_NOT_CHECKED_IMAGE_NOT_BUILT: O vídeo não foi conferido para achar texto e códigos QR que a edição não colocou: o leitor ainda não está configurado.
 CARD_VIDEO_RENDER_SCAN_NOT_CHECKED_SCAN_FAILED: O vídeo não foi verificado quanto a texto e códigos QR que a edição não desenhou: a leitura falhou.
 CARD_VIDEO_RENDER_SCAN_NOT_CHECKED_SCAN_TIMEOUT: O vídeo não foi verificado quanto a texto e códigos QR que a edição não desenhou: a leitura demorou demais.
 CARD_VIDEO_RENDER_SCAN_PARTIAL: A leitura do vídeo parou antes do fim.
 CARD_VIDEO_SCAN_CLEAN: <slot>: nenhum texto ou código QR encontrado.
 CARD_VIDEO_SCAN_FAILED: Estas imagens não foram verificadas em busca de texto ou códigos QR (the file is too large). Você ainda pode aprová-las.
-CARD_VIDEO_SCAN_HEADING: Verificamos neste computador se há texto ou códigos QR:
+CARD_VIDEO_SCAN_HEADING: A plataforma procurou texto e códigos QR (as imagens não foram enviadas a ninguém para isso):
 CARD_VIDEO_SCAN_NOT_RUN: Estas imagens não foram verificadas em busca de texto ou códigos QR. Você ainda pode aprová-las.
 CARD_VIDEO_SCAN_PARTIAL: <slot>: o tempo da verificação acabou neste clipe, então só parte dele foi verificada (códigos QR em yes de 4 quadros).
 CARD_VIDEO_SCAN_QR_ACTION: <slot>: a imagem mostra um código QR que inicia uma ação no celular (<scheme>).
@@ -374,7 +374,7 @@ CARD_VIDEO_SCAN_QR_TEXT: <slot>: a imagem mostra um código QR com texto, não c
 CARD_VIDEO_SCAN_QR_UNREADABLE: <slot>: algo na imagem parece um código QR que não pôde ser lido.
 CARD_VIDEO_SCAN_QUOTE: Como foi lido:
 CARD_VIDEO_SCAN_SCOPE: Só texto em inglês, português e espanhol é lido; texto em outros alfabetos não é.
-CARD_VIDEO_SCAN_TEXT_FOUND: <slot>: a imagem mostra texto (<chars> caracteres). Lido pelo computador, não conferido:
+CARD_VIDEO_SCAN_TEXT_FOUND: <slot>: a imagem mostra texto (<chars> caracteres). Lido automaticamente, não conferido:
 CARD_VIDEO_VERIFIED: verificado para social-x
 CARD_VIDEO_WEB: Encontrado na internet, licença não verificada: <host>
 CHANGED: Esta decisão mudou desde que você a viu.
@@ -452,7 +452,7 @@ FAIL_SERVICE_MAIL_GOOGLE: Gmail
 FAIL_SERVICE_MAIL_MICROSOFT: Outlook
 FAIL_SERVICE_TASKS_GOOGLE: Google Tasks
 FAIL_SERVICE_TASKS_MICROSOFT: Microsoft To Do
-FAIL_TASKS_API_OFF: O Google Tasks não está ativado no projeto do Google Cloud que a plataforma usa, então nada foi escrito. Ative a API do Google Tasks nesse projeto e aprove o card de novo.
+FAIL_TASKS_API_OFF: Não escrevi nada no Google Tasks: a plataforma ainda não tem acesso a ele. Quem cuida da plataforma pode ligar esse acesso. Depois, aprove de novo.
 FAIL_TOO_LARGE: Isso é grande demais para ser escrito lá, então nada foi feito.
 FAIL_UNKNOWN: O resultado é desconhecido: o serviço não confirmou se foi feito. Antes de pedir de novo, olhe Room 4.
 FA_BUSY: Já estou respondendo outra pergunta; tente de novo em instantes.
@@ -461,9 +461,9 @@ FA_CUT: … (resposta cortada)
 FA_DAY_LIMIT: Já respondi 3 perguntas sobre arquivos hoje, que é o limite do dia.
 FA_DAY_LIMIT_ONE: Já respondi 1 pergunta sobre um arquivo hoje, que é o limite do dia.
 FA_FAILED: Não consegui responder sobre o arquivo agora. Tente de novo em alguns minutos.
-FA_NOT_BUILT: Ainda não consigo responder perguntas sobre arquivos: o leitor não está instalado.
+FA_NOT_BUILT: Ainda não consigo responder perguntas sobre arquivos: essa parte da plataforma não está pronta.
 FA_NOT_FOUND: O arquivo não traz a resposta.
-FA_NOT_PROVEN: Ainda não consigo responder perguntas sobre arquivos: o leitor ainda não passou no primeiro teste completo.
+FA_NOT_PROVEN: Ainda não consigo responder perguntas sobre arquivos: essa parte da plataforma ainda não passou nos testes.
 FA_READ: Lido: Ana Lima (ana@mail.example, pasta Inbox).
 FA_READ_ACCOUNT: Lido: Ana Lima (ana@mail.example).
 FA_REQUEST_TEXT: pergunta sobre um arquivo
@@ -516,13 +516,13 @@ GREET_ORGANIZE: - organizar a sua caixa de e-mail (rascunho, arquivar, mover, ma
 GREET_OWN_WORDS: - você pode pedir com as suas palavras, em qualquer uma de seis línguas
 GREET_REMIND: - criar lembretes
 GREET_SEND: - escrever e enviar e-mails, cada um só depois da sua aprovação
-HANDOVER_COUNT_ONLY: Este aplicativo recebe apenas contagens, então o post não é enviado aqui: pegue a legenda e a imagem do projeto na página deste computador e depois responda a esta mensagem com o endereço do post.
+HANDOVER_COUNT_ONLY: Este aplicativo recebe apenas contagens, então o post não é enviado aqui: pegue a legenda e a imagem nos arquivos do projeto e depois responda a esta mensagem com o endereço do post.
 HANDOVER_HEAD: Para publicar à mão: Wed 21/10/2026 13:00 America/Sao_Paulo, Room 4.
 HANDOVER_IMAGE: A imagem do post acima, como arquivo (3.5 KiB, sha256 <sha12>...).
-HANDOVER_IMAGE_NOT_SENT: A imagem não é enviada aqui: it is the only free slot. Pegue-a do projeto na página deste computador.
+HANDOVER_IMAGE_NOT_SENT: A imagem não é enviada aqui: it is the only free slot. Pegue-a nos arquivos do projeto.
 HANDOVER_LATE: Atrasado: o horário deste post, 13:00, já passou.
 HANDOVER_NO_TEXT: Não foi possível ler o texto do post em a short note: pegue-o do projeto.
-HANDOVER_PIECE_FAILED: Uma parte desta entrega não pôde ser enviada: pegue o post do projeto na página deste computador.
+HANDOVER_PIECE_FAILED: Uma parte deste post não pôde ser enviada aqui: pegue o post nos arquivos do projeto.
 HANDOVER_RECORDED: Registrado: ana@mail.example. O horário dele no calendário agora é manual.
 HANDOVER_RECORDED_CALENDAR_UNREADABLE: Registrado: ana@mail.example. Não foi possível alterar o calendário: marque o horário à mão.
 HANDOVER_RECORDED_KEPT: Registrado: ana@mail.example. O horário dele no calendário continua pending.
@@ -606,9 +606,9 @@ MA_DAY_LIMIT: Já respondi 3 perguntas sobre e-mails hoje, que é o limite do di
 MA_DAY_LIMIT_ONE: Já respondi 1 pergunta sobre um e-mail hoje, que é o limite do dia.
 MA_FAILED: Não consegui responder sobre o e-mail agora. Tente de novo em alguns minutos.
 MA_LONG: Li só os primeiros 4.000 caracteres deste e-mail.
-MA_NOT_BUILT: Ainda não consigo responder sobre e-mails: o leitor não está instalado.
+MA_NOT_BUILT: Ainda não consigo responder perguntas sobre e-mails: essa parte da plataforma não está pronta.
 MA_NOT_FOUND: O e-mail não traz a resposta.
-MA_NOT_PROVEN: Ainda não consigo responder sobre e-mails: o leitor ainda não passou no primeiro teste completo.
+MA_NOT_PROVEN: Ainda não consigo responder perguntas sobre e-mails: essa parte da plataforma ainda não passou nos testes.
 MA_NO_TEXT: Esse e-mail não tem texto para eu ler.
 MA_NUMBER_CHECK: Confira: <values> não aparece no e-mail.
 MA_PICK: Diga “resuma o 3 do Inbox”, com o número e a caixa do que você quer.
@@ -676,7 +676,7 @@ NOTHING_WAITS: Ana Lima: nada pendente para você.
 NOT_ACCEPTED: As configurações deste projeto ainda não foram aceitas, então não fiz nada. Quem cuida da plataforma precisa aceitar.
 NOT_ANSWERABLE: A decisão pendente 12 é do tipo plan: ela se aprova ou se rejeita, não se responde.
 NOT_APPROVABLE: A decisão pendente 12 é do tipo plan: aprovar vale só para um plano ou um aceite.
-NOT_BUILT: Nenhuma skill desta instalação responde a partir das fontes ainda (asst-answer está planejada).
+NOT_BUILT: Ainda não consigo responder a partir das fontes: essa parte da plataforma não está pronta.
 NOT_FOUND: Não encontrado nas fontes lidas: notes.example, plan.example.
 NOT_NAMED_NEXT: Cancele com /cancel move the review, indique um fluxo no terminal com: primary, ou comece de novo com /new <text>
 NOT_NAMED_NEXT_PHONE: Cancele com /cancel move the review, indique um fluxo on the platform's page, ou comece de novo com /new <text>
@@ -906,7 +906,7 @@ PHONE_FILE_CODE_TRASH: O código move este arquivo para a lixeira depois da sua 
 PHONE_FILE_PROJECT: Um arquivo do projeto: 3.5 KiB. O conteúdo dele não está neste card.
 PHONE_FILE_SAVE: Salva o arquivo que você enviou: Ana Lima, 3.5 KiB.
 PHONE_INSTRUCTIONS: As instruções permanentes do projeto se mudam on the platform's page
-PHONE_LEDGER_FILE: um arquivo nesta máquina
+PHONE_LEDGER_FILE: um arquivo guardado pela plataforma
 PHONE_MAIL_ATTACHMENT: Anexo: Ana Lima, 2048 bytes
 PHONE_MAIL_REPLY_TO: Resposta para: ana@mail.example, quem enviou a mensagem R-17: Lunch on Friday
 PHONE_MAIL_REPLY_TO_AT: Resposta para: ana@mail.example, quem enviou a mensagem R-17 de Wed 21/10/2026 09:30: Lunch on Friday
@@ -1000,11 +1000,11 @@ QUESTION_NO_CARD: Não vejo nenhum card esperando por você nesta conversa agora
 QUESTION_OTHER: Consigo responder perguntas sobre seus e-mails, sua agenda, seus arquivos e sua lista de tarefas, sobre o trabalho da plataforma e sobre um card que espera por você. Para qualquer outra coisa, posso pesquisar na web: peça com “pesquise” e a sua pergunta.
 QUEUED: Anotado: respondo a esta mensagem depois da atual.
 QUEUED_REQUEST: Registrado como pedido move the review. O agente de planejamento o encaminha quando a execução terminar.
-QUEUE_DEAD_LINE: Uma mensagem na fila ficou sem resposta: o serviço parou enquanto ela era encaminhada. Envie de novo.
-QUEUE_DEAD_WHY: o serviço parou enquanto ele era encaminhado
+QUEUE_DEAD_LINE: Não respondi a uma das suas mensagens: a plataforma parou enquanto eu lia. Envie de novo.
+QUEUE_DEAD_WHY: a plataforma parou enquanto eu lia
 QUEUE_DROPPED_LINE: Uma mensagem na fila ficou sem resposta: it is the only free slot
 QUEUE_EXPIRED: Sem resposta: o projeto ficou ocupado por 30 minutos. Envie de novo.
-QUEUE_STOPPED: Sem resposta: a ponte de mensagens parou. Envie de novo.
+QUEUE_STOPPED: Não respondi: a plataforma parou de receber mensagens. Envie de novo.
 QUOTE_CHECKED: Citação verificada [42]: "see you soon"
 QUOTE_CHECKED_ONE: Citação verificada: "see you soon"
 QUOTE_IMITATED: Uma linha da resposta imitou uma citação verificada e foi retirada.
@@ -1069,7 +1069,7 @@ RM_TOO_LONG: Um lembrete tem no máximo 10 caracteres; o seu tem 3.
 RM_TOO_SOON: Um lembrete precisa ser marcado com pelo menos um minuto de antecedência. Agora são Wed 21/10/2026 12:00.
 RM_USAGE: Uso: /remind HH:MM <text>, /remind YYYY-MM-DD HH:MM <text> ou /remind in <n>m|h|d <text> (relógio de 24 horas, dois dígitos).
 RM_WAITING_HEAD: lembretes pendentes (America/Sao_Paulo)
-RM_WHY_LATE: perdido: a ponte de mensagens só o verificou mais de 6 horas depois do horário marcado
+RM_WHY_LATE: perdido: a plataforma estava desligada e voltou mais de 6 horas depois do horário
 RM_WHY_NOT_PERMITTED: não enviado: os lembretes estão desligados para você agora
 RM_WHY_OTHER: não enviado
 RM_WHY_SENDER_REMOVED: não enviado: você não é mais um remetente listado
@@ -1086,15 +1086,15 @@ RS_LIMIT: Já fiz 3 pesquisas hoje, que é o limite do dia.
 RS_LIMIT_ONE: Já fiz 1 pesquisa hoje, que é o limite do dia.
 RS_LOW: pouca certeza
 RS_NOTHING: Pesquisei, mas não encontrei uma resposta confiável para isso.
-RS_NOT_BUILT: A pesquisa na web não está disponível nesta instalação.
-RS_NO_ENV: O ambiente de pesquisa está desligado neste computador (o Docker não está aberto). Abra o Docker e peça de novo.
+RS_NOT_BUILT: Ainda não consigo pesquisar na internet: essa parte da plataforma não está pronta.
+RS_NO_ENV: A parte da plataforma que pesquisa na internet está desligada, então não pesquisei. Quem cuida da plataforma pode ligar essa parte. Depois, peça de novo.
 RS_NO_LINKS: Não consegui anexar as fontes.
 RS_NO_WEB: Não consegui acessar a web agora para pesquisar.
 RS_OPINION: opinião
 RS_SOURCES: Fontes:
 RS_STORED: (respondido por uma pesquisa na web)
 RS_TIMEOUT: A pesquisa demorou demais e foi interrompida.
-RS_UNPROVEN: Esta pesquisa ainda não passou por um teste completo neste modelo; confira nas fontes antes de confiar.
+RS_UNPROVEN: Atenção: esta pesquisa ainda não passou nos testes com este modelo; confira nas fontes antes de confiar.
 RUN_BUSY: O agente de planejamento está respondendo a outro pedido. Envie de novo daqui a pouco.
 RV_ALREADY: O e-mail já está assim.
 RV_DECIDED: Esse card já foi decidido antes de eu conseguir ajustá-lo, então nada foi alterado.
@@ -1161,7 +1161,7 @@ TITLE_VIDEO_DELIVER: Entregar o vídeo
 TITLE_VIDEO_DRAFT: Veja o rascunho
 TITLE_VIDEO_MAKE: Fazer o vídeo
 TITLE_VIDEO_REVIEW: Revise as legendas
-TODO_API_OFF: Não consigo ler o Google Tasks: a API do Google Tasks não está ativada no projeto do Google Cloud que a plataforma usa.
+TODO_API_OFF: Não consigo ler o Google Tasks: a plataforma ainda não tem acesso a ele. Quem cuida da plataforma pode ligar esse acesso.
 TODO_ASK_ACCOUNT: Qual: Google Tasks ou Microsoft To Do? Diga de novo citando o nome.
 TODO_BAD_TITLE: Não consegui usar isso como tarefa: precisa ser uma linha de no máximo 200 caracteres.
 TODO_EMPTY: Nenhuma tarefa aberta no Example Calendar, lista one, two, three.
@@ -1230,7 +1230,7 @@ UNDERSTOOD_STOP_TASK: parar a tarefa #42
 UNDERSTOOD_TASK: mostrar a tarefa #42
 UNDERSTOOD_TODO_LIST: listar suas tarefas abertas
 UNKNOWN_SOURCE: Esta fonte não foi entregue à execução: 42.
-UNPROVEN: Sem prova: eng-implement não tem teste aprovado em model-x; confira a resposta com as citações.
+UNPROVEN: Atenção: eng-implement ainda não passou nos testes com o modelo model-x; confira a resposta com os trechos citados.
 UNREAD_MANY: 3 mensagens enviadas a este canal não puderam ser lidas e foram deixadas de lado: nada foi feito com elas. Se alguma era sua, envie de novo.
 UNREAD_ONE: Uma mensagem enviada a este canal não pôde ser lida e foi deixada de lado: nada foi feito com ela. Se era sua, envie de novo.
 UNVERIFIED: Nenhuma citação desta resposta pôde ser verificada com as fontes; confira você mesmo.
@@ -1264,7 +1264,7 @@ VID_CHECKLIST_TITLE: Antes de gravar
 VID_CLOUD_FAILED: Não foi possível buscar o arquivo desse link.
 VID_CLOUD_FETCHING: Buscando o arquivo no Google Drive.
 VID_CLOUD_NOT_SHARED: O link não entregou o arquivo. Compartilhe como "qualquer pessoa com o link", ou conecte a conta Google, e mande o link de novo.
-VID_CLOUD_NO_LENGTH: O Google Drive não informou o tamanho do arquivo, então ele não foi buscado. Envie pela página aberta neste computador.
+VID_CLOUD_NO_LENGTH: O Google Drive não informou o tamanho do arquivo, então não o peguei. Envie pela página da plataforma (a página aberta no celular ainda não recebe vídeos).
 VID_CLOUD_TOO_LARGE: Esse arquivo é maior do que o armazenamento de mídia aceita (1 GiB, ou o espaço que resta).
 VID_CUT: O resto das legendas está na página.
 VID_DIRECT_BUTTON: Propor a edição
@@ -1275,15 +1275,15 @@ VID_DIRECT_CODE_CREDENTIAL_IN_REVISE: Suas palavras parecem conter uma senha ou 
 VID_DIRECT_CODE_INVALID: A resposta do diretor não era uma proposta que o verificador conseguisse ler; nada foi aplicado.
 VID_DIRECT_CODE_NOTHING_TO_REVISE: Ainda não há proposta do diretor para revisar.
 VID_DIRECT_CODE_NOT_AT_REVIEW: O diretor só trabalha enquanto o vídeo espera na revisão das legendas.
-VID_DIRECT_CODE_NO_INTONATION: A entonação desta gravação não pôde ser calculada neste computador, então o diretor não pode começar.
+VID_DIRECT_CODE_NO_INTONATION: Não consegui medir o tom de voz desta gravação, então o diretor não pode começar.
 VID_DIRECT_CODE_RECORD_LOST: As edições foram aplicadas, mas as marcas e os motivos do diretor não puderam ser salvos; a revisão guarda as edições e não mostra marca para elas. Recarregue a revisão.
 VID_DIRECT_CODE_REVISE_BAD: Suas palavras para a revisão são um parágrafo de 1 a 1000 caracteres, sem caractere de controle.
 VID_DIRECT_CODE_REVISE_CONFLICT: O que o diretor colocou antes não pode ser retirado como está; nada foi aplicado.
 VID_DIRECT_CODE_REVISE_TWICE: Dê suas palavras para a revisão uma só vez: no texto ou em um arquivo.
-VID_DIRECT_CODE_SKILL_MISSING: A skill de direção de vídeo não está nesta cópia.
-VID_DIRECT_CODE_SKILL_UNFIT: A skill de direção de vídeo desta cópia não é a que esta versão executa.
+VID_DIRECT_CODE_SKILL_MISSING: O diretor de vídeo ainda não está disponível na plataforma.
+VID_DIRECT_CODE_SKILL_UNFIT: O diretor de vídeo não combina com esta versão da plataforma, então não começou.
 VID_DIRECT_DONE: A proposta do diretor está na revisão: 3 mudanças que você pode editar ou remover aqui. Nada é aprovado por você.
-VID_DIRECT_ENVIRONMENT_OFF: O ambiente em que o diretor roda está desligado; nada foi aplicado.
+VID_DIRECT_ENVIRONMENT_OFF: A parte da plataforma que o diretor usa está desligada, então nada foi aplicado. Quem cuida da plataforma pode ligar essa parte.
 VID_DIRECT_FAILED: O diretor não terminou; nada foi aplicado.
 VID_DIRECT_MARK_NEW: texto novo
 VID_DIRECT_MARK_OWN: do seu roteiro
@@ -1293,10 +1293,10 @@ VID_DIRECT_REVISE_BUTTON: Pedir mudanças
 VID_DIRECT_SENT: Ao apertar, model-x e a empresa desse modelo recebem as palavras da sua gravação e quando cada uma foi dita, a entonação delas como palavras e números fechados, o roteiro do post, quatro números da identidade do seu vídeo e os ids e as descrições da sua biblioteca de sons e das suas fontes. Nunca uma imagem, um quadro ou qualquer áudio. Roda até 3 vezes, no máximo 15 minutos e <usd> dólares no total. Nada é aplicado até aparecer nesta revisão, onde você pode mudar ou remover.
 VID_DIRECT_SUPERVISED: Esta proposta vem de uma skill que ainda não tem resultado comprovado. Leia com cuidado.
 VID_DRAFT: O rascunho do vídeo (3.5 KiB), menor e mais rápido que o final. Responda `continue` para renderizar, ou envie correções como `palavra -> palavra`.
-VID_DRAFT_ON_PAGE: O rascunho está na página deste computador.
+VID_DRAFT_ON_PAGE: O rascunho está na página da plataforma (a página aberta no celular ainda não mostra).
 VID_EDITED: Alterado. As legendas agora estão assim:\n\nmove, review
 VID_EDITED_DRAFT: Alterado. Um novo rascunho será feito e enviado a você.
-VID_EDITED_DRAFT_PAGE: Alterado. Um novo rascunho será feito; ele estará na página deste computador.
+VID_EDITED_DRAFT_PAGE: Alterado. Um novo rascunho será feito e ficará na página da plataforma (a página aberta no celular ainda não mostra).
 VID_EDITED_GATE: Alterado. O vídeo será renderizado de novo e enviado para uma nova aprovação.
 VID_FETCHING: Recebendo a gravação.
 VID_HOW: Responda continuar quando as legendas estiverem certas, ou corrija com uma linha por correção: errado -> certo.
@@ -1342,7 +1342,7 @@ VID_SCAN_RENDER_QR_LINK: Código QR com um link para <host>, em 13:00
 VID_SCAN_RENDER_QR_LINK_NO_HOST: Código QR com um link, em 13:00
 VID_SCAN_RENDER_QR_TEXT: Código QR que contém um código de texto, em 13:00
 VID_SCAN_RENDER_QR_UNREADABLE: Foi encontrado um código QR que não pôde ser lido.
-VID_SCAN_RENDER_TEXT: Texto lido pelo computador, não verificado: "one line of text" em 13:00
+VID_SCAN_RENDER_TEXT: Texto lido automaticamente, não conferido: "one line of text" em 13:00
 VID_STOCK_ASSET_SMALL: Esta imagem é pequena demais para aparecer bem; escolha outra.
 VID_STOCK_ASSET_UNUSABLE: Este arquivo não pode ser usado; escolha outro.
 VID_STOCK_CLIP_BLOCK: Só um corte para imagem pode mostrar um vídeo, e outro bloco desenha este espaço. Escolha uma imagem para este espaço.
@@ -1358,14 +1358,14 @@ VID_STOCK_PREVIEW: Estas palavras serão enviadas para <sources>: move, review.
 VID_STOCK_PROVIDED: Mídia fornecida por notes.example (<link>)
 VID_STORYBOARD_ADVISORY: Uma imagem por cena sobre um fundo neutro. O vídeo pode ficar diferente.
 VID_STORYBOARD_NO_SCRIPT: Este post não tem roteiro para desenhar.
-VID_TOO_BIG: Este vídeo tem 3.5 KiB, e este app aceita no máximo 25 aqui. Envie pela página aberta neste computador, ou mande um link do Google Drive para ele.
+VID_TOO_BIG: Este vídeo tem 3.5 KiB, e este aplicativo aceita no máximo 25. Envie pela página da plataforma (a página aberta no celular ainda não recebe vídeos), ou mande aqui um link do Google Drive.
 VID_WEB_FAILED: A busca na internet não terminou; nada foi guardado.
 VID_WEB_LIMIT: A busca na internet já rodou 3 vezes hoje, o limite deste projeto.
 VID_WEB_NEEDS_OWN: Este arquivo precisa da sua própria aprovação depois do aviso.
 VID_WEB_NOTHING: A busca na internet não encontrou nenhuma imagem que possa ser usada.
-VID_WEB_NOT_BUILT: A busca na internet não está configurada aqui; as fontes licenciadas foram pesquisadas.
+VID_WEB_NOT_BUILT: A busca na internet ainda não está pronta na plataforma; procurei nas fontes com licença.
 VID_WEB_NO_WEB: O modelo escolhido não pode pesquisar na internet aqui; as fontes licenciadas foram pesquisadas.
-VID_WEB_PREVIEW: Estas palavras serão enviadas para a busca na internet do modelo que a executa e para o provedor desse modelo, e este computador vai baixar uma prévia de cada imagem encontrada (até 16 MiB cada) dos sites encontrados: move, review.
+VID_WEB_PREVIEW: Estas palavras serão enviadas para a busca na internet do modelo que faz a busca e para a empresa desse modelo. Depois a plataforma vai baixar uma prévia de cada imagem encontrada (até 17 MB cada) dos sites encontrados: move, review.
 VID_WEB_WARNING: Aviso de direitos autorais: este arquivo foi encontrado na internet, em <host>. A plataforma não conseguiu verificar quem é o dono nem se ele pode ser reutilizado, e a licença que a página diz ter, se houver, não foi verificada. Se você aprovar e publicar o vídeo, ele pode ser removido e sua conta pode receber uma advertência por direitos autorais. Aprove só se souber que pode usá-lo. Página de origem: <page>
 WAITS_COUNT: Aguardando você: plan.
 WD_FRI: sex
@@ -1379,7 +1379,7 @@ WEEK_SUMMARY_ABSENT_ANALYTICS: As recomendações que antecedem a semana <week_l
 WEEK_SUMMARY_ABSENT_TRENDS: Nenhuma busca de tendências foi lida para a semana <week_label>.
 WEEK_SUMMARY_APPROVE: Cada post é aprovado no seu próprio cartão, antes do horário. Nada é publicado sem isso.
 WEEK_SUMMARY_ATTACH_REFUSED: A imagem de <post> não foi anexada: <limit> é <found>, o permitido é <allowed>.
-WEEK_SUMMARY_EARLIER_MISSED: Wed 21/10/2026 13:00 America/Sao_Paulo (<post>): a entrega dele não foi enviada (este computador estava desligado ou em repouso).
+WEEK_SUMMARY_EARLIER_MISSED: Wed 21/10/2026 13:00 America/Sao_Paulo (<post>): não foi enviado para você publicar, porque a plataforma estava desligada nessa hora.
 WEEK_SUMMARY_EARLIER_UNMARKED: Wed 21/10/2026 13:00 America/Sao_Paulo (<post>): entregue, e nenhum endereço voltou. Se foi publicado, responda à entrega dele com o endereço.
 WEEK_SUMMARY_HANDOVER_NOBODY: Nenhum chat pode receber as entregas: um remetente listado precisa de approve-effect-publish.
 WEEK_SUMMARY_HEAD: A semana de <week> em social-x: 3 posts.

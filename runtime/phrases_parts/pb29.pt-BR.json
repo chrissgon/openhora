@@ -8,8 +8,8 @@
   "HANDOVER_STEP_CAPTION": "1. Publique a legenda abaixo.",
   "HANDOVER_STEP_COMMENT": "2. Publique o primeiro comentário abaixo como primeiro comentário do post.",
   "HANDOVER_STEP_REPLY": "{n}. Responda a esta mensagem com o endereço do post.",
-  "HANDOVER_COUNT_ONLY": "Este aplicativo recebe apenas contagens, então o post não é enviado aqui: pegue a legenda e a imagem do projeto na página deste computador e depois responda a esta mensagem com o endereço do post.",
-  "HANDOVER_IMAGE_NOT_SENT": "A imagem não é enviada aqui: {why}. Pegue-a do projeto na página deste computador.",
+  "HANDOVER_COUNT_ONLY": "Este aplicativo recebe apenas contagens, então o post não é enviado aqui: pegue a legenda e a imagem nos arquivos do projeto e depois responda a esta mensagem com o endereço do post.",
+  "HANDOVER_IMAGE_NOT_SENT": "A imagem não é enviada aqui: {why}. Pegue-a nos arquivos do projeto.",
   "HANDOVER_WHY_CHANGED": "ela mudou depois de ser anexada",
   "HANDOVER_WHY_MISSING": "ela não está mais no projeto",
   "HANDOVER_WHY_NOT_ATTACHED": "o passo de imagens desta semana não a anexou",
@@ -17,7 +17,7 @@
   "HANDOVER_WHY_APP": "este aplicativo não conseguiu recebê-la",
   "HANDOVER_NO_TEXT": "Não foi possível ler o texto do post em {content}: pegue-o do projeto.",
   "HANDOVER_IMAGE": "A imagem do post acima, como arquivo ({size}, sha256 {sha12}...).",
-  "HANDOVER_PIECE_FAILED": "Uma parte desta entrega não pôde ser enviada: pegue o post do projeto na página deste computador.",
+  "HANDOVER_PIECE_FAILED": "Uma parte deste post não pôde ser enviada aqui: pegue o post nos arquivos do projeto.",
   "HANDOVER_REMIND": "Ainda sem endereço para o post de {day} {time} {zone} em {place}. Se ele foi publicado, responda à entrega dele com o endereço do post.",
   "HANDOVER_RECORDED": "Registrado: {address}. O horário dele no calendário agora é manual.",
   "HANDOVER_RECORDED_KEPT": "Registrado: {address}. O horário dele no calendário continua {status}.",
@@ -34,7 +34,7 @@
   "WEEK_SUMMARY_POST_HANDOVER": "{day} {time} {zone}: {first_line} (imagem: {image}). Entregue aqui {lead} minutos antes do horário, para publicar à mão.",
   "WEEK_SUMMARY_POST_LATE_MANUAL": "{day} {time} {zone}: {first_line}. O horário passou há mais de uma hora: sem entrega.",
   "WEEK_SUMMARY_HANDOVER_NOBODY": "Nenhum chat pode receber as entregas: um remetente listado precisa de approve-effect-publish.",
-  "WEEK_SUMMARY_EARLIER_MISSED": "{day} {time} {zone} ({post}): a entrega dele não foi enviada (este computador estava desligado ou em repouso).",
+  "WEEK_SUMMARY_EARLIER_MISSED": "{day} {time} {zone} ({post}): não foi enviado para você publicar, porque a plataforma estava desligada nessa hora.",
   "WEEK_SUMMARY_EARLIER_UNMARKED": "{day} {time} {zone} ({post}): entregue, e nenhum endereço voltou. Se foi publicado, responda à entrega dele com o endereço.",
   "ASK_POST_BY_HAND": " (publicado à mão)"
  }

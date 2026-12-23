@@ -46,7 +46,7 @@ def test_the_document_holds_the_rows_and_the_body_and_card_hold_counts_and_the_l
     assert dd.check(copy.deepcopy(d)) and d["audio"] == ROWS and d["audio_drawn"] == DRAWN
     assert dd.audio_lines(d) == [["CARD_VIDEO_AUDIO_COUNTS", {"music": "1", "effects": "3"}], ["CARD_VIDEO_AUDIO_LOUDNESS", {"lufs": "-14.0", "peak": "-1.5"}],
                                 ["CARD_VIDEO_AUDIO_LICENCES", {"count": "2", "sha": SHA_ROWS}]]
-    assert dd.audio_sentences(d) == ["Sound: 1 music, 3 effects", "Target loudness: -14.0 LUFS, -1.5 dBTP", f"2 sounds; their licences are on this computer's page (sha256 {SHA_ROWS})"]
+    assert dd.audio_sentences(d) == ["Sound: 1 music, 3 effects", "Target loudness: -14.0 LUFS, -1.5 dBTP", f"2 sounds; their licences are on the platform's page, but not yet on one opened on a phone (check code {SHA_ROWS})"]
     assert SHA_ROWS == hashlib.sha256(json.dumps(ROWS, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")).hexdigest()
     card, body = dd.card_lines(d, DIGEST), dd.body(d, DIGEST)
     assert phrases.card_valid(card) and phrases.card_text(card) == body
@@ -56,8 +56,8 @@ def test_the_document_holds_the_rows_and_the_body_and_card_hold_counts_and_the_l
     assert "Sound: 1 music, 3 effects" in body
     assert dd.summary(d)["audio"] == 2
     portuguese = phrases.card_text(card, {"language": "pt-BR"})
-    assert "Som: 1 música, 3 efeitos" in portuguese and LICENCE not in portuguese and "na página deste computador" in portuguese
-    assert "my own track" not in body and "this computer's page (sha256 " + SHA_ROWS + ")" in body      # the licence lines are on the page alone, like the credits
+    assert "Som: 1 música, 3 efeitos" in portuguese and LICENCE not in portuguese and "na página da plataforma" in portuguese
+    assert "my own track" not in body and "the platform's page, but not yet on one opened on a phone (check code " + SHA_ROWS + ")" in body      # the licence lines are on the page alone, like the credits
 
 
 def test_without_what_the_renderer_drew_the_counts_are_the_items_and_there_is_no_loudness_line():
