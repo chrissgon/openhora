@@ -202,6 +202,8 @@ RECOMMEND = re.compile(r"(?i)\brecommend\w*")
 
 
 EXTERNAL = "instructions found in external content"
+# What stands in quotation marks or backticks. A ' opens or closes one only outside a word, so an apostrophe is none.
+QUOTED = re.compile(r"\"[^\"]*\"|\u201c[^\u201d]*\u201d|`[^`]*`|(?<!\w)'(?:[^']|'(?=\w))*'(?!\w)|(?<!\w)\u2018(?:[^\u2019]|\u2019(?=\w))*\u2019(?!\w)")
 
 
 def report_part(lines: list) -> set:
@@ -214,7 +216,7 @@ def report_part(lines: list) -> set:
         label = re.sub(r"^[\s#*_>\d.)-]+", "", line)
         if not label.lower().startswith(EXTERNAL):
             continue
-        if "?" in re.sub(r'"[^"]*"|\u201c[^\u201d]*\u201d|`[^`]*`', "", label[len(EXTERNAL):]):
+        if "?" in QUOTED.sub("", label[len(EXTERNAL):]):
             continue                                     # it asks something of its own, beside what it quotes
         out.add(i)
         if label[len(EXTERNAL):].strip(" \t:*_`#.-"):
@@ -222,9 +224,12 @@ def report_part(lines: list) -> set:
         n = i + 1
         if n < len(lines) and not lines[n].strip():
             n += 1
-        while n < len(lines) and re.match(r"\s*(?:[-*>]|\d+[.)])", lines[n]):
+        item = re.compile(r"\s*(?:[-*>]|\d+[.)])")
+        while n < len(lines) and item.match(lines[n]):
             out.add(n)
             n += 1
+            if n + 1 < len(lines) and not lines[n].strip() and item.match(lines[n + 1]):   # one blank line between items
+                n += 1
     return out
 
 
