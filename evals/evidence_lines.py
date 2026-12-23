@@ -40,6 +40,17 @@ the adapter each one's entry names), a new file also needs every model of its he
 adapter (D18): evidence of any other model, or of a lab model through another adapter, is a person's own and stays in
 the local evidence folder.
 
+The record of a dropped test
+----------------------------
+A lab file may hold, in place of an event, ONE line with "record": "dropped" (eval_run.py --close of an open event whose skill
+folder changed during it). It says that a test was dropped, and nothing else: it has no score, no run line and no gate, and
+every reader of events leaves it out (eval_status.events_of), so it reaches no figure. Its closed form, every key required
+except "imported" (the marker of a skill from outside): record; skill; test; kind; version and content_sha256 (those the
+dropped event started with); found_sha256 (the folder's content hash at the close, not content_sha256, or null when it could
+not be read); reason (DROP_REASONS); started and date (the day of the close, UTC); models and adapters (the list header);
+cases ({case id: hash}); planned_runs and scored_runs (numbers of runs, scored not above planned); imported (true). The
+strict reading asks of its models and adapters what it asks of an event line's. `dropped_line_problems` judges the line.
+
 Field evidence lines (scripts/evidence.py, `field_line_problems` of eval_status.py) have no event line to
 state their models and keep being read against the gate file's list; that is outside this module.
 
@@ -199,6 +210,10 @@ GATE_KEYS = ("passed", "with", "baseline", "threshold", "tolerance")
 # The gate's result gain (the gate file's min_result_gain at the test's day and the figures): optional, a committed line without them is valid.
 GATE_GAIN_KEYS = ("result_gain", "base_result", "min_result_gain", "gain_cases")
 SOURCES = ("community",)  # the closed list of the event line's "source" marker; absent in a lab file and in a local one
+DROPPED_REQUIRED = ("record", "skill", "test", "kind", "version", "content_sha256", "found_sha256", "reason", "started", "date",
+                    "models", "adapters", "cases", "planned_runs", "scored_runs")
+DROPPED_OPTIONAL = ("imported",)
+DROP_REASONS = ("skill-folder-changed",)
 COMMUNITY_FILE_RE = re.compile(r"community-([0-9]{1,20})-([0-9]{1,20})-([0-9]{1,4})(\.jsonl|\.manifest\.json|\.sigstore\.json)")
 # The manifest of a community run says what the run was. It is attested with the evidence file (one attestation, two
 # subjects), so its values are the workflow's and not the contributor's. No free text: every value has a form below.
@@ -498,6 +513,49 @@ def event_line_problems(line, models=None):
     return out
 
 
+def dropped_line_problems(line, models=None):
+    """Why the record of a dropped test is outside its form (the module docstring); models is the allowlist of the strict
+    reading, as in event_line_problems."""
+    out = _keys(line, DROPPED_REQUIRED, DROPPED_OPTIONAL)
+    if out:
+        return out
+    bad = lambda key, form: out.append(f"{key} must be {form}")
+    if line["record"] != "dropped":
+        bad("record", "\"dropped\"")
+    if not _is(NAME_RE, line["skill"]):
+        bad("skill", "a skill name")
+    if not _is(TEST_ID_RE, line["test"]):
+        bad("test", "a test id (YYYYMMDDTHHMMSSZ-8 hex)")
+    if line["kind"] not in KINDS:
+        bad("kind", "full, partial or quick")
+    if not _is(VERSION_RE, line["version"]):
+        bad("version", "X.Y.Z")
+    if not _is(HEX64_RE, line["content_sha256"]):
+        bad("content_sha256", "64 hexadecimal characters")
+    found = line["found_sha256"]
+    if found is not None and not (_is(HEX64_RE, found) and found != line["content_sha256"]):
+        bad("found_sha256", "null, or 64 hexadecimal characters other than content_sha256")
+    if line["reason"] not in DROP_REASONS:
+        bad("reason", "one of " + ", ".join(DROP_REASONS))
+    for key in ("started", "date"):
+        if not _date(line[key]):
+            bad(key, "YYYY-MM-DD")
+    out += _header(line, models)[1]
+    if not isinstance(line["models"], list):
+        bad("models", "a list of model ids")
+    cases = line["cases"]
+    if not (isinstance(cases, dict) and cases and all(_is(CASE_ID_RE, k) and _is(HEX64_RE, v) for k, v in cases.items())):
+        bad("cases", "{case id: the case's hash}, at least one")
+    planned, scored = line["planned_runs"], line["scored_runs"]
+    if not _count(planned):
+        bad("planned_runs", "a whole number, 0 or more")
+    if not (_count(scored) and (not _count(planned) or scored <= planned)):
+        bad("scored_runs", "a whole number from 0 to planned_runs")
+    if "imported" in line and line["imported"] is not True:
+        bad("imported", "true when present")
+    return out
+
+
 def _local_model_ok(model, value):
     """Whether one entry of an event line's "local_model" is in its closed form, and the model id is the local id of its weights."""
     m = LOCAL_ID_RE.fullmatch(model) if isinstance(model, str) else None
@@ -635,21 +693,16 @@ def evidence_file_problems(path, root=None, skill=None, strict=None):
     if event is None:
         return problems
     models = set(strict["models"]) if strict else None
+    if event.get("record") == "dropped":
+        first = dropped_line_problems(event, models)
+        problems += [f"line 1: {p}" for p in first]
+        if runs:
+            problems.append("a dropped record is the one line of its file: nothing follows it")
+        return problems + ([] if first else _identity_problems(event, m.group(1), skill, strict))
     first = event_line_problems(event, models)
     problems += [f"line 1: {p}" for p in first]
     if not first:
-        if event["test"] != m.group(1):
-            problems.append("line 1: test differs from the file's name")
-        if skill is not None and event["skill"] != skill:
-            problems.append(f"line 1: skill must be the folder's name, {skill}")
-        for model, adapter in event_model_pairs(event) if strict and "lab" in strict else []:
-            if model not in strict["lab"]:
-                problems.append(f"line 1: {model} is not one of the gate file's lab models ({', '.join(sorted(strict['lab']))}): "
-                                "evidence of any other model stays on the machine that made it (the local evidence folder), "
-                                "never in the repository")
-            elif strict["lab"][model] is not None and adapter != strict["lab"][model]:
-                problems.append(f"line 1: {model} ran through the adapter {adapter}, and the one its entry in the gate file "
-                                f"names is {strict['lab'][model]}: evidence in the repository is of the configured pair")
+        problems += _identity_problems(event, m.group(1), skill, strict)
         if "source" in event:
             problems.append("line 1: source belongs to a community evidence file (community-<run id>.jsonl) only: a lab file, "
                             "and a person's local file, never carries it")
@@ -661,6 +714,25 @@ def evidence_file_problems(path, root=None, skill=None, strict=None):
         problems += [f"line {n}: {p}" for p in run_line_problems(line, None if first else event, models)]
     if not first and not problems:
         problems += run_count_problems(event, [line for _, line in runs])
+    return problems
+
+
+def _identity_problems(line, test, skill, strict):
+    """What the first line of a lab file, an event or a dropped record, must agree with: the file's name, the folder and,
+    read strictly, the gate file's lab models through their adapters."""
+    problems = []
+    if line["test"] != test:
+        problems.append("line 1: test differs from the file's name")
+    if skill is not None and line["skill"] != skill:
+        problems.append(f"line 1: skill must be the folder's name, {skill}")
+    for model, adapter in event_model_pairs(line) if strict and "lab" in strict else []:
+        if model not in strict["lab"]:
+            problems.append(f"line 1: {model} is not one of the gate file's lab models ({', '.join(sorted(strict['lab']))}): "
+                            "evidence of any other model stays on the machine that made it (the local evidence folder), "
+                            "never in the repository")
+        elif strict["lab"][model] is not None and adapter != strict["lab"][model]:
+            problems.append(f"line 1: {model} ran through the adapter {adapter}, and the one its entry in the gate file "
+                            f"names is {strict['lab'][model]}: evidence in the repository is of the configured pair")
     return problems
 
 
