@@ -300,7 +300,7 @@ def test_the_day_and_the_hold_are_limits_the_operation_keeps_even_when_the_bridg
     monkeypatch.setattr(attachments, "HELD_MAX", 2)
     case.hold(PDF)
     case.hold(PDF)
-    with pytest.raises(ops.OpsError, match="2 files wait for your answer already. Answer them first \\(/pending\\)."):
+    with pytest.raises(ops.OpsError, match="2 files wait for your answer already. Answer them first: send \"/pending\" to see them."):
         case.hold(PDF)
     assert [r["status"] for r in case.rows()] == ["held", "held", "refused"]
     monkeypatch.setattr(attachments, "HELD_MAX", 10)
@@ -331,7 +331,7 @@ def test_the_id_of_a_source_comes_from_the_name_unless_the_caption_named_one_and
 
 def test_a_caption_that_names_a_source_of_another_type_is_refused_and_a_registered_file_source_is_refreshed(case):
     ops.source_add(case.path, "board-notes", "notion", "0123456789abcdef0123456789abcdef")
-    with pytest.raises(ops.OpsError, match="`board-notes` is a notion source: a file cannot be added to it"):
+    with pytest.raises(ops.OpsError, match="`board-notes` is not a source made from a file \\(it is of the type notion\\), so a file cannot be added to it"):
         case.hold(PDF, target="board-notes")
     assert [(r["status"], r["code"]) for r in case.rows()] == [("refused", "target")]
     ops.source_add(case.path, "q3-plan", "file", "q3.pdf")
@@ -485,7 +485,7 @@ def test_the_source_a_file_would_be_added_to_is_looked_at_again_when_it_is_added
     ops.source_add(case.path, "report", "file", "report.csv")
     store, conn = case.ctx["store"], case.ctx["conn"]
     sources.import_version(case.ctx, store.source_get(conn, "report"), b"a,b\n1,2\n3,4\n5,6\n", convert=standin_convert)
-    with pytest.raises(ops.OpsError, match="The source `report` changed since this file arrived. Discard it \\(/discard 1\\) and send it again."):
+    with pytest.raises(ops.OpsError, match="The source report changed since this file arrived. Send \"/discard 1\" to discard it, then send the file again."):
         ops.attachment_add(case.path, done["attachment"]["id"], channel="messaging", sender=SENDER)
     assert case.rows()[0]["status"] == "held", "nothing was decided, the person can discard it"
 

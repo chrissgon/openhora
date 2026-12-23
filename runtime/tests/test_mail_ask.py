@@ -920,8 +920,8 @@ def test_the_portuguese_sentences_say_summarize_and_never_read():
     pt = {"language": "pt-BR"}
     assert phrases.text("UNDERSTOOD_MAIL_SUMMARY", pt, which=phrases.text("MA_WHICH_N", pt, n="2"), cap="0,25") == (
         "resumir o e-mail 2, porque mostrar o texto original não está liberado por aqui (um modelo lê esse e-mail numa execução isolada, até US$ 0,25)")  # validate: allow english-only -- the Portuguese sentences of the phrase table, pinned literally
-    assert phrases.text("MA_PICK", pt, n=1, box="Gmail") == "Diga “resuma o 1 do Gmail”, com o número e a caixa do que você quer."  # validate: allow english-only -- the Portuguese sentences of the phrase table, pinned literally
-    assert phrases.text("MA_WHICH_SAY_TWO", pt, n=1, first_box="Gmail", second_box="Outlook") == "Diga “resuma o 1 do Gmail” ou “do Outlook”."
+    assert phrases.text("MA_PICK", pt, n=1, box="Gmail") == 'Diga "resuma o 1 do Gmail", com o número e a caixa do que você quer.'  # validate: allow english-only -- the Portuguese sentences of the phrase table, pinned literally
+    assert phrases.text("MA_WHICH_SAY_TWO", pt, n=1, first_box="Gmail", second_box="Outlook") == 'Diga "resuma o 1 do Gmail" ou "do Outlook".'
     assert phrases.text("MA_READ", pt, box="Gmail", line="Aurora Team · Your Orbit plan is now Zenith · hoje 06:00") == "Lido: Aurora Team · Your Orbit plan is now Zenith · hoje 06:00 (Gmail)."
     assert phrases.text("MA_NUMBER_CHECK", pt, values="999") == "Confira: 999 não aparece no e-mail."  # validate: allow english-only -- the Portuguese sentences of the phrase table, pinned literally
     assert phrases.text("MA_NOT_FOUND", pt) == "O e-mail não traz a resposta." and phrases.text("MA_SUMMARY_QUESTION", pt) == "Resuma o que este e-mail diz."  # validate: allow english-only -- the Portuguese sentences of the phrase table, pinned literally

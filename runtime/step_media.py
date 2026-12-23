@@ -583,8 +583,8 @@ def _review_decision(ctx: steps.Context, state: dict) -> dict:
     cut = sum(1 for p in _json(store, rid, PROPOSAL_EDL).get("proposals") or [] if p.get("default") == "cut")
     note = _prefill_sounds(store, rid, state)
     lines = [f"{state['steps']['transcribe']['result']['words']} words were transcribed.",
-             f"{_below_threshold(beats)} beats are below the match threshold.",
-             "A still was made for the face box." if STILL_NAME.fullmatch(str(still.get("name") or "")) else "No still was made for the face box.",
+             f"In {_below_threshold(beats)} parts, what was said matches the script poorly.",
+             "A picture was made to show where the face is." if STILL_NAME.fullmatch(str(still.get("name") or "")) else "No picture was made to show where the face is.",
              f"{cut} repeated take{'' if cut == 1 else 's'} will be cut by rule; open the captions to keep one."] + ([note] if note else []) + [REVIEW_NEXT]
     return {"title": "Check the captions", "body": "\n".join(lines)}
 

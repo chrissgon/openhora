@@ -51,7 +51,7 @@ RECENT = 20
 FILE_CODES = ("credential", "size", "type", "convert", "macro")     # the codes of a SourcesError that are the file's doing: the file is refused and deleted
                                                                       # (`convert` is the converter refusing the file's content; `converter`, the machine failing to run it, is not)
 REASONS = {"credential": "it holds what looks like a password or a key", "size": "its text is too large for one source",
-           "convert": "it could not be read as a document", "macro": "it holds macros, which are never converted", "type": "it is not a type that is read as a source",
+           "convert": "it could not be read as a document", "macro": "it holds macros (small programs inside the file), which are never converted", "type": "it is not a type that is read as a source",
            "changed": "it changed while it waited", "mismatch": "its content is not of the type it says", "target": "the source it names is not a file source"}
 LIMITS = {"file_cap": att.FILE_CAP, "day_files": att.DAY_FILES, "day_bytes": att.DAY_BYTES, "held_max": att.HELD_MAX,
           "per_message": att.PER_MESSAGE, "held_days": att.HELD_DAYS}

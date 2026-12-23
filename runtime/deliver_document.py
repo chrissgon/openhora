@@ -230,11 +230,11 @@ def _measured_ok(value) -> bool:
     return True
 
 
-AUDIO_WORDS = {"counts": "Sound: {music} music, {effects} effects", "loudness": "Target loudness: {lufs} LUFS, {peak} dBTP",
-               "measured_linear": "Mix measured before the master: {lufs} LUFS, {peak} dBTP; the master applied a constant gain",
-               "measured_limited": "Mix measured before the master: {lufs} LUFS, {peak} dBTP; the master applied a constant gain and a peak limiter",
-               "measured_dynamic": "Mix measured before the master: {lufs} LUFS, {peak} dBTP; the level could not be held with a constant gain",
-               "measured_silent": "Mix measured before the master: silent, no gain was applied",
+AUDIO_WORDS = {"counts": "Sound: {music} music, {effects} effects", "loudness": "Volume asked for: {lufs}, highest peak {peak}",
+               "measured_linear": "Volume measured before the final adjustment: {lufs}, peak {peak}; the adjustment raised or lowered the whole sound equally",
+               "measured_limited": "Volume measured before the final adjustment: {lufs}, peak {peak}; the adjustment raised or lowered the whole sound equally and held back the loudest peaks",
+               "measured_dynamic": "Volume measured before the final adjustment: {lufs}, peak {peak}; adjusting the whole sound equally was not enough to reach the volume",
+               "measured_silent": "Volume measured before the final adjustment: no sound, so nothing was adjusted",
                "licences": "{count} sounds; their licences are on the platform's page, but not yet on one opened on a phone (check code {sha})",
                "credits": "{count} sounds need a credit; the credit text is on the platform's page, but not yet on one opened on a phone (check code {sha})", "warning": "Warning: {text}"}
 

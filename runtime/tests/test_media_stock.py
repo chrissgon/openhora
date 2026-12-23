@@ -305,7 +305,7 @@ def test_a_clip_pick_is_refused_on_an_engine_that_draws_no_clips(world, monkeypa
     pick(world, found["task"], "beat7", done["slots"][0]["candidates"][0]["pick"], review_of(world)["revision"])
     with pytest.raises(ops_core.OpsError) as refused:
         ops.video_media_fetch_picks(world["path"], found["task"])
-    assert "clip_not_drawn" in str(refused.value) and "cannot draw clips" in str(refused.value) and found["sources"].of("fetch") == []
+    assert "clip_not_drawn" in str(refused.value) and "Clips cannot be placed in this video yet" in str(refused.value) and found["sources"].of("fetch") == []
 
 
 def test_the_fetched_answer_is_checked_the_licence_the_hash_the_size_and_the_renderers_files(world, monkeypatch):

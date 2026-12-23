@@ -42,7 +42,7 @@ def test_a_word_followed_by_a_signature_approves_the_card_it_replies_to(world, s
 @pytest.mark.parametrize("header", HEADERS)
 def test_a_word_followed_by_quoted_history_approves(world, header):
     shown = email(world)
-    world.say(f"aprovo\n\n{header}\n> northwind-shop \u00b7 plan #1\n> Reply yes to approve or no to decline.", reply_to=shown)
+    world.say(f"aprovo\n\n{header}\n> northwind-shop \u00b7 plan #1\n> Reply \"yes\" to approve or \"no\" to decline.", reply_to=shown)
     assert approvals(world) == [(1, "a" * 64)]
 
 

@@ -3,7 +3,7 @@
   "table": {
     "VID_DIRECT_BUTTON": "Propor a edição",
     "VID_DIRECT_REVISE_BUTTON": "Pedir mudanças",
-    "VID_DIRECT_SENT": "Ao apertar, {model} e a empresa desse modelo recebem as palavras da sua gravação e quando cada uma foi dita, a entonação delas como palavras e números fechados, o roteiro do post, quatro números da identidade do seu vídeo e os ids e as descrições da sua biblioteca de sons e das suas fontes. Nunca uma imagem, um quadro ou qualquer áudio. Roda até {runs} vezes, no máximo {minutes} minutos e {usd} dólares no total. Nada é aplicado até aparecer nesta revisão, onde você pode mudar ou remover.",
+    "VID_DIRECT_SENT": "Ao apertar, {model} e a empresa desse modelo recebem as palavras da sua gravação e quando cada uma foi dita, o tom de voz (só em palavras de uma lista fixa e números), o roteiro do post, quatro números da identidade do seu vídeo e os códigos e as descrições da sua biblioteca de sons e das suas fontes. Nunca uma imagem, um quadro ou qualquer áudio. Roda até {runs} vezes, no máximo {minutes} minutos e {usd} dólares no total. Nada é aplicado até aparecer nesta revisão, onde você pode mudar ou remover.",
     "VID_DIRECT_DONE": "A proposta do diretor está na revisão: {count} mudanças que você pode editar ou remover aqui. Nada é aprovado por você.",
     "VID_DIRECT_NOT_APPLIED": "{count} mudanças propostas não foram aplicadas; cada uma diz por quê.",
     "VID_DIRECT_FAILED": "O diretor não terminou; nada foi aplicado.",
@@ -19,7 +19,7 @@
     "VID_DIRECT_CODE_NOTHING_TO_REVISE": "Ainda não há proposta do diretor para revisar.",
     "VID_DIRECT_CODE_SKILL_MISSING": "O diretor de vídeo ainda não está disponível na plataforma.",
     "VID_DIRECT_CODE_SKILL_UNFIT": "O diretor de vídeo não combina com esta versão da plataforma, então não começou.",
-    "VID_DIRECT_CODE_INVALID": "A resposta do diretor não era uma proposta que o verificador conseguisse ler; nada foi aplicado.",
+    "VID_DIRECT_CODE_INVALID": "Não consegui ler a resposta do diretor como uma proposta; nada foi aplicado.",
     "VID_DIRECT_CODE_CONFLICT": "A revisão mudou enquanto a proposta entrava; nada foi aplicado. Aperte o botão de novo.",
     "VID_DIRECT_CODE_RECORD_LOST": "As edições foram aplicadas, mas as marcas e os motivos do diretor não puderam ser salvos; a revisão guarda as edições e não mostra marca para elas. Recarregue a revisão.",
     "VID_DIRECT_CODE_REVISE_CONFLICT": "O que o diretor colocou antes não pode ser retirado como está; nada foi aplicado.",

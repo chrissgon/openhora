@@ -200,7 +200,7 @@ def test_english_is_byte_for_byte_what_the_modules_said_before_the_table():
         "QUEUED": "Got it: I will answer this after the current one.",
         "QUEUE_STOPPED": "I did not answer: the platform stopped receiving messages. Send it again.",
         "UNREAD_MANY": "{n} messages sent to this channel could not be read and were set aside: nothing was done with them. If one was yours, send it again.",
-        "MORE_LINE": "And {n} more waiting. Send /pending to list them.",
+        "MORE_LINE": 'And {n} more waiting. Send "/pending" to list them.',
         "ASK_HINT": 'To answer from your sources, send "/ask" and your question.',
         "QUOTE_CHECKED": 'Checked quote [{id}]: "{text}"',
         "UNPROVEN": "Take care: {skill} has not passed its tests on the model {model} yet; check the answer against the quotes.",
@@ -254,7 +254,7 @@ def test_a_key_a_table_lacks_falls_back_to_english_and_a_key_english_lacks_is_an
 
 def test_the_kind_of_a_decision_is_a_word_of_the_language_and_an_unknown_kind_stays_as_it_is():
     assert [phrases.kind_word(k, PT_CFG) for k in ("plan", "effect", "question", "review", "acceptance", "your_document")] == [
-        "plano", "pedido", "pergunta", "revisão", "aceite", "documento"]  # validate: allow english-only -- the expected Portuguese sentence of the phrase table's pt-BR column
+        "plano", "pedido de aprovação", "pergunta", "revisão", "aceite", "documento"]  # validate: allow english-only -- the expected Portuguese sentence of the phrase table's pt-BR column
     assert [phrases.kind_word(k, None) for k in ("plan", "effect", "question", "review", "acceptance", "your_document")] == [
         "plan", "request", "question", "review", "acceptance", "your_document"]
     assert phrases.kind_word("attachment", PT_CFG) == "attachment" and phrases.kind_word("plan", {"language": "fr"}) == "plan"

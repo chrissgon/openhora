@@ -359,7 +359,7 @@ def test_the_checklist_is_sent_once_per_sender_and_version_before_the_video_runs
     assert sent_count(w) == 1, "the same sender's second video does not send it again"
     w.send([w.video_file()], text=STEM, sender=THIRD)
     assert sent_count(w) == 2, "another sender with the group gets it on the first video"
-    monkeypatch.setattr(checklist, "CHECKLIST_VERSION", 2)
+    monkeypatch.setattr(checklist, "CHECKLIST_VERSION", checklist.CHECKLIST_VERSION + 1)
     w.send([w.video_file()], text=STEM)
     assert sent_count(w) == 3, "a new version sends it once more"
     w.send([w.video_file()], text=STEM)
