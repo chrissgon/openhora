@@ -586,7 +586,7 @@ function gardenRequests(ctx, lot, dress, patio) {
   const cut = patio ? PATIO_SIDE : 0;
   if (cut) patioSide(ctx, lot, 0, cut);
   const rest = { ...lot, x: lot.x + cut, w: W - cut };
-  stamp(ctx, rest, rest.w < 640 ? SIDE_LAWN(rest.w, axis(rest)) : GARDENS[gardenTemplate(lot.b, /** @type {number} */ (lot.side))](rest.w, axis(rest)), dress);
+  stamp(ctx, rest, rest.w < 640 ? SIDE_LAWN(rest.w, axis(rest)) : GARDENS[gardenTemplate(lot.b, /** @type {number} */ (lot.side))](rest.w, axis(rest), /** @type {number} */ (lot.side)), dress);
 }
 
 /**

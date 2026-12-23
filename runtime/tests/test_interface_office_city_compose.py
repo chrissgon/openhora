@@ -521,6 +521,8 @@ for (let x0 = -7; x0 <= 3; x0++) for (let y0 = -7; y0 <= 3; y0++) {
   for (let x = x0; x < x0 + 5; x++) for (let y = y0; y < y0 + 5; y++) seen.add(T.lakeSig({ x, y }));
   if (seen.size !== 25) repeats++;
 }
+// and no outline comes back five rows down a column, the step at which a park template repeats
+for (let x = -9; x <= 9; x++) for (let y = -9; y <= 9; y++) if (T.lakeSig({ x, y }) === T.lakeSig({ x, y: y + 5 })) repeats++;
 const N = 60, raster = (parts) => Array.from({ length: N * N }, (_, i) => { const x = ((i % N) + 0.5) / N * 2 - 1, y = (Math.floor(i / N) + 0.5) / N * 2 - 1; return parts.some(([cx, cy, rx, ry]) => ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 <= 1); });
 const shapes = Array.from({ length: 25 }, (_, s) => T.lakeShape(s));
 const pics = shapes.map(raster);
@@ -633,8 +635,10 @@ for (const plan of PLANS) for (const blk of plan.blocks) {
   most = Math.max(most, features.filter((f) => f.f === "pond").length);
   for (const f of features) if (f.f === "walk") { lakes++; for (const [cx, cy, rx, ry] of f.outer) if (cx - rx < blk.x || cx + rx > blk.x + blk.w || cy - ry < blk.y || cy + ry > blk.y + blk.h) outside++; }
 }
-console.log(JSON.stringify({ first, most, outside, lakes }));
+const sigs = ["p0", "p1", "p2", "p3"].map((id) => blockDecor(four, four.buildings.find((f) => f.id === id).b, null).features.find((f) => f.f === "pond").sig);
+console.log(JSON.stringify({ first, most, outside, lakes, sigs }));
 """)
+    assert out["sigs"][1] != out["sigs"][3], "the second and the fourth project, one column five rows apart, have different lakes"
     assert out["first"] == [1, 1, 1, 1], "a lake garden beside each of the first four projects"
     assert out["most"] == 1 and out["lakes"] > 50 and out["outside"] == 0, "a lake, its verge and its walk lie inside their block"
 
@@ -695,7 +699,7 @@ for (const c of cases.values()) {
   if (c.lot.kind !== "garden") continue;
   const patio = isPatio(c), l = c.lot, W = patio && l.w >= 640 ? l.w - 290 : l.w, x = l.x + l.w - W;
   const axis = Math.round((x + W / 2 - c.blk.x) / 96) * 96 + c.blk.x - x;
-  const t = W < 256 ? T.STRIP(W) : W < 640 ? (patio && l.w < 640 ? T.PATIO_LAWN(W) : T.SIDE_LAWN(W, axis)) : T.GARDENS[T.gardenTemplate(l.b, l.side)](W, axis);
+  const t = W < 256 ? T.STRIP(W) : W < 640 ? (patio && l.w < 640 ? T.PATIO_LAWN(W) : T.SIDE_LAWN(W, axis)) : T.GARDENS[T.gardenTemplate(l.b, l.side)](W, axis, l.side);
   spots.push(...t.spots.map((s) => [s, W]));
 }
 console.log(JSON.stringify({ lost: lost.slice(0, 12), n: lost.length, tombs, out: spots.filter(([[x, y, w, h], W]) => x < 0 || y < 0 || x + w > W || y + h > 592), spots: spots.length }));
@@ -714,21 +718,22 @@ for (const [key, c] of cases) {
   const paths = features.filter((f) => f.f === "paths");
   const rects = paths.flatMap((f) => f.rects).filter(([x]) => x >= c.lot.x && x < c.lot.x + c.lot.w);
   const rounds = paths.flatMap((f) => f.rounds), decks = features.filter((f) => f.f === "deck"), walks = features.filter((f) => f.f === "walk");
+  const beds = features.filter((f) => f.f === "bed");
   for (const [x, y, w, h] of rects) {
-    if (w > h) continue;
-    // the two ends of a path that runs north to south: the block's edge, a round plaza, another path, a deck or a lake's walk
-    for (const [ex, ey, edge] of [[x + w / 2, y, blk.y], [x + w / 2, y + h, blk.y + blk.h]]) {
-      const atEdge = ey === edge;
+    // both ends of a path, along its length: the block's edge, a round plaza, another path, a deck, a bed or a lake's walk
+    const across = w > h;
+    const ends = across ? [[x, y + h / 2, x === blk.x, { x: blk.x - SIDEWALK, y, w: SIDEWALK, h }], [x + w, y + h / 2, x + w === blk.x + blk.w, { x: x + w, y, w: SIDEWALK, h }]]
+      : [[x + w / 2, y, y === blk.y, { x, y: y - SIDEWALK, w, h: SIDEWALK }], [x + w / 2, y + h, y + h === blk.y + blk.h, { x, y: y + h, w, h: SIDEWALK }]];
+    for (const [ex, ey, atEdge, before] of ends) {
       if (atEdge) {
         mouths++;
-        const before = { x, y: edge === blk.y ? edge - SIDEWALK : edge, w, h: SIDEWALK };
-        for (const it of items) if (it.kind !== "path" && meets(rectOf(it), before)) blocked.push([key, it.kind, it.x - x, it.y - edge]);
+        for (const it of items) if (it.kind !== "path" && meets(rectOf(it), before)) blocked.push([key, it.kind, it.x - x, it.y - y]);
       }
       const on = atEdge || rounds.some(([cx, cy, rx, ry]) => ((ex - cx) / rx) ** 2 + ((ey - cy) / ry) ** 2 <= 1)
         || rects.some((r) => !(r[0] === x && r[1] === y) && ex >= r[0] && ex <= r[0] + r[2] && ey >= r[1] && ey <= r[1] + r[3])
-        || decks.some((d) => ex >= d.x && ex <= d.x + d.w && ey >= d.y - 2 && ey <= d.y + d.h + 2)
+        || [...decks, ...beds].some((d) => ex >= d.x - 2 && ex <= d.x + d.w + 2 && ey >= d.y - 2 && ey <= d.y + d.h + 2)
         || walks.some((f) => f.outer.some(([cx, cy, rx, ry]) => ((ex - cx) / rx) ** 2 + ((ey - cy) / ry) ** 2 <= 1));
-      if (!on) dead.push([key, x - c.lot.x, y - c.lot.y, w, h, ey - c.lot.y]);
+      if (!on) dead.push([key, x - c.lot.x, y - c.lot.y, w, h, ex - c.lot.x, ey - c.lot.y]);
     }
   }
 }
