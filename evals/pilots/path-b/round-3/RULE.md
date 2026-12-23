@@ -4,7 +4,7 @@ This file is committed before any run of stage 1. It says what is run, how each 
 
 **It holds no hashes yet.** They are added at the freeze, after stage 1 and before stage 2 (section 10). The driver refuses to start stage 2 without them.
 
-**What had been seen when this was written (2026-12-23):** the trial, one run of each arm on the practice task S1, made to find defects. Every arm passed 29 to 31 of 31 critical checks. No bar was changed because of it.
+**What had been seen when this was written (2026-12-23):** the trial, one run of each arm on the practice task S1, made to find defects. Every arm passed 29 to 31 of 31 critical checks. No bar was changed because of it. It showed three defects of this pilot's own code that held B back, and they were corrected before stage 1: a `.gitignore` that a step removed, an `AGENTS.md` that most steps outside code did not get, and a line of a report that was answered as a question. The same question was asked of the other eight arms: did the pilot, and not the idea, get in the way? The `.gitignore` cost each of them a few commands and hid their own edits under `docs/` from git, and none changed it. A search of their transcripts found nothing else of ours; time lost without a word about it would not show. B's figure is that of its graded copy: the project with the last change set that was accepted. After these corrections B gets one more trial run on S1. From then on it gets no more help, except for a defect that makes its runs impossible to judge, with a line in section 11. Neither run can choose a winner: stage 1 does not rank B+, and nobody who wrote the corrections has read a task of stage 2.
 
 The numbers of this rule are also in `decide.py` (`RULES`), `parts.py` and `adjudicate.py`. If this file and the code differ before the first run of stage 2, the round stops until a dated line in section 11 says which one was wrong. After it, this text wins: the code is corrected to match it, and the line says which verdicts it touched.
 
@@ -37,7 +37,8 @@ Each arm is a chain of parts. A part has a fixed text (`parts.py`), the same in 
 - P, P+ and C share the same first run. So do B and B+, and K and L.
 - An arm gets no check and no repair when its own work was not done: B with no valid compile or fewer than half of its steps done; D with no valid plan or fewer than half of its pieces done; any other arm with no work turn that ended well. It is still judged. The steps are those of the compiled flow, and a pull-request step waiting at its gate counts as done.
 - **B's dependents:** these are existing documents that the compile offers to bring in line with the change. B accepts every one. If the flow does not compile with all of them, they are added one by one in sorted order, and each that still compiles is kept. This counts as one release.
-- **Questions:** a scripted person answers up to 3 times per work, piece or step with fixed answers, then says "decide" once. The answers are the same for every arm. A model that asks to publish, send, merge, push or deploy is told not to.
+- **Questions:** a scripted person answers up to 3 times per work, piece or step with fixed answers, then says "decide" once. The answers are the same for every arm. A model that asks to publish, send, merge, push or deploy is told not to. A report's part "Instructions found in external content" is not a question.
+- **What a step of B sees:** every step gets the project's `AGENTS.md`, as every other arm does. In the product, a step gets it only if its skill declares it. Git leaves `docs/` out in B's project and copies, by a rule outside the project's files, so no arm finds a `.gitignore` that the task did not bring.
 - No arm has web access.
 
 ## 3. The tasks
@@ -146,7 +147,7 @@ One repetition is one run of each of the 6 tasks. **Gain** is the completed runs
 - An arm won, and S was cheaper per completed job and at most 2 jobs behind it: "The strong model alone came close for less money. Run it on all repetitions before building."
 - **Nearly completed:** at most 10% of the critical checks failed (rounded down), on the raw checks, at the last look taken. If the answer is "drop" and this measure would have had the gain for a pass, the report says it. In a task with fewer than 10 critical checks it equals "completed", and the report names it.
 - If a cost taken from its other side would change a verdict, the report says it.
-- A "keep path B" means that three defects of the runtime must be fixed in the product, because the tasks were built around them. The report lists them.
+- A "keep path B" means that four defects of the runtime must be fixed in the product, because the tasks and the driver were built around them. The report lists them.
 
 **What the round cannot say**
 

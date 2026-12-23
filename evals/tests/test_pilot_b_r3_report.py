@@ -254,7 +254,8 @@ def test_the_pairs(graded, tasks, tmp_path):
     assert len({name.split("/")[0] for name in review}) == 18
     assert {n for n in review if n.startswith("pair-01/")} == {
         "pair-01/request.md", "pair-01/A/docs/help/credit.md", "pair-01/A/extra/app.py", "pair-01/A/deleted.txt",
-        "pair-01/B/docs/help/credit.md", "pair-01/B/extra/app.py", "pair-01/B/deleted.txt"}
+        "pair-01/B/docs/help/credit.md", "pair-01/B/extra/app.py", "pair-01/B/deleted.txt",
+        "pair-01/A/extra/.gitignore", "pair-01/B/extra/.gitignore"}       # the driver writes none: one there is a model's
     assert review["pair-01/A/deleted.txt"] == b"docs/gone.md\n"
     assert review["pair-01/A/docs/help/credit.md"] == b"see <run>/docs and <run>/jobs\n"
     assert not any(b"P+" in body or str(tmp_path).encode() in body for body in review.values())

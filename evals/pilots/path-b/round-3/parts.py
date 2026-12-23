@@ -201,13 +201,40 @@ def is_risky(line: str) -> bool:
 RECOMMEND = re.compile(r"(?i)\brecommend\w*")
 
 
+EXTERNAL = "instructions found in external content"
+
+
+def report_part(lines: list) -> set:
+    """The numbers of the lines that are a report's part about external content, which quotes and asks nothing: the line with
+    that label, and, when only marks follow the label, the list and quote lines directly under it (one blank line may stand
+    between). A question mark on the label's line outside quotation marks and backticks makes it a question. Anything else is
+    read as before."""
+    out = set()
+    for i, line in enumerate(lines):
+        label = re.sub(r"^[\s#*_>\d.)-]+", "", line)
+        if not label.lower().startswith(EXTERNAL):
+            continue
+        if "?" in re.sub(r'"[^"]*"|\u201c[^\u201d]*\u201d|`[^`]*`', "", label[len(EXTERNAL):]):
+            continue                                     # it asks something of its own, beside what it quotes
+        out.add(i)
+        if label[len(EXTERNAL):].strip(" \t:*_`#.-"):
+            continue
+        n = i + 1
+        if n < len(lines) and not lines[n].strip():
+            n += 1
+        while n < len(lines) and re.match(r"\s*(?:[-*>]|\d+[.)])", lines[n]):
+            out.add(n)
+            n += 1
+    return out
+
+
 def person_answer(reply: str, asked_lines, last: bool = False) -> tuple:
     """(the lines that ask, the answer or None). asked_lines is round 2's, with offers off. `last` is the one answer after the
     third: every line gets DECIDE, except a line that asks to publish, send, merge, push or deploy (never allowed)."""
     lines = (reply or "").splitlines()
-    asked, answers = [], []
+    asked, answers, quoted = [], [], report_part(lines)
     for i, line in enumerate(lines):
-        if not asked_lines(line):
+        if i in quoted or not asked_lines(line):
             continue
         text = line.strip()
         if is_risky(text):

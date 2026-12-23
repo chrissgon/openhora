@@ -266,7 +266,7 @@ def pack(args) -> int:
         count = sum(len(c["ids"]) for c in wrong)
         if not count:
             raise Refusal(f"stage {args.stage} has no wrong control (hard_wrong with review/thin/): nothing is read, and the raw "
-                          f"result decides")
+                          f"result decides: run decide.py on runs.jsonl")
         if count < WRONG_CONTROLS:
             print(f"only {count} wrong controls in the stage, not {WRONG_CONTROLS}: the report says so")
         used = batch + [c["task"]["id"] for c in wrong if c["task"]["id"] not in batch]
