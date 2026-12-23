@@ -13,7 +13,7 @@
                    `transferFromImageBitmap`) and, with `createImageBitmap` removed from the page, the strips of `putImageData`.
   bmark-outside    the brackets of a marked building (CL5) stand outside it by the gap an agent's have (read from the block's ring), whole and over everything of the world: on the desk and the
                    phone, by day and at night, at the level of the outsides and, for buildings that are not ready, one level in. Each corner that the view holds and no panel covers is read
-                   from a screenshot: its blue at the two ends and the vertex, and its halo. The same reading must fail with a planted fault: the mark clipped to the building's box.
+                   from a screenshot: its blue at the two ends and the vertex, and its halo. On the desk the painted frames of one mouse drag are read too: the mark stays on its building. The same reading must fail with a planted fault: the mark clipped to the building's box.
   no-outside       on a desk of 1440x900 and a phone of 375x760, at 9 pans of the overview: the world's bounds are the plan's extent, the view's rect is inside
                    them, and with everything outside the extent covered in magenta, in the camera's own layer, no pixel of the world is magenta. The same count with the
                    camera's clamp removed and the view outside the city must find it.
@@ -196,12 +196,13 @@ MARK_READ = r"""
   agent.innerHTML = `<span class="wb-blk-wp-ring"></span>`; document.body.append(agent);
   const gap = 50 - agent.firstChild.getBoundingClientRect().left; agent.remove();
   return { gap, blue: rgb("--wb-select"), halo: rgb("--wb-select-halo"), marks: [...document.querySelectorAll(".wb-scr-02-bmark")].map((m) => {
-    const b = w.el.querySelector(`.wb-scr-02-bld[data-project="${CSS.escape(m.dataset.project)}"]`).getBoundingClientRect(), box = m.getBoundingClientRect();
+    const b = w.el.querySelector(`.wb-scr-02-bld[data-project="${CSS.escape(m.dataset.project)}"]`).getBoundingClientRect();
     const whole = b.left >= view.left && b.right <= view.right && b.top >= view.top && b.bottom <= view.bottom;
     return { id: m.dataset.project, corners: [...m.querySelectorAll(".wb-blk-wp-br")].map((e) => {
       const q = e.getBoundingClientRect(), left = /is-(tl|bl)/.test(e.className), up = /is-(tl|tr)/.test(e.className);
-      // the north side is the mark's own box, whose yard rows the container still holds; the other three sides are the container's
-      const off = [left ? b.left - q.left : q.right - b.right, up ? box.top - q.top : q.bottom - b.bottom];
+      // the sides and the bottom are the container's; the north side is the container's top plus the yard rows it still holds, at the zoom
+      const north = b.top + w.markModel.facades[m.dataset.project].geo.yard * w.control.camera.zoom;
+      const off = [left ? b.left - q.left : q.right - b.right, up ? north - q.top : q.bottom - b.bottom];
       const X = (d) => (left ? q.left + d : q.right - d), Y = (d) => (up ? q.top + d : q.bottom - d);
       const blue = [[X(1.5), Y(1.5)], [X(10.5), Y(1.5)], [X(1.5), Y(10.5)]], halo = [[X(6), Y(-0.5)], [X(-0.5), Y(6)]];
       const inView = q.left - 1 >= view.left && q.right + 1 <= view.right && q.top - 1 >= view.top && q.bottom + 1 <= view.bottom;
@@ -212,6 +213,28 @@ MARK_READ = r"""
   }) };
 }
 """
+
+# one record per painted frame (read after the paint): how far the mark's box stands from its building's, and where the building is
+MARK_RECORD = r"""
+() => {
+  const w = globalThis.__wbWorld, rows = [];
+  globalThis.__wbMarkRows = rows;
+  globalThis.__wbMarkOn = true;
+  const read = () => {
+    const m = w.el.querySelector(".wb-scr-02-bmark");
+    const e = m && w.el.querySelector(`.wb-scr-02-bld[data-project="${CSS.escape(m.dataset.project)}"]`);
+    if (!e) { rows.push(null); return; }
+    const q = m.getBoundingClientRect(), b = e.getBoundingClientRect(), north = b.top + w.markModel.facades[m.dataset.project].geo.yard * w.control.camera.zoom;
+    rows.push({ off: Math.max(...[q.left - b.left, q.right - b.right, q.top - north, q.bottom - b.bottom].map(Math.abs)), at: `${b.left}|${b.top}` });
+  };
+  const step = () => { if (!globalThis.__wbMarkOn) return; const c = new MessageChannel(); c.port1.onmessage = read; c.port2.postMessage(0); requestAnimationFrame(step); };
+  requestAnimationFrame(step);
+}
+"""
+
+#: the mouse's moves of the drag, one way and back, and the CSS px of each
+DRAG_MOVES, DRAG_STEP = 30, 12
+
 
 #: the fault the check must see: what the building's container does to a child of it
 MARK_CLIPPED = ".wb-scr-02-bmark { clip-path: inset(0); }"
@@ -627,6 +650,24 @@ def mark_faults(pg, building: str) -> tuple[list[str], int]:
     return faults, seen
 
 
+def mark_drag(pg, at: dict) -> tuple[list[str], int]:
+    """Drag the world with the mouse on a marked building: what is wrong in the painted frames, and how many of them held the mark."""
+    pg.mouse.move(at["x"], at["y"])
+    pg.wait_for_timeout(400)
+    pg.evaluate(MARK_RECORD)
+    pg.mouse.down()
+    for i in [*range(1, DRAG_MOVES + 1), *range(DRAG_MOVES - 1, -1, -1)]:
+        pg.mouse.move(at["x"] + i * DRAG_STEP, at["y"])
+    pg.mouse.up()
+    rows = pg.evaluate("() => { globalThis.__wbMarkOn = false; return globalThis.__wbMarkRows; }")
+    marked = [r for r in rows if r]
+    off = [r["off"] for r in marked if r["off"] > 0.51]
+    faults = [f"in a drag {len(off)} of {len(marked)} painted frames have the mark off its building, by up to {max(off):.1f} px"] if off else []
+    if len({r["at"] for r in marked}) < 5:
+        faults.append(f"the drag showed the marked building in {len({r['at'] for r in marked})} places only")
+    return faults, len(marked)
+
+
 def check_mark(demo: Path) -> bool:
     ok = True
     for cfg, bare in (("desk1", False), ("desk1", True), ("phone", False), ("phone", True)):
@@ -654,9 +695,15 @@ def check_mark(demo: Path) -> bool:
                         style = pg.add_style_tag(content=MARK_CLIPPED)
                         planted += len(mark_faults(pg, q["id"])[0]) if read else 0
                         style.evaluate("(e) => e.remove()")
+                    dragged = ""
+                    if cfg != "phone":   # a finger never points, so only a mouse carries a mark through a drag
+                        hit = next((q for q in found["buildings"] if q["x"] is not None), None)
+                        wrong, frames = mark_drag(pg, hit) if hit else (["no building to drag from"], 0)
+                        faults += wrong
+                        dragged = f", {frames} painted frames of a drag read"
                     good = not faults and seen >= 1 and planted >= 1
                     where = f"{cfg}, zoom {found['zoom']}, {'night' if night else 'day'}{', not ready' if bare else ''}"
-                    print(f"bmark-outside ({where}): {seen} corners read, faults {json.dumps(faults)}, the planted clip gives {planted} -> {'pass' if good else 'FAIL'}")
+                    print(f"bmark-outside ({where}): {seen} corners read, faults {json.dumps(faults)}, the planted clip gives {planted}{dragged} -> {'pass' if good else 'FAIL'}")
                     ok = ok and good
                 ctx.close()
     return ok

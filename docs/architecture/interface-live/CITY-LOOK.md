@@ -193,19 +193,20 @@ The overview is a different picture from the base's (1/2 and 1/4 against the who
 
 ## I. CL5: the building mark
 
-Built as section 9 says, with these differences. Where 7.3, 9, 10, 11, 15 or 18 (B3) say otherwise, this is what stands.
+Built as section 9 says, with these differences. Where 7.3, 9, 10, 11, 14, 15 or 18 (B3) say otherwise, this is what stands.
 
 - **The corners stand outside the building** (the maintainer, 2026-12-22, W2-117), by the agents' 6 px from the block's ring, the same at every zoom. They are not inside the box.
-- **The mark is not a child of the building's container**, which clips and lies under the camera's scale. It is a child of the world, on the screen, between the camera's layer and the labels; its four numbers are written while a building is marked.
+- **The mark is not a child of the building's container**, which clips and lies under the camera's scale. It is a child of the world, on the screen, between the camera's layer and the labels; its four numbers are written while a building is marked, by the frame and, so that a pan's drag does not leave it a frame behind, whenever the camera writes its layer.
 - **Which building:** the first of pointed, focused, flown to **whose outside is drawn** (no interior mounted, the interior hidden, or its share `a·r` 0). So on the desk a ready building is marked at 1/2 and not at 1; a not-ready one is marked at every level.
 - **Focused is the keyboard's focus** (`:focus-visible`), as for agents, and is cleared too when its entry leaves the list, where no blur may come.
-- **Under a mouse that stands still** the building is read again once the camera rests. A drag forgets the mouse's place, and the mark stays on the building it had until the next mouse event.
+- **Under a mouse that stands still** the building is read again once the camera rests. A drag forgets the mouse's place, and the mark stays on the building it had until the next mouse event (a wheel step while the button is held gives no place).
 - **The phone has no layout test:** `hover` is called for a mouse only, so a touch never points.
 - **A tap's mark on the phone lasts only as long as the outside does.** Over a building whose interior is not ready it stands for the whole flight. Over a ready one the interior starts to fade in as the camera leaves 1/4, so the mark is drawn for one frame (measured: about 33 ms of a 620 ms flight). This is the `a·r = 0` rule above; showing it longer is a change of that rule, open to the maintainer.
-- **A name leaves 7 px free at each end** of its building, always, so that it covers no top corner.
+- **A name leaves 7 px free at each end** of its building, so that it covers no top corner of a building that is whole in the view; one cut by the view's edge may have its name over a corner.
+- **The label's theme edge** goes to the first of pointed and focused whose outside is drawn, else to the pointed one: with the mouse in an open building and the keyboard on another, the edge goes where the corners go.
 - `world.point(id)` is part of the world's API (a board's frame, the check); `CityModel.pointed`, which nothing read, is gone.
 - The `is-dim` opacity of a project that is not accepted does not reach the mark.
-- **The check is `checks.py --check bmark-outside`**, not `bmark-inside`: each corner that the view holds stands outside the building by the ring's gap and shows the blue and the halo in a screenshot, and the same reading fails with the mark clipped to the box.
+- **The check is `checks.py --check bmark-outside`**, not `bmark-inside`: each corner that the view holds stands outside the building (its back yard left out) by the ring's gap and shows the blue and the halo in a screenshot, the same reading fails with the mark clipped to the box, and on the desk the mark stays on its building in every painted frame of a mouse drag.
 - **Known and left:** a building's name label is not part of its target, so moving the mouse onto it removes the mark.
 
 ---
@@ -1116,7 +1117,7 @@ These go on top of CITY-WORLD 11. Its REQ-46 anchor for the camera is wrong too:
   - the only buildings are the projects';
   - parks composed from templates, no two neighbours alike;
   - "a street and a lawn linking the buildings" is kept.
-- **REQ-84** (l.136): a building's brackets frame its building box, drawn inside it, while its facade is what is drawn; on the phone, after a tap, until the flight lands.
+- **REQ-84** (l.136): a building's brackets frame its building box, standing outside it by the gap an agent's have, while its outside is what is drawn; on the phone, after a tap, while the flight still shows its outside.
 - **REQ-101** (l.153): in the city, snow lies on roofs as caps and drifts, never as a veil; snowmen, tombstones and pumpkins stand on park lawns and in yard slots, never on paths or against the sign.
 - **NFR-10** (l.167) gains: after a zoom, the city is sharp within 1 s when its tiles are cached and within 2.5 s cold (perf-ZOOM targets). No frame over 50 ms during a zoom.
 - **NFR-11** (l.168) gains: the first overview shows the facades and the lawn colour at once.

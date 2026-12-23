@@ -78,5 +78,5 @@ python3 scripts/paint_measure/checks.py --demo <dir> --check bmark-outside
   `night-flash`: the page's frames are run one at a time and each is read from a screenshot, over the opening, zooms, a pan, a flight and the switch of the light: no frame shows a
   day-coloured area at night, nor a dark one by day. It takes several minutes and is run by hand, as the other checks are.
   `bmark-outside`: the brackets of a marked building stand outside it by the gap an agent's have, whole, with their halo, on the desk and the phone, by day and at night; the same
-  reading must fail with the mark clipped to the building's box.
+  reading must fail with the mark clipped to the building's box. On the desk the painted frames of one mouse drag are read as well: the mark stays on its building.
 - Offline tests of the statistics, the wheel-step rule, the trace reading and the injection: `scripts/tests/test_paint_measure.py`.

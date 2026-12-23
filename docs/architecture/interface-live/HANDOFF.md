@@ -45,7 +45,6 @@ Earlier work (the API batches, WP packages, ART-CITY, GUIDE-PICS, TOUR-STEPS, CW
 
 - Built: one building mark, its corners outside the box; what differs from r3 is in "Amendments as built" I, the decisions are W2-117 to W2-124. `checks.py` gained `bmark-outside`.
 - Open for the maintainer: on the phone a tap on a ready building shows the mark for one frame only ("Amendments as built" I).
-- Seen and not from CL5: `checks.py --check night-flash` fails `turn-to-night` (1 of 14 frames, desk and phone) on `6d9ec64d` as on this branch.
 - Left: REQ-84's amendment for the private docs repository (spec 14); the guide pictures (item 5); a name label is not part of its building's target.
 
 ## Merge conditions that must not be forgotten
