@@ -11,7 +11,7 @@
 
 **What is stored does not change.** The rule is asked where a document is made: `publish_document.document` and `effect_pull_request.mismatch`. `publish_document.check` is unchanged, because it also reads a stored document at the card, at the image and at the approval. A document that waits for an approval at the upgrade keeps its hash and its card, and can still be approved. If its task starts over (the file changed, or the slot passed), the new document is held to the rule.
 
-**The sentence** says near which words the first character stands (`HIDDEN_CHARACTERS_NEAR`, at most 30 characters), because nobody finds an unseen character by looking. Only plain words are said: letters, at most 12 of them, so that no key or part of one is repeated in a note. When there is none, or the text without its hidden characters holds what looks like a credential, it says no words (`HIDDEN_CHARACTERS`). It travels as the neighbouring refusals do: in the note of the failed task for a post, and at the head of the review for a pull request.
+**The sentence** says near which words the first character stands (`HIDDEN_CHARACTERS_NEAR`, at most 30 characters), because nobody finds an unseen character by looking. Only plain words are said: letters, at most 12 of them, so that a key written without blanks is never repeated in a note, whole or in part. When there is none, or the text without its hidden characters holds what looks like a credential, it says no words (`HIDDEN_CHARACTERS`). It travels as the neighbouring refusals do: in the note of the failed task for a post, and at the head of the review for a pull request.
 
 **After a refusal.** A post's task is `failed`: write the file again and retry the same task. A pull request opens a review: the person's answer runs the task again. A test holds each.
 
@@ -19,7 +19,7 @@
 
 **Known limits.**
 - Refused though honest: a text copied with soft hyphens; a mark of direction that is beside a sign and no letter; a Japanese name with an ideographic selector; a flag of a region that is not one of the three; a few rare sequences of selectors; U+200C inside pointed Hebrew; an emoji joined to an Arabic letter.
-- A password that is a short word of letters only, and that nothing marks as one, can be among the words said. A text written without spaces often gets the sentence with no words.
+- A password that is a short word of letters, or a key written as groups of letters with blanks between them, can be among the words said, when the credential scan does not know it. A text written without spaces often gets the sentence with no words.
 - A quiet place still carries a little: whether a joiner is there beside each Persian letter, or a selector after each emoji. It needs visible characters around it.
 - What takes room but draws nothing (spaces at the end of a line, a wide space, a blank braille pattern, U+1D159) and a private-use character are not refused.
 - The account, the token's time and the ledger's path on the card of a post come from the provider and the machine, not from the text, and are not read by this rule; nor is the rest of the dry run.
