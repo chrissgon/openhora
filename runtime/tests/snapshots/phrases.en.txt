@@ -388,7 +388,7 @@ CMD_STATUS_HELD: Task 3 is held: the file is too large.
 CMD_TASK_NOT_RUNNING: Task 3 was not running.
 CMD_TASK_RETRY: Task 3 is ready to run again.
 CMD_TASK_STOPPED: Task 3 stopped.
-CONFIG_PENDING: The project's configuration changed and must be accepted in the terminal before I can go on.
+CONFIG_PENDING: The project's settings changed, so I stopped. Whoever looks after the platform must accept the change before I go on.
 CUT: (continues on the page)
 DOCUMENT_LINE: The file with the whole text did not arrive, so this card cannot be approved here: approve it on the platform's page, or send /pending to try the file again.
 DOCUMENT_NOTE: The whole text of this decision, as a file. The card with the buttons follows once this file has arrived.
@@ -440,7 +440,8 @@ FAIL_LOOK_SENT: your sent mail
 FAIL_LOOK_TASKS: your task list
 FAIL_NAME_TAKEN: A file with that name is already in the folder, and a new file never replaces one. Choose another name.
 FAIL_NETWORK: Example Calendar did not answer, so nothing was done. Try again in a moment.
-FAIL_NOT_AUTHORIZED: Your Example Calendar account is not connected yet, so nothing was done. Ask again after you connect it on the platform's page
+FAIL_NOT_AUTHORIZED: Your Example Calendar account is not connected, so nothing was done. Connect it in the project's settings, then ask again.
+FAIL_NOT_AUTHORIZED_ANY: Your account is not connected, so nothing was done. Connect it in the project's settings, then ask again.
 FAIL_NOT_DONE: It was not done, and nothing was written. Try again in a moment, or check it on the platform's page
 FAIL_QUOTA: Example Calendar has no room left for it, so nothing was written. Free some space there and ask again.
 FAIL_REFUSED: Example Calendar refused it, so nothing was done. Check the details and the permissions of the account.
@@ -561,8 +562,12 @@ IX_ASK_PAST: That time has already passed. Say a time that is still ahead.
 IX_ASK_TIME: I am not sure of the day and the time. Say them again, with the day and the hour.
 IX_CANNOT_EVENT_CREATE: I understood that you want to create an event, but I could not prepare it. Tell me the title, the day and the time.
 IX_CANNOT_WRITE: I understood that you want to change something in your accounts, but I could not prepare it, so I did nothing. Tell me what it is, which item and when.
+IX_DAY: I have reached today's limit of messages in words. I will read them again tomorrow. Buttons and commands still work: /help.
+IX_DOWN: I cannot read messages in words right now. Buttons and commands still work: /help. Try again in a few minutes.
+IX_LIMIT: That is more messages than I can read for now. Buttons and commands still work: /help.
 IX_LONG_LINE: That message is too long for me to read here. Send it in shorter parts.
 IX_NONE: I did not see a request in that message.
+IX_NO_KEY: Conversation is on, but the access to the AI service is missing. Please tell the project's owner. Buttons and commands still work: /help.
 IX_OUTAGE: I could not understand that right now. Try again in a few minutes.
 IX_OUTAGE_BRAKE: I cannot read words right now. To do it now, type /pending.
 IX_PRIVATE_LINE: (a message)
@@ -668,7 +673,7 @@ NAT_USED: I used: Ana Lima.
 NAT_WHICH_DECISION: Which decision? Say its number in the same line.
 NOTHING_TO_ACT: Ana Lima: nothing waits for you to act on.
 NOTHING_WAITS: Ana Lima: nothing waits for you.
-NOT_ACCEPTED: This project's configuration is not accepted yet. Accept it on the platform's page
+NOT_ACCEPTED: This project's settings are not accepted yet, so I did nothing. Whoever looks after the platform must accept them.
 NOT_ANSWERABLE: Pending decision 12 is a plan: it is approved or rejected, not answered.
 NOT_APPROVABLE: Pending decision 12 is a plan: approve takes a plan or an acceptance.
 NOT_BUILT: No skill answers from the sources in this checkout yet (asst-answer is planned).
@@ -752,10 +757,10 @@ NW_CARD_NOT_SENT: Card #2 was opened, but it could not be sent to this chat. App
 NW_CHANGE_BY_NUMBER: To change an event, name its number and the new time, for example: move event 2 to Friday at 3 pm. Ask for your calendar to see the numbers.
 NW_CHECK_DATE: Check the date: I understood Wed 21/10/2026 13:00.
 NW_GIVE_UP: I could not tell what you meant, so nothing was opened. Say the request again.
-NW_ITEMS_ADD_CAL: Your calendar has not been added to this project yet, so there is nothing to list. It is added once, on the platform's page
-NW_ITEMS_ADD_CAL_ACCOUNT: Your Example Calendar calendar has not been added to this project yet, so there is nothing to list. It is added once, on the platform's page
-NW_ITEMS_ADD_MAIL: Your mailbox has not been added to this project yet, so there is nothing to list. It is added once, on the platform's page
-NW_ITEMS_ADD_MAIL_ACCOUNT: Your Example Calendar mailbox has not been added to this project yet, so there is nothing to list. It is added once, on the platform's page
+NW_ITEMS_ADD_CAL: Your calendar is not in this project yet, so there is nothing to show. It is added only once, in the project's settings.
+NW_ITEMS_ADD_CAL_ACCOUNT: Your Example Calendar calendar is not in this project yet, so there is nothing to show. It is added only once, in the project's settings.
+NW_ITEMS_ADD_MAIL: Your mailbox is not in this project yet, so there is nothing to show. It is added only once, in the project's settings.
+NW_ITEMS_ADD_MAIL_ACCOUNT: Your Example Calendar mailbox is not in this project yet, so there is nothing to show. It is added only once, in the project's settings.
 NW_ITEMS_ALLDAY: all day
 NW_ITEMS_ALLDAY_UNTIL: all day until 21/10/2026
 NW_ITEMS_CMD_CAL: Your calendar has not been added to this project yet. Add it once, in the terminal, then ask again:\n/pending, /help
@@ -794,8 +799,8 @@ NW_ITEMS_OLD: (list from 13:00)
 NW_ITEMS_ORG: organized by Bruno Reis
 NW_ITEMS_PREVIEW: Start of the text: see you soon
 NW_ITEMS_RANGE_HEAD: Calendar work:
-NW_ITEMS_REFUSED_AUTH: I could not read Ana Lima: the authorization expired or is missing. The account has to be authorized again on the computer; trying again here will not help.
-NW_ITEMS_REFUSED_FOLDER: I could not read Ana Lima: this project's sources folder needs a step on the computer. Trying again here will not help.
+NW_ITEMS_REFUSED_AUTH: I could not read Ana Lima: the account's connection ended or was never made. Connect it again in the project's settings; until then, asking again will not help.
+NW_ITEMS_REFUSED_FOLDER: I could not read Ana Lima: the place where this project keeps its sources needs repair. Whoever looks after the platform can repair it; until then, asking again will not help.
 NW_ITEMS_REFUSED_PHONE: I could not read Ana Lima just now.
 NW_ITEMS_RL_DAY: for Wed 21/10/2026
 NW_ITEMS_RL_TODAY: for today, Wed 21/10/2026
@@ -905,7 +910,7 @@ PHONE_LEDGER_FILE: a file on this machine
 PHONE_MAIL_ATTACHMENT: Attachment: Ana Lima, 2048 bytes
 PHONE_MAIL_REPLY_TO: Reply to: ana@mail.example, the sender of message R-17: Lunch on Friday
 PHONE_MAIL_REPLY_TO_AT: Reply to: ana@mail.example, the sender of message R-17 of Wed 21/10/2026 09:30: Lunch on Friday
-PHONE_NOT_ALLOWED: You do not have permission for that here yet. It can be enabled on the platform's page
+PHONE_NOT_ALLOWED: You do not have permission for that here yet. It is given in the project's settings.
 PHONE_NOT_PLANNED: Not planned 3: the first item.
 PHONE_NOT_UNDERSTOOD: I did not understand the request and started nothing. Can you say it another way?
 PHONE_NO_FILE_DELETE: I cannot delete files from a message yet. You can delete it in Google Drive or OneDrive.
@@ -913,7 +918,7 @@ PHONE_RESTORE: Bringing a reminder back, when I am not sure which one you mean, 
 PHONE_ROUTER_FAILED: I could not look at your request right now. Try again in a few minutes.
 PHONE_ROUTINES: A routine is created, changed and approved on the platform's page
 PHONE_ROUTINE_CANCEL: To stop a routine for now, say "pause routine" and its number. A routine is cancelled for good on the platform's page
-PHONE_SETTINGS: Settings, accounts and permissions are changed on the platform's page
+PHONE_SETTINGS: That is changed in the project's settings, not in a message.
 PHONE_SOURCES: Sources and files are added to the project on the platform's page
 PHONE_STRIPPED: The rest is done on the platform's page
 PHONE_USE_CARD: Use the card's button, or send /approve <id> as the whole line.
@@ -1164,7 +1169,7 @@ TODO_HEAD: Open tasks in Example Calendar, list one, two, three:
 TODO_ITEM: 3. Quarterly review
 TODO_MORE: There are more open tasks than the ones shown.
 TODO_NONE: I found no open task like that.
-TODO_NOT_CONNECTED: I cannot read Example Calendar: the account is not connected for tasks. Connect it again on the platform's page.
+TODO_NOT_CONNECTED: I cannot read Example Calendar: your account is not connected for tasks. Connect it again in the project's settings.
 TODO_NO_LISTS: No task list is set up yet. Name one in the project's configuration, under the account's task lists.
 TODO_NO_LIST_SHOWN: I have no list of tasks to point to. Ask for your tasks first, then say the number.
 TODO_SEVERAL: Which task? 3 open tasks fit:

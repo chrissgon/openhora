@@ -192,9 +192,15 @@ def question_form(line) -> bool:
     return any(f" {lead} " in flat for lead in QUESTION_LEADS)
 
 
+# A slash that starts a word ("/approve 2"., (/approve 2), a command in quotes that are no pair): the person wrote a command's number, which is never a position of the list. "sim/ok" is not one.
+COMMAND_MARK = re.compile(r"(?<![^\W_])/(?=[^\W\d_])")
+
+
 def card_word(line):
     """{"op": "approve" | "reject", "n": position | None, "all": bool} when the whole line is one closed form that is not a question, else None (see the module's text)."""
-    return None if question_form(line) else card_shape(line)
+    if question_form(line) or (isinstance(line, str) and COMMAND_MARK.search(line)):
+        return None          # asked, or written as a command that is not read as one: it decides no card (`card_shape` still reads it, so no other reader takes it for free words)
+    return card_shape(line)
 
 
 def card_shape(line):

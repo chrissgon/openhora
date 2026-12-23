@@ -229,7 +229,7 @@ def rate_scenario(world, monkeypatch):
     for n in range(11):
         replies.append(phone(world, PLAIN_LINE)["reply"])
         clock.now += 1.0
-    if replies != ["I did not see a request in that message."] * 10 + ["ROUTED"]:
+    if replies[:10] != ["I did not see a request in that message."] * 10 or not pk.said(replies[10], "IX_LIMIT", None):
         wrong.append(f"replies {replies}")
     if len(models(calls)) != 10:
         wrong.append(f"{len(models(calls))} calls")
@@ -239,7 +239,7 @@ def rate_scenario(world, monkeypatch):
     return wrong
 
 
-def test_ten_calls_per_sender_per_minute_and_the_eleventh_is_routed(world, monkeypatch):
+def test_ten_calls_per_sender_per_minute_and_the_eleventh_gets_the_limit_sentence(world, monkeypatch):
     assert rate_scenario(world, monkeypatch) == []
 
 
@@ -254,7 +254,7 @@ def test_the_rate_is_per_sender(world, monkeypatch):
     Clock(monkeypatch)
     for n in range(10):
         phone(world, PLAIN_LINE)
-    assert phone(world, PLAIN_LINE)["reply"] == "ROUTED"
+    pk.assert_said(phone(world, PLAIN_LINE)["reply"], "IX_LIMIT", None)
     pk.assert_said(phone(world, PLAIN_LINE, who="plain")["reply"], "IX_NONE", None)
 
 
@@ -266,7 +266,8 @@ def test_three_hundred_calls_per_project_per_local_day_and_the_next_day_calls_ag
         pk.assert_said(phone(world, PLAIN_LINE)["reply"], "IX_NONE", None)
         clock.now += 7.0
     assert len(models(calls)) == 300
-    assert phone(world, PLAIN_LINE)["reply"] == "ROUTED" and len(models(calls)) == 300
+    pk.assert_said(phone(world, PLAIN_LINE)["reply"], "IX_DAY", None)
+    assert len(models(calls)) == 300 and routed(calls) == []
     ops_core.context(world["path"])
     day = ops_natural._clock()
     monkeypatch.setattr(ops_natural, "_clock", lambda: day.replace(day=day.day + 1))
@@ -288,12 +289,14 @@ def test_three_failed_calls_open_the_breaker_for_five_minutes(world, monkeypatch
     clock = Clock(monkeypatch)
     monkeypatch.setattr(interpreter_route, "complete", failing(calls))
     for n in range(3):
-        assert phone(world, PLAIN_LINE)["reply"] == "ROUTED"
+        pk.assert_said(phone(world, PLAIN_LINE)["reply"], "IX_DOWN", None)
         clock.now += 1.0
     assert len(models(calls)) == 3
-    assert phone(world, PLAIN_LINE)["reply"] == "ROUTED" and len(models(calls)) == 3, "the breaker is open: no call"
+    pk.assert_said(phone(world, PLAIN_LINE)["reply"], "IX_DOWN", None)
+    assert len(models(calls)) == 3, "the breaker is open: no call"
     clock.now += 298.0      # 1301 s: the third failure was at 1002 s, so the breaker is open until 1302 s
-    assert phone(world, PLAIN_LINE)["reply"] == "ROUTED" and len(models(calls)) == 3
+    pk.assert_said(phone(world, PLAIN_LINE)["reply"], "IX_DOWN", None)
+    assert len(models(calls)) == 3 and routed(calls) == []
     clock.now += 2.0      # 1303 s
     monkeypatch.setattr(interpreter_route, "complete", lambda route_id, system, user, **kw: calls.append({"route": route_id, "user": user}) or
                         {"ok": True, "text": NONE, "finish": "stop", "usage": {}, "latency_ms": 5, "upstream": "deepinfra"})
@@ -319,38 +322,38 @@ def test_a_success_between_failures_keeps_the_breaker_closed(world, monkeypatch)
 PRIVATE_PT = "me lembra de ligar para o Zebulon amanha as 10h"
 
 
-def test_a_failed_call_on_a_private_line_gets_the_outage_sentence_and_never_the_agent(world, monkeypatch):
+def test_a_failed_call_on_a_private_line_gets_the_down_sentence_and_never_the_agent(world, monkeypatch):
     calls = []
     prepare(world, monkeypatch, calls, {"text": NONE})
     monkeypatch.setattr(interpreter_route, "complete", failing(calls))
     write_config(world["path"], language="pt-BR")
     accept(world["path"], policies=IX_PROFILES, messaging={"senders": IX_SENDERS})
-    pk.assert_said(phone(world, PRIVATE_PT)["reply"], "IX_OUTAGE", PT)
+    pk.assert_said(phone(world, PRIVATE_PT)["reply"], "IX_DOWN", PT)
     assert routed(calls) == []
 
 
-def test_a_failed_call_on_a_plain_line_of_a_pt_br_or_en_project_goes_to_the_agent_as_before(world, monkeypatch):
+def test_a_failed_call_on_a_plain_line_gets_the_down_sentence_and_never_the_agent(world, monkeypatch):
     calls = []
     prepare(world, monkeypatch, calls, {"text": NONE})
     monkeypatch.setattr(interpreter_route, "complete", failing(calls))
-    assert phone(world, PLAIN_LINE)["reply"] == "ROUTED"
+    pk.assert_said(phone(world, PLAIN_LINE)["reply"], "IX_DOWN", None)
     write_config(world["path"], language="pt-BR")
     accept(world["path"], policies=IX_PROFILES, messaging={"senders": IX_SENDERS})
-    assert phone(world, "me conta algo sobre os unicornios")["reply"] == "ROUTED"
-    assert len(routed(calls)) == 2
+    pk.assert_said(phone(world, "me conta algo sobre os unicornios")["reply"], "IX_DOWN", PT)      # validate: allow english-only -- the Portuguese line under test
+    assert routed(calls) == []
 
 
-def test_a_failed_call_in_a_project_of_another_language_gets_the_outage_sentence_even_for_a_plain_line(world, monkeypatch):
+def test_a_failed_call_in_a_project_of_another_language_gets_the_down_sentence(world, monkeypatch):
     calls = []
     prepare(world, monkeypatch, calls, {"text": NONE})
     monkeypatch.setattr(interpreter_route, "complete", failing(calls))
     write_config(world["path"], language="es")
     accept(world["path"], policies=IX_PROFILES, messaging={"senders": IX_SENDERS})
-    pk.assert_said(phone(world, "cuentame algo sobre los unicornios")["reply"], "IX_OUTAGE", ES)
+    pk.assert_said(phone(world, "cuentame algo sobre los unicornios")["reply"], "IX_DOWN", ES)
     assert routed(calls) == []
 
 
-def test_a_call_that_raises_or_a_zone_that_cannot_be_named_is_a_failed_call_and_nothing_of_it_is_shown(world, monkeypatch):
+def test_a_call_that_raises_is_a_failed_call_and_nothing_of_it_is_shown(world, monkeypatch):
     calls = []
     prepare(world, monkeypatch, calls, {"text": NONE})
 
@@ -359,7 +362,13 @@ def test_a_call_that_raises_or_a_zone_that_cannot_be_named_is_a_failed_call_and_
 
     monkeypatch.setattr(interpreter_route, "complete", explode)
     out = phone(world, PLAIN_LINE)["reply"]
-    assert out == "ROUTED"
+    pk.assert_said(out, "IX_DOWN", None)
+    assert "Zebulon42" not in out and routed(calls) == []
+
+
+def test_a_zone_that_cannot_be_named_keeps_the_planning_agent(world, monkeypatch):
+    calls = []
+    prepare(world, monkeypatch, calls, {"text": NONE})
     monkeypatch.setattr(ops_interpret, "_zone", lambda now: (_ for _ in ()).throw(ValueError("no zone")))
     assert phone(world, PLAIN_LINE)["reply"] == "ROUTED"
-    assert len(routed(calls)) == 2
+    assert models(calls) == [] and len(routed(calls)) == 1

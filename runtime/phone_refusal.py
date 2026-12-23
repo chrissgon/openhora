@@ -7,8 +7,8 @@
 
 The operations layer refuses with a precise text (`/file-read is not enabled for this channel; the project's configuration (channels.messaging) turns it on`): useful
 on the page, in the terminal and in the conversation, where the person can act on it, and nonsense on a messaging app. So the one function every phone path calls is
-`said(refused, channel, cfg)`: on the channel `messaging` it is `sentence(cfg)` ("You do not have permission for that here yet. It can be turned on on the platform's
-page." in the project's language, with the page link when the project has one), on any other channel it is `error: <the precise text>` as before.
+`said(refused, channel, cfg)`: on the channel `messaging` it is `sentence(cfg)` ("You do not have permission for that here yet. It is given in the project's
+settings." in the project's language, the same with and without a page link), on any other channel it is `error: <the precise text>` as before.
 
   sentence(cfg)             the plain sentence, in the project's language (phrase key PHONE_NOT_ALLOWED)
   said(refused, channel, cfg)  the reply of a refusal: the plain sentence on a messaging app, `error: <refused>` elsewhere
@@ -33,8 +33,8 @@ ELSEWHERE = re.compile(r"/[\w-]+ is (?:done (?:in the terminal|on the page)(?: o
 
 
 def sentence(cfg=None) -> str:
-    """The plain sentence of a refusal, in the project's language, with the page link when the project has one."""
-    return phrases.phone("PHONE_NOT_ALLOWED", cfg)
+    """The plain sentence of a refusal, in the project's language. It names the project's settings itself, so a page link changes nothing."""
+    return phrases.text("PHONE_NOT_ALLOWED", cfg)
 
 
 def said(refused: str, channel, cfg=None) -> str:

@@ -5,6 +5,7 @@ later `run_group` reads as "no child starts any more" (it then answers as a time
 the tests that clear it happen to follow the ones that set it; split across workers (pytest-xdist), a test lands behind
 any other. So each test ends with the flag clear, in the two modules that hold one. The second is at the end of this file.
 """
+import importlib
 import os
 import sys
 from pathlib import Path
@@ -77,3 +78,13 @@ def the_time_facts_of_the_natural_writes_do_not_outlive_their_test():
     module = sys.modules.get("natural_writes")
     if module is not None:
         module.clear_facts()
+
+
+@pytest.fixture(autouse=True)
+def the_route_has_its_key(monkeypatch):
+    """The gate asks whether the route has its key before it admits a call (runtime/turn_gate.py). No test holds one and the model is a stand-in, so every test starts with "it has"; a test of the
+    key itself replaces `interpreter_route.has_key` again (test_conversation_reasons.py keeps the real one)."""
+    runtime = str(Path(__file__).resolve().parents[1])
+    if runtime not in sys.path:
+        sys.path.insert(0, runtime)
+    monkeypatch.setattr(importlib.import_module("interpreter_route"), "has_key", lambda route_id, root=None: True)

@@ -106,12 +106,12 @@ def test_ac_2_a_messaging_sender_cannot_create_the_routine_and_the_terminal_can(
     shown = ops.config(social["path"])
     ops.accept_config(social["path"], shown["sha256"], widen=shown.get("widening_sha256"))
     cfg = ctx_of(social)["cfg"]
-    # the default policy of a messaging app holds no group that creates a routine, and the refusal a phone reads is the plain sentence that names the platform's page
+    # the default policy of a messaging app holds no group that creates a routine, and the refusal a phone reads is the plain sentence that names the project's settings
     assert operations.GROUPS["routine-edit"]["operations"] == ("routine-create", "routine-change")
     assert not [g for g in operations.DEFAULT_POLICY["messaging"] if "routine-create" in operations.GROUPS[g]["operations"]]
     refused = operations.refusal("routine-create", "messaging", None, sender=SENDER)
     assert refused == operations.not_enabled("routine-create", "messaging")
-    assert phone_refusal.said(refused, "messaging", cfg) == phone_refusal.sentence(cfg) and "page" in phone_refusal.sentence(cfg)
+    assert phone_refusal.said(refused, "messaging", cfg) == phone_refusal.sentence(cfg) and "settings" in phone_refusal.sentence(cfg)
     assert phone_refusal.plain(f"error: {refused}", cfg) == phone_refusal.sentence(cfg)
     assert operations.permitted("routine-pause", "messaging", None) and operations.permitted("routine-cancel", "messaging", None)      # the brakes are what reaches a routine by default
     # typed on a messaging app, the line is no command of the conversation: it makes nothing

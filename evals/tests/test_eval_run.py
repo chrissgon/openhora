@@ -4580,22 +4580,20 @@ echo ok > "$out/response.md"''')
 
 
 @pytest.mark.parametrize("succeeds_behind_the_ca", ["p", "q"])  # p is the web case, q the plain one
-def test_one_pass_behind_the_extra_ca_makes_a_resumed_event_a_trial_for_good(tmp_path, monkeypatch, capsys, succeeds_behind_the_ca):
+def test_one_pass_behind_the_extra_ca_keeps_a_resumed_event_a_trial_for_good(tmp_path, monkeypatch, capsys, succeeds_behind_the_ca):
     skill = write_demo(tmp_path, monkeypatch, TWO_FAILURES, WEB_AND_PLAIN)
     configure_gate(tmp_path, web_cases={"demo": [1]})  # no extra_ca_evidence
     flags = [tmp_path / "adapters" / "h" / f"fail-{letter}" for letter in "pq"]
     for flag in flags:
         flag.write_text("")
     executor = er.load_executor()
-    with monkeypatch.context() as outside:
-        outside.setattr(executor, "extra_ca_requested", lambda: False)
-        assert er.main(FULL1) == 1  # started without the CA: both runs with the skill fail, the event stays open
-    event = tmp_path / json.loads(capsys.readouterr().out)["iteration_dir"]
-    assert "extra_ca_trial" not in json.loads((event / "event.json").read_text())
-    (tmp_path / "adapters" / "h" / f"fail-{succeeds_behind_the_ca}").unlink()
     with monkeypatch.context() as behind:
         in_ca_mode(behind)
-        assert er.main(["--resume", str(event)]) == 1  # one case succeeds behind the CA, the other still fails
+        assert er.main(FULL1) == 1  # started behind the CA: both runs with the skill fail, the event stays open
+        event = tmp_path / json.loads(capsys.readouterr().out)["iteration_dir"]
+        assert json.loads((event / "event.json").read_text())["extra_ca_trial"] is True
+        (tmp_path / "adapters" / "h" / f"fail-{succeeds_behind_the_ca}").unlink()
+        assert er.main(["--resume", str(event)]) == 1  # one case succeeds, the other still fails
     capsys.readouterr()
     for flag in flags:
         flag.unlink(missing_ok=True)

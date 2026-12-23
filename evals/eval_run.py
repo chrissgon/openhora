@@ -491,9 +491,11 @@ with no version; a skill folder that changed during the event. An incomplete eve
 skill either: resume it. The reason is printed, and stored in benchmark.json "scratch".
 An extra CA. With WB_EVAL_EXTRA_CA set (the executor's opt-in for a host behind a TLS-intercepting egress), an event is a trial unless
 the gate file says "extra_ca_evidence": true; a trial is recorded in event.json ("extra_ca_trial") by the first
-pass behind the CA, a resumed one too, and stays one on every later pass.
+pass behind the CA, and stays one on every later pass. A --resume behind the CA of an event that may still write evidence and ran
+without it is refused while the gate file does not say true. Only a pass that runs writes that mark and the CA's
+hash: --close reads them and takes nothing from the CA of its own shell, and an event with any pass behind the CA is behind it.
 A web case runs: its container alone trusts the extra CA (the executor mounts it). An event starts only with 4 GB free
-(evals-workspace/ and the temporary base). The event line carries "upstream_tls": "extra-ca" exactly when the executor reported it;
+(evals-workspace/ and the temporary base). The event line carries "upstream_tls": "extra-ca" when any pass of the event ran behind the CA;
 benchmark.json carries "upstream_ca_sha256", "upstream_ca_passes" and "host_cpus".
 Extra variables. A variable named with --pass-env changes what a run is (an adapter reads several, and one replaces the runner by a command). The event
 line names them in "extra_pass_env", and such an event is a trial. The runner refuses the variables that would sign a host
@@ -2644,6 +2646,38 @@ def extra_ca_trial(environment, gate, resumed=None):
     return (environment or {}).get("upstream_tls") == "extra-ca" and (gate or {}).get("extra_ca_evidence") is not True
 
 
+def resume_would_lose_evidence(gate, event):
+    """Whether resuming the event from this shell would turn it from evidence into a trial: its passes ran without the extra CA,
+    it may still write evidence, this shell asks for the CA and the gate file does not accept lines made behind it. An event
+    that ran behind the CA, or is a trial already, loses nothing."""
+    if (gate or {}).get("extra_ca_evidence") is True or event.get("scratch") is not None:
+        return False
+    return not (event.get("extra_ca_trial") or event.get("upstream_ca_passes")) and extra_ca_requested()
+
+
+def recorded_host_cpus(it_dir):
+    """"host_cpus" of the benchmark.json an earlier pass left in the event folder, or None."""
+    try:
+        with open(os.path.join(it_dir, "benchmark.json"), encoding="utf-8") as f:
+            return json.load(f).get("host_cpus")
+    except (OSError, ValueError):
+        return None
+
+
+def environment_of_event(environment, event, closing):
+    """The environment of a resumed or closed event as it describes the whole event. An event with a pass behind the extra
+    CA is behind it (event.json "upstream_ca_passes", written by those passes), whatever the shell of a later pass has set.
+    A close runs nothing, so the CA of its own shell is not the event's."""
+    if not environment:
+        return environment
+    passes = event.get("upstream_ca_passes") or []
+    if closing:
+        environment = {k: v for k, v in environment.items() if k not in ("upstream_tls", "upstream_ca_sha256")}
+    if passes and not environment.get("upstream_tls"):
+        environment = {**environment, "upstream_tls": "extra-ca", "upstream_ca_sha256": passes[-1]}
+    return environment
+
+
 def free_space_problem(paths, floor_gb=EXTRA_CA_FREE_GB):
     """Why an event may not start for want of disk: the first of `paths` (folders, or what would hold them) with less than
     floor_gb GB free, with its free space; None when each has enough."""
@@ -3218,6 +3252,11 @@ def run_event(argv, cleanup):
                         die(f"the event {os.path.relpath(it_dir, ROOT)} ended while it was being closed: run the command again.", 2)
                 return drop_event(o, gate, control, resumed, it_dir, found)
             die(changed_since(o, gate, resumed, it_dir, running=not alone), 2)
+    if resumed is not None and not closing and EXECUTOR == "container" and resume_would_lose_evidence(gate, resumed):
+        rel = os.path.relpath(it_dir, ROOT)
+        die(f"the event {rel} ran without the extra CA, and the gate file does not say \"extra_ca_evidence\": true, so a resume "
+            f"behind it would leave it with no evidence: unset WB_EVAL_EXTRA_CA and resume it where it began, or give it up "
+            f"(--close {rel}).", 2)
     if origin_dir and not o["dry"] and not closing:
         # The event runs from one copy, made now: what the checks below read, what is staged and what is hashed are the same bytes.
         sweep_stale_copies(temp_base())
@@ -3339,12 +3378,14 @@ def run_event(argv, cleanup):
             environment = environment if early else load_executor().ensure()
         except Exception as e:
             die(f"the eval container is not available: {e}", 1)
-        if (environment or {}).get("upstream_tls"):
+        if (environment or {}).get("upstream_tls") and not closing:  # a close runs nothing behind any CA
             print(f"UPSTREAM TLS: extra CA {str(environment.get('upstream_ca_sha256') or '')[:12]}", file=sys.stderr)
             try:  # read once, here and never at the end of the event; a failed read is recorded as null and the event goes on
                 host_cpus = load_executor().host_cpus()
             except Exception:
                 host_cpus = None
+    if resumed is not None:  # from here on, what the event's passes ran behind decides, not the shell of this one
+        environment = environment_of_event(environment, resumed, closing)
     local_line = None
     if local and EXECUTOR == "container" and not o["dry"]:
         try:  # the model server image is present (a test never pulls); what served the model is described once per event
@@ -3459,7 +3500,7 @@ def run_event(argv, cleanup):
                     die(f"the event {folder} of {o['skill']} is open and the skill folder changed since it started, so it cannot "
                         f"be resumed: {close_step(theirs, gate, folder)}. Then start the new event: `{same_event_command(o, gate)}`. No new "
                         "event of the skill starts while one is open: a test that goes badly is not drawn again."
-                        + extra_ca_note(extra_ca_requested()), 2)
+                        + extra_ca_note(bool(state.get("upstream_ca_passes"))), 2)
                 die(f"the event {folder} of {o['skill']} is open: resume it (--resume {folder}) or, to give it up, close it "
                     f"(--close {folder}), which writes its runs as an incomplete event. No new event of the skill starts while "
                     "one is open: a test that goes badly is not drawn again.", 2)
@@ -3485,7 +3526,8 @@ def run_event(argv, cleanup):
             die(f"a file that decides what a run measures changed since the event {os.path.relpath(it_dir, ROOT)} started: "
                 "its runs would not be one measurement. Start a new event.", 2)
         event = {**resumed, "state": "open", "passes": pass_no + (0 if closing else 1), "scratch": scratch}
-    if extra_ca_trial(environment, gate):  # one pass behind the CA makes the event a trial for good, a resumed one too
+    # One pass behind the CA makes the event a trial for good, a resumed one too. The pass writes the mark; a close runs none.
+    if not closing and extra_ca_trial(environment, gate):
         event["extra_ca_trial"] = True
     ca_hash = (environment or {}).get("upstream_ca_sha256")
     if ca_hash and not closing and ca_hash not in event.get("upstream_ca_passes", [])[-1:]:
@@ -3850,6 +3892,8 @@ def run_event(argv, cleanup):
     if (environment or {}).get("upstream_tls"):  # local to this machine: an evidence line holds no hash of a CA
         bench["upstream_ca_sha256"] = environment.get("upstream_ca_sha256")
         bench["upstream_ca_passes"] = event.get("upstream_ca_passes") or []
+        if host_cpus is None and resumed is not None:  # a pass with no CA reads none: the value an earlier pass recorded stays
+            host_cpus = recorded_host_cpus(it_dir)
         bench["host_cpus"] = host_cpus
     write_json(os.path.join(it_dir, "benchmark.json"), bench)
     for hit in timeouts:

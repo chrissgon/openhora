@@ -27,7 +27,8 @@ and noted. Never one run per missed slot. The window is the one the record holds
 What an approval covers (decision D35). content() is the dictionary whose sha256 the person approves: the schedule (with its window),
 the flow's template hash and the fixed arguments (never the values the dates take), the `X.Y` of every skill the flow names (a
 Z change moves nothing), the digest of the eval image, the scripts' hashes and destinations (a slot for package P9), the model and the
-routine's own consent (decision D34, with the hash of the warning it was given), for `auto` the approved set of providers, and, only
+routine's own consent (decision D34, with the hash of the warning it was given), for `auto` the approved set of providers, only when
+the routine has one, its own language (the project's `language` setting stays outside the content), and, only
 when the file is there, the sha256 of the project's standing instructions (runtime/instructions.py: a run reads the file, so the
 approval covers it). A
 routine has no mode, cap, policy or standing approval of its own. A new version of a source moves nothing: the flow pins the id.
@@ -142,13 +143,14 @@ def due(schedule: dict, last_slot, since: datetime.datetime, now: datetime.datet
 
 
 def content(*, schedule: dict, window_seconds, flow: str, template_sha256: str, params: dict, skills: dict, image, scripts=(),
-            model, consent: bool, warning_sha256: str, providers, instructions=None) -> dict:
+            model, consent: bool, warning_sha256: str, providers, instructions=None, language=None) -> dict:
     """The content whose sha256 a routine's approval covers (module text). skills is {skill: "X.Y"}; scripts is [] until package P9
     (a project script's sha256 and declared destinations will be listed there); model is the model id, "auto" or "default" resolved by
     the caller to the word that will choose; providers is the approved set for auto (sorted here); instructions is the sha256 of
     the bytes of the project's standing instructions (docs/workbench/instructions.md), or None when the file is not there: the key
     is then left out, so that the content, and the hash, of a routine of a project without the file are what they were before
-    the file existed (adding the key did not change CONTENT_VERSION; the rename of `workflow` to `flow` did, see CONTENT_VERSION)."""
+    the file existed (adding the key did not change CONTENT_VERSION; the rename of `workflow` to `flow` did, see CONTENT_VERSION).
+    language is the routine's own language tag, or None: the key is left out then, for the same reason."""
     body = {"version": CONTENT_VERSION, "schedule": {**schedule, "window_seconds": window_of(schedule, window_seconds)},
             "flow": {"name": flow, "template_sha256": template_sha256, "params": dict(sorted(params.items()))},
             "skills": dict(sorted(skills.items())), "image": image, "scripts": sorted(scripts, key=json.dumps),
@@ -156,6 +158,8 @@ def content(*, schedule: dict, window_seconds, flow: str, template_sha256: str, 
             "providers": sorted(set(providers))}
     if instructions is not None:
         body["instructions"] = instructions
+    if language is not None:
+        body["language"] = language
     return body
 
 
@@ -165,7 +169,7 @@ def sha256_of(body: dict) -> str:
 
 def differences(old: dict, new: dict) -> list:
     """The names of the parts of two contents that differ, for a sentence: schedule, flow template, fixed arguments, a skill's
-    X.Y (named), the image, scripts, model, consent, providers."""
+    X.Y (named), the image, scripts, model, consent, providers, instructions, language."""
     if not old:
         return ["the approved content is not on record"]
     out = []
@@ -182,7 +186,7 @@ def differences(old: dict, new: dict) -> list:
         if (old.get("skills") or {}).get(skill) != new["skills"].get(skill):
             out.append(f"the version of {skill} ({(old.get('skills') or {}).get(skill)} to {new['skills'].get(skill)})")
     for key, word in (("image", "the eval image"), ("scripts", "a script"), ("model", "the model"), ("consent", "the consent"),
-                      ("providers", "the approved providers"), ("instructions", "the project's instructions")):
+                      ("providers", "the approved providers"), ("instructions", "the project's instructions"), ("language", "the language")):
         if old.get(key) != new.get(key):
             out.append(word)
     return out or ["the content (its version)"]

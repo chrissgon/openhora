@@ -418,7 +418,13 @@ def _live(ctx: dict, sender, now):
 
 def _number_form(said: str):
     """{"n", "verb": "cancel" | "change" | None, "canonical": the numbered line, with the event noun} for a line that is a number and nothing else but the closed words, or a
-    cancel or change verb and a number (and what the numbered form reads after it), else None. "cancela o 2", "o 2", "2", "#2", "the 2nd", "muda o 2 para as 15h"."""
+    cancel or change verb and a number (and what the numbered form reads after it), else None. "cancela o 2", "o 2", "2", "#2", "the 2nd", "muda o 2 para as 15h".
+    A number with no verb may be inside one pair of quotes (`natural_writes.unquoted`)."""
+    inner = nw.unquoted(said)
+    if inner is not None and nw.unquoted(inner) is None:          # one pair of quotes, never a pair inside a pair
+        form = _number_form(inner)
+        if form is not None and form["verb"] is None:
+            return form
     tables = natural._tables(None)
     line = nw.Line(said)
     norm = line.norm
