@@ -469,23 +469,58 @@ def test_the_gallery_is_served_by_the_demo_build_and_not_by_the_service(tmp_path
         assert (out / name).is_file(), name
 
 
+#: the parts of the city's art (`CITY_WORLD_ART_PARTS`, each a function of its own) and the states each draws, in the gallery's order
+ART_PARTS = {
+    "facadeSideBySide": ["facade-side-by-side"], "facadeOptions": ["facade-3-columns", "facade-5-columns", "facade-8-and-13"], "facadeMips": ["facade-mips-day", "facade-mips-night"],
+    "facadeStyles": ["facade-styles"], "facadeTop": ["facade-top"], "facadeKinds": ["facade-kinds"], "decorSizes": ["decor-sizes"], "pieceSources": ["piece-sources"],
+    "noOverlap": ["no-overlap"], "plazaAndGround": ["plaza-and-fountain", "ground-tile"], "parkRow": ["park-templates"], "gardenRow": ["gardens-square"], "pondRow": ["ponds"],
+    "patioRow": ["patio"], "chains": ["mip-chain"], "dresses": ["dress-pieces", "dress-facades"],
+}
+#: the city's art paints for most of a minute, so it is drawn in groups: the slow parts by themselves, then all the others
+ART_GROUPS = [["parkRow"], ["noOverlap", "gardenRow"], [n for n in ART_PARTS if n not in ("parkRow", "noOverlap", "gardenRow")]]
+
 GALLERY = r"""
 import "@FAKE@";
-import { buildGallery } from "@DEMO@/gallery.js";
+import { BLOCK_IDS, buildGallery } from "@DEMO@/gallery.js";
+import { CITY_WORLD_ART_PARTS } from "@DEMO@/gallery-world_pieces.js";
 const main = document.createElement("main");
-buildGallery(main);
+buildGallery(main, BLOCK_IDS.filter((id) => id !== "ub-32"));
 const states = (cls) => [...main.querySelectorAll(`.${cls} .wb-gal-cell`)].map((c) => c.attrs["data-state"]);
 const labels = [...main.querySelectorAll(".wb-gal-col-label")].map((c) => c.textContent);
-console.log(JSON.stringify({ dark: states("wb-gal-dark"), light: states("wb-gal-light"), labels }));
+console.log(JSON.stringify({ dark: states("wb-gal-dark"), light: states("wb-gal-light"), labels, last: BLOCK_IDS[BLOCK_IDS.length - 1], parts: CITY_WORLD_ART_PARTS.map((f) => f.name) }));
 """
 
 
 @needs_node
 def test_the_gallery_draws_every_state_once_per_mode(tmp_path):
+    """Every block but the city's art, which the test below draws in groups."""
     out = run_node(tmp_path, GALLERY.replace("@DEMO@", (INTERFACE / "demo").as_uri()))
-    assert out["dark"] == EXPECTED_STATES and out["light"] == EXPECTED_STATES
+    assert out["last"] == "ub-32" and out["parts"] == list(ART_PARTS), "the block left out here is the one drawn by its parts"
+    rest = [s for s in EXPECTED_STATES if not s.startswith("ub-32/")]
+    assert out["dark"] == rest and out["light"] == rest
+    assert rest + [f"ub-32/{s}" for states in ART_PARTS.values() for s in states] == EXPECTED_STATES
     labels = out["labels"]
     assert labels[0::2] == ["Dark · the default"] * len(labels[0::2]) and labels[1::2] == ["Light"] * len(labels[1::2])
+
+
+ART = r"""
+import "@FAKE@";
+import { CITY_WORLD_ART_PARTS } from "@DEMO@/gallery-world_pieces.js";
+const mode = () => {
+  const col = document.createElement("div");
+  for (const part of CITY_WORLD_ART_PARTS.filter((f) => @NAMES@.includes(f.name))) part(col);
+  return [...col.querySelectorAll(".wb-gal-cell")].map((c) => c.attrs["data-state"]);
+};
+console.log(JSON.stringify({ dark: mode(), light: mode() }));
+"""
+
+
+@needs_node
+@pytest.mark.parametrize("names", ART_GROUPS, ids=["parks", "gardens", "rest"])
+def test_the_gallery_draws_the_citys_art_once_per_mode(tmp_path, names):
+    out = run_node(tmp_path, ART.replace("@DEMO@", (INTERFACE / "demo").as_uri()).replace("@NAMES@", json.dumps(names)))
+    states = [f"ub-32/{s}" for n in names for s in ART_PARTS[n]]
+    assert out["dark"] == states and out["light"] == states
 
 
 ALLOWED_NAMES = {"Northwind", "Harbor", "Atlas", "Ada", "Bruno", "Clara", "Dana"}

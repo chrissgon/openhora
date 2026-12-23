@@ -69,6 +69,7 @@ pairPart.openPair();
 const loading = walk(frame.overlay).some((n) => n.cls().includes("wb-blk-loading"));
 const codeBig = () => walk(frame.overlay).find((n) => n.cls().includes("wb-blk-code-big"));
 await waitFor(() => codeBig() && apiCalls().length === 2, () => [apiCalls(), frame.overlay.textContent]);      // the mocks hash each project's settings first
+for (let i = 0; i < 5; i += 1) await new Promise((r) => setTimeout(r, 10));       // and a few turns more, so that a late third call is seen
 parts.pair.update(ctxOf({ api: counted }));
 const big = codeBig();
 const mid = walk(frame.overlay).find((n) => n.cls().includes("wb-blk-code-mid"));

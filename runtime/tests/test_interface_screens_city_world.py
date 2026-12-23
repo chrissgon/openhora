@@ -2201,6 +2201,17 @@ console.log(JSON.stringify({ full, over, fewer }));
 def test_a_large_screen_in_the_phone_layout_lets_a_rests_view_go_rather_than_pass_the_budget(tmp_path):
     """The two rests' views and the view itself do not fit together at 820 by 1180, dpr 2: what is pinned and out of view goes last, and it goes."""
     out = node(tmp_path, RIG + SPY + ROUND2 + r"""
+// the budget counts canvases, not what is painted on them: a job like an earlier one is given that one's picture, so that the painter's time is spent once
+const real = sp.svc.paint, like = new Map();
+sp.svc.paint = (job, pr) => {
+  const key = JSON.stringify([job.kind, job.m, job.w]);
+  const first = like.get(key);
+  if (!first) { const p = real(job, pr); like.set(key, p); return p; }
+  sp.log.jobs.push(job);
+  const copy = first.then((r) => r);
+  copy.id = -sp.log.jobs.length;
+  return copy;
+};
 const world = await view({ w: 820, h: 1180 }, 2);
 world.fit();
 await settle(world);
@@ -2224,10 +2235,12 @@ console.log(JSON.stringify({ mb: most / 1048576, corner, inside: inside.unpainte
 
 
 @needs_node
-def test_going_to_the_whole_city_from_a_building_tells_the_route_at_once_and_an_open_overlay_keeps_it(tmp_path):
+@pytest.mark.parametrize("pinned", [False, True], ids=["no-overlay", "overlay"])
+@pytest.mark.parametrize("how", ["fit", "key"])
+def test_going_to_the_whole_city_from_a_building_tells_the_route_at_once_and_an_open_overlay_keeps_it(tmp_path, how, pinned):
     out = node(tmp_path, RIG + r"""
 const rows = [];
-for (const [how, act] of [["fit", (w) => w.fit()], ["key", (w) => w.keyPress({ key: "0", preventDefault() {} }, null)]]) for (const pinned of [false, true]) {
+for (const [how, act] of [["fit", (w) => w.fit()], ["key", (w) => w.keyPress({ key: "0", preventDefault() {} }, null)]].filter(([name]) => name === "@HOW@")) for (const pinned of [@PINNED@]) {
   const told = [];
   const { world, model } = await make("s3-c-world", { hooks: { onFocus: (id, before) => told.push([id, before]), pinned: () => pinned } });
   const id = model.plan.buildings[0].id;
@@ -2238,7 +2251,8 @@ for (const [how, act] of [["fit", (w) => w.fit()], ["key", (w) => w.keyPress({ k
   rows.push({ how, pinned, id, atOnce, told });
 }
 console.log(JSON.stringify(rows));
-""")
+""".replace("@HOW@", how).replace("@PINNED@", "true" if pinned else "false"))
+    assert len(out) == 1
     for r in out:
         assert r["atOnce"] == ([] if r["pinned"] else [[None, r["id"]]]), r
         assert len(r["told"]) <= 1, f"the settle tells nothing more: {r}"
@@ -2555,33 +2569,42 @@ const plus = async ({ layout = "desk", how = "button", mid = null, from = 0, pre
 """
 
 
+PLUS_CASES = {"button": "{}", "key": '{ how: "key" }', "over": "{ mid: -450 }", "tie": "{ mid: -818 }"}
+
+
 @needs_node
-def test_plus_from_the_overview_on_the_desk_goes_to_the_building_nearest_the_middle(tmp_path):
+@pytest.mark.parametrize("case", PLUS_CASES)
+def test_plus_from_the_overview_on_the_desk_goes_to_the_building_nearest_the_middle(tmp_path, case):
     """W2-126. In this city the middle of the free area is a street: the second building of the plan ends 136 world px above it, the first starts 180 below."""
-    out = node(tmp_path, RIG + MARK + PLUS + r"""
-console.log(JSON.stringify({ button: await plus(), key: await plus({ how: "key" }), over: await plus({ mid: -450 }), tie: await plus({ mid: -818 }) }));
-""")
-    for how in ("button", "key"):
-        got = out[how]
-        assert got["before"]["zoom"] == got["before"]["low"] and got["after"]["zoom"] == 2 * got["before"]["zoom"], (how, got)
+    got = node(tmp_path, RIG + MARK + PLUS + r"""
+console.log(JSON.stringify(await plus(@CASE@)));
+""".replace("@CASE@", PLUS_CASES[case]))
+    if case in ("button", "key"):
+        assert got["before"]["zoom"] == got["before"]["low"] and got["after"]["zoom"] == 2 * got["before"]["zoom"], got
         assert got["ends"] == [got["after"]["zoom"]], "one movement, the level held to its end (W2-104)"
         assert got["off"][1] <= 0.01 and got["seen"][1], "the nearest building is in the middle of the free area, as far as the city's edge allows, and in view"
-    assert out["over"]["off"][0] <= 0.01 and out["over"]["seen"][0], "the middle already over a building: that building"
-    assert out["tie"]["off"][0] <= 0.01, "a tie: the plan's order"
+    elif case == "over":
+        assert got["off"][0] <= 0.01 and got["seen"][0], "the middle already over a building: that building"
+    else:
+        assert got["off"][0] <= 0.01, "a tie: the plan's order"
+
+
+ELSEWHERE_CASES = {"above": "{ from: 1 }", "wheel": '{ how: "wheel" }', "phone": '{ layout: "phone" }', "none": "{ prep: (m) => m.plan.buildings.splice(0) }"}
 
 
 @needs_node
-def test_plus_elsewhere_and_on_the_phone_and_in_a_city_with_no_project_is_as_before(tmp_path):
-    out = node(tmp_path, RIG + MARK + PLUS + r"""
-const empty = (m) => m.plan.buildings.splice(0);
-console.log(JSON.stringify({ above: await plus({ from: 1 }), wheel: await plus({ how: "wheel" }), phone: await plus({ layout: "phone" }), none: await plus({ prep: empty }) }));
-""")
-    for name, got in out.items():
-        assert got["after"]["zoom"] == 2 * got["before"]["zoom"], (name, got)
-    # a zoom about the screen's middle leaves the camera where it was, when the edge does not push it
-    for name in ("above", "wheel", "none"):
-        assert out[name]["moved"] <= 0.5, (name, out[name])
-    assert out["phone"]["off"][1] > 1, out["phone"]
+@pytest.mark.parametrize("case", ELSEWHERE_CASES)
+def test_plus_elsewhere_and_on_the_phone_and_in_a_city_with_no_project_is_as_before(tmp_path, case):
+    got = node(tmp_path, RIG + MARK + PLUS + r"""
+console.log(JSON.stringify(await plus(@CASE@)));
+""".replace("@CASE@", ELSEWHERE_CASES[case]))
+    assert got["after"]["zoom"] == 2 * got["before"]["zoom"], got
+    if case == "phone":
+        assert got["off"][1] > 1, got
+    else:
+        # a zoom about the screen's middle leaves the camera where it was, when the edge does not push it
+        assert got["moved"] <= 0.5, got
+
 
 
 # --- CL5, review round 1 -----------------------------------------------------------------------------------------------------------------------------------------
