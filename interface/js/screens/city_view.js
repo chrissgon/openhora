@@ -55,10 +55,10 @@ import { WORLD_WORDS } from "../blocks/world-marks.js";
  */
 
 /**
- * The screen's model: the city's state, its projects in the city's order, the building pointed at (or null), the service's start line (the empty state)
+ * The screen's model: the city's state, its projects in the city's order, the service's start line (the empty state)
  * and the models of the chrome's blocks (a part the layout does not draw is not read).
  * @typedef {{
- *   state: CityState, projects: CityProject[], dress?: string | null, pointed?: string | null, startCommand?: string, plan?: import("./city_view-world.js").WorldModel["plan"],
+ *   state: CityState, projects: CityProject[], dress?: string | null, startCommand?: string, plan?: import("./city_view-world.js").WorldModel["plan"],
  *   interiors?: import("./city_view-world.js").WorldModel["interiors"], facades?: Record<string, FacadeData>, light?: import("./city_view-world.js").WorldModel["light"],
  *   top: TopModel, list: ListModel, toasts: ToastsModel, controls: { canEdit: boolean }, panel: PanelModel, phone: PhoneModel,
  * }} CityModel

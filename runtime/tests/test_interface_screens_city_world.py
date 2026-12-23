@@ -2176,3 +2176,183 @@ console.log(JSON.stringify({ full, over, fewer }));
 """)
     assert out["full"] == 48 and out["fewer"] >= 1, f"the budget is full and light tiles are let go: {out}"
     assert out["over"] <= 48, f"a canvas given back is counted in its own frame: {out}"
+
+
+# --- CITY-LOOK CL5: the building mark (9) -----------------------------------------------------------------------------------------------------------------------
+BLOCKS_CSS = (INTERFACE / "css" / "blocks.css").read_text(encoding="utf-8")
+MARK = r"""
+import { buildingBox } from "@JS@/office/city/sizes.js";
+const fire = (el, type, e = {}) => { for (const fn of (el.listeners && el.listeners[type]) || []) fn({ target: el, button: 0, pointerId: 1, pointerType: "mouse", preventDefault() {}, stopPropagation() {}, ...e }); };
+const marksOf = (w) => all(w.el, ".wb-scr-02-bmark").map((n) => n.attrs["data-project"]);
+const selectedOf = (w) => all(w.el, ".wb-blk-wp-blabel.is-selected").map((n) => n.attrs["data-project"]);
+/** the mark's box, and the building's box on the screen (the yard rows left out), both as [left, top, width, height] */
+const markBox = (w) => { const el = w.el.querySelector(".wb-scr-02-bmark"); return el && ["--wb-x", "--wb-y", "--wb-w", "--wb-h"].map((k) => Number(el.style.props[k].replace("px", ""))); };
+const seenBox = (w, model, f) => { const b = buildingBox(f, model.facades[f.id].floors), c = w.control.camera, s = c.worldToScreen(b.x, b.y); return [s.x, s.y, b.w * c.zoom, b.h * c.zoom]; };
+/** a point of a building's box on the screen: its middle by default */
+const onScreen = (w, model, f, fx = 0.5, fy = 0.5) => { const b = buildingBox(f, model.facades[f.id].floors); return w.control.camera.worldToScreen(b.x + b.w * fx, b.y + b.h * fy); };
+const mouse = (w, s, type = "pointermove", pointerType = "mouse") => fire(w.el, type, { clientX: s.x, clientY: s.y, pointerType });
+const entryOf = (w, name) => all(w.twinPlace, "button").find((b) => b.textContent.startsWith(name));
+"""
+
+
+@needs_node
+def test_a_building_under_the_mouse_wears_one_mark_of_its_box_and_a_touch_or_a_leave_leaves_none(tmp_path):
+    out = node(tmp_path, RIG + MARK + r"""
+const { world, model } = await make("s2-c-half");
+const rows = [];
+for (const f of model.plan.buildings) {
+  mouse(world, onScreen(world, model, f)); await run(2);
+  const el = world.el.querySelector(".wb-scr-02-bmark");
+  if (!el) { rows.push({ id: f.id, marks: [] }); continue; }
+  const order = world.el.children.map((c) => c.attrs.class.split(" ")[0]);
+  rows.push({ id: f.id, marks: marksOf(world), selected: selectedOf(world), got: markBox(world), want: seenBox(world, model, f), order, kids: el.children.map((c) => c.attrs.class), hidden: el.attrs["aria-hidden"] });
+}
+const f0 = model.plan.buildings[0];
+mouse(world, onScreen(world, model, f0)); await run(2);
+const before = marksOf(world);
+// in the gap between the box and the brackets the mouse is over the ground
+const [gx, gy] = seenBox(world, model, f0);
+mouse(world, { x: gx - 3, y: gy + 40 }); await run(2);
+const gap = { marks: marksOf(world), pick: world.pick(null, { x: gx - 3, y: gy + 40 }) };
+mouse(world, onScreen(world, model, f0)); await run(2);
+mouse(world, { x: 0, y: 0 }, "pointerleave"); await run(2);
+const left = marksOf(world);
+mouse(world, onScreen(world, model, f0), "pointermove", "touch"); await run(2);
+console.log(JSON.stringify({ a: world.stats().a, rows, before, gap, left, touch: marksOf(world) }));
+""")
+    assert out["a"] == 0
+    near = [r for r in out["rows"] if r["marks"]]
+    assert near, "a building of the view is marked"
+    for r in near:
+        assert r["marks"] == [r["id"]], "one mark in the whole page, of the building pointed at"
+        assert all(abs(g - w) <= 0.01 for g, w in zip(r["got"], r["want"])), f"the mark is the building's box, the yard rows left out: {r}"
+        assert r["order"] == ["wb-scr-03-cam", "wb-scr-02-bmark", "wb-scr-02-labels"], "out of the building's container (it clips) and of the camera's scale, over the world and under the names"
+        assert r["kids"] == ["wb-blk-wp-ring"] and r["hidden"] == "true"
+        assert r["selected"] in ([r["id"]], []), "no other building's label is selected"
+    assert out["gap"] == {"marks": [], "pick": None}, "the brackets do not widen what counts as the building"
+    assert out["before"] == [out["rows"][0]["id"]] and out["left"] == [] and out["touch"] == [], "a leave takes the mark away and a touch makes none"
+
+
+@needs_node
+def test_the_twins_focus_marks_apart_from_the_mouse_and_goes_with_the_blur_or_with_its_entry(tmp_path):
+    out = node(tmp_path, RIG + MARK + r"""
+const { world, model } = await make("s2-c-half");
+const [f, g] = model.plan.buildings;
+const nameOf = (q) => model.projects.find((x) => x.id === q.id).name;
+const o = { f: f.id, g: g.id };
+const eg = entryOf(world, nameOf(g));
+fire(eg, "focus"); await run(2); o.focus = marksOf(world); o.label = selectedOf(world);
+mouse(world, onScreen(world, model, f)); await run(2); o.both = marksOf(world);
+mouse(world, { x: 0, y: 0 }, "pointerleave"); await run(2); o.left = marksOf(world);
+fire(eg, "blur"); await run(2); o.blur = marksOf(world);
+// a click's focus is not a mark (as in a building)
+const had = Object.getOwnPropertyDescriptor(document, "activeElement");
+Object.defineProperty(document, "activeElement", { configurable: true, value: { matches: () => false } });
+fire(eg, "focus"); await run(2); o.click = marksOf(world);
+if (had) Object.defineProperty(document, "activeElement", had); else delete document.activeElement;
+// the entry leaves the list with the focus on it and no blur comes: the mark goes too
+fire(eg, "focus"); await run(2);
+const without = { ...model, projects: model.projects.filter((q) => q.id !== g.id) };
+world.set(without); await run(3); o.gone = marksOf(world);
+console.log(JSON.stringify(o));
+""")
+    assert out["focus"] == [out["g"]], "the focused entry's building is marked"
+    assert out["label"] in ([out["g"]], [])
+    assert out["both"] == [out["f"]], "the building pointed at comes before the focused one, and there is one mark"
+    assert out["left"] == [out["g"]], "a mouse leave clears its own mark only"
+    assert out["blur"] == [] and out["click"] == [] and out["gone"] == []
+
+
+@needs_node
+def test_the_mark_shows_only_while_the_outside_does(tmp_path):
+    out = node(tmp_path, RIG + MARK + r"""
+const ready = await make("s3-c-world");
+const f = ready.model.plan.buildings[0];
+const fade = await make("s2-c-fade");
+const bare = await make("s3-c-world", { prep: (m) => ({ ...m, interiors: {} }) });
+const at = async (m) => { mouse(m.world, onScreen(m.world, m.model, f)); await run(2); return { marks: marksOf(m.world), a: m.world.stats().a, inside: Boolean(m.world.interiorOf(f.id)) }; };
+console.log(JSON.stringify({ id: f.id, ready: await at(ready), fade: await at(fade), bare: await at(bare) }));
+""")
+    assert out["ready"] == {"marks": [], "a": 1, "inside": True}, "over a ready interior the rooms and the figures wear the marks"
+    assert out["fade"]["marks"] == [] and 0 < out["fade"]["a"] < 1
+    assert out["bare"] == {"marks": [out["id"]], "a": 1, "inside": False}, "a building that is not ready is marked at the interior level too"
+
+
+@needs_node
+def test_a_tap_on_the_phone_marks_the_building_until_the_flight_lands(tmp_path):
+    out = node(tmp_path, RIG + MARK + r"""
+const hooks = { onOpen: (id) => world.flyTo({ kind: "building", id }) };
+const { world, model } = await make("s2-c-half", { layout: "phone", zoom: 0.25, hooks, prep: (m) => ({ ...m, interiors: {} }) });
+const f = model.plan.buildings[0];
+const s = onScreen(world, model, f);
+mouse(world, s, "pointerdown", "touch"); mouse(world, s, "pointerup", "touch");
+await run(2);
+const flying = { to: world.flyingTo(), marks: marksOf(world), selected: selectedOf(world) };
+await run(100, 16, 1);
+console.log(JSON.stringify({ id: f.id, flying, landed: { to: world.flyingTo() ?? null, marks: marksOf(world) } }));
+""")
+    assert out["flying"]["to"] == out["id"] and out["flying"]["marks"] == [out["id"]], "the tapped building is marked while the camera flies to it"
+    assert out["flying"]["selected"] == [], "the label's look follows the mouse and the focus only"
+    assert out["landed"] == {"to": None, "marks": []}
+
+
+@needs_node
+def test_under_a_mouse_that_stands_still_the_building_is_read_again_when_the_camera_rests(tmp_path):
+    out = node(tmp_path, RIG + MARK + r"""
+const { world, model } = await make("s2-c-half");
+const f = model.plan.buildings[0];
+const s = onScreen(world, model, f);
+mouse(world, s); await run(2);
+const o = { id: f.id, at: marksOf(world) };
+// the arrows carry the building away from under the mouse
+for (let i = 0; i < 12; i++) world.keyPress({ key: "ArrowLeft", preventDefault() {} }, null);
+await run(60, 16, 1);
+const hit = world.pick(null, s);
+o.under = hit && hit.type === "building" ? hit.id : null; o.after = marksOf(world);
+console.log(JSON.stringify(o));
+""")
+    assert out["at"] == [out["id"]]
+    assert out["under"] != out["id"], "the pan moved the building away from the mouse"
+    assert out["after"] == ([out["under"]] if out["under"] else []), "the mark is on what the mouse is over now"
+
+
+@needs_node
+def test_in_a_zoom_the_mark_follows_the_box_and_keeps_its_size_out_of_the_cameras_scale(tmp_path):
+    out = node(tmp_path, RIG + MARK + r"""
+const { world, model } = await make("s2-c-half", { prep: (m) => ({ ...m, interiors: {} }) });
+const f = model.plan.buildings[0];
+const s = onScreen(world, model, f);
+mouse(world, s); await run(2);
+const rows = [];
+world.control.zoomStep(2, s.x, s.y);
+for (let i = 0; i < 40; i++) { await run(1, 16, 1); rows.push({ zoom: world.control.camera.zoom, scale: world.control.camera.zoom / world.stats().p, got: markBox(world), want: seenBox(world, model, f), marks: marksOf(world) }); }
+console.log(JSON.stringify({ id: f.id, rows }));
+""")
+    rows = out["rows"]
+    assert any(abs(r["scale"] - 1) > 0.05 for r in rows), "the zoom was seen between two placed levels"
+    assert rows[-1]["zoom"] > rows[0]["zoom"]
+    for r in rows:
+        assert r["marks"] == [out["id"]]
+        assert all(abs(g - w) <= 0.01 for g, w in zip(r["got"], r["want"])), f"the mark is the box on the screen in every frame: {r}"
+
+
+@needs_node
+def test_a_long_name_leaves_the_corners_of_a_narrow_building_free_on_the_phone(tmp_path):
+    out = node(tmp_path, RIG + MARK + r"""
+const { world, model } = await make("s2-c-half", { layout: "phone", zoom: 0.25, prep: (m) => ({ ...m, projects: m.projects.map((q) => ({ ...q, name: "a name that is far too long for it" })) }) });
+await run(2);
+const rows = all(world.el, ".wb-scr-02-blabel").map((n) => ({ max: Number(n.style.props["max-width"].replace("px", "")), box: seenBox(world, model, model.plan.buildings.find((f) => f.id === n.attrs["data-project"])) }));
+console.log(JSON.stringify(rows));
+""")
+    assert out
+    for r in out:
+        assert r["max"] <= r["box"][2] - 14, f"6 px of a corner and 1 px of its halo stay free at each end: {r}"
+
+
+def test_the_buildings_brackets_stand_as_far_outside_as_an_agents():
+    """The gap is the ring's own (blocks.css), 6 px outside the box it is put in: the building's mark is its box, and neither moves the ring nor clips it (the maintainer, 2026-12-22)."""
+    mark = rule(".wb-scr-02-bmark")
+    assert css_rule(".wb-blk-wp-ring", BLOCKS_CSS)["inset"] == "-6px"
+    assert {k: mark[k] for k in ("position", "left", "top", "width", "height", "pointer-events")} == {
+        "position": "absolute", "left": "var(--wb-x)", "top": "var(--wb-y)", "width": "var(--wb-w)", "height": "var(--wb-h)", "pointer-events": "none"}
+    assert "overflow" not in mark and "z-index" not in mark, "its place in the document puts it over the world and under the names and the panels"

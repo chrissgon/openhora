@@ -13,7 +13,7 @@
 
 import { h } from "../dom.js";
 import { buildingLabel } from "../blocks/world-labels.js";
-import { WORLD_WORDS, placeAt } from "../blocks/world-marks.js";
+import { WORLD_WORDS, brackets, placeAt } from "../blocks/world-marks.js";
 import { createWorldTwin } from "../blocks/world-twin.js";
 import { drawLightMap } from "../blocks/world-light.js";
 import { attachInput, keyAction } from "../blocks/world-input.js";
@@ -89,6 +89,8 @@ const LABEL_H = 30;
 const LABEL_W = Object.freeze({ min: 72, max: 200 });
 /** The gap a name keeps from the screen's edge when its building is cut by it. */
 const LABEL_EDGE = 6;
+/** What a building's brackets take of its width at each end, in CSS px (6 of the corner, 1 of its halo): a name leaves it free, so that it covers none of them. */
+const CORNER_W = 7;
 /** The city lot's height below a building's footprint: the south edge the interior's label stands under (the lot's 592). */
 const BELOW = 8;
 /** The twin's heading over the other projects, in a building's interior mode (6.6). */
@@ -198,6 +200,12 @@ export function createStore() {
   return { tiles: new Map(), facades: new Map() };
 }
 
+/** Whether the element that holds the focus shows it (the keyboard's focus): a click's focus is not a mark, as in a building (building_view-interior.js). */
+function keyboardFocus() {
+  const at = /** @type {any} */ (document.activeElement);
+  return !at || typeof at.matches !== "function" || Boolean(at.matches(":focus-visible"));
+}
+
 /** Whether two boxes meet. @param {Box} a @param {Box} b */
 const meets = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 
@@ -223,8 +231,14 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
   let mode = "city";
   /** @type {string | null} */
   let focus = null;
-  /** @type {string | null} */
+  /** The building under the mouse, and the one whose twin entry holds the keyboard's focus: kept apart, so that a mouse leaving clears its own only (CITY-LOOK 9). @type {string | null} */
   let pointed = null;
+  /** @type {string | null} */
+  let focused = null;
+  /** Where the mouse stands on the world, or null (off it, dragging, a touch): the building under it is read again once the camera rests. @type {{ x: number, y: number } | null} */
+  let mouseAt = null;
+  /** The view `pointed` was last read in; empty: read it again at the next frame at rest. */
+  let pickedIn = "";
   let measure = measureFrom || (() => /** @type {import("../office/camera-control.js").Measure | null} */ (null));
   let disposed = false;
   let lightDirty = true;
@@ -259,7 +273,7 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
   lightLayer.append(lightBack);
   cam.append(lawnBack, groundLayer, lightLayer, blds);
   const labelLayer = h("div", { class: "wb-scr-02-labels" });
-  const twin = createWorldTwin({ onOpen: (entry) => openEntry(entry), onFocusEntry: (entry) => point(entry && entry.kind === "project" ? entry.id : null) });
+  const twin = createWorldTwin({ onOpen: (entry) => openEntry(entry), onFocusEntry: (entry) => { focused = entry && entry.kind === "project" && keyboardFocus() ? entry.id : null; loop.requestRender(); } });
   const twinPlace = h("div", { class: "wb-scr-02-twin" }, twin.el);
   const el = h("div", { class: `wb-scr-02-world is-${layout}` }, cam, labelLayer);
 
@@ -1121,7 +1135,7 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
     if (names.of !== model.projects) names = { of: model.projects, at: new Map(model.projects.map((q) => [q.id, q.name])) };
     mode = labelMode(a, mode);
     const order = [...plan.buildings];
-    const first = focus || pointed;
+    const first = focus || pointed || focused;
     if (first) order.sort((s, u) => (u.id === first ? 1 : 0) - (s.id === first ? 1 : 0));
     /** @type {Box[]} */
     const taken = [];
@@ -1136,7 +1150,7 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
       if (!meets(foot, viewBox)) continue;
       const name = names.at.get(f.id) ?? f.id;
       // the width is the name's, capped by the building's width on the screen (72 at the least) and by the clamp, and never wider than the screen; the rest is an ellipsis (CSS)
-      const width = Math.min(c.viewW - 2 * LABEL_EDGE, LABEL_W.max, Math.max(LABEL_W.min, Math.min(name.length * 8 + 36, f.w * z)));
+      const width = Math.min(c.viewW - 2 * LABEL_EDGE, LABEL_W.max, Math.max(LABEL_W.min, Math.min(name.length * 8 + 36, f.w * z - 2 * CORNER_W)));
       // over the part of the building that is on the screen, and kept inside the screen's edge: a building cut by the edge still has its name, readable
       const seen = (Math.max(foot.x, 0) + Math.min(foot.x + foot.w, c.viewW)) / 2;
       const x = Math.min(Math.max(seen - width / 2, LABEL_EDGE), c.viewW - LABEL_EDGE - width);
@@ -1162,7 +1176,7 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
       taken.push(box);
       shown.add(f.id);
       let label = labelEls.get(f.id);
-      const marked = pointed === f.id;
+      const marked = (pointed || focused) === f.id;
       const sig = `${name}|${marked}`;
       if (!label || label.getAttribute("data-sig") !== sig) {
         label = buildingLabel({ name, selected: marked });
@@ -1183,7 +1197,7 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
 
   /** The twin list: the projects in the plan's order in the city mode; in the interior mode the focused building's entries, then the other projects. */
   function drawTwin() {
-    if (!plan) { twinPlace.hidden = true; return; }
+    if (!plan) { twinPlace.hidden = true; focused = null; return; }
     twinPlace.hidden = false;
     const projects = plan.buildings.map((f) => model.projects.find((q) => q.id === f.id)).filter(Boolean);
     const others = projects.map((q) => /** @type {any} */ ({ kind: "project", id: q && q.id, name: q && q.name }));
@@ -1195,6 +1209,8 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
     } else {
       twin.set({ title: WORLD_WORDS.projects, entries: others });
     }
+    // an entry that left the list took the focus with it, and a removed button may tell nobody
+    if (focused && !twin.buttonOf({ kind: "project", id: focused, name: "" })) focused = null;
   }
 
   /** @param {any} entry */
@@ -1212,6 +1228,45 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
     if (id === pointed) return;
     pointed = id;
     loop.requestRender();
+  }
+
+  /** The building under a point of the screen, or the one whose interior holds what is under it. @param {{ x: number, y: number }} at @returns {string | null} */
+  function projectAt(at) {
+    const hit = pick(null, at);
+    return hit ? hit.project || hit.id : null;
+  }
+
+  /** Whether the outside of a building is what is drawn: no interior of it is on the page, or none of it shows yet. @param {Mounted} m */
+  const outsideShown = (m) => !m.interior || m.hidden || a * m.r === 0;
+
+  /** The one building mark (CITY-LOOK 9): the corner brackets round the marked building. @type {HTMLElement | null} */
+  let bmark = null;
+  /** The box the mark was last given, on the screen. */
+  let bmarkAt = "";
+  /**
+   * Put the mark on the building pointed at, else the focused one, else the one a flight goes to: the first of them whose outside is what is drawn; on none otherwise.
+   * It stands on the screen, between the camera's layer and the labels: the building's container clips, and the brackets stand a little outside the box they are put in, as on an
+   * agent (the ring of the block); outside the camera's scale that gap and the corners keep their size at every zoom, in a move too.
+   */
+  function drawMark() {
+    for (const id of [pointed, focused, flying]) {
+      const f = id ? footOf(id) : null;
+      const m = f ? mountedOf.get(f.id) : null;
+      if (!f || !m || !m.box.parentElement || !outsideShown(m)) continue;
+      const mark = bmark || (bmark = h("div", { class: "wb-scr-02-bmark", "aria-hidden": "true" }, brackets()));
+      const c = control.camera;
+      const box = boxOf(f);
+      const s = c.worldToScreen(box.x, box.y);
+      const at = [s.x, s.y, box.w * c.zoom, box.h * c.zoom];
+      if (at.join() !== bmarkAt) {
+        bmarkAt = at.join();
+        ["--wb-x", "--wb-y", "--wb-w", "--wb-h"].forEach((name, i) => mark.style.setProperty(name, `${at[i]}px`));
+      }
+      mark.setAttribute("data-project", f.id);
+      if (!mark.parentElement) el.insertBefore(mark, labelLayer);
+      return;
+    }
+    if (bmark) bmark.remove();
   }
 
   /**
@@ -1260,6 +1315,9 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
     const redo = replace;
     replace = false;
     const mount = plan ? plan.buildings : [];
+    // under a mouse that stands still the camera moves the buildings: the one under it is read again at rest (CITY-LOOK 9)
+    const viewNow = `${c.x}|${c.y}|${z}`;
+    if (mouseAt && !moving && viewNow !== pickedIn) { pickedIn = viewNow; pointed = projectAt(mouseAt); }
     // labels first (the budget's first item), then the rest while it lasts
     drawLabels();
     const spent = () => clock.now() - start >= BUDGET_MS;
@@ -1390,6 +1448,7 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
       control.clearMoved();
       drawTwin();
     }
+    drawMark();
     // an agent's target waits for its figure (its interior mounts after the camera arrives): the camera is framed again once it is there, with no flag set (6.1)
     const home = control.home();
     if (home && home.kind === "agent" && !moving && rehomedFor !== keyOf(home.project, home.agent) && figureAt(keyOf(home.project, home.agent))) {
@@ -1521,11 +1580,12 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
     pick: (e, at) => /** @type {any} */ (pick(e.target, at)),
     click: (/** @type {any} */ hit) => { if (hit && hit.type === "building" && hooks.onOpen && !inside(hit.id)) hooks.onOpen(hit.id); },
     doubleClick: (/** @type {any} */ hit) => doubleClick(hit),
-    hover: (x, y, on) => { if (!on) { point(null); return; } const h2 = pick(null, { x, y }); point(h2 ? h2.project || h2.id : null); },
-    interact: () => { control.interact(); taken(); },
+    hover: (x, y, on) => { mouseAt = on ? { x, y } : null; point(mouseAt ? projectAt(mouseAt) : null); },
+    // a drag carries the world with the mouse and tells no position: the mark stays on the building it holds until the mouse moves again
+    interact: () => { mouseAt = null; control.interact(); taken(); },
     release: () => { control.release(); taken(); },
     overview: () => { control.fit(); flying = undefined; loop.requestRender(); },
-    zoomStep: (steps, sx, sy) => { control.zoomStep(steps, sx, sy); flying = undefined; },
+    zoomStep: (steps, sx, sy) => { if (sx !== undefined && sy !== undefined) mouseAt = { x: sx, y: sy }; control.zoomStep(steps, sx, sy); flying = undefined; },
   }, { now: clock.now });
 
   /**
@@ -1564,6 +1624,7 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
       model = next;
       const before = plan;
       plan = next.plan;
+      pickedIn = "";   // a building may have moved, or its facade's data come: what the mouse is over is read again
       // the picture keys hold the plan and the dress, so a change makes new tiles and facades; the old ones show, scaled, until those are painted
       el.style.setProperty("--wb-world-lawn", painter.fallbacks.yard());
       lawnBack.style.setProperty("background-color", painter.fallbacks.yard());
@@ -1652,6 +1713,8 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
       return act;
     },
     pick,
+    /** Mark a building as the mouse does (a board's frame, which has no mouse). @param {string | null} id */
+    point,
     /** what a test reads: the fade, the mode, the placed level and the attached counts */
     stats: () => ({ a, mode, p, zoom: control.camera.zoom, x: control.camera.x, y: control.camera.y, following: control.following(), home: control.home(), focus, models: Object.keys(model.interiors).length, asked: asked.size, tiles: tiles.size, lights: lightTiles.size, under: under.size, lightsHidden: lightLayer.hidden, lightSide: lightSide(), mip: mipOf(p, dpr()).m, glows: glowsOf().length, mounted: [...mountedOf.values()].filter((m) => m.interior && !m.hidden).length, kept: [...mountedOf.values()].filter((m) => m.interior).length, uploads: uploads.length + decoding, restKept: (() => { const k = restKeys(); let n = 0; for (const key of k) if (kept.has(key)) n += 1; return [n, k.size]; })(), unpainted: [...tiles.values()].filter((t) => !t.canvas).length, jobs: jobs.size, keptTiles: kept.size, halves: halves.size, bytes: bytesHeld(), pool: pool.idle, poolMade: pool.created, bitmaps: pool.bitmap }),
     /** the attached ground tiles with their pictures, and the job that makes one (the harness's checks compare the two) */

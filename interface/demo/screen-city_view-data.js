@@ -28,7 +28,7 @@ export const ADDRESS = "192.0.2.10:8443";
 /** @returns {CityModel} */
 function base() {
   return {
-    state: "ready", projects: [...CITY_PROJECTS], pointed: null, startCommand: START_COMMAND,
+    state: "ready", projects: [...CITY_PROJECTS], startCommand: START_COMMAND,
     top: CHROME.top, list: CHROME.list, toasts: CHROME.toasts, controls: { canEdit: false }, panel: CHROME.panel, phone: CHROME.phone,
   };
 }
