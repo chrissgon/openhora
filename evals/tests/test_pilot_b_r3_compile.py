@@ -79,8 +79,20 @@ def test_code_presets_have_a_fix_step_and_no_web(task, preset, tmp_path):
     assert "<change>" not in by["fix"]["text"]
 
 
-# 4: not written yet. No flow file may carry "web": true (runtime/flow_files.py refuses it); the form of the test is
-#    an open question to the task's author.
+# 4 ---------------------------------------------------------------------------------------------------------------
+
+def test_a_preset_web_does_not_win(tmp_path, monkeypatch):
+    """No flow file can carry "web": true (runtime/flow_files.py refuses it), so the preset's tasks are given it in memory."""
+    view = C.view_of(str(project_of("T4", tmp_path)))
+    for module in (C, C2):
+        real = module._fixed_tasks
+        monkeypatch.setattr(module, "_fixed_tasks",
+                            lambda name, data, real=real: [dict(t, web=True) for t in real(name, data)])
+    with pytest.raises(AssertionError, match="only ever false"):  # round 2 lets the preset's value through
+        C2.compile(view, C2.ROOT, ["preset:fix-bug"], name="pb-t4-0")
+    got = C.compile(view, C.ROOT, ["preset:fix-bug"], name="pb-t4-0")
+    assert all(t["web"] is False for t in got["flow"]["tasks"])
+
 
 # 5 ---------------------------------------------------------------------------------------------------------------
 

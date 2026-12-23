@@ -2,7 +2,7 @@
 
 **Decision.** Round 3 of the path B pilot has its own compile, `evals/pilots/path-b/round-3/compile.py`, with its own `preset_fixes.json`. It is round 2's compile with three changes. The files of rounds 1 and 2 stay as they are.
 
-- **Web off.** Every task the compile writes has `"web": false`, set after the preset's own fields, so that a preset cannot turn it on.
+- **Web off.** Every task the compile writes has `"web": false`, set after the preset's own fields, so that a preset cannot turn it on. This override is a second guard: `runtime/flow_files.py` already refuses `"web": true` in a flow file.
 - **One fix step.** `preset_fixes.json` may now `add` tasks to a flow. `build-feature`, `fix-bug` and `improve-code` get one `eng-implement` step, `fix`, after the review: it applies the findings marked blocking or high and changes nothing when there are none. The pull request depends on the review and on `fix`. An added key that the flow already has raises.
 - **30 tasks.** `MAX_NODES` goes from 12 to 30.
 
