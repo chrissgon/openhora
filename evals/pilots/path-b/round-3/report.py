@@ -44,12 +44,13 @@ MOST_FAILED = 5
 PAIRS_PER_TASK = 3
 WAITS = "Waits for the final answer."
 FIXTURE_RULES = (
-    "The runtime refuses a code step after a step that edits a tracked document (so `docs/` is git-ignored except "
-    "`docs/workbench/flows/`).",
+    "The runtime refuses a code step after a step that edits a tracked document (so B's git leaves `docs/` "
+    "out, except `docs/workbench/flows/`).",
     "A file under an ignored `docs/` that is not `.md` does not reach a step, unless its skill declares it (so every file "
     "under `docs/` is a `.md` file).",
     "A step outside the code areas brings back only what it writes under `docs/` (so every written deliverable that is not "
     "code is under `docs/`).",
+    "A step gets `AGENTS.md` only if its skill declares it (so the driver gives it to every step).",
 )
 CANNOT_SAY = (
     "A drop means that no gain of about 25 points or more was seen, not that there is no gain.",
@@ -114,8 +115,15 @@ def first_tables(lines: list, stage: int) -> list:
     gone = [a for a in rows if a in short]
     if rest and gone:
         shared = set.intersection(*(_jobs(lines, a) for a in rest))
-        out += [f"### Without {', '.join(a for a in decide.RULES['arms'] if a in gone)}, on the {len(shared)} jobs those "
-                f"rows have", ""] + money_table(lines, rest, shared) + [""]
+        if stage == 1:
+            title = f"Without {', '.join(a for a in decide.RULES['arms'] if a in gone)}, on the {len(shared)} jobs those rows have"
+            table = money_table(lines, rest, shared)
+        else:                                          # S stands beside every table, here on its own jobs
+            title = f"Without S's limit, on the {len(shared)} jobs the other rows have"
+            own = money_table(lines, ["S"], _jobs(lines, "S"))
+            own[2] = own[2].replace("| S |", f"| S (its own {len(_jobs(lines, 'S'))} jobs only) |", 1)
+            table = own + money_table(lines, rest, shared)[2:]
+        out += [f"### {title}", ""] + table + [""]
     return out
 
 
@@ -302,6 +310,16 @@ def weekly(lines: list) -> str:
     return f"- Weekly use: {of(lines[0])} at the first run, {of(lines[-1])} at the last" if lines else "- Weekly use: unknown"
 
 
+def chose_by_cost(lines: list) -> list:
+    """decide.py's sentence that stage 1 chose by cost, when the scores of these lines are that close."""
+    arms = ("K", "L") + decide.RULES["others"]
+    mine = {a: [x for x in lines if x["arm"] == a] for a in arms}
+    if not all(mine.values()):
+        return []
+    said = decide.by_cost({a: decide.task_mean(mine[a], decide.score_of) for a in arms})
+    return [said, ""] if said else []
+
+
 def render(all_lines: list, tasks: str, stage: int, other: str = None, reviews: dict = None,
            practice: tuple = None) -> str:
     stub = any(x.get("stub") for x in all_lines)
@@ -319,6 +337,8 @@ def render(all_lines: list, tasks: str, stage: int, other: str = None, reviews: 
         final, other_cost = got["final"], got.get("other_cost", [])
     out = [f"# {'STUB: ' if stub else ''}Round 3 of the path B pilot: stage {stage}", ""]
     out += first_tables(lines, stage)
+    if stage == 1:
+        out += chose_by_cost(lines)
     if other_cost:
         out += ["## The 5-times rule with the other costs", ""] + [f"- {line}" for line in other_cost] + [""]
     out += ["## Where the runs fail", ""] + (kinds_table(lines, tasks) if final else [WAITS]) + [""]
@@ -333,7 +353,7 @@ def render(all_lines: list, tasks: str, stage: int, other: str = None, reviews: 
     out += ["## Use and money", "", weekly(lines), f"- Money really spent: {span(low, high)} USD (every line of the file, "
             f"each call once)", "- Failed attempts are counted only where a line holds them.", short_line(all_lines), ""]
     out += ["## Hidden defects of the runtime", "",
-            "These fixture rules removed obstacles that would only hurt B. A \"keep path B\" means they must be fixed in the "
+            "These rules of the fixtures and the driver removed obstacles that would only hurt B. A \"keep path B\" means they must be fixed in the "
             "product:", ""] + [f"- {s}" for s in FIXTURE_RULES] + [""]
     out += ["## What this round cannot say", ""] + [f"- {s}" for s in cannot_say(practice)]
     out += ["", "This report writes no lab evidence and moves no band."]
@@ -343,13 +363,13 @@ def render(all_lines: list, tasks: str, stage: int, other: str = None, reviews: 
 # --- the pairs -------------------------------------------------------------------------------------------------------------
 
 def _left_out(parts: list) -> bool:
-    return (".git" in parts or "__pycache__" in parts or parts[0] == "hidden" or parts == [".gitignore"]
+    return (".git" in parts or "__pycache__" in parts or parts[0] == "hidden"
             or parts[:2] == ["docs", "workbench"])
 
 
 def project_files(root: str) -> dict:
-    """{relative path: file} of a project, without what is not the work: .git, hidden/, caches, the root .gitignore and
-    docs/workbench/. A link is followed only to a file inside the project."""
+    """{relative path: file} of a project, without what is not the work: .git, hidden/, caches and docs/workbench/. A root
+    .gitignore is work: the driver writes none. A link is followed only to a file inside the project."""
     found, inside = {}, os.path.realpath(root) + os.sep
     for folder, _, names in os.walk(root):
         for name in names:

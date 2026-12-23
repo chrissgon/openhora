@@ -97,11 +97,12 @@ def section(text, title):
 def test_two_tables_of_stage_2(tasks):
     text = text_of(stage2_lines(), tasks)
     assert "### On the 12 jobs every row has" in text
-    assert "### Without S, on the 24 jobs those rows have" in text
+    assert "### Without S's limit, on the 24 jobs the other rows have" in text
     first = text.split("### On the 12 jobs")[1].split("###")[0]
     assert "| S | 0 of 12 |" in first and "| H | 6 of 12 |" in first and "| P+ | 0 of 12 |" in first
-    second = text.split("### Without S")[1].split("\n## ")[0]
+    second = text.split("### Without S's limit")[1].split("\n## ")[0]
     assert "| H | 12 of 24 |" in second and "| S |" not in second
+    assert "| S (its own 12 jobs only) | 0 of 12 |" in second
 
 
 def test_two_tables_of_stage_1(tasks):
@@ -253,7 +254,8 @@ def test_the_pairs(graded, tasks, tmp_path):
     assert len({name.split("/")[0] for name in review}) == 18
     assert {n for n in review if n.startswith("pair-01/")} == {
         "pair-01/request.md", "pair-01/A/docs/help/credit.md", "pair-01/A/extra/app.py", "pair-01/A/deleted.txt",
-        "pair-01/B/docs/help/credit.md", "pair-01/B/extra/app.py", "pair-01/B/deleted.txt"}
+        "pair-01/B/docs/help/credit.md", "pair-01/B/extra/app.py", "pair-01/B/deleted.txt",
+        "pair-01/A/extra/.gitignore", "pair-01/B/extra/.gitignore"}       # the driver writes none: one there is a model's
     assert review["pair-01/A/deleted.txt"] == b"docs/gone.md\n"
     assert review["pair-01/A/docs/help/credit.md"] == b"see <run>/docs and <run>/jobs\n"
     assert not any(b"P+" in body or str(tmp_path).encode() in body for body in review.values())
