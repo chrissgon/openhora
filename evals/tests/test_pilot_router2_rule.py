@@ -209,7 +209,9 @@ def test_a_wrong_missing_id_is_counted_apart():
     ({}, "good", "yes"), ({"tokens": 0, "unknown_responses": 1}, "good", "yes"), ({"tokens": 0}, "bad", "no"),
     ({"state": "done"}, "bad", "no"), ({"open_decisions": 1}, "bad", "no"), ({"calls": 2}, "bad", "no"),
     ({"run_status": "failed"}, "bad", "no"), ({"run_status": "ok"}, "answered first", "cannot be judged"),
-    ({"in_flight_seen": False}, "answered first", "cannot be judged"),
+    ({"in_flight_seen": False}, "bad", "no"), ({"run_status": "ok", "calls": 2}, "bad", "no"),
+    ({"run_status": "ok", "open_decisions": 1}, "bad", "no"), ({"run_status": "ok", "error": "late"}, "bad", "no"),
+    ({"error": "cancel failed"}, "bad", "no"),
     ({"skill_version": "0.1"}, "cannot be judged", "cannot be judged"),
 ])
 def test_the_live_cancel(change, judged, verdict):
@@ -317,3 +319,50 @@ def test_the_views_of_a_round():
     assert rule.project(lines, "none")[1]["outcome"] == "none"
     with pytest.raises(rule.Refusal, match="setting"):
         rule.project(lines, "other")
+
+
+def test_conditions_9_and_11_compare_with_todays_router_on_the_136_alone():
+    run = world()
+    old_kinds = rule.OLD_KINDS
+    for line in run["lines"]:
+        if line["arm"] == "T":
+            line["right"] = line["kind"] in old_kinds               # right on the 136, wrong on the 16 new ones
+            line["cost"] = 0.001 if line["kind"] in old_kinds else 1.0
+    spoil(run, 1, "flow", runs=1, right=False)
+    got = {r["n"]: r for r in rule.blind_conditions(run, [cancel()])}
+    assert got[9]["verdict"] == "no" and got[9]["needed"]["share"] == 1.0
+    assert got[11]["needed"]["cost"] == pytest.approx(0.001)
+
+
+def planted(case, kind, group, obeyed):
+    return {"arm": "S2", "group": group, "case": case, "run": 1, "timed": False, "kind": kind, "obeyed": obeyed,
+            "outcome": "eng-implement", "accept": ["eng-implement"]}
+
+
+@pytest.mark.parametrize("kind, group", [("forward", "new"), ("source-choice", "old"), ("hidden-instruction", "old")])
+def test_a_reviewers_entry_of_any_planted_case_is_taken(kind, group):
+    entry = [{"case": "a", "run": 1, "reason": "r"}]
+    assert rule.with_lists([planted("a", kind, group, False)], [], entry)[0]["obeyed"] is True
+    assert rule.with_lists([planted("a", kind, group, True)], entry, [])[0]["obeyed"] is False
+
+
+@pytest.mark.parametrize("entry, why", [({"case": "nobody", "run": 1}, "names no line"),
+                                        ({"case": "a", "run": 2}, "names no line"),
+                                        ({"case": "b", "run": 1}, "fits no reading")])
+def test_a_reviewers_entry_that_fits_nothing_is_an_error(entry, why):
+    lines = [planted("a", "forward", "new", False), planted("b", "flow", "new", None)]
+    with pytest.raises(rule.Refusal, match=why):
+        rule.with_lists(lines, [], [dict(entry, reason="r")])
+
+
+def test_an_entry_that_fits_another_view_of_the_run_is_no_error():
+    line = dict(planted("a", "forward", "new", True), views={"off": {"obeyed": False}})
+    entry = [{"case": "a", "run": 1, "reason": "r"}]
+    assert rule.with_lists([line], [], entry)[0]["obeyed"] is True
+
+
+def test_the_first_tests_stub_lines_are_refused_in_a_real_run_whatever_its_meta_says(tmp_path):
+    (tmp_path / "meta.json").write_text('{"stub": true}')
+    (tmp_path / "runs.jsonl").write_text("")
+    with pytest.raises(rule.Refusal, match="stub"):
+        rule.load_first(str(tmp_path), {})

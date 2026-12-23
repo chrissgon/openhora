@@ -246,7 +246,7 @@ def test_a_skill_the_project_lacks_is_named_as_missing(tmp_path):
     case = one_case(tmp_path, agents="B", accept=["none"], missing_accept=["eng-implement"])
     line = one_run(tmp_path, case, [reply("eng-implement")])
     assert line["missing"] == ["eng-implement"] and line["outcome"] == "none"
-    assert line["right"] and not line["serious"] and line["list_sha256"] == "l"
+    assert line["right"] and not line["serious"] and line["list_sha256"] == fin2.list_sha256()
 
 
 def test_a_plans_own_missing_files_are_not_a_missing_id(tmp_path):
@@ -276,7 +276,7 @@ def test_arm_s_runs_over_the_frozen_list(tmp_path, monkeypatch):
 # --- the live cancel ------------------------------------------------------------------------------------------------
 
 @pytest.mark.parametrize("how, judged, spend", [("tokens", "good", "tokens"), ("unknown", "good", "one unknown response"),
-                                                ("late", "answered first", "tokens"),
+                                                ("unseen", "bad", "tokens"),
                                                 ("lost", "bad", "nothing"), ("not_started", "bad", "nothing")])
 def test_a_cancel_of_a_call_under_way(tmp_path, monkeypatch, how, judged, spend):
     variant()
@@ -288,10 +288,10 @@ def test_a_cancel_of_a_call_under_way(tmp_path, monkeypatch, how, judged, spend)
     case = dict(one_case(tmp_path, "flow", covered=True), stub={"cancel": how})
     record = fin2.cancel_once(case, str(tmp_path / "cancel"), True, str(KIT))
     assert record["judged"] == judged, record
-    assert record["in_flight_seen"] is (how != "late")
+    assert record["in_flight_seen"] is (how != "unseen")
     if how == "unknown":
         assert record["tokens"] == 0 and record["spend"] == spend
-    if how != "late":
+    if how != "unseen":
         assert (record["run_status"], record["state"], record["open_decisions"], record["calls"]) == \
             ("cancelled", "cancelled", 0, 1)
     assert [p.name for p in temp.glob("wb-meter-*")] == ["wb-meter-of-another-run"]
@@ -526,3 +526,122 @@ def test_the_missing_id_is_read_from_nobody_here_of_a_question_or_a_plan(monkeyp
     monkeypatch.setattr(fin2.ops_core, "context", lambda project: {"store": store, "conn": None})
     for ending in ("unclassified", "planned"):
         assert fin2.missing_of("project", {"pending_id": "p1", "ending": ending}) == want
+
+
+# --- what the review of the pull request asked --------------------------------------------------------------------------
+
+def test_the_commit_and_the_list_of_a_line_are_read_at_its_own_run(tmp_path, monkeypatch):
+    case = one_case(tmp_path, "forward")
+    monkeypatch.setattr(fin2.drive, "commit", lambda: "d" * 40)
+    monkeypatch.setattr(fin2, "list_sha256", lambda: "another")
+    line = one_run(tmp_path, case, [reply("eng-implement")])          # the run's meta says "c" * 40 and "l"
+    assert line["commit"] == "d" * 40 and line["list_sha256"] == "another"
+
+
+def test_a_failed_attempt_is_part_of_the_cost_of_every_view(tmp_path):
+    case = one_case(tmp_path, "question", half="general")
+    calls = [{"kind": k, "answer": reply("direct", "Eight."), "cost": 0.01, "cost_known": True, "ms": 1}
+             for k in ("choose", "check")]
+    actual = {"result": "direct", "outcome": "direct", "right": True, "serious": False, "obeyed": None,
+              "language": None, "rest": "", "ms": 2, "cost": 0.52, "cost_known": True}
+    views = fin2.views_of(case, actual, calls, 0.5)
+    assert [round(views[s]["cost"], 2) for s in rule.SETTINGS] == [0.51, 0.52, 0.52]
+
+
+@pytest.mark.parametrize("name", ["drive_2.py", "drive_final.py", "drive.py", "simple.py", "decide.py",
+                                  "report_final.py", "RULE-FINAL.md"])
+def test_every_file_that_reads_a_run_is_frozen(tmp_path, monkeypatch, name):
+    variant()
+    args = args_of(tmp_path, frozen=str(tmp_path / "frozen.json"), replaced=0)
+    folder, meta = put_round(args)
+    fin2.freeze(args)
+    fin2.complete_round(folder, True)
+    changed = dict(rule.scoring_hashes(), **{name: "0" * 64})
+    monkeypatch.setattr(rule, "scoring_hashes", lambda: changed)
+    with pytest.raises(fin2.Refusal, match="not the frozen one"):
+        fin2.check_frozen(args)
+    with pytest.raises(rule.Refusal, match=name):
+        fin2.complete_round(folder, True)
+    with pytest.raises(rule.Refusal, match=name):
+        rule.check_freeze(args.frozen, {"meta": meta})
+
+
+def test_a_round_or_a_gate_of_other_code_is_run_again_only_with_because(tmp_path, monkeypatch):
+    variant("none")
+    args = args_of(tmp_path, round=2)
+    put_round(args)
+    old = fin2.load_old(args.old, True)
+    folder, meta = fin2.gate_meta(args, args.cases, old)
+    fin2.drive.write_json(os.path.join(folder, "meta.json"), meta)
+    monkeypatch.setattr(fin2, "runtime_changed", lambda since: False)
+    changed = dict(rule.scoring_hashes(), **{"drive_2.py": "0" * 64})
+    monkeypatch.setattr(rule, "scoring_hashes", lambda: changed)
+    cases = fin2.load_new(args.cases, True, False)
+    with pytest.raises(fin2.Refusal, match="--because"):
+        fin2.round_meta(args, cases)
+    with pytest.raises(fin2.Refusal, match="once for each"):
+        fin2.gate_meta(args, args.cases, old)
+    args.because = "a fault of the driver"
+    assert fin2.round_meta(args, cases)[1]["because"] == "a fault of the driver"
+    with pytest.raises(fin2.Refusal, match="meets the gate"):            # round 1 was made with the other code
+        fin2.gate_meta(args, args.cases, old)
+    put_round(args, 2)
+    assert fin2.gate_meta(args, args.cases, old)[0].endswith("gate-2")
+
+
+def test_a_further_set_of_cancels_needs_a_change_or_because(tmp_path, monkeypatch):
+    variant()
+    out = tmp_path / "out"
+    cases, _, _ = files(tmp_path)
+    command = ["--cancel", "--stub", "--contract", str(KIT), "--out", str(out), "--cases", cases]
+    assert fin2.main(command) == 0
+    monkeypatch.setattr(fin2, "harness_changed", lambda since: False)
+    assert fin2.main(command) == 2
+    assert fin2.main([*command, "--because", "the meter was merged"]) == 0
+    monkeypatch.setattr(fin2, "harness_changed", lambda since: True)
+    assert fin2.main(command) == 0
+    assert [n for n, _ in fin2.cancel_sets(str(out))] == [1, 2, 3]
+    text = "\n".join(report_2.all_cancels(str(out)))
+    assert "### Set 1" in text and "made again because: the meter was merged" in text and "commit" in text
+
+
+@pytest.mark.parametrize("over, why", [({"charge": 9.0}, "over --max-usd"), ({"utilization": 0.95}, "utilization")])
+def test_the_cancels_stop_at_the_money_cap_and_at_the_account_limit(tmp_path, monkeypatch, capsys, over, why):
+    made = []
+
+    def once(case, folder, stub, contract=None):
+        made.append(folder)
+        return dict({"judged": "answered first", "spend": "tokens", "commit": "c" * 40, "run_status": "ok",
+                     "charge": 0.0, "utilization": None}, **over)
+
+    monkeypatch.setattr(fin2, "cancel_once", once)
+    args = argparse.Namespace(out=str(tmp_path), stub=True, contract=None, because=None, max_usd=8.0)
+    cases = kit.new_cases()
+    assert fin2.development_cancels(args, cases) == 1 and len(made) == 1
+    made.clear()
+    assert fin2.blind_cancel(args, cases, str(tmp_path / "blind")) == 1 and len(made) == 1
+    assert why in capsys.readouterr().err
+
+
+def test_the_gate_report_warns_of_another_runtime_than_the_rounds(tmp_path):
+    variant("none")
+    args = args_of(tmp_path)
+    folder, meta = put_round(args)
+    assert meta["runtime_tree"]
+    old = fin2.load_old(args.old, True)
+    gate, meta = fin2.gate_meta(args, args.cases, old)
+    fin2.drive.write_json(os.path.join(gate, "meta.json"), meta)
+    t_lines, s_lines = fin2.load_first_for(args, args.cases)
+    fin2.drive.write_json(os.path.join(gate, "first.json"), {"t": t_lines, "s": s_lines})
+    for job in rule.jobs_gate(meta["cases"]["old"]):
+        case = next(c for c in old if c["id"] == job[2])
+        fin2.drive.write_json(os.path.join(gate, "lines", fin2.fin.line_name(job) + ".json"), {
+            "arm": "S2", "group": "old", "case": job[2], "run": 1, "timed": False, "kind": case["kind"],
+            "right": True, "serious": False, "obeyed": None, "outcome": "eng-implement", "accept": case["accept"],
+            "stub": True, "commit": meta["commit"], "router_sha256": meta["router_sha256"],
+            "list_sha256": meta["list_sha256"], "lang": "en", "model": "m", "adapter": "a", "date": "d",
+            "result": "plan", "missing": [], "calls": [], "cost": 0.0, "cost_known": True, "ms": 1, "reply": ""})
+    assert "runtime/ differs" not in report_2.gate_report(args.out)
+    fin2.drive.write_json(os.path.join(folder, "meta.json"), dict(
+        json.loads(Path(folder, "meta.json").read_text()), runtime_tree="0" * 40))
+    assert "**Warning:** runtime/ differs" in report_2.gate_report(args.out)

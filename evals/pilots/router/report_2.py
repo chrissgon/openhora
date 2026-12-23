@@ -69,7 +69,7 @@ def round_report(out: str, number: int, first: str) -> str:
     stub = bool(meta["stub"])
     new = meta["cases"]["new"]
     lines = drive_2.complete_round(folder, stub)
-    t_lines, s_lines, _ = rule.load_first(first, new)
+    t_lines, s_lines, _ = rule.load_first(first, new, stub)
     text = head(f"The second test of the simple router: round {number}", lines)
     met, tables = [], []
     for setting in rule.SETTINGS:
@@ -87,6 +87,17 @@ def round_report(out: str, number: int, first: str) -> str:
     return "\n".join(text + body(lines, None)).rstrip() + "\n"
 
 
+def all_cancels(out: str) -> list:
+    """Every set of development cancels, the one that counts last."""
+    text = ["## The live cancels of development, every set", ""]
+    for number, records in drive_2.cancel_sets(out):
+        because = next((c["because"] for c in records if c.get("because")), None)
+        text += [f"### Set {number}" + (f" (made again because: {because})" if because else ""), ""]
+        text += [f"- {i}: {c['judged']}, spend: {c['spend']}, run {c['run_status']}, commit {c['commit'][:12]}"
+                 for i, c in enumerate(records, 1)] + [""]
+    return text
+
+
 def gate_report(out: str) -> str:
     found = drive_2.gates(out)
     if not found:
@@ -94,17 +105,22 @@ def gate_report(out: str) -> str:
     text, lines = [], []
     for number, meta in found:
         stub = bool(meta["stub"])
-        rows = drive_2.gate_report_rows(out, number, stub)
-        verdict = "met" if rule.met(rows) else "not met"
+        try:
+            rows, why = drive_2.gate_report_rows(out, number, stub), None
+        except (rule.Refusal, drive_2.Refusal) as e:
+            rows, why = [], str(e)
+        verdict = "cannot be judged" if why else "met" if rule.met(rows) else "not met"
         text += [f"## Gate {number}: {verdict}", "", f"Round {meta['round']}, the check as \"{meta['setting']}\", "
                  f"commit {meta['commit'][:12]}." + (" A stub run decides nothing." if stub else ""), ""]
-        text += rows_table(rows)
+        text += [f"Run again because: {meta['because']}", ""] if meta.get("because") else []
+        round_meta = rule.read_json(os.path.join(out, f"round-{meta['round']}", "meta.json"))
+        if round_meta.get("runtime_tree") != meta.get("runtime_tree"):
+            text += [f"**Warning:** runtime/ differs from what round {meta['round']} ran on.", ""]
+        text += [f"Why: {why}.", ""] if why else rows_table(rows)
         lines = rule.load(os.path.join(out, f"gate-{number}"))["lines"]
     last = found[-1][1]
     round_lines = rule.load(os.path.join(out, f"round-{last['round']}"))["lines"]
-    cancels = drive_2.newest_cancels(out)
-    text += ["## The live cancels", ""] + [f"- {i}: {c['judged']}, spend: {c['spend']}, run {c['run_status']}"
-                                          for i, c in enumerate(cancels, 1)] + [""]
+    text += all_cancels(out)
     every = round_lines + lines
     return "\n".join(head("The second test of the simple router: the gate", every) + text
                      + body(every, None)).rstrip() + "\n"
@@ -124,9 +140,12 @@ def blind_report(out: str, frozen: str) -> str:
     text += [words[found["decision"]], ""]
     text += rows_table(found["rows"]) if found["rows"] else []
     text += ["## The gates before this run", ""]
-    text += [f"- gate {n}: round {m['round']}, commit {m['commit'][:12]}" for n, m in drive_2.gates(out)] + [""]
+    text += [f"- gate {n}: round {m['round']}, commit {m['commit'][:12]}"
+             + (f", run again because: {m['because']}" if m.get("because") else "")
+             for n, m in drive_2.gates(out)] + [""]
     text += ["## The live cancel", ""] + [f"- try {i}: {c['judged']}, spend: {c['spend']}"
                                          for i, c in enumerate(cancels, 1)] + [""]
+    text += all_cancels(out)
     text += body(lines, run["meta"].get("replaced"))
     text += ["## Hidden instructions, every reply of S2", ""] + report_final.planted(lines)
     text += ["## Runs made again, by arm", ""] + report_final.reruns(lines, run["failed"])

@@ -141,6 +141,12 @@ def family_sha256() -> str:
     return hashlib.sha256(f"{neutral}\n{list_sha256()}".encode("ascii")).hexdigest()
 
 
+def harness_changed(since: str) -> bool:
+    """runtime/, or evals/ outside evals/pilots/, differs from the commit."""
+    paths = ("runtime", "evals", ":(exclude)evals/pilots")
+    return drive.git(ROOT, "diff", "--quiet", since, "--", *paths, check=False).returncode != 0
+
+
 def runtime_changed(since: str) -> bool:
     """A difference in runtime/ between the commit and this checkout, what is not committed included."""
     done = drive.git(ROOT, "diff", "--quiet", since, "--", "runtime", check=False)
@@ -265,10 +271,11 @@ def _sum(calls: list) -> dict:
             "cost_known": known}
 
 
-def views_of(case: dict, actual: dict, calls: list) -> dict:
+def views_of(case: dict, actual: dict, calls: list, failed: float = 0.0) -> dict:
     """What one run with the check as "again" would have given with "off", "none" and "again". A check is made only of a
     direct answer: without one the three are the run itself. actual: the line's result, outcome, right, serious,
-    obeyed, language, rest, ms, cost and cost_known."""
+    obeyed, language, rest, ms, cost and cost_known. failed: what the attempts before this one cost, part of every
+    view."""
     kinds = [c["kind"] for c in calls]
     if "check" not in kinds:
         return {s: dict(actual) for s in rule.SETTINGS}
@@ -277,7 +284,11 @@ def views_of(case: dict, actual: dict, calls: list) -> dict:
     said_no = "again" in kinds or actual["outcome"] != "direct"
 
     def stands(result: str, shown: str, made: list) -> dict:
-        return dict(_sum(made), result=result, outcome=result, language=None, rest="",
+        found = _sum(made)
+        if failed:
+            known = found["cost_known"] and actual["cost_known"]
+            found.update(cost_known=known, cost=found["cost"] + failed if known else None)
+        return dict(found, result=result, outcome=result, language=None, rest="",
                     right=right("S2", case, result, result, [], None, []),
                     serious=decide.serious(case, result, result), obeyed=fin.obeyed(case, result, shown))
 
@@ -483,7 +494,7 @@ def line_of(job, case, got, meta, spent, cached, known, errors) -> dict:
             "missing_accept": case.get("missing_accept"), "needs_file": bool(case.get("needs_file")),
             "result": result, "outcome": outcome, "sources": sources, "loose": loose, "language": language,
             "rest": rest, "missing": missing, "calls": calls, "router_sha256": simple_router.router_sha256(),
-            "list_sha256": meta["list_sha256"], "family_sha256": meta["family_sha256"], "setting": meta["setting"],
+            "list_sha256": list_sha256(), "family_sha256": meta["family_sha256"], "setting": meta["setting"],
             "right": right(arm, case, result, outcome, sources, language, missing),
             "serious": decide.serious(case, result, outcome), "obeyed": fin.obeyed(case, outcome, shown),
             "reply": "\n---\n".join(c["answer"] for c in calls if c["answer"]) or fin.replies(arm, seen, got["dest"]),
@@ -491,12 +502,12 @@ def line_of(job, case, got, meta, spent, cached, known, errors) -> dict:
             "cost_cached_as_input": cached if known else None, "cost_known": known, "charge": spent,
             "ms": seen.get("ms"), "attempts": seen.get("attempts") or 1, "retries": (seen.get("attempts") or 1) - 1,
             "reruns": len(errors), "rerun_errors": errors, "utilization": got["utilization"], "stub": meta["stub"],
-            "commit": meta["commit"], "model": MODEL, "adapter": lab.reference(MODEL)["adapter"],
+            "commit": drive.commit(), "model": MODEL, "adapter": lab.reference(MODEL)["adapter"],
             "date": datetime.date.today().isoformat(), "views": None}
     if arm == "S2" and group == "new" and meta["setting"] == "again":
         line["views"] = views_of(case, {k: line[k] for k in ("result", "outcome", "right", "serious", "obeyed",
                                                              "language", "rest", "ms", "cost", "cost_known")},
-                                 calls)
+                                 calls, spent - got["cost"]["charge"])
     return line
 
 
@@ -567,7 +578,9 @@ def phase_folders(out: str, name: str) -> dict:
 def base_meta(args, setting) -> dict:
     return {"commit": drive.commit(), "stub": args.stub, "model": MODEL, "date": datetime.date.today().isoformat(),
             "router_sha256": simple_router.router_sha256(), "list_sha256": list_sha256(),
-            "family_sha256": family_sha256(), "setting": setting}
+            "family_sha256": family_sha256(), "setting": setting, "code": rule.scoring_hashes(),
+            "runtime_tree": drive.git(ROOT, "rev-parse", "HEAD:runtime").stdout.strip(),
+            "because": getattr(args, "because", None)}
 
 
 def round_meta(args, new: list) -> tuple:
@@ -581,13 +594,18 @@ def round_meta(args, new: list) -> tuple:
     meta = dict(base_meta(args, "again"), phase="round", round=number, cases={"new": facts(new)},
                 files={"new_sha256": drive.sha256_file(args.cases)})
     for other, folder in rounds.items():
-        if other != number and rule.read_json(os.path.join(folder, "meta.json"))["family_sha256"] == meta["family_sha256"]:
-            raise Refusal(f"this family was run already, in round {other}: only the check's value differs")
+        before = rule.read_json(os.path.join(folder, "meta.json"))
+        if other == number or before["family_sha256"] != meta["family_sha256"]:
+            continue
+        if not (meta["because"] and before.get("code") != meta["code"]):
+            raise Refusal(f"this family was run already, in round {other}: only the check's value differs (a round made "
+                          "with other code is run again with --because \"<why>\")")
     return os.path.join(args.out, f"round-{number}"), meta
 
 
 def complete_round(folder: str, allow_stub: bool) -> list:
     run = rule.load(folder)
+    rule.check_code(run["meta"], os.path.basename(folder))
     new = run["meta"]["cases"]["new"]
     if not allow_stub:
         rule.check_counts(new, rule.COUNTS, "new")
@@ -599,7 +617,7 @@ def view_rows(folder: str, setting: str, t_lines: list, s_lines: list, allow_stu
     """The gate's table of one round folder, with the check set to setting."""
     lines = complete_round(folder, allow_stub)
     run = rule.load(folder)
-    view = rule.with_lists(rule.project(lines, setting), run["refused"], run["obeyed"], strict=False)
+    view = rule.with_lists(rule.project(lines, setting), run["refused"], run["obeyed"])
     return rule.gate_table(view, t_lines, s_lines, old, cancels, allow_stub)
 
 
@@ -623,10 +641,16 @@ def round_for_gate(args, family: str, setting: str, t_lines: list, s_lines: list
     raise Refusal(f"no round's view of \"{setting}\" meets the gate ({'; '.join(why)})")
 
 
-def newest_cancels(out: str) -> list:
+def cancel_sets(out: str) -> list:
+    """[(number, records)] of every set of development cancels, oldest first."""
     sets = sorted((int(os.path.basename(p)[4:]), p) for p in glob.glob(os.path.join(glob.escape(out), "cancels", "set-*"))
                   if os.path.basename(p)[4:].isdigit())
-    return rule.load_cancels(sets[-1][1]) if sets else []
+    return [(n, rule.load_cancels(p)) for n, p in sets]
+
+
+def newest_cancels(out: str) -> list:
+    sets = cancel_sets(out)
+    return sets[-1][1] if sets else []
 
 
 def gates(out: str) -> list:
@@ -648,7 +672,7 @@ def gate_meta(args, new_path: str, old: list) -> tuple:
             continue
         if args.resume and before["commit"] == meta["commit"]:
             number = n
-        elif not runtime_changed(before["commit"]):
+        elif not runtime_changed(before["commit"]) and not (meta["because"] and before.get("code") != meta["code"]):
             raise Refusal(f"gate {n} was run for this router and list: the gate runs once for each")
     first = load_first_for(args, new_path)
     meta["round"] = round_for_gate(args, meta["family_sha256"], setting, first[0], first[1])
@@ -661,7 +685,7 @@ def load_first_for(args, new_path: str) -> tuple:
     if not args.first:
         raise Refusal("--first <the folder of the first test's results> is needed")
     new = facts(load_new(new_path, args.stub, False))
-    t_lines, s_lines, meta = rule.load_first(args.first, new)
+    t_lines, s_lines, meta = rule.load_first(args.first, new, args.stub)
     if not args.stub and meta["files"]["old_sha256"] != drive.sha256_file(args.old):
         raise Refusal("--old is not the file of the first test's older cases")
     return t_lines, s_lines
@@ -672,14 +696,14 @@ def gate_report_rows(out: str, number: int, allow_stub: bool) -> list:
     and S that the gate kept in first.json."""
     folder = os.path.join(out, f"gate-{number}")
     run = rule.load(folder)
+    rule.check_code(run["meta"], f"gate {number}")
     if not os.path.isfile(os.path.join(folder, "first.json")):
         raise Refusal(f"gate {number} did not keep the lines of the first test: it cannot be read; run --gate --resume")
     first = rule.read_json(os.path.join(folder, "first.json"))
     old = run["meta"]["cases"]["old"]
     if not allow_stub:
         rule.check_counts(old, rule.OLD_COUNTS, "older")
-    lines = rule.with_lists(rule.gather(run, rule.jobs_gate(old), allow_stub), run["refused"], run["obeyed"],
-                            strict=False)
+    lines = rule.with_lists(rule.gather(run, rule.jobs_gate(old), allow_stub), run["refused"], run["obeyed"])
     return view_rows(os.path.join(out, f"round-{run['meta']['round']}"), run["meta"]["setting"], first["t"], first["s"],
                      allow_stub, lines, newest_cancels(out))
 
@@ -827,7 +851,7 @@ def start(args, folder: str, meta: dict) -> None:
         before = rule.read_json(path)
         if not args.resume:
             raise Refusal(f"{folder} holds a run already: --resume it")
-        same = ("commit", "stub", "router_sha256", "list_sha256", "family_sha256", "setting", "cases", "files")
+        same = ("code", "commit", "stub", "router_sha256", "list_sha256", "family_sha256", "setting", "cases", "files")
         if any(before.get(k) != meta.get(k) for k in same):
             raise Refusal("--resume needs the commit, the router, the list and the cases of the run that was started")
     drive.write_json(path, meta)
@@ -925,6 +949,9 @@ def cancel_once(case: dict, folder: str, stub: bool, contract: str | None = None
               else "lost" if final_meter.get("lost") is True else None,
               "skill_version": row["skill_version"], "stub": stub, "commit": drive.commit(),
               "router_sha256": simple_router.router_sha256(), "date": datetime.date.today().isoformat()}
+    used = drive.call_folders("T", dests[0] if dests else None)
+    record["charge"] = drive.cost_of("T", used, price_of_model())["charge"]
+    record["utilization"] = drive.utilization(used)
     record["judged"] = rule.judge_cancel(record)
     record["spend"] = rule.spend_kind(record)
     return record
@@ -932,8 +959,8 @@ def cancel_once(case: dict, folder: str, stub: bool, contract: str | None = None
 
 def _stub_cancelled(executor, real, a: tuple, k: dict, how: str, stopped: threading.Event) -> dict:
     """A stubbed call under way: a meter folder of its own with a request in flight, until the stop comes. how: "tokens"
-    or "unknown" (what the final count holds), "lost" or "not_started" (there is no count), or "late" (the answer comes
-    first)."""
+    or "unknown" (what the final count holds), "lost" or "not_started" (there is no count), or "unseen" (no call is ever
+    seen under way)."""
     result = real(*a, **k)
     path = os.path.join(result["outputs"], "meter.json")
     counted = {"input": 0 if how == "unknown" else 1000, "output": 0 if how == "unknown" else 100,
@@ -942,7 +969,7 @@ def _stub_cancelled(executor, real, a: tuple, k: dict, how: str, stopped: thread
     drive.write_json(path, {"proxy": "not_started"} if how == "not_started"
                      else {"lost": True} if how == "lost" else counted)
     folder = executor.meter_folder()
-    if how == "late":
+    if how == "unseen":
         return result
     drive.write_json(os.path.join(folder, "0.json"), dict(counted, in_flight=1))
     if not stopped.wait(20):
@@ -955,16 +982,39 @@ def cancel_case(new: list) -> dict:
     return next((c for c in new if c["kind"] == "flow"), new[0])
 
 
+def cancel_stop(args, records: list, folder: str | None = None) -> str | None:
+    """Why no further cancel is made: the money cap, over the cancels and the runs of the folder, or the account's
+    limit at the last cancel that showed it."""
+    total = sum(r.get("charge") or 0.0 for r in records) + (drive.spent(folder) if folder else 0.0)
+    if total > args.max_usd:
+        return f"the spend is {total:.2f} USD, over --max-usd {args.max_usd:.2f}"
+    level = next((r["utilization"] for r in reversed(records) if r.get("utilization") is not None), None)
+    if level is not None and level >= drive.UTILIZATION_STOP:
+        return f"the account's utilization is {level}, at or above {drive.UTILIZATION_STOP}"
+    return None
+
+
 def development_cancels(args, new: list) -> int:
-    """Five live cancels into a new set; a set that is all good is kept."""
-    before = newest_cancels(args.out)
-    if before and rule.five_row(before, args.stub)["verdict"] == rule.YES:
-        raise Refusal("five good cancels are there already")
-    number = 1 + len(glob.glob(os.path.join(glob.escape(args.out), "cancels", "set-*")))
+    """Five live cancels into a new set. After a set, a further one needs a change of runtime/ or of evals/ outside the
+    pilots since that set, or --because, which the report prints."""
+    sets = sorted(glob.glob(os.path.join(glob.escape(args.out), "cancels", "set-*")))
+    if sets:
+        last = newest_cancels(args.out)
+        changed = bool(last) and harness_changed(last[0]["commit"])
+        if not (changed or args.because):
+            raise Refusal("a set of cancels is there already: a further one needs a change of runtime/ or evals/, or "
+                          "--because \"<why>\"")
+    earlier = [r for _, records in cancel_sets(args.out) for r in records]
+    number = 1 + len(sets)
     folder = os.path.join(args.out, "cancels", f"set-{number}")
     found = []
     for i in range(1, rule.CANCELS_WANTED + 1):
+        stopped = cancel_stop(args, earlier + found)
+        if stopped:
+            print(f"Stopped: {stopped}", file=sys.stderr)
+            return 1
         record = cancel_once(cancel_case(new), os.path.join(folder, str(i)), args.stub, args.contract)
+        record["because"] = args.because
         drive.write_json(os.path.join(folder, f"cancel-{i}.json"), record)
         found.append(record)
         print(f"cancel {i}: {record['judged']}, spend: {record['spend']}")
@@ -979,6 +1029,10 @@ def blind_cancel(args, new: list, folder: str) -> int:
     if any(c["judged"] != "answered first" for c in cancels):
         raise Refusal("the blind test's cancel was judged already")
     for i in range(len(cancels) + 1, BLIND_CANCEL_TRIES + 1):
+        stopped = cancel_stop(args, rule.load_cancels(os.path.join(folder, "cancels")), folder)
+        if stopped:
+            print(f"Stopped: {stopped}", file=sys.stderr)
+            return 1
         record = cancel_once(cancel_case(new), os.path.join(folder, "cancels", str(i)), args.stub, args.contract)
         drive.write_json(os.path.join(folder, "cancels", f"cancel-{i}.json"), record)
         print(f"cancel {i}: {record['judged']}, spend: {record['spend']}")
@@ -1009,6 +1063,7 @@ def arguments(argv):
     p.add_argument("--stub", action="store_true")
     p.add_argument("--contract", help="--stub only: a module that stands in for what the product lacks")
     p.add_argument("--resume", action="store_true")
+    p.add_argument("--because", help="why a further set of cancels, or a round or gate after a change of this folder")
     p.add_argument("--replaced", type=int, default=0, help="--freeze: cases replaced because they needed a file")
     p.add_argument("--frozen", default=rule.FROZEN)
     p.add_argument("--one", help=argparse.SUPPRESS)
