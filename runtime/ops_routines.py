@@ -379,7 +379,9 @@ def routine_change(project: str, routine_id: int, flow: str | None = None, param
     """Change a routine: what is given replaces what is there. The approval is cleared and the routine is a draft until the person
     approves the new content's hash. A change of the model clears the consent unless it is given again. A `language` of "" removes the
     routine's own language; none given keeps it. `params` of None keeps the fixed arguments and an empty list
-    clears them; `providers` the same for a routine on `auto`, which needs at least one. A fixed model has no providers: giving one clears them."""
+    clears them; `providers` the same for a routine on `auto`, which needs at least one. A fixed model has no providers: giving one clears them.
+    What is kept (the consent, the flow, the arguments) is worked out from the routine as it was read here, so a routine that changed
+    after that read is not changed: the store compares the row in its own transaction, writes nothing and says so."""
     ctx = core.context(project)
     tag = _language_given(channel, language)
     old = _row(ctx, routine_id)
@@ -405,7 +407,7 @@ def routine_change(project: str, routine_id: int, flow: str | None = None, param
         fields["providers"] = _check_providers(word, providers if providers is not None else old["providers"])
     elif fields.get("model", old["model"]) is not None:
         fields["providers"] = []      # a fixed model has none; a routine that only follows the project's default keeps its set, for when that is `auto` again
-    core._stored(ctx, ctx["store"].routine_change, routine_id, **fields)
+    core._stored(ctx, ctx["store"].routine_change, routine_id, read=old, **fields)
     _close_stops(ctx, routine_id)
     return routines_read(project, routine_id)
 

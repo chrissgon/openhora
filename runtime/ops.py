@@ -1015,7 +1015,7 @@ def execute_under_policy(project: str, policy: str, effect_file: str, replay_log
 
 
 def status(project: str) -> dict:
-    """{"config": {"file", "sha256"} (the configuration's file name and hash, never its path: a reply to a messaging app carries no home folder; `config` has the path), "requests": [{"id", "title", "flow", "state", "model" (the model id or "auto" the person chose for the request, or None), "tasks": [{"id", "key", "title",
+    """{"config": {"file", "sha256"} (the configuration's file name and hash, never its path: a reply to a messaging app carries no home folder; `config` has the path), "requests": [{"id", "title", "flow", "state", "model" (the model id or "auto" the person chose for the request, or None), "language" (the tag the person chose for it, or None), "tasks": [{"id", "key", "title",
     "agent", "skill", "state", "note", "waiting_for"}], "after", "routing"}], "pending": [... each with "agent" and "actions"], "documents": [{"path", "status", "note", "on_platform"}],
     "board": {"left_out_final"} or None, "held": [{"task_id", "agent", "reason", "at", "next"}]}: everything from the
     store's records. A task's "holds_slot" says whether it holds a slot of its agent now (running, waiting for the person, or
@@ -1034,7 +1034,7 @@ def status(project: str) -> dict:
             comments[c["task_id"]] = comments.get(c["task_id"], 0) + 1
     board_of = lambda t: {"on_board": bool(t.get("remote_id")), "open_comments": comments.get(t["id"], 0)}
     holders = {h["id"] for h in core._stored(ctx, ctx["store"].task_slot_holders)}
-    requests = [{**{key: r[key] for key in ("id", "flow", "state", "model")}, "title": plan.request_title(r), **board_of(r),
+    requests = [{**{key: r[key] for key in ("id", "flow", "state", "model", "language")}, "title": plan.request_title(r), **board_of(r),
                  "tasks": [{**{key: t[key] for key in ("id", "key", "title", "agent", "skill", "state", "note")}, **board_of(t),
                             "holds_slot": t["id"] in holders}
                            for t in rows if t["parent_id"] == r["id"]]}
@@ -1153,7 +1153,7 @@ def route(project: str, request_id: int, flow: str | None = None, channel: str |
                 raise core.RunBusy("older lines or requests wait for the planning agent", 1)
             return ops_requests._route_request(ctx, request_id)
         except core.RunBusy:
-            if channel not in ops_say.QUEUING_CHANNELS + (ops_say.DRAIN,):
+            if channel not in ops_say.QUEUING_CHANNELS:
                 raise
             ops_requests._routable(ctx, request_id)
             return ops_say.queue_route(ctx, request_id)

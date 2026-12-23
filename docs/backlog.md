@@ -59,6 +59,11 @@ Work on the workbench itself that is not writing a skill: tooling, checks, rules
 - AC11: Questions between agents by level, with delegations (#1000, `backlog: runtime`)
 - AC12: Peer review and the autonomous work mode (#1001, `backlog: runtime`)
 - CODE-RULES-AUDIT: List the code forms that still read a person's free wording, and keep or move each one (#1071, `backlog: runtime`)
+- WRITE-SPANS: The parts of a write come from the words the model named, not from a second reading of the line (#1378, `backlog: runtime`)
+- FREE-ANSWERS: A free answer to an open question is read by the model (#1379, `backlog: runtime`)
+- LINES-BEFORE-MODEL: Lines said in words stop being taken by code before the model (#1380, `backlog: runtime`)
+- CARD-WORD-LISTS: The word lists around a waiting card, an event and the model's own answer leave the code (#1381, `backlog: runtime`)
+- LIST-FILTERS: The count, days, kind, account and folder of a read, and the document a question means, come from the model (#1382, `backlog: runtime`)
 - INTERPRETER-NON-LLM: Measure a decision model and small local models as readers of a person's free line (#1280, `backlog: runtime`)
 - TC1: A request in the team channel starts work without always waiting for a plan approval (#1032, `backlog: runtime`)
 - UI-LIVE: The page shows the project's real data, one screen at a time (#1298, `backlog: runtime`)
@@ -72,6 +77,7 @@ Work on the workbench itself that is not writing a skill: tooling, checks, rules
 - ONLINE-HEALTH: A health page for who takes care of the platform (#1310, `backlog: runtime`)
 - ONLINE-CHANNEL: Connect a messaging app from the page (#1311, `backlog: runtime`)
 - ONLINE-BUTTONS: The buttons and forms the page does not have yet (#1312, `backlog: runtime`)
+- ASK-AFTER-ROUTER: A line the router names as an ask can be routed twice when another shell takes the router in between (#1370, `backlog: runtime`)
 
 ## Website
 

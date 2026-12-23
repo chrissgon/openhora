@@ -62,6 +62,10 @@ media.discordapp.net, downloads it with NO Authorization header and no redirect 
 Discord no longer has is kind `gone`. An address taken from an update is never fetched: the update carries ids only. A fetch
 runs on a thread of its own, beside the sends.
 
+Missed messages (DISCORD-GAP). Discord gives missed events again only to a resumed session. After a fresh Identify the provider asks once, on a thread of
+its own, for the newest messages of each chat it keeps a place for (`<state folder>/discord/places.json`: ids, never a word), up to the `Date` of the
+`GET /gateway/bot` made just before; a chat with a message nobody saw becomes one update with `missed` true and no text (README.md, "Missed messages").
+
 The bot's token is the secret MESSENGER_DISCORD_BOT_TOKEN, read only through providers/secrets/resolver.py (the
 environment, else the OS secret store, username messenger-discord). It is sent only in the Authorization header and in
 the Identify payload, never in an argument, a log, an output or a traceback; every error is built from the exception's
@@ -72,6 +76,7 @@ WARNING (DEBUG logs the Identify frame).
 
 Environment:
   MESSENGER_DISCORD_BOT_TOKEN         the bot's token (never printed)
+  OPENHORA_STATE_DIR                  the state folder; default $XDG_STATE_HOME/openhora, else ~/.local/state/openhora
 
 Exit codes: 0 ok (also the end of stdin or SIGTERM in listen), 1 failed, 2 usage (also close codes 4010 to 4013),
 3 not configured (no token, a token Discord refuses (HTTP 401, close code 4004), disallowed intents (4014), too few
@@ -80,6 +85,7 @@ Identify calls left).
 from __future__ import annotations
 
 import argparse
+import email.utils
 import hashlib
 import http.client
 import importlib.util
@@ -90,6 +96,7 @@ import queue
 import random
 import re
 import signal
+import stat
 import sys
 import threading
 import time
@@ -141,6 +148,14 @@ CONNECT_SECONDS = 10.0                                                          
 FETCH_TOTAL_SECONDS = 120.0                                                      # the whole fetch: the message, the download and the hash
 CHUNK_BYTES = 64 * 1024
 QUEUE_POLL_SECONDS = 0.5                                                         # how often a worker looks at its queue for the end of the process
+STATE_ENV = "OPENHORA_STATE_DIR"
+PLACES_MAX = 50                   # the chats a place is kept for, so also the most a look asks about; the newest are kept
+GAP_AGE = 7 * 86400.0             # a message older than this is not told of: MAX_AGE of runtime/messaging_stop.py, held equal by a test
+PLACE_AGE = 90 * 86400.0         # a place this old leaves, after the look that used it: a person taken off the list is not kept for ever
+GAP_MARGIN = 2.0                  # seconds before the Gateway was asked for: what is newer may still arrive on the new connection
+LOOK_FAILURES = 3                 # chats that could not be read, after which a look ends
+GAP_PAGE = 50                     # the messages read of one chat
+DISCORD_EPOCH = 1_420_070_400_000
 INTERACTION_TOKEN = re.compile(r"[A-Za-z0-9_-]{1,512}")
 TOKEN_SHAPE = re.compile(r"[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{20,}")
 LONG_SECRET = re.compile(r"[A-Za-z0-9_-]{60,}")
@@ -283,6 +298,7 @@ class Api:
 
     def __init__(self, token: str, base: str = API_BASE, timeout: float = HTTP_TIMEOUT):
         self.token, self.base, self.timeout = token, base, timeout
+        self.date = None      # the header `Date` of the last answer: Discord's clock
 
     def request(self, method: str, path: str, body=None, *, raw: bytes | None = None, content_type: str = "application/json",
                 auth: bool = True, timeout: float | None = None):
@@ -297,6 +313,7 @@ class Api:
         try:
             with OPENER.open(request, timeout=timeout or self.timeout) as response:
                 answer = response.read(MAX_BODY)
+                self.date = getattr(response, "headers", {}).get("Date")
         except urllib.error.HTTPError as e:
             raise _http_error(e, self.token) from None
         except ProviderError:
@@ -921,6 +938,87 @@ class _WebsocketsConnection:
         return code if isinstance(code, int) else None
 
 
+# --- the place of each chat (DISCORD-GAP) ---------------------------------------------------------------------------
+
+def private_folder() -> str:
+    """`<state folder>/discord` (0700), by the state folder rule of runtime/messaging_ledger.py. An OSError when it, or the state folder, is not a real
+    folder of this user alone."""
+    xdg = os.environ.get("XDG_STATE_HOME")
+    base = os.path.join(xdg, "openhora") if xdg and os.path.isabs(xdg) else os.path.join(os.path.expanduser("~"), ".local", "state", "openhora")
+    base = os.path.abspath(os.environ.get(STATE_ENV) or base)
+    for path in (base, os.path.join(base, "discord")):
+        os.makedirs(path, mode=0o700, exist_ok=True)
+        found = os.lstat(path)
+        if not stat.S_ISDIR(found.st_mode) or found.st_uid != os.getuid() or found.st_mode & 0o077:
+            raise PermissionError("not a private folder")
+    return path
+
+
+class Places:
+    """The last message of each chat the bot has written to: the person's id -> [DM channel id, message id], in `places.json` (0600), never a word of a
+    message. `lock` is held by whoever compares a place with what Discord says and acts on it. A file or a folder that cannot be used is a first start."""
+
+    def __init__(self, log):
+        self.log, self.lock, self.kept, self.seen, self.path = log, threading.Lock(), {}, {}, None      # seen: chat -> the id up to which this process knows it served or looked
+        try:
+            path = os.path.join(private_folder(), "places.json")
+            self.path = path
+            with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb") as f:
+                data = json.loads(f.read(MAX_BODY))
+            self.kept = {chat: [channel, last] for chat, (channel, last) in list(data.items())[-PLACES_MAX:] if all(map(_ascii_id, (chat, channel, last)))}
+        except FileNotFoundError:
+            pass
+        except (OSError, ValueError, TypeError, AttributeError, RecursionError) as e:
+            self.log(f"the places of the chats could not be read ({type(e).__name__})")
+
+    def save(self) -> None:
+        """Atomic. A place that cannot be written is removed: an old one would tell a person who was answered, none tells nobody."""
+        self.kept = dict(sorted(self.kept.items(), key=lambda item: int(item[1][1]))[-PLACES_MAX:])
+        if self.path is None:
+            return
+        temporary = f"{self.path}.{uuid.uuid4().hex}.tmp"
+        try:
+            if self.kept:
+                with os.fdopen(os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w", encoding="utf-8") as f:
+                    json.dump(self.kept, f)
+                    f.flush()
+                    os.fsync(f.fileno())
+                os.replace(temporary, self.path)
+                return
+        except OSError as e:
+            self.log(f"the places of the chats could not be written ({type(e).__name__})")
+        for path in (temporary, self.path):
+            try:
+                os.unlink(path)
+            except OSError:
+                pass
+
+    def came(self, chat: str, message_id: str) -> None:
+        """A live message, before it is given to the bridge."""
+        if len(self.seen) >= 1000:
+            self.seen.clear()
+        self.seen[chat] = message_id
+        if chat in self.kept and int(message_id) > int(self.kept[chat][1]):
+            self.kept[chat] = [self.kept[chat][0], message_id]
+            self.save()
+
+    def sent(self, chat: str, channel: str, message_id: str) -> None:
+        """A message of the bot makes a place; it never moves one, since it could step over a message nobody saw."""
+        with self.lock:
+            if self.kept.get(chat, [None])[0] != channel:
+                self.seen[chat] = max(message_id, self.seen.get(chat, "0"), key=int)
+                self.kept[chat] = [channel, self.seen[chat]]
+                self.save()
+
+
+def gap_end(date):
+    """The id of the moment GAP_MARGIN before `date` (an HTTP date, Discord's clock), or None when it is not one."""
+    try:
+        return max(0, int((email.utils.parsedate_to_datetime(date).timestamp() - GAP_MARGIN) * 1000) - DISCORD_EPOCH) << 22
+    except (TypeError, ValueError, OverflowError):
+        return None
+
+
 # --- the listen mode ------------------------------------------------------------------------------------------------
 
 class Out:
@@ -929,14 +1027,16 @@ class Out:
     def __init__(self, stream):
         self.stream, self.lock = stream, threading.Lock()
 
-    def write(self, line: dict) -> None:
+    def write(self, line: dict) -> bool:
+        """Whether the bridge got it."""
         data = json.dumps(line, ensure_ascii=True).encode("ascii") + b"\n"
         with self.lock:
             try:
                 self.stream.write(data)
                 self.stream.flush()
+                return True
             except (OSError, ValueError):
-                pass  # the bridge is gone: stdin ends too, and that stops everything
+                return False  # the bridge is gone: stdin ends too, and that stops everything
 
 
 class Listener:
@@ -954,9 +1054,12 @@ class Listener:
         self.gateway = Gateway(token, clock, rng)
         self.requests = queue.Queue()
         self.fetches = queue.Queue()    # the `fetch` requests: their own worker, so that a download never holds a send
-        self.threads = []   # the Gateway, sender, fetch and stdin threads once run() has started them
+        self.threads = []   # the Gateway, sender, fetch, look and stdin threads once run() has started them
         self.channels = {}
         self.healthy = False
+        self.places = Places(self.log)
+        self.gap_end = None
+        self.looks = queue.Queue()    # the end of the gap before each fresh connection
 
     # shared helpers
     def _pause(self, seconds: float) -> bool:
@@ -1027,6 +1130,63 @@ class Listener:
                 self.log(f"a fetch failed unexpectedly ({type(e).__name__})")
                 if isinstance(request, dict) and isinstance(request.get("id"), int):
                     self.answer(request["id"], False, kind="failed", reason="the fetch failed unexpectedly")
+
+    # the look: what was sent while nobody listened
+    def work_look(self) -> None:
+        while not self.stop.is_set():
+            try:
+                end = self.looks.get(timeout=QUEUE_POLL_SECONDS)
+            except queue.Empty:
+                continue
+            try:
+                if self.looks.empty():      # else a newer connection asks about this gap too
+                    self.look(end)
+            except Exception as e:  # nothing else may print a traceback
+                self.log(f"the look for missed messages ended ({type(e).__name__})")
+            self.looks.task_done()
+
+    def look(self, end: int) -> None:
+        """Ask once about each chat whose place is before `end`, the newest first; one with a message of the person nobody saw goes to the bridge as
+        `missed`, with no word of it. A chat that cannot be read keeps its place for the next fresh connection, unless Discord says this bot may not read it."""
+        budget, failures = [RATE_LIMIT_WAIT], 0
+        with self.places.lock:
+            places = sorted(self.places.kept.items(), key=lambda item: -int(item[1][1]))
+        for chat, place in places:
+            if self.stop.is_set() or int(place[1]) >= end:
+                continue
+            page, gone = [], False
+            try:
+                page = self.waiting_once(lambda: self.api.request("GET", f"/channels/{place[0]}/messages?before={end}&limit={GAP_PAGE}"), budget)
+            except ProviderError as e:
+                status, failures = getattr(e, "status", None), failures + 1
+                gone = status in (403, 404) and e.discord_code is not None
+                if not gone and (status in (401, 429) or failures >= LOOK_FAILURES):
+                    raise
+                if not gone:
+                    continue
+            missed = self.missed_in(page, chat, max(int(place[1]), end - (int(GAP_AGE * 1000) << 22)), end)
+            with self.places.lock:
+                if self.places.kept.get(chat) != place:      # the person wrote meanwhile: told after that message, they would send it twice
+                    continue
+                self.places.seen[chat] = str(end)
+                if gone or not missed and int(place[1]) < end - (int(PLACE_AGE * 1000) << 22):
+                    del self.places.kept[chat]
+                elif missed and self.out.write({"event": "update", "update": {"sender": chat, "chat": chat, "private": True, "missed": True}}):
+                    self.places.kept[chat] = [place[0], str(end)]
+                else:
+                    continue
+                self.places.save()
+
+    def missed_in(self, page, chat: str, since: int, end: int) -> bool:
+        """Whether a page of a chat holds a message of the person after `since` and before `end`. A chat this process has not served or looked at
+        may have an old place (the bot ran elsewhere, a backup came back), and an answer means somebody served it: only what came after the bot's last
+        message counts. From then on, what this process knows (`Places.seen`) counts and not the old place."""
+        page = [m for m in page if isinstance(m, dict) and _id(m.get("id")) and int(m["id"]) < end] if isinstance(page, list) else []
+        if chat in self.places.seen:
+            since = max(since, int(self.places.seen[chat]))
+        else:
+            since = max([since, *(int(m["id"]) for m in page if isinstance(m.get("author"), dict) and m["author"].get("bot") is True)])
+        return any(since < int(m["id"]) and (message_update(m) or {}).get("sender") == chat for m in page)
 
     def handle_fetch(self, request) -> None:
         rid = request.get("id")
@@ -1150,6 +1310,8 @@ class Listener:
             raise
         if not isinstance(sent, dict) or not isinstance(sent.get("id"), str):
             raise ProviderError("Discord did not return the id of the message")
+        if _ascii_id(sent["id"]):
+            self.places.sent(chat, channel, sent["id"])
         return sent["id"]
 
     # the Gateway
@@ -1208,6 +1370,7 @@ class Listener:
                                    + (f" (it resets in {int(reset) // 1000} s)" if isinstance(reset, int) else "")
                                    + ": the bridge stops before passing the limit, which would reset the token; wait, then run it again"))
             url = info.get("url") if isinstance(info, dict) else None
+            self.gap_end = gap_end(getattr(self.api, "date", None))
         if not isinstance(url, str) or not gateway_url_ok(url):
             return Plan(fatal=(EXIT_SERVICE, "failed", "the Gateway URL is not a wss:// URL on a discord.gg host; not connecting"))
         conn = self.transport.connect(url.rstrip("/") + GATEWAY_QUERY)
@@ -1246,7 +1409,13 @@ class Listener:
             elif kind == "event":
                 if effect[1].get("event") == "ready":
                     self.healthy = True
-                self.out.write(effect[1])
+                update = effect[1].get("update")
+                with self.places.lock:
+                    if update and update["action"] is None:
+                        self.places.came(update["chat"], update["update_id"])
+                    self.out.write(effect[1])
+                if effect[1].get("event") == "ready" and self.gap_end is not None:
+                    self.looks.put(self.gap_end)      # after `ready`: the bridge can only tell the person once it has seen that
             elif kind == "callback":
                 try:
                     self.api.request("POST", f"/interactions/{effect[1]}/{effect[2]}/callback", {"type": 6}, auth=False,
@@ -1262,6 +1431,7 @@ class Listener:
         self.threads = threads = [threading.Thread(target=self.run_gateway, daemon=True),
                                   threading.Thread(target=self.work, daemon=True),
                                   threading.Thread(target=self.work_fetch, daemon=True),
+                                  threading.Thread(target=self.work_look, daemon=True),
                                   threading.Thread(target=self.read_stdin, daemon=True)]
         for thread in threads:
             thread.start()
