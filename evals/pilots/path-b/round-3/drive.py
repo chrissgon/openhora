@@ -69,7 +69,9 @@ d.ROUND = HERE
 
 RULE_PATH = os.path.join(HERE, "RULE.md")
 FROZEN = ("parts.py", "drive.py", "compile.py", "preset_fixes.json", "decide.py", "report.py", "price.py")
-GITIGNORE = "docs/*\n!docs/workbench/\ndocs/workbench/*\n!docs/workbench/flows/\n"
+# What B's git leaves out, in .git/info/exclude of its project and of its steps' copies: no file of the project says it, so no
+# model sees or edits it. The runtime refuses a code step after a step that edited a tracked document.
+GIT_EXCLUDE = "docs/*\n!docs/workbench/\ndocs/workbench/*\n!docs/workbench/flows/\n"
 META = "drive.json"
 GRADE_TIMEOUT_S = 3600
 SLOW_MARK = "grade-timeout"                       # in the folder of a part whose grading reached the time twice
@@ -302,19 +304,61 @@ d.load_task = load_task          # ArmRun reads its task by this name
 
 
 def make_base(task: dict, folder: str) -> str:
-    """<folder>/base: the fixture with this pilot's .gitignore. Made once, by a rename: jobs of one task run at once."""
+    """<folder>/base: the fixture. Made once, by a rename: jobs of one task run at once."""
     base = os.path.join(folder, "base")
     if not os.path.isdir(base):
         os.makedirs(folder, exist_ok=True)
         tmp = tempfile.mkdtemp(prefix=".base-", dir=folder)
         shutil.copytree(task["fixture"], tmp, dirs_exist_ok=True)
-        with open(os.path.join(tmp, ".gitignore"), "w", encoding="utf-8") as f:
-            f.write(GITIGNORE)
         try:
             os.rename(tmp, base)
         except OSError:
             shutil.rmtree(tmp, ignore_errors=True)
     return base
+
+
+def exclude_docs(repository: str) -> None:
+    """GIT_EXCLUDE as the repository's own exclude file, which no commit holds."""
+    folder = os.path.join(repository, ".git", "info")
+    os.makedirs(folder, exist_ok=True)
+    with open(os.path.join(folder, "exclude"), "w", encoding="utf-8") as f:
+        f.write(GIT_EXCLUDE)
+
+
+@contextlib.contextmanager
+def b_copies():
+    """While B runs, and only then: a step's copy gets the same exclude file before its first commit, so that a new document of
+    a step is not versioned there, and every step gets the project's AGENTS.md, as every other arm does. Both are put back."""
+    workcopy = sys.modules["workcopy"]
+    entering = workcopy.entering
+    own = lab.LAB.__dict__.get("isolate_git")
+
+    def isolate_git(cwd, env, box=None):
+        if os.path.isdir(os.path.join(cwd, ".git")):
+            return
+        for args in (["init", "-q"], ["add", "-A"],
+                     ["-c", "commit.gpgsign=false", "commit", "-q", "--allow-empty", "-m", "fixture"]):
+            if args[0] == "add":
+                exclude_docs(cwd)
+            r = lab.LAB.run_group(["git", *args], lab.LAB.SETUP_TIMEOUT, cwd=cwd, env=env, box=box)
+            if r.returncode != 0:
+                raise subprocess.CalledProcessError(r.returncode, ["git", *args], r.stdout, r.stderr)
+
+    def with_agents(project, meta, **kwargs):
+        declared = meta["inputs"] + meta["outputs"] + meta["updates"]
+        if "AGENTS.md" not in declared:
+            meta = dict(meta, inputs=meta["inputs"] + ["AGENTS.md"])
+        return entering(project, meta, **kwargs)
+
+    lab.LAB.isolate_git, workcopy.entering = isolate_git, with_agents
+    try:
+        yield
+    finally:
+        workcopy.entering = entering
+        if own is None:
+            del lab.LAB.isolate_git
+        else:
+            lab.LAB.isolate_git = own
 
 
 # ---- grading ----------------------------------------------------------------------------------------------------------
@@ -666,6 +710,8 @@ class Process(d.ArmRun):
         os.makedirs(self.base, exist_ok=True)
         base = self.part.state["base"]
         shutil.copytree(base, self.project)
+        d.git(self.project, "init", "-q")
+        exclude_docs(self.project)
         d.init_repo(self.project)
         os.environ["WB_LOCAL_EVIDENCE_DIR"] = os.path.join(self.base, "evidence")
         for sub in ("data", "store", "sources", "evidence"):
@@ -865,18 +911,19 @@ class Process(d.ArmRun):
         self.part.spend(0.0, reserved=self.part.left())      # a child that dies is charged all that was left
         self.setup()
         try:
-            self.rid = ops.request(self.project, self.t["task"]["request"], title=self.t["id"], model=CHEAP)["request"]
-            final = self.choose()
-            self.report, self.flow = final["report"], final["flow"]
-            self.write_flow(final)
-            ops.route(self.project, self.rid, flow=self.flow["flow"])
-            self.approve_plan(self.rid)
-            try:
-                self.loop()
-            except d.Done as done:
-                self.cause = self.cause or done.cause
-            steps = self.steps()
-            files = self.graded()
+            with b_copies():
+                self.rid = ops.request(self.project, self.t["task"]["request"], title=self.t["id"], model=CHEAP)["request"]
+                final = self.choose()
+                self.report, self.flow = final["report"], final["flow"]
+                self.write_flow(final)
+                ops.route(self.project, self.rid, flow=self.flow["flow"])
+                self.approve_plan(self.rid)
+                try:
+                    self.loop()
+                except d.Done as done:
+                    self.cause = self.cause or done.cause
+                steps = self.steps()
+                files = self.graded()
         except d.Done as done:
             self.cause = done.cause          # no valid pick or a refused compile, or the cap at the pick: nothing was built
             if self.flow:

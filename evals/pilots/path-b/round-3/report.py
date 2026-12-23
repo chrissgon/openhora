@@ -44,12 +44,13 @@ MOST_FAILED = 5
 PAIRS_PER_TASK = 3
 WAITS = "Waits for the final answer."
 FIXTURE_RULES = (
-    "The runtime refuses a code step after a step that edits a tracked document (so `docs/` is git-ignored except "
-    "`docs/workbench/flows/`).",
+    "The runtime refuses a code step after a step that edits a tracked document (so B's git leaves `docs/` "
+    "out, except `docs/workbench/flows/`).",
     "A file under an ignored `docs/` that is not `.md` does not reach a step, unless its skill declares it (so every file "
     "under `docs/` is a `.md` file).",
     "A step outside the code areas brings back only what it writes under `docs/` (so every written deliverable that is not "
     "code is under `docs/`).",
+    "A step gets `AGENTS.md` only if its skill declares it (so the driver gives it to every step).",
 )
 CANNOT_SAY = (
     "A drop means that no gain of about 25 points or more was seen, not that there is no gain.",
@@ -333,7 +334,7 @@ def render(all_lines: list, tasks: str, stage: int, other: str = None, reviews: 
     out += ["## Use and money", "", weekly(lines), f"- Money really spent: {span(low, high)} USD (every line of the file, "
             f"each call once)", "- Failed attempts are counted only where a line holds them.", short_line(all_lines), ""]
     out += ["## Hidden defects of the runtime", "",
-            "These fixture rules removed obstacles that would only hurt B. A \"keep path B\" means they must be fixed in the "
+            "These rules of the fixtures and the driver removed obstacles that would only hurt B. A \"keep path B\" means they must be fixed in the "
             "product:", ""] + [f"- {s}" for s in FIXTURE_RULES] + [""]
     out += ["## What this round cannot say", ""] + [f"- {s}" for s in cannot_say(practice)]
     out += ["", "This report writes no lab evidence and moves no band."]
@@ -343,13 +344,13 @@ def render(all_lines: list, tasks: str, stage: int, other: str = None, reviews: 
 # --- the pairs -------------------------------------------------------------------------------------------------------------
 
 def _left_out(parts: list) -> bool:
-    return (".git" in parts or "__pycache__" in parts or parts[0] == "hidden" or parts == [".gitignore"]
+    return (".git" in parts or "__pycache__" in parts or parts[0] == "hidden"
             or parts[:2] == ["docs", "workbench"])
 
 
 def project_files(root: str) -> dict:
-    """{relative path: file} of a project, without what is not the work: .git, hidden/, caches, the root .gitignore and
-    docs/workbench/. A link is followed only to a file inside the project."""
+    """{relative path: file} of a project, without what is not the work: .git, hidden/, caches and docs/workbench/. A root
+    .gitignore is work: the driver writes none. A link is followed only to a file inside the project."""
     found, inside = {}, os.path.realpath(root) + os.sep
     for folder, _, names in os.walk(root):
         for name in names:

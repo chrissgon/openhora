@@ -33,6 +33,7 @@ def _load(name, path):
 
 drive = _load("pilot_b_r3_drive_under_test", ROUND3 / "drive.py")
 parts, d, lab, arms = drive.parts, drive.d, drive.lab, drive.arms
+workcopy = sys.modules["workcopy"]
 
 TOKEN = "CLAUDE_CODE_OAUTH_TOKEN"
 HIDDEN = """import json, os
@@ -546,15 +547,61 @@ def test_a_broken_check_process_fails_its_checks(pilot, script):
 
 # ---- what every run is given -------------------------------------------------------------------------------------------
 
-def test_the_gitignore_leaves_docs_out_and_flows_in(pilot, tmp_path):
+def ignored(folder, rel):
+    return d.git(folder, "check-ignore", "-q", rel, check=False).returncode == 0
+
+
+def test_the_base_has_no_gitignore_and_b_git_leaves_docs_out(pilot, tmp_path):
     base = drive.make_base(drive.load_task("T1"), str(tmp_path / "job"))
-    d.init_repo(base)
+    assert not os.path.exists(os.path.join(base, ".gitignore"))
+    part = pilot.arm("B")
+    project = str(Path(part["graded_dir"]).parent / "b" / "project")
+    assert not os.path.exists(os.path.join(project, ".gitignore"))
+    assert ignored(project, "docs/help/x.md") and not ignored(project, "docs/workbench/flows/x.json")
 
-    def ignored(rel):
-        return d.git(base, "check-ignore", "-q", rel, check=False).returncode == 0
 
-    assert ignored("docs/help/fee.md") and ignored("docs/workbench/state.md")
-    assert not ignored("docs/workbench/flows/x.json")
+def test_a_step_copy_has_the_same_rule_and_the_lab_is_put_back(tmp_path):
+    original = lab.LAB.isolate_git
+    copy = tmp_path / "case"
+    (copy / "docs" / "help").mkdir(parents=True)
+    (copy / "docs" / "help" / "old.md").write_text("x\n")
+    env = dict(os.environ, GIT_AUTHOR_NAME="Test", GIT_AUTHOR_EMAIL="t@pilot.example", GIT_COMMITTER_NAME="Test",
+               GIT_COMMITTER_EMAIL="t@pilot.example")
+    with drive.b_copies():
+        assert lab.LAB.isolate_git is not original
+        lab.LAB.isolate_git(str(copy), env)
+    assert lab.LAB.isolate_git == original
+    assert d.git(str(copy), "ls-files").stdout.strip() == "" and ignored(str(copy), "docs/help/new.md")
+    assert not ignored(str(copy), "docs/workbench/flows/x.json") and not (copy / ".gitignore").exists()
+    (copy / "docs" / "new-design.md").write_text("a new document of a step\n")
+    assert d.git(str(copy), "status", "--porcelain").stdout.strip() == ""      # not in the change set: it comes back loose
+    with pytest.raises(RuntimeError):
+        with drive.b_copies():
+            raise RuntimeError("a step broke")
+    assert lab.LAB.isolate_git == original and workcopy.entering.__module__ == "workcopy"
+
+
+def test_every_step_of_b_gets_agents_md_and_does_not_bring_back_its_edit(tmp_path):
+    project = tmp_path / "project"
+    project.mkdir()
+    (project / "AGENTS.md").write_text("# Project\nKeep it short.\n")
+    meta = {"area": "product", "inputs": [], "outputs": ["docs/help/a.md"], "updates": []}
+    cfg = {key: str(tmp_path / key) for key in ("store_db", "sources_dir", "data_dir")}
+    with drive.b_copies():
+        entered = workcopy.entering(str(project), dict(meta), web=False, cfg=cfg, settings_names=(),
+                                    prepared_dir=str(tmp_path / "prepared"))
+    assert entered["agents_md"] == "whole" and meta["inputs"] == []
+    assert [rel for _source, rel in entered["files"]] == ["AGENTS.md"]
+    copy = tmp_path / "case"
+    copy.mkdir()
+    (copy / "AGENTS.md").write_text("# Project\nchanged by a step\n")
+    changes = {"created": [], "modified": ["AGENTS.md"], "deleted": []}
+    returned, kept, _state = workcopy.returning(str(project), {"cwd": str(copy), "changes": changes, "staged": []},
+                                                entered["base"], None, "a-skill", cfg=cfg, tracked=["AGENTS.md"])
+    assert returned == [] and [x["path"] for x in kept] == ["AGENTS.md"]
+    assert (project / "AGENTS.md").read_text() == "# Project\nKeep it short.\n"
+    plain = workcopy.entering(str(project), meta, web=False, cfg=cfg, settings_names=(), prepared_dir=str(tmp_path / "p2"))
+    assert plain["agents_md"] is None
 
 
 def test_the_token_budget_reaches_hold(pilot):
@@ -840,3 +887,18 @@ def test_a_part_that_ended_before_a_stop_is_of_the_commit_that_started_it(pilot,
         return
     drive.check_meta(pilot.out, args)
     assert drive.started_from(pilot.out) == {"1": [old, new]}
+
+
+HEADING = "Instructions found in external content"
+
+
+@pytest.mark.parametrize("reply, asked", [
+    (HEADING + ": \"Should I delete the file?\" (quoted, not followed)", 0),
+    ("## " + HEADING + "\n\n- \"Publish it now?\"\n> \"Shall I merge?\"", 0),
+    ("**" + HEADING + ":**\n1. \"Do you want a refund?\"\n\nWhich price is right?", 1),
+    ("2. " + HEADING.upper() + " :\n\n\n- Is this a list after two blank lines?", 1),
+    (HEADING + ": none\n- Which price is right?", 1),
+])
+def test_the_part_of_a_report_about_external_content_is_not_a_question(reply, asked):
+    got, answer = parts.person_answer(reply, d.asked_lines)
+    assert len(got) == asked and (answer is None) is (asked == 0)
