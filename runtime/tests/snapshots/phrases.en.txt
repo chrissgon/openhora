@@ -705,6 +705,7 @@ NOT_APPROVABLE: Pending decision 12 is a plan: approve takes a plan or an accept
 NOT_BUILT: I cannot answer from the sources yet: that part of the platform is not ready.
 NOT_FOUND: Not found in the sources read: notes.example, plan.example.
 NOT_GIVEN: The answer depended on this business, so it was not given.
+NOT_GIVEN_SMALL_LIMIT: I could not answer this safely with so small a spending limit.
 NOT_NAMED_NEXT: Cancel it with "/cancel move the review", choose a flow on the platform's page or with: primary, or start again with "/new" and your text
 NOT_NAMED_NEXT_PHONE: Cancel it with "/cancel move the review", choose a flow on the platform's page, or start again with "/new" and your text
 NOT_OFFERED: That card did not offer an approval. Send "/pending" for the current one.

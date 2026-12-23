@@ -125,7 +125,9 @@ def run(ctx: dict, request: dict, text: str, offer: list, dest: str, *, answered
     reply = result["response"]
     if not checking or answer is None or answer["choice"] != "direct":
         return _lined(result, reply, answer, offer)
-    if not affordable or stopped():
+    if not affordable:
+        return _withheld(ctx, result, "NOT_GIVEN_SMALL_LIMIT", offer)
+    if stopped():
         return _lined(result, NOTHING, None, offer)
     result = another(result, simple_router.check_prompt(text, answer["text"]))
     if result["status"] != "ok":
@@ -141,9 +143,14 @@ def run(ctx: dict, request: dict, text: str, offer: list, dest: str, *, answered
         answer, _ = read(result)
         if answer is not None and answer["choice"] not in ("direct", "none"):
             return _lined(result, result["response"], answer, offer)
-    # The advice was refused and nothing else stands: neither it nor the check's answer is what a person reads.
+    return _withheld(ctx, result, "NOT_GIVEN", offer)   # the advice was refused and nothing else stands
+
+
+def _withheld(ctx: dict, result: dict, key: str, offer: list) -> dict:
+    """result as a request the router names nothing for, whose words are the sentence of `key`: neither the advice that is not
+    given nor the check's answer is what a person reads."""
     with phrases.scope(None):     # the project's language, whoever the line is being handled for
-        sentence = phrases.text("NOT_GIVEN", ctx["cfg"])
+        sentence = phrases.text(key, ctx["cfg"])
     return {**_lined(result, sentence, None, offer), "note": sentence}
 
 
@@ -203,7 +210,7 @@ def with_rest(cfg: dict, decision: dict, rests: list, numbers=None) -> dict:
 def setting_view(cfg: dict) -> dict:
     """{"setting", "tested", "waiting", "changed"}: the project's `router`; whether the record of the test is of this code,
     this prompt, this list, this model and this adapter; the ids that wait for a test; the ids whose line in the routing table
-    is another one now. It chooses no model and starts nothing; any fault reads as not tested, or as no id."""
+    is another one now. It chooses no model and runs no router, though resolving the packs may start a subprocess; any fault reads as not tested, or as no id."""
     try:
         tested = simple_router.load()["tested"]
         matches = tested is not None and tested["router_sha256"] == simple_router.router_sha256() \

@@ -705,6 +705,7 @@ NOT_APPROVABLE: A decisão pendente 12 é do tipo plan: aprovar vale só para um
 NOT_BUILT: Ainda não consigo responder a partir das fontes: essa parte da plataforma não está pronta.
 NOT_FOUND: Não encontrado nas fontes lidas: notes.example, plan.example.
 NOT_GIVEN: A resposta dependia deste negócio, então não foi dada.
+NOT_GIVEN_SMALL_LIMIT: Não consegui responder isto com segurança com um limite de gasto tão pequeno.
 NOT_NAMED_NEXT: Cancele com "/cancel move the review", escolha um fluxo na página da plataforma ou com: primary, ou comece de novo com "/new" e o seu texto
 NOT_NAMED_NEXT_PHONE: Cancele com "/cancel move the review", escolha um fluxo on the platform's page, ou comece de novo com "/new" e o seu texto
 NOT_OFFERED: Esse pedido de aprovação não podia ser aprovado por aqui, então nada foi feito. Para ver o atual, envie /pending.

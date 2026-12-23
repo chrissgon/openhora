@@ -66,6 +66,7 @@
     "WORK_OPS_REPO_BASELINE": "making the software's code safe before it is made public",
     "WORK_PRODUCT_BACKLOG": "splitting the work into small tasks",
     "WORK_PRODUCT_FEATURE_SPEC": "describing in detail how a function should work",
-    "WORK_PRODUCT_PRD": "writing what a product must have"
+    "WORK_PRODUCT_PRD": "writing what a product must have",
+    "NOT_GIVEN_SMALL_LIMIT": "I could not answer this safely with so small a spending limit."
   }
 }

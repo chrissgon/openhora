@@ -534,6 +534,9 @@ def test_a_line_of_the_conversation_is_answered_with_the_sentence_alone(world, c
     ctx = ops_core.context(world["path"])
     closed = ctx["store"].messages_list(ctx["conn"], ops.CONVERSATION, limit=50)[-1]["task_id"]
     assert state_of(world, closed) == "cancelled"
+    ctx = ops_core.context(world["path"])
+    taken, = [p for p in ctx["store"].pending_list(ctx["conn"], "cancelled") if p["task_id"] == closed]
+    assert taken["resolved_by"].startswith("code:nobody-here")
     after = ops.say(world["path"], "Which market first?", channel=channel, sender=sender)
     assert after["request_id"] != closed and '"answers": []' in world["lab"].calls[1]["prompt"]
 
@@ -726,7 +729,22 @@ def test_the_caps_with_and_without_the_check(world, monkeypatch, value, budget, 
     if not caps:
         assert out["failure"] == {"kind": "internal", "reason": ops_simple.NO_BUDGET}
     elif value == "again" and len(caps) == 1:   # no money for the check: the direct answer is not given
-        assert out["ending"] == "unclassified" and ADVICE not in json.dumps(item(world, out["pending_id"]))
+        decision = item(world, out["pending_id"])
+        assert out["ending"] == "unclassified" and ADVICE not in json.dumps(decision)
+        assert decision["payload"]["raw"] == phrases.text("NOT_GIVEN_SMALL_LIMIT", {})
+
+
+@pytest.mark.parametrize("budget, key", [(None, "NOT_GIVEN"), (0.02, "NOT_GIVEN_SMALL_LIMIT")])
+def test_a_delivery_whose_advice_is_not_given_says_so_in_the_project_s_language(world, monkeypatch, budget, key):
+    after(world, monkeypatch, "none")
+    cfg = speak(world, "pt-BR")
+    monkeypatch.setattr(ops_runs, "_budget", lambda *args, **kw: budget)
+    replies = [said("demo-asks"), DIRECT, NO] if budget is None else [said("demo-asks"), DIRECT]
+    out = route(world, *replies, text=TWO)
+    decision = item(world, out["pending_id"])
+    entry, = decision["payload"]["unrouted"]
+    assert out["kind"] == "plan" and entry["reply"] == phrases.text(key, cfg) != phrases.text(key, {})
+    assert entry["reply"] in decision["body"] and ADVICE not in json.dumps(decision)
 
 
 # --- the tested file of lines ------------------------------------------------------------------------------------------
