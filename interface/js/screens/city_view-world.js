@@ -1295,11 +1295,11 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
   /** Whether the outside of a building is what is drawn: no interior of it is on the page, or none of it shows yet. @param {Mounted} m */
   const outsideShown = (m) => !m.interior || m.hidden || a * m.r === 0;
 
-  /** The footprint of a building that is on the page and whose outside is drawn, or null. @param {string | null | undefined} id */
-  function outsideOf(id) {
+  /** The footprint of a building that is on the page and whose outside is drawn (with `whatever`, drawn or not), or null. @param {string | null | undefined} id @param {boolean} [whatever] */
+  function outsideOf(id, whatever = false) {
     const f = id ? footOf(id) : null;
     const m = f ? mountedOf.get(f.id) : null;
-    return f && m && m.box.parentElement && outsideShown(m) ? f : null;
+    return f && m && m.box.parentElement && (whatever || outsideShown(m)) ? f : null;
   }
 
   /** The label's theme edge: the first of pointed and focused whose outside is drawn, so that it goes where the corners go; else pointed or focused, so that an open one keeps it. */
@@ -1309,13 +1309,13 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
   }
 
   /**
-   * Put the mark on the building pointed at, else the focused one, else the one a flight goes to: the first of them whose outside is what is drawn; on none otherwise.
+   * Put the mark on the building pointed at, else the focused one, else the one a flight goes to: the first of them whose outside is what is drawn; on none otherwise. On the phone the
+   * building a flight goes to comes first and wears it for the whole flight, whatever its interior shows (W2-125): a tap says which building it took until the camera lands on it.
    * It stands on the screen, between the camera's layer and the labels: the building's container clips, and the brackets stand a little outside the box they are put in, as on an
    * agent (the ring of the block); outside the camera's scale that gap and the corners keep their size at every zoom, in a move too.
    */
   function drawMark() {
-    for (const id of [pointed, focused, flying]) {
-      const f = outsideOf(id);
+    for (const f of [desk === "phone" ? outsideOf(flying, true) : null, ...[pointed, focused, flying].map((id) => outsideOf(id))]) {
       if (!f) continue;
       const mark = bmark || (bmark = h("div", { class: "wb-scr-02-bmark", "aria-hidden": "true" }, brackets()));
       placeMark(f);

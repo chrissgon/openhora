@@ -2398,6 +2398,72 @@ console.log(JSON.stringify({ id: f.id, flying, landed: { to: world.flyingTo() ??
     assert out["landed"] == {"to": None, "marks": []}
 
 
+TAPPED = r"""
+const tapped = async (layout, act) => {
+  let world, model;
+  const hooks = { onOpen: (id) => world.flyTo({ kind: "building", id }) };
+  ({ world, model } = await make("s2-c-half", { layout, zoom: layout === "phone" ? 0.25 : 0.5, hooks }));
+  const f = model.plan.buildings[0];
+  const s = onScreen(world, model, f);
+  const type = layout === "phone" ? "touch" : "mouse";
+  if (layout === "phone") { mouse(world, s, "pointerdown", type); mouse(world, s, "pointerup", type); }
+  else world.flyTo({ kind: "building", id: f.id });
+  const rows = [];
+  for (let i = 0; i < 100; i++) {
+    await run(1, 16, 2);
+    if (i === 8 && act) { act(world); await run(1, 16, 1); }
+    const to = world.flyingTo() ?? null, got = markBox(world), want = seenBox(world, model, f);
+    const order = world.el.children.map((c) => c.attrs.class);
+    rows.push({ i, to, marks: marksOf(world), a: world.stats().a, off: got ? Math.max(...got.map((v, k) => Math.abs(v - want[k]))) : 0,
+      under: order.indexOf("wb-scr-02-bmark") < order.indexOf("wb-scr-02-labels") });
+    if (to === null && i > 10) break;
+  }
+  return { id: f.id, rows };
+};
+"""
+
+
+@needs_node
+def test_a_ready_building_tapped_on_the_phone_keeps_its_corners_until_the_camera_lands(tmp_path):
+    """W2-125: the interior fades in as the camera leaves 1/4, and the corners stay over it for the whole flight."""
+    out = node(tmp_path, RIG + MARK + TAPPED + r"""
+console.log(JSON.stringify(await tapped("phone")));
+""")
+    flight = [r for r in out["rows"] if r["to"] == out["id"]]
+    assert len(flight) > 10 and any(r["a"] > 0 for r in flight), "the interior showed during the flight"
+    for r in flight:
+        assert r["marks"] == [out["id"]] and r["off"] <= 0.01 and r["under"], f"marked, on its building, under the names, in every frame of the flight: {r}"
+    assert out["rows"][-1]["to"] is None and out["rows"][-1]["marks"] == [], "and not after the camera landed"
+
+
+@needs_node
+def test_a_flight_on_the_phone_that_is_cancelled_drops_the_corners_at_once(tmp_path):
+    out = node(tmp_path, RIG + MARK + TAPPED + r"""
+const acts = {
+  drag: (w) => { fire(w.el, "pointerdown", { clientX: 200, clientY: 300, pointerType: "touch" }); fire(w.el, "pointermove", { clientX: 240, clientY: 330, pointerType: "touch" }); },
+  pinch: (w) => { for (const [id, x] of [[1, 150], [2, 250]]) fire(w.el, "pointerdown", { pointerId: id, clientX: x, clientY: 300, pointerType: "touch" }); fire(w.el, "pointermove", { pointerId: 2, clientX: 300, clientY: 300, pointerType: "touch" }); },
+  fit: (w) => w.fit(),
+  back: (w) => w.backToCity(),
+};
+const out = {};
+for (const [name, act] of Object.entries(acts)) out[name] = await tapped("phone", act);
+console.log(JSON.stringify(out));
+""")
+    for name, got in out.items():
+        before, after = [r for r in got["rows"] if r["i"] < 8], [r for r in got["rows"] if r["i"] >= 8]
+        assert before and all(r["marks"] == [got["id"]] for r in before), (name, before[:3])
+        assert after and all(r["marks"] == [] and r["to"] != got["id"] for r in after), (name, after[:3])
+
+
+@needs_node
+def test_on_the_desk_a_flight_to_a_ready_building_marks_it_only_while_its_outside_shows(tmp_path):
+    out = node(tmp_path, RIG + MARK + TAPPED + r"""
+console.log(JSON.stringify(await tapped("desk")));
+""")
+    shown = [r for r in out["rows"] if r["to"] == out["id"] and r["a"] > 0.01]  # the first frame's share is read after its mark was placed
+    assert shown and all(r["marks"] == [] for r in shown), shown[:3]
+
+
 @needs_node
 def test_under_a_mouse_that_stands_still_the_building_is_read_again_when_the_camera_rests(tmp_path):
     out = node(tmp_path, RIG + MARK + r"""

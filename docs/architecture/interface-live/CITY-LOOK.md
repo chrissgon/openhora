@@ -205,7 +205,7 @@ Built as section 9 says, with these differences. Where 7.3, 9, 10, 11, 14, 15 or
 - **Focused is the keyboard's focus** (`:focus-visible`), as for agents, and is cleared too when its entry leaves the list, where no blur may come.
 - **Under a mouse that stands still** the building is read again once the camera rests. A drag forgets the mouse's place, and the mark stays on the building it had until the next mouse event (a wheel step while the button is held gives no place).
 - **The phone has no layout test:** `hover` is called for a mouse only, so a touch never points.
-- **A tap's mark on the phone lasts only as long as the outside does.** Over a building whose interior is not ready it stands for the whole flight. Over a ready one the interior starts to fade in as the camera leaves 1/4, so the mark is drawn for one frame (measured: about 33 ms of a 620 ms flight). This is the `a·r = 0` rule above; showing it longer is a change of that rule, open to the maintainer.
+- **On the phone a tapped building keeps its corners until the camera lands on it** (the maintainer, W2-125), whatever its interior shows: over a ready building the interior starts to fade in as the camera leaves 1/4, and the corners stand over it for the rest of the flight. They go when the flight lands or is cancelled (a drag, a pinch, fit, Back to the city). On the desk the `a·r = 0` rule stands for the flight's building too.
 - **A name leaves 7 px free at each end** of its building, so that it covers no top corner of a building that is whole in the view; one cut by the view's edge may have its name over a corner.
 - **The label's theme edge** goes to the first of pointed and focused whose outside is drawn, else to the pointed or the focused one: with the mouse in an open building and the keyboard on another, the edge goes where the corners go, and a focused building that is open keeps it, so that the keyboard shows where it stands.
 - `world.point(id)` is part of the world's API (a board's frame, the check); `CityModel.pointed`, which nothing read, is gone.
@@ -1007,7 +1007,7 @@ Every hook of `dresses.js` that draws on the roof reads `g.roof` and `g.yard`. T
 - (b) **focused:** a twin "project" entry has the keyboard focus, kept in a **separate** `focused`. A mouse leave clears `pointed` only (review minor 11). Under a still pointer, a wheel zoom re-picks at settle;
 - (c) **selected:** the target of a flight in progress (`flying`), until it lands.
 
-Only while its facade is what is shown: `a·r = 0`, or the building is not ready, not mounted, or wide. On the desk all of (a)–(c) apply. On the phone, (b) and (c) apply: a tap marks the building until the flight lands. Pointed beats focused, which beats selected, and the DOM holds at most one mark.
+Only while its facade is what is shown: `a·r = 0`, or the building is not ready, not mounted, or wide; except (c) on the phone, which lasts the whole flight whatever the building shows (W2-125). On the desk all of (a)–(c) apply. On the phone, (b) and (c) apply: a tap marks the building until the flight lands. Pointed beats focused, which beats selected (on the phone the flight's building comes first), and the DOM holds at most one mark.
 
 **Box and layer (as built: see "Amendments as built" I):**
 - `.wb-scr-02-bmark` holds `brackets()` (`blocks/world-marks.js`). It stands in the world element, on the screen, after the camera's layer and before the labels, with no `z-index`.
@@ -1125,7 +1125,7 @@ These go on top of CITY-WORLD 11. Its REQ-46 anchor for the camera is wrong too:
   - the only buildings are the projects';
   - parks composed from templates, no two neighbours alike;
   - "a street and a lawn linking the buildings" is kept.
-- **REQ-84** (l.136): a building's brackets frame its building box, standing outside it by the gap an agent's have, while its outside is what is drawn; on the phone, after a tap, while the flight still shows its outside.
+- **REQ-84** (l.136): a building's brackets frame its building box, standing outside it by the gap an agent's have, while its outside is what is drawn; on the phone, after a tap, until the camera lands on it.
 - **REQ-101** (l.153): in the city, snow lies on roofs as caps and drifts, never as a veil; snowmen, tombstones and pumpkins stand on park lawns and in yard slots, never on paths or against the sign.
 - **NFR-10** (l.167) gains: after a zoom, the city is sharp within 1 s when its tiles are cached and within 2.5 s cold (perf-ZOOM targets). No frame over 50 ms during a zoom.
 - **NFR-11** (l.168) gains: the first overview shows the facades and the lawn colour at once.

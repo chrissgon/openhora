@@ -45,7 +45,6 @@ Earlier work (the API batches, WP packages, ART-CITY, GUIDE-PICS, TOUR-STEPS, CW
 ## CL5 (branch `app/CL5`)
 
 - Built: one building mark, its corners outside the box; what differs from r3 is in "Amendments as built" I, the decisions are W2-117 to W2-124. `checks.py` gained `bmark-outside`.
-- Open for the maintainer: on the phone a tap on a ready building shows the mark for one frame only ("Amendments as built" I).
 - Left: REQ-84's amendment for the private docs repository (spec 14); the guide pictures (item 5); a name label is not part of its building's target.
 
 ## Merge conditions that must not be forgotten
