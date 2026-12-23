@@ -8,7 +8,7 @@
 A sibling of runtime/ops.py, which exposes `say` and `chat_memory` under their names; no shell imports this file. The
 names every module of the layer shares are read as `core.<name>` (runtime/ops_core.py); an operation of the facade (`status`,
 `progress`, `answer`, `request`, the call of a row of the table) is reached through `ops_facade.function(name)` (runtime/ops_facade.py),
-and the router's run on a request (`_route_request`, runtime/ops_requests.py, 44-C3) through `importlib.import_module("ops_requests")` in
+and the router's run on a request (`_route_request`, runtime/ops_requests.py, 44-C3) through `_requests()` in
 `_route_line` and `_drain_route`, at call time, never imported at module level: ops_requests imports this file, so the two files do not import each other.
 
 A line typed while the router is answering another request of the project is not refused: it is stored with its reply
@@ -68,6 +68,11 @@ import ops_todo
 def _turns():
     """runtime/ops_turn.py, found at call time (it reaches this file at call time too): the dispatcher of the table of the order in which the operations layer claims a line (S41-3)."""
     return importlib.import_module("ops_turn")
+
+
+def _requests():
+    """runtime/ops_requests.py, found at call time (it imports this file): the router's run on a request (`_route_line`, `_drain_route`)."""
+    return importlib.import_module("ops_requests")
 
 
 # --- stage 6: the conversation with the planning agent ----------------------------------------------------------------
@@ -778,7 +783,7 @@ def _drain_line(project: str, ctx: dict, message_id: int) -> dict:
 
 
 def _drain_route(project: str, ctx: dict, request_id: int) -> dict:
-    done = importlib.import_module("ops_requests")._route_request(ctx, request_id)
+    done = _requests()._route_request(ctx, request_id)
     if done.get("kind") == "operation":      # the router named an operation of the table (NR-2): not dropped, and not left on "Route it": it is answered as a line would be
         line = person_line(core._stored(ctx, ctx["store"].task_get, request_id)["text"])
         _close_by_code(ctx, request_id, "code:operation")
@@ -1005,7 +1010,7 @@ def _route_line(project: str, ctx: dict, said: str, line_id, channel: str, answe
                     raise
             else:
                 request_id = record()
-                return request_id, importlib.import_module("ops_requests")._route_request(ctx, request_id, held=True)
+                return request_id, _requests()._route_request(ctx, request_id, held=True)
     entries = _queue_read(ctx, peek=True)
     already = any(e["kind"] == "route" and e["id"] == asked for e in entries)      # an entry that was queued before keeps the group that created it (never widened by a line)
     if not already:

@@ -11,7 +11,7 @@ after its brief, moved in 44-C4b); both call the pieces here as `ops_requests.<n
 shares are read as `core.<name>` (runtime/ops_core.py). What a run takes in and gives back (`task_prompt`, `_budget`, `_note`,
 `_reported_usage`, `_skill_loaded`, `_count`, `_key_in_environment`) and the use it records (`_use_start`) are read as
 `ops_runs.<name>`, the routing of the run as `ops_models.route`. The conversation reaches `_route_request` at call time,
-`importlib.import_module("ops_requests")` in `ops_say._drain_route`, because this file imports `ops_say` (the person's line the
+`ops_say._requests` in `ops_say._route_line` and `ops_say._drain_route`, because this file imports `ops_say` (the person's line the
 router is shown, the question of a reply that names no route) and `ops_say` must not import it back.
 
 `_route_request` holds the route lock and runs the router once (`_route_run`) or once per delivery (`_route_deliveries`); `_router_call`
