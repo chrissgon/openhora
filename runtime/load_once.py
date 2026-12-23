@@ -10,10 +10,12 @@ The runtime loads some files by path (providers/resolve.py, scripts/redact.py). 
 itself can find it half made. `load` gives a module only when its code has ended, or raises what the load raised and leaves nothing
 behind, so the next call tries again.
 
-One lock serves every name, and it is re-entrant: a file may load another one through this module. With a lock for each name, two files
-that load each other from two threads would each hold its own and wait for the other's for ever. Only a first load takes long under the
-lock. A thread that holds it must never wait for a thread that wants it, so no module calls `load` while it is being imported, and no
-file loaded here starts a thread or a process while it loads (runtime/tests/test_load_once.py keeps both).
+One lock serves every name, and it is re-entrant, so a file that loads another one through this module while it loads does not hang (no
+file does today). With a lock for each name, two files that load each other from two threads would each hold its own and wait for the
+other's for ever. Two such files are the one exception to the promise above: the one that ends first is given while the other still runs.
+Only a first load takes long under the lock. A thread that holds it must never wait for a thread that wants it, so no module calls
+`load` while it is being imported, and no file loaded here starts a thread or a process while it loads
+(runtime/tests/test_load_once.py keeps both).
 
 Standard library only. Runs on Python 3.9. It is a module, not a command.
 """

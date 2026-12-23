@@ -1,7 +1,7 @@
 """A file loaded by its path is loaded once, by one thread, and nobody is given it half made (issue #1393; runtime/load_once.py).
 
 The slow module of these tests stops in the middle of its code on an event, so the second thread arrives while it is half made every
-time, not by luck. Every wait has a limit: a deadlock is a failure, never a hang. Offline: invented files in a temporary folder.
+time, not by luck. Every wait between two threads has a limit: a deadlock of theirs is a failure, not a hang. Offline: invented files in a temporary folder.
 
 Run: uv run --with pytest==9.1.1 pytest runtime/tests/test_load_once.py
 """
@@ -49,6 +49,12 @@ def resolve_state(name):
     return type("Got", (), {{"state": "found", "value": "invented"}})()
 done = True
 """
+
+
+@pytest.fixture(autouse=True)
+def a_lock_of_its_own(monkeypatch):
+    """A test that ends in a deadlock leaves its lock held by a thread that never ends: the next test must fail or pass by itself."""
+    monkeypatch.setattr(load_once, "_LOCK", type(load_once._LOCK)())
 
 
 @pytest.fixture
@@ -131,9 +137,10 @@ def ended(threads):
 
 
 def test_a_second_thread_waits_for_the_module_and_the_file_runs_once(place, gate, tmp_path):
-    given = []
+    given, arrived = [], threading.Semaphore(0)
 
     def call():
+        arrived.release()
         found = place.call(tmp_path)
         given.append(found)
         return place.good(found)
@@ -142,6 +149,7 @@ def test_a_second_thread_waits_for_the_module_and_the_file_runs_once(place, gate
     assert gate.started.wait(LIMIT)
     for thread in threads[1:]:
         thread.start()
+    assert all(arrived.acquire(timeout=LIMIT) for _ in threads)      # each is running, so ARRIVE starts when they are at the call
     for thread in threads[1:]:
         thread.join(ARRIVE)
     gate.go.set()
@@ -192,12 +200,16 @@ def test_a_file_that_is_not_there_is_the_refusal_of_each_place(place, tmp_path):
     assert place.name not in sys.modules
 
 
-def test_an_error_of_a_load_that_is_a_missing_file_is_not_told_as_a_missing_resolver(monkeypatch, tmp_path):
-    absent(monkeypatch, "workbench_config_resolve")
-    (tmp_path / "providers").mkdir()
-    (tmp_path / "providers" / "resolve.py").write_text("open('no-such-file-of-the-test')\n", encoding="utf-8")
+@pytest.mark.parametrize("which", ["project_config.resolver", "lab._import_tool", "lab._image_lock"])
+def test_a_file_that_misses_another_file_is_not_told_as_missing_itself(monkeypatch, tmp_path, which):
+    found = PLACES[which]
+    absent(monkeypatch, found.name)
+    if found.prepare:
+        found.prepare(monkeypatch, tmp_path)
+    (tmp_path / found.file).parent.mkdir()
+    (tmp_path / found.file).write_text("open('no-such-file-of-the-test')\n", encoding="utf-8")
     with pytest.raises(FileNotFoundError):
-        project_config.resolver(str(tmp_path))
+        found.call(tmp_path)
 
 
 def test_the_real_resolver_answers_every_thread_at_its_first_use(monkeypatch):
@@ -295,6 +307,17 @@ def test_a_read_that_fails_after_the_load_does_not_keep_the_key_away(monkeypatch
     assert interpreter_route._key("EXAMPLE_KEY", str(tmp_path)) == "invented"
 
 
+def test_a_resolver_that_fails_after_its_load_is_given_up(monkeypatch):
+    name = "workbench_secret_resolver_runtime"
+    for call in (lambda: ops_core._own_key("EXAMPLE_KEY"), st.load("ops_reads")._secret_rows):
+        def fails(*_):
+            raise RuntimeError("invented failure of a read")
+        bad = types.SimpleNamespace(register_file=fails)
+        monkeypatch.setitem(sys.modules, name, bad)
+        call()
+        assert sys.modules.get(name) is not bad
+
+
 def test_an_error_of_one_request_leaves_the_resolver_another_has_just_loaded(monkeypatch, gate, tmp_path):
     """The three callers that give a resolver up after an error: each had an older copy, and a good new one is registered by then."""
     path = tmp_path / "resolver.py"
@@ -317,6 +340,7 @@ def test_an_error_of_one_request_leaves_the_resolver_another_has_just_loaded(mon
 BY_PATH = ("providers/resolve.py", "providers/secrets/resolver.py", "scripts/redact.py", "scripts/select_skills.py", "scripts/image_lock.py",
            "scripts/skill_import.py", "evals/execution.py")
 CALLERS = {"interpreter_route.py", "lab.py", "manifest.py", "ops_core.py", "project_config.py", "sources.py", "workcopy.py"}
+THROUGH = {"workbench_provider_resolve", "workbench_store_", "workbench_secret_resolver_runtime", "workbench_sources_resolve"}   # by ops_core._load and sources._lazy
 PROOF = """
 import importlib, importlib.util, json, os, subprocess, sys, threading
 repo, runtime, by_path = sys.argv[1], sys.argv[2], json.loads(sys.argv[3])
@@ -363,8 +387,13 @@ def test_nothing_loads_starts_a_thread_or_starts_a_process_while_it_is_imported(
 
 
 def test_the_callers_of_the_helper_are_the_ones_whose_files_are_proved_above():
-    """A new caller loads a new file: add the file to BY_PATH, then the caller here. Nothing of the runtime forks, so no child process
-    is born with the lock held by a thread it does not have."""
+    """A new caller loads a new file: add the file to BY_PATH, then the caller here, or its name to THROUGH when it goes through one of
+    the two wrappers. Nothing of the runtime forks, so no child process is born with the lock held by a thread it does not have."""
     texts = {p.name: p.read_text(encoding="utf-8") for p in st.RUNTIME.glob("*.py")}
     assert {name for name, text in texts.items() if "load_once.load(" in text} == CALLERS
+    wrapped = [m for text in texts.values() for m in re.findall(r'\b(?:core\._load|sources\._lazy)\((.*)', text)]
+    wrapped += re.findall(r"(?<!def )\b_load\((.*)", texts["ops_core.py"]) + re.findall(r"(?<!def )\b_lazy\((.*)", texts["sources.py"])
+    assert {re.match(r'"([a-z_]+)"', found).group(1) for found in wrapped} == THROUGH      # a name that is no plain text fails here too
+    scripts = re.findall(r"(?<!def )\b_script\((.*)", texts["lab.py"])
+    assert scripts and all("scripts/" + re.search(r', "([a-z_]+\.py)"\)', found).group(1) in BY_PATH for found in scripts)
     assert [name for name, text in texts.items() if re.search(r"os\.fork|forkpty|import multiprocessing|ProcessPoolExecutor|preexec_fn", text)] == []
