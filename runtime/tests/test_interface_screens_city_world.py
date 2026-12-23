@@ -2532,6 +2532,58 @@ def test_the_world_keeps_its_names_under_the_pages_panels():
     assert rule(".wb-scr-02-labels")["z-index"] == "2", "inside the world the names still stand over the camera's layer and the mark"
 
 
+PLUS = r"""
+/** the desk at its overview; `mid` moves the middle of the free area to a height of the world (the panels' margins), `press` is the "+" button or the key */
+const plus = async ({ layout = "desk", how = "button", mid = null, from = 0, prep = null } = {}) => {
+  const { world, model } = await make("s3-c-world", { layout, given: null });
+  const c = world.control.camera;
+  for (let i = 0; i < from; i++) { world.zoomBy(1); await run(40, 16, 2); }
+  if (mid !== null) c.insets = { ...c.insets, top: c.insets.bottom + 2 * (mid - c.y) * c.zoom };
+  if (prep) prep(model);
+  const before = { x: c.x, y: c.y, zoom: c.zoom, low: c.lowest() };
+  if (how === "wheel") fire(world.el, "wheel", { clientX: c.viewW / 2, clientY: c.viewH / 2, deltaY: -120, deltaMode: 0, ctrlKey: false });
+  else if (how === "key") world.keyPress({ key: "+", preventDefault() {} });
+  else world.zoomBy(1);
+  const ends = [];
+  for (let i = 0; i < 40; i++) { await run(1, 16, 2); if (c.anim) ends.push(c.anim.tz); }
+  const at = (f) => { const b = buildingBox(f, model.facades[f.id].floors), z = c.zoom, v = c.centerFor(b.x + b.w / 2, b.y + b.h / 2, z), want = c.clampedAt(v.x, v.y, z); return Math.hypot(c.x - want.x, c.y - want.y); };
+  const off = (model.plan.buildings || []).map(at);
+  const seen = (model.plan.buildings || []).map((f) => { const b = buildingBox(f, model.facades[f.id].floors), p = c.worldToScreen(b.x + b.w / 2, b.y + b.h / 2), i = c.insets; return p.x >= i.left && p.x <= c.viewW - i.right && p.y >= i.top && p.y <= c.viewH - i.bottom; });
+  /* where the screen's middle would leave the camera: today's "+" */
+  return { before, after: { x: c.x, y: c.y, zoom: c.zoom }, ends: [...new Set(ends)], off, seen, moved: Math.hypot(c.x - before.x, c.y - before.y) };
+};
+"""
+
+
+@needs_node
+def test_plus_from_the_overview_on_the_desk_goes_to_the_building_nearest_the_middle(tmp_path):
+    """W2-126. In this city the middle of the free area is a street: the second building of the plan ends 136 world px above it, the first starts 180 below."""
+    out = node(tmp_path, RIG + MARK + PLUS + r"""
+console.log(JSON.stringify({ button: await plus(), key: await plus({ how: "key" }), over: await plus({ mid: -450 }), tie: await plus({ mid: -818 }) }));
+""")
+    for how in ("button", "key"):
+        got = out[how]
+        assert got["before"]["zoom"] == got["before"]["low"] and got["after"]["zoom"] == 2 * got["before"]["zoom"], (how, got)
+        assert got["ends"] == [got["after"]["zoom"]], "one movement, the level held to its end (W2-104)"
+        assert got["off"][1] <= 0.01 and got["seen"][1], "the nearest building is in the middle of the free area, as far as the city's edge allows, and in view"
+    assert out["over"]["off"][0] <= 0.01 and out["over"]["seen"][0], "the middle already over a building: that building"
+    assert out["tie"]["off"][0] <= 0.01, "a tie: the plan's order"
+
+
+@needs_node
+def test_plus_elsewhere_and_on_the_phone_and_in_a_city_with_no_project_is_as_before(tmp_path):
+    out = node(tmp_path, RIG + MARK + PLUS + r"""
+const empty = (m) => m.plan.buildings.splice(0);
+console.log(JSON.stringify({ above: await plus({ from: 1 }), wheel: await plus({ how: "wheel" }), phone: await plus({ layout: "phone" }), none: await plus({ prep: empty }) }));
+""")
+    for name, got in out.items():
+        assert got["after"]["zoom"] == 2 * got["before"]["zoom"], (name, got)
+    # a zoom about the screen's middle leaves the camera where it was, when the edge does not push it
+    for name in ("above", "wheel", "none"):
+        assert out[name]["moved"] <= 0.5, (name, out[name])
+    assert out["phone"]["off"][1] > 1, out["phone"]
+
+
 # --- CL5, review round 1 -----------------------------------------------------------------------------------------------------------------------------------------
 HOVERED = r"""
 const bareMake = (opts = {}) => make("s3-c-world", { prep: (m) => ({ ...m, interiors: {} }), ...opts });

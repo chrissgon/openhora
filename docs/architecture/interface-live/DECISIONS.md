@@ -187,3 +187,4 @@ One line per decision. "Maintainer" means the maintainer answered it; "recommend
 - W2-123: CL5 (D7): the corners keep the agents' 12 px on buildings of 200 to 1000 px, since the request is "like agents". 2026-12-23.
 - W2-124: CL5 (D8): the mark stands on the screen, not in the world, so that no clip, light, neighbour or camera scale reaches it. 2026-12-23.
 - W2-125: CW6b: the maintainer chose that on the phone the building a flight goes to wears the corners until the camera lands, ready or not. It replaces, for the phone's flight only, the condition of W2-118 ("the first whose outside is drawn"). 2026-12-23.
+- W2-126: CW6b: the maintainer chose that on the desk “+” from the overview goes one level in towards the building nearest the middle of the free area, not the screen's middle, which may be a street with no building in view. Only that step: the wheel, the pinch, “-”, the other levels and the phone are unchanged. 2026-12-23.

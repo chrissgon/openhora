@@ -193,6 +193,7 @@ Slower too, on rows with no target (medians, base against now, ms): phone cold o
 
 - The first, cold light tile is over its budget of 6 to 8 ms: 16 to 22 ms on the desk at 1/2 (610 lamps) and 11 to 29 ms on the phone at 1/4; warm ones take 1 to 2 ms. CW6b takes it.
 - The zoom buttons are not disabled at the first and last level (older than CL4).
+- **“+” from the overview on the desk goes to a building** (CW6b, the maintainer, W2-126): the “+” button and key, at the lowest level, go one level in and end with the building nearest the middle of the area no panel covers in that area's middle, as far as the city's edge allows (a building already there: itself; a tie: the plan's order; no project: a zoom about the screen's middle). One movement, to a level held to its end. The wheel, the pinch, “-”, every other level and the phone are as before.
 - **Back to the city** on the phone goes to the overview after a rest at 1/2, as 6.3 says: 1/2 is the interior level there, so it is never a city rest (W2-116, for the maintainer's look).
 
 ## I. CL5: the building mark

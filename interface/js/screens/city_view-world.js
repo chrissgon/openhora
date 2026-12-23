@@ -1647,6 +1647,26 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
     loop.requestRender();
   }
 
+  /** The box's middle of the building nearest the middle of the area no panel covers (a building there: 0 away; a tie: the plan's order); null in a city with no project. */
+  function nearestMiddle() {
+    const c = control.camera, i = c.insets, x = c.x + (i.left - i.right) / 2 / c.zoom, y = c.y + (i.top - i.bottom) / 2 / c.zoom;
+    let best = null, least = Infinity;
+    for (const f of plan ? plan.buildings : []) {
+      const b = boxOf(f), d = Math.hypot(Math.max(b.x - x, 0, x - b.x - b.w), Math.max(b.y - y, 0, y - b.y - b.h));
+      if (d < least) [best, least] = [{ x: b.x + b.w / 2, y: b.y + b.h / 2 }, d];
+    }
+    return best;
+  }
+
+  /** The zoom buttons and keys. From the overview on the desk, "+" goes to the building nearest the middle, which may be a street (W2-126); every other step is the camera's own. @param {number} steps */
+  function stepBy(steps) {
+    const c = control.camera;
+    const to = steps > 0 && desk === "desk" && !c.animating && Math.abs(c.zoom - c.lowest()) < 1e-6 ? nearestMiddle() : null;
+    if (to) control.stepTowards(steps, to.x, to.y);
+    else control.zoomStep(steps);
+    flying = undefined;
+  }
+
   /** Whether the pointer's building is the one the camera is inside (a click on its floor, off a figure or a room, opens nothing). @param {string} id */
   const inside = (id) => id === focus && a > 0.5;
 
@@ -1729,7 +1749,7 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
     reframe() { control.measure(measure()); loop.requestRender(); },
     fit() { goOverview(); },
     /** @param {number} steps */
-    zoomBy(steps) { control.zoomStep(steps); flying = undefined; loop.requestRender(); },
+    zoomBy(steps) { stepBy(steps); loop.requestRender(); },
     flyTo,
     backToCity() { flying = null; rehomedFor = ""; pendingTarget = null; pendingFollow = null; control.backToCity(); loop.requestRender(); },
     focus: () => focus,
@@ -1782,7 +1802,7 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
       const act = keyAction(e, target);
       if (!act) return null;
       if ("pan" in act && !panScope(target)) return null;
-      if ("pan" in act) { control.interact(); taken(); control.input.panBy(act.pan[0], act.pan[1]); } else if ("zoom" in act) { control.zoomStep(act.zoom); flying = undefined; } else goOverview();
+      if ("pan" in act) { control.interact(); taken(); control.input.panBy(act.pan[0], act.pan[1]); } else if ("zoom" in act) stepBy(act.zoom); else goOverview();
       if (typeof e.preventDefault === "function") e.preventDefault();
       loop.requestRender();
       return act;
