@@ -7,6 +7,8 @@ Run: uv run --with pytest==9.1.1 pytest runtime/tests/test_natural_writes_items.
 """
 from __future__ import annotations
 
+import re
+
 import pytest
 
 import standin_tree as st
@@ -66,6 +68,22 @@ def test_a_snapshot_older_than_the_reference_limit_is_not_listed_and_says_to_ref
     snaps.later(hours=30)
     out = ops.items(world["path"], kind="mail", channel="terminal")
     assert out["sources"] == [] and "refresh inbox first" in out["refused"][0]["why"]
+
+
+def test_a_source_that_is_not_listed_is_said_as_a_sentence_on_the_page_and_as_the_precise_text_in_the_terminal(world, snaps, clock):
+    ctx = ops_core.context(world["path"])
+    snaps.later(hours=30)
+    page, terminal = (ops.items(world["path"], kind="mail", channel=channel) for channel in ("page", "terminal"))
+    assert ops_items.reply(world["path"], ctx, page, "page") == phrases.text("ACCT_REF_STALE", ctx["cfg"], source="inbox")
+    assert ops_items.reply(world["path"], ctx, terminal, "terminal") == "inbox: " + terminal["refused"][0]["why"] and "said" not in terminal["refused"][0]
+    assert page["refused"][0]["why"] == terminal["refused"][0]["why"], "a program still reads the precise reason"
+    assert ops_items._away(ctx["cfg"], "page") and ops_items._away(ctx["cfg"], "messaging") and not ops_items._away(ctx["cfg"], "terminal") and not ops_items._away(ctx["cfg"], None)
+
+
+def test_every_reason_a_reference_is_refused_for_has_its_sentence_in_both_languages():
+    raised = set(re.findall(r'ItemRefError\("([a-z_]+)"', (st.REPO / "runtime" / "item_refs.py").read_text(encoding="utf-8"))) - {"created_unavailable"}      # no list names a created event
+    assert len(raised) >= 11
+    assert [code for code in sorted(raised) for tag in ("en", "pt-BR") if f"ACCT_REF_{code.upper()}" not in phrases.TABLE[tag]] == []
 
 
 def test_a_messaging_sender_reads_them_only_with_ask_mail_and_the_mcp_mode_never(world, snaps, clock):
