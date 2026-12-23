@@ -173,3 +173,12 @@ def test_a_folder_refusal_on_a_fresh_snapshot_does_not_escape_the_calendar_looku
     assert problem is None and [e["title"] for e in found] == ["Dentist"], "the same world, before the folder is refused, finds the event"
     refuse_folder(world)
     assert event_lookup.events(ctx, READER) == ([], "folder"), "a refusal with a reason of its own, not an old snapshot: the line says the reason, never that the event does not exist"
+
+
+def test_the_page_is_told_the_same_reason_as_a_phone_and_the_terminal_keeps_the_precise_text(world, snaps, clock):
+    with_inbox(world, snaps)
+    refuse_folder(world)
+    ctx = ops_core.context(world["path"])
+    page, terminal = (ops_items.reply(world["path"], ctx, ops.items(world["path"], kind="mail", channel=channel), channel) for channel in ("page", "terminal"))
+    only(page, "NW_ITEMS_REFUSED_FOLDER", name="inbox")
+    assert "another-project" not in page and terminal.startswith("inbox: ") and terminal != page

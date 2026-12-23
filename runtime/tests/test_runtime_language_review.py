@@ -84,6 +84,12 @@ def test_a_file_named_like_a_word_of_the_table_keeps_its_name_when_a_sentence_is
 # --- the NIT: the decimal comma and the name of a file that has none -------------------------------------------------------------------------------------
 
 
+def test_a_size_just_under_a_unit_is_said_in_that_unit_and_a_limit_is_never_said_larger():
+    for count, said, as_limit in ((999_949, "999.9 KB", "999.9 KB"), (999_950, "1.0 MB", "999.9 KB"), (999_949_999, "999.9 MB", "999.9 MB"), (999_950_000, "1.0 GB", "999.9 MB"),
+                                  (999_999_999, "1.0 GB", "999.9 MB"), (999, "999 bytes", "999 bytes"), (1_000_000, "1.0 MB", "1.0 MB")):
+        assert phrases.size(count) == said and phrases.size(count, limit=True) == as_limit, count
+
+
 def test_a_size_has_a_decimal_comma_in_portuguese_and_a_nameless_file_is_called_arquivo():
     assert attachments.size_text(3584) == "3.6 KB" == attachments.size_text(3584, None) == attachments.size_text(3584, {"language": "fr"})
     assert attachments.size_text(3584, PT_CFG) == "3,6 KB" and attachments.size_text(30 * 1024 * 1024, PT_CFG) == "31,5 MB" and attachments.size_text(812, PT_CFG) == "812 bytes"

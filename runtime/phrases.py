@@ -1253,7 +1253,7 @@ def size(count: int, cfg=None, limit: bool = False) -> str:
     """A number of bytes for a person: `812 bytes`, `3.5 KB`, `12.6 MB`, a KB being 1,000 bytes (a decimal comma for a language that writes one: `3,5 KB`). With `limit`,
     the most that is taken: rounded down, so that nobody is told a larger file fits than the platform takes."""
     for word, unit in SIZES:
-        if count >= unit:
+        if count >= unit or (not limit and count >= unit - unit // 20000):      # the second: it would be said "1000.0" of the unit below
             tenths = count * 10 // unit if limit else round(count * 10 / unit)
             return decimal(f"{tenths / 10:.1f}", cfg) + f" {word}"
     return f"{count} bytes"
