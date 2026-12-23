@@ -421,7 +421,7 @@ def _number_form(said: str):
     cancel or change verb and a number (and what the numbered form reads after it), else None. "cancela o 2", "o 2", "2", "#2", "the 2nd", "muda o 2 para as 15h".
     A number with no verb may be inside one pair of quotes (`natural_writes.unquoted`)."""
     inner = nw.unquoted(said)
-    if inner is not None:
+    if inner is not None and nw.unquoted(inner) is None:          # one pair of quotes, never a pair inside a pair
         form = _number_form(inner)
         if form is not None and form["verb"] is None:
             return form

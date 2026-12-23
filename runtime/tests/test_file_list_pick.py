@@ -182,3 +182,9 @@ def test_a_number_in_quotes_picks_the_file_as_the_number_does(drives, said):
 def test_a_quoted_line_that_is_not_a_bare_number_is_no_pick(drives, said):
     two(drives)
     assert take(drives, said) is None and drives["drives"].reads() == []
+
+
+@pytest.mark.parametrize("said", ["\"'2'\"", "\u201c\"2\"\u201d", "\"\u00ab2\u00bb\""])
+def test_a_number_inside_two_pairs_of_quotes_is_no_pick(drives, said):
+    two(drives)
+    assert take(drives, said) is None and drives["drives"].reads() == []

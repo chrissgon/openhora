@@ -165,3 +165,42 @@ def test_on_email_a_quoted_command_is_not_a_reply_gesture_for_a_word(world):
     assert nothing_decided(world) and went_to_say(world)
     world.say('"sim"', reply_to=message_ids(world)[0])
     assert approvals(world) == [(2, "b" * 64)]
+
+
+# --- a command that is not read as one is no card word: its number is never a position of the list --------------------------------------------------------------
+
+NEAR_APPROVE = ['"/approve 2".', '"/approve 2"!', '\u201c/approve 2"', '"/approve 2\u201d', '"/approve 2', '\u201e/approve 2\u201c', '\u201d/approve 2\u201d', "</approve 2>", "`/approve 2`",
+                "*/approve 2*", "_/approve 2_", "(/approve 2)", '""/approve 2""', "\"'/approve 2'\"", '" /approve 2"', "\u200b/approve 2"]
+NEAR_REJECT = ['"/reject 2".', '\u201c/reject 2"']
+
+
+@pytest.mark.parametrize("line", NEAR_APPROVE + NEAR_REJECT)
+def test_a_command_near_a_pair_of_quotes_never_decides_by_position(world, line):
+    world.items[2] = plan(2)
+    world.items[5] = plan(5)
+    world.bridge.tick()
+    world.say("sim")          # the numbered list: position 2 is decision 5
+    world.say(line)
+    assert nothing_decided(world)
+    assert went_to_say(world) and world.calls("say")[0][2]["text"] == line.strip()          # it goes on as a plain line
+
+
+@pytest.mark.parametrize("line", NEAR_APPROVE + NEAR_REJECT)
+def test_a_command_near_a_pair_of_quotes_decides_no_single_card_either(world, line):
+    world.items[5] = plan(5)
+    world.bridge.tick()
+    world.say(line)
+    assert nothing_decided(world) and went_to_say(world)
+
+
+@pytest.mark.parametrize("line", NEAR_APPROVE + NEAR_REJECT)
+def test_where_such_a_line_goes_the_number_written_is_the_decisions_number(line):
+    found = st.load("natural").decision(line.strip())
+    assert found is None or found["args"] == {"pending_id": 2}
+
+
+def test_a_slash_inside_a_word_is_no_command_mark():
+    words = st.load("card_words")
+    assert words.COMMAND_MARK.search("sim/ok") is None and words.COMMAND_MARK.search("e/ou") is None
+    assert words.card_word("approve 2") == {"op": "approve", "n": 2, "all": False}
+    assert words.card_shape('"/approve 2".') is not None          # still card-shaped for the readers that keep such a line away from free words
