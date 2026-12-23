@@ -336,7 +336,7 @@ def missing_retired(row: str, retired) -> list:
 def test_l63_lists_the_order_of_the_table(path):
     """L63(3) says the order of the claimers; this is the test that reads it against the table. Every stage, in the order of `ORDER`."""
     assert listed_names(l63_row(path)) == order_names()
-    assert len(order_names()) == 24 + 6 + 18, "S41-8: the stage `bridge` is 25 rows, the seven claimers of the frame being the one row `frame`; S41-11 retired `write-form` and `say-natural` (23) and `write-form-ops`, and added `talk-refusal-after-interpreter` (the stage `ops` stays 15); 1b added one row to each stage, 1c `conversation-notice`"
+    assert len(order_names()) == 25 + 6 + 18, "S41-8: the stage `bridge` is 25 rows, the seven claimers of the frame being the one row `frame`; S41-11 retired `write-form` and `say-natural` (23) and `write-form-ops`, and added `talk-refusal-after-interpreter` (the stage `ops` stays 15); 1b added one row to each stage, 1c `conversation-notice`"
 
 
 @pytest.mark.parametrize("path", [CONTRACT, MIRROR], ids=["contract", "mirror"])

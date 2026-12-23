@@ -300,6 +300,7 @@ def request(project: str, text: str, flow: str | None = None, title: str | None 
     ctx = core.context(project)
     model = ops_models.check_word(model)
     language = ops_language.checked(language)
+    ops_say.within_limit(ctx, text)
     if flow is None:
         said = core._text(text, "the request's text")
         out = core._stored(ctx, ctx["store"].request_add, title=core._text(plan.title_of(said, title),
@@ -569,6 +570,7 @@ def answer(project: str, pending_id: int, text: str, with_comments: bool = False
     and marked used by this pending decision ("comments": their ids)."""
     ctx = core.context(project)
     ops_actor.guard(ctx, "answer", channel, sender)
+    ops_say.within_limit(ctx, text, channel)      # the person's words only: the comments appended below are not theirs
     said = core._text(text, "the answer")
     before = core._stored(ctx, ctx["store"].pending_get, pending_id)
     if before["status"] == "resolved" and before.get("resolution") == "lapsed" and (before.get("payload") or {}).get("reply") is True:
@@ -1063,7 +1065,7 @@ def config(project: str) -> dict:
     got = lambda name: core._stored(ctx, ctx["store"].cursor_get, name)
     return {"path": cfg["path"], "sha256": cfg["sha256"], "accepted": accepted == cfg["sha256"],
             "data_dir": cfg["data_dir"], "messaging": cfg["messaging"], "channels": cfg["channels"], "policies": cfg["policies"],
-            "channel_profiles": cfg["channel_profiles"], "language": cfg.get("language"), "router": ops_simple_route.setting_view(cfg), **({"google_folders": cfg["google_folders"]} if cfg.get("google_folders") else {}),
+            "channel_profiles": cfg["channel_profiles"], "language": cfg.get("language"), "text_limit": cfg["text_limit"], "router": ops_simple_route.setting_view(cfg), **({"google_folders": cfg["google_folders"]} if cfg.get("google_folders") else {}),
             **policy_grants.view(got(policy_widening.EFFECTIVE), got(policy_widening.LEGACY), cfg, accepted is not None, got(policy_widening.ACCOUNTS),
                                      got(policy_widening.KEY) or policy_widening.PENDING_SECRET, got(policy_widening.FALLBACKS), got("config:conversation"))}   # POL-1/POL-2: grants, widening, its hash, warnings
 

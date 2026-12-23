@@ -19,6 +19,7 @@ ops = st.load("ops")
 ops_core = st.load("ops_core")
 ops_say = st.load("ops_say")
 ops_turn = st.load("ops_turn")
+person_text = st.load("person_text")
 router = st.load("router")
 
 DIRECT = ("Route: none (direct)\nWhy: a question about the state, no skill is needed.\nContext: found none\n"
@@ -517,3 +518,37 @@ def test_a_taken_entry_is_dead_only_after_the_run_timeout_of_the_gate_file_plus_
     assert ops_say.queue_stale() == 1860
     monkeypatch.setattr(ops.lab, "reference", lambda model=None: (_ for _ in ()).throw(ops.lab.LabError("gate", "unreadable")))
     assert ops_say.queue_stale() == ops_say.QUEUE_STALE_FALLBACK + ops_say.QUEUE_STALE_MARGIN
+
+
+# --- the limit of a person's text (INBOUND-TEXT-CAP) ------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("channel", ["page", "terminal", "mcp", None])
+def test_a_line_past_the_limit_is_refused_on_every_shell_before_it_is_stored_or_read(tree, monkeypatch, channel):
+    claimed = []
+    monkeypatch.setattr(ops_turn, "code_claims", lambda *a, **k: claimed.append("read"))
+    monkeypatch.setattr(ops_turn, "dispatch", lambda *a, **k: claimed.append("read"))
+    limit = person_text.DEFAULT
+    with pytest.raises(ops.OpsError) as e:
+        ops.say(str(tree["project"]), "a" * (limit + 1), channel=channel)
+    assert e.value.code == 2 and str(e.value) == person_text.sentence({"why": "long", "n": limit + 1, "max": limit})
+    assert claimed == [] and conversation(tree) == [] and queue(tree) == []
+
+
+def test_a_line_at_the_limit_goes_on(tree):
+    with locked(tree):
+        assert page_say(tree, "a" * person_text.DEFAULT)["queued"] is True
+
+
+def test_a_line_queued_before_the_limit_went_down_is_told_to_its_sender_and_not_read(tree):
+    path = str(tree["project"])
+    with locked(tree):
+        line = page_say(tree, "a" * 1500)
+    file = tree["project"] / "docs" / "workbench" / "runtime.json"
+    file.write_text(json.dumps({**json.loads(file.read_text(encoding="utf-8")), "text_limit": 1000}), encoding="utf-8")
+    ops.accept_config(path, ops.project_config.load(path)["sha256"])
+    done = ops.route_queued(path)
+    assert done["routed"] is None and done["dropped"] == {"kind": "line", "id": line["message_id"]} and done["queued"] == 0
+    last = messages(tree)[-1]
+    assert last["role"] == "assistant" and pk.said(last["text"], "QUEUE_DROPPED_LINE", why=person_text.sentence({"why": "long", "n": 1500, "max": 1000}))
+    assert st.calls(tree["adapter"]) == []

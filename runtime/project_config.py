@@ -109,6 +109,9 @@ versions of each source stay in the sources folder, the oldest beyond it removed
 "sweep_orphan_containers" (absent means true) lets the dispatcher's round remove the eval harness's orphan containers that cannot belong
 to a run in progress (runtime/orphans.py); false turns that off. Accepted in the terminal like every key, so it reaches a scheduler's job.
 
+It also reads "text_limit" (absent means 8000; 1000 to 20000): the most characters of a text a person sends, on every channel (runtime/person_text.py). A number above
+the one in force (the default, when none was accepted) is a widening item of accept-config, "text_limit=<number>"; a lower one asks nothing.
+
 It also reads "default_model" (absent means auto): the model a request or a task is routed to when nothing else chooses
 one (not the request, not the task, not the agent's fixed model): a model id of the gate file, or "auto" (the cheapest
 reliable pair, runtime/proof.py). When auto finds no pair it can choose, this model runs supervised, if it is an id, else the
@@ -159,6 +162,7 @@ import lease  # noqa: E402  (the same folder: a database or a lock is refused in
 import load_once  # noqa: E402  (the same folder: a file loaded by path, once, whatever the threads)
 import mail_address  # noqa: E402  (the same folder: the form of the outbox's sender)
 import operations  # noqa: E402  (the same folder: the groups and the ceilings the key "channels" is checked against)
+import person_text  # noqa: E402  (the same folder: the bounds of the key "text_limit")
 import phrases  # noqa: E402  (the same folder: the sentence of an account that is not set up)
 import sources  # noqa: E402  (the same folder: the paths rules of the key "sources_dir")
 
@@ -169,7 +173,7 @@ TASK_RUNTIME_KEYS = ("workbench", "data_dir", "store_db", "sources_dir", "area_a
                      "protected_paths", "code", "dependencies", "max_cost_usd_per_run", "model_prices", "messaging", "channels",
                      "max_running", "default_model", "price_max_age_days", "run_retention_days", "source_versions_kept",
                      "sweep_orphan_containers", "language", "outbox", "policies", "accounts", "research", "file_ask", "media",
-                     "imported_skills", "conversation", "router")
+                     "imported_skills", "conversation", "router", "text_limit")
 # The top-level keys runtime/handlers/social.py, social_vote.py and social_vote_job.py read from the same file
 # (the social agent, which the first runtime was ported to).
 FIRST_RUNTIME_KEYS = ("agent", "harness", "model", "mailbox", "publisher", "store", "scheduler", "notification_query",
@@ -270,6 +274,7 @@ def load(project: str) -> dict:
     out["file_ask"] = _file_ask(raw.get("file_ask"))
     out["run_retention_days"] = _bounded(raw, "run_retention_days", RUN_RETENTION_DEFAULT, 1, RUN_RETENTION_MAX)
     out["source_versions_kept"] = _bounded(raw, "source_versions_kept", SOURCE_VERSIONS_DEFAULT, SOURCE_VERSIONS_MIN, SOURCE_VERSIONS_MAX)
+    out["text_limit"] = _bounded(raw, "text_limit", person_text.DEFAULT, person_text.FLOOR, person_text.CEILING)
     sweep = raw.get("sweep_orphan_containers", True)
     if not isinstance(sweep, bool):
         raise ConfigError("runtime.json sweep_orphan_containers must be true or false")
