@@ -330,8 +330,18 @@ The router reads a request and proposes who does it. There are two: the usual on
 
 The key has an effect only when **all** of these are true:
 
-- The simple router's test is on record and matches this version of the platform. Today no test is on record, so the key changes nothing yet.
+- The simple router's test is on record and matches this version of the platform and the lines it was tested with. Today no test is on record, so the key changes nothing yet.
+- At most two skills of the project wait for a test (see below).
 - The router's model is the tested one. It is `default_model`, else `auto`. With any other model or adapter the key does nothing.
 - The request is not being routed again after its brief.
 
-When it has no effect, the usual router answers. The read operation `config` shows the setting and whether the tested record matches.
+When it has no effect, the usual router answers. The read operation `config` shows the setting, whether the tested record matches, which skills wait for a test (`waiting`) and which lines of the routing table are different from the tested ones (`changed`).
+
+**When a request needs work your project does not have.** The simple router knows the skills of the default set and of your project. If it picks one that your project lacks, nothing starts, and you read that nobody in the project does this kind of work yet. You can add someone who does in the project's settings and ask again.
+
+**When a request needs a skill that waits for a test.** A new skill is not known to the simple router until it is tested. For at most two such skills it keeps answering, and a request that needs one may then:
+
+- get a plan with a similar skill, which waits for your yes; or
+- be answered with "I did not understand", or, more rarely, directly.
+
+It never says that nobody does that work. To use the new skill now, set `router` to `skill`. There is no tool to test it again yet: a third waiting skill brings the usual router back by itself.

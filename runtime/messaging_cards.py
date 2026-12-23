@@ -46,6 +46,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import attachments  # noqa: E402  (the held file a card is drawn for)
+import nobody_here  # noqa: E402  (the same folder: work nobody in the project does)
 import phrases  # noqa: E402  (the same folder: the sentences of a card, in the project's language)
 import messaging_pending as pending_view  # noqa: E402  (what a question says in a list and on a card)
 
@@ -246,6 +247,11 @@ def build(project_name: str, item: dict, caps: dict, policy, notices: str = "tex
         shown_title = phrases.text("PEND_CARD_TITLE", cfg)      # a phone is not told "the router asks" (S14); the stored title is the card's hash
     elif kind == "question" and shown_body is None and pending_view.unclassified(item):
         shown_title, shown_body = phrases.text("PEND_NOT_UNDERSTOOD_TITLE", cfg), phrases.text("PHONE_NOT_UNDERSTOOD", cfg)      # a request the router could not read: one plain sentence, not the route and the flow (S14)
+        missing = nobody_here.ids(item)      # work nobody in the project does: never "I did not understand" alone
+        if nobody_here.alone(item):
+            shown_title, shown_body = nobody_here.title(cfg), nobody_here.text(missing, cfg)
+        elif missing:
+            shown_body = f"{nobody_here.text(missing, cfg)}\n\n{shown_body}"
     full = decision_text(dict(item, title=shown_title,
                               body=shown_body if shown_body is not None else phrases.body(item.get("body"), cfg)))      # the heading and the body code wrote whole, said in the language; the hash is made of the stored ones
     if shown_body is None and kind == "effect":      # a stored body (no card): only the platform's two frame lines are touched, every other line is the person's data and is shown as it is

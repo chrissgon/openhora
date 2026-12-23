@@ -21,7 +21,8 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import phone_questions  # noqa: E402  (the same folder)
+import nobody_here  # noqa: E402  (the same folder)
+import phone_questions  # noqa: E402
 import phrases  # noqa: E402
 
 CUT = 80      # characters of the question that /pending shows
@@ -51,6 +52,8 @@ def line(item: dict, cfg=None):
     """The line of a listed question (see the module's text); None when the decision is not a question or says nothing a person could read."""
     if item.get("kind") != "question":
         return None
+    if nobody_here.alone(item):
+        return phrases.text("NOBODY_HERE_LINE", cfg, id=item["id"], title=nobody_here.title(cfg), sentence=nobody_here.text(nobody_here.ids(item), cfg))
     if unclassified(item):
         return phrases.text("PEND_NOT_UNDERSTOOD", cfg, id=item["id"])
     said = asked(item, cfg)
