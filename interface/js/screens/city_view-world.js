@@ -76,6 +76,8 @@ const TILE_BUDGET = Object.freeze({ desk: 96 * 1024 * 1024, phone: 48 * 1024 * 1
 const POOL_CAP = Object.freeze({ "2d": 24, bitmaprenderer: 64, other: 8 });
 /** A tile's side in px, as the paint service makes it. */
 const TILE_SIDE = 512;
+/** How far, in levels of a channel, the hour's colour may move before a light tile painted for another one is out of date enough to be put out (the clock's minutes move it by 3 at the most). */
+const LIGHT_STEP = 4;
 /** The facades' canvases kept, past the ones shown. */
 const FACADE_MARGIN = 24;
 /** The tint's resolution against the facade's px. */
@@ -362,7 +364,7 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
   const under = new Map();
   /** @type {Map<string, HTMLCanvasElement>} the tiles' canvases kept past their attachment (the store's, M2) */
   const kept = store.tiles;
-  /** @type {Map<string, { el: HTMLElement, canvas: HTMLCanvasElement, tx: number, ty: number, side: number, drawn: boolean }>} the light tiles, by `side:tx,ty` */
+  /** @type {Map<string, { el: HTMLElement, canvas: HTMLCanvasElement, tx: number, ty: number, side: number, drawn: boolean, rgb: readonly number[] }>} the light tiles, by `side:tx,ty`; `rgb` is the colour of the hour a tile was painted for */
   const lightTiles = new Map();
   /** The tile jobs in the air, by tile key (CITY-LOOK Z4): the service's job id, to cancel it, and whether its picture has come back (then only the upload is left). @type {Map<string, { id: number | null, resolved: boolean }>} */
   const jobs = new Map();
@@ -630,31 +632,26 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
     return { view, free };
   }
 
-  /** The world rect the two backs cover, and the level they were placed at. @type {{ x0: number, y0: number, x1: number, y1: number, p: number } | null} */
-  let backAt = null;
+  /** What the backs were last placed for. */
+  let backAt = "";
   /**
-   * Keep the backs under the view: placed over the view and a move's end together, a quarter of that more on each side, and placed again only when the view leaves them or the level
-   * changes, so a frame of a move writes nothing.
-   * @param {{ x0: number, y0: number, x1: number, y1: number }} view
+   * The two backs cover the whole city and a little around it, and are placed again only with the plan, the placed level or the view's size. They never follow the view: the camera is written at once
+   * while the world draws at 30 frames a second in the rest after a pan, so a back placed for the view comes a frame late.
    */
-  function placeBacks(view) {
-    if (backAt && backAt.p === p && view.x0 >= backAt.x0 && view.y0 >= backAt.y0 && view.x1 <= backAt.x1 && view.y1 <= backAt.y1) return;
-    const cam = control.camera;
-    let { x0, y0, x1, y1 } = view;
-    if (cam.anim) {
-      const at = cam.clampedAt(cam.anim.tx, cam.anim.ty, cam.anim.tz);
-      const w = cam.viewW / 2 / cam.anim.tz;
-      const hh = cam.viewH / 2 / cam.anim.tz;
-      x0 = Math.min(x0, at.x - w); x1 = Math.max(x1, at.x + w); y0 = Math.min(y0, at.y - hh); y1 = Math.max(y1, at.y + hh);
-    }
-    const mx = (x1 - x0) / 4;
-    const my = (y1 - y0) / 4;
-    backAt = { x0: x0 - mx, y0: y0 - my, x1: x1 + mx, y1: y1 + my, p };
-    for (const el of [lawnBack, lightBack]) {
-      el.style.setProperty("left", `${backAt.x0 * p}px`);
-      el.style.setProperty("top", `${backAt.y0 * p}px`);
-      el.style.setProperty("width", `${(backAt.x1 - backAt.x0) * p}px`);
-      el.style.setProperty("height", `${(backAt.y1 - backAt.y0) * p}px`);
+  function placeBacks() {
+    const c = control.camera;
+    const e = control.bounds();
+    const lo = c.lowest();
+    const mx = c.viewW / lo / 4;
+    const my = c.viewH / lo / 4;
+    const key = `${p}|${e.x}|${e.y}|${e.w}|${e.h}|${mx}|${my}`;
+    if (key === backAt) return;
+    backAt = key;
+    for (const back of [lawnBack, lightBack]) {
+      back.style.setProperty("left", `${(e.x - mx) * p}px`);
+      back.style.setProperty("top", `${(e.y - my) * p}px`);
+      back.style.setProperty("width", `${(e.w + 2 * mx) * p}px`);
+      back.style.setProperty("height", `${(e.h + 2 * my) * p}px`);
     }
   }
 
@@ -847,6 +844,7 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
     if (!plan || neutral) return;
     const dark = rgbCss(ambient().outside);
     if (dark !== lightBackColour) { lightBackColour = dark; lightBack.style.setProperty("background-color", dark); }
+    const out = ambient().outside;
     const side = lightSide();
     const x0 = Math.floor(view.x0 / side);
     const x1 = Math.floor(view.x1 / side);
@@ -861,7 +859,7 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
         const canvas = pool.take("2d", LIGHT_PX, LIGHT_PX);
         const box = h("div", { class: "wb-scr-02-light" }, canvas);
         lightLayer.append(box);
-        lightTiles.set(key, { el: box, canvas, tx, ty, side, drawn: false });
+        lightTiles.set(key, { el: box, canvas, tx, ty, side, drawn: false, rgb: out });
         stale.add(key);
       }
     }
@@ -870,6 +868,8 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
     for (const [key, t] of lightTiles) {
       const keepIt = wanted.has(key) || (t.side !== side && (!atRest || !settled) && meets({ x: t.tx * t.side, y: t.ty * t.side, w: t.side, h: t.side }, { x: view.x0, y: view.y0, w: view.x1 - view.x0, h: view.y1 - view.y0 }));
       if (!keepIt) { t.el.remove(); pool.give(t.canvas); lightTiles.delete(key); stale.delete(key); continue; }
+      // only a tile painted for this hour is seen (a pooled canvas holds an old picture until then); the back's flat colour stands where none is
+      t.el.classList.toggle("is-lit", t.drawn && t.rgb.every((v, i) => Math.abs(v - out[i]) <= LIGHT_STEP));
       if (t.el.getAttribute("data-p") !== String(p)) {
         t.el.style.setProperty("left", `${t.tx * t.side * p}px`);
         t.el.style.setProperty("top", `${t.ty * t.side * p}px`);
@@ -880,9 +880,13 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
     }
   }
 
-  /** Repaint one light tile that is out of date, on the main thread with `drawLightMap`: the nearest the centre first. Only at rest. Returns whether more wait. */
+  /**
+   * Repaint one light tile that is out of date, on the main thread with `drawLightMap`: the nearest the centre first. Only at rest, and never while the light is still changing (the next step would
+   * put the tile out again: the back's colour and the facades' tint carry the change). Returns whether more wait.
+   */
   function paintLight() {
     if (!plan || lightLayer.hidden) return false;
+    if (lights.state().busy) return true;
     const scene = lightScene();
     const sceneKey = scene.ambient.night >= 0.12 ? JSON.stringify([scene.spill, scene.glows]) : "";
     if (sceneKey !== lastSceneKey) { lastSceneKey = sceneKey; lightDirty = true; }
@@ -893,14 +897,19 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
     const t = /** @type {NonNullable<ReturnType<typeof lightTiles.get>>} */ (lightTiles.get(next));
     const ctx = pool.ctxOf(t.canvas) || contextOf(t.canvas);
     if (ctx) drawLightMap(ctx, paintLightTile({ ...scene, lamps: scene.ambient.night < 0.12 ? [] : painter.lamps(/** @type {Plan} */ (plan), dressed(), { x: t.tx * t.side, y: t.ty * t.side, w: t.side, h: t.side }) }, { x: t.tx * t.side, y: t.ty * t.side, w: t.side, h: t.side }), LIGHT_PX / t.side);
+    // the halos come up over the back, whose colour the tile's own ground is; over a tile of another level that still shows, they are there at once
+    const over = [...lightTiles.values()].some((o) => o !== t && o.side !== t.side && o.drawn && meets({ x: o.tx * o.side, y: o.ty * o.side, w: o.side, h: o.side }, { x: t.tx * t.side, y: t.ty * t.side, w: t.side, h: t.side }));
+    if (!t.drawn) t.el.classList.toggle("is-over", over);
     t.drawn = true;
+    t.rgb = scene.ambient.outside;
+    t.el.classList.add("is-lit");
     return stale.size > 0;
   }
 
   // --- the buildings ---------------------------------------------------------------------------------------------------------------------------------------
   /**
    * @typedef {{ id: string, box: HTMLElement, facade: HTMLElement, canvas: HTMLCanvasElement | null, facadeKey: string, asked: string, interior: ReturnType<typeof createInterior> | null,
-   *   key: string, ready: boolean, readyAt: number, asleep: boolean, hidden: boolean, wrap: HTMLElement | null, drawnKey: string, r: number, shown: boolean, tint: HTMLCanvasElement, tintKey: string, waited: number, q: number, jobId?: number | null }} Mounted
+   *   lit: number[], key: string, ready: boolean, readyAt: number, asleep: boolean, hidden: boolean, wrap: HTMLElement | null, drawnKey: string, r: number, shown: boolean, tint: HTMLCanvasElement, tintKey: string, waited: number, q: number, jobId?: number | null }} Mounted
    */
   /** @type {Map<string, Mounted>} every building with a container, mounted or not */
   const mountedOf = new Map();
@@ -919,7 +928,7 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
     const facade = h("div", { class: "wb-scr-02-facade", "aria-hidden": "true" });
     const tint = /** @type {HTMLCanvasElement} */ (h("canvas", { class: "wb-scr-02-tint", "aria-hidden": "true" }));
     box.append(facade, tint);
-    m = { id, box, facade, canvas: null, facadeKey: "", asked: "", interior: null, key: "", ready: false, readyAt: 0, asleep: true, hidden: true, wrap: null, drawnKey: "", r: 0, shown: true, tint, tintKey: "", waited: 0, q: 1 };
+    m = { id, box, facade, canvas: null, facadeKey: "", asked: "", lit: [], interior: null, key: "", ready: false, readyAt: 0, asleep: true, hidden: true, wrap: null, drawnKey: "", r: 0, shown: true, tint, tintKey: "", waited: 0, q: 1 };
     mountedOf.set(id, m);
     return m;
   }
@@ -944,6 +953,7 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
       m.asked = key;
       m.canvas = have;
       m.facadeKey = key;
+      m.lit = lit;
       m.facade.replaceChildren(have);
       m.facade.style.setProperty("background", "");
       return;
@@ -960,6 +970,8 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
         store.facades.set(key, canvas);
         m.canvas = canvas;
         m.facadeKey = key;
+        m.lit = lit;
+        loop.requestRender();
         m.facade.replaceChildren(canvas);
         // the picture is opaque, so the colours shown while it was not painted are cleared and none can show through (8.2)
         m.facade.style.setProperty("background", "");
@@ -979,15 +991,15 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
   }
 
   /**
-   * The facade's night tint (6.8): the ambient's outside colour (as the ground's light tiles wear it), multiplied over the facade picture, with the lit windows' rects cut out so
-   * that they stay warm. A canvas at a quarter of the facade's px, drawn again when the colour or the lit set changes; none while the ambient is neutral.
+   * The facade's night tint (6.8): the ambient's outside colour (as the ground's light tiles wear it), multiplied over the facade picture, with the rects of the windows that
+   * the picture shown has lit cut out so that they stay warm (a picture painted for the day, or none yet, has none: its glass is dark like the wall). A canvas at a quarter of the facade's px, drawn again when the colour or the lit set changes; none while the ambient is neutral.
    * @param {Mounted} m @param {Footprint} f
    */
   function drawTint(m, f) {
     const data = model.facades[f.id];
     const amb = ambient();
     if (!data || isNeutral(amb)) { m.tintKey = ""; return; }
-    const lit = amb.night >= 0.12 ? data.nightBays : [];
+    const lit = m.lit;
     const key = `${rgbCss(amb.outside)}|${lit.join(",")}|${f.w}|${data.floors}`;
     if (key === m.tintKey) return;
     m.tintKey = key;
@@ -1381,7 +1393,7 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
     else if (!movedAt) movedAt = t;
 
     // the light: the tiles are placed every frame (cheap); one is drawn at most per frame, never during a move
-    placeBacks(view);
+    placeBacks();
     placeLight(view, !moving);
     let lightLeft = false;
     if (!moving && !spent() && !redo) lightLeft = paintLight();

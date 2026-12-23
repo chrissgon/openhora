@@ -89,6 +89,9 @@
 .wb-scr-02-tile > canvas { display: block; width: 100%; height: 100%; image-rendering: pixelated; }
 .wb-scr-02-lights { position: absolute; left: 0; top: 0; pointer-events: none; mix-blend-mode: multiply; }
 .wb-scr-02-light, .wb-scr-02-back { position: absolute; }
+.wb-scr-02-light { opacity: 0; }
+.wb-scr-02-light.is-lit { opacity: 1; transition: opacity 0.2s linear; }
+.wb-scr-02-light.is-lit.is-over { transition: none; }
 .wb-scr-02-light > canvas { display: block; width: 100%; height: 100%; }
 .wb-scr-02-bld { position: absolute; isolation: isolate; overflow: hidden; line-height: 0; }
 .wb-scr-02-bld.is-dim { opacity: 0.5; }

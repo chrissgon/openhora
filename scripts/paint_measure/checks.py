@@ -4,6 +4,7 @@
   python3 scripts/paint_measure/checks.py --demo <built demo folder> --check half-tile
   python3 scripts/paint_measure/checks.py --demo <built demo folder> --check bitmap-upload
   python3 scripts/paint_measure/checks.py --demo <built demo folder> --check no-outside
+  python3 scripts/paint_measure/checks.py --demo <built demo folder> --check night-flash [--shots <folder>]
 
   half-tile        a 1/2 tile made on the main thread from its four 1:1 children (`drawImage` of each into a quarter, as Z6 does) is within a colour difference
                    (CIE76 delta E) of 6 of the Worker's `halve()` picture, on every 8 by 8 block of the tile.
@@ -11,6 +12,10 @@
                    `transferFromImageBitmap`) and, with `createImageBitmap` removed from the page, the strips of `putImageData`.
   no-outside       on a desk of 1440x900 and a phone of 375x760, at 9 pans of the overview: the world's bounds are the plan's extent and the view's rect is inside
                    them, and with the page's ground colour set to magenta no pixel of the world is magenta. The same count with the world hidden must find them.
+  night-flash      no frame shows a day-coloured area at night, nor a dark one by day. The art is replaced by white and the lamps, lit windows and interiors are left out, so every pixel of
+                   the world must be the hour's own colour, in every frame: the page's frames are held and run one at a time, each read from a screenshot, over the first opening, zooms
+                   by button, wheel and pinch, a pan, a flight into a building and back, and the switch of the light, on the desk and the phone. A second pass keeps the art and holds the
+                   painter's answers back: no pixel may be brighter than the hour's colour, nor be that bare colour (a hole with nothing under the light). `--shots` keeps the worst frames.
 
 Exit code 0 when the check passes, 1 when it fails, 2 on a usage error. The pinned Playwright is run through `uv`; the demo is copied and the world file
 given the harness's one-line hook (never the repository)."""
@@ -214,20 +219,211 @@ def check_outside(demo: Path) -> bool:
     return ok
 
 
-CHECKS = {"half-tile": check_half, "bitmap-upload": check_upload, "no-outside": check_outside}
+# before the page's own scripts: frames and the clock that the check runs by hand, and the world given the light and the content the check asks for
+NIGHT_INIT = r"""
+(() => {
+  const N = globalThis.__nf = { mode: "night", held: true, t: 0, off: 0, id: 0, wait: new Map(), gate: null, open: null };
+  const raf = globalThis.requestAnimationFrame.bind(globalThis), now = performance.now.bind(performance);
+  performance.now = () => (N.held ? N.t : now() + N.off);
+  N.t = now();
+  const ask = (id) => raf((t) => { const fn = N.wait.get(id); if (!fn || N.held) return; N.wait.delete(id); fn(t + N.off); });
+  globalThis.requestAnimationFrame = (fn) => { const id = ++N.id; N.wait.set(id, fn); if (!N.held) ask(id); return id; };
+  globalThis.cancelAnimationFrame = (id) => { N.wait.delete(id); };
+  N.hold = () => { N.t = performance.now(); N.held = true; };
+  N.run = () => { N.off = N.t - now(); N.held = false; for (const id of [...N.wait.keys()]) ask(id); };
+  N.frame = () => { N.t += 1000 / 60; for (const [id, fn] of [...N.wait]) if (N.wait.delete(id)) fn(N.t); };
+  // the painter's answers held back until `release` (`hold` is for the second pass)
+  N.stall = () => { if (!N.gate) N.gate = new Promise((r) => { N.open = r; }); };
+  N.release = () => { if (N.open) N.open(); N.gate = N.open = null; };
+  let world = null, paint = null;
+  Object.defineProperty(globalThis, "__wbWorld", { configurable: true, get: () => world, set: (w) => {
+    const set = w.set;
+    const over = (m) => ({ ...m, interiors: {}, light: { mode: N.mode, offset: 0 }, facades: Object.fromEntries(Object.entries(m.facades).map(([id, f]) => [id, { ...f, nightBays: [] }])) });
+    w.set = (m) => { N.model = m; set(over(m)); };
+    N.turn = (mode) => { N.mode = mode; set(over(N.model)); };
+    world = w;
+  } });
+  Object.defineProperty(globalThis, "__wbPaint", { configurable: true, get: () => paint, set: (p) => {
+    paint = p;
+    p.painter.lamps = () => [];
+    const ask2 = p.service.paint.bind(p.service);
+    p.service.paint = (job, priority) => { const answer = ask2(job, priority); if (!N.gate) return answer; return Object.assign(N.gate.then(() => answer), { id: answer.id }); };
+  } });
+})();
+"""
+
+#: only the world is seen, without its names; `flat` also makes every piece of art white, so that what is left is the light alone
+NIGHT_BARE = """
+body * { visibility: hidden !important; }
+.wb-scr-02-city, .wb-scr-02-world, .wb-scr-02-world > .wb-scr-03-cam, .wb-scr-02-world > .wb-scr-03-cam * { visibility: visible !important; }
+"""
+NIGHT_FLAT = NIGHT_BARE + """
+.wb-scr-02-tile > canvas, .wb-scr-02-facade > canvas { opacity: 0 !important; }
+.wb-scr-02-city, .wb-scr-02-world, .wb-scr-02-tile, .wb-scr-02-facade, .wb-scr-02-back:not(.wb-scr-02-lights > *) { background: #fff !important; }
+"""
+
+# run in a page of its own: how far the pixels of a screenshot are from the hour's colour, as shares of the picture
+NIGHT_READ = r"""
+async ([b64, was, now, tol]) => {
+  const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+  const bitmap = await createImageBitmap(new Blob([bytes], { type: "image/png" }));
+  const c = document.createElement("canvas"); c.width = bitmap.width; c.height = bitmap.height;
+  const g = c.getContext("2d", { willReadFrequently: true }); g.drawImage(bitmap, 0, 0);
+  const d = g.getImageData(0, 0, c.width, c.height).data, n = d.length / 4, kind = new Uint8Array(n);
+  for (let i = 0; i < d.length; i += 4) {
+    let over = false, under = false;
+    for (let k = 0; k < 3; k++) { if (d[i + k] > Math.max(was[k], now[k]) + tol) over = true; else if (d[i + k] < Math.min(was[k], now[k]) - tol) under = true; }
+    kind[i / 4] = over ? 1 : under ? 2 : 0;
+  }
+  // an area, not a hairline: a pixel counts when the three by three block it begins is all of its kind (the edges of pieces drawn at a scale between two levels blend with what is under them)
+  const count = [0, 0, 0];
+  for (let y = 0; y < c.height - 2; y++) for (let x = 0; x < c.width - 2; x++) { const k = y * c.width + x, v = kind[k]; let all = true; for (let j = 0; j < 9 && all; j++) all = kind[k + (j % 3) + c.width * ((j / 3) | 0)] === v; if (all) count[v]++; }
+  return { day: count[1] / n, dark: count[2] / n, bare: count[0] / n };
+}
+"""
+
+#: a frame's share of wrong pixels over this is a flash; how far a channel may be from the hour's colour (rounding, and the small steps of a changing light)
+NIGHT_SHARE = 0.001
+NIGHT_TOL = 4
+#: the share of bare light allowed with the art in place: white art (a snowman) is exactly the hour's colour too
+NIGHT_WHITE = 0.01
+#: the passes: the view, whether the art is kept (and the painter held), and the light
+NIGHT_CONFIGS = (("desk1", False, "night"), ("desk1", True, "night"), ("desk1", False, "day"), ("phone", False, "night"))
+
+
+class NightPage:
+    """The city opened with its frames held: `frame` runs one, takes its picture and reads it."""
+
+    def __init__(self, b, port: int, cfg: str, css: str, mode: str, shots: Path | None):
+        self.ctx = B.new_context(b, cfg)
+        self.ctx.add_init_script(NIGHT_INIT.replace('mode: "night"', f'mode: "{mode}"'))
+        self.reader = b.new_page()
+        self.pg = self.ctx.new_page()
+        self.pg.goto(f"http://127.0.0.1:{port}/index.html#/city")
+        self.pg.add_style_tag(content=css)
+        self.cdp = self.ctx.new_cdp_session(self.pg)
+        self.cfg, self.shots, self.flat, self.rows, self.want = cfg, shots, css is NIGHT_FLAT, {}, None
+        for _ in range(600):
+            if self.pg.evaluate("() => { __nf.frame(); return Boolean(globalThis.__wbWorld && globalThis.__wbWorld.stats().tiles > 0); }"):
+                break
+            self.pg.wait_for_timeout(20)
+        else:
+            raise RuntimeError("the city did not open")
+        self.clip = self.pg.evaluate("() => { const r = globalThis.__wbWorld.el.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; }")
+        self.look("open")
+        self.frames("open", 12)
+        self.pg.evaluate("() => __nf.run()")
+        self.pg.keyboard.press("Shift")
+        self.pg.wait_for_timeout(300)
+        self.pg.evaluate("() => { location.hash = '#/city'; __nf.hold(); }")
+
+    def look(self, name: str) -> None:
+        shot = self.cdp.send("Page.captureScreenshot", {"format": "png", "clip": {**self.clip, "scale": 0.25}})["data"]
+        want = self.pg.evaluate("() => globalThis.__wbWorld.light().ambient.outside.map(Math.round)")
+        # a changing light is drawn one frame after it is set: the hour's colour of the last frame is right too
+        r = self.reader.evaluate(NIGHT_READ, [shot, self.want or want, want, NIGHT_TOL])
+        self.want = want
+        # with the art in place a dark pixel is art; a bare one is the light on nothing
+        wrong = r["day"] + (r["dark"] if self.flat else r["bare"] if want[0] < 200 and r["bare"] > NIGHT_WHITE else 0)
+        row = self.rows.setdefault(name, {"frames": 0, "wrong": 0, "day": 0.0, "dark": 0.0, "bare": 0.0, "worst": 0.0})
+        row["frames"] += 1
+        row["wrong"] += wrong > NIGHT_SHARE
+        for k in ("day", "dark", "bare"):
+            row[k] = max(row[k], r[k])
+        if self.shots and wrong > max(NIGHT_SHARE, row["worst"]):
+            (self.shots / f"{self.cfg}-{'flat' if self.flat else 'art'}-{name}.png").write_bytes(base64.b64decode(shot))
+        row["worst"] = max(row["worst"], wrong)
+
+    def frames(self, name: str, steps: int, act=None, most: int = 90) -> None:
+        """Run `act(i)` and a frame for each of `steps`, then frames until the camera has rested for 12 of them (`most` at the most); each frame is read."""
+        rested = 0
+        for i in range(most):
+            if act and i < steps:
+                act(i)
+            moving = self.pg.evaluate("() => { __nf.frame(); const c = globalThis.__wbWorld.control.camera; return c.animating || c.freeZoom; }")
+            self.look(name)
+            rested = 0 if moving or i < steps else rested + 1
+            if rested > 12:
+                return
+
+    def settle(self, zoom: float | None = None) -> None:
+        """Real time until the world is idle, at `zoom` when one is given; nothing is read."""
+        self.pg.evaluate("() => { __nf.release(); __nf.run(); }")
+        self.pg.evaluate("__waitIdle(20000)")
+        if zoom is not None:
+            self.pg.evaluate("""async (z) => { const w = globalThis.__wbWorld; for (let i = 0; i < 12 && Math.abs(w.stats().zoom - z) > 1e-6; i++) { w.zoomBy(w.stats().zoom < z ? 1 : -1); await __waitIdle(20000); } }""", zoom)
+        self.pg.wait_for_timeout(600)
+        self.pg.evaluate("__waitIdle(20000)")
+        self.pg.evaluate("() => __nf.hold()")
+
+    def wheel(self, dy: float, ctrl: bool) -> None:
+        self.pg.evaluate("""([dy, ctrlKey]) => { const el = globalThis.__wbWorld.el, r = el.getBoundingClientRect(); el.dispatchEvent(new WheelEvent("wheel", { deltaY: dy, ctrlKey,
+          clientX: r.x + r.width / 2, clientY: r.y + r.height / 2, bubbles: true, cancelable: true })); }""", [dy, ctrl])
+
+
+def night_walk(q: NightPage, phone: bool, stall: bool) -> None:
+    """The gestures, each from a settled world. With `stall` the painter answers nothing while a gesture runs."""
+    pg = q.pg
+
+    def go(name, steps, act, zoom=None):
+        q.settle(zoom)
+        if stall:
+            pg.evaluate("() => __nf.stall()")
+        q.frames(name, steps, act)
+
+    def script(js):
+        return lambda _i: pg.evaluate(js)
+
+    go("button-out", 1, script("() => __wbWorld.zoomBy(-1)"), 1)
+    go("button-in", 1, script("() => __wbWorld.zoomBy(1)"), 0.5)
+    go("wheel-out", 6, lambda _i: q.wheel(60, False), 3)
+    go("pinch-out", 20, lambda _i: q.wheel(24, True), 3)
+    go("pinch-in", 20, lambda _i: q.wheel(-24, True), 0.5)
+    go("pan", 24, script("() => { __wbWorld.control.interact(); __wbWorld.control.input.panBy(-90, -40); }"), 1)
+    go("fly-in", 1, script("() => __wbWorld.flyTo({ kind: 'building', id: __nf.model.plan.buildings.at(-1).id })"), 0.25 if phone else 0.5)
+    go("fly-out", 1, script("() => __wbWorld.fit()"))
+
+
+def check_night(demo: Path, shots: Path | None = None) -> bool:
+    ok = True
+    if shots:
+        shots.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="wb-checks-") as tmp:
+        copy = B.prepared_copy(demo, Path(tmp) / "demo")
+        with B.serve(copy) as port, B.browser() as (_pw, b):
+            for cfg, art, mode in NIGHT_CONFIGS:
+                q = NightPage(b, port, cfg, NIGHT_BARE if art else NIGHT_FLAT, mode, shots)
+                night_walk(q, cfg == "phone", art)
+                if not art and mode == "night":
+                    for to in ("day", "night"):
+                        q.settle(1)
+                        q.pg.evaluate("(m) => __nf.turn(m)", to)
+                        q.frames(f"turn-to-{to}", 80)
+                for name, r in q.rows.items():
+                    good = not r["wrong"]
+                    ok = ok and good
+                    print(f"night-flash ({cfg}, {mode}, {'art, painter held' if art else 'flat'}) {name}: {r['wrong']} of {r['frames']} frames wrong; worst share day-coloured {r['day']:.1%}, "
+                          f"{'bare ' + format(r['bare'], '.1%') if art else 'too dark ' + format(r['dark'], '.1%')} -> {'pass' if good else 'FAIL'}", flush=True)
+                q.ctx.close()
+                q.reader.close()
+    return ok
+
+
+CHECKS = {"half-tile": check_half, "bitmap-upload": check_upload, "no-outside": check_outside, "night-flash": check_night}
 
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--demo", required=True, type=Path, help="the built demo folder (the one holding index.html and js/)")
     ap.add_argument("--check", required=True, choices=list(CHECKS))
+    ap.add_argument("--shots", type=Path, help="night-flash: keep the worst frame of each gesture that fails in this folder")
     args = ap.parse_args(argv)
     if not (args.demo / "index.html").is_file():
         print(f"checks.py: {args.demo} holds no index.html", file=sys.stderr)
         return 2
     B.ensure_playwright()
     try:
-        ok = CHECKS[args.check](args.demo)
+        ok = check_night(args.demo, args.shots) if args.check == "night-flash" else CHECKS[args.check](args.demo)
     except B.AnchorError as e:
         print(f"checks.py: {e}", file=sys.stderr)
         return 2

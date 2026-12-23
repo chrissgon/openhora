@@ -403,6 +403,7 @@ def test_the_stylesheet_isolates_each_building_and_stacks_the_facade_under_the_i
     wrapper = rule(".wb-scr-02-bld > .wb-scr-02-int")
     assert wrapper["z-index"] == "1" and wrapper["width"] == "var(--wb-int-w)" and wrapper["height"] == "var(--wb-int-h)", "the interior's pre-scale box is the footprint times max(p, 1/2)"
     assert rule(".wb-scr-02-lights")["mix-blend-mode"] == "multiply", "the layer multiplies the ground once"
+    assert rule(".wb-scr-02-light")["opacity"] == "0" and rule(".wb-scr-02-light.is-lit")["opacity"] == "1", "a light tile is seen only once it is painted"
     text = (WORLD.parent.parent.parent / "css" / "screens.css").read_text(encoding="utf-8")
     blended = [sel.strip() for sel, body in re.findall(r"([^{}]+)\{([^}]*mix-blend-mode[^}]*)\}", re.sub(r"/\*.*?\*/", "", text, flags=re.S)) if "wb-scr-02-light" in sel or "wb-scr-02-back" in sel]
     assert blended == [".wb-scr-02-lights"], "no light tile and no back blends by itself: over the back, a tile covers it rather than darkening twice"
@@ -1776,3 +1777,90 @@ console.log(JSON.stringify({ worst, frames, moved, painted: all(world.el, ".wb-s
     assert out["worst"] <= 0.5, f"both backs cover the view at every one of {out['frames']} frames: {out['worst']} world px out"
     assert out["lawn"] == out["world"] == out["tile"] == out["yard"], "one grass colour under unpainted ground, in every dress"
     assert out["light"] and out["light"] != out["yard"], "the hour's colour over it"
+
+
+# --- the night is never day-coloured (the flash of a zoom at night) ---------------------------------------------------------------------------------------------------
+
+NIGHT = r"""
+import { rgbCss } from "@JS@/office/daylight.js";
+/** the backs of the night: under the ground tiles and under the light tiles */
+const backs = (w) => all(w.el, ".wb-scr-02-back");
+const px = (n, k) => parseFloat(n.style.props[k]);
+/** whether both backs cover the whole view, and the light's one wears the hour's colour */
+const covered = (w) => {
+  const s = w.stats(), c = w.control.camera, x0 = c.x - c.viewW / 2 / c.zoom, y0 = c.y - c.viewH / 2 / c.zoom, x1 = c.x + c.viewW / 2 / c.zoom, y1 = c.y + c.viewH / 2 / c.zoom;
+  return backs(w).length === 2 && backs(w).every((b) => px(b, "left") <= x0 * s.p && px(b, "top") <= y0 * s.p && px(b, "left") + px(b, "width") >= x1 * s.p && px(b, "top") + px(b, "height") >= y1 * s.p)
+    && w.el.querySelector(".wb-scr-02-lights").children[0].style.props["background-color"] === rgbCss(w.light().ambient.outside);
+};
+const lit = (w) => all(w.el, ".wb-scr-02-light").filter((n) => n.classList.contains("is-lit")).length;
+"""
+
+
+@needs_node
+def test_at_night_a_flat_back_in_the_hours_colour_is_under_the_view_in_the_first_frame_and_in_every_frame_of_a_move(tmp_path):
+    out = node(tmp_path, RIG + NIGHT + r"""
+RED.v = false;
+const first = await make("s3-c-night", { frames: 1 });
+const opened = covered(first.world);
+const rows = [];
+for (const steps of [-1, 1, 1, -3, 2]) {
+  first.world.zoomBy(steps);
+  for (let i = 0; i < 60; i++) { for (const f of q.splice(0)) f(T += 16); rows.push([covered(first.world), first.world.control.camera.animating]); }
+  await run(30, 16, 1);
+}
+first.world.control.interact();
+for (let i = 0; i < 40; i++) { first.world.control.input.panBy(-300, -120); for (const f of q.splice(0)) f(T += 16); rows.push([covered(first.world), true]); }
+const day = await make("s3-c-world", { frames: 5 });
+console.log(JSON.stringify({ opened, moving: rows.filter((r) => r[1]).length, bad: rows.filter((r) => !r[0]).length, day: Boolean(day.world.el.querySelector(".wb-scr-02-lights").hidden) }));
+""")
+    assert out["opened"], "the first frame of a world at night is already dark"
+    assert out["moving"] > 60 and out["bad"] == 0, "no frame of a zoom or a pan leaves a part of the view without the hour's colour"
+    assert out["day"] is True, "by day the light layer is hidden with its back: nothing is added to the picture"
+
+
+@needs_node
+def test_a_light_tile_is_seen_only_once_it_is_painted_for_the_hour_and_none_is_painted_while_the_light_changes(tmp_path):
+    out = node(tmp_path, RIG + NIGHT + r"""
+RED.v = false;
+const { world, model } = await make("s3-c-night", { frames: 1 });
+const one = { made: world.stats().lights, lit: lit(world) };
+await run(60, 16, 1);
+const rest = { made: world.stats().lights, lit: lit(world) };
+world.set({ ...model, light: { mode: "day", offset: 0 } });
+const turn = [];
+for (let i = 0; i < 400 && (i < 5 || world.light().busy); i++) { for (const f of q.splice(0)) f(T += 16); turn.push({ lit: lit(world), night: world.light().ambient.night, ok: world.stats().lightsHidden || covered(world) || i }); }
+await run(20, 16, 1);
+world.set({ ...model, light: { mode: "night", offset: 0 } });
+const back = [];
+for (let i = 0; i < 400 && (i < 5 || world.light().busy); i++) { for (const f of q.splice(0)) f(T += 16); back.push({ lit: lit(world), night: world.light().ambient.night }); }
+await run(60, 16, 1);
+console.log(JSON.stringify({ one, rest, turnLit: turn.slice(1).filter((r) => r.lit).length, frames: turn.length, backLit: back.filter((r) => r.lit && r.night < 0.9).length, end: { made: world.stats().lights, lit: lit(world) } }));
+""")
+    assert out["one"]["made"] >= 1 and out["one"]["lit"] <= 1, "at most one is painted a frame, and the others, whose canvases may hold an old picture, are not seen"
+    assert out["rest"]["lit"] == out["rest"]["made"] >= 1, "at rest every tile is painted and seen"
+    assert out["frames"] > 30 and out["turnLit"] == 0 and out["backLit"] == 0, "while the light changes no tile of another hour is seen: the back carries the change"
+    assert out["end"]["lit"] == out["end"]["made"] >= 1, "they come back once the light has settled"
+
+
+@needs_node
+def test_the_tint_cuts_only_the_windows_the_shown_picture_has_lit(tmp_path):
+    out = node(tmp_path, RIG + r"""
+const log = [];
+const create = document.createElement;
+document.createElement = (tag) => {
+  const n = create(tag);
+  if (tag === "canvas") n.getContext = () => new Proxy({}, { get: (_, k) => (k === "canvas" ? n : (...a) => { log.push([String(k), ...a]); return { addColorStop() {} }; }), set: () => true });
+  return n;
+};
+const cuts = () => log.filter((c) => c[0] === "clearRect" && c.length === 5 && c[3] === 28 && c[4] === 40).length;
+let open;
+const gate = new Promise((r) => { open = r; });
+const held = { ...painter, facade: (spec, pr) => gate.then(() => painter.facade(spec, pr)) };
+const night = await make("s2-c-night", { pt: held });
+const before = { cuts: cuts(), tints: all(night.world.el, ".wb-scr-02-tint").filter((t) => !t.hidden).length };
+open();
+await run(60, 16, 4);
+console.log(JSON.stringify({ before, after: cuts() }));
+""")
+    assert out["before"]["tints"] >= 1 and out["before"]["cuts"] == 0, "a facade not painted yet is dark all over: a hole in its tint would show the wall in the day's colour"
+    assert out["after"] >= 1, "the lit windows are cut out once the picture that has them is shown"

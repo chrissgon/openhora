@@ -54,6 +54,7 @@ python3 scripts/paint_measure/measure.py --demo <dir> --runs 3 --trace --jobs 3 
 python3 scripts/paint_measure/checks.py --demo <dir> --check half-tile
 python3 scripts/paint_measure/checks.py --demo <dir> --check bitmap-upload
 python3 scripts/paint_measure/checks.py --demo <dir> --check no-outside
+python3 scripts/paint_measure/checks.py --demo <dir> --check night-flash [--shots <folder>]
 ```
 
 - Time to sharp is written by two rules, side by side: the **honest rule** counts from the last input event to the view sharp **and** the ring (asked after SETTLE_MS of rest) painted, and
@@ -73,4 +74,6 @@ python3 scripts/paint_measure/checks.py --demo <dir> --check no-outside
   8 by 8 block of the Worker's picture. `bitmap-upload`: an uploaded tile is not blank and equals its job's pixels by the bitmap path and, with `createImageBitmap` removed, by strips.
   `no-outside`: on a desk of 1440 by 900 and a phone of 375 by 760, at 9 pans of the overview, the world's bounds are the plan's extent, the view's rect is inside them and, with the
   page's ground colour set to magenta, no pixel of the world is magenta.
+  `night-flash`: the page's frames are run one at a time and each is read from a screenshot, over the opening, zooms, a pan, a flight and the switch of the light: no frame shows a
+  day-coloured area at night, nor a dark one by day. It takes several minutes and is run by hand, as the other checks are.
 - Offline tests of the statistics, the wheel-step rule, the trace reading and the injection: `scripts/tests/test_paint_measure.py`.
