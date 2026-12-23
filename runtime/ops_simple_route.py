@@ -10,7 +10,8 @@ as the lines of today's router. This file makes the calls and shapes what comes 
 
   standing(routing)     the routing of a run the simple router answers (never proven) and the identity of its run row
   run(ctx, ...)         one call with no tools, and a second one when the answer is refused; the result has the shape of
-                        lab.run_skill, with `response` = the route lines, `raw` (the model's last own reply) and `rest`
+                        lab.run_skill, with `response` = the route lines, `raw` (the model's last own reply), `note` (the words
+                        a delivery that names no route shows) and `rest`
   call_cap(budget)      the spend limit of each of the two calls
   with_rest(cfg, ...)   a plan that covers only a part of the request says what is left
   setting_view(cfg)     what `config` shows of the key `router`: the setting, and whether the test on record is of this code
@@ -107,9 +108,14 @@ def run(ctx: dict, request: dict, text: str, offer: list, dest: str, *, answered
 
 
 def _lined(result: dict, raw: str, answer, offer: list) -> dict:
-    """result with the route lines as its response; an answer of None is a request the router names nothing for."""
+    """result with the route lines as its response; an answer of None is a request the router names nothing for. `note` is
+    the model's `why` of an answer that names nothing, else NOTHING: never the reply itself, which is JSON. The two skill
+    lists of the timing are dropped: no skill is in a call with no tools, so the row says null, not "not loaded"."""
     lines = NOTHING if answer is None else simple_router.to_lines(answer, offer)
-    return {**result, "response": lines, "raw": raw, "rest": "" if answer is None else answer["rest"]}
+    note = " ".join(answer["why"].split()) if answer is not None and answer["choice"] == "none" else ""
+    timing = {key: value for key, value in result["timing"].items() if key not in ("skills_loaded", "skills_used")}
+    return {**result, "response": lines, "raw": raw, "note": note or NOTHING, "timing": timing,
+            "rest": "" if answer is None else answer["rest"]}
 
 
 def _failed(kind: str, reason: str, attempts: int = 0) -> dict:

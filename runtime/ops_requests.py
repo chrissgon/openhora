@@ -178,6 +178,8 @@ def _router_call(ctx: dict, request: dict, text: str, *, reroute: bool = False, 
     # A reply the simple router names nothing for is shown as the model wrote it, not as the lines code made of it.
     body, masked = workcopy.masked_reply(result["raw"] if offer and read["kind"] == "unclassified" else result["response"])
     body = body.encode("utf-8")[:store.BODY_MAX].decode("utf-8", errors="ignore")
+    # One of several deliveries shows its reply in the plan or in the question: of the simple router, its words, not its JSON.
+    shown = workcopy.masked_reply(result["note"])[0] if offer and read["kind"] == "unclassified" else body
     number = lambda key, kind: timing.get(key) if isinstance(timing.get(key), kind) and not isinstance(timing.get(key), bool) else None
     every = ops_runs._reported_usage(lab.reported_usage(dest), routing)  # the usage of every attempt, the retried ones too (R4-C7b)
     finish = dict(status="ok", attempts=counts["attempts"],
@@ -188,7 +190,7 @@ def _router_call(ctx: dict, request: dict, text: str, *, reroute: bool = False, 
     common = {"run_dir": dest, "response_file": os.path.join(result["outputs"], "response.md"), "kept": out["kept"],
               "routing": routing, "use": out["use"], "body_masked": masked}
     return {"out": out, "failed": False, "response": result["response"], "body": body, "finish": finish,
-            "common": common, "read": read, "rest": result.get("rest", "")}
+            "common": common, "read": read, "shown": shown, "rest": result.get("rest", "")}
 
 
 def _checked(ctx: dict, read: dict) -> dict:
@@ -304,7 +306,7 @@ def _route_deliveries(ctx: dict, request: dict, parts: dict) -> dict:
         if call["failed"]:
             return {**call["out"], "deliveries": len(items), "runs": runs + [call["out"]["run_id"]]}
         read = call["read"]
-        entry = {"item": item, "route": None, "reply": call["body"], "rest": call["rest"]}
+        entry = {"item": item, "route": None, "reply": call["shown"], "rest": call["rest"]}
         if read["kind"] == "route":
             entry["route"] = _checked(ctx, read)
             ending = "done" if entry["route"]["checked"]["ok"] else "unclassified"

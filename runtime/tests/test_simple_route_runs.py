@@ -68,7 +68,7 @@ class Lab:
         counts = dict.fromkeys(ops_simple.COUNTS, 0) | {"attempts": 1}
         result = {"status": "ok", "failure": None, "response": answer, "changes": {"created": [], "modified": [], "deleted": []},
                   "staged": [], "run_dir": dest, "outputs": str(out), "counts": counts, "image_digest": st.STANDIN_IMAGE,
-                  "timing": {"total_tokens": 100, "cost_usd": 0.01, "duration_ms": 5}}
+                  "timing": {"total_tokens": 100, "cost_usd": 0.01, "duration_ms": 5, "skills_loaded": [], "skills_used": []}}
         if answer == "fail":
             result.update(status="failed", failure={"kind": "adapter", "reason": "the provider is down", "detail": None},
                           reported=lab.reported_usage(dest))
@@ -396,6 +396,17 @@ def test_a_request_of_two_deliveries_where_one_has_a_rest(world):
     assert [u["reply"] for u in decision["payload"]["unrouted"]] == ["and print it"]
     assert decision["title"].endswith("(2 tasks, a part of the request)")
     assert "Not planned: and print it" in decision["body"]
+
+
+@pytest.mark.parametrize("answers, shown", [((said("none"),), "short"), (("not json", "{still not}"), "Path: none")],   # a phone says "Path" for "Route"
+                         ids=["a-none", "refused-twice"])
+def test_a_delivery_with_no_route_shows_words_on_a_phone_and_no_json(world, answers, shown):
+    setting(world, "simple")
+    accept(world["path"], router="simple", policies=POLICIES, channels={"messaging": "staff"},
+           messaging={"senders": {"telegram": [{"id": OWNER, "policy": "owner"}]}, "notices": "text"})
+    world["lab"].replies = [said("demo-asks"), *answers]
+    out = ops.say(world["path"], "For the studio:\n\n- the market\n- book a train", channel="messaging", sender=f"telegram:{OWNER}")
+    assert f"Not planned 1: book a train.\n{shown}" in out["reply"] and "{" not in out["reply"]
 
 
 # --- config ------------------------------------------------------------------------------------------------------------
