@@ -425,6 +425,7 @@ EV_NONE_DAY: I did not find that event in your calendar on that day.
 EV_NONE_NO_SOURCE: I did not find that event. No calendar of yours is added to this project yet, so I can only find events that I created here. Add your calendar to find the others.
 EV_POS_CANCEL_HOW: Say the number from the list, for example: cancel 3.
 EV_POS_CHANGE_HOW: Say the number from the list and the new time, for example: move 3 to Friday at 3 pm.
+EV_STORE_LOCKED: I could not read Ana Lima just now, so I do not know whether the event is there. The password store on the computer may be locked: unlock it there and try again.
 FAIL_EVENT_GONE: That event is no longer on the calendar (it was removed, or it is on another calendar), so nothing was done.
 FAIL_FILE: I could not open that file in your Example Calendar. Check that it still exists and that you may write to it.
 FAIL_FOLDER: I could not open the folder "Inbox" in your Example Calendar. Check that it exists and that its name in the configuration is right.

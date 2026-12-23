@@ -2,7 +2,7 @@
 
 `providers/_google.py` and `providers/_msgraph.py` exit 3 (`not-configured`) for an account record that is there and cannot be read now (the OS secret store is locked or unavailable, the
 credentials folder is unsafe), and also for a 401 on the API call. `providers/resolve.py` maps exit 3 to `not-configured` for all of them. The phone says "the authorization expired" only
-when it is true: `sources_mail.provider_call` asks the secret store (runtime/secret_state.py) on `not-configured` and, when the store is locked or unavailable, carries no word, so the reply
+when it is true: `sources_mail.provider_call` asks the secret store (runtime/secret_state.py) on `not-configured` and, when the store is locked or unavailable, answers the word `store`, so the reply of a list
 is the plain sentence (a retry, after the person unlocks the store, may work). Here a real stand-in provider process exits 3 through the real `providers/resolve.py`, and a stand-in
 resolver answers the state of the store. Offline; no real keyring, no real credentials.
 
@@ -66,10 +66,10 @@ def test_the_same_module_is_the_one_sources_mail_asks():
 
 
 @pytest.mark.parametrize("state", ["locked", "unavailable"])
-def test_a_locked_or_unavailable_store_carries_no_word_and_the_phone_gets_the_plain_sentence(tmp_path, monkeypatch, state):
+def test_a_locked_or_unavailable_store_is_the_word_store_and_a_list_keeps_the_plain_sentence(tmp_path, monkeypatch, state):
     store_in_state(monkeypatch, state)
     error = read(tmp_path, LOCKED_WORDS)
-    assert error.code == "mail" and error.provider_kind is None
+    assert error.code == "mail" and error.provider_kind == "store"
     assert ops_items.reason_of(error.code, error.provider_kind) is None, "a retry after unlocking may work: not a reason only the computer solves... of authorization"
 
 
@@ -86,7 +86,7 @@ def test_a_locked_password_manager_is_not_an_expired_authorization_either(tmp_pa
                                manager_applies=lambda names: True,
                                probe_manager=lambda environ=None: {"state": "locked", "detail": "the password manager is locked"})
     monkeypatch.setattr(secret_state, "_resolver", lambda root: stand_in)
-    assert read(tmp_path).provider_kind is None
+    assert read(tmp_path).provider_kind == "store"
 
 
 def test_an_unsafe_credentials_folder_is_not_an_expired_authorization_either(tmp_path, monkeypatch):
@@ -95,14 +95,14 @@ def test_an_unsafe_credentials_folder_is_not_an_expired_authorization_either(tmp
                                manager_applies=lambda names: False,
                                probe_manager=lambda environ=None: {"state": "na", "detail": ""})
     monkeypatch.setattr(secret_state, "_resolver", lambda root: stand_in)
-    assert read(tmp_path).provider_kind is None
+    assert read(tmp_path).provider_kind == "store"
 
 
 def test_a_store_that_cannot_be_asked_is_not_guessed_at(tmp_path, monkeypatch):
     def broken(root):
         raise RuntimeError("the resolver does not run here")
     monkeypatch.setattr(secret_state, "_resolver", broken)
-    assert read(tmp_path).provider_kind is None
+    assert read(tmp_path).provider_kind == "store"
 
 
 def test_the_other_kinds_are_untouched_and_the_exit_code_is_the_providers(tmp_path):
@@ -123,4 +123,4 @@ def test_vacuity_without_the_question_to_the_store_a_locked_store_would_read_as_
     error = read(tmp_path, LOCKED_WORDS)
     assert error.provider_kind == "not-configured", "the planted rule says what the review found false"
     with pytest.raises(AssertionError):
-        assert error.provider_kind is None
+        assert error.provider_kind == "store"

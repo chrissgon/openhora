@@ -128,7 +128,7 @@ def test_a_refused_folder_at_the_refresh_of_an_old_snapshot_is_not_said_as_an_au
 
     monkeypatch.setattr(ops_sources, "source_refresh", refuse)
     reply, extras = carry(world, MISSING, CANCEL)
-    assert alone(reply, "EV_NAME_NONE", PT, days=30) and nothing_opened(world, extras), reply
+    assert alone(reply, "NW_ITEMS_REFUSED_FOLDER", PT, name="Agenda do Google") and nothing_opened(world, extras), reply
 
 
 def test_an_event_found_in_the_snapshot_opens_its_card_as_before(world, monkeypatch):
@@ -249,4 +249,4 @@ def test_the_whole_turn_of_a_phone_says_it(world, monkeypatch):
 def test_a_reason_is_never_read_outside_a_turn(world, monkeypatch):
     build(world, monkeypatch)
     turn_gate.note_reason("agenda", "authorization")
-    assert event_lookup._unauthorized(st.load("ops_core").context(world["path"]), None) == {}
+    assert event_lookup._unread(st.load("ops_core").context(world["path"]), None) == {}

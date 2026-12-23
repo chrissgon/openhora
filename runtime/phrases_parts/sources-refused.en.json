@@ -1,0 +1,6 @@
+{
+  "package": "sources-refused",
+  "table": {
+    "EV_STORE_LOCKED": "I could not read {name} just now, so I do not know whether the event is there. The password store on the computer may be locked: unlock it there and try again."
+  }
+}

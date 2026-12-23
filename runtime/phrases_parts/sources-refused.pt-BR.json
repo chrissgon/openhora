@@ -1,0 +1,7 @@
+{
+  "package": "sources-refused",
+  "table": {
+    "EV_STORE_LOCKED": "Não consegui ler {name} agora, então não sei se o evento está lá. O cofre de senhas do computador pode estar bloqueado: desbloqueie-o lá e tente de novo."
+  },
+  "same_as_english": []
+}
