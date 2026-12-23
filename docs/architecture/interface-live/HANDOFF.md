@@ -1,6 +1,6 @@
 # Handoff: finishing CITY-LOOK without the supervisor
 
-Written 2026-12-22 for a cloud session. The integration branch is `feat/interface-live`; its head when this was written is the merge of CL2a (`3d7e5e31`), followed by the commit that adds this folder. Read in this order: this file, `CITY-LOOK.md` (start with "Amendments as built", then the spec), `DECISIONS.md`.
+Written 2026-12-22 for a cloud session and kept up to date by each package. The integration branch is `feat/interface-live`; what is merged into it is the "Done" table below, whose first row holds once CW6b's branch is merged. Read in this order: this file, `CITY-LOOK.md` (start with "Amendments as built", then the spec), `DECISIONS.md`.
 
 ## Done (merges into `feat/interface-live`, newest first)
 
@@ -37,8 +37,8 @@ Earlier work (the API batches, WP packages, ART-CITY, GUIDE-PICS, TOUR-STEPS, CW
 
 ## Merge conditions that must not be forgotten
 
-- **W2-67:** CL2a's interim misses (72 MB, 146 jobs at the 1/16 fit; targets 40 MB and 60 jobs) are accepted on the integration branch only. CL4 re-measures both at its new lowest level (1/2, desk) before anything leaves `feat/interface-live`. Report the table in CL4's merge.
-- **W2-65:** desk dpr 2 cold burst-out was 1825 ms median, 3024 ms worst, against a cached target of 1000. CL4's new lowest level removes most of that path; re-measure after CL4 and record the figure.
+- **W2-67:** CL2a's interim misses (72 MB, 146 jobs at the 1/16 fit; targets 40 MB and 60 jobs) are accepted on the integration branch only. CL4 re-measured both at its new lowest level (1/2, desk); the table is in CITY-LOOK H.
+- **W2-65:** desk dpr 2 cold burst-out was 1825 ms median, 3024 ms worst, against a cached target of 1000. CL4 re-measured it at its new lowest level; the figure is in CITY-LOOK H.
 - **W2-62:** a missed cold-overview target is decided when measured; rescaling a target by 30% when the re-measured "before" differs is accepted.
 - Targets and the harness: spec 7.2 and 7.3. Report both "view sharp" and "sharp, ring included" (W2-66).
 
@@ -86,6 +86,7 @@ Playwright is `playwright==1.63.0` only, with its pinned headless shell, never t
 - Facade bays are not lit from room lights (W2-100). The two benches beyond the approved tables are open to the maintainer's look (W2-96).
 - The night pan at level 1 is slower with no graphics card (p95 50 to 83 ms against 33 to 50); a cold light tile is not proven under 8 ms (J).
 - Backlog, older than or beside this work: the zoom buttons are not disabled at the first and last level; a building's name is not part of its target, so the mark goes when the mouse moves onto it; the paler lawn behind a building at 1/4.
+- For CW7: a building's name may lie under the top bar while its facade is in view (1024 x 640 at rest; a landscape phone); prefer the side of the building that lies in the free area.
 - Report to the maintainer: the unpinned downloads of this work (Playwright, in `DECISIONS.md`); Safari was not measured by a person (W2-50).
 
 ## What stays with the maintainer

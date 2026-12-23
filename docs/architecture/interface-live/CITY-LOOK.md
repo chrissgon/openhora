@@ -222,6 +222,10 @@ Built as section 9 says, with these differences. Where 7.3, 9, 10, 11, 14, 15 or
 - **In a drag the names move with their buildings,** in the pointer's event; which names show is still the drawn frame's to say.
 - **The names stay under the page's panels:** the world is its own stacking context.
 - **The interior's upload was measured and needs nothing:** one `putImageData` of 1280 x 464, 2048 x 464 and 3328 x 464 (13 columns) took a median 1.4, 2.1 and 3.4 ms, p95 1.5, 2.8 and 3.8, under the 4 ms limit.
+- **The page says sizes as the runtime does** (W2-136): KB, MB and GB of 1,000, from one function, a limit rounded down (a source file "up to 26.2 MB", a recording "up to 1.0 GB"). "Recordings use X of Y" rounds both down while the store is within its quota, and says "over the limit" above it.
+- **"+" from the desk's overview goes to a building** in view (H; W2-126), and pressed again during that move it goes on towards the same building.
+- **On the phone the building a flight goes to wears the corners** until the camera lands, ready or not (I; W2-125).
+- **At rest the route and what is shown agree** (W2-138), whatever was pressed during a move: "0", the fit button, "-" or "+" in a flight tell the route, and the browser's Back in a flight is obeyed.
 - **The `insets` check was not written.** The count test's constants are the live ones with the panels closed (desk 80/60/60/354, phone 128/0/8/0). With the drawer open the page gives 458 and the test holds 466, the stricter figure, so an equality check would fail with no defect.
 
 ---
@@ -797,7 +801,7 @@ A ground tile at mip m covers 512/m world px. Cold tile counts at the lowest lev
   - `placeGiven` frames (the boards) are clamped in the world.
   - `flyPath(from, to, view, levels)` takes `levelsOf(layout)` filtered to `≥ lo`, not the module constant (review minor 3).
   - Every frame of a flight, pinch or wheel tween calls `clamp`, and `Camera.update` holds `zoom ≥ lo` on every frame, so a resize that raises `lo` mid-flight never interpolates below the floor (minor 9).
-- **The world element's background** is the lawn fallback (`painter.fallbacks.lawn(dress)`, as `--wb-world-lawn`). A tile not yet painted shows lawn, never `--wb-ground`.
+- **The world element's background** is the lawn fallback (`painter.fallbacks.lawn(dress)`, as `--wb-world-lawn`). A tile not yet painted shows lawn, never `--wb-ground`. (As built this is replaced: "Amendments as built", H, C1; `fallbacks.lawn` is gone.)
 
 ### 6.3 The overview (replaces the fit and W2-52)
 
