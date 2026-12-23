@@ -100,8 +100,8 @@ ORDER = _rows("bridge", (
     ("talk-refusal", "A sender who may not talk, whom the interpreter does not read, and whose line no form of code took, gets the refusal of the typed `talk`, never the router.", EVERY_SHELL),
     ("interpreter", "A plain line of a messaging sender whom the interpreter reads, which no list of code took, is read by the natural-language interpreter: messaging only, the documentation of `ops_interpret.enabled` (L63(1)). A route pass of the decide leg stands for its decision.", MESSAGING),
     ("talk-refusal-after-interpreter", "A sender whom the interpreter reads and who may not talk gets the refusal of the typed `talk` for a line the interpreter sent to the router (a `route` decision), never the router; the reads and acts the interpreter chose were asked with \"Posso?\" before (S41-11, L63, L65).", MESSAGING),
-    ("route-pass", "In the decide leg, a line no row took is handed back unrouted with a route pass; with no model decision a brake form gets the typed hint and is never queued (A11-2).", MESSAGING),
-    ("typed-private-line", "A reminder or a write said in words by a sender whom the interpreter does not read gets the typed-command sentence and goes to no model: nothing of it is routed (the maintainer, 2026-10-28).", MESSAGING),
+    ("route-pass", "In the decide leg, a line no row took is handed back unrouted with a route pass; a private line the interpreter did not take gets the typed-command sentence instead (A11-2).", MESSAGING),
+    ("typed-private-line", "A reminder or a write said in words in a project that is not readable gets the typed-command sentence and goes to no model: nothing of it is routed (the maintainer, 2026-10-28).", MESSAGING),
     ("planning-agent", "Every other line goes to the planning agent, or is the answer to its open question. This row always takes the line.", EVERY_SHELL),
 ))
 
