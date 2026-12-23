@@ -71,7 +71,7 @@ def _routable(ctx: dict, request_id: int) -> dict:
 def _route_request(ctx: dict, request_id: int, held: bool = False) -> dict:
     """The router's run on a request, holding the route lock (RunBusy when the router answers another request): the body
     of route() without a flow, and what route_queued calls. `held`: the caller is inside `core._route_lock` of this project
-    already and stays in it until this returns (`ops_say._route_line`, which takes it before the request exists); nobody else passes it."""
+    already and stays in it until this returns (`ops_say._route_line`, which takes it before the request exists, and `ops_say._drain_route` pass it)."""
     with contextlib.nullcontext() if held else core._route_lock(ctx["cfg"]):
         recovered = ops_runs._recover(ctx, holding_route=True)
         request = _routable(ctx, request_id)
