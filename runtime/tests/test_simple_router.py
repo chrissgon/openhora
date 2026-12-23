@@ -481,6 +481,16 @@ def test_no_file_and_no_test(tmp_path):
     assert choose(record(tmp_path, {"version": 1, "tested": None})) == (None, sr.NO_TEST)
 
 
+def test_a_fault_of_the_hash_is_a_no(tmp_path, monkeypatch):
+    path = record(tmp_path, {"version": 1, "tested": make_tested()})
+
+    def fail():
+        raise OSError("unreadable")
+
+    monkeypatch.setattr(sr, "router_sha256", fail)
+    assert choose(path) == (None, sr.FAULT)
+
+
 def test_a_list_that_cannot_be_built(tmp_path, monkeypatch):
     path = record(tmp_path, {"version": 1, "tested": make_tested()})
 
