@@ -8,7 +8,7 @@ Standard library only, Python 3.9. It reads files and calls no model. It writes 
 
 Usage:
   python3 evals/pilots/path-b/round-3/report.py --results <runs.jsonl> --stage 1|2 --tasks <folder> [--other C]
-      [--raw <runs.jsonl>]      [--reviews <arm>=<answers.json>,<sides.json>]... [--practice S1,S2,S3] [--write <report.md>]
+      [--raw <runs.jsonl>] [--reviews <arm>=<answers.json>,<sides.json>]... [--practice S1,S2,S3] [--write <report.md>]
   python3 evals/pilots/path-b/round-3/report.py --results <runs.jsonl> --tasks <folder> --pairs <new folder> --arm <arm>
       --seed <n>
 

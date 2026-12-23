@@ -385,6 +385,8 @@ def test_the_note_of_an_arm_that_is_nearly_there():
     assert decide.nearly_notes(nearly_lines(TWELVE), dropped(2)) == []                                    # no pass at 2
     assert decide.nearly_notes(nearly_lines(TWELVE), dropped(4, "keep path B")) == []
     assert decide.nearly_notes(nearly_lines(TWELVE), dict(dropped(4), final=False)) == []
+    had_it = [dict(x, outcome="completed") if x["arm"] == "C" else x for x in nearly_lines(TWELVE)]
+    assert decide.nearly_notes(had_it, dropped(4)) == []                     # dropped for another reason: nothing to say
     short = decide.nearly_notes(nearly_lines(TWELVE, total=8), dropped(4))
     assert short == [f"Tasks with fewer than 10 critical checks, where nearly completed equals completed: {', '.join(TASKS)}."]
 
