@@ -53,3 +53,35 @@ python3 evals/pilots/router/report.py --out <dir>
 - Condition 10: the mean cost is over the lines with a known cost; more than 5% unknown in S or T and it fails.
 - A condition that cannot be judged (no timed run, fewer than 23 recorded lines in T or S) leaves the whole decision `not decided`,
   unless another condition of S failed.
+
+## The final test
+
+The test of the product's simple router (S2) before it is switched on. The rule is [RULE-FINAL.md](RULE-FINAL.md).
+
+| File | What it is |
+|---|---|
+| `drive_final.py` | runs S2, T and S on the new cases and S2 on the first test's blind cases; the live cancel; the freeze |
+| `decide_final.py` | the 13 conditions, as pure functions |
+| `report_final.py` | the report, the decision first |
+| `frozen-final.json` | written by `--freeze`: the hashes of the two case files, `decide_final.py`, `RULE-FINAL.md` and arm S |
+
+`<new>` is the file of the new cases, `<old>` the first test's `blind.jsonl`, `<dir>` an absolute folder outside the
+checkout. A real run needs what the first test needed (above) and `CLAUDE_CODE_OAUTH_TOKEN`; any other adapter or key is
+refused.
+
+```
+python3 evals/pilots/router/drive_final.py --freeze --cases <new> --old <old>      # then commit frozen-final.json
+python3 evals/pilots/router/drive_final.py --stub --out <stubdir> --cases <stub>/new.jsonl --old <stub>/old.jsonl   # <stub>: evals/pilots/router/fixtures/final-stub
+python3 evals/pilots/router/drive_final.py --cancel --stub --out <stubdir> --cases <stub>/new.jsonl --old <stub>/old.jsonl
+python3 evals/pilots/router/drive_final.py --dry --cases <new> --old <old>          # 860 runs
+python3 evals/pilots/router/drive_final.py --cancel --out <dir> --cases <new> --old <old>
+python3 evals/pilots/router/drive_final.py --out <dir> --cases <new> --old <old> [--jobs 3] [--max-usd 8] [--resume]
+python3 evals/pilots/router/report_final.py --out <dir>
+python3 evals/pilots/router/decide_final.py --out <dir>
+python3 evals/pilots/router/report_final.py --out <dir> --refused <file.jsonl>     # after the reviewer's reading
+```
+
+- The full run mixes the runs by a fixed seed; the 20 timed runs follow, one at a time. Run nothing else meanwhile.
+- The router must be the frozen one (`decide_final.ROUTER_SHA256`). The fallback prompt, on its own branch, runs with
+  `--fallback` (only S2: 604 runs), with its own `--cancel`, and is judged with `--fallback <dir of the first run>` in
+  `report_final.py` and `decide_final.py`.
