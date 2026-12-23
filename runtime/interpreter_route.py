@@ -266,6 +266,19 @@ def _key(name: str, root: str):
     return got.value if got.state == "found" and got.value else None
 
 
+def has_key(route_id, root=None) -> bool:
+    """Whether the route has its key: a value is found and starts with the route's `key_prefix`. An account route has none of its own to find. The value goes nowhere."""
+    root = root or ROOT
+    try:
+        route = find(route_id, root)
+    except RouteError:
+        return False
+    if route["kind"] == "account":
+        return True
+    value = _key(route["key"], root)
+    return value is not None and value.startswith(route["key_prefix"])
+
+
 def _count(value):
     return value if isinstance(value, int) and not isinstance(value, bool) else None
 
