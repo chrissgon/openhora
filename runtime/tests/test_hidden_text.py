@@ -85,19 +85,39 @@ def test_the_answer_names_the_first_one_by_its_place_and_code_point():
 
 
 @pytest.mark.parametrize("text, words", [
-    ("We make the pay\u200bment\ntoday, at noon, for you", "We make the payment today, at"), ("\u200bHello there", "Hello there"), ("the end\u202e", "the end"),
-    ('say "yes" \u200b now', "say 'yes' now"), ("a \u2764\ufe0f b\u200bc\u202e d", "a \u2764 bc d"), ("\u200b", ""), ("x" * 31 + "\u200b", ""), ("nothing", ""),
+    ("We make the pay\u200bment\ntoday, at noon, for you", "We make the payment today at"), ("\u200bHello there", "Hello there"), ("the end.\u202e", "the end"),
+    ('say "yes" \u200b now', "say yes now"), ("a \u2764\ufe0f b\u200bc\u202e d", "bc d"), ("\u200b", ""), ("x" * 13 + "\u200b", ""), ("nothing", ""),
+    ("look at foo_bar()\u200b here", "look at"), ("foo_bar()\u200b is here", "is here"), ("caf\u00e9 d\u200b\u00e9j\u00e0", "caf\u00e9 d\u00e9j\u00e0"),
+    ("ok " + "\u200b" * 199 + " abcdef", "ok"), ("abcdef " + "x " * 100 + "\u200b", " ".join("x" * 15)),
 ])
-def test_the_words_near_the_first_one_are_whole_few_and_hold_nothing_hidden(text, words):
+def test_the_words_near_the_first_one_are_whole_plain_and_few(text, words):
     assert hidden_text.near(text) == words and len(words) <= hidden_text.NEAR_MAX and not hidden_text.HIDDEN.search(words)
 
 
-def test_the_sentence_says_where_to_look_fits_the_note_of_a_step_and_never_repeats_a_key():
+def test_the_sentence_says_where_to_look_and_fits_the_note_of_a_step():
     said = hidden_text.sentence(["fine", None, "one two\u200bthree"])
     assert said == phrases.en("HIDDEN_CHARACTERS_NEAR").format(words="one twothree") and hidden_text.sentence(["fine", None]) is None
     assert len(phrases.en("HIDDEN_CHARACTERS_NEAR").format(words="x" * hidden_text.NEAR_MAX)) <= 200, "a step cuts a reason at 200 characters"
-    key = "sk-" + "ant-" + "api03-" + "A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6"
-    assert hidden_text.sentence([key[:12] + "\u200b" + key[12:]]) == phrases.en("HIDDEN_CHARACTERS") == hidden_text.sentence(["\u200b"])
+    assert hidden_text.sentence(["\u200b"]) == phrases.en("HIDDEN_CHARACTERS")
+
+
+AWS, LONG = "AK" + "IAIOSFODNN7ABCDEFG", "sk-" + "ant-" + "api03-" + "A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6"
+KEYED = [AWS[:8] + "\u200b" + AWS[8:], LONG[:12] + "\u200b" + LONG[12:], "id\u200b" + AWS, "id\u200b" + AWS[:8] + "\u200b" + AWS[8:], AWS[:8] + "\u200b" + AWS[8:] + "\u200bx",
+         "x" + "\u200b" * 192 + "ABCDEFGHIJKLMNOPQRSTUVWX", "x" + "\u200b" * 40 + LONG, "x" + "\u200b" * 190 + LONG, "api_key = abcd1234efgh5678\u200b", "password: hunter2hunter2\u200b"]
+
+
+@pytest.mark.parametrize("text", KEYED)
+@pytest.mark.parametrize("scanned", [True, False])
+def test_no_part_of_a_key_is_ever_in_the_sentence_whether_or_not_the_scan_knows_it(monkeypatch, text, scanned):
+    if not scanned:      # the words themselves are the protection: the scan is a second one
+        monkeypatch.setattr(hidden_text.workcopy, "scan", lambda data: None)
+    said = hidden_text.sentence([text])
+    clear = hidden_text.HIDDEN.sub("", text)
+    assert said and not any(clear[n:n + 6] in said for n in range(len(clear) - 5) if any(c.isdigit() for c in clear[n:n + 6]) or clear[n:n + 6].isupper())
+
+
+def test_a_text_that_holds_a_key_anywhere_is_refused_with_no_words():
+    assert hidden_text.sentence(["pay\u200bment", f"The key: {AWS}"]) == phrases.en("HIDDEN_CHARACTERS")
 
 
 def test_the_table_holds_every_control_format_and_separator_character_python_knows_but_the_ones_that_are_seen():

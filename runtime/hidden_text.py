@@ -8,9 +8,9 @@ the title and body of a pull request (runtime/effect_pull_request.py) refuse whe
 
   found(text)     the first character that is refused, as (its place, its code point), or None
   refused(text)   whether there is one
-  near(text)      a few words of the text around it, with nothing hidden in them: where to look, or ""
-  sentence(texts) what the person reads when one of these texts is refused (the phrases HIDDEN_CHARACTERS and HIDDEN_CHARACTERS_NEAR), or None. The words are
-                  left out when the texts, read without their hidden characters, hold what looks like a credential: a key split by one is not repeated
+  near(text)      a few plain words of the text around it (letters only, short, nothing hidden): where to look, or ""
+  sentence(texts) what the person reads when one of these texts is refused (the phrases HIDDEN_CHARACTERS and HIDDEN_CHARACTERS_NEAR), or None. No word is said
+                  when the texts, read without their hidden characters, hold what looks like a credential
 
 REFUSED is the table of code points that draw nothing: the controls but the line end and the tab, the marks and controls of the text's direction, the
 zero-width characters, the fillers and selectors, the tag characters. A code point of the table is quiet only in a place where it has a use, and these are all:
@@ -71,7 +71,8 @@ UNSPACED = ((0x0E00, 0x0FFF), (0x1000, 0x109F), (0x1780, 0x17FF), (0x1950, 0x19F
 RIGHT_TO_LEFT = ((0x0590, 0x08FF), (0xFB1D, 0xFDFF), (0xFE70, 0xFEFE), (0x10800, 0x10FFF), (0x1E800, 0x1EFFF))      # Hebrew, Arabic, Syriac, Thaana, N'Ko and the older ones
 MONGOLIAN = ((0x1820, 0x18AA),)
 MARKS = "\u200e\u200f\u061c"
-NEAR_SIDE, NEAR_MAX = 60, 30      # characters read on each side of the hidden one, and characters of the words shown
+NEAR_SIDE, NEAR_MAX, WORD_MAX = 200, 30, 12      # characters read on each side of the hidden one, of the words shown, and of one word
+PUNCTUATION = ".,;:!?()[]\"'\u201c\u201d\u2018\u2019\u00ab\u00bb\u2026"
 ZWSP, ZWNJ, ZWJ, TEXT_LOOK, EMOJI_LOOK, KEYCAP = "\u200b", "\u200c", "\u200d", "\ufe0e", "\ufe0f", "\u20e3"
 FLAGS = tuple("\U0001f3f4" + "".join(chr(0xE0000 + ord(c)) for c in region) + "\U000e007f" for region in ("gbeng", "gbsct", "gbwls"))
 
@@ -134,31 +135,37 @@ def refused(text: str) -> bool:
     return found(text) is not None
 
 
+def _plain(word: str) -> str:
+    """The word without the punctuation around it when it is only letters and at most WORD_MAX of them, else "": a key, a part of one, a path and an address are not."""
+    bare = word.strip(PUNCTUATION)
+    return bare if len(bare) <= WORD_MAX and all(unicodedata.category(char)[0] in "LM" for char in bare) else ""
+
+
 def near(text: str) -> str:
-    """At most NEAR_MAX characters of whole words around the first refused character, on one line, with nothing hidden and no double quote in them."""
+    """The plain words (`_plain`) around the first refused character, on one line, at most NEAR_MAX characters: the word it stands in and those that touch it on
+    both sides up to the first that is not plain; when its own word is not plain, those before it, or else those after it. "" when there is none."""
     first = found(text)
     if first is None:
         return ""
     at = first[0]
-    before, after = (HIDDEN.sub("", part).replace('"', "'") for part in (text[max(0, at - NEAR_SIDE):at], text[at:at + NEAR_SIDE]))
+    before, after = HIDDEN.sub("", text[max(0, at - NEAR_SIDE):at]), HIDDEN.sub("", text[at:at + NEAR_SIDE])
+    if at > NEAR_SIDE:      # the reading may have begun or ended inside a word: a digit there makes that word one that is not plain
+        before = "0" + before
+    if at + NEAR_SIDE < len(text):
+        after += "0"
     left, right = before.split(), after.split()
-    middle = left.pop() if left and not before[-1:].isspace() else ""      # the word the character stands in, or the one beside it
-    if right and not after[:1].isspace():
-        middle += right.pop(0)
-    if len(middle) > NEAR_MAX:
-        return ""
-    words = [middle] if middle else []
-    while left or right:
-        if left:
-            if len(" ".join([left[-1]] + words)) > NEAR_MAX:
-                left = []
-            else:
-                words.insert(0, left.pop())
-        if right:
-            if len(" ".join(words + [right[0]])) > NEAR_MAX:
-                right = []
-            else:
-                words.append(right.pop(0))
+    own = (left.pop() if left and not before[-1].isspace() else "") + (right.pop(0) if right and not after[0].isspace() else "")
+    words = [_plain(own)] if _plain(own) else []
+
+    def grow(side, take, put) -> None:
+        while side:
+            word = _plain(side.pop(take))
+            if not word or len(" ".join(words + [word])) > NEAR_MAX:
+                return
+            words.insert(put(), word)
+    grow(left, -1, lambda: 0)
+    if not words or not own or _plain(own):      # words on both sides of a word that is left out would read as if they touched
+        grow(right, 0, lambda: len(words))
     return " ".join(words)
 
 
