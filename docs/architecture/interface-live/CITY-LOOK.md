@@ -192,7 +192,7 @@ Slower too, on rows with no target (medians, base against now, ms): phone cold o
 **Known and left.**
 
 - The zoom buttons are not disabled at the first and last level (older than CL4).
-- **“+” from the overview on the desk goes to a building** (CW6b, the maintainer, W2-126): the “+” button and key, at the lowest level, go one level in and end with the building in view nearest the middle of the area no panel covers in that area's middle, as far as the city's edge allows (a building already there: itself; a tie: the plan's order; no building in view or no project: a zoom about the screen's middle). One movement, to a level held to its end; a “+” pressed again during it goes on towards the same building. The wheel, the pinch, “-”, every other level and the phone are as before.
+- **“+” from the overview on the desk goes to a building** (CW6b, the maintainer, W2-126): the “+” button and key, at the lowest level, go one level in and end with the building in view nearest the middle of the area no panel covers in that area's middle, as far as the city's edge allows (a building already there: itself; a tie: the plan's order; no building in view or no project: a zoom about the screen's middle). One movement, to a level held to its end; a “+” pressed during it, or during a flight to a project, goes on to where that move ends (W2-139). The wheel, the pinch, “-”, every other level and the phone are as before.
 - **Back to the city** on the phone goes to the overview after a rest at 1/2, as 6.3 says: 1/2 is the interior level there, so it is never a city rest (W2-116; the maintainer confirmed it, W2-134).
 
 ## I. CL5: the building mark
@@ -225,7 +225,7 @@ Built as section 9 says, with these differences. Where 7.3, 9, 10, 11, 14, 15 or
 - **The page says sizes as the runtime does** (W2-136): KB, MB and GB of 1,000, from one function, a limit rounded down (a source file "up to 26.2 MB", a recording "up to 1.0 GB"). "Recordings use X of Y" rounds both down while the store is within its quota, and says "over the limit" above it.
 - **"+" from the desk's overview goes to a building** in view (H; W2-126), and pressed again during that move it goes on towards the same building.
 - **On the phone the building a flight goes to wears the corners** until the camera lands, ready or not (I; W2-125).
-- **At rest the route and what is shown agree** (W2-138), whatever was pressed during a move: "0", the fit button, "-" or "+" in a flight tell the route, and the browser's Back in a flight is obeyed.
+- **At rest the route and what is shown agree** (W2-138), whatever was pressed during a move: "0", the fit button, "-" or "+" in a flight tell the route, the browser's Back in a flight is obeyed, and a click on a building just after "0" closed an agent's drawer is not undone. The exceptions are 6.2's: over a street the page keeps its project, and an open drawer keeps its project wherever the camera goes. A "+" in a flight goes on to where the flight ends, one level further in (W2-139).
 - **The `insets` check was not written.** The count test's constants are the live ones with the panels closed (desk 80/60/60/354, phone 128/0/8/0). With the drawer open the page gives 458 and the test holds 466, the stricter figure, so an equality check would fail with no defect.
 
 ---

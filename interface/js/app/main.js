@@ -648,7 +648,10 @@ export function createApp(env) {
       root.replaceChildren(...(base.mounted.el ? [base.mounted.el] : []));
     }
     const ctx = ctxOf(base.mounted.frame || null);
+    const drawn = route;
     base.mounted.update(ctx);
+    // the camera's focus wrote another route in this draw: the draw it asked for shows it, and no part draws the old one over it
+    if (route !== drawn) return;
 
     const wanted = overlayKey(route);
     if (overlay && (overlay.key !== wanted || overlay.under !== base.mounted)) {

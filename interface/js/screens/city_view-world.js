@@ -1663,15 +1663,21 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
     return best;
   }
 
-  /** The move "+" started towards a building, and where to: the next "+" while that move runs goes on towards it. @type {{ anim: unknown, to: { x: number, y: number } | null }} */
-  let aim = { anim: null, to: null };
+  /** The move the last "+" started towards a place, while it runs. @type {unknown} */
+  let aim = null;
 
-  /** The zoom buttons and keys. From the overview on the desk, "+" goes to the building nearest the middle, which may be a street (W2-126); every other step is the camera's own. @param {number} steps */
+  /**
+   * The zoom buttons and keys. From the overview on the desk, "+" goes to the building nearest the middle, which may be a street (W2-126). In a flight to a project, and in a move a "+"
+   * started, "+" goes on to where that move ends, one level further in. Every other step is the camera's own.
+   * @param {number} steps
+   */
   function stepBy(steps) {
-    const c = control.camera;
-    const desked = steps > 0 && desk === "desk";
-    const to = desked && c.anim && c.anim === aim.anim ? aim.to : desked && !c.animating && Math.abs(c.zoom - c.lowest()) < 1e-6 ? nearestMiddle() : null;
-    if (to) { control.stepTowards(steps, to.x, to.y); aim = { anim: c.anim, to }; } else control.zoomStep(steps);
+    const c = control.camera, move = c.anim, i = c.insets;
+    // a step out ends the wish to follow an agent whose figure was not there yet
+    if (steps < 0) pendingFollow = null;
+    const to = steps > 0 && move && (flying || move === aim) ? { x: move.tx + (i.left - i.right) / 2 / move.tz, y: move.ty + (i.top - i.bottom) / 2 / move.tz }
+      : steps > 0 && desk === "desk" && !c.animating && Math.abs(c.zoom - c.lowest()) < 1e-6 ? nearestMiddle() : null;
+    if (to) { control.stepTowards(steps, to.x, to.y); aim = c.anim; } else control.zoomStep(steps);
     if (flying !== undefined) focus = flying;
     flying = undefined;
   }

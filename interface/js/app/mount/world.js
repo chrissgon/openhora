@@ -480,11 +480,11 @@ export function mountWith(first, makeHost) {
       return;
     }
     fitted = false;
-    // the overlay closed: the pin ends and the focus is read where the camera rests (6.2); a focus that changed has told the route, which is not this one any more
+    // the overlay closed: the pin ends, and on the same project the focus is read where the camera rests (6.2); a focus that changed has told the route. A route that names another place is obeyed.
     const pinnedNow = pinned();
     const unpinned = wasPinned && !pinnedNow;
     wasPinned = pinnedNow;
-    if (unpinned && world.evaluate()) return;
+    if (unpinned && target === world.focus() && world.evaluate()) return;
     // already there, or already on its way: nothing flies (a flight's end makes its target the focus, and an agent's drawer follows the figure by itself)
     const flying = world.flyingTo();
     const animate = seen;

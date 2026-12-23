@@ -2549,13 +2549,13 @@ def test_the_world_keeps_its_names_under_the_pages_panels():
 
 PLUS = r"""
 /** the desk at its overview; `mid` moves the middle of the free area to a height of the world (the panels' margins), `press` is the "+" button or the key */
-const plus = async ({ layout = "desk", how = "button", mid = null, from = 0, prep = null, far = false } = {}) => {
+const plus = async ({ layout = "desk", how = "button", mid = null, from = 0, prep = null, far = 0 } = {}) => {
   const { world, model } = await make("s3-c-world", { layout, given: null });
   const c = world.control.camera;
   for (let i = 0; i < from; i++) { world.zoomBy(1); await run(40, 16, 2); }
   if (mid !== null) c.insets = { ...c.insets, top: c.insets.bottom + 2 * (mid - c.y) * c.zoom };
   if (prep) prep(model);
-  if (far) { c.x = 1e7; c.y = 1e7; c.clamp(); }
+  if (far) { c.x = far * 1e7; c.y = far * 1e7; c.clamp(); }
   const meets = (f) => { const b = buildingBox(f, model.facades[f.id].floors), w = c.viewW / c.zoom / 2, h = c.viewH / c.zoom / 2; return b.x < c.x + w && b.x + b.w > c.x - w && b.y < c.y + h && b.y + b.h > c.y - h; };
   const inView = far ? model.plan.buildings.filter(meets).length : null;
   const before = { x: c.x, y: c.y, zoom: c.zoom, low: c.lowest() };
@@ -2594,7 +2594,7 @@ console.log(JSON.stringify(await plus(@CASE@)));
         assert got["off"][0] <= 0.01, "a tie: the plan's order"
 
 
-ELSEWHERE_CASES = {"above": "{ from: 1 }", "minus": '{ how: "minus" }', "wheel": '{ how: "wheel" }', "phone": '{ layout: "phone" }', "none": "{ prep: (m) => m.plan.buildings.splice(0) }", "far": "{ far: true }"}
+ELSEWHERE_CASES = {"above": "{ from: 1 }", "minus": '{ how: "minus" }', "wheel": '{ how: "wheel" }', "phone": '{ layout: "phone" }', "none": "{ prep: (m) => m.plan.buildings.splice(0) }", "far": "{ far: 1 }", "far-other": "{ far: -1 }"}
 
 
 @needs_node
@@ -2604,7 +2604,7 @@ def test_plus_elsewhere_and_on_the_phone_and_in_a_city_with_no_project_is_as_bef
 console.log(JSON.stringify(await plus(@CASE@)));
 """.replace("@CASE@", ELSEWHERE_CASES[case]))
     assert got["after"]["zoom"] == (1 if case == "minus" else 2) * got["before"]["zoom"], got
-    if case == "far":
+    if case.startswith("far"):
         assert got["inView"] == 0, f"the far corner shows no building: {got}"
     if case == "phone":
         assert got["off"][1] > 1, got
@@ -2871,16 +2871,73 @@ console.log(JSON.stringify({ id, rows }));
 
 
 @needs_node
-def test_a_plus_in_a_move_that_no_plus_started_zooms_about_the_middle(tmp_path):
-    """A click has just started a flight and the camera is still at the lowest level: "+" is not the overview's "+" (W2-126)."""
-    out = node(tmp_path, RIG + PRESSED.replace("LAYOUT", "desk") + r"""
-const x = c.x, y = c.y;
-world.flyTo({ kind: "building", id: model.plan.buildings[0].id });
-world.zoomBy(1);
-await still();
-console.log(JSON.stringify({ moved: Math.hypot(c.x - x, c.y - y), z: c.zoom }));
+@pytest.mark.parametrize("layout", ["desk", "phone"])
+def test_a_plus_in_a_flight_to_a_building_goes_on_to_where_the_flight_ends(tmp_path, layout):
+    out = node(tmp_path, RIG + PRESSED.replace("LAYOUT", layout) + r"""
+const f = model.plan.buildings[model.plan.buildings.length - 1];
+world.flyTo({ kind: "building", id: f.id }); await still();
+const landed = { x: c.x, y: c.y, z: c.zoom };
+const rows = [];
+/* gaps in ms from the flight's start to the press, and between the presses */
+for (const gaps of [[0], [120], [300], [0, 0], [120, 120]]) {
+  world.fit(); route = null; await still();
+  route = f.id; world.flyTo({ kind: "building", id: f.id });
+  for (const gap of gaps) { if (gap) await run(1, gap, 2); world.zoomBy(1); }
+  await still();
+  const i = c.insets, mid = (z, x, y) => [x + (i.left - i.right) / 2 / z, y + (i.top - i.bottom) / 2 / z];
+  const [ax, ay] = mid(c.zoom, c.x, c.y), [bx, by] = mid(landed.z, landed.x, landed.y);
+  rows.push({ gaps, up: c.zoom - landed.z, off: Math.hypot(ax - bx, ay - by), route, focus: world.focus() });
+}
+console.log(JSON.stringify({ id: f.id, landed, rows }));
 """)
-    assert out["z"] > 0.5 and out["moved"] <= 0.5, out
+    for r in out["rows"]:
+        assert r["up"] > 0 and r["off"] <= 1, f"a level further in on the same place: {r}"
+        assert r["route"] == r["focus"] == out["id"], r
+
+
+@needs_node
+def test_a_plus_in_any_other_move_zooms_about_the_middle(tmp_path):
+    """"0" from somewhere else is a move with no place of its own: a "+" in it is the camera's own step, whether or not a "+" started a move before."""
+    out = node(tmp_path, RIG + PRESSED.replace("LAYOUT", "desk") + r"""
+const rows = [];
+const middle = async (label) => { const x = c.x, y = c.y; world.keyPress({ key: "0", preventDefault() {} }, null); world.zoomBy(1); await still(); rows.push({ label, moved: Math.hypot(c.x - x, c.y - y) }); };
+world.control.input.panBy(400, 300); await still();
+await middle("after a drag at the lowest level");
+world.fit(); await still();
+world.zoomBy(1); await still(); world.zoomBy(1); await still();
+await middle("after two \"+\"");
+console.log(JSON.stringify(rows));
+""")
+    for r in out:
+        assert r["moved"] <= 0.5, r
+
+
+@needs_node
+def test_the_whole_city_forgets_an_agent_the_flight_to_which_it_ended(tmp_path):
+    out = node(tmp_path, RIG + PRESSED.replace("LAYOUT", "desk") + r"""
+const f = model.plan.buildings[0];
+world.flyTo({ kind: "agent", project: f.id, agent: "ada" }); await run(1, 16, 2);
+world.fit(); await still();
+world.control.flyTo({ kind: "building", id: f.id }, { animate: false });          // the camera alone: the world's own flight would forget the agent itself
+await still();
+const after = world.followingKey();
+console.log(JSON.stringify({ after, mounted: Boolean(world.interiorOf(f.id)) }));
+""")
+    assert out["mounted"] and out["after"] is None, out
+
+
+@needs_node
+def test_a_minus_in_the_flight_to_an_agent_ends_the_wish_to_follow_it(tmp_path):
+    out = node(tmp_path, RIG + PRESSED.replace("LAYOUT", "phone") + r"""
+const f = model.plan.buildings[0];
+world.flyTo({ kind: "agent", project: f.id, agent: "ada" }); await run(1, 120, 2);
+world.zoomBy(-1); await still();
+const out = { before: c.zoom };
+world.zoomBy(1); await still(); await run(60, 16, 1);
+console.log(JSON.stringify({ ...out, after: c.zoom, following: world.followingKey(), levels: c.levels() }));
+""")
+    levels = out["levels"]
+    assert out["following"] is None and levels.index(out["after"]) == levels.index(out["before"]) + 1, out
 
 
 @needs_node
