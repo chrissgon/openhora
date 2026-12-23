@@ -483,9 +483,9 @@ with no version; a skill folder that changed during the event. An incomplete eve
 skill either: resume it. The reason is printed, and stored in benchmark.json "scratch".
 An extra CA. With WB_EVAL_EXTRA_CA set (the executor's opt-in for a host behind a TLS-intercepting egress), an event is a trial unless
 the gate file says "extra_ca_evidence": true; a trial is recorded in event.json ("extra_ca_trial") and stays one when it is resumed.
-A web case is refused before the event exists (a web run does not trust the extra CA), a quick test of a skill that has one
-included; an event starts only with 4 GB free (evals-workspace/ and the temporary base). The event line carries "upstream_tls":
-"extra-ca" exactly when the executor reported it; benchmark.json carries "upstream_ca_sha256", "upstream_ca_passes" and "host_cpus".
+A web case runs: its container alone trusts the extra CA (the executor mounts it). An event starts only with 4 GB free
+(evals-workspace/ and the temporary base). The event line carries "upstream_tls": "extra-ca" exactly when the executor reported it;
+benchmark.json carries "upstream_ca_sha256", "upstream_ca_passes" and "host_cpus".
 Extra variables. A variable named with --pass-env changes what a run is (an adapter reads several, and one replaces the runner by a command). The event
 line names them in "extra_pass_env", and such an event is a trial. The runner refuses the variables that would sign a host
 or the password manager back in: the git-host and npm tokens, and the whole OP_ family (OP_SERVICE_ACCOUNT_TOKEN, OP_SESSION_*,
@@ -2974,15 +2974,6 @@ def run_event(argv, cleanup):
         die(f"case(s) {', '.join(webbed)} of {o['skill']} set \"allow_web\": a local model's run has no web (its network reaches "
             "its model server and nothing else; web cases of a local model are a later package). Run the others with "
             f"--cases <ids> (a partial test).", 2)
-    if extra_ca_requested() and any(web.values()) and not closing:
-        # A web run does TLS from the run container, which does not trust the extra CA: its fetches would fail and its scores would
-        # not be the Mac's. Stopped here, before any event folder, because a refusal raised later comes back as a capped adapter failure.
-        webbed = [str(c["id"]) for c in cases if web[c["id"]]]
-        if o.get("quick"):
-            die(f"case(s) {', '.join(webbed)} of {o['skill']} set \"allow_web\": a web run does not work behind an extra CA "
-                "(WB_EVAL_EXTRA_CA), and a quick test takes no --cases. Run this quick test on the Mac, with no extra CA.", 2)
-        die(f"case(s) {', '.join(webbed)} of {o['skill']} set \"allow_web\": a web run does not work behind an extra CA "
-            "(WB_EVAL_EXTRA_CA). Run the others with --cases <ids> (a partial test), and the web cases on the Mac, with no extra CA.", 2)
     # Only the cases the gate file lists run on the open network: nothing else opens it, whatever a case says.
     unlisted = [str(c["id"]) for c in cases if web[c["id"]] and not status.web_case_allowed(gate, o["skill"], c["id"])]
     if o.get("skill_dir"):  # a skill from outside is in no list: its web cases are for the flag and the audit (imported_event_problems)
