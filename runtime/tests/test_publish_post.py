@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import datetime
 import hashlib
+import importlib.util
 import json
 import os
 import shutil
@@ -894,6 +895,59 @@ def test_a_scheduled_job_for_this_key_pinned_to_another_ledger_opens_no_effect_a
     assert out["code"] == "ledger_differs" and confirmed(world) == []
     scheduled(world, [])
     assert approve_and_fire(world, item)["task_state"] == "done" and len(posts(world)) == 1
+
+
+@pytest.mark.parametrize("job_id", [KEY, "2027-10-13-unrelated"], ids=["this post's id", "another id"])
+def test_a_job_the_scheduler_cannot_read_opens_no_effect_and_blocks_the_approval(world, job_id):
+    """Whatever its id says: its command, so its key and its ledger, cannot be read."""
+    task, item = opened(world)
+    scheduled(world, [{"id": job_id, "status": "unreadable", "record_problem": "the job record is not valid JSON", "plist_present": True}])
+    with pytest.raises(ops_core.OpsError) as refused:
+        approve(world, item)
+    assert f"cannot read the saved data of the job {job_id}," in str(refused.value) and f"cancel --id {job_id} --confirmed" in str(refused.value)
+    assert run_task(world, add(world))["code"] == "ledger_differs"
+    assert confirmed(world) == [] and len(scheduled_jobs(world)) == 1 and posts(world) == []
+
+
+def test_an_unreadable_jobs_own_sentence_is_what_the_refusal_says_to_do(world):
+    task, item = opened(world)
+    reason = "This folder is not named like a job. Move /jobs/Old out of the jobs folder."
+    scheduled(world, [{"id": "Old", "status": "unreadable", "record_problem": "the folder's name is not a job id", "reason": reason}])
+    with pytest.raises(ops_core.OpsError) as refused:
+        approve(world, item)
+    assert reason in str(refused.value) and "cancel --id" not in str(refused.value) and confirmed(world) == []
+
+
+@pytest.mark.parametrize("provider", ["launchd", "systemd"])
+def test_a_folder_the_real_list_cannot_look_into_refuses_the_post(tmp_path, monkeypatch, capsys, provider):
+    """A job.json that cannot be looked at, under a name that is no job id, is not "no record": what it pins is not known."""
+    spec = importlib.util.spec_from_file_location(f"{provider}_for_ledger", st.REPO / "providers" / "scheduler" / f"{provider}.py")
+    scheduler = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(scheduler)
+    for name in [n for n in os.environ if n.startswith("PUBLISHER_")]:
+        monkeypatch.delenv(name)
+    monkeypatch.setenv("SCHEDULER_HOME", str(tmp_path))
+    (tmp_path / "Old folder").mkdir()
+    real = os.lstat
+
+    def lstat(path, *args, **kwargs):
+        if str(path) == str(tmp_path / "Old folder" / "job.json"):
+            raise PermissionError(13, "Permission denied")
+        return real(path, *args, **kwargs)
+
+    monkeypatch.setattr(os, "lstat", lstat)
+
+    class Resolve:
+        ProviderCallError = RuntimeError
+        provider_environment = staticmethod(lambda *args, **kwargs: {})
+
+        @staticmethod
+        def call(cls, verb, args, **kwargs):
+            assert scheduler.main(["list"]) == 0
+            return json.loads(capsys.readouterr().out)
+
+    problem = st.load("publish_payload").ledger_problem(Resolve, str(st.REPO), "linkedin", KEY, [], "/x/ledger.json")
+    assert problem and "cannot read the saved data of the job Old folder" in problem
 
 
 def scheduler_mode(world, **mode):

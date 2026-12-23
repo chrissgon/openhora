@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -73,6 +74,28 @@ def runs_this_approval(job, key: str, digest: str) -> bool:
     return ran and pair("--key", key) and pair("--approved-sha256", digest)
 
 
+JOB_ID = re.compile(r"[a-z0-9][a-z0-9.-]{0,62}")      # the scheduler's rule for a job id
+UNREAD = "the scheduler cannot read the saved data of this job, so it is not known whether this approval set it"
+
+
+def not_cancelled_because(answer: dict):
+    """Why the scheduler's answer to `cancel --confirmed` does not say the post was stopped before it could go out, or None. An answer with no status
+    at all is taken as cancelled: both providers always print one."""
+    status = answer.get("status", "cancelled")
+    if answer.get("record_problem"):
+        return "the job was stopped, but its saved data could not be used, so it is not known whether it ran: look for the post"
+    if status == "done":
+        return "the job already ran, so the post is out: look for it"
+    if status == "failed" or answer.get("interrupted"):
+        return "the job was stopped while it ran or had failed, so the post may be out: look for it"
+    if status != "cancelled":
+        named = f" ({status})" if status in ("scheduled", "running", "refused", "missed") else ""
+        return f"the job had already ended without publishing{named}"
+    if answer.get("unloaded") is False:
+        return "the job is recorded as cancelled and will not run, but its removal could not be confirmed: run the scheduler's cancel again"
+    return None
+
+
 def withdraw_job(call, key: str, digest: str) -> dict:
     """Cancel the job this approval set, with the scheduler's cancel verb (the dry run, then `--confirmed`), after the scheduler's `list` shows that the
     job of that id is this approval's."""
@@ -87,10 +110,21 @@ def withdraw_job(call, key: str, digest: str) -> dict:
         if not isinstance(jobs, list):
             return not_cancelled("the scheduler's list is not a list of jobs")
         if not any(isinstance(j, dict) and runs_this_approval(j, key, digest) for j in jobs):
+            unread = [str(j.get("id")) for j in jobs if isinstance(j, dict) and j.get("status") == "unreadable"]
+            if job in unread:
+                return not_cancelled(UNREAD)
+            if any(not JOB_ID.fullmatch(other) for other in unread):      # a folder whose name says nothing of whose job it holds
+                return not_cancelled("the scheduler cannot read the saved data of a job that may be this one, so it is not known whether this approval set it")
             return not_cancelled("no job of the scheduler was set by this approval (it already ran, or another approval or another tool owns the id)")
         plan = ["--id", job]
-        call.scheduler("cancel", plan + ["--dry-run"])
-        call.scheduler("cancel", plan + ["--confirmed"])
+        shown = call.scheduler("cancel", plan + ["--dry-run"])
+        would = shown.get("would_cancel") if isinstance(shown, dict) else None
+        if isinstance(would, dict) and would.get("status") == "unreadable":
+            return not_cancelled(UNREAD)
+        answer = call.scheduler("cancel", plan + ["--confirmed"])
+        why = not_cancelled_because(answer if isinstance(answer, dict) else {})
+        if why:
+            return not_cancelled(why)
     except effects.EffectError as e:
         return not_cancelled(str(e.reason))
     return {"job": job, "state": "cancelled", "by_hand": by_hand}
