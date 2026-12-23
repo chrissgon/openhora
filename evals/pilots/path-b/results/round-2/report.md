@@ -271,7 +271,7 @@ Decision: rule 1, answer **report**
 - Arithmetic on the report's tables: B completed 0.60 of its original runs and 0.33 of its held-out runs, a gap of 0.27. Its unanswered share goes from 0.27 to 0.42, so 0.15 of that gap is unanswered questions; the other 0.12 is runs that ended incomplete (0.13 to 0.25).
 - P completed 0.80 and 0.83, so it has no such gap.
 - Which arm it favours: the patched keys favour B on the original tasks. In the comparison of the arms, the unanswered questions count against B far more than against P (9 runs against 1).
-- **This bounds the result and does not replace the decision, which is rule 1.** Arithmetic on the report's tables, outside the rule: the most B can reach by answering its 9 unanswered runs is 22, equal to P. `b − p ≥ 6` is out of reach even if all 27 of B completed (27 − 22 = 5), and B's cost per correct result would still be at least 1.6556 / 27 = 0.0613, above P's 0.0280. So no answer key could turn this round into "B goes ahead"; with every question answered, the rule would have said "stop B, and invest in checks and skills".
+- **This bounds the result and does not replace the decision, which is rule 1.** Arithmetic on the report's tables, outside the rule: the most B can reach by answering its 9 unanswered runs is 22, equal to P. `b − p ≥ 6` is out of reach even if all 27 of B completed (27 − 22 = 5), and B's cost per correct result would still be at least 1.6556 / 27 = 0.0613, above P's 0.0280. So no answer key could turn this round into "B goes ahead"; if all 9 of those runs had been answered and had completed, the rule would have said "stop B, and invest in checks and skills".
 
 ### Closing offers (G5)
 
