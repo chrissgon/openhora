@@ -96,6 +96,7 @@ export function createCaptionReview(env) {
   let task = null;
   let argMode = null;
   let data = null;             // the answer of captions-read
+  let seenRevision = null;     // the revision of the captions last read: what a preview shows belongs to it
   let readError = "";
   let loading = false;
   let sel = null;              // {from, to}
@@ -277,6 +278,17 @@ export function createCaptionReview(env) {
 
   // ---- reading ---------------------------------------------------------------------------------------------------------------------------
 
+  /** A preview shows what a confirm would send, and a set what an approval would approve: both belong to the words they were read for. */
+  function dropPreviews() {
+    mediaPreview = null;
+    webPreview = null;
+    explainPreview = null;
+    mediaApproval = null;
+    audioApproval = null;
+    ownInfo = {};
+    mediaLine = "";
+  }
+
   async function loadStill(mine) {
     stillLine = "";
     if (!data || data.still === null || data.still === undefined) return;
@@ -303,6 +315,9 @@ export function createCaptionReview(env) {
       if (mine !== generation) return;
       data = answer;
       readError = "";
+      const revision = data && data.view ? data.view.revision : null;
+      if (seenRevision !== null && revision !== seenRevision) dropPreviews();
+      seenRevision = revision;
       const words = data && data.view ? data.view.words : [];
       const there = (i) => words.some((w) => w.index === i);
       if (!(keep && sel && there(sel.from) && there(sel.to))) {
@@ -352,7 +367,7 @@ export function createCaptionReview(env) {
       await env.api.captionsEdit(project(), task, data.view.revision, list);
       if (mine !== generation) return;
       edited = true;
-      audioApproval = null;      // an edit may have changed the sounds: the approval is read again
+      dropPreviews();      // the saved words are no longer the ones any preview or set shows
       addFor = null;
       catalogueOpen = false;
       formProblem = "";
@@ -1420,6 +1435,7 @@ export function createCaptionReview(env) {
       task = openTask;
       argMode = mode === undefined ? null : mode;
       data = null;
+      seenRevision = null;
       readError = "";
       sel = null;
       fieldText = null;
@@ -1437,6 +1453,7 @@ export function createCaptionReview(env) {
       mediaFound = null;
       mediaFetched = null;
       mediaApproval = null;
+      audioApproval = null;
       webPreview = null;
       explainPreview = null;
       ownInfo = {};

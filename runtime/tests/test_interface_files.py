@@ -331,7 +331,7 @@ POST_READS: dict[str, str] = {}
 # Today's writes the guard named by hand before it was derived (16), and the 10 POST functions of G-3 that A-4 added (test_interface_app_client.py):
 # the derived set must hold every one of them.
 KNOWN_WRITES = {"answer", "release", "approve", "reject", "request", "route", "cancel", "retry", "handOver", "verdict", "setMode", "setModel", "giveConsent",
-                "say", "sync", "dispatch"}
+                "say"}
 G3_WRITES = {"profileSet", "profileAccept", "profileReject", "sourceAdd", "sourceImport", "sourceRefresh", "sourceDescribe", "remind", "reminderForget",
              "reminderRestore"}
 MOUNTS = INTERFACE / "js" / "app" / "mount"

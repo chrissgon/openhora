@@ -774,16 +774,6 @@ export function say(p, text, { conversation: name, signal } = {}) {
   return mocked("say", () => send("POST", `/projects/${enc(p)}/conversation`, { body: { text, conversation: name }, signal }));
 }
 
-/** POST /projects/{p}/sync (job): {dry_run?, take?, path?}. */
-export function sync(p, { dryRun, take, path, signal } = {}) {
-  return mocked("sync", () => send("POST", `/projects/${enc(p)}/sync`, { body: { dry_run: dryRun, take, path }, signal }));
-}
-
-/** POST /projects/{p}/dispatch (job). */
-export function dispatch(p, options) {
-  return mocked("dispatch", () => send("POST", `/projects/${enc(p)}/dispatch`, options));
-}
-
 /** GET /jobs/{id}: a job again, with state "running", "done" or "failed". */
 export function job(id, options) {
   return mocked("job", () => send("GET", `/jobs/${enc(id)}`, options));

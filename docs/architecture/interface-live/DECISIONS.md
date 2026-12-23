@@ -186,3 +186,5 @@ One line per decision. "Maintainer" means the maintainer answered it; "recommend
 - W2-122: CL5 (D6): `world.point(id)` is part of the world's API, for boards and the check; `CityModel.pointed` is gone. 2026-12-23.
 - W2-123: CL5 (D7): the corners keep the agents' 12 px on buildings of 200 to 1000 px, since the request is "like agents". 2026-12-23.
 - W2-124: CL5 (D8): the mark stands on the screen, not in the world, so that no clip, light, neighbour or camera scale reaches it. 2026-12-23.
+- W2-B6-1: API-B6a: every change of the captions' revision drops the previews and both read sets (media and sounds), not only the five the plan names: a confirm button must stand under the words it sends. 2026-12-23.
+- W2-B6-2: API-B6a: the reminder's `to` fallback of the mount is removed: with no recipients read there is no form, so it could not be reached. 2026-12-23.

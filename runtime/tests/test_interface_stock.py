@@ -463,3 +463,57 @@ def test_the_web_search_sends_nothing_until_the_words_are_confirmed_and_each_web
 
 # The deliver card's credits and sound licences, read for this computer's own page only and drawn as text, are the new card's: their tests are
 # test_interface_app_card.py (the mount's reads, over the real shell) and test_interface_blocks_decision_card.py (the block draws them as text).
+
+
+# --- a preview shows the words that will go (API-B6, R1) --------------------------------------------------------------------------------------
+
+PREVIEWS = DIALOG + r"""
+const offered = { available: true, button: "Explain the text found", by: null, slots: [] };
+const extra = (stale) => (calls, results) => ({
+  videoMediaWebsearch: async (p, t, confirm) => { calls.push(["web", confirm]); results.jw = { confirmed: false, slots: [], skipped: [], message: "Web words: shop front." }; return { job: "jw" }; },
+  videoMediaScanExplain: async (p, t, confirm) => { calls.push(["explain", confirm]); results.je = { confirmed: false, message: "Text to explain.", confirm: "Send this text and explain it", slots: [], left_out: [] }; return { job: "je" }; },
+  videoMediaApprove: async (p, t, hash) => {
+    calls.push(["approve", hash || null]);
+    return { approved: Boolean(hash), sha256: HASH, credits: [], needs_own_approval: [], provided: [], explained: offered, set: { assets: [] } };
+  },
+  ...(stale.on ? { captionsEdit: async () => { stale.state.view.revision += 1; throw Object.assign(new Error("refused: stale_revision revision"), { name: "ApiError", status: 409, word: "refused" }); } } : {}),
+});
+const stale = { on: false, state: null };
+const shown = (r) => ({ find: labels(r.el).includes("Send the words and search"), web: labels(r.el).includes("Send the words and search the web"), explain: labels(r.el).includes("Send this text and explain it"),
+  approve: labels(r.el).includes("Approve the media"), words: byClass(r.el, "wb-cr-media-words").length, text: ["These words will be sent to shelf", "Web words", "Text to explain"].filter((t) => textOf(r.el).includes(t)) });
+const walkTo = async (r) => {
+  stale.state = r.state;
+  await r.review.open(900, "review"); await settle();
+  type(tag(byClass(r.el, "wb-cr-media-slot")[0], "input")[0], "shop front"); click(btn(r.el, "Use these words")); await settle();
+  click(btn(r.el, "Find media")); await settle(); click(btn(r.el, "Send the words and search")); await settle();
+  click(btn(byClass(r.el, "wb-cr-candidate")[0], "Pick this")); await settle(); click(btn(r.el, "Fetch the picks")); await settle(); click(btn(r.el, "Read the media set")); await settle();
+  click(btn(r.el, "Explain the text found")); await settle();
+  click(btn(r.el, "Find media")); await settle(); click(btn(r.el, "Search the web")); await settle();
+};
+// a saved edit drops every preview and the set that was read
+const r = makeStock({ extraApi: extra(stale) });
+await walkTo(r);
+out.before = shown(r);
+type(tag(byClass(r.el, "wb-cr-media-slot")[0], "input")[0], "market stall"); click(btn(r.el, "Use these words")); await settle();
+out.saved = shown(r);
+// captions changed elsewhere: the read that finds another revision drops them too
+const other = { on: false, state: null };
+const s = makeStock({ extraApi: (calls, results) => ({ ...extra(stale)(calls, results), captionsEdit: async (p, t, rev, edits) => {
+  if (!other.on) { for (const e of edits) { const row = s.state.view.slots.find((x) => x.slot === e.slot); if (e.op === "slot_search") { row.search = e.search; row.want = e.want; } if (e.op === "slot_asset") row.pick = e.pick; } s.state.view.revision += 1; return {}; }
+  s.state.view.revision += 1; throw Object.assign(new Error("refused: stale_revision revision"), { name: "ApiError", status: 409, word: "refused" });
+} }) });
+await walkTo(s);
+other.on = true;
+click(btn(s.el, "Clear the pick")); await settle();
+out.elsewhere = shown(s);
+console.log(JSON.stringify(out));
+"""
+
+
+@needs_node
+def test_a_preview_and_a_set_that_was_read_go_when_the_captions_change(tmp_path):
+    got = run_node(tmp_path, PREVIEWS)
+    assert got["before"]["find"] and got["before"]["web"] and got["before"]["explain"] and got["before"]["approve"]
+    gone = {"find": False, "web": False, "explain": False, "approve": False, "words": 0, "text": []}
+    assert got["saved"] == gone, "a saved edit: the confirm buttons stand under no words that were not previewed"
+    assert got["elsewhere"] == gone, "another revision read from the service drops them too"
