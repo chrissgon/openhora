@@ -140,19 +140,21 @@ def _both(first: dict, second: dict, spent: dict, after: dict) -> dict:
     return out
 
 
-def with_rest(cfg: dict, decision: dict, rests: list) -> dict:
+def with_rest(cfg: dict, decision: dict, rests: list, numbers=None) -> dict:
     """The plan decision with what its tasks do not cover: one entry of payload["unrouted"] and one line after `Source:` for
-    each rest, and the title says that it is a part. The tasks, and so the plan's hash, do not change."""
-    rests = [workcopy.masked_reply(rest)[0] for rest in rests if rest]
-    if not rests:
+    each rest, and the title says that it is a part. The tasks, and so the plan's hash, do not change. numbers, for a request of
+    several deliveries, holds the delivery of each rest, which its line then names."""
+    kept = [(number, workcopy.masked_reply(rest)[0]) for number, rest in zip(numbers or [None] * len(rests), rests) if rest]
+    if not kept:
         return decision
+    rests = [rest for _, rest in kept]
     with phrases.scope(None):     # the project's language, whoever the line is being handled for
         item = phrases.text("REST_OF_REQUEST", cfg)
     payload = decision["payload"]
     entries = [{"item": item, "why": PART, "reply": rest} for rest in rests]
     body = decision["body"].split("\n")
     at = next(n for n, line in enumerate(body) if line.startswith("Source:")) + 1
-    body[at:at] = [f"Not planned: {rest}" for rest in rests]
+    body[at:at] = [f"Not planned: {rest}" if number is None else f"Not planned (delivery {number}): {rest}" for number, rest in kept]
     return {**decision, "title": TASKS_COUNT.sub(rf"(\1, a {PART})", decision["title"]), "body": "\n".join(body),
             "payload": {**payload, "unrouted": [*(payload.get("unrouted") or []), *entries]}}
 

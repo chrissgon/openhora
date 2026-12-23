@@ -330,7 +330,8 @@ def _route_deliveries(ctx: dict, request: dict, parts: dict) -> dict:
         decision = ops_waits.annotate(ctx, request, {"kind": "plan", **combined["plan"]})
         decision["payload"] = {**decision["payload"], **call["common"], "router_runs": runs}
         planned = {d["item"] for d in combined["deliveries"]}   # a delivery left out is shown whole, with no rest of it
-        decision = ops_simple_route.with_rest(ctx["cfg"], decision, [e["rest"] for e in routed if e["item"] in planned])
+        left = [(n, e["rest"]) for n, e in enumerate(routed, 1) if e["item"] in planned]
+        decision = ops_simple_route.with_rest(ctx["cfg"], decision, [rest for _, rest in left], [n for n, _ in left])
         kind = "plan"
     else:
         replies = "\n\n".join(f"--- delivery {n}: {e['item']} ---\n{e['reply'].rstrip()}" for n, e in enumerate(routed, 1))

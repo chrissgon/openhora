@@ -395,7 +395,7 @@ def test_a_request_of_two_deliveries_where_one_has_a_rest(world):
     assert out["kind"] == "plan" and out["unrouted"] == 0 and len(world["lab"].calls) == 2
     assert [u["reply"] for u in decision["payload"]["unrouted"]] == ["and print it"]
     assert decision["title"].endswith("(2 tasks, a part of the request)")
-    assert "Not planned: and print it" in decision["body"]
+    assert "Not planned (delivery 2): and print it" in decision["body"].split("\n")
 
 
 @pytest.mark.parametrize("answers, shown", [((said("none"),), "short"), (("not json", "{still not}"), "Path: none")],   # a phone says "Path" for "Route"
