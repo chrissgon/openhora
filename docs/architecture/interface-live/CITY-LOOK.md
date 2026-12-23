@@ -144,9 +144,13 @@ The project's patio, the 260 by 170 deck east of a building of 3 to 10 columns, 
 
 Planters, tables and benches have no winter or autumn picture, so they stay as they are under snow, as in the parks.
 
-## G. What is still as written
+## G. CW6a: the old city painter is gone
 
-CL4, CL-P2, CL5 and CW6 are built as r3 says, with the two-argument `buildingBox` and `yardRows`.
+The city of one street, painted on the main thread, is deleted: `cityPainter` and its picture caches, the 108 art px facade (`paintFacade`, `facadeHeight`, `facadeSpec`), `paintGround` with its lot geometry and far lawn, the branches of the dresses for that facade and its ground, `cellPicture`, `plazaPicture`, `blockSeed` and the unused tile, light and facade caches and light key of `worldPainter`. A dress hook is given `{ variant, w, g, units }`. The gallery's UB-11b buildings are the facade over a footprint at the mip 1/8. No picture of the world changed (the hashes of 360 facades and of 27 ground tiles and one low tile are the same, and `COMPOSE_VERSION` stays 3). Where the sections below name the old painter, they are history. Of section A's minors, the winter yard fallback, the labels above the yard and the building with no facade data are closed, as is section C's Z9 assertion (W2-100 to W2-103).
+
+## H. What is still as written
+
+CL4, CL-P2, CL5 and CW6b are built as r3 says, with the two-argument `buildingBox` and `yardRows`.
 
 ---
 
