@@ -47,7 +47,7 @@ const FAR = Object.freeze({ lo: 0.6, hi: 1.6 });
  *   projects: { id: string, name: string, agents?: number, waiting?: boolean }[], light?: { mode: "auto" | "day" | "night", offset: number | null } }} WorldModel
  * The painter of the world (app/city-art.js `worldPainter`): each call resolves with a picture, or null when it was cancelled.
  * @typedef {{ caches: { interiors: { get: (k: string) => any, set: (k: string, v: any) => void, keep: (w: ReadonlySet<string>, m: number) => number } },
- *   fallbacks: { lawn: (dress: string | null) => string, yard: () => string, wall: (seed: number) => string },
+ *   fallbacks: { yard: () => string, wall: (seed: number) => string },
  *   keys: { tile: (plan: any, dress: string | null, tx: number, ty: number, m?: number) => string, facade: (spec: any) => string, interior: (dress: string | null, plan: { key: string }) => string },
  *   facade: (spec: any, priority?: number) => Promise<Pixels | null>, ground: (spec: any, priority?: number) => Promise<Pixels | null>, groundJob: (spec: any) => any, low: (spec: any, priority?: number) => Promise<Pixels | null>,
  *   lamps: (plan: any, dress: string | null, rect: { x: number, y: number, w: number, h: number }) => { x: number, y: number }[], lampsReady: (plan: any, dress: string | null, rect: { x: number, y: number, w: number, h: number }, more: () => boolean) => boolean, interior: (dress: string | null, plan: any, priority?: number) => Promise<Pixels | null>, occluders: (dress: string | null, plan: any, priority?: number) => Promise<{ pieces?: any[] } | null> }} WorldPainter
@@ -991,7 +991,7 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
   function facadeOf(m, f, priority) {
     const data = model.facades[f.id];
     if (!data) return;
-    // lit windows are painted lit at night (3.6); by day none (the facade of a ready building lights the bays of the rooms WP-9 lights: CW6)
+    // lit windows are painted lit at night (3.6); by day none. `nightBays` is the rule of every building, ready or not (W2-100)
     const lit = ambient().night >= 0.12 ? data.nightBays : [];
     // while a move runs, the mip of its end: the picture is there when the camera rests (CITY-LOOK Z12)
     const mip = mipOf(endLevel(), dpr()).m;

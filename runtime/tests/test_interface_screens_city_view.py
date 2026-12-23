@@ -245,7 +245,7 @@ const s = make("desk", "ready");
 const entries = Array.from({ length: 7 }, (_, i) => ({ id: `p${i}`, name: `Project ${i}`, config: { accepted: true } }));
 const list = cityProjects(entries, {});
 const plan = planOf(list);
-const model = { ...cityModel("ready"), projects: list, plan, facades: facadesOf(plan, list, {}), interiors: {} };
+const model = { ...cityModel("ready"), projects: list, plan, facades: facadesOf(plan, list), interiors: {} };
 s.set(model);
 await pump(8);
 const first = all(s.el, ".wb-scr-02-bld").length;

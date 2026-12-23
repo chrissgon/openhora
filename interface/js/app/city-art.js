@@ -4,7 +4,6 @@
 // literal: the art's own modules do (the app modules' rule, stated beside dress.js's accessories).
 import { FACADE_STYLES, FACADE_VARIANTS } from "../office/art/city/facade.js";
 import { fnv1a32 } from "../office/hash.js";
-import { lawnColourOf } from "../office/art/city/ground.js";
 import { floorMean } from "../office/art/city/surface.js";
 import { COMPOSE_VERSION, lampsOf } from "../office/city/compose.js";
 import { blocksIn, sliceOf as planSlice } from "../office/city/plan.js";
@@ -29,11 +28,10 @@ function keep(map, key, value, limit) {
 
 /**
  * A cache of the pictures the screen made (canvases), keyed by strings. `keep(wanted, margin)` is the end of a frame's work: what is not in `wanted` and is past
- * `margin` entries is evicted, the least recently used first, and freed (m15). Pure bookkeeping: it never makes a picture.
+ * `margin` entries is evicted, the least recently used first. Pure bookkeeping: it never makes a picture.
  * @template V
- * @param {{ free?: (value: V) => void }} [options]
  */
-export function createPictureCache({ free } = {}) {
+export function createPictureCache() {
   /** @type {Map<string, V>} */
   const map = new Map();
   return {
@@ -48,8 +46,6 @@ export function createPictureCache({ free } = {}) {
     },
     /** @param {string} key @param {V} value */
     set(key, value) {
-      const old = map.get(key);
-      if (old !== undefined && old !== value && free) free(old);
       map.delete(key);
       map.set(key, value);
     },
@@ -64,11 +60,10 @@ export function createPictureCache({ free } = {}) {
      */
     keep(wanted, margin) {
       let evicted = 0;
-      for (const [key, v] of [...map]) {
+      for (const key of [...map.keys()]) {
         if (map.size <= wanted.size + margin) break;
         if (wanted.has(key)) continue;
         map.delete(key);
-        if (free) free(v);
         evicted++;
       }
       return evicted;
@@ -106,8 +101,6 @@ const tileKeys = new WeakMap();
 
 /** The flat colours shown where a picture is not painted yet (8.3): the screen holds no art, so the painter gives them. */
 export const fallbacks = Object.freeze({
-  /** The lawn under a ground tile that is not painted. @param {string | null} dress */
-  lawn: (dress) => lawnColourOf(dress),
   /** The back yard of a facade that is not painted: the mean of the grass the yard is painted with, in every dress. */
   yard: () => { const [r, g, b] = floorMean('grass', 11, 0.16); return `rgb(${r},${g},${b})`; },
   /** The wall of a facade that is not painted, from the building's seed. @param {number} seed */

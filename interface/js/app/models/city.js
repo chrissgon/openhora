@@ -9,7 +9,7 @@
 // accepted is not read: its agents answer 412, so the twin list says nothing of them (D-4: never an invented figure).
 //
 // The world (CITY-WORLD, CW4): the model also holds the city's plan (null until every accepted project's Footprint read has answered or failed, so that the first
-// view never reshuffles), the facades' data (the seed, the storeys, the bays and the bays lit at night, and the rooms each bay stands in) and the
+// view never reshuffles), the facades' data (the seed, the storeys, the bays and the bays lit at night) and the
 // interiors the mount made worlds for, each with its key (the plan's key and a hash of the reads it was made from), never a JSON copy of the world (m14).
 //
 // Grounding (D-4): the empty city's start line (`startCommand`) comes from the service's `service_start` (G-4, T-rr-23), a field of `GET /projects` that
@@ -117,10 +117,10 @@ export function cityStateOf(service, canvas) {
 /**
  * What the world draws a building's facade from, for each building of the plan (3.6): its seed, floors, agents, width, bays, the y of each storey, the bays lit at
  * night.
- * @param {import("../../office/city/plan.js").CityPlan} plan @param {CityProjectCols[]} projects @param {Record<string, { key: string, world: any }>} interiors
+ * @param {import("../../office/city/plan.js").CityPlan} plan @param {CityProjectCols[]} projects
  * @returns {Record<string, FacadeData>}
  */
-export function facadesOf(plan, projects, interiors) {
+export function facadesOf(plan, projects) {
   /** @type {Record<string, FacadeData>} */
   const out = {};
   for (const f of plan.buildings) {
@@ -179,7 +179,7 @@ export function cityOf({ projects, reads = {}, service, canvas, chrome, panel, s
   model.dress = dressFor({ clock, language: null, seasons });
   model.plan = settled && model.state !== "loading" && model.state !== "empty" && model.state !== "no-canvas" ? planOf(list) : null;
   model.interiors = interiors;
-  model.facades = model.plan ? facadesOf(model.plan, list, interiors) : {};
+  model.facades = model.plan ? facadesOf(model.plan, list) : {};
   if (light) model.light = light;
   if (start && typeof start.command === "string" && start.command) model.startCommand = start.command;
   return model;

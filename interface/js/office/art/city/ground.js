@@ -415,15 +415,6 @@ export function paintGroundTile({ tx, ty, slice, dress = null }) {
 }
 
 /**
- * The flat lawn colour of a dress, as a CSS colour: what a screen shows under a ground tile that is not painted yet (CITY-WORLD, 8.3).
- * @param {string | null} dress a calendar id
- * @returns {string}
- */
-export function lawnColourOf(dress) {
-  return lawnMean(artOfId(dress));
-}
-
-/**
  * A low tile: the ground of the world window `rect` (world px) at mip `m` (1/4 in the world; any mip for a board), `ceil(w * m)` by `ceil(h * m)`, painted straight from the
  * slice (never from 1:1 tiles). The lawn, the roads, the sidewalks and the walls are their flat colours (thin lines weighed by the part of a pixel they cover); the plaza's
  * paving and the fountain are their 1:1 picture halved down to `m`; every decor sprite is its own mip, its foot rounded to the mip's pixel. It never paints a facade.

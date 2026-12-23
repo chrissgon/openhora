@@ -248,7 +248,7 @@ const solo = cityPlan([]);
 const bf = city.buildings[0], btx = Math.floor(bf.x / 512), bty = Math.floor(bf.y / 512);
 const kw = wp.keys.tile(solo, null, btx, bty), kb = wp.keys.tile(city, null, btx, bty), k00 = wp.keys.tile(solo, null, 0, 0);
 const f0 = wp.keys.tile(city, null, 40, 40), fw = wp.keys.tile(wider, null, 40, 40);
-const cache = createPictureCache({ free: (v) => { v.freed = true; } });
+const cache = createPictureCache();
 const items = [1, 2, 3, 4, 5, 6].map((i) => ({ i }));
 items.forEach((v, i) => cache.set("k" + i, v));
 const evicted = cache.keep(new Set(["k4", "k5"]), 1);
@@ -258,7 +258,7 @@ console.log(JSON.stringify({
   tileSame: same(tile, direct), tileSize: [tile.w, tile.h], farSize: [far.w, far.h],
   facadeSame: same(facade, facadeDirect), lowSize: [low.w, low.h],
   pieces: occ.pieces.length, pieceKeys: Object.keys(occ.pieces[0]).sort(), pieceBuf: occ.pieces[0].buf.w > 0,
-  keys: [k0 === k1, k0 !== k2, k0 !== k3, kb !== kw, f0 === fw, k0.split("|").length], evicted, left, freed: items.map((v) => Boolean(v.freed)),
+  keys: [k0 === k1, k0 !== k2, k0 !== k3, kb !== kw, f0 === fw, k0.split("|").length], evicted, left,
   ids: [wp.keys.facade({ dress: "x", id: "a", seed: 9, entranceX: 300, lit: [2, 1], w: 768, floors: 2, m: 0.5 }), wp.keys.interior(null, { key: "k" })],
   // CL3 (MJ-G): the footprint's world origin is in the key of a facade that has a back yard (A2: 1 to 3 floors), and in no other
   at: [wp.keys.facade({ id: "a", w: 768, floors: 2, x: 64, y: 32 }), wp.keys.facade({ id: "a", w: 768, floors: 2, x: 64, y: 656 }), wp.keys.facade({ id: "a", w: 768, floors: 4, x: 64, y: 32 }), wp.keys.facade({ id: "a", w: 768, floors: 4, x: 64, y: 656 })],
@@ -270,7 +270,7 @@ console.log(JSON.stringify({
     assert out["pieces"] > 0 and out["pieceBuf"] and {"id", "ay", "x", "y", "buf"} <= set(out["pieceKeys"])
     assert out["keys"][:5] == [True] * 5, "the key follows the dress, the tile and the mip, changes with what is under the tile and ignores what is not"
     assert out["keys"][5] == 4
-    assert out["evicted"] == 3 and out["left"] == ["k3", "k4", "k5"] and out["freed"] == [True, True, True, False, False, False], "the oldest not in view go first, and are freed"
+    assert out["evicted"] == 3 and out["left"] == ["k3", "k4", "k5"], "the oldest not in view go first"
     assert out["ids"] == ["x|a|9|300|1,2|768|2|0.5|0,0", "plain|k"]
     assert out["at"][0] != out["at"][1], "a building a replan moves is painted again: its yard's lawn is painted at its world origin"
     assert out["at"][2] == out["at"][3], "a facade with no yard (four floors) does not depend on where it stands"
@@ -517,7 +517,7 @@ const q = halve(paintGroundTile({ tx: 1, ty: 1, slice: six, dress: null }));
 const half = [h.w, h.h, Array.from(h.data.slice(((256) * 512 + 256) * 4, ((256) * 512 + 256) * 4 + 4)).join() === Array.from(q.data.slice(0, 4)).join()];
 let tooLow = null;
 try { wp.ground({ plan: six, tx: 0, ty: 0, m: 0.25 }); } catch (e) { tooLow = e.message.length > 0; }
-console.log(JSON.stringify({ half, tooLow, fall: [typeof wp.fallbacks.lawn(null), /^#|^rgb/.test(wp.fallbacks.lawn(null)), /^#/.test(wp.fallbacks.wall(7))] }));
+console.log(JSON.stringify({ half, tooLow, fall: [typeof wp.fallbacks.yard(), /^#|^rgb/.test(wp.fallbacks.yard()), /^#/.test(wp.fallbacks.wall(7))] }));
 """)
     assert out["half"] == [512, 512, True], "the 1/2 ground tile is its four 1:1 tiles halved"
     assert out["tooLow"] is True

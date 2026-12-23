@@ -162,7 +162,7 @@ const plan = planOf(list);
 const { interiorOf } = await import("@JS@/app/models/city.js");
 const interiors = Object.fromEntries(entries.map((e) => [e.id, { ...interiorOf({ entry: e, reads: reads[e.id], setting: "important", daylight: "day" }), ahead: false }]));
 const base = worldView("fit", "phone").model;
-const model = { ...base, projects: list, plan, facades: facadesOf(plan, list, interiors), interiors };
+const model = { ...base, projects: list, plan, facades: facadesOf(plan, list), interiors };
 const phone = createWorld({ layout: "phone", painter, service, clock, dpr: () => 1, glass: paintPlan.glass, given: { zoom: 0.5, ox: 195 - plan.extent.x * 0.5 - plan.extent.w * 0.25, oy: 300 - plan.extent.y * 0.5 - plan.extent.h * 0.25 },
   measure: measureOf("phone") });
 phone.set(model);
@@ -191,7 +191,7 @@ const b0 = real.buildings[0];
 const plan = { ...real, buildings: real.buildings.map((f, i) => ({ ...f, x: b0.x + i * 200, y: b0.y })) };
 const interiors = Object.fromEntries(entries.map((e) => [e.id, { ...interiorOf({ entry: e, reads: reads[e.id], setting: "important", daylight: "day" }), ahead: false }]));
 const base = worldView("fit", "phone").model;
-const model = { ...base, projects: list, plan, facades: facadesOf(plan, list, interiors), interiors };
+const model = { ...base, projects: list, plan, facades: facadesOf(plan, list), interiors };
 const cx = b0.x + 700, cy = b0.y + 200;
 const phone = createWorld({ layout: "phone", painter, service, clock, dpr: () => 1, glass: paintPlan.glass, given: { zoom: 0.3, ox: 195 - cx * 0.3, oy: 300 - cy * 0.3 }, measure: measureOf("phone") });
 phone.set(model);
@@ -242,7 +242,7 @@ function i0(id) { return id.split("-")[1]; }
 const list = cityProjects(entries, {}).map((p) => ({ ...p, floors: 4 })); // four floors: the box is the footprint, so the labels meet as they did before the yard rows
 const plan = planOf(list);
 const base = worldView("fit", "phone").model;
-const model = { ...base, projects: list.map((p) => ({ ...p, name: `Project number ${i0(p.id)}` })), plan, facades: facadesOf(plan, list, {}), interiors: {} };
+const model = { ...base, projects: list.map((p) => ({ ...p, name: `Project number ${i0(p.id)}` })), plan, facades: facadesOf(plan, list), interiors: {} };
 const w = createWorld({ layout: "phone", painter, service, clock, dpr: () => 1, glass: paintPlan.glass, given: null, measure: measureOf("phone") });
 w.set(model);
 await run(20, 16, 3);
@@ -524,7 +524,7 @@ const list = cityProjects(entries, reads);
 const plan = planOf(list);
 const interiors = Object.fromEntries(entries.map((e) => [e.id, { ...interiorOf({ entry: e, reads: reads[e.id], setting: "important", daylight: "day" }), ahead: false }]));
 const base = worldView("fit").model;
-const model = { ...base, projects: list, plan, facades: facadesOf(plan, list, interiors), interiors };
+const model = { ...base, projects: list, plan, facades: facadesOf(plan, list), interiors };
 // plan v2: one project to a block, so two interiors share a view where a pair of rows meets (the first pair of the order)
 const [f0, f1] = plan.buildings, cx = (f0.x + f0.w / 2 + f1.x + f1.w / 2) / 2, cy = (f0.y + f0.h / 2 + f1.y + f1.h / 2) / 2;
 const w = createWorld({ layout: "desk", painter, service, clock, dpr: () => 1, glass: paintPlan.glass, given: { zoom: 0.55, ox: 881 - cx * 0.55, oy: 377 - cy * 0.55 }, measure: measureOf("desk") });
@@ -619,7 +619,7 @@ const read = async (n, bottom) => {
   const base = worldView("fit", "phone").model;
   const insets = { ...PHONE_MEASURE.insets, bottom };
   const w = createWorld({ layout: "phone", painter, service, clock, dpr: () => 1, glass: paintPlan.glass, given: null, measure: () => ({ ...PHONE_MEASURE, insets: { ...insets } }) });
-  w.set({ ...base, projects: list, plan, facades: facadesOf(plan, list, {}), interiors: {} });
+  w.set({ ...base, projects: list, plan, facades: facadesOf(plan, list), interiors: {} });
   await run(10, 16, 2);
   const c = w.control.camera;
   const centre = { x: c.x + (insets.left - insets.right) / 2 / c.zoom, y: c.y + (insets.top - insets.bottom) / 2 / c.zoom };
@@ -648,7 +648,7 @@ const real = planOf(list);
 const b0 = real.buildings[0];
 const plan = { ...real, buildings: real.buildings.map((f, i) => ({ ...f, x: b0.x, y: b0.y + i * 900 })) };
 const base = worldView("fit", "phone").model;
-const model = { ...base, projects: list, plan, facades: facadesOf(plan, list, {}), interiors: {} };
+const model = { ...base, projects: list, plan, facades: facadesOf(plan, list), interiors: {} };
 const w = createWorld({ layout: "phone", painter, service, clock, dpr: () => 1, glass: paintPlan.glass, given: { zoom: 1 / 4, ox: 195 - (b0.x + b0.w / 2) / 4, oy: 80 - b0.y / 4 }, measure: measureOf("phone") });
 w.set(model);
 await run(20, 16, 3);
@@ -680,7 +680,7 @@ const real = planOf(list);
 const b0 = real.buildings[0];
 const plan = { ...real, buildings: real.buildings.map((f, i) => ({ ...f, x: b0.x + i * 200, y: b0.y })) };
 const base = worldView("fit").model;
-const model = { ...base, projects: list, plan, facades: facadesOf(plan, list, {}), interiors: {} };
+const model = { ...base, projects: list, plan, facades: facadesOf(plan, list), interiors: {} };
 const cx = b0.x + 700, cy = b0.y + 200;
 const w = createWorld({ layout: "desk", painter, service, clock, dpr: () => 1, glass: paintPlan.glass, given: { zoom: 1 / 4, ox: 881 - cx / 4, oy: 377 - cy / 4 }, measure: measureOf("desk") });
 w.set(model);
@@ -706,7 +706,7 @@ const entries = Array.from({ length: 4 }, (_, i) => ({ id: `project-${i}`, name:
 const list = cityProjects(entries, {});
 const plan = planOf(list);
 const base = worldView("fit", "phone").model;
-const model = { ...base, projects: list, plan, facades: facadesOf(plan, list, {}), interiors: {} };
+const model = { ...base, projects: list, plan, facades: facadesOf(plan, list), interiors: {} };
 const meets = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 const rows = [];
 for (const dx of [-700, -500, -300, -100, 0, 100, 300, 500, 700]) {
@@ -814,7 +814,7 @@ import { BUILDING, facadeMetrics } from "@JS@/office/art/city/facade.js";
 import { cityProjects, planOf, facadesOf } from "@JS@/app/models/city.js";
 const list = cityProjects([{ id: "a", name: "A", config: { accepted: true } }], {});
 const plan = planOf(list);
-console.log(JSON.stringify({ door: BUILDING.doorX, metrics: facadeMetrics(1024, 2).doorX, model: facadesOf(plan, list, {}).a.geo.doorX }));
+console.log(JSON.stringify({ door: BUILDING.doorX, metrics: facadeMetrics(1024, 2).doorX, model: facadesOf(plan, list).a.geo.doorX }));
 """)
     assert out == {"door": 238, "metrics": 238, "model": 238}, "the world's door is footprint.x + 238, so the facade's default entrance is the right one"
 
@@ -866,7 +866,7 @@ const entries = Array.from({ length: 3 }, (_, i) => ({ id: `project-${i}`, name:
 const list = cityProjects(entries, {});
 const plan = planOf(list);
 const base = worldView("fit", "phone").model;
-const facades = facadesOf(plan, list, {});
+const facades = facadesOf(plan, list);
 const bare = plan.buildings[1].id;
 const model = { ...base, projects: list, plan, facades: { ...facades, [bare]: undefined }, interiors: {} };
 const w = createWorld({ layout: "phone", painter, service, clock, dpr: () => 1, glass: paintPlan.glass, given: null, measure: measureOf("phone") });
@@ -1478,7 +1478,7 @@ const list = cityProjects(entries, {}).map((p, i) => ({ ...p, floors: 1 + (i % 4
 const plan = planOf(list);
 const base = worldView("fit").model;
 const w = createWorld({ layout: "desk", painter, service, clock, dpr: () => 1, glass: paintPlan.glass, measure: measureOf("desk") });
-w.set({ ...base, projects: list, plan, facades: facadesOf(plan, list, {}), interiors: {} });
+w.set({ ...base, projects: list, plan, facades: facadesOf(plan, list), interiors: {} });
 await run(10, 16, 3);
 const m = measureOf("desk")();
 const rows = [];
@@ -1715,7 +1715,7 @@ const blocks = new Proxy(real.blocks, { get(t, key) { if (typeof key === "string
 const plan = { ...real, blocks };
 const base = worldView("fit").model;
 const world = createWorld({ layout: "desk", painter: sp.painter, service: sp.svc, clock, dpr: () => 1, glass: paintPlan.glass, given: null, measure: measureOf("desk") });
-world.set({ ...base, projects: list, plan, facades: facadesOf(real, list, {}), interiors: {} });
+world.set({ ...base, projects: list, plan, facades: facadesOf(real, list), interiors: {} });
 await run(40, 16, 3);
 const keys = new Set();
 const own = sp.painter.keys.tile.bind(sp.painter.keys);
@@ -2001,7 +2001,7 @@ async function tour(n, sx, sy) {
   const list = cityProjects(Array.from({ length: n }, (_, i) => ({ id: `p${i}`, name: `P${i}`, config: { accepted: true } })), {});
   const plan = planOf(list);
   const world = createWorld({ layout: "phone", painter: sp.painter, service: sp.svc, clock, dpr: () => DPR.v, glass: paintPlan.glass, given: null, measure: measureOf("phone") });
-  world.set({ ...base, projects: list, plan, facades: facadesOf(plan, list, {}), interiors: {} });
+  world.set({ ...base, projects: list, plan, facades: facadesOf(plan, list), interiors: {} });
   let most = 0;
   const c = world.control.camera;
   const step = async () => { await run(1, 16, 0); most = Math.max(most, world.stats().bytes); };
@@ -2098,7 +2098,7 @@ const view = async (size, dpr) => {
   DPR.v = dpr;
   const measure = () => ({ ...PHONE_MEASURE, ...size, insets: { ...PHONE_MEASURE.insets } });
   const world = createWorld({ layout: "phone", painter: sp.painter, service: sp.svc, clock, dpr: () => dpr, glass: paintPlan.glass, given: null, measure });
-  world.set({ ...base, projects: list, plan, facades: facadesOf(plan, list, {}), interiors: {} });
+  world.set({ ...base, projects: list, plan, facades: facadesOf(plan, list), interiors: {} });
   return world;
 };
 let most = 0;
@@ -2266,6 +2266,18 @@ console.log(JSON.stringify({ before, now, drawn, moved: [to[0] - from[0], to[1] 
         assert abs(out["now"][name][0] - x - dx) <= 1 and (abs(out["now"][name][1] - y - dy) <= 1 or out["now"][name][1] == y == 30), f"{name} moved with the layer (or stays at the top edge), with no frame drawn: {out}"
     assert out["now"] == out["drawn"], "the frame after changes nothing"
     assert out["edge"] and all(a == b and a - w / 2 >= 5 for a, b, w in out["edge"]), "a name of a building cut by the edge keeps its place there in the event too"
+
+
+@needs_node
+def test_the_pictures_of_the_interiors_kept_stay_bounded(tmp_path):
+    """W2-103: the world trims the painter's cache of interiors to what it wants and a few more (12 on the desk), however many buildings were visited."""
+    out = node(tmp_path, RIG + r"""
+const kept = painter.caches.interiors;
+for (let i = 0; i < 30; i++) kept.set(`old|${i}`, { px: null, pieces: [] });
+const { world } = await make("s3-c-world");
+console.log(JSON.stringify({ size: kept.size, old: kept.keys().filter((k) => k.startsWith("old|")).length, shown: ints(world).length }));
+""")
+    assert out["shown"] >= 1 and out["size"] <= 12 and out["old"] < 30, out
 
 
 # --- CITY-LOOK CL5: the building mark (9) -----------------------------------------------------------------------------------------------------------------------
