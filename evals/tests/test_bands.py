@@ -377,7 +377,7 @@ def use(n, verdict=None, model="s-model", week="2030-W10", version="1.0.0", judg
 
 
 def totals(row, model):
-    """The uses, judged and mean of a model's field columns (their split by `language_set` is test_field_language's)."""
+    """The uses, judged and mean of a model's field columns (their splits are test_field_language's and test_field_instructions')."""
     return {k: row["models"][model]["field"][k] for k in ("uses", "judged", "mean")}
 
 
