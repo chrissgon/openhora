@@ -6,6 +6,8 @@
 
 **What stays in code.** A button, a slash command, a yes or no that answers what is open, a number on a list and an exact id or address reach no conversation model. Every hard limit: an effect still needs the approval of its exact card, and a "yes" or a "no" to the notice approves and rejects no card. A line the bridge received before the notice was delivered is never sent unread.
 
+A line over the model's limit (1,000 characters) is not read by the conversation's model: it goes to the planning agent as before, with no notice.
+
 **Alternatives rejected.**
 
 - Sending the first line and telling the sender afterwards: a line that was sent cannot be taken back, and the first one may be a private reminder or e-mail.

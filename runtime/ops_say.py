@@ -181,7 +181,7 @@ class ToAgent(Exception):
 
 
 def reads_words(project: str, sender=None, channel: str = "messaging") -> bool:
-    """S41-11: whether a plain line of this sender is decided first, with no slot of the project (SPEC-S41-11-BRAKE): a messaging sender who holds the group `interpret`, whether or not an
+    """S41-11: whether a plain line of this sender is decided first, with no slot of the project (SPEC-S41-11-BRAKE): a messaging sender whom the interpreter reads (`talk`, or `interpret` without `talk`), whether or not an
     entry is in force (with none, the decide leg gives a brake in words its typed hint). Read-only; not an operation of the table."""
     if channel != "messaging" or not sender:
         return False

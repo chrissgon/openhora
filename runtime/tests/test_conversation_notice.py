@@ -24,6 +24,7 @@ sys.path[:0] = [str(Path(__file__).resolve().parents[1]), str(Path(__file__).res
 import conversation  # noqa: E402
 import entry_kit as ek
 import interpreter_route
+import line_received
 import messaging_notice
 import messaging_provider
 import messaging_stop
@@ -31,6 +32,7 @@ import messaging_turn
 import ops
 import ops_core
 import ops_interpret
+import ops_natural
 import phrases
 import turn_gate
 import test_conversation_reasons as reasons
@@ -318,6 +320,51 @@ def test_a_message_missed_while_the_platform_was_away_is_no_received_line(world,
     assert told == [ek.OWNER] and w.b.bridge.notice.held[ek.OWNER] == kept and len(notices(w)) == 1 and w.model.calls == 0
 
 
+# --- the places that hold or keep a line of a sender who was not told ---------------------------------------------------------------------------------
+
+
+def test_a_line_about_a_waiting_card_is_held_at_once_and_continue_sends_it_to_that_card(world, monkeypatch):
+    w = world(prestate="card_last")
+    asked, started = [], []
+    monkeypatch.setattr(w.b.bridge.ops, "card_revise", lambda project, number, sha, text, **more: asked.append((number, text)) or {"say": "ok", "resend": None})
+    real = w.b.bridge.start
+    monkeypatch.setattr(w.b.bridge, "start", lambda *a, **k: started.append(a) or real(*a, **k))
+    line = "muda para as 15h"      # validate: allow english-only -- the Portuguese line under test
+    say(w, line)
+    assert not started, "the line waits before any job is started"
+    card = w.b.bridge.notice.held[ek.OWNER]["card"]
+    record = notices(w)[-1]
+    tap(w, "continue", record)
+    tap(w, "continue", record)
+    assert asked == [(card["pending_id"], line)]
+
+
+def test_a_line_queued_before_the_notice_is_held_when_drained_after_it(world):
+    w = world()
+    with line_received.hold(time.time()):
+        assert w.b.bridge.keep(w.b.project, ek.OWNER, "outra linha qualquer")      # validate: allow english-only -- a fictional free line in Portuguese
+    say(w, LINE)
+    w.b.bridge.notice.held.clear()
+    w.b.bridge.drain()
+    ek.settle(w)
+    assert w.model.calls == 0 and held(w) == "outra linha qualquer"      # validate: allow english-only -- a fictional free line in Portuguese
+
+
+def test_say_called_directly_keeps_no_word_of_a_line_of_a_sender_who_was_not_told(world):
+    w = world()
+    assert ops.say(w.path, LINE, channel="messaging", sender=ek.OWNER_KEY).get("notice")
+    found = [str(p) for p in Path(w.tmp_path).rglob("*") if p.is_file() and b"zanzibar" in p.read_bytes()]
+    assert found == [] and w.model.calls == 0
+
+
+def test_an_open_question_stays_when_the_line_that_does_not_answer_it_waits(world):
+    w = world(prestate="write_draft_title")
+    slot = ops_natural._slot("messaging", ek.OWNER_KEY)
+    assert ops_natural._live(slot) is not None
+    ops.say(w.path, LINE, channel="messaging", sender=ek.OWNER_KEY)
+    assert ops_natural._live(slot) is not None and w.model.calls == 0
+
+
 # --- two projects -------------------------------------------------------------------------------------------------------------------------------------
 
 
@@ -432,6 +479,12 @@ def test_each_covered_sender_gets_the_notice(world, sender):
     w.b.bridge.handle(update(LINE, sender=who, chat=who))
     ek.settle(w)
     assert is_notice(w, w.b.sent()[before]["message"]["text"]) and w.model.calls == 0
+
+
+def test_a_sender_who_talks_without_interpret_gets_the_notice(world, monkeypatch):
+    monkeypatch.setattr(ek, "PROFILES", {**ek.PROFILES, "owner": [g for g in ek.PROFILES["owner"] if g != "interpret"]})
+    w = world()
+    assert is_notice(w, say(w, LINE)[-1]) and w.model.calls == 0 and held(w) == LINE
 
 
 def test_a_sender_with_neither_group_gets_the_refusal_and_never_the_notice(world):

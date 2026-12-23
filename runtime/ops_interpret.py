@@ -10,7 +10,7 @@ imports this file. It reaches nothing of ops.py. Page, terminal and chat never g
 question about the state, a tier-1 form, a reminder or a write in the words of the pt/en tables, the answer to a draft): the order is the hybrid the maintainer
 confirmed on 2026-10-21, so the interpreter reads only the rest.
 
-  enabled(ctx, channel, sender)   messaging, the sender holds the group `interpret`, and the newest entry of runtime/interpreter_enable.json is in force for the project's language
+  enabled(ctx, channel, sender)   messaging, the sender is covered (`talk`, or `interpret` without `talk`), and the newest entry of runtime/interpreter_enable.json is in force for the project's language
   turn(project, ctx, said, sender, extras)
                                   the reply tuple of ops_say (reply, request_id, pending_id, ran, run_id), or None when the line is to be routed to the planning agent as today
                                   or answers the sender's bound router question (`extras["frame"]`, below)
