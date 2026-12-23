@@ -337,3 +337,19 @@ def test_a_job_that_ends_in_any_way_frees_its_slot():
     done = jobs.job_shown(job["job"])
     assert done["state"] == "failed" and done["error"]["status"] == 500 and done["ended_at"]
     assert not jobs.exclusive and not jobs.holds
+
+
+def test_the_press_ids_asked_for_and_not_known_are_bounded():
+    jobs = registry()
+    for n in range(kit.JOBS_KEPT + 5):
+        assert jobs.pressed("aaaaaaaaaaaa", "%032x" % n) is None
+    assert len(jobs.presses) == kit.JOBS_KEPT and ("aaaaaaaaaaaa", "%032x" % 0) not in jobs.presses
+
+
+def test_the_press_of_a_job_that_was_let_go_is_let_go_with_it():
+    jobs = registry()
+    press = ("f" * 32, "arguments")
+    jobs.start_job("aaaaaaaaaaaa", "route", lambda: 1, press=press)[1].join(5)
+    for _ in range(kit.JOBS_KEPT + 1):
+        jobs.start_job("aaaaaaaaaaaa", "route", lambda: 1)[1].join(5)
+    assert 1 not in jobs.jobs and ("aaaaaaaaaaaa", press[0]) not in jobs.presses

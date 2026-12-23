@@ -332,7 +332,8 @@ def video_media_scan_explain(project: str, task_id, confirm=False, channel=None,
     _scope()      # 5
     meta, keys, routing = ops_contained.routed(ctx, SKILL)      # 6
     prompt = ops_runs.task_prompt(_render_prompt(sent, LANGUAGES.get(phrases.tag(cfg), "English")), "", [])
-    held = ops_media_stock.previewed(cfg, "video-media-scan-explain", _sends(ctx, task_id, "media", prompt, routing), _announced(cfg, sent, left_out, routing), confirm, hash)      # 7
+    sends = _sends(ctx, task_id, "media", prompt, routing)
+    held = ops_media_stock.previewed(cfg, "video-media-scan-explain", sends, _announced(cfg, sent, left_out, routing), confirm, hash)      # 7
     if held is not None:
         return held
     try:
@@ -341,6 +342,9 @@ def video_media_scan_explain(project: str, task_id, confirm=False, channel=None,
         raise _fail("explain_failed", phrases.text("VID_SCAN_EXPLAIN_FAILED", cfg)) from None
     with core._route_lock(cfg):      # RunBusy: one conversation model call per project at a time
         ops_runs._recover(ctx, holding_route=True)
+        ran = ops_media_stock._paid_runs(ctx, SKILL)
+        if ran != sends["ran"]:      # a run of the same confirm ended between the check and the lock
+            return ops_media_stock.previewed(cfg, "video-media-scan-explain", dict(sends, ran=ran), _announced(cfg, sent, left_out, routing), confirm, hash)
         number, dest = ops_contained._contained_folder(cfg)
         prepared_dir = os.path.join(cfg["data_dir"], core.PREPARED_DIR, f"contained-{number}")
         try:
@@ -378,7 +382,8 @@ def _explain_render(ctx: dict, task_id, rid: str, confirm: bool, hash) -> dict: 
     _scope()
     meta, keys, routing = ops_contained.routed(ctx, SKILL)
     prompt = ops_runs.task_prompt(_render_mode_prompt(item, LANGUAGES.get(phrases.tag(cfg), "English")), "", [])
-    held = ops_media_stock.previewed(cfg, "video-media-scan-explain", _sends(ctx, task_id, "render", prompt, routing), dict(_announced(cfg, [item], [], routing), mode="render"), confirm, hash)
+    sends = _sends(ctx, task_id, "render", prompt, routing)
+    held = ops_media_stock.previewed(cfg, "video-media-scan-explain", sends, dict(_announced(cfg, [item], [], routing), mode="render"), confirm, hash)
     if held is not None:
         return held
     try:
@@ -387,6 +392,9 @@ def _explain_render(ctx: dict, task_id, rid: str, confirm: bool, hash) -> dict: 
         raise _fail("explain_failed", phrases.text("VID_SCAN_EXPLAIN_FAILED", cfg)) from None
     with core._route_lock(cfg):
         ops_runs._recover(ctx, holding_route=True)
+        ran = ops_media_stock._paid_runs(ctx, SKILL)
+        if ran != sends["ran"]:      # a run of the same confirm ended between the check and the lock
+            return ops_media_stock.previewed(cfg, "video-media-scan-explain", dict(sends, ran=ran), dict(_announced(cfg, [item], [], routing), mode="render"), confirm, hash)
         number, dest = ops_contained._contained_folder(cfg)
         prepared_dir = os.path.join(cfg["data_dir"], core.PREPARED_DIR, f"contained-{number}")
         try:

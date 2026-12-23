@@ -117,7 +117,12 @@ def _scope() -> dict:
 def _today(ctx: dict) -> int:
     """How many web media searches were started today (local day), whatever their end."""
     rows = core._stored(ctx, ctx["store"].runs_since, ops_runs._midnight_utc())
-    return sum(1 for row in rows if row.get("skill") == SKILL and row.get("task_id") == row.get("request_id"))
+    return sum(1 for row in rows if row.get("skill") == SKILL and row.get("task_id") == row.get("request_id") and not _refused_for_a_pause(row))
+
+
+def _refused_for_a_pause(row: dict) -> bool:
+    """The row of a press refused because the account was paused: nothing started, so it is none of the day's searches. It alone is written with a cost of 0 and no attempt."""
+    return row.get("failure") == "internal" and row.get("attempts") == 0 and row.get("cost_usd") == 0
 
 
 def _gates(ctx: dict, task_id):
@@ -342,6 +347,9 @@ def video_media_websearch(project: str, task_id, confirm=False, hash=None, chann
         number, dest = ops_contained._contained_folder(cfg)
         prepared_dir = os.path.join(cfg["data_dir"], core.PREPARED_DIR, f"contained-{number}")
         try:
+            ran = ops_media_stock._paid_runs(ctx, SKILL)
+            if ran != sends["ran"]:      # a run of the same confirm ended between the check and the lock
+                return ops_media_stock.previewed(cfg, "video-media-websearch", dict(sends, ran=ran), {"slots": sent, "skipped": skipped, "message": message}, confirm, hash)
             with core._claim_lock(cfg):      # the day's count and the run row are one step
                 made = _today(ctx)
                 if made >= limits["max_per_day"]:
@@ -375,7 +383,8 @@ def _run(ctx, rid, name, task_id, slots, sent, skipped, meta, keys, routing, pro
     except core.OpsError as e:
         limit = ops_media_stock.LIMIT_PHRASES.get(getattr(e, "lab_kind", None))
         if limit:
-            finish(status="failed", failure="internal", attempts=int(e.lab_kind == "limit_spent"), error="the account's limit was reached")
+            spent = e.lab_kind == "limit_spent"
+            finish(status="failed", failure="internal", attempts=int(spent), cost_usd=None if spent else 0.0, error="the account's limit was reached")
             raise _fail("web_failed", phrases.text(limit, cfg))
         fail("internal", "the web search environment is off" if getattr(e, "lab_kind", None) == "docker" else "the run could not be made")
     except Exception as e:      # the run row never stays `running`; the error is recorded by its type only, never its text (it can hold a link)

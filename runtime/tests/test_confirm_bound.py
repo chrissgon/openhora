@@ -836,3 +836,43 @@ def test_a_second_download_that_fails_leaves_the_stored_set_saying_that_nothing_
     stored = media_stock.read_doc(data_dir, world["rid"], media_stock.SET)
     assert (stored["phase"], stored["assets"], stored["credits"], stored["credit_of"]) == ("found", [], [], {})
     assert ops.video_media_set(world["path"], case.task)      # the page can still read it
+
+
+def test_a_director_press_that_failed_uses_up_its_confirm(world, monkeypatch):
+    """Its proposal is unchanged after it, so only the count of runs in the hash stops the same confirm."""
+    case = Direct(world, monkeypatch)
+    calls = []
+
+    def execute(*args, **kw):
+        calls.append(1)
+        raise ops_core.OpsError("the run could not be made", 3)
+    monkeypatch.setattr(ops_media_direct.ops_contained, "execute", execute)
+    shown = case.call()["sha256"]
+    with pytest.raises(ops_core.OpsError):
+        case.press(shown)
+    made = len(calls)
+    again = case.press(shown)
+    assert made and again["confirmed"] is False and "stale" in again and len(calls) == made, again
+
+
+@pytest.mark.parametrize("name", PAID_RUNS)
+def test_a_run_that_started_between_the_check_and_the_lock_makes_the_confirm_stale(world, monkeypatch, name):
+    """The same confirm from another process whose run ends before this one takes the lock."""
+    case = BY_NAME[name](world, monkeypatch)
+    shown = case.call()["sha256"]
+    skill = {"WebSearch": ops_media_websearch, "ScanExplain": ops_media_scan_explain, "ExplainRender": ops_media_scan_explain, "Direct": ops_media_direct}[name].SKILL
+    real, others = ops_core._route_lock, []
+
+    @contextlib.contextmanager
+    def lock(cfg):
+        if not others:
+            others.append(1)
+            ctx = ops_core.context(world["path"])
+            made = ctx["store"].answer_run_start(ctx["conn"], skill=skill, model="m", adapter="h", title="Question", text="Another run.")
+            ctx["store"].answer_run_finish(ctx["conn"], made["run_id"], status="ok")
+        with real(cfg):
+            yield
+    monkeypatch.setattr(ops_core, "_route_lock", lock)
+    answer = case.press(shown)
+    assert answer["confirmed"] is False and "stale" in answer and answer["sha256"] != shown, answer
+    assert case.outside() == 0

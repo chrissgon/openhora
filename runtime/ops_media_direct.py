@@ -386,7 +386,7 @@ def _one_run(ctx: dict, rid: str, routing: dict, meta: dict, keys, identity: dic
             limit = ops_media_stock.LIMIT_PHRASES.get(getattr(e, "lab_kind", None))
             if limit:      # after an earlier run of this press the money is spent, whenever the limit was met
                 limit = "VID_LIMIT_SPENT" if earlier else limit
-                failed("internal", "the account's limit was reached")
+                failed("internal", "the account's limit was reached", {"attempts": int(e.lab_kind == "limit_spent")})
                 raise _fail("direct_failed", phrases.text(limit, cfg)) from None
             off = getattr(e, "lab_kind", None) == "docker"
             row = failed("internal", "the director's environment is off" if off else "the run could not be made")
@@ -632,8 +632,9 @@ def video_direct(project: str, task_id, revise=None, revise_file=None, hash=None
     if text is not None and record is None:
         raise _fail("nothing_to_revise", phrases.text("VID_DIRECT_CODE_NOTHING_TO_REVISE", cfg))
     routing = pack["routing"]
-    held = ops_media_stock.previewed(cfg, "video-direct", _sends(task_id, pack),      # 8
-                                     {"task": task_id, "model": routing["model"], "revisable": pack["record"] is not None, "message": _sent_sentence(cfg, routing)}, hash is not None, hash, flags="--hash")
+    sends = _sends(task_id, pack)
+    preview = {"task": task_id, "model": routing["model"], "revisable": pack["record"] is not None, "message": _sent_sentence(cfg, routing)}
+    held = ops_media_stock.previewed(cfg, "video-direct", sends, preview, hash is not None, hash, flags="--hash")      # 8
     if held is not None:
         return held
     meta, keys = pack["meta"], pack["keys"]
@@ -645,6 +646,9 @@ def video_direct(project: str, task_id, revise=None, revise_file=None, hash=None
     language = pack["language"]
     with core._route_lock(cfg):      # RunBusy: one model call per project at a time
         ops_runs._recover(ctx, holding_route=True)
+        ran = ops_media_stock._paid_runs(ctx, SKILL)
+        if ran != sends["ran"]:      # a press with the same confirm ended between the check and the lock
+            return ops_media_stock.previewed(cfg, "video-direct", dict(sends, ran=ran), preview, True, hash, flags="--hash")
         extra, feedback, kept, spent, made, any_answer, credential = {}, None, None, [], 0, False, False
         if text is not None:
             extra["current-proposal.json"] = pack["proposal"]

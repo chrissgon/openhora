@@ -46,6 +46,26 @@ def paid(name, world, monkeypatch):
     return case
 
 
+def rows(case) -> list:
+    ctx = ops_core.context(case.world["path"])
+    return ctx["store"].runs_since(ctx["conn"], "2000-01-01T00:00:00Z")
+
+
+def slow_trial(monkeypatch, delay, after=None):
+    """The lab's trial call of a paused account as a container makes it: its process starts only after a while."""
+    kit = lab.load()
+    real = kit.probe_call
+
+    def probe(*args):
+        time.sleep(delay)
+        answered = real(*args)
+        if after is not None:
+            after()
+        return answered
+    monkeypatch.setattr(kit, "probe_call", probe)
+    monkeypatch.setattr(lab, "PAUSE_LOOK_SECONDS", 0.05)
+
+
 def pause_now(case):
     """The account paused by some other run, as the kit writes it."""
     path = Path(lab.load().pause_path("h"))
@@ -79,6 +99,7 @@ def test_a_limit_met_in_a_paid_run_ends_the_step_after_one_start(world, monkeypa
     assert sentence(case, "VID_LIMIT_SPENT") in said, said
     assert case.pause.is_file(), "the pause stays set for everybody else"
     assert free(case) and run_rows(world) == 1
+    assert [row["attempts"] for row in rows(case)] == [1], "a limit met after the start is one attempt: it is not proof that nothing was spent"
 
 
 @pytest.mark.parametrize("name", PAID)
@@ -103,3 +124,95 @@ def test_a_paused_account_whose_trial_is_due_and_succeeds_runs_the_step(world, m
     with pytest.raises(ops_core.OpsError):      # the stand-in writes no answer file: the run is made and its answer refused
         case.press(shown)
     assert len(st.calls(case.adapter)) == 1 and (case.adapter / "probes.txt").is_file() and not case.pause.exists()
+
+
+def test_a_trial_that_takes_longer_than_the_look_is_let_end_and_lifts_the_pause(world, monkeypatch):
+    """The trial's process starts after the run's network and key proxy are up: the look never stops the lab while it runs."""
+    case = paid("WebSearch", world, monkeypatch)
+    shown = case.call()["sha256"]
+    pause_now(case)
+    slow_trial(monkeypatch, 0.4)
+    with pytest.raises(ops_core.OpsError):      # the stand-in writes no answer file: the run is made and its answer refused
+        case.press(shown)
+    assert (case.adapter / "probes.txt").is_file() and not case.pause.exists()
+    assert len(st.calls(case.adapter)) == 1
+
+
+def test_a_stop_that_arrives_during_the_look_is_not_wiped_out(world, monkeypatch):
+    case = paid("WebSearch", world, monkeypatch)
+    shown = case.call()["sha256"]
+    pause_now(case)
+    slow_trial(monkeypatch, 0.4, after=lab.load().STOPPING.set)      # the person stops it while the trial runs
+    with pytest.raises(ops_core.OpsError):
+        case.press(shown)
+    assert st.calls(case.adapter) == []
+
+
+def test_a_stop_while_the_look_waits_on_a_pause_that_another_process_lifts_starts_nothing(world, monkeypatch):
+    case = paid("WebSearch", world, monkeypatch)
+    shown = case.call()["sha256"]
+    monkeypatch.setattr(lab.load(), "PROBE_SECONDS", 600)
+    monkeypatch.setattr(lab, "PAUSE_LOOK_SECONDS", 0.05)
+    pause_now(case)
+
+    def sleep(seconds):      # while the wait sleeps: the person stops the step and another process lifts the pause
+        time.sleep(0.3)
+        lab.load().STOPPING.set()
+        case.pause.unlink(missing_ok=True)
+    monkeypatch.setattr(lab.load(), "PAUSE_SLEEP", sleep)
+    with pytest.raises(ops_core.OpsError):
+        case.press(shown)
+    assert st.calls(case.adapter) == []
+
+
+def test_a_look_that_ends_by_something_that_is_no_exception_starts_nothing(world, monkeypatch):
+    case = paid("WebSearch", world, monkeypatch)
+    shown = case.call()["sha256"]
+
+    def ends(key, probe=None):
+        raise SystemExit(3)
+    monkeypatch.setattr(lab.load(), "wait_while_paused", ends)
+    said = refusal(case, shown)
+    assert st.calls(case.adapter) == [] and sentence(case, "VID_LIMIT_BEFORE") in said, said
+
+
+def test_a_refusal_for_a_paused_account_uses_none_of_the_days_searches(world, monkeypatch):
+    case = paid("WebSearch", world, monkeypatch)
+    monkeypatch.setattr(lab.load(), "PROBE_SECONDS", 600)
+    pause_now(case)
+    before = case.call()["message"]
+    refusal(case, case.call()["sha256"])
+    assert case.call()["message"] == before, "the searches left today"
+    assert run_rows(world) == 1, "the run row is kept: its confirm is spent"
+
+
+def test_a_limit_met_after_the_start_uses_one_of_the_days_searches(world, monkeypatch):
+    case = paid("WebSearch", world, monkeypatch)
+    before = case.call()["message"]
+    st.fail(case.adapter, "limit", 9)
+    refusal(case, case.call()["sha256"])
+    assert case.call()["message"] != before
+
+
+@pytest.mark.parametrize("language, parts", [("en", ("did not start", "nothing of yours was sent")),
+                                             ("pt-BR", ("não começou", "nada seu foi enviado"))])      # validate: allow english-only -- the pt-BR sentence a paused account must say
+def test_the_sentence_of_a_paused_account_stays_true_after_the_trial_call(language, parts):
+    said = phrases.text("VID_LIMIT_BEFORE", {"language": language})
+    assert all(part in said for part in parts), said
+    assert "Nothing was sent" not in said and "spent" not in said and "gasto" not in said, said
+
+
+def test_a_paused_account_met_on_the_directors_second_run_says_that_money_may_be_spent(world, monkeypatch):
+    case = BY_NAME["Direct"](world, monkeypatch)
+    calls = []
+
+    def execute(*args, **kw):
+        calls.append(1)
+        if len(calls) == 1:      # a run that was made and failed: the press goes on to the next
+            return {"status": "failed", "failure": {"kind": "adapter"}, "counts": {"attempts": 1}, "timing": {}, "image_digest": None}
+        refused = ops_core.OpsError("limit_before: paused", 3)
+        refused.lab_kind = "limit_before"
+        raise refused
+    monkeypatch.setattr(ops_contained, "execute", execute)
+    said = refusal(case, case.call()["sha256"])
+    assert len(calls) == 2 and sentence(case, "VID_LIMIT_SPENT") in said, said

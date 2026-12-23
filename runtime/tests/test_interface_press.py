@@ -129,10 +129,11 @@ answers = [{ throws: BUSY }];
 r.api.videoMediaFetchPicks = async () => { const a = answers.shift(); if (a.throws) throw Object.assign(new Error(a.throws), { status: 409 }); return job(a); };
 click(btn(r.el, "Fetch the picks")); await settle();
 out.fetchBusy = at(r.el, BUSY, "Fetch the picks");
-const picks = [{ slot: "beat7", pick: "shelf:item-1", source: "shelf", kind: "image", title: "A shop front" }, { slot: "beat8", pick: "loft:item-2", source: "loft", kind: "image", title: "" }];
+const picks = [{ slot: "beat7", pick: "shelf:item-1", source: "shelf", kind: "image", title: "A shop\u202e front" }, { slot: "beat8", pick: "loft:item-2", source: "loft", kind: "image", title: "" }];
 answers = [{ result: { ...listed, picks } }];
 click(btn(r.el, "Fetch the picks")); await settle();
 out.picks = byClass(r.el, "wb-cr-fetch-pick").map(textOf);
+out.marks = byClass(r.el, "wb-blk-dcd-hid").map((n) => n.attrs["data-mark"] ? 1 : 0);      // a hidden character of a title from outside is drawn as a mark
 out.between = before(r.el, listed.message, "Download them") && order(r.el).indexOf(byClass(r.el, "wb-cr-fetch-pick")[1]) < order(r.el).indexOf(btn(r.el, "Download them"));
 console.log(JSON.stringify(out));
 """
@@ -193,7 +194,7 @@ def test_the_price_stands_above_its_button_a_failure_at_the_pressed_one_and_the_
     assert got["failed"] == {"at": True, "busyGone": True}
     assert got["stale"] == {"at": True, "order": True}
     assert got["picks"] == ["beat7: A shop front, from shelf (shelf:item-1)", "beat8: loft:item-2, from loft"]
-    assert got["between"] is True and got["fetchBusy"] is True
+    assert got["between"] is True and got["fetchBusy"] is True and got["marks"] == [1]
 
 
 @needs_node

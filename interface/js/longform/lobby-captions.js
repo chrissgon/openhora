@@ -8,6 +8,7 @@
 
 import { LOST, NOT_ANSWERED, GONE, UNKNOWN, NOT_STARTED, newPress, begin, follow, keyOf as stepKey, running, kept, keep } from "./steps-running.js";
 import { h } from "../dom.js";
+import { withMarks } from "../blocks/hidden-text.js";
 import { failureText } from "../cards/plan-rows.js";
 import { can as pageMay } from "../permissions.js";
 import { hostOf, onLoopback, LAN_MEDIA } from "../cards/deliver.js";
@@ -1257,7 +1258,7 @@ export function createCaptionReview(env) {
     const picked = picks.length > 0 && !missing.length;
     if (mediaFound && picks.length) parts.push(h("div", { class: "wb-cr-actions" }, button("Fetch the picks", previewFetch, { disabled: !picked, key: "fetch", after: "download" })));
     if (mediaFound && picked && isPreview(fetchPreview)) {
-      const named = (Array.isArray(fetchPreview.picks) ? fetchPreview.picks : []).map((p) => h("li", { class: "wb-cr-line wb-cr-fetch-pick", text: p.title ? `${p.slot}: ${p.title}, from ${p.source} (${p.pick})` : `${p.slot}: ${p.pick}, from ${p.source}` }));
+      const named = (Array.isArray(fetchPreview.picks) ? fetchPreview.picks : []).map((p) => withMarks(h("li", { class: "wb-cr-line wb-cr-fetch-pick" }), p.title ? `${p.slot}: ${p.title}, from ${p.source} (${p.pick})` : `${p.slot}: ${p.pick}, from ${p.source}`));
       parts.push(h("p", { class: "wb-cr-line wb-cr-fetch-words", role: "status", text: fetchPreview.message }), named.length ? h("ul", { class: "wb-cr-list", "aria-label": "Files to download" }, ...named) : null,
         h("div", { class: "wb-cr-actions" }, button("Download them", fetchPicks, { key: "download", after: "fetch" })));
     }

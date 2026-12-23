@@ -1117,24 +1117,37 @@ def _paused(key, probe) -> bool:
     """Whether the account `key` is still paused, without waiting for it. The lab's own wait is asked, on a thread:
     it returns at once when there is no pause, and it lifts a pause whose time has come or whose trial call (one small
     fixed question, nothing of the person's) is due and succeeds, so that a pause nobody else waits on still ends.
-    When it is still waiting after PAUSE_LOOK_SECONDS it is told to stop, which it reads at its next look."""
-    paused = []
+    When it is still waiting after PAUSE_LOOK_SECONDS, and no trial call is under way, it is told to stop, which it reads at its
+    next look; the answer is then "paused" whatever ended the wait."""
+    paused, trying, ours = [], threading.Lock(), threading.Event()
+
+    def trial():
+        with trying:      # the look never stops the lab while this runs: a stop would end the call as its container starts
+            return False if ours.is_set() else probe()
 
     def look():
         try:
-            LAB.wait_while_paused(key, probe)
-        except Exception:      # "stopping", or a pause that cannot be read: nothing starts
+            LAB.wait_while_paused(key, trial)
+        except BaseException:      # "stopping", a pause that cannot be read, or anything else: nothing starts
             paused.append(True)
     thread = threading.Thread(target=look, daemon=True)
     thread.start()
     thread.join(PAUSE_LOOK_SECONDS)
-    if thread.is_alive():
-        LAB.STOPPING.set()      # only the run of this session reads it, and it has not started
-        try:
-            thread.join()
-        finally:
+    with trying:      # a trial call under way ends by itself (its own time limit)
+        pass
+    thread.join(PAUSE_LOOK_SECONDS)
+    with trying:
+        if not thread.is_alive():
+            return bool(paused)
+        ours.set()
+        mine = not LAB.STOPPING.is_set()      # a stop that is already asked stays asked
+        LAB.STOPPING.set()
+    try:
+        thread.join()
+    finally:
+        if mine:
             LAB.STOPPING.clear()
-    return bool(paused)
+    return True      # the flag was used: whatever ended the wait, this press starts nothing
 
 
 class _OneStart:

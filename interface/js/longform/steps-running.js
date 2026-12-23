@@ -41,8 +41,7 @@ const unanswered = (/** @type {any} */ e) => Boolean(e) && e.name !== "AbortErro
  * @param {string} key @param {Omit<Step, "start" | "job">} row @param {() => Promise<any>} call
  */
 export async function begin(key, row, call) {
-  /** @type {Step} */
-  const step = { ...row };
+  const step = /** @type {Step} */ ({ ...row });      // `start` is set below, before the step is kept
   step.start = call().catch((/** @type {any} */ e) => {
     if (step.press && unanswered(e)) return {};
     if (steps.get(key) === step) steps.delete(key);

@@ -7,7 +7,7 @@
     "VID_PRICE_AT_MOST": "This can cost at most {usd} dollars.",
     "VID_PRICE_DIRECT_AT_MOST": "In all this takes at most {minutes} minutes and costs at most {usd} dollars.",
     "VID_PRICE_NOT_STOPPED": "The limit for this is {usd} dollars, but the model chosen here is not stopped when it reaches it, so it can cost more. It stops after {minutes} minutes at the latest.",
-    "VID_LIMIT_BEFORE": "The limit of the account that runs the model was reached before this started. Nothing was sent and nothing was spent. Try again later.",
+    "VID_LIMIT_BEFORE": "The limit of the account that runs the model was reached. This step did not start and nothing of yours was sent. Try again later.",
     "VID_LIMIT_SPENT": "The limit of the account that runs the model was reached. It may have spent part of the amount shown. Nothing was kept. Try again later."
   }
 }

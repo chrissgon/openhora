@@ -108,3 +108,6 @@ def test_the_runtime_has_no_loop_of_its_own():
         used = {node.attr for node in ast.walk(tree) if isinstance(node, ast.Attribute)}
         used |= {node.id for node in ast.walk(tree) if isinstance(node, ast.Name)}
         assert not used & LOOP_NAMES, (str(path.relative_to(RUNTIME)), sorted(used & LOOP_NAMES))
+        if path != RUNTIME / "lab.py":      # and the look itself is lab.py's alone: a loop on it elsewhere would be the wait again
+            used |= {alias.name for node in ast.walk(tree) if isinstance(node, ast.ImportFrom) for alias in node.names}
+            assert "_paused" not in used, str(path.relative_to(RUNTIME))
