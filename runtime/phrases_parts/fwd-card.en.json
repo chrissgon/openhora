@@ -1,0 +1,7 @@
+{
+  "package": "fwd-card",
+  "table": {
+    "ATT_FORWARDED": "It came in a forwarded message.",
+    "ATT_FORWARDED_EMAIL": "It came inside a forwarded e-mail."
+  }
+}

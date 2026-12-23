@@ -30,7 +30,7 @@
   "HANDOVER_REFUSED_PATH": "Esse endereço não é o de um post: abra o próprio post e copie o link dele.",
   "HANDOVER_REFUSED_NO_FORM": "Ainda não sei como é o endereço de um post nesta rede, então não consegui registrar.",
   "WEEK_SUMMARY_MANUAL_NONE": "à mão: a plataforma ainda não publica em {platform}.",
-  "WEEK_SUMMARY_MANUAL_CHOSEN": "manual: escolhido para {platform}.",
+  "WEEK_SUMMARY_MANUAL_CHOSEN": "à mão: é assim que este projeto publica em {platform}.",
   "WEEK_SUMMARY_POST_HANDOVER": "{day} {time} {zone}: {first_line} (imagem: {image}). Entregue aqui {lead} minutos antes do horário, para publicar à mão.",
   "WEEK_SUMMARY_POST_LATE_MANUAL": "{day} {time} {zone}: {first_line}. O horário passou há mais de uma hora: sem entrega.",
   "WEEK_SUMMARY_HANDOVER_NOBODY": "Ninguém pode receber os posts para publicar à mão ainda: alguém precisa da permissão de aprovar posts. Ela é dada nas configurações do projeto.",

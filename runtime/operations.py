@@ -667,7 +667,7 @@ OPERATIONS = (
               {"name": "declared_type", "kind": "str", "flag": "declared-type"}, {"name": "declared_bytes", "kind": "int", "flag": "declared-bytes"},
               {"name": "target", "kind": "str"}, {"name": "direct", "kind": "flag"},
               {"name": "max_bytes", "kind": "int", "flag": "max-bytes"}, {"name": "failed", "kind": "str"},
-              {"name": "fetched_bytes", "kind": "int", "flag": "fetched-bytes"}),
+              {"name": "fetched_bytes", "kind": "int", "flag": "fetched-bytes"}, {"name": "forwarded", "kind": "flag"}),
      "channels": ("messaging",), "model": False, "channel_arg": True,
      "help": "the messaging bridge's call after it fetched a file into an incoming folder it made: the intake bounds it, reads its type from its bytes and hashes it, and it is kept for your answer; with the grant add-sources-direct a file for a new source is added at once; with failed, a fetch that ended with no file is recorded so that it counts against the day",
      "natural": {"class": "G", "since": 1, "order": 92, "privacy": "own", "cost": "none",

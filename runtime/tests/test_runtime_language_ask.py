@@ -177,14 +177,14 @@ def test_the_planning_agent_that_may_not_start_is_told_in_the_language(two, monk
 def test_the_line_of_a_router_that_could_not_run_and_the_queued_request_are_in_the_language(two, monkeypatch):
     ctx = ops_core.context(two["path"])
     monkeypatch.setattr(ops, "request", lambda project, text, **kw: {"request": 41})      # 44-C2: through ops_facade, which reads ops.<name> at the call; 41 is no id the real operation would give here
-    monkeypatch.setattr(ops, "route", lambda project, request_id, channel=None: {"failure": {"reason": "boom"}, "run_id": None})
+    monkeypatch.setattr(st.load("ops_requests"), "_route_request", lambda ctx, request_id, held=False: {"failure": {"reason": "boom"}, "run_id": None})
     monkeypatch.setattr(ops_say, "_planning_may_start", lambda ctx: (True, ""))
     pk.assert_said(ops_say._say_route(two["path"], ctx, "plan it", 10 ** 9, "terminal")[0], "ROUTER_FAILED", None, failure="boom")
     speak(two, "pt-BR")
     ctx = ops_core.context(two["path"])
     pk.assert_said(ops_say._say_route(two["path"], ctx, "plan it", 10 ** 9, "terminal")[0], "ROUTER_FAILED", PT_CFG, failure="boom")
-    monkeypatch.setattr(ops, "route", lambda project, request_id, channel=None: {"queued": True})
-    pk.assert_said(ops_say._say_route(two["path"], ctx, "plan it", 10 ** 9, "terminal")[0], "QUEUED_REQUEST", PT_CFG, request=41)
+    with ops_core._route_lock(ctx["cfg"]):      # the router is taken: the page's request is recorded and waits
+        pk.assert_said(ops_say._say_route(two["path"], ctx, "plan it", 10 ** 9, "page")[0], "QUEUED_REQUEST", PT_CFG, request=41)
 
 
 def test_the_placeholder_a_reader_that_did_not_ask_is_shown_is_in_the_language(two):

@@ -1,0 +1,8 @@
+{
+  "package": "fwd-card",
+  "table": {
+    "ATT_FORWARDED": "Veio de uma mensagem encaminhada.",
+    "ATT_FORWARDED_EMAIL": "Veio dentro de um e-mail encaminhado."
+  },
+  "same_as_english": []
+}

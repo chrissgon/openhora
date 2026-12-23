@@ -52,12 +52,12 @@ TABLE = {
     "RELEASED": "#{id} liberada.",
     "NOT_APPROVABLE": "A decisão pendente {number} é do tipo {kind}: aprovar vale só para um plano ou um aceite.",
     # --- /help and the usage lines ---
-    "HELP": ("Comandos:\n\nDecisões e perguntas\n/pending \u2014 o que espera por você\n/approve <id> \u2014 aprova o que o último pedido de aprovação de <id> mostrou\n/reject <id> [nota] \u2014 rejeita, "
-             "ou dispensa uma pergunta\n/release <id> \u2014 libera uma entrega\n/answer <id> <texto> \u2014 responde a uma pergunta\n/ask <pergunta> \u2014 responde a uma pergunta com as fontes do "
-             "projeto\n\nArquivos\n/add <n> \u2014 adiciona como fonte um arquivo que você enviou\n/discard <n> \u2014 apaga um arquivo que você enviou\n\nLembretes\n/remind <hora> <texto> \u2014 um "
-             "lembrete enviado a você uma vez (15:00, 2026-10-20 09:30 ou in 2h)\n/reminders \u2014 os lembretes que esperam\n/forget <n> \u2014 cancela um lembrete\n\nProjeto\n/project [nome] \u2014 "
-             "escolhe o projeto para onde vão suas mensagens\n/conversation on ou off \u2014 liga ou desliga a leitura de frases\n/help \u2014 esta lista\n\nTodo comando acima também pode ser pedido com as suas palavras. Os comandos ativos dependem das suas "
-             "permissões."),
+    "HELP": ("Comandos:\nUse o número do seu item no lugar de 12 ou 3.\n\nDecisões e perguntas\n/pending \u2014 o que espera por você\n/approve 12 \u2014 aprova o que o último pedido de aprovação de "
+             "12 mostrou\n/reject 12 [nota] \u2014 rejeita, ou dispensa uma pergunta\n/release 12 \u2014 libera uma entrega\n/answer 12 seu texto \u2014 responde a uma pergunta\n/ask sua pergunta \u2014 "
+             "responde a uma pergunta com as fontes do projeto\n\nArquivos\n/add 3 \u2014 adiciona como fonte um arquivo que você enviou\n/discard 3 \u2014 apaga um arquivo que você enviou\n\n"
+             "Lembretes\n/remind 15:00 seu texto \u2014 um lembrete enviado a você uma vez (15:00, 2026-10-20 09:30 ou in 2h)\n/reminders \u2014 os lembretes que esperam\n/forget 3 \u2014 cancela um "
+             "lembrete\n\nProjeto\n/project nome \u2014 escolhe o projeto para onde vão suas mensagens\n/conversation on ou off \u2014 liga ou desliga a leitura de frases\n/help \u2014 esta lista\n\nTodo "
+             "comando acima também pode ser pedido com as suas palavras. Os comandos ativos dependem das suas permissões."),
     "USAGE_APPROVE": "Escreva assim: /approve <número>",
     "USAGE_REJECT": "Escreva assim: /reject <número> [motivo]",
     "USAGE_RELEASE": "Escreva assim: /release <número>",
@@ -876,7 +876,7 @@ TABLE = {
     "NOT_RELEASABLE": "A decisão pendente {number} é do tipo {kind}: ela se responde, não se libera.",
     "NOT_REJECTABLE": "A decisão pendente {number} é do tipo {kind}: rejeitar vale só para um plano, um aceite, uma ação ou uma pergunta.",
     "QUESTION_HAS_COMPANY": "A pergunta {number} não foi dispensada: o pedido dela ainda tem outras decisões abertas.",
-    "PHONE_USE_CARD": "Use o botão do pedido de aprovação, ou envie uma mensagem só com isto: /approve <id>",
+    "PHONE_USE_CARD": "Use o botão do pedido de aprovação, ou envie só o comando e o número dele, por exemplo: /approve 12",
     "PHONE_FAILED": "Não consegui concluir isso. Tente de novo; se continuar falhando, veja o que aconteceu {where}",
     "PHONE_ROUTER_FAILED": "Não consegui olhar o seu pedido agora. Tente de novo em alguns minutos.",
     "PHONE_NOT_PLANNED": "Não planejado {n}: {item}.",

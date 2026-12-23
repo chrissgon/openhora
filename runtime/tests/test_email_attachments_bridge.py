@@ -156,10 +156,16 @@ def test_a_pdf_in_a_forwarded_email_is_held_and_carded_and_a_standing_grant_neve
     assert [(r["status"], r["direct"], r["name"], r["target"]) for r in w.case.rows()] == [("held", False, "Q3 plan.pdf", "q3-plan")], "the name of the file, never the words sent with it"
     [sent] = w.sent()
     assert sent["chat"] == OWNER and sent["message"]["text"].endswith("Send /add 1\nSend /discard 1"), sent["message"]["text"]
+    assert "\nIt came inside a forwarded e-mail.\n" in sent["message"]["text"] and "stranger" not in sent["message"]["text"], "the card says it was forwarded, and nothing of the first sender"
     other, own = the_update(message(PLAN + b"\n%"))
     w.put(REF + "0", email_imap.part_in_child(other, 1))
     handle(w, {**own, "attachments": [{**own["attachments"][0], "ref": REF + "0"}]})
     assert (w.case.rows()[-1]["direct"], w.case.rows()[-1]["status"]) == (True, "added"), "the same grant adds a file the person attached"
+
+
+def test_a_pdf_the_person_attached_to_an_email_says_nothing_of_a_forward(mailworld):
+    handle(mailworld, mailworld.update)
+    assert "forwarded" not in mailworld.texts()[0]
 
 
 def test_a_sender_the_project_does_not_list_gets_no_fetch(mailworld):

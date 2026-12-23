@@ -1153,7 +1153,7 @@ def route(project: str, request_id: int, flow: str | None = None, channel: str |
                 raise core.RunBusy("older lines or requests wait for the planning agent", 1)
             return ops_requests._route_request(ctx, request_id)
         except core.RunBusy:
-            if channel not in ops_say.QUEUING_CHANNELS + (ops_say.DRAIN,):
+            if channel not in ops_say.QUEUING_CHANNELS:
                 raise
             ops_requests._routable(ctx, request_id)
             return ops_say.queue_route(ctx, request_id)
