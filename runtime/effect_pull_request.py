@@ -14,7 +14,8 @@ and knows nothing else of the kind:
     head(cfg, task)                      the head branch the runtime names for the task
     prepare(current, copy, root, cfg, task, message)   puts the work copy in the form the skill was measured in
     parse(payload_text)                  the fields of the payload the skill showed at its gate, or None
-    mismatch(parsed, cfg, task)          why the payload disagrees with the configuration, or None
+    mismatch(parsed, cfg, task)          why the payload disagrees with the configuration, or cannot be shown whole, or None:
+                                         asked before the effect document is made, and never of a stored one
     document(effect, cfg, request, payload, changeset, task, payload_file_sha256)   the effect document; it holds that hash
                                          as payload_file_sha256, which the approval compares with the payload file (GATE)
     body(doc, sha256)                    what the person reads before approving
@@ -38,7 +39,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import changeset as changesets  # noqa: E402  (the same folder)
 import effects  # noqa: E402
+import hidden_text  # noqa: E402  (the characters nobody can see)
 import operations  # noqa: E402  (the table of operations: the one place that spells the terminal's command)
+import phrases  # noqa: E402  (the refusal's sentence)
 
 PROVIDER_CLASS = "integration:vcs"
 GATE = True  # a skill's confirmation gate can name its word (runtime/effects.py)
@@ -83,13 +86,16 @@ def prepare(current: dict, copy: str, root: str, cfg: dict, task: dict, message:
 
 
 def mismatch(parsed: dict, cfg: dict, task: dict):
-    """Why the payload disagrees with the configuration, or None."""
+    """Why the payload disagrees with the configuration, or, when it does not, that its title or its body holds a character nobody can see
+    (runtime/hidden_text.py): the person would approve what no card can show. None when neither. The caller adds the last full stop."""
     if unconfigured(cfg):
         return unconfigured(cfg)
     wanted_head = head(cfg, task)
     if (parsed["base"], parsed["head"]) != (cfg["code"]["base"], wanted_head):
         return (f"the payload's base and head ({parsed['base']} ← {parsed['head']}) are not the configuration's "
                 f"({cfg['code']['base']} ← {wanted_head})")
+    if hidden_text.refused(parsed["title"]) or hidden_text.refused(parsed["body"]):
+        return phrases.en("HIDDEN_CHARACTERS").rstrip(".")
     return None
 
 

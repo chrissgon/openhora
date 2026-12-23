@@ -1,0 +1,85 @@
+"""Tests of the closed table of characters nobody can see (runtime/hidden_text.py; package HIDDEN-CHARS): each class is refused, and each honest use of
+such a character is quiet. Every text is invented, and every hidden character is written by its escape.
+
+Run: uv run --with pytest==9.1.1 pytest runtime/tests/test_hidden_text.py
+"""
+from __future__ import annotations
+
+import sys
+import unicodedata
+
+import pytest
+
+import standin_tree as st
+
+hidden_text = st.load("hidden_text")
+
+
+def tags(text):
+    return "".join(chr(0xE0000 + ord(c)) for c in text)
+
+
+ENGLAND, SCOTLAND, WALES = ("\U0001f3f4" + tags(region) + "\U000e007f" for region in ("gbeng", "gbsct", "gbwls"))
+HIDDEN = {
+    "a C1 control": "a\u009bb", "a C0 control": "a\x1bb", "a delete": "a\x7fb", "a carriage return": "a\rb", "a next line": "a\u0085b",
+    "a line separator": "a\u2028b", "a paragraph separator": "a\u2029b",
+    "a right-to-left override": "pay \u202eevil", "an embedding": "a\u202ab", "a pop": "a\u202cb", "an isolate": "a\u2067b\u2069",
+    "a left-to-right mark": "a\u200eb", "a right-to-left mark": "a\u200fb", "an Arabic letter mark": "\u0633\u061c1",
+    "a tag run": "hello" + tags("approve"), "a language tag": "a\U000e0001b", "a cancel tag alone": "a\U000e007fb",
+    "a tag run after a flag": ENGLAND + tags("approve"), "a tag run in a flag": "\U0001f3f4" + tags("gbengx") + "\U000e007f",
+    "a flag of another region": "\U0001f3f4" + tags("ustx") + "\U000e007f", "a flag with no end": "\U0001f3f4" + tags("gbeng"),
+    "a flag's tags after another emoji": "\U0001f600" + tags("gbeng") + "\U000e007f", "a flag and a second end": WALES + "\U000e007f",
+    "a zero-width space": "pay\u200bment", "a non-joiner between Latin letters": "pay\u200cment", "a joiner between Latin letters": "pay\u200dment",
+    "a word joiner": "a\u2060b", "a byte order mark": "\ufeffHello", "an invisible times": "a\u2062b", "a soft hyphen": "pay\u00adment",
+    "a grapheme joiner": "a\u034fb", "a Hangul filler": "a\u3164b", "a halfwidth filler": "a\uffa0b", "an annotation": "a\ufff9b\ufffac\ufffb",
+    "an unassigned unseen one": "a\U000e0fffb", "a surrogate": "a\ud800b",
+    "a selector after a letter": "a\ufe0fb", "a selector at the start": "\ufe0fa", "a selector of the other plane": "a\U000e0100b",
+    "a run of selectors after an emoji": "\U0001f600" + "\U000e0148\U000e0159", "two selectors after an emoji": "\u2764\ufe0f\ufe0f",
+    "another selector after an emoji": "\u2764\ufe01", "a digit with a selector and no keycap": "1\ufe0f2",
+    "two joiners between emoji": "\U0001f468\u200d\u200d\U0001f469", "a joiner after an emoji with none after it": "\U0001f468\u200dx",
+    "a joiner before an emoji with none before it": "x\u200d\U0001f468", "a joiner after a selector on no emoji": "x\ufe0f\u200d\U0001f468",
+    "two non-joiners in Persian": "\u0645\u06cc\u200c\u200c\u062e\u0648\u0627\u0647\u0645", "a non-joiner after an Arabic digit": "\u06f1\u200c\u06f2",
+    "a joiner at the start": "\u200d\u0645", "a zero-width space in Persian": "\u0645\u06cc\u200b\u062e", "two breaks in Thai": "\u0e01\u200b\u200b\u0e02",
+    "a Mongolian selector after a Latin letter": "a\u180bb", "two Mongolian selectors": "\u182d\u180b\u180c", "an unseen vowel of Khmer": "\u1780\u17b4",
+    "a break after an unseen vowel": "\u1780\u17b5\u200b", "a hidden one after a quiet one": "\u2764\ufe0f ok\u200b",
+}
+HONEST = {
+    "nothing": "", "plain text": "We shipped it.\n\n\t- faster", "accents": "caf\u00e9 na\u00efve \u00e3o \u00c5 \u00df", "accents apart": "a\u0303 e\u0301 c\u0327",
+    "an emoji": "\U0001f680 go", "a new emoji": "\U0001fae8\U0001fae9", "a heart": "I \u2764\ufe0f it", "a text look": "\u2764\ufe0e \u2122\ufe0e", "a sun": "\u2600\ufe0f",
+    "a selector after a full emoji": "\U0001f600\ufe0f", "a skin tone": "\U0001f44d\U0001f3fd",
+    "a family": "\U0001f468\u200d\U0001f469\u200d\U0001f467\u200d\U0001f466", "a heart on fire": "\u2764\ufe0f\u200d\U0001f525", "a rainbow flag": "\U0001f3f3\ufe0f\u200d\U0001f308",
+    "a profession with a skin tone": "\U0001f469\U0001f3fd\u200d\U0001f4bb", "a judge": "\U0001f9d1\u200d\u2696\ufe0f", "a couple": "\U0001f469\u200d\u2764\ufe0f\u200d\U0001f48b\u200d\U0001f468",
+    "a head that shakes": "\U0001f642\u200d\u2194\ufe0f", "a broken chain": "\u26d3\ufe0f\u200d\U0001f4a5",
+    "keycaps": "1\ufe0f\u20e3 2\ufe0f\u20e3 #\ufe0f\u20e3 *\ufe0f\u20e3", "a keycap with no selector": "1\u20e3", "a country's flag": "\U0001f1e7\U0001f1f7",
+    "England": ENGLAND, "Scotland": f"Go {SCOTLAND}!", "Wales": WALES, "the three flags": ENGLAND + SCOTLAND + WALES, "a black flag": "\U0001f3f4 \U0001f3f4\u200d\u2620\ufe0f",
+    "Persian": "\u0645\u06cc\u200c\u062e\u0648\u0627\u0647\u0645", "a non-joiner at the end of a word": "\u062e\u0627\u0646\u0647\u200c \u0627\u06cc", "an Arabic abbreviation": "1445 \u0647\u200d",
+    "Hindi": "\u0915\u094d\u200d\u0937 \u0915\u094d\u200c\u0937", "Sinhala": "\u0dc1\u0dca\u200d\u0dbb\u0dd3", "Malayalam": "\u0d28\u0d4d\u200d",
+    "Hebrew": "\u05e9\u05dc\u05d5\u05dd", "Thai": "\u0e01\u0e34\u0e19\u200b\u0e02\u0e49\u0e32\u0e27", "Khmer": "\u1781\u17d2\u1789\u17bb\u17c6\u200b\u1791\u17c5",
+    "Mongolian": "\u182d\u180b\u1820 \u1828\u180e\u1820", "Japanese": "\u6771\u4eac\u3000\u30bf\u30ef\u30fc", "Korean": "\uc548\ub155",
+    "blanks that take room": "10\u00a0000 \u202f\u2003\u2800", "a private drawing": "\uf8ff", "an Arabic number sign": "\u0600\u0661", "a mark of a lost character": "\ufffd",
+}
+
+
+@pytest.mark.parametrize("name", HIDDEN)
+def test_a_text_with_a_character_nobody_can_see_is_refused(name):
+    assert hidden_text.refused(HIDDEN[name]) is True
+
+
+@pytest.mark.parametrize("name", HONEST)
+def test_an_honest_text_is_quiet(name):
+    assert hidden_text.found(HONEST[name]) is None
+
+
+def test_the_answer_names_the_first_one_by_its_place_and_code_point():
+    assert hidden_text.found("\u2764\ufe0f a\u200bb\u202e") == (4, "U+200B") and hidden_text.found(ENGLAND + tags("a")) == (7, "U+E0061")
+
+
+def test_the_table_holds_every_control_format_and_separator_character_python_knows_but_the_ones_that_are_seen():
+    seen = {0x09, 0x0A, 0x110BD, 0x110CD, 0x06DD, 0x070F, 0x08E2, 0x0890, 0x0891, *range(0x0600, 0x0606)}      # the line end, the tab, and the number signs of Arabic, Syriac and Kaithi
+    missed = [f"{code:04X}" for code in range(sys.maxunicode + 1) if unicodedata.category(chr(code)) in ("Cc", "Cf", "Zl", "Zp", "Cs")
+              and code not in seen and not hidden_text.HIDDEN.match(chr(code))]
+    assert missed == [] and not any(hidden_text.HIDDEN.match(chr(code)) for code in seen)
+
+
+def test_only_the_three_flags_are_written_with_tag_characters():
+    assert set(hidden_text.FLAGS) == {ENGLAND, SCOTLAND, WALES}

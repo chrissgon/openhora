@@ -24,6 +24,7 @@ ops_core = st.load("ops_core")
 effects = st.load("effects")
 effect_pull_request = st.load("effect_pull_request")
 state_merge = st.load("state_merge")
+phrases = st.load("phrases")
 
 GIT = ["git", "-c", "user.name=Demo", "-c", "user.email=demo@example.test", "-c", "commit.gpgsign=false"]
 CODE = {"provider": "github", "repo": "example-org/web", "base": "main"}
@@ -227,6 +228,60 @@ def test_a_payload_that_does_not_parse_or_disagrees_with_the_configuration_opens
     assert case["out"]["ending"] == "gate" and item["kind"] == "review"
     assert item["body"].startswith("No effect was opened: the payload's base and head (develop ← wb/request-1)")
     assert item["payload_sha256"] is None and provider_calls(tree) == []
+
+
+# --- characters nobody can see (package HIDDEN-CHARS) ---------------------------------------------------------------------------------------------
+
+TAGS = "".join(chr(0xE0000 + ord(c)) for c in "approve")
+WALES = "\U0001f3f4" + "".join(chr(0xE0000 + ord(c)) for c in "gbwls") + "\U000e007f"
+UNSEEN = {"a direction control": "Carry \u202eevil", "a direction mark": "a\u200fb", "a tag run": "Carry" + TAGS, "a tag run after a flag": WALES + TAGS, "a C1 control": "a\u009bb",
+          "a C0 control": "a\x1b[8mb", "a lone carriage return": "a\rb", "a zero-width space": "pay\u200bment", "a run of selectors": "\U0001f600\U000e0148\U000e0159"}
+SEEN = "caf\u00e9 na\u00efve \u00e3o! \u2764\ufe0f\u200d\U0001f525 1\ufe0f\u20e3 " + WALES + " \U0001f468\u200d\U0001f469\u200d\U0001f467 \u0645\u06cc\u200c\u062e\u0648\u0627\u0647\u0645"
+
+
+def shown_gate(tree, title="T", body="B"):
+    """The stand-in skill's gate with this title and this body in its payload."""
+    payload = tree["adapter"] / "shown.md"
+    payload.write_bytes(f"Repository: example-org/web\nBase ← head: main ← wb/request-1\nTitle: {title}\nBody:\n{body}\n".encode("utf-8"))
+    return ('d=$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXX"); '
+            f"cp '{payload}' \"$d/payload.md\"; "
+            "sha=$( (sha256sum \"$d/payload.md\" 2>/dev/null || shasum -a 256 \"$d/payload.md\") | cut -d' ' -f1); "
+            "printf 'Nothing was pushed or created yet. This is what will be sent:\\n\\nPayload file: `%s/payload.md`, sha256 `%s`\\n\\nProceed? (yes/no)\\n' \"$d\" \"$sha\" > \"$1/response.md\"\n")
+
+
+@pytest.mark.parametrize("where", ["title", "body"])
+@pytest.mark.parametrize("name", UNSEEN)
+def test_a_pull_request_with_a_character_nobody_can_see_is_never_an_effect(name, where):
+    parsed = {"repository": "example-org/web", "base": "main", "head": "wb/request-1", "title": "T", "body": "B\n\n\t- c", }
+    cfg, task = {"code": {**CODE, "branch_prefix": "wb/"}}, {"parent_id": 1}
+    assert effect_pull_request.mismatch(parsed, cfg, task) is None and effect_pull_request.mismatch({**parsed, "title": SEEN, "body": SEEN}, cfg, task) is None
+    assert effect_pull_request.mismatch({**parsed, where: UNSEEN[name]}, cfg, task) == phrases.en("HIDDEN_CHARACTERS").rstrip(".")
+    assert "configuration" in effect_pull_request.mismatch({**parsed, "base": "develop", where: UNSEEN[name]}, cfg, task), "the older refusal still comes first"
+
+
+@pytest.mark.parametrize("where", ["title", "body"])
+def test_the_person_reads_why_in_a_plain_sentence_and_no_card_of_the_pull_request_is_opened(tree, where):
+    case = gate_project(tree, gate=shown_gate(tree, **{where: UNSEEN["a tag run"]}))
+    item = case["item"]
+    assert case["out"]["ending"] == "gate" and item["kind"] == "review" and item["payload_sha256"] is None and provider_calls(tree) == []
+    assert item["body"].startswith(f"No effect was opened: {phrases.en('HIDDEN_CHARACTERS')}\n\n")
+
+
+def test_a_pull_request_with_accents_emoji_a_flag_a_keycap_and_a_persian_word_is_on_a_card_as_it_is(tree):
+    item = gate_project(tree, gate=shown_gate(tree, SEEN, SEEN))["item"]
+    doc = json.loads(Path(item["payload"]["effect_file"]).read_text())
+    assert item["kind"] == "effect" and (doc["title"], doc["body"].rstrip("\n")) == (SEEN, SEEN) and SEEN in item["body"]
+
+
+def test_a_pull_request_prepared_before_the_rule_keeps_its_hash_and_is_still_approved(tree, monkeypatch):
+    """The refusal is before the document is made. One that is stored and waits at the upgrade is read and executed as it was."""
+    with monkeypatch.context() as before:
+        before.setattr(effect_pull_request.hidden_text, "refused", lambda text: False)
+        case = gate_project(tree, gate=shown_gate(tree, UNSEEN["a tag run"], UNSEEN["a tag run"]))
+    item = case["item"]
+    assert item["kind"] == "effect" and hashlib.sha256(Path(item["payload"]["effect_file"]).read_bytes()).hexdigest() == item["payload_sha256"]
+    done = ops.approve(case["path"], item["id"], sha256=item["payload_sha256"], channel="terminal")
+    assert done["task_state"] == "done" and done["pull_request"]["number"] == 7 and provider_calls(tree)
 
 
 def test_a_blocked_change_set_never_becomes_an_effect(tree):

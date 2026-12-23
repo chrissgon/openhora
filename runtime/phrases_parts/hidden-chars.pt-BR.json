@@ -1,0 +1,7 @@
+{
+  "package": "hidden-chars",
+  "table": {
+    "HIDDEN_CHARACTERS": "O texto tem caracteres que ninguém consegue ver. Você não conseguiria conferir tudo, então ele não foi enviado para a sua aprovação. Escreva o texto de novo, ou cole de outro lugar, e tente outra vez."
+  },
+  "same_as_english": []
+}
