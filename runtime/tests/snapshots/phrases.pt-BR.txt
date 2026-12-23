@@ -566,6 +566,8 @@ HAND_CHANGED: Não respondi: a versão mais nova de uma fonte desta pergunta é 
 HEADER: Acme Launch · plan #42
 HEADER_FILE: Acme Launch · arquivo #42
 HELP: Comandos:\nUse o número do seu item no lugar de 12 ou 3.\n\nDecisões e perguntas\n/pending — o que espera por você\n/approve 12 — aprova o que o último pedido de aprovação de 12 mostrou\n/reject 12 [nota] — rejeita, ou dispensa uma pergunta\n/release 12 — libera uma entrega\n/answer 12 seu texto — responde a uma pergunta\n/ask sua pergunta — responde a uma pergunta com as fontes do projeto\n\nArquivos\n/add 3 — adiciona como fonte um arquivo que você enviou\n/discard 3 — apaga um arquivo que você enviou\n\nLembretes\n/remind 15:00 seu texto — um lembrete enviado a você uma vez (15:00, 2026-10-20 09:30 ou in 2h)\n/reminders — os lembretes que esperam\n/forget 3 — cancela um lembrete\n\nProjeto\n/project nome — escolhe o projeto para onde vão suas mensagens\n/conversation on ou off — liga ou desliga a leitura de frases\n/help — esta lista\n\nTodo comando acima também pode ser pedido com as suas palavras. Os comandos ativos dependem das suas permissões.
+HIDDEN_CHARACTERS: O texto tem caracteres que ninguém consegue ver. Ele não foi enviado para aprovação, porque você não conseguiria conferir tudo. Escreva ou cole o texto de novo e peça outra vez.
+HIDDEN_CHARACTERS_NEAR: O texto tem caracteres que ninguém consegue ver. Procure perto de "move, review". Ele não foi enviado para aprovação, porque você não conseguiria conferir tudo. Escreva ou cole essa parte de novo e peça outra vez.
 INSTRUCTIONS: Instruções encontradas em conteúdo externo:
 INSTRUCTION_LINE: [42] "the review is on Friday" (não seguida)
 INSTRUCTION_LINE_ONE: "the review is on Friday" (não seguida)

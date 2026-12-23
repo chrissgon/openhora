@@ -422,7 +422,9 @@ One paragraph per module, `file`: what it owns, a blank line between (SPEC-HOTSP
 
 `ops_mail_send.py`: The operations `mail-send` and `mail-reply` (W2; limits L42, L55, L60): each prepares one `send-email` step task for an own account through `account_start.start` and stops at the card; a reply first resolves its reference with the caller's rights (a messaging sender needs `ask-mail`); nothing is sent here
 
-`publish_document.py`: The document of a post and nothing that publishes (PUBLISH-EFFECT): the effect document with the text, the first comment, the image by hash, the slot, the provider's dry run and the key (the content file's name, the publishing skill's), its checks and credential scan, the preview the person reads and the arguments of the publisher's verb
+`publish_document.py`: The document of a post and nothing that publishes (PUBLISH-EFFECT): the effect document with the text, the first comment, the image by hash, the slot, the provider's dry run and the key (the content file's name, the publishing skill's), its checks and credential scan, the preview the person reads and the arguments of the publisher's verb; a new one with a character nobody can see is refused (`hidden_text.py`)
+
+`hidden_text.py`: The characters of a text that nobody can see, in one closed table, and the places where one has a use and is quiet (an emoji, a keycap, three flags, the joiners of Arabic and the Indic scripts...): what the document of a post and the title and body of a pull request refuse when they are made (HIDDEN-CHARS)
 
 `publish_payload.py`: Runs `skills/mkt-publish/scripts/payload.py` unedited and isolated on one content file in a private folder and reads what it wrote (PUBLISH-EFFECT): the one place the post's files come from, at the preview and at the approval; the check of the image's path; the token rule for "now"; the environment the publisher starts with
 
