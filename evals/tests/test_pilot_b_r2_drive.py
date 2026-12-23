@@ -504,6 +504,10 @@ def _workspace(folder):
     (folder / "docs" / "good").symlink_to("a.md")
     (folder / "docs" / "dangling").symlink_to("no-such-file")
     (folder / "docs" / "self").symlink_to(".")
+    (folder / "one" / "x").mkdir(parents=True)                      # two links that loop through each other
+    (folder / "two").mkdir()
+    (folder / "one" / "x" / "to-two").symlink_to("../../two")
+    (folder / "two" / "to-one").symlink_to("../one/x")
     os.mkfifo(folder / "docs" / "pipe")
     (folder / "docs" / "outside").symlink_to(Path(__file__).resolve())
     (folder / "docs" / "locked").write_text("x\n", encoding="utf-8")
@@ -512,6 +516,7 @@ def _workspace(folder):
 @pytest.mark.parametrize("arm", ["B", "P"])
 def test_a_workspace_with_links_to_nothing_is_still_graded(pilot, monkeypatch, tmp_path, arm):
     make_task(tmp_path)
+    Path(drive.ArmRun(arm, "T1", 1, 1, pilot["out"], stub=True).base).mkdir(parents=True)
     real_access = os.access            # the tests may run as root, who reads any file
     monkeypatch.setattr(drive.os, "access", lambda p, mode: not str(p).endswith("locked") and real_access(p, mode))
     run = drive.ArmRun(arm, "T1", 1, 1, pilot["out"], stub=True)
@@ -526,6 +531,38 @@ def test_a_workspace_with_links_to_nothing_is_still_graded(pilot, monkeypatch, t
         run.finish_p()
     graded = Path(run.base) / "grade" / "cwd" / "docs"
     assert sorted(p.name for p in graded.iterdir()) == ["a.md", "good"] and (graded / "good").read_text() == "a\n"
+    listed = (Path(run.base) / "skipped-files.txt").read_text(encoding="utf-8").splitlines()
+    assert {"docs/dangling", "docs/locked", "docs/outside", "docs/pipe", "docs/self", "one/x/to-two/to-one"} <= set(listed)
+
+
+def _tree(folder):
+    return {p.relative_to(folder).as_posix(): (p.is_symlink(), None if p.is_dir() else p.read_bytes()) for p in folder.rglob("*")}
+
+
+def test_a_workspace_with_nothing_to_leave_out_is_copied_as_before(tmp_path):
+    work = tmp_path / "work"
+    (work / "docs" / "sub").mkdir(parents=True)
+    (work / "docs" / "sub" / "a.md").write_text("a\n", encoding="utf-8")
+    (work / "docs" / "file-link").symlink_to("sub/a.md")
+    (work / "folder-link").symlink_to("docs/sub")
+    drive.copy_workspace(str(work), str(tmp_path / "new"), lambda rel: False, str(tmp_path / "skipped.txt"))
+    shutil.copytree(work, tmp_path / "today")
+    assert _tree(tmp_path / "new") == _tree(tmp_path / "today") and not (tmp_path / "skipped.txt").exists()
+
+
+def test_b_notes_a_change_set_the_runtime_could_not_compute(pilot, monkeypatch, tmp_path):
+    class Lost(FakeOps):
+        def pending(self, project, item=None):
+            found = super().pending(project, item)
+            return found if item is None else {**found, "payload": {"changeset": {"error": "the change set could not be computed: x"}}}
+
+    make_task(tmp_path, questions=[])
+    monkeypatch.setattr(drive, "ops", Lost(tmp_path, "All done.\n", ending="done"))
+    run = drive.ArmRun("B", "T1", 1, 1, pilot["out"], stub=True)
+    run.project, run.rid, run.plan_keys = "project", 1, {}
+    with pytest.raises(Stop):
+        run.loop()
+    assert (Path(run.base) / "node-failure.txt").read_text(encoding="utf-8") == "the change set could not be computed: x\n"
 
 
 def test_b_counts_a_change_set_that_cannot_be_applied_for_grading(pilot, monkeypatch, tmp_path):

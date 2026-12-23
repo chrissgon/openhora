@@ -471,23 +471,44 @@ def run_hidden(cwd: str) -> bool:
     return done.get("returncode") == 0 and not done.get("timed_out")
 
 
-def uncopyable(root: str, folder: str, names: list) -> list:
-    """The names of a folder of a finished workspace that are not copied to be graded: a link that leads nowhere, to a folder or out
-    of the workspace (root), a file or folder that cannot be read, and anything that is neither. A link to a file of the workspace
-    is copied as before."""
-    out = []
-    inside_root = os.path.join(os.path.realpath(root), "")
-    for name in names:
-        path = os.path.join(folder, name)
-        if os.path.islink(path):
-            keep = os.path.isfile(path) and os.path.realpath(path).startswith(inside_root) and os.access(path, os.R_OK)
-        elif os.path.isdir(path):
-            keep = os.access(path, os.R_OK | os.X_OK)
-        else:
-            keep = os.path.isfile(path) and os.access(path, os.R_OK)
-        if not keep:
-            out.append(name)
-    return out
+def copyable(root: str, chain: set, path: str) -> bool:
+    """Whether a name of a finished workspace can be copied to be graded: a readable file or folder, or a link to one whose target
+    is inside the workspace (root, a real path) and, for a folder, is not one the copy is already in (chain: a loop)."""
+    link, folder = os.path.islink(path), os.path.isdir(path)
+    if not (folder or os.path.isfile(path)) or not os.access(path, os.R_OK | (os.X_OK if folder else 0)):
+        return False
+    if not link:
+        return True
+    target = os.path.realpath(path)
+    if folder:
+        return target not in chain and target.startswith(os.path.join(root, ""))     # the root is always in the chain
+    return target.startswith(os.path.join(root, ""))
+
+
+def copy_workspace(source: str, dest: str, ignored, listing: str) -> None:
+    """The one copy of a finished workspace to be graded, both arms. ignored(relative path) names what never belongs to the copy.
+    What cannot be copied (copyable) is left out and its path written to the file `listing`; every other name is copied as
+    shutil.copytree copies it, links followed."""
+    root, left_out = os.path.realpath(source), []
+
+    def ignore(folder, names):
+        rel = os.path.relpath(folder, source)
+        parts = [] if rel == "." else rel.split(os.sep)
+        chain = {os.path.realpath(os.path.join(source, *parts[:i])) for i in range(len(parts) + 1)}
+        out = []
+        for name in names:
+            relative = "/".join(parts + [name])
+            if ignored(relative):
+                out.append(name)
+            elif not copyable(root, chain, os.path.join(folder, name)):
+                out.append(name)
+                left_out.append(relative)
+        return out
+
+    shutil.copytree(source, dest, ignore=ignore)
+    if left_out:
+        with open(listing, "w", encoding="utf-8") as f:
+            f.writelines(name.replace("\n", " ") + "\n" for name in sorted(left_out))
 
 
 def assess(task_def: dict, request: str, assertions: list, cwd: str, fixture_dir: str, fixture_index: dict, response: str,
@@ -713,7 +734,7 @@ class ArmRun:
             raise Done("incomplete", "capped")
 
     def write_node_failure(self, reason: str) -> None:
-        """<run folder>/node-failure.txt: the reasons of the failed nodes that the machine could also have caused, for the report."""
+        """<run folder>/node-failure.txt: the failures of this run that the machine could also have caused, for the rule's second statement."""
         os.makedirs(self.base, exist_ok=True)
         with open(os.path.join(self.base, "node-failure.txt"), "a", encoding="utf-8") as f:
             f.write(reason + "\n")
@@ -827,6 +848,9 @@ class ArmRun:
                     ops.answer(project, item["id"], answer)
                     resolved += 1
                 elif kind == "review":
+                    lost = ((whole.get("payload") or {}).get("changeset") or {}).get("error")
+                    if lost:                  # the node's change set was not computed, which can leave the pull request with no change
+                        self.write_node_failure(str(lost))
                     self.interruptions["review_milestone" if milestones.get(key_of.get(tid)) else "review_other"] += 1
                     ending = remembered.get(item["id"])
                     # PILOT-R2-SPEC 2.4: a person answers a reply that asks, whatever the classifier called it
@@ -878,8 +902,8 @@ class ArmRun:
 
     def grade_runtime(self, tasks: list) -> None:
         cwd = os.path.join(self.base, "grade", "cwd")
-        shutil.copytree(self.project, cwd, ignore=lambda folder, names: uncopyable(self.project, folder, names) + [
-            n for n in names if n == ".git" or (os.path.basename(folder) == "workbench" and n == "runtime.json")])
+        copy_workspace(self.project, cwd, lambda rel: rel.split("/")[-1] == ".git" or rel.split("/")[-2:] == ["workbench", "runtime.json"],
+                       os.path.join(self.base, "skipped-files.txt"))
         runs = []
         for t in tasks:
             runs += [r for r in ops.task(self.project, t["id"])["runs"] if r.get("status") == "ok" and r.get("run_dir")]
@@ -1005,12 +1029,7 @@ class ArmRun:
         skip = [s.rstrip("/") for s in self.staged]
         source = self.final_cwd
 
-        def ignore(folder, names):
-            rel = os.path.relpath(folder, source).replace(os.sep, "/")
-            rel = "" if rel == "." else rel + "/"
-            return uncopyable(source, folder, names) + [n for n in names if n == ".git" or (rel + n) in skip]
-
-        shutil.copytree(source, cwd, ignore=ignore)
+        copy_workspace(source, cwd, lambda rel: rel.split("/")[-1] == ".git" or rel in skip, os.path.join(self.base, "skipped-files.txt"))
 
     # -- the end of an arm run (PILOT-SPEC 6.5), the line (5.5)
 
