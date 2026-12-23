@@ -106,7 +106,6 @@ EXPIRED = phrases.en("ATT_EXPIRED")
 LOST = phrases.en("ATT_LOST")
 KEPT_FAILED = phrases.en("ATT_KEPT_FAILED")
 MACHINE = phrases.en("ATT_MACHINE")
-WORD_SIZES = (("MiB", 1024 * 1024), ("KiB", 1024))
 
 
 def utcnow() -> datetime.datetime:
@@ -139,12 +138,9 @@ def expired_before() -> str:
     return iso(utcnow() - datetime.timedelta(days=HELD_DAYS))
 
 
-def size_text(count: int, cfg=None) -> str:
-    """A size for a person: `812 bytes`, `3.5 KiB`, `12.0 MiB` (a decimal comma for a language that writes one: `3,5 KiB`, runtime/phrases.py)."""
-    for word, unit in WORD_SIZES:
-        if count >= unit:
-            return phrases.decimal(f"{count / unit:.1f}", cfg) + f" {word}"
-    return f"{count} bytes"
+def size_text(count: int, cfg=None, limit: bool = False) -> str:
+    """A size for a person: `812 bytes`, `3.5 KB`, `12.6 MB` (phrases.size: a decimal comma for a language that writes one; a limit is rounded down)."""
+    return phrases.size(count, cfg, limit)
 
 
 def ref_digest(platform: str, ref: str, sender: str = "") -> str:
@@ -341,7 +337,7 @@ def refusal_text(refuse: dict, attachment: dict, platform: str, cap: int, cfg=No
     if code == "media":
         return phrases.text("ATT_MEDIA", cfg)
     if code == "too_large":
-        return phrases.text("ATT_TOO_LARGE", cfg, name=name, size=size_text(refuse["size"], cfg), cap=size_text(cap, cfg))
+        return phrases.text("ATT_TOO_LARGE", cfg, name=name, size=size_text(refuse["size"], cfg), cap=size_text(cap, cfg, limit=True))
     if code == "day":
         return phrases.text("ATT_DAY", cfg, n=refuse["files"], size=size_text(refuse["bytes"], cfg))
     if code == "held_max":

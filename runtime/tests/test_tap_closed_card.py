@@ -23,9 +23,9 @@ APPROVED = {"status": "resolved", "resolution": "approved"}
 CANCELLED = {"status": "resolved", "resolution": "rejected", "answer": "no"}
 EN, PT = {"language": "en"}, {"language": "pt-BR"}
 SENTENCE = {"TAP_REPLACED": {"en": "This card was replaced by a newer one, so nothing was done. Use the newer card.",
-                             "pt-BR": "Este card foi substitu\u00eddo por um mais novo, ent\u00e3o nada foi feito. Use o card mais novo."},
+                             "pt-BR": "Este pedido de aprova\u00e7\u00e3o foi trocado por um mais novo, ent\u00e3o nada foi feito. Use o mais novo."},
             "TAP_CLOSED": {"en": "This card was already decided or closed, so nothing was done.",
-                           "pt-BR": "Este card j\u00e1 foi decidido ou encerrado, ent\u00e3o nada foi feito."}}
+                           "pt-BR": "Este pedido de aprova\u00e7\u00e3o j\u00e1 foi decidido ou encerrado, ent\u00e3o nada foi feito agora."}}
 
 
 def button(world, key, language="en"):

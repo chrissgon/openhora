@@ -121,7 +121,7 @@ def test_vacuity_without_the_plain_titles_the_internal_words_come_back_and_the_o
     stand_in_reads(monkeypatch)
     monkeypatch.setattr(ops_say, "PLAIN_TITLES", {})
     old = ops_say.state_reply("project", cfg=PT)
-    assert not digest_said(old, PT) and "roteador" in old.lower() and "rota" in old.lower()
+    assert not digest_said(old, PT) and all(phrases.text(k, PT) in old for k in ("TITLE_ROUTER_ASKS", "TITLE_ROUTE_UNRECOGNISED"))
 
 
 # --- C. a file is not deleted from a message -------------------------------------------------------------------------------------------------------------

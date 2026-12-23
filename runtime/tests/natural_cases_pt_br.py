@@ -226,21 +226,21 @@ REPLY_CLASS_COUNT = "Lembrete #1: amanhã, seg 19/10, às 13:00 (BRT). Para desf
 SLASH_ASK_WHEN = "Quando? Ex.: /remind amanhã 13h regar as plantas"
 ASK_WHEN = "Quando? Ex.: me lembra amanhã às 13h de regar as plantas"
 ASK_UNSURE = "Não tenho certeza de quando você quer. Quando? Ex.: me lembra amanhã às 13h de regar as plantas"
-ASK_NOTE = "Quer um lembrete? Então diga para quando, por exemplo: amanhã às 13h"
+ASK_NOTE = "Quer um lembrete? Então diga para quando, por exemplo: \"amanhã às 13h\""
 ASK_NINE = "Qual horário você quer: sex 23/10 às 09:00 ou sex 23/10 às 21:00? Responda com a hora."
 ASK_THURSDAY = "Qual horário você quer: qui 22/10 às 15:30 ou qui 29/10 às 15:30? Responda com a hora."
 REPLY_FRIDAY_21 = "Lembrete #1: sex 23/10 às 21:00 (BRT): ligar para a gráfica. Para desfazer: /forget 1."
 ASK_KIND = "Amanhã, seg 19/10, às 13:00: aula de violão. Um lembrete aqui no chat, ou um evento na sua agenda?"
 ASK_KIND_COUNT = "Amanhã, seg 19/10, às 13:00. Um lembrete aqui no chat, ou um evento na sua agenda?"
 ASK_EVENT_OR_OTHER = ("Evento na agenda, ou outra coisa? "
-                      "Responda agenda, ou outra coisa para enviar a mensagem adiante.")
+                      "Responda \"agenda\", ou \"outra coisa\" para enviar a mensagem adiante.")
 EVENT_START = "Isso não é feito por uma frase. Faça no terminal ou na página: "          # the calendar event is the operation event-create: the place and the exact command follow
 PAST_TODAY = "Lembrete #1: 13:00 de hoje já passou: amanhã, seg 19/10, às 13:00 (BRT): aula de violão. Para desfazer: /forget 1."
-ASK_TIME_TOMORROW = "Amanhã, seg 19/10: a que horas? Responda com uma hora, por exemplo 13h."
-WHICH = "Qual deles? Envie /forget <n>."
-FORGOT = "Lembrete #1 cancelado: amanhã, seg 19/10, às 13:00 (BRT): aula de violão. Para tê-lo de volta, envie: desfaz"
-FORGOT_BY_WORDS = "Lembrete #2 cancelado: amanhã, seg 19/10, às 13:00 (BRT): aula de violão. Para tê-lo de volta, envie: desfaz"
-NO_MATCH = "Nenhum lembrete seu pendente corresponde a isso. Envie /reminders para ver a lista."
+ASK_TIME_TOMORROW = "Amanhã, seg 19/10: a que horas? Responda com uma hora, por exemplo \"13h\"."
+WHICH = "Qual deles? Envie \"/forget\" e o número dele."
+FORGOT = "Lembrete #1 cancelado: amanhã, seg 19/10, às 13:00 (BRT): aula de violão. Para tê-lo de volta, envie \"desfaz\"."
+FORGOT_BY_WORDS = "Lembrete #2 cancelado: amanhã, seg 19/10, às 13:00 (BRT): aula de violão. Para tê-lo de volta, envie \"desfaz\"."
+NO_MATCH = "Nenhum lembrete seu pendente corresponde a isso. Envie \"/reminders\" para ver a lista."
 
 # The lines the bridge tests send, and a few more replies. (Fictional: a class, an optician, a cat, a stove, a friend.)
 LINE_SLASH = "/remind aula de violão as 13hrs amanha"
@@ -320,8 +320,8 @@ PART_LINES = [
 ]
 LINE_WEEK = "me lembra semana que vem às 10h de pagar o aluguel"
 LINE_WEEK_NO_TIME = "me lembra semana que vem de pagar o aluguel"
-ASK_WEEKDAY = "Qual dia da semana que vem? Responda com o dia da semana, por exemplo terça."
-ASK_AGAIN = "Para quando? Responda com o dia e a hora, por exemplo amanhã às 13h."
+ASK_WEEKDAY = "Qual dia da semana que vem? Responda com o dia da semana, por exemplo \"terça\"."
+ASK_AGAIN = "Para quando? Responda com o dia e a hora, por exemplo \"amanhã às 13h\"."
 DISCARDED = "A pergunta anterior foi descartada."
 EXPIRED = "Essa pergunta não está mais aberta: ela espera dez minutos. Envie a frase de novo."
 CONFIRM_OLEO = "me lembra amnhã às 13h do troca de óleo"
@@ -331,7 +331,7 @@ LINE_MARCA_LEMBRETE = "marca um lembrete amanhã às 9h de pagar o boleto"
 LINE_AGENDE_LEMBRETE = "agende um lembrete amanhã às 9h de pagar o boleto"
 LINE_JUJHO = "me lembra amanhã às 9h de pagar jujho"
 ASK_FORGET_ONE = "Cancelar o lembrete #1: amanhã, seg 19/10, às 13:00 (BRT): aula de violão? (sim / não)"
-FORGOT_ONE = "Lembrete #1 cancelado: amanhã, seg 19/10, às 13:00 (BRT): aula de violão. Para tê-lo de volta, envie: desfaz"
+FORGOT_ONE = "Lembrete #1 cancelado: amanhã, seg 19/10, às 13:00 (BRT): aula de violão. Para tê-lo de volta, envie \"desfaz\"."
 KEPT = "Certo, nada foi cancelado."
 
 # --- round 4: the guard, ordinals, the answers ---------------------------------------------------------------------------------------------------------
@@ -359,7 +359,7 @@ LINE_HALF_AFTERNOON = "me lembra amanhã às 3 e meia da tarde da reunião"
 LINE_SUNDAY = "me lembra domingo às 20h de ligar"
 LINE_WEEK_MONDAY = "me lembra semana que vem segunda às 9h da reunião"
 LINE_WEEK_FRIDAY = "me lembra na sexta da semana que vem às 9h de pagar"
-ASK_TIME_DAYS = "Qua 21/10: a que horas? Responda com uma hora, por exemplo 13h."
+ASK_TIME_DAYS = "Qua 21/10: a que horas? Responda com uma hora, por exemplo \"13h\"."
 NO_THANKS = ["nao obrigado", "não, obrigada"]
 
 # --- round 5: nothing in free text is made without a yes, and the readings that were shown wrong -----------------------------------------------------------------------

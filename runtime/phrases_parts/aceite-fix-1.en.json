@@ -1,8 +1,8 @@
 {
   "package": "aceite-fix-1",
   "table": {
-    "FAIL_TASKS_API_OFF": "Google Tasks is not enabled in the Google Cloud project the platform uses, so nothing was written. Enable the Google Tasks API in that project and approve the card again.",
-    "TODO_API_OFF": "I cannot read Google Tasks: the Google Tasks API is not enabled in the Google Cloud project the platform uses.",
+    "FAIL_TASKS_API_OFF": "I wrote nothing in Google Tasks: the platform does not have access to it yet. Whoever looks after the platform can turn that access on. Then approve again.",
+    "TODO_API_OFF": "I cannot read Google Tasks: the platform does not have access to it yet. Whoever looks after the platform can turn that access on.",
     "TODO_NOT_CONNECTED": "I cannot read {service}: your account is not connected for tasks. Connect it again in the project's settings.",
     "FAIL_EVENT_GONE": "That event is no longer on the calendar (it was removed, or it is on another calendar), so nothing was done."
   }

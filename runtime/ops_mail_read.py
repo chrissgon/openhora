@@ -55,6 +55,7 @@ import event_lookup  # noqa: E402
 import item_refs  # noqa: E402
 import items_mail as mailtext  # noqa: E402
 import line_stage  # noqa: E402
+import mail_refs  # noqa: E402
 import natural  # noqa: E402
 import natural_writes_mail as nwm  # noqa: E402
 import ops_actor  # noqa: E402
@@ -108,17 +109,19 @@ def _service_of(said, word):
     return found
 
 
-def _check(args: dict) -> dict:
-    """The arguments of the call, checked: {"ref" (source, n) | None, "number", "match" (the span), "day" (the span)}. core.OpsError (2) for a value that is not of its shape."""
+def _check(args: dict, away: bool = False) -> dict:
+    """The arguments of the call, checked: {"ref" (source, n) | None, "number", "match" (the span), "day" (the span)}. core.OpsError (2) for a value that is not of its shape;
+    `away` (a phone or the page, ops_items._away): a reference that names no message is told by its sentence of the phrase table, the terminal keeps the precise text."""
     message, number, match, day = args.get("message"), args.get("number"), args.get("match"), args.get("day")
     ref = None
     if message is not None:
         try:
             parsed = item_refs.parse(message)
         except item_refs.ItemRefError as e:
-            raise core.OpsError(str(e), 2) from None
+            raise core.OpsError(phrases.en(f"ACCT_MBOX_REF_{e.code.upper()}").format(ref=mail_refs.shown(message)) if away else str(e), 2) from None
         if parsed["kind"] != "item":
-            raise core.OpsError("--message is <source>#<n>, the n-th message of the newest snapshot of a mail source", 2)
+            raise core.OpsError(phrases.en("ACCT_MBOX_REF_WRONG_KIND").format(ref=mail_refs.shown(message)) if away
+                                else "--message is <source>#<n>, the n-th message of the newest snapshot of a mail source", 2)
         ref = (parsed["source"], parsed["n"])
     if number is not None and (type(number) is not int or not 1 <= number <= NUMBER_MAX):
         raise core.OpsError(f"--number is a message number from 1 to {NUMBER_MAX}", 2)
@@ -316,7 +319,7 @@ def _find(ctx: dict, project: str, spec: dict, account, day_read, channel, sende
 
 
 def _run(project: str, ctx: dict, args: dict, said, channel, sender, whole: bool = False) -> dict:
-    spec = _check(args)
+    spec = _check(args, away=ops_items._away(ctx["cfg"], channel))
     account, unreadable = _account_of(said, args)
     if unreadable:
         return {"status": "again"}
@@ -358,7 +361,7 @@ def _tail(outcome: dict, rows: list, number, cfg: dict, channel, words: dict = N
     holds) and, for what the words cannot tell apart, the page; on the terminal and the page, the source references the typed command takes. Never a suggestion that leads back to the same question."""
     t = lambda key, **fields: phrases.text(key, cfg, **fields)  # noqa: E731
     if channel != ops_actor.MESSAGING:
-        return t("MR_WHICH_TYPED", refs=" or ".join(f"{r['source']}#{r['n']}" for r in rows))
+        return t("MR_WHICH_TYPED", refs=f" {t('MR_OR')} ".join(f"{r['source']}#{r['n']}" for r in rows))
     chosen, seen = [], set()
     for row in rows:
         if row["selectable"] and row["account"] not in seen:
@@ -411,7 +414,7 @@ def render(outcome: dict, cfg: dict, project: str = "", ctx: dict = None, channe
             pick = next((r for r in rows if r["selectable"]), None)
             tail = t((words or {}).get("MR_PICK", "MR_PICK"), n=pick["n"], box=source_names.LABEL["mail"][pick["account"]]) if pick else phrases.phone("MR_WHICH_PAGE", cfg)
         else:
-            tail = t("MR_WHICH_TYPED", refs=" or ".join(f"{r['source']}#{r['n']}" for r in rows))
+            tail = t("MR_WHICH_TYPED", refs=f" {t('MR_OR')} ".join(f"{r['source']}#{r['n']}" for r in rows))
         return head + ("\n" + tail if tail else "") + _notes(outcome, cfg)
     if status == "too-many":
         return t("MR_TOO_MANY", count=outcome["count"]) + _notes(outcome, cfg)

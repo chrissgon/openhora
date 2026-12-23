@@ -378,7 +378,8 @@ def routine_change(project: str, routine_id: int, flow: str | None = None, param
                    warning_sha256: str | None = None, language: str | None = None, channel: str | None = None) -> dict:
     """Change a routine: what is given replaces what is there. The approval is cleared and the routine is a draft until the person
     approves the new content's hash. A change of the model clears the consent unless it is given again. A `language` of "" removes the
-    routine's own language; none given keeps it."""
+    routine's own language; none given keeps it. `params` of None keeps the fixed arguments and an empty list
+    clears them; `providers` the same for a routine on `auto`, which needs at least one. A fixed model has no providers: giving one clears them."""
     ctx = core.context(project)
     tag = _language_given(channel, language)
     old = _row(ctx, routine_id)
@@ -400,7 +401,10 @@ def routine_change(project: str, routine_id: int, flow: str | None = None, param
     fields["consent"] = _consent_given(channel, consent, warning_sha256, word) or (bool(old["consent"]) and not changed_model and word != AUTO)
     if fields["consent"] and fields.get("model", old["model"]) is None:      # the consent is for a model: the project's default is written on the record
         fields["model"] = word
-    fields["providers"] = _check_providers(word, providers if providers is not None else old["providers"]) if word == AUTO else []
+    if word == AUTO:
+        fields["providers"] = _check_providers(word, providers if providers is not None else old["providers"])
+    elif fields.get("model", old["model"]) is not None:
+        fields["providers"] = []      # a fixed model has none; a routine that only follows the project's default keeps its set, for when that is `auto` again
     core._stored(ctx, ctx["store"].routine_change, routine_id, **fields)
     _close_stops(ctx, routine_id)
     return routines_read(project, routine_id)

@@ -50,8 +50,7 @@ import natural_writes  # noqa: E402  (the same folder: the pairs of quotes, `unq
 import phrases  # noqa: E402  (the same folder: the sentences, in the project's language; the bridge says them, this module only names them)
 import reminders  # noqa: E402  (the same folder: the pure part of a reminder, which reads the words after /remind)
 
-USAGE = {"approve": "/approve <id>", "reject": "/reject <id> [note]", "release": "/release <id>", "answer": "/answer <id> <text>",
-         "add": "/add <n>", "discard": "/discard <n>", "forget": "/forget <n>"}
+USAGE = ("approve", "reject", "release", "answer", "add", "discard", "forget")      # the commands that need a number; how each is written is its key USAGE_<NAME>
 HELP = phrases.en("HELP")
 USAGE_KEYS = {phrases.en("USAGE_" + name.upper()): "USAGE_" + name.upper() for name in USAGE}      # the phrase-table key of each usage sentence
 USAGE_KEYS[phrases.en("RM_USAGE")] = "RM_USAGE"
@@ -119,7 +118,7 @@ def parse(update: dict) -> dict:
             number = _id(rest)
             tail = rest.split(None, 1)[1].strip() if len(rest.split(None, 1)) > 1 else ""
             if number is None or (name == "answer" and not tail):
-                return {"kind": "usage", "text": "Usage: " + USAGE[name]}
+                return {"kind": "usage", "text": phrases.en("USAGE_" + name.upper())}
             if name == "answer":
                 return {"kind": "answer", "id": number, "text": tail}
             if name == "reject":

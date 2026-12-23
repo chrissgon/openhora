@@ -1,8 +1,8 @@
 {
  "package": "m41-3-tap",
  "table": {
-  "TAP_REPLACED": "Este card foi substituído por um mais novo, então nada foi feito. Use o card mais novo.",
-  "TAP_CLOSED": "Este card já foi decidido ou encerrado, então nada foi feito."
+  "TAP_REPLACED": "Este pedido de aprovação foi trocado por um mais novo, então nada foi feito. Use o mais novo.",
+  "TAP_CLOSED": "Este pedido de aprovação já foi decidido ou encerrado, então nada foi feito agora."
  },
  "same_as_english": []
 }

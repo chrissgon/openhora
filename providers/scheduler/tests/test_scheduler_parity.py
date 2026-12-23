@@ -24,19 +24,21 @@ LAUNCHD, SYSTEMD = HERE.parent / "launchd.py", HERE.parent / "systemd.py"
 SHARED = (
     "ProviderError", "acquire_lock", "archive_finished", "argument_file", "changed_since_approval",
     "copy_verified", "cut_note", "differs", "execute", "iso", "job_dir", "keep_tail", "kill_group", "last_firing",
-    "load_command_file", "log", "main", "now", "orphan_group", "parse_iso", "pinned_python", "private_dir", "read_job",
+    "load_command_file", "log", "main", "now", "orphan_group", "parse_iso", "pinned_python", "private_dir",
     "record_changed_since_approval", "record_firing", "record_group", "release_lock", "run_one_shot", "runs_path", "sha256", "snapshot_argv",
     "split_argument", "tail", "test_mode", "trim_in_place", "unverified_file", "validate_id", "wait_for_lock",
     "write_job", "write_private",
     "read_record", "record_bytes", "record_problem", "reread_record", "set_aside",
-    "cmd_run", "finished_job", "kept_unusable", "lock_job",
+    "cmd_run", "finished_job", "kept_unusable", "lock_job", "check_command",
+    "load_record", "job_record", "job_or_error", "unreadable_reason", "unreadable_entry", "FolderProblem",
+    "command_lock", "cancel_unusable", "misnamed_entry", "cannot_change", "not_saved",
 )
 # The same name and another body, because the two services differ (unit files or a plist, the service's own
 # time limit, where the jobs live). A function moves here only with that reason.
 DIFFERENT = (
     "Stopped", "approval_digest", "build_parser", "cmd_cancel", "cmd_check", "cmd_list", "cmd_resolve",
     "cmd_schedule", "finish", "home", "notify", "plan_job", "resolve_program", "run_command",
-    "run_recurring", "unload", "refuse_record", "fill_folder", "fire", "new_folder",
+    "run_recurring", "unload", "refuse_record", "fill_folder", "fire", "new_folder", "unit_left", "stop_for_certain",
 )
 
 
@@ -151,3 +153,12 @@ def test_the_readme_copies_the_contracts_synopses():
     assert len(synopses) == 6
     for synopsis in synopses:
         assert f"`{synopsis}`" in readme, synopsis
+
+
+def test_the_launch_check_starts_the_same_way_in_both_providers():
+    """CHECK_START and CHECK_FLAGS are the check's common part; only what unloads a job differs."""
+    launchd, systemd = load(LAUNCHD), load(SYSTEMD)
+    assert launchd.CHECK_START == systemd.CHECK_START and launchd.CHECK_FLAGS == systemd.CHECK_FLAGS
+    assert launchd.CHECK_ENVIRONMENT == systemd.CHECK_ENVIRONMENT
+    for module in (launchd, systemd):
+        assert module.LAUNCH_CHECK == module.CHECK_START + module.CHECK_UNLOAD

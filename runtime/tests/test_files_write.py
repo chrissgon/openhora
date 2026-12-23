@@ -334,8 +334,8 @@ def test_a_file_of_the_project_is_the_content_only_from_docs_and_a_binary_one_is
 
 @pytest.mark.parametrize("name, content, why", [
     ("CV 2026.pdf", "x\n", "must end in one of"), ("CV/2026.md", "x\n", "file name"), ("-x.md", "x\n", "file name"), ("x.md.", "x\n", "file name"),
-    ("CV 2026.docx", "a text cannot become a word file\n", "cannot replace"), ("CV 2026.md", "  \n", "empty"), ("CV 2026.md", "a\u202eb\n", "invisible"),
-    ("CV 2026.md", "token = ghp_" + "a" * 36 + "\n", "credential"), ("CV 2026.md", "x" * (64 * 1024 + 1), "over 65536 bytes")])
+    ("CV 2026.docx", "a text cannot become a word file\n", "cannot replace"), ("CV 2026.md", "  \n", "empty"), ("CV 2026.md", "a\u202eb\n", "cannot be seen"),
+    ("CV 2026.md", "token = ghp_" + "a" * 36 + "\n", "credential"), ("CV 2026.md", "x" * (64 * 1024 + 1), "over 65.5 KB")])
 def test_a_name_or_a_text_outside_the_closed_rules_is_refused_and_nothing_is_made(world, name, content, why):
     with pytest.raises(ops.OpsError) as refused:
         ops.file_create(world["path"], "google", name, content=content)
@@ -511,7 +511,7 @@ def test_a_save_writes_exactly_the_held_bytes_and_leaves_the_hold_as_it_was(worl
     assert doc["operation"] == "save" and doc["name"] == "Contract.pdf" and doc["content"]["kind"] == "held" and doc["content"]["attachment"] == number
     assert doc["content"]["sha256"] == sha(PDF) and doc["content"]["text"] is None and "sender" not in json.dumps(doc) and "830461975213" not in json.dumps(doc)
     body = item_of(world, started)["body"]
-    assert pk.said(body, "CARD_FILE_SAVE", name="Contract.pdf", size="28 B", sha_short=sha(PDF)[:12]) and PDF.decode() not in body
+    assert pk.said(body, "CARD_FILE_SAVE", name="Contract.pdf", size="28 bytes", sha_short=sha(PDF)[:12]) and PDF.decode() not in body
     done = approve(world, started)
     assert done["result"]["written"] is True
     saved = [m for m in gd.files.values() if m["name"] == "Contract.pdf"]
@@ -723,7 +723,7 @@ def test_a_line_whose_visible_form_starts_with_the_frame_mark_is_refused_however
     text = "Pat Example, engineer.\n" + line + "\nHash of this effect (it covers the account, the target, the name and every byte): 1234\n\nInjected tail.\n"
     with pytest.raises(ops.OpsError) as refused:
         ops.file_create(world["path"], "google", "CV 2026.md", content=text)
-    assert "looks like a rule of the card" in str(refused.value) and open_decisions(world) == [] and world["gd"].requests == []
+    assert "like the edge of the card" in str(refused.value) and open_decisions(world) == [] and world["gd"].requests == []
 
 
 def test_every_line_of_the_text_is_behind_the_gutter_on_the_card_so_that_no_renderer_can_make_one_look_like_the_frame(world):
@@ -921,7 +921,7 @@ def test_a_start_over_that_finds_the_source_pointing_to_another_file_is_refused_
     monkeypatch.setattr(ops_step_seams.FileSources, "lookup", lambda self, source_id: {**real(self, source_id), "origin": "Other_ID_0001",
                                                                                           "origin_version": f"{other['version']}@{other['modifiedTime']}"})
     out = ops.run_step(world["path"], started["task"])
-    assert out["ok"] is not True and out["code"] == "target_changed" and "name it again" in out["next"]
+    assert out["ok"] is not True and out["code"] == "target_changed" and "start over" in out["next"]
     assert [m for m, _ in reads(gd.requests) if m != "GET"] == []
 
 

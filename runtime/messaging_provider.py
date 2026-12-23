@@ -462,8 +462,12 @@ class ListenSession:
                     self.signal_group(run, sig)
                 if self.wait_exit(run, wait):
                     break
+        end = time.monotonic() + 2.0
         if self.thread is not None:
             self.thread.join(2.0)
+        for thread in run.threads if run is not None else []:      # what the provider wrote last reaches the inbox (messaging_stop)
+            if thread.name == "listen-read_loop":
+                thread.join(max(0.0, end - time.monotonic()))
         self.fail_waiting("the messenger provider was stopped")
 
     # --- the process -------------------------------------------------------------------------------------------

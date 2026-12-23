@@ -301,7 +301,7 @@ def test_a_proposal_is_kept_outside_the_project_and_written_only_on_the_persons_
     offered = ops.profile_propose(path, "writer", new, base, channel="mcp")
     assert offered["agent"] == "writer" and offered["sha256"] == sha(new) and offered["by"] == "mcp" and offered["replaced"] is False
     assert offered["command"] in offered["text"] and "profile-accept" in offered["command"] and sha(new) in offered["command"]
-    assert offered["text"].startswith("A change to the profile of writer is proposed.")
+    assert offered["text"].startswith("There is a proposed change to the profile of writer.")
     stored = proposal_file(tree)
     assert not str(stored).startswith(str(project)) and (project / PATH).read_text() == TEXT
     data = json.loads(stored.read_text())

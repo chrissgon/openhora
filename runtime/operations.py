@@ -21,7 +21,9 @@ do, so that the generated tables and the shells cannot differ). A row:
   call         the function of ops.py that runs it
   args         the arguments, in the order the conversation reads them; each {"name": the function's parameter,
                "kind": int | str | text | file | list | flag | choice | pairs, "required": True, "flag": the terminal flag when it
-               is not the name with hyphens, "label": the placeholder in a help line, "choices": for a choice}.
+               is not the name with hyphens, "label": the placeholder in a help line, "choices": for a choice,
+               "keeps": True on a list argument that, not given, keeps what is there; in the terminal the flag
+               once with an empty value then clears it}.
                `text` is the terminal's --text / --text-file pair and, in the conversation, the rest of the line;
                `flag` is true when present; `pairs` is the handler's repeated --arg k=v; `file` is the path of a file the
                shell reads whole, as text, and the function takes the text; `list` is a repeated flag, the function takes
@@ -913,14 +915,14 @@ OPERATIONS = (
                  "about": "Choose this only when the person asks for work of the platform itself to repeat on a schedule (a report, a check). Never for something to put on the person's calendar, even a repeating one (event-create), and never a reminder (remind).",
                  "slots": {}}},
     {"name": "routine-change", "call": "routine_change",
-     "args": ({"name": "routine_id", "kind": "int", "required": True, "flag": "id"}, {"name": "flow", "kind": "str"}, {"name": "params", "kind": "list", "flag": "param"},
+     "args": ({"name": "routine_id", "kind": "int", "required": True, "flag": "id"}, {"name": "flow", "kind": "str"}, {"name": "params", "kind": "list", "flag": "param", "keeps": True},
               {"name": "every", "kind": "choice", "choices": ("day", "week", "minutes")}, {"name": "at", "kind": "str"},
               {"name": "weekday", "kind": "int"}, {"name": "minutes", "kind": "int"}, {"name": "model", "kind": "str"},
-              {"name": "providers", "kind": "list", "flag": "provider"}, {"name": "window_seconds", "kind": "int", "flag": "window-seconds"},
+              {"name": "providers", "kind": "list", "flag": "provider", "keeps": True}, {"name": "window_seconds", "kind": "int", "flag": "window-seconds"},
               {"name": "consent", "kind": "flag"}, {"name": "warning_sha256", "kind": "str", "flag": "warning-sha256"},
               {"name": "language", "kind": "str"}),
      "channels": ("terminal", "page", "messaging"), "model": False, "channel_arg": True,
-     "help": "change a routine: what is given replaces what is there; its approval is cleared and it is a draft until routine-approve; a change of the model clears the consent; --language sets the routine's language and an empty one removes it (never from messaging)",
+     "help": "change a routine: what is given replaces what is there; --param not given keeps the fixed arguments, given it replaces them all, and --param \"\" clears them; --provider does the same on auto, which needs at least one, and a fixed model has none; its approval is cleared and it is a draft until routine-approve; a change of the model clears the consent; --language sets the routine's language and an empty one removes it (never from messaging)",
      "natural": {"class": "W", "since": 1, "order": 31, "privacy": "own", "cost": "none",
                  "what": "change a routine",
                  "about": "Choose this to change a routine, only when the line names a routine (rotina, routine) or its number; id is the routine's number written in the line. An event of the person's calendar, once or repeating (academia, aula, reunião), is event-cancel or event-change.",      # validate: allow english-only -- the Portuguese words of the text the model reads
@@ -2022,7 +2024,7 @@ def _runner(checkout, script: str, uv) -> str:
 
 def command_line(name: str, project: str, /, *, checkout=None, uv=None, **args) -> str:
     """The terminal's form of one operation: the one place that spells the terminal's syntax. An argument that is
-    None or False is left out; a value written as <placeholder> is kept as it is. With checkout (the absolute path
+    None or False is left out, and an empty list of an argument marked `keeps` is the flag with an empty value; a value written as <placeholder> is kept as it is. With checkout (the absolute path
     of the running checkout, which the operations layer and the service know), the command is absolute, so it runs
     from any folder, and it carries the uv prefix when this process was started through uv (or when uv is true:
     an operation that needs the secret store). Without checkout it is the relative form of a stored text."""
@@ -2043,6 +2045,8 @@ def command_line(name: str, project: str, /, *, checkout=None, uv=None, **args) 
             for key, item in value.items():
                 parts += [flag, _word(f"{key}={item}")]
         elif arg["kind"] == "list":
+            if arg.get("keeps") and not value:
+                value = [""]  # the empty value that clears: left out, the flag would keep the list
             for item in value:
                 parts += [flag, _word(item)]
         else:

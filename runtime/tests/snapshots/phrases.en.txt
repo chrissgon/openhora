@@ -1,5 +1,5 @@
 ACCT_CARD_SENT: Card #2 waits for your approval.
-ACCT_FILE_BEHIND: The source @notes.example was read at version notes.example, plan.example, but the file is now at Wed 21/10/2026 12:00: refresh the source first, then ask again.
+ACCT_FILE_BEHIND: The file of @notes.example changed after I read it (I read notes.example, plan.example; it is now Wed 21/10/2026 12:00). Refresh the source, then ask again.
 ACCT_FILE_KIND: A file of type plan cannot be written yet: .md, .txt, .csv, .docx, .pdf, .xlsx, .pptx and Google Docs can.
 ACCT_FILE_NAME_BAD: A file name is 1 to 120 characters: letters, digits, spaces and . _ - ( ), not starting with a hyphen or ending in a dot.
 ACCT_FILE_NAME_EXT: The file name must end in one of: pdf, png.
@@ -7,64 +7,64 @@ ACCT_FILE_NAME_TAKEN: A file with the name on the request is already in that fol
 ACCT_FILE_NOT_FILE: The item is not a file that can be written (the file is too large).
 ACCT_FILE_NOT_OWNED: The file named on the request is not owned by your Example Calendar account (it is shared with you, or it belongs to another drive): only a file the account owns is replaced.
 ACCT_FILE_ONE_CONTENT: Give the new text or a file of the project, one of the two.
-ACCT_FILE_RETARGET: The target is no longer the one the card you were asked about named (the source or the folder now points somewhere else): name it again and start over.
+ACCT_FILE_RETARGET: The place this file goes to changed after I asked you: the source or the folder is now another one. Say again where it goes and start over.
 ACCT_FILE_SOURCE: The source @notes.example is not a file of your Example Calendar account: only a source added from that account is replaced.
 ACCT_FILE_TAKEN_ANSWER: Nothing was written: a file with that name is in the folder now. The task starts over from the step that reads; start it again.
-ACCT_FILE_TEXT_BIG: The text is over 10 bytes: write it to a file of the project and name that file.
+ACCT_FILE_TEXT_BIG: The text is too long for here (over 10): put it in a file of the project and say which file.
 ACCT_FILE_TEXT_EMPTY: The text is empty.
-ACCT_FILE_TEXT_FRAME: The text holds a line that looks like a rule of the card (it starts with five dashes): change that line.
-ACCT_FILE_TEXT_HIDDEN: The text holds a control or invisible character (a right-to-left override, a zero-width character, a stray control code): remove it.
+ACCT_FILE_TEXT_FRAME: One line of the text starts with five dashes, like the edge of the card: change that line.
+ACCT_FILE_TEXT_HIDDEN: The text holds a character that cannot be seen (one that hides or turns letters around, for example): remove it.
 ACCT_FILE_TYPE: A plan cannot replace a pdf: give a file of the project of the same type.
 ACCT_MAIL_BCC_GMAIL: A Bcc is not sent from a Google account in this version: send to To and Cc, or use the project's outbox.
-ACCT_MAIL_FRAME: A line of the text begins like the frame of the card (five hyphens, or a look-alike): rewrite that line, so that the text cannot be taken for the end of the message.
-ACCT_MAIL_NOT_REPLIABLE: That message cannot be answered from here: its snapshot does not hold what the account needs to put the reply in the conversation. Refresh the source, then ask again.
+ACCT_MAIL_FRAME: One line of the text starts with five dashes (or something that looks like it), like the edge of the card: change that line, so that nobody takes it for the end of the message.
+ACCT_MAIL_NOT_REPLIABLE: I cannot answer that message from here: the last reading does not hold all I need to keep the reply in the same conversation. Refresh that source, then ask again.
 ACCT_MAIL_NO_SENDER: That message has no single sender address, so a reply cannot be addressed to anyone.
 ACCT_MAIL_OTHER_ACCOUNT: R-17 is a message of another account than ana@mail.example: a reply is sent from the account that received the message.
-ACCT_MAIL_REF_INTEGRITY: The snapshot of R-17 does not match its record, or its index does not match its text: refresh it, then ask again.
-ACCT_MAIL_REF_MALFORMED: R-17 is not a reference to a message: write <source id>#<number>, for example inbox#3.
-ACCT_MAIL_REF_NOT_READABLE: R-17 is a snapshot of your mailbox, and this channel may not read it: ask in the terminal or on the page, or have the project's configuration give the sender the group ask-mail.
-ACCT_MAIL_REF_NOT_SNAPSHOT: R-17 is not a mail source: only a mail snapshot has numbered messages.
-ACCT_MAIL_REF_NO_INDEX: The newest snapshot of R-17 was made before messages could be referred to: refresh it first.
-ACCT_MAIL_REF_NO_SOURCE: There is no mail source for R-17: a reference names a registered mail source.
-ACCT_MAIL_REF_NO_VERSION: The source of R-17 has no snapshot yet: refresh it first.
-ACCT_MAIL_REF_PAST_END: R-17 names a message past the end of its snapshot.
-ACCT_MAIL_REF_STALE: The newest snapshot of R-17 is more than 26 hours old, or its time cannot be trusted: refresh it, then ask again.
-ACCT_MAIL_REF_WRONG_KIND: R-17 is not a message of a mail snapshot: a reply answers a message.
-ACCT_MAIL_REF_ZERO: The numbers of a snapshot start at 1: R-17 names no message.
+ACCT_MAIL_REF_INTEGRITY: I cannot trust the last reading of R-17: its files do not match. Refresh that source, then ask again.
+ACCT_MAIL_REF_MALFORMED: I did not understand which message R-17 is. Write the source, # and the number, for example "inbox#3".
+ACCT_MAIL_REF_NOT_READABLE: You do not have permission to use R-17 here: it is a message of your mailbox. Ask on the platform's page.
+ACCT_MAIL_REF_NOT_SNAPSHOT: R-17 is not in a mailbox of this project: only e-mails have these numbers.
+ACCT_MAIL_REF_NO_INDEX: The last reading of R-17 is from before messages had numbers. Refresh that source, then ask again.
+ACCT_MAIL_REF_NO_SOURCE: I did not find a mailbox of this project for R-17.
+ACCT_MAIL_REF_NO_VERSION: I have not read the source of R-17 yet. Refresh that source, then ask again.
+ACCT_MAIL_REF_PAST_END: There is no message R-17: the last reading has fewer messages.
+ACCT_MAIL_REF_STALE: The last reading of R-17 is more than 26 hours old, or I cannot trust its time. Refresh that source, then ask again.
+ACCT_MAIL_REF_WRONG_KIND: R-17 is not an e-mail, and only an e-mail can be answered.
+ACCT_MAIL_REF_ZERO: The numbers start at 1, so R-17 is not a message.
 ACCT_MAIL_REPLY_FIELDS: A reply has no To, Cc, Bcc, subject or attachment of its own: it goes to the sender of the message, with its subject after Re:.
-ACCT_MAIL_REPLY_MOVED: R-17 no longer names the message you asked to answer (the snapshot was refreshed and its items were renumbered): nothing was prepared; ask again.
-ACCT_MAIL_TEXT_HIDDEN: The text or the subject holds a hidden character (a control, direction or invisible one) that the card cannot show: remove it.
+ACCT_MAIL_REPLY_MOVED: R-17 is no longer the message you asked to answer: your e-mails were read again and the numbers changed. I prepared nothing; ask again.
+ACCT_MAIL_TEXT_HIDDEN: The text or the subject holds a character that cannot be seen, and the card could not show it to you: remove it.
 ACCT_MBOX_DUPLICATE: R-17 is named twice.
-ACCT_MBOX_NO_ID: R-17 cannot be changed: its snapshot could not keep the message's id. Refresh the source and name it again.
-ACCT_MBOX_NO_MESSAGES: Name at least one message: <source id>#<number>, several separated by commas.
+ACCT_MBOX_NO_ID: I cannot change R-17: the last reading did not keep which message it is. Refresh that source, then ask again.
+ACCT_MBOX_NO_MESSAGES: Say at least one message: the source, # and the number, for example "inbox#3". Put commas between several.
 ACCT_MBOX_OTHER_ACCOUNT: R-17 is a message of another account than the ana@mail.example account.
 ACCT_MBOX_REF_EVENT: R-17 names an event, not a message.
-ACCT_MBOX_REF_INTEGRITY: The snapshot of notes.example cannot be trusted to name a message (its files were changed outside the runtime, or do not match its text): refresh notes.example first.
-ACCT_MBOX_REF_MALFORMED: R-17 is not a reference to a message: write <source id>#<number>, for example inbox#3.
-ACCT_MBOX_REF_NOT_READABLE: R-17 points into a snapshot of your mailbox, and this channel may not read it: ask in the terminal or on the page, or have the project's configuration give the sender the group ask-mail.
+ACCT_MBOX_REF_INTEGRITY: I cannot trust the last reading of notes.example: its files were changed outside the platform, or do not match. Refresh notes.example, then ask again.
+ACCT_MBOX_REF_MALFORMED: I did not understand which message R-17 is. Write the source, # and the number, for example "inbox#3".
+ACCT_MBOX_REF_NOT_READABLE: You do not have permission to use R-17 here: it is a message of your mailbox. Ask on the platform's page.
 ACCT_MBOX_REF_NOT_SNAPSHOT: notes.example is not a mail source.
-ACCT_MBOX_REF_NO_INDEX: The newest snapshot of notes.example was made before messages could be named: refresh notes.example first.
-ACCT_MBOX_REF_NO_SOURCE: There is no source notes.example: a message is named by a registered mail source and a number.
-ACCT_MBOX_REF_NO_VERSION: notes.example has no snapshot yet: refresh notes.example first.
-ACCT_MBOX_REF_PAST_END: R-17 does not exist: the newest snapshot of notes.example has fewer messages.
-ACCT_MBOX_REF_STALE: The newest snapshot of notes.example is too old to name a message: refresh notes.example first.
-ACCT_MBOX_REF_WRONG_KIND: R-17 does not name a message of your mailbox: a message is named <source id>#<number> of a mail source.
-ACCT_MBOX_REF_ZERO: The numbers of a snapshot start at 1: R-17 names no message.
+ACCT_MBOX_REF_NO_INDEX: The last reading of notes.example is from before messages had numbers. Refresh notes.example, then ask again.
+ACCT_MBOX_REF_NO_SOURCE: I did not find the source notes.example in this project.
+ACCT_MBOX_REF_NO_VERSION: I have not read notes.example yet. Refresh notes.example, then ask again.
+ACCT_MBOX_REF_PAST_END: There is no message R-17: the last reading of notes.example has fewer messages.
+ACCT_MBOX_REF_STALE: The last reading of notes.example is too old. Refresh notes.example, then ask again.
+ACCT_MBOX_REF_WRONG_KIND: R-17 is not a message of your mailbox. Write the source, # and the number, for example "inbox#3".
+ACCT_MBOX_REF_ZERO: The numbers start at 1, so R-17 is not a message.
 ACCT_MBOX_TOO_MANY: One card changes at most 10 messages; 3 were named.
-ACCT_NOT_CONFIGURED: The account ana@mail.example is not set up for this project: the key accounts of runtime.json lists it, with its address and what it may write to.
+ACCT_NOT_CONFIGURED: The account ana@mail.example is not set up in this project yet, so nothing was done. It is added in the project's settings, with what the platform may change in it.
 ACCT_REF_CREATED_UNKNOWN: That card did not create an event, or its result is not recorded.
-ACCT_REF_INTEGRITY: The newest snapshot of notes.example does not match its record, or names a calendar its source does not: refresh notes.example first.
-ACCT_REF_MALFORMED: That is not a reference to an item: write <source id>#<number>, for example inbox#3, or created:<card number> for an event you created.
+ACCT_REF_INTEGRITY: I cannot trust the last reading of notes.example: it does not match its record or its calendar. Refresh notes.example, then ask again.
+ACCT_REF_MALFORMED: I did not understand which item you mean. Write the source, # and the number, for example "inbox#3", or "created:" and the card's number for an event you created here.
 ACCT_REF_NOT_AN_EVENT: That reference does not name an event of your Google or Microsoft account.
-ACCT_REF_NOT_READABLE: notes.example is a snapshot of your mailbox or calendar, and this channel may not read it: ask in the terminal or on the page, or have the project's configuration give the sender the group ask-mail.
-ACCT_REF_NOT_SNAPSHOT: notes.example is not a mail or calendar source: only those have numbered items.
-ACCT_REF_NO_INDEX: The newest snapshot of notes.example was made before items could be referred to: refresh notes.example first.
-ACCT_REF_NO_SOURCE: There is no source notes.example: references name a registered mail or calendar source.
-ACCT_REF_NO_VERSION: notes.example has no snapshot yet: refresh notes.example first.
-ACCT_REF_PAST_END: notes.example has fewer items than that in its newest snapshot.
-ACCT_REF_STALE: The newest snapshot of notes.example is more than 26 hours old, or its time cannot be trusted: refresh notes.example first.
-ACCT_REF_WRONG_KIND: notes.example is not a calendar source: an event is named by an item of a calendar source.
-ACCT_REF_ZERO: The numbers of a snapshot start at 1.
+ACCT_REF_NOT_READABLE: You do not have permission to use notes.example here: it holds your e-mail or calendar. Ask on the platform's page.
+ACCT_REF_NOT_SNAPSHOT: notes.example is not a mailbox or a calendar: only those have numbered items.
+ACCT_REF_NO_INDEX: The last reading of notes.example is from before items had numbers. Refresh notes.example, then ask again.
+ACCT_REF_NO_SOURCE: I did not find the source notes.example in this project.
+ACCT_REF_NO_VERSION: I have not read notes.example yet. Refresh notes.example, then ask again.
+ACCT_REF_PAST_END: notes.example has fewer items than that in the last reading.
+ACCT_REF_STALE: The last reading of notes.example is more than 26 hours old, or I cannot trust its time. Refresh notes.example, then ask again.
+ACCT_REF_WRONG_KIND: notes.example is not a calendar, so it has no events.
+ACCT_REF_ZERO: The numbers start at 1.
 ACCT_TRASH_NOT_FILE: The item cannot be moved to the trash as a file (the file is too large).
 ACCT_TRASH_NOT_GRANTED: The file is not inside a folder this project lists for your account, so it is not moved to the trash.
 ACCT_TRASH_NOT_OWNED: The file is not owned by your Example Calendar account (it is shared with you, or it belongs to another drive): only a file the account owns is moved to the trash.
@@ -76,7 +76,7 @@ ACK_FILE: Looking for the file...
 ACK_GENERIC: One moment, I am looking into it...
 ACK_MAIL: Let me check your e-mails...
 ACK_PLAN: I will work on that...
-ACK_RESEARCH: Searching... Send 'Stop' to cancel.
+ACK_RESEARCH: Searching... Send "Stop" to cancel.
 ACK_THINK: Let me see...
 AFTER_INSTRUCTIONS: Text after the instructions line was left out.
 ANSWERED: Answered #42.
@@ -88,13 +88,13 @@ ASK_ACCOUNT: For the account, send the followers and the account's impressions.
 ASK_AGAIN: Reminder: the numbers below were asked for yesterday and no answer came. Without an answer within 24 hours, this week's numbers are skipped.
 ASK_CANCELLED: The question was cancelled. Nothing was answered.
 ASK_CLOSED: This question is closed and no numbers were recorded this week.
-ASK_FAILED: The answer run failed (plan): the file is too large. Nothing was answered.
-ASK_HINT: To answer from your sources, send /ask <question>.
+ASK_FAILED: I could not finish the answer (plan): the file is too large. Nothing was answered.
+ASK_HINT: To answer from your sources, send "/ask" and your question.
 ASK_INTRO: Please send the numbers of social-x for the past 7 days.
-ASK_NEXT: Answer with a plain line, or start again with /new <text>
+ASK_NEXT: Answer in a plain message, or start again with "/new" and your text
 ASK_NEXT_PHONE: Answer in a plain message.
 ASK_NOTICE: no numbers this week
-ASK_NO_ENV: The environment that reads your sources is off on this computer (Docker is not running). Start Docker and ask again.
+ASK_NO_ENV: The part of the platform that reads your sources is off, so I did not read anything. Whoever looks after the platform can turn it on. Then ask again.
 ASK_NO_POST: No post went out in the past 7 days.
 ASK_POSTS_HEAD: Posts published in the past 7 days:
 ASK_POSTS_MORE: ...and 3 more.
@@ -104,15 +104,15 @@ ASK_POST_LINE: - <post_key> (21/10/2026): https://page.example/p/1
 ASK_REPLY_LINE: Reply to this message with the numbers typed. To send a CSV file or a spreadsheet, send the file first, choose to add it to the project when asked, then reply here.
 ASK_STALE: This question is closed: no answer came in time. Answer the newer question instead.
 ASK_TITLE: This week's numbers
-ASK_TOO_LARGE: The text of these sources is too large for one question (at most 64 KiB in all): Ana Lima. Name fewer or smaller ones.
+ASK_TOO_LARGE: The text of these sources is too large for one question (at most 262 KB in all): Ana Lima. Name fewer or smaller ones.
 ASK_TYPE: Type the numbers, or send them as a CSV file or a spreadsheet.
-ASK_UNDATED: 3 post(s) in the publisher's record have no date and are not listed.
-ATTACH_ASK: File from you on social-x: Ana Lima (3.5 KiB, plan).\nAdd it to Acme Launch as the source `42`?
-ATTACH_ASK_VERSION: File from you on social-x: Ana Lima (3.5 KiB, plan).\nAdd it to Acme Launch as version 3 of the source `42`?
+ASK_UNDATED: 3 post(s) in the platform's record have no date and are not listed.
+ATTACH_ASK: File from you on social-x: Ana Lima (3.5 KB, plan).\nAdd it to Acme Launch as the source `42`?
+ATTACH_ASK_VERSION: File from you on social-x: Ana Lima (3.5 KB, plan).\nAdd it to Acme Launch as version 3 of the source `42`?
 ATTACH_COUNT: A file from you waits for your answer.
 ATTACH_TYPED_SAVE_GOOGLE: To save it, write "save to Google Drive".
 ATTACH_TYPED_SAVE_MICROSOFT: To save it, write "save to OneDrive".
-ATTACH_WHAT: I received Ana Lima (3.5 KiB, plan). What should I do?
+ATTACH_WHAT: I received Ana Lima (3.5 KB, plan). What should I do?
 ATTACH_WHAT_ADD: "Add to project" makes it a document the assistant can read in Acme Launch, as `42`.
 ATTACH_WHAT_VERSION: "Add to project" makes it version 3 of the document `42`.
 ATT_ACCOUNT_MISSING: Example Calendar is not set up in this project.
@@ -120,30 +120,30 @@ ATT_ADDED: Added Ana Lima as `42`, version 3.
 ATT_ADDED_SAME: Ana Lima is already the newest version of `42` (version 3): nothing changed.
 ATT_BUSY: Another file is being fetched. Send this one again in a moment.
 ATT_CAPTION_IGNORED: The text sent with a file is read only as a request to save it; use the buttons on its card for anything else.
-ATT_DAY: This project took 3 files (3.5 KiB) from messaging apps today, its limit. Send it again tomorrow, or add it on the page.
+ATT_DAY: This project took 3 files (3.5 KB) from messaging apps today, its limit. Send it again tomorrow, or add it on the page.
 ATT_DISCARDED: Discarded Ana Lima.
 ATT_DUPLICATE: Ana Lima already waits for your answer (file 42).
 ATT_EXPIRED: Ana Lima waited more than 2 days and was deleted. Send it again.
 ATT_FETCH_FAILED: The file could not be fetched. Send it again.
 ATT_GONE: That file can no longer be fetched from social-x. Send it again.
-ATT_HELD_FULL: 3 files wait for your answer already. Answer them first (/pending).
+ATT_HELD_FULL: 3 files wait for your answer already. Answer them first: send "/pending" to see them.
 ATT_IMAGE_NOT_SOURCE: Images are not added to the project; I can save them to Drive or OneDrive.
-ATT_KEPT_FAILED: Ana Lima could not be kept on this machine. Send it again in a while.
-ATT_LOST: The held file is gone from this machine. Send it again.
+ATT_KEPT_FAILED: I could not keep Ana Lima. Send it again in a while.
+ATT_LOST: I no longer have the file you sent. Send it again.
 ATT_MACHINE: This could not be done now. Try again later, or use the platform's page.
 ATT_MEDIA: Voice notes, videos, audio and stickers are not taken yet, and neither are images other than PNG, JPEG, WebP, GIF or HEIC. Send a photo or an image of those types to save it to Drive or OneDrive, or a PDF, a Word document, a spreadsheet, a presentation, an HTML page or a text file to add it to the project.
-ATT_MISMATCH: Ana Lima says it is a image/png and its bytes are a application/pdf, so it was not taken.
+ATT_MISMATCH: Ana Lima says it is a image/png, but inside it is a application/pdf, so I did not take it.
 ATT_NOTE: Note: bring the report
 ATT_NOT_HELD: That file is pending, not waiting for your answer.
 ATT_NO_FILES: This app's connection does not take files yet.
 ATT_NO_SUCH: No file 3 waits for you.
 ATT_OFF: Files are not taken from this app for this project. Add it on the platform's page.
 ATT_OVER_MESSAGE: At most 3 files are taken from one message; the rest were not.
-ATT_REASON_CHANGED: it changed on this machine while it waited
+ATT_REASON_CHANGED: it changed while it waited
 ATT_REASON_CONVERT: it could not be read as a document
-ATT_REASON_CREDENTIAL: it holds what looks like a credential
-ATT_REASON_MACRO: it holds macros, which are never converted
-ATT_REASON_MISMATCH: its bytes are not what it says
+ATT_REASON_CREDENTIAL: it holds what looks like a password or a key
+ATT_REASON_MACRO: it holds macros (small programs inside the file), which are never converted
+ATT_REASON_MISMATCH: its content is not of the type it says
 ATT_REASON_SIZE: its text is too large for one source
 ATT_REASON_TARGET: the source it names is not a file source
 ATT_REASON_TYPE: it is not a type that is read as a source
@@ -157,25 +157,25 @@ ATT_SUBTYPE_PDF: PDF
 ATT_SUBTYPE_PPTX: presentation
 ATT_SUBTYPE_TEXT: text file
 ATT_SUBTYPE_XLSX: spreadsheet
-ATT_TARGET_CHANGED: The source `42` changed since this file arrived. Discard it (/discard 3) and send it again.
-ATT_TARGET_TYPE: `42` is a image/png source: a file cannot be added to it. Send the file without that text, or name a source of the type file.
-ATT_TOO_LARGE: Ana Lima is 3.5 KiB; a file from this app is at most 25.
+ATT_TARGET_CHANGED: The source 42 changed since this file arrived. Send "/discard 3" to discard it, then send the file again.
+ATT_TARGET_TYPE: `42` is not a source made from a file (it is of the type image/png), so a file cannot be added to it. Send the file without that text, or name a source made from a file.
+ATT_TOO_LARGE: Ana Lima is 3.5 KB; a file from this app is at most 25.
 ATT_WAITING_HEAD: Acme Launch: files waiting for your answer
 ATT_WAITING_LINE: file #42 Ana Lima: /add 42 or /discard 42
 A_MESSAGING_APP: a messaging app
 BIDI_LEFT_OUT: A line with text-direction controls was left out.
-BODY_NOT_NAMED: The planning agent did not name a flow or a skill for request move the review
-BODY_VIDEO_DRAFT: A draft of the edit is ready: smaller and faster than the final video.\nWatch it on this computer's page, or on your phone when this app may send videos.\nIf it is right, render it. To change something, change the captions: a new draft is made.\nRender it when the draft is right.\n\nAnswer `continue` to render this draft, or change the captions or media to make a new one.
-BODY_VIDEO_REVIEW_NO_STILL: move, review words were transcribed.\n<beats> beats are below the match threshold.\nNo still was made for the face box.\n<cut> repeated takes will be cut by rule; open the captions to keep one.\nEdit the captions, then continue.\n\nAnswer `continue` to go on, or `stop` to end this step. Any other answer is no verdict: you will be asked again.
-BODY_VIDEO_REVIEW_NO_STILL_ONE: move, review words were transcribed.\n<beats> beats are below the match threshold.\nNo still was made for the face box.\n1 repeated take will be cut by rule; open the captions to keep one.\nEdit the captions, then continue.\n\nAnswer `continue` to go on, or `stop` to end this step. Any other answer is no verdict: you will be asked again.
-BODY_VIDEO_REVIEW_STILL: move, review words were transcribed.\n<beats> beats are below the match threshold.\nA still was made for the face box.\n<cut> repeated takes will be cut by rule; open the captions to keep one.\nEdit the captions, then continue.\n\nAnswer `continue` to go on, or `stop` to end this step. Any other answer is no verdict: you will be asked again.
-BODY_VIDEO_REVIEW_STILL_ONE: move, review words were transcribed.\n<beats> beats are below the match threshold.\nA still was made for the face box.\n1 repeated take will be cut by rule; open the captions to keep one.\nEdit the captions, then continue.\n\nAnswer `continue` to go on, or `stop` to end this step. Any other answer is no verdict: you will be asked again.
-CAN_CARD: Yes: a card is approved or rejected with its own buttons, or by replying “yes” or “no” (with no question mark) while it is the last message.
+BODY_NOT_NAMED: The planning agent did not say how to do request move the review
+BODY_VIDEO_DRAFT: A draft of the edit is ready: smaller and faster than the final video.\nWatch it on the platform's page (a page opened on a phone cannot show it yet), or in this chat when this app may send videos.\nIf it is right, make the final video. To change something, change the captions: a new draft is made.\n\nAnswer "continue" to make the final video from this draft, or change the captions or media to make a new one.
+BODY_VIDEO_REVIEW_NO_STILL: move, review words were transcribed.\nIn <beats> parts, what was said matches the script poorly.\nNo picture was made to show where the face is.\n<cut> repeated takes will be cut by rule; open the captions to keep one.\nEdit the captions, then continue.\n\nAnswer "continue" to go on, or "stop" to end this step. Any other answer is no verdict: you will be asked again.
+BODY_VIDEO_REVIEW_NO_STILL_ONE: move, review words were transcribed.\nIn <beats> parts, what was said matches the script poorly.\nNo picture was made to show where the face is.\n1 repeated take will be cut by rule; open the captions to keep one.\nEdit the captions, then continue.\n\nAnswer "continue" to go on, or "stop" to end this step. Any other answer is no verdict: you will be asked again.
+BODY_VIDEO_REVIEW_STILL: move, review words were transcribed.\nIn <beats> parts, what was said matches the script poorly.\nA picture was made to show where the face is.\n<cut> repeated takes will be cut by rule; open the captions to keep one.\nEdit the captions, then continue.\n\nAnswer "continue" to go on, or "stop" to end this step. Any other answer is no verdict: you will be asked again.
+BODY_VIDEO_REVIEW_STILL_ONE: move, review words were transcribed.\nIn <beats> parts, what was said matches the script poorly.\nA picture was made to show where the face is.\n1 repeated take will be cut by rule; open the captions to keep one.\nEdit the captions, then continue.\n\nAnswer "continue" to go on, or "stop" to end this step. Any other answer is no verdict: you will be asked again.
+CAN_CARD: Yes: a card is approved or rejected with its own buttons, or by replying "yes" or "no" (with no question mark) while it is the last message.
 CAN_YES: Yes, I can do that from here: just ask. Nothing is changed before you approve it.
 CARD_ACCOUNT: Account: ana@mail.example (ana@mail.example)
 CARD_BOX_ARCHIVE: Archive: 3 message(s)
-CARD_BOX_CODE: Code makes this change in your mailbox ana@mail.example after your approval. Nothing is sent and nothing is deleted.
-CARD_BOX_CODE_DRAFT: Code saves this draft in your mailbox ana@mail.example after your approval. It is not sent: it waits in your Drafts for you to read and send yourself.
+CARD_BOX_CODE: The platform makes this change in your mailbox ana@mail.example when you approve. Nothing is sent and nothing is deleted.
+CARD_BOX_CODE_DRAFT: The platform saves this draft in your mailbox ana@mail.example when you approve. It is not sent: it waits in your Drafts for you to read and send yourself.
 CARD_BOX_DRAFT_BCC: Bcc: carla@mail.example
 CARD_BOX_DRAFT_CC: Cc: bruno@mail.example
 CARD_BOX_DRAFT_END: ----- end of the draft -----
@@ -190,7 +190,7 @@ CARD_BOX_ITEM: 1. 21/10/2026 · from Bruno Reis · Lunch on Friday
 CARD_BOX_MOVE: Move to "Inbox": 3 message(s)
 CARD_BOX_READ: Mark as read: 3 message(s)
 CARD_BOX_READ_AT: Read from your mailbox at Wed 21/10/2026 12:00. Nothing is changed unless every message is still as listed.
-CARD_BOX_SNAPSHOT: Chosen from a snapshot read at Wed 21/10/2026 12:00.
+CARD_BOX_SNAPSHOT: Chosen from the reading of your mailbox made at Wed 21/10/2026 12:00.
 CARD_BOX_TRASH_GMAIL: Move to the trash (Gmail empties it after 30 days): 3 message(s)
 CARD_BOX_TRASH_OUTLOOK: Move to Deleted Items (Outlook deletes them from there after 30 days): 3 message(s)
 CARD_BOX_UNREAD: Mark as unread: 3 message(s)
@@ -199,21 +199,21 @@ CARD_CAL_AFTER_REMIND: After: Calendar reminder (min before): 15
 CARD_CAL_AFTER_TITLE: After: Title: Quarterly review
 CARD_CAL_AFTER_WHEN: After: When: Wed 21/10/2026 13:00
 CARD_CAL_AFTER_WHERE: After: Where: Room 4
-CARD_CAL_BASE: Based on version a1b2c3d of the event.
+CARD_CAL_BASE: Made from the version of the event with the mark a1b2c3d.
 CARD_CAL_BEFORE_NOTES: Before: Notes: bring the report
 CARD_CAL_BEFORE_REMIND: Before: Calendar reminder (min before): 15
 CARD_CAL_BEFORE_TITLE: Before: Title: Quarterly review
 CARD_CAL_BEFORE_WHEN: Before: When: Wed 21/10/2026 13:00
 CARD_CAL_BEFORE_WHERE: Before: Where: Room 4
 CARD_CAL_CALENDAR: Calendar: Work
-CARD_CAL_CANCEL: Code removes this event after your approval. Google is expected to move it to the calendar's trash, where you can restore it for 30 days (Google Calendar, Trash); this has not been verified yet.
-CARD_CAL_CANCEL_OUTLOOK: Code removes this event after your approval. Outlook may not keep a copy of a removed event; once approved, it may not be possible to recover it.
-CARD_CAL_CHANGE: Code changes this event after your approval, only if it is still as read at Wed 21/10/2026 12:00.
-CARD_CAL_CREATE: Code creates this event after your approval, and nothing else.
+CARD_CAL_CANCEL: The platform removes this event when you approve. Google is expected to move it to the calendar's trash, where you can restore it for 30 days (Google Calendar, Trash); this has not been verified yet.
+CARD_CAL_CANCEL_OUTLOOK: The platform removes this event when you approve. Outlook may not keep a copy of a removed event; once approved, it may not be possible to recover it.
+CARD_CAL_CHANGE: The platform changes this event when you approve, only if it is still as read at Wed 21/10/2026 12:00.
+CARD_CAL_CREATE: The platform creates this event when you approve, and nothing else.
 CARD_CAL_DROP_NOTES: Removing, notes: bring the report
 CARD_CAL_DROP_TITLE: Removing, title: Quarterly review
 CARD_CAL_DROP_WHERE: Removing, where: Room 4
-CARD_CAL_EVENT: Event: ev-31
+CARD_CAL_EVENT: The event's code in the calendar: ev-31
 CARD_CAL_KEPT_NOTES: Unchanged: Notes: bring the report
 CARD_CAL_KEPT_REMIND: Unchanged: Calendar reminder (min before): 15
 CARD_CAL_KEPT_TITLE: Unchanged: Title: Quarterly review
@@ -223,8 +223,8 @@ CARD_CAL_NOBODY: No one is invited: no e-mail is sent.
 CARD_CAL_NOTES: Notes: bring the report
 CARD_CAL_NOW_TITLE: The event now: Quarterly review
 CARD_CAL_NOW_WHEN: The event now is at: Wed 21/10/2026 13:00
-CARD_CAL_OCCURRENCE_CANCEL: Code cancels only this one occurrence after your approval, and nothing else. Whether a cancelled occurrence can be restored has not been verified yet.
-CARD_CAL_OCCURRENCE_CANCEL_OUTLOOK: Code cancels only this one occurrence after your approval, and nothing else. Outlook moves it to Deleted Items; whether it can be restored from there has not been verified yet.
+CARD_CAL_OCCURRENCE_CANCEL: The platform cancels only this one occurrence when you approve, and nothing else. Whether a cancelled occurrence can be restored has not been verified yet.
+CARD_CAL_OCCURRENCE_CANCEL_OUTLOOK: The platform cancels only this one occurrence when you approve, and nothing else. Outlook moves it to Deleted Items; whether it can be restored from there has not been verified yet.
 CARD_CAL_OCCURRENCE_STAYS: The rest of the series stays as it is.
 CARD_CAL_REMIND: Calendar reminder: 15 min before
 CARD_CAL_REPEAT_DAILY: Repeats: every day, no end date
@@ -236,23 +236,23 @@ CARD_CAL_REPEAT_WEEKLY_SU: Repeats: every Sunday, no end date
 CARD_CAL_REPEAT_WEEKLY_TH: Repeats: every Thursday, no end date
 CARD_CAL_REPEAT_WEEKLY_TU: Repeats: every Tuesday, no end date
 CARD_CAL_REPEAT_WEEKLY_WE: Repeats: every Wednesday, no end date
-CARD_CAL_SERIES_CANCEL: Code cancels the whole series after your approval: every occurrence leaves the calendar. Google is expected to move it to the calendar's trash, where you can restore it for 30 days (Google Calendar, Trash); this has not been verified yet.
-CARD_CAL_SERIES_CANCEL_OUTLOOK: Code cancels the whole series after your approval: every occurrence leaves the calendar. Outlook moves it to Deleted Items; whether it can be restored from there has not been verified yet.
+CARD_CAL_SERIES_CANCEL: The platform cancels the whole series when you approve: every occurrence leaves the calendar. Google is expected to move it to the calendar's trash, where you can restore it for 30 days (Google Calendar, Trash); this has not been verified yet.
+CARD_CAL_SERIES_CANCEL_OUTLOOK: The platform cancels the whole series when you approve: every occurrence leaves the calendar. Outlook moves it to Deleted Items; whether it can be restored from there has not been verified yet.
 CARD_CAL_SERIES_SINCE: The series began at: Wed 21/10/2026 13:00
-CARD_CAL_SNAPSHOT: Named as REF-7, from the snapshot read at Wed 21/10/2026 12:00.
+CARD_CAL_SNAPSHOT: Chosen as REF-7, in the reading made at Wed 21/10/2026 12:00.
 CARD_CAL_TITLE: Title: Quarterly review
 CARD_CAL_WHEN: When: Wed 21/10/2026 13:00
 CARD_CAL_WHERE: Where: Room 4
 CARD_FILE_APPROVE: Approve exactly this: /pending
-CARD_FILE_BASE: Replaces revision 3 (changed Tue 20/10/2026 18:00).
-CARD_FILE_CODE_NEW: Code creates this file after your approval, and nothing else.
-CARD_FILE_CODE_REPLACE: Code writes a new revision of this file after your approval, only if it is still the file as read at Wed 21/10/2026 12:00.
-CARD_FILE_CODE_SAVE: Code saves the file you sent after your approval, and nothing else.
-CARD_FILE_CODE_TRASH: Code moves this file to the trash after your approval, only if it is still the file as read at Wed 21/10/2026 12:00, and nothing else.
+CARD_FILE_BASE: Replaces version 3 (changed Tue 20/10/2026 18:00).
+CARD_FILE_CODE_NEW: The platform creates this file when you approve, and nothing else.
+CARD_FILE_CODE_REPLACE: The platform writes a new version of this file when you approve, only if it is still the file as read at Wed 21/10/2026 12:00.
+CARD_FILE_CODE_SAVE: The platform saves the file you sent when you approve, and nothing else.
+CARD_FILE_CODE_TRASH: The platform moves this file to the trash when you approve, only if it is still the file as read at Wed 21/10/2026 12:00, and nothing else.
 CARD_FILE_FOLDER: Folder: Inbox
 CARD_FILE_FOUND: Found: Ana Lima in Inbox. Is this the one?
 CARD_FILE_GDOC: It is made as a Google Doc from this text.
-CARD_FILE_HASH: Hash of this effect (it covers the account, the target, the name and every byte): 0123456789abcdef
+CARD_FILE_HASH: Check code of this request (it covers the account, the target, the name and the whole content): 0123456789abcdef
 CARD_FILE_KEPT_DOC: A Google Doc keeps its own revision history, which Google may thin out over time: the replaced version is not kept for ever.
 CARD_FILE_KEPT_DRIVE: Drive keeps the replaced revision for ever (a file keeps at most 200 revisions for ever); if it cannot, nothing is written.
 CARD_FILE_KEPT_ONEDRIVE: OneDrive keeps earlier versions by its own retention settings, not for ever.
@@ -260,22 +260,22 @@ CARD_FILE_NAME: File: Ana Lima (Example Calendar)
 CARD_FILE_NEW: A new file: nothing that exists is replaced.
 CARD_FILE_NOW: File as it is now: Ana Lima (Example Calendar)
 CARD_FILE_OWNED: The file belongs to this account: ana@mail.example.
-CARD_FILE_PROJECT: A file of the project: docs/notes.md, 3.5 KiB, sha256 0123456. Its content is not on this card.
-CARD_FILE_SAVE: Saves the file you sent: Ana Lima, 3.5 KiB, sha256 0123456.
+CARD_FILE_PROJECT: A file of the project: docs/notes.md, 3.5 KB, check code 0123456. Its content is not on this card.
+CARD_FILE_SAVE: Saves the file you sent: Ana Lima, 3.5 KB, check code 0123456.
 CARD_FILE_SENT: File sent: Ana Lima (Example Calendar)
 CARD_FILE_SOURCE: Source: @notes.example
 CARD_FILE_TEXT: ----- the new text; the mark │ at the start of each line is not part of it -----\na short note\n----- end of the new text -----
 CARD_FILE_TRASH_DRIVE: Goes to the Google Drive trash (recoverable for about 30 days)
 CARD_FILE_TRASH_MODIFIED: Last changed: Tue 20/10/2026 18:00
 CARD_FILE_TRASH_ONEDRIVE: Goes to the OneDrive trash (recoverable while it is in the trash)
-CARD_FILE_TRASH_SIZE: Size: 3.5 KiB
+CARD_FILE_TRASH_SIZE: Size: 3.5 KB
 CARD_HIDDEN_NOTE: Some of the current text of the event or the message is not shown here: the platform's page shows all of it.
 CARD_HIDDEN_NOTE_FILE: Some of the file's name is not shown here: the platform's page shows all of it.
 CARD_HIDDEN_NOTE_MAIL: Some of the addresses, subjects and text of the e-mail are not shown here: the platform's page shows all of it.
 CARD_HIDDEN_NOTE_TODO: The title of the task as it is now is not shown here: the platform's page shows all of it.
 CARD_HIDDEN_NOTE_WHOLE: The card of this change is not shown here: the platform's page shows it.
 CARD_MAIL_APPROVE: Approve exactly this: /pending
-CARD_MAIL_ATTACHMENT: Attachment: Ana Lima, 2048 bytes, sha256 0123456789abcdef (from docs/notes.md)
+CARD_MAIL_ATTACHMENT: Attachment: Ana Lima, 2.0 KB, check code 0123456789abcdef (from docs/notes.md)
 CARD_MAIL_ATTACHMENTS: Attachments (3), each a copy of a file of the project, sent only if it is still the same file:
 CARD_MAIL_ATTACH_NOTE: The file itself is not on this card: read it in the project before you approve.
 CARD_MAIL_BCC: Bcc (hidden from the others, listed here for you): ana@mail.example, bruno@mail.example
@@ -283,20 +283,20 @@ CARD_MAIL_CC: Cc: ana@mail.example, bruno@mail.example
 CARD_MAIL_COUNT: Recipients in all: 3
 CARD_MAIL_FIRST_TIME: First time you write to: ana@mail.example, bruno@mail.example
 CARD_MAIL_FROM_ACCOUNT: From your own account: ana@mail.example (ana@mail.example)
-CARD_MAIL_HASH: Hash of this effect (it covers every recipient above, the text and the attachments): 0123456789abcdef
+CARD_MAIL_HASH: Check code of this request (it covers every recipient above, the text and the attachments): 0123456789abcdef
 CARD_MAIL_IN_REPLY: In reply to the message m-9001
 CARD_MAIL_MESSAGE: ----- the message, exactly as it will be sent (every line starts with │) -----\nSee you on Friday.\n----- end of the message -----
-CARD_MAIL_ONCE: It is sent once, whatever the number of approvals of this hash. Or answer with what to change, or reject it: nothing is sent until you approve.
-CARD_MAIL_REPLY: Code sends this reply from your own account after your approval, to exactly the recipient below and no one else, and nothing else.
-CARD_MAIL_REPLY_TO: Reply to: ana@mail.example, the sender of R-17 (in the snapshot read at Wed 21/10/2026 12:00): Lunch on Friday
-CARD_MAIL_REPLY_TO_AT: Reply to: ana@mail.example, the sender of R-17, received Wed 21/10/2026 09:30 (in the snapshot read at Wed 21/10/2026 12:00): Lunch on Friday
+CARD_MAIL_ONCE: It is sent only once, even if you approve this same card again. You can also answer with what to change, or reject it: nothing is sent until you approve.
+CARD_MAIL_REPLY: The platform sends this reply from your own account when you approve, to exactly the recipient below and no one else, and nothing else.
+CARD_MAIL_REPLY_TO: Reply to: ana@mail.example, who sent R-17 (in the reading made at Wed 21/10/2026 12:00): Lunch on Friday
+CARD_MAIL_REPLY_TO_AT: Reply to: ana@mail.example, who sent R-17, received Wed 21/10/2026 09:30 (in the reading made at Wed 21/10/2026 12:00): Lunch on Friday
 CARD_MAIL_REPLY_TO_DIFFERS: The message asks replies to go to another one: this reply goes to the sender above, not there.
-CARD_MAIL_SEND: Code sends this e-mail from your own account after your approval, to exactly these recipients and no one else, and nothing else.
+CARD_MAIL_SEND: The platform sends this e-mail from your own account when you approve, to exactly these recipients and no one else, and nothing else.
 CARD_MAIL_SUBJECT: Subject: Lunch on Friday
 CARD_MAIL_SUBJECT_REPLY: Subject: Lunch on Friday
 CARD_MAIL_TO: To: ana@mail.example, bruno@mail.example
-CARD_TODO_ADD: Code adds this task after your approval, and nothing else.
-CARD_TODO_DONE: Code marks this task as completed after your approval, only if it is still as read at Wed 21/10/2026 12:00.
+CARD_TODO_ADD: The platform adds this task when you approve, and nothing else.
+CARD_TODO_DONE: The platform marks this task as completed when you approve, only if it is still as read at Wed 21/10/2026 12:00.
 CARD_TODO_LIST: List: one, two, three (Example Calendar)
 CARD_TODO_NOW_TITLE: Task: Quarterly review
 CARD_TODO_PLAIN: A task with this title only: no due date and no note.
@@ -318,22 +318,22 @@ CARD_VIDEO_ADVICE_PUNCHES_OVER_DEFAULT: Advice: The script has yes zoom punches,
 CARD_VIDEO_ADVICE_PUNCH_SHORT: Advice: A zoom punch lasts yes s, less than the usual <default> s.
 CARD_VIDEO_ADVICE_SPLIT_BAND_OVER_FACE: Advice: A split leaves yes px of caption band clear of the face, less than the usual <default> px, so the captions go over it.
 CARD_VIDEO_ADVICE_TEXT_OVER_DEFAULT: Advice: A text has yes characters, more than the <default> its animation was made for; it may be cut or shrink.
-CARD_VIDEO_ASSET: Picture: <slot>, notes.example, <licence>, sha256 0123456789abcdef
+CARD_VIDEO_ASSET: Picture: <slot>, notes.example, <licence>, check code 0123456789abcdef
 CARD_VIDEO_AUDIO_COUNTS: Sound: <music> music, <effects> effects
-CARD_VIDEO_AUDIO_CREDITS: 3 sounds need a credit; the credit text is on this computer's page (sha256 0123456789abcdef)
-CARD_VIDEO_AUDIO_LICENCES: 3 sounds; their licences are on this computer's page (sha256 0123456789abcdef)
-CARD_VIDEO_AUDIO_LOUDNESS: Target loudness: <lufs> LUFS, <peak> dBTP
-CARD_VIDEO_AUDIO_MEASURED_DYNAMIC: Mix measured before the master: <lufs> LUFS, <peak> dBTP; the level could not be held with a constant gain
-CARD_VIDEO_AUDIO_MEASURED_LIMITED: Mix measured before the master: <lufs> LUFS, <peak> dBTP; the master applied a constant gain and a peak limiter
-CARD_VIDEO_AUDIO_MEASURED_LINEAR: Mix measured before the master: <lufs> LUFS, <peak> dBTP; the master applied a constant gain
-CARD_VIDEO_AUDIO_MEASURED_SILENT: Mix measured before the master: silent, no gain was applied
+CARD_VIDEO_AUDIO_CREDITS: 3 sounds need a credit; the credit text is on the platform's page, but not yet on one opened on a phone (check code 0123456789abcdef)
+CARD_VIDEO_AUDIO_LICENCES: 3 sounds; their licences are on the platform's page, but not yet on one opened on a phone (check code 0123456789abcdef)
+CARD_VIDEO_AUDIO_LOUDNESS: Volume asked for: <lufs>, highest peak <peak>
+CARD_VIDEO_AUDIO_MEASURED_DYNAMIC: Volume measured before the final adjustment: <lufs>, peak <peak>; adjusting the whole sound equally was not enough to reach the volume
+CARD_VIDEO_AUDIO_MEASURED_LIMITED: Volume measured before the final adjustment: <lufs>, peak <peak>; the adjustment raised or lowered the whole sound equally and held back the loudest peaks
+CARD_VIDEO_AUDIO_MEASURED_LINEAR: Volume measured before the final adjustment: <lufs>, peak <peak>; the adjustment raised or lowered the whole sound equally
+CARD_VIDEO_AUDIO_MEASURED_SILENT: Volume measured before the final adjustment: no sound, so nothing was adjusted
 CARD_VIDEO_AUDIO_WARNING: Warning: see you soon
-CARD_VIDEO_BLOCK: Animation block: 42 0123456789abcdef
+CARD_VIDEO_BLOCK: Animation: 42, check code 0123456789abcdef
 CARD_VIDEO_CLOSING: Approving marks this exact file downloadable. Nothing is published.
-CARD_VIDEO_COVER: Cover: Ana Lima, sha256 0123456789abcdef
-CARD_VIDEO_CREDITS_COUNT: 3 pictures need a credit; the credit text is on this computer's page (sha256 0123456789abcdef)
-CARD_VIDEO_DIGEST: Delivery document sha256 <digest>
-CARD_VIDEO_FILE: Video: Ana Lima, <mb> MB, <seconds> s, sha256 0123456789abcdef
+CARD_VIDEO_COVER: Cover: Ana Lima, check code 0123456789abcdef
+CARD_VIDEO_CREDITS_COUNT: 3 pictures need a credit; the credit text is on the platform's page, but not yet on one opened on a phone (check code 0123456789abcdef)
+CARD_VIDEO_DIGEST: Check code of this delivery: <digest>
+CARD_VIDEO_FILE: Video: Ana Lima, <mb> MB, <seconds> s, check code 0123456789abcdef
 CARD_VIDEO_LEFT_OUT_EFFECT_GRADE_OVERLAP: Left out of the video: 42, effect, another colour change covers it
 CARD_VIDEO_LEFT_OUT_EFFECT_GRADE_SHORT: Left out of the video: 42, effect, the colour change is too short
 CARD_VIDEO_LEFT_OUT_EFFECT_LUT_GRADE_OVERLAP: Left out of the video: 42, effect, another look covers it
@@ -355,16 +355,16 @@ CARD_VIDEO_NO_COVER: Cover: no cover
 CARD_VIDEO_NO_PREVIEW: no preview
 CARD_VIDEO_PLATFORM: Platform: social-x
 CARD_VIDEO_POST: Post: <post>
-CARD_VIDEO_PREVIEW: preview 0123456789abcdef, made from <origin>
-CARD_VIDEO_RENDER_SCAN_FOUND: Read by the computer in the video, not drawn by the edit: <texts> text lines and <qr> QR codes. Open the delivery to see them.
+CARD_VIDEO_PREVIEW: preview, check code 0123456789abcdef, made from <origin>
+CARD_VIDEO_RENDER_SCAN_FOUND: Read automatically in the video, not drawn by the edit: <texts> text lines and <qr> QR codes. Open the video's card to see them.
 CARD_VIDEO_RENDER_SCAN_KINDS: QR codes by kind: links <link>, actions <action>, text see you soon, not readable <unreadable>.
-CARD_VIDEO_RENDER_SCAN_NOT_CHECKED_IMAGE_NOT_BUILT: The video was not checked for text and QR codes the edit did not draw: the reader is not set up on this computer.
+CARD_VIDEO_RENDER_SCAN_NOT_CHECKED_IMAGE_NOT_BUILT: The video was not checked for text and QR codes the edit did not draw: the reader is not set up yet.
 CARD_VIDEO_RENDER_SCAN_NOT_CHECKED_SCAN_FAILED: The video was not checked for text and QR codes the edit did not draw: the reading failed.
 CARD_VIDEO_RENDER_SCAN_NOT_CHECKED_SCAN_TIMEOUT: The video was not checked for text and QR codes the edit did not draw: the reading took too long.
 CARD_VIDEO_RENDER_SCAN_PARTIAL: The reading of the video stopped before its end.
 CARD_VIDEO_SCAN_CLEAN: <slot>: no text or QR code found.
 CARD_VIDEO_SCAN_FAILED: These pictures were not checked for text or QR codes (the file is too large). You can still approve them.
-CARD_VIDEO_SCAN_HEADING: Checked on this computer for text and QR codes:
+CARD_VIDEO_SCAN_HEADING: Checked by the platform for text and QR codes (the pictures were not sent to anyone for this):
 CARD_VIDEO_SCAN_NOT_RUN: These pictures were not checked for text or QR codes. You can still approve them.
 CARD_VIDEO_SCAN_PARTIAL: <slot>: the scan ran out of time on this clip, so only part of it was checked (QR codes on yes of 4 frames).
 CARD_VIDEO_SCAN_QR_ACTION: <slot>: the picture shows a QR code that starts an action on a phone (<scheme>).
@@ -374,7 +374,7 @@ CARD_VIDEO_SCAN_QR_TEXT: <slot>: the picture shows a QR code holding text, not a
 CARD_VIDEO_SCAN_QR_UNREADABLE: <slot>: something in the picture looks like a QR code that could not be read.
 CARD_VIDEO_SCAN_QUOTE: As read:
 CARD_VIDEO_SCAN_SCOPE: English, Portuguese and Spanish text is read; text in other alphabets is not.
-CARD_VIDEO_SCAN_TEXT_FOUND: <slot>: the picture shows text (<chars> characters). Read by the computer, not checked:
+CARD_VIDEO_SCAN_TEXT_FOUND: <slot>: the picture shows text (<chars> characters). Read automatically, not checked:
 CARD_VIDEO_VERIFIED: verified for social-x
 CARD_VIDEO_WEB: Found on the web, licence not checked: <host>
 CHANGED: This decision changed since you saw it.
@@ -400,7 +400,7 @@ CONV_USAGE: Usage: /conversation, /conversation on or /conversation off
 CONV_WAIT: Conversation is not on yet: the project's owner has to accept the project's settings first. Buttons and commands work: /help.
 CONV_WIDENING: Conversation on the messaging app: what the people listed in this project write in words goes to <company>. If a card is waiting, its text may go too. <kept>
 CUT: (continues on the page)
-DOCUMENT_LINE: The file with the whole text did not arrive, so this card cannot be approved here: approve it on the platform's page, or send /pending to try the file again.
+DOCUMENT_LINE: The file with the whole text did not arrive, so this card cannot be approved here: approve it on the platform's page, or send "/pending" to try the file again.
 DOCUMENT_NOTE: The whole text of this decision, as a file. The card with the buttons follows once this file has arrived.
 DONE_HEAD: Your latest cards (last 7 days):
 DONE_LINE: #12 move the review to Friday: open
@@ -412,33 +412,33 @@ DONE_STATE_REJECTED: rejected, nothing was done
 DONE_STATE_REPLACED: replaced by a newer card, nothing was done
 EFFECT_LABEL: Approve this content
 EFFECT_LINE: Approve it on the platform's page.
-EFFECT_REPLY: An effect is approved where its whole text is shown, on the platform's page
+EFFECT_REPLY: This is approved where all of its text is shown, on the platform's page
 EMPTY_REPLY: (empty reply)
 EV_ACCOUNT_NONE: No Example Calendar calendar is set up here, so I did nothing. Name another account, or leave the account out.
-EV_ALLDAY_CLOCK: That event lasts all day, so I did not change it: a clock time has no length to go with it. Tell me the start and the end, for example: from 10 am to 11 am.
-EV_ASK_DAY: I could not read the day you mean. Say the event's name and the day, for example: tomorrow or 22/10.
+EV_ALLDAY_CLOCK: That event lasts all day, so I did not change it: a clock time has no length to go with it. Tell me the start and the end, for example: "from 10 am to 11 am".
+EV_ASK_DAY: I could not read the day you mean. Say the event's name and the day, for example: "tomorrow" or "22/10".
 EV_ASK_WHICH_DAY: You wrote two days for this event: 6 and 7. Say the event and the day again.
 EV_CHANGE_WHAT: I found the event, but not what to change. Tell me the new day and time, or the new name.
 EV_CHECK_FAILED: I could not check your calendar just now, so I did nothing. Try again in a moment.
 EV_FOUND: I found: Quarterly review, Wed 21/10/2026 13:00. Is this the one?
 EV_LIST_AGAIN: That list is out of date, or the number is not clear any more. Tell me the event by its name and day.
-EV_LIST_WHAT: What do you want to do with event 3? Say, for example: cancel event 3, or move event 3 to Friday at 3 pm.
+EV_LIST_WHAT: What do you want to do with event 3? Say, for example: "cancel event 3", or "move event 3 to Friday at 3 pm".
 EV_MANY_CANCEL: More than one event fits. Which one do you want to cancel?
-EV_MANY_CANCEL_HOW: Say, for example: cancel event 3.
+EV_MANY_CANCEL_HOW: Say, for example: "cancel event 3".
 EV_MANY_CHANGE: More than one event fits. Which one do you want to change?
-EV_MANY_CHANGE_HOW: Say its number and the new time, for example: move event 3 to Friday at 3 pm.
+EV_MANY_CHANGE_HOW: Say its number and the new time, for example: "move event 3 to Friday at 3 pm".
 EV_MORE: ...and 2 more. Say the day to narrow it down.
 EV_NAME_NONE: I did not find an event with a similar name in the next 2 days. Ask for your calendar to see the events.
 EV_NAME_NONE_DAY: I did not find an event with a similar name on that day. Ask for your calendar to see the events.
 EV_NONE: I did not find that event in your calendar in the next 2 days.
 EV_NONE_DAY: I did not find that event in your calendar on that day.
 EV_NONE_NO_SOURCE: I did not find that event. No calendar of yours is added to this project yet, so I can only find events that I created here. Add your calendar to find the others.
-EV_POS_CANCEL_HOW: Say the number from the list, for example: cancel 3.
-EV_POS_CHANGE_HOW: Say the number from the list and the new time, for example: move 3 to Friday at 3 pm.
+EV_POS_CANCEL_HOW: Say the number from the list, for example: "cancel 3".
+EV_POS_CHANGE_HOW: Say the number from the list and the new time, for example: "move 3 to Friday at 3 pm".
 EV_STORE_LOCKED: I could not read Ana Lima just now, so I do not know whether the event is there. Try again in a few minutes. If it goes on, check that the access to your accounts is unlocked.
 FAIL_EVENT_GONE: That event is no longer on the calendar (it was removed, or it is on another calendar), so nothing was done.
 FAIL_FILE: I could not open that file in your Example Calendar. Check that it still exists and that you may write to it.
-FAIL_FOLDER: I could not open the folder "Inbox" in your Example Calendar. Check that it exists and that its name in the configuration is right.
+FAIL_FOLDER: I could not open the folder "Inbox" in your Example Calendar. Check that it exists and that its name is right in the project's settings.
 FAIL_FOLDER_HINT: On an account set to another language, the default folder usually has that language's name (for example Documents).
 FAIL_GONE: That item is no longer there, so nothing was done.
 FAIL_LOOK_ANY: the service
@@ -462,7 +462,7 @@ FAIL_SERVICE_MAIL_GOOGLE: Gmail
 FAIL_SERVICE_MAIL_MICROSOFT: Outlook
 FAIL_SERVICE_TASKS_GOOGLE: Google Tasks
 FAIL_SERVICE_TASKS_MICROSOFT: Microsoft To Do
-FAIL_TASKS_API_OFF: Google Tasks is not enabled in the Google Cloud project the platform uses, so nothing was written. Enable the Google Tasks API in that project and approve the card again.
+FAIL_TASKS_API_OFF: I wrote nothing in Google Tasks: the platform does not have access to it yet. Whoever looks after the platform can turn that access on. Then approve again.
 FAIL_TOO_LARGE: That is too large to be written there, so nothing was done.
 FAIL_UNKNOWN: The result is unknown: the service did not confirm whether it was done. Before asking again, look in Room 4.
 FA_BUSY: I am already answering another question; try again in a moment.
@@ -471,9 +471,9 @@ FA_CUT: … (answer cut)
 FA_DAY_LIMIT: I already answered 3 questions about files today, which is the limit for a day.
 FA_DAY_LIMIT_ONE: I already answered 1 question about a file today, which is the limit for a day.
 FA_FAILED: I could not answer about the file right now. Try again in a few minutes.
-FA_NOT_BUILT: I cannot answer questions about files yet: the reader is not installed.
+FA_NOT_BUILT: I cannot answer questions about files yet: that part of the platform is not ready.
 FA_NOT_FOUND: The file does not hold the answer.
-FA_NOT_PROVEN: I cannot answer questions about files yet: the reader has not passed its first full test.
+FA_NOT_PROVEN: I cannot answer questions about files yet: that part of the platform has not passed its tests.
 FA_READ: Read: Ana Lima (ana@mail.example, folder Inbox).
 FA_READ_ACCOUNT: Read: Ana Lima (ana@mail.example).
 FA_REQUEST_TEXT: question about a file
@@ -526,20 +526,20 @@ GREET_ORGANIZE: - tidy your mailbox (drafts, archive, move, mark, trash), after 
 GREET_OWN_WORDS: - you can ask in your own words, in any of six languages
 GREET_REMIND: - set reminders
 GREET_SEND: - draft and send e-mails, each one only after you approve it
-HANDOVER_COUNT_ONLY: This app gets counts only, so the post is not sent here: take the caption and the image from the project on this computer's page, then reply to this message with the post's address.
+HANDOVER_COUNT_ONLY: This app gets counts only, so the post is not sent here: take the caption and the image from the project's files, then reply to this message with the post's address.
 HANDOVER_HEAD: To post by hand: Wed 21/10/2026 13:00 America/Sao_Paulo, Room 4.
-HANDOVER_IMAGE: The image of the post above, as a file (3.5 KiB, sha256 <sha12>...).
-HANDOVER_IMAGE_NOT_SENT: The image is not sent here: it is the only free slot. Take it from the project on this computer's page.
+HANDOVER_IMAGE: The image of the post above, as a file (3.5 KB, check code <sha12>...).
+HANDOVER_IMAGE_NOT_SENT: The image is not sent here: it is the only free slot. Take it from the project's files.
 HANDOVER_LATE: Late: this post's slot, 13:00, has passed.
 HANDOVER_NO_TEXT: The post's text could not be read from a short note: take it from the project.
-HANDOVER_PIECE_FAILED: A part of this hand-over could not be sent: take the post from the project on this computer's page.
+HANDOVER_PIECE_FAILED: A part of this post could not be sent here: take the post from the project's files.
 HANDOVER_RECORDED: Recorded: ana@mail.example. Its calendar slot is now manual.
 HANDOVER_RECORDED_CALENDAR_UNREADABLE: Recorded: ana@mail.example. The calendar could not be changed: set its slot by hand.
 HANDOVER_RECORDED_KEPT: Recorded: ana@mail.example. Its calendar slot stays pending.
 HANDOVER_RECORDED_NO_ROW: Recorded: ana@mail.example. The calendar has no slot for this post.
 HANDOVER_REFUSED_HOST: That address is not on the platform's own site: open the post in the app and copy its link.
 HANDOVER_REFUSED_NOT_AN_ADDRESS: That is not one address: send only the post's address, as the app's Copy link gives it.
-HANDOVER_REFUSED_NO_FORM: The platform's data file has no form for a post's address, so no address can be recorded.
+HANDOVER_REFUSED_NO_FORM: I do not know what a post's address looks like on this network yet, so I could not record it.
 HANDOVER_REFUSED_PATH: That address is not a post's address: open the post itself and copy its link.
 HANDOVER_REFUSED_SCHEME: The address must be a secure web address (https).
 HANDOVER_REMIND: No address yet for the post of Wed 21/10/2026 13:00 America/Sao_Paulo on Room 4. If it is published, reply to its hand-over with the post's address.
@@ -554,17 +554,17 @@ HANDOVER_WHY_CHANGED: it changed after it was attached
 HANDOVER_WHY_MISSING: it is missing from the project
 HANDOVER_WHY_NOT_ATTACHED: this week's image step did not attach it
 HANDOVER_WHY_OTHER_IMAGE: the post names another image than the one attached
-HAND_CHANGED: The newest version of a source for this question is a file you changed by hand: it is read only by a question asked in the terminal. Ask there, or import a new file for the source. Nothing was run.
+HAND_CHANGED: I did not answer: the newest version of a source for this question is a file changed by hand, and I do not read it on my own. Import a new file for that source on the platform's page, then ask again.
 HEADER: Acme Launch · plan #42
 HEADER_FILE: Acme Launch · file #42
-HELP: Commands:\n\nRequests\n/pending — what waits for you\n/approve <id> — approve what the last card of <id> showed\n/reject <id> [note] — reject it, or dismiss a question\n/release <id> — release a delivery\n/answer <id> <text> — answer a question\n/ask <question> — answer a question from the project's sources\n\nFiles\n/add <n> — add a file you sent as a source\n/discard <n> — delete a file you sent\n\nReminders\n/remind <time> <text> — a reminder sent back to you once (15:00, 2026-10-20 09:30 or in 2h)\n/reminders — the reminders that wait\n/forget <n> — cancel a reminder\n\nProject\n/project [name] — choose the project your lines go to\n/conversation on or off — turn reading of messages in words on or off\n/help — this list\n\nEvery command above can also be asked for in your own words. Which of these are active depends on your permissions.
+HELP: Commands:\n\nDecisions and questions\n/pending — what waits for you\n/approve <id> — approve what the last card of <id> showed\n/reject <id> [note] — reject it, or dismiss a question\n/release <id> — release a delivery\n/answer <id> <text> — answer a question\n/ask <question> — answer a question from the project's sources\n\nFiles\n/add <n> — add a file you sent as a source\n/discard <n> — delete a file you sent\n\nReminders\n/remind <time> <text> — a reminder sent back to you once (15:00, 2026-10-20 09:30 or in 2h)\n/reminders — the reminders that wait\n/forget <n> — cancel a reminder\n\nProject\n/project [name] — choose the project your lines go to\n/conversation on or off — turn reading of messages in words on or off\n/help — this list\n\nEvery command above can also be asked for in your own words. Which of these are active depends on your permissions.
 INSTRUCTIONS: Instructions found in external content:
 INSTRUCTION_LINE: [42] "the review is on Friday" (not followed)
 INSTRUCTION_LINE_ONE: "the review is on Friday" (not followed)
 INSTRUCTION_UNVERIFIED: An instruction found in a source was left out: its quoted passage is not in that source.
 INSTR_PROPOSAL_ASK: Add this line to the project's instructions?
-INSTR_WHERE_ELSEWHERE: accept it on the page (Building > Instructions) or in the terminal
-INSTR_WHERE_SAYS: or on the page: Building > Instructions
+INSTR_WHERE_ELSEWHERE: accept it on the platform's page, under Instructions
+INSTR_WHERE_SAYS: or on the platform's page, under Instructions
 IX_ANSWER_ON_QUESTION: A question is answered by replying to it: write your answer.
 IX_ASK_AGAIN: I was not sure what you meant, so I did nothing. Can you say it another way?
 IX_ASK_FAR: That is more than a year away. Say a nearer day.
@@ -616,12 +616,12 @@ MA_DAY_LIMIT: I already answered 3 questions about e-mails today, which is the l
 MA_DAY_LIMIT_ONE: I already answered 1 question about an e-mail today, which is the limit for a day.
 MA_FAILED: I could not answer about the e-mail now. Try again in a few minutes.
 MA_LONG: I read only the first 4,000 characters of this e-mail.
-MA_NOT_BUILT: I cannot answer questions about e-mails yet: the reader is not installed.
+MA_NOT_BUILT: I cannot answer questions about e-mails yet: that part of the platform is not ready.
 MA_NOT_FOUND: The e-mail does not hold the answer.
-MA_NOT_PROVEN: I cannot answer questions about e-mails yet: the reader has not passed its first full test.
+MA_NOT_PROVEN: I cannot answer questions about e-mails yet: that part of the platform has not passed its tests.
 MA_NO_TEXT: That e-mail has no text for me to read.
 MA_NUMBER_CHECK: Check this: <values> is not in the e-mail.
-MA_PICK: Say “summarize 3 from Inbox”, with the number and the box of the one you want.
+MA_PICK: Say "summarize 3 from Inbox", with the number and the box of the one you want.
 MA_READ: Read: one line of text (Inbox).
 MA_REQUEST_TEXT: question about an e-mail
 MA_STORED: (answered about an e-mail)
@@ -629,15 +629,15 @@ MA_SUMMARY_QUESTION: Summarize what this e-mail says.
 MA_TIMEOUT: The question about the e-mail took too long and was stopped.
 MA_WHICH_DAY: the e-mail of “Wed 21/10/2026”
 MA_WHICH_N: e-mail 3
-MA_WHICH_SAY_ONE: Say “summarize 3 from Inbox” to read the one in Inbox.
-MA_WHICH_SAY_TWO: Say “summarize 3 from Inbox” or “from Archive”.
+MA_WHICH_SAY_ONE: Say "summarize 3 from Inbox" to read the one in Inbox.
+MA_WHICH_SAY_TWO: Say "summarize 3 from Inbox" or "from Archive".
 MA_WHICH_WORDS: the e-mail with “move, review”
 MA_WHICH_WORDS_DAY: the e-mail with “move, review” of “Wed 21/10/2026”
 MA_WITHHELD: That e-mail looks like it holds a password or a key, so I did not hand it to the reader.
 MC_ASK_BODY: What should the e-mail to ana@mail.example say? I will word the text, and you will see it on the card. To send your words exactly as you write them, start with "exact text:".
 MC_REPLY_NOT_WORDED: I could not word this reply, so the card shows your own words as you wrote them. Check the text before you approve.
 ML_LIST_MOVED: The list I showed has changed since: ask for the list again, then tell me the number.
-MORE_LINE: And 3 more waiting. Send /pending to list them.
+MORE_LINE: And 3 more waiting. Send "/pending" to list them.
 MR_ASK: Which e-mail? Say its number, or some words of its sender or subject.
 MR_BODY_CUT: … (text cut)
 MR_BOX_FAILED: I could not read Inbox, Archive just now, so I will not guess which e-mail 3 you mean. Try again in a few minutes.
@@ -645,22 +645,23 @@ MR_BOX_NOTE: I could not read Inbox, Archive just now, so there may be more.
 MR_DAY_UNREAD: I could not tell which day you mean, or an e-mail has no time recorded, so I did not choose by date. Say its number or some words of its sender or subject.
 MR_FOUND_ONE: I found 1 e-mail that fits:\n8
 MR_HEAD: Inbox · one line of text
-MR_NONE: I found no e-mail with those words in the newest snapshot of your mailboxes.
+MR_NONE: I found no e-mail with those words in the last reading of your mailboxes.
 MR_NO_TEXT: (no text)
-MR_PAST_END: Inbox has 3 e-mails in its newest snapshot, so there is no e-mail 3 there.
-MR_PICK: Say “read 3 from Inbox”, with the number and the mailbox of the one you want.
+MR_OR: or
+MR_PAST_END: Inbox has 3 e-mails in the last reading, so there is no e-mail 3 there.
+MR_PICK: Say "read 3 from Inbox", with the number and the mailbox of the one you want.
 MR_ROW: 3. Inbox · one line of text
 MR_SEVERAL: I found 3 e-mails that fit:\n8
 MR_TOO_MANY: I found 3 e-mails that fit; say more words of the sender or the subject.
 MR_UNAVAILABLE: I could not read that e-mail just now. Ask for the list of your e-mails again, then for its number.
 MR_WHICH_BOX: 3 of your mailboxes have an e-mail 3: one, two, three.
 MR_WHICH_PAGE: Some of these mailboxes belong to the same account, so I cannot tell them apart by words here: choose it on the platform's page
-MR_WHICH_SAY_ONE: Say “read 3 from Inbox” to read the one in Inbox.
-MR_WHICH_SAY_TWO: Say “read 3 from Inbox” or “from Archive”.
-MR_WHICH_TYPED: Name the one you mean with --message R-17, R-18.
+MR_WHICH_SAY_ONE: Say "read 3 from Inbox" to read the one in Inbox.
+MR_WHICH_SAY_TWO: Say "read 3 from Inbox" or "from Archive".
+MR_WHICH_TYPED: Say which one you mean: R-17, R-18.
 NAMES_MORE:  and 3 more
 NAT_ASK_ID: Which number? Say it again with the number in the line.
-NAT_ASK_REMIND_HINT: That looks like a reminder: write it in words, for example 'remind me Friday at 5 pm to pick up the parcel at the front desk'.
+NAT_ASK_REMIND_HINT: That looks like a reminder: write it in words, for example "remind me Friday at 5 pm to pick up the parcel at the front desk".
 NAT_ASK_WHICH: Which file do you mean? Answer with its number.\none, two, three
 NAT_DECISION_CARD: A decision is approved from its card, never from a line of words: I sent the card of #42 again so that you see exactly what you approve; approve it with its button, or by saying "approve" right after it.
 NAT_DECISION_NO_CARD: A decision is made from its card, never from a line of words, and its card could not be sent now. Send /pending.
@@ -672,9 +673,9 @@ NAT_NOT_BELIEVED: I could not match that to what you wrote, so nothing was done.
 NAT_NO_DECISION: There is no open decision #42.
 NAT_NO_SOURCE: No source of this project matches that. Searching your accounts is planned, not built yet.
 NAT_NO_SOURCES: No sources yet.
-NAT_PLACE_BOTH: in the terminal or on the page
-NAT_PLACE_PAGE: on the page
-NAT_PLACE_TERMINAL: in the terminal
+NAT_PLACE_BOTH: on the platform's page
+NAT_PLACE_PAGE: on the platform's page
+NAT_PLACE_TERMINAL: in the project's settings
 NAT_PRIVATE_LINE: (a reminder)
 NAT_PRIVATE_REPLY: (reminder)
 NAT_READ_REPLY: (shown where it was asked)
@@ -686,34 +687,34 @@ NOTHING_WAITS: Ana Lima: nothing waits for you.
 NOT_ACCEPTED: This project's settings are not accepted yet, so I did nothing. Whoever looks after the platform must accept them.
 NOT_ANSWERABLE: Pending decision 12 is a plan: it is approved or rejected, not answered.
 NOT_APPROVABLE: Pending decision 12 is a plan: approve takes a plan or an acceptance.
-NOT_BUILT: No skill answers from the sources in this checkout yet (asst-answer is planned).
+NOT_BUILT: I cannot answer from the sources yet: that part of the platform is not ready.
 NOT_FOUND: Not found in the sources read: notes.example, plan.example.
-NOT_NAMED_NEXT: Cancel it with /cancel move the review, name a flow in the terminal with: primary, or start again with /new <text>
-NOT_NAMED_NEXT_PHONE: Cancel it with /cancel move the review, name a flow on the platform's page, or start again with /new <text>
-NOT_OFFERED: That card did not offer an approval. Send /pending for the current one.
+NOT_NAMED_NEXT: Cancel it with "/cancel move the review", choose a flow on the platform's page or with: primary, or start again with "/new" and your text
+NOT_NAMED_NEXT_PHONE: Cancel it with "/cancel move the review", choose a flow on the platform's page, or start again with "/new" and your text
+NOT_OFFERED: That card did not offer an approval. Send "/pending" for the current one.
 NOT_OPEN: Pending decision 12 is pending, not open.
-NOT_OPEN_DONE: Request #12 was already pending.
+NOT_OPEN_DONE: Decision #12 is not open any more. Result: pending.
 NOT_REJECTABLE: Pending decision 12 is a plan: reject takes a plan, an acceptance, an effect or a question.
 NOT_RELEASABLE: Pending decision 12 is a plan: it is answered, not released.
-NOT_STARTED: The planner agent may not start now: it is the only free slot. Nothing was run.
+NOT_STARTED: The planner agent may not start now: it is the only free slot. Nothing was done.
 NO_CARD: Act on the card sent to you (send /pending).
-NO_MATCH: No source of this project seems to be about this. Name one with @<id>: 41, 42.
+NO_MATCH: No source of this project seems to be about this. If you know which one it is, write @ and its name: 41, 42.
 NO_REPLY: (no reply)
-NO_SOURCES: This project has no source with a version to answer from. Import one first.
+NO_SOURCES: This project has no source I can read yet. Add one first, on the platform's page.
 NO_SUCH_DECISION: I did not find decision 12.
-NT_ASK_AGAIN: For when? Reply with a day and a time, for example tomorrow at 1 pm.
-NT_ASK_EVENT_OR_OTHER: An event in your calendar, or something else? Reply calendar, or something else to send the line on.
+NT_ASK_AGAIN: For when? Reply with a day and a time, for example "tomorrow at 1 pm".
+NT_ASK_EVENT_OR_OTHER: An event in your calendar, or something else? Reply "calendar", or "something else" to send the line on.
 NT_ASK_FORGET_COUNT: Cancel reminder #42: Wed 21/10/2026 13:00? (yes / no)
 NT_ASK_FORGET_MANY: Cancel these reminders? (yes / no)
 NT_ASK_FORGET_TEXT: Cancel reminder #42: Wed 21/10/2026 13:00: see you soon? (yes / no)
 NT_ASK_KIND_COUNT: Wed 21/10/2026 13:00. A reminder here in the chat, or an event in your calendar?
 NT_ASK_KIND_TEXT: Wed 21/10/2026 13:00: see you soon. A reminder here in the chat, or an event in your calendar?
-NT_ASK_NOTE: Do you want a reminder? Then tell me when, for example: tomorrow at 1 pm
+NT_ASK_NOTE: Do you want a reminder? Then tell me when, for example: "tomorrow at 1 pm"
 NT_ASK_READINGS: Which time do you mean: yes, no? Reply with the time.
 NT_ASK_TEXT: What should I remind you of? Reply with the words to send.
-NT_ASK_TIME: At what time? Reply with a time, for example 1 pm.
-NT_ASK_TIME_DAY: Wed 21/10/2026: at what time? Reply with a time, for example 1 pm.
-NT_ASK_WEEKDAY: Which day next week? Reply with the weekday, for example Tuesday.
+NT_ASK_TIME: At what time? Reply with a time, for example "1 pm".
+NT_ASK_TIME_DAY: Wed 21/10/2026: at what time? Reply with a time, for example "1 pm".
+NT_ASK_WEEKDAY: Which day next week? Reply with the weekday, for example "Tuesday".
 NT_ASK_WHEN: When? Example: remind me tomorrow at 1 pm to water the plants
 NT_ASK_WHEN_SLASH: When? Example: /remind tomorrow 1 pm water the plants
 NT_BTN_YES: Yes
@@ -722,10 +723,10 @@ NT_CONFIRM_COUNT: I understood: Wed 21/10/2026 13:00. Confirm? (yes / another ti
 NT_CONFIRM_TEXT: I understood: Wed 21/10/2026 13:00: see you soon. Confirm? (yes / another time)
 NT_DISCARDED: The previous question was discarded.
 NT_EXPIRED: That question is no longer open: it waits ten minutes. Send the line again.
-NT_FORGOT_COUNT: Reminder #42 cancelled: Wed 21/10/2026 13:00. To get it back, send: undo
-NT_FORGOT_TEXT: Reminder #42 cancelled: Wed 21/10/2026 13:00: see you soon. To get it back, send: undo
+NT_FORGOT_COUNT: Reminder #42 cancelled: Wed 21/10/2026 13:00. To get it back, send "undo".
+NT_FORGOT_TEXT: Reminder #42 cancelled: Wed 21/10/2026 13:00: see you soon. To get it back, send "undo".
 NT_KEPT: Ok, nothing was cancelled.
-NT_NO_MATCH: No waiting reminder of yours matches that. Send /reminders to see them.
+NT_NO_MATCH: No waiting reminder of yours matches that. Send "/reminders" to see them.
 NT_OR: or
 NT_RECURRING: A reminder here happens once. Something that repeats is a routine: set it up on the platform's page. For a single reminder, tell me when.
 NT_REL_0: today
@@ -744,27 +745,27 @@ NT_WD_5: Sat
 NT_WD_6: Sun
 NT_WHEN_FAR: Wed Bruno Reis at 13:00
 NT_WHEN_REL: docs/notes.md, Wed Bruno Reis, at 13:00
-NT_WHICH: Which one? Send /forget <n>.
-NW_APPROVE_WITH: To approve it, with its hash: /pending
+NT_WHICH: Which one? Send "/forget" and its number.
+NW_APPROVE_WITH: To approve exactly this, use: /pending
 NW_ASK_ACCOUNT: Which account?
 NW_ASK_ATTACHMENT: Which file?
 NW_ASK_CALENDAR: I do not have the calendar 'Ana Lima'. The calendars set up: Ana Lima, Bruno Reis. Which one?
 NW_ASK_DAY: Which day is the all-day event?
 NW_ASK_DAY_INVALID: That date does not exist. Which day is the event?
 NW_ASK_END: The end has to be after the start. At what time does it end?
-NW_ASK_EVENT: Which event? Say its number (ask 'list my events' to see them).
+NW_ASK_EVENT: Which event? Say its number (ask "list my events" to see them).
 NW_ASK_FILE: Which file do you mean?
-NW_ASK_FILE_NAME: What is the file name? Give it with its extension (for example notes.md), or say 'google doc'.
+NW_ASK_FILE_NAME: What is the file name? Give it with its extension (for example "notes.md"), or say "google doc".
 NW_ASK_FOLDER: I do not have the folder 'Ana Lima'. The folders set up: Ana Lima, Bruno Reis. Which one?
 NW_ASK_FOLDER_NONE: Which folder? The folders set up: Ana Lima, Bruno Reis.
 NW_ASK_SOURCE: From which calendar?
-NW_ASK_TIME: When is the event 'Quarterly review'? (or 'all day')
-NW_ASK_TIME_PLAIN: When is the event? (or 'all day')
+NW_ASK_TIME: When is the event "Quarterly review"? You can also say "all day".
+NW_ASK_TIME_PLAIN: When is the event? You can also say "all day".
 NW_ASK_TITLE: What is the title of the event on Wed 21/10/2026 13:00?
 NW_ASK_TITLE_PLAIN: What is the title of the event?
 NW_CANCELLED: Nothing was opened.
 NW_CARD_NOT_SENT: Card #2 was opened, but it could not be sent to this chat. Approve it on the platform's page, or send /pending.
-NW_CHANGE_BY_NUMBER: To change an event, name its number and the new time, for example: move event 2 to Friday at 3 pm. Ask for your calendar to see the numbers.
+NW_CHANGE_BY_NUMBER: To change an event, name its number and the new time, for example: "move event 2 to Friday at 3 pm". Ask for your calendar to see the numbers.
 NW_CHECK_DATE: Check the date: I understood Wed 21/10/2026 13:00.
 NW_GIVE_UP: I could not tell what you meant, so nothing was opened. Say the request again.
 NW_ITEMS_ADD_CAL: Your calendar is not in this project yet, so there is nothing to show. It is added only once, in the project's settings.
@@ -773,10 +774,10 @@ NW_ITEMS_ADD_MAIL: Your mailbox is not in this project yet, so there is nothing 
 NW_ITEMS_ADD_MAIL_ACCOUNT: Your Example Calendar mailbox is not in this project yet, so there is nothing to show. It is added only once, in the project's settings.
 NW_ITEMS_ALLDAY: all day
 NW_ITEMS_ALLDAY_UNTIL: all day until 21/10/2026
-NW_ITEMS_CMD_CAL: Your calendar has not been added to this project yet. Add it once, in the terminal, then ask again:\n/pending, /help
-NW_ITEMS_CMD_CAL_ACCOUNT: Your Example Calendar calendar has not been added to this project yet. Add it once, in the terminal, then ask again:\n/pending, /help
-NW_ITEMS_CMD_MAIL: Your mailbox has not been added to this project yet. Add it once, in the terminal, then ask again:\n/pending, /help
-NW_ITEMS_CMD_MAIL_ACCOUNT: Your Example Calendar mailbox has not been added to this project yet. Add it once, in the terminal, then ask again:\n/pending, /help
+NW_ITEMS_CMD_CAL: Your calendar is not in this project yet. It is added only once. Use this, then ask again:\n/pending, /help
+NW_ITEMS_CMD_CAL_ACCOUNT: Your Example Calendar calendar is not in this project yet. It is added only once. Use this, then ask again:\n/pending, /help
+NW_ITEMS_CMD_MAIL: Your mailbox is not in this project yet. It is added only once. Use this, then ask again:\n/pending, /help
+NW_ITEMS_CMD_MAIL_ACCOUNT: Your Example Calendar mailbox is not in this project yet. It is added only once. Use this, then ask again:\n/pending, /help
 NW_ITEMS_CUT: ... 3 more did not fit in this message
 NW_ITEMS_EMPTY_CAL: No event in the Ana Lima between 1 and 3 (open).
 NW_ITEMS_EMPTY_CAL_AT: No event in the Ana Lima Wed 21/10/2026 13:00 (open).
@@ -792,7 +793,7 @@ NW_ITEMS_HEAD: notes.example (read Wed 21/10/2026 12:00):
 NW_ITEMS_HEAD_CHECKED: Ana Lima (checked Wed 21/10/2026 13:00):
 NW_ITEMS_HEAD_PHONE: Ana Lima (read Wed 21/10/2026 13:00):
 NW_ITEMS_MAILBOX: I could not tell which mailbox you mean by that. Your mail sources: Ana Lima, Bruno Reis. Say the name of one of them.
-NW_ITEMS_MATCH_DAY: I did not understand which day or week you mean. Say, for example, today, tomorrow, Friday or this week.
+NW_ITEMS_MATCH_DAY: I did not understand which day or week you mean. Say, for example, "today", "tomorrow", "Friday" or "this week".
 NW_ITEMS_MATCH_EMPTY: I found no word to look for in that, so this is the whole list.
 NW_ITEMS_MATCH_HEAD: Your e-mailsopen:
 NW_ITEMS_MATCH_HEAD_CAL: Eventsopen:
@@ -804,7 +805,7 @@ NW_ITEMS_MORE: ... and 3 more
 NW_ITEMS_NAMEIN_CAL: Example Calendar calendar
 NW_ITEMS_NAMEIN_MAIL: Example Calendar inbox
 NW_ITEMS_NAME_CAL: Example Calendar calendar
-NW_ITEMS_NONE: No numbered items yet: a mail or calendar source needs a snapshot first.
+NW_ITEMS_NONE: There is nothing to list yet: your mailbox or calendar has not been read. Refresh it first.
 NW_ITEMS_OLD: (list from 13:00)
 NW_ITEMS_ORG: organized by Bruno Reis
 NW_ITEMS_PREVIEW: Start of the text: see you soon
@@ -828,7 +829,7 @@ NW_ITEMS_T_ONLINE: online meeting
 NW_ITEMS_T_RECURRING: recurring
 NW_ITEMS_T_TENTATIVE: tentative
 NW_ITEMS_UNREAD_MARK: •
-NW_ITEMS_UNREAD_UNKNOWN: I cannot tell which e-mails in the Ana Lima are unread: the provider did not say which ones were read.
+NW_ITEMS_UNREAD_UNKNOWN: I cannot tell which e-mails in the Ana Lima are unread: the e-mail service did not say.
 NW_ITEMS_WHEN_DAY: on Wed 21/10/2026 at 13:00
 NW_ITEMS_WHEN_TODAY: at 13:00
 NW_ITEMS_YESTERDAY: yesterday
@@ -844,15 +845,15 @@ NW_MAIL_ASK_TO: What is the e-mail address of Ana Lima?
 NW_MAIL_ASK_TO_UNNAMED: What is the e-mail address of the recipient?
 NW_MAIL_BY_DATE: I cannot pick e-mails by date yet: say their numbers (ask for your e-mails to see the list).
 NW_MAIL_LIST_CHANGED: Your mailbox changed since I listed those messages, so I did nothing. Ask again and I will list them again.
-NW_MAIL_NONE: No message of the newest snapshot of notes.example has all of these words: move, review.
-NW_MAIL_NO_FOLDERS: No mail folders are set up for the ana@mail.example account, so nothing can be moved: the key accounts of runtime.json lists them.
+NW_MAIL_NONE: No message in the last reading of notes.example has all of these words: move, review.
+NW_MAIL_NO_FOLDERS: I cannot move e-mails of the ana@mail.example account yet: no folder is set up for that. The folders are listed in the project's settings.
 NW_MAIL_NO_FORWARD: I cannot forward an e-mail yet, and 'Ana Lima' is not one of your mail folders (Ana Lima, Bruno Reis). A move goes to one of them.
-NW_MAIL_NO_SOURCE: No mail source of your mailbox is registered for this: add one with source-mail first, then ask again.
+NW_MAIL_NO_SOURCE: Your mailbox is not in this project yet, so I cannot find the message. It is added in the project's settings; then ask again.
 NW_MAIL_REFRESH_FAILED: I couldn't refresh notes.example just now, so I did nothing. Try again in a little while; if it keeps failing, look on the platform's page.
 NW_MAIL_STATE_READ: read
 NW_MAIL_STATE_UNREAD: unread
 NW_MAIL_TOO_MANY: One card takes at most 10 messages: name fewer.
-NW_NO_ACCOUNT: None of your accounts is set up for this: the key accounts of runtime.json lists them, with what each may write to.
+NW_NO_ACCOUNT: None of your accounts is set up for this yet, so nothing was done. They are added in the project's settings, with what the platform may change in each.
 NW_NO_CALENDAR_SOURCE: No calendar of yours is a source of this project, so I cannot tell which event you mean.
 NW_NO_CARDS: You do not receive cards here: ask on the platform's page.
 NW_NO_HELD: I have no file of yours waiting. Send the file and say where to save it.
@@ -861,7 +862,7 @@ NW_PICK_ON_CARD: Choose where to save it on the file's card:
 NW_PRIVATE_LINE: (a request to your accounts)
 NW_PRIVATE_REPLY: (request to your accounts)
 NW_RECURRING_EVENT: An event that repeats is not available yet. For a single event, tell me the day and the time.
-NW_REF_NOT_READABLE: Messages and events are numbered in a snapshot of your mailbox or calendar, and this channel may not read it: ask on the platform's page, or have the project's configuration give you the group ask-mail.
+NW_REF_NOT_READABLE: You do not have permission to use your e-mails and events here. Ask on the platform's page.
 NW_WHICH_FILE: Which file? Choose on its card:
 OUT_ACCT_GOOGLE: Google
 OUT_ACCT_MICROSOFT: Microsoft
@@ -895,8 +896,8 @@ OUT_TODO_MICROSOFT: Microsoft To Do
 PAGE_LABEL: Open the page
 PAGE_LINE: Act on it on the platform's page.
 PEND_CARD_TITLE: Question from the assistant
-PEND_DISMISS_REPLY: To dismiss one, reply to its message with: /reject <number>.
-PEND_DISMISS_TYPED: To dismiss one, reply: /reject <number>.
+PEND_DISMISS_REPLY: To dismiss one, reply to its message with "/reject" and its number.
+PEND_DISMISS_TYPED: To dismiss one, send "/reject" and its number.
 PEND_NOT_UNDERSTOOD: #42 request not understood
 PEND_NOT_UNDERSTOOD_TITLE: Request not understood
 PEND_QUESTION: #42 question from the assistant: see you soon
@@ -904,20 +905,20 @@ PHONE_ACCOUNT_WRITE: A change to your accounts is made on the platform's page
 PHONE_APPROVE_EFFECT: This is approved where all of its text is shown, on the platform's page
 PHONE_BOX_DRAFT_REPLY: Reply to: ana@mail.example, the sender of the message (21/10/2026, 'Lunch on Friday')
 PHONE_BOX_READ_AT: Nothing is changed unless every message is still as listed.
-PHONE_CAL_CHANGE: Code changes this event after your approval, only if it is still as it is now.
+PHONE_CAL_CHANGE: The platform changes this event when you approve, only if it is still as it is now.
 PHONE_CAL_DROP_NOTES: Notes: bring the report
 PHONE_CAL_DROP_WHERE: Where: Room 4
 PHONE_ELSEWHERE: That is not done from a message. Do it on the platform's page
-PHONE_EVENT_AGAIN: I could not read that as a request for your calendar, so nothing was done. Say it again with the day and the time, for example: put the dentist on Thursday at 3 pm.
+PHONE_EVENT_AGAIN: I could not read that as a request for your calendar, so nothing was done. Say it again with the day and the time, for example: "put the dentist on Thursday at 3 pm".
 PHONE_FAILED: I could not finish that. Try again; if it keeps failing, see what happened on the platform's page
 PHONE_FILE_BASE: Replaces the version of Tue 20/10/2026 18:00.
-PHONE_FILE_CODE_REPLACE: Code writes a new revision of this file after your approval, only if it is still the file as it is now.
-PHONE_FILE_CODE_TRASH: Code moves this file to the trash after your approval, only if it is still the file as it is now, and nothing else.
-PHONE_FILE_PROJECT: A file of the project: 3.5 KiB. Its content is not on this card.
-PHONE_FILE_SAVE: Saves the file you sent: Ana Lima, 3.5 KiB.
+PHONE_FILE_CODE_REPLACE: The platform writes a new version of this file when you approve, only if it is still the file as it is now.
+PHONE_FILE_CODE_TRASH: The platform moves this file to the trash when you approve, only if it is still the file as it is now, and nothing else.
+PHONE_FILE_PROJECT: A file of the project: 3.5 KB. Its content is not on this card.
+PHONE_FILE_SAVE: Saves the file you sent: Ana Lima, 3.5 KB.
 PHONE_INSTRUCTIONS: The project's standing instructions are changed on the platform's page
-PHONE_LEDGER_FILE: a file on this machine
-PHONE_MAIL_ATTACHMENT: Attachment: Ana Lima, 2048 bytes
+PHONE_LEDGER_FILE: a file kept by the platform
+PHONE_MAIL_ATTACHMENT: Attachment: Ana Lima, 2.0 KB
 PHONE_MAIL_REPLY_TO: Reply to: ana@mail.example, the sender of message R-17: Lunch on Friday
 PHONE_MAIL_REPLY_TO_AT: Reply to: ana@mail.example, the sender of message R-17 of Wed 21/10/2026 09:30: Lunch on Friday
 PHONE_NOT_ALLOWED: You do not have permission for that here yet. It is given in the project's settings.
@@ -931,35 +932,35 @@ PHONE_ROUTINE_CANCEL: To stop a routine for now, say "pause routine" and its num
 PHONE_SETTINGS: That is changed in the project's settings, not in a message.
 PHONE_SOURCES: Sources and files are added to the project on the platform's page
 PHONE_STRIPPED: The rest is done on the platform's page
-PHONE_USE_CARD: Use the card's button, or send /approve <id> as the whole line.
+PHONE_USE_CARD: Use the card's button, or send "/approve" and the card's number, with nothing else in the message.
 PHONE_WHERE: on the platform's page
 PHONE_WHERE_LINK: on the platform's page: https://page.example/p/1
 PHONE_WRITE_AGAIN: I could not read that as a clear request to your accounts, so nothing was done. Say it again with the details: what, and when or to whom.
-PLANNING_NOT_STARTED: The planning agent may not start now: it is the only free slot. Nothing was run.
+PLANNING_NOT_STARTED: The planning agent may not start now: it is the only free slot. Nothing was done.
 PLAN_ALL_ACCOUNTS: All
 PLAN_ASK: Shall I go ahead?
 PLAN_ASK_ACCOUNT: Which account? Ana Lima, Bruno Reis or <all>.
 PLAN_BTN_NO: No
 PLAN_DROPPED: All right, I did nothing.
-PLAN_ESTIMATE: Estimate: 3 runs
+PLAN_ESTIMATE: Estimate: a model is used 3 times
 PLAN_GONE: That question has expired: ask again.
 PLAN_HEAD: I understood: move the review to Friday.
 PLAN_NEXT: Approve with /approve 2
-PLAN_NOT_LAST: To confirm, reply yes to the question that ends in “Shall I go ahead?”, or ask again.
+PLAN_NOT_LAST: To confirm, reply "yes" to the question that ends in "Shall I go ahead?", or ask again.
 PLAN_NOT_LAST_ACCOUNT: To choose the account, tap a button on the question or reply to it, or ask again.
-PLAN_NOT_PLANNED: Not planned 3: the first item. The router's reply:
+PLAN_NOT_PLANNED: Not planned 3: the first item. What the planning agent said:
 PLAN_REPLY_HOW_ACCOUNT: Reply with the name of the account.
-PLAN_REPLY_HOW_EMAIL: Reply yes to this message to confirm.
+PLAN_REPLY_HOW_EMAIL: Reply "yes" to this message to confirm.
 PLAN_STEP: step 2
 PLAN_STORED: (a plan was shown and waits for an OK)
-PLAN_TWO_OPEN: Two questions wait for your answer: a card and “Shall I go ahead?”. Reply to the message you mean.
-POST_IMAGE: The image of the post below, as a file (3.5 KiB, sha256 <sha12>...): the exact bytes its approval covers.
-POST_IMAGE_LINE: The post's image did not arrive in this chat, so this card cannot be approved here: approve it on the platform's page, or send /pending to try the image again.
-POST_IMAGE_NOT_HERE: This post's image did not arrive in this chat with this card, so it is not approved from here: approve it on the platform's page, or send /pending to get the image and the card again.
+PLAN_TWO_OPEN: Two questions wait for your answer: a card and "Shall I go ahead?". Reply to the message you mean.
+POST_IMAGE: The image of the post below, as a file (3.5 KB, check code <sha12>...): exactly the file you approve.
+POST_IMAGE_LINE: The post's image did not arrive in this chat, so this card cannot be approved here: approve it on the platform's page, or send "/pending" to try the image again.
+POST_IMAGE_NOT_HERE: This post's image did not arrive in this chat with this card, so it is not approved from here: approve it on the platform's page, or send "/pending" to get the image and the card again.
 PQ_LABEL_NEXT: Next
 PQ_LABEL_QUESTION: Question
 PQ_LABEL_RECOMMENDED: Recommended
-PQ_LABEL_ROUTE: Route
+PQ_LABEL_ROUTE: Path
 PQ_LABEL_WHY: Why
 PQ_NAME_BRAND_IDENTITY: the visual identity
 PQ_NAME_BRAND_NAME: the name check
@@ -981,40 +982,40 @@ PQ_NAME_FLOW_SEND_EMAIL: the e-mail flow
 PQ_NAME_FLOW_SHORT_VIDEO: the short-video flow
 PQ_NAME_FLOW_WEBSITE: the website flow
 PQ_NAME_MKT_PUBLISH: the publishing step
-PROFILE_PROPOSED: A change to the profile of planner is proposed. Read it, then accept it on the page or with this command:
+PROFILE_PROPOSED: There is a proposed change to the profile of planner. Read it and accept it on the platform's page, or with this command:
 PROFILE_TEMPLATE: # Ana Lima\n\n## Role\nOne sentence: what this agent does for the project.\n\n## How it speaks\nThe tone, the length of its replies, the words it prefers.\n\n## Never\nWhat it must never do or say.\n\n## Appearance\nHow the office draws it.\n
 PROJECT_NONE: No such project. Projects: Acme Launch, Beta Site.
 PROJECT_NOW: Your lines go to Ana Lima. Projects: Acme Launch, Beta Site.
 PROJECT_SET: Your lines now go to Ana Lima.
 PROPOSES: The planning agent proposes: 
-PUB_NEXT_ACCOUNT_CHANGED: Next: the publisher's account is not the one you approved the post for, so nothing was published. Check which account the publisher is signed in to, then start the task again.
-PUB_NEXT_ALREADY_PUBLISHED: Next: nothing. The publisher's ledger holds this key as published already, by this job or by the publishing skill.
-PUB_NEXT_NOT_CONFIGURED: Next: set up the publisher for the platform, or renew its token (the provider's auth.py, run by you), then start the task again.
-PUB_NEXT_OUTCOME_UNKNOWN: Next: look at the profile for the post, then settle the key with the publisher's resolve verb: give it the post's id if the post is there, or say it was not published. Then start the task again.
-PUB_NEXT_PROVIDER_FAILED: Next: the platform or the publisher refused the post and no key is recorded as published. Read the reason in the scheduler's job folder, fix it, then start the task again.
-PUB_NEXT_SNAPSHOT_CHANGED: Next: the post or its image is not what you approved, so nothing was published. Look at the files in the project, then start the task again to be asked about the post as it is now.
-PUB_NEXT_TOO_EARLY: Next: the job fired before its slot and published nothing. Start the task again.
+PUB_NEXT_ACCOUNT_CHANGED: Next: the connected account is not the one you approved the post for, so nothing was published. Check which account is connected, then start the task again.
+PUB_NEXT_ALREADY_PUBLISHED: Next: nothing. The platform's record says this post was already published.
+PUB_NEXT_NOT_CONFIGURED: Next: connect the account that publishes, or connect it again if its connection ended, in the project's settings. Then start the task again.
+PUB_NEXT_OUTCOME_UNKNOWN: Next: I do not know whether the post went out. Look for it on the profile and tell whoever looks after the platform, who records whether it is there. Then start the task again.
+PUB_NEXT_PROVIDER_FAILED: Next: the social network refused the post, and nothing is recorded as published. See the reason in the task's records, fix it, then start the task again.
+PUB_NEXT_SNAPSHOT_CHANGED: Next: the post or its image is not what you approved, so nothing was published. Look at the project's files, then start the task again: I will ask you about the post as it is now.
+PUB_NEXT_TOO_EARLY: Next: the publishing started before its time and published nothing. Start the task again.
 PUB_NOTICE_FAILED: Not published: <post_key> (<code>). Nothing more is published for it until you act.
 PUB_NOTICE_MISSED: Not published: <post_key> was due at <slot> and could not be published within 15 minutes of it (missed). Nothing was published. Publish now, or at the next free slot of the week?
 PUB_NOTICE_PUBLISHED: Published: <post_key>. The post is at https://page.example/p/1
 PUB_NOTICE_PUBLISHED_COMMENT_FAILED: Published: <post_key>. The post is at https://page.example/p/1\nIts first comment was not posted. Nothing more is published for it until you act.
-PUB_NOTICE_PUBLISHED_NO_URL: Published: <post_key>. The publisher's address for it is not in the form of the platform's post addresses, so it is not shown: look for the post on the profile.
-PUB_NOTICE_PUBLISHED_NO_URL_COMMENT_FAILED: Published: <post_key>. The publisher's address for it is not in the form of the platform's post addresses, so it is not shown: look for the post on the profile.\nIts first comment was not posted. Nothing more is published for it until you act.
+PUB_NOTICE_PUBLISHED_NO_URL: Published: <post_key>. I could not confirm the post's address, so I do not show it: look for the post on the profile.
+PUB_NOTICE_PUBLISHED_NO_URL_COMMENT_FAILED: Published: <post_key>. I could not confirm the post's address, so I do not show it: look for the post on the profile.\nIts first comment was not posted. Nothing more is published for it until you act.
 QUESTION_CARD_APPROVE: This is what approving does, as the card says:\n<lines>\nRejecting it does nothing. Nothing was changed; the card is below.
 QUESTION_CARD_NONE: The card does not say that. Nothing was changed; the card is below.
 QUESTION_CARD_SAYS: The card says:\n<lines>\nNothing was changed; the card is below.
-QUESTION_CARD_WORD: To approve, tap Approve or reply “yes”, with no question mark. To reject, tap Reject or reply “no”. Nothing was decided; the card is below.
+QUESTION_CARD_WORD: To approve, tap Approve or reply "yes", with no question mark. To reject, tap Reject or reply "no". Nothing was decided; the card is below.
 QUESTION_DISMISSED: Question #42 dismissed.
 QUESTION_HAS_COMPANY: Question 12 was not dismissed: its request still has other decisions open.
 QUESTION_NO_CARD: I do not see a card waiting for you in this chat right now. If you want, ask me what waits for you.
-QUESTION_OTHER: I can answer questions about your e-mail, calendar, files and to-do list, about the platform's own work, and about a card that waits for you. For anything else I can search the web: ask with “research” and your question.
+QUESTION_OTHER: I can answer questions about your e-mail, calendar, files and to-do list, about the platform's own work, and about a card that waits for you. For anything else I can search the internet: ask with "research" and your question.
 QUEUED: Got it: I will answer this after the current one.
-QUEUED_REQUEST: Recorded as request move the review. The planning agent routes it when the run ends.
-QUEUE_DEAD_LINE: A queued line was not answered: the service stopped while it was routed. Send it again.
-QUEUE_DEAD_WHY: the service stopped while it was routed
+QUEUED_REQUEST: I noted your request move the review. The planning agent looks at it when the current work ends.
+QUEUE_DEAD_LINE: I did not answer one of your messages: the platform stopped while I was reading it. Send it again.
+QUEUE_DEAD_WHY: the platform stopped while I was reading it
 QUEUE_DROPPED_LINE: A queued line was not answered: it is the only free slot
 QUEUE_EXPIRED: Not answered: the project stayed busy for 30 minutes. Send it again.
-QUEUE_STOPPED: Not answered: the bridge stopped. Send it again.
+QUEUE_STOPPED: I did not answer: the platform stopped receiving messages. Send it again.
 QUOTE_CHECKED: Checked quote [42]: "see you soon"
 QUOTE_CHECKED_ONE: Checked quote: "see you soon"
 QUOTE_IMITATED: A line of the answer imitated a checked quote and was left out.
@@ -1023,12 +1024,12 @@ QUOTE_TOO_LONG: This quote is longer than 10 characters and was not checked (42)
 QUOTE_TOO_SHORT: This quote is too short to check (42):
 READ: Read: notes.example, plan.example
 READ_VERSION: notes.example (version 1.2.0)
-RECUR_ASK_DATE: Which day? Say it like “cancel only Quarterly review on an example”.
+RECUR_ASK_DATE: Which day? Say it like "cancel only Quarterly review on an example".
 RECUR_CANCEL_NOT_SIMPLE: I can only cancel a series that repeats every day or every week with no end, that you organize and that has no other guests. This one is not like that: use the calendar app.
 RECUR_CHANGE_REFUSED: I can't change an event that repeats yet. You can change the series in the calendar app, or ask me to cancel the whole series.
 RECUR_FOUND_OCCURRENCE: I found Quarterly review, Wed 21/10/2026 13:00, which repeats no weekends. Is this the one?
 RECUR_FOUND_SERIES: I found the series Quarterly review, no weekends. Is this the one?
-RECUR_NOT_READ: I can't create events that repeat like that yet. I can do every day or every week, for example “every Monday at 7am”.
+RECUR_NOT_READ: I can't create events that repeat like that yet. I can do every day or every week, for example "every Monday at 7am".
 RECUR_NO_OCCURRENCE: Quarterly review does not happen on Wed 21/10/2026.
 RECUR_OCCURRENCE_PAST: That occurrence of Quarterly review has already started, so there is nothing to cancel.
 RECUR_RULE_DAILY: every day at 13:00
@@ -1039,29 +1040,29 @@ RECUR_RULE_WEEKLY_SU: every Sunday at 13:00
 RECUR_RULE_WEEKLY_TH: every Thursday at 13:00
 RECUR_RULE_WEEKLY_TU: every Tuesday at 13:00
 RECUR_RULE_WEEKLY_WE: every Wednesday at 13:00
-RECUR_WHICH: Quarterly review repeats no weekends. Do you want to cancel just one time (say “cancel only Quarterly review on an example”) or the whole series (say “cancel the whole series Quarterly review”)?
-RECUR_WHICH_DAY: Quarterly review happens more than once in that period: 2. Say which day, for example “cancel only Quarterly review on an example”.
+RECUR_WHICH: Quarterly review repeats no weekends. Do you want to cancel just one time (say "cancel only Quarterly review on an example") or the whole series (say "cancel the whole series Quarterly review")?
+RECUR_WHICH_DAY: Quarterly review happens more than once in that period: 2. Say which day, for example "cancel only Quarterly review on an example".
 REJECTED: Rejected #42.
 RELEASED: Released #42.
 REPLY_LINE: Reply to this message to answer.
 REPLY_TO_CARD: Reply to the card of this decision to act on it.
-REPLY_WORDS_LINE: Reply yes to approve or no to decline.
-REQUEST_NOT_ROUTED: Request 42 was not routed: it is the only free slot. Route it again when you want it planned.
+REPLY_WORDS_LINE: Reply "yes" to approve or "no" to decline.
+REQUEST_NOT_ROUTED: Request 42 was not planned: it is the only free slot. Ask for it again when you want it planned.
 RM_ALREADY_BACK: Reminder 3 is already back.
 RM_BACK: Reminder #Wed 21/10/2026 13:00 is back as #Thu 22/10/2026 13:00.
 RM_BEING_SENT: Reminder 3 is being sent now.
 RM_CHAT_FULL: There are already 3 reminders waiting for this chat. Forget one first.
 RM_COUNT_LATE:  It was due at Wed 21/10/2026 13:00.
 RM_COUNT_LINE: A reminder is due (#42).
-RM_CREDENTIAL: That text looks like a credential (work, home); a reminder is a message sent to your phone, so it is not stored.
+RM_CREDENTIAL: That text looks like a password or a key (work, home). A reminder is a message sent to your phone, so I did not keep it.
 RM_DAY_FULL: 3 reminders were already made for this chat today. Try again tomorrow.
 RM_FORGET_WORDS_NONE: I did not find a waiting reminder of yours with those words. Ask me to list your reminders to see them.
-RM_FORGET_WORDS_WHICH: More than one waiting reminder of yours matches. Which one should I cancel? Say its number, for example “cancel reminder 3”.
+RM_FORGET_WORDS_WHICH: More than one waiting reminder of yours matches. Which one should I cancel? Say its number, for example "cancel reminder 3".
 RM_FORGOT: Forgot reminder #42.
 RM_NONE_WAIT: no reminders wait.
 RM_NOTHING_TO_RESTORE: There is no reminder of yours cancelled in the last 10 minutes to bring back.
 RM_NOT_A_TIME: plan is not a time of day (00:00 to 23:59).
-RM_NOT_LISTED: You are not a listed sender of this project.
+RM_NOT_LISTED: You are not on this project's list of people yet.
 RM_NOT_SENT_HEAD: Not sent lately:
 RM_NOT_WAITING: Reminder 3 is pending, not waiting.
 RM_NO_SUCH: No reminder 3 waits for you.
@@ -1077,34 +1078,34 @@ RM_TEXT_LINE: Reminder: see you soon
 RM_TOO_FAR: A reminder is at most 366 days ahead.
 RM_TOO_LONG: A reminder is at most 10 characters; yours has 3.
 RM_TOO_SOON: A reminder is at least one minute ahead. Now it is Wed 21/10/2026 12:00.
-RM_USAGE: Usage: /remind HH:MM <text>, /remind YYYY-MM-DD HH:MM <text> or /remind in <n>m|h|d <text> (24-hour clock, two digits).
+RM_USAGE: Write it like this: /remind HH:MM <text>, /remind YYYY-MM-DD HH:MM <text> or /remind in <n>m|h|d <text> (24-hour clock, two digits).
 RM_WAITING_HEAD: reminders that wait (America/Sao_Paulo)
 RM_WHY_LATE: missed, it was more than 6 hours past its time when the bridge looked
 RM_WHY_NOT_PERMITTED: not sent, reminders are off for you now
 RM_WHY_OTHER: not sent
-RM_WHY_SENDER_REMOVED: not sent, you are no longer a listed sender
+RM_WHY_SENDER_REMOVED: not sent: you are no longer on this project's list of people
 ROUTER_ASKS_FRAME: Questions:
-ROUTER_FAILED: The router could not run: the connection closed
+ROUTER_FAILED: The planning agent could not look at the request: the connection closed
 ROUTER_QUOTED_NOTE: The request quoted instructions from external content; they were not followed. See them on the page.
 RS_ASK_AGAIN: I could not tell what to look up. Can you write the question with more detail (a place, a date, a name)?
 RS_BUSY: I am already searching another question; try again in a moment.
 RS_CANCELLED: I stopped the search, as you asked. Nothing was answered.
-RS_CAP: The search reached its cost limit and was stopped. Try again, or raise research.max_cost_usd in the project's runtime.json and accept the configuration again.
+RS_CAP: The search reached its cost limit and stopped. Try again with a smaller question, or raise the limit in the project's settings.
 RS_ESTIMATE: estimate
 RS_FAILED: I could not do the search right now. Try again in a few minutes.
 RS_LIMIT: I already did 3 searches today, which is the limit for a day.
 RS_LIMIT_ONE: I already did 1 search today, which is the limit for a day.
 RS_LOW: not very sure
 RS_NOTHING: I searched but did not find a reliable answer to that.
-RS_NOT_BUILT: Searching the web is not available in this installation.
-RS_NO_ENV: The research environment is off on this computer (Docker is not running). Start Docker and ask again.
+RS_NOT_BUILT: I cannot search the internet yet: that part of the platform is not ready.
+RS_NO_ENV: The part of the platform that searches the internet is off, so I did not search. Whoever looks after the platform can turn it on. Then ask again.
 RS_NO_LINKS: I could not attach the sources.
 RS_NO_WEB: I cannot search the web right now.
 RS_OPINION: opinion
 RS_SOURCES: Sources:
 RS_STORED: (answered by a web search)
 RS_TIMEOUT: The search took too long and was stopped.
-RS_UNPROVEN: This search has not passed a full test on this model yet, so check the sources before relying on it.
+RS_UNPROVEN: Take care: this search has not passed its tests on this model yet, so check the sources before relying on it.
 RUN_BUSY: The planning agent is answering another request. Send it again in a moment.
 RV_ALREADY: The e-mail already says that.
 RV_DECIDED: That card was already decided before I could change it, so nothing was changed.
@@ -1118,8 +1119,8 @@ RV_RECIPIENTS: I can change who receives this e-mail only when this card has one
 RV_REPLACED: That card was replaced by a newer one. Change the newer card, or ask again.
 SEND_LINE: Send one line of text
 SKIPPED: Not read, too large for one question: Ana Lima.
-SNAPSHOT_HERE: A mailbox or a calendar is read only by a question asked in the terminal or on the page: ask there. Nothing was run.
-SOURCE_REFUSED: A source could not be handed over: it is the only free slot Nothing was run.
+SNAPSHOT_HERE: Questions about your e-mail and calendar are not answered here. Ask on the platform's page. Nothing was done.
+SOURCE_REFUSED: I could not use one of the sources: it is the only free slot Nothing was done.
 SRC_BOX_IMPORTANT: important
 SRC_BOX_INBOX: inbox
 SRC_BOX_STARRED: starred
@@ -1163,15 +1164,15 @@ TITLE_MAIL_SEND: Mail: send from your account
 TITLE_NO_DELIVERY_ROUTED: No delivery was routed
 TITLE_REROUTE_ACCEPT: Accept the tasks of delivery 2, routed after its brief
 TITLE_REROUTE_FAILED: Delivery 2 was not routed after its brief
-TITLE_ROUTER_ASKS: The router asks
-TITLE_ROUTE_UNRECOGNISED: The route was not recognised
+TITLE_ROUTER_ASKS: The planning agent asks
+TITLE_ROUTE_UNRECOGNISED: The planning agent's answer was not understood
 TITLE_TODO_ADD: Tasks: add a task
 TITLE_TODO_DONE: Tasks: complete a task
 TITLE_VIDEO_DELIVER: Deliver the video
 TITLE_VIDEO_DRAFT: Look at the draft
 TITLE_VIDEO_MAKE: Make the video
 TITLE_VIDEO_REVIEW: Check the captions
-TODO_API_OFF: I cannot read Google Tasks: the Google Tasks API is not enabled in the Google Cloud project the platform uses.
+TODO_API_OFF: I cannot read Google Tasks: the platform does not have access to it yet. Whoever looks after the platform can turn that access on.
 TODO_ASK_ACCOUNT: Which one: Google Tasks or Microsoft To Do? Say it again naming it.
 TODO_BAD_TITLE: I could not use that as a task: it must be one line of at most 200 characters.
 TODO_EMPTY: No open tasks in Example Calendar, list one, two, three.
@@ -1180,12 +1181,12 @@ TODO_ITEM: 3. Quarterly review
 TODO_MORE: There are more open tasks than the ones shown.
 TODO_NONE: I found no open task like that.
 TODO_NOT_CONNECTED: I cannot read Example Calendar: your account is not connected for tasks. Connect it again in the project's settings.
-TODO_NO_LISTS: No task list is set up yet. Name one in the project's configuration, under the account's task lists.
+TODO_NO_LISTS: No task list is set up yet. Choose one in the project's settings.
 TODO_NO_LIST_SHOWN: I have no list of tasks to point to. Ask for your tasks first, then say the number.
 TODO_SEVERAL: Which task? 3 open tasks fit:
 TODO_UNAVAILABLE: I could not read your tasks from Example Calendar right now. Try again in a moment.
-TOO_LARGE_MANY: 3 messages sent to this channel were too large to read (over 1 MB with their attachments) and were set aside: nothing was done with them. If one was yours, send smaller files: about 700 KB in all at most.
-TOO_LARGE_ONE: A message sent to this channel was too large to read (over 1 MB with its attachments) and was set aside: nothing was done with it. If it was yours, send smaller files: about 700 KB in all at most.
+TOO_LARGE_MANY: 3 large messages sent to this channel (over 1 MB) were not accepted and were set aside: nothing was done with them. If one was yours, send it again from your usual address, to this address only, with a short text and each file of at most 25 MB.
+TOO_LARGE_ONE: A large message sent to this channel (over 1 MB) was not accepted and was set aside: nothing was done with it. If it was yours, send it again from your usual address, to this address only, with a short text and each file of at most 25 MB.
 TOO_LONG: Too long to approve here. Approve it on the platform's page
 TOO_LONG_LINE: Too long to approve here: approve it on the platform's page.
 TOO_MANY: A question reads at most 10 sources, and you named 3.
@@ -1227,41 +1228,41 @@ UNDERSTOOD_PROGRESS: show what happened lately
 UNDERSTOOD_REJECT: reject decision #42
 UNDERSTOOD_RELEASE: release delivery #42
 UNDERSTOOD_REMINDERS: list your reminders
-UNDERSTOOD_RESEARCH: search the web for “which day?” (a paid model run, up to US$ 25)
+UNDERSTOOD_RESEARCH: search the internet for “which day?” (a model does it, and it costs up to US$ 25)
 UNDERSTOOD_RETRY: make task #42 ready again
 UNDERSTOOD_ROUTINES: list the routines
 UNDERSTOOD_ROUTINE_ONE: show routine #42
 UNDERSTOOD_ROUTINE_PAUSE: pause routine #42
 UNDERSTOOD_SINCE:  (since “Mon 19/10/2026”)
-UNDERSTOOD_SKILLS: list the skills and their proof
+UNDERSTOOD_SKILLS: list what the platform can do and what has passed its tests
 UNDERSTOOD_SOURCES: list the project's sources
 UNDERSTOOD_STATUS: show where the work stands
 UNDERSTOOD_STOP_TASK: stop task #42
 UNDERSTOOD_TASK: show task #42
 UNDERSTOOD_TODO_LIST: list your open tasks
-UNKNOWN_SOURCE: This source was not given to the run: 42.
-UNPROVEN: Unproven: eng-implement has no passing test on model-x; check the answer against the quotes.
+UNKNOWN_SOURCE: This source was not given to the model that answered: 42.
+UNPROVEN: Take care: eng-implement has not passed its tests on the model model-x yet; check the answer against the quotes.
 UNREAD_MANY: 3 messages sent to this channel could not be read and were set aside: nothing was done with them. If one was yours, send it again.
 UNREAD_ONE: A message sent to this channel could not be read and was set aside: nothing was done with it. If it was yours, send it again.
 UNVERIFIED: No quote of this answer could be checked against the sources; check it yourself.
-USAGE_ADD: Usage: /add <n>
-USAGE_ANSWER: Usage: /answer <id> <text>
-USAGE_APPROVE: Usage: /approve <id>
-USAGE_DISCARD: Usage: /discard <n>
-USAGE_FORGET: Usage: /forget <n>
-USAGE_REJECT: Usage: /reject <id> [note]
-USAGE_RELEASE: Usage: /release <id>
+USAGE_ADD: Write it like this: /add <number>
+USAGE_ANSWER: Write it like this: /answer <number> <text>
+USAGE_APPROVE: Write it like this: /approve <number>
+USAGE_DISCARD: Write it like this: /discard <number>
+USAGE_FORGET: Write it like this: /forget <number>
+USAGE_REJECT: Write it like this: /reject <number> [reason]
+USAGE_RELEASE: Write it like this: /release <number>
 VID_AMBIGUOUS: "<wrong>" is in the captions more than once. Add a word before or after it.
 VID_AUDIO_FETCHED: The listen copy of <candidate> is ready. Listen to it, then keep it to put it in the audio library.
-VID_AUDIO_FETCH_PREVIEW: Candidate <candidate> will be downloaded from notes.example, at most <mib> MiB, and made a listen copy. Nothing is kept in the audio library until you keep it.
+VID_AUDIO_FETCH_PREVIEW: Candidate <candidate> will be downloaded from notes.example, at most <mib> MB, and made a listen copy. Nothing is kept in the audio library until you keep it.
 VID_AUDIO_FIND_PREVIEW: These words will be sent to <sources> to look for a sound (plan): move, review. Nothing is sent until you confirm.
 VID_AUDIO_FOUND: <found> sounds found; fetch one to listen to it, then keep it.
-VID_AUDIO_LINE_MUSIC: Music: 42, notes.example, licence: <licence>, sha256 0123456789abcdef
-VID_AUDIO_LINE_SFX: Sound effect: 42, notes.example, licence: <licence>, sha256 0123456789abcdef
+VID_AUDIO_LINE_MUSIC: Music: 42, notes.example, licence: <licence>, check code 0123456789abcdef
+VID_AUDIO_LINE_SFX: Sound effect: 42, notes.example, licence: <licence>, check code 0123456789abcdef
 VID_AUDIO_NOT_APPROVED: Approve the sounds, or clear them, before you continue.
 VID_AUDIO_STARTER_ALL_HELD: Every starter sound is already in the audio library.
 VID_AUDIO_STARTER_DONE: <kept> of 4 starter sounds were added to the audio library.
-VID_AUDIO_STARTER_HINT: The starter set of sounds is not in the audio library yet: run this to fetch it: /pending
+VID_AUDIO_STARTER_HINT: The library has no starter sounds yet. Whoever looks after the platform can download them.
 VID_AUDIO_STARTER_NONE: There is no starter set of sounds yet.
 VID_AUDIO_STARTER_PREVIEW: 3 starter sounds will be downloaded from <sources>. They are free to use with no credit. Nothing is sent until you confirm.
 VID_CHECKLIST_ADVICE: Advice for the render: nothing here is checked or refused.
@@ -1274,42 +1275,42 @@ VID_CHECKLIST_TITLE: Before you record
 VID_CLOUD_FAILED: The file could not be fetched from that link.
 VID_CLOUD_FETCHING: Fetching the file from Google Drive.
 VID_CLOUD_NOT_SHARED: The link did not give the file. Share it as "anyone with the link", or connect the Google account, then send the link again.
-VID_CLOUD_NO_LENGTH: Google Drive did not say the file's size, so it was not fetched. Upload it on the page opened on this computer.
-VID_CLOUD_TOO_LARGE: That file is larger than the media store takes (1 GiB, or the space left).
+VID_CLOUD_NO_LENGTH: Google Drive did not say the file's size, so I did not take it. Upload it on the platform's page (a page opened on a phone cannot take it yet).
+VID_CLOUD_TOO_LARGE: That file is too large: the platform takes up to 1 GB, or less when there is little space left.
 VID_CUT: The rest of the captions is on the page.
 VID_DIRECT_BUTTON: Propose the edit
 VID_DIRECT_CANCELLED: Cancelled; nothing was applied.
 VID_DIRECT_CODE_CONFLICT: The review changed while the proposal was being put in; nothing was applied. Press the button again.
 VID_DIRECT_CODE_CREDENTIAL_IN_PROPOSAL: The proposal looks like it holds a password or a key; nothing was applied.
 VID_DIRECT_CODE_CREDENTIAL_IN_REVISE: Your words look like they hold a password or a key; they were not sent.
-VID_DIRECT_CODE_INVALID: The director's answer was not a proposal the checker could read; nothing was applied.
+VID_DIRECT_CODE_INVALID: The director's answer could not be read as a proposal; nothing was applied.
 VID_DIRECT_CODE_NOTHING_TO_REVISE: There is no proposal of the director to revise yet.
 VID_DIRECT_CODE_NOT_AT_REVIEW: The director works only while the video waits at the caption review.
-VID_DIRECT_CODE_NO_INTONATION: The intonation of this recording could not be computed on this computer, so the director cannot start.
+VID_DIRECT_CODE_NO_INTONATION: I could not measure the tone of voice in this recording, so the director cannot start.
 VID_DIRECT_CODE_RECORD_LOST: The edits were applied, but the director's marks and reasons could not be saved; the review holds the edits and shows no mark for them. Reload the review.
 VID_DIRECT_CODE_REVISE_BAD: Your words for the revision are one paragraph of 1 to 1000 characters, with no control character.
 VID_DIRECT_CODE_REVISE_CONFLICT: What the director put in earlier cannot be taken out as it stands; nothing was applied.
 VID_DIRECT_CODE_REVISE_TWICE: Give your words for the revision once: either in the text or in a file.
-VID_DIRECT_CODE_SKILL_MISSING: The video director skill is not in this checkout.
-VID_DIRECT_CODE_SKILL_UNFIT: The video director skill in this checkout is not the one this version runs.
+VID_DIRECT_CODE_SKILL_MISSING: The video director is not available on the platform yet.
+VID_DIRECT_CODE_SKILL_UNFIT: The video director does not fit this version of the platform, so it did not start.
 VID_DIRECT_DONE: The director's proposal is in the review: 3 changes you can edit or remove here. Nothing is approved for you.
-VID_DIRECT_ENVIRONMENT_OFF: The environment the director runs in is off; nothing was applied.
+VID_DIRECT_ENVIRONMENT_OFF: The part of the platform that the director uses is off, so nothing was applied. Whoever looks after the platform can turn it on.
 VID_DIRECT_FAILED: The director did not finish; nothing was applied.
 VID_DIRECT_MARK_NEW: new text
 VID_DIRECT_MARK_OWN: from your script
 VID_DIRECT_MARK_SPOKEN: said in the video
 VID_DIRECT_NOT_APPLIED: 3 proposed changes were not applied; each says why.
 VID_DIRECT_REVISE_BUTTON: Ask for changes
-VID_DIRECT_SENT: Pressing this sends model-x, and that model's company, the words of your recording and when each was said, their intonation as closed words and numbers, the script of the post, four figures of your video identity, and the ids and descriptions of your sound library and your fonts. Never a picture, a frame or any audio. It runs up to 3 times, at most 15 minutes and <usd> dollars in all. Nothing is applied until it is in this review, where you can change or remove it.
-VID_DIRECT_SUPERVISED: This proposal comes from a skill that has no proven result yet. Read it with care.
-VID_DRAFT: The draft of the video (3.5 KiB), smaller and faster than the final one. Reply `continue` to render it, or send corrections as `word -> word`.
-VID_DRAFT_ON_PAGE: The draft is on this computer's page.
+VID_DIRECT_SENT: Pressing this sends model-x, and that model's company, the words of your recording and when each was said, the tone of voice (only as words of a fixed list and numbers), the script of the post, four figures of your video identity, and the codes and descriptions of your sound library and your fonts. Never a picture, a frame or any audio. It runs up to 3 times, at most 15 minutes and <usd> dollars in all. Nothing is applied until it is in this review, where you can change or remove it.
+VID_DIRECT_SUPERVISED: This proposal comes from a part of the platform that has no proven result yet. Read it with care.
+VID_DRAFT: The draft of the video (3.5 KB), smaller and faster than the final one. Reply "continue" to make the final video, or send one line per correction, like this: word -> word
+VID_DRAFT_ON_PAGE: The draft is on the platform's page (a page opened on a phone cannot show it yet).
 VID_EDITED: Changed. The captions now read:\n\nmove, review
 VID_EDITED_DRAFT: Changed. A new draft will be made and sent to you.
-VID_EDITED_DRAFT_PAGE: Changed. A new draft will be made; it will be on this computer's page.
-VID_EDITED_GATE: Changed. The video will be rendered again and sent for a new approval.
+VID_EDITED_DRAFT_PAGE: Changed. A new draft will be made; it will be on the platform's page (a page opened on a phone cannot show it yet).
+VID_EDITED_GATE: Changed. The video will be made again and sent for a new approval.
 VID_FETCHING: Receiving the recording.
-VID_HOW: Reply continue when the captions are right, or correct them with one line per correction: wrong -> right.
+VID_HOW: Reply "continue" when the captions are right, or correct them with one line per correction, like this: wrong -> right
 VID_LOOK_BLEACH_BYPASS: Bleach bypass
 VID_LOOK_BRIGHT_POP: Bright pop
 VID_LOOK_CLEAN_STUDIO: Clean studio
@@ -1326,10 +1327,10 @@ VID_NOT_STARTED: The video did not start. Open the page to see why.
 VID_NO_POST: No post with a script is ready for a video. Write the script first, then send the recording again.
 VID_PICK_POST: Which post did you record? Reply with its number:\none, two, three
 VID_POST_GONE: That number is not on the list. Reply with a number from 1 to 3.
-VID_PREVIEW: The video to approve (3.5 KiB). Its approval card follows.
-VID_RECEIVED: Recording received (3.5 KiB).
-VID_RENDERING: Rendering the video. The approval card comes when it is ready.
-VID_REVIEW_WORDS: These are the captions. To correct them, reply to the caption card with one line per correction: wrong -> right. When they are right, reply continue.\n\nmove, review
+VID_PREVIEW: The video to approve (3.5 KB). Its approval card follows.
+VID_RECEIVED: Recording received (3.5 KB).
+VID_RENDERING: Making the final video. The approval card comes when it is ready.
+VID_REVIEW_WORDS: These are the captions. To correct them, reply to the caption card with one line per correction: wrong -> right. When they are right, reply "continue".\n\nmove, review
 VID_SCAN_CONCERN_BRAND: Someone else's name
 VID_SCAN_CONCERN_CLAIM: Claim or call to act
 VID_SCAN_CONCERN_CONTACT: Contact
@@ -1346,36 +1347,36 @@ VID_SCAN_EXPLAIN_FAILED: The explanation did not finish; nothing was kept.
 VID_SCAN_EXPLAIN_LEFT_OUT: <slot>: its text was not sent, because the picture did not come from a stock library or the web.
 VID_SCAN_EXPLAIN_NOTHING: There is no text or QR code found that can be explained.
 VID_SCAN_EXPLAIN_PREVIEW: The text found in the pictures listed here will be sent to model-x, the model that explains it, and to that model's company. Nothing else is sent: no picture, no frame, no search words and nothing of your recording.
-VID_SCAN_EXPLAIN_SUPERVISED: This explanation comes from a skill that has no proven result yet. Read it with care.
+VID_SCAN_EXPLAIN_SUPERVISED: This explanation comes from a part of the platform that has no proven result yet. Read it with care.
 VID_SCAN_RENDER_QR_ACTION: QR code that starts an action (<scheme>), at 13:00
 VID_SCAN_RENDER_QR_LINK: QR code with a link to <host>, at 13:00
 VID_SCAN_RENDER_QR_LINK_NO_HOST: QR code with a link, at 13:00
 VID_SCAN_RENDER_QR_TEXT: QR code that holds a text code, at 13:00
 VID_SCAN_RENDER_QR_UNREADABLE: A QR code was found that could not be read.
-VID_SCAN_RENDER_TEXT: Text read by the computer, not checked: "one line of text" at 13:00
+VID_SCAN_RENDER_TEXT: Text read automatically, not checked: "one line of text" at 13:00
 VID_STOCK_ASSET_SMALL: This picture is too small to show well; pick another one.
 VID_STOCK_ASSET_UNUSABLE: This file cannot be used; pick another one.
 VID_STOCK_CLIP_BLOCK: Only a cutaway can show a clip, and another block draws this slot. Pick a picture for this slot.
-VID_STOCK_CLIP_NOT_DRAWN: This engine cannot draw clips yet. Pick a picture for this slot.
+VID_STOCK_CLIP_NOT_DRAWN: Clips cannot be placed in this video yet. Pick a picture for this slot.
 VID_STOCK_CLIP_SHORT: This clip is too short for a cutaway; pick one of at least <seconds> seconds.
 VID_STOCK_CLIP_TRIM: A cutaway with a clip ends when its clip ends (a clip keeps at most its first 10 seconds); a longer clip is cut at the end of its words.
 VID_STOCK_CREDIT: Credit to put in the caption
 VID_STOCK_FOUND: <found> candidates for <slots> slots; pick one per slot, then fetch the picks.
-VID_STOCK_NOT_ACCEPTED: Stock media is not accepted for this project yet. Accept docs/workbench/runtime.json in the terminal with accept-config --widen.
+VID_STOCK_NOT_ACCEPTED: This project may not search for pictures and sounds yet. First you must accept it in the project's settings.
 VID_STOCK_NOT_APPROVED: Approve the media set, or clear the picks, before you continue.
 VID_STOCK_NO_PICTURE: No picture for <slots>: these slots stay empty in the video. To fill one, give it new words and search again, or choose another option in the caption review.
 VID_STOCK_PREVIEW: These words will be sent to <sources>: move, review.
 VID_STOCK_PROVIDED: Media provided by notes.example (<link>)
 VID_STORYBOARD_ADVISORY: A still per beat over a placeholder. The video may look different.
 VID_STORYBOARD_NO_SCRIPT: This post has no script to draw.
-VID_TOO_BIG: This video is 3.5 KiB, and this app takes at most 25 here. Upload it on the page opened on this computer, or send a Google Drive link to it.
+VID_TOO_BIG: This video is 3.5 KB, and this app takes at most 25 here. Upload it on the platform's page (a page opened on a phone cannot take it yet), or send a Google Drive link to it here.
 VID_WEB_FAILED: The web search did not finish; nothing was kept.
 VID_WEB_LIMIT: The web search already ran 3 times today, the limit of this project.
 VID_WEB_NEEDS_OWN: This file needs its own approval after the warning.
 VID_WEB_NOTHING: The web search found no picture that could be used.
-VID_WEB_NOT_BUILT: The web search is not set up here; the licensed sources were searched.
+VID_WEB_NOT_BUILT: The internet search is not ready on the platform yet; I searched the licensed sources.
 VID_WEB_NO_WEB: The chosen model cannot search the web here; the licensed sources were searched.
-VID_WEB_PREVIEW: These words will be sent to the web search of the model that runs it and to that model's provider, and this computer will then download a preview of each picture found (up to 16 MiB each) from the sites found: move, review.
+VID_WEB_PREVIEW: These words will be sent to the web search of the model that runs it and to that model's provider, and the platform will then download a preview of each picture found (up to 17 MB each) from the sites found: move, review.
 VID_WEB_WARNING: Copyright warning: this file was found on the open web, on <host>. The platform could not check who owns it or whether it may be reused, and the licence the page states, if any, was not checked. If you approve it and publish the video, the video may be taken down and your account may receive a copyright strike. Approve it only if you know you may use it. Source page: <page>
 WAITS_COUNT: A plan waits for you.
 WD_FRI: Fri
@@ -1391,15 +1392,15 @@ WEEK_SUMMARY_APPROVE: Each post is approved on its own card, before its slot. No
 WEEK_SUMMARY_ATTACH_REFUSED: The image of <post> was not attached: <limit> is <found>, allowed <allowed>.
 WEEK_SUMMARY_EARLIER_MISSED: Wed 21/10/2026 13:00 America/Sao_Paulo (<post>): its hand-over was not sent (this computer was off or asleep).
 WEEK_SUMMARY_EARLIER_UNMARKED: Wed 21/10/2026 13:00 America/Sao_Paulo (<post>): handed over, and no address came back. If it was published, reply to its hand-over with the address.
-WEEK_SUMMARY_HANDOVER_NOBODY: No chat may receive the hand-overs: a listed sender needs approve-effect-publish.
+WEEK_SUMMARY_HANDOVER_NOBODY: Nobody may receive the posts to publish by hand yet: someone needs the permission to approve posts. It is given in the project's settings.
 WEEK_SUMMARY_HEAD: The week of <week> on social-x: 3 posts.
 WEEK_SUMMARY_IMAGE_NO: no
 WEEK_SUMMARY_IMAGE_YES: yes
 WEEK_SUMMARY_MANUAL_CHOSEN: manual: chosen for social-x.
-WEEK_SUMMARY_MANUAL_NONE: manual: no publisher for social-x.
-WEEK_SUMMARY_NOT_CONFIGURED: The publisher is not set up or its token has expired. Renew it (the provider's auth.py, run by you), then start this step again.
+WEEK_SUMMARY_MANUAL_NONE: by hand: the platform cannot publish on social-x yet.
+WEEK_SUMMARY_NOT_CONFIGURED: The account that publishes is not connected, or its connection ended. Connect it in the project's settings, then start this step again.
 WEEK_SUMMARY_NO_DAY: no slot
-WEEK_SUMMARY_POST_AFTER_TOKEN: Wed 21/10/2026 13:00 America/Sao_Paulo: <first_line>. After the token's expiry: no card.
+WEEK_SUMMARY_POST_AFTER_TOKEN: Wed 21/10/2026 13:00 America/Sao_Paulo: <first_line>. The account's connection ends before this time: no card.
 WEEK_SUMMARY_POST_ALREADY_OPEN: Wed 21/10/2026 13:00 America/Sao_Paulo: <first_line>. Its card from an earlier preparation is still open: no second card.
 WEEK_SUMMARY_POST_CARD: Wed 21/10/2026 13:00 America/Sao_Paulo: <first_line> (image: <image>). Its approval card follows.
 WEEK_SUMMARY_POST_HANDOVER: Wed 21/10/2026 13:00 America/Sao_Paulo: <first_line> (image: <image>). Handed over here <lead> minutes before its slot, to post by hand.
@@ -1407,10 +1408,10 @@ WEEK_SUMMARY_POST_LATE: Wed 21/10/2026 13:00 America/Sao_Paulo: <first_line>. It
 WEEK_SUMMARY_POST_LATE_MANUAL: Wed 21/10/2026 13:00 America/Sao_Paulo: <first_line>. Its slot passed more than an hour ago: no hand-over.
 WEEK_SUMMARY_POST_LIMIT: Wed 21/10/2026 13:00 America/Sao_Paulo: <first_line>. Refused, no card: move the review to Friday has <found> characters, more than <allowed>.
 WEEK_SUMMARY_POST_MISSING: Calendar row 3: no content file yet, so no card.
-WEEK_SUMMARY_POST_NOT_CONFIGURED: Wed 21/10/2026 13:00 America/Sao_Paulo: <first_line>. No card: the publisher is not ready.
+WEEK_SUMMARY_POST_NOT_CONFIGURED: Wed 21/10/2026 13:00 America/Sao_Paulo: <first_line>. No card: the account that publishes is not connected.
 WEEK_SUMMARY_POST_NO_FILE: Ana Lima: its content file is not there yet, so no card.
 WEEK_SUMMARY_POST_REFUSED: Wed 21/10/2026 13:00 America/Sao_Paulo: <first_line>. Refused, no card: the file is too large.
-WEEK_SUMMARY_TOKEN: The publisher's token expires on 21/10/2026, before the week's last slot. Renew it (the provider's auth.py, run by you), then run the week's preparation again.
+WEEK_SUMMARY_TOKEN: The connection of the account that publishes ends on 21/10/2026, before the week's last post. Connect it again in the project's settings, then prepare the week again.
 WEEK_SUMMARY_WHAT_COMMENT: the first comment
 WEEK_SUMMARY_WHAT_POST: the post
 WHOLE: (the whole text follows as a document)
@@ -1419,4 +1420,4 @@ WITHHELD: The answer was withheld: you may no longer ask on this channel.
 WORD_CARD_AGAIN: Nothing was decided: that card was no longer the last message, so I sent it again. Decide it there.
 WORD_LIST_HEAD: More than one decision waits. Say which one by its number, for example "approve 2":
 WORD_ONE_AT_A_TIME: I approve one decision at a time. Say which one, for example "approve 2".
-WRONG_HASH: The hash you typed is not the one of the card you saw. Send /pending.
+WRONG_HASH: The check code you typed is not the one of the card you saw, so nothing was approved. Send "/pending" to see the card again.

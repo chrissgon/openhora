@@ -167,11 +167,11 @@ def _refusal(word: str, picked: dict, cfg=None) -> str:
         return phrases.text("NO_MATCH", cfg, ids=", ".join("@" + i for i in detail))
     if word == ask_select.TOO_MANY:
         return phrases.text("TOO_MANY", cfg, max=ask_select.ASK_SOURCES_MAX, n=detail)
-    return phrases.text("ASK_TOO_LARGE", cfg, kib=ask_select.ASK_BYTES_MAX // 1024, named=_sized(detail))
+    return phrases.text("ASK_TOO_LARGE", cfg, named=_sized(detail, cfg))
 
 
-def _sized(rows: list) -> str:
-    return ", ".join(f"{r['id']} ({r['bytes'] // 1024} KiB)" for r in rows)
+def _sized(rows: list, cfg=None) -> str:
+    return ", ".join(f"{r['id']} ({phrases.size(r['bytes'], cfg)})" for r in rows)
 
 
 def _catalog(ctx: dict) -> list:
@@ -297,8 +297,8 @@ def _answer(ctx, said, skill, meta, keys, routing, agent, actor, attended, picke
         return _outcome(phrases.text("SOURCE_REFUSED", cfg, why=str(e).rstrip(".") + "."), refusal="source")
     sizes = {r["source"]: os.path.getsize(path) for (path, _rel), r in zip(got["files"], got["records"])}
     if sum(sizes.values()) > ask_select.ASK_BYTES_MAX:
-        return _outcome(phrases.text("ASK_TOO_LARGE", cfg, kib=ask_select.ASK_BYTES_MAX // 1024,
-                                     named=_sized([{"id": i, "bytes": n} for i, n in sizes.items()])), refusal=ask_select.TOO_LARGE)
+        return _outcome(phrases.text("ASK_TOO_LARGE", cfg,
+                                     named=_sized([{"id": i, "bytes": n} for i, n in sizes.items()], cfg)), refusal=ask_select.TOO_LARGE)
     prompt = ops_instructions.contained_prompt(cfg["project"], ops_runs.task_prompt(said, ASK_TASK_TEXT, [], sourced=got["lines"]))
     given = [{"source": r["source"], "version": r["version"]} for r in got["records"]]
     try:
@@ -355,7 +355,7 @@ def _answer(ctx, said, skill, meta, keys, routing, agent, actor, attended, picke
     checked = ask_reply.check(body, given, texts, routing["autonomy"] == "proven", skill, routing["model"], cfg)
     text, _ = workcopy.masked_reply(checked["text"])
     if picked["skipped"]:
-        text += "\n\n" + phrases.text("SKIPPED", cfg, named=_sized(picked["skipped"]))
+        text += "\n\n" + phrases.text("SKIPPED", cfg, named=_sized(picked["skipped"], cfg))
     number_of = lambda key, kind: timing.get(key) if isinstance(timing.get(key), kind) and not isinstance(timing.get(key), bool) else None  # noqa: E731
     every = ops_runs._reported_usage(lab.reported_usage(dest), routing)
     cancelled = finish(status="ok", attempts=counts["attempts"],

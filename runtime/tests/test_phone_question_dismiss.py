@@ -221,4 +221,4 @@ def test_vacuity_the_maintainers_live_lines_fail_the_oracle_and_the_new_ones_pas
     live = ["northwind-shop: #14 pergunta: A rota não foi reconhecida\n#25 pergunta: O roteador pergunta",  # validate: allow english-only -- the live lines of the maintainer's screen
             "pending decision 14 is a question: reject takes a plan, an acceptance or an effect"]
     assert all(problems(line) for line in live), "the planted old lines are noticed"
-    assert problems("Pergunta #14 dispensada.") == [] and problems("northwind-shop: #14 pedido não entendido\nPara dispensar, responda: /reject <número>.") == []  # validate: allow english-only -- the Portuguese sentences under test
+    assert problems("Pergunta #14 dispensada.") == [] and problems("northwind-shop: #14 pedido não entendido\nPara dispensar, envie \"/reject\" e o número dela.") == []  # validate: allow english-only -- the Portuguese sentences under test

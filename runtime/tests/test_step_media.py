@@ -153,7 +153,7 @@ def test_the_still_is_a_side_step_made_while_the_review_is_open_and_its_failure_
     task = to_review(world)
     state = task_row(world, task)["step_state"]
     assert state["steps"]["still"]["status"] == "skipped" and task_row(world, task)["state"] == "waiting"
-    assert "no still was made" in open_items(world, task)[0]["body"].lower()
+    assert "no picture was made" in open_items(world, task)[0]["body"].lower()
 
 
 def test_an_engine_that_is_not_configured_fails_the_step_not_configured_and_a_refused_verb_or_a_failure_have_their_codes(world):

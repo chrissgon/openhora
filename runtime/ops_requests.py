@@ -43,6 +43,7 @@ import ops_waits
 import flow_files
 import lab
 import path_rule
+import phrases
 import plan
 import router
 import skill_meta
@@ -246,7 +247,7 @@ def _route_run(ctx: dict, request: dict) -> dict:
         out.update(status="ok", ending="done", routed=False, kind="operation", operation={k: read[k] for k in ("name", "args", "when")})
         return out
     if read["kind"] == "question":
-        decision = {"kind": "question", "title": "The router asks", "body": body,
+        decision = {"kind": "question", "title": phrases.en("TITLE_ROUTER_ASKS"), "body": body,
                     "payload": {"ending": "question", **common}}
         ending = "question"
     else:
@@ -261,7 +262,7 @@ def _not_recognised(store, request: dict, body: str, why, common: dict) -> dict:
     """The question of a reply that names no route: its body is one sentence, and the reply whole is in the payload
     (`raw`) with the two actions the page offers (`actions`: choose a flow, cancel the request)."""
     raw = body.encode("utf-8")[:ops_say.RAW_MAX].decode("utf-8", errors="ignore")
-    return {"kind": "question", "title": "The route was not recognised",
+    return {"kind": "question", "title": phrases.en("TITLE_ROUTE_UNRECOGNISED"),
             "body": ops_say.NOT_NAMED.format(request=request["id"]),      # stored in English; a card and the conversation say it in the language (phrases.body)
             "payload": {"ending": "unclassified", "why": why, "raw": raw, "actions": list(ops_say.NOT_NAMED_ACTIONS), **common}}
 

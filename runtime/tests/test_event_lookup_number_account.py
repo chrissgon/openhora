@@ -35,7 +35,7 @@ interpreter_route = st.load("interpreter_route")
 
 # The sentences a reply says, as a phrase key and the values of its fields (`says(reply, SENTENCE)` is the whole reply and nothing else).
 CARD_1 = ("ACCT_CARD_SENT", {"pending": 1})
-CARD_SENT = "O card #1 espera a sua aprovação."      # literal: still imported as a string by test_phone_outlook_remove.py (T8-1's file); this file asserts CARD_1  # validate: allow english-only -- the Portuguese sentence under test
+CARD_SENT = "O pedido de aprovação #1 espera a sua resposta."      # literal: still imported as a string by test_phone_outlook_remove.py (T8-1's file); this file asserts CARD_1  # validate: allow english-only -- the Portuguese sentence under test
 AGAIN = ("EV_LIST_AGAIN", {})
 WHAT = ("EV_LIST_WHAT", {"n": 2})
 NO_MICROSOFT = ("EV_ACCOUNT_NONE", {"service": "Microsoft"})

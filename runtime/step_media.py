@@ -149,9 +149,8 @@ TIMEOUTS = {"transcribe": 1800 + 120, "prosody": 300 + 60, "analyse": 900 + 60, 
 SERVICE_CODES = {"not_configured": "not_configured", "engine_failed": "engine_failed", "refused": "engine_refused", "not_found": "recording_missing",
                  "stale": "recording_missing", "taken": "recording_taken", "delivered": "recording_delivered", "unreadable": "recording_unreadable"}
 REVIEW_NEXT = "Edit the captions, then continue."
-DRAFT_REVIEW_NEXT = "Render it when the draft is right."
-DRAFT_ON_PAGE_LINE = "The draft can be seen on this computer's page; answer there, or press Render it."
-DRAFT_VERDICT_LINE = "Answer `continue` to render this draft, or change the captions or media to make a new one."
+DRAFT_ON_PAGE_LINE = "The draft can be seen on the platform's page (a page opened on a phone cannot show it yet); answer there, or press Render it."
+DRAFT_VERDICT_LINE = "Answer \"continue\" to make the final video from this draft, or change the captions or media to make a new one."
 ENGINE_NEXT = {"not_configured": "set up the transcriber and the renderer this project uses (media.renderer in docs/workbench/runtime.json: auto means ffmpeg, the one renderer (the name hyperframes is read as ffmpeg); the README files give the commands, run by you), or name the other renderer there and accept the file, then start the task again"}
 
 
@@ -584,8 +583,8 @@ def _review_decision(ctx: steps.Context, state: dict) -> dict:
     cut = sum(1 for p in _json(store, rid, PROPOSAL_EDL).get("proposals") or [] if p.get("default") == "cut")
     note = _prefill_sounds(store, rid, state)
     lines = [f"{state['steps']['transcribe']['result']['words']} words were transcribed.",
-             f"{_below_threshold(beats)} beats are below the match threshold.",
-             "A still was made for the face box." if STILL_NAME.fullmatch(str(still.get("name") or "")) else "No still was made for the face box.",
+             f"In {_below_threshold(beats)} parts, what was said matches the script poorly.",
+             "A picture was made to show where the face is." if STILL_NAME.fullmatch(str(still.get("name") or "")) else "No picture was made to show where the face is.",
              f"{cut} repeated take{'' if cut == 1 else 's'} will be cut by rule; open the captions to keep one."] + ([note] if note else []) + [REVIEW_NEXT]
     return {"title": "Check the captions", "body": "\n".join(lines)}
 
@@ -1029,9 +1028,8 @@ def _draft_review_due(state: dict) -> bool:
 def _draft_review_decision(ctx: steps.Context, state: dict) -> dict:
     """The question "Look at the draft": fixed lines, never a word of the transcript."""
     lines = ["A draft of the edit is ready: smaller and faster than the final video.",
-             "Watch it on this computer's page, or on your phone when this app may send videos.",
-             "If it is right, render it. To change something, change the captions: a new draft is made.",
-             DRAFT_REVIEW_NEXT]
+             "Watch it on the platform's page (a page opened on a phone cannot show it yet), or in this chat when this app may send videos.",
+             "If it is right, make the final video. To change something, change the captions: a new draft is made."]
     store, _, rid = _handles(ctx)
     return {"title": "Look at the draft", "body": "\n".join(lines), "payload": {"draft_sha256": _draft_record(store, rid)["sha256"], "inputs_sha256": _draft_record(store, rid)["inputs_sha256"]}}      # the question names the draft and the inputs its `continue` is the word for
 

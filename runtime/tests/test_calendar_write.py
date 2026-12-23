@@ -307,7 +307,7 @@ def test_limit_55_a_calendar_or_account_the_accounts_do_not_name_is_refused_befo
     path.write_text(json.dumps(raw), encoding="utf-8")
     ops.accept_config(world["path"], ops.config(world["path"])["sha256"])
     error = refused(world, account="microsoft")
-    assert "not set up for this project" in str(error) and error.code == 3
+    assert "is not set up in this project yet" in str(error) and error.code == 3
     assert world["google"].requests == [] and world["graph"].requests == []
 
 
@@ -551,7 +551,7 @@ def test_an_event_that_is_gone_and_a_change_that_changes_nothing_are_refused(wor
 def test_a_reference_that_is_not_in_the_grammar_or_names_nothing_is_refused_with_a_sentence_of_the_table(world, monkeypatch):
     for bad, needle in (("calendar", "not a reference"), ("calendar#0", "start at 1"), ("calendar #1", "not a reference"), ("Calendar#1", "not a reference"),
                         ("created:0", "not a reference"), ("created:x", "not a reference"), ("../x#1", "not a reference"), ("calendar#1; rm", "not a reference"),
-                        ("calendar#1", "There is no source calendar"), ("created:9999", "did not create an event")):
+                        ("calendar#1", "did not find the source calendar"), ("created:9999", "did not create an event")):
         with pytest.raises(ops.OpsError) as why:
             ops.event_change(world["path"], "google", bad, title="New")
         assert why.value.code in (1, 2) and (needle in str(why.value) or "name the event as" in str(why.value)), bad      # the grammar is checked twice: when the task is planned, and by item_refs

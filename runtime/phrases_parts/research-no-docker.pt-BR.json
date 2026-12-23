@@ -1,7 +1,7 @@
 {
   "package": "research-no-docker",
   "table": {
-    "ASK_NO_ENV": "O ambiente que lê as suas fontes está desligado neste computador (o Docker não está aberto). Abra o Docker e peça de novo.",
-    "RS_NO_ENV": "O ambiente de pesquisa está desligado neste computador (o Docker não está aberto). Abra o Docker e peça de novo."
+    "ASK_NO_ENV": "A parte da plataforma que lê as suas fontes está desligada, então não li nada. Quem cuida da plataforma pode ligar essa parte. Depois, peça de novo.",
+    "RS_NO_ENV": "A parte da plataforma que pesquisa na internet está desligada, então não pesquisei. Quem cuida da plataforma pode ligar essa parte. Depois, peça de novo."
   }
 }

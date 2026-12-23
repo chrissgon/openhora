@@ -258,7 +258,7 @@ def test_a_marker_in_the_line_that_the_interpreters_span_left_out_keeps_the_word
     model = prepare(world, monkeypatch, interpret=op("mail-reply", {"target": "Marlene", "body": "agradecendo pelo convite"}))      # validate: allow english-only -- the Portuguese span under test
     out = phone(world, "olha, responde a Marlene texto exato: agradecendo pelo convite")      # validate: allow english-only -- the Portuguese line under test
     assert out["resend"] and model.of("compose") == [] and text_of(card_lines(world, out)) == ["agradecendo pelo convite"]      # validate: allow english-only -- the Portuguese span under test
-    assert not any("MC_REPLY_NOT_WORDED" in line for line in card_lines(world, out)) and "could not word" not in out["reply"] and "Não consegui redigir" not in out["reply"]      # validate: allow english-only -- the Portuguese notice under test: a literal text is no failure
+    assert not any("MC_REPLY_NOT_WORDED" in line for line in card_lines(world, out)) and "could not word" not in out["reply"] and "Não consegui escrever" not in out["reply"]      # validate: allow english-only -- the Portuguese notice under test: a literal text is no failure
 
 
 def test_a_marker_with_nothing_after_it_asks_for_the_body_and_opens_no_card(world, clock, monkeypatch):

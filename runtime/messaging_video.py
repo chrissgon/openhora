@@ -102,7 +102,7 @@ class Videos:
         declared = file.get("size")
         if isinstance(declared, int) and not isinstance(declared, bool) and declared > cap:
             cfg = bridge.cfg(project)
-            self._say(chat, project, "VID_TOO_BIG", size=att.size_text(declared, cfg), cap=att.size_text(cap, cfg))
+            self._say(chat, project, "VID_TOO_BIG", size=att.size_text(declared, cfg), cap=att.size_text(cap, cfg, limit=True))
             return
         if not got["posts"]:
             self._say(chat, project, "VID_NO_POST")

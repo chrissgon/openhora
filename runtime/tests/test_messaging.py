@@ -195,7 +195,7 @@ def test_without_buttons_the_card_ends_with_the_words_that_decide_it_and_with_on
     world.bridge.tick()
     [first] = world.sent()
     assert first["message"]["actions"] == []
-    assert first["message"]["text"].endswith("Reply yes to approve or no to decline.")      # literal: the approval words on the last card are the text itself
+    assert first["message"]["text"].endswith('Reply "yes" to approve or "no" to decline.')      # literal: the approval words on the last card are the text itself
     assert "/approve" not in first["message"]["text"] and "/reject" not in first["message"]["text"]
     world.caps(buttons=True, max_buttons=1)
     world.items[2] = decision("plan", 2, plan_sha256="r" * 64)

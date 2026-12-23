@@ -98,7 +98,7 @@ def test_an_account_route_is_not_priced_per_call_and_the_oracle_would_see_it_if_
     """The account rows are left out on purpose; read as http rows they have no row of the table (they carry no cache_breakpoint either)."""
     everything = read("interpreter_routes.json")
     accounts = [r["id"] for r in everything["routes"] if r["kind"] == "account"]
-    assert accounts == ["acct-claude-sonnet-5.5", "acct-claude-haiku-4.5"]
+    assert accounts == ["acct-claude-sonnet-5.5", "acct-claude-haiku-4.5", "acct-claude-haiku-5.5"]
     assert {r["id"] for r in http_only(everything)["routes"]}.isdisjoint(accounts)
     assert [id_ for id_, kind in missing(everything_as_http(everything), read("prices.json")) if kind == "row"] == accounts
 
