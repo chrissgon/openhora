@@ -341,6 +341,43 @@ The documents shown to the pick, per task:
 - A file in place of a folder before a later node counts as infrastructure.
 - A left-out file whose name is not valid UTF-8 crashes the writing of `skipped-files.txt`.
 
+### Where the runs ended, and what the calls cost
+
+The supervisor read the round after its end. This explains the result and does not change the decision. Counts and costs are from `runs.jsonl`, except where marked.
+
+| | B | P |
+|---|---|---|
+| Contained calls (`contained_runs`) | 158 | 52 |
+| Cost per call, USD (total cost / calls) | 0.0105 | 0.0118 |
+| T2: calls per run | 10, 10, 10 | 1, 1, 1 |
+| T2: output tokens per run, lowest to highest | 140,068 to 172,590 | 2,767 to 5,562 |
+| T2: completed | 3 of 3 | 3 of 3 |
+| Mean grade of the completed runs | 0.939 (13 runs) | 0.978 (22 runs) |
+
+- B made about three times as many calls as P, and one call cost about the same in both arms.
+- Each step of B starts with an empty context: it loads its skill, reads the files again and runs its checks (read by the supervisor in the run folders).
+- In B's T2 run 2, one of nine steps wrote the page (read by the supervisor in the run folders).
+
+B's 14 runs that did not complete:
+
+- **T3, 3 runs.** The fix in the change set is right, `return round(discounted, 2)`, and the run ended at the pull-request step (both read by the supervisor in the run folders). The question was whether `docs/` is versioned, which the key does not answer.
+- **H4, 3 runs.** The pick named sections of the right four documents. The compile put `docs/business/icp.md` first as a prerequisite (read by the supervisor in the run folders), and its skill asked five or six market questions about a change of a date.
+- **H2, 3 runs.** The pick left out the release order, and no later step read the request again (read by the supervisor in the run folders).
+- **H1, 2 runs.** The pick chose `improve-code` in place of `build-feature`.
+- **T4, 3 runs.** Arm P did not complete T4 either.
+
+Skills and steps:
+
+- P loaded no skill in 15 of its 27 runs, and all 15 completed (T1, T2, T3, H1, H4). With a skill loaded, 7 of 12 completed.
+- The steps of B did better than P on H3 (a design, then a task breakdown): B 3 of 3, P 1 of 3.
+- B's `preset:` targets are the ready-made flows of `flows/`: `build-feature` has the same eight steps there.
+
+Limits:
+
+- The tasks are small.
+- The checks score only the requested deliverables, so the specification, the design, the tests, the review and the documents that B also writes earn nothing.
+- The round does not show how either arm does on long work.
+
 ### Sources
 
-- The numbers come from the tables above "What this means", from `runs.jsonl` and the held `questions.jsonl` (counted by script or by reading), and from the package's record of the starts and the machine. The rehearsal counts come from section 9 of `round-2/RULE.md`. The fractions are arithmetic on the report's counts.
+- The numbers come from the tables above "What this means", from `runs.jsonl` and the held `questions.jsonl` (counted by script or by reading), and from the package's record of the starts and the machine. The rehearsal counts come from section 9 of `round-2/RULE.md`. The fractions are arithmetic on the report's counts. What is marked "read by the supervisor in the run folders" is not in the published files.
