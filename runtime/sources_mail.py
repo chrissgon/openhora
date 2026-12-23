@@ -150,21 +150,21 @@ def origin_of(source_type: str, value) -> dict:
 
 
 def _closed_kind(cfg: dict, kind, names) -> "str | None":
-    """The closed word a provider failure carries for the phone (sources-identity): `usage`, `failed`, or `not-configured`. A provider exits 3 (`not-configured`) also when the OS secret
+    """The closed word a provider failure carries for the phone (sources-identity): `usage`, `failed`, `not-configured` or `store`. A provider exits 3 (`not-configured`) also when the OS secret
     store is locked or unavailable, the credentials folder is unsafe or the password manager is locked: unlocking cures it, and it is not an expired authorization, so the word is
-    dropped (None: the plain sentence, a retry may work) when the store says so (runtime/secret_state.py, asked fresh, no secret read). A 401 on the API call and a refused refresh also exit 3
-    and cannot be told from an expired authorization without reading the provider's text, which the runtime does not: they stay `not-configured`. A store that cannot be asked is not guessed at."""
+    `store` when the store says so (runtime/secret_state.py, asked fresh, no secret read): a list keeps its plain sentence (`ops_items.reason_of` knows no such reason) and the event lookup says that a retry may work. A 401 on the API call and a refused refresh also exit 3
+    and cannot be told from an expired authorization without reading the provider's text, which the runtime does not: they stay `not-configured`. A store that cannot be asked is not guessed at: `store` too, never an expired authorization."""
     if kind not in ("usage", "not-configured", "failed"):
         return None
     if kind != "not-configured":
         return kind
     try:
         if secret_state.unreadable_sentence(cfg["workbench"], names=list(names or ()), fresh=True):
-            return None
+            return "store"
         if secret_state.probe(cfg["workbench"])["state"] == "unknown":      # the answer just kept: the resolver could not be run or asked here
-            return None
-    except Exception:      # noqa: BLE001 - a resolver that does not run here: the plain sentence says nothing that is not known
-        return None
+            return "store"
+    except Exception:      # noqa: BLE001 - a resolver that does not run here: the store is not known to be readable
+        return "store"
     return kind
 
 

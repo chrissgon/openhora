@@ -3,7 +3,8 @@ refresh token on every refresh, the old one left valid) and the events of the de
 the private property, create, patch, and the removal of one event: a 204, the event moved to `removed`; like Graph it takes no If-Match; and, for a series (CB-6), the instances of a master in a window and the
 `cancel` action: a 202 that moves the event, or the master and every occurrence, to `removed`, a 400 for an event the person does not organise). It keeps its events in
 memory, gives each a changeKey that moves with every change, and RECORDS every request (method, path, query, headers that matter, body) so that a test can assert the
-exact list. `unexpected()` lists any request the writer should never send.
+exact list. `unexpected()` lists any request the writer should never send. A read of one event
+answers only the properties its `$select` names (and the id), as Graph does.
 
   fake = FakeGraphCalendar()                  # starts on a free loopback port in a daemon thread; fake.close() stops it
   fake.record_json(**over)                    # a MICROSOFT_ACCOUNT_TOKEN value this fake accepts
@@ -15,6 +16,8 @@ exact list. `unexpected()` lists any request the writer should never send.
   fake.refuse_next = (status, code)           # the next write is answered with that status and changes nothing
   fake.redirect_next = True                   # the next write is answered 307 to another address
   fake.fail_get_next = 500                    # the next read is answered with that status
+  fake.answer_get_next = b'{}'                # the next read is answered 200 with exactly these bytes
+  fake.after_get_once = hook                  # hook() runs after the next read is answered from the events as they were
   fake.scope_granted                          # what a refresh says the token carries (default: the platform's set and the words that grant nothing)
 
 Every value is a stand-in made up for the tests; none is a credential.
@@ -70,6 +73,8 @@ class FakeGraphCalendar:
         self.refuse_next = None
         self.redirect_next = False
         self.fail_get_next = None
+        self.answer_get_next = None      # bytes: the next read is answered 200 with exactly these
+        self.after_get_once = None       # a function run after the next read is answered from the events as they were, before the writer can send anything
         owner = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -112,7 +117,14 @@ class FakeGraphCalendar:
                 if self.command == "GET" and owner.fail_get_next:
                     status, owner.fail_get_next = owner.fail_get_next, None
                     return self._send(status, {"error": {"code": "generalException", "message": "stand-in failure"}})
+                if self.command == "GET" and owner.answer_get_next is not None:
+                    given, owner.answer_get_next = owner.answer_get_next, None
+                    return self._send(200, given)
                 status, answer, headers, apply = owner.api(entry)
+                if self.command == "GET" and owner.after_get_once:
+                    answer = json.loads(json.dumps(answer))      # the answer is the event before the hook changes it
+                    hook, owner.after_get_once = owner.after_get_once, None
+                    hook()
                 if self.command != "GET" and owner.lose_answer_once and apply:
                     owner.lose_answer_once = False
                     apply()
@@ -241,6 +253,9 @@ class FakeGraphCalendar:
                     shown[edge] = utc_form(shown[edge])
             if "singleValueExtendedProperties" not in entry["query"].get("$expand", ""):
                 shown.pop("singleValueExtendedProperties", None)
+            if "$select" in entry["query"]:      # as Graph does: only the named properties, the id always, and what `$expand` asks for
+                named = {"id", "singleValueExtendedProperties", *entry["query"]["$select"].split(",")}
+                shown = {k: v for k, v in shown.items() if k in named}
             return 200, shown, {}, None
         if method == "PATCH":
             def apply():

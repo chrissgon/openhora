@@ -21,6 +21,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
+from launch_kit import as_launched
 
 SCRIPT = Path(__file__).resolve().parent.parent / "launchd.py"
 LABEL = "dev.openhora.scheduler.tick"
@@ -56,7 +57,7 @@ def env(tmp_path):
 
 
 def run(env, *args):
-    return subprocess.run([sys.executable, str(SCRIPT), *args], env=env, capture_output=True, text=True)
+    return subprocess.run([sys.executable, str(SCRIPT), *as_launched(args, env)], env=env, capture_output=True, text=True)
 
 
 def command_file(tmp_path, code=APPEND, extra=None, content="tick"):
@@ -126,7 +127,7 @@ def test_dry_run_prints_digest_and_start_interval_and_writes_nothing(env, tmp_pa
     assert len(out["approved"]) == 64 and out["approved"] == json.loads(dry_run(env, path).stdout)["approved"]
     assert out["plist"]["StartInterval"] == 900
     assert "StartCalendarInterval" not in out["plist"]
-    assert out["plist"]["ProgramArguments"][-3:] == ["run", "--id", "tick"]
+    assert out["plist"]["ProgramArguments"][-5:] == ["run", "--id", "tick", "--approved", out["approved"]]
     planned = out["job"]
     assert (planned["kind"], planned["every_minutes"], planned["timeout_minutes"]) == ("recurring", 15, 30)
     assert "at" not in planned and "grace_minutes" not in planned
@@ -225,7 +226,7 @@ def test_overlapping_firing_is_skipped(env, tmp_path):
             "open(sys.argv[2], 'a').write(open(sys.argv[1]).read())")
     path, _, marker = command_file(tmp_path, code=code)
     assert confirm(env, path).returncode == 0
-    first = subprocess.Popen([sys.executable, str(SCRIPT), "run", "--id", "tick"], env=env,
+    first = subprocess.Popen([sys.executable, str(SCRIPT), *as_launched(["run", "--id", "tick"], env)], env=env,
                              stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     deadline = time.monotonic() + 10
     while not started.exists() and time.monotonic() < deadline:
@@ -283,7 +284,7 @@ def test_timeout_kills_the_process_group(env, tmp_path, monkeypatch):
     module.TIMEOUT_UNIT_SECONDS = 0.05  # 20 "minutes" -> 1 second
     module.KILL_GRACE_SECONDS = 2
     began = time.monotonic()
-    assert module.main(["run", "--id", "tick"]) == 1
+    assert module.main(as_launched(["run", "--id", "tick"])) == 1
     assert time.monotonic() - began < 15
     (record,) = runs(env)
     assert record["status"] == "failed" and record["reason"].startswith("timeout")

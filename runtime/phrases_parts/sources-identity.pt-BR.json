@@ -1,8 +1,8 @@
 {
   "package": "sources-identity",
   "table": {
-    "NW_ITEMS_REFUSED_FOLDER": "Não consegui ler {name}: a pasta de fontes deste projeto precisa de um ajuste no computador. Tentar de novo por aqui não resolve.",
-    "NW_ITEMS_REFUSED_AUTH": "Não consegui ler {name}: a autorização expirou ou não existe. A conta precisa ser autorizada de novo no computador; tentar de novo por aqui não resolve."
+    "NW_ITEMS_REFUSED_FOLDER": "Não consegui ler {name}: o lugar onde este projeto guarda as fontes precisa de conserto. Quem cuida da plataforma pode consertar; antes disso, pedir de novo não resolve.",
+    "NW_ITEMS_REFUSED_AUTH": "Não consegui ler {name}: a conexão da conta acabou ou nunca foi feita. Conecte-a de novo nas configurações do projeto; antes disso, pedir de novo não resolve."
   },
   "same_as_english": []
 }

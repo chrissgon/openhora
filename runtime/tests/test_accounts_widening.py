@@ -233,7 +233,7 @@ def test_the_biggest_file_fits_the_cursor_and_is_read_back(world):
 
 def test_a_record_that_is_not_one_holds_nothing():
     assert policy_widening.parse_accounts(None) is None and policy_widening.parse_accounts("") is None and policy_widening.parse_accounts("not json") is None
-    for text in ('{"v":2,"items":""}', '{"v":1,"items":"abc"}', '{"v":1,"items":"zzzzzzzzzz"}', '{"v":1,"items":5}', "[]"):
+    for text in ('{"v":1,"items":""}', '{"v":2,"items":"abc"}', '{"v":2,"items":"zzzzzzzzzz"}', '{"v":2,"items":5}', "[]"):
         assert policy_widening.parse_accounts(text) is None, text
     cfg = {"accounts": {"google": {"address": "a@b.example", "calendars": {"x": "primary"}, "folders": {}, "mail_folders": {}, "move_removes_inbox": False}}}
     assert [i["group"] for i in policy_widening.account_widening("garbage", cfg)] == ["google:account", "google:address=a@b.example", "google:calendar:x=primary", "google:default-calendar=x"]

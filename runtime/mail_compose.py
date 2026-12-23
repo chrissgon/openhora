@@ -372,9 +372,9 @@ def write(ctx: dict, channel, sender, to, subject, text: str, ai_subject: bool =
         return out
     interpret = importlib.import_module("ops_interpret")
     admission = turn_gate.admit(ctx, sender)
-    if admission is None:
-        return out
-    proposal, ok = None, False
+    if isinstance(admission, turn_gate.Refusal):
+        return out      # whatever the state: the card opens with the person's own words
+    proposal, ok, called = None, False, False
     try:
         enable = importlib.import_module("interpreter_enable")
         entry = enable.compose_active(interpret._tag(ctx["cfg"]))["entry"]
@@ -382,13 +382,15 @@ def write(ctx: dict, channel, sender, to, subject, text: str, ai_subject: bool =
         user = "\n".join([f"date: {now.strftime('%Y-%m-%d')} {DAY_NAMES[now.weekday()]}", f"language: {interpret._tag(ctx['cfg'])}", "to: " + ", ".join(to),
                           "subject: " + (subject or ""), "description: " + described])
         line_stage.publish("compose")      # S19: the model words the e-mail
+        called = True
         got = turn_gate.call(admission, entry, prompt_template(), user, deadline_ms=DEADLINE_MS, params=PARAMS)      # the route check and the call are the gate's
         ok = bool(got.get("ok"))
         if ok:
             proposal = validate(got.get("text"), to, subject or None, **({"body_only": True} if reply else {}))
     except Exception:      # noqa: BLE001 - nothing of the fault is kept: it can hold the person's words
         ok, proposal = False, None
-    turn_gate.record(ok)
+    if called:
+        turn_gate.record(ok)      # only after a call was made
     if proposal is None:
         return out
     return {"subject": proposal["subject"] or out["subject"], "body": proposal["body"], "composed": True}

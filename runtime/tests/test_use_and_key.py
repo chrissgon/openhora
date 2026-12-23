@@ -12,6 +12,7 @@ import importlib.util
 import json
 import os
 import re
+import sqlite3
 import subprocess
 import sys
 from pathlib import Path
@@ -24,6 +25,7 @@ lab = st.load("lab")
 ops = st.load("ops")
 ops_core = st.load("ops_core")
 cli = st.load("cli")
+router = st.load("router")
 REPO = Path(__file__).resolve().parents[2]
 RECORDER = '''import sys
 with open(sys.argv[0] + ".calls", "a") as f:
@@ -70,6 +72,187 @@ def test_every_run_records_a_use_with_the_model_and_adapter_of_the_routing_befor
     ops.answer(tree["path"], out["pending_id"], "Portugal.")
     ops.run_next(tree["path"])
     assert len(recorded(tree)) == 2  # one use per run, also for a run made after an answer
+
+
+def language_set_of(line: str):
+    """The value after --language-set in a recorded call, or None when the flag is not there."""
+    args = line.split()
+    return args[args.index("--language-set") + 1] if "--language-set" in args else None
+
+
+def project_language(tree, value: str) -> None:
+    """Write the project's `language` key and accept the changed configuration."""
+    path = tree["project"] / "docs" / "workbench" / "runtime.json"
+    path.write_text(json.dumps({**json.loads(path.read_text(encoding="utf-8")), "language": value}), encoding="utf-8")
+    ops.accept_config(tree["path"], ops.project_config.load(tree["path"])["sha256"])
+
+
+@pytest.mark.parametrize("requested, key, expected", [
+    (None, None, "false"), ("pt-BR", None, "true"), ("en", None, "true"), (None, "pt-BR", "true"), (None, "en", "true"),
+    ("pt-BR", "en", "true")])
+def test_the_use_says_whether_a_language_was_chosen_and_never_which(tree, capsys, requested, key, expected):
+    """A language chosen by the request or by the project's key is `true`, `en` included; only the default is `false`."""
+    if key:
+        project_language(tree, key)
+    if requested:
+        made = ops.request(tree["path"], "Tell me which market to go after.", "demo", language=requested)
+        out = ops.run_task(tree["path"], made["tasks"][0]["id"])
+    else:
+        out = ops.run_next(tree["path"])
+    assert out["status"] == "ok"
+    [line] = recorded(tree)
+    assert language_set_of(line) == expected
+    assert not {"pt-BR", "en"} & set(line.split())
+    assert "pt-BR" not in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("requested, expected", [("pt-BR", "true"), (None, "false")])
+def test_the_routers_run_says_it_from_the_request(tree, requested, expected):
+    st.skill(tree["tree"], router.ROUTER_SKILL, "docs/workbench/state.md", "")
+    made = ops.request(tree["path"], "Which market first?", language=requested)
+    ops.route(tree["path"], made["request"])
+    [line] = recorded(tree)
+    assert router.ROUTER_SKILL in line and language_set_of(line) == expected
+
+
+@pytest.mark.parametrize("refusal", [lambda: ops_core.OpsError("the row cannot be read", 1), lambda: KeyError("task_id"),
+                                     lambda: sqlite3.OperationalError("database is locked")])
+def test_a_row_that_cannot_be_read_records_the_use_without_the_flag_and_the_run_goes_on(tree, monkeypatch, capsys, refusal):
+    real = ops_core._stored
+
+    def stored(ctx, function, *args, **kwargs):
+        if sys._getframe(1).f_code.co_name == "_use_start" and function.__name__ == "task_run_get":
+            raise refusal()
+        return real(ctx, function, *args, **kwargs)
+
+    monkeypatch.setattr(ops_core, "_stored", stored)
+    write_instructions(tree, RULES)
+    out = ops.run_next(tree["path"])
+    assert (out["status"], out["use"]) == ("ok", "0a1b2c3d")
+    [line] = recorded(tree)
+    assert language_set_of(line) is None and instructions_of(line) == "true"  # the two flags do not depend on each other
+    assert f"could not be read: {type(refusal()).__name__}" in capsys.readouterr().err
+
+
+RULES = "Never name a competitor.\nSign as the studio.\n"
+INSTRUCTIONS = ("docs", "workbench", "instructions.md")
+
+
+def instructions_of(line: str):
+    """The value after --instructions-present in a recorded call, or None when the flag is not there."""
+    args = line.split()
+    return args[args.index("--instructions-present") + 1] if "--instructions-present" in args else None
+
+
+def write_instructions(tree, text):
+    """The project's instructions file holding `text`; None leaves the project without one."""
+    path = tree["project"].joinpath(*INSTRUCTIONS)
+    if text is not None:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+    return path
+
+
+def prompts(monkeypatch) -> list:
+    """The prompt of each run the lab got; the run itself is the stand-in's."""
+    seen, real = [], lab.run_skill
+
+    def run_skill(skill, prompt, *args, **kwargs):
+        seen.append(prompt)
+        return real(skill, prompt, *args, **kwargs)
+
+    monkeypatch.setattr(lab, "run_skill", run_skill)
+    return seen
+
+
+def one_run(tree, kind: str):
+    """A task run, or the router's run of a new request."""
+    if kind == "task":
+        return ops.run_next(tree["path"])
+    st.skill(tree["tree"], router.ROUTER_SKILL, "docs/workbench/state.md", "")
+    return ops.route(tree["path"], ops.request(tree["path"], "Which market first?")["request"])
+
+
+@pytest.mark.parametrize("kind", ["task", "router"])
+@pytest.mark.parametrize("text, expected", [(None, "false"), ("  \n\n", "false"), (RULES, "true")])
+def test_the_use_says_whether_the_instructions_were_in_the_prompt_and_nothing_of_them(tree, monkeypatch, kind, text, expected):
+    """No file and a blank file are `false`: the run received nothing. The call holds no word, hash or path of the file."""
+    write_instructions(tree, text)
+    seen = prompts(monkeypatch)
+    one_run(tree, kind)
+    [line] = recorded(tree)
+    assert instructions_of(line) == expected
+    [prompt] = seen
+    assert ("Never name a competitor." in prompt) == (expected == "true")
+    assert not set(RULES.split()) & set(line.split())
+    assert "instructions.md" not in line and not re.search(r"[0-9a-f]{16}", line.replace(str(tree["project"].parent), ""))
+
+
+@pytest.mark.parametrize("kind", ["task", "router"])
+@pytest.mark.parametrize("before, after, expected", [(RULES, "", "true"), (RULES, None, "true"), (None, RULES, "false")])
+def test_the_flag_says_what_the_run_got_when_the_file_changes_before_the_use_is_recorded(tree, monkeypatch, kind, before, after, expected):
+    write_instructions(tree, before)
+    ops_runs = st.load("ops_runs")
+    real = ops_runs._use_start
+
+    def changed_first(*args, **kwargs):
+        if after is None:
+            write_instructions(tree, None).unlink()
+        else:
+            write_instructions(tree, after)
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(ops_runs, "_use_start", changed_first)
+    seen = prompts(monkeypatch)
+    one_run(tree, kind)
+    [line] = recorded(tree)
+    assert instructions_of(line) == expected
+    assert ("Never name a competitor." in seen[0]) == (expected == "true")
+
+
+@pytest.mark.parametrize("kind", ["task", "router"])
+def test_a_run_reads_the_file_once_so_the_flag_and_the_prompt_cannot_differ(tree, monkeypatch, kind):
+    standing, reads = st.load("instructions"), []
+    real = standing.read
+    monkeypatch.setattr(standing, "read", lambda project: reads.append(project) or real(project))
+    write_instructions(tree, RULES)
+    one_run(tree, kind)
+    assert len(reads) == 1 and instructions_of(recorded(tree)[0]) == "true"
+
+
+def test_each_run_of_a_task_says_what_its_own_prompt_held(tree, monkeypatch):
+    """The first run, the one after an answer, a failed one and its retry: each reads the file as it is at its own start."""
+    seen = prompts(monkeypatch)
+    first = ops.run_next(tree["path"])
+    write_instructions(tree, RULES)
+    ops.answer(tree["path"], first["pending_id"], "Portugal.")
+    st.fail(tree["adapter"], "adapter", 99)
+    failed = ops.run_next(tree["path"])
+    assert failed["status"] == "failed"
+    st.fail(tree["adapter"], "adapter", 0)
+    write_instructions(tree, None).unlink()
+    ops.retry(tree["path"], failed["ran"])
+    assert ops.run_next(tree["path"])["status"] == "ok"
+    assert [instructions_of(line) for line in recorded(tree)] == ["false", "true", "false"]
+    assert ["Never name a competitor." in prompt for prompt in seen] == [False, True, False]
+
+
+@pytest.mark.parametrize("given, expected", [(True, "true"), (False, "false"), (None, None), (RULES, None), ("true", None), (1, None)])
+def test_only_a_bool_reaches_the_recorder_so_a_text_never_does(tree, given, expected):
+    st.load("ops_runs")._use_start(ops_core.context(tree["path"]), 99, "demo-asks", {"model": "m", "adapter": "h"}, instructions=given)
+    [line] = recorded(tree)
+    assert instructions_of(line) == expected and "competitor" not in line
+
+
+@pytest.mark.parametrize("kind", ["task", "router"])
+def test_a_file_that_fails_a_check_records_no_use(tree, kind):
+    write_instructions(tree, "a" * 4001)
+    if kind == "task":
+        with pytest.raises(ops.OpsError, match="instructions are too long"):
+            one_run(tree, kind)
+    else:
+        one_run(tree, kind)
+    assert recorded(tree) == [] and st.calls(tree["adapter"]) == []
 
 
 def test_a_use_that_cannot_be_recorded_does_not_stop_the_run(tree, capsys):

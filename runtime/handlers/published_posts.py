@@ -37,7 +37,8 @@ as assets/posts/<key>.<ext>; a post whose file is missing, or that states no lan
 The target file is read with the code provider's read-file and parsed as data; posts whose address it already holds
 are not added. Nothing to add: the week's cursor is set, {"status": "none"}, nothing committed. (3) The effect is
 prepared and handed over: a JSON document (effect push, target <repo>@<branch>, the paths, the number of posts, the
-key published-posts-<week>, the hash of the new target text, and the commit-files flags) written to a temporary
+key published-posts-<week>, the hash of every file and of the message, one hash of them all, and the commit-files flags;
+runtime/effect_commit.py has the form) written to a temporary
 folder and given to runtime/cli.py execute-under-policy. The handler confirms no provider verb, re-reads no bound
 and records no action: the operations layer checks the standing approval and its bounds, makes the dry run and the
 confirmed commit-files, and records the action (limit L15). (4) Not executed: {"status": "skipped", "why"}, the
@@ -348,16 +349,41 @@ def _target(settings: dict) -> str:
     return read["content"]
 
 
-def _commit_args(settings: dict, folder: str, text: str, images: list, key: str, added: list) -> list:
+def _sha256(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def _image_sha256(image: dict) -> str:
+    try:
+        with open(image["local"], "rb") as f:
+            return _sha256(f.read())
+    except OSError as e:
+        raise failed(f"the image for {image['path']} cannot be read: {type(e).__name__}") from None
+
+
+def _content(settings: dict, text: str, message: str, images: list) -> dict:
+    """The hashes an effect document of the kind push records (runtime/effect_commit.py): of the bytes this handler made for
+    the target file and the message, of each image as it is now, and one of them all."""
+    files = {settings["file"]: _sha256(text.encode("utf-8")), **{image["path"]: _image_sha256(image) for image in images}}
+    about = _sha256(message.encode("utf-8"))
+    whole = json.dumps({"files": files, "message": about}, sort_keys=True, separators=(",", ":"))
+    return {"files_sha256": files, "message_sha256": about, "payload_sha256": _sha256(whole.encode("ascii"))}
+
+
+def _message(key: str, added: list) -> str:
+    return (f"Add the posts published in the week before {key[len(NAME) + 1:]}\n\n" +
+            "".join(f"- {entry['date']} {entry['url']}\n" for entry in added))
+
+
+def _commit_args(settings: dict, folder: str, text: str, images: list, message_text: str) -> list:
     """The flags of the code provider's commit-files that name the change: the repository, the branch, the message
     and the files. Never the flags that bound, key or confirm the call: those belong to the operations layer."""
     local = os.path.join(folder, "target.json")
-    with open(local, "w", encoding="utf-8") as f:
-        f.write(text)
+    with open(local, "wb") as f:
+        f.write(text.encode("utf-8"))
     message = os.path.join(folder, "message.txt")
-    with open(message, "w", encoding="utf-8") as f:
-        f.write(f"Add the posts published in the week before {key[len(NAME) + 1:]}\n\n" +
-                "".join(f"- {entry['date']} {entry['url']}\n" for entry in added))
+    with open(message, "wb") as f:
+        f.write(message_text.encode("utf-8"))
     args = ["--repo", settings["repo"], "--branch", settings["branch"], "--message-file", message,
             "--file", f"{settings['file']}={local}"]
     for image in images:
@@ -385,7 +411,7 @@ def preview(project: str, now: datetime.datetime) -> dict:
     paths = [settings["file"]] + [image["path"] for image in used]
     with tempfile.TemporaryDirectory(prefix="wb-published-posts-") as folder:
         key = f"{NAME}-{week_of(now)}"
-        dry = _commit_dry_run(_commit_args(settings, folder, text, used, key, added), paths, key)
+        dry = _commit_dry_run(_commit_args(settings, folder, text, used, _message(key, added)), paths, key)
     return {"status": "preview", "week": week_of(now), "added": added, "skipped": skipped, "dry_run": dry}
 
 
@@ -403,13 +429,14 @@ def tick(project: str, now: datetime.datetime) -> dict:
     used = [image for image in images if image["path"] in {entry["image"] for entry in added}]
     paths = [settings["file"]] + [image["path"] for image in used]
     key = f"{NAME}-{week}"
+    message = _message(key, added)
     with tempfile.TemporaryDirectory(prefix="wb-published-posts-") as folder:
         effect = os.path.join(folder, "effect.json")
         with open(effect, "w", encoding="utf-8") as f:
             json.dump({"policy": settings["policy"], "kind": EFFECT, "target": f"{settings['repo']}@{settings['branch']}",
                        "files": paths, "items": len(added), "idempotency_key": key,
-                       "payload_sha256": hashlib.sha256(text.encode("utf-8")).hexdigest(),
-                       "args": _commit_args(settings, folder, text, used, key, added)}, f)
+                       **_content(settings, text, message, used),
+                       "args": _commit_args(settings, folder, text, used, message)}, f)
         answer = _cli([sys.executable, os.path.join(ROOT, "runtime", "cli.py"), "execute-under-policy", "--project",
                         project, "--policy", settings["policy"], "--effect-file", effect],
                        "runtime/cli.py execute-under-policy")

@@ -153,7 +153,7 @@ def test_the_store_migrates_to_23_and_keeps_draft_passes(tmp_path):
     before = [tuple(r) for r in old.execute("SELECT * FROM tasks ORDER BY 1")]
     old.close()
     out = store.init_db(path)
-    assert out["migrated_from"] == 22 and out["applied"] == [23] and out["schema_version"] == 23
+    assert out["migrated_from"] == 22 and out["applied"] == [23, 24] and out["schema_version"] == 24
     conn = store.open_db(path)
     after = [tuple(r) for r in conn.execute("SELECT * FROM tasks ORDER BY 1")]
     assert [row[:-1] for row in after] == before and [r[-1] for r in after] == [None, None]

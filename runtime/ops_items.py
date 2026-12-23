@@ -425,7 +425,8 @@ def _refresh_failed(project: str, ctx: dict, source_id: str, force: bool = False
         why = getattr(e, "why", None)
         print(f"items: refresh of {source_id} failed ({why if why in CLOSED_WHY else 'error'})", file=sys.stderr)
         turn_gate.mark_failed(source_id)
-        turn_gate.note_reason(source_id, reason_of(why, getattr(e, "provider_kind", None)))
+        kind = getattr(e, "provider_kind", None)
+        turn_gate.note_reason(source_id, reason_of(why, kind), kind)
         return True
     _CHECKED[key] = _now()
     _DIRTY.discard(key)
