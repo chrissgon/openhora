@@ -451,3 +451,15 @@ def test_nothing_of_the_instruction_the_subject_or_the_body_is_logged_or_printed
     revise(world, old, sha, INSTRUCTION + " " + ZEBRA)
     out = capsys.readouterr()
     assert ZEBRA not in caplog.text and ZEBRA not in out.out + out.err and "Renato" not in caplog.text + out.out + out.err
+
+
+def test_with_no_time_zone_a_change_of_the_card_is_refused_with_the_sentence_that_says_to_reject_it_and_no_call(world, clock, monkeypatch):
+    model, old, sha = live_card(world, monkeypatch)
+
+    def no_zone(now):
+        raise ValueError("no zone")
+
+    monkeypatch.setattr(ops_interpret, "_zone", no_zone)
+    got = revise(world, old, sha, INSTRUCTION)
+    assert reply_is(got, "RV_NOT_REVISABLE", old), got
+    assert model.of("revise") == [] and open_cards(world) == [old] and status(world, old) == "open"

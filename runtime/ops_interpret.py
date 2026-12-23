@@ -46,8 +46,9 @@ The call. It is the gate's (`turn_gate.call`, runtime/turn_gate.py): the route i
 there, so a route of any other kind cannot be called from here; the entry that enables the interpreter names the route and the hashes it was decided on (runtime/interpreter_enable.py).
 
 The limits live in `turn_gate` (counts in memory, this slice's choice, not measured): `turn_gate.admit` allows RATE_MAX calls per sender in RATE_WINDOW seconds, DAY_MAX per project
-per local day, and an open breaker for BREAKER_OPEN seconds after BREAKER_FAILS failed calls in a row (`turn_gate.record`); no state lives in this file. When there is no call (entry off, a limit reached, a failed call, a zone that cannot be
-named) a line that is not private and a project in pt-BR or en go to the planning agent as before; any other gets the sentence IX_OUTAGE.
+per local day, and an open breaker for BREAKER_OPEN seconds after BREAKER_FAILS failed calls in a row (`turn_gate.record`); no state lives in this file. When the project is not readable (entry off, a zone that cannot be named) a line that is
+not private and a project in pt-BR or en go to the planning agent as before; any other gets the sentence IX_OUTAGE. A limit reached, a missing key and a failed call get their own sentence, and
+the line reaches no model (`_no_decision`).
 
 A question (ANY-QUESTION). A decision `question` is answered by code and changes nothing; no word the model wrote reaches the person. About the card that is the last message (`extras["waiting_card"]`, set by
 `ops_say.say` from runtime/line_card.py): its own lines as the sender may read them (runtime/ops_any_question.py), and the card is sent again, unchanged. About whether something was done: the plan of a read ("Posso?") that

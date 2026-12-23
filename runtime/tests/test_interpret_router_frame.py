@@ -10,7 +10,7 @@ written here. Offline; invented names.
   - an operation of the catalog: carried out, the question still open;
   - `route`: a new request, and the binding is replaced; `none`: its sentence, the question still open;
   - another sender: no frame (`frame: null`);
-  - no decision (the model service fails): today's rule - a plain line answers, a request code recognises is new.
+  - no decision (the model service fails): the sentence that says so and the question stays open; a request code recognises is new.
 
 Run: uv run --with pytest==9.1.1 pytest runtime/tests/test_interpret_router_frame.py
 """
