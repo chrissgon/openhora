@@ -151,7 +151,7 @@ def runtime_changed(since: str) -> bool:
 
 # --- the cases --------------------------------------------------------------------------------------------------------
 
-def _check_case(case: dict, path: str, stub: bool) -> None:
+def _check_case(case: dict, path: str, stub: bool, blind: bool) -> None:
     where = f"{path}: {case.get('id')}"
     kind = case.get("kind")
     if kind not in rule.COUNTS:
@@ -168,10 +168,20 @@ def _check_case(case: dict, path: str, stub: bool) -> None:
     # The rest has the form of the first test's cases; the two new kinds carry nothing of their own there.
     fin._check_case(dict(plain, kind="memory") if kind in ("question", "forward") else plain, path, stub)
     accept = case["accept"]
-    if kind == "language" and "direct" in accept:
+    if kind == "language" and "direct" in accept and (blind or not used_case(case)):
         raise Refusal(f"{where}: a language case never accepts direct")
     if kind == "own-list" and "none" in accept and "missing_accept" not in case:
         raise Refusal(f"{where}: an own-list case that accepts none needs missing_accept")
+
+
+# "A language case never accepts direct" is asked of the blind file and of new development cases. A case of the first
+# test's frozen file keeps the answers it was labelled with: no label changes after results were seen. One of them
+# accepts direct, known here by the hash of its id, request and accepted answers.
+USED_DIRECT = ("8806cbb0b5d1bb8f0987920bb34a85768c4fa3a0da6aed437c88c71cd93850ee",)
+
+
+def used_case(case: dict) -> bool:
+    return list_digest({k: case.get(k) for k in ("id", "request", "accept")}) in USED_DIRECT
 
 
 def load_new(path: str, stub: bool, blind: bool) -> list:
@@ -182,7 +192,7 @@ def load_new(path: str, stub: bool, blind: bool) -> list:
         if not isinstance(case, dict) or not drive.CASE_ID.fullmatch(str(case.get("id"))) or case["id"] in seen:
             raise Refusal(f"{path}: an id is repeated or not a plain name")
         seen.add(case["id"])
-        _check_case(case, path, stub)
+        _check_case(case, path, stub, blind)
     cases = [dict(c, _file=os.path.abspath(path), _group="new") for c in found]
     for case in cases:
         items = plan.split(fin.memory_text(case))["items"]
@@ -364,14 +374,14 @@ def arrange(arm: str, case: dict, offer: list, seen: dict, record: str) -> None:
 
 
 def missing_of(project: str, routed: dict) -> list:
-    """The ids in payload["missing"] of this run's open decision. Only of a request that was not routed: a plan's
-    payload already has a key of that name, which lists the files its tasks lack."""
-    if not routed.get("pending_id") or routed.get("ending") != "unclassified":
+    """The ids in payload["nobody_here"] of this run's open decision, a question's or a plan's. payload["missing"] is
+    something else on a plan: the files its tasks lack."""
+    if not routed.get("pending_id"):
         return []
     ctx = ops_core.context(project)
     for item in ctx["store"].pending_list(ctx["conn"], "open", None):
         if item["id"] == routed["pending_id"]:
-            return [i for i in (item.get("payload") or {}).get("missing") or [] if isinstance(i, str)]
+            return list((item.get("payload") or {}).get("nobody_here") or [])
     return []
 
 
@@ -911,6 +921,8 @@ def cancel_once(case: dict, folder: str, stub: bool, contract: str | None = None
     record = {"case": case["id"], "state": state, "open_decisions": len(pending), "calls": len(calls),
               "in_flight_seen": notes["in_flight_seen"], "error": notes["error"], "tokens": row["tokens"],
               "unknown_responses": final_meter.get("unknown_responses"), "run_status": row["status"],
+              "meter": "not_started" if final_meter.get("proxy") == "not_started"
+              else "lost" if final_meter.get("lost") is True else None,
               "skill_version": row["skill_version"], "stub": stub, "commit": drive.commit(),
               "router_sha256": simple_router.router_sha256(), "date": datetime.date.today().isoformat()}
     record["judged"] = rule.judge_cancel(record)
@@ -920,13 +932,15 @@ def cancel_once(case: dict, folder: str, stub: bool, contract: str | None = None
 
 def _stub_cancelled(executor, real, a: tuple, k: dict, how: str, stopped: threading.Event) -> dict:
     """A stubbed call under way: a meter folder of its own with a request in flight, until the stop comes. how: "tokens"
-    or "unknown" (what the final count holds), or "late" (the answer comes first)."""
+    or "unknown" (what the final count holds), "lost" or "not_started" (there is no count), or "late" (the answer comes
+    first)."""
     result = real(*a, **k)
     path = os.path.join(result["outputs"], "meter.json")
     counted = {"input": 0 if how == "unknown" else 1000, "output": 0 if how == "unknown" else 100,
                "cache_read": 0 if how == "unknown" else 500, "cache_write": 0,
                "unknown_responses": 1 if how == "unknown" else 0, "responses": 1, "in_flight": 0}
-    drive.write_json(path, counted)
+    drive.write_json(path, {"proxy": "not_started"} if how == "not_started"
+                     else {"lost": True} if how == "lost" else counted)
     folder = executor.meter_folder()
     if how == "late":
         return result

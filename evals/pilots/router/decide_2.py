@@ -286,13 +286,16 @@ def judge_cancel(record: dict) -> str:
         return "cannot be judged"
     if not record.get("in_flight_seen") or record.get("run_status") == "ok":
         return "answered first"
-    spent = (record.get("tokens") or 0) > 0 or (record.get("unknown_responses") or 0) >= 1
+    # A meter whose count was lost, or whose key proxy never ran, records no spend.
+    spent = spend_kind(record) != "nothing"
     good = record.get("run_status") == "cancelled" and record.get("state") == "cancelled" \
         and record.get("open_decisions") == 0 and record.get("calls") == 1 and spent
     return "good" if good else "bad"
 
 
 def spend_kind(record: dict) -> str:
+    if record.get("meter"):
+        return "nothing"
     if (record.get("tokens") or 0) > 0:
         return "tokens"
     return "one unknown response" if (record.get("unknown_responses") or 0) >= 1 else "nothing"

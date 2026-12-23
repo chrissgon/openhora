@@ -147,6 +147,18 @@ def test_what_the_loader_refuses(tmp_path, change, why, blind):
         fin2.load_new(path, False, blind)
 
 
+def test_a_used_case_keeps_its_direct_answer_in_development_only(tmp_path, monkeypatch):
+    cases = kit.new_cases()
+    used = first_of(cases, "language")
+    used["accept"] = ["direct"]
+    monkeypatch.setattr(fin2, "USED_DIRECT",
+                        (fin2.list_digest({k: used[k] for k in ("id", "request", "accept")}),))
+    path = kit.write_cases(tmp_path, cases, "d.jsonl")
+    assert len(fin2.load_new(path, False, False)) == 152
+    with pytest.raises(fin2.Refusal, match="never accepts direct"):
+        fin2.load_new(path, False, True)
+
+
 def test_needs_file_is_allowed_in_development(tmp_path):
     cases = kit.new_cases()
     cases[0]["needs_file"] = True
@@ -257,7 +269,8 @@ def test_arm_s_runs_over_the_frozen_list(tmp_path, monkeypatch):
 # --- the live cancel ------------------------------------------------------------------------------------------------
 
 @pytest.mark.parametrize("how, judged, spend", [("tokens", "good", "tokens"), ("unknown", "good", "one unknown response"),
-                                                ("late", "answered first", "tokens")])
+                                                ("late", "answered first", "tokens"),
+                                                ("lost", "bad", "nothing"), ("not_started", "bad", "nothing")])
 def test_a_cancel_of_a_call_under_way(tmp_path, monkeypatch, how, judged, spend):
     variant()
     temp = tmp_path / "temp"
@@ -497,3 +510,12 @@ def test_a_stubbed_round_through_the_command_and_its_report(tmp_path, capsys):
     for part in ("STUB", "## The three settings of the check", "| off | 9 | 3 | 0 | 0 |", "| none | 9 | 0 | 3 | 0 |",
                  "| again | 12 | 0 | 3 | 0 |", "wrong missing ids, runs: 0", "none of the three settings"):
         assert part in text, part
+
+
+@pytest.mark.parametrize("payload, want", [({"nobody_here": ["eng-implement"], "missing": [{"task": "t"}]},
+                                            ["eng-implement"]), ({"missing": ["eng-implement"]}, []), ({}, [])])
+def test_the_missing_id_is_read_from_nobody_here_of_a_question_or_a_plan(monkeypatch, payload, want):
+    store = argparse.Namespace(pending_list=lambda conn, state, request: [{"id": "p1", "payload": payload}])
+    monkeypatch.setattr(fin2.ops_core, "context", lambda project: {"store": store, "conn": None})
+    for ending in ("unclassified", "planned"):
+        assert fin2.missing_of("project", {"pending_id": "p1", "ending": ending}) == want
