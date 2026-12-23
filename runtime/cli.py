@@ -337,7 +337,7 @@ stop-task stops one running task the same way (--task <id>): its run is cancelle
 status    requests, tasks (each with its title and area agent) and pending decisions (each with its task's "agent" and
           "actions", the words it may be resolved with), from the store's records; for each request and task, whether it is
           on the task board and how many comments saved from there are open; each mirrored document, its status
-          and its note.
+          and its note. A request also has the "model" and the "language" you chose for it, each null when you chose none.
 task      one task or request: its row, its runs (status, failure, ending, attempts, duration, tokens, cost, model) and
           its pending decisions of every status, each with "actions". For a request: the router's runs and the
           decisions on the request itself.
