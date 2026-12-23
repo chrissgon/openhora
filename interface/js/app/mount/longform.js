@@ -191,7 +191,7 @@ export function mount(first) {
   let discarding = null;   // the dialog that asks before a held file is discarded
   // the routines: the sentence after each routine's state, by its name; the preview open and what it drew
   const rt = { notes: /** @type {Record<string, string>} */ ({}), busy: false, preview: /** @type {ReadHandle | null} */ (null),
-    drawn: /** @type {DrawnPreview | null} */ (null) };
+    drawn: /** @type {DrawnPreview | null} */ (null), seen: /** @type {DrawnPreview | null} */ (null) };
 
   /** @type {ReturnType<typeof createVideos> | null} */
   let videos = null;
@@ -250,7 +250,7 @@ export function mount(first) {
     handles.clear();
     if (rt.preview) rt.preview.release();
     rt.preview = null;
-    rt.drawn = null;
+    rt.drawn = rt.seen = null;
   }
 
   /** Put the videos' modules away: their reads stop, their jobs are no longer followed, the caption review closes. */
@@ -428,6 +428,7 @@ export function mount(first) {
     let preview = null;
     /** @type {DrawnPreview | null} */
     let next = null;
+    let moved = false;      // this drawing shows other content than the person last saw
     const answer = rt.preview ? /** @type {RoutineAnswer | undefined} */ (rt.preview.state().value) : undefined;
     if (canWrite && isObject(answer) && typeof answer.id === "number") {
       preview = model.routinePreview(answer);
@@ -435,16 +436,26 @@ export function mount(first) {
       if (preview && a && typeof a.sha256 === "string") {
         next = { id: answer.id, name: preview.name, sha256: a.sha256, language: model.languageOf(answer.content),
           consent: preview.warning !== null, warning: preview.warning ?? null, changed: false };
-        // the same preview drawn again with other content says so until it is closed or opened again (both forget what was drawn)
-        const before = rt.drawn;
-        if (before && before.id === next.id) next.changed = before.changed || before.sha256 !== next.sha256;
+        // the same preview drawn again with other content says so until it is closed or opened again, also after an answer it could not be drawn from
+        const before = rt.seen;
+        if (before && before.id === next.id) {
+          moved = before.sha256 !== next.sha256;
+          next.changed = before.changed || moved;
+        }
         preview.changed = next.changed;
       }
     }
     const flows = stateOf("flows");
     newRoutine.set(model.routineFlows(flows ? flows.value : null), ctx.can("routine-create"));
+    const inPreview = () => screen?.panel.el.querySelector("[data-part=routine-preview]") || null;
+    const held = Boolean(inPreview()?.contains(document.activeElement));      // asked before the drawing, which gives the focus to a new button
     put({ kind: "routines", model: model.routinesModel({ state, preview, canWrite, notes: rt.notes }) }, next);
     rt.drawn = next;      // what the preview shows now: the approval and the consent send its hashes
+    rt.seen = next || rt.seen;
+    // other content is never one key press from its approval: the focus goes to the line that says it changed, or the line comes into view
+    const line = /** @type {HTMLElement | null} */ (moved ? inPreview()?.querySelector("[role=status]") || null : null);
+    if (line && held) line.focus();
+    else if (line) line.scrollIntoView({ block: "nearest" });
   }
 
   /** @param {string} name @param {string} text */
@@ -488,7 +499,7 @@ export function mount(first) {
     if (!project || !r || typeof r.id !== "number") return;
     if (rt.preview) rt.preview.release();
     delete rt.notes[name];
-    rt.drawn = null;
+    rt.drawn = rt.seen = null;
     rt.preview = use("routines", ctx.api.routines, project, { id: r.id });
     draw();
   }
@@ -496,7 +507,7 @@ export function mount(first) {
   function closePreview() {
     if (rt.preview) rt.preview.release();
     rt.preview = null;
-    rt.drawn = null;
+    rt.drawn = rt.seen = null;
     draw();
   }
 
@@ -514,7 +525,7 @@ export function mount(first) {
       await ctx.api.routineApprove(p, shown.id, shown.sha256, shown.language);
       if (rt.preview) rt.preview.release();
       rt.preview = null;
-      rt.drawn = null;
+      rt.drawn = rt.seen = null;
     });
   }
 

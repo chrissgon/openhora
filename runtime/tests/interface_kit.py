@@ -34,7 +34,6 @@ needs_node = pytest.mark.skipif(NODE is None, reason="node is not installed: the
 
 # --- the fake documents ------------------------------------------------------------------------------------------------------
 
-# The Floor's fake document (test_interface_floor.py): enough to build and press the cards.
 # For a call that follows work no number of turns bounds (a digest of crypto.subtle): `waitFor` waits until `holds`, at most `ms`, then fails with what
 # `seen` gives. FAKE_DOM and the fake document of run_lobby_node export it.
 WAIT_FOR = r"""
@@ -47,6 +46,7 @@ export async function waitFor(holds, seen, ms = 2000) {
 }
 """
 
+# The Floor's fake document (test_interface_floor.py): enough to build and press the cards.
 FAKE_DOM = r"""
 class FakeText { constructor(data) { this.data = String(data); this.parent = null; this.isText = true; } get textContent() { return this.data; } }
 function matches(node, selector) {

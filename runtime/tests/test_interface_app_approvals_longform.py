@@ -252,6 +252,116 @@ console.log(JSON.stringify(out));
     assert out["changedAgain"]["lines"] == [CHANGED_WHILE_OPEN] and out["openedAgain"]["lines"] == [], "opened again with the preview open, it is gone too"
 
 
+# The keyboard: Enter presses what holds the focus (a button's click; the line, a `div`, has none).
+KEYS = r"""
+const box = () => panel().querySelector(".wb-blk-pl-preview");
+const lineOf = () => (box() ? box().querySelector("[role=status]") : null);
+const on = () => {
+  const a = document.activeElement;
+  return a && a === lineOf() ? "the line" : a ? `${a.tagName} ${a.textContent}` : null;
+};
+const enter = async () => { document.activeElement.click(); await settle(); };
+const read = async (answer) => { S.answers.routine["1"] = answer; await reads.reload("write"); await settle(); };
+const open = async () => { press(rowOf(panel(), "morning"), "Review and approve"); await settle(); };
+const scrolled = [];
+FakeNode.prototype.scrollIntoView = function () { scrolled.push(this.attrs.role || this.tagName); };
+const out = {};
+"""
+
+
+def keys(tmp_path, first: dict, body: str, **answers) -> dict:
+    scenario = state_of(tmp_path, "routines", routine={"1": first}, **answers)
+    script = 'import { FakeNode } from "@FAKE@";\n' + KEYS + body + "\nconsole.log(JSON.stringify(out));\n"
+    for name, value in (("@A@", preview_of(ROUTINES[0], HASH_A)), ("@B@", preview_of(ROUTINES[0], HASH_B))):
+        script = script.replace(name, json.dumps(value))
+    return node(tmp_path, scenario, script)
+
+
+@needs_node
+def test_path_3_a_second_enter_after_the_consent_approves_nothing(tmp_path):
+    out = keys(tmp_path, preview_of(ROUTINES[0], HASH_A, consent=True), r"""
+await open();
+named(box(), "Give this routine's consent")[0].focus();
+S.answers.routine["1"] = @B@;      // what the service gives once the consent is written
+await enter();
+await waitFor(() => sent("routineChange").length === 1, () => calls);      // the mount hashes the warning first
+await settle();
+out.focus = on();
+await enter();
+out.approved = sent("routineApprove");
+""")
+    assert out["approved"] == [], "the content the consent made was not read: a second Enter approves nothing"
+    assert out["focus"] == "the line"
+
+
+@needs_node
+def test_path_3_each_change_of_an_open_preview_takes_the_focus_to_the_line_and_the_same_content_does_not(tmp_path):
+    out = keys(tmp_path, preview_of(ROUTINES[0], HASH_A), r"""
+await open();
+const approveButton = () => named(box(), "Approve this content")[0];
+approveButton().focus();
+await read({ ...@A@, model_word: "example-model-redrawn" });
+out.same = on();
+await read(@B@);
+out.first = on();
+await enter();
+out.sent = sent("routineApprove");
+approveButton().focus();
+await read(@A@);
+out.second = on();
+await read({ ...@A@, model_word: "example-model-again" });
+out.kept = on();
+""")
+    assert out["same"] == "BUTTON Approve this content", "the same content drawn again leaves the focus where it was"
+    assert out["first"] == "the line" and out["sent"] == [], "somebody else changed the content: Enter approves nothing"
+    assert out["second"] == "the line", "a second change says so again"
+    assert out["kept"] == "the line"
+
+
+@needs_node
+def test_path_3_a_change_does_not_steal_the_focus_from_elsewhere_and_brings_the_line_into_view(tmp_path):
+    out = keys(tmp_path, preview_of(ROUTINES[0], HASH_A), r"""
+await open();
+named(rowOf(panel(), "morning"), "Cancel")[0].focus();
+await read(@B@);
+out.row = on();
+out.rowScrolled = scrolled.splice(0);
+const name = [...panel().querySelector("details").walk()].find((n) => n.tagName === "INPUT");
+name.focus();
+await read(@A@);
+out.field = document.activeElement === name;
+out.fieldScrolled = scrolled.splice(0);
+await read({ ...@A@, model_word: "example-model-redrawn" });
+out.sameScrolled = scrolled.splice(0);
+""")
+    assert out["row"] == "BUTTON Cancel" and out["field"] is True, "the focus stays where the person put it"
+    assert out["rowScrolled"] == ["status"] and out["fieldScrolled"] == ["status"], "and the line is brought into view, at each change"
+    assert out["sameScrolled"] == []
+
+
+@needs_node
+def test_path_3_a_preview_that_comes_back_with_other_content_after_an_answer_that_could_not_be_read_says_so(tmp_path):
+    out = keys(tmp_path, preview_of(ROUTINES[0], HASH_A), r"""
+const gap = { ...@A@, approve: undefined };      // the service could not work out what an approval covers
+const lines = () => (lineOf() ? 1 : 0);
+await open();
+await read(gap);
+out.gone = box() === null;
+await read(@A@);
+out.sameBack = lines();
+await read(gap);
+await read(@B@);
+out.otherBack = lines();
+await open();
+out.opened = lines();
+await read(gap);
+press(rowOf(panel(), "morning"), "Review and approve");
+await read(@A@);
+out.openedInTheGap = lines();
+""")
+    assert out == {"gone": True, "sameBack": 0, "otherBack": 1, "opened": 0, "openedInTheGap": 0}
+
+
 CONSENT_LINE = "act(name, async () => ctx.api.routineChange(p, shown.id, { consent: true, warning_sha256: await sha256Hex(warning, subtle) }));"
 CONSENT_PLANT = ("act(name, async () => { const fresh = await ctx.api.routines(p, { id: shown.id }); "
                  "return ctx.api.routineChange(p, shown.id, { consent: true, warning_sha256: fresh.approve.warning_sha256 }); });")
