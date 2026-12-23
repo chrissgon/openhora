@@ -9,6 +9,8 @@ of them. When the provider has closed, `finish` writes the chats of the listed s
 `<state folder>/messaging-<platform>-untold.json` (0600), and the next start tells them QUEUE_STOPPED ("send it again") before its first cards. A chat whose
 line the bridge already had (waiting, being started, read by the interpreter) and could not tell of the stop goes there too. Nothing is ever replayed, so nothing can be done twice or in another project.
 
+A message sent while no provider listened comes as an update marked `missed`, with no word of it (Discord; DISCORD-GAP): its sender is told the same sentence, once.
+
 A provider that is polled loses no message (its place is saved after the batch). Not covered: a kill or a crash, the one message whose handling
 the signal cuts, and what the inbox drops when it is full. No log line holds a sender, a chat or a text. Standard library only. Runs on Python 3.9.
 """
@@ -32,7 +34,8 @@ class StopBridge(bridge.Bridge):
     def __init__(self, *args, state_dir: str, wall=time.time, **more):
         super().__init__(*args, **more)
         self.untold_path, self.wall = os.path.join(state_dir, FILE.format(platform=self.platform)), wall
-        self.tried = {}                    # chat -> when `tick` last tried to tell it
+        self.tried = {}                    # chat -> when it last could not be told
+        self.told = {}                     # chat -> the connection (`generation`) on which it was told
         self.untold = self.read_untold()   # chat -> when it was not answered
 
     # --- the file ------------------------------------------------------------------------------------------------
@@ -94,6 +97,8 @@ class StopBridge(bridge.Bridge):
         listed = self.projects_for(chat)
         if not listed or not self.said_stopped(chat, self.project_of(chat, listed)):
             return False
+        self.told[chat] = getattr(getattr(self.messenger, "session", None), "generation", 0)
+        self.tried.pop(chat, None)
         self.forget(chat)
         return True
 
@@ -116,9 +121,26 @@ class StopBridge(bridge.Bridge):
     def handle(self, update: dict) -> None:
         """A chat not told yet that writes is told first, or not at all: "send it again" after its new message was served would ask for that one twice."""
         chat = str(update.get("chat"))
+        if update.get("missed") is True:
+            return self.missed(chat) if chat == str(update.get("sender")) else None
         if chat in self.untold and not self.tell_untold(chat):
             self.forget(chat)
         super().handle(update)
+
+    def missed(self, chat: str) -> None:
+        """A message the provider found that was sent while nobody listened (`missed`, providers/messenger/README.md). A sentence already said on this connection
+        covers it. With a newer line of the chat behind it nothing is said: "send it again" would ask for that one twice."""
+        session = self.messenger.session
+        with session.inbox_cv:
+            newer = any(u.get("chat") == chat and u.get("action") is None and not u.get("missed") for u in session.inbox)
+        if newer or not self.projects_for(chat) or self.told.get(chat) == session.generation:
+            return
+        self.untold[chat] = self.wall()
+        if not abs(self.wall() - self.tried.get(chat, 0.0)) < RETRY:
+            self.tried[chat] = self.wall()
+            self.tell_untold(chat)
+        if chat in self.untold:
+            self.save_untold()
 
     # --- the stop --------------------------------------------------------------------------------------------------
 
