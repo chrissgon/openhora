@@ -125,6 +125,8 @@ ATT_DISCARDED: Ana Lima descartado.
 ATT_DUPLICATE: Ana Lima já espera pela sua resposta (arquivo 42).
 ATT_EXPIRED: Ana Lima esperou mais de 2 dias e foi apagado. Envie de novo.
 ATT_FETCH_FAILED: Não foi possível baixar o arquivo. Envie de novo.
+ATT_FORWARDED: Veio de uma mensagem encaminhada.
+ATT_FORWARDED_EMAIL: Veio dentro de um e-mail encaminhado.
 ATT_GONE: Esse arquivo não pode mais ser baixado de social-x. Envie de novo.
 ATT_HELD_FULL: 3 arquivos já esperam pela sua resposta. Responda a eles primeiro: envie "/pending" para ver quais são.
 ATT_IMAGE_NOT_SOURCE: Imagens não viram fonte; posso salvar no Drive ou no OneDrive.

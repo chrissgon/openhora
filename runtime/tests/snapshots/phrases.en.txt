@@ -125,6 +125,8 @@ ATT_DISCARDED: Discarded Ana Lima.
 ATT_DUPLICATE: Ana Lima already waits for your answer (file 42).
 ATT_EXPIRED: Ana Lima waited more than 2 days and was deleted. Send it again.
 ATT_FETCH_FAILED: The file could not be fetched. Send it again.
+ATT_FORWARDED: It came in a forwarded message.
+ATT_FORWARDED_EMAIL: It came inside a forwarded e-mail.
 ATT_GONE: That file can no longer be fetched from social-x. Send it again.
 ATT_HELD_FULL: 3 files wait for your answer already. Answer them first: send "/pending" to see them.
 ATT_IMAGE_NOT_SOURCE: Images are not added to the project; I can save them to Drive or OneDrive.
