@@ -238,12 +238,19 @@ def smtp_connect(host: str, port: int, security: str, timeout: float = 30.0, con
                        "server does not speak TLS here") from None
 
 
-def imap_connect(host: str, port: int, security: str, timeout: float = 30.0, context=None) -> imaplib.IMAP4:
-    """An IMAP connection, TLS from the first byte (or plain for a test). The caller logs in."""
+def imap_connect(host: str, port: int, security: str, timeout: float = 30.0, context=None, opened=None) -> imaplib.IMAP4:
+    """An IMAP connection, TLS from the first byte (or plain for a test). The caller logs in. `opened` is called with the connection when it is
+    open and nothing the server says has been read yet."""
+    kind = imaplib.IMAP4_SSL if security == "ssl" else imaplib.IMAP4
+    if opened is not None:
+        class Opened(kind):
+            def open(self, *args, **options):
+                super().open(*args, **options)
+                opened(self)
     try:
         if security == "ssl":
-            return imaplib.IMAP4_SSL(host, port, ssl_context=context or tls_context(), timeout=timeout)
-        return imaplib.IMAP4(host, port, timeout=timeout)
+            return (kind if opened is None else Opened)(host, port, ssl_context=context or tls_context(), timeout=timeout)
+        return (kind if opened is None else Opened)(host, port, timeout=timeout)
     except ssl.SSLError as e:
         raise TlsError(f"the TLS handshake with the IMAP server failed ({e.__class__.__name__}): the certificate is not trusted, or the "
                        "server does not speak TLS here") from None
