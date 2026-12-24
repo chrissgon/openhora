@@ -8,6 +8,7 @@ Run: uv run --with pytest==9.1.1 pytest runtime/tests/test_phone_unclassified_pl
 """
 from __future__ import annotations
 
+import os
 import re
 
 import phone_said as ps
@@ -81,3 +82,19 @@ def test_vacuity_the_old_phone_reply_is_noticed_by_the_check():
     old = "The planning agent did not name a flow or a skill for request 8\n\nCancel it with /cancel 8, name a flow on the platform's page, or start again with /new <text>"
     assert any(p.startswith("command") for p in problems(old)) and any("did not name a flow" in p for p in problems(old))
     assert problems(PROSE.strip()) == ["the router's prose"] and problems(SENTENCE) == []
+
+
+def test_a_phone_told_of_a_skill_that_cannot_run_gets_the_approved_sentence_and_the_next_step_and_the_request_stays_open(world, monkeypatch):
+    """#1439: the one case of an unclassified question that is not "say it another way?": the work is understood and cannot be done yet."""
+    with_senders(world)
+    router_says(world, FLOW)
+    manifest = st.load("manifest")
+    os.remove(manifest.path(ops.core.ROOT, "demo-writes"))
+    out = phone(world, "Something for the demo flow.")
+    item = ops.pending(world["path"], out["pending_id"])
+    request = item["task_id"]
+    said = out["reply"]
+    assert phrases.text("BODY_CANNOT_YET", None, request=request) in said and SENTENCE not in said
+    assert phrases.phone("NOT_NAMED_NEXT_PHONE", None, request=request) in said
+    assert "python3" not in said and "route --" not in said
+

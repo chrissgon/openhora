@@ -2,11 +2,17 @@
 task, and the reason is its own value of the record. Offline, on the stand-in tree of test_router_step.py."""
 from __future__ import annotations
 
+import json
 import os
 
 import pytest
 
+import phrase_kit as pk
 import standin_tree as st
+import test_ops_routines as routines_kit
+import test_plan_deliveries as many
+from test_ops_flows import world  # noqa: F401  (a fixture)
+from test_ops_routines import clock  # noqa: F401  (a fixture)
 from test_router_step import FLOW_REPLY, SKILL_REPLY, reply, requested, tree  # noqa: F401  (tree is a fixture)
 
 ops = st.load("ops")
@@ -30,7 +36,8 @@ def test_a_route_to_a_skill_with_no_manifest_opens_no_plan_and_creates_no_task(t
     assert (out["kind"], out["ending"]) == ("question", "unclassified")
     item = ops.pending(path, out["pending_id"])
     assert item["kind"] == "question" and item["payload_sha256"] is None     # the person is told; nothing to approve
-    assert item["body"] == st.load("ops_say").NOT_NAMED.format(request=request["request"])    # today's sentence
+    assert item["title"] == "This cannot be done yet"
+    assert item["body"] == f"I can't do request {request['request']} yet: openhora does not do this kind of work yet."
     assert item["payload"]["not_runnable"]["skill"] == "demo-writes"
     assert "has no runtime manifest" in item["payload"]["not_runnable"]["reason"]
     assert ops.status(path)["requests"][0]["tasks"] == []
@@ -74,3 +81,113 @@ def test_an_imported_skill_in_a_flow_plans_as_before():
     assert plan.from_flow(flow, str(st.REPO), []) == [
         {"key": "a", "skill": "ops-tidy-notes", "title": "Tidy", "text": "tidy.", "depends_on": [],
          "milestone": False, "mandatory_milestone": False, "web": False, "imported": True}]
+
+
+# --- what follows the refusal ----------------------------------------------------------------------------------------------------
+
+deliveries = many.tree      # the stand-in of several deliveries, under a name of its own
+STARTS = "I start the profile now."
+
+
+def no_path(text: str) -> None:
+    assert "runtime-manifest" not in text and "knows nothing" not in text
+
+
+def test_a_manifest_that_is_not_json_is_refused_too_and_the_message_holds_no_path(tree):
+    with open(manifest.path(str(tree["tree"]), "demo-writes"), "w", encoding="utf-8") as f:
+        f.write("{not json")
+    with pytest.raises(plan.NotRunnable) as refused:
+        plan.from_skill("demo-writes", "t", str(tree["tree"]))
+    assert str(refused.value) == "the skill demo-writes cannot be run yet" and "runtime-manifest" in refused.value.reason
+
+
+def test_deliveries_with_nothing_to_plan_keep_the_record_of_each_refusal(deliveries):
+    without_manifest(deliveries)
+    many.reply(deliveries, many.WRITES)
+    out = many.routed(deliveries, many.TWO)
+    item = ops.pending(str(deliveries["project"]), out["pending_id"])
+    assert item["kind"] == "question"
+    assert [r["skill"] for r in item["payload"]["not_runnable"]] == ["demo-writes", "demo-writes"]
+
+
+def test_the_plan_never_prints_the_agents_words_of_a_refused_delivery_and_counts_what_was_asked(deliveries):
+    os.remove(manifest.path(str(deliveries["tree"]), "eng-implement"))
+    many.reply(deliveries, many.WRITES, "reply-alpha.md")
+    many.reply(deliveries, many.OUTSIDE.replace("demo-code", "eng-implement") + STARTS + "\n", "reply-beta.md")
+    many.configure(deliveries, {**many.AGENTS, "planning": {"pack": "planning", "max_runs_per_day": 10}})
+    path = str(deliveries["project"])
+    said = ops.say(path, many.TWO)
+    [listed] = ops.pending(path)["pending"]
+    item = ops.pending(path, listed["id"])
+    assert item["kind"] == "plan", said
+    assert item["title"] == "Plan: 2 deliveries (1 task)"
+    assert STARTS not in item["body"] and STARTS not in said["reply"]
+    assert any(pk.said(line, "PHONE_NOT_PLANNED", n=1, item="beta: who buys first") for line in said["reply"].splitlines())
+
+
+def test_a_delivery_that_reads_what_a_refused_one_writes_is_not_planned_either():
+    def routed(item, skill):
+        return {"item": item, "reply": f"reply {skill}", "route": {"kind": "route", "line": skill,
+                                                                  "checked": {"ok": True, "skill": skill}}}
+    out = plan.combine({"id": 1, "title": "Two", "text": "- a\n- b"},
+                       [routed("a", "brand-profile"), routed("b", "brand-voice")], {}, {}, str(st.REPO), pack=[],
+                       limits={"max_running": 1, "timeout_seconds": 60, "retries": 0}, past=[], imported={})
+    assert out["tasks"] == [] and out["plan"] is None
+    second = out["unrouted"][1]
+    assert second["why"] == "the skill brand-profile cannot be run yet"
+    assert (second["not_runnable"]["skill"], second["not_runnable"]["needs"]) == ("brand-profile", "a")
+
+
+def test_a_delivery_routed_again_after_its_brief_records_the_refusal_and_shows_no_path_and_no_words_of_the_agent(deliveries):
+    many.reply(deliveries, many.CLARIFY)
+    many.reply(deliveries, many.WRITES + STARTS + "\n", "reroute-reply.md")
+    path = str(deliveries["project"])
+    out = ops.route(path, ops.request(path, "Make the invented studio known.", title="Invented request")["request"])
+    many.approve(deliveries, out["pending_id"])
+    without_manifest(deliveries)
+    after = many.run_and_release(deliveries)["after"]["reroute"]
+    card = ops.pending(path, after["pending_id"])
+    assert card["payload"]["not_runnable"]["skill"] == "demo-writes"
+    assert "the skill demo-writes cannot be run yet" in card["body"] and STARTS not in card["body"]
+    no_path(card["body"])
+
+
+def test_a_routine_of_such_a_flow_is_not_made_or_approved_and_an_active_one_keeps_firing(world, clock):
+    path = world["path"]
+    made = routines_kit.make(world)
+    routines_kit.approve(world, made["id"])
+    draft = routines_kit.make(world, name="evening")
+    os.remove(manifest.path(str(world["tree"]), "demo-writes"))
+    for refused in (lambda: routines_kit.make(world, name="noon"), lambda: ops.routine_change(path, made["id"], at=routines_kit.OTHER_AT),
+                    lambda: ops.routine_approve(path, draft["id"], ops.routine_approve(path, draft["id"])["approve"]["sha256"])):
+        with pytest.raises(ops_core.OpsError) as e:
+            refused()
+        assert str(e.value) == "the skill demo-writes cannot be run yet"
+    [fired] = routines_kit.tick(world, clock.to(hours=2))
+    assert fired["status"] == "created"
+
+
+@pytest.mark.parametrize("language", ["en", "pt-BR"])
+def test_the_conversation_says_the_approved_sentence_and_the_next_step(deliveries, language):
+    without_manifest(deliveries)
+    path_of = deliveries["project"] / "docs" / "workbench" / "runtime.json"
+    raw = json.loads(path_of.read_text(encoding="utf-8"))
+    raw["language"] = language
+    path_of.write_text(json.dumps(raw), encoding="utf-8")
+    many.configure(deliveries, {**many.AGENTS, "planning": {"pack": "planning", "max_runs_per_day": 10}})
+    many.reply(deliveries, many.WRITES + STARTS + "\n")
+    said = ops.say(str(deliveries["project"]), "Who buys first?")
+    text = said["reply"]
+    sentence = st.load("phrases").text("BODY_CANNOT_YET", {"language": language}, request=said["request_id"])
+    assert sentence in text and STARTS not in text
+    assert (sentence == f"I can't do request {said['request_id']} yet: openhora does not do this kind of work yet.") == (language == "en")
+    assert f"/cancel {said['request_id']}" in text and "say it another way" not in text
+    assert said["pending_id"], "the request stays open: the next step offers to cancel it"
+
+
+def test_the_list_on_a_phone_says_the_approved_sentence_too():
+    pending = st.load("messaging_pending")
+    item = {"id": 4, "kind": "question", "title": "This cannot be done yet", "body": "I can't do request 7 yet: openhora does not do this kind of work yet.",
+            "payload": {"ending": "unclassified", "not_runnable": {"skill": "demo-writes", "reason": "x"}}}
+    listed = pending.line(item, {"language": "pt-BR"})
+    assert st.load("phrases").text("BODY_CANNOT_YET", {"language": "pt-BR"}, request=7) in listed and "#4" in listed

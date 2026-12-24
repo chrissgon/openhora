@@ -189,10 +189,22 @@ def _names_imported(loaded: dict):
     return None
 
 
+def _check_runnable(loaded: dict) -> None:
+    """A flow with a skill a run would refuse at its start is not made, changed or approved as a routine (#1439). One already
+    active keeps firing: fire() plans it with refuse False, and its other tasks run."""
+    for t in loaded["tasks"]:
+        if t.get("skill"):
+            try:
+                plan.runnable(t["skill"], core.ROOT)
+            except plan.NotRunnable as e:
+                raise core.OpsError(str(e), 2) from None
+
+
 def _check_flow(ctx: dict, name: str, params: dict) -> dict:
     loaded = _flow(ctx, name)
     if _names_imported(loaded):
         raise core.OpsError(f"{IMPORTED_REFUSAL}: {_names_imported(loaded)} in the flow {name}", 2)
+    _check_runnable(loaded)
     for t in loaded["tasks"]:
         if "step" in t:
             try:
@@ -432,6 +444,7 @@ def routine_approve(project: str, routine_id: int, sha256: str | None = None, la
     if sha256 != shown["sha256"]:
         raise _other_hash(shown["sha256"], sha256)
     _require_language_shown(routine_id, channel, language_shown, shown["content"].get("language"))
+    _check_runnable(_flow(ctx, record["flow"]))
     try:
         core._stored(ctx, ctx["store"].routine_approve, routine_id, sha256=sha256, by="user", content=shown["content"], read=record)
     except core.OpsError as refused:
@@ -596,7 +609,7 @@ def fire(ctx: dict, record: dict, slot: str, now) -> dict:
         bound = flow_files.bind(loaded, record["params"], now, {})
         ops_flows._check_sources(ctx, bound["flow"])
         agents = plan.agent_skills(cfg, core.ROOT)
-        tasks = plan.from_flow(bound["flow"], core.ROOT, plan.pack_skills(cfg, core.ROOT))
+        tasks = plan.from_flow(bound["flow"], core.ROOT, plan.pack_skills(cfg, core.ROOT), refuse=False)
         tasks = [dict(t) for t in tasks]
         for t in tasks:
             plan.assign(t, agents, imported=(cfg.get("imported_skills") or {}).get("skills", {}))
