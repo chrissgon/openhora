@@ -286,8 +286,12 @@ const pos = at(bruno);
 const art = w.el.querySelector(".wb-scr-03-art");
 const other = clone(NORTHWIND_WORLD);
 other.figures.find((f) => f.id === "ada").state = "idle";
+const nodes = () => Array.from(w.el.querySelectorAll("[data-agent]"));
+const left = () => nodes().map((n) => n.dropped || 0);
+const stood = left();
 w.set(other);
-const out = { same: w.el.querySelector('[data-agent="bruno"]') === bruno, samePos: JSON.stringify(at(bruno)) === JSON.stringify(pos), sameArt: w.el.querySelector(".wb-scr-03-art") === art };
+const stayed = JSON.stringify(left()) === JSON.stringify(stood);
+const out = { stayed, same: w.el.querySelector('[data-agent="bruno"]') === bruno, samePos: JSON.stringify(at(bruno)) === JSON.stringify(pos), sameArt: w.el.querySelector(".wb-scr-03-art") === art };
 const without = clone(NORTHWIND_WORLD);
 without.figures = without.figures.filter((f) => f.id !== "bruno");
 w.set(without);
@@ -320,6 +324,7 @@ def test_the_building_keeps_its_figure_elements_across_sets_and_a_typing_figure_
     assert out["same"] and out["samePos"], "a figure's element survives a change of another agent, at the same place"
     assert out["sameArt"], "the art element is kept while its dress, scale and camera stay"
     assert out["removed"], "a figure whose agent left leaves"
+    assert out["stayed"], "no figure is taken out of the page in a redraw: a press that starts on one gets its click, and it keeps the focus"
     assert out["pictureChanged"], "a typing figure paints another frame"
     assert out["canvasKept"], "on the same canvas, so that a press on it gets its click"
     assert out["hadHead"], "the fixture's figure has a head, so the kept-head check is not vacuous"

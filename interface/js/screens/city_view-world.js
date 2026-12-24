@@ -1796,8 +1796,8 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
       lawnBack.style.setProperty("background-color", painter.fallbacks.yard());
       if (dressChanged) { stale.clear(); lightDirty = true; }
       if (plan && plan !== before) {
-        control.measure(measure());
         if (!before) {
+          control.measure(measure());
           control.start({ kind: "city" }, given, 0, { cityRest });
           // a target asked for before the plan came: framed at once, with no flight
           if (pendingTarget) { const t = pendingTarget; pendingTarget = null; if (!flyTo(t, { animate: false })) pendingTarget = t; }
@@ -1806,6 +1806,7 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
           const old = focus ? before.buildings.find((f) => f.id === focus) : null;
           const now = focus ? plan.buildings.find((f) => f.id === focus) : null;
           control.replan(plan.extent, old && now ? { from: old, to: now } : null);
+          control.measure(measure());
           if (pendingTarget) { const t = pendingTarget; pendingTarget = null; if (!flyTo(t, { animate: false })) pendingTarget = t; }
         }
         replace = true;

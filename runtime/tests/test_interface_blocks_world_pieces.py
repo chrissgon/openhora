@@ -588,8 +588,32 @@ const watch = (name, block, models) => {
 const ada = { name: "Ada", state: "working", look: lookFor("ada"), pose: "type", dir: "up", scale: 3, step: { kind: "writing", target: "a.md" } };
 watch("figure", createFigure({ paint: () => {} }), [ada, { ...ada, pose: "walk", dir: "down", marked: true }]);
 watch("owl", createOwl({ paint: () => {} }), [{ frame: "type", scale: 3 }, { frame: "raise", scale: 3 }]);
+// what stays around the picture is left in the page too: the wing's button (its focus, a press on it) and a figure's label
+const around = (name, block, model, cls) => {
+  block.set(model);
+  const find = () => block.el.children.find((n) => (n.attrs.class || "") === cls);
+  const node = find(), was = node ? node.dropped || 0 : -1;
+  block.mark(true); block.mark(false); block.mark(true); block.setFrame(1); block.rescale(2);
+  if (name === "wing") block.set(model);
+  out[name] = { there: Boolean(node) && find() === node, taken: node ? (node.dropped || 0) - was : -1 };
+};
+around("wing", createOwl({ paint: () => {} }), { frame: "raise", scale: 3 }, "wb-blk-wp-owl-wing");
+around("head", createFigure({ paint: () => {} }), ada, "wb-blk-wp-head");
+// a dimmed figure stays dim at another scale
+const dimmed = createFigure({ paint: () => {} });
+dimmed.set({ ...ada, dim: true });
+dimmed.rescale(2);
+out.dim = dimmed.el.children[0].attrs.class;
 console.log(JSON.stringify(out));
 """
+
+
+@needs_node
+def test_what_stays_around_a_picture_is_never_taken_out_and_a_dimmed_figure_stays_dim_at_another_scale(tmp_path):
+    out = run_node(tmp_path, KEPT)
+    for name in ("wing", "head"):
+        assert out[name] == {"there": True, "taken": 0}, (name, out[name])
+    assert "is-dim" in out["dim"] and "is-x2" in out["dim"], out["dim"]
 
 
 @needs_node

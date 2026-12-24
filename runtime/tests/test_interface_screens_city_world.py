@@ -1177,41 +1177,65 @@ console.log(JSON.stringify({ first, frames, working: names().filter((n) => n.inc
 
 
 @needs_node
-@pytest.mark.parametrize("change", ["removed", "columns"])
+@pytest.mark.parametrize("change", ["removed", "added", "columns"])
 def test_a_plan_that_changes_places_every_mounted_box_and_sizes_every_interior_again_with_no_fade(tmp_path, change):
+    """The plans are made as the page makes them (`cityPlan`): a project removed or added before the one the person is inside moves its footprint, and the camera
+    moves with it before any frame, so that nothing is seen to move, hide or leave the page."""
     out = node(tmp_path, RIG + MARK + PRESSED.replace("LAYOUT", "desk") + r"""
+import { cityPlan } from "@JS@/office/city/plan.js";
+import { facadesOf } from "@JS@/app/models/city.js";
 const [a, b, f] = model.plan.buildings;
 /* two interiors mounted, the last of them shown */
 for (const x of [b, f]) { route = x.id; world.flyTo({ kind: "building", id: x.id }); await still(); }
-const wide = (w) => model.plan.buildings.map((q) => (q.id === f.id ? { ...q, w } : q));
+const shape = (p) => ({ id: p.id, ...(p.cols !== undefined ? { cols: p.cols } : {}), ...(p.floors !== undefined ? { floors: p.floors } : {}) });
+const planned = (list) => { const plan = cityPlan(list.map(shape)); return { ...model, projects: list, plan, facades: facadesOf(plan, list) }; };
+const listed = model.projects;
+const first = planned(listed);
+world.set(first); await still();
 const rows = [];
-const read = async (next, what) => {
+const read = async (next, what, steady) => {
+  const where = (p) => { const q = p.buildings.find((x) => x.id === f.id); return c.worldToScreen(q.x, q.y); };
+  const before = where(world.lastPlan || rows.plan || first.plan), zoom = c.zoom;
   world.set(next);
-  let faded = false;
-  for (let i = 0; i < 20; i++) { await run(1, 16, 2); const int = world.interiorOf(f.id).el; if (!int.hidden && Number(int.style.props["--wb-int-a"]) !== 1) faded = true; }
+  rows.plan = next.plan;
+  let faded = 0, hidden = 0, gone = 0, moved = 0, zoomed = 0;
+  for (let i = 0; i < 40; i++) {
+    if (i) await run(1, 16, 2);
+    const int = world.interiorOf(f.id) && world.interiorOf(f.id).el;
+    const box = boxes(world).find((n) => n.attrs["data-project"] === f.id);
+    if (!int || !box || !box.querySelector(".wb-scr-02-int")) { gone += 1; continue; }
+    if (int.hidden) hidden += 1; else if (Number(int.style.props["--wb-int-a"]) !== 1) faded += 1;
+    const at = where(next.plan);
+    if (steady && Math.hypot(at.x - before.x, at.y - before.y) > 1) moved += 1;
+    if (Math.abs(c.zoom - zoom) > 0.001) zoomed += 1;
+  }
   await still();
   const p = stats(world).p, off = [];
   for (const q of next.plan.buildings) {
     const box = boxes(world).find((n) => n.attrs["data-project"] === q.id);
-    if (!box) continue;
+    /* a building far from the view waits unplaced for its turn (the fake document keeps its box in the page) */
+    if (!box || (q.id !== f.id && !box.getAttribute("data-placed"))) continue;
     const px = (k) => Number((box.style.props[k] || "0px").replace("px", ""));
     if (px("left") !== q.x * p || px("top") !== q.y * p || px("width") !== q.w * p) off.push([q.id, "box", px("left"), q.x * p, px("top"), q.y * p, px("width"), q.w * p]);
     if (world.interiorOf(q.id) && box.querySelector(".wb-scr-02-int") && px("--wb-int-w") !== q.w * Math.max(p, 0.5)) off.push([q.id, "int", px("--wb-int-w"), q.w]);
   }
-  rows.push({ what, faded, off });
+  const was = first.plan.buildings.find((x) => x.id === f.id), now = next.plan.buildings.find((x) => x.id === f.id);
+  rows.push({ what, faded, hidden, gone, moved, zoomed, off, shifted: Math.hypot(now.x - was.x, now.y - was.y) });
 };
 if ("CHANGE" === "removed") {
-  /* the first project goes: the others move up */
-  const moved = model.plan.buildings.slice(1).map((q, i) => ({ ...q, x: model.plan.buildings[i].x, y: model.plan.buildings[i].y }));
-  await read({ ...model, plan: { ...model.plan, key: "removed", buildings: moved } }, "removed");
+  await read(planned(listed.filter((p) => p.id !== a.id)), "removed", true);
+} else if ("CHANGE" === "added") {
+  await read(planned([{ ...listed.find((p) => p.id === a.id), id: "000000000001", name: "New" }, ...listed]), "added", true);
 } else {
-  await read({ ...model, plan: { ...model.plan, key: "wider", buildings: wide(f.w + 320) } }, "wider");
-  await read({ ...model, plan: { ...model.plan, key: "narrower", buildings: wide(f.w) } }, "narrower");
+  const wide = (more) => planned(listed.map((p) => (p.id === f.id ? { ...p, cols: (p.cols || 4) + more } : p)));
+  await read(wide(3), "wider", false);
+  await read(wide(0), "narrower", false);
 }
-console.log(JSON.stringify(rows));
+console.log(JSON.stringify([...rows]));
 """.replace("CHANGE", change))
     for r in out:
-        assert r["off"] == [] and not r["faded"], r
+        assert r["off"] == [] and not (r["faded"] or r["hidden"] or r["gone"] or r["moved"] or r["zoomed"]), r
+    assert change == "columns" or out[0]["shifted"] > 100, f"the footprint the person is inside moves, or nothing is tested: {out}"
 
 
 @needs_node

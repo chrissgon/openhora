@@ -9,6 +9,7 @@
 
 import { decorIn, figureSpots } from "../office/idle-spots.js";
 import { h } from "../dom.js";
+import { syncChildren } from "../blocks/children.js";
 import { artCanvas, rescaleArt } from "../blocks/pixel-art.js";
 import { createFigure, createSizes } from "../blocks/world-figure.js";
 import { createOwl } from "../blocks/world-owl.js";
@@ -486,7 +487,7 @@ export function createInterior({ layout, paint, handlers = {}, clock = browserCl
       return o.el;
     });
     layer.place(z);
-    cam.replaceChildren(/** @type {HTMLElement} */ (artEl), ...pieces, ...tabs, ...figures, ...notes, ...markers, layer.sky, layer.map);
+    syncChildren(cam, [/** @type {HTMLElement} */ (artEl), ...pieces, ...tabs, ...figures, ...notes, ...markers, layer.sky, layer.map]);
     // the new figures are in the page now and can be measured: their heads are placed once, before the frame is painted
     stage.relayout();
     // a redraw drops what the pointer was over (its nodes are new) and keeps what the twin list's focus names; a figure that left drops its mark
