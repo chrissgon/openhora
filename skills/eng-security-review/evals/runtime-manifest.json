@@ -1,6 +1,23 @@
 {
   "skill": "eng-security-review",
+  "documents": [
+    {
+      "path": "docs/engineering/security-reviews/<date>.md",
+      "checks": [],
+      "platform": "read_only",
+      "bound_to_approval": false
+    }
+  ],
+  "machine_files": [],
+  "mandatory_milestone": false,
+  "asking_openings": [],
+  "gate": {
+    "effect": "dismiss",
+    "payload_file": ".workbench-local/payloads/<date>/payload.md"
+  },
   "reply_phrases": {
-    "gate_questions": ["alerts? (yes/no)"]
+    "gate_questions": [
+      "alerts? (yes/no)"
+    ]
   }
 }
