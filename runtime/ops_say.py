@@ -369,9 +369,8 @@ def _confirmed(project: str, ctx: dict, said: str, sender, plan_ok: dict, extras
         return phrases.text("PLAN_READING" if plan_confirm.reading(project, sender, plan_ok) else "PLAN_GONE", cfg)      # LINE-ONCE-2: a newer line of the sender is being read, and may change the plan
     state = item["state"]
     if state["state_question"]:
-        if not operations.permitted("status", "messaging", cfg["channels"], None, sender):
-            return phone_refusal.said(operations.not_enabled("status", "messaging"), "messaging", cfg)
-        return state_reply(project, cfg=cfg, channel="messaging")
+        may = operations.permitted("status", "messaging", cfg["channels"], None, sender)
+        return state_reply(project, cfg=cfg, channel="messaging") if may else phone_refusal.sentence(cfg)
     if state.get("question_done") is not None:      # ANY-QUESTION: the plan of a question about how the person's cards ended; the OK reads the list, nothing else
         if not operations.permitted("pending", "messaging", cfg["channels"], None, sender):
             return phone_refusal.said(operations.not_enabled("pending", "messaging"), "messaging", cfg)
@@ -1164,8 +1163,9 @@ def _say_route(project: str, ctx: dict, said: str, line_id: int, channel: str, a
         extras["task_id"] = request_id      # the reply is stored under the request it closed, so that the next line is not taken for the answer to an older question (S4)
         if channel == "messaging" and routed.get("next"):      # a phone is told the answer alone: the digest of the state is for the person who asked for the state (S14)
             return phone_questions.clean(routed["next"], ctx["cfg"]) + _asks().hint(ctx, channel, sender), None, None, True, routed.get("run_id")
-        return (state_reply(project, routed.get("next"), ctx["cfg"], channel) + _asks().hint(ctx, channel, sender),
-                None, None, True, routed.get("run_id"))
+        may = channel != "messaging" or operations.permitted("status", channel, ctx["cfg"]["channels"], None, sender)      # as in `_confirmed`: the state is told to who may read it
+        told = state_reply(project, routed.get("next"), ctx["cfg"], channel) if may else phone_refusal.sentence(ctx["cfg"])
+        return told + _asks().hint(ctx, channel, sender), None, None, True, routed.get("run_id")
     item = core._stored(ctx, ctx["store"].pending_get, routed["pending_id"]) if routed.get("pending_id") else None
     if item is None:
         failure = (routed.get("failure") or {}).get("reason") or "the router's run failed"

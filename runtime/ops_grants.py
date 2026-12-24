@@ -71,9 +71,10 @@ def _without_command(item: dict) -> dict:
     return item if len(kept) == len(card) else {**item, "body": phrases.card_text(kept), "payload": {**payload, "card": kept}}
 
 
-# The channels whose reader is told why a post or a pull request was refused in their own language. A read that names no channel gets the stored text: the messaging
+# The channels whose reader gets a task row whole, with why a post or a pull request was refused in their own language; a messaging sender is told that reason in their
+# language too (`task_view`, `private_view`). A read that names no channel gets the stored text: the messaging
 # bridge reads so, and it knows a card it sent by the hash of the decision's text, which must not follow the language of whoever is being served.
-SAID_TO = ("terminal", "page", "chat")      # the readers of a whole task row; a messaging sender too is told a refusal in their language (`task_view`, `private_view`)
+SAID_TO = ("terminal", "page", "chat")
 
 
 def _reader(ctx: dict, channel):

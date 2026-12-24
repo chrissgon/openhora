@@ -526,7 +526,8 @@ class Bridge(shell_kit.Jobs):
         named = settings["sender_profiles"].get(sender) or settings["channel_profile"]
         if (settings["profiles"].get(named) or {}).get("notices") != "actionable":
             return True
-        built = cards.build(project["name"], self.for_reader(project, item, key), self.messenger.capabilities(), settings["policy"], settings["notices"],
+        seen = item if item.get("kind") == "review" else self.for_reader(project, item, key)      # what a review offers does not depend on the language of its text: no read for it
+        built = cards.build(project["name"], seen, self.messenger.capabilities(), settings["policy"], settings["notices"],
                             settings["page_url"], operations=operations, sender=key, cfg=settings)
         return bool(built["actionable"])
 
