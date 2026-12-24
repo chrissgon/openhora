@@ -42,6 +42,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
 import flow_files  # noqa: E402
+import manifest  # noqa: E402
 import skill_meta  # noqa: E402
 import steps  # noqa: E402  (the kinds that bring a source in)
 
@@ -71,6 +72,12 @@ def accepts_brief(skill: str, root: str) -> bool:
 
 
 def can_research(root: str) -> bool:
+    """Whether the split may insert the research task: the research skill uses the web and a run would take it (a whole runtime
+    manifest, #1439)."""
+    try:
+        manifest.load(root, RESEARCH_SKILL)
+    except manifest.ManifestError:
+        return False
     return requires_web(RESEARCH_SKILL, root)
 
 

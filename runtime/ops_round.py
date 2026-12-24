@@ -51,6 +51,7 @@ import flow_files
 import imported
 import lab
 import language as language_rules  # the name ops.py gives it; the bodies read it so
+import phrases
 import plan
 import project_config
 import secret_state
@@ -135,7 +136,7 @@ def _reroute(ctx: dict, task: dict, returned: list, k: int, delivery: dict, appr
         return _not_rerouted(ctx, request, k, delivery, f"the router's run failed: {call['out']['failure']['reason']}",
                              "", run_id=call["out"]["run_id"])
     read, body = call["read"], call["body"]
-    why, tasks = None, None
+    why, tasks, refused = None, None, None
     if read["kind"] != "route":
         why = "the router asked" if read["kind"] == "question" else read.get("why") or "no route"
     else:
@@ -159,9 +160,13 @@ def _reroute(ctx: dict, task: dict, returned: list, k: int, delivery: dict, appr
                 language_rules.with_language(tasks, request.get("language") or route_read.get("language"))
             except (flow_files.FlowError, plan.PlanError, ValueError) as e:
                 why, tasks = f"no task can be planned from the route: {e}", None
+                refused = e.record() if isinstance(e, plan.NotRunnable) else None
     finish = call["finish"]
     if tasks is None:
-        decision = _not_rerouted_decision(request, k, delivery, why, body, call["common"])
+        decision = _not_rerouted_decision(request, k, delivery, why, "" if refused else body, call["common"])   # never the router's words for it
+        if refused:      # the approved title and sentence alone, which a phone says in its language: the technical `why` stays in the record
+            decision["title"], decision["body"] = phrases.en("TITLE_CANNOT_YET"), phrases.en("BODY_KIND_NOT_YET")
+            decision["payload"]["not_runnable"] = refused
         ending = "question" if read["kind"] == "question" else "unclassified"
     else:
         lines = [f"Delivery {k} ({delivery['item']}) was routed again after its brief ({briefs[0]}): {read['line']}.",
