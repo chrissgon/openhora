@@ -1,5 +1,7 @@
 # Handoff: finishing CITY-LOOK without the supervisor
 
+**Now (2026-12-24):** the interface is in `main` by PR 1436 (which replaced PR 1431: five commits of its history are not signed). CW7's patio lamps, June's bonfire and the forwarded line are on `feat/interface-patio-lights`, cut from `main`. What says `feat/interface-live` or "final pull request" below is how it was built.
+
 Written 2026-12-22 for a cloud session and kept up to date by each package. The integration branch is `feat/interface-live`; what is merged into it is the "Done" table below. The interface is built; what is left is under "What remains". Read in this order: this file, `CITY-LOOK.md` (start with "Amendments as built", then the spec), `DECISIONS.md`.
 
 ## Done (merges into `feat/interface-live`, newest first)
@@ -34,14 +36,18 @@ Earlier work (the API batches, WP packages, ART-CITY, GUIDE-PICS, TOUR-STEPS, CW
 
 ## What remains
 
-- **CW7:** a building's name may lie under the top bar while its facade is in view (1024 x 640 at rest; a landscape phone); prefer the side of the building that lies in the free area.
-- **The patio lights**, with June's bonfire.
-- **The forwarded notice** on the page.
-- **The help text of `pending`**, with the commands fixture.
-- **The Safari measurement**, by the maintainer at the screen (open Safari on the served measure page), before the final pull request (W2-50).
-- **The guide pictures**, regenerated last.
+- **The rest of CW7:**
+  - the language and model on a request's detail (#901);
+  - the `delivery` sentence;
+  - a building's name may lie under the top bar while its facade is in view (1024 x 640 at rest; a landscape phone); prefer the side of the building that lies in the free area;
+  - the review dialog's look;
+  - the refusal of a long text, in the Team column and the agent chat;
+  - hidden-character marks on pick titles;
+  - a link from the chat's decision answer to its card.
+- **The help text of `pending`** (#1391, point 5), with the commands fixture.
+- **The Safari measurement**, by the maintainer at the screen (open Safari on the served measure page), not recorded here as done; it was due before the interface's pull request (W2-50).
 - **The private documents:** the amendments to the private docs repository (spec section 14 with REQ-84, plus the CITY-WORLD ones), written as local commits for the maintainer to push; never pushed from a session.
-- **The final pull request** from `feat/interface-live` into `main`, last: merge `main` in again first, list every decision of `DECISIONS.md` and the open items, and wait for the maintainer's yes before any merge. The performance table of the final measurement is in CITY-LOOK H (on `4458728f`); measure again if the interface's code changes.
+- **The performance table** of the final measurement is in CITY-LOOK H (on `4458728f`); measure again if the interface's code changes.
 
 ## Merge conditions, and how each was met
 
@@ -111,4 +117,4 @@ Playwright is `playwright==1.63.0` only, with its pinned headless shell, never t
 
 - The Safari measurement.
 - Pushes to the private docs repository.
-- The yes on the final pull request, and any decision listed as "open for the maintainer" in `DECISIONS.md`.
+- Any decision listed as "open for the maintainer" in `DECISIONS.md`.

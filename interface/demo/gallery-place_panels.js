@@ -69,7 +69,7 @@ const CAPTIONS = {
   "ub-18/board-empty": "Empty: no task in this room yet (EDGE-32)",
   "ub-18/board-reception": "The Reception's board: a task with no agent stands here (EDGE-33)",
   "ub-18/instructions": "Instructions, default (opened from the Reception's notice board): today's form, the text, the count against 4,000 and Save; no hash is shown (the hash of the file read is sent with Save)",
-  "ub-18/held-files": "Held files, default (opened from the in-tray on the Reception desk): each file with what it is, the source it would become and when it expires, Discard and Add as a source; the latest decisions. Never who sent it",
+  "ub-18/held-files": "Held files, default (opened from the in-tray on the Reception desk): each file with what it is, the source it would become and when it expires (the second came in a forwarded message, and its line says so), Discard and Add as a source; the latest decisions. Never who sent it",
   "ub-18/routines-empty": "Routines, empty",
   "ub-18/instructions-error": "Instructions, error: the file changed since it was opened; today's sentence under the field, the text kept, Save refused by the service (EDGE-28)",
   "ub-18/videos": "Videos, default (opened from the camera): today's form, a recording and a post, Upload and start; each video with its state and what it offers. The caption review, the storyboard, the picture and focus cards, the licensed pictures, the credits and the delivery preview open from “Check the captions” and the delivery card as today",
@@ -244,7 +244,7 @@ const HELD = {
   state: "ready",
   files: [
     { id: "h1", name: "price-list.pdf", what: "(pdf, 3.5 KB)", line: "From telegram, profile owner. Adding it makes the new source price-list. It is deleted on 2026-12-06 if you do not answer." },
-    { id: "h2", name: "brand-guide-v2.pdf", what: "(pdf, 2.4 MB)", line: "From whatsapp, profile owner. Adding it makes a new version of the source brand-guide. It is deleted on 2026-12-05 if you do not answer." },
+    { id: "h2", name: "brand-guide-v2.pdf", what: "(pdf, 2.4 MB)", line: "From whatsapp, profile owner. It came in a forwarded message. Adding it makes a new version of the source brand-guide. It is deleted on 2026-12-05 if you do not answer." },
   ],
   decisions: ["handbook.pdf: added as handbook, version 1", "photo.jpg: discarded", "notes.txt: refused (credential)"],
 };

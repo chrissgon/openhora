@@ -1892,6 +1892,31 @@ console.log(JSON.stringify({ rows: rows.filter((r) => r[0] || r[1]), made: world
 
 
 @needs_node
+def test_under_junes_dress_the_night_light_tiles_draw_the_bonfires_glow(tmp_path):
+    """CW7: the world hands each night light tile the painter's bonfires; under no dress there are none."""
+    out = node(tmp_path, RIG + NIGHT + r"""
+import { FIRE_WARM } from "@JS@/office/lighting.js";
+const stops = [];
+globalThis.ImageData = globalThis.ImageData || class { constructor(data, width, height) { Object.assign(this, { data, width, height }); } };
+const create = document.createElement;
+document.createElement = (tag) => {
+  const n = create(tag);
+  if (tag === "canvas") n.getContext = () => new Proxy({}, { get: (_, k) => (k === "canvas" ? n : k === "createRadialGradient" ? () => ({ addColorStop: (at, c) => { stops.push(c); } }) : () => {}), set: () => true });
+  return n;
+};
+const fire = () => stops.filter((c) => c.startsWith("rgba(" + FIRE_WARM.join(","))).length;
+const got = { plain: 0, june: 0 };
+for (const [name, dress] of [["plain", null], ["june", "june"]]) {
+  const spy = { ...painter, fires: (...a) => { const list = painter.fires(...a); got[name] += list.length; return list; } };
+  await make("s3-c-night", { pt: spy, prep: (m) => ({ ...m, dress }), frames: 80 });
+  got[name + "Drawn"] = fire() > 0;
+}
+console.log(JSON.stringify(got));
+""")
+    assert out["plain"] == 0 and out["plainDrawn"] is False and out["june"] > 0 and out["juneDrawn"] is True, out
+
+
+@needs_node
 def test_the_tint_cuts_only_the_windows_the_shown_picture_has_lit(tmp_path):
     out = node(tmp_path, RIG + r"""
 const log = [];

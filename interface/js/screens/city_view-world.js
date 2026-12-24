@@ -50,7 +50,7 @@ const FAR = Object.freeze({ lo: 0.6, hi: 1.6 });
  *   fallbacks: { yard: () => string, wall: (seed: number) => string },
  *   keys: { tile: (plan: any, dress: string | null, tx: number, ty: number, m?: number) => string, facade: (spec: any) => string, interior: (dress: string | null, plan: { key: string }) => string },
  *   facade: (spec: any, priority?: number) => Promise<Pixels | null>, ground: (spec: any, priority?: number) => Promise<Pixels | null>, groundJob: (spec: any) => any, low: (spec: any, priority?: number) => Promise<Pixels | null>,
- *   lamps: (plan: any, dress: string | null, rect: { x: number, y: number, w: number, h: number }) => { x: number, y: number }[], lampsReady: (plan: any, dress: string | null, rect: { x: number, y: number, w: number, h: number }, more: () => boolean) => boolean, interior: (dress: string | null, plan: any, priority?: number) => Promise<Pixels | null>, occluders: (dress: string | null, plan: any, priority?: number) => Promise<{ pieces?: any[] } | null> }} WorldPainter
+ *   lamps: (plan: any, dress: string | null, rect: { x: number, y: number, w: number, h: number }) => { x: number, y: number }[], fires: (plan: any, dress: string | null, rect: { x: number, y: number, w: number, h: number }) => { x: number, y: number }[], lampsReady: (plan: any, dress: string | null, rect: { x: number, y: number, w: number, h: number }, more: () => boolean) => boolean, interior: (dress: string | null, plan: any, priority?: number) => Promise<Pixels | null>, occluders: (dress: string | null, plan: any, priority?: number) => Promise<{ pieces?: any[] } | null> }} WorldPainter
  * What the mount gives the world: `onOpen` opens a building's route; `onFocus` tells the camera's focus change, and the focus before it (the settle read it, 6.2); `project` names the route's project (its building's interior is never detached, Z11); `pinned` says whether an overlay of the focused
  * project is open (the focus stays, 6.2); `onZoomedOut` that a zoom-out rested below the interior level while pinned (the mount closes the overlay); `onInteriors` and `onNear` the sets
  * of 5.3; `interiorHandlers` the routes an interior's clicks open, for a project.
@@ -950,7 +950,7 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
     if (lit && (!painter.lampsReady(/** @type {Plan} */ (plan), dressed(), at, more) || placed)) return true;
     stale.delete(next);
     const ctx = pool.ctxOf(t.canvas) || contextOf(t.canvas);
-    if (ctx) drawLightMap(ctx, paintLightTile({ ...scene, lamps: lit ? painter.lamps(/** @type {Plan} */ (plan), dressed(), at) : [] }, at), LIGHT_PX / t.side);
+    if (ctx) drawLightMap(ctx, paintLightTile({ ...scene, lamps: lit ? painter.lamps(/** @type {Plan} */ (plan), dressed(), at) : [], fires: lit ? painter.fires(/** @type {Plan} */ (plan), dressed(), at) : [] }, at), LIGHT_PX / t.side);
     // the halos come up over the back, whose colour the tile's own ground is; over a tile of another level that still shows, they are there at once
     const over = [...lightTiles.values()].some((o) => o !== t && o.side !== t.side && o.drawn && meets({ x: o.tx * o.side, y: o.ty * o.side, w: o.side, h: o.side }, { x: t.tx * t.side, y: t.ty * t.side, w: t.side, h: t.side }));
     if (!t.drawn) t.el.classList.toggle("is-over", over);

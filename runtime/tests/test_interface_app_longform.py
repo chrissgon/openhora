@@ -53,7 +53,7 @@ def held_row(ident: str, name: str, kind: str, size: int, target: str | None, st
            "sha256": "0" * 64, "bytes": size, "target": target, "label": extra.pop("label", "import"), "direct": 0, "status": status,
            "code": extra.pop("code", None), "source_id": extra.pop("source_id", None), "version": extra.pop("version", None),
            "created_at": extra.pop("created_at", "2026-12-01T09:00:00.000000Z"), "decided_at": None, "ref_sha256": None, "sender": "4040404040"}
-    return att.public(row)
+    return att.public(row, extra.pop("forwarded", None))
 
 
 def attachments_answer() -> dict:
@@ -397,6 +397,24 @@ console.log(JSON.stringify({ asked, afterEscape, afterCancel, discarded: sent("a
     assert out["afterEscape"] == {"escaped": True, "open": False, "sent": [], "layers": []}, out["afterEscape"]
     assert out["afterCancel"] == {"open": False, "sent": []}, out["afterCancel"]
     assert out["discarded"] == [[PID, held[0]["id"]]] and out["open"] is False, out
+
+
+@needs_node
+def test_a_held_file_says_it_was_forwarded_in_the_words_of_the_messaging_card(tmp_path):
+    """CW7, closing FWD-CARD's "Not done": only a true `forwarded` adds a sentence, the e-mail one for the platform `email`, before what adding the file makes."""
+    words = json.loads((INTERFACE.parent / "runtime" / "phrases_parts" / "fwd-card.en.json").read_text(encoding="utf-8"))["table"]
+    rows = [held_row("a", "a.pdf", "pdf", 10, "a", forwarded=True), dict(held_row("b", "b.pdf", "pdf", 10, "b", forwarded=True), platform="email"),
+            held_row("c", "c.pdf", "pdf", 10, "c", forwarded=False), held_row("d", "d.pdf", "pdf", 10, "d"),
+            {k: v for k, v in held_row("e", "e.pdf", "pdf", 10, "e").items() if k != "forwarded"}]
+    out = run_node(tmp_path, r"""
+import { heldFile } from "@JS@/app/models/longform.js";
+console.log(JSON.stringify(""" + json.dumps(rows) + r""".map((row) => heldFile(row).line)));
+""")
+    other, mail = words["ATT_FORWARDED"], words["ATT_FORWARDED_EMAIL"]
+    assert out[0].startswith(f"From telegram. {other} Adding it makes "), out[0]
+    assert out[1].startswith(f"From email. {mail} Adding it makes "), out[1]
+    for line in out[2:]:
+        assert line.startswith("From telegram. Adding it makes ") and "forwarded" not in line, line
 
 
 @needs_node
