@@ -5,16 +5,18 @@
 # ///
 """The run of the simple router on a request (package SR-3): what is only its own, beside runtime/ops_requests.py.
 
-runtime/simple_router.py says whether the simple router answers (`chosen`), builds the prompt, checks the answer and writes it
-as the lines of today's router. This file makes the calls and shapes what comes back:
+runtime/simple_router.py says whether the simple router answers (`chosen`), builds the prompt, checks an answer and writes it
+as the lines of today's router. This file makes the calls, compares the two answers and shapes what comes back:
 
   standing(routing)     the routing of a run the simple router answers (never proven) and the identity of its run row
-  run(ctx, ...)         one call with no tools, and a second one when the answer is refused; the result has the shape of
-                        lab.run_skill, with `response` = the route lines, `raw` (the model's last own reply), `note` (the words
-                        a delivery that names no route shows) and `rest`
-  call_cap(budget)      the spend limit of each of the two calls
+  run(ctx, ...)         two calls with no tools at the same time, and one more for each refused answer; a route only when
+                        both name it. The result has the shape of lab.run_skill, with `response` = the route lines, `raw` (the
+                        first call's last reply), `note` (the words a delivery that names no route shows), `rest`, `why` (of an
+                        answer that names no route) and `question` (True: today's router answers this request)
+  call_cap(budget)      the spend limit of each of the four calls a run can make
   with_rest(cfg, ...)   a plan that covers only a part of the request says what is left
-  setting_view(cfg)     what `config` shows of the key `router`: the setting, and whether the test on record is of this code
+  setting_view(cfg)     what `config` shows of the key `router`: the setting, whether the test on record is of this code and
+                        list, the ids that wait for a test and the ids whose line in the routing table is another one now
 
 It is a part of the operations layer: no shell imports it. Standard library only. Runs on Python 3.9:
 python3 runtime/ops_simple_route.py --help
@@ -22,10 +24,13 @@ python3 runtime/ops_simple_route.py --help
 from __future__ import annotations
 
 import math
+import os
 import re
 import sys
+import threading
 
 import ops_cancel
+import ops_core as core
 import ops_language
 import ops_sources
 import language
@@ -34,12 +39,18 @@ import phrases
 import simple_router
 import workcopy
 
-SKILL_VERSION = "simple-1"
+SKILL_VERSION = "simple-3"
 ANSWERS = "the simple router answers"
-CAP_LIMIT = 0.10            # of the run, over both calls; with no budget a call has half of it
+CAP_LIMIT = 0.10            # of the run, over all its calls; with no budget a call has a quarter of it
+CALLS = 4                   # two at the same time, and one more for each of the two answers when it is refused
+SECOND = "failed-1000"      # where the second call of a run works: a folder whose spend every reader of a run counts
+SET_ASIDE = ("failed-", "early-end-", "paused-")   # what an attempt of a call leaves in the call's folder
+QUESTION = "the simple router read a question"
 TIMEOUT_SECONDS = 600
-NO_BUDGET = "no call was made: the run's budget leaves less than one cent for each of the two calls"
+NO_BUDGET = "no call was made: the run's budget leaves less than one cent for each of the four calls"
 NOTHING = "Route: none"
+NO_ROUTE = "the router names no route"    # the words of router.read_route for a route of none, before the choices
+UNUSABLE = "unusable"                    # the choice of a call with no usable answer
 PART = "part of the request"
 TASKS_COUNT = re.compile(r"\((\d+ tasks?)\)$")
 COUNTS = ("attempts", "timeouts", "refusals", "adapter_failures", "early_ends", "pauses", "redactions")
@@ -54,16 +65,19 @@ def standing(routing: dict) -> tuple:
 
 
 def call_cap(budget) -> float:
-    """Half of the smaller of the budget and CAP_LIMIT, rounded down to the cent: the two calls stay inside the budget."""
+    """A quarter of the smaller of the budget and CAP_LIMIT, rounded down to the cent: the calls stay inside the budget."""
     cents = round(min(CAP_LIMIT if budget is None else budget, CAP_LIMIT) * 100, 6)
-    return math.floor(cents / 2) / 100
+    return math.floor(cents / CALLS) / 100
 
 
-def run(ctx: dict, request: dict, text: str, offer: list, dest: str, *, answered, instructions: str, model: str, budget) -> dict:
+def run(ctx: dict, request: dict, text: str, offer: list, dest: str, *, answered, instructions: str, model: str, budget,
+        decided: bool = False) -> dict:
     """text is the request's words (one delivery of it); answered the resolved questions of the request; instructions the
-    block of the standing instructions. A first call that fails is returned as it is (and one that raises, raises); a second
-    one that fails or raises gives a failed result that still holds what both calls spent. Call it where lab.run_skill is
-    called: inside the lab's session, the key and the watcher."""
+    block of the standing instructions; decided True when the person already asked for the work, so `question` is no answer.
+    Two calls with the same prompt run at the same time, the first in `dest` and the second in `dest`/SECOND; an answer that
+    is refused is asked once more, after both ended. A call that fails or raises gives a failed result that holds what every
+    call spent. Only lab.run_skill runs on a thread: the store and the stop checks are read here. Call it where lab.run_skill
+    is called: inside the lab's session, the key and the watcher."""
     cap = call_cap(budget)
     if cap < 0.01:
         return _failed("internal", NO_BUDGET)
@@ -72,72 +86,137 @@ def run(ctx: dict, request: dict, text: str, offer: list, dest: str, *, answered
     ask_language = not request.get("language")
     catalog = ops_sources.catalog_block(ctx)
     known = ops_sources.known_ids(ctx)
+    project = simple_router.about(ctx["cfg"]["project"])
+    folders = (dest, os.path.join(dest, SECOND))
 
-    def call(error=None):
-        prompt = simple_router.build_prompt(offer, text, catalog=catalog, answers=answers, instructions=instructions,
-                                            project_language=project_language, ask_language=ask_language, error=error)
-        return lab.run_skill(None, prompt, [], dest, no_tools=True, model=model, max_cost=cap, timeout=TIMEOUT_SECONDS)
+    def words(error=None):
+        return simple_router.build_prompt(offer, text, catalog=catalog, answers=answers, instructions=instructions,
+                                          project_language=project_language, ask_language=ask_language, error=error,
+                                          project=project, decided=decided)
 
     def read(result):
         return simple_router.parse(result["response"], offer, known, answers=answers, project_language=project_language,
-                                   ask_language=ask_language)
+                                   ask_language=ask_language, decided=decided)
 
-    first = call()
-    if first["status"] != "ok":
-        return first
-    answer, refused = read(first)
-    if answer is not None:
-        return _lined(first, first["response"], answer, offer)
-    if ops_cancel.stop_requested(ctx, request["id"]):   # the caller's own check ends the run as stopped
-        return _lined(first, first["response"], None, offer)
-    # What the first call spent, read before its output is set aside, in case the second attempt cannot be made.
-    spent = lab.reported_usage(dest)
-    try:
-        lab.set_aside_refused(dest)
-        second = call(refused)
-    except Exception as e:
-        reason = f"{e.kind}: {e.reason}" if isinstance(e, lab.LabError) else f"{type(e).__name__}: {e}"
-        failed = _failed("internal", reason, attempts=getattr(e, "attempts", 0))
-        return _both(first, failed, spent, lab.reported_usage(dest))
-    both = _both(first, second, spent, second.get("reported") or lab.reported_usage(dest))
-    if both["status"] != "ok":
-        return both
-    answer, _ = read(second)
-    return _lined(both, second["response"], answer, offer)
+    def together(asks: list) -> list:
+        """The results of the calls of asks, [(folder, prompt)], made at the same time."""
+        results = [None] * len(asks)
+
+        def one(at, folder, prompt):
+            try:
+                results[at] = lab.run_skill(None, prompt, [], folder, no_tools=True, model=model, max_cost=cap,
+                                            timeout=TIMEOUT_SECONDS)
+            except Exception as e:
+                reason = f"{e.kind}: {e.reason}" if isinstance(e, lab.LabError) else f"{type(e).__name__}: {e}"
+                results[at] = _failed("internal", reason, attempts=getattr(e, "attempts", 0))
+
+        threads = [threading.Thread(target=one, args=(at, *ask), name=f"simple-router-{at}") for at, ask in enumerate(asks)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+        _move_up(dest)
+        return results
+
+    def stopped():       # the caller's own check then ends the run as stopped
+        return ops_cancel.stop_requested(ctx, request["id"])
+
+    prompt = words()
+    rounds = [together([(folder, prompt) for folder in folders])]
+    results = list(rounds[0])
+    if any(r["status"] != "ok" for r in results):
+        return _total(rounds, results, dest)
+    read_of = [read(r) for r in results]
+
+    def asked_question():
+        return any(answer is not None and answer["choice"] == "question" for answer, _ in read_of)
+
+    again = [at for at, (answer, _) in enumerate(read_of) if answer is None]
+    if again and not asked_question() and not stopped():
+        try:
+            for at in again:
+                lab.set_aside_refused(folders[at])
+            _move_up(dest)
+        except Exception as e:
+            failed = _failed("internal", f"{type(e).__name__}: {e}")
+            return _total([*rounds, [failed]], [failed], dest)
+        rounds.append(together([(folders[at], words(read_of[at][1])) for at in again]))
+        for at, result in zip(again, rounds[1]):
+            results[at] = result
+        if any(r["status"] != "ok" for r in results):
+            return _total(rounds, results, dest)
+        for at in again:
+            read_of[at] = read(results[at])
+    out = _total(rounds, results, dest)
+    if stopped():
+        return _lined(out, results[0]["response"], None, offer)
+    if asked_question():
+        return {**_lined(out, results[0]["response"], None, offer), "question": True}
+    first, second = (answer for answer, _ in read_of)
+    if first is None or second is None or first["choice"] != second["choice"]:
+        choices = ", ".join(UNUSABLE if a is None else a["choice"] for a in (first, second))
+        return _lined(out, results[0]["response"], None, offer, why=f"{NO_ROUTE} ({choices})")
+    return _lined(out, results[0]["response"], first, offer)
 
 
-def _lined(result: dict, raw: str, answer, offer: list) -> dict:
-    """result with the route lines as its response; an answer of None is a request the router names nothing for. `note` is
-    the model's `why` of an answer that names nothing, else NOTHING: never the reply itself, which is JSON. The two skill
-    lists of the timing are dropped: no skill is in a call with no tools, so the row says null, not "not loaded"."""
+def _move_up(dest: str) -> None:
+    """What the attempts of the second call set aside, moved into dest as failed-<n> (the first n free): the readers of a
+    run's spend and the clean-up look there and no deeper."""
+    second = os.path.join(dest, SECOND)
+    if not os.path.isdir(second):
+        return
+    n = 1
+    for name in sorted(os.listdir(second)):
+        if name.startswith(SET_ASIDE) and os.path.isdir(os.path.join(second, name)):
+            while os.path.lexists(os.path.join(dest, f"failed-{n}")):
+                n += 1
+            os.rename(os.path.join(second, name), os.path.join(dest, f"failed-{n}"))
+
+
+def _total(rounds: list, results: list, dest: str) -> dict:
+    """The first call's result with what every call of the run spent: the counts and tokens and cost summed, the time of
+    each round that of its longer call. rounds holds every call, results the last one of each: when one of these failed, its
+    failure is the run's."""
+    calls = [r for made in rounds for r in made]
+    failed = next((r for r in results if r["status"] != "ok"), None)
+    out = dict(failed or results[0])
+    out["image_digest"] = next((r["image_digest"] for r in calls if r.get("image_digest")), None)
+    out["counts"] = {key: sum(r["counts"].get(key) or 0 for r in calls) for key in COUNTS}
+    out["timing"] = {}
+    for key in ("total_tokens", "cost_usd"):
+        found = [r["timing"][key] for r in calls if _number(r["timing"].get(key))]
+        if found:
+            out["timing"][key] = sum(found)
+    longest = [max((r["timing"]["duration_ms"] for r in made if _number(r["timing"].get("duration_ms"))), default=None)
+               for made in rounds]
+    if any(value is not None for value in longest):
+        out["timing"]["duration_ms"] = sum(value or 0 for value in longest)
+    if failed is not None:
+        out["reported"] = lab.reported_usage(dest)
+    return out
+
+
+def _number(value) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
+def _lined(result: dict, raw: str, answer, offer: list, why: str = "") -> dict:
+    """result with the route lines as its response; an answer of None is a request the router names nothing for, and so is a
+    flow or skill the project does not have, which `why` then names. `note` is the model's `why` of an answer that chooses
+    nothing on the list, else NOTHING: never the reply itself, which is JSON. The two skill lists of the timing are dropped:
+    no skill is in a call with no tools, so the row says null, not "not loaded"."""
+    if answer is not None and any(e["id"] == answer["choice"] and not e["here"] for e in offer):
+        why, answer = f"{NO_ROUTE} ({answer['choice']})", None
     lines = NOTHING if answer is None else simple_router.to_lines(answer, offer)
     note = " ".join(answer["why"].split()) if answer is not None and answer["choice"] == "none" else ""
     timing = {key: value for key, value in result["timing"].items() if key not in ("skills_loaded", "skills_used")}
     return {**result, "response": lines, "raw": raw, "note": note or NOTHING, "timing": timing,
-            "rest": "" if answer is None else answer["rest"]}
+            "rest": "" if answer is None else answer["rest"], "why": why, "question": False}
 
 
 def _failed(kind: str, reason: str, attempts: int = 0) -> dict:
     return {"status": "failed", "failure": {"kind": kind, "reason": reason, "detail": None}, "response": "",
             "counts": dict.fromkeys(COUNTS, 0) | {"attempts": attempts}, "timing": {}, "image_digest": None, "reported": None}
-
-
-def _both(first: dict, second: dict, spent: dict, after: dict) -> dict:
-    """second with the counts and times of both calls. A failed one also carries `reported`, never less than what the first
-    call had already spent."""
-    out = {**second, "image_digest": second.get("image_digest") or first.get("image_digest"),
-           "counts": {key: (first["counts"].get(key) or 0) + (second["counts"].get(key) or 0) for key in COUNTS}}
-    out["timing"] = {}
-    for key in ("duration_ms", "total_tokens", "cost_usd"):
-        found = [t[key] for t in (first["timing"], second["timing"])
-                 if isinstance(t.get(key), (int, float)) and not isinstance(t.get(key), bool)]
-        if found:
-            out["timing"][key] = sum(found)
-    if out["status"] != "ok":
-        out["reported"] = after if (after or {}).get("unknown") else \
-            {key: max((v for v in (spent.get(key), (after or {}).get(key)) if v is not None), default=None)
-             for key in ("cost_usd", "total_tokens")}
-    return out
 
 
 def with_rest(cfg: dict, decision: dict, rests: list, numbers=None) -> dict:
@@ -160,15 +239,25 @@ def with_rest(cfg: dict, decision: dict, rests: list, numbers=None) -> dict:
 
 
 def setting_view(cfg: dict) -> dict:
-    """{"setting", "tested"}: the project's `router`, and whether the record of the test is of this code, this prompt, this
-    model and this adapter. It chooses no model and starts nothing; any fault reads as not tested."""
+    """{"setting", "tested", "waiting", "changed"}: the project's `router`; whether the record of the test is of this code,
+    this prompt, this list, this model and this adapter; the ids that wait for a test; the ids whose line in the routing table
+    is another one now. It chooses no model and runs no router, though resolving the packs may start a subprocess; any fault
+    reads as not tested, or as no id."""
     try:
         tested = simple_router.load()["tested"]
         matches = tested is not None and tested["router_sha256"] == simple_router.router_sha256() \
+            and tested["list_sha256"] == simple_router.list_sha256() \
             and tested["model"] == simple_router.MODEL and tested["adapter"] == simple_router.ADAPTER
     except Exception:
         matches = False
-    return {"setting": cfg["router"], "tested": matches}
+
+    def ids(of) -> list:
+        try:
+            return of(cfg, core.ROOT)
+        except Exception:
+            return []
+
+    return {"setting": cfg["router"], "tested": matches, "waiting": ids(simple_router.waiting), "changed": ids(simple_router.changed)}
 
 
 if __name__ == "__main__":

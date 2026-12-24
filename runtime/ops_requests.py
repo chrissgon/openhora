@@ -84,14 +84,17 @@ def _route_request(ctx: dict, request_id: int, held: bool = False) -> dict:
         return {**_route_run(ctx, request), "recovered": recovered["tasks"]}
 
 
-def _router_call(ctx: dict, request: dict, text: str, *, reroute: bool = False, said: str | None = None) -> dict:
+def _router_call(ctx: dict, request: dict, text: str, *, reroute: bool = False, said: str | None = None,
+                 today: bool = False) -> dict:
     """One run of the router on a request, asked only for the route, with text as the request's words: the router skill, or
     the simple router when the project's setting and its test say so (runtime/ops_simple_route.py). Returns
     {"out", "failed"} and, for a run that did not fail, "response", "body", "finish" (the arguments of
     route_run_finish), "common" (the payload keys every decision of the run carries) and "read" (router.read_route).
     A failed run is finished here; a run that did not fail is finished by the caller, with its decision. `said` is the person's own line, given
     for a request of one line only: a reply that names an operation (package NR-2) is believed against it, and without it such a reply is unclassified.
-    "rest" is what the simple router's choice leaves out of the request, "" otherwise."""
+    "rest" is what the simple router's choice leaves out of the request, "" otherwise.
+    When the simple router reads a question, its run ends with no decision and this calls itself once with `today` True, which
+    skips the simple router: what comes back is today's router's run."""
     cfg, store, skill = ctx["cfg"], ctx["store"], router.ROUTER_SKILL
     try:
         meta = skill_meta.declared(os.path.join(core.ROOT, "skills", skill))
@@ -99,7 +102,8 @@ def _router_call(ctx: dict, request: dict, text: str, *, reroute: bool = False, 
         routing = ops_models.route(ctx, skill, meta, keys)
         if routing["key_missing"]:
             raise core.OpsError(f"no key was found for {routing['model']}: {keys[routing['model']]['reason']}", 3)
-        offer, why = simple_router.chosen(cfg["router"], routing, reroute=reroute, cfg=cfg, root=core.ROOT)
+        offer, why = (None, ops_simple_route.QUESTION) if today else \
+            simple_router.chosen(cfg["router"], routing, reroute=reroute, cfg=cfg, root=core.ROOT)
         if offer:
             routing, identity = ops_simple_route.standing(routing)
         else:
@@ -175,6 +179,8 @@ def _router_call(ctx: dict, request: dict, text: str, *, reroute: bool = False, 
                    for rel in sorted(result["changes"]["created"] + result["changes"]["modified"])
                    if path_rule.classify(rel, facts) != "ignored"]
     read = router.read_route(result["response"], ignore_language=bool(request.get("language")), said=said)
+    if offer and result.get("why"):   # which answers of the simple router led to no route, for the decision's record
+        read = {**read, "why": result["why"]}
     # A reply the simple router names nothing for is shown as the model wrote it, not as the lines code made of it.
     body, masked = workcopy.masked_reply(result["raw"] if offer and read["kind"] == "unclassified" else result["response"])
     body = body.encode("utf-8")[:store.BODY_MAX].decode("utf-8", errors="ignore")
@@ -187,6 +193,13 @@ def _router_call(ctx: dict, request: dict, text: str, *, reroute: bool = False, 
                   tokens=every.get("tokens", number("total_tokens", int)), duration_ms=number("duration_ms", int),
                   skill_loaded=ops_runs._skill_loaded(timing, skill),
                   image_digest=result["image_digest"], run_dir=dest, redactions=ops_runs._count(counts.get("redactions")))
+    if offer and result.get("question"):
+        done = core._stored(ctx, store.route_run_finish, run_id, ending="done", **finish)
+        # A request a person cancelled stops here, also when the cancel came after this run had ended.
+        if ops_cancel.cancelled_run(out, done) or core._stored(ctx, store.task_get, request["id"])["state"] != request["state"]:
+            out.update(status="cancelled")
+            return {"out": out, "failed": True}
+        return _router_call(ctx, request, text, reroute=reroute, said=said, today=True)
     common = {"run_dir": dest, "response_file": os.path.join(result["outputs"], "response.md"), "kept": out["kept"],
               "routing": routing, "use": out["use"], "body_masked": masked}
     return {"out": out, "failed": False, "response": result["response"], "body": body, "finish": finish,
