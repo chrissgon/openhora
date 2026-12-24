@@ -370,3 +370,10 @@ def test_a_platform_named_to_the_lab_is_added_to_the_ones_a_skill_cites_and_a_ba
             run(platforms=bad)
         assert refused.value.kind == "config", bad
     assert len(st.calls(tree["adapter"])) == 4
+
+
+def test_a_lost_count_writes_no_figure_of_the_runs_own(tree, monkeypatch):
+    monkeypatch.setattr(lab, "reported_usage", lambda dest: {"cost_usd": None, "total_tokens": None, "unknown": True})
+    contained(tree)
+    timing = json.loads((tree["out"] / "timing.json").read_text())
+    assert (timing["total_tokens"], timing["cost_usd"], timing["duration_ms"]) == (None, None, 5)  # the adapter said 100

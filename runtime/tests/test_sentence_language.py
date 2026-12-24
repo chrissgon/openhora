@@ -406,16 +406,17 @@ def test_vacuity_a_language_rule_that_read_the_key_would_change_the_artifact_and
 
 
 READERS = ("sentence_language", "sentence_override", "sentence_tag", "sentence_name", "sentences_for", "_sentences")
-EXPECTED_READERS = {"phrases.py", "project_config.py", "messaging_bridge.py", "messaging_remind.py", "ops_say.py"}
+EXPECTED_READERS = {"phrases.py", "project_config.py", "messaging_bridge.py", "messaging_remind.py", "ops_say.py", "ops_grants.py"}
 
 
 def readers(folder: Path) -> set:
     return {p.name for p in sorted(folder.glob("*.py")) if any(re.search(rf"\b{word}\b", p.read_text(encoding="utf-8")) for word in READERS)}
 
 
-def test_only_the_five_files_of_the_sentence_language_read_it():
+def test_only_the_six_files_of_the_sentence_language_read_it():
     """Probe 1 of the package: the key reaches no run, no plan line, no router prompt and no artifact's language. The files that mention it or the functions that read it are exactly these;
-    `language.py`, the run's prompt builders and the composers are not among them."""
+    `language.py`, the run's prompt builders and the composers are not among them. `ops_grants.py` (REFUSAL-NOTE, #1391) reads it for the reason of a refusal a person reads
+    on the page, the terminal or the chat; what is stored stays in English."""
     assert readers(RUNTIME) == EXPECTED_READERS
     assert "sentence_language" not in (RUNTIME / "language.py").read_text(encoding="utf-8")
 

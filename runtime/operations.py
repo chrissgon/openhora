@@ -141,7 +141,7 @@ OPERATIONS = (
                  "what": "route the oldest queued line",
                  "about": "Route the oldest queued line or request.",
                  "slots": {}}},
-    {"name": "status", "call": "status", "args": (), "channels": ("terminal", "chat", "page", "mcp", "messaging"), "model": False,
+    {"name": "status", "call": "status", "args": (), "channels": ("terminal", "chat", "page", "mcp", "messaging"), "model": False, "channel_arg": True,
      "help": "requests, tasks and what waits for you",
      "natural": {"class": "R", "since": 1, "order": 1, "privacy": "own", "cost": "none",
                  "what": "where the work stands",
@@ -195,7 +195,7 @@ OPERATIONS = (
                  "about": "The project's configuration and its hash.",
                  "slots": {}}},
     {"name": "progress", "call": "progress", "args": ({"name": "since", "kind": "str"},),
-     "channels": ("terminal", "chat", "page", "mcp", "messaging"), "model": False, "chat_reply": "text",
+     "channels": ("terminal", "chat", "page", "mcp", "messaging"), "model": False, "channel_arg": True, "chat_reply": "text",
      "help": "where the work stands and what happened (since: 7d, <n>d or YYYY-MM-DD)",
      "natural": {"class": "R", "since": 1, "order": 2, "privacy": "own", "cost": "none",
                  "what": "what happened lately",
@@ -1495,9 +1495,6 @@ GROUPS = {
     # V1d-1: a video from a messaging app (decision 14). In no default policy and in no GRANTS list: accept-config --widen turns it on.
     "media-phone": {"operations": ("video-phone-in", "video-phone-start", "video-phone-reply", "video-phone-run", "video-phone-fetch"), "kind": None},
 }
-# S41-11 (A11-2): the operations that end or restart what runs, derived from their groups: a plain line of a sender whom the interpreter reads is decided first, and one of these gets the typed
-# command as a hint when no model decision could be made (runtime/ops_turn.py, the row `route-pass`). `stop-runs` is a G operation of the terminal and is in none of the three groups.
-LINE_BRAKES = tuple(op for group in ("brakes", "retry", "routine-brakes") for op in GROUPS[group]["operations"])      # not `BRAKES` below: that is the page's own list (cancel, set-mode)
 # The policy of a channel that has no entry in the project's configuration. A channel absent from this table keeps its
 # whole ceiling; the terminal is never narrowed. The messaging channel is closed: what changes the work other than a
 # line to the planning agent and an answer is turned on explicitly.

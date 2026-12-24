@@ -592,9 +592,7 @@ IX_LONG_LINE: Essa mensagem é longa demais para eu ler aqui. Envie em partes me
 IX_NONE: Não vi um pedido nessa mensagem.
 IX_NO_KEY: A conversa está ligada, mas falta o acesso ao serviço de inteligência artificial. Avise o dono do projeto. Os botões e os comandos continuam funcionando: /help.
 IX_OUTAGE: Não consegui entender agora. Tente de novo em alguns minutos.
-IX_OUTAGE_BRAKE: Não consigo ler frases agora. Para fazer isso agora, digite /pending.
 IX_PRIVATE_LINE: (uma mensagem)
-IX_TYPE_BRAKE: Não leio frases para você. Para fazer isso agora, digite /pending.
 IX_TYPE_REMIND: Não leio frases para você. Para criar um lembrete, digite /pending.
 IX_TYPE_WRITE: Não leio frases para você. Escrever na sua agenda, no seu e-mail ou nos seus arquivos se faz digitando o comando, ou na página da plataforma.
 IX_WRITE_LANGUAGE: Por enquanto, peça isso em português ou em inglês.
@@ -695,6 +693,10 @@ NAT_READ_REPLY: (mostrado onde foi pedido)
 NAT_TYPE_IT: Isso muda algo, então é feito pelo comando, não por uma frase. Envie: /pending
 NAT_USED: Usei: Ana Lima.
 NAT_WHICH_DECISION: Qual decisão? Diga o número dela na mesma frase.
+NOBODY_HERE: Ninguém neste projeto faz esse tipo de trabalho ainda: <work>. Nada foi começado. Você pode incluir alguém que faça nas configurações do projeto e pedir de novo.
+NOBODY_HERE_LINE: #42 Quarterly review. <sentence>
+NOBODY_HERE_PLAIN: Ninguém neste projeto faz esse tipo de trabalho ainda. Nada foi começado. Você pode incluir alguém que faça nas configurações do projeto e pedir de novo.
+NOBODY_HERE_TITLE: Ninguém aqui faz esse trabalho ainda
 NOTHING_TO_ACT: Ana Lima: nada aguarda uma ação sua.
 NOTHING_WAITS: Ana Lima: nada pendente para você.
 NOT_ACCEPTED: As configurações deste projeto ainda não foram aceitas, então não fiz nada. Quem cuida da plataforma precisa aceitar.
@@ -702,6 +704,8 @@ NOT_ANSWERABLE: A decisão pendente 12 é do tipo plan: ela se aprova ou se reje
 NOT_APPROVABLE: A decisão pendente 12 é do tipo plan: aprovar vale só para um plano ou um aceite.
 NOT_BUILT: Ainda não consigo responder a partir das fontes: essa parte da plataforma não está pronta.
 NOT_FOUND: Não encontrado nas fontes lidas: notes.example, plan.example.
+NOT_GIVEN: A resposta dependia deste negócio, então não foi dada.
+NOT_GIVEN_SMALL_LIMIT: Não consegui responder isto com segurança com um limite de gasto tão pequeno.
 NOT_NAMED_NEXT: Cancele com "/cancel move the review", escolha um fluxo na página da plataforma ou com: primary, ou comece de novo com "/new" e o seu texto
 NOT_NAMED_NEXT_PHONE: Cancele com "/cancel move the review", escolha um fluxo on the platform's page, ou comece de novo com "/new" e o seu texto
 NOT_OFFERED: Esse pedido de aprovação não podia ser aprovado por aqui, então nada foi feito. Para ver o atual, envie /pending.
@@ -1055,6 +1059,24 @@ RECUR_RULE_WEEKLY_TU: toda terça às 13:00
 RECUR_RULE_WEEKLY_WE: toda quarta às 13:00
 RECUR_WHICH: Quarterly review se repete no weekends. Quer cancelar só uma vez (diga "cancela só Quarterly review de an example") ou a série inteira (diga "cancela a série inteira Quarterly review")?
 RECUR_WHICH_DAY: Quarterly review acontece mais de uma vez nesse período: 2. Diga qual dia, por exemplo "cancela só Quarterly review de an example".
+REFUSED_GATE_NO_KIND: Esta tarefa parou para pedir a sua aprovação, mas a plataforma não sabe fazer o que ela pede. Nada foi enviado. Leia abaixo o que ela preparou.
+REFUSED_POST_BLOCKED: O arquivo deste post está marcado como bloqueado. Ele não foi enviado para aprovação. Corrija o post, tire a marca e peça outra vez, ou deixe sem publicar.
+REFUSED_POST_IMAGE_CHANGED: A imagem mudou enquanto o post era preparado. O post não foi enviado para aprovação. Peça outra vez para usar a imagem como está agora.
+REFUSED_POST_IMAGE_MISSING: A imagem deste post não foi encontrada. Coloque a imagem de volta no projeto e peça outra vez.
+REFUSED_POST_MISSING: O arquivo deste post não foi encontrado. Escreva o post primeiro e peça outra vez.
+REFUSED_POST_NOT_ACCEPTED: Não foi possível preparar este post, então ele não foi enviado para aprovação. Ele pode estar longo demais, sem uma parte necessária, como o dia e a hora, ou com uma imagem que falta ou não é aceita. Corrija o post e peça outra vez.
+REFUSED_POST_PUBLISHED: Este post já foi publicado, então não há nada para aprovar.
+REFUSED_POST_SECRET: O post ou o primeiro comentário tem algo que parece uma senha ou uma chave. Ele não foi enviado para aprovação. Tire isso do texto e peça outra vez.
+REFUSED_PR_BRANCHES: Ele foi escrito para um lugar do código que não é o deste pedido. Responda aqui para que seja escrito de novo.
+REFUSED_PR_CHANGES_BLOCKED: As mudanças dele incluem algo que não é permitido. A lista está no fim do texto abaixo. Responda aqui com o que mudar.
+REFUSED_PR_CHANGES_UNREAD: Não foi possível ler as mudanças dele. Responda aqui para tentar de novo.
+REFUSED_PR_HIDDEN: O texto dele tem caracteres que ninguém consegue ver. Ele não foi enviado para aprovação, porque você não conseguiria conferir tudo. Responda aqui para que seja escrito de novo.
+REFUSED_PR_HIDDEN_NEAR: O texto dele tem caracteres que ninguém consegue ver. Procure perto de "move, review". Ele não foi enviado para aprovação, porque você não conseguiria conferir tudo. Responda aqui para que essa parte seja escrita de novo.
+REFUSED_PR_NOT_OPENED: O pull request não foi aberto.
+REFUSED_PR_NOT_SET_UP: Este projeto não diz onde o código dele fica guardado. Coloque isso nas configurações do projeto e responda aqui para tentar de novo.
+REFUSED_PR_NO_CHANGES: Ele não tem mudanças para enviar. Responda aqui com o que mudar.
+REFUSED_PR_TEXT_FORM: O texto dele não está na forma esperada. Responda aqui para que seja escrito de novo.
+REFUSED_PR_TEXT_MISSING: Não foi possível ter certeza de qual é o texto dele. Responda aqui para que seja escrito de novo.
 REJECTED: #42 rejeitada.
 RELEASED: #42 liberada.
 REPLY_LINE: Responda a esta mensagem com a sua resposta.
@@ -1121,6 +1143,7 @@ RS_STORED: (respondido por uma pesquisa na web)
 RS_TIMEOUT: A pesquisa demorou demais e foi interrompida.
 RS_UNPROVEN: Atenção: esta pesquisa ainda não passou nos testes com este modelo; confira nas fontes antes de confiar.
 RUN_BUSY: O agente de planejamento está respondendo a outro pedido. Envie de novo daqui a pouco.
+RUN_UNEXPECTED: Esta tarefa parou por um erro inesperado. Peça de novo. Se acontecer outra vez, isto ajuda a achar a causa: <error>
 RV_ALREADY: O e-mail já está assim.
 RV_DECIDED: Esse pedido de aprovação já tinha sido decidido antes de eu conseguir ajustá-lo, então nada foi alterado.
 RV_DONE_EVENT: Pronto: aqui está o evento com o seu ajuste. O pedido de aprovação anterior não vale mais: aprove ou rejeite este.
@@ -1156,9 +1179,17 @@ STATE_STUCK: Travada: tarefa 42, "Quarterly review", status openbring the report
 STATE_WAITING: Esperando você: Ana Lima, Bruno Reis.
 STATE_WAITS: O que espera por você: 3.
 STATE_WAIT_ITEM: plan "Quarterly review" (decisão 42)
+STATUS_PRIVATE_LINE: (o andamento do trabalho, com palavras das suas contas)
 STILL_WORKING: Ainda estou trabalhando na última mensagem.
 TAP_CLOSED: Este pedido de aprovação já foi decidido ou encerrado, então nada foi feito agora.
 TAP_REPLACED: Este pedido de aprovação foi trocado por um mais novo, então nada foi feito. Use o mais novo.
+TEXT_LIMIT_FILE_LEFT: O arquivo que veio junto não foi guardado.
+TEXT_LIMIT_POINT: .
+TEXT_LIMIT_WAY_FILES: Envie em partes menores ou como arquivo.
+TEXT_LIMIT_WAY_PARTS: Envie em partes menores.
+TEXT_LIMIT_WAY_PROJECT: Coloque o texto em um arquivo do projeto e escreva aqui o nome do arquivo, ou aumente text_limit nas configurações do projeto.
+TEXT_TOO_LONG: Sua mensagem é longa demais: tem 3 caracteres e o limite é 10. Nada foi feito.
+TEXT_TOO_LONG_FOLDED: Sua mensagem tem caracteres especiais que a deixam maior do que parece: ela conta como 3 e o limite é 10. Nada foi feito.
 TITLE_BOX_ARCHIVE: Caixa de e-mail: arquivar mensagens
 TITLE_BOX_DRAFT: Caixa de e-mail: salvar um rascunho
 TITLE_BOX_MARK: Caixa de e-mail: marcar mensagens como lidas ou não lidas
@@ -1434,4 +1465,65 @@ WITHHELD: A resposta foi retida: você não pode mais perguntar neste canal.
 WORD_CARD_AGAIN: Nada foi decidido: esse pedido de aprovação já não era a última mensagem, então eu o enviei de novo. Decida por ele.
 WORD_LIST_HEAD: Mais de uma decisão espera. Diga qual pelo número, por exemplo "aprovo o 2":
 WORD_ONE_AT_A_TIME: Aprovo uma decisão de cada vez. Diga qual, por exemplo "aprovo o 2".
+WORK_BIZ_BUSINESS_MODEL: definir preços e ver se um negócio compensa
+WORK_BIZ_GTM: planejar como conseguir os primeiros clientes
+WORK_BIZ_ICP_POSITIONING: definir para quem vender e como se destacar
+WORK_BIZ_MARKET_ANALYSIS: estudar o tamanho de um mercado e os concorrentes
+WORK_BRAND_GUIDELINES: montar o guia da marca
+WORK_BRAND_IDENTITY: escolher o logo, as cores e as letras de uma marca
+WORK_BRAND_NAME: achar ou conferir um nome
+WORK_BRAND_PROFILE: escrever o perfil de uma marca pessoal
+WORK_BRAND_STRATEGY: definir o que uma marca representa
+WORK_BRAND_VIDEO_IDENTITY: definir a cara dos vídeos
+WORK_BRAND_VOICE: definir o jeito de falar da marca
+WORK_CORE_CLARIFY: fazer perguntas até um plano ficar claro
+WORK_CORE_CRITIQUE: procurar pontos fracos em um plano ou texto
+WORK_CORE_PROJECT_INIT: preparar um projeto para funcionar aqui
+WORK_CORE_RESEARCH: pesquisar uma pergunta, com as fontes
+WORK_CORE_SECURITY_AUDIT: conferir se uma habilidade nova é segura
+WORK_CORE_SKILL_CREATOR: ensinar uma habilidade nova à equipe
+WORK_DESIGN_BRIEF: escrever o pedido de um desenho, uma tela ou uma imagem
+WORK_DESIGN_EXECUTE: fazer e revisar um desenho ou uma tela
+WORK_DESIGN_HANDOFF: descrever uma tela para quem vai construir
+WORK_DESIGN_SYSTEM: definir as peças padrão das telas
+WORK_DESIGN_UX_FLOWS: planejar os passos e as telas por onde a pessoa passa
+WORK_ENG_ARCHITECTURE: planejar como o sistema é construído
+WORK_ENG_CODEBASE_MAP: explicar como um sistema existente é organizado
+WORK_ENG_CODE_REVIEW: revisar uma mudança no sistema
+WORK_ENG_DOCS: atualizar os documentos do sistema
+WORK_ENG_IMPACT_ANALYSIS: descobrir o que uma mudança no sistema afeta
+WORK_ENG_IMPLEMENT: escrever o código do sistema
+WORK_ENG_INTEGRATION_TESTS: testar se as partes do sistema funcionam juntas
+WORK_ENG_REFACTOR: arrumar o código sem mudar o que o sistema faz
+WORK_ENG_ROOT_CAUSE: descobrir por que o sistema dá erro
+WORK_ENG_TRADEOFFS: escolher entre opções técnicas
+WORK_ENG_UNIT_TESTS: escrever testes pequenos para o sistema
+WORK_FLOW_BRAND: criar uma marca do zero
+WORK_FLOW_BUILD_FEATURE: criar uma função nova no sistema
+WORK_FLOW_CODE_CHANGE: fazer uma mudança no sistema
+WORK_FLOW_DESIGN: desenhar as telas da própria plataforma
+WORK_FLOW_FIX_BUG: achar e corrigir um erro no sistema
+WORK_FLOW_IMPROVE_CODE: melhorar um sistema que já funciona
+WORK_FLOW_MARKET_POSITIONING: estudar o mercado e escolher para quem vender primeiro
+WORK_FLOW_NEW_PROJECT: começar um projeto de sistema novo
+WORK_FLOW_SHORT_VIDEO: escrever o roteiro de um vídeo curto
+WORK_FLOW_WEBSITE: fazer um site
+WORK_MKT_ANALYTICS: ver como foram as publicações
+WORK_MKT_CONTENT_PLAN: montar um calendário de publicações
+WORK_MKT_ENGAGE: responder comentários
+WORK_MKT_MESSAGING: escrever os textos de uma página
+WORK_MKT_PUBLISH: publicar um post pronto
+WORK_MKT_SOCIAL_COPY: escrever um post para redes sociais
+WORK_MKT_SOCIAL_PROFILE: melhorar um perfil de rede social
+WORK_MKT_TREND_SCAN: achar o que está em alta agora
+WORK_MKT_VIDEO_ANIMATIONS: planejar os cortes e efeitos de um vídeo
+WORK_MKT_VIDEO_MEDIA_EXPLAIN: explicar os textos e códigos que aparecem em um vídeo
+WORK_MKT_VIDEO_MEDIA_SEARCH: achar imagens e trechos para um vídeo
+WORK_MKT_VOTE_ROUND: escrever o post depois de uma votação e propor a próxima
+WORK_OPS_CI_PIPELINE: montar as verificações automáticas do sistema
+WORK_OPS_PULL_REQUEST: enviar uma mudança do sistema para revisão
+WORK_OPS_REPO_BASELINE: proteger o código do sistema antes de ele ficar público
+WORK_PRODUCT_BACKLOG: dividir o trabalho em tarefas pequenas
+WORK_PRODUCT_FEATURE_SPEC: descrever em detalhe como uma função deve funcionar
+WORK_PRODUCT_PRD: escrever o que um produto precisa ter
 WRONG_HASH: O código de conferência que você digitou não é o do pedido de aprovação que você viu, então nada foi aprovado. Para vê-lo de novo, envie /pending.

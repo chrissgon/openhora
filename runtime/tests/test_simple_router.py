@@ -33,6 +33,15 @@ def agents(*packs):
     return {"area_agents": {pack: {"pack": pack} for pack in packs}}
 
 
+@pytest.fixture
+def whole_list(tmp_path, monkeypatch):
+    """The tested file is made here from the whole default pack of today, so that a new skill of the pack, which waits for a
+    test in the shipped file, breaks no test."""
+    path = tmp_path / "whole-list.json"
+    path.write_text(json.dumps(sr.lines_of_today(str(ROOT))), encoding="utf-8")
+    monkeypatch.setattr(sr, "LIST", str(path))
+
+
 @pytest.fixture(scope="module")
 def offer():
     return sr.offered({}, str(ROOT))
@@ -57,7 +66,8 @@ def answer(offer, *, answers=(), project_language="en", **kwargs):
                          ids=["default", "planning-code", "content-brand"])
 def test_every_entry_of_a_list_plans_through_its_lines(cfg):
     offer = sr.offered(cfg, str(ROOT))
-    pack = plan.pack_skills(cfg, str(ROOT))
+    pack = sorted(set(plan.pack_skills(cfg, str(ROOT))) | set(plan.pack_skills({}, str(ROOT))))     # what is offered; `here` is the project's own
+    mine = plan.pack_skills(cfg, str(ROOT))
     owners = plan.agent_skills(cfg, str(ROOT))
     ids = [entry["id"] for entry in offer]
     shapes = [entry["shape"] for entry in offer]
@@ -67,20 +77,21 @@ def test_every_entry_of_a_list_plans_through_its_lines(cfg):
     assert flows == sorted(flows) and skills == sorted(skills)
     assert "core-orchestrator" not in ids and "flow-fetch-tool-check" not in ids
     assert set(skills) <= set(pack)
+    assert all(entry["here"] == (entry["id"] in mine) for entry in offer[len(flows):])
     assert all(entry["text"] and "\n" not in entry["text"] for entry in offer)
-    for entry in offer:
+    for entry in [e for e in offer if e["here"]]:
         lines = sr.to_lines(answer(offer, choice=entry["id"]), offer)
         route = router.read_route(lines)
         assert route["kind"] == "route" and route["name"] == entry["id"]
-        checked = router.check_route(route, flow_files.names(str(ROOT)), pack)
+        checked = router.check_route(route, flow_files.names(str(ROOT)), mine)
         assert checked["ok"], checked
         loaded = {checked["flow"]: flow_files.load(checked["flow"], str(ROOT))} if "flow" in checked else {}
         made = plan.combine({"id": 1, "text": "do it", "language": None},
                             [{"item": "do it", "reply": lines, "route": dict(route, checked=checked)}], loaded, owners,
-                            str(ROOT), pack=pack, limits={"max_running": 1, "timeout_seconds": 1, "retries": 0}, past=[],
+                            str(ROOT), pack=mine, limits={"max_running": 1, "timeout_seconds": 1, "retries": 0}, past=[],
                             imported={})
         assert made["plan"] and made["tasks"] and not made["unrouted"], entry["id"]
-        assert {t["skill"] for t in made["tasks"] if t.get("skill")} <= set(pack), entry["id"]
+        assert {t["skill"] for t in made["tasks"] if t.get("skill")} <= set(mine), entry["id"]
 
 
 def test_the_list_for_the_pack_all_is_inside_both_limits():
@@ -95,6 +106,7 @@ def fake_list(monkeypatch, count, text="t"):
     monkeypatch.setattr(sr.plan, "from_skill", lambda *args: [])
     monkeypatch.setattr(sr.flow_files, "names", lambda root: [])
     monkeypatch.setattr(sr, "_intents", lambda root: dict.fromkeys(names, text))
+    monkeypatch.setattr(sr, "load_list", lambda path=None: [{"id": n, "shape": "capability", "text": text} for n in names])
 
 
 def test_one_entry_too_many(monkeypatch):
@@ -121,7 +133,7 @@ def test_an_empty_list_and_a_missing_row_are_errors(monkeypatch):
     fake_list(monkeypatch, 1)
     monkeypatch.setattr(sr, "_intents", lambda root: {})
     with pytest.raises(sr.ListError, match="x-000"):
-        sr.offered({}, str(ROOT))
+        sr.lines_of_today(str(ROOT))
 
 
 # --- the prompt ------------------------------------------------------------------------------------------------------
@@ -416,7 +428,7 @@ def test_no_pair_file_means_no(tmp_path):
 # --- the record and the choice ----------------------------------------------------------------------------------------
 
 def make_tested(**changes):
-    value = {"router_sha256": sr.router_sha256(), "model": sr.MODEL, "adapter": sr.ADAPTER, "date": "2027-01-02",
+    value = {"router_sha256": sr.router_sha256(), "list_sha256": sr.list_sha256(), "model": sr.MODEL, "adapter": sr.ADAPTER, "date": "2027-01-02",
              "measurement_version": 3, "cases": 136, "runs": 408, "right": 110, "serious": 4}
     value.update(changes)
     return value
@@ -432,8 +444,8 @@ def choose(path, setting="simple", routing=ROUTING, reroute=False, cfg=None):
     return sr.chosen(setting, routing, reroute=reroute, cfg=cfg or {}, root=str(ROOT), path=path)
 
 
-def test_chosen_says_yes_when_all_hold(tmp_path, offer):
-    assert choose(record(tmp_path, {"version": 1, "tested": make_tested()})) == (offer, None)
+def test_chosen_says_yes_when_all_hold(tmp_path, whole_list):
+    assert choose(record(tmp_path, {"version": 1, "tested": make_tested()})) == (sr.offered({}, str(ROOT)), None)
 
 
 @pytest.mark.parametrize("change,kwargs,reason", [
@@ -491,7 +503,7 @@ def test_a_fault_of_the_hash_is_a_no(tmp_path, monkeypatch):
     assert choose(path) == (None, sr.FAULT)
 
 
-def test_a_list_that_cannot_be_built(tmp_path, monkeypatch):
+def test_a_list_that_cannot_be_built(tmp_path, monkeypatch, whole_list):
     path = record(tmp_path, {"version": 1, "tested": make_tested()})
 
     def refuse(cfg, root):
@@ -507,7 +519,7 @@ def test_a_list_that_cannot_be_built(tmp_path, monkeypatch):
     assert choose(path) == (None, sr.NO_LIST)
 
 
-def test_the_record_is_looked_up_when_called(tmp_path, monkeypatch):
+def test_the_record_is_looked_up_when_called(tmp_path, monkeypatch, whole_list):
     monkeypatch.setattr(sr, "RECORD", record(tmp_path, {"version": 1, "tested": make_tested()}))
     assert sr.load()["tested"]["cases"] == 136
     assert sr.chosen("simple", ROUTING, reroute=False, cfg={}, root=str(ROOT))[1] is None
@@ -516,3 +528,75 @@ def test_the_record_is_looked_up_when_called(tmp_path, monkeypatch):
 def test_with_the_shipped_record_the_answer_is_no():
     assert sr.load() == {"version": 1, "tested": None}
     assert sr.chosen("simple", ROUTING, reroute=False, cfg={}, root=str(ROOT)) == (None, sr.NO_TEST)
+
+
+# --- the whole list, the tested file and the check of a direct answer ---------------------------------------------------
+
+
+def test_agents_with_code_only_are_offered_the_rest_and_an_optional_skill_waits():
+    offer = {e["id"]: e for e in sr.offered(agents("code"), str(ROOT))}
+    assert offer["mkt-engage"]["here"] is False and offer["flow-brand"]["here"] is False and offer["eng-implement"]["here"] is True
+    prompt = sr.build_prompt(list(offer.values()), "x")
+    assert "- mkt-engage: " in prompt and "- flow-brand: " in prompt and '"here"' not in prompt
+    assert all(e["here"] for e in sr.offered({}, str(ROOT)))
+    assert "asst-answer" in sr.waiting(agents("code", "assistant"), str(ROOT))
+    assert "asst-answer" not in {e["id"] for e in sr.offered(agents("code", "assistant"), str(ROOT))}
+
+
+ENTRY = {"id": "example-skill", "shape": "capability", "text": "An example"}
+
+
+def listed(tmp_path, data) -> str:
+    path = tmp_path / "list.json"
+    path.write_text(data if isinstance(data, str) else json.dumps(data), encoding="utf-8")
+    return str(path)
+
+
+@pytest.mark.parametrize("data", [
+    "not json", [], {"version": 2, "entries": []}, {"version": True, "entries": []}, {"version": 1}, {"version": 1, "entries": {}},
+    {"version": 1, "entries": [ENTRY, ENTRY]}, {"version": 1, "entries": [{**ENTRY, "note": "x"}]},
+    {"version": 1, "entries": [{**ENTRY, "shape": "other"}]}, {"version": 1, "entries": [{**ENTRY, "text": "two\nlines"}]},
+    {"version": 1, "entries": [{**ENTRY, "text": ""}]}, {"version": 1, "entries": [{**ENTRY, "id": "Two Words"}]},
+    {"version": 1, "entries": [{**ENTRY, "text": "t" * sr.MAX_LIST_CHARS}]}])
+def test_a_bad_file_of_lines_is_today_s_router_with_a_reason(tmp_path, monkeypatch, data):
+    path = record(tmp_path, {"version": 1, "tested": make_tested()})
+    monkeypatch.setattr(sr, "LIST", listed(tmp_path, data))
+    with pytest.raises(sr.ListError):
+        sr.load_list()
+    got = choose(path)
+    assert got[0] is None and got[1].startswith(sr.NO_LIST + ": ")
+
+
+def test_the_hash_of_the_lines_follows_each_field_and_the_order(tmp_path):
+    other = {**ENTRY, "id": "another-skill"}
+    of = lambda *entries: sr.list_sha256(listed(tmp_path, {"version": 1, "entries": list(entries)}))
+    assert len({of(ENTRY, other), of(other, ENTRY), of(ENTRY), of({**ENTRY, "text": "Another"}), of({**ENTRY, "shape": "flow"})}) == 5
+
+
+def test_the_record_of_another_list_is_a_no(tmp_path):
+    path = record(tmp_path, {"version": 1, "tested": make_tested(list_sha256="0" * 64)})
+    assert choose(path) == (None, sr.OTHER_LIST)
+
+
+def test_the_shipped_file_is_read_and_the_product_makes_no_check(capsys):
+    assert sr.load_list() and sr.AFTER_DIRECT == "off"
+    assert sr.main(["--lines"]) == 0
+    assert json.loads(capsys.readouterr().out)["version"] == 1
+
+
+def test_the_check_prompt_holds_the_two_texts_on_one_line():
+    prompt = sr.check_prompt(HOSTILE, HOSTILE)
+    data, = [line for line in prompt.split("\n") if line.startswith('{"question"')]
+    assert prompt.startswith(sr.CHECK_HEAD) and json.loads(data) == {"question": HOSTILE, "answer": HOSTILE}
+
+
+@pytest.mark.parametrize("text, same", [('{"same": true}', True), ('```json\n{"same": true}\n```', True), ('{"same": false}', False),
+                                        ('{"same": 1}', False), ("true", False), ("", False), ('{"same": true, "x": 1}', False)])
+def test_only_the_plain_yes_is_a_yes(text, same):
+    assert sr.parse_check(text) is same
+
+
+def test_the_hash_covers_the_check_prompt(monkeypatch):
+    before = sr.router_sha256()
+    monkeypatch.setattr(sr, "CHECK_FORM", "another form")
+    assert sr.router_sha256() != before

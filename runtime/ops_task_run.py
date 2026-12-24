@@ -55,6 +55,7 @@ import lab
 import manifest
 import path_rule
 import plan
+import refusal_note
 import skill_meta
 import sources
 import workcopy
@@ -80,6 +81,13 @@ MANDATORY_LINE = ("This delivery is a mandatory milestone: the next task accepts
 
 # What can go wrong before a run has its row: a skill the runtime knows nothing of, a lab that refuses, a store that does.
 PREPARE_ERRORS = (skill_meta.SkillError, manifest.ManifestError, lab.LabError, core.OpsError, OSError, KeyError)
+
+
+def start_note(failure: Exception) -> str:
+    """The note of a task whose run could not start: the reason the platform words itself; an error nobody expected gives its type and place, never its message."""
+    if isinstance(failure, (skill_meta.SkillError, manifest.ManifestError, lab.LabError, core.OpsError)):
+        return f"the run could not start: {failure}"
+    return refusal_note.unexpected(core.place(failure))
 
 
 def _owner_of(root: str):
@@ -158,7 +166,7 @@ def _run_body(ctx: dict, started: dict) -> dict:
         return out
 
     # No use is recorded for an imported skill: scripts/evidence.py records the uses of the workbench's skills (decision I2).
-    out["use"] = None if started.get("imported") else ops_runs._use_start(ctx, run_id, skill, routing, instructions=bool(started["instructions"]))  # one use per run, also for a run made after an answer
+    out["use"] = None if started.get("imported") else ops_runs._use_start(ctx, run_id, skill, routing, instructions=bool(started["instructions"]), quiet=bool(started.get("child")))  # one use per run, also for a run made after an answer
     # Outside the run folder: the facade sets aside whatever it finds there.
     prepared_dir = os.path.join(cfg["data_dir"], core.PREPARED_DIR, str(run_id))
     skill_copy, copy = None, None
@@ -241,9 +249,16 @@ def _run_body(ctx: dict, started: dict) -> dict:
         ending_facts = manifest.ending_facts(core.ROOT, skill, skill_dir=copy) if copy else None
     except lab.LabError as e:
         return fail("internal", f"{e.kind}: {e.reason}", getattr(e, "attempts", 0))  # attempts: how many began (A-57)
+    except (core.OpsError, manifest.ManifestError) as e:      # a refusal the platform words itself: the record keeps it
+        if not started.get("child"):
+            traceback.print_exc()
+        return fail("internal", str(e), getattr(e, "attempts", 0))
     except Exception as e:  # the task never stays `running`: the error is recorded, then shown
-        traceback.print_exc()
-        return fail("internal", f"{type(e).__name__}: {e}", getattr(e, "attempts", 0))
+        if started.get("child"):      # its stderr is a file kept for days: no message (RUN-OUT)
+            print(f"internal error: {core.place(e)}", file=sys.stderr)
+        else:
+            traceback.print_exc()
+        return fail("internal", refusal_note.unexpected(core.place(e)), getattr(e, "attempts", 0))
     finally:
         shutil.rmtree(prepared_dir, ignore_errors=True)
         if skill_copy:
@@ -364,28 +379,31 @@ def _effect_or_review(ctx: dict, task: dict, request: dict, dest: str, decision:
         with open(gate_found["payload_file"], encoding="utf-8", errors="replace") as f:
             parsed = kind.parse(f.read())
     stored = (made or {}).get("summary") or {}
-    reason, chosen = None, None
+    reason, said, chosen = None, None, None      # said: the reason as a phrase, for the person's language (runtime/refusal_note.py)
+    mismatch = kind.mismatch(parsed, cfg, task) if parsed is not None else None
     if kind is None:
-        reason = f"the gate's effect {effect!r} names no kind of effect"
+        reason, said = f"the gate's word {effect!r} names nothing that code can do", (refusal_note.NO_KIND, {})
     elif not gate_found.get("recovered"):
-        reason = f"the payload was not recovered: {gate_found.get('why')}"
+        reason, said = f"the payload was not recovered: {gate_found.get('why')}", ("REFUSED_PR_TEXT_MISSING", {})
     elif parsed is None:
-        reason = "the payload is not in the form its kind of effect reads"
-    elif kind.mismatch(parsed, cfg, task):
-        reason = kind.mismatch(parsed, cfg, task)
+        reason, said = "the payload is not in the form its kind reads", ("REFUSED_PR_TEXT_FORM", {})
+    elif mismatch:
+        reason, said = mismatch
     elif stored.get("blocked"):
-        reason = "the change set is blocked"
+        reason, said = "the change set is blocked", ("REFUSED_PR_CHANGES_BLOCKED", {})
+    elif stored.get("error"):      # never an earlier change set in its place: it is not what this run left
+        reason, said = "the change set could not be computed", ("REFUSED_PR_CHANGES_UNREAD", {})
     else:
         try:
             chosen = changeset.load(dest) if stored.get("file") else (code or {}).get("current")
         except changeset.ChangesetError as e:
-            reason = f"the change set: {e.reason}"
+            reason, said = f"the change set: {e.reason}", ("REFUSED_PR_CHANGES_UNREAD", {})
         if reason is None and (chosen is None or chosen.get("blocked") or not (chosen["files"] or chosen["removed"])):
-            reason = "there is no unblocked change set for the effect"
+            reason, said = "there is no unblocked change set to send", ("REFUSED_PR_NO_CHANGES", {})
     if reason is not None:
         cut = decision["body"].encode("utf-8")[:ctx["store"].BODY_MAX - 2048].decode("utf-8", errors="ignore")
-        return {**decision, "body": f"No effect was opened: {reason}.\n\n{cut}",
-                "payload": {**decision["payload"], "effect": {"opened": False, "why": reason}}}
+        return {**decision, "body": f"{refusal_note.opening(reason, said)}\n\n{cut}",
+                "payload": {**decision["payload"], "effect": {"opened": False, "why": reason, "said": list(said)}}}
     doc = kind.document(effect, cfg, request, parsed, chosen, task, gate_found["payload_sha256"])
     path, digest = effects.write(dest, doc)
     payload = {**decision["payload"], "effect_file": path, "changeset_file": os.path.join(chosen["dir"], changeset.JSON_FILE),

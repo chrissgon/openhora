@@ -129,6 +129,7 @@ Every key is optional. These are the defaults, except the agent, which is an exa
 {
   "max_running": 3,
   "max_cost_usd_per_run": 0.5,
+  "text_limit": 8000,
   "research": {"max_cost_usd": 0.6, "timeout_seconds": 300, "max_per_day": 10},
   "file_ask": {"max_cost_usd": 0.25, "timeout_seconds": 180, "max_per_day": 20},
   "area_agents": {
@@ -140,6 +141,7 @@ Every key is optional. These are the defaults, except the agent, which is an exa
 | Key | What it limits | Range |
 |---|---|---|
 | `max_running` | tasks at the same time | 1 to 14 |
+| `text_limit` | the characters of a message, a request or an answer you type; a longer one is refused whole, never cut | 1000 to 20000 |
 | `max_cost_usd_per_run` | the spend of one task, on a paid key | more than 0; the platform does not check the value |
 | `research` | each web search, and how many a day | cost 0.01 to 5, seconds 30 to 900, 1 to 100 a day |
 | `file_ask` | each question about one file, and how many a day | the same |
@@ -148,7 +150,7 @@ Every key is optional. These are the defaults, except the agent, which is an exa
 
 An agent's daily limit (`max_runs_per_day`, `max_usd_per_day`) that is not written is 0, never unlimited. Change the file, then accept it (section 1).
 
-**Nothing warns you about a higher limit.** Raising one is accepted like any other change, with no list and no second hash: check the numbers yourself. The example above also turns on the marketing agent, which may then spend up to 2 dollars a day on a paid key.
+**Nothing warns you about a higher limit, except `text_limit`,** which is on the list of section 3 when it goes up. Raising any other is accepted like any other change, with no list and no second hash: check the numbers yourself. The example above also turns on the marketing agent, which may then spend up to 2 dollars a day on a paid key.
 
 ## 5. Connect an account, or connect it again
 
@@ -330,8 +332,18 @@ The router reads a request and proposes who does it. There are two: the usual on
 
 The key has an effect only when **all** of these are true:
 
-- The simple router's test is on record and matches this version of the platform. Today no test is on record, so the key changes nothing yet.
+- The simple router's test is on record and matches this version of the platform and the lines it was tested with. Today no test is on record, so the key changes nothing yet.
+- At most two skills of the project wait for a test (see below).
 - The router's model is the tested one. It is `default_model`, else `auto`. With any other model or adapter the key does nothing.
 - The request is not being routed again after its brief.
 
-When it has no effect, the usual router answers. The read operation `config` shows the setting and whether the tested record matches.
+When it has no effect, the usual router answers. The read operation `config` shows the setting, whether the tested record matches, which skills wait for a test (`waiting`) and which lines of the routing table are different from the tested ones (`changed`).
+
+**When a request needs work your project does not have.** The simple router knows the skills of the default set and of your project. If it picks one that your project lacks, nothing starts, and you read that nobody in the project does this kind of work yet. You can add someone who does in the project's settings and ask again.
+
+**When a request needs a skill that waits for a test.** A new skill is not known to the simple router until it is tested. For at most two such skills it keeps answering, and a request that needs one may then:
+
+- get a plan with a similar skill, which waits for your yes; or
+- be answered with "I did not understand", or, more rarely, directly.
+
+It never says that nobody does that work. To use the new skill now, set `router` to `skill`. There is no tool to test it again yet: a third waiting skill brings the usual router back by itself.

@@ -48,6 +48,7 @@ ORDER = _rows("bridge", (
     # the envelope: nothing of the person's words is read before these have decided
     ("drop-unlisted", "An update that is not a private line of a listed sender is dropped with no reply; a listed sender of a project whose configuration is not accepted is told so, once (S12)."),
     ("drop-invalid-attachments", "An update whose attachments are not valid is dropped with one log line and no reply."),
+    ("text-too-long", "A text over the project's limit is refused whole with one sentence, its file with it, before anything reads the words (INBOUND-TEXT-CAP). A tap and a forward pass: no text of theirs is read."),
     ("ignore", "An update with no text, no action and no attachment is ignored."),
     ("forwarded-refusal", "A forwarded message is never a request: one sentence, and nothing of it is read by a draft, a reminder, a write or a card (FWD)."),
     ("reply-to-card", "A natural line that is a reply to a card (not a reminder) becomes the kind reply: it answers that card (NR-1). It takes no line; the rows after it see the rewrite."),
@@ -100,8 +101,8 @@ ORDER = _rows("bridge", (
     ("talk-refusal", "A sender who may not talk, whom the interpreter does not read, and whose line no form of code took, gets the refusal of the typed `talk`, never the router.", EVERY_SHELL),
     ("interpreter", "A plain line of a messaging sender whom the interpreter reads, which no list of code took, is read by the natural-language interpreter: messaging only, the documentation of `ops_interpret.enabled` (L63(1)). A route pass of the decide leg stands for its decision.", MESSAGING),
     ("talk-refusal-after-interpreter", "A sender whom the interpreter reads and who may not talk gets the refusal of the typed `talk` for a line the interpreter sent to the router (a `route` decision), never the router; the reads and acts the interpreter chose were asked with \"Posso?\" before (S41-11, L63, L65).", MESSAGING),
-    ("route-pass", "In the decide leg, a line no row took is handed back unrouted with a route pass; with no model decision a brake form gets the typed hint and is never queued (A11-2).", MESSAGING),
-    ("typed-private-line", "A reminder or a write said in words by a sender whom the interpreter does not read gets the typed-command sentence and goes to no model: nothing of it is routed (the maintainer, 2026-10-28).", MESSAGING),
+    ("route-pass", "In the decide leg, a line no row took is handed back unrouted with a route pass; a private line the interpreter did not take gets the typed-command sentence instead (A11-2).", MESSAGING),
+    ("typed-private-line", "A reminder or a write said in words in a project that is not readable gets the typed-command sentence and goes to no model: nothing of it is routed (the maintainer, 2026-10-28).", MESSAGING),
     ("planning-agent", "Every other line goes to the planning agent, or is the answer to its open question. This row always takes the line.", EVERY_SHELL),
 ))
 

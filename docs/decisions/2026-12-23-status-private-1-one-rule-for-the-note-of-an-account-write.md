@@ -1,0 +1,11 @@
+## 2026-12-23: `status` and `progress` reduce the note of an account write as `task` does (STATUS-PRIVATE, #1417)
+
+**The decision.** When a write to the person's own accounts (the calendar, the mailbox, an e-mail of their own, a file, the to-do list) fails, the task's note can quote a name, an address or a subject. `task` already cut it to the step, the code and the field for the MCP mode and for a messaging sender without the group `ask-mail`; `status` and `progress` showed it whole. They now take the channel and the sender, as `task` does, and use the same reduction (`ops_grants.noted`). The terminal, the page (over the local network too), the conversation and a sender who holds the group read the whole note. Nothing stored changes. A step kind this checkout does not have counts as a write to the accounts: it cannot be shown not to be one.
+
+**A call that names no reader gets the reduced note.** In `task` such a call is the runtime's own and reads everything. Here it is not: the short answer about the state (`ops_say.state_reply`), which goes to a phone too, calls both reads and names nobody. So the gap there is closed without a change in that file.
+
+**The conversation keeps old answers.** A `/status` or `/progress` the person typed is stored with its answer, the note included, and the MCP mode reads the conversation. An answer that holds such a note whole is now a neutral line for every reader but the terminal, the page and the conversation. It is told by the form of the note, because a stored answer is only a text. So the note of any failed step counts (a post, a file made from a table), and an answer that holds one is a neutral line there too: the MCP mode still reads it with `status`.
+
+**What it costs, for now.** That short answer says the code to everybody, also to the person at the terminal or on the page and to a sender who may read the mail. The terminal and the page read the whole note with `task`, `status` and `progress`; on a messaging app, `/progress` says it to a sender who may read the mail. The second slice of #1391 passes the sender, and they get it back there.
+
+**What stays.** The mirror on the task board (`runtime/board.py`) writes a task's note to the board, which has its own readers; it is not one of these reads and is not changed here.

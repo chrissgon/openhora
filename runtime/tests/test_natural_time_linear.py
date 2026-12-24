@@ -248,7 +248,8 @@ def week_lines(seed, count, least, most):
 
 
 def test_a_line_below_the_bound_reads_as_with_no_bound(monkeypatch):
-    said = list(week_lines(1070, 120, 1, 12))
+    said = [line for line in week_lines(1070, 400, 1, MOST) if len(re.findall("week|semana", line.lower())) <= MOST]
+    assert len(said) > 100
     got = [natural.understand(line, NOW) for line in said]
     assert {"confirm", "reading", "weekday", "recurring"} <= {a["ask"]["need"] for a in got}
     monkeypatch.setattr(natural, "MAX_WEEKS", 10 ** 6)

@@ -44,6 +44,7 @@ import ops_sources
 import ops_waits
 import flow_files
 import lab
+import nobody_here
 import path_rule
 import phrases
 import plan
@@ -53,6 +54,7 @@ import skill_meta
 import workcopy
 
 ROUTE_KEPT = "a route-only run returns no file"
+NOBODY_WHY = "nobody in this project does this work yet"      # why a plan of several deliveries leaves one out, never the reason with the id
 
 
 # --- the router's run on a request (moved from runtime/ops.py by 44-C3, no change of logic) ----------------------------------------
@@ -91,7 +93,8 @@ def _router_call(ctx: dict, request: dict, text: str, *, reroute: bool = False, 
     route_run_finish), "common" (the payload keys every decision of the run carries) and "read" (router.read_route).
     A failed run is finished here; a run that did not fail is finished by the caller, with its decision. `said` is the person's own line, given
     for a request of one line only: a reply that names an operation (package NR-2) is believed against it, and without it such a reply is unclassified.
-    "rest" is what the simple router's choice leaves out of the request, "" otherwise."""
+    "rest" is what the simple router's choice leaves out of the request, "" otherwise; "missing" the id it chose when the project
+    lacks it, "" otherwise; "simple" whether the simple router answered."""
     cfg, store, skill = ctx["cfg"], ctx["store"], router.ROUTER_SKILL
     try:
         meta = skill_meta.declared(os.path.join(core.ROOT, "skills", skill))
@@ -190,7 +193,8 @@ def _router_call(ctx: dict, request: dict, text: str, *, reroute: bool = False, 
     common = {"run_dir": dest, "response_file": os.path.join(result["outputs"], "response.md"), "kept": out["kept"],
               "routing": routing, "use": out["use"], "body_masked": masked}
     return {"out": out, "failed": False, "response": result["response"], "body": body, "finish": finish,
-            "common": common, "read": read, "shown": shown, "rest": result.get("rest", "")}
+            "common": common, "read": read, "shown": shown, "rest": result.get("rest", ""), "missing": result.get("missing", ""),
+            "simple": bool(offer)}
 
 
 def _checked(ctx: dict, read: dict) -> dict:
@@ -272,12 +276,27 @@ def _route_run(ctx: dict, request: dict) -> dict:
         decision = {"kind": "question", "title": phrases.en("TITLE_ROUTER_ASKS"), "body": body,
                     "payload": {"ending": "question", **common}}
         ending = "question"
-    else:
-        decision = _not_recognised(store, request, body, why, common)
+    else:   # a route refused because the project lacks what the simple router named has a sentence of its own
+        decision = _nobody_here(ctx, request, [call["missing"]], body, why, common) if call["missing"] \
+            else _not_recognised(store, request, body, why, common)
         ending = "unclassified"
     done = core._stored(ctx, store.route_run_finish, out["run_id"], ending=ending, pending=decision, **finish)
     out.update(status="ok", ending=ending, kind="question", pending_id=done["pending_id"])
     return out
+
+
+def _sentence(ctx: dict, ids: list) -> str:
+    with phrases.scope(None):     # the project's language, whoever the line is being handled for
+        return nobody_here.text(ids, ctx["cfg"])
+
+
+def _nobody_here(ctx: dict, request: dict, ids: list, body: str, why, common: dict) -> dict:
+    """The question of a request that asks for work nobody in the project does: the decision of `_not_recognised` with a title and a body
+    of its own, stored in the project's language, and the ids in payload["nobody_here"]."""
+    decision = _not_recognised(ctx["store"], request, body, why, common)
+    with phrases.scope(None):
+        title = nobody_here.title(ctx["cfg"])
+    return {**decision, "title": title, "body": _sentence(ctx, ids), "payload": {**decision["payload"], "nobody_here": list(ids)}}
 
 
 def _not_recognised(store, request: dict, body: str, why, common: dict) -> dict:
@@ -297,9 +316,13 @@ def _route_deliveries(ctx: dict, request: dict, parts: dict) -> dict:
     """A request that lists several deliveries (decision P3): one router run per item, each with the text
     "<preamble>\n\n<item>"; then one plan of every routed delivery, a delivery starting after an earlier one only when it reads what that one writes (plan.combine),
     opened with the last run. An item whose reply asks, names no valid route or cannot be planned goes to the plan's
-    "unrouted" with the whole reply. When no item was routed, the last run opens one question with every reply."""
+    "unrouted" with the whole reply. When no item was routed, the last run opens one question with every reply. A delivery that asks
+    for work nobody in the project does is left out with the sentence of it as its reply; the plan and the question name the
+    ids in payload["nobody_here"] (payload["missing"] is another thing: the inputs nothing writes, ops_waits), the question
+    with payload["endings"] (one word for each delivery: missing, question or unclassified) for the
+    simple router."""
     store = ctx["store"]
-    routed, runs, last = [], [], None
+    routed, runs, last, endings = [], [], None, []
     items = parts["items"]
     for k, item in enumerate(items, 1):
         call = _router_call(ctx, request, _item_text(parts["preamble"], item))
@@ -307,13 +330,18 @@ def _route_deliveries(ctx: dict, request: dict, parts: dict) -> dict:
             return {**call["out"], "deliveries": len(items), "runs": runs + [call["out"]["run_id"]]}
         read = call["read"]
         entry = {"item": item, "route": None, "reply": call["shown"], "rest": call["rest"]}
-        if read["kind"] == "route":
+        if read["kind"] == "route" and call["missing"]:   # refused before plan.combine, which would refuse a flow of it by an exception and leave every delivery out
+            entry.update(route=dict(read, checked={"ok": False, "why": NOBODY_WHY}), reply=_sentence(ctx, [call["missing"]]),
+                         rest="", missing=call["missing"])
+            ending = "unclassified"
+        elif read["kind"] == "route":
             entry["route"] = _checked(ctx, read)
             ending = "done" if entry["route"]["checked"]["ok"] else "unclassified"
         else:
             entry["route"] = None if read["kind"] == "question" else read
             ending = "question" if read["kind"] == "question" else "unclassified"
         routed.append(entry)
+        endings.append("missing" if "missing" in entry else "question" if ending == "question" else "unclassified")
         runs.append(call["out"]["run_id"])
         if k < len(items):
             core._stored(ctx, store.route_run_finish, call["out"]["run_id"], ending=ending, **call["finish"])
@@ -321,6 +349,7 @@ def _route_deliveries(ctx: dict, request: dict, parts: dict) -> dict:
             last = (call, ending)
     call, ending = last
     out = call["out"]
+    missing = list(dict.fromkeys(e["missing"] for e in routed if "missing" in e))
     try:
         combined = _combined(ctx, request, routed)
         why = None
@@ -329,15 +358,28 @@ def _route_deliveries(ctx: dict, request: dict, parts: dict) -> dict:
     if combined is not None and combined["plan"] is not None:
         decision = ops_waits.annotate(ctx, request, {"kind": "plan", **combined["plan"]})
         decision["payload"] = {**decision["payload"], **call["common"], "router_runs": runs}
+        if missing:
+            decision["payload"]["nobody_here"] = missing
         planned = {d["item"] for d in combined["deliveries"]}   # a delivery left out is shown whole, with no rest of it
         left = [(n, e["rest"]) for n, e in enumerate(routed, 1) if e["item"] in planned]
         decision = ops_simple_route.with_rest(ctx["cfg"], decision, [rest for _, rest in left], [n for n, _ in left])
         kind = "plan"
     else:
         replies = "\n\n".join(f"--- delivery {n}: {e['item']} ---\n{e['reply'].rstrip()}" for n, e in enumerate(routed, 1))
-        decision = _not_recognised(store, request, (why or "No delivery of the request was routed.") + "\n\n" + replies,
-                                   why or "no delivery was routed", {**call["common"], "router_runs": runs})
-        decision["title"] = "No delivery was routed"
+        whole = (why or "No delivery of the request was routed.") + "\n\n" + replies
+        common = {**call["common"], "router_runs": runs}
+        if call["simple"]:
+            common["endings"] = endings
+        if set(endings) == {"missing"}:
+            decision = _nobody_here(ctx, request, missing, whole, why or "no delivery was routed", common)
+        else:
+            decision = _not_recognised(store, request, whole, why or "no delivery was routed", common)
+            decision["title"] = "No delivery was routed"
+            if missing:     # both in the project's language: a body of two parts is not one `phrases.body` can say again
+                with phrases.scope(None):
+                    fixed = phrases.text("BODY_NOT_NAMED", ctx["cfg"], request=request["id"])
+                decision["body"] = f"{_sentence(ctx, missing)}\n\n{fixed}"
+                decision["payload"]["nobody_here"] = missing
         kind = "question"
     done = core._stored(ctx, store.route_run_finish, out["run_id"], ending=ending, pending=decision, **call["finish"])
     out.update(status="ok", ending=ending, routed=kind == "plan", kind=kind, pending_id=done["pending_id"],

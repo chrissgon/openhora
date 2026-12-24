@@ -177,7 +177,7 @@ def test_with_two_projects_the_project_is_required_and_listed_in_the_schema(worl
     nothing = tool(server, "status", {"project": "0" * 12})
     assert nothing["error"]["data"] == {"error": "not_found", "status": 404}
     assert result_of(tool(server, "status", {"project": world.projects[1]["id"]})) == STATUS
-    assert world.fake.calls == [("status", world.projects[1]["path"], {})]
+    assert world.fake.calls == [("status", world.projects[1]["path"], {"channel": "mcp"})]
 
 
 def test_every_read_tool_returns_what_the_operation_returned_with_the_arguments_it_was_given(world):
@@ -193,7 +193,7 @@ def test_every_read_tool_returns_what_the_operation_returned_with_the_arguments_
         before = len(world.fake.calls)
         found = result_of(tool(world.server, name, arguments))
         assert found == {"answer": name, "text": "line one\nline two with a   separator"}, name
-        expected = {**arguments, "channel": "mcp"} if name in ("conversation", "task", "pending") else arguments      # the answer to a /ask is shown by the channel that reads (L50); a calendar card's current text is not for the MCP mode (W1)
+        expected = {**arguments, "channel": "mcp"} if name in ("conversation", "task", "pending", "status", "progress") else arguments      # the answer to a /ask is shown by the channel that reads (L50); a calendar card's current text (W1) and the failure of an account write (STATUS-PRIVATE) are not for the MCP mode
         assert world.fake.calls[before:] == [(operations.by_name(name)["call"], path, expected)], name
     # an optional argument that was left out is not passed
     world.fake.calls.clear()
@@ -482,7 +482,7 @@ def test_the_command_writes_only_messages_to_its_standard_output(tmp_path):
             def config(self, project):
                 print("NOISE from config")
                 return {{"path": project, "sha256": "a" * 64, "accepted": True, "data_dir": project}}
-            def status(self, project):
+            def status(self, project, channel):
                 print("NOISE from status")
                 subprocess.run(["echo", "NOISE from a child"])
                 subprocess.run(["echo", "NOISE from a program"])

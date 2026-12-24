@@ -48,6 +48,7 @@ import ops_actor  # noqa: E402
 import natural  # noqa: E402  (the same folder: a request in the person's own words, package NR-1)
 import turn_gate  # noqa: E402  (the same folder: `complete_reminder`, the one home of the call to the reminder question engine, and the code guard it passes)
 import ops_core as core  # noqa: E402
+import person_text  # noqa: E402  (the limit of a person's text, asked before the line is read)
 import reminders as rm  # noqa: E402
 import workcopy  # noqa: E402
 
@@ -156,6 +157,11 @@ def remind(project: str, when: str | None = None, text: str | None = None, to: s
         if not operations.permitted("remind", MESSAGING, cfg["channels"], None, recipient):
             raise _fail(f"{to} does not hold the group reminders: add it to the sender's profile in runtime.json and accept the file with "
                         "--widen (the group is in no default policy)", 1)
+    too_long = person_text.refusal(said, cfg, "parts")
+    if too_long:
+        raise _fail(too_long, 2)
+    if draft and draft.get("line") and person_text.problem(f"{draft['line']} {said}", person_text.limit_of(cfg)):
+        return {"declined": True}      # an answer is read again with the line it completes, which would grow with no end: past the limit the question is dropped and the text is a line of its own
     clock = now()
 
     def check(when, text):

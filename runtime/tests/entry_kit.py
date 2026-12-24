@@ -111,7 +111,7 @@ KINDS = ("text", "action", "attachment")
 ACTIONS = (None, "yes", "no", "approve", "reject", "release", "invalid")      # a button of the question or a card; "invalid" is an update whose attachments are not valid
 
 # The name of every claimer, as S41-2 (bridge) and S41-3 (operations) will name the rows of `turn_order.ORDER` (the two specs list them: they are asserted equal there).
-BRIDGE_NAMES = ("drop-unlisted", "drop-invalid-attachments", "ignore", "forwarded-refusal", "reply-to-card", "conversation-answer", "reminder-draft-answer", "reminder-expired-yes", "write-draft-answer",
+BRIDGE_NAMES = ("drop-unlisted", "drop-invalid-attachments", "text-too-long", "ignore", "forwarded-refusal", "reply-to-card", "conversation-answer", "reminder-draft-answer", "reminder-expired-yes", "write-draft-answer",
                 "plan-confirm-word", "card-word", "research-stop", "card-again", "card-revise", "project-switch", "help-in-words", "attachment-line", "attachment-arrived", "attachment-typed",
                 "remind-typed", "reminder-form", "reminders-list", "forget-typed", "tap", "usage", "help-typed", "conversation-typed", "project-typed", "pending-typed",
                 "decision-typed", "reply", "say")
@@ -442,6 +442,35 @@ def prestate_conversation1c_untold(w):
 def prestate_conversation1c_notice(w):
     prestate_conversation1c_untold(w)
     w.b.say("me conta como foi a semana")      # validate: allow english-only -- a fictional free line in Portuguese: it is held and the notice sent
+
+
+# --- conversation-2 (issue #1071): the states in which no model reads a line, for a brake said in words, in this one block (the base corpus and golden use none of it) ------------------------------
+# Each is a messaging line of the owner on buttons: no key, the sender's limit of the minute spent, both limits spent (the day is asked first), and a project that is not readable (no entry in
+# force) with no question open and with one of the planning agent. The service being down is the pre-state `interpreter_outage`.
+CONV2_PRESTATES = ("conversation2_no_key", "conversation2_limit", "conversation2_both_limits", "conversation2_entry_off", "conversation2_entry_off_question")
+PRESTATES = (*PRESTATES, *CONV2_PRESTATES)
+
+
+def prestate_conversation2_no_key(w):
+    w.monkeypatch.setattr(interpreter_route, "has_key", lambda route_id, root=None: False)
+
+
+def prestate_conversation2_limit(w):
+    turn_gate._calls[f"telegram:{SENDER_ID[w.scenario['sender']]}"] = turn_gate.collections.deque([turn_gate.clock()] * turn_gate.RATE_MAX)
+
+
+def prestate_conversation2_both_limits(w):
+    prestate_conversation2_limit(w)
+    turn_gate._days[turn_gate._day(ops_core.context(w.path))] = turn_gate.DAY_MAX
+
+
+def prestate_conversation2_entry_off(w):
+    w.monkeypatch.setattr(ops_interpret.interpreter_enable, "active", lambda language, path=None: None)
+
+
+def prestate_conversation2_entry_off_question(w):
+    prestate_conversation2_entry_off(w)
+    prestate_router_question(w)
 
 
 def mask(text):
@@ -892,6 +921,14 @@ def trace_claimers(monkeypatch):
     # the bridge's claimers, in the order `_handle` calls them
     wrap(monkeypatch, bridge.Bridge, "config_pending", bridge_event(0), "called", "drop-unlisted")
     wrap(monkeypatch, bridge.provider, "valid_attachments", bridge_event(0), "none", "drop-invalid-attachments")
+    too_long = messaging_turn.ROWS["text-too-long"]
+
+    def text_too_long(*args):
+        taken = too_long(*args)
+        if taken:
+            rec().event("bridge", "text-too-long")
+        return taken
+    monkeypatch.setitem(messaging_turn.ROWS, "text-too-long", text_too_long)
     wrap(monkeypatch, bridge.remind.Reminders, "answer", bridge_event(0), "truthy", "reminder-draft-answer")
     wrap(monkeypatch, bridge.remind.Reminders, "late", bridge_event(0), "truthy", "reminder-expired-yes")
     wrap(monkeypatch, bridge.Bridge, "write_answers", bridge_event(0), "truthy", "write-draft-answer")

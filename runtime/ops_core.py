@@ -21,14 +21,15 @@ from __future__ import annotations
 
 import contextlib
 import datetime
+import errno
 import fcntl
-import importlib.util
 import os
 import re
 import subprocess
 import sys
 import threading
 import time
+import traceback
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -37,6 +38,7 @@ if HERE not in sys.path:
 import autonomy  # noqa: E402
 import billing  # noqa: E402
 import lab  # noqa: E402
+import load_once  # noqa: E402
 import operations  # noqa: E402
 import policy_grants  # noqa: E402
 import policy_widening  # noqa: E402
@@ -100,12 +102,7 @@ class DispatchBusy(OpsError):
 
 
 def _load(name: str, path: str):
-    if name not in sys.modules:
-        spec = importlib.util.spec_from_file_location(name, path)
-        module = importlib.util.module_from_spec(spec)
-        sys.modules[name] = module
-        spec.loader.exec_module(module)
-    return sys.modules[name]
+    return load_once.load(name, path)
 
 
 def store_module():
@@ -137,6 +134,36 @@ def _config_of(project: str) -> dict:
         raise OpsError(f"{cfg['path']} names the workbench checkout {cfg['workbench']}, and this command runs from "
                        f"{os.path.realpath(ROOT)}: run it from the checkout the project names, or correct the file", 3)
     return cfg
+
+
+NOT_CONFIGURED = "the project's configuration was refused: it is not valid, or not the accepted one; run config or status in the terminal to read why"
+PLACES = 8                                # how many calls of an error's place are named: the last ones
+PLACE_NAME = re.compile(r"[\w.-]{1,60}")
+
+
+def place(error: BaseException) -> str:
+    """An error nobody expected, in closed words: `KeyError at ops_steps.py:210 > steps.py:541`. Its type (with the system's word, such as ENOSPC) and the
+    base name and line of each call, the innermost last; never its message, which can quote the content of a file or an answer, and never a path."""
+    word = errno.errorcode.get(error.errno) if isinstance(error, OSError) else None
+    names = [(os.path.basename(f.filename), f.lineno) for f in traceback.extract_tb(error.__traceback__)[-PLACES:]]
+    places = " > ".join(f"{name if PLACE_NAME.fullmatch(name) else 'unknown'}:{line or 0}" for name, line in names)
+    return type(error).__name__ + (f" {word}" if word else "") + (f" at {places}" if places else "")
+
+
+def for_file(error: Exception) -> OpsError:
+    """An error as a process the platform started says it, since what it prints is kept in a file for days (ops_runs.spawn). A refusal of the configuration (code 3)
+    can quote its values, an account's address among them: one fixed sentence. Another refusal is as it is. Any other error is its place; the shell exits 1, as for a traceback."""
+    if isinstance(error, OpsError):
+        return OpsError(NOT_CONFIGURED, 3) if error.code == 3 else error
+    return OpsError(f"internal error: {place(error)}", 1)
+
+
+class NotStarted(OpsError):
+    """A task whose run could not start: its text holds the reason, which is in the task's note; `kind` is the type of the error behind it."""
+
+    def __init__(self, message: str, kind: str):
+        super().__init__(message, 1)
+        self.kind = kind
 
 
 class NotAccepted(OpsError):
@@ -215,6 +242,7 @@ def _own_key(variable: str) -> tuple:
     entry registered from the same pattern (store username runtime-<the variable in lower case, hyphens>). The environment is
     looked at first, then the OS secret store. The value is never printed, logged, stored or put in a message."""
     name = own_key_name(variable)
+    resolver = None
     try:
         resolver = _load("workbench_secret_resolver_runtime", os.path.join(ROOT, "providers", "secrets", "resolver.py"))
         resolver.register_file(os.path.join(ROOT, "runtime", "secrets.json"))
@@ -227,7 +255,7 @@ def _own_key(variable: str) -> tuple:
                                 "store_username": "runtime-" + variable.lower().replace("_", "-")}], origin="the runtime")
         got = resolver.resolve_state(name)
     except Exception as e:  # an interpreter the resolver does not run on, a missing store library, a bad registry
-        sys.modules.pop("workbench_secret_resolver_runtime", None)
+        load_once.forget("workbench_secret_resolver_runtime", resolver)
         return None, f"the secret resolver could not be used: {type(e).__name__}"
     if got.state in ("locked", "unsafe"):   # a store that cannot be read is not a key that is not stored (finding I3)
         return None, got.detail

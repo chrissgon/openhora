@@ -42,6 +42,7 @@ import lab
 import language as language_rules
 import line_stage
 import natural
+import nobody_here
 import operations
 import ops_actor
 import ops_natural
@@ -64,6 +65,7 @@ import ops_file_read
 import ops_interpret
 import ops_natural_writes
 import ops_todo
+import person_text
 
 
 def _turns():
@@ -188,11 +190,18 @@ class ToAgent(Exception):
 
 def reads_words(project: str, sender=None, channel: str = "messaging") -> bool:
     """S41-11: whether a plain line of this sender is decided first, with no slot of the project (SPEC-S41-11-BRAKE): a messaging sender whom the interpreter reads (`talk`, or `interpret` without `talk`), whether or not an
-    entry is in force (with none, the decide leg gives a brake in words its typed hint). Read-only; not an operation of the table."""
+    entry is in force (with none, the line goes to the planning agent, and only a private line gets the typed command). Read-only; not an operation of the table."""
     if channel != "messaging" or not sender:
         return False
     ctx = core.context(project)
     return operations.holds("interpret", "messaging", ctx["cfg"]["channels"], sender) or ops_interpret.enabled(ctx, channel, sender)
+
+
+def within_limit(ctx: dict, text, channel=None) -> None:
+    """Refuse a person's text over the project's limit (runtime/person_text.py) before anything stores or reads it: a line here, a request and an answer in runtime/ops.py."""
+    too_long = person_text.refusal(text, ctx["cfg"], "parts" if channel == "messaging" else "project")
+    if too_long:
+        raise core.OpsError(too_long, 2)
 
 
 def say(project: str, text: str, channel: str | None = None, sender: str | None = None, can_send: dict | None = None, plan_ok: dict | None = None, decide: bool = False,
@@ -237,6 +246,7 @@ def say(project: str, text: str, channel: str | None = None, sender: str | None 
         raise core.OpsError("decide, route_pass and stored_line are messaging arguments", 2)
     ops_actor.require(channel, sender)
     ctx = core.context(project)
+    within_limit(ctx, text, channel)
     said = core._text(text, "the line")
     store = ctx["store"]
     turns = _turns()      # the order of who takes the line is the table of runtime/turn_order.py, stage `ops`; its dispatcher is runtime/ops_turn.py (S41-3)
@@ -828,6 +838,7 @@ def _drain_line(project: str, ctx: dict, message_id: int) -> dict:
              if m["id"] == message_id]
     if not found:
         raise core.OpsError(f"message {message_id} is not in the conversation", 1)
+    within_limit(ctx, found[0]["text"], DRAIN)      # a line stored before the limit went down: the queue tells its sender why it was not answered
     extras = {}
     reply, request_id, pending_id, ran, run_id, offered = _turns().dispatch(project, ctx, found[0]["text"], DRAIN, message_id, None, extras)
     core._stored(ctx, ctx["store"].message_add, conversation=CONVERSATION, role="assistant",
@@ -1143,12 +1154,19 @@ def _say_route(project: str, ctx: dict, said: str, line_id: int, channel: str, a
         lines.append(phrases.text("PLAN_NEXT", ctx["cfg"], pending=item["id"]))
         reply = "\n".join(lines)
     elif (item.get("payload") or {}).get("ending") == "unclassified":
+        missing = nobody_here.ids(item)      # work nobody in the project does: its sentence, which holds no id and no command
+        if nobody_here.alone(item):
+            _close_by_code(ctx, request_id, "code:nobody-here")
+            extras["task_id"] = request_id
+            return nobody_here.text(missing, ctx["cfg"]), None, None, True, routed.get("run_id")
+        first = nobody_here.text(missing, ctx["cfg"]) + "\n\n" if missing else ""
         if channel == "messaging":      # a phone gets one plain sentence and nothing is left open: no command, no request number, the request cancelled by code (S1, limits L62 and L63)
             _close_by_code(ctx, request_id, "code:unclassified-phone")
             extras["task_id"] = request_id
-            return phrases.text("PHONE_NOT_UNDERSTOOD", ctx["cfg"]), None, None, True, routed.get("run_id")
+            return first + phrases.text("PHONE_NOT_UNDERSTOOD", ctx["cfg"]), None, None, True, routed.get("run_id")
         tail = phrases.text("NOT_NAMED_NEXT", ctx["cfg"], request=request_id, route=core._command("route", project, request_id=request_id, flow="<name>"))
-        reply = phrases.body(item["body"], ctx["cfg"]).rstrip("\n") + "\n\n" + tail
+        said_body = phrases.text("BODY_NOT_NAMED", ctx["cfg"], request=request_id) if missing else phrases.body(item["body"], ctx["cfg"])
+        reply = first + said_body.rstrip("\n") + "\n\n" + tail
     else:
         shown = phrases.asked_view(item["body"], ctx["cfg"]) if channel == "messaging" and phrases.is_router_question(item) else item["body"]      # a phone shows the question and its framing, never the template around it
         reply = shown.rstrip("\n") + "\n\n" + phrases.text("ASK_NEXT_PHONE" if channel == "messaging" else "ASK_NEXT", ctx["cfg"])
