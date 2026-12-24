@@ -98,11 +98,16 @@ export function createStage(deps) {
     return moving;
   }
 
-  /** What the figure draws: the cast's model, or the walk pose while the actor walks; the owl's also says what it carries. @param {Actor} actor @returns {object} */
+  /**
+   * What the figure draws: the cast's model, or the walk pose while the actor walks; the owl's also says what it carries, and it types only at its own place: standing
+   * anywhere else (beside the agent it hands an envelope to) it is the idle owl, with no chair and no keyboard. @param {Actor} actor @returns {object}
+   */
   const shown = (actor) => {
     let base = actor.cast;
-    if (actor.kind === "owl") base = { ...base, carrying: actor.carrying };
-    else {
+    if (actor.kind === "owl") {
+      const away = actor.at.x !== actor.castAt.x || actor.at.y !== actor.castAt.y;
+      base = { ...base, carrying: actor.carrying, ...(away && /** @type {{ frame?: string }} */ (base).frame === "type" ? { frame: "idle" } : {}) };
+    } else {
       if (actor.carrying) base = { ...base, held: actor.carrying, handing: actor.carrying };
       if (actor.say) base = { ...base, say: actor.say };
       if (actor.emote) base = { ...base, emote: actor.emote };

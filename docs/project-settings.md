@@ -320,7 +320,7 @@ The check code of a file is its SHA-256. To compare it yourself, run `sha256sum 
 
 ## 12. Choose the simple router
 
-The router reads a request and proposes who does it. There are two: the usual one, and a simpler one that makes one short call with no tools.
+The router reads a request and proposes who does it. There are two: the usual one, and a simpler one that only chooses the work. It makes two short calls with no tools at the same time and proposes a plan only when both agree. A question goes to the usual router. When the two differ, you are told that the request was not understood. The text it sends to the model includes up to 600 characters of the first paragraph of your `README.md`.
 
 ```json
 {
@@ -332,8 +332,8 @@ The router reads a request and proposes who does it. There are two: the usual on
 
 The key has an effect only when **all** of these are true:
 
-- The simple router's test is on record and matches this version of the platform. Today no test is on record, so the key changes nothing yet.
+- The simple router's test is on record and matches this version of the platform and its list of flows and skills. Today no test is on record (the first one ended in a stop), so the key changes nothing yet.
 - The router's model is the tested one. It is `default_model`, else `auto`. With any other model or adapter the key does nothing.
 - The request is not being routed again after its brief.
 
-When it has no effect, the usual router answers. The read operation `config` shows the setting and whether the tested record matches.
+When it has no effect, the usual router answers. The read operation `config` shows the setting, whether the tested record matches, the flows and skills that wait for a test (`waiting`) and those whose line in the list file differs from the one in the router skill's routing table (`changed`).

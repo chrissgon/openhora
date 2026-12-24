@@ -872,3 +872,36 @@ def test_back_to_the_city_from_an_overview_the_person_never_left_frames_the_over
         assert r["back"]["home"] == "city" and r["resized"] == r["fit"] and r["resized"] == r["left"], f"{name}: {r}"
     r = o["panned"]
     assert r["back"]["home"] is None and r["back"]["zoom"] == r["left"]["zoom"] and r["back"] != o["untouched"]["back"], f"panned: {r}"
+
+
+
+REMOVALS = RIG + r"""
+// M1: the camera is inside a building, the person has moved it, and an earlier project leaves the list. The steps are `world.set`'s: the replan, then the measure.
+const INS = { desk: { top: 80, right: 60, bottom: 60, left: 354 }, phone: { top: 128, right: 0, bottom: 8, left: 0 } };
+const list = (ids, cols) => ids.map((i) => ({ id: "p" + i, cols: cols(i) }));
+const out = { cases: 0, moved: [] };
+for (const [lay, w, h] of [["desk", 1440, 900], ["desk", 1920, 1080], ["phone", 390, 760]]) for (const [mix, cols] of [["threes", () => 3], ["mixed", (i) => [4, 3, 3, 5, 3, 4, 3, 3, 6][i % 9]], ["wide", () => 13]])
+  for (const n of [2, 3, 7, 14, 19, 20]) for (const drop of n > 3 ? [0, 1, 2] : [0]) for (const at of [...new Set([drop + 1, n - 2, n - 1])].filter((k) => k > drop && k < n)) {
+    const all = [...Array(n).keys()], levels = levelsOf(lay);
+    const { c, st, run } = rig(mkPlan(list(all, cols)), { levels, bounds: () => reachOf(st.plan, { w: c.camera.viewW, h: c.camera.viewH }, levels) });
+    const M = { w, h, insets: INS[lay] };
+    c.measure(M); c.start({ kind: "building", id: "p" + at }, null, 1); c.input.panBy(3, 3); run(1200);
+    const foot = () => st.plan.buildings.find((f) => f.id === "p" + at), cam = c.camera;
+    const from = foot(), off = [cam.x - from.x, cam.y - from.y];
+    st.plan = mkPlan(list(all.filter((i) => i !== drop), cols));
+    const to = foot();
+    c.replan(st.plan.extent, { from, to }); c.measure(M);
+    const d = Math.hypot(cam.x - to.x - off[0], cam.y - to.y - off[1]) * cam.zoom;
+    out.cases += 1;
+    if (d > 1) out.moved.push([lay, w, mix, n, drop, at, Math.round(d)]);
+  }
+console.log(JSON.stringify(out));
+"""
+
+
+@needs_node
+def test_a_project_that_leaves_the_list_leaves_the_camera_over_the_same_place_of_the_building_the_person_is_in(tmp_path):
+    """M1: the camera's offset within the focused footprint is kept when the plan changes, on every layout and size, whichever earlier project goes."""
+    o = run_node(tmp_path, REMOVALS)
+    assert o["cases"] > 300, o["cases"]
+    assert o["moved"] == [], f"{len(o['moved'])} of {o['cases']} moved off their place (layout, width, cols, projects, removed, inside, px): {o['moved'][:8]}"

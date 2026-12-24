@@ -40,6 +40,7 @@ import billing  # noqa: E402
 import lab  # noqa: E402
 import load_once  # noqa: E402
 import operations  # noqa: E402
+import phrases  # noqa: E402
 import policy_grants  # noqa: E402
 import policy_widening  # noqa: E402
 import project_config  # noqa: E402
@@ -86,6 +87,15 @@ class OpsError(Exception):
         super().__init__(message)
         self.code = code
         self.next = next   # the terminal command that gets past the refusal (the 412: accept-config), or None
+
+
+def _not_runnable(cfg: dict, error: Exception, channel: str | None, technical: str) -> OpsError:
+    """The refusal of work that needs a skill that cannot run yet (plan.NotRunnable, #1439). A person on the page or on a messaging app reads the maintainer's
+    sentence, with no skill's name; the technical text goes to the log (stderr) and is what every other channel, the terminal first, gets."""
+    if channel not in phrases.SENTENCE_CHANNELS or channel == "mcp":
+        return OpsError(technical, 1)
+    print(f"{technical} ({getattr(error, 'reason', '')})", file=sys.stderr)
+    return OpsError(phrases.text("BODY_KIND_NOT_YET", cfg), 1)
 
 
 class RunBusy(OpsError):

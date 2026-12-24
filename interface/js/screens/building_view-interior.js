@@ -9,6 +9,7 @@
 
 import { decorIn, figureSpots } from "../office/idle-spots.js";
 import { h } from "../dom.js";
+import { syncChildren } from "../blocks/children.js";
 import { artCanvas, rescaleArt } from "../blocks/pixel-art.js";
 import { createFigure, createSizes } from "../blocks/world-figure.js";
 import { createOwl } from "../blocks/world-owl.js";
@@ -435,7 +436,7 @@ export function createInterior({ layout, paint, handlers = {}, clock = browserCl
       const drawn = /** @type {FigureFrame & { at: Point, wander?: boolean, depth?: number }} */ (figure.drawn);
       if (figure.kind === "owl") {
         return { id: figure.id, kind: /** @type {"owl"} */ ("owl"), pose: drawn.pose, at: drawn.at, ...(drawn.depth !== undefined ? { depth: drawn.depth } : {}),
-          model: { frame: figure.decisions ? "raise" : "idle", scale: z, decisions: figure.decisions || 0, marked: figure.id === followed }, ...(figure.reach ? { reach: figure.reach } : {}) };
+          model: { frame: figure.decisions ? "raise" : drawn.pose === "type" ? "type" : "idle", scale: z, decisions: figure.decisions || 0, marked: figure.id === followed }, ...(figure.reach ? { reach: figure.reach } : {}) };
       }
       const look = /** @type {Appearance} */ (figure.look);
       return { id: figure.id, kind: /** @type {"agent"} */ ("agent"), pose: drawn.pose, at: drawn.at, wander: Boolean(drawn.wander), ...(drawn.depth !== undefined ? { depth: drawn.depth } : {}), ...(figure.roomId ? { room: figure.roomId } : {}),
@@ -486,7 +487,7 @@ export function createInterior({ layout, paint, handlers = {}, clock = browserCl
       return o.el;
     });
     layer.place(z);
-    cam.replaceChildren(/** @type {HTMLElement} */ (artEl), ...pieces, ...tabs, ...figures, ...notes, ...markers, layer.sky, layer.map);
+    syncChildren(cam, [/** @type {HTMLElement} */ (artEl), ...pieces, ...tabs, ...figures, ...notes, ...markers, layer.sky, layer.map]);
     // the new figures are in the page now and can be measured: their heads are placed once, before the frame is painted
     stage.relayout();
     // a redraw drops what the pointer was over (its nodes are new) and keeps what the twin list's focus names; a figure that left drops its mark

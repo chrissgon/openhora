@@ -166,6 +166,8 @@ ATT_WAITING_HEAD: Acme Launch: arquivos esperando pela sua resposta
 ATT_WAITING_LINE: arquivo #42 Ana Lima: /add 42 ou /discard 42
 A_MESSAGING_APP: um aplicativo de mensagens
 BIDI_LEFT_OUT: Uma linha com controles de direção de texto foi retirada.
+BODY_CANNOT_YET: Ainda não consigo fazer o pedido move the review: o openhora ainda não faz esse tipo de trabalho.
+BODY_KIND_NOT_YET: O openhora ainda não faz esse tipo de trabalho.
 BODY_NOT_NAMED: O agente de planejamento não disse como fazer o pedido move the review
 BODY_VIDEO_DRAFT: O rascunho do vídeo está pronto. Ele é menor e fica pronto mais rápido que o vídeo final.\nAssista na página da plataforma (a página aberta no celular ainda não mostra), ou nesta conversa, se este aplicativo puder enviar vídeos.\nSe estiver certo, peça o vídeo final. Se quiser mudar algo, mude as legendas: um novo rascunho é feito.\n\nResponda "continue" para fazer o vídeo final com este rascunho, ou mude as legendas ou as imagens para fazer um novo.
 BODY_VIDEO_REVIEW_NO_STILL: move, review palavras foram transcritas.\nEm <beats> trechos, a fala combina pouco com o roteiro.\nNenhuma imagem foi feita para mostrar onde está o rosto.\n<cut> tomadas repetidas serão cortadas pela regra; abra as legendas para manter uma.\nEdite as legendas e depois continue.\n\nResponda "continue" para seguir, ou "stop" para encerrar esta etapa. Qualquer outra resposta não é um veredito: a pergunta será feita de novo.
@@ -704,7 +706,6 @@ NOT_APPROVABLE: A decisão pendente 12 é do tipo plan: aprovar vale só para um
 NOT_BUILT: Ainda não consigo responder a partir das fontes: essa parte da plataforma não está pronta.
 NOT_FOUND: Não encontrado nas fontes lidas: notes.example, plan.example.
 NOT_NAMED_NEXT: Cancele com "/cancel move the review", escolha um fluxo na página da plataforma ou com: primary, ou comece de novo com "/new" e o seu texto
-NOT_NAMED_NEXT_PHONE: Cancele com "/cancel move the review", escolha um fluxo on the platform's page, ou comece de novo com "/new" e o seu texto
 NOT_OFFERED: Esse pedido de aprovação não podia ser aprovado por aqui, então nada foi feito. Para ver o atual, envie /pending.
 NOT_OPEN: A decisão pendente 12 tem o status pending: não está aberta.
 NOT_OPEN_DONE: A decisão #12 não está mais aberta. Resultado: pending.
@@ -1086,6 +1087,8 @@ REPLY_TO_CARD: Para decidir, responda à mensagem do pedido de aprovação.
 REPLY_WORDS_LINE: Responda "sim" para aprovar ou "não" para recusar.
 REQUEST_NOT_ROUTED: O pedido 42 não foi planejado: it is the only free slot. Peça de novo quando quiser que ele seja planejado.
 REST_OF_REQUEST: o resto deste pedido
+REVIEW_ASKS_CHANGES: A revisão pediu mudanças, então o trabalho parou aqui. Veja abaixo o que ela encontrou. Você pode liberar assim mesmo, cancelar o pedido, ou responder aqui para a revisão ser feita de novo.
+REVIEW_NOT_READ: Não deu para saber se a revisão aprova o trabalho, então ele parou aqui. Leia a revisão abaixo. Você pode liberar assim mesmo, cancelar o pedido, ou responder aqui para a revisão ser feita de novo.
 RM_ALREADY_BACK: O lembrete 3 já está de volta.
 RM_BACK: O lembrete #Wed 21/10/2026 13:00 está de volta como #Thu 22/10/2026 13:00.
 RM_BEING_SENT: O lembrete 3 está sendo enviado agora.
@@ -1203,6 +1206,7 @@ TITLE_CAL_CANCEL_OCCURRENCE: Agenda: cancelar só uma vez
 TITLE_CAL_CANCEL_SERIES: Agenda: cancelar a série inteira
 TITLE_CAL_CHANGE: Agenda: alterar um evento
 TITLE_CAL_CREATE: Agenda: novo evento
+TITLE_CANNOT_YET: Isso ainda não pode ser feito
 TITLE_FILE_CREATE: Arquivos: novo arquivo
 TITLE_FILE_REPLACE: Arquivos: nova revisão
 TITLE_FILE_SAVE: Arquivos: salvar o arquivo que você enviou
@@ -1229,6 +1233,7 @@ TODO_ITEM: 3. Quarterly review
 TODO_MORE: Há mais tarefas abertas do que as mostradas.
 TODO_NONE: Não encontrei nenhuma tarefa aberta assim.
 TODO_NOT_CONNECTED: Não consigo ler o Example Calendar: a sua conta não está conectada para tarefas. Conecte-a de novo nas configurações do projeto.
+TODO_NO_DELETE: Ainda não consigo apagar uma tarefa, então não fiz nada. Posso marcar a tarefa como feita: mande "marcar como feita" e o nome da tarefa.
 TODO_NO_LISTS: Nenhuma lista de tarefas está configurada ainda. Escolha uma nas configurações do projeto.
 TODO_NO_LIST_SHOWN: Não tenho uma lista de tarefas para apontar. Peça suas tarefas primeiro e depois diga o número.
 TODO_SEVERAL: Qual tarefa? 3 tarefas abertas combinam:

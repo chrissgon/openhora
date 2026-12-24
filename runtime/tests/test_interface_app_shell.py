@@ -1236,6 +1236,32 @@ console.log(JSON.stringify({ ...before, hash: win.location.hash, want: routes.bu
 
 
 @needs_node
+def test_the_arrow_with_one_project_left_does_nothing_on_it_and_opens_it_from_an_unknown_one(tmp_path):
+    """No bar draws the arrow with one project: the button kept from when there were two stands for a press that raced the read."""
+    out = node(tmp_path, prelude("#/city") + MOVING + r"""
+app.go(routes.buildingHash(A)); await pass(2500);
+const arrow = all(root, ".wb-scr-top button").find((b) => b.attrs["aria-label"] === "Go to the next project");
+/* the watcher's timer: each run reads `/versions`; its first one only takes the baseline */
+const tick = async () => { for (const t of waits.slice()) if (t.fn) { const fn = t.fn; t.fn = null; fn(); } await settle(); await pass(1000); };
+await tick();
+const [, ...gone] = ANSWERS.projects.projects.splice(0, ANSWERS.projects.projects.length, ANSWERS.projects.projects[0]);
+for (const [i, p] of gone.entries()) ANSWERS.versions.versions[p.id] = { version: i + 1 };   // they moved: the list is read again
+await tick(); await pass(2000);
+/* the camera is moved by hand: choosing the project again would frame it again, and this press chooses nothing */
+key("ArrowRight"); key("ArrowDown"); await pass(1500);
+const alone = { drawn: all(root, ".wb-scr-top button").includes(arrow), hash: win.location.hash, cam: shown().cam };
+arrow.click(); await pass(2500);
+const still = { hash: win.location.hash, cam: shown().cam };
+app.go("#/p/ffffffffffff"); await pass(2500);
+arrow.click(); await pass(2500);
+console.log(JSON.stringify({ alone, still, from: win.location.hash, only: routes.buildingHash(A) }));
+""")
+    assert not out["alone"]["drawn"], out
+    assert out["still"] == {"hash": out["alone"]["hash"], "cam": out["alone"]["cam"]} and out["still"]["hash"] == out["only"], out
+    assert out["from"] == out["only"], out
+
+
+@needs_node
 def test_the_project_already_shown_chosen_again_is_framed_again_and_a_refresh_moves_nothing(tmp_path):
     out = node(tmp_path, prelude("#/city") + MOVING + r"""
 app.go(routes.buildingHash(A)); await pass(2500);

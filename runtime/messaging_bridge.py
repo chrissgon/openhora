@@ -507,9 +507,10 @@ class Bridge(shell_kit.Jobs):
 
     def for_reader(self, project: dict, item: dict, key: str) -> dict:
         """The decision as the card for `key` (a sender key) is drawn: the save of a file a sender sent also says, as a boolean, whether `key` is that sender
-        (`reader_sent_file`; the sender's account stays in the store, W4a). The review of a pull request that was not opened also carries `said_body`,
+        (`reader_sent_file`; the sender's account stays in the store, W4a). The review of a pull request that was not opened, and a review or question that carries `notes`, also carry `said_body`,
         its text in the language of `key`: the card shows it, and its hash stays that of the stored `body` (REFUSAL-NOTE-3). Any other decision is returned as it is."""
-        if item.get("kind") == "review" and isinstance((item.get("payload") or {}).get("effect"), dict):
+        payload = item.get("payload") or {}
+        if (item.get("kind") == "review" and isinstance(payload.get("effect"), dict)) or (item.get("kind") in ("review", "question") and payload.get("notes")):
             return {**item, "said_body": self.ops.pending(project["path"], pending_id=item["id"], channel=CHANNEL, sender=key)["body"]}
         if item.get("kind") != "effect" or item.get("effect_sender_only") is not True:
             return item
@@ -1438,6 +1439,16 @@ class Bridge(shell_kit.Jobs):
         if word["all"] or word["n"] is not None:
             return False
         return self.word_act(project, chat, card, word["op"])
+
+    def noted_review(self, card: dict) -> bool:
+        """Whether the ledger's card is of a review that waits with `notes` (#1449): its first sentence offers an answer, so a reply to it answers it."""
+        target = next((p for p in self.projects if p["id"] == card["project"]), None)
+        if target is None or card.get("kind") != "review":
+            return False
+        try:
+            return bool((self.ops.pending(target["path"], pending_id=card["pending_id"]).get("payload") or {}).get("notes"))
+        except self.ops.OpsError:
+            return False
 
     def word_on_list(self, chat: str, word: dict, found: list, shown: dict) -> bool:
         """The line came while the numbered list is the last message: a position decides that card; "all" is rejected for each card of the list and never approved; anything

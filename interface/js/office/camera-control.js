@@ -460,10 +460,12 @@ export function createCameraControl(deps) {
     replan(next, change = null) {
       if (world) {
         // the plan changed: the home target is framed again in its new place; with none, the camera keeps its offset within the focused footprint
+        // the camera moves with the footprint before anything else: the new bounds would hold it at the old place's nearest edge first, and with a home target the
+        // move to its new place then starts where the person already is
+        if (!given && measured && change && change.from && change.to) { camera.x += change.to.x - change.from.x; camera.y += change.to.y - change.from.y; }
         updateBounds();
         if (given || !measured) return;
         if (homeTarget && applyHome(!homePending)) return;
-        if (change && change.from && change.to) { camera.x += change.to.x - change.from.x; camera.y += change.to.y - change.from.y; }
         camera.clamp();
         write();
         return;

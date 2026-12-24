@@ -30,7 +30,7 @@ them (`question`), by id, their draft, and the line's place in the order of what
 line acts on those alone: a plan, a draft, a list or a question that came after it is not its own, and a line that answers a question that is gone gets one sentence and starts no run.
 
 THE CYCLE. `ops_say.py` and `ops_natural.py` reach `ops.py` and each other at call time. This module imports at module level `ops_say`, `ops_natural`, the interpreter's `ops_interpret`, the lookups
-(`event_lookup`, `ops_file_read`), the trash (`ops_file_trash`), `ops_instructions`, `route_pass` and `turn_gate`, with `turn_order` (pure data), `drafts`, `greeting`, `phone_delete`, `phone_refusal`,
+(`event_lookup`, `ops_file_read`), `ops_instructions`, `route_pass` and `turn_gate`, with `turn_order` (pure data), `drafts`, `greeting`, `phone_refusal`,
 `phrases`, `plan_confirm`, `natural` and `operations`; `ops_say` reaches this module at call time, the one edge that stays lazy (runtime/tests/test_import_breakers.py, `ALLOWED_LAZY`).
 
 THE LINE'S REFRESH BUDGET (S41-6). `turn()` opens the budget of one line, `turn_gate.turn` (section 3 of runtime/turn_gate.py: one read of a source for the person's line, never more than once for a source,
@@ -55,13 +55,11 @@ import natural
 import operations
 import ops_conversation
 import ops_file_read
-import ops_file_trash
 import ops_instructions
 import ops_interpret
 import ops_natural
 import ops_say
 import ops_todo
-import phone_delete
 import phone_refusal
 import phrases
 import plan_confirm
@@ -71,7 +69,7 @@ import turn_order
 
 TRACE = None      # None, or a function that a test sets to receive `(name, state)` of the row that took a line
 EARLY = "confirmed-plan"      # the row `confirmed` runs; `dispatch` does not
-WALKED_SKIPS = ("greeting", "plan-bare-word", "delete-file", "draft-answer", "event-list-number", "file-list-number", "tier-1-form", "state-question")      # LINE-ONCE-2: the rows of code a line does not meet twice (`dispatch`)
+WALKED_SKIPS = ("greeting", "plan-bare-word", "draft-answer", "event-list-number", "file-list-number", "tier-1-form", "state-question")      # LINE-ONCE-2: the rows of code a line does not meet twice (`dispatch`)
 TAKE_ROWS = ("draft-answer", "event-list-number", "file-list-number", "tier-1-form")      # what `ops_natural.take` was: for `dispatch_rows`, in tests
 
 
@@ -159,16 +157,6 @@ def plan_bare_word(project, ctx, said, channel, sender, extras, state):
         if kind == "no":
             plan_confirm.drop(project, sender, live["id"])
             return _plain(phrases.text("PLAN_DROPPED", ctx["cfg"]))
-    return None
-
-
-def delete_file(project, ctx, said, channel, sender, extras, state):
-    if _talks(state) and channel == "messaging" and phone_delete.asks(said):      # a file is not deleted from a message (S14, S14b): one plain sentence, no card, no request, no model, before an open question (a request to delete is never its answer), the lists of code and the interpreter
-        if not ops_file_trash.permitted(ctx, channel, sender):
-            return _plain(phrases.text("PHONE_NO_FILE_DELETE", ctx["cfg"]))
-        moved = ops_file_trash.line(project, ctx, said, channel, sender, extras)      # R2-A: a sender who may move a file to the trash gets the card of the file (or the list, or one sentence); never a delete for good
-        if moved is not None:
-            return _plain(moved)
     return None
 
 
@@ -352,7 +340,7 @@ def planning_agent(project, ctx, said, channel, sender, extras, state):
 
 
 ROWS = {
-    "confirmed-plan": confirmed_plan, "command": command, "greeting": greeting_row, "plan-bare-word": plan_bare_word, "delete-file": delete_file, "router-question": router_question,
+    "confirmed-plan": confirmed_plan, "command": command, "greeting": greeting_row, "plan-bare-word": plan_bare_word, "router-question": router_question,
     "state-question": state_question, "draft-answer": draft_answer, "event-list-number": event_list_number, "file-list-number": file_list_number,
     "tier-1-form": tier_1_form, "conversation-closed-ops": conversation_closed_ops, "talk-refusal": talk_refusal, "interpreter": interpreter, "talk-refusal-after-interpreter": talk_refusal_after_interpreter, "route-pass": route_pass_row, "typed-private-line": typed_private_line, "planning-agent": planning_agent,
 }
@@ -458,10 +446,6 @@ def _greets(ctx, said, channel, sender, plan_before) -> bool:
     return ops_say._greets(ctx, said, channel, sender)      # S5: a greeting is answered by code too, never queued
 
 
-def _deletes_a_file(ctx, said, channel, sender, plan_before) -> bool:
-    return channel == "messaging" and ops_say.may_talk(ctx, channel, sender) and ops_file_trash.catches(ctx, said, channel, sender)      # S14b: a request to delete a file is answered by code, so it waits for no run and no queue (R2-A: for a sender who may move a file to the trash, when the name can be read by code)
-
-
 def _bare_plan_word(ctx, said, channel, sender, plan_before) -> bool:
     return bool(plan_before and _bare_plan_kind(said) is not None)      # D5: a yes or a no with a live plan is answered by code (`plan-bare-word`), never queued
 
@@ -470,7 +454,7 @@ def _bare_plan_word(ctx, said, channel, sender, plan_before) -> bool:
 # words, the answer to the sender's live draft). A package that removes one of those rows must first split `peek`, or the claim keeps answering for a row that is gone: `code_claims` drops the claim
 # only when ALL of its rows have left the table.
 CLAIMS = (      # (the rows whose lines the claim stands for, the claim), in the order the queue decision always read them
-    (("draft-answer", "tier-1-form"), _form_or_draft), (("greeting",), _greets), (("delete-file",), _deletes_a_file), (("plan-bare-word",), _bare_plan_word),
+    (("draft-answer", "tier-1-form"), _form_or_draft), (("greeting",), _greets), (("plan-bare-word",), _bare_plan_word),
 )
 
 

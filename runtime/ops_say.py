@@ -58,6 +58,7 @@ import turn_gate
 import event_lookup
 import line_card
 import line_received
+import messaging_pending
 import ops_any_question
 import ops_cancel
 import ops_file_read
@@ -264,7 +265,7 @@ def say(project: str, text: str, channel: str | None = None, sender: str | None 
         seen = plan_confirm.seen(project, sender, moment) if channel == "messaging" else None
         closed = channel == "messaging" and not said.startswith("/") and turn_gate.closed_state(ctx, sender) is not None      # 1b: read before the line is stored
         with line_received.line((moment or {}).get("n")):
-            handled = closed or (not walked and (turns.code_claims(ctx, said, channel, sender, seen is not None) or (seen is not None and plan_confirm.choice_of(seen, said) is not None)))      # a line code answers by itself waits for no run and no queue: a form, a draft's answer, a greeting, a request to delete a file, a bare yes or no with a live plan, one of the accounts it asks about
+            handled = closed or (not walked and (turns.code_claims(ctx, said, channel, sender, seen is not None) or (seen is not None and plan_confirm.choice_of(seen, said) is not None)))      # a line code answers by itself waits for no run and no queue: a form, a draft's answer, a greeting, a bare yes or no with a live plan, one of the accounts it asks about
         if not decide and _turn_routes(said) and not asks_state(ctx, said, channel, sender) and not handled:      # the decide leg takes no route lock: only a line handed back is queued, in the route leg
             # First in, first out: for a shell that queues, a line behind older entries waits behind them even when the
             # router is free again; a shell that drains nothing is refused while the router answers another request.
@@ -1179,16 +1180,15 @@ def _say_route(project: str, ctx: dict, said: str, line_id: int, channel: str, a
         lines.append(language_rules.payload_line(payload))     # the language the plan writes in, before the person approves
         estimate = payload.get("estimate") or {}
         lines += [phrases.text("PLAN_ESTIMATE", ctx["cfg"], runs=estimate.get("runs", estimate.get("runs_at_least"))), ""]      # the formula stays in the payload: it names a document of the workbench
-        for n, u in enumerate(payload.get("unrouted") or [], 1):
-            lines += ([phrases.text("PHONE_NOT_PLANNED", ctx["cfg"], n=n, item=u["item"]), phone_questions.clean(u["reply"].rstrip("\n"), ctx["cfg"]), ""] if channel == "messaging"
-                      else [phrases.text("PLAN_NOT_PLANNED", ctx["cfg"], n=n, item=u["item"]), u["reply"].rstrip("\n"), ""])
+        lines += messaging_pending.not_planned(ctx["cfg"], channel, payload.get("unrouted") or [])
         lines.append(phrases.text("PLAN_NEXT", ctx["cfg"], pending=item["id"]))
         reply = "\n".join(lines)
     elif (item.get("payload") or {}).get("ending") == "unclassified":
         if channel == "messaging":      # a phone gets one plain sentence and nothing is left open: no command, no request number, the request cancelled by code (S1, limits L62 and L63)
-            _close_by_code(ctx, request_id, "code:unclassified-phone")
+            cannot = messaging_pending.refused(item)      # the work is understood and cannot be done yet (#1439): the approved sentence, not "say it another way?"
+            _close_by_code(ctx, request_id, "code:not-runnable-phone" if cannot else "code:unclassified-phone")
             extras["task_id"] = request_id
-            return phrases.text("PHONE_NOT_UNDERSTOOD", ctx["cfg"]), None, None, True, routed.get("run_id")
+            return phrases.body(item["body"], ctx["cfg"]) if cannot else phrases.text("PHONE_NOT_UNDERSTOOD", ctx["cfg"]), None, None, True, routed.get("run_id")
         tail = phrases.text("NOT_NAMED_NEXT", ctx["cfg"], request=request_id, route=core._command("route", project, request_id=request_id, flow="<name>"))
         reply = phrases.body(item["body"], ctx["cfg"]).rstrip("\n") + "\n\n" + tail
     else:

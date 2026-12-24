@@ -33,6 +33,25 @@ def unclassified(item: dict) -> bool:
     return (isinstance(payload, dict) and payload.get("ending") == "unclassified") or phrases.is_title(item.get("title"), "TITLE_ROUTE_UNRECOGNISED")
 
 
+def refused(item: dict) -> bool:
+    """Whether the question is of a request that is refused whole because a skill cannot run (#1439): it says so in the maintainer's sentence, never "not understood"."""
+    return unclassified(item) and phrases.is_title(item.get("title"), "TITLE_CANNOT_YET")
+
+
+def not_planned(cfg, channel: str, unrouted: list) -> list:
+    """The lines of a plan's conversation reply for what it does not plan. A delivery refused because a skill cannot run is one line, never in the planning agent's
+    words (they may say that the work starts) and with no next step (the plan's own is the one that keeps the other deliveries)."""
+    lines = []
+    for n, u in enumerate(unrouted, 1):
+        if u.get("not_runnable"):
+            lines += [phrases.text("PHONE_NOT_PLANNED", cfg, n=n, item=u["item"]) + " " + phrases.text("TITLE_CANNOT_YET", cfg) + ".", ""]
+        elif channel == "messaging":
+            lines += [phrases.text("PHONE_NOT_PLANNED", cfg, n=n, item=u["item"]), phone_questions.clean(u["reply"].rstrip("\n"), cfg), ""]
+        else:
+            lines += [phrases.text("PLAN_NOT_PLANNED", cfg, n=n, item=u["item"]), u["reply"].rstrip("\n"), ""]
+    return lines
+
+
 def asked(item: dict, cfg=None) -> str:
     """The first line of what the question asks: the first question of the router's template when there is one, else the first non-blank line of the body; cleaned as a phone
     shows it and cut at CUT characters (at a word when one ends in the last twenty). "" when nothing is left."""
@@ -51,6 +70,8 @@ def line(item: dict, cfg=None):
     """The line of a listed question (see the module's text); None when the decision is not a question or says nothing a person could read."""
     if item.get("kind") != "question":
         return None
+    if refused(item):
+        return phrases.text("PEND_QUESTION", cfg, id=item["id"], text=phrases.body(item.get("body"), cfg))
     if unclassified(item):
         return phrases.text("PEND_NOT_UNDERSTOOD", cfg, id=item["id"])
     said = asked(item, cfg)

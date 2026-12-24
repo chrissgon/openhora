@@ -170,6 +170,19 @@ def test_supervised_holds_everything_milestones_holds_milestones_autonomous_hold
         assert autonomy.review_action(milestone, review(), f, True, False) == on_milestone, mode
 
 
+def test_a_review_that_does_not_approve_is_held_in_every_mode():
+    f, task = facts_of("autonomous"), {"milestone": 0, "skill": autonomy.REVIEW_SKILL}
+    for verdict in autonomy.PASSING:
+        assert autonomy.review_action(task, review(verdict=verdict), f, True, False) == "release", verdict
+    held = [review(verdict=v) for v in ("request changes", None, "looks good")] + [review()]      # the last one: opened before the verdict was recorded
+    for mode in autonomy.MODES:
+        for pending in held:
+            for proven, consent in ((True, False), (False, True), (False, False)):
+                assert autonomy.review_action(task, pending, facts_of(mode), proven, False, consent) == "hold", (mode, pending)
+    other = {"milestone": 0, "skill": "demo-writes"}      # any other skill, also with a verdict of its own
+    assert autonomy.review_action(other, review(verdict="request changes"), f, True, False) == "release"
+
+
 def test_a_skill_that_is_not_proven_is_held_in_every_mode():
     for mode in autonomy.MODES:
         assert autonomy.review_action({"milestone": 0}, review(), facts_of(mode), False, False) == "hold", mode

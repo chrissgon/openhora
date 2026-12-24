@@ -1,5 +1,5 @@
 """Tests of the Reception's owl (WP-6): its pixels as the building draws them (interface/js/office/carried.js, the maintainer's canvas art with the new envelope
-and hop), its element (interface/js/blocks/world-owl.js: the raised wing is a button of its own), its trips (interface/js/office/owl-trips.js: when the Reception
+and hop, and the owl at its keyboard), its element (interface/js/blocks/world-owl.js: the raised wing is a button of its own), its trips (interface/js/office/owl-trips.js: when the Reception
 hands work to an agent the owl walks an envelope to it and back, one trip at a time, none under reduced motion), the world that casts it (interface/js/app/world.js)
 and the building view that draws and moves it. Offline: Node, the blocks' fake document and a fake clock.
 
@@ -78,6 +78,69 @@ def test_the_owl_draws_the_canvas_frames_and_hops_while_walking(tmp_path):
     assert out["carryOutlineIsOwls"], "the envelope is drawn over the belly at (9, 15) of the box on an even frame"
     assert out["carryHop"], "and one row higher on an odd frame"
     assert out["flipMirrors"], "walking left mirrors the owl"
+
+
+# ---- the owl at work
+
+TYPING = r"""
+import { OWL_BOX, OWL_WORK, WORK_BEATS, paintOwl, paintOwlAtWork, workLook } from "@JS@/office/carried.js";
+import { ROWS, PALETTE } from "@JS@/office/canvas/owl.js";
+const hex = (b, x, y) => { const i = (y * b.w + x) * 4; return b.data[i + 3] ? "#" + [0, 1, 2].map((k) => b.data[i + k].toString(16).padStart(2, "0")).join("") : "."; };
+const out = { widths: [], beats: WORK_BEATS };
+for (const eyes of Object.values(OWL_WORK.eyes)) for (const row of Object.values(eyes)) out.widths.push(row.length);
+const at0 = paintOwlAtWork(0), at1 = paintOwlAtWork(1);
+out.box = [at0.w, at0.h, OWL_BOX.w, OWL_BOX.h];
+// the head is the canvas's own, but for the eyes: rows 1 to 6 and 12, one row lower in the box
+out.head = [1, 2, 3, 4, 5, 6, 12].every((r) => [...ROWS[0][r]].every((c, x) => c === "." || hex(at0, x, r + 1) === PALETTE[c]));
+const diff = (a, b) => { let n = 0; for (let i = 0; i < a.data.length; i += 4) if (a.data[i] !== b.data[i] || a.data[i + 3] !== b.data[i + 3]) n += 1; return n; };
+out.moves = diff(at0, at1); out.notIdle = diff(at0, paintOwl({}));
+const looks = Array.from({ length: WORK_BEATS }, (_, b) => workLook(b));
+out.alternate = looks.every((l, b) => l.left === (b % 2 === 0));
+out.kinds = new Set(looks.map((l) => JSON.stringify(l))).size;
+out.shut = looks.filter((l) => l.eyes === "shut").length; out.first = looks[0]; out.wraps = JSON.stringify(workLook(WORK_BEATS)) === JSON.stringify(looks[0]);
+out.belowKeys = [23, 24].every((y) => [...Array(OWL_BOX.w).keys()].every((x) => hex(at0, x, y) === "."));
+console.log(JSON.stringify(out));
+"""
+
+
+@needs_node
+def test_the_owls_typing_is_the_canvas_owl_with_wings_that_take_turns(tmp_path):
+    out = run_node(tmp_path, TYPING)
+    assert set(out["widths"]) == {26} and out["box"] == [26, 25, 26, 25]
+    assert out["head"] and out["moves"] > 10 and out["notIdle"] > 50
+    assert out["alternate"] and out["kinds"] == 8 and out["shut"] == 2 and out["wraps"]
+    assert out["first"] == {"left": True, "nod": 0, "eyes": "screen"}, "the still picture of reduced motion looks at the monitor"
+    assert out["belowKeys"], "nothing is drawn under the keyboard: the counter shows there"
+
+
+TYPES = r"""
+import "@FAKE@";
+import { createOwl } from "@JS@/blocks/world-owl.js";
+import { paintOwl, paintOwlAtWork, WORK_BEATS } from "@JS@/office/carried.js";
+const bufs = new Map(); const nodes = new Set(); const pictures = new Set();
+const owl = createOwl({ paint: (canvas, buf) => { nodes.add(canvas); pictures.add(buf); bufs.set(canvas, buf); } });
+const shown = () => bufs.get(owl.el.children.find((c) => bufs.has(c)));
+const is = (b) => Buffer.from(shown().data).equals(Buffer.from(b.data));
+owl.set({ frame: "type", scale: 2 });
+const out = { still: is(paintOwlAtWork(0)), wrong: [] };
+for (let b = 1; b <= WORK_BEATS * 2; b++) { owl.setFrame(b % 4); if (!is(paintOwlAtWork(b))) out.wrong.push(b); }
+out.made = pictures.size; out.nodes = nodes.size; out.wing = owl.el.children.some((c) => c.tagName === "BUTTON");
+owl.mark(true); out.markKeeps = is(paintOwlAtWork(WORK_BEATS * 2));
+owl.setFrame(1); owl.set({ frame: "type", scale: 2, marked: true }); out.readKeeps = is(paintOwlAtWork(1));
+owl.set({ frame: "type", scale: 2, pose: "walk", dir: "down", carrying: "envelope" }); out.walks = is(paintOwl({ walking: true, carrying: "envelope" }));
+owl.set({ frame: "type", scale: 2 }); out.again = is(paintOwlAtWork(0));
+owl.set({ frame: "idle", scale: 2 }); owl.setFrame(1); out.idle = is(paintOwl({}));
+console.log(JSON.stringify(out));
+"""
+
+
+@needs_node
+def test_the_element_types_one_beat_per_frame_and_draws_each_look_once(tmp_path):
+    out = run_node(tmp_path, TYPES)
+    assert out["still"] and out["wrong"] == [] and out["made"] == 8 and out["wing"] is False
+    assert out["nodes"] == 1, "every look is painted on one canvas: a press that starts on it ends on it, and the browser sends the click"
+    assert out["markKeeps"] and out["readKeeps"], "a mark or a read does not start the typing over"
+    assert out["walks"] and out["again"] and out["idle"]
 
 
 WING = r"""
@@ -262,7 +325,7 @@ console.log(JSON.stringify({ owl, oldest: oldest.id, origin: W.ORIGIN, desk: wor
 
 
 @needs_node
-def test_the_reception_is_the_owl_on_its_desk(tmp_path):
+def test_the_reception_is_the_owl_on_its_desk_while_a_decision_waits(tmp_path):
     consts = "".join(f"const {k} = {json.dumps(v)};\n" for k, v in {"E": ENTRY, "READS": reads()}.items())
     out = run_node(tmp_path, consts + WORLD)
     owl = out["owl"]
@@ -471,3 +534,175 @@ def test_the_wing_keeps_its_node_and_focus_and_hands_the_focus_on_when_it_goes(t
     assert out["sameAfterScale"]
     assert out["gone"] and out["lostAfterGone"] == 1, "the wing goes while it holds the focus: the caller is told once"
     assert out["notTwice"] == 1
+
+
+# ---- the owl at work, in the view
+
+def _busy(state: str = "working", pending: list | None = None, handed: bool = False) -> dict:
+    """The reads with the Reception `state`, the decisions `pending` (none by default) and, with `handed`, one task the Reception has just handed to an agent."""
+    status = json.loads(json.dumps(STATUS))
+    if handed:
+        status["requests"].append({"id": 977, "flow": None, "state": "planned", "title": "New",
+                                   "tasks": [{"id": 77, "key": "k", "title": "T", "agent": "clara", "skill": "x", "state": "planned"}]})
+    return reads(status=status, pending={"pending": pending or []}, agentStates={"agents": [{"agent": "planning", "state": state}]})
+
+
+AT_WORK = r"""
+import "@FAKE@";
+import { createInterior } from "@JS@/screens/building_view-interior.js";
+import { paintOwl, paintOwlAtWork, WORK_BEATS } from "@JS@/office/carried.js";
+import * as W from "@JS@/app/world.js";
+let T = 0; let frames = []; const raf = (fn) => { frames.push(fn); return frames.length; };
+const tick = (ms) => { T += ms; const run = frames.splice(0); for (const fn of run) fn(T); };
+let reduced = false;
+// the interior gives its figures no painter: the pixels each canvas was given are caught at its context
+const bufs = new Map();
+globalThis.ImageData = class { constructor(data, w, h) { Object.assign(this, { data, width: w, height: h }); } };
+const make = document.createElement.bind(document);
+document.createElement = (tag) => {
+  const node = make(tag);
+  // every other call of a context does nothing (the light's layer draws too)
+  if (tag === "canvas") node.getContext = () => new Proxy({ putImageData: (image) => bufs.set(node, image) }, { get: (ctx, key) => ctx[key] || (() => ({ addColorStop: () => {} })) });
+  return node;
+};
+const w = createInterior({ layout: "desk", paint: () => ({ w: 4, h: 4, data: new Uint8ClampedArray(64) }),
+  clock: { raf, caf: () => {}, now: () => T, reduced: () => reduced } });
+const world = (r) => W.worldOf({ entry: E, reads: r });
+const drawn = (r) => world(r).figures.find((f) => f.id === "planning").drawn;
+const out = { idle: drawn(IDLE), work: drawn(WORK), raise: drawn(RAISE), plan: world(WORK).plan, origin: W.ORIGIN };
+w.set(world(IDLE)); for (let i = 0; i < 5; i++) tick(33);
+const owl = w.stage.actors.get("planning"); const perch = { ...owl.at };
+const picture = () => bufs.get(owl.figure.el.children.find((c) => bufs.has(c)));
+const is = (b) => Buffer.from(picture().data).equals(Buffer.from(b.data));
+const types = () => Array.from({ length: WORK_BEATS }, (_, b) => paintOwlAtWork(b)).some(is);
+const upright = (carrying = null) => is(paintOwl({ carrying }));
+const settle = (n = 200) => { let ms = 0; for (let i = 0; i < n; i++) { tick(16); if (owl.walk) ms += 16; } return ms; };
+w.set(world(WORK)); out.hopMs = settle(); out.seat = { ...owl.at }; out.pose = owl.pose; out.typesAtSeat = types();
+for (let i = 0; i < 100; i++) tick(40); out.running = w.stage.stats().running;
+let changes = 0, last = owl.frameShown; for (let i = 0; i < 120; i++) { tick(40); if (owl.frameShown !== last) { changes += 1; last = owl.frameShown; } } out.changes = changes;
+out.foot = w.figurePoint("planning");
+
+// a task handed out while it goes on working: it takes the envelope, stands beside the agent with no chair and no keyboard, and comes back to type
+const errand = () => {
+  const seen = { dwell: 0, dwellPicture: true, walkTyped: false };
+  for (let i = 0; i < 4000; i++) {
+    tick(16);
+    const away = owl.at.x !== owl.castAt.x || owl.at.y !== owl.castAt.y;
+    if (owl.walk && types()) seen.walkTyped = true;
+    if (!owl.walk && away && owl.carrying === "envelope") { seen.dwell += 1; if (!upright("envelope")) seen.dwellPicture = false; }
+  }
+  return seen;
+};
+w.set(world(WORKNEW)); out.during = errand(); out.backAt = { ...owl.at }; out.typesAgain = types() && owl.carrying === null && !owl.onTrip;
+
+// the work ends while it is away: the envelope still arrives, and the owl ends on the desk's top
+w.set(world(IDLE)); settle(); w.set(world(WORK)); settle();
+w.stage.actors.get("planning");
+w.set(world(WORKNEW2)); for (let i = 0; i < 40; i++) tick(16);
+out.leaves = owl.carrying; const dest = { ...owl.target }; let near = Infinity;
+w.set(world(IDLENEW2)); out.keepsErrand = owl.carrying === "envelope" && owl.target.x === dest.x && owl.target.y === dest.y;
+for (let i = 0; i < 4000; i++) { tick(16); near = Math.min(near, Math.hypot(owl.at.x - dest.x, owl.at.y - dest.y)); }
+out.near = near; out.home = owl.at.x === perch.x && owl.at.y === perch.y && owl.carrying === null && upright();
+
+// the work ends while it walks back: it goes on to the desk's top, and is not sent out again
+w.set(world(WORKNEW2)); settle(); w.set(world(ONEMORE));
+for (let i = 0; i < 2000 && !(owl.onTrip && owl.walk && owl.carrying === null); i++) tick(16);
+out.returning = Boolean(owl.onTrip && owl.walk && owl.carrying === null); w.set(world(ONEMOREDONE));
+out.turnedBack = owl.target.x === owl.castAt.x && owl.target.y === owl.castAt.y;
+for (let i = 0; i < 4000; i++) tick(16);
+out.returned = { at: { ...owl.at }, onTrip: owl.onTrip };
+
+// on and off within a hop: it ends where the last read says, in that picture
+for (let i = 0; i < 7; i++) { w.set(world(i % 2 ? IDLENEW2 : WORKNEW2)); tick(16); tick(16); }
+settle(); out.quickOn = { at: { ...owl.at }, types: types() };
+for (let i = 0; i < 6; i++) { w.set(world(i % 2 ? WORKNEW2 : IDLENEW2)); tick(16); tick(16); }
+w.set(world(IDLENEW2)); settle(); out.quickOff = owl.at.x === perch.x && owl.at.y === perch.y && upright();
+
+w.set(world(RAISE)); settle(); out.wing = owl.figure.el.children.some((c) => c.tagName === "BUTTON"); out.raisedAt = { ...owl.at };
+reduced = true; w.set(world(WORK)); const s = w.stage.stats(); out.reduced = { at: { ...owl.at }, running: s.running, walk: owl.walk, still: is(paintOwlAtWork(0)) };
+tick(500); tick(500); const n = w.stage.stats().repaints; for (let i = 0; i < 20; i++) tick(120); out.reducedStill = w.stage.stats().repaints === n;
+out.perch = perch;
+console.log(JSON.stringify(out));
+"""
+
+
+@needs_node
+def test_the_working_owl_sits_types_and_keeps_its_errands(tmp_path):
+    second = _busy(handed=True)
+    second["status"]["requests"].append({"id": 978, "flow": None, "state": "planned", "title": "Next",
+                                         "tasks": [{"id": 78, "key": "n", "title": "U", "agent": "clara", "skill": "x", "state": "planned"}]})
+    ended = json.loads(json.dumps(second))
+    ended["agentStates"] = {"agents": [{"agent": "planning", "state": "idle"}]}
+    one_more = json.loads(json.dumps(second))   # holds the tasks already seen, so that what follows starts no trip of its own
+    one_more["status"]["requests"].append({"id": 979, "flow": None, "state": "planned", "title": "Last",
+                                           "tasks": [{"id": 79, "key": "m", "title": "V", "agent": "clara", "skill": "x", "state": "planned"}]})
+    one_more_done = json.loads(json.dumps(one_more))
+    one_more_done["agentStates"] = ended["agentStates"]
+    consts = {"E": ENTRY, "IDLE": _busy("idle"), "WORK": _busy(), "RAISE": _busy(pending=PENDING["pending"]), "WORKNEW": _busy(handed=True),
+              "WORKNEW2": second, "IDLENEW2": ended, "ONEMORE": one_more, "ONEMOREDONE": one_more_done}
+    out = run_node(tmp_path, "".join(f"const {k} = {json.dumps(v)};\n" for k, v in consts.items()) + AT_WORK)
+    ox, oy, seat, desk = out["origin"]["x"], out["origin"]["y"], out["plan"]["receptionSeat"], out["plan"]["receptionDesk"]
+    line = oy + out["plan"]["receptionLine"]
+    assert out["idle"] == {"pose": "sit", "dir": "down", "at": {"x": ox + desk["x"] - 13, "y": oy + desk["y"] - 21}, "depth": line}
+    assert out["work"] == {"pose": "type", "dir": "down", "at": {"x": ox + seat["x"] - 13, "y": oy + seat["y"] - 24}, "depth": line}
+    assert out["raise"] == out["idle"], "a decision that waits keeps the raised wing, on the desk's top, even as it works"
+    assert 0 < out["hopMs"] <= 400 and out["seat"] == out["work"]["at"] and out["pose"] == "type" and out["typesAtSeat"]
+    assert out["running"] and 38 <= out["changes"] <= 41, "one frame each 120 ms, as the other agents"
+    assert out["foot"] == {"x": ox + seat["x"], "y": oy + seat["y"]}
+    assert out["during"]["dwell"] > 10 and out["during"]["dwellPicture"] and not out["during"]["walkTyped"], "away from its place it is the standing owl with the envelope"
+    assert out["backAt"] == out["work"]["at"] and out["typesAgain"]
+    assert out["leaves"] == "envelope" and out["keepsErrand"] and out["near"] < 1 and out["home"]
+    assert out["returning"] and out["turnedBack"], "on its way back the owl heads for its new place"
+    assert out["returned"] == {"at": out["perch"], "onTrip": False}
+    assert out["quickOn"] == {"at": out["work"]["at"], "types": True} and out["quickOff"]
+    assert out["wing"] and out["raisedAt"] == out["perch"]
+    assert out["reduced"] == {"at": out["work"]["at"], "running": False, "walk": None, "still": True} and out["reducedStill"]
+
+
+SEAT = r"""
+import * as W from "@JS@/app/world.js";
+import { renderFurniture } from "@JS@/office/art/furniture/index.js";
+import { hash32 } from "@JS@/office/art/core/rng.js";
+import { TILE } from "@JS@/office/building/constants.js";
+const world = W.worldOf({ entry: E, reads: READS });
+const owl = world.figures.find((f) => f.id === "planning");
+const piece = world.plan.rooms.flatMap((r) => r.layout.furniture).find((p) => p.kind === "reception_desk");
+const sheet = renderFurniture("reception_desk", undefined, 0, hash32(piece.id)).base;
+const middle = (piece.tx + 1.5) * TILE, foot = (piece.ty + 1) * TILE;
+// the counter's back edge: the first row of the desk's picture in a column that holds neither its monitor nor its plant, right of the middle
+const column = sheet.ax + 4;
+let row = 0; while (!sheet.buf.data[(row * sheet.buf.w + column) * 4 + 3]) row += 1;
+console.log(JSON.stringify({ edge: foot - sheet.ay + row, top: owl.drawn.at.y - W.ORIGIN.y, seat: world.plan.receptionSeat, middle, foot }));
+"""
+
+
+@needs_node
+def test_the_seat_puts_the_owls_row_18_on_the_counters_back_edge(tmp_path):
+    consts = "".join(f"const {k} = {json.dumps(v)};\n" for k, v in {"E": ENTRY, "READS": _busy()}.items())
+    out = run_node(tmp_path, consts + SEAT)
+    assert out["top"] + 1 + 18 == out["edge"], "the box has a free row on top: canvas row 18 is box row 19"
+    assert out["edge"] == out["foot"] - 27, "11 px over the tile the desk stands on"
+    assert out["seat"] == {"x": out["middle"] + 6, "y": out["foot"] - 22}, "6 px right of the desk's middle, between the monitor and the plant"
+
+
+ZOOM = r"""
+import "@FAKE@";
+import { createOwl } from "@JS@/blocks/world-owl.js";
+import { paintOwlAtWork } from "@JS@/office/carried.js";
+let shown = null, canvas = null;
+const owl = createOwl({ paint: (node, buf) => { canvas = node; shown = buf; } });
+const is = (b) => Buffer.from(shown.data).equals(Buffer.from(b.data));
+owl.set({ frame: "type", scale: 2 }); for (let b = 1; b <= 3; b++) owl.setFrame(b % 4);
+const out = { before: canvas.attrs.class }; const node = canvas;
+owl.rescale(3); out.at = node.attrs.class; out.same = is(paintOwlAtWork(3));
+owl.setFrame(0); out.next = [canvas === node, node.attrs.class, is(paintOwlAtWork(4))];
+console.log(JSON.stringify(out));
+"""
+
+
+@needs_node
+def test_a_change_of_zoom_while_it_types_takes_the_new_size_at_once(tmp_path):
+    out = run_node(tmp_path, ZOOM)
+    assert out["before"] == "wb-blk-art is-x2" and out["at"] == "wb-blk-art is-x3", "at once, with no beat"
+    assert out["same"] and out["next"] == [True, "wb-blk-art is-x3", True]
+

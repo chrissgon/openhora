@@ -47,7 +47,8 @@ import { homesOf } from "../idle-spots.js";
  * @property {PlanRoom[]} rooms
  * @property {SpotDef[]} idle The homes of the idle figures: the break room's free floor tiles that no spot is approached from, on a chequer (`homesOf`).
  * @property {{ x: number, y: number }} receptionDesk The middle of the top of the Reception desk, in building pixels (WP-6 perches the owl there).
- * @property {number} receptionLine The sort line, in building pixels, of the owl perched on the Reception desk: the desk's foot line, and just after it (depth.js).
+ * @property {{ x: number, y: number }} receptionSeat The foot point, in building pixels, of the owl seated at work behind the Reception desk, at the right of its monitor.
+ * @property {number} receptionLine The sort line, in building pixels, of the owl on the Reception desk or at work behind it: the desk's foot line, and just after it (depth.js).
  * @property {{ x: number, y: number }} receptionFront The feet point, in building pixels, of a figure standing in front of the Reception desk, on the row under it, at its middle column (WP-4: where an agent hands the Reception something).
  * @property {Cells} cells
  */
@@ -149,6 +150,8 @@ export function planBuilding(areas) {
   const ay = (f.ty + 1) * TILE;
   const receptionDesk = { x: ax, y: ay - s.ay + (s.buf.bounds() || { y: 0 }).y };
 
+  // the owl's picture at work (office/carried.js) ends at the desk's back edge: its row 18 is that edge, 11 px over the tile the desk stands on
+  const receptionSeat = { x: ax + 6, y: ay - 22 };
   const receptionFront = { x: ax, y: ay + FOOT_DY };
 
   return {
@@ -159,6 +162,7 @@ export function planBuilding(areas) {
     rooms,
     idle,
     receptionDesk,
+    receptionSeat,
     receptionLine: ay + SEATED_SORT_BIAS,
     receptionFront,
     cells,

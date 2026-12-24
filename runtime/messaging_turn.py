@@ -42,7 +42,6 @@ import messaging_provider as provider
 import natural
 import natural_writes
 import person_text
-import phone_delete
 import turn_order
 
 TRACE = None      # None, or a function that a test sets to receive `(name, turn)` of the row that took a line
@@ -627,13 +626,14 @@ def reply(bridge, turn) -> bool:
             return True
         bridge.handovers.replied(target, turn.chat, card, turn.first_line)
         return True
-    target = next((p for p in bridge.projects if p["id"] == card["project"]), turn.project) if card and card["kind"] in ("question", "effect") else None
+    asks = bool(card) and (card["kind"] == "question" or (bridge.noted_review(card) and not natural.other_choice(turn.intent["text"])))      # a review with `notes` says "answer here" (#1449)
+    target = next((p for p in bridge.projects if p["id"] == card["project"]), turn.project) if card and (asks or card["kind"] == "effect") else None
     if target is not None and not bridge.listed_in(target, turn.sender):
         bridge.log(bridge.DROPPED)
         return True
     if target is not None and bridge.video.replied(target, turn.chat, card, turn.intent["text"]):      # V1d-1: the captions of a video (the review card and the delivery card)
         return True
-    if card and card["kind"] == "question":
+    if asks:
         bridge.act(target, turn.chat, "answer", card["pending_id"], card=card, text=turn.intent["text"])
     else:
         bridge.say(turn.project, turn.chat, turn.intent["text"])
@@ -652,20 +652,6 @@ def conversation_closed(bridge, turn) -> bool:
     if turn.text.lstrip().startswith("/") or not turn.text.strip():
         return False
     return bridge.closed_line(turn.project, turn.chat, turn.text)
-
-
-def delete_refusal_before_queue(bridge, turn) -> bool:
-    if phone_delete.asks(turn.text):      # S14b: a request to delete a file is answered at once, before any queue, run or model; a sender who may not talk gets the refusal of any line
-        try:
-            bridge.allow(turn.project, "say", None, turn.chat)
-        except (bridge.Refused, bridge.ops.OpsError):
-            return False
-        try:
-            bridge.allow(turn.project, "file-trash", None, turn.chat)      # R2-A: a sender who may move a file to the trash is not told it cannot be done: the line goes on, and the conversation opens the file's card
-        except (bridge.Refused, bridge.ops.OpsError):
-            bridge.reply(turn.chat, bridge.t("PHONE_NO_FILE_DELETE", project=turn.project), turn.project)
-            return True
-    return False
 
 
 def closed_form_without_slot(bridge, turn) -> bool:
@@ -724,7 +710,7 @@ ROWS = {
     "attachment-line": attachment_line, "attachment-arrived": attachment_arrived, "attachment-typed": attachment_typed, "remind-typed": remind_typed,
     "reminder-form": reminder_form, "reminders-list": reminders_list, "forget-typed": forget_typed, "tap": tap, "usage": usage, "help-typed": help_typed, "conversation-typed": conversation_typed,
     "project-typed": project_typed, "pending-typed": pending_typed, "decision-typed": decision_typed, "reply": reply, "say": say,
-    "conversation-closed": conversation_closed, "delete-refusal-before-queue": delete_refusal_before_queue, "closed-form-without-slot": closed_form_without_slot, "conversation-notice": conversation_notice, "decide-without-slot": decide_without_slot, "say-queue": say_queue,
+    "conversation-closed": conversation_closed, "closed-form-without-slot": closed_form_without_slot, "conversation-notice": conversation_notice, "decide-without-slot": decide_without_slot, "say-queue": say_queue,
 }
 
 

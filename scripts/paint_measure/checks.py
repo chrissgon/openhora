@@ -8,6 +8,7 @@
   python3 scripts/paint_measure/checks.py --demo <built demo folder> --check bmark-outside
   python3 scripts/paint_measure/checks.py --demo <built demo folder> --check world-scroll
   python3 scripts/paint_measure/checks.py --demo <built demo folder> --check no-blink
+  python3 scripts/paint_measure/checks.py --demo <built demo folder> --check figure-press
 
   half-tile        a 1/2 tile made on the main thread from its four 1:1 children (`drawImage` of each into a quarter, as Z6 does) is within a colour difference
                    (CIE76 delta E) of 6 of the Worker's `halve()` picture, on every 8 by 8 block of the tile.
@@ -29,8 +30,11 @@
                    pixels), lamps lit at a low light (no mode of the check paints a light tile there), reduced motion. `--shots` keeps the worst frames.
   world-scroll     a figure is pressed, its drawer closed by its button and the next project asked by the arrow, in every building of the demo: the world's own box is
                    never scrolled (a plain `focus()` scrolls a box with hidden overflow), and each building stands where the camera says, centred in the free area.
+                   Then Tab is pressed through the world's list at 1024x640 and 760x390: no box round the world is scrolled and every focused row is in view.
   no-blink         inside a building at rest, the page's clock is put past the 30 s safety reload (the same day: the world is not set again), then to a day with another
                    dress, then the building's world comes under another key: no frame shows the building's outside (the fade from it belongs to the first time an interior is shown).
+  figure-press     inside a building, a 100 ms press on the owl and on an agent while their pictures change every 120 ms opens its drawer, six times out of six (the browser
+                   sends no click when the node pressed leaves the page before the release, so a figure's picture is painted on one canvas).
 
 Exit code 0 when the check passes, 1 when it fails, 2 on a usage error. The pinned Playwright is run through `uv`; the demo is copied and the world file
 given the harness's one-line hook (never the repository)."""
@@ -730,6 +734,40 @@ SCROLL_READ = r"""
 }
 """
 SCROLL_REST = "() => { const w = globalThis.__wbWorld; return !w.control.camera.animating && w.flyingTo() === undefined; }"
+# after a press of Tab: whether the focus is in the world's list, the boxes round the world that are scrolled, and whether the focused row is what is drawn at its middle
+TAB_READ = r"""
+() => {
+  const a = document.activeElement, twin = document.querySelector(".wb-scr-02-twin"), scrolled = [];
+  for (let e = globalThis.__wbWorld.el; e; e = e.parentElement) if (e.scrollTop || e.scrollLeft) scrolled.push([e.className, e.scrollTop, e.scrollLeft]);
+  const q = a.getBoundingClientRect(), hit = document.elementFromPoint(q.x + q.width / 2, q.y + q.height / 2);
+  return { inList: twin.contains(a), row: a.textContent, scrolled, seen: Boolean(hit) && a.contains(hit) };
+}
+"""
+
+
+def tab_through_list(demo: Path, config: str, width: int, height: int) -> bool:
+    """Real presses of Tab through the world's list inside a building, on a screen shorter than the list: no box round the world is scrolled and every focused row is in view."""
+    with city_page(demo, config, KEEP_PLAN) as pg:
+        pg.set_viewport_size({"width": width, "height": height})
+        project = pg.evaluate("() => globalThis.__wbPlan.buildings[0].id")
+        pg.evaluate("(h) => { location.hash = h; }", f"#/p/{project}")
+        pg.wait_for_timeout(300)
+        pg.wait_for_function(SCROLL_REST, timeout=15000)
+        pg.wait_for_timeout(900)
+        rows, faults = 0, []
+        for _ in range(120):
+            pg.keyboard.press("Tab")
+            pg.wait_for_timeout(40)
+            at = pg.evaluate(TAB_READ)
+            if at["inList"]:
+                rows += 1
+                if at["scrolled"] or not at["seen"]:
+                    faults.append(at)
+            elif rows:
+                break
+        ok = rows > 3 and not faults
+        print(f"world-scroll (Tab through the list, {width}x{height}): {rows} rows, faults {json.dumps(faults[:3])} ({len(faults)}) -> {'pass' if ok else 'FAIL'}", flush=True)
+        return ok
 
 
 def check_scroll(demo: Path) -> bool:
@@ -765,6 +803,8 @@ def check_scroll(demo: Path) -> bool:
             faults = [f"{when}: {r}" for when, r in (("closed", closed), ("arrow", after)) if r["scroll"] != [0, 0] or max(abs(v) for v in r["off"]) > 1 or (when == "arrow" and abs(r["centred"]) > 2)]
             print(f"world-scroll ({project}, then {after['id']}): faults {json.dumps(faults)} -> {'pass' if not faults else 'FAIL'}", flush=True)
             ok = ok and not faults
+    for config, width, height in (("desk1", 1024, 640), ("phone", 760, 390)):
+        ok = tab_through_list(demo, config, width, height) and ok
     return ok
 
 
@@ -828,7 +868,58 @@ def check_blink(demo: Path) -> bool:
     return ok
 
 
-CHECKS = {"half-tile": check_half, "bitmap-upload": check_upload, "no-outside": check_outside, "night-flash": check_night, "bmark-outside": check_mark, "world-scroll": check_scroll, "no-blink": check_blink}
+# a figure whose picture changes every 120 ms, as a typing one does, and that the idle life leaves where it is (a read gives `wander` back, so it is held); null until it
+# rests at its own place, else the point of the screen where it is what the mouse hits
+PRESS_TARGET = r"""
+([project, id]) => {
+  const stage = globalThis.__wbWorld.interiorOf(project).stage, actor = stage.actors.get(id);
+  actor.pose = "type"; Object.defineProperty(actor, "wander", { configurable: true, get: () => false, set: () => {} });
+  if (actor.walk || actor.at.x !== actor.castAt.x || actor.at.y !== actor.castAt.y) return null;
+  const el = actor.figure.el, q = el.getBoundingClientRect();
+  for (const fy of [0.5, 0.35, 0.65]) { const x = q.x + q.width / 2, y = q.y + q.height * fy; if (el.contains(document.elementFromPoint(x, y))) return { x, y }; }
+  return null;
+}
+"""
+PRESS_MS, PRESS_TRIES = 100, 6
+
+
+def check_press(demo: Path) -> bool:
+    """A press of 100 ms on the owl and on an agent while their pictures change opens the drawer every time (a picture taken out of the page under the pointer gets no click)."""
+    ok = True
+    for kind in ("owl", "agent"):                      # a page each: a drawer opened on one figure leaves the camera on it
+        with city_page(demo, "desk1", KEEP_PLAN) as pg:
+            project = pg.evaluate("() => globalThis.__wbPlan.buildings[0].id")
+
+            def rest() -> None:
+                pg.evaluate("(h) => { location.hash = h; }", f"#/p/{project}")
+                pg.wait_for_timeout(400)
+                pg.wait_for_function(SCROLL_REST, timeout=15000)
+                pg.wait_for_timeout(500)
+
+            rest()
+            ids = pg.evaluate("([p, k]) => [...globalThis.__wbWorld.interiorOf(p).stage.actors.values()].filter((a) => a.kind === k).map((a) => a.id)", [project, kind])
+            who = next((i for i in ids if pg.evaluate(PRESS_TARGET, [project, i])), None)
+            opened = tried = 0
+            for turn in range(PRESS_TRIES):
+                rest()
+                if not who:
+                    break
+                at = pg.wait_for_function(PRESS_TARGET, arg=[project, who], timeout=20000).json_value()
+                tried += 1
+                pg.mouse.move(at["x"], at["y"])
+                pg.wait_for_timeout(200 + 31 * turn)      # the press falls at another moment of the beat each time
+                pg.mouse.down()
+                pg.wait_for_timeout(PRESS_MS)
+                pg.mouse.up()
+                pg.wait_for_timeout(500)
+                opened += "/agent/" in pg.evaluate("location.hash")
+            good = tried == PRESS_TRIES and opened == tried
+            print(f"press ({who}): {opened} of {tried} presses of {PRESS_MS} ms opened the drawer -> {'pass' if good else 'FAIL'}", flush=True)
+            ok = ok and good
+    return ok
+
+
+CHECKS = {"half-tile": check_half, "bitmap-upload": check_upload, "no-outside": check_outside, "night-flash": check_night, "bmark-outside": check_mark, "world-scroll": check_scroll, "no-blink": check_blink, "figure-press": check_press}
 
 
 def main(argv: list[str] | None = None) -> int:

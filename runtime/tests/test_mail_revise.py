@@ -41,7 +41,7 @@ def accept(text, line=LINE, subject=SUBJECT, body=BODY):
 def test_the_prompt_is_pinned_by_the_newest_decision_and_every_older_pin_still_stands():
     raw = (st.RUNTIME / "mail_revise_prompt.txt").read_bytes()
     assert mail_revise.prompt_sha256() == hashlib.sha256(raw).hexdigest()
-    every = json.loads((st.RUNTIME / "interpreter_enable.json").read_text(encoding="utf-8"))["entries"]
+    every = json.loads((st.RUNTIME / "interpreter_enable.json").read_text(encoding="utf-8"))["entries"][:-1]      # conversation-4 appended the pin of the second look: the history below is read without it (test_interpreter_enable.py says what it changes)
     p5, every = every[-1], every[:-1]
     assert {k for k in set(p5) | set(every[-1]) if p5.get(k) != every[-1].get(k)} == {"date", "prompt_sha256", "catalog_sha256", "reason", "status_line", "fallback"}, "P5: the newest entry changes only the date, the two hashes, the two texts and drops the outage path; the rest of this test reads the entries before it"
     reserve, every = every[-1], every[:-1]

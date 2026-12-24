@@ -79,7 +79,7 @@
 
 
 /* --- SCREEN-02 City view --- */
-.wb-scr-02-city { position: absolute; inset: 0; overflow: hidden; background-color: var(--wb-ground); color: var(--pui-text); }
+.wb-scr-02-city { position: absolute; inset: 0; overflow: hidden; overflow: clip; background-color: var(--wb-ground); color: var(--pui-text); }
 .wb-scr-02-world { position: absolute; inset: 0; overflow: hidden; overflow: clip; isolation: isolate; background-color: var(--wb-world-lawn, transparent); }
 .wb-scr-02-world.is-camera { touch-action: none; cursor: grab; user-select: none; }
 .wb-scr-02-world.is-camera.is-dragging { cursor: grabbing; }
@@ -105,7 +105,8 @@
 .wb-scr-02-labels > .wb-scr-02-blabel { pointer-events: auto; }
 .wb-scr-02-labels > .wb-scr-02-blabel.is-below { translate: -50% 0; }
 .wb-scr-02-city.is-phone .wb-scr-02-blabel { max-width: 176px; }
-.wb-scr-02-twin { position: absolute; z-index: 3; top: var(--wb-scr-top); left: calc(2 * var(--wb-edge) + var(--wb-list-w)); }
+.wb-scr-02-twin { position: absolute; z-index: 3; top: var(--wb-scr-top); bottom: var(--wb-edge); left: calc(2 * var(--wb-edge) + var(--wb-list-w)); pointer-events: none; }
+.wb-scr-02-twin > * { max-height: 100%; overflow-y: auto; pointer-events: auto; }
 .wb-scr-02-state { position: absolute; z-index: 3; top: 240px; left: calc(2 * var(--wb-edge) + var(--wb-list-w)); }
 .wb-scr-02-city[data-state="no-canvas"] > .wb-scr-02-state { top: var(--wb-scr-top); }
 .wb-scr-02-city.is-phone > .wb-scr-02-twin, .wb-scr-02-city.is-phone > .wb-scr-02-state { top: 120px; left: var(--wb-edge); right: var(--wb-edge); }
