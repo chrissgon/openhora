@@ -140,3 +140,10 @@ def test_the_notice_holds_no_release_a_mode_would_make(world):
     ops.approve(world["path"], pending, ops.pending(world["path"], pending)["payload"]["plan_sha256"])
     out = ops.dispatch(world["path"])
     assert [r["by"] for r in out["released"]] == ["mode:autonomous"], out
+
+
+def test_a_web_run_goes_on_and_says_nothing_when_git_cannot_list_the_files(world):
+    other_files(world["project"])
+    (world["project"] / ".git" / "index").write_bytes(b"not an index")
+    _out, item = ran(world, "web-demo")
+    assert "This run can reach the web" not in world["prompts"][-1] and "notes" not in item["payload"]

@@ -432,8 +432,12 @@ def entering(project: str, meta: dict, *, web: bool, cfg: dict, settings_names, 
 
 
 def _undeclared(project: str, declared, cfg: dict, settings_names, entered) -> int:
-    """How many versioned files and docs/ documents stayed out of a run with the web that a run without it could receive."""
-    candidates = set(_versioned(project)[0])
+    """How many versioned files and docs/ documents stayed out of a run with the web that a run without it could receive; 0
+    when git cannot list the versioned files, since the count is only told and never stops a run."""
+    try:
+        candidates = set(_versioned(project)[0])
+    except CopyError:
+        return 0
     candidates.update(rel for rel in _walk(project, "docs") if path_rule.classify(rel) in ("document", "state"))
     runtime_own = (path_rule.DROP_DIR + "/", path_rule.SOURCES_DIR + "/", path_rule.RECORDING_DIR + "/")
     return sum(1 for rel in candidates - set(entered) - {AGENTS_MD}
