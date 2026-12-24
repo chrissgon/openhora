@@ -87,7 +87,7 @@ def file_replace(source="notas-trabalho", name="notas.txt", modified="2026-10-20
 
 
 def file_trash(name="plan.txt", folder="Documents"):
-    return [line("CARD_FILE_CODE_TRASH"), line("CARD_ACCOUNT"), line("CARD_FILE_NAME", name=name), line("CARD_FILE_FOLDER", folder=folder), line("CARD_FILE_TRASH_MODIFIED"),
+    return [line("CARD_FILE_CODE_TRASH"), line("CARD_ACCOUNT"), line("CARD_FILE_TRASH_NAME", name=name), line("CARD_FILE_TRASH_FOLDER", folder=folder), line("CARD_FILE_TRASH_MODIFIED"),
             line("CARD_FILE_TRASH_DRIVE"), line("CARD_FILE_HASH"), line("CARD_FILE_APPROVE")]
 
 

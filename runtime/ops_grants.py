@@ -76,11 +76,17 @@ def _without_command(item: dict) -> dict:
 SAID_TO = ("terminal", "page", "chat")
 
 
+def _reader(ctx: dict, channel):
+    """The channel whose rules a view follows: the MCP mode for a line it carried, which is done as `chat` (ops_actor.carried_by), else the channel named."""
+    return "mcp" if ops_actor.label(ctx["cfg"], channel) == "mcp" else channel
+
+
 def private_view(ctx: dict, item: dict, channel, sender=None) -> dict:
     """The decision as `channel` may read it: an `effect` whose card has lines that show the current text of something the person owns (phrases.CARD_PRIVATE) is
-    shown to the MCP mode, and to a messaging reader who does not hold the group ask-mail, without those lines (the body and the card's lines both, and a note
+    shown to the MCP mode, and to a messaging reader who does not hold the group of the line (phrases.private_group), without those lines (the body and the card's lines both, and a note
     that some text is not shown). The review of a refused pull request says why in the language of the person (runtime/refusal_note.py) to the readers of SAID_TO. Anyone else, and any decision without such a line, gets it as it is, except that the MCP mode and a messaging reader other than the sender who asked never read `result.asker` (_without_asker). The stored decision, its hash and what a card is drawn
     from are untouched: this is a view."""
+    channel = _reader(ctx, channel)
     if item.get("kind") == "review" and channel in SAID_TO:
         return refusal_note.decision(item, ctx["cfg"], phrases.current_scope() or phrases.sentence_tag(ctx["cfg"], channel))
     if item.get("kind") == "effect" and ops_actor.label(ctx["cfg"], channel) in ("page", ops_actor.LAN_PAGE):
@@ -97,7 +103,7 @@ def private_view(ctx: dict, item: dict, channel, sender=None) -> dict:
         # An account write whose card cannot be read as a card (a key outside the table, a field that is no text) is shown to no one who may not read the person's mail:
         # what it holds is unknown, so it is private (fail closed). Its body, its card and the record of its execution go.
         return {**item, "body": phrases.en("CARD_HIDDEN_NOTE_WHOLE"), "payload": {key: value for key, value in payload.items() if key not in ("card", "result")}}
-    hidden = phrases.private_hidden(item_refs.private_groups(ctx, channel, sender))      # each private line is shown to a reader who holds ITS group (ask-mail; tasks-read for the title of a task: CB-5)
+    hidden = phrases.private_hidden(item_refs.private_groups(ctx, channel, sender))      # each private line is shown to a reader who holds ITS group (phrases.private_group)
     if not reader and not _owns_held_file(ctx, item, channel, sender):
         hidden |= set(phrases.CARD_PRIVATE_OWNER)      # the name of a file a sender sent is the sender's (and a reader of the person's own items')
     cut = [line for line in card if line[0] in hidden]
@@ -148,7 +154,7 @@ def task_view(ctx: dict, row: dict, channel, sender=None) -> dict:
     (steps.public_args; none for an e-mail from the person's own account), the failure reduced to its code, its step and its field, and the note to the step, the
     code and the field. The terminal, the page, the conversation and a reader of mail get the row as it is. Any other task is returned as it is, but that the note of a refused post, or of a run that met an error nobody expected, is said in the language
     of the person (runtime/refusal_note.py) to the readers of SAID_TO."""
-    kind = row.get("step_kind")
+    kind, channel = row.get("step_kind"), _reader(ctx, channel)
     if channel in SAID_TO:
         return refusal_note.task(row, ctx["cfg"], phrases.current_scope() or phrases.sentence_tag(ctx["cfg"], channel))
     if channel not in ("mcp", "messaging") or not _account_task(row) or item_refs.may_read(ctx, channel, sender):
@@ -271,7 +277,7 @@ def effect_refusal(ctx: dict, item: dict, channel, facts: dict, sender=None):
 
 
 def _missing_group(item: dict, held) -> str:
-    """The group the reader lacks to see the first private line of the card (CB-5: the title of a task is shown by `tasks-read`, every other private line by `ask-mail`); `ask-mail`
+    """The group the reader lacks to see the first private line of the card (phrases.private_group); `ask-mail`
     for a card that cannot be read as a card."""
     payload = item.get("payload") if isinstance(item.get("payload"), dict) else {}
     card = payload.get("card")

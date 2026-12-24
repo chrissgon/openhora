@@ -162,8 +162,10 @@ def _skill_loaded(timing: dict, skill: str):
 def _reported_usage(reported, routing: dict) -> dict:
     """The usage a failed run's attempts reported (lab.reported_usage), as the arguments that record it: tokens always, the
     cost only on a metered credential (only a metered run has a billed cost, as for a run that ended). Nothing when none
-    was reported, so a failed run with a reported cost keeps it and the reservation does not stand in for it (A-57)."""
+    was reported (both None when the count was lost), so a failed run with a reported cost keeps it and the reservation does not stand in for it (A-57)."""
     reported = reported or {}
+    if reported.get("unknown"):  # said, not left out: a caller's `get` then never falls back on what the run wrote
+        return {"tokens": None, "cost_usd": None}
     out = {}
     if reported.get("total_tokens") is not None:
         out["tokens"] = int(reported["total_tokens"])

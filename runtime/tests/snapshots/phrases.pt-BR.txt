@@ -270,7 +270,9 @@ CARD_FILE_SENT: Arquivo enviado: Ana Lima (Example Calendar)
 CARD_FILE_SOURCE: Fonte: @notes.example
 CARD_FILE_TEXT: ----- o texto novo; a marca │ no começo de cada linha não faz parte dele -----\na short note\n----- fim do texto novo -----
 CARD_FILE_TRASH_DRIVE: Vai para a lixeira do Google Drive (recuperável por cerca de 30 dias)
+CARD_FILE_TRASH_FOLDER: Pasta: Inbox
 CARD_FILE_TRASH_MODIFIED: Última alteração: Tue 20/10/2026 18:00
+CARD_FILE_TRASH_NAME: Arquivo: Ana Lima (Example Calendar)
 CARD_FILE_TRASH_ONEDRIVE: Vai para a lixeira do OneDrive (recuperável enquanto estiver na lixeira)
 CARD_FILE_TRASH_SIZE: Tamanho: 3.5 KB
 CARD_HIDDEN_NOTE: Parte do texto atual do evento ou da mensagem não aparece aqui: a página da plataforma mostra tudo.

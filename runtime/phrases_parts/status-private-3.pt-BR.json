@@ -1,0 +1,7 @@
+{
+  "package": "status-private-3",
+  "table": {
+    "CARD_FILE_TRASH_NAME": "Arquivo: {name} ({service})",
+    "CARD_FILE_TRASH_FOLDER": "Pasta: {folder}"
+  }
+}
