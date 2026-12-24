@@ -85,7 +85,7 @@ const f0 = foot[0], f3 = foot[3];
   // every footprint in view is returned by a view big enough, up to the cap
   const wide = viewOf(centreOf(f0).x, centreOf(f0).y, 9000, 9000);
   out.cap = [wantedOf(foot, wide, 1, "desk").length, wantedOf(foot, wide, 1, "phone").length, foot.length];
-  // 1920 x 1080 desk at z = 1, centred on any building: plan v2 stands one project to a block, so only the two of a pair of rows can meet it, well under the cap of 9
+  // 1920 x 1080 desk at z = 1, centred on any building: neighbours stand 384 px apart (CITY-LOOK CC), so up to four of this plan of 4 columns meet it, under the cap
   let most = 0;
   for (const f of foot) { const c = centreOf(f); most = Math.max(most, wantedOf(foot, viewOf(c.x, c.y, 1920, 1080), 1, "desk").length); }
   out.deskMost = most;
@@ -199,10 +199,10 @@ def test_the_interiors_wanted_are_in_view_nearest_first_and_capped(tmp_path):
     w = o["wanted"]
     assert w["none"] == [] and w["first"] is True and w["meet"] is True and 1 <= len(w["ids"]) <= 6, "none while the fade is 0; else the footprints that meet the free view, nearest first"
     assert o["cap"][0] == 6 and o["cap"][1] == 3 and o["cap"][2] == 12, "at most 6 on the desk and 3 on the phone, beyond them facades"
-    assert o["deskMost"] == 2, "a 1920 by 1080 view (the whole screen, not the free area) at the interior level meets at most 2 footprints of this plan (a pair of rows), under the cap of 9"
+    assert o["deskMost"] == 4, "a 1920 by 1080 view (the whole screen, not the free area) at the interior level meets at most 4 footprints of this plan (two neighbours of each row of a pair), under the cap of 6"
     assert "p0" not in o["wideWanted"] and len(o["wideWanted"]) >= 1, "a wide project is never wanted for mounting"
     r = o["phoneRow"]
-    assert r["fade"] is True and r["inView"] >= 2 and r["mounted"] == min(3, r["inView"]), "a phone mid-fade at z = 0.3 mounts what it sees up to 3 (plan v2 stands 3600 px apart, so it sees two; the cap of 3 is pinned by the wide view above, R2-M6)"
+    assert r["fade"] is True and r["inView"] >= 2 and r["mounted"] == min(3, r["inView"]), "a phone mid-fade at z = 0.3 mounts what it sees up to 3 (the cap of 3 is pinned by the wide view above, R2-M6)"
     n = o["near"]
     assert n["near"] > n["wanted"] and n["superset"] is True and n["first"] is True, "the 1-lot margin adds buildings that are prefetched and never mounted"
 

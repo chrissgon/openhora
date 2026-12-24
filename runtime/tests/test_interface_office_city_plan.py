@@ -1,6 +1,6 @@
-"""Tests of the city's plan v2 (CITY-LOOK, CL2a): `office/city/plan.js` (a port of Habblaud's city geometry, faa1a01, with the plan of one project to a block in row
-pairs) and `office/city/sizes.js` (the one size table of the decor). The licence notice and the `// Changes:` line of the port; where each project's building stands
-(rows 2 and 3 modulo 4, the order of the pairs, the building centred in its block, the fill around them, the extents of the spec's table, `home`); `blocksIn` against a
+"""Tests of the city's plan v2 (CITY-LOOK, CL2a): `office/city/plan.js` (a port of Habblaud's city geometry, faa1a01, with the plan of neighbours in a block, in row
+pairs; CITY-LOOK CC) and `office/city/sizes.js` (the one size table of the decor). The licence notice and the `// Changes:` line of the port; where each project's building stands
+(rows 1 and 2 modulo 3, the order of the pairs, the buildings of a row 384 px apart, the lots that tile each block, that adding a project moves none, the fill around them, the extents of the table of CC, `home`); `blocksIn` against a
 brute-force scan, on plans and on slices; the key's reading of floors; the decor `compose.js` composes as the plan reads it (no piece meets a footprint, for no dress and
 for every dress of the calendar, a row in `sizes.js` for every kind and variant, the plaza, the patio and the patio hooks; the placer's own invariant is in
 test_interface_office_city_compose.py); the columns of a city project against `planBuilding`'s width. Offline: Node only.
@@ -27,7 +27,7 @@ def test_the_plan_keeps_the_licence_notice_and_both_files_are_pure():
     assert lines[1].startswith("// Ported from habblaud (the repository marmottajr/habblaud on GitHub), commit faa1a01, ")
     assert "shared/world/city.ts" in lines[1] and "client/src/world/city/layout.ts" in lines[1] and "MIT License, Copyright (c) 2026" in lines[1]
     assert "validate: allow english-only" in lines[1], "the copyright holder's name is the one thing that is not English"
-    assert lines[2].startswith("// Changes:") and "pairs of rows" in lines[2] and "`projectOrder`" in lines[2] and "`blocksIn`" in lines[2] and "compose.js" in lines[2] and "SIGN_DX" in lines[2]
+    assert lines[2].startswith("// Changes:") and "come in pairs (rows 3k + 1 and 3k + 2)" in lines[2] and "`pairOrder`" in lines[2] and "`placesOf`" in lines[2] and "`blocksIn`" in lines[2] and "compose.js" in lines[2] and "SIGN_DX" in lines[2]
     for needle in ("// MIT License", "Permission is hereby granted, free of charge", "The above copyright notice and this permission notice shall be included in all",
                    'THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND', "// SOFTWARE."):
         assert any(needle in line for line in lines), needle
@@ -55,49 +55,91 @@ def test_the_plan_keeps_the_licence_notice_and_both_files_are_pure():
 # ---- 2. the plan
 
 PLAN = r"""
-import { cityPlan, projectOrder, blocksIn, sliceOf, paintReachOf, spanOf, isWide, FILL, LOT, BLOCK_SIZE, BLOCK_STRIDE, SIDEWALK, PARCEL_MARGIN } from "@JS@/office/city/plan.js";
+import { cityPlan, pairOrder, placesOf, blocksIn, sliceOf, paintReachOf, isWide, FILL, LOT, BLOCK_SIZE, BLOCK_STRIDE, SIDEWALK, PARCEL_MARGIN, NEIGHBOUR, GARDEN_MAX, PATIO_PART, PATIO_NEED } from "@JS@/office/city/plan.js";
 const out = {};
 const mk = (n, cols = 3, floors) => cityPlan(Array.from({ length: n }, (_, i) => ({ id: "p" + i, cols: typeof cols === "function" ? cols(i) : cols, floors: floors && floors(i) })));
-out.first16 = projectOrder(16).map((b) => [b.x, b.y]);
-out.again = JSON.stringify(projectOrder(200).slice(0, 16)) === JSON.stringify(projectOrder(16));
+const local = (f) => f.x - f.b.x * BLOCK_STRIDE.x;
+const tally = (list) => list.map((f) => [f.b.x, f.b.y, local(f), f.w]);
+out.first = pairOrder(12).map((p) => [p.bx, p.k]);
+out.again = JSON.stringify(pairOrder(200).slice(0, 12)) === JSON.stringify(pairOrder(12)) && pairOrder(0).length === 0;
+out.places = tally(cityPlan([4, 3, 3, 5, 3, 4].map((c, i) => ({ id: "p" + i, cols: c }))).buildings);
 out.sizes = {};
-for (const n of [0, 1, 2, 3, 6, 10, 20, 30, 60]) { const p = mk(n); out.sizes[n] = [p.blocks.length, p.extent.w, p.extent.h]; }
+for (const n of [0, 1, 2, 3, 6, 12, 20, 60]) { const p = mk(n); out.sizes[n] = [p.blocks.length, p.extent.w, p.extent.h]; }
 out.stride = [BLOCK_SIZE.w, BLOCK_SIZE.h, BLOCK_STRIDE.x, BLOCK_STRIDE.y, FILL.x, FILL.y, LOT.w];
-// properties of the order and the placement, over plans of 1 to 60 projects with mixed columns
-out.props = [];
-for (const n of [1, 2, 3, 6, 20, 60]) {
-  const p = mk(n, (i) => [3, 4, 5, 8, 9, 13, 14][i % 7]);
-  const rows = p.buildings.map((f) => f.b.y);
-  const centred = p.buildings.every((f) => { const b = p.blocks[p.index.get(f.b.x + "," + f.b.y)]; return f.x - b.x === 1728 - f.w / 2 && f.y === b.y + 32 && f.h === 464; });
+out.parts = [PARCEL_MARGIN, NEIGHBOUR, GARDEN_MAX, PATIO_PART, PATIO_NEED];
+// the mixes of widths every property below is read over
+const MIXES = [[3], [4], [5], [6], [7], [8], [9], [10], [11], [12], [3, 4, 5, 6, 7, 8, 9, 10, 11, 12], [4, 3, 3, 5, 3, 4], [3, 4, 5, 8, 9, 13, 14]];
+const mixed = (mix, n) => mk(n, (i) => mix[i % mix.length]);
+// adding a project at the end moves no building
+out.moved = [];
+for (const mix of MIXES) {
+  let prev = [];
+  for (let n = 0; n <= 60; n++) {
+    const now = tally(mixed(mix, n).buildings);
+    if (JSON.stringify(now.slice(0, prev.length)) !== JSON.stringify(prev)) out.moved.push([mix, n]);
+    prev = now;
+  }
+}
+// rows, gaps, lots and patios
+out.bad = [];
+let rows = 0, gaps = 0, gardens = 0, patios = 0, lone = 0;
+for (const mix of MIXES) for (const n of [1, 2, 3, 6, 20, 60]) {
+  const p = mixed(mix, n), note = (what, ...v) => out.bad.push([what, mix.join(), n, ...v]);
   const kinds = { project: 0, park: 0, square: 0 };
   for (const b of p.blocks) kinds[b.kind]++;
-  const order = projectOrder(n);
-  const w = (b) => Math.max(Math.abs(b.x) * 3600 / 1.5, Math.abs((4 * Math.floor(b.y / 4) + 2.5) * 736));
-  const weights = []; for (let k = 0; k + 1 < order.length; k += 2) weights.push(w(order[k]));
-  const pairsWhole = (() => { for (let k = 0; k + 1 < order.length; k += 2) { const a = order[k], b = order[k + 1]; if (a.x !== b.x || Math.abs(a.y - b.y) !== 1 || Math.floor(a.y / 4) !== Math.floor(b.y / 4)) return false; } return true; })();
-  const around = p.buildings.every((f) => {
-    return p.range.bx0 <= f.b.x - 1 && p.range.bx1 >= f.b.x + 1 && p.range.by0 <= f.b.y - 4 && p.range.by1 >= f.b.y + 4 && p.range.bx0 <= -1 && p.range.bx1 >= 1 && p.range.by0 <= -4 && p.range.by1 >= 4;
-  });
-  out.props.push({ n, rowsMod: rows.every((y) => [2, 3].includes(((y % 4) + 4) % 4)), noSquare: p.buildings.every((f) => !(f.b.x === 0 && f.b.y === 0)), centred,
-    onePerBlock: new Set(p.buildings.map((f) => f.b.x + "," + f.b.y)).size === n, kinds, nondecreasing: weights.every((v, i) => i === 0 || v >= weights[i - 1] - 1e-9), pairsWhole, around,
-    blocks: p.blocks.length === (p.range.bx1 - p.range.bx0 + 1) * (p.range.by1 - p.range.by0 + 1), indexOk: p.blocks.every((b, i) => p.index.get(b.b.x + "," + b.b.y) === i),
-    extent: p.extent.x === p.blocks[0].x - SIDEWALK && p.extent.y === p.blocks[0].y - SIDEWALK });
+  for (const f of p.buildings) {
+    if (![1, 2].includes(((f.b.y % 3) + 3) % 3) || f.b.x < 0 || (f.b.x === 0 && f.b.y === 0)) note("row", f.b);
+    if (f.y !== f.b.y * BLOCK_STRIDE.y + 32 || f.h !== 464 || local(f) < 32 || local(f) + f.w + 32 > BLOCK_SIZE.w) note("foot", f.id);
+    if (!(p.range.bx0 <= f.b.x - 1 && p.range.bx1 >= f.b.x + 1 && p.range.by0 <= f.b.y - 3 && p.range.by1 >= f.b.y + 3)) note("around", f.id);
+    const mine = p.lots.filter((l) => l.patio === f.id);
+    const wants = f.w / 256 <= 12 ? 1 : 0;
+    if (mine.length !== wants || mine.some((l) => l.w < PATIO_NEED || l.x !== f.x + f.w + PARCEL_MARGIN || l.b.x !== f.b.x || l.b.y !== f.b.y)) note("patio", f.id, mine.length);
+    patios += mine.length;
+    if (!wants) { lone++; if (local(f) !== (BLOCK_SIZE.w - f.w) / 2 || p.buildings.some((g) => g !== f && g.b.x === f.b.x && g.b.y === f.b.y)) note("wide alone", f.id); }
+  }
+  if (!(p.range.bx0 <= -1 && p.range.bx1 >= 1 && p.range.by0 <= -3 && p.range.by1 >= 3)) note("square around");
+  const project = new Set(p.buildings.map((f) => f.b.x + "," + f.b.y));
+  if (kinds.square !== 1 || kinds.project !== project.size) note("kinds", kinds);
+  if (p.blocks.length !== (p.range.bx1 - p.range.bx0 + 1) * (p.range.by1 - p.range.by0 + 1) || !p.blocks.every((b, i) => p.index.get(b.b.x + "," + b.b.y) === i)) note("index");
+  if (p.extent.x !== p.blocks[0].x - SIDEWALK || p.extent.y !== p.blocks[0].y - SIDEWALK) note("extent");
+  for (const blk of p.blocks) {
+    const lots = p.lots.filter((l) => l.b.x === blk.b.x && l.b.y === blk.b.y);
+    if (!lots.every((l, i) => l.y === blk.y && l.h === blk.h && l.w > 0 && l.x === (i ? lots[i - 1].x + lots[i - 1].w : blk.x)) || lots.reduce((s, l) => s + l.w, 0) !== blk.w) note("tile", blk.b);
+    if (new Set(lots.map((l) => l.seed)).size !== lots.length) note("seeds", blk.b);
+    if (blk.kind !== "project") continue;
+    rows++;
+    const here = p.buildings.filter((f) => f.b.x === blk.b.x && f.b.y === blk.b.y);
+    if (here.length > 3 || !here.every((f, i) => i === 0 || (gaps++, f.x - (here[i - 1].x + here[i - 1].w) === 384))) note("gap", blk.b, here.map((f) => f.x));
+    if (here[0] && here[0].w < 3328 && here[0].x !== blk.x + 32) note("west edge", blk.b);
+    const built = lots.filter((l) => l.kind === "built");
+    if (JSON.stringify(built.map((l) => l.project)) !== JSON.stringify(here.map((f) => f.id))) note("built", blk.b);
+    for (const l of lots.filter((l) => l.kind === "garden")) {
+      gardens++;
+      if (l.w < 320 || l.w > GARDEN_MAX + PATIO_PART + 16 || !(l.nth >= 0 && l.nth < here.length) || (l.patio !== undefined && l.patio !== here[l.nth].id)) note("garden", blk.b, l);
+      // only a garden with a patio is under 640 px
+      if (l.w < 640 && l.patio === undefined) note("narrow", blk.b, l);
+    }
+  }
 }
-// the order is symmetric in +-bx at equal weight, the first 16 are the spec's, the home is the first pair's box
+out.counts = { rows, gaps, gardens, patios, lone };
+// the maintainer's request as a number (2026-12-24): buildings close together. At 3 columns every building has a neighbour within 384 px wall to wall, but for the
+// first of a new pair of rows
+const gapOf = (a, b) => Math.hypot(Math.max(0, a.x - b.x - b.w, b.x - a.x - a.w), Math.max(0, a.y - b.y - b.h, b.y - a.y - a.h));
+out.apart = [];
+for (let n = 2; n <= 20; n++) { const p = mk(n); const far = p.buildings.filter((f) => !p.buildings.some((g) => g !== f && gapOf(f, g) <= 384)); if (far.length) out.apart.push([n, far.map((f) => f.id)]); }
+out.box3 = [mk(3).home.w, mk(3).home.h];
+// home is the box of all buildings
 {
-  const o = projectOrder(60), at = (b) => o.findIndex((q) => q.x === b.x && q.y === b.y);
-  out.sym = o.filter((b) => b.x > 0).every((b) => Math.abs(at({ x: -b.x, y: b.y }) - at(b)) <= 2 * (b.x + 1) * 40);
-  const p2 = mk(2), f = p2.buildings;
-  out.home = [JSON.stringify(p2.home) === JSON.stringify({ x: Math.min(f[0].x, f[1].x), y: Math.min(f[0].y, f[1].y), w: Math.max(f[0].x + f[0].w, f[1].x + f[1].w) - Math.min(f[0].x, f[1].x), h: Math.max(f[0].y + f[0].h, f[1].y + f[1].h) - Math.min(f[0].y, f[1].y) }),
-    JSON.stringify(mk(1).home) === JSON.stringify({ x: mk(1).buildings[0].x, y: mk(1).buildings[0].y, w: 768, h: 464 }), JSON.stringify(mk(0).home)];
+  out.home = [1, 2, 6, 20].every((n) => { const p = mk(n, (i) => 3 + (i % 4)), f = p.buildings, x = Math.min(...f.map((g) => g.x)), y = Math.min(...f.map((g) => g.y));
+    return JSON.stringify(p.home) === JSON.stringify({ x, y, w: Math.max(...f.map((g) => g.x + g.w)) - x, h: Math.max(...f.map((g) => g.y + g.h)) - y }); });
+  out.noHome = mk(0).home;
 }
-// lots: the built parcel and the side gardens, by columns
+// lots: the built parcel, the patio's garden and the gardens after it, by columns, for one building
 out.lots = {};
 for (const c of [3, 4, 8, 9, 10, 11, 12, 13, 14, 30]) {
   const p = cityPlan([{ id: "x", cols: c }]);
   const f = p.buildings[0], here = p.lots.filter((l) => l.b.x === f.b.x && l.b.y === f.b.y);
-  out.lots[c] = { kinds: here.map((l) => l.kind), widths: here.map((l) => l.w), w: f.w, wide: f.wide, covers: here.reduce((s, l) => s + l.w, 0), contiguous: here.every((l, i) => i === 0 || l.x === here[i - 1].x + here[i - 1].w), project: here.find((l) => l.kind === "built").project,
-    parcel: here.find((l) => l.kind === "built").x === f.x - PARCEL_MARGIN, seeds: new Set(here.map((l) => l.seed)).size === here.length, sides: here.filter((l) => l.kind === "garden").map((l) => l.side) };
+  out.lots[c] = { kinds: here.map((l) => l.kind[0]).join(""), widths: here.map((l) => l.w), patio: here.map((l) => l.patio || null), w: f.w, wide: f.wide };
 }
 {
   const p = mk(0), sq = p.lots.filter((l) => l.b.x === 0 && l.b.y === 0);
@@ -131,7 +173,7 @@ for (const c of [3, 4, 8, 9, 10, 11, 12, 13, 14, 30]) {
   out.floors = { keys: a.key !== b.key, same: mk(3, 3, () => 2).key === b.key, clamp: cityPlan([{ id: "a", floors: 9 }, { id: "b", floors: 0 }, { id: "c" }, { id: "d", floors: 2.7 }]).buildings.map((f) => f.floors),
     places: JSON.stringify(a.buildings.map((f) => [f.x, f.y])) === JSON.stringify(b.buildings.map((f) => [f.x, f.y])) };
 }
-out.span = [3, 4, 5, 8, 9, 13].map((c) => [c, spanOf(c)]);
+out.row = placesOf([768, 768, 768, 768]).map((q) => [q.b.x, q.b.y, q.x]);
 out.wide = [13, 14, 30].map((c) => [c, isWide(c)]);
 out.wide14 = (() => { const w = cityPlan([{ id: "w", cols: 14 }]).buildings[0]; return [w.w, w.h, w.wide]; })();
 console.log(JSON.stringify(out));
@@ -139,29 +181,29 @@ console.log(JSON.stringify(out));
 
 
 @needs_node
-def test_the_plan_places_one_project_to_a_block_in_row_pairs_and_the_city_fills_around_them(tmp_path):
+def test_the_plan_places_neighbours_in_a_block_in_row_pairs_and_the_city_fills_around_them(tmp_path):
     o = run_node(tmp_path, PLAN)
-    assert o["first16"] == [[0, -1], [0, -2], [0, 2], [0, 3], [-1, -1], [-1, -2], [1, -1], [1, -2], [-1, 2], [-1, 3], [1, 2], [1, 3], [0, -5], [0, -6], [-1, -5], [-1, -6]], "the first 16 blocks, literally (2.2)"
-    assert o["again"] is True, "asking for more blocks keeps the order of the first ones"
-    assert o["stride"] == [3456, 592, 3600, 736, 1, 4, 1152]
-    assert o["sizes"] == {"0": [27, 10720, 6544], "1": [30, 10720, 7280], "2": [33, 10720, 8016], "3": [39, 10720, 9488], "6": [56, 14320, 10224], "10": [70, 17920, 10224],
-                         "20": [110, 17920, 16112], "30": [154, 25120, 16112], "60": [234, 32320, 19056]}, "the blocks and extents of 2.3's table"
-    for p in o["props"]:
-        n = p["n"]
-        assert p["rowsMod"] and p["noSquare"] and p["onePerBlock"], f"{n}: project rows are 2 or 3 modulo 4, none in block (0, 0), one to a block"
-        assert p["centred"], f"{n}: the building is centred in its block (f.x - block.x = 1728 - w / 2)"
-        assert p["kinds"]["square"] == 1 and p["kinds"]["project"] == n
-        assert p["nondecreasing"] and p["pairsWhole"], f"{n}: the pairs' weights do not fall and a pair is two rows of one column"
-        assert p["around"] and p["blocks"] and p["indexOk"] and p["extent"], f"{n}: one block east and west and 4 rows north and south of every project and the square; the index and the extent agree"
-    assert o["sym"] is True
-    assert o["home"][0] is True and o["home"][1] is True and '"w":3456' in o["home"][2], "home is the first pair's box (one footprint for one project, block (0, 0) for none)"
-    for cols, r in o["lots"].items():
-        assert r["kinds"].count("built") == 1 and r["covers"] == 3456 and r["contiguous"] and r["parcel"] and r["seeds"], f"{cols} columns: the parcels tile the block"
-        assert r["project"] == "x"
-    assert o["lots"]["3"]["widths"] == [1280, 896, 1280] and o["lots"]["3"]["kinds"] == ["garden", "built", "garden"] and o["lots"]["3"]["sides"] == [0, 1]
-    assert o["lots"]["9"]["widths"] == [512, 2432, 512] and o["lots"]["10"]["widths"][0] == 384 and o["lots"]["11"]["widths"][0] == 256 and o["lots"]["12"]["widths"][0] == 128
-    for cols in ("13", "14", "30"):
-        assert o["lots"][cols]["kinds"] == ["built"] and o["lots"][cols]["widths"] == [3456], f"{cols} columns: no side garden"
+    assert o["first"] == [[0, -1], [0, 0], [1, -1], [1, 0], [0, -2], [0, 1], [1, -2], [1, 1], [2, -1], [2, 0], [2, -2], [2, 1]], "the first 12 pairs of rows, literally: none west of the square"
+    assert o["again"] is True, "asking for more pairs keeps the order of the first ones"
+    assert o["places"] == [[0, -1, 32, 1024], [0, -2, 32, 768], [0, -2, 1184, 768], [0, -1, 1440, 1280], [0, -2, 2336, 768], [0, 1, 32, 1024]], "[block, x in the block, width] of 4, 3, 3, 5, 3 and 4 columns"
+    assert o["row"] == [[0, -1, 32], [0, -2, 32], [0, -2, 1184], [0, -1, 1184]], "the third of three equal projects is the second's neighbour, and the fourth goes to the row with less built"
+    assert o["stride"] == [3456, 592, 3600, 736, 1, 3, 1152]
+    assert o["parts"] == [32, 384, 1280, 290, 320]
+    assert o["sizes"] == {"0": [21, 10720, 5072], "1": [24, 10720, 5808], "2": [27, 10720, 6544], "3": [27, 10720, 6544], "6": [27, 10720, 6544], "12": [33, 10720, 8016],
+                          "20": [44, 14320, 8016], "60": [85, 17920, 12432]}, "the blocks and extents at 3 columns"
+    assert o["moved"] == [], "adding a project at the end moves no building"
+    assert o["bad"] == [], "project rows are 1 or 2 modulo 3, a row's buildings 384 px apart, the lots tile each block, every building up to 12 columns has one patio garden"
+    c = o["counts"]
+    assert c["rows"] > 500 and c["gaps"] > 200 and c["gardens"] > 500 and c["patios"] > 500 and c["lone"] > 10, "the properties are read over every kind of row"
+    assert o["apart"] == [[7, ["p6"]], [13, ["p12"]], [19, ["p18"]]], "only the first of a new pair of rows stands farther than 384 px from every other"
+    assert o["box3"][0] <= 2100 and o["box3"][1] <= 1210, "three projects stand close together"
+    assert o["home"] is True and o["noHome"] == {"x": 0, "y": 0, "w": 3456, "h": 592}, "home is the box of every building, block (0, 0) with none"
+    want = {"3": ("bgg", [832, 1472, 1152]), "4": ("bgg", [1088, 1344, 1024]), "8": ("bg", [2112, 1344]), "9": ("bg", [2368, 1088]), "10": ("bg", [2624, 832]),
+            "11": ("bg", [2880, 576]), "12": ("bg", [3136, 320]), "13": ("b", [3456]), "14": ("b", [3456]), "30": ("b", [3456])}
+    for cols, (kinds, widths) in want.items():
+        r = o["lots"][cols]
+        assert (r["kinds"], r["widths"]) == (kinds, widths), f"{cols} columns"
+        assert r["patio"] == ([None, "x", None][: len(kinds)] if len(kinds) > 1 else [None]), f"{cols} columns: the patio stands in the first garden"
     assert o["lots"]["13"]["wide"] is False and o["lots"]["14"]["wide"] is True and o["lots"]["30"]["w"] == 3328 and o["wide14"] == [3328, 464, True]
     assert o["square"] == [["wing", 0, 1152], ["plaza", 1152, 1152], ["wing", 2304, 1152]], "the square: a wing, the plaza, a wing"
     assert o["parkLot"] is True
@@ -172,7 +214,6 @@ def test_the_plan_places_one_project_to_a_block_in_row_pairs_and_the_city_fills_
     f = o["floors"]
     assert f["keys"] and f["same"] and f["places"], "the key changes with floors and no place does"
     assert f["clamp"] == [4, 1, 1, 2], "floors are 1 to 4"
-    assert o["span"] == [[3, 1], [4, 1], [5, 2], [8, 2], [9, 3], [13, 3]]
     assert o["wide"] == [[13, False], [14, True], [30, True]]
 
 
@@ -213,12 +254,12 @@ out.variantRows = Object.entries(DRESS_VARIANTS).every(([dress, byKind]) => Obje
 out.itemRows = Object.values(DRESS_ITEMS).every((p) => [...p.door, ...(p.yard ? [p.yard] : []), ...p.lawn, ...p.patio].every((i) => sizeOf(i.kind, i.variant) !== null));
 out.kit = { tree: SIZES.tree.h / 37, lamp: SIZES.lamp.h / 37 };
 out.feet = Object.entries(SIZES).every(([, r]) => r.ax >= 0 && r.ax < r.w && r.ay >= 0 && r.ay < r.h);
-// the patio stands when the east garden is at least 320 wide: 3 to 10 columns have one, 11 and more do not
+// the patio stands in the garden east of its building: 3 to 12 columns have one, 13 and more leave no lawn
 {
   const one = (c) => cityPlan([{ id: "x", cols: c }]);
   const hooks = (c, dress) => cityDecor(one(c), dress).filter((i) => ["bonfire", "patioLine", "towel", "patio"].includes(i.kind)).map((i) => i.kind).sort();
-  out.hooks = { june3: hooks(3, "june"), june10: hooks(10, "june"), june11: hooks(11, "june"), summer3: hooks(3, "summer"), summer11: hooks(11, "summer"), none3: hooks(3, null), none14: hooks(14, null) };
-  const f = one(3).buildings[0], east = one(3).lots.find((l) => l.side === 1), patio = cityDecor(one(3), null).find((i) => i.kind === "patio");
+  out.hooks = { june3: hooks(3, "june"), june12: hooks(12, "june"), june13: hooks(13, "june"), summer3: hooks(3, "summer"), summer13: hooks(13, "summer"), none3: hooks(3, null), none14: hooks(14, null) };
+  const f = one(3).buildings[0], east = one(3).lots.find((l) => l.patio === f.id), patio = cityDecor(one(3), null).find((i) => i.kind === "patio");
   out.patioAt = [patio.x - 130 - east.x, patio.y - (f.y + f.h - 3)];
 }
 // the plaza: the fountain at the plaza lot's middle
@@ -282,9 +323,9 @@ def test_the_decor_never_meets_a_footprint_and_every_piece_has_a_size_row(tmp_pa
     assert "lamp:halloween" in o["halloween"] and o["halloween"]["lantern"] > 0 and o["halloween"].get("tombstone", 0) > 0, "Halloween's tombstones stand on the park lawns (W2-57)"
     assert o["june"]["bonfire"] == o["june"]["patioLine"] > 0 and o["summer"]["towel"] > 0 and o["summer"]["sunflower"] > 0
     h = o["hooks"]
-    assert h["june3"] == ["bonfire", "patio", "patioLine"] and h["june10"] == ["bonfire", "patio", "patioLine"] and h["summer3"] == ["patio", "towel"], "the east hooks stand with a patio"
-    assert h["june11"] == [] and h["summer11"] == [] and h["none14"] == [] and h["none3"] == ["patio"], "and not without one: the east garden is under 320 wide from 11 columns (m5)"
-    assert o["patioAt"] == [0, 0], "the patio stands at the west edge of the east garden, 3 px above the building's south edge"
+    assert h["june3"] == ["bonfire", "patio", "patioLine"] and h["june12"] == ["bonfire", "patio", "patioLine"] and h["summer3"] == ["patio", "towel"], "the east hooks stand with a patio"
+    assert h["june13"] == [] and h["summer13"] == [] and h["none14"] == [] and h["none3"] == ["patio"], "and not without one: a building of 13 columns or more takes its row (m5)"
+    assert o["patioAt"] == [0, 0], "the patio stands at the west edge of the garden east of its building, 3 px above the building's south edge"
     assert o["plaza"]["n"] == 1 and o["plaza"]["centre"] == [0, 0], "the fountain's box is centred on the plaza lot"
     assert o["doorClear"] == 0, "no tree or lamp of a sidewalk within 3 tiles of a door"
 

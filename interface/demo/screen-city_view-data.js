@@ -145,7 +145,7 @@ export function worldView(id, layout = "desk", dress = null, count = undefined, 
   };
   if (!view || (view.zoom === null && zoom === null)) return { model: /** @type {CityModel} */ (model), given: null };
   const z = zoom !== null ? zoom : /** @type {number} */ (view.zoom);
-  const f = view.at === "city" ? { x: plan.extent.x + plan.extent.w / 2, y: plan.extent.y + plan.extent.h / 2 } : { x: plan.buildings[view.at].x + plan.buildings[view.at].w / 2, y: plan.buildings[view.at].y + plan.buildings[view.at].h / 2 };
+  const f = view.at === "city" ? { x: plan.home.x + plan.home.w / 2, y: plan.home.y + plan.home.h / 2 } : { x: plan.buildings[view.at].x + plan.buildings[view.at].w / 2, y: plan.buildings[view.at].y + plan.buildings[view.at].h / 2 };
   const m = layout === "phone" ? PHONE_MEASURE : DESK_MEASURE;
   const cx = m.insets.left + (m.w - m.insets.left - m.insets.right) / 2;
   const cy = m.insets.top + (m.h - m.insets.top - m.insets.bottom) / 2;
