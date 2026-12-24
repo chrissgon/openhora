@@ -17,7 +17,12 @@ from pathlib import Path
 import pytest
 
 import standin_tree as st
+from test_event_revise_flow import build, check, create, fresh  # noqa: F401  (`fresh` is autouse: the rate of ten a minute)
+from test_calendar_write import world  # noqa: F401  (the calendar world)
+from test_event_lookup import OWNER  # noqa: F401
 
+ops_card_revise = st.load("ops_card_revise")
+ops_core = st.load("ops_core")
 interpreter_measure = st.load("interpreter_measure")
 interpreter_pipeline = st.load("interpreter_pipeline")
 turn_gate = st.load("turn_gate")
@@ -86,10 +91,22 @@ def test_the_sets_have_the_counts_and_the_form_the_specification_asks_for():
     assert SET.read_text(encoding="utf-8") == "".join(json.dumps(r, ensure_ascii=False, sort_keys=True, separators=(",", ":")) + "\n" for r in sorted(rows, key=lambda r: r["id"]))
 
 
+def test_every_card_line_reaches_the_model_on_its_card(world, monkeypatch):
+    """A line the product never sends to the card's prompt would make its gold measure nothing."""
+    build(world, monkeypatch, None)
+    ctx = ops_core.context(world["path"])
+    off = []
+    for row in cards():
+        old, sha = create(world, title=row["card"]["title"], start=row["card"]["start"], end=row["card"]["end"])
+        if ops_card_revise.reaches_event_card(ctx, row["line"], OWNER) is not True or check(world, old, sha, row["line"]) != "event":
+            off.append(row["id"])
+    assert off == [], off
+
+
 def test_no_line_is_in_another_set():
-    mine = [" ".join(r["line"].lower().split()) for r in items()]
+    mine = [" ".join(r["line"].lower().split()) for r in items() + cards()]
     others = {" ".join(json.loads(raw).get("line", "").lower().split()) for path in sorted(FOLDER.glob("*.jsonl")) if path not in (SET, CARD_SET) for raw in path.read_text(encoding="utf-8").splitlines() if raw.strip()}
-    assert len(set(mine)) == 48 and not set(mine) & others, set(mine) & others
+    assert len(set(mine)) == 54 and not set(mine) & others, set(mine) & others
 
 
 @pytest.mark.parametrize("plant", ["drop", "kind", "private-c", "plain-e", "frame", "card"])
