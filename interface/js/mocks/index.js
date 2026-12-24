@@ -13,9 +13,28 @@
 // A request still goes through `send` whole: the bearer header, the JSON body, the refusal as an ApiError, the reload after a write. A write
 // changes the world, so a flow runs end to end, and an approval is checked against the hash of the exact content as the service checks it.
 //
-// What stays real: the read of the token file (`api.tokenFile`, never in this table) and the token check: `versions`, the read the page makes
-// every second, first sends the real request to the service and answers from the world only when the service took the token; a 401 there is the
-// page's 401, so the entry gate comes back exactly as with the real reads.
+// What stays real: the read of the token file (`api.tokenFile`, never in this table), and since API-B1 every read, `versions` included, and every gap:
+// they send their real request; a 401 is the page's 401, so the entry gate comes back as with any real read.
+// Since API-B1 every read and every gap answers from the service; the lines left are the writes (D-api's batches B2..B6 delete them).
+// Since API-B2 the writes that change one local file or row with no model (instructions, profiles, a source's description, a verdict, forgetting
+// and restoring a reminder, pausing and cancelling a routine, saving a flow) go to the service too.
+// Since API-B3 the writes that bring a file in (adding, importing and refreshing a source, adding and discarding a held file, handing a file to a
+// request or a task) go to the service too; the page sends a chosen file under a plain name (`js/app/models/upload-name.js`).
+// Since API-B4a the stops go to the service too: rejecting a decision, cancelling a request and stopping a running task (the two last are brakes,
+// never withheld from the page).
+// Since API-B4b the decisions go to the service too: answering, releasing and approving a decision
+// (the approval with the hash of the exact content the card drew), retrying a task, ending its waits, a request and its route, and the planning
+// agent's conversation (`say`); the team's and the other agents' threads stay closed until the service has G-32 (`api.threadsOpen`).
+// Since API-B5a the settings that narrow or wait go to the service too: narrowing an agent's mode (Pause included), fixing an agent's model (a model
+// id leaves the configuration not accepted until accept-config in the terminal) and creating a routine as a draft (it fires nothing until approved).
+// Since API-B5b the consents and the schedules go to the service too: an agent's consent and a routine's (each with the sha256 of the warning text
+// the page drew), a routine's approval (with the hash of the content its preview drew) and its resume.
+// Since API-B6a a video's local work goes to the service too (a recording sent, started and run, its captions saved, the looks and the storyboard drawn),
+// and so do the writes no control sends today (a new reminder, until the recipients read exists, and three of the audio library). `sync` and `dispatch`
+// are no longer functions of the client: each comes back with a control of its own.
+// Since API-B6b the rest of a video's writes go to the service too (the searches and the downloads, the director, the web search and the explanation,
+// which spend model money, and the four approvals by hash). The table is EMPTY: every request of the page reaches the service, and the world answers
+// only the demo, the gallery and the tests, so no press on a real project can be answered with example data.
 //
 // Every mock off at once: a test sets OPENHORA_MOCKS=off in its process's environment (or the global OPENHORA_MOCKS to "off") before it imports
 // `api.js`; the runtime's tests do, so the tests of the real routes keep proving the real requests. Nothing a page, a URL or a stored value holds
@@ -51,168 +70,19 @@ async function fromWorld(/** @type {string} */ url, /** @type {RequestInit} */ i
 }
 
 /** @type {Answerer} */
-const WORLD = Object.freeze({ answer: fromWorld, checks: false });
-/** @type {Answerer} */
-const CHECKED = Object.freeze({ answer: fromWorld, checks: true });
+export const WORLD = Object.freeze({ answer: fromWorld, checks: false });
+/**
+ * Used by no line since API-B1 (`versions` is live); the tests use it to put the token check back.
+ * @type {Answerer}
+ */
+export const CHECKED = Object.freeze({ answer: fromWorld, checks: true });
 
 /**
  * The mock of each function of `api.js`, by the function's name. Delete a line and that function calls the service. (Not frozen: a test deletes
  * an entry to prove the real request.)
  * @type {Record<string, Answerer>}
  */
-export const MOCKS = {
-  // --- the routes the service has (the shapes of fixtures/*.json) ---
-  projects: WORLD,
-  version: WORLD,
-  versions: CHECKED,              // the token check: the real request first, then the world's numbers
-  status: WORLD,
-  pending: WORLD,
-  pendingItem: WORLD,
-  answer: WORLD,
-  release: WORLD,
-  approve: WORLD,
-  reject: WORLD,
-  flows: WORLD,
-  flowCheck: WORLD,
-  flowSave: WORLD,
-  routines: WORLD,
-  routineCreate: WORLD,
-  routineChange: WORLD,
-  routineApprove: WORLD,
-  routinePause: WORLD,
-  routineResume: WORLD,
-  routineCancel: WORLD,
-  instructions: WORLD,
-  instructionsSet: WORLD,
-  instructionsAdd: WORLD,
-  profile: WORLD,
-  profileSet: WORLD,
-  profileAccept: WORLD,
-  profileReject: WORLD,
-  sources: WORLD,
-  sourceAdd: WORLD,
-  sourceImport: WORLD,
-  sourceRefresh: WORLD,
-  sourceDescribe: WORLD,
-  attachments: WORLD,
-  attachmentAdd: WORLD,
-  attachmentDiscard: WORLD,
-  reminders: WORLD,
-  remind: WORLD,
-  reminderForget: WORLD,
-  reminderRestore: WORLD,
-  request: WORLD,
-  route: WORLD,
-  stageFile: WORLD,
-  cancel: WORLD,
-  stopTask: WORLD,
-  task: WORLD,
-  retry: WORLD,
-  goAhead: WORLD,
-  handOver: WORLD,
-  verdict: WORLD,
-  setMode: WORLD,
-  setModel: WORLD,
-  giveConsent: WORLD,
-  progress: WORLD,
-  agents: WORLD,
-  conversation: WORLD,
-  skills: WORLD,
-  costs: WORLD,
-  connections: WORLD,
-  artifacts: WORLD,
-  artifact: WORLD,
-  artifactRaw: WORLD,
-  mediaList: WORLD,
-  mediaIn: WORLD,
-  videoNew: WORLD,
-  videoRun: WORLD,
-  captionsRead: WORLD,
-  captionsEdit: WORLD,
-  videoDownload: WORLD,
-  videoStill: WORLD,
-  videoCatalogue: WORLD,
-  videoChecklist: WORLD,
-  videoLookStills: WORLD,
-  videoLookStillFile: WORLD,
-  videoStoryboard: WORLD,
-  videoStoryboardFile: WORLD,
-  videoWatch: WORLD,
-  videoMediaFind: WORLD,
-  videoMediaFetchPicks: WORLD,
-  videoMediaApprove: WORLD,
-  videoMediaWebsearch: WORLD,
-  videoMediaScanExplain: WORLD,
-  videoDirect: WORLD,
-  videoMediaApproveAsset: WORLD,
-  videoMediaFile: WORLD,
-  videoCredits: WORLD,
-  videoRenderScan: WORLD,
-  audioList: WORLD,
-  audioRemove: WORLD,
-  audioFind: WORLD,
-  audioFetch: WORLD,
-  audioKeep: WORLD,
-  audioRole: WORLD,
-  audioStarter: WORLD,
-  audioListenFile: WORLD,
-  videoAudioApprove: WORLD,
-  videoDraftApprove: WORLD,
-  commands: WORLD,
-  say: WORLD,
-  sync: WORLD,
-  dispatch: WORLD,
-  job: WORLD,
-  // --- the routes the service does not have yet (the shapes their designs name; world-gaps.js) ---
-  configRead: WORLD,              // G-1
-  standingList: WORLD,            // G-2
-  clock: WORLD,                   // G-6
-  setup: WORLD,                   // G-7
-  emptyPlaces: WORLD,             // G-8
-  platforms: WORLD,               // G-9, G-40
-  whatLeaves: WORLD,              // G-10
-  reminderRecipients: WORLD,      // G-11
-  importedSkills: WORLD,          // G-13
-  interpreterStatus: WORLD,       // G-14
-  feedDay: WORLD,                 // G-15
-  feedSearch: WORLD,              // G-16
-  requestLines: WORLD,            // G-17
-  runs: WORLD,                    // G-18
-  live: WORLD,                    // G-19
-  credentials: WORLD,             // G-20
-  agentStates: WORLD,             // G-21
-  taskHistory: WORLD,             // G-22
-  timeline: WORLD,                // G-23
-  doingNow: WORLD,                // G-24
-  activitySummary: WORLD,         // G-25
-  reopen: WORLD,                  // G-26
-  layout: WORLD,                  // G-27
-  layoutSet: WORLD,               // G-27
-  sourceRemove: WORLD,            // G-28
-  sourceRestore: WORLD,           // G-28
-  sourceVersions: WORLD,          // G-29
-  sourceVersionText: WORLD,       // G-29
-  sourceVersionFile: WORLD,       // G-29
-  sourceAddAndImport: WORLD,      // G-30
-  sourceConnections: WORLD,       // G-31
-  sourceBrowse: WORLD,            // G-31
-  agentMessages: WORLD,           // G-33
-  chain: WORLD,                   // G-34
-  chainHolding: WORLD,            // G-34
-  autonomousWork: WORLD,          // G-35
-  delegations: WORLD,             // G-36
-  memories: WORLD,                // G-37
-  memoryEdit: WORLD,              // G-37
-  memoryErase: WORLD,             // G-37
-  memoryEraseAll: WORLD,          // G-37
-  threadErase: WORLD,             // G-37
-  teamErase: WORLD,               // G-37
-  pairCode: WORLD,                // G-38
-  phoneAccess: WORLD,             // G-38
-  devices: WORLD,                 // G-38
-  pairingCheck: WORLD,            // G-38
-  pairing: WORLD,                 // G-38
-};
+export const MOCKS = {};
 
 /** True when a test turned every mock off (OPENHORA_MOCKS=off in the environment, or on globalThis). */
 export function mocksOff() {

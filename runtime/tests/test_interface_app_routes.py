@@ -262,6 +262,15 @@ def test_switching_project_keeps_an_agents_drawer_only_where_the_agent_is_and_ot
     assert got == [f"#/p/{Q}/agent/ada", f"#/p/{Q}", f"#/p/{Q}", f"#/p/{Q}", f"#/p/{Q}"]
 
 
+@needs_node
+def test_a_focus_change_of_the_camera_builds_its_route_and_the_city_form_closes_to_the_city_or_the_inbox(tmp_path):
+    inbox, agent, plain = parsed(tmp_path, [f"#/p/{P}/inbox", f"#/p/{P}/agent/ada", CITY])
+    got = call(tmp_path, [["routes", "focusHash", [inbox, Q, False]], ["routes", "focusHash", [agent, Q, True]], ["routes", "focusHash", [agent, Q, False]],
+                          ["routes", "focusHash", [plain, Q, False]], ["routes", "cityFormOf", [inbox]], ["routes", "cityFormOf", [agent]], ["routes", "cityFormOf", [plain]]])
+    assert got == [f"#/p/{Q}/inbox", f"#/p/{Q}/agent/ada", f"#/p/{Q}", f"#/p/{Q}", "#/inbox", "#/city", "#/city"], \
+        "the inbox keeps its form between projects and the agent where it is; every other route is the project's building and closes to the city"
+
+
 def test_the_module_is_pure_and_typed():
     text = ROUTES.read_text(encoding="utf-8")
     assert text.startswith("// @ts-check\n")

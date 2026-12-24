@@ -20,6 +20,9 @@ await api.routines("abc", { id: 4 });
 await api.routineCreate("abc", { name: "morning", flow: "demo", every: "day", at: "08:00" });
 await api.routineChange("abc", 4, { consent: true, warning_sha256: "w" });
 await api.routineApprove("abc", 4, "h".repeat(64));
+await api.routineApprove("abc", 4, "h".repeat(64), "pt-BR");
+await api.routineApprove("abc", 4, "h".repeat(64), null);
+await api.routineApprove("abc", 4, "h".repeat(64), "");
 await api.routinePause("abc", 4);
 await api.routineResume("abc", 4);
 await api.routineCancel("abc", 4);
@@ -35,7 +38,9 @@ def test_the_client_has_one_call_for_each_routine_verb(tmp_path):
     assert got[2] == ["POST", base, {"name": "morning", "flow": "demo", "every": "day", "at": "08:00"}]
     assert got[3] == ["POST", base + "/4/change", {"consent": True, "warning_sha256": "w"}]
     assert got[4] == ["POST", base + "/4/approve", {"sha256": "h" * 64}]
-    assert [g[1] for g in got[5:]] == [base + "/4/pause", base + "/4/resume", base + "/4/cancel"] and all(g[0] == "POST" for g in got[5:])
+    assert got[5] == ["POST", base + "/4/approve", {"sha256": "h" * 64, "language_shown": "pt-BR"}]
+    assert got[6] == got[7] == got[4], "with no language shown the body is as before"
+    assert [g[1] for g in got[8:]] == [base + "/4/pause", base + "/4/resume", base + "/4/cancel"] and all(g[0] == "POST" for g in got[8:])
 
 
 SECTION = r"""
@@ -62,7 +67,7 @@ const api = {
     return { routines: list };
   },
   flows: async () => ({ flows: [{ flow: "demo", title: "Demo" }, { flow: "survey", title: "Survey", params: [{ name: "f", type: "file" }] }, { flow: "bad", error: "x" }] }),
-  routineApprove: async (p, id, sha) => { calls.push(["approve", id, sha]); },
+  routineApprove: async (p, id, sha, language) => { calls.push(["approve", id, sha, language]); },
   routineChange: async (p, id, f) => { calls.push(["change", id, f]); needed = false; return { id }; },
   routinePause: async (p, id) => { calls.push(["pause", id]); },
   routineResume: async (p, id) => { calls.push(["resume", id]); },
@@ -118,11 +123,42 @@ def test_the_routines_section_lists_previews_the_whole_hash_with_the_consent_war
                               "demo-asks 0.1, demo-writes 0.1", "sha256:" + "1" * 64, "fm", "not given", "none"], "what the hash covers is shown beside it"
     assert got["preview"]["warning"].startswith("Each run of this agent") and "Give this routine's consent" in got["preview"]["buttons"]
     assert got["afterConsent"]["calls"] == [["change", 1, {"consent": True, "warning_sha256": "w" * 64}]] and got["afterConsent"]["warning"] is False
-    assert got["afterApprove"]["calls"] == [["approve", 1, "ab" * 32]] and got["afterApprove"]["hidden"] is True
+    assert got["afterApprove"]["calls"] == [["approve", 1, "ab" * 32, None]] and got["afterApprove"]["hidden"] is True
     assert got["brakes"] == [["pause", 2], ["resume", 4], ["cancel", 3]]
     assert got["withheld"]["held"] == [["Review and approve", "Cancel"], ["Pause", "Cancel"], ["Pause", "Cancel"], ["Cancel"]], \
         "a policy that withholds routine-resume leaves no Resume; the brakes stay"
     assert got["withheld"]["form"] is True and got["notShown"] is True
+
+
+LANGUAGE = SECTION.split("const out = {};")[0] + r"""
+const out = {};
+for (const [name, language] of [["own", "pt-BR"], ["none", undefined], ["unreadable", 5]]) {
+  if (language === undefined) delete CONTENT.language; else CONTENT.language = language;
+  calls.length = 0;
+  const one = createRoutines({ api, project: "p", entry: () => null, refresh: async () => {} });
+  one.update({}, true);
+  await settle();
+  click(labelled(byClass(one.el, "wb-rt-item")[0], "Review and approve"));
+  await settle();
+  const preview = byClass(one.el, "wb-rt-preview")[0];
+  const terms = tag(preview, "dt").map(textOf);
+  const at = terms.indexOf("Language");
+  const line = at < 0 ? null : [terms[at - 1], textOf(tag(preview, "dd")[at])];
+  CONTENT.language = "es";      // the content moves after the drawing: the press sends what was drawn
+  needed = false;
+  click(labelled(preview, "Approve this content"));
+  await settle();
+  out[name] = { line, calls: calls.slice() };
+}
+console.log(JSON.stringify(out));
+"""
+
+
+@needs_node
+def test_the_routines_section_draws_the_routines_language_and_sends_the_drawn_one(tmp_path):
+    got = run_node(tmp_path, LANGUAGE)
+    assert got["own"] == {"line": ["Model", "pt-BR"], "calls": [["approve", 1, "ab" * 32, "pt-BR"]]}
+    assert got["none"] == got["unreadable"] == {"line": None, "calls": [["approve", 1, "ab" * 32, None]]}
 
 
 # "Schedule it" under "Save this plan as a flow" was the old plan card's (cards/save-flow.js), deleted with the old page (X-1).

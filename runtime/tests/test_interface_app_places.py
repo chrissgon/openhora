@@ -20,8 +20,11 @@ import json
 import re
 from pathlib import Path
 
+import standin_tree as st
 from test_interface_app_drawer import PRESS
 from test_interface_blocks import INTERFACE, needs_node, run_node
+
+phrases = st.load("phrases")
 
 FIXTURES = INTERFACE / "js" / "mocks" / "fixtures"
 MODELS = INTERFACE / "js" / "app" / "models" / "places.js"
@@ -31,6 +34,7 @@ NEEDS_NEWER = "This needs a newer openhora service."
 MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 # the files a test chooses in the New source view: the person's input, not the fixtures' data
 CHOSEN_NAME = "Spring Prices.csv"
+PLAIN_NAME = "Spring-Prices.csv"     # the name the file goes under when it is sent (models/upload-name.js)
 CHOSEN_BYTES = b"item,price\nlinen apron,24.00\n"
 
 
@@ -73,7 +77,7 @@ CONNECTIONS = {"connections": [{"provider": "google-drive", "connected": True, "
 BROWSE = {"provider": "google-drive", "folder": None, "items": [
     {"id": "d-1", "name": "Research", "kind": "folder", "bytes": None, "date": "2026-10-09T10:00:00Z", "reason": None},
     {"id": "d-2", "name": "Price list.csv", "kind": "file", "bytes": 2140, "date": "2026-10-10T10:00:00Z", "reason": None},
-    {"id": "d-3", "name": "launch.mov", "kind": "file", "bytes": 310000000, "date": "2026-10-10T11:00:00Z", "reason": "over 25 MB"}]}
+    {"id": "d-3", "name": "launch.mov", "kind": "file", "bytes": 310000000, "date": "2026-10-10T11:00:00Z", "reason": "over 26.2 MB"}]}
 FOLDER = {"provider": "google-drive", "folder": "d-1", "items": [{"id": "d-5", "name": "Survey.csv", "kind": "file", "bytes": 300, "date": "2026-10-08T10:00:00Z", "reason": None}]}
 MISSING = {"status": 404, "word": "not_found", "message": "not_found"}
 
@@ -84,12 +88,7 @@ def day_words(stamp: str) -> str:
 
 
 def size_words(n: int) -> str:
-    if n < 1024:
-        return f"{n} {'byte' if n == 1 else 'bytes'}"
-    value, units, unit = n / 1024, ["KiB", "MiB", "GiB"], 0
-    while value >= 1024 and unit < 2:
-        value, unit = value / 1024, unit + 1
-    return f"{round(value) if value >= 10 else round(value * 10) / 10:g} {units[unit]}"
+    return phrases.size(n)
 
 
 def models(tmp_path: Path, body: str, **values) -> dict:
@@ -292,7 +291,8 @@ def test_the_helpers_name_short_names_sizes_and_refusals_as_the_service_rules_sa
 def test_the_models_are_pure_and_the_mount_reaches_the_service_only_through_the_client():
     text = MODELS.read_text(encoding="utf-8")
     assert text.startswith("// @ts-check") and MOUNT.read_text(encoding="utf-8").startswith("// @ts-check")
-    assert not re.search(r"^import ", text, re.M), "the models import nothing: pure functions of the answers"
+    imports = re.findall(r"^import .*$", text, re.M)
+    assert imports == ['import { byteSize } from "../../format.js";', 'import { routeMissing } from "./gaps.js";'], "the models import nothing but the pure words of format.js and the pure gap rule of gaps.js: pure functions of the answers"
     for word in ("document.", "window.", "fetch(", "sessionStorage", "localStorage"):
         assert word not in text, f"the models never touch {word}"
     mount = MOUNT.read_text(encoding="utf-8")
@@ -415,6 +415,73 @@ out.text = t.panel().textContent;
 
 
 @needs_node
+def test_add_source_reads_adding_and_is_off_while_the_request_is_in_flight_and_is_restored_after(tmp_path):
+    out = mount_run(tmp_path, r"""
+const t = setup(R.objectHash(PID, "archive", "sources"));
+await settle(); t.redraw();
+let release;
+replies.sourceAddAndImport = () => new Promise((resolve) => { release = resolve; });
+buttons(t.panel(), "New source")[0].click();
+all(t.panel()).find((n) => n.tagName === "BUTTON" && n.textContent.includes("This computer")).click();
+choose(t.panel(), [file(NAME, TEXT)]);
+buttons(t.panel(), "Add source")[0].click();
+await settle();
+const busy = buttons(t.panel(), "Adding...")[0];
+out.during = { idle: buttons(t.panel(), "Add source").length, busy: Boolean(busy), disabled: busy ? ("disabled" in busy.attrs) : null,
+  aria: busy ? busy.attrs["aria-busy"] : null };
+release({});
+await settle(); t.redraw();
+out.after = { adding: buttons(t.panel(), "Adding...").length, text: t.panel().textContent };
+// a refusal restores the label too
+replies.sourceAddAndImport = () => { throw apiError(409, "refused", "spring-prices is already a source."); };
+buttons(t.panel(), "New source")[0].click();
+all(t.panel()).find((n) => n.tagName === "BUTTON" && n.textContent.includes("This computer")).click();
+choose(t.panel(), [file(NAME, TEXT)]);
+buttons(t.panel(), "Add source")[0].click();
+await settle(); t.redraw();
+const again = buttons(t.panel(), "Add source")[0];
+out.refused = { adding: buttons(t.panel(), "Adding...").length, again: Boolean(again), disabled: again ? ("disabled" in again.attrs) : null };
+""", NAME=CHOSEN_NAME, TEXT=CHOSEN_BYTES.decode())
+    assert out["during"] == {"idle": 0, "busy": True, "disabled": True, "aria": "true"}, out["during"]
+    assert out["after"]["adding"] == 0 and "Source added: spring-prices." in out["after"]["text"], out["after"]
+    assert out["refused"] == {"adding": 0, "again": True, "disabled": False}, out["refused"]
+
+
+@needs_node
+def test_upload_new_version_reads_uploading_while_the_request_is_in_flight_and_is_restored_after(tmp_path):
+    out = mount_run(tmp_path, r"""
+const t = setup(R.objectHash(PID, "archive", "sources"));
+await settle(); t.redraw();
+all(t.panel()).find((n) => n.attrs && n.attrs["data-id"] === SID).click();
+t.go(t.nav[t.nav.length - 1][1]);
+await settle(); t.redraw();
+const p = () => t.panel();
+buttons(p(), "Upload new version")[0].click();
+choose(p(), [file("new.csv", "x,y")]);
+let release;
+replies.sourceImport = () => new Promise((resolve) => { release = resolve; });
+buttons(p(), "Upload")[0].click();
+await settle();
+const busy = buttons(p(), "Uploading...")[0];
+out.during = { idle: buttons(p(), "Upload").length, busy: Boolean(busy), disabled: busy ? ("disabled" in busy.attrs) : null, aria: busy ? busy.attrs["aria-busy"] : null };
+release({ imported: true, version: 2 });
+await settle(); t.redraw();
+out.after = { uploading: buttons(p(), "Uploading...").length, kept: p().textContent.includes("Version 2 kept.") };
+// a refusal restores the label too
+buttons(p(), "Upload new version")[0].click();
+choose(p(), [file("again.csv", "x,y")]);
+replies.sourceImport = () => { throw apiError(409, "refused", "That file was refused."); };
+buttons(p(), "Upload")[0].click();
+await settle(); t.redraw();
+const again = buttons(p(), "Upload")[0];
+out.refused = { uploading: buttons(p(), "Uploading...").length, again: Boolean(again), disabled: again ? ("disabled" in again.attrs) : null };
+""")
+    assert out["during"] == {"idle": 0, "busy": True, "disabled": True, "aria": "true"}, out["during"]
+    assert out["after"] == {"uploading": 0, "kept": True}, out["after"]
+    assert out["refused"]["uploading"] == 0 and out["refused"]["again"] is True, out["refused"]
+
+
+@needs_node
 def test_a_service_without_add_and_import_gets_source_add_then_source_import(tmp_path):
     out = mount_run(tmp_path, r"""
 const t = setup(R.objectHash(PID, "archive", "sources"));
@@ -432,9 +499,46 @@ out.text = t.panel().textContent;
     assert out["writes"] == [
         ["sourceAddAndImport", PID, {"source_id": "spring-prices", "name": CHOSEN_NAME, "content_base64": content}],
         ["sourceAdd", PID, "spring-prices", "file", CHOSEN_NAME, {}],
-        ["sourceImport", PID, "spring-prices", CHOSEN_NAME, content],
-    ], "a 404 with no sentence (an older service): source-add, then source-import with the file's bytes (the files route)"
+        ["sourceImport", PID, "spring-prices", PLAIN_NAME, content],
+    ], "a 404 with no sentence (an older service): source-add, then source-import with the file's bytes (the files route); the origin is the person's own name, the file goes under its plain name"
     assert "Source added: spring-prices." in out["text"]
+
+
+@needs_node
+def test_the_source_panels_upload_sends_the_chosen_file_under_its_plain_name(tmp_path):
+    out = mount_run(tmp_path, r"""
+const t = setup(R.objectHash(PID, "archive", "sources"));
+await settle(); t.redraw();
+all(t.panel()).find((n) => n.attrs && n.attrs["data-id"] === SID).click();
+t.go(t.nav[t.nav.length - 1][1]);
+await settle(); t.redraw();
+const p = () => t.panel();
+buttons(p(), "Upload new version")[0].click();
+choose(p(), [file(NAME, "x,y")]);
+replies.sourceImport = () => ({ imported: true, version: 2 });
+buttons(p(), "Upload")[0].click();
+await settle(); t.redraw();
+out.writes = calls.filter((c) => c[0] === "sourceImport");
+out.uploaded = p().textContent.includes("Version 2 kept.");
+""", NAME="Pre\u00e7os (novo).csv")
+    assert out["writes"] == [["sourceImport", PID, SID, "Precos-novo.csv", base64.b64encode(b"x,y").decode()]], out["writes"]
+    assert out["uploaded"], "the panel says the new version was kept"
+
+
+@needs_node
+def test_an_upload_over_the_services_cap_is_refused_with_the_cap_rounded_down(tmp_path):
+    """1,990,000 bytes are "1.9 MB" as a limit and "2.0 MB" as a size."""
+    out = mount_run(tmp_path, r"""
+const t = setup(R.objectHash(PID, "archive", "sources"));
+await settle(); t.redraw();
+all(t.panel()).find((n) => n.attrs && n.attrs["data-id"] === SID).click();
+t.go(t.nav[t.nav.length - 1][1]);
+await settle(); t.redraw();
+buttons(t.panel(), "Upload new version")[0].click();
+choose(t.panel(), [{ name: "big.pdf", size: 2000000 }]);
+out.text = t.panel().textContent;
+""", sources={**SOURCES, "caps": {**SOURCES["caps"], "original_bytes": 1990000}})
+    assert f"big.pdf is larger than {phrases.size(1990000, limit=True)}." in out["text"], out["text"]
 
 
 @needs_node
@@ -671,10 +775,27 @@ def test_set_reminder_sends_remind_with_the_recipients_reference_and_a_refusal_k
 
 
 @needs_node
-def test_a_service_without_the_recipients_read_says_so_and_sends_the_chat_as_to(tmp_path):
-    out = mount_run(tmp_path, "fail.reminderRecipients = missing();\n" + SET_REMINDER, TO="telegram:1")
-    assert out["missing"], "the recipient field says the one sentence (G-11 missing)"
-    assert out["writes"] == [["remind", PID, "10:00", "Call the supplier.", {"to": "telegram:1"}]]
+def test_without_the_recipients_read_no_new_reminder_is_offered_and_forget_and_restore_stay(tmp_path):
+    first = REMINDERS["open"][0]
+    out = mount_run(tmp_path, r"""
+fail.reminderRecipients = missing();
+const t = setup(R.objectHash(PID, "reminders", "project"));
+await settle(); t.redraw();
+const p = () => t.panel();
+out.buttons = ["New reminder", "Forget", "Restore"].map((w) => buttons(p(), w).length > 0);
+out.line = p().textContent.includes("New reminders cannot be set here yet.");
+buttons(p(), "Forget")[0].click(); await settle(); t.redraw();
+buttons(p(), "Restore")[0].click(); await settle(); t.redraw();
+out.writes = calls.filter((c) => !["reminders", "projects", "reminderRecipients"].includes(c[0])).map((c) => c[0]);
+const only = setup(R.objectHash(PID, "reminders", "project"), { can: (op) => op !== "remind" });
+fail.reminderRecipients = null;
+await settle(); only.redraw();
+out.withheld = ["New reminder", "Forget", "Restore"].map((w) => buttons(only.panel(), w).length > 0);
+""")
+    assert out["buttons"] == [False, True, True], "no New reminder, in the head or in the empty list"
+    assert out["line"]
+    assert out["writes"] == ["reminderForget", "reminderRestore"]
+    assert out["withheld"] == [False, True, True], "a policy that withholds only remind leaves Forget and Restore"
 
 
 @needs_node

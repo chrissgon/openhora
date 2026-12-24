@@ -71,6 +71,7 @@ EXPECTED_STATES += [   # UB-05 the feed (test_interface_blocks_feed.py holds its
 ]
 EXPECTED_STATES += [
     "ub-06/one", "ub-06/three", "ub-06/more", "ub-06/drawer", "ub-06/motion", "ub-06/part-toast", "ub-06/part-more",
+    "ub-06/terminal-accept", "ub-06/terminal-unreachable", "ub-06/terminal-stack", "ub-06/terminal-drawer", "ub-06/terminal-copied", "ub-06/part-terminal",
 ]
 EXPECTED_STATES += [   # UB-07, the follow bar
     "ub-07/default", "ub-07/several", "ub-07/long", "ub-07/focus-room", "ub-07/focus-title",
@@ -142,6 +143,8 @@ EXPECTED_STATES += [  # UB-13
     "ub-13/spotlight",
     "ub-13/bubble-first",
     "ub-13/bubble-keyboard",
+    "ub-13/bubble-above",
+    "ub-13/bubble-left",
     "ub-13/step-1",
     "ub-13/step-2",
     "ub-13/step-3",
@@ -184,7 +187,7 @@ EXPECTED_STATES += [
     "ub-15/effect", "ub-15/question", "ub-15/acceptance", "ub-15/your-document", "ub-15/plan", "ub-15/route", "ub-15/route-choose", "ub-15/review", "ub-15/delivery",
     "ub-15/error-write", "ub-15/error-elsewhere", "ub-15/drop-over", "ub-15/drop-refused", "ub-15/error-stale", "ub-15/error-config", "ub-15/resolved",
     "ub-15/resolved-last", "ub-15/resolved-colleague", "ub-15/resolved-delegation", "ub-15/resolved-peers", "ub-15/withheld", "ub-15/lan", "ub-15/reopened",
-    "ub-15/reopen-refused", "ub-15/long-title", "ub-15/markup-title", "ub-15/long-exact",
+    "ub-15/reopen-refused", "ub-15/long-title", "ub-15/markup-title", "ub-15/long-exact", "ub-15/hidden",
     "ub-15/computer", "ub-15/phone", "ub-15/phone-question", "ub-15/phone-resolved",
 ]
 EXPECTED_STATES += [  # UB-16 task detail and the day's decisions, drawn after UB-15
@@ -242,6 +245,9 @@ EXPECTED_STATES += [  # UB-21 agent rail (runtime/tests/test_interface_blocks_ag
 ]
 EXPECTED_STATES += ["ub-22/christmas", "ub-23/halloween", "ub-24/carnival", "ub-25/festa-junina", "ub-26/spring", "ub-27/summer", "ub-28/autumn", "ub-29/winter",
                     "ub-30/outdoor-pieces", "ub-31/outdoor-building"]   # UB-22: the world's dress, one state for each board
+EXPECTED_STATES += [  # UB-32 the city world's art (CITY-WORLD CW2a)
+    "ub-32/facade-side-by-side", "ub-32/facade-3-columns", "ub-32/facade-5-columns", "ub-32/facade-8-and-13", "ub-32/facade-mips-day", "ub-32/facade-mips-night", "ub-32/facade-styles", "ub-32/facade-top", "ub-32/facade-kinds", "ub-32/decor-sizes", "ub-32/piece-sources", "ub-32/no-overlap", "ub-32/plaza-and-fountain", "ub-32/ground-tile", "ub-32/park-templates", "ub-32/gardens-square", "ub-32/ponds", "ub-32/patio", "ub-32/mip-chain", "ub-32/dress-pieces", "ub-32/dress-facades",
+]
 
 
 def run_node(tmp_path: Path, body: str, dom: str = BLOCKS_DOM) -> dict:
@@ -314,6 +320,8 @@ def test_no_other_file_names_a_block_class():
 CLOSED = {
     "--wb-link": 'light-dark(#1A56C4, #A8C7FA)',
     "--wb-kind-doing": 'light-dark(#0092CD, #07B6F0)',
+    "--wb-select": "#1D3FA0",
+    "--wb-select-halo": "#FFFFFF",
 }
 
 
@@ -324,7 +332,7 @@ def test_the_page_tokens_hold_no_hex_but_the_closed_list():
             if re.search(r"--wb-[a-z-]+:[^;]*#[0-9A-Fa-f]{3,8}", line):
                 assert "openhora only" in line, line
                 found.append(re.match(r"\s*(--wb-[a-z-]+): ([^;]*);", line).groups())
-    assert dict(found) == CLOSED and len(found) == 2
+    assert dict(found) == CLOSED and len(found) == 4
 
 
 def test_the_tokens_the_blocks_need_are_on_root_and_ink_success_is_not():
@@ -404,7 +412,11 @@ console.log(JSON.stringify({ a: d(spinner()), b: d(spinner(12)), threw, line: d(
     assert out["kids"] == [["SPAN", "wb-blk-spin", ""], ["SPAN", "", "Loading the projects..."]]
 
 
-ALLOWED_IMPORTS = {"../dom.js", "../format.js", "../frame/icons.js", "../frame/arrows.js", "../office/art/character/render.js", "../office/art/core/color.js"}
+# ../office/carried.js: the owl's and the envelope's pixels (WP-6), pure: it imports only the art buffer and the canvas modules.
+# ../office/overlay.js: the heads' placement and the emoji of a line (WP-CHAT, ported from Habblaud), pure: no DOM, no timer, no clock of its own.
+# ../office/lighting.js and ../office/art/window-view.js: the light map's data and the window's sky (WP-9), pure: world-light.js paints what they give.
+ALLOWED_IMPORTS = {"../dom.js", "../format.js", "../frame/icons.js", "../frame/arrows.js", "../office/art/character/render.js", "../office/art/core/color.js",
+                   "../office/carried.js", "../office/overlay.js", "../office/lighting.js", "../office/art/window-view.js"}
 FORBIDDEN_WORDS = ("fetch(", "XMLHttpRequest", "api.js", "transport.js", "token.js", "localStorage", "sessionStorage", "document.cookie")
 
 
@@ -457,23 +469,58 @@ def test_the_gallery_is_served_by_the_demo_build_and_not_by_the_service(tmp_path
         assert (out / name).is_file(), name
 
 
+#: the parts of the city's art (`CITY_WORLD_ART_PARTS`, each a function of its own) and the states each draws, in the gallery's order
+ART_PARTS = {
+    "facadeSideBySide": ["facade-side-by-side"], "facadeOptions": ["facade-3-columns", "facade-5-columns", "facade-8-and-13"], "facadeMips": ["facade-mips-day", "facade-mips-night"],
+    "facadeStyles": ["facade-styles"], "facadeTop": ["facade-top"], "facadeKinds": ["facade-kinds"], "decorSizes": ["decor-sizes"], "pieceSources": ["piece-sources"],
+    "noOverlap": ["no-overlap"], "plazaAndGround": ["plaza-and-fountain", "ground-tile"], "parkRow": ["park-templates"], "gardenRow": ["gardens-square"], "pondRow": ["ponds"],
+    "patioRow": ["patio"], "chains": ["mip-chain"], "dresses": ["dress-pieces", "dress-facades"],
+}
+#: the city's art paints for most of a minute, so it is drawn in groups: the slow parts by themselves, then all the others
+ART_GROUPS = [["parkRow"], ["noOverlap", "gardenRow"], [n for n in ART_PARTS if n not in ("parkRow", "noOverlap", "gardenRow")]]
+
 GALLERY = r"""
 import "@FAKE@";
-import { buildGallery } from "@DEMO@/gallery.js";
+import { BLOCK_IDS, buildGallery } from "@DEMO@/gallery.js";
+import { CITY_WORLD_ART_PARTS } from "@DEMO@/gallery-world_pieces.js";
 const main = document.createElement("main");
-buildGallery(main);
+buildGallery(main, BLOCK_IDS.filter((id) => id !== "ub-32"));
 const states = (cls) => [...main.querySelectorAll(`.${cls} .wb-gal-cell`)].map((c) => c.attrs["data-state"]);
 const labels = [...main.querySelectorAll(".wb-gal-col-label")].map((c) => c.textContent);
-console.log(JSON.stringify({ dark: states("wb-gal-dark"), light: states("wb-gal-light"), labels }));
+console.log(JSON.stringify({ dark: states("wb-gal-dark"), light: states("wb-gal-light"), labels, last: BLOCK_IDS[BLOCK_IDS.length - 1], parts: CITY_WORLD_ART_PARTS.map((f) => f.name) }));
 """
 
 
 @needs_node
 def test_the_gallery_draws_every_state_once_per_mode(tmp_path):
+    """Every block but the city's art, which the test below draws in groups."""
     out = run_node(tmp_path, GALLERY.replace("@DEMO@", (INTERFACE / "demo").as_uri()))
-    assert out["dark"] == EXPECTED_STATES and out["light"] == EXPECTED_STATES
+    assert out["last"] == "ub-32" and out["parts"] == list(ART_PARTS), "the block left out here is the one drawn by its parts"
+    rest = [s for s in EXPECTED_STATES if not s.startswith("ub-32/")]
+    assert out["dark"] == rest and out["light"] == rest
+    assert rest + [f"ub-32/{s}" for states in ART_PARTS.values() for s in states] == EXPECTED_STATES
     labels = out["labels"]
     assert labels[0::2] == ["Dark · the default"] * len(labels[0::2]) and labels[1::2] == ["Light"] * len(labels[1::2])
+
+
+ART = r"""
+import "@FAKE@";
+import { CITY_WORLD_ART_PARTS } from "@DEMO@/gallery-world_pieces.js";
+const mode = () => {
+  const col = document.createElement("div");
+  for (const part of CITY_WORLD_ART_PARTS.filter((f) => @NAMES@.includes(f.name))) part(col);
+  return [...col.querySelectorAll(".wb-gal-cell")].map((c) => c.attrs["data-state"]);
+};
+console.log(JSON.stringify({ dark: mode(), light: mode() }));
+"""
+
+
+@needs_node
+@pytest.mark.parametrize("names", ART_GROUPS, ids=["parks", "gardens", "rest"])
+def test_the_gallery_draws_the_citys_art_once_per_mode(tmp_path, names):
+    out = run_node(tmp_path, ART.replace("@DEMO@", (INTERFACE / "demo").as_uri()).replace("@NAMES@", json.dumps(names)))
+    states = [f"ub-32/{s}" for n in names for s in ART_PARTS[n]]
+    assert out["dark"] == states and out["light"] == states
 
 
 ALLOWED_NAMES = {"Northwind", "Harbor", "Atlas", "Ada", "Bruno", "Clara", "Dana"}

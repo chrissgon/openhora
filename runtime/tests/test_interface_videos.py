@@ -145,8 +145,8 @@ def test_the_model_names_each_state_the_posts_the_size_limit_and_the_loopback_ho
     assert sorted(got["texts"]) == sorted(["none", "ready", "running", "review", "draft", "deliver", "waiting", "done", "finished", "failed", "cancelled", "removed", "unknown"])
     assert got["posts"] == ["docs/marketing/content/aster-2.md", "docs/marketing/content/launch-day.md"]
     assert got["postsOther"] == [[], [], []]
-    assert got["problem"] == ["The file is empty.", None, None, "A recording is at most 1 GiB.", "The file is empty."]
-    assert got["sizes"] == ["0 bytes", "812 bytes", "3.5 KiB", "12.0 MiB", "1.2 GiB", "", ""]
+    assert got["problem"] == ["The file is empty.", None, None, "A recording is at most 1.0 GB.", "The file is empty."]
+    assert got["sizes"] == ["0 bytes", "812 bytes", "3.6 KB", "12.6 MB", "1.3 GB", "", ""]
     assert got["newest"] == [["c", "b", "a"], []]
     assert [k for k, v in got["loop"].items() if v] == ["127.0.0.1", "localhost", "[::1]", "::1"]
     assert got["hostNone"] == "" and got["hostOf"] == ["localhost", "", ""]
@@ -276,6 +276,12 @@ if (revokers[0]) revokers[0](); out.download.revokedAfter = revoked.length === 1
 const many = Array.from({ length: 13 }, (_, i) => R(`${String(i).padStart(2, "0")}000000aaaaaaaa`, "01", null, null));
 const big = createVideos({ api: { ...api, mediaList: async () => ({ recordings: many, used_bytes: 0, quota_bytes: 8589934592 }) }, project: "p", entry: () => null, refresh: async () => {}, host: () => host });
 big.update(DETAIL, true, 1); await settle();
+out.full = [];
+for (const used of [8589934592, 8589934591, 8555000000, 8589934593]) {
+  const one = createVideos({ api: { ...api, mediaList: async () => ({ recordings: [], used_bytes: used, quota_bytes: 8589934592 }) }, project: "p", entry: () => null, refresh: async () => {}, host: () => host });
+  one.update(DETAIL, true, 1); await settle();
+  out.full.push(textOf(byClass(one.el, "wb-vd-quota")[0]));
+}
 out.many = { items: byClass(big.el, "wb-vd-item").length, first: byClass(big.el, "wb-vd-item")[0].attrs["data-media"], more: textOf(byClass(big.el, "wb-vd-more")[0]) };
 
 // the local network: no file input, the line, no Download, Start still drawn
@@ -313,12 +319,13 @@ def test_the_section_lists_newest_first_offers_each_state_its_action_and_says_ea
     got = run_node(tmp_path, SECTION)
     assert got["hiddenAtStart"] is True
     assert got["order"] == ["a7000000aaaaaaaa", "c6000000aaaaaaaa", "b5000000aaaaaaaa", "a4000000aaaaaaaa", "f3000000aaaaaaaa", "e2000000aaaaaaaa", "d1000000aaaaaaaa"]
-    assert got["titles"] == ["Recording a7000000 · 2026-10-07 · 46.0 MiB", "Recording c6000000 · 2026-10-06 · 46.0 MiB"]
+    assert got["titles"] == ["Recording a7000000 · 2026-10-07 · 48.2 MB", "Recording c6000000 · 2026-10-06 · 48.2 MB"]
     assert got["states"] == {"a7": "Working: transcribing, cutting or rendering.", "c6": "Failed.", "b5": "Not started.", "a4": "Ready to run.", "f3": "Waiting for you: approve the delivery.",
                              "e2": "Waiting for you: check the captions.", "d1": "Delivered."}
     assert got["buttons"] == {"a7": [], "c6": ["Start"], "b5": ["Start"], "a4": ["Run"], "f3": ["Check the captions", "Watch the video"], "e2": ["Check the captions"], "d1": ["Download", "Check the captions"]}
     assert got["links"] == {"review": [], "deliver": []}, "with no link builder given, no link to the inbox is drawn (X-1: the old page's hash is gone)"
-    assert got["quota"] == "Recordings use 1.2 GiB of 8.0 GiB."
+    assert got["quota"] == "Recordings use 1.2 GB of 8.5 GB."
+    assert got["full"] == ["Recordings use 8.5 GB of 8.5 GB."] * 3 + ["Recordings use 8.6 GB of 8.5 GB: over the limit."], "at or under the quota the used size never reads larger than it"
     assert got["form"] == {"options": ["Choose a post", "docs/marketing/content/launch-day.md"], "file": 1, "upload": True, "reads": [1, 1]}
     assert got["uploadOff"] is True
     assert got["noPost"] == {"note": "Choose a post in the form above first.", "sent": 0}
@@ -332,7 +339,7 @@ def test_the_section_lists_newest_first_offers_each_state_its_action_and_says_ea
     assert got["upNotStarted"] == "The video is ready to run: a run is going"
     assert got["upFailedStep"] == "The step failed: engine (render)" and got["upFailedBare"] == "The step failed: engine"
     assert got["upJobFailed"] == "the job broke"
-    assert got["tooBig"]["calls"] == [] and got["tooBig"]["note"] == "A recording is at most 1 GiB."
+    assert got["tooBig"]["calls"] == [] and got["tooBig"]["note"] == "A recording is at most 1.0 GB."
     assert got["refused"]["error"] == "that post has no script" and got["refused"]["calls"][0][0] == "mediaIn" and got["refusedStart"] is False, "a refusal shows as it came and the buttons come back"
     assert got["download"]["calls"] == [["videoDownload", "p", 1]]
     assert got["download"]["anchors"] == [[True, "video-0123456789ab.mp4", True]], "an anchor with the blob address and the server's name, clicked and removed"

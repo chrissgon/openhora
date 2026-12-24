@@ -293,7 +293,7 @@ def test_before_the_agents_answer_the_drawer_loads_and_an_unknown_agent_is_outsi
 
 HARNESS = r"""
 import "@FAKE@";
-import { settle } from "@FAKE@";
+import { settle, waitFor } from "@FAKE@";
 import { createReads } from "@JS@/app/reads.js";
 import { createDesktopFrame } from "@JS@/screens/frame.js";
 import { mount } from "@JS@/app/mount/drawer.js";
@@ -303,6 +303,7 @@ const calls = [];
 const reply = (v) => Promise.resolve(structuredClone(v));
 const record = (name, value) => (...args) => { calls.push([name, ...args]); return reply(typeof value === "function" ? value(...args) : value); };
 const api = {
+  threadsOpen: () => true,
   versions: () => reply({ projects: {} }), projects: () => reply(answers.projects), pollJob: (id) => reply({ job: id, state: "done" }),
   pending: record("pending", () => answers.pending), agents: record("agents", () => answers.agents), status: record("status", () => answers.status),
   profile: record("profile", () => answers.profile), conversation: record("conversation", () => answers.conversation),
@@ -603,6 +604,33 @@ out.text = body().textContent;
     assert refused in o["text"], "the refusal is said under the mode's line, in the service's words"
 
 
+@needs_node
+def test_picking_a_model_row_sends_nothing_and_only_the_fix_press_sends_it_once(tmp_path):
+    agent = OTHER
+    row = next(a for a in AGENTS["agents"] if a["name"] == agent)
+    target = next(c["model"] for c in row["model_commands"] if c["model"] not in ("auto", "default"))
+    o = drive(tmp_path, r"""
+await tab("Settings");
+const radio = (id) => Array.from(drawer().querySelectorAll("input")).filter((i) => i.attrs["aria-label"] === id)[0];
+const at = mark();
+// the arrow keys move the check through the rows, and each move fires the row's change
+for (const id of ["auto", "default, auto", TARGET]) { (radio(id).listeners.change || []).forEach((fn) => fn({})); await settle(); }
+out.picked = since(at).filter((c) => WRITES.includes(c[0]));
+out.text = body().textContent;
+const press = mark();
+const fix = byText(drawer(), "Fix " + TARGET);
+out.button = fix !== null;
+if (fix) { fix.click(); fix.click(); }
+await settle();
+out.sent = since(press).filter((c) => WRITES.includes(c[0]));
+out.after = byText(drawer(), "Fix " + TARGET) !== null;
+""".replace("TARGET", json.dumps(target)), agent=agent)
+    assert o["picked"] == [], "picking a row, by a click or an arrow key, sends nothing"
+    assert o["button"] and "the project then waits until you accept it in the terminal with accept-config" in o["text"]
+    assert o["sent"] == [["setModel", PID, agent, target]], "the Fix press sends set-model once, with the picked model"
+    assert o["after"] is False, "after the write the fixed row is drawn again, with no button"
+
+
 
 @needs_node
 def test_a_field_with_typed_text_keeps_escape_and_an_empty_one_lets_the_drawer_close(tmp_path):
@@ -653,3 +681,83 @@ out.text = body().textContent;
     assert o["polls"] == [["pollJob", "7"]], "the numeric job id is followed, as text"
     assert o["left"] == "", "the composer was cleared when the service took the line"
     assert "Please check the pricing page." in o["text"] and "not sent" in o["text"], "the failed job puts the line back, drawn as not sent"
+    assert "The model call failed." in o["text"], "the failed job's sentence is said under the chat"
+
+
+@needs_node
+def test_a_page_that_may_not_say_draws_no_composer_and_says_the_withheld_line(tmp_path):
+    o = drive(tmp_path, r"""
+await tab("Chat");
+out.composer = drawer().querySelector(".wb-blk-agd-composer") !== null;
+out.text = body().textContent;
+out.sent = writes();
+""", agent=PLANNING, cannot=["say"])
+    assert o["composer"] is False and "Turned off for the page: say. Use the terminal." in o["text"] and o["sent"] == []
+
+
+@needs_node
+def test_a_typed_decision_command_is_not_sent_and_the_chat_says_where_decisions_are_taken(tmp_path):
+    o = drive(tmp_path, CHAT.replace("Please check the pricing page.", "/approve 12"), agent=PLANNING)
+    assert o["sent"] == [], "a decision is taken on its card, never by a typed line"
+    assert o["left"] == "/approve 12", "the draft stays"
+    o = drive(tmp_path, CHAT.replace("Please check the pricing page.", "/approved is a word I like") + "out.text = body().textContent;\n", agent=PLANNING)
+    assert o["sent"] == [["say", PID, "/approved is a word I like"]], "only the command itself is refused"
+
+
+@needs_node
+def test_a_typed_decision_line_says_decide_on_the_card(tmp_path):
+    o = drive(tmp_path, CHAT.replace("Please check the pricing page.", "  /Release 4") + "await settle();\nout.text = body().textContent;\n", agent=PLANNING)
+    assert o["sent"] == [] and "Decisions are taken on their card, in the inbox." in o["text"]
+
+
+# The draft read back as code points: U+0085 and the like break the line the harness reads its answer from.
+ESCAPED = 'out.left = Array.from(field.value).map((c) => c.charCodeAt(0).toString(16).padStart(4, "0")).join(" ");\n'
+
+
+def escaped(text: str) -> str:
+    return " ".join(f"{ord(c):04x}" for c in text)
+
+
+@needs_node
+def test_a_typed_decision_is_refused_as_the_service_parser_reads_it(tmp_path):
+    """m1: the service turns C0 controls and DEL into a space and strips U+0085 (ops_core._text) before parse_chat; the page refuses what it would run.
+    A full-width slash and a zero-width character before the slash are no commands to parse_chat (the word must start with "/"): they are sent."""
+    for text in ["\u0001/approve 12", "\u0000/approve 12", "\u001b/release 4", "\u007f/approve 12", "\u0085/approve 12", "/approve\u000012", "/approve\u001f12",
+                 "\n/approve 12"]:
+        o = drive(tmp_path, CHAT.replace("Please check the pricing page.", json.dumps(text)[1:-1]) + ESCAPED, agent=PLANNING)
+        assert o["sent"] == [] and o["left"] == escaped(text), f"refused, draft kept: {text!r}"
+    for text in ["\uff0fapprove 12", "\u200b/approve 12"]:
+        o = drive(tmp_path, CHAT.replace("Please check the pricing page.", json.dumps(text)[1:-1]), agent=PLANNING)
+        assert o["sent"] == [["say", PID, text]], f"not a command to the service, so sent: {text!r}"
+
+
+@needs_node
+def test_a_say_refused_at_the_post_says_the_services_sentence_and_puts_the_line_back(tmp_path):
+    """m2: the POST itself is refused (HTTP 409 or 412): the sentence is said under the chat and the line is drawn as not sent."""
+    refused = "Say is turned off for this project."
+    plant = "(api) => ({ ...api, say: () => Promise.reject(new Error(" + json.dumps(refused) + ")) })"
+    o = drive(tmp_path, CHAT + "await settle();\nout.text = body().textContent;\n",
+              agent=PLANNING, plant=plant)
+    assert refused in o["text"] and "Please check the pricing page." in o["text"] and "not sent" in o["text"]
+
+
+@needs_node
+def test_show_tab_opens_the_tab_of_the_agent_it_holds_and_sends_nothing(tmp_path):
+    o = drive(tmp_path, r"""
+const at = mark();
+const selected = () => Array.from(drawer().querySelectorAll('[role="tab"]')).filter((t) => t.attrs["aria-selected"] === "true").map((t) => t.textContent);
+out.before = selected();
+out.other = mounted.showTab("nobody-here", "Settings");
+out.afterOther = selected();
+out.settings = mounted.showTab(AGENT, "Settings");
+out.afterSettings = selected();
+out.profile = mounted.showTab(AGENT, "Profile");
+out.afterProfile = selected();
+out.empty = mounted.showTab("", "Settings");
+out.calls = since(at).filter((c) => WRITES.includes(c[0]));
+out.gone = gone.slice();
+""")
+    assert o["before"] == ["Now"] and o["other"] is False and o["afterOther"] == ["Now"], "a drawer that does not hold the agent answers false and changes nothing"
+    assert o["settings"] is True and o["afterSettings"] == ["Settings"] and o["profile"] is True and o["afterProfile"] == ["Profile"], "the tour's tab is shown by name"
+    assert o["empty"] is False
+    assert o["calls"] == [] and o["gone"] == [], "showing a tab sends nothing and opens no route"

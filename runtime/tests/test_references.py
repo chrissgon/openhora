@@ -6,6 +6,7 @@ Run: uv run --with pytest==9.1.1 pytest runtime/tests/test_references.py
 """
 from __future__ import annotations
 
+from confirm_kit import sure
 import copy
 import os
 import re
@@ -210,14 +211,14 @@ def test_the_third_party_text_is_quoted_line_by_line():
 def test_limit_73_the_video_is_deleted_after_measure_and_a_reference_path_is_refused(refs, tmp_path):
     rid = add_one(refs)["reference"]
     # after `measure` succeeds
-    got = ops_references.reference_video(refs["path"], rid, confirm=True)
+    got = sure(ops_references.reference_video, refs["path"], rid, confirm=True)
     assert got["video_deleted"] is True and refs["fake"].video_at_measure[-1] is True and not references.has_video(refs["data"], rid)
     # after `measure` fails
     def boom(facts):
         raise RuntimeError("the measure stopped half way")
     refs["fake"].facts_edit = boom                      # `measure` runs with the video in place, then fails
     with pytest.raises(RuntimeError):
-        ops_references.reference_video(refs["path"], rid, confirm=True)
+        sure(ops_references.reference_video, refs["path"], rid, confirm=True)
     assert refs["fake"].video_at_measure == [False, True, True], "the second measure saw the video too, and it was deleted after it failed"
     assert not references.has_video(refs["data"], rid)
     # the voice and the background the measure separates live only in the measure's own temporary folder: after a measure that failed the store holds no audio file

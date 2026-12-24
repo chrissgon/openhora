@@ -16,7 +16,7 @@ export const DEMO_FRAME_DATA = {
   outOfDate: "This card is out of date. Nothing was sent; it was loaded again.",
   handOver: "Hand a file over",
   choose: "Choose a file",
-  hint: "To task #31. At most 25 MiB.",
+  hint: "To task #31. At most 26.2 MB.",
   reject: "Reject",
   approve: "Approve this content",
   building: "The building of Northwind site (UB-15), unchanged",

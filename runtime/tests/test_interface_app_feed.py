@@ -85,7 +85,7 @@ class ApiError extends Error { constructor(status, word, message, next = null) {
 const calls = [];
 // a client function this kit does not answer is a route the fake service does not have: a 404 with no sentence of its own, noted in `missing`
 const missing = [];
-const known = { onAuthFailure() {}, onWrite() {}, tokenFile: async () => ({ token_file: null, commands: {} }) };
+const known = { threadsOpen: () => true, onAuthFailure() {}, onWrite() {}, tokenFile: async () => ({ token_file: null, commands: {} }) };
 const api = new Proxy(known, { get(target, key) {
   if (key in target || typeof key !== "string" || key === "then" || !/^[a-z]/.test(key)) return target[key];
   return async (...args) => { missing.push([key, ...args]); throw new ApiError(404, "not_found", ""); };
@@ -120,7 +120,7 @@ const win = {
     host: "127.0.0.1:8765",
     replace(v) { entries[index] = v; later(() => fire("hashchange")); },
   },
-  history: { back() { if (index > 0) { index -= 1; later(() => fire("hashchange")); } } },
+  history: { back() { if (index > 0) { index -= 1; later(() => { fire("popstate"); fire("hashchange"); }); } } },
   matchMedia: () => media,
   addEventListener(type, fn) { (listeners[type] ||= []).push(fn); }, removeEventListener() {},
   setTimeout: () => 0, clearTimeout() {},

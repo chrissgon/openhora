@@ -31,6 +31,7 @@ import concurrent.futures
 import contextlib
 import hashlib
 import json
+import math
 import os
 import shutil
 import stat
@@ -116,7 +117,12 @@ def _scope() -> dict:
 def _today(ctx: dict) -> int:
     """How many web media searches were started today (local day), whatever their end."""
     rows = core._stored(ctx, ctx["store"].runs_since, ops_runs._midnight_utc())
-    return sum(1 for row in rows if row.get("skill") == SKILL and row.get("task_id") == row.get("request_id"))
+    return sum(1 for row in rows if row.get("skill") == SKILL and row.get("task_id") == row.get("request_id") and not _refused_for_a_pause(row))
+
+
+def _refused_for_a_pause(row: dict) -> bool:
+    """The row of a press refused because the account was paused: nothing started, so it is none of the day's searches. It alone is written with a cost of 0 and no attempt."""
+    return row.get("failure") == "internal" and row.get("attempts") == 0 and row.get("cost_usd") == 0
 
 
 def _gates(ctx: dict, task_id):
@@ -289,10 +295,11 @@ def _previews(ctx: dict, rid: str, name: str, rows: list) -> tuple:
 # --- the operation ----------------------------------------------------------------------------------------------------------------------------
 
 
-def video_media_websearch(project: str, task_id, confirm=False, channel=None) -> dict:
+def video_media_websearch(project: str, task_id, confirm=False, hash=None, channel=None) -> dict:      # noqa: A002  (the flag is --hash)
     """Search the open web for the pictures of the slots of this video. Without `confirm` it sends nothing and answers {"confirmed": False, "slots", "skipped", "message"}; with it, the answer of
     `video-media-find` ({"confirmed": True, "found", "slots", "sheet", "dropped", "message"}) and `skipped`. core.OpsError for every refusal, with nothing kept. The candidates that came from the
-    web are shown with what their page claims, as text, and never with the link of the file."""
+    web are shown with what their page claims, as text, and never with the link of the file. The preview also answers `sha256`, of what would be sent; `confirm` does it only with `hash`
+    equal to it, and answers `stale` with the new preview otherwise (`ops_media_stock.previewed`)."""
     _channel("video-media-websearch", channel)
     ctx = core.context(project)
     if not (type(confirm) is bool or confirm is None):
@@ -324,8 +331,13 @@ def video_media_websearch(project: str, task_id, confirm=False, channel=None) ->
     made = _today(ctx)      # 6
     if made >= limits["max_per_day"]:
         raise _fail("web_limit", phrases.text("VID_WEB_LIMIT", cfg, count=made))
-    if not confirm:      # 7
-        return {"confirmed": False, "slots": sent, "skipped": skipped, "message": phrases.text("VID_WEB_PREVIEW", cfg, words="; ".join(s["search"] for s in sent))}
+    sends = {"task": task_id, "prompt": prompt, "source": name, "hosts": ops_media_stock._host_lists(cfg), "previews": [PREVIEW_MAX, PREVIEW_BYTES, FILE_PREVIEW_BYTES],
+             "model": routing["model"], "adapter": routing["adapter"], "usd": limits["max_cost_usd"], "seconds": limits["timeout_seconds"], "ran": ops_media_stock._paid_runs(ctx, SKILL)}      # a confirm is good for one search
+    message = phrases.text("VID_WEB_PREVIEW", cfg, words="; ".join(s["search"] for s in sent), count=PREVIEW_MAX, mb=math.ceil(FILE_PREVIEW_BYTES / 1e6),
+                           price=ops_media_stock.price_sentence(cfg, routing, "VID_PRICE_AT_MOST", limits["max_cost_usd"], limits["timeout_seconds"]), left=limits["max_per_day"] - made)
+    held = ops_media_stock.previewed(cfg, "video-media-websearch", sends, {"slots": sent, "skipped": skipped, "message": message}, confirm, hash)      # 7
+    if held is not None:
+        return held
     try:
         identity = lab.skill_identity(SKILL)
     except lab.LabError:
@@ -335,6 +347,9 @@ def video_media_websearch(project: str, task_id, confirm=False, channel=None) ->
         number, dest = ops_contained._contained_folder(cfg)
         prepared_dir = os.path.join(cfg["data_dir"], core.PREPARED_DIR, f"contained-{number}")
         try:
+            ran = ops_media_stock._paid_runs(ctx, SKILL)
+            if ran != sends["ran"]:      # a run of the same confirm ended between the check and the lock
+                return ops_media_stock.previewed(cfg, "video-media-websearch", dict(sends, ran=ran), {"slots": sent, "skipped": skipped, "message": message}, confirm, hash)
             with core._claim_lock(cfg):      # the day's count and the run row are one step
                 made = _today(ctx)
                 if made >= limits["max_per_day"]:
@@ -364,8 +379,14 @@ def _run(ctx, rid, name, task_id, slots, sent, skipped, meta, keys, routing, pro
 
     try:
         result = ops_contained.execute(ctx, SKILL, meta, keys, routing, prompt, timeout=limits["timeout_seconds"], dest=dest, prepared_dir=prepared_dir, max_cost=limits["max_cost_usd"],
-                                       around=ops_cancel.watch(ctx, request_id), open_web=True)
+                                       around=ops_cancel.watch(ctx, request_id), open_web=True, one_start=True)
     except core.OpsError as e:
+        limit = ops_media_stock.LIMIT_PHRASES.get(getattr(e, "lab_kind", None))
+        if limit:
+            spent = e.lab_kind == "limit_spent"
+            usage = ops_runs._reported_usage(lab.reported_usage(dest), routing) if spent else {"cost_usd": 0.0}      # what the run spent before the limit is kept
+            finish(status="failed", failure="internal", attempts=int(spent), error="the account's limit was reached", **usage)
+            raise _fail("web_failed", phrases.text(limit, cfg))
         fail("internal", "the web search environment is off" if getattr(e, "lab_kind", None) == "docker" else "the run could not be made")
     except Exception as e:      # the run row never stays `running`; the error is recorded by its type only, never its text (it can hold a link)
         print(f"web media search: internal error {type(e).__name__}", file=sys.stderr)

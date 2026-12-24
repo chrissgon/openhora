@@ -16,6 +16,7 @@ Run: uv run --with pytest==9.1.1 pytest runtime/tests/test_interface_app_longfor
 """
 from __future__ import annotations
 
+import hashlib
 import json
 
 import standin_tree as st
@@ -68,7 +69,7 @@ HASH_A = "a" * 64
 HASH_B = "b" * 64
 TEMPLATE = "c" * 64
 WARNING = "Each run of this agent on its fixed model is released without its review, though the model has no evidence for these skills."
-WARNING_SHA = "d" * 64
+WARNING_SHA = hashlib.sha256(WARNING.encode("utf-8")).hexdigest()      # the warning's own hash: the page computes it from the text it drew
 
 
 def routine(ident: int, name: str, state: str, **extra) -> dict:
@@ -113,10 +114,11 @@ def state_of(tmp_path, kind: str, *, layout: str = "desk", allowed: list | None 
 
 HARNESS = r"""
 import "@FAKE@";
+import { waitFor } from "@FAKE@";
 import { createDesktopFrame, createPhoneFrame } from "@JS@/screens/frame.js";
 import { createReads } from "@JS@/app/reads.js";
 import * as routes from "@JS@/app/routes.js";
-import { mount, NOT_HERE, CHANGED, NO_CONSENT, CREATED } from "@MOUNT@";
+import { mount, NOT_HERE, CHANGED, NO_CONSENT, CREATED, DISCARD } from "@MOUNT@";
 import { NOT_MOCKED } from "@JS@/app/models/longform.js";
 const S = @STATE@;
 class ApiError extends Error { constructor(status, word, message, next = null) { super(message); this.name = "ApiError"; this.status = status; this.word = word; this.next = next; } }
@@ -179,6 +181,7 @@ const closeButton = (root) => buttons(root).find((b) => b.attrs["aria-label"] ==
 const rowOf = (root, name) => [...root.walk()].find((n) => n.tagName === "LI" && n.querySelector("b") && n.querySelector("b").textContent === name) || null;
 const type = (node, value) => { node.value = value; (node.listeners.input || []).forEach((fn) => fn({ target: node })); };
 const sent = (name) => calls.filter((c) => c[0] === name).map((c) => c.slice(1));
+const dialogOf = () => [...frame.el.walk()].find((n) => n.tagName === "DIALOG" && n.open) || null;
 await settle();
 """
 
@@ -215,6 +218,12 @@ const out = {
     model.routineFields({ name: "w", flow: "f", every: "week", at: "09:30", weekday: "3", minutes: "60", model: "auto", providers: "a, b", params: "x=1, y=2" }),
     model.routineFields({ name: "m", flow: "f", every: "minutes", at: "", weekday: "", minutes: "30", model: "", providers: "", params: "" }),
   ],
+  covered: model.contentLines({ ...A.one.content, scripts: [{ script: "scripts/fetch.py", sha256: "f".repeat(64), destinations: ["api.example.com"], lock_sha256: null, image_definition: "x" }], instructions: "9".repeat(64) }),
+  bare: model.contentLines({ ...A.one.content, scripts: [] }),
+  spoken: model.contentLines({ ...A.one.content, language: "pt-BR" }),
+  unreadable: ["", 5, null, ["pt-BR"]].map((language) => model.contentLines({ ...A.one.content, language })),
+  paused: [model.stateWords({ ...A.listed.routines[0], state: "paused", current: true, problem: undefined }),
+    model.stateWords({ ...A.listed.routines[0], state: "paused", current: false, problem: undefined })],
   notMocked: [model.notMocked({ value: undefined, error: { status: 404, word: "not_mocked", message: "x", next: null }, loaded: true }),
     model.notMocked({ value: undefined, error: { status: 404, word: "not_found", message: "x", next: null }, loaded: true })],
 };
@@ -250,7 +259,7 @@ def test_the_model_draws_the_real_answers_and_never_a_hash(tmp_path, world):  # 
     held = out["held"]
     assert held["state"] == "ready" and [f["id"] for f in held["files"]] == [r["id"] for r in attachments["held"]]
     first, picture = held["files"]
-    assert first["name"] == attachments["held"][0]["name"] and first["what"] == "(pdf, 84.0 KiB)"
+    assert first["name"] == attachments["held"][0]["name"] and first["what"] == "(pdf, 86.0 KB)"
     assert first["line"].startswith("From telegram. Adding it makes the new source price-list.") and "deleted on 2026-12-08" in first["line"]
     assert first["line"].endswith("The service refused it."), "a refusal goes after the file's line"
     assert "never added as a source" in picture["line"] and "profile staff" in picture["line"], "a picture is only saved; the profile is named"
@@ -268,6 +277,18 @@ def test_the_model_draws_the_real_answers_and_never_a_hash(tmp_path, world):  # 
     covers = dict(preview["covers"])
     assert covers["Skills"] == ", ".join(f"{k} {v}" for k, v in one["content"]["skills"].items()) and covers["Consent"] == "not given"
     assert covers["Eval image"] == one["content"]["image"] and covers["Fixed arguments"] == "none"
+    assert "language" not in one["content"] and "Language" not in covers, "a routine with no language of its own draws no line"
+    words = [k for k, _ in out["spoken"]]
+    assert words[words.index("Model") + 1] == "Language" and dict(out["spoken"])["Language"] == "pt-BR", "the tag as the service gives it, after the model"
+    assert [k for lines in out["unreadable"] for k, _ in lines if k == "Language"] == [], "a language that is not a non-empty string draws no line"
+    covered, bare = dict(out["covered"]), dict(out["bare"])
+    assert covered["Scripts"] == "scripts/fetch.py (sends to api.example.com)" and bare["Scripts"] == "none", "a project script and its destinations are drawn"
+    assert covered["Standing instructions"].startswith("the project's instructions file as it is now"), "the instructions are covered by their file"
+    assert ("instructions" in one["content"]) or bare["Standing instructions"].startswith("none;")
+    assert "9" * 64 not in json.dumps(out["covered"]) and "f" * 64 not in json.dumps(out["covered"]), "no hash of the content's parts is drawn"
+    at = f"every day at {listed['routines'][0]['schedule']['at']}"
+    assert out["paused"][0] == f"paused; resumed, it fires at its next slot ({at}); the slots passed while paused are not made up"
+    assert out["paused"][1].startswith("paused; its content changed since you approved it") and at in out["paused"][1]
     drawn = json.dumps([out["routines"], preview])
     assert one["sha256"] not in drawn and one["approve"]["sha256"] not in drawn, "the content's hash is never drawn (decision 31)"
     assert out["noPreview"] is None, "a routine that waits for no approval has no preview"
@@ -347,6 +368,38 @@ console.log(JSON.stringify({ sent: sent("instructionsSet").length, error: textOf
 
 
 @needs_node
+def test_discard_asks_first_and_cancel_sends_nothing(tmp_path):
+    scenario = state_of(tmp_path, "held-files")
+    held = scenario["answers"]["attachments"]["held"]
+    out = node(tmp_path, scenario, r"""
+const name = S.answers.attachments.held[0].name;
+const id = S.answers.attachments.held[0].id;
+press(rowOf(panel(), name), "Discard");
+await settle();
+const asked = { sent: sent("attachmentDiscard"), title: textOf(dialogOf()).includes(DISCARD.title),
+  lead: textOf(dialogOf()).includes(DISCARD.lead(name)), layers: m.layers(),
+  leadClass: [...dialogOf().walk()].some((n) => n.tagName === "P" && n.attrs && n.attrs.class === "wb-blk-lead" && n.textContent.includes(DISCARD.lead(name))) };
+const escaped = m.escape({ step: "dialog", kind: "dialog" });
+await settle();
+const afterEscape = { escaped, open: dialogOf() !== null, sent: sent("attachmentDiscard"), layers: m.layers() };
+press(rowOf(panel(), name), "Discard");
+await settle();
+press(dialogOf(), DISCARD.safe);
+await settle();
+const afterCancel = { open: dialogOf() !== null, sent: sent("attachmentDiscard") };
+press(rowOf(panel(), name), "Discard");
+await settle();
+press(dialogOf(), DISCARD.act);
+await settle();
+console.log(JSON.stringify({ asked, afterEscape, afterCancel, discarded: sent("attachmentDiscard"), open: dialogOf() !== null, id }));
+""")
+    assert out["asked"] == {"sent": [], "title": True, "lead": True, "layers": [{"kind": "dialog"}], "leadClass": True}, out["asked"]
+    assert out["afterEscape"] == {"escaped": True, "open": False, "sent": [], "layers": []}, out["afterEscape"]
+    assert out["afterCancel"] == {"open": False, "sent": []}, out["afterCancel"]
+    assert out["discarded"] == [[PID, held[0]["id"]]] and out["open"] is False, out
+
+
+@needs_node
 def test_the_held_files_add_and_discard_by_id_and_a_picture_is_never_added(tmp_path):
     scenario = state_of(tmp_path, "held-files", refuse={"attachmentDiscard": [409, "refused", "The file was already discarded."]})
     held = scenario["answers"]["attachments"]["held"]
@@ -359,6 +412,8 @@ press(rowOf(panel(), S.answers.attachments.held[1].name), "Add as a source");
 await settle();
 const picture = textOf(rowOf(panel(), S.answers.attachments.held[1].name));
 press(rowOf(panel(), S.answers.attachments.held[1].name), "Discard");
+await settle();
+press(dialogOf(), "Discard");
 await settle();
 console.log(JSON.stringify({ opened, added: sent("attachmentAdd"), discarded: sent("attachmentDiscard"), picture,
   refusal: textOf(rowOf(panel(), S.answers.attachments.held[1].name).querySelector(".wb-blk-pl-file-l")) }));
@@ -374,7 +429,7 @@ console.log(JSON.stringify({ opened, added: sent("attachmentAdd"), discarded: se
 def test_the_routines_list_their_brakes_and_preview_and_create_a_draft(tmp_path):
     consented = preview_of(ROUTINES[0], HASH_A, consent=True)
     scenario = state_of(tmp_path, "routines", routine={"1": consented},
-                        allowed=["routine-approve", "routine-change", "routine-create", "routines", "flows"])
+                        allowed=["routine-approve", "routine-change", "routine-create", "give-consent", "routines", "flows"])
     out = node(tmp_path, scenario, r"""
 const p = panel();
 const opened = { region: p.attrs["aria-label"], reads: calls.map((c) => c[0]).sort(), rows: [...p.walk()].filter((n) => n.tagName === "LI").map((n) => n.querySelector("b").textContent),
@@ -392,6 +447,7 @@ await settle();
 const preview = panel().querySelector(".wb-blk-pl-preview");
 const shown = { text: textOf(preview), read: sent("routines").filter((c) => c[1] && c[1].id !== undefined).map((c) => c[1].id) };
 press(preview, "Give this routine's consent");
+await waitFor(() => sent("routineChange").length === 1, () => calls);      // the mount hashes the warning first
 await settle();
 // the consent changes the content: the service gives the new content and its hash, which the preview draws for a second, separate click
 S.answers.routine["1"] = @AFTER@;
@@ -424,11 +480,40 @@ console.log(JSON.stringify({ opened, paused: sent("routinePause"), cancelled: se
     assert s["read"] == [1], "Review reads the routine's own answer, by its id"
     assert "Approve morning" in s["text"] and WARNING in s["text"] and "Fixed arguments" in s["text"]
     assert HASH_A not in s["text"] and HASH_A[:12] not in s["text"], "the content's hash is never drawn"
-    assert out["consent"] == [[PID, 1, {"consent": True, "warning_sha256": WARNING_SHA}]], "the consent sends the warning's hash given with the warning drawn"
-    assert out["approved"] == {"sent": [[PID, 1, HASH_B]], "preview": False}, "the approval is a second click, on the new content drawn"
+    assert out["consent"] == [[PID, 1, {"consent": True, "warning_sha256": WARNING_SHA}]], "the consent sends the hash of the warning text drawn"
+    assert out["approved"] == {"sent": [[PID, 1, HASH_B, None]], "preview": False}, "the approval is a second click, on the new content drawn"
     assert out["offered"] == ["weekly-report"], "New routine offers the flows that take no file"
     assert out["created"] == [[PID, {"name": "evening", "flow": "weekly-report", "every": "minutes", "minutes": 30}]]
     assert "Created as a draft" in out["said"]
+
+
+@needs_node
+def test_the_new_routine_form_hints_its_rules_and_sends_nothing_for_a_name_the_service_refuses(tmp_path):
+    scenario = state_of(tmp_path, "routines", allowed=["routine-approve", "routine-change", "routine-create", "routines", "flows"])
+    out = node(tmp_path, scenario, r"""
+const p = panel();
+const form = p.querySelector("details");
+const hints = textOf(form);
+const inputs = [...form.walk()].filter((n) => n.tagName === "INPUT");
+const selects = [...form.walk()].filter((n) => n.tagName === "SELECT");
+selects[0].value = "weekly-report";
+selects[1].value = "minutes";
+inputs[3].value = "30";
+const tries = [];
+for (const typed of ["Evening report", "evening report", "-evening", "evening-report"]) {
+  inputs[0].value = typed;
+  press(form, "Create the routine (a draft)");
+  await settle();
+  tries.push({ typed, sent: sent("routineCreate").length, text: textOf(panel().querySelector("details")) });
+}
+console.log(JSON.stringify({ hints, tries }));
+""")
+    assert "Lowercase words joined by hyphens, for example weekly-report." in out["hints"]
+    assert "Left empty, the routine runs on the project's default model; on auto it needs the providers it may use" in out["hints"]
+    assert [x["sent"] for x in out["tries"]] == [0, 0, 0, 1], "a name with a capital, a space or a leading hyphen sends nothing; a valid name sends once"
+    for x in out["tries"][:3]:
+        assert x["text"].count("Lowercase words joined by hyphens, for example weekly-report.") == 2, "the rule is the hint and the sentence shown"
+    assert "Created as a draft" in out["tries"][3]["text"]
 
 
 @needs_node

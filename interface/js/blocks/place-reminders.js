@@ -16,7 +16,8 @@ export const REMINDER_MAX = 300;
  * avatar and a link), else nothing more; `error`: the refusal of a Restore; `isNew`: just added.
  * @typedef {{ id: number, when?: string | null, text: string, meta: string, maker?: { name: string, state: string, href: string } | null, error?: string | null, isNew?: boolean }} ReminderRow
  * @typedef {{ state: "ready" | "error", error?: string | null, tab?: "waiting" | "notSent", waiting: ReminderRow[], notSent: ReminderRow[], canWrite?: boolean,
- *   saved?: string | null, aboutOpen?: boolean, about: Array<[string, string]>, sheet?: "half" | "full" | null }} RemindersModel
+ *   canSet?: boolean, setLine?: string | null, saved?: string | null, aboutOpen?: boolean, about: Array<[string, string]>,
+ *   sheet?: "half" | "full" | null }} RemindersModel
  */
 
 /**
@@ -27,7 +28,8 @@ export const REMINDER_MAX = 300;
  */
 export function remindersView(model, handlers) {
   const canWrite = Boolean(model.canWrite);
-  const actions = canWrite ? [button("New reminder", handlers.onNew, { glyph: "plus", cls: "wb-blk-pl-head-btn" })] : [];
+  const canSet = model.canSet === undefined ? canWrite : Boolean(model.canSet);     // New reminder; Forget and Restore stay with canWrite
+  const actions = canSet ? [button("New reminder", handlers.onNew, { glyph: "plus", cls: "wb-blk-pl-head-btn" })] : [];
   const base = { title: "Reminders", name: "Reminders", actions, sheet: model.sheet };
   if (model.state === "error") return { ...base, body: [failure(model.error, handlers.onRetry)] };
 
@@ -52,7 +54,8 @@ export function remindersView(model, handlers) {
   const waiting = model.waiting.length
     ? [model.saved ? statusLine(model.saved) : null, model.waiting.length > 1 ? h("p", { class: "wb-blk-t-small wb-blk-t-muted wb-blk-pl-note", text: "Soonest first." }) : null,
       h("ul", { class: "pui-list wb-blk-pl-files" }, ...model.waiting.map((r) => row(r, "waiting")))]
-    : [emptyBlock("No reminder yet. Set one with New reminder.", canWrite ? button("New reminder", handlers.onNew, { glyph: "plus" }) : null)];
+    : [emptyBlock(canSet ? "No reminder yet. Set one with New reminder." : "No reminder yet.", canSet ? button("New reminder", handlers.onNew, { glyph: "plus" }) : null)];
+  if (model.setLine) waiting.unshift(h("p", { class: "wb-blk-t-small wb-blk-t-muted wb-blk-pl-note", text: model.setLine }));
   const notSent = model.notSent.length
     ? [model.notSent.length > 1 ? h("p", { class: "wb-blk-t-small wb-blk-t-muted wb-blk-pl-note", text: "The last 7 days, newest first." }) : null,
       h("ul", { class: "pui-list wb-blk-pl-files" }, ...model.notSent.map((r) => row(r, "notSent")))]

@@ -34,7 +34,7 @@ LITERAL_COLOUR = re.compile(r"#[0-9a-fA-F]{3,8}\b|\brgba?\(|\bhsla?\(")
 # OH-3: the one colour literal of the stylesheets, the brand pair of the library's one primary token (light, then dark).
 BRAND_PAIR = "light-dark(#6B4429, #C99A6E)"
 BRAND_LINE = re.compile(r"^[ \t]*--pui-theme: " + re.escape(BRAND_PAIR) + r";[^\n]*$", re.M)
-CLOSED_LINES = re.compile(r"^[ \t]*--wb-(?:link|kind-doing): light-dark\(#[0-9A-F]{6}, #[0-9A-F]{6}\);[^\n]*openhora only[^\n]*$", re.M)  # the design system's closed list
+CLOSED_LINES = re.compile(r"^[ \t]*--wb-(?:(?:link|kind-doing): light-dark\(#[0-9A-F]{6}, #[0-9A-F]{6}\)|select(?:-halo)?: #[0-9A-F]{6});[^\n]*openhora only[^\n]*$", re.M)  # the design system's closed list
 
 
 def own_files():
@@ -168,7 +168,9 @@ def references(path: Path, text: str):
         out += [("js export from", m.group(1)) for m in re.finditer(r'\bexport\s[^"\';]*?\sfrom\s*["\']([^"\']+)["\']', text)]
         out += [("js dynamic import", m.group(1)) for m in re.finditer(r'\bimport\(\s*["\']([^"\']+)["\']', text)]
         out += [("js fetch", m.group(1)) for m in re.finditer(r'\bfetch\(\s*["\'`]([^"\'`]+)', text)]
-        out += [("js worker or socket", m.group(1)) for m in re.finditer(r'\bnew\s+(?:Worker|SharedWorker|WebSocket|EventSource)\(\s*["\'`]([^"\'`]+)', text)]
+        out += [("js worker or socket", m.group(1)) for m in re.finditer(r'\bnew\s+(?:WebSocket|EventSource)\(\s*["\'`]([^"\'`]+)', text)]
+        # a Worker's path is read from the document (index.html, at the root of the interface and of the board copy), not from the module that names it (R2-m6)
+        out += [("js worker", m.group(1)) for m in re.finditer(r'\bnew\s+(?:Worker|SharedWorker)\(\s*["\'`]([^"\'`]+)', text)]
     return out
 
 
@@ -184,6 +186,9 @@ def test_the_interface_files_load_nothing_from_another_host():
             if kind in ("js import", "js export from", "js dynamic import"):
                 assert reference.startswith(("./", "../")), f"{rel(path)}: {kind} {reference!r} is a bare name (no import map is possible)"
                 assert resolves(path, reference), f"{rel(path)}: {kind} {reference!r} is not a file inside interface/"
+            elif kind == "js worker":
+                assert reference.startswith("./"), f"{rel(path)}: {kind} {reference!r} is not a path from the document"
+                assert resolves(INTERFACE / "index.html", reference), f"{rel(path)}: {kind} {reference!r} is not a file inside interface/, read from index.html's folder"
             elif kind == "js fetch":
                 assert reference.startswith(("/api/", "./", "../")) or reference == "/api", f"{rel(path)}: fetch of {reference!r}"
             elif kind in ("html attribute", "css import", "css url", "import map entry"):
@@ -326,7 +331,7 @@ POST_READS: dict[str, str] = {}
 # Today's writes the guard named by hand before it was derived (16), and the 10 POST functions of G-3 that A-4 added (test_interface_app_client.py):
 # the derived set must hold every one of them.
 KNOWN_WRITES = {"answer", "release", "approve", "reject", "request", "route", "cancel", "retry", "handOver", "verdict", "setMode", "setModel", "giveConsent",
-                "say", "sync", "dispatch"}
+                "say"}
 G3_WRITES = {"profileSet", "profileAccept", "profileReject", "sourceAdd", "sourceImport", "sourceRefresh", "sourceDescribe", "remind", "reminderForget",
              "reminderRestore"}
 MOUNTS = INTERFACE / "js" / "app" / "mount"
@@ -636,8 +641,8 @@ def test_the_brand_pair_is_the_one_primary_token_and_is_set_once_at_root():
     comment = css[:css.index(lines[0].strip())].rsplit("/*", 1)[-1]
     assert "brand" in comment.lower() and "*/" in comment, "a comment above the line names it the brand pair"
     colours = LITERAL_COLOUR.findall(css)
-    assert sorted(colours) == sorted(["#6B4429", "#C99A6E", "#1A56C4", "#A8C7FA", "#0092CD", "#07B6F0"]), f"the brand pair and the closed list are the only colour literals: {colours}"
-    assert len(CLOSED_LINES.findall(css)) == 2
+    assert sorted(colours) == sorted(["#6B4429", "#C99A6E", "#1A56C4", "#A8C7FA", "#0092CD", "#07B6F0", "#1D3FA0", "#FFFFFF"]), f"the brand pair and the closed list are the only colour literals: {colours}"
+    assert len(CLOSED_LINES.findall(css)) == 4, "the link, the doing kind, and the selection blue with its halo"
     # the old scene's owl modules (scene/owl.js, views/token-owl.js), the one exception to this, are deleted with the old page (X-1)
     for path in sorted((INTERFACE / "js").rglob("*.js")):
         assert not re.search(r"6B4429|C99A6E", path.read_text(encoding="utf-8"), re.I), f"{rel(path)} holds a copy of the brand colour: it reads the token"
@@ -707,3 +712,20 @@ def test_every_module_of_the_page_parses_under_node_check():
     with ThreadPoolExecutor(max_workers=8) as pool:
         failed = [r for r in pool.map(check, files) if r[1] != 0]
     assert failed == [], f"node --check fails on: {failed}"
+
+
+def test_a_worker_path_is_read_from_the_document_and_must_name_a_file_of_the_page():
+    # R2-m6: the literal of `new Worker(...)` resolves against index.html's folder, so a path that is right from the module and wrong from the page is caught
+    source = 'const w = new Worker("./js/app/paint-worker.js", { type: "module" });\nconst s = new SharedWorker(`./js/nowhere.js`);\nconst c = new Worker(url);'
+    found = [r for k, r in references(Path("x.js"), source) if k == "js worker"]
+    assert found == ["./js/app/paint-worker.js", "./js/nowhere.js"], "a Worker built from a variable has no literal to check"
+    assert resolves(INTERFACE / "index.html", found[0]) and not resolves(INTERFACE / "index.html", found[1])
+    assert not resolves(INTERFACE / "js" / "app" / "paint-service.js", found[0]), "read from the module's own folder the same literal is wrong: the guard reads from the document"
+    page = (INTERFACE / "js" / "app" / "paint-service.js").read_text(encoding="utf-8")
+    assert {r for k, r in references(INTERFACE / "js" / "app" / "paint-service.js", page) if k == "js worker"} == {"./js/app/paint-worker.js"}
+
+
+def test_no_file_of_the_demo_starts_a_worker():
+    # boards sit one folder down from index.html, and the guard reads a Worker's path from index.html's folder: they use the inline service
+    for path in sorted((INTERFACE / "demo").rglob("*.js")):
+        assert not re.search(r"\bnew\s+(?:Worker|SharedWorker)\(", path.read_text(encoding="utf-8")), f"{rel(path)} starts a Worker"

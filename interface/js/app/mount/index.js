@@ -15,14 +15,14 @@
 //   Mounted.panel()             the bottom panel's model (the feed part only), drawn by the base in its frame's panel
 //   Mounted.handlers            the feed part's handlers of the bottom panel, which the shell's frame handlers call
 //   Mounted.open()              a part with no route opens (the settings popover from the phone's icon bar, the tour, the pairing dialog)
+//   Mounted.camera              a base's camera (follow, keys, and the tour's `showRoom` and `showAgent`); Mounted.showList (the phone's list drawer) and
+//                               Mounted.showTab (the drawer's tab) are what the tour's context hooks reach: they only show something already there
 // A mount that has nothing to draw yet (its read is missing from the service, D-4) draws its screen's "not available" or error state, never invented data.
 
 import * as audit from "./audit.js";
 import * as board from "./board.js";
-import * as building from "./building.js";
 import * as card from "./card.js";
 import * as chain from "./chain.js";
-import * as city from "./city.js";
 import * as control from "./control.js";
 import * as day from "./day.js";
 import * as detail from "./detail.js";
@@ -39,6 +39,7 @@ import * as replay from "./replay.js";
 import * as settings from "./settings.js";
 import * as team from "./team.js";
 import * as tour from "./tour.js";
+import * as world from "./world.js";
 
 /**
  * @typedef {import("../routes.js").Route} Route
@@ -75,27 +76,37 @@ import * as tour from "./tour.js";
  * base's frame (null before the base is built, and for a base itself); `handlers` are the frame's handlers the shell wires (a base passes them to its
  * screen); `chrome` the chrome's models (`models/chrome.js`; their loading forms before the project list answered); `panel` the bottom panel's model from the feed part;
  * `projects` the projects of the last list that answered; `address` the address the page was opened on (`host:port`), which the phone's notice names.
+ * The tour's hooks are optional and only show what is already there (they press no control, send nothing): `showRoom` and `showAgent` move the base's
+ * camera to a room (by its id) or an agent, `setListOpen` shows or hides the left list (true when it changed), `showTab` opens a tab of the open drawer of
+ * that agent (false while the drawer does not hold that agent).
  * @typedef {{
  *   route: Route, layout: Layout, reads: Reads, api: Api, prefs: Prefs, service: ServiceState, chrome: ChromeModel, panel: PanelModel,
  *   projects: ProjectEntry[], address: string, frame: Frame | null, handlers: FrameHandlers, agentLook: LookOf | undefined,
  *   go: (hash: string) => void, replace: (hash: string) => void, close: (to?: string) => void, reload: () => void, can: (op: string, kind?: string) => boolean,
+ *   follow?: (project: string, agent: string) => void, clock?: import("../../screens/building_view.js").Clock,
+ *   showRoom?: (room: string) => boolean, showAgent?: (agent: string) => boolean, setListOpen?: (open: boolean) => boolean,
+ *   showTab?: (agent: string, tab: "Profile" | "Settings") => boolean,
  * }} MountContext
  */
 
 /**
- * What a mount returns (see the contract above). Every member but `update` and `dispose` is optional.
+ * What a mount returns (see the contract above). Every member but `update` and `dispose` is optional. `pulse` is called when the page's clock ticked (the watcher's
+ * timer fired, the tab came back): a view that shows the time checks it, and keeps no timer of its own.
  * @typedef {{
  *   el?: HTMLElement | null, frame?: Frame | null, update: (ctx: MountContext) => void, dispose: () => void, layers?: () => Layer[],
- *   escape?: (step: EscapeStep) => boolean, panel?: () => PanelModel, handlers?: Partial<FeedHandlers>, open?: () => void,
+ *   escape?: (step: EscapeStep) => boolean, pulse?: () => void, panel?: () => PanelModel, handlers?: Partial<FeedHandlers>, open?: () => void,
+ *   camera?: { follow: (project: string, agent: string) => void, key: (e: KeyboardEvent, target: unknown) => unknown, holds: (node: unknown) => boolean, remeasure: () => void,
+ *     showRoom?: (room: string) => boolean, showAgent?: (agent: string) => boolean, stats?: () => Record<string, unknown>,
+ *     flyTo?: (target: import("../../office/camera-control.js").HomeTarget) => void },
+ *   showTab?: (agent: string, tab: "Profile" | "Settings") => boolean, showList?: (open: boolean) => boolean,
  * }} Mounted
  * @typedef {Parameters<typeof import("../../blocks/feed.js").createFeed>[0]} FeedHandlers
  * @typedef {(ctx: MountContext) => Mounted} Mount
  */
 
-/** The base screens (D-2): one persistent frame each. The editor's base draws the building until the layout read lands (G-27, C-10). */
+/** The base screens (D-2): one persistent frame each. The world (CITY-WORLD) draws the city and every building of it on a computer; the editor's route draws it until the layout read lands (G-27, C-10). */
 export const BASES = Object.freeze({
-  city: city.mount,
-  building: building.mount,
+  world: world.mount,
   phone: phone.mount,
   audit: audit.mount,
 });
@@ -148,16 +159,16 @@ const OVERLAY_OF = Object.freeze(/** @type {Partial<Record<import("../routes.js"
 }));
 
 /**
- * The base of a route at a layout: the city; the audit screen; else the building, which a phone draws as its phone layout (SCREEN-26). The editor's route
- * draws the building (the editor is not offered until the layout read works, flows.md SCREEN-3 regions; under 900 px it is never offered, D-13).
+ * The base of a route at a layout: the audit screen; every route of a phone, which draws the world in the phone layout (SCREEN-26, CW5b: the city too); else the world on a
+ * computer, which draws the city and every building of it. The editor's route draws the
+ * world (the editor is not offered until the layout read works, flows.md SCREEN-3 regions; under 900 px it is never offered, D-13).
  * @param {Route} route
  * @param {Layout} layout
  * @returns {BaseKey}
  */
 export function baseKey(route, layout) {
-  if (route.base === "city") return "city";
   if (route.base === "audit") return "audit";
-  return layout === "phone" ? "phone" : "building";
+  return layout === "phone" ? "phone" : "world";
 }
 
 /**

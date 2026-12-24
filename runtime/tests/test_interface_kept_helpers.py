@@ -65,7 +65,7 @@ def test_every_write_function_of_api_is_gated_or_exempt_with_a_reason():
         if 'send("POST"' in body:
             posts.add(re.match(r"\w+", chunk).group(0))
     # the transport helpers that are not operations carry no route of their own
-    assert posts == {"answer", "release", "approve", "reject", "request", "route", "cancel", "retry", "goAhead", "handOver", "verdict", "stopTask", "setMode", "setModel", "giveConsent", "say", "sync", "dispatch", "stageFile", "flowSave", "routineCreate", "routineChange", "routineApprove", "routinePause", "routineResume", "routineCancel", "instructionsSet", "instructionsAdd", "attachmentAdd", "attachmentDiscard", "mediaIn", "videoNew", "videoRun", "videoStoryboard", "videoLookStills", "captionsEdit", "videoMediaFind", "videoMediaFetchPicks", "videoMediaApprove", "videoMediaWebsearch", "videoMediaApproveAsset", "videoMediaScanExplain", "videoDirect", "audioRemove", "audioFind", "audioFetch", "audioKeep", "audioRole", "audioStarter", "videoAudioApprove", "videoDraftApprove", "profileSet", "profileAccept", "profileReject", "sourceAdd", "sourceImport", "sourceRefresh", "sourceDescribe", "remind", "reminderForget", "reminderRestore",
+    assert posts == {"answer", "release", "approve", "reject", "request", "route", "cancel", "retry", "goAhead", "handOver", "verdict", "stopTask", "setMode", "setModel", "giveConsent", "say", "stageFile", "flowSave", "routineCreate", "routineChange", "routineApprove", "routinePause", "routineResume", "routineCancel", "instructionsSet", "instructionsAdd", "attachmentAdd", "attachmentDiscard", "mediaIn", "videoNew", "videoRun", "videoStoryboard", "videoLookStills", "captionsEdit", "videoMediaFind", "videoMediaFetchPicks", "videoMediaApprove", "videoMediaWebsearch", "videoMediaApproveAsset", "videoMediaScanExplain", "videoDirect", "audioRemove", "audioFind", "audioFetch", "audioKeep", "audioRole", "audioStarter", "videoAudioApprove", "videoDraftApprove", "profileSet", "profileAccept", "profileReject", "sourceAdd", "sourceImport", "sourceRefresh", "sourceDescribe", "remind", "reminderForget", "reminderRestore",
                      # the writes of the routes the service does not have yet (marked in api.js; test_interface_mocks.py)
                      "feedSearch", "reopen", "layoutSet", "sourceRemove", "sourceRestore", "sourceAddAndImport", "memoryEdit", "memoryErase", "memoryEraseAll",
                      "threadErase", "teamErase", "pairCode", "pairing"}
@@ -76,8 +76,8 @@ def test_every_write_function_of_api_is_gated_or_exempt_with_a_reason():
     assert wrote <= ops | exempt | {"transport"}, f"api.js functions that write and are in neither list: {sorted(wrote - ops - exempt)}"
     assert not ops & exempt, "a function is gated or exempt, not both"
     assert ops | exempt == posts, f"api.js writes {sorted(posts)}; permissions.js names {sorted(ops | exempt)}"
-    reasons = re.findall(r"^\s+(?:cancel|setMode|sync|dispatch): \"(.+)\",$", text("permissions.js"), re.M)
-    assert len(reasons) == 4 and all(len(r) > 10 for r in reasons)
+    reasons = re.findall(r"^\s+(?:cancel|setMode): \"(.+)\",$", text("permissions.js"), re.M)
+    assert len(reasons) == 2 and all(len(r) > 10 for r in reasons)
     for name in ("cancel", "setMode"):
         assert "brake" in re.search(rf"{name}: \"(.*)\"", text("permissions.js")).group(1)
 
@@ -124,7 +124,7 @@ def test_the_rules_for_absent_null_a_list_and_pairs(tmp_path):
     assert got["keys"][0] == sorted(["answer", "release", "approve", "reject", "request", "route", "retry", "goAhead", "handOver", "stageFile", "flowSave", "routineCreate", "routineChange", "routineApprove", "routineResume", "instructionsSet", "instructionsAdd", "attachmentAdd", "attachmentDiscard", "mediaIn", "videoNew", "videoRun", "videoStoryboard", "videoLookStills", "captionsEdit", "videoMediaFind", "videoMediaFetchPicks", "videoMediaApprove", "videoMediaWebsearch", "videoMediaApproveAsset", "videoMediaScanExplain", "videoDirect", "audioRemove", "audioFind", "audioFetch", "audioKeep", "audioRole", "audioStarter", "videoAudioApprove", "videoDraftApprove", "verdict", "say", "giveConsent", "profileSet", "profileAccept", "profileReject", "sourceAdd", "sourceImport", "sourceRefresh", "sourceDescribe", "remind", "reminderForget", "reminderRestore",
                                      "reopen", "layoutSet", "sourceRemove", "sourceRestore", "sourceAddAndImport", "memoryEdit", "memoryErase", "memoryEraseAll",
                                      "threadErase", "teamErase", "pairCode"])
-    assert got["keys"][1] == sorted(["cancel", "stopTask", "setMode", "setModel", "sync", "dispatch", "routinePause", "routineCancel", "feedSearch", "pairing"])
+    assert got["keys"][1] == sorted(["cancel", "stopTask", "setMode", "setModel", "routinePause", "routineCancel", "feedSearch", "pairing"])
     assert got["keys"][2:] == [True, True, "go-ahead", "hand-over"]
 
 
@@ -175,7 +175,7 @@ def test_the_plan_card_builds_its_table_limits_hash_and_text_from_the_payload_al
     assert got["limits"] == ["Up to 3 tasks at a time; each run at most 1800 s, retried at most 2 times. At least 3 runs.", "each run at most 60 s, retried at most 1 time. At least 1 run.", "", ""]
     assert got["hash"] == ["0123456789abcdef" * 4, "", "", "stored text"], "a hash that is not 64 hex characters is not shown as one"
     assert got["stacked"] == {"head": "1  Build the page", "skill": "eng-implement", "agent": "engineering", "tail": "After - · Milestone no · Web no"}
-    assert got["failures"] == ["A model run is already going for this project. Nothing was started; try again when it ends.", "That item is not there any more.", "hash mismatch", "The request failed."]
+    assert got["failures"] == ["Another step is already running for this project. Nothing was started; try again when it ends.", "That item is not there any more.", "hash mismatch", "The request failed."]
 
 
 @needs_node

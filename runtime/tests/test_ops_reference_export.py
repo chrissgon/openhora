@@ -2,6 +2,7 @@
 (`reference-remove` and the upkeep). Every name is invented; no provider is called."""
 from __future__ import annotations
 
+from confirm_kit import sure
 import json
 import os
 import time
@@ -83,7 +84,7 @@ def test_a_free_text_in_a_kept_field_is_dropped_not_copied(refs):
 
 def test_the_measured_audio_block_is_copied_with_its_closed_method_word(refs):
     rid = made(refs)
-    ops_references.reference_video(refs["path"], rid, confirm=True)
+    sure(ops_references.reference_video, refs["path"], rid, confirm=True)
     ops_references.reference_export(refs["path"], rid, "own")
     assert json.loads(copy_of(refs, rid).read_text())["audio"] == {"method": "deep-filter:residual+ebur128", "music_share": 0.8, "bed_db_under_voice": -31.0,
                                                                   "bed_db_in_pauses": -24.5, "ducking_db": 6.5, "sfx_per_minute": 2.5}
@@ -110,7 +111,7 @@ def test_a_word_outside_the_audio_method_enum_is_dropped_not_copied(refs):
 
 def test_the_frames_measured_palette_is_copied_as_closed_colour_words(refs):
     rid = made(refs)
-    ops_references.reference_video(refs["path"], rid, confirm=True)
+    sure(ops_references.reference_video, refs["path"], rid, confirm=True)
     ops_references.reference_export(refs["path"], rid, "own")
     body = json.loads(copy_of(refs, rid).read_text())
     assert body["colour"]["palette"] == ["#112233", "#aabbcc"] and body["cuts"]["times_s"] == [0.8, 2.1, 5.0]

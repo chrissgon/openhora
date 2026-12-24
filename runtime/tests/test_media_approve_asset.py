@@ -7,6 +7,7 @@ Run: uv run --with pytest==9.1.1 pytest runtime/tests/test_media_approve_asset.p
 """
 from __future__ import annotations
 
+from confirm_kit import sure
 import inspect
 import json
 import os
@@ -37,9 +38,9 @@ def walk(world, monkeypatch, set_approved=True, stock="default", **more):
     layout_engine(world["engine"])
     w = web_world(world, monkeypatch, stock=stock)
     w["run"].document = web_document([web_candidate("beat7", 1, **more), web_candidate("beat7", 2)])
-    done = ops.video_media_websearch(world["path"], w["task"], confirm=True)
+    done = sure(ops.video_media_websearch, world["path"], w["task"], confirm=True)
     pick(world, w["task"], "beat7", done["slots"][0]["candidates"][0]["pick"], review_of(world)["revision"])
-    ops.video_media_fetch_picks(world["path"], w["task"])
+    sure(ops.video_media_fetch_picks, world["path"], w["task"])
     shown = ops.video_media_approve(world["path"], w["task"])
     if set_approved:
         ops.video_media_approve(world["path"], w["task"], hash=shown["sha256"])
@@ -100,7 +101,7 @@ def test_with_no_fetched_set_nothing_can_be_approved(world, monkeypatch):
     w = web_world(world, monkeypatch)
     assert "no_set" in refused(approve_asset, world, w, sha="a" * 64)
     w["run"].document = web_document([web_candidate("beat7", 1)])
-    ops.video_media_websearch(world["path"], w["task"], confirm=True)      # found, not fetched
+    sure(ops.video_media_websearch, world["path"], w["task"], confirm=True)      # found, not fetched
     assert "no_set" in refused(approve_asset, world, w, sha="a" * 64)
 
 
@@ -108,10 +109,10 @@ def test_a_licensed_file_is_not_an_unverified_one_and_the_web_source_must_still_
     layout_engine(world["engine"])
     found = web_world(world, monkeypatch)
     found["sources"].licences = {"shelf": "cc0-1.0"}
-    done = ops.video_media_find(world["path"], found["task"], confirm=True)
+    done = sure(ops.video_media_find, world["path"], found["task"], confirm=True)
     licensed = next(c["pick"] for c in done["slots"][0]["candidates"] if c["source"] == "shelf")
     pick(world, found["task"], "beat7", licensed, review_of(world)["revision"])
-    ops.video_media_fetch_picks(world["path"], found["task"])
+    sure(ops.video_media_fetch_picks, world["path"], found["task"])
     shown = ops.video_media_approve(world["path"], found["task"])
     ops.video_media_approve(world["path"], found["task"], hash=shown["sha256"])
     sha = shown["set"]["assets"][0]["sha256"]
@@ -152,7 +153,7 @@ def test_the_warning_is_the_approved_text_in_english_and_in_portuguese(world, mo
     assert phrases.text("VID_WEB_WARNING", {"language": "en"}, host="pages.example", page=PAGE) == WARNING_EN.format(host="pages.example", page=PAGE)
     for key in table("en"):
         assert set(table("en")) == set(table("pt-BR")), key
-        assert phrases.text(key, {"language": "pt-BR"}, host="h", page="p", words="w", count=1, slots="s") and phrases.text(key, {"language": "en"}, host="h", page="p", words="w", count=1, slots="s")
+        assert phrases.text(key, {"language": "pt-BR"}, host="h", page="p", words="w", count=1, slots="s", mb=1, usd="1.00", left=1, price="c") and phrases.text(key, {"language": "en"}, host="h", page="p", words="w", count=1, slots="s", mb=1, usd="1.00", left=1, price="c")
 
 
 def test_with_the_first_twelve_digits_it_writes_the_record_the_step_reads_and_keeps_the_rest_of_the_approval(world, monkeypatch):
@@ -179,7 +180,7 @@ def test_a_new_pick_voids_it_and_the_same_set_approved_again_keeps_it(world, mon
     other = next(c["pick"] for c in w["done"]["slots"][0]["candidates"] if c["pick"] != review_of(world)["slot_assets"]["beat7"])
     pick(world, w["task"], "beat7", other, review_of(world)["revision"])      # another pick: the whole approval goes
     assert not (stock_dir(world) / "approved.json").exists()
-    ops.video_media_fetch_picks(world["path"], w["task"])
+    sure(ops.video_media_fetch_picks, world["path"], w["task"])
     fresh = ops.video_media_approve(world["path"], w["task"])
     assert fresh["approved"] is False and fresh["needs_own_approval"] == ["beat7"]
 
@@ -238,12 +239,12 @@ def test_a_web_candidate_of_kind_clip_planted_in_the_set_is_refused_by_the_fetch
     layout_engine(world["engine"])
     w = web_world(world, monkeypatch)
     w["run"].document = web_document([web_candidate("beat7", 1)])
-    done = ops.video_media_websearch(world["path"], w["task"], confirm=True)
+    done = sure(ops.video_media_websearch, world["path"], w["task"], confirm=True)
     found = json.loads((stock_dir(world) / "set.json").read_text())
     found["slots"][0]["candidates"][0]["kind"] = "clip"
     media_stock.write_doc(world["data"], world["rid"], "set.json", found)
     pick(world, w["task"], "beat7", done["slots"][0]["candidates"][0]["pick"], review_of(world)["revision"])
-    message = refused(ops.video_media_fetch_picks, world["path"], w["task"])
+    message = refused(sure, ops.video_media_fetch_picks, world["path"], w["task"])
     assert "clip_not_drawn" in message and w["sources"].of("fetch") == []
     assert "kind" in inspect.getsource(media_stock.read_web_candidates)
 
@@ -269,7 +270,7 @@ def test_the_two_operations_answer_the_terminal_and_the_page_only_and_are_not_se
                 call("/nowhere", *args, channel=channel)
     assert list(inspect.signature(ops.video_media_approve_asset).parameters) == ["project", "task_id", "slot", "sha256", "confirm", "channel"], "one slot at a time: no bulk form"
     routes = {r["op"]: r for r in st.load("service").ROUTES if r["op"]}
-    assert routes["video-media-websearch"]["take"] == ("confirm",) and routes["video-media-approve-asset"]["take"] == ("slot", "sha256", "confirm")
+    assert routes["video-media-websearch"]["take"] == ("confirm", "hash") and routes["video-media-approve-asset"]["take"] == ("slot", "sha256", "confirm")
     assert ops_media_websearch.ops_media_stock is ops_media_stock and ops.video_media_websearch is ops_media_websearch.video_media_websearch
 
 
@@ -303,9 +304,9 @@ def walk_clip(world, monkeypatch):
     edl = json.loads(ops_media_stock.media.read_work(data, rid, "proposal.edl.json", 1 << 20))
     ops_media_stock.media.write_work(data, rid, "proposal.edl.json", json.dumps(dict(edl, fps=30)).encode("utf-8"))
     w["run"].document = web_document([web_candidate("beat7", 1, kind="clip"), web_candidate("beat7", 2, kind="clip")])
-    done = ops.video_media_websearch(world["path"], w["task"], confirm=True)
+    done = sure(ops.video_media_websearch, world["path"], w["task"], confirm=True)
     pick(world, w["task"], "beat7", done["slots"][0]["candidates"][0]["pick"], review_of(world)["revision"])
-    answer = ops.video_media_fetch_picks(world["path"], w["task"])
+    answer = sure(ops.video_media_fetch_picks, world["path"], w["task"])
     shown = ops.video_media_approve(world["path"], w["task"])
     ops.video_media_approve(world["path"], w["task"], hash=shown["sha256"])
     return dict(w, done=done, answer=answer, shown=shown, sha=shown["set"]["assets"][0]["sha256"])
@@ -316,7 +317,7 @@ def test_a_web_clip_is_sent_to_the_search_with_the_real_catalogue_and_the_prompt
     w["run"].document = web_document([web_candidate("beat7", 1), web_candidate("beat8", 1, kind="clip")])
     shown = ops.video_media_websearch(world["path"], w["task"], confirm=False)
     assert [s["slot"] for s in shown["slots"]] == ["beat7", "beat8"] and not shown.get("skipped")
-    ops.video_media_websearch(world["path"], w["task"], confirm=True)
+    sure(ops.video_media_websearch, world["path"], w["task"], confirm=True)
     prompt = w["run"].calls[0]["prompt"]
     assert "Slot `beat8`: a clip" in prompt and "Slot `beat7`: a picture" in prompt
 
@@ -333,10 +334,10 @@ def test_a_previewless_web_clip_can_be_picked_fetched_and_approved(world, monkey
     clip = web_candidate("beat7", 1, kind="clip")
     clip.pop("thumb_url")
     w["run"].document = web_document([clip])
-    done = ops.video_media_websearch(world["path"], w["task"], confirm=True)
+    done = sure(ops.video_media_websearch, world["path"], w["task"], confirm=True)
     assert done["slots"][0]["candidates"][0]["preview"] is False
     pick(world, w["task"], "beat7", done["slots"][0]["candidates"][0]["pick"], review_of(world)["revision"])
-    answer = ops.video_media_fetch_picks(world["path"], w["task"])
+    answer = sure(ops.video_media_fetch_picks, world["path"], w["task"])
     [call] = [c for c in w["sources"].of("fetch") if clip["media_url"] in c["flags"]]
     assert call["flags"][call["flags"].index("--kind") + 1] == "clip" and call["flags"][call["flags"].index("--out") + 1].endswith(os.path.join("stock", "quarantine"))
     assert answer["assets"][0]["kind"] == "clip" and answer["assets"][0]["file"] is None

@@ -392,5 +392,5 @@ const s = app.state();
 const drawer = one(".wb-scr-overlay");
 console.log(JSON.stringify({ base: s.base, overlay: s.overlay, place: drawer.attrs.class, title: drawer.querySelector(".wb-blk-t-title").textContent }));
 """)
-    assert out["base"] == "building" and out["overlay"] == "detail" and out["place"] == "wb-scr-overlay is-drawer"
+    assert out["base"] == "world" and out["overlay"] == "detail" and out["place"] == "wb-scr-overlay is-drawer"
     assert out["title"] == f"#{request['id']} · {request['title']}"

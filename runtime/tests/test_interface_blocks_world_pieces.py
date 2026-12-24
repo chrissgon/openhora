@@ -13,7 +13,7 @@ from test_interface_blocks import BLOCKS, CSS, DEMO, EXPECTED_STATES, INTERFACE,
 
 MODULES = {
     "pixel-art.js": ["../office/art/character/render.js"],
-    "world-labels.js": ["../dom.js", "../frame/icons.js", "./bust.js"],
+    "world-labels.js": ["../dom.js", "../frame/icons.js", "../office/overlay.js", "./bust.js"],
     "world-marks.js": ["../dom.js"],
     "world-figure.js": ["../dom.js", "./pixel-art.js", "./world-labels.js", "./world-marks.js"],
     "world-twin.js": ["../dom.js", "../frame/arrows.js", "../format.js", "./children.js", "./world-labels.js"],
@@ -28,14 +28,20 @@ RULES = [
     (".wb-blk-wp-dim", "opacity: 0.5;"),
     (".wb-blk-wp-at", "position: absolute; left: var(--wb-x, 0px); top: var(--wb-y, 0px);"),
     (".wb-blk-wp-label", "box-sizing: border-box; display: flex; align-items: center; gap: 6px; max-width: 160px; padding: 4px 8px 4px 6px; border: 1px solid var(--pui-border); border-radius: var(--pui-radius); background-color: var(--wb-raised); box-shadow: var(--wb-elev); color: var(--pui-text); font-size: 12px; line-height: 1.2; white-space: nowrap;"),
-    (".wb-blk-wp-bubble", "box-sizing: border-box; display: flex; align-items: center; gap: 4px; max-width: 240px; padding: 2px 6px; border: 1px solid var(--pui-border); border-radius: var(--pui-radius); background-color: var(--wb-raised); box-shadow: var(--wb-elev); color: var(--pui-text); font-size: 12px; line-height: 1.2; white-space: nowrap;"),
+    (".wb-blk-wp-bubble", "position: relative; box-sizing: border-box; display: flex; align-items: center; gap: 4px; max-width: 240px; padding: 2px 6px; border: 1px solid var(--pui-border); border-radius: var(--pui-radius); background-color: var(--wb-raised); box-shadow: var(--wb-elev); color: var(--pui-text); font-size: 12px; line-height: 1.2; white-space: nowrap;"),
     (".wb-blk-wp-tab", "box-sizing: border-box; display: flex; align-items: center; gap: 6px; max-width: 200px; height: 26px; padding: 0 8px; border: 1px solid var(--pui-border); border-bottom-width: 0; border-radius: var(--pui-radius) var(--pui-radius) 0 0; background-color: var(--wb-raised); color: var(--pui-text); font-size: 12px; line-height: 1.2; white-space: nowrap;"),
     (".wb-blk-wp-tab.is-hover", "background-color: var(--wb-sunken);"),
     (".wb-blk-wp-tab.is-selected", "border-color: var(--pui-theme);"),
     (".wb-blk-wp-dot", "flex: none; width: 8px; height: 8px; border-radius: 9999px; background-color: var(--pui-warn);"),
     (".wb-blk-wp-blabel.is-selected", "border-color: var(--pui-theme);"),
     (".wb-blk-wp-ring", "position: absolute; inset: -6px; pointer-events: none;"),
-    (".wb-blk-wp-br", "position: absolute; box-sizing: border-box; width: 10px; height: 10px; border: 0 solid var(--pui-theme);"),
+    (".wb-blk-wp-br", "position: absolute; box-sizing: border-box; width: 12px; height: 12px; border: 0 solid var(--wb-select); filter: drop-shadow(1px 0 0 var(--wb-select-halo)) drop-shadow(-1px 0 0 var(--wb-select-halo)) drop-shadow(0 1px 0 var(--wb-select-halo)) drop-shadow(0 -1px 0 var(--wb-select-halo));"),
+    (".wb-blk-wp-say", "max-width: 220px; white-space: normal; justify-content: center;"),
+    (".wb-blk-wp-say-text", "min-width: 0; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow-wrap: anywhere; text-align: center;"),
+    (".wb-blk-wp-say-chip", "display: none; font-family: var(--wb-font-emoji);"),
+    (".wb-blk-wp-say.is-chip", "width: 28px; height: 20px; padding: 0;"),
+    (".wb-blk-wp-emote", "position: absolute; top: var(--wb-y); left: calc(50% + var(--wb-x)); box-sizing: border-box; width: 24px; height: 24px; display: grid; place-items: center; border: 1px solid var(--pui-border); border-radius: 9999px; background-color: var(--wb-raised); box-shadow: var(--wb-elev); font-family: var(--wb-font-emoji); font-size: 14px; line-height: 1; pointer-events: none;"),
+    (".wb-blk-wp-emote.is-left", "left: auto; right: calc(50% + var(--wb-x));"),
     (".wb-blk-wp-marker", "display: block; box-sizing: border-box; width: 48px; height: 48px; border: 2px dashed var(--pui-muted); border-radius: 4px;"),
     (".wb-blk-wp-twin", "box-sizing: border-box; width: 260px; background-color: var(--wb-raised); box-shadow: var(--wb-elev);"),
     (".wb-blk-wp-twin.is-clipped:not(:focus-within)", "position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%);"),
@@ -136,7 +142,7 @@ def test_the_label_the_bubbles_and_the_tabs(tmp_path):
     o = run_node(tmp_path, LABELS)
     assert o["words"] == {"working": "working", "waiting": "waiting for you", "queued": "queued", "idle": "idle", "off": "off", "held": "held", "not-accepted": "not accepted"}
     assert o["kinds"] == {"looking up": "search", "reading": "file-text", "writing": "pencil", "running a check": "circle-check", "asking a colleague": "message-circle",
-                          "waiting for a reply": "clock", "reviewing": "eye", "working": "activity"}
+                          "waiting for a reply": "clock", "reviewing": "eye", "working": "activity", "handing over": "send"}
     label = o["label"]
     assert label["cls"] == "wb-blk-wp-label" and label["aria"] == "true", "the twin list names the figure; the label is for the eye"
     avatar, text = label["kids"]
@@ -197,7 +203,7 @@ const before = calls.length;
 fireWith("click", 1); fireWith("click", 2); fireWith("dblclick", 2);
 const double = calls.slice(before);
 let thrown = null;
-try { artCanvas({ data: new Uint8ClampedArray(4), w: 1, h: 1 }, 5); } catch (e) { thrown = e.message; }
+try { artCanvas({ data: new Uint8ClampedArray(4), w: 1, h: 1 }, 7); } catch (e) { thrown = e.message; }
 console.log(JSON.stringify({ working, marked, dim, waiting, calls: calls.slice(0, before), double, painted, thrown, frames: ["type", "walk", "raise_hand", "wait", "sit", "stand", "sleep"].map((p) => keyFrames(p)),
   rows: [hairRow("type"), hairRow("sit"), hairRow("stand"), hairRow("raise_hand", true), hairRow("walk")] }));
 """
@@ -208,7 +214,7 @@ def test_the_figure_its_head_its_brackets_and_its_events(tmp_path):
     o = run_node(tmp_path, FIGURE.replace("@DEMO@", DEMO.as_uri()))
     w = o["working"]
     assert w["cls"] == "wb-blk wb-blk-wp-fig" and w["kids"] == ["wb-blk-art is-x3", "wb-blk-wp-head"]
-    assert w["canvas"]["width"] == "24" and w["canvas"]["height"] == "34" and w["canvas"]["aria-hidden"] == "true"
+    assert w["canvas"]["width"] == "24" and w["canvas"]["height"] == "37" and w["canvas"]["aria-hidden"] == "true"
     assert w["headKids"] == ["wb-blk-wp-bubble", "wb-blk-wp-label"], "the bubble stands over the label"
     assert w["head"] == {"--wb-y": f"{o['rows'][0] * 3}px"}
     m = o["marked"]
@@ -217,9 +223,9 @@ def test_the_figure_its_head_its_brackets_and_its_events(tmp_path):
     assert o["waiting"]["headKids"] == ["wb-blk-wp-label"] and o["waiting"]["head"] == {"--wb-y": f"{o['rows'][2] * 2}px"}
     assert o["calls"] == ["in", "open", "follow", "out"]
     assert o["double"] == ["open", "follow"], "a double-click opens the drawer once (its second click is ignored), then follows"
-    assert o["painted"] == [[24, 34]] * 4
-    assert o["thrown"] == "a piece is shown at 2, 3 or 4 times its size"
-    assert o["rows"] == [9, 9, 5, 9, 5], "seated, the hair drops SEAT_DROP rows"
+    assert o["painted"] == [[24, 37]] * 4
+    assert o["thrown"] == "a piece is shown at 1 to 6 times its size"
+    assert o["rows"] == [12, 12, 8, 12, 8], "seated, the hair drops SEAT_DROP rows"
     assert o["frames"] == [
         {"frames": [{"frame": 0, "ms": 0}, {"frame": 1, "ms": 120}, {"frame": 2, "ms": 240}, {"frame": 3, "ms": 360}], "cycleMs": 480},
         {"frames": [{"frame": 0, "ms": 0}, {"frame": 1, "ms": 140}, {"frame": 2, "ms": 280}, {"frame": 3, "ms": 420}], "cycleMs": 560},
@@ -265,6 +271,7 @@ def test_the_brackets_the_marker_the_card_and_the_hint(tmp_path):
         "cityFallback": "This browser cannot draw the city. Every project is listed below.",
         "officeFallback": "This browser cannot draw the office. Every agent is listed below.",
         "projects": "Projects",
+        "otherProjects": "Other projects",
     }
 
 
@@ -407,7 +414,7 @@ GALLERY = r"""
 import "@FAKE@";
 import { buildGallery } from "@DEMO@/gallery.js";
 const main = document.createElement("main");
-buildGallery(main);
+buildGallery(main, ["ub-11"]);
 const section = main.querySelector("#ub-11");
 const out = { title: section.children[0].textContent, cells: {} };
 for (const mode of ["wb-gal-dark", "wb-gal-light"]) {
@@ -420,6 +427,29 @@ for (const mode of ["wb-gal-dark", "wb-gal-light"]) {
 console.log(JSON.stringify(out));
 """
 
+# UB-11 drawn alone, with canvases that keep the pixels put on them: what each building of UB-11b shows, and where the picture and its label are placed.
+# The footprint of a building is 896 px wide and shown at 1/8, and the picture is the box of a four-floor building.
+CITY_GALLERY = r"""
+import "@FAKE@";
+import { ub11 } from "@DEMO@/gallery-world_pieces.js";
+import { buildingBox } from "@JS@/office/city/sizes.js";
+globalThis.ImageData = class { constructor(data, w, h) { this.data = data; this.width = w; this.height = h; } };
+const element = document.createElement;
+document.createElement = (tag) => { const n = element(tag); if (tag === "canvas") n.getContext = () => ({ putImageData: (image) => { n.pixels = image; } }); return n; };
+const column = document.createElement("div");
+ub11(column);
+const box = buildingBox({ x: 0, y: 0, w: 896 }, 4);
+const city = (cell) => ({
+  pictures: cell.querySelectorAll("canvas").map(({ pixels }) => ({ w: pixels.width, h: pixels.height, data: Buffer.from(pixels.data).toString("base64"),
+    colours: new Set(new Uint32Array(Uint8ClampedArray.from(pixels.data).buffer)).size })),
+  frames: cell.querySelectorAll(".wb-gal-bld").map((b) => b.style.props["--wb-gal-h"]),
+  tops: cell.querySelectorAll(".wb-gal-bld").map((b) => b.style.props["--wb-y"]), feet: cell.querySelectorAll(".wb-blk-wp-blabel").map((l) => l.style.props["--wb-y"]),
+});
+const out = { size: [box.w / 8, box.h / 8] };
+for (const state of ["city-default", "city-one-building"]) out[state] = city(column.querySelector(`[data-state="ub-11/${state}"]`));
+console.log(JSON.stringify(out));
+"""
+
 CAPTIONS = {
     "ub-11/fig-working": "Working · pose type, at its seat, faces up (its back to the room), screen code · with its name label and its step bubble (setting all)",
     "ub-11/fig-waiting": "Waiting for you · pose raise_hand, standing at the room's board, faces down (towards the person) · no bubble until OPEN-23 is answered",
@@ -428,6 +458,20 @@ CAPTIONS = {
     "ub-11/city-default": "Default: one building per project, labelled with its name",
     "ub-11/more-than-24": "More than 24 agents: the first 24 are drawn and the rooms of the others are drawn empty; the twin list is open on the building’s entry, which says “2 more agents are not drawn; they are listed below.”",
 }
+
+
+@needs_node
+def test_the_gallery_city_draws_a_live_building_for_each_project_with_its_label_on_the_roof(tmp_path):
+    o = run_node(tmp_path, CITY_GALLERY.replace("@DEMO@", DEMO.as_uri()))
+    three, one = o["city-default"], o["city-one-building"]
+    assert len(three["pictures"]) == 3 and len(one["pictures"]) == 1
+    for picture in three["pictures"] + one["pictures"]:
+        assert [picture["w"], picture["h"]] == o["size"], "the live painter's facade over a footprint, at the size the code gives"
+        assert picture["colours"] > 8, "a painted picture, not a blank one"
+    assert len({p["data"] for p in three["pictures"]}) == 3, "each project has its own building"
+    for cell in (three, one):
+        assert cell["frames"] == [f"{p['h']}px" for p in cell["pictures"]], "the frame is as high as the picture: a building with a back yard is lower than its picture"
+        assert cell["feet"] == cell["tops"] and all(cell["tops"]), "each label stands on the roof of its building, with no back yard between them"
 
 
 @needs_node
@@ -452,6 +496,8 @@ def test_the_gallery_section_draws_every_state_in_both_modes(tmp_path):
     assert cells["ub-11/figure-hover"]["rings"] == 1 and cells["ub-11/figure-click"]["rings"] == 0
     assert cells["ub-11/figure-focus"]["focus"] == ["Ada, working, in Engineering, 1 decision"]
     assert cells["ub-11/city-focus"]["focus"] == ["Atlas docs"] and cells["ub-11/city-hover"]["rings"] == 1
+    assert cells["ub-11/city-default"]["arts"] == 3 and cells["ub-11/city-one-building"]["arts"] == 1, "one canvas for each building the live painter drew"
+    assert not any("city art" in m for c in dark for m in c["missing"]), "no city cell is captioned as missing"
     assert cells["ub-11/more-than-24"]["focus"] == ["Northwind site, 26 agents, 2 more agents are not drawn; they are listed below."]
     assert "No agent works in this room yet." in cells["ub-11/room-empty"]["text"]
     assert "No channel is set up yet." in cells["ub-11/reception-no-channel"]["text"]
@@ -483,3 +529,64 @@ def test_the_gallery_section_is_fictional_and_draws_no_art_by_hand():
             assert word in ALLOWED, f"{word!r} in {value!r} is not a known fictional name"
     gallery = (DEMO / "gallery.js").read_text(encoding="utf-8")
     assert 'import { ub11 } from "./gallery-world_pieces.js";' in gallery and '{ id: "ub-11", title: "UB-11 · World pieces", draw: ub11 },' in gallery
+
+
+COSTUME = r"""
+import "@FAKE@";
+import { figureCanvas } from "@JS@/blocks/pixel-art.js";
+import { lookFor } from "@JS@/office/look.js";
+const look = lookFor("ada");
+const sum = (buf) => { let h = 0; for (let i = 0; i < buf.data.length; i++) h = (Math.imul(h, 31) + buf.data[i]) | 0; return h; };
+const hash = (extra) => { const got = []; figureCanvas(look, { pose: "stand", dir: "down", ...extra }, 3, { paint: (c, buf) => got.push(sum(buf)) }); return got[0]; };
+console.log(JSON.stringify({ none: hash({}), santa: hash({ costume: "santa" }), mask: hash({ costume: "mask" }), vampire: hash({ costume: "vampire" }) }));
+"""
+
+
+@needs_node
+def test_a_costume_reaches_the_renderer(tmp_path):
+    out = run_node(tmp_path, COSTUME)
+    assert out["santa"] != out["none"] and out["vampire"] != out["none"], "a costume the renderer draws changes the figure"
+    assert out["mask"] == out["none"], "a word the renderer does not draw is ignored"
+
+
+FIGURE_COSTUME = r"""
+import "@FAKE@";
+import { createFigure } from "@JS@/blocks/world-figure.js";
+import { lookFor } from "@JS@/office/look.js";
+const sum = (buf) => { let h = 0; for (let i = 0; i < buf.data.length; i++) h = (Math.imul(h, 31) + buf.data[i]) | 0; return h; };
+const seen = [];
+const fig = createFigure({ paint: (c, buf) => seen.push(sum(buf)) });
+const model = { name: "Ada", state: "working", look: lookFor("ada"), pose: "type", dir: "up", scale: 3, costume: null };
+fig.set(model); const plain = seen.pop();
+fig.set({ ...model, costume: "santa" }); const dressed = seen.pop();
+fig.setFrame(1); const dressedFrame1 = seen.pop();
+fig.set(model); fig.setFrame(1); const plainFrame1 = seen.pop();
+console.log(JSON.stringify({ plain, dressed, dressedFrame1, plainFrame1 }));
+"""
+
+
+@needs_node
+def test_a_dressed_figure_is_drawn_with_its_costume_on_every_frame(tmp_path):
+    out = run_node(tmp_path, FIGURE_COSTUME)
+    assert out["dressed"] != out["plain"], "a figure given a costume is drawn differently from the undressed one"
+    assert out["dressedFrame1"] != out["plainFrame1"], "the costume stays on when the figure changes frame"
+
+
+SAY = r"""
+import "@FAKE@";
+import { bubbleOf } from "@JS@/blocks/world-labels.js";
+const f = (extra = {}) => ({ name: "Ada", state: "idle", step: null, say: "Coffee time!", ...extra });
+const text = (setting, fig) => { const b = bubbleOf(setting, fig); return b ? [b.textContent, b.attrs.class] : null; };
+console.log(JSON.stringify({ all: text("all", f()), important: text("important", f()), none: text("none", f()), half: text("all", f({ scale: 0.5 })), full: text("all", f({ scale: 1 })),
+  handing: text("all", f({ handing: "box" })), held: text("all", f({ state: "held" })), noSay: text("all", f({ say: null })) }));
+"""
+
+
+@needs_node
+def test_an_idle_figures_line_shows_at_all_and_important_and_not_at_none_or_half_zoom(tmp_path):
+    m = run_node(tmp_path, SAY)
+    line = ["Coffee time!💬", "wb-blk-wp-bubble wb-blk-wp-say"]   # the chip's emoji is in the bubble's text: "Coffee time!" has none of its own, so the chip shows the balloon
+    assert m["all"] == line and m["important"] == line and m["full"] == line
+    assert m["none"] is None and m["half"] is None, "never at none, and not at the phone's half zoom"
+    assert m["handing"][1] != line[1] and m["held"][1] != line[1], "a figure that hands an item or is held shows its own bubble, not the line"
+    assert m["noSay"] is None

@@ -90,10 +90,10 @@ import { PLANNING, agentStates, areaOf } from "./chrome.js";
 /**
  * The mount's own memory for the open drawer (never stored): the open tab; the model row the person picked and that is not sent (a model whose fixing
  * needs the consent, drawn with the warning until the person consents); the last refusal of a Settings write and of a Profile write, in the service's
- * words; the messages to the planning agent that could not be sent.
+ * words; the messages to the planning agent that could not be sent and the sentence said under them (why the last line was not sent).
  * The memory item in edit (its id, and the service's refusal of the last save), the external-content filter of Memory, and the erase dialog open now
  * (the screen's own spec of it, so that a redraw keeps it standing).
- * @typedef {{ tab?: string, chosen?: string | null, settingsError?: string | null, profileError?: string | null, unsent?: string[],
+ * @typedef {{ tab?: string, chosen?: string | null, settingsError?: string | null, profileError?: string | null, unsent?: string[], sayNote?: string | null,
  *   editing?: { id: number, error?: string | null } | null, filter?: boolean, dialog?: import("../../screens/agent_drawer.js").EraseDialog | null,
  *   memoryError?: string | null }} DrawerMemory
  */
@@ -124,6 +124,8 @@ import { PLANNING, agentStates, areaOf } from "./chrome.js";
  *   timeline?: Read<TimelineAnswer>, memories?: Read<MemoriesAnswer>, standing?: Read<StandingAnswer>, autonomy?: Read<AutonomyAnswer>,
  *   delegations?: Read<DelegationsAnswer>, holding?: Read<HoldingAnswer>, states?: Read<StatesAnswer>,
  *   memory?: DrawerMemory,
+ *   threadClosed?: boolean,
+ *   sayWithheld?: string | null,
  * }} DrawerInput
  * @typedef {{ drawer: DrawerModel, consent: DrawnConsent | null, profile: DrawnProfile | null, memories: DrawnMemory[], chatMemories: number }} DrawerOutput
  */
@@ -217,6 +219,18 @@ export function modelWord(row) {
 /** The Model row of what the agent is fixed to: its model, else the default row. @param {AgentRow} agent */
 export function fixedRow(agent) {
   return typeof agent.model === "string" && agent.model ? agent.model : DEFAULT_ROW;
+}
+
+/**
+ * The explicit press that fixes a picked Model row (API-B5 decision D6): picking a row, by a click or an arrow key, sends nothing; this button does,
+ * with what follows said beside it. `auto` and the default widen nothing; a model id leaves the configuration waiting for accept-config.
+ * @param {string} row @returns {{ label: string, note: string }}
+ */
+export function fixOf(row) {
+  const word = modelWord(row);
+  const note = word === "auto" || word === "default" ? "auto and the default widen nothing: the change is in force at once."
+    : "Naming a model changes the project's configuration: the project then waits until you accept it in the terminal with accept-config.";
+  return { label: `Fix ${word}`, note };
 }
 
 /** The hash a profile save sends as its base: the drawn profile's sha256, or the word `none` for a file that is not there. @param {ProfileAnswer} answer */
@@ -335,7 +349,10 @@ export function modelOf(agent, answer, chosen, canConsent) {
   const model = { fixed: typeof agent.model === "string" && agent.model ? agent.model : "none of its own: the request's, else the project's default", chosen: row, models };
   const entry = commands.find((c) => c.model === modelWord(row));
   const inForce = row === agent.model && agent.consent_in_force === true;
-  if (!entry || entry.consent !== true || inForce) return { model, consent: null };
+  if (!entry || entry.consent !== true || inForce) {
+    if (entry && row !== fixedRow(agent)) model.fix = fixOf(row);   // a picked row other than the fixed one waits for its Fix press
+    return { model, consent: null };
+  }
   const warning = typeof agent.consent_warning === "string" && agent.consent_warning ? agent.consent_warning
     : typeof answer.consent_warning === "string" ? answer.consent_warning : "";
   const config = typeof agent.config_sha256 === "string" && agent.config_sha256 ? agent.config_sha256
@@ -530,10 +547,11 @@ export function profileOf(read, states, error) {
 /**
  * The Chat tab: the agent's conversation (G-32; the planning agent's is the project conversation, D-10): the person's lines and the agent's, oldest
  * first, then the lines the page could not send. A conversation read the service lacks (404) draws the one sentence.
- * @param {string} agent @param {Read<ConversationAnswer>} read @param {string[]} unsent
- * @returns {{ messages: Message[], lane: { text: string } | null }}
+ * @param {string} agent @param {Read<ConversationAnswer>} read @param {string[]} unsent @param {boolean} [closed] the thread is not open to the page (G-32): nothing is read
+ * @returns {{ messages: Message[], lane: { text: string } | null, closed?: boolean }}
  */
-export function chatOf(agent, read, unsent) {
+export function chatOf(agent, read, unsent, closed = false) {
+  if (closed) return { messages: [{ id: 0, from: "system", text: NOT_AVAILABLE }], lane: null, closed: true };
   if (!read.value && read.error && read.error.status === 404) return { messages: [{ id: 0, from: "system", text: NOT_AVAILABLE }], lane: null };
   /** @type {Message[]} */
   const messages = listOf(read.value && read.value.messages).map((m) => {
@@ -547,6 +565,40 @@ export function chatOf(agent, read, unsent) {
   });
   unsent.forEach((text, i) => messages.push({ id: -(i + 1), from: "person", text, time: "", status: "not sent" }));
   return { messages, lane: null };
+}
+
+/** What the chat says when a line typed to the planning agent is a decision command: decisions are taken on their card (decisions REQ-24), never by a typed line. */
+export const DECIDE_ON_CARD = "Decisions are taken on their card, in the inbox.";
+const DECISION_COMMAND = /^\s*\/(approve|reject|answer|release)(?=\s|$)/i;
+
+/**
+ * The decision command a typed line starts with ("approve", "reject", "answer" or "release"), or null: such a line is not sent.
+ * @param {string} text @returns {string | null}
+ */
+export function typedDecision(text) {
+  // What the service's parser sees (runtime/ops_core.py `_text`, line 198-202, with CONTROL at line 68: every C0 control but tab and newline, and DEL,
+  // becomes a space; then `.strip()`, which also takes U+0085) before `parse_chat` (runtime/operations.py, line 1946) splits on the first ASCII space.
+  // The page's `\s` lacks U+0085, so it is taken here. A full-width slash or a zero-width character before the slash is no command to the service.
+  const seen = String(text).replace(/[\x00-\x08\x0b-\x1f\x7f]/g, " ").replace(/^[\s\u0085]+/, "");
+  const found = DECISION_COMMAND.exec(seen);
+  return found ? found[1].toLowerCase() : null;
+}
+
+/**
+ * The Chat tab with the drawer's own lines under it: the sentence of the last line that was not sent, and the withheld line when the page's policy
+ * withholds `say` (the composer is then not drawn: `closed`). A closed thread (G-32) is returned as it is.
+ * @param {{ messages: Message[], lane: { text: string } | null, closed?: boolean }} chat @param {string | null} note @param {string | null} withheld
+ * @returns {{ messages: Message[], lane: { text: string } | null, closed?: boolean }}
+ */
+export function chatWith(chat, note, withheld) {
+  if (chat.closed) return chat;
+  const messages = [...chat.messages];
+  if (note) messages.push({ id: -1000, from: "system", text: note });
+  if (withheld) {
+    messages.push({ id: -1001, from: "system", text: withheld });
+    return { ...chat, messages, closed: true };
+  }
+  return { ...chat, messages };
 }
 
 /**
@@ -626,7 +678,7 @@ export function drawerOf(input) {
   const drawer = {
     state: "ready", agent: head, tab,
     now: { needs, now: nowData, tasks: taskRows, timeline },
-    chat: chatOf(name, input.conversation, listOf(memory.unsent)),
+    chat: chatWith(chatOf(name, input.conversation, listOf(memory.unsent), input.threadClosed === true), memory.sayNote || null, input.sayWithheld || null),
     profile: { profile: profiled.profile, stats: statsOf(agent), memory: memoryData },
     settings: { mode: modeOf(agent, memory.settingsError, input.standing || GONE), model: modelled.model,
       autonomy: autonomyOf(agent, input.projectName || project, input.autonomy || GONE, input.holding || GONE) },

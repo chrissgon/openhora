@@ -440,7 +440,7 @@ export function hang(b, cordX, top, floorY, rx) {
 // ---------------------------------------------------------------- the outside
 
 export const LAWN = ramp('#6dae4f', 0.06);
-export const PAVE = ramp('#b9b4aa', 0.05);
+const PAVE = ramp('#b9b4aa', 0.05);
 
 /**
  * Grass in a rectangle: a base, tufts and a few dark blades; `tone` gives another base (a tint of the season).

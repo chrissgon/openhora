@@ -1550,7 +1550,7 @@ from ops_media_watch import video_watch  # noqa: E402,F401  (V1c-3: watching a v
 from ops_media_phone import video_phone_in, video_phone_posts, video_phone_reply, video_phone_run, video_phone_start  # noqa: E402,F401  (V1d-1: a video from a messaging app)
 from ops_media_cloud import video_phone_fetch  # noqa: E402,F401  (V1d-3: a recording from a Drive link)
 from ops_media_remove import media_remove  # noqa: E402,F401  (media-remove: one recording removed for good)
-from ops_media_stock import video_credits, video_media_approve, video_render_scan, video_media_fetch_picks, video_media_find, video_media_sheet_file  # noqa: E402,F401  (V9b-3a: the licensed pictures of a video)
+from ops_media_stock import video_credits, video_media_approve, video_render_scan, video_media_fetch_picks, video_media_find, video_media_set, video_media_sheet_file  # noqa: E402,F401  (V9b-3a: the licensed pictures of a video)
 from ops_audio import audio_fetch, audio_find, audio_import, audio_keep, audio_list, audio_listen_file, audio_remove, audio_role, audio_starter, video_audio_approve  # noqa: E402,F401  (VQ-P5-2: the person's own sounds and the approval of a video's sounds; VQ-P5-3b: sounds found online)
 from ops_draft import video_draft_approve  # noqa: E402,F401  (VQ-P11-2: the person's word on the draft of a video)
 from ops_media_websearch import video_media_approve_asset, video_media_websearch  # noqa: E402,F401  (V9b-3b: the pictures of a video found on the open web)

@@ -12,7 +12,8 @@
 //     Check for updates and Keep as version → `source-refresh` with no body; the description's Save → `source-describe`; Remove from Archive →
 //     `source-remove` (G-28), then the Archive with the line and its Undo;
 //   - the reminders: `reminders` (with the recently cancelled, G-12) and `reminder-recipients` (G-11); Set reminder → `remind` with the recipient's
-//     reference (`to` for a service that lacks the recipients read); Forget → `reminder-forget`; Restore → `reminder-restore`.
+//     reference (while the service lacks the recipients read, one line stands where New reminder would); Forget → `reminder-forget`; Restore →
+//     `reminder-restore`.
 // No route of the service is named here: every call goes through the client the shell gives (`ctx.api`), and nothing is written that the person did
 // not press. The refusal of a write is drawn as the service's own sentence where the control stands; a write's answer asks one reload of every read
 // (the client's `onWrite`, which the shell registers). A read is held while its panel shows it and let go when it no longer does (one read per resource).
@@ -26,6 +27,8 @@ import { createScreen as createArchiveScreen } from "../../screens/archive_panel
 import { createScreen as createSourceScreen } from "../../screens/source_panel.js";
 import { createScreen as createRemindersScreen } from "../../screens/reminders_panel.js";
 import { shows } from "../../screens/frame.js";
+import { routeMissing } from "../models/gaps.js";
+import { plainFileName } from "../models/upload-name.js";
 import { newSourceView, PICKERS } from "../../blocks/place-new-source.js";
 import { controlHash, objectHash } from "../routes.js";
 import * as M from "../models/places.js";
@@ -74,10 +77,9 @@ const without = (errors, id) => Object.fromEntries(Object.entries(errors).filter
 /** @param {unknown} value @returns {value is Record<string, unknown>} */
 const isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 
-/** Whether a refusal is a route the service does not have (404 with no sentence of its own): an older service. @param {unknown} e */
+/** Whether a refusal is a route the service does not have (a 404 with no sentence of its own, or a 405 method): an older service. @param {unknown} e */
 function missing(e) {
-  const found = /** @type {{ status?: unknown, word?: unknown, message?: unknown }} */ (e && typeof e === "object" ? e : {});
-  return found.status === 404 && (!found.message || found.message === found.word);
+  return routeMissing(/** @type {any} */ (e));
 }
 
 /** @type {import("./index.js").Mount} */
@@ -371,6 +373,7 @@ export function mount(first) {
     async function add(given) {
       if (busy || !project) return;
       busy = true;
+      draw();
       const p = project;
       const caps = stateOf(R.sources()).value;
       const cap = isObject(caps) && isObject(caps.caps) && typeof caps.caps.original_bytes === "number" ? caps.caps.original_bytes : null;
@@ -384,6 +387,7 @@ export function mount(first) {
         if (item.refused) { left.push({ ...entry, refused: item.refused }); continue; }
         try {
           const content = await base64Of(entry.file);
+          const plain = plainFileName(item.name);
           /** @type {Record<string, string>} */
           const fields = { source_id: item.short, name: item.name, content_base64: content };
           if (item.description) fields.description = item.description;
@@ -393,7 +397,7 @@ export function mount(first) {
             if (!missing(e)) throw e;
             // a service that lacks the one-request add: the source is registered, then its file is sent
             await ctx.api.sourceAdd(p, item.short, "file", item.name, item.description ? { description: item.description } : {});
-            await ctx.api.sourceImport(p, item.short, item.name, content);
+            await ctx.api.sourceImport(p, item.short, plain, content);
           }
           done.push(item.short);
         } catch (e) {
@@ -422,6 +426,7 @@ export function mount(first) {
       const kind = provider();
       if (busy || !project || !kind) return;
       busy = true;
+      draw();
       const p = project;
       const items = listed().filter((i) => checked.includes(i.id));
       const plan = M.addPlan({ files: items.map((i) => ({ name: i.name, size: typeof i.bytes === "number" ? i.bytes : 0 })), one: items.length === 1 ? given : null });
@@ -481,7 +486,7 @@ export function mount(first) {
               browseError: listing.error, crumbs: root ? [root, ...path.map((x) => x.name)] : [], query, picked: checked });
             names = M.browseItems(listing.value).filter((i) => checked.includes(i.id)).map((i) => i.name);
           }
-          const model = M.newSourceModel({ place, files: picked, one, picker, pickedNames: names, error: pickError });
+          const model = M.newSourceModel({ place, files: picked, one, picker, pickedNames: names, error: pickError, busy });
           const key = `new ${JSON.stringify(model)}`;
           if (key === last && shows(f, screen.panel.el)) return;
           if (!shows(f, screen.panel.el)) screen.set({ archive });
@@ -559,7 +564,7 @@ export function mount(first) {
         const n = newest();
         const size = Number(chosen.size) || 0;
         memory = { ...memory, line: null, upload: { open: true, file: { name: String(chosen.name), size },
-          error: limit !== null && size > limit ? `${chosen.name} is larger than ${M.sizeWords(limit)}.` : null,
+          error: limit !== null && size > limit ? `${chosen.name} is larger than ${M.sizeWords(limit, true)}.` : null,
           warning: n ? M.typeWarning(String(chosen.name), n.name, n.version) : null } };
         draw();
       },
@@ -569,9 +574,13 @@ export function mount(first) {
         const chosen = file;
         if (!chosen || !project || (memory.upload && memory.upload.error)) return;
         const p = project;
-        write(async () => ctx.api.sourceImport(p, id(), String(chosen.name), await base64Of(chosen)),
+        if (busy) return;
+        // the converter can take 20 to 30 seconds: Upload reads "Uploading..." and is off until the answer or the refusal
+        memory = { ...memory, upload: { ...(memory.upload || {}), busy: true } };
+        draw();
+        write(async () => ctx.api.sourceImport(p, id(), plainFileName(String(chosen.name)), await base64Of(chosen)),
           (answer) => { file = null; return { line: M.importWords(answer) }; },
-          (sentence) => ({ ...memory, upload: { ...(memory.upload || {}), open: true, error: sentence } }));
+          (sentence) => ({ ...memory, upload: { ...(memory.upload || {}), open: true, busy: false, error: sentence } }));
       },
       onCheck: () => refresh(),
       onKeep: () => refresh(),
@@ -720,10 +729,8 @@ export function mount(first) {
       onSet: (value) => {
         if (!project) return;
         const p = project;
-        // the recipient's reference of `reminder-recipients` (G-11); a service that lacks that read takes the chat as `to`
-        const recipients = stateOf(R.recipients());
-        const by = recipients.error && M.isMissing(recipients.error) ? { to: value.recipient } : { recipient: value.recipient };
-        write(() => ctx.api.remind(p, value.time, value.text, by), (answer) => {
+        // the recipient's reference of `reminder-recipients` (G-11): the form is offered only when that read exists
+        write(() => ctx.api.remind(p, value.time, value.text, { recipient: value.recipient }), (answer) => {
           const a = isObject(answer) ? answer : {};
           const made = isObject(a.reminder) && typeof a.reminder.id === "number" ? a.reminder.id : null;
           saved = typeof a.reply === "string" ? a.reply : null;
@@ -768,8 +775,8 @@ export function mount(first) {
       drawing(() => {
         const state = stateOf(R.reminders());
         const recipients = stateOf(R.recipients());
-        const reminders = M.remindersModel({ reminders: state.value, error: state.error, canWrite: ctx.can("remind") && ctx.can("reminder-forget")
-          && ctx.can("reminder-restore"), memory: { forgotten, rowErrors, saved, fresh } });
+        const reminders = M.remindersModel({ reminders: state.value, error: state.error, canWrite: ctx.can("reminder-forget") && ctx.can("reminder-restore"),
+          canSet: ctx.can("remind"), unsettable: M.isMissing(recipients.error), memory: { forgotten, rowErrors, saved, fresh } });
         if (!reminders) return;
         if (!recipients.value && !recipients.error) return;
         const people = JSON.stringify([recipients.value, recipients.error && recipients.error.word]);
