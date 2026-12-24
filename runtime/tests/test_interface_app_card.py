@@ -116,7 +116,7 @@ const win = {
     host: """ + json.dumps(host) + r""",
     replace(v) { entries[index] = v; later(() => fire("hashchange")); },
   },
-  history: { back() { if (index > 0) { index -= 1; later(() => fire("hashchange")); } } },
+  history: { back() { if (index > 0) { index -= 1; later(() => { fire("popstate"); fire("hashchange"); }); } } },
   matchMedia: () => media,
   addEventListener(type, fn) { (listeners[type] ||= []).push(fn); }, removeEventListener() {},
   setTimeout: () => 0, clearTimeout() {},

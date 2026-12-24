@@ -6,6 +6,7 @@ Written 2026-12-22 for a cloud session and kept up to date by each package. The 
 
 | Commit | What |
 |---|---|
+| the CW6c merge | CW6c: two closes in one moment no longer ask for two Backs, and a close never leaves the page from its first entry (W2-140) |
 | the CW6b merge | CW6b: the last clean-up: cold light tiles over several frames, each ground storey's own glass at night, the phone's tile budget, one move to the overview, names that follow a drag and stay under the panels, corners for the whole flight on the phone, "+" from the desk's overview to the nearest building, sizes said as the runtime says them; what differs from r3 is in "Amendments as built" J, the decisions are W2-125 to W2-139 |
 | the CL5 merge | CL5: one building mark, its corners outside the box (I; W2-117 to W2-124); `checks.py` gained `bmark-outside` |
 | the CL4 merge | CL4, CL-P2 and NF: the levels, the overview, the never-outside clamp, the held level, the interiors' rescale and the night rule (H; W2-104 to W2-116); `checks.py` gained `no-outside` and `night-flash`. The table of W2-65 and W2-67 is in that merge |
