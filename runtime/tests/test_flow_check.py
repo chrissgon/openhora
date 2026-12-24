@@ -36,13 +36,16 @@ def flow(*tasks, params=None):
     return flow_files.normalise(data, "demo", ROOT)
 
 
-@pytest.fixture
-def research_runs(monkeypatch):
-    """The research skill as one a run takes. In this checkout it has no runtime manifest yet (#1439), so no split is offered."""
-    monkeypatch.setattr(flow_check, "can_research", lambda root: flow_check.requires_web("core-research", root))
+def test_the_split_inserts_the_research_skill_of_the_checkout_which_a_run_takes():
+    found = flow_check.check(flow(INGEST, {"key": "market", "skill": "biz-market-analysis", "depends_on": ["ingest-survey"]}), ROOT)
+    [one] = found["findings"]
+    assert flow_check.can_research(ROOT) and one["split"] is True and one["ask"] is None
 
 
-def test_the_split_inserts_no_skill_that_cannot_be_run():
+def test_the_split_inserts_no_skill_that_cannot_be_run(monkeypatch):
+    def no_manifest(root, skill):
+        raise flow_check.manifest.ManifestError(f"{skill} has no runtime manifest")
+    monkeypatch.setattr(flow_check.manifest, "load", no_manifest)
     found = flow_check.check(flow(INGEST, {"key": "market", "skill": "biz-market-analysis", "depends_on": ["ingest-survey"]}), ROOT)
     [one] = found["findings"]
     assert not flow_check.can_research(ROOT) and one["split"] is False and one["ask"] == flow_check.ASK
@@ -59,7 +62,7 @@ def test_the_two_skills_the_decision_names_require_the_web_and_list_the_brief_am
     assert not flow_check.requires_web("eng-implement", ROOT)
 
 
-def test_an_ingest_then_a_skill_that_requires_the_web_is_refused_and_the_split_is_offered(research_runs):
+def test_an_ingest_then_a_skill_that_requires_the_web_is_refused_and_the_split_is_offered():
     found = flow_check.check(flow(INGEST, {"key": "market", "skill": "biz-market-analysis", "depends_on": ["ingest-survey"]}), ROOT)
     assert found["ok"] is False and len(found["findings"]) == 1
     [one] = found["findings"]
@@ -91,7 +94,7 @@ def test_a_skill_that_reads_no_brief_is_refused_with_a_question_for_the_person_a
         flow_check.apply_split(bare, ROOT)
 
 
-def test_the_split_puts_a_research_task_with_the_web_and_no_source_before_the_skill_which_then_runs_without_the_web(research_runs):
+def test_the_split_puts_a_research_task_with_the_web_and_no_source_before_the_skill_which_then_runs_without_the_web():
     before = flow(INGEST, {"key": "market", "skill": "biz-market-analysis", "depends_on": ["ingest-survey"], "text": "Size the {topic} market."},
                   params={"topic": {"description": "the market", "default": "dental"}})
     after = flow_check.apply_split(before, ROOT)
@@ -107,7 +110,7 @@ def test_the_split_puts_a_research_task_with_the_web_and_no_source_before_the_sk
     assert before["tasks"][1].get("web") is None                # the original is not changed
 
 
-def test_the_research_task_keeps_the_dependencies_that_bring_no_source_and_a_second_split_gets_its_own_key(research_runs):
+def test_the_research_task_keeps_the_dependencies_that_bring_no_source_and_a_second_split_gets_its_own_key():
     big = flow(INGEST, {"key": "scope", "skill": "eng-implement"},
                {"key": "market", "skill": "biz-market-analysis", "depends_on": ["ingest-survey", "scope"]},
                {"key": "icp", "skill": "biz-icp-positioning", "depends_on": ["market"], "sources": ["interviews"]})

@@ -102,6 +102,9 @@ MAX_DELIVERIES = 8               # each delivery costs one run of the router
 BRIEF_SKILL = roles.load()["brief"]  # runtime/roles.json: a route to it plans one brief task, and the delivery is routed again after it
 BRIEFS_DIR = "docs/workbench/briefs/"
 BACKLOG = "docs/product/backlog.md"
+# A required input whose absence stops no skill: every row that marks it `yes` says how to go on without it (what eng-implement
+# detects from the manifest), so the refusal of its writer takes no delivery down (#882).
+DONE_WITHOUT = ("AGENTS.md",)
 SUBTASK_SKILL = roles.load()["subtask"]  # runtime/roles.json: the one skill a sub-task runs in this stage (a product-backlog task)
 SUBTASKS_PER_PLAN = 20
 DELIVERIES_FLOW = "deliveries"   # the flow label of a plan of several deliveries: no flow file has this name
@@ -832,11 +835,11 @@ def _required_rows(skill: str, root: str) -> list:
 def _needed_refusal(skills: list, planned: list, refused: list, root: str, exists):
     """The first refused delivery (of refused: (record, the skills it asked for)) that writes a required input of one of these
     skills which the project does not have (exists) and no planned skill writes, as the record of the delivery that needs it,
-    or None. An input a skill only may read takes nothing down."""
+    or None. An input a skill only may read takes nothing down, and neither does one of DONE_WITHOUT."""
     written = [o for d in _declared(planned, root).values() for o in d["outputs"]]
     for skill in skills:
         for row in _required_rows(skill, root):
-            if any(exists(path) or any(same_artifact(path, o) for o in written) for path in row):
+            if any(path in DONE_WITHOUT or exists(path) or any(same_artifact(path, o) for o in written) for path in row):
                 continue
             for record, theirs in refused:
                 writes = [o for d in _declared(theirs, root).values() for o in d["outputs"]]

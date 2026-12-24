@@ -57,13 +57,13 @@ def test_one_delivery_that_cannot_be_run_leaves_the_others_planned():
         return {"item": item, "reply": f"reply {skill}", "route": {"kind": "route", "line": skill,
                                                                   "checked": {"ok": True, "skill": skill}}}
     out = plan.combine({"id": 1, "title": "Two", "text": "- a\n- b"},
-                       [routed("a", "biz-market-analysis"), routed("b", "core-research")], {}, {}, str(st.REPO), pack=[],
+                       [routed("a", "biz-market-analysis"), routed("b", "eng-codebase-map")], {}, {}, str(st.REPO), pack=[],
                        limits={"max_running": 1, "timeout_seconds": 60, "retries": 0}, past=[], imported={})
     assert [t["skill"] for t in out["tasks"]] == ["biz-market-analysis"]
     [left] = out["unrouted"]
     assert (left["item"], left["why"], left["not_runnable"]["skill"]) == (
-        "b", "the skill core-research cannot be run yet", "core-research")
-    assert "Not planned 1: b. This cannot be done yet." in out["plan"]["body"] and "core-research" not in out["plan"]["body"]
+        "b", "the skill eng-codebase-map cannot be run yet", "eng-codebase-map")
+    assert "Not planned 1: b. This cannot be done yet." in out["plan"]["body"] and "eng-codebase-map" not in out["plan"]["body"]
 
 
 def test_every_skill_of_a_built_in_flow_can_be_planned():
@@ -150,14 +150,24 @@ def test_a_delivery_whose_input_the_project_already_has_is_planned():
 
 
 def test_a_delivery_that_only_may_read_what_a_refused_one_writes_is_planned():
-    assert [t["skill"] for t in two("core-research", "product-prd")["tasks"]] == ["product-prd"]
+    assert [t["skill"] for t in two("eng-codebase-map", "product-prd")["tasks"]] == ["product-prd"]
 
 
-def test_a_required_input_takes_a_delivery_down_only_in_a_project_that_lacks_it():
-    """eng-implement marks the project's AGENTS.md as required."""
-    assert two("core-agents-md", "eng-implement")["tasks"] == []
-    out = two("core-agents-md", "eng-implement", exists=lambda path: path == "AGENTS.md")
-    assert [t["skill"] for t in out["tasks"]] == ["eng-implement"]
+def test_a_refused_core_agents_md_takes_no_delivery_down():
+    """eng-implement marks the project's AGENTS.md as required, and its own table says what to do without it (#882)."""
+    assert [t["skill"] for t in two("core-agents-md", "eng-implement")["tasks"]] == ["eng-implement"]
+
+
+def test_every_skill_that_requires_agents_md_says_how_to_go_on_without_it():
+    """What plan.DONE_WITHOUT rests on: a row that starts to stop on a missing AGENTS.md fails here."""
+    rows = {}
+    for path in sorted((st.REPO / "skills").glob("*/SKILL.md")):
+        for line in path.read_text(encoding="utf-8").splitlines():
+            cells = [c.strip() for c in line.split("|")[1:-1]]
+            if len(cells) == 3 and "AGENTS.md" in cells[0] and cells[1] == "yes":
+                rows[path.parent.name] = cells[2]
+    assert "eng-implement" in rows and plan.DONE_WITHOUT == ("AGENTS.md",)
+    assert [name for name, missing in rows.items() if not missing.startswith(("Detect", "Read", "Search"))] == []
 
 
 def test_a_delivery_routed_again_after_its_brief_records_the_refusal_and_shows_no_path_and_no_words_of_the_agent(deliveries):
