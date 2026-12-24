@@ -206,7 +206,7 @@ def test_vacuity_a_note_that_reads_the_shared_message_binds_to_the_wrong_one(pho
 # --- 2. a request of its own is a new line -----------------------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("line", [WRITE, "cancela o pedido 99"])
+@pytest.mark.parametrize("line", ["cancela o pedido 99"])      # a write in words is read by the model on a messaging app (conversation package 3)
 def test_within_the_window_a_line_that_code_recognises_as_a_request_is_new_and_the_question_stays_open(phone, wall, line):
     question = ask(phone, "pt-BR")
     wall.later(300)
@@ -220,7 +220,10 @@ def test_within_the_window_a_line_that_code_recognises_as_a_request_is_new_and_t
 
 def test_a_reminder_line_a_write_line_and_a_read_are_requests_and_a_plain_sentence_and_a_state_question_are_not():
     ctx = {"cfg": {"language": "en"}}
-    for line in (WRITE, REMINDER, "cancel request 3", "stop task 5", "add file 3", READ, "list my emails", "show the agents"):
+    for line in (WRITE, REMINDER):
+        assert ops_natural.recognises(ctx, line, "messaging", "telegram:1") is False, line      # the model reads it with the question in view (conversation package 3)
+        assert ops_natural.recognises(ctx, line, "page", None) is True, line
+    for line in ("cancel request 3", "stop task 5", "add file 3", READ, "list my emails", "show the agents"):
         assert ops_natural.recognises(ctx, line, "messaging", "telegram:1") is True, line
     for line in (ANSWER, "yes, an event", "the second one", "progress", "status", "what is running"):      # the state questions are the one thing of code's lists that stays an answer (S4b, decision)
         assert ops_natural.recognises(ctx, line, "messaging", "telegram:1") is False, line

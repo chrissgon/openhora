@@ -1268,7 +1268,9 @@ def _check_answer(obj, line, frame, ops, now_local, zone, allowed) -> dict:
     given = set(obj) - {"v", "kind", "answers_item"}
     out = {"kind": "answer", "error": None, "item": item["id"], "need": need}
     if need == "text":
-        return out if not given else _invalid("E_SHAPE")
+        if given:
+            return _invalid("E_SHAPE")
+        return _clarify("private-route") if turn_gate.private_line(line) else out      # a private line never reaches the planning agent as the answer to its question (L63)
     if need == "option":
         if given != {"option"} or obj["option"] > item["options"]:
             return _invalid("E_SHAPE")
