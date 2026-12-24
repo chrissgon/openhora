@@ -70,7 +70,7 @@ Read these before you match a row:
 |--------|-------|
 | Understand an existing codebase's architecture | eng-codebase-map |
 | Design the architecture for a feature or system; ADRs | eng-architecture |
-| Choose between technical approaches | eng-tradeoffs |
+| Choose between technical approaches to a change in the code | eng-tradeoffs |
 | What does this change touch; dependencies; blast radius | eng-impact-analysis |
 | Why does this bug happen (no fixing) | eng-root-cause |
 | Write failing unit tests before code | eng-unit-tests |
@@ -141,7 +141,7 @@ Read these before you match a row:
 | Create or update the project's instruction file | core-agents-md |
 | Interrogate me about a plan until we agree | core-clarify |
 | Research a question with sources | core-research |
-| Find what's wrong with this plan or artifact; stress-test it; a second opinion before building | core-critique |
+| Find what's wrong with this plan or artifact (not a code diff); stress-test it; a second opinion before building | core-critique |
 | Create or improve a skill of the workbench | core-skill-creator |
 | Security audit of the workbench itself; vet a skill from outside before it is installed ("is this skill safe?") | core-security-audit |
 
