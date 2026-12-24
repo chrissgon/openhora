@@ -86,6 +86,12 @@ def test_a_line_that_keeps_the_plan_opens_it_again_once(project):
     assert plan_confirm.take(project, ME, yes)["id"] == yes["item"]
 
 
+def test_the_person_is_told_once_that_a_line_ended_the_plan(project):
+    asks(project)
+    moment = moment_of(project, "a line")
+    assert plan_confirm.line_ended(moment) is True and plan_confirm.line_ended(moment) is False
+
+
 def test_an_earlier_line_does_not_open_a_plan_that_a_later_line_closed(project):
     yes = asks(project)
     first, second = plan_confirm.arrive(project, ME, "yes"), plan_confirm.arrive(project, ME, "no, not that one")
@@ -387,6 +393,13 @@ def test_a_draft_made_since_does_not_take_the_answer_from_the_question_that_stil
     drafts.put("messaging", ME, {"kind": "remind", **natural._draft("time", "one", "remind me", "call the bank")}, "remind")
     go(world, "yes", moment, 7, monkeypatch)
     assert routed == [7] and drafts.get("messaging", ME) is not None
+
+
+def test_a_no_said_with_a_draft_open_is_not_told_that_the_question_is_gone(world, project, routed, monkeypatch):  # noqa: F811
+    """The person may have said it to the draft, which still waits: it is not a word whose question ended."""
+    drafts.put("messaging", ME, {"kind": "remind", **natural._draft("time", "one", "remind me", "call the bank")}, "remind")
+    out = go(world, "no", moment_of(project, "no", question=7, draft=drafts.get("messaging", ME)), 8, monkeypatch)
+    assert out != phrases.text("QUESTION_GONE", world["ctx"]["cfg"])
 
 
 def test_a_try_that_reached_the_router_is_a_walked_line(world, project, routed, monkeypatch):  # noqa: F811

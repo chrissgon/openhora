@@ -194,7 +194,7 @@ def test_any_other_operation_the_router_names_runs_with_the_router_free(asking, 
 
 
 @pytest.mark.parametrize("how", ["terminal", "queued-line", "queued-request"])
-@pytest.mark.parametrize("name", sorted(set(ops_natural.HELD_OPS) - {"ask"}))
+@pytest.mark.parametrize("name", ["file-ask", "mail-ask", "research"])
 def test_the_other_operations_that_run_a_model_keep_the_router_their_line_took(asking, monkeypatch, name, how):
     """LINE-ONCE-2: `file-ask`, `mail-ask` and `research` take the same lock as `ask`, so another shell could take it in between. Their own tests hold what each does with `held`."""
     router_says(asking, OPERATION.format(name=name))
@@ -206,7 +206,7 @@ def test_the_other_operations_that_run_a_model_keep_the_router_their_line_took(a
 
 
 @pytest.mark.parametrize("held", [False, True])
-@pytest.mark.parametrize("name", sorted(set(ops_natural.HELD_OPS) - {"ask"}))
+@pytest.mark.parametrize("name", ["file-ask", "mail-ask", "research"])
 def test_the_dispatcher_tells_each_operation_whether_its_caller_holds_the_router(asking, monkeypatch, name, held):
     seen = []
     monkeypatch.setattr(st.load("ops_" + name.replace("-", "_")), "reply", lambda *a, **k: seen.append(k["held"]) or "done")
@@ -274,6 +274,42 @@ def test_a_request_that_a_dead_process_left_in_the_queue_is_told_as_not_planned_
     monkeypatch.setattr(ops_say, "queue_stale", lambda: -1.0)
     assert ops_say._take(ctx) is None and queue(asking) == []
     assert len(replies(asking)) == (state != "planned")
+
+
+def test_a_queued_line_whose_plan_is_there_is_not_told_as_unanswered_when_the_process_died_before_the_reply(asking, monkeypatch):
+    prepare(asking, "queued-line")
+    router_says(asking, FLOW)
+
+    def die(*a, **k):
+        raise KeyboardInterrupt
+    with monkeypatch.context() as patched:
+        patched.setattr(ops_say, "_say_and_unqueue", die)
+        patched.setattr(ops_say, "_unqueue", lambda *a, **k: None)      # a dead process takes nothing off
+        with pytest.raises(KeyboardInterrupt):
+            ops.route_queued(asking["path"])
+    ctx = ops_core.context(asking["path"])
+    [entry] = ops_say._queue_read(ctx)
+    assert ctx["store"].pending_list(ctx["conn"], "open", entry["request"]), "the plan is there"
+    monkeypatch.setattr(ops_say, "queue_stale", lambda: -1.0)
+    assert ops_say._take(ctx) is None and queue(asking) == [] and replies(asking) == []
+
+
+@pytest.mark.parametrize("how", ["queued-line", "queued-request"])
+def test_an_entry_of_a_dead_process_waits_when_the_store_cannot_be_written_and_is_told_later(asking, monkeypatch, how):
+    prepare(asking, how)
+    ctx = ops_core.context(asking["path"])
+    assert ops_say._take(ctx) is not None
+    monkeypatch.setattr(ops_say, "queue_stale", lambda: -1.0)
+    real, hits = ctx["store"].message_add, []
+
+    def add(conn, *a, **k):
+        if not hits:
+            hits.append(1)
+            raise ctx["store"].StoreError("the store is busy")
+        return real(conn, *a, **k)
+    monkeypatch.setattr(ctx["store"], "message_add", add)
+    assert ops_say._take(ctx) is None and hits and len(queue(asking)) == 1 and replies(asking) == []
+    assert ops_say._take(ctx) is None and queue(asking) == [] and len(replies(asking)) == 1
 
 
 def test_an_answer_is_stored_when_the_queue_is_held_for_too_long(asking, monkeypatch):

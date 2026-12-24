@@ -218,7 +218,7 @@ def ask(project: str, ctx: dict, name: str, args: dict, said: str, sender, extra
     state["sha256"] = plan_sha256(key[0], sender, name, kept, when, routed, bound, choices, question_done)
     question = state["question"] if choices else head + " " + phrases.text("PLAN_ASK", cfg)
     item = _keep(key, state, question, {(extras.get("moment") or {}).get("line") or _line_digest(said)})
-    extras["plan_confirm"] = {"item": item["id"], "sha256": state["sha256"], "op": name, **({"choices": [c["label"] for c in choices]} if choices else {})}
+    extras["plan_confirm"] = {"item": item["id"], "sha256": state["sha256"], "op": name, **({"again": True} if item["again"] else {}), **({"choices": [c["label"] for c in choices]} if choices else {})}
     extras["stored"] = phrases.text("PLAN_STORED", cfg)
     return question
 
@@ -227,12 +227,13 @@ def _keep(key: tuple, state: dict, question: str, lines: set) -> dict:
     """Keep the plan of `state`, asked with `question`, and return its item. The very same call asked again (a line the platform delivered twice) is one plan, which both questions name and which runs
     once; it is another asking of it (`asked`), which a line that came before it neither answers nor ends. `lines`: the digests of the lines it was asked for, never a word of them."""
     item = pending_items.new_item("plan-confirm", *key, state=state)
-    item.update(asked=secrets.token_hex(8), question=question, lines=set(lines))
+    item.update(asked=secrets.token_hex(8), question=question, lines=set(lines), again=False)      # `again`: the plan was asked before, so a question that cannot be sent now drops nothing
 
     def same(old):
         if _age(old) >= PLAN_TTL or old["state"]["sha256"] != state["sha256"]:
             return False
         item["lines"] |= old.get("lines", set())
+        item["again"] = True
         return True
     pending_items.put_over(item, same)
     return item
@@ -267,6 +268,12 @@ def seen(project: str, sender, moment=None):
     """The plan a line may act on: the one that was live when it arrived, if it still is, never a newer one, nor a newer asking of the same. Without a moment, the live plan."""
     item = live(project, sender)
     return item if moment is None or (item is not None and item["id"] == moment["plan"] and item["asked"] == moment["asked"]) else None
+
+
+def own(project: str, sender, moment):
+    """The live plan when it was asked for the very line of `moment`, before that line came or since (two deliveries that arrived together), else None."""
+    item = live(project, sender)
+    return item if moment is not None and item is not None and moment["line"] in item["lines"] else None
 
 
 def settle(moment, keep: bool = False) -> bool:
@@ -391,7 +398,7 @@ def again(item: dict, ctx: dict, extras: dict) -> str:
     """The question of the plan that asks for an account, again, for the bridge to send with its buttons: the plan stays as it is (same item, same hash) and nothing is read."""
     state = item["state"]
     extras["plan_keep"] = True
-    extras["plan_confirm"] = {"item": item["id"], "sha256": state["sha256"], "op": state["op"], "choices": [c["label"] for c in state["choices"]]}
+    extras["plan_confirm"] = {"item": item["id"], "sha256": state["sha256"], "op": state["op"], "again": True, "choices": [c["label"] for c in state["choices"]]}
     extras["stored"] = phrases.text("PLAN_STORED", ctx["cfg"])
     return state["question"]
 
@@ -400,7 +407,7 @@ def repeat(project: str, ctx: dict, item: dict, sender, extras: dict) -> str:
     """The question of a live plan, again, for the line it was asked for (the platform delivered the line twice): the same plan, asked once more, and no model reads the line."""
     state = item["state"]
     kept = _keep(_key(project, sender), state, item["question"], item["lines"])
-    extras["plan_confirm"] = {"item": kept["id"], "sha256": state["sha256"], "op": state["op"], **({"choices": [c["label"] for c in state["choices"]]} if state.get("choices") else {})}
+    extras["plan_confirm"] = {"item": kept["id"], "sha256": state["sha256"], "op": state["op"], "again": True, **({"choices": [c["label"] for c in state["choices"]]} if state.get("choices") else {})}
     extras["stored"] = phrases.text("PLAN_STORED", ctx["cfg"])
     return item["question"]
 

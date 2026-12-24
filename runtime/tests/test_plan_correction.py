@@ -120,7 +120,7 @@ def test_a_number_the_line_does_not_write_is_refused_and_no_plan_is_asked(typed)
     say(typed, OWNER, "quero cancelar o pedido 3")
     typed.says["text"] = text("answer", answers_item="i1", confirm="no", slot="id", span="5")      # the line writes 4
     out = say(typed, OWNER, "não, é o pedido 4")      # validate: allow english-only -- the Portuguese line under test
-    assert out["reply"] == phrases.text("IX_ASK_AGAIN", typed.cfg) and "plan_confirm" not in out and typed.said_commands == []
+    assert out["reply"] == phrases.text("IX_ASK_AGAIN", typed.cfg) + "\n\n" + phrases.text("PLAN_ENDED", typed.cfg) and "plan_confirm" not in out and typed.said_commands == []
     assert ops.plan_live(typed.world["path"], OWNER) is None, "the line asked no new plan: the old one is gone, as before"
 
 
@@ -170,7 +170,7 @@ def test_a_models_yes_to_a_list_is_never_turned_into_a_revised_plan(rig):
     first_plan(rig)
     rig.says["text"] = text("answer", answers_item="i1", confirm="yes")
     out = say(rig, OWNER, "sim, a de amanha")
-    assert out["reply"] == phrases.text("IX_ASK_AGAIN", rig.cfg) and "plan_confirm" not in out and reads == []
+    assert out["reply"] == phrases.text("IX_ASK_AGAIN", rig.cfg) + "\n\n" + phrases.text("PLAN_ENDED", rig.cfg) and "plan_confirm" not in out and reads == []
 
 
 # --- 6. a no without a new detail drops the plan ------------------------------------------------------------------------------------------------------
@@ -271,12 +271,12 @@ def test_vacuity_without_the_plan_correction_the_recorded_answers_end_in_ask_aga
     spy_read(rig)
     first_plan(rig)
     rig.says["text"] = ANSWERS["confirm"]
-    assert say(rig, OWNER, PLAIN)["reply"] == phrases.text("IX_ASK_AGAIN", rig.cfg)
+    assert say(rig, OWNER, PLAIN)["reply"] == phrases.text("IX_ASK_AGAIN", rig.cfg) + "\n\n" + phrases.text("PLAN_ENDED", rig.cfg)
     rig.says["text"] = op("research", {"question": "o tempo em Campinas amanhã"})      # validate: allow english-only -- the Portuguese line under test
     say(rig, OWNER, "vai chover? o tempo em Campinas amanhã")      # validate: allow english-only -- the Portuguese line under test
     rig.says["text"] = text("answer", answers_item="i1", confirm="no", slot="question", span="o tempo em Jundiaí amanhã")      # validate: allow english-only -- the Portuguese line under test
     out = say(rig, OWNER, "não, pesquisa o tempo em Jundiaí amanhã")      # validate: allow english-only -- the Portuguese line under test
-    assert out["reply"] == phrases.text("PLAN_DROPPED", rig.cfg) or out["reply"] == phrases.text("IX_ASK_AGAIN", rig.cfg)
+    assert out["reply"] == phrases.text("PLAN_DROPPED", rig.cfg) or out["reply"] == phrases.text("IX_ASK_AGAIN", rig.cfg) + "\n\n" + phrases.text("PLAN_ENDED", rig.cfg)
     assert "plan_confirm" not in out, "without the conversion the line asks no new plan"
 
 

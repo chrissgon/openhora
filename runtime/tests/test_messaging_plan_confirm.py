@@ -280,7 +280,7 @@ def test_the_ledger_record_of_a_question_holds_ids_a_hash_and_an_operation_and_n
     [rec] = [c for c in brig.bridge.ledger.data["cards"] if c.get("kind") == "plan-confirm"]
     plan = live(brig)
     assert set(rec) == {"project", "pending_id", "kind", "content_sha256", "chat", "message_id", "actions", "sent_at", "whole", "approvable", "blocked", "effect_word", "plan_item", "plan_sha256",
-                        "plan_op", "platform"}
+                        "plan_op", "platform", "delivered"}
     assert (rec["plan_item"], rec["plan_sha256"], rec["plan_op"]) == (plan["item"], plan["sha256"], "items") and rec["pending_id"] is None and rec["approvable"] is False
     assert sorted(rec["actions"].values()) == ["no", "yes"] and rec["message_id"] == brig.question_id()
     shown = repr(rec).lower()

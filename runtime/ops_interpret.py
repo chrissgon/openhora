@@ -332,11 +332,12 @@ def _no_decision(ctx: dict, said: str, sender, extras: dict, state: str):
         if _tag(ctx["cfg"]) in ROUTE_LANGUAGES and not turn_gate.private_line(said):
             extras["interpreted"] = False
             return None
+        extras["plan_lost"] = True
         return _said(phrases.text("IX_OUTAGE", ctx["cfg"]), extras)
-    if state == turn_gate.DOWN:
-        extras["plan_lost"] = True      # LINE-ONCE-2: the line may have changed the plan and nobody could read it: the plan ends, and the reply says so
+    if state in turn_gate.CLOSED or state == turn_gate.NOT_TOLD:
+        extras["plan_keep"] = True      # 1b: a line of a conversation that is closed is no line, and one that waits for the notice comes again when the person continues: neither drops a live plan
     else:
-        extras["plan_keep"] = True      # 1b: a line that is refused drops no live plan
+        extras["plan_lost"] = True      # LINE-ONCE-2: the line may have changed the plan and nobody read it (a limit, no key, a model that is down): the plan ends, and the reply says so
     if state == turn_gate.NOT_TOLD:      # 1c: the bridge holds the line and sends the notice; nothing is said and nothing of the line is stored
         extras["closed"] = extras["notice"] = True
         return _said("", extras)
@@ -604,6 +605,7 @@ def turn(project: str, ctx: dict, said: str, sender, extras: dict):
     key = WHY_SENTENCE.get(decision.get("why")) if kind == "clarify" else None
     if key is None:
         _log_ask_again(decision)
+    extras["plan_lost"] = True      # LINE-ONCE-2: nobody knows what the line said of the plan: it ends, and the reply says so
     return _said(phrases.text(key or "IX_ASK_AGAIN", cfg), extras)
 
 

@@ -706,13 +706,13 @@ def queue_route(ctx: dict, request_id: int) -> dict:
     return {"routed": False, "queued": True, "request": request_id, "pending_id": None, "source": "queue"}
 
 
-def _retag(ctx: dict, kind: str, ident: int, group: str) -> None:
-    """Set the policy group of a queued entry (under the queue lock; the other keys stay)."""
+def _mark(ctx: dict, kind: str, ident: int, name: str, value) -> None:
+    """Set one key of a queued entry, its policy group for one (under the queue lock; the other keys stay)."""
     with _queue_lock(ctx["cfg"]):
         entries = _queue_read(ctx)
         for e in entries:
             if e["kind"] == kind and e["id"] == ident:
-                e["group"] = group
+                e[name] = value
         _queue_write(ctx, entries)
 
 
@@ -777,17 +777,21 @@ def _take(ctx: dict):
 
 def _drop_dead(ctx: dict, entry: dict, left: list) -> None:
     """Take an entry that a process left when it died off the queue (`left` is what stays; the caller holds the queue's lock) and tell the person in the same write, unless its plan or question is there."""
-    told = None
-    if entry["kind"] == "line":
+    told, request = None, entry["id"] if entry["kind"] == "route" else entry.get("request")
+    if request is not None and _was_routed(ctx, request):
+        pass
+    elif entry["kind"] == "line":
         told = {"text": phrases.text("QUEUE_DEAD_LINE", ctx["cfg"])}
-    elif not _was_routed(ctx, entry["id"]):
+    else:
         told = {"task_id": entry["id"], "text": phrases.text("REQUEST_NOT_ROUTED", ctx["cfg"], id=entry["id"], why=phrases.text("QUEUE_DEAD_WHY", ctx["cfg"]))}
     try:
         if told is not None:
             core._stored(ctx, ctx["store"].message_add, conversation=CONVERSATION, role="assistant", cursor=(QUEUE, _queue_text(left)), **told)
             return
-    except core.OpsError:      # the request is not in the store: there is nothing to say of it
-        pass
+    except core.OpsError as e:
+        if str(e) != f"no task {entry['id']}":      # a store that cannot be written now: the entry stays, and is looked at again
+            left.insert(0, entry)
+            return
     _queue_write(ctx, left)
 
 
@@ -1107,6 +1111,9 @@ def _route_line(project: str, ctx: dict, said: str, line_id, channel: str, lock:
         else:
             ops_facade.function("answer")(project, answer_to, said, actor=ops_actor.label(ctx["cfg"], channel, sender))
             made = asked
+        if channel == DRAIN:      # the queued line knows the request it made, should this process die before the reply is stored (`_drop_dead`)
+            with contextlib.suppress(core.OpsError):
+                _mark(ctx, "line", line_id, "request", made)
         if channel == "messaging":      # the sender's bound question was answered or replaced (S4): dropped once that is recorded, so a record that fails leaves it bound; a new one is bound when the router asks again
             pending_items.drop_key(_binding_key(ctx, sender), "router")
         return made
@@ -1127,7 +1134,7 @@ def _route_line(project: str, ctx: dict, said: str, line_id, channel: str, lock:
     request_id = record()
     routed = queue_route(ctx, request_id)
     if not already:
-        _retag(ctx, "route", request_id, "talk")  # a line made this request: the drain checks `talk`, not `request`
+        _mark(ctx, "route", request_id, "group", "talk")  # a line made this request: the drain checks `talk`, not `request`
     return request_id, routed
 
 

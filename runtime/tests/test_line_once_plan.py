@@ -8,6 +8,7 @@ Run: uv run --with pytest==9.1.1 pytest runtime/tests/test_line_once_plan.py
 """
 from __future__ import annotations
 
+import json
 import threading
 
 import pytest
@@ -22,14 +23,19 @@ from test_ops_natural import ASKER, FLOW, KEY, OWNER, router_says, stored, with_
 from test_router_binding import QUESTION, open_questions
 
 bridge = st.load("messaging_bridge")
+card_revise = st.load("ops_card_revise")
 drafts = st.load("drafts")
 interpreter_route = st.load("interpreter_route")
+messaging_provider = st.load("messaging_provider")
 natural = st.load("natural")
 ops = st.load("ops")
 ops_core = st.load("ops_core")
 ops_say = st.load("ops_say")
+ops_turn = st.load("ops_turn")
 phrases = st.load("phrases")
 plan_confirm = st.load("plan_confirm")
+shell_kit = st.load("shell_kit")
+turn_gate = st.load("turn_gate")
 
 
 def told_ended(texts) -> int:
@@ -285,7 +291,7 @@ def test_a_write_leaves_the_plan_and_one_that_could_not_be_read_ends_it(desk, mo
     assert desk.ran == ([5] if stays else [])
 
 
-@pytest.mark.parametrize("result,stays", [({"say": "Changed.", "resend": None}, True), ({"notice": True}, True), (None, False)])
+@pytest.mark.parametrize("result,stays", [({"say": "Changed.", "resend": None}, True), ({"notice": True}, True), ({"say": "Later.", "resend": None, "unread": True}, False), (None, False)])
 def test_a_change_of_a_card_leaves_the_plan_and_one_that_could_not_be_read_ends_it(desk, monkeypatch, result, stays):
     old = desk.ask(5)
 
@@ -310,6 +316,198 @@ def test_a_try_that_comes_without_its_moment_touches_no_plan(desk):
     assert desk.plan() == was and not plan_confirm.live(desk.world["path"], KEY["owner"])["closed"]
 
 
+def closed(world, who="owner"):  # noqa: F811
+    """Whether the plan of the sender is closed; None with no plan."""
+    item = plan_confirm.live(world["path"], KEY[who])
+    return None if item is None else bool(item["closed"])
+
+
+def once_broken(monkeypatch, owner, name, fault, times=1):
+    """`owner.name` raises `fault` the first `times` times; the list of its faults."""
+    real, hits = getattr(owner, name), []
+
+    def broken(*a, **k):
+        if len(hits) < times:
+            hits.append(1)
+            raise fault
+        return real(*a, **k)
+    monkeypatch.setattr(owner, name, broken)
+    return hits
+
+
+UPDATE = {"update_id": 1, "sender": OWNER, "chat": OWNER, "private": True, "action": None, "action_ref": None, "reply_to": None}
+FAULTS = {"no thread": RuntimeError("can't start new thread"), "stopping": shell_kit.Stopping("the bridge is stopping")}
+
+
+@pytest.mark.parametrize("line", [LINE, "/progress", "write to the clinic"])
+@pytest.mark.parametrize("fault", sorted(FAULTS))
+def test_a_line_whose_job_cannot_start_ends_the_plan_and_the_person_is_told_once(desk, monkeypatch, line, fault):
+    old = desk.ask(5)
+    if line.startswith("write"):
+        monkeypatch.setattr(desk.bridge, "say", lambda project, chat, text: desk.bridge.write(project, chat, text))
+    hits = once_broken(monkeypatch, desk.bridge, "start_job", FAULTS[fault])
+    desk.bridge.handle_safely({**UPDATE, "text": line})
+    assert hits and desk.plan() is None, "no plan stays closed when the line that closed it is gone"
+    assert told_ended(desk.brig.texts()) == (fault == "no thread")
+    assert gone(desk.press(old["yes"])) and desk.ran == []
+
+
+@pytest.mark.parametrize("how", ["line", "write", "card"])
+def test_a_line_that_an_unexpected_fault_lost_ends_the_plan_and_the_person_is_told_once(desk, monkeypatch, how):
+    old, fault = desk.ask(5), RuntimeError("invented fault")
+    if how == "line":
+        once_broken(monkeypatch, ops_say, "_say_route", fault)
+        desk.brig.say(LINE, sender=OWNER)
+        assert desk.brig.idle()
+    else:
+        once_broken(monkeypatch, ops, "natural_write" if how == "write" else "card_revise", fault)
+        moment = desk.bridge.arrived(desk.brig.project, OWNER, "make it 10")
+        with pytest.raises(RuntimeError):
+            if how == "write":
+                desk.bridge.write_now(desk.brig.project, OWNER, "make it 10", moment=moment)
+            else:
+                desk.bridge.revise_now(desk.brig.project, OWNER, {"pending_id": 1, "content_sha256": "x"}, "make it 10", "text", moment)
+    assert desk.plan() is None and told_ended(desk.brig.texts()) == 1
+    assert gone(desk.press(old["yes"])) and desk.ran == []
+
+
+@pytest.mark.parametrize("times", [1, 2, 3])
+def test_a_store_that_cannot_be_read_when_the_line_comes_leaves_no_old_question_open(desk, monkeypatch, times):
+    old = desk.ask(5)
+    desk.hold()
+    hits = once_broken(monkeypatch, ops_say, "_open_question", ops_core.OpsError("the store is busy", 1), times)
+    desk.brig.say(LINE, sender=OWNER)
+    assert hits == [1] and len(desk.bridge.waiting) == 1 and desk.plan() is None and told_ended(desk.brig.texts()) == 1
+    assert desk.bridge.waiting[0]["moment"]["question"] == ops_turn.UNREAD
+    assert gone(desk.press(old["yes"])) and desk.ran == []
+
+
+def test_a_write_that_is_refused_ends_the_plan_and_says_so(desk, monkeypatch):
+    old = desk.ask(5)
+    monkeypatch.setattr(desk.bridge, "needs", lambda *a, **k: "event-create")
+    once_broken(monkeypatch, desk.bridge, "allow", bridge.Refused("no"))
+    desk.bridge.write(desk.brig.project, OWNER, "write to the clinic")
+    assert desk.brig.idle() and desk.plan() is None and told_ended(desk.brig.texts()) == 1
+    assert gone(desk.press(old["yes"])) and desk.ran == []
+
+
+@pytest.mark.parametrize("word", ["yes", "no"])
+def test_a_word_that_came_before_the_question_went_out_is_not_its_answer(desk, word):
+    desk.ask(5)
+    desk.ask(6)
+    newer = desk.plan()
+    [sent] = [rec["delivered"] for rec in desk.bridge.ledger.data["cards"] if rec.get("plan_item") == newer]
+    desk.brig.say(word, sender=OWNER, received=sent - 1)
+    assert desk.brig.idle() and desk.ran == [] and desk.plan() == newer and desk.brig.texts()[-1] in phrases.every("PLAN_NOT_LAST")
+    [before] = [desk.brig.texts()]
+    desk.ask(6)
+    desk.brig.say(word, sender=OWNER, received=desk.bridge.wall() + 1)
+    assert desk.brig.idle() and desk.ran == ([6] if word == "yes" else []) and desk.plan() is None and len(desk.brig.texts()) > len(before)
+
+
+def test_a_line_that_goes_on_from_a_card_keeps_the_plan_closed_until_it_was_read(desk, monkeypatch):
+    desk.ask(5)
+    seen = []
+    monkeypatch.setattr(ops, "card_revise", lambda *a, **k: {"pass": True})
+    monkeypatch.setattr(desk.bridge, "line", lambda *a, moment=None, **k: lambda: seen.append(closed(desk.world)))
+    moment = desk.bridge.arrived(desk.brig.project, OWNER, "make it 10")
+    desk.bridge.revise_now(desk.brig.project, OWNER, {"pending_id": 1, "content_sha256": "x"}, "make it 10", "text", moment)
+    assert seen == [True] and desk.plan() is None
+
+
+def test_the_line_of_the_plan_delivered_again_while_the_project_works_ends_nothing(desk):
+    """The second delivery waits; the plan is open again at once, and its Yes runs it."""
+    old = desk.ask(5)
+    desk.hold()
+    desk.brig.say("stop task 5", sender=OWNER)
+    assert len(desk.bridge.waiting) == 1 and closed(desk.world) is False and told_ended(desk.brig.texts()) == 0
+    desk.press(old["yes"])
+    assert desk.ran == [5]
+
+
+def test_a_line_refused_by_the_busy_router_with_no_room_to_wait_says_that_the_question_ended(desk, monkeypatch):
+    desk.ask(5)
+    monkeypatch.setattr(desk.bridge, "keep", lambda *a, **k: False)
+    once_broken(monkeypatch, ops_say, "_say_route", ops_core.RunBusy(ops_say.RUN_BUSY, 1))
+    desk.brig.say(LINE, sender=OWNER)
+    assert desk.brig.idle() and desk.plan() is None and told_ended(desk.brig.texts()) == 1
+
+
+def test_the_bridge_and_the_operations_layer_each_refuse_the_yes_while_a_newer_line_is_read(desk, monkeypatch):
+    old = desk.ask(5)
+    live, moment = plan_confirm.live(desk.world["path"], KEY["owner"]), desk.bridge.arrived(desk.brig.project, OWNER, LINE)
+    said = ops.say(desk.world["path"], "yes", channel="messaging", sender=KEY["owner"], plan_ok={"item": live["id"], "sha256": live["state"]["sha256"]})
+    assert said["reply"] in phrases.every("PLAN_READING") and desk.ran == []
+    with monkeypatch.context() as patched:
+        patched.setattr(desk.bridge, "start", lambda *a, **k: pytest.fail("the bridge starts no job for it"))
+        assert desk.press(old["yes"]) in phrases.every("PLAN_READING")
+    desk.bridge.settled(moment, keep=True)
+    desk.press(old["yes"])
+    assert desk.ran == [5]
+
+
+ACCOUNTS = [{"value": "a", "label": "Gmail", "words": ["gmail"]}, {"value": "b", "label": "Outlook", "words": ["outlook"]}, {"value": plan_confirm.ALL_VALUE, "label": "All", "words": []}]
+
+
+@pytest.mark.parametrize("word,at_once", [("gmail", True), ("yes", True), ("yes?", False)])
+def test_the_name_of_an_account_is_read_at_once_while_the_project_works_and_a_question_is_not(desk, word, at_once):
+    extras = {}
+    plan_confirm.ask(desk.world["path"], ops_core.context(desk.world["path"]), "items", {"kind": "mail"}, "list my e-mails", KEY["owner"], extras, choices=ACCOUNTS)
+    was = desk.plan()
+    desk.hold()
+    desk.brig.say(word, sender=OWNER)
+    assert until(lambda: desk.brig.texts())
+    assert len(desk.bridge.waiting) == (not at_once) and (desk.plan() == was) == at_once
+    assert (desk.brig.texts()[-1] in phrases.every("PLAN_NOT_LAST_ACCOUNT")) == at_once
+
+
+def test_the_name_of_an_account_waits_for_no_run_of_the_router(desk):
+    path = desk.world["path"]
+    ctx = ops_core.context(path)
+    plan_confirm.ask(path, ctx, "items", {"kind": "mail"}, "list my e-mails", KEY["owner"], {}, choices=ACCOUNTS)
+    with ops_core._route_lock(ctx["cfg"]):
+        assert ops.say(path, "gmail", channel="messaging", sender=KEY["owner"])["reply"] in phrases.every("PLAN_NOT_LAST_ACCOUNT")
+
+
+# --- a no, and a question that could not be sent, reach the plan they name and never one made in between ------------------------------------------------------
+
+
+@pytest.fixture
+def between(monkeypatch):
+    """Just before the next drop, another line of the owner makes a newer plan (task 6)."""
+    real, made = plan_confirm.drop, []
+
+    def drop(project, sender, item=None):
+        if not made:
+            made.append(1)
+            plan_confirm.ask(project, ops_core.context(project), "stop-task", {"task_id": 6}, "stop task 6", sender, {})
+        return real(project, sender, item)
+    monkeypatch.setattr(plan_confirm, "drop", drop)
+    return made
+
+
+def test_a_no_never_drops_the_plan_made_while_it_was_carried_out(desk, between):
+    old = desk.ask(5)
+    desk.press(old["no"])
+    assert between and plan_confirm.live(desk.world["path"], KEY["owner"])["state"]["args"] == {"task_id": 6}
+
+
+def test_a_bare_no_read_by_code_never_drops_the_plan_made_while_it_was_carried_out(desk, between):
+    desk.ask(5)
+    ops.say(desk.world["path"], "no", channel="messaging", sender=KEY["owner"])
+    assert between and plan_confirm.live(desk.world["path"], KEY["owner"])["state"]["args"] == {"task_id": 6}
+
+
+def test_a_question_that_cannot_be_sent_drops_its_own_plan_alone(desk, between, monkeypatch):
+    def deliver_(*a, **k):
+        raise messaging_provider.MessengerError("network", "invented")
+    monkeypatch.setattr(desk.bridge, "deliver", deliver_)
+    ctx, extras = ops_core.context(desk.world["path"]), {}
+    reply = plan_confirm.ask(desk.world["path"], ctx, "stop-task", {"task_id": 5}, "stop task 5", KEY["owner"], extras)
+    desk.bridge.ask_plan(desk.brig.project, OWNER, reply, extras["plan_confirm"])
+    assert between and plan_confirm.live(desk.world["path"], KEY["owner"])["state"]["args"] == {"task_id": 6}
+
+
 # --- a sender the interpreter reads -----------------------------------------------------------------------------------------------------------------
 
 
@@ -324,7 +522,10 @@ def reading(rig, monkeypatch):  # noqa: F811
     router_says(rig.world, FLOW)
     rig.gate, rig.read, real = threading.Event(), threading.Event(), interpreter_route.complete
 
+    rig.reads = []
+
     def complete(*a, **k):
+        rig.reads.append(1)
         rig.read.set()
         assert rig.gate.wait(30)
         found = real(*a, **k)
@@ -395,3 +596,89 @@ def test_the_line_of_the_plan_delivered_twice_asks_again_and_either_yes_runs_it_
     before = len(reading.texts(OWNER))
     tap(reading.bridge, OWNER, reading.buttons["yes"])
     assert until(lambda: len(reading.texts(OWNER)) > before) and gone(reading.texts(OWNER)[-1]) and reading.ran == [5]
+
+
+@pytest.mark.parametrize("state", ["limit", "day", "no-key"])
+def test_a_line_the_gate_refused_unread_ends_the_plan_and_the_person_is_told_once(reading, monkeypatch, state):
+    monkeypatch.setattr(turn_gate, "admit", lambda *a, **k: turn_gate.Refusal(state))
+    deliver(reading, words(reading, "nao, para a tarefa 7", "no, stop task 7"))
+    assert reading.idle() and not reading.read.is_set() and plan_of(reading.world, "owner") is None and told_ended(reading.texts(OWNER)) == 1
+    assert gone(reading.press()) and reading.ran == []
+
+
+def test_a_line_that_a_closed_conversation_refuses_leaves_the_plan(reading, monkeypatch):
+    first = plan_of(reading.world, "owner")
+    monkeypatch.setattr(turn_gate, "admit", lambda *a, **k: turn_gate.Refusal(turn_gate.OFF_PERSON))
+    deliver(reading, reading.sea)
+    assert reading.idle() and plan_of(reading.world, "owner") == first and told_ended(reading.texts(OWNER)) == 0
+    reading.press()
+    assert reading.ran == [5]
+
+
+@pytest.mark.parametrize("answer", ["no JSON at all", '{"v":1,"kind":"clarify","why":"other"}'])
+def test_a_line_whose_reading_makes_no_sense_ends_the_plan_and_the_person_is_told_once(reading, answer):
+    reading.gate.set()
+    reading.model["text"] = answer
+    deliver(reading, reading.sea)
+    assert reading.idle() and plan_of(reading.world, "owner") is None and told_ended(reading.texts(OWNER)) == 1
+
+
+def test_a_first_leg_that_cannot_start_ends_the_plan_and_the_person_is_told_once(reading, monkeypatch):
+    hits = once_broken(monkeypatch, reading.bridge, "start_job", FAULTS["no thread"])
+    reading.bridge.handle_safely({**UPDATE, "text": reading.sea})
+    assert hits and plan_of(reading.world, "owner") is None and told_ended(reading.texts(OWNER)) == 1
+
+
+def test_a_correction_delivered_twice_before_the_first_was_read_makes_one_plan(reading):
+    reading.model["text"] = op("stop-task", {"id": "7"})
+    line, calls = words(reading, "nao, para a tarefa 7", "no, stop task 7"), len(reading.plan_cards(OWNER))
+    deliver(reading, line)
+    deliver(reading, line)
+    assert reading.read.wait(10)
+    reading.gate.set()
+    assert reading.idle()
+    asked = reading.plan_cards(OWNER)[calls:]
+    assert reading.reads == [1] and len(asked) == 2 and asked[0]["plan_item"] == asked[1]["plan_item"] == plan_of(reading.world, "owner"), "the second delivery asks the same question and no model reads it"
+
+
+def test_a_second_delivery_whose_question_cannot_be_sent_leaves_the_first(reading, monkeypatch):
+    reading.gate.set()
+    first, real = plan_of(reading.world, "owner"), reading.bridge.deliver
+
+    def deliver_(chat, message, *a, **k):
+        if message.get("actions"):
+            raise messaging_provider.MessengerError("network", "invented")
+        return real(chat, message, *a, **k)
+    monkeypatch.setattr(reading.bridge, "deliver", deliver_)
+    deliver(reading, words(reading, "para a tarefa 5", "stop task 5"))
+    assert reading.idle() and plan_of(reading.world, "owner") == first
+    reading.press()
+    assert reading.ran == [5]
+
+
+def test_the_second_leg_carries_the_moment_of_the_line(reading, monkeypatch):
+    """A plan made between the legs is newer than the line, which leaves it."""
+    real, made = reading.bridge.say_queue, []
+
+    def say_queue(project, chat, text, route_pass=None, moment=None):
+        plan_confirm.ask(reading.world["path"], ops_core.context(reading.world["path"]), "stop-task", {"task_id": 6}, "stop task 6", KEY["owner"], {})
+        made.append(plan_of(reading.world, "owner"))
+        return real(project, chat, text, route_pass=route_pass, moment=moment)
+    monkeypatch.setattr(reading.bridge, "say_queue", say_queue)
+    reading.gate.set()
+    deliver(reading, reading.sea)
+    assert reading.idle() and made == [plan_of(reading.world, "owner")]
+
+
+@pytest.mark.parametrize("answer", ["no", "same"])
+def test_a_no_read_by_a_model_never_drops_the_plan_made_while_it_was_carried_out(reading, between, answer):
+    reading.gate.set()
+    reading.model["text"] = json.dumps({"v": 1, "kind": "answer", "answers_item": "i1", "confirm": "no"}) if answer == "no" else json.dumps({"v": 1, "kind": "answer", "answers_item": "i1", "confirm": "no", "slot": "id", "span": "5"})
+    deliver(reading, words(reading, "nao, deixa pra la entao", "no, never mind that then") if answer == "no" else words(reading, "nao, a 5", "no, 5"))      # validate: allow english-only -- the Portuguese line under test
+    assert reading.idle() and between and plan_confirm.live(reading.world["path"], KEY["owner"])["state"]["args"] == {"task_id": 6}
+
+
+def test_the_model_that_words_a_change_and_cannot_be_reached_says_that_nobody_read_the_line(monkeypatch):
+    monkeypatch.setattr(card_revise, "say", lambda ctx, key, again=None: {"say": key, "resend": again})
+    assert card_revise.unread({}, turn_gate.DOWN, 1) == {"say": "IX_DOWN", "resend": 1, "unread": True}
+    assert card_revise.unread({}, turn_gate.OFF_PERSON, 1) == {"say": "CONV_OFF_PERSON", "resend": 1}, "a closed conversation reads no line: the plan stays"

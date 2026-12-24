@@ -277,10 +277,11 @@ def interpreter(project, ctx, said, channel, sender, extras, state):
             state.asked = None
         return None
     if channel == "messaging":
-        live_plan = plan_confirm.seen(project, sender, state.moment)      # D5: the sender's plan is a typed item of the frame (its operation and age; `last` holds the plan's own words)
-        if live_plan is not None and state.moment is not None and state.moment["same"]:      # LINE-ONCE-2: the line that plan was asked for, delivered twice: read again it could undo the plan it made
+        own = plan_confirm.own(project, sender, state.moment)
+        if own is not None:      # LINE-ONCE-2: the line the live plan was asked for, delivered twice: read again it could undo the plan it made
             extras["interpreted"] = True
-            return _plain(plan_confirm.repeat(project, ctx, live_plan, sender, extras))
+            return _plain(plan_confirm.repeat(project, ctx, own, sender, extras))
+        live_plan = plan_confirm.seen(project, sender, state.moment)      # D5: the sender's plan is a typed item of the frame (its operation and age; `last` holds the plan's own words)
         if live_plan is not None:
             extras["plan_frame"] = live_plan
     if state.framed:
@@ -381,15 +382,23 @@ def confirmed(project: str, ctx: dict, said: str, sender, can_send, plan_ok) -> 
 
 def line_arrived(project: str, sender, line: str) -> dict:
     """The moment of a line of a messaging sender (`arrived`), for `say`: the bridge takes it when the line arrives, before it waits or is read. Not an operation of the table."""
-    return arrived(project, ops_say.core.context(project), sender, line)
+    return arrived(project, None, sender, line)
 
 
-def arrived(project: str, ctx: dict, sender, line: str, later: bool = False) -> dict:
+UNREAD = "?"      # the router's question of a moment whose store could not be read: whatever waits when the line is read is not what it answers
+
+
+def arrived(project: str, ctx, sender, line: str, later: bool = False) -> dict:
     """The moment of a line of a messaging sender (LINE-ONCE-2), made when it arrives, before it waits or is read: what was open then (the module's text). Memory only, never logged.
-    `later`: a later leg or try of a line whose moment did not come with it: what is open now is newer than the line, so it touches no plan."""
-    draft = ops_natural._live(ops_natural._slot("messaging", sender))
-    question = ops_say._open_question(ctx, "messaging", sender) if ops_say.may_talk(ctx, "messaging", sender) else None
+    `later`: a later leg or try of a line whose moment did not come with it: what is open now is newer than the line, so it touches no plan. The plan is closed first,
+    in memory: a store that cannot be read now (`UNREAD`) never leaves an old question open beside the line."""
     moment = plan_confirm.arrive(project, sender, line)
+    draft = ops_natural._live(ops_natural._slot("messaging", sender))
+    try:
+        ctx = ctx or ops_say.core.context(project)
+        question = ops_say._open_question(ctx, "messaging", sender) if ops_say.may_talk(ctx, "messaging", sender) else None
+    except ops_say.core.OpsError:
+        question = UNREAD
     if later:
         plan_confirm.settle(moment, keep=True)
         moment.update(plan=None, asked=None)

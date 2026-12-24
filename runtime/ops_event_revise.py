@@ -515,12 +515,12 @@ def revise(project: str, ctx: dict, pending_id, entry, line: str, doc: dict, cha
             return {"notice": True}      # 1c: the bridge holds the line and tells the sender first
         if by_code or admission.state == turn_gate.NOT_READABLE:
             return _goes_on(by_code)      # a line code owns goes on to code's own path
-        return base.say(ctx, turn_gate.SENTENCES[admission.state], pending_id)      # the sentence of the state, then the card again
+        return base.unread(ctx, admission.state, pending_id)      # the sentence of the state, then the card again
     decision = card_decision(ctx, entry, line, sender, doc, admission, by_code)
     if decision is None:
         if by_code:
             return _goes_on(by_code, admission)      # not counted and not remembered: the line makes its own plain call next
-        return base.say(ctx, turn_gate.SENTENCES[turn_gate.DOWN], pending_id)      # a call that was made and failed: the sentence, then the card again
+        return base.unread(ctx, turn_gate.DOWN, pending_id)      # a call that was made and failed: the sentence, then the card again
     if left_to_code(decision, by_code):
         return _goes_on(by_code, admission)      # a reminder, a bare time or a write said in words that the card call did not read as a change of the card: it takes the path it would have taken, unread and unremembered
     if decision.get("kind") == "question" and decision.get("about") == "card":      # ANY-QUESTION: a question about this card is answered from the card's own lines and the card is sent again; nothing is ended, opened or remembered

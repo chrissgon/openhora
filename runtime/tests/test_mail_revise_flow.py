@@ -63,9 +63,9 @@ def says(text, key):
     return isinstance(text, str) and "\n" not in text and pk.said(text, key, PT)
 
 
-def reply_is(got, key, resend):
-    """`got` is `{"say": <the sentence of key>, "resend": resend}` and nothing else."""
-    return set(got) == {"say", "resend"} and got["resend"] == resend and says(got["say"], key)
+def reply_is(got, key, resend, unread=False):
+    """`got` is `{"say": <the sentence of key>, "resend": resend}` and nothing else, but for `"unread": True` when no model read the line (LINE-ONCE-2)."""
+    return set(got) == {"say", "resend"} | ({"unread"} if unread else set()) and got.get("unread", True) is True and got["resend"] == resend and says(got["say"], key)
 
 
 class Model:
@@ -203,7 +203,7 @@ def test_an_answer_that_is_not_the_change_leaves_the_old_card_open_and_says_one_
     caplog.set_level(logging.DEBUG)
     got = revise(world, old, sha, INSTRUCTION)
     down = answer is None or isinstance(answer, BaseException)      # a call that was made and failed
-    assert reply_is(got, "IX_DOWN" if down else FAILED_KEY, old), "the sentence, and the old card sent once more so that a word still decides it"
+    assert reply_is(got, "IX_DOWN" if down else FAILED_KEY, old, unread=bool(down)), "the sentence, and the old card sent once more so that a word still decides it"
     assert status(world, old) == "open" and open_cards(world) == [old]
     assert ZEBRA not in got["say"] and ZEBRA not in caplog.text
     assert len(model.of("revise")) == 1
@@ -461,5 +461,5 @@ def test_with_no_time_zone_a_change_of_the_card_is_refused_with_the_sentence_tha
 
     monkeypatch.setattr(ops_interpret, "_zone", no_zone)
     got = revise(world, old, sha, INSTRUCTION)
-    assert reply_is(got, "RV_NOT_REVISABLE", old), got
+    assert reply_is(got, "RV_NOT_REVISABLE", old, unread=True), got
     assert model.of("revise") == [] and open_cards(world) == [old] and status(world, old) == "open"

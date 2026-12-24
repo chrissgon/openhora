@@ -72,7 +72,7 @@ def test_an_inherit_from_another_operation_asks_again_and_the_old_plan_is_droppe
     say(rig, OWNER, "mostra minha agenda")      # `last` holds op items with no words
     rig.says["text"] = op("research", {}, inherit={"question": "weather in Lisbon"})
     out = say(rig, OWNER, "no, search the weather in Lisbon")
-    assert out["reply"] == phrases.text("IX_ASK_AGAIN", rig.cfg) and "plan_confirm" not in out and ops.plan_live(rig.world["path"], OWNER) is None
+    assert out["reply"] == phrases.text("IX_ASK_AGAIN", rig.cfg) + "\n\n" + phrases.text("PLAN_ENDED", rig.cfg) and "plan_confirm" not in out and ops.plan_live(rig.world["path"], OWNER) is None
 
 
 def test_the_models_no_to_the_plan_item_with_a_new_detail_revises_the_plan_with_none_it_drops_it_and_its_yes_keeps_it_for_the_senders_own_ok(rig):

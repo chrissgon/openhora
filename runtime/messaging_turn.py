@@ -356,6 +356,10 @@ def plan_confirm_take(bridge, turn, word):
     target = next((p for p in turn.listed if p["id"] == rec.get("project")), None)
     if target is None:
         return False
+    received, delivered = turn.update.get("received"), rec.get("delivered")
+    if not replied and type(received) in (int, float) and type(delivered) in (int, float) and received <= delivered:      # LINE-ONCE-2: the word came before this question went out: it was said to another one
+        bridge.reply(turn.chat, bridge.t("PLAN_NOT_LAST_ACCOUNT" if rec.get("plan_picks") else "PLAN_NOT_LAST", project=target), target)
+        return True
     bridge.plan_decide(target, turn.chat, rec, word, turn.first_line, last=last)
     return True
 

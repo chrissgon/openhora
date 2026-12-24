@@ -97,7 +97,7 @@ def test_a_models_yes_never_runs_a_plan_only_the_senders_ok_does(rig, monkeypatc
     assert ops.plan_live(rig.world["path"], OWNER)["item"] == first["plan_confirm"]["item"], "the plan is kept for a yes the bridge can take"
     rig.says["text"] = text("answer", answers_item="i1", confirm="yes", slot="question", span="Lisbon")
     refused = say(rig, OWNER, "ok, go on, Lisbon")      # a yes the model reads and code does not: the check refuses it
-    assert refused["reply"] == phrases.text("IX_ASK_AGAIN", rig.cfg) and calls == []
+    assert refused["reply"] == phrases.text("IX_ASK_AGAIN", rig.cfg) + "\n\n" + phrases.text("PLAN_ENDED", rig.cfg) and calls == []
 
 
 # --- the plan --------------------------------------------------------------------------------------------------------------------------------
