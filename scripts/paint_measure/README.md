@@ -56,6 +56,8 @@ python3 scripts/paint_measure/checks.py --demo <dir> --check bitmap-upload
 python3 scripts/paint_measure/checks.py --demo <dir> --check no-outside
 python3 scripts/paint_measure/checks.py --demo <dir> --check night-flash [--shots <folder>]
 python3 scripts/paint_measure/checks.py --demo <dir> --check bmark-outside
+python3 scripts/paint_measure/checks.py --demo <dir> --check world-scroll
+python3 scripts/paint_measure/checks.py --demo <dir> --check no-blink
 ```
 
 - Time to sharp is written by two rules, side by side: the **honest rule** counts from the last input event to the view sharp **and** the ring (asked after SETTLE_MS of rest) painted, and

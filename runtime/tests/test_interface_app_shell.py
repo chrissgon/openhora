@@ -1220,3 +1220,37 @@ def test_a_back_slower_than_the_wait_is_never_asked_twice_and_the_kept_close_is_
     console.log(JSON.stringify({ kept, rest, next: { hash: win.location.hash, left, backs } }));
     """)
     assert out == {"kept": "#/city", "rest": {"hash": "#/city", "left": 0, "backs": 1}, "next": {"hash": "#/city", "left": 0, "backs": 2}}
+
+
+@needs_node
+def test_the_arrow_in_the_city_goes_to_the_project_after_the_one_the_bar_shows(tmp_path):
+    out = node(tmp_path, prelude("#/city") + MOVING + r"""
+app.go(routes.buildingHash(A)); await pass(2500);
+app.go(routes.cityHash()); await pass(2500);
+const before = { bar: app.state().memory.last };
+all(root, ".wb-scr-top button").find((b) => b.attrs["aria-label"] === "Go to the next project").click();
+await pass(2500);
+console.log(JSON.stringify({ ...before, hash: win.location.hash, want: routes.buildingHash(B) }));
+""")
+    assert out["bar"] == "000000000000" and out["hash"] == out["want"], out
+
+
+@needs_node
+def test_the_project_already_shown_chosen_again_is_framed_again_and_a_refresh_moves_nothing(tmp_path):
+    out = node(tmp_path, prelude("#/city") + MOVING + r"""
+app.go(routes.buildingHash(A)); await pass(2500);
+const framed = shown().cam;
+key("ArrowRight"); key("ArrowRight"); key("ArrowDown"); await pass(1500);
+const moved = shown().cam;
+ANSWERS.projects.projects[0].name = "renamed"; await pass(3000);
+const refreshed = shown().cam;
+await app.switchTo(A); await pass(2500);
+const again = shown();
+/* with an agent's drawer open, choosing the project is choosing its building */
+app.go(routes.agentHash(A, "planning")); await pass(2500);
+await app.switchTo(A); await pass(2500);
+console.log(JSON.stringify({ framed, moved, refreshed, again: again.cam, hash: again.hash, drawer: shown().hash, building: routes.buildingHash(A) }));
+""")
+    assert out["moved"] != out["framed"] and out["refreshed"] == out["moved"], f"a refresh leaves the camera: {out}"
+    assert out["again"] == out["framed"] and out["hash"] == out["building"], out
+    assert out["drawer"] == out["building"], out

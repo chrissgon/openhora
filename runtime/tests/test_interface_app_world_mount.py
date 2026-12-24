@@ -455,6 +455,36 @@ console.log(JSON.stringify({ clicks, expected: [`go ${roomHash(A, room)}`, `go $
 
 
 @needs_node
+def test_a_second_clock_answer_with_nothing_else_new_makes_no_interior_again(tmp_path):
+    out = stage(tmp_path, f"#/p/{PID}", r"""
+await tick(2000);
+/* the interior drawn again makes its pieces anew; one left alone keeps every node */
+const nodes = () => all(m.el, ".wb-scr-02-int").flatMap((n) => [...n.walk()]).filter((n) => n.tagName !== "CANVAS");   // a figure's frames come and go by themselves
+const before = nodes();
+const set = async (now) => { STATES["|clock"] = answered({ zone: "UTC", offset_minutes: 0, now }); await tick(1000); return nodes(); };
+const later = await set("2026-06-15T12:00:30Z");
+const same = later.length === before.length && later.every((n, i) => n === before[i]);
+const next = await set("2026-12-24T12:00:00Z");
+console.log(JSON.stringify({ had: before.length, same, dressed: next.length !== later.length || next.some((n, i) => n !== later[i]) }));
+""", pre='api.clock = async () => ({}); STATES["|clock"] = answered({ zone: "UTC", offset_minutes: 0, now: "2026-06-15T12:00:00Z" });')
+    assert out["had"] > 10 and out["same"], "the same day at another second: the interior is left alone"
+    assert out["dressed"], "another day with another dress makes it again"
+
+
+@needs_node
+def test_a_reframe_flies_to_the_building_and_writes_no_route(tmp_path):
+    out = stage(tmp_path, f"#/p/{PID}", r"""
+await tick(2000);
+const framed = m.camera.stats();
+pressPan("ArrowRight"); pressPan("ArrowRight"); await tick(1000);
+const moved = m.camera.stats().x;
+m.camera.reframe(PID); await tick(2000);
+console.log(JSON.stringify({ framed: framed.x, moved, again: m.camera.stats().x, log }));
+""")
+    assert out["moved"] != out["framed"] and abs(out["again"] - out["framed"]) < 0.5 and out["log"] == [], out
+
+
+@needs_node
 def test_the_frame_is_measured_again_only_when_what_stands_round_the_world_changes_not_when_an_interior_does(tmp_path):
     """CITY-LOOK Z13: an interior that comes or changes (asked for in the world's own frame) moves no panel, so the mount measures nothing for it."""
     out = stage(tmp_path, f"#/p/{PID}", r"""

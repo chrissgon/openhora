@@ -217,6 +217,9 @@ icon.click();
 out.reopened = state();
 // a row of the list opened it: the focus goes back to that row
 const row = document.createElement("button");
+const asked = [];
+const plain = row.focus.bind(row);
+row.focus = (opts) => { asked.push(opts || null); plain(); };
 icon.click();
 row.focus();
 icon.click();
@@ -224,6 +227,7 @@ close = closeOf();
 close.focus();
 close.click();
 out.row = { ...state(), focus: document.activeElement === row };
+out.how = asked[asked.length - 1];
 // the icon pressed while the drawer is open: the focus stays on the icon
 icon.click();
 icon.focus();
@@ -241,6 +245,7 @@ def test_on_a_computer_the_inbox_icon_follows_the_drawer_and_closing_gives_the_f
     assert out["reopened"] == {"expanded": "true", "hidden": False}, "the icon opens the drawer and says it is open"
     assert out["row"] == {"expanded": "false", "hidden": True, "focus": True}, "the focus goes back to what opened the drawer"
     assert out["toggled"] == {"expanded": "false", "hidden": True, "focus": True}, "the icon closes the drawer and keeps the focus"
+    assert out["how"] == {"preventScroll": True}, "the focus given back scrolls nothing: the opener can be the world's own element"
 
 
 def test_its_section_of_the_stylesheet_is_present_and_keeps_the_rules():

@@ -190,12 +190,16 @@ const key = (node, k) => (node.listeners.keydown || []).forEach((fn) => fn({ key
 // a computer: the toast's Answer opened the card; Close and Escape give the focus back to it, never to the page's body
 const desk = createScreen({ layout: "desk", backdrop, handlers });
 const answer = document.createElement("button");
+const asked = [];
+const plain = answer.focus.bind(answer);
+answer.focus = (opts) => { asked.push(opts || null); plain(); };
 answer.focus();
 desk.set({ card: EFFECT });
 const close = desk.card.el.querySelector("button[aria-label=Close]");
 close.focus();
 close.click();
 const byClose = document.activeElement === answer;
+const how = asked[asked.length - 1];
 answer.focus();
 desk.set({ card: EFFECT });
 desk.card.el.querySelector("button[aria-label=Close]").focus();
@@ -221,7 +225,7 @@ const next = { name: sheet.el.attrs["aria-label"], position: sheet.position(), s
 phone.card.el.querySelector("button[aria-label=Close]").click();
 phone.set({ card: EFFECT });
 const again = { name: sheet.el.attrs["aria-label"], position: sheet.position() };
-console.log(JSON.stringify({ byClose, byEscape, kept, deskSaid, first, next, again }));
+console.log(JSON.stringify({ how, byClose, byEscape, kept, deskSaid, first, next, again }));
 """
 
 
@@ -230,6 +234,7 @@ def test_closing_the_card_gives_the_focus_back_and_the_phone_sheet_is_named_for_
     o = node(tmp_path, FOCUS)
     assert o["byClose"] and o["byEscape"], "Close and Escape give the focus back to what opened the card"
     assert o["kept"], "a card taken away while the focus is elsewhere leaves the focus where it is"
+    assert o["how"] == {"preventScroll": True}, "the focus given back scrolls nothing: the opener can be the world's own element"
     assert o["deskSaid"] == ["close", "close"]
     assert o["first"] == "Effect from Bruno, Northwind site, full"
     assert o["next"] == {"name": "Question from Ada, Northwind site, half", "position": "half", "said": []}, (
