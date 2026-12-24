@@ -53,7 +53,7 @@ import phrases  # noqa: E402  (the same folder: the sentences, in the project's 
 
 BARE_WORDS_MAX = 6          # a line with no trigger is asked about only when it is this short, once the time is taken out
 TEXT_MAX_WORDS = 12         # the answer to "what should I remind you of?" is short; a longer line is a new line
-MAX_WEEKS = 20              # the phrases that name a week ("next week") one line may hold: past it the day is asked, since each one makes the engine read the whole line again (issue #1070)
+MAX_WEEKS = 5               # the phrases that name a week ("next week") one line may hold: past it the day is asked, since each one makes the engine read the whole line again (issue #1070)
 PUNCT = " \t,;:-–—."
 
 

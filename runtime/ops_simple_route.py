@@ -90,9 +90,8 @@ def run(ctx: dict, request: dict, text: str, offer: list, dest: str, *, answered
         return lab.run_skill(None, words, [], dest, no_tools=True, model=model, max_cost=cap, timeout=TIMEOUT_SECONDS)
 
     def another(before, words):
-        """One more call, with what every call spent. What was spent is read first, before the output is set aside: the
-        key proxy's count of a folder set aside is added only when the next call left a count of its own (runtime/costs.py,
-        metered_usage)."""
+        """One more call, with what every call spent. What was spent is read first, before the output is set aside, in case
+        this call cannot be made."""
         spent = lab.reported_usage(dest)
         try:
             lab.set_aside_refused(dest)
@@ -183,8 +182,9 @@ def _both(first: dict, second: dict, spent: dict, after: dict) -> dict:
         if found:
             out["timing"][key] = sum(found)
     if out["status"] != "ok":
-        out["reported"] = {key: max((v for v in (spent.get(key), (after or {}).get(key)) if v is not None), default=None)
-                           for key in ("cost_usd", "total_tokens")}
+        out["reported"] = after if (after or {}).get("unknown") else \
+            {key: max((v for v in (spent.get(key), (after or {}).get(key)) if v is not None), default=None)
+             for key in ("cost_usd", "total_tokens")}
     return out
 
 

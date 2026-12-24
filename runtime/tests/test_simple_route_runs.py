@@ -29,6 +29,7 @@ phrases = st.load("phrases")
 plan = st.load("plan")
 ops_simple = st.load("ops_simple_route")
 run_stop = st.load("run_stop")
+costs = st.load("costs")
 router = st.load("router")
 simple = st.load("simple_router")
 skill_meta = st.load("skill_meta")
@@ -55,6 +56,7 @@ class Lab:
     def __init__(self, real):
         self.real, self.replies, self.calls, self.metered = real, [], [], False
         self.meter_input = 90
+        self.lost = set()        # the calls (1, 2, 3) whose count the proxy lost
 
     def __call__(self, skill, prompt, files, dest, **kw):
         if not kw.get("no_tools"):
@@ -74,6 +76,8 @@ class Lab:
         if self.metered:
             (out / "meter.json").write_text(json.dumps({"input": self.meter_input, "output": 10, "cache_read": 0, "cache_write": 0,
                                                         "unknown_responses": 0}), encoding="utf-8")
+        if len(self.calls) in self.lost:
+            (out / "meter.json").write_text(json.dumps({"lost": True}), encoding="utf-8")
         counts = dict.fromkeys(ops_simple.COUNTS, 0) | {"attempts": 1}
         result = {"status": "ok", "failure": None, "response": answer, "changes": {"created": [], "modified": [], "deleted": []},
                   "staged": [], "run_dir": dest, "outputs": str(out), "counts": counts, "image_digest": st.STANDIN_IMAGE,
@@ -705,6 +709,28 @@ def test_the_proxy_s_count_of_an_earlier_call_is_kept_when_the_last_one_leaves_n
     world["lab"].meter_input = 990       # the proxy counts more than the run itself reports
     out = route(world, DIRECT, lambda: setattr(world["lab"], "metered", False) or "fail")
     assert out["status"] == "failed" and row(world, out["run_id"])["tokens"] == 1000
+
+
+@pytest.mark.parametrize("last", [said(), "fail"], ids=["ends", "fails"])
+def test_a_count_lost_in_all_three_calls_is_unknown_and_never_the_run_s_own(world, monkeypatch, last):
+    after(world, monkeypatch, "again")
+    metered(world, monkeypatch)
+    world["lab"].lost = {1, 2, 3}
+    out = route(world, DIRECT, NO, last)
+    run = row(world, out["run_id"])
+    assert len(world["lab"].calls) == 3 and run["tokens"] is None and run["cost_usd"] is None
+
+
+@pytest.mark.parametrize("last", [said(), "fail"], ids=["ends", "fails"])
+@pytest.mark.parametrize("lost", [1, 2, 3])
+def test_one_lost_count_of_three_never_makes_the_row_smaller_than_what_was_counted(world, monkeypatch, lost, last):
+    after(world, monkeypatch, "again")
+    metered(world, monkeypatch)
+    world["lab"].lost = {lost}
+    out = route(world, DIRECT, NO, last)
+    run = row(world, out["run_id"])
+    usage = costs.metered_usage(out["run_dir"] if "run_dir" in out else run["run_dir"])
+    assert run["tokens"] >= 200 and usage["unknown_responses"] == 1     # "at least": the two counted calls, and one more
 
 
 @pytest.mark.parametrize("replies", [(DIRECT,), (DIRECT, NO)], ids=["before-the-check", "before-the-third"])

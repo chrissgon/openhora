@@ -31,6 +31,7 @@ has the defaults. The hash proves no reading: whoever can run accept-config can 
 exactly the list that was shown, and nobody types a phone number.
 
   snapshot(cfg)              the record of a loaded configuration: {"channels": {channel: [groups] or None}, "senders": {key: [groups] or None}}
+                             and "text_limit" when it is not the default: a higher number than the record's is the item `settings:text_limit=<number>`, a lower one is none
   dump(snapshot), parse(text)   the cursor's text, and the snapshot it holds (None when the text is not one)
   baseline(effective, grants, accepted_before)   the snapshot the next acceptance compares with, from the two cursors' texts
   widening(old, new)         [{"place", "channel", "group", "means"}], channels in the order of ORDER, then senders by key
@@ -72,6 +73,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import media_stock  # noqa: E402  (the data files of the stock sources: read as data)
 import operations  # noqa: E402
+import person_text  # noqa: E402  (the default and the bounds of the key "text_limit")
 import project_config  # noqa: E402  (ConfigError, for a checkout with no provider resolver)
 
 ORDER = ("messaging", "mcp", "page")   # the order of the widening list: the channel that reaches a person's phone first, then the MCP mode, then the page
@@ -127,6 +129,9 @@ def place_id(key: str, secret: str = "") -> str:
     return digest_of(key, PLACE, secret)
 
 
+TEXT_LIMIT_MEANS = "a text a person sends may have up to {limit} characters; while a long one is read, the other senders of the messaging app wait"
+
+
 def snapshot(cfg: dict) -> dict:
     """The record of a loaded configuration: for each channel with an entry its groups (None: no entry), for each listed sender, by its key, the
     groups of its profile (None: the sender has no profile of its own and follows the channel)."""
@@ -138,6 +143,8 @@ def snapshot(cfg: dict) -> dict:
         for sender in ids:
             key = operations.sender_key(platform, sender)
             out["senders"][key] = list(named[key]) if key in named else None
+    if person_text.limit_of(cfg) != person_text.DEFAULT:
+        out["text_limit"] = person_text.limit_of(cfg)      # INBOUND-TEXT-CAP: absent is the default, so a record written before the key existed says the same
     return out
 
 
@@ -158,7 +165,8 @@ def dump(snap: dict, secret: str = "") -> str:
     mask = lambda groups: None if groups is None else _digits64(sum(1 << names.index(g) for g in groups if g in names))   # noqa: E731
     senders = {place_id(k, secret): mask(v) for k, v in snap["senders"].items()}
     senders.update({k: mask(v) for k, v in (snap.get("sender_ids") or {}).items()})
-    return json.dumps({"v": 5 if secret else 4, "groups": names, "channels": {c: mask(v) for c, v in snap["channels"].items()}, "senders": senders},
+    return json.dumps({"v": 5 if secret else 4, "groups": names, "channels": {c: mask(v) for c, v in snap["channels"].items()}, "senders": senders,
+                       **({"text_limit": snap["text_limit"]} if "text_limit" in snap else {})},
                       sort_keys=True, separators=(",", ":"))
 
 
@@ -191,6 +199,9 @@ def parse(text):
                "senders": {}, "sender_ids": {k: groups(v) for k, v in senders.items() if isinstance(k, str)}}
     except ValueError:
         return None
+    limit = found.get("text_limit")
+    if type(limit) is int and person_text.FLOOR <= limit <= person_text.CEILING:
+        out["text_limit"] = limit          # any other value is no record of the limit: the default, so a higher number is asked again
     return out if len(out["channels"]) == len(channels) else None
 
 
@@ -264,6 +275,9 @@ def widening(old: dict, new: dict, secret: str = "") -> list:
             before = concrete("messaging", had) if had is not None else (old_channel if listed_before else set())
         after = concrete("messaging", mine) if mine is not None else new_channel
         out += _items(key, "messaging", after - before)
+    limit = new.get("text_limit", person_text.DEFAULT)
+    if limit > old.get("text_limit", person_text.DEFAULT):          # a lower limit gives nothing away
+        out.append({"place": "settings", "channel": "settings", "group": f"text_limit={limit}", "means": TEXT_LIMIT_MEANS.format(limit=limit)})
     return out
 
 
