@@ -62,3 +62,14 @@ export function fill(node, ...children) {
   node.replaceChildren(...children.flat().filter((c) => c !== undefined && c !== null && c !== false).map((c) => (c instanceof Node ? c : document.createTextNode(String(c)))));
   return node;
 }
+
+/**
+ * As `fill` with `kept` first, but a `kept` that already stands first is left where it is, never taken out and put back: a press that starts on it still gets its click.
+ * @param {HTMLElement} node @param {Node} kept @param {...(Node | null | false | undefined)} children
+ */
+export function fillAfter(node, kept, ...children) {
+  if (node.children[0] !== kept) return fill(node, kept, ...children);
+  for (const child of [...node.children].slice(1)) child.remove();
+  node.append(...children.filter((c) => Boolean(c)).map((c) => /** @type {Node} */ (c)));
+  return node;
+}
