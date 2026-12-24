@@ -1,0 +1,7 @@
+{
+  "package": "run-notes",
+  "table": {
+    "REVIEW_ASKS_CHANGES": "The review asked for changes, so the work stopped here. See below what it found. You can release it anyway, cancel the request, or answer here to have the review done again.",
+    "REVIEW_NOT_READ": "It was not clear whether the review approves the work, so the work stopped here. Read the review below. You can release it anyway, cancel the request, or answer here to have the review done again."
+  }
+}

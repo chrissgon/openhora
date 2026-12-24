@@ -39,7 +39,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 FILE = os.path.join(HERE, "roles.json")
-SKILL_KEYS = ("router", "brief", "subtask")
+SKILL_KEYS = ("router", "brief", "subtask", "review")
 KEYS = SKILL_KEYS + ("code_areas", "packs_in_use")
 OPTIONAL_SKILL_KEYS = ("answer",)   # present only when a skill of the checkout answers from the sources (AQ-1 reads it; the skill is AQ-2)
 AREAS = ("business", "product", "brand", "design", "engineering", "delivery", "marketing", "ai", "core", "assistant")

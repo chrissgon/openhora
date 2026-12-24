@@ -1,0 +1,155 @@
+"""Code reads the review's verdict (runtime/endings.py review_verdict): a review that does not approve waits for the person, and its card says so in the
+person's language. The review skill is stood in by the stand-in adapter, which writes the review file a test chose. Every name below is invented. No model call.
+
+Run: uv run --with pytest==9.1.1 pytest runtime/tests/test_review_verdict.py
+"""
+from __future__ import annotations
+
+import json
+import re
+from pathlib import Path
+
+import pytest
+
+import standin_tree as st
+from test_effects import gate_project, shown_gate, tree as gate_tree  # noqa: F401  (a fixture)
+from test_refusal_note import speak
+from test_refusal_note_phone import make_bridge
+
+autonomy = st.load("autonomy")
+endings = st.load("endings")
+lab = st.load("lab")
+ops = st.load("ops")
+ops_core = st.load("ops_core")
+phrases = st.load("phrases")
+plan = st.load("plan")
+
+SKILL = "eng-code-review"      # the real name: the role names it, and the stand-in tree holds an invented folder of it
+SENDER = "830461975213"
+REVIEW = "docs/engineering/reviews/invented-change.md"
+AGENTS = {"code": {"pack": "code", "mode": "autonomous", "max_runs_per_day": 20, "max_usd_per_day": 5.0}}
+
+
+def page(verdict: str) -> str:
+    return f"# Code review: invented change\n\n- Owner: {SKILL}\n\n## Verdict\n{verdict}\nConditions: none\n"
+
+
+def test_only_the_templates_place_and_words_are_read():
+    for word in endings.VERDICTS:
+        assert endings.review_verdict([page(word)]) == word
+    for written in ("**Request changes.**", "_request changes_.", "`request changes`", "\n\n  REQUEST CHANGES  "):
+        assert endings.review_verdict([page(written)]) == "request changes", written
+    fenced = "```markdown\n## Verdict\nrequest changes\n```\n"
+    assert endings.review_verdict([fenced + page("approve")]) == "approve"
+    unread = (
+        "# Review\n\nI would approve this.\n",                       # no heading
+        "# Review\n\n**Verdict**: approve\n\napprove\n",              # another place
+        page("approve") + "\n## Verdict\napprove\n",                  # two headings
+        page("aprovar"),                                              # translated
+        page("approved"),                                             # a synonym
+        page("approve, but fix the first finding"),
+        page("<approve | approve with changes | request changes>"),
+        "# Review\n\n## Verdict\n",
+        fenced,
+        "",
+    )
+    for text in unread:
+        assert endings.review_verdict([text]) is None, text
+    assert endings.review_verdict([]) is None
+    assert endings.review_verdict([page("approve"), page("request changes")]) == "request changes"
+    assert endings.review_verdict([page("approve"), page("approve with changes")]) == "approve with changes"
+    assert endings.review_verdict([page("request changes"), "no heading"]) is None
+
+
+def test_the_three_words_are_those_of_the_skills_template():
+    text = (st.REPO / "skills" / autonomy.REVIEW_SKILL / "SKILL.md").read_text(encoding="utf-8")
+    values = re.search(r"^## Verdict\n<([^>]+)>$", text, re.MULTILINE).group(1)
+    assert tuple(values.split(" | ")) == endings.VERDICTS and autonomy.PASSING == endings.VERDICTS[:2]
+    flows = [json.loads(p.read_text(encoding="utf-8")) for p in sorted((st.REPO / "flows").glob("*.json"))]
+    texts = [t["text"] for flow in flows for t in flow["tasks"] if t.get("skill") == autonomy.REVIEW_SKILL]
+    assert len(texts) == 3
+    for said in texts:
+        assert f"`{endings.VERDICT_HEADING}`" in said and "approve, approve with changes, or request changes." in said
+
+
+@pytest.fixture
+def tree(tmp_path, monkeypatch):
+    built = st.build(tmp_path, monkeypatch, lab)
+    monkeypatch.setattr(ops_core, "ROOT", str(built["tree"]))
+    monkeypatch.setattr(plan, "resolve_pack", lambda pack, root: [SKILL, "demo-code"])
+    st.skill(built["tree"], SKILL, "docs/workbench/state.md", "docs/engineering/reviews/<change>.md", area="engineering")
+    adapter = built["adapter"] / "run-prompt.sh"
+    script = adapter.read_text(encoding="utf-8")
+    script = script.replace('n=1; while', f'[ -d "$cwd/.h/skills/{SKILL}" ] && skill={SKILL}\nn=1; while').replace('case "$skill" in\n  demo-asks)', f'''case "$skill" in
+  {SKILL}) mkdir -p "$cwd/docs/engineering/reviews"; cp "$here/review.md" "$cwd/{REVIEW}"; echo "The review is written." > "$out/response.md" ;;
+  demo-asks)''')
+    adapter.write_text(script, encoding="utf-8")
+    (built["tree"] / "flows" / "review-demo.json").write_text(json.dumps({"flow": "review-demo", "title": "Review demo", "tasks": [
+        {"key": "review", "skill": SKILL, "title": "Review", "text": "review the change."},
+        {"key": "after", "skill": "demo-code", "title": "After", "text": "go on.", "depends_on": ["review"]}]}), encoding="utf-8")
+    speak(str(built["project"]), "en", area_agents=AGENTS)
+    return built
+
+
+def reviewed(tree, verdict: str) -> tuple:
+    """(path, what dispatch did, the review's pending decision as stored) after one round of the two tasks."""
+    path = str(tree["project"])
+    (tree["adapter"] / "review.md").write_text(page(verdict), encoding="utf-8")
+    request = ops.request(path, "Invented request.", title="Invented")["request"]
+    pending = ops.route(path, request, "review-demo")["pending_id"]
+    ops.approve(path, pending, ops.pending(path, pending)["payload"]["plan_sha256"])
+    out = ops.dispatch(path)
+    item = ops.task(path, out["ran"][0]["task_id"])["pending"][0]
+    return path, out, ops.pending(path, item["id"])
+
+
+def test_a_dispatched_review_that_asks_for_changes_stops_the_next_task(tree):
+    path, out, item = reviewed(tree, "request changes")
+    assert [r["ending"] for r in out["ran"]] == ["done"] and out["released"] == []
+    assert st.calls(tree["adapter"]) == [f"{SKILL} 1"]
+    assert item["kind"] == "review" and item["payload"]["verdict"] == "request changes" and item["payload"]["notes"] == [["REVIEW_ASKS_CHANGES", {}]]
+    assert item["body"].startswith(phrases.en("REVIEW_ASKS_CHANGES") + "\n\n")
+    ops.release(path, item["id"])      # the person may release it anyway
+    after = ops.dispatch(path)
+    assert [r["status"] for r in after["ran"]] == ["ok"] and st.calls(tree["adapter"])[1:] == ["demo-code 1"]
+
+
+def test_a_dispatched_review_that_approves_is_released_as_before(tree):
+    _path, out, item = reviewed(tree, "approve with changes")
+    assert [r["by"] for r in out["released"]] == ["mode:autonomous"] and st.calls(tree["adapter"]) == [f"{SKILL} 1", "demo-code 1"]
+    assert item["payload"]["verdict"] == "approve with changes" and "notes" not in item["payload"]
+
+
+def test_an_answer_runs_only_the_review_again(tree):
+    path, _out, item = reviewed(tree, "maybe")
+    assert item["payload"]["verdict"] is None and item["payload"]["notes"] == [["REVIEW_NOT_READ", {}]]
+    ops.answer(path, item["id"], "Say clearly whether you approve.")
+    (tree["adapter"] / "review.md").write_text(page("request changes"), encoding="utf-8")
+    assert ops.dispatch(path)["released"] == [] and st.calls(tree["adapter"]) == [f"{SKILL} 1", f"{SKILL} 2"]
+
+
+@pytest.mark.parametrize("verdict, key", [("request changes", "REVIEW_ASKS_CHANGES"), ("maybe", "REVIEW_NOT_READ")])
+def test_the_sentence_is_in_the_persons_language_and_the_stored_text_in_english(tree, tmp_path, monkeypatch, verdict, key):
+    path, _out, stored = reviewed(tree, verdict)
+    speak(path, "pt-BR", policies={"mine": {"groups": ["read"]}}, channels={"messaging": "mine"},
+          messaging={"senders": {"telegram": [SENDER]}, "notices": "text", "page_url": None})
+    english, said = phrases.en(key) + "\n\n", phrases.text(key, {"language": "pt-BR"}) + "\n\n"
+    assert said != english and stored["body"].startswith(english)
+    want = said + stored["body"][len(english):]
+    for channel in ("terminal", "page", "chat"):
+        assert ops.pending(path, stored["id"], channel=channel)["body"] == want, channel
+    assert ops.pending(path, stored["id"], channel="messaging", sender=f"telegram:{SENDER}")["body"] == want
+    assert ops.pending(path, stored["id"])["body"] == stored["body"] == ops.pending(path, stored["id"], channel="mcp")["body"]
+    made, project, sent = make_bridge({"path": path}, tmp_path, monkeypatch)
+    assert made.send_card(project, made.settings(project), ops.pending(path, stored["id"]), SENDER) is True
+    card = str([json.loads(line) for line in sent().splitlines()])
+    assert said.strip() in card and english.strip() not in card
+
+
+def test_an_effect_card_never_carries_a_note(gate_tree, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(autonomy, "REVIEW_SKILL", "demo-gate")      # a review skill with a gate: its run reaches an effect card, whose text is what is approved
+    case = gate_project(gate_tree, gate=shown_gate(gate_tree))
+    item = case["item"]
+    assert item["kind"] == "effect" and "notes" not in item["payload"]
+    assert item["payload_sha256"] in item["body"] and phrases.en("REVIEW_NOT_READ") not in item["body"]
+    assert ops.pending(case["path"], item["id"], channel="page")["body"] == item["body"]

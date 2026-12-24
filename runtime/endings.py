@@ -203,6 +203,38 @@ def missing_input_line(response: str, facts) -> str:
     return ""
 
 
+VERDICT_HEADING = "## Verdict"
+VERDICTS = ("approve", "approve with changes", "request changes")      # the values of the review skill's template, the sternest last
+FENCE = re.compile(r"^ {0,3}(`{3,}(?=[^`]*$)|~{3,})")
+
+
+def _verdict_of(text: str):
+    """The verdict of one review file: the word under its one `## Verdict` line outside code fences, or None."""
+    lines, fence, places = (text or "").splitlines(), "", []
+    for index, line in enumerate(lines):
+        mark = FENCE.match(line)
+        if fence:
+            if mark and mark.group(1).startswith(fence) and not line[mark.end():].strip():
+                fence = ""
+        elif mark:
+            fence = mark.group(1)
+        elif line.rstrip() == VERDICT_HEADING:
+            places.append(index)
+    if len(places) != 1:
+        return None
+    said = next((line.strip() for line in lines[places[0] + 1:] if line.strip()), "").strip("*_`")
+    word = (said[:-1].strip("*_`") if said.endswith(".") else said).lower()
+    return word if word in VERDICTS else None
+
+
+def review_verdict(texts):
+    """The verdict of a review run, from the texts of the review files it wrote: one of VERDICTS, or None when it wrote
+    none or one of them cannot be read; of several, the sternest. Read at the template's place alone: no synonym, no
+    translation, nothing else of the text."""
+    found = [_verdict_of(text) for text in texts]
+    return None if not found or None in found else max(found, key=VERDICTS.index)
+
+
 def classify(response: str, changes: dict, outputs_written, outputs_missing, output_texts, *, facts=None) -> tuple:
     """(ending, why) of a completed run.
 

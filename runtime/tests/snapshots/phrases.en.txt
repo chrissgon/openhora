@@ -1086,6 +1086,8 @@ REPLY_TO_CARD: Reply to the card of this decision to act on it.
 REPLY_WORDS_LINE: Reply "yes" to approve or "no" to decline.
 REQUEST_NOT_ROUTED: Request 42 was not planned: it is the only free slot. Ask for it again when you want it planned.
 REST_OF_REQUEST: the rest of this request
+REVIEW_ASKS_CHANGES: The review asked for changes, so the work stopped here. See below what it found. You can release it anyway, cancel the request, or answer here to have the review done again.
+REVIEW_NOT_READ: It was not clear whether the review approves the work, so the work stopped here. Read the review below. You can release it anyway, cancel the request, or answer here to have the review done again.
 RM_ALREADY_BACK: Reminder 3 is already back.
 RM_BACK: Reminder #Wed 21/10/2026 13:00 is back as #Thu 22/10/2026 13:00.
 RM_BEING_SENT: Reminder 3 is being sent now.
