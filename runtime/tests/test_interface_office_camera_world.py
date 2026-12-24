@@ -833,3 +833,42 @@ def test_every_move_the_camera_starts_within_a_trackpad_pinchs_settle_reaches_it
     for name, m in o.items():
         assert m["to"] is not None and m["free"] is False, f"{name}: a move under way and no free zoom left: {m}"
         assert m["at"]["zoom"] == m["to"]["zoom"] and abs(m["at"]["x"] - m["to"]["x"]) < 1 and abs(m["at"]["y"] - m["to"]["y"]) < 1, f"{name}: the pinch's settle does not cut it short: {m}"
+
+
+BACK_HOME = RIG + r"""
+const run_ = (c, st) => { for (let t = 0; t < 2400; t += 16) { T += 16; c.tick(st.figures, T); } };
+const M = { w: 1440, h: 900, insets: { ...INSETS } }, SMALL = { w: 1024, h: 640, insets: { ...INSETS } };
+const at = (c) => ({ x: Math.round(c.camera.x), y: Math.round(c.camera.y), zoom: c.camera.zoom, home: c.home() && c.home().kind });
+const out = {};
+const tour = (first) => {
+  const plan = mkPlan(Array.from({ length: 20 }, (_, i) => ({ id: "p" + i, cols: 4 })));
+  const { c, st } = rig(plan);
+  c.measure(M); c.start({ kind: "city" }, null, 1); run_(c, st);
+  first(c); run_(c, st);
+  const left = at(c);
+  c.flyTo({ kind: "building", id: "p3" }); run_(c, st);
+  c.measure(SMALL); run_(c, st);       // the window changes while the person is inside
+  c.backToCity(); run_(c, st);
+  const back = at(c);
+  c.measure(M); run_(c, st);
+  const resized = at(c);
+  c.fit(); run_(c, st);
+  return { left, back, resized, fit: at(c) };
+};
+out.untouched = tour(() => {});
+out.fitted = tour((c) => c.fit());
+out.panned = tour((c) => c.input.panBy(-600, -200));
+console.log(JSON.stringify(out));
+"""
+
+
+@needs_node
+def test_back_to_the_city_from_an_overview_the_person_never_left_frames_the_overview_as_the_button_does(tmp_path):
+    """L5: a rest that was the overview is a home target again: "Back to the city" ends where the fit ends and a resize frames it again. A place the person moved to is
+    given back as it was, with no home target."""
+    o = run_node(tmp_path, BACK_HOME)
+    for name in ("untouched", "fitted"):
+        r = o[name]
+        assert r["back"]["home"] == "city" and r["resized"] == r["fit"] and r["resized"] == r["left"], f"{name}: {r}"
+    r = o["panned"]
+    assert r["back"]["home"] is None and r["back"]["zoom"] == r["left"]["zoom"] and r["back"] != o["untouched"]["back"], f"panned: {r}"

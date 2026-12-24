@@ -648,26 +648,28 @@ def test_the_overview_on_the_phone_centres_its_run_at_a_quarter_the_first_alone_
     out = node(tmp_path, RIG + r"""
 import { cityProjects, planOf, facadesOf } from "@JS@/app/models/city.js";
 import { overviewOf, reachOf } from "@JS@/office/world-lod.js";
-const read = async (n, bottom) => {
+const read = async (n, bottom, layout = "phone", sides = null) => {
   const list = cityProjects(Array.from({ length: n }, (_, i) => ({ id: `p${i}`, name: `P${i}`, config: { accepted: true } })), {});
   const plan = planOf(list);
-  const base = worldView("fit", "phone").model;
-  const insets = { ...PHONE_MEASURE.insets, bottom };
-  const w = createWorld({ layout: "phone", painter, service, clock, dpr: () => 1, glass: paintPlan.glass, given: null, measure: () => ({ ...PHONE_MEASURE, insets: { ...insets } }) });
+  const base = worldView("fit", layout).model;
+  const size = layout === "phone" ? PHONE_MEASURE : DESK_MEASURE;
+  const insets = { ...size.insets, bottom, ...sides };
+  const w = createWorld({ layout, painter, service, clock, dpr: () => 1, glass: paintPlan.glass, given: null, measure: () => ({ ...size, insets: { ...insets } }) });
   w.set({ ...base, projects: list, plan, facades: facadesOf(plan, list), interiors: {} });
   await run(10, 16, 2);
   const c = w.control.camera;
   const centre = { x: c.x + (insets.left - insets.right) / 2 / c.zoom, y: c.y + (insets.top - insets.bottom) / 2 / c.zoom };
   const mid = (r) => ({ x: r.x + r.w / 2, y: r.y + r.h / 2 });
-  const free = { w: (PHONE_MEASURE.w - insets.left - insets.right) / c.zoom, h: Math.max(80, PHONE_MEASURE.h - insets.top - insets.bottom) / c.zoom };
-  return { z: c.zoom, centre, run: mid(overviewOf(plan, free)), home: mid(plan.home), first: mid(plan.buildings[0]),
-    bounds: w.control.bounds(), reach: reachOf(plan, { w: c.viewW, h: c.viewH }, levelsOf("phone")), extent: plan.extent };
+  const free = { w: (size.w - insets.left - insets.right) / c.zoom, h: Math.max(80, size.h - insets.top - insets.bottom) / c.zoom };
+  return { z: c.zoom, centre, run: mid(overviewOf(plan, free)), whole: mid(overviewOf(plan, { w: size.w / c.zoom, h: free.h })), home: mid(plan.home), first: mid(plan.buildings[0]),
+    bounds: w.control.bounds(), reach: reachOf(plan, { w: c.viewW, h: c.viewH }, levelsOf(layout)), extent: plan.extent };
 };
-console.log(JSON.stringify({ three: await read(3, 200), many: await read(20, 200), low: await read(20, 550) }));
+console.log(JSON.stringify({ three: await read(3, 200), many: await read(20, 200), low: await read(20, 550), sides: await read(20, 218, "desk", { left: 500, right: 400 }) }));
 """)
-    for name, want in (("three", "run"), ("many", "run"), ("low", "first")):
+    assert out["sides"]["run"] != out["sides"]["whole"], f"the side panels change which projects the free width holds: {out}"
+    for name, want in (("three", "run"), ("many", "run"), ("low", "first"), ("sides", "run")):
         r = out[name]
-        assert r["z"] == 0.25, f"{name}: the phone's lowest level"
+        assert r["z"] == (0.5 if name == "sides" else 0.25), f"{name}: the layout's lowest level"
         assert abs(r["centre"]["x"] - r[want]["x"]) < 1 and abs(r["centre"]["y"] - r[want]["y"]) < 1, f"{name}: the free area is centred on the {want}: {r}"
     assert out["low"]["home"] != out["low"]["first"] and out["many"]["run"] != out["many"]["home"], "the cases tell the three points apart"
     for r in out.values():
@@ -1084,12 +1086,18 @@ await place(world, { zoom: 0.25, wx: f.x + f.w, wy: f.y + f.h / 2, sx: a.x0 + 24
 const got = rows(world, model), mine = got.find((r) => r.id === f.id) || null;
 const walls = model.plan.buildings.filter((q) => q.id !== f.id).map((q) => { const b = buildingBox(q, model.facades[q.id].floors), z = c.zoom; return { x: (b.x - c.x) * z + c.viewW / 2, y: (b.y - c.y) * z + c.viewH / 2, w: b.w * z, h: b.h * z }; });
 const meets = (p, q) => p.x < q.x + q.w && q.x < p.x + p.w && p.y < q.y + q.h && q.y < p.y + p.h;
-console.log(JSON.stringify({ gap: g.x - f.x - f.w, row: g.y - f.y, a: free(world), mine, over: mine ? walls.filter((w) => meets(mine, w)).length : null }));
+// a short drag: the pointer's event places the name before any frame, at the width it was chosen with
+const label = () => { const n = all(world.el, ".wb-scr-02-blabel").find((q) => q.attrs["data-project"] === f.id); return { x: parseFloat(n.style.props["--wb-x"]), max: parseFloat(n.style.props["max-width"]), shown: n.style.props["visibility"] !== "hidden" }; };
+const before = label();
+world.control.interact(); world.control.input.panBy(0, 2);
+const dragged = label();
+console.log(JSON.stringify({ gap: g.x - f.x - f.w, row: g.y - f.y, a: free(world), mine, over: mine ? walls.filter((w) => meets(mine, w)).length : null, before, dragged }));
 """)
     assert (out["gap"], out["row"]) == (384, 0), f"the second building is the first one's neighbour: {out}"
     name, a = out["mine"], out["a"]
     assert name and name["w"] == 72, f"the name stands, at the narrowest width: {out}"
     assert out["over"] == 0 and name["x"] >= a["x0"] - 1 and name["x"] + name["w"] <= a["x1"] + 1, f"over no other building and inside the free area: {out}"
+    assert out["dragged"] == out["before"], f"in a drag it keeps its narrowest width and its place beside the edge: {out}"
 
 
 @needs_node
@@ -1196,7 +1204,7 @@ document.createElement = (tag) => {
 };
 function spy() {
   const real = createPaintService({ worker: false });
-  const log = { jobs: [], cancels: [], stall: false, held: [] };
+  const log = { jobs: [], cancels: [], stall: false, hold: Infinity, held: [] };
   let n = 0;
   const svc = {
     get busy() { return real.busy || log.held.some((e) => !e.started && !e.cancelled); }, tick: () => real.tick(),
@@ -1215,11 +1223,11 @@ function spy() {
       e.start = () => { e.started = true; const r = real.paint(job, pr); e.rid = r.id; r.then(res, rej); };
       log.held.push(e);
       log.jobs.push({ id, kind: job.kind, m: job.m, tx: job.tx, ty: job.ty, pr });
-      if (!log.stall) e.start();
+      if (!log.stall && !(pr >= log.hold)) e.start();
       return p;
     },
   };
-  log.release = () => { log.stall = false; for (const e of log.held) if (!e.started && !e.cancelled) e.start(); };
+  log.release = () => { log.stall = false; log.hold = Infinity; for (const e of log.held) if (!e.started && !e.cancelled) e.start(); };
   return { svc, log, painter: worldPainter(svc) };
 }
 async function build(view, { sp, layout = "desk", zoom = null } = {}) {
@@ -1290,7 +1298,13 @@ console.log(JSON.stringify({ afterFirst, second, cancelledFirst, askedFirst: fir
 def test_a_half_tile_is_made_from_its_four_kept_children_and_not_asked_from_the_worker(tmp_path):
     out = node(tmp_path, RIG + SPY + r"""
 const sp = spy();
-const world = await build("s3-c-world", { sp });
+const store = createStore();
+const mk = worldView("s3-c-world", "desk", null, 3, null);
+const world = createWorld({ layout: "desk", painter: sp.painter, service: sp.svc, clock, dpr: () => DPR.v, glass: paintPlan.glass, hooks: {}, given: mk.given, measure: measureOf("desk"), store });
+world.set(mk.model);
+await run(60, 16, 3);
+// inside a building the overview's halves are painted ahead (M2): they are let go, so that the way out has them to make
+for (let tx = -3; tx < 12; tx++) for (let ty = -3; ty < 12; ty++) store.tiles.delete(sp.painter.keys.tile(mk.model.plan, mk.model.dress, tx, ty, 0.5));
 const before = made.length;
 const base = sp.log.jobs.length;
 world.zoomBy(-1);
@@ -1582,6 +1596,8 @@ for (let tx = -3; tx < 12; tx++) for (let ty = -3; ty < 12; ty++) {
 }
 const [dead, alive] = parents;
 store.tiles.delete(key(2 * dead[0], 2 * dead[1], 1));
+// inside a building the overview's halves are painted ahead (M2): both are let go, so that the way out has them to make
+for (const p of [dead, alive]) store.tiles.delete(key(p[0], p[1], 0.5));
 const base = sp.log.jobs.length;
 world.zoomBy(-1);
 await run(60, 16, 3);
@@ -3340,3 +3356,91 @@ console.log(JSON.stringify({ named, to, share }));
 """)
     assert abs(out["named"]["x"] - out["to"]["x"]) <= 0.5 and abs(out["named"]["y"] - out["to"]["y"]) <= 0.5, out
     assert len(out["share"]) > 3 and all(abs(a - b) <= 0.02 for a, b in out["share"]), f"x and y go together: {out}"
+
+
+# --- M2: what is painted first ---------------------------------------------------------------------------------------------------------------------------------
+FIRST = r"""
+import { cityProjects, planOf, facadesOf } from "@JS@/app/models/city.js";
+const LAYOUT = "@LAYOUT@";
+if (LAYOUT === "phone") DPR.v = 3;
+const sp = spy();
+const list = cityProjects(Array.from({ length: 12 }, (_, i) => ({ id: `p${i}`, name: `P${i}`, config: { accepted: true } })), {});
+const plan = planOf(list);
+const base = worldView("fit", LAYOUT).model;
+const model = { ...base, projects: list, plan, facades: facadesOf(plan, list), interiors: {} };
+const world = createWorld({ layout: LAYOUT, painter: sp.painter, service: sp.svc, clock, dpr: () => DPR.v, glass: paintPlan.glass, given: null, measure: measureOf(LAYOUT) });
+const c = () => world.control.camera;
+const settle = async () => { for (let i = 0, calm = 0; i < 2000 && calm < 40; i++) { await run(1, 16, 1); const s = world.stats(); calm = !s.jobs && !s.uploads && !s.halves && !c().anim ? calm + 1 : 0; } };
+const tiles = (from = 0) => sp.log.jobs.slice(from).filter((j) => j.kind === "ground" || j.kind === "low");
+const viewOf = () => { const k = c(); return { x0: k.x - k.viewW / 2 / k.zoom, y0: k.y - k.viewH / 2 / k.zoom, x1: k.x + k.viewW / 2 / k.zoom, y1: k.y + k.viewH / 2 / k.zoom }; };
+const area = (a, v) => Math.max(0, Math.min(a.x + a.w, v.x1) - Math.max(a.x, v.x0)) * Math.max(0, Math.min(a.y + a.h, v.y1) - Math.max(a.y, v.y0));
+"""
+
+AHEAD = r"""
+world.flyTo({ kind: "building", id: "p1" }, { animate: false });   // a direct link: the overview has painted nothing
+sp.log.hold = 200;   // the overview's own tiles are asked and never answered
+world.set(model);
+await settle();
+const idle = () => tiles().filter((j) => j.pr >= 200);
+const one = { asked: idle().length, level: c().zoom, low: c().lowest(), bytes: world.stats().bytes };
+const before = sp.log.cancels.length;
+world.control.input.panBy(40, 0);
+await run(2, 16, 1);
+const moved = { cancelled: sp.log.cancels.slice(before).includes(idle()[0]?.id), asked: idle().length };
+sp.log.release();
+await settle();
+const all_ = { asked: idle().length, jobs: world.stats().jobs, bytes: world.stats().bytes };
+const from = sp.log.jobs.length;
+world.fit();
+let holes = 0;
+for (let i = 0, after = 0; i < 300 && after < 10; i++) { await run(1, 16, 1); if (!c().anim) { after += 1; if (world.stats().unpainted) holes += 1; } }
+const out = { one, moved, all: all_, holes, view: tiles(from).filter((j) => j.pr < 100).length, zoom: c().zoom };
+console.log(JSON.stringify(out));
+"""
+
+
+@needs_node
+@pytest.mark.parametrize("layout", ["desk", "phone"])
+def test_at_rest_inside_a_building_the_overviews_tiles_are_painted_last_one_at_a_time_so_the_way_out_finds_them(tmp_path, layout):
+    """M2a: once the view and its ring are in, the overview's own tiles are asked at the lowest priority, one at a time (a hidden tab draws no frame and so asks no
+    more), inside the tile budget; the person's next move cancels the one in the queue; the way out then asks no tile of its view from the Worker."""
+    out = node(tmp_path, RIG + SPY + FIRST.replace("@LAYOUT@", layout) + AHEAD)
+    one, moved = out["one"], out["moved"]
+    assert one["level"] > one["low"] and one["asked"] == 1, f"one tile of the overview is in the air, never a queue of them: {out}"
+    assert moved["cancelled"] and moved["asked"] == 1, f"the move cancels it and asks no other: {out}"
+    assert out["all"]["asked"] >= 2 and out["all"]["jobs"] == 0, f"at rest they are all painted, and then nothing is asked: {out}"
+    assert out["all"]["bytes"] <= {"desk": 96, "phone": 48}[layout] * 1048576, out
+    assert out["zoom"] == one["low"] and out["holes"] == 0 and out["view"] == 0, f"the way out finds its view painted: {out}"
+
+
+ORDER = r"""
+const busyModel = { ...model, interiors: worldView("s3-c-world", LAYOUT).model.interiors };
+world.set(busyModel);
+await settle();
+const v = viewOf();
+const run_ = plan.buildings.filter((f) => area(f, v) >= 0.5 * f.w * f.h);
+const meetsRun = (j) => { const side = 512 / j.m, box = { x0: j.tx * side, y0: j.ty * side, x1: (j.tx + 1) * side, y1: (j.ty + 1) * side }; return run_.some((f) => area(f, box) > 0); };
+const seen = (j) => { const side = 512 / j.m; return area({ x: j.tx * side, y: j.ty * side, w: side, h: side }, v) / side / side; };
+const view = tiles().filter((j) => j.pr < 100);
+const classes = [view.filter(meetsRun), view.filter((j) => !meetsRun(j) && seen(j) >= 0.2), view.filter((j) => !meetsRun(j) && seen(j) < 0.2)].map((l) => l.map((j) => j.pr));
+const facades = sp.log.jobs.filter((j) => j.kind === "facade").map((j) => j.pr);
+const inView = plan.buildings.filter((f) => area(f, v) > 0).length;
+const interiors = sp.log.jobs.filter((j) => j.kind === "interior" || j.kind === "occluders").map((j) => j.pr);
+console.log(JSON.stringify({ classes, facades, inView, interiors, run: run_.length }));
+"""
+
+
+@needs_node
+@pytest.mark.parametrize("layout", ["desk", "phone"])
+def test_opening_the_city_paints_the_tiles_of_its_run_first_and_a_sliver_last_and_nothing_unseen_at_once(tmp_path, layout):
+    """M2 b to d: at the overview the tiles that meet a building at least half seen go first, then the rest of the view, then what less than a fifth of is in view;
+    a facade goes at once only where the view will rest, and no interior does, for this level shows none."""
+    out = node(tmp_path, RIG + SPY + FIRST.replace("@LAYOUT@", layout) + ORDER)
+    first, rest, sliver = out["classes"]
+    assert out["run"] >= 1 and first, out
+    order = [first, rest, sliver]
+    for i in range(3):
+        for j in range(i + 1, 3):
+            assert not order[i] or not order[j] or max(order[i]) < min(order[j]), f"the tiles of the run, then the rest of the view, then the slivers: {out}"
+    assert out["facades"].count(0) == out["inView"] and set(out["facades"]) <= {0, 50}, f"a facade out of the view is asked behind it: {out}"
+    assert out["interiors"] and min(out["interiors"]) >= 50, f"the overview shows no interior: {out}"

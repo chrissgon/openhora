@@ -70,7 +70,7 @@ export function createCameraControl(deps) {
   let homeTarget = null;
   /** set by any input and by the start of a fly, cleared by the settle that reads it (6.2) */
   let moved = false;
-  /** @type {CameraPoint | null} the last rest below the interior level in this page's life */
+  /** @type {(CameraPoint & { home?: true }) | null} the last rest below the interior level in this page's life; `home` when it was the whole city's own view */
   let cityRest = null;
   /** the home target is not in the plan yet: it is pending, and the first plan that holds it is framed with a jump (M9) */
   let homePending = false;
@@ -116,10 +116,10 @@ export function createCameraControl(deps) {
     camera.freeZoom = false;
   }
 
-  /** a rest given from outside is kept as a level of the set, the nearest in log2 of the whole set: `start` may hand it over before the view is measured @param {CameraPoint} p */
+  /** a rest given from outside is kept as a level of the set, the nearest in log2 of the whole set: `start` may hand it over before the view is measured @param {CameraPoint & { home?: true }} p */
   function keepRest(p) {
     const off = (/** @type {number} */ z) => Math.abs(Math.log2(z / p.zoom));
-    cityRest = { x: p.x, y: p.y, zoom: world ? /** @type {readonly number[]} */ (deps.levels).reduce((best, z) => (off(z) < off(best) ? z : best)) : p.zoom };
+    cityRest = { x: p.x, y: p.y, zoom: world ? /** @type {readonly number[]} */ (deps.levels).reduce((best, z) => (off(z) < off(best) ? z : best)) : p.zoom, ...(p.home ? { home: true } : {}) };
   }
 
   function write() {
@@ -264,9 +264,12 @@ export function createCameraControl(deps) {
     moved = true;
   }
 
+  /** the mark of a rest that is the whole city's own view */
+  const atHome = () => (homeTarget && homeTarget.kind === "city" ? { home: /** @type {true} */ (true) } : {});
+
   /** a rest below the interior level is remembered, for Back to the city */
   function noteRest() {
-    if (world && !camera.animating && !camera.freeZoom && camera.zoom < (deps.zInt || 1) - 1e-6) cityRest = { x: camera.x, y: camera.y, zoom: camera.zoom };
+    if (world && !camera.animating && !camera.freeZoom && camera.zoom < (deps.zInt || 1) - 1e-6) cityRest = { x: camera.x, y: camera.y, zoom: camera.zoom, ...atHome() };
   }
 
   // index.ts:111-120
@@ -542,7 +545,7 @@ export function createCameraControl(deps) {
     /** The last rest below the interior level in this page's life, or null. */
     cityRest: () => (cityRest ? { ...cityRest } : null),
     /** Seeds the last rest (the mount keeps it at module level and gives it back after a remount). @param {CameraPoint | null} p */
-    setCityRest(p) { if (p) keepRest(p); else cityRest = null; },
+    setCityRest(p) { if (p) keepRest({ ...p, ...atHome() }); else cityRest = null; },
     /**
      * Applies the home target again, with no flag set (the world only): for a target whose frame was not known when it was given (an agent, until its interior is
      * mounted). The caller calls it when the interior becomes ready. True when it was applied.
@@ -575,7 +578,8 @@ export function createCameraControl(deps) {
       userMoved = false;
       setFollow(null);
       endFreeZoom();
-      if (cityRest && measured) { homeTarget = null; given = null; goTo({ ...cityRest }, true); return; }
+      // a rest that was the whole city's own view is that view again, wherever it stands now: the home target, so that a resize frames it
+      if (cityRest && !cityRest.home && measured) { homeTarget = null; given = null; goTo({ ...cityRest }, true); return; }
       homeTarget = { kind: "city" };
       if (measured) applyHome(true);
     },
