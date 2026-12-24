@@ -4,7 +4,8 @@ every TLS connection a container makes (a cloud container). No model is called a
   WB_EVAL_DOCKER_TESTS=1 WB_EVAL_LIVE_TLS=1 WB_EVAL_EXTRA_CA_FILE=<the gateway's root CA, one certificate> \
       uv run --with pytest pytest evals/tests/test_executor_extra_ca_docker.py
 
-WB_EVAL_DOCKER_TESTS=1 is needed for all of them; the tests that reach a provider's real address also need
+WB_EVAL_DOCKER_TESTS=1 is needed for all of them; the tests that reach a real address (a provider's, or the public
+sites of the web run) also need
 WB_EVAL_LIVE_TLS=1. They need the published run image present (`python3 scripts/image_lock.py pull`) and the CA file named by
 WB_EVAL_EXTRA_CA_FILE (the test sets WB_EVAL_EXTRA_CA to it for itself, so it does not rely on the shell's, which the repository's conftest.py keeps
 in a `*_docker.py` file).
@@ -21,7 +22,7 @@ from pathlib import Path
 import pytest
 
 pytestmark = pytest.mark.skipif(os.environ.get("WB_EVAL_DOCKER_TESTS") != "1", reason="set WB_EVAL_DOCKER_TESTS=1 (needs docker)")
-LIVE = pytest.mark.skipif(os.environ.get("WB_EVAL_LIVE_TLS") != "1", reason="set WB_EVAL_LIVE_TLS=1 (reaches the providers' real addresses)")
+LIVE = pytest.mark.skipif(os.environ.get("WB_EVAL_LIVE_TLS") != "1", reason="set WB_EVAL_LIVE_TLS=1 (reaches real addresses)")
 
 _spec = importlib.util.spec_from_file_location("docker_support", Path(__file__).resolve().parent / "docker_support.py")
 ds = importlib.util.module_from_spec(_spec)
@@ -133,6 +134,39 @@ def test_the_egress_proxy_still_refuses_a_host_that_is_not_a_provider(on, tmp_pa
     finally:
         ex.remove(name)
     assert r.stdout.strip() == "403", r.stdout  # the CONNECT is refused by the proxy's filter: the allow list is unchanged
+
+
+# Four clients of a web run on one public page each: what they read, and what shows that they read it.
+WEB_CLIENTS = r'''
+echo "curl $(curl -s -m 30 https://example.com | grep -o '<title>[^<]*</title>')"
+echo "node $(timeout 30 node -e 'fetch("https://example.com").then(r=>r.text()).then(t=>console.log(t.match(/<title>[^<]*<\/title>/)[0]))')"
+echo "git $(timeout 60 git ls-remote https://github.com/git/git.git HEAD)"
+echo "chromium $(timeout 60 chromium --headless --no-sandbox --disable-gpu --dump-dom https://example.com 2>/dev/null | grep -o '<title>[^<]*</title>')"
+'''
+TITLE = "<title>Example Domain</title>"
+
+
+def web_run(argv):
+    """What each client of WEB_CLIENTS printed, by client. Exit codes are not read: Chromium's is 0 when the page fails."""
+    r = subprocess.run(argv, capture_output=True, text=True, timeout=240)
+    return dict(line.partition(" ")[::2] for line in r.stdout.splitlines())
+
+
+@LIVE
+def test_a_web_run_reaches_an_https_site_with_curl_node_git_and_chromium(on, tmp_path):
+    root = ds.run_folder(tmp_path)
+    # security-scan: allow shell-string -- the script is a literal of this test file, run inside the container
+    argv, name = ex.command(["bash", "-c", WEB_CLIENTS], str(root), cwd=str(root / "case"), network="open")
+    try:
+        got = web_run(argv)
+        assert got["curl"] == got["node"] == got["chromium"] == TITLE, got
+        assert got["git"].endswith("HEAD"), got
+        # the control: the same run without the policy's mount, where Chromium must refuse the gateway and the others not change
+        at = next(i for i, a in enumerate(argv) if a.endswith(f":{ex.EXTRA_CA_POLICY_MOUNT}:ro"))
+        without = web_run(argv[:at - 1] + argv[at + 1:])
+        assert without["chromium"] == "" and without["curl"] == TITLE, without
+    finally:
+        ex.remove(name)
 
 
 def test_clean_leaves_no_labelled_object(on):

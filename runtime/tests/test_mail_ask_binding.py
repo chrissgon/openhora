@@ -62,7 +62,7 @@ def test_the_bound_number_names_the_box_on_screen_and_reads_nothing_when_it_is_p
     before = len(mail_reads(snaps))
     answer = accept(two_boxes, extras)
     assert "Weekly numbers 3 attached." not in answer and "Weekly report 3" not in answer, "Outlook's message 3 was not on the screen: nothing of it is read or named"
-    assert answer == "Gmail has 1 e-mails in its newest snapshot, so there is no e-mail 3 there."
+    assert answer == "Gmail has 1 e-mails in the last reading, so there is no e-mail 3 there."
     assert len(mail_reads(snaps)) == before, "no provider is called to name it: the snapshot answers"
 
 

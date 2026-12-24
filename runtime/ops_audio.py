@@ -613,7 +613,7 @@ def audio_fetch(project: str, find, candidate, confirm=False, hash=None, channel
     warnings = _warnings(cfg["workbench"], [c["source"]])
     sends = {"find": find, "candidate": candidate, "source": c["source"], "item": c["item"], "kind": c["kind"], "licence": c["licence"], "bytes": cap}
     held = ops_media_stock.previewed(cfg, "audio-fetch", sends, {"fetched": False, "candidate": candidate, "source": c["source"], "kind": c["kind"], "bytes_at_most": cap, "warnings": warnings,
-                                                                 "message": phrases.text("VID_AUDIO_FETCH_PREVIEW", cfg, candidate=candidate, source=c["source"], mib=cap >> 20)}, confirm, hash)
+                                                                 "message": phrases.text("VID_AUDIO_FETCH_PREVIEW", cfg, candidate=candidate, source=c["source"], mib=-(-cap // 1_000_000))}, confirm, hash)
     if held is not None:
         return held
     sources = _sources_for(ctx)

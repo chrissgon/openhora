@@ -576,7 +576,7 @@ def test_ac_14_a_failure_is_told_with_the_key_the_closed_code_and_the_next_step_
     fire(world)
     bridge = deliver(world)
     [(chat, text, kw)] = bridge.sent
-    assert KEY in text and "not_configured" in text and "auth.py" in text and "Nothing more is published" in text
+    assert KEY in text and "not_configured" in text and "connect the account that publishes" in text and "Nothing more is published" in text
     nothing_published(world)
 
 
@@ -834,6 +834,95 @@ def test_a_job_with_the_ids_name_that_another_tool_set_is_not_cancelled(world):
     out = ops.cancel(world["path"], request_of(world, task), channel="page")
     assert [w["state"] for w in out["withdrawn"]] == ["not_cancelled"] and cancel_calls(world) == []
     assert json.loads(jobs_file.read_text()) == [other], "the job stays where it is"
+
+
+def test_a_job_the_scheduler_cannot_read_is_not_cancelled_and_the_reason_says_so(world):
+    task, item = opened(world)
+    approve(world, item)
+    jobs_file = world["tree"] / "providers" / "scheduler" / "jobs.json"
+    unreadable = {"id": job_of(world)["id"], "status": "unreadable", "record_problem": "the job record is not valid JSON"}
+    jobs_file.write_text(json.dumps([unreadable]), encoding="utf-8")
+    out = ops.cancel(world["path"], request_of(world, task), channel="page")
+    assert [w["state"] for w in out["withdrawn"]] == ["not_cancelled"] and cancel_calls(world) == []
+    assert "cannot read the saved data of this job" in out["withdrawn"][0]["reason"] and "already ran" not in out["withdrawn"][0]["reason"]
+    assert json.loads(jobs_file.read_text()) == [unreadable]
+
+
+def withdraw_from(dry_run, answer):
+    """publish_withdraw.withdraw_job against a scheduler that lists this approval's job and answers cancel as given: (its result, the calls)."""
+    argv = ["/usr/bin/python3", "/x/runtime/publish_job.py", "--key", KEY, "--approved-sha256", "a" * 64]
+    calls = []
+
+    class Call:
+        def scheduler(self, verb, args):
+            calls.append(args[-1] if verb == "cancel" else verb)
+            if verb == "list":
+                return {"jobs": [{"id": f"publish-{KEY}", "argv": argv}]}
+            return dry_run if "--dry-run" in args else answer
+
+    return st.load("publish_withdraw").withdraw_job(Call(), KEY, "a" * 64), calls
+
+
+@pytest.mark.parametrize("when", ["at the dry run", "at the confirmed cancel"])
+def test_a_job_that_turns_unreadable_after_the_list_is_not_reported_cancelled(world, when):
+    dry = {"would_cancel": {"status": "unreadable" if when == "at the dry run" else "scheduled"}}
+    out, calls = withdraw_from(dry, {"status": "cancelled", "record_problem": "the job record is not valid JSON"})
+    assert out["state"] == "not_cancelled" and "not known whether" in out["reason"]
+    assert calls == (["list", "--dry-run"] if when == "at the dry run" else ["list", "--dry-run", "--confirmed"])
+    if when == "at the confirmed cancel":
+        assert "was stopped" in out["reason"] and "look for the post" in out["reason"]
+
+
+def test_a_cancel_whose_removal_is_not_confirmed_is_not_reported_cancelled(world):
+    out, _ = withdraw_from({"would_cancel": {"status": "scheduled"}}, {"status": "cancelled", "unloaded": False})
+    assert out["state"] == "not_cancelled" and "could not be confirmed" in out["reason"] and "run the scheduler's cancel again" in out["reason"]
+
+
+@pytest.mark.parametrize("answer,says", [
+    ({"status": "done"}, "already ran"), ({"status": "done", "unloaded": False}, "already ran"),
+    ({"status": "failed"}, "may be out"), ({"status": "cancelled", "interrupted": True}, "may be out"),
+    ({"status": "cancelled", "interrupted": True, "unloaded": False}, "may be out"),
+    ({"status": "missed"}, "ended without publishing (missed)"), ({"status": "refused", "unloaded": False}, "ended without publishing (refused)"),
+    ({"status": "cancelled", "unloaded": False}, "recorded as cancelled and will not run")])
+def test_only_a_job_that_was_cancelled_before_it_ran_is_reported_cancelled(world, answer, says):
+    out, _ = withdraw_from({"would_cancel": {"status": "scheduled"}}, answer)
+    assert out["state"] == "not_cancelled" and says in out["reason"] and "zz-sentinel" not in out["reason"], out
+
+
+@pytest.mark.parametrize("answer", [
+    {}, {"cancelled": f"publish-{KEY}"}, {"status": None}, {"status": True}, {"status": ["cancelled"]}, {"status": "Cancelled"}, {"status": "zz-sentinel"},
+    {"status": "scheduled"}, {"status": "running"}, None, [], ["cancelled"], "cancelled", 0], ids=repr)
+def test_an_answer_that_does_not_clearly_say_cancelled_is_not_reported_cancelled(world, answer):
+    out, _ = withdraw_from({"would_cancel": {"status": "scheduled"}}, answer)
+    assert out["state"] == "not_cancelled" and "did not say what happened to the job" in out["reason"] and "look for the post" in out["reason"], out
+    assert "zz-sentinel" not in out["reason"]
+
+
+def test_a_job_that_was_cancelled_is_reported_cancelled(world):
+    out, _ = withdraw_from({"would_cancel": {"status": "scheduled"}}, {"status": "cancelled", "finished_at": "2027-10-13T00:00:00Z"})
+    assert out["state"] == "cancelled"
+
+
+def test_an_unrelated_job_the_scheduler_cannot_read_does_not_stop_the_withdrawal_of_a_good_post(world):
+    task, item = opened(world)
+    approve(world, item)
+    jobs_file = world["tree"] / "providers" / "scheduler" / "jobs.json"
+    others = [{"id": "2027-10-13-unrelated", "status": "unreadable"}, {"id": "Old folder", "status": "unreadable"}]
+    jobs_file.write_text(json.dumps(scheduled_jobs(world) + others), encoding="utf-8")
+    out = ops.cancel(world["path"], request_of(world, task), channel="page")
+    assert [w["state"] for w in out["withdrawn"]] == ["cancelled"] and json.loads(jobs_file.read_text()) == others
+
+
+@pytest.mark.parametrize("which", ["the same id", "no job id"])
+def test_no_job_of_this_approval_beside_one_that_may_be_it_is_not_said_to_have_run(world, which):
+    task, item = opened(world)
+    approve(world, item)
+    jobs_file = world["tree"] / "providers" / "scheduler" / "jobs.json"
+    unreadable = {"id": job_of(world)["id"] if which == "the same id" else "Old folder", "status": "unreadable"}
+    jobs_file.write_text(json.dumps([unreadable]), encoding="utf-8")
+    [withdrawn] = ops.cancel(world["path"], request_of(world, task), channel="page")["withdrawn"]
+    assert withdrawn["state"] == "not_cancelled" and cancel_calls(world) == []
+    assert "cannot read the saved data" in withdrawn["reason"] and "already ran" not in withdrawn["reason"]
 
 
 def test_a_job_that_runs_the_job_script_for_another_key_or_hash_is_not_this_approvals(world):

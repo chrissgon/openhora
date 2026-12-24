@@ -199,8 +199,8 @@ const NOTION_ITEMS = [
 ];
 const FILES = [
   { name: "brand-guide.pdf", size: "2.1 MB", short: "brand-guide" },
-  { name: "pricing-notes.docx", size: "86 KB", short: "pricing-notes" },
-  { name: "launch-video.mp4", size: "412 MB", refused: "launch-video.mp4 · This type of file cannot be read." },
+  { name: "pricing-notes.docx", size: "86.0 KB", short: "pricing-notes" },
+  { name: "launch-video.mp4", size: "412.0 MB", refused: "launch-video.mp4 · This type of file cannot be read." },
 ];
 const drive = (changes = {}) => ({ state: "ready", crumbs: ["My Drive", "Marketing"], items: DRIVE_ITEMS, ...changes });
 const newSource = (model) => panel(newSourceView(model, {}, ids()));
@@ -212,7 +212,7 @@ const SOURCE_NEVER = ["The files themselves", "The origin path", "Earlier versio
 const BRAND = {
   state: "ready", id: "brand-guide", status: "ok", type: "file", versionsCount: 4, updated: "28 Nov", description: "The brand guide: logo, colours and voice.",
   canWrite: true, canOpen: true, origin: "docs/brand/guide.pdf",
-  newest: { name: "guide.pdf", fileType: "pdf", size: "2.1 MiB", date: "28 Nov 2026 10:00", warnings: "none" },
+  newest: { name: "guide.pdf", fileType: "pdf", size: "2.1 MB", date: "28 Nov 2026 10:00", warnings: "none" },
   versions: [
     { label: "v4 · guide.pdf · 28 Nov 10:00", name: "v4 guide.pdf" }, { label: "v3 · guide.pdf · 21 Nov 09:30", name: "v3 guide.pdf" },
     { label: "v2 · guide.pdf · 14 Nov 16:45", name: "v2 guide.pdf" }, { label: "v1 · guide.pdf · 7 Nov 11:20", name: "v1 guide.pdf" },
@@ -243,8 +243,8 @@ const INSTRUCTIONS = "Write in plain English. Every page links back to the prici
 const HELD = {
   state: "ready",
   files: [
-    { id: "h1", name: "price-list.pdf", what: "(pdf, 3.5 KiB)", line: "From telegram, profile owner. Adding it makes the new source price-list. It is deleted on 2026-12-06 if you do not answer." },
-    { id: "h2", name: "brand-guide-v2.pdf", what: "(pdf, 2.4 MiB)", line: "From whatsapp, profile owner. Adding it makes a new version of the source brand-guide. It is deleted on 2026-12-05 if you do not answer." },
+    { id: "h1", name: "price-list.pdf", what: "(pdf, 3.5 KB)", line: "From telegram, profile owner. Adding it makes the new source price-list. It is deleted on 2026-12-06 if you do not answer." },
+    { id: "h2", name: "brand-guide-v2.pdf", what: "(pdf, 2.4 MB)", line: "From whatsapp, profile owner. Adding it makes a new version of the source brand-guide. It is deleted on 2026-12-05 if you do not answer." },
   ],
   decisions: ["handbook.pdf: added as handbook, version 1", "photo.jpg: discarded", "notes.txt: refused (credential)"],
 };
@@ -261,8 +261,8 @@ const PREVIEW = {
 const VIDEOS = {
   state: "ready", posts: ["docs/marketing/content/launch-post.md"],
   videos: [
-    { title: "Recording rec00412 · 2026-11-28 · 84.2 MiB", state: "Waiting for you: check the captions.", waiting: true, actions: ["Check the captions"] },
-    { title: "Recording rec00398 · 2026-11-21 · 61.0 MiB", state: "Delivered.", actions: ["Watch the video", "Download"] },
+    { title: "Recording rec00412 · 2026-11-28 · 84.2 MB", state: "Waiting for you: check the captions.", waiting: true, actions: ["Check the captions"] },
+    { title: "Recording rec00398 · 2026-11-21 · 61.0 MB", state: "Delivered.", actions: ["Watch the video", "Download"] },
   ],
 };
 
@@ -283,7 +283,7 @@ const RECIPIENTS = ["owner, Telegram", "owner, WhatsApp"];
 
 // --- the drop zone, alone -----------------------------------------------------------------------------------------------------
 
-const TYPES = "PDF, Word, Excel, PowerPoint, HTML, CSV or text · up to 25 MB";
+const TYPES = "PDF, Word, Excel, PowerPoint, HTML, CSV or text · up to 26.2 MB";
 const drop = (spec) => h("div", { class: "pui-card wb-gal-pad wb-gal-w380" }, dropZone({ id: ids(), label: "File", hint: TYPES, ...spec }));
 
 // --- in place -----------------------------------------------------------------------------------------------------------------
@@ -362,7 +362,7 @@ const DRAW = {
   "ub-18/onedrive-not-connected": () => newSource({ place: "onedrive", picker: { state: "not-connected", command: "uv run providers/accounts/microsoft_auth.py authorize" } }),
   "ub-18/notion": () => newSource({ place: "notion", picker: { state: "ready", items: NOTION_ITEMS } }),
   "ub-18/notion-not-connected": () => newSource({ place: "notion", picker: { state: "not-connected", command: "uv run --with keyring==25.7.0 keyring set openhora notion-sources" } }),
-  "ub-18/new-source-already": () => newSource({ place: "computer", files: [{ name: "pricing-notes.docx", size: "86 KB", short: "pricing-notes" },
+  "ub-18/new-source-already": () => newSource({ place: "computer", files: [{ name: "pricing-notes.docx", size: "86.0 KB", short: "pricing-notes" },
     { name: "guide.pdf", size: "2.1 MB", refused: "guide.pdf is already the source brand-guide." }] }),
 
   "ub-18/board-default": () => board(ENGINEERING),
@@ -389,22 +389,22 @@ const DRAW = {
   "ub-18/source-empty": () => source({ id: "team-notes", status: "empty", type: "notion", versionsCount: 0, description: "Weekly meeting notes.", canOpen: false,
     lastChecked: null, origin: "notion:northwind/Meetings", newest: null, versions: [], command: refresh("team-notes") }),
   "ub-18/source-changed": () => source({ id: "price-list", status: "changed", updated: "26 Nov", description: "The price list, per plan.", changed: 5, back: "Archive",
-    origin: "docs/pricing/price-list.xlsx", newest: { name: "price-list.xlsx", fileType: "xlsx", size: "84 KiB", date: "26 Nov 2026 16:20", warnings: "none" },
+    origin: "docs/pricing/price-list.xlsx", newest: { name: "price-list.xlsx", fileType: "xlsx", size: "84.0 KB", date: "26 Nov 2026 16:20", warnings: "none" },
     versions: [{ label: "v4 · price-list.xlsx · 26 Nov 16:20", name: "v4 price-list.xlsx" }, { label: "v3 · price-list.xlsx · 19 Nov 11:05", name: "v3 price-list.xlsx" },
       { label: "v2 · price-list.xlsx · 12 Nov 09:10", name: "v2 price-list.xlsx" }, { label: "v1 · price-list.xlsx · 5 Nov 14:30", name: "v1 price-list.xlsx" }],
     command: refresh("price-list") }),
   "ub-18/source-upload-open": () => source({ upload: { open: true } }),
-  "ub-18/source-upload-type": () => source({ upload: { open: true, file: { name: "team-roster.csv", size: "· 12 KB" },
+  "ub-18/source-upload-type": () => source({ upload: { open: true, file: { name: "team-roster.csv", size: "· 12.0 KB" },
     warning: "Version 5 will be a CSV file; version 4 is a PDF. Agents will read the CSV from now on." } }),
-  "ub-18/source-upload-refused": () => source({ upload: { open: true, file: { name: "brand-guide-keys.txt", size: "· 3 KB", refused: true },
+  "ub-18/source-upload-refused": () => source({ upload: { open: true, file: { name: "brand-guide-keys.txt", size: "· 3.0 KB", refused: true },
     error: "The file holds a credential shape (an API key on line 12), so no version was kept." } }),
   "ub-18/source-notion": () => source({ id: "launch-plan", type: "notion", versionsCount: 2, updated: "26 Nov", description: "The launch plan, week by week.", lastChecked: "10:42",
-    origin: "notion:northwind/Launch-plan", newest: { name: "Launch-plan.md", fileType: "markdown", size: "18.4 KiB", date: "26 Nov 2026 16:20", warnings: "none" },
+    origin: "notion:northwind/Launch-plan", newest: { name: "Launch-plan.md", fileType: "markdown", size: "18.4 KB", date: "26 Nov 2026 16:20", warnings: "none" },
     versions: [{ label: "v2 · Launch-plan.md · 26 Nov 16:20", name: "v2 Launch-plan.md" }, { label: "v1 · Launch-plan.md · 19 Nov 11:05", name: "v1 Launch-plan.md" }],
     command: refresh("launch-plan") }),
   "ub-18/source-stale": () => source({ id: "pricing-notes", stale: true, type: "mail", versionsCount: 6, updated: "27 Nov", description: "Mail about prices.", lastChecked: "27 Nov 07:10",
     staleLine: "refresh it (source-refresh) or start the task yourself", origin: "mail:pricing at northwind.example",
-    newest: { name: "2026-11-27.mbox", fileType: "mbox", size: "96 KiB", date: "27 Nov 2026 07:10", warnings: "none" },
+    newest: { name: "2026-11-27.mbox", fileType: "mbox", size: "96.0 KB", date: "27 Nov 2026 07:10", warnings: "none" },
     versions: [27, 26, 25, 24, 23, 22].map((d, i) => ({ label: `v${6 - i} · 2026-11-${d}.mbox · ${d} Nov 07:10`, name: `v${6 - i} 2026-11-${d}.mbox` })),
     command: refresh("pricing-notes") }),
   "ub-18/source-missing": () => source({ id: "team-drive", status: "missing", type: "drive", versionsCount: 1, updated: "20 Nov", description: null, canOpen: false, lastChecked: "20 Nov 09:00",
@@ -416,10 +416,10 @@ const DRAW = {
 
   "ub-18/drop-idle": () => drop({}),
   "ub-18/drop-over": () => drop({ over: true }),
-  "ub-18/drop-chosen": () => drop({ files: [{ name: "pricing-notes.docx", size: "86 KB" }] }),
-  "ub-18/drop-too-large": () => drop({ error: "This file is larger than 25 MB." }),
+  "ub-18/drop-chosen": () => drop({ files: [{ name: "pricing-notes.docx", size: "86.0 KB" }] }),
+  "ub-18/drop-too-large": () => drop({ error: "This file is larger than 26.2 MB." }),
   "ub-18/drop-type": () => drop({ error: "This type of file cannot be read." }),
-  "ub-18/drop-recording": () => drop({ label: "Recording", hint: "MP4 or MOV · up to 1 GiB" }),
+  "ub-18/drop-recording": () => drop({ label: "Recording", hint: "MP4 or MOV · up to 1.0 GB" }),
   "ub-18/drop-several": () => drop({ label: "Files", hint: `${TYPES} each`, multiple: true }),
 
   "ub-18/reminders-default": () => reminders({}),

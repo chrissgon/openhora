@@ -1034,3 +1034,77 @@ console.log(JSON.stringify(out));
         at = f"#/p/{PID}"
         assert out["one"] == ["Fig.", at] and out["two"] == ["Rec.", at], f"matches={matches}: showAgent and showRoom move the camera, and the step is lit"
         assert out["three"] == ["Tab.", f"{at}/agent/design"], f"matches={matches}: a drawer step opens the agent's drawer by replace, and its tab is lit"
+
+
+# The page and its world with a camera that moves: frames and the clock are the test's, so a press lands at a chosen moment of a flight (CW6b review).
+MOVING = r"""
+import { FakeNode } from "@FAKE@";
+let T = 1000;
+performance.now = () => T;
+globalThis.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
+const frameQueue = [];
+globalThis.requestAnimationFrame = (fn) => { frameQueue.push(fn); return frameQueue.length; };
+globalThis.cancelAnimationFrame = () => {};
+FakeNode.prototype.getBoundingClientRect = function () {
+  const cls = ((this.getAttribute && this.getAttribute("class")) || "").split(" ");
+  const box = cls.includes("wb-scr-02-world") ? { right: 1440, bottom: 900, width: 1440, height: 900 } : {};
+  return { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0, ...box };
+};
+const [A, B, C] = ["000000000000", "bbbbbbbbbbbb", "cccccccccccc"];
+ANSWERS.projects.projects = [A, B, C].map((id, i) => ({ ...ANSWERS.projects.projects[0], id, name: `project ${i}` }));
+// the conversation and `say`: with them the feed's panel says whether the person may write, which the route of the draw decides
+api.threadsOpen = () => true;
+api.conversation = async () => ({ messages: [] });
+api.say = async () => ({ job: "j" });
+const pass = async (ms) => { for (const end = T + ms; T < end;) { T += 16; for (const f of frameQueue.splice(0)) f(T); await new Promise((r) => setTimeout(r, 0)); } await settle(); };
+const layer = () => root.querySelector(".wb-scr-02-world").querySelector("[style*='--wb-cam-x']");
+/** where the camera stands and what is shown there */
+const shown = () => ({ hash: win.location.hash, cam: [layer().style.props["--wb-cam-x"], layer().style.props["--wb-cam-y"]], drawer: app.state().overlay !== null,
+  zoom: all(root, ".wb-scr-02-bld").map((n) => n.attrs["data-placed"]) });
+const key = (k) => app.onCameraKey({ key: k, preventDefault() {} });
+const agent = routes.agentHash(C, "planning");
+app.start();
+await settle(); await pass(2000);
+"""
+
+
+@needs_node
+def test_a_click_after_the_whole_city_ended_a_flight_to_an_agent_is_not_lost(tmp_path):
+    """G1: the drawer has not closed yet when the person clicks another building; the page goes there, not back to the city."""
+    out = node(tmp_path, prelude("#/city") + MOVING + r"""
+app.go(routes.buildingHash(A)); await pass(2500);
+const straight = shown();
+app.go("#/city"); await pass(2500);
+const rows = [];
+for (const after of [300, 600, 900]) {
+  app.go(agent); await pass(150);
+  key("0"); await pass(after);
+  app.go(routes.buildingHash(A)); await pass(3000);
+  rows.push({ after, ...shown() });
+  app.go("#/city"); await pass(2500);
+}
+console.log(JSON.stringify({ straight, rows }));
+""")
+    for row in out["rows"]:
+        after = row.pop("after")
+        assert row == out["straight"], f"{after} ms after `0`, the click opens its building: {row}"
+
+
+@needs_node
+def test_the_whole_city_with_another_projects_drawer_open_stays_the_whole_city(tmp_path):
+    """G2: the route the camera's focus writes while the world is drawn is not undone by the rest of the same draw."""
+    out = node(tmp_path, prelude("#/city") + MOVING + r"""
+const city = shown();
+const rows = [];
+for (const [how, wait] of [["0", 100], ["0", 2500], ["fit", 2500]]) {
+  app.go(routes.buildingHash(A)); await pass(2500);
+  app.go(agent); await pass(wait);
+  if (how === "0") key("0"); else all(root, "button").find((b) => b.attrs["aria-label"] === "Fit the world").click();
+  await pass(3000);
+  rows.push({ how, wait, ...shown() });
+  app.go("#/city"); await pass(2500);
+}
+console.log(JSON.stringify({ city, rows }));
+""")
+    for row in out["rows"]:
+        assert row["hash"] == "#/city" and not row["drawer"], f"the whole city, with its route: {row}"

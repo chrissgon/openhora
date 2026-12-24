@@ -503,7 +503,7 @@ def _title(text, cfg=None) -> str:
     words, any other title (the person's or a model's) as it is; then cut (S14)."""
     said = phrases.heading(text, cfg)
     for key, plain in PLAIN_TITLES.items():
-        if text == phrases.en(key):
+        if phrases.is_title(text, key):
             said = phrases.text(plain, cfg)
     return _short(said)
 
@@ -1022,8 +1022,7 @@ def _say_route(project: str, ctx: dict, said: str, line_id: int, channel: str, a
         lines += [_plan_line(t, ctx["cfg"], channel) for t in payload.get("tasks") or []]
         lines.append(language_rules.payload_line(payload))     # the language the plan writes in, before the person approves
         estimate = payload.get("estimate") or {}
-        lines += [phrases.text("PLAN_ESTIMATE", ctx["cfg"], runs=estimate.get("runs", estimate.get("runs_at_least")))
-                  + (f" ({estimate['formula']})" if estimate.get("formula") else ""), ""]
+        lines += [phrases.text("PLAN_ESTIMATE", ctx["cfg"], runs=estimate.get("runs", estimate.get("runs_at_least"))), ""]      # the formula stays in the payload: it names a document of the workbench
         for n, u in enumerate(payload.get("unrouted") or [], 1):
             lines += ([phrases.text("PHONE_NOT_PLANNED", ctx["cfg"], n=n, item=u["item"]), phone_questions.clean(u["reply"].rstrip("\n"), ctx["cfg"]), ""] if channel == "messaging"
                       else [phrases.text("PLAN_NOT_PLANNED", ctx["cfg"], n=n, item=u["item"]), u["reply"].rstrip("\n"), ""])

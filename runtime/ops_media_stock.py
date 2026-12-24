@@ -1117,7 +1117,7 @@ def video_credits(project: str, task_id, channel=None) -> dict:
 
 def video_render_scan(project: str, task_id, channel=None) -> dict:
     """What the scan of a new video's finished render read that the edit did not draw (VQ-P9b-2), for this computer's page only: {"task", "status": "checked" | "not_checked" | "none",
-    "rows": the sentences of `deliver_document.scan_view`, a line quoted and marked "read by the computer, not checked" with its time}. "none" when no scan was kept for the render the task
+    "rows": the sentences of `deliver_document.scan_view`, a line quoted and marked "read automatically, not checked" with its time}. "none" when no scan was kept for the render the task
     delivers. The lines are text read from the video: shown as text here, never on a messaging card (the delivery document holds counts and kinds only)."""
     _channel("video-render-scan", channel)
     ctx = core.context(project)

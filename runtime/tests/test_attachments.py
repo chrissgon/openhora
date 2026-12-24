@@ -107,8 +107,8 @@ def test_the_sentences_are_the_ones_the_spec_names():
     pk.assert_said(a.OFF, "ATT_OFF", None)
     pk.assert_said(a.MEDIA, "ATT_MEDIA", None)
     pk.assert_said(a.IMAGE_NOT_SOURCE, "ATT_IMAGE_NOT_SOURCE", None)
-    pk.assert_said(a.TOO_LARGE.format(name="a.pdf", size="30.0 MiB", cap="25.0 MiB"), "ATT_TOO_LARGE", None, name="a.pdf", size="30.0 MiB", cap="25.0 MiB")
-    pk.assert_said(a.DAY.format(n=20, size="80.0 MiB"), "ATT_DAY", None, n=20, size="80.0 MiB")
+    pk.assert_said(a.TOO_LARGE.format(name="a.pdf", size="31.5 MB", cap="26.2 MB"), "ATT_TOO_LARGE", None, name="a.pdf", size="31.5 MB", cap="26.2 MB")
+    pk.assert_said(a.DAY.format(n=20, size="83.9 MB"), "ATT_DAY", None, n=20, size="83.9 MB")
     pk.assert_said(a.HELD_FULL.format(n=10), "ATT_HELD_FULL", None, n=10)
     pk.assert_said(a.GONE.format(platform="telegram"), "ATT_GONE", None, platform="telegram")
     pk.assert_said(a.MISMATCH.format(name="a.pdf", declared="application/pdf", sniffed="Word document"), "ATT_MISMATCH", None, name="a.pdf", declared="application/pdf", sniffed="Word document")
@@ -117,7 +117,7 @@ def test_the_sentences_are_the_ones_the_spec_names():
 
 
 def test_a_size_is_said_in_binary_units_and_a_name_is_cleaned_and_cut():
-    assert [attachments.size_text(n) for n in (0, 812, 1024, 3584, 12 * 1024 * 1024)] == ["0 bytes", "812 bytes", "1.0 KiB", "3.5 KiB", "12.0 MiB"]
+    assert [attachments.size_text(n) for n in (0, 812, 1024, 3584, 12 * 1024 * 1024)] == ["0 bytes", "812 bytes", "1.0 KB", "3.6 KB", "12.6 MB"]
     clean = attachments.clean_name
     assert clean("Q3 plan.pdf") == "Q3 plan.pdf" and clean("../../etc/passwd") == "passwd" and clean("C:\\Users\\x\\plan.pdf") == "plan.pdf"
     assert clean("a\x00b\x1b[31m\nc.pdf") == "a b [31m c.pdf" and clean("") == "file" and clean(None) == "file" and clean(" \x00 ") == "file"
@@ -281,7 +281,7 @@ def test_the_same_reference_twice_is_one_file_and_the_second_answers_with_its_id
 
 
 def test_a_declared_type_that_the_bytes_contradict_is_refused_and_still_counts_for_the_day(case):
-    with pytest.raises(ops.OpsError, match="says it is a application/pdf and its bytes are a Word document, so it was not taken"):
+    with pytest.raises(ops.OpsError, match="says it is a application/pdf, but inside it is a Word document, so I did not take it"):
         case.hold(make_docx(["a paragraph"]))
     rows = case.rows()
     assert [(r["status"], r["code"], r["kind"]) for r in rows] == [("refused", "mismatch", "docx")]
@@ -300,7 +300,7 @@ def test_the_day_and_the_hold_are_limits_the_operation_keeps_even_when_the_bridg
     monkeypatch.setattr(attachments, "HELD_MAX", 2)
     case.hold(PDF)
     case.hold(PDF)
-    with pytest.raises(ops.OpsError, match="2 files wait for your answer already. Answer them first \\(/pending\\)."):
+    with pytest.raises(ops.OpsError, match="2 files wait for your answer already. Answer them first: send \"/pending\" to see them."):
         case.hold(PDF)
     assert [r["status"] for r in case.rows()] == ["held", "held", "refused"]
     monkeypatch.setattr(attachments, "HELD_MAX", 10)
@@ -331,7 +331,7 @@ def test_the_id_of_a_source_comes_from_the_name_unless_the_caption_named_one_and
 
 def test_a_caption_that_names_a_source_of_another_type_is_refused_and_a_registered_file_source_is_refreshed(case):
     ops.source_add(case.path, "board-notes", "notion", "0123456789abcdef0123456789abcdef")
-    with pytest.raises(ops.OpsError, match="`board-notes` is a notion source: a file cannot be added to it"):
+    with pytest.raises(ops.OpsError, match="`board-notes` is not a source made from a file \\(it is of the type notion\\), so a file cannot be added to it"):
         case.hold(PDF, target="board-notes")
     assert [(r["status"], r["code"]) for r in case.rows()] == [("refused", "target")]
     ops.source_add(case.path, "q3-plan", "file", "q3.pdf")
@@ -471,11 +471,11 @@ def test_a_held_file_that_changed_or_vanished_on_this_machine_is_refused(case):
     path = case.data / "attachments" / "held" / "1"
     os.chmod(path / "original", 0o600)
     (path / "original").write_bytes(PDF + b"tampered")
-    with pytest.raises(ops.OpsError, match="it changed on this machine while it waited"):
+    with pytest.raises(ops.OpsError, match="it changed while it waited"):
         ops.attachment_add(case.path, first["attachment"]["id"], channel="messaging", sender=SENDER)
     assert case.rows()[0]["code"] == "changed" and not path.exists()
     attachments.delete_held(case.cfg["data_dir"], 2)
-    with pytest.raises(ops.OpsError, match="The held file is gone from this machine. Send it again."):
+    with pytest.raises(ops.OpsError, match="I no longer have the file you sent. Send it again."):
         ops.attachment_add(case.path, second["attachment"]["id"], channel="messaging", sender=SENDER)
     assert case.rows()[1]["code"] == "lost"
 
@@ -485,7 +485,7 @@ def test_the_source_a_file_would_be_added_to_is_looked_at_again_when_it_is_added
     ops.source_add(case.path, "report", "file", "report.csv")
     store, conn = case.ctx["store"], case.ctx["conn"]
     sources.import_version(case.ctx, store.source_get(conn, "report"), b"a,b\n1,2\n3,4\n5,6\n", convert=standin_convert)
-    with pytest.raises(ops.OpsError, match="The source `report` changed since this file arrived. Discard it \\(/discard 1\\) and send it again."):
+    with pytest.raises(ops.OpsError, match="The source report changed since this file arrived. Send \"/discard 1\" to discard it, then send the file again."):
         ops.attachment_add(case.path, done["attachment"]["id"], channel="messaging", sender=SENDER)
     assert case.rows()[0]["status"] == "held", "nothing was decided, the person can discard it"
 
@@ -698,7 +698,7 @@ def test_a_fetch_that_reached_the_hold_and_was_refused_still_counts_a_duplicate_
     assert case.rows()[-1]["code"] == "busy"
     with pytest.raises(ops.OpsError, match="Voice notes, videos"):
         case.hold(PDF, declared="voice")                 # the authority checks what the bridge checked before the fetch
-    with pytest.raises(ops.OpsError, match="is 30.0 MiB; a file from this app is at most 25.0 MiB"):
+    with pytest.raises(ops.OpsError, match="is 31.5 MB; a file from this app is at most 26.2 MB"):
         case.hold(PDF, declared_bytes=30 * 1024 * 1024)
     assert [r["code"] for r in case.rows()][-2:] == ["media", "too_large"]
     assert ops.attachments(case.path)["today"]["files"] == 5

@@ -39,7 +39,7 @@ const FAR = Object.freeze({ lo: 0.6, hi: 1.6 });
  * @typedef {{ x: number, y: number, w: number, h: number }} Box
  * @typedef {{ id: string, x: number, y: number, w: number, h: number, b: { x: number, y: number }, wide: boolean, floors: number }} Footprint
  * @typedef {import("../office/city/plan.js").CityPlan} Plan
- * @typedef {{ h: number, ground: number, bay: number, winW: number, winH: number, doorX: number, doorW: number, yard: number }} FacadeGeo the facade's rows and columns in its own px (the art's `BUILDING`), and the rows of back yard above the roof band (0 unless the facade's top is A2's)
+ * @typedef {{ h: number, ground: number, bay: number, winW: number, winH: number, doorX: number, doorW: number, yard: number, glass: readonly { x: number, y: number, w: number, h: number }[] }} FacadeGeo the facade's rows and columns in its own px (the art's `BUILDING`), the glass a ground-storey bay lights (from the bay's left edge and the storey's top), and the rows of back yard above the roof band (0 unless the facade's top is A2's)
  * @typedef {{ seed: number, floors: number, agents: number, w: number, bays: number, storeys: number[], nightBays: number[], geo: FacadeGeo }} FacadeData
  * What the world draws: the plan, the dress, the facades' data, the mounted interiors' worlds (with their key; `ahead` marks one only painted ahead) and the
  * projects' names.
@@ -47,10 +47,10 @@ const FAR = Object.freeze({ lo: 0.6, hi: 1.6 });
  *   projects: { id: string, name: string, agents?: number, waiting?: boolean }[], light?: { mode: "auto" | "day" | "night", offset: number | null } }} WorldModel
  * The painter of the world (app/city-art.js `worldPainter`): each call resolves with a picture, or null when it was cancelled.
  * @typedef {{ caches: { interiors: { get: (k: string) => any, set: (k: string, v: any) => void, keep: (w: ReadonlySet<string>, m: number) => number } },
- *   fallbacks: { lawn: (dress: string | null) => string, yard: () => string, wall: (seed: number) => string },
+ *   fallbacks: { yard: () => string, wall: (seed: number) => string },
  *   keys: { tile: (plan: any, dress: string | null, tx: number, ty: number, m?: number) => string, facade: (spec: any) => string, interior: (dress: string | null, plan: { key: string }) => string },
  *   facade: (spec: any, priority?: number) => Promise<Pixels | null>, ground: (spec: any, priority?: number) => Promise<Pixels | null>, groundJob: (spec: any) => any, low: (spec: any, priority?: number) => Promise<Pixels | null>,
- *   lamps: (plan: any, dress: string | null, rect: { x: number, y: number, w: number, h: number }) => { x: number, y: number }[], interior: (dress: string | null, plan: any, priority?: number) => Promise<Pixels | null>, occluders: (dress: string | null, plan: any, priority?: number) => Promise<{ pieces?: any[] } | null> }} WorldPainter
+ *   lamps: (plan: any, dress: string | null, rect: { x: number, y: number, w: number, h: number }) => { x: number, y: number }[], lampsReady: (plan: any, dress: string | null, rect: { x: number, y: number, w: number, h: number }, more: () => boolean) => boolean, interior: (dress: string | null, plan: any, priority?: number) => Promise<Pixels | null>, occluders: (dress: string | null, plan: any, priority?: number) => Promise<{ pieces?: any[] } | null> }} WorldPainter
  * What the mount gives the world: `onOpen` opens a building's route; `onFocus` tells the camera's focus change, and the focus before it (the settle read it, 6.2); `project` names the route's project (its building's interior is never detached, Z11); `pinned` says whether an overlay of the focused
  * project is open (the focus stays, 6.2); `onZoomedOut` that a zoom-out rested below the interior level while pinned (the mount closes the overlay); `onInteriors` and `onNear` the sets
  * of 5.3; `interiorHandlers` the routes an interior's clicks open, for a project.
@@ -61,6 +61,8 @@ const FAR = Object.freeze({ lo: 0.6, hi: 1.6 });
 
 /** The frame's budget for the work of one frame, in ms (8.3): the first item always runs. */
 export const BUDGET_MS = 6;
+/** What placing lamps may take of one frame, in ms: with the block it ends on it stays inside a light tile's 6 to 8. */
+const LAMPS_MS = 3;
 /** The interior's readiness ramp, in ms (3.4). */
 export const READY_MS = 150;
 /** A picture is uploaded in strips of at most this many pixels on a side (8.3). */
@@ -359,6 +361,7 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
       // the mark stands on the screen, and a pan writes the layer in its pointer event, a frame or more before the world draws: it moves here, with the layer
       const marked = bmark && bmark.parentElement ? footOf(bmark.getAttribute("data-project") || "") : null;
       if (marked) placeMark(marked);
+      moveLabels();
       loop.requestRender();
     },
     rezoom: (l) => { level = l; p = l; replace = true; if (hooks.onLevel) hooks.onLevel(l); loop.requestRender(); },
@@ -463,7 +466,7 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
   /** @type {{ plan: unknown, key: string, keys: Set<string> } | null} */
   let restMemo = null;
   /**
-   * The keys that are never evicted (Z7, ruling W2-64): the tiles of the level the city last rested at (`control.cityRest()`) and of the overview level (the camera's last rest at the city's own
+   * The keys that are never evicted on the desk, and last on the phone (Z7, ruling W2-64): the tiles of the level the city last rested at (`control.cityRest()`) and of the overview level (the camera's last rest at the city's own
    * view), each inside the view it rested with, at that level's mip. On the desk both with their ring; on the phone, whose budget cannot hold two rings, only the one the camera stands at.
    * @returns {Set<string>}
    */
@@ -486,12 +489,12 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
     return keys;
   }
 
-  /** Bring the bytes under the budget (Z7): the pool's free canvases first, then the least recently used kept tile that is not shown and not the rest level's. */
+  /** Bring the bytes under the budget (Z7): the pool's free canvases first, then the least recently used kept tile that is not shown and not the rest level's; on the phone the rest level's that are not shown go last. */
   function shrink() {
     const budget = tileBudget ?? TILE_BUDGET[desk];
     if (bytesHeld() <= budget) return;
     const shown = new Set([...tiles.values(), ...under.values()].map((t) => t.canvas));
-    const keep = restKeys();
+    let keep = restKeys();
     while (bytesHeld() > budget) {
       if (pool.shrink()) continue;
       let victim = null;
@@ -501,7 +504,12 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
         const at = used.get(key) || 0;
         if (at < oldest) { oldest = at; victim = key; }
       }
-      if (victim === null) return;
+      if (victim === null) {
+        // only what is shown and what is kept for the rests is left: a large screen in the phone layout cannot hold both rests' views beside its own, so the oldest of them goes too
+        if (!keep.size || desk !== "phone") return;
+        keep = new Set();
+        continue;
+      }
       const canvas = /** @type {HTMLCanvasElement} */ (kept.get(victim));
       kept.delete(victim);
       used.delete(victim);
@@ -932,10 +940,17 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
     if (lightDirty) { for (const [key, t] of lightTiles) if (t.side === lightSide()) stale.add(key); lightDirty = false; }
     const next = [...stale].find((key) => lightTiles.has(key));
     if (!next) return false;
-    stale.delete(next);
     const t = /** @type {NonNullable<ReturnType<typeof lightTiles.get>>} */ (lightTiles.get(next));
+    const at = { x: t.tx * t.side, y: t.ty * t.side, w: t.side, h: t.side };
+    const lit = scene.ambient.night >= 0.12;
+    // lamps never placed before are placed first, over as many frames as they need, and the tile is drawn in the frame after: until then the hour's flat colour stands in its place
+    const from = clock.now();
+    let placed = false;
+    const more = () => clock.now() - from < LAMPS_MS && (placed = true);
+    if (lit && (!painter.lampsReady(/** @type {Plan} */ (plan), dressed(), at, more) || placed)) return true;
+    stale.delete(next);
     const ctx = pool.ctxOf(t.canvas) || contextOf(t.canvas);
-    if (ctx) drawLightMap(ctx, paintLightTile({ ...scene, lamps: scene.ambient.night < 0.12 ? [] : painter.lamps(/** @type {Plan} */ (plan), dressed(), { x: t.tx * t.side, y: t.ty * t.side, w: t.side, h: t.side }) }, { x: t.tx * t.side, y: t.ty * t.side, w: t.side, h: t.side }), LIGHT_PX / t.side);
+    if (ctx) drawLightMap(ctx, paintLightTile({ ...scene, lamps: lit ? painter.lamps(/** @type {Plan} */ (plan), dressed(), at) : [] }, at), LIGHT_PX / t.side);
     // the halos come up over the back, whose colour the tile's own ground is; over a tile of another level that still shows, they are there at once
     const over = [...lightTiles.values()].some((o) => o !== t && o.side !== t.side && o.drawn && meets({ x: o.tx * o.side, y: o.ty * o.side, w: o.side, h: o.side }, { x: t.tx * t.side, y: t.ty * t.side, w: t.side, h: t.side }));
     if (!t.drawn) t.el.classList.toggle("is-over", over);
@@ -976,7 +991,7 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
   function facadeOf(m, f, priority) {
     const data = model.facades[f.id];
     if (!data) return;
-    // lit windows are painted lit at night (3.6); by day none (the facade of a ready building lights the bays of the rooms WP-9 lights: CW6)
+    // lit windows are painted lit at night (3.6); by day none. `nightBays` is the rule of every building, ready or not (W2-100)
     const lit = ambient().night >= 0.12 ? data.nightBays : [];
     // while a move runs, the mip of its end: the picture is there when the camera rests (CITY-LOOK Z12)
     const mip = mipOf(endLevel(), dpr()).m;
@@ -1057,7 +1072,7 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
     for (const bay of lit) {
       for (const top of data.storeys) ctx.clearRect(bay * g.bay + 18, top + 20, g.winW, g.winH);
       const x = bay * g.bay + 6;
-      if (!(x + 52 > g.doorX - 14 && x < g.doorX + g.doorW + 14)) ctx.clearRect(x, g.ground + 44, 52, 48);
+      if (!(x + 52 > g.doorX - 14 && x < g.doorX + g.doorW + 14)) for (const q of g.glass) ctx.clearRect(bay * g.bay + q.x, g.ground + q.y, q.w, q.h);
     }
     ctx.setTransform(1, 0, 0, 1, 0, 0);
   }
@@ -1144,8 +1159,39 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
   /** The projects' names by id (CITY-LOOK 6.4), made again only for another list of projects. @type {{ of: unknown, at: Map<string, string> }} */
   let names = { of: null, at: new Map() };
 
+  /** The names on the page as the last drawn frame chose them, and the zoom it chose them at. @type {{ zoom: number, at: Map<string, { f: Footprint, above: boolean, width: number }> }} */
+  const named = { zoom: 0, at: new Map() };
+
+  /** Where a building's name stands on the screen now, kept inside its edge. @param {Footprint} f @param {number} width @param {boolean} above @returns {Box} */
+  function nameBox(f, width, above) {
+    const c = control.camera;
+    const z = c.zoom;
+    const left = (f.x - c.x) * z + c.viewW / 2;
+    // over the part of the building that is on the screen, and kept inside the screen's edge: a building cut by the edge still has its name, readable
+    const seen = (Math.max(left, 0) + Math.min(left + f.w * z, c.viewW)) / 2;
+    const x = Math.min(Math.max(seen - width / 2, LABEL_EDGE), c.viewW - LABEL_EDGE - width);
+    const y = above ? (boxOf(f).y - c.y) * z + c.viewH / 2 - LABEL_H : (f.y + f.h - c.y) * z + c.viewH / 2 + BELOW;
+    return { x, y: Math.min(Math.max(y, 0), Math.max(0, c.viewH - LABEL_H)), w: width, h: LABEL_H };
+  }
+
+  /** Write a name's place. @param {HTMLElement} label @param {Box} box @param {boolean} above */
+  const placeName = (label, box, above) => { placeAt(label, Math.round(box.x + box.w / 2), Math.round(above ? box.y + LABEL_H : box.y)); };
+
+  /**
+   * The names go with the camera's layer: a pan writes the layer in its pointer event, a frame or more before the world draws. Which names are shown, and on which side, is still the drawn
+   * frame's to say (`drawLabels`); a zoom changes the widths, so it waits for that frame.
+   */
+  function moveLabels() {
+    if (named.zoom !== control.camera.zoom) return;
+    for (const [id, n] of named.at) {
+      const label = labelEls.get(id);
+      if (label) placeName(label, nameBox(n.f, n.width, n.above), n.above);
+    }
+  }
+
   /** The labels, in screen space: culled by collision in the plan's order, the focused or pointed one first (3.2, 6.7). */
   function drawLabels() {
+    named.at.clear();
     if (!plan) { labelLayer.replaceChildren(); labelEls.clear(); return; }
     const c = control.camera;
     const z = c.zoom;
@@ -1169,18 +1215,12 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
       const name = names.at.get(f.id) ?? f.id;
       // the width is the name's, capped by the building's width on the screen (72 at the least) and by the clamp, and never wider than the screen; the rest is an ellipsis (CSS)
       const width = Math.min(c.viewW - 2 * LABEL_EDGE, LABEL_W.max, Math.max(LABEL_W.min, Math.min(name.length * 8 + 36, f.w * z - 2 * CORNER_W)));
-      // over the part of the building that is on the screen, and kept inside the screen's edge: a building cut by the edge still has its name, readable
-      const seen = (Math.max(foot.x, 0) + Math.min(foot.x + foot.w, c.viewW)) / 2;
-      const x = Math.min(Math.max(seen - width / 2, LABEL_EDGE), c.viewW - LABEL_EDGE - width);
       const top = mode === "city";
-      const south = (f.y + f.h - c.y) * z + c.viewH / 2 + BELOW;
-      const north = (boxOf(f).y - c.y) * z + c.viewH / 2;
       // the side the mode asks for, then the other: the first where the name covers no other facade and no other name
       /** @type {{ above: boolean, box: Box } | null} */
       let put = null;
       for (const above of top ? [true, false] : [false, true]) {
-        const y = above ? north - LABEL_H : south;
-        const box = { x, y: Math.min(Math.max(y, 0), Math.max(0, c.viewH - LABEL_H)), w: width, h: LABEL_H };
+        const box = nameBox(f, width, above);
         if (!meets(box, viewBox)) continue;
         if (taken.some((t) => meets(t, box))) continue;
         if (f.id !== first && plan.buildings.some((g) => g.id !== f.id && meets(box, /** @type {Box} */ (walls.get(g.id))))) continue;
@@ -1189,9 +1229,8 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
       }
       if (!put) continue;
       const { box } = put;
-      const sx = box.x + width / 2;
-      const sy = put.above ? box.y + LABEL_H : box.y;
       taken.push(box);
+      named.at.set(f.id, { f, above: put.above, width });
       shown.add(f.id);
       let label = labelEls.get(f.id);
       if (!label || label.getAttribute("data-sig") !== name) {
@@ -1205,9 +1244,10 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
       }
       label.classList.toggle("is-below", !put.above);
       label.style.setProperty("max-width", `${width}px`);
-      placeAt(label, Math.round(sx), Math.round(sy));
+      placeName(label, box, put.above);
       if (label.parentNode !== labelLayer) labelLayer.append(label);
     }
+    named.zoom = z;
     for (const [id, label] of labelEls) if (!shown.has(id)) { label.remove(); labelEls.delete(id); }
   }
 
@@ -1255,11 +1295,11 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
   /** Whether the outside of a building is what is drawn: no interior of it is on the page, or none of it shows yet. @param {Mounted} m */
   const outsideShown = (m) => !m.interior || m.hidden || a * m.r === 0;
 
-  /** The footprint of a building that is on the page and whose outside is drawn, or null. @param {string | null | undefined} id */
-  function outsideOf(id) {
+  /** The footprint of a building that is on the page and whose outside is drawn (with `whatever`, drawn or not), or null. @param {string | null | undefined} id @param {boolean} [whatever] */
+  function outsideOf(id, whatever = false) {
     const f = id ? footOf(id) : null;
     const m = f ? mountedOf.get(f.id) : null;
-    return f && m && m.box.parentElement && outsideShown(m) ? f : null;
+    return f && m && m.box.parentElement && (whatever || outsideShown(m)) ? f : null;
   }
 
   /** The label's theme edge: the first of pointed and focused whose outside is drawn, so that it goes where the corners go; else pointed or focused, so that an open one keeps it. */
@@ -1269,13 +1309,13 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
   }
 
   /**
-   * Put the mark on the building pointed at, else the focused one, else the one a flight goes to: the first of them whose outside is what is drawn; on none otherwise.
+   * Put the mark on the building pointed at, else the focused one, else the one a flight goes to: the first of them whose outside is what is drawn; on none otherwise. On the phone the
+   * building a flight goes to comes first and wears it for the whole flight, whatever its interior shows (W2-125): a tap says which building it took until the camera lands on it.
    * It stands on the screen, between the camera's layer and the labels: the building's container clips, and the brackets stand a little outside the box they are put in, as on an
    * agent (the ring of the block); outside the camera's scale that gap and the corners keep their size at every zoom, in a move too.
    */
   function drawMark() {
-    for (const id of [pointed, focused, flying]) {
-      const f = outsideOf(id);
+    for (const f of [desk === "phone" ? outsideOf(flying, true) : null, ...[pointed, focused, flying].map((id) => outsideOf(id))]) {
       if (!f) continue;
       const mark = bmark || (bmark = h("div", { class: "wb-scr-02-bmark", "aria-hidden": "true" }, brackets()));
       placeMark(f);
@@ -1572,7 +1612,7 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
    * @param {{ type: string, id: string, project?: string } | null} hit
    */
   function doubleClick(hit) {
-    if (!hit) { overview(); return; }
+    if (!hit) { goOverview(); return; }
     if (hit.type === "building") { flyTo({ kind: "building", id: hit.id }); if (hooks.onOpen) hooks.onOpen(hit.id); return; }
     const project = hit.project;
     const m = project ? mountedOf.get(project) : null;
@@ -1590,8 +1630,57 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
     }
   }
 
-  /** To the overview: the fit button, `0` and a double tap on empty ground. */
-  function overview() { control.fit(); flying = undefined; loop.requestRender(); }
+  /**
+   * To the whole city: the fit button, `0` and a double tap or click on empty ground. From inside a building with no overlay the route is told at once, as Back to the city tells it, and
+   * not when the camera has settled: what the building's page keeps over the world (its follow bar) goes while the camera moves, so the overview is framed once, in the city's own free area.
+   */
+  function goOverview() {
+    // a flight of the route's that this interrupts leaves its target as the focus, as `taken` does, so that the route is told
+    if (flying !== undefined) focus = flying;
+    pendingFollow = null;
+    const before = focus;
+    control.fit();
+    flying = undefined;
+    if (before !== null && !(hooks.pinned && hooks.pinned())) {
+      flying = null;
+      focus = null;
+      if (hooks.onFocus) hooks.onFocus(null, before);
+      drawTwin();
+    }
+    loop.requestRender();
+  }
+
+  /** The box's middle of the building in view nearest the middle of the area no panel covers (a building there: 0 away; a tie: the plan's order); null with no building in view. */
+  function nearestMiddle() {
+    const c = control.camera, i = c.insets, x = c.x + (i.left - i.right) / 2 / c.zoom, y = c.y + (i.top - i.bottom) / 2 / c.zoom;
+    const w = c.viewW / c.zoom / 2, h = c.viewH / c.zoom / 2;
+    let best = null, least = Infinity;
+    for (const f of plan ? plan.buildings : []) {
+      const b = boxOf(f), d = Math.hypot(Math.max(b.x - x, 0, x - b.x - b.w), Math.max(b.y - y, 0, y - b.y - b.h));
+      if (b.x + b.w <= c.x - w || b.x >= c.x + w || b.y + b.h <= c.y - h || b.y >= c.y + h) continue;
+      if (d < least) [best, least] = [{ x: b.x + b.w / 2, y: b.y + b.h / 2 }, d];
+    }
+    return best;
+  }
+
+  /** The move the last "+" started towards a place, while it runs. @type {unknown} */
+  let aim = null;
+
+  /**
+   * The zoom buttons and keys. From the overview on the desk, "+" goes to the building nearest the middle, which may be a street (W2-126). In a flight to a project, and in a move a "+"
+   * started, "+" goes on to where that move ends, one level further in. Every other step is the camera's own.
+   * @param {number} steps
+   */
+  function stepBy(steps) {
+    const c = control.camera, move = c.anim, i = c.insets;
+    // a step out ends the wish to follow an agent whose figure was not there yet
+    if (steps < 0) pendingFollow = null;
+    const to = steps > 0 && move && (flying || move === aim) ? { x: move.tx + (i.left - i.right) / 2 / move.tz, y: move.ty + (i.top - i.bottom) / 2 / move.tz }
+      : steps > 0 && desk === "desk" && !c.animating && Math.abs(c.zoom - c.lowest()) < 1e-6 ? nearestMiddle() : null;
+    if (to) { control.stepTowards(steps, to.x, to.y); aim = c.anim; } else control.zoomStep(steps);
+    if (flying !== undefined) focus = flying;
+    flying = undefined;
+  }
 
   /** Whether the pointer's building is the one the camera is inside (a click on its floor, off a figure or a room, opens nothing). @param {string} id */
   const inside = (id) => id === focus && a > 0.5;
@@ -1605,7 +1694,7 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
     // a drag carries the world with the mouse and tells no position: the mark stays on the building it holds until the mouse moves again
     interact: () => { mouseAt = null; control.interact(); taken(); },
     release: () => { control.release(); taken(); },
-    overview,
+    overview: goOverview,
     zoomStep: (steps, sx, sy) => { if (sx !== undefined && sy !== undefined && !el.classList.contains("is-dragging")) mouseAt = { x: sx, y: sy }; control.zoomStep(steps, sx, sy); flying = undefined; },
   }, { now: clock.now });
 
@@ -1673,9 +1762,9 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
     /** The frame's measure; measured at once and again by `reframe`. @param {typeof measure} fn */
     setMeasure(fn) { measure = fn; control.measure(measure()); loop.requestRender(); },
     reframe() { control.measure(measure()); loop.requestRender(); },
-    fit() { control.fit(); flying = undefined; loop.requestRender(); },
+    fit() { goOverview(); },
     /** @param {number} steps */
-    zoomBy(steps) { control.zoomStep(steps); flying = undefined; loop.requestRender(); },
+    zoomBy(steps) { stepBy(steps); loop.requestRender(); },
     flyTo,
     backToCity() { flying = null; rehomedFor = ""; pendingTarget = null; pendingFollow = null; control.backToCity(); loop.requestRender(); },
     focus: () => focus,
@@ -1728,7 +1817,7 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
       const act = keyAction(e, target);
       if (!act) return null;
       if ("pan" in act && !panScope(target)) return null;
-      if ("pan" in act) { control.interact(); taken(); control.input.panBy(act.pan[0], act.pan[1]); } else if ("zoom" in act) { control.zoomStep(act.zoom); flying = undefined; } else { control.fit(); flying = undefined; }
+      if ("pan" in act) { control.interact(); taken(); control.input.panBy(act.pan[0], act.pan[1]); } else if ("zoom" in act) stepBy(act.zoom); else goOverview();
       if (typeof e.preventDefault === "function") e.preventDefault();
       loop.requestRender();
       return act;

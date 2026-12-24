@@ -158,7 +158,7 @@ def text_problem(text) -> str:
     if not isinstance(text, str) or not text.strip():
         return phrases.en("ACCT_FILE_TEXT_EMPTY")
     if len(text.encode("utf-8", errors="replace")) > TEXT_MAX:
-        return phrases.en("ACCT_FILE_TEXT_BIG").format(max=TEXT_MAX)
+        return phrases.en("ACCT_FILE_TEXT_BIG").format(max=phrases.size(TEXT_MAX, limit=True))
     for c in text:
         if c in "\n\t":
             continue
@@ -562,11 +562,8 @@ def title(doc: dict) -> str:
 
 
 def size_text(count: int) -> str:
-    """A size as a unit symbol, the same in every language: `812 B`, `3.5 KiB`, `12.0 MiB`."""
-    for symbol, unit in (("MiB", 1024 * 1024), ("KiB", 1024)):
-        if count >= unit:
-            return f"{count / unit:.1f} {symbol}"
-    return f"{count} B"
+    """A size on a card, the same in every language: `812 bytes`, `3.5 KB`, `12.6 MB`."""
+    return phrases.size(count)
 
 
 def kept_line(doc: dict) -> str:

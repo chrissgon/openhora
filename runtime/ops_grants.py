@@ -58,11 +58,24 @@ def effect_document(ctx: dict, item: dict):
     return doc if isinstance(doc, dict) else None
 
 
+def _without_command(item: dict) -> dict:
+    """The decision as the page shows it: every line of its card but the one with the command to type in a terminal, because the page has the button. A decision whose card has no
+    lines, or whose lines are not its body, is shown as it is."""
+    payload = item.get("payload") if isinstance(item.get("payload"), dict) else {}
+    card = payload.get("card")
+    if not phrases.card_valid(card) or phrases.card_text(card).strip() != str(item.get("body") or "").strip():
+        return item
+    kept = [line for line in card if not line[0].endswith("_APPROVE")]
+    return item if len(kept) == len(card) else {**item, "body": phrases.card_text(kept), "payload": {**payload, "card": kept}}
+
+
 def private_view(ctx: dict, item: dict, channel, sender=None) -> dict:
     """The decision as `channel` may read it: an `effect` whose card has lines that show the current text of something the person owns (phrases.CARD_PRIVATE) is
     shown to the MCP mode, and to a messaging reader who does not hold the group ask-mail, without those lines (the body and the card's lines both, and a note
     that some text is not shown). Anyone else, and any decision without such a line, gets it as it is, except that the MCP mode and a messaging reader other than the sender who asked never read `result.asker` (_without_asker). The stored decision, its hash and what a card is drawn
     from are untouched: this is a view."""
+    if item.get("kind") == "effect" and ops_actor.label(ctx["cfg"], channel) in ("page", ops_actor.LAN_PAGE):
+        return _without_command(item)
     if item.get("kind") != "effect" or channel not in ("mcp", "messaging"):
         return item
     item = _without_asker(item, channel, sender)

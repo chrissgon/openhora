@@ -21,7 +21,7 @@ checklist = st.load("ops_media_checklist")
 phrases = st.load("phrases")
 IDENT, OTHER, THIRD = "4242424242", "5151515151", "6363636363"
 SENDER, SECOND = f"telegram:{IDENT}", f"telegram:{OTHER}"
-PINNED = {1: "3e6a6cd9517b74d26eeae4fc9648260cd423eb2a3e9a578f9929796356ae8aef"}      # the hash of the items in both languages, by version
+PINNED = {1: "3e6a6cd9517b74d26eeae4fc9648260cd423eb2a3e9a578f9929796356ae8aef", 2: "3a9ee954e96d71815f9737b26ab7da69a56188748c66975180b014b68f61c478"}      # the hash of the items in both languages, by version
 
 
 def configure(world):
@@ -108,7 +108,7 @@ def test_the_helper_is_the_messaging_bridges_and_a_sender_without_the_group_is_r
     for channel in (None, "terminal", "page", "mcp"):
         refused(checklist.video_phone_checklist, world["path"], channel, f"telegram:{IDENT}")
     refused(checklist.video_phone_checklist, world["path"], "messaging", f"telegram:{THIRD}")
-    refused(checklist.video_phone_checklist, world["path"], "messaging", f"telegram:{THIRD}", mark=1)
+    refused(checklist.video_phone_checklist, world["path"], "messaging", f"telegram:{THIRD}", mark=checklist.CHECKLIST_VERSION)
     assert cursors(world) == [] or all(not name.startswith(checklist.SENT) for name, _ in cursors(world))
 
 
@@ -116,8 +116,8 @@ def test_a_sender_is_due_until_the_mark_and_another_sender_is_still_due(world):
     configure(world)
     path = world["path"]
     first = checklist.video_phone_checklist(path, "messaging", SENDER)
-    assert first == {"due": True, "version": 1, "keys": list(checklist.ITEMS)}
-    assert checklist.video_phone_checklist(path, "messaging", SENDER, mark=1) == {"due": False, "version": 1}
+    assert first == {"due": True, "version": checklist.CHECKLIST_VERSION, "keys": list(checklist.ITEMS)}
+    assert checklist.video_phone_checklist(path, "messaging", SENDER, mark=checklist.CHECKLIST_VERSION) == {"due": False, "version": checklist.CHECKLIST_VERSION}
     assert checklist.video_phone_checklist(path, "messaging", SENDER)["due"] is False
     assert checklist.video_phone_checklist(path, "messaging", SECOND)["due"] is True
 
@@ -125,7 +125,7 @@ def test_a_sender_is_due_until_the_mark_and_another_sender_is_still_due(world):
 def test_a_mark_other_than_the_current_version_is_refused_and_writes_nothing(world):
     configure(world)
     before = cursors(world)
-    for bad in (2, True, "1", 1.0, 0):
+    for bad in (checklist.CHECKLIST_VERSION + 1, True, "1", 1.0, 0):
         assert refused(checklist.video_phone_checklist, world["path"], "messaging", SENDER, mark=bad).code == 2
     assert cursors(world) == before
 
@@ -133,15 +133,15 @@ def test_a_mark_other_than_the_current_version_is_refused_and_writes_nothing(wor
 def test_a_new_version_makes_the_sender_due_again(world, monkeypatch):
     configure(world)
     path = world["path"]
-    checklist.video_phone_checklist(path, "messaging", SENDER, mark=1)
-    monkeypatch.setattr(checklist, "CHECKLIST_VERSION", 2)
+    checklist.video_phone_checklist(path, "messaging", SENDER, mark=checklist.CHECKLIST_VERSION)
+    monkeypatch.setattr(checklist, "CHECKLIST_VERSION", checklist.CHECKLIST_VERSION + 1)
     assert checklist.video_phone_checklist(path, "messaging", SENDER)["due"] is True
-    assert checklist.video_phone_checklist(path, "messaging", SENDER, mark=2)["due"] is False
+    assert checklist.video_phone_checklist(path, "messaging", SENDER, mark=checklist.CHECKLIST_VERSION)["due"] is False
 
 
 def test_the_cursor_name_is_the_prefix_and_32_hex_digits_and_holds_no_digit_run_of_the_id(world):
     configure(world)
-    checklist.video_phone_checklist(world["path"], "messaging", SENDER, mark=1)
+    checklist.video_phone_checklist(world["path"], "messaging", SENDER, mark=checklist.CHECKLIST_VERSION)
     [(name, value)] = [row for row in cursors(world) if row[0].startswith(checklist.SENT)]
-    assert re.fullmatch(r"video-checklist:sent:[0-9a-f]{32}", name) and value == "1"
+    assert re.fullmatch(r"video-checklist:sent:[0-9a-f]{32}", name) and value == str(checklist.CHECKLIST_VERSION)
     assert IDENT not in name and not re.search(r"[0-9]{10}", name)

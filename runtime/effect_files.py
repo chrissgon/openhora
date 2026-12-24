@@ -162,7 +162,7 @@ def preflight(cfg: dict, doc: dict, root: str):
     account = doc.get("account")
     entry = project_config.account_entry(cfg, account)
     if entry is None:
-        return 3, phrases.en("ACCT_NOT_CONFIGURED").format(account=project_config.clean_name(account, 20)) + ": " + NOTHING_DONE
+        return 3, phrases.en("ACCT_NOT_CONFIGURED").format(account=project_config.clean_name(account, 20)) + " Nothing was written."
     try:
         same = mail_address.address_key(entry["address"]) == mail_address.address_key(doc.get("address") or "")
     except Exception:

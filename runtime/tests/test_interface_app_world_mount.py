@@ -11,6 +11,8 @@ from __future__ import annotations
 
 import json
 
+import pytest
+
 from test_interface_app_building import AGENTS, PID, PROJECTS, needs_node, only_reception, other_id, run_node
 from test_interface_app_building import node as building_node
 
@@ -475,3 +477,65 @@ console.log(JSON.stringify({ interior, panel: measured - interior.measured }));
     assert out["interior"]["changed"] is True, "the interior was made again from the new read and drawn"
     assert out["interior"]["measured"] == 0, "and nothing was measured for it"
     assert out["panel"] >= 1, "a change round the world is measured"
+
+
+@needs_node
+def test_back_during_the_flight_to_a_building_is_obeyed(tmp_path):
+    """The browser's Back changes the route while the camera still flies: what is shown and the route agree when it lands (CW6b review)."""
+    out = stage(tmp_path, "#/city", r"""
+await tick(500);
+const out = {};
+const shown = () => ({ route: current, zoom: m.camera.stats().zoom, focus: m.camera.stats().focus, log: log.slice() });
+current = `#/p/${A}`; await tick(200); current = "#/city"; await tick(2000);
+out.city = shown();
+current = `#/p/${A}`; await tick(2000); current = `#/p/${B}`; await tick(200); current = `#/p/${A}`; await tick(2000);
+out.first = shown();
+console.log(JSON.stringify(out));
+""")
+    assert out["city"]["zoom"] < 1 and out["city"]["focus"] is None and out["city"]["log"] == [], out["city"]
+    assert out["first"]["focus"] == PID and out["first"]["log"] == [], out["first"]
+
+
+#: an agent opened, "0" in the flight, a click on another building while the drawer is still open; "+" at once after a click; "+" after "-" in a drawer's flight
+FOUND = [["drawerB", 144], ["0", 608], ["a", 912], ["b", 0], ["+", 912], ["0", 912], ["drawerA", 144], ["0", 304], ["b", 912]]
+
+
+@needs_node
+@pytest.mark.parametrize("seed", [3, 8, 21, FOUND], ids=["3", "8", "21", "found"])
+def test_at_every_rest_the_route_and_what_is_shown_agree_whatever_was_pressed_in_a_move(tmp_path, seed):
+    """Presses at random gaps, many of them inside a move: "+", "-", "0", the fit button, a click on a building, an agent opened and the browser's Back."""
+    out = stage(tmp_path, "#/city", r"""
+await tick(500);
+let n = SEED;
+const rand = (k) => { n = (n * 48271) % 2147483647; return n % k; };
+const history = [];
+const to = (hash) => { if (hash !== current) { history.push(current); current = hash; m.update(put()); } };
+const key = (k) => m.camera.key({ key: k, preventDefault() {} }, null);
+const ACTS = { "+": () => key("+"), "-": () => key("-"), "0": () => key("0"), fit: () => button("Fit the world").click(), a: () => to(`#/p/${A}`), b: () => to(`#/p/${B}`),
+  back: () => { current = history.pop() || "#/city"; m.update(put()); },
+  drawerA: () => to(`#/p/${A}/agent/planning`), drawerB: () => to(`#/p/${B}/agent/planning`) };      // an agent opened: the drawer pins the focus
+const names = Object.keys(ACTS), trail = [], rows = [];
+const script = SCRIPT;          // presses a review found a hole with; none: 24 random ones
+for (let i = 0; i < (script ? script.length : 24); i++) {
+  const [act, gap] = script ? script[i] : [names[rand(names.length)], [0, 48, 144, 304, 608, 912][rand(6)]];
+  ACTS[act](); trail.push(`${act}/${gap}`);
+  m.update(put());          // the shell redraws at once when a route is written
+  await settle();
+  if (gap) { advance(gap); m.update(put()); await settle(); }
+  if (script ? gap === 912 : gap >= 608 || i === 23) {
+    trail.push("rest");
+    await tick(2000);
+    const st = m.camera.stats();
+    const inside = [A, B].find((id) => { const box = all(m.el, ".wb-scr-02-bld").find((e) => e.attrs["data-project"] === id); if (!box) return false; const p = Number(box.attrs["data-placed"]), at = screenOf(id);
+      return Math.abs(st.x - at.wx) < px(box.style.props.width) / p / 2 && Math.abs(st.y - at.wy) < px(box.style.props.height) / p / 2; });
+    const clicked = { a: `#/p/${A}`, b: `#/p/${B}` }[act] || null;
+    rows.push({ trail: trail.join(" "), clicked, route: current, focus: st.focus, z: st.zoom, inside: inside || null });
+  }
+}
+console.log(JSON.stringify(rows));
+""".replace("SEED", "1" if seed == FOUND else str(seed)).replace("SCRIPT;", (json.dumps(FOUND) if seed == FOUND else "null") + ";"))
+    for r in out:
+        assert r["clicked"] in (None, r["route"]), f"a click is obeyed: {r}"
+        assert r["route"].split("/agent/")[0] == (f"#/p/{r['focus']}" if r["focus"] else "#/city"), r
+        # 6.2's two exceptions: over a street the page keeps its project, and an open drawer keeps its project wherever the camera goes
+        assert r["focus"] is None if r["z"] < 1 else "/agent/" in r["route"] or r["inside"] in (None, r["focus"]), r

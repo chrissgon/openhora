@@ -1,4 +1,4 @@
-# Decisions of the interface-live work (2026-12-21 to 2026-12-22)
+# Decisions of the interface-live work (2026-12-21 to 2026-12-23)
 
 One line per decision. "Maintainer" means the maintainer answered it; "recommendation" means the supervisor decided it by recommendation while the maintainer was away, and the maintainer can reverse it. The final pull request into `main` must list all of them. Dates are the day the decision was taken. Items D1 to D16 are the first open decisions of the interface plan, numbered as in its index; W2-n are the wave 2 decisions.
 
@@ -186,6 +186,21 @@ One line per decision. "Maintainer" means the maintainer answered it; "recommend
 - W2-122: CL5 (D6): `world.point(id)` is part of the world's API, for boards and the check; `CityModel.pointed` is gone. 2026-12-23.
 - W2-123: CL5 (D7): the corners keep the agents' 12 px on buildings of 200 to 1000 px, since the request is "like agents". 2026-12-23.
 - W2-124: CL5 (D8): the mark stands on the screen, not in the world, so that no clip, light, neighbour or camera scale reaches it. 2026-12-23.
+- W2-125: CW6b: the maintainer chose that on the phone the building a flight goes to wears the corners until the camera lands, ready or not. It replaces, for the phone's flight only, the condition of W2-118 ("the first whose outside is drawn"). 2026-12-23.
+- W2-126: CW6b: the maintainer chose that on the desk “+” from the overview goes one level in towards the nearest building that is in view (nearest the middle of the free area), not the screen's middle, which may be a street; with none in view it zooms about the middle, and a “+” pressed again during the move goes on towards the same building. Only that step: the wheel, the pinch, “-”, the other levels and the phone are unchanged. 2026-12-23.
+- W2-127: CW6b: a cold light tile places its lamps over several frames, at most 3 ms of each, and is drawn after; the hour's flat colour stands until then. Not proven under 8 ms: the figure is written, and no lamp is thinned and no placer moved for it. 2026-12-23.
+- W2-128: CW6b: the night tint cuts each kind of ground storey's own glass, not the shop's rect out of all three. 2026-12-23.
+- W2-129: CW6b: the phone layout lets the oldest kept tile of a rest's view go, only when nothing else is left and only if it is not shown, so that 48 MB holds on a large screen too. It replaces W2-115. 2026-12-23.
+- W2-130: CW6b: fit, `0` and a double tap on empty ground tell the route at once when no overlay is open, as Back to the city does, so that the overview is framed once. 2026-12-23.
+- W2-131: CW6b: in a drag the names are placed with the camera's layer in the pointer's event, not by one translate on their layer, which would shake a name held at the screen's edge. 2026-12-23.
+- W2-132: CW6b: what W2-103 left not held is held: a test bounds the pictures of the interiors kept. 2026-12-23.
+- W2-133: CW6b: the `insets` check is not written: it would fail with no defect with the drawer open, where the count test holds the stricter figure. 2026-12-23.
+- W2-134: Maintainer: on the phone, Back to the city goes to the overview, as built; this closes the question of W2-116. 2026-12-23.
+- W2-135: CW6b: the world is its own stacking context, so that a building's name is never drawn over the page's panels. 2026-12-23.
+- W2-136: CW6b: the page says sizes as the runtime does (KB, MB and GB of 1,000; a limit rounded down), from one function; no limit changes. 2026-12-23.
+- W2-137: CW6b: the guide's pictures are taken on one machine at a time, the maintainer's Mac or the cloud container, and no longer on the Mac only. 2026-12-23.
+- W2-138: CW6b: at rest, the route and what is shown agree, whatever was pressed during a move, with the two exceptions of 6.2: over a street the page keeps its project, and an open drawer keeps its project wherever the camera goes. 2026-12-23.
+- W2-139: CW6b: a “+” in a flight to a project, or in a move a “+” started, goes on to where that move ends, one level further in; it replaces the plain zoom about the screen's middle there. 2026-12-23.
 - W2-B6-1: API-B6a: every change of the captions' revision drops the previews and both read sets (media and sounds), not only the five the plan names: a confirm button must stand under the words it sends. 2026-12-23.
 - W2-B6-2: API-B6a: the reminder's `to` fallback of the mount is removed: with no recipients read there is no form, so it could not be reached. 2026-12-23.
 - W2-B6-3: API-B6b: a running step, and what a finished search, download or sound brought back, are kept by the page at the module's level (`js/longform/steps-running.js`), past the review and the Videos panel. The service refuses a second start only for jobs that call a model (`busy`); a search, a download or a second render is accepted. A reload of the page loses what is kept. A preview is not kept. What was found is kept whatever the captions' revision, since picking a candidate changes it. 2026-12-23.

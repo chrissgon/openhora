@@ -61,7 +61,7 @@ const route = (choosing) => ({
 const review = (drop = "idle") => ({
   id: 49, kind: "review", title: "Review the pricing page draft", hash: HASH, agent: ADA, projectName: PROJECT, age: "2 h", actions: ["released", "answered"],
   text: "The page has three plans, a comparison table and a questions block. Two links still point to the old page.",
-  review: { returned: ["site/pricing.html", "site/plans.css"], kept: ["notes/pricing-draft.md"], ending: "Done", taskId: 31, limit: "25 MiB", maxBytes: 26214400, drop },
+  review: { returned: ["site/pricing.html", "site/plans.css"], kept: ["notes/pricing-draft.md"], ending: "Done", taskId: 31, limit: "26.2 MB", maxBytes: 26214400, drop },
 });
 const delegated = (changes = {}) => question({
   id: 50, title: "Which plan names go on the page?", agent: BRUNO, age: "2 h", actions: ["reopen"],

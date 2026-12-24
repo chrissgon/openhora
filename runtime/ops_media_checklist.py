@@ -28,7 +28,7 @@ import ops_media  # noqa: E402
 import ops_media_phone  # noqa: E402
 import phrases  # noqa: E402
 
-CHECKLIST_VERSION = 1
+CHECKLIST_VERSION = 2
 ITEMS = ("VID_CHECKLIST_FACE", "VID_CHECKLIST_HANDS", "VID_CHECKLIST_BACKGROUND", "VID_CHECKLIST_LIGHT")
 SENT = "video-checklist:sent:"             # the cursor prefix; the name stays within the store's 128 characters and holds no identifier
 

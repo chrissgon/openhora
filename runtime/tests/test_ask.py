@@ -181,7 +181,8 @@ def test_naming_more_than_five_sources_or_sources_too_large_for_one_question_is_
     add_source(tree, "ledger-a", "# Ledger\n" + "x" * (200 * 1024))
     add_source(tree, "ledger-b", "# Ledger\n" + "y" * (100 * 1024))
     big = ask(tree, "compare @ledger-a and @ledger-b")
-    assert big["refusal"] == "TOO_LARGE" and "ledger-a (200 KiB), ledger-b (100 KiB)" in big["reply"] and "at most 256 KiB" in big["reply"]
+    assert big["refusal"] == "TOO_LARGE" and "ledger-a (204.8 KB), ledger-b (102.4 KB)" in big["reply"] and "at most 262 KB in all" in big["reply"]
+    assert st.load("ask_select").ASK_BYTES_MAX // 1000 == 262, "the limit changed: change ASK_TOO_LARGE (en and pt-BR) with it, then this number"
     nothing_ran(tree)
 
 
@@ -284,7 +285,7 @@ def test_with_docker_off_the_answer_says_the_environment_is_off_and_never_shows_
     assert out["ran"] is True and out["refusal"] == "failed" and out["answer"] is None
     only(out["reply"], "ASK_NO_ENV")
     assert out["reply"] == phrases.en("ASK_NO_ENV")
-    for private in ("daemon", "docker:", "internal", "answer run failed", "Nothing was answered"):
+    for private in ("daemon", "docker:", "internal", "answer run failed", "could not finish the answer", "Nothing was answered"):
         assert private not in out["reply"], private
     store, conn = two["ctx"]["store"], two["ctx"]["conn"]
     run = store.task_run_get(conn, out["run_id"])

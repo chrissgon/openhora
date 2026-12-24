@@ -343,6 +343,17 @@ export function createCameraControl(deps) {
     after();
   }
 
+  /** `zoomStep` that ends with a point of the world in the middle of the area no panel covers, as far as the bounds allow (W2-126). @param {number} steps @param {number} x @param {number} y */
+  function stepTowards(steps, x, y) {
+    userMoved = true;
+    takeInput();
+    given = null;
+    endFreeZoom();
+    const zoom = camera.stepZoom(steps), c = camera.centerFor(x, y, zoom), v = camera.clampedAt(c.x, c.y, zoom);
+    camera.animateTo(v.x, v.y, zoom, deps.now(), FOCUS_MS);
+    after();
+  }
+
   // index.ts:236-240 (the input's `interact`)
   function interact() {
     rest();
@@ -374,6 +385,7 @@ export function createCameraControl(deps) {
     focusAgent,
     focusRoom,
     zoomStep,
+    stepTowards,
     interact,
     release,
     /** the fit button and the 0 key (index.ts:401-404) */

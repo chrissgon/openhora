@@ -94,7 +94,7 @@ def test_without_confirm_it_says_the_words_and_the_download_and_runs_nothing(wor
     w = with_candidates(web_world(world, monkeypatch))
     shown = search(world, w["task"], confirm=False)
     assert shown["confirmed"] is False and shown["skipped"] == [] and [s["slot"] for s in shown["slots"]] == ["beat7"]
-    assert "market stall" in shown["message"] and "web search of the model that runs it" in shown["message"] and "A preview of each picture found (at most 18, up to 17 MB each)" in shown["message"]
+    assert "market stall" in shown["message"] and "web search of the model that runs it" in shown["message"] and "a preview of each picture found (at most 18, up to 17 MB each)" in shown["message"]
     price = text_of(world, "VID_PRICE_NOT_STOPPED", usd="0.60", minutes=5)      # the stand-in's adapter takes no amount
     assert shown["message"] == text_of(world, "VID_WEB_PREVIEW", words="market stall", count=18, mb=17, price=price, left=5)
     assert w["run"].calls == [] and w["sources"].calls == [] and not (stock_folder(world) / "set.json").exists() and rows(world) == []
@@ -112,7 +112,7 @@ def test_each_gate_refuses_in_its_order_and_nothing_is_run(world, monkeypatch):
     w = with_candidates(web_world(world, monkeypatch))
     ctx = ops_core.context(world["path"])
     ctx["store"].cursor_set(ctx["conn"], policy_widening.ACCOUNTS, json.dumps({"v": policy_widening.ACCOUNTS_VERSION, "items": ""}))      # a record from before the open web's item was accepted
-    assert "stock_not_accepted" in refused(search, world, w["task"]) and "accept-config --widen" in refused(search, world, w["task"])      # 2
+    assert "stock_not_accepted" in refused(search, world, w["task"]) and phrases.en("VID_STOCK_NOT_ACCEPTED") in refused(search, world, w["task"])      # 2
     accepted(world)
     skill_md = Path(world["tree"]) / "skills" / SKILL / "SKILL.md"
     keep = skill_md.read_text(encoding="utf-8")

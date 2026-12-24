@@ -47,6 +47,7 @@ pytestmark = pytest.mark.usefixtures("tier1_forms")      # S41-11: every closed 
 
 ops = st.load("ops")
 ops_core = st.load("ops_core")
+ops_actor = st.load("ops_actor")
 ops_step_effects = st.load("ops_step_effects")
 effects = st.load("effects")
 effect_send = st.load("effect_send")
@@ -404,7 +405,7 @@ def test_a_credential_in_the_subject_or_the_text_is_refused_not_sent_anywhere(wo
                                   "\u2014\u2014\u2014\u2014\u2014 end", "\uff0d\uff0d\uff0d\uff0d\uff0d", "\u2500\u2500\u2500\u2500\u2500", "\u2010\u2011\u2012\u2013\u2014 x"])
 def test_a_line_of_the_text_that_could_pass_for_the_frame_of_the_card_is_refused(world, line):
     error = refused(world, text=f"Hello.\n{line}\nSecond line.\n")
-    assert "begins like the frame of the card" in str(error)
+    assert "like the edge of the card" in str(error)
     nothing_made(world)
 
 
@@ -641,13 +642,28 @@ def test_the_page_prepares_with_its_group_and_approves(world):
 # --- the card, in two languages ---------------------------------------------------------------------------------------------------------
 
 
+def test_the_page_shows_the_whole_card_but_the_command_to_type_in_a_terminal(world):
+    started = reply(world)
+    stored = item_of(world, started)
+    page = ops.pending(world["path"], started["pending"], channel="page")
+    with ops_actor.carried_by("page"):
+        typed = ops.pending(world["path"], started["pending"], channel="chat")
+    terminal = ops.pending(world["path"], started["pending"], channel="terminal")
+    command = [line for line in stored["body"].splitlines() if line.startswith("Approve exactly this: ")]
+    assert len(command) == 1 and terminal["body"] == stored["body"]
+    for seen in (page, typed):
+        assert seen["body"].splitlines() == [line for line in stored["body"].splitlines() if line not in command], "every other line stays, the check code too"
+        assert seen["payload_sha256"] == stored["payload_sha256"] and seen["actions"] == terminal["actions"]
+    assert item_of(world, started) == stored, "the stored decision is untouched"
+
+
 def test_the_card_is_said_line_by_line_in_the_projects_language_with_the_same_hash_and_the_persons_words_unchanged(world):
     started = reply(world)
     item = item_of(world, started)
     english = cards.effect_card_text(item, {})
     assert english == item["body"]
     portuguese = cards.effect_card_text(item, {"language": "pt-BR"})
-    assert portuguese.splitlines()[0].startswith("O c\u00f3digo envia esta resposta da sua pr\u00f3pria conta depois da sua aprova\u00e7\u00e3o")
+    assert portuguese.splitlines()[0].startswith("A plataforma envia esta resposta da sua pr\u00f3pria conta quando voc\u00ea aprovar")
     for needle in (f"Da sua pr\u00f3pria conta: {fgs.ACCOUNT} (google)", "Resposta para: ana@clinic.example, quem enviou inbox#1", "Appointment confirmed",
                    "A mensagem pede que as respostas v\u00e3o para desk@clinic.example", "Assunto: Re: Appointment confirmed", "Destinat\u00e1rios no total: 1",
                    "\u2502 Hello Ana,", "----- fim da mensagem -----"):
@@ -788,7 +804,7 @@ def test_the_message_a_reply_answers_is_pinned_and_a_preparation_that_resolves_t
     args = {"account": "google", "reply": "inbox#1", "reply_pin": pin, "body": BODY, "channel": "terminal"}
     with pytest.raises(ops.OpsError) as moved:
         account_start.start(world["path"], "send-email", args, key_words="mail-reply", title_key="TITLE_MAIL_REPLY", account="google")
-    assert "no longer names the message you asked to answer" in str(moved.value)
+    assert "is no longer the message you asked to answer" in str(moved.value)
     assert world["gmail"].requests == []
     still = account_start.start(world["path"], "send-email", {**args, "reply": "inbox#2", "reply_pin": {"id": "m1", "message_id": "<a1@clinic.example>"}},
                                 key_words="mail-reply", title_key="TITLE_MAIL_REPLY", account="google")
@@ -802,8 +818,8 @@ def test_the_message_a_reply_answers_is_pinned_and_a_preparation_that_resolves_t
 
 @pytest.mark.parametrize("letter", ["ㅤ", "ᅟ", "⠀", "͏", "️", "ᅠ"])
 def test_a_letter_that_draws_nothing_is_refused_in_the_text_and_the_subject(world, letter):
-    assert "hidden character" in str(refused(world, text=f"Hello{letter}\n"))
-    assert "hidden character" in str(refused(world, subject=f"Hi{letter}there"))
+    assert "a character that cannot be seen" in str(refused(world, text=f"Hello{letter}\n"))
+    assert "a character that cannot be seen" in str(refused(world, subject=f"Hi{letter}there"))
     nothing_made(world)
 
 
@@ -1083,3 +1099,29 @@ def test_the_private_card_a_holder_of_ask_mail_reads_is_not_kept_in_the_conversa
     messages = ops.conversation(world["path"], channel="mcp")["messages"]
     assert [m["text"] for m in messages if m["role"] == "assistant"] == [neutral, neutral]
     assert not any(TO in m["text"] or SUBJECT in m["text"] for m in messages)
+
+
+def with_old_words(world, started):
+    """The stored body as an update of the words leaves it: it no longer equals today's lines, while the card's lines are the same. The added line marks the stored text."""
+    ctx = ops_core.context(world["path"])
+    body = ctx["store"].pending_get(ctx["conn"], started["pending"])["body"] + "\nA line in yesterday's words."
+    ctx["conn"].execute("UPDATE pending_decisions SET body = ? WHERE id = ?", (body, started["pending"]))
+    ctx["conn"].commit()
+
+
+def test_a_reply_card_whose_stored_words_are_not_todays_is_hidden_whole_from_a_sender_without_ask_mail(world):
+    accept(world["path"], {"messaging": ["read", "mail-send", "approve-effect-send-own"]})
+    started = reply(world)
+    with_old_words(world, started)
+    full = ops.pending(world["path"], started["pending"])
+    groups = list(ops.config(world["path"])["channels"]["messaging"])
+    other = cards.build("office", full, CAPS, {"messaging": groups}, "text", None, operations=operations, sender=SENDER)
+    text = other["message"]["text"]
+    for hidden in ("ana@clinic.example", "Appointment confirmed", "See you on Monday", "yesterday's words"):
+        assert hidden not in text, hidden
+    pk.assert_said(text, "CARD_HIDDEN_NOTE_WHOLE", CFG)
+    assert other["approvable"] is False and not any(pk.said(a["label"], "EFFECT_LABEL", CFG) for a in other["message"]["actions"])
+    holder = cards.build("office", full, CAPS, {"messaging": [*groups, "ask-mail"]}, "text", None, operations=operations, sender=SENDER)
+    for shown in ("ana@clinic.example", "Appointment confirmed", "yesterday's words"):
+        assert shown in holder["message"]["text"], shown
+    assert holder["approvable"] is True, "a reader of the mail gets the stored text as it is"

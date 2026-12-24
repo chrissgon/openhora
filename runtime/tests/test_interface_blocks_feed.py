@@ -457,7 +457,7 @@ GALLERY = r"""
 import "@FAKE@";
 import { buildGallery } from "@DEMO@/gallery.js";
 const main = document.createElement("main");
-buildGallery(main);
+buildGallery(main, ["ub-05"]);
 const cells = main.querySelectorAll(".wb-gal-dark .wb-gal-cell").filter((c) => c.attrs["data-state"].startsWith("ub-05/"));
 const section = main.querySelector("#ub-05");
 console.log(JSON.stringify({ title: section ? section.children[0].textContent : null, cells: cells.map((c) => [c.attrs["data-state"], c.children[1].textContent]) }));

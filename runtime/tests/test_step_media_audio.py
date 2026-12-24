@@ -68,7 +68,7 @@ def test_the_approval_shows_the_set_and_the_licences_and_binds_the_hash(world, m
     first = shown["set"]["items"][0]
     assert first == {"id": "calm-loop", "kind": "music", "sha256": audio_library.sha256_of(world["data"], audio_library.get(world["data"], "calm-loop")), "licence": "my own track", "source": "own"}
     assert shown["licences"][0] == {"id": "calm-loop", "kind": "music", "licence": "my own track", "source": "own"}
-    assert "Music: calm-loop, own, licence: my own track, sha256 " in shown["lines"][0] and shown["lines"][1].startswith("Sound effect: pop")
+    assert "Music: calm-loop, own, licence: my own track, check code " in shown["lines"][0] and shown["lines"][1].startswith("Sound effect: pop")
     assert not work_file(world, "audio-approved.json").exists()
     assert "stale_hash" in refused(ops_audio.video_audio_approve, world["path"], v["task"], hash="0" * 64)
     assert refused(ops_audio.video_audio_approve, world["path"], v["task"], hash="nothex")

@@ -218,7 +218,13 @@ def main() -> int:
                     return pg.evaluate("(() => { const r = __wbWorld.el.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 3]; })()")
                 run("touch-pinch-in", lambda: (lambda xy: pinch_touch(xy[0], xy[1], 60, 300))(mid()), prep=reset_fit)
                 run("touch-pinch-out", lambda: (lambda xy: pinch_touch(xy[0], xy[1], 300, 60))(mid()))
-                run("touch-pan-mid", lambda: (lambda xy: (drag(xy[0] + 100, xy[1], -200, -80, touch=True), drag(xy[0] - 100, xy[1] - 80, 200, 80, touch=True)))(mid()), prep=lambda: to_level(0.5))
+
+                def touch_pan():
+                    x, y = mid()
+                    drag(x + 100, y, -200, -80, touch=True)
+                    drag(x - 100, y - 80, 200, 80, touch=True)
+                run("touch-pan-mid", touch_pan, prep=lambda: to_level(0.5))
+                run("touch-pan-overview", touch_pan, prep=lambda: to_level(0.25))
             cold("cold-overview", lambda: pg.evaluate("location.hash = '#/city'"))
             cold("cold-burst-out", lambda: burst(24, 12), prep=inside_at_three)
             results["errors"] = page_errors[:20]

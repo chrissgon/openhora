@@ -2,7 +2,7 @@
  "package": "fa-1",
  "table": {
   "UNDERSTOOD_FILE_ASK": "responder sobre o arquivo “{file}” do seu Drive ou OneDrive (um modelo lê o arquivo numa execução isolada, até US$ {cap})",
-  "FA_NOT_BUILT": "Ainda não consigo responder perguntas sobre arquivos: o leitor não está instalado.",
+  "FA_NOT_BUILT": "Ainda não consigo responder perguntas sobre arquivos: essa parte da plataforma não está pronta.",
   "FA_TOO_LARGE": "Encontrei {name} ({account}), mas o texto dele é grande demais para eu entregar ao leitor aqui.",
   "FA_DAY_LIMIT": "Já respondi {count} perguntas sobre arquivos hoje, que é o limite do dia.",
   "FA_DAY_LIMIT_ONE": "Já respondi 1 pergunta sobre um arquivo hoje, que é o limite do dia.",
@@ -16,7 +16,7 @@
   "FA_TIMEOUT": "A pergunta sobre o arquivo demorou demais e foi interrompida.",
   "FA_CAP": "A pergunta sobre o arquivo chegou ao limite de custo e foi interrompida.",
   "FA_NOT_FOUND": "O arquivo não traz a resposta.",
-  "FA_NOT_PROVEN": "Ainda não consigo responder perguntas sobre arquivos: o leitor ainda não passou no primeiro teste completo."
+  "FA_NOT_PROVEN": "Ainda não consigo responder perguntas sobre arquivos: essa parte da plataforma ainda não passou nos testes."
  },
  "same_as_english": []
 }

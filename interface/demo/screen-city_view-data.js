@@ -140,7 +140,7 @@ export function worldView(id, layout = "desk", dress = null, count = undefined, 
   }));
   const base = cityModel("ready", layout);
   const model = {
-    ...base, projects: list, dress, plan, facades: facadesOf(plan, list, interiors), interiors: view && view.bare ? {} : interiors,
+    ...base, projects: list, dress, plan, facades: facadesOf(plan, list), interiors: view && view.bare ? {} : interiors,
     light: { mode: night ? "night" : "day", offset: 0 },
   };
   if (!view || (view.zoom === null && zoom === null)) return { model: /** @type {CityModel} */ (model), given: null };

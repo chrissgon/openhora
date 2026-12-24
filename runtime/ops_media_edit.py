@@ -170,7 +170,7 @@ def _starter_hint(ctx: dict):
         return None
     if not starter or {i["role"] for i in _audio_listing(cfg)} & {e["role"] for e in starter}:
         return None
-    return phrases.text("VID_AUDIO_STARTER_HINT", cfg, command=core._command("audio-starter", cfg["project"], uv=False))
+    return phrases.text("VID_AUDIO_STARTER_HINT", cfg)
 
 
 def _audio_listing(cfg: dict) -> list:

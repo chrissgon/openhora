@@ -145,7 +145,7 @@ def test_without_confirm_it_shows_the_warning_the_host_the_page_and_the_claim_an
 def test_the_warning_is_the_approved_text_in_english_and_in_portuguese(world, monkeypatch):
     table = lambda tag: json.loads((REPO / "runtime" / "phrases_parts" / ("v9b-3b.%s.json" % tag)).read_text(encoding="utf-8"))["table"]      # noqa: E731
     assert table("en")["VID_WEB_WARNING"] == WARNING_EN and table("pt-BR")["VID_WEB_WARNING"] == WARNING_PT
-    assert table("en")["VID_WEB_NOT_BUILT"] == "The web search is not set up here; the licensed sources were searched."
+    assert table("en")["VID_WEB_NOT_BUILT"] == "The internet search is not ready on the platform yet; I searched the licensed sources."
     assert table("en")["VID_WEB_NO_WEB"] == "The chosen model cannot search the web here; the licensed sources were searched."
     assert table("en")["VID_WEB_NEEDS_OWN"] == "This file needs its own approval after the warning."
     assert "plataforma" in table("pt-BR")["VID_WEB_WARNING"].lower() and "bancada" not in json.dumps(table("pt-BR")).lower()

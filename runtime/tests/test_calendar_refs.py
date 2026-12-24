@@ -60,14 +60,14 @@ def test_a_snapshot_older_than_26_hours_and_a_source_that_is_not_a_calendar_are_
     snaps.later(hours=27)
     with pytest.raises(ops.OpsError) as old:
         ops.event_change(world["path"], "google", "agenda#1", title="X")
-    assert "more than 26 hours old" in str(old.value) and "refresh agenda first" in str(old.value)
+    assert "more than 26 hours old" in str(old.value) and "Refresh agenda, then ask again" in str(old.value)
     snaps.refresh("agenda")
     assert ops.event_change(world["path"], "google", "agenda#1", title="X")["pending"]
     snaps.providers.mail["gmail"] = [tsm.message(1, "2026-10-17T09:00:00Z")]
     ops_sources.source_mail(world["path"], "inbox", tsm.GMAIL)
     with pytest.raises(ops.OpsError) as mail:
         ops.event_change(world["path"], "google", "inbox#1", title="X")
-    assert "is not a calendar source" in str(mail.value)
+    assert "inbox is not a calendar, so it has no events" in str(mail.value)
 
 
 def test_a_reference_takes_the_account_from_the_source_rows_origin_never_from_the_index(world, monkeypatch):
@@ -87,7 +87,7 @@ def test_a_messaging_sender_reads_a_snapshot_reference_only_with_ask_mail_and_a_
     accept(world["path"], {"messaging": ["read", "calendar-write"]})
     with pytest.raises(ops.OpsError) as no:
         ops.event_change(world["path"], "google", "agenda#1", title="X", channel="messaging", sender=SENDER)
-    assert "this channel may not read it" in str(no.value) and "ask-mail" in str(no.value)
+    assert "You do not have permission to use agenda here" in str(no.value)
     assert world["google"].requests == [] and not [r for r in world["google"].requests if r["method"] != "GET"]
     with pytest.raises(ops.OpsError) as other:      # an event the person made in the terminal is not for a sender who may not read the calendar
         ops.event_change(world["path"], "google", f"created:{made['pending']}", title="Haircut with Pat", channel="messaging", sender=SENDER)

@@ -259,7 +259,7 @@ def test_the_model_draws_the_real_answers_and_never_a_hash(tmp_path, world):  # 
     held = out["held"]
     assert held["state"] == "ready" and [f["id"] for f in held["files"]] == [r["id"] for r in attachments["held"]]
     first, picture = held["files"]
-    assert first["name"] == attachments["held"][0]["name"] and first["what"] == "(pdf, 84.0 KiB)"
+    assert first["name"] == attachments["held"][0]["name"] and first["what"] == "(pdf, 86.0 KB)"
     assert first["line"].startswith("From telegram. Adding it makes the new source price-list.") and "deleted on 2026-12-08" in first["line"]
     assert first["line"].endswith("The service refused it."), "a refusal goes after the file's line"
     assert "never added as a source" in picture["line"] and "profile staff" in picture["line"], "a picture is only saved; the profile is named"

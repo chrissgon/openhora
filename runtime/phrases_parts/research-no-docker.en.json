@@ -1,7 +1,7 @@
 {
   "package": "research-no-docker",
   "table": {
-    "ASK_NO_ENV": "The environment that reads your sources is off on this computer (Docker is not running). Start Docker and ask again.",
-    "RS_NO_ENV": "The research environment is off on this computer (Docker is not running). Start Docker and ask again."
+    "ASK_NO_ENV": "The part of the platform that reads your sources is off, so I did not read anything. Whoever looks after the platform can turn it on. Then ask again.",
+    "RS_NO_ENV": "The part of the platform that searches the internet is off, so I did not search. Whoever looks after the platform can turn it on. Then ask again."
   }
 }

@@ -155,7 +155,7 @@ def test_in_count_mode_the_reply_names_the_moment_and_never_the_words(day):
 def test_a_text_that_looks_like_a_credential_is_refused_without_repeating_it(day):
     key = "sk-" + "ant-" + "api03-" + "A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6"
     day.say(OWNER, f"/remind 15:00 use {key}")
-    assert "looks like a credential" in day.texts(OWNER)[-1] and key not in day.texts(OWNER)[-1] and key not in " ".join(day.log)
+    assert "looks like a password or a key" in day.texts(OWNER)[-1] and key not in day.texts(OWNER)[-1] and key not in " ".join(day.log)
     assert day.all()["open"] == []
 
 
