@@ -143,15 +143,13 @@ def test_the_reply_phrases_of_a_manifest_are_checked_for_their_shape(change, nam
     assert len(found) == 1 and named in found[0], found
 
 
-PARTIAL = "core-agents-md"   # a skill of no pack in use; its manifest is whole now (#1439), so the partial one is written here
+PARTIAL = "core-agents-md"   # a skill of no pack in use, with a manifest of its reply phrases alone (design-brief had one until WP-9: its manifest is whole now)
 
 
-def test_a_skill_outside_the_packs_in_use_may_have_a_partial_manifest_that_the_classifier_reads(tmp_path, monkeypatch):
+def test_a_skill_outside_the_packs_in_use_may_have_a_partial_manifest_that_the_classifier_reads():
     assert PARTIAL not in manifest.skills_in_use(str(REPO)) and not manifest.in_use(str(REPO), PARTIAL)
-    data = {"skill": PARTIAL, "reply_phrases": json.loads(Path(manifest.path(str(REPO), PARTIAL)).read_text("utf-8"))["reply_phrases"]}
-    partial = tmp_path / "runtime-manifest.json"
-    partial.write_text(json.dumps(data), encoding="utf-8")
-    monkeypatch.setattr(manifest, "path_in", lambda skill_dir: str(partial))
+    data = json.loads(Path(manifest.path(str(REPO), PARTIAL)).read_text(encoding="utf-8"))
+    assert set(data) == {"skill", "reply_phrases"}
     skill_dir = str(REPO / "skills" / PARTIAL)
     declared = skill_meta.declared(skill_dir)
     assert manifest.problems(data, declared, skill_dir, in_use=False) == []

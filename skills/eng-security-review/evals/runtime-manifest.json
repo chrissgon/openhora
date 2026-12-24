@@ -10,10 +10,7 @@
   ],
   "machine_files": [],
   "mandatory_milestone": false,
-  "asking_openings": [
-    "## Security review",
-    "## Security review"
-  ],
+  "asking_openings": [],
   "gate": {
     "effect": "dismiss",
     "payload_file": ".workbench-local/payloads/<date>/payload.md"
