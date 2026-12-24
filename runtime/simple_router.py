@@ -407,11 +407,13 @@ def _cut(text: str) -> str:
 def _readme(project: str) -> str:
     """The first ABOUT_BYTES of the root's README.md, a regular file of UTF-8, else ""."""
     path = os.path.join(project, "README.md")
+    # a link is never followed and a pipe never waited for; what is checked is the file that was opened
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
     try:
-        if not stat.S_ISREG(os.lstat(path).st_mode):
-            return ""
-        with open(path, "rb") as f:
-            data = f.read(ABOUT_BYTES + 1)
+        with os.fdopen(os.open(path, flags), "rb") as f:
+            if not stat.S_ISREG(os.fstat(f.fileno()).st_mode):
+                return ""
+            data = f.read(ABOUT_BYTES + 1)      # never more than this, whatever the file's size
         # a character cut by the limit is left out; any other bad byte refuses the file
         return codecs.getincrementaldecoder("utf-8-sig")().decode(data[:ABOUT_BYTES], final=len(data) <= ABOUT_BYTES)
     except (OSError, UnicodeDecodeError):

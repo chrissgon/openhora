@@ -336,4 +336,4 @@ The key has an effect only when **all** of these are true:
 - The router's model is the tested one. It is `default_model`, else `auto`. With any other model or adapter the key does nothing.
 - The request is not being routed again after its brief.
 
-When it has no effect, the usual router answers. The read operation `config` shows the setting, whether the tested record matches, the flows and skills that wait for a test (`waiting`) and those whose description changed since it (`changed`).
+When it has no effect, the usual router answers. The read operation `config` shows the setting, whether the tested record matches, the flows and skills that wait for a test (`waiting`) and those whose line in the list file differs from the one in the router skill's routing table (`changed`).

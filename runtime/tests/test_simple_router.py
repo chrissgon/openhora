@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -596,6 +597,18 @@ def test_the_file_holds_the_two_lines_added_after_the_measure_in_the_list_s_orde
     for shape in ("flow", "capability"):
         ids = [e["id"] for e in held if e["shape"] == shape]
         assert ids == sorted(ids)
+
+
+def test_on_this_checkout_the_whole_file_is_offered_and_nothing_waits():
+    """A renamed id, a skill that can no longer be planned or a new one that the file lacks fails here."""
+    offer = sr.offered({}, str(ROOT))
+    assert sorted(e["id"] for e in offer) == sorted(e["id"] for e in sr.load_list()) and len(offer) == 63
+    assert sr.waiting({}, str(ROOT)) == []
+
+
+def test_a_readme_that_is_a_pipe_is_not_waited_for(tmp_path):
+    os.mkfifo(tmp_path / "README.md")
+    assert sr.about(str(tmp_path)) == ""
 
 
 def cannot_run(monkeypatch, *names):
