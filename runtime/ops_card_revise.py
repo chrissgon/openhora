@@ -240,6 +240,12 @@ def say(ctx: dict, key: str, again=None) -> dict:
     return {"say": phrases.text(key, ctx["cfg"]), "resend": again}
 
 
+def unread(ctx: dict, state: str, again=None, key=None) -> dict:
+    """The sentence (`key`, or the state's own) for a line no model read. "unread" says that nobody knows what it said, so a plan that waited ends (LINE-ONCE-2); a conversation that is closed keeps it."""
+    out = say(ctx, key or turn_gate.SENTENCES.get(state, "RV_FAILED"), again)
+    return out if state in turn_gate.CLOSED else {**out, "unread": True}
+
+
 def drop(project: str, pending_id, channel, sender) -> None:
     """End a card the revision opened and cannot use (a card is never left to be approved by mistake); tried twice. Never raises."""
     for _ in range(2):
@@ -283,8 +289,8 @@ def _mail(project: str, ctx: dict, pending_id, entry, line, mail, channel, sende
     if isinstance(admission, turn_gate.Refusal):
         if admission.state == turn_gate.NOT_TOLD:
             return {"notice": True}      # 1c: the bridge holds the line and tells the sender first
-        key = "RV_NOT_REVISABLE" if admission.state == turn_gate.NOT_READABLE else turn_gate.SENTENCES.get(admission.state, "RV_FAILED")      # with no time zone no other wording can work: reject and ask again
-        return say(ctx, key, pending_id)      # the sentence of the state, then the card again
+        key = "RV_NOT_REVISABLE" if admission.state == turn_gate.NOT_READABLE else None      # with no time zone no other wording can work: reject and ask again
+        return unread(ctx, admission.state, pending_id, key)      # the sentence of the state, then the card again
     revised, ok, asked = None, False, None
     called, answered = False, False
     try:
@@ -302,7 +308,7 @@ def _mail(project: str, ctx: dict, pending_id, entry, line, mail, channel, sende
     if called:
         turn_gate.record(ok)      # only after a call was made
     if called and not answered:
-        return say(ctx, turn_gate.SENTENCES[turn_gate.DOWN], pending_id)      # a call that was made and failed: the sentence, then the card again
+        return unread(ctx, turn_gate.DOWN, pending_id)      # a call that was made and failed: the sentence, then the card again
     if asked == "" and mail_revise.only_an_address(line):
         return {"pass": True}      # a new request in free words that holds an address, typed while the card waits: the model found nothing about this card, so the line goes on to the turn that reads it, as before
     if asked is not None:

@@ -176,8 +176,8 @@ def test_a_nao_drops_the_plan_and_so_does_the_no_button(brig):
     assert wait_for(lambda: brig.texts().count(t(brig, "PLAN_DROPPED")) == 2) and live(brig) is None and reads(brig) == []
     brig.ask("mostra meus emails")
     brig.rig.now[0] += 601      # the plan expired; its question is still the last message
-    brig.say("n\u00e3o")      # nothing waits: the same sentence, and nothing happens
-    assert wait_for(lambda: brig.texts().count(t(brig, "PLAN_DROPPED")) == 3) and reads(brig) == []
+    brig.say("n\u00e3o")      # nothing waits: the question is closed, and nothing happens
+    assert wait_for(lambda: last_text(brig) == t(brig, "PLAN_GONE")) and reads(brig) == []
 
 
 def test_the_yes_button_runs_the_plan_once_after_600_seconds_it_is_gone_and_a_second_tap_too(brig):
@@ -208,7 +208,7 @@ def test_the_no_of_an_older_question_leaves_the_newer_plan_to_its_own_question(b
     brig.ask("mostra meus emails")
     newer = live(brig)
     brig.tap(older)
-    assert wait_for(lambda: last_text(brig) == t(brig, "PLAN_DROPPED")) and live(brig) == newer, "the sentence is the same, and the newer plan still waits"
+    assert wait_for(lambda: last_text(brig) == t(brig, "PLAN_GONE")) and live(brig) == newer, "the older question is closed, and the newer plan still waits"
     brig.tap(brig.question_actions()["no"])
     assert wait_for(lambda: live(brig) is None)
 
@@ -235,7 +235,7 @@ def test_a_sim_after_the_policy_changed_runs_nothing_and_says_so(brig):
 def test_the_confirmed_call_is_labelled_with_the_plans_operation_and_a_read_takes_no_model_slot(brig, monkeypatch):
     labels = []
     real = brig.bridge.start
-    monkeypatch.setattr(brig.bridge, "start", lambda project, chat, label, call: labels.append(label) or real(project, chat, label, call))
+    monkeypatch.setattr(brig.bridge, "start", lambda project, chat, label, call, *more: labels.append(label) or real(project, chat, label, call, *more))
     brig.ask()
     brig.bridge.exclusive[brig.project["id"]] = "job 99"      # the project's model slot is held by another job
     brig.say("sim")
@@ -246,7 +246,7 @@ def test_the_confirmed_call_is_labelled_with_the_plans_operation_and_a_read_take
 def test_a_research_ok_takes_the_model_slot_and_a_busy_project_answers_still_working_and_runs_nothing(brig, monkeypatch):
     research = []
     ops_research = st.load("ops_research")
-    monkeypatch.setattr(ops_research, "reply", lambda project, ctx, args, said, channel, sender, extras: research.append(args) or "SEARCH-REPLY")
+    monkeypatch.setattr(ops_research, "reply", lambda project, ctx, args, said, channel, sender, extras, held=False: research.append(args) or "SEARCH-REPLY")
     brig.rig.says["text"] = op("research", {"question": "weather in Lisbon tomorrow"})
     before = len(brig.sent())
     brig.say("will it rain in Lisbon, weather in Lisbon tomorrow")
@@ -280,7 +280,7 @@ def test_the_ledger_record_of_a_question_holds_ids_a_hash_and_an_operation_and_n
     [rec] = [c for c in brig.bridge.ledger.data["cards"] if c.get("kind") == "plan-confirm"]
     plan = live(brig)
     assert set(rec) == {"project", "pending_id", "kind", "content_sha256", "chat", "message_id", "actions", "sent_at", "whole", "approvable", "blocked", "effect_word", "plan_item", "plan_sha256",
-                        "plan_op", "platform"}
+                        "plan_op", "platform", "delivered"}
     assert (rec["plan_item"], rec["plan_sha256"], rec["plan_op"]) == (plan["item"], plan["sha256"], "items") and rec["pending_id"] is None and rec["approvable"] is False
     assert sorted(rec["actions"].values()) == ["no", "yes"] and rec["message_id"] == brig.question_id()
     shown = repr(rec).lower()

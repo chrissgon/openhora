@@ -1177,3 +1177,13 @@ def test_the_real_reader_declares_no_input_so_its_copy_holds_the_one_message_and
     path, rel = ops_file_ask._write_copy(str(prepared), "one message", "message")
     entered = workcopy.entering(cfg["project"], meta, web=True, cfg=cfg, settings_names=lab.settings_names(), prepared_dir=str(prepared), sourced=[(path, rel)])
     assert [r for _p, r in entered["files"]] == [".workbench-local/sources/message/file.md"], "not the state file: the stand-in skill of these tests declares it, the real one does not"
+
+
+def test_a_caller_that_holds_the_router_is_answered_inside_it_and_every_other_caller_is_refused(desk):
+    """LINE-ONCE-2: the router named this operation, and its caller keeps the lock: taking it again would be refused by the first."""
+    ctx = ops_core.context(desk["path"])
+    with ops_core._route_lock(ctx["cfg"]):
+        assert not found(ask(desk, {"match": PASTED})[0]), "refused: the lock is somebody's"
+        nothing_ran(desk)
+        assert found(ops_natural.run(desk["path"], ctx, "mail-ask", {"match": PASTED}, "summarize it", "messaging", KEYS["both"], {}, confirmed=True, held=True))
+    assert reads(desk) == 1

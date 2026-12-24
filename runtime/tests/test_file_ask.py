@@ -1012,3 +1012,11 @@ def test_read_whole_keeps_the_count_of_images_taken_out_of_a_doc_and_the_provide
     with pytest.raises(ops_file_read.Unreadable) as unsupported:
         ops_file_read.read_whole(cfg, dict(match, supported=False))
     assert unsupported.value.code == "kind"
+
+
+def test_a_caller_that_holds_the_router_is_answered_inside_it(desk):
+    """LINE-ONCE-2: the router named this operation, and its caller keeps the lock: taking it again would be refused by the first."""
+    ctx = ops_core.context(desk["path"])
+    with ops_core._route_lock(ctx["cfg"]):
+        assert found(ops_natural.run(desk["path"], ctx, "file-ask", {"file": "orcamento-teste"}, LINE, "messaging", KEYS["asker"], {}, confirmed=True, held=True))
+    assert len(runs(desk)) == 1

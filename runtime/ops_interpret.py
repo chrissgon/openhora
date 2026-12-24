@@ -332,8 +332,12 @@ def _no_decision(ctx: dict, said: str, sender, extras: dict, state: str):
         if _tag(ctx["cfg"]) in ROUTE_LANGUAGES and not turn_gate.private_line(said):
             extras["interpreted"] = False
             return None
+        extras["plan_lost"] = True
         return _said(phrases.text("IX_OUTAGE", ctx["cfg"]), extras)
-    extras["plan_keep"] = True      # 1b: a line that is refused drops no live plan
+    if state in turn_gate.CLOSED or state == turn_gate.NOT_TOLD:
+        extras["plan_keep"] = True      # 1b: a line of a conversation that is closed is no line, and one that waits for the notice comes again when the person continues: neither drops a live plan
+    else:
+        extras["plan_lost"] = True      # LINE-ONCE-2: the line may have changed the plan and nobody read it (a limit, no key, a model that is down): the plan ends, and the reply says so
     if state == turn_gate.NOT_TOLD:      # 1c: the bridge holds the line and sends the notice; nothing is said and nothing of the line is stored
         extras["closed"] = extras["notice"] = True
         return _said("", extras)
@@ -488,6 +492,15 @@ def _unchanged(decision: dict, state: dict, said: str) -> bool:
     return dict(decision.get("args") or {}) == dict(state["args"])
 
 
+def _refused(project: str, cfg: dict, sender, plan: dict, extras: dict) -> str:
+    """The no to the plan the line was read with, dropped by its id; a no said before its question went out is not its answer (LINE-ONCE-2), and the plan stays."""
+    if plan_confirm.unseen(extras.get("moment")):
+        extras["plan_keep"] = True
+        return phrases.text("PLAN_NOT_LAST", cfg)
+    plan_confirm.drop(project, sender, plan["id"])
+    return phrases.text("PLAN_DROPPED", cfg)
+
+
 def _question(project: str, ctx: dict, decision: dict, said: str, sender, extras: dict) -> str:
     """The sentence for a decision `question` (ANY-QUESTION). Nothing is opened, ended, approved or run: a card is read and sent again, a read is a plan the person's own OK runs, the rest is a fixed sentence."""
     cfg = ctx["cfg"]
@@ -557,9 +570,8 @@ def turn(project: str, ctx: dict, said: str, sender, extras: dict):
     if choice_id is not None and (kind == "clarify" or (kind == "answer" and decision.get("item") == plan_id and decision.get("confirm") != "no")):      # the model could not place the answer, or answered "yes" on the plan's item: the question again, nothing read
         return _said(plan_confirm.again(plan, ctx, extras), extras)
     if kind == "answer" and plan_id is not None and decision.get("item") == plan_id:
-        if decision.get("confirm") == "no":      # D5: a model's no drops the plan; a model's yes never runs it (only code's reading of the person's yes does: runtime/ops_say.py `_confirmed`)
-            plan_confirm.drop(project, sender)
-            return _said(phrases.text("PLAN_DROPPED", cfg), extras)
+        if decision.get("confirm") == "no":      # D5: a model's no drops the plan it was read with, by its id; a model's yes never runs it (only code's reading of the person's yes does: runtime/ops_say.py `_confirmed`)
+            return _said(_refused(project, cfg, sender, plan, extras), extras)
         extras["plan_keep"] = True
         return _said(phrases.text("PLAN_NOT_LAST", cfg), extras)
     if kind == "answer":
@@ -570,8 +582,7 @@ def turn(project: str, ctx: dict, said: str, sender, extras: dict):
         state = (plan or {}).get("state") if plan_id is not None else None      # BL5B: the sender's own live plan, nobody else's
         if state is not None and state["op"] == decision["op"]:
             if decision.get("corrects") and _unchanged(decision, state, said):
-                plan_confirm.drop(project, sender)      # a correction that changes nothing is a no
-                return _said(phrases.text("PLAN_DROPPED", cfg), extras)
+                return _said(_refused(project, cfg, sender, plan, extras), extras)      # a correction that changes nothing is a no
             if decision.get("corrects") or interpreter.starts_with_no(said):
                 extras["plan_previous"] = dict(state["args"])      # a CORRECTION's inheritance (it opens with a no): the old plan's arguments, so that a corrected list keeps what the old line said and the new one does not; a new request inherits nothing (never logged, never sent anywhere)
         extras["plan_words"] = dict(decision.get("spans") or {})      # D5: the spans code checked in the line become the new plan's own words (a correction may inherit one)
@@ -601,6 +612,7 @@ def turn(project: str, ctx: dict, said: str, sender, extras: dict):
     key = WHY_SENTENCE.get(decision.get("why")) if kind == "clarify" else None
     if key is None:
         _log_ask_again(decision)
+    extras["plan_lost"] = True      # LINE-ONCE-2: nobody knows what the line said of the plan: it ends, and the reply says so
     return _said(phrases.text(key or "IX_ASK_AGAIN", cfg), extras)
 
 
