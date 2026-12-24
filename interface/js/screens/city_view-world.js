@@ -1144,8 +1144,8 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
       m.key = entry.key;
       m.interior.set(entry.world);
       if (model.light) lights.setClock(model.light, clock.wall ? clock.wall() : null);
-      m.ready = false;
-      m.readyAt = clock.now();
+      // the fade from the outside belongs to the first time an interior is shown: one already shown changes in place, or every answer that changed would flash the facade (W2-145)
+      if (!m.ready) m.readyAt = clock.now();
       m.ready = true;
       m.drawnKey = entry.key;
       // the drawer's agent of this project is selected as the interior comes, which follows it (REQ-8)

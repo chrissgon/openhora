@@ -128,6 +128,38 @@ console.log(JSON.stringify({ a: stats(world).a, at: ints(world).map((n) => Numbe
 
 
 @needs_node
+def test_an_interior_already_shown_changes_in_place_and_only_a_new_mount_fades_in(tmp_path):
+    """The fade from the outside belongs to the first time an interior is shown (W2-145): a new world of the same building, which any answer that changed makes, never shows the facade again."""
+    out = node(tmp_path, RIG + r"""
+const { world, model } = await make("s3-c-world");
+const box = () => boxes(world).find((b) => b.querySelector(".wb-scr-02-int"));
+const id = box().attrs["data-project"];
+const seen = () => ({ a: Number(ints(world)[0].style.props["--wb-int-a"]), facade: !box().querySelector(".wb-scr-02-facade").hidden });
+let at = 0;
+const again = (m) => ({ ...m, interiors: { ...m.interiors, [id]: { ...m.interiors[id], key: `${m.interiors[id].key}+${++at}` } } });
+const before = seen();
+world.set(again(model)); await run(1, 16, 0);
+const changed = seen();
+/* a plan without the building takes its box and its interior away; with it back, the interior is a new one */
+const without = { ...model, plan: { ...model.plan, buildings: model.plan.buildings.filter((f) => f.id !== id) } };
+world.set(without); await run(3, 16, 4);
+world.set(model);
+for (let i = 0; i < 60 && !ints(world).length; i++) await run(1, 1, 8);
+await run(1, 50, 1);
+const early = seen();
+world.set(again(model)); await run(1, 16, 0);
+const mid = seen();
+await run(1, 200, 1);
+console.log(JSON.stringify({ before, changed, early, mid, late: seen() }));
+""")
+    assert out["before"] == {"a": 1, "facade": False}, out
+    assert out["changed"] == {"a": 1, "facade": False}, "another key, the same interior: it stays covered"
+    assert out["early"]["a"] < 0.6 and out["early"]["facade"], "a new mount fades in from the outside"
+    assert out["mid"]["a"] >= out["early"]["a"], "and another key in the fade does not start it again"
+    assert out["late"] == {"a": 1, "facade": False}, out
+
+
+@needs_node
 def test_a_not_ready_facade_is_opaque_and_the_interior_hides_it_only_when_it_covers_it(tmp_path):
     out = node(tmp_path, RIG + r"""
 const none = await make("s3-c-world", { prep: (m) => ({ ...m, interiors: {} }) });

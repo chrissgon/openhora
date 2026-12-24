@@ -98,6 +98,21 @@ console.log(JSON.stringify({ two: floors(two), six: floors(six), alone: floors(a
 
 
 @needs_node
+def test_a_clock_that_only_moved_on_keeps_an_interiors_key_and_what_the_world_is_made_from_changes_it(tmp_path):
+    """The service's `now` differs at every read, so it is no part of the key (W2-145): what the clock decides is in it, the dress by the date and the light by the offset."""
+    out = node(tmp_path, r"""
+import { interiorOf } from "@JS@/app/models/city.js";
+const entry = { id: "p1", name: "One", config: { accepted: true } };
+const agents = { agents: [{ name: "planning", pack: "planning" }, { name: "ada", pack: "engineering" }] };
+const at = (now, offset = 0, more = {}) => interiorOf({ entry, reads: { agents, clock: { zone: "UTC", now, offset_minutes: offset }, ...more }, daylight: "day" }).key;
+const base = at("2026-03-10T12:00:00Z");
+console.log(JSON.stringify({ later: at("2026-03-10T12:00:30Z") === base, dress: at("2026-12-24T12:00:00Z") === base, offset: at("2026-03-10T12:00:00Z", 60) === base,
+  status: at("2026-03-10T12:00:00Z", 0, { agentStates: { agents: [{ agent: "ada", state: "waiting" }] } }) === base }));
+""")
+    assert out == {"later": True, "dress": False, "offset": False, "status": False}, out
+
+
+@needs_node
 def test_the_mount_reads_each_accepted_projects_configuration_for_its_floors(tmp_path):
     listing = two_projects()
     out = node(tmp_path, r"""

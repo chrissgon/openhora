@@ -7,6 +7,7 @@
   python3 scripts/paint_measure/checks.py --demo <built demo folder> --check night-flash [--shots <folder>]
   python3 scripts/paint_measure/checks.py --demo <built demo folder> --check bmark-outside
   python3 scripts/paint_measure/checks.py --demo <built demo folder> --check world-scroll
+  python3 scripts/paint_measure/checks.py --demo <built demo folder> --check no-blink
 
   half-tile        a 1/2 tile made on the main thread from its four 1:1 children (`drawImage` of each into a quarter, as Z6 does) is within a colour difference
                    (CIE76 delta E) of 6 of the Worker's `halve()` picture, on every 8 by 8 block of the tile.
@@ -28,6 +29,8 @@
                    pixels), lamps lit at a low light (no mode of the check paints a light tile there), reduced motion. `--shots` keeps the worst frames.
   world-scroll     a figure is pressed, its drawer closed by its button and the next project asked by the arrow, in every building of the demo: the world's own box is
                    never scrolled (a plain `focus()` scrolls a box with hidden overflow), and each building stands where the camera says, centred in the free area.
+  no-blink         inside a building at rest, the page's clock is put past the 30 s safety reload (the same day: the world is not set again), then to a day with another
+                   dress, then the building's world comes under another key: no frame shows the building's outside (the fade from it belongs to the first time an interior is shown).
 
 Exit code 0 when the check passes, 1 when it fails, 2 on a usage error. The pinned Playwright is run through `uv`; the demo is copied and the world file
 given the harness's one-line hook (never the repository)."""
@@ -764,7 +767,67 @@ def check_scroll(demo: Path) -> bool:
     return ok
 
 
-CHECKS = {"half-tile": check_half, "bitmap-upload": check_upload, "no-outside": check_outside, "night-flash": check_night, "bmark-outside": check_mark, "world-scroll": check_scroll}
+# a page clock the check can put forward (the watcher's 30 s safety reload reads `Date.now()`), and the world's last model, kept
+BLINK_INIT = r"""
+(() => {
+  const D = Date, now = D.now.bind(D), noon = D.UTC(2026, 0, 5, 12) - now();   // a plain day at noon: no dusk turns the lights in the run
+  globalThis.__wbLater = 0;
+  globalThis.Date = class extends D { constructor(...a) { if (a.length) super(...a); else super(now() + noon + globalThis.__wbLater); } static now() { return now() + noon + globalThis.__wbLater; } };
+  let world = null;
+  globalThis.__wbSets = 0;
+  Object.defineProperty(globalThis, "__wbWorld", { configurable: true, get: () => world, set: (w) => {
+    world = w;
+    if (!w) return;
+    const set = w.set.bind(w);
+    w.set = (model) => { globalThis.__wbSets += 1; w.lastModel = model; return set(model); };
+  } });
+})();
+"""
+# every frame from now on: whether the focused building's facade is on the page
+BLINK_RECORD = r"""
+(id) => {
+  const box = () => [...document.querySelectorAll(".wb-scr-02-bld")].find((n) => n.getAttribute("data-project") === id);
+  globalThis.__wbFrames = { read: 0, shown: 0 };
+  const read = () => { const f = globalThis.__wbFrames; f.read += 1; if (!box().querySelector(".wb-scr-02-facade").hidden) f.shown += 1; requestAnimationFrame(read); };
+  requestAnimationFrame(read);
+}
+"""
+# the same interior under another key: what any answer of the project that changed does
+BLINK_CHANGE = r"""
+(id) => {
+  const w = globalThis.__wbWorld, m = w.lastModel, e = m.interiors[id];
+  w.set({ ...m, interiors: { ...m.interiors, [id]: { ...e, key: `${e.key}+changed` } } });
+}
+"""
+
+
+def check_blink(demo: Path) -> bool:
+    """Inside a building at rest, the page's clock put past the safety reload twice and then an answer that changed: no frame shows the building's outside."""
+    with city_page(demo, "desk1", BLINK_INIT) as pg:
+        project = pg.evaluate("() => globalThis.__wbWorld.lastModel.plan.buildings[0].id")
+        pg.evaluate("(h) => { location.hash = h; }", f"#/p/{project}")
+        pg.wait_for_function("(id) => { const n = [...document.querySelectorAll('.wb-scr-02-bld')].find((b) => b.getAttribute('data-project') === id); return n && n.querySelector('.wb-scr-02-facade').hidden; }",
+                             arg=project, timeout=15000)
+        pg.wait_for_timeout(1500)
+        pg.evaluate(BLINK_RECORD, project)
+        sets = pg.evaluate("globalThis.__wbSets")
+        pg.evaluate("globalThis.__wbLater += 31000")               # the same day: only the clock's `now` moved
+        pg.wait_for_timeout(4000)
+        quiet = pg.evaluate("globalThis.__wbSets") - sets
+        pg.evaluate("globalThis.__wbLater += 353 * 86400000")      # 24 December: the reload's clock brings another dress, so the world is set, and it shows the reload ran
+        pg.wait_for_timeout(5000)
+        dressed = pg.evaluate("globalThis.__wbSets") - sets - quiet
+        after_reloads = pg.evaluate("globalThis.__wbFrames.shown")
+        pg.evaluate(BLINK_CHANGE, project)
+        pg.wait_for_timeout(1000)
+        frames = pg.evaluate("globalThis.__wbFrames")
+    ok = frames["shown"] == 0 and frames["read"] > 60 and quiet == 0 and dressed > 0
+    print(f"no-blink ({project}): {frames['read']} frames read, {after_reloads} with the outside after two safety reloads (the world set {quiet} times on the same day, {dressed} with another dress), "
+          f"{frames['shown'] - after_reloads} after an answer changed -> {'pass' if ok else 'FAIL'}", flush=True)
+    return ok
+
+
+CHECKS = {"half-tile": check_half, "bitmap-upload": check_upload, "no-outside": check_outside, "night-flash": check_night, "bmark-outside": check_mark, "world-scroll": check_scroll, "no-blink": check_blink}
 
 
 def main(argv: list[str] | None = None) -> int:
