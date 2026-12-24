@@ -342,6 +342,10 @@ def run(project: str, ctx: dict, name: str, args: dict, said: str, channel, send
     if cls == "R":
         if "mcp" not in row["channels"] or keeps_private(ctx, name, channel, sender):      # the MCP mode reads the conversation: what it could not read itself (reminders, files people sent, the private lines of a card drawn for a holder of ask-mail) is stored as a neutral word (limits L50, L51)
             extras["stored"] = t("NAT_READ_REPLY")
+        elif name in PRIVATE_READS and channel != "mcp":      # REFUSAL-NOTE-2: the person's own shell, or the sender of a held file, may be shown a private line of a card
+            kept = _kept(project, ctx, name, row, args, channel)
+            if kept is not None:
+                extras["stored"] = kept
         return _read(project, ctx, name, row, args, channel, sender)      # NR-5: the noun of the line says which items; S15: an account it names narrows them (both were read into `args` above; a confirmed plan re-reads nothing from its line)
     if cls == "N":
         return _notice(project, ctx, name, row, args, said, channel, sender, extras, when, routed)
@@ -422,6 +426,20 @@ def _read(project: str, ctx: dict, name: str, row: dict, args: dict, channel, se
     if name == "items":      # S15: with nothing to list, the reply says what to add and where (a phone: no command)
         return _clip(ops_items.reply(project, ctx, out, channel, budget=RENDER_MAX), channel)
     return _clip(_render(name, out, cfg, channel), channel)
+
+
+def _kept(project: str, ctx: dict, name: str, row: dict, args: dict, channel):
+    """What the conversation keeps of a read (PRIVATE_READS) that shows the card of an effect: the same read as the MCP mode's own call gets it, and, when a line of a card was left out of it,
+    one sentence that says so and names the decision that shows it whole. None when the read shows no effect: the reply is kept as it was said (a refused pull request in the person's language)."""
+    try:
+        out = _call(project, row, args, "mcp", None)
+    except core.OpsError as e:
+        return _error(ctx["cfg"], e, channel)      # what the live read says when it fails too; never the whole answer
+    shown = [item for item in ([out] if out.get("kind") else out.get("pending") or []) if item.get("kind") == "effect"]
+    if not shown:
+        return None
+    cut = [phrases.text("NAT_KEPT_CUT", ctx["cfg"], id=item["id"]) for item in shown if phrases.says_hidden(item.get("body"))]
+    return "\n".join([_clip(_render(name, out, ctx["cfg"], channel), channel), *cut])
 
 
 def _error(cfg: dict, error, channel) -> str:

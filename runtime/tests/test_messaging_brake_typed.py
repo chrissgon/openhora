@@ -182,9 +182,12 @@ def test_a_brake_beside_the_end_of_the_agents_job_runs_once_and_the_waiting_line
     try:
         deliver(rig, "me conta o que voce acha do mar" if rig.language == "pt-BR" else "tell me what you think of the sea")
         assert until(lambda: len(rig.bridge.waiting) == 1)
+        kept = rig.bridge.waiting[0]
         deliver(rig, "/stop-task 5")
+        assert rig.bridge.waiting == [kept], "the brake left the waiting line in its place"
         let_go()
         assert until(lambda: calls == [5] and not rig.bridge.waiting and not rig.bridge.exclusive, 10.0), "the waiting line ran while the brake was still ending"
+        assert until(lambda: said(rig, "PHONE_NOT_UNDERSTOOD") == 1), ("the waiting line was answered, not lost", texts(rig))
     finally:
         finish.set()
     assert until(lambda: said(rig, "CMD_TASK_STOPPED", n=5) == 1, LINE_TAKES) and calls == [5], texts(rig)
