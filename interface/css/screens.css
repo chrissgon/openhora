@@ -80,7 +80,7 @@
 
 /* --- SCREEN-02 City view --- */
 .wb-scr-02-city { position: absolute; inset: 0; overflow: hidden; background-color: var(--wb-ground); color: var(--pui-text); }
-.wb-scr-02-world { position: absolute; inset: 0; overflow: hidden; isolation: isolate; background-color: var(--wb-world-lawn, transparent); }
+.wb-scr-02-world { position: absolute; inset: 0; overflow: hidden; overflow: clip; isolation: isolate; background-color: var(--wb-world-lawn, transparent); }
 .wb-scr-02-world.is-camera { touch-action: none; cursor: grab; user-select: none; }
 .wb-scr-02-world.is-camera.is-dragging { cursor: grabbing; }
 .wb-scr-02-blds { position: absolute; left: 0; top: 0; }
@@ -113,7 +113,7 @@
 
 
 /* --- SCREEN-03 Building view, the main screen --- */
-.wb-scr-03-world { position: absolute; inset: 0; overflow: hidden; background-color: var(--wb-ground); background-image: linear-gradient(var(--wb-light-outside, transparent), var(--wb-light-outside, transparent)); background-blend-mode: multiply; }
+.wb-scr-03-world { position: absolute; inset: 0; overflow: hidden; overflow: clip; background-color: var(--wb-ground); background-image: linear-gradient(var(--wb-light-outside, transparent), var(--wb-light-outside, transparent)); background-blend-mode: multiply; }
 .wb-scr-03-world.is-interior.is-fading { will-change: opacity; }
 .wb-scr-03-world.is-interior { background: none; opacity: var(--wb-int-a, 1); scale: var(--wb-int-s, 1); transform-origin: 0 0; isolation: isolate; }
 .wb-scr-03-world.is-far > .wb-scr-03-cam > .wb-scr-03-tab, .wb-scr-03-world.is-far > .wb-scr-03-cam > .wb-scr-03-note { visibility: hidden; }

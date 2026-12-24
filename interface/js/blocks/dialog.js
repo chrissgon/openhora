@@ -111,7 +111,7 @@ export function createDialog({ title, safe, act, onSafe, onAct, onClose }) {
     if (el.open) el.close();
     const back = opener;
     opener = null;
-    if (back && typeof back.focus === "function") back.focus();
+    if (back && typeof back.focus === "function") back.focus({ preventScroll: true });
     return true;
   }
 
@@ -131,7 +131,7 @@ export function createDialog({ title, safe, act, onSafe, onAct, onClose }) {
     shown = false;
     const back = opener;
     opener = null;
-    if (back && typeof back.focus === "function") back.focus();
+    if (back && typeof back.focus === "function") back.focus({ preventScroll: true });
     if (onClose) onClose();
   });
   // Tab and Shift+Tab stay inside the dialog (the native dialog would let the focus out to the browser's own controls)

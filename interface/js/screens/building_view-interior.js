@@ -247,7 +247,7 @@ export function createInterior({ layout, paint, handlers = {}, clock = browserCl
     },
     makeFigure: (cast) => {
       if (cast.kind === "owl") {
-        const owl = createOwl({ onOpen: () => { figures.opened(cast.id); onAgent(cast.id); }, onWing: () => wing(cast.id), onFocusLost: () => el.focus() });
+        const owl = createOwl({ onOpen: () => { figures.opened(cast.id); onAgent(cast.id); }, onWing: () => wing(cast.id), onFocusLost: () => el.focus({ preventScroll: true }) });
         pointable(owl.el, cast.id);
         marks.set(cast.id, owl.mark);
         return { el: owl.el, set: owl.set, setFrame: owl.setFrame, rescale: owl.rescale };

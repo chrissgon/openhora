@@ -886,6 +886,40 @@ console.log(JSON.stringify({ rows, bare }));
     assert any(r["yard"] > 0 for r in out["rows"]), "a building with yard rows is among them"
 
 
+def test_no_focus_or_search_can_scroll_the_worlds_box():
+    """The camera alone moves the world (W2-144): a box with hidden overflow is still scrolled by the browser to bring a focused element into view; a clipped one is no scroll container."""
+    for selector in (".wb-scr-02-world", ".wb-scr-03-world"):
+        line = next(x for x in SCREENS_CSS.splitlines() if x.startswith(selector + " {"))
+        assert re.findall(r"overflow:\s*([a-z]+)", line) == ["hidden", "clip"], f"{selector}: clip where it is known, hidden before it: {line}"
+
+
+@needs_node
+def test_the_focus_the_owls_wing_loses_goes_to_the_interior_without_scrolling(tmp_path):
+    out = node(tmp_path, RIG + r"""
+const { world, model } = await make("s3-c-world");
+const int = ints(world)[0];
+const id = int.parentElement.attrs["data-project"];
+const entry = model.interiors[id];
+let at = 0;
+/* the Reception with `n` decisions waiting: its owl raises a wing, a button, while there is one */
+const waiting = async (n) => {
+  const figures = (entry.world.figures || []).map((f) => (f.id === "planning" ? { ...f, decisions: n } : f));
+  world.set({ ...model, interiors: { ...model.interiors, [id]: { key: `${entry.key}+${++at}`, world: { ...entry.world, figures } } } });
+  await run(20, 16, 4);
+};
+await waiting(1);
+const wing = int.querySelector(".wb-blk-wp-owl-wing");
+const asked = [];
+const plain = int.focus.bind(int);
+int.focus = (opts) => { asked.push(opts || null); plain(); };
+if (wing) wing.focus();
+await waiting(0);
+console.log(JSON.stringify({ had: Boolean(wing), gone: !int.querySelector(".wb-blk-wp-owl-wing"), asked }));
+""")
+    assert out["had"] and out["gone"], out
+    assert out["asked"] == [{"preventScroll": True}], out
+
+
 # --- CITY-LOOK CL-P1: the tile system (Z3 to Z7, Z10, Z11) and the CSS of the fade (Z9) -------------------------------------------------------------------------
 SPY = r"""
 // canvases with a context that records, and a paint service whose jobs and cancels are logged

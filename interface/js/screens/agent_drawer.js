@@ -216,7 +216,7 @@ export function createScreen({ layout = "desk", backdrop, handlers = {}, agentLo
           if (shows(frame, drawer.el)) frame.setOverlay(null);
           const back = opener && opener.isConnected && !drawer.el.contains(opener) ? opener : null;
           opener = null;
-          if (lost && back) back.focus();
+          if (lost && back) back.focus({ preventScroll: true });   // the opener can be the world's element, which only the camera moves (W2-144)
         }
       }
     } else {

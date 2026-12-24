@@ -6,6 +6,7 @@
   python3 scripts/paint_measure/checks.py --demo <built demo folder> --check no-outside
   python3 scripts/paint_measure/checks.py --demo <built demo folder> --check night-flash [--shots <folder>]
   python3 scripts/paint_measure/checks.py --demo <built demo folder> --check bmark-outside
+  python3 scripts/paint_measure/checks.py --demo <built demo folder> --check world-scroll
 
   half-tile        a 1/2 tile made on the main thread from its four 1:1 children (`drawImage` of each into a quarter, as Z6 does) is within a colour difference
                    (CIE76 delta E) of 6 of the Worker's `halve()` picture, on every 8 by 8 block of the tile.
@@ -25,6 +26,8 @@
                    names), with the painter held; it opens by day and turns to the night first, so that the facades shown at the switch are the day's: no bare colour, and every hole the night tint leaves over a facade must show a window the picture has lit (the picture there differs
                    from the same facade painted unlit). Left out: the brightness of the interiors, the names and the halos themselves (the real pass does not judge day-coloured
                    pixels), lamps lit at a low light (no mode of the check paints a light tile there), reduced motion. `--shots` keeps the worst frames.
+  world-scroll     a figure is pressed, its drawer closed by its button and the next project asked by the arrow, in every building of the demo: the world's own box is
+                   never scrolled (a plain `focus()` scrolls a box with hidden overflow), and each building stands where the camera says, centred in the free area.
 
 Exit code 0 when the check passes, 1 when it fails, 2 on a usage error. The pinned Playwright is run through `uv`; the demo is copied and the world file
 given the harness's one-line hook (never the repository)."""
@@ -711,7 +714,57 @@ def check_mark(demo: Path) -> bool:
     return ok
 
 
-CHECKS = {"half-tile": check_half, "bitmap-upload": check_upload, "no-outside": check_outside, "night-flash": check_night, "bmark-outside": check_mark}
+# what the world shows of its first building after a figure's drawer closed and the arrow was pressed: the box's own scroll, and the building's place on the page against the
+# camera's (a scrolled box draws everything that much away from where the camera says it is)
+SCROLL_READ = r"""
+() => {
+  const w = globalThis.__wbWorld, c = w.control.camera, i = c.insets, view = w.el.getBoundingClientRect();
+  const id = w.focus(), f = globalThis.__wbPlan.buildings.find((b) => b.id === id);
+  const q = [...document.querySelectorAll(".wb-scr-02-bld")].find((n) => n.getAttribute("data-project") === id).getBoundingClientRect();
+  const x = (f.x + f.w / 2 - c.x) * c.zoom + c.viewW / 2, foot = (f.y + f.h - c.y) * c.zoom + c.viewH / 2;
+  return { id, scroll: [w.el.scrollTop, w.el.scrollLeft], off: [q.x - view.x + q.width / 2 - x, q.bottom - view.y - foot], centred: x - (i.left + c.viewW - i.right) / 2 };
+}
+"""
+SCROLL_REST = "() => { const w = globalThis.__wbWorld; return !w.control.camera.animating && w.flyingTo() === undefined; }"
+
+
+def check_scroll(demo: Path) -> bool:
+    """A figure pressed, its drawer closed by its button, the next project by the arrow: the world's box is never scrolled and the building is where the camera says."""
+    ok = True
+    with city_page(demo, "desk1", KEEP_PLAN) as pg:
+        def rest() -> None:
+            pg.wait_for_function(SCROLL_REST, timeout=15000)
+            pg.wait_for_timeout(900)
+
+        projects = pg.evaluate("() => globalThis.__wbPlan.buildings.map((b) => b.id)")
+        for project in projects:
+            pg.evaluate("(h) => { location.hash = h; }", f"#/p/{project}")
+            pg.wait_for_timeout(300)
+            rest()
+            at = pg.evaluate("""() => { const v = globalThis.__wbWorld.el.getBoundingClientRect();
+              for (const n of document.querySelectorAll(".wb-scr-02-world [data-agent]")) { const q = n.getBoundingClientRect(), x = q.x + q.width / 2, y = q.y + q.height / 2;
+                if (q.width && q.top > v.top && q.bottom < v.bottom && n.contains(document.elementFromPoint(x, y))) return { x, y }; }
+              return null; }""")
+            if at is None:
+                continue
+            pg.mouse.click(at["x"], at["y"])
+            pg.wait_for_timeout(600)
+            rest()
+            pg.locator("button[aria-label=Close]:visible").first.click()
+            pg.wait_for_timeout(600)
+            rest()
+            closed = pg.evaluate(SCROLL_READ)
+            pg.locator("button[title='Go to the next project']:visible").first.click()
+            pg.wait_for_timeout(300)
+            rest()
+            after = pg.evaluate(SCROLL_READ)
+            faults = [f"{when}: {r}" for when, r in (("closed", closed), ("arrow", after)) if r["scroll"] != [0, 0] or max(abs(v) for v in r["off"]) > 1 or (when == "arrow" and abs(r["centred"]) > 2)]
+            print(f"world-scroll ({project}, then {after['id']}): faults {json.dumps(faults)} -> {'pass' if not faults else 'FAIL'}", flush=True)
+            ok = ok and not faults
+    return ok
+
+
+CHECKS = {"half-tile": check_half, "bitmap-upload": check_upload, "no-outside": check_outside, "night-flash": check_night, "bmark-outside": check_mark, "world-scroll": check_scroll}
 
 
 def main(argv: list[str] | None = None) -> int:
