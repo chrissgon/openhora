@@ -830,11 +830,13 @@ def check_blink(demo: Path) -> bool:
     return ok
 
 
-# a figure whose picture changes every 120 ms, as a typing one does, and that stays where it is; the point of the screen where it is what the mouse hits
+# a figure whose picture changes every 120 ms, as a typing one does, and that the idle life leaves where it is (a read gives `wander` back, so it is held); null until it
+# rests at its own place, else the point of the screen where it is what the mouse hits
 PRESS_TARGET = r"""
 ([project, id]) => {
   const stage = globalThis.__wbWorld.interiorOf(project).stage, actor = stage.actors.get(id);
-  actor.pose = "type"; actor.wander = false;
+  actor.pose = "type"; Object.defineProperty(actor, "wander", { configurable: true, get: () => false, set: () => {} });
+  if (actor.walk || actor.at.x !== actor.castAt.x || actor.at.y !== actor.castAt.y) return null;
   const el = actor.figure.el, q = el.getBoundingClientRect();
   for (const fy of [0.5, 0.35, 0.65]) { const x = q.x + q.width / 2, y = q.y + q.height * fy; if (el.contains(document.elementFromPoint(x, y))) return { x, y }; }
   return null;
@@ -862,9 +864,9 @@ def check_press(demo: Path) -> bool:
             opened = tried = 0
             for turn in range(PRESS_TRIES):
                 rest()
-                at = who and pg.evaluate(PRESS_TARGET, [project, who])
-                if not at:
-                    continue
+                if not who:
+                    break
+                at = pg.wait_for_function(PRESS_TARGET, arg=[project, who], timeout=20000).json_value()
                 tried += 1
                 pg.mouse.move(at["x"], at["y"])
                 pg.wait_for_timeout(200 + 31 * turn)      # the press falls at another moment of the beat each time
