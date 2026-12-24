@@ -362,10 +362,10 @@ def test_vacuity_with_every_private_key_in_ask_mail_the_two_senders_swap(ready, 
 
 def test_the_groups_a_private_line_may_name_are_the_groups_the_senders_are_asked_for():
     item_refs = st.load("item_refs")
-    assert set(item_refs.PRIVATE_GROUPS) == set(phrases.PRIVATE_GROUPS) == {"ask-mail", "tasks-read"}
+    assert set(item_refs.PRIVATE_GROUPS) == set(phrases.PRIVATE_GROUPS) == {"ask-mail", "tasks-read", "read-files"}
     assert phrases.private_group("CARD_TODO_NOW_TITLE") == "tasks-read"
     assert {phrases.private_group(k) for k in phrases.CARD_PRIVATE} <= set(phrases.PRIVATE_GROUPS)
-    assert all(phrases.private_group(k) == "ask-mail" for k in phrases.CARD_PRIVATE if k != "CARD_TODO_NOW_TITLE")
+    assert all(phrases.private_group(k) == "ask-mail" for k in phrases.CARD_PRIVATE if k not in phrases.CARD_PRIVATE_GROUP_OF)
 
 
 # --- what a line reaches --------------------------------------------------------------------------------------------------------------

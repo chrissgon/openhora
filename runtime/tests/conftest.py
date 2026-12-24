@@ -89,3 +89,32 @@ def the_route_has_its_key(monkeypatch):
     if runtime not in sys.path:
         sys.path.insert(0, runtime)
     monkeypatch.setattr(importlib.import_module("interpreter_route"), "has_key", lambda route_id, root=None: True)
+
+
+@pytest.fixture(autouse=True)
+def the_conversation_is_accepted(monkeypatch):
+    """The owner of a test's project has accepted the conversation (package 1b): no record is asked for and `accept-config` lists no item of it, so the tests written before it run as they did. The
+    rule in the code is not weaker for this: test_conversation_setting.py takes the three back (`monkeypatch.undo` is not needed: it keeps the real ones)."""
+    runtime = str(Path(__file__).resolve().parents[1])
+    if runtime not in sys.path:
+        sys.path.insert(0, runtime)
+    conversation = importlib.import_module("conversation")
+    monkeypatch.setattr(conversation, "accepted", lambda ctx, row: True)
+    real = conversation.choice_off
+    monkeypatch.setattr(conversation, "choice_off", lambda ctx, sender: "store" in ctx and real(ctx, sender))      # a hand-made context with no store has made no choice
+    monkeypatch.setattr(conversation, "items", lambda cfg, record, secret="", row=None: [])
+    monkeypatch.setattr(conversation, "told", lambda ctx, sender, row, received: True)      # 1c: every sender of a test has had the notice; test_conversation_notice.py takes it back
+
+
+@pytest.fixture(autouse=True)
+def a_sender_who_only_talks_is_not_read(monkeypatch):
+    """Since package 1c the interpreter reads a sender who holds `talk` without `interpret`. The tests written before it use such a sender to reach the planning agent, which the code still does for a
+    project the interpreter cannot read; they run as they did. The worlds of the entry replay (entry_kit.open_world, used by test_conversation_notice.py and test_conversation_setting.py) take the
+    real rule back, so the rule in the code is proven there."""
+    runtime = str(Path(__file__).resolve().parents[1])
+    if runtime not in sys.path:
+        sys.path.insert(0, runtime)
+    interpret = importlib.import_module("ops_interpret")
+    operations = importlib.import_module("operations")
+    real = interpret.enabled
+    monkeypatch.setattr(interpret, "enabled", lambda ctx, channel, sender: operations.holds("interpret", interpret.CHANNEL, ctx["cfg"]["channels"], sender) and real(ctx, channel, sender))

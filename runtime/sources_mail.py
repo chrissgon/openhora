@@ -95,7 +95,7 @@ DAYS_MAX, ITEMS_MAX, PAST_MAX, AHEAD_MAX = 31, 100, 7, 31
 EVENTS_MAX = 250
 PROVIDER_TIMEOUT = 300
 SIZE_MARGIN = 16 * 1024               # kept free under the converted cap for the heading, the notes and the left-out lines
-WHY_CREDENTIAL = "it holds what looks like a credential"
+WHY_CREDENTIAL = "it holds what looks like a password or a key"
 INDEX_SUBJECT_CHARS = 120        # the longest subject the index keeps (cleaned, links replaced; a cut one ends with an ellipsis)
 # What an entry of the index may hold, checked by full match: an id as a service prints it (it goes into a path later), a key (a change key or an
 # etag, printable characters with no space), a Message-ID header, a plain address. Anything else is null.

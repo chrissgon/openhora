@@ -17,7 +17,7 @@ The order, for the files of one message, each step before the next and nothing f
   4. one fetch at a time per project (the upload lock the page's uploads share), into an incoming folder the bridge made, by the reference the provider handed over
      and nothing else, at most the day's bytes left; the provider's answer is checked against the file it left;
   5. `attachment-hold`, through the one call path (`Bridge.run_op`): the operation checks the profile again, bounds and sniffs the file, records it and keeps it;
-  6. the ONE card of the file (package ATT-3: "I received <name>... What should I do?", with a button for each thing the sender's profile permits: save to each account the
+  6. the ONE card of the file (package ATT-3: "I received <name>... What should I do?", with one line that says so when the message was a forward, and with a button for each thing the sender's profile permits: save to each account the
      project lists, add to the project, discard), bound in the ledger to the file's hash, its target and its label; or, with the grant `add-sources-direct`, the add at once; or, when
      the caption preselected a save (one service named, or a save word with one account listed) and the save card opened, that card alone. A later line about the sender's last
      held file (`line`) and the buttons (`decide`) go through the same operations and policy.
@@ -113,7 +113,8 @@ class Attachments:
             bridge.log("a file was not fetched: the channel's policy takes none")
             bridge.reply(chat, bridge.t("ATT_OFF", cfg=settings), project)
             return
-        direct = operations.granted("attachment-hold", CHANNEL, settings["policy"], "direct", key) and not intent.get("forwarded")          # a forwarded file always opens its card (FWD)
+        forwarded = provider.forwarded_of(intent)          # kept with the held file, so that its card says it (FWD-CARD)
+        direct = operations.granted("attachment-hold", CHANNEL, settings["policy"], "direct", key) and not forwarded          # a forwarded file always opens its card (FWD)
         files = [att.normalised(f) for f in intent["attachments"]]          # a photo is an image/jpeg with a name of its own
         target, ignored = att.caption_target(intent.get("text"), len(files))
         follow = {"preselect": None, "said": None, "note": False}
@@ -141,6 +142,8 @@ class Attachments:
                 over = True
             elif decision["duplicate"] is not None:
                 if decision["duplicate"]["id"] is not None:        # (the same reference twice in one message is one file, said nothing of)
+                    if forwarded and not att.mark_forwarded(bridge.ops.config(project["path"])["data_dir"], decision["duplicate"]["id"]):      # one arrival that was a forward is enough for its card to say it
+                        bridge.log("a file already held could not be marked as forwarded")
                     lines.append(bridge.t("ATT_DUPLICATE", cfg=settings, name=att.clean_name(file.get("name"), bridge.t("FILE_WORD", cfg=settings)), id=decision["duplicate"]["id"]))
             elif decision["refuse"] is not None:
                 lines.append(att.refusal_text(decision["refuse"], file, bridge.platform, cap, settings))
@@ -151,20 +154,20 @@ class Attachments:
         if lines:
             bridge.reply(chat, "\n".join(dict.fromkeys(lines)), project)
         if todo:
-            bridge.start(project, chat, "attachment-hold", lambda: self.fetch_all(project, chat, todo, target, direct, cap, follow))
+            bridge.start(project, chat, "attachment-hold", lambda: self.fetch_all(project, chat, todo, target, direct, cap, follow, forwarded))
 
     # --- the fetches, in a job -------------------------------------------------------------------------------------------------------
 
-    def fetch_all(self, project: dict, chat: str, files: list, target, direct: bool, cap: int, follow=None) -> None:
+    def fetch_all(self, project: dict, chat: str, files: list, target, direct: bool, cap: int, follow=None, forwarded: bool = False) -> None:
         for file in files:
             try:
-                if self.fetch_one(project, chat, file, target, direct, cap, follow) == "busy":
+                if self.fetch_one(project, chat, file, target, direct, cap, follow, forwarded) == "busy":
                     return       # another fetch holds the lock: the person was told once, and the rest of the message is not asked for
             except Exception as e:       # one file never takes the job down, and the class is all that is logged
                 self.bridge.log(f"a file could not be taken ({e.__class__.__name__})")
                 self.bridge.reply(chat, self.bridge.t("ATT_FETCH_FAILED", project=project), project)
 
-    def fetch_one(self, project: dict, chat: str, file: dict, target, direct: bool, cap: int, follow=None):
+    def fetch_one(self, project: dict, chat: str, file: dict, target, direct: bool, cap: int, follow=None, forwarded: bool = False):
         """One file of the message: fetched, checked and held. Returns "busy" when the lock was taken by another fetch (nothing was fetched)."""
         bridge = self.bridge
         data_dir = bridge.ops.config(project["path"])["data_dir"]
@@ -196,7 +199,7 @@ class Attachments:
                 lock.release()
             if got is None:
                 return
-            self.hold(project, chat, file, token, target, direct, budget, follow)
+            self.hold(project, chat, file, token, target, direct, budget, follow, forwarded)
         finally:
             att.remove_incoming(data_dir, token)
 
@@ -257,11 +260,12 @@ class Attachments:
         finally:
             os.close(fd)
 
-    def hold(self, project: dict, chat: str, file: dict, token: str, target, direct: bool, budget: int, follow=None) -> None:
+    def hold(self, project: dict, chat: str, file: dict, token: str, target, direct: bool, budget: int, follow=None, forwarded: bool = False) -> None:
         bridge = self.bridge
         try:
             result = bridge.run_op(project, "attachment-hold", sender=chat, incoming=token, platform=bridge.platform, ref=file["ref"], name=file.get("name") or "",
-                                   declared_type=file.get("type"), declared_bytes=file.get("size"), target=target, direct=direct, max_bytes=budget)
+                                   declared_type=file.get("type"), declared_bytes=file.get("size"), target=target, direct=direct, max_bytes=budget,
+                                   **({"forwarded": True} if forwarded else {}))          # named only for a forward: any other call is as it was
         except (bridge.Refused, bridge.ops.OpsError) as e:
             bridge.reply(chat, self.phone(e, project), project)
             return
@@ -312,9 +316,16 @@ class Attachments:
         if settings is None:
             return
         row = dict(result["attachment"], target=result["target"], label=result["label"])
-        card = cards.attachment_card(project["name"], row, result["next_version"], bridge.messenger.capabilities(), settings["policy"], settings["notices"],
-                                     operations=bridge.ops.operations, sender=bridge.key(chat), cfg=settings, accounts=self.accounts(project),
-                                     extra=([bridge.t("ATT_CAPTION_IGNORED", cfg=settings)] if note else []) + ([bridge.t("ATT_ACCOUNT_MISSING", cfg=settings, service=SERVICE_NAMES[missing])] if missing else []))
+        caps = bridge.messenger.capabilities()
+        extra = []
+        if row.get("forwarded"):          # a fact of the message, never of the file, and nothing of who wrote it first
+            extra.append(bridge.t("ATT_FORWARDED_EMAIL" if caps.get("actions_need_reply") else "ATT_FORWARDED", cfg=settings))
+        if note:
+            extra.append(bridge.t("ATT_CAPTION_IGNORED", cfg=settings))
+        if missing:
+            extra.append(bridge.t("ATT_ACCOUNT_MISSING", cfg=settings, service=SERVICE_NAMES[missing]))
+        card = cards.attachment_card(project["name"], row, result["next_version"], caps, settings["policy"], settings["notices"],
+                                     operations=bridge.ops.operations, sender=bridge.key(chat), cfg=settings, accounts=self.accounts(project), extra=extra)
         seq = bridge.ledger.next_seq()
         message = dict(card["message"])
         made = {f"{seq}:{a['op']}": a["op"] for a in message["actions"]}
@@ -463,7 +474,7 @@ class Attachments:
         except bridge.ops.OpsError:
             pass
         for number in ids:
-            if number in held:
+            if number in held and held[number]["forwarded"] is not None:      # None: the file is not on the disk, so there is nothing to offer
                 row = held[number]
                 version = (known.get(row["target"]) or {}).get("versions") if row.get("target") else None
                 self.send_card(project, chat, {"attachment": row, "target": row["target"], "label": row["label"], "next_version": (version or 0) + 1}, missing=missing)

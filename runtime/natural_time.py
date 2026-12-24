@@ -96,6 +96,7 @@ RELATIVE_MAX = 9999       # the largest n of `in <n>m|h|d` (runtime/reminders.py
 _L = r"(?<![a-z0-9])"
 _R = r"(?![a-z0-9])"
 _TOKEN = re.compile(r"[a-z0-9]+")          # a word of the folded line
+_NAME = re.compile(r"[A-Za-z\u00c0-\u024f]+\s+([A-Z\u00c0-\u00de])")          # a word and a capitalised one after it, in the text as it was written
 
 LISTS = ("markers", "weekday_next", "weekday_this", "weekday_after", "weak", "cued", "hour_words_long", "not_typos", "recurrence", "recurrence_before_day",
          "recurrence_joiners", "work_verbs", "month_joiners", "day_words", "ordinal_prefixes", "ordinal_suffixes", "prefixes",
@@ -225,6 +226,13 @@ def _alt(phrases):
     return _ALT_CACHE[key]
 
 
+def _before(phrases):
+    """The expression that finds a phrase of the list, and the blanks after it, standing right before a place, or None for an empty list. It is matched on the line written BACKWARDS
+    (`norm[::-1]`, from `len(norm) - place`), so that only what touches the place is read: a search for `...\\s+$` in the text before it reads the whole of that text again for each place."""
+    alt = _alt([p[::-1] for p in phrases])
+    return re.compile(f"\\s+{alt}(?![a-z0-9])") if alt else None
+
+
 def _opt(alt, tail=r"\s+"):
     return f"(?:{alt}{tail})?" if alt else ""
 
@@ -313,7 +321,7 @@ class _Compiled:
         mh = a([p for p, u in self.maps["unit"].items() if u in ("m", "h")])
         halfh = a(table["half_hour"])
         self.offset = re.compile(f"{_L}(?:(?P<n>[0-9]{{1,3}}|{nums})\\s*(?P<unit>{mh})|(?P<half>{halfh}))\\s+(?P<b>{before}){_R}") if before and mh and nums and halfh else None
-        self.topic = re.compile(f"(?<![a-z0-9])(?:{a(table['topic_words'])})\\s+$") if table["topic_words"] else None
+        self.topic = _before(table["topic_words"])
         self.qmap = {p: ("past", 15) for p in table["quarter_past"]}
         self.qmap.update({p: ("to", 45) for p in table["quarter_to"]})
         self.qmap.update({p: ("past", 30) for p in table["half_past"]})
@@ -386,6 +394,17 @@ def _duration(total: int, unit: str = "m") -> dict:
     return {"kind": "relative", "when": f"in {total}m", "delta": datetime.timedelta(minutes=total), "unit": "m", "days": 0}
 
 
+def _apart(found: list, size: int) -> list:
+    """The hits of `found` (the longest first) that do not overlap one taken before them, in that order; `size` is the length of the line."""
+    taken, used = [], bytearray(size)
+    for hit in found:
+        if used[hit["s"]] or used[hit["e"] - 1]:          # the ones taken are as long or longer: one that overlaps this hit covers one of its two ends
+            continue
+        taken.append(hit)
+        used[hit["s"]:hit["e"]] = b"\x01" * (hit["e"] - hit["s"])
+    return taken
+
+
 def _scan(work: str, tables: list) -> list:
     """Every time phrase of the folded line, stage by stage (a phrase found by a stage is hidden from the later ones, so that "2 hours" in "in 2 hours" is not a
     clock), in all the languages. Returns the hits, each {"kind", "s", "e", "lang", ...}."""
@@ -403,13 +422,12 @@ def _scan(work: str, tables: list) -> list:
                     hit.update(s=m.start(), e=m.end(), s0=m.start(), lang=lang.tag if lang is not None else None)
                     found.append(hit)
         found.sort(key=lambda h: (-(h["e"] - h["s"]), h["s"]))
-        taken = []
-        for hit in found:
-            if any(hit["s"] < t["e"] and t["s"] < hit["e"] for t in taken):
-                continue
-            taken.append(hit)
-        for hit in taken:
-            work = work[:hit["s"]] + " " * (hit["e"] - hit["s"]) + work[hit["e"]:]
+        taken = _apart(found, len(work))
+        parts, at = [], 0
+        for hit in sorted(taken, key=lambda h: h["s"]):
+            parts += [work[at:hit["s"]], " " * (hit["e"] - hit["s"])]
+            at = hit["e"]
+        work = "".join(parts) + work[at:]
         hits.extend(taken)
 
     def per(attr, accept):
@@ -467,12 +485,14 @@ def _scan(work: str, tables: list) -> list:
     per("dayno2", dayno)
     per("day", lambda c, m: {"kind": "date", "spec": {"k": "rel", "n": c.maps["day"][_word(m.group("w"))]}})
 
+    back = work[::-1]          # the line of this stage, for the words before a weekday (`_before`)
+
     def weekday(c, m):
         groups = m.groupdict()
         phrase = _word(m.group("name"))
         mod = groups.get("mod")
         two = bool(groups.get("after")) or (bool(mod) and _word(mod) in c.nxt)
-        topic = bool(c.topic and c.topic.search(work[:m.start()])) or work[m.end():m.end() + 2] == "'s"
+        topic = bool(c.topic and c.topic.match(back, len(back) - m.start())) or work[m.end():m.end() + 2] == "'s"
         return {"kind": "date", "spec": {"k": "wd", "i": c.maps["weekday"][phrase], "next": two, "two": two, "mod": bool(mod)}, "weak": phrase in c.weak, "name_s": m.start("name"),
                 "topic": topic}
     per("weekday", weekday)
@@ -562,26 +582,83 @@ def _scan(work: str, tables: list) -> list:
 def _extend(norm: str, hits: list, tables: list) -> None:
     """Take one connector that stands just before a phrase ("at 13h", "on friday", "para amanha") into the phrase: it goes with it when the words are taken out.
     A phrase that took one has a `cue`."""
-    prefixes = _alt(sorted({p for t in tables for p in t["prefixes"]}))
-    if not prefixes:
+    prefix = _before(sorted({p for t in tables for p in t["prefixes"]}))
+    if not prefix:
         return
-    tail = re.compile(f"(?<![a-z0-9])({prefixes})\\s+$")
-    ordered = sorted(hits, key=lambda h: h["s"])
-    for n, hit in enumerate(ordered):
-        if hit["kind"] in ("vague",) or hit.get("bare"):
-            continue
-        floor = max([h["e"] for h in ordered[:n]] or [0])
-        m = tail.search(norm[floor:hit["s"]])
-        if m:
-            hit["s"] = floor + m.start(1)
-            hit["cue"] = True
+    back, size = norm[::-1], len(norm)
+    floor = 0          # where the hits before this one end
+    for hit in sorted(hits, key=lambda h: h["s"]):
+        if hit["kind"] not in ("vague",) and not hit.get("bare"):
+            m = prefix.match(back, size - hit["s"], size - floor)
+            if m:
+                hit["s"] = size - m.end()
+                hit["cue"] = True
+        floor = max(floor, hit["e"])
 
 
-def _neighbours(norm: str, hit: dict) -> tuple:
-    """(the word before, the word after) a hit, folded."""
-    before = re.findall(r"[a-z0-9]+", norm[:hit["s0"]])
-    after = re.findall(r"[a-z0-9]+", norm[hit["e"]:])
-    return (before[-1] if before else ""), (after[0] if after else "")
+# What a hit asks of the line around it (the word beside it, the hit that touches it) is read from sorted lists built ONCE for the line, and from the characters of the gap beside it alone: a
+# reading that goes over the whole line, or over every other hit, for each hit takes time with the square of the line (issue #1070).
+def _loose(ch: str) -> bool:
+    return ch in " .,;:-"
+
+
+def _reaches_back(norm: str, at: int, ends: list, gap=str.isspace) -> bool:
+    """Whether one of `ends` (sorted places) is at or before `at` with nothing but `gap` characters between: the nearest one says it for all."""
+    i = bisect.bisect_right(ends, at)
+    if not i:
+        return False
+    while at > ends[i - 1] and gap(norm[at - 1]):
+        at -= 1
+    return at == ends[i - 1]
+
+
+def _reaches_on(norm: str, at: int, starts: list, gap=str.isspace) -> bool:
+    """Whether one of `starts` (sorted places) is at or after `at` with nothing but `gap` characters between."""
+    i = bisect.bisect_left(starts, at)
+    if i == len(starts):
+        return False
+    while at < starts[i] and gap(norm[at]):
+        at += 1
+    return at == starts[i]
+
+
+class _Around:
+    """The words and the hits of one folded line, each as a sorted list."""
+
+    def __init__(self, norm, hits):
+        self.norm = norm
+        self.words = [(m.start(), m.end()) for m in _TOKEN.finditer(norm)]
+        self.word_starts = [s for s, _e in self.words]
+        said = [h for h in hits if h["kind"] != "vague"]
+        self.starts, self.ends = sorted(h["s"] for h in said), sorted(h["e"] for h in said)
+        days = [h for h in hits if h["kind"] in ("date", "slash", "relative")]
+        self.day_starts, self.day_ends = sorted(h["s0"] for h in days), sorted(h["e"] for h in days)
+        clocks = [h for h in hits if h["kind"] == "clock"]
+        self.clock_ends = sorted(h["e"] for h in clocks)
+        self.plain_clock = any(not h.get("dotted") for h in clocks)
+        self.money = bool(re.search(r"[$\u20ac\u00a3]", norm))
+
+    def word_before(self, at: int) -> str:
+        """The last word before the place, cut at it, or ""."""
+        i = bisect.bisect_left(self.word_starts, at)
+        return self.norm[self.words[i - 1][0]:min(self.words[i - 1][1], at)] if i else ""
+
+    def word_after(self, at: int) -> str:
+        """The first word after the place, cut at it, or ""."""
+        i = bisect.bisect_left(self.word_starts, at)
+        if i and self.words[i - 1][1] > at:          # the place is inside a word
+            i -= 1
+        return self.norm[max(self.words[i][0], at):self.words[i][1]] if i < len(self.words) else ""
+
+    def neighbours(self, hit: dict) -> tuple:
+        """(the word before, the word after) a hit, folded."""
+        return self.word_before(hit["s0"]), self.word_after(hit["e"])
+
+    def clock_joined(self, at: int, joiners: set) -> bool:
+        """Whether an hour ends before the place with one of `joiners`, and blanks, between them ("9h de 12/12")."""
+        while self.clock_ends and at and self.norm[at - 1].isspace():
+            at -= 1
+        return any(self.norm.endswith(j, 0, at) and _reaches_back(self.norm, at - len(j), self.clock_ends) for j in joiners)
 
 
 def _twin(hit: dict, text: str, origin: list) -> bool:
@@ -590,54 +667,46 @@ def _twin(hit: dict, text: str, origin: list) -> bool:
     at = origin[hit["name_s"]] if hit.get("name_s") is not None and hit["name_s"] < len(origin) else None
     if at is None or not text[at:at + 1].isupper():
         return False
-    return bool(re.match(r"[A-Za-z\u00c0-\u024f]+\s+([A-Z\u00c0-\u00de])", text[at:]))
+    return bool(_NAME.match(text, at))
 
 
-def _anchored(hit: dict, hits: list, norm: str) -> bool:
+def _anchored(hit: dict, around: _Around) -> bool:
     """Whether a weak word of a day stands where a day stands: touching another time phrase ("Fri at 9am", "Seg as 9h") or beside a number. A weak word
     anywhere else ("sex shop as 9h", "Dr. Mon called") may be a name: it is never dropped, the reading is confirmed (D1)."""
-    before, after = _neighbours(norm, hit)
+    before, after = around.neighbours(hit)
     if before.isdigit() or after.isdigit():
         return True
-    for other in hits:
-        if other is hit or other["kind"] == "vague":
-            continue
-        if other["s"] >= hit["e"] and not norm[hit["e"]:other["s"]].strip(" .,;:-"):
-            return True
-        if other["e"] <= hit["s"] and not norm[other["e"]:hit["s"]].strip(" .,;:-"):
-            return True
-    return False
+    return _reaches_on(around.norm, hit["e"], around.starts, _loose) or _reaches_back(around.norm, hit["s"], around.ends, _loose)
 
 
-def _keep(hit: dict, hits: list, norm: str, text: str, origin: list, tables: list, evidence: set) -> bool:
+def _keep(hit: dict, around: _Around, text: str, origin: list, tables: list, evidence: set) -> bool:
     """Whether a hit counts: a weak word only in a line of its own language (and confirmed, never dropped, where it may be a name), a month that is also a common word only after a cue; a dotted
     time (13.30) with its meridiem, a cue ("at 13.30") or a day beside it (then `doubt`: it is confirmed), and never beside money; x/y only as a date."""
     if hit.get("weak"):
         if hit["lang"] not in evidence:
             return False
-        if hit["spec"].get("k") != "md" and (not _anchored(hit, hits, norm) or _twin(hit, text, origin)):          # a month has its day number beside it: it is a date
+        if hit["spec"].get("k") != "md" and (not _anchored(hit, around) or _twin(hit, text, origin)):          # a month has its day number beside it: it is a date
             return False          # no date: the word stays in the reminder's words, and `leftover_doubt` makes the reading a confirmation
-    before, after = _neighbours(norm, hit)
+    before, after = around.neighbours(hit)
     if hit.get("cued") and not (hit.get("cue") or any(before in t["date_cues"] for t in tables)):
         hit["doubt"] = True          # "May 5" with no cue: read as the date, and shown
     if hit.get("dotted"):
         if hit.get("explicit"):
             return True
-        if re.search(r"[$\u20ac\u00a3]", norm) or any(h is not hit and h["kind"] == "clock" and not h.get("dotted") for h in hits):
+        if around.money or around.plain_clock:
             return False
         if hit.get("cue"):
             return True
-        beside = any(h is not hit and h["kind"] in ("date", "slash", "relative") and (
-            (h["e"] <= hit["s0"] and not norm[h["e"]:hit["s0"]].strip()) or (hit["e"] <= h["s0"] and not norm[hit["e"]:h["s0"]].strip())) for h in hits)
+        beside = _reaches_back(around.norm, hit["s0"], around.day_ends) or _reaches_on(around.norm, hit["e"], around.day_starts)
         hit["doubt"] = beside                                  # "tomorrow 13.30": a day beside it, but no "at": confirmed, never silent
         return beside
     if hit["kind"] == "slash":
         a, b, year = hit["a"], hit["b"], hit["y"]
         joiners = {j for t in tables for j in t["date_after_clock"]}
-        after_clock = any(h["kind"] == "clock" and norm[h["e"]:hit["s0"]].strip() in joiners for h in hits)          # "9h de 12/12": a date after the hour
+        after_clock = around.clock_joined(hit["s0"], joiners)          # "9h de 12/12": a date after the hour
         if any(before in t["fraction_before"] or (after in t["fraction_after"] and not after_clock) for t in tables) and year is None:
             return False
-        return bool(year is not None or hit.get("cue") or any(before in t["date_cues"] for t in tables) or any(h["kind"] == "clock" for h in hits))
+        return bool(year is not None or hit.get("cue") or any(before in t["date_cues"] for t in tables) or around.clock_ends)
     return True
 
 
@@ -664,7 +733,8 @@ def find(text, languages=None) -> dict:
     _extend(norm, hits, tables)
     tokens = set(re.findall(r"[a-z0-9]+", norm))
     evidence = {h["lang"] for h in hits if h.get("lang") and not h.get("weak")} | {t["tag"] for t in tables if tokens & set(t["markers"])}
-    kept = [h for h in hits if _keep(h, hits, norm, text if isinstance(text, str) else "", origin, tables, evidence)]
+    around = _Around(norm, hits)
+    kept = [h for h in hits if _keep(h, around, text if isinstance(text, str) else "", origin, tables, evidence)]
     kept, deadline = _deadlines(norm, sorted(kept, key=lambda h: h["s"]), tables)
     return {"norm": norm, "origin": origin, "hits": kept, "tables": tables, "evidence": evidence, "deadline": deadline}
 
@@ -771,6 +841,18 @@ def _tokens(norm: str) -> list:
     return [(m.group(), m.start(), m.end()) for m in re.finditer(r"[a-z0-9]+", norm)]
 
 
+def _covered(tokens: list, spans) -> set:
+    """The indexes of the tokens (in the order of the line) that stand whole inside one of the spans."""
+    out, spans, i, reach = set(), sorted(spans), 0, -1
+    for n, (_w, start, end) in enumerate(tokens):
+        while i < len(spans) and spans[i][0] <= start:
+            reach = max(reach, spans[i][1])
+            i += 1
+        if end <= reach:
+            out.add(n)
+    return out
+
+
 def doubt(text, languages=None) -> bool:
     """Whether `doubts` finds anything."""
     return bool(doubts(text, languages)[0])
@@ -783,12 +865,12 @@ def doubts(text, languages=None) -> tuple:
     found = find(text, languages)
     tables, hits = found["tables"], found["hits"]
     tokens = _tokens(found["norm"])
-    anchors = [n for n, (_t, start, end) in enumerate(tokens) if any(h["s"] <= start and end <= h["e"] for h in hits)]
+    anchors = _covered(tokens, [(h["s"], h["e"]) for h in hits])
     if not anchors:
         return False, []
 
     def near(first, last):
-        return any((first - a - 1 if a < first else a - last - 1) <= 2 for a in anchors if a < first or a > last)
+        return any(first - n in anchors or last + n in anchors for n in (1, 2, 3))
     outside = [n not in anchors for n in range(len(tokens))]
     words = [t[0] for t in tokens]
     for table in tables:
@@ -806,10 +888,11 @@ def doubts(text, languages=None) -> tuple:
     commons = {w for t in tables for w in t["not_typos"]}
     text_original = text if isinstance(text, str) else ""
     origin = found["origin"]
+    opening = len(text_original) - len(text_original.lstrip())          # where the first word of the line starts
 
     def named(n):          # a capitalised word in the middle of a line is a name, never a typo of a day
         at = origin[tokens[n][1]] if tokens[n][1] < len(origin) else 0
-        return text_original[at:at + 1].isupper() and bool(text_original[:at].strip())
+        return text_original[at:at + 1].isupper() and at > opening
     own = known_words(tables)          # a word that some table holds ("todas", "mas") is a word, never a typo of a day
     typos = [n for n in range(len(words)) if outside[n] and len(words[n]) >= 5 and words[n] not in commons and words[n] not in canon and words[n].rstrip("s") not in canon
              and words[n] not in own and not named(n) and near(n, n) and any(_distance_one(words[n], k) for k in canon)]
@@ -854,7 +937,8 @@ def leftover_doubt(found: dict, trigger, tables: list, unknown: bool) -> bool:
     norm, hits = found["norm"], found["hits"]
     tokens = _tokens(norm)
     covered = [(h["s"], h["e"]) for h in hits + found.get("deadline", [])] + ([tuple(trigger)] if trigger else [])          # a deadline was read by code: it is not an unread date
-    left = [(w, s, e) for w, s, e in tokens if not any(a <= s and e <= b for a, b in covered)]
+    read = _covered(tokens, covered)
+    left = [token for n, token in enumerate(tokens) if n not in read]
     words = [w for w, _s, _e in left]
     date_words, markers, nouns, firsts = set(), set(), [], set()
     for t in tables:
@@ -902,7 +986,9 @@ def recurring(text, languages=None) -> bool:
     norm, hits = found["norm"], found["hits"]
     tokens = _tokens(norm)
     words = [t[0] for t in tokens]
-    touches = lambda a, b: any((h["s"] >= b and not norm[b:h["s"]].strip()) or (h["e"] <= a and not norm[h["e"]:a].strip()) for h in hits)      # noqa: E731
+    starts, ends = sorted(h["s"] for h in hits), sorted(h["e"] for h in hits)
+    touches = lambda a, b: _reaches_on(norm, b, starts) or _reaches_back(norm, a, ends)      # noqa: E731
+    word_starts = [t[1] for t in tokens]
     for t in tables:
         alt = _alt(t["recurrence_joiners"])
         if alt and re.search(f"{_L}([0-9]+)\\s+{alt}\\s+\\1{_R}", norm):
@@ -938,8 +1024,8 @@ def recurring(text, languages=None) -> bool:
         before = set(t["recurrence_before_day"])
         for hit in hits:
             if hit["kind"] == "date" and hit["spec"]["k"] in ("wd", "rel", "monthday") and before:
-                tail = re.findall(r"[a-z0-9]+", norm[:hit["s0"]])
-                if tail and tail[-1] in before:
+                i = bisect.bisect_left(word_starts, hit["s0"])
+                if i and norm[tokens[i - 1][1]:min(tokens[i - 1][2], hit["s0"])] in before:
                     return True
     return False
 
@@ -1111,10 +1197,12 @@ def parse(text, now, languages=None):
     clocks = [h for h in hits if h["kind"] == "clock"]
     dates = [h for h in hits if h["kind"] in ("date", "slash")]
     offsets = [h["delta"] for h in hits if h["kind"] == "offset"]
-    specs = []
+    specs, known = [], set()
     for hit in dates:
         for spec in _specs(hit, ask_mode):
-            if spec not in specs:
+            key = frozenset(spec.items())
+            if key not in known:
+                known.add(key)
                 specs.append(spec)
     weekdays = [sp for sp in specs if sp["k"] == "wd" and not sp.get("plus")]
     dated = [sp for sp in specs if sp["k"] in ("monthday", "md", "ymd")]
@@ -1141,24 +1229,26 @@ def parse(text, now, languages=None):
                     hit["times"], hit["bare"], used = [(x, hit["times"][0][1]) for x in chosen], False, True
             elif all(h in every for h, _m in hit["times"]):
                 used = True
-    readings = []
+    readings, whens = [], set()
 
     def add(reading):
-        if all(reading["when"] != r["when"] for r in readings):
+        if reading["when"] not in whens:
+            whens.add(reading["when"])
             readings.append(reading)
     for hit in relatives:
         add(_relative_reading(hit, now))
     if clocks:
-        times, midnight = [], set()
+        times, midnight = {}, set()          # times: the hours in the order they were said (the keys)
         for hit in clocks:
             for hm in hit["times"]:
-                if hm not in times:
-                    times.append(hm)
+                times[hm] = True
                 if hit.get("midnight"):
                     midnight.add(hm)
             if hit.get("alt"):
                 add(_relative_reading(hit["alt"], now))
         for spec in (specs or [None]):
+            if spec is not None and len(readings) >= MAX_READINGS:          # every day with every hour is a product: what is offered is full, and only a reading with no day (`rolled`) is still asked about below
+                continue
             for h, minute in times:
                 add(_reading(spec, h, minute, now))
                 if spec is not None and (h, minute) in midnight:          # "friday at midnight": the start or the end of the day

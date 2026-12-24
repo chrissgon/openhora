@@ -386,7 +386,8 @@ def _one_run(ctx: dict, rid: str, routing: dict, meta: dict, keys, identity: dic
             limit = ops_media_stock.LIMIT_PHRASES.get(getattr(e, "lab_kind", None))
             if limit:      # after an earlier run of this press the money is spent, whenever the limit was met
                 limit = "VID_LIMIT_SPENT" if earlier else limit
-                failed("internal", "the account's limit was reached", {"attempts": int(e.lab_kind == "limit_spent")})
+                spent = e.lab_kind == "limit_spent"      # what the run spent before the limit is kept
+                failed("internal", "the account's limit was reached", {"attempts": int(spent)}, reported=lab.reported_usage(dest) if spent else None)
                 raise _fail("direct_failed", phrases.text(limit, cfg)) from None
             off = getattr(e, "lab_kind", None) == "docker"
             row = failed("internal", "the director's environment is off" if off else "the run could not be made")

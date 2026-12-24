@@ -90,11 +90,14 @@ RUNTIME = REPO / "runtime"
 # VQ-P10b (the review view carries the look stills): one cycle edge is new (ops_media_edit -> ops_media_looks, the one call in `view`; ops_media_looks imports ops_media_edit for the still's name
 # and the look names, so the review module cannot import it at the top): +1 call, +1 edge. The file's own AST count on the head: 66 lazy calls, 53 edges, 0 debt.
 # CONVERSATION 1a (the reasons, issue #1071): the gate answers why a line is not read, so `conversation_state` and `admit` ask the entry in force, the machine's time zone, the route's key and the
-# line's length (turn_gate -> ops_interpret, interpreter_enable, interpreter: each reaches the gate at the top), and a brake form of a refused line still goes on to its typed hint, which
-# runtime/ops_turn.py holds (ops_interpret -> ops_turn): +6 calls, +4 edges, all cycle. The file's own AST count on the head: 72 lazy calls, 57 edges, 0 debt.
+# line's length (turn_gate -> ops_interpret, interpreter_enable, interpreter: each reaches the gate at the top), and `ops_conversation.notice_state` asks which lines code claims, which
+# runtime/ops_turn.py holds, through `ops_interpret.turn_table` (ops_interpret -> ops_turn): +6 calls, +4 edges, all cycle. The file's own AST count on the head: 72 lazy calls, 57 edges, 0 debt.
+# CONVERSATION 1b (the setting, issue #1071): `closed_state` asks what the owner accepted and the sender chose (turn_gate -> conversation, which imports the gate at the top: one cycle edge, one call)
+# and whether the sender holds the group or may talk (two more calls on the edge to `operations`, already listed): +3 calls, +1 edge. 75 lazy calls, 58 edges, 0 debt.
+# ASK-AFTER-ROUTER (issue #1370): the three calls ops_say made to ops_ask are one, in `ops_say._asks()`, which ops_natural reaches through its `_say()`: -2 calls, +0 edges. 73 lazy calls, 58 edges, 0 debt.
 # Nothing raises a number without a reason written beside it; 44-B and 44-C lower them.
-LAZY_CALLS_BUDGET = 72
-LAZY_EDGES_BUDGET = 57
+LAZY_CALLS_BUDGET = 73
+LAZY_EDGES_BUDGET = 58
 PLAIN_DEBT_BUDGET = 0
 
 CYCLE = ("cycle: the target reaches this module through top-level imports, so a top-level import here would close an import cycle")
@@ -142,7 +145,7 @@ ROWS = (
     ("registry", LIGHT_REGISTRY, "turn_gate"),
     ("source_names", CYCLE, "ops_natural_calendar"),
     ("sources", CYCLE, "sources_mail sources_onedrive workcopy"),
-    ("turn_gate", CYCLE, "ops_natural ops_interpret interpreter interpreter_enable"),
+    ("turn_gate", CYCLE, "conversation ops_natural ops_interpret interpreter interpreter_enable"),
     ("turn_gate", LIGHT_GATE, "interpreter_route operations policy_widening"),
     ("workcopy", CYCLE, "drop"),
 )

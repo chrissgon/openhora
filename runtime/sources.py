@@ -76,7 +76,6 @@ from __future__ import annotations
 import csv
 import datetime
 import hashlib
-import importlib.util
 import io
 import json
 import os
@@ -94,6 +93,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import intake  # noqa: E402  (the same folder: the generic streaming intake)
 import lease  # noqa: E402  (the same folder: one host writes the folder at a time, limit L28)
+import load_once  # noqa: E402  (the same folder: a file loaded by path, once, whatever the threads)
 
 SOURCE_ID = re.compile(r"[a-z0-9][a-z0-9-]{0,39}")
 TYPES = ("file", "notion", "drive", "onedrive", "mail", "calendar")   # the words of the registry's CHECK (providers/store/sqlite.py, migration 21); a new type is a migration that rebuilds it
@@ -148,12 +148,7 @@ class SourcesError(Exception):
 
 def _lazy(name: str, path: str):
     """A module of the checkout loaded by path, once (workcopy and lab are heavy, and nothing here needs them to load)."""
-    if name not in sys.modules:
-        spec = importlib.util.spec_from_file_location(name, path)
-        module = importlib.util.module_from_spec(spec)
-        sys.modules[name] = module
-        spec.loader.exec_module(module)
-    return sys.modules[name]
+    return load_once.load(name, path)
 
 
 def _workcopy():

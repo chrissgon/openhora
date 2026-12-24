@@ -1,7 +1,7 @@
 """The fixes of the review of the entry golden of S41-11 PR 2a (2026-10-28), each with a twin that disables it and must fail. Over the real messaging bridge, the real operations layer and the stand-in
 model of test_commands_in_words.py: no network, no model. Every name, number and sender is invented.
 
-  C1-a  a sender who talks and is not read by the interpreter says a brake in words: the typed hint at once, never queued behind the run it stops, no model asked;
+  C1-a  a sender who talks and is not read by the interpreter says a brake in words: no list reads it (2026-12-23), it waits for the planning agent like any plain line, no model asked;
   C1-b  decision #6 through the bridge: a sender who holds `interpret` and may not talk reaches the interpreter, and the refusal after it is the operations layer's;
   C1-c  (the maintainer, 2026-10-28) a sender the interpreter does not read says a reminder or a write in words: the typed-command sentence, and the line goes to no model;
   C2-d  a reminder question the interpreter's carry-out asks goes with the one-tap Yes button and is bound in the ledger; the tap answers it;
@@ -61,11 +61,6 @@ def say(lab, who, text, model=None):
     assert wait_for(lambda: not lab.bridge.exclusive and all(not t.is_alive() for t in lab.bridge.threads)) or True
 
 
-def hint_for(lab, command, reads=True):
-    """The typed hint: "cannot read words right now" for a sender the interpreter reads, "does not read words for you" for one it never reads."""
-    return phrases.text("IX_OUTAGE_BRAKE" if reads else "IX_TYPE_BRAKE", {"language": lab.language}, command=command)
-
-
 # --- C1-a ------------------------------------------------------------------------------------------------------------------------------------------
 
 
@@ -73,31 +68,35 @@ def brake_line(lab):
     return "para a tarefa 5" if lab.language == "pt-BR" else "stop task 5"
 
 
-def test_c1_a_a_brake_in_words_of_a_sender_the_interpreter_does_not_read_gets_the_typed_hint_and_is_never_queued(lab):
+def brake_of_a_sender_not_read(lab):
+    router_says(lab.world, "Route: none (capability, pending)\nWhy: a plain question\nNext: nothing.\n")
     let_go = hold_agent(lab)
     try:
         say(lab, NOINT, brake_line(lab), ROUTE)
         assert wait_for(lambda: bool(lab.texts(NOINT)))
-        assert lab.texts(NOINT) == [hint_for(lab, "/stop-task 5", reads=False)] and not set(lab.texts(NOINT)) & busy_sentences(), "the hint, not QUEUED or RUN_BUSY"
-        assert lab.asked == [], "no model was asked"
+        assert len(lab.bridge.waiting) == 1 and set(lab.texts(NOINT)) & busy_sentences(), "kept behind the run, as any plain line is"
+        assert not any("/stop-task" in text for text in lab.texts(NOINT)) and lab.asked == [], "no command shown, no model asked"
     finally:
         let_go()
 
 
-def test_vacuity_c1_a_without_the_brake_form_check_the_line_waits_behind_the_run(lab, monkeypatch):
-    monkeypatch.setattr(messaging_bridge.Bridge, "brake_form", lambda self, text: False)
-    let_go = hold_agent(lab)
-    try:
-        say(lab, NOINT, brake_line(lab), ROUTE)
-        assert wait_for(lambda: bool(lab.texts(NOINT)))
-        assert lab.texts(NOINT) != [hint_for(lab, "/stop-task 5", reads=False)] and set(lab.texts(NOINT)) & busy_sentences(), "queued behind the run, as it was"
-    finally:
-        let_go()
+def test_c1_a_a_brake_in_words_of_a_sender_the_interpreter_does_not_read_goes_to_the_planning_agent_like_any_line(lab):
+    brake_of_a_sender_not_read(lab)
 
 
-def test_c1_a_a_plain_line_of_that_sender_is_not_decided_first(lab):
-    say(lab, NOINT, "tell me what you think of the sea" if lab.language == "en" else "me conta o que voce acha do mar", ROUTE)
-    assert lab.asked == [] and not any(hint_for(lab, c) in lab.texts(NOINT) for c in ("/stop-task 5", "/cancel #", "/cancel 5")), "only a brake form is decided in the first leg"
+def test_vacuity_c1_a_with_a_list_that_answers_the_brake_the_line_is_not_kept(lab, monkeypatch):
+    monkeypatch.setattr(messaging_bridge.Bridge, "say_queue", lambda self, project, chat, text, route_pass=None: self.reply(chat, "/stop-task 5", project))      # planted: the bridge's list, as it was
+    with pytest.raises(AssertionError):
+        brake_of_a_sender_not_read(lab)
+
+
+@pytest.mark.parametrize("kind", ["plain", "brake"])
+def test_c1_a_no_line_of_that_sender_is_decided_first(lab, monkeypatch, kind):
+    decided = []
+    monkeypatch.setattr(messaging_bridge.Bridge, "decide", lambda self, *a: decided.append(a))
+    line = brake_line(lab) if kind == "brake" else "tell me what you think of the sea" if lab.language == "en" else "me conta o que voce acha do mar"
+    say(lab, NOINT, line, ROUTE)
+    assert decided == [] and lab.asked == [], "one leg: `say-queue`"
 
 
 # --- C1-b ------------------------------------------------------------------------------------------------------------------------------------------
@@ -227,12 +226,12 @@ def test_vacuity_c2_h_when_the_engine_has_nothing_to_offer_the_generic_sentence_
 # --- the brake in an outage records no call (SPEC-S41-11-BRAKE 6.3) ---------------------------------------------------------------------------------------------
 
 
-def test_the_brake_of_an_owner_whose_breaker_is_open_gets_the_hint_and_asks_no_model(lab):
+def test_the_brake_of_an_owner_whose_breaker_is_open_gets_the_sentence_and_asks_no_model(lab):
     gate = turn_gate
     gate._breaker.update(fails=gate.BREAKER_FAILS, until=gate.clock() + gate.BREAKER_OPEN)
     say(lab, OWNER, brake_line(lab), ROUTE)
     assert wait_for(lambda: bool(lab.texts(OWNER)))
-    assert lab.texts(OWNER) == [hint_for(lab, "/stop-task 5")] and lab.asked == [], "the gate admitted no call"
+    assert lab.texts(OWNER) == [phrases.text("IX_DOWN", {"language": lab.language})] and lab.asked == [], "the gate admitted no call"
 
 
 # --- B1: the replay clock ---------------------------------------------------------------------------------------------------------------------------------

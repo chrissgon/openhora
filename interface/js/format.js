@@ -50,7 +50,7 @@ function halfEven(x) {
  */
 export function byteSize(count, limit = false) {
   for (const [word, unit] of SIZES) {
-    if (count >= unit) return `${((limit ? Math.floor((count * 10) / unit) : halfEven((count * 10) / unit)) / 10).toFixed(1)} ${word}`;
+    if (count >= unit || (!limit && count >= unit - Math.floor(unit / 20000))) return `${((limit ? Math.floor((count * 10) / unit) : halfEven((count * 10) / unit)) / 10).toFixed(1)} ${word}`;
   }
   return `${count} bytes`;
 }

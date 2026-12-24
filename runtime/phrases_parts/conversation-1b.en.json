@@ -1,0 +1,15 @@
+{
+ "package": "conversation-1b",
+ "table": {
+  "CONV_COMPANY_DEEPSEEK": "DeepSeek, served by DeepInfra through OpenRouter",
+  "CONV_KEPT_DEEPSEEK": "The messages may be kept for as long as the terms of these companies allow. We ask them not to train AI with the messages.",
+  "CONV_OFF_PERSON": "Conversation is off for you, so I only read buttons and commands. To turn it on, type /conversation on.",
+  "CONV_OFF_PROJECT": "Conversation is off in the project's settings, so I only read buttons and commands.",
+  "CONV_WAIT": "Conversation is not on yet: the project's owner has to accept the project's settings first. Buttons and commands work: /help.",
+  "CONV_NA": "Conversation is not available in this project for now. Buttons and commands work: /help.",
+  "CONV_ON": "Conversation is on. What you write in words goes to {company}, which may keep it. To turn it off: /conversation off.",
+  "CONV_OFF_REPLY": "Conversation is off. What you write in words goes to no AI, except when you answer a question of the project or use \"/ask\", \"/research\" or \"/new\". To turn it on: /conversation on.",
+  "CONV_WIDENING": "Conversation on the messaging app: what the people listed in this project write in words goes to {company}. If a card is waiting, its text may go too. {kept}",
+  "CONV_USAGE": "Usage: /conversation, /conversation on or /conversation off"
+ }
+}

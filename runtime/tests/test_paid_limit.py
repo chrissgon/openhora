@@ -24,6 +24,7 @@ ops_runs = st.load("ops_runs")
 phrases = st.load("phrases")
 
 REAL_EXECUTE = ops_contained.execute
+REAL_REPORTED_USAGE = lab.reported_usage
 PAID = ("WebSearch", "ScanExplain", "ExplainRender", "Direct")
 
 
@@ -100,6 +101,18 @@ def test_a_limit_met_in_a_paid_run_ends_the_step_after_one_start(world, monkeypa
     assert case.pause.is_file(), "the pause stays set for everybody else"
     assert free(case) and run_rows(world) == 1
     assert [row["attempts"] for row in rows(case)] == [1], "a limit met after the start is one attempt: it is not proof that nothing was spent"
+
+
+@pytest.mark.parametrize("name", PAID)
+def test_a_run_ended_by_the_limit_keeps_the_count_of_what_it_spent(world, monkeypatch, name):
+    """The attempt that met the limit was set aside with its own figures (100 tokens, 0.01 dollars, the stand-in's): they are recorded."""
+    case = paid(name, world, monkeypatch)
+    monkeypatch.setattr(lab, "reported_usage", REAL_REPORTED_USAGE)      # the cases' worlds replace it
+    case.routing.update(billing="metered")
+    shown = case.call()["sha256"]
+    st.fail(case.adapter, "limit", 9)
+    refusal(case, shown)
+    assert [(row["tokens"], row["cost_usd"]) for row in rows(case)] == [(100, 0.01)]
 
 
 @pytest.mark.parametrize("name", PAID)

@@ -1,0 +1,9 @@
+{
+ "package": "w-frame",
+ "table": {
+  "CARD_MAIL_REPLY_MARKS": "O assunto da mensagem tinha sinais que não mostram nada ou se empilham em uma letra. Eles foram retirados, e o assunto acima vai sem eles.",
+  "CARD_BOX_REPLY_MARKS": "O assunto da mensagem tinha sinais que não mostram nada ou se empilham em uma letra. Eles foram retirados, e o assunto acima vai sem eles.",
+  "CARD_BOX_MARKS": "Um assunto acima tinha sinais que não mostram nada ou se empilham em uma letra. Eles não aparecem aqui; a mensagem em si não muda."
+ },
+ "same_as_english": []
+}

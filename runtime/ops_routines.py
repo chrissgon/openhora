@@ -379,7 +379,9 @@ def routine_change(project: str, routine_id: int, flow: str | None = None, param
     """Change a routine: what is given replaces what is there. The approval is cleared and the routine is a draft until the person
     approves the new content's hash. A change of the model clears the consent unless it is given again. A `language` of "" removes the
     routine's own language; none given keeps it. `params` of None keeps the fixed arguments and an empty list
-    clears them; `providers` the same for a routine on `auto`, which needs at least one. A fixed model has no providers: giving one clears them."""
+    clears them; `providers` the same for a routine on `auto`, which needs at least one. A fixed model has no providers: giving one clears them.
+    What is kept (the consent, the flow, the arguments) is worked out from the routine as it was read here, so a routine that changed
+    after that read is not changed: the store compares the row in its own transaction, writes nothing and says so."""
     ctx = core.context(project)
     tag = _language_given(channel, language)
     old = _row(ctx, routine_id)
@@ -405,16 +407,21 @@ def routine_change(project: str, routine_id: int, flow: str | None = None, param
         fields["providers"] = _check_providers(word, providers if providers is not None else old["providers"])
     elif fields.get("model", old["model"]) is not None:
         fields["providers"] = []      # a fixed model has none; a routine that only follows the project's default keeps its set, for when that is `auto` again
-    core._stored(ctx, ctx["store"].routine_change, routine_id, **fields)
+    core._stored(ctx, ctx["store"].routine_change, routine_id, read=old, **fields)
     _close_stops(ctx, routine_id)
     return routines_read(project, routine_id)
+
+
+def _other_hash(now: str, given: str) -> core.OpsError:
+    return core.OpsError(f"the routine's content has the hash {now} now, not {given}: nothing was approved", 1)
 
 
 def routine_approve(project: str, routine_id: int, sha256: str | None = None, language_shown: str | None = None,
                     channel: str | None = None) -> dict:
     """Without sha256, the preview (routines_read with the id). With it: refused unless it is the sha256 of the content now, and unless
     `language_shown` fits the content's language (_require_language_shown); then the routine is active, with that content on record,
-    and a request an earlier stop left open is cancelled."""
+    and a request an earlier stop left open is cancelled. A routine that changed after it was read here is not approved: the store
+    compares the row in its own transaction, and the refusal says the hash of the content now."""
     ctx = core.context(project)
     record = _row(ctx, routine_id)
     if record["state"] == "cancelled":
@@ -423,9 +430,14 @@ def routine_approve(project: str, routine_id: int, sha256: str | None = None, la
         return routines_read(project, routine_id)
     shown = _preview(ctx, record)
     if sha256 != shown["sha256"]:
-        raise core.OpsError(f"the routine's content has the hash {shown['sha256']} now, not {sha256}: nothing was approved", 1)
+        raise _other_hash(shown["sha256"], sha256)
     _require_language_shown(channel, language_shown, shown["content"].get("language"))
-    core._stored(ctx, ctx["store"].routine_approve, routine_id, sha256=sha256, by="user", content=shown["content"])
+    try:
+        core._stored(ctx, ctx["store"].routine_approve, routine_id, sha256=sha256, by="user", content=shown["content"], read=record)
+    except core.OpsError as refused:
+        fresh = _row(ctx, routine_id)      # read only to word the refusal: nothing was written
+        now = _view(ctx, fresh)["sha256"] if fresh["state"] != "cancelled" else None
+        raise (_other_hash(now, sha256) if now and now != sha256 else refused) from None
     _close_stops(ctx, routine_id)
     return routines_read(project, routine_id)
 

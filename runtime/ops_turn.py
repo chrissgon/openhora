@@ -47,6 +47,7 @@ import event_lookup
 import greeting
 import natural
 import operations
+import ops_conversation
 import ops_file_read
 import ops_file_trash
 import ops_instructions
@@ -183,6 +184,9 @@ def draft_answer(project, ctx, said, channel, sender, extras, state):
     if draft is None:
         return None
     owner = ops_natural._owner(draft)
+    answers = ops_natural._writes().answers(ctx, draft, said) if owner == "write" and channel != "mcp" else owner != "write" and ops_natural._answers(ctx, draft, said, owner) is not None
+    if not answers and channel == "messaging" and ops_conversation.holds(ctx, sender, said):
+        return None      # 1b: a line that is refused drops nothing: the question waits for its answer
     if owner == "write":      # a question about a write to the person's accounts (package NR-5): the answer, or the draft is dropped and the line is new
         reply = ops_natural._writes().answer(project, ctx, draft, said, channel, sender, extras) if channel != "mcp" else None
         if reply is not None:
@@ -218,6 +222,14 @@ def tier_1_form(project, ctx, said, channel, sender, extras, state):
     if found is None:
         return None
     return _out(extras, ops_natural.run(project, ctx, found["op"], found["args"], said, state.natural_channel, sender, extras))      # a tier-1 form is checked exactly as the typed command is (limit L54)
+
+
+def conversation_closed_ops(project, ctx, said, channel, sender, extras, state):
+    closed = turn_gate.closed_state(ctx, sender)
+    if closed is None:
+        return None
+    extras["closed"] = extras["plan_keep"] = True      # the line is stored as a neutral word, and a live plan stays
+    return _plain(phrases.text(turn_gate.SENTENCES[closed], ctx["cfg"]))
 
 
 def talk_refusal(project, ctx, said, channel, sender, extras, state):
@@ -259,30 +271,11 @@ def ops_interpret_take_pass(project, sender, said, extras) -> bool:
     return ops_interpret.take_pass(project, sender, said, extras)
 
 
-def brake_hint(ctx: dict, said: str, sender, reads: bool = True):
-    """The sentence of the outage hint for a line that is a brake form, or None (SPEC-S41-11-BRAKE section 2): `natural.match` reads the line, read only and never executed, and says the operation;
-    only an operation of `operations.LINE_BRAKES` gets one. The typed command comes from `ops_natural.TYPED` with the one number the line writes (`<n>` when it writes none or several);
-    a brake with no typed form on a phone (`routine-pause`, `routine-cancel`) gets the sentence that says where it is done."""
-    found = natural.match(said)
-    if found is None or found["op"] not in operations.LINE_BRAKES:
-        return None
-    typed = ops_natural.TYPED.get(found["op"])
-    if typed is None:
-        return ops_natural.phone_sentence(ctx, found["op"])
-    number = turn_gate.the_number(said)
-    return phrases.text("IX_OUTAGE_BRAKE" if reads else "IX_TYPE_BRAKE", ctx["cfg"], command=typed[0].replace("{n}", str(number) if number is not None else "<n>"))      # L2: a sender the interpreter never reads is not told it "cannot read words right now"
-
-
 def route_pass_row(project, ctx, said, channel, sender, extras, state):
-    """The decide leg's last word (S41-11): the line reached the end of the table, so no row of code and no decision of the interpreter took it. With no model decision (the call failed, a limit,
-    the breaker, or no entry in force) a brake form is answered with the typed hint and never queued: the model is believed over the recogniser, so after a decision of `route` there is no hint.
-    Otherwise the line goes back to the bridge unrouted, with a route pass, to be queued for the planning agent's turn."""
+    """The decide leg's last word (S41-11): the line reached the end of the table, so no row of code and no decision of the interpreter took it. A private line that the interpreter did not take gets the
+    typed command; every other line goes back to the bridge unrouted, with a route pass, to be queued for the planning agent's turn."""
     if not extras.get("decide"):
         return None
-    if extras.get("no_decision") or not extras.get("deferred"):
-        hint = brake_hint(ctx, said, sender, reads=ops_say.reads_words(project, sender))
-        if hint is not None:
-            return _plain(hint)
     if not extras.get("deferred"):      # H1 (review of 2026-10-29): a holder of `interpret` whose entry is off says a reminder or a write in words: the typed command, slot-free, and nothing of the line is handed on
         typed = typed_sentence(ctx, said, sender)
         if typed is not None:
@@ -292,7 +285,7 @@ def route_pass_row(project, ctx, said, channel, sender, extras, state):
 
 
 def typed_sentence(ctx: dict, said: str, sender):
-    """The sentence of a sender whom the interpreter does not read and who says a reminder or a write in words (the decision of 2026-10-28, C1-c): the typed command, and nothing leaves the host: the line goes to no model. None for any other line."""
+    """The sentence of a project that is not readable for a line that says a reminder or a write in words (the decision of 2026-10-28, C1-c): the typed command, and nothing leaves the host: the line goes to no model. None for any other line."""
     kind = turn_gate.private_kind(said)
     if kind is None:
         return None
@@ -302,7 +295,7 @@ def typed_sentence(ctx: dict, said: str, sender):
 
 
 def typed_private_line(project, ctx, said, channel, sender, extras, state):
-    """C1-c (the maintainer, 2026-10-28): a reminder or a write said in words by a sender whom the interpreter does not read is answered with the typed command, and the line goes to no model:
+    """C1-c (the maintainer, 2026-10-28): a reminder or a write said in words in a project that is not readable is answered with the typed command, and the line goes to no model:
     it reaches the end of the order only here, so nothing of it is routed."""
     if extras.get("deferred"):
         return None
@@ -326,7 +319,7 @@ def planning_agent(project, ctx, said, channel, sender, extras, state):
 ROWS = {
     "confirmed-plan": confirmed_plan, "command": command, "greeting": greeting_row, "plan-bare-word": plan_bare_word, "delete-file": delete_file, "router-question": router_question,
     "state-question": state_question, "draft-answer": draft_answer, "event-list-number": event_list_number, "file-list-number": file_list_number,
-    "tier-1-form": tier_1_form, "talk-refusal": talk_refusal, "interpreter": interpreter, "talk-refusal-after-interpreter": talk_refusal_after_interpreter, "route-pass": route_pass_row, "typed-private-line": typed_private_line, "planning-agent": planning_agent,
+    "tier-1-form": tier_1_form, "conversation-closed-ops": conversation_closed_ops, "talk-refusal": talk_refusal, "interpreter": interpreter, "talk-refusal-after-interpreter": talk_refusal_after_interpreter, "route-pass": route_pass_row, "typed-private-line": typed_private_line, "planning-agent": planning_agent,
 }
 
 

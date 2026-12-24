@@ -10,7 +10,7 @@ imports this file. It reaches nothing of ops.py. Page, terminal and chat never g
 question about the state, a tier-1 form, a reminder or a write in the words of the pt/en tables, the answer to a draft): the order is the hybrid the maintainer
 confirmed on 2026-10-21, so the interpreter reads only the rest.
 
-  enabled(ctx, channel, sender)   messaging, the sender holds the group `interpret`, and the newest entry of runtime/interpreter_enable.json is in force for the project's language
+  enabled(ctx, channel, sender)   messaging, the sender is covered (`talk`, or `interpret` without `talk`), and the newest entry of runtime/interpreter_enable.json is in force for the project's language
   turn(project, ctx, said, sender, extras)
                                   the reply tuple of ops_say (reply, request_id, pending_id, ran, run_id), or None when the line is to be routed to the planning agent as today
                                   or answers the sender's bound router question (`extras["frame"]`, below)
@@ -110,11 +110,19 @@ def _tag(cfg: dict) -> str:
 
 
 def enabled(ctx: dict, channel, sender) -> bool:
-    """Whether a plain line of this sender is read by the interpreter: messaging, the group `interpret`, and the enabling entry in force for the project's language."""
+    """Whether a plain line of this sender is read by the interpreter: messaging, the enabling entry in force for the project's language, and the group `interpret` or (package 1c) a sender who may
+    talk, in a project that is readable on this machine."""
     if channel != CHANNEL:
         return False
     cfg = ctx["cfg"]
-    return operations.holds("interpret", CHANNEL, cfg["channels"], sender) and interpreter_enable.active(_tag(cfg)) is not None
+    if operations.holds("interpret", CHANNEL, cfg["channels"], sender):
+        return interpreter_enable.active(_tag(cfg)) is not None
+    return bool(sender) and operations.permitted("say", CHANNEL, cfg["channels"], None, sender) and turn_gate.readable(cfg) is not None
+
+
+def turn_table():
+    """runtime/ops_turn.py, loaded when asked, for this module and for ops_conversation.notice_state: ops_turn imports this one."""
+    return importlib.import_module("ops_turn")
 
 
 # --- the call and the decision -------------------------------------------------------------------------------------------------------------------------
@@ -318,16 +326,20 @@ def take_pass(project: str, sender, said: str, extras: dict) -> bool:
 def _no_decision(ctx: dict, said: str, sender, extras: dict, state: str):
     """No decision, for the reason `state` (a state of `turn_gate.conversation_state`). NOT_READABLE (no entry in force, no time zone): a line that is not private, in a project whose tables
     detect private lines, goes to the planning agent as before, and any other gets the sentence. Every other state: the line reaches no model, the planning agent included, and the person
-    reads the sentence of the state; a brake form on the decide leg still goes on to its typed hint (runtime/ops_turn.py, the row `route-pass`)."""
-    extras["no_decision"] = True      # S41-11: the decide leg knows that no model decided: a brake form gets its typed hint (runtime/ops_turn.py, the row `route-pass`)
+    reads the sentence of the state."""
+    extras["no_decision"] = True      # no model decided: a refused try of this line carries no route pass (`ops_say._again`)
     if state == turn_gate.NOT_READABLE:
         if _tag(ctx["cfg"]) in ROUTE_LANGUAGES and not turn_gate.private_line(said):
             extras["interpreted"] = False
             return None
         return _said(phrases.text("IX_OUTAGE", ctx["cfg"]), extras)
-    if extras.get("decide") and not turn_gate.private_line(said) and importlib.import_module("ops_turn").brake_hint(ctx, said, sender) is not None:
-        extras["interpreted"] = False
-        return None
+    extras["plan_keep"] = True      # 1b: a line that is refused drops no live plan
+    if state == turn_gate.NOT_TOLD:      # 1c: the bridge holds the line and sends the notice; nothing is said and nothing of the line is stored
+        extras["closed"] = extras["notice"] = True
+        return _said("", extras)
+    if state in turn_gate.CLOSED:
+        extras["closed"] = True
+        return _said(phrases.text(turn_gate.SENTENCES[state], ctx["cfg"]), extras)
     return _said(phrases.text(turn_gate.SENTENCES[state], ctx["cfg"]), extras)
 
 

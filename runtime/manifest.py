@@ -34,7 +34,6 @@ Standard library only. Runs on Python 3.9.
 # the asking openings, the gate) moves into the skill's frontmatter, which a change of model re-tests anyway.
 from __future__ import annotations
 
-import importlib.util
 import json
 import os
 import re
@@ -43,6 +42,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
+import load_once  # noqa: E402
 import roles  # noqa: E402  (the same folder, as the other modules import each other)
 import skill_meta  # noqa: E402
 
@@ -201,17 +201,7 @@ def load_dir(skill_dir: str, whole: bool = True) -> dict:
 
 
 def _select_skills(root: str):
-    name = "workbench_select_skills"
-    if name not in sys.modules:
-        spec = importlib.util.spec_from_file_location(name, os.path.join(root, "scripts", "select_skills.py"))
-        module = importlib.util.module_from_spec(spec)
-        sys.modules[name] = module
-        try:
-            spec.loader.exec_module(module)
-        except BaseException:
-            sys.modules.pop(name, None)  # never leave a half-loaded module for the next root
-            raise
-    return sys.modules[name]
+    return load_once.load("workbench_select_skills", os.path.join(root, "scripts", "select_skills.py"))
 
 
 _IN_USE = {}  # root -> the sorted names of the skills of the packs in use (a pack's file does not change in a process)

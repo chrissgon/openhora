@@ -205,7 +205,7 @@ def test_the_summary_says_manual_chosen_for_the_argument(world, monkeypatch):  #
     set_clock(monkeypatch, NOW)
     prepare(world, {"manual": "yes"}, image=False, platform="linkedin")
     [(chat, text, kw)] = deliver(world).sent
-    assert "manual: chosen for linkedin." in text and "cannot publish on" not in text
+    assert "by hand: that is how this project posts on linkedin." in text and "cannot publish on" not in text
 
 
 def test_the_summary_says_when_no_chat_may_receive_the_hand_overs(manual):

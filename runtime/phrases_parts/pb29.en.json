@@ -30,11 +30,11 @@
   "HANDOVER_REFUSED_PATH": "That address is not a post's address: open the post itself and copy its link.",
   "HANDOVER_REFUSED_NO_FORM": "I do not know what a post's address looks like on this network yet, so I could not record it.",
   "WEEK_SUMMARY_MANUAL_NONE": "by hand: the platform cannot publish on {platform} yet.",
-  "WEEK_SUMMARY_MANUAL_CHOSEN": "manual: chosen for {platform}.",
+  "WEEK_SUMMARY_MANUAL_CHOSEN": "by hand: that is how this project posts on {platform}.",
   "WEEK_SUMMARY_POST_HANDOVER": "{day} {time} {zone}: {first_line} (image: {image}). Handed over here {lead} minutes before its slot, to post by hand.",
   "WEEK_SUMMARY_POST_LATE_MANUAL": "{day} {time} {zone}: {first_line}. Its slot passed more than an hour ago: no hand-over.",
   "WEEK_SUMMARY_HANDOVER_NOBODY": "Nobody may receive the posts to publish by hand yet: someone needs the permission to approve posts. It is given in the project's settings.",
-  "WEEK_SUMMARY_EARLIER_MISSED": "{day} {time} {zone} ({post}): its hand-over was not sent (this computer was off or asleep).",
+  "WEEK_SUMMARY_EARLIER_MISSED": "{day} {time} {zone} ({post}): I could not send it to you to post, and its time has passed.",
   "WEEK_SUMMARY_EARLIER_UNMARKED": "{day} {time} {zone} ({post}): handed over, and no address came back. If it was published, reply to its hand-over with the address.",
   "ASK_POST_BY_HAND": " (published by hand)"
  }

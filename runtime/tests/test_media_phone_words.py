@@ -120,3 +120,16 @@ def test_the_module_starts_on_its_own():
 
 if __name__ == "__main__":
     sys.exit(pytest.main([__file__, "-q"]))
+
+
+def test_a_reply_copied_with_its_quotes_is_read_as_the_reply():
+    for word in ("continue", "continuar", "pode seguir"):
+        for text in ('"%s"', '\u201c%s\u201d', '\u00ab%s\u00bb', "'%s'", "\u2018%s\u2019", '"%s".', '"%s."', ' " %s " '):
+            assert words.read(text % word) == {"kind": "continue"}, text % word
+    assert words.read('"Lane -> Laine"') == words.read("Lane -> Laine"), "a correction copied with its quotes puts no quote in the captions"
+
+
+def test_quotes_that_do_not_enclose_the_whole_reply_change_nothing():
+    for text in ('"continue', 'continue"', '"continue\u201d', "say \"continue\"", '"continue" please', '"continue" "continue"', '""continue""', '""', '"please continue"'):
+        assert words.read(text) == {"kind": "unknown"}, text
+    assert words.read('the "old" lane -> the new lane') == {"kind": "corrections", "pairs": [[["the", '"old"', "lane"], ["the", "new", "lane"]]]}

@@ -581,3 +581,113 @@ def test_the_base_commit_of_the_copy_is_returned(tree, tmp_path):
     assert out["base_commit"] and out["base_commit"] == head["stdout"].strip()
     log = lab.run_command(["git", "log", "--format=%s"], out["run_dir"], cwd=out["cwd"])
     assert log["stdout"].strip() == "fixture"
+
+
+# --- a call with no tools ------------------------------------------------------------------------------------------
+
+# A stand-in that records what a call with no tools is given: its arguments and the whole of its working folder.
+NO_TOOLS_ADAPTER = r'''
+here="$(dirname "$0")"; prompt="$2"; cwd="$4"; out="$8"
+if grep -q "Reply with the single word: ok" "$prompt"; then echo ok > "$out/response.md"; exit 0; fi
+n=1; while ! mkdir "$here/call.$n" 2>/dev/null; do n=$((n + 1)); done
+printf '%s\n' "$@" > "$out/args.txt"
+(cd "$cwd" && ls -A) > "$out/listing.txt"
+echo "{\"total_tokens\": 100, \"cost_usd\": 0.01}" > "$out/timing.json"
+if [ -f "$here/fail-times" ] && [ "$n" -le "$(cat "$here/fail-times")" ]; then
+  case "$(cat "$here/fail-kind")" in
+    adapter) echo "the provider is down" >&2; exit 1 ;;
+    limit) echo "usage limit reached" >&2; exit 1 ;;
+  esac
+fi
+if [ -n "${STANDIN_KEY:-}" ]; then echo "key: $STANDIN_KEY" >> "$out/stderr.log"; fi
+echo "the answer" > "$out/response.md"
+'''
+
+
+@pytest.fixture
+def bare(tree):
+    (tree["adapter"] / "run-prompt.sh").write_text(NO_TOOLS_ADAPTER, encoding="utf-8")
+    return tree
+
+
+def ask(tree, tmp_path, **more):
+    with lab.session():
+        return lab.run_skill(None, "which one?\n", [], str(tmp_path / "data" / "run-1"), no_tools=True, **more)
+
+
+def test_a_call_with_no_tools_is_given_an_empty_folder_and_the_flag_and_its_reply_comes_back(bare, tmp_path, monkeypatch):
+    seen = []
+    er = lab.load()
+    real = er.new_run_root
+
+    def new_run_root(dest, out_name="outputs", names=()):
+        seen.append(tuple(names))
+        return real(dest, out_name, names)
+
+    with monkeypatch.context() as m:
+        m.setattr(er, "new_run_root", new_run_root)
+        m.setattr(lab, "_base_commit", lambda *a: pytest.fail("a base commit was asked for"))
+        m.setattr(lab, "platforms_cited", lambda *a: pytest.fail("a skill folder was read"))
+        out = ask(bare, tmp_path)
+    assert out["status"] == "ok" and out["failure"] is None and out["response"] == "the answer\n"
+    assert out["staged"] == [] and out["base_commit"] is None and seen == [()]
+    assert out["changes"] == {"created": [], "modified": [], "deleted": [], "unchanged": []}
+    assert (Path(out["outputs"]) / "listing.txt").read_text() == ""  # nothing at all in the folder, no .git
+    assert not (Path(out["cwd"]) / ".git").exists()
+    assert "--no-tools" in (Path(out["outputs"]) / "args.txt").read_text().split("\n")
+    # The result has the keys of a run of a skill.
+    (bare["adapter"] / "run-prompt.sh").write_text(st.ADAPTER, encoding="utf-8")
+    assert set(out) == set(run(bare, tmp_path / "skill"))
+
+
+@pytest.mark.parametrize("name, value", [("skill", "demo-asks"), ("files", [("/x/a.md", "a.md")]), ("web", True),
+                                         ("prepare", lambda copy, root: None), ("finish", lambda copy, root: None),
+                                         ("platforms", []), ("skill_dir", "/x/demo-asks"), ("tmp_in_run", True)])
+def test_a_call_with_no_tools_refuses_what_it_cannot_use_before_the_container_is_prepared(bare, tmp_path, monkeypatch, name, value):
+    monkeypatch.setattr(lab, "_container", lambda: pytest.fail("the container was prepared"))
+    given = {"skill": None, "prompt": "which one?\n", "files": [], "dest": str(tmp_path / "data" / "run-1"), "no_tools": True}
+    given[name] = value
+    with lab.session(), pytest.raises(lab.LabError) as e:
+        lab.run_skill(**given)
+    assert e.value.kind == "config" and name in e.value.reason
+    assert not (tmp_path / "data" / "run-1").exists()
+
+
+def test_no_skill_without_no_tools_is_a_missing_skill(tree, tmp_path, monkeypatch):
+    monkeypatch.setattr(lab, "_container", lambda: pytest.fail("the container was prepared"))
+    with pytest.raises(lab.LabError) as e:
+        run(tree, tmp_path, skill=None)
+    assert e.value.kind == "config" and "no skill" in e.value.reason
+
+
+def test_a_call_with_no_tools_is_retried_pauses_on_the_account_limit_and_replaces_a_passed_value(bare, tmp_path, monkeypatch):
+    st.fail(bare["adapter"], "adapter", 1)
+    out = ask(bare, tmp_path)
+    assert out["status"] == "ok" and out["counts"]["attempts"] == 2 and out["counts"]["adapter_failures"] == 1
+    assert (tmp_path / "data" / "run-1" / "failed-1" / "outputs" / "error.log").is_file()
+    st.fail(bare["adapter"], "limit", 3)  # the third call is the next one
+    monkeypatch.setenv("STANDIN_KEY", "invented-value-0123456789")
+    out = ask(bare, tmp_path / "second", retries=0, pass_env=["STANDIN_KEY"])
+    assert out["status"] == "ok" and out["counts"]["pauses"] == 1 and out["counts"]["attempts"] == 1
+    left = (Path(out["outputs"]) / "stderr.log").read_text()
+    assert "invented-value-0123456789" not in left and "[redacted:STANDIN_KEY]" in left
+    assert out["counts"]["redactions"] == 1
+
+
+def test_an_answer_that_was_set_aside_still_counts_in_what_the_run_reported(bare, tmp_path):
+    """Two calls into one run folder. The meter is the key proxy's file, which the stand-in cannot write (the host
+    removes it after a call), so the test writes it after each call, as the host does."""
+    dest = tmp_path / "data" / "run-1"
+
+    def meter():
+        (dest / "outputs" / "meter.json").write_text(json.dumps(
+            {"input": 30, "output": 7, "cache_read": 2, "cache_write": 1, "unknown_responses": 0}), encoding="utf-8")
+
+    ask(bare, tmp_path)
+    kept = lab.set_aside_refused(str(dest))
+    assert kept == str(dest / "failed-1") and not (dest / "outputs").exists()
+    ask(bare, tmp_path)
+    assert lab.reported_usage(str(dest)) == {"cost_usd": 0.02, "total_tokens": 200}  # from timing.json
+    meter()
+    (dest / "failed-1" / "outputs" / "meter.json").write_text((dest / "outputs" / "meter.json").read_text(), encoding="utf-8")
+    assert lab.reported_usage(str(dest)) == {"cost_usd": 0.02, "total_tokens": 80}  # from meter.json, both calls

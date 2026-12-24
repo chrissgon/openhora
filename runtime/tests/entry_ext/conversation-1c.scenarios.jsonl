@@ -1,0 +1,4 @@
+{"id": "conversation-1c.held.01", "channel": "messaging", "platform": "buttons", "sender": "owner", "prestate": "conversation1c_untold", "text": "me conta como foi a semana", "reply_to": null, "forwarded": false, "kind": "text", "action": null}
+{"id": "conversation-1c.held.02", "channel": "messaging", "platform": "buttons", "sender": "owner", "prestate": "conversation1c_untold", "text": "what did we do yesterday", "reply_to": null, "forwarded": false, "kind": "text", "action": null}
+{"id": "conversation-1c.answer.01", "channel": "messaging", "platform": "buttons", "sender": "owner", "prestate": "conversation1c_notice", "text": "sim", "reply_to": null, "forwarded": false, "kind": "text", "action": null}
+{"id": "conversation-1c.answer.02", "channel": "messaging", "platform": "buttons", "sender": "owner", "prestate": "conversation1c_notice", "text": "não", "reply_to": null, "forwarded": false, "kind": "text", "action": null}

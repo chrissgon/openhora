@@ -6,8 +6,15 @@ Run: uv run --with pytest==9.1.1 pytest runtime/tests/test_interface_blocks_hidd
 """
 from __future__ import annotations
 
+import json
+import sys
+from pathlib import Path
+
 from test_interface_blocks import needs_node, run_node
 from test_interface_blocks_decision_card import MODELS
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import hidden_text  # noqa: E402  (the service's own module, which the page's marks are held against)
 
 FIND = r"""
 import "@FAKE@";
@@ -177,7 +184,7 @@ import { findHidden } from "@JS@/blocks/hidden-text.js";
 import { hiddenLine } from "@JS@/blocks/decision-card-model.js";
 const cp = String.fromCodePoint;
 const marks = (t) => findHidden(t).runs.map((r) => r.mark);
-// The texts that the page and the service (`runtime/hidden_text.py` on main) are compared over: `same` holds what both let pass or both stop, with the
+// The texts that the page and the service (`runtime/hidden_text.py`) are compared over: `same` holds what both let pass or both stop, with the
 // page's marks; `differs` holds where the page is stricter or quieter, on purpose.
 const tags = (s) => [...s].map((c) => cp(0xE0000 + c.charCodeAt(0))).join("");
 const same = {
@@ -196,7 +203,7 @@ const same = {
 const differs = {
   syriacMarkLatin: "100 \u070F 200", syriacMarkSyriac: "\u070F\u0712\u0713", carriageReturn: "a\r\nb", privateUse: "\uE000", object: "a\uFFFC", notehead: cp(0x1D159), brailleBlank: "\u2800", hairSpace: "a\u200Ab", thinSpace: "a\u2009b",
 };
-const out = { same: {}, differs: {} };
+const out = { same: {}, differs: {}, texts: Object.fromEntries(Object.entries(same).map(([k, v]) => [k, [...v].map((c) => c.codePointAt(0))])) };
 for (const [k, v] of Object.entries(same)) out.same[k] = marks(v);
 for (const [k, v] of Object.entries(differs)) out.differs[k] = marks(v);
 out.lines = [
@@ -209,11 +216,23 @@ console.log(JSON.stringify(out));
 
 
 @needs_node
+def test_no_character_the_service_refuses_is_quiet_on_the_page(tmp_path):
+    """Every code point of the service's table, between two letters (a lone surrogate is no character of a text): the page marks each one."""
+    points = [c for first, last in hidden_text.REFUSED for c in range(first, last + 1) if not 0xD800 <= c <= 0xDFFF]
+    program = 'import { findHidden } from "@JS@/blocks/hidden-text.js";\nconsole.log(JSON.stringify(' + json.dumps(points) + \
+        '.filter((c) => findHidden("a" + String.fromCodePoint(c) + "b").count === 0)));\n'
+    assert [hex(c) for c in run_node(tmp_path, program) if hidden_text.refused("a" + chr(c) + "b")] == []
+
+
+@needs_node
 def test_the_quiet_places_are_those_the_service_lets_through_and_the_sentence_names_the_direction_first(tmp_path):
     o = run_node(tmp_path, RULES)
     quiet = ["textLook", "keycap", "lookOfATone", "khmer", "thai", "lao", "burmese", "zwspOneSide", "persianYear", "zwnjBeforeALetter", "syriac", "nko", "adlam",
              "viramaAtTheEnd", "zwnjAtALineStart", "zwspAtALineEnd", "family", "rainbow", "flag", "mongolian", "numberSigns", "plain"]
     assert [k for k, v in o["same"].items() if not v] == quiet
+    stopped = {k: hidden_text.refused("".join(map(chr, points))) for k, points in o["texts"].items()}
+    assert [k for k, v in o["same"].items() if bool(v) != stopped[k]] == ["rlm", "alm"], "against the service's own module: only the direction marks"
+    assert not stopped["rlm"] and not stopped["alm"], "there the page is the stricter one, never the quieter"
     loud = {k: v for k, v in o["same"].items() if v}
     assert loud["twoLooks"] == ["U+FE0E"] and loud["zwspTwice"] == ["U+200B ×2"] and loud["mongolianTwice"] == ["U+180B"]
     assert loud["lrm"] == ["U+200E"] and loud["rlm"] == ["U+200F"] and loud["alm"] == ["U+061C"], "they change the order: marked everywhere"

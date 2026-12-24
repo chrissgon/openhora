@@ -28,7 +28,8 @@ Options:
                     scripts/doctor_ops.py): the user manager's linger on Linux, whether a macOS scheduler job can read the sources
                     folder, free disk on data_dir and sources_dir, the log limits of the harness's proxy containers, whether the
                     OS secret store answers, whether the password manager answers (`password_manager`: na without a
-                    mapping file, otherwise `op whoami`, S16), and the eval image with the command that sets it up. Each
+                    mapping file, otherwise `op whoami`, S16), whether a messaging app says that it is not delivering
+                    messages (`delivery`), and the eval image with the command that sets it up. Each
                     check says what it can and cannot verify (see the text of scripts/doctor_ops.py); in --json they are the "unattended" key. It asks docker
                     to list and inspect the harness's containers, which no other mode does.
   --project <dir>   the project whose skills and settings the skill list check looks at too; with --unattended, also
@@ -500,7 +501,7 @@ def main(argv):
                 state = f"missing   {sec['name']:<28} set it: {sec['set']}"
             print(f"{state}  <- {', '.join(sec['classes'] or sec['readers'])}", file=sys.stderr)
         if checks is not None:
-            for name in ("linger", "sources_access", "disk", "proxy_logs", "lease", "secret_store", "password_manager", "images", "project"):
+            for name in ("linger", "sources_access", "disk", "proxy_logs", "lease", "delivery", "secret_store", "password_manager", "images", "project"):
                 c = checks[name]
                 print(f"{c['status']:<10} {name:<28} {c['detail']}", file=sys.stderr)
                 if c.get("fix") and (c["status"] in ("warn", "unverified") or name == "images"):

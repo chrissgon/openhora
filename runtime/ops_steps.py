@@ -205,7 +205,22 @@ def run_step(project: str, task_id: int, unattended: bool = False) -> dict:
     "ok", and the engine's result ("done", or "stopped" and "pending", or "failed", "code", "field", "next")}; a refusal is
     {"ran": None, "reason", "held"}, as run_task's. The process that starts it (the dispatcher) reads the exit code: 4 for a refusal
     that is not one of the words of the held tasks. `unattended` is the dispatcher's flag (`run-step --unattended`): the brake and the
-    kind's flag are checked again under the claim lock."""
+    kind's flag are checked again under the claim lock.
+
+    What a step the platform started prints is kept in a file for days (ops_runs.spawn), so with `unattended` the answer has no `next` and no
+    `detail`, which can hold words of the content (`next` is in the task's note and state; `detail` is stored nowhere), and an error nobody
+    expected is an OpsError with its type and place only. A refusal of the configuration (code 3) can quote its values, an account's address among
+    them: it is said in one fixed sentence."""
+    if not unattended:
+        return _run_step(project, task_id, False)
+    try:
+        out = _run_step(project, task_id, True)
+    except Exception as e:
+        raise core.for_file(e) from None
+    return {key: value for key, value in out.items() if key not in ("next", "detail")}
+
+
+def _run_step(project: str, task_id: int, unattended: bool) -> dict:
     ctx = core.context(project)
     with core._task_lock(ctx["cfg"], task_id):
         recovered = ops_runs._recover(ctx)

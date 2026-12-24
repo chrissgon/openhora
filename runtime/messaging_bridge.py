@@ -162,6 +162,7 @@ import card_words
 import command_words
 import greeting
 import line_card
+import line_received
 import messaging_ack as ack
 import messaging_attach as attach
 import messaging_cards as cards
@@ -176,6 +177,7 @@ import messaging_inbound as inbound
 import messaging_provider as provider
 import messaging_publish as publish_notices
 import messaging_handover as handover
+import messaging_notice as notice
 import messaging_remind as remind
 import messaging_turn
 import messaging_typing as indicator
@@ -235,7 +237,7 @@ QUEUE_POLL = 2        # seconds a polling loop waits for the messenger while a l
 QUEUE_STOP_WAIT = 10.0   # seconds, in all, the stop messages may take (they go out together); the runs end after that
 LIST_SECONDS = 600.0   # seconds the numbered list of cards waits for a position: the conversation spec's choice (3.5, LIST_TTL), not measured
 LIST_MAX = 10          # cards the numbered list names (the newest)
-NOT_DECISION = ("reminder", "question", "attachment", "plan-confirm", "handover")   # the kinds of ledger record that are not a decision card a word could decide
+NOT_DECISION = ("reminder", "question", "attachment", "plan-confirm", "handover", "conversation-notice")   # the kinds of ledger record that are not a decision card a word could decide
 RESEND_EVERY = 60.0   # seconds: a decision named in words has its card sent again at most this often to one chat
 SENT_IDS = 50   # message ids of each chat the bridge remembers having sent (memory only): an e-mail stop word must reply to one of them
 PLAN_TEXT = "plan"   # what the typing indicator and the acknowledgement are shown for a confirmed plan, whose line is a bare "yes" (a card word, which neither of them serves)
@@ -339,6 +341,8 @@ class Bridge(shell_kit.Jobs):
         except ValueError as e:
             raise Fatal(f"the natural-request language tables are not valid: {e}") from None
         self.attach = attach.Attachments(self)
+        self.notice = notice.Notices(self)      # 1c: the notice to each sender, and the line it holds
+        self.wall = time.time      # the clock of the moment a line was received and of the notice's delivery (a test moves it)
         self.remind = remind.Reminders(self)
         self.publications = publish_notices.Notices(self)      # PB18: the notices of the job that publishes an approved post at its slot
         self.handovers = handover.Handovers(self)      # PB29: a week published by hand: the hand-overs at their time, and the address sent back
@@ -400,7 +404,7 @@ class Bridge(shell_kit.Jobs):
             return {}
 
     def cfg(self, project=None, chat=None) -> dict:
-        """What the phrase table reads of a project: {"language": its `language` setting}, read from its configuration now (an unaccepted one included: the
+        """What the phrase table reads of a project: {"language": its `language` setting}, with its `page_url` and its `text_limit` (runtime/person_text.py), read from its configuration now (an unaccepted one included: the
         sentence that says so is said in the project's language too), or {} when it cannot be read. With no project, the first project served that lists `chat`.
         Inside `read_once` (an update, a tick, a drain, and the jobs they start) a project is read once and the answer is kept until the scope ends."""
         cache = getattr(self.scope, "cache", None)
@@ -413,7 +417,7 @@ class Bridge(shell_kit.Jobs):
                 return cache[project["id"]]
             read = self.ops.config(project["path"])
             page_url = (read.get("messaging") or {}).get("page_url")
-            found = {"language": read.get("language"), **({"page_url": page_url} if page_url else {})}
+            found = {"language": read.get("language"), **({"page_url": page_url} if page_url else {}), **({"text_limit": read["text_limit"]} if read.get("text_limit") else {})}
             if cache is not None:
                 cache[project["id"]] = found
             return found
@@ -437,13 +441,14 @@ class Bridge(shell_kit.Jobs):
         """`call` as a job that sees the languages read by the thread that creates it, and the language of the fixed sentences for the person it is run for (`sentences_for`)."""
         cache = getattr(self.scope, "cache", None)
         said = phrases.current_scope()
-        if cache is None and said is None:
+        received = line_received.current()      # 1c: the job of a line knows when the line was received
+        if cache is None and said is None and received is None:
             return call
 
         def run():
             self.scope.cache = cache
             try:
-                with phrases.scope(said):
+                with phrases.scope(said), line_received.hold(received):
                     return call()
             finally:
                 self.scope.cache = None
@@ -554,7 +559,7 @@ class Bridge(shell_kit.Jobs):
         in the project's language, with no hash, path or command (limit L62; those are in the terminal and in the log). The line is never acted on. Who is told is read from the
         file itself (the senders it lists for this platform), the one read of an unaccepted file: the sentence says nothing of the project; a chat that is not the sender's own
         private chat, an empty update and a sender no file lists are told nothing."""
-        if not (update.get("private") and chat == sender and ((update.get("text") or "").strip() or update.get("action") or update.get("attachments"))):
+        if not (update.get("private") and chat == sender and ((update.get("text") or "").strip() or update.get("action") or update.get("attachments") or update.get("text_length"))):
             return
         for project in self.everyone:
             try:
@@ -888,6 +893,7 @@ class Bridge(shell_kit.Jobs):
                         sent = self.reply(chat, phrases.text("MORE_LINE", settings, n=left), project)
                     if sent is not None:
                         self.more[key] = left      # a deferred line is not recorded: it is tried again at the next notice period
+        self.notice.sweep()
         self.remind.deliver()
         self.publications.deliver()
         self.handovers.deliver()      # PB29: the hand-over of each post of a week published by hand, `lead_minutes` before its slot (this tick is its timer: no scheduler job)
@@ -941,7 +947,7 @@ class Bridge(shell_kit.Jobs):
     # --- updates in ------------------------------------------------------------------------------------------
 
     def handle(self, update: dict) -> None:
-        with self.read_once():
+        with line_received.hold(update.get("received")), self.read_once():
             self._handle(update)
 
     def _handle(self, update: dict) -> None:
@@ -1276,6 +1282,21 @@ class Bridge(shell_kit.Jobs):
             return True
         if found is None:
             return False
+        try:
+            closed = self.closed_state(project, chat)
+            told = None if closed is not None else self.notice_state(project, chat, text, card=True)
+        except self.ops.OpsError as e:
+            self.oops(chat, e, project)
+            return True
+        if closed is not None:          # 1b: the change of a waiting card is refused here: the sentence, then the card again as the last message
+            self.reply(chat, self.t(closed, project=project), project)
+            self.resend(project, chat, card["pending_id"], force=True)
+            return True
+        if told == "due":          # 1c: the sender was not told: the line waits, and no model reads it
+            self.notice.hold(project, chat, text, card=card)
+            return True
+        if told == "told":
+            self.notice.read_normally(project, chat)
         self.start(project, chat, "event-create", lambda: self.revise_now(project, chat, card, text, kind))          # the label of a row that takes no model slot: the model here is the daily route's
         return True
 
@@ -1296,6 +1317,9 @@ class Bridge(shell_kit.Jobs):
             if shown is not None:
                 shown.stop()
             self.ack_end(acked)
+        if result.get("notice"):          # 1c: the lock behind the two places: the card call was not made
+            self.notice.hold(project, chat, text, card=card)
+            return
         if result.get("pass"):
             if kind == "natural":
                 self.write_now(project, chat, text)
@@ -1495,6 +1519,9 @@ class Bridge(shell_kit.Jobs):
             return
         if card.get("kind") == "plan-confirm":
             self.plan_tapped(project, chat, card, card["actions"][action_id])
+            return
+        if card.get("kind") == notice.KIND:
+            self.notice.answer(project, chat, card, card["actions"].get(action_id))
             return
         self.act(project, chat, card["actions"][action_id], card["pending_id"], card=card)
 
@@ -1731,6 +1758,65 @@ class Bridge(shell_kit.Jobs):
                 self.oops(chat, e, project) if type(e).__name__ != "RunBusy" else self.reply(chat, self.t("RUN_BUSY", project=project), project)
         self.start(project, chat, "release", call)
 
+    def closed_state(self, project: dict, chat: str):
+        """The phrase key of the sentence of the closed state of the conversation for this sender (off, or not accepted), else None; None for an operations object that has none (a test's)."""
+        found = getattr(self.ops, "conversation_closed", None)
+        return None if found is None else found(project["path"], self.key(chat))
+
+    def closed_line(self, project: dict, chat: str, text: str) -> bool:
+        """True when this free line stops here (1b): the conversation is closed to the sender and no exact answer takes it. A fault of the check takes the line too: it is never read on a guess."""
+        try:
+            sentence = self.closed_state(project, chat)
+            if sentence is None or self.ops.exact_answer(project["path"], self.key(chat), text):
+                return False
+        except self.ops.OpsError as e:
+            self.oops(chat, e, project)
+            return True
+        self.reply(chat, self.t(sentence, project=project), project)
+        return True
+
+    def holds_line(self, project: dict, chat: str, text: str) -> bool:
+        """Whether this line will be refused or held, so that an open question or draft it does not answer stays (1b)."""
+        found = getattr(self.ops, "conversation_holds", None)
+        if found is None:
+            return False
+        try:
+            return bool(found(project["path"], self.key(chat), text))
+        except self.ops.OpsError:
+            return True
+
+    def talks(self, project: dict, chat: str) -> bool:
+        """Whether this sender may talk to the planning agent in this project (the policy read now); False on any fault."""
+        try:
+            self.allow(project, "say", None, chat)
+        except (Refused, self.ops.OpsError):
+            return False
+        return True
+
+    def notice_state(self, project: dict, chat: str, text: str, card: bool = False):
+        """1c: "due" when this line needs the notice first, "told" when the sender was told before it was received, else None (code answers it, or no model would read it). With `card` the line changes a
+        waiting card, so what code answers by itself is not asked about. An operations object without it (a test's) has nothing to tell."""
+        found = getattr(self.ops, "notice_state", None)
+        return None if found is None else found(project["path"], self.key(chat), text, card=card)
+
+    @staticmethod
+    def card_hash(item: dict) -> str:
+        return cards.content_sha256(item)
+
+    def conversation_command(self, project: dict, chat: str, arg: str) -> None:
+        """/conversation [on|off] for the chosen project: the operations layer writes the choice and words the reply; a line that was waiting for the project is not sent when it goes off."""
+        self.conversation_reply(project, chat, arg)
+        if arg == "off" and self.notice.dropped_by_off(project, chat):
+            self.notice.not_sent(project, chat)
+
+    def conversation_reply(self, project: dict, chat: str, arg: str) -> None:
+        try:
+            said = self.ops.conversation_command(project["path"], self.key(chat), arg)
+        except self.ops.OpsError as e:
+            self.oops(chat, e, project)
+            return
+        self.reply(chat, said, project)
+
     def say(self, project: dict, chat: str, text: str) -> None:
         """A free line to the planning agent. A line that may wait (`queueable`) and meets a project that is busy is kept (`keep`) and answered `QUEUED`;
         a line that comes while others wait goes behind them (also one that is being started), so that the lines start in the order they came."""
@@ -1746,12 +1832,6 @@ class Bridge(shell_kit.Jobs):
             return bool(found(project["path"], self.key(chat)))
         except self.ops.OpsError:
             return False
-
-    def brake_form(self, text: str) -> bool:
-        """S41-11 (review C1-a): whether a plain line is a brake said in a closed form (`natural.match` reads it, read only: an operation of `operations.LINE_BRAKES`). A sender the interpreter does
-        not read is decided on such a line too, so that its brake gets the typed hint at once and is never queued behind the run it should stop."""
-        found = natural.match(text) if isinstance(text, str) else None
-        return found is not None and found["op"] in self.ops.operations.LINE_BRAKES
 
     def decide(self, project: dict, chat: str, text: str) -> None:
         """The first leg of a plain line of a sender whom the interpreter reads (A11-2, SPEC-S41-11-BRAKE): a job that takes no model slot, run behind the earlier lines of this chat (a plan or a draft
@@ -1793,7 +1873,8 @@ class Bridge(shell_kit.Jobs):
                 return
             except shell_kit.Busy:
                 held = True
-            except shell_kit.Stopping:
+            except shell_kit.Stopping:      # refused before anything of the line began: "send it again" repeats nothing
+                self.tell_stopped(chat, project)
                 return
         # beyond the caps the line gets the sentence it always got: the router's when the lines only wait out a `RunBusy` pause, else the slot's
         now = self.monotonic()
@@ -1873,13 +1954,14 @@ class Bridge(shell_kit.Jobs):
             self.attach.resend(project, chat, result["cards"])
         return result["resend"] if opened else None
 
-    def line(self, project: dict, chat: str, text: str, entry, plan_ok=None, allow_as=None, decide=False, route_pass=None):
+    def line(self, project: dict, chat: str, text: str, entry, plan_ok=None, allow_as=None, decide=False, route_pass=None, stored_line=None):
         """The call that runs one line through `say`. `entry` is the kept line this run answers (None: the line has just come); it leaves the waiting
         list when the run begins. The policy is read by `run_op` now; a kept line also needs the project to be accepted and its sender still listed in
         it, else it is dropped with no reply, as an update from an unlisted sender is. `plan_ok` ({"item", "sha256"}, D5) makes the call the confirmed run of the plan those name,
         which only the kind `plan-confirm` (through `plan_decide`) and `plan_tapped` pass after they read the person's OK; `allow_as` is then the plan's operation, whose group the policy is asked for (the operations
         layer asks it again) in place of `self.needs`. `decide` (S41-11) runs the first leg of a plain line: a result that comes back with `to_agent` is queued (`say_queue`, with the route pass) and nothing is
-        said; `route_pass` is the second leg's pass."""
+        said; `route_pass` is the second leg's pass. `stored_line` (LINE-ONCE) is the pass of the message a refused try of this line left in the conversation: `say` gave it in the RunBusy's `again`, the
+        kept line carries it, and the next try hands it back, so that the line stands there once."""
         def call():
             if entry is not None:
                 self.leave(entry)
@@ -1902,9 +1984,9 @@ class Bridge(shell_kit.Jobs):
                         shown = None
                     acked = self.ack_begin(project, chat, seen)      # S19: one short sentence if the reply takes more than a moment
                     if plan_ok is None:
-                        legs = ({"decide": True} if decide else {}) | ({"route_pass": route_pass} if route_pass is not None else {})
+                        legs = ({"decide": True} if decide else {}) | ({"route_pass": route_pass} if route_pass is not None else {}) | ({"stored_line": stored_line} if stored_line is not None else {})
                         with line_card.hold(waiting):
-                            result = self.run_op(project, "say", kind="interpret" if decide and self.reads_words(project, chat) else None, sender=chat, allow_as=self.needs(text, project, chat), text=text, **legs, **self.send_arguments())      # review C1-b: leg 1 asks the policy with the kind `interpret`, so that `interpret` alone reaches the decision (the refusal after it is the operations layer's, decision #6)
+                            result = self.run_op(project, "say", kind="interpret" if decide and self.reads_words(project, chat) and not self.talks(project, chat) else None, sender=chat, allow_as=self.needs(text, project, chat), text=text, **legs, **self.send_arguments())      # review C1-b: leg 1 asks the policy with the kind `interpret`, so that `interpret` alone reaches the decision (the refusal after it is the operations layer's, decision #6)
                     else:
                         result = self.run_op(project, "say", sender=chat, allow_as=allow_as, text=text, plan_ok=plan_ok, **self.send_arguments())
                 finally:
@@ -1913,6 +1995,9 @@ class Bridge(shell_kit.Jobs):
                     self.ack_end(acked)
                 if result.get("to_agent"):      # S41-11: the decide leg handed the line back: the route leg, with its pass, as `say_queue` always did (nothing was stored, nothing is said)
                     self.say_queue(project, chat, text, route_pass=result["to_agent"])
+                    return
+                if result.get("notice"):      # 1c: the sender was not told: the line waits here, the notice is sent, and nothing else is said
+                    self.notice.hold(project, chat, text)
                     return
                 planned = result.get("plan_confirm")
                 if isinstance(planned, dict):      # the reply is the question "Posso?" of a plan (D5): it is sent with its buttons and bound in the ledger
@@ -1954,12 +2039,14 @@ class Bridge(shell_kit.Jobs):
             except Refused as e:
                 self.reply(chat, str(e), project, guard=True)
             except self.ops.OpsError as e:
+                again = getattr(e, "again", None) or {}      # LINE-ONCE: the passes of a line that was stored before it was refused; a refusal at the first look has none, and the ones this try did not use stay good
                 if type(e).__name__ != "RunBusy":
                     self.reply(chat, f"error: {e}", project, guard=True)
                 elif entry is not None:       # a kept line met the busy router again: it waits on, with its place and its time
+                    entry.update(again)
                     if not self.keep(project, chat, text, entry=entry, retry=True):
-                        self.reply(chat, self.t("QUEUE_STOPPED", project=project), project)       # the bridge is stopping
-                elif plan_ok is not None or not queueable(text) or not self.keep(project, chat, text, retry=True):      # a confirmed plan is never kept as a line: its OK was spent
+                        self.reply(chat, self.t("QUEUE_STOPPED", project=project), project)       # the bridge is stopping; not `tell_stopped`: the request may be recorded already
+                elif plan_ok is not None or not queueable(text) or not self.keep(project, chat, text, retry=True, **{"route_pass": route_pass, **again}):      # a confirmed plan is never kept as a line: its OK was spent
                     self.reply(chat, self.t("RUN_BUSY", project=project), project)
                 else:
                     self.reply(chat, self.t("QUEUED", project=project), project)
@@ -2076,7 +2163,7 @@ class Bridge(shell_kit.Jobs):
             return
         self.reply(chat, self.t("QUEUED" if self.keep(project, chat, text, route_pass=route_pass) else refusal, project=project), project)
 
-    def keep(self, project: dict, chat: str, text: str, entry=None, retry: bool = False, route_pass=None) -> bool:
+    def keep(self, project: dict, chat: str, text: str, entry=None, retry: bool = False, route_pass=None, stored_line=None) -> bool:
         """Keep a line in memory for the project. A new line (no `entry`) is kept when the bridge is not stopping, the chat has none waiting and the
         project has fewer than QUEUE_PER_PROJECT; `entry` puts a line that was started and met a busy router back where it was. `retry` makes it wait
         QUEUE_RETRY seconds before it is started again. True when the line is kept. Nothing about the line is logged beyond a count."""
@@ -2088,7 +2175,7 @@ class Bridge(shell_kit.Jobs):
                         or sum(1 for e in self.waiting if e["project"]["id"] == project["id"]) >= QUEUE_PER_PROJECT:
                     return False
                 self.ticket += 1
-                entry = {"n": self.ticket, "project": project, "chat": chat, "text": text, "since": self.monotonic(), "after": 0.0, "starting": False, "route_pass": route_pass}
+                entry = {"n": self.ticket, "project": project, "chat": chat, "text": text, "since": self.monotonic(), "after": 0.0, "starting": False, "route_pass": route_pass, "stored_line": stored_line, "received": line_received.current()}
             if retry:
                 entry["after"] = self.monotonic() + QUEUE_RETRY
             self.waiting.append(entry)
@@ -2105,7 +2192,7 @@ class Bridge(shell_kit.Jobs):
         of a project start in the order they were kept. A line being started stays in the list, marked, until its run begins."""
         if not self.waiting:
             return
-        told, expired = [], []
+        told, expired, stopped = [], [], []
         try:
             with self.drain_lock:
                 now = self.monotonic()
@@ -2125,12 +2212,12 @@ class Bridge(shell_kit.Jobs):
                             continue
                         oldest["starting"] = True
                     try:
-                        with self.sentences_for(oldest["chat"], oldest["project"]):      # TT-2: the job says its sentences in the language of the chat's sender
-                            job = self.inherit(self.line(oldest["project"], oldest["chat"], oldest["text"], oldest, route_pass=oldest.get("route_pass")))
+                        with line_received.hold(oldest.get("received")), self.sentences_for(oldest["chat"], oldest["project"]):      # TT-2: the job says its sentences in the language of the chat's sender; 1c: it keeps the line's moment
+                            job = self.inherit(self.line(oldest["project"], oldest["chat"], oldest["text"], oldest, route_pass=oldest.get("route_pass"), stored_line=oldest.get("stored_line")))
                         self.start_job(oldest["project"]["id"], "say", job)
                     except shell_kit.Stopping:
                         self.leave(oldest)
-                        told.append((oldest["chat"], "QUEUE_STOPPED", oldest["project"]))
+                        stopped.append((oldest["chat"], oldest["project"]))
                     except BaseException as e:      # Busy (the slot is taken), a thread that cannot start, or the shell's Stop: the line is not being started
                         with self.queue_lock:
                             oldest["starting"] = False      # it stays, in its place: later drains, its expiry and the stop's message reach it
@@ -2139,6 +2226,8 @@ class Bridge(shell_kit.Jobs):
         finally:
             if expired:
                 self.log(f"{len(expired)} waiting line(s) dropped after {QUEUE_WAIT // 60} minutes")
+            for chat, project in stopped:
+                self.tell_stopped(chat, project)
             for chat, key, project in told:
                 with self.sentences_for(chat, project):
                     self.reply(chat, self.t(key, project=project), project)
@@ -2199,8 +2288,9 @@ class Bridge(shell_kit.Jobs):
     def poll_once(self, timeout: int) -> int:
         """One receive and the handling of what it returned. Returns the number of updates handled."""
         found = self.messenger.receive(self.ledger.offset, timeout)
+        received = self.wall()      # 1c: two updates of one poll have the same moment
         for update in found["updates"]:
-            self.handle_safely(update)
+            self.handle_safely(dict(update, received=received))
         try:
             self.ledger.set_offset(found["next_offset"])
         except OSError as e:

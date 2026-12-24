@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 
 import pytest
 
@@ -261,3 +262,211 @@ def test_a_forwarded_file_with_a_save_caption_preselects_nothing_and_asks_nothin
         forward_file(files, caption, mark="yes", name=f"Budget{n}.pdf", ref=f"r{n + 5}")
     assert not any("wire the money" in t or "read only as a request to save it" in t for t in files.texts())
     assert len(files.texts()) == 3 and all(f"I received Budget{n}.pdf" in t and "as `budget" in t for n, t in enumerate(files.texts())), files.texts()
+
+
+# --- the card says where the file came from (FWD-CARD) ---------------------------------------------------------------------------------
+
+CAME = {"en": "It came in a forwarded message.", "pt-BR": "Veio de uma mensagem encaminhada."}      # the maintainer's own words, written here and not read from the table
+CAME_EMAIL = {"en": "It came inside a forwarded e-mail.", "pt-BR": "Veio dentro de um e-mail encaminhado."}
+ALL_CAME = [*CAME.values(), *CAME_EMAIL.values()]
+
+
+def came_lines(text) -> list:
+    return [line for line in text.split("\n") if line in ALL_CAME]
+
+
+def test_the_card_of_a_forwarded_file_says_so_and_the_card_of_the_persons_own_file_does_not(files):
+    forward_file(files, None)
+    assert came_lines(files.texts()[-1]) == [CAME["en"]], files.texts()
+    files.put("r2", PDF + b"x")
+    files.send([files.file("r2", "Other.pdf")])
+    files.put("r3", PDF + b"y")
+    forward_file(files, None, mark=False, name="Third.pdf", ref="r3")
+    assert len(files.texts()) == 3 and [came_lines(t) for t in files.texts()[1:]] == [[], []], files.texts()
+
+
+def test_an_unreadable_mark_on_a_file_says_it_was_forwarded(files):
+    for n, mark in enumerate(UNREADABLE_MARKS):
+        files.put(f"u{n}", PDF + bytes([n]))
+        forward_file(files, None, mark=mark, name=f"U{n}.pdf", ref=f"u{n}")
+        assert came_lines(files.texts()[-1]) == [CAME["en"]], mark
+
+
+def test_the_card_sent_again_still_says_it_and_so_does_the_held_row(files):
+    forward_file(files, None)
+    files.put("r2", PDF + b"x")
+    files.send([files.file("r2", "Other.pdf")])
+    files.reset()
+    files.bridge.attach.resend(files.project, IDENT, [1, 2])
+    assert [came_lines(t) for t in files.texts()] == [[CAME["en"]], []], files.texts()
+    assert [(r["name"], r["forwarded"]) for r in ops.attachments(files.case.path)["held"]] == [("Budget.pdf", True), ("Other.pdf", False)]
+
+
+def test_a_file_held_before_the_mark_was_kept_shows_no_line_and_its_card_still_answers(files):
+    forward_file(files, None)
+    (files.case.data / "attachments" / "held" / "1" / "forwarded").unlink()          # what an older runtime left: the file and no mark
+    files.reset()
+    files.bridge.attach.resend(files.project, IDENT, [1])
+    assert came_lines(files.texts()[0]) == [] and "I received Budget.pdf" in files.texts()[0]
+    files.say("/add 1")
+    assert files.case.rows()[0]["status"] == "added", "the mark is no part of what the card is bound to"
+
+
+def test_the_mark_leaves_with_the_file_and_nothing_else_of_the_message_is_kept(files):
+    forward_file(files, "from Ana Lima <ana@exemplo.example>")
+    held = files.case.data / "attachments" / "held" / "1"
+    assert sorted(p.name for p in held.iterdir()) == ["forwarded", "original"] and (held / "forwarded").read_bytes() == b""
+    assert "Ana" not in files.texts()[0] and "exemplo" not in "\n".join(files.case.ctx["conn"].iterdump())
+    files.say("/discard 1")
+    assert not held.exists() and ops.attachments(files.case.path)["recent"][0]["forwarded"] is None
+
+
+def test_a_card_that_only_counts_says_nothing_of_a_forward(files):
+    accept(files.case.path, messaging={"senders": {"telegram": [IDENT]}, "notices": "count"})
+    forward_file(files, None)
+    assert len(files.texts()) == 1 and came_lines(files.texts()[0]) == [] and "Budget" not in files.texts()[0]
+
+
+def test_the_line_is_said_in_portuguese(files):
+    accept(files.case.path, language="pt-BR")
+    forward_file(files, None)
+    assert came_lines(files.texts()[0]) == [CAME["pt-BR"]], files.texts()
+
+
+def test_the_four_sentences_are_the_maintainers():
+    for key, wanted in (("ATT_FORWARDED", CAME), ("ATT_FORWARDED_EMAIL", CAME_EMAIL)):
+        assert {tag: phrases.text(key, {"language": tag}) for tag in wanted} == wanted
+
+
+def test_a_mark_that_cannot_be_kept_holds_no_file(files, monkeypatch):
+    real = os.open
+
+    def refuse(path, *args, **kwargs):
+        if path == "forwarded":
+            raise OSError(28, "No space left on device")
+        return real(path, *args, **kwargs)
+    monkeypatch.setattr(os, "open", refuse)
+    forward_file(files, None)
+    assert files.case.rows("held") == [] and [r["code"] for r in files.case.rows()] == ["lost"]
+    assert not (files.case.data / "attachments" / "held" / "1").exists() and "I received" not in files.texts()[0]
+
+
+def shown_again(w, *numbers):
+    w.reset()
+    w.bridge.attach.resend(w.project, IDENT, list(numbers))
+    return [came_lines(t) for t in w.texts()]
+
+
+def test_the_same_bytes_under_two_references_are_two_files_each_with_its_own_mark(files):
+    files.put("r2", PDF)
+    files.send([files.file("r1", "Budget.pdf")])
+    forward_file(files, None, ref="r2")
+    assert shown_again(files, 1, 2) == [[], [CAME["en"]]]
+
+
+@pytest.mark.parametrize("forward_first", [True, False])
+def test_one_reference_sent_and_forwarded_is_one_held_file_that_says_it_in_both_orders(files, forward_first):
+    for forward in (forward_first, not forward_first):
+        if forward:
+            forward_file(files, None)
+        else:
+            files.send([files.file("r1", "Budget.pdf")])
+    assert len(files.case.rows()) == 1 and pk.said(files.texts()[-1], "ATT_DUPLICATE", id=1), files.texts()
+    assert shown_again(files, 1) == [[CAME["en"]]], "a forward never loses its line because the file was already held"
+
+
+def test_a_forward_that_only_the_operation_finds_held_marks_it_too(files):
+    files.send([files.file("r1", "Budget.pdf")])
+    with pytest.raises(ops.OpsError):
+        ops.attachment_hold(files.case.path, files.case.fetch(PDF), "telegram", "r1", "Budget.pdf", forwarded=True, channel="messaging", sender=f"telegram:{IDENT}")
+    assert shown_again(files, 1) == [[CAME["en"]]]
+
+
+def test_a_crash_before_the_file_is_kept_never_lists_a_forward_as_not_one_and_draws_no_card(files, monkeypatch):
+    class Crash(BaseException):
+        pass
+
+    def crash(*a, **k):
+        raise Crash()
+    monkeypatch.setattr(st.load("attachments"), "keep_held", crash)
+    with pytest.raises(Crash):
+        ops.attachment_hold(files.case.path, files.case.fetch(PDF), "telegram", "r1", "Budget.pdf", forwarded=True, channel="messaging", sender=f"telegram:{IDENT}")
+    [row] = ops.attachments(files.case.path)["held"]
+    assert row["forwarded"] is None, "no file on the disk: not known, never false"
+    assert shown_again(files, 1) == [], "there is no file to offer"
+
+
+def test_the_persons_own_file_sent_twice_is_never_marked(files):
+    for _ in range(2):
+        files.send([files.file("r1", "Budget.pdf")])
+    with pytest.raises(ops.OpsError):
+        ops.attachment_hold(files.case.path, files.case.fetch(PDF), "telegram", "r1", "Budget.pdf", channel="messaging", sender=f"telegram:{IDENT}")
+    assert shown_again(files, 1) == [[]]
+
+
+def test_a_forward_that_loses_at_the_insert_marks_the_file_that_won(files, monkeypatch):
+    files.send([files.file("r1", "Budget.pdf")])
+    store = files.case.ctx["store"]
+    real, calls = store.attachment_held_by_ref, []
+
+    def late(*args):
+        calls.append(args)
+        return None if len(calls) == 1 else real(*args)      # the first look finds nothing: the other hold had not made its row yet
+    monkeypatch.setattr(ops_core.context(files.case.path)["store"], "attachment_held_by_ref", late)
+    with pytest.raises(ops.OpsError):
+        ops.attachment_hold(files.case.path, files.case.fetch(PDF), "telegram", "r1", "Budget.pdf", forwarded=True, channel="messaging", sender=f"telegram:{IDENT}")
+    assert len(calls) == 2 and shown_again(files, 1) == [[CAME["en"]]]
+
+
+def test_a_mark_already_there_does_not_stop_the_hold(files):
+    folder = files.case.data / "attachments" / "held" / "1"
+    folder.mkdir(parents=True, mode=0o700)
+    (folder / "forwarded").touch()
+    forward_file(files, None)
+    assert [r["status"] for r in files.case.rows()] == ["held"] and came_lines(files.texts()[0]) == [CAME["en"]]
+
+
+def test_the_mark_is_on_the_disk_before_the_file_is(files, monkeypatch):
+    held, seen, real = files.case.data / "attachments" / "held" / "1", [], os.rename
+
+    def rename(src, dst, **kwargs):
+        if dst == "original":
+            seen.append(sorted(p.name for p in held.iterdir()))
+        return real(src, dst, **kwargs)
+    monkeypatch.setattr(os, "rename", rename)
+    forward_file(files, None)
+    assert seen == [["forwarded"]]
+
+
+@pytest.mark.parametrize("mark", UNREADABLE_MARKS)
+def test_every_reader_of_the_mark_after_the_intent_fails_closed(files, monkeypatch, mark):
+    original = bridge.inbound.parse
+    monkeypatch.setattr(bridge.inbound, "parse", lambda update: dict(original(update), forwarded=mark))      # the bridge's own read of the intent
+    files.send([files.file("r1", "Budget.pdf")])
+    assert came_lines(files.texts()[-1]) == [CAME["en"]]
+
+
+@pytest.mark.parametrize("mark", UNREADABLE_MARKS)
+def test_the_operation_reads_the_mark_fail_closed(case, mark):  # noqa: F811
+    out = ops.attachment_hold(case.path, case.fetch(PDF), "telegram", "r1", "Budget.pdf", forwarded=mark, channel="messaging", sender=f"telegram:{IDENT}")
+    assert out["attachment"]["forwarded"] is True and ops.attachments(case.path)["held"][0]["forwarded"] is True
+
+
+@pytest.mark.parametrize("unreadable", ["original", "forwarded"])
+def test_a_folder_that_cannot_be_looked_into_reads_as_a_forward(files, monkeypatch, unreadable):
+    files.send([files.file("r1", "Budget.pdf")])
+    real = os.lstat
+
+    def refuse(path, *args, **kwargs):
+        if str(path).endswith(os.path.join("held", "1", unreadable)):
+            raise PermissionError(13, "Permission denied")
+        return real(path, *args, **kwargs)
+    monkeypatch.setattr(os, "lstat", refuse)
+    assert ops.attachments(files.case.path)["held"][0]["forwarded"] is True
+
+
+def test_vacuity_a_mark_lost_between_the_intent_and_the_card_is_seen(files, monkeypatch):
+    original = files.bridge.run_op
+    monkeypatch.setattr(files.bridge, "run_op", lambda project, op, *a, **k: original(project, op, *a, **{n: v for n, v in k.items() if n != "forwarded"}))
+    forward_file(files, None)
+    assert came_lines(files.texts()[0]) == [], "the check of the card is not vacuous: with the mark lost on the way, the line is missing"

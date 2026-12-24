@@ -366,3 +366,26 @@ def test_reported_usage_takes_the_tokens_from_the_key_proxys_count_when_the_run_
     with open(os.path.join(dest, "outputs", "meter.json"), "w") as f:
         json.dump({"input": 10, "output": 20, "cache_read": 30, "cache_write": 40, "unknown_responses": 3}, f)
     assert lab.reported_usage(dest)["total_tokens"] == 110  # a lower bound, still the proxy's: never the run's own 200
+
+
+@pytest.mark.parametrize("meter", [
+    {"lost": True},
+    {"input": 0, "output": 0, "cache_read": 0, "cache_write": 0, "unknown_responses": 1},
+], ids=["lost", "one answer not counted"])
+def test_a_refused_key_whose_count_is_not_known_keeps_its_reservation(tree, monkeypatch, meter):
+    import json
+    import os
+    path = request_ready(tree)
+    st.fail(tree["adapter"], "auth", 1)
+    kit = lab.load()
+
+    def write(out, box):  # what the run's key proxy left
+        with open(os.path.join(out, "meter.json"), "w") as f:
+            json.dump(meter, f)
+    monkeypatch.setattr(kit, "write_meter", write)
+    ops.run_next(path)
+    ctx = ops_core.context(path)
+    runs = autonomy.with_billing(ctx["store"].runs_since(ctx["conn"], "2000-01-01T00:00:00Z"), ())
+    runs = [dict(run, billing="metered") for run in runs]
+    got = autonomy.spend_split(runs, runs[0]["agent"], PER_RUN)
+    assert (got["usd_recorded"], got["usd_reserved"], got["runs_without_cost"]) == (0.0, PER_RUN, 1)

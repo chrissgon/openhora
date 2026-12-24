@@ -1,0 +1,6 @@
+{
+ "package": "simple-router",
+ "table": {
+  "REST_OF_REQUEST": "the rest of this request"
+ }
+}

@@ -241,6 +241,31 @@ def test_a_create_never_overwrites_and_the_refusal_leaves_nothing_behind(world):
     assert [m for m, _ in reads(gd.requests)] == ["GET", "GET"]
 
 
+@pytest.mark.parametrize("account", ["google", "microsoft"])
+def test_a_name_with_accents_is_composed_and_never_doubles_the_same_name_stored_decomposed(world, account):
+    fake, module = (world["gd"], fdw) if account == "google" else (world["ms"], fod)
+    typed, normal, kept = "Relato\u0301rio\u00a0anual.md", "Relat\u00f3rio anual.md", "Relato\u0301rio anual.md"
+    started = ops.file_create(world["path"], account, typed, content=TEXT)
+    assert effect_doc(world, started)["name"] == normal and normal in item_of(world, started)["body"] and typed not in item_of(world, started)["body"]
+    fake.add_file("Decomposed_0001", kept, b"the person's own text\n")      # made between the card and the approval
+    with pytest.raises(ops.OpsError) as taken:
+        approve(world, started)
+    assert "a file with that name is in the folder now" in str(taken.value)
+    with pytest.raises(ops.OpsError) as there:      # and at the preparation
+        ops.file_create(world["path"], account, typed, content=TEXT)
+    assert "already in that folder" in str(there.value) and open_decisions(world) == []
+    held = fake.files if account == "google" else fake.items
+    assert held["Decomposed_0001"]["content"] == b"the person's own text\n" and [i["name"] for i in held.values() if i["name"].endswith("anual.md")] == [kept]
+    free = ops.file_create(world["path"], account, "Relato\u0301rio novo.md", content=TEXT)
+    assert approve(world, free)["result"]["written"] is True and [i["name"] for i in held.values() if i["name"].endswith("novo.md")] == ["Relat\u00f3rio novo.md"]
+
+
+def test_a_file_a_sender_sent_is_saved_beside_the_same_name_stored_decomposed(world):
+    world["gd"].add_file(fdw.FILE_ID, "Relato\u0301rio.pdf", b"the person's own\n")
+    started = ops.file_save(world["path"], "google", hold(world, name="Relato\u0301rio.pdf"))
+    assert effect_doc(world, started)["name"] == "Relat\u00f3rio (2).pdf"
+
+
 def test_a_folder_the_project_does_not_list_is_refused_even_though_the_token_could_reach_it(world):
     with pytest.raises(ops.OpsError) as refused:
         ops.file_create(world["path"], "google", "CV 2026.md", content=TEXT, folder="elsewhere")

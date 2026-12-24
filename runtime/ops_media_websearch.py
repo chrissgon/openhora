@@ -384,7 +384,8 @@ def _run(ctx, rid, name, task_id, slots, sent, skipped, meta, keys, routing, pro
         limit = ops_media_stock.LIMIT_PHRASES.get(getattr(e, "lab_kind", None))
         if limit:
             spent = e.lab_kind == "limit_spent"
-            finish(status="failed", failure="internal", attempts=int(spent), cost_usd=None if spent else 0.0, error="the account's limit was reached")
+            usage = ops_runs._reported_usage(lab.reported_usage(dest), routing) if spent else {"cost_usd": 0.0}      # what the run spent before the limit is kept
+            finish(status="failed", failure="internal", attempts=int(spent), error="the account's limit was reached", **usage)
             raise _fail("web_failed", phrases.text(limit, cfg))
         fail("internal", "the web search environment is off" if getattr(e, "lab_kind", None) == "docker" else "the run could not be made")
     except Exception as e:      # the run row never stays `running`; the error is recorded by its type only, never its text (it can hold a link)

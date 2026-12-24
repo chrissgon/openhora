@@ -268,7 +268,10 @@ def test_no_browser_prints_the_url_and_opens_nothing(fake, env, monkeypatch, cap
     assert opened == [] and seen["url"].startswith("https://login.microsoftonline.com/common/")
 
 
-@pytest.mark.parametrize("bad", ["zq9\r\nX-Injected: 1", "zq9 with space", "zq9" + chr(0x151) + chr(0x20AC), "zq9\x00nul", "zq9\tx"])
+MARKER = "zq9kw7vx3jpt"      # long on purpose: the output holds a consent address with random parts, where three characters come up by chance
+
+
+@pytest.mark.parametrize("bad", [MARKER + "\r\nX-Injected: 1", MARKER + " with space", MARKER + chr(0x151) + chr(0x20AC), MARKER + "\x00nul", MARKER + "\tx"])
 def test_a_refresh_token_that_is_not_printable_ascii_stores_nothing_and_is_not_shown(fake, env, monkeypatch, capsys, bad):
     browser(monkeypatch, returns_with_the_code)
     real = auth.msgraph.token_request
@@ -281,7 +284,7 @@ def test_a_refresh_token_that_is_not_printable_ascii_stores_nothing_and_is_not_s
     monkeypatch.setattr(auth.msgraph, "token_request", with_a_bad_refresh_token)
     assert auth.main(["authorize"]) == 1
     out, err = capsys.readouterr()
-    assert env.values == {} and "no refresh token that can be kept" in err and "X-Injected" not in out + err and "zq9" not in out + err
+    assert env.values == {} and "no refresh token that can be kept" in err and "X-Injected" not in out + err and MARKER not in out + err
 
 
 # --- the callback server -----------------------------------------------------------------------------------------------------

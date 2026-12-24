@@ -183,7 +183,7 @@ def seed(scratch: Path) -> dict:
         # A request a router run holds, then a task that runs.
         waiting = ops.request(path, "Name the pricing plans.")["request"]
         run = store.route_run_start(conn, waiting, skill="demo-asks", model="m", adapter="h", skill_version="0.1.0", billing="subscription")
-        out["status-routing"] = ops.status(path)
+        out["status-routing"] = ops.status(path, channel="page")
         store.route_run_finish(conn, run["run_id"], status="ok", ending="done", attempts=1)
         # the tasks of the code requests belong to Ada, the engineering agent, as a routed plan would have set them (a request made with a flow names no agent)
         conn.execute("UPDATE tasks SET agent = 'ada' WHERE parent_id IS NOT NULL AND agent IS NULL AND skill = 'demo-code'")
@@ -207,11 +207,11 @@ def seed(scratch: Path) -> dict:
                     beside = taken["task"]["id"]
                     store.task_run_start(conn, beside, skill="demo-asks", model="m", adapter="h", skill_version="0.1.0", billing="subscription")
                     break
-        out["status-live"] = ops.status(path)
+        out["status-live"] = ops.status(path, channel="page")
         out["task-live"] = ops.task(path, running) if running else ops.task(path, first)
         live_run = out["task-live"]["runs"][-1]["id"] if running else None
         out["task"] = ops.task(path, first)
-        out["status"] = ops.status(path)
+        out["status"] = ops.status(path, channel="page")
         out["pending"] = {"pending": out["pending"]["pending"] + ops.pending(path)["pending"]}
         now = __import__("datetime").datetime.now(__import__("datetime").timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
         for cost in (0.4, 0.15):
@@ -219,7 +219,7 @@ def seed(scratch: Path) -> dict:
                          "VALUES (?, 'demo-code', 'm', 'h', 'ok', ?, ?, 'metered')", (out["task"]["task"]["id"], now, cost))
         conn.commit()
         for name in ("agents", "conversation", "skills", "costs", "connections", "artifacts", "commands", "flows", "progress", "version"):
-            out[name] = getattr(ops, name)(path)
+            out[name] = getattr(ops, name)(path, **({"channel": "page"} if name == "progress" else {}))
         first_doc = out["artifacts"]["artifacts"][0]["path"] if out["artifacts"]["artifacts"] else "docs/business/market.md"
         out["artifact"] = ops.artifact(path, first_doc)
 

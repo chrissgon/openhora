@@ -104,11 +104,12 @@ _CORE_EN = (
         "RELEASED": "Released #{id}.",
         "NOT_APPROVABLE": "Pending decision {number} is a {kind}: approve takes a plan or an acceptance.",
         # --- /help and the usage lines (messaging_inbound.py) ---
-        "HELP": ("Commands:\n\nDecisions and questions\n/pending \u2014 what waits for you\n/approve <id> \u2014 approve what the last card of <id> showed\n/reject <id> [note] \u2014 reject it, or dismiss "
-                 "a question\n/release <id> \u2014 release a delivery\n/answer <id> <text> \u2014 answer a question\n/ask <question> \u2014 answer a question from the project's sources\n\nFiles\n/add <n> "
-                 "\u2014 add a file you sent as a source\n/discard <n> \u2014 delete a file you sent\n\nReminders\n/remind <time> <text> \u2014 a reminder sent back to you once (15:00, 2026-10-20 09:30 or "
-                 "in 2h)\n/reminders \u2014 the reminders that wait\n/forget <n> \u2014 cancel a reminder\n\nProject\n/project [name] \u2014 choose the project your lines go to\n/help \u2014 this list\n\nEvery "
-                 "command above can also be asked for in your own words. Which of these are active depends on your permissions."),
+        "HELP": ("Commands:\nUse the number of your item in place of 12 or 3.\n\nDecisions and questions\n/pending \u2014 what waits for you\n/approve 12 \u2014 approve what the last card of 12 "
+                 "showed\n/reject 12 [note] \u2014 reject it, or dismiss a question\n/release 12 \u2014 release a delivery\n/answer 12 your text \u2014 answer a question\n/ask your question \u2014 answer a "
+                 "question from the project's sources\n\nFiles\n/add 3 \u2014 add a file you sent as a source\n/discard 3 \u2014 delete a file you sent\n\nReminders\n/remind 15:00 your text \u2014 a "
+                 "reminder sent back to you once (15:00, 2026-10-20 09:30 or in 2h)\n/reminders \u2014 the reminders that wait\n/forget 3 \u2014 cancel a reminder\n\nProject\n/project name \u2014 choose "
+                 "the project your lines go to\n/conversation on or off \u2014 turn reading of messages in words on or off\n/help \u2014 this list\n\nEvery command above can also be asked for in your "
+                 "own words. Which of these are active depends on your permissions."),
         "USAGE_APPROVE": "Write it like this: /approve <number>",
         "USAGE_REJECT": "Write it like this: /reject <number> [reason]",
         "USAGE_RELEASE": "Write it like this: /release <number>",
@@ -234,7 +235,7 @@ _CORE_EN = (
         "RM_NO_TEXT": "A reminder needs the words to send.",
         "RM_TOO_LONG": "A reminder is at most {max} characters; yours has {n}.",
         "RM_CREDENTIAL": "That text looks like a password or a key ({labels}). A reminder is a message sent to your phone, so I did not keep it.",
-        "RM_WHY_LATE": "missed, it was more than 6 hours past its time when the bridge looked",
+        "RM_WHY_LATE": "missed: I could not send it, and more than 6 hours have passed since its time",
         "RM_WHY_SENDER_REMOVED": "not sent: you are no longer on this project's list of people",
         "RM_WHY_NOT_PERMITTED": "not sent, reminders are off for you now",
         "RM_WHY_OTHER": "not sent",
@@ -922,7 +923,7 @@ _CORE_EN = (
         "NOT_RELEASABLE": "Pending decision {number} is a {kind}: it is answered, not released.",
         "NOT_REJECTABLE": "Pending decision {number} is a {kind}: reject takes a plan, an acceptance, an effect or a question.",
         "QUESTION_HAS_COMPANY": "Question {number} was not dismissed: its request still has other decisions open.",
-        "PHONE_USE_CARD": "Use the card's button, or send \"/approve\" and the card's number, with nothing else in the message.",
+        "PHONE_USE_CARD": "Use the card's button, or send only the command and the card's number, for example: /approve 12",
         "PHONE_FAILED": "I could not finish that. Try again; if it keeps failing, see what happened {where}",
         "PHONE_ROUTER_FAILED": "I could not look at your request right now. Try again in a few minutes.",
         "PHONE_NOT_PLANNED": "Not planned {n}: {item}.",
@@ -1253,7 +1254,7 @@ def size(count: int, cfg=None, limit: bool = False) -> str:
     """A number of bytes for a person: `812 bytes`, `3.5 KB`, `12.6 MB`, a KB being 1,000 bytes (a decimal comma for a language that writes one: `3,5 KB`). With `limit`,
     the most that is taken: rounded down, so that nobody is told a larger file fits than the platform takes."""
     for word, unit in SIZES:
-        if count >= unit:
+        if count >= unit or (not limit and count >= unit - unit // 20000):      # the second: it would be said "1000.0" of the unit below
             tenths = count * 10 // unit if limit else round(count * 10 / unit)
             return decimal(f"{tenths / 10:.1f}", cfg) + f" {word}"
     return f"{count} bytes"
@@ -1467,8 +1468,8 @@ def localize(sentence, cfg=None):
 CARD_FAMILY = re.compile(r"CARD_[A-Z0-9_]{1,48}")
 CARD_LINES_MAX = 300        # lines in one card
 # The lines that show the CURRENT text of something the person owns (an event's title, place and notes as the service holds them, the message a reply answers) and the lines of an
-# e-mail (who it goes to, its subject, its text, the names of its attachments): a messaging app draws them only for a
-# sender who also holds the group CARD_PRIVATE_GROUP (the answer from mail and calendar), and a card with such a line left out is not whole, so it is not approved there.
+# e-mail (who it goes to, its subject, its text, the names of its attachments): a messaging app draws each only for a
+# sender who also holds the group of that line (`private_group`: CARD_PRIVATE_GROUP, the answer from mail and calendar, unless CARD_PRIVATE_GROUP_OF names another), and a card with such a line left out is not whole, so it is not approved there.
 CARD_PRIVATE = tuple(f"CARD_CAL_{prefix}_{word}" for prefix in ("BEFORE", "KEPT", "DROP") for word in ("TITLE", "WHERE", "NOTES")) + ("CARD_CAL_NOW_TITLE", "CARD_FILE_NOW") \
     + ("CARD_MAIL_REPLY_TO", "CARD_MAIL_REPLY_TO_AT", "CARD_MAIL_REPLY_TO_DIFFERS", "CARD_MAIL_IN_REPLY", "CARD_MAIL_SUBJECT_REPLY") \
     + ("CARD_BOX_ITEM", "CARD_BOX_DRAFT_REPLY", "CARD_BOX_DRAFT_REPLY_DIFFERS", "CARD_BOX_DRAFT_REPLY_TO", "CARD_BOX_DRAFT_REPLY_SUBJECT") \
@@ -1477,9 +1478,12 @@ CARD_PRIVATE += ("CARD_MAIL_TO", "CARD_MAIL_CC", "CARD_MAIL_BCC", "CARD_MAIL_SUB
 # W4a: the name of a file a sender sent (CARD_FILE_SAVE) is shown to that sender, who may approve the save, and to a reader of the person's own items, and to no one else: not to the MCP
 # mode, not to another messaging sender. (The name of a file the service holds now, CARD_FILE_NOW, is in CARD_PRIVATE above.)
 CARD_PRIVATE += ("CARD_TODO_NOW_TITLE",)      # CB-5: the title of a task as the service holds it now (a completion's card), shown by the group `tasks-read` (CARD_PRIVATE_GROUP_OF); the title of a task the person is adding is their own words and is not private
+CARD_PRIVATE += ("CARD_MAIL_REPLY_MARKS", "CARD_BOX_REPLY_MARKS", "CARD_BOX_MARKS")      # W-FRAME: they say something about a subject that is private, and point at its line
+CARD_PRIVATE += ("CARD_CAL_AFTER_TITLE", "CARD_CAL_AFTER_WHERE")      # STATUS-PRIVATE-3: a change said as "add this to the title" is the title the calendar holds with the person's words added (ops_event_revise.py)
+CARD_PRIVATE += ("CARD_FILE_FOUND", "CARD_FILE_TRASH_NAME", "CARD_FILE_TRASH_FOLDER")      # STATUS-PRIVATE-3: the name and the folder of a file as the service holds them, shown by the group that reads files
 CARD_PRIVATE_OWNER = ("CARD_FILE_SENT", "CARD_FILE_SAVE")
 CARD_PRIVATE_GROUP = "ask-mail"
-CARD_PRIVATE_GROUP_OF = {"CARD_TODO_NOW_TITLE": "tasks-read"}      # CB-5: a private key that names its own group; every other private key is gated by CARD_PRIVATE_GROUP
+CARD_PRIVATE_GROUP_OF = {"CARD_TODO_NOW_TITLE": "tasks-read", **{key: "read-files" for key in ("CARD_FILE_FOUND", "CARD_FILE_TRASH_NAME", "CARD_FILE_TRASH_FOLDER")}}      # CB-5: a private key that names its own group; every other private key is gated by CARD_PRIVATE_GROUP
 PRIVATE_GROUPS = (CARD_PRIVATE_GROUP,) + tuple(g for g in dict.fromkeys(CARD_PRIVATE_GROUP_OF.values()) if g != CARD_PRIVATE_GROUP)      # the groups that show some private line
 CARD_MULTILINE = ("body", "text", "notes", "content", "change")      # the fields that may hold line ends and tabs (a message, a note, a file's text, a diff); every other field is one line
 CARD_REFUSED = ("Cc", "Cf", "Zl", "Zp", "Cs", "Co")      # control, format (a right-to-left override, a zero-width character), line and paragraph separator, surrogate, private use

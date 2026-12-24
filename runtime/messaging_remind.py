@@ -160,7 +160,7 @@ class Reminders:
         self.bridge.reply(chat, phrases.text("NT_EXPIRED", self.bridge.cfg(project)), project)
         return True
 
-    def answer(self, project: dict, chat: str, kind: str, text: str, reply_to=None) -> bool:
+    def answer(self, project: dict, chat: str, kind: str, text: str, reply_to=None, keep=None) -> bool:
         """The next update of a chat that has a question open: when it is a plain line (or a reply gesture) that answers it, it is handled here (True); any other
         update, a command, a file or a line that is not an answer, drops the question and is handled as a new one (False). A question older than DRAFT_SECONDS,
         or asked about another project, is already forgotten."""
@@ -173,6 +173,9 @@ class Reminders:
             return self.late(project, chat, kind, text) if draft["project"] == project["id"] else False
         if self.finish(project, chat, draft, kind, text, reply_to):
             return True
+        if keep is not None and kind in ("text", "natural", "reply") and not text.lstrip().startswith("/") and keep():
+            self.drafts[chat] = draft          # 1b: a line that is refused drops nothing: the question waits for its answer
+            return False
         self.discarded.add(chat)          # the line does not answer the question: a question it asks says the previous one was discarded
         return False
 

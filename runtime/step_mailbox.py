@@ -218,7 +218,7 @@ def _reply_of(account: str, entry: dict, live: dict, ref_subject: str) -> dict:
     reply_to = entry["reply_to_address"]
     return {"ref": entry["ref"], "id": entry["id"], "thread_id": thread if account == "google" else None, "message_id": message_id if account == "google" else None,
             "sender": sender, "reply_to": reply_to if reply_to and reply_to.lower() != sender.lower() else None, "subject": ref_subject,
-            "date": mailbox_document.local_text(live.get("date")), "snapshot_at": entry["snapshot_at"]}
+            "date": mailbox_document.local_text(live.get("date")), "snapshot_at": entry["snapshot_at"], **mailbox_document.marks_note(live.get("subject"), send_document.SUBJECT_MAX)}
 
 
 def _prepare(ctx: steps.Context, state: dict) -> dict:
@@ -262,7 +262,7 @@ def _prepare(ctx: steps.Context, state: dict) -> dict:
                 reply = _reply_of(account, entry, live, subject)
                 draft = {"to": [reply["sender"]], "cc": [], "bcc": [], "subject": mailbox_document.reply_subject(subject), "body": args["body"], "reply": reply}
             else:
-                draft = {"to": args["to"], "cc": args["cc"], "bcc": args["bcc"], "subject": args["subject"], "body": args["body"], "reply": None}
+                draft = {"to": args["to"], "cc": args["cc"], "bcc": args["bcc"], "subject": send_document.check_subject(args["subject"]), "body": args["body"], "reply": None}
             pieces.update(draft=draft)
         else:
             entries = args["messages"]
