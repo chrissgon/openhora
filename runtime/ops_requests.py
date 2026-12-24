@@ -80,13 +80,12 @@ def _route_request(ctx: dict, request_id: int, held: bool = False) -> dict:
         return {**_route_run(ctx, request), "recovered": recovered["tasks"]}
 
 
-def _router_call(ctx: dict, request: dict, text: str, *, reroute: bool = False, said: str | None = None, brief: str = "") -> dict:
+def _router_call(ctx: dict, request: dict, text: str, *, reroute: bool = False, brief: str = "") -> dict:
     """One run of the light router on a request, with text as the request's words (runtime/ops_simple_route.py): calls with
     no tools and no copy of the project. Returns {"out", "failed"} and, for a run that did not fail, "response", "body",
     "finish" (the arguments of route_run_finish), "common" (the payload keys every decision of the run carries) and "read"
     (router.read_route, or the quick answer as kind "direct"). A failed run is finished here; a run that did not fail is
-    finished by the caller, with its decision. `said` is the person's own line, given for a request of one line only: a reply
-    that names an operation (package NR-2) is believed against it, and without it such a reply is unclassified.
+    finished by the caller, with its decision.
     "rest" is what the router's choice leaves out of the request, "" otherwise."""
     cfg, store, skill = ctx["cfg"], ctx["store"], router.ROUTER_SKILL
     try:
@@ -146,7 +145,7 @@ def _router_call(ctx: dict, request: dict, text: str, *, reroute: bool = False, 
     if result["direct"]:
         read = {"kind": "direct", "next": result["direct"]}
     else:
-        read = router.read_route(result["response"], ignore_language=bool(request.get("language")), said=said)
+        read = router.read_route(result["response"], ignore_language=bool(request.get("language")))
     if result.get("why"):   # which answers of the router led to no route, for the decision's record
         read = {**read, "why": result["why"]}
     # A reply the router names nothing for is shown as the model wrote it, not as the lines code made of it.
@@ -208,7 +207,7 @@ def _route_run(ctx: dict, request: dict) -> dict:
     """One run of the router on a request of one delivery (stage 3's behaviour): a valid route becomes a plan (through
     plan.combine), a reply that asks a question, anything else a question that names the flow command."""
     store = ctx["store"]
-    call = _router_call(ctx, request, request["text"], said=ops_say.person_line(request["text"]))
+    call = _router_call(ctx, request, request["text"])
     out = call["out"]
     if call["failed"]:
         return out
@@ -238,10 +237,6 @@ def _route_run(ctx: dict, request: dict) -> dict:
     if read["kind"] == "direct":  # a direct turn: nothing to plan and nothing to ask; the conversation answers it
         core._stored(ctx, store.route_run_finish, out["run_id"], ending="done", **finish)
         out.update(status="ok", ending="done", routed=False, kind="direct", next=read["next"])
-        return out
-    if read["kind"] == "operation":   # an operation of the table of natural requests (package NR-2): nothing to plan and nothing to ask; the conversation executes it by code
-        core._stored(ctx, store.route_run_finish, out["run_id"], ending="done", **finish)
-        out.update(status="ok", ending="done", routed=False, kind="operation", operation={k: read[k] for k in ("name", "args", "when")})
         return out
     if read["kind"] == "question":
         decision = {"kind": "question", "title": phrases.en("TITLE_ROUTER_ASKS"), "body": body,

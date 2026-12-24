@@ -52,8 +52,6 @@ import phrases
 import plan
 import plan_confirm
 import route_pass as line_passes
-import router
-import skill_meta
 import turn_gate
 import event_lookup
 import line_card
@@ -79,7 +77,7 @@ def _requests():
 
 
 def _asks():
-    """runtime/ops_ask.py, found at call time (it imports this file): the hint, the owners of the runs, and `ask_held`, which ops_natural.py reaches through here."""
+    """runtime/ops_ask.py, found at call time (it imports this file): the hint, the owners of the runs, ."""
     return importlib.import_module("ops_ask")
 
 
@@ -876,33 +874,8 @@ def _drain_line(project: str, ctx: dict, message_id: int) -> dict:
 
 
 def _drain_route(project: str, ctx: dict, request_id: int) -> dict:
-    extras, reply = {}, None
-    with contextlib.ExitStack() as lock:      # ASK-AFTER-ROUTER: an `ask` the router names is answered before the router is let go, as for a line (`_say_route`)
-        lock.enter_context(core._route_lock(ctx["cfg"]))
-        done = _requests()._route_request(ctx, request_id, held=True)
-        held = _names_held(done)
-        if not held:
-            lock.close()
-        if done.get("kind") == "operation":      # the router named an operation of the table (NR-2): not dropped, and not left on "Route it": it is answered as a line would be
-            reply = _run_named(project, ctx, request_id, done["operation"], DRAIN, None, extras, held)
-    if done.get("kind") == "operation":
-        _say_and_unqueue(ctx, "route", request_id, text=extras.get("stored") or reply or phrases.text("NO_REPLY", ctx["cfg"]), task_id=request_id, run_id=extras.get("run_id", done.get("run_id")))
-        return {"routed": "route", "request_id": request_id, "pending_id": None, "ran": True, "operation": done["operation"]["name"]}
+    done = _requests()._route_request(ctx, request_id)
     return {"routed": "route", "request_id": request_id, "pending_id": done.get("pending_id"), "ran": True}
-
-
-def _names_held(routed: dict) -> bool:
-    """Whether the router named an operation that runs a model under the router's own lock (`ops_natural.HELD_OPS`): a line or a queued request answers it with the lock still held (ASK-AFTER-ROUTER,
-    LINE-ONCE-2). Every other operation takes the locks it needs itself."""
-    return routed.get("kind") == "operation" and routed["operation"].get("name") in ops_natural.HELD_OPS
-
-
-def _run_named(project: str, ctx: dict, request_id: int, operation: dict, channel: str, sender, extras: dict, held: bool) -> str:
-    """The reply for an operation the router only named (NR-2): the request is cancelled by code, and the dispatcher believes the operation against the line the request holds, checks the policy as the
-    typed command is, and executes it. `held`: the caller is inside the router's lock and stays in it until this returns, so an operation of `HELD_OPS` goes on in it and takes none."""
-    line = person_line(core._stored(ctx, ctx["store"].task_get, request_id)["text"])
-    _close_by_code(ctx, request_id, "code:operation")
-    return ops_natural.run_routed(project, ctx, operation, line, _natural_channel(channel), sender, extras, held=held)
 
 
 def _plan_line(task: dict, cfg, channel) -> str:
@@ -1149,13 +1122,6 @@ def _say_route(project: str, ctx: dict, said: str, line_id: int, channel: str, a
     line_stage.publish("plan")      # S19: the planning agent is about to work
     with contextlib.ExitStack() as lock:      # the router's, entered by `_route_line`; let go when the block ends, whatever ends it
         request_id, routed = _route_line(project, ctx, said, line_id, channel, lock, answer_to, after, sender)
-        held = _names_held(routed)
-        if not held:
-            lock.close()
-        if routed.get("kind") == "operation":
-            reply = _run_named(project, ctx, request_id, routed["operation"], channel, sender, extras, held)      # ASK-AFTER-ROUTER: no other shell gets in between the router and the `ask` it named
-            extras["task_id"] = request_id      # an `ask` reply too: it is shown by its run (limit L50) and, the request being closed by code, it is no part of the router's memory
-            return reply, None, None, True, extras.get("run_id", routed.get("run_id"))
     if routed.get("queued"):  # a run began after the check, or older entries wait: the request waits for its turn
         return phrases.text("QUEUED_REQUEST", ctx["cfg"], request=request_id), request_id, None, False, None
     if routed.get("kind") == "direct":

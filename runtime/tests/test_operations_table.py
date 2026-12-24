@@ -88,7 +88,7 @@ NOT_OPERATIONS = extend("operations_table.NOT_OPERATIONS", {"store_module", "con
                   # run and ask share; ops_core.py: the attribution of those runs to an agent
                   "run_owners", "hint", "routed", "execute", "attributed", "asked_by", "with_asker",
                   # ops_ask.py (ASK-AFTER-ROUTER): the `ask` of a caller in code that holds the router's lock (ops_natural.py); no shell reaches it
-                  "ask_held",
+
                   # ops_reminders.py: what the messaging bridge asks of the store to send a reminder, and the clock, beside the three operations (no sender can type them)
                   "reminders_due", "reminders_sent", "reminders_retry", "local_at", "local_of", "day_start",
                   # BL2a (D5): the bridge's entries for the sender's live "Shall I go ahead?" (ops_say.py) and the sender's stop word that ends their own search (ops_research.py `stop`, ops.py `research_stop`)

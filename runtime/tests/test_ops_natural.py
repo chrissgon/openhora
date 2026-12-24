@@ -48,7 +48,6 @@ PROFILES = {"owner": ["read", "talk", "ask", "reminders", "brakes", "retry", "ap
 SENDERS = {"telegram": [{"id": OWNER, "policy": "owner"}, {"id": READER, "policy": "reader"}, {"id": NOTALK, "policy": "notalk"},
                         {"id": MAILER, "policy": "mailer"}, {"id": ASKER, "policy": "asker"}, {"id": PLAIN, "policy": "plain"}]}
 FLOW = "Route: flow-demo (flow, pending)\nWhy: a market question\nNext: the market task.\n"
-OPERATION = "Route: none (operation)\nOperation: {name}\n"
 
 
 pytestmark = pytest.mark.usefixtures("tier1_forms")      # S41-11: every closed form claims a line in this file, as it did
@@ -377,38 +376,6 @@ def test_limit_54_an_operation_that_a_row_does_not_list_for_the_channel_is_the_t
     reply = ops_natural.run(world["path"], ctx, "reminders", {}, "a line", "mcp", None, {})
     assert reply == "error: /reminders is done in the terminal or on the page" and spied == {}
     assert ops_natural.run(world["path"], ctx, "agents", {}, "a line", "chat", None, {}) != reply, "the conversation's own shell is the terminal's equal"
-
-
-def test_limit_54_an_argument_the_line_does_not_bear_out_is_never_passed_to_an_operation(world, monkeypatch):
-    spied = spy_all(monkeypatch)
-    ctx = ops_core.context(world["path"])
-    for name, args, line in (("reminder-forget", {"reminder_id": 9}, "forget reminder 3"), ("artifact", {"path": "docs/secret.md"}, "show docs/plan.md"),
-                             ("remind", {"text": "renew the library card"}, "remind me to water the ferns")):
-        reply = ops_natural.run_routed(world["path"], ctx, {"name": name, "args": args, "when": None}, line, "page", None, {})
-        assert reply == phrases.text("NAT_NOT_BELIEVED", None), name
-    assert spied == {}
-
-
-def test_limit_54_a_router_normalised_time_makes_no_reminder_until_the_person_confirms_it(world, monkeypatch):
-    with_senders(world)
-    import functools
-    real, seen = ops.remind, []
-
-    @functools.wraps(real)
-    def spy(*a, **k):
-        seen.append(k)
-        return real(*a, **k)
-    monkeypatch.setattr(ops, "remind", spy)
-    ctx = ops_core.context(world["path"])
-    rows = lambda: ctx["store"].reminders_list(ctx["conn"], None)
-    reply = ops_natural.run_routed(world["path"], ctx, {"name": "remind", "args": {"text": "recoger el paquete en la porteria"}, "when": "2026-10-23 17:00"},
-                                   "recuerdame el viernes a las 17 recoger el paquete en la porteria", "messaging", KEY["owner"], {})
-    assert pk.said(reply, "NT_CONFIRM_TEXT", None, text="recoger el paquete en la porteria") and rows() == [], "asked, not made"
-    assert [k["said"] for k in seen] == ["2026-10-23 17:00 recoger el paquete en la porteria"] and seen[0]["channel"] == "messaging" and seen[0]["sender"] == KEY["owner"]
-    done = ops_turn.dispatch_rows(ops_turn.TAKE_ROWS, world["path"], ctx, "yes", "messaging", None, KEY["owner"], {})[0]      # S41-3: what `ops_natural.take` was (the five rows of the table that take a line of code)
-    assert seen[-1]["when"] == "2026-10-23 17:00" and seen[-1]["channel"] == "messaging" and seen[-1]["sender"] == KEY["owner"], \
-        "the moment shown is the moment made, called with the carrying channel and the sender, as the typed command is"
-    assert pk.said(done, "NT_SET_TEXT", None, id=1, when="Fri 23/10 at 17:00 (BRT)", text="recoger el paquete en la porteria") and [r["text"] for r in rows()] == ["recoger el paquete en la porteria"]
 
 
 # --- the rest of the contract ---------------------------------------------------------------------------------------------------------------
