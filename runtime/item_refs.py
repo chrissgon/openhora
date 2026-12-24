@@ -73,7 +73,8 @@ SUBJECT_MAX = 120
 SNAPSHOT_READERS = (None, "terminal", "chat", "page")
 READ_GROUP = "ask-mail"
 TASKS_GROUP = "tasks-read"      # CB-5: the group that shows the title of a task the service holds now on a card (runtime/phrases.py CARD_PRIVATE_GROUP_OF; a test holds the two equal)
-PRIVATE_GROUPS = (READ_GROUP, TASKS_GROUP)
+FILES_GROUP = "read-files"     # STATUS-PRIVATE-3: the group that shows the name and the folder of a file on the card of its move to the trash
+PRIVATE_GROUPS = (READ_GROUP, TASKS_GROUP, FILES_GROUP)
 
 ITEM_REF = re.compile(r"([a-z0-9][a-z0-9-]{0,39})#([0-9]{1,4})")
 CREATED_REF = re.compile(r"created:([1-9][0-9]{0,8})")
@@ -155,10 +156,10 @@ def private_groups(ctx: dict, channel, sender=None) -> frozenset:
     if channel is not None and not (isinstance(channel, str) and channel):
         return frozenset(held)
     if ops_actor.label(cfg, channel, sender) in SNAPSHOT_READERS:
-        held.add(TASKS_GROUP)
+        held.update(PRIVATE_GROUPS)
     elif channel == ops_actor.MESSAGING and ops_actor.split(sender)[0]:
-        if TASKS_GROUP in (operations.effective_groups(ops_actor.MESSAGING, cfg.get("channels"), sender) or ()):
-            held.add(TASKS_GROUP)
+        groups = operations.effective_groups(ops_actor.MESSAGING, cfg.get("channels"), sender) or ()
+        held.update(group for group in (TASKS_GROUP, FILES_GROUP) if group in groups)
     return frozenset(held)
 
 

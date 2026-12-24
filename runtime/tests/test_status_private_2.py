@@ -29,8 +29,8 @@ def test_a_card_read_by_a_line_of_the_mcp_mode_hides_what_its_own_call_hides(wor
     card = changed(world)
     assert TITLE not in json.dumps(ops.pending(world["path"], card, channel="mcp"))
     said = ops.say(world["path"], f"/pending {card}", channel="mcp")["reply"]
-    assert TITLE not in said and "Haircut with Pat" in said
-    assert "Haircut with Pat" in ops.conversation(world["path"], channel="mcp")["messages"][-1]["text"], "a card with no private line left is shown as it is"
+    assert TITLE not in said and "CARD_CAL_NOW_WHEN" in said
+    assert "CARD_CAL_NOW_WHEN" in ops.conversation(world["path"], channel="mcp")["messages"][-1]["text"], "a card with no private line left is shown as it is"
     for channel in ("terminal", "page"):
         assert TITLE in ops.say(world["path"], f"/pending {card}", channel=channel)["reply"], channel
 
