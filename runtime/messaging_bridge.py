@@ -306,12 +306,24 @@ def line_group(text):
 
 def queueable(text) -> bool:
     """Whether a line may wait for the project: a plain line, or the slash command `new` or `ask` (with or without `@bot`). Any other command is an
-    act of the table (`/cancel`, `/approve`, `/progress`...) and is refused as it always was: a brake kept behind the run it should stop is of no use."""
+    act of the table (`/approve`, `/progress`...) and is never kept: a busy project refuses it, except a command of `SLOT_FREE_COMMANDS`, which takes no
+    slot (`slot_free`). A brake kept behind the run it should stop is of no use."""
     text = (text or "").strip()
     if not text.startswith("/"):
         return bool(text)
     word = text[1:].split(None, 1)
     return bool(word) and word[0].split("@", 1)[0].lower() in QUEUE_COMMANDS
+
+
+# The typed commands that stop work, or undo a stop (#1414): each calls no model, so its job takes no model slot and it runs while the planning agent answers.
+SLOT_FREE_COMMANDS = ("cancel", "stop-task", "retry")
+
+
+def slot_free(operations, text):
+    """The name of the command when the line is a typed command of `SLOT_FREE_COMMANDS` as the conversation reads it (`operations.parse_chat`: a missing or
+    wrong number is not one), else None. The name only labels the job."""
+    parsed = operations.parse_chat((text or "").strip())
+    return parsed[0] if parsed and parsed[0] in SLOT_FREE_COMMANDS else None
 
 
 def reason_of(error) -> str:
@@ -1945,10 +1957,11 @@ class Bridge(shell_kit.Jobs):
         self.start(project, chat, op, self.line(project, chat, text, None, moment=moment), moment)
 
     def say_queue(self, project: dict, chat: str, text: str, route_pass=None, moment=None) -> None:
-        """The last row of the stage `bridge-say`: the line is started, or kept in the queue of the project (BQ-1), as `say` always did once nothing before it took the line. `route_pass` is the pass the
+        """The last row of the stage `bridge-say`: the line is started, or kept in the queue of the project (BQ-1), as `say` always did once nothing before it took the line. A command is never kept: it is
+        started as a job labelled `say`, or, for a command of `SLOT_FREE_COMMANDS`, with that command's name, whose row takes no model slot; it runs `say` either way. `route_pass` is the pass the
         decide leg handed back with the line (S41-11): the route leg carries it, so that the interpreter is not asked a second time; `moment` is the one that leg had."""
         if not queueable(text):
-            self.start_line(project, chat, "say", text)
+            self.start_line(project, chat, slot_free(self.ops.operations, text) or "say", text)
             return
         moment = self.arrived(project, chat, text) if moment is None else moment
         with self.queue_lock:
