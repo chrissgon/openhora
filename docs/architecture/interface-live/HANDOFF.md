@@ -99,11 +99,11 @@ Playwright is `playwright==1.63.0` only, with its pinned headless shell, never t
 - After a jump of several entries in the browser's history, a close can go Back to another route of the page than the parent (W2-140).
 - Report to the maintainer: the unpinned downloads of this work (Playwright, in `DECISIONS.md`).
 
-## Later polish (API-B6 review; not checked again after API-B7)
+## Later polish (API-B6 review; all still true in the tree after API-B7, read on 2026-12-24)
 
-- L9: on the phone the selects (about 22 px) and the director's and sound search's fields (about 24 px) are small targets; "Follow the look" sits above its label.
-- N1: technical words reach the person: `stock_off`, `no_set` and command names, 64-digit hashes, slot names such as "beat7".
-- N2: a preview's words are drawn twice (under the button and as the notice); "1 changes" and "2 candidates for 1 slots" come from the service.
+- L9: on the phone the selects and the director's and sound search's fields are small targets (no stylesheet rule gives them a minimum height; the review read about 22 and 24 px); "Follow the look" sits above its label.
+- N1: technical words reach the person: config keys and command names in refusals, 64-digit hashes, slot names such as "beat7".
+- N2: the words of a search preview are drawn twice (under the button and as the section's notice); "1 changes" and "2 candidates for 1 slots" come from the service's sentences.
 - N3: the sound search field takes 80 characters and the service 60 plain letters, so the limit is learnt by a refusal.
 - N4: the credit lines of the sounds' approval, and `already` and `warnings` of a keep's preview, are not drawn.
 
