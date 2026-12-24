@@ -470,13 +470,13 @@ def test_a_job_that_ends_late_does_not_change_the_world_the_line_meets(sid, tmp_
     after its call returns: the pre-state must wait for it (`entry_kit.slot_free`), and the outcome is the golden's."""
     real = shell_kit.Jobs._run_job
 
-    def run(self, job, call, exclusive):
+    def run(self, job, call, exclusive, key=None):
         def slow():
             try:
                 return call()
             finally:
                 time.sleep(0.5)      # the tail of a job: the result is recorded, the slot is not yet free
-        return real(self, job, slow, exclusive)
+        return real(self, job, slow, exclusive, key)
     monkeypatch.setattr(shell_kit.Jobs, "_run_job", run)
     _, recorded = rp.golden()
     scenario = next(s for s in rp.corpus() if s["id"] == sid)
