@@ -52,6 +52,8 @@ export const MAP_SCALE = 2;
 export const FADE_MS = 1_200;
 export const LAMP_WARM = /** @type {Rgb} */ ([255, 236, 196]);
 export const STREET_WARM = /** @type {Rgb} */ ([255, 214, 150]);
+/** The light of a bonfire, warmer than a street lamp's. */
+export const FIRE_WARM = /** @type {Rgb} */ ([255, 160, 80]);
 export const SCREEN_COOL = /** @type {Rgb} */ ([196, 222, 255]);
 /** The hour a world reads in Automatic when it has no zone or no wall clock: full day, the neutral light. */
 export const NO_CLOCK_HOUR = 12;
@@ -298,11 +300,11 @@ export function lightMapOf(scene, amb, levels) {
 export const LIGHT_TILE = 2048;
 
 /**
- * What falls in one tile of the city's outside light (CITY-WORLD, 6.8, R2-M3): the ambient fill, the halos of the street lamps, the window spill under each
+ * What falls in one tile of the city's outside light (CITY-WORLD, 6.8, R2-M3): the ambient fill, the halos of the street lamps and of the bonfires, the window spill under each
  * shown interior's lit windows and the glow on the pavement under each lit window of a facade that is not hidden. Pure: it lists, and `drawLightMap`
- * (blocks/world-light.js) draws the list on the main thread. `scene` is `{ ambient, lamps, spill, glows }` in world px (a lamp is its foot, the halos are
+ * (blocks/world-light.js) draws the list on the main thread. `scene` is `{ ambient, lamps, fires, spill, glows }` in world px (a lamp or a bonfire is its foot, `fires` may be left out, the halos are
  * `spillOf`'s, moved to the world); `tile` is its rectangle `{ x, y, w, h }`, and the halos in the list are relative to its corner. Empty by day: no halo.
- * @param {{ ambient: Ambient, lamps: { x: number, y: number }[], spill: LightMap["halos"], glows: LightMap["halos"] }} scene
+ * @param {{ ambient: Ambient, lamps: { x: number, y: number }[], fires?: { x: number, y: number }[], spill: LightMap["halos"], glows: LightMap["halos"] }} scene
  * @param {{ x: number, y: number, w: number, h: number }} tile
  * @returns {{ w: number, h: number, fill: Rgb, rects: LightMap["rects"], vignettes: LightMap["vignettes"], halos: LightMap["halos"] }}
  */
@@ -323,6 +325,12 @@ export function paintLightTile(scene, tile) {
     for (const l of scene.lamps) {
       add({ rgb: STREET_WARM, size: 64, cx: l.x, cy: l.y + 2, w: 120, h: 84, alpha: Math.min(1, k) });
       add({ rgb: STREET_WARM, size: 64, cx: l.x, cy: l.y - head, w: 30, h: 24, alpha: Math.min(1, 0.7 * k) });
+    }
+    // a bonfire's own light, by the lamps' rule of when and how much: a small core on its flames and a pool on the boards, narrow enough to stay apart from the
+    // patio's two posts (still, never flickering)
+    for (const f of scene.fires || []) {
+      add({ rgb: FIRE_WARM, size: 64, cx: f.x, cy: f.y - 4, w: 88, h: 60, alpha: Math.min(1, k) });
+      add({ rgb: FIRE_WARM, size: 64, cx: f.x, cy: f.y - 13, w: 36, h: 30, alpha: Math.min(1, k) });
     }
     for (const hl of scene.spill) add(hl);
     for (const hl of scene.glows) add(hl);

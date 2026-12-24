@@ -814,16 +814,24 @@ function compose(slice, at, dress) {
 }
 
 /**
- * The feet of a block's lamps, and nothing else placed: what a light tile needs, at a small part of a composition's time. The lamps are asked in the placer's first
- * layer, so these are `blockDecor`'s lamps, in its order. Not memoised (the painter keeps them).
+ * The feet of a block's lights, and as little else placed as they need: what a light tile needs, at a small part of a composition's time. The lamps are asked in the
+ * placer's first layer; a bonfire is a dress item, so only under a dress with one (June) is the placing carried on to that layer. Both lists are `blockDecor`'s
+ * pieces, in its order. Not memoised (the painter keeps them).
  * @param {import("./plan.js").PlanSlice | CityPlan} slice @param {{ x: number, y: number }} at @param {string | null} dress
- * @returns {{ x: number, y: number }[]}
+ * @returns {{ lamps: { x: number, y: number }[], fires: { x: number, y: number }[] }}
  */
-export function lampsOf(slice, at, dress) {
-  const asked = requestsOf(slice, at, dress, LAYER.structure);
-  if (!asked) return [];
-  return placeRequests(asked, LAYER.structure).items.filter((it) => it.kind === "lamp").map((it) => ({ x: it.x, y: it.y }));
+export function lightsOf(slice, at, dress) {
+  const places = dress && Object.prototype.hasOwnProperty.call(DRESS_ITEMS, dress) ? DRESS_ITEMS[dress] : null;
+  const last = places && places.patio.some((it) => it.kind === "bonfire") ? LAYER.dress : LAYER.structure;
+  const asked = requestsOf(slice, at, dress, last);
+  if (!asked) return { lamps: [], fires: [] };
+  const { items } = placeRequests(asked, last);
+  const feet = (/** @type {string} */ kind) => items.filter((it) => it.kind === kind).map((it) => ({ x: it.x, y: it.y }));
+  return { lamps: feet("lamp"), fires: feet("bonfire") };
 }
+
+/** The lamps of `lightsOf`. @param {import("./plan.js").PlanSlice | CityPlan} slice @param {{ x: number, y: number }} at @param {string | null} dress */
+export const lampsOf = (slice, at, dress) => lightsOf(slice, at, dress).lamps;
 
 /** The most bytes of composed blocks kept per realm (the main thread and each Worker hold one memo; estimated as the length of their JSON, a lower bound of the heap): the least recently used go first (6.5). */
 const MEMO_BYTES = 2 * 1024 * 1024;

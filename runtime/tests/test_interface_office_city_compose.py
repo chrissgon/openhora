@@ -1199,6 +1199,57 @@ console.log(JSON.stringify({ day: pools(13).length, feet: [88, 162].map((x) => n
 
 
 @needs_node
+def test_the_fires_of_a_block_are_the_composed_bonfires_and_only_june_has_any(tmp_path):
+    """CW7: `lightsOf` places only as far as a light needs; in every dress its two lists are the composed block's lamps and bonfires."""
+    out = run_node(tmp_path, CHECK + r"""
+import { lightsOf } from "@JS@/office/city/compose.js";
+const bad = [];
+let fires = 0, other = 0;
+for (const cols of [3, 6, 10, 12]) {
+  const plan = cityPlan(Array.from({ length: 7 }, (_, i) => ({ id: "p" + i, cols })));
+  for (const blk of plan.blocks) for (const dress of IDS) {
+    const { items } = blockDecor(plan, blk.b, dress);
+    const got = lightsOf(plan, blk.b, dress);
+    const want = (kind) => JSON.stringify(items.filter((i) => i.kind === kind).map((i) => ({ x: i.x, y: i.y })));
+    if (JSON.stringify(got.fires) !== want("bonfire") || JSON.stringify(got.lamps) !== want("lamp")) bad.push([cols, dress, blk.b.x, blk.b.y]);
+    if (dress === "june") fires += got.fires.length; else other += got.fires.length;
+  }
+}
+console.log(JSON.stringify({ fires, other, bad: bad.slice(0, 5) }));
+""")
+    assert out["bad"] == [] and out["fires"] > 0 and out["other"] == 0, out
+
+
+@needs_node
+def test_a_bonfire_glows_at_night_warmer_than_a_lamp_and_apart_from_the_patios_two(tmp_path):
+    out = run_node(tmp_path, CHECK + r"""
+import { partsOf } from "@JS@/office/city/plan.js";
+import { lightsOf } from "@JS@/office/city/compose.js";
+import { FIRE_WARM, STREET_WARM, paintLightTile } from "@JS@/office/lighting.js";
+import { ambientAt } from "@JS@/office/daylight.js";
+const plan = cityPlan([{ id: "x", cols: 5 }]), f = plan.buildings[0];
+const east = partsOf(plan, f.b).lots.find((l) => l.kind === "garden" && l.side === 1), y = f.y + f.h - 172;
+const tile = { x: east.x, y, w: 260, h: 170 };
+const { lamps, fires } = lightsOf(plan, f.b, "june");
+const halos = (hour, extra) => paintLightTile({ ambient: ambientAt(hour), lamps, spill: [], glows: [], ...extra }, tile).halos;
+const night = halos(23, { fires }), without = halos(23, {});
+const mine = night.filter((h) => h.rgb === FIRE_WARM), posts = night.filter((h) => h.w === 120 && h.cy === 115);
+// whether a halo's centre is inside another's ellipse
+const reaches = (a, b) => ((b.cx - a.cx) / (a.w / 2)) ** 2 + ((b.cy - a.cy) / (a.h / 2)) ** 2 < 1;
+console.log(JSON.stringify({
+  day: halos(13, { fires }).length, mine: mine.length, added: night.length - without.length, posts: posts.length,
+  apart: mine.every((m) => posts.every((p) => !reaches(m, p) && !reaches(p, m))),
+  atTheFire: mine.every((h) => h.cx === 128 && h.cy < 73 && h.cy > 49),
+  strength: mine.every((h) => h.alpha === posts[0].alpha),
+  warmer: FIRE_WARM[1] < STREET_WARM[1] && FIRE_WARM[2] < STREET_WARM[2],
+  // lit at the same moment as the lamps: at every quarter hour, both or neither
+  sameMoment: Array.from({ length: 96 }, (_, i) => i / 4).every((hour) => halos(hour, { fires }).some((h) => h.rgb === FIRE_WARM) === halos(hour, {}).length > 0),
+}));
+""")
+    assert out == {"day": 0, "mine": 2, "added": 2, "posts": 2, "apart": True, "atTheFire": True, "strength": True, "warmer": True, "sameMoment": True}, out
+
+
+@needs_node
 def test_the_tables_of_one_patio_share_a_palette(tmp_path):
     """`props.js` draws a table in one of three palettes, by `seed % 3`: one patio is one cafe, and projects may differ."""
     out = run_node(tmp_path, CHECK + PATIOS + r"""

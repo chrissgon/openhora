@@ -5,7 +5,7 @@
 import { FACADE_STYLES, FACADE_VARIANTS } from "../office/art/city/facade.js";
 import { fnv1a32 } from "../office/hash.js";
 import { floorMean } from "../office/art/city/surface.js";
-import { COMPOSE_VERSION, lampsOf } from "../office/city/compose.js";
+import { COMPOSE_VERSION, lightsOf } from "../office/city/compose.js";
 import { blocksIn, sliceOf as planSlice } from "../office/city/plan.js";
 import { yardRows } from "../office/city/sizes.js";
 
@@ -130,7 +130,7 @@ export function worldPainter(service) {
     /** Interior pictures: mounted plus hidden (at most 12 on the desk, 7 on the phone). */
     interiors: createPictureCache(),
   };
-  /** The lamps of the blocks asked, by `"<slice key>|<bx>,<by>|<dress>"`, the least recently used first. @type {Map<string, { x: number, y: number }[]>} */
+  /** The lights (lamps and bonfires) of the blocks asked, by `"<slice key>|<bx>,<by>|<dress>"`, the least recently used first. @type {Map<string, ReturnType<typeof lightsOf>>} */
   const lampsKept = new Map();
   /** @param {CityPlan | PlanSlice} plan @param {{ x: number, y: number }} b @param {string | null} dress */
   const lampKey = (plan, b, dress) => `${plan.key}|${b.x},${b.y}|${dress || ""}`;
@@ -140,11 +140,11 @@ export function worldPainter(service) {
    */
   const lampBlocks = (plan, rect) => blocksIn(plan, { x: rect.x - 64, y: rect.y - 64, w: rect.w + 128, h: rect.h + 128 });
   /** @param {CityPlan | PlanSlice} plan @param {{ x: number, y: number }} b @param {string | null} dress */
-  const blockLamps = (plan, b, dress) => {
+  const blockLights = (plan, b, dress) => {
     const key = lampKey(plan, b, dress);
     let list = lampsKept.get(key);
     if (list) lampsKept.delete(key);
-    else list = lampsOf(plan, b, dress);
+    else list = lightsOf(plan, b, dress);
     keep(lampsKept, key, list, LAMPS_KEPT);
     return list;
   };
@@ -223,7 +223,18 @@ export function worldPainter(service) {
     lamps(plan, dress, rect) {
       /** @type {{ x: number, y: number }[]} */
       const out = [];
-      for (const blk of lampBlocks(plan, rect)) for (const l of blockLamps(plan, blk.b, dress)) out.push(l);
+      for (const blk of lampBlocks(plan, rect)) for (const l of blockLights(plan, blk.b, dress).lamps) out.push(l);
+      return out;
+    },
+    /**
+     * The bonfires (feet, world px) of the same blocks, kept with their lamps: none but under June's dress.
+     * @param {CityPlan | PlanSlice} plan @param {string | null} dress @param {{ x: number, y: number, w: number, h: number }} rect
+     * @returns {{ x: number, y: number }[]}
+     */
+    fires(plan, dress, rect) {
+      /** @type {{ x: number, y: number }[]} */
+      const out = [];
+      for (const blk of lampBlocks(plan, rect)) for (const l of blockLights(plan, blk.b, dress).fires) out.push(l);
       return out;
     },
     /**
@@ -235,7 +246,7 @@ export function worldPainter(service) {
       for (const blk of lampBlocks(plan, rect)) {
         if (lampsKept.has(lampKey(plan, blk.b, dress))) continue;
         if (!more()) return false;
-        blockLamps(plan, blk.b, dress);
+        blockLights(plan, blk.b, dress);
       }
       return true;
     },
