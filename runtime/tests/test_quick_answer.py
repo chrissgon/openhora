@@ -46,7 +46,9 @@ def test_an_empty_reply_is_no_answer():
         assert quick_answer.read(reply) is None
 
 
-def test_a_long_reply_is_cut():
+def test_a_long_reply_is_cut_at_the_end_of_a_word():
+    assert quick_answer.read("word " * 400) == " ".join(["word"] * 180)
+    assert quick_answer.read("abcdefg " * 200) == " ".join(["abcdefg"] * 112)
     assert quick_answer.read("a" * 2000) == "a" * quick_answer.MAX_CHARS
 
 

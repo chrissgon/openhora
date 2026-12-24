@@ -53,10 +53,15 @@ def build_prompt(request: str, project: str, language: str, answers=(), instruct
 
 
 def read(reply: str):
-    """The reply with what looks like a credential removed, cut to MAX_CHARS; None for an empty one. Masked before the cut:
-    a credential cut in two would no longer be found."""
+    """The reply with what looks like a credential removed, cut to MAX_CHARS at the end of a word; None for an empty one.
+    Masked before the cut: a credential cut in two would no longer be found."""
     text = (reply or "").encode("utf-8", "replace").decode("utf-8").strip()
-    text = workcopy.masked_reply(text)[0][:MAX_CHARS].rstrip()
+    text = workcopy.masked_reply(text)[0]
+    if len(text) > MAX_CHARS:
+        kept = text[:MAX_CHARS]
+        if not (text[MAX_CHARS].isspace() or kept[-1].isspace()):   # the cut is inside a word, which goes; a reply of one long word is cut as it is
+            kept = (kept.rsplit(None, 1)[:-1] or [kept])[0]
+        text = kept.rstrip()
     return text or None
 
 
