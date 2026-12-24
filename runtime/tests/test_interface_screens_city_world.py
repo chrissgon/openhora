@@ -926,7 +926,7 @@ def test_no_focus_or_search_can_scroll_the_worlds_box():
     for selector in (".wb-scr-02-city", ".wb-scr-02-world", ".wb-scr-03-world"):
         line = next(x for x in SCREENS_CSS.splitlines() if x.startswith(selector + " {"))
         assert re.findall(r"overflow:\s*([a-z]+)", line) == ["hidden", "clip"], f"{selector}: clip where it is known, hidden before it: {line}"
-    card = next(x for x in SCREENS_CSS.splitlines() if x.startswith(".wb-scr-02-twin > .wb-blk-wp-twin {"))
+    card = next(x for x in SCREENS_CSS.splitlines() if x.startswith(".wb-scr-02-twin > * {"))
     assert "max-height: 100%" in card and "overflow-y: auto" in card, f"and the world's list scrolls in its own card, so that every row can be reached: {card}"
 
 
