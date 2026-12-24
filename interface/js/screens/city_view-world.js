@@ -18,6 +18,7 @@ import { createWorldTwin } from "../blocks/world-twin.js";
 import { drawLightMap } from "../blocks/world-light.js";
 import { attachInput, keyAction } from "../blocks/world-input.js";
 import { createCameraControl } from "../office/camera-control.js";
+import { INSET_GAP } from "../office/viewport.js";
 import { createLoop } from "../office/loop.js";
 import { buildingBox } from "../office/city/sizes.js";
 import { createLighting, LIGHT_TILE, paintLightTile } from "../office/lighting.js";
@@ -1162,16 +1163,29 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
   /** The names on the page as the last drawn frame chose them, and the zoom it chose them at. @type {{ zoom: number, at: Map<string, { f: Footprint, above: boolean, width: number }> }} */
   const named = { zoom: 0, at: new Map() };
 
-  /** Where a building's name stands on the screen now, kept inside its edge. @param {Footprint} f @param {number} width @param {boolean} above @returns {Box} */
+  /** The view less what the panels cover (the names' free area, W2-146): the margins' gap given back above and below, the edge kept at the sides. */
+  function freeArea() {
+    const c = control.camera, i = c.insets;
+    return { x0: i.left + LABEL_EDGE, x1: c.viewW - i.right - LABEL_EDGE, y0: Math.max(0, i.top - INSET_GAP), y1: Math.min(c.viewH, c.viewH - i.bottom + INSET_GAP) };
+  }
+
+  /**
+   * Where a building's name stands on the screen now, on one of its two places: 8 px under its foot, or directly over its top (the roof in the city, the whole footprint inside, where the
+   * rooms fill it). Null when the whole name does not fit there in the free area: it is never moved over its building. x is centred on the part of the building in that area.
+   * @param {Footprint} f @param {number} width @param {boolean} above @returns {Box | null}
+   */
   function nameBox(f, width, above) {
     const c = control.camera;
     const z = c.zoom;
+    const a = freeArea();
+    const top = mode === "city" ? boxOf(f).y : f.y;
+    const y = above ? (top - c.y) * z + c.viewH / 2 - LABEL_H : (f.y + f.h - c.y) * z + c.viewH / 2 + BELOW;
     const left = (f.x - c.x) * z + c.viewW / 2;
-    // over the part of the building that is on the screen, and kept inside the screen's edge: a building cut by the edge still has its name, readable
-    const seen = (Math.max(left, 0) + Math.min(left + f.w * z, c.viewW)) / 2;
-    const x = Math.min(Math.max(seen - width / 2, LABEL_EDGE), c.viewW - LABEL_EDGE - width);
-    const y = above ? (boxOf(f).y - c.y) * z + c.viewH / 2 - LABEL_H : (f.y + f.h - c.y) * z + c.viewH / 2 + BELOW;
-    return { x, y: Math.min(Math.max(y, 0), Math.max(0, c.viewH - LABEL_H)), w: width, h: LABEL_H };
+    const from = Math.max(left, a.x0), to = Math.min(left + f.w * z, a.x1);
+    // half a px of room for the arithmetic: a name that stands exactly on a limit is on it
+    if (from >= to || width > a.x1 - a.x0 + 0.5 || y < a.y0 - 0.5 || y + LABEL_H > a.y1 + 0.5) return null;
+    const x = Math.min(Math.max((from + to) / 2 - width / 2, a.x0), a.x1 - width);
+    return { x, y, w: width, h: LABEL_H };
   }
 
   /** Write a name's place. @param {HTMLElement} label @param {Box} box @param {boolean} above */
@@ -1185,7 +1199,11 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
     if (named.zoom !== control.camera.zoom) return;
     for (const [id, n] of named.at) {
       const label = labelEls.get(id);
-      if (label) placeName(label, nameBox(n.f, n.width, n.above), n.above);
+      if (!label) continue;
+      const box = nameBox(n.f, n.width, n.above);
+      // hidden by `visibility`: the block's own rule sets `display`, which beats the `hidden` attribute
+      label.style.setProperty("visibility", box ? "" : "hidden");
+      if (box) placeName(label, box, n.above);
     }
   }
 
@@ -1196,6 +1214,7 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
     const c = control.camera;
     const z = c.zoom;
     const viewBox = { x: 0, y: 0, w: c.viewW, h: c.viewH };
+    const area = freeArea();
     if (names.of !== model.projects) names = { of: model.projects, at: new Map(model.projects.map((q) => [q.id, q.name])) };
     mode = labelMode(a, mode);
     const order = [...plan.buildings];
@@ -1210,18 +1229,18 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
     const walls = new Map(plan.buildings.map((f) => [f.id, onScreen(boxOf(f))]));
     for (const f of order) {
       const foot = /** @type {Box} */ (feet.get(f.id));
-      // a building with any part on the screen keeps its label; one wholly off it has none
+      // a building wholly off the screen has no name; one on it has a name while one of its two places is free (W2-146)
       if (!meets(foot, viewBox)) continue;
       const name = names.at.get(f.id) ?? f.id;
-      // the width is the name's, capped by the building's width on the screen (72 at the least) and by the clamp, and never wider than the screen; the rest is an ellipsis (CSS)
-      const width = Math.min(c.viewW - 2 * LABEL_EDGE, LABEL_W.max, Math.max(LABEL_W.min, Math.min(name.length * 8 + 36, f.w * z - 2 * CORNER_W)));
+      // the width is the name's, capped by the building's width on the screen (72 at the least) and by the clamp, and never wider than the free area; the rest is an ellipsis (CSS)
+      const width = Math.min(area.x1 - area.x0, LABEL_W.max, Math.max(LABEL_W.min, Math.min(name.length * 8 + 36, f.w * z - 2 * CORNER_W)));
       const top = mode === "city";
       // the side the mode asks for, then the other: the first where the name covers no other facade and no other name
       /** @type {{ above: boolean, box: Box } | null} */
       let put = null;
       for (const above of top ? [true, false] : [false, true]) {
         const box = nameBox(f, width, above);
-        if (!meets(box, viewBox)) continue;
+        if (!box) continue;
         if (taken.some((t) => meets(t, box))) continue;
         if (f.id !== first && plan.buildings.some((g) => g.id !== f.id && meets(box, /** @type {Box} */ (walls.get(g.id))))) continue;
         put = { above, box };
@@ -1243,6 +1262,7 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
         labelEls.set(f.id, label);
       }
       label.classList.toggle("is-below", !put.above);
+      label.style.setProperty("visibility", "");
       label.style.setProperty("max-width", `${width}px`);
       placeName(label, box, put.above);
       if (label.parentNode !== labelLayer) labelLayer.append(label);
