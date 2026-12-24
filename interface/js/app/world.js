@@ -260,10 +260,12 @@ export function worldOf({ entry, reads, setting = "important", dress = null, ori
       const figure = { id: agent.name, name: shownName(agent.name), state, room: room.name, roomId: id, decisions: count, look: characterLook(agent.name) || null,
         step: step ? { kind: step.word, target: step.target || null } : null };
       if (agent.name === PLANNING) {
-        // the Reception's agent is the owl, on its desk, whatever its state: it is not counted among the drawn agents (REQ-12)
+        // the Reception's agent is the owl: at its keyboard behind the desk while it works, on the desk in every other state, and there with its wing raised while a
+        // decision of its waits, even as it works. It is not counted among the drawn agents (REQ-12)
         figure.kind = "owl";
-        figure.drawn = { pose: "sit", dir: "down", at: { x: origin.x + plan.receptionDesk.x - OWL_AX, y: origin.y + plan.receptionDesk.y - OWL_AY + PERCH_SINK },
-          depth: origin.y + plan.receptionLine };
+        const works = state === "working" && count === 0;
+        const feet = works ? plan.receptionSeat : { x: plan.receptionDesk.x, y: plan.receptionDesk.y + PERCH_SINK };
+        figure.drawn = { pose: works ? "type" : "sit", dir: "down", at: { x: origin.x + feet.x - OWL_AX, y: origin.y + feet.y - OWL_AY }, depth: origin.y + plan.receptionLine };
         figure.oldestCard = oldest ? oldest.id : null;
         // where an agent stands to hand the Reception something: the row under its desk, as an agent's figure point (WP-4)
         figure.reach = { x: origin.x + plan.receptionFront.x - CHAR_AX, y: origin.y + plan.receptionFront.y - CHAR_AY };

@@ -368,16 +368,16 @@ CACHE = r"""
 import "@FAKE@";
 import { createFigure } from "@JS@/blocks/world-figure.js";
 import { LOOKS } from "@DEMO@/gallery-data.js";
-let count = 0;
-const f = createFigure({ paint: () => { count += 1; } });
+const pictures = new Set(); const nodes = new Set();
+const f = createFigure({ paint: (canvas, buf) => { nodes.add(canvas); pictures.add(buf); } });
 const model = (step) => ({ name: "Ada", look: LOOKS.ada, state: "working", pose: "type", dir: "up", step });
 f.set(model("a"));
-const afterSet = count;
+const afterSet = pictures.size;
 f.setFrame(0); f.setFrame(1); f.setFrame(0); f.setFrame(1);
-const afterFrames = count;
+const afterFrames = pictures.size;
 f.set(model("b"));
 f.setFrame(0); f.setFrame(1);
-console.log(JSON.stringify({ afterSet, afterFrames, afterNew: count }));
+console.log(JSON.stringify({ afterSet, afterFrames, afterNew: pictures.size, nodes: nodes.size }));
 """
 
 
@@ -387,6 +387,7 @@ def test_a_figure_draws_each_frame_once_per_model(tmp_path):
     assert out["afterSet"] == 1
     assert out["afterFrames"] == 2, "frames 0 (from set) and 1 are each drawn once, then taken from the cache"
     assert out["afterNew"] == 4, "a new model draws its frames again"
+    assert out["nodes"] == 1, "every frame and model is painted on one canvas"
 
 
 # ---- 6. the files

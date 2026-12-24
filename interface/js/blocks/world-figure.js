@@ -7,8 +7,8 @@
 // art's own icons over the head (the waiting stage, the decision mark, the rain cloud, the lock) are not in the port yet: a screen captions them with
 // `missingArt`.
 
-import { fill, h } from "../dom.js";
-import { figureCanvas, hairRow, rescaleArt } from "./pixel-art.js";
+import { fillAfter, h } from "../dom.js";
+import { artCanvas, figurePixels, hairRow, repaintArt, rescaleArt } from "./pixel-art.js";
 import { bubbleKind, bubbleOf, emoteOf, isImportant, nameLabel, showsLabel } from "./world-labels.js";
 import { brackets } from "./world-marks.js";
 
@@ -62,7 +62,7 @@ export function createFigure({ onOpen = () => {}, onFollow = () => {}, onPoint =
 
   /** @type {FigureModel | null} */
   let current = null;
-  /** @type {HTMLCanvasElement | null} */
+  /** The one canvas of the figure's picture, from its first model on: every frame is painted on it. @type {HTMLCanvasElement | null} */
   let art = null;
   /** @type {HTMLElement | null} */
   let head = null;
@@ -81,8 +81,23 @@ export function createFigure({ onOpen = () => {}, onFollow = () => {}, onPoint =
   const forget = () => { wrote.below = false; wrote.lifted = false; wrote.lift = 0; wrote.chip = false; wrote.hidden = false; wrote.left = false; wrote.emoteHidden = false; };
   /** under the pointer or focused through the twin list: the brackets, with no redraw of the art (`mark`) */
   let hot = false;
-  /** The frames drawn for the current model, by frame number (a frame is drawn once per model). @type {Map<number, HTMLCanvasElement>} */
+  /** The frames drawn for the current model, by frame number (a frame is drawn once per model). @type {Map<number, ReturnType<typeof figurePixels>>} */
   const frames = new Map();
+
+  /** Paint a frame of the current model on the figure's canvas. @param {number} frame */
+  function picture(frame) {
+    const { look, pose, dir, held, seated, scale = 3, dim = false, costume } = /** @type {FigureModel} */ (current);
+    let buf = frames.get(frame);
+    if (!buf) {
+      buf = figurePixels(look, { pose, dir, frame, held, seated, costume });
+      frames.set(frame, buf);
+    }
+    const deps = paint ? { paint } : {};
+    if (art) repaintArt(art, buf, scale, deps);
+    else art = artCanvas(buf, scale, deps);
+    if (dim) art.classList.add("is-dim");
+    return art;
+  }
 
   /** Put the head, the label and the emote where the current pose and scale have them. */
   function offsets() {
@@ -104,12 +119,10 @@ export function createFigure({ onOpen = () => {}, onFollow = () => {}, onPoint =
    * @param {FigureModel} model
    */
   function set(model) {
-    const { look, pose, dir, frame = 0, held, seated, scale = 3, setting = "all", marked = false, dim = false, costume } = model;
+    const { frame = 0, setting = "all", marked = false } = model;
     current = model;
     frames.clear();
-    art = figureCanvas(look, { pose, dir, frame, held, seated, costume }, scale, paint ? { paint } : {});
-    if (dim) art.classList.add("is-dim");
-    frames.set(frame, art);
+    const canvas = picture(frame);
     const label = showsLabel(setting, model) ? nameLabel(model) : null;
     const bubble = bubbleOf(setting, model);
     labelEl = label;
@@ -123,24 +136,15 @@ export function createFigure({ onOpen = () => {}, onFollow = () => {}, onPoint =
     const on = marked || hot;
     el.classList.toggle("is-marked", on);
     ring = on ? brackets() : null;
-    fill(el, art, head, ring, emote);
+    fillAfter(el, canvas, head, ring, emote);
   }
 
   /**
-   * Draw another frame of the same figure: the art is made again, the label, the bubble and the brackets are kept.
+   * Draw another frame of the same figure: only the picture changes, on the same canvas.
    * @param {number} frame
    */
   function setFrame(frame) {
-    if (!current) return;
-    const { look, pose, dir, held, seated, scale = 3, dim = false, costume } = current;
-    let next = frames.get(frame);
-    if (!next) {
-      next = figureCanvas(look, { pose, dir, frame, held, seated, costume }, scale, paint ? { paint } : {});
-      if (dim) next.classList.add("is-dim");
-      frames.set(frame, next);
-    }
-    art = next;
-    fill(el, next, head, ring, emote);
+    if (current) picture(frame);
   }
   /**
    * The brackets while the pointer is over the figure or its twin entry holds the focus (the followed figure keeps its own, through `marked`); the art is
@@ -153,7 +157,7 @@ export function createFigure({ onOpen = () => {}, onFollow = () => {}, onPoint =
     if (!current) return;
     el.classList.toggle("is-marked", Boolean(current.marked) || hot);
     ring = current.marked || hot ? brackets() : null;
-    fill(el, art, head, ring, emote);
+    fillAfter(el, /** @type {HTMLCanvasElement} */ (art), head, ring, emote);
   }
 
   /**
@@ -238,13 +242,13 @@ export function createFigure({ onOpen = () => {}, onFollow = () => {}, onPoint =
   }
 
   /**
-   * The same figure at another scale, in place: the frames drawn change their class, the head and the emote their offsets; nothing is drawn, made or read.
+   * The same figure at another scale, in place: its canvas changes its class, the head and the emote their offsets; nothing is drawn, made or read.
    * @param {number} scale
    */
   function rescale(scale) {
     if (!current) return;
     current = { ...current, scale };
-    for (const canvas of frames.values()) { const dim = canvas.classList.contains("is-dim"); rescaleArt(canvas, scale); if (dim) canvas.classList.add("is-dim"); }
+    if (art) { const dim = art.classList.contains("is-dim"); rescaleArt(art, scale); if (dim) art.classList.add("is-dim"); }
     offsets();
   }
   return { el, set, setFrame, mark, slots, arrange, rescale };

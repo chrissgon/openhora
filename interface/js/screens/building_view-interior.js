@@ -435,7 +435,7 @@ export function createInterior({ layout, paint, handlers = {}, clock = browserCl
       const drawn = /** @type {FigureFrame & { at: Point, wander?: boolean, depth?: number }} */ (figure.drawn);
       if (figure.kind === "owl") {
         return { id: figure.id, kind: /** @type {"owl"} */ ("owl"), pose: drawn.pose, at: drawn.at, ...(drawn.depth !== undefined ? { depth: drawn.depth } : {}),
-          model: { frame: figure.decisions ? "raise" : "idle", scale: z, decisions: figure.decisions || 0, marked: figure.id === followed }, ...(figure.reach ? { reach: figure.reach } : {}) };
+          model: { frame: figure.decisions ? "raise" : drawn.pose === "type" ? "type" : "idle", scale: z, decisions: figure.decisions || 0, marked: figure.id === followed }, ...(figure.reach ? { reach: figure.reach } : {}) };
       }
       const look = /** @type {Appearance} */ (figure.look);
       return { id: figure.id, kind: /** @type {"agent"} */ ("agent"), pose: drawn.pose, at: drawn.at, wander: Boolean(drawn.wander), ...(drawn.depth !== undefined ? { depth: drawn.depth } : {}), ...(figure.roomId ? { room: figure.roomId } : {}),
