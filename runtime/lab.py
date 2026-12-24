@@ -933,6 +933,8 @@ def reported_usage(dest: str) -> dict:
     metered = costs.metered_usage(dest)  # the key proxy's own count, which the run could not change, when it has one
     if metered is not None:  # a lower bound when the proxy could not count every answer (metered["unknown_responses"])
         sums["total_tokens"] = sum(metered[kind] for kind in costs.KINDS)
+        if costs.nothing_known(metered):  # a count that was lost: unknown, never zero, and never the run's own figure
+            sums = {"cost_usd": None, "total_tokens": None, "unknown": True}
     return sums
 
 
@@ -945,7 +947,6 @@ def failure_kind(why, out_dir: str, refusal_markers, response: str, changed) -> 
     return _lab_call(LAB.load_attempts).classify(LAB, why, out_dir, refusal_markers, response, changed)
 
 
-# costs.metered_usage() counts a failed-<n>/ folder only once the next call left its own meter.json: read the usage first.
 def set_aside_refused(dest: str) -> str:
     """Keep what the last call left in the run folder `dest` as <dest>/failed-<n>/, by set_aside() of
     evals/run_attempts.py, and return that folder. For an answer the caller refused: it has spent all the same,
@@ -1213,9 +1214,11 @@ def run_skill(skill: str | None, prompt: str, files, dest: str, *, web: bool = F
               "tmp": os.path.join(out, "tmp") if tmp_in_run else None}
 
     def failed(kind, reason, detail=None):
+        result["reported"] = reported_usage(dest)
+        if kind == "auth" and result["reported"].get("unknown"):
+            kind = "adapter"  # `auth` with no figure reads as "nothing was spent" (autonomy.never_reached_the_model): not proven here
         result["failure"] = {"kind": kind, "reason": reason, "detail": detail}
         result["response"] = LAB.read_text(os.path.join(out, "response.md"), RESPONSE_LIMIT)
-        result["reported"] = reported_usage(dest)
         return result
 
     # What the runtime adds to an attempt; the attempts themselves (the wait on a pause, the place of the shared

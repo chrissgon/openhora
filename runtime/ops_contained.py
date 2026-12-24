@@ -215,12 +215,15 @@ def contained_run(project: str, skill: str, prompt: str, out_dir: str, platforms
         and timing.get(name) >= 0 else None
     cost = timing.get("cost_usd")
     cost = cost if routing["billing"] == "metered" and isinstance(cost, (int, float)) and not isinstance(cost, bool) and cost >= 0 else None
+    tokens = number_of("total_tokens")
+    if lab.reported_usage(dest).get("unknown"):  # the key proxy's count was lost: the run's own figures are not taken
+        tokens = cost = None
     try:
         os.makedirs(out_dir, exist_ok=True)
         with open(os.path.join(out_dir, "response.md"), "w", encoding="utf-8", newline="") as f:
             f.write(body)
         with open(os.path.join(out_dir, "timing.json"), "w", encoding="utf-8") as f:
-            json.dump({"total_tokens": number_of("total_tokens"), "duration_ms": number_of("duration_ms"),
+            json.dump({"total_tokens": tokens, "duration_ms": number_of("duration_ms"),
                        "exit_code": 0 if answered else 1, "cost_usd": cost}, f)
             f.write("\n")
     except OSError as e:
