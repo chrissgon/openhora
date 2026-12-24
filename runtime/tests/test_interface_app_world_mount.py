@@ -503,7 +503,7 @@ FOUND = [["drawerB", 144], ["0", 608], ["a", 912], ["b", 0], ["+", 912], ["0", 9
 @needs_node
 @pytest.mark.parametrize("seed", [3, 8, 21, FOUND], ids=["3", "8", "21", "found"])
 def test_at_every_rest_the_route_and_what_is_shown_agree_whatever_was_pressed_in_a_move(tmp_path, seed):
-    """Presses at random gaps, many of them inside a move: "+", "-", "0", the fit button, a click on a building, an agent opened and the browser's Back."""
+    """Presses at random gaps, many of them inside a move: "+", "-", "0", the fit button, a click on a building, an agent opened, the browser's Back and two closes in one moment."""
     out = stage(tmp_path, "#/city", r"""
 await tick(500);
 let n = SEED;
@@ -513,7 +513,8 @@ const to = (hash) => { if (hash !== current) { history.push(current); current = 
 const key = (k) => m.camera.key({ key: k, preventDefault() {} }, null);
 const ACTS = { "+": () => key("+"), "-": () => key("-"), "0": () => key("0"), fit: () => button("Fit the world").click(), a: () => to(`#/p/${A}`), b: () => to(`#/p/${B}`),
   back: () => { current = history.pop() || "#/city"; m.update(put()); },
-  drawerA: () => to(`#/p/${A}/agent/planning`), drawerB: () => to(`#/p/${B}/agent/planning`) };      // an agent opened: the drawer pins the focus
+  drawerA: () => to(`#/p/${A}/agent/planning`), drawerB: () => to(`#/p/${B}/agent/planning`),        // an agent opened: the drawer pins the focus
+  twice: () => { const made = put(); made.close(); made.close(); m.update(put()); } };          // two closes in one moment (W2-140)
 const names = Object.keys(ACTS), trail = [], rows = [];
 const script = SCRIPT;          // presses a review found a hole with; none: 24 random ones
 for (let i = 0; i < (script ? script.length : 24); i++) {

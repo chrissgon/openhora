@@ -57,11 +57,12 @@ import { REFUSED } from "./mount/entry.js";
  */
 
 /**
- * What the shell takes of the browser. `matchMedia` and the listeners are the window's; `location.replace(url)` replaces the current entry with a hash of
- * this page; `setTimeout` and `clearTimeout` are the watcher's timers.
+ * What the shell takes of the browser. `matchMedia` and the listeners are the window's (`popstate` says a Back landed); `location.replace(url)` replaces
+ * the current entry with a hash of this page; `history.state` marks the page's first entry; `setTimeout` and `clearTimeout` are the watcher's timers, the
+ * search's rest and the end of the wait for a Back.
  * @typedef {{ matches: boolean, addEventListener?: (type: "change", fn: () => void) => void, removeEventListener?: (type: "change", fn: () => void) => void }} MediaLike
  * @typedef {{
- *   location: { hash: string, host?: string, replace: (url: string) => void }, history: { back: () => void },
+ *   location: { hash: string, host?: string, replace: (url: string) => void }, history: { back: () => void, state?: unknown, replaceState?: (state: unknown, unused: string) => void },
  *   matchMedia?: (query: string) => MediaLike, addEventListener: (type: string, fn: (event: any) => void) => void,
  *   removeEventListener: (type: string, fn: (event: any) => void) => void, setTimeout: (fn: () => void, ms: number) => unknown,
  *   clearTimeout: (id: any) => void,
@@ -78,6 +79,8 @@ import { REFUSED } from "./mount/entry.js";
 
 /** The width at which the page draws the phone layout (D-13: 899 px or less). */
 export const PHONE_QUERY = "(max-width: 899px)";
+/** How long the app keeps a close for a Back to land; after it, closes replace until the Back is seen. */
+const BACK_WAIT = 1000;
 
 /** The bottom panel the bases draw when the feed part gives none: closed on its line, the feed's error state (its read is missing, G-15). */
 const NO_PANEL = Object.freeze(/** @type {PanelModel} */ ({
@@ -241,24 +244,62 @@ export function createApp(env) {
   function go(hash) {
     const next = routes.canonical(hash);
     if (next === current()) { schedule(); return; }
+    if (pending) pending.next = null;
+    late = false;
     trail = layers.pushTrail(trail, next);
-    win.location.hash = next;
+    write(() => { win.location.hash = next; });
     changed();
   }
 
   /** Open a route in place of the current one. @param {string} hash */
   function replace(hash) {
     const next = routes.canonical(hash);
+    if (pending) pending.next = null;
     trail = layers.replaceTrail(trail, next);
-    if (next !== current()) win.location.replace(next);
+    if (next !== current()) {
+      const first = isFirst();
+      write(() => win.location.replace(next));
+      if (first) markFirst();   // a replaced entry comes without its state
+    }
     changed();
   }
 
+  // --- Back, one at a time (W2-140) --------------------------------------------------------------------------------------------------------------
+  // `history.back()` lands later: until it does, the trail and the route still say what they said, and a second close would ask for a second Back and
+  // could leave the page. So while one is on its way there is never another; the close asked meanwhile is asked again once it has landed. A `popstate`
+  // says it landed: `hashchange` cannot, because a `replace` made meanwhile fires its own first.
+
+  /** True while the app writes the location itself: the `popstate` of that write is not a Back landing. */
+  let writing = false;
+  /** @param {() => void} fn */
+  function write(fn) { writing = true; try { fn(); } finally { writing = false; } }
+
+  /** The Back on its way: the parent of the close asked meanwhile, and the timer that ends the wait. */
+  let pending = /** @type {{ next: string | null, timer: unknown } | null} */ (null);
+  /** True once a wait ended with no `popstate`: that Back may still land, so no other is asked until a `popstate` comes or a `go` moves the route. */
+  let late = false;
+  function waitOver() {
+    const next = pending ? pending.next : null;
+    pending = null;
+    late = true;
+    if (next !== null && next !== current()) replace(next);   // the close kept meanwhile is not lost
+  }
+  function endWait() {
+    if (pending) win.clearTimeout(pending.timer);
+    pending = null;
+  }
+
+  // the page's first entry carries a mark in its state: a Back from it would leave the page, whatever the trail says is behind
+  const isFirst = () => Boolean(/** @type {any} */ (win.history.state)?.wbFirst);
+  function markFirst() { if (win.history.replaceState) win.history.replaceState({ wbFirst: true }, ""); }
+
   /** Go to `parent` the way a close does: Back when the trail's entry before is that parent, else a replace. @param {string} parent */
   function closeTo(parent) {
+    if (pending) { pending.next = parent; return; }
     const how = layers.closeTo(trail, parent);
-    if (how.how === "back") win.history.back();
-    else replace(how.hash);
+    if (how.how !== "back" || late || isFirst()) { replace(parent); return; }
+    pending = { next: null, timer: win.setTimeout(waitOver, BACK_WAIT) };
+    win.history.back();
   }
 
   /**
@@ -711,6 +752,8 @@ export function createApp(env) {
 
   /** Take the app away: its reads, its watcher, its mounts. */
   function closeApp() {
+    if (pending) late = true;
+    endWait();
     if (reads) reads.stop();
     watcher = null;
     if (unsubscribe) unsubscribe();
@@ -770,6 +813,15 @@ export function createApp(env) {
   // --- the browser's events ----------------------------------------------------------------------------------------------------------------------
 
   const onHash = () => changed();
+  const onPop = () => {
+    if (writing) return;
+    late = false;
+    if (!pending) return;
+    const { next } = pending;
+    endWait();
+    changed();
+    if (next !== null && next !== current()) closeTo(next);
+  };
   // the tab came back or was hidden: the watcher reads nothing while hidden and reloads once on return
   const onVisibility = () => { if (watcher) watcher.visibilityChanged(); pulse(); };
   const onLayout = () => {
@@ -790,7 +842,9 @@ export function createApp(env) {
       prefs.applyMode();
       api.onAuthFailure(() => { token.clearToken(); showGate(REFUSED); });
       api.onWrite(() => { if (reads) reads.reload("write"); });
+      if (win.history.state == null) markFirst();
       win.addEventListener("hashchange", onHash);
+      win.addEventListener("popstate", onPop);
       win.addEventListener("keydown", onKeydown);
       win.addEventListener("resize", onResize);
       doc.addEventListener("visibilitychange", onVisibility);
@@ -804,6 +858,7 @@ export function createApp(env) {
       if (gate) gate.dispose();
       gate = null;
       win.removeEventListener("hashchange", onHash);
+      win.removeEventListener("popstate", onPop);
       win.removeEventListener("keydown", onKeydown);
       win.removeEventListener("resize", onResize);
       doc.removeEventListener("visibilitychange", onVisibility);
