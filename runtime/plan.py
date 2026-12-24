@@ -103,7 +103,7 @@ BRIEF_SKILL = roles.load()["brief"]  # runtime/roles.json: a route to it plans o
 BRIEFS_DIR = "docs/workbench/briefs/"
 BACKLOG = "docs/product/backlog.md"
 # A required input whose absence stops no skill: every row that marks it `yes` says how to go on without it (what eng-implement
-# detects from the manifest), so the refusal of its writer takes no delivery down (#882).
+# detects from the manifest), so the refusal of its writer takes no delivery down and the plan says no missing input (#882).
 DONE_WITHOUT = ("AGENTS.md",)
 SUBTASK_SKILL = roles.load()["subtask"]  # runtime/roles.json: the one skill a sub-task runs in this stage (a product-backlog task)
 SUBTASKS_PER_PLAN = 20
@@ -724,7 +724,7 @@ def derive(nodes: list, facts: dict, exists, *, after_of=None, open_requests=(),
                 edges.setdefault(ref, set()).add(free[0]["ref"])
                 waits.append({"ref": ref, "kind": WAIT_INPUT, "awaited": free[0]["ref"], "path": path,
                               "reason": f"{path}, written by task #{free[0]['ref']}"})
-            elif path in meta["required"]:
+            elif path in meta["required"] and path not in DONE_WITHOUT:      # its absence stops no skill: nothing to say (#882)
                 owner = owners[0] if owners else None
                 how = f"run {owner} first" if owner else "add the file"
                 missing.append({"ref": ref, "skill": skill, "path": path, "owner": owner,
