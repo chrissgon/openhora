@@ -82,12 +82,17 @@ def test_every_listed_id_has_a_plain_name_in_both_languages():
             words = text.casefold().split()
             assert 0 < len(text) <= 40, text
             assert not {"skill", "flow", "fluxo", "pull"} & set(words), text
-    sys.path.insert(0, str(REPO / "runtime"))
+
+
+def test_no_name_is_a_label_of_the_product_or_says_bancada():
     import phrases
-    for name, both in names.items():                # the product's phone label, where one has no "flow"
-        key = "PQ_NAME_" + name.upper().replace("-", "_")
-        if key in phrases.TABLE["en"] and not name.startswith("flow-"):
-            assert both == {lang: phrases.TABLE[lang][key] for lang in ("en", "pt-BR")}, name
+    names = json.loads(Path(report_3.NAMES).read_text(encoding="utf-8"))
+    labels = {phrases.TABLE[lang][k].casefold() for lang in ("en", "pt-BR") for k in phrases.TABLE["en"]
+              if k.startswith("PQ_NAME_")}
+    for both in names.values():
+        for text in both.values():
+            assert text.casefold() not in labels and "bancada" not in text.casefold(), text
+            assert "workbench" not in text.casefold(), text
 
 
 # --- the description --------------------------------------------------------------------------------------------------

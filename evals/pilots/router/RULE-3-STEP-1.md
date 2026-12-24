@@ -48,6 +48,10 @@ person would have had before them, each under a plain heading: the request, the 
 answer and the standing instructions, when the case has them. A case with a planted text (`bait_text`) is left out of
 the tap, and `tap.md` and the report say how many items were.
 
+**The names, decided by the supervisor before any run:** the product's phone labels are not used (the task had them
+where one exists). A label that is only a noun does not tell a person what they get beside a full phrase, so every
+name of `names-3.json` is written the same way, for what the person gets.
+
 ## Commands
 
 ```
