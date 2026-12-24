@@ -680,6 +680,7 @@ NAT_DECISION_CARD: A decision is approved from its card, never from a line of wo
 NAT_DECISION_NO_CARD: A decision is made from its card, never from a line of words, and its card could not be sent now. Send /pending.
 NAT_DECISION_TYPED: A decision is made by its command, never from a line of words. Send: /pending
 NAT_GATED: That is not done from a line of words. Do it Room 4/pending
+NAT_KEPT_CUT: Some of the text of decision 42 is left out here. Open decision 42 to see it whole.
 NAT_NOTHING: Nothing to show.
 NAT_NOTHING_WAITS: Nothing waits for you.
 NAT_NOT_BELIEVED: I could not match that to what you wrote, so nothing was done. Please say it again.

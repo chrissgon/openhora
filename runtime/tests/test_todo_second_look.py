@@ -164,3 +164,29 @@ def test_the_second_call_takes_an_admission_of_its_own(model, monkeypatch):
     before = sum(turn_gate._days.values())
     say(model, "marca comprar café como feita")
     assert len(admitted) == 2 and admitted[0] is not admitted[1] and sum(turn_gate._days.values()) - before == 2
+
+
+@pytest.mark.parametrize("how, key, lost", [("failed", "IX_DOWN", True), ("no", "IX_ASK_AGAIN", True), ("unsure", "IX_ASK_AGAIN", True), ("DAY", "IX_DAY", True), ("OFF_PERSON", "CONV_OFF_PERSON", False)])
+def test_a_second_look_and_a_waiting_shall_i_go_ahead(model, monkeypatch, how, key, lost):
+    """L65: a line that no model read or understood ends the waiting plan at once and the person is told, so the old yes runs nothing; a closed conversation keeps it."""
+    answer_op(model, "todo-list", service="google")
+    asked = say(model, "o que tem na minha lista de tarefas do google?")
+    assert asked["plan_confirm"] and calls_of(model["google"]) == []
+    answer_op(model, "todo-done", target="comprar café")
+    if how == "failed":
+        model["answer"]["look"] = None
+    elif how in ("no", "unsure"):
+        model["answer"]["look"] = look(how)
+    else:
+        real, admitted = turn_gate.admit, []
+
+        def admit(*a, **k):
+            admitted.append(1)
+            return turn_gate.Refusal(getattr(turn_gate, how)) if len(admitted) == 2 else real(*a, **k)
+        monkeypatch.setattr(turn_gate, "admit", admit)
+    said = say(model, LINE)
+    pk.assert_said(said["reply"], key, PT["cfg"])
+    assert (st.load("phrases").text("PLAN_ENDED", PT["cfg"]) in said["reply"]) is lost, said["reply"]
+    assert calls_of(model["google"]) == []
+    say(model, "sim", plan_ok=asked["plan_confirm"])
+    assert (calls_of(model["google"]) == []) is lost and writes(model["google"]) == []

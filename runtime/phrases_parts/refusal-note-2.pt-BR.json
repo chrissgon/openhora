@@ -1,0 +1,6 @@
+{
+  "package": "refusal-note-2",
+  "table": {
+    "NAT_KEPT_CUT": "Parte do pedido de aprovação {id} não aparece aqui. Abra o pedido {id} para ver tudo."
+  }
+}

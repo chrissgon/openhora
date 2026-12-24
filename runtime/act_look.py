@@ -102,9 +102,14 @@ def held(ctx: dict, sender, entry, act: str, line: str, thing: str, extras: dict
     if got == NOW:
         return None
     if got in SENTENCE:
+        if got != DELETE:
+            extras["plan_lost"] = True      # LINE-ONCE-2 (L65): nobody knows what the line said of a waiting plan: it ends, and the reply says so
         print(f"interpreter: second look ({act}: {got})", file=sys.stderr, flush=True)
         return phrases.text(SENTENCE[got], ctx["cfg"])
-    extras["plan_keep"] = True
+    if got in turn_gate.CLOSED or got == turn_gate.NOT_TOLD:
+        extras["plan_keep"] = True      # as `ops_interpret._no_decision`: a closed conversation drops no plan
+    else:
+        extras["plan_lost"] = True      # a limit or a model that is down: the line may have changed the plan and nobody read it
     if got in turn_gate.CLOSED:
         extras["closed"] = True
     return phrases.text(turn_gate.SENTENCES.get(got, "IX_DOWN"), ctx["cfg"])
