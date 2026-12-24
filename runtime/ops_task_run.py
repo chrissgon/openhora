@@ -210,7 +210,8 @@ def _run_body(ctx: dict, started: dict) -> dict:
         prompt = ops_runs.task_prompt(request_text, task["text"], answered,
                              handed=[rel for _source, rel in handed if rel in entered_rels], edited=edited,
                              sourced=[line for line in sourced["lines"] if not line.startswith("- ") or any(f"- {rel} " in line for rel in entered_rels)],
-                             instructions=started["instructions"], language_line=ops_language.run_line(cfg, task))
+                             instructions=started["instructions"], language_line=ops_language.run_line(cfg, task),
+                             unseen=entered["undeclared"])
         code = None
         if entered.get("tracked") and ops_runs.code_task(meta):
             code = _code_state(ctx, task)
@@ -306,6 +307,8 @@ def _run_body(ctx: dict, started: dict) -> dict:
             verdict = endings.review_verdict(_written_texts(result, meta)[1])
             if verdict not in autonomy.PASSING:
                 notes = [["REVIEW_ASKS_CHANGES" if verdict == "request changes" else "REVIEW_NOT_READ", {}]]
+        if entered["undeclared"] and ending != "gate":      # never on a gate run: an approval card's text is what is approved
+            notes.append(["RUN_FILES_NOT_SEEN", {}])
         body = refusal_note.noted(notes, body)
         mandatory = ending == "done" and bool(known.get("mandatory_milestone"))
         if made is not None:
