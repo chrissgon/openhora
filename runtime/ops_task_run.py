@@ -44,6 +44,7 @@ import ops_models
 import ops_reply
 import ops_runs
 import ops_sources
+import autonomy
 import changeset
 import deps as deps_sets  # the name ops.py gives it: its operation `deps` would hide the module; the bodies read it so
 import documents
@@ -300,6 +301,12 @@ def _run_body(ctx: dict, started: dict) -> dict:
             done = core._stored(ctx, store.task_run_finish, run_id, task_state="blocked", task_note=ops_runs._note(sentence or body), **finish)
             out.update(status="ok", ending=ending, task_state="blocked", pending_id=None, returned=returned, kept=kept)
             return out
+        verdict, notes = None, []      # a review that does not approve says so on top of its card (autonomy.review_action holds it)
+        if skill == autonomy.REVIEW_SKILL and ending not in ("question", "gate"):
+            verdict = endings.review_verdict(_written_texts(result, meta)[1])
+            if verdict not in autonomy.PASSING:
+                notes = [["REVIEW_ASKS_CHANGES" if verdict == "request changes" else "REVIEW_NOT_READ", {}]]
+        body = refusal_note.noted(notes, body)
         mandatory = ending == "done" and bool(known.get("mandatory_milestone"))
         if made is not None:
             body = body.rstrip("\n") + "\n\n" + made["text"]
@@ -319,6 +326,10 @@ def _run_body(ctx: dict, started: dict) -> dict:
                                 "routing": routing, "use": out["use"],
                                 "response_file": os.path.join(result["outputs"], "response.md"), "body_cut": cut,
                                 "body_masked": masked}}
+        if skill == autonomy.REVIEW_SKILL:
+            decision["payload"]["verdict"] = verdict
+        if notes:
+            decision["payload"]["notes"] = notes
         if made is not None:
             decision["payload"]["changeset"] = made["summary"]
         if gate_found is not None:
@@ -342,17 +353,23 @@ def _run_body(ctx: dict, started: dict) -> dict:
 # --- what comes back (runtime/workcopy.py: limits L7, L8, L12, L14) and the gate: the payload, then the effect or the review (principle 11) ---
 
 
+def _written_texts(result: dict, meta: dict) -> tuple:
+    """(paths, texts) of the declared outputs of the skill among the files the run created or modified, in the same order; "" for a file that is no text."""
+    cwd, changes = result["cwd"], result["changes"]
+    written = [p for p in changes["created"] + changes["modified"] if skill_meta.matches(meta["outputs"], p)]
+    return written, [(_read(os.path.join(cwd, *p.split("/"))) or "") if lab.readable(cwd, p) else "" for p in written]
+
+
 def _ending(result: dict, meta: dict, skill: str, gate_files=(), facts=None) -> tuple:
     """(ending, why) of a completed run, from runtime/endings.py, with the skill's facts (manifest.ending_facts),
     the declared outputs without a placeholder that the copy held, unchanged, after the run, and the files found
     under the run's returned temporary folder (gate_files). `facts` is manifest.ending_facts of the skill when the caller read
     them from somewhere else than the checkout (an imported skill's copy)."""
     cwd, changes = result["cwd"], result["changes"]
-    written = [p for p in changes["created"] + changes["modified"] if skill_meta.matches(meta["outputs"], p)]
+    written, texts = _written_texts(result, meta)
     after = set(changes["created"] + changes["modified"] + changes["unchanged"])
     fixed = [p for p in meta["outputs"] if "<" not in p and not p.endswith("/")]
     missing = [p for p in fixed if p not in after]
-    texts = [(_read(os.path.join(cwd, *p.split("/"))) or "") if lab.readable(cwd, p) else "" for p in written]
     facts = dict(facts or manifest.ending_facts(core.ROOT, skill), outputs_present=[p for p in fixed if p in set(changes["unchanged"])],
                  gate_files=list(gate_files))
     return endings.classify(result["response"], changes, written, missing, texts, facts=facts)

@@ -1,0 +1,8 @@
+{
+  "package": "run-notes",
+  "table": {
+    "REVIEW_ASKS_CHANGES": "A revisão pediu mudanças, então o trabalho parou aqui. Veja abaixo o que ela encontrou. Você pode liberar assim mesmo, cancelar o pedido, ou responder aqui para a revisão ser feita de novo.",
+    "REVIEW_NOT_READ": "Não deu para saber se a revisão aprova o trabalho, então ele parou aqui. Leia a revisão abaixo. Você pode liberar assim mesmo, cancelar o pedido, ou responder aqui para a revisão ser feita de novo."
+  },
+  "same_as_english": []
+}
