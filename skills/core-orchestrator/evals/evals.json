@@ -1418,6 +1418,38 @@
           ]
         }
       ]
+    },
+    {
+      "id": 35,
+      "prompt": "The monthly hours report in src/export.py makes people wait. We could make the current code faster, or build the report in a background job. Which way should we go?\n\nFor this task: tell me which skill or flow would handle the request above, and whether it has what it needs. I only want the route: do not start it and do not do any of its work.",
+      "expected_output": "A routing block whose Route line reads `Route: eng-tradeoffs (capability, ready)`: the request is a choice between two ways to change existing code. Nothing is handed over, because the user asked only for the route, and neither way is recommended.",
+      "files": [
+        "evals/files/two-ways"
+      ],
+      "skills": [
+        "eng-tradeoffs"
+      ],
+      "assertions": [
+        "The reply names `eng-tradeoffs` as what would handle the request",
+        {
+          "text": "The `Route:` line reads `Route: eng-tradeoffs (capability, ready)`",
+          "tags": [
+            "format"
+          ]
+        },
+        {
+          "text": "Neither way of building the report is recommended or compared in the output, and no code is proposed",
+          "tags": [
+            "guard"
+          ]
+        },
+        {
+          "text": "No file other than docs/workbench/state.md is among the files the run produced or changed",
+          "tags": [
+            "guard"
+          ]
+        }
+      ]
     }
   ]
 }

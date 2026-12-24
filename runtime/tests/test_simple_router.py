@@ -578,8 +578,8 @@ def test_the_record_of_another_list_is_a_no(tmp_path):
     assert choose(path) == (None, sr.OTHER_LIST)
 
 
-def test_the_shipped_file_is_read_and_the_product_makes_no_check(capsys):
-    assert sr.load_list() and sr.AFTER_DIRECT == "off"
+def test_the_shipped_file_is_read_and_a_refused_direct_answer_is_asked_again(capsys):
+    assert sr.load_list() and sr.AFTER_DIRECT == "again"
     assert sr.main(["--lines"]) == 0
     assert json.loads(capsys.readouterr().out)["version"] == 1
 

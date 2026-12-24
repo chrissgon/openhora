@@ -83,7 +83,7 @@ def _reader(ctx: dict, channel):
 
 def private_view(ctx: dict, item: dict, channel, sender=None) -> dict:
     """The decision as `channel` may read it: an `effect` whose card has lines that show the current text of something the person owns (phrases.CARD_PRIVATE) is
-    shown to the MCP mode, and to a messaging reader who does not hold the group ask-mail, without those lines (the body and the card's lines both, and a note
+    shown to the MCP mode, and to a messaging reader who does not hold the group of the line (phrases.private_group), without those lines (the body and the card's lines both, and a note
     that some text is not shown). The review of a refused pull request says why in the language of the person (runtime/refusal_note.py) to the readers of SAID_TO. Anyone else, and any decision without such a line, gets it as it is, except that the MCP mode and a messaging reader other than the sender who asked never read `result.asker` (_without_asker). The stored decision, its hash and what a card is drawn
     from are untouched: this is a view."""
     channel = _reader(ctx, channel)
@@ -103,7 +103,7 @@ def private_view(ctx: dict, item: dict, channel, sender=None) -> dict:
         # An account write whose card cannot be read as a card (a key outside the table, a field that is no text) is shown to no one who may not read the person's mail:
         # what it holds is unknown, so it is private (fail closed). Its body, its card and the record of its execution go.
         return {**item, "body": phrases.en("CARD_HIDDEN_NOTE_WHOLE"), "payload": {key: value for key, value in payload.items() if key not in ("card", "result")}}
-    hidden = phrases.private_hidden(item_refs.private_groups(ctx, channel, sender))      # each private line is shown to a reader who holds ITS group (ask-mail; tasks-read for the title of a task: CB-5)
+    hidden = phrases.private_hidden(item_refs.private_groups(ctx, channel, sender))      # each private line is shown to a reader who holds ITS group (phrases.private_group)
     if not reader and not _owns_held_file(ctx, item, channel, sender):
         hidden |= set(phrases.CARD_PRIVATE_OWNER)      # the name of a file a sender sent is the sender's (and a reader of the person's own items')
     cut = [line for line in card if line[0] in hidden]
@@ -277,7 +277,7 @@ def effect_refusal(ctx: dict, item: dict, channel, facts: dict, sender=None):
 
 
 def _missing_group(item: dict, held) -> str:
-    """The group the reader lacks to see the first private line of the card (CB-5: the title of a task is shown by `tasks-read`, every other private line by `ask-mail`); `ask-mail`
+    """The group the reader lacks to see the first private line of the card (phrases.private_group); `ask-mail`
     for a card that cannot be read as a card."""
     payload = item.get("payload") if isinstance(item.get("payload"), dict) else {}
     card = payload.get("card")

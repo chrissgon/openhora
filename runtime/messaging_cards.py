@@ -138,8 +138,7 @@ def reads_private(policy, sender, operations) -> bool:
 
 
 def private_groups(policy, sender, operations) -> frozenset:
-    """The groups of phrases.PRIVATE_GROUPS the sender holds (the groups that show a private line: `ask-mail` for the e-mail and calendar lines, `tasks-read` for the title of a task
-    the service holds now); none for no sender, no entry or a policy this function cannot read."""
+    """The groups of phrases.PRIVATE_GROUPS the sender holds (the groups that show a private line: phrases.private_group); none for no sender, no entry or a policy this function cannot read."""
     try:
         groups = operations.effective_groups(CHANNEL, policy, sender)
     except Exception:      # a policy this function cannot read shows nothing private
