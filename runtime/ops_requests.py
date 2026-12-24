@@ -171,7 +171,7 @@ def _router_call(ctx: dict, request: dict, text: str, *, reroute: bool = False, 
         return fail(failure["kind"], failure["reason"], counts["attempts"], result["image_digest"],
                     ops_runs._count(counts.get("redactions")), result.get("reported"))
     if ops_cancel.stop_requested(ctx, request["id"]):   # the request is being cancelled: its reply is not read, nothing is opened
-        return fail("stopped", "cancelled while the router answered", counts["attempts"], result["image_digest"], ops_runs._count(counts.get("redactions")), lab.reported_usage(dest))
+        return fail("stopped", "cancelled while the router answered", counts["attempts"], result["image_digest"], ops_runs._count(counts.get("redactions")), result.get("reported") or lab.reported_usage(dest))
     # Nothing a route-only run left comes back: the router's run sees only the router installed, so what it would
     # write (a line about a skill it finds missing) is wrong here by construction.
     facts = {"staged": result["staged"]}
@@ -187,7 +187,7 @@ def _router_call(ctx: dict, request: dict, text: str, *, reroute: bool = False, 
     # One of several deliveries shows its reply in the plan or in the question: of the simple router, its words, not its JSON.
     shown = workcopy.masked_reply(result["note"])[0] if offer and read["kind"] == "unclassified" else body
     number = lambda key, kind: timing.get(key) if isinstance(timing.get(key), kind) and not isinstance(timing.get(key), bool) else None
-    every = ops_runs._reported_usage(lab.reported_usage(dest), routing)  # the usage of every attempt, the retried ones too (R4-C7b)
+    every = ops_runs._reported_usage(result.get("reported") or lab.reported_usage(dest), routing)  # the usage of every attempt, the retried ones too (R4-C7b)
     finish = dict(status="ok", attempts=counts["attempts"],
                   cost_usd=every.get("cost_usd", number("cost_usd", (int, float)) if routing["billing"] == "metered" else None),
                   tokens=every.get("tokens", number("total_tokens", int)), duration_ms=number("duration_ms", int),

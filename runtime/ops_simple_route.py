@@ -29,6 +29,7 @@ import re
 import sys
 import threading
 
+import costs
 import ops_cancel
 import ops_core as core
 import ops_language
@@ -51,6 +52,7 @@ NO_BUDGET = "no call was made: the run's budget leaves less than one cent for ea
 NOTHING = "Route: none"
 NO_ROUTE = "the router names no route"    # the words of router.read_route for a route of none, before the choices
 UNUSABLE = "unusable"                    # the choice of a call with no usable answer
+LOST = {"cost_usd": None, "total_tokens": None, "unknown": True}    # a run's spend when a count of one of its calls was lost
 PART = "part of the request"
 TASKS_COUNT = re.compile(r"\((\d+ tasks?)\)$")
 COUNTS = ("attempts", "timeouts", "refusals", "adapter_failures", "early_ends", "pauses", "redactions")
@@ -176,7 +178,8 @@ def _move_up(dest: str) -> None:
 def _total(rounds: list, results: list, dest: str) -> dict:
     """The first call's result with what every call of the run spent: the counts and tokens and cost summed, the time of
     each round that of its longer call. rounds holds every call, results the last one of each: when one of these failed, its
-    failure is the run's."""
+    failure is the run's. A failed run also carries `reported`, what its calls reported; so does any run of which a count was
+    lost, whose spend is then unknown: the other call's figure alone would be smaller than what was spent."""
     calls = [r for made in rounds for r in made]
     failed = next((r for r in results if r["status"] != "ok"), None)
     out = dict(failed or results[0])
@@ -191,7 +194,10 @@ def _total(rounds: list, results: list, dest: str) -> dict:
                for made in rounds]
     if any(value is not None for value in longest):
         out["timing"]["duration_ms"] = sum(value or 0 for value in longest)
-    if failed is not None:
+    meter = costs.metered_usage(dest)
+    if meter is not None and meter["unknown_responses"]:
+        out["reported"] = dict(LOST)
+    elif failed is not None:
         out["reported"] = lab.reported_usage(dest)
     return out
 
