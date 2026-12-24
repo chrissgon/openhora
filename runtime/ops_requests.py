@@ -239,7 +239,7 @@ def _route_run(ctx: dict, request: dict) -> dict:
     if call["failed"]:
         return out
     read, body, finish, common = call["read"], call["body"], call["finish"], call["common"]
-    why = read.get("why")
+    why, refused = read.get("why"), None    # refused: the record of a skill that cannot be run (plan.NotRunnable)
     if read["kind"] == "route":
         decision = None
         try:
@@ -250,6 +250,7 @@ def _route_run(ctx: dict, request: dict) -> dict:
                     decision = ops_waits.annotate(ctx, request, {"kind": "plan", **combined["plan"]})
                 else:  # the route was valid and the plan was not: the one delivery was left out (plan.combine says why)
                     why = combined["unrouted"][0]["why"] if combined["unrouted"] else why
+                    refused = combined["unrouted"][0].get("not_runnable") if combined["unrouted"] else None
             else:
                 why = route_read["checked"]["why"]
         except (flow_files.FlowError, plan.PlanError, ValueError) as e:
@@ -274,6 +275,8 @@ def _route_run(ctx: dict, request: dict) -> dict:
         ending = "question"
     else:
         decision = _not_recognised(store, request, body, why, common)
+        if refused:
+            decision["payload"]["not_runnable"] = refused
         ending = "unclassified"
     done = core._stored(ctx, store.route_run_finish, out["run_id"], ending=ending, pending=decision, **finish)
     out.update(status="ok", ending=ending, kind="question", pending_id=done["pending_id"])
@@ -338,6 +341,9 @@ def _route_deliveries(ctx: dict, request: dict, parts: dict) -> dict:
         decision = _not_recognised(store, request, (why or "No delivery of the request was routed.") + "\n\n" + replies,
                                    why or "no delivery was routed", {**call["common"], "router_runs": runs})
         decision["title"] = "No delivery was routed"
+        refused = [u["not_runnable"] for u in (combined or {}).get("unrouted", []) if "not_runnable" in u]
+        if refused:
+            decision["payload"]["not_runnable"] = refused
         kind = "question"
     done = core._stored(ctx, store.route_run_finish, out["run_id"], ending=ending, pending=decision, **call["finish"])
     out.update(status="ok", ending=ending, routed=kind == "plan", kind=kind, pending_id=done["pending_id"],
