@@ -596,7 +596,7 @@ def test_a_post_with_a_character_nobody_can_see_opens_no_card_and_says_so_in_a_p
     ctx = ops_core.context(world["path"])
     row = ctx["store"].task_get(ctx["conn"], task)
     assert row["state"] == "failed" and row["note"].endswith(out["next"]) and phrases.en("HIDDEN_CHARACTERS").split(". ")[0] in row["note"], "what the terminal and the page read"
-    assert "The text holds characters nobody can see." in ops_say.state_reply(world["path"]), "a messaging app cuts the note: the first sentence is whole"
+    assert row["note"].partition(" -- ")[2].rstrip(".") in ops_say.state_reply(world["path"], channel="messaging"), "the reason arrives whole"
     assert ctx["store"].pending_list(ctx["conn"], "open", task) == [] and confirmed(world) == []
 
 

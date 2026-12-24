@@ -246,7 +246,7 @@ def build(project_name: str, item: dict, caps: dict, policy, notices: str = "tex
     elif kind == "question" and shown_body is None and pending_view.unclassified(item):
         shown_title, shown_body = phrases.text("PEND_NOT_UNDERSTOOD_TITLE", cfg), phrases.text("PHONE_NOT_UNDERSTOOD", cfg)      # a request the router could not read: one plain sentence, not the route and the flow (S14)
     full = decision_text(dict(item, title=shown_title,
-                              body=shown_body if shown_body is not None else phrases.body(item.get("body"), cfg)))      # the heading and the body code wrote whole, said in the language; the hash is made of the stored ones
+                              body=shown_body if shown_body is not None else phrases.body(item.get("said_body", item.get("body")), cfg)))      # the heading and the body code wrote whole, said in the language; the hash is made of the stored ones
     if shown_body is None and kind == "effect":      # a stored body (no card): only the platform's two frame lines are touched, every other line is the person's data and is shown as it is
         full = APPROVE_FRAME.sub("", LEDGER_LINE.sub(lambda m: m.group(1) + ": " + phrases.text("PHONE_LEDGER_FILE", cfg), full)).rstrip("\n")
     cut_private = unreadable or (kind == "effect" and effect_card_text(item, None, True) != effect_card_text(item, None, groups, owner))      # a line of the current text is left out; so is a card of an account write that cannot be read as a card (fail closed)

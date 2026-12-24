@@ -84,8 +84,9 @@ def test_a_reader_without_the_mail_gets_the_code_and_the_others_the_whole_note(w
 @pytest.mark.parametrize("kind", ACCOUNT_KINDS)
 def test_the_answer_about_the_state_and_the_task_say_no_name_to_that_reader(world, kind):
     task = failed(world, kind, ACCOUNT_KINDS[kind])
-    said = ops_say.state_reply(world["path"])      # it names no reader yet, so everybody gets the code (the second slice of #1391 names the sender)
-    assert CODE in said and "Zanzibar" not in said
+    for channel in (None, "terminal", "page", "messaging", "mcp"):      # the conversation keeps this answer, so everybody gets the code, a reader of mail too
+        said = ops_say.state_reply(world["path"], channel=channel)
+        assert CODE in said and "Zanzibar" not in said, channel
     for channel, sender in BLIND[:3]:
         assert "Zanzibar" not in json.dumps(ops.task(world["path"], task, channel=channel, sender=sender)["task"])
     for channel, sender in WHOLE:

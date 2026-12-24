@@ -1,0 +1,6 @@
+{
+  "package": "refusal-note-3",
+  "table": {
+    "RUN_UNEXPECTED_SHORT": "Esta tarefa parou por um erro inesperado. Peça de novo. Se acontecer outra vez, abra a tarefa {where} para ver o que ajuda a achar a causa."
+  }
+}

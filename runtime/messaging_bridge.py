@@ -507,7 +507,10 @@ class Bridge(shell_kit.Jobs):
 
     def for_reader(self, project: dict, item: dict, key: str) -> dict:
         """The decision as the card for `key` (a sender key) is drawn: the save of a file a sender sent also says, as a boolean, whether `key` is that sender
-        (`reader_sent_file`; the sender's account stays in the store, W4a). Any other decision is returned as it is."""
+        (`reader_sent_file`; the sender's account stays in the store, W4a). The review of a pull request that was not opened also carries `said_body`,
+        its text in the language of `key`: the card shows it, and its hash stays that of the stored `body` (REFUSAL-NOTE-3). Any other decision is returned as it is."""
+        if item.get("kind") == "review" and isinstance((item.get("payload") or {}).get("effect"), dict):
+            return {**item, "said_body": self.ops.pending(project["path"], pending_id=item["id"], channel=CHANNEL, sender=key)["body"]}
         if item.get("kind") != "effect" or item.get("effect_sender_only") is not True:
             return item
         asked = self.ops.pending(project["path"], pending_id=item["id"], reader=key)
@@ -523,7 +526,8 @@ class Bridge(shell_kit.Jobs):
         named = settings["sender_profiles"].get(sender) or settings["channel_profile"]
         if (settings["profiles"].get(named) or {}).get("notices") != "actionable":
             return True
-        built = cards.build(project["name"], self.for_reader(project, item, key), self.messenger.capabilities(), settings["policy"], settings["notices"],
+        seen = item if item.get("kind") == "review" else self.for_reader(project, item, key)      # what a review offers does not depend on the language of its text: no read for it
+        built = cards.build(project["name"], seen, self.messenger.capabilities(), settings["policy"], settings["notices"],
                             settings["page_url"], operations=operations, sender=key, cfg=settings)
         return bool(built["actionable"])
 

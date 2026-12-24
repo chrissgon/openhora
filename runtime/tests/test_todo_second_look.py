@@ -166,16 +166,17 @@ def test_the_second_call_takes_an_admission_of_its_own(model, monkeypatch):
     assert len(admitted) == 2 and admitted[0] is not admitted[1] and sum(turn_gate._days.values()) - before == 2
 
 
-@pytest.mark.parametrize("how, key, lost", [("failed", "IX_DOWN", True), ("no", "IX_ASK_AGAIN", True), ("unsure", "IX_ASK_AGAIN", True), ("DAY", "IX_DAY", True), ("OFF_PERSON", "CONV_OFF_PERSON", False)])
+@pytest.mark.parametrize("how, key, lost", [("failed", "IX_DOWN", True), ("no", "IX_ASK_AGAIN", True), ("unsure", "IX_ASK_AGAIN", True), ("DAY", "IX_DAY", True), ("OFF_PERSON", "CONV_OFF_PERSON", False),
+                                          ("NOT_TOLD", "IX_DOWN", False), ("delete", "TODO_NO_DELETE", False)])
 def test_a_second_look_and_a_waiting_shall_i_go_ahead(model, monkeypatch, how, key, lost):
-    """L65: a line that no model read or understood ends the waiting plan at once and the person is told, so the old yes runs nothing; a closed conversation keeps it."""
+    """L65: a line that no model read or understood ends the waiting plan at once and the person is told, so the old yes runs nothing; a closed conversation and a line that waits for the notice keep it, and a request to delete a task, which was understood, ends it with no sentence."""
     answer_op(model, "todo-list", service="google")
     asked = say(model, "o que tem na minha lista de tarefas do google?")
     assert asked["plan_confirm"] and calls_of(model["google"]) == []
     answer_op(model, "todo-done", target="comprar café")
     if how == "failed":
         model["answer"]["look"] = None
-    elif how in ("no", "unsure"):
+    elif how in ("no", "unsure", "delete"):
         model["answer"]["look"] = look(how)
     else:
         real, admitted = turn_gate.admit, []
@@ -189,4 +190,5 @@ def test_a_second_look_and_a_waiting_shall_i_go_ahead(model, monkeypatch, how, k
     assert (st.load("phrases").text("PLAN_ENDED", PT["cfg"]) in said["reply"]) is lost, said["reply"]
     assert calls_of(model["google"]) == []
     say(model, "sim", plan_ok=asked["plan_confirm"])
-    assert (calls_of(model["google"]) == []) is lost and writes(model["google"]) == []
+    ended = lost or how == "delete"      # a line understood as an operation ends the plan with no sentence of its own
+    assert (calls_of(model["google"]) == []) is ended and writes(model["google"]) == []

@@ -216,6 +216,7 @@ import ops_sources  # noqa: E402  (the sources of the project: the ingest operat
 import ops_step_effects  # noqa: E402  (the approval of an effect that a step task opened: the write-back)
 import publish_withdraw  # noqa: E402  (PB18: a rejected post's job is cancelled)
 import ops_grants  # noqa: E402  (the effect's word and whether it fits on a card: what the channel policy asks of an effect)
+import refusal_note  # noqa: E402
 import policy_grants  # noqa: E402  (the grants a configuration asks for, the widening list and its hash)
 import policy_widening  # noqa: E402  (what a configuration widens over the one accepted before: the cursors config reads)
 import ops_actor  # noqa: E402  (who acted: the sender of a messaging app, its profile, and the record of both with a decision)
@@ -1043,7 +1044,7 @@ def status(project: str, channel: str | None = None, sender: str | None = None) 
                             "holds_slot": t["id"] in holders}
                            for t in rows if t["parent_id"] == r["id"]]}
                 for r in rows if r["parent_id"] is None]
-    return {"config": {"file": os.path.basename(ctx["cfg"]["path"]), "sha256": ctx["cfg"]["sha256"]}, "requests": ops_reads.with_routing(ctx, ops_waits.in_status(ctx, requests, rows)),
+    return {"config": {"file": os.path.basename(ctx["cfg"]["path"]), "sha256": ctx["cfg"]["sha256"]}, "requests": ops_reads.with_routing(ctx, ops_waits.in_status(ctx, requests, rows, ops_grants.tag_of(ctx, channel, sender))),
             "pending": [_listed(item, ctx["store"], agents) for item in core._stored(ctx, ctx["store"].pending_list)],
             "documents": [{"path": d["path"], "status": d["status"], "note": d["note"], "on_platform": bool(d["remote_id"])}
                           for d in core._stored(ctx, ctx["store"].documents_list)],
@@ -1091,14 +1092,15 @@ def progress(project: str, since: str | None = None, channel: str | None = None,
     """Where the work stands and what happened in a period, from the store's records only (runtime/progress.py): no
     model is called and no number is estimated. since is None (the last 7 days), "<n>d" or "YYYY-MM-DD". Returns
     {"progress", "summary", "text"}. The effects counted are the approvals code executed (status `executed`).
-    `channel` and `sender` say who reads the notes of the stuck tasks, as in `status`."""
+    `channel` and `sender` say who reads the notes of the stuck tasks, and in which language, as in `status`."""
     ctx = core.context(project)
     now = datetime.datetime.now(datetime.timezone.utc)
     try:
         start, end = progress_calc.window(since, now)
     except ValueError as e:
         raise core.OpsError(str(e), 2) from None
-    tasks = ops_grants.noted(ctx, core._stored(ctx, ctx["store"].tasks_list), channel, sender)
+    tag = ops_grants.tag_of(ctx, channel, sender)
+    tasks = [refusal_note.task(row, ctx["cfg"], tag) for row in ops_grants.noted(ctx, core._stored(ctx, ctx["store"].tasks_list), channel, sender)]
     runs = [run for task in tasks for run in core._stored(ctx, ctx["store"].task_runs_list, task["id"])]
     pending_rows = [ops_actor.shown(row) for row in core._stored(ctx, ctx["store"].pending_list, "all")]   # who acted, by profile and platform: never the sender's id
     executed = core._stored(ctx, ctx["store"].approvals_list, status="executed")

@@ -410,7 +410,7 @@ def _read(project: str, ctx: dict, name: str, row: dict, args: dict, channel, se
     if _missing(row, args):
         return phrases.text("NAT_ASK_ID", cfg)
     if name in ("status", "progress"):
-        return _say().state_reply(project, cfg=cfg)
+        return _say().state_reply(project, cfg=cfg, channel=channel)
     if name == "items":      # S19: the mail or the calendar is read
         if args.get("kind") == "calendar":
             line_stage.publish("calendar")
