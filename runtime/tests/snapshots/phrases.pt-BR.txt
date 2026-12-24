@@ -680,6 +680,7 @@ NAT_DECISION_CARD: Uma decisão nunca é aprovada por uma frase solta. Enviei de
 NAT_DECISION_NO_CARD: Uma decisão nunca é tomada por uma frase solta, e não consegui enviar o pedido de aprovação agora. Envie /pending.
 NAT_DECISION_TYPED: Uma decisão é tomada pelo comando, nunca por uma frase. Envie: /pending
 NAT_GATED: Isso não é feito por uma frase. Faça Room 4/pending
+NAT_KEPT_CUT: Parte do pedido de aprovação 42 não aparece aqui. Abra o pedido 42 para ver tudo.
 NAT_NOTHING: Nada para mostrar.
 NAT_NOTHING_WAITS: Nada aguarda você.
 NAT_NOT_BELIEVED: Não consegui conferir isso com o que você escreveu, então nada foi feito. Diga de novo, por favor.
