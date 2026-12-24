@@ -667,22 +667,9 @@ def test_a_group_that_holds_another_is_one_line_and_the_pairs_are_the_tables():
     assert policy_widening.widening(held, {"channels": {"page": ["read", "approve-effect-write"]}, "senders": {}}) == []
 
 
-def names_status(monkeypatch):
-    """A question about the state in words is read by the model on a messaging app (conversation package 3): a stand-in that names `status`, and the zone it needs."""
-    monkeypatch.setattr(st.load("ops_interpret"), "_zone", lambda now: "America/Sao_Paulo")
-    monkeypatch.setattr(st.load("interpreter_route"), "complete", lambda *a, **k: {"ok": True, "text": '{"v": 1, "kind": "op", "op": "status", "slots": {}}', "finish": "stop",
-                                                                                "usage": {}, "latency_ms": 1, "upstream": "deepinfra"})
-
-
-def reading(policies):
-    """The policies with `interpret` added to each: the tests' conftest reads only a sender who holds it."""
-    return {name: [*groups, "interpret"] for name, groups in policies.items()}
-
-
-def test_status_names_the_file_not_its_place_and_the_reads_a_messaging_line_can_ask_carry_no_project_path(tree, monkeypatch):  # noqa: F811
-    names_status(monkeypatch)
+def test_status_names_the_file_not_its_place_and_the_reads_a_messaging_line_can_ask_carry_no_project_path(tree):  # noqa: F811
     path = str(tree["project"])
-    accept(path, policies=reading(POLICIES), channels={"messaging": "staff"}, messaging={"senders": SENDERS})
+    accept(path, policies=POLICIES, channels={"messaging": "staff"}, messaging={"senders": SENDERS})
     shown = ops.status(path)["config"]
     assert set(shown) == {"file", "sha256"} and shown["file"] == "runtime.json", "the status names the configuration's file and hash, never its place"
     assert ops.config(path)["path"].startswith(path), "`config` (the terminal and the page) keeps the full path"
@@ -712,10 +699,9 @@ def test_an_e_mail_address_is_a_sender_id_and_a_profile_works_for_the_email_plat
 # --- a call names its sender; the state is read; the carrier of a typed line ---------------------------------------------------
 
 
-def test_a_profile_that_reads_nothing_is_not_told_the_state_by_a_plain_line_and_one_that_reads_is(tree, monkeypatch):  # noqa: F811
-    names_status(monkeypatch)
+def test_a_profile_that_reads_nothing_is_not_told_the_state_by_a_plain_line_and_one_that_reads_is(tree):  # noqa: F811
     path = str(tree["project"])
-    accept(path, policies=reading({**POLICIES, "mute": ["talk"]}), channels={"messaging": "staff"},
+    accept(path, policies={**POLICIES, "mute": ["talk"]}, channels={"messaging": "staff"},
            messaging={"senders": {"telegram": [{"id": OWNER, "policy": "owner"}, {"id": STAFF, "policy": "mute"}]}})
     refused = ops.say(path, "what is the status?", channel="messaging", sender=STAFF_KEY)["reply"]
     assert refused == PLAIN_REFUSAL

@@ -248,20 +248,11 @@ def test_the_card_of_a_cancel_gets_the_sentence_that_it_cannot_be_changed_by_wor
     assert status(world, number) == "open" and model.calls == []
 
 
-@pytest.mark.parametrize("line", ["aprovo", "sim", "não", "/pending", "oi"])      # validate: allow english-only -- the Portuguese lines under test
+@pytest.mark.parametrize("line", ["aprovo", "sim", "não", "/pending", "oi", "o que está pendente?"])      # validate: allow english-only -- the Portuguese lines under test
 def test_a_word_that_decides_a_card_a_command_and_a_request_code_recognises_are_not_a_change(world, monkeypatch, line):
     model = build(world, monkeypatch, op_text("event-change", {"title": "X"}))
     old, sha = create(world)
     assert check(world, old, sha, line) is None and model.calls == []
-
-
-def test_a_question_about_the_state_said_in_words_reaches_the_card_model_and_does_not_change_the_card(world, monkeypatch):
-    """Conversation package 3: no list of words reads it on a messaging app, so the model that sees the card says what it is."""
-    model = build(world, monkeypatch, op_text("status", {}))
-    old, sha = create(world)
-    assert check(world, old, sha, "o que está pendente?") == "event" and model.calls == []      # validate: allow english-only -- the line under test
-    got = revise(world, old, sha, "o que está pendente?")      # validate: allow english-only -- the line under test
-    assert got.get("pass") is True and open_cards(world) == [old] and status(world, old) == "open", got
 
 
 def test_a_card_that_changed_a_sender_not_read_by_the_interpreter_and_one_who_cannot_reject_are_not_touched(world, monkeypatch):

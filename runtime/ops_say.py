@@ -13,7 +13,7 @@ and the router's run on a request (`_route_request`, runtime/ops_requests.py, 44
 
 A line typed while the router is answering another request of the project is not refused: it is stored with its reply
 pending (the queue below) and `route_queued` answers it when the route lock is free (a run of a task never holds it);
-a plain line that asks about the state is answered at once, on the page and the terminal, by code, from the store's records; a reply of the router that is a direct turn (route `none`,
+a plain line that asks about the state is answered at once, by code, from the store's records; a reply of the router that is a direct turn (route `none`,
 shape `direct`) is answered the same way, with the router's `Next` line; a reply that names no route opens a
 question with a sentence and two actions. The reasons and the shapes are in contracts/runtime.md, "The conversation".
 
@@ -208,7 +208,7 @@ def say(project: str, text: str, channel: str | None = None, sender: str | None 
         route_pass: str | None = None, stored_line: str | None = None, moment: dict | None = None) -> dict:
     """One turn of the conversation with the planning agent (decision D12), one more shell of this layer. The person's
     line is stored (for a messaging sender whom the interpreter reads, AFTER the decision and as a neutral word unless it went to the planning agent: runtime/ops_interpret.py, limit L63); a line that starts with "/" is one command of the table of operations (runtime/operations.py), which calls its operation once; a plain
-    line that asks about the state (STATE_QUESTIONS), on the page and the terminal, is answered at once by code from the store's records (state_reply):
+    line that asks about the state (STATE_QUESTIONS) is answered at once by code from the store's records (state_reply):
     no model, no request; any other plain line answers the router's open question on the conversation's last request,
     or else is a new request routed with the conversation's memory in front of it (one or more runs of the router: a
     model call), refused when the planning agent may not start. A line that would route while the router answers
@@ -369,6 +369,9 @@ def _confirmed(project: str, ctx: dict, said: str, sender, plan_ok: dict, extras
     if item is None:
         return phrases.text("PLAN_READING" if plan_confirm.reading(project, sender, plan_ok) else "PLAN_GONE", cfg)      # LINE-ONCE-2: a newer line of the sender is being read, and may change the plan
     state = item["state"]
+    if state["state_question"]:
+        may = operations.permitted("status", "messaging", cfg["channels"], None, sender)
+        return state_reply(project, cfg=cfg, channel="messaging") if may else phone_refusal.sentence(cfg)
     if state.get("question_done") is not None:      # ANY-QUESTION: the plan of a question about how the person's cards ended; the OK reads the list, nothing else
         if not operations.permitted("pending", "messaging", cfg["channels"], None, sender):
             return phone_refusal.said(operations.not_enabled("pending", "messaging"), "messaging", cfg)
@@ -540,9 +543,9 @@ def state_question(said: str) -> bool:
 
 
 def asks_state(ctx: dict, said: str, channel=None, sender=None) -> bool:
-    """Whether a plain line is answered as a question about the state: not on a messaging app, it is one of the forms, and the router has no
+    """Whether a plain line is answered as a question about the state: it is one of the forms, and the router has no
     open question on the conversation's last request (a one-word answer such as "progress" then reaches the router)."""
-    return channel != "messaging" and state_question(said) and _open_question(ctx, channel, sender) is None
+    return state_question(said) and _open_question(ctx, channel, sender) is None
 
 
 def _short(text) -> str:

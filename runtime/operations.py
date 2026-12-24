@@ -459,7 +459,7 @@ OPERATIONS = (
                  "slots": {}}},
     {"name": "say", "call": "say", "args": ({"name": "text", "kind": "text", "required": True},),
      "channels": ("terminal", "page", "mcp", "messaging"), "model": "for a new request", "job": True, "channel_arg": True, "queues": True,
-     "help": "one turn of the conversation with the planning agent; on the page, while a run is in progress, a line that needs the planner is queued (elsewhere refused); on the page and the terminal a question about the state is answered at once",
+     "help": "one turn of the conversation with the planning agent; on the page, while a run is in progress, a line that needs the planner is queued (elsewhere refused); a question about the state is answered at once",
      "natural": {"class": "work", "since": 1, "order": 96, "privacy": "own", "cost": "model",
                  "what": "one turn of the conversation with the planning agent",
                  "about": "One turn of the conversation with the planning agent.",

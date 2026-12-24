@@ -69,7 +69,7 @@ import turn_order
 
 TRACE = None      # None, or a function that a test sets to receive `(name, state)` of the row that took a line
 EARLY = "confirmed-plan"      # the row `confirmed` runs; `dispatch` does not
-WALKED_SKIPS = ("greeting", "plan-bare-word", "draft-answer", "event-list-number", "file-list-number", "tier-1-form")      # LINE-ONCE-2: the rows of code a line does not meet twice (`dispatch`)
+WALKED_SKIPS = ("greeting", "plan-bare-word", "draft-answer", "event-list-number", "file-list-number", "tier-1-form", "state-question")      # LINE-ONCE-2: the rows of code a line does not meet twice (`dispatch`)
 TAKE_ROWS = ("draft-answer", "event-list-number", "file-list-number", "tier-1-form")      # what `ops_natural.take` was: for `dispatch_rows`, in tests
 
 
@@ -180,6 +180,10 @@ def router_question(project, ctx, said, channel, sender, extras, state):
 
 def state_question(project, ctx, said, channel, sender, extras, state):
     if state.asked is None and ops_say.state_question(said):
+        if channel == "messaging" and not operations.permitted("status", channel, ctx["cfg"]["channels"], None, sender):
+            return _plain(phone_refusal.said(operations.not_enabled('status', channel), channel, ctx["cfg"]))      # the state is read, so a profile that reads nothing is not told it
+        if plan_confirm.needed(ctx, "status", channel, sender, False):      # D5: the state is a read like any other on a messaging app
+            return _plain(plan_confirm.ask(project, ctx, "status", {}, said, sender, extras, state_question=True))
         return _plain(ops_say.state_reply(project, cfg=ctx["cfg"], channel=channel))
     return None
 

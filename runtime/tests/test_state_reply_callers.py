@@ -9,7 +9,7 @@ from __future__ import annotations
 import pytest
 
 import standin_tree as st
-from plan_confirm_kit import ASKER, OFF, OWNER, PROF, SENDER_LIST, accept, ok_of, op, ops, ops_natural, ops_say, operations, phrases, rig, say, world  # noqa: F401  (fixtures)
+from plan_confirm_kit import ASKER, OFF, OWNER, PROF, SENDER_LIST, accept, ok_of, ops, ops_natural, ops_say, operations, phrases, rig, say, world  # noqa: F401  (fixtures)
 
 PLACE = "ValueError at step_x.py:12"
 ASKED = "como estamos?"
@@ -21,7 +21,6 @@ def failed(rig, monkeypatch):  # noqa: F811
     task = {"id": 2, "title": "Post", "state": "failed", "note": phrases.text("RUN_UNEXPECTED", rig.cfg, error=PLACE)}
     monkeypatch.setattr(ops, "status", lambda project, **_: {"requests": [{"id": 1, "title": "Posts", "state": "planned", "tasks": [task]}], "held": []})
     monkeypatch.setattr(ops, "progress", lambda project, **_: {"progress": {"waiting_for_you": []}})
-    rig.says["text"] = op("status")      # on a messaging app the model reads the line and names the read (conversation package 3)
     return rig
 
 

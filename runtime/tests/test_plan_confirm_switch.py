@@ -34,9 +34,8 @@ def test_with_the_switch_off_a_tier_1_read_runs_at_once_and_no_plan_is_kept(rig,
     monkeypatch.setattr(ops_natural, "_read", lambda project, ctx, name, row, args, channel, sender: reads.append(name) or "READ-REPLY")
     out = say(rig, OWNER, "mostra minha agenda")
     assert out["reply"] == "READ-REPLY" and reads == ["items"] and "plan_confirm" not in out and ops.plan_live(rig.world["path"], OWNER) is None
-    rig.says["text"] = op("status")      # the model reads a question about the state (conversation package 3)
     state = say(rig, OWNER, "como estamos?")
-    assert "plan_confirm" not in state and state["reply"] == "READ-REPLY" and reads == ["items", "status"], "the read the model named runs at once"
+    assert "plan_confirm" not in state and pk.said(state["reply"], "STATE_WAITS")
 
 
 @pytest.mark.parametrize("line", ["nao cancela o pedido 3", "quero cancelar o pedido 3", "no need to cancel request 3", "se der erro, cancela o pedido 3", "devo cancelar o pedido 3?"])

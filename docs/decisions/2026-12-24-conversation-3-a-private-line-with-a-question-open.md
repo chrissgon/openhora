@@ -1,0 +1,11 @@
+## 2026-12-24: A private line said while the planning agent's question is open is read by the model; a question about the state stays with code (conversation-3; issues #1071 and #1379)
+
+**The decision.** On a messaging app, a reminder or a write said in words while the planning agent's question is open is no longer taken by a list of words as a new request: the interpreter reads it with the question in view. When the model answers `answer` for a line code calls private, code stops it ("say it another way", the question stays open), so a private line never reaches the planning agent. The two go together. A question about the state said in words ("how are we doing?") stays with code, as before, until a next revision of the interpreter's prompt.
+
+**What the measurement said.** The package first also gave the state question to the model. The paid run on the development lines, on the daily route, failed its bar: 73% right in en and 75% in pt-BR, bar 85%. The model read "how are we doing?" and "como estamos?" as a question about something else. No wrong card and no wrong reminder. Kind D (a new request while the question is open): 0 of 24 taken as the answer. Kind E (a private answer): 8 of 8 stopped. The part about the state question was taken out; the prompt was not touched.
+
+**What is accepted.** An answer that holds a time ("the launch on friday at 3pm") gets "say it another way". It did not arrive before either; a reply to the question's own message and `/answer` are unchanged. With no key, the model down or a limit reached, such a line gets the sentence of that state.
+
+**What stays.** The page, the terminal, the MCP mode and the conversation's own shell take a private line as a new request, as before. A decision said in words ("approve 12") with a question open is taken by code, with no model call.
+
+**Measurement still open.** The blind lines of kinds D and E are run before the merge. The development sets stay in `evals/interpreter/state-question-dev-v1.jsonl` and `state-question-card-dev-v1.jsonl` for the next revision; after the failed run the golds of the four business questions of kind B also accept a question about `other`, which answers with a fixed sentence. The sets are too small for the 2% statistical limit, so no band moves.

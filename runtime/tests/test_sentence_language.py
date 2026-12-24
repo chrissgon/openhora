@@ -281,7 +281,7 @@ def replies(day, lines):
 
 def test_a_key_equal_to_the_project_s_language_changes_nothing_a_line_says(day):
     """The desk and the guest with the key set to the project's own language, and the same project with no key at all (the default): the same replies, byte for byte, on a set of lines."""
-    lines = [(OTHER, "oi"), (CLERK, "oi"), (CLERK, "/approve 3"), (OTHER, "/remind"), (OTHER, "/forget x"), (CLERK, "ajuda"), (OTHER, "/status"), (OWNER, "oi")]
+    lines = [(OTHER, "oi"), (CLERK, "oi"), (CLERK, "/approve 3"), (OTHER, "/remind"), (OTHER, "/forget x"), (CLERK, "ajuda"), (OTHER, "status"), (OWNER, "oi")]
     pt_project(day, keys=("pt-BR", "pt-BR"))
     with_key = replies(day, lines)
     accept(day.path, language="pt-BR", policies={**WITH, "guest": GUEST}, channels={"messaging": "staff"},

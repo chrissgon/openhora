@@ -123,7 +123,7 @@ CLAIMER_NAMES = BRIDGE_NAMES + BRIDGE_SAY_NAMES + OPS_NAMES
 RETIRED_CLAIMER_NAMES = ("write-form", "write-form-ops", "say-natural", "delete-refusal-before-queue", "delete-file")      # conversation-4: the interpreter reads a delete line
 # S41-11: the rows that stay but read fewer lines (a reminder or a write said in words is the interpreter's now): their authored takes of the base corpus are not expected to be taken by them any more,
 # and each still takes at least one scenario of the golden (`test_every_claimer_takes_at_least_one_scenario`).
-NARROWED_CLAIMER_NAMES = ("reply-to-card", "reminder-form", "closed-form-without-slot", "tier-1-form", "say-queue", "state-question")      # conversation-3: a messaging line no longer meets `state-question`
+NARROWED_CLAIMER_NAMES = ("reply-to-card", "reminder-form", "closed-form-without-slot", "tier-1-form", "say-queue")
 # S41-8: the seven claimers that answered what is open are the pending kinds of the one row `frame` of `turn_order.ORDER`. The golden names them as it was recorded, by the claimer, so the kit's
 # trace keeps those names (a kind's `take` is wrapped, below) and this table is the one place that says which kind of `turn_order.FRAME_KINDS` each name is.
 FRAME_KIT_NAMES = {"reminder-draft": "reminder-draft-answer", "reminder-expired": "reminder-expired-yes", "write-draft": "write-draft-answer", "plan-confirm": "plan-confirm-word",
@@ -1004,6 +1004,13 @@ def trace_claimers(monkeypatch):
         monkeypatch.setitem(ops_turn.ROWS, row_name, named_row(ops_turn.ROWS[row_name], row_name))
     wrap(monkeypatch, ops_interpret, "turn", ops_event, "not-none", "interpreter")
     wrap(monkeypatch, plan_confirm, "repeat", ops_event, "not-none", "interpreter")      # LINE-ONCE-2: the row answers the very line of a waiting plan by code
+    original_ask = plan_confirm.ask
+
+    def plan_ask(*args, **kwargs):
+        if kwargs.get("state_question"):
+            rec().event("ops", "state-question")
+        return original_ask(*args, **kwargs)
+    monkeypatch.setattr(plan_confirm, "ask", plan_ask)
     original_route = ops_say._say_route
 
     def say_route(project, ctx, said, line_id, channel, answer_to=None, **kwargs):

@@ -30,6 +30,7 @@ import ops_core as core
 import ops_file_read
 import ops_interpret
 import ops_natural
+import ops_say
 import phone_refusal
 import phrases
 import plan_confirm
@@ -69,7 +70,7 @@ def notice_state(project: str, sender, line: str, card: bool = False):
     if not ops_interpret.enabled(ctx, CHANNEL, sender):
         return None
     if not card:
-        if exact_answer(project, sender, line):
+        if exact_answer(project, sender, line) or ops_say.state_question(line):
             return None
         if ops_interpret.turn_table().code_claims(ctx, line, CHANNEL, sender, plan_confirm.live(project, sender) is not None):
             return None
