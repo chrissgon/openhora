@@ -318,22 +318,10 @@ The check code of a file is its SHA-256. To compare it yourself, run `sha256sum 
 
 `python3 runtime/cli.py audio-starter --project <project>` lists the starter sounds, their licences and where they come from, and sends nothing. The same command with `--confirm` downloads them, from the sources this project accepted. The volume on a video's approval is in LUFS and its peak in dBTP, the usual units for sound on the internet.
 
-## 12. Choose the simple router
+## 12. The router
 
-The router reads a request and proposes who does it. There are two: the usual one, and a simpler one that only chooses the work. It makes two short calls with no tools at the same time and proposes a plan only when both agree. A question goes to the usual router. When the two differ, you are told that the request was not understood. The text it sends to the model includes up to 600 characters of the first paragraph of your `README.md`.
+The router reads a request and only chooses who does it. It makes two short calls with no tools at the same time and proposes a plan only when both agree. When they differ, you are told that the request was not understood. A question that needs no work gets a short answer from a third call. The text it sends to the model includes up to 600 characters of the first paragraph of your `README.md`.
 
-```json
-{
-  "router": "simple"
-}
-```
+There is no key to set. The model is `default_model`, else `auto`. The router's test says which models are reliable; today no test is on record, so every run of it is supervised.
 
-`skill` (the usual one) is the default. Change the file, then accept it (section 1).
-
-The key has an effect only when **all** of these are true:
-
-- The simple router's test is on record and matches this version of the platform and its list of flows and skills. Today no test is on record (the first one ended in a stop), so the key changes nothing yet.
-- The router's model is the tested one. It is `default_model`, else `auto`. With any other model or adapter the key does nothing.
-- The request is not being routed again after its brief.
-
-When it has no effect, the usual router answers. The read operation `config` shows the setting, whether the tested record matches, the flows and skills that wait for a test (`waiting`) and those whose line in the list file differs from the one in the router skill's routing table (`changed`).
+The read operation `config` shows each model's standing, the flows and skills that wait for a test (`waiting`) and those whose line in the list file differs from the one in the routing table (`changed`).

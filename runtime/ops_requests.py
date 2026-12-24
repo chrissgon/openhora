@@ -3,7 +3,7 @@
 # requires-python = ">=3.9"
 # dependencies = []
 # ///
-"""The router's run on a request: the request that waits for its route, the router skill run once on it (or once on each delivery of a
+"""The router's run on a request: the request that waits for its route, the light router run once on it (or once on each delivery of a
 request that lists several), and the pending decision that run opens (44-C3).
 
 A sibling of runtime/ops.py, which exposes `route` (the operation), and of runtime/ops_round.py, which holds `_reroute` (the route of a delivery

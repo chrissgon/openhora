@@ -132,7 +132,7 @@ OPERATIONS = (
      "args": ({"name": "request_id", "kind": "int", "required": True, "flag": "request"}, {"name": "flow", "kind": "str"},
               {"name": "params", "kind": "list", "flag": "param"}),
      "channels": ("terminal", "page", "mcp"), "model": "without --flow", "job": True, "channel_arg": True, "queues": True,
-     "help": "plan a request that waits for its route: one run of the router skill, or the plan of a flow file of the workbench or of the project (with --param name=value, repeated, for the flow's parameters; a file parameter names a file stage-file handed over); on the page, while a run is in progress, the request is queued",
+     "help": "plan a request that waits for its route: one run of the light router, or the plan of a flow file of the workbench or of the project (with --param name=value, repeated, for the flow's parameters; a file parameter names a file stage-file handed over); on the page, while a run is in progress, the request is queued",
      "natural": {"class": "work", "since": 1, "order": 98, "privacy": "own", "cost": "model",
                  "what": "plan a request",
                  "about": "Plan a request: one run of the router, or the plan of a flow.",
