@@ -170,24 +170,36 @@ The city of one street, painted on the main thread, is deleted: `cityPainter` an
 
 **The phone's tile budget** (48 MB, the canvas pool included). The views of both rests (the city's last one and the overview) are never evicted; the ring is kept only for the rest the camera stands at, and the view's tiles are marked used after their ring, so the ring goes first. The desk keeps both rings. On a large screen in the phone layout the rests' views give way too (J).
 
-**Measured (W2-67, W2-65).** Night, headless software-composited Chromium on a 4-core machine shared with other builds (1 minute load 5 to 12, noted per part), base `1b53c1f3` built beside and run interleaved with the same harness, 3 runs, median (range). MB is 1,000,000 bytes, so the phone's budget reads 50.3.
+**Measured (W2-67, W2-65): the final measurement, 2026-12-24, on 4458728f.** Night, headless software-composited Chromium on a 4-core machine, one browser at a time (1 minute load 0.94 at the start and 1.71 at the end), 3 runs, 9 of 9 good, median (range). MB is 1,000,000 bytes, so the phone's budget of 48 MiB reads 50.3. "View sharp" is the view's own tiles (7.3); "ring included" is also the ring of tiles around it. The base column is `1b53c1f3`, measured in an earlier session under load 5 to 12, so the two columns are not like for like. The earlier figures of this table were taken under load 5 to 12 and are in the history of the file.
 
 | Row | Base | Now | Target | |
 |---|---|---|---|---|
-| Overview, desk dpr 1 at 1/2, ring included: MB / jobs | 35.7 / 33 | 31.5 / 23 | 40 / 60 | holds |
-| Overview, desk dpr 2, view only: MB / jobs | 58.7 / 57 | 41.9 / 32 | 40 / 60 | MB missed by 1.9 |
-| Overview, desk dpr 2, ring included: MB | 58.7 | 50.3 | recorded (W2-110) | |
-| Overview, phone at 1/4, ring included: MB / jobs | 37.7 / 27 | 48.2 (41.9-50.3) / 33 | 40 / 60 | MB missed |
-| Cold overview, desk dpr 2: view sharp / ring, ms | 1814 / 1911 | 3303 (3090-4855) / 3821 (3752-5536) | 2500 / 4500 | view missed; ring holds by the median |
-| Cold overview, desk dpr 1: view sharp, ms | 1866 | 2189 (1820-3308) | 4000 | holds |
-| Cold burst-out, desk dpr 2: view sharp, ms | 2137 | 1405 (1390-2278) | 2500 cold | holds |
-| Cached burst-out, desk dpr 2: view sharp, ms | 512 | 501 | 1000 | holds |
-| Step in, desk dpr 1: longest task / long animation frame / frame, ms | 304 / 372 / 300 | 126 / 139 / 167 | none over 50 | missed here, as on the base; a loaded machine cannot settle it |
+| Overview, desk dpr 1 at 1/2, ring included: MB / jobs | 35.7 / 33 | 48 / 21 | 40 / 60 | MB missed |
+| Overview, desk dpr 2, view only: MB / jobs | 58.7 / 57 | 29 / 8 | 40 / 60 | holds |
+| Overview, desk dpr 2, ring included: MB / jobs | 58.7 / - | 50 / 28 | recorded (W2-110) | |
+| Overview, phone at 1/4, ring included: MB / jobs | 37.7 / 27 | 50 / 31 | 40 / 60 | MB missed |
+| Cold overview, desk dpr 2: view sharp / ring, ms | 1814 / 1911 | 712 (692-762) / 1978 (1818-2068) | 2500 / 4500 | holds |
+| Cold overview, desk dpr 1: view sharp, ms | 1866 | 915 (862-945) | 4000 | holds |
+| Cold burst-out, desk dpr 2: view sharp, ms | 2137 | 747 (636-784) | 1000 cached, 2500 cold | holds |
+| Cached burst-out, desk dpr 2: view sharp, ms | 512 | 379 (358-405) | 1000 | holds |
+| Wheel step out, desk dpr 1: ring included, ms | - | 3158 (561-3258) | 1000 | missed |
+| Wheel step out, desk dpr 2: ring included, ms | - | 1510 (1426-1592) | 1000 cached, 2500 cold | cached missed, cold holds |
+| Wheel burst out, desk dpr 1: ring included, ms | - | 628 (612-702) | 1000 | holds |
+| Wheel burst out, desk dpr 2: ring included, ms | - | 1017 (960-1050) | 1000 cached, 2500 cold | cached missed, cold holds |
+| Buttons out, desk dpr 1: ring included, ms | - | 577 (558-595) | none | |
+| Buttons out, desk dpr 2: ring included, ms | - | 578 (561-595) | 1000 cached, 2500 cold | holds |
+| Step in, desk dpr 1: longest task / long animation frame / frame, ms | 304 / 372 / 300 | 61 / 74 / 67 | none over 50 | missed |
+| Step in, desk, the same step again: canvases made while moving | - | 3 at both densities | 0 | missed |
 | Placements while moving | 1 to 5 | 0 | 0 | holds |
+| Phone, pan at 1/2 and at the overview: frame p95, ms | - | 16.7 / 16.7 | none | |
+| Style recalculation p95, pinch in, desk dpr 1 (traced), ms | - | 2.67 (2.40-3.53) | 3.5 | holds by the median |
+| Stale jobs, step in, desk dpr 1 | - | 0 | 14 | holds |
 
-The overview is a different picture from the base's (1/2 and 1/4 against the whole city at 1/16), so the cold rows compare the wait, not the same work. **A pan at level 1 by night is slower than the base here:** frame p95 50 to 83 ms against 33 to 50 on the desk at dpr 1 and 2, across the runs. The cause is the light layer's multiply blend, taken on the whole layer (4.7): without it the figures are the base's (p95 33), while hiding the two flat layers of NF changes nothing, and NF against the commit before it is 72 against 67 (dpr 1) and 50 against 50 (dpr 2). A GPU compositor was not measured.
+The overview is a different picture from the base's (1/2 and 1/4 against the whole city at 1/16), so the cold rows compare the wait, not the same work. **A pan at level 1 by night** measures a frame p95 of 50 ms at both densities (p50 33); the base was not run again beside it. What was found before still explains it: the light layer's multiply blend, taken on the whole layer (4.7). A GPU compositor was not measured.
 
-Slower too, on rows with no target (medians, base against now, ms): phone cold overview, view 1514 / 3232 and ring 1798 / 6332; desk dpr 1 cold overview, ring 1866 / 5336; desk dpr 1 cold burst-out, view 1528 / 2762.
+On rows with no target (base against now, ms): phone cold overview, view 1514 / 1962 and ring 1798 / 4611; desk dpr 1 cold overview, ring 1866 / 3431; desk dpr 1 cold burst-out, view 1528 / 1734.
+
+**Why the ring takes 3158 ms after the desk's wheel step out at dpr 1.** At the level 1/2 and dpr 1 the ring is 16 ground tiles at mip 1/2, and `halfGround` (`js/app/paint-worker.js`) paints each by painting four 1:1 tiles and halving them: 64 full tiles for the ring. They are asked together and two Workers take one job each, so the answers arrive in pairs about 290 ms apart, the last about 2.2 s after they were asked; the rest is the move and the wait before the ring is asked. The light tiles and the priority play no part: nothing else is queued. Section 7.2 names the remedy, a painter for 1/2 tiles that does not repaint four 1:1 tiles; it is not written. The run that read 561 ms asked for none of the 16; why it still had them is not known.
 
 **Known and left.**
 

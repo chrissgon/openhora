@@ -1,19 +1,20 @@
 # Handoff: finishing CITY-LOOK without the supervisor
 
-Written 2026-12-22 for a cloud session and kept up to date by each package. The integration branch is `feat/interface-live`; what is merged into it is the "Done" table below, whose first row holds once CW6b's branch is merged. Read in this order: this file, `CITY-LOOK.md` (start with "Amendments as built", then the spec), `DECISIONS.md`.
+Written 2026-12-22 for a cloud session and kept up to date by each package. The integration branch is `feat/interface-live`; what is merged into it is the "Done" table below. The interface is built; what is left is under "What remains". Read in this order: this file, `CITY-LOOK.md` (start with "Amendments as built", then the spec), `DECISIONS.md`.
 
 ## Done (merges into `feat/interface-live`, newest first)
 
 | Commit | What |
 |---|---|
-| the CW6c merge | CW6c: two closes in one moment no longer ask for two Backs, and a close never leaves the page from its first entry (W2-140) |
-| the CW6b merge | CW6b: the last clean-up: cold light tiles over several frames, each ground storey's own glass at night, the phone's tile budget, one move to the overview, names that follow a drag and stay under the panels, corners for the whole flight on the phone, "+" from the desk's overview to the nearest building, sizes said as the runtime says them; what differs from r3 is in "Amendments as built" J, the decisions are W2-125 to W2-139 |
-| the CL5 merge | CL5: one building mark, its corners outside the box (I; W2-117 to W2-124); `checks.py` gained `bmark-outside` |
-| the CL4 merge | CL4, CL-P2 and NF: the levels, the overview, the never-outside clamp, the held level, the interiors' rescale and the night rule (H; W2-104 to W2-116); `checks.py` gained `no-outside` and `night-flash`. The table of W2-65 and W2-67 is in that merge |
-| the API-B6 merge | API-B6a and B6b: the last 24 writes. 18 go to the service, `remind`, `audioRemove`, `audioRole` and `audioStarter` are not offered, `sync` and `dispatch` left the client; `MOCKS` is empty. Corrected after two reviews (W2-B6-3, -5, -6). Follow-ups for API-B7: the service's `confirm` is not bound to the previewed words; the web search and the explanation do not say their price before the press; only jobs that call a model are refused as `busy`; no read of the stored media set, so a reload of the page loses what a search found; a step whose start answer is lost can be sent, and paid, again, since the service does not recognise it as the same step; `project_config.resolver` registers `providers/resolve.py` before it has run |
-| the CW6a merge | CW6a: the old city painter is gone (`cityPainter`, `paintFacade`, `facadeHeight`, `paintGround`, the old branches of the dresses, the unused caches and keys of `worldPainter`); no picture of the world changed |
-| the CL2c merge | CL2c: the furnished patio (`TERRACE`), a path from its opening to the sidewalk, three looks of the small lawns chosen by block and side, `COMPOSE_VERSION` 3 |
-| the CL2b merge | CL2b: five park templates, four garden templates, lakes of 25 shapes, the square's wings (`js/office/city/templates.js`), `COMPOSE_VERSION` 2; night lamps placed without composing their blocks |
+| `4458728f` | API-B7: a press that sends, spends or downloads is bound to what was shown, a lost start is asked for by a press id, the stored media set is read back, and the terminal's `video-direct` shows the price before a confirm (W2-B7-1 to W2-B7-6); `main` as of this merge is in |
+| `a17a43bb` | CW6c: two closes in one moment no longer ask for two Backs, and a close never leaves the page from its first entry (W2-140) |
+| `9924b998` | CW6b: the last clean-up: cold light tiles over several frames, each ground storey's own glass at night, the phone's tile budget, one move to the overview, names that follow a drag and stay under the panels, corners for the whole flight on the phone, "+" from the desk's overview to the nearest building, sizes said as the runtime says them; what differs from r3 is in "Amendments as built" J, the decisions are W2-125 to W2-139 |
+| `e0e48c6f` | CL5: one building mark, its corners outside the box (I; W2-117 to W2-124); `checks.py` gained `bmark-outside` |
+| `a3eea75b` | CL4, CL-P2 and NF: the levels, the overview, the never-outside clamp, the held level, the interiors' rescale and the night rule (H; W2-104 to W2-116); `checks.py` gained `no-outside` and `night-flash`. The table of W2-65 and W2-67 was first taken then |
+| `f24af817` | API-B6a and B6b: the last 24 writes. 18 go to the service, `remind`, `audioRemove`, `audioRole` and `audioStarter` are not offered, `sync` and `dispatch` left the client; `MOCKS` is empty. Corrected after two reviews (W2-B6-3, -5, -6). Its follow-ups are closed by API-B7 and, for the loading of `providers/resolve.py`, by `runtime/load_once.py` |
+| `2ed669a0` | CW6a: the old city painter is gone (`cityPainter`, `paintFacade`, `facadeHeight`, `paintGround`, the old branches of the dresses, the unused caches and keys of `worldPainter`); no picture of the world changed |
+| `1b53c1f3` | CL2c: the furnished patio (`TERRACE`), a path from its opening to the sidewalk, three looks of the small lawns chosen by block and side, `COMPOSE_VERSION` 3 |
+| `8eafc40a` | CL2b: five park templates, four garden templates, lakes of 25 shapes, the square's wings (`js/office/city/templates.js`), `COMPOSE_VERSION` 2; night lamps placed without composing their blocks |
 | `3d7e5e31` | CL2a: plan v2 (one project per block in row pairs, park and garden fill all around, bounded extent and home), the Worker paints slices with no decor, deep links follow an agent once its building mounts |
 | `831442ef` | merge of the ground-isolation fix into CL2a |
 | `4f53d120` | CLP1-fix: `.wb-scr-02-ground` has `isolation: isolate`, so buildings paint over the ground again |
@@ -31,18 +32,23 @@ Written 2026-12-22 for a cloud session and kept up to date by each package. The 
 
 Earlier work (the API batches, WP packages, ART-CITY, GUIDE-PICS, TOUR-STEPS, CW1) is merged below these; `git log --oneline --merges` lists it.
 
-## What remains, in order
+## What remains
 
-1. **The private documents:** the amendments to the private docs repository (spec section 14 with REQ-84, plus the CITY-WORLD ones), written as local commits for the maintainer to push; never pushed from a session.
-2. **The final pull request** from `feat/interface-live` into `main`, last: merge `main` in first, run `measure.py` on the final code for its table, take the guide pictures last, list every decision of `DECISIONS.md` and the open items, and wait for the maintainer's yes before any merge.
-3. **The open items** it carries: the list under "Open items to carry into the pull request".
+- **CW7:** a building's name may lie under the top bar while its facade is in view (1024 x 640 at rest; a landscape phone); prefer the side of the building that lies in the free area.
+- **The patio lights**, with June's bonfire.
+- **The forwarded notice** on the page.
+- **The help text of `pending`**, with the commands fixture.
+- **The Safari measurement**, by the maintainer at the screen (open Safari on the served measure page), before the final pull request (W2-50).
+- **The guide pictures**, regenerated last.
+- **The private documents:** the amendments to the private docs repository (spec section 14 with REQ-84, plus the CITY-WORLD ones), written as local commits for the maintainer to push; never pushed from a session.
+- **The final pull request** from `feat/interface-live` into `main`, last: merge `main` in again first, list every decision of `DECISIONS.md` and the open items, and wait for the maintainer's yes before any merge. The performance table of the final measurement is in CITY-LOOK H (on `4458728f`); measure again if the interface's code changes.
 
-## Merge conditions that must not be forgotten
+## Merge conditions, and how each was met
 
-- **W2-67:** CL2a's interim misses (72 MB, 146 jobs at the 1/16 fit; targets 40 MB and 60 jobs) are accepted on the integration branch only. CL4 re-measured both at its new lowest level (1/2, desk); the table is in CITY-LOOK H.
-- **W2-65:** desk dpr 2 cold burst-out was 1825 ms median, 3024 ms worst, against a cached target of 1000. CL4 re-measured it at its new lowest level; the figure is in CITY-LOOK H.
-- **W2-62:** a missed cold-overview target is decided when measured; rescaling a target by 30% when the re-measured "before" differs is accepted.
-- Targets and the harness: spec 7.2 and 7.3. Report both "view sharp" and "sharp, ring included" (W2-66).
+- **W2-67** (72 MB and 146 jobs at the 1/16 fit, accepted on the integration branch only): measured again at the new lowest levels. Jobs are within 60; kept MB is 48 on the desk at dpr 1 and 50 on the phone against 40, left as it is (W2-141).
+- **W2-65** (desk dpr 2 cold burst-out against a cached target of 1000): the view is sharp in 747 ms; the table is in CITY-LOOK H.
+- **W2-62:** the cold overview meets its targets.
+- The targets still missed are listed in CITY-LOOK H and left by W2-141. Report both "view sharp" and "sharp, ring included" (W2-66).
 
 ## The pipeline each package follows
 
@@ -63,6 +69,7 @@ python3 scripts/test_slots.py -- uv run --with pytest==9.1.1 --with pytest-xdist
 ```
 
 - The shorter form `pytest -q -n auto runtime/tests scripts/tests -k "interface or office_page or paint_measure"` is the whole interface selection; run it before every merge. CI's own selection is `python3 scripts/select_tests.py --base origin/feat/interface-live`.
+- Two tests of `runtime/tests/test_media_recording.py` fail only when run as root, as in a cloud container: `test_a_folder_that_cannot_be_opened_is_not_reported_clean` and `test_the_net_reports_a_folder_it_could_not_clear`.
 - A Node-based test that times out at 90 s under load is rerun alone before it is called a failure. Known flaky only under load: `test_router_question_phone.py`, `test_router_question_stale.py`, `test_messaging_typing.py`.
 - The checks of `scripts/paint_measure/checks.py` (`half-tile`, `bitmap-upload`, `no-outside`, `night-flash`, `bmark-outside`) must pass. `scripts/paint_measure/measure.py` is the performance driver (see `scripts/paint_measure/README.md`); run it on the final code and put the table in the pull request.
 - `python3 scripts/architecture_tables.py --write` is never run by a package.
@@ -86,12 +93,13 @@ Playwright is `playwright==1.63.0` only, with its pinned headless shell, never t
 - Lamp, tree, pine and hedge are the kit's own pictures at Habblaud's exact boxes; only bench and parasol are Habblaud's pictures (W2-63).
 - Unfixed minors named in "Amendments as built": the twin list's avatars redrawn while moving (CL-P2), the cut lamp pool not shown in the gallery (m10, accepted). Since done: the winter yard fallback (`fallbacks.yard()`), labels anchored at `buildingBox`, a building with no facade data found by its box, and Z9's stylesheet assertion.
 - Facade bays are not lit from room lights (W2-100). The two benches beyond the approved tables are open to the maintainer's look (W2-96).
-- The night pan at level 1 is slower with no graphics card (p95 50 to 83 ms against 33 to 50); a cold light tile is not proven under 8 ms (J).
+- The night pan at level 1 with no graphics card has a frame p95 of 50 ms (H); a cold light tile is not proven under 8 ms (J).
 - Backlog, older than or beside this work: the zoom buttons are not disabled at the first and last level; a building's name is not part of its target, so the mark goes when the mouse moves onto it; the paler lawn behind a building at 1/4.
-- For CW7: a building's name may lie under the top bar while its facade is in view (1024 x 640 at rest; a landscape phone); prefer the side of the building that lies in the free area.
-- Report to the maintainer: the unpinned downloads of this work (Playwright, in `DECISIONS.md`); Safari was not measured by a person (W2-50).
+- The ring of tiles after the desk's wheel step out takes 3158 ms at dpr 1, because each 1/2 ground tile is painted from four 1:1 tiles (CITY-LOOK H; W2-141).
+- After a jump of several entries in the browser's history, a close can go Back to another route of the page than the parent (W2-140).
+- Report to the maintainer: the unpinned downloads of this work (Playwright, in `DECISIONS.md`).
 
-## Later polish (API-B6 review, not done)
+## Later polish (API-B6 review; not checked again after API-B7)
 
 - L9: on the phone the selects (about 22 px) and the director's and sound search's fields (about 24 px) are small targets; "Follow the look" sits above its label.
 - N1: technical words reach the person: `stock_off`, `no_set` and command names, 64-digit hashes, slot names such as "beat7".
@@ -101,6 +109,6 @@ Playwright is `playwright==1.63.0` only, with its pinned headless shell, never t
 
 ## What stays with the maintainer
 
-- A real Safari measure at the screen (open Safari on the served measure page), before the main pull request.
+- The Safari measurement.
 - Pushes to the private docs repository.
 - The yes on the final pull request, and any decision listed as "open for the maintainer" in `DECISIONS.md`.
