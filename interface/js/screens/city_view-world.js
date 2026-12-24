@@ -23,7 +23,7 @@ import { createLoop } from "../office/loop.js";
 import { buildingBox } from "../office/city/sizes.js";
 import { createLighting, LIGHT_TILE, paintLightTile } from "../office/lighting.js";
 import { isNeutral, rgbCss } from "../office/daylight.js";
-import { ASLEEP_MAX, MOUNT_CAP, SETTLE_MS, chunksOf, fadeOf, flyPath, keep, labelMode, levelsOf, mipOf, nearOf, overviewOf, settledOf, wantedOf, zInt } from "../office/world-lod.js";
+import { ASLEEP_MAX, MOUNT_CAP, SETTLE_MS, chunksOf, fadeOf, flyPath, keep, labelMode, levelsOf, mipOf, nearOf, overviewOf, reachOf, settledOf, wantedOf, zInt } from "../office/world-lod.js";
 import { createInterior, browserClock } from "./building_view-interior.js";
 
 /** The pictures of an interior nobody is in yet are painted after the view's tiles (their places in the queue start at 0) and before the ring's (100). */
@@ -310,9 +310,9 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
   function frameOf(target) {
     if (!plan) return null;
     if (target.kind === "city") {
-      // the overview (CITY-LOOK 6): the first projects at the lowest level
-      const c = control.camera;
-      return overviewOf(plan, Math.max(80, c.viewH - c.insets.top - c.insets.bottom) / c.lowest());
+      // the overview (CC): the first projects at the lowest level, as many as are at least half seen
+      const c = control.camera, i = c.insets, lo = c.lowest();
+      return overviewOf(plan, { w: Math.max(80, c.viewW - i.left - i.right) / lo, h: Math.max(80, c.viewH - i.top - i.bottom) / lo });
     }
     const id = target.kind === "building" ? target.id : target.project;
     const f = footOf(id);
@@ -353,8 +353,8 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
 
   const control = createCameraControl({
     now: clock.now, reduced: clock.reduced, levels: levelsOf(desk), zInt: zInt(desk), flyPath, frameOf,
-    // the city's own edge: the camera never shows what is outside it
-    bounds: () => (plan ? { ...plan.extent } : { x: 0, y: 0, w: 800, h: 600 }),
+    // the reach around the buildings, inside the city's own edge (CC): the camera never shows what is outside it, nor goes far from the buildings
+    bounds: () => (plan ? reachOf(plan, { w: control.camera.viewW, h: control.camera.viewH }, levelsOf(desk)) : { x: 0, y: 0, w: 800, h: 600 }),
     apply: (t) => {
       cam.style.setProperty("--wb-cam-x", `${t.ox}px`);
       cam.style.setProperty("--wb-cam-y", `${t.oy}px`);
@@ -1235,21 +1235,26 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
       // the width is the name's, capped by the building's width on the screen (72 at the least) and by the clamp, and never wider than the free area; the rest is an ellipsis (CSS)
       const width = Math.min(area.x1 - area.x0, LABEL_W.max, Math.max(LABEL_W.min, Math.min(name.length * 8 + 36, f.w * z - 2 * CORNER_W)));
       const top = mode === "city";
-      // the side the mode asks for, then the other: the first where the name covers no other facade and no other name
-      /** @type {{ above: boolean, box: Box } | null} */
+      // the side the mode asks for, then the other: the first where the name covers no other facade and no other name. With no such side at its width, both again at the
+      // narrowest (CC: neighbours stand close, and a short name may stand where the whole one reaches over one)
+      /** @type {{ above: boolean, box: Box, width: number } | null} */
       let put = null;
-      for (const above of top ? [true, false] : [false, true]) {
-        const box = nameBox(f, width, above);
-        if (!box) continue;
-        if (taken.some((t) => meets(t, box))) continue;
-        if (f.id !== first && plan.buildings.some((g) => g.id !== f.id && meets(box, /** @type {Box} */ (walls.get(g.id))))) continue;
-        put = { above, box };
-        break;
+      const narrow = Math.min(width, LABEL_W.min);
+      for (const w of width > narrow ? [width, narrow] : [width]) {
+        for (const above of top ? [true, false] : [false, true]) {
+          const box = nameBox(f, w, above);
+          if (!box) continue;
+          if (taken.some((t) => meets(t, box))) continue;
+          if (f.id !== first && plan.buildings.some((g) => g.id !== f.id && meets(box, /** @type {Box} */ (walls.get(g.id))))) continue;
+          put = { above, box, width: w };
+          break;
+        }
+        if (put) break;
       }
       if (!put) continue;
       const { box } = put;
       taken.push(box);
-      named.at.set(f.id, { f, above: put.above, width });
+      named.at.set(f.id, { f, above: put.above, width: put.width });
       shown.add(f.id);
       let label = labelEls.get(f.id);
       if (!label || label.getAttribute("data-sig") !== name) {
@@ -1263,7 +1268,7 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
       }
       label.classList.toggle("is-below", !put.above);
       label.style.setProperty("visibility", "");
-      label.style.setProperty("max-width", `${width}px`);
+      label.style.setProperty("max-width", `${put.width}px`);
       placeName(label, box, put.above);
       if (label.parentNode !== labelLayer) labelLayer.append(label);
     }
@@ -1705,7 +1710,7 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
   }
 
   /**
-   * The zoom buttons and keys. From the overview on the desk, "+" goes to the building nearest the middle, which may be a street (W2-126). In a flight to a project, and in a move a "+"
+   * The zoom buttons and keys. From the overview, "+" goes to the building nearest the middle, which may be a street or a garden (W2-126; on the phone too, W2-157). In a flight to a project, and in a move a "+"
    * started, "+" goes on to where that move ends, one level further in. Every other step is the camera's own.
    * @param {number} steps
    */
@@ -1714,7 +1719,7 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
     // a step out ends the wish to follow an agent whose figure was not there yet
     if (steps < 0) pendingFollow = null;
     const to = steps > 0 && move && (flying || move === aim) ? endOf(move)
-      : steps > 0 && desk === "desk" && !c.animating && Math.abs(c.zoom - c.lowest()) < 1e-6 ? nearestMiddle() : null;
+      : steps > 0 && !c.animating && Math.abs(c.zoom - c.lowest()) < 1e-6 ? nearestMiddle() : null;
     if (to) onTowards(steps, to); else control.zoomStep(steps);
     if (flying !== undefined) focus = flying;
     flying = undefined;

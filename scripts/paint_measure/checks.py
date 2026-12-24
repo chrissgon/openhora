@@ -16,8 +16,8 @@
   bmark-outside    the brackets of a marked building (CL5) stand outside it by the gap an agent's have (read from the block's ring), whole and over everything of the world: on the desk and the
                    phone, by day and at night, at the level of the outsides and, for buildings that are not ready, one level in. Each corner that the view holds and no panel covers is read
                    from a screenshot: its blue at the two ends and the vertex, and its halo. On the desk the painted frames of one mouse drag are read too: the mark stays on its building. The same reading must fail with a planted fault: the mark clipped to the building's box.
-  no-outside       on a desk of 1440x900 and a phone of 375x760, at 9 pans of the overview: the world's bounds are the plan's extent, the view's rect is inside
-                   them, and with everything outside the extent covered in magenta, in the camera's own layer, no pixel of the world is magenta. The same count with the
+  no-outside       on a desk of 1440x900 and a phone of 375x760, at 9 pans of the overview: the world's bounds are the reach around the buildings (CITY-LOOK L), inside the plan's
+                   extent, the view's rect is inside them, and with everything outside the extent covered in magenta, in the camera's own layer, no pixel of the world is magenta. The same count with the
                    camera's clamp removed and the view outside the city must find it.
   night-flash      no frame shows a day-coloured area at night, nor a dark one by day. The art is replaced by white and the lamps, lit windows and interiors are left out, so every pixel of
                    the world must be the hour's own colour, in every frame: the page's frames are held and run one at a time, each read from a screenshot, over the first opening, zooms
@@ -296,12 +296,13 @@ OUTSIDE_MAGENTA = r"""() => {
   Object.assign(box.style, { position: "absolute", left: `${e.x * p}px`, top: `${e.y * p}px`, width: `${e.w * p}px`, height: `${e.h * p}px`, boxShadow: "0 0 0 1000000px #ff00ff", zIndex: "1000" });
 }"""
 
-#: How far, in CSS pixels, the view's rect leaves the plan's extent, and whether the world's bounds are that extent.
-GEOMETRY = r"""() => {
-  const c = __wbWorld.control.camera, b = __wbWorld.control.bounds(), e = __wbPlan.extent;
+#: How far, in CSS pixels, the view's rect leaves the world's bounds, and whether those are the reach (`reachOf`) and lie inside the plan's extent.
+GEOMETRY = r"""async (layout) => {
+  const { levelsOf, reachOf } = await import(new URL("js/office/world-lod.js", document.baseURI).href);
+  const c = __wbWorld.control.camera, b = __wbWorld.control.bounds(), e = __wbPlan.extent, r = reachOf(__wbPlan, { w: c.viewW, h: c.viewH }, levelsOf(layout));
   const w = c.viewW / 2 / c.zoom, h = c.viewH / 2 / c.zoom;
   return { out: Math.max(0, b.x - (c.x - w), b.y - (c.y - h), c.x + w - (b.x + b.w), c.y + h - (b.y + b.h)) * c.zoom,
-    bounds: b.x === e.x && b.y === e.y && b.w === e.w && b.h === e.h, zoom: c.zoom };
+    bounds: b.x === r.x && b.y === r.y && b.w === r.w && b.h === r.h && b.x >= e.x && b.y >= e.y && b.x + b.w <= e.x + e.w && b.y + b.h <= e.y + e.h, zoom: c.zoom };
 }"""
 
 
@@ -322,7 +323,7 @@ def check_outside(demo: Path) -> bool:
                     pg.evaluate(f"() => {{ const w = __wbWorld; w.fit(); w.control.interact(); w.control.input.panBy({ux} * -50000, {uy} * -50000); w.reframe(); }}")
                     pg.wait_for_timeout(120)
                     pg.evaluate(OUTSIDE_MAGENTA)
-                    rows.append({**pg.evaluate(GEOMETRY), "magenta": magenta()})
+                    rows.append({**pg.evaluate(GEOMETRY, "phone" if config.startswith("phone") else "desk"), "magenta": magenta()})
             # the control: with the camera's clamp taken away and the view far outside the city, the same count must find magenta
             pg.evaluate("() => { const w = __wbWorld, c = w.control.camera; c.clamp = () => {}; c.clampedAt = (x, y) => ({ x, y }); w.fit(); w.control.interact(); w.control.input.panBy(50000, 50000); }")
             pg.wait_for_timeout(120)
@@ -332,7 +333,7 @@ def check_outside(demo: Path) -> bool:
         bounds = all(r["bounds"] for r in rows)
         found = max(r["magenta"] for r in rows)
         good = planted > 0 and bounds and worst <= 1e-6 and found == 0
-        print(f"no-outside ({config}): bounds are the extent {bounds}, view out of it {worst:.6f} px, magenta {found} px (clamp removed: {planted} px), "
+        print(f"no-outside ({config}): bounds are the reach inside the extent {bounds}, view out of it {worst:.6f} px, magenta {found} px (clamp removed: {planted} px), "
               f"zoom {rows[0]['zoom']} -> {'pass' if good else 'FAIL'}")
         ok = ok and good
     return ok

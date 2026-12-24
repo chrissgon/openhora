@@ -317,3 +317,41 @@ def test_the_camera_reaches_every_building_and_little_beyond(tmp_path):
     for r in o["small"]:
         assert r["w"] <= 4800 and r["h"] <= 3300, f"three projects at 1440 x 900: {r}"
     assert o["dry"] == [], "a lake or the square's fountain is inside the reach"
+
+
+# --- CC: what the overview frames -------------------------------------------------------------------------------------------------------------------------------
+
+OVERVIEW = r"""
+import { OVERVIEW_SEEN, overviewOf } from "@JS@/office/world-lod.js";
+import { cityPlan } from "@JS@/office/city/plan.js";
+const COLS = [4, 3, 3, 5, 3, 4, 3, 3, 6, 3, 4, 3];
+const box = (all) => { const x = Math.min(...all.map((f) => f.x)), y = Math.min(...all.map((f) => f.y)); return { x, y, w: Math.max(...all.map((f) => f.x + f.w)) - x, h: Math.max(...all.map((f) => f.y + f.h)) - y }; };
+/** the share of a building inside a free area centred on a box */
+const share = (f, b, free) => Math.max(0, Math.min(f.x + f.w, b.x + b.w / 2 + free.w / 2) - Math.max(f.x, b.x + b.w / 2 - free.w / 2))
+  * Math.max(0, Math.min(f.y + f.h, b.y + b.h / 2 + free.h / 2) - Math.max(f.y, b.y + b.h / 2 - free.h / 2)) / (f.w * f.h);
+const bad = [], lengths = new Set();
+for (const n of [1, 2, 3, 6, 20]) for (const [mix, cols] of [["threes", () => 3], ["mixed", (i) => COLS[i % COLS.length]], ["wide", () => 14]]) {
+  const plan = cityPlan(Array.from({ length: n }, (_, i) => ({ id: "p" + i, cols: cols(i), floors: 1 + i % 4 })));
+  for (const free of [{ w: 2052, h: 1520 }, { w: 3012, h: 1880 }, { w: 1560, h: 2496 }, { w: 1180, h: 640 }, { w: 3000, h: 300 }, { w: 200, h: 100 }]) {
+    const got = overviewOf(plan, free), all = plan.buildings, at = `${mix} ${n} ${free.w}x${free.h}`;
+    // the longest run with that box: a later building may stand inside the box of the earlier ones
+    const k = all.map((_, i) => i + 1).findLast((i) => JSON.stringify(box(all.slice(0, i))) === JSON.stringify(got));
+    if (k === undefined) { bad.push([at, "not the box of a run of first buildings", got]); continue; }
+    lengths.add(k);
+    if (k > 1 && !all.slice(0, k).every((f) => share(f, got, free) >= OVERVIEW_SEEN - 1e-9)) bad.push([at, "a building of the run is less than half seen", k]);
+    if (k < all.length && all.slice(0, k + 1).every((f) => share(f, box(all.slice(0, k + 1)), free) >= OVERVIEW_SEEN - 1e-9)) bad.push([at, "one more would still be half seen", k]);
+  }
+}
+const one = cityPlan([{ id: "a", cols: 3 }, { id: "b", cols: 3 }]), none = cityPlan([]);
+const first = { x: one.buildings[0].x, y: one.buildings[0].y, w: one.buildings[0].w, h: one.buildings[0].h };
+console.log(JSON.stringify({ seen: OVERVIEW_SEEN, bad, lengths: lengths.size, small: overviewOf(one, { w: 100, h: 100 }), first, none: overviewOf(none, { w: 2000, h: 1500 }), home: none.home }));
+"""
+
+
+@needs_node
+def test_the_overview_frames_the_longest_run_of_first_projects_each_at_least_half_seen(tmp_path):
+    o = run_node(tmp_path, OVERVIEW)
+    assert o["seen"] == 0.5 and o["bad"] == [], o["bad"][:6]
+    assert o["lengths"] >= 4, "runs of several lengths were visited"
+    assert o["small"] == o["first"], "a free area too small for the first building still frames it"
+    assert o["none"] == o["home"], "with no project, the plan's home"

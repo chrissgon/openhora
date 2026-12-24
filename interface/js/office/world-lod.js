@@ -8,16 +8,29 @@
 const LEVELS = Object.freeze({ desk: Object.freeze([1 / 2, 1, 2, 3, 4, 5, 6]), phone: Object.freeze([1 / 4, 1 / 2, 1, 2, 3, 4, 5, 6]) });
 /** The set of levels of a layout. @param {"desk" | "phone"} layout @returns {readonly number[]} */
 export const levelsOf = (layout) => LEVELS[layout];
-/** The free height, in world px, that holds the overview's two rows of buildings: under it the first project alone is centred (CITY-LOOK 6). */
-export const OVERVIEW_H = 736;
+/** The share of its footprint that a building of the overview's run has in the free area (CC). */
+export const OVERVIEW_SEEN = 0.5;
 /**
- * The rect of the world the overview centres (CITY-LOOK 6): the plan's home, or the first project's footprint when the free area is too low for both rows.
+ * The rect of the world the overview centres (CC): the box of the longest run of first projects of which each is at least half seen when the box is centred in the free
+ * area; at least the first project's footprint, and with no project the plan's home.
  * @param {{ home: { x: number, y: number, w: number, h: number }, buildings: readonly { x: number, y: number, w: number, h: number }[] }} plan
- * @param {number} freeH the free area's height in world px at the lowest level
+ * @param {{ w: number, h: number }} free the free area's size in world px at the lowest level
  */
-export function overviewOf(plan, freeH) {
-  const first = plan.buildings[0];
-  return first && freeH < OVERVIEW_H ? { x: first.x, y: first.y, w: first.w, h: first.h } : plan.home;
+export function overviewOf(plan, free) {
+  const all = plan.buildings;
+  let best = all[0] ? { x: all[0].x, y: all[0].y, w: all[0].w, h: all[0].h } : plan.home;
+  for (let n = 2; n <= all.length; n++) {
+    const f = all[n - 1];
+    const x = Math.min(best.x, f.x), y = Math.min(best.y, f.y);
+    const box = { x, y, w: Math.max(best.x + best.w, f.x + f.w) - x, h: Math.max(best.y + best.h, f.y + f.h) - y };
+    const cx = box.x + box.w / 2, cy = box.y + box.h / 2;
+    /** the share of a building inside the free area centred on the box */
+    const seen = (/** @type {{ x: number, y: number, w: number, h: number }} */ g) => Math.max(0, Math.min(g.x + g.w, cx + free.w / 2) - Math.max(g.x, cx - free.w / 2))
+      * Math.max(0, Math.min(g.y + g.h, cy + free.h / 2) - Math.max(g.y, cy - free.h / 2)) / (g.w * g.h);
+    if (!all.slice(0, n).every((g) => seen(g) >= OVERVIEW_SEEN)) break;
+    best = box;
+  }
+  return best;
 }
 
 /** How far past half a view the camera goes beyond the centres of the outermost buildings, in world px: half a row of blocks, which covers the desk's panels. */

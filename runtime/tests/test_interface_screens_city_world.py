@@ -279,14 +279,15 @@ const w = createWorld({ layout: "phone", painter, service, clock, dpr: () => 1, 
 w.set(model);
 await run(20, 16, 3);
 const far = all(w.el, ".wb-blk-wp-blabel").length;
-const cam = w.control.camera, z = cam.zoom;
-const inView = plan.buildings.filter((f) => (f.x - cam.x) * z + cam.viewW / 2 < cam.viewW && (f.x + f.w - cam.x) * z + cam.viewW / 2 > 0 && (f.y - cam.y) * z + cam.viewH / 2 < cam.viewH && (f.y + f.h - cam.y) * z + cam.viewH / 2 > 0).length;
+const cam = w.control.camera, z = cam.zoom, ins = cam.insets;
+// the buildings that reach the area no panel covers: a name stands only there (W2-146), and in the compact city some buildings lie wholly under the panels
+const inView = plan.buildings.filter((f) => (f.x - cam.x) * z + cam.viewW / 2 < cam.viewW - ins.right && (f.x + f.w - cam.x) * z + cam.viewW / 2 > ins.left && (f.y - cam.y) * z + cam.viewH / 2 < cam.viewH - ins.bottom && (f.y + f.h - cam.y) * z + cam.viewH / 2 > ins.top).length;
 const farMode = w.stats().mode;
 const below = (await make("s3-c-world")).world;
 const nearLabels = all(below.el, ".wb-blk-wp-blabel").map((n) => n.attrs.class);
 console.log(JSON.stringify({ inView, far, farMode, zoom: z, mode: below.stats().mode, nearLabels }));
 """)
-    assert out["zoom"] == 0.25 and out["farMode"] == "city" and out["inView"] >= 2 and out["far"] == out["inView"], "at the phone's overview every building in view has its label: none meets another, so none is culled (the planted plan below culls)"
+    assert out["zoom"] == 0.25 and out["farMode"] == "city" and out["inView"] >= 2 and out["far"] == out["inView"], "at the phone's overview every building in the free area has its label: none meets another, so none is culled (the planted plan below culls)"
     assert out["mode"] == "interior" and all("is-below" in c for c in out["nearLabels"]), "in interior mode each name sits under its building's south edge"
 
 
@@ -641,10 +642,12 @@ console.log(JSON.stringify({ zoom: cam.zoom, p: s.p, a: s.a, mounted: s.mounted,
 
 
 @needs_node
-def test_the_overview_on_the_phone_centres_the_first_projects_at_a_quarter_and_the_first_alone_when_the_free_area_is_low(tmp_path):
-    """CITY-LOOK 6.3: the overview is at the lowest level, the free area centred on the plan's home; a free area too low for both rows is centred on the first building."""
+def test_the_overview_on_the_phone_centres_its_run_at_a_quarter_the_first_alone_when_the_free_area_is_low_inside_the_reach(tmp_path):
+    """CC: the overview is at the lowest level, the free area centred on the box of `overviewOf`'s run of first projects (the first alone in a free area too low for more),
+    and the world's bounds are the reach around the buildings, not the plan's extent."""
     out = node(tmp_path, RIG + r"""
 import { cityProjects, planOf, facadesOf } from "@JS@/app/models/city.js";
+import { overviewOf, reachOf } from "@JS@/office/world-lod.js";
 const read = async (n, bottom) => {
   const list = cityProjects(Array.from({ length: n }, (_, i) => ({ id: `p${i}`, name: `P${i}`, config: { accepted: true } })), {});
   const plan = planOf(list);
@@ -656,15 +659,19 @@ const read = async (n, bottom) => {
   const c = w.control.camera;
   const centre = { x: c.x + (insets.left - insets.right) / 2 / c.zoom, y: c.y + (insets.top - insets.bottom) / 2 / c.zoom };
   const mid = (r) => ({ x: r.x + r.w / 2, y: r.y + r.h / 2 });
-  return { z: c.zoom, centre, home: mid(plan.home), first: mid(plan.buildings[0]) };
+  const free = { w: (PHONE_MEASURE.w - insets.left - insets.right) / c.zoom, h: Math.max(80, PHONE_MEASURE.h - insets.top - insets.bottom) / c.zoom };
+  return { z: c.zoom, centre, run: mid(overviewOf(plan, free)), home: mid(plan.home), first: mid(plan.buildings[0]),
+    bounds: w.control.bounds(), reach: reachOf(plan, { w: c.viewW, h: c.viewH }, levelsOf("phone")), extent: plan.extent };
 };
 console.log(JSON.stringify({ three: await read(3, 200), many: await read(20, 200), low: await read(20, 550) }));
 """)
-    for name, want in (("three", "home"), ("many", "home"), ("low", "first")):
+    for name, want in (("three", "run"), ("many", "run"), ("low", "first")):
         r = out[name]
         assert r["z"] == 0.25, f"{name}: the phone's lowest level"
         assert abs(r["centre"]["x"] - r[want]["x"]) < 1 and abs(r["centre"]["y"] - r[want]["y"]) < 1, f"{name}: the free area is centred on the {want}: {r}"
-    assert out["low"]["home"] != out["low"]["first"]
+    assert out["low"]["home"] != out["low"]["first"] and out["many"]["run"] != out["many"]["home"], "the cases tell the three points apart"
+    for r in out.values():
+        assert r["bounds"] == r["reach"] != r["extent"], f"the camera's bounds are the reach: {r}"
 
 
 
@@ -1005,6 +1012,9 @@ const c = world.control.camera, f = model.plan.buildings[0], b = buildingBox(f, 
 const insets = { top: 80, right: 0, bottom: 60, left: 0 };
 const mine = () => rows(world, model).filter((r) => r.id === f.id)[0] || null;
 await place(world, { zoom: 0.5, wx: b.x + b.w / 2, wy: b.y, sx: c.viewW / 2, sy: 100, insets });
+// the camera's reach may hold the building lower than asked: the bar's edge goes to 10 px over its top, wherever that is
+insets.top = Math.round((b.y - c.y) * c.zoom + c.viewH / 2) - 10;
+await place(world, { zoom: 0.5, wx: b.x + b.w / 2, wy: b.y, sx: c.viewW / 2, sy: 100, insets });
 const under = { mode: world.stats().mode, name: mine() };
 const foot = (b.y + b.h - c.y) * c.zoom + c.viewH / 2;
 await place(world, { zoom: 0.5, wx: b.x + b.w / 2, wy: b.y, sx: c.viewW / 2, sy: 100, insets: { ...insets, bottom: c.viewH - foot - 10 } });
@@ -1050,6 +1060,36 @@ console.log(JSON.stringify({ bad: bad.slice(0, 4), n: bad.length, shown, hidden 
 """.replace("LAYOUT", layout))
     assert out["n"] == 0, out["bad"]
     assert out["shown"] and out["hidden"], out
+
+
+@needs_node
+def test_a_name_with_no_place_at_its_width_takes_one_at_the_narrowest_width_before_it_is_hidden(tmp_path):
+    """CC: neighbours stand 384 world px apart. A building cut by the left of the free area has its name kept inside that area, so at its whole width the name reaches over the
+    neighbour; at 72 px it does not, and it stands there, over no other building, before it is given up."""
+    out = node(tmp_path, RIG + NAMES + r"""
+import { cityProjects, planOf, facadesOf } from "@JS@/app/models/city.js";
+const list = cityProjects(["Atlas documents", "Northwind site", "Atlas handbook"].map((name, i) => ({ id: `p${i}`, name, config: { accepted: true } })), {});
+const plan = planOf(list);
+const { world, model } = await make("s2-c-overview", { layout: "phone", given: null, prep: (m) => ({ ...m, projects: list, plan, facades: facadesOf(plan, list), interiors: {} }) });
+Object.assign(model, { projects: list, plan, facades: facadesOf(plan, list) });
+const c = world.control.camera, a = free(world);
+// the first pair of the list that stands side by side: the west one is the earlier, so its name is chosen first
+const [f, g] = plan.buildings.flatMap((p) => plan.buildings.filter((q) => q.y === p.y && q.x > p.x).map((q) => [p, q]))[0];
+// the west one is low and its neighbour tall, so that the neighbour stands beside the west one's roof, where its name is
+for (const q of list) q.floors = q.id === g.id ? 4 : 1;
+{ const facades = facadesOf(plan, list); Object.assign(model, { facades }); world.set({ ...model }); await run(20, 16, 2); }
+// 24 px of the first building stand in the free area (its neighbour starts 96 px further on), and the panels leave no room for a name under its foot
+const foot = c.viewH / 2 + f.h / 8;
+await place(world, { zoom: 0.25, wx: f.x + f.w, wy: f.y + f.h / 2, sx: a.x0 + 24, sy: c.viewH / 2, insets: { top: a.y0 + 8, right: 0, left: 0, bottom: c.viewH - foot - 24 } });
+const got = rows(world, model), mine = got.find((r) => r.id === f.id) || null;
+const walls = model.plan.buildings.filter((q) => q.id !== f.id).map((q) => { const b = buildingBox(q, model.facades[q.id].floors), z = c.zoom; return { x: (b.x - c.x) * z + c.viewW / 2, y: (b.y - c.y) * z + c.viewH / 2, w: b.w * z, h: b.h * z }; });
+const meets = (p, q) => p.x < q.x + q.w && q.x < p.x + p.w && p.y < q.y + q.h && q.y < p.y + p.h;
+console.log(JSON.stringify({ gap: g.x - f.x - f.w, row: g.y - f.y, a: free(world), mine, over: mine ? walls.filter((w) => meets(mine, w)).length : null }));
+""")
+    assert (out["gap"], out["row"]) == (384, 0), f"the second building is the first one's neighbour: {out}"
+    name, a = out["mine"], out["a"]
+    assert name and name["w"] == 72, f"the name stands, at the narrowest width: {out}"
+    assert out["over"] == 0 and name["x"] >= a["x0"] - 1 and name["x"] + name["w"] <= a["x1"] + 1, f"over no other building and inside the free area: {out}"
 
 
 @needs_node
@@ -2540,23 +2580,29 @@ console.log(JSON.stringify(rows));
 @needs_node
 def test_in_a_drag_the_names_move_with_the_camera_before_the_next_frame_and_keep_inside_the_edge(tmp_path):
     out = node(tmp_path, RIG + r"""
-const { world } = await make("s2-c-half");
+const { world, model } = await make("s2-c-half");
 const at = () => Object.fromEntries(all(world.el, ".wb-scr-02-blabel").map((n) => [n.attrs["data-project"], ["--wb-x", "--wb-y", "max-width"].map((k) => parseFloat(n.style.props[k]))]));
 const cam = () => ["--wb-cam-x", "--wb-cam-y"].map((k) => parseFloat(world.el.querySelector(".wb-scr-03-cam").style.props[k]));
-const before = at(), from = cam();
+/** each building's two sides on the screen, inside the free area's sides or not */
+const whole = () => { const c = world.control.camera, i = c.insets; return Object.fromEntries(model.plan.buildings.map((f) => { const x = (f.x - c.x) * c.zoom + c.viewW / 2; return [f.id, x >= i.left + 6 && x + f.w * c.zoom <= c.viewW - i.right - 6]; })); };
+const before = at(), from = cam(), wholeBefore = whole();
 world.control.interact(); world.control.input.panBy(24, 12);
-const now = at(), to = cam();
+const now = at(), to = cam(), wholeNow = whole();
 await run(1, 16, 0);
 const drawn = at();
 // far enough that a building is cut by the left edge: its name stands at the edge, in the pointer's event and in the frame after it
 const edge = [];
 for (let i = 0; i < 40; i++) { world.control.input.panBy(24, 0); const a = at(); await run(1, 16, 0); const b = at(); for (const id of Object.keys(b)) if (a[id]) edge.push([a[id][0], b[id][0], b[id][2]]); }
-console.log(JSON.stringify({ before, now, drawn, moved: [to[0] - from[0], to[1] - from[1]], edge }));
+console.log(JSON.stringify({ before, now, drawn, moved: [to[0] - from[0], to[1] - from[1]], edge, whole: Object.keys(before).filter((id) => wholeBefore[id] && wholeNow[id]) }));
 """)
     dx, dy = out["moved"]
     assert (dx, dy) != (0, 0) and out["before"], out
+    assert len(out["whole"]) >= 2, out
     for name, (x, y, _w) in out["before"].items():
-        assert abs(out["now"][name][0] - x - dx) <= 1 and (abs(out["now"][name][1] - y - dy) <= 1 or out["now"][name][1] == y == 30), f"{name} moved with the layer (or stays at the top edge), with no frame drawn: {out}"
+        # a name of a building cut by the free area stands on the middle of what is seen of it (W2-146), so it moves less than the layer; never more
+        moved = out["now"][name][0] - x
+        assert (abs(moved - dx) <= 1 if name in out["whole"] else -1 <= moved * (1 if dx >= 0 else -1) <= abs(dx) + 1), f"{name} moved with the layer, with no frame drawn: {out}"
+        assert abs(out["now"][name][1] - y - dy) <= 1 or out["now"][name][1] == y == 30, f"{name} moved with the layer (or stays at the top edge): {out}"
     assert out["now"] == out["drawn"], "the frame after changes nothing"
     assert out["edge"] and all(a == b and a - w / 2 >= 5 for a, b, w in out["edge"]), "a name of a building cut by the edge keeps its place there in the event too"
 
@@ -2766,8 +2812,13 @@ const s = onScreen(world, model, f);
 mouse(world, s); await run(2);
 const o = { id: f.id, at: marksOf(world) };
 // the arrows carry the building away from under the mouse
-for (let i = 0; i < 12; i++) world.keyPress({ key: "ArrowLeft", preventDefault() {} }, null);
-await run(60, 16, 1);
+// (the camera's reach ends a pan: the arrows that have room go on until the building has left)
+for (const key of ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"]) {
+  for (let i = 0; i < 12; i++) world.keyPress({ key, preventDefault() {} }, null);
+  await run(60, 16, 1);
+  const h = world.pick(null, s);
+  if (!(h && h.type === "building" && h.id === f.id)) break;
+}
 const hit = world.pick(null, s);
 o.under = hit && hit.type === "building" ? hit.id : null; o.after = marksOf(world);
 console.log(JSON.stringify(o));
@@ -2826,16 +2877,34 @@ def test_the_world_keeps_its_names_under_the_pages_panels():
 
 
 PLUS = r"""
-/** the desk at its overview; `mid` moves the middle of the free area to a height of the world (the panels' margins), `press` is the "+" button or the key */
-const plus = async ({ layout = "desk", how = "button", mid = null, from = 0, prep = null, far = 0 } = {}) => {
-  const { world, model } = await make("s3-c-world", { layout, given: null });
+import { cityProjects, planOf, facadesOf } from "@JS@/app/models/city.js";
+/** the world at its overview; `put` moves the middle of the free area to a place between or over two neighbours, `press` is the "+" button or the key */
+const plus = async ({ layout = "desk", how = "button", put = null, from = 0, prep = null, far = 0 } = {}) => {
+  // far: the camera in a corner of the reach, in a city of twenty projects, and the ones it shows there taken off the list
+  const twenty = () => { const list = cityProjects(Array.from({ length: 20 }, (_, i) => ({ id: `p${i}`, name: `P${i}`, config: { accepted: true } })), {}); const plan = planOf(list); return { projects: list, plan, facades: facadesOf(plan, list), interiors: {} }; };
+  const { world, model } = await make("s3-c-world", { layout, given: null, ...(far ? { prep: (m) => Object.assign(m, twenty()) } : {}) });
   const c = world.control.camera;
   for (let i = 0; i < from; i++) { world.zoomBy(1); await run(40, 16, 2); }
-  if (mid !== null) c.insets = { ...c.insets, top: c.insets.bottom + 2 * (mid - c.y) * c.zoom };
+  const boxOfF = (f) => buildingBox(f, model.facades[f.id].floors);
+  const middle = () => ({ x: c.x + (c.insets.left - c.insets.right) / 2 / c.zoom, y: c.y + (c.insets.top - c.insets.bottom) / 2 / c.zoom });
+  /** how far each building's box is from the middle of the free area (0: the middle is on it) */
+  const distances = () => { const m = middle(); return model.plan.buildings.map((f) => { const b = boxOfF(f); return Math.hypot(Math.max(b.x - m.x, 0, m.x - b.x - b.w), Math.max(b.y - m.y, 0, m.y - b.y - b.h)); }); };
+  // the first two neighbours of a row: the west one is the earlier in the plan
+  const pair = model.plan.buildings.flatMap((p) => model.plan.buildings.filter((q) => q.y === p.y && q.x > p.x).map((q) => [p, q]))[0] || null;
+  let placed = null;
+  if (put) {
+    const [p, q] = pair, y = p.y + p.h / 2;
+    const want = put === "over" ? { x: q.x + q.w / 2, y } : { x: p.x + p.w + (put === "tie" ? (q.x - p.x - p.w) / 2 : q.x - p.x - p.w - 80), y };
+    const m = middle(); c.x += want.x - m.x; c.y += want.y - m.y; c.clamp();
+    const got = middle(), d = distances();
+    placed = { miss: Math.hypot(got.x - want.x, got.y - want.y), west: model.plan.buildings.indexOf(p), east: model.plan.buildings.indexOf(q), d: [d[model.plan.buildings.indexOf(p)], d[model.plan.buildings.indexOf(q)]], on: d.filter((v) => v === 0).length };
+  }
   if (prep) prep(model);
   if (far) { c.x = far * 1e7; c.y = far * 1e7; c.clamp(); }
   const meets = (f) => { const b = buildingBox(f, model.facades[f.id].floors), w = c.viewW / c.zoom / 2, h = c.viewH / c.zoom / 2; return b.x < c.x + w && b.x + b.w > c.x - w && b.y < c.y + h && b.y + b.h > c.y - h; };
+  if (far) for (let k = model.plan.buildings.length - 1; k >= 0; k--) if (meets(model.plan.buildings[k])) model.plan.buildings.splice(k, 1);
   const inView = far ? model.plan.buildings.filter(meets).length : null;
+  const left = model.plan.buildings.length;
   const before = { x: c.x, y: c.y, zoom: c.zoom, low: c.lowest() };
   if (how === "wheel") fire(world.el, "wheel", { clientX: c.viewW / 2, clientY: c.viewH / 2, deltaY: -120, deltaMode: 0, ctrlKey: false });
   else if (how === "key") world.keyPress({ key: "+", preventDefault() {} });
@@ -2847,48 +2916,54 @@ const plus = async ({ layout = "desk", how = "button", mid = null, from = 0, pre
   const off = (model.plan.buildings || []).map(at);
   const seen = (model.plan.buildings || []).map((f) => { const b = buildingBox(f, model.facades[f.id].floors), p = c.worldToScreen(b.x + b.w / 2, b.y + b.h / 2), i = c.insets; return p.x >= i.left && p.x <= c.viewW - i.right && p.y >= i.top && p.y <= c.viewH - i.bottom; });
   /* where the screen's middle would leave the camera: today's "+" */
-  return { inView, before, after: { x: c.x, y: c.y, zoom: c.zoom }, ends: [...new Set(ends)], off, seen, moved: Math.hypot(c.x - before.x, c.y - before.y) };
+  return { inView, left, placed, before, after: { x: c.x, y: c.y, zoom: c.zoom }, ends: [...new Set(ends)], off, seen, moved: Math.hypot(c.x - before.x, c.y - before.y) };
 };
 """
 
 
-PLUS_CASES = {"button": "{}", "key": '{ how: "key" }', "over": "{ mid: -450 }", "tie": "{ mid: -818 }"}
+PLUS_CASES = {"button": '{ put: "near" }', "key": '{ put: "near", how: "key" }', "over": '{ put: "over" }', "tie": '{ put: "tie" }'}
 
 
 @needs_node
+@pytest.mark.parametrize("layout", ["desk", "phone"])
 @pytest.mark.parametrize("case", PLUS_CASES)
-def test_plus_from_the_overview_on_the_desk_goes_to_the_building_nearest_the_middle(tmp_path, case):
-    """W2-126. In this city the middle of the free area is a street: the second building of the plan ends 136 world px above it, the first starts 180 below."""
+def test_plus_from_the_overview_goes_to_the_building_nearest_the_middle_on_the_desk_and_on_the_phone(tmp_path, case, layout):
+    """W2-126 and W2-157: one rule for both sizes. Neighbours in a row stand 384 px apart with a garden between: the middle is put 80 px west of the east one (button and
+    key), on the east one (over) or half-way (tie)."""
     got = node(tmp_path, RIG + MARK + PLUS + r"""
-console.log(JSON.stringify(await plus(@CASE@)));
-""".replace("@CASE@", PLUS_CASES[case]))
+console.log(JSON.stringify(await plus({ ...@CASE@, layout: "@LAYOUT@" })));
+""".replace("@CASE@", PLUS_CASES[case]).replace("@LAYOUT@", layout))
+    placed = got["placed"]
+    west, east = placed["west"], placed["east"]
+    assert placed["miss"] <= 1 and west < east, f"the middle of the free area is where the case puts it: {got}"
+    assert got["before"]["zoom"] == got["before"]["low"] and got["after"]["zoom"] == 2 * got["before"]["zoom"], got
+    assert got["ends"] == [got["after"]["zoom"]], "one movement, the level held to its end (W2-104)"
     if case in ("button", "key"):
-        assert got["before"]["zoom"] == got["before"]["low"] and got["after"]["zoom"] == 2 * got["before"]["zoom"], got
-        assert got["ends"] == [got["after"]["zoom"]], "one movement, the level held to its end (W2-104)"
-        assert got["off"][1] <= 0.01 and got["seen"][1], "the nearest building is in the middle of the free area, as far as the city's edge allows, and in view"
+        assert placed["on"] == 0 and placed["d"][1] < placed["d"][0], f"the middle is over no building, nearer the east one: {got}"
+        want = east
     elif case == "over":
-        assert got["off"][0] <= 0.01 and got["seen"][0], "the middle already over a building: that building"
+        assert placed["d"][1] == 0, got
+        want = east
     else:
-        assert got["off"][0] <= 0.01, "a tie: the plan's order"
+        assert placed["on"] == 0 and abs(placed["d"][0] - placed["d"][1]) < 1, got
+        want = west   # a tie: the plan's order
+    assert got["off"][want] <= 0.01 and got["seen"][want], f"the building is in the middle of the free area, as far as the city's reach allows, and in view: {got}"
 
 
-ELSEWHERE_CASES = {"above": "{ from: 1 }", "minus": '{ how: "minus" }', "wheel": '{ how: "wheel" }', "phone": '{ layout: "phone" }', "none": "{ prep: (m) => m.plan.buildings.splice(0) }", "far": "{ far: 1 }", "far-other": "{ far: -1 }"}
+ELSEWHERE_CASES = {"above": "{ from: 1 }", "minus": '{ how: "minus" }', "wheel": '{ how: "wheel" }', "none": "{ prep: (m) => m.plan.buildings.splice(0) }", "far": "{ far: 1 }", "far-other": "{ far: -1 }"}
 
 
 @needs_node
 @pytest.mark.parametrize("case", ELSEWHERE_CASES)
-def test_plus_elsewhere_and_on_the_phone_and_in_a_city_with_no_project_is_as_before(tmp_path, case):
+def test_plus_elsewhere_and_in_a_city_with_no_project_is_as_before(tmp_path, case):
     got = node(tmp_path, RIG + MARK + PLUS + r"""
 console.log(JSON.stringify(await plus(@CASE@)));
 """.replace("@CASE@", ELSEWHERE_CASES[case]))
     assert got["after"]["zoom"] == (1 if case == "minus" else 2) * got["before"]["zoom"], got
     if case.startswith("far"):
-        assert got["inView"] == 0, f"the far corner shows no building: {got}"
-    if case == "phone":
-        assert got["off"][1] > 1, got
-    else:
-        # a zoom about the screen's middle leaves the camera where it was, when the edge does not push it
-        assert got["moved"] <= 0.5, got
+        assert got["inView"] == 0 and got["left"] >= 1, f"no building is in view, and there are others elsewhere: {got}"
+    # a zoom about the screen's middle leaves the camera where it was, when the edge does not push it
+    assert got["moved"] <= 0.5, got
 
 
 

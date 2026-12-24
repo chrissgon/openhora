@@ -537,7 +537,7 @@ export function createCameraControl(deps) {
     /** The world's `moved` flag (6.2): set by any input and by the start of a fly, cleared by the settle that reads it. */
     moved: () => moved,
     clearMoved() { moved = false; },
-    /** The world's bounds now (the plan's extent, exactly). */
+    /** The world's bounds now, as `deps.bounds` gave them (the city's: the reach around the buildings, CC). */
     bounds: () => ({ ...camera.bounds }),
     /** The last rest below the interior level in this page's life, or null. */
     cityRest: () => (cityRest ? { ...cityRest } : null),
