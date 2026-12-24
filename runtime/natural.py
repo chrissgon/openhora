@@ -979,6 +979,18 @@ def decision(line: str, languages=None):
     return found if found is not None and CLASSES.get(found["op"]) == "D" else None
 
 
+def other_choice(line: str) -> bool:
+    """Whether a reply on the card of a review that asks for an answer says another of its choices (#1449): a decision said with its number (`decision`), or, whole, one of the
+    words the card itself says, in any language of the table: the Release button, the release and cancel clauses of the review's sentence, and the verb of the cancel one. Pure."""
+    if decision(line) is not None:
+        return True
+    choices = set()
+    for label, sentence in zip(phrases.every("LABEL_RELEASE"), phrases.every("REVIEW_ASKS_CHANGES")):
+        release, cancel = sentence.rstrip(".").split(". ")[-1].split(", ")[:2]
+        choices |= {label, release[release.casefold().find(label.casefold()):], cancel, cancel.split()[0]}
+    return line.strip().rstrip(".!?\u2026").strip().casefold() in {choice.casefold() for choice in choices}
+
+
 def only_trigger(text, languages=None) -> bool:
     """Whether `text` is made only of the words that ask for a reminder ("me lembra", "remind me"): no words of the reminder itself. Pure."""
     if not isinstance(text, str) or not text.strip():

@@ -54,6 +54,7 @@ class Lab:
     def __init__(self, real):
         self.real, self.calls, self.metered = real, [], False
         self.queues, self.durations, self.meet = {1: [], 2: []}, {1: 5, 2: 9}, None
+        self.lost = set()     # the sides whose count the key proxy lost
 
     def load(self, first, second=None):
         """The replies of the first and the second call, in turn; the same ones for both when `second` is not given."""
@@ -81,6 +82,8 @@ class Lab:
         if self.metered:
             (out / "meter.json").write_text(json.dumps({"input": 90, "output": 10, "cache_read": 0, "cache_write": 0,
                                                         "unknown_responses": 0}), encoding="utf-8")
+        if side in self.lost:
+            (out / "meter.json").write_text('{"lost": true}', encoding="utf-8")
         counts = dict.fromkeys(ops_simple.COUNTS, 0) | {"attempts": 1}
         result = {"status": "ok", "failure": None, "response": answer, "changes": {"created": [], "modified": [], "deleted": []},
                   "staged": [], "run_dir": dest, "outputs": str(out), "counts": counts, "image_digest": st.STANDIN_IMAGE,
@@ -439,6 +442,16 @@ def test_both_calls_are_counted_and_the_time_is_the_longer_one(world, monkeypatc
     run = row(world, out["run_id"])
     assert (run["tokens"], run["attempts"], run["duration_ms"]) == (200, 2, 9)
     assert run["cost_usd"] == (pytest.approx(0.02) if on_a_key else None)
+
+
+@pytest.mark.parametrize("side", [1, 2])
+def test_a_lost_count_of_one_call_leaves_the_run_s_spend_unknown(world, monkeypatch, side):
+    setting(world, "simple")
+    metered(world, monkeypatch)
+    world["lab"].lost = {side}
+    out = route(world, said())
+    run = row(world, out["run_id"])
+    assert out["kind"] == "plan" and (run["tokens"], run["cost_usd"]) == (None, None)
 
 
 @pytest.mark.parametrize("on_a_key", [False, True])

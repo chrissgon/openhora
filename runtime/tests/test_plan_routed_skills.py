@@ -26,9 +26,7 @@ ON_ITSELF = "it works on the workbench or on the project itself, not on a reques
 NO_MANIFEST = {
     "brand-profile": NOT_WRITTEN,
     "brand-video-identity": NOT_WRITTEN,
-    "core-critique": NOT_WRITTEN,
     "core-project-init": ON_ITSELF,
-    "core-research": NOT_WRITTEN,
     "core-security-audit": NOT_WRITTEN,
     "core-skill-creator": ON_ITSELF,
     "eng-codebase-map": NOT_WRITTEN,

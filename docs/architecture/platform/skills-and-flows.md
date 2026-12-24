@@ -242,6 +242,7 @@ The roles the runtime is wired to, from `runtime/roles.json`:
 | `router` | `core-orchestrator` |
 | `brief` | `core-clarify` |
 | `subtask` | `eng-implement` |
+| `review` | `eng-code-review` |
 | `code_areas` | `engineering`, `delivery` |
 | `packs_in_use` | `business`, `brand`, `design`, `planning`, `code`, `content` |
 | `answer` | `asst-answer` |

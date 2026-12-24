@@ -154,9 +154,29 @@ def test_no_caller_takes_the_runs_own_figures_for_a_lost_count(tmp_path):
     assert every.get("tokens", 7) is None and every.get("cost_usd", 0.5) is None
 
 
-def test_a_second_router_call_with_a_lost_count_stays_unknown():
-    first = {"counts": {}, "timing": {}, "image_digest": None}
-    lost = {"cost_usd": None, "total_tokens": None, "unknown": True}
-    second = {"status": "failed", "counts": {}, "timing": {}, "image_digest": None}
-    both = ops_simple_route._both(first, second, {"cost_usd": 0.5, "total_tokens": 7}, lost)
-    assert both["reported"] == lost
+@pytest.mark.parametrize("status", ["ok", "failed"])
+@pytest.mark.parametrize("lost", [0, 1], ids=["the first call", "the second call"])
+def test_a_router_call_with_a_lost_count_leaves_the_run_unknown(tmp_path, monkeypatch, lost, status):
+    """The simple router's two calls at once: the other call's count alone would be smaller than what was spent."""
+    dest = str(tmp_path / "run")
+
+    def run_skill(skill, prompt, files, folder, **kw):
+        side = int(os.path.basename(folder) == ops_simple_route.SECOND)
+        folder_of = Path(folder) / "outputs"
+        folder_of.mkdir(parents=True)
+        (folder_of / "timing.json").write_text(RUN_SAYS)
+        (folder_of / "meter.json").write_text(LOST if side == lost else COUNT)
+        failed = status == "failed" and side == 1
+        return {"status": "failed" if failed else "ok", "failure": {"kind": "adapter"} if failed else None,
+                "response": "", "counts": {}, "timing": {}, "image_digest": None}
+
+    monkeypatch.setattr(lab, "run_skill", run_skill)
+    monkeypatch.setattr(lab, "set_aside_refused", lambda folder: pytest.fail("no retry is expected"))
+    monkeypatch.setattr(ops_simple_route.ops_sources, "catalog_block", lambda ctx: "")
+    monkeypatch.setattr(ops_simple_route.ops_sources, "known_ids", lambda ctx: [])
+    monkeypatch.setattr(ops_simple_route.ops_language, "project_of", lambda cfg: None)
+    monkeypatch.setattr(ops_simple_route.ops_cancel, "stop_requested", lambda ctx, task: status == "ok")   # no retry
+    got = ops_simple_route.run({"cfg": {"project": str(tmp_path)}}, {"id": 1}, "x", [], dest, answered=[], instructions="",
+                               model="m", budget=None)
+    assert got["status"] == status and got["reported"] == {"cost_usd": None, "total_tokens": None, "unknown": True}
+
