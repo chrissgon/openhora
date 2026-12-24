@@ -1349,7 +1349,7 @@ VID_DIRECT_MARK_OWN: from your script
 VID_DIRECT_MARK_SPOKEN: said in the video
 VID_DIRECT_NOT_APPLIED: 3 proposed changes were not applied; each says why.
 VID_DIRECT_REVISE_BUTTON: Ask for changes
-VID_DIRECT_SENT: Pressing this sends model-x, and that model's company, the words of your recording and when each was said, the tone of voice (only as words of a fixed list and numbers), the script of the post, four figures of your video identity, and the codes and descriptions of your sound library and your fonts. Never a picture, a frame or any audio. It runs up to 3 times, at most 15 minutes and <usd> dollars in all. Nothing is applied until it is in this review, where you can change or remove it.
+VID_DIRECT_SENT: Pressing this sends model-x, and that model's company, the words of your recording and when each was said, the tone of voice (only as words of a fixed list and numbers), the script of the post, four figures of your video identity, and the codes and descriptions of your sound library and your fonts. Never a picture, a frame or any audio. It runs up to 3 times. <price> Nothing is applied until it is in this review, where you can change or remove it.
 VID_DIRECT_SUPERVISED: This proposal comes from a part of the platform that has no proven result yet. Read it with care.
 VID_DRAFT: The draft of the video (3.5 KB), smaller and faster than the final one. Reply "continue" to make the final video, or send one line per correction, like this: word -> word
 VID_DRAFT_ON_PAGE: The draft is on the platform's page (a page opened on a phone cannot show it yet).
@@ -1359,6 +1359,8 @@ VID_EDITED_DRAFT_PAGE: Changed. A new draft will be made; it will be on the plat
 VID_EDITED_GATE: Changed. The video will be made again and sent for a new approval.
 VID_FETCHING: Receiving the recording.
 VID_HOW: Reply "continue" when the captions are right, or correct them with one line per correction, like this: wrong -> right
+VID_LIMIT_BEFORE: The limit of the account that runs the model was reached. This step did not start and nothing of yours was sent. Try again later.
+VID_LIMIT_SPENT: The limit of the account that runs the model was reached. It may have spent part of the amount shown. Nothing was kept. Try again later.
 VID_LOOK_BLEACH_BYPASS: Bleach bypass
 VID_LOOK_BRIGHT_POP: Bright pop
 VID_LOOK_CLEAN_STUDIO: Clean studio
@@ -1376,6 +1378,10 @@ VID_NO_POST: No post with a script is ready for a video. Write the script first,
 VID_PICK_POST: Which post did you record? Reply with its number:\none, two, three
 VID_POST_GONE: That number is not on the list. Reply with a number from 1 to 3.
 VID_PREVIEW: The video to approve (3.5 KB). Its approval card follows.
+VID_PREVIEW_STALE: What would be sent or downloaded has changed since you read it, or you have not seen it yet. Nothing was sent, downloaded or spent. Read it again and confirm.
+VID_PRICE_AT_MOST: This can cost at most <usd> dollars.
+VID_PRICE_DIRECT_AT_MOST: In all this takes at most 15 minutes and costs at most <usd> dollars.
+VID_PRICE_NOT_STOPPED: The limit for this is <usd> dollars, but the model chosen here is not stopped when it reaches it, so it can cost more. It stops after 15 minutes at the latest.
 VID_RECEIVED: Recording received (3.5 KB).
 VID_RENDERING: Making the final video. The approval card comes when it is ready.
 VID_REVIEW_WORDS: These are the captions. To correct them, reply to the caption card with one line per correction: wrong -> right. When they are right, reply "continue".\n\nmove, review
@@ -1394,7 +1400,7 @@ VID_SCAN_EXPLAIN_CONFIRM: Send this text and explain it
 VID_SCAN_EXPLAIN_FAILED: The explanation did not finish; nothing was kept.
 VID_SCAN_EXPLAIN_LEFT_OUT: <slot>: its text was not sent, because the picture did not come from a stock library or the web.
 VID_SCAN_EXPLAIN_NOTHING: There is no text or QR code found that can be explained.
-VID_SCAN_EXPLAIN_PREVIEW: The text found in the pictures listed here will be sent to model-x, the model that explains it, and to that model's company. Nothing else is sent: no picture, no frame, no search words and nothing of your recording.
+VID_SCAN_EXPLAIN_PREVIEW: The text found in the pictures listed here will be sent to model-x, the model that explains it, and to that model's company. Nothing else is sent: no picture, no frame, no search words and nothing of your recording. <price>
 VID_SCAN_EXPLAIN_SUPERVISED: This explanation comes from a part of the platform that has no proven result yet. Read it with care.
 VID_SCAN_RENDER_QR_ACTION: QR code that starts an action (<scheme>), at 13:00
 VID_SCAN_RENDER_QR_LINK: QR code with a link to <host>, at 13:00
@@ -1409,6 +1415,8 @@ VID_STOCK_CLIP_NOT_DRAWN: Clips cannot be placed in this video yet. Pick a pictu
 VID_STOCK_CLIP_SHORT: This clip is too short for a cutaway; pick one of at least <seconds> seconds.
 VID_STOCK_CLIP_TRIM: A cutaway with a clip ends when its clip ends (a clip keeps at most its first 10 seconds); a longer clip is cut at the end of its words.
 VID_STOCK_CREDIT: Credit to put in the caption
+VID_STOCK_FETCH_PREVIEW: Files to download for this video: 3, at most <mb> MB in all. They come from: <sources>. They replace the files downloaded before for this video, and the pictures will need your approval again.
+VID_STOCK_FETCH_WEB: the web, found on <host> (the file itself may be on another site)
 VID_STOCK_FOUND: <found> candidates for <slots> slots; pick one per slot, then fetch the picks.
 VID_STOCK_NOT_ACCEPTED: This project may not search for pictures and sounds yet. First you must accept it in the project's settings.
 VID_STOCK_NOT_APPROVED: Approve the media set, or clear the picks, before you continue.
@@ -1424,7 +1432,7 @@ VID_WEB_NEEDS_OWN: This file needs its own approval after the warning.
 VID_WEB_NOTHING: The web search found no picture that could be used.
 VID_WEB_NOT_BUILT: The internet search is not ready on the platform yet; I searched the licensed sources.
 VID_WEB_NO_WEB: The chosen model cannot search the web here; the licensed sources were searched.
-VID_WEB_PREVIEW: These words will be sent to the web search of the model that runs it and to that model's provider, and the platform will then download a preview of each picture found (up to 17 MB each) from the sites found: move, review.
+VID_WEB_PREVIEW: These words will be sent to the web search of the model that runs it and to that model's provider, and the platform will then download a preview of each picture found (at most 3, up to <mb> MB each) from the sites found: move, review. <price> Searches left today, counting this one: <left>.
 VID_WEB_WARNING: Copyright warning: this file was found on the open web, on <host>. The platform could not check who owns it or whether it may be reused, and the licence the page states, if any, was not checked. If you approve it and publish the video, the video may be taken down and your account may receive a copyright strike. Approve it only if you know you may use it. Source page: <page>
 WAITS_COUNT: A plan waits for you.
 WD_FRI: Fri

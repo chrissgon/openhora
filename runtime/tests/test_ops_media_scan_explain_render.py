@@ -6,6 +6,7 @@ Run: uv run --with pytest==9.1.1 pytest runtime/tests/test_ops_media_scan_explai
 """
 from __future__ import annotations
 
+from confirm_kit import sure
 import json
 import os
 from pathlib import Path
@@ -33,7 +34,7 @@ def write_scan(world, doc, name="render-scan.json"):
 
 
 def render(world, task, confirm=True):
-    return ops.video_media_scan_explain(world["path"], task, confirm=confirm, render=True)
+    return sure(ops.video_media_scan_explain, world["path"], task, confirm=confirm, render=True)
 
 
 def refused(world, task, confirm=True) -> str:
@@ -132,7 +133,7 @@ def test_the_value_that_may_be_sent_is_checked_again_and_a_bad_flag_is_refused(w
     monkeypatch.setattr(ops_media_scan_explain.ops_contained, "execute", Boom())
     assert "explain_invalid" in refused(world, w["task"])      # the host is not in the closed form: nothing is sent
     with pytest.raises(ops_core.OpsError):
-        ops.video_media_scan_explain(world["path"], w["task"], confirm=True, render="yes")
+        sure(ops.video_media_scan_explain, world["path"], w["task"], confirm=True, render="yes")
 
 
 def test_the_consent_call_is_a_row_of_senders():

@@ -12,8 +12,9 @@
 
 The maintainer's answers (the six STOPs of the package, 2026-12-14; docs/decisions/2026-12-14-vq-p8e-director-op.md): code writes the copies the run reads (STOP-1 C); the review's own checks run
 at the review and the renderer's full check at Continue (STOP-2); a button and a terminal line, no engine step (STOP-3); the intonation is always computed on this computer (STOP-4); a run is
-bounded at DIRECT_TIMEOUT seconds and DIRECT_MAX_COST_USD dollars and a press makes at most DIRECT_RUNS runs (STOP-5); no confirm step: the consent words are the standing yes, and the button says what
-is sent and to whom (STOP-6).
+bounded at DIRECT_TIMEOUT seconds and DIRECT_MAX_COST_USD dollars and a press makes at most DIRECT_RUNS runs (STOP-5); the consent words are the standing yes, the button says what is sent and to whom (STOP-6),
+and since API-B7 a press runs only with the sha256 of exactly what would be sent (`_pack`, `_sends`); in the terminal that is a second command (the maintainer's decision of 2026-12-23,
+which replaces STOP-6's "no confirm step" there).
 
 What code decides, in this order, before anything is read, copied or run (a closed code each, nothing written): the channel is the terminal or the page; `revise` and `revise_file` are not both given and
 are one clean paragraph; the video waits at the caption review; a revision has a record to revise; the project's consent holds `transcript` and `intonation` (`media_consent_missing`; `bind` asks again
@@ -33,6 +34,7 @@ Standard library only. Runs on Python 3.9.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -89,7 +91,7 @@ FEEDBACK_MAX = 40      # the refusals a retry's feedback line lists
 LANGUAGES = {"en": "English", "pt-BR": "Brazilian Portuguese"}      # the language the director replies in; a tag with no entry gets English
 CODES = ("revise_twice", "revise_bad", "credential_in_revise", "not_at_review", "nothing_to_revise", "direct_skill_missing", "direct_skill_unfit", "direct_failed", "direct_cancelled",
          "direct_invalid", "direct_conflict", "direct_revise_conflict", "credential_in_proposal", "recording_prosody_missing", "direct_record_lost")      # the closed codes of this operation's own refusals
-PHRASE_FIELDS = frozenset({"model", "count", "runs", "minutes", "usd"})      # S4: the only fields a sentence of this operation is built from; a word of the recording, the script or the person is never one
+PHRASE_FIELDS = frozenset({"model", "count", "runs", "minutes", "usd", "price"})      # S4: the only fields a sentence of this operation is built from; a word of the recording, the script or the person is never one
 PHRASE_KEYS = ("VID_DIRECT_BUTTON", "VID_DIRECT_REVISE_BUTTON", "VID_DIRECT_SENT", "VID_DIRECT_DONE", "VID_DIRECT_NOT_APPLIED", "VID_DIRECT_FAILED", "VID_DIRECT_CANCELLED", "VID_DIRECT_SUPERVISED",
                "VID_DIRECT_MARK_SPOKEN", "VID_DIRECT_MARK_OWN", "VID_DIRECT_MARK_NEW", "VID_DIRECT_CODE_REVISE_TWICE", "VID_DIRECT_CODE_REVISE_BAD", "VID_DIRECT_CODE_CREDENTIAL_IN_REVISE",
                "VID_DIRECT_CODE_NOT_AT_REVIEW", "VID_DIRECT_CODE_NOTHING_TO_REVISE", "VID_DIRECT_CODE_SKILL_MISSING", "VID_DIRECT_CODE_SKILL_UNFIT", "VID_DIRECT_CODE_INVALID",
@@ -346,7 +348,7 @@ def _check_with_script(files: dict, script_path: str):
 # --- the run ----------------------------------------------------------------------------------------------------------------------------------------
 
 
-def _one_run(ctx: dict, rid: str, routing: dict, meta: dict, keys, identity: dict, world: dict, prompt: str, extra: dict) -> dict:
+def _one_run(ctx: dict, rid: str, routing: dict, meta: dict, keys, identity: dict, world: dict, prompt: str, extra: dict, earlier: bool = False) -> dict:
     """One contained run of the director: the answer it wrote, read back and checked. Returns {"status": "ok" | "failed", "answer": the bytes read or None, "check": the checker's object or None,
     "bound": the transcript bytes the run read, "cost": dollars or None, "tokens": a count or None}. A cancel, a lab that is off and a refusal of `bind` raise `core.OpsError`. Whatever happens, the run
     folder (`outputs/stream.jsonl` included) and the prepared folder are removed here, the recording's copies first (`unbind`)."""
@@ -355,12 +357,7 @@ def _one_run(ctx: dict, rid: str, routing: dict, meta: dict, keys, identity: dic
     prepared_dir = os.path.join(cfg["data_dir"], core.PREPARED_DIR, f"contained-{number}")
     started = None
     try:
-        try:
-            pairs = ops_media_recording.bind(ctx, rid, prepared_dir)
-        except core.OpsError as e:
-            if str(e).startswith("recording_prosody_missing"):
-                raise _fail("recording_prosody_missing", _phrase(cfg, "VID_DIRECT_CODE_NO_INTONATION")) from None
-            raise
+        pairs = ops_media_recording.bind(ctx, rid, prepared_dir, world["texts"])      # the bytes `_pack` read: the ones that were hashed
         with open(pairs[0][0], "rb") as f:
             bound = f.read()
         files = dict(extra, **{"script.md": world["script"]})
@@ -384,8 +381,14 @@ def _one_run(ctx: dict, rid: str, routing: dict, meta: dict, keys, identity: dic
         try:
             # no file of the project enters this run: the artifacts the skill declares are replaced by the recording's two paths, which enter only from `bind` (and the rendered files, from `sourced`)
             result = ops_contained.execute(ctx, SKILL, dict(meta, inputs=list(path_rule.RECORDING_PATHS), outputs=[], updates=[]), keys, routing, prompt, timeout=DIRECT_TIMEOUT, dest=dest,
-                                           prepared_dir=prepared_dir, max_cost=DIRECT_MAX_COST_USD, sourced=sourced, recording=pairs, around=ops_cancel.watch(ctx, request_id), open_web=False)
+                                           prepared_dir=prepared_dir, max_cost=DIRECT_MAX_COST_USD, sourced=sourced, recording=pairs, around=ops_cancel.watch(ctx, request_id), open_web=False, one_start=True)
         except core.OpsError as e:
+            limit = ops_media_stock.LIMIT_PHRASES.get(getattr(e, "lab_kind", None))
+            if limit:      # after an earlier run of this press the money is spent, whenever the limit was met
+                limit = "VID_LIMIT_SPENT" if earlier else limit
+                spent = e.lab_kind == "limit_spent"      # what the run spent before the limit is kept
+                failed("internal", "the account's limit was reached", {"attempts": int(spent)}, reported=lab.reported_usage(dest) if spent else None)
+                raise _fail("direct_failed", phrases.text(limit, cfg)) from None
             off = getattr(e, "lab_kind", None) == "docker"
             row = failed("internal", "the director's environment is off" if off else "the run could not be made")
             if off:
@@ -500,23 +503,78 @@ def read_record(media_store, rid: str):
         return None
 
 
-def view_part(ctx: dict, media_store, rid: str, mode, review: dict) -> dict:
+# --- what a press sends ------------------------------------------------------------------------------------------------------------------------------
+
+
+def _pack(ctx: dict, task: dict, rid: str, media_store) -> dict:
+    """Everything a press of the director sends, read once: the only place that reads it. {"meta", "keys", "routing", "script", "identity", "library", "fonts", "language", "texts",
+    "record", "proposal", "ran": how many runs of the director were started (a confirm is good for one press)}. It is hashed (`_sends`) for what the person is shown and for the press, and every run of a press is handed these values and reads nothing again. `core.OpsError`
+    with a closed code for what a press would refuse."""
+    cfg = ctx["cfg"]
+    meta, keys, routing = ops_contained.routed(ctx, SKILL)
+    post = (task.get("step_args") or {}).get("post")
+    raw_post = _read_project_file(cfg["project"], post, POST_LIMIT) if step_media._is_post(post) else None
+    script = render_script(raw_post) if raw_post is not None else None
+    if script is None or workcopy.scan(script):      # the copy the run reads is scanned again when it enters; a script that looks like a credential never starts a run
+        raise _fail("direct_failed", phrases.text("VID_DIRECT_FAILED", cfg))
+    identity = render_identity(_read_project_file(cfg["project"], IDENTITY_PATH, IDENTITY_LIMIT))
+    library, fonts, language = _library(cfg), _fonts(), LANGUAGES.get(phrases.tag(cfg), "English")
+    try:
+        texts = ops_media_recording.texts(ctx, rid)
+    except core.OpsError as e:
+        if str(e).startswith("recording_prosody_missing"):
+            raise _fail("recording_prosody_missing", _phrase(cfg, "VID_DIRECT_CODE_NO_INTONATION")) from None
+        raise
+    record, proposal = read_record(media_store, rid), None
+    if record is not None:
+        try:
+            edited, review = ops_media_edit.read_state(media_store, rid)
+        except captions.CaptionError as e:
+            raise core.OpsError(f"refused: {e.code} {e.field}".strip(), 1) from None
+        proposal = (json.dumps(direct_record.current_proposal(record, review, edited["words"]), indent=1, ensure_ascii=False) + "\n").encode("utf-8")
+    return {"meta": meta, "keys": keys, "routing": routing, "script": script, "identity": identity, "library": library, "fonts": fonts, "language": language, "texts": texts,
+            "record": record, "proposal": proposal, "ran": ops_media_stock._paid_runs(ctx, SKILL)}
+
+
+def _sends(task_id, pack: dict) -> dict:
+    """The values of `pack` as the hash takes them: the model, the bounds and the sha256 of each file a run may be handed. The person's words of a revision travel in the same request
+    as the hash, so they are not in it; the current proposal is, whenever there is one, because one hash serves both buttons."""
+    files = {rel.rsplit("/", 1)[1]: data for rel, data in pack["texts"]}
+    files.update({"script.md": pack["script"], "video-identity.json": pack["identity"], "current-proposal.json": pack["proposal"]})
+    return {"task": task_id, "ran": pack["ran"], "model": pack["routing"]["model"], "adapter": pack["routing"]["adapter"], "runs": DIRECT_RUNS, "seconds": DIRECT_TIMEOUT, "usd": DIRECT_MAX_COST_USD,
+            "language": pack["language"], "library": pack["library"], "fonts": pack["fonts"],
+            "files": {name: None if data is None else hashlib.sha256(data).hexdigest() for name, data in files.items()}}
+
+
+def _sent_sentence(cfg: dict, routing: dict) -> str:
+    """What pressing the button sends, to whom and at most how much."""
+    return phrases.text("VID_DIRECT_SENT", cfg, model=routing["model"], runs=DIRECT_RUNS,
+                        price=ops_media_stock.price_sentence(cfg, routing, "VID_PRICE_DIRECT_AT_MOST", DIRECT_RUNS * DIRECT_MAX_COST_USD, DIRECT_RUNS * DIRECT_TIMEOUT))
+
+
+def view_part(ctx: dict, media_store, rid: str, mode, review: dict, task: dict) -> dict:
     """The `director` key of the review's view (runtime/ops_media_edit.py `view`): whether the button is offered, the model and the supervised note of the last proposal, what the record keeps beside
-    each row of the review that is still there (its mark and its cleaned `why`) and what could not be applied. A read."""
+    each row of the review that is still there (its mark and its cleaned `why`) and what could not be applied. With the button offered, `sha256` is of what a press sends now (None when it
+    cannot be read: a press then answers that refusal). A read."""
     cfg = ctx["cfg"]
     record = read_record(media_store, rid)
     shown = direct_record.view_items(record, review)
     supervised = record is not None and record["autonomy"] != "proven"
     offered = mode == "review" and available(ctx)
-    sent = None
-    if offered:      # what pressing the button sends, to whom and at most how much (STOP-6: there is no confirm step, so the page says it beside the button)
-        try:
-            routed = ops_contained.routed(ctx, SKILL)[2]["model"]
-            sent = phrases.text("VID_DIRECT_SENT", cfg, model=routed, runs=DIRECT_RUNS, minutes=DIRECT_RUNS * DIRECT_TIMEOUT // 60, usd="%.2f" % (DIRECT_RUNS * DIRECT_MAX_COST_USD))
-        except core.OpsError:
-            offered = False      # no model can be routed: the button is not offered
+    sent, digest = None, None
+    if offered:      # what pressing the button sends, to whom and at most how much (one press: the page says it beside the button and sends this sha256 back)
+        try:      # one read makes the words shown and their sha256: a press that would send to another model or bound is answered as stale
+            pack = _pack(ctx, task, rid, media_store)
+            sent = _sent_sentence(cfg, pack["routing"])
+            if ops_media_edit.read_state(media_store, rid)[1]["revision"] == review["revision"]:      # words saved meanwhile are not the drawn ones: no sha256
+                digest = ops_media_stock.sends_digest(cfg, "video-direct", _sends(task["id"], pack))
+        except (core.OpsError, ops_step_seams.StepServiceError, captions.CaptionError):      # the review is still read; a press answers the refusal's own sentence
+            try:
+                sent = _sent_sentence(cfg, ops_contained.routed(ctx, SKILL)[2])
+            except core.OpsError:
+                offered = False      # no model can be routed: the button is not offered
     labels = {"spoken": phrases.text("VID_DIRECT_MARK_SPOKEN", cfg), "own": phrases.text("VID_DIRECT_MARK_OWN", cfg), "new": phrases.text("VID_DIRECT_MARK_NEW", cfg)}
-    return {"available": offered, "revisable": record is not None, "model": None if record is None else record["model"], "sent": sent,
+    return {"available": offered, "revisable": record is not None, "model": None if record is None else record["model"], "sent": sent, "sha256": digest,
             "button": phrases.text("VID_DIRECT_BUTTON", cfg), "revise_button": phrases.text("VID_DIRECT_REVISE_BUTTON", cfg), "mark_labels": labels,
             "supervised_note": phrases.text("VID_DIRECT_SUPERVISED", cfg) if supervised else None, **shown}
 
@@ -550,10 +608,12 @@ def _apply(ctx: dict, task_id: int, rid: str, media_store, kept: dict, record, h
 # --- the operation ----------------------------------------------------------------------------------------------------------------------------------
 
 
-def video_direct(project: str, task_id, revise=None, revise_file=None, channel=None) -> dict:
+def video_direct(project: str, task_id, revise=None, revise_file=None, hash=None, channel=None) -> dict:      # noqa: A002  (the flag is --hash)
     """Ask the director for the edit of the video of `task_id` (or, with `revise`, a revision of its last proposal) and put what the review takes into one new revision of the review. Answers
     {"task", "runs", "applied", "not_applied": [{"index", "op", "code", "field"}], "marks": {id: mark}, "model", "autonomy", "supervised", "supervised_note", "cost_usd", "message"}; no word of the
-    transcript, no `why` and no card text is in it (the review and `direct.json` hold them). `core.OpsError` for every refusal."""
+    transcript, no `why` and no card text is in it (the review and `direct.json` hold them). Without `hash` nothing runs: it answers {"confirmed": False, "task", "model", "revisable",
+    "message": what would be sent and at most for how much, "sha256"}; a press runs only with `hash` equal to the sha256 of what it sends now, and answers `stale` with the new preview
+    otherwise. `core.OpsError` for every refusal."""
     ops_media_stock._channel("video-direct", channel)      # 1
     ctx = core.context(project)
     cfg = ctx["cfg"]
@@ -568,29 +628,34 @@ def video_direct(project: str, task_id, revise=None, revise_file=None, channel=N
             raise _fail("nothing_to_revise", phrases.text("VID_DIRECT_CODE_NOTHING_TO_REVISE", cfg))
     ops_media_consent.require(ctx, ["transcript", "intonation"])      # 5: before the recording, the post or the library is read
     _scope()      # 6
-    meta, keys, routing = ops_contained.routed(ctx, SKILL)      # 7
+    pack = _pack(ctx, task, rid, media_store)      # 7: everything a press sends, read once
+    record = pack["record"] if text is not None else None      # only a revision removes what the last press applied
+    if text is not None and record is None:
+        raise _fail("nothing_to_revise", phrases.text("VID_DIRECT_CODE_NOTHING_TO_REVISE", cfg))
+    routing = pack["routing"]
+    sends = _sends(task_id, pack)
+    preview = {"task": task_id, "model": routing["model"], "revisable": pack["record"] is not None, "message": _sent_sentence(cfg, routing)}
+    held = ops_media_stock.previewed(cfg, "video-direct", sends, preview, hash is not None, hash, flags="--hash")      # 8
+    if held is not None:
+        return held
+    meta, keys = pack["meta"], pack["keys"]
     try:
-        identity = lab.skill_identity(SKILL)      # 8
+        identity = lab.skill_identity(SKILL)      # 9
     except lab.LabError:
         raise _fail("direct_failed", phrases.text("VID_DIRECT_FAILED", cfg)) from None
-    post = (task.get("step_args") or {}).get("post")
-    raw_post = _read_project_file(cfg["project"], post, POST_LIMIT) if step_media._is_post(post) else None
-    script = render_script(raw_post) if raw_post is not None else None
-    if script is None:
-        raise _fail("direct_failed", phrases.text("VID_DIRECT_FAILED", cfg))
-    if workcopy.scan(script):      # the copy the run reads is scanned again when it enters; a script that looks like a credential never starts a run
-        raise _fail("direct_failed", phrases.text("VID_DIRECT_FAILED", cfg))
-    world = {"script": script, "identity": render_identity(_read_project_file(cfg["project"], IDENTITY_PATH, IDENTITY_LIMIT)), "library": _library(cfg), "fonts": _fonts()}
-    language = LANGUAGES.get(phrases.tag(cfg), "English")
+    world = {k: pack[k] for k in ("script", "identity", "library", "fonts", "texts")}
+    language = pack["language"]
     with core._route_lock(cfg):      # RunBusy: one model call per project at a time
         ops_runs._recover(ctx, holding_route=True)
+        ran = ops_media_stock._paid_runs(ctx, SKILL)
+        if ran != sends["ran"]:      # a press with the same confirm ended between the check and the lock
+            return ops_media_stock.previewed(cfg, "video-direct", dict(sends, ran=ran), preview, True, hash, flags="--hash")
         extra, feedback, kept, spent, made, any_answer, credential = {}, None, None, [], 0, False, False
-        if record is not None:
-            edited, review, _ = _read_state(ctx, media_store, rid)
-            extra["current-proposal.json"] = (json.dumps(direct_record.current_proposal(record, review, edited["words"]), indent=1, ensure_ascii=False) + "\n").encode("utf-8")
+        if text is not None:
+            extra["current-proposal.json"] = pack["proposal"]
         for _ in range(DIRECT_RUNS):
             prompt = ops_runs.task_prompt(_render_prompt(world, language, text, feedback), "", [])
-            out = _one_run(ctx, rid, routing, meta, keys, identity, world, prompt, extra)
+            out = _one_run(ctx, rid, routing, meta, keys, identity, world, prompt, extra, earlier=made > 0)
             made += 1
             spent.append(out["cost"])
             if out["status"] != "ok":
@@ -662,7 +727,7 @@ def video_direct(project: str, task_id, revise=None, revise_file=None, channel=N
                 raise _fail("direct_record_lost", phrases.text("VID_DIRECT_CODE_RECORD_LOST", cfg)) from None      # the edits ARE applied; the searches were stored before the write (`hold`)
     known = [c for c in spent if isinstance(c, (int, float))]
     message = phrases.text("VID_DIRECT_DONE", cfg, count=applied) + (" " + phrases.text("VID_DIRECT_NOT_APPLIED", cfg, count=len(not_applied)) if not_applied else "")
-    return {"task": task_id, "runs": made, "applied": applied, "not_applied": [{"index": r["index"], "op": r["op"], "code": direct_record.closed(r["code"], direct_record.CODE),
+    return {"confirmed": True, "task": task_id, "runs": made, "applied": applied, "not_applied": [{"index": r["index"], "op": r["op"], "code": direct_record.closed(r["code"], direct_record.CODE),
                                                                                   "field": direct_record.closed(r["field"], direct_record.FIELD)} for r in not_applied],
             "marks": shown_marks, "model": routing["model"], "autonomy": routing["autonomy"], "supervised": routing["autonomy"] != "proven",
             "supervised_note": phrases.text("VID_DIRECT_SUPERVISED", cfg) if routing["autonomy"] != "proven" else None, "cost_usd": round(sum(known), 6) if known else None, "message": message}

@@ -26,7 +26,7 @@ APP = INTERFACE / "index.html"      # the page (X-1 renamed app.html)
 JS_APP = INTERFACE / "js" / "app"
 MOUNTS = JS_APP / "mount"
 FIXTURES = INTERFACE / "js" / "mocks" / "fixtures"
-WAVE_FOUR = {"city", "building", "phone", "card", "inbox", "day", "drawer", "feed", "team", "replay", "detail", "board", "chain", "audit", "places",
+WAVE_FOUR = {"world", "phone", "card", "inbox", "day", "drawer", "feed", "team", "replay", "detail", "board", "chain", "audit", "places",
              "longform", "control", "settings", "guide", "tour", "pair"}
 
 
@@ -126,20 +126,35 @@ const listeners = {};
 const fire = (type, event) => (listeners[type] || []).slice().forEach((fn) => fn(event || {}));
 const media = { matches: """ + json.dumps(matches) + r""", fns: [], addEventListener(type, fn) { this.fns.push(fn); }, removeEventListener() {} };
 const entries = [START];
-let index = 0;
+const states = [null];
+let index = 0, goal = null, left = 0, stuck = false, slow = null, backs = 0;
 const later = (fn) => Promise.resolve().then(fn);
 const win = {
   location: {
     get hash() { return entries[index]; },
-    set hash(v) { entries.splice(index + 1); entries.push(v); index += 1; later(() => fire("hashchange")); },
+    // as a browser: a new hash fires popstate at once and hashchange later
+    set hash(v) { entries.splice(index + 1); entries.push(v); states.splice(index + 1); states.push(null); index += 1; fire("popstate"); later(() => fire("hashchange")); },
     host: "127.0.0.1:8765",
-    replace(v) { entries[index] = v; later(() => fire("hashchange")); },
+    replace(v) { entries[index] = v; states[index] = null; fire("popstate"); later(() => fire("hashchange")); },
   },
-  history: { back() { if (index > 0) { index -= 1; later(() => fire("hashchange")); } } },
+  // a Back lands later, one entry before where the history will be; one past the first entry leaves the page
+  history: {
+    get state() { return states[index]; },
+    replaceState(v) { states[index] = v; },
+    back() {
+      backs += 1;
+      if (stuck) return;
+      const to = (goal ?? index) - 1;
+      goal = to;
+      const land = () => { if (goal === to) goal = null; if (to < 0) { left += 1; return; } index = to; fire("popstate"); later(() => fire("hashchange")); };
+      if (slow) slow.push(land); else later(land);
+    },
+  },
   matchMedia: (query) => { media.query = query; return media; },
   addEventListener(type, fn) { (listeners[type] ||= []).push(fn); }, removeEventListener() {},
-  setTimeout: () => 0, clearTimeout() {},
+  setTimeout: (fn, ms) => (waits.push({ fn, ms }), waits.length), clearTimeout(id) { if (waits[id - 1]) waits[id - 1].fn = null; },
 };
+const waits = [];
 const doc = { hidden: false, activeElement: null, addEventListener() {}, removeEventListener() {} };
 let held = """ + json.dumps("t" * 40 if token else None) + r""";
 const token = { getToken: () => held, clearToken: () => { held = null; } };
@@ -149,6 +164,7 @@ const settle = async () => { for (let i = 0; i < 12; i++) await new Promise((r) 
 const all = (node, sel) => Array.from(node.querySelectorAll(sel));
 const one = (sel) => root.querySelector(sel);
 const text = (sel) => { const n = one(sel); return n ? n.textContent : null; };
+const termText = () => { const t = one(".wb-blk-toast-term"); if (!t) return null; const c = t.querySelector(".pui-theme"); return t.textContent + (c ? " " + c.attrs.title : ""); };
 """
 
 
@@ -177,7 +193,7 @@ console.log(JSON.stringify({ gate, refused, after: { gate: app.state().gate, bas
     assert out["gate"] == {"state": True, "base": None, "sheet": True, "projectsRead": 0, "title": "Paste the openhora service token"}, \
         "no token: the entry gate stands in place of every base, and nothing of the service is read"
     assert "That does not look like the token" in out["refused"]["text"] and out["refused"]["gate"], "text of the wrong shape is refused under the field"
-    assert out["after"]["gate"] is False and out["after"]["base"] == "city" and out["after"]["city"] and out["after"]["projectsRead"] >= 1, \
+    assert out["after"]["gate"] is False and out["after"]["base"] == "world" and out["after"]["city"] and out["after"]["projectsRead"] >= 1, \
         "a token of the right shape opens the route, the city, and reads the project list"
 
 
@@ -188,12 +204,12 @@ app.start();
 await settle();
 const s = app.state();
 console.log(JSON.stringify({ base: s.base, overlay: s.overlay, layout: s.layout, query: media.query, state: one(".wb-scr-02-city").attrs["data-state"],
-  top: text(".wb-scr-top"), list: text(".wb-scr-list"), buildings: all(root, ".wb-scr-02-bld").map((b) => b.attrs["aria-label"]),
+  top: text(".wb-scr-top"), list: text(".wb-scr-list"), buildings: all(root, ".wb-scr-02-twin button").map((b) => b.textContent),
   chromeProjects: s.chrome.top.projects, inbox: s.chrome.top.inbox, read: [...new Set(calls.map((c) => c[0]))].sort(), parts: s.parts }));
 """)
     names = [p.get("name") or p["id"] for p in PROJECTS["projects"]]
-    assert out["base"] == "city" and out["overlay"] is None and out["layout"] == "desk" and out["query"] == "(max-width: 899px)"
-    assert out["state"] == "ready" and out["buildings"] == [f"Open {n}" for n in names[:3]], "one building per project of the list, named as the list names it"
+    assert out["base"] == "world" and out["overlay"] is None and out["layout"] == "desk" and out["query"] == "(max-width: 899px)"
+    assert out["state"] == "ready" and out["buildings"] == names[:3], "one building per project of the list (the twin names them), named as the list names it"
     assert out["chromeProjects"] == [{"id": p["id"], "name": p.get("name") or p["id"]} for p in PROJECTS["projects"]], "the switcher holds the list's projects"
     assert all(n in out["top"] for n in names[:1]) and all(n in out["list"] for n in names), "the top bar and the left list show the projects read"
     assert out["inbox"]["state"] == "ready", "the inbox counts once the list is read"
@@ -203,15 +219,95 @@ console.log(JSON.stringify({ base: s.base, overlay: s.overlay, layout: s.layout,
 
 
 @needs_node
-def test_the_service_unreachable_draws_the_band_over_the_city(tmp_path):
+def test_the_service_unreachable_draws_the_terminal_toast_over_the_city(tmp_path):
     out = node(tmp_path, prelude("#/", failing={"versions": [0, "network", "The service could not be reached. Is it still running?"],
                                                 "projects": [0, "network", "The service could not be reached. Is it still running?"]}) + r"""
 app.start();
 await settle();
-console.log(JSON.stringify({ base: app.state().base, state: one(".wb-scr-02-city").attrs["data-state"], band: text(".wb-scr-02-band") }))
+console.log(JSON.stringify({ base: app.state().base, state: one(".wb-scr-02-city").attrs["data-state"], band: one(".wb-scr-02-band") === null ? null : "band",
+  toast: termText() }))
 """)
-    assert out["base"] == "city" and out["state"] == "unreachable"
-    assert "The service could not be reached" in out["band"] and "Try again" in out["band"]
+    assert out["base"] == "world" and out["state"] == "unreachable" and out["band"] is None, "no band: the service's state is a toast at the bottom right"
+    assert "The service could not be reached" in out["toast"] and "Try again" in out["toast"]
+
+
+def with_reload(source: str) -> str:
+    """The prelude with the client's write hook kept (`writeHook()` reloads the reads) and a storage that records every key written, installed before the app is built."""
+    storage = ("const stored = [];\nconst keep = { setItem: (k) => stored.push(k), getItem: () => null, removeItem() {}, clear() {} };\n"
+               "globalThis.localStorage = keep; globalThis.sessionStorage = keep;\n")
+    line = "const app = createApp({ root, window: win, document: doc, api, token });"
+    assert line in source
+    return (source.replace("onWrite() {}", "onWrite(fn) { writeHook = fn; }").replace("let auth = null;", "let auth = null; let writeHook = null;")
+            .replace(line, storage + line))
+
+
+@needs_node
+def test_a_closed_unreachable_toast_stays_closed_until_the_service_is_back_and_lost_again(tmp_path):
+    down = [0, "network", "The service could not be reached. Is it still running?"]
+    out = node(tmp_path, with_reload(prelude("#/", failing={"versions": down, "projects": down})) + r"""
+app.start();
+await settle();
+const toast = () => termText();
+const log = { shown: toast(), tryAgain: all(root, ".wb-blk-toast-term button").map((b) => b.textContent) };
+const before = stored.length;
+all(root, ".wb-blk-toast-term button").find((b) => b.textContent === "Dismiss").click();
+await settle();
+log.closed = toast();
+log.keys = [...app.state().memory.closedNotices];
+writeHook(); await settle();
+log.stillDown = toast();                     // the reads fail again: the state has not ended
+const DOWN = { ...FAILING };
+delete FAILING.projects; delete FAILING.versions;
+writeHook(); await settle();
+log.back = { toast: toast(), keys: [...app.state().memory.closedNotices], state: one(".wb-scr-02-city").attrs["data-state"] };
+Object.assign(FAILING, DOWN);
+writeHook(); await settle();
+log.lostAgain = toast();
+log.writes = stored.length - before;
+console.log(JSON.stringify(log));
+""")
+    assert "Try again" in out["shown"] and out["tryAgain"] == ["Dismiss", "Try again"], "Try again, then Dismiss"
+    assert out["closed"] is None and out["keys"] == ["unreachable"], "a close hides the toast and is kept in the page's memory"
+    assert out["stillDown"] is None, "a reload that still cannot reach the service does not bring it back"
+    assert out["back"] == {"toast": None, "keys": [], "state": "ready"}, "the service reached: the closed key is forgotten"
+    assert out["lostAgain"] and "Try again" in out["lostAgain"], "a later outage shows the toast again"
+    assert out["writes"] == 0, "a closed notice writes no storage key (decisions NFR-4)"
+
+
+@needs_node
+def test_a_closed_not_accepted_toast_returns_with_a_new_command_or_a_new_412_after_accepting(tmp_path):
+    refusal = lambda command: [412, "not_configured", "The project's configuration is not accepted yet.", command]  # noqa: E731
+    first, second = "openhora accept-config --project /home/demo/shop", "openhora accept-config --project /home/demo/shop --sha256 aa"
+    fail = {name: refusal(first) for name in ("status", "agents", "costs", "pending")}
+    out = node(tmp_path, with_reload(prelude(f"#/p/{PID}", failing=fail)) + r"""
+const FIRST = FAILING.status, SECOND = SECOND_REFUSAL;
+app.start();
+await settle();
+const toast = () => termText();
+const log = { shown: toast() };
+all(root, ".wb-blk-toast-term button").find((b) => b.textContent === "Dismiss").click();
+await settle();
+log.closed = toast();
+log.keys = app.state().memory.closedNotices.size;
+writeHook(); await settle();
+log.sameAgain = toast();                     // the same refusal again: still closed
+for (const name of ["status", "agents", "costs", "pending"]) FAILING[name] = SECOND;
+writeHook(); await settle();
+log.newCommand = toast();                    // a configuration changed again: a new notice
+const accepted = {};
+for (const name of ["status", "agents", "costs", "pending"]) { accepted[name] = FAILING[name]; delete FAILING[name]; }
+writeHook(); await settle();
+log.accepted = { toast: toast(), keys: app.state().memory.closedNotices.size, state: one(".wb-scr-03-screen").attrs["data-state"] };
+for (const name of ["status", "agents", "costs", "pending"]) FAILING[name] = FIRST;
+writeHook(); await settle();
+log.refused = toast();
+console.log(JSON.stringify(log));
+""".replace("SECOND_REFUSAL", json.dumps(refusal(second))))
+    assert first in out["shown"], "the toast carries the command"
+    assert out["closed"] is None and out["keys"] == 1 and out["sameAgain"] is None, "closed: it stays closed while the same refusal stands"
+    assert second in out["newCommand"], "a new command is a new notice"
+    assert out["accepted"] == {"toast": None, "keys": 0, "state": "ready"}, "accepted: nothing stands and the closed key is forgotten"
+    assert first in out["refused"], "a later 412 shows the toast again"
 
 
 @needs_node
@@ -226,16 +322,18 @@ console.log(JSON.stringify({ gate: app.state().gate, base: app.state().base, hel
 
 
 @needs_node
-def test_a_project_not_accepted_draws_the_dimmed_building_with_the_accept_command(tmp_path):
+def test_a_project_not_accepted_draws_the_dimmed_building_and_the_toast_with_the_accept_command(tmp_path):
     refusal = [412, "not_configured", "The project's configuration is not accepted yet.", "openhora accept-config --project /home/demo/shop"]
     out = node(tmp_path, prelude(f"#/p/{PID}", failing={"status": refusal, "agents": refusal, "costs": refusal, "pending": refusal}) + r"""
 app.start();
 await settle();
 const screen = one(".wb-scr-03-screen");
-console.log(JSON.stringify({ base: app.state().base, state: screen.attrs["data-state"], dim: screen.cls().includes("wb-scr-03-dim"), band: text(".wb-scr-03-band") }));
+console.log(JSON.stringify({ base: app.state().base, state: screen.attrs["data-state"], dim: one(".wb-scr-02-city").attrs["data-dim"], band: text(".wb-scr-03-band"),
+  toast: termText(), follow: one(".wb-scr-follow") && !one(".wb-scr-follow").cls().includes("wb-scr-03-away") }));
 """)
-    assert out["base"] == "building" and out["state"] == "not-accepted" and out["dim"]
-    assert "openhora accept-config --project /home/demo/shop" in out["band"], "the band carries the service's `next` command to copy"
+    assert out["base"] == "world" and out["state"] == "not-accepted" and out["dim"] == PID and not out["band"] and out["follow"], \
+        "the building's footprint is dimmed, no band stands under the top bar and the follow bar keeps its place"
+    assert "openhora accept-config --project /home/demo/shop" in out["toast"], "the terminal toast carries the service's `next` command to copy"
 
 
 @needs_node
@@ -247,7 +345,7 @@ await settle();
 const screen = one(".wb-scr-03-screen");
 console.log(JSON.stringify({ base: app.state().base, state: screen.attrs["data-state"], band: text(".wb-scr-03-band") }));
 """)
-    assert out["base"] == "building" and out["state"] == "unknown-project" and "The service has no such project." in out["band"]
+    assert out["base"] == "world" and out["state"] == "unknown-project" and "The service has no such project." in out["band"]
 
 
 @needs_node
@@ -259,7 +357,7 @@ const s = app.state();
 console.log(JSON.stringify({ base: s.base, state: one(".wb-scr-03-screen").attrs["data-state"], chosen: s.chrome.list.chosen, selected: s.chrome.top.selected,
   read: calls.filter((c) => ["status", "agents", "costs"].includes(c[0])).map((c) => c.join(" ")).sort() }));
 """)
-    assert out["base"] == "building" and out["state"] == "ready" and out["chosen"] == PID and out["selected"] == PID
+    assert out["base"] == "world" and out["state"] == "ready" and out["chosen"] == PID and out["selected"] == PID
     assert sorted(set(out["read"])) == sorted(f"{name} {PID}" for name in ("agents", "costs", "status")), "the route's project's status, agents and costs"
 
 
@@ -314,7 +412,7 @@ await settle();
 console.log(JSON.stringify({ first, wide, back: { layout: app.state().layout, base: app.state().base }, pure: [layoutOf({ matches: true }), layoutOf(null)], PHONE_QUERY }));
 """)
     assert out["first"] == {"layout": "phone", "base": "phone", "phone": True}, "at 899 px or less the building is the phone layout"
-    assert out["wide"] == {"layout": "desk", "base": "building", "phone": False, "desk": True}, "a change of width rebuilds the base"
+    assert out["wide"] == {"layout": "desk", "base": "world", "phone": False, "desk": True}, "a change of width rebuilds the base"
     assert out["back"] == {"layout": "phone", "base": "phone"} and out["pure"] == ["phone", "desk"] and out["PHONE_QUERY"] == "(max-width: 899px)"
 
 
@@ -344,7 +442,7 @@ console.log(JSON.stringify({ opened, kept, first, closed, second, city, third, B
     assert out["kept"] == {"step": "field"}, "a focused field with typed text keeps Escape"
     assert out["first"]["step"] == "drawer" and out["closed"] == {"hash": out["B"], "overlay": None, "length": 2, "index": 0}, \
         "the drawer closes by Back, since the entry before is its parent: Back never reopens it"
-    assert out["second"]["step"] == "city" and out["city"]["base"] == "city" and out["city"]["hash"] == "#/city" and out["city"]["length"] == 2, \
+    assert out["second"]["step"] == "city" and out["city"]["base"] == "world" and out["city"]["hash"] == "#/city" and out["city"]["length"] == 2, \
         "the building goes back to the city by a replace, since no entry before is the city"
     assert out["third"]["step"] == "none", "the city has no layer"
 
@@ -373,7 +471,7 @@ console.log(JSON.stringify({ opened, step, hash: win.location.hash, length: entr
   } }));
 """)
     pid = out["P"]
-    assert out["opened"] == {"base": "building", "overlay": "card"}
+    assert out["opened"] == {"base": "world", "overlay": "card"}
     assert out["step"]["step"] == "drawer" and out["hash"] == f"#/p/{pid}" and out["length"] == 1, "no entry before: the close replaces the route"
     layers = out["layers"]
     assert layers["city"] == [] and layers["building"] == [{"kind": "building", "parent": "#/city"}]
@@ -383,6 +481,65 @@ console.log(JSON.stringify({ opened, step, hash: win.location.hash, length: entr
     assert out["states"]["loading"] == "loading" and out["states"]["empty"] == "empty" and out["states"]["lost"] == "unreachable"
     assert out["states"]["loadingAgents"] == "loading"
     assert out["states"]["notListedAccepted"] == {"state": "not-accepted", "command": None, "message": None}
+
+
+@needs_node
+def test_the_page_zooms_follows_and_escapes_the_follow_by_its_keys(tmp_path):
+    out = node(tmp_path, prelude(f"#/p/{PID}") + r"""
+const key = (k, extra = {}) => app.onCameraKey({ key: k, ...extra });
+app.start();
+await settle();
+const plus = key("+");
+const equals = key("=");
+const typed = key("+", { target: { tagName: "INPUT" } });
+const noDrawer = key("f");
+app.go(routes.agentHash(START.slice(4), "planning"));
+await settle();
+const followed = key("f");
+const esc = [];
+for (let i = 0; i < 3; i++) { const step = app.onKey({ key: "Escape", preventDefault() {} }); await settle(); esc.push([step.step, app.state().base]); }
+console.log(JSON.stringify({ plus, equals, typed, noDrawer, followed, esc }));
+""")
+    assert out["plus"] == {"zoom": 1} and out["equals"] == {"zoom": 1} and out["typed"] is None, "+ and = zoom in; a field keeps its keys"
+    assert out["noDrawer"] is None and out["followed"] == {"follow": "planning"}, "F follows the agent whose drawer is open, and nothing with no drawer"
+    assert out["esc"] == [["drawer", "world"], ["city", "world"], ["none", "world"]], "Escape: the drawer (its close ends the follow it started, SELECT-FOLLOW), then the city"
+    assert "maximum-scale=1, user-scalable=no" in APP.read_text(encoding="utf-8"), "the page's viewport meta stops the browser's own zoom (decision 15)"
+
+
+@needs_node
+def test_a_drawer_opened_by_route_is_measured_once_its_draw_is_done_and_the_camera_frames_the_agent_left_of_it(tmp_path):
+    """Review M3 on the world: the drawer's box is read only while computing the insets, so it must be read once the route's draw is done."""
+    out = node(tmp_path, prelude(f"#/p/{PID}") + r"""
+import { FakeNode } from "@FAKE@";
+globalThis.matchMedia = () => ({ matches: true, addEventListener() {}, removeEventListener() {} });   // reduced motion: a move lands in its call
+const frameQueue = [];
+globalThis.requestAnimationFrame = (fn) => { frameQueue.push(fn); return frameQueue.length; };
+globalThis.cancelAnimationFrame = () => {};
+const pump = async (n = 12) => { for (let i = 0; i < n; i++) { for (const f of frameQueue.splice(0)) f(performance.now()); await new Promise((r) => setTimeout(r, 4)); } };
+const boxes = { "wb-scr-top": { bottom: 56 }, "wb-scr-follow": { bottom: 116 }, "wb-scr-list": { right: 308 }, "wb-blk-rail": { left: 1362 }, "wb-scr-panel": { top: 700, bottom: 892, height: 192 } };
+const asked = [];
+FakeNode.prototype.getBoundingClientRect = function () {
+  const cls = ((this.getAttribute && this.getAttribute("class")) || "").split(" ");
+  const base = { left: 0, top: 0, right: 10, bottom: 10, width: 10, height: 10 };
+  const none = { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 };
+  if (cls.includes("wb-scr-02-world")) return { left: 0, top: 0, right: 1440, bottom: 900, width: 1440, height: 900 };
+  for (const [name, box] of Object.entries(boxes)) if (cls.includes(name)) return { ...base, ...box };
+  const up = this.parent && this.parent.getAttribute ? (this.parent.getAttribute("class") || "").split(" ") : [];
+  if (up.includes("wb-scr-overlay")) { asked.push(this.getAttribute("class")); return { ...base, left: 982 }; }
+  return none;
+};
+app.start();
+await settle(); await pump(30);
+const cam = () => { const l = root.querySelector(".wb-scr-02-world").querySelector("[style*='--wb-cam-x']"); return l ? `${l.style.props["--wb-cam-x"]}|${l.style.props["--wb-cam-y"]}` : null; };
+const before = asked.length;
+const closed = cam();
+app.go(routes.agentHash(START.slice(4), "planning"));
+await settle(); await pump(30);
+console.log(JSON.stringify({ before, after: asked.length, closed, opened: cam() }));
+""")
+    assert out["before"] == 0, "no drawer, no box of it read"
+    assert out["after"] >= 1, "the drawer opened by route is measured once its draw is done, so the camera frames the agent left of it"
+    assert out["opened"] != out["closed"], "and the camera moved to the agent"
 
 
 @needs_node
@@ -483,7 +640,7 @@ for (let i = 0; i < 4; i++) {
 }
 console.log(JSON.stringify({ first, counts, base: app.state().base }));
 """)
-    assert out["base"] == "city"
+    assert out["base"] == "world"
     assert out["counts"] == [out["first"]] * 4, \
         "going between the city, a building and its control room leaves no listener of a frame or a field that was taken away (B3)"
 
@@ -519,6 +676,145 @@ console.log(JSON.stringify({ fresh, building, back, P, Q: second.id }));
     assert back["chosen"] == P and back["counters"] == building["counters"], \
         "back on the city, the counters and the list's group show the project last chosen (F1)"
     assert [fig for _, fig in back["figs"]] == [str(building["counters"][k]) for k in ("rooms", "agents", "working")]
+
+
+@needs_node
+def test_the_lists_project_headers_are_an_accordion_and_a_row_picks_its_project_in_one_press(tmp_path):
+    out = node(tmp_path, prelude("#/") + r"""
+const second = { ...structuredClone(ANSWERS.projects.projects[0]), id: "1".repeat(12), name: "second" };
+ANSWERS.projects.projects.push(second);
+const P = ANSWERS.projects.projects[0].id;
+const Q = second.id;
+// the Control room route mounts the control room, whose reads the stand-in client does not hold: empty answers stand in for them
+for (const name of ["skills", "connections", "importedSkills", "interpreterStatus", "chainHolding", "devices", "runs"]) api[name] = api[name] || (async () => ({}));
+const sel = ".wb-scr-list ";
+const headers = () => all(root, sel + ".wb-blk-ll-project");
+const header = (id) => headers().find((n) => n.attrs["data-key"] === "project:" + id);
+const open = () => headers().filter((n) => n.attrs["aria-expanded"] === "true").map((n) => n.attrs["data-key"]);
+const out = {};
+app.start();
+await settle();
+out.city = [app.state().chrome.list.group, open()];
+// a header press opens its group and does nothing else: no route change, no project chosen
+const hash0 = win.location.hash;
+header(Q).click(); await settle();
+out.openQ = [win.location.hash === hash0, app.state().chrome.list.chosen, app.state().chrome.list.group, open(), header(Q).attrs["aria-controls"] !== undefined,
+  all(root, sel + ".wb-blk-ll-group").some((g) => g.attrs.id === header(Q).attrs["aria-controls"])];
+header(P).click(); await settle();
+out.openP = [win.location.hash === hash0, open()];
+header(P).click(); await settle();
+out.noneOpen = [open(), all(root, sel + ".wb-blk-ll-row").length];
+// a row of another project's group picks that project and opens the agent's drawer, in one press
+header(Q).click(); await settle();
+all(root, sel + ".wb-blk-ll-row")[0].click(); await settle();
+out.row = [win.location.hash.startsWith("#/p/" + Q + "/agent/"), app.state().chrome.list.chosen, open()];
+// the shown project changing by the building route opens its group in place of the one open
+header(P).click(); await settle();
+out.pressed = open();
+app.go(routes.buildingHash(P)); await settle();
+out.switched = [app.state().chrome.list.chosen, open()];
+app.go(routes.buildingHash(Q)); await settle();
+out.switchedBack = open();
+// a Places row of another project's group picks that project and opens the place's route
+all(root, sel + "[role=tab]").find((t) => t.textContent.startsWith("Places")).click(); await settle();
+header(P).click(); await settle();
+const place = all(root, sel + ".wb-blk-ll-place").find((n) => n.textContent === "Control room");
+place.click(); await settle();
+out.place = [win.location.hash.startsWith("#/p/" + P + "/"), win.location.hash !== "#/p/" + P, app.state().chrome.list.chosen, open()];
+// the search opens every group with a match, and the accordion comes back when it is cleared
+const input = one(sel + "input");
+input.value = "e"; input.listeners.input.forEach((fn) => fn({})); await settle();
+out.search = [open().length, all(root, sel + ".wb-blk-ll-project").length];
+input.value = ""; input.listeners.input.forEach((fn) => fn({})); await settle();
+out.cleared = open();
+console.log(JSON.stringify({ ...out, P, Q }));
+""")
+    P, Q = out["P"], out["Q"]
+    assert out["city"] == [None, []], "on the city no project is shown, so no group is open"
+    assert out["openQ"][:3] == [True, None, Q] and out["openQ"][3] == [f"project:{Q}"] and out["openQ"][4:] == [True, True], \
+        "a header press opens its group, controls it, and changes neither the route nor the shown project (agents REQ-58)"
+    assert out["openP"] == [True, [f"project:{P}"]], "opening a group closes the one open before"
+    assert out["noneOpen"] == [[], 0], "the open group can be closed so that none is open"
+    assert out["row"] == [True, Q, [f"project:{Q}"]], "an agent row of another group makes its project the shown one and opens the drawer, in one press"
+    assert out["pressed"] == [f"project:{P}"], "a header press on the shown project's other group moves the open group only"
+    assert out["switched"] == [P, [f"project:{P}"]], "the shown project changing opens its group in place of the open one"
+    assert out["switchedBack"] == [f"project:{Q}"]
+    assert out["place"][0] and out["place"][2:] == [P, [f"project:{P}"]], "a Places row of another group picks its project and opens its route in one press"
+    assert out["search"][0] >= 1, "while the search is on every group with a match shows open"
+    assert out["cleared"] == [f"project:{P}"], "the accordion returns when the search is cleared, with the group that was open"
+
+
+@needs_node
+def test_a_group_of_another_project_draws_its_live_rows_and_channels_and_a_search_reads_a_bounded_number(tmp_path):
+    agent = next(a["name"] for a in fixture("agents")["agents"] if a["name"] != "planning")
+    out = node(tmp_path, prelude(f"#/p/{PID}") + r"""
+const AGENT = """ + json.dumps(agent) + r""";
+const others = [];
+for (let i = 0; i < 6; i++) {
+  const clone = { ...structuredClone(ANSWERS.projects.projects[0]), id: String(i + 1).repeat(12), name: "extra " + i };
+  ANSWERS.projects.projects.push(clone); others.push(clone.id);
+}
+const P = ANSWERS.projects.projects[0].id;
+const Q = others[0];
+// the reads of the list's rows the stand-in client lacks: the live state of the agent and a channel
+api.agentStates = async (id) => { calls.push(["agentStates", id]); return { agents: [{ agent: AGENT, state: "working" }] }; };
+api.platforms = async (id) => { calls.push(["platforms", id]); return { platforms: [{ platform: "telegram" }] }; };
+const timers = [];
+win.setTimeout = (fn, ms) => { timers.push([fn, ms]); return timers.length; };
+win.clearTimeout = (id) => { if (timers[id - 1]) timers[id - 1] = [() => {}, -1]; };
+const sel = ".wb-scr-list ";
+const header = (id) => all(root, sel + ".wb-blk-ll-project").find((n) => n.attrs["data-key"] === "project:" + id);
+const open = () => all(root, sel + ".wb-blk-ll-project").filter((n) => n.attrs["aria-expanded"] === "true").map((n) => n.attrs["data-key"]);
+const readsOf = (name) => calls.filter((c) => c[0] === name && c[1] !== P).map((c) => c[1]);
+app.start();
+await settle();
+header(Q).click(); await settle();
+const out = {};
+const row = all(root, sel + ".wb-blk-ll-row").find((r) => (r.attrs["aria-label"] || "").toLowerCase().startsWith(AGENT.toLowerCase()));
+out.row = row ? row.attrs["aria-label"] : null;
+all(root, sel + "[role=tab]").find((t) => t.textContent.startsWith("Places")).click(); await settle();
+out.places = all(root, sel + ".wb-blk-ll-place").map((n) => n.textContent);
+out.ids = [header(Q).attrs["aria-controls"], all(root, sel + ".wb-blk-ll-group").length];
+all(root, sel + "[role=tab]").find((t) => t.textContent.startsWith("Rooms")).click(); await settle();
+// a search typed fast: nothing is read for the other projects until it has rested, then at most four projects are
+const input = one(sel + "input");
+const before = calls.length;
+// the agents reads of the other projects wait for the test to answer them, so the reads in flight can be counted
+const waiting = [];
+let flying = 0, peak = 0;
+const answerAgents = api.agents;
+api.agents = (id, ...rest) => {
+  if (id === P || id === Q) return answerAgents(id, ...rest);
+  calls.push(["agents", id]);
+  flying += 1; peak = Math.max(peak, flying);
+  return new Promise((resolve) => waiting.push(() => { flying -= 1; resolve(structuredClone(ANSWERS.agents)); }));
+};
+for (const text of ["extra 5"]) { input.value = text; input.listeners.input.forEach((fn) => fn({})); await settle(); }
+out.during = calls.slice(before).filter((c) => c[0] === "agents" && c[1] !== P && c[1] !== Q).length;
+for (const [fn, ms] of timers) if (ms === 300) fn();
+await settle();
+out.firstWave = [flying, waiting.length];
+// each answered read lets the next project's start, until every project has been read once
+for (let i = 0; i < 12 && waiting.length; i++) { waiting.shift()(); await settle(); }
+const asked = readsOf("agents");
+out.after = [new Set(asked).size, asked.length, peak];
+out.last = open().includes("project:" + others[5]);
+// a header press while the search is on changes nothing, and the header says it is disabled
+const memoryBefore = app.state().chrome.list.group;
+const target = all(root, sel + ".wb-blk-ll-project")[1];
+out.disabled = target.attrs["aria-disabled"];
+target.click(); await settle();
+out.pressed = app.state().chrome.list.group === memoryBefore;
+console.log(JSON.stringify({ ...out, Q }));
+""")
+    assert out["row"] and "working" in out["row"], f"a non-chosen project's open group draws the live state of its agents ({out['row']})"
+    assert "Telegram" in out["places"], f"and its channel rows, as the shown project's group does ({out['places']})"
+    assert out["ids"][0].split("-g-")[1] == out["Q"] and out["ids"][1] >= 1, "a group's id is keyed by its project's id"
+    assert out["during"] == 0, "nothing is read for other projects while the search is being typed"
+    assert out["firstWave"] == [0, 0], "the world's Footprint holds every accepted project's agents already, so the search asks for none (CW5a)"
+    assert out["after"] == [6, 6, 0], "each other project was read once, by the world, and none is in flight"
+    assert out["last"] is True, "a match in the last project of the list shows, though it was past the first four"
+    assert out["disabled"] == "true" and out["pressed"] is True, "a header press while the search is on changes nothing (agents REQ-58)"
 
 
 # --- the entry gate's mount ----------------------------------------------------------------------------------------------------------------------
@@ -606,5 +902,321 @@ def test_the_service_serves_the_new_page_with_the_policy_and_every_module_it_imp
             ref = first or second
             assert ref.startswith(("./", "../")), f"{path} imports {ref}"
             todo.append(posixpath.normpath(posixpath.join(posixpath.dirname(path), ref)))
-    assert {"js/app/mount/index.js", "js/app/mount/entry.js", "js/screens/city_view.js", "js/api.js"} <= seen
+    assert {"js/app/mount/index.js", "js/app/mount/entry.js", "js/screens/city_view-world.js", "js/api.js"} <= seen
     assert not any(path.startswith("demo/") for path in seen), "the page imports nothing of the demo, which the service never serves"
+
+
+@needs_node
+def test_the_watchers_clock_pulses_the_world(tmp_path):
+    """The page has one clock, the watcher's: each of its timers, once run, tells the base that shows the time; a throwing view never stops the reads."""
+    script = prelude(f"#/p/{PID}").replace("const app = createApp({ root, window: win, document: doc, api, token });", r"""
+const pulses = [];
+let boom = false;
+const seen = [];
+const stub = () => ({ el: document.createElement("div"), frame: null, update() {}, dispose() {}, pulse() { seen.push(calls.length); pulses.push(1); if (boom) throw new Error("boom"); } });
+const logged = [];
+console.error = (e) => { logged.push(String(e && e.message)); };
+const docListeners = {};
+doc.addEventListener = (type, fn) => { (docListeners[type] ||= []).push(fn); };
+const timers = [];
+win.setTimeout = (fn, ms) => { timers.push([fn, ms]); return timers.length; };
+win.clearTimeout = (id) => { if (timers[id - 1]) timers[id - 1] = [() => {}, -1]; };
+const app = createApp({ root, window: win, document: doc, api, token, mounts: { bases: { world: stub } } });
+""") + r"""
+app.start();
+await settle();
+const out = {};
+const watcherTimers = () => timers.filter(([, ms]) => ms > 0 && ms !== 300);
+const before = [pulses.length, timers.length];
+const callsBefore = calls.length;
+const pending = watcherTimers().at(-1);
+out.armed = Boolean(pending);
+pending[0]();
+await settle();
+out.fired = [pulses.length - before[0], timers.length - before[1]];
+out.readBeforePulse = seen[0] > callsBefore;
+// a tab that comes back is a tick of the clock too
+for (const fn of docListeners.visibilitychange || []) fn({});
+await settle();
+out.visible = pulses.length - before[0];
+// a view that throws is reported and the reads go on
+boom = true;
+const next = watcherTimers().at(-1);
+const count = timers.length;
+next[0]();
+await settle();
+out.thrown = [logged, timers.length > count, app.state().base];
+console.log(JSON.stringify(out));
+"""
+    out = node(tmp_path, script)
+    assert out["armed"] is True, "the watcher armed a timer"
+    assert out["fired"][0] == 1, "a watcher's timer, once run, pulses the base once"
+    assert out["readBeforePulse"] is True, "the watcher's function ran (its read was made) before the pulse (N3)"
+    assert out["fired"][1] == 1, "the watcher's own timer is the only one set: the page keeps one clock and no timer of its own"
+    assert out["visible"] >= 2, "the return of a hidden tab pulses once more"
+    assert out["thrown"][0] == ["boom"] and out["thrown"][1] is True and out["thrown"][2] == "world", "a throwing pulse is reported to the console and never stops the page's reads"
+
+
+# --- the guided tour over the real shell (TOUR-STEPS) ----------------------------------------------------------------------------------------
+
+TOUR_SHELL = r"""
+import * as tourPart from "@JS@/app/mount/tour.js";
+import { FakeNode } from "@FAKE@";
+// the world draws on animation frames over a measured box: the stand-in frames run by timer, and the world's box is 1440 by 900
+const baseRect = FakeNode.prototype.getBoundingClientRect;
+FakeNode.prototype.getBoundingClientRect = function () {
+  if (((this.getAttribute && this.getAttribute("class")) || "").split(" ").includes("wb-scr-02-world")) return { left: 0, top: 0, right: 1440, bottom: 900, width: 1440, height: 900 };
+  return baseRect ? baseRect.call(this) : { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 };
+};
+const pump = async (n = 12) => { for (let i = 0; i < n; i++) { for (const f of (globalThis.frameQueue || []).splice(0)) f(performance.now()); await new Promise((r) => setTimeout(r, 4)); } };
+const SOURCES = """ + json.dumps(fixture("sources")) + r""";
+api.sources = async () => structuredClone(SOURCES);
+app.start();
+await settle();
+const btn = (w) => all(root, "button").find((n) => n.textContent === w);
+const bubble = () => all(root, ".wb-blk-tour-bubble")[0];
+const words = () => (bubble() ? bubble().querySelector(".wb-blk-tour-text").textContent : null);
+const next = async () => { btn("Next").click(); await settle(); };
+"""
+
+
+@needs_node
+def test_a_tour_walks_its_steps_on_the_computer_with_replace_only(tmp_path):
+    out = node(tmp_path, prelude(f"#/p/{PID}") + TOUR_SHELL + r"""
+const ended = [];
+const steps = [{ text: "One.", target: "top.inbox" }, { text: "Two.", target: "archive.sources" }, { text: "Three.", target: "top.project" }];
+const started = tourPart.startTour({ part: "sources", steps, onEnd: (p) => ended.push(p) });
+await settle();
+const seen = [{ text: words(), at: entries[index] }];
+await next();
+seen.push({ text: words(), at: entries[index] });
+await next();
+seen.push({ text: words(), at: entries[index] });
+btn("Finish").click();
+await settle();
+console.log(JSON.stringify({ started, seen, end: entries[index], length: entries.length, ended, layers: routeLayers(routes.parse(entries[index]), "desk") }));
+""")
+    assert out["started"] is True
+    assert out["seen"] == [{"text": "One.", "at": f"#/p/{PID}"}, {"text": "Two.", "at": f"#/p/{PID}/object/archive/sources"}, {"text": "Three.", "at": f"#/p/{PID}"}], \
+        "each step opens its place and is lit once the page has drawn it"
+    assert out["end"] == f"#/p/{PID}/guide" and out["length"] == 1 and out["ended"] == ["sources"], "the tour only replaces: the history holds one entry, and the end lands on the guide"
+
+
+@needs_node
+def test_a_list_step_keeps_the_phone_list_open_across_the_draw(tmp_path):
+    out = node(tmp_path, prelude(f"#/p/{PID}", matches=True) + TOUR_SHELL + r"""
+const steps = [{ text: "One.", target: "top.inbox" }, { text: "List.", target: "list.card" }, { text: "Three.", target: "top.inbox" }];
+tourPart.startTour({ part: "agents", steps });
+await settle();
+const region = () => all(root, "section").find((n) => n.attrs["aria-label"] === "Agents and places");
+const out = { one: [words(), Boolean(region())] };
+await next();
+out.two = [words(), Boolean(region())];
+win.location.replace(entries[index]);          // a draw of the page under the step: the list stays open
+await settle();
+out.drawn = [words(), Boolean(region())];
+await next();
+out.three = [words(), Boolean(region())];
+console.log(JSON.stringify(out));
+""")
+    assert out["one"] == ["One.", False], "the phone's list is shut until a step asks for it"
+    assert out["two"] == ["List.", True] and out["drawn"] == ["List.", True], "the step opens it, and a draw of the page does not shut it"
+    assert out["three"] == ["Three.", False], "the next step that needs no list closes it"
+
+
+@needs_node
+def test_the_context_gives_the_tour_its_hooks(tmp_path):
+    for matches in (False, True):
+        out = node(tmp_path, prelude(f"#/p/{PID}", matches=matches) + r"""
+globalThis.frameQueue = [];
+globalThis.requestAnimationFrame = (fn) => { frameQueue.push(fn); return frameQueue.length; };
+globalThis.cancelAnimationFrame = () => {};
+""" + TOUR_SHELL + r"""
+const steps = [{ text: "Fig.", target: "world.figure" }, { text: "Rec.", target: "world.reception" }, { text: "Tab.", target: "drawer.tab-settings" }];
+await pump();
+tourPart.startTour({ part: "autonomous-mode", steps, agent: "design" });
+await settle();
+await pump();
+const out = { one: [words(), entries[index]] };
+await next();
+await pump();
+out.two = [words(), entries[index]];
+await next();
+await pump();
+out.three = [words(), entries[index]];
+console.log(JSON.stringify(out));
+""")
+        at = f"#/p/{PID}"
+        assert out["one"] == ["Fig.", at] and out["two"] == ["Rec.", at], f"matches={matches}: showAgent and showRoom move the camera, and the step is lit"
+        assert out["three"] == ["Tab.", f"{at}/agent/design"], f"matches={matches}: a drawer step opens the agent's drawer by replace, and its tab is lit"
+
+
+# The page and its world with a camera that moves: frames and the clock are the test's, so a press lands at a chosen moment of a flight (CW6b review).
+MOVING = r"""
+import { FakeNode } from "@FAKE@";
+let T = 1000;
+performance.now = () => T;
+globalThis.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
+const frameQueue = [];
+globalThis.requestAnimationFrame = (fn) => { frameQueue.push(fn); return frameQueue.length; };
+globalThis.cancelAnimationFrame = () => {};
+FakeNode.prototype.getBoundingClientRect = function () {
+  const cls = ((this.getAttribute && this.getAttribute("class")) || "").split(" ");
+  const box = cls.includes("wb-scr-02-world") ? { right: 1440, bottom: 900, width: 1440, height: 900 } : {};
+  return { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0, ...box };
+};
+const [A, B, C] = ["000000000000", "bbbbbbbbbbbb", "cccccccccccc"];
+ANSWERS.projects.projects = [A, B, C].map((id, i) => ({ ...ANSWERS.projects.projects[0], id, name: `project ${i}` }));
+// the conversation and `say`: with them the feed's panel says whether the person may write, which the route of the draw decides
+api.threadsOpen = () => true;
+api.conversation = async () => ({ messages: [] });
+api.say = async () => ({ job: "j" });
+const pass = async (ms) => { for (const end = T + ms; T < end;) { T += 16; for (const f of frameQueue.splice(0)) f(T); await new Promise((r) => setTimeout(r, 0)); } await settle(); };
+const layer = () => root.querySelector(".wb-scr-02-world").querySelector("[style*='--wb-cam-x']");
+/** where the camera stands and what is shown there */
+const shown = () => ({ hash: win.location.hash, cam: [layer().style.props["--wb-cam-x"], layer().style.props["--wb-cam-y"]], drawer: app.state().overlay !== null,
+  zoom: all(root, ".wb-scr-02-bld").map((n) => n.attrs["data-placed"]) });
+const key = (k) => app.onCameraKey({ key: k, preventDefault() {} });
+const agent = routes.agentHash(C, "planning");
+app.start();
+await settle(); await pass(2000);
+"""
+
+
+@needs_node
+def test_a_click_after_the_whole_city_ended_a_flight_to_an_agent_is_not_lost(tmp_path):
+    """G1: the drawer has not closed yet when the person clicks another building; the page goes there, not back to the city."""
+    out = node(tmp_path, prelude("#/city") + MOVING + r"""
+app.go(routes.buildingHash(A)); await pass(2500);
+const straight = shown();
+app.go("#/city"); await pass(2500);
+const rows = [];
+for (const after of [300, 600, 900]) {
+  app.go(agent); await pass(150);
+  key("0"); await pass(after);
+  app.go(routes.buildingHash(A)); await pass(3000);
+  rows.push({ after, ...shown() });
+  app.go("#/city"); await pass(2500);
+}
+console.log(JSON.stringify({ straight, rows }));
+""")
+    for row in out["rows"]:
+        after = row.pop("after")
+        assert row == out["straight"], f"{after} ms after `0`, the click opens its building: {row}"
+
+
+@needs_node
+def test_the_whole_city_with_another_projects_drawer_open_stays_the_whole_city(tmp_path):
+    """G2: the route the camera's focus writes while the world is drawn is not undone by the rest of the same draw."""
+    out = node(tmp_path, prelude("#/city") + MOVING + r"""
+const city = shown();
+const rows = [];
+for (const [how, wait] of [["0", 100], ["0", 2500], ["fit", 2500]]) {
+  app.go(routes.buildingHash(A)); await pass(2500);
+  app.go(agent); await pass(wait);
+  if (how === "0") key("0"); else all(root, "button").find((b) => b.attrs["aria-label"] === "Fit the world").click();
+  await pass(3000);
+  rows.push({ how, wait, ...shown() });
+  app.go("#/city"); await pass(2500);
+}
+console.log(JSON.stringify({ city, rows }));
+""")
+    for row in out["rows"]:
+        assert row["hash"] == "#/city" and not row["drawer"], f"the whole city, with its route: {row}"
+
+
+def test_two_closes_in_one_moment_ask_for_one_back_and_never_leave_the_page(tmp_path):
+    out = node(tmp_path, prelude("#/city") + r"""
+    const press = () => app.onKey({ key: "Escape", preventDefault() {} });
+    app.start(); await settle();
+    const out = {};
+    const at = () => ({ hash: win.location.hash, left, backs });
+    // the two ways the city says it: the zoom out passed the whole city, and the focus left the building
+    app.go("#/p/000000000000"); await settle();
+    app.close(); app.close("#/city"); await settle();
+    out.twoWays = at(); backs = 0;
+    app.go("#/p/000000000000"); await settle();
+    press(); press(); await settle();
+    out.twice = at(); backs = 0;
+    app.go("#/p/000000000000"); await settle();
+    press(); app.close(); await settle();
+    out.escapeAndZoom = at(); backs = 0;
+    // two layers open: both presses name the building, so the second finds itself there; the next one goes on
+    app.go("#/p/000000000000"); await settle(); app.go("#/p/000000000000/agent/ada"); await settle();
+    press(); press(); await settle();
+    out.layers = at(); backs = 0;
+    press(); await settle();
+    out.after = at();
+    console.log(JSON.stringify(out));
+    """)
+    for name in ("twoWays", "twice", "escapeAndZoom"):
+        assert out[name] == {"hash": "#/city", "left": 0, "backs": 1}, name
+    assert out["layers"] == {"hash": "#/p/000000000000", "left": 0, "backs": 1}
+    assert out["after"] == {"hash": "#/city", "left": 0, "backs": 1}
+
+
+def test_a_close_asked_while_a_back_is_on_its_way_waits_for_it_and_the_wait_ends(tmp_path):
+    out = node(tmp_path, prelude("#/city") + r"""
+    app.start(); await settle();
+    const out = {};
+    const A = "#/p/000000000000";
+    // asked for another target: asked again once the Back has landed
+    app.go(A); await settle(); app.go(A + "/agent/ada"); await settle();
+    app.close(); app.close("#/city"); await settle();
+    out.another = { hash: win.location.hash, left, backs };
+    // a go after it is the newer ask: the Back still lands, as before, and the waiting close is gone
+    app.go(A); await settle(); backs = 0;
+    app.close(); app.close(); app.go(A + "/agent/ada"); await settle();
+    out.go = { hash: win.location.hash, left, backs };
+    // no event ever comes: a press in the wait asks nothing; when it ends, that press and every later one replace
+    app.replace("#/city"); await settle(); app.go(A); await settle();
+    stuck = true; backs = 0;
+    app.close(); app.close(); out.waiting = backs;
+    for (const t of waits) if (t.fn && t.ms === 1000) t.fn();
+    stuck = false;
+    app.close(); await settle();
+    out.again = { hash: win.location.hash, left, backs };
+    console.log(JSON.stringify(out));
+    """)
+    assert out["another"] == {"hash": "#/city", "left": 0, "backs": 2}
+    assert out["go"] == {"hash": "#/city", "left": 0, "backs": 1}
+    assert out["waiting"] == 1
+    assert out["again"] == {"hash": "#/city", "left": 0, "backs": 1}
+
+
+def test_a_close_on_the_pages_first_entry_replaces_it_whatever_the_trail_says(tmp_path):
+    out = node(tmp_path, prelude("#/p/000000000000") + r"""
+    app.start(); await settle();
+    const A = "#/p/000000000000";
+    app.replace(A + "/agent/ada"); app.replace(A); await settle();          // a replace keeps the entry the first one
+    app.go(A + "/agent/ada"); await settle(); app.go("#/city"); await settle();
+    // the browser's Back menu: two entries at once, so the app's trail takes it for a new route and claims a city behind
+    index = 0; fire("popstate"); fire("hashchange"); await settle();
+    const claimed = app.state().trail;
+    app.close(); await settle();
+    console.log(JSON.stringify({ claimed: claimed.entries[claimed.index - 1], hash: win.location.hash, left, backs }));
+    """)
+    assert out == {"claimed": "#/city", "hash": "#/city", "left": 0, "backs": 0}
+
+
+def test_a_back_slower_than_the_wait_is_never_asked_twice_and_the_kept_close_is_done(tmp_path):
+    out = node(tmp_path, prelude("#/city") + r"""
+    app.start(); await settle();
+    app.go("#/p/000000000000"); await settle();
+    // a loaded machine: the Back asked at 0 ms lands at 1500 ms, after the one second the app waits for it
+    slow = [];
+    app.close(); await settle();                                              // 0 ms
+    app.close(); await settle();                                              // 200 ms
+    for (const t of waits) if (t.fn && t.ms === 1000) t.fn();                 // 1000 ms: the wait ends
+    await settle();
+    const kept = win.location.hash;
+    app.close(); await settle();                                              // 1200 ms
+    for (const land of slow.splice(0)) land();                                // 1500 ms
+    await settle();
+    const rest = { hash: win.location.hash, left, backs };
+    // the Back has landed: the next close may go Back again
+    slow = null;
+    app.go("#/p/000000000000"); await settle(); app.close(); await settle();
+    console.log(JSON.stringify({ kept, rest, next: { hash: win.location.hash, left, backs } }));
+    """)
+    assert out == {"kept": "#/city", "rest": {"hash": "#/city", "left": 0, "backs": 1}, "next": {"hash": "#/city", "left": 0, "backs": 2}}

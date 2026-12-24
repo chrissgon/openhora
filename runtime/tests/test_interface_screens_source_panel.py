@@ -86,7 +86,7 @@ def test_the_computer_frame_is_the_source_panel_in_the_right_drawer_over_the_bui
     assert p["acts"] == ["Open", "Upload new version"]
     assert ["Type", "file"] in p["kv"] and ["Origin", "docs/brand/guide.pdf"] in p["kv"]
     assert [k for k, _ in p["kv"]] == ["Type", "Origin", "Name", "File type", "Size", "Date", "Warnings"]
-    assert ["Size", "2.1 MiB"] in p["kv"] and ["Date", "28 Nov 2026 10:00"] in p["kv"] and ["Warnings", "none"] in p["kv"]
+    assert ["Size", "2.1 MB"] in p["kv"] and ["Date", "28 Nov 2026 10:00"] in p["kv"] and ["Warnings", "none"] in p["kv"]
     assert "Newest version" in p["text"]
     assert p["versions"] == [["v4 · guide.pdf · 28 Nov 10:00", True], ["v3 · guide.pdf · 21 Nov 09:30", True], ["v2 · guide.pdf · 14 Nov 16:45", True],
                              ["v1 · guide.pdf · 7 Nov 11:20", False]], "the versions newest first, three shown"

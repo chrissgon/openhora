@@ -1,0 +1,225 @@
+# Decisions of the interface-live work (2026-12-21 to 2026-12-23)
+
+One line per decision. "Maintainer" means the maintainer answered it; "recommendation" means the supervisor decided it by recommendation while the maintainer was away, and the maintainer can reverse it. The final pull request into `main` must list all of them. Dates are the day the decision was taken. Items D1 to D16 are the first open decisions of the interface plan, numbered as in its index; W2-n are the wave 2 decisions.
+
+## The maintainer's own decisions
+
+- 2026-12-21: Reception sending work: the owl walks. It leaves the Reception, carries the envelope to the receiving agent and walks back (reverses the earlier rule that the owl never walks).
+- 2026-12-21: building interior: port Habblaud's MIT furniture and room code (pinned commit faa1a01) plus a room generator (one room per area, one desk per agent slot); what Habblaud lacks is drawn in code in the same style.
+- 2026-12-21: owl and lock art come from the canvas art (the maintainer holds the rights); export the pixels as they are.
+- 2026-12-21: delegation is walk only: the sender walks to the receiver and hands over an envelope or a box, with the step bubble and the feed line; no lines or trails between rooms.
+- 2026-12-21: every art piece in the canvas is usable (the maintainer's own or MIT); build the mechanism that places festivity art: a date and hemisphere decide the dress of the outside, rooms, costumes, phone and city; adding a festivity is its art plus one calendar row.
+- 2026-12-21: API-B5 OPEN-2: giving consent (agent and routine) and approving a routine stay allowed from the phone over the LAN, with the token, as on the computer; no LAN refusal is added. Follow-up kept: `give_consent` records `person:page` even over the LAN.
+- 2026-12-21: WP-7 phone: the camera has a 1/2 level below 1 (the computer keeps 1 as lowest); 1/2 stays the phone's lowest level and the fit, and the person pans the rest.
+- 2026-12-21: the left list's project headers are an accordion (one open at a time, can be closed, the shown project open on load); a row inside a group switches project and opens itself in one click.
+- 2026-12-21: selecting an agent, by any way, zooms on it and the camera follows it.
+- 2026-12-21: idle agents interact with each other and with objects, ported from Habblaud.
+- 2026-12-21: wrong depth between pieces (a gift drawn over a plant) is a defect to fix.
+- 2026-12-21: WP-IDLE OPEN-1: idle figures may leave the break room (Reception cooler, Archive shelves, own room's shelf and window, the date's decor).
+- 2026-12-21: WP-IDLE OPEN-2: idle chat bubbles show at the "all" and "important" bubble settings, are hidden at "none", and never show at the phone's 1/2 zoom.
+- 2026-12-21: after testing the idle life: the selection brackets get a stronger colour (a blue); brackets go behind speech bubbles; bubbles must not cover each other; the interaction layer needs Habblaud's quality (emoji for emotions, aligned precise lines, replies that answer what was said). This supersedes WP-IDLE's no-traits rule and the "emoji removed" change.
+- 2026-12-21: DEPTH: a figure seated behind a desk, facing the camera, keeps its legs covered by the desk.
+- 2026-12-21: WP-CHAT OPEN-1: the local-time greeting (morning, afternoon, evening) starts talk invitations. OPEN-2: the fictional-hobby lines stay inside threads.
+- 2026-12-21: the agent row in the left list is more compact: the state goes on the name's line, right-aligned; the meter stays under the name.
+- 2026-12-21: the nap's sleep emote is removed (the avatar's eyes close instead, and closed eyes must read as closed on every skin tone); no costume, hair or pose is ever clipped at the top of the frame (the Santa hat bug).
+- 2026-12-21: changing the time of day in settings changes nothing in the UI: wrong; WP-9 Ambience is built now. A wall window shows the office's own decoration through its glass: wrong; fixed in WP-9.
+- 2026-12-21: the setup guide's pictures are empty placeholders: make them now (package GUIDE-PICS). The city art is still not exported: make it now (package ART-CITY).
+- 2026-12-21: the city is one zoomable world, not a separate frame; the person drags across the whole city; frames change with the zoom (package CITY-WORLD). CITY-WORLD OPEN-1 (blocks of one row, every building facing south), OPEN-2 (lots follow the projects list's order) and OPEN-3 (the portrait phone keeps the 1/16 minimum and is seen by dragging): yes.
+- 2026-12-21: CITY-WORLD OPEN-A: zoom levels below the old minimum only for the city; when the zoom is very small, show the buildings' facades instead of interiors. OPEN-B: decor at natural sizes, drawn new, shown side by side in a gallery first (later reversed, 2026-12-22).
+- 2026-12-21: toast look, first pass: the card takes the error style, the text below, two buttons. Second pass: neutral card, only title and icon red; Dismiss and Copy at the same font size; Copy is solid-theme in the right corner.
+- 2026-12-22: CITY-LOOK feedback: trees and world objects at Habblaud's scale (kit sizes), reversing natural sizes.
+- 2026-12-22: pieces overlapping (snowman, lamp and sign on one spot) is a bug.
+- 2026-12-22: zoom-out is limited so the frame holds about two or three buildings; the view never shows a background outside the city; the city is filled all around with parks, squares and gardens only; the only buildings are the projects'.
+- 2026-12-22: the city looks badly made (repeated ponds, too few trees, objects thrown at random): redesign it as designed parks and squares.
+- 2026-12-22: improve the facade (the huge pale roof deck and faded rooftop units).
+- 2026-12-22: buildings get the selection brackets on hover, as agents do.
+- 2026-12-22: zoom and its rendering are slow and stutter: optimise (profiled in perf-ZOOM; folded into CITY-LOOK).
+- 2026-12-22: all 29 tour step texts approved.
+- 2026-12-22: city decor uses the drawings in the wireframes; Habblaud's picture where the wireframes have none; sizes stay Habblaud's.
+- 2026-12-22: the seven local commits of the private docs repository were pushed.
+- 2026-12-22: facade top (OPEN-L1): shown the gallery of A2, B, C and today, the maintainer chose A2, a thin roof band with the back yard showing.
+- 2026-12-22 night: finish CL2a locally, then push `feat/interface-live` and the package branches and continue in a cloud session (CL2b, CL4 with CL-P2, CL5, CW6).
+
+## First open decisions (D1 to D16), by recommendation, 2026-12-21
+
+- D1: sync and dispatch stay mocked until a screen needs them.
+- D2: the G-32 gate: page only now; the service refusing those threads comes with backend gap G-32.
+- D3: the interim state after API-B1 (writes fail) is accepted on `feat/interface-live` only; the pull request into `main` waits until the write batches are live.
+- D4: upload names: the page turns a disallowed character into a hyphen before sending and shows the stored name.
+- D5: failed-run signal: the failed lines of the day's feed; the rain cloud stays 10 minutes after the failure.
+- D6: the demo keeps the autopilot as its only motion; the autopilot gains the agent-to-agent step later (WP-4).
+- D7: hemisphere is derived from the clock's time zone with a list of southern zones; no settings control yet.
+- D8: festivity rows carry a region tag, default Brazil; Brazilian rows are added when their art arrives; dates are read in the project's clock zone.
+- D9: the city's dress follows season and festivities from the same calendar.
+- D10: before the service has a clock, the browser's own date and zone are used.
+- D11: the entry gate shows the owl bust from the canvas.
+- D12: no figure for the person in the scene.
+- D13: city-level activity (busy buildings marked) is a later wave.
+- D14: new agent messages: a client-side diff of the newest page now; an `after` cursor in the backend wave (G-33).
+- D15: migration numbering (Q-14, Q-15) is NOT decided; the service gaps that need migrations wait for the maintainer.
+- D16: channel logos are generic icons, not third-party marks.
+
+## Wave 2, by recommendation
+
+- W2-1: Q-14 and Q-15 migration numbering: still open, the maintainer's.
+- W2-2: owl frames the canvas lacks (blink, glances, walk, envelope, box): interim art in code; real art requested from the maintainer later. 2026-12-21.
+- W2-3: owl bust avatars come later (WP-6b). 2026-12-21.
+- W2-4: the 12 source PNGs are committed in `scripts/art_canvas/` so the check runs in CI. 2026-12-21.
+- W2-5: the Lucide licence is fetched from the pinned release tag the spec names (a pinned source). 2026-12-21.
+- W2-6: break room has a kitchen counter. 2026-12-21.
+- W2-7: Archive and control-room contents as specified, labelled assumptions. 2026-12-21.
+- W2-8: desks: up to 4 in one row, not a 2 by 2 block. 2026-12-21.
+- W2-9: the outside dress is generalised by rule, keeping the festivity mechanism one path. 2026-12-21.
+- W2-10: spring and summer room pieces in area rooms are skipped for now. 2026-12-21.
+- W2-11: fixed camera until WP-7. 2026-12-21.
+- W2-12: walk speed 3.2 tiles per second (Habblaud's). 2026-12-21.
+- W2-13: the owl perches on the desk. 2026-12-21.
+- W2-14: docs to amend in the private docs repository (REQ-65, REQ-51, the ROADMAP WP-4 row) are done by the supervisor with the next docs commit. 2026-12-21.
+- W2-15: a line "N more agents work here" under the building twin when agents are not drawn (labelled assumption). 2026-12-21.
+- W2-16: API-B3 upload names: the page makes a chosen file's name plain (accents dropped, other characters to one hyphen, extension kept, at most 100 characters, `file.<ext>` when nothing is left) and says the saved name when it differs. 2026-12-21.
+- W2-17: API-B3: refresh of a non-file source goes live in B3; plain names fold with NFKD; discarding an attachment asks first. 2026-12-21.
+- W2-18: WP-4: the owl keeps WP-6's trigger until G-15 is live; a delivery's bubble reads "handing over"; the envelope is a held item; caps of 1 trip per sender, 3 waiting per sender, 4 walking, 8 waiting, 10 s expiry; the sender stands beside the receiver. 2026-12-21.
+- W2-19: API-B5: the routine consent also requires the `give-consent` group; model rows no longer fix a model on change (an explicit "Fix <model>" press does); B5 is split into B5a and B5b. 2026-12-21.
+- W2-20: WP-7 camera is ported from Habblaud (camera, input, viewport) rather than newly written; zoom is whole steps 1 to 6 at rest; min zoom 1; 8 px free-area gap. Open for the maintainer: the clamp includes the street; wheel, pinch and arrows end a follow; FLOW-3 lacks some keys. 2026-12-21.
+- W2-21: API-B5a: the routine form states that an empty model means auto and checks the name rule before sending. 2026-12-21.
+- W2-22: WP-7 phone: opening the sheet keeps the person's view and only clamps; no refit. 2026-12-21.
+- W2-23: ACCORDION: while search or a filter is active, every project group with a matching row shows open; a project shown another way opens its group. Open item: agents REQ-8 says a project filter picks that project, and the code never did. 2026-12-21.
+- W2-24: SELECT-FOLLOW: closing an agent's drawer ends the follow it started; the camera stays. 2026-12-21.
+- W2-25: WP-IDLE OPEN-3 to 7: lines in English now; run back past 12 tiles at 6 tiles per second; Habblaud's weights and 6 to 20 s rests; no traits, bonds or catchphrases yet; drop line pools that state things about real work, money or the clock. 2026-12-21.
+- W2-26: WP-IDLE: every idle line that jokes about code, builds, tests, machines or being busy is dropped; idle homes spread so figures never queue against a wall. 2026-12-21.
+- W2-27: ROWCOMPACT: a step activity moves to the right too, cut with an ellipsis before the role; the row's accessible name keeps the whole text. 2026-12-21.
+- W2-28: GUIDE-PICS OPEN-1: a stale picture set fails CI only on a pull request into `main` or a push to `main` (variable `WB_GUIDE_PICTURES`). 2026-12-21.
+- W2-29: GUIDE-PICS OPEN-2: Python Playwright 1.63.0 with its pinned headless shell, never the system Chrome. 2026-12-21.
+- W2-30: GUIDE-PICS OPEN-3: the Communication channels part's pictures ship now. 2026-12-21.
+- W2-31: GUIDE-PICS OPEN-4: the pictures' fixed clock is 2026-05-12 13:30 UTC (a weekday, by day, no holiday decor). 2026-12-21.
+- W2-32: WP-9 OPEN-1: Automatic follows the runtime's time zone. 2026-12-21.
+- W2-33: WP-9 OPEN-2: rooms with nobody in them stay dark at any hour. 2026-12-21.
+- W2-34: WP-9 OPEN-3: only the Christmas weather shows at the windows now. 2026-12-21.
+- W2-35: WP-9 OPEN-4: the Archive and the control room are always lit. 2026-12-21.
+- W2-36: WP-9 OPEN-5: the additive glows come later in a second overlay. 2026-12-21.
+- W2-37: ART-CITY OPEN-1: buildings past the right edge are reached by the twin list for now; CITY-CAMERA wiring later (superseded by CITY-WORLD). 2026-12-21.
+- W2-38: ART-CITY OPEN-2: every building has the same width; only its height shows its size. 2026-12-21.
+- W2-39: ART-CITY OPEN-3: windows lit by activity come with a later lighting wave. 2026-12-21.
+- W2-40: ART-CITY OPEN-4: the lawn and the street are drawn in code, keeping the canvas boards' measures. 2026-12-21.
+- W2-41: ART-CITY OPEN-5: no Halloween dusk over the city; WP-9 owns the light. 2026-12-21.
+- W2-42: CW2a facade height: "storeys" (n = floors, roof deck above); the decor sizes are the maintainer's natural-size answer (both later revised by CITY-LOOK). 2026-12-21.
+- W2-43: TOAST-LOOK: the neutral-card look also applies to the unreachable card (Dismiss, then Try again solid-theme on the right; phone Dismiss only). 2026-12-21.
+- W2-44: TOUR-STEPS: the agent-chains sentence gets its own tour target so the tour scrolls it into view; the lit box is clipped to the visible part of its scrolling container. 2026-12-22.
+- W2-45: the guide picture "agents" uses the harbor-app project, where an agent works at a desk in a lit room. 2026-12-22.
+- W2-46: CW1: garden cell kinds hash the cell seed and shift by 13 bits; a world camera follows the live zoom during flights (at most 5 re-placements); an unread project's building counts as 3 columns. 2026-12-22.
+- W2-47: CW2a: the roof deck is a light membrane with a parapet and rooftop units. 2026-12-22.
+- W2-48: CW2a: carnival confetti and Halloween pumpkins stay in the zoomable city. 2026-12-22.
+- W2-49: CW2a: decor follows natural sizes (superseded by the maintainer's 2026-12-22 answer for Habblaud's kit sizes). 2026-12-22.
+- W2-50: CW2b Safari measure: Safari loaded every module but posted no result (screen likely asleep); Playwright WebKit completed; CW2b proceeds on Chromium and WebKit figures; the real Safari run is redone with the maintainer at the screen before the main pull request. 2026-12-22.
+- W2-51: CW2b: a light tile is repainted at most one per frame, never during a move, and only when the light changes. 2026-12-22.
+- W2-52: CW4 phone fit: the fit level is chosen by the free area's height (never below 1/8) and the width is reached by dragging (superseded by CITY-LOOK L6). 2026-12-22.
+- W2-53: CW4: an area room nobody stands in is dark even by day; kept as built. 2026-12-22.
+- W2-54: CW5a: the "no area agent" empty state stays as a state of the focused building. 2026-12-22.
+- Incident, 2026-12-22: a builder ran an unpinned `uv run --with playwright` and fetched Playwright 1.66.1 from PyPI for screenshots (no browser downloaded), against the pinned-sources rule; the builder was told to use only `playwright==1.63.0`. To report to the maintainer.
+- W2-55: CITY-LOOK: no playground. 2026-12-22.
+- W2-56: CITY-LOOK: mount caps of 6 on the desk and 3 on the phone; at most 2 buildings in the free area at the lowest level. 2026-12-22.
+- W2-57: CITY-LOOK: snowmen and tombstones stand on park lawns. 2026-12-22.
+- W2-58: CITY-LOOK L2: the maintainer chose "one project per block"; the review found the option text wrong; ruling: his intent rules, the free area at the lowest zoom shows about 2 to 3 buildings, spacing and the lowest level tuned to it with lower and upper bound tests. 2026-12-22.
+- W2-59: CITY-LOOK L1: the maintainer did not understand the facade-top question; asked again with a gallery (A2, B, C) at CL3; recommendation A2. 2026-12-22.
+- W2-60: the profiler's fixes split: CL-P1 first after CW5b, CL-P2 (hold the level for the gesture) with CL4. 2026-12-22.
+- W2-61: CITY-LOOK Z8: one mouse notch is one level step; trackpad bursts accumulate and step per threshold, keeping the remainder. 2026-12-22.
+- W2-62: CITY-LOOK r3: CL4 may run beside CL2b when their files are disjoint; rescaling a target by 30% when the re-measured "before" differs is accepted; a missed cold-overview target is decided when measured; r3 is the build spec. 2026-12-22.
+- W2-63: CL1: in summer the front hedge row stays whole and sunflowers stand in the yard lawn slots; the entrance sign's span drops one front hedge; lamp, tree, pine and hedge are the kit's own pictures at Habblaud's boxes, only bench and parasol are Habblaud's pictures (note for the maintainer). 2026-12-22.
+- W2-64: CL-P1 review: Z7 protects the tiles of the last rest level and of the overview level from eviction. 2026-12-22.
+- W2-65: CL-P1: desk dpr 2 cold burst-out 1825 ms median and 3024 ms worst is accepted for now; re-measure after CL4. 2026-12-22.
+- W2-66: CL-P1 harness: "sharp" includes the ring around the view; bursts are dispatched in the page at 16 ms; report both the honest numbers and the old rule's. 2026-12-22.
+- W2-67: CL2a review: the 40 MB and 60-jobs targets stay and are re-measured by CL4 at its lowest level; CL4 lands right after CL2a, before anything leaves `feat/interface-live`; CL2a's interim misses (72 MB, 146 jobs at fit 1/16) are accepted on the integration branch only. 2026-12-22.
+- W2-68: CL2a deviations: accepted the back hedge at +28 with edge rows aligned, interim lawns, no Worker buffers with a 2 MB memo, and the removed `garden-lots` row; the weakened tests accepted in part; the deep-link test rewrite rejected (follow fixed); "the two gardens differ" moves to CL2b. 2026-12-22.
+- W2-69: CL2b: the south tree row stands at local y 544, not 540: at 540 the patio removes every tree over it by 1 px. 2026-12-23.
+- W2-70: CL2b: the park templates are denser than the spec's (at least 150 trees, no bare disc over 130 px): the spec's own lists leave the emptiness of the interim lawn. 2026-12-23.
+- W2-71: CL2b: lakes are 5 outlines by 5 coves with a walk that follows the shore: the spec's 25 signatures differ in 4 % of their area and look like one lake. 2026-12-23.
+- W2-72: CL2b: the garden choice adds 2, so the first four projects each have a lake garden (up to 5 columns; wider ones when it falls on the west side). 2026-12-23.
+- W2-73: CL2b: mouths stand on the 96 px sidewalk grid and variety comes from a mirror bit: free x positions remove street trees. 2026-12-23.
+- W2-74: CL2b: a garden beside the patio uses `PATIO_LAWN` under 640 px and a template on the rest from 640: the spec's rule leaves two widths without trees. 2026-12-23.
+- W2-75: CL2b: the wings are lawn parterres in the plaza's paving, and the plaza gains tree beds: bare stone reads as a car park. 2026-12-23.
+- W2-76: CL2b: decks hold cafe tables (`table`), because `parasol` is the patio's umbrella. 2026-12-23.
+- W2-77: CL2b: `surface.js` gains `dots` beside `blob`, and `templates.js` is a file of its own: the data beside the composer's code would hide both. 2026-12-23.
+- W2-78: CL2b: `MEMO_BYTES` stays 2 MB: a pass over a whole city recomposes a few blocks at 1 to 3 ms each. 2026-12-23.
+- W2-79: CL2b: the no-overlap test is split by plan group and by thirds of the dresses, because it took 62 s against a limit of 60 s before CL2b and 133 s with it. 2026-12-23.
+- W2-80: CL2b: the lake park's paths stop short of the lake's middle, under the water: their keep-outs left every island bare, and no rule is weakened to fill it. 2026-12-23.
+- W2-81: CL2b: the composed-ground tests are a file of their own (`test_interface_office_city_ground.py`), and `lakeKeepouts`, `CLUSTER` and `copseLattice` are exported: the tests use the composer's own numbers. 2026-12-23.
+- W2-82: CL2b: the paint service's slice-and-keys test is split into independent parts with the same tiles and assertions, rather than given a longer timeout: it passed the 60 s limit of one Node run. 2026-12-23.
+- W2-83: CL2b review: the night lamps are placed without composing their blocks (`lampsOf`, one code path with `blockDecor`) and kept in a memo of 512 blocks: a first light tile composed every block under it on the main thread. 2026-12-23.
+- W2-84: CL2b review: the flower garden's and the grove's walks start at a mouth and end at a bed or a plaza, and the path test checks both ends of every path. 2026-12-23.
+- W2-85: CL2b review: the lake signature is `mod(5x + y, 25)`: with `mod(x + 5y, 25)` two parks of one template five rows apart had the same lake. 2026-12-23.
+- W2-86: CL2b review: the two small gardens of a block differ by side; at strip widths (12 and 13 columns, 128 px of lawn) they stay alike, an accepted exception to "the two gardens of every block differ": nothing but a row of trees fits. 2026-12-23.
+- W2-87: CL2b review: the meadow's lake moved north (local y 228) and the square's north corner plantings moved onto the lawns. 2026-12-23.
+- W2-88: CL2b review: the pond garden's planters and winter spots moved south, clear of the larger lakes; the loss check runs over every garden lot, also of two cities of 60 projects. 2026-12-23.
+- W2-89: CL2b review: the composer exports `mirrored`, `requestsOf`, `placeRequests` and `sidewalkRequests` so that the stage's rules can be tested; no copse is thinned as far as two trees in the tests' plans, so that test also reads the minimum as asked. 2026-12-23.
+- W2-90: the furnished patio is accepted by the maintainer and is the next stage, CL2c. Maintainer, 2026-12-22.
+- W2-91: CL2b review round 2: the gardens swap their sides in every second group of 4 rows of blocks: with `mod(side + 2bx + 3by + 2, 4)` alone, a project and the one 4 rows away had the same two gardens. 2026-12-23.
+- W2-92: CL2b review round 2: that every east garden of a 6, 7 or 8 column project is the same composition is left to CL2c, which draws that garden's patio. 2026-12-23.
+- W2-93: CL2c: the patio's two umbrellas stay where they are (the wireframes' drawing, and summer's towel is placed beside one); the furniture is built around them. 2026-12-23.
+- W2-94: CL2c: the terrace has fixed places that are free in every dress: the same furniture all year and nothing ever dropped. 2026-12-23.
+- W2-95: CL2c: a centre lane stays open. A fifth table at (130, 110) would fit, but in June it would stand 7 px from the fire and it would block the way in. 2026-12-23.
+- W2-96: CL2c: two benches are added beyond the tables and planters the maintainer approved, one beside each umbrella. Open to the maintainer's look: without them, two entries of `TERRACE` and the `bench` `on` go. 2026-12-23.
+- W2-97: CL2c: the tables of one patio share a colour; projects differ by seed. One layout for every patio, as a mirrored one would meet the towel. 2026-12-23.
+- W2-98: CL2c (CL2b review round 2, finding 4, and CL2c review round 1): every small lawn takes one of three `SIDE_LAWN` looks by `mod(2bx + side + by + floor(by / 4), 3)`, so no two that share a block, face each other across a street, are the same side of neighbouring blocks in a row or stand one above the other within 4 rows are alike at any widths, but for the two repeats below; the lawn the patio stands in (9 and 10 columns: the patio stands in the lawn) has two looks of `PATIO_LAWN` by `mod(bx + by + floor(by / 4), 2)`. Two repeats remain, both a project's lower row and the next upper one, 3 rows down across the parks: the same `PATIO_LAWN` look (two looks cannot avoid it), and, from CL2b's choice of templates, the grove or the pond garden on the same side (the lakes differ in shape). `gardenTemplate` is left as it is: no choice of its form holds every rule and keeps a lake beside each of the first four projects. Projects 8 rows apart may be alike, and two gardens corner to corner across a crossing may be alike: three looks cannot tell all four gardens round a crossing apart. 2026-12-23.
+- W2-99: CL2c: the terrace's opening has a way in, a 24 px path to the sidewalk. The sidewalk loses nothing: a lamp, tree or bench on the path steps aside. The south hedge and tree row lose only what stands on the path, and are not centred again. 2026-12-23.
+- W2-100: CW6: a ready building's facade is not lit from its rooms' lights; `nightBays` (by the number of agents) stays the one rule for every building. Interiors are not mounted at the city level, so two rules would sit side by side, and reading every project's rooms all the time is what CITY-LOOK 5.3 forbids. This drops an item of the cleanup list: for the maintainer to know; wanting it makes it a feature with its own specification. 2026-12-23.
+- W2-101: CW6 is split: CW6a is a pure deletion of the old city painter, proved by the hashes of the live painters' pictures; CW6b holds the night tint, the world screen's leftovers and the frame check. 2026-12-23.
+- W2-102: CW6a: the gallery's UB-11b keeps its cells and draws the live facade (four floors, 112 by 58, no back yard), rather than losing the only view of the label, the brackets and the twin list over a building. 2026-12-23.
+- W2-103: CW6a: the old painter's tests are deleted, not ported: each property that still matters has a test on the live painters, or is in the short `test_interface_office_city.py`. One thing is not held today: that the world calls `keep` for the interiors, so that their cache stays bounded; the test goes with CW6b. 2026-12-23.
+- W2-104: CL4 (D1): a move with a known end holds its level to the end, with no band; only a pinch has the band of 4. The level never changes in the middle of a gesture, but in a pinch past four times, and the end's tiles are asked at the end's own mip. 2026-12-23.
+- W2-105: CL-P2 (D2): an interior mounted in a move stands at the move's end level, so the commonest gesture lands with no change. 2026-12-23.
+- W2-106: CL-P2 (D3): tabs, names and bubbles hide outside 0.6 to 1.6 of their interior's level and return at rest; a step between 1 and 2 hides them for its last part. 2026-12-23.
+- W2-107: CL4 (D4): grass, not the dress's lawn, under unpainted ground, and two flat layers inside the camera (the grass and the hour's colour). 2026-12-23.
+- W2-108: CL4 (D5): interiors painted ahead go after the view's tiles and before the ring (priority 50). 2026-12-23.
+- W2-109: CL-P2 (D6): `planBuilding` stays where it is; look again only if a measure shows it in a frame over 50 ms. 2026-12-23.
+- W2-110: CL4 (D7): "40 MB, 60 jobs" is judged with the ring at desk dpr 1 and on the phone, and on the view alone at desk dpr 2, where the ring takes it to 48 MB of a 96 MB budget; the figure with the ring is reported beside it. 2026-12-23.
+- W2-111: CL4 (D8): focusing a list entry whose building is out of view moves nothing; opening it flies there. A pan to it is a later suggestion. 2026-12-23.
+- W2-112: CL4 (D9): the low painter (mips under 1/2) stays, since a phone at dpr 1 still uses 1/4. 2026-12-23.
+- W2-113: NF: the two flat layers are fixed to the city's bounds, not to the view, because the camera is written at once and the world draws at 30 frames a second after a pan. 2026-12-23.
+- W2-114: CL4 (review rounds 1 and 2): on the phone the views of both rests are never evicted and the ring only of the rest the camera stands at; the view's tiles are used after their ring, so the ring goes first. 2026-12-23.
+- W2-115: CL4 (review round 2, L5): a large screen in the phone layout passes the 48 MB budget because the pinned views of the two rests are kept although neither is in view (69 MB at 820 x 1180, 73 MB at 899 x 1200, dpr 2). Dropping the pinned ring did not lower the peak; letting go of a pin that does not fit is planned for CW6b. 2026-12-23.
+- W2-116: CL4: Back to the city on the phone goes to the overview after a rest at 1/2, as spec 6.3 says (1/2 is the interior level there). Taken by recommendation, open to the maintainer's look: whether the phone should remember a rest at 1/2. 2026-12-23.
+- W2-117: CL5 (D1, maintainer): the building mark's corners stand outside the building, as on the agents, by the ring's own 6 px at every zoom; this replaces the spec's inside placement. 2026-12-22.
+- W2-118: CL5 (D2): of pointed, focused and flown to, the first whose outside is drawn wears the mark, so a mouse resting in an open building does not hide the keyboard's mark on another. 2026-12-23.
+- W2-119: CL5 (D3): a twin entry marks on keyboard focus only (`:focus-visible`), as agents. 2026-12-23.
+- W2-120: CL5 (D4): no layout test for the phone; the pointer's type decides, as for agents. 2026-12-23.
+- W2-121: CL5 (D5): a drag forgets the mouse's place and the mark stays on its building until the next mouse event, so that the ported `world-input.js` is not edited. 2026-12-23.
+- W2-122: CL5 (D6): `world.point(id)` is part of the world's API, for boards and the check; `CityModel.pointed` is gone. 2026-12-23.
+- W2-123: CL5 (D7): the corners keep the agents' 12 px on buildings of 200 to 1000 px, since the request is "like agents". 2026-12-23.
+- W2-124: CL5 (D8): the mark stands on the screen, not in the world, so that no clip, light, neighbour or camera scale reaches it. 2026-12-23.
+- W2-125: CW6b: the maintainer chose that on the phone the building a flight goes to wears the corners until the camera lands, ready or not. It replaces, for the phone's flight only, the condition of W2-118 ("the first whose outside is drawn"). 2026-12-23.
+- W2-126: CW6b: the maintainer chose that on the desk “+” from the overview goes one level in towards the nearest building that is in view (nearest the middle of the free area), not the screen's middle, which may be a street; with none in view it zooms about the middle, and a “+” pressed again during the move goes on towards the same building. Only that step: the wheel, the pinch, “-”, the other levels and the phone are unchanged. 2026-12-23.
+- W2-127: CW6b: a cold light tile places its lamps over several frames, at most 3 ms of each, and is drawn after; the hour's flat colour stands until then. Not proven under 8 ms: the figure is written, and no lamp is thinned and no placer moved for it. 2026-12-23.
+- W2-128: CW6b: the night tint cuts each kind of ground storey's own glass, not the shop's rect out of all three. 2026-12-23.
+- W2-129: CW6b: the phone layout lets the oldest kept tile of a rest's view go, only when nothing else is left and only if it is not shown, so that 48 MB holds on a large screen too. It replaces W2-115. 2026-12-23.
+- W2-130: CW6b: fit, `0` and a double tap on empty ground tell the route at once when no overlay is open, as Back to the city does, so that the overview is framed once. 2026-12-23.
+- W2-131: CW6b: in a drag the names are placed with the camera's layer in the pointer's event, not by one translate on their layer, which would shake a name held at the screen's edge. 2026-12-23.
+- W2-132: CW6b: what W2-103 left not held is held: a test bounds the pictures of the interiors kept. 2026-12-23.
+- W2-133: CW6b: the `insets` check is not written: it would fail with no defect with the drawer open, where the count test holds the stricter figure. 2026-12-23.
+- W2-134: Maintainer: on the phone, Back to the city goes to the overview, as built; this closes the question of W2-116. 2026-12-23.
+- W2-135: CW6b: the world is its own stacking context, so that a building's name is never drawn over the page's panels. 2026-12-23.
+- W2-136: CW6b: the page says sizes as the runtime does (KB, MB and GB of 1,000; a limit rounded down), from one function; no limit changes. 2026-12-23.
+- W2-137: CW6b: the guide's pictures are taken on one machine at a time, the maintainer's Mac or the cloud container, and no longer on the Mac only. 2026-12-23.
+- W2-138: CW6b: at rest, the route and what is shown agree, whatever was pressed during a move, with the two exceptions of 6.2: over a street the page keeps its project, and an open drawer keeps its project wherever the camera goes. 2026-12-23.
+- W2-139: CW6b: a “+” in a flight to a project, or in a move a “+” started, goes on to where that move ends, one level further in; it replaces the plain zoom about the screen's middle there. 2026-12-23.
+- W2-140: CW6c: a Back lands later, so while one is on its way the app never asks for another; a close asked meanwhile is asked again once it has landed (nothing to do when the route is already its target), and a `go` or a `replace` asked after it replaces it. A `popstate` outside the app's own writes says it landed, since a `replace` made meanwhile fires `hashchange` first. A loaded machine can take longer than a second: after one second with none, the close kept meanwhile is done by a `replace`, and until a `popstate` comes, or a `go` moves the route, every close replaces; never a second `history.back()`. The page's first entry carries a mark in `history.state`, and a close there replaces it: a jump of several entries in the browser's history can make the app's trail claim an entry that is not behind. Not closed: after such a jump, a close on a later entry can still go Back to another route of this page than the parent. 2026-12-24.
+- W2-141: every target the final measurement missed (CITY-LOOK, "Amendments as built" H) is left as it is, each for its own reason. The ring of tiles after a step or a burst out: in every warm move the view itself is sharp in under half a second and in a cold one in 0.7 to 2.0 s, and what is late is the ring around the view, which nobody sees until they drag. Kept MB, 48 on the desk at dpr 1: the ring is kept so that a drag finds it painted (at the view's own tiles it is 34). Kept MB on the phone, 50: its own bound (48 MiB). The first step in, a longest task of 61 ms: the same step again has no long task (0 ms at both densities). Its longest frame of 67 ms and long animation frame of 74 ms do not happen only once: the same step again reads 67 and 72 to 76, still over 50, and they are not explained. The 3 canvases made while moving when a step is repeated (against 144 the first time): small and not explained. Taken by recommendation, 2026-12-24.
+- W2-B6-1: API-B6a: every change of the captions' revision drops the previews and both read sets (media and sounds), not only the five the plan names: a confirm button must stand under the words it sends. 2026-12-23.
+- W2-B6-2: API-B6a: the reminder's `to` fallback of the mount is removed: with no recipients read there is no form, so it could not be reached. 2026-12-23.
+- W2-B6-3: API-B6b: a running step, and what a finished search, download or sound brought back, are kept by the page at the module's level (`js/longform/steps-running.js`), past the review and the Videos panel. The service refuses a second start only for jobs that call a model (`busy`); a search, a download or a second render is accepted. A reload of the page loses what is kept. A preview is not kept. What was found is kept whatever the captions' revision, since picking a candidate changes it. 2026-12-23.
+- W2-B6-4: API-B6b: the download sentence ends "for this video", not "into the project": the files go to the video's own folder in the data folder. 2026-12-23.
+- W2-B6-5: API-B6: the review keeps the project it was opened on: every call, key and re-read of the open dialog uses it, and leaving for another project stops the Videos panel. An address change must never move a press, or typed words, to another project. 2026-12-23.
+- W2-B6C-1: the finder of hidden characters is `interface/js/blocks/hidden-text.js`, not `js/`: a block imports only `dom.js`, the frame's icons, the painter and its own folder, and a test holds it. 2026-12-23.
+- W2-B6C-2: a run of hidden characters is one mark, not one per character: it is said once with its count, drawn compactly, and 100 KB of them costs one element. 2026-12-23.
+- W2-B6C-3: the marked set adds every default ignorable code point to the approved list, so that reserved invisible code points are marked too. 2026-12-23.
+- W2-B6C-4: also quiet: CR before LF, and the Arabic number signs, which are drawn although their category is format; the Syriac abbreviation mark only before a Syriac letter, since elsewhere it changes the order unseen. 2026-12-23.
+- W2-B6C-5: a mark is an inline block: its content is a paragraph of its own for the direction of text, so a control that closes an isolate inside it cannot reach the text around it. 2026-12-23.
+- W2-B6C-6: the sentence and the marks cover the decision's content (exact content, title, body, plan, delivery lines, file names, the agent's reply) and a refusal's command to copy, not only the exact block. Not the head's names, the flow names, the closed words, the numbers, the hashes and the service's own sentences: none of them is content that is sent, and a test lists them. 2026-12-23.
+- W2-B6C-7: no cap on the number of marks: a cap would leave places unshown and a direction control free. 2026-12-23.
+- W2-B6C-8: the quiet places are those the service lets through (`runtime/hidden_text.py`), so that a text it accepts does not alarm on the page; two differences stay, since they change the order unseen: LRM, RLM and ALM are marked everywhere, and U+070F is quiet only before a Syriac letter. The page also stays stricter on private use, the object replacement character, the null notehead and the blank braille pattern, and quiet on CR before LF. U+200A (hair space) is marked everywhere on the page, since it adds under a pixel and two words read as one; the service lets it through on purpose, as it stands beside dashes in honest typography, and the page only warns. 2026-12-23.
+- W2-B6-6: API-B6: once the service has taken a step, a lost connection never frees its button. The page lets go of the step only at its job's end or when the service does not know the job; it asks again meanwhile. A preview is put away as its confirm is sent, so a second press on it needs a new preview. When the answer to the request that starts a confirmed step is lost, the step is not read as refused: see W2-B7-3. The steps with no confirm (the render, the frames of the looks) are not covered. 2026-12-23.
+- W2-B7-1: API-B7 (service): a press that sends, spends or downloads is bound to the sha256 of what was shown; one search or download of a video runs at a time; `video-media-set` reads the stored set back. 2026-12-23.
+- W2-B7-2: The maintainer's decision of 2026-12-23: in the terminal `video-direct` shows the price and what is sent first, and a second command with the hash confirms it. It replaces STOP-6 of 2026-12-14 ("no confirm step") for the terminal; on the page it stays one press. 2026-12-23.
+- W2-B7-3: API-B7: a lost answer to the start of a confirmed step is asked for by a press id. The page makes 128 random bits for each confirming press; the service keeps them with the job, in memory, and `GET /projects/{p}/jobs/press/{press}` answers that job. The page keeps the step's buttons off until it knows: found, it follows the job; 404, it says that the step did not start or that the service was started again, and the next press begins with a new preview. A press the service answered 404 for never starts afterwards, so that the sentence stays true. A list of a video's jobs was not built: the press is the smaller read. 2026-12-23.
+- W2-B7-4: API-B7, after its pictures: a preview says "at most" of the money only for a model that is stopped at the amount, and of any other that it can cost more; in every step what will happen and its price stand above the button; what happened to a press stands in the row of that button; the download preview names each pick; after a stale answer the review is read again and what was typed and not sent stays. 2026-12-23.
+- W2-B7-5: API-B7, after the hard-limit review: the web search, the explanation and the director start the model at most once per press (`lab.run_skill(one_start=True)`; a limit of the account ends the step, a paused account is refused: it did not start, nothing of the person's was sent, and it is none of the day's web searches), a confirm of theirs is good for one run (the count is compared again under the lock), every sha256 holds the project, the director's words and sha256 come from one read, a job frees its slot however it ends, a download that replaces an earlier one says in the stored set that nothing is fetched before it asks any source, `api` no longer says it stops at the amount, and the page says at the button that a press brought only a preview back. The look at a pause never stops the lab while its trial call runs, and a press whose look had to stop the wait starts nothing. The pick titles of the download preview mark hidden characters (B6c). Known limits: a look at a pause takes a few seconds, or as long as the lab's one trial call (its own time limit), which it may make; how far the `claude-code` tool's last call can pass its limit was not measured
+- W2-B7-6: API-B7, joined with main's count of a stopped run: a press ended by the account's limit after the model was started records the tokens and the cost that the paused attempt reported (web search, explanation, director), so the day's totals count it; a limit met before the start records no spend

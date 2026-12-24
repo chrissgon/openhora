@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import re
 
+import standin_tree as st
 from test_interface_blocks import BLOCKS, CSS, EXPECTED_STATES, INTERFACE, declarations, needs_node, rule, run_node, strip_comments
 
 MODULES = ["place-panel.js", "place-channel.js", "place-archive.js", "place-new-source.js", "place-source.js", "place-board.js", "place-forms.js", "place-reminders.js", "dropzone.js"]
@@ -70,6 +71,7 @@ RULES = {
     ".wb-blk-pl-sw.is-waiting, .wb-blk-pl-sw.is-held": "color: var(--wb-ink-warn);",
     ".wb-blk-pl-filerow": "display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 10px 0; border-top: 1px solid var(--pui-border);",
     ".wb-blk-pl-preview": "display: flex; flex-direction: column; gap: 8px; min-width: 0; margin-top: 4px; padding: 12px; border: 1px solid var(--pui-border); border-radius: var(--pui-radius); background-color: var(--wb-sunken);",
+    ".wb-blk-pl-preview .wb-blk-pl-kv > dd": "overflow: visible; text-overflow: clip; white-space: normal; overflow-wrap: anywhere;",
     ".wb-blk-pl-about": "margin-top: 16px; border-top: 1px solid var(--pui-border); padding-top: 4px;",
 }
 
@@ -116,7 +118,7 @@ def test_the_modules_are_checked_draw_with_icon_files_and_reach_nothing():
         assert text.startswith("// @ts-check"), name
         assert "<svg" not in text and "innerHTML" not in text and "navigator" not in text and not re.search(r"\blocation\.", text), name
         for target in re.findall(r"""from\s+["']([^"']+)["']""", text):
-            assert target in {"../dom.js", "../frame/icons.js", "../frame/arrows.js"} or re.fullmatch(r"\./[a-z-]+\.js", target), f"{name} imports {target}"
+            assert target in {"../dom.js", "../frame/icons.js", "../frame/arrows.js", "../format.js"} or re.fullmatch(r"\./[a-z-]+\.js", target), f"{name} imports {target}"
 
 
 # --- the shell -----------------------------------------------------------------------------------------------------------------
@@ -447,7 +449,7 @@ import "@FAKE@";
 const byName = (root, name) => [...root.walk()].find((n) => n !== root && n.attrs && n.attrs["aria-label"] === name) || null;
 import { dropZone } from "@JS@/blocks/dropzone.js";
 const got = [];
-const z = dropZone({ id: "d1", label: "File", hint: "PDF, Word, Excel, PowerPoint, HTML, CSV or text · up to 25 MB", onFiles: (f) => got.push(f.length) });
+const z = dropZone({ id: "d1", label: "File", hint: "PDF, Word, Excel, PowerPoint, HTML, CSV or text · up to 26.2 MB", onFiles: (f) => got.push(f.length) });
 const box = z.querySelector(".wb-blk-pl-drop");
 const title = box.querySelector(".wb-blk-pl-drop-t");
 const ev = (files) => ({ preventDefault() {}, dataTransfer: { files } });
@@ -459,7 +461,7 @@ const dropped = [title.textContent, box.attrs.class];
 const removed = [];
 const chosen = dropZone({ id: "d2", label: "File", hint: "x", files: [{ name: "pricing-notes.docx", size: "86 KB" }], onRemove: (n) => removed.push(n) });
 chosen.querySelector("button").click();
-const err = dropZone({ id: "d3", label: "File", hint: "x", error: "This file is larger than 25 MB." });
+const err = dropZone({ id: "d3", label: "File", hint: "x", error: "This file is larger than 26.2 MB." });
 const bare = dropZone({ id: "d4", label: null, hint: "x" });
 console.log(JSON.stringify({ idle, over, dropped, got, removed,
   chosen: [chosen.querySelector(".wb-blk-pl-drop").attrs.class, chosen.querySelector(".wb-blk-pl-file").textContent, chosen.querySelector("input").attrs.tabindex,
@@ -477,7 +479,7 @@ def test_the_drop_zone_idle_over_chosen_refused(tmp_path):
     assert o["over"] == ["Drop to add", "wb-blk-pl-drop is-over"]
     assert o["dropped"] == ["Drop a file here or click to choose", "wb-blk-pl-drop"] and o["got"] == [1], "a one-file zone hands one file"
     assert o["chosen"] == ["wb-blk-pl-drop is-chosen", "pricing-notes.docx86 KB", "-1", "Remove pricing-notes.docx"] and o["removed"] == ["pricing-notes.docx"]
-    assert o["err"] == ["wb-blk-pl-drop is-refused", "This file is larger than 25 MB.", "alert", "true", True]
+    assert o["err"] == ["wb-blk-pl-drop is-refused", "This file is larger than 26.2 MB.", "alert", "true", True]
     assert o["bare"] == [1, "File"], "a zone with no label names its input File"
 
 
@@ -489,7 +491,7 @@ const byName = (root, name) => [...root.walk()].find((n) => n !== root && n.attr
 import { sourceView, summaryLine } from "@JS@/blocks/place-source.js";
 const calls = [];
 const base = { state: "ready", id: "brand-guide", status: "ok", type: "file", versionsCount: 4, updated: "28 Nov", description: "The brand guide: logo, colours and voice.",
-  canWrite: true, canOpen: true, origin: "docs/brand/guide.pdf", newest: { name: "guide.pdf", fileType: "pdf", size: "2.1 MiB", date: "28 Nov 2026 10:00", warnings: "none" },
+  canWrite: true, canOpen: true, origin: "docs/brand/guide.pdf", newest: { name: "guide.pdf", fileType: "pdf", size: "2.1 MB", date: "28 Nov 2026 10:00", warnings: "none" },
   versions: [{ label: "v4 · guide.pdf · 28 Nov 10:00", name: "v4 guide.pdf" }, { label: "v3 · guide.pdf · 21 Nov 09:30", name: "v3 guide.pdf" },
     { label: "v2 · guide.pdf · 14 Nov 16:45", name: "v2 guide.pdf", gone: true }, { label: "v1 · guide.pdf · 7 Nov 11:20", name: "v1 guide.pdf" }],
   leave: ["a"], never: ["b"], command: { label: "Check for updates", text: "openhora source refresh brand-guide --project northwind-site" } };
@@ -561,7 +563,7 @@ def test_the_source_panel_summary_actions_versions_and_writes(tmp_path):
     assert o["upBefore"] is True
     assert o["upOpen"] == [False, True, [["Upload", True], ["Cancel", False]]]
     assert o["calls"] == ["v4 guide.pdf", "save New text.", "remove", "open", "check", "keep"]
-    assert o["details"] == "DetailsTypefileOrigindocs/brand/guide.pdfNewest versionNameguide.pdfFile typepdfSize2.1 MiBDate28 Nov 2026 10:00Warningsnone"
+    assert o["details"] == "DetailsTypefileOrigindocs/brand/guide.pdfNewest versionNameguide.pdfFile typepdfSize2.1 MBDate28 Nov 2026 10:00Warningsnone"
     assert o["removeLine"] == "Remove from ArchiveAgents stop reading it. Its files stay, and you can bring it back from Removed in the Archive."
     assert o["notion"] == [["Open", "Check for updates"], True]
     assert o["withheld"] == [["Open"], None, None, None, ["Summary", "Details", "Versions", "What leaves this machine", "Commands"]]
@@ -641,7 +643,7 @@ const count0 = ins.querySelector(".wb-blk-pl-count").textContent;
 area.value = "Short."; area.listeners.input.forEach((fn) => fn({}));
 ins.querySelector("button").click();
 const insErr = box(instructionsView({ state: "ready", text: "x", refused: "The file changed since you opened it. Save will be refused until you reload it; your text stays in the field." }, {}, "i2"));
-const held = box(heldFilesView({ state: "ready", files: [{ id: "h1", name: "price-list.pdf", what: "(pdf, 3.5 KiB)", line: "From telegram." }], decisions: ["photo.jpg: discarded"] },
+const held = box(heldFilesView({ state: "ready", files: [{ id: "h1", name: "price-list.pdf", what: "(pdf, 3.5 KB)", line: "From telegram." }], decisions: ["photo.jpg: discarded"] },
   { onDiscard: (id) => calls.push(`discard ${id}`), onAdd: (id) => calls.push(`add ${id}`) }));
 held.querySelectorAll("button").forEach((x) => x.click());
 const heldEmpty = box(heldFilesView({ state: "ready", files: [], decisions: [] }, {}));
@@ -658,8 +660,8 @@ group.querySelectorAll("button").find((x) => x.textContent === "Approve this con
 const rw = box(routinesView({ state: "ready", routines, canWrite: false, preview }, rh));
 const rEmpty = box(routinesView({ state: "ready", routines: [], canWrite: true }, rh));
 const videos = { state: "ready", posts: ["docs/marketing/content/launch-post.md"], videos: [
-  { title: "Recording rec00412 · 2026-11-28 · 84.2 MiB", state: "Waiting for you: check the captions.", waiting: true, actions: ["Check the captions"] },
-  { title: "Recording rec00398 · 2026-11-21 · 61.0 MiB", state: "Delivered.", actions: ["Watch the video", "Download"] }] };
+  { title: "Recording rec00412 · 2026-11-28 · 84.2 MB", state: "Waiting for you: check the captions.", waiting: true, actions: ["Check the captions"] },
+  { title: "Recording rec00398 · 2026-11-21 · 61.0 MB", state: "Delivered.", actions: ["Watch the video", "Download"] }] };
 const vd = box(videosView(videos, {}, "v1"));
 const lan = box(videosView({ ...videos, lan: true }, {}, "v2"));
 console.log(JSON.stringify({
@@ -679,13 +681,37 @@ console.log(JSON.stringify({
 """
 
 
+HINTS = r"""
+import "@FAKE@";
+import { sourceView } from "@JS@/blocks/place-source.js";
+import { newSourceView } from "@JS@/blocks/place-new-source.js";
+import { videosView } from "@JS@/blocks/place-forms.js";
+const hint = (v) => { const b = document.createElement("div"); b.append(...v.body.filter(Boolean)); const z = b.querySelector(".wb-blk-pl-drop"); return z ? z.textContent : "none"; };
+console.log(JSON.stringify({
+  recording: hint(videosView({ state: "ready", posts: [], videos: [] }, {})),
+  version: hint(sourceView({ state: "ready", id: "a", type: "file", canWrite: true, upload: { open: true, file: null } }, {})),
+  one: hint(newSourceView({ place: "computer", files: [{ name: "a.pdf", size: "1.0 KB", short: "a" }] }, {})),
+  many: hint(newSourceView({ place: "computer", files: [] }, {})),
+}));
+"""
+
+
+@needs_node
+def test_the_drawn_hints_say_the_runtimes_two_limits_rounded_down(tmp_path):
+    media, phrases, sources = st.load("media"), st.load("phrases"), st.load("sources")
+    out = run_node(tmp_path, HINTS)
+    assert f"up to {phrases.size(media.MEDIA_MAX_BYTES, limit=True)}" in out["recording"], out
+    for where in ("version", "one", "many"):
+        assert f"up to {phrases.size(sources.ORIGINAL_CAP, limit=True)}" in out[where], (where, out)
+
+
 @needs_node
 def test_the_long_forms_words_and_the_brakes(tmp_path):
     o = run_node(tmp_path, FORMS)
     assert o["ins"] == ["23 of 4000 characters", "6 of 4000 characters", "Standing instructions of the project",
                         "Every model run of this project receives this text. It never replaces a skill's stop rules, a confirmation gate or an approval."]
     assert o["insErr"] == ["The file changed since you opened it. Save will be refused until you reload it; your text stays in the field.", "true"]
-    assert o["held"] == [True, "price-list.pdf (pdf, 3.5 KiB)", ["Discard", "Add as a source"], "What was decided about held files, newest first."]
+    assert o["held"] == [True, "price-list.pdf (pdf, 3.5 KB)", ["Discard", "Add as a source"], "What was decided about held files, newest first."]
     assert o["heldEmpty"] == "No file is held. A file sent from a messaging app waits here until you add it as a source or discard it."
     assert o["rows"] == [["Cancel", "Pause"], ["Cancel", "Review and approve"], ["Cancel", "Resume"]]
     assert o["rowsWithheld"] == [["Cancel", "Pause"], ["Cancel"], ["Cancel"]], "Pause and Cancel are brakes and are never withheld"
@@ -730,6 +756,8 @@ const withheld = remindersView({ ...model, canWrite: false }, h);
 const w = document.createElement("div"); w.append(...withheld.body);
 const empty = remindersView({ ...model, waiting: [] }, h);
 const e = document.createElement("div"); e.append(...empty.body);
+const unset = remindersView({ ...model, canSet: false, waiting: [], setLine: "New reminders cannot be set here yet." }, h);
+const u = document.createElement("div"); u.append(...unset.body);
 const sets = [];
 const f = reminderFormView({ recipients: ["owner, Telegram", "owner, WhatsApp"] }, { onSet: (x) => sets.push(x), onBack: () => calls.push("back") }, "r1");
 const fb = document.createElement("div"); fb.append(...f.body);
@@ -757,6 +785,8 @@ console.log(JSON.stringify({ head: v.actions.map((x) => x.textContent), tablist:
   form: [f.name, f.actions || null, fb.querySelectorAll("label").map((l) => l.textContent), fb.querySelectorAll(".wb-blk-pl-help").map((x) => x.textContent), disabled0, disabled1, ready],
   refused: [rb.querySelector(".wb-blk-pl-error").textContent, rb.querySelector("textarea").attrs["aria-invalid"], rb.querySelector(".wb-blk-pl-count").textContent,
     "disabled" in rb.querySelectorAll("button").find((x) => x.textContent === "Set reminder").attrs],
+  unset: [unset.actions.length, u.querySelector(".wb-blk-pl-empty").textContent, u.textContent.includes("New reminders cannot be set here yet."),
+    u.querySelectorAll("button").filter((x) => x.textContent === "Restore").length],
   sets, calls }));
 """
 
@@ -779,6 +809,7 @@ def test_the_reminders_tabs_rows_about_and_the_form(tmp_path):
     assert o["form"] == ["Reminders, new reminder", None, ["Time", "Text", "Recipient"],
                          ["HH:MM, YYYY-MM-DD HH:MM, or in <n>m, h or d.", "Only senders that hold the group reminders are listed."], True, True, [False, "32 / 300"]]
     assert o["refused"] == ["The chat of owner on Telegram already has 30 reminders for today.", "true", "32 / 300", False]
+    assert o["unset"] == [0, "No reminder yet.", True, 1], "no way to set one: no New reminder, the line says so, Restore stays"
     assert o["sets"] == [{"time": "in 30m", "text": "Send the pricing review to Dana.", "recipient": "owner, Telegram"}]
     assert o["calls"] == ["tab notSent", "tab waiting", "forget 7", "forget 8", "restore 6", "new", "back"]
 
@@ -792,7 +823,7 @@ import "@FAKE@";
 const byName = (root, name) => [...root.walk()].find((n) => n !== root && n.attrs && n.attrs["aria-label"] === name) || null;
 import { buildGallery } from "@DEMO@/gallery.js";
 const main = document.createElement("main");
-buildGallery(main);
+buildGallery(main, ["ub-18"]);
 const section = main.querySelector("#ub-18");
 const out = { title: section.children[0].textContent, cells: {} };
 for (const mode of ["wb-gal-dark", "wb-gal-light"]) {

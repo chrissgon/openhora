@@ -103,7 +103,7 @@ console.log(JSON.stringify({
     assert out["handle"] == "Hide the feed"
     assert out["top"] and out["follow"] and out["list"] and out["rail"], "the building view's chrome around the panel"
     assert "Bruno" in out["toasts"] and "Northwind site" in out["toasts"]
-    assert out["controls"] == ["Zoom out", "Zoom in", "Fit", "Edit the office"]
+    assert out["controls"] == ["Zoom out", "Zoom in", "Fit the world", "Edit the office"]
     assert out["overlay"] == ["wb-scr-overlay", True], "nothing over the world"
 
 

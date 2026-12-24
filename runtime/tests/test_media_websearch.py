@@ -8,6 +8,7 @@ Run: uv run --with pytest==9.1.1 pytest runtime/tests/test_media_websearch.py
 """
 from __future__ import annotations
 
+from confirm_kit import sure
 import contextlib
 import hashlib
 import json
@@ -37,11 +38,11 @@ FOUND_TWO = {"beat7": ("market stall", "image"), "beat8": ("fruit crate", "image
 
 
 def search(world, task, confirm=True):
-    return ops.video_media_websearch(world["path"], task, confirm=confirm)
+    return sure(ops.video_media_websearch, world["path"], task, confirm=confirm)
 
 
 def find(world, task, confirm=True):
-    return ops.video_media_find(world["path"], task, confirm=confirm)
+    return sure(ops.video_media_find, world["path"], task, confirm=confirm)
 
 
 def stock_folder(world):
@@ -93,8 +94,9 @@ def test_without_confirm_it_says_the_words_and_the_download_and_runs_nothing(wor
     w = with_candidates(web_world(world, monkeypatch))
     shown = search(world, w["task"], confirm=False)
     assert shown["confirmed"] is False and shown["skipped"] == [] and [s["slot"] for s in shown["slots"]] == ["beat7"]
-    assert "market stall" in shown["message"] and "web search of the model that runs it" in shown["message"] and "a preview of each picture found (up to 17 MB each)" in shown["message"]
-    assert shown["message"] == text_of(world, "VID_WEB_PREVIEW", words="market stall")
+    assert "market stall" in shown["message"] and "web search of the model that runs it" in shown["message"] and "a preview of each picture found (at most 18, up to 17 MB each)" in shown["message"]
+    price = text_of(world, "VID_PRICE_NOT_STOPPED", usd="0.60", minutes=5)      # the stand-in's adapter takes no amount
+    assert shown["message"] == text_of(world, "VID_WEB_PREVIEW", words="market stall", count=18, mb=17, price=price, left=5)
     assert w["run"].calls == [] and w["sources"].calls == [] and not (stock_folder(world) / "set.json").exists() and rows(world) == []
 
 
@@ -155,7 +157,7 @@ def test_a_skipped_clip_slot_does_not_block_the_fetch_and_is_left_without_a_pict
     by_slot = {r["slot"]: r for r in set_doc(world)["slots"]}
     assert by_slot["beat8"]["candidates"] == [] and by_slot["beat7"]["candidates"]
     pick(world, w["task"], "beat7", done["slots"][0]["candidates"][0]["pick"], review_of(world)["revision"])
-    got = ops.video_media_fetch_picks(world["path"], w["task"])
+    got = sure(ops.video_media_fetch_picks, world["path"], w["task"])
     assert got["without_picture"] == ["beat8"] and text_of(world, "VID_STOCK_NO_PICTURE", slots="beat8") in got["message"]
     assert [a["slot"] for a in got["assets"]] == ["beat7"] and len(w["sources"].of("fetch")) == 1
 

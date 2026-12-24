@@ -1,5 +1,5 @@
 // @ts-check
-// The tour (UB-13): the Watcher owl speaking each step in a bubble beside a spotlight on the real element. The spotlight is a 2 px theme ring round the
+// The tour (UB-13): the Watcher owl speaking each step in a bubble beside, under or above a spotlight on the real element. The spotlight is a 2 px theme ring round the
 // element whose own spread shadow dims everything else by half black, so the element needs no copy. The bubble holds the owl's avatar, the step's text,
 // Close, the count ("2 of 5"), Back (disabled on the first step) and Next ("Finish" on the last). The tour writes nothing and activates no control: each
 // button calls its handler, and the screen moves the camera, shows a hidden panel and opens the guide again when the tour ends.
@@ -57,19 +57,22 @@ export function createTour({ onBack, onNext, onFinish, onClose, art }) {
   });
 
   /**
-   * Draw a step. `side` places the bubble beside the element ("right") or under it ("below", "below-end" when it hangs from its right end), or alone
-   * (null, the bubble drawn by itself); `phone` takes the phone's width. A screen that must move the bubble along the element's side adds its own class.
-   * @param {{ step: number, count: number, text: string, side?: "right" | "below" | "below-end" | null, phone?: boolean }} model
+   * Draw a step. `side` places the bubble beside the element ("right", "left"), under it ("below", "below-end" when it hangs from its right end) or above it
+   * ("above"), or alone (null, the bubble drawn by itself); `phone` takes the phone's width. `back` false disables Back whatever the step's number (the first
+   * step shown of a tour whose earlier steps were passed over); when it is not given, Back is disabled on step 1. A screen that must move the bubble along
+   * the element's side adds its own class.
+   * @param {{ step: number, count: number, text: string, side?: "right" | "left" | "below" | "above" | "below-end" | null, phone?: boolean, back?: boolean }} model
    */
-  function set({ step, count: total, text: words, side = null, phone = false }) {
+  function set({ step, count: total, text: words, side = null, phone = false, back: allowed }) {
     last = step === total;
     el.setAttribute("aria-label", stepName(step, total));
     text.textContent = words;
     count.textContent = `${step} of ${total}`;
     next.textContent = last ? "Finish" : "Next";
-    if (step <= 1) back.setAttribute("disabled", ""); else back.removeAttribute("disabled");
-    const place = side === "right" ? ["is-right"] : side === "below" ? ["is-below"] : side === "below-end" ? ["is-below", "is-end"] : ["is-alone"];
-    for (const cls of ["is-right", "is-below", "is-end", "is-alone", "is-phone"]) el.classList.remove(cls);
+    if (allowed === false || (allowed === undefined && step <= 1)) back.setAttribute("disabled", ""); else back.removeAttribute("disabled");
+    const place = side === "right" ? ["is-right"] : side === "left" ? ["is-left"] : side === "below" ? ["is-below"] : side === "above" ? ["is-above"]
+      : side === "below-end" ? ["is-below", "is-end"] : ["is-alone"];
+    for (const cls of ["is-right", "is-left", "is-below", "is-above", "is-end", "is-alone", "is-phone"]) el.classList.remove(cls);
     el.classList.add(...place, ...(phone ? ["is-phone"] : []));
   }
 

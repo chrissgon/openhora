@@ -7,10 +7,12 @@
 // are the screen's own. The data is fictional (screen-building_view-data.js); nothing is fetched.
 
 import { buildingBackdrop, createScreen } from "../js/screens/building_view.js";
+import { createScreen as createDrawerScreen } from "../js/screens/agent_drawer.js";
 import { outside } from "../js/office/art/decor/scenes.js";
 import { paintPiece } from "../js/office/art/decor/pieces.js";
 import { CHROME, agentLook } from "./screens-data.js";
-import { BY_PROJECT, HARBOR, HOLIDAYS, NORTHWIND, STATES, holidayWorld } from "./screen-building_view-data.js";
+import { BY_PROJECT, HARBOR, HOLIDAYS, NORTHWIND, NOT_ACCEPTED_DRAWER, STATES, holidayWorld } from "./screen-building_view-data.js";
+import { adaDrawer, CHAT_MEMORIES } from "./screen-agent_drawer-data.js";
 
 /** @typedef {import("../js/screens/building_view.js").BuildingModel} BuildingModel */
 /** @typedef {import("../js/screens/building_view.js").BuildingWorld} BuildingWorld */
@@ -45,7 +47,7 @@ function draw(layout, model, handlers = {}) {
 }
 
 /**
- * The default frame with its controls working in memory: choosing a project, the next-project button and a project's header draw that project.
+ * The default frame with its controls working in memory: choosing a project, the next-project button and a row of another project draw that project, and a project's header opens or closes its group.
  * @param {"desk" | "phone"} layout
  * @param {BuildingModel} first
  * @param {(model: BuildingModel) => BuildingModel} [adapt]
@@ -58,18 +60,40 @@ function liveFrame(layout, first, adapt = (m) => m) {
     const next = BY_PROJECT[id];
     if (!next || !screen) return;
     current = next;
-    screen.set(adapt(next));
+    group = undefined;
+    screen.set(shown());
+  };
+  /** The group the person opened or closed with a header; none given, the shown project's (agents REQ-58). @type {string | null | undefined} */
+  let group;
+  const shown = () => {
+    const model = adapt(current);
+    return group === undefined ? model : { ...model, list: { ...model.list, group } };
   };
   const nextId = () => (current === NORTHWIND ? HARBOR : NORTHWIND).top.selected || "";
   /** @type {BuildingHandlers} */
   const handlers = {
     top: { onChoose: show, onSwap: () => show(nextId()) },
-    list: { onProject: show },
+    list: {
+      onGroup: (id) => { if (!screen) return; const open = group === undefined ? current.list.chosen : group; group = open === id ? null : id; screen.set(shown()); },
+      onAgent: (_name, id) => show(id),
+      onPlace: (id) => show(id),
+    },
     phone: { onChoose: show, onNext: () => show(nextId()) },
   };
   const made = draw(layout, adapt(first), handlers);
   screen = made;
   return made.el;
+}
+
+/**
+ * The building not accepted with Ada's drawer open in its frame (the screenshot's case): the agent drawer's screen puts the drawer in the building frame's
+ * overlay place, and the terminal toast stands 16 px left of it.
+ */
+function notAcceptedWithDrawer() {
+  const screen = draw("desk", NOT_ACCEPTED_DRAWER);
+  const drawer = createDrawerScreen({ layout: "desk", agentLook, frame: /** @type {NonNullable<ReturnType<typeof createScreen>["frame"]>} */ (screen.frame) });
+  drawer.set({ drawer: adaDrawer("Now"), chatMemories: CHAT_MEMORIES });
+  return screen.el;
 }
 
 /** The phone board draws no toast. @param {BuildingModel} model @returns {BuildingModel} */
@@ -85,7 +109,10 @@ export function frames() {
     "s3-c": { el: liveFrame("desk", NORTHWIND), caption: "1440 px, default" },
     "s3-p": { el: liveFrame("phone", NORTHWIND, onPhone), caption: "390 px, default" },
   };
-  for (const [id, caption, model] of STATES) out[id] = { el: draw("desk", model).el, caption };
+  for (const [id, caption, model] of STATES) {
+    out[id] = { el: draw("desk", model).el, caption };
+    if (id === "s3-c-not-accepted") out["s3-c-not-accepted-drawer"] = { el: notAcceptedWithDrawer(), caption: "1440 px, not accepted with Ada's drawer open" };
+  }
   Object.assign(out, {
     "s3-c-projects": { el: draw("desk", { ...NORTHWIND, open: "projects" }, still).el, caption: "1440 px, the list of projects open" },
     "s3-c-next": { el: draw("desk", HARBOR).el, caption: "1440 px, the next project (Harbor app)" },

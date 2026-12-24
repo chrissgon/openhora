@@ -1349,7 +1349,7 @@ VID_DIRECT_MARK_OWN: do seu roteiro
 VID_DIRECT_MARK_SPOKEN: dito no vídeo
 VID_DIRECT_NOT_APPLIED: 3 mudanças propostas não foram aplicadas; cada uma diz por quê.
 VID_DIRECT_REVISE_BUTTON: Pedir mudanças
-VID_DIRECT_SENT: Ao apertar, model-x e a empresa desse modelo recebem as palavras da sua gravação e quando cada uma foi dita, o tom de voz (só em palavras de uma lista fixa e números), o roteiro do post, quatro números da identidade do seu vídeo e os códigos e as descrições da sua biblioteca de sons e das suas fontes. Nunca uma imagem, um quadro ou qualquer áudio. Roda até 3 vezes, no máximo 15 minutos e <usd> dólares no total. Nada é aplicado até aparecer nesta revisão, onde você pode mudar ou remover.
+VID_DIRECT_SENT: Ao apertar, model-x e a empresa desse modelo recebem as palavras da sua gravação e quando cada uma foi dita, o tom de voz (só em palavras de uma lista fixa e números), o roteiro do post, quatro números da identidade do seu vídeo e os códigos e as descrições da sua biblioteca de sons e das suas fontes. Nunca uma imagem, um quadro ou qualquer áudio. Roda até 3 vezes. <price> Nada é aplicado até aparecer nesta revisão, onde você pode mudar ou remover.
 VID_DIRECT_SUPERVISED: Esta proposta vem de uma parte da plataforma que ainda não tem resultado comprovado. Leia com cuidado.
 VID_DRAFT: O rascunho do vídeo (3.5 KB), menor e mais rápido que o final. Responda "continuar" para fazer o vídeo final, ou envie uma linha por correção, assim: palavra -> palavra
 VID_DRAFT_ON_PAGE: O rascunho está na página da plataforma (a página aberta no celular ainda não mostra).
@@ -1359,6 +1359,8 @@ VID_EDITED_DRAFT_PAGE: Alterado. Um novo rascunho será feito e ficará na pági
 VID_EDITED_GATE: Alterado. O vídeo será feito de novo e enviado para uma nova aprovação.
 VID_FETCHING: Recebendo a gravação.
 VID_HOW: Responda "continuar" quando as legendas estiverem certas, ou corrija com uma linha por correção, assim: errado -> certo
+VID_LIMIT_BEFORE: O limite da conta que roda o modelo foi atingido. Este passo não começou e nada seu foi enviado. Tente de novo mais tarde.
+VID_LIMIT_SPENT: O limite da conta que roda o modelo foi atingido. Ela pode ter gastado parte do valor mostrado. Nada foi guardado. Tente de novo mais tarde.
 VID_LOOK_BLEACH_BYPASS: Bleach bypass
 VID_LOOK_BRIGHT_POP: Vivo e claro
 VID_LOOK_CLEAN_STUDIO: Estúdio limpo
@@ -1376,6 +1378,10 @@ VID_NO_POST: Nenhum post com roteiro está pronto para vídeo. Escreva o roteiro
 VID_PICK_POST: Qual post você gravou? Responda com o número:\none, two, three
 VID_POST_GONE: Esse número não está na lista. Responda com um número de 1 a 3.
 VID_PREVIEW: O vídeo para você ver (3.5 KB). O pedido de aprovação vem em seguida.
+VID_PREVIEW_STALE: O que seria enviado ou baixado mudou desde que você leu, ou você ainda não viu. Nada foi enviado, baixado nem gasto. Leia de novo e confirme.
+VID_PRICE_AT_MOST: Isto pode custar no máximo <usd> dólares.
+VID_PRICE_DIRECT_AT_MOST: No total leva no máximo 15 minutos e custa no máximo <usd> dólares.
+VID_PRICE_NOT_STOPPED: O limite para isto é <usd> dólares, mas o modelo escolhido aqui não para quando chega nele, então pode custar mais. Ele para em no máximo 15 minutos.
 VID_RECEIVED: Gravação recebida (3.5 KB).
 VID_RENDERING: Fazendo o vídeo final. O pedido de aprovação chega quando ele estiver pronto.
 VID_REVIEW_WORDS: Estas são as legendas. Para corrigir, responda à mensagem que pede a revisão delas, com uma linha por correção: errado -> certo. Quando estiverem certas, responda "continuar".\n\nmove, review
@@ -1394,7 +1400,7 @@ VID_SCAN_EXPLAIN_CONFIRM: Enviar este texto e explicar
 VID_SCAN_EXPLAIN_FAILED: A explicação não terminou; nada foi guardado.
 VID_SCAN_EXPLAIN_LEFT_OUT: <slot>: o texto não foi enviado, porque a imagem não veio de uma biblioteca de imagens nem da internet.
 VID_SCAN_EXPLAIN_NOTHING: Não há texto ou código QR encontrado que possa ser explicado.
-VID_SCAN_EXPLAIN_PREVIEW: O texto encontrado nas imagens listadas aqui será enviado para model-x, o modelo que o explica, e para a empresa desse modelo. Nada mais é enviado: nenhuma imagem, nenhum quadro, nenhuma palavra de busca e nada da sua gravação.
+VID_SCAN_EXPLAIN_PREVIEW: O texto encontrado nas imagens listadas aqui será enviado para model-x, o modelo que o explica, e para a empresa desse modelo. Nada mais é enviado: nenhuma imagem, nenhum quadro, nenhuma palavra de busca e nada da sua gravação. <price>
 VID_SCAN_EXPLAIN_SUPERVISED: Esta explicação vem de uma parte da plataforma que ainda não tem resultado comprovado. Leia com cuidado.
 VID_SCAN_RENDER_QR_ACTION: Código QR que inicia uma ação (<scheme>), em 13:00
 VID_SCAN_RENDER_QR_LINK: Código QR com um link para <host>, em 13:00
@@ -1409,6 +1415,8 @@ VID_STOCK_CLIP_NOT_DRAWN: Ainda não dá para colocar clipes neste vídeo. Escol
 VID_STOCK_CLIP_SHORT: Este vídeo é curto demais para um corte; escolha um de pelo menos <seconds> segundos.
 VID_STOCK_CLIP_TRIM: Um corte com vídeo termina quando o vídeo termina (um vídeo guarda no máximo os primeiros 10 segundos); um vídeo mais longo é cortado no fim das suas palavras.
 VID_STOCK_CREDIT: Crédito para colocar na legenda
+VID_STOCK_FETCH_PREVIEW: Arquivos a baixar para este vídeo: 3, no máximo <mb> MB no total. Eles vêm de: <sources>. Eles substituem os arquivos já baixados para este vídeo, e as imagens vão precisar da sua aprovação de novo.
+VID_STOCK_FETCH_WEB: a internet, na página de <host> (o arquivo em si pode estar em outro site)
 VID_STOCK_FOUND: <found> opções para <slots> espaços; escolha uma por espaço e busque as escolhidas.
 VID_STOCK_NOT_ACCEPTED: Este projeto ainda não pode buscar imagens e sons. Antes, você precisa aceitar isso nas configurações do projeto.
 VID_STOCK_NOT_APPROVED: Aprove o conjunto de mídia, ou limpe as escolhas, antes de continuar.
@@ -1424,7 +1432,7 @@ VID_WEB_NEEDS_OWN: Este arquivo precisa da sua própria aprovação depois do av
 VID_WEB_NOTHING: A busca na internet não encontrou nenhuma imagem que possa ser usada.
 VID_WEB_NOT_BUILT: A busca na internet ainda não está pronta na plataforma; procurei nas fontes com licença.
 VID_WEB_NO_WEB: O modelo escolhido não pode pesquisar na internet aqui; as fontes licenciadas foram pesquisadas.
-VID_WEB_PREVIEW: Estas palavras serão enviadas para a busca na internet do modelo que faz a busca e para a empresa desse modelo. Depois a plataforma vai baixar uma prévia de cada imagem encontrada (até 17 MB cada) dos sites encontrados: move, review.
+VID_WEB_PREVIEW: Estas palavras serão enviadas para a busca na internet do modelo que faz a busca e para a empresa desse modelo. Depois a plataforma vai baixar uma prévia de cada imagem encontrada (no máximo 3, até <mb> MB cada) dos sites encontrados: move, review. <price> Buscas que ainda cabem hoje, contando esta: <left>.
 VID_WEB_WARNING: Aviso de direitos autorais: este arquivo foi encontrado na internet, em <host>. A plataforma não conseguiu verificar quem é o dono nem se ele pode ser reutilizado, e a licença que a página diz ter, se houver, não foi verificada. Se você aprovar e publicar o vídeo, ele pode ser removido e sua conta pode receber uma advertência por direitos autorais. Aprove só se souber que pode usá-lo. Página de origem: <page>
 WAITS_COUNT: Aguardando você: plan.
 WD_FRI: sex

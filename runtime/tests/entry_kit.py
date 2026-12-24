@@ -971,14 +971,14 @@ def trace_claimers(monkeypatch):
     monkeypatch.setattr(bridge.Bridge, "say", say)
     original_job = bridge.Bridge.start_job
 
-    def start_job(self, project, op, call, queues=False, slot=None):
+    def start_job(self, project, op, call, queues=False, slot=None, hold=None, press=None):
         recorder = rec()
         if recorder.live:
             with recorder.lock:
                 recorder.jobs.append(op)
             if getattr(recorder.local, "in_say", 0):
                 recorder.event("bridge-say", "decide-without-slot" if slot is False else "say-queue" if op == "say" else "closed-form-without-slot")      # S41-11: named by the slot the job takes, not by the op alone
-        return original_job(self, project, op, call, queues=queues, slot=slot)
+        return original_job(self, project, op, call, queues=queues, slot=slot, hold=hold, press=press)
     monkeypatch.setattr(bridge.Bridge, "start_job", start_job)
     original_keep = bridge.Bridge.keep_or_refuse
 

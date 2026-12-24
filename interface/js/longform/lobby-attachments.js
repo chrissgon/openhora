@@ -6,6 +6,7 @@
 // (test_interface_files.py); the Building only places it. Text from the service goes in as text.
 
 import { h } from "../dom.js";
+import { byteSize } from "../format.js";
 import { failureText } from "../cards/plan-rows.js";
 import { can as pageMay } from "../permissions.js";
 
@@ -14,13 +15,11 @@ export const LEAD = "A file sent from a messaging app waits here until you add i
 const REREAD_MS = 15000;      // the list is read again when it is older than this, when the page reloads (the store changed: a file arrived), and after every write
 const LATEST = 5;             // how many of the latest decisions are shown
 
-/** A size for a person: `812 bytes`, `3.5 KiB`, `12.0 MiB`. */
+/** A size for a person (`format.js` `byteSize`). */
 export function sizeWords(count) {
   const n = Number(count);
   if (!Number.isFinite(n) || n < 0) return "";
-  if (n >= 1024 * 1024) return `${(n / (1024 * 1024)).toFixed(1)} MiB`;
-  if (n >= 1024) return `${(n / 1024).toFixed(1)} KiB`;
-  return `${n} bytes`;
+  return byteSize(n);
 }
 
 /** Where a held file came from: `telegram, profile staff` (the profile only when there is one). */

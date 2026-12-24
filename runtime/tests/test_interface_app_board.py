@@ -224,7 +224,7 @@ const s = app.state();
 const drawer = one(".wb-scr-overlay");
 console.log(JSON.stringify({ base: s.base, overlay: s.overlay, place: drawer.attrs.class, region: drawer.children[0].attrs["aria-label"] }))
 """)
-    assert out["base"] == "building" and out["overlay"] == "board" and out["place"] == "wb-scr-overlay is-drawer"
+    assert out["base"] == "world" and out["overlay"] == "board" and out["place"] == "wb-scr-overlay is-drawer"
     status = fixture("status")
     reception = [d for d in status["pending"] if area(d.get("agent"))[0] == "reception"]
     tasks = [t for r in status["requests"] for t in r["tasks"] if area(t.get("agent"))[0] == "reception" and t["state"] not in ("done", "cancelled")]

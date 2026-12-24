@@ -25,7 +25,8 @@ import { agentHash, auditHash, controlHash, guideHash, taskHash, teamHash } from
 import { openCard } from "./card.js";
 import { keepFieldEscape, openTask } from "./detail.js";
 import { PLANNING } from "../models/chrome.js";
-import { chatKey, drawerOf, fixedRow, isNarrower, modelWord } from "../models/drawer.js";
+import { threadsOpen } from "../models/gaps.js";
+import { DECIDE_ON_CARD, chatKey, drawerOf, fixedRow, isNarrower, modelWord, typedDecision } from "../models/drawer.js";
 import { ERASE_CANCELLED } from "../../blocks/agent-profile.js";
 
 /**
@@ -167,7 +168,7 @@ export function mount(first) {
   const allowed = (op) => ctx.can(op);
 
   /**
-   * Follow a chat line's job to its end; when it failed, and the drawer still holds the agent it was sent to, the line goes back among the unsent ones.
+   * Follow a chat line's job to its end; when it failed, and the drawer still holds the agent it was sent to, the line goes back among the unsent ones; the job's sentence is said under the chat.
    * @param {import("../reads.js").Job} job @param {string} key the project and the agent the line was sent to @param {string} text
    */
   async function follow(job, key, text) {
@@ -179,7 +180,9 @@ export function mount(first) {
       return;   // a poll that failed says nothing of the line: the conversation read shows whether it was stored
     }
     if (!last || last.state !== "failed" || held !== key) return;
+    const error = /** @type {{ error?: { message?: unknown } }} */ (last).error;
     memory.unsent = [...(memory.unsent || []), text];
+    memory.sayNote = error && typeof error.message === "string" && error.message ? error.message : "The service refused it.";
     draw();
   }
 
@@ -192,7 +195,7 @@ export function mount(first) {
         onCopy: (text) => copy(text),
         onClose: () => ctx.close(),
         onTab: (tab) => { memory.tab = tab; },
-        onFollow: () => {},
+        onFollow: () => { if (ctx.follow) ctx.follow(project(), agent()); },
         onShowMore: () => {},
         // a decision or a task opened from the drawer names the drawer: its head shows "Back to <agent>", and Back or Escape returns here (FLOW-4 step 7)
         onOpenDecision: (id) => openCard(ctx, project(), id, { name: agent(), hash: agentHash(project(), agent()) }),
@@ -217,16 +220,24 @@ export function mount(first) {
           memory.settingsError = null;
           write(() => ctx.api.setMode(project(), name, word), (text) => { memory.settingsError = text; });
         },
+        // a pick only picks (decision D6 of API-B5): the row is drawn picked, with its Fix button, or with the consent's warning; nothing is sent
+        onPick: (id) => {
+          const row = drawnAgent;
+          if (!row) return;
+          memory.chosen = id === fixedRow(row) ? null : id;
+          memory.settingsError = null;
+          draw();
+        },
+        // the Fix press: the one write of a model; a row whose fixing needs the consent is never sent here (the consent is its own write)
         onModel: (id) => {
           const row = drawnAgent;
           if (!row) return;
           const word = modelWord(id);
           const entry = (row.model_commands || []).find((c) => c && c.model === word);
-          memory.chosen = id;
-          memory.settingsError = null;
-          if (entry && entry.consent === true) { draw(); return; }   // drawn with the warning; the consent is its own write
+          if (entry && entry.consent === true) return;
           if (id === fixedRow(row)) { memory.chosen = null; draw(); return; }
           const name = agent();
+          memory.settingsError = null;
           write(async () => { await ctx.api.setModel(project(), name, word); memory.chosen = null; },
             (text) => { memory.chosen = null; memory.settingsError = text; });
         },
@@ -273,8 +284,13 @@ export function mount(first) {
         // the agent's own conversation (G-32): the planning agent's is the project conversation (D-10), any other's `agent:<name>`
         // the job a `say` answers with (202) is followed to its end, as the feed's Team column does: the service gives its id as a number, the read cache
         // follows ids written as text; a job that failed puts the line back among the unsent ones, which the chat draws as "not sent"
+        // a line the policy withholds, or a typed decision command, is not sent: the chat says why (decisions REQ-23, REQ-24)
         onSend: (text) => {
           if (!text.trim()) return;
+          if (agent() !== PLANNING && !threadsOpen(ctx.api)) return;
+          if (!allowed("say")) { memory.sayNote = null; draw(); return; }        // the withheld line is drawn by chatWith (sayWithheld)
+          if (typedDecision(text)) { memory.sayNote = DECIDE_ON_CARD; draw(); return; }      // the draft stays in the composer
+          memory.sayNote = null;
           const p = project();
           const name = agent();
           const composer = screen.drawer.composer();
@@ -283,7 +299,7 @@ export function mount(first) {
             if (composer) composer.clear();
             const id = job && typeof job === "object" ? /** @type {{ job?: unknown }} */ (job).job : undefined;
             if (typeof id === "string" || typeof id === "number") follow({ .../** @type {object} */ (job), job: String(id), project: p }, `${p}/${name}`, text);
-          }, () => { memory.unsent = [...(memory.unsent || []), text]; if (composer) composer.clear(); });
+          }, (t) => { memory.unsent = [...(memory.unsent || []), text]; memory.sayNote = t; if (composer) composer.clear(); });
         },
         // memory (G-37): the item in edit, the filter and the erase dialog are kept here, so that a redraw keeps them; the writes send what was drawn
         onFilter: (on) => { memory.filter = on; draw(); },
@@ -354,7 +370,7 @@ export function mount(first) {
       agents: use(reads, { project: p, read: "agents" }, api.agents, p),
       status: use(reads, { project: p, read: "status" }, api.status, p),
       profile: use(reads, { project: p, read: "profile" }, api.profile, p, name),
-      conversation: use(reads, { project: p, read: "conversation" }, api.conversation, p, { conversation: chatKey(name) }),
+      conversation: name !== PLANNING && !threadsOpen(api) ? MISSING : use(reads, { project: p, read: "conversation" }, api.conversation, p, { conversation: chatKey(name) }),
       timeline: use(reads, { project: p, read: "timeline" }, api.timeline, p, { agent: name }),
       memories: use(reads, { project: p, read: "memories" }, api.memories, p, name),
       standing: use(reads, { project: p, read: "standing-list" }, api.standingList, p),
@@ -385,7 +401,8 @@ export function mount(first) {
       timeline: stateOf(handles.timeline), memories: stateOf(handles.memories), standing: stateOf(handles.standing), autonomy: stateOf(handles.autonomy),
       delegations: stateOf(handles.delegations), holding: stateOf(handles.holding), states: stateOf(handles.states),
       pending: pending ? { value: /** @type {any} */ (pending.value) || null, error: pending.error, loaded: pending.loaded } : { value: null, error: null, loaded: false },
-      memory,
+      memory, threadClosed: agent() !== PLANNING && !threadsOpen(ctx.api),
+      sayWithheld: ctx.can("say") ? null : lineText(["say"]),
     });
     drawnConsent = out.consent;
     drawnProfile = out.profile;
@@ -407,6 +424,14 @@ export function mount(first) {
 
   return {
     update,
+    /** The tour shows a tab of the drawer (it presses nothing and sends nothing): false while the drawer does not hold that agent. @param {string} name @param {"Profile" | "Settings"} tab */
+    showTab(name, tab) {
+      hold();
+      if (!name || agent() !== name) return false;
+      memory.tab = tab;
+      draw();
+      return true;
+    },
     dispose() {
       release();
       drawnConsent = null;

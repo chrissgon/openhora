@@ -1,9 +1,10 @@
 // The gallery's section of the guide and the tour (UB-13): its fictional data and every state the boards draw, built once as a function and drawn for
 // the dark column and again for the light one. The world, the top bar, the icon bar and the left list are stand-ins; the inbox icon is UB-01's own button.
-// The pictures of the parts' places are not shipped yet, so each stands as the dashed box.
+// The pictures of the parts' places are the shipped files (interface/guide/), each column showing the one of its own theme.
 
 import { h } from "../js/dom.js";
 import { icon } from "../js/frame/icons.js";
+import { pictureOf } from "../js/app/models/guide-pictures.js";
 import { createGuide, guidePart, laneBlock, guideHead, guideTabBar, statePill, partMark, commandField, panelLink, tourButton, partPicture, agentLine } from "../js/blocks/guide.js";
 import { guideTabs } from "../js/blocks/guide-model.js";
 import { createTour, spotlight, spotRing } from "../js/blocks/tour.js";
@@ -82,6 +83,8 @@ const CAPTIONS = {
   "ub-13/bubble": "Owl bubble, default: the owl’s avatar (the bust, with its state mark), the step’s text, Close, the count “2 of 5” and Back and Next. Focus moves into the bubble when a step opens: here on its text, with the bubble’s own ring",
   "ub-13/bubble-last": "Last step: Next reads “Finish” and ends the tour; the guide opens again at the part the tour started from",
   "ub-13/spotlight": "Spotlight alone: the hole is the real element (here the inbox icon), a 2 px theme ring round it, and everything else is dimmed by half black. The toasts stay above the dimming; the inbox is the lit element here, so its count is lit with it (when another element is the step’s, the count dims with its icon). Under reduced motion it appears with no fade",
+  "ub-13/bubble-above": "Owl bubble above its element, the tail pointing down, when there is no room under it",
+  "ub-13/bubble-left": "Owl bubble left of a tall element at the right on a computer, the tail level with the element’s head",
   "ub-13/bubble-first": "First step: Back is disabled, the count reads “1 of 5”; the bubble keeps its place and size",
   "ub-13/bubble-keyboard": "Keyboard: Tab goes to the controls in the bubble. Focus-visible on Back, on Next and on Close, each with the ring of the library",
   "ub-13/step-1": "Step 1 of 5, a hidden panel: the person hid the list with [ , so the tour shows it for this step (the handle is not drawn) and hides it again when the tour ends. The spotlight is the list (the rail stays, dimmed); the toast stays above the dimming and the inbox count is dimmed with its icon, since the inbox is not the step’s element",
@@ -114,7 +117,7 @@ const CAPTIONS = {
 // --- the helpers -------------------------------------------------------------------------------------------------------------------------------------
 
 const none = () => {};
-const HANDLERS = { onCopy: none, onLink: none, onTour: none, agentHref: () => "#", agentLook: (agent) => LOOKS[agent], agentState: () => "idle", pictureOf: () => null };
+const HANDLERS = { onCopy: none, onLink: none, onTour: none, agentHref: () => "#", agentLook: (agent) => LOOKS[agent], agentState: () => "idle", pictureOf: (id) => pictureOf(id, "../guide/") };
 
 function cell(state, ...content) {
   return h("figure", { class: "wb-gal-cell", "data-state": state }, h("div", { class: "wb-blk" }, ...content), h("figcaption", { text: CAPTIONS[state] }));
@@ -201,7 +204,7 @@ function parts(col) {
   };
   col.append(
     cell("ub-13/tour-button", alone(...tours.flat())),
-    cell("ub-13/picture", alone(partPicture("Sources", null), partPicture("Phone pairing", null))),
+    cell("ub-13/picture", alone(partPicture("Sources", pictureOf("sources", "../guide/")), partPicture("Phone pairing", pictureOf("phone-pairing", "../guide/")))),
     cell("ub-13/link", alone(...links.flat(), label("A long link wraps whole"), panelLink("Open the control room’s Phones section, where Pair a phone is a control", none))),
     cell("ub-13/tabs", h("div", { class: "wb-gal-stack wb-gal-w380" },
       label("Default: Basics selected, the guide’s first run"), tabs(FIRST, "basics"),
@@ -247,6 +250,8 @@ function tourParts(col) {
     cell("ub-13/spotlight", h("div", { class: "wb-gal-gd-stand" }, h("div", { class: "wb-blk wb-gal-gd-bar" }, lit, helpTool(false)))),
     cell("ub-13/bubble-first", h("div", { class: "wb-gal-w380" }, bubble(1).el)),
     cell("ub-13/bubble-keyboard", h("div", { class: "wb-gal-stack wb-gal-w380" }, ...keyboard)),
+    cell("ub-13/bubble-above", h("div", { class: "wb-gal-gd-stage" }, place("a", 2, { side: "above" }))),
+    cell("ub-13/bubble-left", h("div", { class: "wb-gal-gd-stage" }, place("l", 2, { side: "left" }))),
   );
 }
 

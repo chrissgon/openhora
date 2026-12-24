@@ -468,3 +468,59 @@ console.log(JSON.stringify(out));
     request, _ = tracked(STATUS)
     assert request["title"] in out["follow"]
     assert out["toasts"] >= 1
+
+
+# --- the terminal toast's notice (TERM-TOAST) -----------------------------------------------------------------------------------------------
+
+
+@needs_node
+def test_the_terminal_notice_of_each_state_on_each_layout_and_a_closed_key(tmp_path):
+    out = run(tmp_path, """
+const s = (state, command = null) => ({ state, command, message: null });
+const at = (service, layout, closed = []) => C.terminalNoticeOf(service, { project: "northwind-site", layout, address: "192.0.2.10:8443", closed });
+const accept = "openhora accept-config --project northwind-site";
+Object.assign(out, {
+  deskLost: at(s("unreachable"), "desk"), phoneLost: at(s("unreachable"), "phone"),
+  refused: at(s("not-accepted", accept), "desk"), refusedPhone: at(s("not-accepted", accept), "phone"), noCommand: at(s("not-accepted"), "desk"),
+  none: ["ready", "loading", "empty", "unknown-project"].map((state) => at(s(state, accept), "desk")),
+  closedLost: at(s("unreachable"), "desk", ["unreachable"]), closedRefused: at(s("not-accepted", accept), "desk", new Set([`not-accepted\\nnorthwind-site\\n${accept}`])),
+  otherCommand: at(s("not-accepted", accept + " --sha256 aa"), "desk", [`not-accepted\\nnorthwind-site\\n${accept}`]),
+  otherProject: C.terminalNoticeOf(s("not-accepted", accept), { project: "harbor-app", layout: "desk", address: "a:1", closed: [`not-accepted\\nnorthwind-site\\n${accept}`] }),
+});
+""")
+    accept = "openhora accept-config --project northwind-site"
+    assert out["deskLost"] == {"key": "unreachable", "kind": "unreachable", "address": None, "retry": True}, "the computer: Try again, no address"
+    assert out["phoneLost"] == {"key": "unreachable", "kind": "unreachable", "address": "192.0.2.10:8443", "retry": False}, "the phone: the address, and it polls"
+    key = f"not-accepted\nnorthwind-site\n{accept}"
+    assert out["refused"] == {"key": key, "kind": "not-accepted", "command": accept} == out["refusedPhone"]
+    assert out["noCommand"] is None, "a project not accepted waits for the command a 412 gave"
+    assert out["none"] == [None] * 4
+    assert out["closedLost"] is None and out["closedRefused"] is None, "a closed key gives no notice"
+    assert out["otherCommand"]["command"].endswith("--sha256 aa"), "a configuration changed again is a new notice"
+    assert out["otherProject"]["key"].startswith("not-accepted\nharbor-app\n"), "another project's key is its own"
+
+
+@needs_node
+def test_the_kept_notices_forget_a_key_when_its_state_ends(tmp_path):
+    out = run(tmp_path, """
+const s = (state) => ({ state, command: null, message: null });
+const key = `not-accepted\\n${PID}\\ncmd`;
+const accepted = { projects: PROJECTS.projects.map((p) => ({ ...p, config: { ...p.config, accepted: true } })) };
+const refused = { projects: PROJECTS.projects.map((p) => ({ ...p, config: { ...p.config, accepted: false } })) };
+const keep = (closed, service, projects, reads = {}) => [...C.keptNotices(closed, { service, projects, reads })];
+Object.assign(out, {
+  lostStill: keep(["unreachable"], s("unreachable"), accepted), lostEnded: keep(["unreachable"], s("ready"), accepted), lostLoading: keep(["unreachable"], s("loading"), null),
+  refusedStill: keep([key], s("not-accepted"), refused), acceptedEnded: keep([key], s("ready"), accepted, { [PID]: {} }),
+  list412: keep([key], s("not-accepted"), accepted, { [PID]: { notAccepted: true } }),
+  unknownProject: keep([key], s("loading"), null), switched: keep([key], s("ready"), accepted, { [PID]: { notAccepted: true } }),
+  both: keep(["unreachable", key], s("unreachable"), refused), stranger: keep(["something else"], s("ready"), accepted),
+});
+""", PROJECTS=PROJECTS, PID=PID)
+    key = f"not-accepted\n{PID}\ncmd"
+    assert out["lostStill"] == ["unreachable"] and out["lostEnded"] == [] and out["lostLoading"] == [], "unreachable is forgotten as soon as the service is not unreachable"
+    assert out["lostLoading"] == [], "(loading is not unreachable)"
+    assert out["refusedStill"] == [key] and out["acceptedEnded"] == [], "a not-accepted key is forgotten once the project is accepted"
+    assert out["list412"] == [key], "the list says accepted but a read answered 412: not accepted still"
+    assert out["unknownProject"] == [key], "a list not read yet forgets nothing"
+    assert out["switched"] == [key], "switching to another project and back forgets nothing: the key names its project"
+    assert out["both"] == ["unreachable", key] and out["stranger"] == [], "only the two known kinds of key are kept"

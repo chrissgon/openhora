@@ -88,7 +88,7 @@ export function createScreen({ layout = "desk", backdrop, handlers = {}, agentLo
 
   const drawer = createAgentDrawer({
     onFollow: none, onPause: none, onResume: none, onSend: none, onOpenDecision: none, onOpenTask: none, onShowMore: none, onSaveProfile: none, onAccept: none,
-    onReject: none, onMode: none, onModel: none, onConsent: none, onCopy: () => false, href: () => "#", lookOf: agentLook,
+    onReject: none, onMode: none, onModel: none, onPick: none, onConsent: none, onCopy: () => false, href: () => "#", lookOf: agentLook,
     ...own,
     onClose: close,
     onTab(tab) {

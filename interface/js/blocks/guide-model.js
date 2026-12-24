@@ -4,6 +4,8 @@
 
 /** @typedef {"done" | "to-do" | "not-available-yet" | "could-not-be-read"} PartState */
 
+/** A part's picture: the file of each theme, relative to the document, and its size in pixels. @typedef {{ light: string, dark: string, width: number, height: number }} GuidePicture */
+
 /**
  * One command of a part: its label and the runtime's string, or null when the runtime cannot write it safely; then `sentence` is the part's sentence
  * shown alone, with no code block and no Copy.

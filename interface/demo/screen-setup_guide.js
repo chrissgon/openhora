@@ -4,6 +4,7 @@
 // it: the decision toast stands beside the drawer on a computer, and the phone draws no toast. The tabs, Close and the help tool work in the page; a part's
 // link and its tour button go to the section of the screen the board links to, and Copy copies when the browser lets the page. Nothing is fetched.
 
+import { pictureOf } from "../js/app/models/guide-pictures.js";
 import { createScreen } from "../js/screens/setup_guide.js";
 import { CHROME, dressDesk, dressPhone, agentLook } from "./screens-data.js";
 import { PARTS, LANE, LINKS, TOUR } from "./screen-setup_guide-data.js";
@@ -24,7 +25,7 @@ function copy(text) {
 }
 
 const HANDLERS = {
-  guide: { onCopy: copy, onLink: (/** @type {string} */ id) => go(LINKS[id]), onTour: () => go(TOUR), agentHref: () => "#screen-04" },
+  guide: { onCopy: copy, onLink: (/** @type {string} */ id) => go(LINKS[id]), onTour: () => go(TOUR), agentHref: () => "#screen-04", pictureOf: (/** @type {string} */ id) => pictureOf(id, "../guide/") },
 };
 
 const GUIDE = { state: /** @type {const} */ ("ready"), parts: PARTS, lane: LANE };

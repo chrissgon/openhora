@@ -11,7 +11,7 @@ networked script or that a standing effect policy covers: limit L33), and it is 
 its exact content (runtime/routines.py, `content`). It carries no mode, cap, policy or standing approval of its own: the tasks a fire
 creates are the area agents' tasks, count against their daily caps and follow their modes.
 
-A routine may have a language of its own (issue #899; runtime/language.py has the tag rule): set in the terminal or on the page, never
+A routine may have a language of its own (issue #899; runtime/language.py has the tag rule): set in the terminal or by the service, never
 from a messaging app, part of the approved content only when set, and at a fire written on the request and on every task that runs a
 skill. Without one the routine follows the project's `language` setting. The page approves a routine that has one only when it says it
 showed it (`language_shown`).
@@ -273,15 +273,15 @@ def _language_given(channel, language):
     return ops_language.checked(language)
 
 
-def _require_language_shown(routine_id: int, channel, shown: str | None, language: str | None) -> None:
+def _require_language_shown(channel, shown: str | None, language: str | None) -> None:
     """A person approves no language they were not shown. The terminal's preview prints the content, so it may say nothing;
     every other channel says which language it showed, and nothing means none."""
     given = shown or None
     if given == language or (given is None and channel in (None, "terminal")):
         return
     if given is None:
-        raise core.OpsError(f"This routine has its own language, {language}, and the page does not show it yet, so it was not approved. "
-                            f"For now, approve it with the command routine-approve --id {routine_id}.", 1)
+        raise core.OpsError(f"This routine has its own language, {language}, and you were not shown it, so it was not approved. "
+                            "Open the page again, check the language and approve.", 1)
     raise core.OpsError("The language shown is not the routine's language, so it was not approved. Open the routine again and check it.", 1)
 
 
@@ -431,7 +431,7 @@ def routine_approve(project: str, routine_id: int, sha256: str | None = None, la
     shown = _preview(ctx, record)
     if sha256 != shown["sha256"]:
         raise _other_hash(shown["sha256"], sha256)
-    _require_language_shown(routine_id, channel, language_shown, shown["content"].get("language"))
+    _require_language_shown(channel, language_shown, shown["content"].get("language"))
     try:
         core._stored(ctx, ctx["store"].routine_approve, routine_id, sha256=sha256, by="user", content=shown["content"], read=record)
     except core.OpsError as refused:

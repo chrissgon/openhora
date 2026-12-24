@@ -50,7 +50,7 @@ import { agentHash, controlHash, objectHash, OBJECT_RULES } from "../routes.js";
  * @typedef {{ requests?: RequestRow[], pending?: PendingRow[], held?: HeldRow[] }} StatusAnswer
  * @typedef {{ name: string, pack?: string | null, enabled?: boolean, acting_mode?: string | null, queued?: number, max_runs_per_day?: number,
  *   max_usd_per_day?: number, runs_today?: number, usd_today?: number, usd_recorded?: number, usd_reserved?: number, runs_total_today?: number,
- *   caps_in_use?: { runs?: boolean, spend?: boolean } }} AgentRow
+ *   caps_in_use?: { runs?: boolean, spend?: boolean }, max_parallel?: number }} AgentRow
  * @typedef {{ agents?: AgentRow[] }} AgentsAnswer
  * @typedef {{ pending?: PendingRow[] }} PendingAnswer
  * @typedef {{ agent?: string | null, usd_recorded?: number, usd_reserved?: number, runs_total_today?: number }} CapRow
@@ -68,30 +68,35 @@ import { agentHash, controlHash, objectHash, OBJECT_RULES } from "../routes.js";
  * @typedef {{ area?: string, agent?: string }} AreaRow
  * @typedef {{ areas?: AreaRow[], language?: string }} ConfigAnswer
  * @typedef {{ now?: string, offset_minutes?: number, zone?: string }} ClockAnswer
+ * @typedef {{ day?: string, lines?: Record<string, unknown>[] }} FeedDayAnswer
  */
 
 /**
  * One project's answers. A read not made yet is left out (or null); `notAccepted` is set when a read of the project answered 412. The reads of the routes
- * the service does not have yet (G-1, G-9, G-19, G-20, G-21, G-24) are left out while they are not read or failed.
+ * the service does not have yet (G-1, G-9, G-15, G-19, G-20, G-21, G-24) are left out while they are not read or failed.
  * @typedef {{ status?: StatusAnswer | null, agents?: AgentsAnswer | null, pending?: PendingAnswer | null, costs?: CostsAnswer | null, notAccepted?: boolean,
  *   agentStates?: AgentStatesAnswer | null, doingNow?: DoingNowAnswer | null, platforms?: PlatformsAnswer | null, credentials?: CredentialsAnswer | null,
- *   live?: LiveAnswer | null, configRead?: ConfigAnswer | null, clock?: ClockAnswer | null }} ProjectReads
+ *   live?: LiveAnswer | null, configRead?: ConfigAnswer | null, clock?: ClockAnswer | null, feedDay?: FeedDayAnswer | null }} ProjectReads
  */
 
 /**
  * The page's own memory the chrome needs, kept by the shell for the session (agents REQ-86, ASSUMPTION-6: in memory, never in storage).
  * `selected`: the service name of the agent whose drawer is open (the route's agent). `follow`: the request the person chose to follow in the chosen project. `baseline`: the decision keys (`decisionKey`) open when the page loaded, which
  * raise no toast (decisions NFR-4: a toast is a decision that opened after the page loaded). `closed`: the decision keys whose toast the person closed.
- * @typedef {{ tab?: Tab, query?: string, stateFilters?: string[], projectFilters?: string[], open?: boolean, selected?: string | null, inboxOpen?: boolean,
+ * `group`: the project whose group is open in the list's accordion (agents REQ-58), null for none; not given, the chosen project's.
+ * @typedef {{ tab?: Tab, query?: string, stateFilters?: string[], projectFilters?: string[], group?: string | null, open?: boolean, selected?: string | null, inboxOpen?: boolean,
  *   follow?: number | null, baseline?: Iterable<string>, closed?: Iterable<string>, shifted?: boolean }} ChromeMemory
  */
 
 /**
- * @typedef {{ projects: ProjectsAnswer | null, reads?: Record<string, ProjectReads>, chosen?: string | null, memory?: ChromeMemory, prefs: PrefValues }} ChromeInput
+ * @typedef {{ projects: ProjectsAnswer | null, reads?: Record<string, ProjectReads>, chosen?: string | null, city?: boolean, memory?: ChromeMemory, prefs: PrefValues }} ChromeInput
  */
 
 /** The planning agent's service name: the reception (agents REQ-6, REQ-85). A task, a request or a decision with no agent is the reception's. */
 export const PLANNING = "planning";
+
+/** The phone bar's title away from a project. */
+export const CITY_TITLE = "City";
 /** The reception's row name (agents REQ-85) and its room's key (the board route's id, `routes.js` OBJECT_RULES.board). */
 export const RECEPTION = Object.freeze({ name: "Reception", key: "reception" });
 
@@ -616,7 +621,7 @@ export function agentRowHash(projects, project, shown) {
  * @param {ChromeInput} input
  * @returns {ChromeModel}
  */
-export function chromeOf({ projects, reads = {}, chosen = null, memory = {}, prefs }) {
+export function chromeOf({ projects, reads = {}, chosen = null, city = false, memory = {}, prefs }) {
   const entries = listOf(projects && projects.projects);
   const entry = entries.find((p) => p.id === chosen) || null;
   const own = entry ? reads[entry.id] : undefined;
@@ -635,7 +640,7 @@ export function chromeOf({ projects, reads = {}, chosen = null, memory = {}, pre
   const list = {
     state: !projects || (entry && (!own || !own.agents)) ? "loading" : "ready", open: memory.open !== false, tab: memory.tab || "rooms",
     query: memory.query || "", stateFilters: [...(memory.stateFilters || [])], projectFilters: [...(memory.projectFilters || [])],
-    projects: listProjects, chosen: selected, counters: entry ? countersOf(own, accepted) : null,
+    projects: listProjects, chosen: selected, ...(memory.group !== undefined ? { group: memory.group } : {}), counters: entry ? countersOf(own, accepted) : null,
     selected: memory.selected ? shownName(memory.selected) : null,
   };
   const follow = entry ? followOf(own, memory.follow, accepted) : followOf(undefined, null);
@@ -643,6 +648,50 @@ export function chromeOf({ projects, reads = {}, chosen = null, memory = {}, pre
     : { project: "", agents: [], accepted: true, statesRead: true, selected: null };
   const toasts = toastsOf(projects, reads, memory);
   /** @type {PhoneModel} */
-  const phone = { projects: switcher, selected, inbox, credentials, live, notLive, inboxOpen: Boolean(memory.inboxOpen) };
+  // away from a project (the city, the inbox) the phone's bar says "City" and names no project, whoever draws the shell last (the settings layer draws it too)
+  const phone = { projects: switcher, selected: city ? null : selected, inbox, credentials, live, notLive, inboxOpen: Boolean(memory.inboxOpen), ...(city ? { title: CITY_TITLE } : {}) };
   return { top, list, follow, rail, toasts, controls: { canEdit: false }, phone, spend: spendOf(projects, reads) };
+}
+
+/**
+ * The terminal toast's notice for the service's state (a notice about the whole service or project that tells the person to act outside the page), or null.
+ * The service unreachable has the key "unreachable": on the computer it carries Try again and no address, on the phone the address and no Try again (the phone
+ * polls each second). A project not accepted waits for the `next` command a 412 gave and is keyed by the project and that command, so a configuration changed
+ * again is a new notice. A closed key gives null: the person closed it, and it stays closed until its state ends (`keptNotices`) or the page reloads.
+ * @param {import("../mount/index.js").ServiceState} service
+ * @param {{ project: string | null, layout: "desk" | "phone", address: string, closed?: Iterable<string> }} input
+ * @returns {import("../../blocks/toasts-model.js").TerminalNotice | null}
+ */
+export function terminalNoticeOf(service, { project, layout, address, closed = [] }) {
+  const gone = new Set(closed);
+  /** @type {import("../../blocks/toasts-model.js").TerminalNotice | null} */
+  let notice = null;
+  if (service.state === "unreachable") {
+    notice = { key: "unreachable", kind: "unreachable", address: layout === "phone" ? address : null, retry: layout !== "phone" };
+  } else if (service.state === "not-accepted" && service.command && project) {
+    notice = { key: `not-accepted\n${project}\n${service.command}`, kind: "not-accepted", command: service.command };
+  }
+  return notice && !gone.has(notice.key) ? notice : null;
+}
+
+/**
+ * The closed notice keys that still stand. "unreachable" is forgotten as soon as the service is no longer unreachable, so a later outage shows again; a
+ * not-accepted key is forgotten as soon as its project is accepted (the list says so and no read answered 412), so a later 412 shows again. A project that
+ * is not in the list (or a list not read yet) keeps its key. Switching to another project and back forgets nothing.
+ * @param {Iterable<string>} closed
+ * @param {{ service: import("../mount/index.js").ServiceState, projects: ProjectsAnswer | null, reads: Record<string, ProjectReads> }} input
+ * @returns {Set<string>}
+ */
+export function keptNotices(closed, { service, projects, reads }) {
+  const kept = new Set(/** @type {string[]} */ ([]));
+  for (const key of closed) {
+    if (key === "unreachable") {
+      if (service.state === "unreachable") kept.add(key);
+    } else if (key.startsWith("not-accepted\n")) {
+      const id = key.split("\n")[1];
+      const entry = listOf(projects && projects.projects).find((p) => p.id === id);
+      if (!entry || !isAccepted(entry, reads[id])) kept.add(key);
+    }
+  }
+  return kept;
 }

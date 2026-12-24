@@ -13,7 +13,7 @@ import { CHROME, dressDesk, dressPhone, agentLook } from "./screens-data.js";
 export const BRAND_GUIDE = {
   state: "ready", id: "brand-guide", status: "ok", type: "file", versionsCount: 4, updated: "28 Nov", description: "The brand guide: logo, colours and voice.",
   canWrite: true, canOpen: true, origin: "docs/brand/guide.pdf", back: "Archive",
-  newest: { name: "guide.pdf", fileType: "pdf", size: "2.1 MiB", date: "28 Nov 2026 10:00", warnings: "none" },
+  newest: { name: "guide.pdf", fileType: "pdf", size: "2.1 MB", date: "28 Nov 2026 10:00", warnings: "none" },
   versions: [
     { label: "v4 · guide.pdf · 28 Nov 10:00", name: "v4 guide.pdf" }, { label: "v3 · guide.pdf · 21 Nov 09:30", name: "v3 guide.pdf" },
     { label: "v2 · guide.pdf · 14 Nov 16:45", name: "v2 guide.pdf" }, { label: "v1 · guide.pdf · 7 Nov 11:20", name: "v1 guide.pdf" },

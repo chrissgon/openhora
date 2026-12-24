@@ -7,16 +7,16 @@
 // The other states the boards list (UB-11c): loading (no building drawn until the read answers), one building, empty with no project (the sentence, the
 // service's start line and its Copy field), the service unreachable (the band in the follow bar's place on a computer, the shell's notice on a phone; the
 // city last read stays drawn) and the canvas not available (the line and the twin list "Projects" shown whole).
-// The city is this screen's own world: the backdrop the caller gives is the building (SCREEN-3), which the city never draws. The city's art (its ground,
-// its lawn, its streets and its buildings) is not exported yet, so the ground is the plain ground colour and its place is captioned as missing.
+// The city is this screen's own world: the backdrop the caller gives is the building (SCREEN-3), which the city never draws. The world (city_view-world.js) is one
+// scene and one camera for the whole city and for every building in it; the painter it is given makes every picture, and the screen imports none of the office's art.
 
 import { h } from "../dom.js";
-import { buildingLabel } from "../blocks/world-labels.js";
-import { WORLD_WORDS, brackets, missingArt, placeAt } from "../blocks/world-marks.js";
 import { createWorldTwin } from "../blocks/world-twin.js";
 import { canvasFallback, noProjectCard } from "../blocks/world-states.js";
-import { note } from "../blocks/dialog.js";
+import { NOTICE_WORDS } from "../blocks/toasts-model.js";
 import { createDesktopFrame, createPhoneFrame } from "./frame.js";
+import { createWorld } from "./city_view-world.js";
+import { WORLD_WORDS } from "../blocks/world-marks.js";
 
 /**
  * @typedef {import("./frame.js").Layout} Layout
@@ -33,8 +33,16 @@ import { createDesktopFrame, createPhoneFrame } from "./frame.js";
  */
 
 /**
- * A project of the city: one building. `agents` and `waiting` are what the twin list says of it when the picture cannot be drawn.
- * @typedef {{ id: string, name: string, agents?: number, waiting?: boolean }} CityProject
+ * A project of the city: one building. `floors` is the number of its area rooms (1 to 4; a project whose agents are not read has none, and one floor is
+ * drawn); `agents` and `waiting` are what the twin list says of it when the picture cannot be drawn.
+ * @typedef {{ id: string, name: string, floors?: number, agents?: number, waiting?: boolean }} CityProject
+ */
+
+/**
+ * @typedef {{ w: number, h: number, data: Uint8ClampedArray<ArrayBuffer> }} Pixels
+ * @typedef {import("./city_view-world.js").WorldPainter} WorldPainter the world's painter: the paint service's pictures and the caches
+ * @typedef {import("./city_view-world.js").FacadeData} FacadeData what a building's facade is drawn from
+ * @typedef {import("./city_view-world.js").WorldHooks} WorldHooks
  */
 
 /**
@@ -44,55 +52,40 @@ import { createDesktopFrame, createPhoneFrame } from "./frame.js";
  */
 
 /**
- * The screen's model: the city's state, its projects in the city's order, the building pointed at (or null), the service's start line (the empty state) and
- * its address (the phone's notice), and the models of the chrome's blocks (a part the layout does not draw is not read).
+ * The screen's model: the city's state, its projects in the city's order, the service's start line (the empty state)
+ * and the models of the chrome's blocks (a part the layout does not draw is not read).
  * @typedef {{
- *   state: CityState, projects: CityProject[], pointed?: string | null, startCommand?: string, address?: string,
+ *   state: CityState, projects: CityProject[], dress?: string | null, startCommand?: string, plan?: import("./city_view-world.js").WorldModel["plan"],
+ *   interiors?: import("./city_view-world.js").WorldModel["interiors"], facades?: Record<string, FacadeData>, light?: import("./city_view-world.js").WorldModel["light"],
  *   top: TopModel, list: ListModel, toasts: ToastsModel, controls: { canEdit: boolean }, panel: PanelModel, phone: PhoneModel,
  * }} CityModel
  */
 
 /**
- * The screen's handlers: the frame's (each block's), opening a project's building, trying the service again, and the clipboard and timer of the empty
- * state's Copy field (the tests replace them).
- * @typedef {FrameHandlers & { onOpen?: (id: string) => void, onRetry?: () => void, copy?: Copier, later?: Later }} CityHandlers
+ * The screen's handlers: the frame's (each block's), opening a project's building, and the clipboard and timer of the empty
+ * state's Copy field (the tests replace them). Trying the service again is the terminal toast's, a handler of the toasts block.
+ * @typedef {FrameHandlers & { onOpen?: (id: string) => void, copy?: Copier, later?: Later, world?: WorldHooks }} CityHandlers
  */
 
-/** The band of the service unreachable (UB-11c), in the follow bar's place on a computer. */
-export const UNREACHABLE = "The service could not be reached. Is it still running?";
-/** The caption of the city's art, which the export lacks (the boards' words). */
-export const CITY_ART = "city art: not exported yet";
+/** The line of the service unreachable (UB-11c): the terminal toast's sentence on a computer (the phone's names the address). */
+export const UNREACHABLE = NOTICE_WORDS.unreachable;
 /** The phone's list drawer: across the column, no handle, no way back to the city it stands in. */
 const PHONE_LIST = Object.freeze({ drawer: true, back: false });
 
 /**
- * Where the boards draw the buildings, in the city's order, in px of the world: the box's top left corner and size; the label stands centred over the box's
- * top edge. A project past the last slot is in the twin list only.
- * @type {Readonly<Record<Layout, ReadonlyArray<{ x: number, y: number, w: number, h: number }>>>}
- */
-export const SLOTS = Object.freeze({
-  desk: Object.freeze([{ x: 500, y: 130, w: 240, h: 170 }, { x: 780, y: 636, w: 240, h: 170 }, { x: 1100, y: 130, w: 240, h: 170 }]),
-  phone: Object.freeze([{ x: 25, y: 220, w: 150, h: 100 }, { x: 120, y: 544, w: 150, h: 100 }, { x: 215, y: 220, w: 150, h: 100 }]),
-});
-
-/**
- * The city's world: the ground, the caption of the missing art, one building per project with its label, the twin list (clipped until it holds the focus)
+ * The city's world: the one world of the camera (the ground, the buildings and, when zoomed in, their interiors), the twin list (clipped until it holds the focus)
  * and the place of the states' cards.
  * @param {Layout} layout
- * @param {{ onOpen: (id: string) => void }} handlers
+ * @param {{ onOpen: (id: string) => void, painter: WorldPainter, service?: { tick: () => void, busy: boolean }, hooks: WorldHooks, dpr?: () => number, glass?: (dress: string | null, plan: any) => any[], clock?: import("./building_view.js").Clock,
+ *   cityRest?: { x: number, y: number, zoom: number } | null, view: { given?: { zoom: number, ox: number, oy: number } | null, measure?: () => import("../office/camera-control.js").Measure | null, store?: ReturnType<typeof import("./city_view-world.js").createStore> } }} options
  */
-function createCity(layout, { onOpen }) {
+function createCity(layout, { onOpen, painter, service, hooks, dpr, glass, clock, cityRest, view }) {
   /** @type {CityModel | null} */
   let model = null;
-  /** @type {string | null} */
-  let pointed = null;
-  const caption = h("div", { class: "wb-scr-02-cap" }, missingArt(CITY_ART));
-  const buildings = h("div", { class: "wb-scr-02-blds" });
-  const twin = createWorldTwin({ onOpen: (entry) => onOpen(entry.id), onFocusEntry: (entry) => point(entry ? entry.id : null) });
+  const world = createWorld({ layout, painter, ...(service ? { service } : {}), hooks: { ...hooks, onOpen }, ...(dpr ? { dpr } : {}), ...(glass ? { glass } : {}), ...(clock ? { clock } : {}), cityRest: cityRest || null, ...view });
   const fallbackTwin = createWorldTwin({ onOpen: (entry) => onOpen(entry.id), clipped: false });
-  const twinPlace = h("div", { class: "wb-scr-02-twin" }, twin.el);
   const state = h("div", { class: "wb-scr-02-state", hidden: true });
-  const el = h("div", { class: `wb-scr-02-city is-${layout}`, "data-state": "ready" }, caption, buildings, twinPlace, state);
+  const el = h("div", { class: `wb-scr-02-city is-${layout}`, "data-state": "ready" }, world.el, world.twinPlace, state);
 
   /** @type {{ command: string, el: HTMLElement } | null} */
   let card = null;
@@ -101,53 +94,19 @@ function createCity(layout, { onOpen }) {
   /** @type {{ copy?: Copier, later?: Later }} */
   let clip = {};
 
-  /** @type {Map<string, { box: HTMLElement, project: CityProject, slot: { x: number, y: number, w: number, h: number } }>} */
-  let drawnBuildings = new Map();
-
-  /**
-   * A building: its box where the board draws it (the art is not exported, so the box is the dashed place), with its label centred over the box's top
-   * edge inside it, so that the label opens the building too. `mark` gives it its label and, while it is pointed at, the brackets.
-   * @param {CityProject} project
-   * @param {{ x: number, y: number, w: number, h: number }} slot
-   */
-  function building(project, slot) {
-    const box = h("button", { type: "button", class: "wb-scr-02-bld", tabindex: "-1", "aria-label": `Open ${project.name}`, title: project.name });
-    box.addEventListener("click", () => onOpen(project.id));
-    box.addEventListener("mouseenter", () => point(project.id));
-    box.addEventListener("mouseleave", () => point(null));
-    return placeAt(box, slot.x, slot.y);
-  }
-
-  /**
-   * What gives a building's dashed place its size: an empty canvas inside the 1 px border (its own width and height attributes: the script writes no size
-   * to a style), so that the whole place is the slot's size.
-   * @param {{ w: number, h: number }} slot
-   */
-  function sizer(slot) {
-    return h("canvas", { class: "wb-scr-02-sizer", width: Math.max(0, slot.w - 2), height: Math.max(0, slot.h - 2), "aria-hidden": "true" });
-  }
-
-  /** Each building's label, with the theme edge and the brackets on the one pointed at; the boxes stay, so the pointer never leaves one by a redraw. */
-  function mark() {
-    for (const { box, project, slot } of drawnBuildings.values()) {
-      const marked = pointed === project.id;
-      box.classList.toggle("is-pointed", marked);
-      box.replaceChildren(sizer(slot), placeAt(buildingLabel({ name: project.name, selected: marked }), slot.w / 2, -2), ...(marked ? [brackets()] : []));
-    }
-  }
-
   function draw() {
     if (!model) return;
     const { state: now, projects } = model;
     el.setAttribute("data-state", now);
+    // the city's dress (the calendar's id): the painter dresses the ground and the facades with it
+    if (model.dress) el.setAttribute("data-dress", model.dress);
+    else el.removeAttribute("data-dress");
     const drawn = now === "ready" || now === "unreachable";
-    caption.hidden = now === "no-canvas";
-    const slots = SLOTS[layout];
-    drawnBuildings = new Map((drawn ? projects.slice(0, slots.length) : []).map((project, i) => [project.id, { box: building(project, slots[i]), project, slot: slots[i] }]));
-    buildings.replaceChildren(...[...drawnBuildings.values()].map((b) => b.box));
-    mark();
-    twinPlace.hidden = !drawn;
-    twin.set({ title: WORLD_WORDS.projects, entries: projects.map(({ id, name }) => ({ kind: "project", id, name })) });
+    world.set({
+      plan: drawn && model.plan ? model.plan : null, dress: model.dress || null, facades: model.facades || {}, interiors: model.interiors || {},
+      projects, ...(model.light ? { light: model.light } : {}),
+    });
+    world.twinPlace.hidden = !drawn;
     if (now === "empty") {
       const command = model.startCommand || "";
       if (!card || card.command !== command) card = { command, el: noProjectCard({ command, ...clip }) };
@@ -162,48 +121,43 @@ function createCity(layout, { onOpen }) {
     state.hidden = now !== "empty" && now !== "no-canvas";
   }
 
-  /** The building under the pointer or named by the focused twin entry. @param {string | null} id */
-  function point(id) {
-    if (id === pointed) return;
-    pointed = id;
-    mark();
-  }
-
   /** @param {CityModel} next @param {{ copy?: Copier, later?: Later }} copier */
   function set(next, copier) {
     model = next;
     clip = copier;
-    pointed = next.pointed === undefined ? pointed : next.pointed;
     draw();
   }
 
-  return { el, set, twin, fallbackTwin, pointed: () => pointed };
+  return { el, set, world, twin: world.twin, fallbackTwin };
 }
 
 /**
- * The City view. On a computer it uses the desktop frame without the follow bar and the rail; on a phone the phone frame without the follow bar, the
- * agents' row and the toasts (s2-p draws none of them). `backdrop` is not drawn: the city's world is the screen's own.
- * @param {{ layout: Layout, backdrop: Backdrop, handlers?: CityHandlers, agentLook?: LookOf }} options
+ * The City view. On a computer it uses the desktop frame without the follow bar and the rail; on a phone the phone frame without the follow bar and the
+ * agents' row (s2-p draws none of them), its toasts place holding the terminal toast alone, never a decision toast. `backdrop` is not drawn: the city's world is the screen's own.
+ * @param {{ layout: Layout, backdrop: Backdrop, handlers?: CityHandlers, agentLook?: LookOf, painter: WorldPainter, service?: { tick: () => void, busy: boolean }, dpr?: () => number, glass?: (dress: string | null, plan: any) => any[],
+ *   clock?: import("./building_view.js").Clock, cityRest?: { x: number, y: number, zoom: number } | null,
+ *   view?: { given?: { zoom: number, ox: number, oy: number } | null, measure?: () => import("../office/camera-control.js").Measure | null, store?: ReturnType<typeof import("./city_view-world.js").createStore> } }} options
  */
-export function createScreen({ layout, handlers = {}, agentLook }) {
+export function createScreen({ layout, handlers = {}, agentLook, painter, service, dpr, glass, clock, cityRest, view = {} }) {
+  if (!painter) throw new Error("the city needs its painter");
   const none = () => {};
   const onOpen = handlers.onOpen || none;
-  const onRetry = handlers.onRetry || none;
-  const city = createCity(layout, { onOpen });
+  const city = createCity(layout, { onOpen, painter, ...(service ? { service } : {}), hooks: handlers.world || {}, view, ...(dpr ? { dpr } : {}), ...(glass ? { glass } : {}), ...(clock ? { clock } : {}), cityRest: cityRest || null });
   const cityBackdrop = () => city.el;
   const copier = { ...(handlers.copy ? { copy: handlers.copy } : {}), ...(handlers.later ? { later: handlers.later } : {}) };
 
   if (layout === "phone") {
     // the icon bar's List button opens the list as a drawer and the spend row every meter in the sheet (the frame's `opens`, as SCREEN-26 draws them)
     // the drawer spans the column with no handle, and the city's list has no way back to the city
-    const frame = createPhoneFrame({ backdrop: cityBackdrop, parts: { follow: false, rail: false, toasts: false }, handlers, agentLook, opens: true, listLayout: PHONE_LIST });
+    const frame = createPhoneFrame({ backdrop: cityBackdrop, parts: { follow: false, rail: false }, handlers, agentLook, opens: true, listLayout: PHONE_LIST });
     frame.el.classList.add("wb-scr-02-phone");
     /** @param {CityModel} model */
     function set(model) {
       frame.setPhone(model.phone);
       if (frame.list) frame.list.set({ ...model.list, open: true });
       if (frame.panel) frame.panel.set(model.panel);
-      frame.shell.setNotice(model.state === "unreachable" ? { kind: "unreachable", address: model.address || "" } : null);
+      if (frame.toasts) frame.toasts.set({ ...model.toasts, items: [] });   // s2-p draws no decision toasts: only the terminal toast shows
+      frame.shell.setDim(model.state === "unreachable");
       city.set(model, copier);
     }
     return { el: frame.el, set, frame, city };
@@ -212,10 +166,6 @@ export function createScreen({ layout, handlers = {}, agentLook }) {
   // in the city the list starts with its counters: "Back to the city" leads nowhere here (s2-c)
   const frame = createDesktopFrame({ backdrop: cityBackdrop, parts: { follow: false, rail: false }, handlers, agentLook, listLayout: { back: false } });
   frame.el.classList.add("wb-scr-02-desk");
-  const retry = h("button", { type: "button", class: "pui-btn pui-outline pui-surface", text: "Try again" });
-  retry.addEventListener("click", () => onRetry());
-  const band = h("div", { class: "wb-scr-02-band" }, note("error", UNREACHABLE), retry);
-
   /** @param {CityModel} model */
   function set(model) {
     if (frame.top) frame.top.set(model.top);
@@ -223,9 +173,6 @@ export function createScreen({ layout, handlers = {}, agentLook }) {
     if (frame.toasts) frame.toasts.set(model.toasts);
     if (frame.controls) frame.controls.set(model.controls);
     if (frame.panel) { frame.panel.set(model.panel); frame.setPanel(model.panel.view); }
-    const unreachable = model.state === "unreachable";
-    frame.el.classList.toggle("wb-scr-02-banded", unreachable);
-    frame.setOverlay(unreachable ? band : null, "free");
     city.set(model, copier);
   }
   return { el: frame.el, set, frame, city };

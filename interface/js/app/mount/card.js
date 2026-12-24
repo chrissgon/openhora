@@ -18,7 +18,8 @@
 import { createScreen } from "../../screens/decision_card.js";
 import { agentHash, cardHash } from "../routes.js";
 import { onLoopback } from "../../cards/deliver.js";
-import { cardOf, failureOf, isJobRequest, jobFailureOf, loadingCardOf, localReadsOf, openRows, requestOf } from "../models/card.js";
+import { cardOf, failureOf, handedLine, isJobRequest, jobFailureOf, loadingCardOf, localReadsOf, openRows, requestOf } from "../models/card.js";
+import { plainFileName } from "../models/upload-name.js";
 import { COPY } from "../../blocks/decision-card-model.js";
 import { lineText } from "../../permissions.js";
 import { renderMarkdown } from "../../markdown.js";
@@ -115,7 +116,7 @@ export function createDecision({ redraw, onNext }) {
   let generation = 0;
   const state = {
     busy: /** @type {string | null} */ (null), failure: /** @type {Failure | null} */ (null), plain: false, choosing: false,
-    done: /** @type {string | null} */ (null), reopened: false,
+    done: /** @type {string | null} */ (null), reopened: false, handed: /** @type {string | null} */ (null),
   };
 
   function release() {
@@ -156,7 +157,7 @@ export function createDecision({ redraw, onNext }) {
     generation += 1;
     project = p;
     id = d;
-    state.busy = null; state.failure = null; state.plain = false; state.choosing = false; state.done = null; state.reopened = false;
+    state.busy = null; state.failure = null; state.plain = false; state.choosing = false; state.done = null; state.reopened = false; state.handed = null;
     // a client without the read (a stand-in of a test) draws no card, as a decision not read yet
     if (p && d !== null && typeof next.api.pendingItem === "function") handle = next.reads.use({ project: p, read: "pending-item" }, next.api.pendingItem, p, d);
   }
@@ -217,7 +218,7 @@ export function createDecision({ redraw, onNext }) {
       credits: creditsHandle ? creditsHandle.state().value : null, scan: scanHandle ? scanHandle.state().value : null,
       stateOf: (agent) => agentStateIn(c, p, agent), back: extra.back || null, left: extra.left, busy: reading ? "choose-flow" : state.busy,
       failure: state.failure || (state.choosing && flowsFailed ? failureOf(flowsFailed, "choose-flow") : null), flows: listed, choosing: state.choosing,
-      plain: state.plain, done: state.done, reopened: state.reopened,
+      plain: state.plain, done: state.done, reopened: state.reopened, handed: state.handed,
     });
   }
 
@@ -317,18 +318,23 @@ export function createDecision({ redraw, onNext }) {
     const mine = generation;
     state.busy = "hand-over";
     state.failure = null;
+    state.handed = null;
     redraw();
     /** @type {Failure | null} */
     let failure = null;
+    /** @type {string | null} */
+    let handed = null;
     try {
       const body = base64Of(await file.arrayBuffer());
-      await c.api.handOver(p, Number(it.task_id), file.name, body);
+      const answer = await c.api.handOver(p, Number(it.task_id), plainFileName(file.name), body);
+      handed = handedLine(answer, String(file.name));
     } catch (e) {
       failure = failureOf(e);
     }
     if (mine !== generation) return;
     state.busy = null;
     state.failure = failure;
+    state.handed = handed;
     await reread(mine);
   }
 

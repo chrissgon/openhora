@@ -1,51 +1,46 @@
 // @ts-check
-// The phone layout's model (SCREEN-26: every building route at 899 px wide or less, D-13): what `phone_layout.js`'s `set` is given, the shell's notice for
-// the service's state, and the building drawn in the phone's camera. Pure: no document, no client, no storage; the phone's mount (`mount/phone.js`) calls it
-// on every draw.
+// The phone layout's model (SCREEN-26: every route at 899 px wide or less, D-13, with the world of CITY-WORLD behind it): what `phone_layout.js`'s `set` is given, and the shell's
+// notice for whether the column is dimmed for the service's state. Pure: no document, no client, no storage; the phone's mount (`mount/phone.js`) calls it on every draw.
 //
-// The phone has no band: the service unreachable is the shell's notice naming the address the page was opened on, and a project not accepted the notice
-// with the `next` command a 412 gave, to copy (the plan's section 3.5; `blocks/phone-shell.js` `PhoneNotice`). The notice of a project not accepted waits
-// for that command: the shell draws none before a read gave it. The follow bar is drawn only while a request is tracked. The view open over the column (the
+// The phone has no band: the service unreachable and a project not accepted are the terminal toast, in the toasts place (`models/chrome.js`
+// `terminalNoticeOf`, drawn by `blocks/toasts.js`); this model only says that the column is dimmed meanwhile. The follow bar is drawn only while a request is tracked. The view open over the column (the
 // list drawer, the projects, every meter) is the mount's memory, kept across draws and given back here, so that a reload never closes what the person opened.
-
-import { worldOf } from "../world.js";
+// Away from a project the model has its city form (7.6): the name in the icon bar is "City", the projects are in the drawer, and the follow bar, the agents' row and the
+// decision toasts are away, as the city's board draws it (s2-p).
 
 /**
  * @typedef {import("../../screens/phone_layout.js").PhoneLayoutModel} PhoneLayoutModel
  * @typedef {import("../../screens/phone_layout.js").View} View
- * @typedef {import("../../screens/building_view.js").BuildingWorld} BuildingWorld
- * @typedef {import("../../blocks/phone-shell.js").PhoneNotice} PhoneNotice
- * @typedef {import("../../blocks/world-labels.js").BubbleSetting} BubbleSetting
  * @typedef {import("../../blocks/feed.js").PanelModel} PanelModel
  * @typedef {import("./chrome.js").ChromeModel} ChromeModel
- * @typedef {import("./chrome.js").ProjectEntry} ProjectEntry
- * @typedef {import("./chrome.js").ProjectReads} ProjectReads
  * @typedef {import("../mount/index.js").ServiceState} ServiceState
  */
 
+/** The agents' row away from a project: none (the shape `chromeOf` gives with no project chosen). */
+const NO_RAIL = Object.freeze({ project: "", agents: [], accepted: true, statesRead: true, selected: null });
+
 /**
- * The shell's notice for the service's state, or none.
- * @param {ServiceState} service @param {string} address the page's `host:port`
- * @returns {PhoneNotice | null}
+ * Whether the column is dimmed: the service cannot be reached, or the project is not accepted (with its command or without it).
+ * @param {ServiceState} service
+ * @returns {boolean}
  */
-export function noticeOf(service, address) {
-  if (service.state === "unreachable") return { kind: "unreachable", address };
-  if (service.state === "not-accepted" && service.command) return { kind: "not-accepted", command: service.command };
-  return null;
+export function dimmedOf(service) {
+  return service.state === "unreachable" || service.state === "not-accepted";
 }
 
 /**
- * The phone layout's model, the notice and the world: the route's project's (`entry`, null when the list does not hold it) once its agents answered, else
- * null, and the mount then draws no world (never another project's).
- * @param {{ entry: ProjectEntry | null, reads?: ProjectReads | null, service: ServiceState, address: string, setting?: BubbleSetting, view?: View,
- *   chrome: ChromeModel, panel: PanelModel }} input
- * @returns {{ model: PhoneLayoutModel, notice: PhoneNotice | null, world: BuildingWorld | null }}
+ * The phone layout's model and whether it is dimmed. `place` is `"city"` away from a project: the icon bar's title is "City", the list drawer holds the projects, and the follow
+ * bar, the rail and the decision toasts are away (only the terminal toast stays).
+ * @param {{ place?: "city" | "building", service: ServiceState, view?: View, chrome: ChromeModel, panel: PanelModel }} input
+ * @returns {{ model: PhoneLayoutModel, dim: boolean }}
  */
-export function phoneOf({ entry, reads = null, service, address, setting = "important", view = "default", chrome, panel }) {
+export function phoneOf({ place = "building", service, view = "default", chrome, panel }) {
+  const city = place === "city";
   /** @type {PhoneLayoutModel} */
   const model = {
-    phone: chrome.phone, follow: chrome.follow.request ? chrome.follow : null, rail: chrome.rail, toasts: chrome.toasts, panel, list: chrome.list,
-    view,
+    phone: chrome.phone,
+    follow: !city && chrome.follow.request ? chrome.follow : null,
+    rail: city ? NO_RAIL : chrome.rail, toasts: city ? { ...chrome.toasts, items: [] } : chrome.toasts, panel, list: chrome.list, view,
   };
-  return { model, notice: noticeOf(service, address), world: entry ? worldOf({ entry, reads, setting }) : null };
+  return { model, dim: dimmedOf(service) };
 }

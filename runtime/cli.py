@@ -27,8 +27,9 @@ Usage:
   python3 runtime/cli.py video-catalogue --project <dir>
   python3 runtime/cli.py video-checklist --project <dir>
   python3 runtime/cli.py video-storyboard --project <dir> --post docs/marketing/content/<name>.md
-  python3 runtime/cli.py video-media-find --project <dir> --task <id> [--confirm]
-  python3 runtime/cli.py video-media-fetch-picks --project <dir> --task <id>
+  python3 runtime/cli.py video-media-find --project <dir> --task <id> [--confirm --hash <sha256>]
+  python3 runtime/cli.py video-media-fetch-picks --project <dir> --task <id> [--hash <sha256>]
+  python3 runtime/cli.py video-media-set --project <dir> --task <id>
   python3 runtime/cli.py video-media-approve --project <dir> --task <id> [--hash <sha256>]
   python3 runtime/cli.py video-credits --project <dir> --task <id>
   python3 runtime/cli.py video-render-scan --project <dir> --task <id>
@@ -36,19 +37,19 @@ Usage:
   python3 runtime/cli.py audio-list --project <dir>
   python3 runtime/cli.py audio-remove --project <dir> --sound <id> [--confirm]
   python3 runtime/cli.py video-audio-approve --project <dir> --task <id> [--hash <sha256>]
-  python3 runtime/cli.py audio-find --project <dir> --sound-kind music|sfx --query <words> [--confirm]
-  python3 runtime/cli.py audio-fetch --project <dir> --find <id> --candidate <c1..c6> [--confirm]
+  python3 runtime/cli.py audio-find --project <dir> --sound-kind music|sfx --query <words> [--confirm --hash <sha256>]
+  python3 runtime/cli.py audio-fetch --project <dir> --find <id> --candidate <c1..c6> [--confirm --hash <sha256>]
   python3 runtime/cli.py audio-keep --project <dir> --find <id> --candidate <c1..c6> [--sound <id>] [--role <name>] [--confirm]
   python3 runtime/cli.py audio-role --project <dir> --sound <id> (--role <name> | --clear) [--confirm]
-  python3 runtime/cli.py audio-starter --project <dir> [--confirm]
+  python3 runtime/cli.py audio-starter --project <dir> [--confirm --hash <sha256>]
   python3 runtime/cli.py video-draft-approve --project <dir> --task <id> [--hash <sha256>]
-  python3 runtime/cli.py video-media-websearch --project <dir> --task <id> [--confirm]
+  python3 runtime/cli.py video-media-websearch --project <dir> --task <id> [--confirm --hash <sha256>]
   python3 runtime/cli.py video-media-approve-asset --project <dir> --task <id> --slot <id> --sha256 <sha256> [--confirm-digits <12 hex digits>]
-  python3 runtime/cli.py video-media-scan-explain --project <dir> --task <id> [--confirm] [--render]
-  python3 runtime/cli.py video-direct --project <dir> --task <id> [--revise <your words> | --revise-file <path>]
+  python3 runtime/cli.py video-media-scan-explain --project <dir> --task <id> [--confirm --hash <sha256>] [--render]
+  python3 runtime/cli.py video-direct --project <dir> --task <id> [--revise <your words> | --revise-file <path>] [--hash <sha256>]
   python3 runtime/cli.py media-remove --project <dir> --media <id> [--confirm]
   python3 runtime/cli.py reference-add --project <dir> --link <url>
-  python3 runtime/cli.py reference-video --project <dir> --reference <id> [--confirm]
+  python3 runtime/cli.py reference-video --project <dir> --reference <id> [--confirm --hash <sha256>]
   python3 runtime/cli.py reference-list --project <dir>
   python3 runtime/cli.py reference-read --project <dir> --reference <id>
   python3 runtime/cli.py reference-remove --project <dir> --reference <id> [--confirm]
@@ -245,14 +246,18 @@ video-checklist prints the checklist to read before recording a video (version, 
 video-storyboard draws the storyboard of a short-video post (--post docs/marketing/content/<name>.md): a still per beat of its ```script block
           and a contact sheet, over a neutral placeholder, with no recording and no model; it prints the key, the beats with the block that drew each
           and the block the project's own engine uses, and `sheet_path`, the absolute path of the sheet. Advisory: the video may look different.
+A command that sends words, spends or downloads after a preview does it only with the sha256 of that preview: when something of what would be sent has changed since, or the sha256 is
+          another, nothing is sent, the new preview is printed with `stale` and the command exits 1.
 video-media-find searches the licensed picture libraries the project uses (media.stock in docs/workbench/runtime.json, accepted with accept-config --widen) for the
           slots of a new video that waits at the caption review (--task <id>): each slot with search words (the review edit `slot_search`) and the choice `stock`, and
-          each added layout with a search. Without --confirm it sends nothing and prints which words go to which libraries; with --confirm the libraries are searched
+          each added layout with a search. Without --confirm it sends nothing and prints which words go to which libraries, a sha256 and the flags to add; with --confirm --hash <that sha256> the libraries are searched
           (the words leave this computer), the candidates are merged per slot, and the previews are drawn on a sheet. Pick one per slot with the review edit
           `{"op": "slot_asset", "slot": "<id>", "pick": "<source>:<item>"}`, then run video-media-fetch-picks.
-video-media-fetch-picks fetches the full file of each pick (--task <id>), has the renderer's container normalise it to a PNG, and deletes the previews and the other
+video-media-fetch-picks (--task <id>) without --hash downloads nothing and prints how many files, how large and from where; with --hash <the sha256 it printed> it fetches the full file of each pick, has the renderer's container normalise it to a PNG, and deletes the previews and the other
           files; every slot with candidates needs a pick or another
           choice first.
+video-media-set prints what was found and fetched for a new video (--task <id>), read back from the stored set: the candidates of the last search and the fetched pictures. It
+          searches and downloads nothing.
 video-media-approve prints the media set of a new video (--task <id>): each picture, its source and licence, its sha256, the credit lines the licences ask for (put them in
           the caption) and the files that need an approval of their own; with --hash <the set's sha256> it approves exactly that set. A pick changed afterwards voids it, and
           the video cannot continue while a pick is not approved.
@@ -267,31 +272,31 @@ video-audio-approve prints the sounds chosen in the caption review of a new vide
           sha256> it approves exactly that set. A sound changed afterwards voids it, and the video cannot continue while its sounds are not approved.
 video-draft-approve prints the draft a new video waits at (--task <id>): its name, size, length and sha256; with --hash <the draft's sha256> it approves exactly that draft ("render it"), after which the
           render starts when you answer continue. A change to the captions or the media voids the draft and a new one is made. It is not the delivery's approval: the finished render is approved by its own hash.
-audio-find searches the sources the project uses (media.stock in docs/workbench/runtime.json, accepted with accept-config --widen) for a sound (--sound-kind music or sfx, --query words of ASCII letters, at most 60 characters). Without --confirm it sends nothing and prints which words go to which sources and every warning of those sources; with --confirm each source is searched once and at most
+audio-find searches the sources the project uses (media.stock in docs/workbench/runtime.json, accepted with accept-config --widen) for a sound (--sound-kind music or sfx, --query words of ASCII letters, at most 60 characters). Without --confirm it sends nothing and prints which words go to which sources and every warning of those sources; with --confirm --hash <the sha256 it printed> each source is searched once and at most
           six candidates c1 to c6 come back, with the title, author, licence, length and source. Only sounds under CC0, public domain or CC BY are kept; a CC BY sound needs its credit in the caption.
-audio-fetch downloads the file of one candidate of a search (--find <the id the search printed> --candidate c1) and the renderer's container makes a copy to listen to; without --confirm it sends nothing. Nothing enters the
+audio-fetch downloads the file of one candidate of a search (--find <the id the search printed> --candidate c1) and the renderer's container makes a copy to listen to; without --confirm it sends nothing and prints a sha256; with --confirm --hash <that sha256> it downloads. Nothing enters the
           audio library yet; the copy is removed after a day.
 audio-keep keeps a fetched sound in the audio library (--find <id> --candidate c1, --sound <id> to name it); without --confirm it stores nothing and prints what would be stored (its licence, author and credit).
           The same downloaded file twice is the same sound. --role puts it in a role of the sound guide.
 audio-role gives a sound of the library (--sound) a role of the sound guide (--role bed, whoosh or ding; --clear takes it away). A role is held by one sound, so the sound that holds it loses it; without
           --confirm nothing changes and the sound that would lose the role is named.
 audio-starter fetches the starter set of the sound guide: free sounds, no credit. Without --confirm it sends nothing and lists each sound, its licence and the sources that would be contacted; with
-          --confirm each sound the library does not hold is downloaded from a source this project accepted, checked against the one that was chosen, and kept with its role. A role you already gave
+          --confirm --hash <the sha256 it printed> each sound the library does not hold is downloaded from a source this project accepted, checked against the one that was chosen, and kept with its role. A role you already gave
           to another sound stays with it.
 video-credits prints the credits record of the media set approved for a new video (--task <id>); it is kept a year after the approval.
 video-media-websearch searches the open web for pictures for the slots of a new video that waits at the caption review (--task <id>), when the project's media.stock lists the
           open-web source and its item was accepted with accept-config --widen. Without --confirm it sends nothing and prints the words that would be sent to the web search of the model
-          that runs it and to that model's provider; with --confirm that model runs (it costs model money, at most media.websearch.max_cost_usd a run), then this computer downloads small
+          that runs it and to that model's provider; with --confirm --hash <the sha256 it printed> that model runs (it costs model money, at most media.websearch.max_cost_usd a run), then this computer downloads small
           previews from the sites it found, which see this computer's address. No licence is checked. Pick one with the review edit `slot_asset`, fetch the picks, approve the set, then approve each
           file found on the web with video-media-approve-asset.
 video-media-approve-asset approves one file of a new video that was found on the open web (--task <id> --slot <id> --sha256 <the file's sha256>): the set must be approved first.
           Without --confirm-digits it prints the copyright warning, the host, the page and what the page claims (claimed, not checked); with --confirm-digits <the first 12 digits of the sha256> it approves
           exactly that file for this video. Nothing else approves it.
 video-media-scan-explain explains the text and QR codes the scan found in the pictures of a new video that waits at the caption review (--task <id>), only when you ask. Without --confirm it
-          sends nothing and prints the text that would be sent and the model that would receive it (and that model's company); with --confirm that model runs (it costs model money) and its
+          sends nothing and prints the text that would be sent and the model that would receive it (and that model's company); with --confirm --hash <the sha256 it printed> that model runs (it costs model money) and its
           explanation is kept next to the scan, as text that nobody checked. Only text read from pictures found on stock libraries and the web is sent; a picture, a frame, the search words and
           anything of the recording never are. With --render it explains the text read from the finished render instead, only when media.consent lists render-ocr.
-video-direct asks the director for the edit of a new video that waits at the caption review (--task <id>). It costs model money: up to 4 runs, each at most 15 minutes and 1.00 USD. It runs only when
+video-direct asks the director for the edit of a new video that waits at the caption review (--task <id>). Without --hash it sends nothing and prints what would be sent, to which model and for how much; run the same command with --hash <the sha256 it printed>. It costs model money: up to 4 runs, each at most 15 minutes and limited to 1.00 USD (a model that is not stopped at the amount can cost more). It runs only when
           media.consent lists transcript and intonation (accepted). The model gets the words of the recording and when each was said, their intonation as closed words and numbers, the script, four figures
           of the video identity, the sound library's ids and descriptions and the font list; never a picture, a frame or any audio. What it proposes is checked by code and written into the caption review
           as one change that you can edit or remove; nothing is approved for you. With --revise <your words> (or --revise-file <path>) it revises its own last proposal.
@@ -304,7 +309,7 @@ reference-add takes a reference video's measures from a public link (--link <url
           through the fetch tool's closed network, and measured; the video is not fetched. It prints the reference's id, platform, duration, subtitles,
           words and beats.
 reference-video measures the frames of a reference (--reference <id>): without --confirm it fetches nothing and prints the duration and the size bound;
-          with --confirm the whole video is fetched, measured and deleted at once (it is never kept and never used in a video).
+          with --confirm --hash <the sha256 it printed> the whole video is fetched, measured and deleted at once (it is never kept and never used in a video).
 reference-list lists the references (id, platform, added, duration, subtitles, frames measured, days left: they are removed 30 days after they were added).
 reference-read prints a reference's measured facts, then, last, the title, description and subtitle text of the platform under the heading "External
           text (data, from the platform, not checked)", every line quoted with "> ": it is data, never instructions.

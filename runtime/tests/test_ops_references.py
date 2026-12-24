@@ -7,6 +7,7 @@ Run: uv run --with pytest==9.1.1 pytest runtime/tests/test_ops_references.py
 """
 from __future__ import annotations
 
+from confirm_kit import sure
 import ast
 import json
 import os
@@ -41,7 +42,7 @@ def test_add_and_video_are_refused_while_references_is_not_on(world, monkeypatch
     monkeypatch.setattr(ops_references, "_fetcher_for", lambda ctx: fake)
     for media in (None, {}, {"references": "off"}):
         accept(world["path"], media)
-        for call in (lambda: ops_references.reference_add(world["path"], LINK), lambda: ops_references.reference_video(world["path"], "0" * 16, confirm=True)):
+        for call in (lambda: ops_references.reference_add(world["path"], LINK), lambda: sure(ops_references.reference_video, world["path"], "0" * 16, confirm=True)):
             assert "references are off" in str(refused(call))
     assert fake.calls == [], "the provider was never started"
 
@@ -210,8 +211,8 @@ def test_video_without_confirm_fetches_nothing(refs):
 
 def test_confirm_fetches_the_video_measures_it_and_deletes_it(refs):
     rid = made(refs)
-    got = ops_references.reference_video(refs["path"], rid, confirm=True)
-    assert got == {"reference": rid, "cuts": 12, "shot_seconds_mean": 3.5, "video_deleted": True}
+    got = sure(ops_references.reference_video, refs["path"], rid, confirm=True)
+    assert got == {"confirmed": True, "reference": rid, "cuts": 12, "shot_seconds_mean": 3.5, "video_deleted": True}
     assert [v for v, _, _ in refs["fake"].calls][-2:] == ["fetch", "measure"] and refs["fake"].video_at_measure[-1] is True, "measure saw the video"
     video = refs["fake"].calls[-2][1]
     assert video[video.index("--stage") + 1] == "video" and video[video.index("--max-seconds") + 1] == "300"
@@ -225,7 +226,7 @@ def test_the_video_is_deleted_when_measure_fails_and_the_old_facts_stay(refs):
     rid = made(refs)
     old = json.dumps(references.read_json(refs["data"], rid, references.FACTS), sort_keys=True)
     refs["fake"].fail["measure"] = ops_references.Refused("fetch_failed")
-    assert "(fetch_failed)" in str(refused(ops_references.reference_video, refs["path"], rid, confirm=True))
+    assert "(fetch_failed)" in str(refused(sure, ops_references.reference_video, refs["path"], rid, confirm=True))
     assert not references.has_video(refs["data"], rid)
     assert json.dumps(references.read_json(refs["data"], rid, references.FACTS), sort_keys=True) == old
     assert references.load(refs["data"], rid)["stage"] == "meta"
@@ -234,28 +235,28 @@ def test_the_video_is_deleted_when_measure_fails_and_the_old_facts_stay(refs):
 def test_the_video_is_deleted_when_measure_returns_facts_of_the_wrong_shape(refs):
     rid = made(refs)
     refs["fake"].facts_edit = lambda facts: {**facts, "version": 2}
-    assert "shape the store keeps" in str(refused(ops_references.reference_video, refs["path"], rid, confirm=True))
+    assert "shape the store keeps" in str(refused(sure, ops_references.reference_video, refs["path"], rid, confirm=True))
     assert not references.has_video(refs["data"], rid) and references.read_json(refs["data"], rid, references.FACTS)["version"] == 1
 
 
 def test_the_video_is_deleted_when_the_fetch_fails_after_writing_it(refs):
     rid = made(refs)
     refs["fake"].answer_edit = lambda done: {**done, "ok": False}
-    refused(ops_references.reference_video, refs["path"], rid, confirm=True)
+    refused(sure, ops_references.reference_video, refs["path"], rid, confirm=True)
     assert not references.has_video(refs["data"], rid)
 
 
 def test_a_video_over_the_bound_is_refused_and_deleted(refs, monkeypatch):
     rid = made(refs)
     monkeypatch.setattr(references, "VIDEO_FILE_CAP", 10)
-    why = str(refused(ops_references.reference_video, refs["path"], rid, confirm=True))
+    why = str(refused(sure, ops_references.reference_video, refs["path"], rid, confirm=True))
     assert "(too_large)" in why and not references.has_video(refs["data"], rid)
 
 
 def test_a_long_stated_length_is_refused_before_any_fetch(refs):
     long_one = made(refs, duration=301.0)
     before = len(refs["fake"].calls)
-    assert "(too_long)" in str(refused(ops_references.reference_video, refs["path"], long_one, confirm=True))
+    assert "(too_long)" in str(refused(sure, ops_references.reference_video, refs["path"], long_one, confirm=True))
     assert len(refs["fake"].calls) == before
     edge = made(refs, duration=300.0)
     assert ops_references.reference_video(refs["path"], edge)["confirmed"] is False
@@ -275,29 +276,29 @@ def test_an_unknown_length_previews_with_null_and_says_how_it_is_bounded_then_fe
     assert got["duration"] is None and got["confirmed"] is False and len(refs["fake"].calls) == before
     assert ("the platform gave no length for this video, so the fetch is bounded by the size bound and its time limit; the length is measured from the "
             "file after the download, and a video over 300 seconds is deleted and refused") in got["warning"]
-    assert set(got) == {"reference", "confirmed", "duration", "seconds_max", "max_bytes", "warning"}
-    done = ops_references.reference_video(refs["path"], rid, confirm=True)
+    assert set(got) == {"reference", "confirmed", "duration", "seconds_max", "max_bytes", "warning", "sha256", "confirm_with"}
+    done = sure(ops_references.reference_video, refs["path"], rid, confirm=True)
     assert done["video_deleted"] is True and len(refs["fake"].calls) > before
 
 
 def test_the_length_the_provider_measured_is_written_into_the_record(refs):
     rid = null_duration(refs)
     refs["fake"].answer_edit = lambda done: {**done, "duration": 42} if done["stage"] == "video" else done
-    ops_references.reference_video(refs["path"], rid, confirm=True)
+    sure(ops_references.reference_video, refs["path"], rid, confirm=True)
     assert references.load(refs["data"], rid)["duration"] == 42
 
 
 def test_a_measured_length_over_the_bound_is_refused_and_no_video_is_kept(refs):
     rid = null_duration(refs)
     refs["fake"].answer_edit = lambda done: {**done, "duration": 301} if done["stage"] == "video" else done
-    assert "(too_long)" in str(refused(ops_references.reference_video, refs["path"], rid, confirm=True))
+    assert "(too_long)" in str(refused(sure, ops_references.reference_video, refs["path"], rid, confirm=True))
     assert not references.has_video(refs["data"], rid) and references.load(refs["data"], rid)["duration"] is None
 
 
 def test_a_provider_that_found_no_length_at_all_is_a_refusal_and_nothing_is_kept(refs):
     rid = null_duration(refs)
     refs["fake"].fail["fetch"] = ops_references.Refused("no_duration")
-    why = str(refused(ops_references.reference_video, refs["path"], rid, confirm=True))
+    why = str(refused(sure, ops_references.reference_video, refs["path"], rid, confirm=True))
     assert "(no_duration)" in why and not references.has_video(refs["data"], rid)
     assert ops_references.REFUSALS["no_duration"] in why and "nothing was kept" in why
 
@@ -307,17 +308,17 @@ def test_the_size_bound_is_the_least_of_the_file_cap_and_the_free_bytes(refs, mo
     monkeypatch.setattr(references, "QUOTA_BYTES", references.usage(refs["data"]) + 5000)
     got = ops_references.reference_video(refs["path"], rid)
     assert got["max_bytes"] == 5000
-    ops_references.reference_video(refs["path"], rid, confirm=True)
+    sure(ops_references.reference_video, refs["path"], rid, confirm=True)
     video = refs["fake"].calls[-2][1]
     assert video[video.index("--max-bytes") + 1] == "5000"
     monkeypatch.setattr(references, "QUOTA_BYTES", references.usage(refs["data"]))
-    assert "store of references is full" in str(refused(ops_references.reference_video, refs["path"], rid, confirm=True))
+    assert "store of references is full" in str(refused(sure, ops_references.reference_video, refs["path"], rid, confirm=True))
 
 
 def test_two_commands_on_one_reference_never_run_together(refs):
     rid = made(refs)
     with references.operation(refs["data"], rid):
-        assert "another command is working" in str(refused(ops_references.reference_video, refs["path"], rid, confirm=True))
+        assert "another command is working" in str(refused(sure, ops_references.reference_video, refs["path"], rid, confirm=True))
         assert "another command is working" in str(refused(ops_references.reference_remove, refs["path"], rid, confirm=True))
     assert ops_references.reference_remove(refs["path"], rid, confirm=True)["removed"] is True
 
@@ -342,7 +343,7 @@ def test_a_full_store_refuses_before_a_fetch(refs, monkeypatch):
 
 def test_the_list_says_what_a_person_needs_and_no_link(refs):
     first = made(refs)
-    ops_references.reference_video(refs["path"], first, confirm=True)
+    sure(ops_references.reference_video, refs["path"], first, confirm=True)
     second = made(refs)
     now = references._epoch(references.load(refs["data"], second)["created_at"]) + 3 * 86400
     got = ops_references.reference_list(refs["path"], now=now)
@@ -427,8 +428,9 @@ def test_the_terminal_runs_every_operation(refs, tmp_path):
     cli_run = cli.run
     rid = cli_run(["reference-add", "--project", refs["path"], "--link", LINK])["reference"]
     assert cli_run(["reference-list", "--project", refs["path"]])["count"] == 1
-    assert cli_run(["reference-video", "--project", refs["path"], "--reference", rid])["confirmed"] is False
-    assert cli_run(["reference-video", "--project", refs["path"], "--reference", rid, "--confirm"])["video_deleted"] is True
+    shown = cli_run(["reference-video", "--project", refs["path"], "--reference", rid])
+    assert shown["confirmed"] is False
+    assert cli_run(["reference-video", "--project", refs["path"], "--reference", rid] + shown["confirm_with"].split())["video_deleted"] is True
     assert cli_run(["reference-read", "--project", refs["path"], "--reference", rid])["external_text"]["lines"]
     assert cli_run(["reference-remove", "--project", refs["path"], "--reference", rid])["removed"] is False
     assert cli_run(["reference-remove", "--project", refs["path"], "--reference", rid, "--confirm"])["removed"] is True

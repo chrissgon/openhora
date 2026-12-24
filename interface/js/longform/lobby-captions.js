@@ -6,12 +6,14 @@
 // URL. Every control is drawn only when the page may (js/permissions.js) and asks again when clicked. It lives with the Lobby's modules because a write may not be sent
 // from the Building itself (test_interface_files.py); the Building only places it. Text from the service goes in as text.
 
+import { LOST, NOT_ANSWERED, GONE, UNKNOWN, NOT_STARTED, newPress, begin, follow, keyOf as stepKey, running, kept, keep } from "./steps-running.js";
 import { h } from "../dom.js";
+import { withMarks } from "../blocks/hidden-text.js";
 import { failureText } from "../cards/plan-rows.js";
 import { can as pageMay } from "../permissions.js";
 import { hostOf, onLoopback, LAN_MEDIA } from "../cards/deliver.js";
 import {
-  selection, grow, shrink, sameSegment, editOf, retakeEdit, anchorEdit, clearAnchor, overlayEdit, removeAnimation, addAnimation, gradeEdit, clearGradeEdit, gradeSpanEdit, removeGradeEdit, slotGradeEdit, looksView,
+  selection, grow, shrink, sameSegment, editOf, retakeEdit, anchorEdit, clearAnchor, overlayEdit, removeAnimation, removeEffect, effectLine, removeTransition, transitionLine, addAnimation, gradeEdit, clearGradeEdit, gradeSpanEdit, removeGradeEdit, slotGradeEdit, looksView,
   fieldsOf, paramsOf, WHY_TEXT, canEdit, RETAKE_REASONS, retakeState, wordsText,
   audioBedEdit, audioEventEdit, DRAFT_LABEL, DRAFT_LAN, DRAFT_AGAIN_LINE, DRAFT_STALE_LINE, blobSha256, draftLine, audioSfxRemoveEdit, soundView, importLine, soundCandidateLine, soundWarnings, soundRefusals,
   slotStockEdit, slotSearchEdit, slotAssetEdit, clearPickEdit, stockSlots, searchProblem, WANT_KINDS, candidateText, approvalSummary, scanView, explainView, explainPreviewView, directorView, layoutFieldsOf, addLayout, isWebCandidate, webLines, SCREEN_WORK_LINE,
@@ -28,6 +30,13 @@ const OPTIONAL_HINT = "Optional; the renderer checks it";
 export const SOUND_LAN = "The sounds of the video are chosen and approved on this computer's own page (127.0.0.1) only.";
 export const MEDIA_LAN = "The pictures of the media set are shown on this computer's own page (127.0.0.1) only.";
 export const MEDIA_CREDIT_LINE = "Credit to put in the caption";
+export const NO_PICTURE = "The picture could not be shown, so it cannot be approved here.";
+export const CLIP_LINE = "This clip is not played here: the sheet of the chosen pictures shows it.";
+export const STILL_RUNNING = "A step you started is still running. This page waits for it.";
+export const STEP_LINE = "This step is running. It can take a few minutes.";
+// which part of the dialog shows each step, by the service's name of it
+const STEP_PARTS = { "video-direct": "animations", "video-look-stills": "looks", "video-media-find": "media", "video-media-websearch": "media", "video-media-scan-explain": "media",
+  "video-media-fetch-picks": "media", "audio-find": "sound", "audio-fetch": "sound", "video-run": "foot" };
 export const MEDIA_WEB_NOTE = "They can also be searched on the web: no licence is checked, and each file found there needs its own approval after a copyright warning.";
 
 const noun = (n, one, many) => `${n} ${n === 1 ? one : many}`;
@@ -82,10 +91,14 @@ function valueText(value) {
   return typeof value === "string" ? value : JSON.stringify(value);
 }
 
+/** A press that only brought a preview back, with nothing run: said at the button. */
+const NOT_SENT = "Nothing was sent. Read what would be sent and press the button again.";
 /**
  * env: {api (the client), project (getter), refresh(), entry() (the GET /projects entry, for the policy), host() (tests: the page's host name)}.
  * Returns {el, open(task, mode)}; `el` is appended to the document once by the Building.
  */
+const SET_UNREAD = "What was found before could not be read. Close this and open it again.";
+
 export function createCaptionReview(env) {
   const titleId = "wb-cr-title";
   const heading = h("h3", { class: "wb-card-title wb-cr-title", id: titleId, text: TITLE });
@@ -93,9 +106,12 @@ export function createCaptionReview(env) {
   const card = h("div", { class: "pui-card wb-dialog-card" }, h("div", { class: "pui-card-content wb-dialog-content wb-cr-content" }, heading, body));
   const el = h("dialog", { class: "pui-modal wb-dialog wb-cr-dialog", "aria-labelledby": titleId }, card);
 
+  let openedProject = null;    // the project the dialog was opened for: every read, press, key and link of this open names it, whatever the page shows behind
+  let openedEntry = null;      // its entry, for the policy, should the page move on
   let task = null;
   let argMode = null;
   let data = null;             // the answer of captions-read
+  let seenRevision = null;     // the revision of the captions last read: what a preview shows belongs to it
   let readError = "";
   let loading = false;
   let sel = null;              // {from, to}
@@ -116,6 +132,10 @@ export function createCaptionReview(env) {
   let typed = {};
   let formProblem = "";
   let focusKey = "";
+  let pressedKeys = [];        // the button last pressed, then the one that stands for it once it is gone
+  let scrolledTo = "";         // the line last brought into view
+  let drawn = {};              // how many buttons of a label this draw has made: with the label, it is the place a press gives the keyboard back to
+  let typedKept = "";          // a caption the service refused because the captions had changed: shown, so that it can be typed again
   let mediaPreview = null;     // the answer of video-media-find without confirm: the words and the sources a search would use
   let mediaFound = null;       // the answer of video-media-find with confirm: the candidates per slot
   let mediaFetched = null;     // the answer of video-media-fetch-picks
@@ -129,6 +149,10 @@ export function createCaptionReview(env) {
   let explainPreview = null;   // the answer of video-media-scan-explain without confirm: the text that would go to the model that explains it, and which model
   let ownInfo = {};            // slot -> the answer of video-media-approve-asset without confirm: the warning, the host, the page and the claim of a file found on the web
   let mediaLine = "";          // a plain line about the media set
+  let soundLine = "";          // the same about the sounds: its section is drawn with or without picture slots
+  let fetchPreview = null;     // the answer of video-media-fetch-picks without a hash: what would be downloaded and from where, with the sha256 "Download them" sends
+  let answered = 0;            // counts the stored searches and downloads: what is read back never overwrites a newer answer
+  let stepOp = "";             // the service's name of the step this open waits for
   let reviseText = "";         // the person's words for a revision of the director's last proposal (VQ-P8e)
   let mediaProblem = "";       // the sentence for search words the page can tell are wrong
   let sheetUrls = {};          // the name of a picture the renderer made -> its blob URL
@@ -140,10 +164,10 @@ export function createCaptionReview(env) {
   let generation = 0;          // changes at every open and close: an answer of an earlier one is dropped
   let control = null;          // AbortController of the polls of this open
   const refs = new Map();
-  const may = (op) => pageMay(env.entry ? env.entry() : null, op);
+  const may = (op) => pageMay(env.project === openedProject && env.entry ? env.entry() : openedEntry, op);
   const loopback = () => onLoopback(hostOf(env));
   const modeNow = () => (data && "mode" in data ? data.mode : argMode);
-  const project = () => env.project;
+  const project = () => openedProject;
   const editable = () => Boolean(data) && canEdit(modeNow()) && may("captions-edit");
 
   function revokeDraft() {
@@ -217,11 +241,13 @@ export function createCaptionReview(env) {
 
   /** Draw the looks on the still of the recording and on the cutaways' pictures (a job; it starts containers), then read the review again so that the stills are listed and shown. */
   function showLooks() {
-    return mediaStep(() => env.api.videoLookStills(project(), task), true, async (result) => {
-      lookSkipped = result && Array.isArray(result.skipped) ? result.skipped : [];
-      busy = false;
-      await read(true);
-    });
+    return mediaStep(() => env.api.videoLookStills(project(), task), "video-look-stills", ["looks"]);
+  }
+
+  async function looksDone(result) {
+    lookSkipped = result && Array.isArray(result.skipped) ? result.skipped : [];
+    busy = false;
+    await read(true);
   }
 
   function revokeSheets() {
@@ -229,7 +255,14 @@ export function createCaptionReview(env) {
     sheetUrls = {};
   }
 
+  /** Keep what was read and paid for, past this dialog. A preview is never kept: a new one is free, and its words may have changed. */
+  function remember() {
+    keep(keyOf(), { soundFind: soundFind && soundFind.confirmed === true ? soundFind : null,
+      soundStep: soundStep && soundStep.fetch && soundStep.fetch.fetched === true ? { ...soundStep, keep: null } : null });
+  }
+
   function cleanup() {
+    stepOp = "";
     revokeDraft();
     generation += 1;
     if (control) control.abort();
@@ -253,13 +286,25 @@ export function createCaptionReview(env) {
     if (busy) event.preventDefault();      // Escape closes unless a send is in flight
   });
 
+  /** A line about the last press stands in the row of the button that was pressed, so that it is seen where the person is; with no such button, at the top. */
+  function atPressed(line) {
+    const target = pressedKeys.map((key) => refs.get(key)).find(Boolean);
+    const row = target && target.parentElement;
+    if (row) row.append(line);
+    return Boolean(row);
+  }
+
   function button(label, onClick, options = {}) {
     const b = h("button", { class: `pui-btn pui-surface pui-outline wb-small-button wb-cr-button${options.extra ? ` ${options.extra}` : ""}`, type: "button", text: label });
     b.disabled = Boolean(options.disabled) || (busy && !options.always);
     if (options.name) b.setAttribute("aria-label", options.name);      // the name a screen reader says, when the visible label alone does not say what it is for
     if (busy && options.busyLabel) b.setAttribute("aria-busy", "true");
-    b.addEventListener("click", onClick);
-    if (options.key) refs.set(options.key, b);
+    const name = options.name || label;
+    drawn[name] = (drawn[name] || 0) + 1;
+    const key = options.key || `b:${name}#${drawn[name]}`;
+    b.addEventListener("click", (event) => { focusKey = options.after || key; pressedKeys = [key, options.after || key]; onClick(event); });
+    b.addEventListener("keydown", (event) => { if (event.repeat && (event.key === "Enter" || event.key === " ")) event.preventDefault(); });      // the keyboard is moved after a press: a held key must not press what it lands on
+    refs.set(key, b);
     return b;
   }
 
@@ -276,6 +321,18 @@ export function createCaptionReview(env) {
   }
 
   // ---- reading ---------------------------------------------------------------------------------------------------------------------------
+
+  /** A preview shows what a confirm would send, and a set what an approval would approve: both belong to the words they were read for. */
+  function dropPreviews() {
+    mediaPreview = null;
+    webPreview = null;
+    explainPreview = null;
+    mediaApproval = null;
+    audioApproval = null;
+    ownInfo = {};
+    mediaLine = "";
+    fetchPreview = null;
+  }
 
   async function loadStill(mine) {
     stillLine = "";
@@ -303,6 +360,9 @@ export function createCaptionReview(env) {
       if (mine !== generation) return;
       data = answer;
       readError = "";
+      const revision = data && data.view ? data.view.revision : null;
+      if (seenRevision !== null && revision !== seenRevision) dropPreviews();
+      seenRevision = revision;
       const words = data && data.view ? data.view.words : [];
       const there = (i) => words.some((w) => w.index === i);
       if (!(keep && sel && there(sel.from) && there(sel.to))) {
@@ -347,12 +407,14 @@ export function createCaptionReview(env) {
     busy = true;
     failure = "";
     notice = "";
+    typedKept = "";
     draw();
     try {
       await env.api.captionsEdit(project(), task, data.view.revision, list);
       if (mine !== generation) return;
       edited = true;
-      audioApproval = null;      // an edit may have changed the sounds: the approval is read again
+      for (const e of list) if (e.op === "slot_search") delete wordsTyped[e.slot];      // sent: the field shows what the review holds from here on
+      dropPreviews();      // the saved words are no longer the ones any preview or set shows
       addFor = null;
       catalogueOpen = false;
       formProblem = "";
@@ -364,6 +426,7 @@ export function createCaptionReview(env) {
       failure = isStale(e) ? "" : failureText(e);
       if (isStale(e)) {
         notice = STALE_TEXT;
+        typedKept = list.map((e) => e.text).find((t) => typeof t === "string" && t) || "";
         sel = null;
         fieldText = null;
         busy = false;
@@ -375,9 +438,109 @@ export function createCaptionReview(env) {
     draw();
   }
 
-  async function runJob(call) {
-    const started = await call();
-    return env.api.pollJob(started.job, POLL_MS, { signal: control ? control.signal : undefined });
+  const keyOf = () => stepKey(project(), task);
+
+  /** The end of a kept step, or a failed one that says how it ended is not known. A lost connection keeps every control off and is said until the service answers again. */
+  async function ended(key, step) {
+    const mine = generation;
+    const signal = control ? control.signal : undefined;
+    let job;
+    try {
+      job = await follow(env.api, key, step, { signal, every: POLL_MS, firstWait: env.retryMs,
+        onLost: (line) => { if (mine === generation && notice !== line) { notice = line; draw(); } },
+        onBack: () => { if (mine === generation && (notice === LOST || notice === NOT_ANSWERED || notice === UNKNOWN)) { notice = ""; draw(); } } });
+    } catch (e) {
+      if (e && e.status === 401) return new Promise(() => {});      // the page is asking for the sign-in again: the step stays kept and every control off
+      throw e;
+    }
+    if (job && job.notStarted) return { state: "failed", gone: true, error: { message: NOT_STARTED } };
+    return job || { state: "failed", gone: true, error: { message: GONE } };
+  }
+
+  /** Start a step and wait for its end. `done` names what stores the answer, so that it is stored the same way when the dialog was closed in between. */
+  async function runJob(op, call, done) {
+    const key = keyOf();
+    const signal = control ? control.signal : undefined;      // taken before the request: a dialog closed while it is on its way polls nothing
+    stepOp = op;
+    draw();
+    const step = await begin(key, { project: project(), task, op, done, press: call.press }, () => call({ press: call.press }));
+    if (signal && signal.aborted) throw new DOMException("aborted", "AbortError");
+    return ended(key, step);
+  }
+
+  /** What stores the answer of each step, by name. */
+  const DONE = {
+    looks: () => looksDone,
+    find: () => foundDone,
+    web: () => webDone,
+    explain: () => explainDone,
+    fetch: () => fetchDone,
+    sounds: (kind, words) => soundsDone(words),
+    listen: (candidate) => listenDone(candidate),
+    direct: () => directDone,
+    run: () => async (result) => { notice = resultText({ state: "done", result }); },
+  };
+
+  /** A step left running when the dialog was closed: every control stays off until its job ends, then its answer is stored as if the dialog had stayed open. */
+  async function waitFor(key, step) {
+    const mine = generation;
+    stepOp = step.op;
+    draw();
+    try {
+      const job = await ended(key, step);
+      if (mine !== generation) return;
+      notice = "";
+      if (job.state === "failed") failure = (job.error && job.error.message) || "The step failed.";
+      else {
+        const [name, ...args] = step.done;
+        await readAfterStale(job.result, name);
+        if (mine !== generation) return;
+        const stored = DONE[name](...args)(job.result || {}, mine);
+        remember();
+        await stored;
+        sayStale(job.result);
+      }
+    } catch (e) {
+      if (mine !== generation) return;
+      notice = "";
+      failure = failureText(e);
+    }
+    busy = false;
+    stepOp = "";
+    if (env.refresh) await env.refresh();
+    if (mine !== generation) return;
+    await read(true);
+    await loadSet();
+  }
+
+  /** A confirm answered `stale` did nothing because what would be sent has changed: the review is read again, so that it shows what the new preview is about. What the
+   *  person typed and has not sent stays in its fields. The director's own end reads it. */
+  async function readAfterStale(result, name) {
+    if (result && typeof result.stale === "string" && name !== "direct") await read(true);
+  }
+
+  /** What was sent is not what is there now: the service did nothing and says so; the new preview it answered is already stored. */
+  function sayStale(result) {
+    if (result && typeof result.stale === "string") failure = result.stale;
+  }
+
+  /** What the service holds of this video's search and download, read back so that a review opened again does not search again. */
+  async function loadSet() {
+    if (!(modeNow() === "review" && loopback() && may("video-media-set"))) return;
+    const mine = generation;
+    const before = answered;
+    try {
+      const set = await env.api.videoMediaSet(project(), task, { signal: control ? control.signal : undefined });
+      if (mine !== generation || before !== answered) return;
+      const skipped = mediaFound ? mediaFound.skipped : undefined;      // the slots a web search left out are not stored
+      mediaFound = set.found ? (skipped ? { ...set.found, skipped } : set.found) : null;
+      mediaFetched = set.fetched || null;
+      await redraw(mine);
+    } catch {
+      if (mine !== generation) return;
+      mediaProblem = SET_UNREAD;
+      draw();
+    }
   }
 
   async function continueVideo() {
@@ -387,6 +550,7 @@ export function createCaptionReview(env) {
     failure = "";
     notice = "";
     draw();
+    let gone = false;      // the service did not know the step: the review is then read again, as the sentence says
     let ok = false;
     try {
       const listed = await env.api.pending(project());
@@ -398,9 +562,10 @@ export function createCaptionReview(env) {
       } else {
         await env.api.answer(project(), row.id, "continue");
         if (mine !== generation) return;
-        const job = await runJob(() => env.api.videoRun(project(), task));
+        const job = await runJob("video-run", () => env.api.videoRun(project(), task), ["run"]);
         if (mine !== generation) return;
         notice = resultText(job);
+        gone = Boolean(job.gone);
         ok = resultOk(job);
       }
     } catch (e) {
@@ -414,7 +579,8 @@ export function createCaptionReview(env) {
       close();
       return;
     }
-    draw();
+    if (gone) await read(true);
+    else draw();
   }
 
   /** "Render it": the word on this draft (read its hash, approve exactly it), then the question's answer and the run. Each step is a call of its own, and the service decides each. */
@@ -454,7 +620,7 @@ export function createCaptionReview(env) {
       } else {
         await env.api.answer(project(), row.id, "continue");
         if (mine !== generation) return;
-        const job = await runJob(() => env.api.videoRun(project(), task));
+        const job = await runJob("video-run", () => env.api.videoRun(project(), task), ["run"]);
         if (mine !== generation) return;
         notice = resultText(job);
         ok = resultOk(job);
@@ -497,10 +663,12 @@ export function createCaptionReview(env) {
     failure = "";
     notice = "";
     draw();
+    let gone = false;      // the service did not know the step: the review is then read again, as the sentence says
     try {
-      const job = await runJob(() => env.api.videoRun(project(), task));
+      const job = await runJob("video-run", () => env.api.videoRun(project(), task), ["run"]);
       if (mine !== generation) return;
       notice = resultText(job);
+      gone = Boolean(job.gone);
     } catch (e) {
       if (mine !== generation) return;
       failure = failureText(e);
@@ -508,7 +676,8 @@ export function createCaptionReview(env) {
     busy = false;
     if (env.refresh) await env.refresh();
     if (mine !== generation) return;
-    draw();
+    if (gone) await read(true);
+    else draw();
   }
 
   // ---- the media set (V9b-3a) ------------------------------------------------------------------------------------------------------------
@@ -525,11 +694,24 @@ export function createCaptionReview(env) {
       if (sheetUrls[name]) URL.revokeObjectURL(sheetUrls[name]);
       sheetUrls[name] = URL.createObjectURL(blob);
     } catch (e) {
-      if (mine === generation) mediaLine = failureText(e);
+      if (mine !== generation) return;
+      dropSheet(name);
+      mediaLine = failureText(e);
     }
   }
 
-  /** One call of the media set: `call()` answers a job (find, fetch) or the answer itself (approve); `done(result)` keeps what came back. A refusal is shown as it came. */
+  function dropSheet(name) {
+    if (sheetUrls[name]) URL.revokeObjectURL(sheetUrls[name]);
+    delete sheetUrls[name];
+  }
+
+  /** In place of an approval whose picture is not on the page. */
+  function noPicture(name) {
+    return [h("p", { class: "wb-cr-line wb-cr-problem wb-cr-no-picture", role: "status", text: NO_PICTURE }),
+      h("div", { class: "wb-cr-actions" }, button("Try again", () => mediaStep(() => loadSheet(name, generation), false, () => {})))];
+  }
+
+  /** One call of the media set. A job is `{op, call, done}` (find, fetch, the director); anything else is `call()`, whose answer `done` keeps at once (approve, keep). A refusal is shown as it came. */
   async function mediaStep(call, asJob, done) {
     if (busy) return;
     const mine = generation;
@@ -537,68 +719,96 @@ export function createCaptionReview(env) {
     failure = "";
     notice = "";
     mediaLine = "";
+    soundLine = "";
     draw();
     try {
       let result;
       if (asJob) {
-        const job = await runJob(call);
+        const job = await runJob(asJob, call, done);
         if (mine !== generation) return;
         if (job.state === "failed") {
           failure = (job.error && job.error.message) || "The step failed.";
           busy = false;
-          draw();
+          stepOp = "";
+          if (job.gone) await read(true);
+          else draw();
           return;
         }
         result = job.result;
+        const [name, ...args] = done;
+        await readAfterStale(result, name);
+        if (mine !== generation) return;
+        const stored = DONE[name](...args)(result, mine);
+        remember();
+        await stored;
+        sayStale(result);
       } else {
         result = await call();
         if (mine !== generation) return;
+        await done(result, mine);
+        if (mine !== generation) return;      // closed while it was drawn: the close kept what there was, and this open is empty now
+        remember();
       }
-      await done(result, mine);
     } catch (e) {
       if (mine !== generation) return;
       failure = failureText(e);
     }
     busy = false;
+    stepOp = "";
     if (mine === generation) draw();
   }
 
-  const mediaMay = (op) => may(op) && editable() && modeNow() === "review";
-
-  function findMedia(confirm) {
-    return mediaStep(() => env.api.videoMediaFind(project(), task, confirm), true, async (result, mine) => {
-      if (confirm) {
-        mediaFound = result;
-        mediaPreview = null;
-        mediaFetched = null;
-        mediaApproval = null;
-        revokeSheets();
-        mediaLine = result.message || "";
-        if (result.sheet) await loadSheet(result.sheet, mine);
-      } else {
-        mediaPreview = result;
-        mediaLine = result.message || "";
-      }
-    });
+  /** The press that sends what a preview showed: the preview is put away as it is sent, whatever comes back, so that the next one needs a new preview. */
+  function send(clear, op, call, done) {
+    if (busy) return null;
+    clear();
+    remember();      // the preview that was put away must not come back with the kept step
+    return mediaStep(call, op, done);
   }
 
-  function searchWeb(confirm) {
-    return mediaStep(() => env.api.videoMediaWebsearch(project(), task, confirm), true, async (result, mine) => {
-      if (confirm) {
-        mediaFound = result;
-        mediaPreview = null;
-        webPreview = null;
-        mediaFetched = null;
-        mediaApproval = null;
-        ownInfo = {};
-        revokeSheets();
-        mediaLine = result.message || "";
-        if (result.sheet) await loadSheet(result.sheet, mine);
-      } else {
-        webPreview = result;
-        mediaLine = result.message || "";
-      }
-    });
+  /** A preview a button may confirm: it says what would be sent, and holds the sha256 that the confirm gives back. */
+  const isPreview = (p) => Boolean(p) && p.confirmed === false && Boolean(String(p.message || "").trim()) && typeof p.sha256 === "string";
+
+  const mediaMay = (op) => may(op) && editable() && modeNow() === "review";
+
+  /** The request of a press: one that confirms (it has a sha256) carries an id of its own, by which its job can be asked for if the answer is lost. */
+  const pressed = (hash, call) => Object.assign((more) => call(more), hash ? { press: newPress() } : {});
+
+  function findMedia(hash) {
+    return send(() => { if (hash) mediaPreview = null; }, "video-media-find", pressed(hash, (more) => env.api.videoMediaFind(project(), task, hash, more)), ["find"]);
+  }
+
+  /** The answer of a search of either kind, in place of what an earlier one left. */
+  async function searchStored(result, mine) {
+    answered += 1;
+    mediaFound = result;
+    mediaPreview = null;
+    mediaFetched = null;
+    mediaApproval = null;
+    fetchPreview = null;
+    revokeSheets();
+    mediaLine = result.message || "";
+    if (result.sheet) await loadSheet(result.sheet, mine);
+  }
+
+  async function foundDone(result, mine) {
+    if (result.confirmed === true) return searchStored(result, mine);
+    mediaPreview = result;
+    mediaLine = result.stale ? "" : result.message || "";      // under the refusal the preview's own line says it once
+  }
+
+  function searchWeb(hash) {
+    return send(() => { if (hash) webPreview = null; }, "video-media-websearch", pressed(hash, (more) => env.api.videoMediaWebsearch(project(), task, hash, more)), ["web"]);
+  }
+
+  async function webDone(result, mine) {
+    if (result.confirmed === true) {
+      webPreview = null;
+      ownInfo = {};
+      return searchStored(result, mine);
+    }
+    webPreview = result;
+    mediaLine = result.stale ? "" : result.message || "";
   }
 
   /** What the scan found in the pictures (P9-a): the heading, then one line per row, with the text a picture holds drawn apart, as a quotation ("As read:"), each line as text inside quotation marks;
@@ -622,14 +832,15 @@ export function createCaptionReview(env) {
     const view = explainView(explained);
     const out = [];
     if (!view) return out;
-    if (view.available && may("video-media-scan-explain") && view.button) out.push(h("div", { class: "wb-cr-actions" }, button(view.button, () => explainText(false))));
+    if (view.available && may("video-media-scan-explain") && view.button) out.push(h("div", { class: "wb-cr-actions" }, button(view.button, () => explainText())));
     const preview = explainPreviewView(explainPreview);
     if (preview) {
       out.push(h("p", { class: "wb-cr-line wb-cr-media-words wb-cr-explain-words", text: preview.message }));
       if (preview.note) out.push(h("p", { class: "wb-steps-note wb-cr-note", text: preview.note }));
       for (const s of preview.slots) out.push(h("div", { class: "wb-cr-scan-quote", role: "group", "aria-label": s.slot }, h("p", { class: "wb-steps-note wb-cr-note", text: s.slot }), ...s.lines.map((line) => h("p", { class: "wb-cr-scan-line", text: `\u201c${line}\u201d` }))));
       for (const line of preview.leftOut) out.push(h("p", { class: "wb-steps-note wb-cr-note", text: line }));
-      if (preview.confirm) out.push(h("div", { class: "wb-cr-actions" }, button(preview.confirm, () => explainText(true))));
+      const hash = isPreview(explainPreview) ? explainPreview.sha256 : "";
+      if (preview.confirm && hash) out.push(h("div", { class: "wb-cr-actions" }, button(preview.confirm, () => explainText(hash))));
     }
     if (view.slots.length) {
       out.push(h("p", { class: "wb-cr-line wb-cr-explain-by", text: view.by }));
@@ -644,17 +855,26 @@ export function createCaptionReview(env) {
     return out;
   }
 
-  /** Without `confirm`: what would be sent and to which model, shown with the button that sends it; with it, the model runs and its explanation is kept and shown. */
-  function explainText(confirm) {
-    return mediaStep(() => env.api.videoMediaScanExplain(project(), task, confirm), true, async (result) => {
-      if (!confirm) {
-        explainPreview = result;
-        return;
-      }
-      explainPreview = null;
-      if (result && result.explained) mediaApproval = Object.assign({}, mediaApproval, { explained: result.explained });
-      mediaLine = result && result.supervised ? result.supervised_note || "" : "";
-    });
+  /** Without a hash: what would be sent and to which model, shown with the button that sends it; with the preview's, the model runs and its explanation is kept and shown. */
+  function explainText(hash) {
+    return send(() => { if (hash) explainPreview = null; }, "video-media-scan-explain", pressed(hash, (more) => env.api.videoMediaScanExplain(project(), task, hash, more)), ["explain"]);
+  }
+
+  async function explainDone(result, mine) {
+    if (result.confirmed !== true) {
+      explainPreview = result;
+      return;
+    }
+    explainPreview = null;
+    // the set is read first when this open has not read it: the explanation is drawn inside it
+    if (!mediaApproval) {
+      const read = await env.api.videoMediaApprove(project(), task);
+      if (mine !== generation) return;
+      mediaApproval = read;
+      await loadSheet("sheet.png", mine);
+    }
+    if (result && result.explained) mediaApproval = Object.assign({}, mediaApproval, { explained: result.explained });
+    mediaLine = result && result.supervised ? result.supervised_note || "" : "";
   }
 
   /** After the set is approved, the warning of each file found on the web that still needs its own approval (the service asks nothing of the person here; it answers the text). */
@@ -683,15 +903,73 @@ export function createCaptionReview(env) {
     });
   }
 
+  /** What would be downloaded and from where, asked of the service: it downloads nothing and voids nothing. */
+  function previewFetch() {
+    return send(() => { fetchPreview = null; }, "video-media-fetch-picks", () => env.api.videoMediaFetchPicks(project(), task), ["fetch"]);
+  }
+
   function fetchPicks() {
-    return mediaStep(() => env.api.videoMediaFetchPicks(project(), task), true, async (result, mine) => {
-      mediaFetched = result;
-      mediaApproval = null;
-      revokeSheets();
-      mediaLine = result.message || "";
-      await loadSheet(result.sheet, mine);
-      for (const a of result.assets || []) if (a && a.file) await loadSheet(a.file, mine);
+    if (busy || !isPreview(fetchPreview)) return null;
+    const hash = fetchPreview.sha256;
+    // the earlier files leave the page when the download is done or has failed: a stale answer deleted nothing
+    const stood = Boolean(mediaFetched || mediaApproval);
+    const earlier = mediaFetched;
+    const mine = generation;      // taken before the call: what comes back late is this video's alone
+    const count = answered;
+    return send(() => { fetchPreview = null; }, "video-media-fetch-picks", pressed(hash, (more) => env.api.videoMediaFetchPicks(project(), task, hash, more)), ["fetch"]).then(() => {
+      if (mine !== generation || busy || count !== answered || !failure || fetchPreview) return null;
+      dropFetched();
+      draw();
+      return stood ? standing(earlier) : null;
     });
+  }
+
+  function dropFetched() {
+    mediaFetched = null;
+    mediaApproval = null;
+    ownInfo = {};
+    for (const name of Object.keys(sheetUrls)) if (name === "sheet.png" || name.startsWith("asset-")) dropSheet(name);
+  }
+
+  /** What the service still holds after a download that did not happen. When it holds nothing, nothing is shown and the refusal stays said. */
+  async function standing(earlier) {
+    const mine = generation;
+    if (busy || !failure || !mediaMay("video-media-approve")) return;
+    try {
+      const read = await env.api.videoMediaApprove(project(), task);
+      if (mine !== generation) return;
+      mediaApproval = read;
+      mediaFetched = earlier;
+      await loadSheet("sheet.png", mine);
+      if (earlier) await loadPictures(mine, earlier);
+      await loadOwn(read, mine);
+    } catch {
+      return;
+    }
+    if (mine !== generation) return;
+    remember();
+    draw();
+  }
+
+  async function fetchDone(result, mine) {
+    if (result.confirmed !== true) {
+      fetchPreview = result;
+      mediaLine = "";
+      return;
+    }
+    answered += 1;
+    fetchPreview = null;
+    mediaApproval = null;
+    ownInfo = {};
+    mediaFetched = result;
+    revokeSheets();
+    mediaLine = result.message || "";
+    await loadPictures(mine, result);
+  }
+
+  async function loadPictures(mine, fetched) {
+    await loadSheet(fetched.sheet, mine);
+    for (const a of fetched.assets || []) if (a && a.file) await loadSheet(a.file, mine);
   }
 
   function readApproval() {
@@ -699,6 +977,7 @@ export function createCaptionReview(env) {
       mediaApproval = result;
       explainPreview = null;
       ownInfo = {};
+      await loadSheet("sheet.png", mine);      // the picture of the set as it is read now
       await loadOwn(result, mine);
     });
   }
@@ -789,7 +1068,7 @@ export function createCaptionReview(env) {
     const select = h("select", { class: "wb-select wb-cr-field", "aria-label": label }, h("option", { value: "" }, "none"), ...choices.map((i) => h("option", { value: i.id }, i.id)));
     select.value = choices.some((i) => i.id === current) ? current : "";
     select.disabled = busy;
-    select.addEventListener("change", () => onPick(select.value));
+    select.addEventListener("change", () => { pressedKeys = []; onPick(select.value); });
     return h("label", { class: "wb-cr-label" }, label, select);
   }
 
@@ -801,7 +1080,7 @@ export function createCaptionReview(env) {
     const read = audioApproval;
     return mediaStep(() => env.api.videoAudioApprove(project(), task, read.sha256), false, async (result) => {
       audioApproval = result && result.approved ? Object.assign({}, result, { set: read.set, needed: true }) : result;
-      mediaLine = result && result.approved ? "The sounds are approved." : "";
+      soundLine = result && result.approved ? "The sounds are approved." : "";
     });
   }
 
@@ -810,36 +1089,54 @@ export function createCaptionReview(env) {
     soundUrl = null;
   }
 
-  function findSound(kind, confirm) {
-    const words = soundTyped[kind].trim();
-    if (!words) return Promise.resolve();
-    return mediaStep(() => env.api.audioFind(project(), kind, words, confirm), true, async (result) => {
-      if (confirm) { dropListen(); soundStep = null; }
-      soundFind = result;
-      mediaLine = result.message || "";
-    });
+  function findSound(kind, hash) {
+    const words = hash ? soundFind.asked : soundTyped[kind].trim();      // the confirm sends the words that were previewed, not what the field holds now
+    if (!words) return null;
+    return send(() => { if (hash) soundFind = null; }, "audio-find", pressed(hash, (more) => env.api.audioFind(project(), kind, words, hash, more)), ["sounds", kind, words]);
   }
 
-  function fetchSound(candidate, confirm) {
-    return mediaStep(() => env.api.audioFetch(project(), soundFind.find, candidate, confirm), true, async (result, mine) => {
+  function soundsDone(words) {
+    return async (result) => {
+      if (result.confirmed === true) { dropListen(); soundStep = null; }
+      soundFind = { ...result, asked: words };
+      soundLine = result.stale ? "" : result.message || "";
+    };
+  }
+
+  function fetchSound(candidate, hash) {
+    const find = soundFind.find;
+    return send(() => { if (hash) soundStep = null; }, "audio-fetch", pressed(hash, (more) => env.api.audioFetch(project(), find, candidate, hash, more)), ["listen", candidate]);
+  }
+
+  function listenDone(candidate) {
+    return async (result, mine) => {
       dropListen();
       soundStep = { candidate, fetch: result, keep: null };
-      mediaLine = result.message || "";
-      if (confirm && result.listen && may("audio-listen-file")) {
-        const blob = await env.api.audioListenFile(project(), result.listen, { signal: control ? control.signal : undefined });
-        if (mine !== generation) return;
-        soundUrl = URL.createObjectURL(blob);
-      }
-    });
+      soundLine = result.stale ? "" : result.message || "";
+      if (result.listen) await loadListen(mine, result.listen);
+    };
+  }
+
+  async function loadListen(mine, name) {
+    if (!may("audio-listen-file")) return;
+    const blob = await env.api.audioListenFile(project(), name, { signal: control ? control.signal : undefined });
+    if (mine !== generation) return;
+    soundUrl = URL.createObjectURL(blob);
   }
 
   function keepSound(candidate, confirm) {
-    return mediaStep(() => env.api.audioKeep(project(), soundFind.find, candidate, "", confirm), false, async (result) => {
+    if (busy) return null;
+    const find = soundFind.find;
+    if (confirm) soundStep = Object.assign({}, soundStep, { keep: null });      // the preview is put away as it is sent
+    return mediaStep(() => env.api.audioKeep(project(), find, candidate, "", confirm), false, async (result) => {
       if (confirm) {
-        dropListen();
-        soundStep = null;
-        soundFind = null;
-        mediaLine = result && result.replayed ? "That sound was already in the library." : "The sound is kept in the library.";
+        if (result && result.stored === true) {
+          dropListen();
+          soundStep = null;
+          soundFind = null;
+        }
+        if (result && result.stored === true) soundLine = result.replayed ? "That sound was already in the library." : "The sound is kept in the library.";
+        else soundLine = (result && result.message) || "The sound was not kept.";
         await read(true);
       } else {
         soundStep = Object.assign({}, soundStep, { keep: result });
@@ -854,13 +1151,13 @@ export function createCaptionReview(env) {
     input.disabled = busy;
     input.addEventListener("input", () => { soundTyped[kind] = input.value; });
     parts.push(h("label", { class: "wb-cr-label" }, `Find ${label} online`, input));
-    const actions = h("div", { class: "wb-cr-actions" }, button(`Find ${label}`, () => findSound(kind, false)));
-    if (soundFind && soundFind.confirmed === false && soundFind.kind === kind) actions.append(button("Send the words and search", () => findSound(kind, true)));
+    const actions = h("div", { class: "wb-cr-actions" }, button(`Find ${label}`, () => findSound(kind), { key: `find-${kind}` }));
     parts.push(actions);
     if (soundFind && soundFind.kind === kind) {
       if (soundFind.confirmed === false) parts.push(h("p", { class: "wb-cr-line wb-cr-media-words", text: soundFind.message || "" }));
       for (const w of soundWarnings(soundFind.warnings)) parts.push(h("p", { class: "wb-cr-line wb-cr-warning", role: "note", text: w }));
       for (const line of soundRefusals(soundFind.refused)) parts.push(h("p", { class: "wb-cr-line wb-cr-problem", role: "note", text: line }));      // a source that did not answer, in words
+      if (isPreview(soundFind)) { const { sha256 } = soundFind; parts.push(h("div", { class: "wb-cr-actions" }, button("Send the words and search", () => findSound(kind, sha256), { after: `find-${kind}` }))); }
       const list = Array.isArray(soundFind.candidates) ? soundFind.candidates : [];
       if (soundFind.confirmed === true && !list.length) parts.push(h("p", { class: "wb-cr-line", text: "Nothing usable was found for those words." }));
       if (list.length) {
@@ -868,12 +1165,13 @@ export function createCaptionReview(env) {
         for (const c of list) {
           const li = h("li", { class: "wb-cr-item wb-cr-candidate" }, h("p", { class: "wb-cr-line", text: soundCandidateLine(c) }));
           if (typeof c.page === "string" && c.page) li.append(h("p", { class: "wb-steps-note wb-cr-note wb-cr-page", text: `Page: ${c.page}` }));      // text, never a link
-          li.append(h("div", { class: "wb-cr-actions" }, button("Listen", () => fetchSound(c.candidate, false))));
+          li.append(h("div", { class: "wb-cr-actions" }, button("Listen", () => fetchSound(c.candidate), { key: `listen-${c.candidate}` })));
           if (soundStep && soundStep.candidate === c.candidate) {
             const f = soundStep.fetch || {};
             if (f.message) li.append(h("p", { class: "wb-steps-note wb-cr-note", text: f.message }));
             for (const w of soundWarnings(f.warnings)) li.append(h("p", { class: "wb-cr-line wb-cr-warning", role: "note", text: w }));
-            if (f.fetched === false) li.append(h("div", { class: "wb-cr-actions" }, button("Download to listen", () => fetchSound(c.candidate, true))));
+            const hash = isPreview(f) ? f.sha256 : "";      // the sha256 of the preview this button is drawn under
+            if (f.fetched === false && hash) li.append(h("div", { class: "wb-cr-actions" }, button("Download to listen", () => fetchSound(c.candidate, hash), { after: `listen-${c.candidate}` })));
             if (f.fetched === true) {
               if (soundUrl) li.append(h("audio", { class: "wb-cr-audio", controls: "", src: soundUrl, "aria-label": `Listen to ${c.candidate}` }));
               li.append(h("div", { class: "wb-cr-actions" }, button("Keep", () => keepSound(c.candidate, false))));
@@ -894,6 +1192,11 @@ export function createCaptionReview(env) {
     return parts;
   }
 
+  /** The sound section, always with its own line. */
+  function soundBox(...parts) {
+    return section("Sound", ...parts, soundLine ? h("p", { class: "wb-steps-note wb-cr-notice wb-cr-sound-line", role: "status", text: soundLine }) : null);
+  }
+
   function soundSection(view) {
     if (!mediaMay("video-audio-approve")) return null;
     if (!loopback()) return section("Sound", h("p", { class: "wb-steps-note wb-cr-note", text: SOUND_LAN }));      // the choice and the approval of sounds are never taken over the local network: no picker is drawn
@@ -904,7 +1207,7 @@ export function createCaptionReview(env) {
     if (!s.music.length && !s.effects.length) {
       parts.push(h("p", { class: "wb-cr-line", text: "Your audio library is empty." }), h("p", { class: "wb-steps-note wb-cr-note", text: importLine(data && data.audio_import) }));
       parts.push(...searchParts());
-      return section("Sound", ...parts);
+      return soundBox(...parts);
     }
     parts.push(pickOf("Music under the speech", s.bed ? s.bed.item : "", s.music, (item) => sendEdit(audioBedEdit(item))));
     for (const e of s.events) parts.push(pickOf(`Sound effect at each ${e.event}`, e.item, s.effects, (item) => sendEdit(audioEventEdit(e.event, item))));
@@ -921,7 +1224,7 @@ export function createCaptionReview(env) {
       for (const line of Array.isArray(audioApproval.lines) ? audioApproval.lines : []) if (typeof line === "string") parts.push(h("p", { class: "wb-steps-note wb-cr-note", text: line }));      // the person's own words, drawn as text
       if (!audioApproval.approved) parts.push(h("div", { class: "wb-cr-actions" }, button("Approve these sounds", approveSounds)));
     }
-    return section("Sound", ...parts);
+    return soundBox(...parts);
   }
 
   function mediaSection(view) {
@@ -936,21 +1239,30 @@ export function createCaptionReview(env) {
     for (const s of eligible) ul.append(slotBox(view, s));
     parts.push(ul);
     const ready = slots.length > 0 && slots.every((s) => s.search);
-    const actions = h("div", { class: "wb-cr-actions" }, button("Find media", () => findMedia(false), { disabled: !ready }));
-    if (mediaPreview) actions.append(button("Send the words and search", () => findMedia(true)));
-    if (web) actions.append(button("Search the web", () => searchWeb(false), { disabled: !ready }));
-    if (web && webPreview) actions.append(button("Send the words and search the web", () => searchWeb(true)));
+    const actions = h("div", { class: "wb-cr-actions" }, button("Find media", () => findMedia(), { disabled: !ready, key: "find" }));
+    if (web) actions.append(button("Search the web", () => searchWeb(), { disabled: !ready, key: "web" }));
     parts.push(actions);
     if (mediaPreview) parts.push(h("p", { class: "wb-cr-line wb-cr-media-words", text: mediaPreview.message || "" }));
+    if (isPreview(mediaPreview)) { const { sha256 } = mediaPreview; parts.push(h("div", { class: "wb-cr-actions" }, button("Send the words and search", () => findMedia(sha256), { after: "find" }))); }
     if (webPreview) {
       parts.push(h("p", { class: "wb-cr-line wb-cr-media-words wb-cr-web-words", text: webPreview.message || "" }));
       for (const k of webPreview.skipped || []) parts.push(h("p", { class: "wb-steps-note wb-cr-note", text: `Slot ${k.slot}: ${k.message}` }));
     }
+    if (web && isPreview(webPreview)) { const { sha256 } = webPreview; parts.push(h("div", { class: "wb-cr-actions" }, button("Send the words and search the web", () => searchWeb(sha256), { after: "web" }))); }
     if (mediaFound && Array.isArray(mediaFound.skipped)) for (const k of mediaFound.skipped) parts.push(h("p", { class: "wb-steps-note wb-cr-note", text: `Slot ${k.slot}: ${k.message}` }));
     const preview = sheetImage("sheet-preview.png", "The candidates, drawn on a sheet");
     if (preview) parts.push(preview);
-    const picked = slots.length > 0 && slots.every((s) => s.pick);
-    if (mediaFound) parts.push(h("div", { class: "wb-cr-actions" }, button("Fetch the picks", fetchPicks, { disabled: !picked })));
+    const wanted = slots.filter((s) => candidatesOf(s.slot).length);      // a slot with no candidate is left without a picture: the service takes that
+    const picks = wanted.filter((s) => candidatesOf(s.slot).some((c) => c.pick === s.pick));
+    const missing = wanted.filter((s) => !picks.includes(s));
+    const picked = picks.length > 0 && !missing.length;
+    if (mediaFound && picks.length) parts.push(h("div", { class: "wb-cr-actions" }, button("Fetch the picks", previewFetch, { disabled: !picked, key: "fetch", after: "download" })));
+    if (mediaFound && picked && isPreview(fetchPreview)) {
+      const named = (Array.isArray(fetchPreview.picks) ? fetchPreview.picks : []).map((p) => withMarks(h("li", { class: "wb-cr-line wb-cr-fetch-pick" }), p.title ? `${p.slot}: ${p.title}, from ${p.source} (${p.pick})` : `${p.slot}: ${p.pick}, from ${p.source}`));
+      parts.push(h("p", { class: "wb-cr-line wb-cr-fetch-words", role: "status", text: fetchPreview.message }), named.length ? h("ul", { class: "wb-cr-list", "aria-label": "Files to download" }, ...named) : null,
+        h("div", { class: "wb-cr-actions" }, button("Download them", fetchPicks, { key: "download", after: "fetch" })));
+    }
+    if (mediaFound && picks.length && missing.length) parts.push(h("p", { class: "wb-steps-note wb-cr-note wb-cr-missing", text: `Slot ${missing.map((s) => s.slot).join(", ")} still needs a pick.` }));
     const final = sheetImage("sheet.png", "The pictures that were picked");
     if (final) parts.push(final);
     if (mediaFetched) {
@@ -959,8 +1271,8 @@ export function createCaptionReview(env) {
         if (img) parts.push(img);
       }
       for (const line of mediaFetched.provided || []) parts.push(h("p", { class: "wb-steps-note wb-cr-note wb-cr-provided", text: line }));      // "Media provided by <source> (<link>)": plain text, never a link
-      parts.push(h("div", { class: "wb-cr-actions" }, button("Read the media set", readApproval)));
     }
+    if (slots.length) parts.push(h("div", { class: "wb-cr-actions" }, button("Read the media set", readApproval)));      // the set may stand from before this page was open: the service says when there is none
     if (mediaApproval) {
       const summary = approvalSummary(mediaApproval);
       parts.push(h("p", { class: "wb-cr-line", text: summary.approved ? "This media set is approved." : `This set has the hash ${summary.hash}.` }));
@@ -973,7 +1285,8 @@ export function createCaptionReview(env) {
         for (const line of summary.credits) parts.push(h("p", { class: "wb-steps-note wb-cr-note wb-cr-credit", text: line }));
       }
       if (summary.own.length) parts.push(h("p", { class: "wb-steps-note wb-cr-note", text: `These files need their own approval: ${summary.own.join(", ")}.` }));
-      if (!summary.approved) parts.push(h("div", { class: "wb-cr-actions" }, button("Approve the media", approveMedia)));      // a file found on the web is approved after the set, one by one, below
+      // nothing is approved unseen; a file found on the web is approved after the set, one by one, below
+      if (!summary.approved) parts.push(...(sheetUrls["sheet.png"] ? [h("div", { class: "wb-cr-actions" }, button("Approve the media", approveMedia))] : noPicture("sheet.png")));
       if (summary.approved) {
         for (const slot of summary.own) {
           const info = ownInfo[slot];
@@ -982,9 +1295,12 @@ export function createCaptionReview(env) {
           box.append(h("p", { class: "wb-steps-note wb-cr-note", text: `Claimed by the page, not checked: ${info.licence_claim || "none stated"}` }));
           if (info.screen_work) box.append(h("p", { class: "wb-steps-note wb-cr-note", text: SCREEN_WORK_LINE }));
           box.append(...scanParts(info.scan));
-          const img = info.file ? sheetImage(info.file, `The file for slot ${slot}`) : null;
-          if (img) box.append(img);
-          box.append(h("div", { class: "wb-cr-actions" }, button("Approve this file", () => approveOwn(slot))));
+          const clip = info.file === "sheet.png";      // a clip is shown by the sheet of the set; a picture by the file whose name holds the sha256 that is approved
+          const name = clip ? "sheet.png" : `asset-${info.sha256.slice(0, 12)}.png`;
+          const img = info.file === name ? sheetImage(name, `The file for slot ${slot}`) : null;
+          if (clip) box.append(h("p", { class: "wb-steps-note wb-cr-note", text: CLIP_LINE }));
+          if (img) box.append(img, h("div", { class: "wb-cr-actions" }, button("Approve this file", () => approveOwn(slot))));
+          else box.append(...noPicture(name));
           parts.push(box);
         }
       }
@@ -1145,6 +1461,20 @@ export function createCaptionReview(env) {
     } else {
       parts.push(h("p", { class: "wb-steps-note wb-cr-note", text: "No animation yet." }));
     }
+    // the director may propose effects and transitions, and each is drawn in the video
+    const effects = [...(Array.isArray(view.effects) ? view.effects : []).map((e) => ({ id: e.id, line: effectLine(e), edit: removeEffect(e.id) })),
+      ...(Array.isArray(view.transitions) ? view.transitions : []).map((t) => ({ id: t.id, line: transitionLine(t), edit: removeTransition(t.id) }))];
+    if (effects.length) {
+      const list = h("ul", { class: "wb-cr-list", "aria-label": "Effects" });
+      for (const e of effects) {
+        const li = h("li", { class: "wb-cr-item" }, h("p", { class: "wb-cr-line", text: e.line }));
+        const made = director().items[e.id];
+        if (made && made.why) li.append(h("p", { class: "wb-steps-note wb-cr-note wb-cr-director-why", text: made.why }));
+        if (editable()) li.append(h("div", { class: "wb-cr-actions" }, button("Remove", () => sendEdit(e.edit))));
+        list.append(li);
+      }
+      parts.push(list);
+    }
     parts.push(...directorParts());
     if (editable()) parts.push(addSection(view));
     return section("Animations", ...parts);
@@ -1209,20 +1539,31 @@ export function createCaptionReview(env) {
     if (view.revisable) {
       const field = h("input", { class: "wb-cr-director-field", type: "text", maxlength: "1000", "aria-label": "What to change" });
       field.value = reviseText;
-      field.addEventListener("input", () => { reviseText = field.value; });
-      out.push(h("div", { class: "wb-cr-actions" }, field, button(view.reviseButton, () => proposeEdit(reviseText.trim()))));
+      // off while the field is empty: with no words it would start a whole new proposal, which is paid for
+      const revise = button(view.reviseButton, () => { if (reviseText.trim()) proposeEdit(reviseText.trim()); }, { disabled: !reviseText.trim() });
+      field.addEventListener("input", () => { reviseText = field.value; revise.disabled = busy || !reviseText.trim(); });
+      out.push(h("div", { class: "wb-cr-actions" }, field, revise));
     }
     return out;
   }
 
   /** Ask the director for the edit (or, with the person's words, for a revision of its last proposal): a job; its result says how many edits were applied, and the review is read again. */
   function proposeEdit(words) {
-    return mediaStep(() => env.api.videoDirect(project(), task, words), true, async (result) => {
-      reviseText = "";
-      notice = result && typeof result.message === "string" ? result.message : "";
-      busy = false;
+    const hash = director().sha256;      // of what the review shows would be sent: with another, nothing runs
+    return mediaStep(pressed(hash, (more) => env.api.videoDirect(project(), task, words, hash, more)), "video-direct", ["direct"]);
+  }
+
+  async function directDone(result) {
+    if (result.confirmed !== true) {      // nothing ran: the person's words stay, and the review is read again for what would be sent now; no second press is made for them
       await read(true);
-    });
+      if (typeof result.stale !== "string") failure = NOT_SENT;      // the review held no sha256, so no `stale` sentence came either: the press is not left silent
+      return;
+    }
+    reviseText = "";
+    notice = result && typeof result.message === "string" ? result.message : "";
+    busy = false;
+    stepOp = "";
+    await read(true);
   }
 
   function addSection(view) {
@@ -1388,7 +1729,10 @@ export function createCaptionReview(env) {
 
   function draw() {
     refs.clear();
+    drawn = {};
     const parts = [];
+    let topNotice = null;
+    let topFailure = null;
     if (loading && !data) {
       parts.push(h("p", { class: "wb-steps-note", role: "status", text: "Loading the captions..." }));
     } else if (!data) {
@@ -1396,19 +1740,60 @@ export function createCaptionReview(env) {
     } else {
       const view = data.view;
       parts.push(h("p", { class: "wb-cr-counts", text: countsText(view.counts) }));
-      if (notice) parts.push(h("p", { class: "wb-steps-note wb-cr-notice", role: "status", text: notice }));
-      if (failure) parts.push(h("p", { class: "notice pui-soft pui-error wb-notice-card", role: "alert", text: failure }));
+      if (notice) parts.push((topNotice = h("p", { class: "wb-steps-note wb-cr-notice", role: "status", text: notice })));
+      if (typedKept) parts.push(typedLine());
+      if (failure) parts.push((topFailure = h("p", { class: "notice pui-soft pui-error wb-notice-card", role: "alert", text: failure })));
       const still = stillSection();
-      for (const piece of [draftSection(), still, wordsSection(view), retakesSection(view), beatsSection(view), animationsSection(view), looksSection(view), mediaSection(view), soundSection(view), fixedSection(view)]) if (piece) parts.push(piece);
+      const at = busy ? STEP_PARTS[stepOp] : undefined;
+      for (const [name, piece] of [["draft", draftSection()], ["still", still], ["words", wordsSection(view)], ["retakes", retakesSection(view)], ["beats", beatsSection(view)],
+        ["animations", animationsSection(view)], ["looks", looksSection(view)], ["media", mediaSection(view)], ["sound", soundSection(view)], ["fixed", fixedSection(view)]]) {
+        if (!piece) continue;
+        if (name === at) {
+          piece.setAttribute("aria-busy", "true");
+          piece.append(h("p", { class: "wb-steps-note wb-cr-running", role: "status", text: STEP_LINE }));
+        }
+        parts.push(piece);
+      }
+      if (at === "foot") parts.push(h("p", { class: "wb-steps-note wb-cr-running", role: "status", text: STEP_LINE }));
     }
     if (!data) {
       if (notice) parts.push(h("p", { class: "wb-steps-note wb-cr-notice", role: "status", text: notice }));
+      if (typedKept) parts.push(typedLine());
+      if (!loading && readError && seenRevision !== null) parts.push(h("div", { class: "wb-cr-actions" }, button("Try again", () => { loading = true; draw(); read(false); }, { always: true })));
     }
     parts.push(data ? footer() : h("div", { class: "wb-cr-footer" }, button("Close", close, { always: true, key: "close" })));
-    body.replaceChildren(...parts);
+    let shown = parts.filter(Boolean);
+    const moved = [];
+    const atRow = (top, attrs) => {
+      const line = h("p", attrs);
+      if (!top || !atPressed(line)) return;
+      shown = shown.filter((part) => part !== top);
+      moved.push(line);
+    };
+    if (failure) atRow(topFailure, { class: "notice pui-soft pui-error wb-notice-card wb-cr-at", role: "alert", text: failure });
+    if (busy && notice && notice !== STILL_RUNNING) atRow(topNotice, { class: "wb-steps-note wb-cr-notice wb-cr-at", role: "status", text: notice });
+    body.replaceChildren(...shown);
+    // brought into view once, when it is new: a redraw while the person reads elsewhere must not take them back
+    const said = moved.map((line) => line.textContent).join("\n");
+    if (said && said !== scrolledTo) for (const line of moved) if (typeof line.scrollIntoView === "function") line.scrollIntoView({ block: "nearest" });
+    scrolledTo = said;
     const target = refs.get(focusKey);
-    focusKey = "";
-    if (target && typeof target.focus === "function") target.focus();
+    if (target && !target.disabled && typeof target.focus === "function") target.focus();
+    if (!busy && !loading) focusKey = "";      // while a step runs, its control is off: the keyboard goes back to it when it is on again
+  }
+
+  const typedLine = () => h("p", { class: "wb-steps-note wb-cr-typed", text: `What you typed: ${typedKept}` });
+
+  /** The pictures and the listen copy of what was kept, asked for again. */
+  async function redraw(mine) {
+    try {
+      if (mediaFound && mediaFound.sheet && !mediaFetched) await loadSheet(mediaFound.sheet, mine);
+      if (mediaFetched) await loadPictures(mine, mediaFetched);
+      if (soundStep && soundStep.fetch.listen) await loadListen(mine, soundStep.fetch.listen);
+    } catch (e) {
+      if (mine === generation) failure = failureText(e);
+    }
+    if (mine === generation) draw();
   }
 
   return {
@@ -1417,9 +1802,12 @@ export function createCaptionReview(env) {
     async open(openTask, mode) {
       cleanup();
       control = typeof AbortController === "function" ? new AbortController() : null;
+      openedProject = env.project;
+      openedEntry = env.entry ? env.entry() : null;
       task = openTask;
       argMode = mode === undefined ? null : mode;
       data = null;
+      seenRevision = null;
       readError = "";
       sel = null;
       fieldText = null;
@@ -1437,19 +1825,40 @@ export function createCaptionReview(env) {
       mediaFound = null;
       mediaFetched = null;
       mediaApproval = null;
+      audioApproval = null;
       webPreview = null;
       explainPreview = null;
       ownInfo = {};
       mediaLine = "";
+      fetchPreview = null;
       mediaProblem = "";
       wordsTyped = {};
+      pressedKeys = [];
       revokeLooks();
       lookLine = "";
+      lookSkipped = [];
+      soundTyped = { music: "", sfx: "" };
+      reviseText = "";
+      typedKept = "";
+      focusKey = "";
       layoutExtra = { show: "", search: "", want: "image" };
+      const key = keyOf();
+      const before = kept(key);
+      soundFind = before ? before.soundFind : null;
+      soundStep = before ? before.soundStep : null;
+      const left = running(key);
+      if (left) {
+        busy = true;
+        notice = STILL_RUNNING;
+      }
       loading = true;
       draw();
       if (!el.open && typeof el.showModal === "function") el.showModal();
+      const mine = generation;
       await read(false);
+      if (before && mine === generation) await redraw(mine);
+      if (mine === generation) await loadSet();
+      if (left && mine === generation) waitFor(key, left);      // not waited for here: the dialog is open and drawn
     },
   };
 }

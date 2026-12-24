@@ -207,11 +207,11 @@ def test_the_shell_opens_a_chains_route_in_the_buildings_drawer(tmp_path):
     out = node(tmp_path, shell_prelude(f"#/p/{PID}/chain/31") + r"""
 // every client function the shell's prelude does not answer is a route this older service lacks: a 404 with the service's default sentence
 const real = await import("@JS@/api.js");
-for (const name of Object.keys(real)) if (!(name in api)) api[name] = async () => { throw new ApiError(404, "not_found", "no such route, project or file"); };
+for (const name of Object.keys(real)) if (name !== "threadsOpen" && !(name in api)) api[name] = async () => { throw new ApiError(404, "not_found", "no such route, project or file"); };
 app.start();
 await settle();
 const s = app.state();
 const drawer = one(".wb-scr-overlay");
 console.log(JSON.stringify({ base: s.base, overlay: s.overlay, place: drawer.attrs.class, note: drawer.querySelector(".wb-blk-note-text").textContent }));
 """)
-    assert out == {"base": "building", "overlay": "chain", "place": "wb-scr-overlay is-drawer", "note": NOT_AVAILABLE}
+    assert out == {"base": "world", "overlay": "chain", "place": "wb-scr-overlay is-drawer", "note": NOT_AVAILABLE}

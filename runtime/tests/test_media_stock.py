@@ -6,6 +6,7 @@ Run: uv run --with pytest==9.1.1 pytest runtime/tests/test_media_stock.py
 """
 from __future__ import annotations
 
+from confirm_kit import sure
 import json
 import os
 import re
@@ -28,7 +29,7 @@ FOUND_TWO = {"beat7": ("market stall", "image"), "beat8": ("fruit crate", "image
 
 
 def find(world, task, confirm=True):
-    return ops.video_media_find(world["path"], task, confirm=confirm)
+    return sure(ops.video_media_find, world["path"], task, confirm=confirm)
 
 
 def picked_all(world, task, rows):
@@ -211,7 +212,7 @@ def test_a_second_find_starts_over_and_voids_the_approval(world, monkeypatch):
     assert not (stock_folder(world) / "approved.json").exists() and again["found"] == first["found"]
     assert sorted(n for n in os.listdir(stock_folder(world)) if n.startswith("prev-")) == previews      # the same previews, made again, never more than the set lists
     with pytest.raises(ops_core.OpsError) as refused:
-        ops.video_media_find(world["path"], found["task"] + 99, confirm=True)
+        sure(ops.video_media_find, world["path"], found["task"] + 99, confirm=True)
     assert "no such" in str(refused.value).lower() or "not found" in str(refused.value).lower() or refused.value.args
 
 
@@ -244,10 +245,10 @@ def test_fetch_picks_needs_a_pick_for_every_slot_fetches_only_the_picks_and_dele
     revision = review_of(world)["revision"]
     pick(world, found["task"], "beat7", done["slots"][0]["candidates"][1]["pick"], revision)
     with pytest.raises(ops_core.OpsError) as refused:
-        ops.video_media_fetch_picks(world["path"], found["task"])
+        sure(ops.video_media_fetch_picks, world["path"], found["task"])
     assert "no_pick" in str(refused.value) and "beat8" in str(refused.value) and found["sources"].of("fetch") == []
     pick(world, found["task"], "beat8", done["slots"][1]["candidates"][0]["pick"], revision + 1)
-    got = ops.video_media_fetch_picks(world["path"], found["task"])
+    got = sure(ops.video_media_fetch_picks, world["path"], found["task"])
     assert [a["slot"] for a in got["assets"]] == ["beat7", "beat8"] and got["sheet"] == "sheet.png"
     assert len(found["sources"].of("fetch")) == 2
     assert found["sources"].of("fetch")[0]["flags"][found["sources"].of("fetch")[0]["flags"].index("--item") + 1] == done["slots"][0]["candidates"][1]["item"]
@@ -272,7 +273,7 @@ def test_a_slot_the_sources_found_nothing_for_is_left_without_a_picture(world, m
     done = find(world, found["task"])
     assert done["slots"][1]["slot"] == "beat8" and done["slots"][1]["candidates"] == []
     pick(world, found["task"], "beat7", done["slots"][0]["candidates"][0]["pick"], review_of(world)["revision"])
-    got = ops.video_media_fetch_picks(world["path"], found["task"])
+    got = sure(ops.video_media_fetch_picks, world["path"], found["task"])
     assert got["without_picture"] == ["beat8"] and [a["slot"] for a in got["assets"]] == ["beat7"]
 
 
@@ -281,7 +282,7 @@ def test_a_slot_whose_choice_is_no_longer_stock_is_skipped_by_the_fetch(world, m
     done = find(world, found["task"])
     pick(world, found["task"], "beat7", done["slots"][0]["candidates"][0]["pick"], review_of(world)["revision"])
     ops_media_edit.edit(ops_core.context(world["path"]), found["task"], review_of(world)["revision"], [{"op": "slot", "slot": "beat8", "choice": "none"}])
-    got = ops.video_media_fetch_picks(world["path"], found["task"])
+    got = sure(ops.video_media_fetch_picks, world["path"], found["task"])
     assert got["without_picture"] == ["beat8"] and [a["slot"] for a in got["assets"]] == ["beat7"] and len(found["sources"].of("fetch")) == 1
 
 
@@ -292,7 +293,7 @@ def test_the_fetch_with_no_pick_at_all_is_refused(world, monkeypatch):
                         [{"op": "slot", "slot": "beat7", "choice": "none"}, {"op": "slot", "slot": "beat8", "choice": "none"}])
     before = sorted(os.listdir(Path(media_stock.folder_of(world["data"], world["rid"]))))
     with pytest.raises(ops_core.OpsError) as refused:
-        ops.video_media_fetch_picks(world["path"], found["task"])
+        sure(ops.video_media_fetch_picks, world["path"], found["task"])
     assert "no_pick" in str(refused.value) and "at least one slot" in str(refused.value) and found["sources"].of("fetch") == []
     assert sorted(os.listdir(Path(media_stock.folder_of(world["data"], world["rid"])))) == before
 
@@ -304,7 +305,7 @@ def test_a_clip_pick_is_refused_on_an_engine_that_draws_no_clips(world, monkeypa
     assert done["slots"][0]["candidates"][0]["kind"] == "clip"
     pick(world, found["task"], "beat7", done["slots"][0]["candidates"][0]["pick"], review_of(world)["revision"])
     with pytest.raises(ops_core.OpsError) as refused:
-        ops.video_media_fetch_picks(world["path"], found["task"])
+        sure(ops.video_media_fetch_picks, world["path"], found["task"])
     assert "clip_not_drawn" in str(refused.value) and "Clips cannot be placed in this video yet" in str(refused.value) and found["sources"].of("fetch") == []
 
 
@@ -319,20 +320,20 @@ def test_the_fetched_answer_is_checked_the_licence_the_hash_the_size_and_the_ren
         return dict(answer, licence="cc-by-sa-4.0")
     found["sources"]._fetch = other_licence
     with pytest.raises(ops_core.OpsError) as refused:
-        ops.video_media_fetch_picks(world["path"], found["task"])
+        sure(ops.video_media_fetch_picks, world["path"], found["task"])
     assert "licence_refused" in str(refused.value)
     found["sources"]._fetch = lambda source, flags: dict(original(source, flags), sha256="0" * 64)
     with pytest.raises(ops_core.OpsError) as refused:
-        ops.video_media_fetch_picks(world["path"], found["task"])
+        sure(ops.video_media_fetch_picks, world["path"], found["task"])
     assert "fetch_failed" in str(refused.value)
     found["sources"]._fetch = original
     found["sheets"].mutate = lambda answer: dict(answer, assets=[dict(a, source_sha256="1" * 64) for a in answer["assets"]])
     with pytest.raises(ops_core.OpsError) as refused:
-        ops.video_media_fetch_picks(world["path"], found["task"])
+        sure(ops.video_media_fetch_picks, world["path"], found["task"])
     assert "engine_refused" in str(refused.value)
     found["sheets"].mutate = lambda answer: dict(answer, assets=[dict(a, file="asset-%s.png" % ("f" * 12)) for a in answer["assets"]])
     with pytest.raises(ops_core.OpsError) as refused:
-        ops.video_media_fetch_picks(world["path"], found["task"])
+        sure(ops.video_media_fetch_picks, world["path"], found["task"])
     assert "engine_refused" in str(refused.value)
 
 
@@ -401,7 +402,7 @@ def fetched(world, monkeypatch, licence="cc0-1.0", words=None):
     found["sources"].licences = {"shelf": licence}
     done = find(world, found["task"])
     picked_all(world, found["task"], done["slots"])
-    ops.video_media_fetch_picks(world["path"], found["task"])
+    sure(ops.video_media_fetch_picks, world["path"], found["task"])
     return found, done
 
 
@@ -607,10 +608,10 @@ def test_fetch_picks_asks_the_acceptance_again_a_changed_terms_date_is_a_new_ite
     data["terms_read_on"] = "2027-02-03"
     source.write_text(json.dumps(data))
     with pytest.raises(ops_core.OpsError) as refused:
-        ops.video_media_fetch_picks(world["path"], found["task"])
+        sure(ops.video_media_fetch_picks, world["path"], found["task"])
     assert "stock_not_accepted" in str(refused.value) and found["sources"].of("fetch") == []
     accepted(world)
-    assert ops.video_media_fetch_picks(world["path"], found["task"])["assets"]
+    assert sure(ops.video_media_fetch_picks, world["path"], found["task"])["assets"]
 
 
 def test_a_fetched_file_must_carry_the_prefix_of_its_place(world, monkeypatch):
@@ -626,7 +627,7 @@ def test_a_fetched_file_must_carry_the_prefix_of_its_place(world, monkeypatch):
         return dict(answer, file="prev-sneaky.png")
     found["sources"]._fetch = odd
     with pytest.raises(ops_core.OpsError) as refused:
-        ops.video_media_fetch_picks(world["path"], found["task"])
+        sure(ops.video_media_fetch_picks, world["path"], found["task"])
     assert "fetch_failed" in str(refused.value)
 
 
@@ -648,7 +649,7 @@ def test_the_fetch_answer_carries_the_file_name_of_each_picture(world, monkeypat
     found = to_found(world, monkeypatch)
     done = find(world, found["task"])
     picked_all(world, found["task"], done["slots"])
-    got = ops.video_media_fetch_picks(world["path"], found["task"])
+    got = sure(ops.video_media_fetch_picks, world["path"], found["task"])
     [a] = got["assets"]
     assert re.fullmatch(r"asset-[0-9a-f]{12}\.png", a["file"]) and (stock_folder(world) / a["file"]).exists() and got["provided"]
 
@@ -743,7 +744,7 @@ def test_a_picture_the_renderer_refuses_keeps_its_closed_code_and_says_why_and_t
     phrases = st.load("phrases")
     for tag in ("en", "pt-BR"):
         with pytest.raises(ops_core.OpsError) as refused:
-            ops.video_media_fetch_picks(world["path"], found["task"])
+            sure(ops.video_media_fetch_picks, world["path"], found["task"])
         assert str(refused.value).startswith(code + ":") and "engine_refused" not in str(refused.value)
     assert phrases.text(key, {"language": "en"}) in str(refused.value)
     doc = json.loads((stock_folder(world) / "set.json").read_text())
@@ -797,10 +798,10 @@ def test_a_clip_row_for_a_picture_pick_never_reaches_the_stock_path_and_an_image
     pick(world, found["task"], "beat7", done["slots"][0]["candidates"][0]["pick"], review_of(world)["revision"])
     found["sheets"].mutate = lambda answer: dict(answer, assets=[dict(a, kind="clip", seconds=4.0) for a in answer["assets"]])
     with pytest.raises(ops_core.OpsError) as refused:
-        ops.video_media_fetch_picks(world["path"], found["task"])
+        sure(ops.video_media_fetch_picks, world["path"], found["task"])
     assert "engine_refused" in str(refused.value)
     found["sheets"].mutate = lambda answer: dict(answer, assets=[dict(a, kind="image", seconds=0) for a in answer["assets"]])      # the 5a shape of an image row
-    assert ops.video_media_fetch_picks(world["path"], found["task"])["assets"]
+    assert sure(ops.video_media_fetch_picks, world["path"], found["task"])["assets"]
     assert media_animation_kinds(world) == ["image", "clip"]
 
 
@@ -829,7 +830,7 @@ def clip_found(world, monkeypatch, entry=None, seconds=4.0, fps=30):
 
 def test_fetch_picks_with_a_clip_passes_the_edit_lists_rate(world, monkeypatch):
     found = clip_found(world, monkeypatch, fps=25)
-    ops.video_media_fetch_picks(world["path"], found["task"])
+    sure(ops.video_media_fetch_picks, world["path"], found["task"])
     assert found["sheets"].calls[-1]["mode"] == "full" and found["sheets"].calls[-1]["fps"] == "25"
 
 
@@ -837,14 +838,14 @@ def test_fetch_picks_of_an_image_set_passes_no_rate(world, monkeypatch):
     plain = to_found(world, monkeypatch)
     done = find(world, plain["task"])
     picked_all(world, plain["task"], done["slots"])
-    ops.video_media_fetch_picks(world["path"], plain["task"])
+    sure(ops.video_media_fetch_picks, world["path"], plain["task"])
     assert plain["sheets"].calls[-1]["mode"] == "full" and plain["sheets"].calls[-1]["fps"] is None
     assert "clip_fps" not in json.loads((stock_folder(world) / "set.json").read_text())
 
 
 def test_a_fetched_clip_is_an_mp4_named_by_its_bytes_with_the_rows_seconds_and_the_rate_in_the_set(world, monkeypatch):
     found = clip_found(world, monkeypatch)
-    got = ops.video_media_fetch_picks(world["path"], found["task"])
+    got = sure(ops.video_media_fetch_picks, world["path"], found["task"])
     [asset] = got["assets"]
     doc = json.loads((stock_folder(world) / "set.json").read_text())
     [stored] = doc["assets"]
@@ -856,11 +857,11 @@ def test_a_fetched_clip_is_an_mp4_named_by_its_bytes_with_the_rows_seconds_and_t
 
 def test_the_seconds_of_a_clip_are_the_rows_and_capped_at_ten_and_a_row_over_ten_point_one_is_refused(world, monkeypatch):
     found = clip_found(world, monkeypatch, seconds=10.05)
-    ops.video_media_fetch_picks(world["path"], found["task"])
+    sure(ops.video_media_fetch_picks, world["path"], found["task"])
     assert json.loads((stock_folder(world) / "set.json").read_text())["assets"][0]["seconds"] == 10.0
     found["sheets"].clip_seconds = 10.2
     with pytest.raises(ops_core.OpsError) as refused:
-        ops.video_media_fetch_picks(world["path"], found["task"])
+        sure(ops.video_media_fetch_picks, world["path"], found["task"])
     assert "engine_refused" in str(refused.value)
 
 
@@ -868,24 +869,24 @@ def test_a_picture_row_for_a_clip_pick_is_refused(world, monkeypatch):
     clip = clip_found(world, monkeypatch)
     clip["sheets"].mutate = lambda answer: dict(answer, assets=[dict(a, kind="image", seconds=0) for a in answer["assets"]])
     with pytest.raises(ops_core.OpsError) as refused:
-        ops.video_media_fetch_picks(world["path"], clip["task"])
+        sure(ops.video_media_fetch_picks, world["path"], clip["task"])
     assert "engine_refused" in str(refused.value)
 
 
 def test_a_clip_too_short_for_a_cutaway_is_refused_and_the_set_is_back_to_its_candidates(world, monkeypatch):
     found = clip_found(world, monkeypatch, seconds=1.5)
     with pytest.raises(ops_core.OpsError) as refused:
-        ops.video_media_fetch_picks(world["path"], found["task"])
+        sure(ops.video_media_fetch_picks, world["path"], found["task"])
     assert "clip_too_short" in str(refused.value) and "at least 1.6 seconds" in str(refused.value)
     assert json.loads((stock_folder(world) / "set.json").read_text())["phase"] == "found" and not [n for n in os.listdir(stock_folder(world)) if n.startswith(("full-", ".work"))]
     found["sheets"].clip_seconds = 1.6
-    assert ops.video_media_fetch_picks(world["path"], found["task"])["assets"]      # 1.5 s plus three frames at 30 fps is enough
+    assert sure(ops.video_media_fetch_picks, world["path"], found["task"])["assets"]      # 1.5 s plus three frames at 30 fps is enough
 
 
 def test_the_edit_lists_rate_must_be_readable_for_a_clip(world, monkeypatch):
     found = clip_found(world, monkeypatch, fps=12)
     with pytest.raises(ops_core.OpsError) as refused:
-        ops.video_media_fetch_picks(world["path"], found["task"])
+        sure(ops.video_media_fetch_picks, world["path"], found["task"])
     assert "engine_refused" in str(refused.value) and "frame rate" in str(refused.value)
 
 
@@ -894,7 +895,7 @@ def test_the_edit_lists_rate_must_be_readable_for_a_clip(world, monkeypatch):
 def test_a_clip_pick_on_a_slot_another_block_draws_is_refused_before_any_fetch(world, monkeypatch, entry):
     found = clip_found(world, monkeypatch, entry=entry)
     with pytest.raises(ops_core.OpsError) as refused:
-        ops.video_media_fetch_picks(world["path"], found["task"])
+        sure(ops.video_media_fetch_picks, world["path"], found["task"])
     assert "clip_block" in str(refused.value) and "Only a cutaway" in str(refused.value) and found["sources"].of("fetch") == [] and [c for c in found["sheets"].calls if c["mode"] == "full"] == []
 
 
@@ -918,7 +919,7 @@ def test_the_block_of_a_slot_comes_from_the_proposal_entry_then_the_engines_pres
 
 def test_approve_keeps_the_mp4_and_the_sheet_and_the_page_is_never_given_a_clip(world, monkeypatch):
     found = clip_found(world, monkeypatch)
-    ops.video_media_fetch_picks(world["path"], found["task"])
+    sure(ops.video_media_fetch_picks, world["path"], found["task"])
     shown = ops.video_media_approve(world["path"], found["task"])
     ops.video_media_approve(world["path"], found["task"], hash=shown["sha256"])
     name = "asset-%s.mp4" % shown["set"]["assets"][0]["sha256"][:12]
@@ -931,7 +932,7 @@ def test_approve_keeps_the_mp4_and_the_sheet_and_the_page_is_never_given_a_clip(
 
 def test_a_clip_swapped_under_its_name_stops_the_approval(world, monkeypatch):
     found = clip_found(world, monkeypatch)
-    ops.video_media_fetch_picks(world["path"], found["task"])
+    sure(ops.video_media_fetch_picks, world["path"], found["task"])
     shown = ops.video_media_approve(world["path"], found["task"])
     path = stock_folder(world) / ("asset-%s.mp4" % shown["set"]["assets"][0]["sha256"][:12])
     path.chmod(0o600)
@@ -943,7 +944,7 @@ def test_a_clip_swapped_under_its_name_stops_the_approval(world, monkeypatch):
 
 def test_a_stray_mp4_goes_after_a_day_a_referenced_one_stays_and_the_recording_takes_the_rest_with_it(world, monkeypatch):
     found = clip_found(world, monkeypatch)
-    ops.video_media_fetch_picks(world["path"], found["task"])
+    sure(ops.video_media_fetch_picks, world["path"], found["task"])
     shown = ops.video_media_approve(world["path"], found["task"])
     ops.video_media_approve(world["path"], found["task"], hash=shown["sha256"])
     folder = stock_folder(world)

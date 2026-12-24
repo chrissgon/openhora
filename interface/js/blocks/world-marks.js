@@ -15,6 +15,7 @@ export const WORLD_WORDS = Object.freeze({
   cityFallback: "This browser cannot draw the city. Every project is listed below.",
   officeFallback: "This browser cannot draw the office. Every agent is listed below.",
   projects: "Projects",
+  otherProjects: "Other projects",
 });
 
 /** The hint of a room's tab and of its board's twin entry: "Open the <room> board". @param {string} room */
@@ -22,7 +23,7 @@ export function boardHint(room) {
   return `Open the ${room} board`;
 }
 
-/** The corner brackets in the theme colour, one at each corner of the box they are put in (6 px outside it). @returns {HTMLElement} */
+/** The corner brackets in the selection blue (`--wb-select`), with a white halo, one at each corner of the box they are put in (6 px outside it). @returns {HTMLElement} */
 export function brackets() {
   return h("span", { class: "wb-blk-wp-ring", "aria-hidden": "true" },
     ...["tl", "tr", "bl", "br"].map((corner) => h("span", { class: `wb-blk-wp-br is-${corner}` })));
@@ -68,4 +69,17 @@ export function placeAt(node, x, y) {
   node.style.setProperty("--wb-x", `${Math.round(x)}px`);
   node.style.setProperty("--wb-y", `${Math.round(y)}px`);
   return node;
+}
+
+/** The figure's feet below the top of its picture, in art pixels (`office/art/character/render.js`: where a spot is): a walking figure is sorted by its feet. */
+export const FIGURE_FOOT = 34;
+
+/**
+ * The z-index of a figure whose sort line is `d` art pixels, and of a piece whose foot line is `d`: a figure whose line is the piece's or further south is over it, one whose line is further north (by a fraction of a pixel too) is behind it.
+ * @param {number} d
+ * @param {boolean} figure
+ * @returns {number}
+ */
+export function zOf(d, figure) {
+  return figure ? 2 * Math.floor(d) + 1 : 2 * Math.round(d);
 }

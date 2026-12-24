@@ -29,6 +29,7 @@ import { UB20 } from "./gallery-demo_frame.js";
 import { ub18 } from "./gallery-place_panels.js";
 import { ub21 } from "./gallery-agent_rail.js";
 import { WORLD_DRESS_BLOCK } from "./gallery-world_dress.js";
+import { CITY_WORLD_ART_BLOCK } from "./gallery-world_pieces.js";
 
 /** One state: a figure with its caption and the block inside an element of class wb-blk. */
 function cell(state, caption, ...content) {
@@ -310,10 +311,14 @@ const BLOCKS = [
   UB20,
   { id: "ub-21", title: "UB-21 · Agent rail", draw: ub21 },
   WORLD_DRESS_BLOCK,
+  CITY_WORLD_ART_BLOCK,
 ];
 
-export function buildGallery(root) {
-  for (const block of BLOCKS) {
+export const BLOCK_IDS = Object.freeze(BLOCKS.map((b) => b.id));
+
+/** Draw the gallery's blocks into `root`; with `only`, those of these ids (a block's own test needs no other: UB-32 alone paints for half a minute). */
+export function buildGallery(root, only = BLOCK_IDS) {
+  for (const block of BLOCKS.filter((b) => only.includes(b.id))) {
     const cols = h("div", { class: "wb-gal-cols" });
     for (const [cls, label] of [["wb-gal-dark", "Dark · the default"], ["wb-gal-light", "Light"]]) {
       const col = h("div", { class: `wb-gal-col ${cls}` }, h("p", { class: "wb-gal-col-label", text: label }));

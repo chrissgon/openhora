@@ -68,9 +68,11 @@ def test_the_service_serves_the_page_its_stylesheets_and_its_shells_modules_with
 
 
 def test_the_office_art_the_page_draws_with_is_served_and_the_old_pages_files_are_not(run):
-    # js/office/ keeps the art, the look of an agent and its hash (the plan's D-8); the old office's scene, walkers and words left with the old page (X-1)
-    assert [p for p in OFFICE_FILES if not p.startswith("js/office/art/")] == ["js/office/hash.js", "js/office/look.js"]
-    assert len(OFFICE_FILES) == 2 + 7 + 7, "the look and the hash, the seven files of the art and the seven of its decor"
+    # js/office/ holds what the page draws the agents and the city with (the art, the look and hash of an agent, the stage, the walkers, the building and
+    # city drawing the live interface added); the old office's scene, walkers and words left with the old page (X-1) and are not there
+    assert {"js/office/hash.js", "js/office/look.js"} <= set(OFFICE_FILES)
+    assert len([p for p in OFFICE_FILES if p.startswith("js/office/art/")]) >= 14, "the seven files of the art and the seven of its decor"
+    assert not {"js/office/scene.js", "js/office/office.js"} & set(OFFICE_FILES), "the old page's scene stays gone"
     for path in OFFICE_FILES:
         got_status, got_headers, got_body = get(run, "/" + path)
         assert got_status == 200 and got_body == (INTERFACE / path).read_bytes() and got_headers["content-type"].startswith("text/javascript"), path

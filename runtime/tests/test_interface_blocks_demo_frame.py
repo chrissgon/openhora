@@ -161,7 +161,7 @@ import "@FAKE@";
 import { buildGallery } from "@DEMO@/gallery.js";
 import { DEMO_FRAME_CAPTIONS, DEMO_FRAME_DATA } from "@DEMO@/gallery-demo_frame.js";
 const main = document.createElement("main");
-buildGallery(main);
+buildGallery(main, ["ub-20"]);
 const section = main.querySelector("#ub-20");
 const out = { title: section.children[0].textContent, captions: DEMO_FRAME_CAPTIONS, data: DEMO_FRAME_DATA, cells: {} };
 for (const mode of ["wb-gal-dark", "wb-gal-light"]) {
@@ -221,7 +221,7 @@ def test_the_gallery_draws_every_state_of_the_boards(tmp_path):
         assert cells["ub-20/ribbon-focus"]["focus"] == ["Start over"] and cells["ub-20/phone-ribbon-focus"]["focus"] == ["Next step"]
         assert all(c["focus"] == [] for s, c in cells.items() if s not in ("ub-20/ribbon-focus", "ub-20/phone-ribbon-focus"))
         for state in WRITE:
-            assert cells[state]["note"] == NOT_IN_DEMO and "Choose a file" in cells[state]["buttons"] and "To task #31. At most 25 MiB." in cells[state]["text"], state
+            assert cells[state]["note"] == NOT_IN_DEMO and "Choose a file" in cells[state]["buttons"] and "To task #31. At most 26.2 MB." in cells[state]["text"], state
         assert cells["ub-20/error-long"]["note"] == LONGEST
         for state in HASH:
             assert cells[state]["note"] == OUT_OF_DATE and cells[state]["actions"] == ["Reject", "Approve this content"], state

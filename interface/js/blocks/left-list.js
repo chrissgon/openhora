@@ -23,8 +23,10 @@ import {
  * @typedef {(agent: string) => import("../office/art/character/appearance.js").Appearance | undefined} AgentLook  called with the agent's id, unchanged
  * @typedef {{
  *   state?: "ready" | "loading", open?: boolean, tab?: Tab, query?: string, stateFilters?: string[], projectFilters?: string[],
- *   projects: Project[], chosen?: string | null, counters?: Counters | null, selected?: string | null,
+ *   projects: Project[], chosen?: string | null, group?: string | null, counters?: Counters | null, selected?: string | null, back?: boolean,
  * }} ListModel
+ * `group`: the project whose group is open in the accordion (agents REQ-58): none given, the chosen project's; null, no group.
+ * `back`: whether "Back to the city" is drawn; none given, the layout's (the world's city mode leaves it out, CITY-WORLD 7.5).
  * `counters: null` says no project is chosen yet (the city before any building was opened): the counters are drawn empty, not loading.
  */
 
@@ -65,7 +67,7 @@ function tone(runs, cap) {
 
 /**
  * One agent row: the avatar with its mark, the name (an agent name's look; the row is the one control, so no link is nested), the area, the
- * activity line, the meter and the decision count. A press on the count opens the agent's oldest decision; anywhere else, its drawer. The count is a
+ * activity (the state or the step, last on the name line, right-aligned), the meter and the decision count. A press on the count opens the agent's oldest decision; anywhere else, its drawer. The count is a
  * pointer shortcut only, as the board draws it (a badge inside the row's one button): Enter or Space on the row opens the drawer, and the keyboard reaches the
  * decision there or in the inbox; the row's name says the count.
  * @param {Agent} agent
@@ -81,7 +83,8 @@ export function agentRow(agent, area, { selected, agentLook, onAgent, onDecision
   if (!agent.reception) line.append(h("span", { class: "wb-blk-t-small wb-blk-t-muted", text: agent.role || area }));
   const plainState = agent.inConfig !== false && !agent.activity;
   const activity = h("span", { class: plainState ? `wb-blk-t-small wb-blk-t-muted wb-blk-row-title wb-blk-ll-sw is-${agent.state}` : "wb-blk-t-small wb-blk-t-muted wb-blk-row-title", text: activityOf(agent) });
-  const main = h("span", { class: "wb-blk-ll-main" }, line, activity);
+  line.append(activity);
+  const main = h("span", { class: "wb-blk-ll-main" }, line);
   if (agent.inConfig !== false && typeof agent.runs === "number" && typeof agent.cap === "number") {
     const fill = h("span", { class: `wb-blk-fill ${tone(agent.runs, agent.cap)}` });
     const share = agent.cap > 0 ? Math.min(100, Math.round((agent.runs / agent.cap) * 100)) : 100;
@@ -118,18 +121,22 @@ export function placeRow(place, onPress) {
 }
 
 /**
- * A project header: its name and its chevron, no fill; expanded for the chosen project.
+ * A project header: its name and its chevron (right when closed, down when open), no fill; a button that opens or closes the project's group and does
+ * nothing else (agents REQ-58). `controls` is the id of the group's body.
  * @param {Project} project
  * @param {boolean} expanded
  * @param {() => void} onPress
+ * @param {string} [controls]
+ * @param {boolean} [disabled] the search or a filter is on: the groups follow the matches, and a press changes nothing
  * @returns {HTMLElement}
  */
-export function projectHeader(project, expanded, onPress) {
+export function projectHeader(project, expanded, onPress, controls, disabled = false) {
   const chevron = icon(expanded ? "chevron-down" : "chevron-right", 16);
   chevron.classList.add("wb-blk-t-muted");
-  const row = h("button", { class: "wb-blk-ll-project wb-blk-inset-focus", type: "button", "aria-expanded": String(expanded), title: project.name },
+  const row = h("button", { class: "wb-blk-ll-project wb-blk-inset-focus", type: "button", "aria-expanded": String(expanded), title: project.name,
+    ...(controls ? { "aria-controls": controls } : {}), ...(disabled ? { "aria-disabled": "true" } : {}) },
     h("span", { class: "wb-blk-t-section wb-blk-grow wb-blk-row-title", text: project.name }), chevron);
-  row.addEventListener("click", () => onPress());
+  row.addEventListener("click", () => { if (!disabled) onPress(); });
   return row;
 }
 
@@ -191,19 +198,27 @@ function setHandle(button, open) {
  * @typedef {{ drawer?: boolean, back?: boolean }} ListLayout
  */
 
+/** The lists made so far: each list's group ids are its own, so a phone's drawer and the computer's list never repeat an id. */
+let groupSeq = 0;
+
 /**
  * @param {{
  *   onBack: () => void, onCounter: (key: "rooms" | "agents" | "working") => void, onTab: (tab: Tab) => void, onSearch: (text: string) => void,
  *   onStateFilter: (state: string, on: boolean) => void, onProjectFilter: (id: string, on: boolean) => void, onClear: () => void,
- *   onProject: (id: string) => void, onAgent: (name: string) => void, onDecision: (name: string) => void, onPlace: (projectId: string, key: string) => void,
+ *   onGroup: (id: string) => void, onAgent: (name: string, projectId: string) => void, onDecision: (name: string, projectId: string) => void,
+ *   onPlace: (projectId: string, key: string) => void,
  *   onToggleList: () => void, agentLook?: AgentLook,
  * }} handlers
  * @param {ListLayout} [layout]
  */
 export function createLeftList(handlers, layout = {}) {
+  groupSeq += 1;
+  const prefix = `wb-ll-${groupSeq}-g-`;
+  /** @param {string} id a project's id, as a part of an element id */
+  const part = (id) => id.replace(/[^A-Za-z0-9_-]/g, "_");
   const drawer = layout.drawer === true;
   const withBack = layout.back !== false;
-  const { onBack, onCounter, onTab, onSearch, onStateFilter, onProjectFilter, onClear, onProject, onAgent, onDecision, onPlace, onToggleList, agentLook } = handlers;
+  const { onBack, onCounter, onTab, onSearch, onStateFilter, onProjectFilter, onClear, onGroup, onAgent, onDecision, onPlace, onToggleList, agentLook } = handlers;
   /** @type {ListModel} */
   let current = { projects: [] };
 
@@ -291,7 +306,7 @@ export function createLeftList(handlers, layout = {}) {
   function bodyParts(model) {
     const tab = model.tab || "rooms";
     if (model.state === "loading") return [loadingLine("Loading the agents...")];
-    const view = listView({ tab, query: model.query, stateFilters: model.stateFilters, projectFilters: model.projectFilters, projects: model.projects, chosen: model.chosen });
+    const view = listView({ tab, query: model.query, stateFilters: model.stateFilters, projectFilters: model.projectFilters, projects: model.projects, chosen: model.chosen, group: model.group });
     // the empty state when the search or a state filter leaves the open project nothing (a match in a collapsed project does not count); a project that
     // holds nothing with nothing narrowed keeps its header and the others, so another can be chosen
     const narrowed = !!(model.query || "").trim() || (tab === "rooms" && (model.stateFilters || []).length > 0);
@@ -303,16 +318,23 @@ export function createLeftList(handlers, layout = {}) {
     const keyed = (node, key) => { node.setAttribute("data-key", key); return node; };
     for (const group of view.groups) {
       const id = group.project.id;
-      parts.push(keyed(projectHeader(group.project, group.expanded, () => onProject(id)), `project:${id}`));
+      const bodyId = `${prefix}${part(id)}`;
+      parts.push(keyed(projectHeader(group.project, group.expanded, () => onGroup(id), bodyId, view.narrowed), `project:${id}`));
+      // the group's body: always drawn, hidden while the group is closed, so the header's aria-controls names an element
+      const inner = h("div", { class: "wb-blk-ll-group", id: bodyId });
+      inner.hidden = !group.expanded;
       for (const area of group.areas) {
-        parts.push(areaHeader(area.name, area.agents.length));
-        parts.push(h("ul", { class: "pui-list wb-blk-rows" }, ...area.agents.map((agent) => h("li", { class: "pui-list-item wb-blk-row-item" },
-          keyed(agentRow(agent, area.name, { selected: !!model.selected && model.selected === agent.name, agentLook, onAgent, onDecision }), `agent:${id}/${agent.id || agent.name}`)))));
+        inner.append(areaHeader(area.name, area.agents.length));
+        inner.append(h("ul", { class: "pui-list wb-blk-rows" }, ...area.agents.map((agent) => h("li", { class: "pui-list-item wb-blk-row-item" },
+          keyed(agentRow(agent, area.name, {
+            selected: !!model.selected && model.selected === agent.name, agentLook, onAgent: (name) => onAgent(name, id), onDecision: (name) => onDecision(name, id),
+          }), `agent:${id}/${agent.id || agent.name}`)))));
       }
       if (group.places.length) {
-        parts.push(h("ul", { class: "pui-list wb-blk-rows" }, ...group.places.map((place) => h("li", { class: "pui-list-item wb-blk-row-item" },
+        inner.append(h("ul", { class: "pui-list wb-blk-rows" }, ...group.places.map((place) => h("li", { class: "pui-list-item wb-blk-row-item" },
           keyed(placeRow(place, () => onPlace(id, place.key)), `place:${id}/${place.key}`)))));
       }
+      parts.push(inner);
     }
     return parts;
   }
@@ -362,7 +384,7 @@ export function createLeftList(handlers, layout = {}) {
     });
     for (const id of [...projectChips.keys()]) if (!model.projects.some((p) => p.id === id)) projectChips.delete(id);
     syncChildren(projectRow, [projectLabel, ...chips]);
-    syncChildren(head, [...(withBack ? [back] : []), counterRow, tabList, search, ...(tab === "rooms" ? [stateRow] : []), projectRow]);
+    syncChildren(head, [...((model.back !== undefined ? model.back : withBack) ? [back] : []), counterRow, tabList, search, ...(tab === "rooms" ? [stateRow] : []), projectRow]);
 
     body.setAttribute("aria-label", tab === "rooms" ? "Rooms" : "Places");
     keepFocus(body, () => body.replaceChildren(...bodyParts(model)));

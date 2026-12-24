@@ -9,8 +9,10 @@
 // The hard limit of these forms (principle 11, the plan's 7.3 paths 3 and 7): a write bound to a hash sends the hash the service gave with the content
 // that was drawn, kept beside it when it was drawn, never a hash read at the click. A Save of the instructions sends the base sha256 of the answer
 // whose text the field was filled from (a file changed since is refused by the service, and the person's text stays with the refusal); "Approve this
-// content" sends the sha256 of the `routines` answer whose preview was drawn, and sends nothing when a newer answer came in and is not drawn yet; the
-// routine's own consent sends the warning's sha256 given with the warning drawn. No hash is shown (connections-control decision 31).
+// content" sends the sha256 of the `routines` answer whose preview was drawn, with the routine's language that same preview showed, and sends nothing
+// when a newer answer with other content came in and is not drawn yet; the
+// routine's own consent sends the sha256 the browser computes of the warning text the preview drew (none without `crypto.subtle`), and only where
+// the page's policy lists both `routine-change` and `give-consent`. No hash is shown (connections-control decision 31).
 //
 // The block's handlers carry names, never hashes: a held file's id and a routine's name, which the mount looks up in the answers it drew. A refusal is
 // the service's sentence, drawn where the block has room for it: under the instructions' field, after a held file's line, after a routine's state.
@@ -19,6 +21,7 @@
 import { h } from "../../dom.js";
 import { failureText } from "../../cards/plan-rows.js";
 import { button, field, note } from "../../blocks/place-panel.js";
+import { createDialog, leadLine } from "../../blocks/dialog.js";
 import { wordSelect, formLine, formButtons } from "../../blocks/routine-form.js";
 import { createScreen } from "../../screens/long_form_panel.js";
 import { createVideos } from "../../longform/lobby-videos.js";
@@ -26,6 +29,7 @@ import { createCaptionReview } from "../../longform/lobby-captions.js";
 import { cardHash, inboxHash } from "../routes.js";
 import * as model from "../models/longform.js";
 import { keepFieldEscape } from "./detail.js";
+import { sha256Hex, subtleOf } from "./drawer.js";
 
 /**
  * @typedef {import("./index.js").MountContext} MountContext
@@ -40,9 +44,10 @@ import { keepFieldEscape } from "./detail.js";
  */
 
 /**
- * The routine preview as it was drawn: the routine, the sha256 of the content the preview showed, and the consent's warning sha256 given with the
- * warning shown (null when no consent was asked). The approval and the consent send these, and nothing read later.
- * @typedef {{ id: number, name: string, sha256: string, consent: boolean, warningSha256: string | null }} DrawnPreview
+ * The routine preview as it was drawn: the routine, the sha256 of the content the preview showed, the routine's own language as it showed it (null
+ * when none), the consent's warning text as drawn (null when no consent was asked), and whether its content changed since it was opened. The approval
+ * sends that sha256 and that language, the consent the sha256 the browser computes of that text; nothing read later.
+ * @typedef {{ id: number, name: string, sha256: string, language: string | null, consent: boolean, warning: string | null, changed: boolean }} DrawnPreview
  */
 
 /** The sentences of a write the page may not send, and of the checks the mount makes before a write. */
@@ -54,7 +59,16 @@ export const NOT_HERE = Object.freeze({
   resume: "This page may not resume routines in this project.",
   approve: "This page may not approve routines in this project; approve it in the terminal with routine-approve.",
   consent: "This page may not change routines in this project; give the routine's consent in the terminal with routine-change --consent.",
+  hash: "This browser cannot compute the hash of the warning it shows (no crypto.subtle); give the routine's consent in the terminal with routine-change --consent.",
+  consentGroup: "This page may not give consents in this project; give the routine's consent in the terminal with routine-change --consent.",
   create: "This page may not create routines in this project; create one in the terminal with routine-create.",
+});
+
+/** The words of the dialog Discard opens: a held file is deleted for good (runtime/ops_attachments.py attachment_discard). */
+export const DISCARD = Object.freeze({
+  title: "Discard this file", safe: "Cancel", act: "Discard", busy: "Discarding...",
+  wait: "A file is being added; discard this one when it is done.",
+  lead: (/** @type {string} */ name) => `This deletes ${name} for good. It is not added as a source, and it cannot be brought back.`,
 });
 
 /** A routine whose content moved after its preview was drawn: nothing is approved until the new content is drawn and approved. */
@@ -73,6 +87,11 @@ const VIDEOS_SEED = Object.freeze(/** @type {LongForm} */ ({ kind: "videos", mod
 const isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 
 let made = 0;
+
+// The service's own rule for a routine's name: providers/store/sqlite.py:3797 `ROUTINE_NAME_RE = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")`, checked with
+// `fullmatch` in `routine_add` (:3841). The form checks the typed name with the same pattern before it sends anything.
+const NAME_RULE = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+const NAME_HINT = "Lowercase words joined by hyphens, for example weekly-report.";
 
 /**
  * The form "New routine" opens: the fields of a routine, sent as typed (the service checks the flow, the schedule and the model). One element for the
@@ -98,6 +117,7 @@ function newRoutineForm(onCreate) {
   let shown = "";
   const send = button("Create the routine (a draft)", async () => {
     if (busy) return;
+    if (!NAME_RULE.test(name.value.trim())) { said.replaceChildren(note("error", NAME_HINT)); return; }   // nothing is sent for a name the service would refuse
     busy = true;
     said.replaceChildren();
     const refused = await onCreate(model.routineFields({ name: name.value, flow: flow.value, every: every.value, at: at.value, weekday: weekday.value,
@@ -110,11 +130,13 @@ function newRoutineForm(onCreate) {
     }
   }, { kind: "solid" });
   const fields = h("div", {},
-    field({ label: "Name", control: name, id: id("name") }), field({ label: "Flow", control: flow, id: id("flow") }),
+    field({ label: "Name", control: name, help: NAME_HINT, id: id("name") }), field({ label: "Flow", control: flow, id: id("flow") }),
     field({ label: "Every", control: every, id: id("every") }), field({ label: "At (HH:MM)", control: at, id: id("at") }),
     field({ label: "Weekday (1 Monday to 7 Sunday)", control: weekday, id: id("weekday") }),
     field({ label: "Minutes (15 to 720, dividing 1440)", control: minutes, id: id("minutes") }),
-    field({ label: "Model (an id, auto, or empty for the project's default)", control: modelField, id: id("model") }),
+    field({ label: "Model (an id, auto, or empty for the project's default)", control: modelField, id: id("model"),
+      // the service's rule: providers/ops_routines.py `_check_providers` (a routine on auto names the providers it may use), and an empty model is the project's default
+      help: "Left empty, the routine runs on the project's default model; on auto it needs the providers it may use, named in the Providers field below. Name a model here to run on it." }),
     field({ label: "Providers for auto, separated by commas", control: providers, id: id("providers") }),
     field({ label: "Fixed arguments, name=value separated by commas", control: params, id: id("params") }),
     formButtons(send));
@@ -165,9 +187,11 @@ export function mount(first) {
     refused: /** @type {string | null} */ (null), saving: false };
   // the held files: the sentence after each file's line, by its id
   const held = { notes: /** @type {Record<string, string>} */ ({}), busy: false };
+  /** @type {ReturnType<typeof createDialog> | null} */
+  let discarding = null;   // the dialog that asks before a held file is discarded
   // the routines: the sentence after each routine's state, by its name; the preview open and what it drew
   const rt = { notes: /** @type {Record<string, string>} */ ({}), busy: false, preview: /** @type {ReadHandle | null} */ (null),
-    drawn: /** @type {DrawnPreview | null} */ (null) };
+    drawn: /** @type {DrawnPreview | null} */ (null), seen: /** @type {DrawnPreview | null} */ (null) };
 
   /** @type {ReturnType<typeof createVideos> | null} */
   let videos = null;
@@ -198,7 +222,7 @@ export function mount(first) {
     onClose: () => panelClosed(),
     onRetry: () => { for (const handle of handles.values()) handle.reload(); },
     onSave: (text) => { save(text); },
-    onDiscard: (id) => { decide("discard", id); },
+    onDiscard: (id) => { askDiscard(id); },
     onAdd: (id) => { decide("add", id); },
     onCancel: (name) => { brake("cancel", name); },
     onPause: (name) => { brake("pause", name); },
@@ -226,7 +250,7 @@ export function mount(first) {
     handles.clear();
     if (rt.preview) rt.preview.release();
     rt.preview = null;
-    rt.drawn = null;
+    rt.drawn = rt.seen = null;
   }
 
   /** Put the videos' modules away: their reads stop, their jobs are no longer followed, the caption review closes. */
@@ -237,9 +261,10 @@ export function mount(first) {
 
   /** @param {string} id @param {LongForm["kind"]} next */
   function show(id, next) {
+    dropDiscard();
     generation += 1;
     releaseAll();
-    if (form === "videos" && next !== "videos") stopVideos();
+    if (form === "videos" && (next !== "videos" || project !== id)) stopVideos();      // another project's videos: the review open over them closes
     project = id;
     form = next;
     drawn = null;
@@ -365,6 +390,30 @@ export function mount(first) {
     draw();
   }
 
+  /** "Discard": the dialog that asks first; its Discard sends the discard, its Cancel, Close and Escape send nothing. @param {string} id */
+  function askDiscard(id) {
+    if (held.busy || !project) return;
+    const row = model.heldRow(stateOf("main"), id);
+    if (!row) return;
+    if (!ctx.can("attachment-discard")) { held.notes[id] = NOT_HERE.discard; draw(); return; }
+    dropDiscard();
+    const dialog = createDialog({ title: DISCARD.title, safe: DISCARD.safe, act: { word: DISCARD.act, tone: "error", busy: DISCARD.busy },
+      onSafe: dropDiscard, onClose: dropDiscard,
+      onAct: () => { dropDiscard(); if (held.busy) { held.notes[id] = DISCARD.wait; draw(); return; } decide("discard", id); } });
+    dialog.set({ body: [leadLine(DISCARD.lead(String(row.name || "this file")))] });
+    discarding = dialog;
+    if (ctx.frame) ctx.frame.el.append(dialog.el);
+    dialog.open();
+  }
+  /** Take the discard dialog away (after its answer, a Cancel, a form or project shown, or the dispose). */
+  function dropDiscard() {
+    if (!discarding) return;
+    const was = discarding;
+    discarding = null;
+    if (was.el.open) was.shut();
+    was.el.remove();
+  }
+
   // --- the routines -------------------------------------------------------------------------------------------------------------------------
 
   function drawRoutines() {
@@ -379,19 +428,34 @@ export function mount(first) {
     let preview = null;
     /** @type {DrawnPreview | null} */
     let next = null;
+    let moved = false;      // this drawing shows other content than the person last saw
     const answer = rt.preview ? /** @type {RoutineAnswer | undefined} */ (rt.preview.state().value) : undefined;
     if (canWrite && isObject(answer) && typeof answer.id === "number") {
       preview = model.routinePreview(answer);
       const a = answer.approve;
       if (preview && a && typeof a.sha256 === "string") {
-        next = { id: answer.id, name: preview.name, sha256: a.sha256, consent: preview.warning !== null,
-          warningSha256: preview.warning !== null && typeof a.warning_sha256 === "string" ? a.warning_sha256 : null };
+        next = { id: answer.id, name: preview.name, sha256: a.sha256, language: model.languageOf(answer.content),
+          consent: preview.warning !== null, warning: preview.warning ?? null, changed: false };
+        // the same preview drawn again with other content says so until it is closed or opened again, also after an answer it could not be drawn from
+        const before = rt.seen;
+        if (before && before.id === next.id) {
+          moved = before.sha256 !== next.sha256;
+          next.changed = before.changed || moved;
+        }
+        preview.changed = next.changed;
       }
     }
     const flows = stateOf("flows");
     newRoutine.set(model.routineFlows(flows ? flows.value : null), ctx.can("routine-create"));
+    const inPreview = () => screen?.panel.el.querySelector("[data-part=routine-preview]") || null;
+    const held = Boolean(inPreview()?.contains(document.activeElement));      // asked before the drawing, which gives the focus to a new button
     put({ kind: "routines", model: model.routinesModel({ state, preview, canWrite, notes: rt.notes }) }, next);
     rt.drawn = next;      // what the preview shows now: the approval and the consent send its hashes
+    rt.seen = next || rt.seen;
+    // other content is never one key press from its approval: the focus goes to the line that says it changed, or the line comes into view
+    const line = /** @type {HTMLElement | null} */ (moved ? inPreview()?.querySelector("[role=status]") || null : null);
+    if (line && held) line.focus();
+    else if (line) line.scrollIntoView({ block: "nearest" });
   }
 
   /** @param {string} name @param {string} text */
@@ -435,7 +499,7 @@ export function mount(first) {
     if (!project || !r || typeof r.id !== "number") return;
     if (rt.preview) rt.preview.release();
     delete rt.notes[name];
-    rt.drawn = null;
+    rt.drawn = rt.seen = null;
     rt.preview = use("routines", ctx.api.routines, project, { id: r.id });
     draw();
   }
@@ -443,11 +507,11 @@ export function mount(first) {
   function closePreview() {
     if (rt.preview) rt.preview.release();
     rt.preview = null;
-    rt.drawn = null;
+    rt.drawn = rt.seen = null;
     draw();
   }
 
-  /** "Approve this content": the sha256 of the content the preview drew, kept when it was drawn. @param {string} name */
+  /** "Approve this content": the sha256 of the content the preview drew and the language it showed, both kept when it was drawn. @param {string} name */
   function approve(name) {
     const shown = rt.drawn;
     const p = project;
@@ -458,22 +522,29 @@ export function mount(first) {
     const now = isObject(latest) && isObject(latest.approve) ? latest.approve.sha256 : null;
     if (now !== shown.sha256) { noteRoutine(name, CHANGED); return; }
     act(name, async () => {
-      await ctx.api.routineApprove(p, shown.id, shown.sha256);
+      await ctx.api.routineApprove(p, shown.id, shown.sha256, shown.language);
       if (rt.preview) rt.preview.release();
       rt.preview = null;
-      rt.drawn = null;
+      rt.drawn = rt.seen = null;
     });
   }
 
-  /** "Give this routine's consent": the warning's sha256 given with the warning the preview drew; the approval is a second click on the new content. @param {string} name */
+  /** "Give this routine's consent": the sha256 of the warning text the preview drew, computed here; the approval is a second click on the new content. @param {string} name */
   function consent(name) {
     const shown = rt.drawn;
     const p = project;
     if (!p || !shown || shown.name !== name) return;
-    if (!shown.consent || !shown.warningSha256) { noteRoutine(name, NO_CONSENT); return; }
+    if (!shown.consent || !shown.warning) { noteRoutine(name, NO_CONSENT); return; }
     if (!ctx.can("routine-change")) { noteRoutine(name, NOT_HERE.consent); return; }
-    const warning = shown.warningSha256;
-    act(name, () => ctx.api.routineChange(p, shown.id, { consent: true, warning_sha256: warning }));
+    if (!ctx.can("give-consent")) { noteRoutine(name, NOT_HERE.consentGroup); return; }   // decision D7: a consent of either kind needs the group consent
+    // an answer that came in after the preview was drawn, and is not drawn yet, may name another model: no consent for what the person did not see
+    const latest = rt.preview ? rt.preview.state().value : undefined;
+    const now = isObject(latest) && isObject(latest.approve) ? latest.approve.sha256 : null;
+    if (now !== shown.sha256) { noteRoutine(name, CHANGED); return; }
+    const subtle = subtleOf();
+    if (!subtle) { noteRoutine(name, NOT_HERE.hash); return; }
+    const warning = shown.warning;
+    act(name, async () => ctx.api.routineChange(p, shown.id, { consent: true, warning_sha256: await sha256Hex(warning, subtle) }));
   }
 
   // --- the videos: the kept modules, unchanged ------------------------------------------------------------------------------------------------
@@ -537,9 +608,11 @@ export function mount(first) {
   return {
     update,
     /** A caption review open is a dialog of the page: Escape closes it first. @returns {Layer[]} */
-    layers: () => (captions && captions.el.open ? [{ kind: "dialog" }] : []),
+    layers: () => ((captions && captions.el.open) || (discarding && discarding.el.open) ? [{ kind: "dialog" }] : []),
     /** @param {EscapeStep} step */
     escape(step) {
+      // the discard dialog: the shell cancelled this Escape keydown, so the dialog closes here; nothing is sent
+      if (step.step === "dialog" && discarding && discarding.el.open) { dropDiscard(); return true; }
       // the dialog closes itself on Escape (or holds while it sends): the press is taken, and nothing under it closes
       if (step.step === "dialog" && captions && captions.el.open) return true;
       // the panel already took this press (its own Escape closed it): the route closes once, from the panel
@@ -554,6 +627,7 @@ export function mount(first) {
       releaseAll();
       stopVideos();
       if (captions) captions.el.remove();
+      dropDiscard();
       if (screen) {
         quiet = true;
         screen.set({ form: null });

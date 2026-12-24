@@ -152,6 +152,8 @@ export const BY_PROJECT = { [PROJECT.id]: NORTHWIND, [HARBOR_ID]: HARBOR };
 
 /** The command the service gives with its 412 for Northwind site (the `next` of the refusal). */
 export const ACCEPT_COMMAND = `openhora accept-config --project ${PROJECT.id}`;
+/** The same refusal's `next` as the real service writes it, with the configuration's hash: long, so that the toast shows it wrapped onto lines. */
+export const ACCEPT_COMMAND_LONG = `python3 /home/demo/openhora/runtime/cli.py accept-config --project /home/demo/northwind-site --sha256 bf7be128c7d4dc05da04c62f93c864bf00620d58d53613b228ba8085440cf858`;
 
 /**
  * Northwind site with no area agent: the corridor, the Reception, the Archive, the control room and the break room alone, the Reception's agent, and a
@@ -176,6 +178,9 @@ export const EMPTY_WORLD = {
 const NO_FOLLOW = { request: null, open: 0, steps: [], now: [] };
 /** No toast. */
 const NO_TOAST = { ...CHROME.toasts, items: [] };
+/** The terminal toast of a project not accepted (the service's 412 gave the command) and of the service unreachable (on a computer: with Try again). */
+const noticeOf = (/** @type {string} */ command) => ({ key: `not-accepted\n${PROJECT.id}\n${command}`, kind: /** @type {const} */ ("not-accepted"), command });
+const UNREACHABLE_NOTICE = { key: "unreachable", kind: /** @type {const} */ ("unreachable"), address: null, retry: true };
 
 /** The building's states, each as the frame the screens page draws: its id, its caption and its model. */
 /** @type {ReadonlyArray<readonly [string, string, BuildingModel]>} */
@@ -201,15 +206,21 @@ export const STATES = [
     panel: { ...CHROME.panel, newCount: 0, feed: { ...CHROME.panel.feed, lines: [] } },
   }],
   ["s3-c-not-accepted", "1440 px, not accepted", {
-    ...NORTHWIND, state: "not-accepted", command: ACCEPT_COMMAND, controls: { canEdit: false },
+    ...NORTHWIND, state: "not-accepted", controls: { canEdit: false }, toasts: { ...NO_TOAST, notice: noticeOf(ACCEPT_COMMAND) },
     world: { ...NORTHWIND_WORLD, figures: NORTHWIND_WORLD.figures.map((figure) => ({ ...figure, state: /** @type {const} */ ("not-accepted") })) },
     rail: { ...CHROME.rail, accepted: false },
     panel: { ...CHROME.panel, feed: { ...CHROME.panel.feed, notAccepted: { command: ACCEPT_COMMAND } } },
   }],
-  ["s3-c-unreachable", "1440 px, error: the service unreachable", { ...NORTHWIND, state: "unreachable" }],
+  ["s3-c-unreachable", "1440 px, error: the service unreachable", { ...NORTHWIND, state: "unreachable", toasts: { ...NO_TOAST, notice: UNREACHABLE_NOTICE } }],
   ["s3-c-no-canvas", "1440 px, error: canvas not available", { ...NORTHWIND, state: "no-canvas" }],
   ["s3-c-unknown", "1440 px, unknown project", {
     ...CHROME, state: "unknown-project", world: NORTHWIND_WORLD, open: null, follow: NO_FOLLOW, controls: { canEdit: false },
     top: { ...CHROME.top, selected: null },
   }],
 ];
+
+/** The screenshot's case: not accepted with Ada's drawer open: the terminal toast stands 16 px left of the drawer, and nothing stands under the top bar. */
+export const NOT_ACCEPTED_DRAWER = /** @type {BuildingModel} */ ({
+  ...STATES[2][2], toasts: { ...NO_TOAST, shifted: true, notice: noticeOf(ACCEPT_COMMAND_LONG) },
+  list: { ...NORTHWIND.list, selected: "Ada" }, rail: { ...NORTHWIND.rail, accepted: false, selected: "ada" },
+});
